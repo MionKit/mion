@@ -1,4 +1,4 @@
-// Added by the shared layer's nuxt.config.ts only when MION_WEBSITE_NOTES=1 (`--notes`): never in a normal build.
+// Added only by the shared layer's nuxt.config.ts, when MION_WEBSITE_NOTES=1 (`--notes`).
 import { defineNuxtPlugin } from '#app'
 import { mountReviewNotes } from './ui'
 

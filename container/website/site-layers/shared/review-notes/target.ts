@@ -1,4 +1,3 @@
-// What a note records about the picked element, and the picture of the page section around it.
 import { domToCanvas } from 'modern-screenshot'
 
 export function cssSelector(element: Element): string {
@@ -22,7 +21,6 @@ export function cssSelector(element: Element): string {
 export const elementText = (element: Element): string =>
   ((element as HTMLElement).innerText ?? element.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 300)
 
-// The last h1-h3 at or before the element, so a note reads "under heading X".
 export function nearestHeading(element: Element): string {
   let found = ''
   for (const heading of Array.from(document.querySelectorAll('h1, h2, h3'))) {
@@ -33,7 +31,7 @@ export function nearestHeading(element: Element): string {
   return found
 }
 
-// At least one level up, then up until the box is a readable chunk of page, but never past a screen and a half.
+// Screenshot area: tall enough to read, never past a screen and a half.
 function sectionFor(element: Element): HTMLElement {
   const minHeight = Math.min(360, window.innerHeight * 0.5)
   const maxHeight = window.innerHeight * 1.5

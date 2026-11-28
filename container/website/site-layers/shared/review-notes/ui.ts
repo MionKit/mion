@@ -1,5 +1,4 @@
-// The review notes tool: a floating button to pick an element, write a note, and download every note as a zip.
-// Plain DOM in a shadow root, so the site's styles never reach it and it never reaches the site's.
+// Plain DOM in a shadow root, so the site's styles and the tool's never mix.
 import { addNote, allNotes, clearNotes, deleteNote, type ReviewNote } from './store'
 import { captureSection, cssSelector, elementText, nearestHeading } from './target'
 import { zip, type ZipEntry } from './zip'
@@ -137,7 +136,7 @@ export function mountReviewNotes(): { refresh: () => void } {
   let hovered: Element | null = null
   let marked: Element[] = []
 
-  // Only the page's own elements: events from the tool itself arrive retargeted to its host.
+  // Events from inside the tool arrive retargeted to its host.
   const pageElement = (event: Event): Element | null => {
     const target = event.target
     return target instanceof Element && target !== host && target !== document.documentElement && target !== document.body ? target : null
@@ -245,7 +244,7 @@ export function mountReviewNotes(): { refresh: () => void } {
     const current = await allNotes()
     if (!current.length) return alert('No notes to download yet.')
     saveFile(await exportZip(current), `review-notes-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.zip`)
-    // Give the browser a moment to start the download before the blocking question.
+    // confirm() blocks: let the download start first.
     setTimeout(async () => {
       if (!confirm(`Downloaded ${current.length} notes. Delete them from this browser?`)) return
       await clearNotes()
