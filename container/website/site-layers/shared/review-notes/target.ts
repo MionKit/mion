@@ -77,7 +77,7 @@ export async function captureSection(element: Element): Promise<Blob | null> {
   const target = element as HTMLElement
   const section = sectionFor(element)
   const saved = { outline: target.style.outline, outlineOffset: target.style.outlineOffset }
-  target.style.outline = '3px solid #ef4444'
+  target.style.outline = '3px dotted #ef4444'
   target.style.outlineOffset = '-3px'
   try {
     const canvas = await domToCanvas(section, {

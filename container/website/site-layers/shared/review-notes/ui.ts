@@ -27,8 +27,8 @@ li button { border: 0; background: none; color: #a1a1aa; cursor: pointer; font-s
 .muted { color: #a1a1aa; font-size: 12px; overflow-wrap: anywhere; }
 textarea { width: 100%; min-height: 110px; margin-top: 10px; padding: 8px; border-radius: 6px; border: 1px solid #52525b;
   background: #09090b; color: inherit; resize: vertical; }
-.box { position: fixed; z-index: 2147482999; pointer-events: none; border: 2px solid ${RED}; border-radius: 3px; }
-.box.saved { border-style: dashed; }
+.box { position: fixed; z-index: 2147482999; pointer-events: none; border: 2px dotted ${RED}; border-radius: 3px; }
+.box.saved { opacity: .6; }
 [hidden] { display: none !important; }
 `
 
