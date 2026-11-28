@@ -55,6 +55,7 @@ function config(env = process.env) {
     repoContext: site.repoContext,
     docdataDir: env.MION_WEBSITE_DOCDATA || join(site.repoContext, '.docdata'),
     skipPlayground: env.MION_WEBSITE_SKIP_PLAYGROUND === '1',
+    notes: env.MION_WEBSITE_NOTES === '1',
     smokeTimeout: env.MION_WEBSITE_SMOKE_TIMEOUT || '',
     // Build state: .nuxt holds the generated scaffolding, .data the Nuxt Content
     // SQLite database, node_modules/.cache the vite/nitro cache.
@@ -125,6 +126,7 @@ export const envArgs = (cfg) => [
   '-e', 'MION_DOCDATA=/app/.docdata',
   '-e', `MION_WEBSITE_LAYERS=${LAYERS_MOUNT}`,
   ...(cfg.site.benchData ? ['-e', `MION_WEBSITE_BENCH_DATA=${BENCH_DATA_MOUNT}`] : []),
+  ...(cfg.notes ? ['-e', 'MION_WEBSITE_NOTES=1'] : []),
 ];
 // CHOKIDAR_USEPOLLING (read by nuxt.config.ts) switches watchers to polling — the
 // only reliable mode over a bind mount that delivers no native fs events.

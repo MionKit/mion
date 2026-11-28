@@ -348,11 +348,17 @@ function runCore(args) {
 
 // ── website ────────────────────────────────────────────────────────────────
 async function runWebsite(args) {
-  const [sub, ...rest] = args;
+  let [sub, ...rest] = args;
   // ONE Nuxt install, ONE site (three subsites under it: /rpc, /runtypes,
   // /benchmarks). Every leaf (site.mjs, build.mjs, check-static.mjs, serve.mjs)
   // builds, checks or serves that one artifact at container/website/.output.
   if (!lookup('website', sub)) die(usage('website'), 2);
+  // --notes bakes the review notes tool into the site (MION_WEBSITE_NOTES, read by the shared layer). Never on by default.
+  if (['dev', 'build', 'preview', 'container-build'].includes(sub)) {
+    const notes = takeFlag(rest, '--notes');
+    if (notes.value) process.env.MION_WEBSITE_NOTES = '1';
+    rest = notes.rest;
+  }
   if (sub === 'dev') {
     const {value: agent, rest: pass} = takeFlag(rest, '--agent');
     const {main} = await import('./website/site.mjs');

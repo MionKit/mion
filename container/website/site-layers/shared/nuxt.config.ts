@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { addVitePlugin } from 'nuxt/kit'
+import { addPlugin, addVitePlugin } from 'nuxt/kit'
 import { processCodeImports, processMarkdownImports, exampleWatcherPlugin } from './server/utils/code-import'
 import { loadExampleTool } from './server/utils/repo-root'
 import { processFunctionCatalog } from './server/utils/function-catalog'
@@ -52,6 +52,11 @@ export default defineNuxtConfig({
         file.body = processFunctionCatalog(file.body)
       }) as never)
       if (isDev) addVitePlugin(exampleWatcherPlugin(tool, join(nuxt.options.rootDir, 'content'), usePolling))
+
+      // Opt-in review notes tool (`--notes`): without the env no notes code reaches the build.
+      if (process.env.MION_WEBSITE_NOTES === '1') {
+        addPlugin({ src: fileURLToPath(new URL('./review-notes/plugin.client.ts', import.meta.url)), mode: 'client' })
+      }
 
       // Opt-in benchmark data: scripts/website/site.mjs mounts the site's `benchData` folder and sets this env.
       const benchData = process.env.MION_WEBSITE_BENCH_DATA
