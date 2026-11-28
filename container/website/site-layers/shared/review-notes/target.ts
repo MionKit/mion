@@ -46,19 +46,23 @@ function sectionFor(element: Element): HTMLElement {
   return node
 }
 
-// A section can still be page-long (a heading's parent is the whole article): keep one screen around the element.
-function cropAround(canvas: HTMLCanvasElement, section: Element, element: Element, scale: number): HTMLCanvasElement {
+// A page-long section (a heading's parent is the whole article) keeps only the children one screen around the element.
+function nearbyOnly(section: Element, element: Element): { filter: (node: Node) => boolean, height: number } | null {
   const box = section.getBoundingClientRect()
+  if (box.height <= window.innerHeight * 1.5 || !section.firstElementChild) return null
   const target = element.getBoundingClientRect()
-  const pad = 120
-  const height = Math.max(window.innerHeight, target.height + 2 * pad)
-  if (box.height <= height) return canvas
-  const top = Math.min(Math.max(target.top - box.top - pad, 0), box.height - height)
-  const out = document.createElement('canvas')
-  out.width = canvas.width
-  out.height = Math.round(height * scale)
-  out.getContext('2d')!.drawImage(canvas, 0, Math.round(top * scale), canvas.width, out.height, 0, 0, out.width, out.height)
-  return out
+  const center = (target.top + target.bottom) / 2
+  const from = Math.min(target.top, center - window.innerHeight / 2)
+  const to = Math.max(target.bottom, center + window.innerHeight / 2)
+  const kept = Array.from(section.children).filter((child) => {
+    const rect = child.getBoundingClientRect()
+    return rect.bottom > from && rect.top < to
+  })
+  if (!kept.length) return null
+  const keep = new Set<Node>(kept)
+  const offset = section.firstElementChild.getBoundingClientRect().top - box.top
+  const height = offset + kept.at(-1)!.getBoundingClientRect().bottom - kept[0]!.getBoundingClientRect().top + 24
+  return { filter: (node) => node.parentNode !== section || !(node instanceof Element) || keep.has(node), height }
 }
 
 function backgroundOf(element: Element): string {
@@ -69,22 +73,20 @@ function backgroundOf(element: Element): string {
   return '#ffffff'
 }
 
-export async function captureSection(element: Element, skip: Node): Promise<Blob | null> {
+export async function captureSection(element: Element): Promise<Blob | null> {
   const target = element as HTMLElement
   const section = sectionFor(element)
   const saved = { outline: target.style.outline, outlineOffset: target.style.outlineOffset }
   target.style.outline = '3px solid #ef4444'
   target.style.outlineOffset = '-3px'
   try {
-    const scale = Math.min(window.devicePixelRatio || 1, 2)
     const canvas = await domToCanvas(section, {
-      scale,
+      scale: Math.min(window.devicePixelRatio || 1, 2),
       backgroundColor: backgroundOf(section),
-      filter: (node) => node !== skip,
       timeout: 15000,
+      ...nearbyOnly(section, element),
     })
-    const cropped = cropAround(canvas, section, element, scale)
-    return await new Promise<Blob | null>((resolve) => cropped.toBlob(resolve, 'image/png'))
+    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
   } catch (error) {
     console.warn('review notes: screenshot failed', error)
     return null
