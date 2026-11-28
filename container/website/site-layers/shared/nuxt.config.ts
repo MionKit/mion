@@ -53,7 +53,7 @@ export default defineNuxtConfig({
       }) as never)
       if (isDev) addVitePlugin(exampleWatcherPlugin(tool, join(nuxt.options.rootDir, 'content'), usePolling))
 
-      // Opt-in review notes tool (`--notes`): without the env no notes code reaches the build.
+      // `--notes` only: without the env, no review notes code reaches the build.
       if (process.env.MION_WEBSITE_NOTES === '1') {
         addPlugin({ src: fileURLToPath(new URL('./review-notes/plugin.client.ts', import.meta.url)), mode: 'client' })
       }

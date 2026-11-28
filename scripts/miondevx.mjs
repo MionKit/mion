@@ -353,7 +353,7 @@ async function runWebsite(args) {
   // /benchmarks). Every leaf (site.mjs, build.mjs, check-static.mjs, serve.mjs)
   // builds, checks or serves that one artifact at container/website/.output.
   if (!lookup('website', sub)) die(usage('website'), 2);
-  // --notes bakes the review notes tool into the site (MION_WEBSITE_NOTES, read by the shared layer). Never on by default.
+  // --notes adds the review notes tool: the shared layer reads MION_WEBSITE_NOTES.
   if (['dev', 'build', 'preview', 'container-build'].includes(sub)) {
     const notes = takeFlag(rest, '--notes');
     if (notes.value) process.env.MION_WEBSITE_NOTES = '1';

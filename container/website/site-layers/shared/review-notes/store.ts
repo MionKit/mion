@@ -1,4 +1,4 @@
-// Review notes live in the browser's IndexedDB: no server, and room for screenshots (localStorage caps near 5 MB).
+// No server; IndexedDB because screenshots outgrow localStorage's ~5 MB cap.
 export interface ReviewNote {
   id?: number
   createdAt: string

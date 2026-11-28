@@ -1,4 +1,4 @@
-// Minimal zip writer (stored, no compression): PNGs are already compressed and it saves a dependency.
+// Hand-written and uncompressed: PNGs are already compressed, and it saves a dependency.
 export interface ZipEntry {
   name: string
   data: Uint8Array
