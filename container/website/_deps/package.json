@@ -26,6 +26,7 @@
     "docus": "5.9.0",
     "eslint": "9.39.4",
     "mermaid": "11.16.1",
+    "modern-screenshot": "4.7.0",
     "monaco-editor": "0.52.2",
     "nuxt": "4.5.1",
     "prettier": "3.8.2",

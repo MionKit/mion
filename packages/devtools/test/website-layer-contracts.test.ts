@@ -20,6 +20,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
+import {crc32} from 'node:zlib';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {tmpdir} from 'node:os';
 import {dirname, join, posix, resolve} from 'node:path';
@@ -609,5 +610,56 @@ describe('website-site-config', () => {
       // mion.io's public files live in its layer, the site folder has no public/.
       expect(code, rel).not.toMatch(/siteDir,\s*['"`]public/);
     }
+  });
+});
+
+describe('website-review-notes', () => {
+  const SHARED = 'container/website/site-layers/shared';
+
+  it('passes the notes switch into the container only when it is on', () => {
+    const cfg = {site: loadSite({}, REPO_ROOT)};
+    expect((envArgs(cfg) as string[]).join(' ')).not.toContain('MION_WEBSITE_NOTES');
+    expect(envArgs({...cfg, notes: true})).toContain('MION_WEBSITE_NOTES=1');
+    expect(read('scripts/website/site.mjs')).toContain("notes: env.MION_WEBSITE_NOTES === '1',");
+  });
+
+  it('adds the notes tool only behind the switch, from outside app/ so Nuxt never auto-loads it', () => {
+    const config = layerConfig('shared');
+    expect(config).toMatch(
+      /if \(process\.env\.MION_WEBSITE_NOTES === '1'\) \{\s*addPlugin\(\{ src: [^\n]*'\.\/review-notes\/plugin\.client\.ts'/
+    );
+    expect(config.match(/review-notes/g)).toHaveLength(1);
+    const offenders = [...sources(join(LAYERS_DIR, 'shared')), ...sources(SITE_LAYER_DIR)].filter(
+      (rel) =>
+        !rel.startsWith(`${SHARED}/review-notes/`) &&
+        rel !== `${SHARED}/nuxt.config.ts` &&
+        /review-notes|modern-screenshot/.test(read(rel))
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it('writes a zip any unzip tool reads back', async () => {
+    const {zip} = await load<{zip: (entries: {name: string; data: Uint8Array}[]) => Blob}>(`${SHARED}/review-notes/zip.ts`);
+    const files = [
+      {name: 'notes.md', data: new TextEncoder().encode('# Review notes\nhello')},
+      {name: 'images/note-001.png', data: new Uint8Array([137, 80, 78, 71, 0, 255])},
+    ];
+    const bytes = new Uint8Array(await zip(files).arrayBuffer());
+    const view = new DataView(bytes.buffer);
+    const end = bytes.length - 22;
+    expect(view.getUint32(end, true)).toBe(0x06054b50);
+    expect(view.getUint16(end + 10, true)).toBe(files.length);
+    let at = view.getUint32(end + 16, true);
+    for (const file of files) {
+      expect(view.getUint32(at, true)).toBe(0x02014b50);
+      const nameLength = view.getUint16(at + 28, true);
+      expect(new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength))).toBe(file.name);
+      const local = view.getUint32(at + 42, true);
+      expect(view.getUint32(local, true)).toBe(0x04034b50);
+      const start = local + 30 + view.getUint16(local + 26, true);
+      expect(bytes.subarray(start, start + view.getUint32(local + 18, true))).toEqual(file.data);
+      at += 46 + nameLength;
+    }
+    expect(view.getUint32(14, true)).toBe(crc32(files[0]!.data));
   });
 });

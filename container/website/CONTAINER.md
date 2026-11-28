@@ -75,6 +75,7 @@ image (offline, or to test a dep bump before pushing).
 | `MION_WEBSITE_IMAGE`      | `tsrt-website:dev` | Image tag.                                          |
 | `MION_WEBSITE_MOUNT_OPTS` | empty            | Extra bind-mount opts, e.g. `:z` on SELinux hosts.   |
 | `MION_WEBSITE_USE_LOCAL`  | off              | Skip the GHCR pull; build/use a local image.         |
+| `MION_WEBSITE_NOTES=1`    | off              | Add the review notes tool (same as `--notes`).       |
 | `MION_WEBSITE_REMOTE_IMAGE` | `ghcr.io/mionkit/tsrt-website:latest` | Published image ref to pull.        |
 | `MION_WEBSITE_CONTAINER`  | `container` in `website.config.json` | Container + cache volume name prefix. |
 | `MION_WEBSITE_REPO_CONTEXT` | the repo holding `website.config.json` | Checkout whose code the docs show, mounted read-only for code-import/twoslash. |

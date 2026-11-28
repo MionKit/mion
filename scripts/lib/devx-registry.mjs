@@ -217,7 +217,7 @@ export const AREAS = {
     summary: 'the docs site (one Nuxt install, three subsites: /rpc, /runtypes, /benchmarks)',
     ...bareHelp,
     commands: [
-      {name: 'dev', summary: 'hot-reload docs server on :3000', flags: [['--agent', 'agent mode on :3100']]},
+      {name: 'dev', summary: 'hot-reload docs server on :3000', flags: [['--agent', 'agent mode on :3100'], ['--notes', 'add the review notes tool (off by default)']]},
       {
         name: 'build',
         summary: 'build the docs site WITH the benchmarks',
@@ -226,9 +226,10 @@ export const AREAS = {
           ['--quick', 'the short benchmark run'],
           ['--ssr', 'server build instead of static generate'],
           ['--skip-playground', 'skip the playground WASM build'],
+          ['--notes', 'add the review notes tool (off by default)'],
         ],
       },
-      {name: 'preview', summary: 'serve the static site locally, regenerating it first', flags: [['--no-build', 'serve the existing .output/public as-is']]},
+      {name: 'preview', summary: 'serve the static site locally, regenerating it first', flags: [['--no-build', 'serve the existing .output/public as-is'], ['--notes', 'add the review notes tool (off by default)']]},
       {
         name: 'check',
         summary: 'serves-a-page smoke of the dev container',
@@ -240,7 +241,7 @@ export const AREAS = {
       },
       {name: 'test-counts', summary: "recount the homepage's test tiles (vitest list + go test -list)", flags: [['--check', 'fail instead of writing']]},
       {name: 'client-size', summary: "remeasure the home page's @mionjs/client size (bundled, minified, gzipped)", flags: [['--check', 'fail instead of writing']]},
-      {name: 'container-build', summary: 'container-only prod build (not the full pipeline)'},
+      {name: 'container-build', summary: 'container-only prod build (not the full pipeline)', flags: [['--notes', 'add the review notes tool (off by default)']]},
       {name: 'shell', summary: 'debug shell inside the website container', ...noBuild},
     ],
   },
