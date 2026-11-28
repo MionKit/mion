@@ -354,7 +354,7 @@ async function runWebsite(args) {
   // builds, checks or serves that one artifact at container/website/.output.
   if (!lookup('website', sub)) die(usage('website'), 2);
   // --notes adds the review notes tool: the shared layer reads MION_WEBSITE_NOTES.
-  if (['dev', 'build', 'preview', 'container-build'].includes(sub)) {
+  if (lookup('website', sub).flags?.some(([spec]) => spec === '--notes')) {
     const notes = takeFlag(rest, '--notes');
     if (notes.value) process.env.MION_WEBSITE_NOTES = '1';
     rest = notes.rest;
@@ -383,6 +383,7 @@ async function runWebsite(args) {
     // --no-build: skip the (re)generate and serve the existing .output/public as-is
     // (serve.mjs fails loud if no build is there). Otherwise generate, then serve.
     const {value: noBuild, rest: pass} = takeFlag(rest, '--no-build');
+    if (noBuild && process.env.MION_WEBSITE_NOTES === '1') die('website preview: --notes needs a build, drop --no-build', 2);
     if (!noBuild) {
       const {main} = await import('./website/site.mjs');
       await main(['generate']);

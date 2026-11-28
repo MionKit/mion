@@ -1,5 +1,5 @@
 // Plain DOM in a shadow root, so the site's styles and the tool's never mix.
-import { addNote, allNotes, clearNotes, deleteNote, type ReviewNote } from './store'
+import { addNote, allNotes, deleteNote, type ReviewNote } from './store'
 import { captureSection, cssSelector, elementText, nearestHeading } from './target'
 import { zip, type ZipEntry } from './zip'
 
@@ -32,16 +32,10 @@ textarea { width: 100%; min-height: 110px; margin-top: 10px; padding: 8px; borde
 [hidden] { display: none !important; }
 `
 
-const html = (strings: TemplateStringsArray, ...values: string[]) =>
-  strings.reduce((out, part, i) => out + part + (values[i] ?? ''), '')
-
 const escape = (value: string) =>
   value.replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]!)
 
-const samePage = (note: ReviewNote) => {
-  const url = new URL(note.url)
-  return url.pathname === location.pathname
-}
+const samePage = (note: ReviewNote) => new URL(note.url).pathname === location.pathname
 
 function placeBox(box: HTMLElement, element: Element | null): void {
   const rect = element?.getBoundingClientRect()
@@ -93,7 +87,7 @@ export function mountReviewNotes(): { refresh: () => void } {
   const host = document.createElement('div')
   host.id = 'mion-review-notes'
   const root = host.attachShadow({ mode: 'open' })
-  root.innerHTML = html`
+  root.innerHTML = `
     <style>${STYLE}</style>
     <button class="fab" type="button">Notes</button>
     <div class="panel" hidden>
@@ -118,18 +112,18 @@ export function mountReviewNotes(): { refresh: () => void } {
   `
   document.body.append(host)
 
-  const $ = <T extends Element>(selector: string) => root.querySelector(selector) as T
-  const fab = $<HTMLButtonElement>('.fab')
-  const panel = $<HTMLElement>('.panel')
-  const list = $<HTMLUListElement>('ul')
-  const others = $<HTMLElement>('.others')
-  const banner = $<HTMLElement>('.banner')
-  const editor = $<HTMLElement>('.editor')
-  const editorTarget = $<HTMLElement>('.target')
-  const textarea = $<HTMLTextAreaElement>('textarea')
-  const saveButton = $<HTMLButtonElement>('[data-act="save"]')
-  const pickBox = $<HTMLElement>('.pick')
-  const marks = $<HTMLElement>('.marks')
+  const query = <T extends Element>(selector: string) => root.querySelector(selector) as T
+  const fab = query<HTMLButtonElement>('.fab')
+  const panel = query<HTMLElement>('.panel')
+  const list = query<HTMLUListElement>('ul')
+  const others = query<HTMLElement>('.others')
+  const banner = query<HTMLElement>('.banner')
+  const editor = query<HTMLElement>('.editor')
+  const editorTarget = query<HTMLElement>('.target')
+  const textarea = query<HTMLTextAreaElement>('textarea')
+  const saveButton = query<HTMLButtonElement>('[data-act="save"]')
+  const pickBox = query<HTMLElement>('.pick')
+  const marks = query<HTMLElement>('.marks')
 
   let notes: ReviewNote[] = []
   let picked: Element | null = null
@@ -149,11 +143,18 @@ export function mountReviewNotes(): { refresh: () => void } {
   }
 
   async function refresh(): Promise<void> {
-    notes = await allNotes()
+    try {
+      notes = await allNotes()
+    } catch (error) {
+      console.error('review notes: browser storage unavailable', error)
+      fab.textContent = 'Notes (storage blocked)'
+      others.textContent = 'This browser blocks storage for this site, so notes cannot be saved.'
+      return
+    }
     fab.textContent = notes.length ? `Notes (${notes.length})` : 'Notes'
     const here = notes.filter(samePage)
     list.innerHTML = here
-      .map((note) => html`<li><span>${escape(note.note.slice(0, 140))}</span><button data-id="${String(note.id)}" title="Delete note" type="button">×</button></li>`)
+      .map((note) => `<li><span>${escape(note.note.slice(0, 140))}</span><button data-id="${String(note.id)}" title="Delete note" type="button">×</button></li>`)
       .join('')
     const elsewhere = notes.length - here.length
     others.textContent = here.length ? '' : 'No notes on this page yet.'
@@ -216,28 +217,36 @@ export function mountReviewNotes(): { refresh: () => void } {
   async function save(): Promise<void> {
     const element = picked
     const text = textarea.value.trim()
+    if (saveButton.disabled) return
     if (!element || !text) return textarea.focus()
     saveButton.disabled = true
-    saveButton.textContent = 'Saving…'
+    fab.textContent = 'Saving…'
     editor.hidden = true
     pickBox.hidden = true
-    const screenshot = await captureSection(element, host)
-    await addNote({
-      createdAt: new Date().toISOString(),
-      url: location.href,
-      title: document.title,
-      heading: nearestHeading(element),
-      selector: cssSelector(element),
-      text: elementText(element),
-      note: text,
-      screenshot,
-    })
-    saveButton.disabled = false
-    saveButton.textContent = 'Save note'
-    closeEditor()
-    panel.hidden = false
-    await refresh()
-    if (!screenshot) alert('Note saved, but the screenshot failed (see the console).')
+    try {
+      const screenshot = await captureSection(element)
+      await addNote({
+        createdAt: new Date().toISOString(),
+        url: location.href,
+        title: document.title,
+        heading: nearestHeading(element),
+        selector: cssSelector(element),
+        text: elementText(element),
+        note: text,
+        screenshot,
+      })
+      closeEditor()
+      panel.hidden = false
+      await refresh()
+      if (!screenshot) alert('Note saved, but the screenshot failed (see the console).')
+    } catch (error) {
+      console.error('review notes: saving failed', error)
+      editor.hidden = false
+      void refresh()
+      alert('Saving the note failed (see the console). Your text is still in the editor.')
+    } finally {
+      saveButton.disabled = false
+    }
   }
 
   async function download(): Promise<void> {
@@ -247,7 +256,8 @@ export function mountReviewNotes(): { refresh: () => void } {
     // confirm() blocks: let the download start first.
     setTimeout(async () => {
       if (!confirm(`Downloaded ${current.length} notes. Delete them from this browser?`)) return
-      await clearNotes()
+      // Only what the zip holds: another tab may have saved a note since.
+      await Promise.all(current.map((note) => deleteNote(note.id!)))
       await refresh()
     }, 500)
   }

@@ -21,7 +21,10 @@ function openDb(): Promise<IDBDatabase> {
     const request = indexedDB.open(DB_NAME, 1)
     request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true })
     request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
+    request.onerror = () => {
+      dbPromise = undefined
+      reject(request.error)
+    }
   })
   return dbPromise
 }
@@ -29,13 +32,14 @@ function openDb(): Promise<IDBDatabase> {
 async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await openDb()
   return new Promise((resolve, reject) => {
-    const request = action(db.transaction(STORE, mode).objectStore(STORE))
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
+    const tx = db.transaction(STORE, mode)
+    const request = action(tx.objectStore(STORE))
+    // A write is stored only once the transaction commits: a full disk aborts it after the request succeeded.
+    tx.oncomplete = () => resolve(request.result)
+    tx.onabort = tx.onerror = () => reject(tx.error ?? request.error)
   })
 }
 
 export const addNote = (note: ReviewNote) => run('readwrite', (store) => store.add(note))
 export const allNotes = () => run<ReviewNote[]>('readonly', (store) => store.getAll())
 export const deleteNote = (id: number) => run('readwrite', (store) => store.delete(id))
-export const clearNotes = () => run('readwrite', (store) => store.clear())

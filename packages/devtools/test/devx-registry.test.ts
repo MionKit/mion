@@ -332,3 +332,17 @@ describe('devx registry — codegen targets', () => {
     expect(codegenTargets(['all', 'nope'], known).unknown).toEqual(['nope']);
   });
 });
+
+describe('devx website --notes', () => {
+  const entry = readFileSync(join(REPO_ROOT, 'scripts/miondevx.mjs'), 'utf8');
+
+  it('is offered on the commands that build or serve a site, and the dispatcher reads that list from the table', () => {
+    const withNotes = areas.website!.commands.filter((row) => row.flags?.some(([spec]) => spec === '--notes'));
+    expect(withNotes.map((row) => row.name)).toEqual(['dev', 'build', 'preview', 'container-build']);
+    expect(entry).toContain("if (lookup('website', sub).flags?.some(([spec]) => spec === '--notes')) {");
+  });
+
+  it('refuses preview --no-build --notes instead of serving an old build without the tool', () => {
+    expect(entry).toMatch(/if \(noBuild && process\.env\.MION_WEBSITE_NOTES === '1'\) die\(/);
+  });
+});
