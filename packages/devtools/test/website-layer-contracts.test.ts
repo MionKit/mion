@@ -163,6 +163,28 @@ describe('website-layers', () => {
     expect(layerOrderProblem(['/app', '/app/site-layers/shared'])).toMatch(/found no Docus layer/);
   });
 
+  it('drops the dev server @fs links to Nuxt CSS templates, keeping every other link', async () => {
+    const {buildDirFsHref, dropFsCssLinks} = await load<{
+      buildDirFsHref(buildAssetsURL: string, buildDir: string): string;
+      dropFsCssLinks(html: string, hrefStart: string): string;
+    }>('container/website/site-layers/shared/dev-css-links.ts');
+    const hrefStart = buildDirFsHref('/_assets', '/app/.nuxt');
+    expect(hrefStart).toBe('/_assets/@fs/app/.nuxt/');
+    const link = (href: string, rel = 'stylesheet') => `<link rel="${rel}" href="${href}" crossorigin>`;
+    const kept = [
+      link('/_assets/virtual:nuxt:.nuxt%2Fdocus.css'),
+      link('/_assets/@fs/app/site-layers/shared/app/assets/css/shared.css'),
+      link('/_assets/@fs/app/.nuxt-other/a.css'),
+      link('/_assets/@fs/app/.nuxt/entry.js', 'modulepreload'),
+    ];
+    const dropped = [link('/_assets/@fs/app/.nuxt/docus.css'), link('/_assets/@fs/app/.nuxt/nuxt-fonts-global.css')];
+    expect(dropFsCssLinks([...kept, ...dropped].join('\n'), hrefStart)).toBe([...kept, '', ''].join('\n'));
+    // the hook is wired in dev only, and its plugin file sits where Nitro never scans it on its own
+    const shared = layerConfig('shared');
+    expect(shared).toContain("addServerPlugin(fileURLToPath(new URL('./server/dev/drop-template-css-links.ts'");
+    expect(shared.indexOf('addServerPlugin(')).toBeGreaterThan(shared.indexOf('if (isDev) {'));
+  });
+
   it('reads the content of the consuming site, never the layer', () => {
     const content = read('container/website/site-layers/shared/content.config.ts');
     expect(content).toContain("join(useNuxt().options.rootDir, 'content')");

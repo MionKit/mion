@@ -1,10 +1,11 @@
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { addPlugin, addVitePlugin } from 'nuxt/kit'
+import { addPlugin, addServerPlugin, addVitePlugin } from 'nuxt/kit'
 import { processCodeImports, processMarkdownImports, exampleWatcherPlugin } from './server/utils/code-import'
 import { loadExampleTool } from './server/utils/repo-root'
 import { processFunctionCatalog } from './server/utils/function-catalog'
 import { layerOrderProblem } from './layer-order'
+import { buildDirFsHref } from './dev-css-links'
 
 const isDev = process.env.NODE_ENV !== 'production'
 
@@ -51,7 +52,12 @@ export default defineNuxtConfig({
         file.body = processCodeImports(tool, file.body, isDev)
         file.body = processFunctionCatalog(file.body)
       }) as never)
-      if (isDev) addVitePlugin(exampleWatcherPlugin(tool, join(nuxt.options.rootDir, 'content'), usePolling))
+      if (isDev) {
+        addVitePlugin(exampleWatcherPlugin(tool, join(nuxt.options.rootDir, 'content'), usePolling))
+        // Drops the dev server's 404 / duplicate `@fs` links to Nuxt's own CSS templates (dev-css-links.ts).
+        nuxt.options.runtimeConfig.buildDirFsHref = buildDirFsHref(join(nuxt.options.app.baseURL, nuxt.options.app.buildAssetsDir), nuxt.options.buildDir)
+        addServerPlugin(fileURLToPath(new URL('./server/dev/drop-template-css-links.ts', import.meta.url)))
+      }
 
       // `--notes` only: without the env, no review notes code reaches the build.
       if (process.env.MION_WEBSITE_NOTES === '1') {
