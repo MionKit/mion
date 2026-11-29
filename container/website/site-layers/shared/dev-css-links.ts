@@ -1,14 +1,13 @@
-// Dev only: Nuxt links each absolute `css` entry a second time as `<buildAssetsURL>@fs/<path>`, its own templates under
-// `buildDir` too, though their virtual id already links them. Docus' `.nuxt/docus.css` is never written to disk, so
-// that second link answers 404; a template that is written loads twice, the copy last, over every later stylesheet.
+// Dev only: Nuxt links each absolute `css` entry again as `<buildAssetsURL>@fs/<path>`, its `buildDir` templates too,
+// though their virtual id already links them. Docus' `.nuxt/docus.css` is never written, so that link 404s;
+// a written template loads twice, the copy last, over every later stylesheet.
 import { join } from 'node:path'
 
-/** The href start of every `@fs` link the dev server makes to a file under `buildDir`. */
+/** Href prefix of the dev server's `@fs` links to files under `buildDir`. */
 export function buildDirFsHref(buildAssetsURL: string, buildDir: string): string {
   return join(buildAssetsURL, '@fs', buildDir, '/')
 }
 
-/** `html` without its stylesheet `<link>` tags whose href starts with `hrefStart`. */
 export function dropFsCssLinks(html: string, hrefStart: string): string {
   return html.replace(/<link\b[^>]*>/g, (tag) => {
     const href = tag.match(/\bhref="([^"]*)"/)?.[1]

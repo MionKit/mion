@@ -179,7 +179,7 @@ describe('website-layers', () => {
     ];
     const dropped = [link('/_assets/@fs/app/.nuxt/docus.css'), link('/_assets/@fs/app/.nuxt/nuxt-fonts-global.css')];
     expect(dropFsCssLinks([...kept, ...dropped].join('\n'), hrefStart)).toBe([...kept, '', ''].join('\n'));
-    // the hook is wired in dev only, and its plugin file sits where Nitro never scans it on its own
+    // wired in dev only; Nitro never scans the plugin's directory on its own
     const shared = layerConfig('shared');
     expect(shared).toContain("addServerPlugin(fileURLToPath(new URL('./server/dev/drop-template-css-links.ts'");
     expect(shared.indexOf('addServerPlugin(')).toBeGreaterThan(shared.indexOf('if (isDev) {'));
