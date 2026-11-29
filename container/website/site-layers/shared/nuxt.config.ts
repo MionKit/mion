@@ -37,8 +37,8 @@ export default defineNuxtConfig({
       if (orderProblem) throw new Error(orderProblem)
 
       // Nuxt Icon (CSS mode) calls onServerPrefetch, which shifts later useId ids: Nuxt's default client strip breaks hydration.
-      const treeShake = nuxt.options.optimization.treeShake.composables
-      treeShake.client = keepServerPrefetch(treeShake.client)
+      const composables = nuxt.options.optimization.treeShake.composables
+      composables.client = keepServerPrefetch(composables.client)
 
       // Section links that start with the site's own address become local links (app/utils/subsites.ts).
       const siteUrl = (nuxt.options as { site?: { url?: string } }).site?.url
