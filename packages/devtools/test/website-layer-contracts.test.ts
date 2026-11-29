@@ -719,15 +719,14 @@ describe('website-review-notes', () => {
   });
 
   it('lists each note in notes.md, with the drawn box only on a box note', async () => {
-    type Note = {createdAt: string; url: string; title: string; heading: string; selector: string; text: string; note: string};
-    const {notesMarkdown} = await load<{notesMarkdown: (notes: Note[], images: (string | null)[]) => string}>(
+    const {notesMarkdown} = await load<{notesMarkdown: (notes: object[], images: (string | null)[]) => string}>(
       `${SHARED}/review-notes/markdown.ts`
     );
     const base = {createdAt: '2026-11-29T00:00:00Z', url: 'http://localhost:3000/rpc', title: 'RPC', heading: 'Intro', text: ''};
     const markdown = notesMarkdown(
       [
         {...base, selector: 'main > h1', note: 'Element note'},
-        {...base, selector: 'main', note: 'Box note', area: {x: 256, y: 300, width: 512, height: 102}} as Note,
+        {...base, selector: 'main', note: 'Box note', area: {x: 256, y: 300, width: 512, height: 102}},
       ],
       ['images/note-001.png', null]
     );
@@ -738,6 +737,129 @@ describe('website-review-notes', () => {
     expect(first).toContain('![note 1](images/note-001.png)');
     expect(second).toContain('- Drawn box: 512x102 at x 256, y 300 (page pixels)');
     expect(second).not.toContain('![note');
+  });
+
+  it('turns a drag into a drawn box: clamped to the window, a slip under 8px, rounded page pixels', async () => {
+    type Rect = {left: number; top: number; width: number; height: number};
+    type BoxModule = {
+      clampToViewport: (x: number, y: number) => {x: number; y: number};
+      pageArea: (box: Rect, scrollX: number, scrollY: number) => Rect | null;
+      clearQuestion: (count: number) => string;
+      outlineRect: (box: Rect, left: number, top: number, scale: number) => number[];
+    };
+    try {
+      vi.stubGlobal('document', {documentElement: {clientWidth: 1000, clientHeight: 700}});
+      const box = await load<BoxModule>(`${SHARED}/review-notes/box.ts`);
+      expect(box.clampToViewport(-20, 900)).toEqual({x: 0, y: 700});
+      expect(box.clampToViewport(1200, 50)).toEqual({x: 1000, y: 50});
+      expect(box.pageArea({left: 10, top: 10, width: 7, height: 100}, 0, 0)).toBeNull();
+      expect(box.pageArea({left: 10, top: 10, width: 100, height: 7.9}, 0, 0)).toBeNull();
+      expect(box.pageArea({left: 10.4, top: 20.6, width: 100.5, height: 8}, 0, 300)).toEqual({
+        x: 10,
+        y: 321,
+        width: 101,
+        height: 8,
+      });
+      expect(box.clearQuestion(1)).toBe('Delete all 1 note from this browser, on every page? This cannot be undone.');
+      expect(box.clearQuestion(3)).toContain('Delete all 3 notes');
+      expect(box.outlineRect({left: 100, top: 100, width: 50, height: 20}, 0, -500, 2)).toEqual([200, 1200, 100, 40]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('finds the element under a drawn box (never the tool or <html>) and the smallest one holding it', async () => {
+    type Fake = {name: string; parentElement: Fake | null; getBoundingClientRect: () => object};
+    const rect = (left: number, top: number, right: number, bottom: number) => ({left, top, right, bottom});
+    const node = (name: string, parentElement: Fake | null, box: object): Fake => ({
+      name,
+      parentElement,
+      getBoundingClientRect: () => box,
+    });
+    const root = node('html', null, rect(0, 0, 1000, 700));
+    const body = node('body', root, rect(0, 0, 1000, 700));
+    const main = node('main', body, rect(200, 0, 1000, 700));
+    const card = node('card', main, rect(300, 100, 600, 300));
+    const text = node('text', card, rect(320, 120, 400, 140));
+    const host = node('host', body, rect(0, 0, 0, 0));
+    let under: Fake[] = [];
+    try {
+      vi.stubGlobal('document', {documentElement: root, body, elementsFromPoint: () => under});
+      type BoxModule = {elementAt: (box: object, host: Fake) => Fake; holderOf: (start: Fake, box: object) => Fake};
+      const {elementAt, holderOf} = await load<BoxModule>(`${SHARED}/review-notes/box.ts`);
+      const drawn = (left: number, top: number, width: number, height: number) => ({
+        left,
+        top,
+        width,
+        height,
+        right: left + width,
+        bottom: top + height,
+      });
+      under = [host, text, card, main, body, root];
+      expect(elementAt(drawn(310, 110, 20, 20), host).name).toBe('text');
+      under = [root];
+      expect(elementAt(drawn(310, 110, 20, 20), host).name).toBe('body');
+      under = [];
+      expect(elementAt(drawn(310, 110, 20, 20), host).name).toBe('body');
+      expect(holderOf(text, drawn(310, 110, 200, 100)).name).toBe('card');
+      expect(holderOf(text, drawn(100, 110, 200, 100)).name).toBe('body');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('slices a page-long section to the children around the box, and knows where the slice starts', async () => {
+    class FakeElement {
+      constructor(
+        readonly top: number,
+        readonly bottom: number
+      ) {}
+      parentNode: unknown = null;
+      getBoundingClientRect() {
+        return {top: this.top, bottom: this.bottom, height: this.bottom - this.top};
+      }
+    }
+    type Nearby = {filter: (node: unknown) => boolean; height: number; top: number} | null;
+    try {
+      vi.stubGlobal('window', {innerHeight: 800});
+      vi.stubGlobal('Element', FakeElement);
+      const {nearbyOnly} = await load<{nearbyOnly: (section: object, around: object) => Nearby}>(`${SHARED}/review-notes/box.ts`);
+      const children = [0, 1, 2, 3, 4].map((i) => new FakeElement(-980 + i * 500, -480 + i * 500));
+      const section = {getBoundingClientRect: () => ({top: -1000, height: 5000}), firstElementChild: children[0], children};
+      children.forEach((child) => (child.parentNode = section));
+      const nearby = nearbyOnly(section, {top: 100, bottom: 200});
+      expect(nearby && {top: nearby.top, height: nearby.height}).toEqual({top: -500, height: 1544});
+      expect(children.map((child) => nearby!.filter(child))).toEqual([false, true, true, true, false]);
+      const short = {getBoundingClientRect: () => ({top: 0, height: 1000}), firstElementChild: children[0], children};
+      expect(nearbyOnly(short, {top: 100, bottom: 200})).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('stores a drawn box with its note and deletes every note at once', async () => {
+    type Store = {
+      addNote: (note: object) => Promise<unknown>;
+      allNotes: () => Promise<{note: string; area?: object}[]>;
+      deleteAllNotes: () => Promise<unknown>;
+    };
+    const {IDBFactory} = await import('fake-indexeddb');
+    try {
+      vi.stubGlobal('indexedDB', new IDBFactory());
+      const store = await load<Store>(`${SHARED}/review-notes/store.ts`);
+      const base = {createdAt: '', url: '', title: '', heading: '', selector: 'main', text: '', screenshot: null};
+      await store.addNote({...base, note: 'element'});
+      await store.addNote({...base, note: 'box', area: {x: 1, y: 2, width: 30, height: 40}});
+      const saved = await store.allNotes();
+      expect(saved.map(({note, area}) => ({note, area}))).toEqual([
+        {note: 'element', area: undefined},
+        {note: 'box', area: {x: 1, y: 2, width: 30, height: 40}},
+      ]);
+      await store.deleteAllNotes();
+      expect(await store.allNotes()).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('writes a zip any unzip tool reads back', async () => {
