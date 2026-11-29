@@ -718,6 +718,28 @@ describe('website-review-notes', () => {
     }
   });
 
+  it('lists each note in notes.md, with the drawn box only on a box note', async () => {
+    type Note = {createdAt: string; url: string; title: string; heading: string; selector: string; text: string; note: string};
+    const {notesMarkdown} = await load<{notesMarkdown: (notes: Note[], images: (string | null)[]) => string}>(
+      `${SHARED}/review-notes/markdown.ts`
+    );
+    const base = {createdAt: '2026-11-29T00:00:00Z', url: 'http://localhost:3000/rpc', title: 'RPC', heading: 'Intro', text: ''};
+    const markdown = notesMarkdown(
+      [
+        {...base, selector: 'main > h1', note: 'Element note'},
+        {...base, selector: 'main', note: 'Box note', area: {x: 256, y: 300, width: 512, height: 102}} as Note,
+      ],
+      ['images/note-001.png', null]
+    );
+    expect(markdown).toContain('2 notes, exported');
+    const [first, second] = markdown.split(/^## /m).slice(1);
+    expect(first).toContain('- Element: `main > h1`');
+    expect(first).not.toContain('Drawn box');
+    expect(first).toContain('![note 1](images/note-001.png)');
+    expect(second).toContain('- Drawn box: 512x102 at x 256, y 300 (page pixels)');
+    expect(second).not.toContain('![note');
+  });
+
   it('writes a zip any unzip tool reads back', async () => {
     const {zip} = await load<{zip: (entries: {name: string; data: Uint8Array}[]) => Blob}>(`${SHARED}/review-notes/zip.ts`);
     const files = [
