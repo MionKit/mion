@@ -34,7 +34,6 @@ export function elementAt(viewportBox: DOMRect, host: Element): Element {
 export const holds = (rect: DOMRect, viewportBox: DOMRect) =>
   rect.left <= viewportBox.left && rect.top <= viewportBox.top && rect.right >= viewportBox.right && rect.bottom >= viewportBox.bottom
 
-// The smallest page element holding the whole box, climbing from `start`.
 export function holderOf(start: Element, viewportBox: DOMRect): Element {
   let node = start
   while (node.parentElement && node.parentElement !== document.documentElement && !holds(node.getBoundingClientRect(), viewportBox)) {
@@ -63,7 +62,7 @@ export function nearbyOnly(section: Element, around: DOMRect): { filter: (node: 
   return { filter: (node) => node.parentNode !== section || !(node instanceof Element) || keep.has(node), height, top }
 }
 
-// The drawn box on the picture, in canvas pixels: `left` / `top` are the viewport point drawn at the picture's corner.
+// In canvas pixels; `left` / `top`: the viewport point drawn at the picture's corner.
 export const outlineRect = (viewportBox: Rect, left: number, top: number, scale: number): [number, number, number, number] => [
   (viewportBox.left - left) * scale,
   (viewportBox.top - top) * scale,
