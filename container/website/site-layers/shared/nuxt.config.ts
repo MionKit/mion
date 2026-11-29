@@ -36,8 +36,7 @@ export default defineNuxtConfig({
       const orderProblem = layerOrderProblem(nuxt.options._layers.map((layer) => layer.config.rootDir))
       if (orderProblem) throw new Error(orderProblem)
 
-      // A component calling onServerPrefetch (Nuxt Icon in CSS mode) shifts every later useId id; Nuxt strips the call
-      // from the client bundle by default, so the prerendered ids and the browser's differ: a hydration mismatch.
+      // Nuxt Icon (CSS mode) calls onServerPrefetch, which shifts later useId ids: Nuxt's default client strip breaks hydration.
       const treeShake = nuxt.options.optimization.treeShake.composables
       treeShake.client = keepServerPrefetch(treeShake.client)
 

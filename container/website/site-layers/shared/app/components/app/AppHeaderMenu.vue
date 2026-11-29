@@ -3,7 +3,7 @@
 <script lang="ts">
 import { defineComponent } from 'vue'
 
-// A render function, not an empty <template>: in production the server renders that as no node and the browser as
-// an empty comment, a hydration mismatch on every page. `null` is an empty comment on both.
+// Not an empty <template>: production SSR renders it as no node, the browser as a comment, a hydration mismatch.
+// `null` renders a comment on both.
 export default defineComponent({ render: () => null })
 </script>
