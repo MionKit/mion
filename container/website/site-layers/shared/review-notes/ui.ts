@@ -1,7 +1,8 @@
 // Plain DOM in a shadow root, so the site's styles and the tool's never mix.
+import { clampToViewport, clearQuestion, elementAt, holderOf, pageArea } from './box'
 import { notesMarkdown } from './markdown'
 import { addNote, allNotes, deleteAllNotes, deleteNote, type ReviewNote } from './store'
-import { captureSection, cssSelector, elementForArea } from './target'
+import { captureSection, cssSelector } from './target'
 import { elementText, nearestHeading } from './text'
 import { zip, type ZipEntry } from './zip'
 
@@ -32,7 +33,7 @@ textarea { width: 100%; min-height: 110px; margin-top: 10px; padding: 8px; borde
   background: #09090b; color: inherit; resize: vertical; }
 .box { position: fixed; z-index: 2147482999; pointer-events: none; border: 2px dotted ${RED}; border-radius: 3px; }
 .box.saved { opacity: .6; }
-.draw { position: fixed; inset: 0; z-index: 2147482998; cursor: crosshair; }
+.draw { position: fixed; inset: 0; z-index: 2147482998; cursor: crosshair; touch-action: none; }
 .busy { position: fixed; inset: 0; z-index: 2147483002; display: flex; align-items: center; justify-content: center;
   background: #0006; cursor: progress; }
 .busy > div { position: static; display: flex; gap: 10px; align-items: center; padding: 10px 16px; }
@@ -51,7 +52,7 @@ type Area = NonNullable<ReviewNote['area']>
 const toViewport = (area: Area) => new DOMRect(area.x - scrollX, area.y - scrollY, area.width, area.height)
 const noteRect = (note: ReviewNote) => (note.area ? toViewport(note.area) : document.querySelector(note.selector)?.getBoundingClientRect())
 
-function placeBox(box: HTMLElement, rect: DOMRect | null | undefined): void {
+function placeBox(box: HTMLElement, rect: DOMRect | undefined): void {
   box.hidden = !rect || (rect.width === 0 && rect.height === 0)
   if (!rect) return
   Object.assign(box.style, { left: `${rect.left - 2}px`, top: `${rect.top - 2}px`, width: `${rect.width + 4}px`, height: `${rect.height + 4}px` })
@@ -96,7 +97,7 @@ export function mountReviewNotes(): { refresh: () => void } {
       </div>
       <div class="row">
         <button class="action" data-act="download" type="button">Download</button>
-        <button class="action danger" data-act="clear" type="button">Delete all</button>
+        <button class="action danger" data-act="clear" type="button" hidden>Delete all</button>
       </div>
       <ul></ul>
       <div class="muted others"></div>
@@ -160,7 +161,7 @@ export function mountReviewNotes(): { refresh: () => void } {
   function redraw(): void {
     placeBox(pickBox, drawn ?? (pickedArea ? toViewport(pickedArea) : (picked ?? hovered)?.getBoundingClientRect()))
     const boxes = Array.from(marks.children) as HTMLElement[]
-    marked.forEach((note, i) => placeBox(boxes[i]!, noteRect(note)))
+    marked.forEach((note, i) => placeBox(boxes[i] as HTMLElement, noteRect(note)))
   }
 
   function setBusy(label: string | null): void {
@@ -215,6 +216,7 @@ export function mountReviewNotes(): { refresh: () => void } {
   const BLOCKED = ['pointerdown', 'mousedown', 'mouseup', 'click'] as const
 
   function startPick(): void {
+    stopDraw()
     panel.hidden = true
     banner.textContent = 'Click an element to note it. Esc to cancel.'
     banner.hidden = false
@@ -231,6 +233,7 @@ export function mountReviewNotes(): { refresh: () => void } {
   }
 
   function startDraw(): void {
+    stopPick()
     panel.hidden = true
     banner.textContent = 'Drag to draw a box around what to note. Esc to cancel.'
     banner.hidden = false
@@ -247,30 +250,28 @@ export function mountReviewNotes(): { refresh: () => void } {
 
   drawLayer.addEventListener('pointerdown', (event) => {
     drawLayer.setPointerCapture(event.pointerId)
-    drawStart = { x: event.clientX, y: event.clientY }
+    drawStart = clampToViewport(event.clientX, event.clientY)
   })
   drawLayer.addEventListener('pointermove', (event) => {
     if (!drawStart) return
-    const x = Math.min(drawStart.x, event.clientX)
-    const y = Math.min(drawStart.y, event.clientY)
-    drawn = new DOMRect(x, y, Math.abs(event.clientX - drawStart.x), Math.abs(event.clientY - drawStart.y))
+    const end = clampToViewport(event.clientX, event.clientY)
+    drawn = new DOMRect(Math.min(drawStart.x, end.x), Math.min(drawStart.y, end.y), Math.abs(end.x - drawStart.x), Math.abs(end.y - drawStart.y))
     redraw()
   })
   drawLayer.addEventListener('pointerup', () => {
-    const rect = drawn
+    const viewportBox = drawn
     drawStart = null
     drawn = null
-    // A click or a tiny drag is a slip, not a box.
-    if (!rect || rect.width < 8 || rect.height < 8) return redraw()
+    const area = viewportBox && pageArea(viewportBox, scrollX, scrollY)
+    if (!viewportBox || !area) return redraw()
     stopDraw()
-    const area = { x: Math.round(rect.left + scrollX), y: Math.round(rect.top + scrollY), width: Math.round(rect.width), height: Math.round(rect.height) }
-    openEditor(elementForArea(rect, host), area)
+    openEditor(elementAt(viewportBox, host), area)
   })
 
   function openEditor(element: Element, area: Area | null = null): void {
     picked = element
     pickedArea = area
-    editorTarget.textContent = area ? `Box ${area.width}x${area.height} in ${cssSelector(element)}` : cssSelector(element)
+    editorTarget.textContent = area ? `Box ${area.width}x${area.height} in ${cssSelector(holderOf(element, toViewport(area)))}` : cssSelector(element)
     textarea.value = ''
     editor.hidden = false
     redraw()
@@ -294,16 +295,18 @@ export function mountReviewNotes(): { refresh: () => void } {
     pickBox.hidden = true
     setBusy('Taking screenshot…')
     try {
-      const screenshot = await captureSection(element, area ? toViewport(area) : undefined)
+      const viewportBox = area ? toViewport(area) : undefined
+      const subject = viewportBox ? holderOf(element, viewportBox) : element
+      const screenshot = await captureSection(element, viewportBox)
       setBusy('Saving note…')
       await addNote({
         createdAt: new Date().toISOString(),
         url: location.href,
         title: document.title,
-        heading: nearestHeading(element),
-        selector: cssSelector(element),
+        heading: nearestHeading(subject),
+        selector: cssSelector(subject),
         ...(area && { area }),
-        text: elementText(element),
+        text: elementText(subject),
         note: text,
         screenshot,
       })
@@ -319,22 +322,22 @@ export function mountReviewNotes(): { refresh: () => void } {
       setBusy(null)
       alert('Saving the note failed (see the console). Your text is still in the editor.')
     } finally {
-      setBusy(null)
       saveButton.disabled = false
     }
   }
 
   function askClearAll(): void {
-    question.textContent = `Delete all ${notes.length} ${notes.length === 1 ? 'note' : 'notes'} from this browser, on every page? This cannot be undone.`
+    question.textContent = clearQuestion(notes.length)
     confirmDialog.hidden = false
   }
   async function clearAll(): Promise<void> {
     confirmDialog.hidden = true
     setBusy('Deleting notes…')
     try {
-      await deleteAllNotes()
-    } finally {
-      setBusy(null)
+      await deleteAllNotes().finally(() => setBusy(null))
+    } catch (error) {
+      console.error('review notes: deleting all failed', error)
+      alert('Deleting the notes failed (see the console).')
     }
     await refresh()
   }

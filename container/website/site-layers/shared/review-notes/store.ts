@@ -7,7 +7,7 @@ export interface ReviewNote {
   heading: string
   selector: string
   // Drawn box notes only, in page pixels (scroll included).
-  area?: { x: number, y: number, width: number, height: number }
+  area?: Required<DOMRectInit>
   text: string
   note: string
   screenshot: Blob | null
