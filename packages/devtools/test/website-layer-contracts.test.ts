@@ -168,13 +168,18 @@ describe('website-layers', () => {
       keepServerPrefetch(composables: Record<string, string[]>): Record<string, string[]>;
     }>('container/website/site-layers/shared/client-tree-shake.ts');
     // Nuxt 4.5's default client list
-    const nuxtDefault = {vue: ['onRenderTracked', 'onRenderTriggered', 'onServerPrefetch'], '#app': ['definePayloadReducer']};
+    const nuxtDefault = {
+      vue: ['onRenderTracked', 'onRenderTriggered', 'onServerPrefetch'],
+      '#app': ['definePayloadReducer', 'definePageMeta', 'onPrehydrate'],
+    };
     expect(keepServerPrefetch(nuxtDefault)).toEqual({
       vue: ['onRenderTracked', 'onRenderTriggered'],
-      '#app': ['definePayloadReducer'],
+      '#app': ['definePayloadReducer', 'definePageMeta', 'onPrehydrate'],
     });
     expect(keepServerPrefetch({})).toEqual({vue: []});
-    expect(layerConfig('shared')).toContain('treeShake.client = keepServerPrefetch(treeShake.client)');
+    expect(layerConfig('shared')).toContain(
+      'const composables = nuxt.options.optimization.treeShake.composables\n      composables.client = keepServerPrefetch(composables.client)'
+    );
   });
 
   it('reads the content of the consuming site, never the layer', () => {
