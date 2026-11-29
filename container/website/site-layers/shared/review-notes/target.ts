@@ -18,19 +18,6 @@ export function cssSelector(element: Element): string {
   return parts.join(' > ')
 }
 
-export const elementText = (element: Element): string =>
-  ((element as HTMLElement).innerText ?? element.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 300)
-
-export function nearestHeading(element: Element): string {
-  let found = ''
-  for (const heading of Array.from(document.querySelectorAll('h1, h2, h3'))) {
-    const before = heading === element || heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING
-    if (!before) break
-    found = elementText(heading)
-  }
-  return found
-}
-
 // Screenshot area: tall enough to read, never past a screen and a half.
 function sectionFor(element: Element): HTMLElement {
   const minHeight = Math.min(360, window.innerHeight * 0.5)

@@ -638,6 +638,46 @@ describe('website-review-notes', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('records only the shown slide of a sliding title as the heading, kept short', async () => {
+    // A tiny stand-in page: each heading's position in `page` is its document order.
+    type Fake = {nodeType: number; textContent?: string; display?: string; childNodes: Fake[]};
+    const text = (value: string): Fake => ({nodeType: 3, textContent: value, childNodes: []});
+    const page: Fake[] = [];
+    const tag = (display: string, attrs: Record<string, string>, ...childNodes: Fake[]): Fake =>
+      ({
+        nodeType: 1,
+        display,
+        childNodes,
+        getAttribute: (name: string) => attrs[name] ?? null,
+        hasAttribute: (name: string) => name in attrs,
+        compareDocumentPosition(this: Fake, other: Fake) {
+          return page.indexOf(other) > page.indexOf(this) ? 4 : 2;
+        },
+      }) as Fake;
+    const picked = text('picked');
+    let headings: Fake[] = [];
+    vi.stubGlobal('Node', {ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_POSITION_FOLLOWING: 4});
+    vi.stubGlobal('getComputedStyle', (node: Fake) => ({display: node.display}));
+    vi.stubGlobal('document', {querySelectorAll: () => headings});
+    const {nearestHeading} = await load<{nearestHeading: (element: Fake) => string}>(`${SHARED}/review-notes/text.ts`);
+    const headingOver = (heading: Fake) => {
+      headings = [heading];
+      page.splice(0, page.length, heading, picked);
+      return nearestHeading(picked);
+    };
+    try {
+      const slides = ['In One Line', 'Dark Mode With No Extra Work', 'Every Value Is A Token'].map((title, index) =>
+        tag('block', index ? {'aria-hidden': 'true'} : {}, text(title))
+      );
+      const hero = tag('block', {}, tag('block', {}, text('User Interface Rebrand')), tag('block', {}, ...slides));
+      expect(headingOver(hero)).toBe('User Interface Rebrand In One Line');
+      expect(headingOver(tag('block', {}, text('The '), tag('inline', {}, text('Router')), text('s')))).toBe('The Routers');
+      expect(headingOver(tag('block', {}, text('Word '.repeat(60))))).toBe('Word '.repeat(24).trim());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('writes a zip any unzip tool reads back', async () => {
     const {zip} = await load<{zip: (entries: {name: string; data: Uint8Array}[]) => Blob}>(`${SHARED}/review-notes/zip.ts`);
     const files = [

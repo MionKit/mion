@@ -1,6 +1,7 @@
 // Plain DOM in a shadow root, so the site's styles and the tool's never mix.
 import { addNote, allNotes, deleteNote, type ReviewNote } from './store'
-import { captureSection, cssSelector, elementText, nearestHeading } from './target'
+import { captureSection, cssSelector } from './target'
+import { elementText, nearestHeading } from './text'
 import { zip, type ZipEntry } from './zip'
 
 const RED = '#ef4444'
