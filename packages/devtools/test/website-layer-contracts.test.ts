@@ -164,7 +164,7 @@ describe('website-layers', () => {
   });
 
   it('drops the dev server @fs links to Nuxt CSS templates, keeping every other link', async () => {
-    // the plugin file calls Nitro's global only on load; its callback never runs here
+    // importing the plugin only calls this global; its callback never runs here
     vi.stubGlobal('defineNitroPlugin', (plugin: unknown) => plugin);
     const {dropFsCssLinks} = await load<{dropFsCssLinks(html: string, hrefStart: string): string}>(
       'container/website/site-layers/shared/server/dev/drop-template-css-links.ts'
