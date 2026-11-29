@@ -19,7 +19,7 @@ export function cssSelector(element: Element): string {
   return parts.join(' > ')
 }
 
-// Screenshot area: tall enough to read and holding the drawn box, never past a screen and a half.
+// Screenshot area: tall enough to read, never past a screen and a half.
 function sectionFor(element: Element, viewportBox?: DOMRect): HTMLElement {
   const minHeight = Math.min(360, window.innerHeight * 0.5)
   const maxHeight = window.innerHeight * 1.5
@@ -43,7 +43,7 @@ function backgroundOf(element: Element): string {
   return '#ffffff'
 }
 
-// `viewportBox`: a drawn box, outlined on the picture instead of on the element, which is then the one under its center.
+// `viewportBox`: a drawn box in viewport pixels; `element` is then the one under its center.
 export async function captureSection(element: Element, viewportBox?: DOMRect): Promise<Blob | null> {
   const target = element as HTMLElement
   const section = sectionFor(element, viewportBox)
