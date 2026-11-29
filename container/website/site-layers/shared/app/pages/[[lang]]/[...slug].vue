@@ -8,8 +8,7 @@
 //   - a subsite home (its about page) renders without the page header;
 //   - no "edit this page / report an issue" footer;
 //   - no prev/next cards (and no surround query): the sidebar is the navigation.
-// `kebabCase` from scule is replaced by a local key (scule is not a direct dep here), and docus'
-// `getLocaleKey` by its one-line body (a docus-internal file, not a public export).
+// `kebabCase` (scule, not a direct dep) becomes a local key, docus' internal `getLocaleKey` its one-line body.
 import type { ContentNavigationItem, Collections, DocsCollectionItem } from '@nuxt/content'
 import { findPageHeadline } from '@nuxt/content/utils'
 
@@ -25,13 +24,13 @@ const { theme: subsite, subsite: current } = useSubsite()
 // A page outside every section ends its title with the site's name.
 const titleSuffix = current.value?.title ?? useSiteConfig().name
 // A subsite home (its about page, served at the subsite root) is a docs page so it sits
-// inside the sidebar, but it brings its own hero: no page header above it (the fourth deliberate change).
+// inside the sidebar, but it brings its own hero: no page header above it (the third deliberate change).
 const isSubsiteHome = computed(() => page.value?.path === subsite.value.path)
 
 const collectionName = computed(() => isEnabled.value ? `docs_${locale.value.toLowerCase().replace(/-/g, '_')}` : 'docs')
 const pageKey = route.path.replace(/[^a-z0-9]+/gi, '-')
 
-// No prev/next cards (the sixth deliberate change): the sidebar is the navigation, so
+// No prev/next cards (the fifth deliberate change): the sidebar is the navigation, so
 // the surround query is gone with the component that showed it.
 const { data: page } = await useAsyncData(pageKey, () => queryCollection(collectionName.value as keyof Collections).path(route.path).first() as Promise<DocsCollectionItem>)
 
@@ -63,12 +62,11 @@ defineOgImage('Docs', {
   description: formatOgDescription(title, description),
 })
 
-// No "edit this page / report an issue" footer (the fifth deliberate change): the
-// site's pages end with their content and the prev/next links.
+// No "edit this page / report an issue" footer (the fourth deliberate change): pages end with their content.
 </script>
 
 <template>
-  <!-- data-site on the page markup itself (the third deliberate change): the page
+  <!-- data-site on the page markup itself (the second deliberate change): the page
        paints in its subsite's colours from its own DOM, not only from <html>. -->
   <div
     v-if="page"
