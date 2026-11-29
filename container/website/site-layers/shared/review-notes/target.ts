@@ -61,7 +61,6 @@ function backgroundOf(element: Element): string {
   return '#ffffff'
 }
 
-// The smallest page element holding the whole drawn box.
 export function elementForArea(area: DOMRect, host: Element): Element {
   const atCenter = document.elementsFromPoint(area.left + area.width / 2, area.top + area.height / 2).find((element) => element !== host)
   let node: Element = atCenter ?? document.body
@@ -71,7 +70,7 @@ export function elementForArea(area: DOMRect, host: Element): Element {
   return node
 }
 
-// `area` (viewport pixels): a drawn box, outlined on the picture instead of on the element.
+// `area`: a drawn box in viewport pixels.
 export async function captureSection(element: Element, area?: DOMRect): Promise<Blob | null> {
   const target = element as HTMLElement
   const section = sectionFor(element)
