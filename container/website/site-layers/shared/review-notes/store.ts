@@ -6,7 +6,7 @@ export interface ReviewNote {
   title: string
   heading: string
   selector: string
-  // Drawn box notes only: the box in page pixels, scroll included.
+  // Drawn box notes only, in page pixels (scroll included).
   area?: { x: number, y: number, width: number, height: number }
   text: string
   note: string
