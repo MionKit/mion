@@ -164,12 +164,12 @@ describe('website-layers', () => {
   });
 
   it('drops the dev server @fs links to Nuxt CSS templates, keeping every other link', async () => {
-    const {buildDirFsHref, dropFsCssLinks} = await load<{
-      buildDirFsHref(buildAssetsURL: string, buildDir: string): string;
-      dropFsCssLinks(html: string, hrefStart: string): string;
-    }>('container/website/site-layers/shared/dev-css-links.ts');
-    const hrefStart = buildDirFsHref('/_assets', '/app/.nuxt');
-    expect(hrefStart).toBe('/_assets/@fs/app/.nuxt/');
+    // the plugin file calls Nitro's global only on load; its callback never runs here
+    vi.stubGlobal('defineNitroPlugin', (plugin: unknown) => plugin);
+    const {dropFsCssLinks} = await load<{dropFsCssLinks(html: string, hrefStart: string): string}>(
+      'container/website/site-layers/shared/server/dev/drop-template-css-links.ts'
+    ).finally(() => vi.unstubAllGlobals());
+    const hrefStart = '/_assets/@fs/app/.nuxt/';
     const link = (href: string, rel = 'stylesheet') => `<link rel="${rel}" href="${href}" crossorigin>`;
     const kept = [
       link('/_assets/virtual:nuxt:.nuxt%2Fdocus.css'),
@@ -179,10 +179,10 @@ describe('website-layers', () => {
     ];
     const dropped = [link('/_assets/@fs/app/.nuxt/docus.css'), link('/_assets/@fs/app/.nuxt/nuxt-fonts-global.css')];
     expect(dropFsCssLinks([...kept, ...dropped].join('\n'), hrefStart)).toBe([...kept, '', ''].join('\n'));
-    // wired in dev only; Nitro never scans the plugin's directory on its own
-    const shared = layerConfig('shared');
-    expect(shared).toContain("addServerPlugin(fileURLToPath(new URL('./server/dev/drop-template-css-links.ts'");
-    expect(shared.indexOf('addServerPlugin(')).toBeGreaterThan(shared.indexOf('if (isDev) {'));
+    // both lines inside the dev block (whose body holds no `}`); Nitro never scans server/dev/ on its own
+    expect(layerConfig('shared')).toMatch(
+      /if \(isDev\) \{[^}]*runtimeConfig\.buildDirFsHref = join\(app\.baseURL, app\.buildAssetsDir, '@fs', nuxt\.options\.buildDir, '\/'\)[^}]*addServerPlugin\(fileURLToPath\(new URL\('\.\/server\/dev\/drop-template-css-links\.ts'/
+    );
   });
 
   it('reads the content of the consuming site, never the layer', () => {
