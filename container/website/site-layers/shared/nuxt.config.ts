@@ -5,6 +5,7 @@ import { processCodeImports, processMarkdownImports, exampleWatcherPlugin } from
 import { loadExampleTool } from './server/utils/repo-root'
 import { processFunctionCatalog } from './server/utils/function-catalog'
 import { layerOrderProblem } from './layer-order'
+import { keepServerPrefetch } from './client-tree-shake'
 
 const isDev = process.env.NODE_ENV !== 'production'
 
@@ -34,6 +35,11 @@ export default defineNuxtConfig({
     (_options, nuxt) => {
       const orderProblem = layerOrderProblem(nuxt.options._layers.map((layer) => layer.config.rootDir))
       if (orderProblem) throw new Error(orderProblem)
+
+      // A component calling onServerPrefetch (Nuxt Icon in CSS mode) shifts every later useId id; Nuxt strips the call
+      // from the client bundle by default, so the prerendered ids and the browser's differ: a hydration mismatch.
+      const treeShake = nuxt.options.optimization.treeShake.composables
+      treeShake.client = keepServerPrefetch(treeShake.client)
 
       // Section links that start with the site's own address become local links (app/utils/subsites.ts).
       const siteUrl = (nuxt.options as { site?: { url?: string } }).site?.url

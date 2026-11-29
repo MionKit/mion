@@ -185,6 +185,20 @@ describe('website-layers', () => {
     );
   });
 
+  it('keeps onServerPrefetch in the client bundle, so useId ids match the prerendered ones', async () => {
+    const {keepServerPrefetch} = await load<{
+      keepServerPrefetch(composables: Record<string, string[]>): Record<string, string[]>;
+    }>('container/website/site-layers/shared/client-tree-shake.ts');
+    // Nuxt 4.5's default client list
+    const nuxtDefault = {vue: ['onRenderTracked', 'onRenderTriggered', 'onServerPrefetch'], '#app': ['definePayloadReducer']};
+    expect(keepServerPrefetch(nuxtDefault)).toEqual({
+      vue: ['onRenderTracked', 'onRenderTriggered'],
+      '#app': ['definePayloadReducer'],
+    });
+    expect(keepServerPrefetch({})).toEqual({vue: []});
+    expect(layerConfig('shared')).toContain('treeShake.client = keepServerPrefetch(treeShake.client)');
+  });
+
   it('reads the content of the consuming site, never the layer', () => {
     const content = read('container/website/site-layers/shared/content.config.ts');
     expect(content).toContain("join(useNuxt().options.rootDir, 'content')");
