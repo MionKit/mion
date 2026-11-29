@@ -1,6 +1,7 @@
 // Plain DOM in a shadow root, so the site's styles and the tool's never mix.
-import { addNote, allNotes, deleteNote, type ReviewNote } from './store'
-import { captureSection, cssSelector } from './target'
+import { notesMarkdown } from './markdown'
+import { addNote, allNotes, deleteAllNotes, deleteNote, type ReviewNote } from './store'
+import { captureSection, cssSelector, elementForArea } from './target'
 import { elementText, nearestHeading } from './text'
 import { zip, type ZipEntry } from './zip'
 
@@ -11,15 +12,16 @@ const STYLE = `
 * { box-sizing: border-box; font: 13px/1.4 system-ui, sans-serif; }
 .fab { position: fixed; left: 16px; bottom: 16px; z-index: 2147483000; padding: 8px 14px; border-radius: 999px;
   border: 0; background: ${RED}; color: #fff; font-weight: 600; cursor: pointer; box-shadow: 0 4px 14px #0006; }
-.panel, .editor, .banner { position: fixed; z-index: 2147483001; background: #18181b; color: #f4f4f5;
+.panel, .dialog, .banner, .busy > div { position: fixed; z-index: 2147483001; background: #18181b; color: #f4f4f5;
   border: 1px solid #3f3f46; border-radius: 10px; box-shadow: 0 10px 30px #0008; }
 .panel { left: 16px; bottom: 60px; width: 320px; max-height: 60vh; overflow: auto; padding: 12px; }
-.editor { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 32px)); padding: 14px; }
+.dialog { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 32px)); padding: 14px; }
 .banner { left: 50%; top: 12px; transform: translateX(-50%); padding: 8px 14px; }
 .row { display: flex; gap: 8px; margin-top: 10px; }
 button.action { flex: 1; padding: 7px 10px; border-radius: 6px; border: 1px solid #52525b; background: #27272a;
   color: inherit; cursor: pointer; }
 button.action.primary { background: ${RED}; border-color: ${RED}; color: #fff; }
+button.action.danger { border-color: ${RED}; color: ${RED}; }
 button.action:disabled { opacity: .5; cursor: default; }
 ul { list-style: none; margin: 10px 0 0; padding: 0; }
 li { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-top: 1px solid #3f3f46; }
@@ -30,6 +32,13 @@ textarea { width: 100%; min-height: 110px; margin-top: 10px; padding: 8px; borde
   background: #09090b; color: inherit; resize: vertical; }
 .box { position: fixed; z-index: 2147482999; pointer-events: none; border: 2px dotted ${RED}; border-radius: 3px; }
 .box.saved { opacity: .6; }
+.draw { position: fixed; inset: 0; z-index: 2147482998; cursor: crosshair; }
+.busy { position: fixed; inset: 0; z-index: 2147483002; display: flex; align-items: center; justify-content: center;
+  background: #0006; cursor: progress; }
+.busy > div { position: static; display: flex; gap: 10px; align-items: center; padding: 10px 16px; }
+.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #52525b; border-top-color: ${RED};
+  animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 [hidden] { display: none !important; }
 `
 
@@ -38,8 +47,11 @@ const escape = (value: string) =>
 
 const samePage = (note: ReviewNote) => new URL(note.url).pathname === location.pathname
 
-function placeBox(box: HTMLElement, element: Element | null): void {
-  const rect = element?.getBoundingClientRect()
+type Area = NonNullable<ReviewNote['area']>
+const toViewport = (area: Area) => new DOMRect(area.x - scrollX, area.y - scrollY, area.width, area.height)
+const noteRect = (note: ReviewNote) => (note.area ? toViewport(note.area) : document.querySelector(note.selector)?.getBoundingClientRect())
+
+function placeBox(box: HTMLElement, rect: DOMRect | null | undefined): void {
   box.hidden = !rect || (rect.width === 0 && rect.height === 0)
   if (!rect) return
   Object.assign(box.style, { left: `${rect.left - 2}px`, top: `${rect.top - 2}px`, width: `${rect.width + 4}px`, height: `${rect.height + 4}px` })
@@ -51,20 +63,6 @@ function saveFile(blob: Blob, name: string): void {
   link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
-}
-
-function notesMarkdown(notes: ReviewNote[], images: (string | null)[]): string {
-  const lines = [`# Review notes`, '', `${notes.length} notes, exported ${new Date().toISOString()}.`, '']
-  notes.forEach((note, i) => {
-    lines.push(`## ${i + 1}. ${note.title || note.url}`, '')
-    lines.push(`- Page: ${note.url}`)
-    if (note.heading) lines.push(`- Under heading: ${note.heading}`)
-    lines.push(`- Element: \`${note.selector}\``)
-    if (note.text) lines.push(`- Element text: "${note.text}"`)
-    lines.push(`- Saved: ${note.createdAt}`, '', note.note, '')
-    if (images[i]) lines.push(`![note ${i + 1}](${images[i]})`, '')
-  })
-  return lines.join('\n')
 }
 
 async function exportZip(notes: ReviewNote[]): Promise<Blob> {
@@ -94,13 +92,18 @@ export function mountReviewNotes(): { refresh: () => void } {
     <div class="panel" hidden>
       <div class="row" style="margin-top:0">
         <button class="action primary" data-act="add" type="button">Add note</button>
+        <button class="action" data-act="draw" type="button">Draw box</button>
+      </div>
+      <div class="row">
         <button class="action" data-act="download" type="button">Download</button>
+        <button class="action danger" data-act="clear" type="button">Delete all</button>
       </div>
       <ul></ul>
       <div class="muted others"></div>
     </div>
-    <div class="banner" hidden>Click an element to note it. Esc to cancel.</div>
-    <div class="editor" hidden>
+    <div class="banner" hidden></div>
+    <div class="draw" hidden></div>
+    <div class="dialog editor" hidden>
       <div class="muted target"></div>
       <textarea placeholder="What should change here?"></textarea>
       <div class="row">
@@ -108,6 +111,14 @@ export function mountReviewNotes(): { refresh: () => void } {
         <button class="action primary" data-act="save" type="button">Save note</button>
       </div>
     </div>
+    <div class="dialog confirm" hidden>
+      <div class="question"></div>
+      <div class="row">
+        <button class="action" data-act="keep" type="button">Cancel</button>
+        <button class="action primary" data-act="clear-confirmed" type="button">Delete all</button>
+      </div>
+    </div>
+    <div class="busy" hidden><div><span class="spinner"></span><span class="busy-label"></span></div></div>
     <div class="box pick" hidden></div>
     <div class="marks"></div>
   `
@@ -119,7 +130,13 @@ export function mountReviewNotes(): { refresh: () => void } {
   const list = query<HTMLUListElement>('ul')
   const others = query<HTMLElement>('.others')
   const banner = query<HTMLElement>('.banner')
+  const drawLayer = query<HTMLElement>('.draw')
   const editor = query<HTMLElement>('.editor')
+  const confirmDialog = query<HTMLElement>('.confirm')
+  const question = query<HTMLElement>('.question')
+  const clearButton = query<HTMLButtonElement>('[data-act="clear"]')
+  const busy = query<HTMLElement>('.busy')
+  const busyLabel = query<HTMLElement>('.busy-label')
   const editorTarget = query<HTMLElement>('.target')
   const textarea = query<HTMLTextAreaElement>('textarea')
   const saveButton = query<HTMLButtonElement>('[data-act="save"]')
@@ -128,8 +145,11 @@ export function mountReviewNotes(): { refresh: () => void } {
 
   let notes: ReviewNote[] = []
   let picked: Element | null = null
+  let pickedArea: Area | null = null
   let hovered: Element | null = null
-  let marked: Element[] = []
+  let drawStart: { x: number, y: number } | null = null
+  let drawn: DOMRect | null = null
+  let marked: ReviewNote[] = []
 
   // Events from inside the tool arrive retargeted to its host.
   const pageElement = (event: Event): Element | null => {
@@ -138,9 +158,14 @@ export function mountReviewNotes(): { refresh: () => void } {
   }
 
   function redraw(): void {
-    placeBox(pickBox, picked ?? hovered)
+    placeBox(pickBox, drawn ?? (pickedArea ? toViewport(pickedArea) : (picked ?? hovered)?.getBoundingClientRect()))
     const boxes = Array.from(marks.children) as HTMLElement[]
-    marked.forEach((element, i) => placeBox(boxes[i]!, element))
+    marked.forEach((note, i) => placeBox(boxes[i]!, noteRect(note)))
+  }
+
+  function setBusy(label: string | null): void {
+    busy.hidden = !label
+    busyLabel.textContent = label ?? ''
   }
 
   async function refresh(): Promise<void> {
@@ -153,6 +178,7 @@ export function mountReviewNotes(): { refresh: () => void } {
       return
     }
     fab.textContent = notes.length ? `Notes (${notes.length})` : 'Notes'
+    clearButton.hidden = !notes.length
     const here = notes.filter(samePage)
     list.innerHTML = here
       .map((note) => `<li><span>${escape(note.note.slice(0, 140))}</span><button data-id="${String(note.id)}" title="Delete note" type="button">×</button></li>`)
@@ -160,7 +186,7 @@ export function mountReviewNotes(): { refresh: () => void } {
     const elsewhere = notes.length - here.length
     others.textContent = here.length ? '' : 'No notes on this page yet.'
     if (elsewhere) others.textContent += ` ${elsewhere} on other pages.`
-    marked = panel.hidden ? [] : here.map((note) => document.querySelector(note.selector)).filter((element): element is Element => !!element)
+    marked = panel.hidden ? [] : here.filter((note) => noteRect(note))
     marks.innerHTML = marked.map(() => '<div class="box saved"></div>').join('')
     redraw()
   }
@@ -182,12 +208,15 @@ export function mountReviewNotes(): { refresh: () => void } {
   const onKey = (event: KeyboardEvent) => {
     if (event.key !== 'Escape') return
     stopPick()
+    stopDraw()
     closeEditor()
+    confirmDialog.hidden = true
   }
   const BLOCKED = ['pointerdown', 'mousedown', 'mouseup', 'click'] as const
 
   function startPick(): void {
     panel.hidden = true
+    banner.textContent = 'Click an element to note it. Esc to cancel.'
     banner.hidden = false
     document.addEventListener('mousemove', onMove, true)
     for (const type of BLOCKED) document.addEventListener(type, onBlock, true)
@@ -201,9 +230,47 @@ export function mountReviewNotes(): { refresh: () => void } {
     redraw()
   }
 
-  function openEditor(element: Element): void {
+  function startDraw(): void {
+    panel.hidden = true
+    banner.textContent = 'Drag to draw a box around what to note. Esc to cancel.'
+    banner.hidden = false
+    drawLayer.hidden = false
+    void refresh()
+  }
+  function stopDraw(): void {
+    banner.hidden = true
+    drawLayer.hidden = true
+    drawStart = null
+    drawn = null
+    redraw()
+  }
+
+  drawLayer.addEventListener('pointerdown', (event) => {
+    drawLayer.setPointerCapture(event.pointerId)
+    drawStart = { x: event.clientX, y: event.clientY }
+  })
+  drawLayer.addEventListener('pointermove', (event) => {
+    if (!drawStart) return
+    const x = Math.min(drawStart.x, event.clientX)
+    const y = Math.min(drawStart.y, event.clientY)
+    drawn = new DOMRect(x, y, Math.abs(event.clientX - drawStart.x), Math.abs(event.clientY - drawStart.y))
+    redraw()
+  })
+  drawLayer.addEventListener('pointerup', () => {
+    const rect = drawn
+    drawStart = null
+    drawn = null
+    // A click or a tiny drag is a slip, not a box.
+    if (!rect || rect.width < 8 || rect.height < 8) return redraw()
+    stopDraw()
+    const area = { x: Math.round(rect.left + scrollX), y: Math.round(rect.top + scrollY), width: Math.round(rect.width), height: Math.round(rect.height) }
+    openEditor(elementForArea(rect, host), area)
+  })
+
+  function openEditor(element: Element, area: Area | null = null): void {
     picked = element
-    editorTarget.textContent = cssSelector(element)
+    pickedArea = area
+    editorTarget.textContent = area ? `Box ${area.width}x${area.height} in ${cssSelector(element)}` : cssSelector(element)
     textarea.value = ''
     editor.hidden = false
     redraw()
@@ -211,27 +278,31 @@ export function mountReviewNotes(): { refresh: () => void } {
   }
   function closeEditor(): void {
     picked = null
+    pickedArea = null
     editor.hidden = true
     redraw()
   }
 
   async function save(): Promise<void> {
     const element = picked
+    const area = pickedArea
     const text = textarea.value.trim()
     if (saveButton.disabled) return
     if (!element || !text) return textarea.focus()
     saveButton.disabled = true
-    fab.textContent = 'Saving…'
     editor.hidden = true
     pickBox.hidden = true
+    setBusy('Taking screenshot…')
     try {
-      const screenshot = await captureSection(element)
+      const screenshot = await captureSection(element, area ? toViewport(area) : undefined)
+      setBusy('Saving note…')
       await addNote({
         createdAt: new Date().toISOString(),
         url: location.href,
         title: document.title,
         heading: nearestHeading(element),
         selector: cssSelector(element),
+        ...(area && { area }),
         text: elementText(element),
         note: text,
         screenshot,
@@ -239,21 +310,41 @@ export function mountReviewNotes(): { refresh: () => void } {
       closeEditor()
       panel.hidden = false
       await refresh()
+      setBusy(null)
       if (!screenshot) alert('Note saved, but the screenshot failed (see the console).')
     } catch (error) {
       console.error('review notes: saving failed', error)
       editor.hidden = false
       void refresh()
+      setBusy(null)
       alert('Saving the note failed (see the console). Your text is still in the editor.')
     } finally {
+      setBusy(null)
       saveButton.disabled = false
     }
+  }
+
+  function askClearAll(): void {
+    question.textContent = `Delete all ${notes.length} ${notes.length === 1 ? 'note' : 'notes'} from this browser, on every page? This cannot be undone.`
+    confirmDialog.hidden = false
+  }
+  async function clearAll(): Promise<void> {
+    confirmDialog.hidden = true
+    setBusy('Deleting notes…')
+    try {
+      await deleteAllNotes()
+    } finally {
+      setBusy(null)
+    }
+    await refresh()
   }
 
   async function download(): Promise<void> {
     const current = await allNotes()
     if (!current.length) return alert('No notes to download yet.')
-    saveFile(await exportZip(current), `review-notes-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.zip`)
+    setBusy('Preparing download…')
+    const blob = await exportZip(current).finally(() => setBusy(null))
+    saveFile(blob, `review-notes-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.zip`)
     // confirm() blocks: let the download start first.
     setTimeout(async () => {
       if (!confirm(`Downloaded ${current.length} notes. Delete them from this browser?`)) return
@@ -271,6 +362,10 @@ export function mountReviewNotes(): { refresh: () => void } {
     const button = (event.target as Element).closest('button')
     const act = button?.dataset.act
     if (act === 'add') startPick()
+    else if (act === 'draw') startDraw()
+    else if (act === 'clear') askClearAll()
+    else if (act === 'keep') confirmDialog.hidden = true
+    else if (act === 'clear-confirmed') void clearAll()
     else if (act === 'download') void download()
     else if (act === 'cancel') closeEditor()
     else if (act === 'save') void save()

@@ -95,7 +95,7 @@ Check every added or changed section. In this order, first match wins:
   Flags: `build --no-bench` (skip benchmarks), `preview --no-build`, `check --docs` (code-import + twoslash render),
   `check --static` (serve the BUILT site, assert not hollow).
 - `--notes` on `dev`, `build`, `preview`, `container-build`: adds the review notes tool (`site-layers/shared/review-notes/`).
-  Pick an element, write a note, saved in the browser (IndexedDB) with a screenshot, downloaded as a zip
+  Pick an element or draw a box, write a note, saved in the browser (IndexedDB) with a screenshot, downloaded as a zip
   (`notes.md` + `notes.json` + `images/`). No server needed. Off by default: never ship a build made with it.
 - Agents: `dev --agent` = own `tsrt-website-agent` container on :3100, stops after ~5 min idle (never hits a human's
   :3000). Browser checks: [website-browser](../../.agents/skills/website-browser/SKILL.md).

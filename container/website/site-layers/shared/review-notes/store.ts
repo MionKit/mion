@@ -6,6 +6,8 @@ export interface ReviewNote {
   title: string
   heading: string
   selector: string
+  // Drawn box notes only: the box in page pixels, scroll included.
+  area?: { x: number, y: number, width: number, height: number }
   text: string
   note: string
   screenshot: Blob | null
@@ -43,3 +45,4 @@ async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) 
 export const addNote = (note: ReviewNote) => run('readwrite', (store) => store.add(note))
 export const allNotes = () => run<ReviewNote[]>('readonly', (store) => store.getAll())
 export const deleteNote = (id: number) => run('readwrite', (store) => store.delete(id))
+export const deleteAllNotes = () => run('readwrite', (store) => store.clear())
