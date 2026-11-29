@@ -481,11 +481,11 @@ describe('website-subsites', () => {
     const body = readFileSync(join(SHARED_LAYER, 'app/components/app/AppHeaderBody.vue'), 'utf8');
     expect(body).toContain('<AppHeaderBodyMenu />');
     for (const slot of ['AppHeaderMenu', 'AppHeaderBodyMenu']) {
-      const template = /<template>([\s\S]*)<\/template>/.exec(
-        readFileSync(join(SHARED_LAYER, `app/components/app/${slot}.vue`), 'utf8')
-      )?.[1];
+      const source = readFileSync(join(SHARED_LAYER, `app/components/app/${slot}.vue`), 'utf8');
       // an element, even empty, takes a gap in the bar on mion.io
-      expect(template?.replace(/<!--[\s\S]*?-->/g, '').trim(), `${slot} renders nothing`).toBe('');
+      expect(source, `${slot} renders nothing`).toContain('render: () => null');
+      // production SSR renders an empty <template> as no node, the browser as a comment: a hydration mismatch
+      expect(source, `${slot} has no template`).not.toMatch(/^<template>/m);
       for (const layer of readdirSync(LAYERS_DIR).filter((name) => name !== 'shared')) {
         expect(existsSync(join(LAYERS_DIR, layer, `app/components/app/${slot}.vue`)), `${layer} fills ${slot}`).toBe(false);
       }
