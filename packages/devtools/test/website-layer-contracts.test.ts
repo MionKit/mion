@@ -639,7 +639,7 @@ describe('website-review-notes', () => {
   });
 
   it('records only the shown slide of a sliding title as the heading, kept short', async () => {
-    // A tiny stand-in page: each heading's position in `page` is its document order.
+    // Stand-in DOM: a node's position in `page` is its document order.
     type Fake = {nodeType: number; textContent?: string; display?: string; childNodes: Fake[]};
     const text = (value: string): Fake => ({nodeType: 3, textContent: value, childNodes: []});
     const page: Fake[] = [];
