@@ -191,6 +191,13 @@ The certs are copied into `container/website/.cacerts/` (git-ignored) and truste
 honors them too. With no proxy these vars are unset and everything uses the
 default network and CA bundle.
 
+## Review notes
+
+`--notes` on `dev`, `build`, `preview` or `container-build` adds the review notes tool
+(`site-layers/shared/review-notes/`). Pick an element, write a note: it is saved in the browser
+(IndexedDB) with a screenshot and downloaded as a zip (`notes.md` + `notes.json` + `images/`).
+No server needed. Off by default: never ship a build made with it.
+
 ## Why podman (not Docker Desktop)
 
 Podman is daemonless and rootless, needs no Docker Desktop license, and runs the
