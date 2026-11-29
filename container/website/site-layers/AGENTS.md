@@ -10,8 +10,8 @@ Read before adding or moving a file under `site-layers/` or a `nuxt.config.ts`.
   section menu + section list, section themes (`sites/<id>/theme.css`), docs page, layouts, plugins, composables,
   prose components (`TwoslashCode`, `CodeSplit`, `DetailPanel`, …), the example tool (`server/`), benchmark tables +
   charts, code cards, tiles, diagnostics catalog, mion logo (`AppHeaderLogo`, `MionLogo`), footer note
-  (`AppFooterNote`), the opt-in review notes tool (`review-notes/`, added only by `--notes`), the mion page classes
-  (`mion-pages.css`), generated data (`app/data/`), favicon set (`public/favicon.ico` + `favicon_io/`).
+  (`AppFooterNote`), the opt-in review notes tool (`review-notes/`, added only by `--notes`), the mion page classes (`mion-pages.css`), generated data (`app/data/`), favicon set
+  (`public/favicon.ico` + `favicon_io/`).
 - `mion-io/` (`mion-io`): mion.io ONLY, listed first. `app/app.config.ts` (github, seo, socials, footer, `shared.*`),
   `app/pages/runtypes/playground.vue`, the RunTypes playground (components, engine, `scripts/build-playground.mjs`),
   `public/` (`_redirects`, banners, generated `bench-data/`).
