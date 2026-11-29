@@ -638,11 +638,10 @@ describe('website-review-notes', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('records only the shown slide of a sliding title as the heading, kept short', async () => {
-    // Stand-in DOM: a node's position in `page` is its document order.
+  it('records only the first slide of a sliding title, skips hidden parts, keeps it short', async () => {
     type Fake = {nodeType: number; textContent?: string; display?: string; childNodes: Fake[]};
+    type TextModule = {nearestHeading: (element: Fake) => string; elementText: (element: Fake) => string};
     const text = (value: string): Fake => ({nodeType: 3, textContent: value, childNodes: []});
-    const page: Fake[] = [];
     const tag = (display: string, attrs: Record<string, string>, ...childNodes: Fake[]): Fake =>
       ({
         nodeType: 1,
@@ -650,29 +649,29 @@ describe('website-review-notes', () => {
         childNodes,
         getAttribute: (name: string) => attrs[name] ?? null,
         hasAttribute: (name: string) => name in attrs,
-        compareDocumentPosition(this: Fake, other: Fake) {
-          return page.indexOf(other) > page.indexOf(this) ? 4 : 2;
-        },
+        compareDocumentPosition: () => 4,
       }) as Fake;
-    const picked = text('picked');
     let headings: Fake[] = [];
-    vi.stubGlobal('Node', {ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_POSITION_FOLLOWING: 4});
-    vi.stubGlobal('getComputedStyle', (node: Fake) => ({display: node.display}));
-    vi.stubGlobal('document', {querySelectorAll: () => headings});
-    const {nearestHeading} = await load<{nearestHeading: (element: Fake) => string}>(`${SHARED}/review-notes/text.ts`);
-    const headingOver = (heading: Fake) => {
-      headings = [heading];
-      page.splice(0, page.length, heading, picked);
-      return nearestHeading(picked);
-    };
     try {
+      vi.stubGlobal('Node', {ELEMENT_NODE: 1, TEXT_NODE: 3, DOCUMENT_POSITION_FOLLOWING: 4});
+      vi.stubGlobal('getComputedStyle', (node: Fake) => ({display: node.display}));
+      vi.stubGlobal('document', {querySelectorAll: () => headings});
+      const {nearestHeading, elementText} = await load<TextModule>(`${SHARED}/review-notes/text.ts`);
+      const headingOver = (heading: Fake) => {
+        headings = [heading];
+        return nearestHeading(text('picked'));
+      };
       const slides = ['In One Line', 'Dark Mode With No Extra Work', 'Every Value Is A Token'].map((title, index) =>
         tag('block', index ? {'aria-hidden': 'true'} : {}, text(title))
       );
       const hero = tag('block', {}, tag('block', {}, text('User Interface Rebrand')), tag('block', {}, ...slides));
       expect(headingOver(hero)).toBe('User Interface Rebrand In One Line');
+      expect(elementText(hero)).toBe('User Interface Rebrand In One Line');
       expect(headingOver(tag('block', {}, text('The '), tag('inline', {}, text('Router')), text('s')))).toBe('The Routers');
+      const hidden = tag('block', {}, text('Shown'), tag('block', {hidden: ''}, text('Gone')), tag('none', {}, text('Gone')));
+      expect(headingOver(hidden)).toBe('Shown');
       expect(headingOver(tag('block', {}, text('Word '.repeat(60))))).toBe('Word '.repeat(24).trim());
+      expect(elementText(tag('block', {}, text('a'.repeat(299) + ' b')))).toBe('a'.repeat(299));
     } finally {
       vi.unstubAllGlobals();
     }
