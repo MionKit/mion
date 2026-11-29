@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Local override of docus/app/pages/[[lang]]/[...slug].vue, copied from docus 5.9.0
+// Local override of docus/app/pages/[[lang]]/[...slug].vue, copied from docus 5.15.0
 // (packages/devtools/test/website-theme-contracts.test.ts pins that version to
 // _deps/package.json, so a docus bump forces a re-diff against upstream). The
 // deliberate changes, each marked where it sits:
@@ -8,7 +8,8 @@
 //   - a subsite home (its about page) renders without the page header;
 //   - no "edit this page / report an issue" footer;
 //   - no prev/next cards (and no surround query): the sidebar is the navigation.
-// `kebabCase` from scule is replaced by a local key (scule is not a direct dep here).
+// `kebabCase` from scule is replaced by a local key (scule is not a direct dep here), and docus'
+// `getLocaleKey` by its one-line body (a docus-internal file, not a public export).
 import type { ContentNavigationItem, Collections, DocsCollectionItem } from '@nuxt/content'
 import { findPageHeadline } from '@nuxt/content/utils'
 
@@ -19,7 +20,7 @@ definePageMeta({
 const route = useRoute()
 const { locale, isEnabled } = useDocusI18n()
 const navigation = inject<Ref<ContentNavigationItem[]>>('navigation')
-const { shouldPushContent: shouldHideToc } = useAssistant()
+const { isOpen } = useAssistant()
 const { theme: subsite, subsite: current } = useSubsite()
 // A page outside every section ends its title with the site's name.
 const titleSuffix = current.value?.title ?? useSiteConfig().name
@@ -27,7 +28,7 @@ const titleSuffix = current.value?.title ?? useSiteConfig().name
 // inside the sidebar, but it brings its own hero: no page header above it (the fourth deliberate change).
 const isSubsiteHome = computed(() => page.value?.path === subsite.value.path)
 
-const collectionName = computed(() => isEnabled.value ? `docs_${locale.value}` : 'docs')
+const collectionName = computed(() => isEnabled.value ? `docs_${locale.value.toLowerCase().replace(/-/g, '_')}` : 'docs')
 const pageKey = route.path.replace(/[^a-z0-9]+/gi, '-')
 
 // No prev/next cards (the sixth deliberate change): the sidebar is the navigation, so
@@ -58,15 +59,12 @@ watch(() => navigation?.value, () => {
 
 defineOgImage('Docs', {
   headline: headline.value,
-  title: title?.slice(0, 60),
+  title: formatOgTitle(title),
   description: formatOgDescription(title, description),
 })
 
 // No "edit this page / report an issue" footer (the fifth deliberate change): the
 // site's pages end with their content and the prev/next links.
-
-// Add the page path to the prerender list
-addPrerenderPath(`/raw${route.path}.md`)
 </script>
 
 <template>
@@ -78,7 +76,7 @@ addPrerenderPath(`/raw${route.path}.md`)
     class="site-page"
   >
   <UPage
-    :key="`page-${shouldHideToc}`"
+    :ui="isOpen ? { center: 'lg:col-span-10' } : undefined"
   >
     <UPageHeader
       v-if="!isSubsiteHome"
@@ -97,7 +95,7 @@ addPrerenderPath(`/raw${route.path}.md`)
           v-bind="link"
         />
 
-        <DocsPageHeaderLinks />
+        <LazyDocsPageHeaderLinks hydrate-on-idle />
       </template>
     </UPageHeader>
 
@@ -109,7 +107,10 @@ addPrerenderPath(`/raw${route.path}.md`)
 
     </UPageBody>
 
-    <template #right>
+    <template
+      v-if="!isOpen"
+      #right
+    >
       <DocsAsideRight
         :page="page"
       />

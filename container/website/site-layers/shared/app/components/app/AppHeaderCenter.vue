@@ -12,7 +12,7 @@
       class="site-search"
       variant="soft"
       :ui="{
-        leadingIcon: 'size-4 mr-1',
+        leadingIcon: 'size-4 mx-0.5',
       }"
     />
   </div>
