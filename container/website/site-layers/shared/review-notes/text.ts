@@ -1,18 +1,19 @@
 // Kept apart from target.ts so it loads without the screenshot library.
 const clean = (text: string, max: number): string => text.replace(/\s+/g, ' ').trim().slice(0, max).trim()
 
-export const elementText = (element: Element): string =>
-  clean((element as HTMLElement).innerText ?? element.textContent ?? '', 300)
-
-// What a screen reader reads: a sliding title's other slides are aria-hidden, so only the shown one is kept.
+// What a screen reader reads: a sliding title's later slides are aria-hidden, so only its first one is kept.
 function readableText(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? ''
   if (node.nodeType !== Node.ELEMENT_NODE) return ''
   const element = node as Element
   if (element.getAttribute('aria-hidden') === 'true' || element.hasAttribute('hidden')) return ''
+  const display = getComputedStyle(element).display
+  if (display === 'none') return ''
   const text = Array.from(element.childNodes, readableText).join('')
-  return getComputedStyle(element).display.startsWith('inline') ? text : ` ${text} `
+  return display.startsWith('inline') ? text : ` ${text} `
 }
+
+export const elementText = (element: Element): string => clean(readableText(element), 300)
 
 export function nearestHeading(element: Element): string {
   let found: Element | null = null
