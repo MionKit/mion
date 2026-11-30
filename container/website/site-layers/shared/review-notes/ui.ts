@@ -1,7 +1,7 @@
 // Plain DOM in a shadow root, so the site's styles and the tool's never mix.
-import { clampToViewport, clearQuestion, elementAt, holderOf, pageArea } from './box'
-import { attachmentPath, notesMarkdown, type NoteFiles } from './markdown'
-import { addNote, allNotes, deleteAllNotes, deleteNote, putNote, type Attachment, type ReviewNote } from './store'
+import { afterPaint, clampToViewport, clearQuestion, elementAt, holderOf, pageArea } from './box'
+import { attachmentPath, imageAttachments, notesJson, notesMarkdown, type NoteFiles } from './markdown'
+import { addNote, allNotes, deleteAllNotes, deleteNote, editedNote, putNote, type Attachment, type ReviewNote } from './store'
 import { captureSection, cssSelector } from './target'
 import { elementText, nearestHeading } from './text'
 import { zip, type ZipEntry } from './zip'
@@ -85,11 +85,7 @@ async function exportZip(notes: ReviewNote[]): Promise<Blob> {
     for (const [n, attachment] of added.entries()) entries.push({ name: paths[n]!, data: new Uint8Array(await attachment.data.arrayBuffer()) })
     files.push({ screenshot, attachments: paths })
   }
-  const json = notes.map(({ screenshot: _, attachments: added, ...note }, i) => ({
-    ...note,
-    screenshot: files[i]!.screenshot,
-    attachments: (added ?? []).map((attachment, n) => ({ name: attachment.name, type: attachment.type, path: files[i]!.attachments[n] })),
-  }))
+  const json = notesJson(notes, files)
   entries.unshift(
     { name: 'notes.md', data: encoder.encode(notesMarkdown(notes, files)) },
     { name: 'notes.json', data: encoder.encode(JSON.stringify(json, null, 2)) },
@@ -188,11 +184,10 @@ export function mountReviewNotes(): { refresh: () => void } {
     marked.forEach((note, i) => placeBox(boxes[i] as HTMLElement, noteRect(note)))
   }
 
-  // Resolves once the label is on screen: the screenshot holds the page busy, a spinner shown after it is useless.
   function setBusy(label: string | null): Promise<void> {
     busy.hidden = !label
     busyLabel.textContent = label ?? ''
-    return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+    return afterPaint()
   }
 
   // Pointer moves and scrolls fire many times a frame: one redraw a frame is enough.
@@ -319,9 +314,7 @@ export function mountReviewNotes(): { refresh: () => void } {
       .join('')
   }
   function addFiles(files: Iterable<File>): void {
-    for (const file of files) {
-      if (file.type.startsWith('image/')) attachments.push({ name: file.name || 'pasted.png', type: file.type, data: file })
-    }
+    attachments.push(...imageAttachments(files))
     showFiles()
   }
 
@@ -407,8 +400,7 @@ export function mountReviewNotes(): { refresh: () => void } {
     if (!text || !editing) return textarea.focus()
     saveButton.disabled = true
     try {
-      const { attachments: _, ...note } = editing
-      await putNote({ ...note, note: text, ...(attachments.length && { attachments }), updatedAt: new Date().toISOString() })
+      await putNote(editedNote(editing, text, attachments))
       closeEditor()
       await refresh()
     } catch (error) {
@@ -480,10 +472,9 @@ export function mountReviewNotes(): { refresh: () => void } {
     fileInput.value = ''
   })
   textarea.addEventListener('paste', (event) => {
-    const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
-    if (!files.length) return
+    if (!imageAttachments(event.clipboardData?.files ?? []).length) return
     event.preventDefault()
-    addFiles(files)
+    addFiles(event.clipboardData!.files)
   })
   textarea.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void save()

@@ -726,8 +726,12 @@ describe('website-review-notes', () => {
     type MarkdownModule = {
       notesMarkdown: (notes: object[], files: Files[]) => string;
       attachmentPath: (note: number, n: number, attachment: {name: string; type: string}) => string;
+      notesJson: (notes: object[], files: Files[]) => Record<string, unknown>[];
+      imageAttachments: (files: {name: string; type: string}[]) => {name: string; type: string; data: unknown}[];
     };
-    const {notesMarkdown, attachmentPath} = await load<MarkdownModule>(`${SHARED}/review-notes/markdown.ts`);
+    const {notesMarkdown, attachmentPath, notesJson, imageAttachments} = await load<MarkdownModule>(
+      `${SHARED}/review-notes/markdown.ts`
+    );
     const base = {createdAt: '2026-11-29T00:00:00Z', url: 'http://localhost:3000/rpc', title: 'RPC', heading: 'Intro', text: ''};
     const markdown = notesMarkdown(
       [
@@ -751,6 +755,35 @@ describe('website-review-notes', () => {
     expect(attachmentPath(1, 0, {name: 'Shot.JPEG', type: 'image/jpeg'})).toBe('images/note-002-added-1.jpeg');
     expect(attachmentPath(0, 2, {name: 'image', type: 'image/svg+xml'})).toBe('images/note-001-added-3.svg');
     expect(attachmentPath(0, 0, {name: 'pasted', type: 'image/png'})).toBe('images/note-001-added-1.png');
+    expect(attachmentPath(0, 0, {name: 'capture 10.15', type: 'image/png'})).toBe('images/note-001-added-1.png');
+    const image = {name: 'shot.png', type: 'image/png', data: 'bytes'};
+    expect(
+      notesJson(
+        [
+          {id: 1, note: 'a', screenshot: 'blob', attachments: [image]},
+          {id: 2, note: 'b', screenshot: null},
+        ],
+        [
+          {screenshot: 'images/note-001.png', attachments: ['images/note-001-added-1.png']},
+          {screenshot: null, attachments: []},
+        ]
+      )
+    ).toEqual([
+      {
+        id: 1,
+        note: 'a',
+        screenshot: 'images/note-001.png',
+        attachments: [{name: 'shot.png', type: 'image/png', path: 'images/note-001-added-1.png'}],
+      },
+      {id: 2, note: 'b', screenshot: null, attachments: []},
+    ]);
+    const pasted = {name: '', type: 'image/png'};
+    const added = imageAttachments([pasted, {name: 'notes.txt', type: 'text/plain'}, {name: 'a.jpg', type: 'image/jpeg'}]);
+    expect(added.map(({name, type}) => ({name, type}))).toEqual([
+      {name: 'pasted.png', type: 'image/png'},
+      {name: 'a.jpg', type: 'image/jpeg'},
+    ]);
+    expect(added[0]!.data).toBe(pasted);
   });
 
   it('turns a drag into a drawn box: clamped to the window, a slip under 8px, rounded page pixels', async () => {
@@ -817,6 +850,39 @@ describe('website-review-notes', () => {
       expect(elementAt(drawn(310, 110, 20, 20), host).name).toBe('body');
       expect(holderOf(text, drawn(310, 110, 200, 100)).name).toBe('card');
       expect(holderOf(text, drawn(100, 110, 200, 100)).name).toBe('body');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('moves the cloned root so the picture starts at the region, corrected by where the clone laid the anchor', async () => {
+    type Corner = {left: number; top: number};
+    type BoxModule = {
+      rootShift: (root: Corner, region: Corner, anchor: Corner, inClone: Corner | null) => {x: number; y: number};
+    };
+    const {rootShift} = await load<BoxModule>(`${SHARED}/review-notes/box.ts`);
+    const root = {left: 100, top: -5000};
+    const region = {left: 100, top: -300};
+    const anchor = {left: 120, top: 0};
+    // Laid out as on the page: the region's offset in the root.
+    expect(rootShift(root, region, anchor, {left: 20, top: 5000})).toEqual({x: 0, y: -4700});
+    // The clone put the anchor 20px higher: move 20px less.
+    expect(rootShift(root, region, anchor, {left: 20, top: 4980})).toEqual({x: 0, y: -4680});
+    expect(rootShift(root, region, anchor, null)).toEqual({x: 0, y: -4700});
+  });
+
+  it('waits for a painted frame before the busy work starts', async () => {
+    const frames: (() => void)[] = [];
+    try {
+      vi.stubGlobal('requestAnimationFrame', (callback: () => void) => frames.push(callback));
+      const {afterPaint} = await load<{afterPaint: () => Promise<void>}>(`${SHARED}/review-notes/box.ts`);
+      let done = false;
+      const painted = afterPaint().then(() => (done = true));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(done).toBe(false);
+      frames.forEach((frame) => frame());
+      await painted;
+      expect(done).toBe(true);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -924,6 +990,7 @@ describe('website-review-notes', () => {
     type Store = {
       addNote: (note: object) => Promise<unknown>;
       putNote: (note: object) => Promise<unknown>;
+      editedNote: (note: object, text: string, attachments: object[], now?: Date) => Record<string, unknown>;
       allNotes: () => Promise<{id: number; note: string; area?: object; attachments?: {name: string}[]}[]>;
       deleteAllNotes: () => Promise<unknown>;
     };
@@ -946,6 +1013,16 @@ describe('website-review-notes', () => {
         {id: saved[0]!.id, note: 'element', added: undefined},
         {id: saved[1]!.id, note: 'box, edited', added: ['shot.png']},
       ]);
+      const now = new Date('2026-12-01T00:00:00Z');
+      const withImages = {...base, id: 7, area: {x: 1, y: 2, width: 3, height: 4}, note: 'old', attachments};
+      expect(store.editedNote(withImages, 'new', [], now)).toEqual({
+        ...base,
+        id: 7,
+        area: {x: 1, y: 2, width: 3, height: 4},
+        note: 'new',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      });
+      expect(store.editedNote(withImages, 'new', attachments, now).attachments).toBe(attachments);
       await store.deleteAllNotes();
       expect(await store.allNotes()).toEqual([]);
     } finally {

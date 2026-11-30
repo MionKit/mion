@@ -10,10 +10,24 @@ const EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/svg+xml
 
 // `images/note-001-added-1.png`: the uploaded name's extension, else the type's.
 export function attachmentPath(noteIndex: number, attachmentIndex: number, attachment: Attachment): string {
-  const fromName = /\.([a-z0-9]{1,5})$/i.exec(attachment.name)?.[1]?.toLowerCase()
+  const fromName = /\.([a-z][a-z0-9]{0,4})$/i.exec(attachment.name)?.[1]?.toLowerCase()
   const fromType = EXTENSIONS[attachment.type] ?? attachment.type.split('/')[1]?.replace(/\W.*/, '')
   return `images/note-${String(noteIndex + 1).padStart(3, '0')}-added-${attachmentIndex + 1}.${fromName ?? (fromType || 'bin')}`
 }
+
+// notes.json: the stored notes with zip paths in place of the pictures.
+export const notesJson = (notes: ReviewNote[], files: NoteFiles[]) =>
+  notes.map(({ screenshot: _, attachments, ...note }, i) => ({
+    ...note,
+    screenshot: files[i]?.screenshot ?? null,
+    attachments: (attachments ?? []).map(({ name, type }, n) => ({ name, type, path: files[i]?.attachments[n] })),
+  }))
+
+// Only images: a paste can carry other files. A pasted image has no name.
+export const imageAttachments = (files: Iterable<File>): Attachment[] =>
+  Array.from(files)
+    .filter((file) => file.type.startsWith('image/'))
+    .map((file) => ({ name: file.name || 'pasted.png', type: file.type, data: file }))
 
 export function notesMarkdown(notes: ReviewNote[], files: NoteFiles[]): string {
   const lines = [`# Review notes`, '', `${notes.length} notes, exported ${new Date().toISOString()}.`, '']

@@ -4,6 +4,7 @@ import type { ReviewNote } from './store'
 type Area = NonNullable<ReviewNote['area']>
 type Rect = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>
 type Edges = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>
+type Corner = Pick<DOMRect, 'left' | 'top'>
 
 // A smaller drag is a slip, not a box.
 const MIN_SIDE = 8
@@ -32,7 +33,7 @@ export function elementAt(viewportBox: DOMRect, host: Element): Element {
   return document.elementsFromPoint(centerX, centerY).find((element) => element !== host && element !== root) ?? document.body
 }
 
-export const holds = (rect: DOMRect, viewportBox: DOMRect) =>
+const holds = (rect: DOMRect, viewportBox: DOMRect) =>
   rect.left <= viewportBox.left && rect.top <= viewportBox.top && rect.right >= viewportBox.right && rect.bottom >= viewportBox.bottom
 
 export function holderOf(start: Element, viewportBox: DOMRect): Element {
@@ -102,6 +103,18 @@ export function insideOnly(region: Edges, scroll: { x: number, y: number }): (no
   return (node) => !(node.parentElement && empties(node.parentElement)) && !(node instanceof Element && dropped(node))
 }
 const isInline = (element: Element, display: string) => display === 'inline' && element.namespaceURI !== SVG
+
+// Where the cloned root goes so the picture starts at the region's corner. `anchorInClone`: the anchor's offset
+// from the clone's corner as laid out: an emptied box loses the margins its children collapsed through it.
+export function rootShift(rootBox: Corner, region: Corner, anchor: Corner, anchorInClone: Corner | null): { x: number, y: number } {
+  const drift = anchorInClone
+    ? { x: anchorInClone.left - (anchor.left - rootBox.left), y: anchorInClone.top - (anchor.top - rootBox.top) }
+    : { x: 0, y: 0 }
+  return { x: rootBox.left - region.left - drift.x, y: rootBox.top - region.top - drift.y }
+}
+
+// Resolves once what changed is on screen: the screenshot holds the page busy, a spinner shown after it is useless.
+export const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
 
 // In canvas pixels; `left` / `top`: the viewport point drawn at the picture's corner.
 export const outlineRect = (viewportBox: Rect, left: number, top: number, scale: number): [number, number, number, number] => [
