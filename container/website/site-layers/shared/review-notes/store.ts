@@ -52,6 +52,12 @@ async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) 
 }
 
 export const addNote = (note: ReviewNote) => run('readwrite', (store) => store.add(note))
+// An edit keeps the note's id, place and screenshot; no images left drops the key.
+export function editedNote(note: ReviewNote, text: string, attachments: Attachment[], now = new Date()): ReviewNote {
+  const { attachments: _, ...rest } = note
+  return { ...rest, note: text, ...(attachments.length && { attachments }), updatedAt: now.toISOString() }
+}
+
 export const putNote = (note: ReviewNote) => run('readwrite', (store) => store.put(note))
 export const allNotes = () => run<ReviewNote[]>('readonly', (store) => store.getAll())
 export const deleteNote = (id: number) => run('readwrite', (store) => store.delete(id))

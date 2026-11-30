@@ -1,5 +1,5 @@
 import { createContext, destroyContext, domToCanvas } from 'modern-screenshot'
-import { BOX_PADDING, captureRegion, holderOf, insideOnly, outlineRect, padded } from './box'
+import { BOX_PADDING, captureRegion, holderOf, insideOnly, outlineRect, padded, rootShift } from './box'
 
 type Context = Awaited<ReturnType<typeof createContext>>
 
@@ -97,28 +97,32 @@ export async function captureSection(element: Element, viewportBox?: DOMRect): P
       // With <body> as root: never the tool itself, nor the sandbox (its <html> inside the picture paints nothing).
       filter: (node) => node !== sandbox && (node as Element).id !== 'mion-review-notes' && inside(node),
       onCloneEachNode: yielder(),
-      // Draw only the region: the root moves up and left by its offset, the svg and canvas take the region's size.
-      // The offset is measured on the clone: an emptied box loses the margins its children collapsed through it.
-      onCloneNode: (clone) => {
+      // Draw only the region: the root moves by `rootShift`, the svg and canvas take the region's size.
+      // Measured once fonts are embedded, with the picture's styles: other fonts would wrap text differently.
+      onEmbedNode: async (clone) => {
         const cloned = clone as HTMLElement
-        const drift = { x: 0, y: 0 }
         const anchor = cloned.querySelector(`[${ANCHOR}]`)
-        if (anchor && sandbox?.contentDocument) {
-          // Measured from a wrapper, as in the picture: a first child's top margin also pushes the root down there.
-          const wrapper = sandbox.contentDocument.createElement('div')
+        const sandboxDocument = sandbox?.contentDocument
+        let anchorInClone = null
+        if (anchor && sandboxDocument) {
+          const styles = context!.svgStyleElement?.cloneNode(true) as HTMLStyleElement | undefined
+          if (styles) sandboxDocument.head.append(styles)
+          // A wrapper, as in the picture: a first child's top margin pushes the root down there too.
+          const wrapper = sandboxDocument.createElement('div')
           wrapper.style.display = 'flow-root'
           wrapper.append(cloned)
-          sandbox.contentDocument.body.append(wrapper)
+          sandboxDocument.body.append(wrapper)
+          wrapper.getBoundingClientRect()
+          await sandboxDocument.fonts.ready
           const at = anchor.getBoundingClientRect()
           const from = wrapper.getBoundingClientRect()
-          drift.x = at.left - from.left - (anchorBox.left - rootBox.left)
-          drift.y = at.top - from.top - (anchorBox.top - rootBox.top)
+          anchorInClone = { left: at.left - from.left, top: at.top - from.top }
           wrapper.remove()
           cloned.remove()
+          styles?.remove()
         }
+        const { x, y } = rootShift(rootBox, region, anchorBox, anchorInClone)
         // A transform, not margins: a negative top margin would merge with the first child's.
-        const x = rootBox.left - region.left - drift.x
-        const y = rootBox.top - region.top - drift.y
         cloned.style.transform = `translate(${x}px, ${y}px) ${cloned.style.transform === 'none' ? '' : cloned.style.transform}`.trim()
         cloned.style.transformOrigin = '0 0'
       },
