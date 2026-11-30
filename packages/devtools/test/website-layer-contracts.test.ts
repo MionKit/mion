@@ -682,7 +682,7 @@ describe('website-review-notes', () => {
   it('records only the first slide of a sliding title, skips hidden parts, keeps it short', async () => {
     type Fake = {nodeType: number; textContent?: string; display?: string; childNodes: Fake[]};
     type TextModule = {nearestHeading: (element: Fake) => string; elementText: (element: Fake) => string};
-    const text = (value: string): Fake => ({nodeType: 3, textContent: value, childNodes: []});
+    const text = (value: string): Fake => ({nodeType: 3, textContent: value, childNodes: [], contains: () => false}) as Fake;
     const tag = (display: string, attrs: Record<string, string>, ...childNodes: Fake[]): Fake =>
       ({
         nodeType: 1,
@@ -713,22 +713,31 @@ describe('website-review-notes', () => {
       expect(headingOver(hidden)).toBe('Shown');
       expect(headingOver(tag('block', {}, text('Word '.repeat(60))))).toBe('Word '.repeat(24).trim());
       expect(elementText(tag('block', {}, text('a'.repeat(299) + ' b')))).toBe('a'.repeat(299));
+      const own = tag('block', {}, text('Section 20'));
+      headings = [tag('block', {}, text('Section 19')), own];
+      expect(nearestHeading({contains: (node: Fake) => node === own} as unknown as Fake)).toBe('Section 20');
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
   it('lists each note in notes.md, with the drawn box only on a box note', async () => {
-    const {notesMarkdown} = await load<{notesMarkdown: (notes: object[], images: (string | null)[]) => string}>(
-      `${SHARED}/review-notes/markdown.ts`
-    );
+    type Files = {screenshot: string | null; attachments: string[]};
+    type MarkdownModule = {
+      notesMarkdown: (notes: object[], files: Files[]) => string;
+      attachmentPath: (note: number, n: number, attachment: {name: string; type: string}) => string;
+    };
+    const {notesMarkdown, attachmentPath} = await load<MarkdownModule>(`${SHARED}/review-notes/markdown.ts`);
     const base = {createdAt: '2026-11-29T00:00:00Z', url: 'http://localhost:3000/rpc', title: 'RPC', heading: 'Intro', text: ''};
     const markdown = notesMarkdown(
       [
         {...base, selector: 'main > h1', note: 'Element note'},
-        {...base, selector: 'main', note: 'Box note', area: {x: 256, y: 300, width: 512, height: 102}},
+        {...base, selector: 'main', note: 'Box note', area: {x: 256, y: 300, width: 512, height: 102}, updatedAt: 'later'},
       ],
-      ['images/note-001.png', null]
+      [
+        {screenshot: 'images/note-001.png', attachments: []},
+        {screenshot: null, attachments: ['images/note-002-added-1.jpg']},
+      ]
     );
     expect(markdown).toContain('2 notes, exported');
     const [first, second] = markdown.split(/^## /m).slice(1);
@@ -736,7 +745,12 @@ describe('website-review-notes', () => {
     expect(first).not.toContain('Drawn box');
     expect(first).toContain('![note 1](images/note-001.png)');
     expect(second).toContain('- Drawn box: 512x102 at x 256, y 300 (page pixels)');
-    expect(second).not.toContain('![note');
+    expect(second).not.toContain('![note 2](');
+    expect(second).toContain('- Edited: later');
+    expect(second).toContain('![note 2, added image 1](images/note-002-added-1.jpg)');
+    expect(attachmentPath(1, 0, {name: 'Shot.JPEG', type: 'image/jpeg'})).toBe('images/note-002-added-1.jpeg');
+    expect(attachmentPath(0, 2, {name: 'image', type: 'image/svg+xml'})).toBe('images/note-001-added-3.svg');
+    expect(attachmentPath(0, 0, {name: 'pasted', type: 'image/png'})).toBe('images/note-001-added-1.png');
   });
 
   it('turns a drag into a drawn box: clamped to the window, a slip under 8px, rounded page pixels', async () => {
@@ -808,39 +822,109 @@ describe('website-review-notes', () => {
     }
   });
 
-  it('slices a page-long section to the children around the box, and knows where the slice starts', async () => {
-    class FakeElement {
+  it('pictures only the region around a drawn box or a picked element, inside its root', async () => {
+    type Edges = {left: number; top: number; right: number; bottom: number};
+    class FakeRect {
       constructor(
+        readonly left: number,
         readonly top: number,
-        readonly bottom: number
+        readonly width: number,
+        readonly height: number
       ) {}
-      parentNode: unknown = null;
-      getBoundingClientRect() {
-        return {top: this.top, bottom: this.bottom, height: this.bottom - this.top};
+      get right() {
+        return this.left + this.width;
+      }
+      get bottom() {
+        return this.top + this.height;
       }
     }
-    type Nearby = {filter: (node: unknown) => boolean; height: number; top: number} | null;
+    const edges = (r: Edges) => ({left: r.left, top: r.top, right: r.right, bottom: r.bottom});
     try {
       vi.stubGlobal('window', {innerHeight: 800});
-      vi.stubGlobal('Element', FakeElement);
-      const {nearbyOnly} = await load<{nearbyOnly: (section: object, around: object) => Nearby}>(`${SHARED}/review-notes/box.ts`);
-      const children = [0, 1, 2, 3, 4].map((i) => new FakeElement(-980 + i * 500, -480 + i * 500));
-      const section = {getBoundingClientRect: () => ({top: -1000, height: 5000}), firstElementChild: children[0], children};
-      children.forEach((child) => (child.parentNode = section));
-      const nearby = nearbyOnly(section, {top: 100, bottom: 200});
-      expect(nearby && {top: nearby.top, height: nearby.height}).toEqual({top: -500, height: 1544});
-      expect(children.map((child) => nearby!.filter(child))).toEqual([false, true, true, true, false]);
-      const short = {getBoundingClientRect: () => ({top: 0, height: 1000}), firstElementChild: children[0], children};
-      expect(nearbyOnly(short, {top: 100, bottom: 200})).toBeNull();
+      vi.stubGlobal('DOMRect', FakeRect);
+      type BoxModule = {captureRegion: (root: Edges, around: Edges, drawn: boolean) => Edges};
+      const {captureRegion} = await load<BoxModule>(`${SHARED}/review-notes/box.ts`);
+      const root = {left: 0, top: -2000, right: 1000, bottom: 4000};
+      // A drawn box keeps 32px around it, never past its root.
+      expect(edges(captureRegion(root, {left: 100, top: 100, right: 300, bottom: 200}, true))).toEqual({
+        left: 68,
+        top: 68,
+        right: 332,
+        bottom: 232,
+      });
+      expect(edges(captureRegion(root, {left: 10, top: 100, right: 300, bottom: 200}, true)).left).toBe(0);
+      // A picked element: the root's width, one screen around it.
+      expect(edges(captureRegion(root, {left: 100, top: 100, right: 300, bottom: 200}, false))).toEqual({
+        left: 0,
+        top: -250,
+        right: 1000,
+        bottom: 550,
+      });
+      // A tall one stops at a screen and a half.
+      const tall = captureRegion(root, {left: 0, top: 0, right: 100, bottom: 3000}, false);
+      expect([tall.top, tall.bottom]).toEqual([0, 1200]);
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
-  it('stores a drawn box with its note and deletes every note at once', async () => {
+  it('clones nothing a hidden or outside box holds, drops inline parts that cannot move what comes before', async () => {
+    type Edges = {left: number; top: number; right: number; bottom: number};
+    class FakeElement {
+      parentElement: FakeElement | null = null;
+      constructor(
+        readonly display: string,
+        readonly top: number,
+        readonly bottom: number,
+        readonly whiteSpace = 'normal',
+        readonly textContent = '',
+        readonly namespaceURI = 'http://www.w3.org/1999/xhtml'
+      ) {}
+      getBoundingClientRect() {
+        return {left: 0, right: 500, top: this.top, bottom: this.bottom};
+      }
+    }
+    const under = (parentElement: FakeElement | null) => ({parentElement});
+    let scroll = 0;
+    try {
+      vi.stubGlobal('Element', FakeElement);
+      vi.stubGlobal('getComputedStyle', (node: FakeElement) => ({display: node.display, whiteSpace: node.whiteSpace}));
+      vi.stubGlobal('scrollX', 0);
+      Object.defineProperty(globalThis, 'scrollY', {get: () => scroll, configurable: true});
+      type BoxModule = {insideOnly: (region: Edges, scroll: {x: number; y: number}) => (node: object) => boolean};
+      const {insideOnly} = await load<BoxModule>(`${SHARED}/review-notes/box.ts`);
+      const keep = insideOnly({left: 0, top: 0, right: 500, bottom: 300}, {x: 0, y: 0});
+      // What a parent holds: emptied when hidden or outside the region, kept for inline and contents.
+      const parents = [
+        new FakeElement('block', 100, 200),
+        new FakeElement('block', 900, 1000),
+        new FakeElement('none', 100, 200),
+        new FakeElement('inline', -900, -800),
+        new FakeElement('contents', 0, 0),
+        new FakeElement('inline', 900, 1000, 'normal', '', 'http://www.w3.org/2000/svg'),
+      ];
+      expect(parents.map((parent) => keep(under(parent)))).toEqual([true, false, false, true, true, false]);
+      expect(keep(under(null))).toBe(true);
+      // Inline elements themselves: below the region, or a code line above it without its line end, are dropped.
+      expect(keep(new FakeElement('inline', 900, 920))).toBe(false);
+      expect(keep(new FakeElement('inline', -100, -80))).toBe(true);
+      expect(keep(new FakeElement('inline', -100, -80, 'pre', 'token'))).toBe(false);
+      expect(keep(new FakeElement('inline', -100, -80, 'pre', 'line\n'))).toBe(true);
+      expect(keep(new FakeElement('block', 900, 920))).toBe(true);
+      // Scrolled 800px down while it runs: a block now at 100..200 was below the region.
+      scroll = 800;
+      expect(keep(under(new FakeElement('block', 100, 200)))).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+      delete (globalThis as {scrollY?: number}).scrollY;
+    }
+  });
+
+  it('stores a drawn box with its note, saves an edit in place and deletes every note at once', async () => {
     type Store = {
       addNote: (note: object) => Promise<unknown>;
-      allNotes: () => Promise<{note: string; area?: object}[]>;
+      putNote: (note: object) => Promise<unknown>;
+      allNotes: () => Promise<{id: number; note: string; area?: object; attachments?: {name: string}[]}[]>;
       deleteAllNotes: () => Promise<unknown>;
     };
     const {IDBFactory} = await import('fake-indexeddb');
@@ -854,6 +938,13 @@ describe('website-review-notes', () => {
       expect(saved.map(({note, area}) => ({note, area}))).toEqual([
         {note: 'element', area: undefined},
         {note: 'box', area: {x: 1, y: 2, width: 30, height: 40}},
+      ]);
+      const attachments = [{name: 'shot.png', type: 'image/png', data: 'png bytes'}];
+      await store.putNote({...saved[1], note: 'box, edited', attachments});
+      const edited = await store.allNotes();
+      expect(edited.map(({id, note, attachments: added}) => ({id, note, added: added?.map((file) => file.name)}))).toEqual([
+        {id: saved[0]!.id, note: 'element', added: undefined},
+        {id: saved[1]!.id, note: 'box, edited', added: ['shot.png']},
       ]);
       await store.deleteAllNotes();
       expect(await store.allNotes()).toEqual([]);

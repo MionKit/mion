@@ -3,6 +3,7 @@ import type { ReviewNote } from './store'
 
 type Area = NonNullable<ReviewNote['area']>
 type Rect = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>
+type Edges = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>
 
 // A smaller drag is a slip, not a box.
 const MIN_SIDE = 8
@@ -42,25 +43,65 @@ export function holderOf(start: Element, viewportBox: DOMRect): Element {
   return node
 }
 
-// A page-long section (a heading's parent is the whole article) keeps only the children one screen around `around`.
-// `top`: the viewport y drawn at the picture's top.
-export function nearbyOnly(section: Element, around: DOMRect): { filter: (node: Node) => boolean, height: number, top: number } | null {
-  const sectionBox = section.getBoundingClientRect()
-  if (sectionBox.height <= window.innerHeight * 1.5 || !section.firstElementChild) return null
-  const center = (around.top + around.bottom) / 2
-  const from = Math.min(around.top, center - window.innerHeight / 2)
-  const to = Math.max(around.bottom, center + window.innerHeight / 2)
-  const kept = Array.from(section.children).filter((child) => {
-    const rect = child.getBoundingClientRect()
-    return rect.bottom > from && rect.top < to
-  })
-  if (!kept.length) return null
-  const keep = new Set<Node>(kept)
-  const offset = section.firstElementChild.getBoundingClientRect().top - sectionBox.top
-  const top = (kept[0] as Element).getBoundingClientRect().top - offset
-  const height = (kept.at(-1) as Element).getBoundingClientRect().bottom - top + 24
-  return { filter: (node) => node.parentNode !== section || !(node instanceof Element) || keep.has(node), height, top }
+// Room kept around a drawn box in its picture.
+export const BOX_PADDING = 32
+
+export const padded = (box: Edges, by: number) => new DOMRect(box.left - by, box.top - by, box.right - box.left + 2 * by, box.bottom - box.top + 2 * by)
+
+// The part of `root` the picture shows, in viewport pixels: a drawn box with some room around it,
+// or a picked element across the root's width with about one screen around it (1.5 screens at most).
+export function captureRegion(rootBox: Edges, around: Edges, drawn: boolean): DOMRect {
+  let { left, top, right, bottom } = drawn
+    ? padded(around, BOX_PADDING)
+    : { left: rootBox.left, right: rootBox.right, top: around.top, bottom: around.bottom }
+  if (!drawn) {
+    const center = (top + bottom) / 2
+    top = Math.min(top, center - window.innerHeight / 2)
+    bottom = Math.min(Math.max(bottom, center + window.innerHeight / 2), top + window.innerHeight * 1.5)
+  }
+  left = Math.max(left, rootBox.left)
+  top = Math.max(top, rootBox.top)
+  right = Math.min(right, rootBox.right)
+  bottom = Math.min(bottom, rootBox.bottom)
+  return new DOMRect(left, top, Math.max(right - left, 1), Math.max(bottom - top, 1))
 }
+
+const SVG = 'http://www.w3.org/2000/svg'
+
+// Screenshot filter: what a hidden element or a box outside `region` holds is never cloned. The element itself
+// stays, sized as on the page, so the layout holds. An inline element stays whole (emptied, it would reflow its line),
+// unless nothing before it can move: it starts below the region, or it sits above it in a code block, holding no line end.
+// `region` is in viewport pixels at `scroll`: a scroll while the screenshot runs moves nothing.
+export function insideOnly(region: Edges, scroll: { x: number, y: number }): (node: Node) => boolean {
+  const emptied = new WeakMap<Element, boolean>()
+  const box = (element: Element) => {
+    const rect = element.getBoundingClientRect()
+    const dx = scrollX - scroll.x
+    const dy = scrollY - scroll.y
+    return { left: rect.left + dx, right: rect.right + dx, top: rect.top + dy, bottom: rect.bottom + dy }
+  }
+  const empties = (element: Element): boolean => {
+    let empty = emptied.get(element)
+    if (empty !== undefined) return empty
+    const { display } = getComputedStyle(element)
+    if (display === 'none') empty = true
+    else if (display === 'contents' || isInline(element, display)) empty = false
+    else {
+      const rect = box(element)
+      empty = rect.bottom < region.top || rect.top > region.bottom || rect.right < region.left || rect.left > region.right
+    }
+    emptied.set(element, empty)
+    return empty
+  }
+  const dropped = (element: Element): boolean => {
+    const style = getComputedStyle(element)
+    if (!isInline(element, style.display)) return false
+    const rect = box(element)
+    return rect.top > region.bottom || (style.whiteSpace === 'pre' && rect.bottom < region.top && !element.textContent?.includes('\n'))
+  }
+  return (node) => !(node.parentElement && empties(node.parentElement)) && !(node instanceof Element && dropped(node))
+}
+const isInline = (element: Element, display: string) => display === 'inline' && element.namespaceURI !== SVG
 
 // In canvas pixels; `left` / `top`: the viewport point drawn at the picture's corner.
 export const outlineRect = (viewportBox: Rect, left: number, top: number, scale: number): [number, number, number, number] => [
