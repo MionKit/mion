@@ -18,8 +18,9 @@ export const elementText = (element: Element): string => clean(readableText(elem
 export function nearestHeading(element: Element): string {
   let found: Element | null = null
   for (const heading of Array.from(document.querySelectorAll('h1, h2, h3'))) {
-    const before = heading === element || heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING
-    if (!before) break
+    // A section's own heading is inside it: that one, not the one before.
+    if (element.contains(heading)) return clean(readableText(heading), 120)
+    if (!(heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)) break
     found = heading
   }
   return found ? clean(readableText(found), 120) : ''

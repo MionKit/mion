@@ -1,7 +1,7 @@
 // Plain DOM in a shadow root, so the site's styles and the tool's never mix.
 import { clampToViewport, clearQuestion, elementAt, holderOf, pageArea } from './box'
-import { notesMarkdown } from './markdown'
-import { addNote, allNotes, deleteAllNotes, deleteNote, type ReviewNote } from './store'
+import { attachmentPath, notesMarkdown, type NoteFiles } from './markdown'
+import { addNote, allNotes, deleteAllNotes, deleteNote, putNote, type Attachment, type ReviewNote } from './store'
 import { captureSection, cssSelector } from './target'
 import { elementText, nearestHeading } from './text'
 import { zip, type ZipEntry } from './zip'
@@ -19,14 +19,21 @@ const STYLE = `
 .dialog { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 32px)); padding: 14px; }
 .banner { left: 50%; top: 12px; transform: translateX(-50%); padding: 8px 14px; }
 .row { display: flex; gap: 8px; margin-top: 10px; }
-button.action { flex: 1; padding: 7px 10px; border-radius: 6px; border: 1px solid #52525b; background: #27272a;
+.action { flex: 1; text-align: center; padding: 7px 10px; border-radius: 6px; border: 1px solid #52525b; background: #27272a;
   color: inherit; cursor: pointer; }
-button.action.primary { background: ${RED}; border-color: ${RED}; color: #fff; }
-button.action.danger { border-color: ${RED}; color: ${RED}; }
-button.action:disabled { opacity: .5; cursor: default; }
+.action.primary { background: ${RED}; border-color: ${RED}; color: #fff; }
+.action.danger { border-color: ${RED}; color: ${RED}; }
+.action:disabled { opacity: .5; cursor: default; }
 ul { list-style: none; margin: 10px 0 0; padding: 0; }
 li { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-top: 1px solid #3f3f46; }
-li span { flex: 1; overflow-wrap: anywhere; }
+li span { flex: 1; overflow-wrap: anywhere; cursor: pointer; }
+li span:hover { text-decoration: underline; }
+.files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.files:empty { display: none; }
+.file { position: relative; width: 56px; height: 56px; border: 1px solid #52525b; border-radius: 6px; overflow: hidden; }
+.file img { width: 100%; height: 100%; object-fit: cover; }
+.file button { position: absolute; top: 0; right: 0; border: 0; padding: 0 5px; background: #000a; color: #fff;
+  cursor: pointer; }
 li button { border: 0; background: none; color: #a1a1aa; cursor: pointer; font-size: 15px; }
 .muted { color: #a1a1aa; font-size: 12px; overflow-wrap: anywhere; }
 textarea { width: 100%; min-height: 110px; margin-top: 10px; padding: 8px; border-radius: 6px; border: 1px solid #52525b;
@@ -69,15 +76,22 @@ function saveFile(blob: Blob, name: string): void {
 async function exportZip(notes: ReviewNote[]): Promise<Blob> {
   const encoder = new TextEncoder()
   const entries: ZipEntry[] = []
-  const images: (string | null)[] = []
+  const files: NoteFiles[] = []
   for (const [i, note] of notes.entries()) {
-    const name = note.screenshot ? `images/note-${String(i + 1).padStart(3, '0')}.png` : null
-    if (note.screenshot && name) entries.push({ name, data: new Uint8Array(await note.screenshot.arrayBuffer()) })
-    images.push(name)
+    const screenshot = note.screenshot ? `images/note-${String(i + 1).padStart(3, '0')}.png` : null
+    if (note.screenshot && screenshot) entries.push({ name: screenshot, data: new Uint8Array(await note.screenshot.arrayBuffer()) })
+    const added = note.attachments ?? []
+    const paths = added.map((attachment, n) => attachmentPath(i, n, attachment))
+    for (const [n, attachment] of added.entries()) entries.push({ name: paths[n]!, data: new Uint8Array(await attachment.data.arrayBuffer()) })
+    files.push({ screenshot, attachments: paths })
   }
-  const json = notes.map(({ screenshot: _, ...note }, i) => ({ ...note, screenshot: images[i] }))
+  const json = notes.map(({ screenshot: _, attachments: added, ...note }, i) => ({
+    ...note,
+    screenshot: files[i]!.screenshot,
+    attachments: (added ?? []).map((attachment, n) => ({ name: attachment.name, type: attachment.type, path: files[i]!.attachments[n] })),
+  }))
   entries.unshift(
-    { name: 'notes.md', data: encoder.encode(notesMarkdown(notes, images)) },
+    { name: 'notes.md', data: encoder.encode(notesMarkdown(notes, files)) },
     { name: 'notes.json', data: encoder.encode(JSON.stringify(json, null, 2)) },
   )
   return zip(entries)
@@ -106,7 +120,11 @@ export function mountReviewNotes(): { refresh: () => void } {
     <div class="draw" hidden></div>
     <div class="dialog editor" hidden>
       <div class="muted target"></div>
-      <textarea placeholder="What should change here?"></textarea>
+      <textarea placeholder="What should change here? Paste images here too."></textarea>
+      <div class="files"></div>
+      <div class="row">
+        <label class="action">Add images<input type="file" accept="image/*" multiple hidden></label>
+      </div>
       <div class="row">
         <button class="action" data-act="cancel" type="button">Cancel</button>
         <button class="action primary" data-act="save" type="button">Save note</button>
@@ -141,6 +159,8 @@ export function mountReviewNotes(): { refresh: () => void } {
   const editorTarget = query<HTMLElement>('.target')
   const textarea = query<HTMLTextAreaElement>('textarea')
   const saveButton = query<HTMLButtonElement>('[data-act="save"]')
+  const fileInput = query<HTMLInputElement>('input[type="file"]')
+  const fileList = query<HTMLElement>('.files')
   const pickBox = query<HTMLElement>('.pick')
   const marks = query<HTMLElement>('.marks')
 
@@ -151,6 +171,10 @@ export function mountReviewNotes(): { refresh: () => void } {
   let drawStart: { x: number, y: number } | null = null
   let drawn: DOMRect | null = null
   let marked: ReviewNote[] = []
+  // The stored note the editor changes; null for a new one.
+  let editing: ReviewNote | null = null
+  let attachments: Attachment[] = []
+  let previews: string[] = []
 
   // Events from inside the tool arrive retargeted to its host.
   const pageElement = (event: Event): Element | null => {
@@ -164,9 +188,22 @@ export function mountReviewNotes(): { refresh: () => void } {
     marked.forEach((note, i) => placeBox(boxes[i] as HTMLElement, noteRect(note)))
   }
 
-  function setBusy(label: string | null): void {
+  // Resolves once the label is on screen: the screenshot holds the page busy, a spinner shown after it is useless.
+  function setBusy(label: string | null): Promise<void> {
     busy.hidden = !label
     busyLabel.textContent = label ?? ''
+    return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+  }
+
+  // Pointer moves and scrolls fire many times a frame: one redraw a frame is enough.
+  let redrawQueued = false
+  function queueRedraw(): void {
+    if (redrawQueued) return
+    redrawQueued = true
+    requestAnimationFrame(() => {
+      redrawQueued = false
+      redraw()
+    })
   }
 
   async function refresh(): Promise<void> {
@@ -182,7 +219,13 @@ export function mountReviewNotes(): { refresh: () => void } {
     clearButton.hidden = !notes.length
     const here = notes.filter(samePage)
     list.innerHTML = here
-      .map((note) => `<li><span>${escape(note.note.slice(0, 140))}</span><button data-id="${String(note.id)}" title="Delete note" type="button">×</button></li>`)
+      .map((note) => {
+        const added = note.attachments?.length ? ` <span class="muted">(+${note.attachments.length} images)</span>` : ''
+        const id = String(note.id)
+        return `<li><span data-edit="${id}" title="Edit note">${escape(note.note.slice(0, 140))}${added}</span>`
+          + `<button data-edit="${id}" title="Edit note" type="button">✎</button>`
+          + `<button data-id="${id}" title="Delete note" type="button">×</button></li>`
+      })
       .join('')
     const elsewhere = notes.length - here.length
     others.textContent = here.length ? '' : 'No notes on this page yet.'
@@ -194,7 +237,7 @@ export function mountReviewNotes(): { refresh: () => void } {
 
   const onMove = (event: MouseEvent) => {
     hovered = pageElement(event)
-    redraw()
+    queueRedraw()
   }
   const onBlock = (event: Event) => {
     const element = pageElement(event)
@@ -256,7 +299,7 @@ export function mountReviewNotes(): { refresh: () => void } {
     if (!drawStart) return
     const end = clampToViewport(event.clientX, event.clientY)
     drawn = new DOMRect(Math.min(drawStart.x, end.x), Math.min(drawStart.y, end.y), Math.abs(end.x - drawStart.x), Math.abs(end.y - drawStart.y))
-    redraw()
+    queueRedraw()
   })
   drawLayer.addEventListener('pointerup', () => {
     const viewportBox = drawn
@@ -268,11 +311,40 @@ export function mountReviewNotes(): { refresh: () => void } {
     openEditor(elementAt(viewportBox, host), area)
   })
 
+  function showFiles(): void {
+    previews.forEach((url) => URL.revokeObjectURL(url))
+    previews = attachments.map((file) => URL.createObjectURL(file.data))
+    fileList.innerHTML = attachments
+      .map((file, i) => `<div class="file" title="${escape(file.name)}"><img src="${previews[i]!}" alt=""><button data-file="${i}" title="Remove image" type="button">×</button></div>`)
+      .join('')
+  }
+  function addFiles(files: Iterable<File>): void {
+    for (const file of files) {
+      if (file.type.startsWith('image/')) attachments.push({ name: file.name || 'pasted.png', type: file.type, data: file })
+    }
+    showFiles()
+  }
+
   function openEditor(element: Element, area: Area | null = null): void {
     picked = element
     pickedArea = area
+    editing = null
+    attachments = []
     editorTarget.textContent = area ? `Box ${area.width}x${area.height} in ${cssSelector(holderOf(element, toViewport(area)))}` : cssSelector(element)
     textarea.value = ''
+    showEditor()
+  }
+  function openEdit(note: ReviewNote): void {
+    stopPick()
+    stopDraw()
+    editing = note
+    attachments = [...(note.attachments ?? [])]
+    editorTarget.textContent = `Editing: ${note.area ? `box in ${note.selector}` : note.selector}`
+    textarea.value = note.note
+    showEditor()
+  }
+  function showEditor(): void {
+    showFiles()
     editor.hidden = false
     redraw()
     textarea.focus()
@@ -280,6 +352,9 @@ export function mountReviewNotes(): { refresh: () => void } {
   function closeEditor(): void {
     picked = null
     pickedArea = null
+    editing = null
+    attachments = []
+    showFiles()
     editor.hidden = true
     redraw()
   }
@@ -289,16 +364,17 @@ export function mountReviewNotes(): { refresh: () => void } {
     const area = pickedArea
     const text = textarea.value.trim()
     if (saveButton.disabled) return
+    if (editing) return saveEdit(text)
     if (!element || !text) return textarea.focus()
     saveButton.disabled = true
     editor.hidden = true
     pickBox.hidden = true
-    setBusy('Taking screenshot…')
+    await setBusy('Taking screenshot…')
     try {
       const viewportBox = area ? toViewport(area) : undefined
       const subject = viewportBox ? holderOf(element, viewportBox) : element
       const screenshot = await captureSection(element, viewportBox)
-      setBusy('Saving note…')
+      void setBusy('Saving note…')
       await addNote({
         createdAt: new Date().toISOString(),
         url: location.href,
@@ -309,17 +385,34 @@ export function mountReviewNotes(): { refresh: () => void } {
         text: elementText(subject),
         note: text,
         screenshot,
+        ...(attachments.length && { attachments }),
       })
       closeEditor()
       panel.hidden = false
       await refresh()
-      setBusy(null)
+      void setBusy(null)
       if (!screenshot) alert('Note saved, but the screenshot failed (see the console).')
     } catch (error) {
       console.error('review notes: saving failed', error)
       editor.hidden = false
       void refresh()
-      setBusy(null)
+      void setBusy(null)
+      alert('Saving the note failed (see the console). Your text is still in the editor.')
+    } finally {
+      saveButton.disabled = false
+    }
+  }
+
+  async function saveEdit(text: string): Promise<void> {
+    if (!text || !editing) return textarea.focus()
+    saveButton.disabled = true
+    try {
+      const { attachments: _, ...note } = editing
+      await putNote({ ...note, note: text, ...(attachments.length && { attachments }), updatedAt: new Date().toISOString() })
+      closeEditor()
+      await refresh()
+    } catch (error) {
+      console.error('review notes: saving failed', error)
       alert('Saving the note failed (see the console). Your text is still in the editor.')
     } finally {
       saveButton.disabled = false
@@ -332,7 +425,7 @@ export function mountReviewNotes(): { refresh: () => void } {
   }
   async function clearAll(): Promise<void> {
     confirmDialog.hidden = true
-    setBusy('Deleting notes…')
+    void setBusy('Deleting notes…')
     try {
       await deleteAllNotes().finally(() => setBusy(null))
     } catch (error) {
@@ -345,7 +438,7 @@ export function mountReviewNotes(): { refresh: () => void } {
   async function download(): Promise<void> {
     const current = await allNotes()
     if (!current.length) return alert('No notes to download yet.')
-    setBusy('Preparing download…')
+    await setBusy('Preparing download…')
     const blob = await exportZip(current).finally(() => setBusy(null))
     saveFile(blob, `review-notes-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.zip`)
     // confirm() blocks: let the download start first.
@@ -372,14 +465,32 @@ export function mountReviewNotes(): { refresh: () => void } {
     else if (act === 'download') void download()
     else if (act === 'cancel') closeEditor()
     else if (act === 'save') void save()
-    else if (button?.dataset.id) void deleteNote(Number(button.dataset.id)).then(refresh)
+    else if (button?.dataset.file) {
+      attachments.splice(Number(button.dataset.file), 1)
+      showFiles()
+    } else if (button?.dataset.id) void deleteNote(Number(button.dataset.id)).then(refresh)
+    else {
+      const id = (event.target as Element).closest<HTMLElement>('[data-edit]')?.dataset.edit
+      const note = id && notes.find((stored) => String(stored.id) === id)
+      if (note) openEdit(note)
+    }
+  })
+  fileInput.addEventListener('change', () => {
+    addFiles(fileInput.files ?? [])
+    fileInput.value = ''
+  })
+  textarea.addEventListener('paste', (event) => {
+    const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
+    if (!files.length) return
+    event.preventDefault()
+    addFiles(files)
   })
   textarea.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void save()
   })
   document.addEventListener('keydown', onKey)
-  window.addEventListener('scroll', redraw, { capture: true, passive: true })
-  window.addEventListener('resize', redraw)
+  window.addEventListener('scroll', queueRedraw, { capture: true, passive: true })
+  window.addEventListener('resize', queueRedraw)
 
   void refresh()
   return { refresh: () => void refresh() }

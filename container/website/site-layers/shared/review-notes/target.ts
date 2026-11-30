@@ -1,5 +1,9 @@
-import { domToCanvas } from 'modern-screenshot'
-import { holds, nearbyOnly, outlineRect } from './box'
+import { createContext, destroyContext, domToCanvas } from 'modern-screenshot'
+import { BOX_PADDING, captureRegion, holderOf, insideOnly, outlineRect, padded } from './box'
+
+type Context = Awaited<ReturnType<typeof createContext>>
+
+const ANCHOR = 'data-review-notes-anchor'
 
 export function cssSelector(element: Element): string {
   const parts: string[] = []
@@ -19,16 +23,15 @@ export function cssSelector(element: Element): string {
   return parts.join(' > ')
 }
 
-// Screenshot area: tall enough to read, never past a screen and a half.
-function sectionFor(element: Element, viewportBox?: DOMRect): HTMLElement {
+// Screenshot root for a picked element: tall enough to read, never past a screen and a half.
+function sectionFor(element: Element): HTMLElement {
   const minHeight = Math.min(360, window.innerHeight * 0.5)
   const maxHeight = window.innerHeight * 1.5
   let node = element as HTMLElement
   const climb = (from: HTMLElement) => from !== document.body && from.parentElement && from.parentElement !== document.body ? from.parentElement : null
   const first = climb(node)
   if (first) node = first
-  const tooSmall = (rect: DOMRect) => rect.height < minHeight || (!!viewportBox && !holds(rect, viewportBox))
-  for (let next = climb(node); next && tooSmall(node.getBoundingClientRect()); next = climb(node)) {
+  for (let next = climb(node); next && node.getBoundingClientRect().height < minHeight; next = climb(node)) {
     if (next.getBoundingClientRect().height > maxHeight) break
     node = next
   }
@@ -43,37 +46,107 @@ function backgroundOf(element: Element): string {
   return '#ffffff'
 }
 
+// The library makes its style sandbox on first use and fills it while it loads: a yield would let the load wipe it.
+async function loadedSandbox(): Promise<HTMLIFrameElement> {
+  const sandbox = document.createElement('iframe')
+  sandbox.width = sandbox.height = '0'
+  Object.assign(sandbox.style, { visibility: 'hidden', position: 'fixed' })
+  const loaded = new Promise((resolve) => sandbox.addEventListener('load', resolve, { once: true }))
+  sandbox.srcdoc = '<!DOCTYPE html><meta charset="UTF-8"><title></title><body>'
+  document.body.append(sandbox)
+  await loaded
+  return sandbox
+}
+
+// Hands the page back to the browser every few ms while the screenshot clones it, so it never freezes.
+function yielder(): () => Promise<void> {
+  let since = performance.now()
+  return async () => {
+    if (performance.now() - since < 25) return
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    since = performance.now()
+  }
+}
+
 // `viewportBox`: a drawn box in viewport pixels; `element` is then the one under its center.
+// The picture holds only the region around the element or box; nothing outside it is cloned.
 export async function captureSection(element: Element, viewportBox?: DOMRect): Promise<Blob | null> {
   const target = element as HTMLElement
-  const section = sectionFor(element, viewportBox)
+  const root = viewportBox ? holderOf(element, padded(viewportBox, BOX_PADDING)) : sectionFor(element)
+  const rootBox = root.getBoundingClientRect()
+  const anchorBox = element.getBoundingClientRect()
+  const region = captureRegion(rootBox, viewportBox ?? anchorBox, !!viewportBox)
   const saved = { outline: target.style.outline, outlineOffset: target.style.outlineOffset }
+  target.setAttribute(ANCHOR, '')
   if (!viewportBox) {
     target.style.outline = '3px dotted #ef4444'
     target.style.outlineOffset = '-3px'
   }
+  const scale = Math.min(window.devicePixelRatio || 1, 2)
+  let context: Context | undefined
+  let sandbox: HTMLIFrameElement | undefined
+  const inside = insideOnly(region, { x: scrollX, y: scrollY })
   try {
-    const scale = Math.min(window.devicePixelRatio || 1, 2)
-    const sectionBox = section.getBoundingClientRect()
-    const nearby = nearbyOnly(section, viewportBox ?? element.getBoundingClientRect())
-    const canvas = await domToCanvas(section, {
+    sandbox = await loadedSandbox()
+    context = await createContext(root, {
       scale,
-      backgroundColor: backgroundOf(section),
+      backgroundColor: backgroundOf(root),
       timeout: 15000,
-      ...(nearby && { filter: nearby.filter, height: nearby.height }),
+      maximumCanvasSize: 8192,
+      font: { preferredFormat: 'woff2' },
+      // With <body> as root: never the tool itself, nor the sandbox (its <html> inside the picture paints nothing).
+      filter: (node) => node !== sandbox && (node as Element).id !== 'mion-review-notes' && inside(node),
+      onCloneEachNode: yielder(),
+      // Draw only the region: the root moves up and left by its offset, the svg and canvas take the region's size.
+      // The offset is measured on the clone: an emptied box loses the margins its children collapsed through it.
+      onCloneNode: (clone) => {
+        const cloned = clone as HTMLElement
+        const drift = { x: 0, y: 0 }
+        const anchor = cloned.querySelector(`[${ANCHOR}]`)
+        if (anchor && sandbox?.contentDocument) {
+          // Measured from a wrapper, as in the picture: a first child's top margin also pushes the root down there.
+          const wrapper = sandbox.contentDocument.createElement('div')
+          wrapper.style.display = 'flow-root'
+          wrapper.append(cloned)
+          sandbox.contentDocument.body.append(wrapper)
+          const at = anchor.getBoundingClientRect()
+          const from = wrapper.getBoundingClientRect()
+          drift.x = at.left - from.left - (anchorBox.left - rootBox.left)
+          drift.y = at.top - from.top - (anchorBox.top - rootBox.top)
+          wrapper.remove()
+          cloned.remove()
+        }
+        // A transform, not margins: a negative top margin would merge with the first child's.
+        const x = rootBox.left - region.left - drift.x
+        const y = rootBox.top - region.top - drift.y
+        cloned.style.transform = `translate(${x}px, ${y}px) ${cloned.style.transform === 'none' ? '' : cloned.style.transform}`.trim()
+        cloned.style.transformOrigin = '0 0'
+      },
+      onCreateForeignObjectSvg: (svg) => {
+        svg.setAttribute('width', String(region.width))
+        svg.setAttribute('height', String(region.height))
+        svg.setAttribute('viewBox', `0 0 ${region.width} ${region.height}`)
+        context!.width = region.width
+        context!.height = region.height
+      },
     })
-    const context = viewportBox && canvas.getContext('2d')
-    if (viewportBox && context) {
-      context.strokeStyle = '#ef4444'
-      context.lineWidth = 3 * scale
-      context.setLineDash([3 * scale, 3 * scale])
-      context.strokeRect(...outlineRect(viewportBox, sectionBox.left, nearby?.top ?? sectionBox.top, scale))
+    context.sandbox = sandbox
+    const canvas = await domToCanvas(context)
+    const context2d = viewportBox && canvas.getContext('2d')
+    if (viewportBox && context2d) {
+      context2d.strokeStyle = '#ef4444'
+      context2d.lineWidth = 3 * scale
+      context2d.setLineDash([3 * scale, 3 * scale])
+      context2d.strokeRect(...outlineRect(viewportBox, region.left, region.top, scale))
     }
     return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
   } catch (error) {
     console.warn('review notes: screenshot failed', error)
     return null
   } finally {
+    if (context) destroyContext(context)
+    else sandbox?.remove()
+    target.removeAttribute(ANCHOR)
     target.style.outline = saved.outline
     target.style.outlineOffset = saved.outlineOffset
   }

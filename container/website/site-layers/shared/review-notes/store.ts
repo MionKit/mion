@@ -11,6 +11,15 @@ export interface ReviewNote {
   text: string
   note: string
   screenshot: Blob | null
+  // Images the reviewer added, as uploaded.
+  attachments?: Attachment[]
+  updatedAt?: string
+}
+
+export interface Attachment {
+  name: string
+  type: string
+  data: Blob
 }
 
 const DB_NAME = 'mion-review-notes'
@@ -43,6 +52,7 @@ async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) 
 }
 
 export const addNote = (note: ReviewNote) => run('readwrite', (store) => store.add(note))
+export const putNote = (note: ReviewNote) => run('readwrite', (store) => store.put(note))
 export const allNotes = () => run<ReviewNote[]>('readonly', (store) => store.getAll())
 export const deleteNote = (id: number) => run('readwrite', (store) => store.delete(id))
 export const deleteAllNotes = () => run('readwrite', (store) => store.clear())
