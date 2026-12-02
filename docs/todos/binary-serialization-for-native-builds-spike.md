@@ -38,9 +38,24 @@ before anyone rebuilds anything. The goal of native builds is memory first, then
 | Bun | 874 ms | 714 ms |
 
 - Payload: 454 bytes binary, 981 bytes plain JSON. Compact JSON was not measured.
-- So the first sign is NOT good for speed under scriptc: its JSON was twice as fast as the naive binary code. The
-  test was naive (a `TextEncoder` call and an allocation per string, a new object per item), so it proves that the
-  APIs work, not that binary loses. Memory was not measured at all.
+- That first test was string heavy, and binary lost: scriptc's JSON was twice as fast. Expected. A plain string
+  will probably never be faster in binary. Where binary pays is numbers, above all the ones with a small format
+  (int8, int16, int32 and so on, fewer bytes than a JSON number), and objects, whose property names are not sent.
+
+Second quick run, numbers only: 100 rows of `{id: int32, qty: uint16, level: uint8, flag: boolean, lat: float,
+ts: uint32}`, 100k round trips, hand-written code, 100% static under `--tier static-only`:
+
+| Runtime | Binary | JSON |
+| --- | --- | --- |
+| scriptc (3 runs) | 199 to 208 ms | 2324 to 2543 ms |
+| Node | 213 ms | 4244 ms |
+| Bun | 439 ms | 4002 ms |
+
+- Payload: 2004 bytes binary, 8388 bytes plain JSON, 4688 bytes as positional arrays (what compact JSON sends).
+- So on number data binary was about 12 times faster under scriptc and less than half the size of positional JSON.
+  This is the opposite of the old finding, so treat it with care: the code was hand-written and minimal (fixed
+  buffer, no size estimate, no growth, no validation, no unions), and the float member makes JSON slow to print and
+  parse. The removed generator did all of those things. Memory was not measured at all.
 
 ## Direction
 
@@ -59,9 +74,11 @@ The implementer plans the details. Steps, in order, stopping as soon as the answ
    ladder in `formats/numeric/numberformat.go`), the runtime in `packages/run-types/src/runtypes/dataView.ts` and
    `createRTFBinary.ts`, with tests and fuzz lanes under `packages/run-types/test/`. Get one file with
    `git show 78806804^:<path>`. The Go code has since moved from `internal/` to `pkg/`.
-3. **Quick test.** Take the old generated encoder and decoder for three or four real types (the bench app's models,
-   one with a Date and a union, one large array of numbers), make them fully typed by hand, and build them with
-   scriptc. Measure against plain JSON and compact JSON, same data, same binary:
+3. **Quick test.** Take the old generated encoder and decoder for a few real types, make them fully typed by hand,
+   and build them with scriptc. Pick the types to show where binary wins and where it loses: number heavy rows with
+   small integer formats, objects with many short members (the names are skipped), a string heavy type (expected to
+   lose), a mixed real model (the bench app's `User`), one with a Date and a union. Report each kind on its own
+   line, never one blended number. Measure against plain JSON and compact JSON, same data, same binary:
    - memory first: peak RSS and RSS after load, on a server-shaped loop,
    - payload bytes,
    - time for encode and decode.
