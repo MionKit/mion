@@ -27,9 +27,13 @@ loose type there is a build error in a static build. Other emit modes keep today
 
 What that means for this work, which runs in EVERY emit mode:
 
-- It never fails a Node build for a loose type. It records, per member, where one is written (step 4, `loose`).
-- The work that writes the static router turns a non-empty `loose` list into a build error. It owns that
-  diagnostic. This work owns the fact.
+- It never fails a Node build for a loose type.
+- A loose type inside a params, return or headers type is NOT this work's business. Those types have a type id,
+  and the work that emits the static functions walks them and refuses them with its own build error.
+- What that walk cannot see has no type id: the raw request and response types of a raw middleware, the context
+  type a handler declares, the shared data type. This work records where one of those is loose (step 4, `loose`).
+  The work that writes the static router turns a non-empty list into a build error. It owns that diagnostic,
+  this work owns the fact. So every loose type has exactly one owner.
 - `chain.json` itself is plain typed JSON: every field has one fixed type, no free-form value.
 
 ## Problem
@@ -37,7 +41,8 @@ What that means for this work, which runs in EVERY emit mode:
 A later piece of work writes a static router file for native builds: one arm per route that parses the whole body
 and calls every chain member directly. For that the build must know, per route, the exact chain the runtime builds,
 and for each member its kind, type ids, async flag, options, how many parameters its handler declares, whether
-its return type holds an error, and whether any type it names is loose. Today the build knows only part of it.
+its return type holds an error, and whether its raw or context types are loose. Today the build knows only part
+of it.
 
 ### How the runtime builds a chain today
 
@@ -102,7 +107,7 @@ It finds `x.initRoutes(...)` calls (602-628), takes the call's RETURN type, whic
 | Raw middleware `isAsync` | No. Runtime guess only |
 | Raw middleware request / response types | No. Both are `any` (`types/handlers.ts` 30-35) |
 | How many parameters a handler declares | No. Only the params tuple, without the context |
-| A loose type in params, return, headers or shared data | No. It is data today, nothing lists it |
+| A loose raw request, raw response, context or shared data type | No. Nothing lists it |
 | `addStartMiddlewares` / `addEndMiddlewares` | No. Nothing scans those calls |
 | Internal start / end, internal routes, not-found chains | No. `tree.go` 109-110 says "minus the router's own start / end middlewares" |
 | On-demand flag | Only by name, for `mionFetchMetadata` (`tree.go` 132-133, 339-353) |
@@ -232,21 +237,20 @@ reported as a warning that a native build can turn into a failure.
   - `handlerParams`: how many parameters the handler's signature declares, the context included (`hello()` is 0,
     `(ctx, user)` is 2, a rest parameter counts as one). Read from the resolved signature of the member's
     `handler` type. The static router passes exactly that many arguments.
-  - `returnsError`: true when the member's return type has a mion error member (`RpcError` or a subclass). Read
-    from the return type's reflection row: a union member whose class is core's `RpcError`. The static router
-    writes an `instanceof` test only for such a member.
+  - `returnsError`: true when the member's return type has an error member (core's `RpcError` or a subclass, or
+    a plain `Error`). Read from the resolved return type of the member's `handler` with the checker, promise
+    unwrapped, so it works for a raw member too (it has no return type id). The static router writes an
+    `instanceof` test only for such a member.
   - `rawRequestType` / `rawResponseType`, raw members only: `"none"` (the handler does not declare the
     parameter), `"class"` (a class or interface type) or `"loose"`.
-  - `loose`: every place the member names a loose type, as `{slot, path}`. `slot` is one of `params`, `return`,
-    `headers`, `rawRequest`, `rawResponse`, `context`. `path` is the readable place inside it
-    (`params[1].meta.extra`). Empty for a fully typed member.
-    - `params`, `return`, `headers`: one visitor over the reflection rows the type id points at, one arm per
-      kind (the visitor rule), that reports every node of kind `any` or `unknown`. It follows references once
-      (a `visited` set), so a recursive type ends.
-    - `rawRequest`, `rawResponse`, `context`: read from the handler's resolved signature with the checker
-      (`TypeFlagsAny`, `TypeFlagsUnknown` on the parameter type, and on the type argument of `CallContext`).
-    - An inferred `any` counts like a written one: what matters is what the type IS.
-  - The router entry gets `sharedLoose`: the same walk over the `shared` part of the carrier.
+  - `loose`: every place the member names a loose type outside its type ids, as `{slot, text}`. `slot` is one
+    of `rawRequest`, `rawResponse`, `context`. `text` is the type as written. Empty for a fully typed member.
+    Read from the handler's resolved signature with the checker: the `any` / `unknown` flag on the parameter
+    type, and for `context` on the type argument of `CallContext`. One level only: these are single named types,
+    not data graphs.
+  - An inferred `any` counts like a written one: what matters is what the type IS.
+  - The router entry gets `sharedLoose`: true when the `shared` part of the carrier is `any` / `unknown` or has
+    a member that is.
 - Router options: read the `router` half of the carrier with `readOptions` (`tree.go` 278). Function values
   (`pathTransform`, `sharedDataFactory`) become presence flags. Defaults mirror `DEFAULT_ROUTE_OPTIONS`
   (`packages/rpc-router/src/constants.ts` 10-25) in Go constants.
@@ -329,7 +333,7 @@ never read it.
       "file": "src/server.ts",
       "complete": true,
       "router": {"basePath": "", "suffix": "", "pathTransform": false, "alwaysAwait": true,
-                 "maxBodySizeFactor": 2, "releaseRawBody": true, "widened": [], "sharedLoose": []},
+                 "maxBodySizeFactor": 2, "releaseRawBody": true, "widened": [], "sharedLoose": false},
       "start": ["rateLimit", "mionDeserializeRequest"],
       "end": ["mionSerializeResponse", "accessLog"],
       "members": {
@@ -422,13 +426,12 @@ Add one line to the Gotchas of `pkg/diagnostics/AGENTS.md` saying this.
   - `handlerParams`: no parameter, context only, context plus two, context plus a rest parameter, a headers
     middleware, a raw handler with 1, 2, 3 and 4 parameters.
   - `returnsError`: a return type with `RpcError`, with a subclass, with a union holding one, with none, `void`.
-  - `loose`, one row per slot and per depth: `any` and `unknown` as a whole param, inside an object, inside an
-    array, inside a union, behind a reference, in a recursive type (the walk ends), in the return type, in a
-    headers type, as the raw request, as the raw response, in the `CallContext` type argument, in the shared
-    data type. A fully typed member gives an empty list. An inferred `any` (a parameter with no annotation in a
-    non-strict fixture) is listed too.
-  - Coverage test for the loose walk: loops every reflection kind, fails on a kind with no arm. Break one arm on
-    purpose once and watch it fail.
+  - `returnsError` on a raw member that returns an error or `void`.
+  - `loose`, one row per slot: `any` and `unknown` as the raw request, as the raw response, as the
+    `CallContext` type argument; `sharedLoose` for a loose shared data type and for one loose member of it. A
+    fully typed member gives an empty list. An inferred `any` (a parameter with no annotation in a non-strict
+    fixture) is listed too.
+  - A param typed `unknown` does NOT show in `loose`: that slot has a type id and another piece of work owns it.
   - `rawRequestType`: `none`, `class`, `loose`.
   - `complete` stays `true` when the only finding is a loose type, and no diagnostic is raised for it.
 - `apimeta/chainorder_test.go` (new): one row per syntax kind (literal, shorthand, spread of a local const, spread
@@ -501,7 +504,7 @@ the plugin and the binary; the router's own test tree must not import a downstre
   - async forms: `async` function, plain function returning a promise, sync, for typed and raw members;
   - a raw middleware typed through `withTypes<{platform}>`, and one with no `platform` part (`loose` lists
     `rawRequest`, the build still succeeds: these cases run in a non-static mode);
-  - a member with a param typed `unknown`: `loose` lists it, `complete` is `true`, the Node run works;
+  - a handler that declares `CallContext<any>`: `loose` lists `context`, `complete` is `true`, the Node run works;
   - a batch: register one with `registerBatches`, compare the runtime merged chain with the merge rule applied to
     the build rows;
   - the internal table: the two default members, the two internal routes, the two throwers.
@@ -523,8 +526,8 @@ the plugin and the binary; the router's own test tree must not import a downstre
   - new section under "Execution Chain": what the build can read (object literals, spreads of consts, where
     `addStartMiddlewares` / `addEndMiddlewares` must sit) and what it reports when it cannot.
 - `container/website/content/01.rpc/07.devtools/03.cli.md`, existing section "Output Locations": a row for
-  `<genDir>/api/chain.json`, server only, not part of `api-check`. One sentence: it also lists where a member
-  names `any` or `unknown`, which only a static build refuses.
+  `<genDir>/api/chain.json`, server only, not part of `api-check`. One sentence: it also lists a raw or context
+  type written as `any` or `unknown`, which only a static build refuses.
 - `container/website/content/02.runtypes/07.diagnostics/02.all-diagnostics.md`: the `rpc-chain` section, from the
   generated catalog.
 - Examples under `packages/private-examples/src/router/`: one for a typed raw middleware; the existing raw ones
@@ -547,9 +550,9 @@ A good candidate. The oracle is cheap and strong: compare to a trusted source, t
   It only draws shapes the runtime accepts, so every run must come out `complete: true`.
 - Rules: C1 the parity compare of the harness holds. C2 two builds of one shape write the same bytes.
   C3 `manifest.json` is byte-equal to the one built from the same shape with its private and raw members removed.
-  C4 the `loose` lists are exact: the generator plants `any` / `unknown` at a random depth in a random slot of
-  some members and remembers where; every planted place is listed, and a member with none planted has an empty
-  list. Count the rounds that planted one; the run fails when the count is zero.
+  C4 the `loose` lists are exact: the generator types the raw request, the raw response or the context of some
+  members as `any` / `unknown` and remembers where; every planted place is listed, and a member with none
+  planted has an empty list. Count the rounds that planted one; the run fails when the count is zero.
   C5 the file parses through the strict `ChainFile` reader of the harness.
 - `test/fuzz/chain/chainParityFuzz.integration.test.ts`, lane `chainparity` in the `FUZZ` table of
   `scripts/miondevx.mjs` (model: the `apiids` row at 122), driven by `MION_FUZZ_ITER`, replay with
@@ -566,8 +569,8 @@ A good candidate. The oracle is cheap and strong: compare to a trusted source, t
   non-empty `loose` list both stop a static build there.
 - The native adapter, packaging, the scriptc build and its CI gate, and the `RawHandle` class a native raw
   middleware is typed with.
-- Checking a loose type in a type that reaches no route (a `createX` call site). The static function emit owns
-  that.
+- Checking a loose type inside a params, return or headers type, or in a type a `createX` call site names. The
+  static function emit owns that, with its own build error.
 - Printing wire types. A chain row gives type ids; another part of the general plan prints the types.
 - A `batches` section in `chain.json`, GET `?data=` bodies, the compact parser.
 - Changing `manifest.json` rows, `mion api-check` or `mion api-types` output.
