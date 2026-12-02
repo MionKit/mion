@@ -12,6 +12,18 @@ blocker 4 "Int32". Paths are from the repo root. `typefunctions/` means
 `ts-go-runtypes/pkg/cachegen/typefunctions/`, `numeric/` means `typefunctions/formats/numeric/`, `resolver/` means
 `ts-go-runtypes/pkg/compiler/resolver/`.
 
+> ⚠️ **Decide before starting: build this at all?** Ask the user first. Do not start on the plan below without a yes.
+>
+> - scriptc's `Int32` is not a data type. It is a build time check on one slot. scriptc already stores a value in
+>   32 bits whenever it can prove it, with or without the annotation: same machine code either way.
+> - It is refused inside interfaces and type aliases, which is where all mion data types live.
+> - Everything that comes from `JSON.parse` is a float, so request data never becomes an integer today.
+> - Measured gain of the one position that can be mapped: none, in memory or time (see "Measured gain").
+> - Cost: a new option, a type-only dependency, and `-0` becomes `0`.
+> - For building it: the fit rule and the per-target table would be ready if scriptc later lets a typed parse
+>   produce integers or accepts the contract on record fields. Against: it can be added then, when there is a gain.
+> - Choices: build as planned, build only the fit rule + table + user docs, or park it until scriptc changes.
+
 **Blocked.** It needs two other pieces of work first. Each is named by what it does:
 
 - **Static function emit.** Emit mode `static`: plain typed generated functions that name the printed types
