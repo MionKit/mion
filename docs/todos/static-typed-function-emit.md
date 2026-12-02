@@ -659,8 +659,11 @@ Each has a recommended answer. The plan follows the recommendation.
    the route manifest and derive the names?
    Recommended: write `static-sites.json` now. It is small, and the router part can drop it later.
 2. **Error paths natively.** The validationErrors boundary gives one root error for a wrong layout under scriptc.
-   Recommended: accept. The native request flow gets the path from the typed parse error. A full `unknown` walking
-   variant is a later feature if users ask.
+   DECIDED by the user: accept for now. The native request flow gets the path from the typed parse error, and that
+   error carries a special marker so a client can tell a parse error from a validation error (the marker is added
+   where the request body is parsed, in the generated static router). Later, a single parse function that joins
+   parse and validate, fails fast and gives the same errors under scriptc and JS replaces this difference; that
+   is separate work.
 3. **`registerClassSerializer` with only `deserialize`.** The decision covers a custom `serialize`.
    Recommended: static mode supports no registration at all in this todo. The decoder returns the data only
    object. Rebuilding a class instance needs the class constructor, which generated code never imports.
