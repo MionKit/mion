@@ -31,12 +31,16 @@ So a build that passes is known to compile fully static. No escape hatch is desi
 runtime-typed value that static-only still lets through. `--fail-on dynamic` only catches likely-hot functions and
 `--fail-on dynamic-slots` only one warning code, so neither proves the rule. There is no `--strict` flag in 0.4.17.
 
-**Named exceptions**, the only two. Both are accepted pending the user's final OK:
+**Named exceptions**, the only two. Both are ACCEPTED by the user:
 
 | # | Place | Why | Measured |
 | --- | --- | --- | --- |
 | E1 | `JSON.parse(s) as <type>` | TypeScript types that one call result `any`. The word is never written, and no untyped value exists at run time: scriptc parses straight into the target type | reported as a checked conversion, 0 dynamic statements |
 | X1 | `catch (e)` bindings | TypeScript allows only a loose annotation there, so none is written. The binding is narrowed with `instanceof Error` in the same statement | 0 dynamic statements |
+
+**Every refusal is a proper error** (user rule). Anything a static build does not support stops the build with
+a clear, located message. Each item of "What a static build refuses" has a named mion build diagnostic, except
+where scriptc itself reports a clear, located error, which is then quoted there.
 
 Nothing else is an exception. A raw request or response is a `RawHandle` class passed on with a class cast, which
 is static. The response body is a typed record per route.
@@ -80,8 +84,13 @@ is static. The response body is a typed record per route.
 - Two instances of a generic class with different type arguments are different native classes. One cannot be
   passed where the other is expected.
 - So mion gets static twins of the error classes: no `defineProperty`, no `setPrototypeOf`, no `stack` write, and
-  one class with no type parameters under `RpcError` that every "any mion error" slot names. Measured: 100% static,
-  0 dynamic, same output as Node.
+  one class with no type parameters under `RpcError`, `AnyRpcError`, that every "any mion error" slot names. Both
+  core entries export that name. Measured: 100% static, 0 dynamic, same output as Node.
+- `error.name` is typed as the literal `'Error'` in EVERY build, Node too (user decision), so nobody relies on
+  it. Clients use `type` or `instanceof`. A small breaking change for code that reads `error.name`.
+- User error data goes through declaration merging into one `ErrorData` interface.
+- A user class instance passed where a structural object type is expected is adapted at run time, so user
+  classes as data are refused in a static build for now (mion's own error classes excepted).
 
 ### Measured (4 cores, one run each, rough)
 
@@ -192,7 +201,11 @@ The printer never falls back to `unknown`: a type it cannot spell is a build err
 not used: it cannot follow the union rules.
 
 Also decided: client and server are always the same build (the version is in every type id and the client checks
-it), so union arm numbers need no cross-build guard. A bigint travels only as a string.
+it), so union arm numbers need no cross-build guard.
+
+A bigint travels only as a string (user decision). Encoder and decoder use ONLY strings, in every build: the JS
+decoder stops accepting a bigint sent as a JSON number. A `string | number` wire slot was tested and rejected: it
+compiles static, but a JSON number above 2^53 silently loses digits in every runtime.
 
 ### 4. Int32
 
@@ -211,10 +224,15 @@ chains, and member order when spreads are used.
 
 **Decision:** the build writes a server-only `<genDir>/api/chain.json` with every member and every route's
 ordered chain. Facts come from types, order from source. What cannot be proven is reported as a warning in every
-build, and marked `complete: false`, which a static build turns into an error. Raw middlewares get typed request and
-response, through `withTypes<{platform: …}>` or written on the handler. A native build uses the second form:
-its router entry has no `withTypes`. The file also records where a raw, context or shared data type
-is loose (`loose`, `sharedLoose`), which only a static build refuses.
+build, and marked `complete: false`, which a static build turns into an error. The file also records where a
+raw, context or shared data type is loose (`loose`, `sharedLoose`), which only a static build refuses.
+
+**Raw middlewares, pending the user's choice.** A raw middleware takes no params and returns nothing: it only
+works on the raw request and response. The recommended design, which this plan follows until the user chooses:
+`rawMiddleware` stays exactly as it is for JS builds, and a second helper, `staticRawMiddleware`, is the one a
+static build accepts. Its handler is `(ctx, rawRequest, rawResponse) => void`, with the two raw parameters typed
+on the handler with the platform's classes. There is no `withTypes` in a native build: types are written on the
+handlers.
 
 ### 6. `any` and `unknown`
 
@@ -250,22 +268,36 @@ Each is a build error with its own code. Nothing falls back to a dynamic path: t
 | --- | --- |
 | A written `any`, `unknown`, `object` or `{}` in a params, return or headers type, at any depth | `data-static-untyped` |
 | A raw request, raw response, context or shared data type that is loose | `rpc-static-loose-type` |
-| A tuple with an optional or rest slot as data (allowed only as the root of a route's params) | `data-static-tuple-layout` |
+| A tuple with an optional or rest slot as data (allowed only as the root of a route's params). Left out for now (user decision) | `data-static-tuple-layout` |
 | Two different object shapes in one parse payload (an enveloped union, a sub wrapped key, a rest params list) | `data-static-union-overlap` |
 | A type the wire printer or the data printer cannot spell | `data-wire-not-printable`, `marker-static-type-not-printable` |
+| A user class as data (mion's own error classes excepted). Left out for now | `data-static-class-instance` |
 | A class with a custom `serialize` | `json-prepare-static-class-serializer` |
 | The `mutate` or `compact` JSON strategy | `json-prepare-static-strategy`, `json-restore-static-strategy` |
-| A `checkUnknowns` validator | `unknown-keys-static-strict` |
+| A `checkUnknowns` validator. Left out for now (user decision) | `unknown-keys-static-strict` |
 | A site armed with `rejectCircularRefs` | `marker-static-circular-guard` |
-| An override (`overrideX<T>(pureFn)`) | `override-static-unsupported` |
+| An override (`overrideX<T>(pureFn)`), a `jsonEncoder` / `jsonDecoder` one included | `override-static-unsupported` |
 | A pure function that is not fully annotated | `purefn-static-untyped` |
 | A wrapper function with an injected functions slot, `getRunType`, a demanded function that did not render | `marker-static-wrapper-slot`, `marker-static-reflection`, `marker-static-entry-missing` |
 | A chain the build cannot prove | `rpc-static-chain-incomplete` |
 | Batches | `rpc-static-batches-unsupported` |
-| `mionFetchMetadata` or `mionSyncRoutes` in a chain | `rpc-static-member-unsupported` |
+| `mionFetchMetadata` or `mionSyncRoutes` in a chain (accepted by the user) | `rpc-static-member-unsupported` |
+| A raw middleware made with `rawMiddleware` (pending the user's choice on raw middlewares) | `rpc-static-member-unsupported` |
+| `createMionRouter.withTypes` | `rpc-static-with-types-unsupported` |
+| `getRouteExecutable`, `getMiddlewareExecutable`, `getAnyExecutable` (they would return nothing) | `rpc-static-api-unsupported` |
+| Error data with a member not declared in `ErrorData` | `rpc-static-error-data-undeclared` |
 | A routes object, or a needed global middleware list, with no module-scope name in the `initRoutes` module | `rpc-static-routes-not-named` |
 | More than one `initRoutes` call | `rpc-static-many-routers` |
 | A member slot with no static function | `rpc-static-function-missing` |
+
+Refused by scriptc itself, with a message that is clear and located (measured, 0.4.17). No mion code is added:
+
+| Refused | What the user sees |
+| --- | --- |
+| An import of a name the native router entry does not export: `dispatchRoute`, `replyFetch`, `readRequestBody`, `getPublicApi`. They work in a static build run by Node | `routes.ts:1:27 - error SC0001: Module '"@mionjs/router"' has no exported member 'dispatchRoute'.` with the source line and a caret |
+| A user's own `any` or `unknown` in code no route type names | the gate fails, and `scriptc coverage --explain-dynamic` names the file, line and column |
+
+Routes must be a named const (accepted by the user). HTTPS is out of version 1 (accepted by the user).
 
 Known differences from Node, accepted for now:
 
@@ -277,8 +309,8 @@ Known differences from Node, accepted for now:
   function with the same errors everywhere.
 - `request.body` and `response.body` are empty in a static build. The answer text is `response.rawBody`, written
   by every adapter through `responseText(response)`.
-- Error classes natively: `error.name` is `'Error'`, the stack of `originalError` is not copied, `isFatal` is an
-  accessor, and error data must be a declared type.
+- Error classes natively: the stack of `originalError` is not copied, `isFatal` is an accessor, and error data
+  must be declared in `ErrorData`. `error.name` is `'Error'` in every build, so that one is no difference.
 
 ## Work split
 
@@ -295,7 +327,8 @@ Each item below is its own spec. Order matters where noted.
    refactors, static entries, adapter and packaging can start before them.
 6. **Int32 mapping.** After 2 and 4. NOT decided: `Int32` turned out to be a build time check, not a data type,
    and the mapping measured no gain. Whether to build it is decided with the user before any work starts.
-7. **Benchmark lane.** Memory first, then throughput. After 5.
+7. **Benchmark lane.** Memory first, then throughput. After 5. Decided by the user: the native row stays off the
+   home page while it is experimental, and a failing native lane fails the website deploy like any other lane.
 8. **Optional: binary serialization, native builds only.** A short test first, then a go or no-go with the user.
    run-types had binary serializers on `DataView` and typed arrays; they were removed because JS could not beat
    the engine's JSON. Binary already won on number-only data before, so that is not news. The real question is
