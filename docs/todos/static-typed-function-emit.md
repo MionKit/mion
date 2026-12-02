@@ -915,11 +915,24 @@ is refused) and watch it fire.
 Each has a recommended answer. The plan follows the recommendation. What the user already decided is in
 "Decisions".
 
-1. **User classes as data** (`data-static-class-instance`). Applied, for the user to confirm: refused for now. A
-   class instance passed to a structural type is the dynamic tier natively, and rebuilding an instance on decode
-   needs the class constructor, which generated code never imports. Alternative, later: print a class as its
-   data members and copy an instance into a typed object literal at every boundary; it needs its own scriptc
-   proof.
+1. **User classes as data** (`data-static-class-instance`). Applied, for the user to confirm: refused for now.
+   The user asked why a class cannot simply travel as its data members, like `DataOnly` does. Checked on scriptc
+   0.4.17 with the strict gate (probes in `try/q3/`):
+   - Returning a class works. An encoder typed with the class itself that copies the data members into a typed
+     object literal, nested classes included, is 100% static with no dynamic line (`c3.ts`). It is what the
+     encoders already do for mion's error classes.
+   - An instance handed to code typed with the data interface runs, but in the dynamic tier (`c1.ts`,
+     `%dyn.class.protocol`), so the gate fails. The copy above is the only static way.
+   - A param typed with the class cannot take the parsed plain object: `JSON.parse(text) as User` throws
+     `expected User at $, got object` (`c2.ts`) and a data object passed as `User` is a compile error, SC2002
+     (`c5.ts`). In a JS build such a handler gets a plain object with no methods unless a class serializer is
+     registered (`class_serializer.go:121-122`).
+   - A param typed with a small `DataOnly`-like mapped type over the class works, 100% static (`c7.ts`). The
+     real `DataOnly` from run-types does not: scriptc resolves `DataOnly<User>` to `User` and refuses the call,
+     SC0001 (`c6.ts`, `c8.ts`). The cause is not found yet.
+   - So the open choice: allow a class in a return type (encoders copy it), and for a param refuse the class
+     with a code that says "type this param with the data form". That needs `DataOnly` to work under scriptc,
+     or the user writes an interface.
 2. **Hand off to the static router.** Is `static-sites.json` the right contract, or should the router part read
    the route manifest and derive the names?
    Recommended: write `static-sites.json` now. It is small, and the router part can drop it later.
