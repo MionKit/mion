@@ -1,0 +1,519 @@
+---
+type: feature
+spec: full-plan
+status: ready
+created: 2026-12-02
+---
+
+# Full Execution Chain Known at Build Time
+
+One part of [the scriptc general plan](../scriptc-native-compile-plan.md) ("Work split" item 3, blocker 5).
+
+Words used here:
+
+- **Chain**: the ordered list of middlewares and the one route that run for a route call.
+- **Member**: one entry of a chain (a route or a middleware).
+- **Raw middleware**: a middleware that gets the platform's request and response, no body params, no return data.
+- **Private middleware**: a typed middleware with no params, no headers and no return data. Clients never see it.
+- **Carrier**: an optional parameter nobody passes. Its type holds types the build reads. Example:
+  `initRoutes(routes, buildVersion?, chainTypes?: ChainTypes<R, O>)`.
+
+## Problem
+
+A later piece of work writes a static router file for native builds: one arm per route that parses the whole body
+and calls every chain member directly. For that the build must know, per route, the exact chain the runtime builds,
+and for each member its kind, type ids, async flag and options. Today the build knows only part of it.
+
+### How the runtime builds a chain today
+
+All in `packages/rpc-router/src/router.ts` unless said.
+
+1. **Global lists.** Start list begins as `{mionDeserializeRequest}`, end list as `{mionSerializeResponse}`
+   (109-116). Both are raw, `alwaysRun: true` (`routes/serializer.routes.ts` 165-168).
+2. **`addStartMiddlewares(defs, appendBeforeExisting = true)`** (275-282): default is `{...defs, ...existing}`, so
+   added ones run BEFORE the body is parsed. With `false`: `{...existing, ...defs}`.
+   **`addEndMiddlewares(defs, prependAfterExisting = true)`** (285-292): default `{...existing, ...defs}`, so added
+   ones run AFTER the response is prepared. With `false`: `{...defs, ...existing}`.
+   Both throw once the router is initialized (276, 286). Order is plain JS spread order: a repeated key keeps its
+   first position and takes the last value.
+3. **`mion.initRoutes(routes)`** (225-231) runs `initRouter` (247-259), which registers mion's two internal routes
+   first (258, `routes/errors.routes.ts` 21-36), then `registerRoutes` (261-272). `registerRoutes` turns the two
+   global lists into members (263-264, 673-687, ids are the keys, nest level 0), then walks the routes.
+4. **`recursiveFlatRoutes`** (325-401) walks `Object.entries(routes)` in key order. It refuses: more than 10 levels
+   (332), an empty level (336), a numeric key (344), `,` or `#` in a key (346, 348), an unsafe key (350), the batch
+   key (352), `then` (355), a root key equal to a start or end key (359), an on-demand middleware not at the root
+   before every route and group (362-368), a duplicated id (370, 375), a value that is no definition (383-386).
+5. **`recursiveCreateExecutionChain`** (403-474). For a route:
+   `levelMethods = [...pre, ...preLevel, route, ...postLevel, ...post]` (436-442) and
+   `methods = [...startMiddlewares, ...levelMethods, ...endMiddlewares]` (443).
+   `preLevel` / `postLevel` are the middlewares of any kind before / after the entry at the same level (421-429).
+   A group passes `[...pre, ...preLevel]` and `[...postLevel, ...post]` down (464-470).
+   `routeIndex` = start + pre + preLevel counts (451). The chain is stored by path:
+   `getRoutePath(pointer, routerOptions)` = `basePath` + id + `suffix` (434, `packages/core/src/routerUtils.ts` 197).
+6. **Body limit** per chain (445-449, `lib/bodyLimit.ts` 29-42): the route's own `maxBodySize`, else the sum of each
+   member's `maxBodySize` option or its params' JSON maximum, times `maxBodySizeFactor`, floor 64, else unknown.
+   Raw members and members with no params add nothing (17-23). The platform adapter can lower it later (733-743).
+7. **Member facts.**
+   - Route / middleware / headers middleware (506-557, 600-635): facts come from the injected marker payload
+     (`packages/core/src/runtypes/mionAdapter.ts` 314-358): params count, names, rest flag, type ids,
+     `hasReturnData`, returned header names, `isAsync` from the injected literal (305-311), JSON maximum.
+     Options: `alwaysRun`, `parser` (route, then router, then default), `sanitizeParams` (route, then router),
+     `maxBodySize`, `isMutation`, plus added keys (541-547, 620-627).
+   - Raw (570-598): no type info at all (`lib/reflection.ts` 67-84, 114-120). `isAsync` is a runtime guess:
+     `handler.constructor.name === 'AsyncFunction'` (`mionAdapter.ts` 299-301). A plain function returning a
+     promise reads as sync until its first run (`dispatch.ts` 164-170).
+   - On-demand (`lib/handlers.ts` 105-116, used only by `mionFetchMetadata`, `middlewares/fetchMetadata.ts` 97):
+     kept in a runtime `WeakMap`. The member runs `onEveryCall` on every call and its handler only when the body
+     has its key (560-568).
+8. **Not-found chains** (477-495): `[thrower, ...start, ...end]` for `mion@notFound` and `mion@batchNotFound`.
+9. **Batches** (`batches.ts` 207-257): `[...start, ...middle, ...end]`, where `middle` is each member chain's
+   methods in route order, start / end ids skipped, duplicates dropped, mapping steps inserted (265).
+10. **Dispatch** (`dispatch.ts` 93-128): members run in order. After a failure only `alwaysRun` members run (108).
+    A member is awaited when `alwaysAwait` is on or it is async (115). Callers per kind: 209-248.
+    The request body array form `/route [p1, p2]` is rebuilt as `{routeId: [...]}` (`serializer.routes.ts` 53-58).
+
+### What the build sees today
+
+The Go resolver writes `<genDir>/api/manifest.json` (`ts-go-runtypes/pkg/compiler/resolver/apigen.go` 480-516).
+It finds `x.initRoutes(...)` calls (602-628), takes the call's RETURN type, which is `PublicApi<R>`, and walks it
+(`pkg/compiler/apimeta/tree.go` 82-172).
+
+| Input | Seen by the build today? |
+| --- | --- |
+| Routes, public middlewares, headers middlewares | Yes (`tree.go` 183-225) |
+| Private middlewares | No. `PublicApi` drops them (`types/publicMethods.ts` 44-47, 55-66) |
+| Raw middlewares | No. Dropped by the same filter; `tree.go` 14-18 knows types 1 to 3 only |
+| Raw middleware options (`alwaysRun`) | No. `RawMiddlewareDef<H>` does not keep the options literal (`types/definitions.ts` 69-73, `types/mionRouter.ts` 180-185) |
+| Raw middleware `isAsync` | No. Runtime guess only |
+| `addStartMiddlewares` / `addEndMiddlewares` | No. Nothing scans those calls |
+| Internal start / end, internal routes, not-found chains | No. `tree.go` 109-110 says "minus the router's own start / end middlewares" |
+| On-demand flag | Only by name, for `mionFetchMetadata` (`tree.go` 132-133, 339-353) |
+| Nesting, pre / post per level | Yes, merged into one `middlewareIds` list per route, public ones only (`tree.go` 143-170) |
+| Member order inside a level | Only when no spread is used. See finding 1 |
+| Resolved options, widened ones | Yes (`tree.go` 278-314, `WidenedOptions`) |
+| Router options (`basePath`, `suffix`, `alwaysAwait`, `maxBodySizeFactor`) | No |
+| Chain body limit | No |
+| Several `initRoutes` calls | Merged into one table, a differing id is listed as `ambiguous` (`apigen.go` 501-512) |
+| A walk problem | Silently skipped (`apigen.go` 494-497) |
+
+### Findings from this investigation (fix in this work)
+
+1. **Spread order is wrong at build time.** `GetPropertiesOfType` in tsgo sorts members by where each key was
+   declared (`third_party/tsgolint/typescript-go/internal/checker/checker.go` 21949-21974, `utilities.go` 343-390),
+   not by JS spread order. Checked with the built binary: for `const a = {m1}; const b = {m2};
+   initRoutes({...b, ...a, ...routes})` the manifest says `middlewareIds: ["m1", "m2"]`, the runtime runs `m2, m1`.
+   The client only uses that list as a set (`packages/rpc-client/src/dispatch.ts` 400), so nothing breaks today.
+   A static router would run the wrong order.
+2. **A destructured `initRoutes` writes no manifest.** `initRoutesApiTypes` only matches `x.initRoutes(...)`
+   (`apigen.go` 611). Checked with the built binary: `const {initRoutes} = createMionRouter(); initRoutes({...})`
+   writes no `api/` directory. The build version slot is still filled, because that path reads the resolved
+   signature (`apimeta/clientfetch.go` 142-157). The router says helpers are safe to destructure (`router.ts` 205-206).
+3. **`serializeResponseBody(context, opts)`** (`routes/serializer.routes.ts` 102) names its second parameter
+   `opts`, but a raw middleware is called with `(context, rawRequest, rawResponse, opts)` (`dispatch.ts` 218). The
+   parameter is unused, and `RawReq = any` hides the mismatch (`types/handlers.ts` 30-35).
+
+## Plan
+
+Summary: the build reads member FACTS from types, member ORDER from source, and writes a server-only file
+`<genDir>/api/chain.json`. `manifest.json` keeps its exact shape. What cannot be proven is listed in the file and
+reported as a warning that a native build can turn into a failure.
+
+### 1. Router types: carry the whole chain by type (`packages/rpc-router`)
+
+- New `src/types/chainApi.ts`, type-only:
+  - `ChainApi<R extends Routes>`: like `PublicApi` (`types/publicMethods.ts` 55-66) with three changes: no
+    `IsPrivateDef` filter, one more arm for `{type: typeof HandlerType.rawMiddleware}`, no `Prettify`.
+  - Each member keeps the four field names `PublicRoute` has (`type`, `handler`, `options`, `types`), so the Go
+    reader `treeWalker.method` (`tree.go` 183-225) reads both shapes.
+    `options` = `ResolvedRouteOptions` / `ResolvedMiddlewareOptions` (`types/resolvedOptions.ts` 32-34), and for raw
+    a new `ResolvedRawMiddlewareOptions<RO>` (`alwaysRun`, `description`, added keys).
+    `types` = `HandlerMethodTypes` / `HeadersHandlerMethodTypes` (`publicMethods.ts` 97-113), and for raw a new
+    `RawMethodTypes<H>`: `{params: []; return: void; headers: never; isAsync: HandlerIsAsync<H>}`.
+  - One more type-only field per member: `onDemand: true | false`, read from a type-only brand (step 3).
+  - `ChainTypes<R, O>`: `{readonly routes?: ChainApi<R>; readonly router?: O}`.
+- `types/mionRouter.ts` 200-203: `initRoutes` gets a third, type-only parameter
+  `chainTypes?: ChainTypes<R, O>`. Never passed, never read at runtime. tsc never resolves it, so it costs no
+  type work; only the build asks for it. Nothing returns `ChainApi`, so no client and no published API types see
+  a private member.
+- `router.ts` 275, 285: `addStartMiddlewares` / `addEndMiddlewares` become
+  `<const M extends MiddlewaresCollection>(defs: M, flag?: boolean, chainTypes?: ChainTypes<M, never>)`.
+- Type tests in `packages/rpc-router/test/types/`: every handler kind maps to the right member, a private and a
+  raw middleware are kept, `Version` is still inferred on `initRoutes`.
+- Keep `packages/private-type-budget/test/routerOptionKeys.test.ts` green: no new type cost per route.
+- `packages/run-types/test/fuzz/apiids/routerStubPin.test.ts` pins the `initRoutes` spelling; it must still pass.
+
+### 2. Typed raw middleware
+
+- `types/definitions.ts` 69-73: `RawMiddlewareDef<H, RO extends object = RawMiddlewareOptions>` keeps `options?: RO`
+  and gains `rtFns?: {isAsyncId?: string}`.
+- `types/mionRouter.ts` 180-185, `RawMiddlewareHelper`:
+
+```ts
+<H extends RawMiddlewareHandler<RouterCallContext<T>, RawRequestOf<T>, RawResponseOf<T>>, const RO extends object = RawMiddlewareOptions>(
+  handler: H,
+  opts?: CompTimeArgs<RO & NoInfer<RawMiddlewareOptionsOf<T> & UnknownKeysGuard<RO, keyof RawMiddlewareOptionsOf<T>>>>,
+  isAsyncId?: InjectRunTypeId<HandlerIsAsync<H>>
+): RawMiddlewareDef<H, RO>;
+```
+
+  - `opts` becomes `CompTimeArgs`, like the other helpers (41-43): a non-literal options value is a build error.
+    Breaking for a raw middleware with computed options: mark the commit `feat(router)!`.
+  - `isAsyncId` is the same slot the other helpers have (131, 148). It interns only the two boolean literals.
+- `lib/handlers.ts` 94-98: the body stores `rtFns: {isAsyncId}`.
+- `lib/reflection.ts` 114-120: `getRawMethodReflection` takes the definition and resolves `isAsync` through core's
+  `resolveIsAsync` (`mionAdapter.ts` 305-311; export it). A hand-built definition with no marker keeps today's
+  runtime check through that same function. No new fallback path.
+- Raw request / response types: `RouterTypes` (`types/mionRouter.ts` 46-51) gets a `platform?: {request?: unknown;
+  response?: unknown}` part. `RawRequestOf<T>` / `RawResponseOf<T>` read it and default to `any`.
+  `createMionRouter.withTypes<{platform: {request: IncomingMessage; response: ServerResponse}}>()` then types both
+  parameters of every `mion.rawMiddleware` handler.
+- Existing untyped raw middlewares: source keeps compiling. Request and response stay `any`. They get `isAsync`
+  from the build like every other member. Only computed options stop the build.
+- Fix finding 3: drop the unused `opts` parameter of `serializeResponseBody`.
+- Update the comment at `types/mionRouter.ts` 179 ("nothing compiled").
+
+### 3. On-demand by type
+
+- `lib/handlers.ts` 105: `markOnDemand` returns `Def & OnDemandDef`, where `OnDemandDef` is a type-only brand
+  (`readonly onDemand?: true`). `ChainApi` copies it to `onDemand`. Pin the exact conditional with a type test:
+  a plain `MiddlewareDef` must read `false`.
+- The name-based check (`tree.go` 132-133) stays for the client lane, which reads published types.
+
+### 4. Go: find every router and read its facts (`ts-go-runtypes/pkg/compiler`)
+
+- `apimeta/tree.go` 14-18: add `TypeRawMiddleware = 4`.
+- New `apimeta/chain.go`:
+  - `InitRoutesCalls(checker, markerOpts, sourceFile)`: every call whose resolved signature is declared by
+    `@mionjs/router` and is named `initRoutes` (`marker.CalleeIdentifierName`), whatever the call shape. Replaces
+    the property-access test at `apigen.go` 611 for the manifest too (finding 2).
+  - `ChainParam(checker, call)`: the parameter whose type has `routes` and `router` (the `ChainTypes` carrier).
+  - `WalkChain(checker, chainApiType)`: a visitor with one arm per handler kind (route, middleware, headers
+    middleware, raw middleware, group). It reuses `treeWalker.method`; raw skips the params / return checks
+    through a flag inside the arm, never a second dispatch (`ts-go-runtypes/AGENTS.md`, visitor rule).
+    It returns members by key per level. It does NOT decide order.
+  - Member facts come from the reflection rows the runtime reads, looked up by type id in the session cache:
+    params count, names, rest flag, required count, `hasReturnData`, header names, returned header names, JSON
+    maximum. Mirror `runTypeHasData`, `getParamsFromRunType`, `getHeaderNamesFromRunType`
+    (`packages/core/src/runtypes/mionAdapter.ts` 292, 271, 374). Never re-derive them from checker types.
+  - `isPublic` mirrors `isPublicExecutable` (`types/guards.ts` 44-50).
+- Router options: read the `router` half of the carrier with `readOptions` (`tree.go` 278). Function values
+  (`pathTransform`, `sharedDataFactory`) become presence flags. Defaults mirror `DEFAULT_ROUTE_OPTIONS`
+  (`packages/rpc-router/src/constants.ts` 10-25) in Go constants.
+
+### 5. Go: member order from source
+
+Member facts come from types. Order comes from the `initRoutes` argument's syntax, because types lose spread order
+(finding 1). Order only matters at a level that holds at least one middleware.
+
+- New `apimeta/chainorder.go`: a visitor over the argument expression, one arm per node kind, with the coverage
+  test the visitor rule asks for.
+  - Object literal with no spread: key order is the literal's own property order.
+  - Spread element: resolve its expression, then merge like JS (a repeated key keeps its first position).
+  - Identifier: follow imports and aliases to a `const` with an initializer, then recurse.
+  - `as const`, `satisfies`, parentheses, non-null: unwrap.
+  - A group value (`users: usersRoutes`): the same walk on the value expression.
+  - Anything else (call result, `let`, conditional, property access, a type-only declaration): not proven.
+- The key set from syntax must equal the key set of the level's type, else not proven.
+- Not proven AND the level holds a middleware: `rpc-chain-order-unproven`. Not proven with routes and groups only:
+  fine, sibling order changes no chain.
+- Known limit, documented: an object mutated after its declaration is not seen.
+
+### 6. Go: `addStartMiddlewares` / `addEndMiddlewares`
+
+- New `apimeta/chainglobals.go`: finds calls by resolved signature declared by `@mionjs/router`, like
+  `routerinit.IsFactoryCall` does for the factory (`routerinit/routerinit.go` 118-145), with a text pre-filter.
+- A call is proven when all of these hold:
+  1. It is a statement at the top level of its module, not inside a function, `if`, loop or `try`.
+  2. It sits in the `initRoutes` module before that call, or in a module that module imports statically (any
+     depth). Order across modules is ES module order: depth first, in import order, each module once.
+  3. Argument 1 resolves through the step 5 walk, and every value has a literal handler type.
+  4. Argument 2 is absent or a `true` / `false` literal.
+- One more accepted shape: the calls and `initRoutes` in the same block of one function, in that order.
+- The build replays the proven calls on `{mionDeserializeRequest}` / `{mionSerializeResponse}` with the spread
+  rules of `router.ts` 277-281, 287-291.
+- Anything else is `rpc-chain-global-middlewares-unproven`: a call inside a function or a branch, a dynamic
+  `import()`, an argument built at runtime, a non-literal flag, or a call in a module no `initRoutes` module imports
+  (the build cannot tell which router it belongs to). The message names the fix: write the list as an object
+  literal, at the top of the module that calls `initRoutes` or of one it imports.
+- A root route key equal to a start or end key is refused like the runtime does (`router.ts` 359).
+
+### 7. Go: assemble chains (`resolver/chaingen.go`, new)
+
+- Per `initRoutes` call: internal members first, then the walk of steps 4 to 6, then per route
+  `methods = [...start, ...pre, ...preLevel, route, ...postLevel, ...post, ...end]` and `routeIndex`.
+- Internal members and routes are a small Go table (ids, kind, `alwaysRun`, async flag): `mionDeserializeRequest`,
+  `mionSerializeResponse`, the `mion@notFound` and `mion@batchNotFound` throwers, the `@thrownErrors` and
+  `mion@platformError` routes (`packages/core/src/constants.ts` 36-46). A parity case pins the table against the
+  real router.
+- `declaredBodySize` mirrors `resolveChainMaxBodySize` (`lib/bodyLimit.ts` 29-42); `null` when a member has no
+  JSON maximum, when `maxBodySizeFactor` is not a literal, or when the build runs with `--json-max-bytes=false`.
+- `path` is written only when `basePath` and `suffix` are literals and there is no `pathTransform`; else `null`.
+- Mirror the structural refusals of `recursiveFlatRoutes` (step 4 of the runtime list). A router the runtime would
+  refuse gets `rpc-chain-routes-unreadable` with the reason.
+- Batches are not written. The merge rule of `batches.ts` 207-257 works on the rows as they are; a parity case
+  proves it.
+
+### 8. Output: a separate server-only file
+
+Decision: do NOT extend `manifest.json`.
+
+- Its rows are hashed into the build version every client compares (`apimeta/manifest.go` 39-61,
+  `resolver/apiversion.go` 174-188) and compared field by field by `mion api-check` (`manifest.go` 150-165).
+  A new field changes every build version and every check.
+- `mion api-types` copies `manifest.json` into a published types package (`pkg/cli/apitypes_cli.go` 118). Private
+  and raw middleware names must not ship to clients.
+
+New file `<genDir>/api/chain.json`, constant `ApiChainFile` next to `ApiManifestFile`
+(`pkg/constants/constants.go` 378-379). Written by `generateApiBundle` beside the server manifest
+(`apigen.go` 339-384) with `writeIfChanged`, removed when the program has no `initRoutes` call. It is a `.json`
+file like the manifests, which already survive the module prune at `apigen.go` 373. `api-types` and `api-check`
+never read it.
+
+```json
+{
+  "kind": "chain",
+  "version": 1,
+  "routers": [
+    {
+      "file": "src/server.ts",
+      "complete": true,
+      "router": {"basePath": "", "suffix": "", "pathTransform": false, "alwaysAwait": true,
+                 "maxBodySizeFactor": 2, "releaseRawBody": true, "widened": []},
+      "start": ["rateLimit", "mionDeserializeRequest"],
+      "end": ["mionSerializeResponse", "accessLog"],
+      "members": {
+        "auth": {
+          "type": 3, "pointer": ["auth"], "nestLevel": 0, "internal": false,
+          "isAsync": false, "isPublic": true, "onDemand": false,
+          "options": {"alwaysRun": false, "parser": {"params": "clone", "return": "clone"}},
+          "widenedOptions": [],
+          "paramsId": "a7xysOB", "returnId": "I75q8Dz", "headersId": "Qw12abc",
+          "paramsCount": 0, "paramsRequired": 0, "paramNames": [], "paramsRest": false,
+          "hasReturnData": false, "headerNames": ["authorization"], "returnHeaderNames": [],
+          "paramsJsonMaxBytes": 2
+        }
+      },
+      "routes": {
+        "users/getById": {
+          "path": "/users/getById", "routeIndex": 3,
+          "methods": ["rateLimit", "mionDeserializeRequest", "auth", "users/getById", "mionSerializeResponse", "accessLog"],
+          "declaredBodySize": 128
+        }
+      },
+      "notFound": {"mion@notFound": ["mion@notFound", "rateLimit", "mionDeserializeRequest", "mionSerializeResponse", "accessLog"]},
+      "unproven": []
+    }
+  ]
+}
+```
+
+- One `routers` entry per `initRoutes` call, in file then position order. `file` is relative to the tsconfig
+  directory, with `/`. No merge, so no "ambiguous" list.
+- Raw members carry no `paramsId` / `returnId`. Keys sorted, newline at the end, like `Manifest.Render`
+  (`manifest.go` 73-83).
+- `complete: false` when anything is unproven. `unproven` lists `{code, id, reason}`. A route whose chain is not
+  proven is left out of `routes`; its members stay in `members`.
+- **Never feeds a type id, a fn hash, the build version or the disk cache key.** The pass only reads ids the marker
+  sites already assigned (`AssignIDUnder`, as `apigen.go` 632-653 does). No extension point is added.
+
+### 9. Diagnostics
+
+Follow `.agents/skills/add-diagnostic/SKILL.md` steps 1, 2 and 8. Steps 3 to 7 do not apply: these codes are not
+raised from a type graph and emit no function.
+
+- New area `rpc-chain`: add it to `areas` (`pkg/diagnostics/catalog.go` 267), add a subsystem row in
+  `scripts/core/gen-diagnostics-catalog.mjs`, run `pnpm miondevx core codegen all`.
+- New `pkg/diagnostics/codes_chain.go`. Every row: `Family: FamilyMionRoute`, `Level: LevelWarning`,
+  `Completeness: true`, `Scope: ScopeNotSource`, `Raised: RaisedWholeProgram`, with `Headline`, `Summary`, `Fix`,
+  written like the batch rows (`codes_batch.go` 41-60).
+
+| Code | When | Args |
+| --- | --- | --- |
+| `rpc-chain-routes-unreadable` | The routes of an `initRoutes` call cannot be read: `any`, a widened `Routes`, an unresolved type parameter, a member that is no definition, or a router the runtime refuses at start | reason |
+| `rpc-chain-order-unproven` | A level holds a middleware and its key order cannot be read from source | level path, reason |
+| `rpc-chain-global-middlewares-unproven` | An `addStartMiddlewares` / `addEndMiddlewares` call the build cannot place or read | callee, reason |
+| `rpc-chain-option-widened` | An option the chain file carries is not a literal (`alwaysRun`, `parser`, `maxBodySize`, a router option) | option, member id or `router` |
+
+Why a warning with the completeness bit: for a Node build nothing is broken, the runtime builds its own chain. The
+chain file is unfinished content. `pkg/diagnostics/AGENTS.md` says such a code is a warning, and a gate that fails
+on unfinished content keys on the bit (`catalog.go` 180-181, 391-393). The static router build is that gate. So
+"the chain is visible or the build fails" holds for native builds and breaks no existing Node build.
+
+Add one line to the Gotchas of `pkg/diagnostics/AGENTS.md` saying this.
+
+### 10. Small fixes that ride along
+
+- `manifest.go` 31 and `tree.go` 38-39 say `MiddlewareIds` is "in execution order". It is the API type's order
+  (finding 1). Fix both comments: the list is a set. Do not change the rows.
+- `apigen.go` 494-497: a routes type the walk cannot read is no longer skipped in silence; the chain pass reports it.
+
+## Tests
+
+### Go
+
+- `apimeta/chain_test.go` (new):
+  - `WalkChain` reads every handler kind, a private middleware, a raw middleware, nested groups.
+  - Coverage test for the kind switch: loops the four handler kinds plus group, fails on a kind with no arm.
+    Break one arm on purpose once and watch it fail.
+  - Widened `alwaysRun` lands in `WidenedOptions`.
+- `apimeta/chainorder_test.go` (new): one row per syntax kind (literal, shorthand, spread of a local const, spread
+  of an imported const, `as const`, `satisfies`, parentheses, computed key from a const, nested group by name) and
+  one row per refused kind (call, conditional, `let`, property access). The exact case of finding 1 must give
+  `m2, m1`.
+- `apimeta/chainglobals_test.go` (new): default and `false` flags for both functions, two calls in one module, a
+  call in an imported module, import order across two modules, a repeated key; and each unproven shape.
+- `resolver/chaingen_test.go` (new, beside `apigen_test.go`): `chain.json` content for a server fixture; removed
+  when the program has no router; `manifest.json` bytes and build version equal with and without private and raw
+  members; two `initRoutes` calls give two entries; a destructured `initRoutes` writes both files (finding 2).
+- Marker coverage rule, paired tests: a chain row's `paramsId` equals `getRunTypeId<[id: number]>()` and equals
+  `getRunTypeId(value)`, and the two forms equal each other. Model:
+  `TestApiGen_MarkerFormsAgreeWithTheBundledParamsId` (`apigen_test.go` 637).
+- Raw `isAsyncId` slot: paired tests that `mion.rawMiddleware(fn)` gets its slot filled for an `async` handler, a
+  plain function returning a promise, and a sync one.
+- The Go fixtures use a small router stub, like `apiServerRouterDTS` (`apigen_test.go` 380-391). Add a test that
+  pins the stub's `ChainApi` and `ChainTypes` spellings against `packages/rpc-router/src/types/chainApi.ts`, read
+  through `testfixtures.Repo`.
+- `diagnostics`: catalog tests pass with the four rows; one test per code that it is raised by generate only.
+
+### JS, unit level
+
+- `packages/rpc-router/test/router.spec.ts`: a raw middleware keeps its options literal; `isAsync` comes from the
+  injected slot; a hand-built raw definition still registers. The "add start and end global middlewares" case
+  (368) still passes with the generic signatures.
+- `packages/rpc-router/test/types/`: the type tests of step 1 and 3.
+- `packages/rpc-router/test/withTypes.spec.ts`: the `platform` part types a raw handler's request and response.
+- `packages/devtools/test/compile-cli-mion.test.ts`: `mion compile` writes `api/chain.json` beside
+  `manifest.json`; `mion api-types` output does not contain it (extend the file list assert at 499).
+- `packages/devtools/test/vite/`: the vite lane writes the same file.
+
+### Parity: runtime chain equals build chain
+
+The guarantee that the two cannot drift. Lives in `packages/private-test-router-fuzz` (it already has the router,
+the plugin and the binary; the router's own test tree must not import a downstream package).
+
+- `test/chain/chainParityHarness.ts`:
+  1. Writes one router shape as source into a temp project inside the package (so `@mionjs/router` resolves).
+  2. Runs the real `mion compile` once: it emits the JS and `chain.json`.
+  3. Loads the emitted JS in a fresh module graph (`vi.resetModules()`), then dumps the runtime through public
+     getters only: `getAllExecutablesIds`, `getRouteExecutable`, `getRouteExecutionChain`, `getRoutePath`,
+     `getRouterOptions`, `getNotFoundExecutionChain`, `startMiddlewares`, `endMiddlewares`, `isPublicExecutable`.
+  4. Compares, per route: `methods` ids in order, `routeIndex`, `declaredBodySize`. Per member: `type`,
+     `alwaysRun`, `isAsync`, `hasReturnData`, `paramsCount`, `paramNames`, `paramsRest`, params and return ids,
+     `headerNames`, resolved `parser` and `sanitizeParams`, `pointer`, `nestLevel`, `isPublic`. Also the start
+     list, the end list and both not-found chains.
+  5. Cross-check: the manifest's `middlewareIds`, as a set, equals the runtime route's `middlewareIds`.
+- `test/chain/chainParity.test.ts`, always in `pnpm test`, one case per shape:
+  - every handler kind alone: route, query, mutation, middleware, private middleware, headers middleware, raw;
+  - three nesting levels with pre and post middlewares at each level;
+  - a middleware between two routes, and a route between two middlewares;
+  - `addStartMiddlewares` and `addEndMiddlewares`, default flags, `false` flags, two calls each, a typed
+    middleware with params in the start list;
+  - the docs example `packages/private-examples/src/router/middlewares-failed-requests.ts` as written;
+  - `alwaysRun` on each kind;
+  - `mionFetchMetadata` (on-demand) and `mionSyncRoutes` at the root;
+  - a `mionSecurity(...)` middleware (made inside a factory function);
+  - routes built with spreads, local and imported (finding 1);
+  - destructured helpers and a destructured `initRoutes` (finding 2);
+  - router options: `basePath`, `suffix`, router-wide `parser`, `sanitizeParams`, `alwaysAwait: false`,
+    `maxBodySizeFactor`;
+  - route options: per-route `parser`, `maxBodySize`, added handler keys through `withTypes`;
+  - async forms: `async` function, plain function returning a promise, sync, for typed and raw members;
+  - a batch: register one with `registerBatches`, compare the runtime merged chain with the merge rule applied to
+    the build rows;
+  - the internal table: the two default members, the two internal routes, the two throwers.
+- Unproven shapes, one case each: the build reports the code, `complete` is `false`, and the route is absent from
+  `routes`: add call inside a function, add call after a dynamic import, runtime-built list, non-literal flag,
+  routes from a function call with a middleware at that level, widened `alwaysRun`, a generic wrapper around
+  `initRoutes`.
+- Runtime refusals, one case each (numeric key, reserved name, on-demand below the root): the runtime throws and
+  the build reports `rpc-chain-routes-unreadable`.
+- Negative control: swap two ids in a good `chain.json` and check the comparer fails.
+- Update `packages/private-test-router-fuzz/AGENTS.md`: it now hosts two suites.
+
+## Docs
+
+- `container/website/content/01.rpc/02.server/02.middleware.md`:
+  - existing section "Raw Middleware": options are a build-time literal; request and response types come from
+    `withTypes<{platform: ...}>`;
+  - existing section "Custom Router Types": the `platform` part;
+  - new section under "Execution Chain": what the build can read (object literals, spreads of consts, where
+    `addStartMiddlewares` / `addEndMiddlewares` must sit) and what it reports when it cannot.
+- `container/website/content/01.rpc/07.devtools/03.cli.md`, existing section "Output Locations": a row for
+  `<genDir>/api/chain.json`, server only, not part of `api-check`.
+- `container/website/content/02.runtypes/07.diagnostics/02.all-diagnostics.md`: the `rpc-chain` section, from the
+  generated catalog.
+- Examples under `packages/private-examples/src/router/`: one for a typed raw middleware; the existing raw ones
+  must still compile.
+- Could go stale once this merges: blocker 5 in `docs/scriptc-native-compile-plan.md`,
+  `packages/rpc-router/AGENTS.md` (raw helper now a marker site), `packages/private-test-router-fuzz/AGENTS.md`,
+  `ts-go-runtypes/pkg/diagnostics/AGENTS.md`.
+
+Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
+this change touched, review its report against the code, and commit it as its own commit.
+
+## Fuzzing
+
+A good candidate. The oracle is cheap and strong: compare to a trusted source, the running router.
+
+- Generator `test/fuzz/chain/chainShapeGen.ts` in `packages/private-test-router-fuzz`, seeded with
+  `withSeededRandom` / `mixSeed` from the run-types fuzz core. It draws: depth 0 to 3, 1 to 5 entries per level,
+  each entry a route, a middleware of any kind or a group; options from a small set; 0 to 2 add calls per list
+  with random flags; spreads of local or imported consts; inline or named definitions.
+  It only draws shapes the runtime accepts, so every run must come out `complete: true`.
+- Rules: C1 the parity compare of the harness holds. C2 two builds of one shape write the same bytes.
+  C3 `manifest.json` is byte-equal to the one built from the same shape with its private and raw members removed.
+- `test/fuzz/chain/chainParityFuzz.integration.test.ts`, lane `chainparity` in the `FUZZ` table of
+  `scripts/miondevx.mjs` (model: the `apiids` row at 122), driven by `MION_FUZZ_ITER`, replay with
+  `MION_FUZZ_SEED`.
+- Negative control inside the integration test, like the `apiids` lane has.
+- Each failure is shrunk and saved as a case of `chainParity.test.ts`.
+- Use the `fuzzy-testing` skill when building it.
+
+## Out of scope
+
+- The static router file, the generated body parser and the generated calling file.
+- The native adapter, packaging, the scriptc build and its CI gate. That work turns the completeness bit into a
+  build failure.
+- Printing wire types. A chain row gives type ids; another part of the general plan prints the types.
+- A `batches` section in `chain.json`, GET `?data=` bodies, the compact parser.
+- Changing `manifest.json` rows, `mion api-check` or `mion api-types` output.
+- A new public API for global middlewares (for example a list passed to `initRoutes`).
+- Where each handler value lives, so a generated file can import it.
+
+## Open questions
+
+Each has a recommended answer the plan above already follows. Confirm or change before building.
+
+1. **Level of the new codes.** Warning with the completeness bit, or an error in every build? Recommended: the
+   warning. An error would stop Node builds, and this repo's own router specs, that call `addStartMiddlewares`
+   inside a test body.
+2. **Carrier.** A type-only third parameter, or a type-only `types` field on every definition? Recommended: the
+   parameter. It costs tsc nothing; the field adds type work to every route declaration.
+3. **Raw request and response types** through `withTypes<{platform}>`: in this work? Recommended: yes, types only,
+   default `any`.
+4. **Raw `opts` as `CompTimeArgs`** (breaking for computed options). Recommended: yes, same rule as every helper.
+5. **Global middlewares.** Keep the call scan with its limits, or add a typed list on `initRoutes`? Recommended:
+   keep the scan now.
+6. **Manifest `middlewareIds` order** (finding 1). Leave it as a set, or fix the order? Recommended: leave it. A
+   client build reading published types cannot see source order, so both sides could never agree on a fixed order.
+7. **File place.** `<genDir>/api/chain.json` or under `rpc/`? Recommended: `api/`, beside the server manifest.
+   `rpc/` is removed when the program has no batch (`resolver/rpcgen.go` 125-131).
+8. **Internal members.** A Go table pinned by a parity case, or read from the router package's types? Recommended:
+   the table. The carrier does not exist inside the router's own module-level definitions.
+9. **`declaredBodySize` in version 1.** Recommended: yes, the static router needs the limit per route.
+
+## Done when
+
+- A server build writes `<genDir>/api/chain.json` with one entry per `initRoutes` call: every member (routes, public,
+  private, headers, raw, internal, start and end ones) and every route's ordered chain.
+- `manifest.json`, the build version, every type id and fn hash are unchanged for an unchanged API; `api-check`
+  and `api-types` behave as before.
+- Raw middlewares keep their options literal, get `isAsync` from the build, and can type request and response.
+- The three findings are fixed: spread order, destructured `initRoutes`, the `serializeResponseBody` parameter.
+- The four `rpc-chain-*` codes exist as warnings with the completeness bit and show in the generated catalog.
+- The parity corpus passes for every listed shape, the unproven and refusal cases report their code, and the
+  negative control fails as it should.
+- The `chainparity` fuzz lane runs clean at its quick budget; any failure found is saved as a corpus case.
+- `pnpm test`, `go -C ts-go-runtypes test ./pkg/... ./cmd/...`, `pnpm run lint`, `pnpm run check:builds` green.
+- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source
+  file, each committed on its own.
