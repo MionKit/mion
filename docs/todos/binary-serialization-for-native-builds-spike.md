@@ -53,9 +53,15 @@ ts: uint32}`, 100k round trips, hand-written code, 100% static under `--tier sta
 
 - Payload: 2004 bytes binary, 8388 bytes plain JSON, 4688 bytes as positional arrays (what compact JSON sends).
 - So on number data binary was about 12 times faster under scriptc and less than half the size of positional JSON.
-  This is the opposite of the old finding, so treat it with care: the code was hand-written and minimal (fixed
-  buffer, no size estimate, no growth, no validation, no unions), and the float member makes JSON slow to print and
-  parse. The removed generator did all of those things. Memory was not measured at all.
+  This matches what the old code showed, as the author recalls it: binary really was faster on numbers only. Even
+  plain objects were not as fast as JSON, and JSON without property names (compact) was almost always faster
+  overall. That mix is why it was removed: it no longer made sense for JS builds.
+- What a native build could change is the object and mixed cases, not the number case. So the real question for
+  the test is: under scriptc, does binary beat COMPACT JSON on objects and on real mixed models? Numbers alone
+  winning is not news.
+- Limits of this quick run: hand-written and minimal (fixed buffer, no size estimate, no growth, no validation, no
+  unions), one type, a float member that makes JSON slow, and memory not measured at all. Test much more
+  thoroughly when this starts.
 
 ## Direction
 
