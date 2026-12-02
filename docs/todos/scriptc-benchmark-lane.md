@@ -125,7 +125,8 @@ Not recorded anywhere: startup time, memory at rest, memory after the load, arti
   `03.benchmarks/01.introduction/01.mion-benchmarks.md:51-76`, the root `content/index.md:114` and
   `content/01.rpc/01.introduction/01.about-mion-rpc.md:234`.
 - Deploy gate: `scripts/website/check-static.mjs:313-367` checks rows and rounds. It does not check metric names.
-- A failed lane fails the whole website benchmark run (`driver:361-368`), and so the deploy.
+- A failed lane fails the whole website benchmark run (`driver:361-368`), and so the deploy. DECIDED by the
+  user: the native lane gets no special case there.
 
 ## Findings from this investigation
 
@@ -401,7 +402,8 @@ because the unit changes:
 - `ServerBenchBars.vue`: `MetricKey` (`:9`) and `Row` (`:36-56`) from the shared table. `detail()` (`:96-103`)
   adds `experimental` when the row says so. `about()` (`:107-108`) adds `Built with scriptc build <flags>.` from
   `row.build`. `artifactSize` formats like `bytes` (`:88-91`).
-- `HomeBenchTable.vue:39-45`: leave experimental rows out of the home summary. Add `hideExperimental(rows)` next to
+- `HomeBenchTable.vue:39-45`: leave experimental rows out of the home summary (DECIDED by the user: the native
+  row stays off the home page while it is experimental). Add `hideExperimental(rows)` next to
   `visibleRows` in `serverBenchRows.js` and use it there only.
 - `scripts/website/check-static.mjs`:
   - a chart whose `metric` is not in `SERVER_METRICS` fails (today a typo renders "not generated yet", `:93-97`,
@@ -530,31 +532,34 @@ Not a candidate. No parser, codec or generated code is added. The new helpers ar
 reader, and table tests cover their whole input space. The correctness gate itself is the oracle for the lane:
 it compares the binary's answers with what the node lane must answer.
 
+## Decided
+
+By the user:
+
+- **A failing native lane fails the website deploy**, like any other lane (`driver:367`). No special case.
+- **The native row stays off the home page summary while it is experimental** (`hideExperimental`, Plan step
+  8). It shows on every benchmark page.
+
 ## Open questions
 
 Each has a recommended answer. The plan follows the recommendation.
 
-1. **Should a failing native lane fail the website deploy?** Today any failed lane does (`driver:367`).
-   Recommended: yes, no special case. The compiler version is fixed in the image, so only a mion change can break
-   it, and a row that goes missing without noise is what the contract tests exist to stop.
-2. **Keep "Max memory" (`maxMem`) on the pages?** Recommended: no. Draw `peakMem` (the kernel's own high-water
+1. **Keep "Max memory" (`maxMem`) on the pages?** Recommended: no. Draw `peakMem` (the kernel's own high-water
    mark) and keep `maxMem` only in the harness record and the console table.
-3. **Show the native row on the home page summary?** With the rough numbers it could be the top row.
-   Recommended: no while it is experimental (`hideExperimental`). It shows on every benchmark page.
-4. **`--optimization release` or `speed` for the published numbers?** Recommended: `release`, the default a user
+2. **`--optimization release` or `speed` for the published numbers?** Recommended: `release`, the default a user
    gets. `speed` makes a bigger binary and can be tried later as a twin row.
-5. **`allowBuilds: scriptc` or an explicit `RUN node node_modules/scriptc/scripts/install-native.mjs`?**
+3. **`allowBuilds: scriptc` or an explicit `RUN node node_modules/scriptc/scripts/install-native.mjs`?**
    Recommended: `allowBuilds`, the way the file already lets esbuild run (`_deps/pnpm-workspace.yaml:7-9`).
-6. **Artifact size for competitors?** Recommended: leave it out, mion family only (Plan step 5).
-7. **Own "Native Binary" page, or a note on each page?** Recommended: own page, the fairness notes are said once.
-8. **Is clang in the base image?** Not checked (the image was not pulled). The plan installs it either way and
+4. **Artifact size for competitors?** Recommended: leave it out, mion family only (Plan step 5).
+5. **Own "Native Binary" page, or a note on each page?** Recommended: own page, the fairness notes are said once.
+6. **Is clang in the base image?** Not checked (the image was not pulled). The plan installs it either way and
    prints its version.
-9. **Entry file and recipe names.** Settled with the platform work: entry `server-scriptc.ts`, tsconfig
+7. **Entry file and recipe names.** Settled with the platform work: entry `server-scriptc.ts`, tsconfig
    `tsconfig.native.json`, outDir `dist/native-src`, binary `dist/server-scriptc`, adapter
    `@mionjs/platform-scriptc`, start function `startScriptcServer`. If that work lands with other names, use its
    names in the lane row, `build-native.mjs` and the tests.
-10. **Settle times (100 ms, 500 ms).** Recommended: start with these, look at the spread of `idleRss` and
-    `afterRss` across rounds on the first full run, raise only if they move more than the 10% tolerance.
+8. **Settle times (100 ms, 500 ms).** Recommended: start with these, look at the spread of `idleRss` and
+   `afterRss` across rounds on the first full run, raise only if they move more than the 10% tolerance.
 
 ## Out of scope
 

@@ -46,7 +46,7 @@ spell is a build error too, never an `unknown` fallback. No escape hatch is desi
 blockers` exits 0 AND the report has no `in dynamic tier` line (count 0). `--fail-on dynamic` and `--fail-on
 dynamic-slots` are not used: they do not prove the rule (Measured 7). There is no allow list: the count is 0.
 
-**Named exceptions**, the same two in every part of the native work, accepted pending the user's OK:
+**Named exceptions**, the same two in every part of the native work, ACCEPTED by the user:
 
 - **E1**: `JSON.parse(s) as <type>`. TypeScript types that one call result `any`. The word is never written.
   scriptc reports a checked conversion, 0 dynamic statements.
@@ -170,6 +170,9 @@ it compiles and answers the same. Some still count in the dynamic tier under the
 | an error data interface holding `typeErrors` with the real path and format detail shapes, stringified (`fin/c1.ts`) | static, 0 dynamic, same text as Node |
 | a type guard with two statements called on a catch binding | refused (SC1090). `core/errors.ts:168-171`. One `return` compiles |
 | `X.prototype.name = '…'` on a generic class | refused. So `error.name` stays `'Error'` natively |
+| `readonly name: 'Error' = 'Error'` in the base class (`dec/n1.ts`, `raw/n4.ts`) | compiles, same output natively and on Node. But `name` becomes an own enumerable property: `JSON.stringify(error)` writes `"name":"Error"` |
+| `declare readonly name: 'Error'` in the base class (`raw/n5.ts`) | compiles, same output, the literal type holds, and `JSON.stringify(error)` does not change |
+| the whole chain of `fin/lib2.ts` with `declare readonly name: 'Error'` added to `TypedError` (`raw/nb2.ts`) | 62 of 62 static, **0 dynamic**, output equal to Node, `@thrownErrors` bytes unchanged |
 
 ### 5. The patched native closure runs
 
@@ -358,6 +361,8 @@ export interface ErrorData {
 }
 export class TypedError<ErrType extends string> extends Error {
   public readonly 'mion@isΣrrθr': true = true;
+  /** Always 'Error', in every build. Type only: no own property, so nothing new on the wire. */
+  declare readonly name: 'Error';
   public readonly type: ErrType;
   #fatal = false;
   constructor({message, originalError, type}: TypedErrorParams<ErrType>) {
@@ -395,7 +400,23 @@ export function markFatal<Err extends AnyRpcError>(error: Err): Err {TypedError.
   `ErrorData` and `AnyRpcError`.
 - **The main entry exports the same two names**, so one shared file and one user program type check against both
   entries: `ErrorData` (the same interface, in a leaf file both entries export) and
-  `type AnyRpcError = RpcError<string>`. Shared files use `AnyRpcError` as a type only.
+  `type AnyRpcError = RpcError<string>`. The static router work adds both to the main entry; this work adds
+  the class of the same name to the static entry. Shared files use `AnyRpcError` as a type only.
+- **`error.name` is the literal `'Error'` in every build** (DECIDED by the user), so nobody relies on it.
+  Clients use `type` or `instanceof`.
+  - The static twin: `declare readonly name: 'Error'` in `TypedError`, as above.
+  - The shared class, `core/errors.ts`: the same line replaces `declare name?: string` (`:46`), and the three
+    `Object.defineProperty(this, 'name', …)` calls go (`:60`, `:121`, `:142`). Today they set `'TypedError'`,
+    `'RpcError'` and `'FatalError'`.
+  - Spelling: the user's form was `readonly name: 'Error' = 'Error'`. With an initializer `name` is an own
+    enumerable property and `JSON.stringify(error)` gains `"name":"Error"` (Measured 4). The `declare` form
+    gives the same literal type and the same value (it is `Error.prototype.name`) and adds nothing to the
+    wire. Open question 2.
+  - A small breaking change for code that reads `error.name`: mark the commit `feat(core)!`. It was never on
+    the wire, so no client changes.
+  - Natively a read of `.name` on a value that came out of a `catch` counts in the dynamic tier, like any
+    property read through the caught value (`dec/n1.ts` counts 2 under the gate). mion's static path never
+    reads it. The docs say: do not read `error.name`.
 - **Why four classes.** Two instantiations of a generic class are two native classes: a returned
   `RpcError<'user-not-found', {userId: number}>` is refused where `RpcError<string, ErrorData>` is expected
   (`fin/b1.ts`, SC1090). A subclass passed as its base class is static. So every slot and every parameter that
@@ -419,17 +440,16 @@ declare module '@mionjs/core' {
   Proven in `fin/b2.ts`: a returned declared error, a thrown error with its own data, a thrown validation error,
   a thrown plain `Error` and an error with `{}` data all land in one typed `@thrownErrors` record, static, same
   bytes as Node. The same lines type check in a Node build, where they change nothing. Data that is not declared
-  this way is a type error at `scriptc build` (the bound). The merge through the package name and the export map
+  this way is a build error at `mion compile` ("What a native build refuses" below). The merge through the package name and the export map
   is re-run first thing with the real packages (the probe merged into a relative module).
 - Differences a native user can see, each pinned by a test and written in the docs:
   - `ErrData` has no default and a bound (`ErrorData`). An error with no data is `RpcError<'x', {}>`.
   - `errorData` is `ErrData`, not `Readonly<ErrData>`.
-  - `error.name` is `'Error'` for the three classes. It is never on the wire.
   - `isFatal` is an accessor, not an own property. Reads (`core/errors.ts:176`, `router/dispatch.ts:186`) work
     the same.
   - **The stack of `originalError` is not copied.** `this.stack = originalError.stack` is a dynamic property
     write natively (Measured 4), and no typed form was found. The static twin drops the line: a native error
-    keeps its own stack, and its `message` still comes from `originalError`. Decided here, see Open question 13.
+    keeps its own stack, and its `message` still comes from `originalError`. Applied, see "Decided and applied".
   - No `Object.setPrototypeOf` in the constructors: it is not static either (Measured 4), and a real class needs
     none. `instanceof` up the chain holds natively and under Node.
 - Closure code never writes `new FatalError(...)` straight into a wider error slot: bind to a `const`
@@ -463,10 +483,11 @@ export function trustedHeadersSubset<Required extends string, Optional extends s
   The static router work creates that file with `CallContext`, `MionRequest`, `MionResponse`, `RawHandle`,
   `ErrorWire` and `ThrownErrorsWire`. This work **extends** it with the rest, same names as the main entry,
   strict shapes:
-  - `Handler`, `HeaderHandler`, `RawMiddlewareHandler` as generic function types with typed parameters and no
-    `any` default. No `AnyHandler`. A raw handler writes its own request and response types (a subclass of
-    `RawHandle` each); the helper's bound does not name them (`fin/w4.ts`: static, and the generated class cast
-    is checked by tsc against the type the handler wrote).
+  - `Handler`, `HeaderHandler`, `StaticRawMiddlewareHandler` as generic function types with typed parameters
+    and no `any` default. No `AnyHandler`. A raw handler takes the context and the two raw inputs and returns
+    nothing. It writes its own request and response types (a subclass of `RawHandle` each); the helper's bound
+    does not name them (`fin/w4.ts`, `raw/o1.ts`: static, and the generated class cast is checked by tsc
+    against the type the handler wrote). Pending the user's choice on raw middlewares (Open question 1).
   - `RouteDef<H>`, `MiddlewareDef<H>`, `HeadersMiddlewareDef<H>`, `RawMiddlewareDef<H>` with `H` required.
   - `CallContext<SharedData extends object = EmptyShared>` with `executionChain: ChainInfo`.
   - `MionRequest` and `MionResponse` with `headers: StaticHeaders`, the one concrete headers class (below). It
@@ -490,7 +511,8 @@ export class StaticMionRouter<O, T> {
   mutation<H …>(…): RouteDef<H> {…}     // isMutation: true
   middleware<H …>(…): MiddlewareDef<H> {…}
   headersMiddleware<H …>(…): HeadersMiddlewareDef<H> {…}
-  rawMiddleware<H …>(handler: H, opts?: RawMiddlewareOptions, isAsyncId?: string): RawMiddlewareDef<H> {…}
+  // pending the user's choice on raw middlewares. No `rawMiddleware` here: a static build refuses it
+  staticRawMiddleware<H …>(handler: H, opts?: RawMiddlewareOptions): StaticRawMiddlewareDef<H> {…}
   initRoutes<R extends Routes>(routes: R, buildVersion?: string): void {…}
 }
 export function createMionRouter<const O …>(opts?: O): StaticMionRouter<O, …>
@@ -511,8 +533,8 @@ export function resetRouter(): void
   generic function that returns the typed router class is static (`fin/w8.ts`), but that is not today's public
   name. So in a native build the types `withTypes` carries are written where they are used: `ctx:
   CallContext<MyShared>` on a handler, `req: ScriptcRequest` on a raw handler. Both forms also type check
-  against the main entry. A program that calls `createMionRouter.withTypes` fails `scriptc build` with a clear
-  type error. Open question 16.
+  against the main entry. A program that calls `createMionRouter.withTypes` is refused at `mion compile` by the
+  static router's build error (`rpc-static-with-types-unsupported`), which names this fix.
 - `initRoutes` is a class method (an object literal method with an optional param is refused). It runs the
   checks of `initRouter` that still apply (`router/router.ts:247-259`: merge options, response defaults, build
   version, `validateSharedDataFactory`, `setErrorOptions`), then the `registerStaticChains(table)` of the static
@@ -525,7 +547,7 @@ export function resetRouter(): void
   of `run` is the `StaticRun` of the static router work, whose two raw arguments are `RawHandle`, never loose.
   `dispatchPlatformError` is `router/dispatch.ts:75-89`.
 - `CallContext` in the static entry has `executionChain: ChainInfo`. That one line is why the context is fully
-  static natively (Measured 2 and 5). The main entry keeps `MethodsExecutionChain` (Open question 2).
+  static natively (Measured 2 and 5). The main entry keeps `MethodsExecutionChain` (Open question 4).
 - **One headers class.** `StaticHeaders` in `src/static/headers.static.ts`: a record-backed class with the
   methods of `MionHeaders` (`router/types/context.ts:96-105`), the logic of `MionHeadersImpl` and
   `RecordResponseHeaders` (`router/lib/headers.ts:21-108`). Request and response both use it. An interface with
@@ -554,9 +576,8 @@ one name, whichever entry is loaded:
 | every other typed step the generated files import (`readBody`, `splitMember`, `memberParams`, `absentParams`, `decodeParams`, `sanitize`, `validateParams`, `readHeaders`, `headersFault`, `writeHeaders`, `markReturnedError`, `encodeReturn`, `thrownErrorsWire`, `finishResponse`, `throwNotFound`, `nonError`, `rawOptions`), `setStaticRouter`, `responseText`, and the types `CallContext`, `MionResponse` | shared files | one file for both entries |
 | the adapter-facing names (Tests, "Entry contract test") | functions | |
 
-- `RpcError` and `HeadersSubset` are tested with `instanceof` in generated callers. Whichever package the
-  generated file imports them from, the static entry of that package exports the class (core does; the router
-  entry re-exports both if the generated import names the router).
+- `RpcError` and `HeadersSubset` are tested with `instanceof` in generated callers. The generated files import
+  both from `@mionjs/core`, whose static entry exports both classes. The router entries re-export neither.
 - `@mionjs/run-types/static` exports **types only**. Nothing in the closure imports a value from run-types.
 
 **No other exception.** E1 and X1 are the only named exceptions. What the first measurements listed beside them
@@ -569,9 +590,36 @@ is solved, not excepted:
 | `this.stack = originalError.stack` in the error class | dropped from the static twin (documented difference) |
 
 - Not exported, on purpose: `dispatchRoute`, `getRouteExecutable` and friends, `mionFetchMetadata`,
-  `mionSyncRoutes`, batches, `readRequestBody`, `replyFetch`, `getPublicApi`. Using one is a clear type error at
-  `scriptc build` ("has no exported member"). `mionFetchMetadata`, `mionSyncRoutes` and batches are also
-  refused earlier, at `mion compile`, by the static router's build errors.
+  `mionSyncRoutes`, batches, `readRequestBody`, `replyFetch`, `getPublicApi`, `rawMiddleware`.
+
+**What a native build refuses, and the error for each** (user rule: every refusal is a proper error):
+
+| Used in the program | Error the user sees | Owner |
+| --- | --- | --- |
+| `mionFetchMetadata`, `mionSyncRoutes`, a `rawMiddleware` member | `rpc-static-member-unsupported`, at `mion compile` | the static router work |
+| batches | `rpc-static-batches-unsupported`, at `mion compile` | the static router work |
+| `createMionRouter.withTypes` | `rpc-static-with-types-unsupported`, at `mion compile` | the static router work |
+| `getRouteExecutable`, `getMiddlewareExecutable`, `getAnyExecutable` | `rpc-static-api-unsupported`, at `mion compile` | the static router work |
+| error data with a member not declared in `ErrorData` | `rpc-static-error-data-undeclared`, at `mion compile` | **this work** |
+| `dispatchRoute`, `replyFetch`, `readRequestBody`, `getPublicApi` | scriptc's own, at `scriptc build`: `src/server.ts:1:27 - error SC0001: Module '"@mionjs/router"' has no exported member 'dispatchRoute'.` with the source line and a caret (measured, `raw/ref/m1.ts`). Clear and located, so no mion code. Under Node these four work in a static build | scriptc |
+| HTTPS options, the Vite dev host | not in `ScriptcHttpOptions`: a TypeScript error on the unknown option key, in the editor and at `mion compile` | tsc |
+
+**The new code `rpc-static-error-data-undeclared`.** Without it a native user sees only scriptc's bound error,
+`error SC0001: Type '{ userId: number; }' has no properties in common with type 'ErrorData'.` (measured,
+`raw/ref/m3.ts`). It is located, but it names no fix, a Node run of the same static build accepts the program,
+and data that shares one member with `ErrorData` slips past the bound.
+
+- Raised in static mode only, `LevelError` (the build cannot produce a working binary), `Family:
+  FamilyMionRoute`, `Scope: ScopeNotSource`, `Raised: RaisedWholeProgram`, a row in the static router's
+  `codes_static_router.go`. Follow `.agents/skills/add-diagnostic/SKILL.md` steps 1, 2 and 8.
+- When: an `RpcError` or `FatalError` type whose data type argument has a member that the program's merged
+  `ErrorData` does not declare. Checked on every `new RpcError` / `new FatalError` expression (found by
+  resolved class declared by `@mionjs/core`, with a text pre-filter) and on every handler return type that
+  names one of the two classes.
+- Args: the member name, the error type, the site. Fix text: "declare it once: `declare module '@mionjs/core'
+  {interface ErrorData {userId?: number}}`".
+- Tests: paired per site kind (thrown, returned), a member merged in is accepted, a member that only shares a
+  name with a mion member is still checked by type.
 - A contract test (Tests) keeps the names of the table above equal in both entries.
 
 ### 3. The adapter package `packages/platform-scriptc`
@@ -611,7 +659,8 @@ export class ScriptcResponse extends RawHandle {readonly raw: ServerResponse; �
 ```
 
 A raw middleware of a native build types its parameters with these two classes, written on the handler itself:
-`mion.rawMiddleware((ctx, req: ScriptcRequest, res: ScriptcResponse): void => {…})`. That form type checks
+`mion.staticRawMiddleware((ctx, req: ScriptcRequest, res: ScriptcResponse): void => {…})` (pending the user's
+choice on raw middlewares, Open question 1). That form type checks
 against both router entries, and the build reads the classes off the handler's signature. A raw middleware
 whose request or response type is loose is refused by the static build.
 
@@ -658,9 +707,9 @@ needed (all proven in `m/platform-scriptc/src/scriptcHttp.ts`):
 | Reply: status, `const text = responseText(response)` (the finished `response.rawBody` in a static build), `content-length` from `Buffer.byteLength`, `content-type`, `end(text)` | `:259-266` | `end(text, 'utf8')` is not declared: pass the text only |
 | Fatal path: `getRouterFatalErrorResponse(toRpcError(err), respHeaders)` | `:192-196`, `:253-257` | the catch binding is narrowed to `Error` first (X1) |
 | Request stream `'error'`: a `FatalError` `request-connection-error` | `:216-225` | same |
-| Response `'error'` listener | `:198-207` | not declared in scriptc's types. Left out: a write to a closed socket does not throw there (scriptc `limitations/server-and-socket-errors.mdx`). Open question 7 |
+| Response `'error'` listener | `:198-207` | not declared in scriptc's types. Left out: a write to a closed socket does not throw there (scriptc `limitations/server-and-socket-errors.mdx`). Open question 8 |
 | Start: `createServer({maxHeaderSize}, handler)`, `server.on('error', reject)`, `listen(port, cb)`, then `setPlatformConfig` | `:78-98` | same |
-| Stop: SIGINT and SIGTERM call `server.close(() => process.exit(0))` | `:100-108` | works, takes 1.5 to 1.9 s natively. Open question 6 |
+| Stop: SIGINT and SIGTERM call `server.close(() => process.exit(0))` | `:100-108` | works, takes 1.5 to 1.9 s natively. Open question 7 |
 
 Shared with platform-node or copied:
 
@@ -742,7 +791,7 @@ scriptc build dist-native/server.ts -o dist/server --tier static-only --optimiza
   module, `startScriptcServer({port, maxBodySize})`. The promise is not awaited at top level in the docs example
   unless a probe shows top-level `await` compiles (not tested).
 - Three commands, documented. No `mion build-native` wrapper in this work: the scriptc flags a user wants
-  (`--optimization`, `--target-cpu`, `--strip`, `SCRIPTC_TARGET`) are scriptc's own. Open question 4.
+  (`--optimization`, `--target-cpu`, `--strip`, `SCRIPTC_TARGET`) are scriptc's own. Open question 5.
 - Flags worth naming in the docs (scriptc `docs/cli.mdx`): `--optimization release` (default) `| dev | speed`,
   `--strip`, `--no-keep-llvm` (else a `.ll` file stays beside the output), `--define process.env.NAME=value`.
   `--static` is refused for a `node:http` program on glibc.
@@ -843,9 +892,10 @@ exception to "devDependencies live root-level"; write it and its reason into `pa
   - the raw middleware saw the request (it echoes the method into a response header): equal.
   This is the first place the real generated router, the real static entries and the adapter compile together.
 - **Refusals.** The build errors of a static build are tested by the works that own the codes. Here: one test
-  that a project calling `dispatchRoute`, `getRouteExecutable` or `replyFetch` passes `mion compile` and fails
-  `scriptc build` with "has no exported member", and one that the chain app with a raw middleware typed with no
-  platform class fails `mion compile` with the static router's loose type error.
+  that a project importing `dispatchRoute` or `replyFetch` passes `mion compile` and fails `scriptc build` with
+  "has no exported member" naming it, one that undeclared error data fails `mion compile` with
+  `rpc-static-error-data-undeclared`, and one that the chain app with a `staticRawMiddleware` whose request is
+  typed `any` fails `mion compile` with the static router's loose type error.
 - Engine error text never reaches the wire in these rows (mion uses fixed texts). A row that would carry one is
   a bug in the corpus.
 - **Skipped without scriptc.** The file reads `MION_SCRIPTC_BIN` (the variable the opt-in scriptc tests of the
@@ -957,7 +1007,8 @@ What can start when:
   equal results: `JSON.stringify` of each class with and without `errorData`, `statusCode`, `id`,
   `originalError`; `instanceof` up the chain; the brand; `isRpcError`, `isFatalError`, `isAnyError` on instances,
   wire copies, a native `Error`; `markFatal`; `message` taken from `originalError`; `Object.keys`. Plus the
-  listed differences, each asserted for the static twin: `name === 'Error'`, `isFatal` not an own key, the
+  equal in BOTH: `name === 'Error'`, typed as the literal, `name` not an own key and not in `JSON.stringify`.
+  The listed differences, each asserted for the static twin: `isFatal` not an own key, the
   stack is the error's own and not `originalError`'s, every `RpcError` and `FatalError` is an `AnyRpcError`.
 - `ErrorData`: a type test that mion's own data types fit the bound, that `{}` fits, that an undeclared member
   does not, and that a member merged in by `declare module '@mionjs/core'` does, against BOTH entries.
@@ -1023,8 +1074,8 @@ a request with no length headers, a multi-chunk body that splits a UTF-8 charact
   `catch` binding is narrowed with `instanceof Error` in its first statement (X1), and neither adds a dynamic
   statement.
 - User error data: the chain app merges two members into `ErrorData` and throws an error that carries them. The
-  binary's `@thrownErrors` bytes equal Node's. A project whose error data is not declared fails `scriptc build`
-  with a type error.
+  binary's `@thrownErrors` bytes equal Node's. A project whose error data is not declared fails `mion compile`
+  with `rpc-static-error-data-undeclared`.
 - The bench build fails when `bench/shared/models.ts` gets a field typed `unknown` (build error from
   `mion compile`, asserted by its code).
 
@@ -1043,13 +1094,15 @@ Website words to avoid: "lane", "honest", "pin", "carry", "land" (`.agents/docs/
     exceptions, and what a static build refuses (the list of the general plan, with links to the diagnostics);
   - "What Differs From Node": no HTTPS, no dev host, the error class differences of Plan step 2 (declared error
     data through `ErrorData`, no copied stack), the header value type, no `withTypes` (types are written on the
-    handlers), raw middlewares typed with `ScriptcRequest` / `ScriptcResponse`, `typed-parse-error` (link to the error handling page), shutdown time,
+    handlers), raw middlewares written with `staticRawMiddleware` and typed with `ScriptcRequest` /
+    `ScriptcResponse`, `typed-parse-error` (link to the error handling page), shutdown time,
     strings are UTF-8 natively, memory is reference counted, error text of the engine differs;
   - "Experimental": scriptc is pre 1.0, which version mion is tested with (read from
     `container/native-e2e/_deps/scriptc/package.json` by the docs build, not typed on the page).
 - `container/website/content/01.rpc/01.introduction/03.manual-install.md`: existing list of adapters, one row.
 - `container/website/content/01.rpc/02.server/05.error-handling.md`: existing section on `RpcError`: two
-  sentences on the native differences, linking to the new page.
+  sentences on the native differences, linking to the new page. And one line for every build: `error.name` is
+  always `'Error'`, tell errors apart with `type` or `instanceof`.
 - `packages/platform-scriptc/README.md` (thin).
 - `SETUP.md`: the `miondevx native` commands, clang, the separate install folder and why it is outside the
   workspace (near `:382-392`).
@@ -1084,7 +1137,7 @@ every fuzz runner and a rebuild per shape (seconds each): not worth it before sc
   coverage report cut off by type errors. "Coverage passes" is not "the binary runs": the parity test is the gate.
 - **Twins can drift.** Six files exist twice. The parity specs and the closure guard are the only defence.
 - **Types differ between tsc and scriptc** for the twins (`ErrData` bound and no default, header value type,
-  `executionChain`, raw handle types). A program can pass `mion compile` and fail `scriptc build` with a type
+  `executionChain`). A program can pass `mion compile` and fail `scriptc build` with a type
   error. It fails at build time with a file and line, never at run time.
 - **Behaviour differences from Node** that scriptc documents and that can reach a mion app: strings are UTF-8
   (lone surrogates), memory is reference counted (a cycle is not freed), `localeCompare` and `Intl` are partial,
@@ -1100,29 +1153,54 @@ every fuzz runner and a rebuild per shape (seconds each): not worth it before sc
   refused shape into an accepted one: the static router work's guard tests say when the twins can be dropped.
 - **650 MB and clang** on the CI runner: cached, but the first run of a new pin downloads it all.
 
+## Decided and applied
+
+Decided by the user:
+
+- The exceptions E1 and X1 are accepted.
+- `error.name` is typed as the literal `'Error'` inside `TypedError`, in EVERY build (Plan step 2).
+- HTTPS is out of version 1. A reverse proxy ends TLS.
+- `mionFetchMetadata` and `mionSyncRoutes` are refused in native builds.
+- Every refusal is a proper error (Plan step 2, "What a native build refuses").
+
+Applied because a probe leaves no other typed form. For the user to confirm:
+
+- Error slots are typed `AnyRpcError`, a base class with no type parameters under `RpcError`, exported by both
+  core entries (`fin/b1.ts`, `fin/b2.ts`).
+- User error data natively goes through declaration merging into the `ErrorData` interface (`fin/b2.ts`).
+- The copied `originalError` stack and `Object.setPrototypeOf(this, new.target.prototype)` are dropped from the
+  static twin: each puts statements in the dynamic tier (`fin/a1.ts`, `fin/a2.ts`, `fin/a3.ts`).
+- No `withTypes` natively in version 1. Types are written on the handlers (`fin/w7.ts`, `fin/w4.ts`).
+
 ## Open questions
 
 Each has a recommended answer. The plan follows the recommendation.
 
-1. **Twins or one shared error file?** One file would need public type changes for everyone (`ErrData` default
-   `unknown`, no `Readonly`, `isFatal` as accessor, no hidden `name`) and a new major version.
+1. **Raw middlewares: which design?** Pending the user's choice. The work that reads the full chain lays out
+   three options with their gate results. Recommended, and followed here: `rawMiddleware` stays untouched for JS
+   builds, and a native build takes `staticRawMiddleware`, whose handler is `(ctx, req: ScriptcRequest, res:
+   ScriptcResponse) => void`. If the user picks the variant where the adapter ships the helper already typed
+   (`scriptcRawMiddleware`, proven static too, `try/raw/o1b.ts`), this package exports it.
+2. **How the literal `error.name` is spelled.** The user's form, `readonly name: 'Error' = 'Error'`, makes
+   `name` an own enumerable property, so `JSON.stringify(error)` gains `"name":"Error"` (measured,
+   `try/raw/n4.ts`). Recommended, and applied: `declare readonly name: 'Error'`. Same literal type, same value
+   at run time, nothing on the wire (`try/raw/n5.ts`, `try/raw/nb2.ts`).
+3. **Twins or one shared error file?** One file would need public type changes for everyone (`ErrData` default
+   `unknown`, no `Readonly`, `isFatal` as accessor) and a new major version.
    Recommended: twins now. Revisit when scriptc accepts generic class chains, or at the next major.
-2. **`CallContext.executionChain` type.** Recommended: the static entry declares `ChainInfo`, the main entry
+4. **`CallContext.executionChain` type.** Recommended: the static entry declares `ChainInfo`, the main entry
    keeps `MethodsExecutionChain`. Alternative: change the public type to `ChainInfo` for everyone (one
    declaration, but `ctx.executionChain.methods` stops type checking for Node users).
-3. **`error.name` natively.** `'Error'` for the three classes. Recommended: accept and document. Report the
-   segfault upstream with `p/e9.ts`; when fixed, set the name with a typed form that passes the gate.
-4. **A one-command wrapper (`mion build-native`)?** Recommended: no, document the three commands, keep
+5. **A one-command wrapper (`mion build-native`)?** Recommended: no, document the three commands, keep
    `pnpm miondevx native build` for this repo. Add a wrapper when the flag set has settled.
-5. **Where scriptc is installed in this repo.** Recommended: its own folder outside the workspace
+6. **Where scriptc is installed in this repo.** Recommended: its own folder outside the workspace
    (`container/native-e2e/_deps/scriptc/`). Alternative: a root dev dependency plus `allowBuilds`, simpler but
    650 MB for every contributor and job.
-6. **Shutdown takes 1.5 to 1.9 s natively.** Not explained. Recommended: keep `server.close` then
+7. **Shutdown takes 1.5 to 1.9 s natively.** Not explained. Recommended: keep `server.close` then
    `process.exit(0)`, test with a 5 s bound, and try `server.closeAllConnections()` first during implementation
    (check it is declared in scriptc's types). The benchmark harness kills without waiting, so it is not blocked.
-7. **No response `'error'` listener.** Recommended: leave it out and add a test that a client closing mid-reply
+8. **No response `'error'` listener.** Recommended: leave it out and add a test that a client closing mid-reply
    does not end the process (run in the native lane).
-8. **HTTPS.** Recommended: out of v1. A reverse proxy ends TLS.
 9. **Release age.** 0.4.17 is allowed from 2026-12-26. Recommended: if implemented earlier, add the dated
    exclude entries in the scriptc folder's own policy file only, never in the root one.
 10. **Strictest flags for user projects.** Recommended: fix the closure so any flag set works (Plan step 4). If
@@ -1131,30 +1209,15 @@ Each has a recommended answer. The plan follows the recommendation.
 11. **Assumptions about the generated router**, taken from the static router work's plan, to re-check when it
     merges: the table shape (`buildVersion`, `run`, `chains` with `id`, `path`, `readsBody`,
     `declaredBodySize`, `members`), `StaticRun` taking two `RawHandle` arguments, that generated files import
-    only from `@mionjs/router` by package name, that the routes module ends with the three appended lines, that
-    the reply is `response.rawBody`, and its refusal list: batches, `mionFetchMetadata` / `mionSyncRoutes`, a
-    routes object with no name, more than one router, an unproven chain, loose raw, context or shared data
-    types. If its helpers import a name the static entry does not export, add the export here, never a second
-    copy. Two points to settle with that work: its error slots must be typed `AnyRpcError` (Plan step 2, "Why
-    four classes"), and which package its generated files import `RpcError` and `HeadersSubset` from.
+    by package name from `@mionjs/router`, and `RpcError` and `HeadersSubset` from `@mionjs/core`, that the
+    routes module ends with the three appended lines, that the reply is `response.rawBody`, that its error
+    slots are typed `AnyRpcError`, and its refusal list. If its helpers import a name the static entry does
+    not export, add the export here, never a second copy.
 12. **Top-level `await` in the server entry** was not tested under scriptc. Recommended: test it first; if it
     is refused, the entry calls an `async function main()` and the docs example shows that.
-13. **The stack of `originalError` natively.** Copying it is a dynamic property write, so the static twin drops
-    the line and a native error keeps its own stack. Recommended: accept and document. A stack is never on the
-    wire. Alternative: keep it as a named exception with 1 dynamic statement per error class, which breaks the
-    count of 0.
-14. **User error data through declaration merging.** A native build needs ONE declared type for the data of any
-    error, so a program adds its members to `ErrorData` once (`declare module '@mionjs/core'`). Recommended:
-    yes, it is the only form proven static (`fin/b2.ts`), it is fully typed, and it costs a Node user nothing.
-    Alternatives: refuse error data that is not mion's own in a native build, or hold the data as JSON text
-    inside the error, which changes how `@thrownErrors` is built.
-15. **`AnyRpcError` as a public name.** The class with no type parameters under `RpcError` must be exported, and
-    the main entry needs the same name as a type. Recommended: export it from both. Alternative name, same
-    design: `RpcErrorBase`.
-16. **`withTypes` in a native build.** Recommended for v1: not available, types are written on the handlers
-    (Plan step 2). Alternative: add a standalone `createTypedMionRouter<T>()` to BOTH entries, which is static
-    natively (`fin/w8.ts`) and gives one spelling for both builds. The docs of raw middlewares must then show
-    the form that works natively, not `withTypes<{platform: …}>`.
+13. **Error data that shares a member with `ErrorData`.** `{parseError: string; userId: number}` passes the
+    TypeScript bound although `userId` is not declared. Recommended: the new build error
+    (`rpc-static-error-data-undeclared`) checks member by member, so it catches this too.
 
 ## Out of scope
 
@@ -1164,7 +1227,7 @@ Each has a recommended answer. The plan follows the recommendation.
 - A native build of any other adapter.
 - Making the dynamic router compile: groups F, G, H of the blocker table stay. A static build never loads them.
 - Batches, `mionFetchMetadata`, `mionSyncRoutes`, the `compact` and `mutate` parsers in a native build.
-- HTTPS, HTTP/2, the Vite dev host (`asMiddleware`).
+- HTTPS (out of version 1, accepted by the user), HTTP/2, the Vite dev host (`asMiddleware`).
 - Cross-compiled and macOS or Windows binaries in CI. Linux x64 only.
 - A `mion build-native` command.
 - Removing the per-request header copies, any speed work.
@@ -1180,7 +1243,9 @@ Each has a recommended answer. The plan follows the recommendation.
   `recordUndeclaredError(ctx, key, err: Error)` and every typed step the generated files import; both core
   entries export `ErrorData` and `AnyRpcError`. The contract test proves it.
 - `ErrorData` holds `typeErrors`, `parseError`, `deserializeError` and `methodId`, takes a program's own members
-  by declaration merging, and every "any mion error" slot is typed `AnyRpcError`.
+  by declaration merging, and every "any mion error" slot is typed `AnyRpcError`. Undeclared error data fails
+  `mion compile` with `rpc-static-error-data-undeclared`.
+- `error.name` is the literal `'Error'` in both the shared class and the twin, with its test and its docs line.
 - The shared refactors are in, and every existing suite of core, router and the adapters passes unchanged.
 - `@mionjs/platform-scriptc` exists with the API above, a thin README, and its unit suites green on Node.
 - The export maps ship TypeScript for scriptc, Node and bundlers resolve as before, and the pre-publish consumer
