@@ -165,6 +165,10 @@ Each item below is its own spec. Order matters where noted.
 6. **Int32 mapping.** After 2 and 4. NOT decided: `Int32` turned out to be a build time check, not a data type,
    and the mapping measured no gain. Whether to build it is decided with the user before any work starts.
 7. **Benchmark lane.** Memory first, then throughput. After 5.
+8. **Optional: binary serialization, native builds only.** A short test first, then a go or no-go with the user.
+   run-types had binary serializers on `DataView` and typed arrays; they were removed because JS could not beat the
+   engine's JSON. A native build may change that. First quick run: the APIs compile static, but scriptc's JSON was
+   still twice as fast as naive binary code. Memory not measured yet. After 5.
 
 Out of scope for now: Bun precompiled, the compact parser, batches, GET `?data=` bodies, removing duplicate `typeof`
 checks.
