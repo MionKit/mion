@@ -167,7 +167,8 @@ type E = {kind: 'c'; v: Date} | {kind: 's'; v: bigint} | string;
   (`typefunctions/class_serializer.go:95-116`, `packages/run-types/src/runtypes/classSerializerRegistry.ts:39-41`).
   The printed type is the structural one. See Open questions.
 - **F7. A type with a `jsonEncoder` or `jsonDecoder` override** has a user written wire
-  (`typefunctions/json_composite.go:128`). Print `unknown`.
+  (`typefunctions/json_composite.go:128`). No wire type can be printed for it: build error, same strict rule as
+  any other type the printer cannot spell.
 
 ## scriptc experiments (0.4.17, Linux x64)
 
@@ -266,7 +267,7 @@ func WireRef(typeID string, form WireForm) string
   - tuples: `isRestTupleMember` (`kinds.go:31`), `Optional`.
   - literals: `literalFlavour` (`json_compat.go:219`). Classes: `userClassName` is NOT needed, both class kinds
     print structurally.
-  - overrides: `runType.Overrides` holding `jsonEncoder` or `jsonDecoder`: `unknown` (F7).
+  - overrides: `runType.Overrides` holding `jsonEncoder` or `jsonDecoder`: `ok false`, a build error (F7).
 - It needs an `EmitContext` only for `ResolveRef` and the facts memo. Build one the way `NoopPredicateAgreement`
   does (`typefunctions/noop_types.go:846-856`): `NewWalker(node, "wire", PrepareForJsonCloneEmitter{})`, set
   `RefTable` and `facts`. With no `DiagSink` the walker records no diagnostic (`typefunctions/walker.go:344-347`), so
@@ -275,8 +276,11 @@ func WireRef(typeID string, form WireForm) string
   re-entry (should not happen) return `ok false`.
 - Property names: quote with the existing helper when not a safe identifier (`jsonObjectKeyLiteral`,
   `json_prepare_clone.go:441-446`). Sort members by name like the type modules do, so output is stable.
-- No wire (`never` root, unsupported slot): `ok false`. The module prints `unknown`, the same soft landing type
-  modules use (`typemodules.go:42-45`).
+- No wire (`never` root, unsupported slot, an override): `ok false`. STRICT, decided by the user: the printer never
+  falls back to `unknown`. A type it cannot spell is a build error that names the type and the slot, so nothing
+  slips through quietly. Add the error with the add-diagnostic checklist (one code, Error level), raised by the
+  code that writes the wire module, not by the printer itself. The only `unknown` in a printed wire type is one
+  the author wrote: a written `any` or `unknown` is data and prints as `unknown` (per kind table).
 
 ### 3. Wire modules in the graph
 
@@ -396,7 +400,10 @@ New `typefunctions/wire_type_test.go`, on hand built `RunType` graphs like `unio
 - `TestWireType_IndexesMatchEncoder`: for each union fixture, the indexes in the printed text equal the `[N,`
   indexes in the clone encoder's emitted code. This is the drift guard.
 - `TestWireType_Recursive`: the cycle closes through a reference, both forms.
-- `TestWireType_Override`: `unknown`.
+- `TestWireType_Override`: `ok false`.
+- `TestWireType_NeverUnknownFallback`: over every kind and every fixture, the printed text holds `unknown` only
+  where the source type has a written `any` or `unknown`.
+- A resolver test: a type the printer cannot spell fails the build with the new error, naming the type.
 - `TestWireType_NoDiagnostics`: printing a type with dropped members records nothing.
 
 In `ts-go-runtypes/pkg/compiler/entrymodules/typed_test.go`: `TestRenderGrouped_WireModules` (imports, both exports,
@@ -454,6 +461,8 @@ encoders wired (`compiled.wired.jsonEncode`, `mutateEncode`, `typeFuzzHarness.ts
 - **WT5 no id moves.** The function module names and texts of the `ts` build equal the `both` build (TE1 already
   compares each pair; add the count and name set with wire modules present).
 - **WT6 same text twice.** Compiling the same type again prints the same wire module.
+- **WT7 no silent `unknown`.** A printed wire type holds `unknown` only where the generated source type has a
+  written `any` or `unknown`. A generated type the printer cannot spell fails the round.
 
 Unions first:
 
@@ -493,8 +502,9 @@ Each has a recommended answer. The plan above follows the recommendation.
    Recommended: `W_<id> = null`. The document wrapper is the router part's job.
 6. **Fix `JSONShape<T>` here (F1)?** Recommended: yes, it is the same wire and the tests sit side by side.
 7. **scriptc in CI.** Recommended: the opt in test only (Tests d).
-8. **`unknown` fallback.** When the printer cannot spell a type, should the build warn?
-   Recommended: no warning now, the family's own diagnostics already name the type. The fuzz lane counts fallbacks.
+8. **`unknown` fallback.** DECIDED by the user: none. A type the printer cannot spell fails the build, loudly.
+   Allowing `unknown` from the start would let many types slip. The fuzz lane fails on any such type it generates,
+   unless the generator marks it as one the build is meant to refuse (those are counted).
 
 ## Out of scope
 
@@ -514,7 +524,7 @@ Each has a recommended answer. The plan above follows the recommendation.
   real encoder document type checks against the printed type and decodes back to the sample.
 - The Go coverage test has a row for every kind, and the index guard test passes.
 - Type ids, fn hashes and function module text are the same with and without wire modules.
-- The `typedemit` lane runs WT1 to WT6 with mixed unions, quick budget green on the PR, negative controls in place.
+- The `typedemit` lane runs WT1 to WT7 with mixed unions, quick budget green on the PR, negative controls in place.
 - `JSONShape<T>` matches the encoder for a required `T | undefined`.
 - Docs listed above are updated.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
