@@ -423,11 +423,16 @@ Examples:
 
 ### 6. bigint: the decoder takes only the string form, in every build
 
-DECIDED by the user. Encoder and decoder use ONLY strings.
+DECIDED by the user, final: a bigint is ALWAYS a string on the wire, in every build. `W(bigint)` and
+`P(bigint)` are `string`, so `W_` and `WP_` agree.
 
-- `typefunctions/bigint_wire.go:40-42`: remove the branch that accepts a whole JSON number. A JSON number in a
-  bigint slot is then left as it is by the decoder and refused by the validator, like any other wrong wire value
-  (the decode guard rule in `typefunctions/AGENTS.md`).
+- The encoder does not change: it already writes `v.toString()` (`typefunctions/json_prepare.go:65`,
+  `json_prepare_clone.go:84`).
+- Only the decoder changes. `bigintRestoreCode` (`typefunctions/bigint_wire.go:40-42`): remove the
+  `Number.isInteger(v) ? BigInt(v)` branch. A JSON number in a bigint slot is then left in place by the decoder
+  and refused by validate, like any other wrong wire value (the decode guard rule in `typefunctions/AGENTS.md`).
+- This also fixes a real bug in today's JS builds. That branch has no safe-integer check, so a number above
+  2^53 arrives already rounded by `JSON.parse` and is converted to a wrong bigint with no error.
 - This changes the JS decoder for everyone: a client that sent a bigint as a number now gets a validation error.
   Mark the commit `fix(run-types)!`. mion's own encoders always wrote a string, so mion to mion traffic does not
   change.
@@ -435,9 +440,12 @@ DECIDED by the user. Encoder and decoder use ONLY strings.
   JSON number above 2^53 has already lost digits when `JSON.parse` returns, in every runtime
   (`12345678901234567890` decodes as `12345678901234567168`, natively and under Node, with no error). A wire that silently changes a value is worse than
   one that refuses it. So `W(bigint)` and `P(bigint)` are `string`, nothing else.
-- Test: a paired test (both call shapes) that a JSON number in a bigint slot, a bigint map key and a bigint
-  literal slot is not decoded and fails validation, in `clone` and `mutate`, and that the digit string still
-  round trips. Update the existing bigint decode cases that feed a number.
+- Tests, paired (both call shapes), in `clone` and `mutate`:
+  - the refusal: a JSON number in a bigint slot, in a bigint map key and in a bigint literal slot is not
+    decoded and fails validation, for a small number (`42`) and for one above 2^53;
+  - the exact string form: the encoder document holds the digit string (`"12345678901234567890"`, no `n`, no
+    exponent), it decodes to the same bigint, and a string that is not plain digits is refused.
+  Update the existing bigint decode cases that feed a number.
 
 ### 7. Fix `JSONShape<T>` (finding F1)
 

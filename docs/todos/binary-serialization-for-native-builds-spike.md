@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: guidelines
-status: ready
+status: blocked
 created: 2026-12-02
 ---
 
@@ -9,6 +9,8 @@ created: 2026-12-02
 
 > ⚠️ **Optional, and last in line.** It starts with a short test, then a go or no-go with the user. Nothing is built
 > before that answer. Do it only after a mion server already runs as a scriptc binary.
+
+**Blocked until** a mion server runs as a scriptc binary (the platform adapter work is merged).
 
 ## Intent
 

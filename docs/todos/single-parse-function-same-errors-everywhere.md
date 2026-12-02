@@ -1,11 +1,14 @@
 ---
 type: feature
 spec: guidelines
-status: ready
+status: blocked
 created: 2026-12-02
 ---
 
 # One parse function: JSON text to checked value, same errors in every build
+
+**Blocked until** the generated static router and the native binary (the platform adapter work) are merged: the
+cross-runtime parity test needs both.
 
 ## Intent
 
