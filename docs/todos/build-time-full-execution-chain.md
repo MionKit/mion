@@ -201,10 +201,12 @@ reported as a warning that a native build can turn into a failure.
     there: the router cannot name the platform's request class.
   - a raw handler that declares only `(ctx)` reads neither parameter, so it has nothing loose and builds in every
     mode.
+  - that `any` default lives only in the main entry's type files. It is never on the static path: the strict
+    types a native build loads declare both raw parameters as the platform's handle class, with no default.
 - What a static build accepts as a raw request / response type: a class the platform adapter hands over. The
   native adapter work names it (`RawHandle`, an empty exported class its wrappers extend). Checked under scriptc
   0.4.17 with `--tier static-only`: a function that takes the base class and passes it on as the subclass, by
-  `instanceof` or by an `as` cast, is fully static (experiments `rv2/b1.ts`, `rv2/b2.ts`). So a typed raw
+  `instanceof` or by an `as` cast, is fully static (experiments `rv/sr_b1.ts`, `rv/sr_b2.ts`, files under the scratch folder of the native compile experiments). So a typed raw
   middleware costs no dynamic code.
 - Raw middlewares get `isAsync` from the build like every other member. Only computed options stop the build.
 - Fix finding 3: drop the unused `opts` parameter of `serializeResponseBody`.

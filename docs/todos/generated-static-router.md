@@ -21,18 +21,43 @@ Words used here:
   `mion.route()` gets no injected functions.
 - **Dynamic router**: today's runtime. It builds chains at start and runs them in one generic loop.
 - **scriptc**: the Vercel Labs TypeScript to native compiler (v0.4.17 here). No JS engine inside.
+- **Loose type**: a written `any` or `unknown`.
+- **Dynamic tier**: scriptc's slow path for a value whose type is only known at run time.
+
+**Strict rule** (user decision, general plan blocker 6, it overrides anything older): a static build is fully
+typed across the whole program. No loose type in user types that reach a route, in generated code, or in mion's
+runtime on the static path. A loose type there is a build error in a static build. Other emit modes keep today's
+rule. The aim: a build that passes is known to compile fully static under scriptc. No escape hatch is designed
+now. Where scriptc truly forces an untyped value, it is a named exception, proven by a scriptc run, of the
+smallest scope, listed for the user to accept ("Named exceptions").
+
+**The gate**, the same everywhere in the native work: `scriptc coverage <entry> --tier static-only --fail-on
+blockers` exits 0 AND the report has no `in dynamic tier` line (count 0). `--tier static-only` turns every fall
+to the dynamic tier into a blocker. The count catches statements on a runtime-typed value that static-only still
+lets through. `--fail-on dynamic` and `--fail-on dynamic-slots` are not used: they only catch likely-hot
+functions and one warning code.
 
 It builds on three other pieces of work. Each is named by what it does, the plan below uses their outputs:
 
-- **Wire types.** `<genDir>/types/w/<id>.ts` exports `W_<id>` (exact wire type) and `WP_<id>` (safe `JSON.parse`
-  target: an enveloped union is `[number, unknown]`, a tuple with an optional or rest slot is `unknown[]`).
+- **Wire types.** `<genDir>/types/w/<id>.ts` exports `W_<id>` (exact wire type) and `WP_<id>` (the fully typed
+  `JSON.parse` target, never `unknown`):
+  - a union that travels in an envelope is `[number, <its payloads merged into one type>]`;
+  - a tuple with optional slots is a union of fixed length tuples, an absent slot is `null`;
+  - a tuple with a rest slot is one array of the merged item types;
+  - a type with no fully typed parse form has no `WP_`, and a static build refuses it.
 - **Full chain at build time.** `<genDir>/api/chain.json` lists, per `initRoutes` call, every member (raw, private,
-  start, end, internal ones) and every route's ordered chain, with `complete: false` when a chain cannot be proven.
-- **Static function emit.** Emit mode `static`. Module `<genDir>/types/<fnHash>_<typeId>.ts` exports plain typed
-  functions. Validators export a typed core named `<fnHash>_<typeId>` and an `unknown` boundary named
-  `__rt_<fnHash>_<typeId>`. Every other family exports one function named `__rt_<fnHash>_<typeId>`. Only the
-  `clone` JSON strategy exists. `<genDir>/static-sites.json` lists the function names per marker slot of each
-  route helper call.
+  start, end, internal ones) and every route's ordered chain, with `complete: false` when a chain cannot be
+  proven. Per member it also gives `handlerParams` (how many parameters the handler declares), `returnsError`
+  (the return type holds an error), and `loose` (a raw request, raw response or context type that is loose).
+- **Static function emit.** Emit mode `static`. Module `<genDir>/types/<fnHash>_<typeId>.ts` exports ONE plain
+  typed function, `__rt_<fnHash>_<typeId>`, validators included: `(v: T) => boolean`. No function takes
+  `unknown`. Only the `clone` JSON strategy exists.
+  - A params tuple with an optional or rest slot cannot be a value natively. For it the type module also exports
+    the fixed length form `TP_<id>` (`[Order, string | undefined, string[]]`: optional slots are `X | undefined`,
+    the rest is one array at the end), and every function of that id takes or returns `TP_<id>`.
+  - `<genDir>/static-sites.json` lists the function names per marker slot of each route helper call, with
+    `"fixedForm": true` on a params row that uses `TP_`.
+  - It refuses, with its own build errors, every type that has no typed form (step 8).
 
 ## Problem
 
@@ -47,14 +72,19 @@ The dynamic router cannot be compiled by scriptc, and in a static build it canno
   `MissingRtFnsError` (`router/lib/reflection.ts:103-110`).
 - The body is parsed once, untyped: `JSON.parse(context.request.rawBody as string)`
   (`router/routes/serializer.routes.ts:36`).
+- Every result goes through one untyped step (`applyResult(…, result: any)`, `router/dispatch.ts:173`) into one
+  untyped record, `ResponseBody extends Record<string, any>` (`router/types/context.ts:111`), which the adapter
+  stringifies (`packages/platform-node/src/mionHttp.ts:261`). Natively that record is the dynamic tier.
+- A thrown value is held untyped (`recordUndeclaredError(…, err: any)`, `router/lib/dispatchError.ts:70`).
 
-Wanted, from the general plan:
+Wanted, from the general plan and the strict rule:
 
 - a generated **body parser file**: per route, `JSON.parse(raw) as <full body wire type>`, where the body is
   `{"<memberId>": [params...]}` for every chain member with typed params;
-- a generated **calling file**: one function per route that gets the context and the parsed params and calls each
-  handler with its exact arguments;
-- a way for that file to reach handlers that are written inline in `mion.route(...)`.
+- a generated **calling file**: one function per route that gets the context and the parsed params, calls each
+  handler with its exact arguments, and builds and stringifies a response record typed for that route;
+- a way for that file to reach handlers that are written inline in `mion.route(...)`;
+- no loose type in any of it, and the gate above passing on it.
 
 ## What the runtime does today (what generated code must match)
 
@@ -80,51 +110,97 @@ Wanted, from the general plan:
 
 ## scriptc experiments (0.4.17, Linux x64)
 
-Files: `/tmp/claude-0/-home-user/83923e16-03c0-5b19-a1d8-f987073612b3/scratchpad/try/srouter/`. Scratch only, they
-may be gone. `proto/` is the hand-written prototype of the design below, `gen/` is a real
-`mion compile --emit-mode ts` of the bench app (it gave the real type ids used in the examples).
+Files: `/tmp/claude-0/-home-user/83923e16-03c0-5b19-a1d8-f987073612b3/scratchpad/try/`. Scratch only, they may be
+gone. `srouter/proto/` is the first hand-written prototype, `srouter/proto2/` is the strict one this plan is
+written from, `srouter/gen/` is a real `mion compile --emit-mode ts` of the bench app (it gave the real type ids
+used in the examples). Small probes are `rv/sr_*.ts`.
 
-### The prototype (`proto/`)
+### The first prototype under the gate (`srouter/proto/`)
 
-- `src/router.ts`: stand-in for `@mionjs/router`. Same definition shapes (`RouteDef<H>` keeps `handler: H`), the
-  static seam, and the shared steps of the plan.
-- `src/routes.ts`: nested routes, **inline handlers**, a headers middleware, a params middleware, a raw
-  `alwaysRun` middleware, an async route with `(order: Order, note?: string, ...tags: string[])` where `Order`
-  holds a `Date` and an enveloped union, a void return. At the end, the three lines the build appends.
-- `gen/bodies.generated.ts`, `gen/calls.generated.ts`: the two generated files, written by hand.
-- `gen/fns.ts`: stand-ins for the static function modules and the `t/` and `w/` modules.
-- `src/main.ts`: 14 requests (valid, bare array body, wrong types, non-array params, `null` params, broken JSON,
-  a JSON number as body, bad union index, unknown path).
-
-Results:
+It parsed the body once typed and once untyped, cast each member from `unknown`, and passed every result through
+one `unknown` step. Under the default tier it read 284 of 284 statements static. Under the gate it fails:
 
 | Check | Result |
 | --- | --- |
-| `tsc --strict` | 0 errors. `routes.orders.save.handler(ctx, p[0], p[1], ...(p.slice(2) as string[]))` type checks against the inline handler's own type |
-| `scriptc coverage src/main.ts` | **284 of 284 statements static (100%), 0 blockers.** `--fail-on blockers` exits 0 |
-| Dynamic tier | 31 statements: the shared result step (takes `unknown`), the loose body path, the optional + rest tuple |
-| Dynamic slots (SC6104) | 7, all from one type: the params tuple with an optional and a rest slot (`[order, note?, ...tags]`). A route with fixed params has none |
-| Checked conversions | 19: the typed `JSON.parse` targets, the `unknown` result, the union payload casts |
-| Build and run | binary 1,292,408 bytes. 17 of 20 output lines equal the Node run |
-| The 3 lines that differ | by design, see "The typed parse error" in the plan. Natively the typed parse refuses `"id":"x"` and `[5]` before any mion code runs |
-| Type-only import cycle | generated file imports a type from the routes module, the routes module imports a value from the generated file: compiles, runs |
+| `scriptc coverage src/main.ts --tier static-only` | 261 of 284 static (91%), 19 statements in the dynamic tier, 3 functions blocked |
+| Blockers | the params tuple with an optional and a rest slot (`T_p3`, SC2001, SC2020 on `.slice`); a helper taking that wire type (SC2009) |
+| Untyped reads | the `unknown` result read as `Error` / `RpcError`; the untyped `err`; `orders/save: unknown` in a body type; `v: unknown` in every cast function |
+
+Every one of those is designed out below.
+
+### The strict prototype (`srouter/proto2/`)
+
+- `src/router.ts`: stand-in for the static entry of `@mionjs/router`. Class-method helpers, one concrete headers
+  class, a `RawHandle` class, the static seam, and the typed steps of plan step 1.
+- `src/routes.ts`: nested routes, **inline handlers**, a headers middleware, a params middleware, a raw
+  `alwaysRun` middleware that reads the request, an async route with `(order: Order, note?: string, ...tags:
+  string[])` where `Order` holds a `Date` and an enveloped union, a route with one optional param that returns
+  `SimpleUser | RpcError`, a void return, a handler that throws a plain `Error`. At the end, the three lines the
+  build appends.
+- `gen/bodies.generated.ts`, `gen/calls.generated.ts`: the two generated files, written by hand as in steps 3
+  and 4.
+- `gen/fns.ts`: stand-ins for the static function modules and the `t/` and `w/` modules, in the forms the two
+  other pieces of work print (`TP_`, the union of fixed length tuples, the merged array, the merged envelope).
+- `src/main.ts`: 24 requests (valid, bare array body, wrong types, non-array params, `null` params, a missing
+  member, broken JSON, a JSON number, a bare word, a short optional list, a `null` optional slot, a bad union
+  index, a wrong rest item, a missing header, a thrown plain `Error`, a returned declared error, unknown path).
+
+| Check | Result |
+| --- | --- |
+| `tsc --strict` | 0 errors |
+| The words `any` / `unknown` in the two generated files and in the stand-in router | 0 (the only hit is the error type text `unknown-error`) |
+| `scriptc coverage src/main.ts --tier static-only --fail-on blockers` | exit 0. **457 of 457 statements static (100%), 0 blockers, no `in dynamic tier` line** |
+| `--explain-dynamic` | "0 functions already operate on dynamic values (0 statements)", 0 demotion requests |
+| Checked conversions | 26, all of two kinds: a typed `JSON.parse` target (exception E1) and the two fixed casts of step 4 (length arm, raw handle) |
+| Build and run | binary 962,192 bytes. 34 output lines, 26 equal to the Node run of the same files |
+| The 8 lines that differ | all are a wrong layout or a missing header: the binary answers `typed-parse-error`, Node answers `validation-error` or `serialization-error`. By decision 7 |
+| A secret-looking value at the faulty place (`"id":"s3cr3t-value"`) | not in the native answer: the parser names a path and two kinds |
 
 ### Findings
 
+Earlier ones, still true:
+
 - **F1. A generic helper held as a value loses the handler type.** `const route: RouteHelper = (handler, …) => …`
   returned inside an object (the shape of `router/lib/handlers.ts:23-37` and `router/router.ts:216-223`) compiles
-  until a handler returns an anonymous object type: SC1090 "passing this argument across the erased generic
-  boundary". Probes `proto/probe/g1`, `g2`, `g4`, `g5` all fail, a **class method** (`g3`) is 100% static. A
-  handler that returns a named interface passes in every shape.
+  until a handler returns an anonymous object type: SC1090. A **class method** is 100% static
+  (`srouter/proto/probe/g1` to `g5`).
 - **F2. `HeadersSubset` is refused.** Its `headers` field is a mapped type over a type parameter
-  (`packages/core/src/headers.ts:15-16`): SC2001 (`probe/h1`, also `Record<R, string>`, `h3`). A class generic
-  over the record (`class HS<H extends Record<string, string>>`, `h2`) is 100% static.
+  (`packages/core/src/headers.ts:15-16`): SC2001 (`probe/h1`, `h3`). A class holding a plain string record is
+  static.
 - **F3. An object literal method with optional params is refused** (SC1090). `initRoutes(routes, buildVersion)`
   is written that way (`router/router.ts:225`).
-- **F4. Under Node the typed parse checks nothing.** The first prototype let the body `7` through to the route.
-  The parse step must keep today's "not an object" check after the typed parse.
-- **F5. Passing a class instance to a validator typed with the structural `T_<id>` copies it natively** (SC6001).
-  Harmless for a headers check, noted for the header step.
+- **F4. Under Node the typed parse checks nothing.** So what kind of JSON document the body is must be decided
+  from the text, not from the parse result (step 1, `readBody`).
+
+New in the strict round:
+
+- **F5. A typed parse skips keys the target does not name.** `(JSON.parse(raw) as {a?: P}).a` passes when another
+  key of `raw` is wrong, and fails only for `a` (`rv/sr_a1.ts`). So one member can be parsed alone, typed.
+- **F6. Broken JSON and a wrong layout are different errors natively.** Broken JSON throws a `SyntaxError`, a
+  layout mismatch a `TypeError` (`rv/sr_a1.ts`). Under Node only the first exists.
+- **F7. An optional key hides the path.** Parsed as `{a?: P}`, a bad `a` reports `expected array | undefined at
+  $.a`. Parsed as `{a: P}` it reports the exact place, `expected number at $.a[0].id` (`rv/sr_a1.ts`,
+  `rv/sr_c1.ts`).
+- **F8. A function passed where the parameter type differs in optional params is adapted at run time**: 1
+  statement in the dynamic tier. A validationErrors function `(v, pth = [], er = [])` passed to a helper typed
+  `(v, pth, er) => …` shows it; typed `(v, pth?, er?) => …` it is static (`srouter/proto2/cov.opt.txt`). Helper
+  parameter types must repeat the function signatures exactly.
+- **F9. `Object.hasOwn(record, key)` inside a generic helper is the dynamic tier.** A `Map` is static
+  (`srouter/proto2`, first run: 3 dynamic statements, all from this).
+- **F10. A class instance passed to a function typed with a structural object type is adapted at run time**
+  (dynamic tier). So the headers validator gets a typed object literal, never the `HeadersSubset` instance.
+- **F16. A fixed-shape object passed where a string record is expected is adapted at run time** (12 statements
+  in the dynamic tier in the prototype, `srouter/proto2/cov.hv.txt`). So the headers class is built from the
+  `Record<string, string>` that `readHeaders` returns, never from the typed object.
+- **F11. A base class passed on as its subclass is static**, by `instanceof` and by an `as` cast (`rv/sr_b1.ts`,
+  `rv/sr_b2.ts`). So a raw middleware's request needs no untyped value.
+- **F12. A declared error in a return type narrows with `instanceof`**, static (`rv/sr_c1.ts`).
+- **F13. An array of a union with two object shapes refuses valid data** ("not representable in the target
+  union", `rv/sr_r6.ts`). A fixed length tuple with `| null` slots is fine for any shapes (`rv/sr_o6.ts`).
+- **F14. `x!` really removes `null` natively.** A later `=== null` test on that value is dead code. Generated
+  code never writes `!` on a value that may be `null`.
+- **F15. `let routes: R;` read before a write is reported as a "runtime-optional slot"**, report only. It is not
+  the dynamic tier and no flag fails on it.
 
 F1 to F3 are in the router and core packages, not in generated code. See Plan step 9.
 
@@ -136,82 +212,133 @@ F1 to F3 are in the router and core packages, not in generated code. See Plan st
    scriptc compiles it. One behaviour, tested under Node against a `both` build of the same source.
 3. **Two files, three layers.**
    - `<genDir>/router/bodies.generated.ts`: body types and typed parse functions, one set per route.
-   - `<genDir>/router/calls.generated.ts`: one caller per member, one runner per route, one switch over the
-     chain id.
-   - Why per-route parse functions and not one switch that returns the body: a switch has one return type, so
-     every arm would go through `unknown` and be converted back (a checked conversion natively). The one big
-     switch is kept where every arm has the same type: the runner switch.
+   - `<genDir>/router/calls.generated.ts`: one caller per member, one runner per route with its own response
+     type, one switch over the chain id.
+   - Why per-route parse functions and not one switch that returns the body: a switch has one return type, and
+     no one type holds every route's body. The one big switch is kept where every arm has the same type: the
+     runner switch.
    - Why one caller per member: a middleware that sits in 200 chains is written once, not 200 times.
 4. **Injection: the generated file takes the typed routes object.** Details and the rejected options in step 5.
-5. **Generated code is thin.** It holds only what needs per-route types: the typed parse, the decode call, the
-   validator calls, the handler call, the encode call. Every rule of the table above lives in shared helpers in
-   the router package, used by BOTH routers, so the two cannot drift.
+5. **Generated code is thin, and fixed.** It holds only what needs per-route types: the typed parse, the decode
+   call, the validator calls, the exact handler call, the encode call, the typed response record. The generated
+   calling file may use a fixed, exact call per route (decided by the user). Error texts and statuses live once,
+   in one leaf file both routers read (step 1).
 6. **Nothing falls back to the dynamic path.** It does not exist in a static build. What v1 cannot do is a build
    error (step 8).
-7. **A body the native typed parse refuses gets its own marked error** (decided by the user): error type
-   `typed-parse-error`, so a client can tell "wrong layout, caught by the typed parse, one path, scriptc's
-   wording" from "mion's validators said no" (`validation-error`). Native and Node answer differently for such a
-   body. That is accepted for now. Details in step 1.
+7. **A body with the wrong layout gets its own marked error** (DECIDED by the user): under scriptc the answer is
+   error type `typed-parse-error` with the parser's message. Node answers differently for such a body. That is
+   accepted for now. One later, separate piece of work joins parse and validate errors. Details in step 1.
+8. **Fully typed** (DECIDED by the user, the strict rule). No untyped holder anywhere: not for the parsed body,
+   not for a member that failed its parse, not for a handler result, not for a thrown value, not for the
+   response. Each has its typed form below, proven in `srouter/proto2`.
+9. **The response is built and stringified by the runner.** Each route has its own response record type. The
+   runner fills it, calls `JSON.stringify` on it, and puts the text on the response. The adapter writes the
+   text. There is no shared record of every route's results in a static build.
+10. **Client and server are always the same build** (DECIDED by the user). So union arm numbers and the exact
+    wire forms need no cross-build guard.
+11. **Memory is the goal, not speed** (DECIDED by the user). A typed form that parses a refused body a second
+    time, or copies a small array, is fine.
 
 ## Plan
 
-### 1. Router package: shared steps (`router/static/chainSteps.ts`, new)
+### 1. Router package: typed steps and shared errors
 
-A leaf module: it imports `@mionjs/core`, `router/lib/dispatchError.ts`, `router/constants.ts` and types. Never
-`router/router.ts` (that file is the dynamic router). Router options reach it through a small holder it owns
-(`setStepOptions`, called by `initRouter`, `router/router.ts:247-259`).
+Three new files. None imports `router/router.ts` (that file is the dynamic router). None holds a loose type.
 
-| Helper | Does | Replaces |
+**`router/lib/chainErrors.ts`**, a leaf, used by BOTH routers. Every error the request steps build, as one
+function each, so no text or status is written twice:
+
+| Function | Error | Replaces |
 | --- | --- | --- |
-| `readBody<B>(ctx, empty: B, parse, parseArray, loose): B` | the whole body parse step. Never throws: records under `mionDeserializeRequest` and returns `empty` | `serializer.routes.ts:26-70` |
-| `looseMember<W>(src, ctx, id, cast): W \| undefined` | one member of an untyped body: own key, falsy is absent. Non-array: the "params must be an array" error. Failed cast: `typedParseError(id, err)`. Both are stored in `request.paramErrors` | part of `dispatch.ts:286-300` |
-| `typedParseError(id, err): TypedParseError` | builds the marked error from the caught `TypeError` | new |
-| `memberParams<W>(ctx, id, wire): W \| undefined` | throws the stored `paramErrors[id]`. Falsy: `undefined`. Non-array: the "params must be an array" error | `dispatch.ts:286-300` |
-| `decodeParams<W, T>(id, wire, decode): T` | calls `decode`, maps a throw to the "can not deserialize" or "nested too deep" error | `dispatch.ts:302-323`, `:328-339` |
-| `sanitize<T>(params, transform): T` | calls `transform`, a throw returns `params` | `dispatch.ts:254-265` |
-| `validateParams<T>(id, params, isType, typeErrors)` | throws `validation-error` | `dispatch.ts:341-361` |
-| `missingParams<T>(id, typeErrors)` | the `validation-error` for an absent member with required params (today `validate([])`) | `dispatch.ts:292`, `:341-361` |
-| `readHeaders(ctx, names)` and `validateHeaders<T>(id, subset, isType, typeErrors)` | the header map and its check | `dispatch.ts:228-234`, `:363-375` |
-| `applyResult(ctx, id, hasReturnData, headersReturn, result: unknown): boolean` | the result rules. True when the value was stored in the body | `dispatch.ts:173-205` |
-| `encodeReturn<T, W>(ctx, id, value: T \| undefined, encode, isType)` | encode one stored value, skip an undeclared `RpcError`, record a failing encode | `serializer.routes.ts:111-128`, `:143-161` |
-| `finishBody(ctx)` | content type, `@thrownErrors` and its encode | `serializer.routes.ts:106`, `:130-140` |
-| `throwNotFound(ctx, chainId)` | records the thrower's error under the chain id | `errors.routes.ts:42-57` |
-| `rawOptions()` | the router options a raw handler gets as 4th argument | `dispatch.ts:218` |
+| `paramsNotArray(id)` | `serialization-error`, "params must be an array" | `dispatch.ts:293-299` |
+| `cannotDeserialize(id, detail)` | `serialization-error`, "can not deserialize" | `dispatch.ts:311-320` |
+| `nestingTooDeep(id, err)` | `request-nesting-too-deep` | `dispatch.ts:328-339` |
+| `validationFailed(id, typeErrors)` | `validation-error` | `dispatch.ts:350-358`, `:365-373` |
+| `invalidJsonBody(err)` | `parsing-json-request-error` | `serializer.routes.ts:37-45` |
+| `invalidRequestBody()` | `invalid-request-body` | `serializer.routes.ts:59-64` |
+| `payloadTooLarge()` | `request-payload-too-large` | `serializer.routes.ts:91-95` |
+| `prepareFailed(id, err)` | `prepare-for-json-response-error` | `serializer.routes.ts:143-153` |
+| `typedParseError(id, err)` | `typed-parse-error` | new |
 
-- `recordUndeclaredError`, `markResponseFailed`, `endChain` stay where they are (`router/lib/dispatchError.ts`),
-  already a leaf.
-- **The dynamic router is rewritten on top of the same helpers.** `runRouteOrMiddleware`, `runHeadersMiddleware`,
-  `applyResult` (`dispatch.ts`) and `deserializeRequestBody`, `prepareBodyForJson` (`serializer.routes.ts`) call
-  them. No error text or status is written twice. This is a refactor with no behaviour change: the existing router
-  suites are the gate.
-- `readBody` details:
-  - order as today: `readsBody` / stopped check, `?data=` read, size check, body type switch.
-  - string body: first non-space char `[` picks `parseArray`, else `parse`. Inside one `try`.
-  - after a typed parse that did not throw: `parsed === null || typeof parsed !== 'object'` is still checked
-    (finding F4).
-  - the typed parse threw: `JSON.parse(raw)` again, untyped. That throw is the `parsing-json-request-error`.
-    A non-object is `invalid-request-body`. An object goes to `loose`.
-  - an already parsed object body (`SerializerModes.json`, used by `dispatchRoute` callers and the gcloud
-    adapter) goes straight to `loose`. An array one is wrapped first.
-  - then `request.body = parsed` and `releaseRawBody`.
-- **The typed parse error (the marker).**
-  - New type in `packages/core/src/errors.ts`, beside `ValidationError` (`:16-21`):
+The dynamic router calls them at the places listed. That is the whole change to the dynamic router here: a
+refactor with no behaviour change, gated by the existing router suites. Its own untyped steps stay where they
+are: it parses once untyped and keeps one body record, which is right for a JS engine and wrong for scriptc.
+Why not one set of step functions for both routers: the steps differ exactly where the types differ (typed parse
+per route against one untyped parse, a typed result against `any`, a typed record against one shared record). The
+parity corpus and the fuzz lane (Tests) are what keeps the two from drifting.
+
+**`router/static/types.static.ts`**: the strict types the steps and the generated files name. Only what they
+touch: `CallContext`, `MionRequest`, `MionResponse`, `RawHandle`, `ErrorWire`, `ThrownErrorsWire`. The work that
+builds the native entry of the router extends this same file with the rest (definitions, options, the headers
+class). Until then the headers field uses the type the main entry has.
+
+**`router/static/chainSteps.ts`**: the typed steps the generated files call.
+
+| Helper | Does |
+| --- | --- |
+| `readBody<B>(ctx, routeId, empty: B, parse, parseArray, split): B` | the whole body parse step. Never throws: records under `mionDeserializeRequest` and returns `empty` |
+| `splitMember<W>(ctx, id, raw, pick, why): W \| undefined` | one member of a body the whole typed parse refused. Stores a `typed-parse-error` for the member and returns `undefined` |
+| `memberParams<W>(ctx, id, wire: W \| undefined): W \| undefined` | throws the stored error of this member. Falsy: `undefined`. Non-array: `paramsNotArray` |
+| `absentParams<T>(id, none: () => T, typeErrors): RpcError` | the error for a member with required params that the body does not hold |
+| `decodeParams<W, T>(id, wire: W, decode: (w: W) => T): T` | calls `decode`. A `TypeError` becomes `typedParseError`, a `RangeError` `nestingTooDeep`, anything else `cannotDeserialize` |
+| `sanitize<T>(params: T, transform: (v: T) => T): T` | calls `transform`, a throw returns `params` |
+| `validateParams<T>(id, params: T, isType, typeErrors): void` | throws `validationFailed` |
+| `readHeaders(ctx, names: string[]): Record<string, string>` | the declared header names that have a non-empty value |
+| `headersFault<T>(id, headers, parse, typeErrors): RpcError` | the error for a missing required header |
+| `headersSubset<Required, Optional>(headers: Record<string, string>): HeadersSubset<Required, Optional>` | the object a headers handler gets. One name in both entries: the main entry builds it like `trustedHeadersSubset` (`packages/core/src/headers.ts:39-43`), the native entry with its own class |
+| `writeHeaders(ctx, headers: Record<string, string>): void` | a returned `HeadersSubset` written as response headers, own keys only |
+| `markReturnedError(ctx, err: RpcError): void` | a returned declared error that is fatal ends the chain and keeps its slot (status 400 by default) |
+| `encodeReturn<T, W>(ctx, id, value: T \| undefined, encode: (v: T) => W): W \| undefined` | encodes one result. A throw is recorded with `prepareFailed` |
+| `thrownErrorsWire(ctx): ThrownErrorsWire \| undefined` | the `@thrownErrors` record as typed wire objects |
+| `finishResponse(ctx, text: string): void` | content type and the finished body text |
+| `throwNotFound(ctx, chainId)` | records the not-found error under the chain id |
+| `nonError(): Error` | the one place a thrown non-error becomes an `Error` |
+| `rawOptions()` | the router options a raw handler gets as 4th argument |
+
+- Function parameter types are written out exactly as the static functions declare them (finding F8):
+  `isType: (v: T) => boolean`, `typeErrors: (v: T, pth?: RTValidationErrorPathSegment[], er?:
+  RTValidationError[]) => RTValidationError[]`.
+- `request.paramErrors` is a `Map<string, RpcError>` (finding F9), set to `undefined` in `createContextFromChain`
+  (keeps one object shape). Only `readBody` and `splitMember` write it.
+
+**`readBody`**, in order:
+
+1. `!ctx.readsBody` or `response.stopped`: return `empty`.
+2. No raw body: try `?data=` with `decodeQueryBody` (`router/lib/queryBody.ts:9-18`). Still none: `empty`.
+3. Size check: `payloadTooLarge`.
+4. Look at the first non-space character of the text (finding F4: the same answer under Node and natively):
+   - `[`: the route's own params. `parseArray(raw)` in a `try`. A `SyntaxError` is `invalidJsonBody`. Any other
+     throw is the typed parse refusing the layout: store `typedParseError(routeId, err)` for the route, return
+     `empty`.
+   - `{`: `parse(raw)` in a `try`. A `SyntaxError` is `invalidJsonBody`. Any other throw: `split(raw, ctx)`,
+     which parses each member alone (finding F5) and so finds which member is wrong.
+   - anything else: the body is not an object. Parse it once as `number | string | boolean | null`: a throw is
+     `invalidJsonBody`, no throw is `invalidRequestBody`.
+5. `releaseRawBody`: `request.rawBody = ''`.
+
+- No untyped parse, no second copy of the body. `request.body` stays empty in a static build.
+- An already parsed object body (`SerializerModes.json`, used by `dispatchRoute` callers and one adapter) is
+  turned into text with `JSON.stringify` at the seam (step 2), then takes the same road. It costs one stringify
+  and exists only under Node: a native adapter hands over text.
+
+**The typed parse error (the marker).**
+
+- New type in `packages/core/src/errors.ts`, beside `ValidationError` (`:16-21`):
 
 ```ts
 export interface TypedParseErrorData {
   /** The native parser's own message: one path, its wording. Example: `expected number at $[0].id, got string` */
   parseError: string;
 }
-/** Raised only by a native build: the typed JSON parse refused the layout of a member's params before any validator ran. */
+/** Raised by a native build: the typed JSON parse refused the layout of a member's params or headers before any validator ran. */
 export type TypedParseError = RpcError<'typed-parse-error', TypedParseErrorData>;
 ```
 
-  - The marker is the error `type`, `'typed-parse-error'`. It is what the client already switches on
-    (`packages/rpc-client/src/dispatch.ts:285`), it is what the `x-rpc-error` header carries
-    (`router/lib/dispatchError.ts:39-48`), and it follows the names of its neighbours (`validation-error`,
-    `serialization-error`, `parsing-json-request-error`). No new field on `RpcError`.
-  - Exact shape, status 422 like validation (the prototype used `serialization-error` here; the marker replaces
-    it):
+- The marker is the error `type`, `'typed-parse-error'`. It is what the client already switches on
+  (`packages/rpc-client/src/dispatch.ts:285`), it is what the `x-rpc-error` header carries
+  (`router/lib/dispatchError.ts:39-48`), and it follows the names of its neighbours (`validation-error`,
+  `serialization-error`, `parsing-json-request-error`). No new field on `RpcError`.
+- Exact shape, status 422 like validation:
 
 ```ts
 new FatalError({
@@ -223,48 +350,76 @@ new FatalError({
 });
 ```
 
-  - Where the `TypeError` is caught, two places, both in shared helpers, never in generated code:
-    1. `readBody`: the `catch` around `parse(raw)` / `parseArray(raw)`. For a bare array body the member is the
-       route, so the error is built at once with the route id and stored in `request.paramErrors`. For an object
-       body the whole-body error does not name the member reliably, so the body is parsed again untyped and handed
-       to `loose`.
-    2. `looseMember`: the `catch` around `cast(v)` (the generated `v as WP_<id>`, a checked conversion natively).
-       This is the `TypeError` that is reported. Its path starts at the member's params (`$[0].id`), not at the
-       body.
-  - The error is stored, not thrown: `memberParams` throws it at the member's turn, so members before it still
-    run and it lands in `@thrownErrors` under the member id, exactly where a validation error lands today.
-  - Why the parser's message may go on the wire, when the JS engine's may not (`serializer.routes.ts:38`): scriptc
-    names a path and two kinds, never the value. A test pins that with a secret-looking value in the body.
-  - **Under Node** the typed parse and the cast check nothing, so this error is never built. The same body is
-    decoded and then refused by the validators: `validation-error` with the full `typeErrors` list, byte-identical
-    to the dynamic router.
-  - Client (`packages/rpc-client`):
-    - `src/middlewares/fetchMetadata.ts:33-39` `failedOnWire`: add `'typed-parse-error'` to the list (it means the
-      same thing there: the server could not read what the client wrote).
-    - `src/dispatch.ts:278-286`: no change. Only `validation-error` goes into the typed response slot; the new
-      type takes the `setThrownError` branch like `serialization-error` does.
-    - the client error union that lists `ValidationError` gets `TypedParseError` beside it, so `error.type ===
-      'typed-parse-error'` narrows and `errorData.parseError` is typed.
-- Every helper takes typed function parameters, never `any`. All of them compiled statically in the prototype
-  except `applyResult` (its `unknown` input) and the loose path.
+- Where the `TypeError` is caught. Always in a step, never in generated code:
+  1. `readBody`, bare array body: built at once with the route id.
+  2. `splitMember`: `pick(raw)` parses `{<id>?: WP}` and returns the member. When it throws, `why(raw)` parses
+     `{<id>: WP}` only to get the exact path (finding F7), and its error is the one reported. Path example:
+     `expected number at $.users/update[0].id, got string`.
+  3. `decodeParams`: a restore function ends a payload that does not fit its union index, or a slot of the wrong
+     kind, in `x as never`. Natively that is a `TypeError`.
+  4. `absentParams`: `none()` is `JSON.parse('[]') as <params type>`. Natively that throws for a list with a
+     required slot, and the answer is `typed-parse-error`. Under Node it returns `[]`, and the answer is
+     `validationFailed(id, typeErrors([]))`, exactly what the dynamic router does with its empty list
+     (`dispatch.ts:285-292`).
+  5. `headersFault`: `parse(JSON.stringify({headers}))` as the member's headers type. Natively it throws for a
+     missing required header. Under Node it returns the object, and the answer is `validationFailed` with the
+     validator's own list.
+- The error is stored, not thrown, in cases 1 and 2: `memberParams` throws it at the member's turn, so members
+  before it still run and it lands in `@thrownErrors` under the member id, exactly where a validation error lands
+  today.
+- Why the parser's message may go on the wire, when the JS engine's may not (`serializer.routes.ts:38`): scriptc
+  names a path and two kinds, never the value. A test pins that with a secret-looking value in the body.
+- **Under Node** the typed parse checks nothing, so cases 1, 2, 4 and 5 never build this error: the same body is
+  decoded and then refused by the validators with the full `typeErrors` list, byte-identical to the dynamic
+  router. Case 3 can happen under Node too: see the listed differences in step 8.
+- Client (`packages/rpc-client`):
+  - `src/middlewares/fetchMetadata.ts:33-39` `failedOnWire`: add `'typed-parse-error'` to the list (it means the
+    same thing there: the server could not read what the client wrote).
+  - `src/dispatch.ts:278-286`: no change. Only `validation-error` goes into the typed response slot; the new
+    type takes the `setThrownError` branch like `serialization-error` does.
+  - the client error union that lists `ValidationError` gets `TypedParseError` beside it, so `error.type ===
+    'typed-parse-error'` narrows and `errorData.parseError` is typed.
+
+**Errors: one typed path from a throw to the response.**
+
+1. Every generated caller ends in `catch (e) {recordUndeclaredError(ctx, '<id>', e instanceof Error ? e :
+   nonError())}`. The binding has no annotation (TypeScript allows only a loose one there) and is narrowed in the
+   same expression (exception X1, 0 dynamic statements).
+2. `recordUndeclaredError(ctx, key, err: Error)`, typed form in new `router/static/dispatchError.static.ts`: an
+   `RpcError` is kept, a plain `Error` becomes the `unknown-error` `FatalError` of
+   `router/lib/dispatchError.ts:70-83`. Then the same marks: fatal, header, status, `stopped`, and the error
+   stored under the key in `request.thrownErrors`, typed `Record<string, RpcError<string, ErrorData>>`.
+   The main entry keeps its own file; both export the same name, so generated code imports one name.
+3. `thrownErrorsWire(ctx)` copies each stored error into an `ErrorWire` object: `type`, `publicMessage`, `id`
+   and `errorData` when set. Exactly the fields the dynamic router's encoder writes for an `RpcError`
+   (`packages/core/src/errors.ts:88-103`, enumerable members only). A parity case pins it.
+4. The runner puts that record under `@thrownErrors` in its response record and stringifies it (step 4).
+
+- `errorData` needs ONE declared type on the static path. It must hold what mion itself writes there:
+  `typeErrors: RTValidationError[]`, `parseError: string`, `deserializeError: string`, `methodId: string`. The
+  static error class belongs to the work that builds the native entry; this is a requirement on its `ErrorData`
+  type. The prototype used one interface with those four optional members.
+- No step takes or returns a loose type. Proven together in `srouter/proto2`.
 
 ### 2. Router package: the static seam (`router/static/staticRouter.ts`, new)
 
 ```ts
-export type StaticRun = (chainId: string, ctx: CallContext, rawRequest: unknown, rawResponse: unknown) =>
+export type StaticRun = (chainId: string, ctx: CallContext, rawRequest: RawHandle, rawResponse: RawHandle) =>
   MionResponse | Promise<MionResponse>;
 export interface StaticChain {
   id: string;                        // route id, or 'mion@notFound' / 'mion@batchNotFound'
-  path: string | undefined;          // undefined on not-found chains
+  path: string | undefined;          // undefined: not-found chains, and a path only the runtime options give
   readsBody: boolean;
   declaredBodySize: number | undefined;
-  members: readonly string[];        // chain member ids, in order: for tools and tests
+  members: string[];                 // chain member ids, in order: for tools and tests
 }
-export interface StaticRouter {buildVersion: string | undefined; run: StaticRun; chains: readonly StaticChain[]}
+export interface StaticRouter {buildVersion: string | undefined; run: StaticRun; chains: StaticChain[]}
 export function setStaticRouter(table: StaticRouter): void;
 export function getStaticRouter(): StaticRouter | undefined;
 ```
 
+- `RawHandle` is an empty exported class. A native adapter wraps its request and response in subclasses of it.
+  The type of the two raw arguments is never loose.
 - `setStaticRouter` is called by the generated calls file at module load. The build appends an import of that file
   to the module that calls `initRoutes` (step 5), and ES modules run imports first, so the table is there before
   `initRoutes` runs. A second call throws. `resetRouter` (`router/router.ts:178-203`) clears it.
@@ -272,24 +427,32 @@ export function getStaticRouter(): StaticRouter | undefined;
   `registerStaticChains(table)` in place of `registerRoutes(routes)`:
   - no reflection, no `RemoteMethod`, no `routesById` / `middlewaresById` entries;
   - one `MethodsExecutionChain` per table row in `flatRouter` / `notFoundChains` (`router.ts:85-89`), with
-    `methods: []`, `routeIndex: -1`, `path`, `declaredBodySize`, `readsBody`, `maxBodySize` and the new field
-    `id`. `applyMaxBodySizeCap` (`router.ts:733-743`) must skip the `methods[routeIndex]` write when `methods` is
+    `methods: []`, `routeIndex: -1`, `declaredBodySize`, `readsBody`, `maxBodySize` and the new field `id`.
+    `path` is the row's, or `getRoutePath` over the id when the row has none (`router.ts:434`).
+    `applyMaxBodySizeCap` (`router.ts:733-743`) must skip the `methods[routeIndex]` write when `methods` is
     empty; `refreshChainBodyLimits` works as it is;
   - the table's `buildVersion` must equal the injected one, else throw "static router is from another build".
 - No table and no injected functions: today's `MissingRtFnsError`, with one more sentence naming the `static`
   emit mode.
 - `types/remoteMethods.ts:85-101`: `MethodsExecutionChain` gets `id?: string`. Set for dynamic chains too
   (`router.ts:450`, `:485`).
-- `dispatchMaybeSync` (`dispatch.ts:58-66`): first line `const table = getStaticRouter(); if (table) return
-  table.run(context.executionChain.id!, context, rawRequest, rawResponse);`. `dispatchRoute`,
-  `dispatchWithContext`, `dispatchPlatformError`, `resolveExecutionChain` and `createContextFromChain`
-  (`router/callContext.ts:26-76`) work unchanged, so every platform adapter keeps its contract.
-- `types/context.ts:49-58`: `MionRequest` gets `readonly paramErrors?: Readonly<Record<string, RpcError<string>>>`,
-  set to `undefined` in `createContextFromChain` (keeps one object shape). Only the loose path writes it.
-- `index.ts` exports both new files.
-- What a static process does not have, and how it fails: `getRouteExecutable`, `getMiddlewareExecutable`,
-  `getAnyExecutable` return `undefined`; `context.executionChain.methods` is empty. Nothing in the static path
-  reads them. Members that need them are refused at build time (step 8).
+- `dispatchMaybeSync` (`dispatch.ts:58-66`), in the main entry: when a table is set, turn an object body into
+  text, then `return table.run(context.executionChain.id!, context, rawRequest, rawResponse)`. This is the one
+  line where the main entry's loose context and raw values meet the strict `StaticRun` type. It is a file of the
+  main entry, which the native build never loads (its entry has its own `dispatchMaybeSync`, the table call
+  only). `dispatchRoute`, `dispatchWithContext`, `dispatchPlatformError`, `resolveExecutionChain` and
+  `createContextFromChain` (`router/callContext.ts:26-76`) work unchanged, so every platform adapter keeps its
+  contract.
+- **The response text.** `MionResponse` gets `rawBody?: string` (`router/types/context.ts:67-81`): the finished
+  JSON text, set by `finishResponse`. New exported `responseText(response): string`: `response.rawBody` when set,
+  else `JSON.stringify(response.body)`. Every adapter writes `responseText(mionResp)` where it stringifies today
+  (`packages/platform-node/src/mionHttp.ts:261`, `platform-uws/src/uwsHttp.ts:311`,
+  `platform-gcloud/src/googleCF.ts:133`, `platform-aws/src/awsLambda.ts:111`, and the fetch-style ones). A
+  dynamic build never sets `rawBody`, so its bytes do not change.
+- `index.ts` exports the new files.
+- What a static process does not have, and how it reads: `getRouteExecutable`, `getMiddlewareExecutable`,
+  `getAnyExecutable` return `undefined`; `context.executionChain.methods`, `request.body` and `response.body` are
+  empty. Nothing in the static path reads them. Members that need them are refused at build time (step 8).
 
 ### 3. The body parser file
 
@@ -297,51 +460,70 @@ For the bench app (`container/mion-bench/apps/mion/routes.ts:17-25`, real ids fr
 
 ```ts [.mion/router/bodies.generated.ts]
 // GENERATED by mion (the static router). Do not edit.
-import {looseMember, type CallContext} from '@mionjs/router';
+import {splitMember, type CallContext} from '@mionjs/router';
 import type {WP_aurv6FF} from '../types/w/aurv6FF.ts';
 import type {WP_gDszA6N} from '../types/w/gDszA6N.ts';
 import type {WP_l2PMUTp} from '../types/w/l2PMUTp.ts';
-function cast_aurv6FF(v: unknown): WP_aurv6FF {return v as WP_aurv6FF}
-function cast_gDszA6N(v: unknown): WP_gDszA6N {return v as WP_gDszA6N}
-function cast_l2PMUTp(v: unknown): WP_l2PMUTp {return v as WP_l2PMUTp}
+/** hello */
+function pick0(raw: string): WP_l2PMUTp | undefined {return (JSON.parse(raw) as {hello?: WP_l2PMUTp}).hello}
+function why0(raw: string): WP_l2PMUTp {return (JSON.parse(raw) as {hello: WP_l2PMUTp}).hello}
+/** updateSimpleUser */
+function pick1(raw: string): WP_gDszA6N | undefined {
+  return (JSON.parse(raw) as {updateSimpleUser?: WP_gDszA6N}).updateSimpleUser;
+}
+function why1(raw: string): WP_gDszA6N {return (JSON.parse(raw) as {updateSimpleUser: WP_gDszA6N}).updateSimpleUser}
+/** updateUser */
+function pick2(raw: string): WP_aurv6FF | undefined {return (JSON.parse(raw) as {updateUser?: WP_aurv6FF}).updateUser}
+function why2(raw: string): WP_aurv6FF {return (JSON.parse(raw) as {updateUser: WP_aurv6FF}).updateUser}
+
 /** hello */
 export type Body0 = {hello?: WP_l2PMUTp};
 export const empty0: Body0 = {};
 export function parse0(raw: string): Body0 {return JSON.parse(raw) as Body0}
 export function parseArray0(raw: string): Body0 {return {hello: JSON.parse(raw) as WP_l2PMUTp}}
-export function loose0(src: Record<string, unknown>, ctx: CallContext): Body0 {
-  return {hello: looseMember(src, ctx, 'hello', cast_l2PMUTp)};
+export function split0(raw: string, ctx: CallContext): Body0 {
+  const b: Body0 = {};
+  const m0 = splitMember(ctx, 'hello', raw, pick0, why0); if (m0 !== undefined) b.hello = m0;
+  return b;
 }
 /** updateSimpleUser */
 export type Body1 = {updateSimpleUser?: WP_gDszA6N};
 export const empty1: Body1 = {};
 export function parse1(raw: string): Body1 {return JSON.parse(raw) as Body1}
 export function parseArray1(raw: string): Body1 {return {updateSimpleUser: JSON.parse(raw) as WP_gDszA6N}}
-export function loose1(src: Record<string, unknown>, ctx: CallContext): Body1 {
-  return {updateSimpleUser: looseMember(src, ctx, 'updateSimpleUser', cast_gDszA6N)};
+export function split1(raw: string, ctx: CallContext): Body1 {
+  const b: Body1 = {};
+  const m1 = splitMember(ctx, 'updateSimpleUser', raw, pick1, why1); if (m1 !== undefined) b.updateSimpleUser = m1;
+  return b;
 }
 /** updateUser */
 export type Body2 = {updateUser?: WP_aurv6FF};
-// … same four lines
+// … same five lines
 ```
 
 Rules:
 
-- Routes are numbered in sorted id order. The id is in the doc comment.
+- Routes are numbered in sorted id order, members too. The id is in the doc comment.
 - A body type has one **optional** key per chain member that has a params type id, a member with `[]` params
-  included (a client may send `hello: []`, and sending `hello: [1]` must still fail validation). Raw members and
-  mion's two internal members have no key. Key order is chain order. Keys are quoted when not a safe identifier
+  included (a client may send `hello: []`, and sending `hello: [1]` must still fail). Raw members and mion's two
+  internal members have no key. Key order is chain order. Keys are quoted when not a safe identifier
   (`'orders/save'`).
-- The value is always the **parse form** `WP_<paramsId>`. The exact form `W_` is never a parse target: narrowing a
-  parsed exact envelope aborts the process natively.
-- One `cast_<paramsId>` per distinct params id, shared by routes.
+- The value is always the **parse form** `WP_<paramsId>`, fully typed. The exact form `W_` is never a parse
+  target: narrowing a parsed exact envelope aborts the process natively.
+- One `pick<N>` / `why<N>` pair per member, shared by every route whose chain holds it.
 - `parseArray<N>` is the bare array body: the route's own params.
-- For the harder example (step 4) the body type is:
+- `split<N>` builds the body member by member and sets a key only when the member is there (the tree passes
+  `exactOptionalPropertyTypes`).
+- The only `as` in the file is on a `JSON.parse` call (exception E1). No function takes or returns a loose type.
+- For the harder example (step 4) the body types are:
 
 ```ts
 /** orders/save */
 export type Body1 = {auth?: WP_p0; 'orders/tenant'?: WP_p2; 'orders/save'?: WP_p3};
-// WP_p3 is unknown[]: the params tuple has an optional and a rest slot
+// WP_p3 = (WP_Order | string | null)[]      params (order, note?, ...tags): a rest slot, so one merged array
+/** users/find */
+export type Body2 = {auth?: WP_p0; 'users/find'?: WP_p4};
+// WP_p4 = [string] | [string, number | null] params (name, limit?): a union of fixed length tuples
 ```
 
 ### 4. The calling file
@@ -350,27 +532,31 @@ Bench app, complete:
 
 ```ts [.mion/router/calls.generated.ts]
 // GENERATED by mion (the static router). Do not edit.
-import {applyResult, decodeParams, encodeReturn, finishBody, memberParams, missingParams, readBody,
-  recordUndeclaredError, setStaticRouter, throwNotFound, validateParams} from '@mionjs/router';
-import type {CallContext, MionResponse} from '@mionjs/router';
+import {absentParams, decodeParams, encodeReturn, finishResponse, memberParams, nonError, readBody,
+  recordUndeclaredError, setStaticRouter, throwNotFound, thrownErrorsWire, validateParams} from '@mionjs/router';
+import type {CallContext, MionResponse, RawHandle, ThrownErrorsWire} from '@mionjs/router';
 import type {__MionStaticRoutes} from '../../src/routes.ts';
-import {empty0, empty1, empty2, loose0, loose1, loose2, parse0, parse1, parse2,
-  parseArray0, parseArray1, parseArray2} from './bodies.generated.ts';
+import {empty0, empty1, empty2, parse0, parse1, parse2, parseArray0, parseArray1, parseArray2,
+  split0, split1, split2} from './bodies.generated.ts';
+import {__rt_A0Qb_NOZsBJO} from '../types/A0Qb_NOZsBJO.ts';   // prepareForJson {hello: string}
 import {__rt_A0Qb_VUghorP} from '../types/A0Qb_VUghorP.ts';   // prepareForJson SimpleUser
 import {__rt_A0Qb_enCjLh7} from '../types/A0Qb_enCjLh7.ts';   // prepareForJson User
 import {__rt_Ky89_aurv6FF} from '../types/Ky89_aurv6FF.ts';   // restoreFromJson [user: User]
 import {__rt_Ky89_gDszA6N} from '../types/Ky89_gDszA6N.ts';   // restoreFromJson [user: SimpleUser]
-import {OBOg_aurv6FF} from '../types/OBOg_aurv6FF.ts';        // validationErrors core
-import {OBOg_gDszA6N} from '../types/OBOg_gDszA6N.ts';
-import {OBOg_l2PMUTp} from '../types/OBOg_l2PMUTp.ts';
-import {Xhuv_VUghorP} from '../types/Xhuv_VUghorP.ts';        // validate core (return side)
-import {Xhuv_aurv6FF} from '../types/Xhuv_aurv6FF.ts';        // validate core
-import {Xhuv_enCjLh7} from '../types/Xhuv_enCjLh7.ts';
-import {Xhuv_gDszA6N} from '../types/Xhuv_gDszA6N.ts';
-import {Xhuv_l2PMUTp} from '../types/Xhuv_l2PMUTp.ts';
+import {__rt_OBOg_aurv6FF} from '../types/OBOg_aurv6FF.ts';   // validationErrors
+import {__rt_OBOg_gDszA6N} from '../types/OBOg_gDszA6N.ts';
+import {__rt_OBOg_l2PMUTp} from '../types/OBOg_l2PMUTp.ts';
+import {__rt_Xhuv_aurv6FF} from '../types/Xhuv_aurv6FF.ts';   // validate
+import {__rt_Xhuv_gDszA6N} from '../types/Xhuv_gDszA6N.ts';
+import {__rt_Xhuv_l2PMUTp} from '../types/Xhuv_l2PMUTp.ts';
 import type {T_NOZsBJO} from '../types/t/NOZsBJO.ts';
 import type {T_VUghorP} from '../types/t/VUghorP.ts';
+import type {T_aurv6FF} from '../types/t/aurv6FF.ts';
 import type {T_enCjLh7} from '../types/t/enCjLh7.ts';
+import type {T_gDszA6N} from '../types/t/gDszA6N.ts';
+import type {W_NOZsBJO} from '../types/w/NOZsBJO.ts';
+import type {W_VUghorP} from '../types/w/VUghorP.ts';
+import type {W_enCjLh7} from '../types/w/enCjLh7.ts';
 import type {WP_aurv6FF} from '../types/w/aurv6FF.ts';
 import type {WP_gDszA6N} from '../types/w/gDszA6N.ts';
 import type {WP_l2PMUTp} from '../types/w/l2PMUTp.ts';
@@ -378,48 +564,57 @@ import type {WP_l2PMUTp} from '../types/w/l2PMUTp.ts';
 let routes: __MionStaticRoutes;
 export function bindStaticRouter(r: __MionStaticRoutes): void {routes = r}
 
+function none1(): T_gDszA6N {return JSON.parse('[]') as T_gDszA6N}
+function none2(): T_aurv6FF {return JSON.parse('[]') as T_aurv6FF}
+
 /** hello */
 function m0(ctx: CallContext, wire: WP_l2PMUTp | undefined): T_NOZsBJO | undefined {
   try {
     const w = memberParams(ctx, 'hello', wire);
-    if (w !== undefined) validateParams('hello', w, Xhuv_l2PMUTp, OBOg_l2PMUTp);
-    const r = routes.hello.handler();
-    return applyResult(ctx, 'hello', true, false, r) ? r : undefined;
-  } catch (err) {recordUndeclaredError(ctx, 'hello', err); return undefined}
+    if (w !== undefined) validateParams('hello', w, __rt_Xhuv_l2PMUTp, __rt_OBOg_l2PMUTp);
+    return routes.hello.handler();
+  } catch (e) {recordUndeclaredError(ctx, 'hello', e instanceof Error ? e : nonError()); return undefined}
 }
 /** updateSimpleUser */
 function m1(ctx: CallContext, wire: WP_gDszA6N | undefined): T_VUghorP | undefined {
   try {
     const w = memberParams(ctx, 'updateSimpleUser', wire);
-    if (w === undefined) throw missingParams('updateSimpleUser', OBOg_gDszA6N);
+    if (w === undefined) throw absentParams('updateSimpleUser', none1, __rt_OBOg_gDszA6N);
     const p = decodeParams('updateSimpleUser', w, __rt_Ky89_gDszA6N);
-    validateParams('updateSimpleUser', p, Xhuv_gDszA6N, OBOg_gDszA6N);
-    const r = routes.updateSimpleUser.handler(ctx, p[0]);
-    return applyResult(ctx, 'updateSimpleUser', true, false, r) ? r : undefined;
-  } catch (err) {recordUndeclaredError(ctx, 'updateSimpleUser', err); return undefined}
+    validateParams('updateSimpleUser', p, __rt_Xhuv_gDszA6N, __rt_OBOg_gDszA6N);
+    return routes.updateSimpleUser.handler(ctx, p[0]);
+  } catch (e) {recordUndeclaredError(ctx, 'updateSimpleUser', e instanceof Error ? e : nonError()); return undefined}
 }
 /** updateUser */
 function m2(ctx: CallContext, wire: WP_aurv6FF | undefined): T_enCjLh7 | undefined {
-  // same shape as m1 with aurv6FF / enCjLh7 and routes.updateUser.handler(ctx, p[0])
+  // same shape as m1 with aurv6FF / enCjLh7, none2 and routes.updateUser.handler(ctx, p[0])
 }
+
+type Res0 = {hello?: W_NOZsBJO; '@thrownErrors'?: ThrownErrorsWire};
+type Res1 = {updateSimpleUser?: W_VUghorP; '@thrownErrors'?: ThrownErrorsWire};
+type Res2 = {updateUser?: W_enCjLh7; '@thrownErrors'?: ThrownErrorsWire};
+type ResNone = {'@thrownErrors'?: ThrownErrorsWire};
 
 /** hello: mionDeserializeRequest, hello, mionSerializeResponse */
 function r0(ctx: CallContext): MionResponse {
   const res = ctx.response;
-  const b = readBody(ctx, empty0, parse0, parseArray0, loose0);
-  if (!res.stopped) m0(ctx, b.hello);
-  try {finishBody(ctx)} catch (err) {recordUndeclaredError(ctx, 'mionSerializeResponse', err)}
+  const b = readBody(ctx, 'hello', empty0, parse0, parseArray0, split0);
+  const v0 = res.stopped ? undefined : m0(ctx, b.hello);
+  const out: Res0 = {};
+  const e0 = encodeReturn(ctx, 'hello', v0, __rt_A0Qb_NOZsBJO); if (e0 !== undefined) out.hello = e0;
+  const te = thrownErrorsWire(ctx); if (te !== undefined) out['@thrownErrors'] = te;
+  finishResponse(ctx, JSON.stringify(out));
   return res;
 }
 /** updateSimpleUser: mionDeserializeRequest, updateSimpleUser, mionSerializeResponse */
 function r1(ctx: CallContext): MionResponse {
   const res = ctx.response;
-  const b = readBody(ctx, empty1, parse1, parseArray1, loose1);
+  const b = readBody(ctx, 'updateSimpleUser', empty1, parse1, parseArray1, split1);
   const v1 = res.stopped ? undefined : m1(ctx, b.updateSimpleUser);
-  try {
-    encodeReturn(ctx, 'updateSimpleUser', v1, __rt_A0Qb_VUghorP, Xhuv_VUghorP);
-    finishBody(ctx);
-  } catch (err) {recordUndeclaredError(ctx, 'mionSerializeResponse', err)}
+  const out: Res1 = {};
+  const e1 = encodeReturn(ctx, 'updateSimpleUser', v1, __rt_A0Qb_VUghorP); if (e1 !== undefined) out.updateSimpleUser = e1;
+  const te = thrownErrorsWire(ctx); if (te !== undefined) out['@thrownErrors'] = te;
+  finishResponse(ctx, JSON.stringify(out));
   return res;
 }
 /** updateUser: … */
@@ -427,11 +622,13 @@ function r2(ctx: CallContext): MionResponse { /* same shape as r1 */ }
 /** mion@notFound: mion@notFound, mionDeserializeRequest, mionSerializeResponse */
 function n0(ctx: CallContext): MionResponse {
   throwNotFound(ctx, 'mion@notFound');
-  try {finishBody(ctx)} catch (err) {recordUndeclaredError(ctx, 'mionSerializeResponse', err)}
+  const out: ResNone = {};
+  const te = thrownErrorsWire(ctx); if (te !== undefined) out['@thrownErrors'] = te;
+  finishResponse(ctx, JSON.stringify(out));
   return ctx.response;
 }
 
-export function runStaticChain(chainId: string, ctx: CallContext, rawRequest: unknown, rawResponse: unknown):
+export function runStaticChain(chainId: string, ctx: CallContext, rawRequest: RawHandle, rawResponse: RawHandle):
   MionResponse | Promise<MionResponse> {
   switch (chainId) {
     case 'hello': return r0(ctx);
@@ -452,132 +649,210 @@ Notes on the bench output:
 
 - The bench router has `alwaysAwait: false` (`routes.ts:15`) and no async member, so every runner is sync.
 - `hello` takes no context (`container/mion-bench/apps/mion/handlers.ts:13`): the call has no arguments. The
-  generator passes as many arguments as the handler declares.
-- `hello`'s return `{hello: string}` has a noop encoder, so `r0` has no `encodeReturn` line.
+  generator passes as many arguments as the handler declares (`handlerParams` of the chain data).
+- No bench chain holds a raw middleware, so no runner takes the raw handles.
 
-The harder example. Source (the prototype's routes, ids shortened to `p0`…`p3`):
+The harder example. Source (the strict prototype's routes, ids shortened to `p0`…`p4`, `r1`, `r4`, `hdr`):
 
 ```ts
 const routes = {
   auth: mion.headersMiddleware((ctx, h: HeadersSubset<'authorization'>): void => {…}),
+  users: {
+    find: mion.route((ctx, name: string, limit?: number): SimpleUser | RpcError<'user-not-found', {}> => {…}),
+  },
   orders: {
     tenant: mion.middleware((ctx, tenantId: string): void => {…}),
     save: mion.route(async (ctx, order: Order, note?: string, ...tags: string[]): Promise<void> => {…}),
-    log: mion.rawMiddleware((ctx): void => {…}, {alwaysRun: true}),
+    log: mion.rawMiddleware((ctx, req: TestRequest): void => {…}, {alwaysRun: true}),   // TestRequest extends RawHandle
   },
 };
 // interface Order {id: number; when: Date; alt: Date | number | string[]}
 ```
 
-Generated callers and runner (text that was built and run, helper argument lists as in step 1):
+The types the other pieces of work print for it:
 
 ```ts
+type WP_Order = {alt: [number, number | string | string[]]; id: number; when: string};  // merged envelope
+type WP_p3 = (WP_Order | string | null)[];              type TP_p3 = [T_Order, string | undefined, string[]];
+type WP_p4 = [string] | [string, number | null];        type TP_p4 = [string, number | undefined];
+type T_hdr = {headers: {authorization: string}};
+type W_r4 = [number, W_r1 | W_err];                     // SimpleUser | RpcError travels in an envelope
+```
+
+Generated callers and runners (the text of `srouter/proto2`, which passes the gate; function names there are the
+stand-in's):
+
+```ts
+const HEADERS_m0: string[] = ['authorization'];
+function parse_hdr(raw: string): T_hdr {return JSON.parse(raw) as T_hdr}
+function none2(): T_p2 {return JSON.parse('[]') as T_p2}
+function none3(): TP_p3 {return JSON.parse('[]') as TP_p3}
+function none5(): TP_p4 {return JSON.parse('[]') as TP_p4}
+type RawReq_m4 = Parameters<__MionStaticRoutes['orders']['log']['handler']>[1];
+
 /** auth (headers middleware) */
 function m0(ctx: CallContext, wire: WP_p0 | undefined): void {
   try {
     const w = memberParams(ctx, 'auth', wire);
-    const hs = readHeaders(ctx, HEADERS_m0) as HeadersSubset<'authorization'>;
-    validateHeaders('auth', hs, Xhuv_hdr, OBOg_hdr);
-    if (w !== undefined) validateParams('auth', w, Xhuv_p0, OBOg_p0);
-    applyResult(ctx, 'auth', false, false, routes.auth.handler(ctx, hs));
-  } catch (err) {recordUndeclaredError(ctx, 'auth', err)}
+    const hm = readHeaders(ctx, HEADERS_m0);
+    const h0 = hm['authorization'];
+    if (h0 === undefined) throw headersFault('auth', hm, parse_hdr, __rt_OBOg_hdr);
+    const hv: T_hdr = {headers: {authorization: h0}};
+    validateParams('auth', hv, __rt_Xhuv_hdr, __rt_OBOg_hdr);
+    if (w !== undefined) validateParams('auth', w, __rt_Xhuv_p0, __rt_OBOg_p0);
+    routes.auth.handler(ctx, headersSubset<'authorization'>(hm));
+  } catch (e) {recordUndeclaredError(ctx, 'auth', e instanceof Error ? e : nonError())}
 }
 /** orders/tenant */
 function m2(ctx: CallContext, wire: WP_p2 | undefined): void {
   try {
     const w = memberParams(ctx, 'orders/tenant', wire);
-    if (w === undefined) throw missingParams('orders/tenant', OBOg_p2);
+    if (w === undefined) throw absentParams('orders/tenant', none2, __rt_OBOg_p2);
     const p = decodeParams('orders/tenant', w, __rt_Ky89_p2);
-    validateParams('orders/tenant', p, Xhuv_p2, OBOg_p2);
-    applyResult(ctx, 'orders/tenant', false, false, routes.orders.tenant.handler(ctx, p[0]));
-  } catch (err) {recordUndeclaredError(ctx, 'orders/tenant', err)}
+    validateParams('orders/tenant', p, __rt_Xhuv_p2, __rt_OBOg_p2);
+    routes.orders.tenant.handler(ctx, p[0]);
+  } catch (e) {recordUndeclaredError(ctx, 'orders/tenant', e instanceof Error ? e : nonError())}
 }
-/** orders/save (async) */
+/** orders/save (async, optional then rest params) */
 async function m3(ctx: CallContext, wire: WP_p3 | undefined): Promise<void> {
   try {
     const w = memberParams(ctx, 'orders/save', wire);
-    if (w === undefined) throw missingParams('orders/save', OBOg_p3);
-    const p = decodeParams('orders/save', w, __rt_Ky89_p3);       // WP_p3 = unknown[], T_p3 = [order, note?, ...tags]
-    validateParams('orders/save', p, Xhuv_p3, OBOg_p3);
-    applyResult(ctx, 'orders/save', false, false,
-      await routes.orders.save.handler(ctx, p[0], p[1], ...(p.slice(2) as string[])));
-  } catch (err) {recordUndeclaredError(ctx, 'orders/save', err)}
+    if (w === undefined) throw absentParams('orders/save', none3, __rt_OBOg_p3);
+    const p = decodeParams('orders/save', w, __rt_Ky89_p3);       // (WP_Order | string | null)[] to TP_p3
+    validateParams('orders/save', p, __rt_Xhuv_p3, __rt_OBOg_p3);
+    await routes.orders.save.handler(ctx, p[0], p[1], ...p[2]);
+  } catch (e) {recordUndeclaredError(ctx, 'orders/save', e instanceof Error ? e : nonError())}
 }
 /** orders/log (raw, alwaysRun) */
-function m4(ctx: CallContext): void {
-  try {applyResult(ctx, 'orders/log', false, false, routes.orders.log.handler(ctx))}
-  catch (err) {recordUndeclaredError(ctx, 'orders/log', err)}
+function m4(ctx: CallContext, rawRequest: RawHandle): void {
+  try {routes.orders.log.handler(ctx, rawRequest as RawReq_m4)}
+  catch (e) {recordUndeclaredError(ctx, 'orders/log', e instanceof Error ? e : nonError())}
 }
+/** users/find (optional param, a declared error in the return type) */
+function m5(ctx: CallContext, wire: WP_p4 | undefined): T_r4 | undefined {
+  try {
+    const w = memberParams(ctx, 'users/find', wire);
+    if (w === undefined) throw absentParams('users/find', none5, __rt_OBOg_p4);
+    const p = decodeParams('users/find', w, __rt_Ky89_p4);        // [string] | [string, number | null] to TP_p4
+    validateParams('users/find', p, __rt_Xhuv_p4, __rt_OBOg_p4);
+    const r = routes.users.find.handler(ctx, p[0], p[1]);
+    if (r instanceof RpcError) markReturnedError(ctx, r);
+    return r;
+  } catch (e) {recordUndeclaredError(ctx, 'users/find', e instanceof Error ? e : nonError()); return undefined}
+}
+
+type Res1 = {'@thrownErrors'?: ThrownErrorsWire};
+type Res2 = {'users/find'?: W_r4; '@thrownErrors'?: ThrownErrorsWire};
 /** orders/save: mionDeserializeRequest, auth, orders/tenant, orders/save, orders/log, mionSerializeResponse */
-async function r1(ctx: CallContext): Promise<MionResponse> {
+async function r1(ctx: CallContext, rawRequest: RawHandle): Promise<MionResponse> {
   const res = ctx.response;
-  const b = readBody(ctx, empty1, parse1, parseArray1, loose1);
+  const b = readBody(ctx, 'orders/save', empty1, parse1, parseArray1, split1);
   if (!res.stopped) m0(ctx, b.auth);
   if (!res.stopped) m2(ctx, b['orders/tenant']);
   if (!res.stopped) await m3(ctx, b['orders/save']);
-  m4(ctx);                                                        // alwaysRun: no stopped check
-  try {finishBody(ctx)} catch (err) {recordUndeclaredError(ctx, 'mionSerializeResponse', err)}
+  m4(ctx, rawRequest);                                            // alwaysRun: no stopped check
+  const out: Res1 = {};
+  const te = thrownErrorsWire(ctx); if (te !== undefined) out['@thrownErrors'] = te;
+  finishResponse(ctx, JSON.stringify(out));
+  return res;
+}
+/** users/find: mionDeserializeRequest, auth, users/find, mionSerializeResponse */
+function r2(ctx: CallContext): MionResponse {
+  const res = ctx.response;
+  const b = readBody(ctx, 'users/find', empty2, parse2, parseArray2, split2);
+  if (!res.stopped) m0(ctx, b.auth);
+  const v5 = res.stopped ? undefined : m5(ctx, b['users/find']);
+  const out: Res2 = {};
+  const e5 = encodeReturn(ctx, 'users/find', v5, __rt_A0Qb_r4); if (e5 !== undefined) out['users/find'] = e5;
+  const te = thrownErrorsWire(ctx); if (te !== undefined) out['@thrownErrors'] = te;
+  finishResponse(ctx, JSON.stringify(out));
   return res;
 }
 ```
 
-The Date and the enveloped union need nothing here: `__rt_Ky89_p3` (restoreFromJson) turns the wire `Order` into
-the data `Order`, casting the union payload per index inside the function module.
+What needs nothing here:
+
+- The Date and the enveloped union: `__rt_Ky89_p3` (restoreFromJson) turns the wire `Order` into the data
+  `Order`. It narrows the union payload by index and kind inside the function module, with no cast.
+- The optional and rest params: restore returns the fixed length `TP_`, so the call is three plain reads.
+- The void return of `orders/save`: no result, no key in `Res1`.
 
 Generator rules:
 
 - **Members** are numbered in sorted id order, written once. A caller's params: `ctx`, then `wire` when the member
-  has a params id, then `rawRequest, rawResponse` for a raw member whose handler declares them.
-- **Steps of a typed member**, in this order, each only when the build says it applies:
+  has a params id, then `rawRequest: RawHandle`, `rawResponse: RawHandle` for a raw member whose handler
+  declares them. A runner takes the raw handles only when one of its members does.
+- **Steps of a typed member**, in this order:
   1. `memberParams`.
-  2. absent params: `paramsRequired > 0` gives `throw missingParams(…)`. Else the decode and validate lines sit
+  2. absent params: `paramsRequired > 0` gives `throw absentParams(…)`. Else the decode and validate lines sit
      under `if (w !== undefined)` and the call gets no params.
-  3. `decodeParams` with the member's restoreFromJson function. A noop restore is still called: the static emit
-     writes it as a typed identity, so `WP` becomes `T` with no cast.
-  4. `sanitize` when the member's resolved `sanitizeParams` is on and its formatTransform is not a noop.
-  5. headers member: `readHeaders`, `validateHeaders`.
-  6. `validateParams` with the **typed cores** of the validate pair (never the `unknown` boundaries: measured 23
-     times slower natively on typed data). Skipped when the validator is a noop.
-  7. the call, wrapped in `applyResult`. `await` when the member is async or the router has `alwaysAwait`.
-- **Arguments** come from the params tuple facts in the chain file (count, required count, rest flag):
+  3. `decodeParams` with the member's restoreFromJson function. A restore with nothing to do is still called:
+     the static emit writes it as a typed identity, so `WP` becomes `T` with no cast.
+  4. `sanitize` when the member's resolved `sanitizeParams` is on and its formatTransform is not the identity.
+  5. headers member: `readHeaders`; one `const h<i>` per REQUIRED name with the `headersFault` throw; the typed
+     object for the validator (required names in the literal, each optional name set under an `if`); the two
+     validator calls; the handler gets `headersSubset<…>(hm)`, built from the string record (findings F10 and
+     F16: the validator never gets the class instance, the class never gets the fixed-shape object).
+  6. `validateParams` with the validate and validationErrors functions.
+  7. the call. `await` when the member is async or the router has `alwaysAwait`.
+- **Arguments** come from the chain data (`handlerParams`, count, required count, rest flag) and the site row
+  (`fixedForm`):
 
-| Handler params | Call |
+| Handler params | Params type the functions use | Call |
+| --- | --- | --- |
+| none declared | `T_` (`[]`) | `h()` |
+| context only | `T_` (`[]`) | `h(ctx)` |
+| fixed | `T_` | `h(ctx, p[0], p[1])` |
+| trailing optional, no rest | `TP_`: every slot present, absent is `undefined` | `h(ctx, p[0], p[1])` |
+| a rest param | `TP_`: fixed slots, then ONE array | `h(ctx, p[0], ...p[1])`, `h(ctx, ...p[0])` |
+| optional then rest | `TP_` | `h(ctx, p[0], p[1], ...p[2])` |
+| headers member | as above | `h(ctx, headersSubset<…>(hm), …)` with the same rules after it |
+| raw member | none | `h(ctx)`, `h(ctx, rawRequest as RawReq_m<N>)`, `…, rawResponse as RawRes_m<N>)`, `…, rawOptions())`, by declared count |
+
+  - `RawReq_m<N>` is `Parameters<…['handler']>[1]` read off the routes type, so the generated file names no
+    platform type. The cast is base class to subclass: static (finding F11, and `m4` in the prototype).
+  - No `slice`, no cast of a param, no `unknown`.
+- **Result**, by the member's facts. There is no shared result step:
+
+| The member's return type | Generated |
 | --- | --- |
-| none declared | `h()` |
-| context only | `h(ctx)` |
-| fixed | `h(ctx, p[0], p[1])` |
-| trailing optional | `h(ctx, p[0], p[1])`: a missing slot reads `undefined` |
-| rest only | `h(ctx, ...p)` |
-| fixed then rest | `h(ctx, p[0], ...(p.slice(1) as <rest element type>[]))` |
-| optional then rest | `h(ctx, p[0], p[1], ...(p.slice(2) as <rest element type>[]))` |
-| headers member | `h(ctx, hs, …)` with the same rules after `hs` |
-| raw member | `h(ctx)`, `h(ctx, rawRequest)`, `h(ctx, rawRequest, rawResponse)` or `h(ctx, rawRequest, rawResponse, rawOptions())`, by declared count. `rawRequest as Parameters<typeof h>[1]` when the parameter is not `any` / `unknown` |
+| no return data, no error in it (`void`) | the bare call. Nothing is read |
+| no return data, but it may return an error (a raw member typed to return one) | `const r = h(…); if (r instanceof Error) recordUndeclaredError(ctx, id, r);` |
+| data | `return h(…);` The caller's return type is `T_<returnId> \| undefined` |
+| data with a declared error (`returnsError`) | `const r = h(…); if (r instanceof RpcError) markReturnedError(ctx, r); return r;` |
+| a `HeadersSubset` (`returnHeaderNames` not empty) | `writeHeaders(ctx, h(…).headers);` With data beside it: an `instanceof HeadersSubset` test first |
 
-  The rest element type is spelled with the type module of that slot's id.
-- **Which functions**: read from the static function emit's site list, by the route helper call of each member:
-  `validateUnionKeys` and `validationErrorsUnionKeys` (cores), `restoreFromJsonClone`, `formatTransform` for the
-  params slot; `prepareForJsonClone` and `validateUnionKeys` for the return slot; `validate` and
-  `validationErrors` for the headers slot. The family names are the `clone` row of `PARSE_MODES`
-  (`packages/core/src/constants.ts:81-87`). The router never rebuilds a name from a hash.
-- **Member result**: a member with return data returns `T_<returnId> | undefined` (the value when `applyResult`
-  stored it). The runner keeps it in a local and hands it to `encodeReturn`. So the encoder gets a typed value
-  and nothing is converted back from the body.
+  - A returned plain `Error` or an undeclared `RpcError` from a member whose type does not say so cannot happen
+    in a fully typed program. The dynamic router's checks for them (`dispatch.ts:179-190`) have no static twin.
 - **Runner**: members in chain order.
   - `mionDeserializeRequest` is the `readBody` line, at its place in the chain (a start middleware added before
     it runs before the parse).
-  - a member without `alwaysRun`: `if (!res.stopped) …`. With `alwaysRun`: no check.
-  - `mionSerializeResponse` is the `try { encodeReturn… ; finishBody } catch` block: one `encodeReturn` per member
-    with return data and a live encoder, in chain order.
+  - a member without `alwaysRun`: `if (!res.stopped) …`, or `const v<N> = res.stopped ? undefined : …` when it
+    has return data. With `alwaysRun`: no check.
+  - `mionSerializeResponse` is the response block: `const out: Res<N> = {}`; one `encodeReturn` line per member
+    with return data, in chain order, with the member's prepareForJson function; the `@thrownErrors` line;
+    `finishResponse(ctx, JSON.stringify(out))`. An encode that throws is recorded inside `encodeReturn`, so the
+    `@thrownErrors` line after it sees it.
   - members after it (end middlewares) follow as plain calls.
   - `async function` returning `Promise<MionResponse>` when the router's `alwaysAwait` is on or any member is
     async. Else a plain function returning `MionResponse`. That is the same return kind `dispatchMaybeSync` gives
     today.
+- **Response type** `Res<N>`: one optional key per chain member with return data, typed `W_<returnId>` (the exact
+  wire type, the right one for the stringify side), then `'@thrownErrors'?: ThrownErrorsWire`. Routes with the
+  same key set share one type. `JSON.stringify` of it is static (it is a plain typed record).
+- **Which functions**: read from the static function emit's site list, by the route helper call of each member:
+  validate, validationErrors, restoreFromJson and formatTransform for the params slot; prepareForJson for the
+  return slot; validate and validationErrors for the headers slot. The family of each is the `clone` row of
+  `PARSE_MODES` (`packages/core/src/constants.ts:81-87`). The import name is `__rt_<name>`. The router never
+  rebuilds a name from a hash.
 - **On-demand member** (rule kept for when one is supported, see step 8): `onEveryCall(ctx)` first, then the
   caller only `if (b['<id>'] !== undefined)`.
-- **Not-found runners**: `throwNotFound`, then the start and end members that are `alwaysRun`, then the finish
+- **Not-found runners**: `throwNotFound`, then the start and end members that are `alwaysRun`, then the response
   block. `readBody` is left out: those chains never read a body.
 - **The switch**: one `case` per route id, the batch not-found id, `default` is the not-found runner.
-- **The table**: one row per chain. `path` and `declaredBodySize` straight from the chain file.
+- **The table**: one row per chain. `path` and `declaredBodySize` straight from the chain data (`null` there is
+  `undefined` here).
+- **The only `as` forms** in the file: on a `JSON.parse` call (E1), and the raw handle casts. Nothing else.
 - Output is deterministic: sorted imports, sorted ids, no timestamps.
 
 ### 5. Injection
@@ -602,6 +877,8 @@ __mionBind(routes);
 - The import runs the generated module first (table set before `initRoutes`). The call at the end hands over the
   handlers. A request can only arrive after the module finished loading.
 - The generated file imports `__MionStaticRoutes` as a type. The cycle is type-only on one side.
+- `typeof routes` is the user's own fully typed object. Every handler call in the generated file is checked
+  against it, so a handler whose signature the build read wrongly is a type error, not a wrong call.
 - When the build cannot write these lines, it is a build error (`rpc-static-routes-not-named`), never a guess:
   - the `initRoutes` argument must be an identifier bound at module scope of that file (a `const`, or an import).
     An inline object literal or a call result has no name the type export can use. Fix text: "store the routes in
@@ -619,17 +896,23 @@ __mionBind(routes);
   only when `sess.opts.EmitMode.EmitsStatic()`.
 - Inputs, all already in memory in that pass. It reads no JSON file back:
   - the chain rows of the one router (the data behind `<genDir>/api/chain.json`): members, their kind, ids, param
-    facts, `isAsync`, `alwaysRun`, `onDemand`, resolved options, per route `methods`, `path`, `declaredBodySize`,
-    the not-found chains, router `alwaysAwait`, and `complete`;
+    facts, `handlerParams`, `returnsError`, `rawRequestType` / `rawResponseType`, `loose`, `isAsync`,
+    `alwaysRun`, `onDemand`, resolved options, per route `methods`, `path`, `declaredBodySize`, the not-found
+    chains, router `alwaysAwait` and `sharedLoose`, and `complete`;
   - the static site rows (the data behind `<genDir>/static-sites.json`), matched to members by the helper call's
-    file and position;
-  - the wire printer, to know that `WP_<paramsId>` exists and to spell a rest slot's element type;
-  - the entry graph, to know which entries are noops (`typefunctions/module.go:578-591`).
+    file and position, with their `fixedForm` mark;
+  - the wire printer's answer that `WP_<paramsId>` and `W_<returnId>` exist. It never spells a type itself: every
+    type in the two files is a `T_`, `TP_`, `W_` or `WP_` name, or built from those;
+  - the reflection row of a headers type, for its required and optional names
+    (`getHeaderNamesFromRunType`, `packages/core/src/runtypes/mionAdapter.ts:374`).
 - Refuses first, writes nothing and removes `<genDir>/router/` when any holds: see step 8.
 - Rendering is two functions, `renderBodiesModule` and `renderCallsModule`, plain string building like
   `renderBatchesModule` (`rpcgen.go:185-226`). The member step list is ONE switch over the member kind (route,
   middleware, headers middleware, raw middleware, internal parse, internal serialize, not-found thrower), one
-  function per arm, with a coverage test (the visitor rule in `ts-go-runtypes/AGENTS.md`).
+  function per arm, with a coverage test (the visitor rule in `ts-go-runtypes/AGENTS.md`). The result step is
+  one more switch over the five result rows of step 4, same rule.
+- The renderer has no way to write a loose type: it has no `any` / `unknown` text in its string constants, and
+  a Go test greps the package source for those two words inside generated-text literals.
 - Constants beside `RpcModuleDir` (`ts-go-runtypes/pkg/constants/constants.go:366-401`): `RouterModuleDir =
   "router"`, `RouterBodiesFile = "bodies.generated.ts"`, `RouterCallsFile = "calls.generated.ts"`,
   `RouterModulePrefix = "rtrouter:/"`.
@@ -672,34 +955,72 @@ __mionBind(routes);
 ### 8. What v1 does not do, and how it fails
 
 No dynamic path exists in a static build, natively or under Node. So nothing "falls back": each row is a build
-error, or it works through the shared helpers.
+error, or it works through the typed steps.
 
-| Case | v1 | How |
-| --- | --- | --- |
-| Chain not proven (`complete: false`) | build error | `rpc-static-chain-incomplete`, listing the chain codes already reported. This is the gate the chain work left open |
-| Batches (a `batch()` site in the program) | build error | `rpc-static-batches-unsupported`. A request to the batch path answers `batch-unknown-id` through the generated not-found runner |
-| `mionFetchMetadata`, `mionSyncRoutes` in a chain | build error | `rpc-static-member-unsupported`. Both read the runtime registry (`router/middlewares/fetchMetadata.ts:55`, `:76`, `syncRoutes.ts:46`) and ship function code a static build does not have. The client uses bundled routes |
-| `compact` or `mutate` parser, a class with `serialize` | build error | already refused by the static function emit. No new code here |
-| GET `?data=` body | works | `readBody` calls the same `decodeQueryBody` (`router/lib/queryBody.ts:9-18`), the result is a string that goes to the typed parse. Natively it needs `atob`: checked by the opt in scriptc test, owned by the platform part |
-| Byte body (`ArrayBuffer`, `Uint8Array`) | same error as today | thrown by `getRequestBodyType` (`router/callContext.ts:99-104`), shared code |
-| Already parsed object body | works | the loose path |
-| Raw middleware | works | called with its exact arguments. A typed raw request parameter is one cast from `unknown`; whether that cast holds for a native request object is the platform part's proof |
-| `getRouteExecutable` and friends called by user code | returns `undefined` | documented |
+Refused by this work:
+
+| Case | How |
+| --- | --- |
+| Chain not proven (`complete: false`) | `rpc-static-chain-incomplete`, listing the chain codes already reported. This is the gate the chain work left open |
+| A raw request, raw response, context or shared data type that is loose (`loose`, `sharedLoose` of the chain data) | `rpc-static-loose-type`, naming the member, the slot and the type as written. A raw middleware with no platform type given has `any` there in a Node build; a static build needs a real class |
+| Batches (a `batch()` site in the program) | `rpc-static-batches-unsupported`. A request to the batch path answers `batch-unknown-id` through the generated not-found runner |
+| `mionFetchMetadata`, `mionSyncRoutes` in a chain | `rpc-static-member-unsupported`. Both read the runtime registry (`router/middlewares/fetchMetadata.ts:55`, `:76`, `syncRoutes.ts:46`) and ship function code a static build does not have. The client uses bundled routes |
+| The routes object or a needed global list has no module-scope name | `rpc-static-routes-not-named` (step 5) |
+| More than one `initRoutes` call | `rpc-static-many-routers` |
+| A member's slot has no function in the static site list | `rpc-static-function-missing` |
+
+Refused before this work runs, by the work that emits the static functions and by the wire printer. Their build
+errors already stop a static build, this work adds no code for them and writes no router file when one fired.
+Listed here because each one is a handler shape a static build refuses:
+
+| A handler whose params, return or headers type holds | Its error |
+| --- | --- |
+| a written `any`, `unknown`, `object` or `{}`, at any depth (`any[]`, `Record<string, unknown>`, a whole param) | `data-static-untyped` |
+| a tuple with an optional or rest slot as DATA (a member, an array item). It is allowed only as the root of a route's params | `data-static-tuple-layout` |
+| two different object shapes in one parse payload: an enveloped union, a sub wrapped key, or a rest params list (`(a: A, ...bs: B[])` with two object types, finding F13) | `data-static-union-overlap` |
+| a type the wire printer cannot spell | `data-wire-not-printable` |
+| a type the data printer cannot spell | `marker-static-type-not-printable` |
+| a class with a custom `serialize` (DECIDED by the user) | `json-prepare-static-class-serializer` |
+| the `mutate` or `compact` parser on the route or the router | `json-prepare-static-strategy`, `json-restore-static-strategy` |
+| a `checkUnknowns` validator | `unknown-keys-static-strict` |
+| a site armed with `rejectCircularRefs` | `marker-static-circular-guard` |
+| an override (`overrideX<T>(pureFn)`) | `override-static-unsupported` |
+| a pure function that is not fully annotated | `purefn-static-untyped` |
+
+Works:
+
+| Case | How |
+| --- | --- |
+| GET `?data=` body | `readBody` calls the same `decodeQueryBody`, the result is text that goes to the typed parse. Natively it needs `atob`: checked by the opt in scriptc test |
+| Byte body (`ArrayBuffer`, `Uint8Array`) | same error as today, thrown by `getRequestBodyType` (`router/callContext.ts:99-104`), shared code |
+| Already parsed object body | stringified once at the seam, then the typed parse (step 2). Node only |
+| Raw middleware | called with its exact arguments, typed (finding F11) |
+| bigint | travels only as a string (DECIDED by the user). A JSON number for a bigint is a wrong layout natively |
+| `getRouteExecutable` and friends called by user code | returns `undefined`, documented |
 
 Listed differences from the dynamic router (each has a test that pins it):
 
-- **Wrong layout, native only** (decision 7). Natively `JSON.parse(raw) as Body` refuses a wrong primitive, a
-  missing tuple slot or a wrong nesting. The loose path then finds the member and reports `typed-parse-error`
-  under that member, at that member's turn, so earlier members still run as today. Under Node the same body
-  passes the parse and fails validation: `validation-error` with the full `typeErrors` list. Same status (422),
-  same key, different `type` and `errorData`. Under Node static and dynamic are byte-identical.
+- **Wrong layout, native only** (decision 7). Natively the typed parse refuses a wrong primitive, a missing or
+  extra tuple slot, a wrong nesting, a member that is `null` or not an array, a missing required member, a
+  missing required header. The answer is `typed-parse-error` under that member, at that member's turn, so
+  earlier members still run as today. Under Node the same body passes the parse and gets the dynamic router's
+  answer (`validation-error`, or `serialization-error` for a non-array member). Same status (422), same key,
+  different `type` and `errorData`. Under Node static and dynamic are byte-identical for these.
   What the native parse does not check (literals, formats, ranges, unknown keys) still reaches the validators
   and is a `validation-error` on both.
-- **`request.body`** holds the body as parsed. Decoded and sanitized params are not written back (today:
-  `dispatch.ts:260`, `:306`). A typed native record cannot hold the decoded value in the wire slot.
-- **A handler that lies about its type** (returns a promise from a declared sync type) is not awaited: the
-  promise backstop needs the per-member flag the static router does not keep.
+- **A restore that throws a `TypeError`.** `decodeParams` answers `typed-parse-error`. Natively that is the
+  restore's `as never` path. Under Node a restore function can also throw a `TypeError` on junk (a member read
+  off `undefined`), where the dynamic router answers `serialization-error`. So for such a body static-on-Node
+  and dynamic differ in the error `type`. Accepted with decision 7, pinned, see Open question 9.
+- **`request.body` and `response.body` are empty.** The parsed body is a typed record per route and the response
+  is a typed record per route; neither fits one shared field. Decoded params are not written back (today:
+  `dispatch.ts:260`, `:306`). The answer text is in `response.rawBody` after the serialize step. A middleware
+  that reads another member's result from `response.body` does not work in a static build.
+- **A handler that lies about its type** (returns a promise from a declared sync type, returns an `Error` from
+  a `void` type) is not caught: the promise backstop and the returned-error checks need untyped reads.
 - **A missing optional param** reaches the handler as an explicit `undefined`, not as a shorter argument list.
+- **Identity calls stay.** A validator, restore or prepare function with nothing to do is still called (the
+  static emit writes it as a typed identity). The dynamic router skips it. Same answers.
 
 ### 9. Router and core changes the native build needs (findings F1 to F3)
 
@@ -714,11 +1035,14 @@ definitions DO keep the exact handler type; the helpers' shape is the problem.
 These three need a scriptc-compilable router entry, which is the platform part of the general plan (its blocker 7
 is the same packaging question). This todo does NOT change the public helpers. It does two things:
 
-- records the three findings in `docs/scriptc-native-compile-plan.md` under blocker 1, with the probe results;
+- records the findings in `docs/scriptc-native-compile-plan.md` under blocker 1, with the probe results;
 - its opt in scriptc test (Tests) compiles the generated files against a small stand-in router with class-method
-  helpers, kept in the test fixture, so the generated code stays proven while the real entry is built.
+  helpers, kept in the test fixture, so the generated code stays proven while the real entry is built. The
+  stand-in holds no loose type either.
 
-See Open question 2.
+What this todo DOES add to the router, all with no loose type: `router/lib/chainErrors.ts`,
+`router/static/types.static.ts`, `router/static/chainSteps.ts`, `router/static/dispatchError.static.ts`,
+`router/static/staticRouter.ts`. The platform part builds its entry on top of them.
 
 ### 10. Diagnostics
 
@@ -736,19 +1060,31 @@ from no type graph and emit no function.
 | Code | When | Args |
 | --- | --- | --- |
 | `rpc-static-chain-incomplete` | the chain data says `complete: false` | the unproven codes |
+| `rpc-static-loose-type` | a member's `loose` list is not empty, or the router's `sharedLoose` is true | member id or `router`, slot, the type as written |
 | `rpc-static-routes-not-named` | the `initRoutes` argument, or a needed global middleware list, is not a module-scope identifier in the `initRoutes` module | what, reason |
 | `rpc-static-many-routers` | more than one `initRoutes` call in the program | the files |
 | `rpc-static-batches-unsupported` | the program holds a `batch()` site | first site |
 | `rpc-static-member-unsupported` | a chain holds a member v1 cannot run | member id, reason |
 | `rpc-static-function-missing` | a member's slot has no row in the static site list, or names a function with no module | member id, family |
 
+Who owns a loose type, so nothing is reported twice and nothing slips through:
+
+- inside a params, return or headers type (anything with a type id): the static function emit,
+  `data-static-untyped`. It sees every type a route helper names, because those slots demand its functions.
+- a raw request, raw response, context or shared data type (no type id): this work, `rpc-static-loose-type`,
+  from the facts the chain work records. `Fix` text: "type the raw request and response with the platform's
+  classes (`withTypes<{platform: …}>`), and give `CallContext` and the shared data a real type".
+- in generated code and in mion's static steps: nobody may write one. The golden tests and the fuzz lane fail
+  on the word (Tests).
+
 ### 11. Phasing
 
 Each step is its own reviewable change, tests with it.
 
-1. Shared steps (plan step 1) and the dynamic router moved onto them. Needs nothing else. Gate: the existing
-   router suites, unchanged.
-2. The static seam (step 2) with a hand-written table in tests.
+1. The shared error file (plan step 1) and the dynamic router moved onto it. Needs nothing else. Gate: the
+   existing router suites, unchanged.
+2. The strict types, the typed steps, the static seam and `responseText` in every adapter (steps 1, 2), with a
+   hand-written table in tests.
 3. The generator, both files, golden tests (steps 3, 4, 6). Needs the chain data and the wire modules.
 4. Function names from the static site list, injection, protocol and devtools (steps 5, 7). Needs the static
    function emit.
@@ -759,31 +1095,48 @@ Each step is its own reviewable change, tests with it.
 
 ### Router package (`packages/rpc-router/test/`)
 
-- `static/chainSteps.spec.ts` (new): every helper of step 1, one case per row of the "today" table: falsy and
-  non-array params, decode throw, `RangeError`, sanitize throw, validation failure, every `applyResult` branch
-  (undefined, declared `FatalError`, plain `RpcError`, native `Error`, `HeadersSubset`, raw member returning an
-  error), encode skip for an undeclared error, encode throw, every `readBody` branch (stopped, no body, `?data=`,
-  oversized, broken JSON, non-object, bare array, parsed object, loose member errors).
-- The marker, in the same file, driven with a `parse` / `cast` stub that throws a `TypeError` (how the native
+- `lib/chainErrors.spec.ts` (new): every function gives the exact type, status, public message and error data
+  the dynamic router gives today (compare against errors caught from `dispatchRoute` on a real router).
+- `static/chainSteps.spec.ts` (new): every helper of step 1:
+  - `readBody`: stopped, no body, `?data=`, oversized, broken JSON starting with `{`, with `[`, with a bare word,
+    a JSON number, a JSON string, `null`, leading spaces, a bare array, a good object;
+  - `memberParams`: stored error thrown, falsy, non-array;
+  - `decodeParams`: a plain throw, a `RangeError`, a `TypeError`;
+  - `sanitize` throw, validation failure, `absentParams` and `headersFault` with a parse that returns (the Node
+    road: `validation-error` with the validator's list) and one that throws (the native road);
+  - `encodeReturn` throw: recorded, and `thrownErrorsWire` called after it holds it;
+  - `markReturnedError`: fatal and not fatal; `writeHeaders`: own keys only.
+- The marker, in the same file, driven with a `parse` / `pick` stub that throws a `TypeError` (how the native
   parse behaves, so the path is tested under Node too):
   - object body: the error is `typed-parse-error`, status 422, `x-rpc-error: typed-parse-error`, key = the member
-    id, `errorData.parseError` = the stub's message, `publicMessage` is the fixed text;
+    id, `errorData.parseError` = the message of `why`, `publicMessage` is the fixed text;
   - bare array body: the same, under the route id;
   - a member before the bad one still ran, a member after it did not, an `alwaysRun` one did;
   - two bad members: the first one in chain order is reported first, an `alwaysRun` bad one is reported too;
-  - a `cast` that throws something that is not a `TypeError` is still reported as `typed-parse-error` (a cast has
-    no other way to fail).
+  - a stub that throws a `SyntaxError`: `parsing-json-request-error`, never the marker.
+- Errors, one path: a caller whose handler throws an `RpcError`, a `FatalError`, a plain `Error`, a string. Each
+  lands in `@thrownErrors` under the member id with the right type, status and header. The string becomes the
+  `unknown-error` (through `nonError`).
+- `thrownErrorsWire`: for an `RpcError` with and without `id` and `errorData`, the wire object stringifies to
+  the same bytes as the dynamic router's `@thrownErrors` entry for the same error.
 - `packages/core/test`: `TypedParseError` type test (the type narrows by `type`, `errorData.parseError` is a
   string).
 - `packages/rpc-client/test`: a response with `@thrownErrors: {<id>: typed-parse-error}` resolves the sub request
   with that error, typed; `failedOnWire` counts it.
 - `static/staticRouter.spec.ts` (new): a hand-written table and runner. `initRoutes` registers chains without
   reflection; `resolveExecutionChain`, `createContextFromChain`, `dispatchRoute`, `dispatchPlatformError` work;
-  wrong `buildVersion` throws; `resetRouter` clears; the body size cap and refresh work on static chains.
-- Existing suites that must pass untouched after the refactor of phase 1: `dispatch.spec.ts`,
-  `dispatchMaybeSync.spec.ts`, `alwaysAwait.spec.ts`, `asyncGuard.spec.ts`, `endChain.spec.ts`,
-  `fatalDispatch.spec.ts`, `notFound.spec.ts`, `maxBodySize.spec.ts`, `routes/serializer.routes.spec.ts`,
-  `lib/headers.spec.ts`, `parser.spec.ts`, `recordUnionParams.spec.ts`.
+  an object body reaches the runner as text; a row with no path gets the router's computed path; wrong
+  `buildVersion` throws; `resetRouter` clears; the body size cap and refresh work on static chains.
+- `responseText`: returns `rawBody` when set, the stringified body otherwise. One test per adapter package that
+  it writes `rawBody` when the response has one (extend each adapter's existing reply test).
+- **No loose type in the static files**, always in `pnpm test`, in
+  `packages/devtools/test/repo-contracts.test.ts`: `router/lib/chainErrors.ts` and every file under
+  `router/static/` are parsed with the TypeScript parser; an `any` or `unknown` keyword node fails, and so does
+  an `as` expression. One allowed form: a `JSON.parse` call as the direct operand of an `as` (E1).
+- Existing suites that must pass untouched after phase 1: `dispatch.spec.ts`, `dispatchMaybeSync.spec.ts`,
+  `alwaysAwait.spec.ts`, `asyncGuard.spec.ts`, `endChain.spec.ts`, `fatalDispatch.spec.ts`, `notFound.spec.ts`,
+  `maxBodySize.spec.ts`, `routes/serializer.routes.spec.ts`, `lib/headers.spec.ts`, `parser.spec.ts`,
+  `recordUnionParams.spec.ts`.
 - `packages/private-type-budget`: no new type cost per route (no helper signature changes).
 
 ### Parity: static router equals dynamic router
@@ -796,25 +1149,29 @@ the plugin and the binary; the router's own test tree must not import a downstre
   2. runs `mion compile --emit-mode both` and `mion compile --emit-mode static` on it;
   3. starts one Node child per build (the static tree runs by type stripping) and sends the same request list
      through `dispatchRoute`, and for a sample of them through a real socket with `@mionjs/platform-node`;
-  4. compares per request, as bytes: status code, the response header list, `JSON.stringify(response.body)`.
-- `test/static/staticParity.test.ts`, always in `pnpm test`. Shapes, one case each:
+  4. compares per request, as bytes: status code, the response header list, and the body text
+     (`responseText(response)` on both sides).
+- `test/static/staticParity.test.ts`, always in `pnpm test`. Shapes, one case each, every one fully typed:
   - the bench app routes as written;
-  - every handler kind: route, query, mutation, middleware, private middleware, headers middleware, raw;
+  - every handler kind: route, query, mutation, middleware, private middleware, headers middleware (required and
+    optional names), raw with 1, 2, 3 and 4 declared parameters;
   - three nesting levels with pre and post middlewares;
   - `addStartMiddlewares` / `addEndMiddlewares` (before and after the parse and the serialize step);
   - `alwaysRun` on each kind, with an earlier member that throws;
-  - params: none, fixed, optional, rest, optional then rest, a `Date`, a `Map`, a bigint, an enveloped union, a
-    `[-1, object]` union arm, `T | undefined`, `any`, `unknown`;
+  - params: none, fixed, one optional, two optionals, rest only, fixed then rest, optional then rest, a `Date`, a
+    `Map`, a bigint, an enveloped union, a `[-1, object]` union arm, `T | undefined`, two params of the same
+    object shape;
   - returns: void, data, a declared `RpcError`, a declared `FatalError`, a `HeadersSubset`, `null`;
   - handlers: sync, `async`, a plain function typed to return a promise, one that throws an `RpcError`, one that
-    throws a native `Error`, one that calls `endChain`;
+    throws a native `Error`, one that throws a string, one that calls `endChain`;
   - router options: `alwaysAwait` on and off, `basePath`, `suffix`, `sanitizeParams`, `releaseRawBody` off,
     `maxBodySizeFactor`; route option `maxBodySize`;
-  - the fixture routes of `packages/private-test-server/src/test-server.ts`, minus the members step 8 refuses.
+  - the fixture routes of `packages/private-test-server/src/test-server.ts`, minus the members and types step 8
+    refuses.
 - Request list per shape: valid body, bare array body, parsed object body, GET with `?data=`, empty body, body
-  for a member with required params left out, one wrong value per param, params not an array, `null` params,
-  broken JSON, a JSON number, an oversized body, a missing and a wrong header, an unknown path, the batch path,
-  and one `dispatchPlatformError` call.
+  for a member with required params left out, a short and a full optional list, one wrong value per param,
+  params not an array, `null` params, broken JSON, a JSON number, an oversized body, a missing and a wrong
+  header, an unknown path, the batch path, and one `dispatchPlatformError` call.
 - One case per listed difference of step 8, asserting the exact static answer.
 - Negative control: change one error text in a copy of the static tree and check the comparer fails.
 - Update `packages/private-test-router-fuzz/AGENTS.md`: it hosts this suite too.
@@ -824,24 +1181,35 @@ the plugin and the binary; the router's own test tree must not import a downstre
 - Go, `resolver/routergen_test.go` (new, beside `rpcgen`'s tests): for a server fixture, the two files equal
   committed golden files under `testdata/`. One fixture for the bench shape, one for the harder example, one with
   every member kind. Plus:
-  - `TestRouterGen_EveryMemberKindHasAnArm`: loops the member kinds, fails on a kind with no arm. Break one arm on
-    purpose once and watch it fail.
-  - one row per argument rule of the call table;
-  - noop restore, noop validator, noop encoder each drop their line as specified;
+  - `TestRouterGen_EveryMemberKindHasAnArm` and `TestRouterGen_EveryResultRowHasAnArm`: loop the kinds, fail on
+    one with no arm. Break one arm on purpose once and watch it fail.
+  - one row per argument rule of the call table, with and without `fixedForm`;
+  - one row per result rule of the result table;
+  - a headers member with required and optional names;
   - sync and async runner selection, `alwaysAwait` on and off;
+  - `TestRouterGen_NoLooseText`: over every fixture, neither file holds the word `any` or `unknown` outside a
+    quoted member id or a comment, and the only ` as ` forms are the allowed ones of step 4;
   - the output is the same on a second run and for a shuffled declaration order of the same routes;
   - `<genDir>/router/` is removed in every other emit mode and when the program has no router;
   - type ids, fn hashes, the build version and every function module are byte-equal with and without the
     generator (compare a static build of a program with and without its `initRoutes` call's module).
   - Marker coverage rule, paired tests: the params id a body type names equals `getRunTypeId<[id: number]>()` and
     equals `getRunTypeId(value)`, and the two forms equal each other.
-- Go, one test per refusal of step 8: the code is reported and nothing is written.
+- Go, one test per refusal of step 8 that this work owns: the code is reported and nothing is written.
+  `rpc-static-loose-type` gets one case per slot: raw request (also the case "no platform type given"), raw
+  response, context, shared data. And one test that a static error of another piece of work (a param typed
+  `unknown`) leaves no router file behind.
 - Go, `sourcerewrite` / transform: the three appended lines in `go` and `edits` mode give the same text; add the
   fixture to the mode parity corpus.
 - JS, `packages/devtools/test/compile-cli-static-router.test.ts` (new, built like `compile-cli-ts.test.ts`):
   `mion compile --emit-mode static` on a server project writes both files; `strictestTypeCheck`
   (`packages/devtools/test/helpers/typedEmit.ts:42-50`) passes over the whole tree, generated router files
-  included; the tree runs under Node and answers a request.
+  included; `staticRouterViolation(name, source)` (new helper, TypeScript parser) finds no `any` / `unknown`
+  keyword node and no `as` outside the allowed forms; the tree runs under Node and answers a request.
+  - Refusals, end to end, one project each: a handler param typed `unknown`, a param typed `any[]`, a return
+    type with `Record<string, unknown>`, a headers handler typed `any`, a raw middleware with no platform type,
+    `CallContext<any>`. Each build fails with the code named in step 8 and writes no `router/` directory. The
+    same six projects build and run in emit mode `both`.
 - JS, `packages/devtools/test/vite/`: a plain adapter build in static mode writes the same two files.
 
 ### scriptc, opt in
@@ -850,46 +1218,66 @@ the plugin and the binary; the router's own test tree must not import a downstre
 - `packages/devtools/test/static-router-scriptc.test.ts` runs only when `MION_SCRIPTC_BIN` points at a scriptc
   binary, else it is skipped. The variable is documented in `.agents/docs/env-vars.md`.
 - For the bench shape and the harder example: generate the two files, put them beside the stand-in router with
-  class-method helpers (step 9), run `scriptc coverage --fail-on blockers`, build, run the request list, and
-  compare with the Node run of the same tree: equal for valid requests.
+  class-method helpers (step 9), then run **the gate**: `scriptc coverage <entry> --tier static-only --fail-on
+  blockers` exits 0, the report has no `in dynamic tier` line, and `--explain-dynamic` says 0 functions operate
+  on dynamic values. Then build with `--tier static-only`, run the request list, and compare with the Node run
+  of the same tree: equal for valid requests.
+- Checked conversions: every one the report lists is a typed `JSON.parse` target or one of the two fixed casts.
+  The test reads `--print=diagnostics` and fails on any other.
 - The marker, natively, one request per kind of layout fault (wrong primitive, missing tuple slot, extra tuple
-  slot, object where an array is expected, wrong union envelope length): the binary answers `typed-parse-error`
-  under the right member with a `parseError` that holds a `$` path, and the Node run of the same tree answers
-  `validation-error` (or `serialization-error` for the envelope) for the same body. A body with the value
-  `"s3cr3t-value"` at the faulty position: the native answer does not contain that text.
+  slot, object where an array is expected, a `null` member, a missing required member, a wrong union envelope
+  length, a wrong rest item, a missing required header): the binary answers `typed-parse-error` under the right
+  member with a `parseError` that holds a `$` path, and the Node run of the same tree answers as the dynamic
+  router does for the same body. A body with the value `"s3cr3t-value"` at the faulty position: the native
+  answer does not contain that text.
 - Faults the native parse does not check (a wrong literal, a format, an unknown key): both answer
   `validation-error` with equal bytes.
-- It keeps the three findings as guards: a helper held as a value (F1), the mapped `HeadersSubset` (F2), the
-  optional-param shorthand method (F3) are each compiled once and must still be refused. When scriptc starts to
-  accept one, the test fails and the stand-in can go.
+- Errors natively: a handler that throws an `RpcError`, a plain `Error` and a string; a returned declared error,
+  fatal and not.
+- Guards, each compiled once and expected to stay as written here. When scriptc changes one, the test fails and
+  the plan can be simplified:
+  - a helper held as a value (F1), the mapped `HeadersSubset` (F2), the optional-param shorthand method (F3):
+    still refused;
+  - a validationErrors function passed to a parameter type with different optional params (F8), `Object.hasOwn`
+    in a generic helper (F9), a class instance passed as a structural object (F10), a fixed-shape object passed
+    as a string record (F16): each still counts in the dynamic tier;
+  - an array of a union with two object shapes still refuses valid data (F13).
 
 ## Docs
 
 - `container/website/content/01.rpc/02.server/01.routes.md`: new section "Static Router": what a static build
-  generates, the two files, that routes must be stored in a const passed to `initRoutes`.
+  generates, the two files, that routes must be stored in a const passed to `initRoutes`, and the strict rule:
+  every param, return, headers, raw and context type must be fully typed, with the list of refused shapes and
+  their codes (link to the diagnostics page).
 - `container/website/content/01.rpc/02.server/02.middleware.md`, existing section "Execution Chain": where global
-  middleware lists must sit for a static build, and that `mionFetchMetadata` / `mionSyncRoutes` are not available
-  there.
+  middleware lists must sit for a static build, that `mionFetchMetadata` / `mionSyncRoutes` are not available
+  there, and existing section "Raw Middleware": a static build needs the platform's request and response
+  classes.
 - `container/website/content/01.rpc/02.server/05.error-handling.md`: new section "Typed Parse Error":
   `typed-parse-error`, when a native build returns it, its `parseError` text, and what a Node build returns for
   the same body.
 - `container/website/content/01.rpc/04.client/02.error-handling.md`: the new type in the list of errors a call
   can get.
-- `container/website/content/01.rpc/02.server/03.call-context.md`: `request.body` and `request.paramErrors` in a
-  static build.
+- `container/website/content/01.rpc/02.server/03.call-context.md`: in a static build `request.body` and
+  `response.body` are empty, the answer text is `response.rawBody`, and `request.paramErrors`.
 - `container/website/content/01.rpc/07.devtools/03.cli.md`, existing section "Output Locations" (`:52`): a row
   for `<genDir>/router/`.
 - `container/website/content/02.runtypes/07.diagnostics/02.all-diagnostics.md`: the `rpc-static` section, from
   the generated catalog.
-- `.agents/docs/architecture.md`, "Request pipeline": two lines. The dispatch rules live in
-  `router/static/chainSteps.ts` and both routers call them; a static build runs the generated runners.
-- `packages/rpc-router/AGENTS.md`: a rule: a change to a dispatch rule goes into the shared steps, never into
-  one router. Keep the file under its size limit (compact-agent-docs skill).
-- `docs/scriptc-native-compile-plan.md`: blocker 1's open design point is answered; add findings F1 to F3.
+- `.agents/docs/architecture.md`, "Request pipeline": three lines. Request error texts live in
+  `router/lib/chainErrors.ts` and both routers read them; a static build runs the generated runners over
+  `router/static/chainSteps.ts`; files under `router/static/` hold no `any` and no `unknown`.
+- `packages/rpc-router/AGENTS.md`: two rules. A change to a dispatch rule goes into BOTH routers, with a parity
+  case. No loose type and no cast under `router/static/`. Keep the file under its size limit
+  (compact-agent-docs skill).
+- Every `packages/platform-*/AGENTS.md` or README that describes the reply step, if one does: `responseText`.
+- `docs/scriptc-native-compile-plan.md`: blocker 1's open design point is answered and its call table is the one
+  of step 4 (no `unknown[]`, no `slice`); blocker 6's gate is `--tier static-only` plus a dynamic tier count of
+  0, and its paragraph about `unknown` in generated code goes; add the findings.
 - `docs/FUZZING.md` (lane list in "Running") and the fuzz README of the run-types package: the new lane.
 - Could go stale once this merges: the general plan's sentence "Not yet proven under scriptc", the comment at
   `router/dispatch.ts:111-113` about the three callers, `packages/private-test-router-fuzz/AGENTS.md` ("Hosts ONE
-  suite").
+  suite"), the adapter comments beside each `JSON.stringify(mionResp.body)`.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
 this change touched, review its report against the code, and commit it as its own commit.
@@ -907,36 +1295,68 @@ A good candidate. The oracle is cheap and strong: compare to a trusted source, t
     group, random `alwaysRun`, sync or async, 0 to 2 global lists. If the chain work's shape generator exists by
     then, reuse it; it only draws shapes the runtime accepts.
   - random handler types: params and returns drawn from the type generator of the run-types fuzz core
-    (`packages/run-types/test/fuzz/core/typeGen.ts`), unions first, with optional and rest params.
+    (`packages/run-types/test/fuzz/core/typeGen.ts`), unions first, with optional and rest params. Fully typed
+    types only. In a marked share of rounds the maker plants ONE refused thing on purpose (a loose type in a
+    param, a return, a headers type, a raw or context type; an overlap rest list) and expects the build to fail
+    with its code.
   - handlers are generated echo bodies: they return their params, or throw when a marked param has a marked
-    value, so both the result and the error paths run.
+    value (an `RpcError`, a plain `Error` or a string, by seed), so the result and every error path run.
   - random bodies per route: a valid one from `createMockDataFn`, one corrupted position from `mutateToInvalid`,
-    and `randomJunk`. Plus a random subset of chain members left out, and a random header set.
+    and `randomJunk`. Plus a random subset of chain members left out, short optional lists, and a random header
+    set.
 - Rules:
-  - **SR1 same answer.** Status, headers and body bytes of the static build equal the `both` build, for every
-    request.
+  - **SR1 same answer.** Status, headers and body text of the static build equal the `both` build, for every
+    request, except the listed differences of step 8, which are matched by their exact rule.
   - **SR2 same text twice.** Two static builds of one shape write the same two files.
   - **SR3 strict types.** The generated tree passes the strictest type check.
   - **SR4 nothing else moved.** Function modules, type ids and the manifest equal the `both` build's ids.
   - **SR5 never crashes.** No request makes either process throw out of `dispatchRoute`.
+  - **SR6 no loose text.** `staticRouterViolation` passes on both generated files of every round: no `any` /
+    `unknown` keyword, no `as` outside the allowed forms.
+  - **SR7 refusals fire.** A round with a planted refused thing fails the static build with the expected code,
+    writes no `router/` directory, and its `both` build still answers.
+  - **SR8 the gate, when scriptc is there.** With `MION_SCRIPTC_BIN` set, a sample of rounds (default 1 in 20,
+    it is slow) runs the gate on the generated tree against the stand-in router. Without the variable the rule
+    is skipped and the summary says so.
 - Count the rounds that drew an async member, an `alwaysRun` member after a throw, an optional param, a rest
-  param and an enveloped union. The run fails when a count is zero.
+  param, an enveloped union, a raw member that reads its request, a returned declared error, and a planted
+  refusal. The run fails when a count is zero.
 - Negative controls inside the integration test, like the `apiids` lane: swap two members in a generated runner,
-  drop one `stopped` check, change one error text; each must fire SR1.
+  drop one `stopped` check, change one error text (each must fire SR1); write `: unknown` into a generated file
+  (SR6); let a planted loose type through (SR7).
 - Every failure is shrunk and saved as a case of `staticParity.test.ts`.
 - Add the lane to `packages/devtools/test/fuzz-lane-contracts.test.ts` and the lane summary in
   `scripts/lib/devx-registry.mjs:148`.
 
+## Named exceptions
+
+Places where the rule cannot be met by spelling a type. Each was measured in `srouter/proto2` under the gate. For
+the user to accept or reject:
+
+| # | Place | Why | Scope | Evidence |
+| --- | --- | --- | --- | --- |
+| E1 | `JSON.parse(s) as <type>`: the body parse, each `pick` / `why`, each `none`, `parse_hdr`, the scalar parse of `readBody` | TypeScript's own lib types the call result `any` (scriptc's lib: `unknown`) for the length of that one expression. The word is never written, and no untyped value exists at run time: scriptc parses straight into the layout of the target | one expression each. scriptc reports a checked conversion, 0 dynamic statements | 24 of the 26 checked conversions of the prototype |
+| X1 | `catch (e)` bindings in the generated callers and the steps | TypeScript allows only a loose annotation there, so none is written. The binding is narrowed in the same statement: `e instanceof Error ? e : nonError()` | one expression each, 0 dynamic statements | prototype: 0 functions on dynamic values |
+
+Not exceptions, solved:
+
+- the raw request and response of a raw middleware: typed `RawHandle`, passed on with a class cast (F11);
+- the response body: a typed record per route (decision 9);
+- the union envelope: the parse form is fully typed.
+
+Reported by scriptc, not part of the gate: `let routes: __MionStaticRoutes` is listed as a "runtime-optional
+slot" (F15), because the binding is written by `bindStaticRouter` after the module loads. It is static code. See
+Open question 10.
+
 ## Out of scope
 
-- The native platform adapter, the scriptc-compilable router entry (findings F1 to F3), packaging of `@mionjs/*`
-  for scriptc, the binary recipe and the scriptc CI gate.
+- The native platform adapter, the scriptc-compilable router entry (findings F1 to F3), the static error and
+  headers classes, packaging of `@mionjs/*` for scriptc, the binary recipe and the scriptc CI gate.
 - The `Int32` mapping.
 - The benchmark lane.
 - Batches, the `compact` parser, `mionFetchMetadata` and `mionSyncRoutes` in a static build.
-- Removing `typeof` checks the typed parse already did.
-- A typed `JSON.stringify` of the whole response. The adapter still stringifies `response.body`.
-- Per-param functions that would remove the dynamic slots of an optional or rest params tuple.
+- Removing `typeof` checks the typed parse already did, and dropping identity calls.
+- An escape hatch for loose types. None is designed now.
 - One parse function per params type that joins parse and validate, fails fast and returns the same errors under
   scriptc and under JS. That is a later, separate piece of work. When it lands, `typed-parse-error` and the
   native / Node difference can go.
@@ -946,48 +1366,73 @@ A good candidate. The oracle is cheap and strong: compare to a trusted source, t
 
 Each has a recommended answer. The plan follows the recommendation.
 
-1. **Wrong layout natively.** DECIDED by the user: a marked error, native and Node may differ for now
-   (decision 7). Still open, small: the marker's name. Recommended: `typed-parse-error` with
-   `errorData.parseError`, as planned. It says who refused the body and does not collide with
-   `parsing-json-request-error` (broken JSON) or the client's own `deserialization-error`.
+1. **Wrong layout natively.** DECIDED by the user: error type `typed-parse-error` with the parse message in
+   `errorData.parseError`, a known difference from Node for now (decision 7).
 2. **Who makes the helpers compilable (F1 to F3)?** Recommended: the platform part, as a static router entry with
-   class-method helpers and a `HeadersSubset` generic over the header record. Changing `createMionRouter` for
-   everyone would break destructured helpers. Until then headers middlewares and anonymous return types compile
-   only against the stand-in.
+   class-method helpers and a `HeadersSubset` over a string record. Changing `createMionRouter` for everyone
+   would break destructured helpers. Until then the generated code compiles only against the stand-in.
 3. **`initRoutes` argument must be a named const.** Recommended: yes, with the build error. The alternative
    (rewriting the call to hoist an inline literal into a const) edits the middle of a user line and moves source
    map columns.
 4. **Global middleware lists outside the `initRoutes` module.** The chain work proves them, this plan refuses
    them. Recommended: refuse in v1; later, append the same lines to the module that declares the list.
-5. **`request.body` without decoded params.** Recommended: accept and document. Keeping today's write-back would
-   need a second untyped copy of the body per request.
+5. **`request.body` and `response.body` empty.** DECIDED by the strict rule: neither can hold a typed per-route
+   record. Recommended wording for users: read results from the handler's own return, not from the response.
 6. **`mionFetchMetadata` in a static build.** Recommended: refuse now. A later version can generate a metadata
    table from the build's own data.
 7. **`chains[].members` in the table.** It costs a few strings per route in a native binary and is only read by
    tools and tests. Recommended: keep it; drop it if the memory numbers of the benchmark part say so.
-8. **Site list as the hand-off.** The static function emit writes the function names per marker slot.
-   Recommended: read those rows in memory; if that file is later dropped, derive the names from the chain row's
-   ids and the `clone` family row in one Go helper.
+8. **Site list as the hand-off.** DECIDED with the static function emit: it writes the function names and the
+   `fixedForm` mark per marker slot, this work reads those rows in memory.
+9. **A restore `TypeError` under Node** answers `typed-parse-error` where the dynamic router answers
+   `serialization-error` (step 8). Recommended: accept, it is the same family of answer as decision 7 and goes
+   away with the later joined parse. Alternative: map it only when the message starts with scriptc's wording,
+   which ties mion to a message text.
+10. **The `routes` binding (F15).** Recommended: keep `let routes` and the appended bind call. Alternative with
+    no late write: the generated file exports one `makeStaticRouter(routes)` that returns the table, and the
+    appended line calls `setStaticRouter(makeStaticRouter(routes))`; every caller then lives in that closure. It
+    removes the report line, costs one closure, and needs its own scriptc run before it is chosen.
+11. **Absent required params natively** read `expected array of length 1 at $, got array` (the parse of `[]`).
+    Recommended: accept. Alternative: call `why<N>(raw)` for a clearer "got undefined" message, at the price of
+    keeping the raw body until the member's turn.
+12. **A member sent as `null` or as a non-array** is `typed-parse-error` natively, and "no params" or
+    `serialization-error` under Node. Recommended: accept (decision 7). The mion client never sends either.
+13. **One steps file for both routers?** Rejected in this plan (step 1): only the error texts are shared.
+    Recommended: keep it so, and rely on the parity corpus. Revisit if the two drift in practice.
+14. **A declared error in a return type** travels through the return type's own prepare function, by the
+    class's data members. That needs the static error class to keep the same enumerable members as today's.
+    Recommended: pin it with a parity case; the class itself belongs to the platform part.
 
 ## Done when
 
 - `mion compile --emit-mode static` on a server project writes `<genDir>/router/bodies.generated.ts` and
   `calls.generated.ts`, appends the three lines to the `initRoutes` module, and the tree passes the strictest type
   check.
+- Neither generated file, nor any file under `router/static/`, nor `router/lib/chainErrors.ts` holds an `any` or
+  `unknown` keyword or an `as` outside the allowed forms. Golden tests, the repo contract test and the fuzz lane
+  enforce it.
+- A loose type that reaches a route fails a static build: `rpc-static-loose-type` for a raw, context or shared
+  data type, the static function emit's error for a params, return or headers type. No router file is written.
+  The same source builds and runs in the other emit modes.
 - The static tree of the bench app and of the harder example runs under Node and answers like the `both` build.
-- The dispatch rules live once, in the shared steps, and the dynamic router's existing suites pass unchanged.
+- Request error texts live once, in `router/lib/chainErrors.ts`, and the dynamic router's existing suites pass
+  unchanged.
+- The response of a static build is a typed record per route, stringified by the runner, written by every
+  adapter through `responseText`. A dynamic build's bytes are unchanged.
 - The parity corpus passes for every listed shape and request, each listed difference has its pinned case, and
   the negative control fails as it should.
-- Golden tests cover both files, every member kind has an arm, and the coverage test proves it.
+- Golden tests cover both files, every member kind and every result row has an arm, and the coverage tests prove
+  it.
 - Type ids, fn hashes, the build version and the function modules are unchanged by the generator.
-- The six `rpc-static-*` codes exist, are errors, and each refusal writes no router file.
+- The seven `rpc-static-*` codes exist, are errors, and each refusal writes no router file.
 - A body the typed parse refuses answers `typed-parse-error` with the parser's path, typed in core and in the
   client; the same body under Node answers as the dynamic router does. Both are pinned by tests.
-- The `staticrouter` fuzz lane runs SR1 to SR5 clean at its quick budget, with negative controls; any failure
+- The `staticrouter` fuzz lane runs SR1 to SR8 clean at its quick budget, with negative controls; any failure
   found is saved as a corpus case.
-- With `MION_SCRIPTC_BIN` set, the opt in test reports zero blockers for both examples and equal output for valid
-  requests.
-- Findings F1 to F3 are recorded in the general plan.
+- With `MION_SCRIPTC_BIN` set, the opt in test passes the gate for both examples (`--tier static-only --fail-on
+  blockers`, dynamic tier count 0, only allowed checked conversions) and gives equal output for valid requests.
+- The named exceptions E1 and X1 are the only ones, each with its test.
+- The findings are recorded in the general plan.
 - Docs listed above are updated.
 - `pnpm test`, `go -C ts-go-runtypes test ./pkg/... ./cmd/...`, `pnpm run lint`, `pnpm run check:builds` green.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
