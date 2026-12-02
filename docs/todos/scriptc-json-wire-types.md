@@ -95,10 +95,13 @@ Optional members:
   (`ts-go-runtypes/pkg/cachegen/runtype/serialize.go:247-255`, `:1216-1219`). Same for optional tuple slots (`:882-887`).
 - `a: T | undefined` (required) is a real union and takes the envelope. See U6.
 
-Decoder is looser than the encoder in two places. The wire type describes what the ENCODER writes:
+Decoder is looser than the encoder in one place. The wire type describes what the ENCODER writes:
 
-- bigint also accepts a whole JSON number (`typefunctions/bigint_wire.go:40-42`).
 - an optional tuple slot accepts a missing slot or `null` (`json_restore.go:276-282`).
+
+Today the decoder is also looser for bigint: it accepts a whole JSON number
+(`typefunctions/bigint_wire.go:40-42`). DECIDED by the user: encoder and decoder use ONLY strings. This work
+removes that branch, in every build (Plan step 6).
 
 ### Union rules
 
@@ -173,10 +176,15 @@ type E = {kind: 'c'; v: Date} | {kind: 's'; v: bigint} | string;
   each member has a fixed candidate, but the merged object is still printed as one object.
 - **F6. A registered class serializer can change the wire at run time.** `serialize` may return anything
   (`typefunctions/class_serializer.go:95-116`, `packages/run-types/src/runtypes/classSerializerRegistry.ts:39-41`).
-  The printed type is the structural one. See Open questions.
+  The printed type is the structural one. See Decided.
 - **F7. A type with a `jsonEncoder` or `jsonDecoder` override** has a user written wire
-  (`typefunctions/json_composite.go:128`). No wire type can be printed for it: build error, same strict rule as
-  any other type the printer cannot spell.
+  (`typefunctions/json_composite.go:128`). No wire type can be printed for it. Applied, pending the user's OK:
+  - emit mode `ts` (an existing mode): NOT a new build error. The wire module of that type is simply not
+    written, and neither is the wire module of a type that names it. No `unknown`, no error, the build passes
+    as it does today.
+  - emit mode `static`: a build error, reported ONCE, by the code that refuses every override there
+    (`override-static-unsupported`, owned by the work that adds the static emit mode). This work raises nothing
+    for it, so the same site is never reported under two codes.
 
 ## scriptc experiments (0.4.17, Linux x64)
 
@@ -234,7 +242,9 @@ What this decides:
 - A tuple with an optional or rest slot cannot be a value natively (S9). The printer still prints both forms for
   it: the params list of a route handler is such a tuple, and the static function emit decodes it into a fixed
   length form. As plain data a static build refuses it; that error is not part of this work.
-- Where untrusted JSON gets its type: once, at `JSON.parse(x) as WP_<id>`. scriptc checks kinds, members and
+- Where untrusted JSON gets its type: once, at `JSON.parse(x) as WP_<id>`. This is named exception **E1** of
+  the general plan, accepted by the user: TypeScript types that one call result `any`, the word is never
+  written, and scriptc reports a checked conversion with 0 dynamic statements. scriptc checks kinds, members and
   lengths there and throws a `TypeError` with a path. After that every step reads a typed value. What the parse
   does not check (literal values, formats, ranges, which arm an index means) is checked by typed code: the
   decoder's narrowing and the validators.
@@ -243,7 +253,8 @@ What this decides:
 
 ### 1. Names and where the modules live
 
-- A sibling of the type modules: `<genDir>/types/w/<typeId>.ts`, emit mode `ts` only.
+- A sibling of the type modules: `<genDir>/types/w/<typeId>.ts`. Written by every emit mode that writes type
+  modules: `ts` now, and the `static` mode when it exists. Never by `code`, `functions` or `both`.
 - Each exports two types:
 
 ```ts [.mion/types/w/Egk9N5A.ts]
@@ -309,7 +320,8 @@ func WireRef(typeID string, form WireForm) string
   - tuples: `isRestTupleMember` (`kinds.go:31`), `Optional`.
   - literals: `literalFlavour` (`json_compat.go:219`). Classes: `userClassName` is NOT needed, both class kinds
     print structurally.
-  - overrides: `runType.Overrides` holding `jsonEncoder` or `jsonDecoder`: `ok false`, a build error (F7).
+  - overrides: `runType.Overrides` holding `jsonEncoder` or `jsonDecoder`: `ok false` with `NoWireOverride`. Not
+    an error of this work (F7).
 - It needs an `EmitContext` only for `ResolveRef` and the facts memo. Build one the way `NoopPredicateAgreement`
   does (`typefunctions/noop_types.go:846-856`): `NewWalker(node, "wire", PrepareForJsonCloneEmitter{})`, set
   `RefTable` and `facts`. With no `DiagSink` the walker records no diagnostic (`typefunctions/walker.go:344-347`), so
@@ -318,9 +330,10 @@ func WireRef(typeID string, form WireForm) string
   re-entry (should not happen) return `ok false`.
 - Property names: quote with the existing helper when not a safe identifier (`jsonObjectKeyLiteral`,
   `json_prepare_clone.go:441-446`). Sort members by name like the type modules do, so output is stable.
-- No wire (`never` root, unsupported slot, an override): `ok false` in both forms. STRICT, decided by the user:
-  the printer never falls back to `unknown`. A type it cannot spell is a build error that names the type and the
-  slot, so nothing slips through quietly.
+- No wire (`never` root, unsupported slot): `ok false` in both forms with `NoWireNotData`. STRICT, decided by
+  the user: the printer never falls back to `unknown`. A type it cannot spell is a build error that names the
+  type and the slot, so nothing slips through quietly. An override is the one exception to "build error": its
+  reason is `NoWireOverride`, the module is left out and nothing is reported here (F7).
   - The error: code `data-wire-not-printable`, `LevelError`, `ScopeGraph`, area `data`
     (`ts-go-runtypes/pkg/diagnostics/catalog.go:267`). Follow the add-diagnostic checklist
     (`.agents/skills/add-diagnostic/SKILL.md`): row with Headline, Summary, Fix, Example, NestedExample, a row in
@@ -332,6 +345,14 @@ func WireRef(typeID string, form WireForm) string
   - the word `any` is never printed in either form.
 - The parse form reasons `NoWireUntyped` and `NoWireOverlap` are NOT errors of this work: the emit mode `ts` just
   leaves `WP_` out. The work that adds the static emit mode turns each into its own build error, using `why`.
+- Who reports what, one owner each:
+
+| Reason | Emit mode `ts` | Emit mode `static` |
+| --- | --- | --- |
+| `NoWireNotData` | `data-wire-not-printable` (this work) | the same code, this work |
+| `NoWireOverride` | nothing, the module is not written | `override-static-unsupported` (the static emit work) |
+| `NoWireUntyped` | nothing, `WP_` is left out | `data-static-untyped` (the static emit work) |
+| `NoWireOverlap` | nothing, `WP_` is left out | `data-static-union-overlap` (the static emit work) |
 
 ### 3. Wire modules in the graph
 
@@ -345,6 +366,8 @@ func WireRef(typeID string, form WireForm) string
   - Seeds: the root type id of every `KindTypeFn` entry whose family tag is `pj`, `pjs`, `rj`, `rjs`, `jeCL`,
     `jeMU`, `jdCL`, `jdMU` (read with `keyFamily`, `tsmark.go:181`). Not the compact tags.
   - Then close over the `refs` each printed module names, like the queue in `addTypeModules` (`:27-54`).
+  - A type with `NoWireOverride` gets no module. A module whose text would name such a type is not written
+    either, up to the seed. So no written module imports a missing one.
 - Call it right after `addTypeModules` (`ts-go-runtypes/pkg/compiler/resolver/dispatch.go:136-138`).
 - `ts-go-runtypes/pkg/compiler/batchcompile/tstree.go` writes whatever modules the session returns. Check that the
   `w/` subdirectory is created like `t/` is. No other change expected there.
@@ -378,7 +401,7 @@ Fully typed, as decided by the strict round. `P(X)` = parse form of `X`.
   3. array class (arrays, tuples, Map and Set wires): one text stays as it is. Several become ONE array,
      `M(all their item and slot types)[]` (S3, S4). The decoder checks lengths itself.
   4. object class (objects, records, structural classes): one text stays as it is. Several different texts:
-     **no parse form**, `NoWireOverlap`, naming the two arms. See Open question 9.
+     **no parse form**, `NoWireOverlap`, naming the two arms. See Open question 6.
   5. the result is the union of what is left, at most one array and one object, so scriptc can always tell the
      arms apart.
 - A type has a parse form only when every type under it has one. `ok false` travels up to the root.
@@ -398,16 +421,23 @@ Examples:
 | `UserClass \| {a: string} \| Date` (two object arms) | printed | none: `NoWireOverlap` |
 | `{meta: unknown}` | `{meta: unknown}` | none: `NoWireUntyped` |
 
-### 6. The general plan text
+### 6. bigint: the decoder takes only the string form, in every build
 
-`docs/scriptc-native-compile-plan.md`:
+DECIDED by the user. Encoder and decoder use ONLY strings.
 
-- blocker 3 says the index is "the member's position in the union". Replace with U1, add the abort from first
-  round row 1 and the typed parse form.
-- blocker 6: the gate is `--tier static-only` plus a dynamic tier count of 0, not the `--fail-on dynamic` flags.
-  Drop the paragraph that allows `[number, unknown]` in generated code: no such place is left.
-- the "`JSON.parse(x) as T`" notes and the handler call table: a tuple with an optional or rest slot is a hard
-  blocker as a value, and nothing is parsed as `unknown[]`.
+- `typefunctions/bigint_wire.go:40-42`: remove the branch that accepts a whole JSON number. A JSON number in a
+  bigint slot is then left as it is by the decoder and refused by the validator, like any other wrong wire value
+  (the decode guard rule in `typefunctions/AGENTS.md`).
+- This changes the JS decoder for everyone: a client that sent a bigint as a number now gets a validation error.
+  Mark the commit `fix(run-types)!`. mion's own encoders always wrote a string, so mion to mion traffic does not
+  change.
+- Rejected: a `string | number` wire slot. Tested under scriptc (`try/dec/g1.ts`): it compiles static, but a
+  JSON number above 2^53 has already lost digits when `JSON.parse` returns, in every runtime
+  (`12345678901234567890` decodes as `12345678901234567168`, natively and under Node, with no error). A wire that silently changes a value is worse than
+  one that refuses it. So `W(bigint)` and `P(bigint)` are `string`, nothing else.
+- Test: a paired test (both call shapes) that a JSON number in a bigint slot, a bigint map key and a bigint
+  literal slot is not decoded and fails validation, in `clone` and `mutate`, and that the digit string still
+  round trips. Update the existing bigint decode cases that feed a number.
 
 ### 7. Fix `JSONShape<T>` (finding F1)
 
@@ -459,6 +489,8 @@ const bad0: W_abc = [0, '1970-01-01T00:00:00.000Z'];
   4. every bad document fails the type check (an unused `@ts-expect-error` is an error),
   5. the check file and the `WP_` text hold no `any` and no `unknown` keyword (parsed with the TypeScript parser),
      and the `W_` text holds `unknown` only in a case marked "written untyped".
+- A case with a `jsonEncoder` override: the `ts` build passes and writes no wire module for it.
+- bigint cases: a digit string decodes, a JSON number in the same slot fails validation (Plan step 6).
 - Cases with no parse form (a written `any` / `unknown` / `object`, two object arms in one envelope) assert that
   `WP_<id>` is NOT exported and that the printer's reason names the right member or arm.
 - One paired test asserts the two call shapes give the same type id, so the same wire module.
@@ -492,7 +524,8 @@ New `typefunctions/wire_type_test.go`, on hand built `RunType` graphs like `unio
 - `TestWireType_IndexesMatchEncoder`: for each union fixture, the indexes in the printed text equal the `[N,`
   indexes in the clone encoder's emitted code. This is the drift guard.
 - `TestWireType_Recursive`: the cycle closes through a reference, both forms.
-- `TestWireType_Override`: `ok false`.
+- `TestWireType_Override`: `ok false` with `NoWireOverride`, for the type and for a parent that names it.
+- `TestBigintWire_StringOnly`: the emitted decoder has no number branch, in `clone` and `mutate`.
 - `TestWireType_NeverUnknownFallback`: over every kind and every fixture, the exact text holds `unknown` only
   where the source type has a written `any` or `unknown`, the parse text never holds `unknown`, and neither holds
   `any`.
@@ -501,6 +534,8 @@ New `typefunctions/wire_type_test.go`, on hand built `RunType` graphs like `unio
   the reason travels up from a child.
 - `TestWireType_ParseFormEveryKindHasARow`: every kind has a parse row: a text, "same as exact", or a reason.
 - A resolver test: a type the printer cannot spell fails the build with `data-wire-not-printable`, naming the type.
+- A resolver test: a type with a `jsonEncoder` override in emit mode `ts` builds with no error, writes no `w/`
+  module for it or for a type that names it, and every written module's imports resolve.
 - `TestWireType_NoDiagnostics`: printing a type with dropped members records nothing.
 
 In `ts-go-runtypes/pkg/compiler/entrymodules/typed_test.go`: `TestRenderGrouped_WireModules` (imports, both exports,
@@ -534,9 +569,10 @@ references, and the function entries and keys are identical with and without wir
     members travel as `[-1, object]`, the index is not the written order.
   - existing section "Typing the JSON Output" (`:154`): `JSONShape<T>` after the fix, and a pointer to the exact
     wire modules of emit mode `ts`.
+  - the section that describes bigint on the wire: a bigint travels only as a digit string, and the decoder no
+    longer accepts a JSON number for it (a breaking change, named in the changelog).
   - example file `packages/private-examples/src/guide/json-wire-format.ts` (the `start-unions` block) gets the
     `undefined` and object cases.
-- `docs/scriptc-native-compile-plan.md`: Plan step 6.
 - `packages/run-types/test/fuzz/README.md` (`:298-310`) and `docs/FUZZING.md` (layout table, lane list at `:160-163`):
   the new oracles.
 - `typefunctions/AGENTS.md`: Plan step 8.
@@ -552,7 +588,7 @@ this change touched, review its report against the code, and commit it as its ow
 Good candidate. Cheap oracle: compare to a trusted source, the real encoder.
 
 Extends the `typedemit` lane (`packages/run-types/test/fuzz/type/typedEmitFuzz.ts`, registry row
-`scripts/lib/devx-registry.mjs:97`). It already compiles each generated type in emit mode `ts`, has the real
+`scripts/miondevx.mjs:97`). It already compiles each generated type in emit mode `ts`, has the real
 encoders wired (`compiled.wired.jsonEncode`, `mutateEncode`, `typeFuzzHarness.ts:71-88`) and ends with one strict
 `tsc` run (TE3, `typedEmitFuzz.ts:108-113`). New rules, same lane, same budget variable:
 
@@ -599,45 +635,50 @@ text with `unknown` put in by hand, a wrong `noParseForm` mark) and watch it fir
 Also add a `mixedUnions` pass to the Go side only if a Go sweep already walks generated graphs for the typed emit;
 otherwise `TestWireType_IndexesMatchEncoder` is the Go guard.
 
+## Decided
+
+By the user. Each is stated where the plan specifies the behaviour:
+
+- **Index order across builds (F3).** Not a problem. Two builds can number the arms differently, but the version
+  is in every type id and the client's version middleware keeps client and server on the same build. No sorting.
+- **bigint.** Encoder and decoder use ONLY strings. The JS decoder stops accepting a bigint sent as a JSON
+  number, in every build, with a test. A `string | number` wire slot is rejected (Plan step 6).
+- **Class with a custom `serialize` (F6).** A native build refuses it. The wire type is the structural one; the
+  build error belongs to the work that adds the static emit mode.
+- **`unknown` fallback.** None, anywhere. A type the printer cannot spell fails the build. The parse form never
+  holds `any` or `unknown`. A written `any` / `unknown` stays data in the other emit modes and is a build error
+  in a static build.
+- **A wrong layout under a native build** is answered with the error type `typed-parse-error`, a known
+  difference from Node for now. Nothing to do here: this work only prints types.
+- **The exception E1** (`JSON.parse(s) as <type>`) is accepted.
+
 ## Open questions
 
 Each has a recommended answer. The plan above follows the recommendation.
 
-1. **Two spellings (`W_` exact and `WP_` parse form), or only the parse form?**
+1. **An override in emit mode `ts`** (F7). Applied, pending the user's OK: no new build error in that existing
+   mode. The wire module of the type is not written; the strict build error exists in `static` mode only, under
+   one code. Alternative: fail a `ts` build too, which would break `ts` builds that pass today.
+2. **Two spellings (`W_` exact and `WP_` parse form), or only the parse form?**
    Recommended: both. The exact one is what tests and the stringify side check. The parse form is the only safe
    `JSON.parse` target (first round row 1).
-2. **Index order across builds (F3).** DECIDED by the user: not a problem. Two builds can number the arms
-   differently, but the version is in every type id and the client's version middleware keeps client and server on
-   the same build. Always assume both sides are the same build. No sorting, no fix.
-3. **bigint sent as a JSON number.** DECIDED by the user: a bigint always travels as a string. The wire type is
-   `string`, and a native build accepts only the string form. The encoder already writes a string in every build.
-   Still open, small: whether the JS decoder also stops accepting the number form, so both builds behave the same.
-   Recommended: yes, in this change, with a test.
-4. **Class with a custom `serialize` (F6).** DECIDED by the user: a native build refuses it. The wire type is the
-   structural one; the build error belongs to the work that adds the static emit mode.
-5. **Root `undefined` / `void`.** The encoder document is `[null]`, the value level wire is `null`.
+3. **Root `undefined` / `void`.** The encoder document is `[null]`, the value level wire is `null`.
    Recommended: `W_<id> = null`. The document wrapper is the router part's job.
-6. **Fix `JSONShape<T>` here (F1)?** Recommended: yes, it is the same wire and the tests sit side by side.
-7. **scriptc in CI.** Recommended: the opt in test only (Tests d).
-8. **`unknown` fallback.** DECIDED by the user: none, anywhere. A type the printer cannot spell fails the build.
-   The parse form never holds `any` or `unknown`. A written `any` / `unknown` stays data in the other emit modes
-   and is a build error in a static build.
-9. **Two object arms in one envelope** (`UserClass | {a: string} | Date`, a record beside an object, two different
+4. **Fix `JSONShape<T>` here (F1)?** Recommended: yes, it is the same wire and the tests sit side by side.
+5. **scriptc in CI.** Recommended: the opt in test only (Tests d).
+6. **Two object arms in one envelope** (`UserClass | {a: string} | Date`, a record beside an object, two different
    candidate objects under one sub wrapped key, two different object slots beside a rest slot). No typed parse
    form is proven: scriptc picks one layout at parse and a cast to the other arm fails (first round row 2).
    Recommended: no parse form, so a static build refuses the type and says which two arms. A later piece of work
    may merge the objects into one record and rebuild each arm key by key; it needs its own scriptc proof,
    recursive types included. Object LITERAL members are not hit: they already travel as one `[-1, merged]` arm.
-10. **A wrong layout under a native build.** DECIDED by the user: it is answered with the error type
-   `typed-parse-error`, a known difference from Node for now. Joining parse and validate errors is separate,
-   later work. Nothing to do here: this work only prints types.
 
 ## Out of scope
 
 - The `compact` wire.
 - Typing the generated JSON functions with `W_` / `WP_`, and writing the per arm narrowing. Next part.
 - The build errors of a static build for a type with no parse form. Next part; this work gives it the reason.
-- A typed parse form for two object arms in one envelope (Open question 9).
+- A typed parse form for two object arms in one envelope (Open question 6).
 - The generated body parser, the calling file, route bodies and the `[null]` root wrapper.
 - Removing `typeof` checks the typed parse already did.
 - Installing scriptc in CI.
@@ -651,7 +692,9 @@ Each has a recommended answer. The plan above follows the recommendation.
   type check.
 - No `WP_` text holds `any` or `unknown`, no text holds `any`, and `unknown` shows in a `W_` text only where the
   author wrote it. Go test, paired tests and fuzz rule WT7 enforce it.
-- A type the printer cannot spell fails the build with `data-wire-not-printable`.
+- A type the printer cannot spell fails the build with `data-wire-not-printable`. A type with a `jsonEncoder` /
+  `jsonDecoder` override raises nothing here: in emit mode `ts` its wire module is not written.
+- The bigint decoder takes only the string form in every build, with its test.
 - With `MION_SCRIPTC_BIN` set, every case with a parse form passes `--tier static-only` with a dynamic tier count
   of 0.
 - Every row of the per kind table and every union rule has a paired test (both `getRunTypeId` call shapes) where a
