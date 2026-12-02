@@ -27,9 +27,12 @@ blocker 4 "Int32". Paths are from the repo root. `typefunctions/` means
 **Blocked.** It needs two other pieces of work first. Each is named by what it does:
 
 - **Static function emit.** Emit mode `static`: plain typed generated functions that name the printed types
-  `T_<id>` (data), `W_<id>` (wire) and `WP_<id>` (safe `JSON.parse` target). Without it there is no native build.
-- **Static router files.** `<genDir>/router/bodies.generated.ts` and `<genDir>/router/calls.generated.ts`. The
-  calling file validates the params and calls each handler with `p[0], p[1]`. The only place where v1 writes a
+  `T_<id>` (data), `W_<id>` (wire), `WP_<id>` (safe `JSON.parse` target) and, for a params list with an optional
+  or rest param, the fixed params form `TP_<id>` (every slot present, a missing optional is `undefined`, the rest
+  is one array at the end). Without it there is no native build.
+- **Static router files.** `<genDir>/router/bodies.generated.ts` and `<genDir>/router/calls.generated.ts`. Each
+  caller of the calling file decodes the params (`const p = decodeParams(…)`, typed `T_<id>` or `TP_<id>`),
+  validates them, and calls the handler with `h(ctx, p[0], p[1], ...p[2])`. The only place where v1 writes a
   native integer is in that file (see "Results").
 
 Words used here:
@@ -94,9 +97,9 @@ site, after validation, just before it is handed to the handler as a float again
 | # | Position | Mapped | Generated code | scriptc evidence |
 | --- | --- | --- | --- | --- |
 | 1 | The user's handler parameter | no | unchanged | `g2`: SC7003 "used as a value, so its callers are not all visible". `g3`: `double %p_sc_l_a_0` |
-| 2 | Local at the generated call site, required fixed param, after validation | **yes** | `const a0: NI32 = p[0] \| 0;` then `handler(ctx, a0 as …)` | `mb`, `r1`, `s3`: `int32Locals: ["call\u0000a0.0"]`, `%sc_l_a0_0 = alloca i32`, then `sitofp i32 … to double` at the call |
-| 3 | Optional handler param (`b?: Int8`) | no | `p[1]` as today | `j3`: SC7003 "optional and union types are not int32 slots" |
-| 4 | Rest handler param (`...ids: Int8[]`) | no | `...(p.slice(n) as number[])` as today | `k3`, `k2`: SC7003, the array reaches a function value |
+| 2 | Local at the generated call site, required fixed param, after validation | **yes** | `const a0: NI32 = p[0] \| 0;` then `h(ctx, a0 as …)` | `mb`, `r1`, `t1`, `t2`: `int32Locals: ["m1\u0000a0.0"]`, `%sc_l_a0_0 = alloca i32`, then `sitofp i32 … to double` at the call |
+| 3 | Optional handler param (`b?: Int8`) | no | `p[1]`, the `number \| undefined` slot of the fixed params form, unchanged | `j3`: SC7003 "optional and union types are not int32 slots" |
+| 4 | Rest handler param (`...ids: Int8[]`) | no | `...p[2]`, the one array slot of the fixed params form, unchanged | `k3`, `k2`: SC7003, the array reaches a function value |
 | 5 | Local inside a generated function (validator, prepare, restore) | no | unchanged | Accepted by scriptc (`h1b`: `alloca i32 ; id`), but no generated body keeps a validated number in a local. Converting before the check would hide a bad value |
 | 6 | Loop counter, array index | no | `for (let i = 0; i < v.length; i++)` unchanged | Already 32-bit without annotation (`h1n.ll`: `alloca i32 ; i`). With it: SC7002 on `i++` (`j1`), it needs `i = (i + 1) \| 0` |
 | 7 | Array length | no | unchanged | `j1`: SC7002 on `v.length`. A string length is accepted |
@@ -116,14 +119,16 @@ site, after validation, just before it is handed to the handler as a float again
 
 ### The strict gate
 
-A native build is fully typed and fully static (blocker 6 of the general plan): no `any`, no `unknown`, and
-`scriptc coverage` must pass `--fail-on blockers`, `--fail-on dynamic` and `--fail-on dynamic-slots`.
+A native build is fully typed and fully static (general plan, "The strict rule"): no `any`, no `unknown`. The
+gate, the same everywhere in the native work: `scriptc coverage <entry> --tier static-only --fail-on blockers`
+exits 0 AND the report has no `in dynamic tier` line (count 0). `--fail-on dynamic` and `--fail-on dynamic-slots`
+are not used: they do not prove the rule.
 
-| Probe | What it is | Result |
+| Probe | What it is | Result under the gate |
 | --- | --- | --- |
-| `t1` | the exact text of Plan step 4: typed params tuple, validate, two `NI32` locals, the `Parameters<…>` casts, the handler held as a value, a required brand name | all three gates exit 0. 10 of 10 statements static, 0 in the dynamic tier, 0 dynamic slots. `int32Locals: ["m1\u0000a0.0", "m1\u0000a1.0"]` |
-| `mb` against `ma` | the measured route with and without the mapping | both gates exit 0 for both. 35 and 34 statements, all static, none dynamic |
-| `s3` against `s3n` | the wrapped form `(p[1] as number) \| 0` on a value the caller already cast, with and without the mapping | same counts in both: the mapping adds no dynamic statement and no dynamic slot |
+| `t1` | a typed params tuple, validate, two `NI32` locals, the `Parameters<…>` casts, the handler held as a value, a required brand name | exit 0. 10 of 10 statements static, no `in dynamic tier` line. `int32Locals: ["m1\u0000a0.0", "m1\u0000a1.0"]` |
+| `t2` | the exact form of Plan step 4: decode into `T_` for one caller and into the fixed params form `TP_` for another (`(a, note?, ...ids)`), validate, the `NI32` locals, then `h(ctx, a0 as …, a1 as …, p[2])` and `h(ctx, a0 as …, p[1], ...p[2])` | exit 0. 34 of 34 statements static, no `in dynamic tier` line, 0 functions on dynamic values. `int32Locals: ["m1\u0000a0.0", "m1\u0000a1.0", "m2\u0000a0.0"]`. Same output natively and under Node. The only checked conversions are the typed `JSON.parse` targets |
+| `mb` against `ma` | the measured route with and without the mapping | exit 0 for both. 35 and 34 statements, all static, none dynamic |
 
 The mapping itself never writes `any` or `unknown`: its three pieces are a type only import, a local typed
 `NI32`, and a cast to the handler's own parameter type.
@@ -152,7 +157,7 @@ int32 (`j1` says no), and that type aliases are recognised (`c4` says no).
 | `[-2147483648,-128]`, `[2147483647,127]`, `[1e3,0]` | passed on unchanged |
 | `[2147483648,0]`, `[-2147483649,0]`, `[4294967295,0]`, `[1e10,0]`, `[0,128]`, `[1.5,0]` | rejected by the validator before any conversion |
 | `[-0,0]` | accepted, and the handler gets `0`, not `-0`. Without the conversion it gets `-0` (`r1p`). This is the one value the mapping changes |
-| `[null,0]`, `["1",0]`, `[1]` | Node: rejected by the validator. Native: the typed parse throws first. Known difference of every native build, not caused by this work |
+| `[null,0]`, `["1",0]`, `[1]` | Node: rejected by the validator. Native: the typed parse refuses the layout first, answered as `typed-parse-error`. Known difference of every native build, not caused by this work |
 
 NaN cannot arrive: JSON has no NaN, and `Number.isInteger` rejects it anyway.
 
@@ -181,21 +186,21 @@ code, not generated code.
 
 ## Decisions
 
-Settled with the user:
+Said by the user before the measurements, and it holds only if the answer to the block at the top is "build":
 
 - Map wherever scriptc accepts the contract, fall back to `number` elsewhere. Every supported position and every
   fallback gets a test.
 
-Made here, each with its reason:
+Made here, each with its reason. All of them describe the plan IF it is built:
 
 1. **v1 maps one generated position: row 2.** It is the only one where a mion number sits in a slot scriptc
-   accepts. The gain is none today (measured). It is still built: it is the user's decision, it is small, and it
-   puts the rule, the per target table and the tests in place for the day a target lets more positions through.
+   accepts. The gain is none today (measured). The case for building it anyway: it is small, and it puts the
+   rule, the per target table and the tests in place for the day a target lets more positions through.
 2. **Rows 5 to 9 and 13 are left alone on purpose.** scriptc already uses 32 bits there by itself, or the mapping
    would cost a copy.
 3. **A target option, not a hard wired type.** New option `nativeTarget`, value `scriptc`. Unset: nothing is
    mapped and every output is byte for byte what it was.
-4. **The printed types never change.** `T_`, `W_`, `WP_` modules keep `number` (rows 10, 11). So there is no hook
+4. **The printed types never change.** `T_`, `TP_`, `W_`, `WP_` modules keep `number` (rows 10, 11). So there is no hook
    in the type printer. The hook is one decision function used by the calling file generator.
 5. **No conversion without a validator run before it.** The generator writes `| 0` only on a value the caller
    validated in the same function.
@@ -203,9 +208,9 @@ Made here, each with its reason:
 7. **User code:** v1 documents how to use the target's type by hand. mion exports no integer type of its own.
 8. **No new diagnostic.** A fallback is silent by the user's decision. Bad option values are config errors.
 9. **Strict rule (decided by the user for every native build).** Everything this work generates is fully typed:
-   no `any`, no `unknown`, and it stays in scriptc's static tier, checked with `--fail-on blockers`,
-   `--fail-on dynamic` and `--fail-on dynamic-slots`. **A fallback is always the plain `number` the code had
-   before, never an untyped value.** This work adds no forced `unknown` place of its own.
+   no `any`, no `unknown`, and it passes the gate: `--tier static-only --fail-on blockers` and a dynamic tier
+   count of 0. **A fallback is always the plain `number` the code had before, never an untyped value.** This
+   work adds no named exception of its own.
 
 ## Plan
 
@@ -343,58 +348,79 @@ For each handler param of a route, a middleware or a headers middleware, in decl
 `NativeIntSlot(target, paramNode, PosCallArgument)`. `paramNode` is the tuple member's type node of the params
 type. The position constant is chosen from the member:
 
-- optional member (`RunType.Optional`, `runtype.go:93`): the optional position, answer no;
-- rest member (`isRestTupleMember`, `typefunctions/kinds.go:31`): the rest position, answer no;
+- optional member (`RunType.Optional`, `runtype.go:93`): the optional position, answer no. In the fixed params
+  form its slot is `X | undefined`;
+- rest member (`isRestTupleMember`, `typefunctions/kinds.go:31`): the rest position, answer no. In the fixed
+  params form it is the one array at the end;
 - else: row 2.
 
-Before, a static build without a target (text from the static router work):
+Before, a static build without a target (the text the static router work writes), for
+`sum(ctx, a: Int32, b: UInt8, label: string)`:
 
 ```ts [.mion/router/calls.generated.ts]
-function m1(ctx: CallContext, wire: WP_p1 | undefined): number | undefined {
+/** sum */
+function m1(ctx: CallContext, wire: WP_p1 | undefined): T_r1 | undefined {
   try {
     const w = memberParams(ctx, 'sum', wire);
-    if (w === undefined) throw missingParams('sum', OBOg_p1);
-    validateParams('sum', w, Xhuv_p1, OBOg_p1);
-    const r = routes.sum.handler(ctx, w[0], w[1], w[2]);
-    …
+    if (w === undefined) throw absentParams('sum', none1, __rt_OBOg_p1);
+    const p = decodeParams('sum', w, __rt_Ky89_p1);
+    validateParams('sum', p, __rt_Xhuv_p1, __rt_OBOg_p1);
+    return routes.sum.handler(ctx, p[0], p[1], p[2]);
+  } catch (e) {recordUndeclaredError(ctx, 'sum', e instanceof Error ? e : nonError()); return undefined}
+}
 ```
 
-After, with `nativeTarget: 'scriptc'`, for `sum(ctx, a: Int32, b: UInt8, label: string)`:
+After, with `nativeTarget: 'scriptc'`:
 
 ```ts [.mion/router/calls.generated.ts]
 import type {Int32 as NI32} from '@scriptc/types';
 …
-function m1(ctx: CallContext, wire: WP_p1 | undefined): number | undefined {
+/** sum */
+function m1(ctx: CallContext, wire: WP_p1 | undefined): T_r1 | undefined {
   try {
     const w = memberParams(ctx, 'sum', wire);
-    if (w === undefined) throw missingParams('sum', OBOg_p1);
-    validateParams('sum', w, Xhuv_p1, OBOg_p1);
-    const a0: NI32 = w[0] | 0;
-    const a1: NI32 = w[1] | 0;
-    const r = routes.sum.handler(ctx, a0 as Parameters<typeof routes.sum.handler>[1],
-      a1 as Parameters<typeof routes.sum.handler>[2], w[2]);
-    …
+    if (w === undefined) throw absentParams('sum', none1, __rt_OBOg_p1);
+    const p = decodeParams('sum', w, __rt_Ky89_p1);
+    validateParams('sum', p, __rt_Xhuv_p1, __rt_OBOg_p1);
+    const a0: NI32 = p[0] | 0;
+    const a1: NI32 = p[1] | 0;
+    return routes.sum.handler(ctx, a0 as Parameters<typeof routes.sum.handler>[1],
+      a1 as Parameters<typeof routes.sum.handler>[2], p[2]);
+  } catch (e) {recordUndeclaredError(ctx, 'sum', e instanceof Error ? e : nonError()); return undefined}
+}
+```
+
+And for a params list in the fixed params form, `tag(ctx, a: Int32, note?: string, ...ids: Int8[])`, where `p`
+is `TP_p2 = [number, string | undefined, number[]]`. Only the required fixed param is mapped:
+
+```ts
+    const a0: NI32 = p[0] | 0;
+    return routes.tag.handler(ctx, a0 as Parameters<typeof routes.tag.handler>[1], p[1], ...p[2]);
 ```
 
 Rules:
 
-- The local is named `a<index>`, index = position in the params tuple. Declared right after the
+- The local is named `a<index>`, index = position in the params list. Declared right after the
   `validateParams` line of the same caller, never before it.
-- The source expression is the one the generator passes today (`w[i]` or `p[i]`). When that expression already
-  carries a cast written by the calling file generator (`p[1] as number`), wrap it: `(p[1] as number) | 0`.
-  Without the brackets TypeScript reads `number | 0` as a type. The mapping never adds a cast from an untyped
-  value itself.
-- Strict rule: the only text this step may add is the type only import, `const a<i>: NI32 = <expr> | 0;` and
+- The source expression is always `p[<index>]`: the decoded and validated params, typed `T_<id>` or the fixed
+  params form `TP_<id>`. It carries no cast, so nothing needs wrapping. The mapping never reads the wire value
+  `w` and never touches an untyped value.
+- Strict rule: the only text this step may add is the type only import, `const a<i>: NI32 = p[<i>] | 0;` and
   `a<i> as Parameters<typeof <handler>>[<n>]`. No `any`, no `unknown`. When a slot is not mapped the generator
-  writes exactly the typed `number` expression it wrote before.
+  writes exactly the typed expression it wrote before: `p[<i>]`, or `...p[<i>]` for the rest.
 - The argument is `a<i> as Parameters<typeof <handler>>[<n>]`, with `n` = the handler's own param index (context
   and a headers subset come first). Why the cast: a format with a required brand name
   (`packages/run-types/src/runtypes/typeFormat.ts:21-27`, `:39-41`) does not accept a plain `number` (`s2`:
-  "Argument of type 'number' is not assignable"). The cast compiles and stays 32-bit (`s3`).
+  "Argument of type 'number' is not assignable"). The cast compiles, stays 32-bit and is not a checked
+  conversion (`t1`, `t2`).
+- **One more allowed `as` form.** The static router work allows only two `as` forms in the calling file (on a
+  `JSON.parse` call, and the raw handle casts) and its golden test, its source check and its fuzz rule fail on
+  any other. This work adds a third to those three checks, `a<i> as Parameters<typeof <handler>>[<n>]`, allowed
+  only in a build with a target and only with an `a<i>` local as its operand.
 - The import line is written once, and only when at least one slot of the file is mapped.
-- A member whose validator is a noop has no qualifying param by definition (a fitting format always has checks),
-  so "after validation" always holds. The generator still refuses to write a conversion when it wrote no
-  `validateParams` line for that caller, and a Go test pins it.
+- A fitting format always has checks, so its validator is never the identity, and "after validation" always
+  holds. The generator still refuses to write a conversion when it wrote no `validateParams` line for that
+  caller, and a Go test pins it.
 - Nothing else in the file changes. The bodies file never changes.
 
 ### 5. The `@scriptc/types` package
@@ -487,7 +513,10 @@ The user's bar: one test per supported position, one per fallback, edge values, 
   - supported (row 2): `Int8`, `Int16`, `Int32`, `UInt8`, `UInt16`, a custom fitting `Number`, a fitting
     `Currency`, on a route, a middleware and a headers middleware. Each has its `const a<i>: NI32` line after the
     `validateParams` line and the cast at the call.
-  - a source expression that already carries a cast from the generator: the wrapped form `(p[1] as number) | 0`.
+  - a params list in the fixed params form (the site row has `fixedForm`): a required fitting param before an
+    optional and a rest param is mapped, and the call is `h(ctx, a0 as …, p[1], ...p[2])`.
+  - the allowed `as` list: with the target the calling file holds the `Parameters<…>` cast only on `a<i>`
+    locals; without the target it holds none.
   - fallback, one param each, text unchanged: `UInt32`, `Integer`, `PositiveInt`, plain `number`, an optional
     fitting param, a rest of fitting numbers, a fitting number inside an object, an array, a tuple, a union with
     `string`, `| undefined`, `| null`, a `Map` and a `Set` value, an index signature value, a class field, a
@@ -523,9 +552,9 @@ The user's bar: one test per supported position, one per fallback, edge values, 
 Runs only when `MION_SCRIPTC_BIN` points at a scriptc binary, else skipped. Same switch as the other native
 tests. New file `packages/devtools/test/static-native-int-scriptc.test.ts`.
 
-- **The gate, on every case below that must build:** `scriptc coverage --fail-on blockers --fail-on dynamic
-  --fail-on dynamic-slots` exits 0, and the counts of dynamic tier statements and dynamic slots are equal to the
-  same tree built without the target.
+- **The gate, on every case below that must build:** `scriptc coverage --tier static-only --fail-on blockers`
+  exits 0 and the report has no `in dynamic tier` line, with and without the target. The checked conversions
+  are the same list in both trees.
 - **Supported, one test per param kind of row 2:** the gate passes; `--emit ir`
   lists the local in `contracts.int32Locals`; `--emit llvm` holds `alloca i32 ; a<i>`; the binary answers the
   edge bodies like the Node run of the same tree (bodies the typed parse refuses first are compared on status
@@ -551,16 +580,15 @@ tests. New file `packages/devtools/test/static-native-int-scriptc.test.ts`.
 - `container/website/content/01.rpc/07.devtools/03.cli.md`: the `--native-target` flag.
 - The example in `packages/private-examples/src/guide/type-formats-number.ts` gets the user code block, so the
   docs build type checks it.
-- `docs/scriptc-native-compile-plan.md`, blocker 4: the three findings, the one mapped position, the measured
-  result.
+- `docs/scriptc-native-compile-plan.md`, blocker 4 and work split item 6: replace "Not decided" with what was
+  decided and built.
 - `typefunctions/AGENTS.md`: one rule. A native integer is written only through `NativeIntSlot`, and a new
   position needs a row, a scriptc probe and a limit guard. Keep the file under its size limit
   (compact-agent-docs skill).
 - `docs/FUZZING.md` and `packages/run-types/test/fuzz/README.md`: the new rules.
 
-Could go stale once this merges: the "Decision" paragraph of blocker 4 in the general plan ("wherever scriptc
-accepts the contract" reads wider than what v1 does), and its reference experiment that only shows the interface
-case.
+Could go stale once this merges: the "Not decided" text of blocker 4 and of work split item 6 in the general
+plan, and its reference experiment that only shows the interface case.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
 this change touched, review its report against the code, and commit it as its own commit.
@@ -600,8 +628,8 @@ with the dynamic router).
     build without a target.
   - **NI3 never before the check.** In the calling file every `| 0` line comes after the `validateParams` line of
     its caller.
-  - **NI4 strict types.** The targeted tree passes the strictest type check, and the lines the target added
-    hold no `any` and no `unknown`.
+  - **NI4 strict types.** The targeted tree passes the strictest type check, the lines the target added hold
+    no `any` and no `unknown`, and the only new `as` form is the `Parameters<…>` cast on an `a<i>` local.
 - Count the rounds that mapped at least one param and the rounds with a fitting param in a fallback position. The
   run fails when either count is zero.
 - Negative controls: move one conversion above its validate line (NI3), drop one `| 0` (NI4 keeps passing, so
@@ -610,11 +638,12 @@ with the dynamic router).
 
 ## Open questions
 
-Each has a recommended answer. The plan follows the recommendation.
+Each has a recommended answer and the plan follows it, except question 1, which the user answers first.
 
-1. **Build row 2 at all?** It gives no measurable gain and turns `-0` into `0`.
-   Recommended: yes, behind the target option, as decided ("map whenever we can"). The cheaper choice is to ship
-   only the rule, the table and the user docs, and add positions when a target makes them pay.
+1. **Build row 2 at all?** It gives no measurable gain and turns `-0` into `0`. NOT decided: this is the
+   question of the block at the top, and the user answers it before any work starts. The choices: build as
+   planned behind the target option, ship only the rule, the table and the user docs, or park it until scriptc
+   lets more positions through.
 2. **`-0`.** Recommended: accept and document. A whole number format has no use for `-0`.
 3. **A mion type for user code** (for example `NativeInt32` re-exported from a `@mionjs/run-types/native`
    entry). It would be recognised by scriptc (`q2`), but the mion package would then need `@scriptc/types` for
@@ -636,7 +665,7 @@ Each has a recommended answer. The plan follows the recommendation.
 - Integer types of other targets (Bun precompiled and others). The table has room, nothing is built.
 - 64-bit integers, `bigint`, `UInt32`, floats, `Float32`.
 - Number literals and enums.
-- Any change to the printed types (`T_`, `W_`, `WP_`) or to the typed parse.
+- Any change to the printed types (`T_`, `TP_`, `W_`, `WP_`) or to the typed parse.
 - Calling handlers directly so their parameters could be 32-bit.
 - Copying parsed arrays into integer arrays, rebuilding class instances with integer fields.
 - Annotating loop counters, indexes and lengths in generated loops.
@@ -645,6 +674,8 @@ Each has a recommended answer. The plan follows the recommendation.
 
 ## Done when
 
+- The user answered the block at the top. The lines below are for the answer "build as planned"; a narrower
+  answer cuts them down to match.
 - `numeric.FitsInt32` answers every row of the alias table, the param coverage test and the property test are
   green, and the negative controls fire.
 - `--native-target scriptc` (flag, tsconfig key, plain adapter option) exists only for `emitMode: 'static'`. A
@@ -660,8 +691,8 @@ Each has a recommended answer. The plan follows the recommendation.
   and fn hashes never move. Both `getRunTypeId` call shapes are covered as paired tests.
 - Under Node the targeted build answers every edge body like the untargeted one, `-0` aside, and that one
   difference has its own test.
-- With `MION_SCRIPTC_BIN` set: every case passes `--fail-on blockers`, `--fail-on dynamic` and
-  `--fail-on dynamic-slots` with the same dynamic counts as the untargeted tree, each supported case is in
+- With `MION_SCRIPTC_BIN` set: every case passes the gate (`--tier static-only --fail-on blockers`, no
+  `in dynamic tier` line) like the untargeted tree, each supported case is in
   `contracts.int32Locals` and is `i32` in the LLVM text, each fallback builds, each limit guard still fails with
   its code, the inference guard holds.
 - The `staticrouter` lane runs NI1 to NI4 with both counts above zero, quick budget green on the PR.
