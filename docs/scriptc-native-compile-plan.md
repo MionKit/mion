@@ -162,7 +162,8 @@ Each item below is its own spec. Order matters where noted.
    Needs 1 and 3. Can ship first on today's `any` functions in the slow tier, then gets faster with 2.
 5. **Platform adapter and running binary.** `node:http` adapter, build recipe, packaging, an end-to-end binary of the
    bench app, CI gate with `scriptc coverage`.
-6. **Int32 mapping.** After 2.
+6. **Int32 mapping.** After 2 and 4. NOT decided: `Int32` turned out to be a build time check, not a data type,
+   and the mapping measured no gain. Whether to build it is decided with the user before any work starts.
 7. **Benchmark lane.** Memory first, then throughput. After 5.
 
 Out of scope for now: Bun precompiled, the compact parser, batches, GET `?data=` bodies, removing duplicate `typeof`
