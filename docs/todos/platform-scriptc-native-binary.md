@@ -240,7 +240,8 @@ The fixes were proven one by one, not yet together. The combined count after all
 1. **Static entries, not a rewrite.** `@mionjs/core` and `@mionjs/router` each get a second entry file selected
    by the `scriptc` export condition. The main entries, the helpers people destructure and every public type stay
    as they are for Node and Bun.
-2. **Three things get a static twin** because their fix changes a public type: the error classes, `HeadersSubset`,
+2. **Six things get a static twin** (three change a public type, three exist for the strict rule, Plan step 2):
+   the types file, the headers class, the error steps, the error classes, `HeadersSubset`,
    the router helpers. Everything else the closure needs is the SAME file for both entries, moved into leaf
    modules where needed.
 3. **Packages ship their TypeScript source for native builds**, beside the built JS.
@@ -317,7 +318,8 @@ export class TypedError<ErrType extends string> extends Error {
   get isFatal(): true | undefined {return this.#fatal ? true : undefined}
   static markFatal(e: TypedError<string>): void {e.#fatal = true}
 }
-export class RpcError<ErrType extends string, ErrData = unknown> extends TypedError<string> {
+export type ErrorData = Record<string, string | number | boolean | null>;
+export class RpcError<ErrType extends string, ErrData extends ErrorData> extends TypedError<string> {
   declare readonly type: ErrType;
   public readonly id?: number | string;
   public readonly publicMessage: string;
@@ -325,29 +327,30 @@ export class RpcError<ErrType extends string, ErrData = unknown> extends TypedEr
   statusCode?: number;
   // same constructor body as core/errors.ts:106-119, no defineProperty
 }
-export class FatalError<ErrType extends string, ErrData = unknown> extends RpcError<string, unknown> {
+export class FatalError<ErrType extends string, ErrData extends ErrorData> extends RpcError<string, ErrorData> {
   declare readonly type: ErrType;
   declare readonly errorData?: ErrData;
   constructor(params: AnyErrorParams<ErrType, ErrData>) {super(params); TypedError.markFatal(this)}
 }
-export function markFatal<Err extends RpcError<string, any>>(error: Err): Err {TypedError.markFatal(error); return error}
-export const isNativeError = (value: unknown): boolean => value instanceof Error;
+export function markFatal<Err extends RpcError<string, ErrorData>>(error: Err): Err {TypedError.markFatal(error); return error}
+// no isNativeError: a static caller already holds an Error
 ```
 
 - Same exports as `errors.ts`: the guards (shared text, one `return`), `setErrorOptions`, `ValidationError`,
   `ValidationErrorData`, and the `TypedParseError` types the static router work adds.
 - Differences a native user can see, each pinned by a test and written in the docs:
-  - `ErrData` defaults to `unknown`, not `any`. Reading `err.errorData.x` without a declared data type is a type
+  - `ErrData` has no default and a bound (`ErrorData`). The probes ran with `unknown` in that slot; the bounded
+    form is the strict rule's and is re-run first thing. An error with no data is `RpcError<'x', {}>`.
+    Reading `err.errorData.x` without a declared data type is a type
     error at `scriptc build`.
   - `errorData` is `ErrData`, not `Readonly<ErrData>`.
   - `error.name` is `'Error'` for the three classes. It is never on the wire.
   - `isFatal` is an accessor, not an own property. Reads (`core/errors.ts:176`, `router/dispatch.ts:186`) work
     the same.
-- Closure code never writes `new FatalError(...)` where an `RpcError<string, any>` is expected: bind to a `const`
+- Closure code never writes `new FatalError(...)` straight into a wider error slot: bind to a `const`
   first (`router/lib/dispatchError.ts:59-63`, `:70-80`). Under Node this is the same code.
-- Slots that hold any mion error are typed `RpcError<string, any>` in closure files and in
-  `router/types/context.ts:64`, `:80`, `:112` (today `RpcError<string>`, which is the same type under the main
-  entry, because its default is `any`).
+- Slots that hold any mion error are typed `RpcError<string, ErrorData>` in the static types file. The main
+  entry keeps `RpcError<string>` (`router/types/context.ts:64`, `:80`, `:112`).
 
 `core/static/headers.static.ts` (F2). Same two type parameters, a field scriptc can lay out (probe `p/hs.ts`:
 100% static, `instanceof` holds across instantiations):
@@ -418,9 +421,40 @@ export function resetRouter(): void
   `:106-134` without the batch branch, built as typed literals with every field set (no `as` cast).
   `pathTransform` is called when set.
 - `dispatchMaybeSync` is the table call only. `dispatchPlatformError` is `router/dispatch.ts:75-89`.
-- `CallContext` in the static entry is the same interface with `executionChain: ChainInfo`. That one line is why
-  the context is fully static natively (Measured 2 and 5). The main entry keeps `MethodsExecutionChain`.
-  Decide per Open question 2 whether to share one declaration.
+- `CallContext` in the static entry has `executionChain: ChainInfo`. That one line is why the context is fully
+  static natively (Measured 2 and 5). The main entry keeps `MethodsExecutionChain` (Open question 2).
+- **One headers class.** `StaticHeaders` in `src/static/headers.static.ts`: a record-backed class with the
+  methods of `MionHeaders` (`router/types/context.ts:96-105`), the logic of `MionHeadersImpl` and
+  `RecordResponseHeaders` (`router/lib/headers.ts:21-108`). Request and response both use it. An interface with
+  methods is dynamic dispatch natively even with one class behind it (Measured 7). `headersFromRecord` in the
+  static entry returns it. The table is a plain `{}` record, not `Object.create(null)`; a test sends the header
+  names `__proto__`, `constructor`, `toString` natively and on Node and compares.
+- **Typed errors in.** `toRpcError(err: Error)`, `recordUndeclaredError(ctx, key, err: Error)`,
+  `getRouterFatalErrorResponse(err: RpcError<string, ErrorData>, headers)` in `src/static/dispatchError.static.ts`.
+  Callers narrow a catch binding with `instanceof Error` first; a thrown non-error becomes
+  `new Error('non-error thrown')`. The Node file `lib/dispatchError.ts` keeps its loose signatures.
+- **Typed errors data.** In `errors.static.ts`, `ErrData` has NO default and is bounded:
+  `ErrData extends ErrorData`, with `type ErrorData = Record<string, string | number | boolean | null>` as a
+  first cut. `RpcError<string, ErrorData>` is the one slot type for "any mion error". Check under scriptc that a
+  declared data interface is accepted where `ErrorData` is expected; if not, slots hold the wire form instead.
+  The guards take `Error`, not `any`.
+- So the twins grow from three to six: errors, `HeadersSubset`, the helpers, the types file, the headers class,
+  the error steps.
+  Shared and already clean: `constants.ts`, `lib/httpMethod.ts` (table written as a plain record), `core/utils.ts`,
+  `core/constants.ts`, `lib/chainTable.ts`.
+
+**Exceptions: places where a loose type stays.** Each is one line, cast or narrowed on the next line, and listed
+in `packages/private-test-native-e2e/dynamic-allow.json`. The gate fails on any site not in that file.
+
+| # | Place | Why it cannot be typed | Scope |
+| --- | --- | --- | --- |
+| X1 | `catch (e)` bindings in the adapter, the static entry and the shared steps | TypeScript allows only `unknown` or `any` there. The word is not written; the next statement is `e instanceof Error ? e : new Error(…)` | 0 dynamic statements measured (`p/q3.ts`) |
+| X2 | The raw request and raw response handed to a raw middleware | the router cannot name `IncomingMessage`. Typed `RawHandle` (an empty exported class the adapter's wrapper extends), never `unknown`. The generated call casts to the member's declared type | 1 dynamic statement per raw member call (`p/q1.ts`, `p/q2.ts`). Only in chains with a raw middleware |
+| X3 | The response body: one record holding each member's result | every route has its own result type. Not solved in this work, see Open question 13 | today 10 dynamic statements in the hand-written runner |
+| X4 | `this.stack = originalError.stack` in the error class | writing `stack` on an `Error` subclass goes through a dynamic property write | 1 statement. Drop it from the static twin if no typed form is found, and document that `originalError`'s stack is not kept natively |
+
+X2 and X3 belong to generated code and the shared steps, which the static router work owns. This spec names them
+because its measurements found them; that work lists its own (the union envelope, the result step).
 - Not exported, on purpose: `dispatchRoute`, `getRouteExecutable` and friends, `mionFetchMetadata`,
   `mionSyncRoutes`, batches, `readRequestBody`, `replyFetch`, `getPublicApi`. Using one is a clear type error at
   `scriptc build` ("has no exported member").
@@ -459,6 +493,23 @@ export function resetScriptcHttpOpts(): void;
 export function httpRequestHandler(req: IncomingMessage, res: ServerResponse): void;
 ```
 
+**Zero `any`, zero `unknown` in the adapter.** What changes against the prototype of Measured 5:
+
+- Request headers: build a `Record<string, string>` from `req.headers` in a typed loop (join array values with
+  `', '`), then `headersFromRecord`. No `as any` (`node/headers.ts:12`), and the two record copies go away.
+- Response headers: a `StaticHeaders` (router) or `RecordResponseHeaders` (Node) from the router, flushed onto
+  the node response in `reply` with `setHeader`. No adapter headers class, so no second implementation.
+- `dispatch(rawBody: string, …)`, not `any` (`node/mionHttp.ts:173`).
+- The dispatch is an `async` function with `await` in `try` / `catch`; the sync fast path stays as an
+  `instanceof Promise` test before it. No `.then(ok).catch(fail)`.
+- `parseInt(text ?? '', 10)` for `content-length`, not `Number(…)`.
+- The raw handles are a `RawHandle` subclass wrapping the node objects (X2).
+
+The adapter runs against both router entries, so every name it imports must have a signature that fits both.
+Where the two differ (headers type, error type), the adapter calls a function the router exports in both entries
+and never names the type itself. If that cannot hold for a line, the package gets a two-line `#router` import map
+with a `scriptc` branch (probed, Measured 6).
+
 Left out against `startNodeServer` (`node/mionHttp.ts:63-110`), each with its reason:
 
 - `protocol: 'https'` and `options: ServerOptions` (`node/types.ts`): scriptc's `ServerOptions` from `https`
@@ -472,17 +523,17 @@ needed (all proven in `m/platform-scriptc/src/scriptcHttp.ts`):
 | Step | Model | Note for scriptc |
 | --- | --- | --- |
 | Split `req.url` into path and query, `toHttpMethod(req.method)` | `node/mionHttp.ts:117-121` | same code |
-| Request headers: `headersFromRecord(req.headers, true)` | `node/headers.ts:11-13` | one typed copy per request (SC6001), see Risks |
-| Response headers: write `getResponseDefaults()` except `content-type`, wrap the response | `node/headers.ts:15-53` | `append` is `getHeader` + `setHeader` (no `appendHeader` in scriptc's types was assumed; check and use it if declared). `entries`, `keys`, `values` read `getHeaders()` |
+| Request headers: a typed loop over `req.headers` into a `Record<string, string>`, then `headersFromRecord(record, true)` | `node/headers.ts:11-13` | no cast, no layout copy |
+| Response headers: a record-backed headers object from the router, seeded with `getResponseDefaults()`, flushed with `setHeader` in `reply` | `node/headers.ts:15-53` | no adapter headers class (Measured 7) |
 | `resolveExecutionChain` in a `try`, a throw answers bare and destroys the stream | `node/mionHttp.ts:130-138` | same |
 | `maxBodySize = chain.maxBodySize`; a `content-length` above it is refused before a byte is read | `:140-148` | same |
-| Refusal: `dispatchPlatformError(chain, …, requestPayloadTooLarge(), …)`, reply, `req.destroy()` | `:151-171` | written with `then` / `catch`, the result may be sync |
+| Refusal: `dispatchPlatformError(chain, …, requestPayloadTooLarge(), …)`, reply, `req.destroy()` | `:151-171` | `await` in `try` / `catch`, the result may be sync |
 | Not-found chain (`!chain.readsBody`): dispatch with `''`, no data listener | `:211-214` | same |
 | No `content-length` and no `transfer-encoding`: no body, dispatch in a microtask | `:227-233` | no `httpVersionMajor` in scriptc's types: read `req.httpVersion` (`'1.0'`, `'1.1'`) |
 | `data`: count bytes, refuse past the limit, else keep the chunk. `end`: decode ONCE as UTF-8 | `:235-249`, `node/bodyDecode.ts:11-22` | `Buffer.concat(chunks, size).toString('utf8')` works |
-| `createContextFromChain(…, rawBody, SerializerModes.stringifyJson)`, `dispatchMaybeSync`, answer sync or on the promise | `:173-184` | same |
+| `createContextFromChain(…, rawBody, SerializerModes.stringifyJson)`, `dispatchMaybeSync`, answer sync or after `await` | `:173-184` | no `.then().catch()` |
 | Reply: status, `JSON.stringify(response.body)`, `content-length` from `Buffer.byteLength`, `content-type`, `end(text)` | `:259-266` | `end(text, 'utf8')` is not declared: pass the text only |
-| Fatal path: `getRouterFatalErrorResponse(toRpcError(err), respHeaders)` | `:192-196`, `:253-257` | bind the `FatalError` to a `const` first |
+| Fatal path: `getRouterFatalErrorResponse(toRpcError(err), respHeaders)` | `:192-196`, `:253-257` | the catch binding is narrowed to `Error` first (X1) |
 | Request stream `'error'`: a `FatalError` `request-connection-error` | `:216-225` | same |
 | Response `'error'` listener | `:198-207` | not declared in scriptc's types. Left out: a write to a closed socket does not throw there (scriptc `limitations/server-and-socket-errors.mdx`). Open question 7 |
 | Start: `createServer({maxHeaderSize}, handler)`, `server.on('error', reject)`, `listen(port, cb)`, then `setPlatformConfig` | `:78-98` | same |
@@ -492,7 +543,7 @@ Shared with platform-node or copied:
 
 - Shared through `@mionjs/router`: everything the router exports. Nothing is imported from
   `@mionjs/platform-node` (it loads `https` and the main router entry).
-- Copied, about 40 lines: `decodeBody`, the response headers class. A comment in each names the twin file.
+- Copied, about 15 lines: `decodeBody`. A comment names the twin file.
 - The adapter imports only names both router entries export, so the same file runs on Node against the main
   entry (unit tests) and natively against the static entry.
 
@@ -555,7 +606,8 @@ ones included, with the USER's flags, and the closure has 62 errors under them (
 # 1. generate: rewritten sources, typed functions, the static router
 mion compile --emit-mode static --tsconfig tsconfig.native.json
 # 2. see what would not compile, before building
-scriptc coverage dist-native/server.ts --coverage=reached --fail-on blockers
+scriptc coverage dist-native/server.ts --coverage=reached \
+  --fail-on blockers --fail-on dynamic --fail-on dynamic-slots
 # 3. build
 scriptc build dist-native/server.ts -o dist/server --optimization release --no-keep-llvm
 ```
@@ -569,8 +621,11 @@ scriptc build dist-native/server.ts -o dist/server --optimization release --no-k
   `--strip`, `--no-keep-llvm` (else a `.ll` file stays beside the output), `--define process.env.NAME=value`.
   `--static` is refused for a `node:http` program on glibc.
 - Output: scriptc writes temp files beside `-o`, so that folder must be writable.
-- Opt-in strictness for a fully static binary: `--fail-on dynamic`, `--fail-on dynamic-slots` (general plan,
-  blocker 6).
+- The three `--fail-on` flags are part of the recipe, not an option (general plan, blocker 6). Check during
+  implementation that scriptc takes the flag three times or as one comma list; if neither, run coverage three
+  times. A user's own `any` or `unknown` that reaches a route is refused earlier, by `mion compile`.
+- A user's cold `unknown` outside any route passes all three flags (Measured 7). The docs say so and point at
+  `scriptc coverage --explain-dynamic`.
 - Cross builds (scriptc `docs/platforms.mdx`): the compiler builds for its own machine out of the box. Another
   target needs zig, the target's `@scriptc/runtime-<os>-<arch>` pack at the same version, and `SCRIPTC_TARGET`.
   Linux needs glibc 2.34 or later, or musl. Documented as a pointer, not tested here.
@@ -650,14 +705,35 @@ exception to "devDependencies live root-level"; write it and its reason into `pa
 
 - **Coverage fixture**, `packages/private-test-native-e2e/fixtures/closure.ts`: imports every name of the two
   static entries and the adapter and uses each once (like `n/n1.ts` and `n/s1.ts`). The native lane runs
-  `scriptc coverage fixtures/closure.ts --fail-on blockers`, then `--fail-on dynamic-slots`. A blocker or a
-  dynamic slot in the closure fails the lane.
+  `scriptc coverage fixtures/closure.ts` with `--fail-on blockers`, `--fail-on dynamic` and
+  `--fail-on dynamic-slots`. The bench build of step 6 runs the same three before `scriptc build`.
+- **Dynamic tier check.** The flags pass with dynamic statements left (Measured 7). So a script
+  (`scripts/native/check-dynamic.mjs`, run by `miondevx native build` and the lane) runs
+  `scriptc coverage --explain-dynamic`, keeps the lines that point at a source file and line, and fails on any
+  site missing from `dynamic-allow.json` (the Exceptions table, as `file`, `cause`, `exception id`). It also fails
+  on an allow entry that no longer appears, so the list only shrinks. Checked conversions are compared the same
+  way: only typed `JSON.parse` targets and the listed casts may appear.
+- **Lint, always in `pnpm run lint`.** `eslint.config.js:54` turns `@typescript-eslint/no-explicit-any` off for
+  the repo. Add a block for the static path globs (`packages/core/index.static.ts`, `packages/core/src/static/**`,
+  `packages/rpc-router/index.static.ts`, `packages/rpc-router/src/static/**`, `packages/rpc-router/src/lib/chainTable.ts`,
+  `packages/platform-scriptc/**`, `packages/private-test-native-e2e/fixtures/**`):
+  - `@typescript-eslint/no-explicit-any: error`;
+  - `no-restricted-syntax` on `TSUnknownKeyword` and `TSAnyKeyword`, message naming this rule;
+  - `@typescript-eslint/no-unsafe-assignment`, `no-unsafe-call`, `no-unsafe-member-access`, `no-unsafe-return`,
+    `no-unsafe-argument: error` (an `any` that comes from a library type);
+  - no `eslint-disable` for these rules in those globs (a contract test counts them: zero).
+- **tsc.** Those files are type checked with `strict` plus `noUncheckedIndexedAccess`,
+  `exactOptionalPropertyTypes`, `noImplicitOverride` (the strictest set, step 4). `strict` brings `noImplicitAny`
+  and `useUnknownInCatchVariables`.
 - **Node-side guards, always in `pnpm test`** (no scriptc needed), in `packages/devtools/test/repo-contracts.test.ts`:
   - the import closure of each static entry (walked with the TypeScript parser) holds none of:
     `router/router.ts`, `router/dispatch.ts`, `router/batches.ts`, `router/lib/reflection.ts`,
     `router/lib/remoteMethods.ts`, `core/routerUtils.ts`, `core/runtypes/*` as a value import, any value import
     from `@mionjs/run-types` other than its `static` entry;
-  - no closure file calls `Object.defineProperty`, `Object.assign(Object.create(`, or reads `Error.isError`;
+  - no closure file calls `Object.defineProperty`, `Object.assign(Object.create(`, `Object.create(null)`, or
+    reads `Error.isError`;
+  - no closure file holds the type keyword `any` or `unknown` (walked with the TypeScript parser, so a shared
+    file outside the lint globs is covered too), and no closure type names an interface with methods as a field;
   - every `@mionjs/*` package with a `scriptc` export branch has `"scriptc": {"source": true}`, no top level
     `types` key in that map entry, and ships the branch's file in `files`.
 - **CI lane.** New label `native-e2e` in `.github/workflows/pr-heavy.yml`, written like its `bench` job (label
@@ -756,6 +832,14 @@ a request with no length headers, a multi-chunk body that splits a UTF-8 charact
 - The coverage fixture gate and `nativeParity.test.ts` of Plan steps 6 and 7.
 - Negative control, once, written in the PR: add `Object.defineProperty(this, 'x', {})` to
   `errors.static.ts` and see both the Node-side guard and the coverage gate fail.
+- Strict rule controls, each seen failing once and kept as a test of the checker script over a small fixture:
+  - a param typed `unknown` in a closure file: lint fails, the closure guard fails;
+  - a cold `Record<string, unknown>` in the fixture: the three flags pass, the dynamic tier check fails;
+  - a hot loop over an `any` value: `--fail-on dynamic` fails;
+  - a new dynamic site not in `dynamic-allow.json` fails; a stale allow entry fails.
+- One test per exception X1 to X4: the site exists, is the listed kind, and the next statement narrows or casts.
+- The bench build fails when `bench/shared/models.ts` gets a field typed `unknown` (build error from
+  `mion compile`, asserted by its code).
 
 ## Docs
 
@@ -815,9 +899,11 @@ every fuzz runner and a rebuild per shape (seconds each): not worth it before sc
   (lone surrogates), memory is reference counted (a cycle is not freed), `localeCompare` and `Intl` are partial,
   record copies where a value changes type (SC6001), key order notes (SC6014), engine error text.
   The parity corpus covers what mion itself does; user handlers are the user's to check with `scriptc coverage`.
-- **Two header record copies per request** (Measured 5). Memory and time cost on every request. Fix candidate:
-  type the adapter's header read as scriptc's own header record type and give `headersFromRecord` an overload
-  for it. Measure in the benchmark lane work, fix there if it shows.
+- **The dynamic tier check can be noisy.** scriptc reports helper functions of its own beside source sites.
+  The check reads only lines with a source file and line. A scriptc bump can rename causes; the allow list is
+  reviewed in the bump PR.
+- **The strict types are narrower than Node's.** A handler that compiles for Node can fail the static build on
+  `CallContext`, `RpcError` data or header types. It fails at build time with a file and line.
 - **Version drift.** One exact pin, bumped only by a PR that runs the native lane. A scriptc release can turn a
   refused shape into an accepted one: the static router work's guard tests say when the twins can be dropped.
 - **650 MB and clang** on the CI runner: cached, but the first run of a new pin downloads it all.
@@ -857,7 +943,17 @@ Each has a recommended answer. The plan follows the recommendation.
     batches are refused at build time. If its helpers import a name the static entry does not export, add the
     export here, never a second copy.
 12. **Top-level `await` in the server entry** was not tested under scriptc. Recommended: test it first; if it
-    is refused, the entry uses `.then()` and the docs example shows that.
+    is refused, the entry calls an `async function main()` and the docs example shows that.
+13. **The response body under the strict rule (X3).** Today one `Record<string, any>` holds every member's
+    result (`router/types/context.ts:111`) and the adapter stringifies it once. Natively that is a dynamic record.
+    Recommended: the generated runner of each chain builds a typed body for that chain and stringifies it there
+    with its exact type; the response carries the finished text, and the adapter writes it. It belongs to the
+    static router work (its result step takes `unknown` today). Until it lands, X3 stays on the allow list.
+14. **How strict is the dynamic tier check?** Recommended: fail on any site outside the allow list, as planned.
+    If scriptc reports internal helper sites that no source change removes, allow them by cause name, each with
+    a comment, never by a count.
+15. **`ErrData` bound** (`Record<string, string | number | boolean | null>`). It may be too narrow for nested
+    error data. Recommended: start narrow, widen to a recursive JSON type only if scriptc lays it out statically.
 
 ## Out of scope
 
@@ -875,8 +971,8 @@ Each has a recommended answer. The plan follows the recommendation.
 ## Done when
 
 - `@mionjs/core` and `@mionjs/router` have static entries selected by the `scriptc` export condition, with twins
-  only for the error classes, `HeadersSubset` and the router helpers, and the parity specs prove each twin equal
-  to its original except for the listed, tested differences.
+  only for the types file, the headers class, the error steps, the error classes, `HeadersSubset` and the router helpers, and the
+  parity specs prove each twin equal to its original except for the listed, tested differences.
 - The shared refactors are in, and every existing suite of core, router and the adapters passes unchanged.
 - `@mionjs/platform-scriptc` exists with the API above, a thin README, and its unit suites green on Node.
 - The export maps ship TypeScript for scriptc, Node and bundlers resolve as before, and the pre-publish consumer
@@ -885,7 +981,11 @@ Each has a recommended answer. The plan follows the recommendation.
   down with counts.
 - `pnpm miondevx native setup` installs the pinned scriptc outside the workspace; `pnpm miondevx native build`
   builds `bench/apps/mion/server-scriptc.ts` into `dist/server-scriptc`.
-- `scriptc coverage --fail-on blockers` and `--fail-on dynamic-slots` pass on the closure fixture.
+- `scriptc coverage` passes on the closure fixture and on the bench entry with `--fail-on blockers`,
+  `--fail-on dynamic` and `--fail-on dynamic-slots`, and the dynamic tier check passes with only the listed
+  exceptions.
+- The static entries, the adapter and the fixture hold no `any` and no `unknown`, enforced by the lint block, the
+  closure guard and the strictest tsc flags; each exception X1 to X4 has its test, or is gone.
 - With `MION_SCRIPTC_BIN` set, the binary answers every corpus row like both Node servers, byte for byte, and the
   wrong-layout rows match their asserted `typed-parse-error` answers. Without it, the Node-only half runs and
   `pnpm test` is green.
