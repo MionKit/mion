@@ -30,6 +30,14 @@ Today nothing prints that shape:
 So the resolver, which already decides the wire shape, must print it. One printer, read from the same code the
 encoders use, so the two cannot drift.
 
+**Strict rule** (user decision, general plan blocker 6): a static (native) build is fully typed across the whole
+program. No `any` and no `unknown`: not in user types that reach a route or a run-type function, not in generated
+code, not in mion's runtime on the static path. For this work that means:
+
+- The parse form `WP_<id>` never holds `any` or `unknown`. It is fully typed or it does not exist.
+- A type with no fully typed parse form is refused by a static build with a build error. No escape hatch.
+- The other emit modes keep today's rule: a written `any` / `unknown` is data and prints as `unknown` in `W_<id>`.
+
 ## What the wire really is (read from the emitters)
 
 One wire for the `clone` and `mutate` strategies: `mutate` writes the same shape and only keeps extra keys
@@ -48,8 +56,8 @@ emitted encoders on sample values.
 | bigint literal `1n` | `'1'` | `json_prepare_clone.go:163-165` |
 | enum | union of its member values, `0 \| 1` or `'a' \| 'b'` | noop arm, `json_prepare_clone.go:73-78` |
 | template literal | the same template literal type | `json_prepare_clone.go:140-141` |
-| `any`, `unknown` | `unknown` | `json_prepare_clone.go:73-78` |
-| `object` | `object` | same |
+| `any`, `unknown` | `unknown` in `W`. No parse form: a static build refuses the type | `json_prepare_clone.go:73-78` |
+| `object` | `object` in `W`. No parse form: scriptc reads it as a runtime-typed value (`rv2/k4`) | same |
 | `Date` | `string` (ISO) | `json_prepare_clone.go:104-105` |
 | `URL` | `string` (href) | `json_prepare_clone.go:106-107` |
 | Temporal types | `string` (`toJSON()`) | `json_prepare_clone.go:99-101` |
@@ -172,38 +180,64 @@ type E = {kind: 'c'; v: Date} | {kind: 's'; v: bigint} | string;
 
 ## scriptc experiments (0.4.17, Linux x64)
 
-Files are in `/tmp/claude-0/-home-user/83923e16-03c0-5b19-a1d8-f987073612b3/scratchpad/try/wire/`. Scratch only, they
-may be gone. Each was built and run, and `scriptc coverage` was read.
+Scratch only, the files may be gone. Folder `/tmp/claude-0/-home-user/83923e16-03c0-5b19-a1d8-f987073612b3/scratchpad/try/`,
+subfolders `wire/` (first round), `rv/` and `rv2/` (strict round). Each file was built and run.
+
+**The gate used in the strict round, and from now on:** `scriptc coverage <file> --tier static-only --fail-on
+blockers` exits 0 AND the report has no `in dynamic tier` line (count 0). `--tier static-only` turns anything that
+would fall to the runtime-typed tier into a blocker. The `in dynamic tier` count still has to be read: a statement
+on a runtime-typed value is counted there even when static-only passes (`rv/e1`). `--fail-on dynamic` and
+`--fail-on dynamic-slots` do not prove the rule: the first only catches likely-hot functions, the second only
+SC6104. Each strict file also passed `tsc` with `strict`, `noUncheckedIndexedAccess` and
+`exactOptionalPropertyTypes`, and holds no `any` / `unknown` word.
+
+### First round (`wire/`), default tier
 
 | # | File | Shape | Result |
 | --- | --- | --- | --- |
-| 1 | `w1` | `JSON.parse(x) as [0, number] \| [1, string[]] \| [2, string]`, then `if (w[0] === 0)` | Compiles, 100% static. scriptc drops the literal index: it reads the type as `[number, string] \| [number, string[]] \| [number, number]`. `[0,"x"]` is accepted, then the narrowing **aborts the process** ("a narrowed value does not have the type its narrowing proved"). Not catchable. **Blocker.** |
-| 2 | `x1`, `q1` | `[number, A \| B \| C]`, cast the payload per index | Static. A wrong payload throws a catchable error. But valid data is refused when arms overlap: `[0,[]]` for `string[] \| number[]`, `[0,{"a":"x"}]` between object arms. **Rejected.** |
-| 3 | `x2`, `q2` | `[number, unknown]`, cast the payload per index | 100% static. Every valid document accepted. Wrong payload, wrong index, wrong length: catchable errors with a path. **Chosen.** |
-| 4 | `x3` | `[number, A \| B]` with `typeof` narrowing | Static. Only works for arms `typeof` can tell apart. |
-| 5 | `w2`, `w3` | `[-1, {...}]` arm, merged object as one object type with optional keys | Static, parses, optional keys read as `undefined`. |
-| 6 | `x4`, `w2` | object union with a literal tag | Different layouts: wrong tag or shape is refused, catchable. Same layout: the tag is not checked. |
-| 7 | `y3`, `x5` | recursive wire type with exact envelopes | Parse and stringify are static. Reading `a[0]` on the recursive union is refused: SC1090 "element access on non-array values". |
-| 8 | `r1` | recursive type, `[number, unknown]` envelopes, `unknown[]` tuple, full encode and decode | 100% static, round trip equal, all bad inputs catchable. |
-| 9 | `w5` | `{[k: string]: string}`, `Record<string, number>`, named keys plus index signature | Static. Values checked, error has the path. |
-| 10 | `w6` | `a?: string`, `u?: null`, `e: number \| null`, `[0, null] \| [1, string]` | Static. `null` for an optional string is refused. A missing required key is refused. |
-| 11 | `w6`, `r1` | tuple with an optional slot | Works, but SC6104: a dynamic slot. Any type holding it turns dynamic. |
-| 12 | `x6`, `z1` | union of fixed length tuples in place of optional slots | Static, length and slots checked. `.length` on it is refused (SC1090). |
-| 13 | `x7` | `(A \| B \| null)[]` in place of an optional tuple | Static for primitive slots. Has the overlap problem of row 2 for array or object slots. |
-| 14 | `z2`, `w8` | rest tuples | `[number, ...string[]]`: SC6104, dynamic, tail not checked. `[string, ...string[]]`: read as `string[]`, static. |
-| 15 | `w8` | `[string, string][]` (Map), `string[]` (Set), literal unions, `'1'`, `0 \| 1` | Static. Pair length checked. Literals accepted but not checked. |
-| 16 | `k1` | `object`, `{}`, `null`, template literal, `true`, `readonly string[]` | Static. `object` and `{}` read as `unknown`. `null` reads as `null \| undefined`. |
-| 17 | `x8`, `z3` | stringify side: functions returning the exact type, `JSON.stringify` | 100% static, right output. Building an exact envelope is safe, only narrowing a parsed one is not. |
+| 1 | `w1` | `JSON.parse(x) as [0, number] \| [1, string[]] \| [2, string]`, then `if (w[0] === 0)` | scriptc drops the literal index: it reads `[number, string] \| [number, string[]] \| [number, number]`. `[0,"x"]` is accepted, then the narrowing **aborts the process** ("a narrowed value does not have the type its narrowing proved"). Not catchable. **Blocker: the exact type is never a parse target.** |
+| 2 | `x1`, `q1` | `[number, A \| B \| C]`, **cast** the payload per index | A wrong payload throws a catchable error. Valid data is refused when two arms have different layouts for the same value: `[0,[]]` for `string[] \| number[]`, `[0,{"a":"x"}]` between `{a}` and `{a; b?}`. scriptc picks one layout at parse, the cast to the other arm fails. **Casting per index is rejected.** |
+| 3 | `x2`, `q2`, `r1` | `[number, unknown]`, cast per index; recursive type with `unknown[]` tuples | Works, but the payload is a runtime-typed value: 1 statement in the dynamic tier per read (`rv/e1`). **Rejected by the strict rule.** |
+| 4 | `w2`, `w3` | `[-1, {...}]` arm, merged object as one object type with optional keys | Static, parses, optional keys read as `undefined`. |
+| 5 | `y3`, `x5` | recursive wire type with EXACT envelopes | Parse and stringify static. Reading `a[0]` on the recursive exact union is refused (SC1090). The parse form does not have that problem (row S5). |
+| 6 | `w5` | `{[k: string]: string}`, `Record<string, number>`, named keys plus index signature | Static. Values checked, error has the path. |
+| 7 | `w6` | `a?: string`, `u?: null`, `e: number \| null` | Static. `null` for an optional string is refused. A missing required key is refused. |
+| 8 | `w8` | `[string, string][]` (Map), `string[]` (Set), literal unions, `'1'`, `0 \| 1` | Static. Pair length checked. Literals accepted but not checked. |
+| 9 | `k1` | `object`, `{}`, `null`, template literal, `true`, `readonly string[]` | `object` and `{}` read as a runtime-typed value. `null` reads as `null \| undefined`. The rest static. |
+| 10 | `x8`, `z3` | stringify side: functions returning the exact type, `JSON.stringify` | 100% static, right output. Building an exact envelope is safe, only narrowing a parsed one is not. |
+
+### Strict round (`rv/`, `rv2/`), `--tier static-only`, dynamic tier 0 unless noted
+
+| # | File | Shape | Result |
+| --- | --- | --- | --- |
+| S1 | `rv/e2` | `[number, number \| string \| string[]]`, payload narrowed with `typeof` / `Array.isArray` beside the index check | 100% static, 0 dynamic, no cast. |
+| S2 | `rv2/n1` | what a reached `x as never` does natively | Throws a catchable `TypeError` ("not representable in the target union"). Under Node it passes the value on. So `as never` is the typed way to say "the type says this cannot happen". |
+| S3 | `rv2/u1` | `string[] \| number[] \| Date \| bigint \| undefined`: payload `null \| string \| (string \| number)[]`, array arms rebuilt item by item | 0 dynamic. `[2,[]]` and `[3,[]]` both accepted. A wrong item, a payload that does not fit its index, a wrong index, a wrong length: catchable errors. |
+| S4 | `rv2/u2` | `Map<string, Date> \| Set<string> \| number`: payload `number \| (string \| string[])[]` | 0 dynamic. Empty arrays accepted for both arms. Pair length checked in code. |
+| S5 | `rv2/e3` | `string \| undefined` as `[number, string \| null]`; the `[-1, merged]` arm with a sub wrapped key `v: [number, string]`; a recursive type whose member is an enveloped union naming itself | 0 dynamic, all three. Recursive read works. Bad documents: catchable `TypeError`. |
+| S6 | `rv2/t1` | RAW unions as parse targets, then real narrowing: tagged objects with the same layout, tagged with different layouts, untagged (`'k' in v`), a wider and a narrower object, `string \| {a} \| null \| number[]` | 0 dynamic, right arm every time, no abort. Literal tags are not checked by the parse (a wrong tag falls to the last arm). |
+| S7 | `rv2/k2` | optional member, literal union, enum values, bigint string, Set and Map wires, record, `string \| null`, full restore + validate + prepare | 0 dynamic. `for in` over a record with an index signature is static. Wrong kinds refused with a path. |
+| S8 | `rv2/k4`, `rv2/k3`, `rv2/k5` | a member typed `object`; `for in` and `Object.keys` over an object with declared keys | Each counts 1 statement in the dynamic tier. Static-only still passes, so only the count catches it. |
+| S9 | `rv2/x1`, `rv2/x2`, `rv2/o6` | a VALUE whose type holds a tuple with an optional or a rest slot | **Hard blocker** (SC2001, SC2009), also as an object member. Such a type cannot exist as a value in a static build at all. |
+| S10 | `rv2/x3` | `[string, ...string[]]` | Compiles: scriptc reads it as `string[]`. |
+| S11 | `rv/o5`, `rv2/o7` | `[U] \| [U, V \| null] \| [U, V \| null, string[] \| null]` as the parse target for optional slots | Parses, every slot checked. `.length` on the union is refused (SC1090, `rv/o5`). Reading the length through `const all: readonly (…)[] = p` and then `p as [U, V \| null]` works: 0 dynamic (`rv2/o7`). |
+| S12 | `rv/o2`, `rv/o3`, `rv/r5`, `rv2/p1` | optional and rest slots parsed as an array of the item types, each item narrowed | 0 dynamic. `rv2/p1`: `(WP_Order \| string \| null)[]` for `[order, note?, ...tags]`. |
 
 What this decides:
 
-- The exact type is right for TypeScript and for the stringify side. It is NOT safe as a `JSON.parse` target (row 1).
-- So each type gets a second spelling, the **parse form**:
-  - enveloped union, and a sub wrapped key: `[number, unknown]`. The decoder casts the payload per index (row 3).
-  - tuple with an optional or rest slot: `unknown[]`, cast per slot (rows 11, 13, 14). One exception: every slot has
-    the same parse text, then `X[]`.
-  - everything else: same as the exact type, children in parse form.
-- A raw union (no envelope) keeps its members in both forms. It is the user's own type, nothing casts between arms.
+- The exact type is right for TypeScript and for the stringify side. It is NOT a safe `JSON.parse` target (row 1).
+- So each type gets a second spelling, the **parse form**. It is fully typed. The decoder never casts a payload to
+  an arm (row 2): it narrows with `typeof`, `Array.isArray`, a tag or `in`, and rebuilds where two arms share a
+  layout class (S1, S3, S4).
+- Two arms with different object shapes in one payload have no proven typed form. Such a type has no parse form.
+- A raw union (no envelope) keeps its members in both forms. scriptc picks the right arm and narrowing works (S6).
+- A tuple with an optional or rest slot cannot be a value natively (S9). The printer still prints both forms for
+  it: the params list of a route handler is such a tuple, and the static function emit decodes it into a fixed
+  length form. As plain data a static build refuses it; that error is not part of this work.
+- Where untrusted JSON gets its type: once, at `JSON.parse(x) as WP_<id>`. scriptc checks kinds, members and
+  lengths there and throws a `TypeError` with a path. After that every step reads a typed value. What the parse
+  does not check (literal values, formats, ranges, which arm an index means) is checked by typed code: the
+  decoder's narrowing and the validators.
 
 ## Plan
 
@@ -216,10 +250,12 @@ What this decides:
 import type {W_AGmxwJE, WP_AGmxwJE} from './AGmxwJE.ts';
 /** wire of T_Egk9N5A */
 export type W_Egk9N5A = [0, number] | [1, W_AGmxwJE] | [2, string];
-export type WP_Egk9N5A = [number, unknown];
+export type WP_Egk9N5A = [number, number | WP_AGmxwJE | string];
 ```
 
 - `WP_<id> = W_<id>` when both texts are the same.
+- `WP_<id>` is left out when the type has no parse form (step 5). The `import type` of a parent then names only
+  `W_`. A static build never gets that far: it refuses the type.
 - Add beside `TypeRefPrefix` / `TypeModuleDir` (`ts-go-runtypes/pkg/constants/constants.go:348-351`):
   `WireRefPrefix = "W_"`, `WireParseRefPrefix = "WP_"`, `WireModuleDir = "w"`.
 - Why not inside `t/<id>.ts`:
@@ -247,13 +283,19 @@ It lives in `typefunctions` because every rule it prints is decided there.
 type WireForm int // WireExact, WireParse
 type WirePrinter struct { /* refTable, facts, worthy */ }
 func NewWirePrinter(refTable map[string]*reflection.RunType, facts *FactsTable, worthy func(*reflection.RunType) bool) *WirePrinter
-// Text prints node in form. refs = type ids of the wire modules the text names. ok false = no wire (print unknown).
-func (p *WirePrinter) Text(node *reflection.RunType, form WireForm) (text string, refs []string, ok bool)
+// Text prints node in form. refs = type ids of the wire modules the text names.
+// ok false = no text in this form; why says which rule and names the member or arm.
+func (p *WirePrinter) Text(node *reflection.RunType, form WireForm) (text string, refs []string, why *NoWire, ok bool)
+type NoWire struct { Reason NoWireReason; Path string } // NoWireNotData, NoWireOverride, NoWireUntyped, NoWireOverlap
 func WireRef(typeID string, form WireForm) string
 ```
 
-- `Text` must work on ANY node, not only module roots. The later static function emit uses it to spell the cast of
-  each union arm and tuple slot.
+- `Text` must work on ANY node, not only module roots. The later static function emit uses it to spell the type
+  of each union arm, merged payload and tuple slot.
+- A second exported helper gives that work the merge facts, so it never copies the merge rule:
+  `func (p *WirePrinter) Payload(node) (arms []PayloadArm, merged string)`: for an enveloped union or a sub wrapped
+  key, each arm's index, its own parse text, its layout class (primitive, array, object) and whether its class
+  was merged with another arm.
 - It must read the emitters' own decisions, never copy them:
   - unions: `buildFlatLayout` (`union_flat_layout.go:118`). `AtomicNeedsTuple` picks raw or envelope,
     `AtomicMembers[i].OriginalIndex` is the index, `MergedProps` with `Required`, `Candidates`, `NeedsSubWrap`,
@@ -276,11 +318,20 @@ func WireRef(typeID string, form WireForm) string
   re-entry (should not happen) return `ok false`.
 - Property names: quote with the existing helper when not a safe identifier (`jsonObjectKeyLiteral`,
   `json_prepare_clone.go:441-446`). Sort members by name like the type modules do, so output is stable.
-- No wire (`never` root, unsupported slot, an override): `ok false`. STRICT, decided by the user: the printer never
-  falls back to `unknown`. A type it cannot spell is a build error that names the type and the slot, so nothing
-  slips through quietly. Add the error with the add-diagnostic checklist (one code, Error level), raised by the
-  code that writes the wire module, not by the printer itself. The only `unknown` in a printed wire type is one
-  the author wrote: a written `any` or `unknown` is data and prints as `unknown` (per kind table).
+- No wire (`never` root, unsupported slot, an override): `ok false` in both forms. STRICT, decided by the user:
+  the printer never falls back to `unknown`. A type it cannot spell is a build error that names the type and the
+  slot, so nothing slips through quietly.
+  - The error: code `data-wire-not-printable`, `LevelError`, `ScopeGraph`, area `data`
+    (`ts-go-runtypes/pkg/diagnostics/catalog.go:267`). Follow the add-diagnostic checklist
+    (`.agents/skills/add-diagnostic/SKILL.md`): row with Headline, Summary, Fix, Example, NestedExample, a row in
+    `TestNestedDiagCorpus`, paired tests for both call shapes. It is raised by the code that writes the wire
+    module (`addWireModules`), through the walker of the entry that seeded it, never by the printer itself.
+- `unknown` in a printed text, exactly:
+  - exact form `W_`: only where the author wrote `any` or `unknown` (per kind table). That is data, not a fallback.
+  - parse form `WP_`: never. A written `any`, `unknown`, `object` or `{}` gives `ok false` with `NoWireUntyped`.
+  - the word `any` is never printed in either form.
+- The parse form reasons `NoWireUntyped` and `NoWireOverlap` are NOT errors of this work: the emit mode `ts` just
+  leaves `WP_` out. The work that adds the static emit mode turns each into its own build error, using `why`.
 
 ### 3. Wire modules in the graph
 
@@ -288,7 +339,7 @@ func WireRef(typeID string, form WireForm) string
   - new kind `KindWireDecl` beside `KindTypeDecl` (`:52-53`), field `ParseText` beside `TypeText` (`:96-99`).
   - `WireDeclKey(typeID)` beside `TypeDeclKey` (`:103-105`), `ExportName` arm (`:267-269`).
   - `renderWireDecl` beside `renderTypeDecl` (`:761-777`), called from `renderModule` (`:497-499`). It writes the
-    type only imports of both names, the doc line, then the two exports.
+    type only imports of both names, the doc line, then the exports. `WP_` is written only when `ParseText` is set.
 - `ts-go-runtypes/pkg/compiler/resolver/typemodules.go`: new `addWireModules(graph, resolve, facts)` next to
   `addTypeModules` (`:12`).
   - Seeds: the root type id of every `KindTypeFn` entry whose family tag is `pj`, `pjs`, `rj`, `rjs`, `jeCL`,
@@ -310,17 +361,53 @@ func WireRef(typeID string, form WireForm) string
 
 ### 5. Parse form rules in the printer
 
-As decided by the experiments:
+Fully typed, as decided by the strict round. `P(X)` = parse form of `X`.
 
-- enveloped union: `[number, unknown]`.
-- sub wrapped key in a merged object: `[number, unknown]`.
-- tuple with an optional or rest slot: `unknown[]`, or `X[]` when every slot has the same parse text.
-- everything else: exact text with children in parse form.
+- **P1 everything not listed below**: the exact text with children in parse form. Raw unions included (S6).
+- **P2 enveloped union**: `[number, M]`. `M` = the merge (below) of `P(arm payload)` over every arm, the `-1` arm's
+  merged object included.
+- **P3 sub wrapped key** in a merged object: `[number, M]` over its candidates.
+- **P4 tuple with optional slots and no rest slot**: a union of fixed length tuples, one per allowed length. An
+  optional slot is `P(slot) | null`. `[A, B?, C?]` gives `[P(A)] | [P(A), P(B) | null] | [P(A), P(B) | null,
+  P(C) | null]` (S11).
+- **P5 tuple with a rest slot**: `M[]` over every slot type and the rest item type, plus `null` when a slot is
+  optional (S12). When that is one text, `X[]` (S10).
+- **The merge `M`** of a set of parse texts:
+  1. drop duplicates by text. `Date | URL | string` is just `string`.
+  2. primitives, literals and `null`: kept as they are.
+  3. array class (arrays, tuples, Map and Set wires): one text stays as it is. Several become ONE array,
+     `M(all their item and slot types)[]` (S3, S4). The decoder checks lengths itself.
+  4. object class (objects, records, structural classes): one text stays as it is. Several different texts:
+     **no parse form**, `NoWireOverlap`, naming the two arms. See Open question 9.
+  5. the result is the union of what is left, at most one array and one object, so scriptc can always tell the
+     arms apart.
+- A type has a parse form only when every type under it has one. `ok false` travels up to the root.
+- Never printed in the parse form: `any`, `unknown`, `object`, `{}` (S8, first round row 9).
+
+Examples:
+
+| Type | `W` | `WP` |
+| --- | --- | --- |
+| `Date \| number \| string[]` | `[0, number] \| [1, string[]] \| [2, string]` | `[number, number \| string[] \| string]` |
+| `string \| undefined` | `[0, null] \| [1, string]` | `[number, null \| string]` |
+| `string[] \| number[] \| Date` | `[0, string[]] \| [1, number[]] \| [2, string]` | `[number, (string \| number)[] \| string]` |
+| `Map<string, Date> \| Set<string> \| number` | `[0, number] \| [1, [string, string][]] \| [2, string[]]` | `[number, number \| (string \| string[])[]]` |
+| `{kind: 'c'; v: Date} \| {kind: 's'; v: bigint} \| string` | `[0, string] \| [-1, {kind: 'c' \| 's'; v: [0, string] \| [1, string]}]` | `[number, string \| {kind: 'c' \| 's'; v: [number, string]}]` |
+| `[User, Address?]` | `[W_User, (W_Address \| null)?]` | `[WP_User] \| [WP_User, WP_Address \| null]` |
+| `[Order, string?, ...string[]]` | `[W_Order, (string \| null)?, ...string[]]` | `(WP_Order \| string \| null)[]` |
+| `UserClass \| {a: string} \| Date` (two object arms) | printed | none: `NoWireOverlap` |
+| `{meta: unknown}` | `{meta: unknown}` | none: `NoWireUntyped` |
 
 ### 6. The general plan text
 
-`docs/scriptc-native-compile-plan.md` blocker 3 says the index is "the member's position in the union". Replace
-with U1, add the abort from experiment 1 and the parse form.
+`docs/scriptc-native-compile-plan.md`:
+
+- blocker 3 says the index is "the member's position in the union". Replace with U1, add the abort from first
+  round row 1 and the typed parse form.
+- blocker 6: the gate is `--tier static-only` plus a dynamic tier count of 0, not the `--fail-on dynamic` flags.
+  Drop the paragraph that allows `[number, unknown]` in generated code: no such place is left.
+- the "`JSON.parse(x) as T`" notes and the handler call table: a tuple with an optional or rest slot is a hard
+  blocker as a value, and nothing is parsed as `unknown[]`.
 
 ### 7. Fix `JSONShape<T>` (finding F1)
 
@@ -347,7 +434,8 @@ New `packages/devtools/test/wire-types.test.ts`, helper `packages/devtools/test/
 
 - One case table. Each case: a name, the type source, sample values, the expected `W` text, the expected `WP` text,
   and bad documents.
-- One row at least for every row of the per kind table, every "dropped" row, and every union rule U1 to U9, F4, F5.
+- One row at least for every row of the per kind table, every "dropped" row, every union rule U1 to U9, F4, F5,
+  every parse form rule P1 to P5 and every merge step, with the example table of Plan step 5 as a minimum.
 - The helper writes one project with one file per case. Each file has BOTH call shapes (Marker test coverage rule,
   `ts-go-runtypes/AGENTS.md`): `createJsonEncoderFn<T>()` and `createJsonEncoderFn(sample)`, same for the decoder,
   and `getRunTypeId<T>()` / `getRunTypeId(sample)`.
@@ -359,7 +447,7 @@ New `packages/devtools/test/wire-types.test.ts`, helper `packages/devtools/test/
 ```ts
 import type {W_abc, WP_abc} from '../.mion/types/w/abc.ts';
 const doc0: W_abc = [2, '1970-01-01T00:00:00.000Z']; // a real encoder document, pasted as a literal
-const parse0: WP_abc = doc0;                        // exact fits the parse form
+const parse0: WP_abc = [2, '1970-01-01T00:00:00.000Z']; // the same literal fits the parse form
 // @ts-expect-error wrong index for this payload
 const bad0: W_abc = [0, '1970-01-01T00:00:00.000Z'];
 ```
@@ -368,7 +456,11 @@ const bad0: W_abc = [0, '1970-01-01T00:00:00.000Z'];
   1. the printed `W_<id>` and `WP_<id>` texts equal the case's expected texts,
   2. every real document type checks as `W_<id>` and as `WP_<id>` (stringify side),
   3. `decode(JSON.parse(doc))` deep equals the sample, for clone and mutate (parse side),
-  4. every bad document fails the type check (an unused `@ts-expect-error` is an error).
+  4. every bad document fails the type check (an unused `@ts-expect-error` is an error),
+  5. the check file and the `WP_` text hold no `any` and no `unknown` keyword (parsed with the TypeScript parser),
+     and the `W_` text holds `unknown` only in a case marked "written untyped".
+- Cases with no parse form (a written `any` / `unknown` / `object`, two object arms in one envelope) assert that
+  `WP_<id>` is NOT exported and that the printer's reason names the right member or arm.
 - One paired test asserts the two call shapes give the same type id, so the same wire module.
 - One test: the list of function modules, their keys and their text are the same as an emit mode `both` build
   (wire modules feed no id or hash), and every `w/` module strips to nothing (`typeModuleViolation`,
@@ -401,24 +493,37 @@ New `typefunctions/wire_type_test.go`, on hand built `RunType` graphs like `unio
   indexes in the clone encoder's emitted code. This is the drift guard.
 - `TestWireType_Recursive`: the cycle closes through a reference, both forms.
 - `TestWireType_Override`: `ok false`.
-- `TestWireType_NeverUnknownFallback`: over every kind and every fixture, the printed text holds `unknown` only
-  where the source type has a written `any` or `unknown`.
-- A resolver test: a type the printer cannot spell fails the build with the new error, naming the type.
+- `TestWireType_NeverUnknownFallback`: over every kind and every fixture, the exact text holds `unknown` only
+  where the source type has a written `any` or `unknown`, the parse text never holds `unknown`, and neither holds
+  `any`.
+- `TestWireType_ParseForm*`: P2 to P5 and each merge step: duplicates dropped, array arms merged (also nested),
+  one object arm kept, two object arms `NoWireOverlap`, a written `any` / `unknown` / `object` `NoWireUntyped`,
+  the reason travels up from a child.
+- `TestWireType_ParseFormEveryKindHasARow`: every kind has a parse row: a text, "same as exact", or a reason.
+- A resolver test: a type the printer cannot spell fails the build with `data-wire-not-printable`, naming the type.
 - `TestWireType_NoDiagnostics`: printing a type with dropped members records nothing.
 
 In `ts-go-runtypes/pkg/compiler/entrymodules/typed_test.go`: `TestRenderGrouped_WireModules` (imports, both exports,
-alias when equal, untyped mode ignores them).
+alias when equal, `WP_` left out when there is no parse form, untyped mode ignores them).
 In `ts-go-runtypes/pkg/compiler/resolver/typed_emit_test.go`: seeds only from keyed JSON families, closure over
 references, and the function entries and keys are identical with and without wire modules.
 
 ### d. scriptc in CI
 
 - Not wired into CI in this change. The platform part of the general plan owns the scriptc install and its CI gate.
-- Add ONE opt in test now, `packages/devtools/test/wire-types-scriptc.test.ts`: it takes the case table, builds a
-  small program per case that does `JSON.parse(doc) as WP_<id>` and `JSON.stringify` of a `W_<id>` value, and runs
-  `scriptc coverage --fail-on blockers`. It runs only when `MION_SCRIPTC_BIN` points at a scriptc binary, else it
-  is skipped. Document the variable in `.agents/docs/env-vars.md`.
-- It must include the abort case of experiment 1 as a guard: the exact type is never used as a parse target.
+- Add ONE opt in test now, `packages/devtools/test/wire-types-scriptc.test.ts`. It runs only when
+  `MION_SCRIPTC_BIN` points at a scriptc binary, else it is skipped. Document the variable in
+  `.agents/docs/env-vars.md`.
+- Per case with a parse form it builds a small program: `JSON.parse(doc) as WP_<id>` for every real document and
+  every bad document, a hand written narrowing read of each arm, and `JSON.stringify` of a `W_<id>` value.
+- The gate, the same everywhere in the native work: `scriptc coverage --tier static-only --fail-on blockers` exits
+  0 AND the report has no `in dynamic tier` line. Then build, run, and compare with the expected lines.
+- The program files hold no `any` / `unknown` keyword (same parser check as Tests a).
+- Guards kept from the experiments, each as a case that must behave as measured:
+  - the exact type is never used as a parse target (first round row 1);
+  - `[0,[]]` and `[1,[]]` both parse for `string[] | number[] | Date` (S3);
+  - a value type holding an optional tuple slot is a blocker (S9). When a newer scriptc accepts it, this guard
+    fails and P4 / P5 can be looked at again.
 
 ## Docs
 
@@ -454,15 +559,21 @@ encoders wired (`compiled.wired.jsonEncode`, `mutateEncode`, `typeFuzzHarness.ts
 - **WT1 type only.** Every `w/` module strips to nothing but its comment.
 - **WT2 real documents fit.** For N valid values per type (`genValidValue`), the clone and mutate documents, pasted
   as literals into a check file, type check as `W_<root>` and as `WP_<root>` in the end of run `tsc`.
-- **WT3 exact fits parse.** `const p: WP_<root> = null as unknown as W_<root>` type checks.
+- **WT3 exact fits parse.** `declare const w: W_<root>; const p: WP_<root> = w;` type checks. Skipped for a type
+  holding a tuple with an optional slot: TypeScript does not assign an optional slot to a union of fixed lengths
+  or to a plain item array (checked, `rv2/a1.ts`). WT2 covers those with real documents.
 - **WT4 round trip.** `jsonDecode(document)` re-encodes to the same document (reuse RT-STABLE's idea,
   `packages/run-types/test/fuzz/roundtrip/roundtripOracle.ts:5`). This keeps WT2 honest: the documents are ones the
   decoder accepts.
 - **WT5 no id moves.** The function module names and texts of the `ts` build equal the `both` build (TE1 already
   compares each pair; add the count and name set with wire modules present).
 - **WT6 same text twice.** Compiling the same type again prints the same wire module.
-- **WT7 no silent `unknown`.** A printed wire type holds `unknown` only where the generated source type has a
-  written `any` or `unknown`. A generated type the printer cannot spell fails the round.
+- **WT7 no untyped text.** Over every printed module and every check file of the round: no `any` keyword at all,
+  no `unknown` in a `WP_` text, `unknown` in a `W_` text only where the generated source type wrote `any` or
+  `unknown`. A generated type the printer cannot spell in the exact form fails the round.
+- **WT8 refusals are the marked ones.** The generator marks each type it makes that has no parse form, with the
+  reason (`untyped`, `overlap`). The round fails when the printer's answer differs from the mark in either
+  direction: a marked type that got a `WP_`, or an unmarked type that got none.
 
 Unions first:
 
@@ -473,11 +584,17 @@ Unions first:
   different types, a class. Keep the members value level disjoint so `genValidValue` and the strong oracles stay
   sound (same rule as the comment at `typeGen.ts:1335-1337`).
 - The typedemit lane turns `mixedUnions` on and draws a union root in at least half of its rounds.
-- Count how many rounds printed an enveloped union. The run fails when the count is zero (not empty by accident).
+- The flavour must also draw the hard cases on purpose: two array arms (`string[] | number[]`, a Map beside a Set),
+  two arms with the same wire text (`Date | URL`), two object arms (a class beside an object literal: marked
+  `overlap`), a tuple with an optional or a rest slot, a written `unknown` member (marked `untyped`).
+- New generator support: `GenOptions.markNoParseForm`. The generated type carries `noParseForm?: 'untyped' |
+  'overlap'`, set where the generator builds the shape, never worked out afterwards from the printer's output.
+- Counts, each must be above zero or the run fails (not empty by accident): rounds with an enveloped union, with
+  merged array arms, with a P4 tuple, with a P5 tuple, with each mark.
 
 Negative controls, in `packages/run-types/test/fuzz/type/typedEmitFuzz.unit.test.ts`: break each rule on purpose
-(a document with a wrong index, a `w/` module with runtime code, a different text on the second print) and watch it
-fire.
+(a document with a wrong index, a `w/` module with runtime code, a different text on the second print, a `WP_`
+text with `unknown` put in by hand, a wrong `noParseForm` mark) and watch it fire.
 
 Also add a `mixedUnions` pass to the Go side only if a Go sweep already walks generated graphs for the typed emit;
 otherwise `TestWireType_IndexesMatchEncoder` is the Go guard.
@@ -488,7 +605,7 @@ Each has a recommended answer. The plan above follows the recommendation.
 
 1. **Two spellings (`W_` exact and `WP_` parse form), or only the parse form?**
    Recommended: both. The exact one is what tests and the stringify side check. The parse form is the only safe
-   `JSON.parse` target (experiment 1).
+   `JSON.parse` target (first round row 1).
 2. **Index order across builds (F3).** DECIDED by the user: not a problem. Two builds can number the arms
    differently, but the version is in every type id and the client's version middleware keeps client and server on
    the same build. Always assume both sides are the same build. No sorting, no fix.
@@ -497,19 +614,30 @@ Each has a recommended answer. The plan above follows the recommendation.
    Still open, small: whether the JS decoder also stops accepting the number form, so both builds behave the same.
    Recommended: yes, in this change, with a test.
 4. **Class with a custom `serialize` (F6).** DECIDED by the user: a native build refuses it. The wire type is the
-   structural one; the build error belongs to the static function emit.
+   structural one; the build error belongs to the work that adds the static emit mode.
 5. **Root `undefined` / `void`.** The encoder document is `[null]`, the value level wire is `null`.
    Recommended: `W_<id> = null`. The document wrapper is the router part's job.
 6. **Fix `JSONShape<T>` here (F1)?** Recommended: yes, it is the same wire and the tests sit side by side.
 7. **scriptc in CI.** Recommended: the opt in test only (Tests d).
-8. **`unknown` fallback.** DECIDED by the user: none. A type the printer cannot spell fails the build, loudly.
-   Allowing `unknown` from the start would let many types slip. The fuzz lane fails on any such type it generates,
-   unless the generator marks it as one the build is meant to refuse (those are counted).
+8. **`unknown` fallback.** DECIDED by the user: none, anywhere. A type the printer cannot spell fails the build.
+   The parse form never holds `any` or `unknown`. A written `any` / `unknown` stays data in the other emit modes
+   and is a build error in a static build.
+9. **Two object arms in one envelope** (`UserClass | {a: string} | Date`, a record beside an object, two different
+   candidate objects under one sub wrapped key, two different object slots beside a rest slot). No typed parse
+   form is proven: scriptc picks one layout at parse and a cast to the other arm fails (first round row 2).
+   Recommended: no parse form, so a static build refuses the type and says which two arms. A later piece of work
+   may merge the objects into one record and rebuild each arm key by key; it needs its own scriptc proof,
+   recursive types included. Object LITERAL members are not hit: they already travel as one `[-1, merged]` arm.
+10. **A wrong layout under a native build.** DECIDED by the user: it is answered with the error type
+   `typed-parse-error`, a known difference from Node for now. Joining parse and validate errors is separate,
+   later work. Nothing to do here: this work only prints types.
 
 ## Out of scope
 
 - The `compact` wire.
-- Typing the generated JSON functions with `W_` / `WP_`, and writing the per arm casts. Next part.
+- Typing the generated JSON functions with `W_` / `WP_`, and writing the per arm narrowing. Next part.
+- The build errors of a static build for a type with no parse form. Next part; this work gives it the reason.
+- A typed parse form for two object arms in one envelope (Open question 9).
 - The generated body parser, the calling file, route bodies and the `[null]` root wrapper.
 - Removing `typeof` checks the typed parse already did.
 - Installing scriptc in CI.
@@ -518,13 +646,19 @@ Each has a recommended answer. The plan above follows the recommendation.
 
 ## Done when
 
-- `mion compile --emit-mode ts` writes `w/<id>.ts` with `W_<id>` and `WP_<id>` for every type on a keyed JSON road,
-  references and circular types included, and the tree passes the strictest type check.
+- `mion compile --emit-mode ts` writes `w/<id>.ts` with `W_<id>`, and `WP_<id>` when the type has a parse form,
+  for every type on a keyed JSON road, references and circular types included, and the tree passes the strictest
+  type check.
+- No `WP_` text holds `any` or `unknown`, no text holds `any`, and `unknown` shows in a `W_` text only where the
+  author wrote it. Go test, paired tests and fuzz rule WT7 enforce it.
+- A type the printer cannot spell fails the build with `data-wire-not-printable`.
+- With `MION_SCRIPTC_BIN` set, every case with a parse form passes `--tier static-only` with a dynamic tier count
+  of 0.
 - Every row of the per kind table and every union rule has a paired test (both `getRunTypeId` call shapes) where a
   real encoder document type checks against the printed type and decodes back to the sample.
 - The Go coverage test has a row for every kind, and the index guard test passes.
 - Type ids, fn hashes and function module text are the same with and without wire modules.
-- The `typedemit` lane runs WT1 to WT7 with mixed unions, quick budget green on the PR, negative controls in place.
+- The `typedemit` lane runs WT1 to WT8 with mixed unions, quick budget green on the PR, negative controls in place.
 - `JSONShape<T>` matches the encoder for a required `T | undefined`.
 - Docs listed above are updated.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each

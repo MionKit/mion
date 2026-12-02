@@ -12,13 +12,21 @@ blocker 2. Paths are from the repo root. `typefunctions/` means `ts-go-runtypes/
 `resolver/` means `ts-go-runtypes/pkg/compiler/resolver/`.
 
 It builds on the work that prints the JSON wire types: `<genDir>/types/w/<id>.ts` exporting `W_<id>` (the exact
-wire type) and `WP_<id>` (the safe `JSON.parse` target), and a printer that can spell the wire of any node.
-Steps that need it are marked "needs wire types".
+wire type) and `WP_<id>` (the safe `JSON.parse` target, fully typed: an enveloped union is `[number, <merged
+payload>]`, never `unknown`), a printer that can spell the wire of any node, the merge facts of each envelope, and
+a reason when a type has no typed parse form. Steps that need it are marked "needs wire types".
 
 ## Problem
 
 A TypeScript to native compiler (first target: scriptc 0.4.17) has no JS engine: no `eval`, no `new Function`.
 It compiles typed code to static native code and `any` / `unknown` code to a slower checked tier.
+
+**Strict rule** (user decision, general plan blocker 6): a static build is fully typed across the whole program.
+No `any` and no `unknown` anywhere: not in user types that reach a route or a run-type function (a written one is
+a build error in a static build; the other emit modes keep today's rule), not in generated code, not in mion's
+runtime on the static path. The aim: a build that passes is known to compile fully static under scriptc. No
+escape hatch is designed now. The default answer to a hard case is "find a typed form or refuse the type with a
+build error". Memory is the goal, not speed.
 
 `mion compile --emit-mode ts` already writes a TS tree for such a compiler
 (`ts-go-runtypes/pkg/compiler/batchcompile/tstree.go:38`), but that tree is not compilable and not really typed:
@@ -61,33 +69,53 @@ decoder), one pure function, the `t/` type modules as mion writes them today, an
 | --- | --- |
 | `tsc` with the strictest tsconfig of the typed emit tests (`packages/devtools/test/helpers/typedEmit.ts:13-37`) | 0 errors in the generated tree, 0 `any` |
 | `scriptc coverage dist/main.ts` | **246 of 246 statements static (100%)**, 0 blockers, 0 dynamic slots. Baseline: 16% |
-| Dynamic tier | 4 statements: the two `unknown` boundary functions, the union decoder (casts an `unknown` payload per arm), one `JSON.parse` of a test value |
+| Dynamic tier | 4 statements: two `unknown` boundary functions, the union decoder (it cast an `unknown` payload per arm), one `JSON.parse` of a test value. **All four are designed out below** (strict round) |
 | Native run against Node | same output for valid data. Binary 788,800 bytes |
 | 300k loops of encode + decode + validate, one run, rough | native 778 ms, Node 1027 ms |
 
 Bad data differs between the two, by design of scriptc (see "Typing" below):
 
 - `JSON.parse(s) as WP_<id>` throws a catchable `TypeError` with a path (`expected object at $.address, got
-  undefined`) before any mion code runs.
-- The `unknown` boundary of validationErrors reports one root error natively, the exact list under Node.
+  undefined`) before any mion code runs. Under Node the same text parses and the validators refuse it.
 
 ### Small probes (`probe/`)
 
 | # | File | Question | Result |
 | --- | --- | --- | --- |
-| 1 | `pc` | Validator on `unknown` or on `T`? 2M calls on a typed value | typed input 30 ms. `unknown` input 702 ms (the typed value is converted on every call). A typed core behind a `v as T` cast: 56 ms. On a parsed (dynamic) value: `unknown` body 120 ms, cast + typed core 39 ms |
-| 2 | `pb` | Does `try { return core(v as T) } catch { return false }` behave like Node? | Yes on every sample: typed values with a `Map<string, Address>`, bigint, Set, values held as `unknown`, garbage. The cast is a checked conversion natively and free under Node |
-| 3 | `pa` | `unknown` body read through `{[key: string]: unknown}` | Compiles, 10 statements in the dynamic tier, same answers as Node. Not chosen (probe 1) |
+| 1 | `pc` | Validator on `unknown` or on `T`? 2M calls on a typed value | typed input 30 ms. `unknown` input 702 ms and dynamic tier (the typed value is converted on every call). So validators take `T` |
+| 2 | `pb` | `try { return core(v as T) } catch { return false }` around a typed validator | Works, but the `unknown` input is a runtime-typed value. **Not used: no function takes `unknown`** |
+| 3 | `pa` | `unknown` body read through `{[key: string]: unknown}` | Compiles, 10 statements in the dynamic tier. **Not used** |
 | 4 | `pd` | Cast a whole union to one "merged" object type to read members | **Refused**: SC2003 "union conversion has no unambiguous layout mapping". Arm to merged casts copy the record (SC6001) |
 | 5 | `pe` | Union arms through real narrowing: `typeof`, `Array.isArray`, `instanceof`, a literal tag, `'k' in v` | 100% static, same answers. This is the rule for union arms |
 | 6 | `pe` | Decode of a `[-1, object]` arm: build the merged record, return it as the union | Works, one copy (SC6001 note) |
 | 7 | `circ/` | Two modules that import each other, recursive type, function declarations | 100% static, runs |
 | 8 | `pf` | In place change of a member's type (`Date` to `string`, the `mutate` strategy) | Compiles, then **throws at run time**: `expected Date at $.d, got string`. A typed record cannot hold another type |
-| 9 | `pf` | A pure function kept `any` inside, exported as a built function | Compiles into the dynamic tier, runs |
-| 10 | `pf` | Typed param that is a tuple with optional slots | Works, one dynamic slot (SC6104), as the general plan already says |
-| 11 | `pf`, `pg` | Index signature loops, unknown key checks (`for in`, `v.constructor === Object`), same type clone, in place format | Static, key checks in the dynamic tier, same answers |
+| 9 | `pf` | A pure function kept `any` inside, exported as a built function | Compiles into the dynamic tier. **Not allowed by the strict rule** (step 6) |
+| 10 | `pf` | Typed param that is a tuple with optional slots | Default tier: one dynamic slot (SC6104). Under `--tier static-only` it is a hard blocker (S6 below) |
+| 11 | `pf`, `pg` | Index signature loops, unknown key checks (`for in`, `v.constructor === Object`), same type clone, in place format | Static, but the key checks over declared keys sit in the dynamic tier (S5 below). Record loops, clone and format are static |
 | 12 | `app` | `throw new Error(msg + w0)` where `w0` was narrowed away | **Refused**: SC2001. Fixed by reading the original accessor: `JSON.stringify(v.alt)` |
 | 13 | `app` | An unused `import {createValidateFn} from '@mionjs/run-types'` left in the user file | Elided, build fine. A used one brings 14 blocker lines |
+
+### Strict round (`../rv/`, `../rv2/`)
+
+The gate, used for every row and from now on: `scriptc coverage <file> --tier static-only --fail-on blockers`
+exits 0 AND the report has no `in dynamic tier` line (count 0). `--tier static-only` turns every fall to the
+runtime-typed tier into a blocker; the count catches statements on a runtime-typed value that static-only still
+lets pass (`rv/e1`: `[number, unknown]` passes and counts 1). `--fail-on dynamic` and `--fail-on dynamic-slots`
+do not prove the rule. Each file also passed `tsc` with `strict`, `noUncheckedIndexedAccess`,
+`exactOptionalPropertyTypes`, and holds no `any` / `unknown` word.
+
+| # | File | Question | Result |
+| --- | --- | --- | --- |
+| S1 | `rv2/n1` | What does a reached `x as never` do natively? | Throws a catchable `TypeError`. Under Node the value passes on. This is the typed "cannot happen by type" form |
+| S2 | `rv/e2`, `rv2/e3` | Enveloped union decode with no cast: index check plus `typeof` / `Array.isArray` on a typed payload. Also `T \| undefined`, the `[-1, merged]` arm with a sub wrapped key, a recursive type | 0 dynamic. A payload that does not fit its index ends in `as never`: `TypeError` |
+| S3 | `rv2/u1`, `rv2/u2` | Arms that share a layout class: `string[] \| number[]`, a Map beside a Set. Payload parsed as one merged array, the arm rebuilt item by item | 0 dynamic. `[2,[]]` and `[3,[]]` both accepted |
+| S4 | `rv2/k2` | A whole type: optional member, literal union, enum, bigint string, Set, Map, record, `string \| null`; restore, validate, prepare, a `catch` binding narrowed with `instanceof Error` | 0 dynamic. `for in` over a record with an index signature is static |
+| S5 | `rv2/k3`, `rv2/k5`, `rv2/k6`, `rv2/k4` | Undeclared keys of an object with declared keys: `for in`, `Object.keys`. `'k' in v`. A member typed `object` | `for in` and `Object.keys`: 1 dynamic statement each. `'k' in v` and a rebuild from declared keys: static. `object`: 1 dynamic statement |
+| S6 | `rv2/x1`, `rv2/x2`, `rv2/o6`, `rv2/x3` | A value whose type holds a tuple with an optional or rest slot | **Hard blocker** (SC2001, SC2009), also as an object member. `[string, ...string[]]` alone compiles (read as `string[]`) |
+| S7 | `rv2/o7`, `rv2/p1` | Handler params with optional or rest slots: typed parse, then a fixed length result with `undefined` slots and the rest as one array, then the handler call | 0 dynamic. `h(t[0], t[1], t[2])` and `h(t[0], t[1], ...t[2])` |
+| S8 | `rv2/t1` | Raw unions (no envelope) as parse targets, narrowed by tag, by `in`, by `typeof` | 0 dynamic, right arm every time, no abort |
+| S9 | `rv2/k6` | JSON schema as a typed literal: `type JsonSchema = string \| number \| boolean \| null \| JsonSchema[] \| {[key: string]: JsonSchema}` | Static, 0 dynamic |
 
 ### The run-types runtime under scriptc (`rtcheck/`)
 
@@ -107,22 +135,48 @@ only files that are clean under strict flags. Plan step 8 fixes both.
 
 ## Decisions
 
-Settled with the user:
+Settled with the user (each DECIDED):
 
+- **Fully typed, no `any`, no `unknown`** (the strict rule above). The scriptc proof is `--tier static-only` plus a
+  dynamic tier count of 0.
 - A class with a custom `serialize` is **refused** by a static build, with a build error.
 - A bigint always travels as a string. A static decoder accepts only the string form, never a JSON number.
 - Union arm numbers may differ between two builds. Client and server are always the same build (the version is in
   every type id and the version middleware enforces it). No sorting, no cross build guard.
+- The wire type printer never falls back to `unknown`. A type it cannot spell is a build error naming the type.
+- A body with the wrong layout is answered natively with the error type `typed-parse-error`. That differs from
+  Node for now, and is accepted. One later, separate piece of work joins parse and validate errors.
+- Memory is the goal, not speed. A typed form that copies an array once is fine.
 
 Made here (each has a reason below):
 
 1. A new emit mode value, `static`. Not a flag on `ts`.
-2. One module per entry, same name and same binding as today. It exports plain functions.
-3. Function bodies are written against **typed inputs**. Validators also export a thin `unknown` boundary.
+2. One module per entry, same name and same binding as today. It exports ONE plain function.
+3. Every function takes and returns real types. Validators take `T`. **No function takes `unknown`**: the
+   `unknown` input form of `createValidateFn` does not exist in a static build.
 4. A `createX` call site is replaced by the imported function. Wrapper functions with marker slots get no
    functions.
-5. The `mutate` and `compact` JSON strategies, class serializer registration and reflection are refused in a
-   static build, each with a build error. Nothing falls back silently.
+5. What has no proven typed form is refused with a build error (step 7). Nothing falls back silently, and there
+   is no named exception to accept except the one fixed line of step 4, "The one parse".
+
+### The request path, and where a value gets its type
+
+The same four steps, in every static build:
+
+1. **Typed parse.** Untrusted text gets a real type once: `JSON.parse(raw) as WP_<id>`. scriptc parses straight
+   into the layout of `WP` and checks kinds, members and lengths. A mismatch is a `TypeError` with a path, before
+   any mion code runs.
+2. **Restore**, `(v: WP) => T`. It builds the data value (Dates, bigint, Maps, union arms) with real narrowing.
+   A payload that does not fit its union index, or a slot of the wrong kind, ends in `x as never`: natively a
+   `TypeError` (S1), the same kind of answer as step 1.
+3. **Validate**, `(v: T) => boolean`. The value already has type `T`, so natively this only finds what a typed
+   parse cannot: literal values (`'admin' | 'user'` accepts any string), formats, number ranges and `NaN`,
+   invalid Dates, the union key rules. The body still holds every check it holds today, so under Node, where
+   steps 1 and 2 check nothing, the answers are the same as a `both` build.
+4. **The handler**, then prepare `(v: T) => W` and `JSON.stringify`.
+
+No step after 1 needs a runtime-typed value. Undeclared keys of an object are not seen after step 2: restore
+builds a new value from the declared keys.
 
 ## Plan
 
@@ -161,27 +215,25 @@ Same module name and binding as today, so the import block of a rewritten file d
 
 ```ts [.mion/types/Eq2V_pE4kf0h.ts]
 import type {T_pE4kf0h} from './t/pE4kf0h.ts';
-function ctxFn0(v: T_pE4kf0h) {…}                         // was: const ctxFn0 = function(v?: any){…} in the factory
-export function Eq2V_pE4kf0h(v: T_pE4kf0h): boolean {…}   // the typed core, named by the entry key
-export function __rt_Eq2V_pE4kf0h(v: unknown): v is T_pE4kf0h {…}  // the unknown boundary, validators only
+function ctxFn0(v: T_pE4kf0h): boolean {…}                   // was: const ctxFn0 = function(v?: any){…} in the factory
+export function __rt_Eq2V_pE4kf0h(v: T_pE4kf0h): boolean {…} // the one export, under the binding name
 ```
 
 - No tuple, no `g_<key>(utl)` factory (`typefunctions/printclosure.go:15`), no code string.
-- Exports:
-  - validate and validationErrors families: the typed core under the entry key, and the `unknown` boundary under
-    the binding name `__rt_<key>`.
-  - every other family: one function under the binding name `__rt_<key>`.
+- Exports: every family exports exactly one function, under the binding name `__rt_<key>`, validators too. There
+  is no second, `unknown` taking export. A self call and a child call use that same name.
 - Dependencies are direct ES imports and direct calls:
   - `emitDepCall` (`typefunctions/emitter.go:278-289`) writes `<name>(args)`, not `<name>.fn(args)`.
   - `registerRTLookup` (`emitter.go:253-256`) records an import of the child module in a new walker list in place
-    of the `utl.getRT` context line. A validator child is imported by its core name.
+    of the `utl.getRT` context line. A child is imported by its binding name, like any other import.
   - The entry's `Deps` stay as they are, so pruning, `Cascade` and the dependency fixpoint do not change
     (`resolver/dispatch.go:117-133`).
 - Context items (`typefunctions/walker.go:534`) become module level `const` lines: regexes, key lists, error
   texts. They ran once per factory, now once per module load.
 - Context functions (`walker.go:859`) become module level function declarations with typed params: the emitter's
-  args with the root signature types, loop counters as `number` (`walker.go:884`). Not exported, so the return
-  type is inferred.
+  args with the root signature types, loop counters as `number` (`walker.go:884`). The return type is written
+  when the emitter knows it (the family's result type, a wire text), else inferred. It is never `any`.
+- A static function module holds no `try` and no `catch`: there is no cast to guard.
 - Circular types: nothing special. A self call already calls the inner function by name (`emitter.go:280-281`), a
   cross module cycle is two modules importing each other, and function declarations hoist (probe 7). The
   `materializing` guard of the registry (`rtUtils.ts:295`) is not needed.
@@ -194,6 +246,8 @@ export function __rt_Eq2V_pE4kf0h(v: unknown): v is T_pE4kf0h {…}  // the unkn
 - Missing entry stub (`KindMissing`, `resolver/dispatch.go:122-132`): a static build has no run time fallback. A
   demanded key with no entry is a build error (diagnostic `marker-static-entry-missing`).
 - `tsannotate` is not run on static type function modules (`module.go:1052`): it only knows how to write `any`.
+- A tuple with an optional or rest slot at the root of a route's params gets one more type export in its type
+  module, static mode only: the fixed length form `TP_<id>` (step 4, "Handler params").
 
 Rendering:
 
@@ -242,6 +296,9 @@ Today the rewrite inserts the binding as a trailing argument (`sourcerewrite/tra
 ```
 
   - Every function a slot names is still rendered (demand is unchanged), so the names always resolve to a module.
+    The import name of each is `__rt_<name>`.
+  - A params row whose type is a tuple with an optional or rest slot also carries `"fixedForm": true`: its
+    functions take and return `TP_<typeId>`, not `T_<typeId>` (step 4, "Handler params").
   - A slot outside mion's own route helpers is a build error (`marker-static-wrapper-slot`): that wrapper would get
     `undefined` at run time. mion route sites are the ones the route scan already knows (`resolver/apigen.go`).
 
@@ -254,51 +311,79 @@ Today the rewrite inserts the binding as a trailing argument (`sourcerewrite/tra
 
 | Tags | Family | Static signature | How typed |
 | --- | --- | --- | --- |
-| `val` `vst` `vuk` | validate, validateStrict, validateUnionKeys | core `(v: T) => boolean`, boundary `(v: unknown) => v is T` | core fully typed, boundary is one cast |
-| `verr` `vest` `veuk` | validationErrors and its two variants | core `(v: T, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[]`, boundary the same with `v: unknown` | core fully typed, boundary is one cast |
+| `val` `vuk` | validate, validateUnionKeys | `(v: T) => boolean` | fully typed. Union keys are tested with `'k' in v` on names the build knows (S5) |
+| `verr` `veuk` | validationErrors, validationErrorsUnionKeys | `(v: T, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[]` | fully typed |
+| `vst` `vest` | validateStrict, validationErrorsStrict | refused when the type holds an object with declared keys | listing the undeclared keys of a typed object is a runtime-typed read (S5). An identity body is still written |
 | `pjs` | prepareForJsonClone | `(v: T) => W` | fully typed (needs wire types) |
-| `rjs` | restoreFromJsonClone | `(v: WP) => T` | typed. One `as` per enveloped union arm and per optional or rest tuple slot, where `WP` says `unknown` by design |
+| `rjs` | restoreFromJsonClone | `(v: WP) => T` | fully typed, no cast to an arm: narrowing and rebuild (rules R6, R7, R11) |
 | `jeCL` | jsonEncoder, clone | `(v: T) => string \| undefined` | fully typed: `JSON.stringify(pjs(v))` |
 | `jdCL` | jsonDecoder, clone | `(s: string) => T` | `rjs(JSON.parse(s) as WP)`: the one typed parse |
-| `ruk` `ruks` `rukr` | removeUnknownKeys and variants | `(v: T) => T` | fully typed, already builds a new object literal |
+| `ruk` `ruks` `rukr` | removeUnknownKeys and variants | `(v: T) => T` | fully typed, already builds a new object literal from the declared keys |
 | `fmt` | formatTransform | `(v: T) => T` | fully typed, changes values in place at the same type |
-| `jsc` | jsonSchema | `(v?: unknown) => unknown` | unchanged, the body is one literal |
+| `jsc` | jsonSchema | `() => JsonSchema` | the body is one literal. `JsonSchema` is a recursive JSON value type from the static entry (S9, step 8) |
 | `pj` `rj` `jeMU` `jdMU` | the `mutate` strategy | refused | a typed record cannot change a member's type in place (probe 8) |
 | `cj` `cjr` `jeCO` `jdCO` | the `compact` strategy | refused | its wire is not printed, and the general plan leaves compact out |
 | `csr` | classSerializerReg | refused | see step 7 |
+| any family, armed with `rejectCircularRefs` | | refused | the cycle walker reads any value by a baked path (`packages/run-types/src/runtypes/circular-pure-fns.ts:22-24`, `value: unknown`). No typed form |
 
 - A refused family whose entry is the identity (a noop, for example `mutate` over a type with no Date) is still
   written, as the typed identity. Only a live body is refused.
 - Mocks are not a function family here: `createMockDataFn` (`packages/run-types/src/mocking/createMockData.ts`)
   walks reflection data at run time, and it is not server relevant. Its site falls under the wrapper slot rule.
-- Overrides (`overrideX<T>(pureFn)`, `typefunctions/override.go:59-66`): the entry re-exports the user's pure
-  function with one cast to the family signature: `export const __rt_<key> = <pureFnBinding> as unknown as <sig>;`.
-  A user pure function is `any` inside (step 6), so this cast is honest.
+- Overrides (`overrideX<T>(pureFn)`, `typefunctions/override.go:59-66`) are refused in a static build (step 7).
+  The user's function is typed with the user's own type names, which generated code never imports, and a cast
+  through `unknown` to the family signature is not allowed.
 
-Why typed inputs for validators (decision 3):
+**What a user call site gets.** `const isUser = createValidateFn<User>()` becomes
+`const isUser = __rt_Eq2V_X`, a `(v: T_X) => boolean`. It is not a type guard: its input already is the type.
 
+- It answers what the type cannot say: literals, formats, ranges, `NaN`, invalid Dates, union key rules.
+- To check untrusted text, a static program goes through the decoder first:
+  `const user = decodeUser(text)` (`createJsonDecoderFn<User>()`, the typed parse plus restore), then
+  `isUser(user)`. A wrong layout throws a `TypeError` at the decode.
+- A call with an `unknown` or `any` argument does not type check in the rewritten file, and scriptc stops on a
+  type error. A user annotation with the public `ValidateFn<T>` type fails the same way. The docs say both.
+- The same holds for `createGetValidationErrorsFn`: typed input, the exact error list for what step 3 can find.
+
+Why typed inputs and no `unknown` form:
+
+- Strict rule. A function taking `unknown` is a runtime-typed read: dynamic tier, and 23 times slower (probe 1).
 - Body cost. With `v: T` today's body type checks almost as it is: `typeof v.name === 'string'` is fine on a
-  `string`. With `v: unknown` every member read in every arm of every family and every format needs a cast.
-- Speed. Probe 1: 23 times faster on a typed value, 3 times faster even on a parsed one.
-- The native request flow has a typed value at that point: `JSON.parse(raw) as WP`, restore, then validate.
-- Under Node the cast is free and the body holds every runtime check it holds today, so answers do not change.
+  `string`.
+- Under Node types are erased and the body holds every runtime check it holds today, so answers do not change.
+- What is lost natively: the exact error list for a WRONG LAYOUT. That is the `typed-parse-error` of the
+  decisions: one error with scriptc's path, in place of mion's list.
 
-The boundary functions:
+**The one parse.** `JSON.parse(s) as WP_<id>` is the only place where a value comes from outside. TypeScript's own
+lib types the call result `any` (scriptc's lib: `unknown`) for the length of that one expression. No untyped
+value exists at run time: scriptc parses into the layout of `WP` and reports the line as a checked conversion, 0
+dynamic statements (S2 to S4). The word `any` / `unknown` is never written. It appears in exactly two generated
+places: the `jdCL` body here, and the body parser the static router part writes. `staticModuleViolation` (Tests)
+allows a `JSON.parse` call only as the direct operand of an `as WP_<id>`.
 
-```ts
-export function __rt_Eq2V_X(v: unknown): v is T_X {
-  try {return Eq2V_X(v as T_X)} catch (e) {if (e instanceof TypeError) return false; throw e}
-}
-export function __rt_swxg_X(v: unknown, pth: RTValidationErrorPathSegment[] = [], er: RTValidationError[] = []): RTValidationError[] {
-  try {return swxg_X(v as T_X, pth, er)} catch (e) {if (e instanceof TypeError) {nRT(pth, er, '<root kind>'); return er} throw e}
-}
+**Handler params.** A route's params are a tuple the build makes from the handler signature. With an optional or
+rest param that tuple cannot be a value natively (S6), so nothing may take or return `T_<id>` for it.
+
+- Static mode adds to `t/<id>.ts` the fixed length form: optional slots become `X | undefined`, the rest slot
+  becomes one array slot at the end.
+
+```ts [.mion/types/t/p3.ts]
+export type T_p3 = [order: T_Order, note?: string, ...tags: string[]];   // unchanged, never a value type
+export type TP_p3 = [T_Order, string | undefined, string[]];
 ```
 
-- Under Node nothing throws there, so the result is exactly the core's.
-- Natively `v as T_X` is a checked conversion. A value with the wrong layout throws a `TypeError`, which becomes
-  `false`, or ONE root error for validationErrors. That is the honest limit: exact error paths for a wrong layout
-  exist natively only in scriptc's own parse error. The docs must say it.
-- The static router calls the cores, never the boundaries.
+- Every function of that type id is written against `TP_<id>` where the table says `T`: restore is
+  `(v: WP_p3) => TP_p3`, validate is `(v: TP_p3) => boolean`, prepare is `(v: TP_p3) => W_p3`.
+- Restore reads the parse form the wire work prints:
+  - optional slots, no rest: `WP` is a union of fixed length tuples. Read the length through a widened view
+    (`const all: readonly (…)[] = v`), then `v as <the arm of that length>`: a checked conversion to a typed tuple
+    that always holds, because the length picked the arm (`rv2/o7`).
+  - with a rest slot: `WP` is one array of the merged item types. Each slot and each rest item is narrowed
+    (`rv2/p1`).
+  - a missing or `null` optional slot becomes `undefined`. A length outside the allowed range ends in `as never`.
+- The caller (the static router part) then calls `h(ctx, p[0], p[1], ...p[2])`.
+- The same tuple shape anywhere else (a user's data type, a member, a `createX<[A, B?]>()` site) is refused
+  (step 7): the user's own values of that type do not compile either.
 
 ### 5. What changes in the body emitters
 
