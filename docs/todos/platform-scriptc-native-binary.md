@@ -370,8 +370,16 @@ export function trustedHeadersSubset<Required extends string, Optional extends s
 
 **`packages/rpc-router/index.static.ts`** exports:
 
-- types: `src/types/context.ts`, `definitions.ts`, `general.ts`, `handlers.ts`, `remoteMethods.ts`,
-  `resolvedOptions.ts`, `publicMethods.ts`, `mionRouter.ts` (type only);
+- types: new `src/static/types.static.ts`, NOT the files under `src/types/` (they hold about 60 `any`, table 7).
+  Same names, strict shapes:
+  - `Handler`, `HeaderHandler`, `RawMiddlewareHandler` as generic function types with typed parameters and no
+    `any` default. No `AnyHandler`.
+  - `RouteDef<H>`, `MiddlewareDef<H>`, `HeadersMiddlewareDef<H>`, `RawMiddlewareDef<H>` with `H` required.
+  - `CallContext<SharedData extends object = EmptyShared>` with `executionChain: ChainInfo`.
+  - `MionRequest` and `MionResponse` with `headers: StaticHeaders`, the one concrete headers class (below).
+  - `RouterOptions` without the `Req` parameter; `Routes` as a record of the four definition types.
+  - No `RemoteMethod`, `publicMethods.ts`, `mionRouter.ts`: nothing on the static path reads them.
+  - `ChainInfo`, `resolvedOptions.ts` and `HttpMethod` are shared files (already free of both words);
 - shared values: `src/constants.ts`, `src/lib/dispatchError.ts`, `src/lib/httpMethod.ts`, `src/lib/chainTable.ts`,
   `headersFromRecord` and `assertHeaderSafe` from `src/lib/headers.ts`, the shared steps and the seam of the
   static router work (`src/static/chainSteps.ts`, `src/static/staticRouter.ts`);
