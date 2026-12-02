@@ -239,8 +239,16 @@ export function __rt_Eq2V_pE4kf0h(v: T_pE4kf0h): boolean {…} // the one export
   `materializing` guard of the registry (`rtUtils.ts:295`) is not needed.
   `typefunctions/circular_skeleton.go` is about cycles in values (`rejectCircularRefs`), see step 6.
 - Noop entry (`typefunctions/module.go:578-591`): a child noop is already left out of the parent
-  (`walker.go:625-637`). A noop root that a call site asks for is written as the typed identity of its family:
-  `return true`, `return er`, `return v`.
+  (`walker.go:625-637`). A noop ROOT is always written, as the typed identity of its family: `return true`,
+  `return er`, `return v`. "Root" means every key a `createX` call site asks for AND every function name a row
+  of `static-sites.json` lists (step 3). The static router calls every listed function, also the ones with
+  nothing to do, so no listed name may lack a module.
+  - The identity type checks with no cast: a restore with nothing to do means `WP_<id>` and `T_<id>` are the
+    same shape, so `(v: WP_<id>): T_<id> {return v}` holds. Same for prepare with `T_<id>` and `W_<id>`.
+  - Its type modules exist too. Every type id a `static-sites.json` row names gets its `t/<id>.ts` module, and
+    its `w/<id>.ts` module with `W_<id>` and `WP_<id>`, also when every function of that id is an identity
+    and also for an empty params list (`[]`). The static router names `WP_<paramsId>` in its body types and
+    `W_<returnId>` in its response types for every member, without asking which functions do work.
 - Always throw entry (`module.go:528-551`): `export function __rt_<key>(…): never {throw new Error(<message>)}`
   with the family's params. The build already reports it.
 - Missing entry stub (`KindMissing`, `resolver/dispatch.go:122-132`): a static build has no run time fallback. A
@@ -256,7 +264,8 @@ Rendering:
 - `entrymodules/entrymodules.go:495` `renderModule`: static branch writes the type imports
   (`typeImportLines`, `:704`), the wire imports, the value imports, the context lines, the functions.
 - `resolver/typemodules.go:12` `addTypeModules` already closes over every `T_<id>` the text names. In static mode
-  seed the wire modules from every static JSON entry (needs wire types).
+  seed the wire modules from every static JSON entry, identity entries included, and from the params and return
+  type id of every `static-sites.json` row (needs wire types).
 - `batchcompile/tstree.go` writes whatever the session returns. Check only that nothing there assumes tuples.
 
 ### 3. Call sites
@@ -381,6 +390,16 @@ export type TP_p3 = [T_Order, string | undefined, string[]];
   - with a rest slot: `WP` is one array of the merged item types. Each slot and each rest item is narrowed
     (`rv2/p1`).
   - a missing or `null` optional slot becomes `undefined`. A length outside the allowed range ends in `as never`.
+- **Error paths do not change.** The validationErrors function written against `TP_<id>` reports the same paths
+  as the one over the flat tuple, so a static and a `both` build give the same error list under Node:
+  - a fixed or optional slot at position `i` reports path `[i, …]`;
+  - item `j` of the rest array reports path `[fixed + j, …]`, where `fixed` is the number of slots before the
+    rest. Never `[fixed, j, …]`: the nested array is only how the value is held, the client sent a flat list;
+  - an optional slot that is `undefined` reports nothing, as a missing slot does today;
+  - `expected` texts are the flat tuple's.
+  The emitter gets this by walking the SAME tuple node with a different accessor per member (`v[i]`, and
+  `v[fixed][j]` with the path index `fixed + j`), not by walking a second, rewritten type. A paired test and a
+  fuzz rule compare the lists (Tests, SE4).
 - The caller (the static router part) then calls `h(ctx, p[0], p[1], ...p[2])`.
 - The same tuple shape anywhere else (a user's data type, a member, a `createX<[A, B?]>()` site) is refused
   (step 7): the user's own values of that type do not compile either.
@@ -406,6 +425,21 @@ Rules, each proven in the experiments:
     a missing key read as `undefined` failed the same check before.
   - Never cast a union to an arm (it throws natively when scriptc picked another arm's layout), and never to a
     merged object type (probe 4, SC2003).
+  - **A mion error class in a return union** (`Data | RpcError<'not-found', …>`, also `FatalError`): the arm is
+    tested with `instanceof`, like `Date`. `if (v instanceof RpcError) {…}` narrows in TypeScript and is static
+    in scriptc, also across the type arguments of the class.
+    - The class is recognised the way the return rules already do it: declared by `@mionjs/core`, by name
+      (`ts-go-runtypes/pkg/compiler/routerrules/rules.go:160-163`).
+    - The type module names the class itself, `import type {RpcError} from '@mionjs/core'`, with its type
+      arguments. It is not printed as a structural object: a class instance passed where a structural object
+      type is expected is adapted at run time natively (the dynamic tier).
+    - The function module imports the class as a value, only for the `instanceof` test. It is the one value
+      import a function module may have from a mion package.
+    - Inside the test the encoder builds the wire object from the declared data members (`type`,
+      `publicMessage`, `id`, `errorData` when set). It never hands the instance on.
+    - The `instanceof` arm is tested before the object arms, so an error is never taken for a data object.
+    - A class that is not one of mion's error classes keeps the rule of step 7: it travels by its data members
+      and is never rebuilt.
   - Arms touched: `typefunctions/validate.go` and `validationerrors.go` union arms, `validate_union_keys.go`,
     `validate_strict.go`, the union arms of `json_prepare_clone.go:682-758` and `remove_unknown_keys.go`.
 - **R4 results are typed object literals.**
@@ -657,7 +691,12 @@ Each step lands as its own reviewable change, tests with it.
     union without a tag (`in` guard), `[-1, merged]` arm with a sub wrapped key, raw object union, enveloped union
     decode (primitive arms, one array arm, two merged array arms, a Map beside a Set, `T | undefined`), fall
     through return, bigint without the number branch, recursive type, two types that depend on each other.
-  - `TestStaticEmit_ParamsFixedForm`: optional slots only, a rest slot, both; `TP_` text, restore, validate.
+  - `TestStaticEmit_ParamsFixedForm`: optional slots only, a rest slot, both; `TP_` text, restore, validate, and
+    the validationErrors paths: a bad rest item `j` reports index `fixed + j`, an `undefined` optional reports
+    nothing.
+  - `TestStaticEmit_ErrorClassArm`: a return union with `RpcError`, with `FatalError`, with a data object beside
+    it: the `instanceof` test, the value import, the class named in the type module, the wire built from the
+    data members.
   - `TestStaticRefusals_EveryReasonHasACode`: every reason the wire printer can give for "no parse form", and
     every row of the step 7 tables, maps to a code. Break one once and watch it fail.
   - `TestStaticEmit_GuardsStay`: every kind of `reflection.MustValidateJson` still has its guard in the static
@@ -669,8 +708,10 @@ Each step lands as its own reviewable change, tests with it.
   modules renders.
 - `sourcerewrite`: the call replacement in `go` and `edits` mode gives the same text; regenerate the mode parity
   corpus (`cmd/gen-sourcerewrite-fixtures`) with static fixtures.
-- `resolver`: `static-sites.json` rows; ids and keys are the same as a `both` build of the same source; a mode
-  switch prunes the other mode's files (`resolver/generate.go:366`).
+- `resolver`: `static-sites.json` rows; every function name a row lists has a module, identity ones included,
+  and every type id a row names has its `t/` and `w/` module (a route with no params and a `void` return is the
+  case to pin); ids and keys are the same as a `both` build of the same source; a mode switch prunes the other
+  mode's files (`resolver/generate.go:366`).
 - `diskcache`: add the `static` leg to `TestFingerprint_OptionIsolation`.
 - `batchcompile`: static writes a `.ts` tree with relative imports and no tuple module.
 - Diagnostics: each new code in `TestNestedDiagCorpus`, `TestDiagExamples_*`, plus a paired test per code.

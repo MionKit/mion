@@ -11,13 +11,26 @@ Part 7 of the native compile plan: [the general plan](../scriptc-native-compile-
 Paths are from the repo root. `bench/` means `container/mion-bench/`. `driver` means
 `scripts/website/bench-data/mion-bench.mjs`. `run.mjs` means `bench/harness/run.mjs`.
 
-**Blocked until** the platform part of the general plan is merged. This spec needs two things from it:
+**Blocked until** the platform part of the general plan is merged (work split item 5). This spec uses these
+things from it, by the names that work gives them:
 
-- a native platform adapter package (a `node:http` server start function that scriptc can compile),
-- a build recipe: one command that turns the `bench/apps/mion` routes into ONE executable, same answers as the
-  `mion` node lane.
+- the native adapter package `@mionjs/platform-scriptc` and its start function `startScriptcServer`;
+- the bench entry `bench/apps/mion/server-scriptc.ts` and `bench/apps/mion/tsconfig.native.json` (the app
+  tsconfig with `outDir: "dist/native-src"`), both added by that work;
+- the build recipe, three commands, which turn the `bench/apps/mion` routes into ONE executable,
+  `dist/server-scriptc`, with the same answers as the `mion` node lane:
+  1. `mion compile --emit-mode static --tsconfig tsconfig.native.json` (rewritten sources, typed functions, the
+     generated static router, into `dist/native-src`);
+  2. the gate: `scriptc coverage dist/native-src/server-scriptc.ts --tier static-only --fail-on blockers` exits 0
+     AND the report has no `in dynamic tier` line;
+  3. `scriptc build dist/native-src/server-scriptc.ts -o dist/server-scriptc --tier static-only` plus the
+     published flags of Plan step 3.
 
 This spec covers only the benchmark side. It does not write the adapter, the recipe or any generated router file.
+
+A native build is fully typed (general plan, "The strict rule"): no `any`, no `unknown`, the gate above always
+on. The bench models already are (`bench/shared/models.ts`), and the platform work's test fails the build if
+that changes.
 
 ## Problem
 
@@ -140,9 +153,11 @@ Each was checked by running scriptc 0.4.17 on Linux x64 in a scratch folder.
    The harness stop step needs no change.
 9. **Startup needs a fine clock.** The 100 ms readiness poll (`run.mjs:85`) cannot time a 3 ms start. A raw socket
    poll every 1 ms gave stable numbers (table above). Node's `fetch` added 60 to 180 ms of its own on first use.
-10. **The current reject check cannot prove mion validates.** `"not-a-number"` in a number slot is already refused
-    by scriptc's typed `JSON.parse(x) as T` (general plan, "`JSON.parse(x) as T`"). A lane that skipped every mion
-    validator would still pass `verifyRejects`.
+10. **The current reject check cannot prove mion validates.** `"not-a-number"` in a number slot is a wrong
+    layout: natively scriptc's typed parse refuses it before any mion validator runs (general plan,
+    "`JSON.parse(x) as T`"), and the static router answers error type `typed-parse-error`, status 422. The node
+    lanes answer `validation-error` for the same body. So a native lane that skipped every mion validator would
+    still pass `verifyRejects`.
 11. Stale text found on the way, fixed in this work (see Docs): the `gcprobe --lanes` help says
     `default mion,mion.bun` (`scripts/lib/devx-registry.mjs:291`) but the code default has three lanes (`driver:386`).
     `bench/README.md:134` and `Containerfile:86` say "three of the ten lanes". `SETUP.md:194` says the sweep is
@@ -168,12 +183,16 @@ Each was checked by running scriptc 0.4.17 on Linux x64 in a scratch folder.
   experimental: true,
   router: true,
   validation: true,
-  versionOf: '<the native adapter package>',
+  versionOf: '@mionjs/platform-scriptc',
+  wrongLayoutError: 'typed-parse-error', // what the wrong-type reject check must get back, see step 6
   description: 'mion compiled to a native binary by scriptc (experimental), automatic validation and serialization',
 }
 ```
 
-- Add to the header comment (`apps.mjs:8-17`) what `native`, `buildInfo` and `experimental` mean.
+- Add to the header comment (`apps.mjs:8-17`) what `native`, `buildInfo`, `experimental` and `wrongLayoutError`
+  mean. `wrongLayoutError` is optional: a mion family row without it expects `validation-error`. Check each
+  existing mion lane once (the compact one decodes another wire) and write the name it really answers into its
+  row when it is not that default.
 - Add `export function serverCommand(app, appDir, {traceGc = false} = {})` in the same file. Pure. Returns
   `{command, args}`: native gives `{command: join(appDir, app.entry), args: []}`, others give today's
   `{command: app.runtime, args: traceGc ? ['--trace-gc-nvp', app.entry] : [app.entry]}`.
@@ -185,8 +204,10 @@ Each was checked by running scriptc 0.4.17 on Linux x64 in a scratch folder.
 `bench/Containerfile` and `bench/_deps/`:
 
 - New manifest `bench/_deps/scriptc/package.json`: private, `"type": "module"`, one dependency `"scriptc"` pinned
-  to the exact version the adapter work was tested with. Exact pin per `packages/AGENTS.md` ("All dependencies
-  exact-pinned") and `savePrefix: ''` (`_deps/pnpm-workspace.yaml:22`).
+  to the SAME exact version as the scriptc folder of the platform work
+  (`container/native-e2e/_deps/scriptc/package.json`). Two manifests, because the bench image installs from its
+  own `_deps/` tree; one version, held equal by a contract test (Tests). Exact pin per `packages/AGENTS.md`
+  ("All dependencies exact-pinned") and `savePrefix: ''` (`_deps/pnpm-workspace.yaml:22`).
 - `bench/_deps/pnpm-workspace.yaml:8-9`: add `scriptc: true` to `allowBuilds`, with a comment like the esbuild
   one: its postinstall copies the native CLI of this platform, no download (finding 2).
 - Release age (finding 4): if the pinned version is younger than 30 days on the day of the image build, add
@@ -211,27 +232,36 @@ Each was checked by running scriptc 0.4.17 on Linux x64 in a scratch folder.
 
 ### 3. Build step and its order
 
-- `driver:67-78`: add the native adapter package to `MION_PACKAGES` so it is mounted and `resolveVersion`
-  (`run.mjs:160-167`) can read its version.
+- `driver:67-78`: add `@mionjs/platform-scriptc` to `MION_PACKAGES` so it is mounted and `resolveVersion`
+  (`run.mjs:160-167`) can read its version. `driver:141-150`: mount `server-scriptc.ts` and
+  `tsconfig.native.json` with the other app sources.
 - New `bench/harness/build-native.mjs` (runs in the container, mounted like the other harness files, see step 9):
-  1. runs the build recipe of the adapter work with output `apps/mion/dist/server-scriptc`,
+  1. runs the three recipe commands of the platform work, in `apps/mion`: `mion compile --emit-mode static
+     --tsconfig tsconfig.native.json`, the gate on `dist/native-src/server-scriptc.ts` (non-zero exit OR an
+     `in dynamic tier` line in the report fails the build, with the report printed), then `scriptc build … -o
+     dist/server-scriptc`. `mion compile` is the devtools CLI the vite build already uses in the container;
+     check its Go binary is reachable there the same way.
   2. runs `scriptc --version` and `clang --version`,
   3. writes `apps/mion/dist/server-scriptc.build.json`:
      `{compiler: 'scriptc', version, flags: [...], linker, bytes}`. `flags` are the exact options passed to
      `scriptc build`. `bytes` is the size of the executable.
-  If the recipe already writes its version and flags somewhere, read that and do not run the commands twice.
-- Flags for published numbers: `--optimization release` (the scriptc default, what a user gets),
-  `--no-keep-llvm`, no `--strip`. Whatever is used is read from `flags` and printed, never typed into a page.
+  The platform work has a host command that runs the same three steps (`pnpm miondevx native build`). It is not
+  in the image, so this file repeats them. A contract test keeps the two flag lists equal (Tests).
+- Flags for published numbers: `--tier static-only` (always, it is the strict rule), `--optimization release`
+  (the scriptc default, what a user gets), `--no-keep-llvm`, no `--strip`. Whatever is used is read from `flags`
+  and printed, never typed into a page.
 - `driver:221-226` `buildMionApp`: after the vite build succeeds, run `node harness/build-native.mjs` in a second
   container call and `die` with its own message on failure. Order matters: vite empties `dist/` first
-  (`vite.config.ts:31`), so the native build must come second. Every command that measures already calls
+  (`vite.config.ts:31`), so the native build must come second, and `dist/native-src` is rebuilt each time. Every
+  command that measures already calls
   `buildMionApp` (`driver:281`, `292`, `305`, `325`, `363`, `508`, `573`), so the binary is always fresh.
 - `dist/` is already writable, git-ignored (`bench/.gitignore:3`) and removed by `clean` (`driver:538-542`).
   scriptc's temp folder lands there too (finding 7).
 - The entry must be an ES module and the tsconfig strict: both already true (`_deps/mion/package.json:4`,
   `bench/apps/mion/tsconfig.json:6`).
 - The binary must read `MION_BENCH_PORT` and accept 10 MB bodies like the other entries
-  (`bench/apps/mion/config.ts:5`, `config.ts:11`), or the sweep fails at 4 MB.
+  (`bench/apps/mion/config.ts:5`, `config.ts:11`), or the sweep fails at 4 MB. `server-scriptc.ts` imports the
+  same `config.ts` and passes both to `startScriptcServer({port, maxBodySize})`.
 
 ### 4. Harness: spawn, version, ready, stop
 
@@ -289,8 +319,8 @@ One round, in order (`run.mjs` main):
 - `artifact: {appBytes, runtimeBytes}`, bytes of what you ship to run the lane:
   - native lane: `appBytes` = the executable, `runtimeBytes` = 0. It still needs the system C library.
   - other mion lanes: `appBytes` = the entry bundle plus every chunk it imports inside `dist/`
-    (`vite.config.ts:44` names them), plus the uws addon for `mion.uws`. `runtimeBytes` = the `node` or `bun`
-    binary (`process.execPath`, `which bun`).
+    (`vite.config.ts:44` names them), plus any native addon file the lane loads. `runtimeBytes` = the `node` or
+    `bun` binary (`process.execPath`, `which bun`).
   - competitor lanes: `artifact` left out. Their app is a `node_modules` tree, and adding it up would compare
     package layout, not servers.
   - The import walk is a pure helper `bundleBytes(entry, readFile, sizeOf)` in `process-stats.mjs`.
@@ -307,8 +337,18 @@ decimal. The compare table (`aggregate.mjs:78-104`) gets peak before and after.
 
 ### 6. Correctness gate that proves the mion validators run
 
-Finding 10. Add a second reject check that only a real validator can pass: a value of the right JSON kind that
-the model does not allow.
+Finding 10. There are two reject checks, and each has a known answer per lane:
+
+| Check | Body | Node and bun mion lanes | `mion.scriptc` |
+| --- | --- | --- | --- |
+| wrong type (`verifyRejects`, exists today) | the id replaced by `"not-a-number"`: a wrong layout | 422, `x-rpc-error: validation-error` | 422, `x-rpc-error: typed-parse-error`: the native typed parse refused it. This is the accepted difference from Node of every native build |
+| wrong value (new) | a value of the right JSON kind that the model does not allow: a wrong literal, an invalid date | 422, `x-rpc-error: validation-error` | 422, `x-rpc-error: validation-error`: only a mion validator can refuse it |
+
+- `verifyRejects` keeps "any non-2xx" for competitor lanes. For a mion family lane it also reads the
+  `x-rpc-error` response header and compares it with the lane's `wrongLayoutError` (default `validation-error`).
+  So a native lane that stopped using the typed parse, or a node lane that started to answer differently, fails
+  the gate with both names printed.
+- The new check, below, is the one that proves the validators run.
 
 - `bench/harness/wire.mjs`: `wrongValueBody(body, token, replacement)`. Replaces one exact string token. Throws
   when the token is missing or appears twice, like `bodyTemplate` (`wire.mjs:15-24`). Works on plain and compact
@@ -322,9 +362,14 @@ the model does not allow.
     `elysia/server-bun.mjs:65`). mion rejects an invalid Date
     (`ts-go-runtypes/pkg/cachegen/typefunctions/validate.go:416-420`).
 - `run.mjs`: `verifyRejectsWrongValue(app, suite, sample)` after `verifyRejects` (`run.mjs:352`). A 2xx answer
-  throws `<app>: accepted a value its model does not allow (...)`. Update the log line at `run.mjs:353`.
+  throws `<app>: accepted a value its model does not allow (...)`. For a mion family lane the `x-rpc-error`
+  header must be `validation-error`, on every lane, native included: any other type throws too. Update the log
+  line at `run.mjs:353`.
 - Why this proves it for the native lane: scriptc's typed parse accepts any string for a literal union and for a
-  date (general plan, "NOT checked"). Only the mion validator can refuse these two bodies.
+  date (general plan, "NOT checked"), so it cannot answer `typed-parse-error` here. Only the mion validator can
+  refuse these two bodies, and its answer is `validation-error`, the same bytes as the node lane.
+- The expected error names live in one pure helper, `expectedRejects(app)` in `apps.mjs`, so the table above is
+  tested on the host.
 - The lane must pass all four suites to be published. No per-suite skip.
 
 ### 7. Site data
@@ -402,6 +447,8 @@ on the host (it runs `main()` and imports `pidusage`), so every new rule lives i
   - `mergeRounds` (`:160-199`): medians of `startupMs`, `idleRss`, `afterRss`, and `null` when one round lacks it.
   - `metricProblem` beside the `roundsProblem` cases (`:201-218`): a row with no `peakMem` is named, a competitor
     row with no `artifactSize` is fine, an unknown metric is named.
+- New cases for `expectedRejects`: a node mion lane expects `validation-error` twice, the native lane expects
+  `typed-parse-error` then `validation-error`, a competitor lane expects no error name.
 - New cases for `serverCommand` and `runtimeVersionOf` (same file as the other `apps.mjs` cases,
   `mion-bench-wire.test.ts:84-96`): node, bun, node with the GC flag, native (absolute path, no args, version from
   the build info, `null` when the file is missing).
@@ -413,15 +460,19 @@ on the host (it runs `main()` and imports `pidusage`), so every new rule lives i
     harness and wrk cases at `:1635-1649`.
   - new: the three new harness files are mounted by the driver. Model: `:1651-1657`.
   - new: `build-native.mjs` runs after the vite build in `buildMionApp` (index of the two calls in the driver text).
-  - new: every native lane has `runtime`, `buildInfo` and `experimental`, and its `versionOf` is in
-    `MION_PACKAGES`.
+  - new: every native lane has `runtime`, `buildInfo`, `experimental` and `wrongLayoutError`, and its
+    `versionOf` is in `MION_PACKAGES`.
+  - new: the scriptc version in `bench/_deps/scriptc/package.json` equals the one in
+    `container/native-e2e/_deps/scriptc/package.json`.
+  - new: `build-native.mjs` runs the gate before `scriptc build`, passes `--tier static-only` to both, names no
+    `--fail-on dynamic` flag, and its build flags equal the ones the host native build command uses.
   - new: both reject checks sit before the first `load(` call in `run.mjs`. Model: the gate-order case at
     `:2015-2026`.
   - `:1721-1731`: `HomeBenchTable` uses `hideExperimental`.
 - In the container, not in `pnpm test` (it needs the image): `pnpm miondevx bench servers one mion.scriptc --quick`
   and `pnpm miondevx bench servers sweep mion.scriptc --quick` both pass the gate. Then break it on purpose once:
-  build the binary with validation off (or point the lane at a server that skips it) and see the wrong-value
-  check fail the round. Write the result in the PR text.
+  point the lane at a hand-made binary that does the typed parse and calls the handler with no validator, and
+  see the wrong-type check still pass and the wrong-value check fail the round. Write the result in the PR text.
 
 ## Docs
 
@@ -439,7 +490,11 @@ Website pages must not use the words "lane", "honest", "pin", "carry" or "land"
 - New page `container/website/content/03.benchmarks/02.rpc/05.native-binary.md`, title "Native Binary". It is a
   new job no page covers: what the `mion.scriptc` row is. Sections:
   - what it is: the same routes compiled to one executable with scriptc, no JavaScript engine, experimental;
-  - what it validates: the mion validators run on every request, on top of the compiler's own typed parse;
+  - what it validates: the mion validators run on every request, on top of the compiler's own typed parse. A
+    body with the wrong layout is refused by the typed parse and answered with its own error type, where the
+    other servers answer a validation error;
+  - fully typed: the build refuses any `any` or `unknown`, so nothing in the binary runs in the compiler's slow
+    tier;
   - how memory and startup are measured: the five numbers of Plan step 5 in one table, measured the same way for
     every server;
   - limits: Linux, needs the system C library, one thread, scriptc is experimental, default optimization (the
@@ -494,8 +549,10 @@ Each has a recommended answer. The plan follows the recommendation.
 7. **Own "Native Binary" page, or a note on each page?** Recommended: own page, the fairness notes are said once.
 8. **Is clang in the base image?** Not checked (the image was not pulled). The plan installs it either way and
    prints its version.
-9. **Entry file and recipe names.** This spec assumes `dist/server-scriptc` as output. If the adapter work chose
-   other names, use them in the lane row, `build-native.mjs` and the tests.
+9. **Entry file and recipe names.** Settled with the platform work: entry `server-scriptc.ts`, tsconfig
+   `tsconfig.native.json`, outDir `dist/native-src`, binary `dist/server-scriptc`, adapter
+   `@mionjs/platform-scriptc`, start function `startScriptcServer`. If that work lands with other names, use its
+   names in the lane row, `build-native.mjs` and the tests.
 10. **Settle times (100 ms, 500 ms).** Recommended: start with these, look at the spread of `idleRss` and
     `afterRss` across rounds on the first full run, raise only if they move more than the 10% tolerance.
 
@@ -514,8 +571,10 @@ Each has a recommended answer. The plan follows the recommendation.
 
 - `pnpm miondevx bench servers` runs `mion.scriptc` through hello-world, light and heavy validation, and
   `bench servers sweep` through all four sizes, with zero failed requests.
-- The lane passes `verify`, the wrong-type reject check and the wrong-value reject check, and the on-purpose
-  broken build fails the wrong-value check.
+- The lane passes `verify`, the wrong-type reject check (answered `typed-parse-error`) and the wrong-value
+  reject check (answered `validation-error`), and the on-purpose broken build fails the wrong-value check.
+- The binary is built only after the gate passed: `--tier static-only --fail-on blockers`, no `in dynamic tier`
+  line.
 - Every lane's record holds `startupMs`, `idleRss`, `peakRss`, `afterRss`, `processes` and `serverThreads`, and
   the mion lanes hold `artifact`. The native lane's record holds `build` with the `scriptc --version` text and
   the exact flags.

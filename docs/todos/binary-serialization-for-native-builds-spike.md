@@ -68,7 +68,8 @@ ts: uint32}`, 100k round trips, hand-written code, 100% static under `--tier sta
 The implementer plans the details. Steps, in order, stopping as soon as the answer is no:
 
 1. **Support check.** List every API the removed code used and confirm each one compiles static under scriptc with
-   the strict gate (`--tier static-only`, zero statements in the dynamic tier): `DataView` methods including the
+   the strict gate (`scriptc coverage --tier static-only --fail-on blockers` exits 0, and the report has no
+   `in dynamic tier` line): `DataView` methods including the
    64-bit and bigint ones, every typed array kind, `Buffer` methods, growing or pooled buffers, string encode and
    decode. Read scriptc's limitation pages on typed arrays and Buffer construction first. Check the emitted LLVM for
    a few calls to see whether they become direct memory reads and writes or library calls.
@@ -92,7 +93,9 @@ The implementer plans the details. Steps, in order, stopping as soon as the answ
 4. **Go or no-go with the user.** Bring the numbers. Worth building only if binary clearly wins on memory or payload
    without losing badly on time. If not, record the result in this file's place in history and stop.
 5. **Only on a yes:** plan the real work as its own full spec. It would be a static-emit-only family (no JS build
-   gets it back), fully typed with no `any` or `unknown`, with the old tests and fuzz lanes as the starting point.
+   gets it back), fully typed with no `any` or `unknown` and no new named exception, with the old tests and fuzz
+   lanes as the starting point. Client and server are always the same build, so the format needs no version
+   field. The decision that a bigint travels only as a string is about JSON; that spec says what its binary form is.
    The old design could not send real bytes (`Uint8Array`, `Buffer`); decide whether that is in scope.
 
 Rules that apply from the start:

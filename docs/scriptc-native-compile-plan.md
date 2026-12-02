@@ -1,6 +1,6 @@
 # mion + run-types on scriptc (native TypeScript compiler): general plan
 
-Created 2026-12-02. Status: investigation done, work split into separate specs.
+Created 2026-12-02. Status: investigation and prototypes done, work split into separate specs.
 
 ## Goal
 
@@ -8,39 +8,84 @@ Run a mion server as a native binary built by [scriptc](https://github.com/verce
 TypeScript-to-native compiler. Later the same groundwork serves Bun precompiled binaries.
 
 - Main goal is **memory**, not speed. Nothing is expected to beat V8 JIT code on throughput for now.
-- First deliverable: a generated file that parses each route's full request body with `JSON.parse(x) as RouteBody`
-  and a generated file that calls each handler with its exact arguments.
+- First deliverable: a generated file that parses each route's full request body with a typed `JSON.parse`, and a
+  generated file that calls each handler with its exact arguments.
 - End deliverable: the bench app running as a scriptc binary, same answers as the Node lane, plus a benchmark lane.
+
+## The strict rule (user decision)
+
+A static (native) build is fully typed across the whole program. No `any` and no `unknown`:
+
+- not in user types that reach a route or a run-type function. A written `any`, `unknown`, `object` or `{}` there
+  is a build error in a static build. Other emit modes keep today's rule: it is data;
+- not in generated code, not in mion's runtime on the static path, not in the platform adapter.
+
+So a build that passes is known to compile fully static. No escape hatch is designed now.
+
+**The gate**, the same everywhere in the native work (proven on 0.4.17):
+
+- `scriptc coverage <entry> --tier static-only --fail-on blockers` exits 0, AND
+- the report has no `in dynamic tier` line (count 0).
+
+`--tier static-only` turns every fall to the runtime-typed tier into a blocker. The count catches statements on a
+runtime-typed value that static-only still lets through. `--fail-on dynamic` only catches likely-hot functions and
+`--fail-on dynamic-slots` only one warning code, so neither proves the rule. There is no `--strict` flag in 0.4.17.
+
+**Named exceptions**, the only two. Both are accepted pending the user's final OK:
+
+| # | Place | Why | Measured |
+| --- | --- | --- | --- |
+| E1 | `JSON.parse(s) as <type>` | TypeScript types that one call result `any`. The word is never written, and no untyped value exists at run time: scriptc parses straight into the target type | reported as a checked conversion, 0 dynamic statements |
+| X1 | `catch (e)` bindings | TypeScript allows only a loose annotation there, so none is written. The binding is narrowed with `instanceof Error` in the same statement | 0 dynamic statements |
+
+Nothing else is an exception. A raw request or response is a `RawHandle` class passed on with a class cast, which
+is static. The response body is a typed record per route.
 
 ## What scriptc is (v0.4.17, tested on Linux x64)
 
 - TypeScript goes through the real type checker, then a typed IR, then LLVM, then a native binary. No JS engine inside.
-- Install: `npm install scriptc` (needs Node 24+ and a C toolchain for linking). Contract types: `@scriptc/types`.
-- Commands used: `scriptc build file.ts -o out`, `scriptc coverage file.ts` (lists what compiles and every blocker),
-  `--fail-on blockers|dynamic|dynamic-slots` to gate CI.
+- Install: `npm install scriptc` (needs Node 24+ and clang for linking). Contract types: `@scriptc/types`.
+- Commands used: `scriptc build file.ts -o out --tier static-only`, `scriptc coverage file.ts` (lists what compiles
+  and every blocker), `--explain-dynamic` (lists what sits in the runtime-typed tier).
 - `eval`, `new Function`, `vm`: not available.
-- `any` / `unknown` values compile, into a slower "checked dynamic" tier: the value carries a runtime type tag.
-- `node:http` server works. `Object.defineProperty` and `Object.setPrototypeOf` on `Error` subclasses work.
+- `any` / `unknown` values compile into a slower "checked dynamic" tier. The strict rule keeps that tier empty.
+- `node:http` server works.
 - A file must be an ES module by Node's rules (`"type": "module"` or `.mts`).
-- `strict` is required in tsconfig.
+- `strict` is required in tsconfig. scriptc type checks every source it loads, type-only ones included, with the
+  user's flags.
+- It is pre 1.0. Found so far: a segfault at start from code that passed coverage, and an internal compiler error
+  after a clean report. "Coverage passes" is not "the binary runs": comparing the binary with Node is the proof.
 
 ### `JSON.parse(x) as T`
 
 - Parses straight into the native layout of `T` and checks the shape. A mismatch throws a catchable `TypeError`
-  with a path: `expected number at $.sum[1], got string`.
+  with a path: `expected number at $.sum[1], got string`. Broken JSON throws a `SyntaxError`.
 - Checked: primitive kinds, object members, tuple length, unions of primitives, nested arrays.
-- NOT checked: literal unions (`'admin' | 'user'` accepts any string), formats, number ranges, unknown keys (kept).
+- NOT checked: literal unions (`'admin' | 'user'` accepts any string), formats, number ranges, unknown keys.
 - So mion validators still run after it. Dropping the `typeof` checks that the parser already did is a later
   optimisation, out of scope for now.
-- In scriptc's own lib, `JSON.parse` returns `unknown`, not `any`.
-- A tuple with an optional item (`[User, boolean?]`) has no static layout: it works but lands in the slow tier
-  (warning `SC6104`). Parsing as `unknown[]` and casting each item stays static.
-- A mapped type works as the target: `JSON.parse(x) as Wire<Order>` (Date to string, bigint to string, Map and Set to
-  arrays) compiled fully static.
+- A tuple with an optional or rest item cannot be a value in a static build at all (hard blocker). Nothing is
+  parsed as `unknown[]`. See blockers 1 and 3 for the typed forms.
+- A union written with exact literal indexes (`[0, number] | [1, string[]]`) is never a parse target: scriptc
+  drops the literal, accepts a wrong pair, and the later narrowing aborts the process.
+- Under Node the same line checks nothing. So under Node the validators give the answer, as today.
+
+### Error classes
+
+- A single plain subclass of `Error` works, with `instanceof` and `JSON.stringify` like Node.
+- mion's three-class generic error chain does not: the base is a cast, a generic class extends a generic class,
+  and with `Object.defineProperty` in the constructors the binary segfaults at start.
+- `Object.setPrototypeOf(this, new.target.prototype)` and `this.stack = …` compile, but each puts statements in
+  the runtime-typed tier, so the gate refuses them.
+- Two instances of a generic class with different type arguments are different native classes. One cannot be
+  passed where the other is expected.
+- So mion gets static twins of the error classes: no `defineProperty`, no `setPrototypeOf`, no `stack` write, and
+  one class with no type parameters under `RpcError` that every "any mion error" slot names. Measured: 100% static,
+  0 dynamic, same output as Node.
 
 ### Measured (4 cores, one run each, rough)
 
-Hand-written prototype: switch on route id, typed parse, direct handler call, `node:http`.
+First hand-written prototype: switch on route id, typed parse, direct handler call, `node:http`.
 
 | Runtime | Requests/s | Memory after load | Binary |
 | --- | --- | --- | --- |
@@ -51,6 +96,14 @@ Hand-written prototype: switch on route id, typed parse, direct handler call, `n
 Micro test, 300k parse + validate loops: scriptc typed parse 198 ms, scriptc untyped parse 163 ms, Node 157 to 209 ms,
 Bun about 90 ms. Typed parse is not a speed win by itself. Accepted, because memory is the goal.
 
+Prototypes under the gate:
+
+| Prototype | Result |
+| --- | --- |
+| Static router (generated body parser + calling file, written by hand as the plan prints them, over a stand-in router) | 457 of 457 statements static, 0 blockers, 0 in the dynamic tier. Binary 962 KB. Valid requests answer like Node |
+| mion's runtime with the fixes applied by hand, plus a hand-written adapter | 420 of 420 statements static and 0 blockers. It ran before the strict rule: 23 statements were still in the dynamic tier, each with a typed form proven alone. RSS 3.3 MB at rest, 3.7 MB after 310 requests |
+| Static function sample (validate, errors, JSON encode and decode for one model) | 246 of 246 statements static. Baseline of today's typed output: 16% |
+
 ## Blockers found, and the decision for each
 
 ### 1. Handler calls
@@ -59,119 +112,200 @@ mion calls `executable.handler(context, ...params)` with `params: any[]`, from o
 scriptc refuses three things there:
 
 - spread of `any[]` / `unknown[]` into a function with fixed params,
-- spread of a tuple with an optional item,
+- a tuple with an optional or rest item as a value,
 - storing functions with different signatures in one `(ctx, ...args: any[]) => any` slot.
 
-Every other spread works (array, object, fixed tuple into fixed params, rest into rest, `apply`, `call`, generic
-`(...a: A) => fn(...a)` wrappers).
+**Decision:** generate a calling file. One function per chain member that gets the context and the parsed params
+and calls the handler with the exact argument list the build knows. Params with an optional or rest item are
+decoded into a **fixed params form** `TP_<id>`: every slot is present, a missing optional is `undefined`, the rest
+is one array at the end.
 
-**Decision:** generate a calling file. One function per route id that receives context and parsed params and calls
-the handler with the exact argument list the resolver knows:
+| Handler params | Params type | Generated call |
+| --- | --- | --- |
+| none declared | `T_<id>` (`[]`) | `h()` |
+| context only | `T_<id>` (`[]`) | `h(ctx)` |
+| fixed: `(ctx, a: number, b: number)` | `T_<id>` | `h(ctx, p[0], p[1])` |
+| trailing optional: `(ctx, a: string, b?: number)` | `TP_<id>` = `[string, number \| undefined]` | `h(ctx, p[0], p[1])` |
+| rest: `(ctx, n: number, ...names: string[])` | `TP_<id>` = `[number, string[]]` | `h(ctx, p[0], ...p[1])` |
+| optional then rest: `(ctx, o: Order, note?: string, ...tags: string[])` | `TP_<id>` = `[Order, string \| undefined, string[]]` | `h(ctx, p[0], p[1], ...p[2])` |
 
-| Handler | Generated call |
-| --- | --- |
-| `(ctx, a: number, b: number)` | `h(ctx, p[0], p[1])` |
-| `(ctx, a: string, b?: number)` | parse as `unknown[]`, `h(ctx, p[0] as string, p[1] as number \| undefined)` |
-| `(ctx, ...names: string[])` | `h(ctx, ...p)` with `p: string[]` |
-| `(ctx, n: number, ...names: string[])` | `h(ctx, p[0] as number, ...(p.slice(1) as string[]))` |
+No `slice`, no cast of a param, no `unknown[]`.
 
-A generic wrapper inside `mion.route()` also compiled, but it breaks on optional params and parses the handler type
-instead of the wire type, so it is not the chosen path.
+**How the generated file reaches the handlers** (was the open design point, now proven under scriptc): the
+generated file exports a function typed against the routes object, and the build appends three lines to the
+module that calls `initRoutes`:
 
-**Open design point:** how the generated file reaches the handlers. Handlers are often inline in `mion.route(...)`,
-with nothing to import. Candidate: the generated file exports `register(routes)` typed against the routes object,
-and the build appends that call to the router module, the same way the batches table import is appended today.
-Not yet proven under scriptc.
+```ts
+import {bindStaticRouter as __mionBind} from 'rtrouter:/calls.generated.ts';
+export type __MionStaticRoutes = typeof routes;
+__mionBind(routes);
+```
+
+Inline handlers work, because each handler is read off the typed object: `routes.orders.save.handler`.
+
+Findings that shape mion's own code (fixed by the static entries of blocker 7):
+
+- A generic helper held as a value loses the handler type. A **class method** keeps it. So the route helpers of a
+  native build are class methods.
+- `HeadersSubset` with a mapped field over a type parameter is refused. A class holding a plain string record is
+  static.
+- An object literal method with optional params is refused (`initRoutes(routes, buildVersion?)`).
+- A function passed where the parameter type differs in optional params, a class instance passed as a structural
+  object, a fixed-shape object passed as a string record, `Object.hasOwn` in a generic helper: each compiles into
+  the dynamic tier. The typed steps avoid all four.
 
 ### 2. Generated functions are not compilable today
 
-`mion compile --emit-mode ts` already writes a TypeScript tree meant for a native compiler. scriptc's coverage on a
-small run-types sample: 16% compiles. Refused:
+`mion compile --emit-mode ts` writes a TypeScript tree, but scriptc compiles 16% of it. Refused: the entry tuples
+(mixed arrays with optional slots, exported as `any`), the `createValidateFn` style exports, and everything after
+them. Functions also find each other through a string registry and their inner bindings are all `any`.
 
-- the entry tuples (mixed arrays with optional slots, exported as `any`),
-- the `createValidateFn` style exports (a cast to an intersection of two generic call signatures),
-- everything downstream of those.
+**Decision:** a new emit mode, `static`. One module per entry, `<genDir>/types/<fnHash>_<typeId>.ts`, exporting
+ONE plain typed function `__rt_<fnHash>_<typeId>`. Direct imports, no tuples, no registry, no `try`.
 
-The functions also resolve their dependencies through a string registry (`utl.getRT('<key>')`) and their inner
-bindings are all `any`.
-
-**Decision:** a new static emit for native targets. Plain named exported functions, direct imports between them, no
-tuples, no string registry. prepareForJson / restoreFromJson and the other families get real input and output types,
-unions included.
+- Every function takes and returns real types. Validators are `(v: T) => boolean`. No function takes `unknown`.
+- Only the `clone` JSON strategy exists in a static build.
+- A `createX<T>()` call site is replaced by the imported function. Route helpers get no injected functions: the
+  build lists the function names per route slot in `<genDir>/static-sites.json`, and the static router imports
+  them by name.
+- The request path is always: typed parse, restore `(v: WP) => T`, validate `(v: T) => boolean`, handler, prepare
+  `(v: T) => W`, `JSON.stringify`.
 
 ### 3. Wire types
 
-The JSON on the wire is not `T`: Dates and bigint are strings, Map and Set are arrays, and a union travels as
-`[typeIndex, value]` where `typeIndex` is the member's position in the union. Some unions skip that envelope as an
-optimisation.
+The JSON on the wire is not `T`: Dates, bigint and URL are strings, Map and Set are arrays, optional tuple slots
+are `null`, and a union can travel in an envelope `[index, value]`. The index is not the written order: it is the
+checker's member order after one reorder, and object literal members share one `[-1, merged]` arm.
 
-**Decision:** the resolver prints the final wire type for every type (it already knows which unions take the
-envelope). A TypeScript mapped type is not used: it cannot follow the union rules.
+**Decision:** the resolver prints the wire of every type, read from the same code the encoders use. Module
+`<genDir>/types/w/<id>.ts` exports two types:
 
-**Tests wanted:** one test per run type for `JSON.parse(x) as Wire` and for the stringify side, as paired frontend
-tests like the other families, plus fuzz tests over generated types, unions first.
+- `W_<id>`: the exact wire type. Right for TypeScript and for the stringify side.
+- `WP_<id>`: the **parse form**, the only safe `JSON.parse` target. It is fully typed, never `unknown`:
+  - an enveloped union is `[number, <its payloads merged into one type>]`, and the decoder narrows the payload
+    with `typeof`, `Array.isArray`, a tag or `in`. It never casts a payload to an arm;
+  - a tuple with optional slots is a union of fixed length tuples, an absent slot is `null`;
+  - a tuple with a rest slot is one array of the merged item types;
+  - a type with no fully typed parse form has no `WP_`, and a static build refuses it.
+
+The printer never falls back to `unknown`: a type it cannot spell is a build error. A TypeScript mapped type is
+not used: it cannot follow the union rules.
+
+Also decided: client and server are always the same build (the version is in every type id and the client checks
+it), so union arm numbers need no cross-build guard. A bigint travels only as a string.
 
 ### 4. Int32
 
-scriptc's `Int32` contract only applies to variables, parameters, class instance fields and function results, and
-only when written directly as the annotation. It is refused inside interfaces, type aliases and nested types.
+scriptc's `Int32` is a build time check on one slot, not a data type. It is refused inside interfaces, type
+aliases and nested types, which is where all mion data lives. scriptc already stores a value in 32 bits whenever
+it can prove it, with or without the annotation. Numbers from `JSON.parse` are always floats. The one position
+that could be mapped (a local at the generated call site, after validation) measured no gain in memory or time.
 
-**Decision:** map mion's number formats that fit in 32 bits wherever scriptc accepts the contract, fall back to
-`number` elsewhere. Every supported position gets a test, and so does every fallback.
+**Not decided.** Whether to build the mapping at all is the user's call before any work starts (work split 6).
 
 ### 5. Full execution chain at build time
 
-The Go resolver writes `<genDir>/api/manifest.json` from the `initRoutes(...)` call, with each route's params,
-return type and middleware ids. It only lists public methods: ones that receive or return data. Missing: raw
-middlewares, private middlewares, and the ones added with `addStartMiddlewares` / `addEndMiddlewares`.
+The Go resolver writes `<genDir>/api/manifest.json` with public methods only. Missing: raw middlewares, private
+middlewares, the ones added with `addStartMiddlewares` / `addEndMiddlewares`, internal members, the not-found
+chains, and member order when spreads are used.
 
-**Decision:** the full chain must be visible at build time, or the build fails with a clear error. Raw middlewares
-are not strongly typed today; typing them is part of this work.
+**Decision:** the build writes a server-only `<genDir>/api/chain.json` with every member and every route's
+ordered chain. Facts come from types, order from source. What cannot be proven is reported as a warning in every
+build, and marked `complete: false`, which a static build turns into an error. Raw middlewares get typed request and
+response, through `withTypes<{platform: …}>` or written on the handler. A native build uses the second form:
+its router entry has no `withTypes`. The file also records where a raw, context or shared data type
+is loose (`loose`, `sharedLoose`), which only a static build refuses.
 
-### 6. `any` and `unknown` in user code
+### 6. `any` and `unknown`
 
-All of these compiled and ran correctly: a body field typed `unknown` or `any`, `any[]`, `unknown[]`,
-`Record<string, unknown>`, a whole param typed `any`.
+They compile and run, in the slow tier. The strict rule above bans them from static builds. Who refuses what, so
+nothing is reported twice:
 
-**Decision:** banned in static (native) builds, for now. The whole program must be fully typed: user types that
-reach a route or a run-type function, mion's own runtime on the static path, and every generated file. A written
-`any` or `unknown` there is a build error. This way a build that passes is known to compile fully static. The
-scriptc gate is `--fail-on dynamic` plus `--fail-on dynamic-slots`, always on. An escape hatch is designed only
-after the strict version works. Other emit modes keep today's rule: a written `any` / `unknown` is data.
-
-Generated code may need `unknown` in a few fixed places that scriptc forces (for example the parse form of a union
-envelope, `[number, unknown]`, because scriptc does not check a literal index). Each such place is listed by name in
-its spec, kept to the smallest scope, cast to a real type on the next line, and covered by a test that fails when a
-new one appears.
+- inside a params, return or headers type: the static function emit (`data-static-untyped`);
+- a raw request, raw response, context or shared data type: the static router (`rpc-static-loose-type`);
+- in generated code and in mion's static runtime: nobody may write one. Golden tests, lint, a closure check and
+  the fuzz lanes fail on the word.
 
 ### 7. Packaging
 
-`@mionjs/*` packages point at their TS source through a custom `source` export condition. scriptc does not read it,
-and it also ignores `customConditions`. In a dev checkout the built JS does not exist, so imports fail. tsconfig
-`paths` to the sources works. Published packages (built JS + `.d.ts`) are untested.
+`@mionjs/*` packages point at their TS source through a custom `source` export condition, which scriptc ignores.
+The built JS holds the same blockers as the source.
+
+**Decision:** `@mionjs/core` and `@mionjs/router` each get a second, static entry selected by the `scriptc`
+export condition, and ship their TypeScript beside the built JS. The proven export map:
+
+```json
+"scriptc": {"source": true},
+"exports": {".": {"source": "./index.ts", "scriptc": "./index.static.ts",
+  "default": {"types": "./.dist/esm/index.d.ts", "default": "./.dist/esm/index.js"}}}
+```
+
+The adapter is its own package, `@mionjs/platform-scriptc`, plain `node:http` code.
+
+## What a static build refuses
+
+Each is a build error with its own code. Nothing falls back to a dynamic path: there is none in a static build.
+
+| Refused | Code |
+| --- | --- |
+| A written `any`, `unknown`, `object` or `{}` in a params, return or headers type, at any depth | `data-static-untyped` |
+| A raw request, raw response, context or shared data type that is loose | `rpc-static-loose-type` |
+| A tuple with an optional or rest slot as data (allowed only as the root of a route's params) | `data-static-tuple-layout` |
+| Two different object shapes in one parse payload (an enveloped union, a sub wrapped key, a rest params list) | `data-static-union-overlap` |
+| A type the wire printer or the data printer cannot spell | `data-wire-not-printable`, `marker-static-type-not-printable` |
+| A class with a custom `serialize` | `json-prepare-static-class-serializer` |
+| The `mutate` or `compact` JSON strategy | `json-prepare-static-strategy`, `json-restore-static-strategy` |
+| A `checkUnknowns` validator | `unknown-keys-static-strict` |
+| A site armed with `rejectCircularRefs` | `marker-static-circular-guard` |
+| An override (`overrideX<T>(pureFn)`) | `override-static-unsupported` |
+| A pure function that is not fully annotated | `purefn-static-untyped` |
+| A wrapper function with an injected functions slot, `getRunType`, a demanded function that did not render | `marker-static-wrapper-slot`, `marker-static-reflection`, `marker-static-entry-missing` |
+| A chain the build cannot prove | `rpc-static-chain-incomplete` |
+| Batches | `rpc-static-batches-unsupported` |
+| `mionFetchMetadata` or `mionSyncRoutes` in a chain | `rpc-static-member-unsupported` |
+| A routes object, or a needed global middleware list, with no module-scope name in the `initRoutes` module | `rpc-static-routes-not-named` |
+| More than one `initRoutes` call | `rpc-static-many-routers` |
+| A member slot with no static function | `rpc-static-function-missing` |
+
+Known differences from Node, accepted for now:
+
+- **A body with the wrong layout.** Natively the typed parse refuses it and the answer is error type
+  `typed-parse-error` (status 422, `errorData.parseError` holds the parser's path). That covers a wrong primitive,
+  a missing or extra tuple slot, a member sent as `null` or as a non-array, a missing required member and a
+  missing required header. Node answers `validation-error` or `serialization-error` for the same body. A wrong
+  literal, format or range is a `validation-error` on both. One later, separate piece of work makes one parse
+  function with the same errors everywhere.
+- `request.body` and `response.body` are empty in a static build. The answer text is `response.rawBody`, written
+  by every adapter through `responseText(response)`.
+- Error classes natively: `error.name` is `'Error'`, the stack of `originalError` is not copied, `isFatal` is an
+  accessor, and error data must be a declared type.
 
 ## Work split
 
 Each item below is its own spec. Order matters where noted.
 
-1. **Wire types.** Resolver prints the final JSON wire type per type. Per-run-type tests and fuzzing.
-2. **Static function emit.** Named, directly imported, strongly typed generated functions. Needs 1 for the types of
-   the JSON families.
-3. **Full chain at build time.** Raw, private, start and end middlewares in the build-time route table.
-4. **Static router files.** The generated body parser and the generated calling file, and how they are injected.
-   Needs 1 and 3. Can ship first on today's `any` functions in the slow tier, then gets faster with 2.
-5. **Platform adapter and running binary.** `node:http` adapter, build recipe, packaging, an end-to-end binary of the
-   bench app, CI gate with `scriptc coverage`.
+1. **Wire types.** Resolver prints `W_<id>` and `WP_<id>` per type. Per-run-type tests and fuzzing. Needs nothing.
+2. **Static function emit.** Emit mode `static`: named, directly imported, fully typed functions, and the build
+   errors for types with no typed form. Needs 1.
+3. **Full chain at build time.** `chain.json` with raw, private, start, end and internal members. Needs nothing.
+4. **Static router files.** The generated body parser and calling file, the typed steps they call, how they are
+   injected, and the `typed-parse-error` type. Needs 1, 2 and 3.
+5. **Platform adapter and running binary.** Static entries of core and router, the `node:http` adapter, packaging,
+   the build recipe, the bench app as a binary compared with Node, the CI gate. Needs 2 and 4. Its shared
+   refactors, static entries, adapter and packaging can start before them.
 6. **Int32 mapping.** After 2 and 4. NOT decided: `Int32` turned out to be a build time check, not a data type,
    and the mapping measured no gain. Whether to build it is decided with the user before any work starts.
 7. **Benchmark lane.** Memory first, then throughput. After 5.
 8. **Optional: binary serialization, native builds only.** A short test first, then a go or no-go with the user.
-   run-types had binary serializers on `DataView` and typed arrays; they were removed because JS could not beat the
-   engine's JSON. A native build may change that. First quick run: the APIs compile static, but scriptc's JSON was
-   still twice as fast as naive binary code. Memory not measured yet. After 5.
+   run-types had binary serializers on `DataView` and typed arrays; they were removed because JS could not beat
+   the engine's JSON. Binary already won on number-only data before, so that is not news. The real question is
+   objects and mixed models against compact JSON under scriptc, with memory measured. After 5.
 
-Out of scope for now: Bun precompiled, the compact parser, batches, GET `?data=` bodies, removing duplicate `typeof`
-checks.
+Later, separate: one parse function per type that joins parse, restore and validate and gives the same errors
+under scriptc, Node and Bun. It removes `typed-parse-error`. After 4 and 5.
+
+Out of scope for now: Bun precompiled, the compact parser, batches, removing duplicate `typeof` checks, an escape
+hatch for loose types.
 
 ## Reference experiments
 
@@ -198,6 +332,17 @@ route('sum', async (_c: Ctx, a: number, b: number) => a + b);
 
 // Refused: SC1090 "spread arguments are not supported yet".
 await ex.handler(ctx, ...(params as any[]));
+```
+
+```ts
+// Passes `--tier static-only` but counts 1 statement in the dynamic tier: only the count catches it.
+const w = JSON.parse(raw) as [number, unknown];
+```
+
+```ts
+// Refused: SC1090, two native classes. Fixed by a base class with no type parameters.
+function mark(e: RpcError<string, ErrorData>): void {}
+mark(new RpcError<'not-found', {methodId: string}>({type: 'not-found'}));
 ```
 
 ```ts
