@@ -133,8 +133,16 @@ are not strongly typed today; typing them is part of this work.
 All of these compiled and ran correctly: a body field typed `unknown` or `any`, `any[]`, `unknown[]`,
 `Record<string, unknown>`, a whole param typed `any`.
 
-**Decision:** not banned. mion treats a written `any` / `unknown` as valid data. An opt-in strict check
-(`--fail-on dynamic`, `--fail-on dynamic-slots`) is offered for a fully static binary.
+**Decision:** banned in static (native) builds, for now. The whole program must be fully typed: user types that
+reach a route or a run-type function, mion's own runtime on the static path, and every generated file. A written
+`any` or `unknown` there is a build error. This way a build that passes is known to compile fully static. The
+scriptc gate is `--fail-on dynamic` plus `--fail-on dynamic-slots`, always on. An escape hatch is designed only
+after the strict version works. Other emit modes keep today's rule: a written `any` / `unknown` is data.
+
+Generated code may need `unknown` in a few fixed places that scriptc forces (for example the parse form of a union
+envelope, `[number, unknown]`, because scriptc does not check a literal index). Each such place is listed by name in
+its spec, kept to the smallest scope, cast to a real type on the next line, and covered by a test that fails when a
+new one appears.
 
 ### 7. Packaging
 
