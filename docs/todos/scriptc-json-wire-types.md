@@ -568,6 +568,43 @@ references, and the function entries and keys are identical with and without wir
   - a value type holding an optional tuple slot is a blocker (S9). When a newer scriptc accepts it, this guard
     fails and P4 / P5 can be looked at again.
 
+### e. Large numbers in every validate and serialize suite
+
+Part of the bigint change of Plan step 6, and a user requirement of its own: "ensure we also add proper large
+numbers to all the validate and serialize suites". Paths are under `packages/run-types/test/`.
+
+What exists today: bigints past 2^53 round trip through the string form (`suites/serialization/Atomic.ts:107`,
+`Tuples.ts:51`, `Unions.ts:298`, `:776`, `Objects.ts:1605`, `suites/format-serialization/BigintFormat.ts:22`, the
+cloning twins, `features/jsonDecodeWireForm.test.ts:18`, `:107`), and `Number.MAX_SAFE_INTEGER` for numbers
+(`suites/serialization/Atomic.ts:43`, `suites/format-serialization/NumberFormat.ts:19`). The gap: nothing
+asserts what a JSON number above 2^53 does in a bigint slot, because the lenient number form was never checked
+for precision.
+
+1. **The lenient number form leaves no trace.** Rewrite what pins it: the header comment and the cases of
+   `features/jsonDecodeWireForm.test.ts` (`:3`, "A WHOLE number for a bigint stays accepted"), and the bigint
+   arm of `fuzz/security/attackDictionary.ts:563` with its comment. No test and no comment names the old rule.
+   Add the refusal tests, paired (both call shapes), `clone` and `mutate`. A JSON number in a bigint slot is
+   left in place by the decoder and refused by validate, for each of: a safe whole number (`42`), a number above
+   2^53, a negative whole number, a float. And in each position: the root, an object member, an array item, a
+   tuple item, a Map key and value, a Set item, a union arm.
+2. **One shared set of large number samples**, new `suites/largeNumbers.ts`, used by every validate suite and
+   every serialize and clone suite:
+   - numbers: `Number.MAX_SAFE_INTEGER`, `Number.MIN_SAFE_INTEGER`, `2 ** 53`, `2 ** 53 + 1`, `1e21`,
+     `Number.MAX_VALUE`, `Number.MIN_VALUE`, `-0`, a large float. Each sample carries its expected verdict per
+     number format (plain `number`, Integer, Int32, UInt32 and the other bounded formats: inside or outside the
+     bounds, whole or not);
+   - bigints: `2n ** 53n - 1n`, `2n ** 53n`, `2n ** 53n + 1n`, `2n ** 63n - 1n`, `2n ** 63n`, `2n ** 64n`, a 30
+     digit value, and the negative of each;
+   - every sample asserts one of two things: the exact round trip (same value back, and for a bigint the exact
+     digit string in the document), or the exact refusal (which validator error).
+   Suite files to extend, each keeping the paired-test rule (static shape and value shape): `suites/validation/*`
+   (`Atomic`, `Array`, `Tuple`, `Object`, `Union`, `Native`), `suites/serialization/*`, `suites/cloning/*`,
+   `suites/format-validation/` and `suites/format-serialization/` for the Number and Bigint formats.
+3. **Fuzz.** The value generator (`genValidValue`, `fuzz/value/shapeValue.ts:62`) and the attack dictionary draw these values for number and
+   bigint slots. The dictionary's verdict for a number in a bigint slot changes from accepted to refused
+   (`attackDictionary.ts:563`), and `number.max-safe-plus` (`:145`) gets the real verdict per slot in place of
+   `any`. A count of rounds that drew a large sample must be above zero.
+
 ## Docs
 
 - `container/website/content/02.runtypes/01.introduction/04.configuration.md`, existing section "Typed Output"
@@ -702,7 +739,10 @@ Each has a recommended answer. The plan above follows the recommendation.
   author wrote it. Go test, paired tests and fuzz rule WT7 enforce it.
 - A type the printer cannot spell fails the build with `data-wire-not-printable`. A type with a `jsonEncoder` /
   `jsonDecoder` override raises nothing here: in emit mode `ts` its wire module is not written.
-- The bigint decoder takes only the string form in every build, with its test.
+- The bigint decoder takes only the string form in every build, with its refusal tests in every position, and
+  no test or comment names the old number form.
+- Every validate, serialize and clone suite runs the shared large number samples, numbers and bigints, each
+  with an exact round trip or an exact refusal, and the fuzz generator and attack dictionary draw them.
 - With `MION_SCRIPTC_BIN` set, every case with a parse form passes `--tier static-only` with a dynamic tier count
   of 0.
 - Every row of the per kind table and every union rule has a paired test (both `getRunTypeId` call shapes) where a
