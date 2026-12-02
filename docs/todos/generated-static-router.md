@@ -53,8 +53,8 @@ It builds on three other pieces of work. Each is named by what it does, the plan
 - **Full chain at build time.** `<genDir>/api/chain.json` lists, per `initRoutes` call, every member (raw, private,
   start, end, internal ones) and every route's ordered chain, with `complete: false` when a chain cannot be
   proven. Per member it also gives `handlerParams` (how many parameters the handler declares), `returnsError`
-  (the return type holds an error), `loose` (a raw request, raw response or context type that is loose), and
-  for a raw member `staticRaw` (made with the helper a static build accepts).
+  (the return type holds an error), and `loose` (a raw request, raw response or context type that is loose).
+  A raw member's row has no params or return type id.
 - **Static function emit.** Emit mode `static`. Module `<genDir>/types/<fnHash>_<typeId>.ts` exports ONE plain
   typed function, `__rt_<fnHash>_<typeId>`, validators included: `(v: T) => boolean`. No function takes
   `unknown`. Only the `clone` JSON strategy exists.
@@ -307,6 +307,7 @@ class). Until then the headers field uses the type the main entry has.
 | `finishResponse(ctx, text: string): void` | content type and the finished body text |
 | `throwNotFound(ctx, chainId)` | records the not-found error under the chain id |
 | `nonError(): Error` | the one place a thrown non-error becomes an `Error` |
+| `rawOptions()` | the router options a raw handler gets as 4th argument |
 
 - Function parameter types are written out exactly as the static functions declare them (finding F8):
   `isType: (v: T) => boolean`, `typeErrors: (v: T, pth?: RTValidationErrorPathSegment[], er?:
@@ -684,7 +685,7 @@ const routes = {
   orders: {
     tenant: mion.middleware((ctx, tenantId: string): void => {…}),
     save: mion.route(async (ctx, order: Order, note?: string, ...tags: string[]): Promise<void> => {…}),
-    log: mion.staticRawMiddleware((ctx, req: TestRequest): void => {…}, {alwaysRun: true}),   // TestRequest extends RawHandle
+    log: mion.rawMiddleware((ctx, req: TestRequest): void => {…}, {alwaysRun: true}),   // TestRequest extends RawHandle
   },
 };
 // interface Order {id: number; when: Date; alt: Date | number | string[]}
@@ -802,8 +803,7 @@ Generator rules:
 
 - **Members** are numbered in sorted id order, written once. A caller's params: `ctx`, then `wire` when the member
   has a params id, then `rawRequest: RawHandle`, `rawResponse: RawHandle` for a raw member whose handler
-  declares them. A raw member has no other step: no params, no result (pending the user's choice on raw
-  middlewares, Open question 1). A runner takes the raw handles only when one of its members does.
+  declares them. A runner takes the raw handles only when one of its members does.
 - **Steps of a typed member**, in this order:
   1. `memberParams`.
   2. absent params: `paramsRequired > 0` gives `throw absentParams(…)`. Else the decode and validate lines sit
@@ -829,11 +829,11 @@ Generator rules:
 | a rest param | `TP_`: fixed slots, then ONE array | `h(ctx, p[0], ...p[1])`, `h(ctx, ...p[0])` |
 | optional then rest | `TP_` | `h(ctx, p[0], p[1], ...p[2])` |
 | headers member | as above | `h(ctx, headersSubset<…>(hm), …)` with the same rules after it |
-| raw member (`staticRawMiddleware`, pending the user's choice) | none | `h(ctx)`, `h(ctx, rawRequest as RawReq_m<N>)`, `h(ctx, rawRequest as RawReq_m<N>, rawResponse as RawRes_m<N>)`, by declared count. Nothing is passed after them and nothing is read back |
+| raw member | none | `h(ctx)`, `h(ctx, rawRequest as RawReq_m<N>)`, `…, rawResponse as RawRes_m<N>)`, `…, rawOptions())`, by declared count |
 
   - `RawReq_m<N>` is `Parameters<…['handler']>[1]` read off the routes type, so the generated file names no
-    platform type. The cast is base class to subclass: static (finding F11, `m4` in the prototype, and
-    `try/raw/o1.ts`). The build checks first that the written type is a class that extends `RawHandle`
+    platform type. The cast is base class to subclass: static (finding F11, `m4` in the prototype, and the
+    stand-in probes `try/raw/o2.ts` and `try/raw/o2d.ts`). The build checks first that the written type is a class that extends `RawHandle`
     (step 8), so the cast always type checks.
   - No `slice`, no cast of a param, no `unknown`.
 - **Result**, by the member's facts. There is no shared result step:
@@ -841,6 +841,7 @@ Generator rules:
 | The member's return type | Generated |
 | --- | --- |
 | no return data, no error in it (`void`) | the bare call. Nothing is read |
+| no return data, but it may return an error (a raw member whose return type holds one, `returnsError`) | `const r = h(…); if (r instanceof Error) recordUndeclaredError(ctx, id, r);` With `await` for an async one |
 | data | `return h(…);` The caller's return type is `T_<returnId> \| undefined` |
 | data with a declared error (`returnsError`) | `const r = h(…); if (r instanceof RpcError) markReturnedError(ctx, r); return r;` |
 | a `HeadersSubset` (`returnHeaderNames` not empty) | `writeHeaders(ctx, h(…).headers);` With data beside it: an `instanceof HeadersSubset` test first |
@@ -850,7 +851,20 @@ Generator rules:
     one. `@mionjs/router` re-exports neither, and both entries of core export both classes. A member can only
     return one of them when the user's own source names the class, so the project already depends on core.
     `instanceof RpcError` is true for every instantiation and for a `FatalError` (`fin/b3.ts`).
-  - A raw member returns nothing (pending the user's choice), so there is no "returned error" row for it.
+  - **A raw middleware is not part of the JSON types** (DECIDED by the user). `mion.rawMiddleware` is unchanged
+    for every build: `(ctx, request, response, opts) => MayReturnError`
+    (`router/types/handlers.ts:30-35`, `router/types/publicMethods.ts:28`). It takes no params and returns no
+    data, so it has NO key in a body type of `bodies.generated.ts`, NO key in a response record `Res<N>`, no
+    `T_`, `TP_`, `W_` or `WP_` module and no generated function. It appears only in `calls.generated.ts`, as
+    one direct call at its place in the chain: `routes.<path>.handler(ctx, rawRequest as <its request type>,
+    rawResponse as <its response type>, rawOptions())`, cut to the number of parameters the handler declares.
+    The only thing read back is a returned error.
+  - What was run for that call (scriptc 0.4.17, the gate). Both are **stand-ins**, not mion's real source:
+    `try/raw/o2.ts` (1, 2 and 3 parameters, sync and async, `void`): 33 of 33 static, 0 dynamic.
+    `try/raw/o2d.ts` (the real signature: a 4th `opts` parameter that is read, a returned `RpcError<'x'> |
+    void` sync and `Promise<RpcError<'x'> | void>` async, the result tested with `instanceof Error`): 45 of 45
+    static, 0 dynamic, output equal to Node. Not verified: the same against the real native router entry,
+    which does not exist yet. The opt in scriptc test of this work pins it on the stand-in router.
 
   - A returned plain `Error` or an undeclared `RpcError` from a member whose type does not say so cannot happen
     in a fully typed program. The dynamic router's checks for them (`dispatch.ts:179-190`) have no static twin.
@@ -940,7 +954,7 @@ __mionBind(routes);
   `renderBatchesModule` (`rpcgen.go:185-226`). The member step list is ONE switch over the member kind (route,
   middleware, headers middleware, raw middleware, internal parse, internal serialize, not-found thrower), one
   function per arm, with a coverage test (the visitor rule in `ts-go-runtypes/AGENTS.md`). The result step is
-  one more switch over the four result rows of step 4, same rule.
+  one more switch over the five result rows of step 4, same rule.
 - The renderer has no way to write a loose type: it has no `any` / `unknown` text in its string constants, and
   a Go test greps the package source for those two words inside generated-text literals.
 - Constants beside `RpcModuleDir` (`ts-go-runtypes/pkg/constants/constants.go:366-401`): `RouterModuleDir =
@@ -993,8 +1007,7 @@ Refused by this work:
 | Case | How |
 | --- | --- |
 | Chain not proven (`complete: false`) | `rpc-static-chain-incomplete`, listing the chain codes already reported. This is the gate the chain work left open |
-| A raw request, raw response, context or shared data type that is loose (`loose`, `sharedLoose` of the chain data), or a raw request or response type that is not a class extending `RawHandle` | `rpc-static-loose-type`, naming the member, the slot and the type as written |
-| A raw middleware made with `rawMiddleware` (`staticRaw: false`). Pending the user's choice on raw middlewares | `rpc-static-member-unsupported`, reason "use `staticRawMiddleware`: its handler takes the context and the typed raw request and response, and returns nothing" |
+| A raw request, raw response, context or shared data type that is loose (`loose`, `sharedLoose` of the chain data): a raw `request` or `response` parameter with no annotation, or typed `any` / `unknown`. Or a raw request or response type that is not a class extending `RawHandle`. This is the ONE rule a static build adds for raw middlewares; a handler that declares only `ctx`, or `ctx` and `request`, is fine | `rpc-static-loose-type`, naming the member, the slot and the type as written |
 | `createMionRouter.withTypes` anywhere in the program | `rpc-static-with-types-unsupported`. Fix text: "write the types on the handlers: `ctx: CallContext<MyShared>`". Without this code a native user would only see scriptc's `error SC0001: Property 'withTypes' does not exist on type '() => Router'.`, which names no fix, and a static build run by Node would accept the call |
 | A call of `getRouteExecutable`, `getMiddlewareExecutable` or `getAnyExecutable` | `rpc-static-api-unsupported`, naming the function and the call site. A static process has no member registry, so each would answer `undefined` |
 | Batches (a `batch()` site in the program) | `rpc-static-batches-unsupported`. A request to the batch path answers `batch-unknown-id` through the generated not-found runner |
@@ -1039,7 +1052,7 @@ Works:
 | GET `?data=` body | `readBody` calls the same `decodeQueryBody`, the result is text that goes to the typed parse. Natively it needs `atob`: checked by the opt in scriptc test |
 | Byte body (`ArrayBuffer`, `Uint8Array`) | same error as today, thrown by `getRequestBodyType` (`router/callContext.ts:99-104`), shared code |
 | Already parsed object body | stringified once at the seam, then the typed parse (step 2). Node only |
-| Raw middleware made with `staticRawMiddleware` | called with its exact arguments, typed (finding F11) |
+| Raw middleware | called with its exact arguments, typed (finding F11). The helper and the handler shape are today's |
 | bigint | travels only as a string (DECIDED by the user). A JSON number for a bigint is a wrong layout natively |
 
 Listed differences from the dynamic router (each has a test that pins it):
@@ -1055,7 +1068,7 @@ Listed differences from the dynamic router (each has a test that pins it):
 - **A restore that throws a `TypeError`.** `decodeParams` answers `typed-parse-error`. Natively that is the
   restore's `as never` path. Under Node a restore function can also throw a `TypeError` on junk (a member read
   off `undefined`), where the dynamic router answers `serialization-error`. So for such a body static-on-Node
-  and dynamic differ in the error `type`. Accepted with decision 7, pinned, see Open question 3.
+  and dynamic differ in the error `type`. Accepted with decision 7, pinned, see Open question 2.
 - **`request.body` and `response.body` are empty.** The parsed body is a typed record per route and the response
   is a typed record per route; neither fits one shared field. Decoded params are not written back (today:
   `dispatch.ts:260`, `:306`). The answer text is in `response.rawBody` after the serialize step. A middleware
@@ -1108,7 +1121,7 @@ from no type graph and emit no function.
 | `rpc-static-routes-not-named` | the `initRoutes` argument, or a needed global middleware list, is not a module-scope identifier in the `initRoutes` module | what, reason |
 | `rpc-static-many-routers` | more than one `initRoutes` call in the program | the files |
 | `rpc-static-batches-unsupported` | the program holds a `batch()` site | first site |
-| `rpc-static-member-unsupported` | a chain holds a member v1 cannot run: `mionFetchMetadata`, `mionSyncRoutes`, a raw middleware made with `rawMiddleware` | member id, reason |
+| `rpc-static-member-unsupported` | a chain holds a member v1 cannot run: `mionFetchMetadata`, `mionSyncRoutes` | member id, reason |
 | `rpc-static-with-types-unsupported` | the program calls `createMionRouter.withTypes` (found by the factory call finder, `routerinit`) | the call site |
 | `rpc-static-api-unsupported` | the program calls `getRouteExecutable`, `getMiddlewareExecutable` or `getAnyExecutable` (found by resolved signature declared by `@mionjs/router`, with a text pre-filter) | function, call site |
 | `rpc-static-function-missing` | a member's slot has no row in the static site list, or names a function with no module | member id, family |
@@ -1200,7 +1213,7 @@ the plugin and the binary; the router's own test tree must not import a downstre
 - `test/static/staticParity.test.ts`, always in `pnpm test`. Shapes, one case each, every one fully typed:
   - the bench app routes as written;
   - every handler kind: route, query, mutation, middleware, private middleware, headers middleware (required and
-    optional names), `staticRawMiddleware` with 1, 2 and 3 declared parameters, sync and async;
+    optional names), raw with 1, 2, 3 and 4 declared parameters, sync and async, one that returns an error;
   - three nesting levels with pre and post middlewares;
   - `addStartMiddlewares` / `addEndMiddlewares` (before and after the parse and the serialize step);
   - `alwaysRun` on each kind, with an earlier member that throws;
@@ -1253,8 +1266,8 @@ the plugin and the binary; the router's own test tree must not import a downstre
   included; `staticRouterViolation(name, source)` (new helper, TypeScript parser) finds no `any` / `unknown`
   keyword node and no `as` outside the allowed forms; the tree runs under Node and answers a request.
   - Refusals, end to end, one project each: a handler param typed `unknown`, a param typed `any[]`, a return
-    type with `Record<string, unknown>`, a headers handler typed `any`, a raw middleware made with
-    `rawMiddleware`, `CallContext<any>`, a `createMionRouter.withTypes` call, a `getRouteExecutable` call. Each
+    type with `Record<string, unknown>`, a headers handler typed `any`, a raw middleware whose `request`
+    parameter has no annotation, `CallContext<any>`, a `createMionRouter.withTypes` call, a `getRouteExecutable` call. Each
     build fails with the code named in step 8 and writes no `router/` directory. The same eight projects build
     and run in emit mode `both`.
 - JS, `packages/devtools/test/vite/`: a plain adapter build in static mode writes the same two files.
@@ -1298,8 +1311,8 @@ the plugin and the binary; the router's own test tree must not import a downstre
   their codes (link to the diagnostics page).
 - `container/website/content/01.rpc/02.server/02.middleware.md`, existing section "Execution Chain": where global
   middleware lists must sit for a static build, that `mionFetchMetadata` / `mionSyncRoutes` are not available
-  there, and existing section "Raw Middleware": a static build takes only `staticRawMiddleware`, with the
-  platform's request and response classes written on the handler (pending the user's choice).
+  there, and existing section "Raw Middleware": a static build needs the `request` and `response` parameters
+  written with the platform's request and response classes.
 - `container/website/content/01.rpc/02.server/05.error-handling.md`: new section "Typed Parse Error":
   `typed-parse-error`, when a native build returns it, its `parseError` text, and what a Node build returns for
   the same body.
@@ -1393,7 +1406,7 @@ Not exceptions, solved:
 
 Reported by scriptc, not part of the gate: `let routes: __MionStaticRoutes` is listed as a "runtime-optional
 slot" (F15), because the binding is written by `bindStaticRouter` after the module loads. It is static code. See
-Open question 5.
+Open question 4.
 
 ## Out of scope
 
@@ -1414,43 +1427,31 @@ Open question 5.
 Each has a recommended answer. The plan follows the recommendation. What the user already decided is in
 "Decisions".
 
-1. **Raw middlewares: which design?** The user asked for a rework: a raw middleware takes no params and returns
-   nothing, it only works on the raw inputs, and `rawMiddleware` should not change for everyone. Three options
-   were run under the gate (probe folder `try/raw/`):
-   - option 1, a second helper `staticRawMiddleware` for static builds, raw types written on the handler,
-     `rawMiddleware` untouched: 33 of 33 static, 0 dynamic, equal to Node (`o1.ts`). The same helper shipped by
-     the adapter, already typed: also static (`o1b.ts`);
-   - option 2, one helper with the raw types written on the handler, old shapes kept: static (`o2.ts`,
-     `o2b.ts`), but the helper must change for everyone so the build can read its options;
-   - option 3, a different definition type with the raw types as type arguments: fails the gate, 1 statement
-     in the dynamic tier (`o3.ts`).
-   Recommended: option 1. No breaking change. This plan follows it, marked "pending the user's choice" at each
-   place: the raw rows of step 4, the `rawMiddleware` refusal of step 8, the raw cases in Tests.
-2. **Who makes the helpers compilable (F1 to F3)?** Recommended: the platform part, as a static router entry with
+1. **Who makes the helpers compilable (F1 to F3)?** Recommended: the platform part, as a static router entry with
    class-method helpers and a `HeadersSubset` over a string record. Changing `createMionRouter` for everyone
    would break destructured helpers. Until then the generated code compiles only against the stand-in.
-3. **A restore `TypeError` under Node** answers `typed-parse-error` where the dynamic router answers
+2. **A restore `TypeError` under Node** answers `typed-parse-error` where the dynamic router answers
    `serialization-error` (step 8). Recommended: accept, it is the same family of answer as decision 7 and goes
    away with the later joined parse. Alternative: map it only when the message starts with scriptc's wording,
    which ties mion to a message text.
-4. **`dispatchRoute`, `replyFetch`, `readRequestBody`, `getPublicApi` natively.** They work in a static build run
+3. **`dispatchRoute`, `replyFetch`, `readRequestBody`, `getPublicApi` natively.** They work in a static build run
    by Node and are missing from the native router entry, so scriptc reports "has no exported member" (step 8).
    Recommended: that message is enough, it is located and names the member. Alternative: a mion code at
    `mion compile`, which would also refuse them under Node, where they work.
-5. **The `routes` binding (F15).** Recommended: keep `let routes` and the appended bind call. Alternative with
+4. **The `routes` binding (F15).** Recommended: keep `let routes` and the appended bind call. Alternative with
    no late write: the generated file exports one `makeStaticRouter(routes)` that returns the table, and the
    appended line calls `setStaticRouter(makeStaticRouter(routes))`; every caller then lives in that closure. It
    removes the report line, costs one closure, and needs its own scriptc run before it is chosen.
-6. **Absent required params natively** read `expected array of length 1 at $, got array` (the parse of `[]`).
+5. **Absent required params natively** read `expected array of length 1 at $, got array` (the parse of `[]`).
    Recommended: accept. Alternative: call `why<N>(raw)` for a clearer "got undefined" message, at the price of
    keeping the raw body until the member's turn.
-7. **A member sent as `null` or as a non-array** is `typed-parse-error` natively, and "no params" or
+6. **A member sent as `null` or as a non-array** is `typed-parse-error` natively, and "no params" or
    `serialization-error` under Node. Recommended: accept (decision 7). The mion client never sends either.
-8. **`chains[].members` in the table.** It costs a few strings per route in a native binary and is only read by
+7. **`chains[].members` in the table.** It costs a few strings per route in a native binary and is only read by
    tools and tests. Recommended: keep it; drop it if the memory numbers of the benchmark part say so.
-9. **One steps file for both routers?** Rejected in this plan (step 1): only the error texts are shared.
+8. **One steps file for both routers?** Rejected in this plan (step 1): only the error texts are shared.
    Recommended: keep it so, and rely on the parity corpus. Revisit if the two drift in practice.
-10. **A declared error in a return type** travels through the return type's own prepare function, by the
+9. **A declared error in a return type** travels through the return type's own prepare function, by the
     class's data members. That needs the static error class to keep the same enumerable members as today's.
     Recommended: pin it with a parity case; the class itself belongs to the platform part.
 

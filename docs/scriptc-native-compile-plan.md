@@ -227,12 +227,14 @@ ordered chain. Facts come from types, order from source. What cannot be proven i
 build, and marked `complete: false`, which a static build turns into an error. The file also records where a
 raw, context or shared data type is loose (`loose`, `sharedLoose`), which only a static build refuses.
 
-**Raw middlewares, pending the user's choice.** A raw middleware takes no params and returns nothing: it only
-works on the raw request and response. The recommended design, which this plan follows until the user chooses:
-`rawMiddleware` stays exactly as it is for JS builds, and a second helper, `staticRawMiddleware`, is the one a
-static build accepts. Its handler is `(ctx, rawRequest, rawResponse) => void`, with the two raw parameters typed
-on the handler with the platform's classes. There is no `withTypes` in a native build: types are written on the
-handlers.
+**Raw middlewares** (DECIDED by the user). `mion.rawMiddleware` does not change, in any build: same helper, same
+handler `(ctx, request, response, opts)` that may return an error, same options. A raw middleware takes no
+params and returns no data, so it is not part of the JSON types: no key in a generated body type, no key in a
+response record, no type module, no generated function. The generated calling file calls its handler directly,
+in chain order. One rule in static builds only: the `request` and `response` parameters must be written with a
+real type, the adapter's classes (they extend `RawHandle`). There is no `withTypes` in a native build: types are
+written on the handlers. Run as a stand-in of the real signature: 45 of 45 statements static, 0 in the dynamic
+tier. Not yet run against the real native router entry.
 
 ### 6. `any` and `unknown`
 
@@ -267,7 +269,7 @@ Each is a build error with its own code. Nothing falls back to a dynamic path: t
 | Refused | Code |
 | --- | --- |
 | A written `any`, `unknown`, `object` or `{}` in a params, return or headers type, at any depth | `data-static-untyped` |
-| A raw request, raw response, context or shared data type that is loose | `rpc-static-loose-type` |
+| A raw request, raw response, context or shared data type that is loose. For a raw middleware: a `request` or `response` parameter with no annotation, typed `any` / `unknown`, or typed with something that is not a class extending `RawHandle` | `rpc-static-loose-type` |
 | A tuple with an optional or rest slot as data (allowed only as the root of a route's params). Left out for now (user decision) | `data-static-tuple-layout` |
 | Two different object shapes in one parse payload (an enveloped union, a sub wrapped key, a rest params list) | `data-static-union-overlap` |
 | A type the wire printer or the data printer cannot spell | `data-wire-not-printable`, `marker-static-type-not-printable` |
@@ -282,7 +284,6 @@ Each is a build error with its own code. Nothing falls back to a dynamic path: t
 | A chain the build cannot prove | `rpc-static-chain-incomplete` |
 | Batches | `rpc-static-batches-unsupported` |
 | `mionFetchMetadata` or `mionSyncRoutes` in a chain (accepted by the user) | `rpc-static-member-unsupported` |
-| A raw middleware made with `rawMiddleware` (pending the user's choice on raw middlewares) | `rpc-static-member-unsupported` |
 | `createMionRouter.withTypes` | `rpc-static-with-types-unsupported` |
 | `getRouteExecutable`, `getMiddlewareExecutable`, `getAnyExecutable` (they would return nothing) | `rpc-static-api-unsupported` |
 | Error data with a member not declared in `ErrorData` | `rpc-static-error-data-undeclared` |
