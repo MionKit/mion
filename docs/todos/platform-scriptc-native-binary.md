@@ -33,6 +33,13 @@ Words used here:
 
 That second work hands three fixes to this one (its findings F1 to F3). They are Plan step 2 here.
 
+**Strict rule** (general plan, blocker 6): a static build is fully typed across the whole program. No `any` and
+no `unknown` in user types that reach a route, in mion's runtime on the static path (the two static entries, the
+adapter), or in generated files. A written one is a build error. The scriptc gate is `--fail-on blockers`,
+`--fail-on dynamic` and `--fail-on dynamic-slots`, always on. A type the wire printer cannot spell is a build
+error too, never an `unknown` fallback. Where scriptc forces a loose type, the place is a named exception with a
+test (Plan step 2, "Exceptions").
+
 ## Problem
 
 A static build of a mion server cannot be compiled by scriptc today, for four reasons outside generated code:
@@ -172,6 +179,62 @@ What was NOT run: the real generated router files (they do not exist yet), a bui
 From scriptc's docs (`docs/dependencies.mdx`): the `scriptc` condition is chosen before `node`, `import`,
 `default`; `scriptc.source` marks a package that ships TypeScript to compile; Node never matches `scriptc`.
 
+### 7. Strict typing: what the flags catch and what is left
+
+**The three flags are not enough alone.** Measured:
+
+| Program | `blockers` | `dynamic` | `dynamic-slots` | Report says |
+| --- | --- | --- | --- | --- |
+| the patched closure (`n/s1.ts`) | pass | pass | pass | 23 statements in the dynamic tier, 7 checked conversions |
+| `p/dy1.ts`: a hot loop over an `any` param, an `unknown` param, a `Record<string, unknown>` | pass | **fail** | pass | 3 statements in the dynamic tier |
+
+- `--fail-on dynamic` fails only on SC6101: functions that use untyped values AND likely run often (scriptc
+  `--help` and `docs/coverage.mdx`). A cold `unknown` passes.
+- `--fail-on dynamic-slots` fails on SC6104 only. An `unknown` param or record value is not such a slot.
+- `--fail-on type-claims` cannot be used: every typed `JSON.parse(x) as T` is a "claim" and fails it.
+- The line `in dynamic tier N` and the list of `--explain-dynamic` are report only. No flag fails on them.
+
+So the gate needs two more parts: a lint ban on the words `any` and `unknown`, and a check of the dynamic tier
+list against a short allow list (Plan step 7).
+
+**Written `any` / `unknown` in files the closure loads** (word count outside comments, a few are string hits):
+about 81 `any` and 33 `unknown` in 14 files.
+
+| File | `any` | `unknown` | What they are |
+| --- | --- | --- | --- |
+| `router/types/handlers.ts` | 23 | 0 | handler shapes: `Handler`, `AnyHandler`, defaults |
+| `core/types/general.types.ts` | 15 | 1 | `AnyFn`, `AnyObject`, `AnyClass`, `MionTypeFn` |
+| `router/types/publicMethods.ts` | 14 | 8 | client facing method types |
+| `router/types/mionRouter.ts` | 2 | 9 | the helper types |
+| `router/types/definitions.ts` | 6 | 0 | `H extends Handler = any` defaults (`:25`, `:40`, `:55`, `:69`, `:78`, `:79`) |
+| `router/types/remoteMethods.ts` | 6 | 0 | `methodCaller: (...args: any[]) => any` (`:13`), defaults (`:24-35`) |
+| `core/errors.ts` | 6 | 5 | `ErrData = any` (`:88`, `:135`), guards taking `any` (`:168`, `:175`, `:181`), `isNativeError` (`:191-194`) |
+| `router/types/context.ts` | 4 | 0 | `CallContext<SharedData … = any>` (`:16`), `:108`, `ResponseBody extends Record<string, any>` (`:111`) |
+| `router/types/general.ts` | 4 | 2 | `RouterOptions<Req = any, …>` (`:25`), `RouterEntry` (`:15`), `:73` |
+| `router/callContext.ts` | 0 | 3 | `rawRequest: unknown` (`:26`, `:84`, `:110`) |
+| `router/lib/headers.ts` | 0 | 2 | `as unknown` on a header value (`:97`, `:215`) |
+| `router/lib/dispatchError.ts` | 1 | 1 | `toRpcError(err: unknown)` (`:59`), `recordUndeclaredError(…, err: any)` (`:70`) |
+| `core/headers.ts`, `core/types/method.types.ts` | 0 | 2 | `fns: unknown` (`:27`), `[addedKey: string]: unknown` (`:72`) |
+| model for the adapter: `node/mionHttp.ts`, `node/headers.ts` | 2 | 2 | `reqRawBody: any` (`:173`), `err: unknown` (`:192`), `as any` (`node/headers.ts:12`) |
+
+**The 23 dynamic tier statements of the patched closure**, by cause, with the typed form that was probed alone
+(`p/q1.ts` to `p/q11.ts`, each built and run):
+
+| Cause | Sites in the patched copy | Typed form | Probe result |
+| --- | --- | --- | --- |
+| Headers reached through an interface with methods (`MionHeaders`) | `lib/dispatchError.ts:13`, `:42`, `lib/headers.ts:71`, the adapter's headers class | hold headers as ONE concrete class | interface, one or two classes behind it: dynamic (`q8`, `q10`). Concrete class: 0 dynamic (`q9`, `q11`) |
+| Error value of type `unknown` or `any`, then `instanceof` | `lib/dispatchError.ts:60`, `:72` | catch, narrow with `e instanceof Error`, pass an `Error` | 0 dynamic (`q3`) |
+| `promise.then(ok).catch(fail)` | the adapter's dispatch | `await` inside `try` / `catch` in an async function | callbacks: dynamic (`q6`). `await`: 0 dynamic (`q7`) |
+| `Object.create(null)` tables | `lib/headers.ts:232`, `lib/httpMethod.ts:11` | a plain `{}` record | `Object.create(null)`: dynamic (`q5`). `{}`: 0 dynamic (`q4`) |
+| `Object.freeze({})` as `Record<string, unknown>`, `Number(header)` | the context builder, the adapter | a typed empty record, `parseInt(text ?? '', 10)` | 0 dynamic (`q4`) |
+| Header value read as `unknown` | `lib/headers.ts:217` | a `string` record on the static path | not needed once headers are one class |
+| The response body: a record of every route's result | the hand-written runner, 3 sites plus 7 key helpers | see Exceptions | not solved here |
+| `this.stack = originalError.stack` | the error class constructor | see Exceptions | not solved here |
+| A raw request passed as `object` or an empty interface, then cast | not in the closure run | see Exceptions | 1 dynamic statement per cast (`q1`, `q2`) |
+| A module constant with a web type | `lib/bodyReader.ts:32` (`new TextDecoder()`) | keep the file out of the closure (Plan step 1 already moves the one function needed) | by construction |
+
+The fixes were proven one by one, not yet together. The combined count after all of them is unmeasured.
+
 ## Decisions
 
 1. **Static entries, not a rewrite.** `@mionjs/core` and `@mionjs/router` each get a second entry file selected
@@ -186,6 +249,9 @@ From scriptc's docs (`docs/dependencies.mdx`): the `scriptc` condition is chosen
 5. **Two documented commands** build a binary: `mion compile --emit-mode static`, then `scriptc build`. No new
    mion command in this work.
 6. **scriptc is not a workspace dependency.** It is installed on demand into its own folder.
+7. **The static path is written with zero `any` and zero `unknown`.** The static entries get their own type
+   file, so the loose public types (`AnyHandler`, `CallContext<any>`, `ErrData = any`) never load in a native
+   build. Lint enforces the words, a dynamic tier check enforces what scriptc compiled.
 
 Reasons are with each plan step. Open questions list what the user may want to change.
 
