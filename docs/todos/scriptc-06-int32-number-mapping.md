@@ -127,7 +127,7 @@ are not used: they do not prove the rule.
 | Probe | What it is | Result under the gate |
 | --- | --- | --- |
 | `t1` | a typed params tuple, validate, two `NI32` locals, the `Parameters<…>` casts, the handler held as a value, a required brand name | exit 0. 10 of 10 statements static, no `in dynamic tier` line. `int32Locals: ["m1\u0000a0.0", "m1\u0000a1.0"]` |
-| `t2` | the form of Plan step 4: decode into the params form for two callers, one with `(a, note?, ...ids)` (probed with that form as a tuple; the object `TP_` is read through the same `p[<i>]` expressions), validate, the `NI32` locals, then `h(ctx, a0 as …, a1 as …, p[2])` and `h(ctx, a0 as …, p[1], ...p[2])` | exit 0. 34 of 34 statements static, no `in dynamic tier` line, 0 functions on dynamic values. `int32Locals: ["m1\u0000a0.0", "m1\u0000a1.0", "m2\u0000a0.0"]`. Same output natively and under Node. The only checked conversions are the typed `JSON.parse` targets |
+| `t2` | the form of Plan step 4: decode into the params form for two callers, one with `(a, note?, ...ids)`, validate, the `NI32` locals, then `h(ctx, a0 as …, a1 as …, p[2])` and `h(ctx, a0 as …, p[1], ...p[2])` | exit 0. 34 of 34 statements static, no `in dynamic tier` line, 0 functions on dynamic values. `int32Locals: ["m1\u0000a0.0", "m1\u0000a1.0", "m2\u0000a0.0"]`. Same output natively and under Node. The only checked conversions are the typed `JSON.parse` targets |
 | `mb` against `ma` | the measured route with and without the mapping | exit 0 for both. 35 and 34 statements, all static, none dynamic |
 
 The mapping itself never writes `any` or `unknown`: its three pieces are a type only import, a local typed
