@@ -50,7 +50,7 @@ func collectStaticCompositeEntry(runType *reflection.RunType, tag, entryKey stri
 		if isEncoder {
 			form = WireExact
 		}
-		if _, _, _, ok := NewWirePrinter(opts.RefTable, opts.Facts, opts.TypeModuleWorthy).Text(runType, form); !ok {
+		if _, _, _, ok := NewWirePrinter(opts.RefTable, opts.Facts, opts.TypeModuleWorthy).Static().Text(runType, form); !ok {
 			return refuse(diagnostics.CodeDataStaticNoWire)
 		}
 	}

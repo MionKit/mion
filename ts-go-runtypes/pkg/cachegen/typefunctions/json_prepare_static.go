@@ -77,6 +77,10 @@ func emitStaticObjectPrepare(rt *reflection.RunType, ctx *EmitContext, a string)
 		return propertyAccessor("%R", name, safe) + " = " + value + ";"
 	}
 	for _, slot := range collectCompactDeclaredSlots(rt, ctx) {
+		if child := ctx.ResolveRef(slot.childRef); child != nil && (child.Kind == reflection.KindUndefined || child.Kind == reflection.KindVoid) {
+			// JSON leaves out a key holding `undefined`, so the wire never has it.
+			continue
+		}
 		accessor := propertyAccessor(a, slot.name, slot.isSafeName)
 		value, ok := staticChild(slot.childRef, accessor, ctx)
 		if !ok {

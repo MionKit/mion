@@ -89,6 +89,9 @@ func addWireModulesFrom(graph entrymodules.Graph, opts typefunctions.RenderOpts,
 	}
 	sort.Strings(queue)
 	printer := typefunctions.NewWirePrinter(opts.RefTable, opts.Facts, convert.TypeModuleWorthy)
+	if opts.EmitMode.EmitsStatic() {
+		printer = printer.Static()
+	}
 	for len(queue) > 0 {
 		typeID := queue[0]
 		queue = queue[1:]

@@ -93,6 +93,14 @@ type WirePrinter struct {
 	inlining map[string]bool
 	// started holds the class of each node whose arm has begun, for a reference that closes a cycle into it.
 	started map[string]armClass
+	// readonly keeps the `readonly` of an array or tuple, for emitMode static where the encoder may hand one through.
+	readonly bool
+}
+
+// Static returns the printer for emitMode static: it keeps the `readonly` mark of arrays and tuples.
+func (printer *WirePrinter) Static() *WirePrinter {
+	printer.readonly = true
+	return printer
 }
 
 // NewWirePrinter builds a printer; worthy says which nodes print as a reference to their own module.
@@ -381,7 +389,15 @@ func (printer *WirePrinter) wireArray(node *reflection.RunType, form WireForm, p
 	if item.why != nil {
 		return item
 	}
-	return wireResult{arms: []wireArm{arrayArm(item.arms)}}
+	return wireResult{arms: []wireArm{readonlyArm(arrayArm(item.arms), printer.readonly && node.Readonly)}}
+}
+
+// readonlyArm marks a readonly array or tuple, as the type module spells it.
+func readonlyArm(arm wireArm, readonly bool) wireArm {
+	if readonly {
+		arm.text = "readonly " + arm.text
+	}
+	return arm
 }
 
 // arrayArm is `item[]`, parenthesized when the item is a union.
@@ -448,7 +464,7 @@ func (printer *WirePrinter) wireTuple(node *reflection.RunType, form WireForm, p
 				texts = append(texts, joinArms(slot.arms))
 			}
 		}
-		return wireResult{arms: []wireArm{tupleArm(texts, items)}}
+		return wireResult{arms: []wireArm{readonlyArm(tupleArm(texts, items), printer.readonly && node.Readonly)}}
 	}
 	if hasRest {
 		var items []wireArm
@@ -768,7 +784,7 @@ func joinArms(arms []wireArm) string {
 
 // suffixable parenthesizes a union before a `[]` or `?` suffix.
 func suffixable(arms []wireArm) string {
-	if len(arms) == 1 {
+	if len(arms) == 1 && !strings.HasPrefix(arms[0].text, "readonly ") {
 		return arms[0].text
 	}
 	return "(" + joinArms(arms) + ")"
