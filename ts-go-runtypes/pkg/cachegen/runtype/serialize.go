@@ -843,7 +843,7 @@ func (cache *Cache) projectObjectType(tsType *checker.Type, node *reflection.Run
 			node.Kind = reflection.KindRegexp
 			node.ClassRef = &reflection.ClassRef{Builtin: "RegExp"}
 			return
-		case "Date", "Map", "Set":
+		case "Date", "Map", "Set", "ReadonlyMap", "ReadonlySet":
 			// tsgo declares these as lib.d.ts interfaces (no ObjectFlagsClass); promoting them to KindClass with
 			// the builtin marker is what makes the footer wire up `t.classType = globalThis.<Name>`.
 			cache.projectClass(tsType, node)
@@ -963,8 +963,8 @@ func (cache *Cache) projectClass(tsType *checker.Type, node *reflection.RunType)
 	}
 	var symbolName string
 	if symbol := tsType.Symbol(); symbol != nil {
-		symbolName = symbol.Name
-		node.TypeName = symbolName
+		node.TypeName = symbol.Name
+		symbolName, node.Readonly = typeid.NativeCollection(symbol.Name)
 		switch symbolName {
 		case "Date":
 			node.ClassRef = &reflection.ClassRef{Builtin: symbolName}

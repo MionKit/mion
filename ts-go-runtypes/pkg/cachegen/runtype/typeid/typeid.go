@@ -503,7 +503,8 @@ func (computer *Computer) objectID(tsType *checker.Type) string {
 	// Built-in classes — Date / Map / Set — get their own subKind id: the numeric prefix is the SubKind
 	// (2001 / 2002 / 2003), not KindClass.
 	if symbol := tsType.Symbol(); symbol != nil {
-		switch symbol.Name {
+		name, readonly := NativeCollection(symbol.Name)
+		switch name {
 		case "Date":
 			return strconv.Itoa(int(reflection.SubKindDate))
 		case "Map":
@@ -512,19 +513,21 @@ func (computer *Computer) objectID(tsType *checker.Type) string {
 				if len(typeArguments) == 2 {
 					return strconv.Itoa(int(reflection.SubKindMap)) + "{" +
 						strconv.Itoa(int(reflection.SubKindMapKey)) + ":" + computer.Compute(typeArguments[0]) + "," +
-						strconv.Itoa(int(reflection.SubKindMapValue)) + ":" + computer.Compute(typeArguments[1]) + "}"
+						strconv.Itoa(int(reflection.SubKindMapValue)) + ":" + computer.Compute(typeArguments[1]) + "}" +
+						readonlyBit(readonly)
 				}
 			}
-			return strconv.Itoa(int(reflection.SubKindMap))
+			return strconv.Itoa(int(reflection.SubKindMap)) + readonlyBit(readonly)
 		case "Set":
 			if tsType.ObjectFlags()&checker.ObjectFlagsReference != 0 {
 				typeArguments := computer.typeChecker.GetTypeArguments(tsType)
 				if len(typeArguments) == 1 {
 					return strconv.Itoa(int(reflection.SubKindSet)) + "{" +
-						strconv.Itoa(int(reflection.SubKindSetItem)) + ":" + computer.Compute(typeArguments[0]) + "}"
+						strconv.Itoa(int(reflection.SubKindSetItem)) + ":" + computer.Compute(typeArguments[0]) + "}" +
+						readonlyBit(readonly)
 				}
 			}
-			return strconv.Itoa(int(reflection.SubKindSet))
+			return strconv.Itoa(int(reflection.SubKindSet)) + readonlyBit(readonly)
 		}
 	}
 	// Id: the `subKind || kind` prefix, the type's name and arguments, never its members; in lockstep with projectClass.
@@ -928,6 +931,17 @@ func IsReadonlyCollection(typeChecker *checker.Checker, tsType *checker.Type) bo
 	}
 	// IsArrayType holds only for the global Array / ReadonlyArray, so a local `ReadonlyArray` interface is not one.
 	return typeChecker.IsArrayType(tsType) && tsType.Target().Symbol().Name == "ReadonlyArray"
+}
+
+// NativeCollection reads `ReadonlyMap` / `ReadonlySet` as the readonly Map / Set: one runtime class, one kind.
+func NativeCollection(name string) (string, bool) {
+	switch name {
+	case "ReadonlyMap":
+		return "Map", true
+	case "ReadonlySet":
+		return "Set", true
+	}
+	return name, false
 }
 
 // AllReadonlyCollections reports a tuple merge readonly only when every member is, as in TypeScript.
