@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-02
 ---
 
@@ -168,8 +168,9 @@ type E = {kind: 'c'; v: Date} | {kind: 's'; v: bigint} | string;
   part of every type id and the client has a middleware that checks client and server run the same version, so both
   sides are always assumed to be the same build. Nothing to fix.
 - **F4. A nested object union forces the outer envelope but rides raw itself.**
-  `{x: {a: string} | {b: number}} | string` is `[0, string] | [-1, {x: {a?: string; b?: number}}]`
-  (`json_compat.go:135-141`). The printer gets this right for free because it reads the layout, never its own rule.
+  `{x: {a: string} | {b: number}} | string` is `[0, string] | [-1, {x: {a: string} | {b: number}}]`: the inner
+  union stays a raw union of its members' wires (`json_compat.go:135-141`). The printer gets this right for free
+  because it reads the layout, never its own rule.
 - **F5. Sub wrap without a tag.** When the object members share no literal tag property, the candidate is the first
   one whose validator accepts the value (`json_prepare_clone.go:826-834`), and a value matching none drops the key.
   So such a key prints as the union over ALL candidates and optional. With a tag (`union_flat_layout.go:469-527`)
@@ -412,7 +413,7 @@ Examples:
 | `Date \| number \| string[]` | `[0, number] \| [1, string[]] \| [2, string]` | `[number, number \| string[] \| string]` |
 | `string \| undefined` | `[0, null] \| [1, string]` | `[number, null \| string]` |
 | `string[] \| number[] \| Date` | `[0, string[]] \| [1, number[]] \| [2, string]` | `[number, (string \| number)[] \| string]` |
-| `Map<string, Date> \| Set<string> \| number` | `[0, number] \| [1, [string, string][]] \| [2, string[]]` | `[number, number \| (string \| string[])[]]` |
+| `Map<string, Date> \| Set<string> \| number` | `[0, number] \| [1, [string, string][]] \| [2, string[]]` | `[number, number \| ([string, string] \| string)[]]` (the merge keeps the pair) |
 | `{kind: 'c'; v: Date} \| {kind: 's'; v: bigint} \| string` | `[0, string] \| [-1, {kind: 'c' \| 's'; v: [0, string] \| [1, string]}]` | `[number, string \| {kind: 'c' \| 's'; v: [number, string]}]` |
 | `[User, Address?]` | `[W_User, (W_Address \| null)?]` | `[WP_User] \| [WP_User, WP_Address \| null]` |
 | `[Order, string?, ...string[]]` | `[W_Order, (string \| null)?, ...string[]]` | `(WP_Order \| string \| null)[]` |
@@ -554,10 +555,11 @@ references, and the function entries and keys are identical with and without wir
 
 - Not wired into CI in this change. The platform part of the general plan owns the scriptc install and its CI gate.
 - Add ONE opt in test now, `packages/devtools/test/wire-types-scriptc.test.ts`. It runs only when
-  `MION_SCRIPTC_BIN` points at a scriptc binary, else it is skipped. Document the variable in
-  `.agents/docs/env-vars.md`.
+  `MION_SCRIPTC_BIN` points at a scriptc binary, else it is skipped. The variable is documented where
+  `.agents/docs/env-vars.md` says: its registry row in `scripts/lib/env.mjs` and `.env.sample`.
 - Per case with a parse form it builds a small program: `JSON.parse(doc) as WP_<id>` for every real document and
-  every bad document, a hand written narrowing read of each arm, and `JSON.stringify` of a `W_<id>` value.
+  every bad document, and `JSON.stringify` of a `W_<id>` value. Shipped without the hand written narrowing read
+  of each arm (that belongs to the static emit work), and never run against a real scriptc binary here.
 - The gate, the same everywhere in the native work: `scriptc coverage --tier static-only --fail-on blockers` exits
   0 AND the report has no `in dynamic tier` line. Then build, run, and compare with the expected lines.
 - The program files hold no `any` / `unknown` keyword (same parser check as Tests a).
@@ -663,7 +665,10 @@ Unions first:
   `null`, `number[]`, `Date[]`, tuple, Map, Set, record, tagged objects with a Date field, objects sharing a key with
   different types, a class. Keep the members value level disjoint so `genValidValue` and the strong oracles stay
   sound (same rule as the comment at `typeGen.ts:1335-1337`).
-- The typedemit lane turns `mixedUnions` on and draws a union root in at least half of its rounds.
+- The typedemit lane turns `mixedUnions` on. Two rounds of three draw a data type with a mixed union root and the
+  mark, starting from each hard case in turn (`MIXED_CASES`, the counted ones first, so the 10 s quick budget
+  reaches every count); the third draws the wild space. The mark only models a data preset (`wild` and
+  `nonDataTypes` off), and tagged union arms then get their own field names.
 - The flavour must also draw the hard cases on purpose: two array arms (`string[] | number[]`, a Map beside a Set),
   two arms with the same wire text (`Date | URL`), two object arms (a class beside an object literal: marked
   `overlap`), a tuple with an optional or a rest slot, a written `unknown` member (marked `untyped`).
@@ -678,6 +683,14 @@ text with `unknown` put in by hand, a wrong `noParseForm` mark) and watch it fir
 
 Also add a `mixedUnions` pass to the Go side only if a Go sweep already walks generated graphs for the typed emit;
 otherwise `TestWireType_IndexesMatchEncoder` is the Go guard.
+
+## Found while building
+
+- A root `undefined` or `void` printed `null`, but the encoder writes `[null]` (its root wrap). Found by WT2, fixed
+  in the printer (`rootNeedsDataOnlyWrap`), with a kind row and a paired case.
+- The Go fuzz pass was not added: no Go sweep walks generated graphs, so `TestWireType_IndexesMatchEncoder` is the
+  Go guard.
+- The JSONShape all-optional object gap and the mutate encoder leaking a RegExp member as `{}` were fixed here too.
 
 ## Decided
 
