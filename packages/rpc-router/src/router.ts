@@ -16,6 +16,7 @@ import type {
   RouteMethod,
 } from './types/remoteMethods.ts';
 import type {PublicApi, PrivateDef, MiddlewaresCollection} from './types/publicMethods.ts';
+import type {ChainTypes} from './types/chainApi.ts';
 import type {HeadersMiddlewareDef, MiddlewareDef, RawMiddlewareDef} from './types/definitions.ts';
 import type {ResponseDefaults} from './types/context.ts';
 import {DEFAULT_ROUTE_OPTIONS, JSON_CONTENT_TYPE, MAX_ROUTE_NESTING, MION_SERVER_NAME} from './constants.ts';
@@ -271,8 +272,14 @@ function registerRoutes<R extends Routes>(routes: R): PublicApi<R> {
   return {} as PublicApi<R>;
 }
 
-/** Adds middlewares at the start of the ExecutionChain, before the existing start middlewares by default */
-export function addStartMiddlewares(middlewaresDef: MiddlewaresCollection, appendBeforeExisting = true) {
+/** Adds middlewares at the start of the ExecutionChain, before the existing start middlewares by default.
+ *  `chainTypes` is type-only, never passed: the build reads the members from its type. */
+export function addStartMiddlewares<const M extends MiddlewaresCollection>(
+  middlewaresDef: M,
+  appendBeforeExisting?: boolean,
+  chainTypes?: ChainTypes<M, never, never>
+): void;
+export function addStartMiddlewares(middlewaresDef: MiddlewaresCollection, appendBeforeExisting = true): void {
   if (isRouterInitialized) throw new Error('Can not add start middlewares after the router has been initialized');
   if (appendBeforeExisting) {
     startMiddlewaresDef = {...middlewaresDef, ...startMiddlewaresDef};
@@ -281,8 +288,14 @@ export function addStartMiddlewares(middlewaresDef: MiddlewaresCollection, appen
   startMiddlewaresDef = {...startMiddlewaresDef, ...middlewaresDef};
 }
 
-/** Adds middlewares at the end of the ExecutionChain, after the existing end middlewares by default */
-export function addEndMiddlewares(middlewaresDef: MiddlewaresCollection, prependAfterExisting = true) {
+/** Adds middlewares at the end of the ExecutionChain, after the existing end middlewares by default.
+ *  `chainTypes` is type-only, never passed: the build reads the members from its type. */
+export function addEndMiddlewares<const M extends MiddlewaresCollection>(
+  middlewaresDef: M,
+  prependAfterExisting?: boolean,
+  chainTypes?: ChainTypes<M, never, never>
+): void;
+export function addEndMiddlewares(middlewaresDef: MiddlewaresCollection, prependAfterExisting = true): void {
   if (isRouterInitialized) throw new Error('Can not add end middlewares after the router has been initialized');
   if (prependAfterExisting) {
     endMiddlewaresDef = {...endMiddlewaresDef, ...middlewaresDef};

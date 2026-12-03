@@ -16,6 +16,7 @@ import type {
 } from '../types/mionRouter.ts';
 
 import type {CallContext} from '../types/context.ts';
+import type {OnDemandDef} from '../types/chainApi.ts';
 
 // ############# Route & Middlewares initialization (INTERNAL) #############
 // These bodies initialize the definition objects AND are the mion injection points: the trailing marker
@@ -102,9 +103,9 @@ const onDemandMiddlewares = new WeakMap<object, OnEveryCall | undefined>();
 type OnEveryCall = (ctx: CallContext) => void;
 
 /** Internal: the middleware runs only when the request body carries its slot, so an absent slot costs nothing */
-export function markOnDemand<Def extends object>(def: Def, onEveryCall?: OnEveryCall): Def {
+export function markOnDemand<Def extends object>(def: Def, onEveryCall?: OnEveryCall): Def & OnDemandDef {
   onDemandMiddlewares.set(def, onEveryCall);
-  return def;
+  return def as Def & OnDemandDef;
 }
 
 export function isOnDemandMiddleware(def: object): boolean {

@@ -66,10 +66,10 @@ export interface HeadersMiddlewareDef<
 }
 
 /** Raw middleware: raw request/response access and call-context changes only, no extra parameters. */
-export interface RawMiddlewareDef<H extends RawMiddlewareHandler = any> {
+export interface RawMiddlewareDef<H extends RawMiddlewareHandler = any, RO extends object = RawMiddlewareOptions> {
   type: typeof HandlerType.rawMiddleware;
   handler: H;
-  options?: RawMiddlewareOptions;
+  options?: RO;
 }
 
 export type AnyHandlerDef = RouteDef | MiddlewareDef | HeadersMiddlewareDef | RawMiddlewareDef;
@@ -77,3 +77,4 @@ export type AnyHandlerDef = RouteDef | MiddlewareDef | HeadersMiddlewareDef | Ra
 /** A definition of any options literal, the shape a router tree holds. */
 export type AnyMiddlewareDef = MiddlewareDef<any, object>;
 export type AnyHeadersMiddlewareDef = HeadersMiddlewareDef<any, object>;
+export type AnyRawMiddlewareDef = RawMiddlewareDef<any, object>;

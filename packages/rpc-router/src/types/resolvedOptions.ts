@@ -6,7 +6,7 @@
  * ######## */
 
 import type {ParamsStrategy, ReturnStrategy} from './parser.ts';
-import type {MiddlewareOptions, RouteOptions} from './remoteMethods.ts';
+import type {MiddlewareOptions, RawMiddlewareOptions, RouteOptions} from './remoteMethods.ts';
 
 // The options of a route or middleware AS THE ROUTER RESOLVES THEM, at type level: the route literal,
 // then the router literal, then the built-in default, the same three steps `getExecutableFromRoute`
@@ -33,6 +33,17 @@ export type ResolvedRouteOptions<RO, O> = WithAddedKeys<RouteOptionsView<RO, O>,
 /** A middleware's effective options (headers middlewares included). */
 export type ResolvedMiddlewareOptions<RO, O> = WithAddedKeys<MiddlewareOptionsView<RO, O>, RO, keyof MiddlewareOptions>;
 
+/** A raw middleware's effective options: no parser, nothing inherited from the router. */
+export type ResolvedRawMiddlewareOptions<RO> = WithAddedKeys<RawMiddlewareOptionsView<RO>, RO, keyof RawMiddlewareOptions>;
+
+/** `alwaysRun` as written: `false` when unset, the literal when one, `boolean` when widened. */
+// prettier-ignore
+export type AlwaysRunOf<RO> =
+    [Named<RO, 'alwaysRun'>] extends [undefined] ? false
+    : [Named<RO, 'alwaysRun'>] extends [true] ? true
+    : [Named<RO, 'alwaysRun'>] extends [false] ? false
+    : boolean;
+
 // Both views are flat object types, so a method naming no added key gets one literal object.
 type RouteOptionsView<RO, O> = {
   alwaysRun: false;
@@ -51,4 +62,9 @@ type MiddlewareOptionsView<RO, O> = {
   sanitizeParams: PickRouteOrRouter<Named<RO, 'sanitizeParams'>, Named<O, 'sanitizeParams'>>;
   /** The middleware's own contribution to the request limit of the chains it sits in, when declared. */
   maxBodySize: Named<RO, 'maxBodySize'>;
+};
+
+type RawMiddlewareOptionsView<RO> = {
+  alwaysRun: AlwaysRunOf<RO>;
+  description: Named<RO, 'description'>;
 };
