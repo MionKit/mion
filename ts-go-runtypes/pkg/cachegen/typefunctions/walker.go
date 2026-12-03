@@ -773,6 +773,9 @@ func (w *Walker) argsList(includeDefaults bool) string {
 // renderStaticDecl is the static function over the finalized body.
 func (w *Walker) renderStaticDecl() string {
 	sig, _ := staticSignatureFor(w.FamilyTag)
+	if w.RootType != nil && staticWrappedRoot(w, w.RootType) {
+		sig.result = "null"
+	}
 	return renderStaticFunction(w.FnName, sig, w.staticTypes, w.argNames(), w.Code)
 }
 
@@ -1088,10 +1091,15 @@ func (w *Walker) staticValueType(node *reflection.RunType) (string, bool) {
 func (w *Walker) staticValueCtxFn(body string, codeType CodeType) (string, bool) {
 	accessor := w.Vλl
 	names := w.argNames()
-	if len(w.Stack) < 2 || len(names) == 0 || accessor == names[0] {
+	if len(w.Stack) < 2 || len(names) == 0 {
 		return "", false
 	}
-	valueType, ok := w.staticValueType(w.accessorOwner(accessor))
+	owner := w.accessorOwner(accessor)
+	// At the root value only a union member needs its own type: the root's is the parameter's already.
+	if accessor == names[0] && (owner == nil || w.RootType == nil || owner.ID == w.RootType.ID) {
+		return "", false
+	}
+	valueType, ok := w.staticValueType(owner)
 	if !ok {
 		return "", false
 	}

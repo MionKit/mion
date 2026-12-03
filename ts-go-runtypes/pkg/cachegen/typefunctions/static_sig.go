@@ -102,13 +102,17 @@ func StaticBinding(key string) string {
 	return entrymodules.BindingName(entrymodules.ModuleName(key, entrymodules.KindTypeFn))
 }
 
-// staticParamList renders a static function's parameter list over argNames, the emitter's names by position.
-func staticParamList(sig staticSignature, types staticTypes, argNames []string) string {
+// staticParamList renders a static function's parameter list over argNames, the emitter's names by position. A
+// parameter body never reads takes a leading `_`, which the strictest `noUnusedParameters` accepts.
+func staticParamList(sig staticSignature, types staticTypes, argNames []string, body string) string {
 	parts := make([]string, 0, len(sig.params))
 	for index, param := range sig.params {
 		name := "v"
 		if index < len(argNames) {
 			name = argNames[index]
+		}
+		if !readsName(body, name) {
+			name = "_" + name
 		}
 		part := name + ": " + types.spell(param.tsType)
 		if param.initial != "" {
@@ -131,5 +135,15 @@ func staticParamType(sig staticSignature, types staticTypes, argNames []string, 
 
 // renderStaticFunction writes `function <binding>(<params>): <result>{<body>}`.
 func renderStaticFunction(binding string, sig staticSignature, types staticTypes, argNames []string, body string) string {
-	return "function " + binding + "(" + staticParamList(sig, types, argNames) + "): " + types.spell(sig.result) + "{" + body + "}"
+	return "function " + binding + "(" + staticParamList(sig, types, argNames, body) + "): " + types.spell(sig.result) + "{" + body + "}"
+}
+
+// readsName reports code naming name outside a property access and a quoted string.
+func readsName(code, name string) bool {
+	for _, ident := range identifiersIn(code) {
+		if ident == name {
+			return true
+		}
+	}
+	return false
 }

@@ -318,6 +318,13 @@ var staticRuleCases = []struct {
 	rule, typeText string
 	want, ban      []string
 }{
+	// Found by the typed emit fuzz lane (SE3): each would fail the strictest type check.
+	{"object arm beside array and class arms", "{kind: 'm0'; at: Date} | Date[] | URL | bigint",
+		[]string{"(!Array.isArray(v) && !(v instanceof URL) && (v.kind === 'm0' && "}, nil},
+	{"undefined array item", "void[]", []string{"p0.push(null)"}, []string{"p0.push(undefined)"}},
+	{"unread input", "undefined", []string{"(_v: WP_"}, nil},
+	{"undefined root", "void", []string{"): null{return null}", "JSON.stringify([__rt_A0Qb_"}, nil},
+	{"undefined set item", "Set<void>", []string{"for (const _e0 of v) {p0.push(null)}"}, nil},
 	{"R1 optional member", "{a?: Date}",
 		[]string{"if (v.a !== undefined) w0.a = v.a.toISOString()", "if (v.a !== undefined) {r0.a = (typeof v.a === 'string' ? new Date(v.a) : v.a as never);}"},
 		nil},
@@ -579,4 +586,25 @@ func TestStaticEmit_DeclaredKeyOrder(t *testing.T) {
 			t.Errorf("no %s module keeps the declared key order zed, at, mid:\n%v", dir, files)
 		}
 	}
+}
+
+// A helper hoisted for a union member at the root value takes that member's type: the root's would hold members the
+// helper's own object test does not rule out (found by the typed emit fuzz lane, SE3).
+func TestStaticEmit_HelperTypedAsItsMember(t *testing.T) {
+	_, files := staticBuild(t, map[string]string{"member.ts": "import {createJsonEncoderFn} from '@mionjs/run-types';\n" +
+		"export type T = {kind: 'm0'; at: Date} | URL | bigint;\nexport const encode = createJsonEncoderFn<T>();\n"})
+	rootRE := regexp.MustCompile(`export function __rt_A0Qb_(\w+)\(v: T_(\w+)\)`)
+	helperRE := regexp.MustCompile(`function ctxFn\d+\(v: (T_\w+)\)`)
+	for _, path := range sortedPaths(files) {
+		root := rootRE.FindStringSubmatch(files[path])
+		if root == nil || !strings.Contains(files[path], "[-1, ctxFn") {
+			continue
+		}
+		helper := helperRE.FindStringSubmatch(files[path])
+		if helper == nil || helper[1] == "T_"+root[2] {
+			t.Fatalf("the member helper must take its member's type, not T_%s:\n%s", root[2], files[path])
+		}
+		return
+	}
+	t.Fatalf("no encoder with a member helper:\n%v", files)
 }

@@ -697,11 +697,13 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 	var simpleChecks []string
 	var objectChecks []string
 	var narrows map[int]string
+	objectExclusions := ""
 	if ctx.IsStatic() {
 		arms := make([]*reflection.RunType, len(children))
 		for index, child := range children {
 			arms[index] = ctx.ResolveRef(child)
 		}
+		objectExclusions = staticObjectExclusions(arms, v, ctx)
 		var ok bool
 		if narrows, ok = staticObjectArmNarrows(arms, v, ctx); !ok || !staticArmDataTestsDistinct(arms, v, ctx) {
 			ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(v))
@@ -737,6 +739,9 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 		} else if test := staticArmDataTest(resolved, v, ctx); test != "" {
 			childCode = "(" + test + " && " + childCode + ")"
 		}
+		if objectExclusions != "" && staticWireClass(resolved) == "object" {
+			childCode = "(" + objectExclusions + " && " + childCode + ")"
+		}
 		if isObjectLikeKind(resolved.Kind) {
 			objectChecks = append(objectChecks, childCode)
 		} else {
@@ -765,6 +770,22 @@ func staticArmDataTest(resolved *reflection.RunType, v string, ctx *EmitContext)
 		return ""
 	}
 	return staticDataTest(resolved, v, nil)
+}
+
+// staticObjectExclusions rules out, before an object arm's typed check, every other arm `typeof === 'object'` lets
+// through: an array arm and each built in class arm. TypeScript narrows an object arm by nothing else.
+func staticObjectExclusions(arms []*reflection.RunType, v string, ctx *EmitContext) string {
+	var tests []string
+	for _, arm := range arms {
+		if arm != nil && staticArmDataTest(arm, v, ctx) == "Array.isArray("+v+")" {
+			tests = append(tests, "!Array.isArray("+v+")")
+			break
+		}
+	}
+	for _, class := range staticInstanceClasses(arms) {
+		tests = append(tests, "!("+v+" instanceof "+class+")")
+	}
+	return strings.Join(tests, " && ")
 }
 
 // staticArmDataTestsDistinct reports whether no two non-object arms share a data test: `Date[] | bigint[]` differ only
