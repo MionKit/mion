@@ -9,6 +9,7 @@ const (
 	CodeDataStaticUnionOverlap           = "data-static-union-overlap"
 	CodeDataStaticClassInstance          = "data-static-class-instance"
 	CodeDataStaticNoWire                 = "data-static-no-wire"
+	CodeDataStaticMixedKeys              = "data-static-mixed-keys"
 	CodeMarkerStaticTypeNotPrintable     = "marker-static-type-not-printable"
 	CodeJsonPrepareStaticStrategy        = "json-prepare-static-strategy"
 	CodeJsonRestoreStaticStrategy        = "json-restore-static-strategy"
@@ -37,6 +38,19 @@ func init() {
 		Fix:             "interface User {name: string; meta: {source: string}}",
 		Example:         "import {createValidateFn} from '@mionjs/run-types';\ninterface User {name: string; meta: unknown}\nexport const isUser = createValidateFn<User>();",
 		NestedExample:   "import {createValidateFn} from '@mionjs/run-types';\ninterface User {name: string; profile: {meta: unknown}}\nexport const isUser = createValidateFn<User>();",
+		ExampleEmitMode: staticEmitMode,
+	})
+	Register(Definition{
+		Code:            CodeDataStaticMixedKeys,
+		Family:          FamilyRunType,
+		Level:           LevelError,
+		Scope:           ScopeGraph,
+		Title:           "A static build refuses an object with both named keys and an index signature",
+		Headline:        "`{path}` has named keys and an index signature: a static build cannot list its other keys from the type.",
+		Summary:         "Checking the index signature means listing the keys of the value, and with named keys declared that is a read without the type, which native code cannot do. Keep the named keys and the open record apart.",
+		Fix:             "interface Totals {id: number; counts: Record<string, number>}",
+		Example:         "import {createValidateFn} from '@mionjs/run-types';\ninterface Totals {id: number; [key: string]: number}\nexport const isTotals = createValidateFn<Totals>();",
+		NestedExample:   "import {createValidateFn} from '@mionjs/run-types';\ninterface Report {totals: {id: number; [key: string]: number}}\nexport const isReport = createValidateFn<Report>();",
 		ExampleEmitMode: staticEmitMode,
 	})
 	Register(Definition{
@@ -176,8 +190,8 @@ func init() {
 		Level:    LevelError,
 		Scope:    ScopeNotSource,
 		Title:    "A static build refuses `overrideX<T>()`",
-		Headline: "`overrideX<T>()` is not supported in a static build: remove the override.",
-		Summary:  "An override is typed with your own type names, which generated code never imports, and adapting it to the generated signature would need a cast through `unknown`. A static build refuses every override, a JSON one included.",
+		Headline: "`{override}` is not supported in a static build: remove the override, or build without emitMode static.",
+		Summary:  "An override is typed with your own type names, which generated code never imports, and adapting it to the generated signature would need a cast through `unknown`. A static build refuses every override, a JSON one included. An installed package's override stops the build only when a static function uses the type it overrides.",
 		Fix:      "// build this file without emitMode static, or drop the override",
 	})
 	Register(Definition{

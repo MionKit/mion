@@ -94,6 +94,14 @@ func (walk *staticDataWalk) visit(ref *reflection.RunType, path string) {
 		case reflection.SubKindNone:
 			if walk.mionClass == nil || !walk.mionClass(node) {
 				walk.report(diagnostics.CodeDataStaticClassInstance, staticDataPath(path), node.TypeName)
+				return
+			}
+			// A mion error sends its wire members: a typed errorData is data like any other.
+			members, _ := mionClassMembers(node, walk.ctx)
+			for _, member := range members {
+				if member.Child != nil {
+					walk.visit(member.Child, path+"."+member.Name)
+				}
 			}
 		}
 	case reflection.KindObjectLiteral, reflection.KindIndexSignature:
@@ -140,7 +148,7 @@ func (walk *staticDataWalk) visitObject(node *reflection.RunType, path string) {
 	if node.Kind == reflection.KindObjectLiteral {
 		members = objectMembers(node)
 	}
-	data := 0
+	data, named, indexed := 0, false, false
 	for _, memberRef := range members {
 		member := walk.ctx.ResolveRef(memberRef)
 		if member == nil || member.IsStatic || isMethodMember(member.Kind) || member.Child == nil {
@@ -149,6 +157,7 @@ func (walk *staticDataWalk) visitObject(node *reflection.RunType, path string) {
 		switch member.Kind {
 		case reflection.KindIndexSignature:
 			data++
+			indexed = true
 			walk.visit(member.Child, path+"[key]")
 		case reflection.KindProperty, reflection.KindPropertySignature:
 			value := walk.ctx.ResolveRef(member.Child)
@@ -156,8 +165,12 @@ func (walk *staticDataWalk) visitObject(node *reflection.RunType, path string) {
 				continue
 			}
 			data++
+			named = true
 			walk.visit(member.Child, path+"."+member.Name)
 		}
+	}
+	if named && indexed {
+		walk.report(diagnostics.CodeDataStaticMixedKeys, staticDataPath(path))
 	}
 	if data == 0 {
 		// `{}` names no member: any non nullish value passes it, so it has no typed shape.

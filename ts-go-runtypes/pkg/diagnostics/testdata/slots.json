@@ -40,6 +40,9 @@
     "path",
     "name"
   ],
+  "data-static-mixed-keys": [
+    "path"
+  ],
   "data-static-tuple-layout": [
     "path"
   ],
@@ -261,6 +264,9 @@
   "override-function-not-built": [
     "entry",
     "function"
+  ],
+  "override-static-unsupported": [
+    "override"
   ],
   "purefn-artifact-conflict": [
     "fn",

@@ -574,6 +574,15 @@
       "example": "import {createValidateFn} from '@mionjs/run-types';\nclass Account {id = 0;}\nexport const isAccount = createValidateFn<Account>();"
     },
     {
+      "code": "data-static-mixed-keys",
+      "subsystem": "serialization",
+      "level": "error",
+      "headline": "`{path}` has named keys and an index signature: a static build cannot list its other keys from the type.",
+      "summary": "Checking the index signature means listing the keys of the value, and with named keys declared that is a read without the type, which native code cannot do. Keep the named keys and the open record apart.",
+      "fix": "interface Totals {id: number; counts: Record<string, number>}",
+      "example": "import {createValidateFn} from '@mionjs/run-types';\ninterface Totals {id: number; [key: string]: number}\nexport const isTotals = createValidateFn<Totals>();"
+    },
+    {
       "code": "data-static-no-wire",
       "subsystem": "serialization",
       "level": "error",
@@ -1261,8 +1270,8 @@
       "code": "override-static-unsupported",
       "subsystem": "overrides",
       "level": "error",
-      "headline": "`overrideX<T>()` is not supported in a static build: remove the override.",
-      "summary": "An override is typed with your own type names, which generated code never imports, and adapting it to the generated signature would need a cast through `unknown`. A static build refuses every override, a JSON one included.",
+      "headline": "`{override}` is not supported in a static build: remove the override, or build without emitMode static.",
+      "summary": "An override is typed with your own type names, which generated code never imports, and adapting it to the generated signature would need a cast through `unknown`. A static build refuses every override, a JSON one included. An installed package's override stops the build only when a static function uses the type it overrides.",
       "fix": "// build this file without emitMode static, or drop the override",
       "example": null
     },

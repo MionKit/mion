@@ -96,3 +96,28 @@ func TestStaticEmit_UntypedErrorData(t *testing.T) {
 		t.Errorf("the typed error's wire must carry errorData:\n%s", bad)
 	}
 }
+
+// TestStaticEmit_ErrorDataHoldingUnknown: a typed errorData is data like any other, so an `unknown` inside it stops a
+// static build, in both call shapes, instead of reaching the generated modules.
+func TestStaticEmit_ErrorDataHoldingUnknown(t *testing.T) {
+	for _, call := range []string{"createJsonEncoderFn<T>()", "createJsonEncoderFn(sample)"} {
+		genDir := t.TempDir()
+		source := "import {createJsonEncoderFn} from '@mionjs/run-types';\nimport {RpcError} from '@mionjs/core';\n" +
+			"type T = {ok: string} | RpcError<'bad', {meta: unknown}>;\nconst sample: T = {ok: 'a'};\n" +
+			"export const enc = " + call + ";\n"
+		session := setupStatic(t, map[string]string{"core.d.ts": staticCoreDTS, "errors.ts": source}, genDir)
+		gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate})
+		if gen.Error != "" {
+			t.Fatalf("generate: %s", gen.Error)
+		}
+		found := false
+		for _, diag := range gen.Diagnostics {
+			if diag.Code == "data-static-untyped" && strings.Contains(strings.Join(diag.Args, " "), "errorData.meta") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: want data-static-untyped at errorData.meta, got %+v", call, gen.Diagnostics)
+		}
+	}
+}
