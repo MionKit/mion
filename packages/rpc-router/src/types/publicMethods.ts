@@ -18,7 +18,7 @@ import type {
   HeaderHandlerHeaders,
   HeaderHandlerParams,
 } from './handlers.ts';
-import type {AnyHeadersMiddlewareDef, AnyMiddlewareDef, RawMiddlewareDef} from './definitions.ts';
+import type {AnyHeadersMiddlewareDef, AnyMiddlewareDef, AnyRawMiddlewareDef} from './definitions.ts';
 import {HandlerType} from '@mionjs/core'; // do not import type only
 
 // ####### Raw Middlewares #######
@@ -28,7 +28,7 @@ import {HandlerType} from '@mionjs/core'; // do not import type only
 export type MayReturnError = void | RpcError<string> | Promise<RpcError<string> | void>;
 
 export type MiddlewaresCollection = {
-  [key: string]: AnyMiddlewareDef | AnyHeadersMiddlewareDef | RawMiddlewareDef;
+  [key: string]: AnyMiddlewareDef | AnyHeadersMiddlewareDef | AnyRawMiddlewareDef;
 };
 
 // ####### Private Middlewares #######
@@ -37,12 +37,12 @@ export interface PrivateMiddlewareDef extends AnyMiddlewareDef {
   handler: (ctx?: any) => void | never | undefined;
 }
 
-export type PrivateDef = PrivateMiddlewareDef | RawMiddlewareDef;
+export type PrivateDef = PrivateMiddlewareDef | AnyRawMiddlewareDef;
 
 /** Mirrors `isPublicExecutable`: any param after the context, optional or rest, makes it public. */
 // prettier-ignore
 type IsPrivateDef<Definition> =
-    Definition extends RawMiddlewareDef ? true
+    Definition extends AnyRawMiddlewareDef ? true
     : Definition extends PrivateMiddlewareDef ? (HandlerParams<Definition['handler']> extends [] ? true : false)
     : false;
 

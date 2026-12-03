@@ -7,12 +7,12 @@
 
 import {CoreRouterOptions, ParserOption} from '@mionjs/core';
 import {CallContext, SharedDataFactory} from './context.ts';
-import {AnyHeadersMiddlewareDef, AnyMiddlewareDef, RawMiddlewareDef, RouteDef} from './definitions.ts';
+import {AnyHeadersMiddlewareDef, AnyMiddlewareDef, AnyRawMiddlewareDef, RouteDef} from './definitions.ts';
 // #######  Router Object #######
 
 export type Route = RouteDef;
 
-export type RouterEntry = Routes | AnyMiddlewareDef | RouteDef<any, object> | RawMiddlewareDef | AnyHeadersMiddlewareDef;
+export type RouterEntry = Routes | AnyMiddlewareDef | RouteDef<any, object> | AnyRawMiddlewareDef | AnyHeadersMiddlewareDef;
 
 /** Data structure to define all the routes */
 export interface Routes {
