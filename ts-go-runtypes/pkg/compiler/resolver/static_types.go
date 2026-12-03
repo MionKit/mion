@@ -130,10 +130,10 @@ func (sess *Session) reportStaticRefusals(graph entrymodules.Graph, sites []prot
 	for _, entry := range graph.StaticRefusals() {
 		switch {
 		case own[entry.Key]:
-			// An override of this program already reports override-static-unsupported at its call.
+			// An override of this program already reports static-override-unsupported at its call.
 		case installed[entry.Key]:
 			// An installed package's override has no call here: it is reported once a static module reaches it.
-			*diagSink = append(*diagSink, diagnostics.New(diagnostics.CodeOverrideStaticUnsupported, diagnostics.Site{}, "override "+entry.Key))
+			*diagSink = append(*diagSink, diagnostics.New(diagnostics.CodeStaticOverrideUnsupported, diagnostics.Site{}, "override "+entry.Key))
 		default:
 			*diagSink = append(*diagSink, diagnostics.New(entry.StaticRefusal.Code, diagnostics.Site{}, entry.StaticRefusal.Args...))
 		}
@@ -155,7 +155,7 @@ func (sess *Session) reportStaticRefusals(graph entrymodules.Graph, sites []prot
 			if sourceFile, err := sess.sourceFile(site.File); err == nil && sourceFile != nil {
 				diagSite.StartLine, diagSite.StartCol = textpos.LineCol(sourceFile, site.Pos)
 			}
-			*diagSink = append(*diagSink, diagnostics.New(diagnostics.CodeMarkerStaticEntryMissing, diagSite, key))
+			*diagSink = append(*diagSink, diagnostics.New(diagnostics.CodeStaticMarkerEntryMissing, diagSite, key))
 		}
 	}
 }

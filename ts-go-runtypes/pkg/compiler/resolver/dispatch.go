@@ -147,7 +147,7 @@ func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowH
 			if node := sess.cache.NodeByID(typeID); node != nil && node.TypeName != "" {
 				name = node.TypeName
 			}
-			*rtOpts.DiagSink = append(*rtOpts.DiagSink, diagnostics.New(diagnostics.CodeMarkerStaticTypeNotPrintable, diagnostics.Site{}, name))
+			*rtOpts.DiagSink = append(*rtOpts.DiagSink, diagnostics.New(diagnostics.CodeStaticMarkerTypeNotPrintable, diagnostics.Site{}, name))
 		}
 	} else if sess.opts.EmitMode.EmitsTypes() {
 		addTypeModules(graph, sess.cache.NodeByID)

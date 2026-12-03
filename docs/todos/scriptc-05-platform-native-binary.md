@@ -537,7 +537,7 @@ export function resetRouter(): void
   name. So in a native build the types `withTypes` carries are written where they are used: `ctx:
   CallContext<MyShared>` on a handler, `req: ScriptcRequest` on a raw handler. Both forms also type check
   against the main entry. A program that calls `createMionRouter.withTypes` is refused at `mion compile` by the
-  static router's build error (`rpc-static-with-types-unsupported`), which names this fix.
+  static router's build error (`static-rpc-with-types-unsupported`), which names this fix.
 - `initRoutes` is a class method (an object literal method with an optional param is refused). It runs the
   checks of `initRouter` that still apply (`router/router.ts:247-259`: merge options, response defaults, build
   version, `validateSharedDataFactory`, `setErrorOptions`), then the `registerStaticChains(table)` of the static
@@ -599,22 +599,22 @@ is solved, not excepted:
 
 | Used in the program | Error the user sees | Owner |
 | --- | --- | --- |
-| `mionFetchMetadata`, `mionSyncRoutes` | `rpc-static-member-unsupported`, at `mion compile` | the static router work |
-| a raw middleware whose `request` or `response` parameter has no annotation, is `any` / `unknown`, or is not a class extending `RawHandle` | `rpc-static-loose-type`, at `mion compile` | the static router work |
-| batches | `rpc-static-batches-unsupported`, at `mion compile` | the static router work |
-| `createMionRouter.withTypes` | `rpc-static-with-types-unsupported`, at `mion compile` | the static router work |
-| `getRouteExecutable`, `getMiddlewareExecutable`, `getAnyExecutable` | `rpc-static-api-unsupported`, at `mion compile` | the static router work |
-| error data with a member not declared in `ErrorData` | `rpc-static-error-data-undeclared`, at `mion compile` | **this work** |
+| `mionFetchMetadata`, `mionSyncRoutes` | `static-rpc-member-unsupported`, at `mion compile` | the static router work |
+| a raw middleware whose `request` or `response` parameter has no annotation, is `any` / `unknown`, or is not a class extending `RawHandle` | `static-rpc-loose-type`, at `mion compile` | the static router work |
+| batches | `static-rpc-batches-unsupported`, at `mion compile` | the static router work |
+| `createMionRouter.withTypes` | `static-rpc-with-types-unsupported`, at `mion compile` | the static router work |
+| `getRouteExecutable`, `getMiddlewareExecutable`, `getAnyExecutable` | `static-rpc-api-unsupported`, at `mion compile` | the static router work |
+| error data with a member not declared in `ErrorData` | `static-rpc-error-data-undeclared`, at `mion compile` | **this work** |
 | `dispatchRoute`, `replyFetch`, `readRequestBody`, `getPublicApi` | scriptc's own, at `scriptc build`: `src/server.ts:1:27 - error SC0001: Module '"@mionjs/router"' has no exported member 'dispatchRoute'.` with the source line and a caret (measured, `raw/ref/m1.ts`). Clear and located, so no mion code. Under Node these four work in a static build | scriptc |
 | HTTPS options, the Vite dev host | not in `ScriptcHttpOptions`: a TypeScript error on the unknown option key, in the editor and at `mion compile` | tsc |
 
-**The new code `rpc-static-error-data-undeclared`.** Without it a native user sees only scriptc's bound error,
+**The new code `static-rpc-error-data-undeclared`.** Without it a native user sees only scriptc's bound error,
 `error SC0001: Type '{ userId: number; }' has no properties in common with type 'ErrorData'.` (measured,
 `raw/ref/m3.ts`). It is located, but it names no fix, a Node run of the same static build accepts the program,
 and data that shares one member with `ErrorData` slips past the bound.
 
 - Raised in static mode only, `LevelError` (the build cannot produce a working binary), `Family:
-  FamilyMionRoute`, `Scope: ScopeNotSource`, `Raised: RaisedWholeProgram`, a row in the static router's
+  FamilyStatic`, `Scope: ScopeNotSource`, `Raised: RaisedWholeProgram`, a row in the static router's
   `codes_static_router.go`. Follow `.agents/skills/add-diagnostic/SKILL.md` steps 1, 2 and 8.
 - When: an `RpcError` or `FatalError` type whose data type argument has a member that the program's merged
   `ErrorData` does not declare. Checked on every `new RpcError` / `new FatalError` expression (found by
@@ -897,7 +897,7 @@ exception to "devDependencies live root-level"; write it and its reason into `pa
 - **Refusals.** The build errors of a static build are tested by the works that own the codes. Here: one test
   that a project importing `dispatchRoute` or `replyFetch` passes `mion compile` and fails `scriptc build` with
   "has no exported member" naming it, one that undeclared error data fails `mion compile` with
-  `rpc-static-error-data-undeclared`, and one that the chain app with a raw middleware whose request is
+  `static-rpc-error-data-undeclared`, and one that the chain app with a raw middleware whose request is
   typed `any` fails `mion compile` with the static router's loose type error.
 - Engine error text never reaches the wire in these rows (mion uses fixed texts). A row that would carry one is
   a bug in the corpus.
@@ -1078,7 +1078,7 @@ a request with no length headers, a multi-chunk body that splits a UTF-8 charact
   statement.
 - User error data: the chain app merges two members into `ErrorData` and throws an error that carries them. The
   binary's `@thrownErrors` bytes equal Node's. A project whose error data is not declared fails `mion compile`
-  with `rpc-static-error-data-undeclared`.
+  with `static-rpc-error-data-undeclared`.
 - The bench build fails when `bench/shared/models.ts` gets a field typed `unknown` (build error from
   `mion compile`, asserted by its code).
 
@@ -1214,7 +1214,7 @@ Each has a recommended answer. The plan follows the recommendation.
     is refused, the entry calls an `async function main()` and the docs example shows that.
 12. **Error data that shares a member with `ErrorData`.** `{parseError: string; userId: number}` passes the
     TypeScript bound although `userId` is not declared. Recommended: the new build error
-    (`rpc-static-error-data-undeclared`) checks member by member, so it catches this too.
+    (`static-rpc-error-data-undeclared`) checks member by member, so it catches this too.
 
 ## Out of scope
 
@@ -1241,7 +1241,7 @@ Each has a recommended answer. The plan follows the recommendation.
   entries export `ErrorData` and `AnyRpcError`. The contract test proves it.
 - `ErrorData` holds `typeErrors`, `parseError`, `deserializeError` and `methodId`, takes a program's own members
   by declaration merging, and every "any mion error" slot is typed `AnyRpcError`. Undeclared error data fails
-  `mion compile` with `rpc-static-error-data-undeclared`.
+  `mion compile` with `static-rpc-error-data-undeclared`.
 - `error.name` is the literal `'Error'` in both the shared class and the twin, with its test and its docs line.
 - The shared refactors are in, and every existing suite of core, router and the adapters passes unchanged.
 - `@mionjs/platform-scriptc` exists with the API above, a thin README, and its unit suites green on Node.

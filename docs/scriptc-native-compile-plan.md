@@ -142,7 +142,7 @@ No `slice`, no cast of a param, no `unknown[]`.
 
 Built by spec 2: the static emit writes `TP_<id>` and its fixed form restore and prepare. Nothing is parsed as
 `unknown[]`, and a tuple with an optional or rest slot anywhere but a route's own params is refused
-(`data-static-tuple-layout`).
+(`static-data-tuple-layout`).
 
 **How the generated file reaches the handlers** (was the open design point, now proven under scriptc): the
 generated file exports a function typed against the routes object, and the build appends three lines to the
@@ -253,8 +253,8 @@ tier. Not yet run against the real native router entry.
 They compile and run, in the slow tier. The strict rule above bans them from static builds. Who refuses what, so
 nothing is reported twice:
 
-- inside a params, return or headers type: the static function emit (`data-static-untyped`);
-- a raw request, raw response, context or shared data type: the static router (`rpc-static-loose-type`);
+- inside a params, return or headers type: the static function emit (`static-data-untyped`);
+- a raw request, raw response, context or shared data type: the static router (`static-rpc-loose-type`);
 - in generated code and in mion's static runtime: nobody may write one. Golden tests, lint, a closure check and
   the fuzz lanes fail on the word.
 
@@ -283,29 +283,29 @@ Each is a build error with its own code. Nothing falls back to a dynamic path: t
 
 | Refused | Code |
 | --- | --- |
-| A written `any`, `unknown`, `object` or `{}` in a params, return or headers type, at any depth | `data-static-untyped` |
-| A raw request, raw response, context or shared data type that is loose. For a raw middleware: a `request` or `response` parameter with no annotation, typed `any` / `unknown`, or typed with something that is not a class extending `RawHandle` | `rpc-static-loose-type` |
-| A tuple with an optional or rest slot as data (allowed only as the root of a route's params). Left out for now (user decision) | `data-static-tuple-layout` |
-| Two different object shapes in one parse payload (an enveloped union, a sub wrapped key, a rest params list) | `data-static-union-overlap` |
+| A written `any`, `unknown`, `object` or `{}` in a params, return or headers type, at any depth | `static-data-untyped` |
+| A raw request, raw response, context or shared data type that is loose. For a raw middleware: a `request` or `response` parameter with no annotation, typed `any` / `unknown`, or typed with something that is not a class extending `RawHandle` | `static-rpc-loose-type` |
+| A tuple with an optional or rest slot as data (allowed only as the root of a route's params). Left out for now (user decision) | `static-data-tuple-layout` |
+| Two different object shapes in one parse payload (an enveloped union, a sub wrapped key, a rest params list) | `static-data-union-overlap` |
 | A type that is not data (no `w/` module) | its encoder's existing per-site error; a static build still refuses it when that error is silenced (code owned by the static emit work) |
-| A type the data printer cannot spell | `marker-static-type-not-printable` |
-| A user class as data (mion's own error classes excepted). Left out for now | `data-static-class-instance` |
-| A class with a custom `serialize` | `json-prepare-static-class-serializer` |
-| The `mutate` or `compact` JSON strategy | `json-prepare-static-strategy`, `json-restore-static-strategy` |
-| A `checkUnknowns` validator. Left out for now (user decision) | `unknown-keys-static-strict` |
-| A site armed with `rejectCircularRefs` | `marker-static-circular-guard` |
-| An override (`overrideX<T>(pureFn)`), a `jsonEncoder` / `jsonDecoder` one included | `override-static-unsupported` |
-| A pure function that is not fully annotated | `purefn-static-untyped` |
-| A wrapper function with an injected functions slot, `getRunType`, a demanded function that did not render | `marker-static-wrapper-slot`, `marker-static-reflection`, `marker-static-entry-missing` |
-| A chain the build cannot prove | `rpc-static-chain-incomplete` |
-| Batches | `rpc-static-batches-unsupported` |
-| `mionFetchMetadata` or `mionSyncRoutes` in a chain (accepted by the user) | `rpc-static-member-unsupported` |
-| `createMionRouter.withTypes` | `rpc-static-with-types-unsupported` |
-| `getRouteExecutable`, `getMiddlewareExecutable`, `getAnyExecutable` (they would return nothing) | `rpc-static-api-unsupported` |
-| Error data with a member not declared in `ErrorData` | `rpc-static-error-data-undeclared` |
-| A routes object, or a needed global middleware list, with no module-scope name in the `initRoutes` module | `rpc-static-routes-not-named` |
-| More than one `initRoutes` call | `rpc-static-many-routers` |
-| A member slot with no static function | `rpc-static-function-missing` |
+| A type the data printer cannot spell | `static-marker-type-not-printable` |
+| A user class as data (mion's own error classes excepted). Left out for now | `static-data-class-instance` |
+| A class with a custom `serialize` | `static-json-prepare-class-serializer` |
+| The `mutate` or `compact` JSON strategy | `static-json-prepare-strategy`, `static-json-restore-strategy` |
+| A `checkUnknowns` validator. Left out for now (user decision) | `static-unknown-keys-strict` |
+| A site armed with `rejectCircularRefs` | `static-marker-circular-guard` |
+| An override (`overrideX<T>(pureFn)`), a `jsonEncoder` / `jsonDecoder` one included | `static-override-unsupported` |
+| A pure function that is not fully annotated | `static-purefn-untyped` |
+| A wrapper function with an injected functions slot, `getRunType`, a demanded function that did not render | `static-marker-wrapper-slot`, `static-marker-reflection`, `static-marker-entry-missing` |
+| A chain the build cannot prove | `static-rpc-chain-incomplete` |
+| Batches | `static-rpc-batches-unsupported` |
+| `mionFetchMetadata` or `mionSyncRoutes` in a chain (accepted by the user) | `static-rpc-member-unsupported` |
+| `createMionRouter.withTypes` | `static-rpc-with-types-unsupported` |
+| `getRouteExecutable`, `getMiddlewareExecutable`, `getAnyExecutable` (they would return nothing) | `static-rpc-api-unsupported` |
+| Error data with a member not declared in `ErrorData` | `static-rpc-error-data-undeclared` |
+| A routes object, or a needed global middleware list, with no module-scope name in the `initRoutes` module | `static-rpc-routes-not-named` |
+| More than one `initRoutes` call | `static-rpc-many-routers` |
+| A member slot with no static function | `static-rpc-function-missing` |
 
 Refused by scriptc itself, with a message that is clear and located (measured, 0.4.17). No mion code is added:
 

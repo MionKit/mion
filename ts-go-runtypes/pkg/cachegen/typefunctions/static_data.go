@@ -61,7 +61,7 @@ func (walk *staticDataWalk) visit(ref *reflection.RunType, path string) {
 	}
 	switch node.Kind {
 	case reflection.KindAny, reflection.KindUnknown, reflection.KindObject:
-		walk.report(diagnostics.CodeDataStaticUntyped, staticDataPath(path))
+		walk.report(diagnostics.CodeStaticDataUntyped, staticDataPath(path))
 	case reflection.KindProperty, reflection.KindPropertySignature, reflection.KindTupleMember:
 		if node.Child != nil {
 			walk.visit(node.Child, path)
@@ -86,12 +86,12 @@ func (walk *staticDataWalk) visit(ref *reflection.RunType, path string) {
 			walk.visit(iterableInnerTypes(node, walk.ctx)[0], path+"<item>")
 		case reflection.SubKindNone:
 			if walk.mionClass == nil || !walk.mionClass(node) {
-				walk.report(diagnostics.CodeDataStaticClassInstance, staticDataPath(path), node.TypeName)
+				walk.report(diagnostics.CodeStaticDataClassInstance, staticDataPath(path), node.TypeName)
 				return
 			}
 			// Untyped data is dropped only from the AnyRpcError catch-all; anywhere else it needs a real type.
 			if untypedErrorData(node, walk.ctx.ResolveRef) && !IsAnyRpcError(node, walk.ctx.ResolveRef) {
-				walk.report(diagnostics.CodeDataStaticUntyped, path+".errorData")
+				walk.report(diagnostics.CodeStaticDataUntyped, path+".errorData")
 			}
 			// A mion error sends its wire members: a typed errorData is data like any other.
 			members, _ := mionClassMembers(node, walk.ctx)
@@ -118,7 +118,7 @@ func (walk *staticDataWalk) visitTuple(node *reflection.RunType, path string) {
 	}
 	// A rest tuple whose slots share one type is an array of that type on the wire (S6).
 	if (optional || (rest && !sameSlotType(members, walk.ctx))) && !(walk.rootParams && path == "") {
-		walk.report(diagnostics.CodeDataStaticTupleLayout, staticDataPath(path))
+		walk.report(diagnostics.CodeStaticDataTupleLayout, staticDataPath(path))
 	}
 	for i, member := range members {
 		if member.Child != nil {
@@ -167,10 +167,10 @@ func (walk *staticDataWalk) visitObject(node *reflection.RunType, path string) {
 		}
 	}
 	if named && indexed {
-		walk.report(diagnostics.CodeDataStaticMixedKeys, staticDataPath(path))
+		walk.report(diagnostics.CodeStaticDataMixedKeys, staticDataPath(path))
 	}
 	if data == 0 {
 		// `{}` names no member: any non nullish value passes it, so it has no typed shape.
-		walk.report(diagnostics.CodeDataStaticUntyped, staticDataPath(path))
+		walk.report(diagnostics.CodeStaticDataUntyped, staticDataPath(path))
 	}
 }

@@ -52,18 +52,18 @@ var staticSignatures = map[string]staticSignature{
 	"val": staticValidate, "vuk": staticValidate,
 	"verr": staticErrors, "veuk": staticErrors,
 	// Listing undeclared keys of a typed object is a runtime-typed read; a type with no declared keys passes.
-	"vst":  withRefusal(staticValidate, diagnostics.CodeUnknownKeysStaticStrict),
-	"vest": withRefusal(staticErrors, diagnostics.CodeUnknownKeysStaticStrict),
+	"vst":  withRefusal(staticValidate, diagnostics.CodeStaticUnknownKeysStrict),
+	"vest": withRefusal(staticErrors, diagnostics.CodeStaticUnknownKeysStrict),
 	"ruk":  staticSameType, "ruks": staticSameType, "rukr": staticSameType, "fmt": staticSameType,
 	"pjs": staticPrepare, "rjs": staticRestore,
 	"jeCL": staticEncoder, "jdCL": staticDecoder,
 	"jsc": staticSchema,
 	// A typed record cannot change a member's type in place, and the compact wire is not printed.
-	"pj": staticRefused(diagnostics.CodeJsonPrepareStaticStrategy), "jeMU": staticRefused(diagnostics.CodeJsonPrepareStaticStrategy),
-	"cj": staticRefused(diagnostics.CodeJsonPrepareStaticStrategy), "jeCO": staticRefused(diagnostics.CodeJsonPrepareStaticStrategy),
-	"rj": staticRefused(diagnostics.CodeJsonRestoreStaticStrategy), "jdMU": staticRefused(diagnostics.CodeJsonRestoreStaticStrategy),
-	"cjr": staticRefused(diagnostics.CodeJsonRestoreStaticStrategy), "jdCO": staticRefused(diagnostics.CodeJsonRestoreStaticStrategy),
-	"csr": staticRefused(diagnostics.CodeJsonPrepareStaticClassSerializer),
+	"pj": staticRefused(diagnostics.CodeStaticJsonPrepareStrategy), "jeMU": staticRefused(diagnostics.CodeStaticJsonPrepareStrategy),
+	"cj": staticRefused(diagnostics.CodeStaticJsonPrepareStrategy), "jeCO": staticRefused(diagnostics.CodeStaticJsonPrepareStrategy),
+	"rj": staticRefused(diagnostics.CodeStaticJsonRestoreStrategy), "jdMU": staticRefused(diagnostics.CodeStaticJsonRestoreStrategy),
+	"cjr": staticRefused(diagnostics.CodeStaticJsonRestoreStrategy), "jdCO": staticRefused(diagnostics.CodeStaticJsonRestoreStrategy),
+	"csr": staticRefused(diagnostics.CodeStaticJsonPrepareClassSerializer),
 }
 
 func withRefusal(sig staticSignature, code string) staticSignature {

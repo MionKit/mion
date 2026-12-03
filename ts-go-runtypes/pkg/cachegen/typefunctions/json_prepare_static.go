@@ -58,7 +58,7 @@ func emitStaticClassPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 		if ctx.StaticMionClass(rt) {
 			return emitStaticMionClassPrepare(rt, ctx, a)
 		}
-		ctx.EmitDiagnostic(diagnostics.CodeDataStaticClassInstance, staticPath(a), rt.TypeName)
+		ctx.EmitDiagnostic(diagnostics.CodeStaticDataClassInstance, staticPath(a), rt.TypeName)
 	}
 	return RTCode{Code: "", Type: CodeNS}
 }
@@ -198,7 +198,7 @@ func emitStaticTuplePrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 			continue
 		}
 		if member.Optional || member.Kind == reflection.KindRest {
-			ctx.EmitDiagnostic(diagnostics.CodeDataStaticTupleLayout, staticPath(a))
+			ctx.EmitDiagnostic(diagnostics.CodeStaticDataTupleLayout, staticPath(a))
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		value, ok := staticSlot(member.Child, a+"["+strconv.Itoa(index)+"]", ctx)
@@ -425,7 +425,7 @@ func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 	tested := members[:len(layout.AtomicMembers)+min(1, len(layout.ObjectMembers))]
 	// An enveloped member is told apart by its index; a bare one by its JSON class alone.
 	if (!layout.AtomicNeedsTuple && !staticArmsDistinct(tested)) || (layout.AtomicNeedsTuple && !staticMergedKeysPlain(layout)) {
-		ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
+		ctx.EmitDiagnostic(diagnostics.CodeStaticDataUnionOverlap, staticPath(a))
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	classes := staticInstanceClasses(members)
@@ -475,14 +475,14 @@ func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 	for _, member := range layout.AtomicMembers {
 		test := staticDataTest(member.Resolved, a, classes)
 		if test != "" && seenTests[test] {
-			ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
+			ctx.EmitDiagnostic(diagnostics.CodeStaticDataUnionOverlap, staticPath(a))
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		seenTests[test] = true
 	}
 	for _, member := range layout.AtomicMembers {
 		if !clause(strconv.Itoa(member.OriginalIndex), member.Ref, member.Resolved, "") {
-			ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
+			ctx.EmitDiagnostic(diagnostics.CodeStaticDataUnionOverlap, staticPath(a))
 			return RTCode{Code: "", Type: CodeNS}
 		}
 	}
@@ -503,7 +503,7 @@ func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 			narrow = strings.TrimSuffix(narrow, " && ")
 		}
 		if !ok || !clause("-1", member.Ref, member.Resolved, narrow) {
-			ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
+			ctx.EmitDiagnostic(diagnostics.CodeStaticDataUnionOverlap, staticPath(a))
 			return RTCode{Code: "", Type: CodeNS}
 		}
 	}

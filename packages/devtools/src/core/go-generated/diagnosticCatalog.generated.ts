@@ -17,7 +17,7 @@ export interface DiagnosticEntry {
    *  downgrade an `error`. */
   readonly level: 'error' | 'runtimeError' | 'warning' | 'info';
   /** Which part of the compiler raises the code; an extension's own family arrives as any other string. */
-  readonly family: 'purefn' | 'marker' | 'runtype' | 'mionroute' | 'drizzle' | (string & {});
+  readonly family: 'purefn' | 'marker' | 'runtype' | 'mionroute' | 'drizzle' | 'static' | (string & {});
   /** Marks unfinished content: a warning by level, and the bit a completeness gate promotes. */
   readonly completeness?: boolean;
 }
@@ -104,42 +104,6 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     level: 'warning',
     family: 'runtype',
     slots: ['property'],
-  },
-  'data-static-class-instance': {
-    headline: '`{path}` is the class `{name}`: a static build takes data as interfaces or object types, not class instances.',
-    level: 'error',
-    family: 'runtype',
-    slots: ['path', 'name'],
-  },
-  'data-static-mixed-keys': {
-    headline: '`{path}` has named keys and an index signature: a static build cannot list its other keys from the type.',
-    level: 'error',
-    family: 'runtype',
-    slots: ['path'],
-  },
-  'data-static-no-wire': {
-    headline: 'This type has no JSON form: a static build writes no JSON function for it, even when its own error is silenced.',
-    level: 'error',
-    family: 'runtype',
-  },
-  'data-static-tuple-layout': {
-    headline: '`{path}` is a tuple with an optional or rest slot: a static build cannot hold it as a value.',
-    level: 'error',
-    family: 'runtype',
-    slots: ['path'],
-  },
-  'data-static-union-overlap': {
-    headline:
-      '`{path}` has union members no typed test tells apart: a static build cannot pick one without reading the value untyped.',
-    level: 'error',
-    family: 'runtype',
-    slots: ['path'],
-  },
-  'data-static-untyped': {
-    headline: '`{path}` is typed `any`, `unknown`, `object` or `{}`: a static build needs a real type here.',
-    level: 'error',
-    family: 'runtype',
-    slots: ['path'],
   },
   'drizzle-mixed-types': {
     headline:
@@ -333,22 +297,11 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['type'],
   },
-  'json-prepare-static-class-serializer': {
-    headline: 'This class serializer has a custom `serialize`, or a handler the build cannot read: a static build refuses it.',
-    level: 'error',
-    family: 'runtype',
-  },
   'json-prepare-static-dropped': {
     headline: "Static member `{member}` is silently not encoded: statics aren't part of instance data.",
     level: 'info',
     family: 'runtype',
     slots: ['member'],
-  },
-  'json-prepare-static-strategy': {
-    headline: 'The `{strategy}` JSON encoder changes this value in a way a static build cannot type: use the `clone` strategy.',
-    level: 'error',
-    family: 'runtype',
-    slots: ['strategy'],
   },
   'json-prepare-symbol-key-dropped': {
     headline: "Symbol-keyed property `{property}` is silently not encoded: symbol keys aren't JSON-representable.",
@@ -412,12 +365,6 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     level: 'info',
     family: 'runtype',
     slots: ['member'],
-  },
-  'json-restore-static-strategy': {
-    headline: 'The `{strategy}` JSON decoder changes this value in a way a static build cannot type: use the `clone` strategy.',
-    level: 'error',
-    family: 'runtype',
-    slots: ['strategy'],
   },
   'json-restore-symbol-key-dropped': {
     headline: "Symbol-keyed property `{property}` is silently not decoded: symbol keys aren't JSON-representable.",
@@ -510,35 +457,6 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'marker',
     slots: ['type'],
   },
-  'marker-static-circular-guard': {
-    headline: '`rejectCircularRefs` walks the value without its type: a static build refuses it.',
-    level: 'error',
-    family: 'marker',
-  },
-  'marker-static-entry-missing': {
-    headline: 'The function `{entry}` was not built: a static build has no run time fallback.',
-    level: 'error',
-    family: 'marker',
-    slots: ['entry'],
-  },
-  'marker-static-reflection': {
-    headline: '`getRunType` reads the reflection graph, which needs the run time cache: a static build refuses it.',
-    level: 'error',
-    family: 'marker',
-  },
-  'marker-static-type-not-printable': {
-    headline: 'The type at `{path}` cannot be written as a TypeScript type for the static build.',
-    level: 'error',
-    family: 'marker',
-    slots: ['path'],
-  },
-  'marker-static-wrapper-slot': {
-    headline:
-      '`{callee}` takes generated functions through a marker slot, and a static build fills none: call the `createX` factory directly.',
-    level: 'error',
-    family: 'marker',
-    slots: ['callee'],
-  },
   'marker-temporal-lib-missing': {
     headline:
       "Temporal type `{type}` resolved to `any`: the Temporal lib isn't in your tsconfig `lib`, so the generated validator would accept any value.",
@@ -598,12 +516,6 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     level: 'runtimeError',
     family: 'marker',
     slots: ['entry', 'function'],
-  },
-  'override-static-unsupported': {
-    headline: '`{override}` is not supported in a static build: remove the override, or build without emitMode static.',
-    level: 'error',
-    family: 'marker',
-    slots: ['override'],
   },
   'override-validate-affects-json': {
     headline: 'Overriding `validate` for this type also changes how JSON decoders narrow unions containing it.',
@@ -680,12 +592,6 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     level: 'runtimeError',
     family: 'purefn',
     slots: ['name'],
-  },
-  'purefn-static-untyped': {
-    headline: 'Pure function `{name}` is not fully typed: {reason}.',
-    level: 'error',
-    family: 'purefn',
-    slots: ['name', 'reason'],
   },
   'purefn-uses-await': {
     headline: '`async`/`await` is not allowed inside a pure-fn factory body.',
@@ -943,6 +849,112 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'mionroute',
     slots: ['handler'],
   },
+  'static-data-class-instance': {
+    headline: '`{path}` is the class `{name}`: type it as an interface or object type for a static build.',
+    level: 'error',
+    family: 'static',
+    slots: ['path', 'name'],
+  },
+  'static-data-mixed-keys': {
+    headline:
+      '`{path}` has named keys and an index signature: move the open keys to their own `Record` member for a static build.',
+    level: 'error',
+    family: 'static',
+    slots: ['path'],
+  },
+  'static-data-no-wire': {
+    headline: 'This type has no JSON form: type the call with data only, or drop the JSON call, for a static build.',
+    level: 'error',
+    family: 'static',
+  },
+  'static-data-tuple-layout': {
+    headline: '`{path}` is a tuple with an optional or rest slot: use fixed slots or an object type for a static build.',
+    level: 'error',
+    family: 'static',
+    slots: ['path'],
+  },
+  'static-data-union-overlap': {
+    headline:
+      '`{path}` has union members no typed test tells apart: give each object a literal tag key, or merge the arrays, for a static build.',
+    level: 'error',
+    family: 'static',
+    slots: ['path'],
+  },
+  'static-data-untyped': {
+    headline: '`{path}` is typed `any`, `unknown`, `object` or `{}`: write its real type out, a static build needs one.',
+    level: 'error',
+    family: 'static',
+    slots: ['path'],
+  },
+  'static-json-prepare-class-serializer': {
+    headline:
+      'This class serializer has a custom `serialize`, or a handler the build cannot read: keep only an inline `deserialize` for a static build.',
+    level: 'error',
+    family: 'static',
+  },
+  'static-json-prepare-strategy': {
+    headline: 'The `{strategy}` JSON encoder changes this value in a way a static build cannot type: use the `clone` strategy.',
+    level: 'error',
+    family: 'static',
+    slots: ['strategy'],
+  },
+  'static-json-restore-strategy': {
+    headline: 'The `{strategy}` JSON decoder changes this value in a way a static build cannot type: use the `clone` strategy.',
+    level: 'error',
+    family: 'static',
+    slots: ['strategy'],
+  },
+  'static-marker-circular-guard': {
+    headline: '`rejectCircularRefs` walks the value without its type: drop the option for a static build.',
+    level: 'error',
+    family: 'static',
+  },
+  'static-marker-entry-missing': {
+    headline:
+      'The function `{entry}` was not built: fix the error that dropped it, since a static build has no run time fallback.',
+    level: 'error',
+    family: 'static',
+    slots: ['entry'],
+  },
+  'static-marker-reflection': {
+    headline:
+      '`getRunType` reads the reflection graph, which needs the run time cache: use `getRunTypeId` or a `createX` factory for a static build.',
+    level: 'error',
+    family: 'static',
+  },
+  'static-marker-type-not-printable': {
+    headline:
+      'The type at `{path}` cannot be written out as TypeScript: name it with an interface or type alias for a static build.',
+    level: 'error',
+    family: 'static',
+    slots: ['path'],
+  },
+  'static-marker-wrapper-slot': {
+    headline:
+      '`{callee}` takes generated functions through a marker slot, and a static build fills none: call the `createX` factory directly.',
+    level: 'error',
+    family: 'static',
+    slots: ['callee'],
+  },
+  'static-override-unsupported': {
+    headline: '`{override}` is not supported in a static build: remove the override, or build without emitMode static.',
+    level: 'error',
+    family: 'static',
+    slots: ['override'],
+  },
+  'static-purefn-untyped': {
+    headline: 'Pure function `{name}` is not fully typed: {reason}. Type every parameter and the return for a static build.',
+    level: 'error',
+    family: 'static',
+    slots: ['name', 'reason'],
+  },
+  'static-unknown-keys-strict': {
+    headline:
+      '`checkUnknowns` lists the undeclared keys of `{path}`: drop the option for a static build, which cannot read those from a typed object.',
+    level: 'error',
+    family: 'static',
+    slots: ['path'],
+  },
   'unknown-keys-function-shared': {
     headline: 'The function in {target} cannot be copied: the copy shares it with the input.',
     level: 'warning',
@@ -987,12 +999,6 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     level: 'info',
     family: 'runtype',
     slots: ['member'],
-  },
-  'unknown-keys-static-strict': {
-    headline: '`checkUnknowns` lists the undeclared keys of `{path}`: a static build cannot read those from a typed object.',
-    level: 'error',
-    family: 'runtype',
-    slots: ['path'],
   },
   'unknown-keys-symbol-key': {
     headline:

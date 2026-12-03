@@ -42,10 +42,10 @@ const (
 
 // noWireCodes is the diagnostic a static build reports for each reason.
 var noWireCodes = map[NoWireReason]string{
-	NoWireNotData:  diagnostics.CodeDataStaticNoWire,
-	NoWireOverride: diagnostics.CodeOverrideStaticUnsupported,
-	NoWireUntyped:  diagnostics.CodeDataStaticUntyped,
-	NoWireOverlap:  diagnostics.CodeDataStaticUnionOverlap,
+	NoWireNotData:  diagnostics.CodeStaticDataNoWire,
+	NoWireOverride: diagnostics.CodeStaticOverrideUnsupported,
+	NoWireUntyped:  diagnostics.CodeStaticDataUntyped,
+	NoWireOverlap:  diagnostics.CodeStaticDataUnionOverlap,
 }
 
 // Code is the diagnostic a static build reports when a node has no wire for this reason.

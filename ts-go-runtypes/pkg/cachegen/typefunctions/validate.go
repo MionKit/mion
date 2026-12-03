@@ -706,7 +706,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 		objectExclusions = staticObjectExclusions(arms, v, ctx)
 		var ok bool
 		if narrows, ok = staticObjectArmNarrows(arms, v, ctx); !ok || !staticArmDataTestsDistinct(arms, v, ctx) {
-			ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(v))
+			ctx.EmitDiagnostic(diagnostics.CodeStaticDataUnionOverlap, staticPath(v))
 			return RTCode{Code: "", Type: CodeNS}
 		}
 	}

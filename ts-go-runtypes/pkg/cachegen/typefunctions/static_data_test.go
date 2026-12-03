@@ -31,7 +31,7 @@ func listsUnknown(kind reflection.ReflectionKind) func() []*reflection.RunType {
 	}
 }
 
-const untypedAt = diagnostics.CodeDataStaticUntyped + " "
+const untypedAt = diagnostics.CodeStaticDataUntyped + " "
 
 var staticDataRows = map[reflection.ReflectionKind]staticDataRow{
 	// Refused: no typed shape.
@@ -40,7 +40,7 @@ var staticDataRows = map[reflection.ReflectionKind]staticDataRow{
 	reflection.KindObject:  {bareRoot(reflection.KindObject), []string{untypedAt + "(root)"}},
 	reflection.KindClass: {func() []*reflection.RunType {
 		return []*reflection.RunType{{ID: "root", Kind: reflection.KindClass, TypeName: "User"}}
-	}, []string{diagnostics.CodeDataStaticClassInstance + " (root)"}},
+	}, []string{diagnostics.CodeStaticDataClassInstance + " (root)"}},
 	// Walked: the walk reaches what the kind holds.
 	reflection.KindArray: {holdsUnknown(reflection.KindArray), []string{untypedAt + "[]"}},
 	reflection.KindUnion: {listsUnknown(reflection.KindUnion), []string{untypedAt + "(root)"}},

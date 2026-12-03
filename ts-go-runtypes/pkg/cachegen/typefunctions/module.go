@@ -550,9 +550,9 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	innerFn, shapeNoop, isUnsupported := walker.Compile()
 	if walker.Static && circularSkeleton != nil {
 		// The cycle walker reads the value by a baked path with no type: no static form.
-		walker.EmitDiagnostic(diagnostics.CodeMarkerStaticCircularGuard)
-		argsText := renderStaticThrowEntry(walker, "["+diagnostics.CodeMarkerStaticCircularGuard+"] "+innerName+" has no static form")
-		return entryRender{argsText: argsText, throws: &diskcache.CachedDiagnostic{Code: diagnostics.CodeMarkerStaticCircularGuard}, findings: walker.findings}
+		walker.EmitDiagnostic(diagnostics.CodeStaticMarkerCircularGuard)
+		argsText := renderStaticThrowEntry(walker, "["+diagnostics.CodeStaticMarkerCircularGuard+"] "+innerName+" has no static form")
+		return entryRender{argsText: argsText, throws: &diskcache.CachedDiagnostic{Code: diagnostics.CodeStaticMarkerCircularGuard}, findings: walker.findings}
 	}
 	if isUnsupported {
 		// Report the alwaysThrow's code at build time too, so the user sees the cause before runtime.

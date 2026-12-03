@@ -68,7 +68,7 @@ func classifyStaticSite(site protocol.Site, slots int) staticSiteKind {
 		return staticRouteSlot
 	}
 	if runTypes && strings.HasPrefix(call.Callee, "override") {
-		// overrideX: its own override-static-unsupported stops the build.
+		// overrideX: its own static-override-unsupported stops the build.
 		return staticSkip
 	}
 	if runTypes && siteFamilyTag(site, site.FnId) == "csr" {
@@ -113,14 +113,14 @@ func (sess *Session) staticSiteDiagnostics(sites []protocol.Site) []diagnostics.
 		seen[key] = true
 		where := sess.staticCallSite(site)
 		if kind == staticReflection {
-			diags = append(diags, diagnostics.New(diagnostics.CodeMarkerStaticReflection, where))
+			diags = append(diags, diagnostics.New(diagnostics.CodeStaticMarkerReflection, where))
 			continue
 		}
 		callee := site.Call.Callee
 		if callee == "" {
 			callee = site.Call.Local
 		}
-		diags = append(diags, diagnostics.New(diagnostics.CodeMarkerStaticWrapperSlot, where, callee))
+		diags = append(diags, diagnostics.New(diagnostics.CodeStaticMarkerWrapperSlot, where, callee))
 	}
 	return diags
 }

@@ -252,11 +252,11 @@ describe('typed-emit lane rules', () => {
     it('SE9 fires on a marked type that builds and an unmarked one that is refused', () => {
       expect(staticMarkViolation([], [])).toBeNull();
       expect(
-        staticMarkViolation(['classInstance', 'overlap'], ['data-static-class-instance', 'data-static-union-overlap'])
+        staticMarkViolation(['classInstance', 'overlap'], ['static-data-class-instance', 'static-data-union-overlap'])
       ).toBeNull();
       expect(staticMarkViolation(['untyped'], [])).toMatch(/marked untyped, but the static build reports \[\]/);
-      expect(staticMarkViolation([], ['data-static-union-overlap'])).toMatch(/unmarked/);
-      expect(staticMarkViolation(['tupleLayout'], ['data-static-tuple-layout', 'internal-error'])).toMatch(
+      expect(staticMarkViolation([], ['static-data-union-overlap'])).toMatch(/unmarked/);
+      expect(staticMarkViolation(['tupleLayout'], ['static-data-tuple-layout', 'internal-error'])).toMatch(
         /also reports internal-error/
       );
     });

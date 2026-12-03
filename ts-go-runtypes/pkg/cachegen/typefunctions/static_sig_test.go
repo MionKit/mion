@@ -50,12 +50,12 @@ func TestStaticSignature_EveryFamilyHasARow(t *testing.T) {
 
 // staticRefusalCodes are the codes of the static build's refusal tables, types and features.
 var staticRefusalCodes = []string{
-	diagnostics.CodeDataStaticUntyped, diagnostics.CodeDataStaticTupleLayout, diagnostics.CodeDataStaticUnionOverlap,
-	diagnostics.CodeDataStaticClassInstance, diagnostics.CodeDataStaticNoWire, diagnostics.CodeMarkerStaticTypeNotPrintable,
-	diagnostics.CodeJsonPrepareStaticStrategy, diagnostics.CodeJsonRestoreStaticStrategy,
-	diagnostics.CodeJsonPrepareStaticClassSerializer, diagnostics.CodeUnknownKeysStaticStrict,
-	diagnostics.CodeMarkerStaticCircularGuard, diagnostics.CodePurefnStaticUntyped, diagnostics.CodeOverrideStaticUnsupported,
-	diagnostics.CodeMarkerStaticWrapperSlot, diagnostics.CodeMarkerStaticReflection, diagnostics.CodeMarkerStaticEntryMissing,
+	diagnostics.CodeStaticDataUntyped, diagnostics.CodeStaticDataTupleLayout, diagnostics.CodeStaticDataUnionOverlap,
+	diagnostics.CodeStaticDataClassInstance, diagnostics.CodeStaticDataNoWire, diagnostics.CodeStaticMarkerTypeNotPrintable,
+	diagnostics.CodeStaticJsonPrepareStrategy, diagnostics.CodeStaticJsonRestoreStrategy,
+	diagnostics.CodeStaticJsonPrepareClassSerializer, diagnostics.CodeStaticUnknownKeysStrict,
+	diagnostics.CodeStaticMarkerCircularGuard, diagnostics.CodeStaticPurefnUntyped, diagnostics.CodeStaticOverrideUnsupported,
+	diagnostics.CodeStaticMarkerWrapperSlot, diagnostics.CodeStaticMarkerReflection, diagnostics.CodeStaticMarkerEntryMissing,
 }
 
 // TestStaticRefusals_EveryReasonHasACode: every reason the wire printer gives for "no wire", and every code of the
