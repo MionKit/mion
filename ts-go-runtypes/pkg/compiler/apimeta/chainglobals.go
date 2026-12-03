@@ -4,6 +4,7 @@ import (
 	"context"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
@@ -116,6 +117,27 @@ func ModuleOrder(typeChecker *checker.Checker, root *ast.SourceFile, verbatim bo
 // staticImports lists the program modules a module's import and re-export statements evaluate, in order.
 func staticImports(typeChecker *checker.Checker, sourceFile *ast.SourceFile, verbatim bool) []*ast.SourceFile {
 	var out []*ast.SourceFile
+	for _, kept := range keptImports(typeChecker, sourceFile, verbatim) {
+		if !opaque(kept.module) {
+			out = append(out, kept.module)
+		}
+	}
+	return out
+}
+
+// keptImport is one module an import or re-export statement the emitted JS keeps evaluates.
+type keptImport struct {
+	specifier *ast.Node
+	module    *ast.SourceFile
+}
+
+// opaque: the build reads no statement of the module, a `.d.ts` or a file under node_modules.
+func opaque(sourceFile *ast.SourceFile) bool {
+	return sourceFile.IsDeclarationFile || strings.Contains(sourceFile.FileName(), "/node_modules/")
+}
+
+func keptImports(typeChecker *checker.Checker, sourceFile *ast.SourceFile, verbatim bool) []keptImport {
+	var out []keptImport
 	resolver := typeChecker.GetEmitResolver()
 	if !verbatim {
 		// the checker marks an import used only while it checks the file; a checked file returns at once
@@ -146,13 +168,50 @@ func staticImports(typeChecker *checker.Checker, sourceFile *ast.SourceFile, ver
 		}
 		for _, declaration := range symbol.Declarations {
 			if declaration.Kind == ast.KindSourceFile {
-				if imported := declaration.AsSourceFile(); !imported.IsDeclarationFile {
-					out = append(out, imported)
-				}
+				out = append(out, keptImport{specifier: specifier, module: declaration.AsSourceFile()})
 			}
 		}
 	}
 	return out
+}
+
+// OpaqueImport is an import of a module the build cannot scan for start and end calls.
+type OpaqueImport struct {
+	SourceFile *ast.SourceFile
+	Specifier  *ast.Node
+}
+
+// OpaqueRouterImports lists the imports, from the given modules, of an opaque module that itself imports
+// `@mionjs/router`: its code may add start or end middlewares the build never sees. mion's own packages add none.
+func OpaqueRouterImports(typeChecker *checker.Checker, order []*ast.SourceFile, verbatim bool) []OpaqueImport {
+	var out []OpaqueImport
+	for _, sourceFile := range order {
+		for _, kept := range keptImports(typeChecker, sourceFile, verbatim) {
+			if opaque(kept.module) && !strings.HasPrefix(kept.specifier.Text(), "@mionjs/") && importsRouter(kept.module) {
+				out = append(out, OpaqueImport{SourceFile: sourceFile, Specifier: kept.specifier})
+			}
+		}
+	}
+	return out
+}
+
+// importsRouter: a statement of the module imports or re-exports from `@mionjs/router` or one of its subpaths.
+func importsRouter(sourceFile *ast.SourceFile) bool {
+	for _, statement := range sourceFile.Statements.Nodes {
+		var specifier *ast.Node
+		switch statement.Kind {
+		case ast.KindImportDeclaration:
+			specifier = statement.AsImportDeclaration().ModuleSpecifier
+		case ast.KindExportDeclaration:
+			specifier = statement.AsExportDeclaration().ModuleSpecifier
+		}
+		if specifier != nil && specifier.Kind == ast.KindStringLiteral {
+			if text := specifier.Text(); text == RouterModule || strings.HasPrefix(text, RouterModule+"/") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // importKept mirrors TypeScript's import elision: the import stays when one binding is used as a value.

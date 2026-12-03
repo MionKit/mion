@@ -303,3 +303,33 @@ export const api = start({r: {type: 1 as const, handler: (ctx: CallContext<{a: 1
 		t.Errorf("chain.json must list r")
 	}
 }
+
+func TestChainGen_APackageReadOnlyAsTypesThatImportsTheRouterLeavesTheListsUnproven(t *testing.T) {
+	const routes = "mion.initRoutes({r: {type: 1 as const, handler: (ctx: CallContext<{a: 1}>): number => 1}});\n"
+	cases := []struct {
+		name     string
+		plugin   string
+		use      string
+		unproven bool
+	}{
+		{"imports the router, used as a value", "import type {CallContext} from '@mionjs/router';\nexport declare function plug(ctx?: CallContext): void;\n", "import {plug} from './plugin';\nplug();\n", true},
+		{"imports the router, used only as a type", "import type {CallContext} from '@mionjs/router';\nexport declare function plug(ctx?: CallContext): void;\n", "import {plug} from './plugin';\ntype P = typeof plug;\n", false},
+		{"no router import", "export declare function plug(): void;\n", "import {plug} from './plugin';\nplug();\n", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			file, diags := generateChain(t, map[string]string{
+				"router.d.ts": testfixtures.RouterChainDTS,
+				"plugin.d.ts": tc.plugin,
+				"server.ts":   chainHead + tc.use + routes,
+			})
+			router := file.Routers[0]
+			flagged := slices.ContainsFunc(diags, func(diag diagnostics.Diagnostic) bool {
+				return diag.Code == diagnostics.CodeChainGlobalMiddlewaresUnproven && slices.Contains(diag.Args, "./plugin")
+			})
+			if flagged != tc.unproven || router.Complete == tc.unproven {
+				t.Errorf("flagged %v complete %v, want unproven %v: %+v", flagged, router.Complete, tc.unproven, diags)
+			}
+		})
+	}
+}

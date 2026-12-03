@@ -188,6 +188,7 @@ type chainBuild struct {
 	globals     []*apimeta.GlobalCall
 	closures    [][]*ast.SourceFile
 	imports     apimeta.ModuleImports
+	verbatim    bool
 	baseDir     string
 }
 
@@ -234,6 +235,7 @@ func (sess *Session) buildChainFile() (*ChainFile, []diagnostics.Diagnostic) {
 	if options := sess.Program.TS.Options(); options != nil {
 		verbatim = options.VerbatimModuleSyntax.IsTrue()
 	}
+	build.verbatim = verbatim
 	build.imports = apimeta.ProgramImports(sess.checker, programFiles, verbatim)
 	for index := range inits {
 		inits[index].order = apimeta.ModuleOrder(sess.checker, inits[index].sourceFile, verbatim)
@@ -320,6 +322,12 @@ func (router *routerBuild) assemble() {
 		router.listsUnproven = true
 		site := textpos.NodeSite(global.SourceFile.FileName(), global.SourceFile, global.Call)
 		router.unprovenAt(site, diagnostics.CodeChainGlobalMiddlewaresUnproven, global.Callee, global.Problem, global.Callee, global.Problem)
+	}
+	for _, opaque := range apimeta.OpaqueRouterImports(router.typeChecker, router.init.order, router.verbatim) {
+		router.listsUnproven = true
+		site := textpos.NodeSite(opaque.SourceFile.FileName(), opaque.SourceFile, opaque.Specifier)
+		reason := "`" + opaque.Specifier.Text() + "` imports @mionjs/router from code the build does not read, so it may add start or end middlewares"
+		router.unprovenAt(site, diagnostics.CodeChainGlobalMiddlewaresUnproven, opaque.Specifier.Text(), reason, opaque.Specifier.Text(), reason)
 	}
 	start, end := apimeta.Replay(apimeta.GlobalList{{Key: deserializeRequestId}}, apimeta.GlobalList{{Key: serializeResponseId}}, placed.Calls)
 	router.addInternalMembers()
