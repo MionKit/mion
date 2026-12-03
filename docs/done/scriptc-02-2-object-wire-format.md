@@ -1,8 +1,9 @@
 ---
 type: feature
 spec: guidelines
-status: blocked
+status: done
 created: 2026-12-03
+updated: 2026-12-03
 ---
 
 # 2.2: In static builds, send handler params and union envelopes as JSON objects, not tuples
@@ -34,7 +35,7 @@ routes.users.getById('USER-123')
 
 // wire, normal builds (unchanged):  ["USER-123"]
 // wire, static builds:               {"0": "USER-123"}   // an absent optional param is an absent key
-// envelope, normal: [2, "x"]   static: {"i": 2, "v": "x"}  // exact key names: implementer's choice
+// envelope, normal: [2, "x"]   static: {"i": "2", "v": "x"}
 ```
 
 ## Direction
@@ -81,3 +82,25 @@ this change touched, review its report against the code, and commit it as its ow
 - `pnpm test`, `pnpm run lint` green.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source
   file, each committed on its own.
+
+## What shipped (plan approved 2026-12-03)
+
+- Static emit only for the wire types and functions:
+  - Every route params root: `W_` / `WP_` / `TP_<id>` are objects keyed by position (`{'0': A; '1'?: B; '2'?: C[]}`).
+    An absent optional is an absent key, the rest is one array member, optional on the wire. No params is
+    `{[key: string]: never}`. A key past the last param is ignored in every build: the typed parse never reads it.
+    Error paths stay `[i]`, rest item `[fixed + j]`.
+  - Removed: the fixed length tuple `TP_`, the union of fixed length tuples parse form, the widened view
+    restore and the `fixedForm` flag of `static-sites.json`.
+  - Union envelopes: `{i: '<index>', v: <payload>}`. The index is a string: scriptc 0.4.17's fast parser takes a
+    string literal discriminant, never a number one. The parse form is one arm per index, or `{i: string; v: M}`
+    when merged. Static builds never send a sub-wrapped key.
+- Every build reads both forms: the dynamic router turns a params object into the params list on the existing
+  non-array branch, and the generated union decoders read `{i, v}` on the branch a tuple never reaches. So the
+  normal decoders' code changed, their tuple path did not. Normal builds still send tuples.
+- Spec 04 (static router): the body parser picks the object form (fast path) or a tuple fallback by the first
+  byte of the params value, never by a failed parse. The tuple fallback set is generated only for params roots
+  and the envelopes inside them, apart from the fast path, and its slow scriptc route is expected.
+- Specs 04, 05, 06, 09 and the general plan follow the object form. Docs: JSON round trip page, Static Output on
+  the Wire section.
+- The opt-in scriptc test checks with gdb that every valid body takes the fast parse.

@@ -72,6 +72,10 @@ is static. The response body is a typed record per route.
   parsed as `unknown[]`. See blockers 1 and 3 for the typed forms.
 - A union written with exact literal indexes (`[0, number] | [1, string[]]`) is never a parse target: scriptc
   drops the literal, accepts a wrong pair, and the later narrowing aborts the process.
+- Two parse routes. The fast typed parse reads straight into the layout and takes records, optional members and
+  unions told apart by a string literal. A tuple, or a union told apart by a number literal, always takes the
+  slow untyped route plus a checked conversion (measured with `--emit llvm`, counting `scr_json_parse_schema`
+  calls). So a static build sends route params and union envelopes as objects (blocker 3).
 - Under Node the same line checks nothing. So under Node the validators give the answer, as today.
 
 ### Error classes
@@ -125,24 +129,26 @@ scriptc refuses three things there:
 - storing functions with different signatures in one `(ctx, ...args: any[]) => any` slot.
 
 **Decision:** generate a calling file. One function per chain member that gets the context and the parsed params
-and calls the handler with the exact argument list the build knows. Params with an optional or rest item are
-decoded into a **fixed params form** `TP_<id>`: every slot is present, a missing optional is `undefined`, the rest
-is one array at the end.
+and calls the handler with the exact argument list the build knows. Every route's params are decoded into the
+**params form** `TP_<id>`: an object keyed by position, over the data types. A missing optional is a left out
+key, read as `undefined`; the rest is one array member, `[]` when the wire left it out. TypeScript reads key
+`'0'` through `p[0]`, so the call stays positional.
 
 | Handler params | Params type | Generated call |
 | --- | --- | --- |
-| none declared | `T_<id>` (`[]`) | `h()` |
-| context only | `T_<id>` (`[]`) | `h(ctx)` |
-| fixed: `(ctx, a: number, b: number)` | `T_<id>` | `h(ctx, p[0], p[1])` |
-| trailing optional: `(ctx, a: string, b?: number)` | `TP_<id>` = `[string, number \| undefined]` | `h(ctx, p[0], p[1])` |
-| rest: `(ctx, n: number, ...names: string[])` | `TP_<id>` = `[number, string[]]` | `h(ctx, p[0], ...p[1])` |
-| optional then rest: `(ctx, o: Order, note?: string, ...tags: string[])` | `TP_<id>` = `[Order, string \| undefined, string[]]` | `h(ctx, p[0], p[1], ...p[2])` |
+| none declared | `TP_<id>` (`{}`) | `h()` |
+| context only | `TP_<id>` (`{}`) | `h(ctx)` |
+| fixed: `(ctx, a: number, b: number)` | `TP_<id>` = `{'0': number; '1': number}` | `h(ctx, p[0], p[1])` |
+| trailing optional: `(ctx, a: string, b?: number)` | `TP_<id>` = `{'0': string; '1'?: number}` | `h(ctx, p[0], p[1])` |
+| rest: `(ctx, n: number, ...names: string[])` | `TP_<id>` = `{'0': number; '1': string[]}` | `h(ctx, p[0], ...p[1])` |
+| optional then rest: `(ctx, o: Order, note?: string, ...tags: string[])` | `TP_<id>` = `{'0': Order; '1'?: string; '2': string[]}` | `h(ctx, p[0], p[1], ...p[2])` |
 
 No `slice`, no cast of a param, no `unknown[]`.
 
-Built by spec 2: the static emit writes `TP_<id>` and its fixed form restore and prepare. Nothing is parsed as
-`unknown[]`, and a tuple with an optional or rest slot anywhere but a route's own params is refused
-(`static-data-tuple-layout`).
+Built by spec 2: the static emit writes `TP_<id>` (in `t/<id>.ts`, beside the user's tuple `T_<id>`) for every
+params root, and every function of a params id takes or returns it. Error paths stay positional: slot `i`
+reports `[i]`, rest item `j` reports `[fixed + j]`. Nothing is parsed as `unknown[]`, and a tuple with an
+optional or rest slot anywhere but a route's own params is refused (`static-data-tuple-layout`).
 
 **How the generated file reaches the handlers** (was the open design point, now proven under scriptc): the
 generated file exports a function typed against the routes object, and the build appends three lines to the
@@ -186,28 +192,42 @@ ONE plain typed function `__rt_<fnHash>_<typeId>`. Direct imports, no tuples, no
 
 **Result (spec 2, scriptc 0.4.17):** built. Each case of `static-emit-scriptc.test.ts` (objects, tagged and
 primitive unions, Map or Set, a recursive tree) passes `scriptc coverage --tier static-only` with no statement in
-the dynamic tier, and its native run answers like Node. Typed inputs only: there is no `unknown` form of any
-function, since one is a runtime-typed read (dynamic tier, 23 times slower). Strategies refused: `mutate` and
-`compact` (a member changes type in place, or the wire has no printed type), `checkUnknowns` and
-`rejectCircularRefs` (they read a value without its type), overrides, and loose types. The full list is in the
-configuration page, "Static Output".
+the dynamic tier, its native run answers like Node, and a valid document or route params body takes the fast
+typed parse only (gdb breakpoints on `scr_json_parse` and `scr_json_parse_schema`). Typed inputs only: there is
+no `unknown` form of any function, since one is a runtime-typed read (dynamic tier, 23 times slower).
+Strategies refused: `mutate` and `compact` (a member changes type in place, or the wire has no printed type),
+`checkUnknowns` and `rejectCircularRefs` (they read a value without its type), overrides, and loose types. The
+full list is in the configuration page, "Static Output".
 
 ### 3. Wire types
 
-The JSON on the wire is not `T`: Dates, bigint and URL are strings, Map and Set are arrays, optional tuple slots
-are `null`, and a union can travel in an envelope `[index, value]`. The index is not the written order: it is the
-checker's member order after one reorder, and object literal members share one `[-1, merged]` arm.
+The JSON on the wire is not `T`: Dates, bigint and URL are strings, Map and Set are arrays, and a union can travel
+in an envelope. In a static build route params travel as an object keyed by position (`{"0": …, "2": […]}`) and
+an envelope as `{"i": "<index>", "v": value}`, the index a JSON string: scriptc's fast typed parse takes neither a
+tuple nor a number literal discriminant. Normal builds keep tuples (`[index, value]`, optional tuple slots
+`null`). The index is not the written order: it is the checker's member order after one reorder, and object
+literal members share one `{i: '-1', v: merged}` arm.
 
 **Decision:** the resolver prints the wire of every type, read from the same code the encoders use. Module
 `<genDir>/types/w/<id>.ts` exports two types:
 
 - `W_<id>`: the exact wire type. Right for TypeScript and for the stringify side.
 - `WP_<id>`: the **parse form**, the only safe `JSON.parse` target. It is fully typed, never `unknown`:
-  - an enveloped union is `[number, <its payloads merged into one type>]`, and the decoder narrows the payload
-    with `typeof`, `Array.isArray`, a tag or `in`. It never casts a payload to an arm;
-  - a tuple with optional slots is a union of fixed length tuples, an absent slot is `null`;
-  - a tuple with a rest slot is one array of the merged item types;
+  - an enveloped union is split per index like `W_` (`{i: '0'; v: string} | {i: '-1'; v: {…}}`), or
+    `{i: string; v: <its payloads merged into one type>}` when merged. The decoder reads `a.i === '2'`, then
+    `a.v`, and narrows a merged payload with `typeof`, `Array.isArray`, a tag or `in`. It never casts a payload
+    to an arm;
+  - route params are an object keyed by position, `{'0': A; '1'?: B; '2'?: C[]}`, for `W_` too: an absent
+    optional is a left out key (no `null`), the rest is ONE optional array member, no params is
+    `{[key: string]: never}`;
   - a type with no fully typed parse form has no `WP_`, and a static build refuses it.
+
+Both forms are read in every build: the dynamic router turns a params object keyed by position into the params
+list (`packages/rpc-router/src/lib/paramsObject.ts`), and the generated union decoders read `{i, v}` after the
+array test. Responses follow the server's build. The generated static router (spec 4) picks its parse target by
+the first byte of each member's params value: `{` takes the object form, the fast path; `[` takes a tuple
+fallback set, generated apart and only for params roots and the envelopes inside them, whose slow scriptc route
+is expected.
 
 The printer never falls back to `unknown`: a type it cannot spell is a build error. A TypeScript mapped type is
 not used: it cannot follow the union rules.
@@ -286,7 +306,7 @@ Each is a build error with its own code. Nothing falls back to a dynamic path: t
 | A written `any`, `unknown`, `object` or `{}` in a params, return or headers type, at any depth | `static-data-untyped` |
 | A raw request, raw response, context or shared data type that is loose. For a raw middleware: a `request` or `response` parameter with no annotation, typed `any` / `unknown`, or typed with something that is not a class extending `RawHandle` | `static-rpc-loose-type` |
 | A tuple with an optional or rest slot as data (allowed only as the root of a route's params). Left out for now (user decision) | `static-data-tuple-layout` |
-| Two different object shapes in one parse payload (an enveloped union, a sub wrapped key, a rest params list) | `static-data-union-overlap` |
+| Two different object shapes in one parse payload (an enveloped union, a sub wrapped key) | `static-data-union-overlap` |
 | A type that is not data (no `w/` module) | its encoder's existing per-site error; a static build still refuses it when that error is silenced (code owned by the static emit work) |
 | A type the data printer cannot spell | `static-marker-type-not-printable` |
 | A user class as data (mion's own error classes excepted). Left out for now | `static-data-class-instance` |
@@ -320,10 +340,10 @@ Known differences from Node, accepted for now:
 
 - **A body with the wrong layout.** Natively the typed parse refuses it and the answer is error type
   `typed-parse-error` (status 422, `errorData.parseError` holds the parser's path). That covers a wrong primitive,
-  a missing or extra tuple slot, a member sent as `null` or as a non-array, a missing required member and a
-  missing required header. Node answers `validation-error` or `serialization-error` for the same body. A wrong
-  literal, format or range is a `validation-error` on both. One later, separate piece of work makes one parse
-  function with the same errors everywhere.
+  a missing required param key, a member sent as `null` or as neither an object nor an array, a missing required
+  member and a missing required header. Node answers `validation-error` or `serialization-error` for the same
+  body. A wrong literal, format or range is a `validation-error` on both. One later, separate piece of work makes
+  one parse function with the same errors everywhere.
 - `request.body` and `response.body` are empty in a static build. The answer text is `response.rawBody`, written
   by every adapter through `responseText(response)`.
 - Error classes natively: the stack of `originalError` is not copied, `isFatal` is an accessor, and error data
