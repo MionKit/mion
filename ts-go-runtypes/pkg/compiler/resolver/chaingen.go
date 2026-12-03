@@ -612,6 +612,10 @@ func (router *routerBuild) walkLevel(level *apimeta.ChainLevel, expression *ast.
 			if nestLevel == 0 && (slices.Contains(router.out.Start, key) || slices.Contains(router.out.End, key)) {
 				return "`" + id + "` is a reserved mion middleware name"
 			}
+			if entry.Member.OnDemand && values != nil && apimeta.IsFreshObject(router.typeChecker, values[key]) {
+				// a copy: the runtime marks the object markOnDemand saw, not this one
+				entry.Member.OnDemand = false
+			}
 			if entry.Member.OnDemand && (nestLevel != 0 || hasRouteOrGroupBefore(keys[:index], byKey)) {
 				return "`" + id + "` runs on demand and must sit at the root before any route or group"
 			}

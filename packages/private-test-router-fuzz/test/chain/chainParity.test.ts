@@ -257,6 +257,19 @@ mion.initRoutes({
     expect(row.members.mionSyncRoutes.onDemand).toBe(false);
   });
 
+  register('a spread copy of an on-demand middleware is not on demand, as at runtime', async () => {
+    const row = await expectParity({
+      name: 'onDemandCopy',
+      files: routes(`import {mionFetchMetadata} from '@mionjs/router/middlewares';
+const mion = createMionRouter();
+const copied = {...mionFetchMetadata};
+mion.initRoutes({inline: {...mionFetchMetadata}, copied, hello: mion.route((ctx): string => 'hi')});
+`),
+    });
+    expect(row.members.inline.onDemand).toBe(false);
+    expect(row.members.copied.onDemand).toBe(false);
+  });
+
   register('routes built with spreads, local and imported, keep JS order (finding 1)', async () => {
     const row = await expectParity({
       name: 'spreads',

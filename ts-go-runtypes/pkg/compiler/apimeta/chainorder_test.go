@@ -163,3 +163,46 @@ func TestReadOrder_RefusesWhatSourceCannotProve(t *testing.T) {
 		})
 	}
 }
+
+func TestIsFreshObject_FollowsConstsToALiteral(t *testing.T) {
+	overlay := setupOverlay(t, map[string]string{
+		"def.ts": "declare function mark<T>(def: T): T;\nexport const marked = mark({a: 1});\nexport const copy = {...marked};\n",
+		"a.ts": `import {marked, copy} from './def';
+const local = {...marked};
+const viaLocal = local;
+let changing = {...marked};
+const fromCall = marked;
+export const values = {
+  literal: {...marked},
+  wrapped: ({...marked} as typeof marked),
+  local,
+  viaLocal,
+  imported: copy,
+  changing,
+  fromCall,
+  marked,
+};
+`,
+	})
+	files := sourceFiles(overlay)
+	var literal *ast.Node
+	for _, statement := range files["a.ts"].Statements.Nodes {
+		if statement.Kind == ast.KindVariableStatement {
+			declaration := statement.AsVariableStatement().DeclarationList.AsVariableDeclarationList().Declarations.Nodes[0]
+			if declaration.Name().Text() == "values" {
+				literal = declaration.Initializer()
+			}
+		}
+	}
+	want := map[string]bool{"literal": true, "wrapped": true, "local": true, "viaLocal": true, "imported": true, "changing": false, "fromCall": false, "marked": false}
+	for _, property := range literal.AsObjectLiteralExpression().Properties.Nodes {
+		name := property.Name().Text()
+		value := property
+		if property.Kind == ast.KindPropertyAssignment {
+			value = property.AsPropertyAssignment().Initializer
+		}
+		if got := IsFreshObject(overlay.typeChecker, value); got != want[name] {
+			t.Errorf("%s: fresh %v, want %v", name, got, want[name])
+		}
+	}
+}
