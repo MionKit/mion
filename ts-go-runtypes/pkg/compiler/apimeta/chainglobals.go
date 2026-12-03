@@ -70,7 +70,7 @@ func ReadGlobalCall(typeChecker *checker.Checker, sourceFile *ast.SourceFile, ca
 		}
 		byKey[entry.Key] = entry.Member
 	}
-	if !sameKeys(order.Keys, byKey) {
+	if !SameKeys(order.Keys, byKey) {
 		global.Problem = "the keys read from source differ from the keys of its type"
 		return global
 	}
@@ -80,7 +80,8 @@ func ReadGlobalCall(typeChecker *checker.Checker, sourceFile *ast.SourceFile, ca
 	return global
 }
 
-func sameKeys[V any](keys []string, byKey map[string]V) bool {
+// SameKeys: keys, each once, are exactly the keys of byKey.
+func SameKeys[V any](keys []string, byKey map[string]V) bool {
 	if len(keys) != len(byKey) {
 		return false
 	}

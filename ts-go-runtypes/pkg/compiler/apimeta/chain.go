@@ -170,7 +170,7 @@ func WalkChain(typeChecker *checker.Checker, chainApiType *checker.Type) (*Chain
 	if checker.IsTypeAny(chainApiType) {
 		return nil, "the routes type is `any`"
 	}
-	walker := &chainWalker{tree: &treeWalker{typeChecker: typeChecker, tree: &Tree{ById: map[string]*Method{}, Checker: typeChecker}, chain: true}}
+	walker := &chainWalker{tree: &treeWalker{typeChecker: typeChecker, tree: &Tree{ById: map[string]*Method{}, Checker: typeChecker}}}
 	return walker.level(chainApiType, nil, 0)
 }
 
@@ -183,10 +183,10 @@ func (walker *chainWalker) checker() *checker.Checker { return walker.tree.typeC
 func (walker *chainWalker) level(levelType *checker.Type, pointer []string, nestLevel int) (*ChainLevel, string) {
 	typeChecker := walker.checker()
 	if flags := checker.Type_flags(levelType); flags&(checker.TypeFlagsAny|checker.TypeFlagsUnknown|checker.TypeFlagsTypeParameter) != 0 {
-		return nil, "`" + levelName(pointer) + "` is typed `" + typeChecker.TypeToString(levelType) + "`"
+		return nil, "`" + LevelName(pointer) + "` is typed `" + typeChecker.TypeToString(levelType) + "`"
 	}
 	if len(typeChecker.GetIndexInfosOfType(levelType)) > 0 {
-		return nil, "`" + levelName(pointer) + "` is a widened `Routes` type (" + typeChecker.TypeToString(levelType) + ")"
+		return nil, "`" + LevelName(pointer) + "` is a widened `Routes` type (" + typeChecker.TypeToString(levelType) + ")"
 	}
 	level := &ChainLevel{Pointer: pointer}
 	for _, property := range typeChecker.GetPropertiesOfType(levelType) {
@@ -203,8 +203,8 @@ func (walker *chainWalker) level(levelType *checker.Type, pointer []string, nest
 	return level, ""
 }
 
-// levelName is a level's pointer as an id, `*` for the root.
-func levelName(pointer []string) string {
+// LevelName is a level's pointer as an id, `*` for the root.
+func LevelName(pointer []string) string {
 	if len(pointer) == 0 {
 		return "*"
 	}
@@ -274,7 +274,7 @@ func (walker *chainWalker) isHandlerUnion(entryType *checker.Type) bool {
 }
 
 func (walker *chainWalker) visitTypedMember(entryType *checker.Type, id string, pointer []string, nestLevel int) (*ChainMember, string) {
-	method, problem := walker.tree.method(entryType, id, pointer, nestLevel)
+	method, problem := walker.tree.method(entryType, id, pointer, nestLevel, false)
 	if problem != "" {
 		return nil, problem
 	}
@@ -282,7 +282,7 @@ func (walker *chainWalker) visitTypedMember(entryType *checker.Type, id string, 
 }
 
 func (walker *chainWalker) visitRawMember(entryType *checker.Type, id string, pointer []string, nestLevel int) (*ChainMember, string) {
-	method, problem := walker.tree.method(entryType, id, pointer, nestLevel)
+	method, problem := walker.tree.method(entryType, id, pointer, nestLevel, true)
 	if problem != "" {
 		return nil, problem
 	}
