@@ -56,8 +56,9 @@ Load-bearing pipeline rules. Read before touching markers, rewrites, caches, val
   leaves that out too (no wire member, no reader; a Node build still sends it). Untyped errorData on any other
   error is refused (`static-data-untyped`). Reuse this "untyped slot = absent"
   rule for any other library generic slot. Pinned by `TestStaticEmit_ErrorData`.
-  Writes no tuple, no code string, no registry. Other modes and both wire modes stay untouched.
+  Writes no tuple, no code string, no registry. Other modes' encoders and both wire modes stay untouched.
   Its JSON: route params as an object keyed by position (`TP_<id>` / `W_<id>`), union envelopes as `{i: '<index>', v}`
-  (string index: scriptc's fast parser takes no tuple and no number discriminant). Every build's router and
-  generated decoders read both forms, the second one only off the tuple path. Pinned by `TestWireType_StaticObjectForms`.
+  (string index: scriptc's fast parser takes no tuple and no number discriminant), Map entries as `{k, v}`. Other
+  builds' router and generated decoders read both forms, the second one only off the tuple path. Pinned by
+  `TestWireType_StaticObjectForms`.
   Gate: the SE rules of the `typedemit` fuzz lane + `static-emit.test.ts` (+ `static-emit-scriptc.test.ts` opt in).

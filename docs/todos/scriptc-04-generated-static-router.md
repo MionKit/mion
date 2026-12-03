@@ -154,10 +154,8 @@ Every one of those is designed out below.
   build appends.
 - `gen/bodies.generated.ts`, `gen/calls.generated.ts`: the two generated files, written by hand as in steps 3
   and 4.
-- `gen/fns.ts`: stand-ins for the static function modules and the `t/` and `w/` modules, with params and
-  envelopes as tuples (a fixed length params tuple, a union of fixed length tuples, one merged array, a merged
-  `[number, …]` envelope). The object forms of the wire types above take their place; the measured findings
-  below do not depend on that.
+- `gen/fns.ts`: stand-ins for the static function modules and the `t/` and `w/` modules. The measured findings
+  below do not depend on the params form.
 - `src/main.ts`: 24 requests (valid, bare array body, wrong types, non-array params, `null` params, a missing
   member, broken JSON, a JSON number, a bare word, a short optional list, a `null` optional slot, a bad union
   index, a wrong rest item, a missing header, a thrown plain `Error`, a returned declared error, unknown path).
@@ -168,7 +166,7 @@ Every one of those is designed out below.
 | The words `any` / `unknown` in the two generated files and in the stand-in router | 0 (the only hit is the error type text `unknown-error`) |
 | `scriptc coverage src/main.ts --tier static-only --fail-on blockers` | exit 0. **457 of 457 statements static (100%), 0 blockers, no `in dynamic tier` line** |
 | `--explain-dynamic` | "0 functions already operate on dynamic values (0 statements)", 0 demotion requests |
-| Checked conversions | 26, all of two kinds: a typed `JSON.parse` target (exception E1) and two fixed casts of the prototype (a tuple length arm, the raw handle) |
+| Checked conversions | 26, all of two kinds: a typed `JSON.parse` target (exception E1) and the `RawHandle` cast |
 | Build and run | binary 962,192 bytes. 34 output lines, 26 equal to the Node run of the same files |
 | The 8 lines that differ | all are a wrong layout or a missing header: the binary answers `typed-parse-error`, Node answers `validation-error` or `serialization-error`. By decision 7 |
 | A secret-looking value at the faulty place (`"id":"s3cr3t-value"`) | not in the native answer: the parser names a path and two kinds |
@@ -876,8 +874,8 @@ Generator rules:
 
 | Handler params | Params type the functions use | Call |
 | --- | --- | --- |
-| none declared | `TP_` (`{}`) | `h()` |
-| context only | `TP_` (`{}`) | `h(ctx)` |
+| none declared | `TP_` (`{[key: string]: never}`) | `h()` |
+| context only | `TP_` (`{[key: string]: never}`) | `h(ctx)` |
 | fixed | `TP_`: one key per param | `h(ctx, p[0], p[1])` |
 | trailing optional, no rest | `TP_`: an optional key, absent is `undefined` | `h(ctx, p[0], p[1])` |
 | a rest param | `TP_`: fixed keys, then ONE array key, `[]` when absent | `h(ctx, p[0], ...p[1])`, `h(ctx, ...p[0])` |

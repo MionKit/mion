@@ -136,8 +136,8 @@ key, read as `undefined`; the rest is one array member, `[]` when the wire left 
 
 | Handler params | Params type | Generated call |
 | --- | --- | --- |
-| none declared | `TP_<id>` (`{}`) | `h()` |
-| context only | `TP_<id>` (`{}`) | `h(ctx)` |
+| none declared | `TP_<id>` (`{[key: string]: never}`) | `h()` |
+| context only | `TP_<id>` (`{[key: string]: never}`) | `h(ctx)` |
 | fixed: `(ctx, a: number, b: number)` | `TP_<id>` = `{'0': number; '1': number}` | `h(ctx, p[0], p[1])` |
 | trailing optional: `(ctx, a: string, b?: number)` | `TP_<id>` = `{'0': string; '1'?: number}` | `h(ctx, p[0], p[1])` |
 | rest: `(ctx, n: number, ...names: string[])` | `TP_<id>` = `{'0': number; '1': string[]}` | `h(ctx, p[0], ...p[1])` |

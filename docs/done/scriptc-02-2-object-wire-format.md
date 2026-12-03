@@ -95,12 +95,21 @@ this change touched, review its report against the code, and commit it as its ow
   - Union envelopes: `{i: '<index>', v: <payload>}`. The index is a string: scriptc 0.4.17's fast parser takes a
     string literal discriminant, never a number one. The parse form is one arm per index, or `{i: string; v: M}`
     when merged. Static builds never send a sub-wrapped key.
-- Every build reads both forms: the dynamic router turns a params object into the params list on the existing
-  non-array branch, and the generated union decoders read `{i, v}` on the branch a tuple never reaches. So the
-  normal decoders' code changed, their tuple path did not. Normal builds still send tuples.
+  - Map entries: `{k: key, v: value}` objects, not `[key, value]` pairs: a pair is a tuple, which takes scriptc's slow
+    parse. Two Maps' entries in one parse payload merge into one `{k; v}` shape.
+- Every non-static build reads both forms. The dynamic router turns a params object into the params list, in
+  dispatch (its non-array branch) and in batch mappings, both through one helper. The generated union decoders
+  read `{i, v}`, only an index text the encoder writes, on the branch a tuple never reaches; the Map decoder reads
+  `{k, v}` entries when the first entry is not a pair. So the normal
+  decoders' code changed, their tuple path did not. Normal builds still send tuples.
+- Not built here: a static server reading the tuple form. A static build's decoders read the object form only;
+  spec 04's tuple fallback owns the "static server + tuple" pairing of the Done when line.
+- The JSON Schema documents of a static build describe the `{i, v}` envelope.
+- The batch mapping cache key now holds the param position: two batches mapping one source into different
+  params of one target no longer share a handler.
 - Spec 04 (static router): the body parser picks the object form (fast path) or a tuple fallback by the first
   byte of the params value, never by a failed parse. The tuple fallback set is generated only for params roots
   and the envelopes inside them, apart from the fast path, and its slow scriptc route is expected.
 - Specs 04, 05, 06, 09 and the general plan follow the object form. Docs: JSON round trip page, Static Output on
   the Wire section.
-- The opt-in scriptc test checks with gdb that every valid body takes the fast parse.
+- The opt-in scriptc test checks with gdb, when gdb is installed, that every valid body takes the fast parse.
