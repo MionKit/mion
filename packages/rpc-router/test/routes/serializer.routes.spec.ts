@@ -10,7 +10,7 @@ import type {Mutable} from '@mionjs/core';
 import type {Routes} from '../../src/types/general.ts';
 import type {MionResponse, RawRequestBody} from '../../src/types/context.ts';
 import {HeadersSubset, RpcError, StatusCodes, isRpcError} from '@mionjs/core';
-import {createMionRouter, getRouterOptions, resetRouter} from '../../src/router.ts';
+import {createMionRouter, resetRouter} from '../../src/router.ts';
 import {createCallContext} from '../../src/callContext.ts';
 import {headersFromRecord} from '../../src/lib/headers.ts';
 import {deserializeRequestBody, serializeResponseBody} from '../../src/routes/serializer.routes.ts';
@@ -135,11 +135,10 @@ describe('serialize Response Body with the mutate encoder (json framing)', () =>
 
   it('should prepare response.body for platform adapter JSON.stringify for "updateUser" route', async () => {
     createMionRouter({}).initRoutes(mutateRoutes);
-    const opts = getRouterOptions();
     const context = getNewJsonContext('/users/updateUser', {});
     const response = context.response as Mutable<MionResponse>;
     response.body = {'users/updateUser': {name: 'John', age: 30, lastActivity}};
-    void serializeResponseBody(context, opts);
+    void serializeResponseBody(context);
     expect(response.body).toEqual({
       'users/updateUser': {name: 'John', age: 30, lastActivity},
     });
@@ -151,11 +150,10 @@ describe('serialize Response Body with the mutate encoder (json framing)', () =>
 
   it('should prepare response.body for platform adapter JSON.stringify for "sayHello" route', async () => {
     createMionRouter({}).initRoutes(mutateRoutes);
-    const opts = getRouterOptions();
     const context = getNewJsonContext('/sayHello', {});
     const response = context.response as Mutable<MionResponse>;
     response.body = {sayHello: 'Hello, Jack!'};
-    void serializeResponseBody(context, opts);
+    void serializeResponseBody(context);
     expect(response.body).toEqual({sayHello: 'Hello, Jack!'});
     const jsonString = JSON.stringify(response.body);
     expect(jsonString).toEqual('{"sayHello":"Hello, Jack!"}');
@@ -163,7 +161,6 @@ describe('serialize Response Body with the mutate encoder (json framing)', () =>
 
   it('should correctly prepare complex objects for platform adapter JSON.stringify', async () => {
     createMionRouter({}).initRoutes(mutateRoutes);
-    const opts = getRouterOptions();
     const context = getNewJsonContext('/users/updateUser', {});
     const response = context.response as Mutable<MionResponse>;
     response.body = {
@@ -174,7 +171,7 @@ describe('serialize Response Body with the mutate encoder (json framing)', () =>
         extra: {a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9, j: 10},
       },
     };
-    void serializeResponseBody(context, opts);
+    void serializeResponseBody(context);
     expect(response.body).toEqual({
       'users/updateUser': {
         name: 'John',
@@ -197,11 +194,10 @@ describe('serialize Response Body with the mutate encoder (json framing)', () =>
 
   it('should handle routes with void return (no return data)', async () => {
     createMionRouter({}).initRoutes(mutateRoutes);
-    const opts = getRouterOptions();
     const context = getNewJsonContext('/sayHello', {});
     const response = context.response as Mutable<MionResponse>;
     response.body = {auth: undefined, logs: undefined};
-    void serializeResponseBody(context, opts);
+    void serializeResponseBody(context);
     expect(response.body).toEqual({auth: undefined, logs: undefined});
   });
 });
@@ -219,11 +215,10 @@ describe('an error the route does not declare rides as native json, whatever the
 
   it('a compact route keeps it keyed and branded instead of encoding it positionally', () => {
     createMionRouter({}).initRoutes(compactRoutes);
-    const opts = getRouterOptions();
     const context = getNewJsonContext('/getUser', {});
     const response = context.response as Mutable<MionResponse>;
     response.body = {getUser: mappingError()};
-    void serializeResponseBody(context, opts);
+    void serializeResponseBody(context);
     const encoded = response.body.getUser;
     expect(Array.isArray(encoded)).toBe(false);
     expect(isRpcError(encoded)).toBe(true);
@@ -236,11 +231,10 @@ describe('an error the route does not declare rides as native json, whatever the
 
   it('a compact route keeps it keyed and branded instead of encoding it positionally', () => {
     createMionRouter({}).initRoutes(compactRoutes);
-    const opts = getRouterOptions();
     const context = getNewJsonContext('/getUser', {});
     const response = context.response as Mutable<MionResponse>;
     response.body = {getUser: mappingError()};
-    void serializeResponseBody(context, opts);
+    void serializeResponseBody(context);
     const encoded = response.body.getUser;
     expect(Array.isArray(encoded)).toBe(false);
     expect(isRpcError(encoded)).toBe(true);
@@ -258,7 +252,7 @@ describe('a route named like an Object.prototype member', () => {
   it('leaves no slot in the response when it never ran', () => {
     createMionRouter({}).initRoutes({valueOf: mion.route((ctx): string => 'hi')});
     const context = getNewJsonContext('/valueOf', {valueOf: []});
-    void serializeResponseBody(context, getRouterOptions());
+    void serializeResponseBody(context);
     expect(Object.hasOwn(context.response.body, 'valueOf')).toBe(false);
     expect(context.response.hasErrors).toBe(false);
   });
