@@ -123,6 +123,7 @@ function assertionsUnions() {
   // An optional key is left out when undefined, so its value stays raw.
   type _optionalKey = Expect<Equals<JSONShape<{a?: string}>, {a?: string}>>;
   type _optionalUnionKey = Expect<Equals<JSONShape<{a?: Date | string}>, {a?: [number, string]}>>;
+  type _allOptional = Expect<Equals<JSONShape<{at?: Date}>, {at?: string}>>;
   // Any JS-only member forces the all-or-nothing [index, value] envelope.
   type _dateUnion = Expect<Equals<JSONShape<Date | string>, [number, string]>>;
   type _dateNull = Expect<Equals<JSONShape<Date | null>, [number, string | null]>>;
@@ -139,6 +140,7 @@ function assertionsUnions() {
     _requiredUndef,
     _optionalKey,
     _optionalUnionKey,
+    _allOptional,
     _dateUnion,
     _dateNull,
     _bigintUnion,

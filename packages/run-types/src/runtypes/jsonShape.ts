@@ -130,8 +130,8 @@ type JSONShapeLadder<T, Depth extends number> =
             ? JSONShape<E, _JSONShapeDepth[Depth]>[] // structurally-branded array — element wire, brand gone
             : never // unreachable — gate guarantees an array
         : T extends object
-          ? object extends T
-            ? T // broad object / {} — keep
+          ? [keyof T] extends [never]
+            ? T // broad object / {} — keep (an all-optional object is not broad: it still maps)
             : {
                 // Symbol keys (all sentinels included) drop; `?` / `readonly` survive the map
                 [K in keyof T as K extends symbol
