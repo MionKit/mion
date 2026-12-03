@@ -701,7 +701,7 @@ By the user. Each is stated where the plan specifies the behaviour:
 
 Each has a recommended answer. The plan above follows the recommendation.
 
-1. **An override in emit mode `ts`** (F7). Applied, pending the user's OK: no new build error in that existing
+1. **An override in emit mode `ts`** (F7). DECIDED by the user: only a static build fails. No new build error in that existing
    mode. The wire module of the type is not written; the strict build error exists in `static` mode only, under
    one code. Alternative: fail a `ts` build too, which would break `ts` builds that pass today.
 2. **Two spellings (`W_` exact and `WP_` parse form), or only the parse form?**
