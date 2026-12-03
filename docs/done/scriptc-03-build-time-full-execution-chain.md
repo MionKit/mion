@@ -172,6 +172,9 @@ It finds `x.initRoutes(...)` calls (602-628), takes the call's RETURN type, whic
 - **A spread copy of an on-demand middleware** (an object literal, in place or through `const`s) is not on demand:
   `markOnDemand` keys on the object it saw, so the runtime treats the copy as a plain middleware.
 - **Numeric route keys** follow JS `Number()`: its whitespace set, one sign, and values past float64 (`1e1000`).
+- **The site names no static build**, which has not shipped: the planned Raw Middleware sentence and the "only a
+  static build refuses them" note are left out, with their `middlewares-raw-typed.routes.ts` example. The static
+  router work adds them.
 - **Internal members** come from the Go table: ids are `null` on mion's two internal routes and their `loose` lists
   are empty.
 - **`addStartMiddlewares` / `addEndMiddlewares`** are an overload plus an implementation, so the unused type-only
