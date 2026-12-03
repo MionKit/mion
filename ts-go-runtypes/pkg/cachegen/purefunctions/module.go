@@ -24,6 +24,12 @@ import (
 // pure fns it calls.
 func CollectEntries(entries []Entry, emitMode constants.EmitMode) entrymodules.Graph {
 	graph := make(entrymodules.Graph, len(entries))
+	if emitMode.EmitsStatic() {
+		for _, entry := range entries {
+			graph.Add(staticEntry(entry))
+		}
+		return graph
+	}
 	for _, entry := range entries {
 		// An empty string is a JS array hole: a trailing one is trimmed, while an interior
 		// one (functions mode's dropped `code`) stays, a later slot being populated.

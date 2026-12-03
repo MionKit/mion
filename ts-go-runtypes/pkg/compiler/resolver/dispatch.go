@@ -134,6 +134,7 @@ func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowH
 
 	renderStart := time.Now()
 	if sess.opts.EmitMode.EmitsStatic() {
+		sess.reportStaticRefusals(graph, dump.Sites, rtOpts.DiagSink)
 		addStaticTypeModules(graph, sess.cache.NodeByID, rtOpts)
 	} else if sess.opts.EmitMode.EmitsTypes() {
 		addTypeModules(graph, sess.cache.NodeByID)

@@ -86,6 +86,8 @@ type RenderOpts struct {
 	Facts *FactsTable
 	// TypeText spells a node's data type in emitMode static; the resolver passes the type module printer.
 	TypeText func(*reflection.RunType) string
+	// TypeModuleWorthy says which nodes a static module names by their own type and wire modules.
+	TypeModuleWorthy func(*reflection.RunType) bool
 }
 
 // familyOp recovers the operation emitting entries under a cache-module's family Tag; panics on an unknown tag.
@@ -496,6 +498,9 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		walker.FnName = StaticBinding(innerName)
 		walker.staticTypes = rootStaticTypes(runType.ID, false)
 		walker.TypeText = opts.TypeText
+		if opts.TypeModuleWorthy != nil {
+			walker.wirePrinter = NewWirePrinter(refTable, opts.Facts, opts.TypeModuleWorthy)
+		}
 	}
 	walker.FamilyTag = settings.Tag
 	walker.inlineCtx.InlineAllInternal = opts.InlineMode.AllInternal()

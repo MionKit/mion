@@ -227,6 +227,8 @@ type Walker struct {
 	staticTypes staticTypes
 	// TypeText spells a node's data type in emitMode static, `T_<id>` for a module worthy node.
 	TypeText func(*reflection.RunType) string
+	// wirePrinter spells wire types in emitMode static.
+	wirePrinter *WirePrinter
 	// staticDecl is the static function Compile rendered.
 	staticDecl string
 	// localTypes types the locals a static context function takes as params, by name.
