@@ -7,7 +7,13 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {hasBinary} from './helpers/inline.ts';
 import {runCli} from './helpers/cliCrash.ts';
-import {stripParityViolation, stripTypeScript, strictestTypeCheck, typeModuleViolation} from './helpers/typedEmit.ts';
+import {
+  isTypeOnlyModule,
+  stripParityViolation,
+  stripTypeScript,
+  strictestTypeCheck,
+  typeModuleViolation,
+} from './helpers/typedEmit.ts';
 
 const register = hasBinary() ? it : it.skip;
 
@@ -198,7 +204,7 @@ describe('mion compile --emit-mode ts', () => {
         expect(bothModules.length).toBeGreaterThan(5);
         for (const name of typedModules) {
           const typedModule = fs.readFileSync(path.join(typesDir, name), 'utf8');
-          if (name.startsWith('t/')) {
+          if (isTypeOnlyModule(name)) {
             expect(typeModuleViolation(name, typedModule)).toBeNull();
             continue;
           }
@@ -208,7 +214,7 @@ describe('mion compile --emit-mode ts', () => {
             stripParityViolation(name, typedModule, fs.readFileSync(path.join(base, 'both', 'types', twin), 'utf8'))
           ).toBeNull();
         }
-        expect(typedModules.filter((name) => !name.startsWith('t/')).length).toBe(bothModules.length);
+        expect(typedModules.filter((name) => !isTypeOnlyModule(name)).length).toBe(bothModules.length);
       } finally {
         fs.rmSync(base, {recursive: true, force: true});
       }

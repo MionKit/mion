@@ -135,6 +135,7 @@ func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowH
 	renderStart := time.Now()
 	if sess.opts.EmitMode.EmitsTypes() {
 		addTypeModules(graph, sess.cache.NodeByID)
+		addWireModules(graph, rtOpts)
 	}
 	modules, err := entrymodules.RenderGrouped(graph, sess.moduleGrouping(), sess.opts.EmitMode.EmitsTypes())
 	if metrics != nil {

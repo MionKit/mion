@@ -16,6 +16,7 @@ import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
 import {compileType, generateModules, openClient, renderFixture} from './typeFuzzHarness.ts';
 import {evalEntryModules} from '../../../../devtools/test/helpers/inline.ts';
 import {
+  isTypeOnlyModule,
   stripParityViolation,
   stripTypeScript,
   strictestTypeCheck,
@@ -137,7 +138,7 @@ async function fuzzOneType(
     fs.mkdirSync(path.dirname(file), {recursive: true});
     fs.writeFileSync(file, onDisk(name, typedModule));
     counts.typedModules++;
-    if (name.startsWith('t/')) {
+    if (isTypeOnlyModule(name)) {
       const violation = typeModuleViolation(name, typedModule);
       if (violation) out.push({oracle: 'TE1', seed, target: name, message: violation});
       continue;
