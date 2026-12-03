@@ -69,8 +69,33 @@ func staticWireLocal(rt *reflection.RunType, ctx *EmitContext, prefix, init stri
 	if !ok {
 		return "", "", false
 	}
+	if rt.Readonly {
+		// Every wire a body fills item by item is an array: its mutable twin returns as the readonly wire.
+		wire = "(" + wire + ")[number][]"
+	}
 	name := ctx.NextLocalVar(prefix)
 	return name, "const " + name + ": " + wire + " = " + init + ";", true
+}
+
+// staticFilledLocal is the type of a local a body fills item by item: a readonly collection's mutable twin, which
+// returns as the readonly type.
+func staticFilledLocal(rt *reflection.RunType, text string) string {
+	if !rt.Readonly {
+		return text
+	}
+	switch rt.SubKind {
+	case reflection.SubKindMap:
+		if rest, ok := strings.CutPrefix(text, "ReadonlyMap<"); ok {
+			return "Map<" + rest
+		}
+		return "(" + text + " extends ReadonlyMap<infer K, infer V> ? Map<K, V> : never)"
+	case reflection.SubKindSet:
+		if rest, ok := strings.CutPrefix(text, "ReadonlySet<"); ok {
+			return "Set<" + rest
+		}
+		return "(" + text + " extends ReadonlySet<infer I> ? Set<I> : never)"
+	}
+	return "(" + text + ")[number][]"
 }
 
 func emitStaticObjectPrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {

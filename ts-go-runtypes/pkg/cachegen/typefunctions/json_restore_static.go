@@ -217,7 +217,7 @@ func emitStaticArrayRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 		return RTCode{Code: a, Type: CodeE}
 	}
 	out := ctx.NextLocalVar("a")
-	return RTCode{Code: "if (Array.isArray(" + a + ")) {const " + out + ": " + ctx.StaticTypeText(rt) + " = []; for (let " + indexVar + " = 0; " +
+	return RTCode{Code: "if (Array.isArray(" + a + ")) {const " + out + ": " + staticFilledLocal(rt, ctx.StaticTypeText(rt)) + " = []; for (let " + indexVar + " = 0; " +
 		indexVar + " < " + a + ".length; " + indexVar + "++) {" + out + ".push(" + item + ")} return " + out + ";} return " + a + " as never", Type: CodeRB}
 }
 
@@ -350,7 +350,7 @@ func emitStaticIterableRestore(rt *reflection.RunType, ctx *EmitContext, a strin
 	if isMap {
 		add, ctor = ".set(", "Map"
 	}
-	return RTCode{Code: "if (Array.isArray(" + a + ")) {const " + out + ": " + ctx.StaticTypeText(rt) + " = new " + ctor + "(); for (let " + indexVar + " = 0; " +
+	return RTCode{Code: "if (Array.isArray(" + a + ")) {const " + out + ": " + staticFilledLocal(rt, ctx.StaticTypeText(rt)) + " = new " + ctor + "(); for (let " + indexVar + " = 0; " +
 		indexVar + " < " + a + ".length; " + indexVar + "++) {" + out + add + strings.Join(values, ", ") + ")} return " + out + ";} return " + a + " as never", Type: CodeRB}
 }
 
