@@ -34,7 +34,7 @@ func ensureTypeModules(graph entrymodules.Graph, resolve func(id string) *reflec
 	var mionClass func(*reflection.RunType) bool
 	var fixedForm map[string]bool
 	if static != nil {
-		printer.Mutable()
+		printer.Static()
 		mionClass, fixedForm = static.mionClass, static.fixedForm
 	}
 	spell := func(key string) string {
