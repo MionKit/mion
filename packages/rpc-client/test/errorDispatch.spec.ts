@@ -23,7 +23,16 @@
 import {describe, it, expect} from 'vitest';
 import {initClient} from './lib/fetchingClient.ts';
 import {batch} from '../src/batch.ts';
-import {isRpcError, isFatalError, FatalError, RpcError, HeadersSubset, routesCache} from '@mionjs/core';
+import {
+  isRpcError,
+  isFatalError,
+  FatalError,
+  RpcError,
+  HeadersSubset,
+  routesCache,
+  type AnyRpcError,
+  type ValidationErrorData,
+} from '@mionjs/core';
 import {type TestServerApi, ScopedAuthError} from '@mionjs/test-server';
 import {TEST_SERVER_BASE_URL} from '../globalSetup.ts';
 
@@ -99,7 +108,7 @@ describe('client error dispatch contract', () => {
       expect(result).toBe('Hello John Doe');
       expect(routeError).toBeUndefined();
       expect(response['@thrownErrors']).toBeUndefined();
-      expect((response.session as RpcError<string>)?.type).toBe('session-expired');
+      expect((response.session as AnyRpcError)?.type).toBe('session-expired');
     });
 
     it('T4 (R6, pins the hijack bug): a middleware error never appears in the typed route slot', async () => {
@@ -111,7 +120,7 @@ describe('client error dispatch contract', () => {
 
       expect(routeError).toBeUndefined();
       expect(response['@thrownErrors']).toBeUndefined();
-      expect((response.session as RpcError<string>)?.type).toBe('session-expired');
+      expect((response.session as AnyRpcError)?.type).toBe('session-expired');
     });
 
     it('T5 (R4): timeout -> @thrownErrors holds request-timeout; slots 0 and 1 stay empty', async () => {
@@ -298,7 +307,7 @@ describe('client error dispatch contract', () => {
 
       expect(greetingError).toBeUndefined();
       expect(response['@thrownErrors']).toBeUndefined();
-      expect((response.session as RpcError<string>)?.type).toBe('session-expired');
+      expect((response.session as AnyRpcError)?.type).toBe('session-expired');
       expect(listenerError?.type).toBe('session-expired');
     });
 
@@ -331,7 +340,7 @@ describe('client error dispatch contract', () => {
       const {routes, middlewares} = initClient<MyApi>({baseURL});
       useAuth(middlewares);
       // error ids are generated per error, so compare everything else
-      const slots = ([value, error]: readonly [unknown, RpcError<string> | undefined, unknown]) => [
+      const slots = ([value, error]: readonly [unknown, AnyRpcError | undefined, unknown]) => [
         value,
         error && {type: error.type, publicMessage: error.publicMessage, errorData: error.errorData},
       ];
@@ -378,7 +387,7 @@ describe('client error dispatch contract', () => {
       expect(result).toEqual([120, 121]);
       expect(routeError).toBeUndefined();
       expect(response['@thrownErrors']).toBeUndefined();
-      expect((response.paramless?.pageInfo as RpcError<string>)?.type).toBe('page-out-of-range');
+      expect((response.paramless?.pageInfo as AnyRpcError)?.type).toBe('page-out-of-range');
       expect(listenerError?.type).toBe('page-out-of-range');
     });
 
@@ -430,7 +439,7 @@ describe('client error dispatch contract', () => {
       expect(routeError).toBeUndefined();
       expect(response['@thrownErrors']?.map((error) => error.type)).toEqual(['db-connection-lost']);
       // the declared middleware error keeps its own path AND reaches its typed listener
-      expect((response.audit as RpcError<string>)?.type).toBe('audit-failed');
+      expect((response.audit as AnyRpcError)?.type).toBe('audit-failed');
       expect(auditListenerError?.type).toBe('audit-failed');
     });
   });
@@ -449,7 +458,7 @@ describe('client error dispatch contract', () => {
       expect(routeError).toBeUndefined();
       expect(response['@thrownErrors']).toBeUndefined();
       // the gate's error is DECLARED, so it is typed: its own path and its listener, never @thrownErrors
-      expect((response.auth as RpcError<string>)?.type).toBe('not-authorized');
+      expect((response.auth as AnyRpcError)?.type).toBe('not-authorized');
       expect(listenerError?.type).toBe('not-authorized');
       expect(isRpcError(response.auth)).toBe(true);
     });
@@ -465,7 +474,7 @@ describe('client error dispatch contract', () => {
       expect(result).toBeUndefined();
       expect(routeError).toBeUndefined();
       expect(response['@thrownErrors']).toBeUndefined();
-      expect((response.paramless?.gate as RpcError<string>)?.type).toBe('gate-closed');
+      expect((response.paramless?.gate as AnyRpcError)?.type).toBe('gate-closed');
       expect(listenerError?.type).toBe('gate-closed');
     });
 
@@ -586,7 +595,7 @@ describe('client error dispatch contract', () => {
       expect(thrown?.publicMessage).toBe(
         `Invalid response from Route or Middleware 'wrongAnswers/wrongAnswer', validation failed.`
       );
-      expect(thrown?.errorData?.typeErrors?.length).toBeGreaterThan(0);
+      expect((thrown?.errorData as ValidationErrorData | undefined)?.typeErrors.length).toBeGreaterThan(0);
     });
 
     it('checks an answer the server left out, since a missing value is a wrong one too', async () => {
@@ -601,7 +610,7 @@ describe('client error dispatch contract', () => {
       const [result, , response] = await routes.wrongAnswers.missingAnswer().call();
       expect(result).toBeUndefined();
       expect(response['@thrownErrors']).toBeUndefined();
-      expect((response.auth as RpcError<string>)?.type).toBe('not-authorized');
+      expect((response.auth as AnyRpcError)?.type).toBe('not-authorized');
     });
 
     it('decodes before it checks, so Date, Map and Set answers pass', async () => {
@@ -639,7 +648,7 @@ describe('client error dispatch contract', () => {
       // `x-total` is missing, which only the check can tell
       expect(result).toBeUndefined();
       expect(routeError).toBeUndefined();
-      expect((response.paramless?.pageInfo as RpcError<string>)?.type).toBe('page-out-of-range');
+      expect((response.paramless?.pageInfo as AnyRpcError)?.type).toBe('page-out-of-range');
       expect((response.paramless as any)?.pageHeaders).toBeUndefined();
       expect(response['@thrownErrors']?.[0]?.publicMessage).toContain(`'paramless/pageHeaders'`);
     });

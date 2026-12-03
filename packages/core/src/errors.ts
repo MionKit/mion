@@ -85,7 +85,7 @@ export class TypedError<ErrType extends string> extends ErrorBase {
   }
 }
 
-export class RpcError<ErrType extends string, ErrData = any>
+export class RpcError<ErrType extends string, ErrData = undefined>
   extends TypedError<ErrType>
   implements RpcErrorParams<ErrType, ErrData>
 {
@@ -94,8 +94,9 @@ export class RpcError<ErrType extends string, ErrData = any>
   public readonly id?: number | string;
   /** the message that will be returned in the response */
   public readonly publicMessage: string;
-  /** options data related to the error, ie validation data, must be json serializable */
-  public readonly errorData?: Readonly<ErrData>;
+  /** options data related to the error, ie validation data, must be json serializable.
+   *  `Readonly<unknown>` would be `{}`, an empty object, so an untyped errorData stays as written. */
+  public readonly errorData?: unknown extends ErrData ? ErrData : Readonly<ErrData>;
   /** optional http status code */
   statusCode?: number;
   // The halting brand: true when this error ended the request (a `FatalError`, or one the router stamped).
@@ -132,7 +133,7 @@ export class RpcError<ErrType extends string, ErrData = any>
 /** A returned error that ENDS the request: the rest of the chain is skipped (only `alwaysRun` middlewares still run)
  *  and the error stays in the handler's own typed slot, so the client receives it strongly typed. Use it for gates
  *  such as auth. Same wire shape as `RpcError` (the brand never travels), so it decodes by its declared type. */
-export class FatalError<ErrType extends string, ErrData = any> extends RpcError<ErrType, ErrData> {
+export class FatalError<ErrType extends string, ErrData = undefined> extends RpcError<ErrType, ErrData> {
   /** @nonEnumerable */
   declare readonly isFatal?: true;
 
@@ -148,8 +149,11 @@ export class FatalError<ErrType extends string, ErrData = any> extends RpcError<
   }
 }
 
+/** Any mion error, whatever its type and errorData. Use it where a slot takes every error, like a thrown one. */
+export type AnyRpcError = RpcError<string, unknown>;
+
 /** Stamps the halting brand on an error (non-enumerable, never serialized). Returns the same instance. */
-export function markFatal<Err extends RpcError<string>>(error: Err): Err {
+export function markFatal<Err extends AnyRpcError>(error: Err): Err {
   Object.defineProperty(error, 'isFatal', {
     value: true,
     writable: true,
@@ -165,20 +169,20 @@ export function markFatal<Err extends RpcError<string>>(error: Err): Err {
  *  structurally distinguishable). The namespaced BRAND is the whole test: checking anything else only added
  *  false negatives on user subclasses carrying their own fields, and through `isFatalError` below that meant
  *  a FatalError that did not halt the request. */
-export function isRpcError(error: any): error is RpcError<string> {
+export function isRpcError(error: any): error is AnyRpcError {
   if (!error) return false;
   return error['mion@isΣrrθr'] === true;
 }
 
 /** Returns true if the error carries the halting brand: a `FatalError`, or any error the router
  *  caught after it was thrown. Reads the brand, never `instanceof`, so a stamped plain RpcError counts. */
-export function isFatalError(error: any): error is RpcError<string> & {isFatal: true} {
+export function isFatalError(error: any): error is AnyRpcError & {isFatal: true} {
   return isRpcError(error) && error.isFatal === true;
 }
 
 /** A quick, non-strict check for any error: the mion brand or a Javascript Error.
  *  @see https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/isError */
-export function isAnyError(error: any): error is TypedError<any> | RpcError<string> | Error {
+export function isAnyError(error: any): error is TypedError<any> | AnyRpcError | Error {
   if (!error) return false;
   const tErr = error as TypedError<string>;
   if (tErr['mion@isΣrrθr'] === true) return true;
@@ -201,12 +205,12 @@ registerClassSerializer<TypedError<string>>(TypedError, {
   deserialize: (data: DataOnly<TypedError<string>>) => new TypedError(data),
 });
 
-registerClassSerializer<RpcError<string>>(RpcError, {
-  deserialize: (data: DataOnly<RpcError<string>>) => new RpcError(data),
+registerClassSerializer<AnyRpcError>(RpcError, {
+  deserialize: (data: DataOnly<AnyRpcError>) => new RpcError(data),
 });
 
 // Own registration because the class name is part of a class type id: a handler declared `FatalError<'x'>`
 // decodes back to a real FatalError, one declared `RpcError<'x'>` to an RpcError. Same wire shape either way.
-registerClassSerializer<FatalError<string>>(FatalError, {
-  deserialize: (data: DataOnly<FatalError<string>>) => new FatalError(data),
+registerClassSerializer<FatalError<string, unknown>>(FatalError, {
+  deserialize: (data: DataOnly<FatalError<string, unknown>>) => new FatalError(data),
 });

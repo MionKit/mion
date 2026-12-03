@@ -19,6 +19,7 @@ import {
   FatalError,
   StatusCodes,
   registerInputMapperTuple,
+  type AnyRpcError,
 } from '@mionjs/core';
 import type {BatchDefinition} from '@mionjs/core';
 import {getRTUtils} from '@mionjs/run-types/runtime';
@@ -60,8 +61,8 @@ describe('batches', () => {
   const dispatchBatch = (request: RawRequest, urlQuery: string | undefined, path: string = MION_BATCH_PATH) =>
     dispatchRoute(path, request.body, request.headers, headersFromRecord({}), request, {}, undefined, urlQuery);
 
-  const thrownErrors = (response: Awaited<ReturnType<typeof dispatchRoute>>): Record<string, RpcError<string>> =>
-    response.body[MION_ROUTES.thrownErrors] as Record<string, RpcError<string>>;
+  const thrownErrors = (response: Awaited<ReturnType<typeof dispatchRoute>>): Record<string, AnyRpcError> =>
+    response.body[MION_ROUTES.thrownErrors] as Record<string, AnyRpcError>;
 
   beforeEach(() => resetRouter());
 
@@ -290,7 +291,7 @@ describe('batches', () => {
       expect(ran).toEqual(['gate', 'always']);
       expect(response.hasErrors).toBe(true);
       expect(response.fatalError?.type).toBe('not-authorized');
-      const unwrap = (value: unknown): RpcError<string> => (Array.isArray(value) ? value[1] : value) as RpcError<string>;
+      const unwrap = (value: unknown): AnyRpcError => (Array.isArray(value) ? value[1] : value) as AnyRpcError;
       expect(unwrap(response.body.gate).type).toBe('not-authorized');
       expect(response.body.route1).toBeUndefined();
       expect(response.body.route2).toBeUndefined();
@@ -817,7 +818,7 @@ describe('batches', () => {
       // a returned error is a declared response, never a thrown one: the batch keeps going
       expect(response.hasErrors).toBe(false);
       // a union return travels as its `[index, value]` envelope once serialized
-      const unwrap = (value: unknown): RpcError<string> => (Array.isArray(value) ? value[1] : value) as RpcError<string>;
+      const unwrap = (value: unknown): AnyRpcError => (Array.isArray(value) ? value[1] : value) as AnyRpcError;
       expect(unwrap(response.body.source).type).toBe('source-error');
       // the target's slot only ever holds what the target declares
       expect(response.body.target).toBeUndefined();

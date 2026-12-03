@@ -13,6 +13,7 @@ import type {InjectedApiMetadata} from './types.ts';
 import type {InputFromRef} from '@mionjs/core';
 import type {MionClient} from './client.ts';
 import {isInputFromRef} from './batch.ts';
+import type {AnyRpcError} from '@mionjs/core';
 
 export class MionSubRequest<S = any, E extends RpcError<string, any> = any> implements RouteSubRequest<any> {
   pointer: string[];
@@ -59,7 +60,7 @@ export class MionSubRequest<S = any, E extends RpcError<string, any> = any> impl
 }
 
 /** Finds the most relevant error from the errors map for a given sub-request */
-export function findSubRequestError(subRequest: SubRequest<any>, errors: RequestErrors): RpcError<string> {
+export function findSubRequestError(subRequest: SubRequest<any>, errors: RequestErrors): AnyRpcError {
   const specificError = errors.get(subRequest.id);
   if (specificError) return specificError;
 

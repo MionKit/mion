@@ -24,7 +24,7 @@
 import {describe, it, expect, beforeAll, afterAll} from 'vitest';
 import {Miniflare} from 'miniflare';
 import {dirname, resolve} from 'path';
-import {MION_ROUTES, StatusCodes, type PublicRpcError} from '@mionjs/core';
+import {MION_ROUTES, StatusCodes, type PublicRpcError, type ValidationErrorData} from '@mionjs/core';
 
 /** Modules bundle, all deps inlined + AOT caches, rebuilt every run. */
 const STORAGE_BUNDLE_PATH = resolve(__dirname, '../../private-test-server/build/test-server-cloudflare-storage.js');
@@ -100,7 +100,7 @@ describe.each([
     // `title` is refined to minLength 3, so this never reaches the database: the
     // failure is a thrown validation error, not a route result.
     const result = await call(`${ns}/insert`, [{title: 'no', createdAt: new Date()}]);
-    const error = result[MION_ROUTES.thrownErrors][`${ns}/insert`] as PublicRpcError<'validation-error'>;
+    const error = result[MION_ROUTES.thrownErrors][`${ns}/insert`] as PublicRpcError<'validation-error', ValidationErrorData>;
     expect(error.type).toBe('validation-error');
     expect(error.statusCode).toBe(StatusCodes.UNEXPECTED_ERROR);
     // And it names the refined bound, not just the column.

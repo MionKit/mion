@@ -1,10 +1,11 @@
 import {RpcError, FatalError, MION_ROUTES, Mutable, StatusCodes, markFatal} from '@mionjs/core';
 import {JSON_CONTENT_TYPE} from '../constants.ts';
 import type {CallContext, MionResponse, MionHeaders, MionRequest, ResponseBody} from '../types/context.ts';
+import type {AnyRpcError} from '@mionjs/core';
 
 /** The response for an error raised outside the router by any adapter; it goes in `@thrownErrors` like a route error. */
 
-export function getRouterFatalErrorResponse(returnErr: RpcError<string>, respHeaders: MionHeaders): MionResponse {
+export function getRouterFatalErrorResponse(returnErr: AnyRpcError, respHeaders: MionHeaders): MionResponse {
   // a platform error ends the request before any handler runs, so it is fatal by definition
   markFatal(returnErr);
   const body: ResponseBody = {
@@ -36,7 +37,7 @@ export function errorHeaderValue(type: string): string {
  *  thrown path and a returned FatalError; where the error itself lands is the caller's decision.
  *  `fallbackStatus` answers when the error carries no statusCode: a thrown one is unexpected (422), a
  *  returned FatalError a declared application error (400). */
-export function markResponseFailed(context: CallContext, rpcError: RpcError<string>, fallbackStatus: number) {
+export function markResponseFailed(context: CallContext, rpcError: AnyRpcError, fallbackStatus: number) {
   const response = context.response as Mutable<MionResponse>;
   if (!response.hasErrors) {
     response.headers.set('x-rpc-error', errorHeaderValue(rpcError.type));
@@ -56,7 +57,7 @@ export function endChain(context: CallContext, statusCode: number = StatusCodes.
 }
 
 /** Whatever an adapter caught, as the mion error the wire carries. */
-export function toRpcError(err: unknown): RpcError<string> {
+export function toRpcError(err: unknown): AnyRpcError {
   return err instanceof RpcError
     ? err
     : new FatalError({publicMessage: 'Unknown Error', type: 'unknown-error', originalError: err as Error});
@@ -68,7 +69,7 @@ export function toRpcError(err: unknown): RpcError<string> {
  *  error is returned from a handler and goes straight into `response.body`. The key is normally the member
  *  that failed; an adapter passes its own (`mion@platformError`) for a request no member could run. */
 export function recordUndeclaredError(context: CallContext, key: string, err: any) {
-  const rpcError: RpcError<string> = markFatal(
+  const rpcError: AnyRpcError = markFatal(
     err instanceof RpcError
       ? err
       : new FatalError({
@@ -83,9 +84,9 @@ export function recordUndeclaredError(context: CallContext, key: string, err: an
 }
 
 /** Unlike recordUndeclaredError, does not end the request. */
-export function addThrownError(context: CallContext, key: string, rpcError: RpcError<string>) {
+export function addThrownError(context: CallContext, key: string, rpcError: AnyRpcError) {
   // tsgo types `readonly || mutable` as readonly, so casting only the `{}` fallback still forbids the write.
-  const thrownErrors = (context.request.thrownErrors || {}) as Record<string, RpcError<string>>;
+  const thrownErrors = (context.request.thrownErrors || {}) as Record<string, AnyRpcError>;
   thrownErrors[key] = rpcError;
   (context.request as Mutable<MionRequest>).thrownErrors = thrownErrors;
 }

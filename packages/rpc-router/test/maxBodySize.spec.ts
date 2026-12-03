@@ -19,7 +19,7 @@ import {headersFromRecord} from '../src/lib/headers.ts';
 import {getSerializableMethod} from '../src/lib/remoteMethods.ts';
 import {DEFAULT_ROUTE_OPTIONS} from '../src/constants.ts';
 import {mionFetchMetadata} from '../middlewares.ts';
-import {DEFAULT_MAX_BODY_SIZE, MION_ROUTES, RpcError, SerializerModes, StatusCodes} from '@mionjs/core';
+import {DEFAULT_MAX_BODY_SIZE, MION_ROUTES, SerializerModes, StatusCodes, type AnyRpcError} from '@mionjs/core';
 import type {SerializerCode} from '@mionjs/core';
 
 const mion = createMionRouter();
@@ -52,8 +52,8 @@ function dispatch(path: string, body: string) {
   return dispatchRoute(path, body, reqHeaders, headersFromRecord({}), {headers: reqHeaders, body}, {});
 }
 
-function thrownErrors(response: Awaited<ReturnType<typeof dispatch>>): Record<string, RpcError<string>> {
-  return response.body[MION_ROUTES.thrownErrors] as Record<string, RpcError<string>>;
+function thrownErrors(response: Awaited<ReturnType<typeof dispatch>>): Record<string, AnyRpcError> {
+  return response.body[MION_ROUTES.thrownErrors] as Record<string, AnyRpcError>;
 }
 
 describe('per-route request limits', () => {

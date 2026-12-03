@@ -13,7 +13,7 @@ import {createMionRouter, resetRouter, getAllExecutablesIds, setPlatformConfig} 
 import {dispatchRoute} from '../src/dispatch.ts';
 import {headersFromRecord} from '../src/lib/headers.ts';
 import {decodeQueryBody} from '../src/lib/queryBody.ts';
-import {HeadersSubset, MION_BATCH_PATH, MION_ROUTES, RpcError, StatusCodes, toBase64Url} from '@mionjs/core';
+import {HeadersSubset, MION_BATCH_PATH, MION_ROUTES, RpcError, StatusCodes, toBase64Url, type AnyRpcError} from '@mionjs/core';
 import {registerBatches, getBatch} from '../src/batches.ts';
 
 const mion = createMionRouter();
@@ -45,8 +45,8 @@ function dispatch(path: string, body: string, urlQuery?: string, headers: Record
   return dispatchRoute(path, body, reqHeaders, headersFromRecord({}), {headers: reqHeaders, body}, {}, undefined, urlQuery);
 }
 
-function thrownErrors(response: Awaited<ReturnType<typeof dispatch>>): Record<string, RpcError<string>> {
-  return response.body[MION_ROUTES.thrownErrors] as Record<string, RpcError<string>>;
+function thrownErrors(response: Awaited<ReturnType<typeof dispatch>>): Record<string, AnyRpcError> {
+  return response.body[MION_ROUTES.thrownErrors] as Record<string, AnyRpcError>;
 }
 
 function nested(depth: number): string {
@@ -177,8 +177,8 @@ describe('security: query body', () => {
         caught = err;
       }
       expect(caught).toBeInstanceOf(RpcError);
-      expect((caught as RpcError<string>).type).toBe('invalid-query-body');
-      expect((caught as RpcError<string>).statusCode).toBe(StatusCodes.UNEXPECTED_ERROR);
+      expect((caught as AnyRpcError).type).toBe('invalid-query-body');
+      expect((caught as AnyRpcError).statusCode).toBe(StatusCodes.UNEXPECTED_ERROR);
     }
   );
 

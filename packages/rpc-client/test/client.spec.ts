@@ -9,7 +9,7 @@ import {describe, it, expect, beforeEach, vi} from 'vitest';
 import {initClient} from './lib/fetchingClient.ts';
 import {isMiddlewareInScope} from '../src/dispatch.ts';
 import type {RouteSubRequest} from '../src/types.ts';
-import {isRpcError, HeadersSubset, resetRoutesCache, RpcError} from '@mionjs/core';
+import {isRpcError, HeadersSubset, resetRoutesCache, type AnyRpcError} from '@mionjs/core';
 import {resetJitFunctionsCache} from '@mionjs/core/testing';
 import type {TestServerApi} from '@mionjs/test-server';
 import {TEST_SERVER_BASE_URL} from '../globalSetup.ts';
@@ -159,7 +159,7 @@ describe('client', () => {
     const [, routeError, clientResponse] = await routes.sayHello(someUser).call();
 
     // The unsent auth fails the server's headers check: a typed validation error at the auth path
-    const authError = clientResponse.auth as RpcError<string> | undefined;
+    const authError = clientResponse.auth as AnyRpcError | undefined;
     expect(routeError).toBeUndefined();
     expect(clientResponse['@thrownErrors']).toBeUndefined();
     expect(isRpcError(authError)).toBe(true);
@@ -410,7 +410,7 @@ describe('client', () => {
 
       expect(routeError).toBeUndefined();
       expect(clientResponse['@thrownErrors']).toBeUndefined();
-      expect((clientResponse.session as RpcError<string> | undefined)?.type).toBe('session-expired');
+      expect((clientResponse.session as AnyRpcError | undefined)?.type).toBe('session-expired');
 
       // TypedEvent error handler should ALSO have been called
       expect(typedEventErrorCalled).toBe(true);
@@ -507,7 +507,7 @@ describe('client', () => {
       // A middleware's DECLARED error: its own path, never the route slot or @thrownErrors
       expect(routeError).toBeUndefined();
       expect(clientResponse['@thrownErrors']).toBeUndefined();
-      expect((clientResponse.session as RpcError<string> | undefined)?.type).toBe('session-expired');
+      expect((clientResponse.session as AnyRpcError | undefined)?.type).toBe('session-expired');
       expect(clientResponse.auth).toBeUndefined();
     });
 
@@ -540,7 +540,7 @@ describe('client', () => {
       // another subrequest's error never masks the route's result in slot 0
       expect(routeError).toBeUndefined();
       expect(clientResponse['@thrownErrors']).toBeUndefined();
-      expect((clientResponse.session as RpcError<string> | undefined)?.type).toBe('session-expired');
+      expect((clientResponse.session as AnyRpcError | undefined)?.type).toBe('session-expired');
       if (result !== undefined) expect(result).toBe('Hello John Doe');
     });
 
@@ -893,7 +893,7 @@ describe('client', () => {
       // the missing auth header is the auth middleware's validation error, never the route's
       const [, routeError, clientResponse] = await routes.sayHello(someUser).call();
       expect(routeError).toBeUndefined();
-      expect((clientResponse.auth as RpcError<string> | undefined)?.type).toBe('validation-error');
+      expect((clientResponse.auth as AnyRpcError | undefined)?.type).toBe('validation-error');
     });
 
     it('offRequest should cause subsequent optimistic calls to fail', async () => {
@@ -910,7 +910,7 @@ describe('client', () => {
 
       // no auth now: the validation error sits at the auth path
       const [, , response2] = await routes.sayHello(someUser).call();
-      expect((response2.auth as RpcError<string> | undefined)?.type).toBe('validation-error');
+      expect((response2.auth as AnyRpcError | undefined)?.type).toBe('validation-error');
     });
 
     async function spyOnFetch(run: () => Promise<void>): Promise<{init: RequestInit; body: any}[]> {

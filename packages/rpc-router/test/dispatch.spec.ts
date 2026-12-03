@@ -12,7 +12,17 @@ import type {Email, Transform} from '@mionjs/run-types/formats';
 import {CallContext, MionHeaders} from '../src/types/context.ts';
 import {Routes} from '../src/types/general.ts';
 import type {HeadersMethod} from '../src/types/remoteMethods.ts';
-import {HeadersSubset, RpcError, TypedError, MION_ROUTES, StatusCodes, toBase64Url, trustedHeadersSubset} from '@mionjs/core';
+import {
+  HeadersSubset,
+  RpcError,
+  TypedError,
+  MION_ROUTES,
+  StatusCodes,
+  toBase64Url,
+  trustedHeadersSubset,
+  type AnyRpcError,
+  type ValidationErrorData,
+} from '@mionjs/core';
 import {headersFromRecord} from '../src/lib/headers.ts';
 import {findMionQueryParam} from '../src/lib/urlQuery.ts';
 
@@ -154,7 +164,7 @@ describe('Dispatch routes', () => {
         expect(response.statusCode).toBe(StatusCodes.UNEXPECTED_ERROR);
         expect(response.headers.get('user-id')).toBeUndefined();
         expect(response.body.changeUserName).toBeUndefined();
-        const thrown = response.body[MION_ROUTES.thrownErrors]?.auth as RpcError<string>;
+        const thrown = response.body[MION_ROUTES.thrownErrors]?.auth as AnyRpcError;
         expect(thrown?.type).toBe('headers-validation-error');
         expect(thrown?.publicMessage).toBe('Invalid headers, validation failed.');
       });
@@ -166,7 +176,7 @@ describe('Dispatch routes', () => {
         mion.initRoutes({auth, changeUserName});
         const response = await callChangeUserName();
         expect(response.hasErrors).toBe(true);
-        expect((response.body[MION_ROUTES.thrownErrors]?.auth as RpcError<string>)?.type).toBe('headers-validation-error');
+        expect((response.body[MION_ROUTES.thrownErrors]?.auth as AnyRpcError)?.type).toBe('headers-validation-error');
       });
 
       it('checks headers returned by a route too', async () => {
@@ -174,7 +184,7 @@ describe('Dispatch routes', () => {
         mion.initRoutes({getTag});
         const response = await dispatchRoute('/getTag', '{}', headersFromRecord({}), headersFromRecord({}), {}, {});
         expect(response.hasErrors).toBe(true);
-        expect((response.body[MION_ROUTES.thrownErrors]?.getTag as RpcError<string>)?.type).toBe('headers-validation-error');
+        expect((response.body[MION_ROUTES.thrownErrors]?.getTag as AnyRpcError)?.type).toBe('headers-validation-error');
       });
 
       it('runs no check after the handler returns', async () => {
@@ -208,7 +218,7 @@ describe('Dispatch routes', () => {
       expect(checks).toBe(1);
       const response = await call({});
       // the request map is wrapped unchecked, so the error is the headers middleware's own, never the constructor's
-      expect((response.body[MION_ROUTES.thrownErrors]?.auth as RpcError<string>)?.type).toBe('validation-error');
+      expect((response.body[MION_ROUTES.thrownErrors]?.auth as AnyRpcError)?.type).toBe('validation-error');
       expect(checks).toBe(2);
     });
 
@@ -341,7 +351,7 @@ describe('Dispatch routes', () => {
 
       const response = await dispatchRoute('/changeUserName', request.body, request.headers, headersFromRecord({}), request, {});
       // Should hit not-found since the path doesn't include the prefix
-      const error = response.body[MION_ROUTES.thrownErrors]?.[MION_ROUTES.notFound] as RpcError<string>;
+      const error = response.body[MION_ROUTES.thrownErrors]?.[MION_ROUTES.notFound] as AnyRpcError;
       expect(error).toBeDefined();
       expect(error.type).toEqual('route-not-found');
     });
@@ -775,7 +785,7 @@ describe('undeclared params keys, per parser strategy', () => {
     const response = await dispatchRoute('/rejectsExtras', request.body, request.headers, headersFromRecord({}), request, {});
     const thrown = response.body[MION_ROUTES.thrownErrors]?.rejectsExtras;
     expect(thrown).toMatchObject({type: 'validation-error'});
-    const typeErrors = thrown?.errorData?.typeErrors;
+    const typeErrors = (thrown?.errorData as ValidationErrorData | undefined)?.typeErrors;
     expect(typeErrors).toHaveLength(11);
     expect(typeErrors?.at(-1)).toEqual({path: [0], expected: 'tooManyUnknownKeys'});
   });

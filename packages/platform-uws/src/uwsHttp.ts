@@ -27,8 +27,8 @@ import {DEFAULT_UWS_HTTP_OPTIONS} from './constants.ts';
 import type {UwsHttpOptions} from './types.ts';
 import type {MethodsExecutionChain, MionHeaders, MionResponse, RecordResponseHeaders} from '@mionjs/router';
 import {getENV, SerializerModes} from '@mionjs/core';
-import type {SerializerCode} from '@mionjs/core';
-import {RpcError, FatalError} from '@mionjs/core';
+import type {AnyRpcError, SerializerCode} from '@mionjs/core';
+import {FatalError} from '@mionjs/core';
 import {headersFromUwsRequest} from './headers.ts';
 
 // ############# PRIVATE STATE #############
@@ -286,7 +286,7 @@ interface ReplyState {
 }
 
 // only for http errors and unhandled route errors
-function fatalFail(res: HttpResponse, state: ReplyState, respHeaders: MionHeaders, error: RpcError<string>) {
+function fatalFail(res: HttpResponse, state: ReplyState, respHeaders: MionHeaders, error: AnyRpcError) {
   const routeResponse = getRouterFatalErrorResponse(error, respHeaders);
   reply(res, state, routeResponse);
 }

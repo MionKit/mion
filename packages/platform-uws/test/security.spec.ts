@@ -22,7 +22,7 @@ const mion = createMionRouter({sharedDataFactory: (): {user: null} => ({user: nu
 type SimpleUser = {name: string; surname: string};
 
 const port = 8291;
-type RpcBody = Record<string, unknown> & Record<typeof MION_ROUTES.thrownErrors, Record<string, PublicRpcError<string>>>;
+type RpcBody = Record<string, unknown> & Record<typeof MION_ROUTES.thrownErrors, Record<string, PublicRpcError<string, unknown>>>;
 
 const echo = mion.route((ctx: CallContext, user: SimpleUser): SimpleUser => user);
 const reflectHeader = mion.route((ctx: CallContext, value: string): string => {
