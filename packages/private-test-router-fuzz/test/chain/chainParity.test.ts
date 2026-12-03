@@ -496,6 +496,34 @@ mion.initRoutes({r: mion.route((ctx): number => 1)});
     )
   );
 
+  register('an outside module imports a start module first', () =>
+    unproven(
+      {
+        name: 'outsideImportFirst',
+        files: {
+          'mion.ts': MION_MODULE,
+          'g1.ts': `import {addStartMiddlewares} from '@mionjs/router';
+import {mion} from './mion.ts';
+addStartMiddlewares({g1: mion.rawMiddleware((ctx): void => {})});
+`,
+          'g2.ts': `import {addStartMiddlewares} from '@mionjs/router';
+import {mion} from './mion.ts';
+addStartMiddlewares({g2: mion.rawMiddleware((ctx): void => {})});
+`,
+          'routes.ts': `import {mion} from './mion.ts';
+import './g1.ts';
+import './g2.ts';
+mion.initRoutes({r: mion.route((ctx): number => 1)});
+`,
+          'main.ts': `import './g2.ts';
+import './routes.ts';
+`,
+        },
+      },
+      'rpc-chain-global-middlewares-unproven'
+    )
+  );
+
   register('a list built at runtime', () =>
     unproven(
       {

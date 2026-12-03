@@ -2,6 +2,7 @@ package apimeta
 
 import (
 	"path"
+	"slices"
 	"strings"
 	"testing"
 
@@ -163,7 +164,7 @@ addStartMiddlewares({afterTop: 1});
 	calls := globalCalls(files)
 	routerFile := files["a.ts"]
 	order := ModuleOrder(overlay.typeChecker, routerFile, false)
-	placed := PlaceGlobals(initCallOf(routerFile), routerFile, order, calls, [][]*ast.SourceFile{order})
+	placed := PlaceGlobals(initCallOf(routerFile), routerFile, order, calls, [][]*ast.SourceFile{order}, nil)
 	var proven []string
 	for _, global := range placed.Calls {
 		proven = append(proven, global.Members[0].Key)
@@ -188,5 +189,64 @@ addStartMiddlewares({afterTop: 1});
 	}
 	if len(reasons) != len(want) {
 		t.Errorf("unproven %v", reasons)
+	}
+}
+
+func TestPlaceGlobals_AnOutsideImportOfACallModuleLeavesTheOrderUnproven(t *testing.T) {
+	const prelude = "declare function addStartMiddlewares(list: object): void;\ndeclare function initRoutes(routes: object): void;\n"
+	cases := []struct {
+		name     string
+		files    map[string]string
+		unproven string
+	}{
+		{"main imports a call module first", map[string]string{
+			"g1.ts":   prelude + "export {};\naddStartMiddlewares({g1: 1});\n",
+			"g2.ts":   prelude + "export {};\naddStartMiddlewares({g2: 1});\n",
+			"a.ts":    prelude + "import './g1';\nimport './g2';\ninitRoutes({});\n",
+			"main.ts": "import './g2';\nimport './a';\n",
+		}, "g1,g2"},
+		{"main reaches a call module through a module without calls", map[string]string{
+			"g1.ts":   prelude + "export {};\naddStartMiddlewares({g1: 1});\n",
+			"g2.ts":   prelude + "export {};\naddStartMiddlewares({g2: 1});\n",
+			"via.ts":  "import './g2';\nexport {};\n",
+			"a.ts":    prelude + "import './g1';\nimport './via';\ninitRoutes({});\n",
+			"main.ts": "import './via';\nimport './a';\n",
+		}, "g1,g2"},
+		{"main imports only the router module", map[string]string{
+			"g1.ts":   prelude + "export {};\naddStartMiddlewares({g1: 1});\n",
+			"g2.ts":   prelude + "export {};\naddStartMiddlewares({g2: 1});\n",
+			"a.ts":    prelude + "import './g1';\nimport './g2';\ninitRoutes({});\n",
+			"main.ts": "import './a';\n",
+		}, ""},
+		{"one call module keeps its place", map[string]string{
+			"g1.ts":   prelude + "export {};\naddStartMiddlewares({g1: 1});\n",
+			"a.ts":    prelude + "import './g1';\naddStartMiddlewares({own: 1});\ninitRoutes({});\n",
+			"main.ts": "import './g1';\nimport './a';\n",
+		}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			overlay := setupOverlay(t, tc.files)
+			files := sourceFiles(overlay)
+			routerFile := files["a.ts"]
+			order := ModuleOrder(overlay.typeChecker, routerFile, false)
+			var all []*ast.SourceFile
+			for _, sourceFile := range files {
+				all = append(all, sourceFile)
+			}
+			imports := ProgramImports(overlay.typeChecker, all, false)
+			placed := PlaceGlobals(initCallOf(routerFile), routerFile, order, globalCalls(files), [][]*ast.SourceFile{order}, imports)
+			var unproven []string
+			for _, global := range placed.Unproven {
+				unproven = append(unproven, global.Members[0].Key)
+				if !strings.Contains(global.Problem, "also imports") {
+					t.Errorf("%s: %q", global.Members[0].Key, global.Problem)
+				}
+			}
+			slices.Sort(unproven)
+			if got := strings.Join(unproven, ","); got != tc.unproven {
+				t.Errorf("unproven %q, want %q", got, tc.unproven)
+			}
+		})
 	}
 }

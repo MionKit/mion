@@ -187,6 +187,7 @@ type chainBuild struct {
 	typeChecker *checker.Checker
 	globals     []*apimeta.GlobalCall
 	closures    [][]*ast.SourceFile
+	imports     apimeta.ModuleImports
 	baseDir     string
 }
 
@@ -205,10 +206,12 @@ func (sess *Session) buildChainFile() (*ChainFile, []diagnostics.Diagnostic) {
 	}
 	build := &chainBuild{sess: sess, typeChecker: sess.checker, baseDir: sess.chainBaseDir()}
 	var inits []chainInit
+	var programFiles []*ast.SourceFile
 	for _, sourceFile := range sess.Program.TS.SourceFiles() {
 		if sourceFile == nil || sourceFile.IsDeclarationFile || strings.Contains(sourceFile.FileName(), "/node_modules/") {
 			continue
 		}
+		programFiles = append(programFiles, sourceFile)
 		for _, call := range apimeta.RouterCalls(sess.checker, sess.marker, sourceFile, apimeta.InitRoutesName) {
 			inits = append(inits, chainInit{call: call, sourceFile: sourceFile})
 		}
@@ -231,6 +234,7 @@ func (sess *Session) buildChainFile() (*ChainFile, []diagnostics.Diagnostic) {
 	if options := sess.Program.TS.Options(); options != nil {
 		verbatim = options.VerbatimModuleSyntax.IsTrue()
 	}
+	build.imports = apimeta.ProgramImports(sess.checker, programFiles, verbatim)
 	for index := range inits {
 		inits[index].order = apimeta.ModuleOrder(sess.checker, inits[index].sourceFile, verbatim)
 		build.closures = append(build.closures, inits[index].order)
@@ -311,7 +315,7 @@ func (router *routerBuild) assemble() {
 		return
 	}
 	router.readRouterOptions(carrier)
-	placed := apimeta.PlaceGlobals(router.init.call, router.init.sourceFile, router.init.order, router.globals, router.closures)
+	placed := apimeta.PlaceGlobals(router.init.call, router.init.sourceFile, router.init.order, router.globals, router.closures, router.imports)
 	for _, global := range placed.Unproven {
 		router.listsUnproven = true
 		site := textpos.NodeSite(global.SourceFile.FileName(), global.SourceFile, global.Call)
