@@ -324,6 +324,25 @@ mion.initRoutes({
     expect(row.routes.r.declaredBodySize).not.toBeNull();
   });
 
+  register('a shared data factory: typed, or loose at its first level', async () => {
+    const typed = await expectParity({
+      name: 'sharedTyped',
+      files: routes(`const mion = createMionRouter({sharedDataFactory: () => ({user: {name: ''}})});
+mion.initRoutes({r: mion.route((ctx): number => 1)});
+`),
+    });
+    expect(typed.router.sharedDataFactory).toBe(true);
+    expect(typed.router.sharedLoose).toBe(false);
+    const loose = await expectParity({
+      name: 'sharedLoose',
+      files: routes(`const mion = createMionRouter({sharedDataFactory: () => ({user: {} as any, id: 1})});
+mion.initRoutes({r: mion.route((ctx): number => 1)});
+`),
+    });
+    expect(loose.router.sharedLoose).toBe(true);
+    expect(loose.complete).toBe(true);
+  });
+
   register('route options: parser, maxBodySize and added handler keys', async () => {
     const row = await expectParity({
       name: 'routeOptions',
