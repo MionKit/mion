@@ -1,6 +1,7 @@
 package resolver_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -8,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
@@ -429,5 +433,109 @@ func TestStaticEmit_ParamsFixedForm(t *testing.T) {
 	fixedFormFunction := regexp.MustCompile(`export function __rt_(Eq2V|swxg|Ky89)_\w+\(v: (TP_|WP_)\w+`)
 	if got := len(fixedFormFunction.FindAllString(all, -1)); got != 9 {
 		t.Errorf("want validate, validationErrors and restore of the 3 params in the fixed form, got %d:\n%s", got, all)
+	}
+}
+
+// TestStaticSites_EveryRowHasItsModules: each function a route row lists has its module, each type id its type
+// module, and a route with no params and a void return is no exception. The ids match a `both` build of the source.
+func TestStaticSites_EveryRowHasItsModules(t *testing.T) {
+	source := "import {route} from '@mionjs/router';\nexport const ping = route((_ctx: unknown): void => undefined);\n" +
+		"export const size = route((_ctx: unknown, id: string): number => id.length);\n"
+	sources := map[string]string{"router.d.ts": staticRouterDTS, "routes.ts": source}
+	genDir := t.TempDir()
+	session := setupStatic(t, sources, genDir)
+	if gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate}); gen.Error != "" || len(gen.Diagnostics) != 0 {
+		t.Fatalf("generate: %s %+v", gen.Error, gen.Diagnostics)
+	}
+	raw, err := os.ReadFile(filepath.Join(genDir, "static-sites.json"))
+	if err != nil {
+		t.Fatalf("static-sites.json: %v", err)
+	}
+	var rows []struct {
+		Slot, TypeId string
+		Fns          map[string]string
+	}
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		t.Fatalf("static-sites.json: %v", err)
+	}
+	if len(rows) != 4 {
+		t.Fatalf("want a params and a return row per route, got %s", raw)
+	}
+	exists := func(rel string) bool {
+		_, err := os.Stat(filepath.Join(genDir, "types", rel))
+		return err == nil
+	}
+	var typeIDs []string
+	for _, row := range rows {
+		typeIDs = append(typeIDs, row.TypeId)
+		if !exists("t/" + row.TypeId + ".ts") {
+			t.Errorf("%s type %s has no type module", row.Slot, row.TypeId)
+		}
+		for family, key := range row.Fns {
+			if !exists(key + ".ts") {
+				t.Errorf("%s %s lists %s, which has no module", row.Slot, family, key)
+			}
+		}
+	}
+	both := setupInlineWith(t, sources, func(_ *program.Options, resolverOpts *resolver.Options) {
+		resolverOpts.EmitMode = constants.EmitMode("both")
+		resolverOpts.GenDir = t.TempDir()
+	})
+	if gen := both.Dispatch(protocol.Request{Op: protocol.OpGenerate}); gen.Error != "" {
+		t.Fatalf("both generate: %s", gen.Error)
+	}
+	bothCode := staticTransform(t, both, "routes.ts")
+	for _, typeID := range typeIDs {
+		if !strings.Contains(bothCode, typeID) {
+			t.Errorf("type id %s is not the both build's:\n%s", typeID, bothCode)
+		}
+	}
+}
+
+// TestStaticSites_ModeSwitchPrunes: a `both` build after a static one into the same dir leaves no static module and
+// no static-sites.json, and a static build after it leaves no `.js` module.
+func TestStaticSites_ModeSwitchPrunes(t *testing.T) {
+	sources := map[string]string{"router.d.ts": staticRouterDTS, "routes.ts": "import {route} from '@mionjs/router';\n" +
+		"import {createValidateFn} from '@mionjs/run-types';\nexport const size = route((_ctx: unknown, id: string): number => id.length);\n" +
+		"export const isDate = createValidateFn<Date>();\n"}
+	genDir := t.TempDir()
+	build := func(mode string) []string {
+		session := setupInlineWith(t, sources, func(_ *program.Options, resolverOpts *resolver.Options) {
+			resolverOpts.EmitMode = constants.EmitMode(mode)
+			resolverOpts.GenDir = genDir
+		})
+		if gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate}); gen.Error != "" {
+			t.Fatalf("%s generate: %s", mode, gen.Error)
+		}
+		var files []string
+		_ = filepath.WalkDir(genDir, func(path string, entry os.DirEntry, err error) error {
+			if err == nil && !entry.IsDir() {
+				rel, _ := filepath.Rel(genDir, path)
+				files = append(files, filepath.ToSlash(rel))
+			}
+			return nil
+		})
+		return files
+	}
+	hasFile := func(files []string, match func(string) bool) bool {
+		for _, file := range files {
+			if match(file) {
+				return true
+			}
+		}
+		return false
+	}
+	isModule := func(ext string) func(string) bool {
+		return func(file string) bool { return strings.HasPrefix(file, "types/") && strings.HasSuffix(file, ext) }
+	}
+	isSites := func(file string) bool { return file == "static-sites.json" }
+	if files := build("static"); !hasFile(files, isSites) || !hasFile(files, isModule(".ts")) {
+		t.Fatalf("a static build writes .ts modules and static-sites.json: %v", files)
+	}
+	if files := build("both"); hasFile(files, isSites) || hasFile(files, isModule(".ts")) {
+		t.Errorf("a both build after a static one leaves static files: %v", files)
+	}
+	if files := build("static"); hasFile(files, isModule(".js")) {
+		t.Errorf("a static build after a both one leaves .js modules: %v", files)
 	}
 }
