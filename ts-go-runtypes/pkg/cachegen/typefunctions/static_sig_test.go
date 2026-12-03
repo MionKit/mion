@@ -47,3 +47,32 @@ func TestStaticSignature_EveryFamilyHasARow(t *testing.T) {
 		}
 	}
 }
+
+// staticRefusalCodes are the codes of the static build's refusal tables, types and features.
+var staticRefusalCodes = []string{
+	diagnostics.CodeDataStaticUntyped, diagnostics.CodeDataStaticTupleLayout, diagnostics.CodeDataStaticUnionOverlap,
+	diagnostics.CodeDataStaticClassInstance, diagnostics.CodeDataStaticNoWire, diagnostics.CodeMarkerStaticTypeNotPrintable,
+	diagnostics.CodeJsonPrepareStaticStrategy, diagnostics.CodeJsonRestoreStaticStrategy,
+	diagnostics.CodeJsonPrepareStaticClassSerializer, diagnostics.CodeUnknownKeysStaticStrict,
+	diagnostics.CodeMarkerStaticCircularGuard, diagnostics.CodePurefnStaticUntyped, diagnostics.CodeOverrideStaticUnsupported,
+	diagnostics.CodeMarkerStaticWrapperSlot, diagnostics.CodeMarkerStaticReflection, diagnostics.CodeMarkerStaticEntryMissing,
+}
+
+// TestStaticRefusals_EveryReasonHasACode: every reason the wire printer gives for "no wire", and every code of the
+// refusal tables, is a registered error.
+func TestStaticRefusals_EveryReasonHasACode(t *testing.T) {
+	isError := func(code string) bool {
+		definition, ok := diagnostics.Definitions[code]
+		return ok && definition.Level == diagnostics.LevelError
+	}
+	for reason := NoWireNotData; reason < noWireReasonEnd; reason++ {
+		if code := reason.Code(); !isError(code) {
+			t.Errorf("no wire reason %d maps to %q, not a registered error", reason, code)
+		}
+	}
+	for _, code := range staticRefusalCodes {
+		if !isError(code) {
+			t.Errorf("%q is not a registered error", code)
+		}
+	}
+}
