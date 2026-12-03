@@ -295,7 +295,7 @@ measured against the encoder that drops them.
   MUST pass the bound (the negative control), so the comparison cannot go vacuous.
 - Test: `jsonSizeBound.integration` (the soak, `MION_FUZZ_JSONSIZE_SOAK_MS`).
 
-### `type/typedEmitFuzz`: emitMode `ts` against emitMode `both`
+### `type/typedEmitFuzz`: emitMode `ts` and `static` against emitMode `both`
 
 Compiles each generated type twice, once as emitMode `both` and once as typed `.ts` modules.
 
@@ -328,6 +328,21 @@ no-parse-form mark on (`GenOptions.markNoParseForm`). The third draws the wild s
   above zero.
 - Negative controls: `typedEmitFuzz.unit.test.ts` breaks each rule on purpose. The TE rules live in
   `devtools/test/helpers/typedEmit.ts`, shared with the `mion compile --emit-mode ts` test.
+
+A third build, emitMode `static` (plain typed functions, one per module), answers to nine more rules
+(`typedEmitStatic.ts`). A fourth round kind draws plain marked data with no class, so most static builds hold.
+
+- **SE1 static shape**: no `any`, `unknown`, `try`, registry read or cast but the allowed forms in a static module.
+- **SE2 same verdict**: the static validator answers like the `both` one on valid values and their corruptions.
+- **SE3 strict types**: the end of run tsc reads the static tree too.
+- **SE4 same errors**: the static error list equals the `both` one for every value.
+- **SE5 same document**: the static clone encoder writes the `both` clone document.
+- **SE6 round trip**: a decoded document re-encodes the same; a corrupted one decodes then validates as `both` says.
+- **SE7 no side effect**: the `both` and `ts` builds print the same with the static build beside them.
+- **SE8 same text twice**: a second static print is the same.
+- **SE9 refusals are the marked ones**: an unmarked type builds; a marked one reports its mark's `data-static-*`
+  code (`STATIC_REFUSAL_CODES`). A refused build writes no file.
+- Every static count must be above zero; `typedEmitFuzz.unit.test.ts` breaks each rule on purpose.
 - Test: `typedEmitFuzz.integration` (the soak, `MION_FUZZ_TYPEDEMIT_SOAK_MS`).
 
 ### `cloning/` — the compiled clone vs a reference interpreter

@@ -35,3 +35,11 @@ Read before adding or changing a JSON arm, a format or a format param.
   Until then `formatErrorKeysCoverage.test.ts` fails typecheck.
 - Then run `pnpm miondevx core codegen errorkeys`.
   CI's `codegen all --check` fails on a stale `formatErrorKeys.generated.ts`.
+
+## ⚠️ Every emit arm also runs in emitMode static
+
+- `w.Static` = one plain typed function per module ([static_module.go](static_module.go)): no `any` / `unknown`,
+  no cast but `as never` and `JSON.parse(v) as WP_`, no registry read, strictest tsconfig.
+- New or changed arm → its static output must pass `TestStaticEmit_Rules` (`pkg/compiler/resolver`),
+  `packages/devtools/test/static-emit.test.ts` and the SE rules of the `typedemit` fuzz lane.
+- An arm static code cannot type → refuse it with a `codes_static.go` diagnostic (add-diagnostic skill), never `any`.
