@@ -930,7 +930,9 @@ Each has a recommended answer. The plan follows the recommendation. What the use
      registered (`class_serializer.go:121-122`).
    - A param typed with a small `DataOnly`-like mapped type over the class works, 100% static (`c7.ts`). The
      real `DataOnly` from run-types does not: scriptc resolves `DataOnly<User>` to `User` and refuses the call,
-     SC0001 (`c6.ts`, `c8.ts`). The cause is not found yet.
+     SC0001 (`c6.ts`, `c8.ts`). Cause found: under scriptc `typeof globalThis.URL.prototype` is `any`
+     (`u3.ts`), and `DataOnly` keeps that type as it is, so every type matches it. With the `url` row of
+     `DataOnlyNativeExtra` set to `never`, `DataOnly<User>` works, 100% static (`c10.ts`).
    - Later, if wanted: allow a class in a return type (encoders copy it), and for a param ask for the data
      form. That needs `DataOnly` to work under scriptc, or the user writes an interface.
 2. **Hand off to the static router.** Is `static-sites.json` the right contract, or should the router part read
