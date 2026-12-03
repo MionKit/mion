@@ -159,8 +159,19 @@ It finds `x.initRoutes(...)` calls (602-628), takes the call's RETURN type, whic
   the runtime limit is unknown.
 - **Widened options.** A widened `basePath`, `suffix` or `maxBodySizeFactor` nulls only that value; another widened
   router option makes the router incomplete. A widened member option other than `description` leaves the member's
-  chains out. A widened `alwaysRun` comes from a def rebuilt with spreads (`{...def, options: {alwaysRun: flag}}`):
-  the helpers' options are compile-time literals, so a computed value there is already a build error.
+  chains out. A computed options value (`rawMiddleware(handler, options)`) types `alwaysRun` as an optional
+  boolean: `AlwaysRunOf` reads that as widened, not as `false`. The helpers default their options to `NoOptions`
+  (an empty object) so a call without options still reads `false`.
+- **Start and end calls are unproven, not guessed**, when a module outside the router module's imports imports a
+  call module first (the run order then starts elsewhere), or when the router module reaches a package the build
+  reads only as types (`.d.ts`, `node_modules`) that imports `@mionjs/router`. mion's own packages are exempt.
+  `import x = require(...)` is followed like an import.
+- **A user middleware under mion's own key** (`mionDeserializeRequest`, `mionSerializeResponse`) replaces mion's row.
+- **The carrier is found by its parameter name** `chainTypes`, so a routes object with groups named `routes` and
+  `router` is not taken for it.
+- **A spread copy of an on-demand middleware** (an object literal, in place or through `const`s) is not on demand:
+  `markOnDemand` keys on the object it saw, so the runtime treats the copy as a plain middleware.
+- **Numeric route keys** follow JS `Number()`: its whitespace set, one sign, and values past float64 (`1e1000`).
 - **Internal members** come from the Go table: ids are `null` on mion's two internal routes and their `loose` lists
   are empty.
 - **`addStartMiddlewares` / `addEndMiddlewares`** are an overload plus an implementation, so the unused type-only
