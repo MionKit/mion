@@ -113,7 +113,7 @@ Two more lanes carry their own catalogue, on the same principle:
 | Ids | Lane | Where |
 | --- | --- | --- |
 | **RT-VALIDATE / RT-AGREE / RT-STABLE / RT-FAILAGREE / RT-NATIVE / RT-THROW** | all-strategy round-trip: every codec strategy for one generated type agrees | [`roundtrip/roundtripOracle.ts`](../packages/run-types/test/fuzz/roundtrip/roundtripOracle.ts) |
-| **TE1-TE3 / WT1-WT8** | typed emit: emitMode `ts` strips to emitMode `both`, and the JSON wire modules fit the real encoder documents, round trip, print the same twice, stay typed and refuse a parse form exactly where the generator marked it | [`type/typedEmitFuzz.ts`](../packages/run-types/test/fuzz/type/typedEmitFuzz.ts) |
+| **TE1-TE3 / WT1-WT8 / SE1-SE9** | typed emit: emitMode `ts` strips to emitMode `both`, and the JSON wire modules fit the real encoder documents, round trip, print the same twice, stay typed and refuse a parse form exactly where the generator marked it; emitMode `static` stays fully typed, answers like `both` (verdicts, errors, documents, decodes), prints the same twice and refuses exactly the marked types | [`type/typedEmitFuzz.ts`](../packages/run-types/test/fuzz/type/typedEmitFuzz.ts) |
 
 O5 compares the **wire image** (`encode∘decode∘encode === encode`) rather than
 value equality, which sidesteps the optional-`undefined`-key vs dropped-key

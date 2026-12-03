@@ -606,12 +606,12 @@ only and writes nothing (tsc --noEmit-style).
 and builds nothing (tsc --listFilesOnly-style, roots only).
 
 --emit-mode ts writes TypeScript instead: every source under the project root,
-call sites rewritten, to the outDir, importing typed .ts cache modules, for a
-TypeScript-to-native compiler to build.
+call sites rewritten, to the outDir, importing typed .ts cache modules.
 
---emit-mode static writes the same TypeScript tree, but every cache module is
-one plain, fully typed function, imported by name at its call site: no tuple, no
-code string, no registry. Its route slots are listed in <genDir>/static-sites.json.
+--emit-mode static, for a TypeScript-to-native compiler, writes the same tree,
+but every cache module is one plain, fully typed function, imported by name at
+its call site: no tuple, no code string, no registry. Its route slots are listed
+in <genDir>/static-sites.json.
 `
 
 // runCompile is the tsc-like batch build: it runs the two-pass transform, tsgo emit and map composition itself.

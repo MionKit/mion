@@ -140,6 +140,10 @@ is one array at the end.
 
 No `slice`, no cast of a param, no `unknown[]`.
 
+Built by spec 2: the static emit writes `TP_<id>` and its fixed form restore and prepare. Nothing is parsed as
+`unknown[]`, and a tuple with an optional or rest slot anywhere but a route's own params is refused
+(`data-static-tuple-layout`).
+
 **How the generated file reaches the handlers** (was the open design point, now proven under scriptc): the
 generated file exports a function typed against the routes object, and the build appends three lines to the
 module that calls `initRoutes`:
@@ -179,6 +183,14 @@ ONE plain typed function `__rt_<fnHash>_<typeId>`. Direct imports, no tuples, no
   them by name.
 - The request path is always: typed parse, restore `(v: WP) => T`, validate `(v: T) => boolean`, handler, prepare
   `(v: T) => W`, `JSON.stringify`.
+
+**Result (spec 2, scriptc 0.4.17):** built. Each case of `static-emit-scriptc.test.ts` (objects, tagged and
+primitive unions, Map or Set, a recursive tree) passes `scriptc coverage --tier static-only` with no statement in
+the dynamic tier, and its native run answers like Node. Typed inputs only: there is no `unknown` form of any
+function, since one is a runtime-typed read (dynamic tier, 23 times slower). Strategies refused: `mutate` and
+`compact` (a member changes type in place, or the wire has no printed type), `checkUnknowns` and
+`rejectCircularRefs` (they read a value without its type), overrides, and loose types. The full list is in the
+configuration page, "Static Output".
 
 ### 3. Wire types
 
@@ -245,6 +257,9 @@ nothing is reported twice:
 - a raw request, raw response, context or shared data type: the static router (`rpc-static-loose-type`);
 - in generated code and in mion's static runtime: nobody may write one. Golden tests, lint, a closure check and
   the fuzz lanes fail on the word.
+
+Gate for generated code: `scriptc coverage --tier static-only --fail-on blockers` passes and reports no statement
+in the dynamic tier. No `unknown` place is left in a static module (SE1 of the `typedemit` fuzz lane).
 
 ### 7. Packaging
 
