@@ -44,11 +44,12 @@ func (sess *Session) staticTypeText() func(*reflection.RunType) string {
 		if node.ID != "" && convert.TypeModuleWorthy(node) {
 			return typefunctions.TypeRef(node.ID)
 		}
-		text, _, err := convert.NewTypeModulePrinter(resolve).Static().TypeModuleText(node)
+		text, imports, err := convert.NewTypeModulePrinter(resolve).Static().TypeModuleText(node)
+		// Text that needs an import (a format's `TypeFormat`) is named by its own type module, which carries it.
+		if node.ID != "" && (err != nil || len(imports) > 0) {
+			return typefunctions.TypeRef(node.ID)
+		}
 		if err != nil {
-			if node.ID != "" {
-				return typefunctions.TypeRef(node.ID)
-			}
 			return "never"
 		}
 		return convert.ReplaceDeclRefs(text, func(key string) string {

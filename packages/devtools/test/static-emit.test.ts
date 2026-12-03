@@ -116,6 +116,42 @@ export interface T {name: FString<{maxLength: 5; trim: true}>; code: FString<{mi
     invalid: `[{name: 'toolongname', code: 'ab'}, {name: 'a', code: 'x'}]`,
     wrongDocs: ['{"name":1,"code":"ab"}'],
   },
+  {
+    name: 'formatItems',
+    source: `import type {String as FString} from '@mionjs/run-types/formats';
+export interface T {list: FString<{trim: true; maxLength: 4}>[]}`,
+    valid: `[{list: ['ab', 'cd']}, {list: []}]`,
+    invalid: `[{list: ['toolong']}, {list: [1]}]`,
+    wrongDocs: ['{"list":1}'],
+  },
+  {
+    name: 'nullItems',
+    source: `export interface T {list: (Date | null)[]; m: Map<string, Map<string, Date>>; s: Set<{a: number}>}`,
+    valid: `[{list: [null, new Date(1)], m: new Map([['x', new Map([['y', new Date(2)]])]]), s: new Set([{a: 1}])}]`,
+    invalid: `[{list: [1], m: new Map(), s: new Set()}]`,
+    wrongDocs: ['{"list":1}'],
+  },
+  {
+    name: 'readonlyMembers',
+    source: `export interface T {readonly list: readonly Date[]; readonly m: ReadonlyMap<string, number>; readonly s: ReadonlySet<bigint>}`,
+    valid: `[{list: [new Date(1)], m: new Map([['a', 1]]), s: new Set([1n])}]`,
+    invalid: `[{list: [1], m: new Map(), s: new Set()}]`,
+    wrongDocs: ['{"list":1}'],
+  },
+  {
+    name: 'nestedTuples',
+    source: `export type T = {pairs: [string, Date][]; opt?: [number, bigint]};`,
+    valid: `[{pairs: [['a', new Date(1)]]}, {pairs: [], opt: [1, 2n]}]`,
+    invalid: `[{pairs: [['a', 1]]}]`,
+    wrongDocs: ['{"pairs":[[1]]}'],
+  },
+  {
+    name: 'optionalUndefined',
+    source: `export interface T {u?: Date | undefined; n: number}`,
+    valid: `[{n: 1}, {u: undefined, n: 2}, {u: new Date(3), n: 3}]`,
+    invalid: `[{u: 1, n: 1}, {}]`,
+    wrongDocs: ['{"u":1,"n":1}'],
+  },
 ];
 
 // A static validator takes the typed value only. STRICT_SOURCE is built; strictCheck is written next to its output

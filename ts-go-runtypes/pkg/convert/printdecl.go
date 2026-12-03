@@ -522,9 +522,10 @@ func NewTypeModulePrinter(resolve func(id string) *reflection.RunType) *DeclPrin
 }
 
 // Static is the printer for emitMode static: it drops `readonly` from members and index signatures, since a decoder
-// fills the value, and keeps members in declared order, since scriptc lays an object out in its type's key order.
+// fills the value, keeps members in declared order, since scriptc lays an object out in its type's key order, and
+// widens optional members with `| undefined`.
 func (printer *DeclPrinter) Static() *DeclPrinter {
-	printer.flags = printer.flags&^flagsSortMembers | flagsMutableMembers
+	printer.flags = printer.flags&^flagsSortMembers | flagsMutableMembers | flagsOptionalUndefined
 	return printer
 }
 

@@ -82,6 +82,9 @@ const (
 	// flagsMutableMembers drops `readonly` from members and index signatures, so code can build the value; it
 	// changes no assignability.
 	flagsMutableMembers
+	// flagsOptionalUndefined prints an optional member as `?: X | undefined`: the reflected type cannot tell it from
+	// `?: X`, and under exactOptionalPropertyTypes only the wider one takes both.
+	flagsOptionalUndefined
 )
 
 // enter marks a node as on-path and returns the unmark func; the second result is false when the
