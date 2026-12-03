@@ -11,8 +11,8 @@ import (
 // StaticEntryModule is the type-only entry a static module imports run-types' shared types from.
 const StaticEntryModule = "@mionjs/run-types/static"
 
-// staticRuntimeTypes are the run-types types static text may name, all exported by StaticEntryModule.
-var staticRuntimeTypes = []string{"JsonSchema", "RTValidationError", "RTValidationErrorPathSegment"}
+// StaticRuntimeTypes are the run-types types static text may name, all exported by StaticEntryModule.
+var StaticRuntimeTypes = []string{"JsonSchema", "RTValidationError", "RTValidationErrorPathSegment"}
 
 // renderStaticModule writes an emitMode static module: value imports of its deps by binding, type-only imports of
 // the type and wire names its text spells, then the body, which exports one plain function.
@@ -27,7 +27,7 @@ func renderStaticModule(graph Graph, entry *Entry, order levels, groupOf map[str
 		used[name] = true
 	}
 	var runtimeNames []string
-	for _, name := range staticRuntimeTypes {
+	for _, name := range StaticRuntimeTypes {
 		if used[name] {
 			runtimeNames = append(runtimeNames, name)
 		}
@@ -101,5 +101,35 @@ func compactStrings(sorted []string) []string {
 			out = append(out, name)
 		}
 	}
+	return out
+}
+
+// StaticRefusals are the refused entries a type function module reaches, sorted by key: an unreached one (a pure
+// function the program registers but no static module calls) stops nothing.
+func (graph Graph) StaticRefusals() []*Entry {
+	reached := map[string]bool{}
+	var visit func(key string)
+	visit = func(key string) {
+		entry := graph[key]
+		if entry == nil || reached[key] {
+			return
+		}
+		reached[key] = true
+		for _, dep := range entry.allDeps() {
+			visit(dep)
+		}
+	}
+	for key, entry := range graph {
+		if entry.Kind != KindPureFn {
+			visit(key)
+		}
+	}
+	var out []*Entry
+	for key := range reached {
+		if graph[key].StaticRefusal != nil {
+			out = append(out, graph[key])
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out
 }

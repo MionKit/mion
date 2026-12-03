@@ -21,14 +21,9 @@ import {
 } from '../../runtypes/pure-fn-ids.generated.ts';
 import type {RTUtils} from '../../runtypes/rtUtils.ts';
 
-// The wire-shape params object the Go emitter passes to isUUID at runtime, only what the validator needs.
-interface UUIDParams {
-  version: string;
-}
-
 // Matches the runtime behaviour of the canonical UUIDv4 / UUIDv7 patterns without a regex engine.
 export const isUUID = registerPureFnFactory(function () {
-  return function _isUUID(value: string, params: UUIDParams): boolean {
+  return function _isUUID(value: string, params: {version: string}): boolean {
     if (typeof value !== 'string' || value.length !== 36) return false;
     // Version 'any' (JSON Schema `format: uuid`) takes slots 14 and 19 as plain hex, so the Nil and Max UUIDs pass.
     const pinned = params.version !== 'any';
@@ -456,12 +451,6 @@ export const isEmailAddress = registerPureFnFactory(function (utl: RTUtils) {
 // isIPV4 / isIPV6 return the format error's `errorType`, '' when good.
 // 'port' means a bad or missing port under `allowPort`; anything else is 'address'.
 
-interface IPParams {
-  version: 4 | 6 | 'any';
-  allowLocalHost?: boolean;
-  allowPort?: boolean;
-}
-
 type IsLocalHostFn = (ip: string) => boolean;
 
 // The HOSTNAME spelling only, and off by default: `allowLocalHost` widens an IP format to also accept
@@ -482,7 +471,7 @@ export const isIPV4 = registerPureFnFactory(function (utl: RTUtils) {
   // No leading zeros: some parsers read `010` as octal 8.
   const ipv4Regexp = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
   const portRegexp = /^\d{1,5}$/;
-  return function _is_ip_v4(ip: string, params: IPParams): string {
+  return function _is_ip_v4(ip: string, params: {version: 4 | 6 | 'any'; allowLocalHost?: boolean; allowPort?: boolean}): string {
     let address = ip;
     let portS: string | undefined;
     if (params.allowPort) {
@@ -562,7 +551,7 @@ export const isIPV6 = registerPureFnFactory(function (utl: RTUtils) {
     // The elision stands for at least one group, so the written ones must leave room for it.
     return head + tail <= 7;
   }
-  return function _is_ip_v6(ip: string, params: IPParams): string {
+  return function _is_ip_v6(ip: string, params: {version: 4 | 6 | 'any'; allowLocalHost?: boolean; allowPort?: boolean}): string {
     let address = ip;
     let port: string | undefined;
     if (params.allowPort) {

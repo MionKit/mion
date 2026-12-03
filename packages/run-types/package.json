@@ -44,6 +44,11 @@
             "types": "./dist/runtime/index.d.ts",
             "default": "./dist/runtime/index.js"
         },
+        "./static": {
+            "source": "./src/static/index.ts",
+            "types": "./dist/static/index.d.ts",
+            "default": "./dist/static/index.js"
+        },
         "./builders": {
             "source": "./src/builders/index.ts",
             "types": "./dist/builders/index.d.ts",

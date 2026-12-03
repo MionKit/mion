@@ -103,7 +103,7 @@ export const luhnSum = registerPureFnFactory(function () {
 // for it. The walk here settles SHAPE only, the checksum is luhnSum's, shared with the mock generator.
 export const isCreditCard = registerPureFnFactory(function (utl: RTUtils) {
   const luhnSumFn = utl.getPureFn(luhnSum) as (value: string) => number;
-  return function _is_credit_card(value: string, params: CreditCardParams): string {
+  return function _is_credit_card(value: string, params: {separators?: string}): string {
     if (typeof value !== 'string' || value === '') return 'format';
     const separators = params.separators;
     let count = 0;
@@ -134,7 +134,7 @@ export const isCreditCard = registerPureFnFactory(function (utl: RTUtils) {
 // (purefn-reads-outer-variable); `utl.getPureFn` is the one way out, and the mock looks it up through `getRTUtils()`.
 // The top level is frozen because two callers share the object.
 export const cardNetworkRules = registerPureFnFactory(function () {
-  const RULES: CardNetworkRules = {
+  const RULES: Readonly<Record<string, {prefixes: readonly (readonly [string, string])[]; lengths: readonly number[]}>> = {
     visa: {prefixes: [['4', '4']], lengths: [13, 16, 19]},
     mastercard: {
       prefixes: [
@@ -184,7 +184,9 @@ export const cardNetworkRules = registerPureFnFactory(function () {
     },
   };
   Object.freeze(RULES);
-  return function _card_network_rules(): CardNetworkRules {
+  return function _card_network_rules(): Readonly<
+    Record<string, {prefixes: readonly (readonly [string, string])[]; lengths: readonly number[]}>
+  > {
     return RULES;
   };
 }, cardNetworkRulesId);
@@ -195,7 +197,7 @@ export const cardNetworkRules = registerPureFnFactory(function () {
 // known to be digits (plus separators) of a valid length.
 export const matchesCardNetwork = registerPureFnFactory(function (utl: RTUtils) {
   const NETWORK_RULES = (utl.getPureFn(cardNetworkRules) as () => CardNetworkRules)();
-  return function _matches_card_network(value: string, params: CreditCardParams): boolean {
+  return function _matches_card_network(value: string, params: {networks?: readonly string[]; separators?: string}): boolean {
     const networks = params.networks;
     if (networks === undefined || networks.length === 0) return false;
     const separators = params.separators;

@@ -170,7 +170,7 @@ const CODEGEN = {
   // extracted from those same sources at build time, so they have nothing to
   // drift from. The Go half self-formats via go/format; the TS one goes through
   // the repo formatter.
-  builtinpurefns: {run: [...GO_RUN, './cmd/gen-builtin-purefns'], outputs: ['ts-go-runtypes/pkg/cachegen/purefnids/ids.generated.go', 'packages/run-types/src/runtypes/pure-fn-ids.generated.ts'], fmt: ['packages/run-types/src/runtypes/pure-fn-ids.generated.ts']},
+  builtinpurefns: {run: [...GO_RUN, './cmd/gen-builtin-purefns'], outputs: ['ts-go-runtypes/pkg/cachegen/purefnids/ids.generated.go', 'ts-go-runtypes/pkg/cachegen/purefnids/static.generated.go', 'packages/run-types/src/runtypes/pure-fn-ids.generated.ts'], fmt: ['packages/run-types/src/runtypes/pure-fn-ids.generated.ts']},
   // tsRuntypesPlugin json-key mirror: the tsconfig plugin entry's recognised keys,
   // read by the bundler-option parity test so a project option added to only one
   // side (PluginOptions vs the tsconfig struct) fails CI.
