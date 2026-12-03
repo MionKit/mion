@@ -3,44 +3,44 @@
   "results": [
     {
       "name": "inferred database context",
-      "client": 14705,
-      "registeredClient": 14784
+      "client": 14704,
+      "registeredClient": 14783
     },
     {
       "name": "empty context",
-      "client": 2004,
-      "registeredClient": 2075
+      "client": 2003,
+      "registeredClient": 2074
     },
     {
       "name": "small context",
-      "client": 2083,
-      "registeredClient": 2162
+      "client": 2082,
+      "registeredClient": 2161
     },
     {
       "name": "database context",
-      "client": 14705,
-      "registeredClient": 14784
+      "client": 14704,
+      "registeredClient": 14783
     },
     {
       "name": "unused database context",
-      "client": 14705,
-      "registeredClient": 14784
+      "client": 14704,
+      "registeredClient": 14783
     },
     {
       "name": "light handler context",
-      "client": 14698,
-      "registeredClient": 14777
+      "client": 14697,
+      "registeredClient": 14776
     },
     {
       "name": "opaque database context",
-      "client": 2083,
-      "registeredClient": 2162
+      "client": 2082,
+      "registeredClient": 2161
     },
     {
       "name": "written database context",
-      "client": 14698,
-      "registeredClient": 14777
+      "client": 14697,
+      "registeredClient": 14776
     }
   ],
-  "inferredResultClient": 14743
+  "inferredResultClient": 14742
 }
