@@ -491,7 +491,7 @@ func (sess *Session) serverApiManifest() *apimeta.Manifest {
 			continue
 		}
 		for _, call := range apimeta.RouterCalls(sess.checker, sess.marker, sourceFile, apimeta.InitRoutesName) {
-			// an unreadable routes type is reported by the chain pass (static-chain-routes-unreadable)
+			// the chain pass owns an unreadable routes type (static-chain-routes-unreadable)
 			tree, problem := apimeta.WalkApi(sess.checker, apimeta.InitRoutesApiType(sess.checker, call))
 			if problem != "" || tree == nil {
 				continue
