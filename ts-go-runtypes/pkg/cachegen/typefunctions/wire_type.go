@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
@@ -35,7 +36,22 @@ const (
 	NoWireUntyped
 	// NoWireOverlap: parse form only, two different object shapes, or a shape no merge can type, in one payload.
 	NoWireOverlap
+	// noWireReasonEnd follows the last reason, so a test can visit them all.
+	noWireReasonEnd
 )
+
+// noWireCodes is the diagnostic a static build reports for each reason.
+var noWireCodes = map[NoWireReason]string{
+	NoWireNotData:  diagnostics.CodeDataStaticNoWire,
+	NoWireOverride: diagnostics.CodeOverrideStaticUnsupported,
+	NoWireUntyped:  diagnostics.CodeDataStaticUntyped,
+	NoWireOverlap:  diagnostics.CodeDataStaticUnionOverlap,
+}
+
+// Code is the diagnostic a static build reports when a node has no wire for this reason.
+func (reason NoWireReason) Code() string {
+	return noWireCodes[reason]
+}
 
 // NoWire is why a node has no text in a form, and where under the printed node the rule fired.
 type NoWire struct {
