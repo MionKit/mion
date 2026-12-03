@@ -564,12 +564,14 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 			}
 		}
 		kindLabel := leafKindLabel(diagLeaf, walker.resolveRef)
+		labels := []string{kindLabel}
 		if removeUnknownKeys, ok := emitter.(RemoveUnknownKeysEmitter); ok && diagCode != diagnostics.CodeUnsupportedLeafNoCode {
 			kindLabel = removeUnknownKeys.DiagLabelForLeaf(diagLeaf)
+			labels = []string{kindLabel}
 		}
 		if finding, found := staticRefusalFinding(walker); found {
 			// A static rule already named the cause: the stub throws with it, and no internal error is added.
-			diagCode, kindLabel = finding.Code, strings.Join(finding.Args, " ")
+			diagCode, labels = finding.Code, finding.Args
 		} else {
 			walker.EmitDiagnostic(diagCode, kindLabel)
 		}
@@ -580,11 +582,11 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 			provenance = slices.Clone(provenance)
 			provenance[0].FilePath = opts.ThrowSitePath(provenance[0].FilePath)
 		}
-		argsText := renderAlwaysThrowEntry(runType, innerName, diagCode, kindLabel, provenance)
+		argsText := renderAlwaysThrowEntry(runType, innerName, diagCode, labels, provenance)
 		if walker.Static {
-			argsText = renderStaticThrowEntry(walker, buildAlwaysThrowMessage(diagCode, kindLabel, provenance))
+			argsText = renderStaticThrowEntry(walker, buildAlwaysThrowMessage(diagCode, labels, provenance))
 		}
-		return entryRender{argsText: argsText, throws: &diskcache.CachedDiagnostic{Code: diagCode, Args: []string{kindLabel}}, findings: walker.findings}
+		return entryRender{argsText: argsText, throws: &diskcache.CachedDiagnostic{Code: diagCode, Args: labels}, findings: walker.findings}
 	}
 	// The noop VERDICT comes from the family's IsNoopType predicate over the TYPE
 	// GRAPH, never from the emitted text. The compiled shape survives only as the
@@ -906,7 +908,7 @@ func leafKindLabel(leaf *reflection.RunType, resolve RefResolver) string {
 // message, rendered here at build time: the shipped marker package throws it verbatim, with no catalog to
 // resolve at runtime. Every interior slot holes out and the runtime derives the throwing factory from the
 // message slot (the shape disk cache format v10 introduced).
-func renderAlwaysThrowEntry(runType *reflection.RunType, innerName string, diagCode string, kindLabel string, provenance []diagnostics.Site) string {
+func renderAlwaysThrowEntry(runType *reflection.RunType, innerName string, diagCode string, labels []string, provenance []diagnostics.Site) string {
 	args := []string{
 		quoteJS(innerName),
 		quoteJS(rtTypeName(runType)),
@@ -915,15 +917,15 @@ func renderAlwaysThrowEntry(runType *reflection.RunType, innerName string, diagC
 		"undefined", // rtDependencies
 		"undefined", // pureFnDependencies
 		"undefined", // createRTFn
-		quoteJS(buildAlwaysThrowMessage(diagCode, kindLabel, provenance)),
+		quoteJS(buildAlwaysThrowMessage(diagCode, labels, provenance)),
 	}
 	return joinArgs(holeifyArgs(args))
 }
 
 // buildAlwaysThrowMessage renders the headline here since no catalog ships in the marker package.
 // provenance arrives sorted (resolver buildProvenanceSites), so the named site is stable across edits.
-func buildAlwaysThrowMessage(diagCode, kindLabel string, provenance []diagnostics.Site) string {
-	message := "[" + diagCode + "] " + rootThrowHeadline(diagCode, kindLabel)
+func buildAlwaysThrowMessage(diagCode string, labels []string, provenance []diagnostics.Site) string {
+	message := "[" + diagCode + "] " + rootThrowHeadline(diagCode, labels...)
 	if len(provenance) == 0 {
 		return message
 	}
