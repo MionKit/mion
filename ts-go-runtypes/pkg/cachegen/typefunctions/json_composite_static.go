@@ -51,6 +51,9 @@ func collectStaticCompositeEntry(runType *reflection.RunType, tag, entryKey stri
 			form = WireExact
 		}
 		if _, _, why, ok := NewWirePrinter(opts.RefTable, opts.Facts, opts.TypeModuleWorthy).Static(opts.MionClass).Text(runType, form); !ok {
+			if why.Reason == NoWireOverride {
+				return refuse(why.Reason.Code(), "override of "+runType.TypeName)
+			}
 			return refuse(why.Reason.Code())
 		}
 	}

@@ -127,13 +127,17 @@ func (sess *Session) reportStaticRefusals(graph entrymodules.Graph, sites []prot
 		return
 	}
 	*diagSink = append(*diagSink, sess.staticDataDiagnostics(sites, rtOpts)...)
-	overrides := sess.overrideIDs()
+	own, installed := sess.overrideIDs(), sess.installedOverrideIDs()
 	for _, entry := range graph.StaticRefusals() {
-		if overrides[entry.Key] {
-			// An override already reports override-static-unsupported at its call.
-			continue
+		switch {
+		case own[entry.Key]:
+			// An override of this program already reports override-static-unsupported at its call.
+		case installed[entry.Key]:
+			// An installed package's override has no call here: it is reported once a static module reaches it.
+			*diagSink = append(*diagSink, diagnostics.New(diagnostics.CodeOverrideStaticUnsupported, diagnostics.Site{}, "override "+entry.Key))
+		default:
+			*diagSink = append(*diagSink, diagnostics.New(entry.StaticRefusal.Code, diagnostics.Site{}, entry.StaticRefusal.Args...))
 		}
-		*diagSink = append(*diagSink, diagnostics.New(entry.StaticRefusal.Code, diagnostics.Site{}, entry.StaticRefusal.Args...))
 	}
 	*diagSink = append(*diagSink, sess.staticSiteDiagnostics(sites)...)
 	reported := map[string]bool{}

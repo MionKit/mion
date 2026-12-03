@@ -219,7 +219,7 @@ func TestStaticRefusals_OverrideOneCode(t *testing.T) {
 			source := "import {createJsonEncoderFn, overrideJsonEncoder} from '@mionjs/run-types';\ntype T = {a: string};\n" +
 				"overrideJsonEncoder<T>((v) => JSON.stringify(v));\n" + call
 			codes := staticCodes(t, map[string]string{"override.ts": source})
-			if len(codes) != 1 || codes[0] != diagnostics.CodeOverrideStaticUnsupported+" " {
+			if len(codes) != 1 || codes[0] != diagnostics.CodeOverrideStaticUnsupported+" overrideJsonEncoder" {
 				t.Fatalf("want one %s, got %v", diagnostics.CodeOverrideStaticUnsupported, codes)
 			}
 		})
