@@ -29,21 +29,21 @@
         {
           "step": 4,
           "label": "mion route api",
-          "delta": 497,
+          "delta": 504,
           "budget": 525,
-          "cumulative": 3008
+          "cumulative": 3015
         },
         {
           "step": 5,
           "label": "initClient",
-          "delta": 3169,
+          "delta": 3163,
           "budget": 3179,
-          "cumulative": 6177
+          "cumulative": 6178
         },
         {
           "step": 6,
           "label": "db query (toDrizzle)",
-          "delta": 8470,
+          "delta": 8469,
           "budget": 8470,
           "cumulative": 14647
         }
@@ -83,21 +83,21 @@
         {
           "step": 4,
           "label": "mion route api",
-          "delta": 497,
+          "delta": 504,
           "budget": 525,
-          "cumulative": 3024
+          "cumulative": 3031
         },
         {
           "step": 5,
           "label": "initClient",
-          "delta": 3169,
+          "delta": 3163,
           "budget": 3179,
-          "cumulative": 6193
+          "cumulative": 6194
         },
         {
           "step": 6,
           "label": "db query (toDrizzle)",
-          "delta": 7143,
+          "delta": 7142,
           "budget": 7143,
           "cumulative": 13336
         }
@@ -137,21 +137,21 @@
         {
           "step": 4,
           "label": "mion route api",
-          "delta": 496,
+          "delta": 503,
           "budget": 524,
-          "cumulative": 3023
+          "cumulative": 3030
         },
         {
           "step": 5,
           "label": "initClient",
-          "delta": 3169,
+          "delta": 3163,
           "budget": 3179,
-          "cumulative": 6192
+          "cumulative": 6193
         },
         {
           "step": 6,
           "label": "db query (toDrizzle)",
-          "delta": 7317,
+          "delta": 7316,
           "budget": 7317,
           "cumulative": 13509
         }

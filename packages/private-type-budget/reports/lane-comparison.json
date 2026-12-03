@@ -29,17 +29,17 @@
             {
               "step": 4,
               "label": "mion route api",
-              "delta": 497,
+              "delta": 504,
               "budget": 525
             },
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3169,
+              "delta": 3163,
               "budget": 3179
             }
           ],
-          "total": 6177
+          "total": 6178
         },
         {
           "name": "type-only",
@@ -65,17 +65,17 @@
             {
               "step": 4,
               "label": "mion route api",
-              "delta": 486,
+              "delta": 493,
               "budget": 500
             },
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3075,
+              "delta": 3069,
               "budget": 3106
             }
           ],
-          "total": 4269
+          "total": 4270
         },
         {
           "name": "builder",
@@ -101,17 +101,17 @@
             {
               "step": 4,
               "label": "mion route api",
-              "delta": 481,
+              "delta": 488,
               "budget": 496
             },
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3319,
+              "delta": 3313,
               "budget": 3346
             }
           ],
-          "total": 5020
+          "total": 5021
         }
       ]
     },
@@ -142,17 +142,17 @@
             {
               "step": 4,
               "label": "mion route api",
-              "delta": 497,
+              "delta": 504,
               "budget": 525
             },
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3169,
+              "delta": 3163,
               "budget": 3179
             }
           ],
-          "total": 6193
+          "total": 6194
         },
         {
           "name": "type-only",
@@ -178,17 +178,17 @@
             {
               "step": 4,
               "label": "mion route api",
-              "delta": 486,
+              "delta": 493,
               "budget": 500
             },
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3075,
+              "delta": 3069,
               "budget": 3106
             }
           ],
-          "total": 4269
+          "total": 4270
         },
         {
           "name": "builder",
@@ -214,17 +214,17 @@
             {
               "step": 4,
               "label": "mion route api",
-              "delta": 481,
+              "delta": 488,
               "budget": 496
             },
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3319,
+              "delta": 3313,
               "budget": 3346
             }
           ],
-          "total": 5020
+          "total": 5021
         }
       ]
     },
@@ -255,17 +255,17 @@
             {
               "step": 4,
               "label": "mion route api",
-              "delta": 496,
+              "delta": 503,
               "budget": 524
             },
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3169,
+              "delta": 3163,
               "budget": 3179
             }
           ],
-          "total": 6192
+          "total": 6193
         },
         {
           "name": "type-only",
@@ -291,17 +291,17 @@
             {
               "step": 4,
               "label": "mion route api",
-              "delta": 486,
+              "delta": 493,
               "budget": 500
             },
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3075,
+              "delta": 3069,
               "budget": 3106
             }
           ],
-          "total": 4264
+          "total": 4265
         },
         {
           "name": "builder",
@@ -327,17 +327,17 @@
             {
               "step": 4,
               "label": "mion route api",
-              "delta": 481,
+              "delta": 488,
               "budget": 496
             },
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3319,
+              "delta": 3313,
               "budget": 3346
             }
           ],
-          "total": 5011
+          "total": 5012
         }
       ]
     }

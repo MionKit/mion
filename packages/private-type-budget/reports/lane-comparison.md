@@ -26,9 +26,9 @@ Net instantiations per step, one table per dialect.
 | 1 | declare the formatted row | 884 | 61 | 574 |
 | 2 | refine two columns | 1082 | 393 | 384 |
 | 3 | select / insert / update models | 545 | 254 | 262 |
-| 4 | mion route api | 497 | 486 | 481 |
-| 5 | initClient | 3169 | 3075 | 3319 |
-| | **Total** | **6177** | **4269** | **5020** |
+| 4 | mion route api | 504 | 493 | 488 |
+| 5 | initClient | 3163 | 3069 | 3313 |
+| | **Total** | **6178** | **4270** | **5021** |
 
 ## mysql
 
@@ -37,9 +37,9 @@ Net instantiations per step, one table per dialect.
 | 1 | declare the formatted row | 903 | 61 | 574 |
 | 2 | refine two columns | 1079 | 393 | 384 |
 | 3 | select / insert / update models | 545 | 254 | 262 |
-| 4 | mion route api | 497 | 486 | 481 |
-| 5 | initClient | 3169 | 3075 | 3319 |
-| | **Total** | **6193** | **4269** | **5020** |
+| 4 | mion route api | 504 | 493 | 488 |
+| 5 | initClient | 3163 | 3069 | 3313 |
+| | **Total** | **6194** | **4270** | **5021** |
 
 ## sqlite
 
@@ -48,9 +48,9 @@ Net instantiations per step, one table per dialect.
 | 1 | declare the formatted row | 908 | 61 | 570 |
 | 2 | refine two columns | 1074 | 388 | 379 |
 | 3 | select / insert / update models | 545 | 254 | 262 |
-| 4 | mion route api | 496 | 486 | 481 |
-| 5 | initClient | 3169 | 3075 | 3319 |
-| | **Total** | **6192** | **4264** | **5011** |
+| 4 | mion route api | 503 | 493 | 488 |
+| 5 | initClient | 3163 | 3069 | 3313 |
+| | **Total** | **6193** | **4265** | **5012** |
 
 ## Reading this
 
