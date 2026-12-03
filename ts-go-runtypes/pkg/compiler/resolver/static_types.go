@@ -96,16 +96,13 @@ func (sess *Session) reportStaticRefusals(graph entrymodules.Graph, sites []prot
 	for _, entry := range graph.StaticRefusals() {
 		*diagSink = append(*diagSink, diagnostics.New(entry.StaticRefusal.Code, diagnostics.Site{}, entry.StaticRefusal.Args...))
 	}
+	*diagSink = append(*diagSink, sess.staticSiteDiagnostics(sites)...)
 	reported := map[string]bool{}
 	for _, site := range sites {
 		if site.ID == "" {
 			continue
 		}
-		fnIds := site.FnIds
-		if len(fnIds) == 0 {
-			fnIds = []string{site.FnId}
-		}
-		for _, fnId := range fnIds {
+		for _, fnId := range siteFnIds(site) {
 			key := fnId + "_" + site.ID
 			entry := graph[key]
 			if fnId == "" || entry == nil || entry.Kind != entrymodules.KindMissing || reported[key+site.File] {
