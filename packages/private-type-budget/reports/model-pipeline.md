@@ -24,9 +24,9 @@ checker.
 | 1 | slim table + row | 884 | 884 | 884 |
 | 2 | refineTableType | 1082 | 1082 | 1966 |
 | 3 | Infer* models | 545 | 545 | 2511 |
-| 4 | mion route api | 497 | 525 | 3008 |
-| 5 | initClient | 3169 | 3179 | 6177 |
-| 6 | db query (toDrizzle) | 8470 | 8470 | 14647 |
+| 4 | mion route api | 504 | 525 | 3015 |
+| 5 | initClient | 3163 | 3179 | 6178 |
+| 6 | db query (toDrizzle) | 8469 | 8470 | 14647 |
 
 Total for the whole chain: **14647**, against a total budget of **14718**.
 
@@ -44,9 +44,9 @@ Total for the whole chain: **14647**, against a total budget of **14718**.
 | 1 | slim table + row | 903 | 903 | 903 |
 | 2 | refineTableType | 1079 | 1079 | 1982 |
 | 3 | Infer* models | 545 | 545 | 2527 |
-| 4 | mion route api | 497 | 525 | 3024 |
-| 5 | initClient | 3169 | 3179 | 6193 |
-| 6 | db query (toDrizzle) | 7143 | 7143 | 13336 |
+| 4 | mion route api | 504 | 525 | 3031 |
+| 5 | initClient | 3163 | 3179 | 6194 |
+| 6 | db query (toDrizzle) | 7142 | 7143 | 13336 |
 
 Total for the whole chain: **13336**, against a total budget of **13407**.
 
@@ -64,9 +64,9 @@ Total for the whole chain: **13336**, against a total budget of **13407**.
 | 1 | slim table + row | 908 | 908 | 908 |
 | 2 | refineTableType | 1074 | 1074 | 1982 |
 | 3 | Infer* models | 545 | 545 | 2527 |
-| 4 | mion route api | 496 | 524 | 3023 |
-| 5 | initClient | 3169 | 3179 | 6192 |
-| 6 | db query (toDrizzle) | 7317 | 7317 | 13509 |
+| 4 | mion route api | 503 | 524 | 3030 |
+| 5 | initClient | 3163 | 3179 | 6193 |
+| 6 | db query (toDrizzle) | 7316 | 7317 | 13509 |
 
 Total for the whole chain: **13509**, against a total budget of **13580**.
 
