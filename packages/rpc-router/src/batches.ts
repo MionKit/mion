@@ -346,7 +346,7 @@ function guardMappedTarget(target: RemoteMethod): RemoteMethod {
 type GuardedTarget = RemoteMethod & {mappedTargetOf?: RemoteMethod};
 
 function createMappingMethod(mapping: BatchMapping, target: RemoteMethod): RemoteMethod {
-  const id = `mionInputFrom_${mapping.fromId}_${mapping.mapperKey}_to_${mapping.toId}`;
+  const id = `mionInputFrom_${mapping.fromId}_${mapping.mapperKey}_to_${mapping.toId}_${mapping.paramIndex}`;
   const cached = mappingMethodCache.get(id);
   if (cached) return cached;
 

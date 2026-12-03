@@ -799,6 +799,19 @@ describe('batches', () => {
       expect(mappingIndex).toBeLessThan(targetIndex);
     });
 
+    it('two batches mapping one source into different params of one target keep their own position', async () => {
+      const pair = mion.route((ctx, first: number | null, second: number | null): string => `${first}:${second}`);
+      resetRouter();
+      mion.initRoutes({source, target: pair});
+      registerMapper(`${MAPPER}position`, 'return (value) => value.id;');
+      registerBatches({toFirst: withMapping(`${MAPPER}position`, 0), toSecond: withMapping(`${MAPPER}position`, 1)});
+
+      const first = await dispatchBatch(getDefaultRequest({source: [], target: [null, 1]}), 'id=toFirst');
+      expect(first.body.target).toBe('7:1');
+      const second = await dispatchBatch(getDefaultRequest({source: [], target: [1, null]}), 'id=toSecond');
+      expect(second.body.target).toBe('1:7');
+    });
+
     it('a source that returns a DECLARED error puts batch-mapping-source-failed in @thrownErrors and skips the target', async () => {
       let targetRuns = 0;
       const failingSource = mion.route(
