@@ -24,6 +24,15 @@ export const CASES: readonly WireCase[] = [
     bad: ["{s: 'a', n: '1', b: true, z: null}"],
   },
   {
+    // `JSON.stringify(undefined)` is no document, so the encoder wraps a root `undefined` or `void`.
+    name: 'root_undefined',
+    source: 'export type T = undefined;',
+    samples: '[undefined]',
+    W: '[null]',
+    WP: '[null]',
+    bad: ['null'],
+  },
+  {
     name: 'literals',
     source: "export type T = {s: 'a'; n: 1; b: true; big: 1n};",
     samples: "[{s: 'a', n: 1, b: true, big: 1n}]",

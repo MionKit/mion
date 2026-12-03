@@ -133,6 +133,11 @@ func (p *WirePrinter) Text(node *reflection.RunType, form WireForm) (text string
 		}
 		return "", nil, &why, false
 	}
+	// A root with no JSON form of its own is written as `[null]`, the encoder's root wrap. Only a root reaches here:
+	// `undefined` and `void` are never worthy of a module of their own.
+	if rootNeedsDataOnlyWrap(p.ctx.ResolveRef(node)) {
+		return "[" + result.text() + "]", collectRefs(result.arms), nil, true
+	}
 	return result.text(), collectRefs(result.arms), nil, true
 }
 
