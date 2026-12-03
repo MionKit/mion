@@ -92,7 +92,8 @@ export interface RemoveUnknownKeysOptions {
 }
 
 /** Reduces a type to the plain runtime value the format transform operates on: TypeFormat brands
- *  collapse to their base (string formats → `string`), nested objects / arrays recurse. The brand is
+ *  collapse to their base (string formats → `string`), nested objects / arrays recurse (a readonly array stays
+ *  readonly), Date / Map / Set stay as they are. The brand is
  *  erased at runtime, so callers pass and receive plain data — `createFormatTransformFn<Lowercase>()`
  *  is `(value: string) => string`, not a branded-in/branded-out fn. **/
 export type FormatTransformValue<T> = T extends string
@@ -102,10 +103,14 @@ export type FormatTransformValue<T> = T extends string
     : T extends boolean
       ? boolean
       : T extends readonly (infer E)[]
-        ? FormatTransformValue<E>[]
-        : T extends object
-          ? {[K in keyof T]: FormatTransformValue<T[K]>}
-          : T;
+        ? T extends unknown[]
+          ? FormatTransformValue<E>[]
+          : readonly FormatTransformValue<E>[]
+        : T extends Date | Map<unknown, unknown> | Set<unknown>
+          ? T
+          : T extends object
+            ? {[K in keyof T]: FormatTransformValue<T[K]>}
+            : T;
 
 /** Applies `T`'s format `transform` rewrites (identity when it declares none); mion runs it on route params via `sanitizeParams`.
  *  Never a step inside validate / encode / decode. **/
