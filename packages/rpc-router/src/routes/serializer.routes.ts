@@ -6,7 +6,6 @@
  * ######## */
 
 import {MionResponse, MionRequest, CallContext, ResponseBody, RawRequestBody} from '../types/context.ts';
-import {RouterOptions} from '../types/general.ts';
 import {MiddlewaresCollection, MayReturnError} from '../types/publicMethods.ts';
 import {AnyObject, Mutable, MION_ROUTES, StatusCodes, SerializerModes} from '@mionjs/core';
 import {rawMiddleware} from '../lib/handlers.ts';
@@ -99,7 +98,7 @@ function rejectOversizedBody(rawBody: RawRequestBody, maxBodySize: number): void
  * writes the answer, so it has no declared error to return and throws instead.
  * @mion:rawMiddleware
  */
-export function serializeResponseBody(context: CallContext, opts: RouterOptions): MayReturnError {
+export function serializeResponseBody(context: CallContext): MayReturnError {
   const response = context.response as Mutable<MionResponse>;
   const respBody: AnyObject = response.body;
   // prepareBodyForJson mutates in place; the adapter stringifies the body
