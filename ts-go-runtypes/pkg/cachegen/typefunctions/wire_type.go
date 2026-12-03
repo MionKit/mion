@@ -653,14 +653,14 @@ func (printer *WirePrinter) envelopes(payloads []indexedPayload, form WireForm, 
 	if form == WireExact {
 		return wireResult{arms: arms}
 	}
-	merged, why := printer.merge(all, path)
-	if why != nil && why.Reason == NoWireOverlap && printer.mionClass != nil {
-		// Two object shapes under different indexes (a mion error beside a data object): one tuple per index,
-		// which the index narrows (emitMode static).
+	if printer.mionClass != nil {
+		// emitMode static parses one tuple per index: the index alone narrows each payload, so two members with
+		// the same JSON class (a Date beside a string) or two object shapes (a mion error beside data) decode.
 		if split, ok := printer.splitEnvelopes(payloads, path); ok {
 			return wireResult{arms: split}
 		}
 	}
+	merged, why := printer.merge(all, path)
 	if why != nil {
 		return wireResult{why: why}
 	}

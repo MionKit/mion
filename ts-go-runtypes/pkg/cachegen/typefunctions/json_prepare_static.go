@@ -333,6 +333,20 @@ func staticInstanceClasses(members []*reflection.RunType) []string {
 	return classes
 }
 
+// staticMergedKeysPlain reports a `[-1, merged]` payload each object member can write as its own wire: no key is
+// sub wrapped and none drops a stripped value, so the merged record holds exactly the member's keys.
+func staticMergedKeysPlain(layout FlatLayout) bool {
+	if len(layout.ObjectMembers) < 2 {
+		return true
+	}
+	for _, prop := range layout.MergedProps {
+		if prop.HasStrippedCandidate || (prop.NeedsSubWrap && len(prop.Candidates) > 1) {
+			return false
+		}
+	}
+	return true
+}
+
 // emitStaticUnionPrepare encodes a union per member after the member's own narrowing test; a member is never
 // merged into one record (R3, R4). An enveloped member is written `[index, payload]` into a local typed with the
 // union's wire, so the tuple keeps its literal index.
@@ -369,7 +383,8 @@ func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 		members = append(members, member.Resolved)
 	}
 	tested := members[:len(layout.AtomicMembers)+min(1, len(layout.ObjectMembers))]
-	if (!staticArmsDistinct(tested) && !staticSplitEnvelopes(tested)) || (layout.AtomicNeedsTuple && len(layout.ObjectMembers) > 1) {
+	// An enveloped member is told apart by its index; a bare one by its JSON class alone.
+	if (!layout.AtomicNeedsTuple && !staticArmsDistinct(tested)) || (layout.AtomicNeedsTuple && !staticMergedKeysPlain(layout)) {
 		ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
 		return RTCode{Code: "", Type: CodeNS}
 	}
@@ -410,6 +425,16 @@ func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 		out := ctx.NextLocalVar("u")
 		clauses = append(clauses, "if ("+test+" && "+check+") {const "+out+": "+wire+" = ["+index+", "+value+"]; return "+out+";}")
 		return true
+	}
+	// Two members with one data test (`Date[] | bigint[]`) only differ by their items: no typed test tells them apart.
+	seenTests := map[string]bool{}
+	for _, member := range layout.AtomicMembers {
+		test := staticDataTest(member.Resolved, a, classes)
+		if test != "" && seenTests[test] {
+			ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		seenTests[test] = true
 	}
 	for _, member := range layout.AtomicMembers {
 		if !clause(strconv.Itoa(member.OriginalIndex), member.Ref, member.Resolved, "") {

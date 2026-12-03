@@ -57,12 +57,12 @@ func init() {
 		Family:          FamilyRunType,
 		Level:           LevelError,
 		Scope:           ScopeGraph,
-		Title:           "A static build refuses two object shapes in one union payload",
-		Headline:        "`{path}` needs two object shapes in one JSON payload: a static build cannot parse it to one typed layout.",
-		Summary:         "In JSON, this union sends two different object shapes in the same slot, and a member needs decoding (a `Date`, a `bigint`). A static build parses each slot into one typed layout, so it cannot tell the two apart. Object members that need no decoding are fine, and so is one object with optional members.",
-		Fix:             "type Item = {a?: string; at?: Date};",
-		Example:         "import {createJsonDecoderFn} from '@mionjs/run-types';\ntype Item = {a: string} | {at: Date};\nexport const decodeItem = createJsonDecoderFn<Item>();",
-		NestedExample:   "import {createJsonDecoderFn} from '@mionjs/run-types';\ninterface Box {item: {a: string} | {at: Date}}\nexport const decodeBox = createJsonDecoderFn<Box>();",
+		Title:           "A static build refuses union members it cannot tell apart",
+		Headline:        "`{path}` has union members no typed test tells apart: a static build cannot pick one without reading the value untyped.",
+		Summary:         "A static build picks a union member with a test TypeScript can narrow by: `typeof`, `instanceof`, `Array.isArray`, a literal tag or a key only that member declares. Two array members (`Date[] | bigint[]`) differ only by their items, and two object shapes with no tag or own key differ by nothing a test can see, so the build refuses them.",
+		Fix:             "type Item = (Date | bigint)[];",
+		Example:         "import {createJsonEncoderFn} from '@mionjs/run-types';\ntype Item = Date[] | bigint[];\nexport const encodeItem = createJsonEncoderFn<Item>();",
+		NestedExample:   "import {createJsonEncoderFn} from '@mionjs/run-types';\ninterface Box {item: Date[] | bigint[]}\nexport const encodeBox = createJsonEncoderFn<Box>();",
 		ExampleEmitMode: staticEmitMode,
 	})
 	Register(Definition{

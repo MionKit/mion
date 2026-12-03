@@ -416,26 +416,6 @@ func staticWireTest(resolved *reflection.RunType, x string) string {
 	return ""
 }
 
-// staticSplitEnvelopes reports members whose only shared JSON class is object: their parse form is one tuple per
-// index (WirePrinter.splitEnvelopes), so the index alone narrows each payload.
-func staticSplitEnvelopes(members []*reflection.RunType) bool {
-	seen := map[string]bool{}
-	for _, member := range members {
-		class := staticWireClass(member)
-		switch class {
-		case "":
-			return false
-		case "literal", "object":
-			continue
-		}
-		if seen[class] {
-			return false
-		}
-		seen[class] = true
-	}
-	return true
-}
-
 // staticArmsDistinct reports whether every member's test picks it alone: one array and one object member at most.
 func staticArmsDistinct(members []*reflection.RunType) bool {
 	seen := map[string]bool{}
@@ -472,21 +452,6 @@ func emitStaticUnionRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 
 // emitStaticEnvelopedRestore reads `[index, payload]`: per index the payload's own test narrows it (R7).
 func emitStaticEnvelopedRestore(ctx *EmitContext, a string, layout FlatLayout) RTCode {
-	members := make([]*reflection.RunType, 0, len(layout.AtomicMembers)+1)
-	for _, member := range layout.AtomicMembers {
-		members = append(members, member.Resolved)
-	}
-	if len(layout.ObjectMembers) > 1 {
-		ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
-		return RTCode{Code: "", Type: CodeNS}
-	}
-	if len(layout.ObjectMembers) == 1 {
-		members = append(members, layout.ObjectMembers[0].Resolved)
-	}
-	if !staticArmsDistinct(members) && !staticSplitEnvelopes(members) {
-		ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
-		return RTCode{Code: "", Type: CodeNS}
-	}
 	payload := a + "[1]"
 	var arms []string
 	arm := func(index string, ref, resolved *reflection.RunType) bool {
@@ -507,9 +472,92 @@ func emitStaticEnvelopedRestore(ctx *EmitContext, a string, layout FlatLayout) R
 			return RTCode{Code: "", Type: CodeNS}
 		}
 	}
+	if len(layout.ObjectMembers) > 1 {
+		merged, ok := emitStaticMergedRestore(ctx, payload, layout)
+		if !ok {
+			ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		arms = append(arms, "if ("+a+"[0] === -1) {"+merged+"}")
+	}
 	errVar := flatUnionDecodeErrorVar(ctx)
 	return RTCode{Code: "if (Array.isArray(" + a + ") && " + a + ".length === 2) {" + strings.Join(arms, " ") +
 		" throw new Error(" + errVar + " + " + a + "[0])} throw new Error(" + errVar + " + JSON.stringify(" + a + "))", Type: CodeRB}
+}
+
+// emitStaticMergedRestore decodes the `[-1, merged]` payload: the member's own test picks it, then each of its
+// members is read from the merged record after a test that narrows the record's wider member to its own (R4, R7).
+// False when a key is sub wrapped, or two members share a key whose wires one test cannot tell apart.
+func emitStaticMergedRestore(ctx *EmitContext, payload string, layout FlatLayout) (string, bool) {
+	p := ctx.NextLocalVar("p")
+	merged := map[string]FlatMergedProp{}
+	for _, prop := range layout.MergedProps {
+		merged[prop.Name] = prop
+	}
+	var clauses []string
+	for index, member := range layout.ObjectMembers {
+		test, ok := staticObjectMemberTest(layout, index, p, ctx)
+		if !ok || len(liveIndexSignatures(member.Resolved, ctx)) > 0 {
+			return "", false
+		}
+		rVar := ctx.NextLocalVar("r")
+		var required, optional []string
+		for _, slot := range collectCompactDeclaredSlots(member.Resolved, ctx) {
+			prop, found := merged[slot.name]
+			if !found || prop.HasStrippedCandidate || (prop.NeedsSubWrap && len(prop.Candidates) > 1) {
+				return "", false
+			}
+			resolved := ctx.ResolveRef(slot.childRef)
+			if resolved == nil || !staticCandidateNarrows(prop, resolved, ctx) {
+				return "", false
+			}
+			accessor := propertyAccessor(p, slot.name, slot.isSafeName)
+			value, ok := staticChild(slot.childRef, accessor, ctx)
+			if !ok {
+				return "", false
+			}
+			value = "(" + staticWireTest(resolved, accessor) + " ? " + value + " : " + accessor + " as never)"
+			key := slot.name
+			if !slot.isSafeName {
+				key = quoteJS(slot.name)
+			}
+			if !slot.optional {
+				required = append(required, key+": "+value)
+				continue
+			}
+			optional = append(optional, "if ("+accessor+" !== undefined) {"+propertyAccessor(rVar, slot.name, slot.isSafeName)+" = "+value+";}")
+		}
+		body := "const " + rVar + ": " + ctx.StaticTypeText(member.Resolved) + " = {" + strings.Join(required, ", ") + "};" +
+			strings.Join(optional, "") + "return " + rVar + ";"
+		if test == "" {
+			clauses = append(clauses, body)
+			continue
+		}
+		clauses = append(clauses, "if ("+test+") {"+body+"}")
+	}
+	return "const " + p + " = " + payload + "; if (" + unknownKeysObjectGuard(p) + ") {" + strings.Join(clauses, " ") + "} return " + p + " as never", true
+}
+
+// staticCandidateNarrows reports whether resolved's wire test narrows a merged key to resolved's own wire: no other
+// candidate of the key shares its JSON class with a different wire.
+func staticCandidateNarrows(prop FlatMergedProp, resolved *reflection.RunType, ctx *EmitContext) bool {
+	class := staticWireClass(resolved)
+	if class == "" {
+		return false
+	}
+	own, ok := ctx.StaticWireText(resolved, WireParse)
+	if !ok {
+		return false
+	}
+	for _, candidate := range prop.Candidates {
+		if candidate.Resolved == nil || candidate.Resolved == resolved || staticWireClass(candidate.Resolved) != class || class == "literal" {
+			continue
+		}
+		if text, ok := ctx.StaticWireText(candidate.Resolved, WireParse); !ok || text != own {
+			return false
+		}
+	}
+	return true
 }
 
 // emitStaticBareRestore picks the member the parse form's own test narrows to: atomic members by their JSON class,

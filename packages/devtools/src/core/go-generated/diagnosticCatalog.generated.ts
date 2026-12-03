@@ -123,7 +123,8 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     slots: ['path'],
   },
   'data-static-union-overlap': {
-    headline: '`{path}` needs two object shapes in one JSON payload: a static build cannot parse it to one typed layout.',
+    headline:
+      '`{path}` has union members no typed test tells apart: a static build cannot pick one without reading the value untyped.',
     level: 'error',
     family: 'runtype',
     slots: ['path'],
