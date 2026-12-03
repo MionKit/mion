@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -776,6 +777,11 @@ func (sess *Session) opGenerate(request protocol.Request, metrics *protocol.Metr
 	if genErr != nil {
 		return protocol.Response{Error: genErr.Error()}
 	}
+	if sess.opts.EmitMode.EmitsStatic() {
+		if reportErr := writeJSONReport(filepath.Join(outDir, staticSitesFileName), "static sites", sess.staticSiteRows(genDump.Sites)); reportErr != nil {
+			return protocol.Response{Error: reportErr.Error()}
+		}
+	}
 	// Dispatch-only files need transforms too; remove stale api/ output when bundled routes are off.
 	apiSites, apiSiteDiagnostics := sess.collectProgramApiSites()
 	apiGenDiagnostics, apiErr := sess.generateApiBundle(outDir, apiSites)
@@ -920,6 +926,10 @@ func (sess *Session) opTransform(request protocol.Request, metrics *protocol.Met
 			if sameTransformPath(replacement.File, file, fileAbs) {
 				fileReplacements = append(fileReplacements, replacement)
 			}
+		}
+		if sess.opts.EmitMode.EmitsStatic() {
+			fileReplacements = append(fileReplacements, staticRewrite(sourceFile, file, fileSites)...)
+			fileSites = nil
 		}
 		source := sourceFile.Text()
 		prologueEnd := sourcerewrite.PrologueEnd(sourceFile)

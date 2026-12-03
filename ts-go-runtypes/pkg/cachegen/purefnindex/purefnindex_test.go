@@ -629,7 +629,13 @@ func TestArtifact_EqualsSourceExtraction(t *testing.T) {
 			t.Errorf("%s: ids differ:\nartifact: %v\nsource:   %v", mode, viaArtifact.IDs(), fromSource.IDs())
 		}
 		for _, id := range fromSource.IDs() {
-			if got, want := rowOf(t, viaArtifact, id), rowOf(t, fromSource, id); !reflect.DeepEqual(got, want) {
+			want := rowOf(t, fromSource, id)
+			// A built artifact holds the stripped body only: the typed static body is read from sources.
+			if want.StaticCode == "" || want.StaticType == "" {
+				t.Errorf("%s: %s served from source has no static body (%q)", mode, id, want.StaticUntyped)
+			}
+			want.StaticCode, want.StaticType = "", ""
+			if got := rowOf(t, viaArtifact, id); !reflect.DeepEqual(got, want) {
 				t.Errorf("%s: %s differs:\nartifact: %+v\nsource:   %+v", mode, id, got, want)
 			}
 		}

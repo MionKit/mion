@@ -9,6 +9,7 @@ import (
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
+	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
@@ -346,6 +347,7 @@ type pendingCall struct {
 	// owner is the checker that materialized typeArgument, and projection must run under it: types from
 	// different checkers never mix (upstream contract on Program.GetTypeCheckerForFile).
 	owner *checker.Checker
+	call  *protocol.SiteCall
 }
 
 // commitPending projects the pending call's type argument into the cache and returns the finished Site.
@@ -421,6 +423,7 @@ func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagno
 		TrailingComma: pending.trailingComma,
 		NoArgList:     pending.noArgList,
 		MockSeed:      pending.mockSeed,
+		Call:          pending.call,
 	}, diags, true
 }
 
@@ -649,13 +652,70 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 			builders.UnusedBuilderConst(state.scanChecker, call) {
 			return nil, diags
 		}
-		return []pendingCall{pending}, diags
+		return state.stampSiteCall([]pendingCall{pending}, call, signature, parameters, mockShaped), diags
 	}
 	// MULTI-SLOT INJECTION: several marker parameters, or a single non-trailing one, each injecting at their own
 	// index. No reflect-form: a wrapper call passes T through explicit type arguments.
 	pendings, extra := state.analyzeMultiSlotInjection(file, call, injecting, compTimeSlots, argsCount, trailingComma)
 	diags = append(diags, extra...)
-	return pendings, diags
+	return state.stampSiteCall(pendings, call, signature, parameters, mockShaped), diags
+}
+
+// calleeName is the declared name of a call's callee: the declaration's own name, else the exported name the
+// call reaches through an import (a `const createX = … as <signature>` declares an unnamed function type).
+func (state scanState) calleeName(call, declaration *ast.Node) string {
+	if declaration != nil && declaration.Name() != nil {
+		return declaration.Name().Text()
+	}
+	expression := call.Expression()
+	switch {
+	case expression == nil:
+		return ""
+	case expression.Kind == ast.KindPropertyAccessExpression:
+		return expression.AsPropertyAccessExpression().Name().Text()
+	case expression.Kind != ast.KindIdentifier:
+		return ""
+	}
+	if symbol := state.scanChecker.GetSymbolAtLocation(expression); symbol != nil {
+		for _, decl := range symbol.Declarations {
+			if decl.Kind == ast.KindImportSpecifier {
+				if property := decl.AsImportSpecifier().PropertyName; property != nil {
+					return property.Text()
+				}
+			}
+		}
+	}
+	return expression.Text()
+}
+
+// stampSiteCall records each pending's call span, callee and slot name, which only a static build reads.
+func (state scanState) stampSiteCall(pendings []pendingCall, call *ast.Node, signature *checker.Signature, parameters []*ast.Symbol, mock bool) []pendingCall {
+	if !state.sess.opts.EmitMode.EmitsStatic() || len(pendings) == 0 {
+		return pendings
+	}
+	sourceFile := ast.GetSourceFileOfNode(call)
+	if sourceFile == nil {
+		return pendings
+	}
+	declaration := checker.Signature_declaration(signature)
+	if declaration != nil && declaration.Kind == ast.KindConstructor {
+		declaration = declaration.Parent
+	}
+	module := marker.DeclaringModuleOfNode(declaration, state.sess.marker.FS)
+	start := scanner.GetTokenPosOfNode(call, sourceFile, false)
+	local := ""
+	if expression := call.Expression(); expression != nil && expression.Kind == ast.KindIdentifier {
+		local = expression.Text()
+	}
+	callee := state.calleeName(call, declaration)
+	for i := range pendings {
+		slot := ""
+		if index := pendings[i].paramIndex; index < len(parameters) && parameters[index] != nil {
+			slot = parameters[index].Name
+		}
+		pendings[i].call = &protocol.SiteCall{Start: start, End: call.End(), Callee: callee, CalleeModule: module, Local: local, Slot: slot, Mock: mock}
+	}
+	return pendings
 }
 
 // analyzeTrailingInjection is the single-marker injection path: one marker in the trailing parameter slot, with
