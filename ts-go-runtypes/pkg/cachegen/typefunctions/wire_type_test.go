@@ -178,10 +178,11 @@ func templateLiteral(texts []any, spans ...map[string]any) map[string]any {
 
 // kindRows has one row per reflection kind: its wire at the root, or why it has none.
 var kindRows = map[reflection.ReflectionKind]wireRow{
-	reflection.KindNever:     {exactWhy: NoWireNotData},
-	reflection.KindAny:       {exact: "unknown", parseWhy: NoWireUntyped, writtenAny: true},
-	reflection.KindUnknown:   {exact: "unknown", parseWhy: NoWireUntyped, writtenAny: true},
-	reflection.KindVoid:      {exact: "null", parse: "="},
+	reflection.KindNever:   {exactWhy: NoWireNotData},
+	reflection.KindAny:     {exact: "unknown", parseWhy: NoWireUntyped, writtenAny: true},
+	reflection.KindUnknown: {exact: "unknown", parseWhy: NoWireUntyped, writtenAny: true},
+	// A root `undefined` or `void` is the encoder's root wrap; as a member or item it is `null`.
+	reflection.KindVoid:      {exact: "[null]", parse: "="},
 	reflection.KindObject:    {exact: "object", parseWhy: NoWireUntyped},
 	reflection.KindString:    {exact: "string", parse: "="},
 	reflection.KindNumber:    {exact: "number", parse: "="},
@@ -189,7 +190,7 @@ var kindRows = map[reflection.ReflectionKind]wireRow{
 	reflection.KindSymbol:    {exactWhy: NoWireNotData},
 	reflection.KindBigInt:    {exact: "string", parse: "="},
 	reflection.KindNull:      {exact: "null", parse: "="},
-	reflection.KindUndefined: {exact: "null", parse: "="},
+	reflection.KindUndefined: {exact: "[null]", parse: "="},
 	reflection.KindRegexp:    {exactWhy: NoWireNotData},
 	reflection.KindLiteral: {
 		build: func(g *wireGraph) *reflection.RunType { return g.literal("a") },
