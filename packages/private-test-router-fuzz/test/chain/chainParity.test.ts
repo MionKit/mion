@@ -174,6 +174,20 @@ mion.initRoutes({hello: mion.route((ctx): string => 'hi')});
     expect(row.end).toEqual(['e2', 'mionSerializeResponse', 'e1']);
   });
 
+  register("a user middleware under mion's own start and end keys replaces mion's", async () => {
+    const row = await expectParity({
+      name: 'globalsReplaceOwn',
+      files: routes(`const mion = createMionRouter();
+addStartMiddlewares({mionDeserializeRequest: mion.rawMiddleware((ctx): void => {})}, false);
+addEndMiddlewares({mionSerializeResponse: mion.middleware((ctx): void => {})});
+mion.initRoutes({hello: mion.route((ctx): string => 'hi')});
+`),
+    });
+    expect(row.start).toEqual(['mionDeserializeRequest']);
+    expect(row.members.mionDeserializeRequest.internal).toBeFalsy();
+    expect(row.members.mionSerializeResponse.internal).toBeFalsy();
+  });
+
   register('a global middleware imported from another module, in module order', async () => {
     const row = await expectParity({
       name: 'globalsImported',
