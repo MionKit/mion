@@ -7,7 +7,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/ast"
 )
 
-// takeArgument parses files, the last statement of a.ts being `take(<expression>)`, and returns that expression.
+// takeArgument parses files and returns the argument of the last `take(<expression>)` call of a.ts.
 func takeArgument(t *testing.T, files map[string]string) (overlayProgram, *ast.Node) {
 	t.Helper()
 	overlay := setupOverlay(t, files)
@@ -15,9 +15,16 @@ func takeArgument(t *testing.T, files map[string]string) (overlayProgram, *ast.N
 		if !strings.HasSuffix(sourceFile.FileName(), "/a.ts") {
 			continue
 		}
-		statements := sourceFile.Statements.Nodes
-		call := statements[len(statements)-1].AsExpressionStatement().Expression
-		return overlay, call.AsCallExpression().Arguments.Nodes[0]
+		var argument *ast.Node
+		var visit func(node *ast.Node) bool
+		visit = func(node *ast.Node) bool {
+			if node.Kind == ast.KindCallExpression && node.Expression().Kind == ast.KindIdentifier && node.Expression().Text() == "take" {
+				argument = node.AsCallExpression().Arguments.Nodes[0]
+			}
+			return node.ForEachChild(visit)
+		}
+		sourceFile.AsNode().ForEachChild(visit)
+		return overlay, argument
 	}
 	t.Fatalf("no a.ts")
 	return overlay, nil
@@ -30,6 +37,7 @@ declare const flag: boolean;
 declare const promise: Promise<object>;
 const x = {a: 1, b: 2};
 const holder = {x};
+let count = 0;
 `
 
 func readOrderOf(t *testing.T, expression string) ([]string, string) {
@@ -64,9 +72,55 @@ var orderKindCases = map[ast.Kind]string{
 	ast.KindArrowFunction:                 "() => x",
 	ast.KindTaggedTemplateExpression:      "tag`x`",
 	ast.KindNoSubstitutionTemplateLiteral: "`x`",
+	ast.KindTemplateExpression:            "`a${count}`",
+	ast.KindClassExpression:               "class {}",
+	ast.KindNumericLiteral:                "1",
+	ast.KindBigIntLiteral:                 "1n",
+	ast.KindStringLiteral:                 "'x'",
+	ast.KindRegularExpressionLiteral:      "/x/",
+	ast.KindTrueKeyword:                   "true",
+	ast.KindFalseKeyword:                  "false",
+	ast.KindNullKeyword:                   "null",
+	ast.KindThisKeyword:                   "this",
+	ast.KindDeleteExpression:              "delete holder.x",
+	ast.KindTypeOfExpression:              "typeof x",
+	ast.KindVoidExpression:                "void x",
+	ast.KindPrefixUnaryExpression:         "!x",
+	ast.KindPostfixUnaryExpression:        "count++",
+	ast.KindYieldExpression:               "x);\nfunction* g() { take(yield x",
+	ast.KindSpreadElement:                 "...[x]",
+	ast.KindExpressionWithTypeArguments:   "make<object>",
+	ast.KindMetaProperty:                  "import.meta",
+}
+
+// orderUnwritableKinds are expression kinds no argument can be: each says why it has no row.
+var orderUnwritableKinds = map[ast.Kind]string{
+	ast.KindOmittedExpression:   "only a hole in an array literal or binding",
+	ast.KindSyntheticExpression: "made by the checker, never parsed",
+}
+
+// orderExpressionKindRange is every expression kind the parser makes outside JSX (a .ts file holds none).
+func orderExpressionKindRange() []ast.Kind {
+	kinds := []ast.Kind{ast.KindIdentifier, ast.KindShorthandPropertyAssignment, ast.KindThisKeyword, ast.KindNullKeyword, ast.KindTrueKeyword, ast.KindFalseKeyword}
+	for kind := ast.KindFirstLiteralToken; kind <= ast.KindLastLiteralToken; kind++ {
+		if kind != ast.KindJsxText && kind != ast.KindJsxTextAllWhiteSpaces {
+			kinds = append(kinds, kind)
+		}
+	}
+	for kind := ast.KindArrayLiteralExpression; kind <= ast.KindSatisfiesExpression; kind++ {
+		kinds = append(kinds, kind)
+	}
+	return kinds
 }
 
 func TestReadOrder_EveryExpressionKindHasARow(t *testing.T) {
+	for _, kind := range orderExpressionKindRange() {
+		_, row := orderExpressionKinds[kind]
+		_, unwritable := orderUnwritableKinds[kind]
+		if row == unwritable {
+			t.Errorf("%s needs exactly one of a row in orderExpressionKinds or an entry in orderUnwritableKinds", kind)
+		}
+	}
 	for kind := range orderExpressionKinds {
 		if _, ok := orderKindCases[kind]; !ok {
 			t.Errorf("%s has a row but no case", kind)
