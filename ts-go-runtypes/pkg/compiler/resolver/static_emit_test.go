@@ -334,8 +334,8 @@ var staticRuleCases = []struct {
 		[]string{"const w2: W_", "const r0: T_", "if (p0.q !== undefined) {r1.q = (typeof p0.q === 'number' ? p0.q : p0.q as never);}"},
 		nil},
 	{"R6 and R7 enveloped decode", "string | Map<string, number> | Set<number> | undefined",
-		[]string{"if (v[0] === 0) {if ((v[1] === undefined || v[1] === null)) return undefined; return v[1] as never}",
-			"if (Array.isArray(v[1])) return __rt_", "throw new Error(fuDecErr + v[0])"},
+		[]string{"if (v[0] === 0) {const p0 = v[1]; if ((p0 === undefined || p0 === null)) return undefined; return p0 as never}",
+			"if (Array.isArray(p2)) return __rt_", "throw new Error(fuDecErr + JSON.stringify(v))"},
 		nil},
 	{"R8 union error text", "{x: {a: string} | {b: Date}}",
 		[]string{"nRT(pth,er,'union',['x'])"},
@@ -559,6 +559,24 @@ func TestStaticRefusals_UnknownOnlyInStatic(t *testing.T) {
 					t.Fatalf("%s: refused = %v, diagnostics %+v", mode, refused, gen.Diagnostics)
 				}
 			})
+		}
+	}
+}
+
+// scriptc lays an object out in its type's key order, so static type and wire text keep declared order: a native
+// encode then writes JSON keys in the order a Node run inserts them.
+func TestStaticEmit_DeclaredKeyOrder(t *testing.T) {
+	_, files := staticBuild(t, map[string]string{"order.ts": "import {createJsonEncoderFn} from '@mionjs/run-types';\n" +
+		"export interface T {zed: string; at: Date; mid: number}\nexport const encode = createJsonEncoderFn<T>();\n"})
+	for _, dir := range []string{"types/t/", "types/w/"} {
+		found := false
+		for _, path := range sortedPaths(files) {
+			if strings.HasPrefix(path, dir) && strings.Contains(files[path], "{zed: string; at: ") {
+				found = strings.Contains(files[path], "; mid: number}")
+			}
+		}
+		if !found {
+			t.Errorf("no %s module keeps the declared key order zed, at, mid:\n%v", dir, files)
 		}
 	}
 }

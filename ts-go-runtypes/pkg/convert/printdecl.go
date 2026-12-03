@@ -521,9 +521,10 @@ func NewTypeModulePrinter(resolve func(id string) *reflection.RunType) *DeclPrin
 	return printer
 }
 
-// Mutable drops `readonly` from members and index signatures (emitMode static, where a decoder fills the value).
-func (printer *DeclPrinter) Mutable() *DeclPrinter {
-	printer.flags |= flagsMutableMembers
+// Static is the printer for emitMode static: it drops `readonly` from members and index signatures, since a decoder
+// fills the value, and keeps members in declared order, since scriptc lays an object out in its type's key order.
+func (printer *DeclPrinter) Static() *DeclPrinter {
+	printer.flags = printer.flags&^flagsSortMembers | flagsMutableMembers
 	return printer
 }
 

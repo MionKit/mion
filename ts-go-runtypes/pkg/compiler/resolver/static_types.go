@@ -44,7 +44,7 @@ func (sess *Session) staticTypeText() func(*reflection.RunType) string {
 		if node.ID != "" && convert.TypeModuleWorthy(node) {
 			return typefunctions.TypeRef(node.ID)
 		}
-		text, _, err := convert.NewTypeModulePrinter(resolve).Mutable().TypeModuleText(node)
+		text, _, err := convert.NewTypeModulePrinter(resolve).Static().TypeModuleText(node)
 		if err != nil {
 			if node.ID != "" {
 				return typefunctions.TypeRef(node.ID)

@@ -109,16 +109,17 @@ type WirePrinter struct {
 	inlining map[string]bool
 	// started holds the class of each node whose arm has begun, for a reference that closes a cycle into it.
 	started map[string]armClass
-	// readonly keeps the `readonly` of an array or tuple, for emitMode static where the encoder may hand one through.
-	readonly bool
+	// static (emitMode static) keeps the `readonly` of an array or tuple, which the encoder may hand through, and
+	// object keys in declared order, which scriptc lays an object out by.
+	static bool
 	// mionClass says a class node is one of mion's own, whose error classes travel by the members mion sends.
 	mionClass func(*reflection.RunType) bool
 }
 
-// Static returns the printer for emitMode static: it keeps the `readonly` mark of arrays and tuples and prints
-// mion's error classes by the members mion sends.
+// Static returns the printer for emitMode static: it keeps the `readonly` mark of arrays and tuples, keeps object
+// keys in declared order and prints mion's error classes by the members mion sends.
 func (printer *WirePrinter) Static(mionClass func(*reflection.RunType) bool) *WirePrinter {
-	printer.readonly = true
+	printer.static = true
 	printer.mionClass = mionClass
 	return printer
 }
@@ -414,7 +415,7 @@ func (printer *WirePrinter) wireArray(node *reflection.RunType, form WireForm, p
 	if item.why != nil {
 		return item
 	}
-	return wireResult{arms: []wireArm{readonlyArm(arrayArm(item.arms), printer.readonly && node.Readonly)}}
+	return wireResult{arms: []wireArm{readonlyArm(arrayArm(item.arms), printer.static && node.Readonly)}}
 }
 
 // readonlyArm marks a readonly array or tuple, as the type module spells it.
@@ -489,7 +490,7 @@ func (printer *WirePrinter) wireTuple(node *reflection.RunType, form WireForm, p
 				texts = append(texts, joinArms(slot.arms))
 			}
 		}
-		return wireResult{arms: []wireArm{readonlyArm(tupleArm(texts, items), printer.readonly && node.Readonly)}}
+		return wireResult{arms: []wireArm{readonlyArm(tupleArm(texts, items), printer.static && node.Readonly)}}
 	}
 	if hasRest {
 		var items []wireArm
@@ -571,11 +572,13 @@ func (printer *WirePrinter) wireObject(node *reflection.RunType, members []*refl
 			arms:     valueWire.arms,
 		})
 	}
-	return objectWire(props, hasIndex, indexArms, form, path)
+	return objectWire(props, hasIndex, indexArms, form, path, printer.static)
 }
 
-func objectWire(props []wireMember, hasIndex bool, indexArms []wireArm, form WireForm, path string) wireResult {
-	sort.Slice(props, func(i, j int) bool { return props[i].name < props[j].name })
+func objectWire(props []wireMember, hasIndex bool, indexArms []wireArm, form WireForm, path string, declaredOrder bool) wireResult {
+	if !declaredOrder {
+		sort.Slice(props, func(i, j int) bool { return props[i].name < props[j].name })
+	}
 	parts := make([]string, 0, len(props)+1)
 	var all []wireArm
 	for _, prop := range props {
@@ -761,7 +764,7 @@ func (printer *WirePrinter) wireMergedObject(layout FlatLayout, form WireForm, p
 			arms:     arms,
 		})
 	}
-	return objectWire(props, false, nil, form, path)
+	return objectWire(props, false, nil, form, path, printer.static)
 }
 
 // merge is the parse form merge of one payload: all array arms fold into one array, two object shapes refuse.
