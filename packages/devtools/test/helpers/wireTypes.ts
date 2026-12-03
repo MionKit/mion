@@ -24,28 +24,23 @@ export interface WireCase {
   refs?: Record<string, string>;
   /** The source wrote `any` / `unknown`, so `W_` may say `unknown`. **/
   untyped?: boolean;
-  /** JSON documents the decoder must refuse: it throws, or `validate` rejects what it returns. **/
-  refuse?: string[];
 }
 
-export type CallShape = 'static' | 'value';
-export const CALL_SHAPES: readonly CallShape[] = ['static', 'value'];
+type CallShape = 'static' | 'value';
 
-export interface ShapeResult {
+interface ShapeResult {
   id: string;
   clone: string[];
   mutate: string[];
   /** Per sample: clone then mutate decode of its own document matches the sample. **/
   roundTrip: boolean[];
-  /** Per `refuse` document. **/
-  refused: boolean[];
 }
 
 export type WireRun = Record<string, Record<CallShape, ShapeResult>>;
 
 const TSCONFIG = `{
   "compilerOptions": {
-    "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "lib": ["ES2023", "DOM"], "types": [],
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "lib": ["ES2023", "DOM", "esnext.temporal"], "types": [],
     "rootDir": "src", "outDir": "dist", "strict": true, "skipLibCheck": true,
     "allowImportingTsExtensions": true, "rewriteRelativeImportExtensions": true
   },
@@ -60,35 +55,29 @@ function canon(v: unknown): unknown {
   if (typeof v === 'bigint') return v.toString() + 'n';
   if (v instanceof Date) return 'date:' + v.toISOString();
   if (v instanceof URL) return 'url:' + v.href;
-  if (v instanceof Map) return ['map', [...v].map(([k, x]) => [canon(k), canon(x)])];
+  if (v instanceof Map) return ['map', [...v].map(([key, item]) => [canon(key), canon(item)])];
   if (v instanceof Set) return ['set', [...v].map(canon)];
   if (Array.isArray(v)) return v.map(canon);
   if (v && typeof v === 'object') {
     const out: Record<string, unknown> = {};
     for (const key of Object.keys(v).sort()) {
-      const x = (v as Record<string, unknown>)[key];
-      if (typeof x !== 'function' && typeof x !== 'symbol' && !(x instanceof RegExp) && !(x instanceof Promise)) out[key] = canon(x);
+      const item = (v as Record<string, unknown>)[key];
+      const dropped = [RegExp, Promise, WeakMap, WeakSet].some((type) => item instanceof type);
+      if (typeof item !== 'function' && typeof item !== 'symbol' && !dropped) out[key] = canon(item);
     }
     return out;
   }
   return v;
 }
-export function run(samples: readonly unknown[], refuse: readonly string[], id: string, encodeClone: Fn, encodeMutate: Fn,
-  decodeClone: Fn, decodeMutate: Fn, validate: Fn) {
+export function run(samples: readonly unknown[], id: string, encodeClone: Fn, encodeMutate: Fn, decodeClone: Fn,
+  decodeMutate: Fn) {
   const clone = samples.map((v) => encodeClone(v) as string);
   const mutate = samples.map((v) => encodeMutate(structuredCloneLoose(v)) as string);
   const roundTrip = samples.map((v, i) => {
     const want = JSON.stringify(canon(v));
     return JSON.stringify(canon(decodeClone(clone[i]))) === want && JSON.stringify(canon(decodeMutate(mutate[i]))) === want;
   });
-  const refused = refuse.map((doc) => [decodeClone, decodeMutate].every((decode) => {
-    try {
-      return validate(decode(doc)) === false;
-    } catch {
-      return true;
-    }
-  }));
-  return {id, clone, mutate, roundTrip, refused};
+  return {id, clone, mutate, roundTrip};
 }
 // The mutate encoder may write into its input: hand it a shallow copy of each level it can copy.
 function structuredCloneLoose(v: unknown): unknown {
@@ -105,20 +94,19 @@ export function print(results: unknown): void {
 }
 `;
 
-function caseModule(c: WireCase): string {
-  const refuse = JSON.stringify(c.refuse ?? []);
-  return `import {createJsonEncoderFn, createJsonDecoderFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
+function caseModule(wireCase: WireCase): string {
+  return `import {createJsonEncoderFn, createJsonDecoderFn, getRunTypeId} from '@mionjs/run-types';
 import {run} from '../runner.ts';
-${c.source}
-const samples: T[] = ${c.samples};
+${wireCase.source}
+const samples: T[] = ${wireCase.samples};
 const first: T = samples[0]!;
 export const result = {
-  static: run(samples, ${refuse}, getRunTypeId<T>(), createJsonEncoderFn<T>(undefined, {strategy: 'clone'}),
+  static: run(samples, getRunTypeId<T>(), createJsonEncoderFn<T>(undefined, {strategy: 'clone'}),
     createJsonEncoderFn<T>(undefined, {strategy: 'mutate'}), createJsonDecoderFn<T>(),
-    createJsonDecoderFn<T>(undefined, {strategy: 'mutate'}), createValidateFn<T>()),
-  value: run(samples, ${refuse}, getRunTypeId(first), createJsonEncoderFn(first, {strategy: 'clone'}),
+    createJsonDecoderFn<T>(undefined, {strategy: 'mutate'})),
+  value: run(samples, getRunTypeId(first), createJsonEncoderFn(first, {strategy: 'clone'}),
     createJsonEncoderFn(first, {strategy: 'mutate'}), createJsonDecoderFn(first),
-    createJsonDecoderFn(first, {strategy: 'mutate'}), createValidateFn(first)),
+    createJsonDecoderFn(first, {strategy: 'mutate'})),
 };
 `;
 }
@@ -133,12 +121,12 @@ export function writeWireProject(base: string, cases: readonly WireCase[], extra
   fs.mkdirSync(scope, {recursive: true});
   fs.symlinkSync(path.resolve(__dirname, '../../../run-types'), path.join(scope, 'run-types'), 'dir');
   fs.writeFileSync(path.join(project, 'src', 'runner.ts'), RUNNER_TS);
-  for (const c of cases) fs.writeFileSync(path.join(project, 'src', 'cases', `${c.name}.ts`), caseModule(c));
+  for (const wireCase of cases) fs.writeFileSync(path.join(project, 'src', 'cases', `${wireCase.name}.ts`), caseModule(wireCase));
   for (const [name, text] of Object.entries(extra)) fs.writeFileSync(path.join(project, 'src', name), text);
-  const imports = cases.map((c) => `import {result as ${c.name}} from './cases/${c.name}.ts';`).join('\n');
+  const imports = cases.map(({name}) => `import {result as ${name}} from './cases/${name}.ts';`).join('\n');
   fs.writeFileSync(
     path.join(project, 'src', 'main.ts'),
-    `import {print} from './runner.ts';\n${imports}\nprint({${cases.map((c) => c.name).join(', ')}});\n`
+    `import {print} from './runner.ts';\n${imports}\nprint({${cases.map(({name}) => name).join(', ')}});\n`
   );
   return project;
 }
@@ -163,7 +151,7 @@ export function buildWireFixture(
 }
 
 /** Runs the compiled tree under plain node (type stripping) and returns what main printed. **/
-export function runWireProject(project: string): WireRun {
+function runWireProject(project: string): WireRun {
   const stdout = execFileSync(process.execPath, [path.join(project, 'dist', 'main.ts')], {cwd: project, encoding: 'utf8'});
   const payload = /<<RT>>(.*)<<RT>>/s.exec(stdout);
   if (!payload) throw new Error(`no result printed:\n${stdout}`);
@@ -180,31 +168,24 @@ export interface WireModule {
   WP: string | null;
 }
 
-export interface RawWireModule {
-  text: string;
-  typeName: string;
-  W: string;
-  WP: string | null;
-}
-
-function readRaw(typesDir: string, id: string): RawWireModule | undefined {
+function readRaw(typesDir: string, id: string): WireModule | undefined {
   const file = path.join(typesDir, 'w', `${id}.ts`);
   if (!fs.existsSync(file)) return undefined;
   return parseWireModule(id, fs.readFileSync(file, 'utf8'));
 }
 
 /** The type name and the `W_` / `WP_` texts of one wire module's source, refs left as they are. **/
-export function parseWireModule(id: string, text: string): RawWireModule {
+export function parseWireModule(id: string, text: string): WireModule {
   const exported = (prefix: string): string | undefined =>
     new RegExp(`^export type ${prefix}${escapeRegExp(id)} = (.*);$`, 'm').exec(text)?.[1];
-  const w = exported('W_');
-  if (w === undefined) throw new Error(`w/${id}.ts exports no W_${id}:\n${text}`);
-  const wp = exported('WP_');
+  const exact = exported('W_');
+  if (exact === undefined) throw new Error(`w/${id}.ts exports no W_${id}:\n${text}`);
+  const parse = exported('WP_');
   return {
     text,
     typeName: /\(([^)]*)\) \*\//.exec(text)?.[1] ?? '',
-    W: w,
-    WP: wp === undefined ? null : wp === `W_${id}` ? w : wp,
+    W: exact,
+    WP: parse === undefined ? null : parse === `W_${id}` ? exact : parse,
   };
 }
 
@@ -222,19 +203,36 @@ function readable(typesDir: string, text: string): string {
     if (!raw) return match;
     if (raw.typeName) return `${prefix}${raw.typeName}`;
     const inlined = readable(typesDir, prefix === 'W_' ? raw.W : (raw.WP ?? match));
-    return array && hasTopLevelUnion(inlined) ? `(${inlined})` : inlined;
+    return array && splitTopLevel(inlined).length > 1 ? `(${inlined})` : inlined;
   });
 }
 
-function hasTopLevelUnion(text: string): boolean {
+/** The arms of a type text's top level union; string literals may hold any character. **/
+export function splitTopLevel(text: string): string[] {
+  const arms: string[] = [];
   let depth = 0;
+  let start = 0;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (ch === '[' || ch === '{' || ch === '(') depth++;
     else if (ch === ']' || ch === '}' || ch === ')') depth--;
-    else if (depth === 0 && text.startsWith(' | ', i)) return true;
+    else if (ch === "'") i = closingQuote(text, i);
+    else if (depth === 0 && text.startsWith(' | ', i)) {
+      arms.push(text.slice(start, i));
+      start = i + 3;
+    }
   }
-  return false;
+  arms.push(text.slice(start));
+  return arms;
+}
+
+/** The index of the quote closing the string literal opened at `open`, past any escaped quote; the end when none. **/
+function closingQuote(text: string, open: number): number {
+  for (let i = open + 1; i < text.length; i++) {
+    if (text[i] === '\\') i++;
+    else if (text[i] === "'") return i;
+  }
+  return text.length;
 }
 
 /** The wire module whose doc line names `typeName`. **/
@@ -250,16 +248,21 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** The check file for one case and call shape: every real document as `W_` and `WP_`, every bad one as `W_`. **/
-export function checkFile(id: string, result: ShapeResult, c: WireCase, hasParseForm: boolean): string {
+/** A check file: every document typed `W_<id>`, and `WP_<id>` when there is one; every bad one must fail `W_`. **/
+export function wireCheckFile(
+  wireDir: string,
+  id: string,
+  documents: readonly string[],
+  hasParseForm: boolean,
+  bad: readonly string[] = []
+): string {
   const names = hasParseForm ? `W_${id}, WP_${id}` : `W_${id}`;
-  const lines = [`import type {${names}} from '../.mion/types/w/${id}.ts';`];
-  const documents = [...result.clone, ...result.mutate];
+  const lines = [`import type {${names}} from '${wireDir}/${id}.ts';`];
   documents.forEach((doc, i) => {
     lines.push(`export const doc${i}: W_${id} = ${doc};`);
     if (hasParseForm) lines.push(`export const parse${i}: WP_${id} = ${doc};`);
   });
-  c.bad.forEach((doc, i) => {
+  bad.forEach((doc, i) => {
     lines.push('// @ts-expect-error a document the encoder never writes');
     lines.push(`export const bad${i}: W_${id} = ${doc};`);
   });

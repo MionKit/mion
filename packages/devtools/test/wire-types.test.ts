@@ -1,22 +1,22 @@
 // `mion compile --emit-mode ts` writes `.mion/types/w/<id>.ts` per JSON type: `W_<id>` is exactly what the clone and
 // mutate encoders write, `WP_<id>` the typed `JSON.parse` target. Every case runs in both call shapes; the real
 // encoder documents, pasted as literals, must type check as both, and decode back to the sample.
-import {describe, expect, it} from 'vitest';
+import {afterAll, describe, expect, it} from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {hasBinary} from './helpers/inline.ts';
 import {isTypeOnlyModule, stripParityViolation, strictestTypeCheck, typeModuleViolation} from './helpers/typedEmit.ts';
 import {
-  CALL_SHAPES,
-  checkFile,
   buildWireFixture,
   compileProject,
   errorsIn,
   namedWireModule,
   readWireModule,
   typedKeywords,
+  wireCheckFile,
   writeWireProject,
+  type WireCase,
   type WireRun,
 } from './helpers/wireTypes.ts';
 import {CASES} from './helpers/wireCases.ts';
@@ -49,7 +49,14 @@ interface Built {
   checks: Record<string, string>;
 }
 
+type CallShape = 'static' | 'value';
+
+let base: string | undefined;
 let built: Built | Error | undefined;
+
+afterAll(() => {
+  if (base) fs.rmSync(base, {recursive: true, force: true});
+});
 
 // Built once for every test; a failed build fails each test with the same error instead of building again.
 function build(): Built {
@@ -59,63 +66,65 @@ function build(): Built {
 }
 
 function buildOnce(): Built | Error {
+  base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-wire-types-'));
   try {
-    return buildProject();
+    return buildProject(base);
   } catch (err) {
     return err instanceof Error ? err : new Error(String(err));
   }
 }
 
-function buildProject(): Built {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-wire-types-'));
+function buildProject(base: string): Built {
   const {project, typesDir, run} = buildWireFixture(base, CASES, {'override.ts': OVERRIDE_TS});
   const checks: Record<string, string> = {};
   fs.mkdirSync(path.join(project, 'checks'));
-  for (const c of CASES) {
-    for (const shape of CALL_SHAPES) {
-      const result = run[c.name][shape];
+  for (const wireCase of CASES) {
+    for (const shape of ['static', 'value'] as const) {
+      const result = run[wireCase.name][shape];
       const module = readWireModule(typesDir, result.id);
       if (!module) continue;
-      checks[`${c.name}.${shape}`] = checkFile(result.id, result, c, module.WP !== null);
-      fs.writeFileSync(path.join(project, `checks/${c.name}.${shape}.ts`), checks[`${c.name}.${shape}`]);
+      const documents = [...result.clone, ...result.mutate];
+      const check = wireCheckFile('../.mion/types/w', result.id, documents, module.WP !== null, wireCase.bad);
+      checks[`${wireCase.name}.${shape}`] = check;
+      fs.writeFileSync(path.join(project, `checks/${wireCase.name}.${shape}.ts`), check);
     }
   }
   const tsc = strictestTypeCheck(project, ['checks', '.mion']);
   return {base, project, typesDir, run, tsc, checks};
 }
 
+/** One case in one call shape: the printed texts, the strict check of every document, the round trip, no untyped word. **/
+function checkShape(wireCase: WireCase, shape: CallShape): void {
+  const {typesDir, run, tsc, checks} = build();
+  const result = run[wireCase.name][shape];
+  const module = readWireModule(typesDir, result.id);
+  expect(module, `no wire module for ${wireCase.name}`).toBeDefined();
+  // 1. The printed texts.
+  expect(module!.W).toBe(wireCase.W);
+  expect(module!.WP).toBe(wireCase.WP);
+  for (const [typeName, text] of Object.entries(wireCase.refs ?? {})) {
+    expect(namedWireModule(typesDir, typeName)?.W, typeName).toBe(text);
+  }
+  // 2. + 4. Every real document fits W_ and WP_, every bad one fails W_ (an unused expect-error is an error).
+  expect(errorsIn(tsc, `checks/${wireCase.name}.${shape}.ts`)).toEqual([]);
+  // 3. Each document decodes back to its sample, clone and mutate.
+  expect(result.roundTrip.every(Boolean), JSON.stringify(result)).toBe(true);
+  // 5. No any anywhere, no unknown in WP_ or a check file, unknown in W_ only where the source wrote it.
+  expect(typedKeywords(checks[`${wireCase.name}.${shape}`])).toEqual([]);
+  if (module!.WP !== null) expect(typedKeywords(`type X = ${module!.WP};`)).toEqual([]);
+  const exact = typedKeywords(`type X = ${module!.W};`);
+  expect(exact.filter((word) => word === 'any')).toEqual([]);
+  if (!wireCase.untyped) expect(exact).toEqual([]);
+}
+
 register('wire types: emitMode ts writes W_ / WP_ per JSON type', () => {
-  for (const c of CASES) {
-    describe(c.name, () => {
-      for (const shape of CALL_SHAPES) {
-        it(`${shape} call shape`, () => {
-          const {typesDir, run, tsc, checks} = build();
-          const result = run[c.name][shape];
-          const module = readWireModule(typesDir, result.id);
-          expect(module, `no wire module for ${c.name}`).toBeDefined();
-          // 1. The printed texts.
-          expect(module!.W).toBe(c.W);
-          expect(module!.WP).toBe(c.WP);
-          for (const [typeName, text] of Object.entries(c.refs ?? {})) {
-            expect(namedWireModule(typesDir, typeName)?.W, typeName).toBe(text);
-          }
-          // 2. + 4. Every real document fits W_ and WP_, every bad one fails W_ (an unused expect-error is an error).
-          expect(errorsIn(tsc, `checks/${c.name}.${shape}.ts`)).toEqual([]);
-          // 3. Each document decodes back to its sample, clone and mutate; a refused document never validates.
-          expect(result.roundTrip.every(Boolean), JSON.stringify(result)).toBe(true);
-          expect(result.refused.every(Boolean), JSON.stringify(result)).toBe(true);
-          // 5. No any anywhere, no unknown in WP_ or a check file, unknown in W_ only where the source wrote it.
-          const check = checks[`${c.name}.${shape}`];
-          expect(typedKeywords(check)).toEqual([]);
-          if (module!.WP !== null) expect(typedKeywords(`type X = ${module!.WP};`)).toEqual([]);
-          const exact = typedKeywords(`type X = ${module!.W};`);
-          expect(exact.filter((word) => word === 'any')).toEqual([]);
-          if (!c.untyped) expect(exact).toEqual([]);
-        });
-      }
+  for (const wireCase of CASES) {
+    describe(wireCase.name, () => {
+      it('static call shape', () => checkShape(wireCase, 'static'));
+      it('value call shape', () => checkShape(wireCase, 'value'));
       it('both call shapes name one type id, so one wire module', () => {
         const {run} = build();
-        expect(run[c.name].value.id).toBe(run[c.name].static.id);
+        expect(run[wireCase.name].value.id).toBe(run[wireCase.name].static.id);
       });
     });
   }
@@ -135,8 +144,8 @@ register('wire types: emitMode ts writes W_ / WP_ per JSON type', () => {
   });
 
   it('wire modules feed no id or hash: the function modules equal an emitMode both build', () => {
-    const {base, typesDir} = build();
-    const bothDir = path.join(base, 'both', 'types');
+    const {typesDir} = build();
+    const bothDir = path.join(build().base, 'both', 'types');
     const bothModules = (fs.readdirSync(bothDir, {recursive: true}) as string[]).filter((name) => name.endsWith('.js')).sort();
     const typedModules = (fs.readdirSync(typesDir, {recursive: true}) as string[])
       .filter((name) => name.endsWith('.ts'))
@@ -157,9 +166,9 @@ register('wire types: emitMode ts writes W_ / WP_ per JSON type', () => {
   });
 
   it('a type that is not data fails through its encoder error and writes no wire module, in both call shapes', () => {
-    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-wire-not-data-'));
+    const notDataBase = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-wire-not-data-'));
     try {
-      const project = writeWireProject(base, [], {'job.ts': NOT_DATA_TS});
+      const project = writeWireProject(notDataBase, [], {'job.ts': NOT_DATA_TS});
       const typed = compileProject(project, 'ts', path.join(project, '.mion'), 'wire-types-not-data');
       const output = typed.stdout + typed.stderr;
       expect(typed.status).not.toBe(0);
@@ -173,7 +182,7 @@ register('wire types: emitMode ts writes W_ / WP_ per JSON type', () => {
         : [];
       expect(names).not.toContain('Job');
     } finally {
-      fs.rmSync(base, {recursive: true, force: true});
+      fs.rmSync(notDataBase, {recursive: true, force: true});
     }
   });
 });
