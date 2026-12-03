@@ -57,7 +57,7 @@ func TestStaticEmit_UntypedErrorData(t *testing.T) {
 		}
 	}
 	untypedWord := regexp.MustCompile(`\b(any|unknown)\b`)
-	var notFound, bad string
+	var notFound, bad, restoreBad string
 	err := filepath.WalkDir(filepath.Join(genDir, "types"), func(path string, entry os.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".ts") {
 			return err
@@ -69,6 +69,9 @@ func TestStaticEmit_UntypedErrorData(t *testing.T) {
 		text := string(raw)
 		if match := untypedWord.FindString(text); match != "" {
 			t.Errorf("%s holds `%s`:\n%s", path, match, text)
+		}
+		if strings.Contains(text, "new RpcError(") && strings.Contains(text, "errorData") {
+			restoreBad = text
 		}
 		if strings.Contains(filepath.ToSlash(path), "/w/") {
 			if strings.Contains(text, "type: 'not-found'") {
@@ -85,6 +88,9 @@ func TestStaticEmit_UntypedErrorData(t *testing.T) {
 	}
 	if notFound == "" || strings.Contains(notFound, "errorData") {
 		t.Errorf("the untyped error's wire must carry no errorData:\n%s", notFound)
+	}
+	if !regexp.MustCompile(`\.errorData = __rt_\w+\(v\.errorData\)`).MatchString(restoreBad) {
+		t.Errorf("the typed error's decoder must restore its errorData before building the error:\n%s", restoreBad)
 	}
 	if bad == "" || !strings.Contains(bad, "errorData?:") {
 		t.Errorf("the typed error's wire must carry errorData:\n%s", bad)

@@ -163,7 +163,9 @@ Settled with the user (each DECIDED):
   is left at its default `any` (or written `any` / `unknown`: the same type to the checker) carries no
   `errorData` in a static build: not on the wire, not in `T_`, not read by any function. Typed `ErrData` works as
   everywhere else. The public default stays `ErrData = any`, so Node users see no change; the static output holds
-  no untyped word. Changing the default to `undefined` was tried and rejected: mion and users write
+  no untyped word. Known difference: such an error (mion's own `platformError` and `thrownErrors` included) sends
+  its `errorData` from a Node build and none from a static build. A written `any` cannot be told from the default
+  (the checker fills the default in), so it reads as absent too, per the user's "nothing on the wire for any". Changing the default to `undefined` was tried and rejected: mion and users write
   `RpcError<string>` as "any error", and an error with data no longer fits it (about 50 type errors). Reusable
   pattern: a generic slot left untyped by a library default reads as "absent" in typed output, rather than refused.
 - **`Data | RpcError` unions** (user decision): a mion error class beside at most one data object arm is picked by
