@@ -15,6 +15,7 @@ const (
 	TypeRoute             = 1
 	TypeMiddleware        = 2
 	TypeHeadersMiddleware = 3
+	TypeRawMiddleware     = 4
 )
 
 // Method is one public route or middleware read off a PublicApi type, as the type carries it.
@@ -35,7 +36,8 @@ type Method struct {
 	// Sync is the `[params, return]` pair the server's syncId slot names; nil from a router that declares none.
 	Sync    *checker.Type
 	IsAsync bool
-	// MiddlewareIds is the route's public middleware chain in execution order; nil for a middleware.
+	// MiddlewareIds is the set of public middlewares in the route's chain, in the API type's order, which is not
+	// always execution order (a spread reorders it); nil for a middleware.
 	MiddlewareIds []string
 	// NeedsParams is true when the client must send something: a required param, or a required header.
 	NeedsParams bool
@@ -97,6 +99,8 @@ func WalkApi(typeChecker *checker.Checker, apiType *checker.Type) (*Tree, string
 type treeWalker struct {
 	typeChecker *checker.Checker
 	tree        *Tree
+	// chain reads a ChainApi member: a raw middleware is accepted and has no params or return type.
+	chain bool
 }
 
 // levelEntry is one property of a tree level: a method, or a sub-tree.
@@ -185,7 +189,8 @@ func (walker *treeWalker) method(memberType *checker.Type, id string, pointer []
 	method := &Method{Id: id, Pointer: pointer, NestLevel: nestLevel}
 	typeValue := comptimeargs.TypeLiteralValue(typeChecker, typeChecker.GetTypeOfPropertyOfType(memberType, "type"), comptimeargs.TypeValueOptions{})
 	number, ok := typeValue.(float64)
-	if !ok || (number != TypeRoute && number != TypeMiddleware && number != TypeHeadersMiddleware) {
+	raw := walker.chain && number == TypeRawMiddleware
+	if !ok || (number != TypeRoute && number != TypeMiddleware && number != TypeHeadersMiddleware && !raw) {
 		return nil, "`" + id + "` has no literal handler type"
 	}
 	method.Type = int(number)
@@ -197,6 +202,9 @@ func (walker *treeWalker) method(memberType *checker.Type, id string, pointer []
 		return nil, "`" + id + "` carries no compiled types (an older @mionjs/router declared it)"
 	}
 	typesType = typeChecker.GetNonNullableType(typesType)
+	if raw {
+		return walker.methodTail(method, memberType, typesType, id)
+	}
 	method.Params = walker.compiledType(typesType, "params")
 	method.Return = walker.compiledType(typesType, "return")
 	if method.Params == nil || method.Return == nil {
@@ -211,6 +219,12 @@ func (walker *treeWalker) method(memberType *checker.Type, id string, pointer []
 	method.NeedsParams = hasRequiredElement(method.Params) || walker.hasRequiredHeader(method.Headers)
 	method.TakesParams = hasElement(method.Params) || method.Headers != nil
 	method.Sync = walker.compiledType(typesType, "sync")
+	return walker.methodTail(method, memberType, typesType, id)
+}
+
+// methodTail reads what every member kind carries: the async flag and the resolved options.
+func (walker *treeWalker) methodTail(method *Method, memberType, typesType *checker.Type, id string) (*Method, string) {
+	typeChecker := walker.typeChecker
 	isAsync := typeChecker.GetTypeOfPropertyOfType(typesType, "isAsync")
 	if isAsync == nil || checker.Type_flags(isAsync)&checker.TypeFlagsBooleanLiteral == 0 {
 		return nil, "`" + id + "` does not say whether its handler is async; bundling needs the API's PublicApi type"
@@ -270,6 +284,11 @@ func (walker *treeWalker) compiledType(typesType *checker.Type, name string) *ch
 		return nil
 	}
 	return fieldType
+}
+
+// ReadOptions reads an options literal type the way a method's options are read.
+func ReadOptions(typeChecker *checker.Checker, optionsType *checker.Type) (map[string]any, []string) {
+	return readOptions(typeChecker, optionsType, "")
 }
 
 // readOptions copies a resolved options literal type into JSON-shaped values: `undefined` becomes an absent

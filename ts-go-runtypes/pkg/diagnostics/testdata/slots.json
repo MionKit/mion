@@ -302,6 +302,21 @@
   "rpc-batch-too-many-combinations": [
     "max"
   ],
+  "rpc-chain-global-middlewares-unproven": [
+    "callee",
+    "reason"
+  ],
+  "rpc-chain-option-widened": [
+    "option",
+    "member"
+  ],
+  "rpc-chain-order-unproven": [
+    "level",
+    "reason"
+  ],
+  "rpc-chain-routes-unreadable": [
+    "reason"
+  ],
   "rpc-client-api-unreadable": [
     "reason"
   ],

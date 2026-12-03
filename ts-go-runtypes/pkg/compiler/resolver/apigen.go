@@ -11,14 +11,12 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/apimeta"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/sourcerewrite"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -334,8 +332,8 @@ func (bundle *apiBundle) syntheticSites() []protocol.Site {
 	return sites
 }
 
-// generateApiBundle writes the bundled-API tree under <outDir>/api/ plus the manifests: the server's when
-// this program initializes an API, the client's when it bundles routes. The dir is removed when neither applies.
+// generateApiBundle writes the bundled-API tree under <outDir>/api/ plus the manifests: the server's and the chain
+// file when this program initializes an API, the client's when it bundles routes. The dir is removed when neither applies.
 func (sess *Session) generateApiBundle(outDir string, sites []apimeta.Site) ([]diagnostics.Diagnostic, error) {
 	routesVersion, clientVersion, diags := sess.apiVersions(sess.programSourceFiles())
 	apiDir := filepath.Join(outDir, constants.ApiModuleDir)
@@ -344,7 +342,9 @@ func (sess *Session) generateApiBundle(outDir string, sites []apimeta.Site) ([]d
 	diags = append(diags, sess.fetchSetupDiags(sites)...)
 	diags = append(diags, sess.apiTypesPackages().diags...)
 	serverManifest := sess.serverApiManifest()
-	if bundle.empty() && serverManifest == nil {
+	chainFile, chainDiags := sess.buildChainFile()
+	diags = append(diags, chainDiags...)
+	if bundle.empty() && serverManifest == nil && chainFile == nil {
 		if err := os.RemoveAll(apiDir); err != nil {
 			return diags, unwritableOutDirError(apiDir, err)
 		}
@@ -378,6 +378,9 @@ func (sess *Session) generateApiBundle(outDir string, sites []apimeta.Site) ([]d
 		return diags, err
 	}
 	if err := writeManifest(apiDir, constants.ApiClientManifestFile, clientManifest, clientVersion); err != nil {
+		return diags, err
+	}
+	if err := writeChainFile(apiDir, chainFile); err != nil {
 		return diags, err
 	}
 	return diags, nil
@@ -487,11 +490,9 @@ func (sess *Session) serverApiManifest() *apimeta.Manifest {
 		if sourceFile == nil || sourceFile.IsDeclarationFile || strings.Contains(sourceFile.FileName(), "/node_modules/") {
 			continue
 		}
-		if !strings.Contains(sourceFile.Text(), apimeta.InitRoutesName) {
-			continue
-		}
-		for _, apiType := range initRoutesApiTypes(sess.checker, sess.marker, sourceFile) {
-			tree, problem := apimeta.WalkApi(sess.checker, apiType)
+		for _, call := range apimeta.RouterCalls(sess.checker, sess.marker, sourceFile, apimeta.InitRoutesName) {
+			// an unreadable routes type is reported by the chain pass (rpc-chain-routes-unreadable)
+			tree, problem := apimeta.WalkApi(sess.checker, apimeta.InitRoutesApiType(sess.checker, call))
 			if problem != "" || tree == nil {
 				continue
 			}
@@ -595,36 +596,6 @@ func routeRunning(tree *apimeta.Tree, routeIds []string, middlewareId string) st
 		}
 	}
 	return routeIds[0]
-}
-
-// initRoutesApiTypes returns the instantiated PublicApi of every `initRoutes(...)` call whose signature
-// the router package declares.
-func initRoutesApiTypes(typeChecker *checker.Checker, markerOpts marker.Options, sourceFile *ast.SourceFile) []*checker.Type {
-	var out []*checker.Type
-	var visit ast.Visitor
-	visit = func(node *ast.Node) bool {
-		if node == nil {
-			return false
-		}
-		if node.Kind == ast.KindCallExpression {
-			callExpr := node.AsCallExpression()
-			if callExpr.Expression != nil && callExpr.Expression.Kind == ast.KindPropertyAccessExpression {
-				if name := callExpr.Expression.AsPropertyAccessExpression().Name(); name != nil && name.Text() == apimeta.InitRoutesName {
-					if signature := checker.Checker_getResolvedSignature(typeChecker, node, nil, 0); signature != nil {
-						if marker.DeclaringModuleOfNode(checker.Signature_declaration(signature), markerOpts.FS) == apimeta.RouterModule {
-							if returnType := checker.Checker_getReturnTypeOfSignature(typeChecker, signature); returnType != nil {
-								out = append(out, returnType)
-							}
-						}
-					}
-				}
-			}
-		}
-		node.ForEachChild(visit)
-		return false
-	}
-	sourceFile.AsNode().ForEachChild(visit)
-	return out
 }
 
 // newApiMethodEntry assigns the type ids under the checker that owns them and builds the synthetic sites

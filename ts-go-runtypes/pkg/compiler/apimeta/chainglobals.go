@@ -1,0 +1,292 @@
+package apimeta
+
+import (
+	"slices"
+
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/checker"
+)
+
+// GlobalCall is one `addStartMiddlewares` / `addEndMiddlewares` call, read but not yet placed.
+type GlobalCall struct {
+	Call       *ast.Node
+	SourceFile *ast.SourceFile
+	Callee     string
+	Start      bool
+	// Flag is the second argument, `true` when absent.
+	Flag    bool
+	Members []GlobalMember
+	// Problem says why the call cannot be replayed; empty when it can.
+	Problem string
+}
+
+// GlobalMember is one middleware a global call adds, in the order the call's object lists it.
+type GlobalMember struct {
+	Key    string
+	Member *ChainMember
+}
+
+// ReadGlobalCall reads one call's list and flag, through the same order walk and member walk the routes take.
+func ReadGlobalCall(typeChecker *checker.Checker, sourceFile *ast.SourceFile, call *ast.Node, callee string) *GlobalCall {
+	global := &GlobalCall{Call: call, SourceFile: sourceFile, Callee: callee, Start: callee == AddStartMiddlewaresName, Flag: true}
+	arguments := call.AsCallExpression().Arguments.Nodes
+	if len(arguments) == 0 {
+		global.Problem = "no middlewares are passed"
+		return global
+	}
+	if len(arguments) > 1 {
+		switch arguments[1].Kind {
+		case ast.KindTrueKeyword:
+		case ast.KindFalseKeyword:
+			global.Flag = false
+		default:
+			global.Problem = "the second argument is not a `true` / `false` literal"
+			return global
+		}
+	}
+	order, problem := ReadOrder(typeChecker, arguments[0])
+	if problem != "" {
+		global.Problem = "the list " + problem
+		return global
+	}
+	carrier := ChainParam(typeChecker, call)
+	if carrier == nil {
+		global.Problem = "the call carries no chain types (an older @mionjs/router declared it)"
+		return global
+	}
+	level, problem := WalkChain(typeChecker, carrier.Routes)
+	if problem != "" {
+		global.Problem = problem
+		return global
+	}
+	byKey := map[string]*ChainMember{}
+	for _, entry := range level.Entries {
+		if entry.Member == nil || entry.Member.Type == TypeRoute {
+			global.Problem = "`" + entry.Key + "` is not a middleware"
+			return global
+		}
+		byKey[entry.Key] = entry.Member
+	}
+	if !sameKeys(order.Keys, byKey) {
+		global.Problem = "the keys read from source differ from the keys of its type"
+		return global
+	}
+	for _, key := range order.Keys {
+		global.Members = append(global.Members, GlobalMember{Key: key, Member: byKey[key]})
+	}
+	return global
+}
+
+func sameKeys[V any](keys []string, byKey map[string]V) bool {
+	if len(keys) != len(byKey) {
+		return false
+	}
+	for _, key := range keys {
+		if _, ok := byKey[key]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// ModuleOrder is the ES module evaluation order of what a module statically imports, itself last: depth first, in
+// import order, each module once. A type-only import evaluates nothing and a dynamic `import()` is not followed.
+func ModuleOrder(typeChecker *checker.Checker, root *ast.SourceFile) []*ast.SourceFile {
+	var order []*ast.SourceFile
+	seen := map[*ast.SourceFile]bool{}
+	var visit func(sourceFile *ast.SourceFile)
+	visit = func(sourceFile *ast.SourceFile) {
+		if seen[sourceFile] {
+			return
+		}
+		seen[sourceFile] = true
+		for _, imported := range staticImports(typeChecker, sourceFile) {
+			visit(imported)
+		}
+		order = append(order, sourceFile)
+	}
+	visit(root)
+	return order
+}
+
+// staticImports lists the program modules a module's import and re-export statements evaluate, in order.
+func staticImports(typeChecker *checker.Checker, sourceFile *ast.SourceFile) []*ast.SourceFile {
+	var out []*ast.SourceFile
+	for _, statement := range sourceFile.Statements.Nodes {
+		var specifier *ast.Node
+		switch statement.Kind {
+		case ast.KindImportDeclaration:
+			declaration := statement.AsImportDeclaration()
+			if clause := declaration.ImportClause; clause != nil && clause.IsTypeOnly() {
+				continue
+			}
+			specifier = declaration.ModuleSpecifier
+		case ast.KindExportDeclaration:
+			declaration := statement.AsExportDeclaration()
+			if declaration.IsTypeOnly {
+				continue
+			}
+			specifier = declaration.ModuleSpecifier
+		}
+		if specifier == nil {
+			continue
+		}
+		symbol := typeChecker.GetSymbolAtLocation(specifier)
+		if symbol == nil {
+			continue
+		}
+		for _, declaration := range symbol.Declarations {
+			if declaration.Kind == ast.KindSourceFile {
+				if imported := declaration.AsSourceFile(); !imported.IsDeclarationFile {
+					out = append(out, imported)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// PlacedGlobals is what one router's start and end lists are built from.
+type PlacedGlobals struct {
+	// Calls are the proven calls in run order.
+	Calls []*GlobalCall
+	// Unproven are the calls this router may run that cannot be replayed, each with its reason.
+	Unproven []*GlobalCall
+}
+
+// PlaceGlobals orders the calls that run before an `initRoutes` call: every call in its module's import closure is
+// proven when it is a top-level statement (in the router module, before the router call) or a statement of the
+// block that calls `initRoutes`, before it. Calls in a module the closure misses cannot be tied to a router.
+func PlaceGlobals(typeChecker *checker.Checker, initCall *ast.Node, initFile *ast.SourceFile, calls []*GlobalCall, closures [][]*ast.SourceFile) PlacedGlobals {
+	order := ModuleOrder(typeChecker, initFile)
+	moduleIndex := map[*ast.SourceFile]int{}
+	for index, sourceFile := range order {
+		moduleIndex[sourceFile] = index
+	}
+	type placed struct {
+		call       *GlobalCall
+		module     int
+		inFunction bool
+	}
+	var proven []placed
+	var placedGlobals PlacedGlobals
+	for _, global := range calls {
+		index, inClosure := moduleIndex[global.SourceFile]
+		if !inClosure {
+			if !inAnyClosure(global.SourceFile, closures) {
+				placedGlobals.Unproven = append(placedGlobals.Unproven, withProblem(global, "it sits in a module no `initRoutes` module imports"))
+			}
+			continue
+		}
+		if global.Problem != "" {
+			placedGlobals.Unproven = append(placedGlobals.Unproven, global)
+			continue
+		}
+		topLevel := isTopLevelStatement(global.Call)
+		switch {
+		case topLevel && global.SourceFile != initFile:
+			proven = append(proven, placed{call: global, module: index})
+		case topLevel && global.Call.Pos() < initCall.Pos():
+			proven = append(proven, placed{call: global, module: index})
+		case !topLevel && global.SourceFile == initFile && sameBlockBefore(global.Call, initCall):
+			proven = append(proven, placed{call: global, module: index, inFunction: true})
+		case topLevel:
+			placedGlobals.Unproven = append(placedGlobals.Unproven, withProblem(global, "it runs after `initRoutes`"))
+		default:
+			placedGlobals.Unproven = append(placedGlobals.Unproven, withProblem(global, "it sits inside a function, a branch, a loop or a `try`"))
+		}
+	}
+	slices.SortStableFunc(proven, func(a, b placed) int {
+		if a.module != b.module {
+			return a.module - b.module
+		}
+		if a.inFunction != b.inFunction {
+			if a.inFunction {
+				return 1
+			}
+			return -1
+		}
+		return a.call.Call.Pos() - b.call.Call.Pos()
+	})
+	for _, entry := range proven {
+		placedGlobals.Calls = append(placedGlobals.Calls, entry.call)
+	}
+	return placedGlobals
+}
+
+func inAnyClosure(sourceFile *ast.SourceFile, closures [][]*ast.SourceFile) bool {
+	for _, closure := range closures {
+		if slices.Contains(closure, sourceFile) {
+			return true
+		}
+	}
+	return false
+}
+
+func withProblem(global *GlobalCall, problem string) *GlobalCall {
+	copied := *global
+	if copied.Problem == "" {
+		copied.Problem = problem
+	}
+	return &copied
+}
+
+// isTopLevelStatement: the call is a whole expression statement of its module.
+func isTopLevelStatement(call *ast.Node) bool {
+	statement := call.Parent
+	return statement != nil && statement.Kind == ast.KindExpressionStatement && statement.Parent != nil && statement.Parent.Kind == ast.KindSourceFile
+}
+
+// sameBlockBefore: the call is a whole statement of the function block that holds the `initRoutes` statement, before it.
+func sameBlockBefore(call, initCall *ast.Node) bool {
+	statement := call.Parent
+	if statement == nil || statement.Kind != ast.KindExpressionStatement || statement.Parent == nil || statement.Parent.Kind != ast.KindBlock {
+		return false
+	}
+	block := statement.Parent
+	if block.Parent == nil || !ast.IsFunctionLike(block.Parent) {
+		return false
+	}
+	initStatement := initCall
+	for initStatement != nil && initStatement.Parent != block {
+		initStatement = initStatement.Parent
+	}
+	return initStatement != nil && statement.End() <= initStatement.Pos()
+}
+
+// GlobalList is a start or end list in run order, each key with the middleware it holds.
+type GlobalList []GlobalMember
+
+// Replay applies the proven calls to the router's defaults with the spread rules of `router.ts`.
+func Replay(start, end GlobalList, calls []*GlobalCall) (GlobalList, GlobalList) {
+	for _, global := range calls {
+		switch {
+		case global.Start && global.Flag:
+			start = spread(global.Members, start)
+		case global.Start:
+			start = spread(start, global.Members)
+		case global.Flag:
+			end = spread(end, global.Members)
+		default:
+			end = spread(global.Members, end)
+		}
+	}
+	return start, end
+}
+
+// spread mirrors `{...first, ...second}`: first's keys, then second's new ones; a repeated key takes second's value.
+func spread(first, second GlobalList) GlobalList {
+	out := GlobalList{}
+	index := map[string]int{}
+	for _, list := range []GlobalList{first, second} {
+		for _, member := range list {
+			if at, seen := index[member.Key]; seen {
+				out[at] = member
+				continue
+			}
+			index[member.Key] = len(out)
+			out = append(out, member)
+		}
+	}
+	return out
+}
