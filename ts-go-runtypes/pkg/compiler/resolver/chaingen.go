@@ -194,6 +194,8 @@ type chainBuild struct {
 type chainInit struct {
 	call       *ast.Node
 	sourceFile *ast.SourceFile
+	// order is the router module's ES evaluation order, itself last.
+	order []*ast.SourceFile
 }
 
 // buildChainFile builds chain.json for every `initRoutes` call of the program; nil when there is none.
@@ -225,8 +227,13 @@ func (sess *Session) buildChainFile() (*ChainFile, []diagnostics.Diagnostic) {
 		}
 		return inits[i].call.Pos() < inits[j].call.Pos()
 	})
-	for _, init := range inits {
-		build.closures = append(build.closures, apimeta.ModuleOrder(sess.checker, init.sourceFile))
+	verbatim := false
+	if options := sess.Program.TS.Options(); options != nil {
+		verbatim = options.VerbatimModuleSyntax.IsTrue()
+	}
+	for index := range inits {
+		inits[index].order = apimeta.ModuleOrder(sess.checker, inits[index].sourceFile, verbatim)
+		build.closures = append(build.closures, inits[index].order)
 	}
 	file := &ChainFile{Kind: ChainFileKind, Version: ChainFileVersion, Routers: []ChainRouter{}}
 	var diags []diagnostics.Diagnostic
@@ -304,7 +311,7 @@ func (router *routerBuild) assemble() {
 		return
 	}
 	router.readRouterOptions(carrier)
-	placed := apimeta.PlaceGlobals(router.typeChecker, router.init.call, router.init.sourceFile, router.globals, router.closures)
+	placed := apimeta.PlaceGlobals(router.init.call, router.init.sourceFile, router.init.order, router.globals, router.closures)
 	for _, global := range placed.Unproven {
 		router.listsUnproven = true
 		site := textpos.NodeSite(global.SourceFile.FileName(), global.SourceFile, global.Call)

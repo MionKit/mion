@@ -70,22 +70,41 @@ func sourceFiles(overlay overlayProgram) map[string]*ast.SourceFile {
 	return files
 }
 
-func TestModuleOrder_IsEsEvaluationOrder(t *testing.T) {
+func TestModuleOrder_IsEsEvaluationOrderOfTheImportsTheJsKeeps(t *testing.T) {
 	overlay := setupOverlay(t, map[string]string{
-		"a.ts":    "import './b';\nimport './c';\nexport {d} from './d';\nimport type {T} from './t';\nexport const a = 1;\n",
-		"b.ts":    "import './c';\nexport const b = 1;\n",
-		"c.ts":    "export const c = 1;\n",
-		"d.ts":    "export const d = 1;\n",
-		"t.ts":    "export type T = 1;\n",
-		"late.ts": "export const late = 1;\n",
+		"a.ts": `import './b';
+import './c';
+export {d} from './d';
+import type {T} from './t';
+import {unused} from './unused';
+import {} from './empty';
+import {used} from './used';
+export {type U} from './u';
+export const a = used;
+`,
+		"b.ts":      "import './c';\nexport const b = 1;\n",
+		"c.ts":      "export const c = 1;\n",
+		"d.ts":      "export const d = 1;\n",
+		"t.ts":      "export type T = 1;\n",
+		"u.ts":      "export type U = 1;\n",
+		"unused.ts": "export const unused = 1;\n",
+		"empty.ts":  "export const empty = 1;\n",
+		"used.ts":   "export const used = 1;\n",
 	})
 	files := sourceFiles(overlay)
-	var names []string
-	for _, sourceFile := range ModuleOrder(overlay.typeChecker, files["a.ts"]) {
-		names = append(names, path.Base(sourceFile.FileName()))
+	order := func(verbatim bool) string {
+		var names []string
+		for _, sourceFile := range ModuleOrder(overlay.typeChecker, files["a.ts"], verbatim) {
+			names = append(names, strings.TrimSuffix(path.Base(sourceFile.FileName()), ".ts"))
+		}
+		return strings.Join(names, ",")
 	}
-	if got := strings.Join(names, ","); got != "c.ts,b.ts,d.ts,a.ts" {
+	// an import whose bindings are unused, or empty, is dropped from the emitted JS: its module never runs
+	if got := order(false); got != "c,b,d,used,a" {
 		t.Errorf("order %s", got)
+	}
+	if got := order(true); got != "c,b,d,unused,empty,used,u,a" {
+		t.Errorf("verbatimModuleSyntax keeps every import as written: %s", got)
 	}
 }
 
@@ -143,8 +162,8 @@ addStartMiddlewares({afterTop: 1});
 	files := sourceFiles(overlay)
 	calls := globalCalls(files)
 	routerFile := files["a.ts"]
-	closures := [][]*ast.SourceFile{ModuleOrder(overlay.typeChecker, routerFile)}
-	placed := PlaceGlobals(overlay.typeChecker, initCallOf(routerFile), routerFile, calls, closures)
+	order := ModuleOrder(overlay.typeChecker, routerFile, false)
+	placed := PlaceGlobals(initCallOf(routerFile), routerFile, order, calls, [][]*ast.SourceFile{order})
 	var proven []string
 	for _, global := range placed.Calls {
 		proven = append(proven, global.Members[0].Key)
