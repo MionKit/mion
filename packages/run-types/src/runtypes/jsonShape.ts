@@ -65,9 +65,7 @@ type JSONShapeIsOptional<T, K extends keyof T> = Partial<Pick<T, K>> extends Pic
 /** An optional tuple slot spells `null` when absent, so the array keeps its length (json_prepare.go,
  *  emitTupleMemberPrepareForJson). An array item or a required slot that can hold `undefined` takes the envelope. **/
 type JSONShapeArraySlot<T, K extends keyof T, Depth extends number> = K extends `${number}`
-  ? JSONShapeIsOptional<T, K> extends true
-    ? JSONShape<Exclude<T[K], undefined>, _JSONShapeDepth[Depth]> | null
-    : JSONShape<T[K], _JSONShapeDepth[Depth]>
+  ? JSONShapeProp<T, K, Depth> | (JSONShapeIsOptional<T, K> extends true ? null : never)
   : JSONShape<T[K], _JSONShapeDepth[Depth]>;
 
 /** The object members' `[-1, merged]` envelope arm is approximated by the plain union of their wire shapes. **/
