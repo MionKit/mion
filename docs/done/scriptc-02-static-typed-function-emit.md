@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-02
 ---
 
@@ -923,6 +923,44 @@ Negative controls in `packages/run-types/test/fuzz/type/typedEmitFuzz.unit.test.
 (a module with `any`, a module with `unknown`, a `p0 as string` cast, a flipped verdict, a wrong union index in
 the document, a changed `ts` module, a different second print, a marked type that builds, an unmarked type that
 is refused) and watch it fire.
+
+## Shipped differently
+
+- **Sixteen codes, not fifteen.** `data-static-no-wire` was added (approved): a JSON function for a type that is
+  not data stops a static build instead of throwing when called.
+- **An untyped errorData is absent** (user decision): a mion error's `errorData` left at its default `any` has no
+  wire member and no reader in a static build. A written `any` errorData cannot be told apart, so it is absent too.
+- **`Data | RpcError` is allowed** (approved): the parse form splits per index when merging would mix two objects.
+  Two plain object arms stay refused, with a negative test.
+- **More overlap refusals.** `Date[] | bigint[]`, optional or rest tuples of several lengths, and two objects sharing
+  a non-literal key of different types are refused as `data-static-union-overlap` (JSON families only).
+- **Key order.** Static `T_` and `W_` text keeps the declared key order: scriptc lays an object out in its type's
+  key order. Other modes still sort.
+- **Enveloped decode, form B.** Each arm reads `a[1]` into its own local, and the final throw prints
+  `JSON.stringify(a)`: the earlier form did not compile fully static.
+- **Built-in pure function ids changed.** Their sources lost every `as` cast and pass the strictest flags, and the
+  key-count probe reads `Object.prototype` through an `object` local. Same logic, new ids in every mode.
+- **Tests.** `compile-cli-static.test.ts` was not written: `packages/devtools/test/static-emit.test.ts` builds with
+  `mion compile --emit-mode static` and covers it. `test/suites` is left out of `runtypes-static` (every suite goes
+  through a wrapper slot or reflection). Feature files that need a refused feature, and three that assert on the
+  runtime registry, are excluded, each with its reason in `packages/run-types/tsconfig.static.json`. The rule tests use resolver sources. "Other modes
+  untouched" was checked once by a diff of the four outputs, then by SE7 of the fuzz lane.
+- **Fuzz lane.** A fourth round kind (plain marked data, no class) keeps static value runs above zero. SE9 lets a
+  marked type report extra static codes besides its mark.
+- **S5 no longer reproduces** at scriptc 0.4.17: `for in` over declared keys compiles static. The R12 ban stays.
+- A number return type has no `w/` module.
+
+## Found while building
+
+- An override with three codes, a stale `static-sites.json`, the scriptc decode and null arm, an unfilled `{name}`
+  slot and a headline with no slot printing "Type ``value`` is not supported here": each fixed with a test.
+- Five static typing bugs under the strictest flags (object arm beside arrays and classes, undefined items, unread
+  inputs, an undefined root, a helper typed as the root instead of its member), and a remove-unknown-keys helper
+  that took the map callback's item as a parameter. Each fixed with a rule test.
+- The wire types scriptc test failed every case at scriptc 0.4.17 (a declared `console`, optional tuple values,
+  key order). Fixed.
+- scriptc limitation, no emitter workaround: an object key named `map` or `filter` holding an array of differently
+  shaped objects throws "not representable in the target union" at run time.
 
 ## Open questions
 
