@@ -95,6 +95,23 @@ var primaryCases = []fixtureCase{
 	{"static_get", "a.ts", "const id = getRunTypeId<string>();\n", func(code string) ([]protocol.Site, []protocol.Replacement) {
 		return []protocol.Site{site(byteIndexOf(code, ")", 0), "Abc1234")}, nil
 	}},
+	// emitMode static: the whole factory call becomes its imported binding, in both call shapes, the unused factory
+	// import goes, and getRunTypeId becomes the id literal.
+	{"static_emit_calls", "a.ts", "import {createValidateFn, getRunTypeId} from '@mionjs/run-types';\n" +
+		"export const isUser = createValidateFn<User>();\nexport const isUserV = createValidateFn(sample);\n" +
+		"export const id = getRunTypeId<User>();\n", func(code string) ([]protocol.Site, []protocol.Replacement) {
+		const binding, module = "__rt_Eq2V_Usr9999", "rtmod:/Eq2V_Usr9999.js"
+		typeCall := byteIndexOf(code, "createValidateFn<User>()", 0)
+		valueCall := byteIndexOf(code, "createValidateFn(sample)", 0)
+		idCall := byteIndexOf(code, "getRunTypeId<User>()", 0)
+		importEnd := byteIndexOf(code, "\n", 0) + 1
+		return nil, []protocol.Replacement{
+			{File: "a.ts", Start: 0, End: importEnd, Text: ""},
+			{File: "a.ts", Start: typeCall, End: typeCall + len("createValidateFn<User>()"), Text: binding, ImportFrom: module},
+			{File: "a.ts", Start: valueCall, End: valueCall + len("createValidateFn(sample)"), Text: binding, ImportFrom: module},
+			{File: "a.ts", Start: idCall, End: idCall + len("getRunTypeId<User>()"), Text: "'Usr9999'"},
+		}
+	}},
 	// 2. reflect getRunTypeId(value) — argsCount 1, binding lands as 2nd arg.
 	{"reflect_value", "a.ts", "const s = 'hello';\nconst id = getRunTypeId(s);\n", func(code string) ([]protocol.Site, []protocol.Replacement) {
 		pos := byteIndexOf(code, ")", strings.Index(code, "getRunTypeId"))
