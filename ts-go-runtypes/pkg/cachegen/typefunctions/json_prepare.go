@@ -250,14 +250,14 @@ func indexSigValueID(rt *reflection.RunType, ctx *EmitContext) string {
 	return value.ID
 }
 
-// jsonStringifyLeaks: `JSON.stringify` writes a dropped Promise or non-serializable native as a plain object.
+// jsonStringifyLeaks: `JSON.stringify` writes a dropped Promise, RegExp or non-serializable native as a plain object.
 // Mutate stringifies the live object, so it must `delete` these to match the clone / direct data-only projection.
 func jsonStringifyLeaks(resolved *reflection.RunType) bool {
 	if resolved == nil {
 		return false
 	}
 	switch resolved.Kind {
-	case reflection.KindPromise:
+	case reflection.KindPromise, reflection.KindRegexp:
 		return true
 	case reflection.KindClass:
 		return resolved.SubKind == reflection.SubKindNonSerializable
