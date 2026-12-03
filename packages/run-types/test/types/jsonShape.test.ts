@@ -85,13 +85,30 @@ function assertionsContainers() {
   type _roArr = Expect<Equals<JSONShape<readonly bigint[]>, `${bigint}`[]>>;
   // Tuples keep slot structure; a Date slot becomes its ISO string.
   type _tuple = Expect<Equals<JSONShape<[string, Date]>, [string, string]>>;
-  // A slot that can hold undefined spells null on the wire (the tuple emitter
-  // replaces undefined slots with null to preserve array length).
+  // An optional slot spells null when absent (the tuple emitter keeps the array length); a Date there is its string.
   type _optSlot = Expect<Equals<JSONShape<[string, string?]>, [string, (string | null)?]>>;
-  type _undefElement = Expect<Equals<JSONShape<(string | undefined)[]>, (string | null)[]>>;
+  type _optDateSlot = Expect<Equals<JSONShape<[string, Date?]>, [string, (string | null)?]>>;
+  // An item or a required slot that can hold undefined takes the envelope.
+  type _undefElement = Expect<Equals<JSONShape<(string | undefined)[]>, [number, string | null][]>>;
+  type _undefSlot = Expect<Equals<JSONShape<[string | undefined]>, [[number, string | null]]>>;
+  type _restSlot = Expect<Equals<JSONShape<[number, ...bigint[]]>, [number, ...`${bigint}`[]]>>;
   // A structurally-branded plain array recovers its element wire, brand gone.
   type _branded = Expect<Equals<JSONShape<TF.FormattedArray<Date[], {uniqueItems: true}>>, string[]>>;
-  return [] as unknown as [_map, _roMap, _set, _roSet, _arr, _roArr, _tuple, _optSlot, _undefElement, _branded];
+  return [] as unknown as [
+    _map,
+    _roMap,
+    _set,
+    _roSet,
+    _arr,
+    _roArr,
+    _tuple,
+    _optSlot,
+    _optDateSlot,
+    _undefElement,
+    _undefSlot,
+    _restSlot,
+    _branded,
+  ];
 }
 
 // ── Unions: raw when every member is JSON-natural, else the flat envelope ──
@@ -100,8 +117,12 @@ function assertionsUnions() {
   type _litUnion = Expect<Equals<JSONShape<'a' | 'b'>, 'a' | 'b'>>;
   type _mixedNatural = Expect<Equals<JSONShape<string | number>, string | number>>;
   type _nullable = Expect<Equals<JSONShape<string | null>, string | null>>;
-  // A declared undefined member stays spelled (absent-able optional slot).
-  type _undefMember = Expect<Equals<JSONShape<string | undefined>, string | undefined>>;
+  // A required undefined member is not JSON-natural: the encoder writes [0, null] | [1, string].
+  type _undefMember = Expect<Equals<JSONShape<string | undefined>, [number, string | null]>>;
+  type _requiredUndef = Expect<Equals<JSONShape<{a: string | undefined}>, {a: [number, string | null]}>>;
+  // An optional key is left out when undefined, so its value stays raw.
+  type _optionalKey = Expect<Equals<JSONShape<{a?: string}>, {a?: string}>>;
+  type _optionalUnionKey = Expect<Equals<JSONShape<{a?: Date | string}>, {a?: [number, string]}>>;
   // Any JS-only member forces the all-or-nothing [index, value] envelope.
   type _dateUnion = Expect<Equals<JSONShape<Date | string>, [number, string]>>;
   type _dateNull = Expect<Equals<JSONShape<Date | null>, [number, string | null]>>;
@@ -110,7 +131,19 @@ function assertionsUnions() {
   // union of the members' own wire shapes).
   type Shape = {kind: 'circle'; r: Date} | {kind: 'square'; n: bigint};
   type _objUnion = Expect<Equals<JSONShape<Shape>, [number, {kind: 'circle'; r: string} | {kind: 'square'; n: `${bigint}`}]>>;
-  return [] as unknown as [_litUnion, _mixedNatural, _nullable, _undefMember, _dateUnion, _dateNull, _bigintUnion, _objUnion];
+  return [] as unknown as [
+    _litUnion,
+    _mixedNatural,
+    _nullable,
+    _undefMember,
+    _requiredUndef,
+    _optionalKey,
+    _optionalUnionKey,
+    _dateUnion,
+    _dateNull,
+    _bigintUnion,
+    _objUnion,
+  ];
 }
 
 // ── Objects: modifiers survive, non-data members drop, brands widen ──
@@ -134,6 +167,9 @@ function assertionsObjectsAndBrands() {
   // Format-branded primitives widen to their base on the wire.
   type _email = Expect<Equals<JSONShape<TF.Email>, string>>;
   type _emailField = Expect<Equals<JSONShape<{contact: TF.Email}>, {contact: string}>>;
+  // A broad object with no keys is kept as it is.
+  type _broadObject = Expect<Equals<JSONShape<object>, object>>;
+  type _emptyObject = Expect<Equals<JSONShape<{}>, {}>>;
   // A circular type resolves finitely under the depth budget.
   interface LinkedNode {
     value: Date;
@@ -141,5 +177,15 @@ function assertionsObjectsAndBrands() {
   }
   type _circular = JSONShape<LinkedNode>;
   const circularValue: _circular = {value: '2026-01-01T00:00:00.000Z'};
-  return [modifiers, circularValue] as unknown as [_id, _total, _placed, _tags, _noMethod, _email, _emailField];
+  return [modifiers, circularValue] as unknown as [
+    _id,
+    _total,
+    _placed,
+    _tags,
+    _noMethod,
+    _email,
+    _emailField,
+    _broadObject,
+    _emptyObject,
+  ];
 }

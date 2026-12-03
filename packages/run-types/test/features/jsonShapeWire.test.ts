@@ -109,6 +109,35 @@ describe('JSONShape<T> — wire conformance against the real encoder', () => {
     expect(paddedWire).toEqual(paddedExpected);
   });
 
+  test('a required `string | undefined` rides the envelope, in both call shapes', () => {
+    interface Maybe {
+      a: string | undefined;
+    }
+    const sample: Maybe = {a: 'x'};
+    for (const encode of [createJsonEncoderFn<Maybe>(), createJsonEncoderFn(sample)]) {
+      const set = parseWire(encode({a: 'x'})) as {a: [number, string | null]};
+      const unset = parseWire(encode({a: undefined})) as {a: [number, string | null]};
+      const setExpected: JSONShape<Maybe> = {a: [set.a[0], 'x']};
+      const unsetExpected: JSONShape<Maybe> = {a: [unset.a[0], null]};
+      expect(set).toEqual(setExpected);
+      expect(unset).toEqual(unsetExpected);
+      expect(set.a[0]).not.toBe(unset.a[0]);
+    }
+  });
+
+  test('an optional `a?: string` stays raw and is left out when absent, in both call shapes', () => {
+    interface Maybe {
+      a?: string;
+    }
+    const sample: Maybe = {a: 'x'};
+    for (const encode of [createJsonEncoderFn<Maybe>(), createJsonEncoderFn(sample)]) {
+      const set: JSONShape<Maybe> = {a: 'x'};
+      const unset: JSONShape<Maybe> = {};
+      expect(parseWire(encode({a: 'x'}))).toEqual(set);
+      expect(parseWire(encode({}))).toEqual(unset);
+    }
+  });
+
   test('an absent optional property stays absent on the wire', () => {
     const encode = createJsonEncoderFn<Order>();
     const wire = parseWire(encode({id: 'o3', total: 1n, placed, pattern: /a/})) as Record<string, unknown>;
