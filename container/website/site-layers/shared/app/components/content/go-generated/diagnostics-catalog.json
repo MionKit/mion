@@ -67,6 +67,11 @@
       "description": "From a client build that ships the routes it calls, or that imports the API type as a value."
     },
     {
+      "key": "chains",
+      "label": "Execution chains",
+      "description": "From a router whose execution chains the build cannot read from source, for the server-only chain file."
+    },
+    {
       "key": "internal",
       "label": "Internal errors",
       "description": "A bug in the build itself. Please file an issue."
@@ -1421,6 +1426,42 @@
       "headline": "This client injects the build version {clientVersion} but the API in the same program injects {apiVersion}; the client reports a version mismatch against its own server.",
       "summary": "`initClient` and `initRoutes` each get a build version from the routes they are typed with. In one program they must match, so a difference means the client was typed with another API than the one the router registered. Type the client with `PublicApi<typeof routes>` from that router.",
       "fix": "initClient<PublicApi<typeof routes>>({baseURL});",
+      "example": null
+    },
+    {
+      "code": "rpc-chain-global-middlewares-unproven",
+      "subsystem": "chains",
+      "level": "warning",
+      "headline": "`{callee}` cannot be placed or read at build time ({reason}); write the list as an object literal, at the top of the module that calls `initRoutes` or of one it imports.",
+      "summary": "Start and end middlewares join every chain, so the build replays each `addStartMiddlewares` / `addEndMiddlewares` call. It can only do that for a call at the top level of the module that calls `initRoutes`, or of a module it imports, written before `initRoutes` runs, with an object literal (or a `const` one) and a `true` / `false` flag. A call inside a function or a branch, after a dynamic `import()`, with a list built at runtime or a computed flag cannot be replayed. A Node build still works; a native build needs the lists and stops.",
+      "fix": "addStartMiddlewares({rateLimit});\nmion.initRoutes(routes);",
+      "example": null
+    },
+    {
+      "code": "rpc-chain-option-widened",
+      "subsystem": "chains",
+      "level": "warning",
+      "headline": "Option `{option}` of `{member}` is not a literal, so the chain file cannot carry it.",
+      "summary": "The chain file copies each member's options (`alwaysRun`, `parser`, `maxBodySize`) and the router options from their types, which hold only literal values. A value computed at runtime, like a variable or a call, cannot be copied. A Node build still works; a native build needs the value and stops.",
+      "fix": "mion.middleware(handler, {alwaysRun: true})",
+      "example": null
+    },
+    {
+      "code": "rpc-chain-order-unproven",
+      "subsystem": "chains",
+      "level": "warning",
+      "headline": "Level `{level}` holds a middleware, but its key order cannot be read from source ({reason}); the chain file leaves its routes out.",
+      "summary": "Middlewares run in the order their keys sit in the routes object, and types lose that order once spreads are used. So the build reads it from the source: object literals, spreads of `const` objects, `as const` and `satisfies`. A routes object returned by a call, held in a `let`, picked by a condition or read from a property cannot be read. A Node build still works; a native build needs the order and stops.",
+      "fix": "const shared = {auth: mion.middleware(checkAuth)};\nmion.initRoutes({...shared, users: usersRoutes});",
+      "example": null
+    },
+    {
+      "code": "rpc-chain-routes-unreadable",
+      "subsystem": "chains",
+      "level": "warning",
+      "headline": "The routes of this `initRoutes` call cannot be read at build time ({reason}); the chain file leaves this router incomplete.",
+      "summary": "The build writes every route's execution chain to `api/chain.json`, read from the type of the routes object passed to `initRoutes`. A routes type that is `any`, a widened `Routes`, an unresolved type parameter, an entry that is not a route, middleware or group, or a routes object the router refuses at start cannot be read. A Node build still works: the router builds its own chain at start. A native build needs the chain and stops.",
+      "fix": "const routes = {users: {getById: mion.route((ctx, id: number) => id)}} satisfies Routes;\nmion.initRoutes(routes);",
       "example": null
     },
     {

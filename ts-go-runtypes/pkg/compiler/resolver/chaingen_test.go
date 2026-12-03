@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -94,5 +95,161 @@ func TestChainGen_WritesEveryMemberAndOrderedChain(t *testing.T) {
 	}
 	if route.RouteIndex != 3 || route.Path == nil || *route.Path != "/users/getById" {
 		t.Errorf("getById row: %+v", route)
+	}
+}
+
+// chainRouter builds one server and returns its only router plus the rpc-chain-* codes raised.
+func chainRouter(t *testing.T, server string) (resolver.ChainRouter, []string) {
+	t.Helper()
+	file, diags := generateChain(t, chainSources(server))
+	if file == nil || len(file.Routers) != 1 {
+		t.Fatalf("expected one router, got %+v", file)
+	}
+	codes := []string{}
+	for _, diag := range diags {
+		codes = append(codes, diag.Code)
+	}
+	return file.Routers[0], codes
+}
+
+const chainHead = `import {createMionRouter, addStartMiddlewares} from '@mionjs/router';
+import {RpcError} from '@mionjs/core';
+import type {CallContext} from '@mionjs/router';
+const mion = createMionRouter();
+`
+
+func TestChainGen_NoRouterWritesNoFile(t *testing.T) {
+	file, diags := generateChain(t, chainSources("export const x = 1;\n"))
+	if file != nil || len(diags) != 0 {
+		t.Fatalf("no initRoutes call must write no chain.json: %+v %+v", file, diags)
+	}
+}
+
+func TestChainGen_TwoRoutersEachGetARow(t *testing.T) {
+	file, _ := generateChain(t, map[string]string{
+		"router.d.ts": testfixtures.RouterChainDTS,
+		"server.ts":   chainHead + "mion.initRoutes({a: {type: 1 as const, handler: (ctx: CallContext<{a: 1}>): number => 1}});\n",
+		"second.ts":   chainHead + "mion.initRoutes({b: {type: 1 as const, handler: (ctx: CallContext<{a: 1}>): number => 1}});\n",
+	})
+	if file == nil || len(file.Routers) != 2 || file.Routers[0].File != "second.ts" || file.Routers[1].File != "server.ts" {
+		t.Fatalf("expected two routers sorted by file: %+v", file)
+	}
+}
+
+func TestChainGen_MemberFacts(t *testing.T) {
+	router, codes := chainRouter(t, chainHead+`mion.initRoutes({
+  fails: {type: 2 as const, handler: (ctx: CallContext<{a: 1}>): RpcError<'no'> | void => {}},
+  rawLoose: {type: 4 as const, handler: (ctx: CallContext<{a: 1}>, req: any, resp: unknown) => {}},
+  rawAsync: {type: 4 as const, handler: async (ctx: CallContext<{a: 1}>): Promise<void> => {}},
+  ctxLoose: {type: 1 as const, handler: (ctx: CallContext<any>, a: number, b?: string): number => a},
+});
+`)
+	if len(codes) != 0 || !router.Complete {
+		t.Fatalf("a loose type only fills the loose lists: %v %+v", codes, router.Unproven)
+	}
+	members := router.Members
+	if !members["fails"].ReturnsError || members["ctxLoose"].ReturnsError {
+		t.Errorf("returnsError: fails %v ctxLoose %v", members["fails"].ReturnsError, members["ctxLoose"].ReturnsError)
+	}
+	if raw := members["rawLoose"]; raw.ChainRawFacts == nil || raw.RawRequestType != "loose" || raw.RawResponseType != "loose" || len(raw.Loose) != 2 || raw.HandlerParams != 3 {
+		t.Errorf("rawLoose: %+v", raw)
+	}
+	if !members["rawAsync"].IsAsync || members["rawLoose"].IsAsync {
+		t.Errorf("a raw handler's async flag comes from its type")
+	}
+	ctxLoose := members["ctxLoose"]
+	if len(ctxLoose.Loose) != 1 || ctxLoose.Loose[0].Slot != "context" || ctxLoose.HandlerParams != 3 || ctxLoose.ParamsRequired != 1 {
+		t.Errorf("ctxLoose: %+v", ctxLoose)
+	}
+}
+
+func TestChainGen_UnionHandlerIsRefusedNotGuessed(t *testing.T) {
+	// a declared union, as a function returning either def gives: `flag ? sync : lazy` would reduce to sync's type
+	router, codes := chainRouter(t, chainHead+`type Sync = {type: 2; handler: (ctx: CallContext<{a: 1}>) => RpcError<'a'> | void};
+type Lazy = {type: 2; handler: (ctx: CallContext<{a: 1}>) => Promise<RpcError<'b'> | void>};
+declare const either: Sync | Lazy;
+mion.initRoutes({either, r: {type: 1 as const, handler: (ctx: CallContext<{a: 1}>): number => 1}});
+`)
+	if _, kept := router.Routes["r"]; kept || router.Complete || !slices.Contains(codes, diagnostics.CodeChainRoutesUnreadable) {
+		t.Fatalf("a union member must leave the router unreadable: %v %+v", codes, router)
+	}
+	if !strings.Contains(router.Unproven[0].Reason, "one of several handlers") {
+		t.Errorf("reason: %s", router.Unproven[0].Reason)
+	}
+}
+
+func TestChainGen_UnprovenGlobalsLeaveEveryChainOut(t *testing.T) {
+	router, codes := chainRouter(t, chainHead+`declare const first: boolean;
+addStartMiddlewares({s: {type: 4 as const, handler: (ctx: CallContext<{a: 1}>): void => {}}}, first);
+mion.initRoutes({r: {type: 1 as const, handler: (ctx: CallContext<{a: 1}>): number => 1}});
+`)
+	if !slices.Contains(codes, diagnostics.CodeChainGlobalMiddlewaresUnproven) || router.Complete {
+		t.Fatalf("codes %v", codes)
+	}
+	if len(router.Start) != 0 || len(router.End) != 0 || len(router.NotFound) != 0 || len(router.Routes) != 0 {
+		t.Errorf("an unknown start list leaves every chain out, mion's own routes too: %+v", router)
+	}
+	if _, ok := router.Members["r"]; !ok {
+		t.Errorf("the members are still listed")
+	}
+}
+
+func TestChainGen_UnprovenOrderLeavesTheLevelsRoutesOut(t *testing.T) {
+	router, codes := chainRouter(t, chainHead+`declare function make(): {m: {type: 2; handler: (ctx: CallContext<{a: 1}>) => void}};
+mion.initRoutes({g: make(), r: {type: 1 as const, handler: (ctx: CallContext<{a: 1}>): number => 1}});
+`)
+	if !slices.Contains(codes, diagnostics.CodeChainOrderUnproven) || router.Complete {
+		t.Fatalf("codes %v", codes)
+	}
+	if _, kept := router.Routes["r"]; !kept {
+		t.Errorf("a route outside the unproven level keeps its chain: %+v", router.Routes)
+	}
+}
+
+func TestChainGen_WidenedMemberOptionLeavesItsChainsOut(t *testing.T) {
+	router, codes := chainRouter(t, chainHead+`declare const always: boolean;
+mion.initRoutes({
+  m: {type: 2 as const, handler: (ctx: CallContext<{a: 1}>): void => {}, options: {alwaysRun: always}},
+  r: {type: 1 as const, handler: (ctx: CallContext<{a: 1}>): number => 1},
+});
+`)
+	if !slices.Contains(codes, diagnostics.CodeChainOptionWidened) || router.Complete {
+		t.Fatalf("codes %v", codes)
+	}
+	if _, kept := router.Routes["r"]; kept {
+		t.Errorf("a chain holding a widened option is left out")
+	}
+	if got := router.Members["m"].WidenedOptions; len(got) != 1 || got[0] != "alwaysRun" {
+		t.Errorf("widenedOptions %v", got)
+	}
+}
+
+// TestChainGen_MarkerFormsAgreeWithTheChainParamsId follows ts-go-runtypes/AGENTS.md marker coverage.
+func TestChainGen_MarkerFormsAgreeWithTheChainParamsId(t *testing.T) {
+	genDir := t.TempDir()
+	sources := chainSources(chainServer + `import {getRunTypeId} from '@mionjs/run-types';
+export const staticId = getRunTypeId<[id: number]>();
+declare const params: [id: number];
+export const valueId = getRunTypeId(params);
+`)
+	r := setupApi(t, sources, genDir, "")
+	tr := r.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: []string{"server.ts"}})
+	if tr.Error != "" {
+		t.Fatalf("transform: %s", tr.Error)
+	}
+	code := tr.Transformed["server.ts"].Code
+	staticForm, valueForm := injectedId(t, code, "staticId"), injectedId(t, code, "valueId")
+	if staticForm != valueForm {
+		t.Fatalf("the two getRunTypeId forms must resolve to one id, got %q and %q", staticForm, valueForm)
+	}
+	if gen := r.Dispatch(protocol.Request{Op: protocol.OpGenerate}); gen.Error != "" {
+		t.Fatalf("generate: %s", gen.Error)
+	}
+	file := &resolver.ChainFile{}
+	if err := json.Unmarshal([]byte(readGenerated(t, filepath.Join(genDir, constants.ApiModuleDir), constants.ApiChainFile)), file); err != nil {
+		t.Fatal(err)
+	}
+	if paramsId := file.Routers[0].Members["users/getById"].ParamsId; paramsId == nil || *paramsId != staticForm {
+		t.Fatalf("chain.json paramsId %v must be the id both marker forms name, %q", paramsId, staticForm)
 	}
 }
