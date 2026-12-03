@@ -159,6 +159,16 @@ Settled with the user (each DECIDED):
 - A body with the wrong layout is answered natively with the error type `typed-parse-error`. That differs from
   Node for now, and is accepted. One later, separate piece of work joins parse and validate errors.
 - Memory is the goal, not speed. A typed form that copies an array once is fine.
+- **Untyped error data is absent** (user decision, during the build). An `RpcError` / `FatalError` whose `ErrData`
+  is left at its default `any` (or written `any` / `unknown`: the same type to the checker) carries no
+  `errorData` in a static build: not on the wire, not in `T_`, not read by any function. Typed `ErrData` works as
+  everywhere else. The public default stays `ErrData = any`, so Node users see no change; the static output holds
+  no untyped word. Changing the default to `undefined` was tried and rejected: mion and users write
+  `RpcError<string>` as "any error", and an error with data no longer fits it (about 50 type errors). Reusable
+  pattern: a generic slot left untyped by a library default reads as "absent" in typed output, rather than refused.
+- **`Data | RpcError` unions** (user decision): a mion error class beside at most one data object arm is picked by
+  `instanceof` when encoding and by its index when decoding; every other two-object union with no tag or own key
+  stays refused (`data-static-union-overlap`).
 
 Made here (each has a reason below):
 

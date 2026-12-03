@@ -244,9 +244,6 @@ func (printer *WirePrinter) wire(node *reflection.RunType, form WireForm, path s
 	case reflection.KindTemplateLiteral:
 		return wireTemplateLiteral(node, path)
 	case reflection.KindAny, reflection.KindUnknown:
-		if node == mionUntypedData {
-			return wireResult{arms: []wireArm{{text: "unknown", class: armOpaque}}}
-		}
 		return untypedWire("unknown", form, path)
 	case reflection.KindObject:
 		return untypedWire("object", form, path)
