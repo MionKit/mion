@@ -36,6 +36,19 @@
   "data-proto-property-dropped": [
     "property"
   ],
+  "data-static-class-instance": [
+    "path",
+    "name"
+  ],
+  "data-static-tuple-layout": [
+    "path"
+  ],
+  "data-static-union-overlap": [
+    "path"
+  ],
+  "data-static-untyped": [
+    "path"
+  ],
   "drizzle-type-not-allowed": [
     "position"
   ],
@@ -138,6 +151,9 @@
   "json-prepare-static-dropped": [
     "member"
   ],
+  "json-prepare-static-strategy": [
+    "strategy"
+  ],
   "json-prepare-symbol-key-dropped": [
     "property"
   ],
@@ -167,6 +183,9 @@
   ],
   "json-restore-static-dropped": [
     "member"
+  ],
+  "json-restore-static-strategy": [
+    "strategy"
   ],
   "json-restore-symbol-key-dropped": [
     "property"
@@ -201,6 +220,15 @@
   ],
   "marker-self-instantiating-generic": [
     "type"
+  ],
+  "marker-static-entry-missing": [
+    "entry"
+  ],
+  "marker-static-type-not-printable": [
+    "path"
+  ],
+  "marker-static-wrapper-slot": [
+    "callee"
   ],
   "marker-temporal-lib-missing": [
     "type"
@@ -271,6 +299,10 @@
   ],
   "purefn-reads-outer-variable": [
     "name"
+  ],
+  "purefn-static-untyped": [
+    "name",
+    "reason"
   ],
   "rpc-batch-argument-out-of-range": [
     "index",
@@ -390,6 +422,9 @@
   ],
   "unknown-keys-static-dropped": [
     "member"
+  ],
+  "unknown-keys-static-strict": [
+    "path"
   ],
   "unknown-keys-symbol-key": [
     "target"

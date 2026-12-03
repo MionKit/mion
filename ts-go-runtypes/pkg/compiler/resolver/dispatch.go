@@ -139,8 +139,14 @@ func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowH
 
 	renderStart := time.Now()
 	if sess.opts.EmitMode.EmitsStatic() {
-		sess.reportStaticRefusals(graph, dump.Sites, rtOpts.DiagSink)
-		addStaticTypeModules(graph, sess.cache.NodeByID, rtOpts)
+		sess.reportStaticRefusals(graph, dump.Sites, rtOpts)
+		for _, typeID := range addStaticTypeModules(graph, sess.cache.NodeByID, rtOpts) {
+			name := typeID
+			if node := sess.cache.NodeByID(typeID); node != nil && node.TypeName != "" {
+				name = node.TypeName
+			}
+			*rtOpts.DiagSink = append(*rtOpts.DiagSink, diagnostics.New(diagnostics.CodeMarkerStaticTypeNotPrintable, diagnostics.Site{}, name))
+		}
 	} else if sess.opts.EmitMode.EmitsTypes() {
 		addTypeModules(graph, sess.cache.NodeByID)
 		addWireModules(graph, rtOpts)

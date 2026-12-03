@@ -108,8 +108,8 @@ func init() {
 		Headline:        "The `{strategy}` JSON encoder changes this value in a way a static build cannot type: use the `clone` strategy.",
 		Summary:         "`mutate` changes a member's type in place (a `Date` becomes a `string`), which a typed record cannot hold. The `compact` wire has no printed type. A static build writes only the `clone` encoder. A type where the encoder has nothing to change is still fine.",
 		Fix:             "export const encode = createJsonEncoderFn<User>({strategy: 'clone'});",
-		Example:         "import {createJsonEncoderFn} from '@mionjs/run-types';\ninterface User {createdAt: Date}\nexport const encode = createJsonEncoderFn<User>({strategy: 'mutate'});",
-		NestedExample:   "import {createJsonEncoderFn} from '@mionjs/run-types';\ninterface User {profile: {createdAt: Date}}\nexport const encode = createJsonEncoderFn<User>({strategy: 'mutate'});",
+		Example:         "import {createJsonEncoderFn} from '@mionjs/run-types';\ninterface User {count: bigint}\nexport const encode = createJsonEncoderFn<User>(undefined, {strategy: 'mutate'});",
+		NestedExample:   "import {createJsonEncoderFn} from '@mionjs/run-types';\ninterface User {profile: {count: bigint}}\nexport const encode = createJsonEncoderFn<User>(undefined, {strategy: 'mutate'});",
 		ExampleEmitMode: staticEmitMode,
 	})
 	Register(Definition{
@@ -121,8 +121,8 @@ func init() {
 		Headline:        "The `{strategy}` JSON decoder changes this value in a way a static build cannot type: use the `clone` strategy.",
 		Summary:         "`mutate` writes a restored value back into the parsed object, which changes a member's type in place. The `compact` wire has no printed type. A static build writes only the `clone` decoder. A type where the decoder has nothing to change is still fine.",
 		Fix:             "export const decode = createJsonDecoderFn<User>({strategy: 'clone'});",
-		Example:         "import {createJsonDecoderFn} from '@mionjs/run-types';\ninterface User {createdAt: Date}\nexport const decode = createJsonDecoderFn<User>({strategy: 'mutate'});",
-		NestedExample:   "import {createJsonDecoderFn} from '@mionjs/run-types';\ninterface User {profile: {createdAt: Date}}\nexport const decode = createJsonDecoderFn<User>({strategy: 'mutate'});",
+		Example:         "import {createJsonDecoderFn} from '@mionjs/run-types';\ninterface User {createdAt: Date}\nexport const decode = createJsonDecoderFn<User>(undefined, {strategy: 'mutate'});",
+		NestedExample:   "import {createJsonDecoderFn} from '@mionjs/run-types';\ninterface User {profile: {createdAt: Date}}\nexport const decode = createJsonDecoderFn<User>(undefined, {strategy: 'mutate'});",
 		ExampleEmitMode: staticEmitMode,
 	})
 	Register(Definition{
@@ -189,7 +189,7 @@ func init() {
 		Headline:        "`{callee}` takes generated functions through a marker slot, and a static build fills none: call the `createX` factory directly.",
 		Summary:         "A static build replaces each `createX` call with the function itself. A wrapper that takes the generated functions through an `InjectTypeFnArgs` slot would get `undefined`. Only mion's own route helpers are listed for the static router.",
 		Fix:             "const isUser = createValidateFn<User>();",
-		Example:         "import {createValidateFn} from '@mionjs/run-types';\nimport type {InjectTypeFnArgs} from '@mionjs/run-types';\nfunction check<T>(value: T, fns?: InjectTypeFnArgs<T, typeof createValidateFn>): boolean {return !!fns && !!value;}\nexport const ok = check<string>('a');",
+		Example:         "import type {InjectTypeFnArgs} from '@mionjs/run-types';\nfunction check<T>(value: T, fns?: InjectTypeFnArgs<T, 'validate'>): boolean {return !!fns && !!value;}\nexport const ok = check<string>('a');",
 		ExampleEmitMode: staticEmitMode,
 	})
 	Register(Definition{
