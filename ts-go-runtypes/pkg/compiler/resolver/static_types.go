@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
@@ -93,7 +94,7 @@ func cutDir(key, dir string) (string, bool) {
 // staticDataDiagnostics reports, at each function site, the data its type holds that a static build refuses.
 func (sess *Session) staticDataDiagnostics(sites []protocol.Site, rtOpts typefunctions.RenderOpts) []diagnostics.Diagnostic {
 	var diags []diagnostics.Diagnostic
-	findingsByID := map[string][]typefunctions.StaticDataFinding{}
+	findingsByID := map[string][]diskcache.CachedDiagnostic{}
 	for _, site := range sites {
 		if site.ID == "" || site.FnId == "" {
 			continue

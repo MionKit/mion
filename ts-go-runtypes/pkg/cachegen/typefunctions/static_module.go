@@ -31,7 +31,7 @@ func renderStaticEntry(walker *Walker, runType *reflection.RunType, settings con
 		body.WriteString(line)
 		body.WriteString(";\n")
 	}
-	innerFn, _, _ := walker.compiledDecl()
+	innerFn := walker.staticDecl
 	body.WriteString("export ")
 	body.WriteString(innerFn)
 	argsText := body.String()

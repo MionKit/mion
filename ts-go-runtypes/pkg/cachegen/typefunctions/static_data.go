@@ -3,21 +3,16 @@ package typefunctions
 import (
 	"strconv"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
-
-// StaticDataFinding is one member a static build cannot hold as a typed value: Args fill the code's headline.
-type StaticDataFinding struct {
-	Code string
-	Args []string
-}
 
 // StaticDataFindings walks the data a site's type holds and lists what a static build refuses, wherever it
 // sits: a written `any` / `unknown` / `object` / `{}`, a tuple with an optional or rest slot, a user class.
 // Members every family drops (methods, statics, function values) are skipped, as the emitters skip them.
 // rootParams exempts the root tuple of a route's params, which its functions take in the fixed form `TP_<id>`.
-func StaticDataFindings(node *reflection.RunType, opts RenderOpts, rootParams bool) []StaticDataFinding {
+func StaticDataFindings(node *reflection.RunType, opts RenderOpts, rootParams bool) []diskcache.CachedDiagnostic {
 	walker := NewWalker(&reflection.RunType{}, "static", ValidateEmitter{})
 	walker.RefTable = opts.RefTable
 	walker.facts = opts.Facts
@@ -32,7 +27,7 @@ type staticDataWalk struct {
 	mionClass  func(*reflection.RunType) bool
 	visited    map[string]bool
 	seen       map[string]bool
-	findings   []StaticDataFinding
+	findings   []diskcache.CachedDiagnostic
 }
 
 func (walk *staticDataWalk) report(code string, args ...string) {
@@ -41,7 +36,7 @@ func (walk *staticDataWalk) report(code string, args ...string) {
 		return
 	}
 	walk.seen[key] = true
-	walk.findings = append(walk.findings, StaticDataFinding{Code: code, Args: args})
+	walk.findings = append(walk.findings, diskcache.CachedDiagnostic{Code: code, Args: args})
 }
 
 func staticDataPath(path string) string {
