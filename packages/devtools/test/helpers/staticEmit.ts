@@ -109,6 +109,11 @@ export function run<T>(fns: Fns<T>, valid: readonly T[], invalid: readonly unkno
   };
 }
 
+export interface Results {
+  static: unknown;
+  value: unknown;
+}
+
 export function print(results: unknown): void {
   process.stdout.write('<<RT>>' + JSON.stringify(results) + '<<RT>>');
 }
@@ -128,7 +133,7 @@ function caseModule(c: StaticCase): string {
     .filter(([key]) => !(key === 'ruk' && c.keepUnknownKeys))
     .map(([, factory]) => factory);
   return `import {${[...used, 'getRunTypeId'].join(', ')}} from '@mionjs/run-types';
-import {run} from '../runner.ts';
+import {run, type Results} from '../runner.ts';
 ${c.source}
 const valid: T[] = ${c.valid};
 // A value of T itself: \`valid[0]!\` would drop a \`null\` member from the inferred type.
@@ -140,7 +145,7 @@ function pick(list: readonly T[]): T {
 export const first: T = pick(valid);
 const invalid = ${c.invalid};
 const wrongDocs = ${JSON.stringify(c.wrongDocs)};
-export const result = {
+export const result: Results = {
   static: run(${shapeFns(c, 'static')}, valid, invalid, wrongDocs),
   value: run(${shapeFns(c, 'value')}, valid, invalid, wrongDocs),
 };
