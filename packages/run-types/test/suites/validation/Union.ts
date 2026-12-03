@@ -4,6 +4,7 @@ import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, typ
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
+import {LARGE_BIGINTS, LARGE_NUMBERS} from '../largeNumbers.ts';
 
 export const UNION = {
   atomic_union: {
@@ -61,7 +62,7 @@ export const UNION = {
       return createMockDataFn(v);
     },
     getSamples: () => ({
-      valid: [new Date(), 123, 'hello', null, 1n],
+      valid: [new Date(), 123, 'hello', null, 1n, ...LARGE_NUMBERS, ...LARGE_BIGINTS],
       invalid: [{}, [], true, undefined, new Date('invalid'), Infinity, Symbol(), () => null],
     }),
     getExpectedErrors: () => [
@@ -427,7 +428,14 @@ export const UNION = {
       // union.spec.ts uses loose matching — `{a, b, c}` passes
       // because `{b: number}` is satisfied. Our emit accepts any
       // object that satisfies AT LEAST one member's required props.
-      valid: [{a: 'x', aa: true}, {b: 1}, {c: 1n}, {a: 'x', aa: true, b: 1}],
+      valid: [
+        {a: 'x', aa: true},
+        {b: 1},
+        {c: 1n},
+        {a: 'x', aa: true, b: 1},
+        ...LARGE_NUMBERS.map((b) => ({b})),
+        ...LARGE_BIGINTS.map((c) => ({c})),
+      ],
       invalid: [{a: 'x'}, {}, 'not object', null, [], 42, undefined, {b: 'not number'}, {c: 1}],
     }),
     getExpectedErrors: () => [

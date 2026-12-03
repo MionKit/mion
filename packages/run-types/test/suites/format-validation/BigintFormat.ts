@@ -11,6 +11,7 @@ import '@mionjs/run-types/formats';
 import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
+import {largeBigintFormatSamples} from '../largeNumbers.ts';
 
 export const BIGINT_FORMAT = {
   bigint_max: {
@@ -310,12 +311,13 @@ export const BIGINT_FORMAT = {
     getValidationErrorsSchema: () => createGetValidationErrorsFn(TF.bigInt64()),
     mockType: () => createMockDataFn<TF.BigInt64>(),
     getSamples: () => ({
-      valid: [-9223372036854775808n, 0n, 9223372036854775807n],
-      invalid: [9223372036854775808n, -9223372036854775809n],
+      valid: [-9223372036854775808n, 0n, 9223372036854775807n, ...largeBigintFormatSamples('int64').valid],
+      invalid: [9223372036854775808n, -9223372036854775809n, ...largeBigintFormatSamples('int64').invalid],
     }),
     expectedFormatErrors: () => [
       {name: 'bigintFormat', val: 9223372036854775807n, formatPathTail: 'max'},
       {name: 'bigintFormat', val: -9223372036854775808n, formatPathTail: 'min'},
+      ...largeBigintFormatSamples('int64').errors,
     ],
   },
   bigint_uint64: {
@@ -352,10 +354,14 @@ export const BIGINT_FORMAT = {
     getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<TF.BigUInt64>>(),
     getValidationErrorsSchema: () => createGetValidationErrorsFn(TF.bigUInt64()),
     mockType: () => createMockDataFn<TF.BigUInt64>(),
-    getSamples: () => ({valid: [0n, 18446744073709551615n], invalid: [18446744073709551616n, -1n]}),
+    getSamples: () => ({
+      valid: [0n, 18446744073709551615n, ...largeBigintFormatSamples('uint64').valid],
+      invalid: [18446744073709551616n, -1n, ...largeBigintFormatSamples('uint64').invalid],
+    }),
     expectedFormatErrors: () => [
       {name: 'bigintFormat', val: 18446744073709551615n, formatPathTail: 'max'},
       {name: 'bigintFormat', val: 0n, formatPathTail: 'min'},
+      ...largeBigintFormatSamples('uint64').errors,
     ],
   },
 } as const satisfies Record<string, FormatValidationCase>;

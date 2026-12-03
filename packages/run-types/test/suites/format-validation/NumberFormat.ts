@@ -11,6 +11,7 @@ import '@mionjs/run-types/formats';
 import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
+import {largeNumberFormatSamples} from '../largeNumbers.ts';
 
 export const NUMBER_FORMAT = {
   number_max: {
@@ -221,10 +222,14 @@ export const NUMBER_FORMAT = {
     getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<TF.Integer>>(),
     getValidationErrorsSchema: () => createGetValidationErrorsFn(TF.integer()),
     mockType: () => createMockDataFn<TF.Integer>(),
-    getSamples: () => ({valid: [0, 1, -1, 42], invalid: [1.5, 3.14]}),
+    getSamples: () => ({
+      valid: [0, 1, -1, 42, ...largeNumberFormatSamples('integer').valid],
+      invalid: [1.5, 3.14, ...largeNumberFormatSamples('integer').invalid],
+    }),
     expectedFormatErrors: () => [
       {name: 'numberFormat', val: true, formatPathTail: 'integer'},
       {name: 'numberFormat', val: true, formatPathTail: 'integer'},
+      ...largeNumberFormatSamples('integer').errors,
     ],
   },
   number_float: {
@@ -264,8 +269,11 @@ export const NUMBER_FORMAT = {
     getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<TF.Float>>(),
     getValidationErrorsSchema: () => createGetValidationErrorsFn(TF.float()),
     mockType: () => createMockDataFn<TF.Float>(),
-    getSamples: () => ({valid: [1.5, -0.5, 3.14, 1, 0, -2], invalid: []}),
-    expectedFormatErrors: () => [],
+    getSamples: () => ({
+      valid: [1.5, -0.5, 3.14, 1, 0, -2, ...largeNumberFormatSamples('float').valid],
+      invalid: [...largeNumberFormatSamples('float').invalid],
+    }),
+    expectedFormatErrors: () => largeNumberFormatSamples('float').errors,
   },
   number_multipleOf: {
     title: 'Multiple of',
@@ -469,11 +477,15 @@ export const NUMBER_FORMAT = {
     getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<TF.Int8>>(),
     getValidationErrorsSchema: () => createGetValidationErrorsFn(TF.int8()),
     mockType: () => createMockDataFn<TF.Int8>(),
-    getSamples: () => ({valid: [-128, 0, 127], invalid: [128, -129, 1.5]}),
+    getSamples: () => ({
+      valid: [-128, 0, 127, ...largeNumberFormatSamples('int8').valid],
+      invalid: [128, -129, 1.5, ...largeNumberFormatSamples('int8').invalid],
+    }),
     expectedFormatErrors: () => [
       {name: 'numberFormat', val: 127, formatPathTail: 'max'},
       {name: 'numberFormat', val: -128, formatPathTail: 'min'},
       {name: 'numberFormat', val: true, formatPathTail: 'integer'},
+      ...largeNumberFormatSamples('int8').errors,
     ],
   },
   number_uint8: {
@@ -510,10 +522,198 @@ export const NUMBER_FORMAT = {
     getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<TF.UInt8>>(),
     getValidationErrorsSchema: () => createGetValidationErrorsFn(TF.uint8()),
     mockType: () => createMockDataFn<TF.UInt8>(),
-    getSamples: () => ({valid: [0, 128, 255], invalid: [256, -1]}),
+    getSamples: () => ({
+      valid: [0, 128, 255, ...largeNumberFormatSamples('uint8').valid],
+      invalid: [256, -1, ...largeNumberFormatSamples('uint8').invalid],
+    }),
     expectedFormatErrors: () => [
       {name: 'numberFormat', val: 255, formatPathTail: 'max'},
       {name: 'numberFormat', val: 0, formatPathTail: 'min'},
+      ...largeNumberFormatSamples('uint8').errors,
+    ],
+  },
+  number_int16: {
+    title: 'Int16',
+    description: 'numberFormat preset for the integer-only signed 16-bit range [-32768, 32767].',
+    validateNotes:
+      'Inclusive bounds min -32768 / max 32767, integer required: 32768 fails `max`, -32769 fails `min`, 1.5 fails `integer`.',
+    validate: () => createValidateFn<TF.Int16>(),
+    standardSchema: () => createStandardSchema<TF.Int16>(),
+    validateReflect: () => {
+      const v: TF.Int16 = -32768;
+      return createValidateFn(v);
+    },
+    deserializeValidate: () => deserializeValidate<TF.Int16>(),
+    deserializeValidateReflect: () => {
+      const v: TF.Int16 = -32768;
+      return deserializeValidate(v);
+    },
+    getValidationErrorsReflect: () => {
+      const v: TF.Int16 = -32768;
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<TF.Int16>(),
+    deserializeGetValidationErrorsReflect: () => {
+      const v: TF.Int16 = -32768;
+      return deserializeGetValidationErrors(v);
+    },
+    mockTypeReflect: () => {
+      const v: TF.Int16 = -32768;
+      return createMockDataFn(v);
+    },
+    validateDataOnly: () => createValidateFn<DataOnly<TF.Int16>>(),
+    validateSchema: () => createValidateFn(TF.int16()),
+    getValidationErrors: () => createGetValidationErrorsFn<TF.Int16>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<TF.Int16>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(TF.int16()),
+    mockType: () => createMockDataFn<TF.Int16>(),
+    getSamples: () => ({
+      valid: [-32768, 0, 32767, ...largeNumberFormatSamples('int16').valid],
+      invalid: [32768, -32769, 1.5, ...largeNumberFormatSamples('int16').invalid],
+    }),
+    expectedFormatErrors: () => [
+      {name: 'numberFormat', val: 32767, formatPathTail: 'max'},
+      {name: 'numberFormat', val: -32768, formatPathTail: 'min'},
+      {name: 'numberFormat', val: true, formatPathTail: 'integer'},
+      ...largeNumberFormatSamples('int16').errors,
+    ],
+  },
+  number_uint16: {
+    title: 'UInt16',
+    description: 'numberFormat preset for the integer-only unsigned 16-bit range [0, 65535].',
+    validateNotes:
+      'Inclusive bounds min 0 / max 65535, integer required: 65536 fails `max`, -1 fails `min`, 1.5 fails `integer`.',
+    validate: () => createValidateFn<TF.UInt16>(),
+    standardSchema: () => createStandardSchema<TF.UInt16>(),
+    validateReflect: () => {
+      const v: TF.UInt16 = 0;
+      return createValidateFn(v);
+    },
+    deserializeValidate: () => deserializeValidate<TF.UInt16>(),
+    deserializeValidateReflect: () => {
+      const v: TF.UInt16 = 0;
+      return deserializeValidate(v);
+    },
+    getValidationErrorsReflect: () => {
+      const v: TF.UInt16 = 0;
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<TF.UInt16>(),
+    deserializeGetValidationErrorsReflect: () => {
+      const v: TF.UInt16 = 0;
+      return deserializeGetValidationErrors(v);
+    },
+    mockTypeReflect: () => {
+      const v: TF.UInt16 = 0;
+      return createMockDataFn(v);
+    },
+    validateDataOnly: () => createValidateFn<DataOnly<TF.UInt16>>(),
+    validateSchema: () => createValidateFn(TF.uint16()),
+    getValidationErrors: () => createGetValidationErrorsFn<TF.UInt16>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<TF.UInt16>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(TF.uint16()),
+    mockType: () => createMockDataFn<TF.UInt16>(),
+    getSamples: () => ({
+      valid: [0, 0, 65535, ...largeNumberFormatSamples('uint16').valid],
+      invalid: [65536, -1, 1.5, ...largeNumberFormatSamples('uint16').invalid],
+    }),
+    expectedFormatErrors: () => [
+      {name: 'numberFormat', val: 65535, formatPathTail: 'max'},
+      {name: 'numberFormat', val: 0, formatPathTail: 'min'},
+      {name: 'numberFormat', val: true, formatPathTail: 'integer'},
+      ...largeNumberFormatSamples('uint16').errors,
+    ],
+  },
+  number_int32: {
+    title: 'Int32',
+    description: 'numberFormat preset for the integer-only signed 32-bit range [-2147483648, 2147483647].',
+    validateNotes:
+      'Inclusive bounds min -2147483648 / max 2147483647, integer required: 2147483648 fails `max`, -2147483649 fails `min`, 1.5 fails `integer`.',
+    validate: () => createValidateFn<TF.Int32>(),
+    standardSchema: () => createStandardSchema<TF.Int32>(),
+    validateReflect: () => {
+      const v: TF.Int32 = -2147483648;
+      return createValidateFn(v);
+    },
+    deserializeValidate: () => deserializeValidate<TF.Int32>(),
+    deserializeValidateReflect: () => {
+      const v: TF.Int32 = -2147483648;
+      return deserializeValidate(v);
+    },
+    getValidationErrorsReflect: () => {
+      const v: TF.Int32 = -2147483648;
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<TF.Int32>(),
+    deserializeGetValidationErrorsReflect: () => {
+      const v: TF.Int32 = -2147483648;
+      return deserializeGetValidationErrors(v);
+    },
+    mockTypeReflect: () => {
+      const v: TF.Int32 = -2147483648;
+      return createMockDataFn(v);
+    },
+    validateDataOnly: () => createValidateFn<DataOnly<TF.Int32>>(),
+    validateSchema: () => createValidateFn(TF.int32()),
+    getValidationErrors: () => createGetValidationErrorsFn<TF.Int32>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<TF.Int32>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(TF.int32()),
+    mockType: () => createMockDataFn<TF.Int32>(),
+    getSamples: () => ({
+      valid: [-2147483648, 0, 2147483647, ...largeNumberFormatSamples('int32').valid],
+      invalid: [2147483648, -2147483649, 1.5, ...largeNumberFormatSamples('int32').invalid],
+    }),
+    expectedFormatErrors: () => [
+      {name: 'numberFormat', val: 2147483647, formatPathTail: 'max'},
+      {name: 'numberFormat', val: -2147483648, formatPathTail: 'min'},
+      {name: 'numberFormat', val: true, formatPathTail: 'integer'},
+      ...largeNumberFormatSamples('int32').errors,
+    ],
+  },
+  number_uint32: {
+    title: 'UInt32',
+    description: 'numberFormat preset for the integer-only unsigned 32-bit range [0, 4294967295].',
+    validateNotes:
+      'Inclusive bounds min 0 / max 4294967295, integer required: 4294967296 fails `max`, -1 fails `min`, 1.5 fails `integer`.',
+    validate: () => createValidateFn<TF.UInt32>(),
+    standardSchema: () => createStandardSchema<TF.UInt32>(),
+    validateReflect: () => {
+      const v: TF.UInt32 = 0;
+      return createValidateFn(v);
+    },
+    deserializeValidate: () => deserializeValidate<TF.UInt32>(),
+    deserializeValidateReflect: () => {
+      const v: TF.UInt32 = 0;
+      return deserializeValidate(v);
+    },
+    getValidationErrorsReflect: () => {
+      const v: TF.UInt32 = 0;
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<TF.UInt32>(),
+    deserializeGetValidationErrorsReflect: () => {
+      const v: TF.UInt32 = 0;
+      return deserializeGetValidationErrors(v);
+    },
+    mockTypeReflect: () => {
+      const v: TF.UInt32 = 0;
+      return createMockDataFn(v);
+    },
+    validateDataOnly: () => createValidateFn<DataOnly<TF.UInt32>>(),
+    validateSchema: () => createValidateFn(TF.uint32()),
+    getValidationErrors: () => createGetValidationErrorsFn<TF.UInt32>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<TF.UInt32>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(TF.uint32()),
+    mockType: () => createMockDataFn<TF.UInt32>(),
+    getSamples: () => ({
+      valid: [0, 0, 4294967295, ...largeNumberFormatSamples('uint32').valid],
+      invalid: [4294967296, -1, 1.5, ...largeNumberFormatSamples('uint32').invalid],
+    }),
+    expectedFormatErrors: () => [
+      {name: 'numberFormat', val: 4294967295, formatPathTail: 'max'},
+      {name: 'numberFormat', val: 0, formatPathTail: 'min'},
+      {name: 'numberFormat', val: true, formatPathTail: 'integer'},
+      ...largeNumberFormatSamples('uint32').errors,
     ],
   },
 } as const satisfies Record<string, FormatValidationCase>;

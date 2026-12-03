@@ -2,6 +2,7 @@ import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import type {SerializationCase} from './types.ts';
+import {LARGE_BIGINTS, withLargeNumbers} from '../largeNumbers.ts';
 
 export const TUPLES = {
   tuple: {
@@ -44,13 +45,16 @@ export const TUPLES = {
       createJsonEncoderFn(RT.tuple({required: [TF.number()], optional: [TF.bigInt(), RT.boolean(), TF.number()]})),
     schemaDecoder: () =>
       createJsonDecoderFn(RT.tuple({required: [TF.number()], optional: [TF.bigInt(), RT.boolean(), TF.number()]})),
-    getTestData: () => ({
-      values: [
-        [3, undefined, true, 4],
-        [446, undefined, undefined, undefined],
-        [7, 9007199254740993n, false, 2],
-      ],
-    }),
+    getTestData: () =>
+      withLargeNumbers(
+        [
+          [3, undefined, true, 4],
+          [446, undefined, undefined, undefined],
+          [7, 9007199254740993n, false, 2],
+          ...LARGE_BIGINTS.map((b) => [0, b]),
+        ],
+        (n) => [n]
+      ),
   },
   tuple_rest_parameter: {
     title: 'tuple rest',
@@ -66,7 +70,7 @@ export const TUPLES = {
     compactDecoder: () => createJsonDecoderFn<[number, ...bigint[]]>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(RT.tuple({required: [TF.number()], rest: TF.bigInt()})),
     schemaDecoder: () => createJsonDecoderFn(RT.tuple({required: [TF.number()], rest: TF.bigInt()})),
-    getTestData: () => ({values: [[34567, 1n, 2n, 3n], [3]]}),
+    getTestData: () => withLargeNumbers([[34567, 1n, 2n, 3n], [3], [0, ...LARGE_BIGINTS]], (n) => [n]),
   },
   tuple_bigint_literal: {
     title: 'Bigint literal tuple',

@@ -9,6 +9,7 @@
 import {expect} from 'vitest';
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
 import type {CloningCase} from './types.ts';
+import {LARGE_NUMBERS} from '../largeNumbers.ts';
 
 // Class cases clone prototype-preservingly, so each class must be a single
 // module-scope identity shared by the clone thunk, the getTestData instances,
@@ -464,14 +465,8 @@ export const OBJECTS = {
     description: 'A flat all-required object rebuilds; undeclared keys are dropped by construction and the input keeps them.',
     clone: () => createRemoveUnknownKeysFn<{a: string; b: number}>(),
     getTestData: () => ({
-      values: [
-        {a: 'x', b: 1},
-        {a: 'y', b: 2, extra: true, more: 'gone'},
-      ],
-      expected: [
-        {a: 'x', b: 1},
-        {a: 'y', b: 2},
-      ],
+      values: [{a: 'x', b: 1}, {a: 'y', b: 2, extra: true, more: 'gone'}, ...LARGE_NUMBERS.map((b) => ({a: 'large', b}))],
+      expected: [{a: 'x', b: 1}, {a: 'y', b: 2}, ...LARGE_NUMBERS.map((b) => ({a: 'large', b}))],
     }),
   },
   frozen: {

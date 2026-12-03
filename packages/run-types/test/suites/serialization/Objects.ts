@@ -3,6 +3,7 @@ import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import * as RT from '@mionjs/run-types/builders';
 import type {SerializationCase} from './types.ts';
+import {withLargeNumbers} from '../largeNumbers.ts';
 
 export const OBJECTS = {
   interface: {
@@ -1734,6 +1735,7 @@ export const OBJECTS = {
           n: RT.optional(RT.union([TF.number(), RT.literal(null)])),
         })
       ),
-    getTestData: () => ({values: [{s: 'x', n: 1}, {s: null, n: null}, {}]}),
+    getTestData: () =>
+      withLargeNumbers<{s?: string | null; n?: number | null}>([{s: 'x', n: 1}, {s: null, n: null}, {}], (n) => ({n})),
   },
 } as const satisfies Record<string, SerializationCase>;

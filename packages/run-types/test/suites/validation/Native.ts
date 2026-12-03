@@ -4,6 +4,7 @@ import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, typ
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
+import {LARGE_NUMBERS} from '../largeNumbers.ts';
 
 export const NATIVE = {
   map_string_number: {
@@ -73,7 +74,7 @@ export const NATIVE = {
       const wrongValue = new Map<string, any>([['a', 'not number']]);
       const nanValue = new Map<string, any>([['a', NaN]]);
       return {
-        valid: [empty, one, many],
+        valid: [empty, one, many, new Map(LARGE_NUMBERS.map((n, i) => [`k${i}`, n]))],
         invalid: [{}, [], null, 'not map', wrongKey, wrongValue, undefined, new Date(), nanValue, new Set()],
       };
     },

@@ -4,6 +4,7 @@ import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, typ
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
+import {LARGE_BIGINTS, LARGE_NUMBERS} from '../largeNumbers.ts';
 
 export const ATOMIC = {
   any: {
@@ -100,7 +101,7 @@ export const ATOMIC = {
       return createMockDataFn(v);
     },
     getSamples: () => ({
-      valid: [1n, BigInt(42)],
+      valid: [1n, BigInt(42), ...LARGE_BIGINTS],
       invalid: [42, Infinity, -Infinity, 'hello', null, undefined, true],
     }),
     getExpectedErrors: () => [
@@ -768,7 +769,7 @@ export const ATOMIC = {
       return createMockDataFn(v);
     },
     getSamples: () => ({
-      valid: [42],
+      valid: [42, ...LARGE_NUMBERS],
       invalid: [Infinity, -Infinity, NaN, 'hello', null, undefined],
     }),
     getExpectedErrors: () => [

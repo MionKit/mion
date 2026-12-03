@@ -4,6 +4,7 @@ import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, typ
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
+import {LARGE_NUMBERS} from '../largeNumbers.ts';
 
 export const OBJECT = {
   simple_interface: {
@@ -62,11 +63,7 @@ export const OBJECT = {
       return createMockDataFn(v);
     },
     getSamples: () => ({
-      valid: [
-        {a: 'hello', b: 1},
-        {a: '', b: 0},
-        {a: 'x', b: 42, extra: true},
-      ],
+      valid: [{a: 'hello', b: 1}, {a: '', b: 0}, {a: 'x', b: 42, extra: true}, ...LARGE_NUMBERS.map((b) => ({a: 'large', b}))],
       invalid: [
         'hello',
         null,
