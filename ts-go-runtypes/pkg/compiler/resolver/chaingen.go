@@ -373,10 +373,7 @@ func (router *routerBuild) addInternalMembers() {
 
 // addInternalRoutes registers mion's two routes first, as `initRouter` does, with the start and end lists.
 func (router *routerBuild) addInternalRoutes() {
-	sanitize := any(nil)
-	if value, ok := router.routerLiteral("sanitizeParams"); ok {
-		sanitize = value
-	}
+	sanitize := router.routerLiterals["sanitizeParams"]
 	for _, internal := range []struct {
 		id           string
 		returnsError bool
@@ -411,14 +408,8 @@ func (router *routerBuild) readRouterOptions(carrier *apimeta.ChainCarrier) {
 	literals, widened := map[string]any{}, []string{}
 	if routerType != nil && checker.Type_flags(routerType)&checker.TypeFlagsObject != 0 {
 		literals, widened = apimeta.ReadOptions(router.typeChecker, routerType)
-		for _, name := range []string{"pathTransform", "sharedDataFactory"} {
-			present := router.typeChecker.GetTypeOfPropertyOfType(routerType, name) != nil
-			if name == "pathTransform" {
-				router.options.PathTransform = present
-			} else {
-				router.options.SharedDataFactory = present
-			}
-		}
+		router.options.PathTransform = router.typeChecker.GetTypeOfPropertyOfType(routerType, "pathTransform") != nil
+		router.options.SharedDataFactory = router.typeChecker.GetTypeOfPropertyOfType(routerType, "sharedDataFactory") != nil
 	}
 	router.routerLiterals = literals
 	isWidened := func(name string) bool { return containsPrefix(widened, name) }
@@ -476,11 +467,6 @@ func containsPrefix(widened []string, name string) bool {
 		}
 	}
 	return false
-}
-
-func (router *routerBuild) routerLiteral(name string) (any, bool) {
-	value, ok := router.routerLiterals[name]
-	return value, ok
 }
 
 // routePath mirrors core's getRoutePath; null when the path depends on what the type cannot hold.
@@ -575,14 +561,11 @@ func (router *routerBuild) typedFacts(member *apimeta.ChainMember) *ChainTypedFa
 // walkLevel mirrors recursiveFlatRoutes + recursiveCreateExecutionChain over one level; a returned problem is a
 // router the runtime refuses at start.
 func (router *routerBuild) walkLevel(level *apimeta.ChainLevel, expression *ast.Node, pre, post []string, nestLevel int) string {
-	name := strings.Join(level.Pointer, "/")
+	name := apimeta.LevelName(level.Pointer)
 	if nestLevel > maxRouteNesting {
 		return "routes nest more than " + strconv.Itoa(maxRouteNesting) + " levels"
 	}
 	if len(level.Entries) == 0 {
-		if name == "" {
-			name = "*"
-		}
 		return "`" + name + "` declares no routes"
 	}
 	byKey := map[string]apimeta.ChainEntry{}
@@ -594,11 +577,7 @@ func (router *routerBuild) walkLevel(level *apimeta.ChainLevel, expression *ast.
 	keys, values, orderProblem := router.levelOrder(level, expression, byKey)
 	proven := orderProblem == ""
 	if !proven && hasMiddleware {
-		levelName := name
-		if levelName == "" {
-			levelName = "*"
-		}
-		router.unproven(diagnostics.CodeChainOrderUnproven, levelName, orderProblem, levelName, orderProblem)
+		router.unproven(diagnostics.CodeChainOrderUnproven, name, orderProblem, name, orderProblem)
 	}
 	entries := make([]apimeta.ChainEntry, 0, len(keys))
 	for index, key := range keys {
@@ -674,22 +653,10 @@ func (router *routerBuild) levelOrder(level *apimeta.ChainLevel, expression *ast
 	if problem != "" {
 		return typeKeys, nil, problem
 	}
-	if !sameKeySet(order.Keys, byKey) {
+	if !apimeta.SameKeys(order.Keys, byKey) {
 		return typeKeys, nil, "the keys read from source differ from the keys of the routes type"
 	}
 	return order.Keys, order.Values, ""
-}
-
-func sameKeySet(keys []string, byKey map[string]apimeta.ChainEntry) bool {
-	if len(keys) != len(byKey) {
-		return false
-	}
-	for _, key := range keys {
-		if _, ok := byKey[key]; !ok {
-			return false
-		}
-	}
-	return true
 }
 
 func hasRouteOrGroupBefore(keys []string, byKey map[string]apimeta.ChainEntry) bool {

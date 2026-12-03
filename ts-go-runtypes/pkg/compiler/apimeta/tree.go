@@ -99,8 +99,6 @@ func WalkApi(typeChecker *checker.Checker, apiType *checker.Type) (*Tree, string
 type treeWalker struct {
 	typeChecker *checker.Checker
 	tree        *Tree
-	// chain reads a ChainApi member: a raw middleware is accepted and has no params or return type.
-	chain bool
 }
 
 // levelEntry is one property of a tree level: a method, or a sub-tree.
@@ -129,7 +127,7 @@ func (walker *treeWalker) level(levelType *checker.Type, pointer []string, nestL
 		memberPointer := append(append([]string(nil), pointer...), property.Name)
 		id := strings.Join(memberPointer, "/")
 		if walker.isMethod(propertyType) {
-			method, problem := walker.method(propertyType, id, memberPointer, nestLevel)
+			method, problem := walker.method(propertyType, id, memberPointer, nestLevel, false)
 			if problem != "" {
 				return problem
 			}
@@ -184,16 +182,18 @@ func (walker *treeWalker) isMethod(memberType *checker.Type) bool {
 		checker.Checker_getPropertyOfType(walker.typeChecker, memberType, "handler") != nil
 }
 
-func (walker *treeWalker) method(memberType *checker.Type, id string, pointer []string, nestLevel int) (*Method, string) {
+// method reads one member; raw is set by the chain walk's raw middleware arm, which has no params or return type.
+func (walker *treeWalker) method(memberType *checker.Type, id string, pointer []string, nestLevel int, raw bool) (*Method, string) {
 	typeChecker := walker.typeChecker
-	method := &Method{Id: id, Pointer: pointer, NestLevel: nestLevel}
-	typeValue := comptimeargs.TypeLiteralValue(typeChecker, typeChecker.GetTypeOfPropertyOfType(memberType, "type"), comptimeargs.TypeValueOptions{})
-	number, ok := typeValue.(float64)
-	raw := walker.chain && number == TypeRawMiddleware
-	if !ok || (number != TypeRoute && number != TypeMiddleware && number != TypeHeadersMiddleware && !raw) {
-		return nil, "`" + id + "` has no literal handler type"
+	method := &Method{Id: id, Pointer: pointer, NestLevel: nestLevel, Type: TypeRawMiddleware}
+	if !raw {
+		typeValue := comptimeargs.TypeLiteralValue(typeChecker, typeChecker.GetTypeOfPropertyOfType(memberType, "type"), comptimeargs.TypeValueOptions{})
+		number, ok := typeValue.(float64)
+		if !ok || (number != TypeRoute && number != TypeMiddleware && number != TypeHeadersMiddleware) {
+			return nil, "`" + id + "` has no literal handler type"
+		}
+		method.Type = int(number)
 	}
-	method.Type = int(number)
 	if handlerType := typeChecker.GetTypeOfPropertyOfType(memberType, "handler"); handlerType == nil || checker.IsTypeAny(handlerType) {
 		return nil, "`" + id + "` has an untyped handler; bundling needs the API's PublicApi type"
 	}
