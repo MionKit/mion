@@ -812,6 +812,26 @@ describe('batches', () => {
       expect(second.body.target).toBe('1:7');
     });
 
+    it('maps into params sent as an object keyed by position, a rest item included', async () => {
+      const spread = mion.route(
+        (ctx, tag: string, id: number | null, ...more: (number | null)[]): string => `${tag}:${id}:${more.join(',')}`
+      );
+      resetRouter();
+      mion.initRoutes({source, target: spread});
+      registerMapper(`${MAPPER}objectForm`, 'return (value) => value.id;');
+      registerBatches({toFixed: withMapping(`${MAPPER}objectForm`, 1), toRest: withMapping(`${MAPPER}objectForm`, 3)});
+
+      const fixed = await dispatchBatch(getDefaultRequest({source: [], target: {'0': 'a', '1': null} as never}), 'id=toFixed');
+      expect(fixed.hasErrors).toBe(false);
+      expect(fixed.body.target).toBe('a:7:');
+      const rest = await dispatchBatch(
+        getDefaultRequest({source: [], target: {'0': 'a', '1': 1, '2': [2, null]} as never}),
+        'id=toRest'
+      );
+      expect(rest.hasErrors).toBe(false);
+      expect(rest.body.target).toBe('a:1:2,7');
+    });
+
     it('a source that returns a DECLARED error puts batch-mapping-source-failed in @thrownErrors and skips the target', async () => {
       let targetRuns = 0;
       const failingSource = mion.route(

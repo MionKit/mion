@@ -18,10 +18,9 @@ import {
 import {getInputMapper, hasInputMapper} from '@mionjs/core';
 import type {BatchDefinition, BatchMapping} from '@mionjs/core';
 import {getRouteExecutionChain, getPlatformRequestCap, getRouterOptions, startMiddlewares, endMiddlewares} from './router.ts';
-import {getMethodCaller} from './dispatch.ts';
+import {bodyParamsList, getMethodCaller} from './dispatch.ts';
 import {findMionQueryParam} from './lib/urlQuery.ts';
 import {addThrownError, hasThrownError} from './lib/dispatchError.ts';
-import {paramsFromObject} from './lib/paramsObject.ts';
 import {RouterOptions} from './types/general.ts';
 import {MethodsExecutionChain, RemoteMethod} from './types/remoteMethods.ts';
 import type {CallContext} from './types/context.ts';
@@ -410,15 +409,9 @@ function createMappingHandler(mapping: BatchMapping, target: RemoteMethod) {
         originalError: error as Error,
       });
     }
-    // the client sent a null placeholder at paramIndex
-    // an array check, not truthiness: an id like `toString` finds a prototype function, a wire value may be a string
-    let targetParams = ctx.request.body[mapping.toId];
-    if (!Array.isArray(targetParams) && typeof targetParams === 'object' && targetParams !== null) {
-      // params sent as an object keyed by position: the list it stands for takes the mapped value
-      targetParams = paramsFromObject(targetParams, target);
-      if (targetParams) (ctx.request.body as Record<string, unknown>)[mapping.toId] = targetParams;
-    }
-    if (Array.isArray(targetParams)) targetParams[mapping.paramIndex] = mappedValue;
+    // the client sent a null placeholder at paramIndex; own key only, a string or a prototype function maps nothing
+    const targetParams = bodyParamsList(ctx.request.body, mapping.toId, target);
+    if (targetParams) targetParams[mapping.paramIndex] = mappedValue;
   };
 }
 
