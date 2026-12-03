@@ -51,6 +51,9 @@ const (
 	KindRunTypeFacade Kind = 5
 	// KindTypeDecl — a type-only module (emitMode ts) exporting one type id's printed type; no tuple, nothing at runtime.
 	KindTypeDecl Kind = 6
+	// KindWireDecl — a type-only module (emitMode ts) exporting one type id's JSON wire type `W_` and, when the
+	// type has a fully typed parse form, `WP_`; no tuple, nothing at runtime.
+	KindWireDecl Kind = 7
 )
 
 // Entry is one compiled cache entry awaiting module assembly.
@@ -97,11 +100,20 @@ type Entry struct {
 	TypeText      string
 	TypeDoc       string
 	FormatImports []string
+	// ParseText is a KindWireDecl's parse form, empty when the type has none; TypeText holds its exact wire type.
+	ParseText string
+	// ParseImports are the type ids whose `WP_` a KindWireDecl's ParseText names; TypeImports name their `W_`.
+	ParseImports []string
 }
 
 // TypeDeclKey is the key, and module basename, of typeID's type module.
 func TypeDeclKey(typeID string) string {
 	return constants.TypeModuleDir + "/" + typeID
+}
+
+// WireDeclKey is the key, and module basename, of typeID's wire module.
+func WireDeclKey(typeID string) string {
+	return constants.WireModuleDir + "/" + typeID
 }
 
 // allDeps iterates entry's hard + soft deps (callers dedup via sortedDeps).
@@ -267,6 +279,9 @@ func ExportName(entry *Entry) string {
 	if entry.Kind == KindTypeDecl {
 		return constants.TypeRefPrefix + strings.TrimPrefix(entry.Key, constants.TypeModuleDir+"/")
 	}
+	if entry.Kind == KindWireDecl {
+		return constants.WireRefPrefix + strings.TrimPrefix(entry.Key, constants.WireModuleDir+"/")
+	}
 	if entry.Export != "" {
 		return BindingName(entry.Export)
 	}
@@ -305,6 +320,10 @@ func RenderGrouped(graph Graph, grouping Grouping, typed bool) (map[string]strin
 			continue
 		}
 		entry := graph[key]
+		// A wire module exists only to be read as types, so an untyped build has no use for it.
+		if entry.Kind == KindWireDecl && !typed {
+			continue
+		}
 		source, err := renderModule(graph, entry, order, groupOf, typed)
 		if err != nil {
 			return nil, err
@@ -496,6 +515,9 @@ func renderModule(graph Graph, entry *Entry, order levels, groupOf map[string]st
 	var body strings.Builder
 	if entry.Kind == KindTypeDecl {
 		return renderTypeDecl(entry), nil
+	}
+	if entry.Kind == KindWireDecl {
+		return renderWireDecl(entry), nil
 	}
 
 	// A missing stub carries just the key; its deps / ini head slots are JS array holes.
@@ -775,6 +797,47 @@ func renderTypeDecl(entry *Entry) string {
 		body.WriteString("/** " + strings.ReplaceAll(entry.TypeDoc, "*/", "*\\/") + " */\n")
 	}
 	body.WriteString("export type " + selfName + " = " + entry.TypeText + ";\n")
+	return body.String()
+}
+
+// renderWireDecl renders a wire module: type-only imports of the `W_` / `WP_` names its texts use, a doc line,
+// `W_<id>`, then `WP_<id>` when the type has a parse form, aliased to `W_<id>` when the two texts agree.
+func renderWireDecl(entry *Entry) string {
+	typeID := strings.TrimPrefix(entry.Key, constants.WireModuleDir+"/")
+	names := map[string][]string{}
+	for _, refID := range entry.TypeImports {
+		if refID != typeID {
+			names[refID] = append(names[refID], constants.WireRefPrefix+refID)
+		}
+	}
+	for _, refID := range entry.ParseImports {
+		if refID != typeID {
+			names[refID] = append(names[refID], constants.WireParseRefPrefix+refID)
+		}
+	}
+	refIDs := make([]string, 0, len(names))
+	for refID := range names {
+		refIDs = append(refIDs, refID)
+	}
+	sort.Strings(refIDs)
+	var body strings.Builder
+	for _, refID := range refIDs {
+		body.WriteString("import type {" + strings.Join(names[refID], ", ") + "} from " + jsquote.Single(ImportSpecifier(WireDeclKey(refID))) + ";\n")
+	}
+	doc := "wire of " + constants.TypeRefPrefix + typeID
+	if entry.TypeDoc != "" {
+		doc += " (" + entry.TypeDoc + ")"
+	}
+	body.WriteString("/** " + strings.ReplaceAll(doc, "*/", "*\\/") + " */\n")
+	exactName := constants.WireRefPrefix + typeID
+	body.WriteString("export type " + exactName + " = " + entry.TypeText + ";\n")
+	switch entry.ParseText {
+	case "":
+	case entry.TypeText:
+		body.WriteString("export type " + constants.WireParseRefPrefix + typeID + " = " + exactName + ";\n")
+	default:
+		body.WriteString("export type " + constants.WireParseRefPrefix + typeID + " = " + entry.ParseText + ";\n")
+	}
 	return body.String()
 }
 

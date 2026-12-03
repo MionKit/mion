@@ -3,7 +3,7 @@
 import {describe, expect, it} from 'vitest';
 import {compileType, generateModules, hasBinary, openClient, renderFixture} from './typeFuzzHarness.ts';
 import type {GeneratedType} from '../core/typeGen.ts';
-import {stripParityViolation} from '../../../../devtools/test/helpers/typedEmit.ts';
+import {isTypeOnlyModule, stripParityViolation} from '../../../../devtools/test/helpers/typedEmit.ts';
 
 const emailish: GeneratedType = {
   decls: [],
@@ -30,7 +30,7 @@ describe('typed emit with a generated pattern pool', () => {
         expect(pools(typedModules).length).toBeGreaterThan(0);
         expect(pools(typedModules)).not.toEqual(pools(compiled.entryModules));
         for (const [name, typedModule] of Object.entries(typedModules)) {
-          if (name.startsWith('t/')) continue;
+          if (isTypeOnlyModule(name)) continue;
           expect(stripParityViolation(name, typedModule, compiled.entryModules[name] ?? '')).toBeNull();
         }
       } finally {

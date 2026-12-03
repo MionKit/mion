@@ -80,7 +80,7 @@ func (ctx *printContext) typeExpr(node *reflection.RunType) (string, *Diagnostic
 	if refText, refDiag, isRef := ctx.declRef(node, TargetType); isRef {
 		return refText, refDiag
 	}
-	if ctx.flags&flagsReferenceChildren != 0 && len(ctx.walking) > 0 && typeModuleWorthy(node) {
+	if ctx.flags&flagsReferenceChildren != 0 && len(ctx.walking) > 0 && TypeModuleWorthy(node) {
 		return DeclRef(TypeModuleKey(node.ID)), nil
 	}
 	if ctx.flags&flagsDeclareNamedTypes != 0 {

@@ -1,6 +1,8 @@
 package resolver
 
 import (
+	"sort"
+
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
@@ -51,5 +53,84 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		}
 		entry.TypeText = convert.ReplaceDeclRefs(text, spell)
 		entry.FormatImports = formatImports
+	}
+}
+
+// addWireModules (emitMode ts) adds one wire module per type id on the clone / mutate JSON wire, closing over the
+// ids those modules name. It runs on the final graph and feeds no id, hash or deps.
+// A type with no wire (not data) writes no module: its encoder's own error already stops the build at each site.
+// A json override writes a user defined wire: neither its module nor any module naming it is written.
+func addWireModules(graph entrymodules.Graph, opts typefunctions.RenderOpts) {
+	seeds := map[string]bool{}
+	for _, entry := range graph {
+		if entry.Kind != entrymodules.KindTypeFn {
+			continue
+		}
+		if typeID, ok := typefunctions.WireSeed(entry.Key); ok {
+			seeds[typeID] = true
+		}
+	}
+	queue := make([]string, 0, len(seeds))
+	for typeID := range seeds {
+		queue = append(queue, typeID)
+	}
+	sort.Strings(queue)
+	printer := typefunctions.NewWirePrinter(opts.RefTable, opts.Facts, convert.TypeModuleWorthy)
+	for len(queue) > 0 {
+		typeID := queue[0]
+		queue = queue[1:]
+		key := entrymodules.WireDeclKey(typeID)
+		if graph[key] != nil {
+			continue
+		}
+		node := opts.RefTable[typeID]
+		if node == nil {
+			continue
+		}
+		text, refs, _, ok := printer.Text(node, typefunctions.WireExact)
+		if !ok {
+			continue
+		}
+		entry := &entrymodules.Entry{Key: key, Kind: entrymodules.KindWireDecl, TypeText: text, TypeImports: refs, TypeDoc: node.TypeName}
+		if parseText, parseRefs, _, parseOK := printer.Text(node, typefunctions.WireParse); parseOK {
+			entry.ParseText = parseText
+			entry.ParseImports = parseRefs
+		}
+		graph.Add(entry)
+		queue = append(queue, refs...)
+		queue = append(queue, entry.ParseImports...)
+	}
+	dropUnresolvedWireModules(graph)
+}
+
+// dropUnresolvedWireModules keeps every written import resolvable: a module naming a type with no module is
+// dropped, and a `WP_` naming a type with no parse form is left out, until nothing changes.
+func dropUnresolvedWireModules(graph entrymodules.Graph) {
+	for changed := true; changed; {
+		changed = false
+		for key, entry := range graph {
+			if entry.Kind != entrymodules.KindWireDecl {
+				continue
+			}
+			missing := false
+			for _, refID := range entry.TypeImports {
+				if graph[entrymodules.WireDeclKey(refID)] == nil {
+					missing = true
+				}
+			}
+			if missing {
+				delete(graph, key)
+				changed = true
+				continue
+			}
+			for _, refID := range entry.ParseImports {
+				target := graph[entrymodules.WireDeclKey(refID)]
+				if entry.ParseText != "" && (target == nil || target.ParseText == "") {
+					entry.ParseText, entry.ParseImports = "", nil
+					changed = true
+					break
+				}
+			}
+		}
 	}
 }

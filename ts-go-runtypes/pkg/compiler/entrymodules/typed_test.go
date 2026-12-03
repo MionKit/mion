@@ -82,3 +82,43 @@ func TestTypeImports_NeverCascadeNorStub(t *testing.T) {
 		t.Errorf("a type import got a stub: %v", graph)
 	}
 }
+
+// TestRenderGrouped_WireModules: a wire module imports the `W_` / `WP_` names its texts use, aliases `WP_` when the two
+// texts agree, leaves it out when the type has no parse form, and an untyped build writes none.
+func TestRenderGrouped_WireModules(t *testing.T) {
+	graph := Graph{}
+	graph.Add(&Entry{Key: WireDeclKey("union"), Kind: KindWireDecl, TypeDoc: "Pick",
+		TypeText: "[0, W_list] | [1, string]", TypeImports: []string{"list"},
+		ParseText: "[number, WP_list | string]", ParseImports: []string{"list"}})
+	graph.Add(&Entry{Key: WireDeclKey("list"), Kind: KindWireDecl, TypeText: "W_union[]", TypeImports: []string{"union"},
+		ParseText: "WP_union[]", ParseImports: []string{"union"}})
+	graph.Add(&Entry{Key: WireDeclKey("leaf"), Kind: KindWireDecl, TypeText: "string[]", ParseText: "string[]"})
+	graph.Add(&Entry{Key: WireDeclKey("meta"), Kind: KindWireDecl, TypeText: "{meta: unknown}"})
+	out, err := RenderGrouped(graph, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"w/union": "import type {W_list, WP_list} from 'rtmod:/w/list.js';\n/** wire of T_union (Pick) */\n" +
+			"export type W_union = [0, W_list] | [1, string];\nexport type WP_union = [number, WP_list | string];\n",
+		"w/list": "import type {W_union, WP_union} from 'rtmod:/w/union.js';\n/** wire of T_list */\n" +
+			"export type W_list = W_union[];\nexport type WP_list = WP_union[];\n",
+		"w/leaf": "/** wire of T_leaf */\nexport type W_leaf = string[];\nexport type WP_leaf = W_leaf;\n",
+		"w/meta": "/** wire of T_meta */\nexport type W_meta = {meta: unknown};\n",
+	}
+	for name, text := range want {
+		if out[name] != text {
+			t.Errorf("%s\n got %q\nwant %q", name, out[name], text)
+		}
+	}
+	untyped, err := RenderGrouped(graph, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(untyped) != 0 {
+		t.Errorf("an untyped build wrote wire modules: %v", untyped)
+	}
+	if name := ExportName(graph[WireDeclKey("union")]); name != "W_union" {
+		t.Errorf("export name %q", name)
+	}
+}

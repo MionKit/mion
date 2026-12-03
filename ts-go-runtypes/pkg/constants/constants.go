@@ -349,6 +349,12 @@ const (
 	TypeRefPrefix = "T_"
 	// TypeModuleDir is the subdirectory of the type modules, one per type id (emitMode ts).
 	TypeModuleDir = "t"
+	// WireRefPrefix names a wire module's exact wire type, `W_<typeId>`: what the JSON encoders write (emitMode ts).
+	WireRefPrefix = "W_"
+	// WireParseRefPrefix names a wire module's fully typed `JSON.parse` target, `WP_<typeId>` (emitMode ts).
+	WireParseRefPrefix = "WP_"
+	// WireModuleDir is the subdirectory of the wire modules, one per type id on a JSON road (emitMode ts).
+	WireModuleDir = "w"
 	// PureFnModuleDir is the basename directory prefix for pure-fn entry modules (`pf/<ns>/<fn>`), keeping them
 	// distinct from the hash-keyed runtype / type-fn modules.
 	PureFnModuleDir = "pf"

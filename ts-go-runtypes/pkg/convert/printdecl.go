@@ -500,8 +500,8 @@ func TypeModuleKey(typeID string) string { return "t:" + typeID }
 // TypeModuleID reads a placeholder key back to its node id, false for any other key.
 func TypeModuleID(key string) (string, bool) { return strings.CutPrefix(key, "t:") }
 
-// typeModuleWorthy: a node printed in its own type module, the kinds users name; platform classes and atoms inline.
-func typeModuleWorthy(node *reflection.RunType) bool {
+// TypeModuleWorthy: a node printed in its own type module, the kinds users name; platform classes and atoms inline.
+func TypeModuleWorthy(node *reflection.RunType) bool {
 	if node.Kind == reflection.KindClass {
 		return isUserClass(node)
 	}
