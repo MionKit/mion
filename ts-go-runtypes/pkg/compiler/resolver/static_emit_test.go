@@ -431,7 +431,7 @@ func TestStaticEmit_ParamsObjectForm(t *testing.T) {
 		"= [a: string, b: number];", "= {'0': string; '1': number};",
 		"= {[key: string]: never};",
 		// the wire modules
-		"W_gDg5WoV = {'0': string; '1'?: string};",
+		" = {'0': string; '1'?: string};",
 		// restore sets a present optional, then pushes each rest item into its array
 		"if (v['1'] !== undefined) {t0['1'] = (typeof v['1'] === 'string' ? new Date(v['1']) : v['1'] as never);}",
 		"const s0 = v['2']; if (Array.isArray(s0)) {for (let i0 = 0; i0 < s0.length; i0++) {t0['2'].push(",
@@ -513,10 +513,79 @@ func TestStaticSites_EveryRowHasItsModules(t *testing.T) {
 		t.Fatalf("both generate: %s", gen.Error)
 	}
 	bothCode := staticTransform(t, both, "routes.ts")
-	for _, typeID := range typeIDs {
-		if !strings.Contains(bothCode, typeID) {
-			t.Errorf("type id %s is not the both build's:\n%s", typeID, bothCode)
+	for index, typeID := range typeIDs {
+		// a static build gives route params their own id (TestStaticEmit_ParamsTwin)
+		if params := rows[index].Slot == "paramsFns"; strings.Contains(bothCode, typeID) == params {
+			t.Errorf("%s type id %s: in the both build %v, want %v:\n%s", rows[index].Slot, typeID, !params, !params, bothCode)
 		}
+	}
+}
+
+// The pair behind TestStaticEmit_ParamsTwin: a route's params and a user's data tuple of the same labelled shape.
+const paramsTwinSource = "import {route} from '@mionjs/router';\nimport {createValidateFn} from '@mionjs/run-types';\n" +
+	"export const pair = route((_ctx: unknown, a: string, b: number): number => b);\n" +
+	"export const isPair = createValidateFn<[a: string, b: number]>();\n"
+
+// paramsTwinIDs are the route params id and the data tuple id a build's sites name.
+func paramsTwinIDs(t *testing.T, session *resolver.Session) (params, data string) {
+	t.Helper()
+	dataAt := strings.Index(paramsTwinSource, "isPair")
+	var paramsSlot string
+	for _, site := range session.Sites() {
+		switch {
+		case site.Pos > dataAt:
+			data = site.ID
+		case len(site.FnIds) > 1:
+			params = site.ID
+		case site.FnId == "" && len(site.FnIds) == 0:
+			paramsSlot = site.ID
+		}
+	}
+	if params == "" || data == "" || paramsSlot != params {
+		t.Fatalf("want a params site, its id slot under the same id and a data site, got params %q slot %q data %q",
+			params, paramsSlot, data)
+	}
+	return params, data
+}
+
+// TestDefaultEmit_ParamsTwin: outside a static build, route params and a data tuple of the same shape share one id.
+func TestDefaultEmit_ParamsTwin(t *testing.T) {
+	session := setupInlineWith(t, map[string]string{"router.d.ts": staticRouterDTS, "routes.ts": paramsTwinSource},
+		func(_ *program.Options, resolverOpts *resolver.Options) {
+			resolverOpts.EmitMode = constants.EmitMode("both")
+			resolverOpts.GenDir = t.TempDir()
+		})
+	if gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate}); gen.Error != "" {
+		t.Fatalf("generate: %s", gen.Error)
+	}
+	if params, data := paramsTwinIDs(t, session); params != data {
+		t.Errorf("want one id for both, got params %s data %s", params, data)
+	}
+}
+
+// TestStaticEmit_ParamsTwin: a static build gives route params their own id, so the data tuple keeps its tuple form.
+func TestStaticEmit_ParamsTwin(t *testing.T) {
+	genDir := t.TempDir()
+	session := setupStatic(t, map[string]string{"router.d.ts": staticRouterDTS, "routes.ts": paramsTwinSource}, genDir)
+	if gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate}); gen.Error != "" || len(gen.Diagnostics) != 0 {
+		t.Fatalf("generate: %s %+v", gen.Error, gen.Diagnostics)
+	}
+	params, data := paramsTwinIDs(t, session)
+	if params == data {
+		t.Fatalf("want a params id of its own, both are %s", params)
+	}
+	read := func(rel string) string {
+		raw, err := os.ReadFile(filepath.Join(genDir, "types", rel))
+		if err != nil {
+			t.Fatalf("%s: %v", rel, err)
+		}
+		return string(raw)
+	}
+	if text := read("t/" + data + ".ts"); !strings.Contains(text, "= [a: string, b: number];") || strings.Contains(text, "TP_") {
+		t.Errorf("the data tuple keeps its tuple type:\n%s", text)
+	}
+	if text := read("t/" + params + ".ts"); !strings.Contains(text, "TP_"+params+" = {'0': string; '1': number};") {
+		t.Errorf("the params take the object form:\n%s", text)
 	}
 }
 

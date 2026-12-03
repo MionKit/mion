@@ -60,5 +60,6 @@ Load-bearing pipeline rules. Read before touching markers, rewrites, caches, val
   Its JSON: route params as an object keyed by position (`TP_<id>` / `W_<id>`), union envelopes as `{i: '<index>', v}`
   (string index: scriptc's fast parser takes no tuple and no number discriminant), Map entries as `{k, v}`. Other
   builds' router and generated decoders read both forms, the second one only off the tuple path. Pinned by
-  `TestWireType_StaticObjectForms`.
+  `TestWireType_StaticObjectForms`. A static build gives each route params tuple its own id (`Cache.ParamsTwin`), so a
+  user's tuple of the same shape keeps its tuple form; other builds keep one shared id. Pinned by `*_ParamsTwin`.
   Gate: the SE rules of the `typedemit` fuzz lane + `static-emit.test.ts` (+ `static-emit-scriptc.test.ts` opt in).

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -100,7 +101,8 @@ mion.initRoutes(loose);
 
 var staticChainCodes = []string{diagnostics.CodeStaticChainRoutesUnreadable, diagnostics.CodeStaticChainOrderUnproven, diagnostics.CodeStaticChainGlobalMiddlewaresUnproven, diagnostics.CodeStaticChainOptionWidened}
 
-// Only a static build reports the static-chain-* codes; every build writes the same chain.json.
+// Only a static build reports the static-chain-* codes; every build writes the same chain.json, apart from the
+// params ids: a static build names its own params twin.
 func TestChainGen_OnlyAStaticBuildReportsTheCodes(t *testing.T) {
 	var chains []string
 	for _, mode := range []constants.EmitMode{"", constants.EmitStatic} {
@@ -120,7 +122,14 @@ func TestChainGen_OnlyAStaticBuildReportsTheCodes(t *testing.T) {
 		text, _ := json.Marshal(file)
 		chains = append(chains, string(text))
 	}
-	if chains[0] != chains[1] {
+	paramsIds := regexp.MustCompile(`"paramsId":"[^"]+"`)
+	defaultIds, staticIds := paramsIds.FindAllString(chains[0], -1), paramsIds.FindAllString(chains[1], -1)
+	if len(defaultIds) == 0 || len(defaultIds) != len(staticIds) || slices.ContainsFunc(staticIds, func(id string) bool {
+		return slices.Contains(defaultIds, id)
+	}) {
+		t.Errorf("want each static params id apart from the default one: %v %v", defaultIds, staticIds)
+	}
+	if paramsIds.ReplaceAllString(chains[0], "") != paramsIds.ReplaceAllString(chains[1], "") {
 		t.Errorf("chain.json differs by emit mode:\n%s\n%s", chains[0], chains[1])
 	}
 }

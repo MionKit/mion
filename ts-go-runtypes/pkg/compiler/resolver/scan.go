@@ -411,7 +411,7 @@ func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagno
 	}
 	sess.rememberIDOrigin(id, pending)
 
-	return protocol.Site{
+	site := protocol.Site{
 		File:          pending.file,
 		Pos:           pending.pos,
 		ID:            id,
@@ -424,7 +424,11 @@ func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagno
 		NoArgList:     pending.noArgList,
 		MockSeed:      pending.mockSeed,
 		Call:          pending.call,
-	}, diags, true
+	}
+	if sess.opts.EmitMode.EmitsStatic() && (rootParamsSite(site) || rootParamsIdSite(site)) {
+		site.ID = sess.cache.ParamsTwin(id)
+	}
+	return site, diags, true
 }
 
 // rememberIDOrigin records the FIRST site to resolve an id, so a later site that disagrees can name it. Only the
