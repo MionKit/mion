@@ -125,6 +125,16 @@ type IsAny<T> = 0 extends 1 & T ? 'any' : 'not-any';
 const k: IsAny<U> = 'any'; // compiles under scriptc 0.4.17, a type error under tsc
 ```
 
+How far it goes, checked on 0.4.17:
+
+- Only the `.prototype` of some globals is `any`: `URL`, `URLSearchParams`, `TextEncoder`, `Buffer`.
+- `.prototype` is typed for `Date`, `Map`, `Headers`. `console` is typed.
+- The instance types are all typed: `URL`, `URLSearchParams`, `TextEncoder`, `Buffer`, `AbortController`,
+  `Headers`, `Request`, `Response`, `Blob`, `Date`.
+- User ambient types work: `declare global` in a module, and a `.d.ts` with `declare module` and `declare const`
+  once the file is pulled in with a `/// <reference path>` line. A `.d.ts` that nothing references is not loaded.
+- Not traced: which of scriptc's declaration files gives those four an `any` prototype.
+
 The other small files were not kept. Each case is described well enough above to write again.
 
 ### Features that would remove mion workarounds
