@@ -1168,14 +1168,18 @@ func (w *Walker) ctxFnParamsFor(accessor string) []string {
 	return params
 }
 
-// identifiersIn extracts an accessor expression's JS identifiers in first-appearance order, skipping
-// property names. A quoted bracket key can surface as a false candidate; the isAllocatedLocal gate and
-// over-passing safety make that a no-op.
+// identifiersIn extracts an accessor expression's JS identifiers in first-appearance order, skipping property names
+// and quoted text: a tag literal `'t0'` must not read as the local `t0`, which a static helper would then take as a
+// parameter its caller never declares.
 func identifiersIn(accessor string) []string {
 	var names []string
 	seen := map[string]bool{}
 	for i := 0; i < len(accessor); {
 		ch := accessor[i]
+		if ch == '\'' || ch == '"' {
+			i = skipQuoted(accessor, i)
+			continue
+		}
 		if isIdentStart(ch) {
 			start := i
 			for i < len(accessor) && isIdentPart(accessor[i]) {
@@ -1194,6 +1198,20 @@ func identifiersIn(accessor string) []string {
 		i++
 	}
 	return names
+}
+
+// skipQuoted returns the index just past the string literal that opens at start, escapes included.
+func skipQuoted(text string, start int) int {
+	quote := text[start]
+	for i := start + 1; i < len(text); i++ {
+		switch text[i] {
+		case '\\':
+			i++
+		case quote:
+			return i + 1
+		}
+	}
+	return len(text)
 }
 
 func isIdentStart(ch byte) bool {

@@ -110,3 +110,12 @@ func TestStaticDataWalk_EveryKindHasARow(t *testing.T) {
 		}
 	}
 }
+
+// TestIdentifiersIn_SkipsQuotedText: a tag literal spelled like a local (`'t0'`) is not a free variable, so a static
+// helper never takes a parameter its caller does not declare.
+func TestIdentifiersIn_SkipsQuotedText(t *testing.T) {
+	body := `if (v.kind === 't0' && v["t2"] === "a \" t3" && i0 > 0) return t1;`
+	if got := strings.Join(identifiersIn(body), ","); got != "if,v,i0,return,t1" {
+		t.Errorf("identifiersIn = %s, want if,v,i0,return,t1", got)
+	}
+}
