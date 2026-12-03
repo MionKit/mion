@@ -465,8 +465,12 @@ export const OBJECTS = {
     description: 'A flat all-required object rebuilds; undeclared keys are dropped by construction and the input keeps them.',
     clone: () => createRemoveUnknownKeysFn<{a: string; b: number}>(),
     getTestData: () => ({
-      values: [{a: 'x', b: 1}, {a: 'y', b: 2, extra: true, more: 'gone'}, ...LARGE_NUMBERS.map((b) => ({a: 'large', b}))],
-      expected: [{a: 'x', b: 1}, {a: 'y', b: 2}, ...LARGE_NUMBERS.map((b) => ({a: 'large', b}))],
+      values: [
+        {a: 'x', b: 1},
+        {a: 'y', b: 2, extra: true, more: 'gone'},
+        ...LARGE_NUMBERS.map((sample) => ({a: 'large', b: sample})),
+      ],
+      expected: [{a: 'x', b: 1}, {a: 'y', b: 2}, ...LARGE_NUMBERS.map((sample) => ({a: 'large', b: sample}))],
     }),
   },
   frozen: {

@@ -20,7 +20,7 @@ export const NUMBER_FORMAT = {
     getTestData: () =>
       withLargeNumbers(
         [10, Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER],
-        (n) => n,
+        (sample) => sample,
         largeNumberFormatSamples('integer').valid
       ),
   },
@@ -36,6 +36,6 @@ export const NUMBER_FORMAT = {
     compactDecoder: () => createJsonDecoderFn<TF.Float>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(TF.float()),
     schemaDecoder: () => createJsonDecoderFn(TF.float()),
-    getTestData: () => withLargeNumbers([10.5, -3.14, 1.23e10], (n) => n),
+    getTestData: () => withLargeNumbers([10.5, -3.14, 1.23e10], (sample) => sample),
   },
 } as const satisfies Record<string, SerializationCase>;

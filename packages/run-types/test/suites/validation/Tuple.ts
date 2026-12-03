@@ -70,7 +70,7 @@ export const TUPLE = {
       return createMockDataFn(v);
     },
     getSamples: () => ({
-      valid: [['hello', 1], ['', 0], ...LARGE_NUMBERS.map((n) => ['large', n])],
+      valid: [['hello', 1], ['', 0], ...LARGE_NUMBERS.map((sample) => ['large', sample])],
       invalid: [
         [],
         ['hello'],

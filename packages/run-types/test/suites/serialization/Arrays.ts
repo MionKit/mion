@@ -92,7 +92,7 @@ export const ARRAYS = {
     compactDecoder: () => createJsonDecoderFn<(number | null)[]>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(RT.array(RT.union([TF.number(), RT.literal(null)]))),
     schemaDecoder: () => createJsonDecoderFn(RT.array(RT.union([TF.number(), RT.literal(null)]))),
-    getTestData: () => withLargeNumbers([[1, null, 2], [null], []], (n) => [n, null]),
+    getTestData: () => withLargeNumbers([[1, null, 2], [null], []], (sample) => [sample, null]),
   },
   void_in_array: {
     title: 'Void array elements',

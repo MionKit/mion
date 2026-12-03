@@ -20,7 +20,7 @@ export const UNIONS = {
     schemaEncoder: () => createJsonEncoderFn(RT.union([TF.date(), TF.number(), TF.string(), RT.literal(null), TF.bigInt()])),
     schemaDecoder: () => createJsonDecoderFn(RT.union([TF.date(), TF.number(), TF.string(), RT.literal(null), TF.bigInt()])),
     getTestData: () =>
-      withLargeNumbers([new Date('2000-08-06T02:13:00.000Z'), 123, 'hello', null, 3n, ...LARGE_BIGINTS], (n) => n),
+      withLargeNumbers([new Date('2000-08-06T02:13:00.000Z'), 123, 'hello', null, 3n, ...LARGE_BIGINTS], (sample) => sample),
   },
   union_array: {
     title: 'Union of arrays',
@@ -110,9 +110,12 @@ export const UNIONS = {
         ])
       ),
     getTestData: () =>
-      withLargeNumbers([{a: 'world', aa: true}, {b: 7}, {c: 1n}, {d: 'hello'}, {}, ...LARGE_BIGINTS.map((c) => ({c}))], (b) => ({
-        b,
-      })),
+      withLargeNumbers(
+        [{a: 'world', aa: true}, {b: 7}, {c: 1n}, {d: 'hello'}, {}, ...LARGE_BIGINTS.map((big) => ({c: big}))],
+        (sample) => ({
+          b: sample,
+        })
+      ),
   },
   union_nested_object_member: {
     title: 'Tagged union with a nested object member',

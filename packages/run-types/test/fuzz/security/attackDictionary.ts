@@ -145,7 +145,9 @@ export const ATTACK_DICTIONARY: readonly AttackEntry[] = [
   e({id: 'number.infinity', kind: 'number', class: 'numeric', expect: 'any', json: () => Infinity}),
   e({id: 'number.neg-infinity', kind: 'number', class: 'numeric', expect: 'any', json: () => -Infinity}),
   // The suites' shared large samples (2 ** 53 and past, the extremes, -0): a plain number slot accepts each.
-  ...LARGE_NUMBERS.map((n, i) => e({id: `number.large.${i}`, kind: 'number', class: 'numeric', expect: 'accept', json: () => n})),
+  ...LARGE_NUMBERS.map((sample, i) =>
+    e({id: `number.large.${i}`, kind: 'number', class: 'numeric', expect: 'accept', json: () => sample})
+  ),
   e({id: 'number.huge', kind: 'number', class: 'numeric', expect: 'any', json: () => 1e308}),
   e({id: 'number.string', kind: 'number', class: 'type-confusion', expect: 'reject', json: () => '42'}),
   e({id: 'number.hex-string', kind: 'number', class: 'type-confusion', expect: 'reject', json: () => '0x10'}),
@@ -174,8 +176,8 @@ export const ATTACK_DICTIONARY: readonly AttackEntry[] = [
   e({id: 'bigint.number-negative', kind: 'bigint', class: 'transform', expect: 'reject', json: () => -42}),
   e({id: 'bigint.number-past-2-53', kind: 'bigint', class: 'numeric', expect: 'reject', json: () => 2 ** 53 + 2}),
   e({id: 'bigint.digits-past-2-64', kind: 'bigint', class: 'numeric', expect: 'accept', json: () => '18446744073709551617'}),
-  ...LARGE_BIGINTS.map((b, i) =>
-    e({id: `bigint.large.${i}`, kind: 'bigint', class: 'numeric', expect: 'accept', json: () => b.toString()})
+  ...LARGE_BIGINTS.map((big, i) =>
+    e({id: `bigint.large.${i}`, kind: 'bigint', class: 'numeric', expect: 'accept', json: () => big.toString()})
   ),
   e({id: 'bigint.ten-thousand-digits', kind: 'bigint', class: 'memory', expect: 'any', json: () => '9'.repeat(4_000)}),
   e({id: 'bigint.negative-zero', kind: 'bigint', class: 'numeric', expect: 'any', json: () => '-0'}),

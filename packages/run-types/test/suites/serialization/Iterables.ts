@@ -271,7 +271,7 @@ export const ITERABLES = {
             ['three', 3],
           ]),
         ],
-        (n) => new Map([['k', n]])
+        (sample) => new Map([['k', sample]])
       ),
   },
   map_string_small_object: {
@@ -597,9 +597,9 @@ export const ITERABLES = {
             [2n, 2],
             [3n, 3],
           ]),
-          new Map(LARGE_BIGINTS.map((b, i) => [b, i])),
+          new Map(LARGE_BIGINTS.map((big, i) => [big, i])),
         ],
-        (n) => new Map([[1n, n]])
+        (sample) => new Map([[1n, sample]])
       ),
   },
   map_with_date_values: {
