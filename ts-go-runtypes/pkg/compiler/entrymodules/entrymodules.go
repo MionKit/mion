@@ -320,10 +320,6 @@ func RenderGrouped(graph Graph, grouping Grouping, typed bool) (map[string]strin
 			continue
 		}
 		entry := graph[key]
-		// A wire module exists only to be read as types, so an untyped build has no use for it.
-		if entry.Kind == KindWireDecl && !typed {
-			continue
-		}
 		source, err := renderModule(graph, entry, order, groupOf, typed)
 		if err != nil {
 			return nil, err
@@ -829,7 +825,7 @@ func renderWireDecl(entry *Entry) string {
 		doc += " (" + entry.TypeDoc + ")"
 	}
 	body.WriteString("/** " + strings.ReplaceAll(doc, "*/", "*\\/") + " */\n")
-	exactName := constants.WireRefPrefix + typeID
+	exactName := ExportName(entry)
 	body.WriteString("export type " + exactName + " = " + entry.TypeText + ";\n")
 	switch entry.ParseText {
 	case "":

@@ -15,41 +15,41 @@ type wireGraph struct {
 	nodes []*reflection.RunType
 }
 
-func (g *wireGraph) add(node *reflection.RunType) *reflection.RunType {
+func (graph *wireGraph) add(node *reflection.RunType) *reflection.RunType {
 	if node.ID == "" {
-		node.ID = fmt.Sprintf("n%d", len(g.nodes))
+		node.ID = fmt.Sprintf("n%d", len(graph.nodes))
 	}
-	g.nodes = append(g.nodes, node)
+	graph.nodes = append(graph.nodes, node)
 	return makeRef(node.ID)
 }
 
-func (g *wireGraph) leaf(kind reflection.ReflectionKind) *reflection.RunType {
-	return g.add(&reflection.RunType{Kind: kind})
+func (graph *wireGraph) leaf(kind reflection.ReflectionKind) *reflection.RunType {
+	return graph.add(&reflection.RunType{Kind: kind})
 }
 
-func (g *wireGraph) literal(value any, flags ...string) *reflection.RunType {
-	return g.add(&reflection.RunType{Kind: reflection.KindLiteral, Literal: value, Flags: flags})
+func (graph *wireGraph) literal(value any, flags ...string) *reflection.RunType {
+	return graph.add(&reflection.RunType{Kind: reflection.KindLiteral, Literal: value, Flags: flags})
 }
 
-func (g *wireGraph) prop(name string, child *reflection.RunType, optional bool) *reflection.RunType {
-	return g.add(&reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional, Child: child})
+func (graph *wireGraph) prop(name string, child *reflection.RunType, optional bool) *reflection.RunType {
+	return graph.add(&reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional, Child: child})
 }
 
-func (g *wireGraph) object(props ...*reflection.RunType) *reflection.RunType {
-	return g.add(&reflection.RunType{Kind: reflection.KindObjectLiteral, Children: props})
+func (graph *wireGraph) object(props ...*reflection.RunType) *reflection.RunType {
+	return graph.add(&reflection.RunType{Kind: reflection.KindObjectLiteral, Children: props})
 }
 
-func (g *wireGraph) named(ref *reflection.RunType, name string) *reflection.RunType {
-	g.node(ref).TypeName = name
+func (graph *wireGraph) named(ref *reflection.RunType, name string) *reflection.RunType {
+	graph.node(ref).TypeName = name
 	return ref
 }
 
-func (g *wireGraph) union(members ...*reflection.RunType) *reflection.RunType {
-	return g.add(&reflection.RunType{Kind: reflection.KindUnion, Children: members, SafeUnionChildren: members})
+func (graph *wireGraph) union(members ...*reflection.RunType) *reflection.RunType {
+	return graph.add(&reflection.RunType{Kind: reflection.KindUnion, Children: members, SafeUnionChildren: members})
 }
 
-func (g *wireGraph) array(item *reflection.RunType) *reflection.RunType {
-	return g.add(&reflection.RunType{Kind: reflection.KindArray, Child: item})
+func (graph *wireGraph) array(item *reflection.RunType) *reflection.RunType {
+	return graph.add(&reflection.RunType{Kind: reflection.KindArray, Child: item})
 }
 
 type slotSpec struct {
@@ -58,7 +58,7 @@ type slotSpec struct {
 	rest     bool
 }
 
-func (g *wireGraph) tuple(slots ...slotSpec) *reflection.RunType {
+func (graph *wireGraph) tuple(slots ...slotSpec) *reflection.RunType {
 	members := make([]*reflection.RunType, len(slots))
 	for i, slot := range slots {
 		position := i
@@ -66,36 +66,36 @@ func (g *wireGraph) tuple(slots ...slotSpec) *reflection.RunType {
 		if slot.rest {
 			member.Flags = []string{"rest"}
 		}
-		members[i] = g.add(member)
+		members[i] = graph.add(member)
 	}
-	return g.add(&reflection.RunType{Kind: reflection.KindTuple, Children: members})
+	return graph.add(&reflection.RunType{Kind: reflection.KindTuple, Children: members})
 }
 
-func (g *wireGraph) class(subKind reflection.ReflectionSubKind, props ...*reflection.RunType) *reflection.RunType {
-	return g.add(&reflection.RunType{Kind: reflection.KindClass, SubKind: subKind, Children: props})
+func (graph *wireGraph) class(subKind reflection.ReflectionSubKind, props ...*reflection.RunType) *reflection.RunType {
+	return graph.add(&reflection.RunType{Kind: reflection.KindClass, SubKind: subKind, Children: props})
 }
 
-func (g *wireGraph) mapOf(key, value *reflection.RunType) *reflection.RunType {
-	keyWrapper := g.add(&reflection.RunType{Kind: reflection.KindParameter, SubKind: reflection.SubKindMapKey, Child: key})
-	valueWrapper := g.add(&reflection.RunType{Kind: reflection.KindParameter, SubKind: reflection.SubKindMapValue, Child: value})
-	return g.add(&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindMap, Arguments: []*reflection.RunType{keyWrapper, valueWrapper}})
+func (graph *wireGraph) mapOf(key, value *reflection.RunType) *reflection.RunType {
+	keyWrapper := graph.add(&reflection.RunType{Kind: reflection.KindParameter, SubKind: reflection.SubKindMapKey, Child: key})
+	valueWrapper := graph.add(&reflection.RunType{Kind: reflection.KindParameter, SubKind: reflection.SubKindMapValue, Child: value})
+	return graph.add(&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindMap, Arguments: []*reflection.RunType{keyWrapper, valueWrapper}})
 }
 
-func (g *wireGraph) setOf(item *reflection.RunType) *reflection.RunType {
-	wrapper := g.add(&reflection.RunType{Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Child: item})
-	return g.add(&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Arguments: []*reflection.RunType{wrapper}})
+func (graph *wireGraph) setOf(item *reflection.RunType) *reflection.RunType {
+	wrapper := graph.add(&reflection.RunType{Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Child: item})
+	return graph.add(&reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Arguments: []*reflection.RunType{wrapper}})
 }
 
-func (g *wireGraph) indexSig(key, value *reflection.RunType) *reflection.RunType {
-	return g.add(&reflection.RunType{Kind: reflection.KindIndexSignature, Index: key, Child: value})
+func (graph *wireGraph) indexSig(key, value *reflection.RunType) *reflection.RunType {
+	return graph.add(&reflection.RunType{Kind: reflection.KindIndexSignature, Index: key, Child: value})
 }
 
-func (g *wireGraph) date() *reflection.RunType {
-	return g.class(reflection.SubKindDate)
+func (graph *wireGraph) date() *reflection.RunType {
+	return graph.class(reflection.SubKindDate)
 }
 
-func (g *wireGraph) node(ref *reflection.RunType) *reflection.RunType {
-	for _, node := range g.nodes {
+func (graph *wireGraph) node(ref *reflection.RunType) *reflection.RunType {
+	for _, node := range graph.nodes {
 		if node.ID == ref.ID {
 			return node
 		}
@@ -103,21 +103,21 @@ func (g *wireGraph) node(ref *reflection.RunType) *reflection.RunType {
 	return nil
 }
 
-func (g *wireGraph) refTable() map[string]*reflection.RunType {
-	table := make(map[string]*reflection.RunType, len(g.nodes))
-	for _, node := range g.nodes {
+func (graph *wireGraph) refTable() map[string]*reflection.RunType {
+	table := make(map[string]*reflection.RunType, len(graph.nodes))
+	for _, node := range graph.nodes {
 		table[node.ID] = node
 	}
 	return table
 }
 
-func (g *wireGraph) printer() *WirePrinter {
-	return NewWirePrinter(g.refTable(), NewFactsTable(), func(node *reflection.RunType) bool { return node.TypeName != "" })
+func (graph *wireGraph) printer() *WirePrinter {
+	return NewWirePrinter(graph.refTable(), NewFactsTable(), func(node *reflection.RunType) bool { return node.TypeName != "" })
 }
 
 // both prints root in both forms: "" for a form with no text, plus that form's reason.
-func (g *wireGraph) both(root *reflection.RunType) (exact, parse string, exactWhy, parseWhy *NoWire) {
-	printer := g.printer()
+func (graph *wireGraph) both(root *reflection.RunType) (exact, parse string, exactWhy, parseWhy *NoWire) {
+	printer := graph.printer()
 	exact, _, exactWhy, _ = printer.Text(root, WireExact)
 	parse, _, parseWhy, _ = printer.Text(root, WireParse)
 	return exact, parse, exactWhy, parseWhy
@@ -126,19 +126,21 @@ func (g *wireGraph) both(root *reflection.RunType) (exact, parse string, exactWh
 // wireRow is one expected answer: a text per form, or a reason.
 type wireRow struct {
 	name       string
-	build      func(g *wireGraph) *reflection.RunType
+	build      func(graph *wireGraph) *reflection.RunType
 	exact      string
 	exactWhy   NoWireReason
 	parse      string // "=" means the exact text
 	parseWhy   NoWireReason
 	writtenAny bool // the source type writes `any` / `unknown` somewhere
+	// whyPath is where the reason fired: the member or arm a later build error names.
+	whyPath string
 }
 
 func (row wireRow) check(t *testing.T) {
 	t.Helper()
-	g := &wireGraph{}
-	root := row.build(g)
-	exact, parse, exactWhy, parseWhy := g.both(root)
+	graph := &wireGraph{}
+	root := row.build(graph)
+	exact, parse, exactWhy, parseWhy := graph.both(root)
 	if row.exactWhy != 0 {
 		if exactWhy == nil || exactWhy.Reason != row.exactWhy {
 			t.Errorf("%s: exact form want reason %v, got text %q why %+v", row.name, row.exactWhy, exact, exactWhy)
@@ -156,6 +158,15 @@ func (row wireRow) check(t *testing.T) {
 		}
 	} else if row.exactWhy == 0 && parse != wantParse {
 		t.Errorf("%s: parse form\n got %q (why %+v)\nwant %q", row.name, parse, parseWhy, wantParse)
+	}
+	if row.whyPath != "" {
+		why := parseWhy
+		if row.exactWhy != 0 {
+			why = exactWhy
+		}
+		if why == nil || why.Path != row.whyPath {
+			t.Errorf("%s: reason path\n got %+v\nwant %q", row.name, why, row.whyPath)
+		}
 	}
 	if strings.Contains(" "+exact+" ", "any") && regexp.MustCompile(`\bany\b`).MatchString(exact+parse) {
 		t.Errorf("%s: a printed text holds `any`: %q / %q", row.name, exact, parse)
@@ -193,19 +204,19 @@ var kindRows = map[reflection.ReflectionKind]wireRow{
 	reflection.KindUndefined: {exact: "[null]", parse: "="},
 	reflection.KindRegexp:    {exactWhy: NoWireNotData},
 	reflection.KindLiteral: {
-		build: func(g *wireGraph) *reflection.RunType { return g.literal("a") },
+		build: func(graph *wireGraph) *reflection.RunType { return graph.literal("a") },
 		exact: "'a'", parse: "=",
 	},
 	reflection.KindTemplateLiteral: {
-		build: func(g *wireGraph) *reflection.RunType {
-			return g.add(&reflection.RunType{Kind: reflection.KindTemplateLiteral, Literal: templateLiteral([]any{"id_", "-", ""},
+		build: func(graph *wireGraph) *reflection.RunType {
+			return graph.add(&reflection.RunType{Kind: reflection.KindTemplateLiteral, Literal: templateLiteral([]any{"id_", "-", ""},
 				map[string]any{"kind": float64(reflection.KindNumber)}, map[string]any{"kind": float64(reflection.KindAny)})})
 		},
 		exact: "`id_${number}-${string}`", parse: "=",
 	},
 	reflection.KindProperty: {
-		build: func(g *wireGraph) *reflection.RunType {
-			return g.add(&reflection.RunType{Kind: reflection.KindProperty, Name: "a", Child: g.date()})
+		build: func(graph *wireGraph) *reflection.RunType {
+			return graph.add(&reflection.RunType{Kind: reflection.KindProperty, Name: "a", Child: graph.date()})
 		},
 		exact: "string", parse: "=",
 	},
@@ -214,53 +225,57 @@ var kindRows = map[reflection.ReflectionKind]wireRow{
 	reflection.KindParameter: {exactWhy: NoWireNotData},
 	reflection.KindPromise:   {exactWhy: NoWireNotData},
 	reflection.KindClass: {
-		build: func(g *wireGraph) *reflection.RunType { return g.date() },
+		build: func(graph *wireGraph) *reflection.RunType { return graph.date() },
 		exact: "string", parse: "=",
 	},
 	reflection.KindTypeParameter: {exactWhy: NoWireNotData},
 	reflection.KindEnum: {
-		build: func(g *wireGraph) *reflection.RunType {
-			return g.add(&reflection.RunType{Kind: reflection.KindEnum, EnumVal: map[string]any{"B": float64(1), "A": float64(0)}})
+		build: func(graph *wireGraph) *reflection.RunType {
+			return graph.add(&reflection.RunType{Kind: reflection.KindEnum, EnumVal: map[string]any{"B": float64(1), "A": float64(0)}})
 		},
 		exact: "0 | 1", parse: "=",
 	},
 	reflection.KindUnion: {
-		build: func(g *wireGraph) *reflection.RunType { return g.union(g.date(), g.leaf(reflection.KindNumber)) },
+		build: func(graph *wireGraph) *reflection.RunType {
+			return graph.union(graph.date(), graph.leaf(reflection.KindNumber))
+		},
 		exact: "[0, string] | [1, number]", parse: "[number, string | number]",
 	},
 	reflection.KindIntersection: {exactWhy: NoWireNotData},
 	reflection.KindArray: {
-		build: func(g *wireGraph) *reflection.RunType { return g.array(g.leaf(reflection.KindBigInt)) },
+		build: func(graph *wireGraph) *reflection.RunType { return graph.array(graph.leaf(reflection.KindBigInt)) },
 		exact: "string[]", parse: "=",
 	},
 	reflection.KindTuple: {
-		build: func(g *wireGraph) *reflection.RunType {
-			return g.tuple(slotSpec{child: g.leaf(reflection.KindString)}, slotSpec{child: g.date()})
+		build: func(graph *wireGraph) *reflection.RunType {
+			return graph.tuple(slotSpec{child: graph.leaf(reflection.KindString)}, slotSpec{child: graph.date()})
 		},
 		exact: "[string, string]", parse: "=",
 	},
 	reflection.KindTupleMember: {
-		build: func(g *wireGraph) *reflection.RunType {
-			return g.add(&reflection.RunType{Kind: reflection.KindTupleMember, Child: g.leaf(reflection.KindBigInt)})
+		build: func(graph *wireGraph) *reflection.RunType {
+			return graph.add(&reflection.RunType{Kind: reflection.KindTupleMember, Child: graph.leaf(reflection.KindBigInt)})
 		},
 		exact: "string", parse: "=",
 	},
 	reflection.KindEnumMember: {exactWhy: NoWireNotData},
 	reflection.KindRest:       {exactWhy: NoWireNotData},
 	reflection.KindObjectLiteral: {
-		build: func(g *wireGraph) *reflection.RunType {
-			return g.object(g.prop("b", g.leaf(reflection.KindNumber), true), g.prop("a", g.date(), false))
+		build: func(graph *wireGraph) *reflection.RunType {
+			return graph.object(graph.prop("b", graph.leaf(reflection.KindNumber), true), graph.prop("a", graph.date(), false))
 		},
 		exact: "{a: string; b?: number}", parse: "=",
 	},
 	reflection.KindIndexSignature: {
-		build: func(g *wireGraph) *reflection.RunType {
-			return g.indexSig(g.leaf(reflection.KindString), g.date())
+		build: func(graph *wireGraph) *reflection.RunType {
+			return graph.indexSig(graph.leaf(reflection.KindString), graph.date())
 		},
 		exact: "{[key: string]: string}", parse: "=",
 	},
 	reflection.KindPropertySignature: {
-		build: func(g *wireGraph) *reflection.RunType { return g.prop("a", g.leaf(reflection.KindBigInt), false) },
+		build: func(graph *wireGraph) *reflection.RunType {
+			return graph.prop("a", graph.leaf(reflection.KindBigInt), false)
+		},
 		exact: "string", parse: "=",
 	},
 	reflection.KindMethodSignature: {exactWhy: NoWireNotData},
@@ -279,7 +294,7 @@ func TestWireType_EveryKindHasARow(t *testing.T) {
 			continue
 		}
 		if row.build == nil {
-			row.build = func(g *wireGraph) *reflection.RunType { return g.leaf(kind) }
+			row.build = func(graph *wireGraph) *reflection.RunType { return graph.leaf(kind) }
 		}
 		row.name = fmt.Sprintf("kind %d", kind)
 		row.check(t)
@@ -305,192 +320,195 @@ func runRows(t *testing.T, rows []wireRow) {
 
 func TestWireType_Leaves(t *testing.T) {
 	runRows(t, []wireRow{
-		{name: "bigint literal", build: func(g *wireGraph) *reflection.RunType { return g.literal("12n", "bigint") }, exact: "'12'", parse: "="},
-		{name: "number literal", build: func(g *wireGraph) *reflection.RunType { return g.literal(float64(-3)) }, exact: "-3", parse: "="},
-		{name: "true", build: func(g *wireGraph) *reflection.RunType { return g.literal(true) }, exact: "true", parse: "="},
-		{name: "symbol literal", build: func(g *wireGraph) *reflection.RunType { return g.literal("s", "symbol") }, exactWhy: NoWireNotData},
-		{name: "URL", build: func(g *wireGraph) *reflection.RunType { return g.class(reflection.SubKindUrl) }, exact: "string", parse: "="},
-		{name: "Temporal", build: func(g *wireGraph) *reflection.RunType { return g.class(reflection.SubKindTemporalInstant) }, exact: "string", parse: "="},
-		{name: "non serializable class", build: func(g *wireGraph) *reflection.RunType { return g.class(reflection.SubKindNonSerializable) }, exactWhy: NoWireNotData},
-		{name: "string enum", build: func(g *wireGraph) *reflection.RunType {
-			return g.add(&reflection.RunType{Kind: reflection.KindEnum, EnumVal: map[string]any{"Red": "r", "Blue": "b", "Also": "r"}})
+		{name: "bigint literal", build: func(graph *wireGraph) *reflection.RunType { return graph.literal("12n", "bigint") }, exact: "'12'", parse: "="},
+		{name: "number literal", build: func(graph *wireGraph) *reflection.RunType { return graph.literal(float64(-3)) }, exact: "-3", parse: "="},
+		{name: "true", build: func(graph *wireGraph) *reflection.RunType { return graph.literal(true) }, exact: "true", parse: "="},
+		{name: "symbol literal", build: func(graph *wireGraph) *reflection.RunType { return graph.literal("s", "symbol") }, exactWhy: NoWireNotData},
+		{name: "URL", build: func(graph *wireGraph) *reflection.RunType { return graph.class(reflection.SubKindUrl) }, exact: "string", parse: "="},
+		{name: "Temporal", build: func(graph *wireGraph) *reflection.RunType { return graph.class(reflection.SubKindTemporalInstant) }, exact: "string", parse: "="},
+		{name: "non serializable class", build: func(graph *wireGraph) *reflection.RunType { return graph.class(reflection.SubKindNonSerializable) }, exactWhy: NoWireNotData},
+		{name: "string enum", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.add(&reflection.RunType{Kind: reflection.KindEnum, EnumVal: map[string]any{"Red": "r", "Blue": "b", "Also": "r"}})
 		}, exact: "'r' | 'b'", parse: "="},
-		{name: "json override", build: func(g *wireGraph) *reflection.RunType {
-			return g.add(&reflection.RunType{Kind: reflection.KindString, Overrides: map[string]string{"jsonEncoder": "cfn"}})
+		{name: "json override", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.add(&reflection.RunType{Kind: reflection.KindString, Overrides: map[string]string{"jsonEncoder": "cfn"}})
 		}, exactWhy: NoWireOverride},
 	})
 }
 
 func TestWireType_Objects(t *testing.T) {
 	runRows(t, []wireRow{
-		{name: "dropped members", build: func(g *wireGraph) *reflection.RunType {
-			fn := g.leaf(reflection.KindFunction)
-			method := g.add(&reflection.RunType{Kind: reflection.KindMethodSignature, Name: "m"})
-			static := g.add(&reflection.RunType{Kind: reflection.KindProperty, Name: "s", IsStatic: true, Child: g.leaf(reflection.KindString)})
-			return g.object(g.prop("f", fn, false), method, static, g.prop("__proto__", g.leaf(reflection.KindString), false),
-				g.prop("sym", g.leaf(reflection.KindSymbol), false), g.prop("keep", g.leaf(reflection.KindNumber), false))
+		{name: "dropped members", build: func(graph *wireGraph) *reflection.RunType {
+			fn := graph.leaf(reflection.KindFunction)
+			method := graph.add(&reflection.RunType{Kind: reflection.KindMethodSignature, Name: "m"})
+			static := graph.add(&reflection.RunType{Kind: reflection.KindProperty, Name: "s", IsStatic: true, Child: graph.leaf(reflection.KindString)})
+			return graph.object(graph.prop("f", fn, false), method, static, graph.prop("__proto__", graph.leaf(reflection.KindString), false),
+				graph.prop("sym", graph.leaf(reflection.KindSymbol), false), graph.prop("r", graph.leaf(reflection.KindRegexp), false),
+				graph.prop("keep", graph.leaf(reflection.KindNumber), false))
 		}, exact: "{keep: number}", parse: "="},
-		{name: "required undefined and void are left out", build: func(g *wireGraph) *reflection.RunType {
-			return g.object(g.prop("u", g.leaf(reflection.KindUndefined), false), g.prop("v", g.leaf(reflection.KindVoid), false))
+		{name: "required undefined and void are left out", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.object(graph.prop("u", graph.leaf(reflection.KindUndefined), false), graph.prop("v", graph.leaf(reflection.KindVoid), false))
 		}, exact: "{u?: null; v?: null}", parse: "="},
-		{name: "guarded member is optional", build: func(g *wireGraph) *reflection.RunType {
-			guarded := g.add(&reflection.RunType{Kind: reflection.KindProperty, Name: "constructor", IsSafeName: true, Child: g.leaf(reflection.KindString)})
-			return g.object(guarded)
+		{name: "guarded member is optional", build: func(graph *wireGraph) *reflection.RunType {
+			guarded := graph.add(&reflection.RunType{Kind: reflection.KindProperty, Name: "constructor", IsSafeName: true, Child: graph.leaf(reflection.KindString)})
+			return graph.object(guarded)
 		}, exact: "{constructor?: string}", parse: "="},
-		{name: "unsafe name is quoted", build: func(g *wireGraph) *reflection.RunType {
-			return g.object(g.add(&reflection.RunType{Kind: reflection.KindPropertySignature, Name: "a-b", Child: g.leaf(reflection.KindString)}))
+		{name: "unsafe name is quoted", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.object(graph.add(&reflection.RunType{Kind: reflection.KindPropertySignature, Name: "a-b", Child: graph.leaf(reflection.KindString)}))
 		}, exact: "{'a-b': string}", parse: "="},
-		{name: "index signature beside named keys", build: func(g *wireGraph) *reflection.RunType {
-			return g.object(g.prop("fixed", g.leaf(reflection.KindNumber), false), g.indexSig(g.leaf(reflection.KindString), g.date()))
+		{name: "index signature beside named keys", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.object(graph.prop("fixed", graph.leaf(reflection.KindNumber), false), graph.indexSig(graph.leaf(reflection.KindString), graph.date()))
 		}, exact: "{fixed: number; [key: string]: string | number}", parse: "="},
-		{name: "symbol keyed and function valued signatures dropped", build: func(g *wireGraph) *reflection.RunType {
-			return g.object(g.indexSig(g.leaf(reflection.KindSymbol), g.leaf(reflection.KindString)),
-				g.indexSig(g.leaf(reflection.KindString), g.leaf(reflection.KindFunction)), g.prop("a", g.leaf(reflection.KindString), false))
+		{name: "symbol keyed and function valued signatures dropped", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.object(graph.indexSig(graph.leaf(reflection.KindSymbol), graph.leaf(reflection.KindString)),
+				graph.indexSig(graph.leaf(reflection.KindString), graph.leaf(reflection.KindFunction)), graph.prop("a", graph.leaf(reflection.KindString), false))
 		}, exact: "{a: string}", parse: "="},
-		{name: "user class prints its data members", build: func(g *wireGraph) *reflection.RunType {
-			return g.class(reflection.SubKindNone, g.prop("at", g.date(), false), g.add(&reflection.RunType{Kind: reflection.KindMethod, Name: "run"}))
+		{name: "user class prints its data members", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.class(reflection.SubKindNone, graph.prop("at", graph.date(), false), graph.add(&reflection.RunType{Kind: reflection.KindMethod, Name: "run"}))
 		}, exact: "{at: string}", parse: "="},
-		{name: "empty object is untyped in parse form", build: func(g *wireGraph) *reflection.RunType { return g.object() }, exact: "{}", parseWhy: NoWireUntyped},
-		{name: "written unknown member", build: func(g *wireGraph) *reflection.RunType {
-			return g.object(g.prop("meta", g.leaf(reflection.KindUnknown), false))
-		}, exact: "{meta: unknown}", parseWhy: NoWireUntyped, writtenAny: true},
-		{name: "a non data value in an array has no wire", build: func(g *wireGraph) *reflection.RunType {
-			return g.object(g.prop("steps", g.array(g.leaf(reflection.KindFunction)), false))
+		{name: "empty object is untyped in parse form", build: func(graph *wireGraph) *reflection.RunType { return graph.object() }, exact: "{}", parseWhy: NoWireUntyped},
+		{name: "written unknown member", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.object(graph.prop("meta", graph.leaf(reflection.KindUnknown), false))
+		}, exact: "{meta: unknown}", parseWhy: NoWireUntyped, writtenAny: true, whyPath: ".meta"},
+		{name: "a non data value in an array has no wire", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.object(graph.prop("steps", graph.array(graph.leaf(reflection.KindFunction)), false))
 		}, exactWhy: NoWireNotData},
-		{name: "callable interface", build: func(g *wireGraph) *reflection.RunType {
-			return g.object(g.add(&reflection.RunType{Kind: reflection.KindCallSignature}))
+		{name: "callable interface", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.object(graph.add(&reflection.RunType{Kind: reflection.KindCallSignature}))
 		}, exactWhy: NoWireNotData},
 	})
 }
 
 func TestWireType_Tuples(t *testing.T) {
-	str := func(g *wireGraph) *reflection.RunType { return g.leaf(reflection.KindString) }
+	str := func(graph *wireGraph) *reflection.RunType { return graph.leaf(reflection.KindString) }
 	runRows(t, []wireRow{
-		{name: "optional slots (P4)", build: func(g *wireGraph) *reflection.RunType {
-			return g.tuple(slotSpec{child: g.leaf(reflection.KindNumber)}, slotSpec{child: g.date(), optional: true}, slotSpec{child: str(g), optional: true})
+		{name: "optional slots (P4)", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.tuple(slotSpec{child: graph.leaf(reflection.KindNumber)}, slotSpec{child: graph.date(), optional: true}, slotSpec{child: str(graph), optional: true})
 		}, exact: "[number, (string | null)?, (string | null)?]",
 			parse: "[number] | [number, string | null] | [number, string | null, string | null]"},
-		{name: "rest slot (P5)", build: func(g *wireGraph) *reflection.RunType {
-			return g.tuple(slotSpec{child: g.leaf(reflection.KindNumber)}, slotSpec{child: str(g), optional: true}, slotSpec{child: g.date(), rest: true})
+		{name: "rest slot (P5)", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.tuple(slotSpec{child: graph.leaf(reflection.KindNumber)}, slotSpec{child: str(graph), optional: true}, slotSpec{child: graph.date(), rest: true})
 		}, exact: "[number, (string | null)?, ...string[]]", parse: "(number | string | null)[]"},
-		{name: "one text rest", build: func(g *wireGraph) *reflection.RunType {
-			return g.tuple(slotSpec{child: str(g)}, slotSpec{child: str(g), rest: true})
+		{name: "one text rest", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.tuple(slotSpec{child: str(graph)}, slotSpec{child: str(graph), rest: true})
 		}, exact: "[string, ...string[]]", parse: "string[]"},
-		{name: "rest beside two object slots overlaps", build: func(g *wireGraph) *reflection.RunType {
-			a := g.object(g.prop("a", str(g), false))
-			b := g.object(g.prop("b", str(g), false))
-			return g.tuple(slotSpec{child: a}, slotSpec{child: b, rest: true})
-		}, exact: "[{a: string}, ...{b: string}[]]", parseWhy: NoWireOverlap},
-		{name: "undefined slot", build: func(g *wireGraph) *reflection.RunType {
-			return g.tuple(slotSpec{child: g.leaf(reflection.KindUndefined)})
+		{name: "rest beside two object slots overlaps", build: func(graph *wireGraph) *reflection.RunType {
+			a := graph.object(graph.prop("a", str(graph), false))
+			b := graph.object(graph.prop("b", str(graph), false))
+			return graph.tuple(slotSpec{child: a}, slotSpec{child: b, rest: true})
+		}, exact: "[{a: string}, ...{b: string}[]]", parseWhy: NoWireOverlap, whyPath: "(root): {a: string} and {b: string}"},
+		{name: "undefined slot", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.tuple(slotSpec{child: graph.leaf(reflection.KindUndefined)})
 		}, exact: "[null]", parse: "="},
 	})
 }
 
 func TestWireType_Iterables(t *testing.T) {
 	runRows(t, []wireRow{
-		{name: "Map", build: func(g *wireGraph) *reflection.RunType { return g.mapOf(g.leaf(reflection.KindBigInt), g.date()) }, exact: "[string, string][]", parse: "="},
-		{name: "Set", build: func(g *wireGraph) *reflection.RunType {
-			return g.setOf(g.union(g.leaf(reflection.KindNumber), g.leaf(reflection.KindString)))
+		{name: "Map", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.mapOf(graph.leaf(reflection.KindBigInt), graph.date())
+		}, exact: "[string, string][]", parse: "="},
+		{name: "Set", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.setOf(graph.union(graph.leaf(reflection.KindNumber), graph.leaf(reflection.KindString)))
 		}, exact: "(number | string)[]", parse: "="},
-		{name: "Map of an envelope", build: func(g *wireGraph) *reflection.RunType {
-			return g.mapOf(g.leaf(reflection.KindString), g.union(g.date(), g.leaf(reflection.KindNumber)))
+		{name: "Map of an envelope", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.mapOf(graph.leaf(reflection.KindString), graph.union(graph.date(), graph.leaf(reflection.KindNumber)))
 		}, exact: "[string, [0, string] | [1, number]][]", parse: "[string, [number, string | number]][]"},
 	})
 }
 
 func TestWireType_Unions(t *testing.T) {
-	str := func(g *wireGraph) *reflection.RunType { return g.leaf(reflection.KindString) }
-	num := func(g *wireGraph) *reflection.RunType { return g.leaf(reflection.KindNumber) }
+	str := func(graph *wireGraph) *reflection.RunType { return graph.leaf(reflection.KindString) }
+	num := func(graph *wireGraph) *reflection.RunType { return graph.leaf(reflection.KindNumber) }
 	runRows(t, []wireRow{
-		{name: "raw (U2)", build: func(g *wireGraph) *reflection.RunType {
-			return g.union(str(g), num(g), g.leaf(reflection.KindNull))
+		{name: "raw (U2)", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.union(str(graph), num(graph), graph.leaf(reflection.KindNull))
 		}, exact: "string | number | null", parse: "="},
-		{name: "raw with an object member", build: func(g *wireGraph) *reflection.RunType {
-			return g.union(str(g), g.object(g.prop("a", str(g), false)))
+		{name: "raw with an object member", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.union(str(graph), graph.object(graph.prop("a", str(graph), false)))
 		}, exact: "string | {a: string}", parse: "="},
-		{name: "enveloped, all or nothing (U3, U4)", build: func(g *wireGraph) *reflection.RunType {
-			return g.union(g.date(), num(g), g.array(str(g)))
+		{name: "enveloped, all or nothing (U3, U4)", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.union(graph.date(), num(graph), graph.array(str(graph)))
 		}, exact: "[0, string] | [1, number] | [2, string[]]", parse: "[number, string | number | string[]]"},
-		{name: "undefined member (U6)", build: func(g *wireGraph) *reflection.RunType {
-			return g.union(g.leaf(reflection.KindUndefined), str(g))
+		{name: "undefined member (U6)", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.union(graph.leaf(reflection.KindUndefined), str(graph))
 		}, exact: "[0, null] | [1, string]", parse: "[number, null | string]"},
-		{name: "boolean split", build: func(g *wireGraph) *reflection.RunType {
-			return g.union(g.literal(false), g.literal(true), g.date())
+		{name: "boolean split", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.union(graph.literal(false), graph.literal(true), graph.date())
 		}, exact: "[0, false] | [1, true] | [2, string]", parse: "[number, false | true | string]"},
-		{name: "object arm and index gaps (U5)", build: func(g *wireGraph) *reflection.RunType {
-			wide := g.object(g.prop("a", str(g), false), g.prop("b", num(g), false))
-			narrow := g.object(g.prop("a", str(g), false))
-			return g.union(wide, narrow, g.date())
+		{name: "object arm and index gaps (U5)", build: func(graph *wireGraph) *reflection.RunType {
+			wide := graph.object(graph.prop("a", str(graph), false), graph.prop("b", num(graph), false))
+			narrow := graph.object(graph.prop("a", str(graph), false))
+			return graph.union(wide, narrow, graph.date())
 		}, exact: "[2, string] | [-1, {a: string; b?: number}]", parse: "[number, string | {a: string; b?: number}]"},
-		{name: "sub wrap with a tag (U7)", build: func(g *wireGraph) *reflection.RunType {
-			c := g.object(g.prop("kind", g.literal("c"), false), g.prop("v", g.date(), false))
-			s := g.object(g.prop("kind", g.literal("s"), false), g.prop("v", g.leaf(reflection.KindBigInt), false))
-			return g.union(str(g), c, s)
+		{name: "sub wrap with a tag (U7)", build: func(graph *wireGraph) *reflection.RunType {
+			c := graph.object(graph.prop("kind", graph.literal("c"), false), graph.prop("v", graph.date(), false))
+			s := graph.object(graph.prop("kind", graph.literal("s"), false), graph.prop("v", graph.leaf(reflection.KindBigInt), false))
+			return graph.union(str(graph), c, s)
 		}, exact: "[0, string] | [-1, {kind: 'c' | 's'; v: [0, string] | [1, string]}]",
 			parse: "[number, string | {kind: 'c' | 's'; v: [number, string]}]"},
-		{name: "sub wrap without a tag is optional (F5)", build: func(g *wireGraph) *reflection.RunType {
-			a := g.object(g.prop("v", g.date(), false))
-			b := g.object(g.prop("v", num(g), false), g.prop("b", num(g), false))
-			return g.union(a, b)
+		{name: "sub wrap without a tag is optional (F5)", build: func(graph *wireGraph) *reflection.RunType {
+			a := graph.object(graph.prop("v", graph.date(), false))
+			b := graph.object(graph.prop("v", num(graph), false), graph.prop("b", num(graph), false))
+			return graph.union(a, b)
 		}, exact: "[-1, {b?: number; v?: [0, string] | [1, number]}]", parse: "[number, {b?: number; v?: [number, string | number]}]"},
-		{name: "stripped candidate is optional", build: func(g *wireGraph) *reflection.RunType {
-			a := g.object(g.prop("f", g.date(), false))
-			b := g.object(g.prop("f", g.leaf(reflection.KindFunction), false))
-			return g.union(a, b)
+		{name: "stripped candidate is optional", build: func(graph *wireGraph) *reflection.RunType {
+			a := graph.object(graph.prop("f", graph.date(), false))
+			b := graph.object(graph.prop("f", graph.leaf(reflection.KindFunction), false))
+			return graph.union(a, b)
 		}, exact: "[-1, {f?: string}]", parse: "[number, {f?: string}]"},
-		{name: "named class member forces the envelope", build: func(g *wireGraph) *reflection.RunType {
-			class := g.add(&reflection.RunType{ID: "acct", TypeName: "Account", Kind: reflection.KindClass, Children: []*reflection.RunType{g.prop("a", str(g), false)}})
-			return g.union(class, str(g))
+		{name: "named class member forces the envelope", build: func(graph *wireGraph) *reflection.RunType {
+			class := graph.add(&reflection.RunType{ID: "acct", TypeName: "Account", Kind: reflection.KindClass, Children: []*reflection.RunType{graph.prop("a", str(graph), false)}})
+			return graph.union(class, str(graph))
 		}, exact: "[0, W_acct] | [1, string]", parse: "[number, WP_acct | string]"},
-		{name: "index signature member is atomic", build: func(g *wireGraph) *reflection.RunType {
-			record := g.object(g.indexSig(str(g), g.date()))
-			return g.union(record, num(g))
+		{name: "index signature member is atomic", build: func(graph *wireGraph) *reflection.RunType {
+			record := graph.object(graph.indexSig(str(graph), graph.date()))
+			return graph.union(record, num(graph))
 		}, exact: "[0, {[key: string]: string}] | [1, number]", parse: "[number, {[key: string]: string} | number]"},
 		// A raw union prints its members; the merged clone writes exactly one member's keys for a valid value.
-		{name: "nested object union rides raw (F4)", build: func(g *wireGraph) *reflection.RunType {
-			inner := g.union(g.object(g.prop("a", str(g), false)), g.object(g.prop("b", num(g), false)))
-			return g.union(g.object(g.prop("x", inner, false)), str(g))
+		{name: "nested object union rides raw (F4)", build: func(graph *wireGraph) *reflection.RunType {
+			inner := graph.union(graph.object(graph.prop("a", str(graph), false)), graph.object(graph.prop("b", num(graph), false)))
+			return graph.union(graph.object(graph.prop("x", inner, false)), str(graph))
 		}, exact: "[1, string] | [-1, {x: {a: string} | {b: number}}]", parse: "[number, string | {x: {a: string} | {b: number}}]"},
-		{name: "two array arms merge", build: func(g *wireGraph) *reflection.RunType {
-			return g.union(g.array(str(g)), g.array(num(g)), g.date())
+		{name: "two array arms merge", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.union(graph.array(str(graph)), graph.array(num(graph)), graph.date())
 		}, exact: "[0, string[]] | [1, number[]] | [2, string]", parse: "[number, (string | number)[] | string]"},
-		{name: "Map beside Set", build: func(g *wireGraph) *reflection.RunType {
-			return g.union(g.mapOf(str(g), g.date()), g.setOf(str(g)), num(g))
+		{name: "Map beside Set", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.union(graph.mapOf(str(graph), graph.date()), graph.setOf(str(graph)), num(graph))
 		}, exact: "[0, [string, string][]] | [1, string[]] | [2, number]", parse: "[number, ([string, string] | string)[] | number]"},
-		{name: "same wire text dropped", build: func(g *wireGraph) *reflection.RunType {
-			return g.union(g.date(), g.class(reflection.SubKindUrl), str(g))
+		{name: "same wire text dropped", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.union(graph.date(), graph.class(reflection.SubKindUrl), str(graph))
 		}, exact: "[0, string] | [1, string] | [2, string]", parse: "[number, string]"},
-		{name: "class beside object literal overlaps", build: func(g *wireGraph) *reflection.RunType {
-			class := g.add(&reflection.RunType{ID: "uc", TypeName: "UserClass", Kind: reflection.KindClass,
-				Children: []*reflection.RunType{g.prop("a", str(g), false), g.prop("b", num(g), false)}})
-			return g.union(class, g.object(g.prop("a", str(g), false)), g.date())
-		}, exact: "[0, W_uc] | [2, string] | [-1, {a: string}]", parseWhy: NoWireOverlap},
-		{name: "written unknown member", build: func(g *wireGraph) *reflection.RunType {
-			return g.union(g.date(), g.leaf(reflection.KindUnknown))
-		}, exact: "[0, string] | [1, unknown]", parseWhy: NoWireUntyped, writtenAny: true},
-		{name: "the reason travels up", build: func(g *wireGraph) *reflection.RunType {
-			return g.array(g.union(g.date(), g.object(g.prop("m", g.leaf(reflection.KindAny), false))))
-		}, exact: "([0, string] | [-1, {m: unknown}])[]", parseWhy: NoWireUntyped, writtenAny: true},
+		{name: "class beside object literal overlaps", build: func(graph *wireGraph) *reflection.RunType {
+			class := graph.add(&reflection.RunType{ID: "uc", TypeName: "UserClass", Kind: reflection.KindClass,
+				Children: []*reflection.RunType{graph.prop("a", str(graph), false), graph.prop("b", num(graph), false)}})
+			return graph.union(class, graph.object(graph.prop("a", str(graph), false)), graph.date())
+		}, exact: "[0, W_uc] | [2, string] | [-1, {a: string}]", parseWhy: NoWireOverlap, whyPath: "(root): WP_uc and {a: string}"},
+		{name: "written unknown member", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.union(graph.date(), graph.leaf(reflection.KindUnknown))
+		}, exact: "[0, string] | [1, unknown]", parseWhy: NoWireUntyped, writtenAny: true, whyPath: "|1"},
+		{name: "the reason travels up", build: func(graph *wireGraph) *reflection.RunType {
+			return graph.array(graph.union(graph.date(), graph.object(graph.prop("m", graph.leaf(reflection.KindAny), false))))
+		}, exact: "([0, string] | [-1, {m: unknown}])[]", parseWhy: NoWireUntyped, writtenAny: true, whyPath: "[]|-1.m"},
 	})
 }
 
 // TestWireType_UnionOrderIsTheLayouts pins U1: indexes come from the surviving member list, a stripped member gone.
 func TestWireType_UnionOrderIsTheLayouts(t *testing.T) {
-	runRows(t, []wireRow{{name: "stripped member", build: func(g *wireGraph) *reflection.RunType {
-		return g.union(g.leaf(reflection.KindSymbol), g.date(), g.leaf(reflection.KindBigInt))
+	runRows(t, []wireRow{{name: "stripped member", build: func(graph *wireGraph) *reflection.RunType {
+		return graph.union(graph.leaf(reflection.KindSymbol), graph.date(), graph.leaf(reflection.KindBigInt))
 	}, exact: "[0, string] | [1, string]", parse: "[number, string]"}})
 }
 
 func TestWireType_Recursive(t *testing.T) {
-	g := &wireGraph{}
-	tree := g.named(g.add(&reflection.RunType{ID: "tree", Kind: reflection.KindObjectLiteral}), "Tree")
-	kids := g.named(g.array(tree), "Kids")
-	g.node(tree).Children = []*reflection.RunType{g.prop("value", g.date(), false), g.prop("kids", kids, false)}
-	printer := g.printer()
+	graph := &wireGraph{}
+	tree := graph.named(graph.add(&reflection.RunType{ID: "tree", Kind: reflection.KindObjectLiteral}), "Tree")
+	kids := graph.named(graph.array(tree), "Kids")
+	graph.node(tree).Children = []*reflection.RunType{graph.prop("value", graph.date(), false), graph.prop("kids", kids, false)}
+	printer := graph.printer()
 	for _, form := range []WireForm{WireExact, WireParse} {
 		text, refs, why, ok := printer.Text(tree, form)
-		want := "{kids: " + WireRef(kids.ID, form) + "; value: string}"
+		want := "{kids: " + wireRef(kids.ID, form) + "; value: string}"
 		if !ok || text != want {
 			t.Errorf("form %d: got %q (%+v), want %q", form, text, why, want)
 		}
@@ -498,7 +516,7 @@ func TestWireType_Recursive(t *testing.T) {
 			t.Errorf("form %d: refs %v, want [%s]", form, refs, kids.ID)
 		}
 		kidsText, kidsRefs, _, _ := printer.Text(kids, form)
-		if kidsText != WireRef("tree", form)+"[]" || len(kidsRefs) != 1 || kidsRefs[0] != "tree" {
+		if kidsText != wireRef("tree", form)+"[]" || len(kidsRefs) != 1 || kidsRefs[0] != "tree" {
 			t.Errorf("form %d: kids %q refs %v", form, kidsText, kidsRefs)
 		}
 	}
@@ -507,11 +525,11 @@ func TestWireType_Recursive(t *testing.T) {
 // TestWireType_RecursiveFailureIsNotCached: a node printed while its failing ancestor was still in progress is
 // printed again, so it never names a parse form that does not exist.
 func TestWireType_RecursiveFailureIsNotCached(t *testing.T) {
-	g := &wireGraph{}
-	node := g.named(g.add(&reflection.RunType{ID: "node", Kind: reflection.KindObjectLiteral}), "Node")
-	next := g.named(g.object(g.prop("back", node, false)), "Next")
-	g.node(node).Children = []*reflection.RunType{g.prop("next", next, false), g.prop("meta", g.leaf(reflection.KindUnknown), false)}
-	printer := g.printer()
+	graph := &wireGraph{}
+	node := graph.named(graph.add(&reflection.RunType{ID: "node", Kind: reflection.KindObjectLiteral}), "Node")
+	next := graph.named(graph.object(graph.prop("back", node, false)), "Next")
+	graph.node(node).Children = []*reflection.RunType{graph.prop("next", next, false), graph.prop("meta", graph.leaf(reflection.KindUnknown), false)}
+	printer := graph.printer()
 	if _, _, why, ok := printer.Text(node, WireParse); ok || why.Reason != NoWireUntyped {
 		t.Fatalf("node: want NoWireUntyped, got ok=%v why=%+v", ok, why)
 	}
@@ -521,10 +539,10 @@ func TestWireType_RecursiveFailureIsNotCached(t *testing.T) {
 }
 
 func TestWireType_Override(t *testing.T) {
-	g := &wireGraph{}
-	overridden := g.named(g.add(&reflection.RunType{Kind: reflection.KindObjectLiteral, Overrides: map[string]string{"jsonDecoder": "cfn"}}), "Money")
-	parent := g.object(g.prop("price", overridden, false))
-	printer := g.printer()
+	graph := &wireGraph{}
+	overridden := graph.named(graph.add(&reflection.RunType{Kind: reflection.KindObjectLiteral, Overrides: map[string]string{"jsonDecoder": "cfn"}}), "Money")
+	parent := graph.object(graph.prop("price", overridden, false))
+	printer := graph.printer()
 	for _, root := range []*reflection.RunType{overridden, parent} {
 		for _, form := range []WireForm{WireExact, WireParse} {
 			if _, _, why, ok := printer.Text(root, form); ok || why.Reason != NoWireOverride {
@@ -535,10 +553,10 @@ func TestWireType_Override(t *testing.T) {
 }
 
 func TestWireType_NoDiagnostics(t *testing.T) {
-	g := &wireGraph{}
-	root := g.union(g.object(g.prop("f", g.leaf(reflection.KindFunction), false), g.prop("a", g.date(), false)),
-		g.leaf(reflection.KindSymbol), g.leaf(reflection.KindNumber))
-	printer := g.printer()
+	graph := &wireGraph{}
+	root := graph.union(graph.object(graph.prop("f", graph.leaf(reflection.KindFunction), false), graph.prop("a", graph.date(), false)),
+		graph.leaf(reflection.KindSymbol), graph.leaf(reflection.KindNumber))
+	printer := graph.printer()
 	if _, _, why, ok := printer.Text(root, WireExact); !ok {
 		t.Fatalf("no text: %+v", why)
 	}
@@ -550,13 +568,13 @@ func TestWireType_NoDiagnostics(t *testing.T) {
 // TestWireType_NeverUnknownFallback walks every row of every table: `any` never prints, the parse form never holds
 // `unknown`, and the exact form holds it only where the source wrote it (wireRow.check asserts it per row).
 func TestWireType_NeverUnknownFallback(t *testing.T) {
-	g := &wireGraph{}
+	graph := &wireGraph{}
 	for kind, row := range kindRows {
 		if row.build == nil {
-			row.build = func(g *wireGraph) *reflection.RunType { return g.leaf(kind) }
+			row.build = func(graph *wireGraph) *reflection.RunType { return graph.leaf(kind) }
 		}
-		root := row.build(g)
-		exact, parse, _, _ := g.both(root)
+		root := row.build(graph)
+		exact, parse, _, _ := graph.both(root)
 		if regexp.MustCompile(`\bany\b`).MatchString(exact + " " + parse) {
 			t.Errorf("kind %d prints `any`: %q / %q", kind, exact, parse)
 		}
@@ -588,29 +606,29 @@ func envelopeIndexes(text string) []string {
 // TestWireType_IndexesMatchEncoder is the drift guard: the indexes the printer writes are the ones the clone
 // encoder writes, read from its emitted code.
 func TestWireType_IndexesMatchEncoder(t *testing.T) {
-	fixtures := map[string]func(g *wireGraph) *reflection.RunType{
-		"atomic": func(g *wireGraph) *reflection.RunType {
-			return g.union(g.date(), g.leaf(reflection.KindNumber), g.array(g.leaf(reflection.KindString)))
+	fixtures := map[string]func(graph *wireGraph) *reflection.RunType{
+		"atomic": func(graph *wireGraph) *reflection.RunType {
+			return graph.union(graph.date(), graph.leaf(reflection.KindNumber), graph.array(graph.leaf(reflection.KindString)))
 		},
-		"object arm with gaps": func(g *wireGraph) *reflection.RunType {
-			wide := g.object(g.prop("a", g.leaf(reflection.KindString), false), g.prop("b", g.leaf(reflection.KindNumber), false))
-			return g.union(wide, g.object(g.prop("a", g.leaf(reflection.KindString), false)), g.date(), g.leaf(reflection.KindBigInt))
+		"object arm with gaps": func(graph *wireGraph) *reflection.RunType {
+			wide := graph.object(graph.prop("a", graph.leaf(reflection.KindString), false), graph.prop("b", graph.leaf(reflection.KindNumber), false))
+			return graph.union(wide, graph.object(graph.prop("a", graph.leaf(reflection.KindString), false)), graph.date(), graph.leaf(reflection.KindBigInt))
 		},
-		"stripped member": func(g *wireGraph) *reflection.RunType {
-			return g.union(g.leaf(reflection.KindSymbol), g.date(), g.leaf(reflection.KindUndefined), g.leaf(reflection.KindString))
+		"stripped member": func(graph *wireGraph) *reflection.RunType {
+			return graph.union(graph.leaf(reflection.KindSymbol), graph.date(), graph.leaf(reflection.KindUndefined), graph.leaf(reflection.KindString))
 		},
-		"sub wrap": func(g *wireGraph) *reflection.RunType {
-			c := g.object(g.prop("kind", g.literal("c"), false), g.prop("v", g.date(), false))
-			s := g.object(g.prop("kind", g.literal("s"), false), g.prop("v", g.leaf(reflection.KindBigInt), false))
-			return g.union(c, s, g.leaf(reflection.KindNumber))
+		"sub wrap": func(graph *wireGraph) *reflection.RunType {
+			c := graph.object(graph.prop("kind", graph.literal("c"), false), graph.prop("v", graph.date(), false))
+			s := graph.object(graph.prop("kind", graph.literal("s"), false), graph.prop("v", graph.leaf(reflection.KindBigInt), false))
+			return graph.union(c, s, graph.leaf(reflection.KindNumber))
 		},
 	}
 	for name, build := range fixtures {
-		g := &wireGraph{}
-		root := build(g)
-		node := g.node(root)
+		graph := &wireGraph{}
+		root := build(graph)
+		node := graph.node(root)
 		walker := NewWalker(node, "wire_test", PrepareForJsonCloneEmitter{})
-		walker.RefTable = g.refTable()
+		walker.RefTable = graph.refTable()
 		walker.inlineCtx.InlineAllInternal = true
 		code, _, unsupported := walker.Compile()
 		if unsupported {
@@ -619,7 +637,7 @@ func TestWireType_IndexesMatchEncoder(t *testing.T) {
 		for _, key := range walker.ContextItems.keys {
 			code += "\n" + walker.ContextItems.values[key]
 		}
-		text, _, why, ok := g.printer().Text(root, WireExact)
+		text, _, why, ok := graph.printer().Text(root, WireExact)
 		if !ok {
 			t.Fatalf("%s: no wire text: %+v", name, why)
 		}
@@ -630,10 +648,10 @@ func TestWireType_IndexesMatchEncoder(t *testing.T) {
 }
 
 func TestWireType_Payload(t *testing.T) {
-	g := &wireGraph{}
-	union := g.union(g.array(g.leaf(reflection.KindString)), g.array(g.leaf(reflection.KindNumber)), g.date(),
-		g.object(g.prop("a", g.date(), false)))
-	arms, merged, ok := g.printer().Payload(union)
+	graph := &wireGraph{}
+	union := graph.union(graph.array(graph.leaf(reflection.KindString)), graph.array(graph.leaf(reflection.KindNumber)), graph.date(),
+		graph.object(graph.prop("a", graph.date(), false)))
+	arms, merged, ok := graph.printer().Payload(union)
 	if !ok {
 		t.Fatal("no payload")
 	}
@@ -649,17 +667,17 @@ func TestWireType_Payload(t *testing.T) {
 	if merged != "(string | number)[] | string | {a: string}" {
 		t.Errorf("merged %q", merged)
 	}
-	if _, _, ok := g.printer().Payload(g.union(g.leaf(reflection.KindString), g.leaf(reflection.KindNumber))); ok {
+	if _, _, ok := graph.printer().Payload(graph.union(graph.leaf(reflection.KindString), graph.leaf(reflection.KindNumber))); ok {
 		t.Error("a raw union has no payload")
 	}
 }
 
 func TestWireType_KeyPayload(t *testing.T) {
-	g := &wireGraph{}
-	c := g.object(g.prop("kind", g.literal("c"), false), g.prop("v", g.date(), false))
-	s := g.object(g.prop("kind", g.literal("s"), false), g.prop("v", g.leaf(reflection.KindBigInt), false))
-	union := g.union(c, s)
-	arms, merged, ok := g.printer().KeyPayload(union, "v")
+	graph := &wireGraph{}
+	circle := graph.object(graph.prop("kind", graph.literal("c"), false), graph.prop("v", graph.date(), false))
+	square := graph.object(graph.prop("kind", graph.literal("s"), false), graph.prop("v", graph.leaf(reflection.KindBigInt), false))
+	union := graph.union(circle, square)
+	arms, merged, ok := graph.printer().KeyPayload(union, "v")
 	if !ok || merged != "string" || len(arms) != 2 || arms[1].Index != 1 {
 		t.Errorf("got %+v %q %v", arms, merged, ok)
 	}
@@ -683,12 +701,12 @@ func TestWireSeed(t *testing.T) {
 
 // TestBigintWire_StringOnly: every JSON decoder converts a bigint only from its digit string, never from a number.
 func TestBigintWire_StringOnly(t *testing.T) {
-	g := &wireGraph{}
-	root := g.object(g.prop("big", g.leaf(reflection.KindBigInt), false), g.prop("lit", g.literal("5n", "bigint"), false),
-		g.prop("keys", g.mapOf(g.leaf(reflection.KindBigInt), g.leaf(reflection.KindString)), false))
+	graph := &wireGraph{}
+	root := graph.object(graph.prop("big", graph.leaf(reflection.KindBigInt), false), graph.prop("lit", graph.literal("5n", "bigint"), false),
+		graph.prop("keys", graph.mapOf(graph.leaf(reflection.KindBigInt), graph.leaf(reflection.KindString)), false))
 	for name, emitter := range map[string]Emitter{"restore": RestoreFromJsonEmitter{}, "restore clone": RestoreFromJsonCloneEmitter{}, "compact restore": CompactFromJsonEmitter{}} {
-		walker := NewWalker(g.node(root), "bigint_test", emitter)
-		walker.RefTable = g.refTable()
+		walker := NewWalker(graph.node(root), "bigint_test", emitter)
+		walker.RefTable = graph.refTable()
 		walker.inlineCtx.InlineAllInternal = true
 		code, _, unsupported := walker.Compile()
 		if unsupported {

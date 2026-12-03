@@ -7,7 +7,6 @@ package convert
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
@@ -540,43 +539,6 @@ func (ctx *printContext) templateLiteralText(node *reflection.RunType) (string, 
 	out.WriteString(escapeTemplateText(lastText))
 	out.WriteByte('`')
 	return out.String(), true
-}
-
-// templateSpanText spells one placeholder span (an atomic kind or a literal).
-func templateSpanText(span map[string]any) (string, bool) {
-	kind, ok := spanKind(span["kind"])
-	if !ok {
-		return "", false
-	}
-	switch kind {
-	case reflection.KindString:
-		return "string", true
-	case reflection.KindNumber:
-		return "number", true
-	case reflection.KindBigInt:
-		return "bigint", true
-	case reflection.KindAny:
-		return "any", true
-	case reflection.KindUnknown:
-		return "unknown", true
-	case reflection.KindLiteral:
-		switch literal := span["literal"].(type) {
-		case string:
-			return quoteSingle(literal), true
-		case float64:
-			return formatNumberLiteral(literal)
-		case bool:
-			return strconv.FormatBool(literal), true
-		}
-	}
-	return "", false
-}
-
-// escapeTemplateText escapes a literal segment for a backtick template. A raw CR must be escaped:
-// the TS scanner normalizes CR / CRLF to LF in cooked template text, silently changing the literal.
-func escapeTemplateText(text string) string {
-	replacer := strings.NewReplacer("\\", "\\\\", "`", "\\`", "${", "\\${", "\r", "\\r")
-	return replacer.Replace(text)
 }
 
 // objectLiteralText renders an object shape as a TypeScript object literal: its named members, then

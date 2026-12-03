@@ -111,14 +111,4 @@ func TestRenderGrouped_WireModules(t *testing.T) {
 			t.Errorf("%s\n got %q\nwant %q", name, out[name], text)
 		}
 	}
-	untyped, err := RenderGrouped(graph, nil, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(untyped) != 0 {
-		t.Errorf("an untyped build wrote wire modules: %v", untyped)
-	}
-	if name := ExportName(graph[WireDeclKey("union")]); name != "W_union" {
-		t.Errorf("export name %q", name)
-	}
 }
