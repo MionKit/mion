@@ -373,7 +373,7 @@ func (printer *WirePrinter) wireClass(node *reflection.RunType, form WireForm, p
 	case reflection.SubKindMap, reflection.SubKindSet:
 		return printer.wireIterable(node, form, path)
 	case reflection.SubKindNone:
-		if printer.mionClass != nil && printer.mionClass(node) {
+		if printer.static && printer.mionClass != nil && printer.mionClass(node) {
 			if members, ok := mionClassMembers(node, printer.ctx); ok {
 				return printer.wireObject(node, members, form, path)
 			}
@@ -669,7 +669,7 @@ func (printer *WirePrinter) envelopes(payloads []indexedPayload, form WireForm, 
 	if form == WireExact {
 		return wireResult{arms: arms}
 	}
-	if printer.mionClass != nil {
+	if printer.static {
 		// emitMode static parses one tuple per index: the index alone narrows each payload, so two members with
 		// the same JSON class (a Date beside a string) or two object shapes (a mion error beside data) decode.
 		if split, ok := printer.splitEnvelopes(payloads, path); ok {
