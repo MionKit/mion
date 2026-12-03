@@ -205,3 +205,13 @@ export declare const typed: {user: {name: string}};
 		}
 	}
 }
+
+func TestChainParam_IsTheChainTypesParameterNotARoutesObjectOfTheSameShape(t *testing.T) {
+	members := mustWalk(t, `{
+  routes: {a: {type: 1 as const, handler: (ctx: Ctx): number => 1}},
+  router: {b: {type: 1 as const, handler: (ctx: Ctx): number => 1}},
+}`)
+	if members["routes/a"] == nil || members["router/b"] == nil || len(members) != 2 {
+		t.Errorf("members %v", members)
+	}
+}

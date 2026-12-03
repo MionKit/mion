@@ -117,13 +117,20 @@ func InitRoutesApiType(typeChecker *checker.Checker, call *ast.Node) *checker.Ty
 	return checker.Checker_getReturnTypeOfSignature(typeChecker, signature)
 }
 
-// ChainParam reads the carrier parameter of a router call: the one whose type has `routes` and `router`.
+// ChainTypesParamName names the type-only carrier parameter of `initRoutes` and the two global middleware functions.
+const ChainTypesParamName = "chainTypes"
+
+// ChainParam reads the carrier parameter of a router call: the one named ChainTypesParamName, its type holding
+// `routes` and `router`. The name, not the shape, picks it: a routes object may have groups called routes and router.
 func ChainParam(typeChecker *checker.Checker, call *ast.Node) *ChainCarrier {
 	signature := checker.Checker_getResolvedSignature(typeChecker, call, nil, 0)
 	if signature == nil {
 		return nil
 	}
 	for _, parameter := range checker.Signature_parameters(signature) {
+		if parameter.Name != ChainTypesParamName {
+			continue
+		}
 		paramType := typeChecker.GetTypeOfSymbol(parameter)
 		if paramType == nil {
 			continue
