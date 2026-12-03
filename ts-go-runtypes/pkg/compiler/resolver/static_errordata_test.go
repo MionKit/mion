@@ -12,35 +12,39 @@ import (
 
 // staticCoreDTS is the part of @mionjs/core a static build reads: mion's error class, declared in that module.
 const staticCoreDTS = `declare module '@mionjs/core' {
-  export interface RpcErrorWithPublic<ErrType extends string, ErrData = any> {type: ErrType; publicMessage: string; id?: string; statusCode?: number; errorData?: ErrData}
-  export class RpcError<ErrType extends string, ErrData = any> {
+  export interface RpcErrorWithPublic<ErrType extends string, ErrData = undefined> {type: ErrType; publicMessage: string; id?: string; statusCode?: number; errorData?: ErrData}
+  export class RpcError<ErrType extends string, ErrData = undefined> {
     readonly 'mion@isΣrrθr': true;
     readonly type: ErrType;
     readonly publicMessage: string;
     readonly id?: string;
     readonly statusCode?: number;
-    readonly errorData?: Readonly<ErrData>;
+    readonly errorData?: unknown extends ErrData ? ErrData : Readonly<ErrData>;
     constructor(params: RpcErrorWithPublic<ErrType, ErrData>);
   }
+  export type AnyRpcError = RpcError<string, unknown>;
 }
 `
 
-// TestStaticEmit_UntypedErrorData: an error whose errorData is left `any` carries none in a static build (user
-// decision): its wire has no errorData and no generated module holds an untyped word. A typed errorData keeps its
-// type. Both call shapes name the same functions.
-func TestStaticEmit_UntypedErrorData(t *testing.T) {
+// TestStaticEmit_ErrorData: an error with no data (the `undefined` default) and the AnyRpcError catch-all carry no
+// errorData in a static build: their wire has none and no generated module holds an untyped word. A typed errorData
+// keeps its type. Both call shapes name the same functions.
+func TestStaticEmit_ErrorData(t *testing.T) {
 	genDir := t.TempDir()
 	source := "import {createJsonEncoderFn, createJsonDecoderFn, createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';\n" +
-		"import {RpcError} from '@mionjs/core';\n" +
+		"import {RpcError, type AnyRpcError} from '@mionjs/core';\n" +
 		"type Untyped = {ok: string} | RpcError<'not-found'>;\n" +
 		"type Typed = {ok: string} | RpcError<'bad', {when: Date}>;\n" +
-		"const untyped: Untyped = {ok: 'a'};\nconst typed: Typed = {ok: 'a'};\n" +
+		"type CatchAll = {ok: string} | AnyRpcError;\n" +
+		"const untyped: Untyped = {ok: 'a'};\nconst typed: Typed = {ok: 'a'};\nconst catchAll: CatchAll = {ok: 'a'};\n" +
 		"export const encU = createJsonEncoderFn<Untyped>();\nexport const encUv = createJsonEncoderFn(untyped);\n" +
 		"export const decU = createJsonDecoderFn<Untyped>();\nexport const decUv = createJsonDecoderFn(untyped);\n" +
 		"export const valU = createValidateFn<Untyped>();\nexport const valUv = createValidateFn(untyped);\n" +
 		"export const errU = createGetValidationErrorsFn<Untyped>();\nexport const errUv = createGetValidationErrorsFn(untyped);\n" +
 		"export const encT = createJsonEncoderFn<Typed>();\nexport const encTv = createJsonEncoderFn(typed);\n" +
-		"export const decT = createJsonDecoderFn<Typed>();\nexport const decTv = createJsonDecoderFn(typed);\n"
+		"export const decT = createJsonDecoderFn<Typed>();\nexport const decTv = createJsonDecoderFn(typed);\n" +
+		"export const encA = createJsonEncoderFn<CatchAll>();\nexport const encAv = createJsonEncoderFn(catchAll);\n" +
+		"export const decA = createJsonDecoderFn<CatchAll>();\nexport const decAv = createJsonDecoderFn(catchAll);\n"
 	session := setupStatic(t, map[string]string{"core.d.ts": staticCoreDTS, "errors.ts": source}, genDir)
 	gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate})
 	if gen.Error != "" {
@@ -50,14 +54,14 @@ func TestStaticEmit_UntypedErrorData(t *testing.T) {
 		t.Errorf("no diagnostic expected, got %s %v", diag.Code, diag.Args)
 	}
 	code := staticTransform(t, session, "errors.ts")
-	for _, pair := range [][2]string{{"encU", "encUv"}, {"decU", "decUv"}, {"valU", "valUv"}, {"errU", "errUv"}, {"encT", "encTv"}, {"decT", "decTv"}} {
+	for _, pair := range [][2]string{{"encU", "encUv"}, {"decU", "decUv"}, {"valU", "valUv"}, {"errU", "errUv"}, {"encT", "encTv"}, {"decT", "decTv"}, {"encA", "encAv"}, {"decA", "decAv"}} {
 		static := regexp.MustCompile(`export const ` + pair[0] + ` = (__rt_\w+);`).FindStringSubmatch(code)
 		if static == nil || !strings.Contains(code, "export const "+pair[1]+" = "+static[1]+";") {
 			t.Errorf("%s and %s must bind the same function:\n%s", pair[0], pair[1], code)
 		}
 	}
 	untypedWord := regexp.MustCompile(`\b(any|unknown)\b`)
-	var notFound, bad, restoreBad string
+	var notFound, bad, catchAll, restoreBad string
 	err := filepath.WalkDir(filepath.Join(genDir, "types"), func(path string, entry os.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".ts") {
 			return err
@@ -80,6 +84,9 @@ func TestStaticEmit_UntypedErrorData(t *testing.T) {
 			if strings.Contains(text, "type: 'bad'") {
 				bad = text
 			}
+			if strings.Contains(text, "type: string") {
+				catchAll = text
+			}
 		}
 		return nil
 	})
@@ -87,7 +94,10 @@ func TestStaticEmit_UntypedErrorData(t *testing.T) {
 		t.Fatalf("walk: %v", err)
 	}
 	if notFound == "" || strings.Contains(notFound, "errorData") {
-		t.Errorf("the untyped error's wire must carry no errorData:\n%s", notFound)
+		t.Errorf("the error with no data must carry no errorData on its wire:\n%s", notFound)
+	}
+	if catchAll == "" || strings.Contains(catchAll, "errorData") {
+		t.Errorf("the AnyRpcError wire must carry no errorData:\n%s", catchAll)
 	}
 	if !regexp.MustCompile(`\.errorData = __rt_\w+\(v\.errorData\)`).MatchString(restoreBad) {
 		t.Errorf("the typed error's decoder must restore its errorData before building the error:\n%s", restoreBad)

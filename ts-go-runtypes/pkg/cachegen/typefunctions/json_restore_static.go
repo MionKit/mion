@@ -89,7 +89,7 @@ func emitStaticMionClassRestore(rt *reflection.RunType, ctx *EmitContext, a stri
 	}
 	var typeArgs []string
 	for index, argument := range rt.Arguments {
-		if index == 1 && untypedErrorData(rt, ctx) {
+		if index == 1 && errorDataAbsent(rt, ctx) {
 			break
 		}
 		typeArgs = append(typeArgs, ctx.StaticTypeText(ctx.ResolveRef(argument)))

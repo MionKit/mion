@@ -203,7 +203,7 @@ func TestStaticRefusals_UserClass(t *testing.T) {
 
 // staticMionCoreDTS adds FatalError and HeadersSubset to staticCoreDTS.
 var staticMionCoreDTS = strings.TrimSuffix(staticCoreDTS, "}\n") +
-	"  export class FatalError<ErrType extends string, ErrData = any> extends RpcError<ErrType, ErrData> {readonly isFatal?: true}\n" +
+	"  export class FatalError<ErrType extends string, ErrData = undefined> extends RpcError<ErrType, ErrData> {readonly isFatal?: true}\n" +
 	"  export class HeadersSubset<Required extends string, Optional extends string = never> {\n" +
 	"    readonly headers: {[K in Required]: string} & {[K in Optional]?: string};\n" +
 	"    constructor(headers: {[K in Required]: string} & {[K in Optional]?: string});\n  }\n}\n"

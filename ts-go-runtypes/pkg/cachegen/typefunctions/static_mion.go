@@ -19,26 +19,25 @@ var mionWireMembers = map[string]struct {
 	"FatalError": {[]string{mionErrorBrand, "type", "publicMessage"}, []string{"id", "statusCode", "errorData"}},
 }
 
-// untypedErrorData reports an error class whose `ErrData` type argument is missing, `any` or `unknown`. A static
-// build reads that errorData as absent (user decision): nothing on the wire, so no untyped word in the output, and
-// a user types the data only when the error carries some. A missing argument and a written `any` are one type, so
-// both read the same.
-func untypedErrorData(node *reflection.RunType, ctx *EmitContext) bool {
+// errorDataAbsent reports an error class whose `ErrData` type argument is `undefined` (the default: the error
+// carries no data) or `any` / `unknown` (the AnyRpcError catch-all, whose data has no type). A static build reads
+// that errorData as absent: nothing on the wire, so no untyped word in the output.
+func errorDataAbsent(node *reflection.RunType, ctx *EmitContext) bool {
 	if len(node.Arguments) < 2 {
 		return true
 	}
 	data := ctx.ResolveRef(node.Arguments[1])
-	return data == nil || data.Kind == reflection.KindAny || data.Kind == reflection.KindUnknown
+	return data == nil || data.Kind == reflection.KindAny || data.Kind == reflection.KindUnknown || data.Kind == reflection.KindUndefined
 }
 
-// staticDropsMember reports the untyped `errorData` of a mion error class in emitMode static: absent on the wire,
+// staticDropsMember reports the absent `errorData` of a mion error class in emitMode static: not on the wire,
 // so no function reads it either.
 func staticDropsMember(parent, member *reflection.RunType, ctx *EmitContext) bool {
 	return ctx.IsStatic() && member.Name == "errorData" && parent.Kind == reflection.KindClass &&
-		ctx.StaticMionClass(parent) && untypedErrorData(parent, ctx)
+		ctx.StaticMionClass(parent) && errorDataAbsent(parent, ctx)
 }
 
-// mionClassMembers lists the wire members of a mion error class, without `errorData` when it is untyped;
+// mionClassMembers lists the wire members of a mion error class, without `errorData` when it is absent;
 // false for a class that travels by all its data members (HeadersSubset).
 func mionClassMembers(node *reflection.RunType, ctx *EmitContext) ([]*reflection.RunType, bool) {
 	names, ok := mionWireMembers[node.ClassRef.Name]
@@ -57,7 +56,7 @@ func mionClassMembers(node *reflection.RunType, ctx *EmitContext) ([]*reflection
 		if member == nil {
 			continue
 		}
-		if name == "errorData" && untypedErrorData(node, ctx) {
+		if name == "errorData" && errorDataAbsent(node, ctx) {
 			continue
 		}
 		members = append(members, member)
