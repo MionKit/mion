@@ -2,6 +2,7 @@
 //
 //   JSON decoders (secjson lane)
 //     SJ-REJECT     an `expect: 'reject'` payload never decodes into a value `validate` accepts.
+//     SJ-ACCEPT     an `expect: 'accept'` payload decodes, with no throw, into a value `validate` accepts.
 //     SJ-PROTO      a returned value has a sane prototype at every object
 //                   position and no inherited enumerable keys; the same for the
 //                   exact-shape clone of a decoded value, and no encoder writes
@@ -19,6 +20,7 @@
 
 export type SecurityOracleId =
   | 'SJ-REJECT'
+  | 'SJ-ACCEPT'
   | 'SJ-PROTO'
   | 'SJ-GLOBAL'
   | 'SJ-TOTAL'
@@ -90,9 +92,12 @@ export interface JsonStepResult {
 }
 
 /** Run every JSON oracle over one attack. **/
+// The attack tree is the clone encoder's wire, so only these decoders read it as their own format.
+const CLONE_WIRE_DECODERS = new Set(['clone', 'mutate']);
+
 export function checkJsonDecode(
   probe: JsonProbe,
-  attack: {id: string; expect: 'reject' | 'any'; text: string},
+  attack: {id: string; expect: 'reject' | 'accept' | 'any'; text: string},
   ctx: Ctx
 ): JsonStepResult {
   const violations: SecurityViolation[] = [];
@@ -113,12 +118,14 @@ export function checkJsonDecode(
   };
 
   for (const [name, decode] of Object.entries(probe.decoders)) {
+    const mustAccept = attack.expect === 'accept' && CLONE_WIRE_DECODERS.has(name);
     let value: unknown;
     try {
       value = timed(name, () => decode(attack.text));
     } catch (err) {
       const key = `${name}:${err instanceof Error ? err.name : 'non-Error'}`;
       throws[key] = (throws[key] ?? 0) + 1;
+      if (mustAccept) push('SJ-ACCEPT', `${name} threw on a payload the type allows: ${errMsg(err)}`);
       continue;
     }
     checkPrototypes(value, name, attack.id, ctx, violations, input);
@@ -131,6 +138,9 @@ export function checkJsonDecode(
       if (typeof accepted !== 'boolean') push('SJ-TOTAL', `validate returned a non-boolean on ${name}'s output`);
     } catch (err) {
       push('SJ-TOTAL', `validate threw on ${name}'s output: ${errMsg(err)}`);
+    }
+    if (accepted === false && mustAccept) {
+      push('SJ-ACCEPT', `${name} decoded a payload the type allows into a value validate refuses: ${renderValue(value)}`);
     }
     if (accepted === true && attack.expect === 'reject') {
       push('SJ-REJECT', `${name} decoded a payload the type rules out into a value validate accepts: ${renderValue(value)}`);
