@@ -89,4 +89,55 @@ describe('rollup build / @mionjs/devtools/runtypes/rollup entry', () => {
     },
     120_000
   );
+
+  register(
+    "buildStart writes a router's execution chains to <genDir>/api/chain.json, as mion compile does",
+    async () => {
+      const FIXTURE_DIR = createMarkerProject('rt-build-rollup-chain-');
+      const OUT_DIR = path.join(FIXTURE_DIR, '.mion');
+      fs.writeFileSync(path.join(FIXTURE_DIR, 'router.d.ts'), CHAIN_ROUTER_DTS);
+      fs.writeFileSync(
+        path.join(FIXTURE_DIR, 'server.ts'),
+        `import {createMionRouter} from '@mionjs/router';
+createMionRouter().initRoutes({hello: {type: 1 as const, handler: (ctx: unknown): string => 'hi'}});
+`
+      );
+      const plugin = runtypesRollup({binary: BIN, cwd: FIXTURE_DIR, tsconfig: 'tsconfig.json', genDir: OUT_DIR}) as any;
+      const ctx = {
+        error(message: string): never {
+          throw new Error(message);
+        },
+        warn(): void {},
+      };
+      try {
+        await callHook(plugin.buildStart, ctx);
+        const chain = JSON.parse(fs.readFileSync(path.join(OUT_DIR, 'api', 'chain.json'), 'utf8'));
+        expect(chain.routers[0].routes.hello.methods).toEqual(['mionDeserializeRequest', 'hello', 'mionSerializeResponse']);
+      } finally {
+        try {
+          await callHook(plugin.buildEnd, ctx);
+        } catch {
+          // best-effort teardown
+        }
+        fs.rmSync(FIXTURE_DIR, {recursive: true, force: true});
+      }
+    },
+    120_000
+  );
 });
+
+/** The few router types the build reads a chain from. */
+const CHAIN_ROUTER_DTS = `declare module '@mionjs/router' {
+  type Handler = (...args: any[]) => any;
+  type ChainApi<R> = {
+    [K in keyof R]: R[K] extends {type: infer T; handler: infer H extends Handler}
+      ? {type: T; handler: H; options: {alwaysRun: false}; onDemand: false; types?: {params: []; return: ReturnType<H>; headers: never; isAsync: false}}
+      : ChainApi<R[K]>;
+  };
+  export interface ChainTypes<R> {readonly routes?: ChainApi<R>; readonly router?: {}; readonly shared?: never}
+  export interface MionRouter {
+    initRoutes<R>(routes: R, buildVersion?: string, chainTypes?: ChainTypes<R>): void;
+  }
+  export function createMionRouter(): MionRouter;
+}
+`;
