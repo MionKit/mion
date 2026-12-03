@@ -208,6 +208,11 @@ func (ctx *EmitContext) IsStatic() bool {
 	return ctx.walker != nil && ctx.walker.Static
 }
 
+// StaticMionClass reports a class node that is one of mion's own data classes, which a static build carries.
+func (ctx *EmitContext) StaticMionClass(node *reflection.RunType) bool {
+	return ctx.IsStatic() && ctx.walker.MionClass != nil && ctx.walker.MionClass(node)
+}
+
 // StaticTypeText spells node's data type for a static annotation.
 func (ctx *EmitContext) StaticTypeText(node *reflection.RunType) string {
 	return ctx.walker.TypeText(node)

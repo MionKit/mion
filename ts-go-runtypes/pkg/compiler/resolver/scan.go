@@ -688,6 +688,25 @@ func (state scanState) calleeName(call, declaration *ast.Node) string {
 	return expression.Text()
 }
 
+// dataOnlyClassHandler reports a registerClassSerializer handler a static build accepts: none, or an object
+// literal with no `serialize` member.
+func dataOnlyClassHandler(call *ast.Node) bool {
+	arguments := call.Arguments()
+	if len(arguments) < 2 {
+		return true
+	}
+	handler := ast.SkipParentheses(arguments[1])
+	if handler.Kind != ast.KindObjectLiteralExpression {
+		return false
+	}
+	for _, member := range handler.AsObjectLiteralExpression().Properties.Nodes {
+		if member.Kind == ast.KindSpreadAssignment || member.Name() == nil || member.Name().Text() == "serialize" {
+			return false
+		}
+	}
+	return true
+}
+
 // stampSiteCall records each pending's call span, callee and slot name, which only a static build reads.
 func (state scanState) stampSiteCall(pendings []pendingCall, call *ast.Node, signature *checker.Signature, parameters []*ast.Symbol, mock bool) []pendingCall {
 	if !state.sess.opts.EmitMode.EmitsStatic() || len(pendings) == 0 {
@@ -708,6 +727,10 @@ func (state scanState) stampSiteCall(pendings []pendingCall, call *ast.Node, sig
 		local = expression.Text()
 	}
 	callee := state.calleeName(call, declaration)
+	if module == marker.DefaultModule && callee == "registerClassSerializer" && dataOnlyClassHandler(call) {
+		// The class travels by its data members, so the registration needs no function.
+		return nil
+	}
 	for i := range pendings {
 		slot := ""
 		if index := pendings[i].paramIndex; index < len(parameters) && parameters[index] != nil {

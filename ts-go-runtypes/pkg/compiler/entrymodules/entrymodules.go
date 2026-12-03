@@ -85,8 +85,6 @@ type Entry struct {
 	Static bool
 	// StaticTypeRefs are the type names a static module's text names (`T_<id>`, `TP_<id>`, `W_<id>`, `WP_<id>`).
 	StaticTypeRefs []string
-	// StaticValueImports are value import lines a static module needs besides its deps (a mion error class).
-	StaticValueImports []string
 	// StaticRefusal is the diagnostic a static build reports when a static module reaches this entry.
 	StaticRefusal *StaticRefusal
 	// Throw is the root code of a KindTypeFn entry rendered as alwaysThrow; nil otherwise.
@@ -107,6 +105,8 @@ type Entry struct {
 	TypeText      string
 	TypeDoc       string
 	FormatImports []string
+	// ParamsTypeText is a route params tuple's fixed form `TP_<id>`, written beside `T_<id>` (emitMode static).
+	ParamsTypeText string
 	// ParseText is a KindWireDecl's parse form, empty when the type has none; TypeText holds its exact wire type.
 	ParseText string
 	// ParseImports are the type ids whose `WP_` a KindWireDecl's ParseText names; TypeImports name their `W_`.
@@ -809,6 +809,9 @@ func renderTypeDecl(entry *Entry) string {
 		body.WriteString("/** " + strings.ReplaceAll(entry.TypeDoc, "*/", "*\\/") + " */\n")
 	}
 	body.WriteString("export type " + selfName + " = " + entry.TypeText + ";\n")
+	if entry.ParamsTypeText != "" {
+		body.WriteString("export type " + constants.TypeParamsRefPrefix + strings.TrimPrefix(selfName, constants.TypeRefPrefix) + " = " + entry.ParamsTypeText + ";\n")
+	}
 	return body.String()
 }
 

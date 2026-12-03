@@ -31,7 +31,7 @@ func (sess *Session) rtRenderOpts(sink *[]diagnostics.Diagnostic, rooted, proven
 	// Fills sample-less pattern annotations BEFORE the collects fan out; single-threaded here, idempotent
 	// and memoized in the engine, so repeat dispatches re-ask nothing.
 	sess.enrichPatternSamples()
-	return typefunctions.RenderOpts{
+	opts := typefunctions.RenderOpts{
 		Store:    sess.rtStore,
 		Lookup:   sess.cache,
 		DiagSink: sink,
@@ -53,7 +53,12 @@ func (sess *Session) rtRenderOpts(sink *[]diagnostics.Diagnostic, rooted, proven
 		TypeText: sess.staticTypeText(),
 		// Read only in emitMode static.
 		TypeModuleWorthy: convert.TypeModuleWorthy,
+		MionClass:        sess.mionClass,
 	}
+	if sess.opts.EmitMode.EmitsStatic() {
+		opts.FixedFormParams = sess.fixedFormParams(sess.Sites())
+	}
+	return opts
 }
 
 // fullRefTable indexes every interned RunType by id: a collect seeds its roots from the (possibly scoped)

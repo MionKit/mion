@@ -88,6 +88,10 @@ type RenderOpts struct {
 	TypeText func(*reflection.RunType) string
 	// TypeModuleWorthy says which nodes a static module names by their own type and wire modules.
 	TypeModuleWorthy func(*reflection.RunType) bool
+	// MionClass says a class node is one of mion's own data classes, declared by `@mionjs/core`. Static only.
+	MionClass func(*reflection.RunType) bool
+	// FixedFormParams are the type ids of route params a static build takes in the fixed form `TP_<id>`.
+	FixedFormParams map[string]bool
 }
 
 // familyOp recovers the operation emitting entries under a cache-module's family Tag; panics on an unknown tag.
@@ -496,8 +500,13 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	if opts.EmitMode.EmitsStatic() {
 		walker.Static = true
 		walker.FnName = StaticBinding(innerName)
-		walker.staticTypes = rootStaticTypes(runType.ID, false)
+		fixedForm := opts.FixedFormParams[runType.ID]
+		walker.staticTypes = rootStaticTypes(runType.ID, fixedForm)
+		if fixedForm {
+			walker.fixedFormRoot = walker.Vλl
+		}
 		walker.TypeText = opts.TypeText
+		walker.MionClass = opts.MionClass
 		if opts.TypeModuleWorthy != nil {
 			walker.wirePrinter = NewWirePrinter(refTable, opts.Facts, opts.TypeModuleWorthy).Static()
 		}

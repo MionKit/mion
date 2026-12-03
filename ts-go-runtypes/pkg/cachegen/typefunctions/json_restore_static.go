@@ -58,9 +58,78 @@ func emitStaticClassRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 	case reflection.SubKindMap, reflection.SubKindSet:
 		return emitStaticIterableRestore(rt, ctx, a)
 	case reflection.SubKindNone:
+		if ctx.StaticMionClass(rt) {
+			return emitStaticMionClassRestore(rt, ctx, a)
+		}
 		ctx.EmitDiagnostic(diagnostics.CodeDataStaticClassInstance, staticPath(a), rt.TypeName)
 	}
 	return RTCode{Code: "", Type: CodeNS}
+}
+
+// staticMionParams are, per mion class, its constructor's params type and the wire members it reads; the
+// first member of each list is required.
+var staticMionParams = map[string]struct {
+	paramsType string
+	members    []string
+}{
+	"TypedError":    {"TypedErrorParams", []string{"type"}},
+	"RpcError":      {"RpcErrorWithPublic", []string{"type", "publicMessage", "id", "statusCode", "errorData"}},
+	"FatalError":    {"RpcErrorWithPublic", []string{"type", "publicMessage", "id", "statusCode", "errorData"}},
+	"HeadersSubset": {"", []string{"headers"}},
+}
+
+// emitStaticMionClassRestore builds a mion class with its constructor, from a typed params object filled with
+// the restored wire members, as the class serializer mion registers for it does.
+func emitStaticMionClassRestore(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
+	params, ok := staticMionParams[rt.ClassRef.Name]
+	if !ok {
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	slots := map[string]compactDeclaredSlot{}
+	for _, slot := range collectCompactDeclaredSlots(rt, ctx) {
+		slots[slot.name] = slot
+	}
+	values := map[string]string{}
+	for _, name := range params.members {
+		slot, found := slots[name]
+		if !found {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		value, ok := staticChild(slot.childRef, a+"."+name, ctx)
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		values[name] = value
+	}
+	var body strings.Builder
+	body.WriteString("if (" + unknownKeysObjectGuard(a) + takeStaticNarrow(a, ctx) + ") {")
+	if params.paramsType == "" {
+		// HeadersSubset: the constructor takes the one member.
+		body.WriteString("return new " + rt.ClassRef.Name + "(" + values[params.members[0]] + ");}")
+		return RTCode{Code: body.String() + " return " + a + " as never", Type: CodeRB}
+	}
+	typeArgs := []string{ctx.StaticTypeText(ctx.ResolveRef(slots["type"].childRef))}
+	if slot, found := slots["errorData"]; found {
+		typeArgs = append(typeArgs, ctx.StaticTypeText(ctx.ResolveRef(slot.childRef)))
+	}
+	pVar := ctx.NextLocalVar("p")
+	required := []string{"type: " + values["type"]}
+	if len(params.members) > 1 {
+		required = append(required, params.members[1]+": "+values[params.members[1]])
+	}
+	body.WriteString("const " + pVar + ": " + params.paramsType + "<" + strings.Join(typeArgs[:min(len(typeArgs), staticParamsArity(params.paramsType))], ", ") + "> = {" + strings.Join(required, ", ") + "};")
+	for _, name := range params.members[min(2, len(params.members)):] {
+		body.WriteString("if (" + a + "." + name + " !== undefined) {" + pVar + "." + name + " = " + values[name] + ";}")
+	}
+	body.WriteString("return new " + rt.ClassRef.Name + "(" + pVar + ");}")
+	return RTCode{Code: body.String() + " return " + a + " as never", Type: CodeRB}
+}
+
+func staticParamsArity(paramsType string) int {
+	if paramsType == "TypedErrorParams" {
+		return 1
+	}
+	return 2
 }
 
 // staticNarrowedChild is staticChild for a union member whose arm test is narrow: the member's own guard repeats it.
@@ -166,6 +235,9 @@ func emitStaticArrayRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 
 // emitStaticTupleRestore builds the tuple slot by slot; an optional or rest slot has no static form (step 4).
 func emitStaticTupleRestore(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
+	if a == ctx.walker.fixedFormRoot {
+		return emitStaticFixedTupleRestore(rt, ctx, a)
+	}
 	var slots []string
 	for index, child := range rt.Children {
 		member := ctx.ResolveRef(child)
@@ -184,6 +256,86 @@ func emitStaticTupleRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 	}
 	out := ctx.NextLocalVar("t")
 	return RTCode{Code: "if (Array.isArray(" + a + ")) {const " + out + ": " + ctx.StaticTypeText(rt) + " = [" + strings.Join(slots, ", ") + "]; return " + out + ";} return " + a + " as never", Type: CodeRB}
+}
+
+// emitStaticFixedTupleRestore reads a route's params from their parse form into the fixed form `TP_<id>`. Every
+// slot is read through one widened array view and narrowed by its own wire test; a missing or `null` optional slot
+// is undefined, and the items after the fixed slots fill the rest slot's array.
+func emitStaticFixedTupleRestore(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
+	view := ctx.NextLocalVar("all")
+	var viewArms, slots, before []string
+	addArm := func(text string) {
+		for _, arm := range viewArms {
+			if arm == text {
+				return
+			}
+		}
+		viewArms = append(viewArms, text)
+	}
+	classes := map[string]string{}
+	refuse := func() RTCode {
+		ctx.EmitDiagnostic(diagnostics.CodeDataStaticTupleLayout, staticPath(a))
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	// read narrows one slot value x to its member's parse form, outside it the value is left for validate (R6).
+	read := func(child *reflection.RunType, x string) (string, bool) {
+		resolved := ctx.ResolveRef(child)
+		if resolved == nil {
+			return "", false
+		}
+		test := staticWireTest(resolved, x)
+		class := staticWireClass(resolved)
+		if test == "" || ((class == "object" || class == "array") && classes[class] != "" && classes[class] != resolved.ID) {
+			return "", false
+		}
+		classes[class] = resolved.ID
+		parse, ok := ctx.StaticWireText(resolved, WireParse)
+		if !ok {
+			return "", false
+		}
+		addArm(parse)
+		value, ok := staticChild(child, x, ctx)
+		if !ok {
+			return "", false
+		}
+		return "(" + test + " ? " + value + " : " + x + " as never)", true
+	}
+	fixed := 0
+	rest := ""
+	for _, child := range rt.Children {
+		member := ctx.ResolveRef(child)
+		if member == nil || member.Child == nil {
+			continue
+		}
+		if isRestTupleMember(member) {
+			iVar := ctx.NextLocalVar("i")
+			item := ctx.NextLocalVar("s")
+			value, ok := read(member.Child, item)
+			if !ok {
+				return refuse()
+			}
+			rest = "for (let " + iVar + " = " + strconv.Itoa(fixed) + "; " + iVar + " < " + view + ".length; " + iVar + "++) {const " + item + " = " +
+				view + "[" + iVar + "]!; %R[" + strconv.Itoa(fixed) + "].push(" + value + ");}"
+			slots = append(slots, "[]")
+			continue
+		}
+		local := ctx.NextLocalVar("s")
+		before = append(before, "const "+local+" = "+view+"["+strconv.Itoa(fixed)+"];")
+		fixed++
+		value, ok := read(member.Child, local)
+		if !ok {
+			return refuse()
+		}
+		if member.Optional {
+			addArm("null")
+			value = "(" + local + " === undefined || " + local + " === null ? undefined : " + value + ")"
+		}
+		slots = append(slots, value)
+	}
+	out := ctx.NextLocalVar("t")
+	return RTCode{Code: "if (Array.isArray(" + a + ")) {const " + view + ": readonly (" + strings.Join(viewArms, " | ") + ")[] = " + a + ";" +
+		strings.Join(before, "") + "const " + out + ": " + ctx.walker.staticTypes.data + " = [" + strings.Join(slots, ", ") + "];" +
+		strings.ReplaceAll(rest, "%R", out) + " return " + out + ";} return " + a + " as never", Type: CodeRB}
 }
 
 // emitStaticIterableRestore builds a Map or Set from its pair or item array.

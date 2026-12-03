@@ -936,8 +936,9 @@ func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v
 	}
 	if isRestTupleMember(rt) {
 		iVar := ctx.NextLocalVar("i")
-		ctx.SetChildAccessor(v + "[" + iVar + "]")
-		ctx.SetChildPathLiteral(iVar)
+		head, item, path := restLoop(rt, ctx, v, iVar)
+		ctx.SetChildAccessor(item)
+		ctx.SetChildPathLiteral(path)
 		childRT := ctx.CompileChild(rt.Child, CodeS)
 		ctx.SetChildAccessor("")
 		ctx.SetChildPathLiteral("")
@@ -948,7 +949,7 @@ func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v
 			return RTCode{Code: "", Type: CodeS}
 		}
 		return RTCode{
-			Code: "for (let " + iVar + " = " + positionStr(rt) + "; " + iVar + " < " + v + ".length; " + iVar + "++) {" + childRT.Code + "}",
+			Code: head + " {" + childRT.Code + "}",
 			Type: CodeS,
 		}
 	}

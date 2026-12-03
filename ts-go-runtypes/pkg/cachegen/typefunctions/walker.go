@@ -230,6 +230,10 @@ type Walker struct {
 	TypeText func(*reflection.RunType) string
 	// wirePrinter spells wire types in emitMode static.
 	wirePrinter *WirePrinter
+	// fixedFormRoot is the root accessor of a route's params taken in the fixed form `TP_<id>`, else empty.
+	fixedFormRoot string
+	// MionClass says a class node is one of mion's own data classes (emitMode static).
+	MionClass func(*reflection.RunType) bool
 	// staticNarrow holds, per accessor, the test a static union arm adds to its member's own guard: a member built
 	// in a context function reads the accessor again, past the narrowing of the arm that called it.
 	staticNarrow map[string]string
