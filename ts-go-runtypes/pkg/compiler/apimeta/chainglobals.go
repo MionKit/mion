@@ -93,10 +93,8 @@ func SameKeys[V any](keys []string, byKey map[string]V) bool {
 	return true
 }
 
-// ModuleOrder is the ES module evaluation order of what a module statically imports, itself last: depth first, in
-// import order, each module once. Only imports the emitted JS keeps count: a type-only import, or one whose bindings
-// are never used as values, evaluates nothing unless `verbatim` (verbatimModuleSyntax) keeps every import as written.
-// A dynamic `import()` is not followed.
+// ModuleOrder is the ES evaluation order of a module's static imports, itself last, each module once.
+// Only imports the emitted JS keeps count, all under `verbatim` (verbatimModuleSyntax); `import()` is not followed.
 func ModuleOrder(typeChecker *checker.Checker, root *ast.SourceFile, verbatim bool) []*ast.SourceFile {
 	var order []*ast.SourceFile
 	seen := map[*ast.SourceFile]bool{}
@@ -228,8 +226,8 @@ type OpaqueImport struct {
 	Specifier  *ast.Node
 }
 
-// OpaqueRouterImports lists the imports, from the given modules, of an opaque module that itself imports
-// `@mionjs/router`: its code may add start or end middlewares the build never sees. mion's own packages add none.
+// OpaqueRouterImports finds opaque modules importing `@mionjs/router`: they may add middlewares the build never sees.
+// mion's own packages add none.
 func OpaqueRouterImports(typeChecker *checker.Checker, order []*ast.SourceFile, verbatim bool) []OpaqueImport {
 	var out []OpaqueImport
 	for _, sourceFile := range order {
@@ -242,7 +240,6 @@ func OpaqueRouterImports(typeChecker *checker.Checker, order []*ast.SourceFile, 
 	return out
 }
 
-// importsRouter: a statement of the module imports or re-exports from `@mionjs/router` or one of its subpaths.
 func importsRouter(sourceFile *ast.SourceFile) bool {
 	for _, statement := range sourceFile.Statements.Nodes {
 		var specifier *ast.Node
@@ -302,12 +299,8 @@ type PlacedGlobals struct {
 	Unproven []*GlobalCall
 }
 
-// PlaceGlobals orders the calls that run before an `initRoutes` call: every call in its module's import closure is
-// proven when it is a top-level statement (in the router module, before the router call) or a statement of the
-// block that calls `initRoutes`, before it. Calls in a module the closure misses cannot be tied to a router.
+// PlaceGlobals orders the replayable calls that run before initCall and lists the rest with their reason.
 // order is the router module's ModuleOrder, closures every router module's, imports the program's kept imports.
-// Calls in two or more imported modules lose their order when a module outside the closure imports one of them
-// (or a module that reaches one) first: the router module then is not where evaluation starts.
 func PlaceGlobals(initCall *ast.Node, initFile *ast.SourceFile, order []*ast.SourceFile, calls []*GlobalCall, closures [][]*ast.SourceFile, imports ModuleImports) PlacedGlobals {
 	moduleIndex := map[*ast.SourceFile]int{}
 	for index, sourceFile := range order {
@@ -392,8 +385,8 @@ func ProgramImports(typeChecker *checker.Checker, sourceFiles []*ast.SourceFile,
 	return imports
 }
 
-// pulledEarly is the first closure module an outside module imports whose imports reach a module holding calls,
-// when the calls sit in two or more modules other than the router module; nil otherwise.
+// pulledEarly: a closure module also imported from outside, reaching a call module, may load before the router module.
+// Checked only when calls sit in two or more modules besides the router module; nil otherwise.
 func pulledEarly(initFile *ast.SourceFile, order []*ast.SourceFile, imports ModuleImports, callFiles []*ast.SourceFile) *ast.SourceFile {
 	callModules := map[*ast.SourceFile]bool{}
 	for _, sourceFile := range callFiles {
@@ -454,7 +447,6 @@ func withProblem(global *GlobalCall, problem string) *GlobalCall {
 	return &copied
 }
 
-// isTopLevelStatement: the call is a whole expression statement of its module.
 func isTopLevelStatement(call *ast.Node) bool {
 	statement := call.Parent
 	return statement != nil && statement.Kind == ast.KindExpressionStatement && statement.Parent != nil && statement.Parent.Kind == ast.KindSourceFile

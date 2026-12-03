@@ -39,8 +39,8 @@ export type ResolvedRawMiddlewareOptions<RO> = WithAddedKeys<RawMiddlewareOption
 /** The options type of a helper called without options: names no key, so every option reads as unset. */
 export type NoOptions = Record<never, never>;
 
-/** `alwaysRun` as written: `false` when unset, the literal when one, `boolean` when widened. An optional key
- *  (`alwaysRun?: boolean`, a computed options value) may be either at runtime, so it reads as widened. */
+/** `alwaysRun` as written: `false` when unset, the literal when one, `boolean` when widened.
+ *  An optional key that may be `true` may also be unset at runtime, so it reads as widened. */
 // prettier-ignore
 export type AlwaysRunOf<RO> =
     'alwaysRun' extends keyof RO

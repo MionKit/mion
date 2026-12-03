@@ -36,8 +36,8 @@ type Method struct {
 	// Sync is the `[params, return]` pair the server's syncId slot names; nil from a router that declares none.
 	Sync    *checker.Type
 	IsAsync bool
-	// MiddlewareIds is the set of public middlewares in the route's chain, in the API type's order, which is not
-	// always execution order (a spread reorders it); nil for a middleware.
+	// MiddlewareIds is the route's public middlewares in API type order; nil for a middleware.
+	// A spread can make that order differ from execution order.
 	MiddlewareIds []string
 	// NeedsParams is true when the client must send something: a required param, or a required header.
 	NeedsParams bool

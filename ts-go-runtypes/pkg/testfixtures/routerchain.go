@@ -1,9 +1,7 @@
 package testfixtures
 
-// RouterChainDTS is an ambient `@mionjs/router` (and the `@mionjs/core` error class it names) for the chain pass
-// tests: `initRoutes` and the two global middleware functions carry the type-only `chainTypes` parameter, and
-// `ChainApi` keeps every member kind with its handler as declared. RouterChainPins pins its spellings to the real
-// packages/rpc-router/src/types/chainApi.ts.
+// RouterChainDTS is an ambient `@mionjs/router` stub for the chain pass tests, carrying the type-only `chainTypes`.
+// RouterChainPins pins its spellings to the real packages/rpc-router/src/types/chainApi.ts.
 const RouterChainDTS = `declare module '@mionjs/core' {
   export class RpcError<T extends string = string> extends Error { type: T }
 }

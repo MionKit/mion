@@ -70,8 +70,7 @@ type ChainCarrier struct {
 	Shared *checker.Type
 }
 
-// RouterCalls returns every call in sourceFile whose resolved signature is the router package's function `name`,
-// whatever the callee looks like: `mion.initRoutes`, a destructured `initRoutes`, a renamed binding.
+// RouterCalls matches by resolved signature, so `mion.initRoutes`, a destructured or a renamed binding all count.
 func RouterCalls(typeChecker *checker.Checker, markerOpts marker.Options, sourceFile *ast.SourceFile, name string) []*ast.Node {
 	if !strings.Contains(sourceFile.Text(), name) {
 		return nil
@@ -120,8 +119,7 @@ func InitRoutesApiType(typeChecker *checker.Checker, call *ast.Node) *checker.Ty
 // ChainTypesParamName names the type-only carrier parameter of `initRoutes` and the two global middleware functions.
 const ChainTypesParamName = "chainTypes"
 
-// ChainParam reads the carrier parameter of a router call: the one named ChainTypesParamName, its type holding
-// `routes` and `router`. The name, not the shape, picks it: a routes object may have groups called routes and router.
+// ChainParam picks the carrier by name, not shape: a routes object may have groups called routes and router.
 func ChainParam(typeChecker *checker.Checker, call *ast.Node) *ChainCarrier {
 	signature := checker.Checker_getResolvedSignature(typeChecker, call, nil, 0)
 	if signature == nil {
@@ -263,7 +261,6 @@ func (walker *chainWalker) visitEntry(entryType *checker.Type, key string, point
 	return ChainEntry{}, "`" + id + "` is neither a route, a middleware nor a group of routes (" + walker.checker().TypeToString(entryType) + ")"
 }
 
-// isHandlerUnion: the entry, or the handler it carries, is a union.
 func (walker *chainWalker) isHandlerUnion(entryType *checker.Type) bool {
 	typeChecker := walker.checker()
 	if typeChecker.GetNonNullableType(entryType).IsUnion() {
@@ -335,7 +332,6 @@ func (walker *chainWalker) rawParam(member *ChainMember, parameters []*ast.Symbo
 	return RawParamClass
 }
 
-// handlerSignature is the first call signature of the member's `handler` type.
 func (walker *chainWalker) handlerSignature(entryType *checker.Type) *checker.Signature {
 	if entryType == nil {
 		return nil
@@ -352,7 +348,7 @@ func (walker *chainWalker) handlerSignature(entryType *checker.Type) *checker.Si
 	return signatures[0]
 }
 
-// isLoose is the `any` / `unknown` flag, inferred or written: what matters is what the type is.
+// isLoose matches `any` / `unknown`, inferred or written.
 func isLoose(tsType *checker.Type) bool {
 	return tsType != nil && checker.Type_flags(tsType)&(checker.TypeFlagsAny|checker.TypeFlagsUnknown) != 0
 }
