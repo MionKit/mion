@@ -608,3 +608,28 @@ func TestStaticEmit_HelperTypedAsItsMember(t *testing.T) {
 	}
 	t.Fatalf("no encoder with a member helper:\n%v", files)
 }
+
+// A helper whose body maps a list binds the callback's item itself: the item never becomes a helper parameter the
+// caller has no binding for.
+func TestStaticEmit_HelperKeepsCallbackItemLocal(t *testing.T) {
+	_, files := staticBuild(t, map[string]string{"nested.ts": "import {createRemoveUnknownKeysFn} from '@mionjs/run-types';\n" +
+		"export interface T {id: number; inner: {x: string; list: {y: number}[]}}\n" +
+		"export const ruk = createRemoveUnknownKeysFn<T>();\n"})
+	helperRE := regexp.MustCompile(`function ctxFn\d+\(([^()]*)\)`)
+	itemParamRE := regexp.MustCompile(`(^|, )e\d+: `)
+	seen := false
+	for _, path := range sortedPaths(files) {
+		if !strings.Contains(path, "C85b_") {
+			continue
+		}
+		for _, helper := range helperRE.FindAllStringSubmatch(files[path], -1) {
+			seen = true
+			if itemParamRE.MatchString(helper[1]) {
+				t.Fatalf("a helper takes a callback item its caller never binds:\n%s", files[path])
+			}
+		}
+	}
+	if !seen {
+		t.Fatalf("no remove-unknown-keys helper:\n%v", files)
+	}
+}

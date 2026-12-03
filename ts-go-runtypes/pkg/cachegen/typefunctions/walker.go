@@ -989,6 +989,9 @@ var variableIndexRead = regexp.MustCompile(`\[[A-Za-z_$][\w$]*\]$`)
 // declaredLocal matches a name the body declares itself, which never becomes a parameter.
 var declaredLocal = regexp.MustCompile(`\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)`)
 
+// functionParams matches the parameter list of a function the body declares, `function(e1, i0)`.
+var functionParams = regexp.MustCompile(`\bfunction\s*[\w$]*\s*\(([^)]*)\)`)
+
 // staticNeedsOwnValue reports a check on an item read by a variable index that reads the item beyond one plain
 // pass-through, so the read needs a narrowed, defined value.
 func staticNeedsOwnValue(code, accessor string) bool {
@@ -1108,6 +1111,12 @@ func (w *Walker) staticValueCtxFn(body string, codeType CodeType) (string, bool)
 	declared := map[string]bool{}
 	for _, match := range declaredLocal.FindAllStringSubmatch(body, -1) {
 		declared[match[1]] = true
+	}
+	// A callback's own parameter, `.map(function(e1){...})`, is bound inside the body.
+	for _, match := range functionParams.FindAllStringSubmatch(body, -1) {
+		for _, param := range strings.Split(match[1], ",") {
+			declared[strings.TrimSpace(strings.SplitN(param, ":", 2)[0])] = true
+		}
 	}
 	params := []string{valueName + ": " + valueType}
 	arg := accessor

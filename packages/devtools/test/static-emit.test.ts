@@ -120,20 +120,28 @@ export interface T {name: FString<{maxLength: 5; trim: true}>; code: FString<{mi
 
 // A static validator takes the typed value only. STRICT_SOURCE is built; strictCheck is written next to its output
 // after the build, never built, as `unknown` passes the public `(v: unknown) => boolean` the source is checked with.
-const STRICT_SOURCE = `import {createValidateFn} from '@mionjs/run-types';
+// The unknown-keys calls pull the key-count pure function and a helper over a mapped list into the scanned tree.
+const STRICT_SOURCE = `import {createValidateFn, createRemoveUnknownKeysFn} from '@mionjs/run-types';
 interface User {name: string}
 declare const sample: User;
 export const sampleOk: boolean = createValidateFn<User>()(sample);
+interface Box {id: number; item: {kind: 'a'; n: number} | {kind: 'b'; s: string}}
+declare const box: Box;
+export const boxOk: boolean = createValidateFn<Box>(undefined, {checkUnionUnknowns: true})(box);
+interface Nested {id: number; inner: {x: string; list: {y: number}[]}}
+declare const nested: Nested;
+export const stripped: Nested = createRemoveUnknownKeysFn<Nested>()(nested);
 `;
 
 /** Calls the validator STRICT_SOURCE was rewritten to with an `unknown` value, which must be a type error. **/
 function strictCheck(builtSource: string): string {
-  const imported = /^import \{(__rt_\w+)\} from '[^']+';$/m.exec(builtSource);
-  if (!imported) throw new Error(`no generated validator imported:\n${builtSource}`);
+  const name = /sampleOk: boolean = (__rt_\w+)\(/.exec(builtSource)?.[1] ?? '';
+  const imported = new RegExp(`import \\{${name}\\} from '[^']+';`).exec(builtSource);
+  if (!name || !imported) throw new Error(`no generated validator imported:\n${builtSource}`);
   return `${imported[0]}
 declare const loose: unknown;
 // @ts-expect-error a static validator refuses a value of type unknown
-export const refused: boolean = ${imported[1]}(loose);
+export const refused: boolean = ${name}(loose);
 `;
 }
 
