@@ -219,14 +219,14 @@ func renderGoStatic(entries []purefunctions.Entry) ([]byte, error) {
 	b.WriteString("// built-in pure-fn sources in packages/run-types/src.\n\n")
 	b.WriteString("package purefnids\n\n")
 	b.WriteString("// StaticBody is a built-in's body with its source types, for emitMode static. Untyped says why Code is empty.\n")
-	b.WriteString("type StaticBody struct {\n\tCode    string\n\tUntyped string\n}\n\n")
+	b.WriteString("type StaticBody struct {\n\tCode    string\n\tType    string\n\tUntyped string\n}\n\n")
 	b.WriteString("var staticBodies = map[string]StaticBody{\n")
 	for _, entry := range entries {
 		name, err := nameOf(entry)
 		if err != nil {
 			return nil, err
 		}
-		fmt.Fprintf(&b, "\t%s: {Code: %s, Untyped: %s},\n", goConstName(name), strconv.Quote(entry.StaticCode), strconv.Quote(entry.StaticUntyped))
+		fmt.Fprintf(&b, "\t%s: {Code: %s, Type: %s, Untyped: %s},\n", goConstName(name), strconv.Quote(entry.StaticCode), strconv.Quote(entry.StaticType), strconv.Quote(entry.StaticUntyped))
 	}
 	b.WriteString("}\n\n")
 	b.WriteString("// Static returns a built-in's static body; false when id names no built-in.\n")

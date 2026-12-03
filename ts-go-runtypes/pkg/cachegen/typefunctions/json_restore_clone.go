@@ -30,6 +30,9 @@ func (RestoreFromJsonCloneEmitter) IsRTInlined(ctx *InlineContext) bool {
 
 // EmitDependencyCall captures the child's return into the accessor so a rebuilt object propagates.
 func (RestoreFromJsonCloneEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+	if ctx.IsStatic() {
+		return ctx.emitDepCall(childID, ctx.Vλl, "")
+	}
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
 }
 
@@ -54,6 +57,9 @@ func (RestoreFromJsonCloneEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitC
 func (RestoreFromJsonCloneEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, codeType CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
+	}
+	if ctx.IsStatic() {
+		return emitStaticRestore(rt, ctx)
 	}
 	v := ctx.Vλl
 	switch rt.Kind {

@@ -229,6 +229,9 @@ type Walker struct {
 	TypeText func(*reflection.RunType) string
 	// wirePrinter spells wire types in emitMode static.
 	wirePrinter *WirePrinter
+	// staticNarrow holds, per accessor, the test a static union arm adds to its member's own guard: a member built
+	// in a context function reads the accessor again, past the narrowing of the arm that called it.
+	staticNarrow map[string]string
 	// staticDecl is the static function Compile rendered.
 	staticDecl string
 	// localTypes types the locals a static context function takes as params, by name.

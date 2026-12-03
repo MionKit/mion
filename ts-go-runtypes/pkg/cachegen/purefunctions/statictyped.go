@@ -28,15 +28,15 @@ func StaticPureFnBinding(id string) string {
 // staticBody is the factory body with its source types kept, for emitMode static: comments go, and each
 // `utl.<lookup>(<id>)` becomes the dependency's imported binding. untyped says why there is none: a static
 // pure function annotates every parameter and result, with primitives, built in types and static entry types only.
-func staticBody(sourceFile *ast.SourceFile, fnNode *ast.Node, wrap bool, utlName string, paramCount int, lowerings []textRange) (body, untyped string) {
+func staticBody(sourceFile *ast.SourceFile, fnNode *ast.Node, wrap bool, utlName string, paramCount int, lowerings []textRange) (body, fnType, untyped string) {
 	if !wrap && paramCount > 1 {
-		return "", "its factory takes parameters"
+		return "", "", "its factory takes parameters"
 	}
 	target := fnNode
 	if !wrap {
 		target = fnNode.Body()
 		if target == nil {
-			return "", "its factory has no body"
+			return "", "", "its factory has no body"
 		}
 	}
 	lowered := map[int]string{}
@@ -56,18 +56,21 @@ func staticBody(sourceFile *ast.SourceFile, fnNode *ast.Node, wrap bool, utlName
 	} else {
 		check.requireAnnotated(fnNode)
 	}
+	if check.reason == "" && check.fnType == "" {
+		check.fail("it returns no function")
+	}
 	if check.reason != "" {
-		return "", check.reason
+		return "", "", check.reason
 	}
 	text := sourceFile.Text()
 	raw := spliceRanges(text[target.Pos():target.End()], ranges, target.Pos())
 	if wrap {
-		return "return " + strings.TrimSpace(raw) + ";", ""
+		return "return " + strings.TrimSpace(raw) + ";", check.fnType, ""
 	}
 	if target.Kind == ast.KindBlock {
-		return trimOuterBraces(raw), ""
+		return trimOuterBraces(raw), check.fnType, ""
 	}
-	return "return " + strings.TrimSpace(raw) + ";", ""
+	return "return " + strings.TrimSpace(raw) + ";", check.fnType, ""
 }
 
 type staticCheck struct {
@@ -76,6 +79,8 @@ type staticCheck struct {
 	lowered    map[int]string
 	allowed    map[string]bool
 	reason     string
+	// fnType is the type of the pure function the factory returns, the module's export annotation.
+	fnType string
 }
 
 func (check *staticCheck) fail(reason string) {
@@ -165,7 +170,12 @@ func (check *staticCheck) checkReturned(body *ast.Node) {
 		switch statement.Kind {
 		case ast.KindReturnStatement:
 			if expr := statement.AsReturnStatement().Expression; expr != nil {
-				check.requireAnnotated(unwrapExpression(expr))
+				fn := unwrapExpression(expr)
+				if fn.Kind != ast.KindFunctionExpression && fn.Kind != ast.KindArrowFunction {
+					check.fail("it returns no function expression")
+					return
+				}
+				check.requireAnnotated(fn)
 			}
 		case ast.KindFunctionDeclaration:
 			check.requireAnnotated(statement)
@@ -188,7 +198,32 @@ func (check *staticCheck) requireAnnotated(fn *ast.Node) {
 	}
 	if fn.Type() == nil {
 		check.fail("its result has no type")
+		return
 	}
+	if check.fnType == "" && fn.Kind != ast.KindFunctionDeclaration {
+		check.fnType = check.signature(fn)
+	}
+}
+
+// signature writes fn's type as a function type: each parameter with its annotation, then the result.
+func (check *staticCheck) signature(fn *ast.Node) string {
+	text := check.sourceFile.Text()
+	span := func(node *ast.Node) string {
+		return text[scanner.GetTokenPosOfNode(node, check.sourceFile, false):node.End()]
+	}
+	params := make([]string, 0, len(fn.Parameters()))
+	for _, param := range fn.Parameters() {
+		decl := param.AsParameterDeclaration()
+		part := span(decl.Name())
+		if decl.DotDotDotToken != nil {
+			part = "..." + part
+		}
+		if decl.QuestionToken != nil || decl.Initializer != nil {
+			part += "?"
+		}
+		params = append(params, part+": "+span(decl.Type))
+	}
+	return "(" + strings.Join(params, ", ") + ") => " + span(fn.Type())
 }
 
 func leftmostName(name *ast.Node) string {
@@ -202,10 +237,10 @@ func leftmostName(name *ast.Node) string {
 // built-in served from its package's artifact takes the generated typed body; an untyped one throws, and a static
 // build reaching it reports purefn-static-untyped.
 func staticEntry(entry Entry) *entrymodules.Entry {
-	code, untyped := entry.StaticCode, entry.StaticUntyped
+	code, fnType, untyped := entry.StaticCode, entry.StaticType, entry.StaticUntyped
 	if code == "" && untyped == "" {
 		if body, ok := purefnids.Static(entry.Key()); ok {
-			code, untyped = body.Code, body.Untyped
+			code, fnType, untyped = body.Code, body.Type, body.Untyped
 		} else {
 			untyped = "its package build ships no typed body"
 		}
@@ -227,6 +262,6 @@ func staticEntry(entry Entry) *entrymodules.Entry {
 		out.SoftDeps = nil
 		return out
 	}
-	out.ArgsText = "export const " + binding + " = (function () {" + code + "})();"
+	out.ArgsText = "export const " + binding + ": " + fnType + " = (function () {" + code + "})();"
 	return out
 }

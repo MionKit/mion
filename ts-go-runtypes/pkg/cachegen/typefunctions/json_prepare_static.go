@@ -1,0 +1,345 @@
+package typefunctions
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+)
+
+// emitStaticPrepare is prepareForJsonClone in emitMode static: it builds the wire value as typed literals (R4).
+// A composite block guards its own data shape, so a context function reading the accessor again stays narrowed.
+func emitStaticPrepare(rt *reflection.RunType, ctx *EmitContext) RTCode {
+	a := ctx.Vλl
+	switch rt.Kind {
+	case reflection.KindVoid, reflection.KindUndefined:
+		return RTCode{Code: "undefined", Type: CodeE}
+	case reflection.KindBigInt:
+		return RTCode{Code: a + ".toString()", Type: CodeE}
+	case reflection.KindLiteral:
+		if literalFlavour(rt) == litBigInt {
+			return RTCode{Code: a + ".toString()", Type: CodeE}
+		}
+		return RTCode{Code: a, Type: CodeE}
+	case reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindNull, reflection.KindEnum,
+		reflection.KindTemplateLiteral, reflection.KindAny, reflection.KindUnknown, reflection.KindObject, reflection.KindIntersection:
+		return RTCode{Code: a, Type: CodeE}
+	case reflection.KindClass:
+		return emitStaticClassPrepare(rt, ctx, a)
+	case reflection.KindObjectLiteral:
+		return emitStaticObjectPrepare(rt, ctx, a)
+	case reflection.KindArray:
+		return emitStaticArrayPrepare(rt, ctx, a)
+	case reflection.KindTuple:
+		return emitStaticTuplePrepare(rt, ctx, a)
+	case reflection.KindUnion:
+		return emitStaticUnionPrepare(rt, ctx, a)
+	}
+	return RTCode{Code: "", Type: CodeNS}
+}
+
+func emitStaticClassPrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
+	if _, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
+		return RTCode{Code: a + ".toJSON()", Type: CodeE}
+	}
+	switch rt.SubKind {
+	case reflection.SubKindDate:
+		return RTCode{Code: a + ".toISOString()", Type: CodeE}
+	case reflection.SubKindUrl:
+		return RTCode{Code: a + ".href", Type: CodeE}
+	case reflection.SubKindMap, reflection.SubKindSet:
+		return emitStaticIterablePrepare(rt, ctx, a)
+	case reflection.SubKindNone:
+		ctx.EmitDiagnostic(diagnostics.CodeDataStaticClassInstance, staticPath(a), rt.TypeName)
+	}
+	return RTCode{Code: "", Type: CodeNS}
+}
+
+// staticWireLocal declares the typed local a composite builds its wire into.
+func staticWireLocal(rt *reflection.RunType, ctx *EmitContext, prefix, init string) (string, string, bool) {
+	wire, ok := ctx.StaticWireText(rt, WireExact)
+	if !ok {
+		return "", "", false
+	}
+	name := ctx.NextLocalVar(prefix)
+	return name, "const " + name + ": " + wire + " = " + init + ";", true
+}
+
+func emitStaticObjectPrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
+	if isCallableValue(rt, ctx) {
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	guard := "typeof " + a + " === 'object' && " + a + " !== null" + takeStaticNarrow(a, ctx)
+	var required, optional []string
+	var rVar string
+	pending := func(name string, safe bool, value string) string {
+		return propertyAccessor("%R", name, safe) + " = " + value + ";"
+	}
+	for _, slot := range collectCompactDeclaredSlots(rt, ctx) {
+		accessor := propertyAccessor(a, slot.name, slot.isSafeName)
+		value, ok := staticChild(slot.childRef, accessor, ctx)
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		key := slot.name
+		if !slot.isSafeName {
+			key = quoteJS(slot.name)
+		}
+		if !slot.optional {
+			required = append(required, key+": "+value)
+			continue
+		}
+		optional = append(optional, "if ("+namedPropertyPresenceTest(slot.name, a, accessor)+") "+pending(slot.name, slot.isSafeName, value))
+	}
+	rVar, decl, ok := staticWireLocal(rt, ctx, "w", "{"+strings.Join(required, ", ")+"}")
+	if !ok {
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	var body strings.Builder
+	body.WriteString("if (" + guard + ") {" + decl)
+	for _, line := range optional {
+		body.WriteString(strings.ReplaceAll(line, "%R", rVar))
+	}
+	signatures := liveIndexSignatures(rt, ctx)
+	if len(signatures) > 1 {
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	if len(signatures) == 1 {
+		keyVar := ctx.NextLocalVar("k")
+		ctx.SetLocalType(keyVar, "string")
+		value, ok := staticChild(signatures[0].Child, a+"["+keyVar+"]!", ctx)
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		body.WriteString("for (const " + keyVar + " in " + a + ") {" + unsafeKeySkip(keyVar) +
+			declaredNameSkipCode(collectSiblingNamedKeys(rt, ctx), keyVar) + rVar + "[" + keyVar + "] = " + value + ";}")
+	}
+	body.WriteString("return " + rVar + ";} return " + a + " as never")
+	return RTCode{Code: body.String(), Type: CodeRB}
+}
+
+func emitStaticArrayPrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
+	if rt.Child == nil {
+		return RTCode{Code: a, Type: CodeE}
+	}
+	indexVar := ctx.NextLocalVar("i")
+	item, ok := staticChild(rt.Child, a+"["+indexVar+"]!", ctx)
+	if !ok {
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	if item == a+"["+indexVar+"]!" {
+		return RTCode{Code: a, Type: CodeE}
+	}
+	out, decl, ok := staticWireLocal(rt, ctx, "p", "[]")
+	if !ok {
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	return RTCode{Code: "if (Array.isArray(" + a + ")) {" + decl + " for (let " + indexVar + " = 0; " + indexVar + " < " + a + ".length; " +
+		indexVar + "++) {" + out + ".push(" + item + ")} return " + out + ";} return " + a + " as never", Type: CodeRB}
+}
+
+func emitStaticTuplePrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
+	var slots []string
+	for index, child := range rt.Children {
+		member := ctx.ResolveRef(child)
+		if member == nil {
+			continue
+		}
+		if member.Optional || member.Kind == reflection.KindRest {
+			ctx.EmitDiagnostic(diagnostics.CodeDataStaticTupleLayout, staticPath(a))
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		value, ok := staticChild(member.Child, a+"["+strconv.Itoa(index)+"]", ctx)
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		slots = append(slots, value)
+	}
+	out, decl, ok := staticWireLocal(rt, ctx, "t", "["+strings.Join(slots, ", ")+"]")
+	if !ok {
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	return RTCode{Code: "if (Array.isArray(" + a + ")) {" + decl + " return " + out + ";} return " + a + " as never", Type: CodeRB}
+}
+
+// emitStaticIterablePrepare writes a Map as its pair array and a Set as its item array.
+func emitStaticIterablePrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
+	isMap := rt.SubKind == reflection.SubKindMap
+	entryVar := ctx.NextLocalVar("e")
+	inners := iterableInnerTypes(rt, ctx)
+	var values []string
+	var texts []string
+	for index, inner := range inners {
+		if inner == nil {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		texts = append(texts, ctx.StaticTypeText(inner))
+		accessor := entryVar
+		if isMap {
+			accessor += "[" + strconv.Itoa(index) + "]"
+		}
+		value, ok := staticChild(inner, accessor, ctx)
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		values = append(values, value)
+	}
+	if isMap {
+		ctx.SetLocalType(entryVar, "["+strings.Join(texts, ", ")+"]")
+	} else if len(texts) == 1 {
+		ctx.SetLocalType(entryVar, texts[0])
+	}
+	identity := true
+	for index, value := range values {
+		accessor := entryVar
+		if isMap {
+			accessor += "[" + strconv.Itoa(index) + "]"
+		}
+		identity = identity && value == accessor
+	}
+	if identity {
+		return RTCode{Code: "Array.from(" + a + ")", Type: CodeE}
+	}
+	item := values[0]
+	if isMap {
+		item = "[" + strings.Join(values, ", ") + "]"
+	}
+	out, decl, ok := staticWireLocal(rt, ctx, "p", "[]")
+	if !ok {
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	ctor := "Set"
+	if isMap {
+		ctor = "Map"
+	}
+	return RTCode{Code: "if (" + a + " instanceof " + ctor + ") {" + decl + " for (const " + entryVar + " of " + a + ") {" + out + ".push(" + item + ")} return " +
+		out + ";} return " + a + " as never", Type: CodeRB}
+}
+
+// staticDataTest narrows a union member's data on x: its JSON class, or its class for a built in instance. An
+// object member also excludes every instance class the union holds.
+func staticDataTest(resolved *reflection.RunType, x string, instanceClasses []string) string {
+	if resolved.Kind == reflection.KindClass {
+		if info, ok := reflection.TemporalInfoBySubKind(resolved.SubKind); ok {
+			return x + " instanceof " + info.Builtin
+		}
+		switch resolved.SubKind {
+		case reflection.SubKindDate:
+			return x + " instanceof Date"
+		case reflection.SubKindUrl:
+			return x + " instanceof URL"
+		case reflection.SubKindMap:
+			return x + " instanceof Map"
+		case reflection.SubKindSet:
+			return x + " instanceof Set"
+		}
+		return ""
+	}
+	switch staticWireClass(resolved) {
+	case "string":
+		if resolved.Kind == reflection.KindBigInt || resolved.Kind == reflection.KindLiteral {
+			return "typeof " + x + " === 'bigint'"
+		}
+		return "typeof " + x + " === 'string'"
+	case "number", "boolean":
+		return "typeof " + x + " === '" + staticWireClass(resolved) + "'"
+	case "null":
+		return x + " === null"
+	case "undefined":
+		return x + " === undefined"
+	case "array":
+		return "Array.isArray(" + x + ")"
+	case "object":
+		test := unknownKeysObjectGuard(x)
+		for _, class := range instanceClasses {
+			test += " && !(" + x + " instanceof " + class + ")"
+		}
+		return test
+	case "literal":
+		if literal, ok := plainLiteralJS(resolved); ok {
+			return x + " === " + literal
+		}
+	}
+	return ""
+}
+
+// staticInstanceClasses lists the built in classes a union's members are instances of.
+func staticInstanceClasses(members []*reflection.RunType) []string {
+	var classes []string
+	for _, member := range members {
+		if member.Kind != reflection.KindClass {
+			continue
+		}
+		test := staticDataTest(member, "", nil)
+		if class, ok := strings.CutPrefix(test, " instanceof "); ok {
+			classes = append(classes, class)
+		}
+	}
+	return classes
+}
+
+// emitStaticUnionPrepare encodes a union per member after the member's own narrowing test; a member is never
+// merged into one record (R3, R4). An enveloped member is written `[index, payload]` into a local typed with the
+// union's wire, so the tuple keeps its literal index.
+func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
+	layout := buildFlatLayout(rt, ctx)
+	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
+		return RTCode{Code: a, Type: CodeE}
+	}
+	if layout.atomicOnlyJsonIdentity() {
+		return RTCode{Code: a, Type: CodeE}
+	}
+	members := make([]*reflection.RunType, 0, len(layout.AtomicMembers)+len(layout.ObjectMembers))
+	for _, member := range layout.AtomicMembers {
+		members = append(members, member.Resolved)
+	}
+	for _, member := range layout.ObjectMembers {
+		members = append(members, member.Resolved)
+	}
+	if !staticArmsDistinct(members[:len(layout.AtomicMembers)+min(1, len(layout.ObjectMembers))]) || (layout.AtomicNeedsTuple && len(layout.ObjectMembers) > 1) {
+		ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	classes := staticInstanceClasses(members)
+	wire, ok := ctx.StaticWireText(rt, WireExact)
+	if !ok {
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	var clauses []string
+	clause := func(index string, ref, resolved *reflection.RunType, narrow string) bool {
+		test := staticDataTest(resolved, a, classes)
+		if test == "" {
+			return false
+		}
+		if narrow != "" {
+			test += " && " + narrow
+		}
+		value, ok := staticNarrowedChild(ref, a, narrow, ctx)
+		if !ok {
+			return false
+		}
+		check := unionMemberValidateCheck(resolved, ctx, a)
+		if !layout.AtomicNeedsTuple {
+			clauses = append(clauses, "if ("+test+" && "+check+") return "+value+";")
+			return true
+		}
+		out := ctx.NextLocalVar("u")
+		clauses = append(clauses, "if ("+test+" && "+check+") {const "+out+": "+wire+" = ["+index+", "+value+"]; return "+out+";}")
+		return true
+	}
+	for _, member := range layout.AtomicMembers {
+		if !clause(strconv.Itoa(member.OriginalIndex), member.Ref, member.Resolved, "") {
+			ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
+			return RTCode{Code: "", Type: CodeNS}
+		}
+	}
+	for index, member := range layout.ObjectMembers {
+		narrow, ok := staticObjectMemberTest(layout, index, a, ctx)
+		if !ok || !clause("-1", member.Ref, member.Resolved, narrow) {
+			ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
+			return RTCode{Code: "", Type: CodeNS}
+		}
+	}
+	return RTCode{Code: strings.Join(clauses, " ") + " throw new Error(" + flatUnionEncodeErrorVar(ctx) + ")", Type: CodeRB}
+}
