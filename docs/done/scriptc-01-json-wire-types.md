@@ -68,11 +68,11 @@ emitted encoders on sample values.
 | tuple, optional slot `[A, B?]` | `[W(A), (W(B) \| null)?]` | `json_prepare_clone.go:592-596`, `:606-609` |
 | tuple, rest `[A, ...B[]]` | `[W(A), ...W(B)[]]` | `json_prepare_clone.go:576-585` |
 | object, interface | `{k: W(v); k2?: W(v2)}`, declared keys only | `json_prepare_clone.go:225-298` |
-| index signature | `{[key: string]: W(V)}` beside the named keys | `json_prepare_clone.go:301-341`, `:624-651` |
+| index signature | `{[key: string]: W(V) \| W(each named value)}` beside the named keys (JSON keys are strings) | `json_prepare_clone.go:301-341`, `:624-651` |
 | class (user class) | same as an object over its data properties | `json_prepare_clone.go:108-110` |
 | `undefined` as array item, tuple slot or union payload | `null` | JSON writes `null`; decoder sets it back, `json_restore.go:61-63` |
 | required property typed `undefined` or `void` | key left out: print `k?: null` | `json_prepare_clone.go:95-96`, `json_restore.go:61-64` |
-| root `undefined` / `void` | value: `null`. The encoder document is `[null]` | `json_composite.go:218-229`, `:250-255` |
+| root `undefined` / `void` | `[null]`, the encoder's root wrap (Found while building) | `json_composite.go:218-229`, `:250-255` |
 | union | see the union rules | `union_flat_layout.go:118` |
 | intersection | never reaches the emitters (the checker resolves it first) | `json_shared.go:11-12`, `:42-43` |
 | formats (`TF.*`) | wire of the base kind, brand gone | the JSON emitters have no format arm |
@@ -299,15 +299,15 @@ func NewWirePrinter(refTable map[string]*reflection.RunType, facts *FactsTable, 
 // ok false = no text in this form; why says which rule and names the member or arm.
 func (p *WirePrinter) Text(node *reflection.RunType, form WireForm) (text string, refs []string, why *NoWire, ok bool)
 type NoWire struct { Reason NoWireReason; Path string } // NoWireNotData, NoWireOverride, NoWireUntyped, NoWireOverlap
-func WireRef(typeID string, form WireForm) string
 ```
 
 - `Text` must work on ANY node, not only module roots. The later static function emit uses it to spell the type
   of each union arm, merged payload and tuple slot.
 - A second exported helper gives that work the merge facts, so it never copies the merge rule:
-  `func (p *WirePrinter) Payload(node) (arms []PayloadArm, merged string)`: for an enveloped union or a sub wrapped
-  key, each arm's index, its own parse text, its layout class (primitive, array, object) and whether its class
-  was merged with another arm.
+  `func (p *WirePrinter) Payload(node) (arms []PayloadArm, merged string, ok bool)` for an enveloped union, and
+  `KeyPayload(union, key)` with the same results for a sub wrapped key. Each arm has its index, its own parse text,
+  its layout class (primitive, array, object, or mixed for a payload holding more than one class) and whether
+  its class was merged with another arm. `ok` is false when the node has no envelope or no parse form.
 - It must read the emitters' own decisions, never copy them:
   - unions: `buildFlatLayout` (`union_flat_layout.go:118`). `AtomicNeedsTuple` picks raw or envelope,
     `AtomicMembers[i].OriginalIndex` is the index, `MergedProps` with `Required`, `Candidates`, `NeedsSubWrap`,
@@ -360,13 +360,14 @@ func WireRef(typeID string, form WireForm) string
   - `WireDeclKey(typeID)` beside `TypeDeclKey` (`:103-105`), `ExportName` arm (`:267-269`).
   - `renderWireDecl` beside `renderTypeDecl` (`:761-777`), called from `renderModule` (`:497-499`). It writes the
     type only imports of both names, the doc line, then the exports. `WP_` is written only when `ParseText` is set.
-- `ts-go-runtypes/pkg/compiler/resolver/typemodules.go`: new `addWireModules(graph, resolve, facts)` next to
-  `addTypeModules` (`:12`).
+- `ts-go-runtypes/pkg/compiler/resolver/typemodules.go`: new `addWireModules(graph, opts)` next to
+  `addTypeModules` (`:12`), on the final graph.
   - Seeds: the root type id of every `KindTypeFn` entry whose family tag is `pj`, `pjs`, `rj`, `rjs`, `jeCL`,
     `jeMU`, `jdCL`, `jdMU` (read with `keyFamily`, `tsmark.go:181`). Not the compact tags.
   - Then close over the `refs` each printed module names, like the queue in `addTypeModules` (`:27-54`).
-  - A type with `NoWireOverride` gets no module. A module whose text would name such a type is not written
-    either, up to the seed. So no written module imports a missing one.
+  - A type with no wire (not data, or a json override) gets no module. Then `dropUnresolvedWireModules` drops,
+    until nothing changes, every module naming a missing one, and leaves out a `WP_` naming a type with no parse
+    form. So no written import is missing.
 - Call it right after `addTypeModules` (`ts-go-runtypes/pkg/compiler/resolver/dispatch.go:136-138`).
 - `ts-go-runtypes/pkg/compiler/batchcompile/tstree.go` writes whatever modules the session returns. Check that the
   `w/` subdirectory is created like `t/` is. No other change expected there.
@@ -536,7 +537,8 @@ New `typefunctions/wire_type_test.go`, on hand built `RunType` graphs like `unio
 - `TestWireType_NeverUnknownFallback`: over every kind and every fixture, the exact text holds `unknown` only
   where the source type has a written `any` or `unknown`, the parse text never holds `unknown`, and neither holds
   `any`.
-- `TestWireType_ParseForm*`: P2 to P5 and each merge step: duplicates dropped, array arms merged (also nested),
+- Parse form rows (`WP` beside `W` in each table test, mostly `TestWireType_Tuples` and `TestWireType_Unions`): P2
+  to P5 and each merge step: duplicates dropped, array arms merged (also nested),
   one object arm kept, two object arms `NoWireOverlap`, a written `any` / `unknown` / `object` `NoWireUntyped`,
   the reason travels up from a child.
 - `TestWireType_ParseFormEveryKindHasARow`: every kind has a parse row: a text, "same as exact", or a reason.
@@ -548,8 +550,11 @@ New `typefunctions/wire_type_test.go`, on hand built `RunType` graphs like `unio
 
 In `ts-go-runtypes/pkg/compiler/entrymodules/typed_test.go`: `TestRenderGrouped_WireModules` (imports, both exports,
 alias when equal, `WP_` left out when there is no parse form, untyped mode ignores them).
-In `ts-go-runtypes/pkg/compiler/resolver/typed_emit_test.go`: seeds only from keyed JSON families, closure over
-references, and the function entries and keys are identical with and without wire modules.
+In `ts-go-runtypes/pkg/compiler/resolver/wire_modules_test.go`, paired `TestWireModules_*`: seeds only from keyed
+JSON families, closure over references, a json override writes nothing, a type that is not data writes nothing,
+and the function entries and keys are identical with and without wire modules. `TestDropUnresolvedWireModules`
+(`wire_modules_internal_test.go`) covers the drop rules. U8 (an envelope must arrive as a 2 item array) is the decoder's,
+covered by `packages/run-types/test/features/unionEnvelopeIndex.test.ts`.
 
 ### d. scriptc in CI
 
@@ -557,8 +562,8 @@ references, and the function entries and keys are identical with and without wir
 - Add ONE opt in test now, `packages/devtools/test/wire-types-scriptc.test.ts`. It runs only when
   `MION_SCRIPTC_BIN` points at a scriptc binary, else it is skipped. The variable is documented where
   `.agents/docs/env-vars.md` says: its registry row in `scripts/lib/env.mjs` and `.env.sample`.
-- Per case with a parse form it builds a small program: `JSON.parse(doc) as WP_<id>` for every real document and
-  every bad document, and `JSON.stringify` of a `W_<id>` value. Shipped without the hand written narrowing read
+- Per case with a parse form it builds a small program: `JSON.parse(doc) as WP_<id>` for every real document of
+  both call shapes (a bad document only fails the type check), and `JSON.stringify` of a `W_<id>` value. Shipped without the hand written narrowing read
   of each arm (that belongs to the static emit work), and never run against a real scriptc binary here.
 - The gate, the same everywhere in the native work: `scriptc coverage --tier static-only --fail-on blockers` exits
   0 AND the report has no `in dynamic tier` line. Then build, run, and compare with the expected lines.
@@ -603,8 +608,8 @@ for precision.
    `suites/format-validation/` and `suites/format-serialization/` for the Number and Bigint formats.
 3. **Fuzz.** The value generator (`genValidValue`, `fuzz/value/shapeValue.ts:62`) and the attack dictionary draw these values for number and
    bigint slots. The dictionary's verdict for a number in a bigint slot changes from accepted to refused
-   (`attackDictionary.ts:563`), and `number.max-safe-plus` (`:145`) gets the real verdict per slot in place of
-   `any`. A count of rounds that drew a large sample must be above zero.
+   (`attackDictionary.ts:563`), and each shared large sample is a `number.large.<i>` attack a plain number slot
+   accepts. A count of rounds that drew a large sample must be above zero.
 
 ## Docs
 
@@ -663,8 +668,8 @@ Unions first:
   primitives, tagged objects. None of them reaches the envelope with mixed arms.
 - Add a `GenOptions` switch `mixedUnions` and a fourth flavour: 2 to 5 members drawn from Date, bigint, `undefined`,
   `null`, `number[]`, `Date[]`, tuple, Map, Set, record, tagged objects with a Date field, objects sharing a key with
-  different types, a class. Keep the members value level disjoint so `genValidValue` and the strong oracles stay
-  sound (same rule as the comment at `typeGen.ts:1335-1337`).
+  different types, a class, a written `unknown`. Unlike the other flavours, members may overlap at the value level
+  (`Date | URL`, two array arms): the lane checks only the typed emit rules, so no value oracle needs them disjoint.
 - The typedemit lane turns `mixedUnions` on. Two rounds of three draw a data type with a mixed union root and the
   mark, starting from each hard case in turn (`MIXED_CASES`, the counted ones first, so the 10 s quick budget
   reaches every count); the third draws the wild space. The mark only models a data preset (`wild` and
@@ -691,6 +696,8 @@ otherwise `TestWireType_IndexesMatchEncoder` is the Go guard.
 - The Go fuzz pass was not added: no Go sweep walks generated graphs, so `TestWireType_IndexesMatchEncoder` is the
   Go guard.
 - The JSONShape all-optional object gap and the mutate encoder leaking a RegExp member as `{}` were fixed here too.
+- A class's static members were listed in map order, so a static member's id changed from build to build. Found
+  by the wire parity test, fixed in `appendStaticMembers` (declaration order), with a paired resolver test.
 
 ## Decided
 
@@ -719,8 +726,8 @@ Each has a recommended answer. The plan above follows the recommendation.
 2. **Two spellings (`W_` exact and `WP_` parse form), or only the parse form?**
    Recommended: both. The exact one is what tests and the stringify side check. The parse form is the only safe
    `JSON.parse` target (first round row 1).
-3. **Root `undefined` / `void`.** The encoder document is `[null]`, the value level wire is `null`.
-   Recommended: `W_<id> = null`. The document wrapper is the router part's job.
+3. **Root `undefined` / `void`.** The encoder document is `[null]`. DECIDED while building: `W_<id> = [null]`,
+   exactly what the encoder writes, so a real document type checks (Found while building).
 4. **Fix `JSONShape<T>` here (F1)?** Recommended: yes, it is the same wire and the tests sit side by side.
 5. **scriptc in CI.** Recommended: the opt in test only (Tests d).
 6. **Two object arms in one envelope** (`UserClass | {a: string} | Date`, a record beside an object, two different
