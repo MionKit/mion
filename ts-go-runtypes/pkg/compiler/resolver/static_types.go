@@ -4,8 +4,10 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/apimeta"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
@@ -87,12 +89,43 @@ func cutDir(key, dir string) (string, bool) {
 	return "", false
 }
 
+// staticDataDiagnostics reports, at each function site, the data its type holds that a static build refuses.
+func (sess *Session) staticDataDiagnostics(sites []protocol.Site, rtOpts typefunctions.RenderOpts) []diagnostics.Diagnostic {
+	var diags []diagnostics.Diagnostic
+	findingsByID := map[string][]typefunctions.StaticDataFinding{}
+	for _, site := range sites {
+		if site.ID == "" || site.FnId == "" {
+			continue
+		}
+		rootParams := site.Call != nil && site.Call.CalleeModule == apimeta.RouterModule && site.Call.Slot == "paramsFns"
+		memoKey := site.ID + strconv.FormatBool(rootParams)
+		findings, known := findingsByID[memoKey]
+		if !known {
+			findings = typefunctions.StaticDataFindings(sess.cache.NodeByID(site.ID), rtOpts.RefTable, rtOpts.Facts, rootParams)
+			findingsByID[memoKey] = findings
+		}
+		if len(findings) == 0 {
+			continue
+		}
+		where := diagnostics.Site{FilePath: site.File}
+		if site.Call != nil {
+			where = sess.staticCallSite(site)
+		}
+		for _, finding := range findings {
+			diags = append(diags, diagnostics.New(finding.Code, where, finding.Args...))
+		}
+	}
+	return diags
+}
+
 // reportStaticRefusals stops a static build on what has no static form there: a refused pure function a type
 // function module reaches, and each demanded entry that was dropped, which other modes stub with an identity.
-func (sess *Session) reportStaticRefusals(graph entrymodules.Graph, sites []protocol.Site, diagSink *[]diagnostics.Diagnostic) {
+func (sess *Session) reportStaticRefusals(graph entrymodules.Graph, sites []protocol.Site, rtOpts typefunctions.RenderOpts) {
+	diagSink := rtOpts.DiagSink
 	if diagSink == nil {
 		return
 	}
+	*diagSink = append(*diagSink, sess.staticDataDiagnostics(sites, rtOpts)...)
 	for _, entry := range graph.StaticRefusals() {
 		*diagSink = append(*diagSink, diagnostics.New(entry.StaticRefusal.Code, diagnostics.Site{}, entry.StaticRefusal.Args...))
 	}

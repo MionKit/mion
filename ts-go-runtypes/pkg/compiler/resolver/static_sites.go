@@ -23,6 +23,9 @@ import (
 // staticSitesFileName is the file a static build lists its empty route slots in, under the output root.
 const staticSitesFileName = "static-sites.json"
 
+// mionCoreModule declares HeadersSubset, whose constructor takes a headers middleware's functions.
+const mionCoreModule = "@mionjs/core"
+
 // staticSiteKind is what a static build does with one marker site.
 type staticSiteKind int
 
@@ -59,7 +62,8 @@ func classifyStaticSite(site protocol.Site, slots int) staticSiteKind {
 		}
 		return staticIdSlot
 	}
-	if call.CalleeModule == apimeta.RouterModule {
+	if call.CalleeModule == apimeta.RouterModule || call.CalleeModule == mionCoreModule {
+		// mion's route helpers and the HeadersSubset a route middleware takes: the static router fills them.
 		return staticRouteSlot
 	}
 	if runTypes && siteFamilyTag(site, site.FnId) == "csr" {

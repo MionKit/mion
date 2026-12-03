@@ -105,6 +105,35 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['property'],
   },
+  'data-static-class-instance': {
+    headline: '`{path}` is the class `{name}`: a static build takes data as interfaces or object types, not class instances.',
+    level: 'error',
+    family: 'runtype',
+    slots: ['path', 'name'],
+  },
+  'data-static-no-wire': {
+    headline: 'This type has no JSON form: a static build writes no JSON function for it, even when its own error is silenced.',
+    level: 'error',
+    family: 'runtype',
+  },
+  'data-static-tuple-layout': {
+    headline: '`{path}` is a tuple with an optional or rest slot: a static build cannot hold it as a value.',
+    level: 'error',
+    family: 'runtype',
+    slots: ['path'],
+  },
+  'data-static-union-overlap': {
+    headline: '`{path}` needs two object shapes in one JSON payload: a static build cannot parse it to one typed layout.',
+    level: 'error',
+    family: 'runtype',
+    slots: ['path'],
+  },
+  'data-static-untyped': {
+    headline: '`{path}` is typed `any`, `unknown`, `object` or `{}`: a static build needs a real type here.',
+    level: 'error',
+    family: 'runtype',
+    slots: ['path'],
+  },
   'drizzle-mixed-types': {
     headline:
       'This file defines a slim Mion schema or model and imports heavy Drizzle types or toDrizzle. A client importing a model from this file also type-checks its toDrizzle and query code in a full check, and bundles drizzle-orm on a value import. Move toDrizzle and heavy Drizzle imports to a separate query or database file.',
@@ -297,11 +326,22 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['type'],
   },
+  'json-prepare-static-class-serializer': {
+    headline: 'This class serializer has a custom `serialize`, or a handler the build cannot read: a static build refuses it.',
+    level: 'error',
+    family: 'runtype',
+  },
   'json-prepare-static-dropped': {
     headline: "Static member `{member}` is silently not encoded: statics aren't part of instance data.",
     level: 'info',
     family: 'runtype',
     slots: ['member'],
+  },
+  'json-prepare-static-strategy': {
+    headline: 'The `{strategy}` JSON encoder changes this value in a way a static build cannot type: use the `clone` strategy.',
+    level: 'error',
+    family: 'runtype',
+    slots: ['strategy'],
   },
   'json-prepare-symbol-key-dropped': {
     headline: "Symbol-keyed property `{property}` is silently not encoded: symbol keys aren't JSON-representable.",
@@ -365,6 +405,12 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     level: 'info',
     family: 'runtype',
     slots: ['member'],
+  },
+  'json-restore-static-strategy': {
+    headline: 'The `{strategy}` JSON decoder changes this value in a way a static build cannot type: use the `clone` strategy.',
+    level: 'error',
+    family: 'runtype',
+    slots: ['strategy'],
   },
   'json-restore-symbol-key-dropped': {
     headline: "Symbol-keyed property `{property}` is silently not decoded: symbol keys aren't JSON-representable.",
@@ -457,6 +503,35 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'marker',
     slots: ['type'],
   },
+  'marker-static-circular-guard': {
+    headline: '`rejectCircularRefs` walks the value without its type: a static build refuses it.',
+    level: 'error',
+    family: 'marker',
+  },
+  'marker-static-entry-missing': {
+    headline: 'The function `{entry}` was not built: a static build has no run time fallback.',
+    level: 'error',
+    family: 'marker',
+    slots: ['entry'],
+  },
+  'marker-static-reflection': {
+    headline: '`getRunType` reads the reflection graph, which needs the run time cache: a static build refuses it.',
+    level: 'error',
+    family: 'marker',
+  },
+  'marker-static-type-not-printable': {
+    headline: 'The type at `{path}` cannot be written as a TypeScript type for the static build.',
+    level: 'error',
+    family: 'marker',
+    slots: ['path'],
+  },
+  'marker-static-wrapper-slot': {
+    headline:
+      '`{callee}` takes generated functions through a marker slot, and a static build fills none: call the `createX` factory directly.',
+    level: 'error',
+    family: 'marker',
+    slots: ['callee'],
+  },
   'marker-temporal-lib-missing': {
     headline:
       "Temporal type `{type}` resolved to `any`: the Temporal lib isn't in your tsconfig `lib`, so the generated validator would accept any value.",
@@ -516,6 +591,11 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     level: 'runtimeError',
     family: 'marker',
     slots: ['entry', 'function'],
+  },
+  'override-static-unsupported': {
+    headline: '`overrideX<T>()` is not supported in a static build: remove the override.',
+    level: 'error',
+    family: 'marker',
   },
   'override-validate-affects-json': {
     headline: 'Overriding `validate` for this type also changes how JSON decoders narrow unions containing it.',
@@ -592,6 +672,12 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     level: 'runtimeError',
     family: 'purefn',
     slots: ['name'],
+  },
+  'purefn-static-untyped': {
+    headline: 'Pure function `{name}` is not fully typed: {reason}.',
+    level: 'error',
+    family: 'purefn',
+    slots: ['name', 'reason'],
   },
   'purefn-uses-await': {
     headline: '`async`/`await` is not allowed inside a pure-fn factory body.',
@@ -893,6 +979,12 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     level: 'info',
     family: 'runtype',
     slots: ['member'],
+  },
+  'unknown-keys-static-strict': {
+    headline: '`checkUnknowns` lists the undeclared keys of `{path}`: a static build cannot read those from a typed object.',
+    level: 'error',
+    family: 'runtype',
+    slots: ['path'],
   },
   'unknown-keys-symbol-key': {
     headline:

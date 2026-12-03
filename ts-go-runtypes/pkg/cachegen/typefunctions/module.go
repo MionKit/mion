@@ -539,6 +539,12 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		walker.rootedProvenance = opts.RootedSites[provenanceKey]
 	}
 	innerFn, shapeNoop, isUnsupported := walker.Compile()
+	if walker.Static && circularSkeleton != nil {
+		// The cycle walker reads the value by a baked path with no type: no static form.
+		walker.EmitDiagnostic(diagnostics.CodeMarkerStaticCircularGuard)
+		argsText := renderStaticThrowEntry(walker, "["+diagnostics.CodeMarkerStaticCircularGuard+"] "+innerName+" has no static form")
+		return entryRender{argsText: argsText, throws: &diskcache.CachedDiagnostic{Code: diagnostics.CodeMarkerStaticCircularGuard}, findings: walker.findings}
+	}
 	if isUnsupported {
 		// Report the alwaysThrow's code at build time too, so the user sees the cause before runtime.
 		diagLeaf := walker.UnsupportedLeaf
@@ -581,7 +587,8 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		predicateCtx := walker.getEmitContext(walker.Vλl)
 		isNoop = predicate.IsNoopType(runType, predicateCtx)
 		walker.putEmitContext(predicateCtx)
-		if isNoop && !shapeNoop {
+		// A static body rebuilds the value as a typed literal, so a live shape over an identity type is expected there.
+		if isNoop && !shapeNoop && !walker.Static {
 			fmt.Fprintf(os.Stderr,
 				"mion: noop-predicate mismatch for %s_%s (%s): IsNoopType claims identity but the compiled body is not — shipping the live body; fix the predicate arm to mirror the emitter\n",
 				settings.Tag, runType.ID, rtTypeName(runType))

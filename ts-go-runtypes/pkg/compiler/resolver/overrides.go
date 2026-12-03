@@ -105,6 +105,15 @@ func (sess *Session) ensureOverrides() {
 	sess.overrideArgSpansByFile = argSpans
 	seed, seedDiags := sess.packageOverrideSeed()
 	sess.overrideDiagnostics = seedDiags
+	if sess.opts.EmitMode.EmitsStatic() {
+		// The user's function is typed with the user's own names, which no generated module imports.
+		for _, raw := range raws {
+			sess.overrideDiagnostics = append(sess.overrideDiagnostics, diagnostics.New(diagnostics.CodeOverrideStaticUnsupported, raw.site))
+		}
+		if len(seed) > 0 {
+			sess.overrideDiagnostics = append(sess.overrideDiagnostics, diagnostics.New(diagnostics.CodeOverrideStaticUnsupported, diagnostics.Site{}))
+		}
+	}
 	if len(raws) == 0 && len(seed) == 0 {
 		return
 	}
