@@ -39,11 +39,13 @@ export interface PrivateMiddlewareDef extends AnyMiddlewareDef {
 
 export type PrivateDef = PrivateMiddlewareDef | AnyRawMiddlewareDef;
 
-/** Mirrors `isPublicExecutable`: any param after the context, optional or rest, makes it public. */
+/** Mirrors `isPublicExecutable`: any param after the context, optional or rest, or any return value (an error too)
+ *  makes it public. Awaited, so an async handler resolving to nothing stays private. */
 // prettier-ignore
 type IsPrivateDef<Definition> =
     Definition extends AnyRawMiddlewareDef ? true
-    : Definition extends PrivateMiddlewareDef ? (HandlerParams<Definition['handler']> extends [] ? true : false)
+    : Definition extends {type: typeof HandlerType.middleware; handler: infer H extends Handler}
+    ? HandlerParams<H> extends [] ? ([HandlerReturn<H>] extends [void | undefined] ? true : false) : false
     : false;
 
 // ####### Remote Methods Metadata #######
