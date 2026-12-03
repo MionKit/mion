@@ -417,6 +417,10 @@ func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 		if !ok {
 			return false
 		}
+		if staticWireClass(resolved) == "undefined" {
+			// The wire spells an absent member `null`, what JSON.stringify writes for it in an array.
+			value = "null"
+		}
 		check := unionMemberValidateCheck(resolved, ctx, a)
 		if !layout.AtomicNeedsTuple {
 			clauses = append(clauses, "if ("+test+" && "+check+") return "+value+";")
