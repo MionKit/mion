@@ -1463,17 +1463,18 @@ function mixedClass(ctx: Ctx): string {
   return name;
 }
 
-// The hard cases each mixed union may start from, then filled up to 2-5 members from the whole pool.
+// The hard cases each mixed union may start from, then filled up to 2-5 members from the whole pool. The first five
+// are the ones the typed emit lane counts, so a short run reaches them first.
 export const MIXED_CASES: readonly (readonly string[])[] = [
+  ['unknown'],
+  ['class', 'tagged-m0'],
+  ['optional'],
+  ['rest'],
   ['strings', 'numbers'],
   ['map', 'set'],
   ['date', 'url'],
-  ['class', 'tagged-m0'],
   ['class', 'record'],
   ['tagged-m0', 'tagged-m1'],
-  ['optional'],
-  ['rest'],
-  ['unknown'],
   [],
 ];
 

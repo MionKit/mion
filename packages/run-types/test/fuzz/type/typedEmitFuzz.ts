@@ -5,8 +5,8 @@
 // module under the strictest consumer tsconfig. TE1 and TE2 run per type.
 //
 // The JSON wire modules (`w/<id>.ts`, `W_<id>` exact and `WP_<id>` parse form) answer to WT1-WT8, see the oracles
-// below. Even rounds draw a data type with a mixed union root and the no-parse-form mark; odd rounds the wild space,
-// both with the mixed union flavour.
+// below. Two rounds of three draw a data type with a mixed union root and the no-parse-form mark; the third the wild
+// space, both with the mixed union flavour.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -97,7 +97,7 @@ const VALUES_PER_TYPE = 5;
 const CREATE_RT_FN_SLOT = 9;
 const WIRE_DIR = 'w/';
 // The marked rounds: data only, so the mark sees every member that reaches the wire. Each starts its root union from
-// the next hard case, so a run of twice MIXED_CASES rounds draws every one.
+// the next hard case, so a short run still draws each case the counts need.
 const markedGen = (mixedCase: number): GenOptions => ({
   ...DATA_GEN_OPTIONS,
   mixedUnions: true,
@@ -271,7 +271,8 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
         violations,
       },
       (round) => {
-        const gen = round.round % 2 === 0 ? markedGen((round.round / 2) % MIXED_CASES.length) : wild;
+        const marked = round.round % 3 !== 2;
+        const gen = marked ? markedGen((round.round - Math.floor(round.round / 3)) % MIXED_CASES.length) : wild;
         return round.run('typed', round.round, (seed) => fuzzOneType(both, typed, seed, gen, runDir, violations, counts));
       }
     );

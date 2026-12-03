@@ -307,10 +307,10 @@ Compiles each generated type twice, once as emitMode `both` and once as typed `.
   tsconfig, in one tsc program per run.
 
 The JSON wire modules (`w/<id>.ts`: `W_<id>` is what the clone and mutate encoders write, `WP_<id>` the typed
-`JSON.parse` target) answer to eight more rules. Even rounds draw a data type whose root is a mixed union
+`JSON.parse` target) answer to eight more rules. Two rounds of three draw a data type whose root is a mixed union
 (`GenOptions.mixedUnions`: Date, URL, bigint, `undefined`, arrays, tuples with optional or rest slots, Map, Set, a
 record, tagged objects, a class, a written `unknown`), starting from each hard case in turn (`MIXED_CASES`), with the
-no-parse-form mark on (`GenOptions.markNoParseForm`). Odd rounds draw the wild space with mixed unions.
+no-parse-form mark on (`GenOptions.markNoParseForm`). The third draws the wild space with mixed unions.
 
 - **WT1 type only**: a `w/` module strips to nothing but its doc comment.
 - **WT2 real documents fit**: the clone and mutate documents of generated values, pasted as literals, type-check as
