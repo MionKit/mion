@@ -20,16 +20,10 @@ import type {
   RawMiddlewareHandler,
 } from './handlers.ts';
 import type {HeadersMiddlewareDef, MiddlewareDef, RawMiddlewareDef, RouteDef} from './definitions.ts';
-import type {
-  PlainHeadersMiddlewareOptions,
-  PlainMiddlewareOptions,
-  PlainRouteOptions,
-  RawMiddlewareOptions,
-  MiddlewareOptions,
-  RouteOptions,
-} from './remoteMethods.ts';
+import type {PlainRouteOptions, RawMiddlewareOptions, MiddlewareOptions, RouteOptions} from './remoteMethods.ts';
 import type {ApiBuildVersion, PublicApi} from './publicMethods.ts';
 import type {ChainTypes} from './chainApi.ts';
+import type {NoOptions} from './resolvedOptions.ts';
 
 // ####### The typed router factory #######
 // `createMionRouter` (or the factory `createMionRouter.withTypes<Types>()` returns) is the ONE way to create the router.
@@ -139,7 +133,7 @@ export type PinnedMutation<RO, M extends boolean | undefined> = M extends boolea
 
 /** `mion.middleware`: declares a middleware whose handler context is typed from the router types. */
 export interface MiddlewareHelper<O extends RouterOptionsInput, T extends object = object> {
-  <H extends Handler<RouterCallContext<T>>, const RO extends object = PlainMiddlewareOptions>(
+  <H extends Handler<RouterCallContext<T>>, const RO extends object = NoOptions>(
     handler: H,
     opts?: CompTimeArgs<RO & NoInfer<MiddlewareOptionsOf<T> & UnknownKeysGuard<RO, keyof MiddlewareOptionsOf<T>>>>,
     paramsFns?: RouteSlots<O, H, RO>[0],
@@ -163,7 +157,7 @@ export interface MiddlewareHelper<O extends RouterOptionsInput, T extends object
  * ```
  */
 export interface HeadersMiddlewareHelper<O extends RouterOptionsInput, T extends object = object> {
-  <H extends HeaderHandler<RouterCallContext<T>>, const RO extends object = PlainHeadersMiddlewareOptions>(
+  <H extends HeaderHandler<RouterCallContext<T>>, const RO extends object = NoOptions>(
     handler: H,
     opts?: CompTimeArgs<RO & NoInfer<MiddlewareOptionsOf<T> & UnknownKeysGuard<RO, keyof MiddlewareOptionsOf<T>>>>,
     headersFns?: HeaderSlots<H>[0],
@@ -179,7 +173,7 @@ export interface HeadersMiddlewareHelper<O extends RouterOptionsInput, T extends
 
 /** `mion.rawMiddleware`: declares a raw middleware (raw request/response access, no typed params, nothing compiled). */
 export interface RawMiddlewareHelper<T extends object = object> {
-  <H extends RawMiddlewareHandler<RouterCallContext<T>>, const RO extends object = RawMiddlewareOptions>(
+  <H extends RawMiddlewareHandler<RouterCallContext<T>>, const RO extends object = NoOptions>(
     handler: H,
     opts?: RO & NoInfer<RawMiddlewareOptionsOf<T> & UnknownKeysGuard<RO, keyof RawMiddlewareOptionsOf<T>>>
   ): RawMiddlewareDef<H, RO>;

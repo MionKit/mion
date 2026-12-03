@@ -36,13 +36,20 @@ export type ResolvedMiddlewareOptions<RO, O> = WithAddedKeys<MiddlewareOptionsVi
 /** A raw middleware's effective options: no parser, nothing inherited from the router. */
 export type ResolvedRawMiddlewareOptions<RO> = WithAddedKeys<RawMiddlewareOptionsView<RO>, RO, keyof RawMiddlewareOptions>;
 
-/** `alwaysRun` as written: `false` when unset, the literal when one, `boolean` when widened. */
+/** The options type of a helper called without options: names no key, so every option reads as unset. */
+export type NoOptions = Record<never, never>;
+
+/** `alwaysRun` as written: `false` when unset, the literal when one, `boolean` when widened. An optional key
+ *  (`alwaysRun?: boolean`, a computed options value) may be either at runtime, so it reads as widened. */
 // prettier-ignore
 export type AlwaysRunOf<RO> =
-    [Named<RO, 'alwaysRun'>] extends [undefined] ? false
-    : [Named<RO, 'alwaysRun'>] extends [true] ? true
-    : [Named<RO, 'alwaysRun'>] extends [false] ? false
-    : boolean;
+    'alwaysRun' extends keyof RO
+    ? Record<never, never> extends Pick<RO, 'alwaysRun' & keyof RO>
+      ? ([RO extends {alwaysRun?: infer V} ? V : never] extends [false | undefined] ? false : boolean)
+      : [Named<RO, 'alwaysRun'>] extends [true] ? true
+      : [Named<RO, 'alwaysRun'>] extends [false] ? false
+      : boolean
+    : false;
 
 // Both views are flat object types, so a method naming no added key gets one literal object.
 type RouteOptionsView<RO, O> = {

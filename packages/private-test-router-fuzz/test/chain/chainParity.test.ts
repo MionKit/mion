@@ -538,6 +538,20 @@ mion.initRoutes({m: {...base, options: {...base.options, alwaysRun: always}}, r:
     )
   );
 
+  register('a raw middleware given a computed options value', () =>
+    unproven(
+      {
+        name: 'computedRawOptions',
+        files: routes(`import type {RawMiddlewareOptions} from '@mionjs/router';
+const mion = createMionRouter();
+const options: RawMiddlewareOptions = {alwaysRun: true};
+mion.initRoutes({m: mion.rawMiddleware((ctx): void => {}, options), r: mion.route((ctx): number => 1)});
+`),
+      },
+      'rpc-chain-option-widened'
+    )
+  );
+
   register('a generic wrapper around initRoutes', () =>
     unproven(
       {
