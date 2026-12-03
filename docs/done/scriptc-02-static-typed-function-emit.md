@@ -163,8 +163,9 @@ Settled with the user (each DECIDED):
   `RpcError`, `FatalError` and their params types default `ErrData` to `undefined`: an error carries data only
   when its type says so, and returning data under `RpcError<'bad'>` is a type error. Core exports
   `AnyRpcError = RpcError<string, unknown>` for slots that take every error (`thrownErrors`, `platformError`,
-  `MayReturnError`). In a static build an `errorData` typed `undefined`, `unknown` or `any` is absent: not on the
-  wire, not read by any function; the catch-all's `T_` names `AnyRpcError`. Typed `ErrData` works as everywhere
+  `MayReturnError`). In a static build an `errorData` typed `undefined` is absent, and so is the catch-all's: not
+  on the wire, not read by any function; the catch-all's `T_` names `AnyRpcError`. Untyped errorData on any other
+  error (`RpcError<'x', unknown>`, `FatalError<string, unknown>`) is refused as untyped. Typed `ErrData` works as everywhere
   else. Known difference: a catch-all error sends its `errorData` from a Node build and none from a static build.
   Reusable pattern: a generic slot left untyped reads as "absent" in typed output, rather than refused.
 - **`Data | RpcError` unions** (user decision): a mion error class beside at most one data object arm is picked by
