@@ -51,5 +51,5 @@ Load-bearing pipeline rules. Read before touching markers, rewrites, caches, val
   the `normalize()` list in `packages/devtools/test/helpers/typedEmit.ts` (`_` renames, `.ts` paths, …).
   Gate: the `typedemit` fuzz lane (TE1 strip parity) + `compile-cli-ts.test.ts`.
 - `emitMode: 'static'`: plain typed functions, no `any` / `unknown` anywhere. A mion error's `errorData` left at
-  its default `any` is absent there (no wire member, no reader); the public default stays `any`. Reuse this
+  its default `any` is absent there (no wire member, no reader; a Node build still sends it); the default stays `any`. Reuse this
   "untyped default = absent" rule for any other library generic slot. Pinned by `TestStaticEmit_UntypedErrorData`.
