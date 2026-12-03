@@ -115,6 +115,33 @@ void mw;
     ]);
   });
 
+  register(
+    'private middlewares the manifest leaves out as the router does: async ones too, never one returning an error',
+    async () => {
+      const row = await expectParity({
+        name: 'privateForms',
+        files: routes(`import type {RpcError} from '@mionjs/core';
+const mion = createMionRouter();
+mion.initRoutes({
+  sync: mion.middleware((ctx): void => {}),
+  lazy: mion.middleware(async (ctx): Promise<void> => {}, {alwaysRun: true}),
+  fails: mion.middleware((ctx): RpcError<'no'> | void => undefined),
+  lazyFails: mion.middleware(async (ctx): Promise<RpcError<'no'> | void> => undefined),
+  data: mion.middleware((ctx): string => 's'),
+  r: mion.route((ctx): number => 1),
+});
+`),
+      });
+      expect(['sync', 'lazy', 'fails', 'lazyFails', 'data'].map((id) => row.members[id].isPublic)).toEqual([
+        false,
+        false,
+        true,
+        true,
+        true,
+      ]);
+    }
+  );
+
   register('a middleware between two routes, a route between two middlewares', async () => {
     await expectParity({
       name: 'between',
@@ -429,6 +456,27 @@ addStartMiddlewares({late: mion.rawMiddleware((ctx): void => {})});
 `,
           'routes.ts': `import {mion} from './mion.ts';
 await import('./late.ts');
+mion.initRoutes({r: mion.route((ctx): number => 1)});
+`,
+        },
+      },
+      'rpc-chain-global-middlewares-unproven'
+    )
+  );
+
+  register('an add call in a module whose import the emitted JS drops (no binding used)', () =>
+    unproven(
+      {
+        name: 'addInDroppedImport',
+        files: {
+          'mion.ts': MION_MODULE,
+          'dropped.ts': `import {addStartMiddlewares} from '@mionjs/router';
+import {mion} from './mion.ts';
+export const unused = 1;
+addStartMiddlewares({never: mion.rawMiddleware((ctx): void => {})});
+`,
+          'routes.ts': `import {mion} from './mion.ts';
+import {unused} from './dropped.ts';
 mion.initRoutes({r: mion.route((ctx): number => 1)});
 `,
         },

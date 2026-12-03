@@ -54,6 +54,7 @@ on:
           - convert
           - convertcli
           - apiids
+          - chainparity
           - apitypes
           - drizzletypes
       seed:
