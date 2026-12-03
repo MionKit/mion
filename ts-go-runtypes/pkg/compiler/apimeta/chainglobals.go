@@ -2,6 +2,7 @@ package apimeta
 
 import (
 	"context"
+	"path"
 	"slices"
 
 	"github.com/microsoft/typescript-go/shim/ast"
@@ -198,8 +199,10 @@ type PlacedGlobals struct {
 // PlaceGlobals orders the calls that run before an `initRoutes` call: every call in its module's import closure is
 // proven when it is a top-level statement (in the router module, before the router call) or a statement of the
 // block that calls `initRoutes`, before it. Calls in a module the closure misses cannot be tied to a router.
-// order is the router module's ModuleOrder, closures every router module's.
-func PlaceGlobals(initCall *ast.Node, initFile *ast.SourceFile, order []*ast.SourceFile, calls []*GlobalCall, closures [][]*ast.SourceFile) PlacedGlobals {
+// order is the router module's ModuleOrder, closures every router module's, imports the program's kept imports.
+// Calls in two or more imported modules lose their order when a module outside the closure imports one of them
+// (or a module that reaches one) first: the router module then is not where evaluation starts.
+func PlaceGlobals(initCall *ast.Node, initFile *ast.SourceFile, order []*ast.SourceFile, calls []*GlobalCall, closures [][]*ast.SourceFile, imports ModuleImports) PlacedGlobals {
 	moduleIndex := map[*ast.SourceFile]int{}
 	for index, sourceFile := range order {
 		moduleIndex[sourceFile] = index
@@ -237,6 +240,22 @@ func PlaceGlobals(initCall *ast.Node, initFile *ast.SourceFile, order []*ast.Sou
 			placedGlobals.Unproven = append(placedGlobals.Unproven, withProblem(global, "it sits inside a function, a branch, a loop or a `try`"))
 		}
 	}
+	callFiles := make([]*ast.SourceFile, 0, len(proven))
+	for _, entry := range proven {
+		callFiles = append(callFiles, entry.call.SourceFile)
+	}
+	if pulled := pulledEarly(initFile, order, imports, callFiles); pulled != nil {
+		reason := "a module outside the router module's imports also imports `" + path.Base(pulled.FileName()) + "`, so the order its calls run in is not known"
+		kept := proven[:0]
+		for _, entry := range proven {
+			if entry.call.SourceFile == initFile {
+				kept = append(kept, entry)
+				continue
+			}
+			placedGlobals.Unproven = append(placedGlobals.Unproven, withProblem(entry.call, reason))
+		}
+		proven = kept
+	}
 	slices.SortStableFunc(proven, func(a, b placed) int {
 		if a.module != b.module {
 			return a.module - b.module
@@ -253,6 +272,63 @@ func PlaceGlobals(initCall *ast.Node, initFile *ast.SourceFile, order []*ast.Sou
 		placedGlobals.Calls = append(placedGlobals.Calls, entry.call)
 	}
 	return placedGlobals
+}
+
+// ModuleImports maps each program module to the program modules its kept imports evaluate, in order.
+type ModuleImports map[*ast.SourceFile][]*ast.SourceFile
+
+// ProgramImports reads the kept imports of every given module.
+func ProgramImports(typeChecker *checker.Checker, sourceFiles []*ast.SourceFile, verbatim bool) ModuleImports {
+	imports := ModuleImports{}
+	for _, sourceFile := range sourceFiles {
+		imports[sourceFile] = staticImports(typeChecker, sourceFile, verbatim)
+	}
+	return imports
+}
+
+// pulledEarly is the first closure module an outside module imports whose imports reach a module holding calls,
+// when the calls sit in two or more modules other than the router module; nil otherwise.
+func pulledEarly(initFile *ast.SourceFile, order []*ast.SourceFile, imports ModuleImports, callFiles []*ast.SourceFile) *ast.SourceFile {
+	callModules := map[*ast.SourceFile]bool{}
+	for _, sourceFile := range callFiles {
+		if sourceFile != initFile {
+			callModules[sourceFile] = true
+		}
+	}
+	if len(callModules) < 2 {
+		return nil
+	}
+	inClosure := map[*ast.SourceFile]bool{}
+	for _, sourceFile := range order {
+		inClosure[sourceFile] = true
+	}
+	for _, module := range order {
+		if module == initFile || !reaches(module, callModules, imports, map[*ast.SourceFile]bool{}) {
+			continue
+		}
+		for importer, imported := range imports {
+			if !inClosure[importer] && slices.Contains(imported, module) {
+				return module
+			}
+		}
+	}
+	return nil
+}
+
+func reaches(module *ast.SourceFile, targets map[*ast.SourceFile]bool, imports ModuleImports, seen map[*ast.SourceFile]bool) bool {
+	if targets[module] {
+		return true
+	}
+	if seen[module] {
+		return false
+	}
+	seen[module] = true
+	for _, imported := range imports[module] {
+		if reaches(imported, targets, imports, seen) {
+			return true
+		}
+	}
+	return false
 }
 
 func inAnyClosure(sourceFile *ast.SourceFile, closures [][]*ast.SourceFile) bool {
