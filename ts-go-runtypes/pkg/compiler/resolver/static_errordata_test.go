@@ -132,9 +132,8 @@ func TestStaticEmit_ErrorDataHoldingUnknown(t *testing.T) {
 	}
 }
 
-// TestStaticEmit_UnknownErrorDataOutsideCatchAll: only the AnyRpcError catch-all may hold untyped errorData. Any other
-// error that writes `unknown` data stops a static build at its errorData, in both call shapes, so no build that
-// succeeds spells `unknown` for it.
+// TestStaticEmit_UnknownErrorDataOutsideCatchAll: only the AnyRpcError catch-all may hold untyped errorData.
+// Any other error's `unknown` data stops a static build at its errorData, in both call shapes.
 func TestStaticEmit_UnknownErrorDataOutsideCatchAll(t *testing.T) {
 	coreDTS := strings.TrimSuffix(staticCoreDTS, "}\n") +
 		"  export class FatalError<ErrType extends string, ErrData = undefined> extends RpcError<ErrType, ErrData> {readonly isFatal?: true}\n}\n"

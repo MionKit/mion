@@ -494,8 +494,7 @@ export function anyShape(gen: GeneratedType, predicate: (shape: TypeShape) => bo
   return found;
 }
 
-/** Why a static build refuses a data type, as the diagnostic code each reason reports. The data walk's codes come
- *  first: an overlap is reported by the encoder, which a refused member stops before it runs. **/
+/** Diagnostic code per refusal. Overlap stays last: the encoder reports it, and a refused member stops it first. **/
 export const STATIC_REFUSAL_CODES = {
   classInstance: 'static-data-class-instance',
   untyped: 'static-data-untyped',

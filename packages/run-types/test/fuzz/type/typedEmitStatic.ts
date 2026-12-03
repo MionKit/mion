@@ -280,8 +280,7 @@ export function staticRoundTripViolation(document: string, fns: Pick<StaticFns, 
   return sameDocument(again, document) ? null : `${document.slice(0, 200)} re-encodes to ${String(again).slice(0, 200)}`;
 }
 
-/** Two JSON documents hold the same data, in any key order: a static encoder writes required keys before optional
- *  ones, the other modes sort them. Anything that is not a JSON string compares as is. **/
+/** Key order is not data: a static encoder writes required keys before optional ones, the other modes sort them. **/
 export function sameDocument(got: unknown, want: unknown): boolean {
   if (got === want) return true;
   if (typeof got !== 'string' || typeof want !== 'string') return false;

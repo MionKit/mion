@@ -1168,9 +1168,8 @@ func (w *Walker) ctxFnParamsFor(accessor string) []string {
 	return params
 }
 
-// identifiersIn extracts an accessor expression's JS identifiers in first-appearance order, skipping property names
-// and quoted text: a tag literal `'t0'` must not read as the local `t0`, which a static helper would then take as a
-// parameter its caller never declares.
+// identifiersIn lists an accessor's JS identifiers in first-appearance order, skipping property names and quoted text.
+// A tag literal `'t0'` read as local `t0` would make a static helper take a parameter its caller never declares.
 func identifiersIn(accessor string) []string {
 	var names []string
 	seen := map[string]bool{}
