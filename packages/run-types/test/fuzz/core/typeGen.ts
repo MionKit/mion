@@ -494,13 +494,14 @@ export function anyShape(gen: GeneratedType, predicate: (shape: TypeShape) => bo
   return found;
 }
 
-/** Why a static build refuses a data type, as the diagnostic code each reason reports. **/
+/** Why a static build refuses a data type, as the diagnostic code each reason reports. The data walk's codes come
+ *  first: an overlap is reported by the encoder, which a refused member stops before it runs. **/
 export const STATIC_REFUSAL_CODES = {
   classInstance: 'data-static-class-instance',
   untyped: 'data-static-untyped',
   tupleLayout: 'data-static-tuple-layout',
-  overlap: 'data-static-union-overlap',
   mixedKeys: 'data-static-mixed-keys',
+  overlap: 'data-static-union-overlap',
 } as const;
 
 export type StaticRefusal = keyof typeof STATIC_REFUSAL_CODES;
@@ -1526,6 +1527,12 @@ function mixedPool(ctx: Ctx) {
     tagged('m1', {kind: 'bigint'}),
     {key: 'class' as const, group: 'class' as const, shape: {kind: 'ref', name: mixedClass(ctx)} as TypeShape},
     {key: 'unknown' as const, group: 'unknown' as const, shape: {kind: 'unknown'} as TypeShape},
+    // Named keys beside an index signature: a static build cannot list the other keys from the type.
+    {
+      key: 'mixed-keys' as const,
+      group: 'mixed-keys' as const,
+      shape: {kind: 'object', props: [prop('id', {kind: 'number'})], index: {kind: 'number'}, indexKey: ['string']} as TypeShape,
+    },
   ];
 }
 
@@ -1540,12 +1547,13 @@ function mixedClass(ctx: Ctx): string {
   return name;
 }
 
-// The hard cases each mixed union may start from, then filled up to 2-5 members from the whole pool. The first five
+// The hard cases each mixed union may start from, then filled up to 2-5 members from the whole pool. The first six
 // are the ones the typed emit lane counts, so a short run reaches them first.
 export const MIXED_CASES: readonly (readonly MixedKey[])[] = [
   ['unknown'],
   ['class', 'tagged-m0'],
   ['optional'],
+  ['mixed-keys'],
   ['rest'],
   ['strings', 'numbers'],
   ['map', 'set'],
@@ -1563,11 +1571,12 @@ function genMixedUnion(ctx: Ctx, mixedCase?: number): TypeShape {
   const start = mixedCase === undefined ? pick(MIXED_CASES) : MIXED_CASES[mixedCase % MIXED_CASES.length];
   const chosen: MixedMember[] = start.map((key) => byKey.get(key)!);
   const target = 2 + int(4);
-  // `unknown` swallows the union, so it is only kept when the seed asked for it.
-  const rest = pool.filter((member) => member.group !== 'unknown' && !chosen.includes(member));
+  // `unknown` swallows the union and a mixed keys object refuses it, so each is only kept when the seed asked for it.
+  const rest = pool.filter((member) => member.group !== 'unknown' && member.group !== 'mixed-keys' && !chosen.includes(member));
   while (chosen.length < target && rest.length) chosen.push(rest.splice(int(rest.length), 1)[0]);
   // A class decl made for a pool that did not keep it would be an orphan the prune drops; nothing else to undo.
-  const groups = chosen.filter((member) => member.group === 'class' || member.group === 'record').length;
+  // An indexed object stays its own arm, like a record; object literals merge into one.
+  const groups = chosen.filter((member) => ['class', 'record', 'mixed-keys'].includes(member.group)).length;
   const objectShapes = groups + (chosen.some((member) => member.group === 'merged') ? 1 : 0);
   const union: TypeShape = {kind: 'union', members: chosen.map((member) => member.shape)};
   if (!ctx.opts.markNoParseForm) return union;

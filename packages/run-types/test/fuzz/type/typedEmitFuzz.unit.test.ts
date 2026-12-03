@@ -204,6 +204,14 @@ describe('typed-emit lane rules', () => {
     it('SE5 fires on a different document, or a throw', () => {
       expect(documentViolation(JSON.stringify, JSON.stringify, [{a: 1}])).toBeNull();
       expect(documentViolation(() => '{"b":1}', JSON.stringify, [{a: 1}])).toMatch(/static document \{"b":1\}/);
+      // Key order is not data: required keys first (static) and sorted keys (the other modes) are the same document.
+      expect(
+        documentViolation(
+          () => '{"z":{"b":1,"a":2},"a":0}',
+          () => '{"a":0,"z":{"a":2,"b":1}}',
+          [{}]
+        )
+      ).toBeNull();
       expect(
         documentViolation(
           () => {

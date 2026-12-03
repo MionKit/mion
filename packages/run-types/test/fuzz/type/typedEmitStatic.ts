@@ -103,7 +103,8 @@ export function documentViolation(
     } catch (err) {
       return `static encoder throws ${(err as Error).message} for ${describe(value)}`;
     }
-    if (got !== want) return `static document ${String(got).slice(0, 200)}, emitMode both ${String(want).slice(0, 200)}`;
+    if (!sameDocument(got, want))
+      return `static document ${String(got).slice(0, 200)}, emitMode both ${String(want).slice(0, 200)}`;
   }
   return null;
 }
@@ -276,7 +277,23 @@ export function staticRoundTripViolation(document: string, fns: Pick<StaticFns, 
   } catch (err) {
     return `static decode then encode throws ${(err as Error).message} for ${document.slice(0, 200)}`;
   }
-  return again === document ? null : `${document.slice(0, 200)} re-encodes to ${String(again).slice(0, 200)}`;
+  return sameDocument(again, document) ? null : `${document.slice(0, 200)} re-encodes to ${String(again).slice(0, 200)}`;
+}
+
+/** Two JSON documents hold the same data, in any key order: a static encoder writes required keys before optional
+ *  ones, the other modes sort them. Anything that is not a JSON string compares as is. **/
+export function sameDocument(got: unknown, want: unknown): boolean {
+  if (got === want) return true;
+  if (typeof got !== 'string' || typeof want !== 'string') return false;
+  const sorted = (_key: string, item: unknown) =>
+    item && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : item;
+  try {
+    return JSON.stringify(JSON.parse(got, sorted)) === JSON.stringify(JSON.parse(want, sorted));
+  } catch {
+    return false;
+  }
 }
 
 /** Imports the root function of each family from the files the round wrote. **/
