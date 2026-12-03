@@ -18,20 +18,23 @@ interface Program {
 }
 
 /** The parse target is always WP_: the exact type is never a `JSON.parse` target (scriptc aborts on its narrowing). **/
-function programFor(id: string, documents: readonly string[]): string {
+// scriptc refuses a value typed with an optional tuple slot (the guard test below): such a W_ gets no value.
+const OPTIONAL_SLOT = /\?[,\]]/;
+
+function programFor(id: string, documents: readonly string[], withExact: boolean): string {
   const lines = [
     `import type {W_${id}, WP_${id}} from '../.mion/types/w/${id}.ts';`,
-    'declare const console: {log(text: string): void};',
     `const documents: string[] = ${JSON.stringify(documents)};`,
     'for (const doc of documents) {',
     `  const parsed = JSON.parse(doc) as WP_${id};`,
     '  console.log(JSON.stringify(parsed));',
     '}',
   ];
-  documents.forEach((doc, i) => {
-    lines.push(`const exact${i}: W_${id} = ${doc};`);
-    lines.push(`console.log(JSON.stringify(exact${i}));`);
-  });
+  if (withExact)
+    documents.forEach((doc, i) => {
+      lines.push(`const exact${i}: W_${id} = ${doc};`);
+      lines.push(`console.log(JSON.stringify(exact${i}));`);
+    });
   return lines.join('\n') + '\n';
 }
 
@@ -91,9 +94,10 @@ function buildPrograms(base: string): Fixture {
     if (readWireModule(typesDir, staticShape.id)?.WP == null) throw new Error(`${wireCase.name}: no parse form`);
     const documents = [...new Set([staticShape, valueShape].flatMap((shape) => [...shape.clone, ...shape.mutate]))];
     const file = `native/${wireCase.name}.ts`;
-    fs.writeFileSync(path.join(project, file), programFor(staticShape.id, documents));
+    const withExact = !OPTIONAL_SLOT.test(wireCase.W);
+    fs.writeFileSync(path.join(project, file), programFor(staticShape.id, documents, withExact));
     ids[wireCase.name] = staticShape.id;
-    programs[wireCase.name] = {file, expected: [...documents, ...documents]};
+    programs[wireCase.name] = {file, expected: withExact ? [...documents, ...documents] : documents};
   }
   return {project, ids, programs};
 }
@@ -114,14 +118,16 @@ register('wire types under scriptc (MION_SCRIPTC_BIN)', () => {
       expect(built.status, built.output).toBe(0);
       const ran = spawnSync(out, [], {encoding: 'utf8'});
       expect(ran.status, ran.stderr).toBe(0);
-      expect(ran.stdout.trim().split('\n')).toEqual(expected);
+      // scriptc writes keys in the type's declared order: compare the values, not the key order.
+      const parse = (line: string): unknown => JSON.parse(line);
+      expect(ran.stdout.trim().split('\n').map(parse)).toEqual(expected.map(parse));
     });
   }
 
   it('string[] | number[] | Date: an empty array parses under either array index', () => {
     const {project, ids} = build();
     const file = 'native/empty_arrays.ts';
-    fs.writeFileSync(path.join(project, file), programFor(ids.union_array_arms, ['[0,[]]', '[1,[]]']));
+    fs.writeFileSync(path.join(project, file), programFor(ids.union_array_arms, ['[0,[]]', '[1,[]]'], true));
     const coverage = gate(file, project);
     expect(coverage.status, coverage.output).toBe(0);
     expect(coverage.dynamic, coverage.output).toBe(false);
@@ -131,10 +137,7 @@ register('wire types under scriptc (MION_SCRIPTC_BIN)', () => {
   it('a value holding a tuple with an optional slot is a blocker', () => {
     const {project} = build();
     const file = 'native/optional_slot_value.ts';
-    fs.writeFileSync(
-      path.join(project, file),
-      'declare const console: {log(text: string): void};\nconst pair: [number, string?] = [1];\nconsole.log(JSON.stringify(pair));\n'
-    );
+    fs.writeFileSync(path.join(project, file), 'const pair: [number, string?] = [1];\nconsole.log(JSON.stringify(pair));\n');
     expect(gate(file, project).status).not.toBe(0);
   });
 });
