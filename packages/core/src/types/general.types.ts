@@ -61,7 +61,7 @@ export interface TypedErrorParams<ErrType extends StrNumber> {
 }
 
 /** Any error triggered by middlewares or routes must follow this interface, returned errors in the body also follows this interface */
-export interface RpcErrorParams<ErrType extends StrNumber, ErrData = any> {
+export interface RpcErrorParams<ErrType extends StrNumber, ErrData = undefined> {
   /** Error type, can be used as discriminator in union types switch, etc*/
   type: ErrType;
   id?: number | string;
@@ -77,16 +77,16 @@ export interface RpcErrorParams<ErrType extends StrNumber, ErrData = any> {
   statusCode?: number;
 }
 
-export interface RpcErrorWithPublic<ErrType extends StrNumber, ErrData = any> extends RpcErrorParams<ErrType, ErrData> {
+export interface RpcErrorWithPublic<ErrType extends StrNumber, ErrData = undefined> extends RpcErrorParams<ErrType, ErrData> {
   publicMessage: string;
 }
 
-export interface RpcErrorWithPrivate<ErrType extends StrNumber, ErrData = any> extends RpcErrorParams<ErrType, ErrData> {
+export interface RpcErrorWithPrivate<ErrType extends StrNumber, ErrData = undefined> extends RpcErrorParams<ErrType, ErrData> {
   message: string;
 }
 
 /** Error data returned to the clients  */
-export interface PublicRpcError<ErrType extends StrNumber, ErrData = any> extends Omit<
+export interface PublicRpcError<ErrType extends StrNumber, ErrData = undefined> extends Omit<
   RpcErrorParams<ErrType, ErrData>,
   'message' | 'originalError'
 > {
@@ -97,7 +97,7 @@ export interface PublicRpcError<ErrType extends StrNumber, ErrData = any> extend
   publicMessage: string;
 }
 
-export type AnyErrorParams<ErrType extends StrNumber, ErrData = any> =
+export type AnyErrorParams<ErrType extends StrNumber, ErrData = undefined> =
   | RpcErrorWithPublic<ErrType, ErrData>
   | RpcErrorWithPrivate<ErrType, ErrData>;
 

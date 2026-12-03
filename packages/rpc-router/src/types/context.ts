@@ -6,8 +6,8 @@
  * ######## */
 
 import type {AnyObject, SerializerCode} from '@mionjs/core';
-import type {RpcError} from '@mionjs/core';
 import type {MethodsExecutionChain} from './remoteMethods.ts';
+import type {AnyRpcError} from '@mionjs/core';
 
 // ####### Call Context #######
 
@@ -61,7 +61,7 @@ export interface MionRequest {
   /** The parsed request body */
   readonly body: Readonly<AnyObject>;
   /** Errors outside the route's return type (validation, serialization, thrown), sent in `@thrownErrors` */
-  readonly thrownErrors?: Readonly<Record<string, RpcError<string>>>;
+  readonly thrownErrors?: Readonly<Record<string, AnyRpcError>>;
 }
 
 /** Router's own response object, do not confuse with the underlying raw response */
@@ -77,7 +77,7 @@ export interface MionResponse {
   /** true once the chain stopped: an error (`hasErrors`) or `endChain`. Later members run only if `alwaysRun`. */
   readonly stopped: boolean;
   /** The error that ended the chain (thrown or a returned FatalError), first one wins. An `alwaysRun` logger reads it here. */
-  readonly fatalError?: RpcError<string>;
+  readonly fatalError?: AnyRpcError;
 }
 // end-call-context-type
 
@@ -109,5 +109,5 @@ export type SharedDataFactory<SharedData extends Record<string, any>> = () => Sh
 
 /** Response body, a record containing the result of each handler or an error. */
 export interface ResponseBody extends Record<string, any> {
-  '@thrownErrors'?: Record<string, RpcError<string>>;
+  '@thrownErrors'?: Record<string, AnyRpcError>;
 }

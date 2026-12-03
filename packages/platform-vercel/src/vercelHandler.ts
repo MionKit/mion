@@ -24,8 +24,7 @@ import type {FetchResponseHeaders} from '@mionjs/router';
 import {DEFAULT_VERCEL_OPTIONS} from './constants.ts';
 import type {VercelHandlerOptions} from './types.ts';
 import {SerializerModes} from '@mionjs/core';
-import type {SerializerCode} from '@mionjs/core';
-import {RpcError} from '@mionjs/core';
+import type {AnyRpcError, SerializerCode} from '@mionjs/core';
 
 // ############# PRIVATE STATE #############
 
@@ -109,7 +108,7 @@ export function createVercelHandler(options?: Partial<VercelHandlerOptions>) {
   };
 }
 
-function fatalFail(err: RpcError<string>, responseHeaders: FetchResponseHeaders): Response {
+function fatalFail(err: AnyRpcError, responseHeaders: FetchResponseHeaders): Response {
   const routeResponse = getRouterFatalErrorResponse(err, responseHeaders);
   return replyFetch(routeResponse, responseHeaders);
 }

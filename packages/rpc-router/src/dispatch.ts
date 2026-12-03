@@ -15,6 +15,7 @@ import {RpcError, FatalError, HandlerType, ValidationError, isNativeError} from 
 import {UNSAFE_PROPERTY_NAME_MESSAGE} from '@mionjs/run-types';
 import {markResponseFailed, recordUndeclaredError} from './lib/dispatchError.ts';
 import {createCallContext, createContextFromChain, getRequestBodyType} from './callContext.ts';
+import type {AnyRpcError} from '@mionjs/core';
 
 // Profiled and discarded: promisify(setImmediate) (worse or no gain), queueMicrotask instead of
 // setImmediate (definitely worse), callbacks instead of promises (slower, less memory in some scenarios).
@@ -77,7 +78,7 @@ export function dispatchPlatformError<Req, Resp>(
   path: string,
   urlQuery: string | undefined,
   method: HttpMethod,
-  platformError: RpcError<string>,
+  platformError: AnyRpcError,
   reqHeaders: MionHeaders,
   respHeaders: MionHeaders,
   rawRequest: Req,

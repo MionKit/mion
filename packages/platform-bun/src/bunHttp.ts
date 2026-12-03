@@ -28,6 +28,7 @@ import type {BunHttpOptions} from './types.ts';
 import {getENV, SerializerModes} from '@mionjs/core';
 import {RpcError, FatalError} from '@mionjs/core';
 import {Server} from 'bun';
+import type {AnyRpcError} from '@mionjs/core';
 
 // ############# PRIVATE STATE #############
 
@@ -198,7 +199,7 @@ export async function startBunServer(options?: Partial<BunHttpOptions>): Promise
 }
 
 // only called when there is an http error or weird unhandled route errors
-function fatalFail(err: RpcError<string>, responseHeaders: FetchResponseHeaders): Response {
+function fatalFail(err: AnyRpcError, responseHeaders: FetchResponseHeaders): Response {
   const routeResponse = getRouterFatalErrorResponse(err, responseHeaders);
   return replyFetch(routeResponse, responseHeaders);
 }

@@ -11,7 +11,7 @@ import {dispatchRoute} from '../../src/dispatch.ts';
 import {headersFromRecord} from '../../src/lib/headers.ts';
 import {registerBatches} from '../../src/batches.ts';
 import {mionSyncRoutes} from '../../middlewares.ts';
-import {MION_BATCH_PATH, RpcError} from '@mionjs/core';
+import {MION_BATCH_PATH, type AnyRpcError} from '@mionjs/core';
 import type {SerializableMethodsData} from '@mionjs/core';
 import type {RouteSyncErrorData, SyncRoutesHandler} from '@mionjs/core/middlewares';
 
@@ -24,9 +24,9 @@ function dispatch(path: string, body: unknown, urlQuery?: string) {
 }
 
 /** `RouteSyncError | void` is still a union to the encoder, so the answer is an `[index, value]` envelope. */
-function syncSlot(response: Awaited<ReturnType<typeof dispatch>>): RpcError<string> | undefined {
+function syncSlot(response: Awaited<ReturnType<typeof dispatch>>): AnyRpcError | undefined {
   const slot = response.body[SYNC] as unknown;
-  return (Array.isArray(slot) ? slot[1] : slot) as RpcError<string> | undefined;
+  return (Array.isArray(slot) ? slot[1] : slot) as AnyRpcError | undefined;
 }
 let calls: string[];
 

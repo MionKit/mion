@@ -24,8 +24,7 @@ import type {FetchResponseHeaders} from '@mionjs/router';
 import {DEFAULT_CLOUDFLARE_OPTIONS} from './constants.ts';
 import type {CloudflareHandlerOptions, CloudflareExecutionContext, CloudflarePlatformContext} from './types.ts';
 import {SerializerModes} from '@mionjs/core';
-import type {SerializerCode} from '@mionjs/core';
-import {RpcError} from '@mionjs/core';
+import type {AnyRpcError, SerializerCode} from '@mionjs/core';
 
 // ############# PRIVATE STATE #############
 
@@ -108,7 +107,7 @@ export function createCloudflareHandler<Env = unknown>(options?: Partial<Cloudfl
   };
 }
 
-function fatalFail(err: RpcError<string>, responseHeaders: FetchResponseHeaders): Response {
+function fatalFail(err: AnyRpcError, responseHeaders: FetchResponseHeaders): Response {
   const routeResponse = getRouterFatalErrorResponse(err, responseHeaders);
   return replyFetch(routeResponse, responseHeaders);
 }

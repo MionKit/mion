@@ -16,6 +16,7 @@ import {
 } from '@mionjs/core';
 import type {InjectedApiMetadata} from '../types.ts';
 import {isBundledMethod, resetBundledMethods, setBundledMethod} from './methods.ts';
+import type {AnyRpcError} from '@mionjs/core';
 
 // With bundled routes the build injects, at each dispatch point, the route and its middlewares with the server's
 // compiled functions. Registering one runs the router's initRoutes reflection, so it looks exactly like a fetched one.
@@ -35,7 +36,7 @@ export interface BundledApiPayload {
 }
 
 /** A payload the build did not write, held until a call can report it once. */
-let pendingPayloadError: RpcError<string> | undefined;
+let pendingPayloadError: AnyRpcError | undefined;
 
 /** Registers a bundled payload, once per method id; a dispatch point passes the same module on every call.
  *  The guard runs despite the declared type because a `<genDir>/api/` tree from another @mionjs/devtools
@@ -57,7 +58,7 @@ export function registerBundledApi(payload: InjectedApiMetadata): void {
 }
 
 /** Takes the last rejected payload, if any, so a call can report it once. */
-export function takeBundledApiError(): RpcError<string> | undefined {
+export function takeBundledApiError(): AnyRpcError | undefined {
   const error = pendingPayloadError;
   pendingPayloadError = undefined;
   return error;

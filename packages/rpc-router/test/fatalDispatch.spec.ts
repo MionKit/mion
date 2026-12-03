@@ -24,7 +24,7 @@ import {createMionRouter, resetRouter} from '../src/router.ts';
 import {dispatchRoute} from '../src/dispatch.ts';
 import type {CallContext, MionHeaders} from '../src/types/context.ts';
 import type {Routes} from '../src/types/general.ts';
-import {HeadersSubset, RpcError, FatalError, MION_ROUTES, StatusCodes, isFatalError} from '@mionjs/core';
+import {HeadersSubset, RpcError, FatalError, MION_ROUTES, StatusCodes, isFatalError, type AnyRpcError} from '@mionjs/core';
 import {headersFromRecord} from '../src/lib/headers.ts';
 import {getRouterFatalErrorResponse} from '../src/lib/dispatchError.ts';
 
@@ -33,7 +33,7 @@ const mion = createMionRouter();
 type RawRequest = {headers: MionHeaders; body: string};
 
 /** a union return travels as its `[index, value]` envelope once serialized */
-const unwrap = (value: unknown): RpcError<string> => (Array.isArray(value) ? value[1] : value) as RpcError<string>;
+const unwrap = (value: unknown): AnyRpcError => (Array.isArray(value) ? value[1] : value) as AnyRpcError;
 const unwrapValue = (value: unknown): unknown => (Array.isArray(value) ? value[1] : value);
 
 describe('fatal dispatch', () => {
@@ -46,7 +46,7 @@ describe('fatal dispatch', () => {
   });
 
   const ran: string[] = [];
-  let seenFatal: RpcError<string> | undefined;
+  let seenFatal: AnyRpcError | undefined;
 
   const request = (body: Record<string, any[]>, headers: Record<string, string> = {}): RawRequest => ({
     headers: headersFromRecord(headers),
@@ -215,7 +215,7 @@ describe('fatal dispatch', () => {
       expect(response.headers.get('x-rpc-error')).toBe('thrown-error');
       expect(response.body.first).toBeUndefined();
       expect(response.body.target).toBeUndefined();
-      const thrown = response.body[MION_ROUTES.thrownErrors] as Record<string, RpcError<string>>;
+      const thrown = response.body[MION_ROUTES.thrownErrors] as Record<string, AnyRpcError>;
       expect(thrown.first.type).toBe('thrown-error');
       // the halting brand is non-enumerable and never travels, so it lives on the error the router
       // kept (`response.fatalError`), not on the wire shape the serialized body holds
@@ -241,7 +241,7 @@ describe('fatal dispatch', () => {
       const response = await dispatch('/target', request({first: ['fatal'], target: ['ok']}));
       expect(response.fatalError?.type).toBe('not-authorized');
       expect(response.headers.get('x-rpc-error')).toBe('not-authorized');
-      const thrown = response.body[MION_ROUTES.thrownErrors] as Record<string, RpcError<string>>;
+      const thrown = response.body[MION_ROUTES.thrownErrors] as Record<string, AnyRpcError>;
       expect(thrown.failingAlways.type).toBe('unknown-error');
       expect(response.fatalError instanceof FatalError).toBe(true);
     });
@@ -265,7 +265,7 @@ describe('fatal dispatch', () => {
       expect(response.hasErrors).toBe(true);
       expect(response.body.broken).toBeUndefined(); // never served as data
       expect(response.body.target).toBeUndefined();
-      const thrown = response.body[MION_ROUTES.thrownErrors] as Record<string, RpcError<string>>;
+      const thrown = response.body[MION_ROUTES.thrownErrors] as Record<string, AnyRpcError>;
       expect(thrown.broken).toBeDefined();
       expect(isFatalError(response.fatalError)).toBe(true);
       expect(response.fatalError?.type).toBe(thrown.broken.type);
@@ -276,7 +276,7 @@ describe('fatal dispatch', () => {
     it('cannot declare a return type, so a returned error halts as an undeclared one', async () => {
       resetRouter();
       mion.initRoutes({
-        raw: mion.rawMiddleware((): RpcError<string> => new RpcError({publicMessage: 'raw', type: 'raw-error'})),
+        raw: mion.rawMiddleware((): AnyRpcError => new RpcError({publicMessage: 'raw', type: 'raw-error'})),
         target: routes.target,
         always: routes.always,
       });
@@ -284,7 +284,7 @@ describe('fatal dispatch', () => {
       expect(ran).toEqual(['always']);
       expect(response.hasErrors).toBe(true);
       expect(response.body.raw).toBeUndefined();
-      const thrown = response.body[MION_ROUTES.thrownErrors] as Record<string, RpcError<string>>;
+      const thrown = response.body[MION_ROUTES.thrownErrors] as Record<string, AnyRpcError>;
       expect(thrown.raw.type).toBe('raw-error');
       expect(isFatalError(response.fatalError)).toBe(true);
       expect(response.fatalError?.type).toBe('raw-error');

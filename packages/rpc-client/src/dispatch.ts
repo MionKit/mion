@@ -31,6 +31,7 @@ import {MAX_GET_URL_LENGTH, CLIENT_REQUEST_ERROR_ID} from './constants.ts';
 import {extractRequestHeaders, headersToRecord, reconstructHeadersSubsetFromResponse} from './lib/headers.ts';
 import {addThrownError, deleteResponseValue, getResponseValue, hasResponseValue, setResponseValue} from './lib/clientResponse.ts';
 import {takeBundledApiError} from '#bundled-api';
+import type {AnyRpcError} from '@mionjs/core';
 
 /** One call's retry state: it belongs to the dispatch, never to the context onRequest hooks see */
 interface DispatchState {
@@ -249,12 +250,12 @@ function handlePlatformError(context: ClientCallContext, deserialized: ResponseB
   if (!(MION_ROUTES.platformError in deserialized)) return false;
   const platformError = deserialized[MION_ROUTES.platformError];
   Object.values(context.subRequestList).forEach((methodMeta) => (methodMeta.isResolved = true));
-  setThrownError(context, CLIENT_REQUEST_ERROR_ID, platformError as RpcError<string>, errors);
+  setThrownError(context, CLIENT_REQUEST_ERROR_ID, platformError as AnyRpcError, errors);
   return true;
 }
 
 /** An untyped error: only `@thrownErrors`, never a typed slot or a listener */
-function setThrownError(context: ClientCallContext, id: string, error: RpcError<string>, errors: RequestErrors): void {
+function setThrownError(context: ClientCallContext, id: string, error: AnyRpcError, errors: RequestErrors): void {
   errors.set(id, error);
   context.thrownErrorIds.add(id);
   addThrownError(context.response, error);
@@ -457,7 +458,7 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
 }
 
 /** The result lands in @thrownErrors */
-function requestHandlerError(id: string, error: unknown): RpcError<string> {
+function requestHandlerError(id: string, error: unknown): AnyRpcError {
   if (isRpcError(error)) return error;
   const message = error instanceof Error ? error.message : String(error);
   return new RpcError({
@@ -650,7 +651,7 @@ function resetAttempt(state: DispatchState): void {
 }
 
 /** The result lands in @thrownErrors */
-function middlewareHandlerError(handlerName: 'onResponse' | 'onError', id: string, error: unknown): RpcError<string> {
+function middlewareHandlerError(handlerName: 'onResponse' | 'onError', id: string, error: unknown): AnyRpcError {
   if (isRpcError(error)) return error;
   const message = error instanceof Error ? error.message : String(error);
   return new RpcError({
@@ -666,7 +667,7 @@ function buildResult(
   errors: RequestErrors | undefined
 ): BatchResult<RouteSubRequest<any>[]> | Result<any, any> {
   const {route: routeSubRequest, batchSubRequests, thrownErrorIds, response} = state.context;
-  const declaredErrorFor = (id: string): RpcError<string> | undefined => {
+  const declaredErrorFor = (id: string): AnyRpcError | undefined => {
     const error = errors?.get(id);
     return error && !thrownErrorIds.has(id) ? error : undefined;
   };
