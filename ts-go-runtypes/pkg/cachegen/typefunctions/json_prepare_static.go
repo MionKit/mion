@@ -51,6 +51,10 @@ func emitStaticClassPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 	case reflection.SubKindMap, reflection.SubKindSet:
 		return emitStaticIterablePrepare(rt, ctx, a)
 	case reflection.SubKindNone:
+		if ctx.StaticMionClass(rt) {
+			// A mion class travels by its data members: the wire object copies them.
+			return emitStaticObjectPrepare(rt, ctx, a)
+		}
 		ctx.EmitDiagnostic(diagnostics.CodeDataStaticClassInstance, staticPath(a), rt.TypeName)
 	}
 	return RTCode{Code: "", Type: CodeNS}
@@ -144,6 +148,9 @@ func emitStaticArrayPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 }
 
 func emitStaticTuplePrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
+	if a == ctx.walker.fixedFormRoot {
+		return emitStaticFixedTuplePrepare(rt, ctx, a)
+	}
 	var slots []string
 	for index, child := range rt.Children {
 		member := ctx.ResolveRef(child)
@@ -165,6 +172,50 @@ func emitStaticTuplePrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	return RTCode{Code: "if (Array.isArray(" + a + ")) {" + decl + " return " + out + ";} return " + a + " as never", Type: CodeRB}
+}
+
+// emitStaticFixedTuplePrepare writes a route's params from the fixed form `TP_<id>` to the flat wire tuple: an
+// undefined optional slot is `null`, as JSON writes it, and the rest slot's items follow.
+func emitStaticFixedTuplePrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
+	var slots, before []string
+	rest := ""
+	for index, child := range rt.Children {
+		member := ctx.ResolveRef(child)
+		if member == nil || member.Child == nil {
+			continue
+		}
+		slot := a + "[" + strconv.Itoa(index) + "]"
+		if isRestTupleMember(member) {
+			iVar := ctx.NextLocalVar("i")
+			value, ok := staticChild(member.Child, slot+"["+iVar+"]!", ctx)
+			if !ok {
+				return RTCode{Code: "", Type: CodeNS}
+			}
+			rest = "for (let " + iVar + " = 0; " + iVar + " < " + slot + ".length; " + iVar + "++) {%R.push(" + value + ");}"
+			continue
+		}
+		if !member.Optional {
+			value, ok := staticChild(member.Child, slot, ctx)
+			if !ok {
+				return RTCode{Code: "", Type: CodeNS}
+			}
+			slots = append(slots, value)
+			continue
+		}
+		local := ctx.NextLocalVar("o")
+		before = append(before, "const "+local+" = "+slot+";")
+		value, ok := staticChild(member.Child, local, ctx)
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		slots = append(slots, "("+local+" === undefined ? null : "+value+")")
+	}
+	out, decl, ok := staticWireLocal(rt, ctx, "t", "["+strings.Join(slots, ", ")+"]")
+	if !ok {
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	return RTCode{Code: "if (Array.isArray(" + a + ")) {" + strings.Join(before, "") + decl + strings.ReplaceAll(rest, "%R", out) +
+		" return " + out + ";} return " + a + " as never", Type: CodeRB}
 }
 
 // emitStaticIterablePrepare writes a Map as its pair array and a Set as its item array.

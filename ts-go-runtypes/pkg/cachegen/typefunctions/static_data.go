@@ -2,7 +2,6 @@ package typefunctions
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -18,11 +17,11 @@ type StaticDataFinding struct {
 // sits: a written `any` / `unknown` / `object` / `{}`, a tuple with an optional or rest slot, a user class.
 // Members every family drops (methods, statics, function values) are skipped, as the emitters skip them.
 // rootParams exempts the root tuple of a route's params, which its functions take in the fixed form `TP_<id>`.
-func StaticDataFindings(node *reflection.RunType, refTable map[string]*reflection.RunType, facts *FactsTable, rootParams bool) []StaticDataFinding {
+func StaticDataFindings(node *reflection.RunType, opts RenderOpts, rootParams bool) []StaticDataFinding {
 	walker := NewWalker(&reflection.RunType{}, "static", ValidateEmitter{})
-	walker.RefTable = refTable
-	walker.facts = facts
-	walk := staticDataWalk{ctx: walker.getEmitContext(walker.Vλl), visited: map[string]bool{}, seen: map[string]bool{}, rootParams: rootParams}
+	walker.RefTable = opts.RefTable
+	walker.facts = opts.Facts
+	walk := staticDataWalk{ctx: walker.getEmitContext(walker.Vλl), visited: map[string]bool{}, seen: map[string]bool{}, rootParams: rootParams, mionClass: opts.MionClass}
 	walk.visit(node, "")
 	return walk.findings
 }
@@ -30,6 +29,7 @@ func StaticDataFindings(node *reflection.RunType, refTable map[string]*reflectio
 type staticDataWalk struct {
 	ctx        *EmitContext
 	rootParams bool
+	mionClass  func(*reflection.RunType) bool
 	visited    map[string]bool
 	seen       map[string]bool
 	findings   []StaticDataFinding
@@ -92,7 +92,7 @@ func (walk *staticDataWalk) visit(ref *reflection.RunType, path string) {
 		case reflection.SubKindSet:
 			walk.visit(iterableInnerTypes(node, walk.ctx)[0], path+"<item>")
 		case reflection.SubKindNone:
-			if !mionDataClass(node) {
+			if walk.mionClass == nil || !walk.mionClass(node) {
 				walk.report(diagnostics.CodeDataStaticClassInstance, staticDataPath(path), node.TypeName)
 			}
 		}
@@ -133,16 +133,6 @@ func sameSlotType(members []*reflection.RunType, ctx *EmitContext) bool {
 		id = child.ID
 	}
 	return true
-}
-
-// mionDataClass is one of mion's own classes a route carries as data, which travel by their data members.
-func mionDataClass(node *reflection.RunType) bool {
-	switch node.TypeName {
-	case "RpcError", "FatalError", "HeadersSubset":
-	default:
-		return false
-	}
-	return node.ClassRef == nil || strings.Contains(node.ClassRef.Module, "@mionjs/") || strings.Contains(node.ClassRef.Module, "/packages/core/")
 }
 
 func (walk *staticDataWalk) visitObject(node *reflection.RunType, path string) {

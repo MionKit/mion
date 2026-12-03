@@ -184,6 +184,11 @@ func (printer *DeclPrinter) context(rootID string) *printContext {
 		resolve: printer.resolve, rootID: rootID, declarations: printer, flags: printer.flags}
 }
 
+// Resolve follows a reference node to the type it names.
+func (printer *DeclPrinter) Resolve(node *reflection.RunType) *reflection.RunType {
+	return printer.deref(node)
+}
+
 func (printer *DeclPrinter) deref(node *reflection.RunType) *reflection.RunType {
 	if node != nil && node.Kind == reflection.KindRef {
 		return printer.resolve(node.ID)

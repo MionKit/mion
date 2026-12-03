@@ -1,6 +1,7 @@
 package entrymodules
 
 import (
+	"regexp"
 	"sort"
 	"strings"
 
@@ -14,6 +15,19 @@ const StaticEntryModule = "@mionjs/run-types/static"
 // StaticRuntimeTypes are the run-types types static text may name, all exported by StaticEntryModule.
 var StaticRuntimeTypes = []string{"JsonSchema", "RTValidationError", "RTValidationErrorPathSegment"}
 
+// StaticCoreModule declares mion's own data classes, the one value import a static function module may have.
+const StaticCoreModule = "@mionjs/core"
+
+// StaticCoreClasses are the classes static text builds or tests with `instanceof`; StaticCoreTypes the types it
+// names, all exported by StaticCoreModule.
+var (
+	StaticCoreClasses = []string{"FatalError", "HeadersSubset", "RpcError", "TypedError"}
+	StaticCoreTypes   = []string{"RpcErrorWithPublic", "TypedErrorParams"}
+)
+
+// staticCoreUseRE finds the core names static text uses as code, never a word inside a message string.
+var staticCoreUseRE = regexp.MustCompile(`\bnew (\w+)\(|\binstanceof (\w+)\b|\b(\w+)<`)
+
 // renderStaticModule writes an emitMode static module: value imports of its deps by binding, type-only imports of
 // the type and wire names its text spells, then the body, which exports one plain function.
 func renderStaticModule(graph Graph, entry *Entry, order levels, groupOf map[string]string) (string, error) {
@@ -26,18 +40,13 @@ func renderStaticModule(graph Graph, entry *Entry, order levels, groupOf map[str
 	for _, name := range identifierRE.FindAllString(entry.ArgsText, -1) {
 		used[name] = true
 	}
-	var runtimeNames []string
-	for _, name := range StaticRuntimeTypes {
-		if used[name] {
-			runtimeNames = append(runtimeNames, name)
-		}
+	writeUsedImport(&out, "import type", StaticRuntimeTypes, used, StaticEntryModule)
+	coreUsed := map[string]bool{}
+	for _, match := range staticCoreUseRE.FindAllStringSubmatch(entry.ArgsText, -1) {
+		coreUsed[match[1]+match[2]+match[3]] = true
 	}
-	if len(runtimeNames) > 0 {
-		out.WriteString("import type {" + strings.Join(runtimeNames, ", ") + "} from " + jsquote.Single(StaticEntryModule) + ";\n")
-	}
-	for _, line := range entry.StaticValueImports {
-		out.WriteString(line + "\n")
-	}
+	writeUsedImport(&out, "import type", StaticCoreTypes, coreUsed, StaticCoreModule)
+	writeUsedImport(&out, "import", StaticCoreClasses, coreUsed, StaticCoreModule)
 	imported := map[string]bool{}
 	for _, key := range deps {
 		// A dep the body never calls (an elided identity) is not imported: an unused import fails noUnusedLocals.
@@ -132,4 +141,17 @@ func (graph Graph) StaticRefusals() []*Entry {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out
+}
+
+// writeUsedImport writes one import line of the names text uses, none when it uses none.
+func writeUsedImport(out *strings.Builder, keyword string, names []string, used map[string]bool, module string) {
+	var picked []string
+	for _, name := range names {
+		if used[name] {
+			picked = append(picked, name)
+		}
+	}
+	if len(picked) > 0 {
+		out.WriteString(keyword + " {" + strings.Join(picked, ", ") + "} from " + jsquote.Single(module) + ";\n")
+	}
 }

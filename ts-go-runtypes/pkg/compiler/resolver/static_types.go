@@ -7,8 +7,8 @@ import (
 	"strconv"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/apimeta"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -77,7 +77,7 @@ func addStaticTypeModules(graph entrymodules.Graph, resolve func(id string) *ref
 		}
 	}
 	sort.Strings(typeIDs)
-	unprintable := ensureTypeModules(graph, resolve, slices.Compact(typeIDs))
+	unprintable := ensureTypeModules(graph, resolve, opts.MionClass, opts.FixedFormParams, slices.Compact(typeIDs))
 	addWireModulesFrom(graph, opts, wireSeeds)
 	return unprintable
 }
@@ -97,11 +97,11 @@ func (sess *Session) staticDataDiagnostics(sites []protocol.Site, rtOpts typefun
 		if site.ID == "" || site.FnId == "" {
 			continue
 		}
-		rootParams := site.Call != nil && site.Call.CalleeModule == apimeta.RouterModule && site.Call.Slot == "paramsFns"
+		rootParams := rootParamsSite(site)
 		memoKey := site.ID + strconv.FormatBool(rootParams)
 		findings, known := findingsByID[memoKey]
 		if !known {
-			findings = typefunctions.StaticDataFindings(sess.cache.NodeByID(site.ID), rtOpts.RefTable, rtOpts.Facts, rootParams)
+			findings = typefunctions.StaticDataFindings(sess.cache.NodeByID(site.ID), rtOpts, rootParams)
 			findingsByID[memoKey] = findings
 		}
 		if len(findings) == 0 {
@@ -149,4 +149,17 @@ func (sess *Session) reportStaticRefusals(graph entrymodules.Graph, sites []prot
 			*diagSink = append(*diagSink, diagnostics.New(diagnostics.CodeMarkerStaticEntryMissing, diagSite, key))
 		}
 	}
+}
+
+// mionDataClasses are mion's own classes a route carries as data: they travel by their data members.
+var mionDataClasses = map[string]bool{"TypedError": true, "RpcError": true, "FatalError": true, "HeadersSubset": true}
+
+// mionClass reports a class node declared by `@mionjs/core` under one of mion's data class names, so a user
+// class with the same name never passes.
+func (sess *Session) mionClass(node *reflection.RunType) bool {
+	if node == nil || node.ClassRef == nil || !mionDataClasses[node.ClassRef.Name] {
+		return false
+	}
+	tsType := sess.cache.TypeByID(node.ID)
+	return tsType != nil && marker.DeclaredInModule(tsType.Symbol(), mionCoreModule, sess.marker.FS)
 }

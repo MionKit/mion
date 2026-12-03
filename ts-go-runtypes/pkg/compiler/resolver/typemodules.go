@@ -1,7 +1,9 @@
 package resolver
 
 import (
+	"slices"
 	"sort"
+	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
@@ -21,12 +23,14 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		entry.TypeImports = typefunctions.TypeRefsIn(entry.Key, deps, entry.ArgsText)
 		queue = append(queue, entry.TypeImports...)
 	}
-	ensureTypeModules(graph, resolve, queue)
+	ensureTypeModules(graph, resolve, nil, nil, queue)
 }
 
 // ensureTypeModules adds the type module of every queued type id and of every id those modules reference.
-// It returns the ids whose type the printer could not spell: their module says `unknown`.
-func ensureTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, queue []string) []string {
+// It returns the ids whose type the printer could not spell: their module says `unknown`. mionClass, static
+// only, names one of mion's own classes instead of printing its members; fixedForm, static only, are the route
+// params whose module also exports the fixed form `TP_<id>`.
+func ensureTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, mionClass func(*reflection.RunType) bool, fixedForm map[string]bool, queue []string) []string {
 	printer := convert.NewTypeModulePrinter(resolve)
 	spell := func(key string) string {
 		typeID, _ := convert.TypeModuleID(key)
@@ -48,11 +52,27 @@ func ensureTypeModules(graph entrymodules.Graph, resolve func(id string) *reflec
 			continue
 		}
 		entry.TypeDoc = node.TypeName
-		text, formatImports, err := printer.TypeModuleText(node)
+		var text string
+		var formatImports []string
+		var err error
+		if mionClass != nil && mionClass(node) {
+			text, err = mionClassText(printer, node)
+			formatImports = []string{"import type {" + node.ClassRef.Name + "} from '" + mionCoreModule + "';"}
+		} else {
+			text, formatImports, err = printer.TypeModuleText(node)
+		}
 		if err != nil {
 			// A type the printer cannot spell degrades to unknown: the factory still type-checks, only less precisely.
 			unprintable = append(unprintable, typeID)
 			continue
+		}
+		if fixedForm[typeID] {
+			paramsText, paramsErr := fixedFormText(printer, node)
+			if paramsErr != nil {
+				unprintable = append(unprintable, typeID)
+				continue
+			}
+			text += "\x01" + paramsText
 		}
 		for _, refKey := range convert.DeclRefKeys(text) {
 			if refID, ok := convert.TypeModuleID(refKey); ok {
@@ -61,9 +81,67 @@ func ensureTypeModules(graph entrymodules.Graph, resolve func(id string) *reflec
 			}
 		}
 		entry.TypeText = convert.ReplaceDeclRefs(text, spell)
+		if dataText, paramsText, found := strings.Cut(entry.TypeText, "\x01"); found {
+			entry.TypeText, entry.ParamsTypeText = dataText, paramsText
+		}
 		entry.FormatImports = formatImports
 	}
 	return unprintable
+}
+
+// fixedFormText spells a route params tuple in the fixed form: an optional slot is `X | undefined`, the rest slot
+// one array at the end.
+func fixedFormText(printer *convert.DeclPrinter, node *reflection.RunType) (string, error) {
+	var slots []string
+	for _, child := range node.Children {
+		member := printer.Resolve(child)
+		if member == nil || member.Kind != reflection.KindTupleMember || member.Child == nil {
+			continue
+		}
+		var text string
+		if slot := printer.Resolve(member.Child); slot != nil && slot.ID != "" && convert.TypeModuleWorthy(slot) {
+			text = convert.DeclRef(convert.TypeModuleKey(slot.ID))
+		} else {
+			var err error
+			if text, _, err = printer.TypeModuleText(member.Child); err != nil {
+				return "", err
+			}
+		}
+		switch {
+		case slices.Contains(member.Flags, "rest") && strings.ContainsAny(text, "|&=> "):
+			text = "(" + text + ")[]"
+		case slices.Contains(member.Flags, "rest"):
+			text += "[]"
+		case member.Optional:
+			text += " | undefined"
+		}
+		slots = append(slots, text)
+	}
+	return "[" + strings.Join(slots, ", ") + "]", nil
+}
+
+// mionClassText spells a mion class by name with its type arguments; trailing `any` arguments are its defaults.
+func mionClassText(printer *convert.DeclPrinter, node *reflection.RunType) (string, error) {
+	arguments := node.Arguments
+	for len(arguments) > 0 {
+		last := arguments[len(arguments)-1]
+		if resolved := printer.Resolve(last); resolved == nil || resolved.Kind != reflection.KindAny {
+			break
+		}
+		arguments = arguments[:len(arguments)-1]
+	}
+	texts := make([]string, 0, len(arguments))
+	for _, argument := range arguments {
+		text, _, err := printer.TypeModuleText(argument)
+		if err != nil {
+			return "", err
+		}
+		texts = append(texts, text)
+	}
+	if len(texts) == 0 {
+		return node.ClassRef.Name, nil
+	}
+	return node.ClassRef.Name + "<" + strings.Join(texts, ", ") + ">", nil
 }
 
 // addWireModules (emitMode ts) runs on the final graph and feeds no id, hash or deps.
