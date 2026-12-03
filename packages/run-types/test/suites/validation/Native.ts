@@ -74,7 +74,7 @@ export const NATIVE = {
       const wrongValue = new Map<string, any>([['a', 'not number']]);
       const nanValue = new Map<string, any>([['a', NaN]]);
       return {
-        valid: [empty, one, many, new Map(LARGE_NUMBERS.map((n, i) => [`k${i}`, n]))],
+        valid: [empty, one, many, new Map(LARGE_NUMBERS.map((sample, i) => [`k${i}`, sample]))],
         invalid: [{}, [], null, 'not map', wrongKey, wrongValue, undefined, new Date(), nanValue, new Set()],
       };
     },

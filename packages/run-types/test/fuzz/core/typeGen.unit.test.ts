@@ -436,7 +436,8 @@ describe('typeGen — mixed unions and the no-parse-form mark', () => {
     withSeededRandom(seed, () =>
       genType({...DATA_GEN_OPTIONS, mixedUnions: true, markNoParseForm: true, unionRoot: true, mixedCase})
     );
-  const caseOf = (...keys: string[]) => MIXED_CASES.findIndex((start) => start.join() === keys.join());
+  const caseOf = (...keys: (typeof MIXED_CASES)[number][number][]) =>
+    MIXED_CASES.findIndex((start) => start.join() === keys.join());
 
   it('marks a written unknown untyped, and a class beside an object literal or a record overlap', () => {
     for (let seed = 1; seed <= 20; seed++) {
@@ -451,7 +452,7 @@ describe('typeGen — mixed unions and the no-parse-form mark', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const gen = marked(caseOf('tagged-m0', 'tagged-m1'), seed);
       const members = gen.root.kind === 'union' ? gen.root.members : [];
-      if (members.some((m) => m.kind === 'ref' || m.kind === 'record')) continue;
+      if (members.some((member) => member.kind === 'ref' || member.kind === 'record')) continue;
       expect(gen.noParseForm).toBeUndefined();
       checked++;
     }

@@ -1736,6 +1736,8 @@ export const OBJECTS = {
         })
       ),
     getTestData: () =>
-      withLargeNumbers<{s?: string | null; n?: number | null}>([{s: 'x', n: 1}, {s: null, n: null}, {}], (n) => ({n})),
+      withLargeNumbers<{s?: string | null; n?: number | null}>([{s: 'x', n: 1}, {s: null, n: null}, {}], (sample) => ({
+        n: sample,
+      })),
   },
 } as const satisfies Record<string, SerializationCase>;

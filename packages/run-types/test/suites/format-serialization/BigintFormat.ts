@@ -23,8 +23,8 @@ export const BIGINT_FORMAT = {
     getTestData: () =>
       withLargeBigints(
         [0n, 42n, 123456789012345678901234567890n],
-        (n) => n,
-        LARGE_BIGINTS.filter((n) => n >= 0n)
+        (sample) => sample,
+        LARGE_BIGINTS.filter((sample) => sample >= 0n)
       ),
   },
   bigint_int64: {
@@ -38,7 +38,7 @@ export const BIGINT_FORMAT = {
     compactDecoder: () => createJsonDecoderFn<TF.BigInt64>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(TF.bigInt64()),
     schemaDecoder: () => createJsonDecoderFn(TF.bigInt64()),
-    getTestData: () => withLargeBigints([0n], (n) => n, largeBigintFormatSamples('int64').valid),
+    getTestData: () => withLargeBigints([0n], (sample) => sample, largeBigintFormatSamples('int64').valid),
   },
   bigint_uint64: {
     title: 'TF.BigUInt64',
@@ -52,6 +52,6 @@ export const BIGINT_FORMAT = {
     compactDecoder: () => createJsonDecoderFn<TF.BigUInt64>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(TF.bigUInt64()),
     schemaDecoder: () => createJsonDecoderFn(TF.bigUInt64()),
-    getTestData: () => withLargeBigints([0n], (n) => n, largeBigintFormatSamples('uint64').valid),
+    getTestData: () => withLargeBigints([0n], (sample) => sample, largeBigintFormatSamples('uint64').valid),
   },
 } as const satisfies Record<string, SerializationCase>;

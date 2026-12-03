@@ -12,9 +12,9 @@ import {
   roundTripViolation,
   untypedViolation,
   verdictViolation,
-  wireCheckFile,
 } from './typedEmitFuzz.ts';
 import {stripParityViolation, strictestTypeCheck, typeModuleViolation} from '../../../../devtools/test/helpers/typedEmit.ts';
+import {wireCheckFile} from '../../../../devtools/test/helpers/wireTypes.ts';
 
 const BOTH = `import {__rt_Eq2V_b} from './Eq2V_b.js';
 export const __rt_Eq2V_a=['val',()=>[__rt_Eq2V_b],,'Eq2V_a','A','function Eq2V_a(v){return v === 1}return Eq2V_a',,,,function g_Eq2V_a(utl){function Eq2V_a(v){return v === 1}return Eq2V_a}];
@@ -97,8 +97,10 @@ describe('typed-emit lane rules', () => {
   });
 
   it('WT2 passes real documents and fires on a wrong index', () => {
-    expect(typeCheck({'w/x.ts': WIRE, 'wt2.ts': wireCheckFile('x', ['[0,"a"]', '[1,2]'], true)})).toBe('');
-    expect(typeCheck({'w/x.ts': WIRE, 'wt2.ts': wireCheckFile('x', ['[1,"a"]'], true)})).toMatch(/seed-1\/wt2\.ts.*error TS2322/);
+    expect(typeCheck({'w/x.ts': WIRE, 'wt2.ts': wireCheckFile('./w', 'x', ['[0,"a"]', '[1,2]'], true)})).toBe('');
+    expect(typeCheck({'w/x.ts': WIRE, 'wt2.ts': wireCheckFile('./w', 'x', ['[1,"a"]'], true)})).toMatch(
+      /seed-1\/wt2\.ts.*error TS2322/
+    );
   });
 
   it('WT3 fires when the exact wire does not assign to the parse form', () => {

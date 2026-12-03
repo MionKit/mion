@@ -51,9 +51,9 @@ export const TUPLES = {
           [3, undefined, true, 4],
           [446, undefined, undefined, undefined],
           [7, 9007199254740993n, false, 2],
-          ...LARGE_BIGINTS.map((b) => [0, b]),
+          ...LARGE_BIGINTS.map((big) => [0, big]),
         ],
-        (n) => [n]
+        (sample) => [sample]
       ),
   },
   tuple_rest_parameter: {
@@ -70,7 +70,7 @@ export const TUPLES = {
     compactDecoder: () => createJsonDecoderFn<[number, ...bigint[]]>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(RT.tuple({required: [TF.number()], rest: TF.bigInt()})),
     schemaDecoder: () => createJsonDecoderFn(RT.tuple({required: [TF.number()], rest: TF.bigInt()})),
-    getTestData: () => withLargeNumbers([[34567, 1n, 2n, 3n], [3], [0, ...LARGE_BIGINTS]], (n) => [n]),
+    getTestData: () => withLargeNumbers([[34567, 1n, 2n, 3n], [3], [0, ...LARGE_BIGINTS]], (sample) => [sample]),
   },
   tuple_bigint_literal: {
     title: 'Bigint literal tuple',

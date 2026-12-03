@@ -34,8 +34,8 @@ export const TUPLES = {
         [3, undefined, true, 4],
         [446, undefined, undefined, undefined],
         [7, 9007199254740993n, false, 2],
-        ...LARGE_NUMBERS.map((n) => [n]),
-        ...LARGE_BIGINTS.map((b) => [0, b]),
+        ...LARGE_NUMBERS.map((sample) => [sample]),
+        ...LARGE_BIGINTS.map((big) => [0, big]),
       ],
     }),
   },
@@ -44,7 +44,7 @@ export const TUPLES = {
     description:
       'Tuple [number, ...bigint[]] clones the fixed slot and every rest bigint by value into a fresh array, covering the rest segment populated and empty.',
     clone: () => createRemoveUnknownKeysFn<[number, ...bigint[]]>(),
-    getTestData: () => ({values: [[34567, 1n, 2n, 3n], [3], [0, ...LARGE_BIGINTS], ...LARGE_NUMBERS.map((n) => [n])]}),
+    getTestData: () => ({values: [[34567, 1n, 2n, 3n], [3], [0, ...LARGE_BIGINTS], ...LARGE_NUMBERS.map((sample) => [sample])]}),
   },
   tuple_with_non_serializable: {
     title: 'tuple non-serializable slot',

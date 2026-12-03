@@ -47,7 +47,7 @@ export const ATOMIC = {
           Number.MIN_VALUE,
           Number.MAX_VALUE,
         ],
-        (n) => n
+        (sample) => sample
       ),
   },
   number_not_supported: {
@@ -107,7 +107,8 @@ export const ATOMIC = {
     schemaDecoder: () => createJsonDecoderFn(TF.bigInt()),
     // Span zero, negative, and a value beyond 64 bits / Number.MAX_SAFE_INTEGER
     // to exercise the decimal-string transform across magnitudes and signs.
-    getTestData: () => withLargeBigints([1n, 0n, -1n, -123456789012345678901234567890n, 18446744073709551616n], (n) => n),
+    getTestData: () =>
+      withLargeBigints([1n, 0n, -1n, -123456789012345678901234567890n, 18446744073709551616n], (sample) => sample),
   },
   boolean: {
     title: 'boolean',

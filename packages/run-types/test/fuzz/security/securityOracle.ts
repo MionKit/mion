@@ -18,6 +18,8 @@
 //     SF-TIME       one call under the budget.
 //     SF-PATTERN-TIME  the same for each registered pattern regex.
 
+import type {TreeAttack} from './treeMutations.ts';
+
 export type SecurityOracleId =
   | 'SJ-REJECT'
   | 'SJ-ACCEPT'
@@ -95,11 +97,7 @@ export interface JsonStepResult {
 // The attack tree is the clone encoder's wire, so only these decoders read it as their own format.
 const CLONE_WIRE_DECODERS = new Set(['clone', 'mutate']);
 
-export function checkJsonDecode(
-  probe: JsonProbe,
-  attack: {id: string; expect: 'reject' | 'accept' | 'any'; text: string},
-  ctx: Ctx
-): JsonStepResult {
+export function checkJsonDecode(probe: JsonProbe, attack: Pick<TreeAttack, 'id' | 'expect' | 'text'>, ctx: Ctx): JsonStepResult {
   const violations: SecurityViolation[] = [];
   const throws: Record<string, number> = {};
   const input = attack.text.length > MAX_INPUT_RENDER ? `${attack.text.slice(0, MAX_INPUT_RENDER)}…` : attack.text;

@@ -63,7 +63,12 @@ export const OBJECT = {
       return createMockDataFn(v);
     },
     getSamples: () => ({
-      valid: [{a: 'hello', b: 1}, {a: '', b: 0}, {a: 'x', b: 42, extra: true}, ...LARGE_NUMBERS.map((b) => ({a: 'large', b}))],
+      valid: [
+        {a: 'hello', b: 1},
+        {a: '', b: 0},
+        {a: 'x', b: 42, extra: true},
+        ...LARGE_NUMBERS.map((sample) => ({a: 'large', b: sample})),
+      ],
       invalid: [
         'hello',
         null,

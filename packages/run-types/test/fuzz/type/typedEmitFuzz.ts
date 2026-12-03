@@ -6,7 +6,7 @@
 //
 // The JSON wire modules (`w/<id>.ts`, `W_<id>` exact and `WP_<id>` parse form) answer to WT1-WT8, see the oracles
 // below. Two rounds of three draw a data type with a mixed union root and the no-parse-form mark; the third the wild
-// space, both with the mixed union flavour.
+// space, both with the mixed union flavour. `iterations` counts the wild rounds, the marked ones come on top.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -36,38 +36,23 @@ import {
   strictestTypeCheck,
   typeModuleViolation,
 } from '../../../../devtools/test/helpers/typedEmit.ts';
-import {parseWireModule, readWireModule, typedKeywords, type RawWireModule} from '../../../../devtools/test/helpers/wireTypes.ts';
+import {
+  parseWireModule,
+  readWireModule,
+  splitTopLevel,
+  typedKeywords,
+  wireCheckFile,
+  type WireModule,
+} from '../../../../devtools/test/helpers/wireTypes.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 
-export type TypedEmitOracle = 'TE1' | 'TE2' | 'TE3' | 'WT1' | 'WT2' | 'WT3' | 'WT4' | 'WT5' | 'WT6' | 'WT7' | 'WT8';
+type TypedEmitOracle = 'TE1' | 'TE2' | 'TE3' | 'WT1' | 'WT2' | 'WT3' | 'WT4' | 'WT5' | 'WT6' | 'WT7' | 'WT8';
 
 export interface TypedEmitViolation {
   oracle: TypedEmitOracle;
   seed: number;
   target: string;
   message: string;
-}
-
-/** Anti-vacuity counts of the wire rules: each must be above zero after a run. **/
-export interface WireCounts {
-  /** `w/` modules WT1 and WT7 read. **/
-  wireModules: number;
-  /** Encoder documents WT2 typed and WT4 round tripped. **/
-  documents: number;
-  /** Types WT3 assigned exact to parse. **/
-  exactToParse: number;
-  /** Types WT6 printed twice. **/
-  reprints: number;
-  /** Rounds whose root wire is an `[index, value]` envelope. **/
-  envelopes: number;
-  /** Rounds whose root envelope carries two array payloads that the parse form merges. **/
-  mergedArrays: number;
-  /** Rounds holding a tuple with optional slots and no rest (P4), or with a rest slot (P5), that got a parse form. **/
-  p4Tuples: number;
-  p5Tuples: number;
-  /** Marked rounds per reason, each checked by WT8. **/
-  untyped: number;
-  overlap: number;
 }
 
 export interface TypedEmitReport {
@@ -82,6 +67,32 @@ export interface TypedEmitReport {
   wire: WireCounts;
 }
 
+/** Anti-vacuity counts of the wire rules: each must be above zero after a run. **/
+function emptyWireCounts() {
+  return {
+    /** `w/` modules WT1 and WT7 read. **/
+    wireModules: 0,
+    /** Encoder documents WT2 typed and WT4 round tripped. **/
+    documents: 0,
+    /** Types WT3 assigned exact to parse. **/
+    exactToParse: 0,
+    /** Types WT6 printed twice. **/
+    reprints: 0,
+    /** Rounds whose root wire is an `[index, value]` envelope. **/
+    envelopes: 0,
+    /** Rounds whose root envelope carries two array payloads that the parse form merges. **/
+    mergedArrays: 0,
+    /** Rounds holding a tuple with optional slots and no rest (P4), or with a rest slot (P5), that got a parse form. **/
+    p4Tuples: 0,
+    p5Tuples: 0,
+    /** Marked rounds per reason, each checked by WT8. **/
+    untyped: 0,
+    overlap: 0,
+  };
+}
+
+type WireCounts = ReturnType<typeof emptyWireCounts>;
+
 export interface TypedEmitOptions {
   seed?: number;
   iterations?: number;
@@ -89,22 +100,13 @@ export interface TypedEmitOptions {
   gen?: GenOptions;
 }
 
-type Counts = {typedModules: number; verdictRuns: number; wire: WireCounts};
+type Counts = Pick<TypedEmitReport, 'typedModules' | 'verdictRuns' | 'wire'>;
 
 const PACKAGE_ROOT = path.resolve(__dirname, '../../..');
 const VALUES_PER_TYPE = 5;
 // The createRTFn slot of a type-fn tuple (FN_TYPE_TUPLE_KEYS in src/runtypes/entryTuple.ts).
 const CREATE_RT_FN_SLOT = 9;
 const WIRE_DIR = 'w/';
-// The marked rounds: data only, so the mark sees every member that reaches the wire. Each starts its root union from
-// the next hard case, so a short run still draws each case the counts need.
-const markedGen = (mixedCase: number): GenOptions => ({
-  ...DATA_GEN_OPTIONS,
-  mixedUnions: true,
-  markNoParseForm: true,
-  unionRoot: true,
-  mixedCase,
-});
 
 /** TE2's rule: the typed validator answers every value exactly as the trusted one; null when it does. **/
 export function verdictViolation(
@@ -118,17 +120,6 @@ export function verdictViolation(
     if (got !== want) return `typed validator says ${got}, emitMode both says ${want}, for ${describe(value)}`;
   }
   return null;
-}
-
-/** WT2's check file: every document typed as `W_<id>`, and as `WP_<id>` when there is one. tsc reports a misfit. **/
-export function wireCheckFile(id: string, documents: readonly string[], hasParseForm: boolean): string {
-  const names = hasParseForm ? `W_${id}, WP_${id}` : `W_${id}`;
-  const lines = [`import type {${names}} from './w/${id}.ts';`];
-  documents.forEach((doc, i) => {
-    lines.push(`export const w${i}: W_${id} = ${doc};`);
-    if (hasParseForm) lines.push(`export const p${i}: WP_${id} = ${doc};`);
-  });
-  return lines.join('\n') + '\n';
 }
 
 /** WT3's check file: the exact wire assigns to the parse form. **/
@@ -171,7 +162,7 @@ export function reprintViolation(first: Record<string, string>, second: Record<s
 }
 
 /** WT7's rule: no `any` at all, no `unknown` in `WP_`, `unknown` in `W_` only where the source wrote it. **/
-export function untypedViolation(module: Pick<RawWireModule, 'W' | 'WP'>, sourceUntyped: boolean): string | null {
+export function untypedViolation(module: Pick<WireModule, 'W' | 'WP'>, sourceUntyped: boolean): string | null {
   const exact = typedKeywords(`type X = ${module.W};`);
   if (exact.includes('any')) return `W_ says any: ${module.W}`;
   if (exact.includes('unknown') && !sourceUntyped) return `W_ says unknown, the source wrote no any or unknown: ${module.W}`;
@@ -193,33 +184,6 @@ export function envelopePayloads(text: string): string[] {
     .filter((payload): payload is string => payload !== undefined);
 }
 
-function splitTopLevel(text: string): string[] {
-  const arms: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === '[' || ch === '{' || ch === '(') depth++;
-    else if (ch === ']' || ch === '}' || ch === ')') depth--;
-    else if (ch === "'") i = closingQuote(text, i);
-    else if (depth === 0 && text.startsWith(' | ', i)) {
-      arms.push(text.slice(start, i));
-      start = i + 3;
-    }
-  }
-  arms.push(text.slice(start));
-  return arms;
-}
-
-/** The index of the quote closing the string literal opened at `open`, past any escaped quote; the end when none. **/
-function closingQuote(text: string, open: number): number {
-  for (let i = open + 1; i < text.length; i++) {
-    if (text[i] === '\\') i++;
-    else if (text[i] === "'") return i;
-  }
-  return text.length;
-}
-
 function describe(value: unknown): string {
   try {
     return JSON.stringify(value, (_key, item) => (typeof item === 'bigint' ? `${item}n` : item))?.slice(0, 200) ?? String(value);
@@ -237,21 +201,6 @@ function onDisk(name: string, source: string): string {
   });
 }
 
-function emptyWireCounts(): WireCounts {
-  return {
-    wireModules: 0,
-    documents: 0,
-    exactToParse: 0,
-    reprints: 0,
-    envelopes: 0,
-    mergedArrays: 0,
-    p4Tuples: 0,
-    p5Tuples: 0,
-    untyped: 0,
-    overlap: 0,
-  };
-}
-
 export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<TypedEmitReport> {
   const wild: GenOptions = {...DEFAULT_GEN_OPTIONS, mixedUnions: true, ...options.gen};
   const violations: TypedEmitViolation[] = [];
@@ -267,12 +216,15 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
       {
         seed: options.seed,
         defaultSeed: 0x75ed,
-        ...(options.durationMs === undefined ? {rounds: options.iterations ?? 30} : {durationMs: options.durationMs}),
+        ...(options.durationMs === undefined ? {rounds: 3 * (options.iterations ?? 30)} : {durationMs: options.durationMs}),
         violations,
       },
       (round) => {
+        // A marked round is data only, so the mark sees every member that reaches the wire. Each starts its root
+        // union from the next hard case, so a short run still draws each case the counts need.
         const marked = round.round % 3 !== 2;
-        const gen = marked ? markedGen((round.round - Math.floor(round.round / 3)) % MIXED_CASES.length) : wild;
+        const mixedCase = (round.round - Math.floor(round.round / 3)) % MIXED_CASES.length;
+        const gen = marked ? {...DATA_GEN_OPTIONS, mixedUnions: true, markNoParseForm: true, unionRoot: true, mixedCase} : wild;
         return round.run('typed', round.round, (seed) => fuzzOneType(both, typed, seed, gen, runDir, violations, counts));
       }
     );
@@ -323,18 +275,7 @@ async function fuzzOneType(
   const moduleSet = moduleSetViolation(Object.keys(typedModules), Object.keys(compiled.entryModules));
   if (moduleSet) out.push({oracle: 'WT5', seed, target: 'modules', message: moduleSet});
   await checkWire(typedClient, seed, generated, gen, compiled, source, typedModules, seedDir, out, counts.wire);
-  checkVerdict(seed, generated, compiled, typedModules, out, counts);
-}
-
-/** TE2 over the typed root validator. **/
-function checkVerdict(
-  seed: number,
-  generated: GeneratedType,
-  compiled: CompiledType,
-  typedModules: Record<string, string>,
-  out: TypedEmitViolation[],
-  counts: Counts
-): void {
+  // TE2 over the typed root validator.
   const trusted = compiled.wired.validate;
   const key = compiled.fnCacheKeys.validate;
   if (!trusted || !key || !typedModules[key] || !valueOracleSafe(generated) || isRecursive(generated)) return;
@@ -375,7 +316,7 @@ async function checkWire(
 ): Promise<void> {
   const wireTexts = Object.fromEntries(Object.entries(typedModules).filter(([name]) => name.startsWith(WIRE_DIR)));
   const sourceUntyped = anyShape(generated, (shape) => shape.kind === 'any' || shape.kind === 'unknown');
-  const wire: Record<string, RawWireModule> = {};
+  const wire: Record<string, WireModule> = {};
   for (const [name, text] of Object.entries(wireTexts)) {
     const id = name.slice(WIRE_DIR.length);
     counts.wireModules++;
@@ -443,7 +384,7 @@ async function checkWire(
     }
   }
   counts.documents += documents.size;
-  const check = wireCheckFile(rootId, [...documents], hasParseForm);
+  const check = wireCheckFile('./w', rootId, [...documents], hasParseForm);
   const words = typedKeywords(check);
   if (words.length) out.push({oracle: 'WT7', seed, target: 'wt2.ts', message: `the check file says ${words.join(', ')}`});
   fs.writeFileSync(path.join(seedDir, 'wt2.ts'), check);

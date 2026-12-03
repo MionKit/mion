@@ -5,8 +5,8 @@ import type {FormatErrorExpectation} from './format-validation/types.ts';
 
 type Verdict = 'ok' | 'integer' | 'max' | 'min';
 
-export type NumberFormatName = 'integer' | 'float' | 'int8' | 'uint8' | 'int16' | 'uint16' | 'int32' | 'uint32';
-export type BigintFormatName = 'int64' | 'uint64';
+type NumberFormatName = 'integer' | 'float' | 'int8' | 'uint8' | 'int16' | 'uint16' | 'int32' | 'uint32';
+type BigintFormatName = 'int64' | 'uint64';
 
 const NUMBER_FORMATS: readonly NumberFormatName[] = ['integer', 'float', 'int8', 'uint8', 'int16', 'uint16', 'int32', 'uint32'];
 const NUMBER_BOUNDS: Record<NumberFormatName, {min?: number; max?: number}> = {
@@ -49,8 +49,8 @@ const BIGINT_BOUNDS: Record<BigintFormatName, {min: bigint; max: bigint}> = {
 
 interface BigintSample {
   value: bigint;
-  int64: Verdict;
-  uint64: Verdict;
+  int64: Exclude<Verdict, 'integer'>;
+  uint64: Exclude<Verdict, 'integer'>;
 }
 
 const POSITIVE_BIGINTS: readonly BigintSample[] = [
@@ -81,7 +81,7 @@ export const LARGE_NUMBERS: readonly number[] = NUMBER_SAMPLES.map((sample) => s
 /** Every large bigint sample, the negatives included. **/
 export const LARGE_BIGINTS: readonly bigint[] = BIGINT_SAMPLES.map((sample) => sample.value);
 
-export interface FormatSamples<T> {
+interface FormatSamples<T> {
   valid: T[];
   invalid: T[];
   /** Index-parallel to `invalid`. **/
@@ -116,7 +116,7 @@ export function largeBigintFormatSamples(format: BigintFormatName): FormatSample
     const verdict = sample[format];
     if (verdict === 'ok') {
       out.valid.push(sample.value);
-    } else if (verdict === 'max' || verdict === 'min') {
+    } else {
       out.invalid.push(sample.value);
       out.errors.push({name: 'bigintFormat', val: BIGINT_BOUNDS[format][verdict], formatPathTail: verdict});
     }
@@ -127,19 +127,19 @@ export function largeBigintFormatSamples(format: BigintFormatName): FormatSample
 /** Round trip test data: `base`, then one value per sample built by `wrap`. JSON writes `-0` as `0`. **/
 export function withLargeNumbers<T>(
   base: readonly T[],
-  wrap: (n: number) => T,
+  wrap: (sample: number) => T,
   samples: readonly number[] = LARGE_NUMBERS
 ): {values: T[]; deserializedValues: T[]} {
   return {
     values: [...base, ...samples.map(wrap)],
-    deserializedValues: [...base, ...samples.map((n) => wrap(Object.is(n, -0) ? 0 : n))],
+    deserializedValues: [...base, ...samples.map((sample) => wrap(Object.is(sample, -0) ? 0 : sample))],
   };
 }
 
 /** Round trip test data: `base`, then one value per large bigint built by `wrap`. **/
 export function withLargeBigints<T>(
   base: readonly T[],
-  wrap: (n: bigint) => T,
+  wrap: (sample: bigint) => T,
   samples: readonly bigint[] = LARGE_BIGINTS
 ): {values: T[]} {
   return {values: [...base, ...samples.map(wrap)]};

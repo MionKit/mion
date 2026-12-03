@@ -1414,14 +1414,18 @@ function genTaggedObjects(ctx: Ctx, count: number, depth: number): TypeShape[] {
 
 // One member of a mixed union, with what the parse form merge sees of it: a primitive payload, an array, an object
 // literal (all of them merge into one shape), a class or a record (each a shape of its own), or a written `unknown`.
-type MixedMember = {key: string; group: 'leaf' | 'array' | 'merged' | 'class' | 'record' | 'unknown'; shape: TypeShape};
+type MixedMember<K extends string = MixedKey> = {
+  key: K;
+  group: 'leaf' | 'array' | 'merged' | 'class' | 'record' | 'unknown';
+  shape: TypeShape;
+};
 
 const prop = (name: string, shape: TypeShape): PropShape => ({name, optional: false, readonly: false, method: false, shape});
 
-function mixedPool(ctx: Ctx): MixedMember[] {
-  const leaf = (key: string, shape: TypeShape): MixedMember => ({key, group: 'leaf', shape});
-  const array = (key: string, shape: TypeShape): MixedMember => ({key, group: 'array', shape});
-  const tagged = (tag: string, at: TypeShape): MixedMember => ({
+function mixedPool(ctx: Ctx) {
+  const leaf = <K extends string>(key: K, shape: TypeShape): MixedMember<K> => ({key, group: 'leaf', shape});
+  const array = <K extends string>(key: K, shape: TypeShape): MixedMember<K> => ({key, group: 'array', shape});
+  const tagged = <T extends string>(tag: T, at: TypeShape): MixedMember<`tagged-${T}`> => ({
     key: `tagged-${tag}`,
     group: 'merged',
     shape: {kind: 'object', props: [prop('kind', {kind: 'literal', value: tag}), prop('at', at)]},
@@ -1445,14 +1449,16 @@ function mixedPool(ctx: Ctx): MixedMember[] {
     }),
     array('map', {kind: 'map', key: {kind: 'string'}, value: {kind: 'date'}}),
     array('set', {kind: 'set', elem: {kind: 'string'}}),
-    {key: 'record', group: 'record', shape: {kind: 'record', value: {kind: 'number'}}},
+    {key: 'record' as const, group: 'record' as const, shape: {kind: 'record', value: {kind: 'number'}} as TypeShape},
     // Two object literals sharing a key with different types: the encoder wraps that key per member.
     tagged('m0', {kind: 'date'}),
     tagged('m1', {kind: 'bigint'}),
-    {key: 'class', group: 'class', shape: {kind: 'ref', name: mixedClass(ctx)}},
-    {key: 'unknown', group: 'unknown', shape: {kind: 'unknown'}},
+    {key: 'class' as const, group: 'class' as const, shape: {kind: 'ref', name: mixedClass(ctx)} as TypeShape},
+    {key: 'unknown' as const, group: 'unknown' as const, shape: {kind: 'unknown'} as TypeShape},
   ];
 }
+
+type MixedKey = ReturnType<typeof mixedPool>[number]['key'];
 
 /** A `declare class` with a literal tag, so no other member's value fits it; one per type, made on first use. **/
 function mixedClass(ctx: Ctx): string {
@@ -1465,7 +1471,7 @@ function mixedClass(ctx: Ctx): string {
 
 // The hard cases each mixed union may start from, then filled up to 2-5 members from the whole pool. The first five
 // are the ones the typed emit lane counts, so a short run reaches them first.
-export const MIXED_CASES: readonly (readonly string[])[] = [
+export const MIXED_CASES: readonly (readonly MixedKey[])[] = [
   ['unknown'],
   ['class', 'tagged-m0'],
   ['optional'],
@@ -1711,7 +1717,7 @@ export function describeShape(shape: TypeShape, depth = 0): string {
     case 'array':
       return `${describeShape(shape.elem, depth + 1)}[]`;
     case 'tuple': {
-      const slots = shape.elems.map((s) => describeShape(s, depth + 1));
+      const slots = shape.elems.map((slot) => describeShape(slot, depth + 1));
       if (shape.optional) slots.push(`${shape.optional}?`);
       if (shape.rest) slots.push(`...${describeShape(shape.rest, depth + 1)}`);
       return `[${shape.labels ? 'lbl:' : ''}${slots.join(',')}]`;

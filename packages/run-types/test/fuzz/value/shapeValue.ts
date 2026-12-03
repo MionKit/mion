@@ -128,12 +128,12 @@ function valueOf(shape: TypeShape, ctx: ValueCtx): unknown {
       return out;
     }
     case 'tuple': {
-      if (!shape.optional && !shape.rest) return shape.elems.map((s) => valueOf(s, ctx));
+      if (!shape.optional && !shape.rest) return shape.elems.map((slot) => valueOf(slot, ctx));
       // A rest item sits after every slot, so it needs the optional slots filled.
       const restCount = shape.rest ? int(3) : 0;
       const required = shape.elems.length - (shape.optional ?? 0);
       const length = restCount > 0 ? shape.elems.length : required + int((shape.optional ?? 0) + 1);
-      const out = shape.elems.slice(0, length).map((s) => valueOf(s, ctx));
+      const out = shape.elems.slice(0, length).map((slot) => valueOf(slot, ctx));
       for (let i = 0; i < restCount; i++) out.push(valueOf(shape.rest!, ctx));
       return out;
     }
@@ -359,7 +359,7 @@ function safe(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>): bo
     case 'map':
       return safe(shape.key, decls, seen) && safe(shape.value, decls, seen);
     case 'tuple':
-      return shape.elems.every((s) => safe(s, decls, seen)) && (!shape.rest || safe(shape.rest, decls, seen));
+      return shape.elems.every((slot) => safe(slot, decls, seen)) && (!shape.rest || safe(shape.rest, decls, seen));
     case 'union':
       return shape.members.every((s) => safe(s, decls, seen));
     case 'format':

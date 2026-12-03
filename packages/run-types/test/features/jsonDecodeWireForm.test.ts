@@ -126,14 +126,14 @@ describe('a bigint decodes only from its digit string', () => {
     unionArm: bigint | boolean;
   };
   const wrap: {[K in keyof Shapes]: (wire: unknown) => unknown} = {
-    root: (w) => w,
-    member: (w) => ({big: w}),
-    item: (w) => [w],
-    tuple: (w) => ['a', w],
-    mapKey: (w) => [[w, 'a']],
-    mapValue: (w) => [['a', w]],
-    setItem: (w) => [w],
-    unionArm: (w) => [0, w],
+    root: (wire) => wire,
+    member: (wire) => ({big: wire}),
+    item: (wire) => [wire],
+    tuple: (wire) => ['a', wire],
+    mapKey: (wire) => [[wire, 'a']],
+    mapValue: (wire) => [['a', wire]],
+    setItem: (wire) => [wire],
+    unionArm: (wire) => [0, wire],
   };
   const samples: Shapes = {
     root: 1n,
@@ -223,9 +223,9 @@ describe('a bigint decodes only from its digit string', () => {
 
   for (const position of Object.keys(pipelines) as Array<keyof Shapes>) {
     const {validate, decoders} = pipelines[position];
-    for (const n of numbers) {
-      it(`${position}: the number ${n} is refused`, () => {
-        const text = JSON.stringify(wrap[position](n));
+    for (const number of numbers) {
+      it(`${position}: the number ${number} is refused`, () => {
+        const text = JSON.stringify(wrap[position](number));
         for (const decode of decoders) {
           let value: unknown;
           try {
@@ -243,9 +243,39 @@ describe('a bigint decodes only from its digit string', () => {
         const value = decode(JSON.stringify(wrap[position](digits)));
         expect(validate(value)).toBe(true);
         expect(
-          JSON.stringify(value, (_k, v) => (typeof v === 'bigint' ? `${v}n` : v instanceof Map || v instanceof Set ? [...v] : v))
+          JSON.stringify(value, (_key, item) =>
+            typeof item === 'bigint' ? `${item}n` : item instanceof Map || item instanceof Set ? [...item] : item
+          )
         ).toContain('18446744073709551617n');
       }
     });
   }
+});
+
+// A bigint literal slot reads only its own digit string: a JSON number never becomes the literal.
+describe('a bigint literal decodes only from its digit string', () => {
+  const sample: {big: 5n} = {big: 5n};
+  const validate = createValidateFn<{big: 5n}>();
+  const decoders = [
+    createJsonDecoderFn<{big: 5n}>(undefined, {strategy: 'clone'}),
+    createJsonDecoderFn<{big: 5n}>(undefined, {strategy: 'mutate'}),
+    createJsonDecoderFn(sample, {strategy: 'clone'}),
+    createJsonDecoderFn(sample, {strategy: 'mutate'}),
+  ];
+  for (const number of [5, 42, 2 ** 53 + 2]) {
+    it(`the number ${number} is refused`, () => {
+      for (const decode of decoders) {
+        let value: unknown;
+        try {
+          value = decode(JSON.stringify({big: number}));
+        } catch {
+          continue;
+        }
+        expect(validate(value)).toBe(false);
+      }
+    });
+  }
+  it("the digit string '5' decodes to 5n", () => {
+    for (const decode of decoders) expect(decode('{"big":"5"}')).toEqual({big: 5n});
+  });
 });
