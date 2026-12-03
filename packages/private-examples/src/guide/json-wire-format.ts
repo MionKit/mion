@@ -28,13 +28,25 @@ encodeMeetup({
 interface Setting {
   level: number | null; // every member is plain JSON
   expires: Date | string; // Date is not plain JSON
+  owner: string | undefined; // a required undefined is not either
+  target: {team: string} | {user: string} | Date; // object members share index -1
 }
 
 const encodeSetting = createJsonEncoderFn<Setting>();
 
-encodeSetting({level: null, expires: new Date('2024-05-01T10:00:00.000Z')});
-// {"level":null,"expires":[1,"2024-05-01T10:00:00.000Z"]}
+encodeSetting({
+  level: null,
+  expires: new Date('2024-05-01T10:00:00.000Z'),
+  owner: undefined,
+  target: {team: 'core'},
+});
+// {"level":null,"expires":[1,"2024-05-01T10:00:00.000Z"],"owner":[0,null],"target":[-1,{"team":"core"}]}
 
-encodeSetting({level: 3, expires: 'never'});
-// {"level":3,"expires":[0,"never"]}
+encodeSetting({
+  level: 3,
+  expires: 'never',
+  owner: 'ana',
+  target: new Date('2024-05-01T10:00:00.000Z'),
+});
+// {"level":3,"expires":[0,"never"],"owner":[1,"ana"],"target":[2,"2024-05-01T10:00:00.000Z"]}
 // end-unions
