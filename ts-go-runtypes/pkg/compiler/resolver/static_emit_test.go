@@ -308,3 +308,126 @@ func TestStaticRefusals_ErrorClassBesideTwoObjects(t *testing.T) {
 		})
 	}
 }
+
+// staticRuleCases pin one rule of the static emit each: the text each must hold and the text it must not.
+var staticRuleCases = []struct {
+	rule, typeText string
+	want, ban      []string
+}{
+	{"R1 optional member", "{a?: Date}",
+		[]string{"if (v.a !== undefined) w0.a = v.a.toISOString()", "if (v.a !== undefined) {r0.a = (typeof v.a === 'string' ? new Date(v.a) : v.a as never);}"},
+		nil},
+	{"R2 array element", "{list: Date[]}",
+		[]string{"p0.push(v[i0]!.toISOString())", "a0.push((typeof v[i0]! === 'string' ? new Date(v[i0]!) : v[i0]! as never))"},
+		nil},
+	{"R3 union with a tag", "{kind: 'a'; n: number} | {kind: 'b'; d: Date}",
+		[]string{"v.kind === 'a' && __rt_", "if (p0.kind === 'b') {const r1: T_"},
+		[]string{" in v"}},
+	{"R3 union without a tag", "{a: string} | {b: Date}",
+		[]string{"'a' in v && __rt_", "if ('b' in p0) {const r1: T_"},
+		nil},
+	{"R4 typed results and R5 sub wrapped merged key", "{x: {s: Date; q?: number} | {t: bigint}}",
+		[]string{"const w2: W_", "const r0: T_", "if (p0.q !== undefined) {r1.q = (typeof p0.q === 'number' ? p0.q : p0.q as never);}"},
+		nil},
+	{"R6 and R7 enveloped decode", "string | Map<string, number> | Set<number> | undefined",
+		[]string{"if (v[0] === 0) {if ((v[1] === undefined || v[1] === null)) return undefined; return v[1] as never}",
+			"if (Array.isArray(v[1])) return __rt_", "throw new Error(fuDecErr + v[0])"},
+		nil},
+	{"R8 union error text", "{x: {a: string} | {b: Date}}",
+		[]string{"nRT(pth,er,'union',['x'])"},
+		nil},
+	{"R9 bigint without the number branch", "bigint",
+		[]string{"(typeof v === 'string' ? (reBigWire.test(v) ? BigInt(v) : v as never) : v as never)"},
+		[]string{"'number'"}},
+	{"R12 a record lists its keys", "Record<string, Date>",
+		[]string{"for (const k0 in v)"},
+		[]string{"Object.keys"}},
+	{"R12 declared keys are never listed", "{a: string; b: Date}",
+		nil,
+		[]string{"for (const", " in v)", "Object.keys"}},
+	{"recursive type", "{v: string; kids: T[]}",
+		[]string{"a0.push(__rt_Ky89_"},
+		nil},
+	{"two types that use each other", "{a: B} | null; interface B {t: T; n: number}",
+		[]string{"const r0: T_"},
+		nil},
+}
+
+// TestStaticEmit_Rules: each rule's text, in both call shapes, with no diagnostic.
+func TestStaticEmit_Rules(t *testing.T) {
+	for _, tc := range staticRuleCases {
+		for shape, calls := range map[string]string{
+			"static": "export const a = createValidateFn<T>();\nexport const b = createGetValidationErrorsFn<T>();\n" +
+				"export const c = createJsonEncoderFn<T>();\nexport const d = createJsonDecoderFn<T>();\n",
+			"value": "declare const sample: T;\nexport const a = createValidateFn(sample);\n" +
+				"export const b = createGetValidationErrorsFn(sample);\nexport const c = createJsonEncoderFn(sample);\n" +
+				"export const d = createJsonDecoderFn(sample);\n",
+		} {
+			t.Run(tc.rule+"/"+shape, func(t *testing.T) {
+				source := "import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn} " +
+					"from '@mionjs/run-types';\nexport type T = " + tc.typeText + ";\n" + calls
+				diags, files := staticBuild(t, map[string]string{"rule.ts": source})
+				for _, diag := range diags {
+					t.Errorf("no diagnostic expected, got %s %v", diag.Code, diag.Args)
+				}
+				text := ""
+				for _, path := range sortedPaths(files) {
+					if !strings.Contains(path, "/t/") && !strings.Contains(path, "/w/") && !strings.Contains(path, "/pf/") {
+						text += files[path] + "\n"
+					}
+				}
+				for _, want := range tc.want {
+					if !strings.Contains(text, want) {
+						t.Errorf("want `%s` in:\n%s", want, text)
+					}
+				}
+				for _, ban := range tc.ban {
+					if strings.Contains(text, ban) {
+						t.Errorf("`%s` must not appear in:\n%s", ban, text)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestStaticEmit_ParamsFixedForm: route params with optional slots, a rest slot, or both are held as `TP_<id>`, a
+// tuple with one slot per declared param and the rest as an array; a bad rest item `j` reports index `fixed + j`,
+// and an absent optional reports nothing.
+func TestStaticEmit_ParamsFixedForm(t *testing.T) {
+	source := "import {route} from '@mionjs/router';\n" +
+		"export const opt = route((_ctx: unknown, a: string, b?: Date): number => a.length);\n" +
+		"export const rest = route((_ctx: unknown, a: string, ...more: Date[]): number => a.length);\n" +
+		"export const both = route((_ctx: unknown, a: string, b?: number, ...more: bigint[]): number => a.length);\n"
+	routerDTS := strings.Replace(staticRouterDTS, "'validate', 'jsonDecoder'", "'validate', 'validationErrors', 'jsonDecoder'", 1)
+	diags, files := staticBuild(t, map[string]string{"router.d.ts": routerDTS, "routes.ts": source})
+	for _, diag := range diags {
+		t.Errorf("no diagnostic expected, got %s %v", diag.Code, diag.Args)
+	}
+	all := ""
+	for _, path := range sortedPaths(files) {
+		all += files[path] + "\n"
+	}
+	for _, want := range []string{
+		// the type modules
+		"= [a: string, b?: Date];", "= [string, Date | undefined];",
+		"= [a: string, ...more: Date[]];", "= [string, Date[]];",
+		"= [a: string, b?: number, ...more: bigint[]];", "= [string, number | undefined, bigint[]];",
+		// restore fills each slot, then pushes each rest item into its array
+		"(s1 === undefined || s1 === null ? undefined : (typeof s1 === 'number' ? s1 : s1 as never)), []];",
+		"for (let i0 = 2; i0 < all0.length; i0++) {const s2 = all0[i0]!; t0[2].push(",
+		// validate reads the rest array
+		"for (let i0 = 0; i0 < v[1].length; i0++) {",
+		// validationErrors: the rest item's path is its index in the call, an absent optional is skipped
+		"nRT(pth,er,'date',[1 + i0])", "nRT(pth,er,'bigint',[2 + i0])",
+		"if (v[1] !== undefined) {if (!(v[1] instanceof Date) || isNaN(v[1].getTime())) nRT(pth,er,'date',[1]);}",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("want `%s` in the static build:\n%s", want, all)
+		}
+	}
+	fixedFormFunction := regexp.MustCompile(`export function __rt_(Eq2V|swxg|Ky89)_\w+\(v: (TP_|WP_)\w+`)
+	if got := len(fixedFormFunction.FindAllString(all, -1)); got != 9 {
+		t.Errorf("want validate, validationErrors and restore of the 3 params in the fixed form, got %d:\n%s", got, all)
+	}
+}
