@@ -148,7 +148,7 @@ export interface CompiledType {
   fnCacheKeys: Partial<Record<keyof WiredFns, string>>;
 }
 
-export function openClient(emitMode: 'both' | 'ts' = 'both'): ResolverClient {
+export function openClient(emitMode: 'both' | 'ts' | 'static' = 'both'): ResolverClient {
   if (!hasBinary()) throw new Error(`mion binary not built: ${BIN}`);
   return new ResolverClient(BIN, REPO_ROOT, '', {serverMode: true, emitMode});
 }
@@ -157,6 +157,32 @@ export function openClient(emitMode: 'both' | 'ts' = 'both'): ResolverClient {
 export async function generateModules(client: ResolverClient, source: string): Promise<Record<string, string>> {
   await client.setSources({...SRC_OVERLAY, ...MARKER_PACKAGE_OVERLAY, [FIXTURE]: source});
   return (await client.scanFiles([FIXTURE], {includeEntryModules: true})).entryModules ?? {};
+}
+
+/** The families a static build types, by the fn id that names each module. **/
+export const STATIC_FNS = {validate: 'Eq2V', getValidationErrors: 'swxg', jsonEncode: 'tx9T', jsonDecode: 'xXCs'} as const;
+
+/** One call site per family emitMode static builds, no options and no reflection site: it keeps no registry. **/
+export function renderStaticFixture(gen: GeneratedType): string {
+  const {decls, rootExpr} = renderGenerated(gen);
+  return `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';
+${decls}
+type T = ${rootExpr};
+createValidateFn<T>();
+createGetValidationErrorsFn<T>();
+createJsonEncoderFn<T>();
+createJsonDecoderFn<T>();
+`;
+}
+
+/** A static build of source: its modules by name and its diagnostics. **/
+export async function scanStatic(
+  client: ResolverClient,
+  source: string
+): Promise<{modules: Record<string, string>; diagnostics: Diagnostic[]}> {
+  await client.setSources({...SRC_OVERLAY, ...MARKER_PACKAGE_OVERLAY, [FIXTURE]: source});
+  const resp = await client.scanFiles([FIXTURE], {includeEntryModules: true});
+  return {modules: resp.entryModules ?? {}, diagnostics: resp.diagnostics ?? []};
 }
 
 /** One call site per family, then the T and DataOnly<T> reflection sites: compileType tells them apart by order. **/

@@ -15,6 +15,17 @@ import {
 } from './typedEmitFuzz.ts';
 import {stripParityViolation, strictestTypeCheck, typeModuleViolation} from '../../../../devtools/test/helpers/typedEmit.ts';
 import {wireCheckFile} from '../../../../devtools/test/helpers/wireTypes.ts';
+import {staticModuleViolations} from '../../../../devtools/test/helpers/staticEmit.ts';
+import {
+  decodeVerdictViolation,
+  documentViolation,
+  errorsViolation,
+  samePrintViolation,
+  staticMarkViolation,
+  staticRoundTripViolation,
+  staticVerdictViolation,
+} from './typedEmitStatic.ts';
+import {staticRefusals, type GeneratedType, type TypeShape} from '../core/typeGen.ts';
 
 const BOTH = `import {__rt_Eq2V_b} from './Eq2V_b.js';
 export const __rt_Eq2V_a=['val',()=>[__rt_Eq2V_b],,'Eq2V_a','A','function Eq2V_a(v){return v === 1}return Eq2V_a',,,,function g_Eq2V_a(utl){function Eq2V_a(v){return v === 1}return Eq2V_a}];
@@ -155,5 +166,123 @@ describe('typed-emit lane rules', () => {
     // An escaped quote stays inside its literal, and an unclosed one ends the text instead of looping.
     expect(envelopePayloads("[0, 'it\\'s | ['] | [1, number]")).toEqual(["'it\\'s | ['", 'number']);
     expect(envelopePayloads("[0, 'open")).toEqual([]);
+  });
+
+  describe('static rules', () => {
+    const STATIC = `import type {T_a} from './t/a.ts';\nexport function __rt_Eq2V_a(v: T_a): boolean{return typeof v === 'string'}\n`;
+    const staticCheck = (source: string): string[] => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-typed-emit-static-'));
+      try {
+        fs.mkdirSync(path.join(dir, 't'));
+        fs.writeFileSync(path.join(dir, 't', 'a.ts'), 'export type T_a = string;\n');
+        fs.writeFileSync(path.join(dir, 'Eq2V_a.ts'), source);
+        return staticModuleViolations([path.join(dir, 'Eq2V_a.ts')]);
+      } finally {
+        fs.rmSync(dir, {recursive: true, force: true});
+      }
+    };
+
+    it('SE1 holds on a typed static module and fires on any, unknown and a cast', () => {
+      expect(staticCheck(STATIC)).toEqual([]);
+      expect(staticCheck(STATIC.replace('v: T_a', 'v: any')).join()).toMatch(/any keyword/);
+      expect(staticCheck(STATIC.replace('v: T_a', 'v: unknown')).join()).toMatch(/unknown keyword/);
+      expect(staticCheck(STATIC.replace("typeof v === 'string'", '(v as string).length > 0')).join()).toMatch(/cast outside/);
+    });
+
+    it('SE2 fires on a flipped verdict', () => {
+      const trusted = (value: unknown) => value === 1;
+      expect(staticVerdictViolation(trusted, trusted, [1, 2])).toBeNull();
+      expect(staticVerdictViolation((value) => !trusted(value), trusted, [1])).toMatch(/static validator says false/);
+    });
+
+    it('SE4 fires on a different error list', () => {
+      const trusted = (value: unknown) => (value === 1 ? [] : [{path: [], expected: 'number'}]);
+      expect(errorsViolation(trusted, trusted, [1, 'x'])).toBeNull();
+      expect(errorsViolation(() => [], trusted, ['x'])).toMatch(/static errors \[\]/);
+    });
+
+    it('SE5 fires on a different document, or a throw', () => {
+      expect(documentViolation(JSON.stringify, JSON.stringify, [{a: 1}])).toBeNull();
+      expect(documentViolation(() => '{"b":1}', JSON.stringify, [{a: 1}])).toMatch(/static document \{"b":1\}/);
+      expect(
+        documentViolation(
+          () => {
+            throw new Error('boom');
+          },
+          JSON.stringify,
+          [1]
+        )
+      ).toMatch(/throws boom/);
+    });
+
+    it('SE6 fires on a wrong union index in the document, both halves', () => {
+      const encode = (value: unknown) => JSON.stringify(typeof value === 'string' ? [0, value] : [1, value]);
+      const decode = (json: string) => (JSON.parse(json) as [number, unknown])[1];
+      const wrongIndex = (value: unknown) => encode(value).replace('[0,', '[1,');
+      expect(staticRoundTripViolation('[0,"a"]', {jsonEncode: encode, jsonDecode: decode})).toBeNull();
+      expect(staticRoundTripViolation('[0,"a"]', {jsonEncode: wrongIndex, jsonDecode: decode})).toMatch(
+        /re-encodes to \[1,"a"\]/
+      );
+      const validate = (value: unknown) => typeof value === 'string';
+      const strict = (json: string) => {
+        const [index, value] = JSON.parse(json) as [number, unknown];
+        if (index !== (typeof value === 'string' ? 0 : 1)) throw new TypeError('wrong index');
+        return value;
+      };
+      expect(decodeVerdictViolation({validate, jsonDecode: strict}, {validate, jsonDecode: strict}, ['[1,"a"]'])).toBeNull();
+      expect(decodeVerdictViolation({validate, jsonDecode: decode}, {validate, jsonDecode: strict}, ['[1,"a"]'])).toMatch(
+        /says true, emitMode both says false/
+      );
+    });
+
+    it('SE7 and SE8 fire on a changed module, or one printed once', () => {
+      expect(samePrintViolation('ts', {a: 'x'}, {a: 'x'})).toBeNull();
+      expect(samePrintViolation('ts', {a: 'x'}, {a: 'y'})).toMatch(/ts a prints differently/);
+      expect(samePrintViolation('static', {a: 'x'}, {})).toMatch(/one of two prints/);
+    });
+
+    it('SE9 fires on a marked type that builds and an unmarked one that is refused', () => {
+      expect(staticMarkViolation([], [])).toBeNull();
+      expect(
+        staticMarkViolation(['classInstance', 'overlap'], ['data-static-class-instance', 'data-static-union-overlap'])
+      ).toBeNull();
+      expect(staticMarkViolation(['untyped'], [])).toMatch(/marked untyped, but the static build reports \[\]/);
+      expect(staticMarkViolation([], ['data-static-union-overlap'])).toMatch(/unmarked/);
+      expect(staticMarkViolation(['tupleLayout'], ['data-static-tuple-layout', 'internal-error'])).toMatch(
+        /also reports internal-error/
+      );
+    });
+
+    it('the static refusal marks follow the shapes a static build refuses', () => {
+      const of = (root: TypeShape, decls: GeneratedType['decls'] = []) => staticRefusals({decls, root});
+      const date: TypeShape = {kind: 'date'};
+      expect(of({kind: 'object', props: [{name: 'a', optional: false, readonly: false, method: false, shape: date}]})).toEqual(
+        []
+      );
+      expect(
+        of({kind: 'union', members: [{kind: 'unknown'}, {kind: 'ref', name: 'C'}]}, [{kind: 'class', name: 'C', props: []}])
+      ).toEqual(['untyped']);
+      expect(of({kind: 'ref', name: 'C'}, [{kind: 'class', name: 'C', props: []}])).toEqual(['classInstance']);
+      expect(of({kind: 'tuple', elems: [date], optional: 1})).toEqual(['tupleLayout']);
+      expect(of({kind: 'tuple', elems: [date], rest: date})).toEqual([]);
+      expect(
+        of({
+          kind: 'union',
+          members: [
+            {kind: 'array', elem: date},
+            {kind: 'array', elem: {kind: 'bigint'}},
+          ],
+        })
+      ).toEqual(['overlap']);
+      const tagged = (tag: string, at: TypeShape): TypeShape => ({
+        kind: 'object',
+        props: [
+          {name: 'kind', optional: false, readonly: false, method: false, shape: {kind: 'literal', value: tag}},
+          {name: 'at', optional: false, readonly: false, method: false, shape: at},
+        ],
+      });
+      expect(of({kind: 'union', members: [tagged('a', date), tagged('b', date)]})).toEqual([]);
+      expect(of({kind: 'union', members: [tagged('a', date), tagged('b', {kind: 'bigint'})]})).toEqual(['overlap']);
+    });
   });
 });

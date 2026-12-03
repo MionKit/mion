@@ -5,8 +5,10 @@
 // module under the strictest consumer tsconfig. TE1 and TE2 run per type.
 //
 // The JSON wire modules (`w/<id>.ts`, `W_<id>` exact and `WP_<id>` parse form) answer to WT1-WT8, see the oracles
-// below. Two rounds of three draw a data type with a mixed union root and the no-parse-form mark; the third the wild
-// space, both with the mixed union flavour. `iterations` counts the wild rounds, the marked ones come on top.
+// below. A third, emitMode 'static', build of each round answers to SE1-SE9 (typedEmitStatic.ts). Of four rounds, two
+// draw a data type with a mixed union root and the no-parse-form mark, one the wild space with the mixed union flavour,
+// and one a plain marked data type with no class, which a static build mostly holds, so its value rules run early.
+// `iterations` counts the wild rounds, the others come on top.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -44,16 +46,20 @@ import {
   wireCheckFile,
   type WireModule,
 } from '../../../../devtools/test/helpers/wireTypes.ts';
+import {staticModuleViolations, tsFilesUnder} from '../../../../devtools/test/helpers/staticEmit.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
+import {checkStatic, emptyStaticCounts, onDisk, type StaticCounts, type StaticViolation} from './typedEmitStatic.ts';
 
 type TypedEmitOracle = 'TE1' | 'TE2' | 'TE3' | 'WT1' | 'WT2' | 'WT3' | 'WT4' | 'WT5' | 'WT6' | 'WT7' | 'WT8';
 
-export interface TypedEmitViolation {
-  oracle: TypedEmitOracle;
-  seed: number;
-  target: string;
-  message: string;
-}
+export type TypedEmitViolation =
+  | {
+      oracle: TypedEmitOracle;
+      seed: number;
+      target: string;
+      message: string;
+    }
+  | StaticViolation;
 
 export interface TypedEmitReport {
   seed: number;
@@ -65,6 +71,7 @@ export interface TypedEmitReport {
   /** Types whose validator TE2 compared on real values. **/
   verdictRuns: number;
   wire: WireCounts;
+  static: StaticCounts;
 }
 
 /** Anti-vacuity counts of the wire rules: each must be above zero after a run. **/
@@ -100,10 +107,11 @@ export interface TypedEmitOptions {
   gen?: GenOptions;
 }
 
-type Counts = Pick<TypedEmitReport, 'typedModules' | 'verdictRuns' | 'wire'>;
+type Counts = Pick<TypedEmitReport, 'typedModules' | 'verdictRuns' | 'wire' | 'static'>;
 
 const PACKAGE_ROOT = path.resolve(__dirname, '../../..');
 const VALUES_PER_TYPE = 5;
+const ROUND_KINDS = 4;
 // The createRTFn slot of a type-fn tuple (FN_TYPE_TUPLE_KEYS in src/runtypes/entryTuple.ts).
 const CREATE_RT_FN_SLOT = 9;
 const WIRE_DIR = 'w/';
@@ -192,66 +200,73 @@ function describe(value: unknown): string {
   }
 }
 
-/** Rewrites a served module's virtual specifiers to the on-disk `.ts` layout under one run dir. **/
-function onDisk(name: string, source: string): string {
-  return source.replace(/from 'rtmod:\/([^']+)\.js'/g, (_match, target: string) => {
-    let relative = path.posix.relative(path.posix.dirname(name), target);
-    if (!relative.startsWith('.')) relative = `./${relative}`;
-    return `from '${relative}.ts'`;
-  });
-}
-
 export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<TypedEmitReport> {
   const wild: GenOptions = {...DEFAULT_GEN_OPTIONS, mixedUnions: true, ...options.gen};
   const violations: TypedEmitViolation[] = [];
-  const counts: Counts = {typedModules: 0, verdictRuns: 0, wire: emptyWireCounts()};
+  const counts: Counts = {typedModules: 0, verdictRuns: 0, wire: emptyWireCounts(), static: emptyStaticCounts()};
   const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-typed-emit-'));
   const scope = path.join(runDir, 'node_modules', '@mionjs');
   fs.mkdirSync(scope, {recursive: true});
   fs.symlinkSync(PACKAGE_ROOT, path.join(scope, 'run-types'), 'dir');
   const both = openClient('both');
   const typed = openClient('ts');
+  const staticClient = openClient('static');
+  const clients = {both, typed, staticClient};
   try {
     const loop = await runFuzzLoop<TypedEmitViolation>(
       {
         seed: options.seed,
         defaultSeed: 0x75ed,
-        ...(options.durationMs === undefined ? {rounds: 3 * (options.iterations ?? 30)} : {durationMs: options.durationMs}),
+        ...(options.durationMs === undefined
+          ? {rounds: ROUND_KINDS * (options.iterations ?? 30)}
+          : {durationMs: options.durationMs}),
         violations,
       },
       (round) => {
-        // A marked round is data only, so the mark sees every member that reaches the wire. Each starts its root
-        // union from the next hard case, so a short run still draws each case the counts need.
-        const marked = round.round % 3 !== 2;
-        const mixedCase = (round.round - Math.floor(round.round / 3)) % MIXED_CASES.length;
-        const gen = marked ? {...DATA_GEN_OPTIONS, mixedUnions: true, markNoParseForm: true, unionRoot: true, mixedCase} : wild;
-        return round.run('typed', round.round, (seed) => fuzzOneType(both, typed, seed, gen, runDir, violations, counts));
+        // A marked round is data only, so the mark sees every member that reaches the wire. Each mixed one starts its
+        // root union from the next hard case, so a short run still draws each case the counts need.
+        const kind = round.round % ROUND_KINDS;
+        const mixedCase = (Math.floor(round.round / ROUND_KINDS) * 2 + kind) % MIXED_CASES.length;
+        const gen =
+          kind < 2
+            ? {...DATA_GEN_OPTIONS, mixedUnions: true, markNoParseForm: true, unionRoot: true, mixedCase}
+            : kind === 2
+              ? wild
+              : {...DATA_GEN_OPTIONS, classes: false, markNoParseForm: true};
+        return round.run('typed', round.round, (seed) => fuzzOneType(clients, seed, gen, runDir, violations, counts));
       }
     );
-    // TE3: one strict type check over every module the run wrote; WT2 and WT3 are its check files.
+    // SE1: one parser pass over every static module the run wrote.
+    for (const line of staticModuleViolations(
+      tsFilesUnder(runDir).filter((file) => file.includes(`${path.sep}static${path.sep}`))
+    )) {
+      violations.push({oracle: 'SE1', seed: 0, target: line.split(':')[0] ?? line, message: line});
+    }
+    // TE3: one strict type check over every module the run wrote; WT2 and WT3 are its check files, SE3 the static tree.
     const output = strictestTypeCheck(runDir, ['seed-*/**/*.ts']);
     for (const line of output.split('\n').filter((entry) => /error TS\d+/.test(entry))) {
       const seed = Number(/seed-(\d+)/.exec(line)?.[1] ?? 0);
-      const oracle = /\/wt2\.ts/.test(line) ? 'WT2' : /\/wt3\.ts/.test(line) ? 'WT3' : 'TE3';
+      const oracle = /\/wt2\.ts/.test(line) ? 'WT2' : /\/wt3\.ts/.test(line) ? 'WT3' : /\/static\//.test(line) ? 'SE3' : 'TE3';
       violations.push({oracle, seed, target: line.split('(')[0] ?? line, message: line});
     }
     return {seed: loop.seed, runs: loop.runs, violations, crashes: loop.crashes, ...counts};
   } finally {
     both.close();
     typed.close();
+    staticClient.close();
     fs.rmSync(runDir, {recursive: true, force: true});
   }
 }
 
 async function fuzzOneType(
-  bothClient: ResolverClient,
-  typedClient: ResolverClient,
+  clients: {both: ResolverClient; typed: ResolverClient; staticClient: ResolverClient},
   seed: number,
   gen: GenOptions,
   runDir: string,
   out: TypedEmitViolation[],
   counts: Counts
 ): Promise<void> {
+  const {both: bothClient, typed: typedClient, staticClient} = clients;
   const generated = withSeededRandom(seed, () => genType(gen));
   const compiled = await compileType(bothClient, generated);
   if (compiled.resolverError || compiled.evalError) return;
@@ -275,6 +290,19 @@ async function fuzzOneType(
   const moduleSet = moduleSetViolation(Object.keys(typedModules), Object.keys(compiled.entryModules));
   if (moduleSet) out.push({oracle: 'WT5', seed, target: 'modules', message: moduleSet});
   await checkWire(typedClient, seed, generated, gen, compiled, source, typedModules, seedDir, out, counts.wire);
+  await checkStatic({
+    staticClient,
+    bothClient,
+    typedClient,
+    seed,
+    generated,
+    marked: gen.markNoParseForm === true,
+    compiled,
+    typedModules,
+    seedDir,
+    out: out as StaticViolation[],
+    counts: counts.static,
+  });
   // TE2 over the typed root validator.
   const trusted = compiled.wired.validate;
   const key = compiled.fnCacheKeys.validate;
