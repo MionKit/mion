@@ -1,6 +1,7 @@
 package apimeta
 
 import (
+	"context"
 	"slices"
 
 	"github.com/microsoft/typescript-go/shim/ast"
@@ -90,8 +91,10 @@ func sameKeys[V any](keys []string, byKey map[string]V) bool {
 }
 
 // ModuleOrder is the ES module evaluation order of what a module statically imports, itself last: depth first, in
-// import order, each module once. A type-only import evaluates nothing and a dynamic `import()` is not followed.
-func ModuleOrder(typeChecker *checker.Checker, root *ast.SourceFile) []*ast.SourceFile {
+// import order, each module once. Only imports the emitted JS keeps count: a type-only import, or one whose bindings
+// are never used as values, evaluates nothing unless `verbatim` (verbatimModuleSyntax) keeps every import as written.
+// A dynamic `import()` is not followed.
+func ModuleOrder(typeChecker *checker.Checker, root *ast.SourceFile, verbatim bool) []*ast.SourceFile {
 	var order []*ast.SourceFile
 	seen := map[*ast.SourceFile]bool{}
 	var visit func(sourceFile *ast.SourceFile)
@@ -100,7 +103,7 @@ func ModuleOrder(typeChecker *checker.Checker, root *ast.SourceFile) []*ast.Sour
 			return
 		}
 		seen[sourceFile] = true
-		for _, imported := range staticImports(typeChecker, sourceFile) {
+		for _, imported := range staticImports(typeChecker, sourceFile, verbatim) {
 			visit(imported)
 		}
 		order = append(order, sourceFile)
@@ -110,20 +113,25 @@ func ModuleOrder(typeChecker *checker.Checker, root *ast.SourceFile) []*ast.Sour
 }
 
 // staticImports lists the program modules a module's import and re-export statements evaluate, in order.
-func staticImports(typeChecker *checker.Checker, sourceFile *ast.SourceFile) []*ast.SourceFile {
+func staticImports(typeChecker *checker.Checker, sourceFile *ast.SourceFile, verbatim bool) []*ast.SourceFile {
 	var out []*ast.SourceFile
+	resolver := typeChecker.GetEmitResolver()
+	if !verbatim {
+		// the checker marks an import used only while it checks the file; a checked file returns at once
+		typeChecker.GetDiagnostics(context.Background(), sourceFile)
+	}
 	for _, statement := range sourceFile.Statements.Nodes {
 		var specifier *ast.Node
 		switch statement.Kind {
 		case ast.KindImportDeclaration:
 			declaration := statement.AsImportDeclaration()
-			if clause := declaration.ImportClause; clause != nil && clause.IsTypeOnly() {
+			if clause := declaration.ImportClause; clause != nil && (clause.IsTypeOnly() || !verbatim && !importKept(resolver, clause)) {
 				continue
 			}
 			specifier = declaration.ModuleSpecifier
 		case ast.KindExportDeclaration:
 			declaration := statement.AsExportDeclaration()
-			if declaration.IsTypeOnly {
+			if declaration.IsTypeOnly || !verbatim && !exportKept(resolver, declaration.ExportClause) {
 				continue
 			}
 			specifier = declaration.ModuleSpecifier
@@ -146,6 +154,39 @@ func staticImports(typeChecker *checker.Checker, sourceFile *ast.SourceFile) []*
 	return out
 }
 
+// importKept mirrors TypeScript's import elision: the import stays when one binding is used as a value.
+func importKept(resolver *checker.EmitResolver, clause *ast.Node) bool {
+	if clause.Name() != nil && resolver.IsReferencedAliasDeclaration(clause) {
+		return true
+	}
+	bindings := clause.AsImportClause().NamedBindings
+	if bindings == nil {
+		return false
+	}
+	if bindings.Kind == ast.KindNamespaceImport {
+		return resolver.IsReferencedAliasDeclaration(bindings)
+	}
+	for _, element := range bindings.AsNamedImports().Elements.Nodes {
+		if resolver.IsReferencedAliasDeclaration(element) {
+			return true
+		}
+	}
+	return false
+}
+
+// exportKept mirrors TypeScript's re-export elision: `export * from` stays, `export {...} from` when one name is a value.
+func exportKept(resolver *checker.EmitResolver, clause *ast.Node) bool {
+	if clause == nil || clause.Kind != ast.KindNamedExports {
+		return true
+	}
+	for _, element := range clause.AsNamedExports().Elements.Nodes {
+		if resolver.IsValueAliasDeclaration(element) {
+			return true
+		}
+	}
+	return false
+}
+
 // PlacedGlobals is what one router's start and end lists are built from.
 type PlacedGlobals struct {
 	// Calls are the proven calls in run order.
@@ -157,8 +198,8 @@ type PlacedGlobals struct {
 // PlaceGlobals orders the calls that run before an `initRoutes` call: every call in its module's import closure is
 // proven when it is a top-level statement (in the router module, before the router call) or a statement of the
 // block that calls `initRoutes`, before it. Calls in a module the closure misses cannot be tied to a router.
-func PlaceGlobals(typeChecker *checker.Checker, initCall *ast.Node, initFile *ast.SourceFile, calls []*GlobalCall, closures [][]*ast.SourceFile) PlacedGlobals {
-	order := ModuleOrder(typeChecker, initFile)
+// order is the router module's ModuleOrder, closures every router module's.
+func PlaceGlobals(initCall *ast.Node, initFile *ast.SourceFile, order []*ast.SourceFile, calls []*GlobalCall, closures [][]*ast.SourceFile) PlacedGlobals {
 	moduleIndex := map[*ast.SourceFile]int{}
 	for index, sourceFile := range order {
 		moduleIndex[sourceFile] = index
