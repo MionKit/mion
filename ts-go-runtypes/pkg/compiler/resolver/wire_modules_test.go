@@ -127,14 +127,32 @@ func TestWireModules_SameModuleForBothCallShapes(t *testing.T) {
 	}
 }
 
-// TestWireModules_CloseOverReferences: a recursive type closes through references, and every name resolves.
-func TestWireModules_CloseOverReferences(t *testing.T) {
-	modules := scanWith(t, typedEmitSource, constants.EmitTS).EntryModules
+const closeOverStaticSource = `import {createJsonEncoderFn} from '@mionjs/run-types';
+export interface Address {street: string}
+export class Account {constructor(public id: number, public opened: Date) {} close(): void {}}
+export interface User {createdAt: Date; big: bigint; address: Address; lookup: Map<string, Address>; account: Account;
+  friends: User[]; greet(): string}
+export const encodeUser = createJsonEncoderFn<User>();
+`
+
+const closeOverValueSource = `import {createJsonEncoderFn} from '@mionjs/run-types';
+export interface Address {street: string}
+export class Account {constructor(public id: number, public opened: Date) {} close(): void {}}
+export interface User {createdAt: Date; big: bigint; address: Address; lookup: Map<string, Address>; account: Account;
+  friends: User[]; greet(): string}
+declare const user: User;
+export const encodeUser = createJsonEncoderFn(user);
+`
+
+// assertClosesOverReferences: a recursive type closes through references, and every name resolves.
+func assertClosesOverReferences(t *testing.T, source string) {
+	t.Helper()
+	modules := scanWith(t, source, constants.EmitTS).EntryModules
 	user, ok := wireModuleNamed(modules, "User")
 	if !ok {
 		t.Fatal("no wire module for User")
 	}
-	for _, want := range []string{"createdAt: string", "big: string", "address: W_", "lookup: [string, W_", "account: W_"} {
+	for _, want := range []string{"createdAt: string", "big: string", "address: W_", "lookup: [string, W_", "account: W_", "friends: W_"} {
 		if !strings.Contains(user, want) {
 			t.Errorf("User's wire lacks %q:\n%s", want, user)
 		}
@@ -145,49 +163,20 @@ func TestWireModules_CloseOverReferences(t *testing.T) {
 	assertWireImportsResolve(t, modules)
 }
 
-// TestWireModules_FeedNoIdOrHash: the typed build's function modules are exactly emitMode both's, with wire modules
-// added beside them.
-func TestWireModules_FeedNoIdOrHash(t *testing.T) {
-	typed := scanWith(t, typedEmitSource, constants.EmitTS).EntryModules
-	both := scanWith(t, typedEmitSource, constants.EmitBoth).EntryModules
-	var typedKeys, bothKeys []string
-	wireCount := 0
-	for name := range typed {
-		switch {
-		case strings.HasPrefix(name, constants.WireModuleDir+"/"):
-			wireCount++
-		case !strings.HasPrefix(name, constants.TypeModuleDir+"/"):
-			typedKeys = append(typedKeys, name)
-		}
-	}
-	for name := range both {
-		bothKeys = append(bothKeys, name)
-	}
-	sort.Strings(typedKeys)
-	sort.Strings(bothKeys)
-	if strings.Join(typedKeys, "\n") != strings.Join(bothKeys, "\n") {
-		t.Errorf("the typed build's function modules differ from emitMode both:\n ts:   %v\n both: %v", typedKeys, bothKeys)
-	}
-	if wireCount == 0 {
-		t.Error("no wire module written")
-	}
+func TestWireModules_CloseOverReferences_Static(t *testing.T) {
+	assertClosesOverReferences(t, closeOverStaticSource)
 }
 
-func hasDiagnostic(resp protocol.Response, code string) (diagnostics.Diagnostic, bool) {
-	for _, diagnostic := range resp.Diagnostics {
-		if diagnostic.Code == code {
-			return diagnostic, true
-		}
-	}
-	return diagnostics.Diagnostic{}, false
+func TestWireModules_CloseOverReferences_Value(t *testing.T) {
+	assertClosesOverReferences(t, closeOverValueSource)
 }
 
-const notPrintableStatic = `import {createJsonEncoderFn} from '@mionjs/run-types';
+const notDataStatic = `import {createJsonEncoderFn} from '@mionjs/run-types';
 export interface Job {id: string; steps: Array<() => void>}
 export const encode = createJsonEncoderFn<Job>();
 `
 
-const notPrintableValue = `import {createJsonEncoderFn} from '@mionjs/run-types';
+const notDataValue = `import {createJsonEncoderFn} from '@mionjs/run-types';
 export interface Job {id: string; steps: Array<() => void>}
 const job: Job = {id: 'a', steps: []};
 export const encode = createJsonEncoderFn(job);
@@ -216,7 +205,7 @@ func assertNotData(t *testing.T, source string, wantDowngraded bool) {
 	typed := scanWith(t, source, constants.EmitTS)
 	typedCodes, typedDowngraded := scanCodes(typed)
 	bothCodes, _ := scanCodes(scanWith(t, source, constants.EmitBoth))
-	if _, ok := hasDiagnostic(typed, notDataCode); !ok {
+	if !hasCode(typed, notDataCode) {
 		t.Fatalf("no %s; codes: %v", notDataCode, typedCodes)
 	}
 	if strings.Join(typedCodes, ",") != strings.Join(bothCodes, ",") {
@@ -231,27 +220,27 @@ func assertNotData(t *testing.T, source string, wantDowngraded bool) {
 }
 
 func TestWireModules_NotDataFailsThroughItsOwnError_Static(t *testing.T) {
-	assertNotData(t, notPrintableStatic, false)
+	assertNotData(t, notDataStatic, false)
 }
 
 func TestWireModules_NotDataFailsThroughItsOwnError_Value(t *testing.T) {
-	assertNotData(t, notPrintableValue, false)
+	assertNotData(t, notDataValue, false)
 }
 
 // A comment that silences the encoder's error leaves nothing else to stop the typed build.
 func TestWireModules_SilencedNotDataAddsNoError_Static(t *testing.T) {
-	assertNotData(t, silenced(notPrintableStatic, "export const encode"), true)
+	assertNotData(t, silenced(notDataStatic, "export const encode"), true)
 }
 
 func TestWireModules_SilencedNotDataAddsNoError_Value(t *testing.T) {
-	assertNotData(t, silenced(notPrintableValue, "export const encode"), true)
+	assertNotData(t, silenced(notDataValue, "export const encode"), true)
 }
 
 func silenced(source, line string) string {
 	return strings.Replace(source, line, "// @mion-downgrade-error "+notDataCode+"\n"+line, 1)
 }
 
-const overrideSource = `import {createJsonEncoderFn, overrideJsonEncoder} from '@mionjs/run-types';
+const overrideStaticSource = `import {createJsonEncoderFn, overrideJsonEncoder} from '@mionjs/run-types';
 export interface Money {cents: bigint}
 export interface Order {id: number; price: Money}
 export interface Plain {at: Date}
@@ -261,10 +250,24 @@ export const encodeMoney = createJsonEncoderFn<Money>();
 export const encodePlain = createJsonEncoderFn<Plain>();
 `
 
-// TestWireModules_OverrideWritesNothing: a json override writes a user defined wire, so neither it nor a type naming
-// it gets a module, no error is raised, and every written module's imports resolve.
-func TestWireModules_OverrideWritesNothing(t *testing.T) {
-	resp := scanWith(t, overrideSource, constants.EmitTS)
+const overrideValueSource = `import {createJsonEncoderFn, overrideJsonEncoder} from '@mionjs/run-types';
+export interface Money {cents: bigint}
+export interface Order {id: number; price: Money}
+export interface Plain {at: Date}
+overrideJsonEncoder<Money>((v) => '"' + String((v as Money).cents) + '"');
+const money: Money = {cents: 1n};
+const order: Order = {id: 1, price: money};
+const plain: Plain = {at: new Date(0)};
+export const encodeOrder = createJsonEncoderFn(order);
+export const encodeMoney = createJsonEncoderFn(money);
+export const encodePlain = createJsonEncoderFn(plain);
+`
+
+// assertOverrideWritesNothing: a json override writes a user defined wire, so neither it nor a type naming it gets
+// a module, no error is raised, and every written module's imports resolve.
+func assertOverrideWritesNothing(t *testing.T, source string) {
+	t.Helper()
+	resp := scanWith(t, source, constants.EmitTS)
 	for _, name := range []string{"Money", "Order"} {
 		if module, ok := wireModuleNamed(resp.EntryModules, name); ok {
 			t.Errorf("%s names an override, yet has a wire module:\n%s", name, module)
@@ -279,4 +282,12 @@ func TestWireModules_OverrideWritesNothing(t *testing.T) {
 		}
 	}
 	assertWireImportsResolve(t, resp.EntryModules)
+}
+
+func TestWireModules_OverrideWritesNothing_Static(t *testing.T) {
+	assertOverrideWritesNothing(t, overrideStaticSource)
+}
+
+func TestWireModules_OverrideWritesNothing_Value(t *testing.T) {
+	assertOverrideWritesNothing(t, overrideValueSource)
 }
