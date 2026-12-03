@@ -45,7 +45,7 @@ func TestRootThrowWording_CoversEveryAlwaysThrowCode(t *testing.T) {
 
 // The removeUnknownKeys refusals throw their own headline, never the generic "not supported here" fallback.
 func TestRootThrowHeadline_RemoveUnknownKeysNeverFallsBack(t *testing.T) {
-	for _, code := range []string{diagnostics.CodeRUKSymbolKeyedMember, diagnostics.CodeRUKPrivateFields, diagnostics.CodeRUKSharedRefused} {
+	for _, code := range []string{diagnostics.CodeRUKSymbolKeyedMember, diagnostics.CodeRUKPrivateFields, diagnostics.CodeRUKSharedRefused, diagnostics.CodeRUKUnionRoot} {
 		if headline := rootThrowHeadline(code, "x"); strings.Contains(headline, "is not supported here") {
 			t.Errorf("%s fell back to the generic headline: %q", code, headline)
 		}
