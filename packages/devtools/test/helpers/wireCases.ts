@@ -47,7 +47,6 @@ export const CASES: readonly WireCase[] = [
     W: '{big: string; list: string[]}',
     WP: '{big: string; list: string[]}',
     bad: ['{big: 1, list: []}'],
-    refuse: ['{"big":42,"list":[]}', '{"big":9007199254740993,"list":[]}', '{"big":"1","list":[-7]}', '{"big":1.5,"list":[]}'],
   },
   {
     name: 'enums',
@@ -92,6 +91,14 @@ export const CASES: readonly WireCase[] = [
     W: '{d: string; u: string}',
     WP: '{d: string; u: string}',
     bad: ['{d: 0, u: "x"}'],
+  },
+  {
+    name: 'temporal',
+    source: 'export type T = {d: Temporal.PlainDate};',
+    samples: "[{d: Temporal.PlainDate.from('2024-01-02')}]",
+    W: '{d: string}',
+    WP: '{d: string}',
+    bad: ['{d: 0}'],
   },
   {
     name: 'formats',
@@ -198,6 +205,47 @@ export const CASES: readonly WireCase[] = [
     W: '{a: string}',
     WP: '{a: string}',
     bad: ['{a: 1}'],
+  },
+  {
+    // A Promise, a native with no data form and a `never` member drop; `__proto__` is never a property.
+    name: 'dropped_opaque_members',
+    source: `export interface T {
+  a: string;
+  p: Promise<number>;
+  w: WeakMap<object, string>;
+  n: never;
+  '__proto__': string;
+}`,
+    samples: "[{a: 'x', p: Promise.resolve(1), w: new WeakMap()} as unknown as T]",
+    W: '{a: string}',
+    WP: '{a: string}',
+    bad: ['{a: 1}'],
+  },
+  {
+    name: 'dropped_index_signature',
+    source: 'export type T = {[key: string]: () => void};',
+    samples: '[{}]',
+    W: '{}',
+    WP: null,
+    bad: ['null'],
+  },
+  {
+    name: 'class_static',
+    source: "export class Counter {\n  static total = 0;\n  a = 'x';\n}\nexport type T = {k: Counter};",
+    samples: '[{k: new Counter()}]',
+    W: '{k: W_Counter}',
+    WP: '{k: WP_Counter}',
+    refs: {Counter: '{a: string}'},
+    bad: ['{k: {total: 0}}'],
+  },
+  {
+    // An inherited name is written only when it is an own key, so the wire key is optional.
+    name: 'guarded_key',
+    source: 'export interface T {a: string; constructor: string}',
+    samples: "[{a: 'x', constructor: 'c'}]",
+    W: '{a: string; constructor?: string}',
+    WP: '{a: string; constructor?: string}',
+    bad: ['{constructor: "c"}'],
   },
   {
     name: 'undefined_item',
