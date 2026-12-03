@@ -67,6 +67,10 @@ func classifyStaticSite(site protocol.Site, slots int) staticSiteKind {
 		// mion's route helpers and the HeadersSubset a route middleware takes: the static router fills them.
 		return staticRouteSlot
 	}
+	if runTypes && strings.HasPrefix(call.Callee, "override") {
+		// overrideX: its own override-static-unsupported stops the build.
+		return staticSkip
+	}
 	if runTypes && siteFamilyTag(site, site.FnId) == "csr" {
 		// registerClassSerializer: the csr module's own refusal stops the build.
 		return staticSkip

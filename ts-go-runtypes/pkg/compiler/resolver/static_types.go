@@ -126,7 +126,12 @@ func (sess *Session) reportStaticRefusals(graph entrymodules.Graph, sites []prot
 		return
 	}
 	*diagSink = append(*diagSink, sess.staticDataDiagnostics(sites, rtOpts)...)
+	overrides := sess.overrideIDs()
 	for _, entry := range graph.StaticRefusals() {
+		if overrides[entry.Key] {
+			// An override already reports override-static-unsupported at its call.
+			continue
+		}
 		*diagSink = append(*diagSink, diagnostics.New(entry.StaticRefusal.Code, diagnostics.Site{}, entry.StaticRefusal.Args...))
 	}
 	*diagSink = append(*diagSink, sess.staticSiteDiagnostics(sites)...)
