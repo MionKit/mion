@@ -451,3 +451,64 @@ func TestReachedThrows_ForeignOfAnotherKindIsReported_Value(t *testing.T) {
 		t.Errorf("want both the own validation-errors-symbol-root and the foreign validate-non-data-root at the site, got %v", codes)
 	}
 }
+
+// staticCorpusTriggers are the data a static build refuses, each with the code it reports wherever it nests.
+var staticCorpusTriggers = []struct{ name, inline, code string }{
+	{"any", "any", diagnostics.CodeDataStaticUntyped},
+	{"unknown", "unknown", diagnostics.CodeDataStaticUntyped},
+	{"emptyObject", "{}", diagnostics.CodeDataStaticUntyped},
+	{"userClass", "Pet", diagnostics.CodeDataStaticClassInstance},
+	{"overlap", "({a: string} | {a: number})", diagnostics.CodeDataStaticUnionOverlap},
+}
+
+// staticCorpusPositions are the nestings a static build types (a tuple slot with no optional or rest marker).
+var staticCorpusPositions = []string{"root", "property", "optionalProperty", "array", "tuple", "mapValue", "set", "indexSignature", "union"}
+
+// TestNestedDiagCorpus_Static: every static data code fires at every position its trigger nests in, in both call
+// shapes, for a validator and a decoder (only the decoder for an overlap).
+func TestNestedDiagCorpus_Static(t *testing.T) {
+	positions := map[string]func(string) string{}
+	for _, position := range corpusPositions {
+		positions[position.name] = position.wrap
+	}
+	for _, trigger := range staticCorpusTriggers {
+		for _, position := range staticCorpusPositions {
+			if trigger.name == "overlap" && position == "union" {
+				// `{a: string} | {a: number} | string` is the same overlap one level up, not a nesting.
+				continue
+			}
+			typeText := positions[position](trigger.inline)
+			for _, factory := range []string{"createValidateFn", "createJsonDecoderFn"} {
+				if trigger.name == "overlap" && factory == "createValidateFn" {
+					// A validator tells the arms apart by their members' typed tests; only a parse payload overlaps.
+					continue
+				}
+				for _, shape := range []string{"static", "value"} {
+					t.Run(trigger.name+"/"+position+"/"+factory+"/"+shape, func(t *testing.T) {
+						call := factory + "<T>()"
+						if shape == "value" {
+							call = factory + "(sample)"
+						}
+						source := "import {" + factory + "} from '@mionjs/run-types';\nclass Pet {name = '';}\nexport type T = " + typeText +
+							";\ndeclare const sample: T;\nexport const fn = " + call + ";\n"
+						gen := setupInlineWith(t, map[string]string{"corpus.ts": source}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
+							programOpts.SingleThreaded = true
+							resolverOpts.SingleThreaded = true
+							resolverOpts.EmitMode = constants.EmitMode("static")
+							resolverOpts.GenDir = t.TempDir()
+						}).Dispatch(protocol.Request{Op: protocol.OpGenerate})
+						if gen.Error != "" {
+							t.Fatalf("generate: %s", gen.Error)
+						}
+						for _, diag := range gen.Diagnostics {
+							if diag.Code == trigger.code {
+								return
+							}
+						}
+						t.Fatalf("%s: want %s, got %+v", typeText, trigger.code, gen.Diagnostics)
+					})
+				}
+			}
+		}
+	}
+}
