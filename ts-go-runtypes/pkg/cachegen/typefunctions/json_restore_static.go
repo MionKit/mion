@@ -43,18 +43,18 @@ func emitStaticRestore(rt *reflection.RunType, ctx *EmitContext) RTCode {
 
 // staticBigIntRestore is R9: the wire is a string, and one that is not an integer is left for validate.
 func staticBigIntRestore(a string, ctx *EmitContext) string {
-	return "(typeof " + a + " === 'string' ? (" + bigintWireRegexVar(ctx) + ".test(" + a + ") ? BigInt(" + a + ") : " + a + " as never) : " + a + ")"
+	return "(typeof " + a + " === 'string' ? (" + bigintWireRegexVar(ctx) + ".test(" + a + ") ? BigInt(" + a + ") : " + a + " as never) : " + a + " as never)"
 }
 
 func emitStaticClassRestore(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
 	if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
-		return RTCode{Code: "(typeof " + a + " === 'string' ? " + info.Builtin + ".from(" + a + ") : " + a + ")", Type: CodeE}
+		return RTCode{Code: "(typeof " + a + " === 'string' ? " + info.Builtin + ".from(" + a + ") : " + a + " as never)", Type: CodeE}
 	}
 	switch rt.SubKind {
 	case reflection.SubKindDate:
-		return RTCode{Code: "(typeof " + a + " === 'string' ? new Date(" + a + ") : " + a + ")", Type: CodeE}
+		return RTCode{Code: "(typeof " + a + " === 'string' ? new Date(" + a + ") : " + a + " as never)", Type: CodeE}
 	case reflection.SubKindUrl:
-		return RTCode{Code: "(typeof " + a + " === 'string' ? new URL(" + a + ") : " + a + ")", Type: CodeE}
+		return RTCode{Code: "(typeof " + a + " === 'string' ? new URL(" + a + ") : " + a + " as never)", Type: CodeE}
 	case reflection.SubKindMap, reflection.SubKindSet:
 		return emitStaticIterableRestore(rt, ctx, a)
 	case reflection.SubKindNone:

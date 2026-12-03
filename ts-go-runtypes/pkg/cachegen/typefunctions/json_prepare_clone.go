@@ -297,7 +297,7 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 		return RTCode{Code: "return {}", Type: CodeRB}
 	}
 
-	return buildSafeObjectClone(props, ctx)
+	return buildSafeObjectClone(props, ctx, "")
 }
 
 // buildSafeIndexSignatureObject copies a key matching no pattern untouched, since validation refuses it.
@@ -385,7 +385,7 @@ func writePropAssignments(builder *strings.Builder, props []safePropEmit) {
 // The CodeRB block is NOT hoisted here, the caller decides: a caller in statement position splices
 // it, one in expression position (a union member wrapped in `[-1, …]`) hoists it into a context fn.
 // Assumes len(props) > 0; the parent emit gates the empty case.
-func buildSafeObjectClone(props []safePropEmit, ctx *EmitContext) RTCode {
+func buildSafeObjectClone(props []safePropEmit, ctx *EmitContext, resultAnn string) RTCode {
 	hasOptional := false
 	for _, p := range props {
 		if p.optional {
@@ -408,7 +408,7 @@ func buildSafeObjectClone(props []safePropEmit, ctx *EmitContext) RTCode {
 		return RTCode{Code: b.String(), Type: CodeE}
 	}
 	var b strings.Builder
-	b.WriteString("const _r={")
+	b.WriteString("const _r" + resultAnn + "={")
 	first := true
 	for _, p := range props {
 		if p.optional {
@@ -742,7 +742,7 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 		} else if layout.hasIndexSignatureMember(ctx) {
 			objLit = emitMergedObjectOpenClone(layout, v, props, ctx)
 		} else {
-			clone := buildSafeObjectClone(props, ctx)
+			clone := buildSafeObjectClone(props, ctx, "")
 			objLit = clone.Code
 			if clone.Type == CodeRB {
 				// A union clause is an expression slot, so a mixed-optionality accumulator

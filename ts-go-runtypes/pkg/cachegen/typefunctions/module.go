@@ -499,7 +499,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		walker.staticTypes = rootStaticTypes(runType.ID, false)
 		walker.TypeText = opts.TypeText
 		if opts.TypeModuleWorthy != nil {
-			walker.wirePrinter = NewWirePrinter(refTable, opts.Facts, opts.TypeModuleWorthy)
+			walker.wirePrinter = NewWirePrinter(refTable, opts.Facts, opts.TypeModuleWorthy).Static()
 		}
 	}
 	walker.FamilyTag = settings.Tag
