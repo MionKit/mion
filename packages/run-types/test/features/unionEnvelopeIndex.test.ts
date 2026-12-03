@@ -52,6 +52,10 @@ describe('union envelope sent as an object', () => {
     [{i: '7', v: '1'}, '7'],
     [{i: 0, v: '1'}, '[object Object]'],
     [{v: '1'}, '[object Object]'],
+    // only the index text the encoder writes: no empty, padded or other spelling of a number
+    [{i: '', v: '1'}, '[object Object]'],
+    [{i: '01', v: '1'}, '[object Object]'],
+    [{i: '1e0', v: '1'}, '[object Object]'],
   ] as const) {
     it(`${JSON.stringify(envelope)} is refused by the decoder`, () => {
       expect(() => decode(JSON.stringify({when: envelope}))).toThrow(
@@ -59,4 +63,23 @@ describe('union envelope sent as an object', () => {
       );
     });
   }
+});
+
+type Shape = {kind: 'circle'; r: number} | {kind: 'square'; side: bigint} | Date;
+
+// Object members travel merged under index -1.
+describe('union envelope with object members sent as an object', () => {
+  const decode = createJsonDecoderFn<{shape: Shape}>();
+
+  it('restores the merged object arm and the atomic arm', () => {
+    expect(decode(JSON.stringify({shape: {i: '-1', v: {kind: 'square', side: '12'}}})).shape).toEqual({
+      kind: 'square',
+      side: 12n,
+    });
+    expect(decode(JSON.stringify({shape: {i: '-1', v: {kind: 'circle', r: 2}}})).shape).toEqual({kind: 'circle', r: 2});
+    const at = '2024-01-01T00:00:00.000Z';
+    const encode = createJsonEncoderFn<{shape: Shape}>();
+    const [index] = (JSON.parse(encode({shape: new Date(at)}) as string) as {shape: [number, string]}).shape;
+    expect(decode(JSON.stringify({shape: {i: String(index), v: at}})).shape).toEqual(new Date(at));
+  });
 });

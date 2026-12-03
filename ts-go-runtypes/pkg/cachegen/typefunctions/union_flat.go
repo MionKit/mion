@@ -352,8 +352,8 @@ func emitEnvelopedUnionRestore(ctx *EmitContext, v string, layout FlatLayout, ob
 	errVar := flatUnionDecodeErrorVar(ctx)
 	// A static build's `{i: 'index', v: payload}` is read on the branch a tuple never reaches.
 	body := "let " + decVar + "; if (Array.isArray(" + v + ") && " + v + ".length === 2) {" + decVar + " = " + v + "[0]; " + v + " = " + v + "[1];}" +
-		" else if (" + unknownKeysObjectGuard(v) + " && typeof " + v + ".i === 'string') {" + decVar + " = +" + v + ".i; " + v + " = " + v + ".v;}" +
-		" else { throw new Error(" + errVar + " + " + v + ") }" +
+		" else if (" + unknownKeysObjectGuard(v) + " && typeof " + v + ".i === 'string' && String(+" + v + ".i) === " + v + ".i) {" +
+		decVar + " = +" + v + ".i; " + v + " = " + v + ".v;}" + unionDecodeThrow(errVar, v) +
 		strings.Join(arms, "") + unionDecodeThrow(errVar, decVar)
 	return RTCode{Code: body, Type: CodeS}
 }
