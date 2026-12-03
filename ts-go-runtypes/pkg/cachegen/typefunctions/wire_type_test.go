@@ -301,8 +301,7 @@ func TestWireType_EveryKindHasARow(t *testing.T) {
 	}
 }
 
-// TestWireType_ParseFormEveryKindHasARow pins that every kind row says what its parse form is: a text, the exact
-// text, or a reason.
+// TestWireType_ParseFormEveryKindHasARow pins that every kind row gives its parse form: a text, `=` or a reason.
 func TestWireType_ParseFormEveryKindHasARow(t *testing.T) {
 	for kind, row := range kindRows {
 		if row.exactWhy == 0 && row.parse == "" && row.parseWhy == 0 {
@@ -522,8 +521,7 @@ func TestWireType_Recursive(t *testing.T) {
 	}
 }
 
-// TestWireType_RecursiveFailureIsNotCached: a node printed while its failing ancestor was still in progress is
-// printed again, so it never names a parse form that does not exist.
+// TestWireType_RecursiveFailureIsNotCached: a node leaning on a failing ancestor is reprinted, never naming a missing `WP_`.
 func TestWireType_RecursiveFailureIsNotCached(t *testing.T) {
 	graph := &wireGraph{}
 	node := graph.named(graph.add(&reflection.RunType{ID: "node", Kind: reflection.KindObjectLiteral}), "Node")
@@ -565,8 +563,7 @@ func TestWireType_NoDiagnostics(t *testing.T) {
 	}
 }
 
-// TestWireType_NeverUnknownFallback walks every row of every table: `any` never prints, the parse form never holds
-// `unknown`, and the exact form holds it only where the source wrote it (wireRow.check asserts it per row).
+// TestWireType_NeverUnknownFallback: `any` never prints; `unknown` only in the exact form, where the source wrote it.
 func TestWireType_NeverUnknownFallback(t *testing.T) {
 	graph := &wireGraph{}
 	for kind, row := range kindRows {
@@ -603,8 +600,7 @@ func envelopeIndexes(text string) []string {
 	return out
 }
 
-// TestWireType_IndexesMatchEncoder is the drift guard: the indexes the printer writes are the ones the clone
-// encoder writes, read from its emitted code.
+// TestWireType_IndexesMatchEncoder is the drift guard: printed envelope indexes equal the clone encoder's emitted ones.
 func TestWireType_IndexesMatchEncoder(t *testing.T) {
 	fixtures := map[string]func(graph *wireGraph) *reflection.RunType{
 		"atomic": func(graph *wireGraph) *reflection.RunType {

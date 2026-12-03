@@ -51,8 +51,7 @@ const (
 	KindRunTypeFacade Kind = 5
 	// KindTypeDecl — a type-only module (emitMode ts) exporting one type id's printed type; no tuple, nothing at runtime.
 	KindTypeDecl Kind = 6
-	// KindWireDecl — a type-only module (emitMode ts) exporting one type id's JSON wire type `W_` and, when the
-	// type has a fully typed parse form, `WP_`; no tuple, nothing at runtime.
+	// KindWireDecl: a type-only module (emitMode ts) with a type id's JSON wire `W_`, plus `WP_` given a parse form.
 	KindWireDecl Kind = 7
 )
 
@@ -796,8 +795,7 @@ func renderTypeDecl(entry *Entry) string {
 	return body.String()
 }
 
-// renderWireDecl renders a wire module: type-only imports of the `W_` / `WP_` names its texts use, a doc line,
-// `W_<id>`, then `WP_<id>` when the type has a parse form, aliased to `W_<id>` when the two texts agree.
+// renderWireDecl writes `WP_<id>` only given a parse form, as an alias of `W_<id>` when the two texts agree.
 func renderWireDecl(entry *Entry) string {
 	typeID := strings.TrimPrefix(entry.Key, constants.WireModuleDir+"/")
 	names := map[string][]string{}

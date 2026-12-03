@@ -1,8 +1,7 @@
 package typefunctions
 
-// wire_type.go prints the JSON wire type of a node: what the clone and mutate encoders write (`W_<id>`), and the
-// fully typed `JSON.parse` target of the same wire (`WP_<id>`). Every rule is read from the emitters' own
-// decisions (buildFlatLayout, the strip rules, objectMembers), never copied, so the printed type cannot drift.
+// wire_type.go prints what the clone and mutate encoders write (`W_<id>`) and its typed `JSON.parse` target (`WP_<id>`).
+// Every rule is read from the emitters' own decisions (buildFlatLayout, strip rules, objectMembers), never copied.
 
 import (
 	"sort"
@@ -97,7 +96,7 @@ type WirePrinter struct {
 }
 
 // NewWirePrinter builds a printer; worthy says which nodes print as a reference to their own module.
-// It never records a diagnostic: its walker has no sink.
+// It records no diagnostic: its walker has no sink.
 func NewWirePrinter(refTable map[string]*reflection.RunType, facts *FactsTable, worthy func(*reflection.RunType) bool) *WirePrinter {
 	walker := NewWalker(&reflection.RunType{}, "wire", PrepareForJsonCloneEmitter{})
 	walker.RefTable = refTable
@@ -121,8 +120,7 @@ func (printer *WirePrinter) Text(node *reflection.RunType, form WireForm) (text 
 		}
 		return "", nil, &why, false
 	}
-	// A root with no JSON form of its own is written as `[null]`, the encoder's root wrap. Only a root reaches here:
-	// `undefined` and `void` are never worthy of a module of their own.
+	// The encoder wraps a root with no JSON form as `[null]`; `undefined` / `void` never get a module, so only a root.
 	if rootNeedsDataOnlyWrap(printer.ctx.ResolveRef(node)) {
 		return "[" + result.text() + "]", collectRefs(result.arms), nil, true
 	}
@@ -485,9 +483,8 @@ type wireMember struct {
 	arms     []wireArm
 }
 
-// wireObject prints `{k: W; k2?: W2; [key: string]: V}`, keys sorted by name like the type modules.
-// JSON keys are strings, so every kept index signature prints as one string keyed signature whose value also
-// admits each named member's wire, or TypeScript would refuse a named member its signature does not cover.
+// wireObject sorts keys like the type modules; JSON keys are strings, so index signatures print as one `[key: string]`.
+// Its value also admits each named member's wire, or TypeScript would refuse a member the signature does not cover.
 func (printer *WirePrinter) wireObject(node *reflection.RunType, members []*reflection.RunType, form WireForm, path string) wireResult {
 	printer.start(node, armObject)
 	var props []wireMember
@@ -588,8 +585,7 @@ type indexedPayload struct {
 	arms  []wireArm
 }
 
-// unionPayloads prints each member of a layout under its index. An enveloped layout prints its object members as
-// one merged arm at -1; a raw one prints each object member on its own.
+// unionPayloads prints each member under its index; an enveloped layout merges its object members into one arm at -1.
 func (printer *WirePrinter) unionPayloads(layout FlatLayout, form WireForm, path string) ([]indexedPayload, *NoWire) {
 	var payloads []indexedPayload
 	for _, member := range layout.AtomicMembers {
@@ -701,8 +697,7 @@ func (printer *WirePrinter) wireMergedObject(layout FlatLayout, form WireForm, p
 	return objectWire(props, false, nil, form, path)
 }
 
-// merge is the parse form merge of one payload: duplicates dropped, primitives kept, every array arm folded into
-// one array over all their items, and at most one object shape. Two shapes refuse with NoWireOverlap.
+// merge is the parse form merge of one payload: all array arms fold into one array, two object shapes refuse.
 func (printer *WirePrinter) merge(arms []wireArm, path string) ([]wireArm, *NoWire) {
 	var expanded []wireArm
 	for _, arm := range arms {

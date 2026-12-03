@@ -56,10 +56,8 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 	}
 }
 
-// addWireModules (emitMode ts) adds one wire module per type id on the clone / mutate JSON wire, closing over the
-// ids those modules name. It runs on the final graph and feeds no id, hash or deps.
-// A type with no wire (not data) writes no module: its encoder's own error already stops the build at each site.
-// A json override writes a user defined wire: neither its module nor any module naming it is written.
+// addWireModules (emitMode ts) runs on the final graph and feeds no id, hash or deps.
+// A non-data type writes no module (its encoder error stops the build); nor does a json override or a type naming one.
 func addWireModules(graph entrymodules.Graph, opts typefunctions.RenderOpts) {
 	seeds := map[string]bool{}
 	for _, entry := range graph {
@@ -103,8 +101,7 @@ func addWireModules(graph entrymodules.Graph, opts typefunctions.RenderOpts) {
 	dropUnresolvedWireModules(graph)
 }
 
-// dropUnresolvedWireModules keeps every written import resolvable: a module naming a type with no module is
-// dropped, and a `WP_` naming a type with no parse form is left out, until nothing changes.
+// dropUnresolvedWireModules drops modules and `WP_` texts naming a missing module or parse form, until all resolve.
 func dropUnresolvedWireModules(graph entrymodules.Graph) {
 	for changed := true; changed; {
 		changed = false

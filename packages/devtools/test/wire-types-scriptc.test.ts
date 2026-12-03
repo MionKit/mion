@@ -1,7 +1,5 @@
-// Opt-in: runs only when MION_SCRIPTC_BIN points at a scriptc binary. Every case with a parse form becomes a small
-// program that reads each real encoder document with `JSON.parse(doc) as WP_<id>` and writes a `W_<id>` value with
-// `JSON.stringify`. The native gate must pass with nothing in the dynamic tier, then the built program must print
-// each document back unchanged.
+// Opt-in, needs MION_SCRIPTC_BIN: each case with a parse form becomes a program reading its documents as `WP_<id>` and
+// writing them back as `W_<id>`; it must pass the native gate (no dynamic tier) and print each document unchanged.
 import {afterAll, describe, expect, it} from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -65,8 +63,7 @@ afterAll(() => {
   if (base) fs.rmSync(base, {recursive: true, force: true});
 });
 
-// Built on first use, so a skipped run (no MION_SCRIPTC_BIN) compiles nothing; a failed build fails each test with
-// the same error instead of building again.
+// Built on first use, so a skipped run compiles nothing; a failed build fails each test with its error, never rebuilding.
 function build(): Fixture {
   fixture ??= buildOnce();
   if (fixture instanceof Error) throw fixture;
@@ -130,8 +127,7 @@ register('wire types under scriptc (MION_SCRIPTC_BIN)', () => {
     expect(coverage.dynamic, coverage.output).toBe(false);
   });
 
-  // A tuple with an optional slot cannot be a value in a static build. When a newer scriptc accepts it, this guard
-  // fails, and the tuple parse forms (a union of fixed lengths, an item array) can be looked at again.
+  // A tuple with an optional slot cannot be a value in a static build; when scriptc accepts it, revisit the tuple parse forms.
   it('a value holding a tuple with an optional slot is a blocker', () => {
     const {project} = build();
     const file = 'native/optional_slot_value.ts';

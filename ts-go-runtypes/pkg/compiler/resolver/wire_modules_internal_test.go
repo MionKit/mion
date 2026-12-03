@@ -6,8 +6,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 )
 
-// TestDropUnresolvedWireModules: a module naming a missing module goes, and so does one naming it in turn; a `WP_`
-// naming a type with no parse form is left out while its exact type stays.
+// TestDropUnresolvedWireModules: a missing import drops a module transitively; a missing parse form drops only `WP_`.
 func TestDropUnresolvedWireModules(t *testing.T) {
 	graph := entrymodules.Graph{}
 	add := func(id, text string, imports []string, parseText string, parseImports []string) {

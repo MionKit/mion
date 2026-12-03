@@ -77,7 +77,7 @@ export function stripParityViolation(name: string, typedModule: string, bothModu
   return `${name}: stripped typed module differs from emitMode both at ${at}\n  ts:   …${typed.slice(at, at + 120)}\n  both: …${both.slice(at, at + 120)}`;
 }
 
-/** A type-only module: a type module `t/<id>` or a wire module `w/<id>`, neither with a emitMode both twin. **/
+/** A type-only module: a type module `t/<id>` or a wire module `w/<id>`, neither with an emitMode both twin. **/
 export function isTypeOnlyModule(name: string): boolean {
   return name.startsWith('t/') || name.startsWith('w/');
 }

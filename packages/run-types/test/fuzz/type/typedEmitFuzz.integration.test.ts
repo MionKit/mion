@@ -1,6 +1,5 @@
-// The emitMode 'ts' lane over generated types: strip parity (TE1), the same validate verdict as emitMode 'both' (TE2),
-// a strictest-tsconfig type check of every typed module (TE3) and the JSON wire module rules (WT1-WT8). See
-// typedEmitFuzz.ts. Needs the Go binary.
+// The emitMode 'ts' lane over generated types: strip parity (TE1), same validate verdict as 'both' (TE2), strictest
+// tsconfig type check (TE3) and the JSON wire module rules (WT1-WT8). See typedEmitFuzz.ts. Needs the Go binary.
 import {describe, expect, it} from 'vitest';
 import {hasBinary} from './typeFuzzHarness.ts';
 import {runTypedEmitFuzz} from './typedEmitFuzz.ts';
