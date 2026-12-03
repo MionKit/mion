@@ -90,7 +90,9 @@ type wireArm struct {
 	empty bool
 	// envelope marks a static `{i, v}` envelope, whose items are its payload arms; two of them merge into one.
 	envelope bool
-	refs     []string
+	// pairKey and pairValue are a static Map entry's `{k, v}` arms; two entries merge into one.
+	pairKey, pairValue []wireArm
+	refs               []string
 }
 
 type wireResult struct {
@@ -403,6 +405,9 @@ func (printer *WirePrinter) wireIterable(node *reflection.RunType, form WireForm
 		if value.why != nil {
 			return value
 		}
+		if printer.static {
+			return wireResult{arms: []wireArm{arrayArm([]wireArm{pairArm(key.arms, value.arms)})}}
+		}
 		pair := tupleArm([]string{key.text(), value.text()}, append(key.arms, value.arms...))
 		return wireResult{arms: []wireArm{arrayArm([]wireArm{pair})}}
 	}
@@ -436,6 +441,12 @@ func readonlyArm(arm wireArm, readonly bool) wireArm {
 // arrayArm is `item[]`, parenthesized when the item is a union.
 func arrayArm(items []wireArm) wireArm {
 	return wireArm{text: suffixable(items) + "[]", class: armArray, items: items, refs: collectRefs(items)}
+}
+
+// pairArm is a static build's Map entry, `{k: K; v: V}`: scriptc's fast parser takes no tuple.
+func pairArm(key, value []wireArm) wireArm {
+	return wireArm{text: "{k: " + joinArms(key) + "; v: " + joinArms(value) + "}", class: armObject, pairKey: key, pairValue: value,
+		refs: collectRefs(append(append([]wireArm{}, key...), value...))}
 }
 
 func tupleArm(slotTexts []string, items []wireArm) wireArm {
@@ -831,7 +842,7 @@ func (printer *WirePrinter) merge(arms []wireArm, path string) ([]wireArm, *NoWi
 	}
 	expanded = dedupeArms(expanded)
 	var out []wireArm
-	var arrays, envelopes []wireArm
+	var arrays, merged []wireArm
 	arrayAt, objectAt := -1, -1
 	for _, arm := range expanded {
 		switch arm.class {
@@ -847,16 +858,17 @@ func (printer *WirePrinter) merge(arms []wireArm, path string) ([]wireArm, *NoWi
 			if arm.empty {
 				return nil, &NoWire{Reason: NoWireUntyped, Path: path}
 			}
-			if arm.envelope && (objectAt < 0 || out[objectAt].envelope) {
-				envelopes = append(envelopes, arm)
-				if objectAt >= 0 {
+			if objectAt >= 0 {
+				// two envelopes, or two Map entries, fold into one; any other two objects overlap
+				if sameMergeKind(out[objectAt], arm) {
+					merged = append(merged, arm)
 					continue
 				}
-			} else if objectAt >= 0 {
 				return nil, overlap(path, out[objectAt].text, arm.text)
 			}
 			objectAt = len(out)
 			out = append(out, arm)
+			merged = []wireArm{arm}
 		default:
 			if len(expanded) > 1 {
 				return nil, overlap(path, arm.text, "another arm")
@@ -878,9 +890,9 @@ func (printer *WirePrinter) merge(arms []wireArm, path string) ([]wireArm, *NoWi
 		}
 		out[arrayAt] = arrayArm(mergedItems)
 	}
-	if len(envelopes) > 1 {
+	if len(merged) > 1 && merged[0].envelope {
 		var payload []wireArm
-		for _, envelope := range envelopes {
+		for _, envelope := range merged {
 			payload = append(payload, envelope.items...)
 		}
 		mergedPayload, why := printer.merge(payload, path)
@@ -889,7 +901,27 @@ func (printer *WirePrinter) merge(arms []wireArm, path string) ([]wireArm, *NoWi
 		}
 		out[objectAt] = printer.envelopeArm("", mergedPayload)
 	}
+	if len(merged) > 1 && merged[0].pairKey != nil {
+		var keys, values []wireArm
+		for _, pair := range merged {
+			keys = append(keys, pair.pairKey...)
+			values = append(values, pair.pairValue...)
+		}
+		mergedKeys, why := printer.merge(keys, path+"<key>")
+		if why != nil {
+			return nil, why
+		}
+		mergedValues, why := printer.merge(values, path+"<value>")
+		if why != nil {
+			return nil, why
+		}
+		out[objectAt] = pairArm(mergedKeys, mergedValues)
+	}
 	return out, nil
+}
+
+func sameMergeKind(first, second wireArm) bool {
+	return (first.envelope && second.envelope) || (first.pairKey != nil && second.pairKey != nil)
 }
 
 func overlap(path, first, second string) *NoWire {

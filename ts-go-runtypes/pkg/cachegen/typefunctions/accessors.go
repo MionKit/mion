@@ -117,7 +117,7 @@ func quoteJSDouble(s string) string { return jsquote.Double(s) }
 // restLoop walks a rest member: the tuple from its position, or in route params (`TP_<id>`) the array its key holds.
 func restLoop(rt *reflection.RunType, ctx *EmitContext, v, iVar string) (head, item, path string) {
 	position := positionStr(rt)
-	if ctx.walker != nil && ctx.walker.paramsRoot != "" && v == ctx.walker.paramsRoot {
+	if isStaticParamsRoot(ctx, v) {
 		items := v + "[" + position + "]"
 		return "for (let " + iVar + " = 0; " + iVar + " < " + items + ".length; " + iVar + "++)", items + "[" + iVar + "]", position + " + " + iVar
 	}

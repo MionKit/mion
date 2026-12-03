@@ -188,7 +188,7 @@ func staticSlot(ref *reflection.RunType, a string, ctx *EmitContext) (string, bo
 }
 
 func emitStaticTuplePrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
-	if a == ctx.walker.paramsRoot {
+	if isStaticParamsRoot(ctx, a) {
 		return emitStaticParamsPrepare(rt, ctx, a)
 	}
 	var slots []string
@@ -263,7 +263,7 @@ func emitStaticParamsPrepare(rt *reflection.RunType, ctx *EmitContext, a string)
 		" return " + out + ";} return " + a + " as never", Type: CodeRB}
 }
 
-// emitStaticIterablePrepare writes a Map as its pair array and a Set as its item array.
+// emitStaticIterablePrepare writes a Map as its `{k, v}` entry array and a Set as its item array.
 func emitStaticIterablePrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	entryVar := ctx.NextLocalVar("e")
@@ -290,7 +290,7 @@ func emitStaticIterablePrepare(rt *reflection.RunType, ctx *EmitContext, a strin
 	} else if len(texts) == 1 {
 		ctx.SetLocalType(entryVar, texts[0])
 	}
-	identity := true
+	identity := !isMap
 	for index, value := range values {
 		accessor := entryVar
 		if isMap {
@@ -303,7 +303,7 @@ func emitStaticIterablePrepare(rt *reflection.RunType, ctx *EmitContext, a strin
 	}
 	item := values[0]
 	if isMap {
-		item = "[" + strings.Join(values, ", ") + "]"
+		item = "{k: " + values[0] + ", v: " + values[1] + "}"
 	}
 	out, decl, ok := staticWireLocal(rt, ctx, "p", "[]")
 	if !ok {

@@ -219,7 +219,7 @@ func emitStaticArrayRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 
 // emitStaticTupleRestore builds the tuple slot by slot; an optional or rest slot has no static form (step 4).
 func emitStaticTupleRestore(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
-	if a == ctx.walker.paramsRoot {
+	if isStaticParamsRoot(ctx, a) {
 		return emitStaticParamsRestore(rt, ctx, a)
 	}
 	var slots []string
@@ -280,7 +280,7 @@ func emitStaticParamsRestore(rt *reflection.RunType, ctx *EmitContext, a string)
 		strings.Join(after, "") + " return " + out + ";} return " + a + " as never", Type: CodeRB}
 }
 
-// emitStaticIterableRestore builds a Map or Set from its pair or item array.
+// emitStaticIterableRestore builds a Map from its `{k, v}` entry array, a Set from its item array.
 func emitStaticIterableRestore(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	indexVar := ctx.NextLocalVar("i")
@@ -291,7 +291,7 @@ func emitStaticIterableRestore(rt *reflection.RunType, ctx *EmitContext, a strin
 		}
 		accessor := a + "[" + indexVar + "]!"
 		if isMap {
-			accessor += "[" + strconv.Itoa(index) + "]"
+			accessor += [2]string{".k", ".v"}[index]
 		}
 		value, ok := staticChild(inner, accessor, ctx)
 		if !ok {

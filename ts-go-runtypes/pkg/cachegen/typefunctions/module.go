@@ -500,11 +500,8 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	if opts.EmitMode.EmitsStatic() {
 		walker.Static = true
 		walker.FnName = StaticBinding(innerName)
-		paramsRoot := opts.ParamsRoots[runType.ID]
-		walker.staticTypes = rootStaticTypes(runType.ID, paramsRoot)
-		if paramsRoot {
-			walker.paramsRoot = walker.Vλl
-		}
+		walker.paramsRoot = opts.ParamsRoots[runType.ID]
+		walker.staticTypes = rootStaticTypes(runType.ID, walker.paramsRoot)
 		walker.TypeText = opts.TypeText
 		walker.MionClass = opts.MionClass
 		if opts.TypeModuleWorthy != nil {
