@@ -83,11 +83,16 @@ Each item is something mion's prototypes hit. Sorted by how much it helps mion.
 | What | What we saw | Gain for mion |
 | --- | --- | --- |
 | Segfault at start | A three-class generic `Error` chain with `Object.defineProperty` in the constructors passed coverage, then the binary crashed | Part of the static twin of the error classes could go |
-| Wrong type result | run-types' `DataOnly<User>` resolves back to `User` under scriptc (SC0001 on the call), while `tsc` gets it right. A small mapped type of the same idea works | Classes as data in handler params become possible |
+| `URL` typed as `any` | Under scriptc `typeof globalThis.URL.prototype` is `any` (it is `URL` under TypeScript 6.0.2 and 7.0.2, and under scriptc's own checker binary run by hand). run-types' `DataOnly` lists that type among the ones kept as they are, so `DataOnly<User>` collapses to `User` (SC0001 on the call). With that row set to `never`, `DataOnly<User>` works, 100% static | Classes as data in handler params become possible. mion can also work around it on its side |
 | Literal index unions | `[0, number] \| [1, string[]]` as a typed parse target: the literal is dropped, a wrong pair is accepted, the later narrowing aborts the process | Union envelopes could be parsed directly |
 | `--strict` | In the docs, not in the CLI | One flag instead of a two-part gate |
 | `--fail-on type-claims` | Fails on every typed `JSON.parse`, so it cannot be used | A usable "no unchecked casts" flag |
 | Internal compiler error | Seen once, after a clean coverage report | Trust in the gate |
+
+None of these was shown to come from the type checker or its API. scriptc's checker is a separate process
+(its own `tsc-ts` by default, Microsoft's Go binary with `SCRIPTC_CHECKER=tsgo`) reached over pipes with the
+TypeScript 7 API. The one type problem we traced, the `URL` row above, came from scriptc's own declarations: its
+checker binary run by hand gave the right answer.
 
 ### Features that would remove mion workarounds
 
