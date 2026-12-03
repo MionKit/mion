@@ -248,6 +248,10 @@ func (sess *Session) buildChainFile() (*ChainFile, []diagnostics.Diagnostic) {
 		file.Routers = append(file.Routers, router)
 		diags = append(diags, routerDiags...)
 	}
+	// Only a static build needs the whole chain; the others keep the findings in the file alone.
+	if !sess.opts.EmitMode.EmitsStatic() {
+		return file, nil
+	}
 	return file, diags
 }
 
@@ -313,7 +317,7 @@ func (router *routerBuild) unprovenAt(site diagnostics.Site, code, id, reason st
 func (router *routerBuild) assemble() {
 	carrier := apimeta.ChainParam(router.typeChecker, router.init.call)
 	if carrier == nil {
-		router.unproven(diagnostics.CodeChainRoutesUnreadable, "", "the call carries no chain types", "the call carries no chain types (an older @mionjs/router declared it)")
+		router.unproven(diagnostics.CodeStaticChainRoutesUnreadable, "", "the call carries no chain types", "the call carries no chain types (an older @mionjs/router declared it)")
 		return
 	}
 	router.readRouterOptions(carrier)
@@ -321,13 +325,13 @@ func (router *routerBuild) assemble() {
 	for _, global := range placed.Unproven {
 		router.listsUnproven = true
 		site := textpos.NodeSite(global.SourceFile.FileName(), global.SourceFile, global.Call)
-		router.unprovenAt(site, diagnostics.CodeChainGlobalMiddlewaresUnproven, global.Callee, global.Problem, global.Callee, global.Problem)
+		router.unprovenAt(site, diagnostics.CodeStaticChainGlobalMiddlewaresUnproven, global.Callee, global.Problem, global.Callee, global.Problem)
 	}
 	for _, opaque := range apimeta.OpaqueRouterImports(router.typeChecker, router.init.order, router.verbatim) {
 		router.listsUnproven = true
 		site := textpos.NodeSite(opaque.SourceFile.FileName(), opaque.SourceFile, opaque.Specifier)
 		reason := "`" + opaque.Specifier.Text() + "` imports @mionjs/router from code the build does not read, so it may add start or end middlewares"
-		router.unprovenAt(site, diagnostics.CodeChainGlobalMiddlewaresUnproven, opaque.Specifier.Text(), reason, opaque.Specifier.Text(), reason)
+		router.unprovenAt(site, diagnostics.CodeStaticChainGlobalMiddlewaresUnproven, opaque.Specifier.Text(), reason, opaque.Specifier.Text(), reason)
 	}
 	start, end := apimeta.Replay(apimeta.GlobalList{{Key: deserializeRequestId}}, apimeta.GlobalList{{Key: serializeResponseId}}, placed.Calls)
 	router.addInternalMembers()
@@ -350,7 +354,7 @@ func (router *routerBuild) assemble() {
 	router.addInternalRoutes()
 	level, problem := apimeta.WalkChain(router.typeChecker, carrier.Routes)
 	if problem != "" {
-		router.unproven(diagnostics.CodeChainRoutesUnreadable, "", problem, problem)
+		router.unproven(diagnostics.CodeStaticChainRoutesUnreadable, "", problem, problem)
 		router.addNotFound()
 		return
 	}
@@ -359,7 +363,7 @@ func (router *routerBuild) assemble() {
 		routesArg = arguments[0]
 	}
 	if problem := router.walkLevel(level, routesArg, nil, nil, 0); problem != "" {
-		router.unproven(diagnostics.CodeChainRoutesUnreadable, "", problem, problem)
+		router.unproven(diagnostics.CodeStaticChainRoutesUnreadable, "", problem, problem)
 		router.out.Routes = map[string]ChainRouteRow{}
 	}
 	router.addNotFound()
@@ -447,13 +451,13 @@ func (router *routerBuild) readRouterOptions(carrier *apimeta.ChainCarrier) {
 		}
 	}
 	for _, name := range router.options.Widened {
-		router.diags = append(router.diags, diagnostics.New(diagnostics.CodeChainOptionWidened, router.site(), name, "router"))
+		router.diags = append(router.diags, diagnostics.New(diagnostics.CodeStaticChainOptionWidened, router.site(), name, "router"))
 		// a widened path or body factor only blanks its value; the rest changes how members run
 		if name == "basePath" || name == "suffix" || name == "maxBodySizeFactor" {
 			continue
 		}
 		router.out.Complete = false
-		router.out.Unproven = append(router.out.Unproven, ChainUnproven{Code: diagnostics.CodeChainOptionWidened, Id: "router", Reason: "router option `" + name + "` is not a literal"})
+		router.out.Unproven = append(router.out.Unproven, ChainUnproven{Code: diagnostics.CodeStaticChainOptionWidened, Id: "router", Reason: "router option `" + name + "` is not a literal"})
 	}
 	router.options.SharedLoose = apimeta.SharedLoose(router.typeChecker, carrier.Shared)
 }
@@ -503,13 +507,13 @@ func (router *routerBuild) addMember(member *apimeta.ChainMember) {
 	row.IsPublic = isPublicRow(row)
 	router.out.Members[member.Id] = row
 	for _, option := range member.WidenedOptions {
-		router.diags = append(router.diags, diagnostics.New(diagnostics.CodeChainOptionWidened, router.site(), option, member.Id))
+		router.diags = append(router.diags, diagnostics.New(diagnostics.CodeStaticChainOptionWidened, router.site(), option, member.Id))
 		if option == "description" {
 			continue
 		}
 		router.unprovenIds[member.Id] = true
 		router.out.Complete = false
-		router.out.Unproven = append(router.out.Unproven, ChainUnproven{Code: diagnostics.CodeChainOptionWidened, Id: member.Id, Reason: "option `" + option + "` is not a literal"})
+		router.out.Unproven = append(router.out.Unproven, ChainUnproven{Code: diagnostics.CodeStaticChainOptionWidened, Id: member.Id, Reason: "option `" + option + "` is not a literal"})
 	}
 }
 
@@ -574,7 +578,7 @@ func (router *routerBuild) walkLevel(level *apimeta.ChainLevel, expression *ast.
 	keys, values, orderProblem := router.levelOrder(level, expression, byKey)
 	proven := orderProblem == ""
 	if !proven && hasMiddleware {
-		router.unproven(diagnostics.CodeChainOrderUnproven, name, orderProblem, name, orderProblem)
+		router.unproven(diagnostics.CodeStaticChainOrderUnproven, name, orderProblem, name, orderProblem)
 	}
 	entries := make([]apimeta.ChainEntry, 0, len(keys))
 	for index, key := range keys {

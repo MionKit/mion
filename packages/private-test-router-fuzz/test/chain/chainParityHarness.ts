@@ -295,7 +295,7 @@ export function compareChains(runtime: Router, row: RouterRow, manifest: Built['
       diffs.push(`${what}: runtime ${JSON.stringify(actual)}, chain.json ${JSON.stringify(expected)}`);
   };
   // an unproven start or end list leaves the lists, and every chain holding them, out of the file
-  const listsProven = !row.unproven.some((entry) => entry.code === 'rpc-chain-global-middlewares-unproven');
+  const listsProven = !row.unproven.some((entry) => entry.code === 'static-chain-global-middlewares-unproven');
   if (listsProven) {
     same(
       'start',

@@ -36,22 +36,6 @@
   "data-proto-property-dropped": [
     "property"
   ],
-  "static-data-class-instance": [
-    "path",
-    "name"
-  ],
-  "static-data-mixed-keys": [
-    "path"
-  ],
-  "static-data-tuple-layout": [
-    "path"
-  ],
-  "static-data-union-overlap": [
-    "path"
-  ],
-  "static-data-untyped": [
-    "path"
-  ],
   "drizzle-type-not-allowed": [
     "position"
   ],
@@ -154,9 +138,6 @@
   "json-prepare-static-dropped": [
     "member"
   ],
-  "static-json-prepare-strategy": [
-    "strategy"
-  ],
   "json-prepare-symbol-key-dropped": [
     "property"
   ],
@@ -186,9 +167,6 @@
   ],
   "json-restore-static-dropped": [
     "member"
-  ],
-  "static-json-restore-strategy": [
-    "strategy"
   ],
   "json-restore-symbol-key-dropped": [
     "property"
@@ -224,15 +202,6 @@
   "marker-self-instantiating-generic": [
     "type"
   ],
-  "static-marker-entry-missing": [
-    "entry"
-  ],
-  "static-marker-type-not-printable": [
-    "path"
-  ],
-  "static-marker-wrapper-slot": [
-    "callee"
-  ],
   "marker-temporal-lib-missing": [
     "type"
   ],
@@ -264,9 +233,6 @@
   "override-function-not-built": [
     "entry",
     "function"
-  ],
-  "static-override-unsupported": [
-    "override"
   ],
   "purefn-artifact-conflict": [
     "fn",
@@ -306,10 +272,6 @@
   "purefn-reads-outer-variable": [
     "name"
   ],
-  "static-purefn-untyped": [
-    "name",
-    "reason"
-  ],
   "rpc-batch-argument-out-of-range": [
     "index",
     "route",
@@ -339,21 +301,6 @@
   ],
   "rpc-batch-too-many-combinations": [
     "max"
-  ],
-  "rpc-chain-global-middlewares-unproven": [
-    "callee",
-    "reason"
-  ],
-  "rpc-chain-option-widened": [
-    "option",
-    "member"
-  ],
-  "rpc-chain-order-unproven": [
-    "level",
-    "reason"
-  ],
-  "rpc-chain-routes-unreadable": [
-    "reason"
   ],
   "rpc-client-api-unreadable": [
     "reason"
@@ -411,6 +358,62 @@
   "rpc-handler-throws": [
     "handler"
   ],
+  "static-chain-global-middlewares-unproven": [
+    "callee",
+    "reason"
+  ],
+  "static-chain-option-widened": [
+    "option",
+    "member"
+  ],
+  "static-chain-order-unproven": [
+    "level",
+    "reason"
+  ],
+  "static-chain-routes-unreadable": [
+    "reason"
+  ],
+  "static-data-class-instance": [
+    "path",
+    "name"
+  ],
+  "static-data-mixed-keys": [
+    "path"
+  ],
+  "static-data-tuple-layout": [
+    "path"
+  ],
+  "static-data-union-overlap": [
+    "path"
+  ],
+  "static-data-untyped": [
+    "path"
+  ],
+  "static-json-prepare-strategy": [
+    "strategy"
+  ],
+  "static-json-restore-strategy": [
+    "strategy"
+  ],
+  "static-marker-entry-missing": [
+    "entry"
+  ],
+  "static-marker-type-not-printable": [
+    "path"
+  ],
+  "static-marker-wrapper-slot": [
+    "callee"
+  ],
+  "static-override-unsupported": [
+    "override"
+  ],
+  "static-purefn-untyped": [
+    "name",
+    "reason"
+  ],
+  "static-unknown-keys-strict": [
+    "path"
+  ],
   "unknown-keys-function-shared": [
     "target"
   ],
@@ -428,9 +431,6 @@
   ],
   "unknown-keys-static-dropped": [
     "member"
-  ],
-  "static-unknown-keys-strict": [
-    "path"
   ],
   "unknown-keys-symbol-key": [
     "target"
