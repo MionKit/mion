@@ -109,6 +109,8 @@ export const titleOf = registerPureFnFactory(function (utl) {
 		"a missing parameter": {"function _f(s): string {return String(s);}", "parameter `s` has no type"},
 		"a missing result":    {"function _f(s: string) {return s;}", "its result has no type"},
 		"a user type":         {"function _f(s: Slug): string {return s.value;}", "it names the type `Slug`"},
+		"an as cast":          {"function _f(s: string): number {return s.codePointAt(0) as number;}", "it casts with `as`"},
+		"an angle cast":       {"function _f(s: string): number {return <number>s.codePointAt(0);}", "it casts with `as`"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			entry := staticOf(t, "bad", map[string]string{"a.ts": "import {registerPureFnFactory} from '@mionjs/run-types/runtime';\n" +

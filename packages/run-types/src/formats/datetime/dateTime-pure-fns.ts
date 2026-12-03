@@ -75,7 +75,7 @@ export const isDateString_YMD = registerPureFnFactory(function (utl: RTUtils) {
   const isDate = utl.getPureFn(isDateString) as IsDateStringFn;
   return function _is_ymd(value: string): boolean {
     const parts = value.split('-');
-    return parts.length === 3 && isDate(parts[0], parts[1], parts[2]);
+    return parts.length === 3 && isDate(parts[0] ?? '', parts[1] ?? '', parts[2] ?? '');
   };
 }, isDateString_YMDId);
 
@@ -83,7 +83,7 @@ export const isDateString_DMY = registerPureFnFactory(function (utl: RTUtils) {
   const isDate = utl.getPureFn(isDateString) as IsDateStringFn;
   return function _is_dmy(value: string): boolean {
     const parts = value.split('-');
-    return parts.length === 3 && isDate(parts[2], parts[1], parts[0]);
+    return parts.length === 3 && isDate(parts[2] ?? '', parts[1] ?? '', parts[0] ?? '');
   };
 }, isDateString_DMYId);
 
@@ -91,7 +91,7 @@ export const isDateString_MDY = registerPureFnFactory(function (utl: RTUtils) {
   const isDate = utl.getPureFn(isDateString) as IsDateStringFn;
   return function _is_mdy(value: string): boolean {
     const parts = value.split('-');
-    return parts.length === 3 && isDate(parts[2], parts[0], parts[1]);
+    return parts.length === 3 && isDate(parts[2] ?? '', parts[0] ?? '', parts[1] ?? '');
   };
 }, isDateString_MDYId);
 
@@ -99,7 +99,7 @@ export const isDateString_YM = registerPureFnFactory(function (utl: RTUtils) {
   const isDate = utl.getPureFn(isDateString) as IsDateStringFn;
   return function _is_ym(value: string): boolean {
     const parts = value.split('-');
-    return parts.length === 2 && isDate(parts[0], parts[1]);
+    return parts.length === 2 && isDate(parts[0] ?? '', parts[1] ?? '');
   };
 }, isDateString_YMId);
 
@@ -107,7 +107,7 @@ export const isDateString_MD = registerPureFnFactory(function (utl: RTUtils) {
   const isDate = utl.getPureFn(isDateString) as IsDateStringFn;
   return function _is_md(value: string): boolean {
     const parts = value.split('-');
-    return parts.length === 2 && isDate(undefined, parts[0], parts[1]);
+    return parts.length === 2 && isDate(undefined, parts[0] ?? '', parts[1] ?? '');
   };
 }, isDateString_MDId);
 
@@ -115,7 +115,7 @@ export const isDateString_DM = registerPureFnFactory(function (utl: RTUtils) {
   const isDate = utl.getPureFn(isDateString) as IsDateStringFn;
   return function _is_dm(value: string): boolean {
     const parts = value.split('-');
-    return parts.length === 2 && isDate(undefined, parts[1], parts[0]);
+    return parts.length === 2 && isDate(undefined, parts[1] ?? '', parts[0] ?? '');
   };
 }, isDateString_DMId);
 
@@ -203,7 +203,7 @@ export const isTimeZone = registerPureFnFactory(function (utl: RTUtils) {
   return function _is_tz(timeZone: string): boolean {
     if (timeZone === 'Z' || timeZone === 'z') return true;
     const parts = timeZone.split(':');
-    return parts.length === 2 && isH(parts[0]) && isM(parts[1]);
+    return parts.length === 2 && isH(parts[0] ?? '') && isM(parts[1] ?? '');
   };
 }, isTimeZoneId);
 
@@ -423,18 +423,27 @@ export const timeStrToMs = registerPureFnFactory(function () {
 // Parses a `now` or `now±P…` spec once; the validator hoists the returned fn and calls it per check.
 // 'timeOfDay' ignores date components: they are rejected at build time.
 export const relativeNowKey = registerPureFnFactory(function () {
+  interface Duration {
+    years: number;
+    months: number;
+    weeks: number;
+    days: number;
+    hours: number;
+    minutes: number;
+    seconds: number;
+  }
   // Parses the ISO-8601 duration tail.
-  function parseDuration(tail: string): Record<string, number> {
-    const out: Record<string, number> = {years: 0, months: 0, weeks: 0, days: 0, hours: 0, minutes: 0, seconds: 0};
+  function parseDuration(tail: string): Duration {
+    const out: Duration = {years: 0, months: 0, weeks: 0, days: 0, hours: 0, minutes: 0, seconds: 0};
     const body = tail.substring(1); // drop leading 'P'
     const tIdx = body.indexOf('T');
     const datePart = tIdx === -1 ? body : body.substring(0, tIdx);
     const timePart = tIdx === -1 ? '' : body.substring(tIdx + 1);
-    const eat = (segment: string, map: Record<string, string>) => {
+    const eat = (segment: string, map: {[unit: string]: keyof Duration}) => {
       const re = /(\d+)([A-Z])/g;
       let m: RegExpExecArray | null;
       while ((m = re.exec(segment)) !== null) {
-        const key = map[m[2]];
+        const key = map[m[2] ?? ''];
         if (key) out[key] = Number(m[1]);
       }
     };
