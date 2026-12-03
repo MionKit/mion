@@ -915,7 +915,8 @@ is refused) and watch it fire.
 Each has a recommended answer. The plan follows the recommendation. What the user already decided is in
 "Decisions".
 
-1. **User classes as data** (`data-static-class-instance`). Applied, for the user to confirm: refused for now.
+1. **User classes as data** (`data-static-class-instance`). DECIDED by the user: refused in a static build,
+   with this error. The checks below stay as the starting point if it is lifted later.
    The user asked why a class cannot simply travel as its data members, like `DataOnly` does. Checked on scriptc
    0.4.17 with the strict gate (probes in `try/q3/`):
    - Returning a class works. An encoder typed with the class itself that copies the data members into a typed
@@ -930,9 +931,8 @@ Each has a recommended answer. The plan follows the recommendation. What the use
    - A param typed with a small `DataOnly`-like mapped type over the class works, 100% static (`c7.ts`). The
      real `DataOnly` from run-types does not: scriptc resolves `DataOnly<User>` to `User` and refuses the call,
      SC0001 (`c6.ts`, `c8.ts`). The cause is not found yet.
-   - So the open choice: allow a class in a return type (encoders copy it), and for a param refuse the class
-     with a code that says "type this param with the data form". That needs `DataOnly` to work under scriptc,
-     or the user writes an interface.
+   - Later, if wanted: allow a class in a return type (encoders copy it), and for a param ask for the data
+     form. That needs `DataOnly` to work under scriptc, or the user writes an interface.
 2. **Hand off to the static router.** Is `static-sites.json` the right contract, or should the router part read
    the route manifest and derive the names?
    Recommended: write `static-sites.json` now. It is small, and the router part can drop it later.
