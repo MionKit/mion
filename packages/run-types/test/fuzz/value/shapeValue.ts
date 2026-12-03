@@ -127,8 +127,16 @@ function valueOf(shape: TypeShape, ctx: ValueCtx): unknown {
       for (let i = 0, n = int(4); i < n; i++) out.push(valueOf(shape.elem, ctx));
       return out;
     }
-    case 'tuple':
-      return shape.elems.map((s) => valueOf(s, ctx));
+    case 'tuple': {
+      if (!shape.optional && !shape.rest) return shape.elems.map((s) => valueOf(s, ctx));
+      // A rest item sits after every slot, so it needs the optional slots filled.
+      const restCount = shape.rest ? int(3) : 0;
+      const required = shape.elems.length - (shape.optional ?? 0);
+      const length = restCount > 0 ? shape.elems.length : required + int((shape.optional ?? 0) + 1);
+      const out = shape.elems.slice(0, length).map((s) => valueOf(s, ctx));
+      for (let i = 0; i < restCount; i++) out.push(valueOf(shape.rest!, ctx));
+      return out;
+    }
     case 'set': {
       const set = new Set<unknown>();
       for (let i = 0, n = int(3); i < n; i++) set.add(valueOf(shape.elem, ctx));
@@ -288,7 +296,7 @@ function floorValue(shape: TypeShape): unknown {
     case 'format':
       return FORMAT_LEAVES[shape.name].valid[0];
     case 'tuple':
-      return shape.elems.map(floorValue);
+      return shape.elems.slice(0, shape.elems.length - (shape.optional ?? 0)).map(floorValue);
     case 'union':
       return floorValue(shape.members[0]);
     default:
@@ -351,7 +359,7 @@ function safe(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>): bo
     case 'map':
       return safe(shape.key, decls, seen) && safe(shape.value, decls, seen);
     case 'tuple':
-      return shape.elems.every((s) => safe(s, decls, seen));
+      return shape.elems.every((s) => safe(s, decls, seen)) && (!shape.rest || safe(shape.rest, decls, seen));
     case 'union':
       return shape.members.every((s) => safe(s, decls, seen));
     case 'format':

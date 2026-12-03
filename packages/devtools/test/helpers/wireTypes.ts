@@ -180,7 +180,7 @@ export interface WireModule {
   WP: string | null;
 }
 
-interface RawWireModule {
+export interface RawWireModule {
   text: string;
   typeName: string;
   W: string;
@@ -190,7 +190,11 @@ interface RawWireModule {
 function readRaw(typesDir: string, id: string): RawWireModule | undefined {
   const file = path.join(typesDir, 'w', `${id}.ts`);
   if (!fs.existsSync(file)) return undefined;
-  const text = fs.readFileSync(file, 'utf8');
+  return parseWireModule(id, fs.readFileSync(file, 'utf8'));
+}
+
+/** The type name and the `W_` / `WP_` texts of one wire module's source, refs left as they are. **/
+export function parseWireModule(id: string, text: string): RawWireModule {
   const exported = (prefix: string): string | undefined =>
     new RegExp(`^export type ${prefix}${escapeRegExp(id)} = (.*);$`, 'm').exec(text)?.[1];
   const w = exported('W_');

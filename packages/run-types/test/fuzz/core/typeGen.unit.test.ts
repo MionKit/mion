@@ -18,6 +18,7 @@ import {
   admitsUndefined,
   usesFormatLeaves,
   DATA_GEN_OPTIONS,
+  MIXED_CASES,
   type Decl,
   type GeneratedType,
   type PropShape,
@@ -427,5 +428,44 @@ describe('typeGen — structural params detection', () => {
       root: {kind: 'ref', name: 'Scores'},
     };
     expect(genHasStructuralParams(viaDecl)).toBe(true);
+  });
+});
+
+describe('typeGen — mixed unions and the no-parse-form mark', () => {
+  const marked = (mixedCase: number, seed: number) =>
+    withSeededRandom(seed, () =>
+      genType({...DATA_GEN_OPTIONS, mixedUnions: true, markNoParseForm: true, unionRoot: true, mixedCase})
+    );
+  const caseOf = (...keys: string[]) => MIXED_CASES.findIndex((start) => start.join() === keys.join());
+
+  it('marks a written unknown untyped, and a class beside an object literal or a record overlap', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      expect(marked(caseOf('unknown'), seed).noParseForm).toBe('untyped');
+      expect(marked(caseOf('class', 'tagged-m0'), seed).noParseForm).toBe('overlap');
+      expect(marked(caseOf('class', 'record'), seed).noParseForm).toBe('overlap');
+    }
+  });
+
+  it('leaves two object literals unmarked: they merge into one shape', () => {
+    let checked = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const gen = marked(caseOf('tagged-m0', 'tagged-m1'), seed);
+      const members = gen.root.kind === 'union' ? gen.root.members : [];
+      if (members.some((m) => m.kind === 'ref' || m.kind === 'record')) continue;
+      expect(gen.noParseForm).toBeUndefined();
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('renders optional and rest tuple slots', () => {
+    const optional = marked(caseOf('optional'), 3);
+    expect(renderGenerated(optional).rootExpr).toMatch(/\[boolean, Date\??, number\?\]/);
+    const rest = marked(caseOf('rest'), 3);
+    expect(renderGenerated(rest).rootExpr).toMatch(/\[boolean, Date\??, \.\.\.(bigint|number)\[\]\]/);
+  });
+
+  it('refuses the mark on a preset it does not model', () => {
+    expect(() => genType({...DATA_GEN_OPTIONS, wild: true, markNoParseForm: true})).toThrow(/needs wild and nonDataTypes off/);
   });
 });

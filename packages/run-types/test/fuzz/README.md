@@ -54,7 +54,7 @@ test/fuzz/
 ├── value/                       # fix the type, fuzz the VALUE           (O1–O7, O18–O25)
 ├── roundtrip/                   # one type, every codec strategy must agree (RT-*)
 ├── type/                        # fuzz the TYPE itself                    (TR1–TR4 + O*)
-│                                # (type/ also hosts the JSON size bound lane, JS-MAX-*, and typed emit, TE1–TE3)
+│                                # (type/ also hosts the JSON size bound lane, JS-MAX-*, and typed emit, TE1–TE3 + WT1–WT8)
 ├── cloning/                     # exact-shape clone vs a reference interpreter (O15–O17)
 ├── elision/                     # unused-builder elision: the two spellings stay equivalent (E0–E3)
 ├── security/                    # attack the DECODERS: hostile JSON trees, format pumps (SJ-*, SF-*, GC-*)
@@ -305,7 +305,28 @@ Compiles each generated type twice, once as emitMode `both` and once as typed `.
   generated valid values and their one-spot corruptions.
 - **TE3 strict types**: every typed module of a run type-checks with zero errors under the strictest consumer
   tsconfig, in one tsc program per run.
-- Negative controls: `typedEmitFuzz.unit.test.ts` breaks each rule on purpose. The rules live in
+
+The JSON wire modules (`w/<id>.ts`: `W_<id>` is what the clone and mutate encoders write, `WP_<id>` the typed
+`JSON.parse` target) answer to eight more rules. Even rounds draw a data type whose root is a mixed union
+(`GenOptions.mixedUnions`: Date, URL, bigint, `undefined`, arrays, tuples with optional or rest slots, Map, Set, a
+record, tagged objects, a class, a written `unknown`), starting from each hard case in turn (`MIXED_CASES`), with the
+no-parse-form mark on (`GenOptions.markNoParseForm`). Odd rounds draw the wild space with mixed unions.
+
+- **WT1 type only**: a `w/` module strips to nothing but its doc comment.
+- **WT2 real documents fit**: the clone and mutate documents of generated values, pasted as literals, type-check as
+  `W_<root>` and `WP_<root>` in the end of run tsc.
+- **WT3 exact fits parse**: `W_<root>` assigns to `WP_<root>`. Skipped for a type holding an optional tuple slot,
+  which TypeScript assigns to no union of fixed lengths or item array.
+- **WT4 round trip**: decoding a document and encoding the value again gives the same document.
+- **WT5 no id moves**: the `ts` build writes the same function modules as the `both` build, by name and count.
+- **WT6 same text twice**: printing the same type again writes the same wire modules.
+- **WT7 no untyped text**: no `any`, no `unknown` in `WP_`, `unknown` in `W_` only where the source wrote `any` or
+  `unknown`; a data type always gets a `W_`.
+- **WT8 refusals are the marked ones**: on marked rounds the root has a `WP_` exactly when the generator left it
+  unmarked (`untyped`, `overlap`).
+- Every wire count of the report (documents, envelopes, merged array arms, P4 and P5 tuples, each mark) must be
+  above zero.
+- Negative controls: `typedEmitFuzz.unit.test.ts` breaks each rule on purpose. The TE rules live in
   `devtools/test/helpers/typedEmit.ts`, shared with the `mion compile --emit-mode ts` test.
 - Test: `typedEmitFuzz.integration` (the soak, `MION_FUZZ_TYPEDEMIT_SOAK_MS`).
 
