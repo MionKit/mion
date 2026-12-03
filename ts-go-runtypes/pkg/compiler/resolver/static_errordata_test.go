@@ -131,3 +131,32 @@ func TestStaticEmit_ErrorDataHoldingUnknown(t *testing.T) {
 		}
 	}
 }
+
+// TestStaticEmit_UnknownErrorDataOutsideCatchAll: only the AnyRpcError catch-all may hold untyped errorData. Any other
+// error that writes `unknown` data stops a static build at its errorData, in both call shapes, so no build that
+// succeeds spells `unknown` for it.
+func TestStaticEmit_UnknownErrorDataOutsideCatchAll(t *testing.T) {
+	coreDTS := strings.TrimSuffix(staticCoreDTS, "}\n") +
+		"  export class FatalError<ErrType extends string, ErrData = undefined> extends RpcError<ErrType, ErrData> {readonly isFatal?: true}\n}\n"
+	for _, spelling := range []string{"RpcError<'x', unknown>", "FatalError<string, unknown>"} {
+		for _, call := range []string{"createJsonEncoderFn<T>()", "createJsonEncoderFn(sample)"} {
+			genDir := t.TempDir()
+			source := "import {createJsonEncoderFn} from '@mionjs/run-types';\nimport {RpcError, FatalError} from '@mionjs/core';\n" +
+				"type T = {ok: string} | " + spelling + ";\nconst sample: T = {ok: 'a'};\nexport const enc = " + call + ";\n"
+			session := setupStatic(t, map[string]string{"core.d.ts": coreDTS, "errors.ts": source}, genDir)
+			gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate})
+			if gen.Error != "" {
+				t.Fatalf("generate: %s", gen.Error)
+			}
+			found := false
+			for _, diag := range gen.Diagnostics {
+				if diag.Code == "data-static-untyped" && strings.Contains(strings.Join(diag.Args, " "), ".errorData") {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("%s, %s: want data-static-untyped at .errorData, got %+v", spelling, call, gen.Diagnostics)
+			}
+		}
+	}
+}

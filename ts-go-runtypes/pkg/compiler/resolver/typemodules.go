@@ -134,15 +134,10 @@ const anyRpcErrorName = "AnyRpcError"
 
 // mionClassName is the name a static type module imports for a mion class: AnyRpcError for the catch-all.
 func mionClassName(printer *convert.DeclPrinter, node *reflection.RunType) string {
-	if node.ClassRef.Name != "RpcError" || len(node.Arguments) != 2 {
-		return node.ClassRef.Name
+	if typefunctions.IsAnyRpcError(node, printer.Resolve) {
+		return anyRpcErrorName
 	}
-	errType, errData := printer.Resolve(node.Arguments[0]), printer.Resolve(node.Arguments[1])
-	if errType == nil || errType.Kind != reflection.KindString || errData == nil ||
-		(errData.Kind != reflection.KindUnknown && errData.Kind != reflection.KindAny) {
-		return node.ClassRef.Name
-	}
-	return anyRpcErrorName
+	return node.ClassRef.Name
 }
 
 // mionClassText spells a mion class by name and type arguments, minus a trailing `undefined`, the errorData default.
