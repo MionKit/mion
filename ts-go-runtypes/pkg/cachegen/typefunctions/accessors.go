@@ -114,10 +114,7 @@ func propertyIsEnumerableGuard(v, name string) string {
 // quoteJSDouble is jsquote.Double: regex sources are dense with backslashes, double quotes keep them readable.
 func quoteJSDouble(s string) string { return jsquote.Double(s) }
 
-// positionStr returns the tuple element's index as a JS literal; a nil Position ("0") cannot happen for a
-// well-formed cache entry.
-// restLoop is the loop a rest member walks with iVar: the flat tuple's items from its position, or, over a route's
-// params in the fixed form (`TP_<id>`), the array its slot holds, whose item j sits at path position + j.
+// restLoop walks a rest member: the tuple from its position, or in the fixed form (`TP_<id>`) the array its slot holds.
 func restLoop(rt *reflection.RunType, ctx *EmitContext, v, iVar string) (head, item, path string) {
 	position := positionStr(rt)
 	if ctx.walker != nil && ctx.walker.fixedFormRoot != "" && v == ctx.walker.fixedFormRoot {
@@ -127,6 +124,8 @@ func restLoop(rt *reflection.RunType, ctx *EmitContext, v, iVar string) (head, i
 	return "for (let " + iVar + " = " + position + "; " + iVar + " < " + v + ".length; " + iVar + "++)", v + "[" + iVar + "]", iVar
 }
 
+// positionStr returns the tuple element's index as a JS literal; a nil Position ("0") cannot happen for a
+// well-formed cache entry.
 func positionStr(rt *reflection.RunType) string {
 	if rt.Position == nil {
 		return "0"

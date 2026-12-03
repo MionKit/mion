@@ -77,8 +77,7 @@ func staticWireLocal(rt *reflection.RunType, ctx *EmitContext, prefix, init stri
 	return name, "const " + name + ": " + wire + " = " + init + ";", true
 }
 
-// staticFilledLocal is the type of a local a body fills item by item: a readonly collection's mutable twin, which
-// returns as the readonly type.
+// staticFilledLocal types a local filled item by item as a readonly collection's mutable twin, returned as readonly.
 func staticFilledLocal(rt *reflection.RunType, text string) string {
 	if !rt.Readonly {
 		return text
@@ -175,8 +174,7 @@ func emitStaticArrayPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 		indexVar + "++) {" + out + ".push(" + item + ")} return " + out + ";} return " + a + " as never", Type: CodeRB}
 }
 
-// staticWrappedRoot reports rt is the root of a prepare with no top level JSON form, which the encoder wraps as
-// `[<prepared>]`.
+// staticWrappedRoot reports a prepare root with no top level JSON form, which the encoder wraps as `[<prepared>]`.
 func staticWrappedRoot(walker *Walker, rt *reflection.RunType) bool {
 	return walker.RootType != nil && rt.ID == walker.RootType.ID && rootNeedsDataOnlyWrap(rt) && walker.FamilyTag == "pjs"
 }
@@ -216,8 +214,7 @@ func emitStaticTuplePrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 	return RTCode{Code: "if (Array.isArray(" + a + ")) {" + decl + " return " + out + ";} return " + a + " as never", Type: CodeRB}
 }
 
-// emitStaticFixedTuplePrepare writes a route's params from the fixed form `TP_<id>` to the flat wire tuple: an
-// undefined optional slot is `null`, as JSON writes it, and the rest slot's items follow.
+// emitStaticFixedTuplePrepare flattens route params from `TP_<id>`: an undefined optional slot is JSON's `null`.
 func emitStaticFixedTuplePrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
 	var slots, before []string
 	rest := ""
@@ -318,8 +315,7 @@ func emitStaticIterablePrepare(rt *reflection.RunType, ctx *EmitContext, a strin
 		out + ";} return " + a + " as never", Type: CodeRB}
 }
 
-// staticDataTest narrows a union member's data on x: its JSON class, or its class for a built in instance. An
-// object member also excludes every instance class the union holds.
+// staticDataTest narrows a union member on x by JSON or built in class; an object member excludes the union's instances.
 func staticDataTest(resolved *reflection.RunType, x string, instanceClasses []string) string {
 	if resolved.Kind == reflection.KindClass {
 		if info, ok := reflection.TemporalInfoBySubKind(resolved.SubKind); ok {
@@ -380,8 +376,7 @@ func staticInstanceClasses(members []*reflection.RunType) []string {
 	return classes
 }
 
-// staticMergedKeysPlain reports a `[-1, merged]` payload each object member can write as its own wire: no key is
-// sub wrapped and none drops a stripped value, so the merged record holds exactly the member's keys.
+// staticMergedKeysPlain reports a `[-1, merged]` payload that holds exactly each object member's keys, its own wire.
 func staticMergedKeysPlain(layout FlatLayout) bool {
 	if len(layout.ObjectMembers) < 2 {
 		return true
@@ -394,9 +389,8 @@ func staticMergedKeysPlain(layout FlatLayout) bool {
 	return true
 }
 
-// emitStaticUnionPrepare encodes a union per member after the member's own narrowing test; a member is never
-// merged into one record (R3, R4). An enveloped member is written `[index, payload]` into a local typed with the
-// union's wire, so the tuple keeps its literal index.
+// emitStaticUnionPrepare encodes each member after its own narrowing test, never merged into one record (R3, R4).
+// An enveloped member's local is typed with the union's wire, so the tuple keeps its literal index.
 func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
 	layout := buildFlatLayout(rt, ctx)
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
@@ -405,8 +399,7 @@ func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 	if layout.atomicOnlyJsonIdentity() {
 		return RTCode{Code: a, Type: CodeE}
 	}
-	// A mion class arm is tested with `instanceof` before the object arms, so an error is never taken for data;
-	// past its test TypeScript narrows it away.
+	// Mion class arms are `instanceof`-tested first, so an error is never taken for data; TypeScript then narrows it away.
 	var classTests, classValues []string
 	objects := layout.ObjectMembers[:0:0]
 	for _, member := range layout.ObjectMembers {
@@ -465,8 +458,7 @@ func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 			return false
 		}
 		if class := staticWireClass(resolved); class == "undefined" || class == "null" {
-			// The literal, not the narrowed value: scriptc reads `v` in the tuple as the whole union. The wire spells an
-			// absent member `null`, what JSON.stringify writes for it in an array.
+			// The literal, not the narrowed value: scriptc reads `v` in the tuple as the whole union; JSON writes it `null`.
 			value = "null"
 		}
 		check := unionMemberValidateCheck(resolved, ctx, a)

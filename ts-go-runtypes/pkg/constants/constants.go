@@ -470,8 +470,7 @@ const (
 	// EmitTS ships what EmitBoth ships, written as `.ts` modules: the factory carries type annotations and a
 	// type module per type id, while the code string stays byte-identical to EmitBoth's.
 	EmitTS EmitMode = "ts"
-	// EmitStatic writes one `.ts` module per entry exporting ONE plain, fully typed function: no tuple, no code
-	// string, no registry. For a TypeScript to native compiler, which has no JS engine.
+	// EmitStatic writes one `.ts` module per entry, one plain typed function each: a native compiler has no JS engine.
 	EmitStatic EmitMode = "static"
 )
 

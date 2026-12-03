@@ -26,9 +26,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 	ensureTypeModules(graph, resolve, nil, queue)
 }
 
-// ensureTypeModules adds the type module of every queued type id and of every id those modules reference.
-// It returns the ids whose type the printer could not spell: their module says `unknown`. static is nil outside
-// emitMode static.
+// ensureTypeModules adds the type modules queue reaches; it returns the ids it could not spell, typed `unknown`.
 func ensureTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, static *staticTypeOpts, queue []string) []string {
 	printer := convert.NewTypeModulePrinter(resolve)
 	var mionClass func(*reflection.RunType) bool
@@ -101,8 +99,7 @@ type staticTypeOpts struct {
 	fixedForm map[string]bool
 }
 
-// fixedFormText spells a route params tuple in the fixed form: an optional slot is `X | undefined`, the rest slot
-// one array at the end.
+// fixedFormText spells route params in the fixed form: an optional slot is `X | undefined`, the rest slot a final array.
 func fixedFormText(printer *convert.DeclPrinter, node *reflection.RunType) (string, error) {
 	var slots []string
 	for _, child := range node.Children {
@@ -132,8 +129,7 @@ func fixedFormText(printer *convert.DeclPrinter, node *reflection.RunType) (stri
 	return "[" + strings.Join(slots, ", ") + "]", nil
 }
 
-// anyRpcErrorName is core's catch-all, `RpcError<string, unknown>`: a static type module names it instead of spelling
-// an `unknown` its functions never read, since a static build drops that errorData.
+// anyRpcErrorName is named instead of `RpcError<string, unknown>`, whose errorData a static build drops unread.
 const anyRpcErrorName = "AnyRpcError"
 
 // mionClassName is the name a static type module imports for a mion class: AnyRpcError for the catch-all.
@@ -149,8 +145,7 @@ func mionClassName(printer *convert.DeclPrinter, node *reflection.RunType) strin
 	return anyRpcErrorName
 }
 
-// mionClassText spells a mion class by name with its type arguments; a trailing `undefined` is the errorData
-// default, so it is left out.
+// mionClassText spells a mion class by name and type arguments, minus a trailing `undefined`, the errorData default.
 func mionClassText(printer *convert.DeclPrinter, node *reflection.RunType) (string, error) {
 	if name := mionClassName(printer, node); name == anyRpcErrorName {
 		return name, nil

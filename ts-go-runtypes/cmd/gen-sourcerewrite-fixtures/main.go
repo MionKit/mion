@@ -95,8 +95,7 @@ var primaryCases = []fixtureCase{
 	{"static_get", "a.ts", "const id = getRunTypeId<string>();\n", func(code string) ([]protocol.Site, []protocol.Replacement) {
 		return []protocol.Site{site(byteIndexOf(code, ")", 0), "Abc1234")}, nil
 	}},
-	// emitMode static: the whole factory call becomes its imported binding, in both call shapes, the unused factory
-	// import goes, and getRunTypeId becomes the id literal.
+	// emitMode static: both factory call shapes become the binding, the unused import goes, getRunTypeId the id literal.
 	{"static_emit_calls", "a.ts", "import {createValidateFn, getRunTypeId} from '@mionjs/run-types';\n" +
 		"export const isUser = createValidateFn<User>();\nexport const isUserV = createValidateFn(sample);\n" +
 		"export const id = getRunTypeId<User>();\n", func(code string) ([]protocol.Site, []protocol.Replacement) {

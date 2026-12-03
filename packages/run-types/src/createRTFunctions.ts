@@ -91,11 +91,8 @@ export interface RemoveUnknownKeysOptions {
   sharedValues?: 'share' | 'refuse';
 }
 
-/** Reduces a type to the plain runtime value the format transform operates on: TypeFormat brands
- *  collapse to their base (string formats → `string`), nested objects / arrays recurse (a readonly array stays
- *  readonly), Date / Map / Set stay as they are. The brand is
- *  erased at runtime, so callers pass and receive plain data — `createFormatTransformFn<Lowercase>()`
- *  is `(value: string) => string`, not a branded-in/branded-out fn. **/
+/** The plain value a format transform operates on: brands are erased at runtime, so callers pass and receive
+ *  plain data, `createFormatTransformFn<Lowercase>()` is `(value: string) => string`. **/
 export type FormatTransformValue<T> = T extends string
   ? string
   : T extends number

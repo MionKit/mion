@@ -18,15 +18,13 @@ var StaticRuntimeTypes = []string{"JsonSchema", "RTValidationError", "RTValidati
 // StaticCoreModule declares mion's own data classes, the one value import a static function module may have.
 const StaticCoreModule = "@mionjs/core"
 
-// StaticCoreClasses are the classes static text builds or tests with `instanceof`; StaticCoreTypes the types it
-// names, all exported by StaticCoreModule.
+// StaticCoreClasses are built or `instanceof`-tested by static text, StaticCoreTypes named; StaticCoreModule exports all.
 var (
 	StaticCoreClasses = []string{"FatalError", "HeadersSubset", "RpcError", "TypedError"}
 	StaticCoreTypes   = []string{"RpcErrorWithPublic", "TypedErrorParams"}
 )
 
-// staticFormatNamespaces are the run-types format namespaces a static type text may spell (`TF.String<…>`), each
-// imported type-only under the name the type printer uses.
+// staticFormatNamespaces are imported type-only under the names the type printer spells (`TF.String<…>`).
 var staticFormatNamespaces = []struct {
 	name, module string
 	use          *regexp.Regexp
@@ -38,8 +36,7 @@ var staticFormatNamespaces = []struct {
 // staticCoreUseRE finds the core names static text uses as code, never a word inside a message string.
 var staticCoreUseRE = regexp.MustCompile(`\bnew (\w+)\(|\binstanceof (\w+)\b|\b(\w+)<`)
 
-// renderStaticModule writes an emitMode static module: value imports of its deps by binding, type-only imports of
-// the type and wire names its text spells, then the body, which exports one plain function.
+// renderStaticModule writes an emitMode static module: dep imports by binding, type-only type imports, then the body.
 func renderStaticModule(graph Graph, entry *Entry, order levels, groupOf map[string]string) (string, error) {
 	deps, err := directDeps(graph, entry, order)
 	if err != nil {
@@ -77,8 +74,7 @@ func renderStaticModule(graph Graph, entry *Entry, order levels, groupOf map[str
 	return out.String(), nil
 }
 
-// StaticTypeImportLines imports each named type type-only from its module: `T_` / `TP_` from `t/<id>`, `W_` /
-// `WP_` from `w/<id>`, one line per module, sorted.
+// StaticTypeImportLines imports each name type-only: `T_` / `TP_` from `t/<id>`, `W_` / `WP_` from `w/<id>`.
 func StaticTypeImportLines(names []string) string {
 	byModule := map[string][]string{}
 	for _, name := range names {
@@ -128,8 +124,7 @@ func compactStrings(sorted []string) []string {
 	return out
 }
 
-// StaticRefusals are the refused entries a type function module reaches, sorted by key: an unreached one (a pure
-// function the program registers but no static module calls) stops nothing.
+// StaticRefusals are the refused entries a type function module reaches, sorted by key; an unreached one stops nothing.
 func (graph Graph) StaticRefusals() []*Entry {
 	reached := map[string]bool{}
 	var visit func(key string)

@@ -218,8 +218,7 @@ func (ctx *EmitContext) StaticTypeText(node *reflection.RunType) string {
 	return ctx.walker.TypeText(node)
 }
 
-// StaticWireText spells node's wire type in form for a static annotation: its module's name when it has one;
-// false when node has no wire in that form.
+// StaticWireText spells node's wire type in form, by its module's name when it has one; false when it has none.
 func (ctx *EmitContext) StaticWireText(node *reflection.RunType, form WireForm) (string, bool) {
 	printer := ctx.walker.wirePrinter
 	node = ctx.ResolveRef(node)
@@ -335,8 +334,7 @@ func (ctx *EmitContext) emitDepCall(childID, argsExpr, assignTo string) string {
 	return call
 }
 
-// crossFamilyCall calls another family's entry registered with registerRTLookup: `<key>.fn(args)`, or in
-// emitMode static the imported function itself. guarded keeps a missing soft dep answering true.
+// crossFamilyCall calls another family's entry registered with registerRTLookup.
 func (ctx *EmitContext) crossFamilyCall(key, args string, guarded bool) string {
 	if ctx.IsStatic() {
 		return StaticBinding(key) + "(" + args + ")"

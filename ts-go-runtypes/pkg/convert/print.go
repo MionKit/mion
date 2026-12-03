@@ -79,8 +79,7 @@ const (
 	flagsReferenceChildren
 	// flagsDataOnly prints the DataOnly<T> projection: no methods, symbols, never, non-public members or opaque values.
 	flagsDataOnly
-	// flagsMutableMembers drops `readonly` from members and index signatures, so code can build the value; it
-	// changes no assignability.
+	// flagsMutableMembers drops member and index `readonly` so code can build the value; assignability is unchanged.
 	flagsMutableMembers
 	// flagsOptionalUndefined prints an optional member as `?: X | undefined`: the reflected type cannot tell it from
 	// `?: X`, and under exactOptionalPropertyTypes only the wider one takes both.

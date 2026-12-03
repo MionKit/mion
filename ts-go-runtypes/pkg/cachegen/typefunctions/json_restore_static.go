@@ -8,10 +8,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// emitStaticRestore is restoreFromJsonClone in emitMode static: it reads the typed parse form and BUILDS the data
-// value, never changing the input, so no member changes type in place. Each composite is a block that guards its
-// own wire shape (it may become a context function that reads the accessor again), builds a typed local and
-// returns it; a value outside the wire shape ends in `as never` (R6), left for validate under Node.
+// emitStaticRestore BUILDS a new value from the parse form: changing the input would change a member's type in place.
+// Each composite guards its own wire shape, as a context function re-reads it; the rest ends `as never` for validate (R6).
 func emitStaticRestore(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	a := ctx.Vλl
 	switch rt.Kind {
@@ -66,8 +64,7 @@ func emitStaticClassRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 	return RTCode{Code: "", Type: CodeNS}
 }
 
-// emitStaticMionClassRestore builds a mion class with its constructor, as the class serializer mion registers for it
-// does: an error from a typed params object filled with its restored wire members, HeadersSubset from its headers.
+// emitStaticMionClassRestore builds a mion class with its constructor, as the class serializer mion registers does.
 func emitStaticMionClassRestore(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
 	guard := "if (" + unknownKeysObjectGuard(a) + takeStaticNarrow(a, ctx) + ") {"
 	members, isError := mionClassMembers(rt, ctx)
@@ -157,8 +154,7 @@ func staticChild(child *reflection.RunType, accessor string, ctx *EmitContext) (
 	return code.Code, true
 }
 
-// emitStaticObjectRestore rebuilds an object from its declared members: required members in the literal,
-// optional ones set after it when present, then the index signature sweep.
+// emitStaticObjectRestore rebuilds an object from its declared members, optional ones set after the literal.
 func emitStaticObjectRestore(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
 	if isCallableValue(rt, ctx) {
 		return RTCode{Code: "", Type: CodeNS}
@@ -246,9 +242,7 @@ func emitStaticTupleRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 	return RTCode{Code: "if (Array.isArray(" + a + ")) {const " + out + ": " + ctx.StaticTypeText(rt) + " = [" + strings.Join(slots, ", ") + "]; return " + out + ";} return " + a + " as never", Type: CodeRB}
 }
 
-// emitStaticFixedTupleRestore reads a route's params from their parse form into the fixed form `TP_<id>`. Every
-// slot is read through one widened array view and narrowed by its own wire test; a missing or `null` optional slot
-// is undefined, and the items after the fixed slots fill the rest slot's array.
+// emitStaticFixedTupleRestore reads route params into `TP_<id>` via one widened array view, each slot narrowed by its own test.
 func emitStaticFixedTupleRestore(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
 	view := ctx.NextLocalVar("all")
 	var viewArms, slots, before []string
@@ -447,9 +441,8 @@ func emitStaticUnionRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 	return emitStaticBareRestore(ctx, a, layout)
 }
 
-// emitStaticEnvelopedRestore reads `[index, payload]`: per index the payload is read once into a local, whose own
-// test narrows it (R7). scriptc reads no slot it already narrowed by an element test, and no slot of a value every
-// index test ruled out (R8), so the last error names the whole value.
+// emitStaticEnvelopedRestore reads each index's payload once into a local its own test narrows (R7).
+// scriptc reads no slot already narrowed or ruled out by every index test (R8), so the last error names the whole value.
 func emitStaticEnvelopedRestore(ctx *EmitContext, a string, layout FlatLayout) RTCode {
 	var arms []string
 	arm := func(index string, ref, resolved *reflection.RunType) bool {
@@ -486,8 +479,7 @@ func emitStaticEnvelopedRestore(ctx *EmitContext, a string, layout FlatLayout) R
 		Type: CodeRB}
 }
 
-// emitStaticMergedRestore decodes the `[-1, merged]` payload: the member's own test picks it, then each of its
-// members is read from the merged record after a test that narrows the record's wider member to its own (R4, R7).
+// emitStaticMergedRestore narrows each merged key to the picked member's own wire before reading it (R4, R7).
 // False when a key is sub wrapped, or two members share a key whose wires one test cannot tell apart.
 func emitStaticMergedRestore(ctx *EmitContext, payload string, layout FlatLayout) (string, bool) {
 	p := ctx.NextLocalVar("p")
@@ -539,8 +531,7 @@ func emitStaticMergedRestore(ctx *EmitContext, payload string, layout FlatLayout
 	return "const " + p + " = " + payload + "; if (" + unknownKeysObjectGuard(p) + ") {" + strings.Join(clauses, " ") + "} return " + p + " as never", true
 }
 
-// staticCandidateNarrows reports whether resolved's wire test narrows a merged key to resolved's own wire: no other
-// candidate of the key shares its JSON class with a different wire.
+// staticCandidateNarrows reports no other candidate of the merged key shares resolved's JSON class with another wire.
 func staticCandidateNarrows(prop FlatMergedProp, resolved *reflection.RunType, ctx *EmitContext) bool {
 	class := staticWireClass(resolved)
 	if class == "" {
@@ -561,8 +552,7 @@ func staticCandidateNarrows(prop FlatMergedProp, resolved *reflection.RunType, c
 	return true
 }
 
-// emitStaticBareRestore picks the member the parse form's own test narrows to: atomic members by their JSON class,
-// object members by the discriminant, or by a key only that member declares.
+// emitStaticBareRestore narrows atomic members by JSON class, object members by discriminant or a key only they declare.
 func emitStaticBareRestore(ctx *EmitContext, a string, layout FlatLayout) RTCode {
 	members := make([]*reflection.RunType, 0, len(layout.AtomicMembers))
 	for _, member := range layout.AtomicMembers {
@@ -606,8 +596,7 @@ func emitStaticBareRestore(ctx *EmitContext, a string, layout FlatLayout) RTCode
 	return RTCode{Code: strings.Join(clauses, " ") + " return " + a + " as never", Type: CodeRB}
 }
 
-// staticObjectMemberTest narrows a union's object member: the discriminant value, or a key no other member
-// declares (`'k' in a`). The only object member needs none; false when no test tells it apart.
+// staticObjectMemberTest narrows an object member by discriminant or own key (`'k' in a`); false when neither works.
 func staticObjectMemberTest(layout FlatLayout, index int, a string, ctx *EmitContext) (string, bool) {
 	if len(layout.ObjectMembers) == 1 {
 		return "", true

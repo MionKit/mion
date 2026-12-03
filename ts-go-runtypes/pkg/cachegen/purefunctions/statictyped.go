@@ -27,9 +27,8 @@ func StaticPureFnBinding(id string) string {
 	return entrymodules.BindingName(entrymodules.ModuleName(id, entrymodules.KindPureFn))
 }
 
-// staticBody is the factory body with its source types kept, for emitMode static: comments go, and each
-// `utl.<lookup>(<id>)` becomes the dependency's imported binding. untyped says why there is none: a static
-// pure function annotates every parameter and result, with primitives, built in types and static entry types only.
+// staticBody keeps the factory body's types, each `utl.<lookup>(<id>)` swapped for its binding; untyped says why none.
+// A static pure function annotates every parameter and result, with primitives, built in and static entry types only.
 func staticBody(sourceFile *ast.SourceFile, fnNode *ast.Node, wrap bool, utlName string, paramCount int, lowerings []textRange) (body, fnType, untyped string) {
 	if !wrap && paramCount > 1 {
 		return "", "", "its factory takes parameters"
@@ -240,9 +239,8 @@ func leftmostName(name *ast.Node) string {
 	return name.Text()
 }
 
-// staticEntry is a pure function's emitMode static module: the factory called once, its result exported. A
-// built-in served from its package's artifact takes the generated typed body; an untyped one throws, and a static
-// build reaching it reports purefn-static-untyped.
+// staticEntry exports the factory's result; a built-in takes the generated typed body, an untyped one throws.
+// A static build reaching an untyped one reports purefn-static-untyped.
 func staticEntry(entry Entry) *entrymodules.Entry {
 	code, fnType, untyped := entry.StaticCode, entry.StaticType, entry.StaticUntyped
 	if code == "" && untyped == "" {
@@ -276,8 +274,7 @@ func staticEntry(entry Entry) *entrymodules.Entry {
 // runtimeGlobalRE finds a body asking which runtime it runs on, a global only that runtime's types declare.
 var runtimeGlobalRE = regexp.MustCompile(`\btypeof (Bun|Deno)\b`)
 
-// runtimeGlobalDeclarations declares each runtime global the body tests with `typeof`, so the module type checks
-// without that runtime's types.
+// runtimeGlobalDeclarations declares each runtime global the body `typeof`-tests, so it type checks without its types.
 func runtimeGlobalDeclarations(code string) string {
 	var out strings.Builder
 	seen := map[string]bool{}

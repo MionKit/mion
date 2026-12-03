@@ -8,10 +8,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// StaticDataFindings walks the data a site's type holds and lists what a static build refuses, wherever it
-// sits: a written `any` / `unknown` / `object` / `{}`, a tuple with an optional or rest slot, a user class.
-// Members every family drops (methods, statics, function values) are skipped, as the emitters skip them.
-// rootParams exempts the root tuple of a route's params, which its functions take in the fixed form `TP_<id>`.
+// StaticDataFindings lists the data a static build refuses in a site's type, skipping the members the emitters skip.
+// rootParams exempts a route's root params tuple, which its functions take in the fixed form `TP_<id>`.
 func StaticDataFindings(node *reflection.RunType, opts RenderOpts, rootParams bool) []diskcache.CachedDiagnostic {
 	walker := NewWalker(&reflection.RunType{}, "static", ValidateEmitter{})
 	walker.RefTable = opts.RefTable
