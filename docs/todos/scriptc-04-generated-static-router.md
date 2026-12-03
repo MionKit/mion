@@ -923,7 +923,7 @@ __mionBind(routes);
 - The generated file imports `__MionStaticRoutes` as a type. The cycle is type-only on one side.
 - `typeof routes` is the user's own fully typed object. Every handler call in the generated file is checked
   against it, so a handler whose signature the build read wrongly is a type error, not a wrong call.
-- When the build cannot write these lines, it is a build error (`rpc-static-routes-not-named`), never a guess:
+- When the build cannot write these lines, it is a build error (`static-rpc-routes-not-named`), never a guess:
   - the `initRoutes` argument must be an identifier bound at module scope of that file (a `const`, or an import).
     An inline object literal or a call result has no name the type export can use. Fix text: "store the routes in
     a const and pass it".
@@ -931,7 +931,7 @@ __mionBind(routes);
     module-scope identifier **in the `initRoutes` module**. It then gets its own lines
     (`export type __MionStaticStart0 = typeof defs; __mionBindStart0(defs);`) and the generated file reads
     `start0.rateLimit.handler`.
-- Exactly one `initRoutes` call per program in a static build (`rpc-static-many-routers`). The runtime allows one
+- Exactly one `initRoutes` call per program in a static build (`static-rpc-many-routers`). The runtime allows one
   router per process anyway (`router/router.ts:210-214`).
 
 ### 6. Go: the generator (`resolver/routergen.go`, new, beside `rpcgen.go`)
@@ -1006,15 +1006,15 @@ Refused by this work:
 
 | Case | How |
 | --- | --- |
-| Chain not proven (`complete: false`) | `rpc-static-chain-incomplete`, listing the chain codes already reported. This is the gate the chain work left open |
-| A raw request, raw response, context or shared data type that is loose (`loose`, `sharedLoose` of the chain data): a raw `request` or `response` parameter with no annotation, or typed `any` / `unknown`. Or a raw request or response type that is not a class extending `RawHandle`. This is the ONE rule a static build adds for raw middlewares; a handler that declares only `ctx`, or `ctx` and `request`, is fine | `rpc-static-loose-type`, naming the member, the slot and the type as written |
-| `createMionRouter.withTypes` anywhere in the program | `rpc-static-with-types-unsupported`. Fix text: "write the types on the handlers: `ctx: CallContext<MyShared>`". Without this code a native user would only see scriptc's `error SC0001: Property 'withTypes' does not exist on type '() => Router'.`, which names no fix, and a static build run by Node would accept the call |
-| A call of `getRouteExecutable`, `getMiddlewareExecutable` or `getAnyExecutable` | `rpc-static-api-unsupported`, naming the function and the call site. A static process has no member registry, so each would answer `undefined` |
-| Batches (a `batch()` site in the program) | `rpc-static-batches-unsupported`. A request to the batch path answers `batch-unknown-id` through the generated not-found runner |
-| `mionFetchMetadata`, `mionSyncRoutes` in a chain (accepted by the user) | `rpc-static-member-unsupported`. Both read the runtime registry (`router/middlewares/fetchMetadata.ts:55`, `:76`, `syncRoutes.ts:46`) and ship function code a static build does not have. The client uses bundled routes |
-| The routes object or a needed global list has no module-scope name | `rpc-static-routes-not-named` (step 5) |
-| More than one `initRoutes` call | `rpc-static-many-routers` |
-| A member's slot has no function in the static site list | `rpc-static-function-missing` |
+| Chain not proven (`complete: false`) | `static-rpc-chain-incomplete`, listing the chain codes already reported. This is the gate the chain work left open |
+| A raw request, raw response, context or shared data type that is loose (`loose`, `sharedLoose` of the chain data): a raw `request` or `response` parameter with no annotation, or typed `any` / `unknown`. Or a raw request or response type that is not a class extending `RawHandle`. This is the ONE rule a static build adds for raw middlewares; a handler that declares only `ctx`, or `ctx` and `request`, is fine | `static-rpc-loose-type`, naming the member, the slot and the type as written |
+| `createMionRouter.withTypes` anywhere in the program | `static-rpc-with-types-unsupported`. Fix text: "write the types on the handlers: `ctx: CallContext<MyShared>`". Without this code a native user would only see scriptc's `error SC0001: Property 'withTypes' does not exist on type '() => Router'.`, which names no fix, and a static build run by Node would accept the call |
+| A call of `getRouteExecutable`, `getMiddlewareExecutable` or `getAnyExecutable` | `static-rpc-api-unsupported`, naming the function and the call site. A static process has no member registry, so each would answer `undefined` |
+| Batches (a `batch()` site in the program) | `static-rpc-batches-unsupported`. A request to the batch path answers `batch-unknown-id` through the generated not-found runner |
+| `mionFetchMetadata`, `mionSyncRoutes` in a chain (accepted by the user) | `static-rpc-member-unsupported`. Both read the runtime registry (`router/middlewares/fetchMetadata.ts:55`, `:76`, `syncRoutes.ts:46`) and ship function code a static build does not have. The client uses bundled routes |
+| The routes object or a needed global list has no module-scope name | `static-rpc-routes-not-named` (step 5) |
+| More than one `initRoutes` call | `static-rpc-many-routers` |
+| A member's slot has no function in the static site list | `static-rpc-function-missing` |
 
 Refused before this work runs, by the work that emits the static functions and by the wire printer. Their build
 errors already stop a static build, this work adds no code for them and writes no router file when one fired.
@@ -1022,21 +1022,21 @@ Listed here because each one is a handler shape a static build refuses:
 
 | A handler whose params, return or headers type holds | Its error |
 | --- | --- |
-| a written `any`, `unknown`, `object` or `{}`, at any depth (`any[]`, `Record<string, unknown>`, a whole param) | `data-static-untyped` |
-| a tuple with an optional or rest slot as DATA (a member, an array item). It is allowed only as the root of a route's params | `data-static-tuple-layout` |
-| two different object shapes in one parse payload: an enveloped union, a sub wrapped key, or a rest params list (`(a: A, ...bs: B[])` with two object types, finding F13) | `data-static-union-overlap` |
+| a written `any`, `unknown`, `object` or `{}`, at any depth (`any[]`, `Record<string, unknown>`, a whole param) | `static-data-untyped` |
+| a tuple with an optional or rest slot as DATA (a member, an array item). It is allowed only as the root of a route's params | `static-data-tuple-layout` |
+| two different object shapes in one parse payload: an enveloped union, a sub wrapped key, or a rest params list (`(a: A, ...bs: B[])` with two object types, finding F13) | `static-data-union-overlap` |
 | a type that is not data (no `w/` module) | its encoder's existing per-site error; the static build still refuses it when that error is silenced (code owned by the static emit work) |
-| a type the data printer cannot spell | `marker-static-type-not-printable` |
-| a user class as data (mion's own error classes and `HeadersSubset` excepted) | `data-static-class-instance` |
-| a class with a custom `serialize` (DECIDED by the user) | `json-prepare-static-class-serializer` |
-| the `mutate` or `compact` parser on the route or the router | `json-prepare-static-strategy`, `json-restore-static-strategy` |
-| a `checkUnknowns` validator | `unknown-keys-static-strict` |
-| a site armed with `rejectCircularRefs` | `marker-static-circular-guard` |
-| an override (`overrideX<T>(pureFn)`) | `override-static-unsupported` |
-| a pure function that is not fully annotated | `purefn-static-untyped` |
+| a type the data printer cannot spell | `static-marker-type-not-printable` |
+| a user class as data (mion's own error classes and `HeadersSubset` excepted) | `static-data-class-instance` |
+| a class with a custom `serialize` (DECIDED by the user) | `static-json-prepare-class-serializer` |
+| the `mutate` or `compact` parser on the route or the router | `static-json-prepare-strategy`, `static-json-restore-strategy` |
+| a `checkUnknowns` validator | `static-unknown-keys-strict` |
+| a site armed with `rejectCircularRefs` | `static-marker-circular-guard` |
+| an override (`overrideX<T>(pureFn)`) | `static-override-unsupported` |
+| a pure function that is not fully annotated | `static-purefn-untyped` |
 
 Refused by another piece of work, at `mion compile`: error data with a member not declared in `ErrorData`
-(`rpc-static-error-data-undeclared`, owned by the work that builds the native entries).
+(`static-rpc-error-data-undeclared`, owned by the work that builds the native entries).
 
 Refused by scriptc itself, natively only. No mion code: the message is clear and located (measured on 0.4.17,
 `try/raw/ref/m1.ts`), and under Node these four work in a static build:
@@ -1106,9 +1106,9 @@ What this todo DOES add to the router, all with no loose type: `router/lib/chain
 Follow `.agents/skills/add-diagnostic/SKILL.md` steps 1, 2 and 8. Steps 3 to 7 do not apply: these codes come
 from no type graph and emit no function.
 
-- New area `rpc-static`: add it to `areas` (`ts-go-runtypes/pkg/diagnostics/catalog.go:267`), a subsystem row in
-  `scripts/core/gen-diagnostics-catalog.mjs`, then `pnpm miondevx core codegen all`.
-- New `ts-go-runtypes/pkg/diagnostics/codes_static_router.go`. Every row: `Family: FamilyMionRoute`,
+- These codes use the existing `static` area and `FamilyStatic`, like every static-only code, so the All Diagnostics
+  page lists them under "Static builds". Run `pnpm miondevx core codegen all` after adding them.
+- New `ts-go-runtypes/pkg/diagnostics/codes_static_router.go`. Every row: `Family: FamilyStatic`,
   `Level: LevelError`, `Scope: ScopeNotSource`, `Raised: RaisedWholeProgram`, with `Headline`, `Summary`, `Fix`,
   written like the batch rows (`codes_batch.go:41-60`). All fire only in static mode.
 - Why `LevelError`: no router file is produced, and a static build without it cannot start
@@ -1116,21 +1116,21 @@ from no type graph and emit no function.
 
 | Code | When | Args |
 | --- | --- | --- |
-| `rpc-static-chain-incomplete` | the chain data says `complete: false` | the unproven codes |
-| `rpc-static-loose-type` | a member's `loose` list is not empty, the router's `sharedLoose` is true, or a raw request or response type is not a class extending `RawHandle` | member id or `router`, slot, the type as written |
-| `rpc-static-routes-not-named` | the `initRoutes` argument, or a needed global middleware list, is not a module-scope identifier in the `initRoutes` module | what, reason |
-| `rpc-static-many-routers` | more than one `initRoutes` call in the program | the files |
-| `rpc-static-batches-unsupported` | the program holds a `batch()` site | first site |
-| `rpc-static-member-unsupported` | a chain holds a member v1 cannot run: `mionFetchMetadata`, `mionSyncRoutes` | member id, reason |
-| `rpc-static-with-types-unsupported` | the program calls `createMionRouter.withTypes` (found by the factory call finder, `routerinit`) | the call site |
-| `rpc-static-api-unsupported` | the program calls `getRouteExecutable`, `getMiddlewareExecutable` or `getAnyExecutable` (found by resolved signature declared by `@mionjs/router`, with a text pre-filter) | function, call site |
-| `rpc-static-function-missing` | a member's slot has no row in the static site list, or names a function with no module | member id, family |
+| `static-rpc-chain-incomplete` | the chain data says `complete: false` | the unproven codes |
+| `static-rpc-loose-type` | a member's `loose` list is not empty, the router's `sharedLoose` is true, or a raw request or response type is not a class extending `RawHandle` | member id or `router`, slot, the type as written |
+| `static-rpc-routes-not-named` | the `initRoutes` argument, or a needed global middleware list, is not a module-scope identifier in the `initRoutes` module | what, reason |
+| `static-rpc-many-routers` | more than one `initRoutes` call in the program | the files |
+| `static-rpc-batches-unsupported` | the program holds a `batch()` site | first site |
+| `static-rpc-member-unsupported` | a chain holds a member v1 cannot run: `mionFetchMetadata`, `mionSyncRoutes` | member id, reason |
+| `static-rpc-with-types-unsupported` | the program calls `createMionRouter.withTypes` (found by the factory call finder, `routerinit`) | the call site |
+| `static-rpc-api-unsupported` | the program calls `getRouteExecutable`, `getMiddlewareExecutable` or `getAnyExecutable` (found by resolved signature declared by `@mionjs/router`, with a text pre-filter) | function, call site |
+| `static-rpc-function-missing` | a member's slot has no row in the static site list, or names a function with no module | member id, family |
 
 Who owns a loose type, so nothing is reported twice and nothing slips through:
 
 - inside a params, return or headers type (anything with a type id): the static function emit,
-  `data-static-untyped`. It sees every type a route helper names, because those slots demand its functions.
-- a raw request, raw response, context or shared data type (no type id): this work, `rpc-static-loose-type`,
+  `static-data-untyped`. It sees every type a route helper names, because those slots demand its functions.
+- a raw request, raw response, context or shared data type (no type id): this work, `static-rpc-loose-type`,
   from the facts the chain work records. `Fix` text: "type the raw request and response on the handler with
   the platform's classes, and give `CallContext` and the shared data a real type".
 - in generated code and in mion's static steps: nobody may write one. The golden tests and the fuzz lane fail
@@ -1255,7 +1255,7 @@ the plugin and the binary; the router's own test tree must not import a downstre
   - Marker coverage rule, paired tests: the params id a body type names equals `getRunTypeId<[id: number]>()` and
     equals `getRunTypeId(value)`, and the two forms equal each other.
 - Go, one test per refusal of step 8 that this work owns: the code is reported and nothing is written.
-  `rpc-static-loose-type` gets one case per slot: raw request (also a class that does not extend `RawHandle`), raw
+  `static-rpc-loose-type` gets one case per slot: raw request (also a class that does not extend `RawHandle`), raw
   response, context, shared data. And one test that a static error of another piece of work (a param typed
   `unknown`) leaves no router file behind.
 - Go, `sourcerewrite` / transform: the three appended lines in `go` and `edits` mode give the same text; add the
@@ -1463,7 +1463,7 @@ Each has a recommended answer. The plan follows the recommendation. What the use
 - Neither generated file, nor any file under `router/static/`, nor `router/lib/chainErrors.ts` holds an `any` or
   `unknown` keyword or an `as` outside the allowed forms. Golden tests, the repo contract test and the fuzz lane
   enforce it.
-- A loose type that reaches a route fails a static build: `rpc-static-loose-type` for a raw, context or shared
+- A loose type that reaches a route fails a static build: `static-rpc-loose-type` for a raw, context or shared
   data type, the static function emit's error for a params, return or headers type. No router file is written.
   The same source builds and runs in the other emit modes.
 - The static tree of the bench app and of the harder example runs under Node and answers like the `both` build.
@@ -1476,7 +1476,7 @@ Each has a recommended answer. The plan follows the recommendation. What the use
 - Golden tests cover both files, every member kind and every result row has an arm, and the coverage tests prove
   it.
 - Type ids, fn hashes, the build version and the function modules are unchanged by the generator.
-- The nine `rpc-static-*` codes of step 10 exist, are errors, and each refusal writes no router file. Every
+- The nine `static-rpc-*` codes of step 10 exist, are errors, and each refusal writes no router file. Every
   refusal of step 8 has a mion code or a quoted scriptc message.
 - A body the typed parse refuses answers `typed-parse-error` with the parser's path, typed in core and in the
   client; the same body under Node answers as the dynamic router does. Both are pinned by tests.

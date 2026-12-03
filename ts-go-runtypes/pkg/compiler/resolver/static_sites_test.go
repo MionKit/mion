@@ -168,12 +168,12 @@ func TestStaticRewrite_RefusedSites(t *testing.T) {
 	for _, diag := range gen.Diagnostics {
 		seen[diag.Code] = diag
 	}
-	wrapper, ok := seen[diagnostics.CodeMarkerStaticWrapperSlot]
+	wrapper, ok := seen[diagnostics.CodeStaticMarkerWrapperSlot]
 	if !ok || len(wrapper.Args) == 0 || wrapper.Args[0] != "check" {
-		t.Errorf("want %s naming `check`, got %+v", diagnostics.CodeMarkerStaticWrapperSlot, gen.Diagnostics)
+		t.Errorf("want %s naming `check`, got %+v", diagnostics.CodeStaticMarkerWrapperSlot, gen.Diagnostics)
 	}
-	if _, ok := seen[diagnostics.CodeMarkerStaticReflection]; !ok {
-		t.Errorf("want %s, got %+v", diagnostics.CodeMarkerStaticReflection, gen.Diagnostics)
+	if _, ok := seen[diagnostics.CodeStaticMarkerReflection]; !ok {
+		t.Errorf("want %s, got %+v", diagnostics.CodeStaticMarkerReflection, gen.Diagnostics)
 	}
 }
 
@@ -183,12 +183,12 @@ func TestStaticDataFindings_Rules(t *testing.T) {
 		name, typeText, wantCode, wantPath string
 	}{
 		{"rest tuple of one type is an array", "[string, ...string[]]", "", ""},
-		{"rest tuple of two types", "[number, ...string[]]", diagnostics.CodeDataStaticTupleLayout, "(root)"},
-		{"optional slot deep in a map value", "{m: Map<string, [number, string?]>}", diagnostics.CodeDataStaticTupleLayout, ".m<value>"},
-		{"empty object literal", "{a: {}}", diagnostics.CodeDataStaticUntyped, ".a"},
-		{"unknown array item", "{list: unknown[]}", diagnostics.CodeDataStaticUntyped, ".list[]"},
+		{"rest tuple of two types", "[number, ...string[]]", diagnostics.CodeStaticDataTupleLayout, "(root)"},
+		{"optional slot deep in a map value", "{m: Map<string, [number, string?]>}", diagnostics.CodeStaticDataTupleLayout, ".m<value>"},
+		{"empty object literal", "{a: {}}", diagnostics.CodeStaticDataUntyped, ".a"},
+		{"unknown array item", "{list: unknown[]}", diagnostics.CodeStaticDataUntyped, ".list[]"},
 		{"a method is not data", "{name: string; greet(): string}", "", ""},
-		{"union arm class", "{item: string | Pet}", diagnostics.CodeDataStaticClassInstance, ".item"},
+		{"union arm class", "{item: string | Pet}", diagnostics.CodeStaticDataClassInstance, ".item"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -199,7 +199,7 @@ func TestStaticDataFindings_Rules(t *testing.T) {
 			}
 			var got []diagnostics.Diagnostic
 			for _, diag := range gen.Diagnostics {
-				if strings.HasPrefix(diag.Code, "data-static-") {
+				if strings.HasPrefix(diag.Code, "static-data-") {
 					got = append(got, diag)
 				}
 			}

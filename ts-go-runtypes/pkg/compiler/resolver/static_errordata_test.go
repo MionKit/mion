@@ -122,12 +122,12 @@ func TestStaticEmit_ErrorDataHoldingUnknown(t *testing.T) {
 		}
 		found := false
 		for _, diag := range gen.Diagnostics {
-			if diag.Code == "data-static-untyped" && strings.Contains(strings.Join(diag.Args, " "), "errorData.meta") {
+			if diag.Code == "static-data-untyped" && strings.Contains(strings.Join(diag.Args, " "), "errorData.meta") {
 				found = true
 			}
 		}
 		if !found {
-			t.Errorf("%s: want data-static-untyped at errorData.meta, got %+v", call, gen.Diagnostics)
+			t.Errorf("%s: want static-data-untyped at errorData.meta, got %+v", call, gen.Diagnostics)
 		}
 	}
 }
@@ -150,12 +150,12 @@ func TestStaticEmit_UnknownErrorDataOutsideCatchAll(t *testing.T) {
 			}
 			found := false
 			for _, diag := range gen.Diagnostics {
-				if diag.Code == "data-static-untyped" && strings.Contains(strings.Join(diag.Args, " "), ".errorData") {
+				if diag.Code == "static-data-untyped" && strings.Contains(strings.Join(diag.Args, " "), ".errorData") {
 					found = true
 				}
 			}
 			if !found {
-				t.Errorf("%s, %s: want data-static-untyped at .errorData, got %+v", spelling, call, gen.Diagnostics)
+				t.Errorf("%s, %s: want static-data-untyped at .errorData, got %+v", spelling, call, gen.Diagnostics)
 			}
 		}
 	}

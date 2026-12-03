@@ -240,7 +240,7 @@ func leftmostName(name *ast.Node) string {
 }
 
 // staticEntry exports the factory's result; a built-in takes the generated typed body, an untyped one throws.
-// A static build reaching an untyped one reports purefn-static-untyped.
+// A static build reaching an untyped one reports static-purefn-untyped.
 func staticEntry(entry Entry) *entrymodules.Entry {
 	code, fnType, untyped := entry.StaticCode, entry.StaticType, entry.StaticUntyped
 	if code == "" && untyped == "" {
@@ -262,8 +262,8 @@ func staticEntry(entry Entry) *entrymodules.Entry {
 		if name == "" {
 			name = entry.Key()
 		}
-		out.StaticRefusal = &diskcache.CachedDiagnostic{Code: diagnostics.CodePurefnStaticUntyped, Args: []string{name, untyped}}
-		out.ArgsText = "export function " + binding + "(): never {throw new Error(" + jsquote.Single("[purefn-static-untyped] "+name+": "+untyped) + ")}"
+		out.StaticRefusal = &diskcache.CachedDiagnostic{Code: diagnostics.CodeStaticPurefnUntyped, Args: []string{name, untyped}}
+		out.ArgsText = "export function " + binding + "(): never {throw new Error(" + jsquote.Single("[static-purefn-untyped] "+name+": "+untyped) + ")}"
 		out.SoftDeps = nil
 		return out
 	}

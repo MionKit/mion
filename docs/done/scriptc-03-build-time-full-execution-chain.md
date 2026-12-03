@@ -467,11 +467,11 @@ raised from a type graph and emit no function.
 Why a warning with the completeness bit: for a Node build nothing is broken, the runtime builds its own chain. The
 chain file is unfinished content. `pkg/diagnostics/AGENTS.md` says such a code is a warning, and a gate that fails
 on unfinished content keys on the bit (`catalog.go` 180-181, 391-393). The static router build is that gate: it
-raises its own error (`rpc-static-chain-incomplete`) when `complete` is false. So "the chain is visible or the
+raises its own error (`static-rpc-chain-incomplete`) when `complete` is false. So "the chain is visible or the
 build fails" holds for static builds and breaks no existing Node build.
 
 No code here for a loose type. This work reports no diagnostic for one, in any mode: it only fills `loose`. The
-error (`rpc-static-loose-type`) belongs to the static router work, is an error, and fires only in a static build.
+error (`static-rpc-loose-type`) belongs to the static router work, is an error, and fires only in a static build.
 One owner, so a type is never reported twice by these two pieces of work.
 
 Add one line to the Gotchas of `pkg/diagnostics/AGENTS.md` saying this.

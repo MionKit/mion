@@ -2,7 +2,7 @@
   // emitMode static over the run-types feature tests (vitest.static-emit.config.ts). A static build compiles its whole
   // program and stops on any refusal, so each feature file that needs something a static build refuses is excluded
   // here, with its reason; the config reads this list. test/suites is left out whole: every suite reaches its functions
-  // through a harness wrapper's marker slot (marker-static-wrapper-slot) or reflection.
+  // through a harness wrapper's marker slot (static-marker-wrapper-slot) or reflection.
   "extends": "./tsconfig.json",
   "include": ["src/**/*", "test/support/**/*", "test/features/**/*.test.ts"],
   "exclude": [

@@ -50,7 +50,7 @@ func renderStaticEntry(walker *Walker, runType *reflection.RunType, settings con
 
 // staticRefusal is the code refusing this family's live body for runType, empty when it has a static form.
 func staticRefusal(sig staticSignature, runType *reflection.RunType, walker *Walker) string {
-	if sig.refused == diagnostics.CodeUnknownKeysStaticStrict && !holdsDeclaredKeys(runType, walker.RefTable) {
+	if sig.refused == diagnostics.CodeStaticUnknownKeysStrict && !holdsDeclaredKeys(runType, walker.RefTable) {
 		return ""
 	}
 	return sig.refused
@@ -59,12 +59,12 @@ func staticRefusal(sig staticSignature, runType *reflection.RunType, walker *Wal
 // staticRefusalArgs fills a refusal's slots: the strategy name of a JSON code, the root path otherwise.
 func staticRefusalArgs(code, tag string) []string {
 	switch code {
-	case diagnostics.CodeJsonPrepareStaticStrategy, diagnostics.CodeJsonRestoreStaticStrategy:
+	case diagnostics.CodeStaticJsonPrepareStrategy, diagnostics.CodeStaticJsonRestoreStrategy:
 		if strings.HasPrefix(tag, "c") || strings.HasSuffix(tag, "CO") {
 			return []string{"compact"}
 		}
 		return []string{"mutate"}
-	case diagnostics.CodeUnknownKeysStaticStrict:
+	case diagnostics.CodeStaticUnknownKeysStrict:
 		return []string{"<root>"}
 	}
 	return nil
@@ -89,7 +89,7 @@ func staticRefusalFinding(walker *Walker) (diskcache.CachedDiagnostic, bool) {
 		return diskcache.CachedDiagnostic{}, false
 	}
 	for _, finding := range walker.findings {
-		if strings.Contains(finding.Code, "-static-") {
+		if diagnostics.Definitions[finding.Code].Family == diagnostics.FamilyStatic {
 			return finding, true
 		}
 	}

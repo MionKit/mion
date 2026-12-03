@@ -340,7 +340,7 @@ A third build, emitMode `static` (plain typed functions, one per module), answer
 - **SE6 round trip**: a decoded document re-encodes the same; a corrupted one decodes then validates as `both` says.
 - **SE7 no side effect**: the `both` and `ts` builds print the same with the static build beside them.
 - **SE8 same text twice**: a second static print is the same.
-- **SE9 refusals are the marked ones**: an unmarked type builds; a marked one reports its mark's `data-static-*`
+- **SE9 refusals are the marked ones**: an unmarked type builds; a marked one reports its mark's `static-data-*`
   code (`STATIC_REFUSAL_CODES`). A refused build writes no file.
 - Every static count must be above zero; `typedEmitFuzz.unit.test.ts` breaks each rule on purpose.
 - Test: `typedEmitFuzz.integration` (the soak, `MION_FUZZ_TYPEDEMIT_SOAK_MS`).

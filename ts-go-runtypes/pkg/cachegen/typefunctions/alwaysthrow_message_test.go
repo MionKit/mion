@@ -74,7 +74,7 @@ func TestBuildAlwaysThrowMessage_CountsSharedCallSites(t *testing.T) {
 
 // A headline with two slots fills each from its own label; none is left as a raw `{slot}`.
 func TestRootThrowHeadline_FillsEverySlot(t *testing.T) {
-	headline := rootThrowHeadline(diagnostics.CodeDataStaticClassInstance, "(root)", "Account")
+	headline := rootThrowHeadline(diagnostics.CodeStaticDataClassInstance, "(root)", "Account")
 	if want := "`(root)` is the class `Account`:"; !strings.HasPrefix(headline, want) {
 		t.Errorf("headline = %q, want it to start with %q", headline, want)
 	}

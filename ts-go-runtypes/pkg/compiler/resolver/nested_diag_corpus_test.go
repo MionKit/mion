@@ -454,11 +454,11 @@ func TestReachedThrows_ForeignOfAnotherKindIsReported_Value(t *testing.T) {
 
 // staticCorpusTriggers are the data a static build refuses, each with the code it reports wherever it nests.
 var staticCorpusTriggers = []struct{ name, inline, code string }{
-	{"any", "any", diagnostics.CodeDataStaticUntyped},
-	{"unknown", "unknown", diagnostics.CodeDataStaticUntyped},
-	{"emptyObject", "{}", diagnostics.CodeDataStaticUntyped},
-	{"userClass", "Pet", diagnostics.CodeDataStaticClassInstance},
-	{"overlap", "({a: string} | {a: number})", diagnostics.CodeDataStaticUnionOverlap},
+	{"any", "any", diagnostics.CodeStaticDataUntyped},
+	{"unknown", "unknown", diagnostics.CodeStaticDataUntyped},
+	{"emptyObject", "{}", diagnostics.CodeStaticDataUntyped},
+	{"userClass", "Pet", diagnostics.CodeStaticDataClassInstance},
+	{"overlap", "({a: string} | {a: number})", diagnostics.CodeStaticDataUnionOverlap},
 }
 
 // staticCorpusPositions are the nestings a static build types (a tuple slot with no optional or rest marker).

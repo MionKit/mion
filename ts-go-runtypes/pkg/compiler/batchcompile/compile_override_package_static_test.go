@@ -35,12 +35,12 @@ func TestCompileStatic_PackageOverride(t *testing.T) {
 			// The scan and the generate pass both report; the printed log shows each distinct one once.
 			distinct := map[string]bool{}
 			for _, diag := range result.Diagnostics {
-				if diag.Code == diagnostics.CodeOverrideStaticUnsupported {
+				if diag.Code == diagnostics.CodeStaticOverrideUnsupported {
 					distinct[strings.Join(diag.Args, " ")+diag.Site.FilePath] = true
 				}
 			}
 			if got := len(distinct); got != c.want {
-				t.Fatalf("want %d %s, got %+v", c.want, diagnostics.CodeOverrideStaticUnsupported, result.Diagnostics)
+				t.Fatalf("want %d %s, got %+v", c.want, diagnostics.CodeStaticOverrideUnsupported, result.Diagnostics)
 			}
 		})
 	}

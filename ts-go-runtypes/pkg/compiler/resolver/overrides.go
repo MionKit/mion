@@ -112,7 +112,7 @@ func (sess *Session) ensureOverrides() {
 		// The user's function is typed with the user's own names, which no generated module imports.
 		// An installed package's override is reported where a static module reaches it (reportStaticRefusals).
 		for _, raw := range raws {
-			sess.overrideDiagnostics = append(sess.overrideDiagnostics, diagnostics.New(diagnostics.CodeOverrideStaticUnsupported, raw.site, raw.callee))
+			sess.overrideDiagnostics = append(sess.overrideDiagnostics, diagnostics.New(diagnostics.CodeStaticOverrideUnsupported, raw.site, raw.callee))
 		}
 	}
 	if len(raws) == 0 && len(seed) == 0 {

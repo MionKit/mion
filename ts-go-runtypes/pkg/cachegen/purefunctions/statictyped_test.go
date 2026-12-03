@@ -116,8 +116,8 @@ export const titleOf = registerPureFnFactory(function (utl) {
 			entry := staticOf(t, "bad", map[string]string{"a.ts": "import {registerPureFnFactory} from '@mionjs/run-types/runtime';\n" +
 				"interface Slug {value: string}\nexport const bad = registerPureFnFactory(function () {return " + tc.fn + "});\n"})
 			refusal := staticEntry(entry).StaticRefusal
-			if refusal == nil || refusal.Code != diagnostics.CodePurefnStaticUntyped || len(refusal.Args) != 2 || refusal.Args[1] != tc.reason {
-				t.Fatalf("want %s saying %q, got %+v", diagnostics.CodePurefnStaticUntyped, tc.reason, refusal)
+			if refusal == nil || refusal.Code != diagnostics.CodeStaticPurefnUntyped || len(refusal.Args) != 2 || refusal.Args[1] != tc.reason {
+				t.Fatalf("want %s saying %q, got %+v", diagnostics.CodeStaticPurefnUntyped, tc.reason, refusal)
 			}
 		})
 	}

@@ -59,7 +59,7 @@ func emitStaticClassRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 		if ctx.StaticMionClass(rt) {
 			return emitStaticMionClassRestore(rt, ctx, a)
 		}
-		ctx.EmitDiagnostic(diagnostics.CodeDataStaticClassInstance, staticPath(a), rt.TypeName)
+		ctx.EmitDiagnostic(diagnostics.CodeStaticDataClassInstance, staticPath(a), rt.TypeName)
 	}
 	return RTCode{Code: "", Type: CodeNS}
 }
@@ -229,7 +229,7 @@ func emitStaticTupleRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 			continue
 		}
 		if member.Optional || member.Kind == reflection.KindRest {
-			ctx.EmitDiagnostic(diagnostics.CodeDataStaticTupleLayout, staticPath(a))
+			ctx.EmitDiagnostic(diagnostics.CodeStaticDataTupleLayout, staticPath(a))
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		value, ok := staticChild(member.Child, a+"["+strconv.Itoa(index)+"]", ctx)
@@ -256,7 +256,7 @@ func emitStaticFixedTupleRestore(rt *reflection.RunType, ctx *EmitContext, a str
 	}
 	classes := map[string]string{}
 	refuse := func() RTCode {
-		ctx.EmitDiagnostic(diagnostics.CodeDataStaticTupleLayout, staticPath(a))
+		ctx.EmitDiagnostic(diagnostics.CodeStaticDataTupleLayout, staticPath(a))
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	// read narrows one slot value x to its member's parse form, outside it the value is left for validate (R6).
@@ -468,7 +468,7 @@ func emitStaticEnvelopedRestore(ctx *EmitContext, a string, layout FlatLayout) R
 	if len(layout.ObjectMembers) > 1 {
 		merged, ok := emitStaticMergedRestore(ctx, a+"[1]", layout)
 		if !ok {
-			ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
+			ctx.EmitDiagnostic(diagnostics.CodeStaticDataUnionOverlap, staticPath(a))
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		arms = append(arms, "if ("+a+"[0] === -1) {"+merged+"}")
@@ -562,7 +562,7 @@ func emitStaticBareRestore(ctx *EmitContext, a string, layout FlatLayout) RTCode
 		members = append(members, layout.ObjectMembers[0].Resolved)
 	}
 	if !staticArmsDistinct(members) {
-		ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
+		ctx.EmitDiagnostic(diagnostics.CodeStaticDataUnionOverlap, staticPath(a))
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	var clauses []string
@@ -578,7 +578,7 @@ func emitStaticBareRestore(ctx *EmitContext, a string, layout FlatLayout) RTCode
 		for index, member := range layout.ObjectMembers {
 			test, ok := staticObjectMemberTest(layout, index, a, ctx)
 			if !ok {
-				ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
+				ctx.EmitDiagnostic(diagnostics.CodeStaticDataUnionOverlap, staticPath(a))
 				return RTCode{Code: "", Type: CodeNS}
 			}
 			value, ok := staticNarrowedChild(member.Ref, a, test, ctx)

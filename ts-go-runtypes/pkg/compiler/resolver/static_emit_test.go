@@ -175,10 +175,10 @@ var staticShapes = map[string]string{
 // with a wire form are not.
 func TestStaticRefusals_UserClass(t *testing.T) {
 	cases := []struct{ name, typeText, want string }{
-		{"params slot", "[Pet, string]", diagnostics.CodeDataStaticClassInstance + " [0]"},
-		{"member", "{pet: Pet}", diagnostics.CodeDataStaticClassInstance + " .pet"},
-		{"array item", "Pet[]", diagnostics.CodeDataStaticClassInstance + " []"},
-		{"union arm", "Pet | string", diagnostics.CodeDataStaticClassInstance + " (root)"},
+		{"params slot", "[Pet, string]", diagnostics.CodeStaticDataClassInstance + " [0]"},
+		{"member", "{pet: Pet}", diagnostics.CodeStaticDataClassInstance + " .pet"},
+		{"array item", "Pet[]", diagnostics.CodeStaticDataClassInstance + " []"},
+		{"union arm", "Pet | string", diagnostics.CodeStaticDataClassInstance + " (root)"},
 		{"built ins", "{d: Date; m: Map<string, number>; s: Set<string>; u: URL}", ""},
 		{"mion classes", "RpcError<'a'> | FatalError<'b'> | HeadersSubset<'x-id'>", ""},
 	}
@@ -208,7 +208,7 @@ var staticMionCoreDTS = strings.TrimSuffix(staticCoreDTS, "}\n") +
 	"    readonly headers: {[K in Required]: string} & {[K in Optional]?: string};\n" +
 	"    constructor(headers: {[K in Required]: string} & {[K in Optional]?: string});\n  }\n}\n"
 
-// TestStaticRefusals_OverrideOneCode: an override in a static build reports override-static-unsupported once and
+// TestStaticRefusals_OverrideOneCode: an override in a static build reports static-override-unsupported once and
 // nothing else, beside a factory call in either shape.
 func TestStaticRefusals_OverrideOneCode(t *testing.T) {
 	for shape, call := range map[string]string{
@@ -219,8 +219,8 @@ func TestStaticRefusals_OverrideOneCode(t *testing.T) {
 			source := "import {createJsonEncoderFn, overrideJsonEncoder} from '@mionjs/run-types';\ntype T = {a: string};\n" +
 				"overrideJsonEncoder<T>((v) => JSON.stringify(v));\n" + call
 			codes := staticCodes(t, map[string]string{"override.ts": source})
-			if len(codes) != 1 || codes[0] != diagnostics.CodeOverrideStaticUnsupported+" overrideJsonEncoder" {
-				t.Fatalf("want one %s, got %v", diagnostics.CodeOverrideStaticUnsupported, codes)
+			if len(codes) != 1 || codes[0] != diagnostics.CodeStaticOverrideUnsupported+" overrideJsonEncoder" {
+				t.Fatalf("want one %s, got %v", diagnostics.CodeStaticOverrideUnsupported, codes)
 			}
 		})
 	}
@@ -239,7 +239,7 @@ func TestStaticRefusals_NoWireModule(t *testing.T) {
 			source := "import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';\ntype T = symbol;\n" +
 				strings.Replace(calls, "export const enc", "// @mion-expect-error json-prepare-clone-symbol-root\nexport const enc", 1)
 			codes := staticCodes(t, map[string]string{"nowire.ts": source})
-			want := []string{diagnostics.CodeDataStaticNoWire + " ", diagnostics.CodeDataStaticNoWire + " "}
+			want := []string{diagnostics.CodeStaticDataNoWire + " ", diagnostics.CodeStaticDataNoWire + " "}
 			if strings.Join(codes, "|") != strings.Join(want, "|") {
 				t.Fatalf("want %v, got %v", want, codes)
 			}
@@ -305,7 +305,7 @@ func TestStaticRefusals_ErrorClassBesideTwoObjects(t *testing.T) {
 			source := "import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';\n" +
 				"import type {RpcError} from '@mionjs/core';\ntype T = {a: string} | {a: Date} | RpcError<'bad'>;\n" + calls
 			codes := staticCodes(t, map[string]string{"core.d.ts": staticMionCoreDTS, "arms.ts": source})
-			overlap := diagnostics.CodeDataStaticUnionOverlap + " <root>"
+			overlap := diagnostics.CodeStaticDataUnionOverlap + " <root>"
 			if strings.Join(codes, "|") != overlap+"|"+overlap {
 				t.Fatalf("want the encoder and the decoder refused with %s, got %v", overlap, codes)
 			}
@@ -560,7 +560,7 @@ func TestStaticRefusals_UnknownOnlyInStatic(t *testing.T) {
 				}).Dispatch(protocol.Request{Op: protocol.OpGenerate})
 				refused := false
 				for _, diag := range gen.Diagnostics {
-					refused = refused || diag.Code == diagnostics.CodeDataStaticUntyped
+					refused = refused || diag.Code == diagnostics.CodeStaticDataUntyped
 				}
 				if refused != (mode == "static") {
 					t.Fatalf("%s: refused = %v, diagnostics %+v", mode, refused, gen.Diagnostics)

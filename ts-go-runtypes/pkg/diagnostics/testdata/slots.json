@@ -36,20 +36,20 @@
   "data-proto-property-dropped": [
     "property"
   ],
-  "data-static-class-instance": [
+  "static-data-class-instance": [
     "path",
     "name"
   ],
-  "data-static-mixed-keys": [
+  "static-data-mixed-keys": [
     "path"
   ],
-  "data-static-tuple-layout": [
+  "static-data-tuple-layout": [
     "path"
   ],
-  "data-static-union-overlap": [
+  "static-data-union-overlap": [
     "path"
   ],
-  "data-static-untyped": [
+  "static-data-untyped": [
     "path"
   ],
   "drizzle-type-not-allowed": [
@@ -154,7 +154,7 @@
   "json-prepare-static-dropped": [
     "member"
   ],
-  "json-prepare-static-strategy": [
+  "static-json-prepare-strategy": [
     "strategy"
   ],
   "json-prepare-symbol-key-dropped": [
@@ -187,7 +187,7 @@
   "json-restore-static-dropped": [
     "member"
   ],
-  "json-restore-static-strategy": [
+  "static-json-restore-strategy": [
     "strategy"
   ],
   "json-restore-symbol-key-dropped": [
@@ -224,13 +224,13 @@
   "marker-self-instantiating-generic": [
     "type"
   ],
-  "marker-static-entry-missing": [
+  "static-marker-entry-missing": [
     "entry"
   ],
-  "marker-static-type-not-printable": [
+  "static-marker-type-not-printable": [
     "path"
   ],
-  "marker-static-wrapper-slot": [
+  "static-marker-wrapper-slot": [
     "callee"
   ],
   "marker-temporal-lib-missing": [
@@ -265,7 +265,7 @@
     "entry",
     "function"
   ],
-  "override-static-unsupported": [
+  "static-override-unsupported": [
     "override"
   ],
   "purefn-artifact-conflict": [
@@ -306,7 +306,7 @@
   "purefn-reads-outer-variable": [
     "name"
   ],
-  "purefn-static-untyped": [
+  "static-purefn-untyped": [
     "name",
     "reason"
   ],
@@ -429,7 +429,7 @@
   "unknown-keys-static-dropped": [
     "member"
   ],
-  "unknown-keys-static-strict": [
+  "static-unknown-keys-strict": [
     "path"
   ],
   "unknown-keys-symbol-key": [

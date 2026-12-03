@@ -33,13 +33,13 @@ func collectStaticCompositeEntry(runType *reflection.RunType, tag, entryKey stri
 		return entry
 	}
 	if guarded {
-		return refuse(diagnostics.CodeMarkerStaticCircularGuard)
+		return refuse(diagnostics.CodeStaticMarkerCircularGuard)
 	}
 	live := len(deps) > 0 || wrapRoot
 	if composite.Strategy != "clone" && live {
-		code := diagnostics.CodeJsonRestoreStaticStrategy
+		code := diagnostics.CodeStaticJsonRestoreStrategy
 		if isEncoder {
-			code = diagnostics.CodeJsonPrepareStaticStrategy
+			code = diagnostics.CodeStaticJsonPrepareStrategy
 		}
 		return refuse(code, composite.Strategy)
 	}

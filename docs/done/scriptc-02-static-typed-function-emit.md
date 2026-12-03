@@ -170,7 +170,7 @@ Settled with the user (each DECIDED):
   Reusable pattern: a generic slot left untyped reads as "absent" in typed output, rather than refused.
 - **`Data | RpcError` unions** (user decision): a mion error class beside at most one data object arm is picked by
   `instanceof` when encoding and by its index when decoding; every other two-object union with no tag or own key
-  stays refused (`data-static-union-overlap`).
+  stays refused (`static-data-union-overlap`).
 
 Made here (each has a reason below):
 
@@ -278,7 +278,7 @@ export function __rt_Eq2V_pE4kf0h(v: T_pE4kf0h): boolean {…} // the one export
 - Always throw entry (`module.go:528-551`): `export function __rt_<key>(…): never {throw new Error(<message>)}`
   with the family's params. The build already reports it.
 - Missing entry stub (`KindMissing`, `resolver/dispatch.go:122-132`): a static build has no run time fallback. A
-  demanded key with no entry is a build error (diagnostic `marker-static-entry-missing`).
+  demanded key with no entry is a build error (diagnostic `static-marker-entry-missing`).
 - `tsannotate` is not run on static type function modules (`module.go:1052`): it only knows how to write `any`.
 - A tuple with an optional or rest slot at the root of a route's params gets one more type export in its type
   module, static mode only: the fixed length form `TP_<id>` (step 4, "Handler params").
@@ -334,7 +334,7 @@ Today the rewrite inserts the binding as a trailing argument (`sourcerewrite/tra
     The import name of each is `__rt_<name>`.
   - A params row whose type is a tuple with an optional or rest slot also carries `"fixedForm": true`: its
     functions take and return `TP_<typeId>`, not `T_<typeId>` (step 4, "Handler params").
-  - A slot outside mion's own route helpers is a build error (`marker-static-wrapper-slot`): that wrapper would get
+  - A slot outside mion's own route helpers is a build error (`static-marker-wrapper-slot`): that wrapper would get
     `undefined` at run time. mion route sites are the ones the route scan already knows (`resolver/apigen.go`).
 
 ### 4. Typing, family by family
@@ -466,7 +466,7 @@ Rules, each proven in the experiments:
       `publicMessage`, `id`, `errorData` when set). It never hands the instance on.
     - The `instanceof` arm is tested before the object arms, so an error is never taken for a data object.
     - A class that is not one of mion's own (the error classes, `HeadersSubset`) is refused as data
-      (`data-static-class-instance`, step 7), for the same reason: natively an instance cannot be handed to
+      (`static-data-class-instance`, step 7), for the same reason: natively an instance cannot be handed to
       code typed with a structural object.
   - Arms touched: `typefunctions/validate.go` and `validationerrors.go` union arms, `validate_union_keys.go`,
     `validate_strict.go`, the union arms of `json_prepare_clone.go:682-758` and `remove_unknown_keys.go`.
@@ -610,7 +610,7 @@ export const __rt_pf$2F_rt$2F_abcB3do2M: (pλth: readonly RTValidationErrorPathS
 - User pure functions (`registerPureFn`, `registerPureFnFactory`, `packages/run-types/src/runtypes/pureFn.ts:85`,
   `:94`) are written with their SOURCE types too, under one rule: every parameter and the result are annotated,
   and the annotations name only primitives, lib types (`Date`, `RegExp`, `Map`, arrays) and types of the static
-  entry. Anything else is a build error (`purefn-static-untyped`, step 7): an `any` or `unknown`, a missing
+  entry. Anything else is a build error (`static-purefn-untyped`, step 7): an `any` or `unknown`, a missing
   annotation, a user type name. Generated code never imports user types, and there is no `any` export.
 - Built in pure functions follow the same rule. Their sources hold `any` / `unknown` today
   (`packages/run-types/src/runtypes/pure-fns-utils.ts`, `formats/string/string-formats-pure-fns.ts`,
@@ -635,25 +635,25 @@ Types:
 
 | Code | Scope | When | Fix text |
 | --- | --- | --- | --- |
-| `data-static-untyped` | Graph | a written `any`, `unknown`, `object` or `{}` anywhere in a type that reaches a route or a `createX` site (`any[]`, `Record<string, unknown>`, a member, a whole param). The wire printer's reason "untyped" names the member | give the member a real type |
-| `data-static-tuple-layout` | Graph | a tuple with an optional or rest slot, except at the root of a route's params, and except a rest tuple whose slots all have one type (S6). Left out for now (user decision) | use an object, or an array with one item type |
-| `data-static-union-overlap` | Graph | a union, a sub wrapped key or a rest params list that needs two different object shapes in one parse payload. The wire printer's reason "overlap" names the two arms | make the members object literals (they travel as one arm), or wrap one in a property |
-| `data-static-class-instance` | Graph | a user class anywhere in a type that reaches a route or a `createX` site (a param, a member, an array item, a union arm). Not mion's own classes (`RpcError`, `FatalError`, `HeadersSubset`) and not the built in ones with a wire (`Date`, `URL`, `Map`, `Set`, Temporal). Applied, for the user to confirm | use an interface or an object type for data |
-| `marker-static-type-not-printable` | Graph | the data type of an entry cannot be spelled by the type module printer (today it falls back to `unknown`, `resolver/typemodules.go:42-44`). The wire side has its own error for a wire type that cannot be spelled | name the member the printer could not spell |
+| `static-data-untyped` | Graph | a written `any`, `unknown`, `object` or `{}` anywhere in a type that reaches a route or a `createX` site (`any[]`, `Record<string, unknown>`, a member, a whole param). The wire printer's reason "untyped" names the member | give the member a real type |
+| `static-data-tuple-layout` | Graph | a tuple with an optional or rest slot, except at the root of a route's params, and except a rest tuple whose slots all have one type (S6). Left out for now (user decision) | use an object, or an array with one item type |
+| `static-data-union-overlap` | Graph | a union, a sub wrapped key or a rest params list that needs two different object shapes in one parse payload. The wire printer's reason "overlap" names the two arms | make the members object literals (they travel as one arm), or wrap one in a property |
+| `static-data-class-instance` | Graph | a user class anywhere in a type that reaches a route or a `createX` site (a param, a member, an array item, a union arm). Not mion's own classes (`RpcError`, `FatalError`, `HeadersSubset`) and not the built in ones with a wire (`Date`, `URL`, `Map`, `Set`, Temporal). Applied, for the user to confirm | use an interface or an object type for data |
+| `static-marker-type-not-printable` | Graph | the data type of an entry cannot be spelled by the type module printer (today it falls back to `unknown`, `resolver/typemodules.go:42-44`). The wire side has its own error for a wire type that cannot be spelled | name the member the printer could not spell |
 
 Features:
 
 | Code | Scope | When | Fix text |
 | --- | --- | --- | --- |
-| `json-prepare-static-strategy`, `json-restore-static-strategy` | Graph | a `mutate` or `compact` JSON site whose body is not the identity | use the `clone` strategy |
-| `json-prepare-static-class-serializer` | Graph | a `registerClassSerializer` call whose handler has `serialize`, or whose handler is not an object literal the build can read | remove `serialize`; the class travels by its data members |
-| `unknown-keys-static-strict` | Graph | a `checkUnknowns` validator (`vst`, `vest`) over a type holding an object with declared keys. Left out for now (user decision) | drop the option: the clone decoder already drops undeclared keys |
-| `marker-static-circular-guard` | Graph | a site armed with `rejectCircularRefs` whose type can hold a cycle | drop the option in a static build |
-| `purefn-static-untyped` | Graph | a pure function a static module reaches whose source is not fully annotated with primitives, lib types or static entry types | annotate it, or keep it out of static builds |
-| `override-static-unsupported` | Graph | an `overrideX<T>(pureFn)` site, of any family. A `jsonEncoder` / `jsonDecoder` override is reported under this code ONLY: the wire printer gives its reason and raises nothing | remove the override in a static build |
-| `marker-static-wrapper-slot` | Graph | an `InjectTypeFnArgs` slot on a call that is not a `createX` factory or a mion route helper | call the `createX` factory directly |
-| `marker-static-reflection` | Graph | a `getRunType` call (the reflection graph needs the run time cache) | read the id with `getRunTypeId`, or build this file without static mode |
-| `marker-static-entry-missing` | Root | a demanded entry did not render and would be a `KindMissing` stub | the cause is the diagnostic that dropped it |
+| `static-json-prepare-strategy`, `static-json-restore-strategy` | Graph | a `mutate` or `compact` JSON site whose body is not the identity | use the `clone` strategy |
+| `static-json-prepare-class-serializer` | Graph | a `registerClassSerializer` call whose handler has `serialize`, or whose handler is not an object literal the build can read | remove `serialize`; the class travels by its data members |
+| `static-unknown-keys-strict` | Graph | a `checkUnknowns` validator (`vst`, `vest`) over a type holding an object with declared keys. Left out for now (user decision) | drop the option: the clone decoder already drops undeclared keys |
+| `static-marker-circular-guard` | Graph | a site armed with `rejectCircularRefs` whose type can hold a cycle | drop the option in a static build |
+| `static-purefn-untyped` | Graph | a pure function a static module reaches whose source is not fully annotated with primitives, lib types or static entry types | annotate it, or keep it out of static builds |
+| `static-override-unsupported` | Graph | an `overrideX<T>(pureFn)` site, of any family. A `jsonEncoder` / `jsonDecoder` override is reported under this code ONLY: the wire printer gives its reason and raises nothing | remove the override in a static build |
+| `static-marker-wrapper-slot` | Graph | an `InjectTypeFnArgs` slot on a call that is not a `createX` factory or a mion route helper | call the `createX` factory directly |
+| `static-marker-reflection` | Graph | a `getRunType` call (the reflection graph needs the run time cache) | read the id with `getRunTypeId`, or build this file without static mode |
+| `static-marker-entry-missing` | Root | a demanded entry did not render and would be a `KindMissing` stub | the cause is the diagnostic that dropped it |
 
 - The four type checks run once per type that a static site names, on the type graph, before any function is
   rendered. Three read the wire printer's reason; they do not repeat its rules. The class check reads the kind. A type on no JSON road (a
@@ -661,7 +661,7 @@ Features:
 - Other emit modes are untouched: there a written `any` / `unknown` is data, as today.
 - The examples of these codes only trigger in static mode. `TestDiagExamples_TriggerTheirCode` and
   `TestDiagExamples_TriggerAtDepth` need a per example emit mode; add that field to the example row.
-- User classes never reach an emitter in static mode: `data-static-class-instance` stops the build first. So
+- User classes never reach an emitter in static mode: `static-data-class-instance` stops the build first. So
   no class is printed structurally, no instance is rebuilt, and `csr` entries are never written. A
   `registerClassSerializer` call still gets its own, more exact code.
 - Refused by a type error, not by a code of this work. The message is scriptc's (or tsc's) own, with file, line
@@ -736,10 +736,10 @@ Each step lands as its own reviewable change, tests with it.
     the validationErrors paths: a bad rest item `j` reports index `fixed + j`, an `undefined` optional reports
     nothing.
   - `TestStaticRefusals_UserClass`: a user class as a param, a member, an array item and a union arm is
-    refused with `data-static-class-instance`; `RpcError`, `FatalError`, `HeadersSubset`, `Date`, `Map`, `Set`
+    refused with `static-data-class-instance`; `RpcError`, `FatalError`, `HeadersSubset`, `Date`, `Map`, `Set`
     and `URL` are not.
   - `TestStaticRefusals_OverrideOneCode`: a `jsonEncoder` override in static mode reports
-    `override-static-unsupported` once and no other code.
+    `static-override-unsupported` once and no other code.
   - `TestStaticRefusals_NoWireModule`: a type with no `w/` module (not data) is refused by the static build even
     when a comment silences its encoder's own error (the code for that belongs to this work).
   - `TestStaticEmit_ErrorClassArm`: a return union with `RpcError`, with `FatalError`, with a data object beside
@@ -902,7 +902,7 @@ Extends the `typedemit` lane (`packages/run-types/test/fuzz/type/typedEmitFuzz.t
   and without the static compile in the session.
 - **SE8 same text twice.** Compiling the type again in static mode prints the same modules.
 - **SE9 refusals are the marked ones.** The generator marks each type a static build must refuse, with the code
-  (`data-static-untyped`, `data-static-tuple-layout`, `data-static-union-overlap`, `data-static-class-instance`). The static compile of a
+  (`static-data-untyped`, `static-data-tuple-layout`, `static-data-union-overlap`, `static-data-class-instance`). The static compile of a
   marked type must fail with exactly that code; an unmarked type must build. Either mismatch fails the round. The
   `both` and `ts` compiles of a marked type must still pass.
 
@@ -926,14 +926,14 @@ is refused) and watch it fire.
 
 ## Shipped differently
 
-- **Sixteen codes, not fifteen.** `data-static-no-wire` was added (approved): a JSON function for a type that is
+- **Sixteen codes, not fifteen.** `static-data-no-wire` was added (approved): a JSON function for a type that is
   not data stops a static build instead of throwing when called.
 - **errorData defaults to `undefined`, breaking** (user decision): see the decision above. `AnyRpcError` is the
   catch-all, and a static build leaves an `undefined`, `unknown` or `any` errorData off the wire.
 - **`Data | RpcError` is allowed** (approved): the parse form splits per index when merging would mix two objects.
   Two plain object arms stay refused, with a negative test.
 - **More overlap refusals.** `Date[] | bigint[]`, optional or rest tuples of several lengths, and two objects sharing
-  a non-literal key of different types are refused as `data-static-union-overlap` in the JSON families. The validate
+  a non-literal key of different types are refused as `static-data-union-overlap` in the JSON families. The validate
   families also refuse two array or tuple arms they cannot tell apart, like `string[] | number[]`.
 - **Key order.** Static `T_` and `W_` text keeps the declared key order: scriptc lays an object out in its type's
   key order. Other modes still sort.
@@ -950,6 +950,10 @@ is refused) and watch it fire.
   marked type report extra static codes besides its mark.
 - **S5 no longer reproduces** at scriptc 0.4.17: `for in` over declared keys compiles static. The R12 ban stays.
 - A number return type has no `w/` module.
+- **One family and prefix for every static code** (user decision). The static-only codes are `FamilyStatic`,
+  named `static-<area>-<rest>` (`static-data-untyped`, `static-marker-wrapper-slot`, ...), and the All Diagnostics
+  page lists them under "Static builds": they only appear with static mode on, and read as "a type is missing or
+  loose for a native build". Each headline says what to change, since the prefix no longer names the subsystem.
 - **Always-throw message, every mode.** A code with no slots (like `unknown-keys-object-union`) now throws its own
   headline instead of "Type `X` is not supported here". This changes the `code`, `functions`, `both` and `ts`
   outputs of those functions.
@@ -976,7 +980,7 @@ is refused) and watch it fire.
 Each has a recommended answer. The plan follows the recommendation. What the user already decided is in
 "Decisions".
 
-1. **User classes as data** (`data-static-class-instance`). DECIDED by the user: refused in a static build,
+1. **User classes as data** (`static-data-class-instance`). DECIDED by the user: refused in a static build,
    with this error. The checks below stay as the starting point if it is lifted later.
    The user asked why a class cannot simply travel as its data members, like `DataOnly` does. Checked on scriptc
    0.4.17 with the strict gate (probes in `try/q3/`):
@@ -1006,7 +1010,7 @@ Each has a recommended answer. The plan follows the recommendation. What the use
 5. **Is `T_<id>` always assignable where the user's code expects its own type?** The rewritten user files are type
    checked in the tests. A branded type may fail there.
    Recommended: fix the printer when a case appears; if it cannot be fixed, report
-   `marker-static-type-not-printable` for that type.
+   `static-marker-type-not-printable` for that type.
 6. **Removing the unused factory import.** Recommended: do it in the rewrite. If it proves fragile across import
    styles, leave the import and rely on elision (probe 13), and exclude user files from `noUnusedLocals` in tests.
 7. **A validator called with an `any` / `unknown` argument.** The `unknown` input form does not exist in a
@@ -1014,7 +1018,7 @@ Each has a recommended answer. The plan follows the recommendation. What the use
    rewritten file enough? Recommended: the type error is enough. It is located and says what is wrong, for
    example `error SC0001: Argument of type 'unknown' is not assignable to parameter of type 'T_AX3a5ai'.` The
    docs show "decode first, then validate".
-8. **Two object arms in one parse payload** (`data-static-union-overlap`). Refused now: no typed form is proven.
+8. **Two object arms in one parse payload** (`static-data-union-overlap`). Refused now: no typed form is proven.
    Recommended: keep refusing in this todo. A later piece of work may parse them as one merged record and
    rebuild each arm key by key; it needs its own scriptc proof.
 9. **The circular guard.** Refused. A value built from JSON cannot hold a cycle, so the request path loses
