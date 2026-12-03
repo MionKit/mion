@@ -32,6 +32,9 @@ describe('fuzz / security / JSON decoders — hostile trees never pollute, hang,
         Object.keys(report.applied).some((id) => id.startsWith('object.proto-key') || id.startsWith('record.proto-key'))
       ).toBe(true);
       expect(Object.keys(report.applied).some((id) => id.startsWith('wrong-type.'))).toBe(true);
+      // The shared large number and bigint samples must have been drawn.
+      expect(report.applied['number.large'] ?? 0).toBeGreaterThan(0);
+      expect(report.applied['bigint.large'] ?? 0).toBeGreaterThan(0);
     },
     240_000
   );

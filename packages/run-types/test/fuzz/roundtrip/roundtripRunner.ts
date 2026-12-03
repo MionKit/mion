@@ -34,6 +34,8 @@ export interface RoundtripFuzzReport {
   /** Violations dropped because the generated type isn't valid TypeScript
    *  (tsgo is lenient; a violation there is a false positive). **/
   skippedInvalidTypes: number;
+  /** Checked types whose value held at least one shared large number or bigint sample. **/
+  largeSampleRounds: number;
   /** Duration runs only: the slowest single iteration and its zero-based round,
    *  for the soak pathology tripwire (SOAK_ITERATION_CEILING_MS). **/
   slowestIterationMs?: number;
@@ -44,6 +46,7 @@ interface FuzzStats {
   checked: number;
   skipped: number;
   skippedInvalidTypes: number;
+  largeSampleRounds: number;
 }
 
 const DEFAULT_SEED = 0xc0ffee;
@@ -80,7 +83,7 @@ export async function runRoundtripFuzz(options: RoundtripFuzzOptions = {}): Prom
   const iterations = options.iterations ?? DEFAULT_ITERATIONS;
   const gen: GenOptions = {...DATA_GEN_OPTIONS, ...options.gen};
   const violations: RoundtripViolation[] = [];
-  const stats: FuzzStats = {checked: 0, skipped: 0, skippedInvalidTypes: 0};
+  const stats: FuzzStats = {checked: 0, skipped: 0, skippedInvalidTypes: 0, largeSampleRounds: 0};
   const holder = new ClientHolder();
   try {
     const loop = await runFuzzLoop<RoundtripViolation>(
@@ -100,7 +103,7 @@ export async function runRoundtripFuzzForDuration(
 ): Promise<RoundtripFuzzReport> {
   const gen: GenOptions = {...DATA_GEN_OPTIONS, ...options.gen};
   const violations: RoundtripViolation[] = [];
-  const stats: FuzzStats = {checked: 0, skipped: 0, skippedInvalidTypes: 0};
+  const stats: FuzzStats = {checked: 0, skipped: 0, skippedInvalidTypes: 0, largeSampleRounds: 0};
   const holder = new ClientHolder();
   try {
     const loop = await runFuzzLoop<RoundtripViolation>(
@@ -160,7 +163,7 @@ async function fuzzOne(
     return;
   }
 
-  const {value, floored} = withSeededRandom(mixSeed(seed, 'value', 0), () => genValidValue(generated));
+  const {value, floored, largeSamples} = withSeededRandom(mixSeed(seed, 'value', 0), () => genValidValue(generated));
   if (floored) {
     // A truncated recursive/fan-out value may not fully conform — skip rather
     // than risk a false RT-IDENTITY.
@@ -184,6 +187,7 @@ async function fuzzOne(
   // further to run.
   if (compiled.validate && compiled.codecs.clone) {
     stats.checked++;
+    if (largeSamples > 0) stats.largeSampleRounds++;
     checkRoundtrip(compiled, value, seed, out);
   } else {
     stats.skipped++;

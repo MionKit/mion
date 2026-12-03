@@ -7,6 +7,7 @@
 // tree carries it the way an attacker's body would.
 //
 // `expect: 'reject'`: the type rules it out, so a decoder must throw or return a value `validate` refuses.
+// `expect: 'accept'`: the type allows it, so the clone and mutate decoders must return a value `validate` accepts.
 // `expect: 'any'` (the type may accept it) only feeds the resource / prototype / totality oracles.
 //
 // The wrong-type matrix (`wrongTypeEntries`) is generated, not listed: one
@@ -15,6 +16,8 @@
 // are always tried. `expectWrongType` says which pairings the type system
 // rules out, conservatively: when a decoder legitimately coerces (a number into
 // `new Date(n)`), the pairing is 'any'.
+
+import {LARGE_BIGINTS, LARGE_NUMBERS} from '../../suites/largeNumbers.ts';
 
 /** The decoded data kinds a position can have (the shape-model vocabulary, see core/typeGen.ts). **/
 export type AttackKind =
@@ -141,11 +144,9 @@ export const ATTACK_DICTIONARY: readonly AttackEntry[] = [
   e({id: 'number.nan', kind: 'number', class: 'numeric', expect: 'any', json: () => NaN}),
   e({id: 'number.infinity', kind: 'number', class: 'numeric', expect: 'any', json: () => Infinity}),
   e({id: 'number.neg-infinity', kind: 'number', class: 'numeric', expect: 'any', json: () => -Infinity}),
-  e({id: 'number.neg-zero', kind: 'number', class: 'numeric', expect: 'any', json: () => -0}),
-  // Past 2^53 `JSON.parse` rounds it, yet it is still a finite number: a plain number slot accepts it.
-  e({id: 'number.max-safe-plus', kind: 'number', class: 'numeric', expect: 'accept', json: () => 2 ** 53 + 1}),
+  // The suites' shared large samples (2 ** 53 and past, the extremes, -0): a plain number slot accepts each.
+  ...LARGE_NUMBERS.map((n, i) => e({id: `number.large.${i}`, kind: 'number', class: 'numeric', expect: 'accept', json: () => n})),
   e({id: 'number.huge', kind: 'number', class: 'numeric', expect: 'any', json: () => 1e308}),
-  e({id: 'number.denormal', kind: 'number', class: 'numeric', expect: 'any', json: () => 5e-324}),
   e({id: 'number.string', kind: 'number', class: 'type-confusion', expect: 'reject', json: () => '42'}),
   e({id: 'number.hex-string', kind: 'number', class: 'type-confusion', expect: 'reject', json: () => '0x10'}),
   e({id: 'number.boolean', kind: 'number', class: 'type-confusion', expect: 'reject', json: () => true}),
@@ -173,6 +174,9 @@ export const ATTACK_DICTIONARY: readonly AttackEntry[] = [
   e({id: 'bigint.number-negative', kind: 'bigint', class: 'transform', expect: 'reject', json: () => -42}),
   e({id: 'bigint.number-past-2-53', kind: 'bigint', class: 'numeric', expect: 'reject', json: () => 2 ** 53 + 2}),
   e({id: 'bigint.digits-past-2-64', kind: 'bigint', class: 'numeric', expect: 'accept', json: () => '18446744073709551617'}),
+  ...LARGE_BIGINTS.map((b, i) =>
+    e({id: `bigint.large.${i}`, kind: 'bigint', class: 'numeric', expect: 'accept', json: () => b.toString()})
+  ),
   e({id: 'bigint.ten-thousand-digits', kind: 'bigint', class: 'memory', expect: 'any', json: () => '9'.repeat(4_000)}),
   e({id: 'bigint.negative-zero', kind: 'bigint', class: 'numeric', expect: 'any', json: () => '-0'}),
   e({id: 'bigint.object', kind: 'bigint', class: 'type-confusion', expect: 'reject', json: () => ({})}),

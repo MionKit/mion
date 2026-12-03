@@ -3,6 +3,7 @@
 
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
 import type {CloningCase} from './types.ts';
+import {LARGE_BIGINTS, LARGE_NUMBERS} from '../largeNumbers.ts';
 
 type UnionC = Date | number | string | {a?: UnionC; b?: string} | UnionC[];
 
@@ -14,7 +15,9 @@ export const UNIONS = {
     description:
       'Untagged scalar union where the Date member gets a dispatch arm (fresh instance) and number, string, null and bigint fall through by value.',
     clone: () => createRemoveUnknownKeysFn<Date | number | string | null | bigint>(),
-    getTestData: () => ({values: [new Date('2000-08-06T02:13:00.000Z'), 123, 'hello', null, 3n]}),
+    getTestData: () => ({
+      values: [new Date('2000-08-06T02:13:00.000Z'), 123, 'hello', null, 3n, ...LARGE_NUMBERS, ...LARGE_BIGINTS],
+    }),
   },
   union_array: {
     title: 'Union of arrays',

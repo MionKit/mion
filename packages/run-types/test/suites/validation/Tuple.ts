@@ -4,6 +4,7 @@ import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, typ
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
+import {LARGE_NUMBERS} from '../largeNumbers.ts';
 
 export const TUPLE = {
   string_number_pair: {
@@ -69,10 +70,7 @@ export const TUPLE = {
       return createMockDataFn(v);
     },
     getSamples: () => ({
-      valid: [
-        ['hello', 1],
-        ['', 0],
-      ],
+      valid: [['hello', 1], ['', 0], ...LARGE_NUMBERS.map((n) => ['large', n])],
       invalid: [
         [],
         ['hello'],

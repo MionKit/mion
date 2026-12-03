@@ -2,6 +2,7 @@ import * as TF from '@mionjs/run-types/formats';
 import type {SerializationCase} from './types.ts';
 import '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
+import {largeNumberFormatSamples, withLargeNumbers} from '../largeNumbers.ts';
 
 export const NUMBER_FORMAT = {
   number_integer: {
@@ -16,7 +17,12 @@ export const NUMBER_FORMAT = {
     compactDecoder: () => createJsonDecoderFn<TF.Integer>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(TF.integer()),
     schemaDecoder: () => createJsonDecoderFn(TF.integer()),
-    getTestData: () => ({values: [10, Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER]}),
+    getTestData: () =>
+      withLargeNumbers(
+        [10, Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER],
+        (n) => n,
+        largeNumberFormatSamples('integer').valid
+      ),
   },
   number_float: {
     title: 'Float',
@@ -30,6 +36,6 @@ export const NUMBER_FORMAT = {
     compactDecoder: () => createJsonDecoderFn<TF.Float>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(TF.float()),
     schemaDecoder: () => createJsonDecoderFn(TF.float()),
-    getTestData: () => ({values: [10.5, -3.14, 1.23e10]}),
+    getTestData: () => withLargeNumbers([10.5, -3.14, 1.23e10], (n) => n),
   },
 } as const satisfies Record<string, SerializationCase>;
