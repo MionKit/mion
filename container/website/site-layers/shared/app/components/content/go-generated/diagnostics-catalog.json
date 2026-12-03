@@ -596,9 +596,9 @@
       "subsystem": "serialization",
       "level": "error",
       "headline": "`{path}` needs two object shapes in one JSON payload: a static build cannot parse it to one typed layout.",
-      "summary": "In JSON, this union sends two different object shapes in the same slot. A static build parses each slot into one typed layout, so it cannot tell the two apart. Object literal members are fine: they travel as one merged object.",
-      "fix": "type Item = {kind: 'a'; a: string} | {kind: 'b'; b: number} | Date;",
-      "example": "import {createJsonDecoderFn} from '@mionjs/run-types';\nclass Pet {name = '';}\ntype Item = Pet | {a: string} | Date;\nexport const decodeItem = createJsonDecoderFn<Item>();"
+      "summary": "In JSON, this union sends two different object shapes in the same slot, and a member needs decoding (a `Date`, a `bigint`). A static build parses each slot into one typed layout, so it cannot tell the two apart. Object members that need no decoding are fine, and so is one object with optional members.",
+      "fix": "type Item = {a?: string; at?: Date};",
+      "example": "import {createJsonDecoderFn} from '@mionjs/run-types';\ntype Item = {a: string} | {at: Date};\nexport const decodeItem = createJsonDecoderFn<Item>();"
     },
     {
       "code": "data-static-untyped",

@@ -95,11 +95,15 @@ type WirePrinter struct {
 	started map[string]armClass
 	// readonly keeps the `readonly` of an array or tuple, for emitMode static where the encoder may hand one through.
 	readonly bool
+	// mionClass says a class node is one of mion's own, whose error classes travel by the members mion sends.
+	mionClass func(*reflection.RunType) bool
 }
 
-// Static returns the printer for emitMode static: it keeps the `readonly` mark of arrays and tuples.
-func (printer *WirePrinter) Static() *WirePrinter {
+// Static returns the printer for emitMode static: it keeps the `readonly` mark of arrays and tuples and prints
+// mion's error classes by the members mion sends.
+func (printer *WirePrinter) Static(mionClass func(*reflection.RunType) bool) *WirePrinter {
 	printer.readonly = true
+	printer.mionClass = mionClass
 	return printer
 }
 
@@ -240,6 +244,9 @@ func (printer *WirePrinter) wire(node *reflection.RunType, form WireForm, path s
 	case reflection.KindTemplateLiteral:
 		return wireTemplateLiteral(node, path)
 	case reflection.KindAny, reflection.KindUnknown:
+		if node == mionUntypedData {
+			return wireResult{arms: []wireArm{{text: "unknown", class: armOpaque}}}
+		}
 		return untypedWire("unknown", form, path)
 	case reflection.KindObject:
 		return untypedWire("object", form, path)
@@ -352,6 +359,11 @@ func (printer *WirePrinter) wireClass(node *reflection.RunType, form WireForm, p
 	case reflection.SubKindMap, reflection.SubKindSet:
 		return printer.wireIterable(node, form, path)
 	case reflection.SubKindNone:
+		if printer.mionClass != nil && printer.mionClass(node) {
+			if members, ok := mionClassMembers(node, printer.ctx); ok {
+				return printer.wireObject(node, members, form, path)
+			}
+		}
 		return printer.wireObject(node, objectMembers(node), form, path)
 	}
 	return failWire(NoWireNotData, path)
@@ -642,10 +654,36 @@ func (printer *WirePrinter) envelopes(payloads []indexedPayload, form WireForm, 
 		return wireResult{arms: arms}
 	}
 	merged, why := printer.merge(all, path)
+	if why != nil && why.Reason == NoWireOverlap && printer.mionClass != nil {
+		// Two object shapes under different indexes (a mion error beside a data object): one tuple per index,
+		// which the index narrows (emitMode static).
+		if split, ok := printer.splitEnvelopes(payloads, path); ok {
+			return wireResult{arms: split}
+		}
+	}
 	if why != nil {
 		return wireResult{why: why}
 	}
 	return wireResult{arms: []wireArm{envelopeArm("number", merged)}}
+}
+
+// splitEnvelopes is the parse form `[index, P]` per index, each payload merged alone; false when one of them, or
+// one index, still holds two object shapes.
+func (printer *WirePrinter) splitEnvelopes(payloads []indexedPayload, path string) ([]wireArm, bool) {
+	seen := map[int]bool{}
+	var arms []wireArm
+	for _, payload := range payloads {
+		if seen[payload.index] {
+			return nil, false
+		}
+		seen[payload.index] = true
+		merged, why := printer.merge(payload.arms, path)
+		if why != nil {
+			return nil, false
+		}
+		arms = append(arms, envelopeArm(strconv.Itoa(payload.index), merged))
+	}
+	return arms, true
 }
 
 // envelopeArm is `[index, payload]`; its items are what a merge of two envelopes spreads.

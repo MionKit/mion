@@ -1,6 +1,7 @@
 package purefunctions
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
@@ -262,6 +263,23 @@ func staticEntry(entry Entry) *entrymodules.Entry {
 		out.SoftDeps = nil
 		return out
 	}
-	out.ArgsText = "export const " + binding + ": " + fnType + " = (function () {" + code + "})();"
+	out.ArgsText = runtimeGlobalDeclarations(code) + "export const " + binding + ": " + fnType + " = (function () {" + code + "})();"
 	return out
+}
+
+// runtimeGlobalRE finds a body asking which runtime it runs on, a global only that runtime's types declare.
+var runtimeGlobalRE = regexp.MustCompile(`\btypeof (Bun|Deno)\b`)
+
+// runtimeGlobalDeclarations declares each runtime global the body tests with `typeof`, so the module type checks
+// without that runtime's types.
+func runtimeGlobalDeclarations(code string) string {
+	var out strings.Builder
+	seen := map[string]bool{}
+	for _, match := range runtimeGlobalRE.FindAllStringSubmatch(code, -1) {
+		if !seen[match[1]] {
+			seen[match[1]] = true
+			out.WriteString("declare const " + match[1] + ": unknown;\n")
+		}
+	}
+	return out.String()
 }
