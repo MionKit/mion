@@ -250,3 +250,79 @@ func TestPlaceGlobals_AnOutsideImportOfACallModuleLeavesTheOrderUnproven(t *test
 		})
 	}
 }
+
+// moduleStatementSample writes one top-level statement of each kind; each import arm reaches its own module.
+const moduleStatementSample = `import './m1';
+export * from './m2';
+import required = require('./m3');
+import unusedRequire = require('./m4');
+required;
+{}
+;
+var v = 1;
+if (v) {}
+do {} while (false);
+while (false) {}
+for (;;) {}
+for (const k in {}) {}
+for (const k of []) {}
+continue;
+break;
+return;
+with (v) {}
+switch (v) {}
+label: v;
+throw v;
+try {} catch {}
+debugger;
+function f() {}
+class C {}
+interface I {}
+type T = 1;
+enum E {}
+namespace N {}
+export as namespace Global;
+export default v;
+`
+
+func TestKeptImports_EveryTopLevelStatementKindHasARow(t *testing.T) {
+	kinds := []ast.Kind{ast.KindBlock, ast.KindEmptyStatement, ast.KindFunctionDeclaration, ast.KindClassDeclaration,
+		ast.KindInterfaceDeclaration, ast.KindTypeAliasDeclaration, ast.KindEnumDeclaration, ast.KindModuleDeclaration,
+		ast.KindNamespaceExportDeclaration, ast.KindImportEqualsDeclaration, ast.KindImportDeclaration,
+		ast.KindExportAssignment, ast.KindExportDeclaration, ast.KindMissingDeclaration}
+	for kind := ast.KindFirstStatement; kind <= ast.KindLastStatement; kind++ {
+		kinds = append(kinds, kind)
+	}
+	for _, kind := range kinds {
+		if _, ok := moduleStatementKinds[kind]; !ok {
+			t.Errorf("statement kind %v has no row in moduleStatementKinds", kind)
+		}
+	}
+	overlay := setupOverlay(t, map[string]string{"a.ts": moduleStatementSample, "m1.ts": "export {};\n", "m2.ts": "export const m2 = 1;\n", "m3.ts": "export const m3 = 1;\n", "m4.ts": "export const m4 = 1;\n"})
+	files := sourceFiles(overlay)
+	seen := map[ast.Kind]bool{}
+	for _, statement := range files["a.ts"].Statements.Nodes {
+		row, ok := moduleStatementKinds[statement.Kind]
+		if !ok {
+			t.Errorf("statement kind %v has no row", statement.Kind)
+			continue
+		}
+		seen[statement.Kind] = true
+		if strings.HasPrefix(row, "arm:") != (statement.Kind == ast.KindImportDeclaration || statement.Kind == ast.KindExportDeclaration || statement.Kind == ast.KindImportEqualsDeclaration) {
+			t.Errorf("%v: row %q", statement.Kind, row)
+		}
+	}
+	for kind := range moduleStatementKinds {
+		// a missing declaration is a parse error the sample does not write
+		if !seen[kind] && kind != ast.KindMissingDeclaration {
+			t.Errorf("statement kind %v has a row but moduleStatementSample never writes one", kind)
+		}
+	}
+	var reached []string
+	for _, kept := range keptImports(overlay.typeChecker, files["a.ts"], false) {
+		reached = append(reached, path.Base(kept.module.FileName()))
+	}
+	if got := strings.Join(reached, ","); got != "m1.ts,m2.ts,m3.ts" {
+		t.Errorf("the three arms reach %s (an unused import-require is dropped)", got)
+	}
+}

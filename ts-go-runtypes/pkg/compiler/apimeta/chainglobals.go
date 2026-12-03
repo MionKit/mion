@@ -136,6 +136,41 @@ func opaque(sourceFile *ast.SourceFile) bool {
 	return sourceFile.IsDeclarationFile || strings.Contains(sourceFile.FileName(), "/node_modules/")
 }
 
+// moduleStatementKinds names each top-level statement kind: "arm:" kinds can evaluate another module, the rest none.
+var moduleStatementKinds = map[ast.Kind]string{
+	ast.KindImportDeclaration:          "arm:import",
+	ast.KindExportDeclaration:          "arm:re-export",
+	ast.KindImportEqualsDeclaration:    "arm:import-require",
+	ast.KindBlock:                      "skip: a dynamic import() in it is not followed",
+	ast.KindEmptyStatement:             "skip: no code",
+	ast.KindVariableStatement:          "skip: a dynamic import() in it is not followed",
+	ast.KindExpressionStatement:        "skip: a dynamic import() in it is not followed",
+	ast.KindIfStatement:                "skip: a dynamic import() in it is not followed",
+	ast.KindDoStatement:                "skip: a dynamic import() in it is not followed",
+	ast.KindWhileStatement:             "skip: a dynamic import() in it is not followed",
+	ast.KindForStatement:               "skip: a dynamic import() in it is not followed",
+	ast.KindForInStatement:             "skip: a dynamic import() in it is not followed",
+	ast.KindForOfStatement:             "skip: a dynamic import() in it is not followed",
+	ast.KindContinueStatement:          "skip: no import",
+	ast.KindBreakStatement:             "skip: no import",
+	ast.KindReturnStatement:            "skip: no import at the top level",
+	ast.KindWithStatement:              "skip: a dynamic import() in it is not followed",
+	ast.KindSwitchStatement:            "skip: a dynamic import() in it is not followed",
+	ast.KindLabeledStatement:           "skip: a dynamic import() in it is not followed",
+	ast.KindThrowStatement:             "skip: a dynamic import() in it is not followed",
+	ast.KindTryStatement:               "skip: a dynamic import() in it is not followed",
+	ast.KindDebuggerStatement:          "skip: no import",
+	ast.KindFunctionDeclaration:        "skip: runs nothing when the module loads",
+	ast.KindClassDeclaration:           "skip: a dynamic import() in it is not followed",
+	ast.KindInterfaceDeclaration:       "skip: types only",
+	ast.KindTypeAliasDeclaration:       "skip: types only",
+	ast.KindEnumDeclaration:            "skip: no import",
+	ast.KindModuleDeclaration:          "skip: a namespace's imports are aliases, never modules",
+	ast.KindNamespaceExportDeclaration: "skip: types only",
+	ast.KindExportAssignment:           "skip: a dynamic import() in it is not followed",
+	ast.KindMissingDeclaration:         "skip: a parse error",
+}
+
 func keptImports(typeChecker *checker.Checker, sourceFile *ast.SourceFile, verbatim bool) []keptImport {
 	var out []keptImport
 	resolver := typeChecker.GetEmitResolver()
@@ -145,6 +180,7 @@ func keptImports(typeChecker *checker.Checker, sourceFile *ast.SourceFile, verba
 	}
 	for _, statement := range sourceFile.Statements.Nodes {
 		var specifier *ast.Node
+		// one arm per "arm:" row of moduleStatementKinds
 		switch statement.Kind {
 		case ast.KindImportDeclaration:
 			declaration := statement.AsImportDeclaration()
@@ -158,6 +194,16 @@ func keptImports(typeChecker *checker.Checker, sourceFile *ast.SourceFile, verba
 				continue
 			}
 			specifier = declaration.ModuleSpecifier
+		case ast.KindImportEqualsDeclaration:
+			declaration := statement.AsImportEqualsDeclaration()
+			reference := declaration.ModuleReference
+			if declaration.IsTypeOnly || reference.Kind != ast.KindExternalModuleReference {
+				continue
+			}
+			if !verbatim && !ast.HasSyntacticModifier(statement, ast.ModifierFlagsExport) && !resolver.IsReferencedAliasDeclaration(statement) {
+				continue
+			}
+			specifier = reference.AsExternalModuleReference().Expression
 		}
 		if specifier == nil {
 			continue
