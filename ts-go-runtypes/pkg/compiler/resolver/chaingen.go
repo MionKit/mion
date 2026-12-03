@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -741,26 +742,40 @@ func refusedKey(key string, pointer []string) string {
 
 // isJsNumeric mirrors `!isNaN(key)` on a string key: Number() of it is not NaN.
 func isJsNumeric(key string) bool {
-	trimmed := strings.TrimSpace(key)
+	trimmed := strings.TrimFunc(key, isJsWhiteSpace)
 	if trimmed == "" {
 		return true
 	}
-	switch strings.TrimLeft(trimmed, "+-") {
-	case "Infinity":
+	unsigned := strings.TrimPrefix(strings.TrimPrefix(trimmed, "+"), "-")
+	if len(trimmed)-len(unsigned) > 1 {
+		return false
+	}
+	if unsigned == "Infinity" {
 		return true
 	}
 	lower := strings.ToLower(trimmed)
-	for _, prefix := range []string{"0x", "0o", "0b"} {
+	for prefix, base := range map[string]int{"0x": 16, "0o": 8, "0b": 2} {
 		if strings.HasPrefix(lower, prefix) {
-			_, err := strconv.ParseInt(lower[2:], map[string]int{"0x": 16, "0o": 8, "0b": 2}[prefix], 64)
-			return err == nil && len(lower) > 2
+			_, err := strconv.ParseUint(lower[2:], base, 64)
+			// a value past 64 bits is still a number
+			return len(lower) > 2 && (err == nil || errors.Is(err, strconv.ErrRange))
 		}
 	}
 	if strings.ContainsAny(lower, "_x") || strings.Contains(lower, "inf") || strings.Contains(lower, "nan") {
 		return false
 	}
+	// a value past float64 is Infinity in JS, still a number
 	_, err := strconv.ParseFloat(trimmed, 64)
-	return err == nil
+	return err == nil || errors.Is(err, strconv.ErrRange)
+}
+
+// isJsWhiteSpace is what Number() trims: WhiteSpace and LineTerminator of ECMA-262.
+func isJsWhiteSpace(r rune) bool {
+	switch r {
+	case '\t', '\n', '\v', '\f', '\r', ' ', '\u00a0', '\u1680', '\u2028', '\u2029', '\u202f', '\u205f', '\u3000', '\ufeff':
+		return true
+	}
+	return r >= '\u2000' && r <= '\u200a'
 }
 
 // addRoute builds `[...start, ...pre, ...preLevel, route, ...postLevel, ...post, ...end]`.
