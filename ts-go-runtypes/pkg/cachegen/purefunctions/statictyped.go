@@ -278,7 +278,7 @@ func runtimeGlobalDeclarations(code string) string {
 	for _, match := range runtimeGlobalRE.FindAllStringSubmatch(code, -1) {
 		if !seen[match[1]] {
 			seen[match[1]] = true
-			out.WriteString("declare const " + match[1] + ": unknown;\n")
+			out.WriteString("declare const " + match[1] + ": object | undefined;\n")
 		}
 	}
 	return out.String()
