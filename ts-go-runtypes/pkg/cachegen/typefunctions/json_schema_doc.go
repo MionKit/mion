@@ -31,7 +31,7 @@ func (JsonSchemaDocEmitter) IsRTInlined(ctx *InlineContext) bool {
 
 // Emit renders the complete document for the root frame; child frames are never entered.
 // A union's wire layout comes from the REAL buildFlatLayout the JSON encoders compile from, so a wrapped union's
-// document describes the `[index, value]` envelope the encoder writes and the two cannot disagree.
+// document describes the envelope the encoder writes (`[index, value]`, or `{i, v}` in a static build) and the two cannot disagree.
 func (JsonSchemaDocEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
 	doc := schemadoc.RenderDocumentWire(rt, ctx.ResolveRef, func(union *reflection.RunType) *schemadoc.UnionWireLayout {
 		return unionWireLayoutFor(union, ctx)
@@ -43,7 +43,8 @@ func (JsonSchemaDocEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, expec
 // decision is recomputed, so the document's envelope and the encoder's share one source.
 func unionWireLayoutFor(union *reflection.RunType, ctx *EmitContext) *schemadoc.UnionWireLayout {
 	layout := buildFlatLayout(union, ctx)
-	wire := &schemadoc.UnionWireLayout{Wraps: layout.AtomicNeedsTuple, HasMergedObjects: len(layout.ObjectMembers) > 0}
+	static := ctx.IsStatic()
+	wire := &schemadoc.UnionWireLayout{Wraps: layout.AtomicNeedsTuple, Objects: static, HasMergedObjects: len(layout.ObjectMembers) > 0}
 	if !wire.Wraps {
 		return wire
 	}
@@ -52,10 +53,11 @@ func unionWireLayoutFor(union *reflection.RunType, ctx *EmitContext) *schemadoc.
 	}
 	for _, mergedProp := range layout.MergedProps {
 		prop := schemadoc.UnionWireProp{
-			Name:         mergedProp.Name,
-			IsSafeName:   mergedProp.IsSafeName,
-			Required:     mergedProp.Required,
-			NeedsSubWrap: mergedProp.NeedsSubWrap,
+			Name:       mergedProp.Name,
+			IsSafeName: mergedProp.IsSafeName,
+			Required:   mergedProp.Required,
+			// A static build sends every merged key plain.
+			NeedsSubWrap: mergedProp.NeedsSubWrap && !static,
 		}
 		for _, candidate := range mergedProp.Candidates {
 			prop.Candidates = append(prop.Candidates, candidate.Resolved)

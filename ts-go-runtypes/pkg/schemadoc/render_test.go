@@ -145,3 +145,27 @@ func TestRender_BoundedCollectionsCarryTheCollectionKeywords(t *testing.T) {
 		t.Errorf("Map with the whole bag: expected uniqueItems and the contains pair, got:\n%s", doc.Source)
 	}
 }
+
+// A static build's envelope is `{i: '<index>', v}`, objects under '-1'; a normal build's is `[index, value]`.
+func TestRender_UnionEnvelopeFollowsTheBuild(t *testing.T) {
+	str := &reflection.RunType{Kind: reflection.KindString}
+	union := &reflection.RunType{Kind: reflection.KindUnion, ID: "u"}
+	wire := func(objects bool) *UnionWireLayout {
+		return &UnionWireLayout{Wraps: true, Objects: objects, Atomics: []UnionWireAtomic{{Node: str, Index: 1}},
+			HasMergedObjects: true, MergedProps: []UnionWireProp{{Name: "a", IsSafeName: true, Required: true, Candidates: []*reflection.RunType{str}}}}
+	}
+	for _, row := range []struct {
+		objects bool
+		want    string
+	}{
+		{false, "{anyOf: [{type: 'array', prefixItems: [{const: 1}, {type: 'string'}], minItems: 2, items: false}, " +
+			"{type: 'array', prefixItems: [{const: -1}, {type: 'object', properties: {a: {type: 'string'}}, required: ['a']}], minItems: 2, items: false}], jsType: 'union'}"},
+		{true, "{anyOf: [{type: 'object', properties: {i: {const: '1'}, v: {type: 'string'}}, required: ['i', 'v'], additionalProperties: false}, " +
+			"{type: 'object', properties: {i: {const: '-1'}, v: {type: 'object', properties: {a: {type: 'string'}}, required: ['a']}}, required: ['i', 'v'], additionalProperties: false}], jsType: 'union'}"},
+	} {
+		doc := RenderDocumentWire(union, nil, func(*reflection.RunType) *UnionWireLayout { return wire(row.objects) })
+		if doc.Source != row.want {
+			t.Errorf("objects=%v envelope mismatch:\n--- got ---\n%s\n--- want ---\n%s", row.objects, doc.Source, row.want)
+		}
+	}
+}
