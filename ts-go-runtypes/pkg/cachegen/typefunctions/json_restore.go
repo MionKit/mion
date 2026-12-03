@@ -287,8 +287,7 @@ func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v 
 	return childRT
 }
 
-// staticMapEntriesAsPairs reads a static build's `{k, v}` Map entries as `[k, v]` pairs, off the pair path: it looks
-// past the first entry only when that entry is not an array.
+// staticMapEntriesAsPairs reads a static build's `{k, v}` Map entries as pairs; pair input costs one first-entry check.
 func staticMapEntriesAsPairs(ctx *EmitContext, v string) string {
 	indexVar := ctx.NextLocalVar("e")
 	entryVar := ctx.NextLocalVar("en")

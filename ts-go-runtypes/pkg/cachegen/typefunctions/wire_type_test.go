@@ -498,7 +498,6 @@ func TestWireType_Unions(t *testing.T) {
 	})
 }
 
-// TestWireType_UnionOrderIsTheLayouts pins U1: indexes come from the surviving member list, a stripped member gone.
 // TestWireType_StaticObjectForms: a static build sends envelopes as `{i, v}` with a string index and route params as an
 // object keyed by position, the shapes scriptc's fast JSON parser takes. Other builds keep the tuples.
 func TestWireType_StaticObjectForms(t *testing.T) {
@@ -541,6 +540,7 @@ func TestWireType_StaticObjectForms(t *testing.T) {
 	})
 }
 
+// TestWireType_UnionOrderIsTheLayouts pins U1: indexes come from the surviving member list, a stripped member gone.
 func TestWireType_UnionOrderIsTheLayouts(t *testing.T) {
 	runRows(t, []wireRow{{name: "stripped member", build: func(graph *wireGraph) *reflection.RunType {
 		return graph.union(graph.leaf(reflection.KindSymbol), graph.date(), graph.leaf(reflection.KindBigInt))

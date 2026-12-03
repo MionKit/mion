@@ -412,7 +412,7 @@ func TestStaticEmit_ParamsObjectForm(t *testing.T) {
 		"export const both = route((_ctx: unknown, a: string, b?: number, ...more: bigint[]): number => a.length);\n" +
 		"export const plain = route((_ctx: unknown, a: string, b: number): number => a.length);\n" +
 		"export const none = route((_ctx: unknown): number => 1);\n" +
-		// two object shapes: each param is its own key, so they no longer share one merged parse payload
+		// two object shapes: each param is its own key, so they never share one merged parse payload
 		"export const shapes = route((_ctx: unknown, a: {x: string}, ...bs: {y: Date}[]): number => bs.length);\n"
 	routerDTS := strings.Replace(staticRouterDTS, "'validate', 'jsonDecoder'", "'validate', 'validationErrors', 'jsonDecoder', 'jsonEncoder'", 1)
 	diags, files := staticBuild(t, map[string]string{"router.d.ts": routerDTS, "routes.ts": source})

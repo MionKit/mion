@@ -31,7 +31,7 @@ func (JsonSchemaDocEmitter) IsRTInlined(ctx *InlineContext) bool {
 
 // Emit renders the complete document for the root frame; child frames are never entered.
 // A union's wire layout comes from the REAL buildFlatLayout the JSON encoders compile from, so a wrapped union's
-// document describes the envelope the encoder writes (`[index, value]`, or `{i, v}` in a static build) and the two cannot disagree.
+// document describes the envelope the encoder writes (`[index, value]`, static `{i, v}`) and the two cannot disagree.
 func (JsonSchemaDocEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
 	doc := schemadoc.RenderDocumentWire(rt, ctx.ResolveRef, func(union *reflection.RunType) *schemadoc.UnionWireLayout {
 		return unionWireLayoutFor(union, ctx)
