@@ -544,7 +544,7 @@ The `miondevx` front door builds the binary first, then runs the suite:
 ```bash
 pnpm miondevx core fuzz <lane…> [--quick|--soak]
 #   lane ∈   unit | value | types | nondata | roundtrip | jsonsize | typedemit | cloning | elision |
-#            secjson | secformat | secgen | sechttp |
+#            secjson | secformat | secgen | sechttp | chainparity |
 #            sidecar | patterngen | convert | convertcli | apiids | apitypes | drizzletypes | all
 #   --quick  the per-PR tier: ~2x the fixed batch (what ci.yml runs)
 #   --soak   the release tier: the long soak knobs (see the miondevx.mjs FUZZ table)
