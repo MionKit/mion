@@ -390,6 +390,10 @@ func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *E
 // emitTuple always returns a fresh array; optional slots keep `undefined`, no JSON `null` placeholder.
 func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
+		if ctx.IsStatic() {
+			// `.slice()` types as an array, never as the tuple.
+			return RTCode{Code: "[]", Type: CodeE}
+		}
 		return RTCode{Code: v + ".slice()", Type: CodeE}
 	}
 	var parts []string
@@ -431,7 +435,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		}
 		parts = append(parts, expr)
 	}
-	if !anyTransform {
+	if !anyTransform && !(ctx.IsStatic() && restPart == "" && !hasOptional) {
 		return RTCode{Code: v + ".slice()", Type: CodeE}
 	}
 	if restPart != "" {

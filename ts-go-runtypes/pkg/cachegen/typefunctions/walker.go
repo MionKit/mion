@@ -1107,7 +1107,8 @@ func (w *Walker) staticValueCtxFn(body string, codeType CodeType) (string, bool)
 		return "", false
 	}
 	valueName := names[0]
-	body = replaceAccessor(body, accessor, valueName)
+	// The helper's parameter is defined: a read's `!` stays at the call site, never on a narrowed `v`.
+	body = replaceAccessor(strings.ReplaceAll(body, accessor+"!", accessor), accessor, valueName)
 	declared := map[string]bool{}
 	for _, match := range declaredLocal.FindAllStringSubmatch(body, -1) {
 		declared[match[1]] = true

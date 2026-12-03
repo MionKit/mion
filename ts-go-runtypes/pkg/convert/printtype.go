@@ -278,7 +278,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 			if valueDiag != nil {
 				return "", valueDiag
 			}
-			return ctx.collectionSpelling(node, fmt.Sprintf("Map<%s, %s>", keyText, valueText), "FormattedMap")
+			return ctx.collectionSpelling(node, fmt.Sprintf("%sMap<%s, %s>", readonlyName(node.Readonly), keyText, valueText), "FormattedMap")
 		case reflection.SubKindSet:
 			arguments := ctx.nativeArguments(node)
 			if len(arguments) != 1 {
@@ -288,7 +288,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 			if itemDiag != nil {
 				return "", itemDiag
 			}
-			return ctx.collectionSpelling(node, fmt.Sprintf("Set<%s>", itemText), "FormattedSet")
+			return ctx.collectionSpelling(node, fmt.Sprintf("%sSet<%s>", readonlyName(node.Readonly), itemText), "FormattedSet")
 		}
 		if info, ok := reflection.TemporalInfoBySubKind(node.SubKind); ok {
 			// The registry's Builtin is the qualified global spelling, in scope whenever the lib is
@@ -616,6 +616,9 @@ func (ctx *printContext) objectMemberText(member *objectMember) (string, *Diagno
 		}
 		return text, nil
 	}
+	if member.optional && ctx.flags&flagsOptionalUndefined != 0 && innerText != "undefined" && !strings.HasSuffix(innerText, " | undefined") {
+		innerText += " | undefined"
+	}
 	return fmt.Sprintf("%s%s%s%s: %s", prefix, ctx.memberReadonly(member.readonly), member.key, optionalMark, innerText), nil
 }
 
@@ -668,6 +671,14 @@ func (ctx *printContext) collectionSpelling(node *reflection.RunType, baseText, 
 	}
 	ctx.needs.useTF = true
 	return fmt.Sprintf("%s.%s<%s, {%s}>", ctx.names.TF, wrapper, baseText, strings.Join(parts, ", ")), nil
+}
+
+// readonlyName prefixes a readonly Map or Set: `ReadonlyMap`, `ReadonlySet`.
+func readonlyName(readonly bool) string {
+	if readonly {
+		return "Readonly"
+	}
+	return ""
 }
 
 // memberReadonly is the `readonly` of a member or index signature, unless the printer drops it.
