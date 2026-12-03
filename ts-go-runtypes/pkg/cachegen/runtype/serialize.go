@@ -1075,9 +1075,8 @@ func (cache *Cache) newNativeParameter(parentID string, index int, name string, 
 	return reflection.NewRef(wrapperID)
 }
 
-// appendStaticMembers extends instanceProps with the class symbol's Exports, skipping names that start with
-// the InternalSymbolNamePrefix sentinel (constructor, prototype slot, and so on). Declaration order, as Exports is
-// a map: a member's index is in its id, so map order would give a static member a new id on each build.
+// appendStaticMembers appends the static Exports, skipping InternalSymbolNamePrefix names (constructor, prototype).
+// Declaration order: a member's index is in its id, and map order would give a static member a new id each build.
 func appendStaticMembers(instanceProps []*ast.Symbol, classSymbol *ast.Symbol) []*ast.Symbol {
 	if classSymbol.Exports == nil {
 		return instanceProps

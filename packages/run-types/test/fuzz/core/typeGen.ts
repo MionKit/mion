@@ -655,10 +655,8 @@ export interface GenOptions {
    *  because a lane that MUTATES `decl.props` in place (the type-modification
    *  fuzzer) would rename an inherited member on the wrong declaration. **/
   heritage?: boolean;
-  /** Add a fourth union flavour that reaches the JSON envelope: 2 to 5 members drawn from Date, URL, bigint,
-   *  `undefined`, `null`, arrays, tuples with optional or rest slots, Map, Set, a record, tagged objects with a
-   *  Date field, a class and a written `unknown`. Members may share a value (an empty array), so only the
-   *  typed-emit lane, whose rules hold for any member the encoder picks, sets it. **/
+  /** Add a fourth union flavour that reaches the JSON envelope (`mixedPool`). Members may share a value (an empty
+   *  array), so only the typed-emit lane, whose rules hold for any member the encoder picks, sets it. **/
   mixedUnions?: boolean;
   /** Mark each type that has no JSON parse form (`GeneratedType.noParseForm`). The mark only models what a data
    *  preset writes, so `wild` and `nonDataTypes` must be off; tagged union arms then get their own field names. **/
@@ -1412,8 +1410,7 @@ function genTaggedObjects(ctx: Ctx, count: number, depth: number): TypeShape[] {
   return members;
 }
 
-// One member of a mixed union, with what the parse form merge sees of it: a primitive payload, an array, an object
-// literal (all of them merge into one shape), a class or a record (each a shape of its own), or a written `unknown`.
+// `group` is what the parse form merge sees: object literals merge into one shape, a class or a record is its own.
 type MixedMember<K extends string = MixedKey> = {
   key: K;
   group: 'leaf' | 'array' | 'merged' | 'class' | 'record' | 'unknown';

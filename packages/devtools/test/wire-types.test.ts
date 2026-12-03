@@ -1,6 +1,5 @@
-// `mion compile --emit-mode ts` writes `.mion/types/w/<id>.ts` per JSON type: `W_<id>` is exactly what the clone and
-// mutate encoders write, `WP_<id>` the typed `JSON.parse` target. Every case runs in both call shapes; the real
-// encoder documents, pasted as literals, must type check as both, and decode back to the sample.
+// `W_<id>` (`.mion/types/w/<id>.ts`) is exactly what the clone and mutate encoders write, `WP_<id>` the parse target.
+// Every case runs in both call shapes; real encoder documents pasted as literals must type check as both and round trip.
 import {afterAll, describe, expect, it} from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -93,7 +92,6 @@ function buildProject(base: string): Built {
   return {base, project, typesDir, run, tsc, checks};
 }
 
-/** One case in one call shape: the printed texts, the strict check of every document, the round trip, no untyped word. **/
 function checkShape(wireCase: WireCase, shape: CallShape): void {
   const {typesDir, run, tsc, checks} = build();
   const result = run[wireCase.name][shape];

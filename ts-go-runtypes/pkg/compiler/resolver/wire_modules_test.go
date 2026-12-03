@@ -198,8 +198,7 @@ func scanCodes(resp protocol.Response) (codes []string, allDowngraded bool) {
 	return codes, allDowngraded
 }
 
-// assertNotData checks a type with no wire: the typed build raises exactly what the both build raises (the
-// encoder's own error) and writes no wire module for it.
+// assertNotData: the typed build raises exactly the both build's errors (the encoder's own) and writes no wire module.
 func assertNotData(t *testing.T, source string, wantDowngraded bool) {
 	t.Helper()
 	typed := scanWith(t, source, constants.EmitTS)
@@ -263,8 +262,7 @@ export const encodeMoney = createJsonEncoderFn(money);
 export const encodePlain = createJsonEncoderFn(plain);
 `
 
-// assertOverrideWritesNothing: a json override writes a user defined wire, so neither it nor a type naming it gets
-// a module, no error is raised, and every written module's imports resolve.
+// assertOverrideWritesNothing: a json override and any type naming it get no module and no error; every import resolves.
 func assertOverrideWritesNothing(t *testing.T, source string) {
 	t.Helper()
 	resp := scanWith(t, source, constants.EmitTS)

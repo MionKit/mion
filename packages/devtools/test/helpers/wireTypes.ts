@@ -1,6 +1,5 @@
-// Builds and reads the emitMode 'ts' wire modules (`.mion/types/w/<id>.ts`) for wire-types.test.ts: one project with
-// one file per case in both call shapes, one compile, one node run for the real encoder documents, and the check
-// files that paste those documents as literals typed `W_<id>` / `WP_<id>`.
+// Builds and reads the emitMode 'ts' wire modules for wire-types.test.ts: one project, one file per case in both call
+// shapes, one compile, one node run for the real encoder documents, then check files typing them `W_` / `WP_`.
 import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -269,7 +268,6 @@ export function wireCheckFile(
   return lines.join('\n') + '\n';
 }
 
-/** The tsc lines that name `file`. **/
 export function errorsIn(tscOutput: string, file: string): string[] {
   return tscOutput.split('\n').filter((line) => line.startsWith(file));
 }

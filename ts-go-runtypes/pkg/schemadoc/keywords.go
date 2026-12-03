@@ -321,8 +321,7 @@ func TemplateSpanText(span map[string]any) (string, bool) {
 	return "", false
 }
 
-// EscapeTemplateText escapes a literal segment for a backtick template. A raw CR must be escaped:
-// the TS scanner normalizes CR / CRLF to LF in cooked template text, silently changing the literal.
+// EscapeTemplateText escapes a template segment; a raw CR too, as the TS scanner turns CR / CRLF into LF in cooked text.
 func EscapeTemplateText(text string) string {
 	replacer := strings.NewReplacer("\\", "\\\\", "`", "\\`", "${", "\\${", "\r", "\\r")
 	return replacer.Replace(text)

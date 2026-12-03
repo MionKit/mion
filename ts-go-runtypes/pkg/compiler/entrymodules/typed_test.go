@@ -83,8 +83,8 @@ func TestTypeImports_NeverCascadeNorStub(t *testing.T) {
 	}
 }
 
-// TestRenderGrouped_WireModules: a wire module imports the `W_` / `WP_` names its texts use, aliases `WP_` when the two
-// texts agree, leaves it out when the type has no parse form, and an untyped build writes none.
+// TestRenderGrouped_WireModules: imports follow the texts; `WP_` aliases `W_` when they agree, absent with no parse form.
+// An untyped build writes no wire module.
 func TestRenderGrouped_WireModules(t *testing.T) {
 	graph := Graph{}
 	graph.Add(&Entry{Key: WireDeclKey("union"), Kind: KindWireDecl, TypeDoc: "Pick",

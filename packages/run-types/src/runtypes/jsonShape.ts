@@ -15,7 +15,7 @@ import type {DataOnlyNativeExtra} from './dataOnly.ts';
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-/** `JSONShape<T>` — a best-effort type for the RunTypes JSON WIRE shape of `T`: what `createJsonEncoderFn<T>()`
+/** `JSONShape<T>`: a best-effort type for the RunTypes JSON WIRE shape of `T`: what `createJsonEncoderFn<T>()`
  *  writes and `createJsonDecoderFn<T>()` reads back. `DataOnly`'s wire twin: every JS-only leaf maps to its JSON
  *  encoding, unions included. The exact answer is the `W_<id>` wire module emit mode `ts` prints.
  *  ⚠️ NOT the shape of arbitrary third-party JSON: a plain client does not wrap unions in envelopes.
@@ -55,8 +55,8 @@ type _JSONShapeDepth = [never, 0, 1, 2, 3, 4, 5, 6, 7, 8];
 type JSONShapeIsUnion<T> = [T] extends [never] ? false : true extends JSONShapeUnionProbe<T, T> ? true : false;
 type JSONShapeUnionProbe<T, U> = T extends unknown ? ([U] extends [T] ? false : true) : never;
 
-/** The type-level twin of the Go layout's AtomicNeedsTuple rule (union_flat_layout.go): anything not JSON-natural,
- *  `undefined` included, forces the all-or-nothing wrap. An optional key or slot strips `undefined` before this check. **/
+/** Twin of Go's AtomicNeedsTuple (union_flat_layout.go): anything not JSON-natural, `undefined` included, wraps all.
+ *  An optional key or slot strips `undefined` before this check. **/
 type JSONShapeUnionIsRaw<T> = [Exclude<T, string | number | boolean | null>] extends [never] ? true : false;
 
 /** True when key or slot `K` of `T` may be left out. **/
