@@ -61,3 +61,31 @@ describe('@mionjs/run-types/static', () => {
     expect(closure.flatMap(untypedWords)).toEqual([]);
   });
 });
+
+// A static build copies each built-in pure function's body into its own module, so the files holding them type check
+// under the same flags. The registration code around the bodies is not copied: declaration flags stay off, and only
+// errors inside these files count (their imports are checked where they are used).
+describe('built-in pure functions a static build copies', () => {
+  const files = [
+    'src/formats/string/string-formats-pure-fns.ts',
+    'src/formats/string/credit-card-pure-fns.ts',
+    'src/formats/datetime/dateTime-pure-fns.ts',
+  ].map((file) => resolve(PACKAGE, file));
+
+  it('type check under the strictest tsconfig', () => {
+    const program = ts.createProgram(files, {
+      ...STRICTEST,
+      isolatedDeclarations: false,
+      declaration: false,
+      customConditions: ['source'],
+    });
+    const errors = ts
+      .getPreEmitDiagnostics(program)
+      .filter((diag) => diag.file && files.includes(diag.file.fileName))
+      .map((diag) => {
+        const {line} = diag.file!.getLineAndCharacterOfPosition(diag.start ?? 0);
+        return `${diag.file!.fileName.slice(PACKAGE.length + 1)}:${line + 1}: ${ts.flattenDiagnosticMessageText(diag.messageText, '\n')}`;
+      });
+    expect(errors).toEqual([]);
+  });
+});

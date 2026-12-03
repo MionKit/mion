@@ -196,7 +196,7 @@ export const punycodeEncode = registerPureFnFactory(function () {
     return String.fromCharCode(digit < 26 ? digit + 0x61 : digit - 26 + 0x30);
   }
   return function _punycode_encode(input: string): string | false {
-    const points = [...input].map((char) => char.codePointAt(0) as number);
+    const points = [...input].map((char) => char.codePointAt(0) ?? 0);
     const basic = points.filter((code) => code < 0x80);
     let handled = basic.length;
     let out = basic.map((code) => String.fromCharCode(code)).join('');
@@ -259,10 +259,12 @@ export const isIdnaLabel = registerPureFnFactory(function () {
     // `--` in the 3rd and 4th position is reserved for the A-label prefix.
     if (label.length > 3 && label[2] === '-' && label[3] === '-') return false;
     const chars = [...label];
-    if (markRegexp.test(chars[0])) return false;
+    if (markRegexp.test(chars[0] ?? '')) return false;
     for (let i = 0; i < chars.length; i++) {
-      const char = chars[i];
-      const code = char.codePointAt(0) as number;
+      const char = chars[i] ?? '';
+      const prev = chars[i - 1];
+      const next = chars[i + 1];
+      const code = char.codePointAt(0) ?? 0;
       if (DISALLOWED_EXCEPTIONS.indexOf(code) !== -1) return false;
       if (PVALID_EXCEPTIONS.indexOf(code) !== -1) continue;
       if (char === '-') continue;
@@ -270,22 +272,22 @@ export const isIdnaLabel = registerPureFnFactory(function () {
         // CONTEXTJ: a joiner is allowed directly after a Virama, and ZWNJ also
         // between joining letters (RFC 5892 A.1 rule 2).
         if (i === 0) return false;
-        if (VIRAMA.indexOf(chars[i - 1].codePointAt(0) as number) !== -1) continue;
+        if (VIRAMA.indexOf(prev?.codePointAt(0) ?? 0) !== -1) continue;
         if (code !== 0x200c) return false;
         if (!joiningRegexp.test(chars.slice(0, i).join(''))) return false;
         continue;
       }
       // CONTEXTO, one rule per character, each decided by its neighbours.
       if (code === 0x00b7) {
-        if (chars[i - 1] !== 'l' || chars[i + 1] !== 'l') return false;
+        if (prev !== 'l' || next !== 'l') return false;
         continue;
       }
       if (code === 0x0375) {
-        if (!chars[i + 1] || !greekRegexp.test(chars[i + 1])) return false;
+        if (!next || !greekRegexp.test(next)) return false;
         continue;
       }
       if (code === 0x05f3 || code === 0x05f4) {
-        if (!chars[i - 1] || !hebrewRegexp.test(chars[i - 1])) return false;
+        if (!prev || !hebrewRegexp.test(prev)) return false;
         continue;
       }
       if (code === 0x30fb) {
@@ -319,8 +321,9 @@ export const satisfiesBidi = registerPureFnFactory(function () {
     if (!labels.some((label) => [...label].some(isRtlLetter))) return true;
     for (const label of labels) {
       const chars = [...label];
-      if (!letterRegexp.test(chars[0])) return false;
-      if (isRtlLetter(chars[0])) {
+      const first = chars[0] ?? '';
+      if (!letterRegexp.test(first)) return false;
+      if (isRtlLetter(first)) {
         // An RTL label may carry European OR Arabic-Indic digits, never both.
         if (arabicNumberRegexp.test(label) && europeanNumberRegexp.test(label)) return false;
       } else if (chars.some(isRtlLetter)) {
@@ -477,7 +480,7 @@ export const isIPV4 = registerPureFnFactory(function (utl: RTUtils) {
     if (params.allowPort) {
       const parts = ip.split(':');
       if (parts.length > 2) return 'address';
-      address = parts[0];
+      address = parts[0] ?? '';
       portS = parts[1];
     }
     // Address before port: a bad address outranks a bad port when both are wrong.
@@ -558,7 +561,7 @@ export const isIPV6 = registerPureFnFactory(function (utl: RTUtils) {
       // With a port the address must be bracketed, `[addr]:port`; a bare `::1` is an address problem.
       const match = ip.match(ipv6PortRegexp);
       if (!match) return 'address';
-      address = match[1];
+      address = match[1] ?? '';
       port = match[2];
     }
     // The address is judged BEFORE the port, same as isIPV4.

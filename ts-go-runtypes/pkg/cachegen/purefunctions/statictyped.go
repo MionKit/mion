@@ -131,6 +131,11 @@ func (check *staticCheck) visit(node *ast.Node, ranges *[]textRange) {
 			*ranges = append(*ranges, textRange{Start: start, End: node.End(), Text: binding})
 			return
 		}
+		// A static module casts only to `never`, on a branch its tests ruled out.
+		if node.Kind == ast.KindTypeAssertionExpression || node.Kind == ast.KindAsExpression && node.AsAsExpression().Type.Kind != ast.KindNeverKeyword {
+			check.fail("it casts with `as`")
+			return
+		}
 	}
 	node.ForEachChild(func(child *ast.Node) bool {
 		check.visit(child, ranges)
