@@ -118,6 +118,25 @@ export interface T {name: FString<{maxLength: 5; trim: true}>; code: FString<{mi
   },
 ];
 
+// A static validator takes the typed value only. STRICT_SOURCE is built; strictCheck is written next to its output
+// after the build, never built, as `unknown` passes the public `(v: unknown) => boolean` the source is checked with.
+const STRICT_SOURCE = `import {createValidateFn} from '@mionjs/run-types';
+interface User {name: string}
+declare const sample: User;
+export const sampleOk: boolean = createValidateFn<User>()(sample);
+`;
+
+/** Calls the validator STRICT_SOURCE was rewritten to with an `unknown` value, which must be a type error. **/
+function strictCheck(builtSource: string): string {
+  const imported = /^import \{(__rt_\w+)\} from '[^']+';$/m.exec(builtSource);
+  if (!imported) throw new Error(`no generated validator imported:\n${builtSource}`);
+  return `${imported[0]}
+declare const loose: unknown;
+// @ts-expect-error a static validator refuses a value of type unknown
+export const refused: boolean = ${imported[1]}(loose);
+`;
+}
+
 const run = hasBinary() ? describe : describe.skip;
 
 run('mion compile --emit-mode static', () => {
@@ -129,11 +148,14 @@ run('mion compile --emit-mode static', () => {
   beforeAll(() => {
     base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-static-emit-'));
     staticDir = writeStaticProject(path.join(base, 'static'), CASES);
+    fs.writeFileSync(path.join(staticDir, 'src', 'strictSource.ts'), STRICT_SOURCE);
     const bothDir = writeStaticProject(path.join(base, 'both'), CASES);
     const built = compileStatic(staticDir, 'static', 'static-emit');
     expect(built.status, built.report).toBe(0);
     const both = compileStatic(bothDir, 'both', 'static-emit-both');
     expect(both.status, both.report).toBe(0);
+    const builtSource = fs.readFileSync(path.join(staticDir, 'dist', 'strictSource.ts'), 'utf8');
+    fs.writeFileSync(path.join(staticDir, 'dist', 'strictCheck.ts'), strictCheck(builtSource));
     staticRun = runProject(staticDir, 'ts');
     bothRun = runProject(bothDir, 'js');
   }, 240_000);
@@ -144,6 +166,14 @@ run('mion compile --emit-mode static', () => {
 
   it('type checks the whole static tree under the strictest tsconfig', () => {
     expect(strictestTypeCheck(staticDir, ['dist', '.mion'])).toBe('');
+  });
+
+  it('types a static validator as taking the typed value: an unknown argument is a type error', () => {
+    const source = fs.readFileSync(path.join(staticDir, 'dist', 'strictSource.ts'), 'utf8');
+    expect(source).toMatch(/export const sampleOk: boolean = __rt_\w+\(sample\);/);
+    expect(fs.readFileSync(path.join(staticDir, 'dist', 'strictCheck.ts'), 'utf8')).toMatch(
+      /refused: boolean = __rt_\w+\(loose\)/
+    );
   });
 
   it('writes no untyped word, registry read or other cast in a generated module or a case file', () => {
