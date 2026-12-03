@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-vars -- each route object exists only to read its type */
 /* ########
  * 2026 mion
  * Author: Ma-jerez
