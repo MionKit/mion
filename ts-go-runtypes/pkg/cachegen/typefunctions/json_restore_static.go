@@ -475,7 +475,8 @@ func emitStaticEnvelopedRestore(ctx *EmitContext, a string, layout FlatLayout) R
 	}
 	errVar := flatUnionDecodeErrorVar(ctx)
 	// No length read: scriptc cannot read `length` on a union of tuples, and every arm of the parse form is a pair.
-	return RTCode{Code: "if (Array.isArray(" + a + ")) {" + strings.Join(arms, " ") + "} throw new Error(" + errVar + " + JSON.stringify(" + a + "))",
+	// An envelope names its index like the other modes; anything else is printed whole.
+	return RTCode{Code: "if (Array.isArray(" + a + ")) {" + strings.Join(arms, " ") + " throw new Error(" + errVar + " + " + a + "[0])} throw new Error(" + errVar + " + JSON.stringify(" + a + "))",
 		Type: CodeRB}
 }
 

@@ -937,8 +937,9 @@ is refused) and watch it fire.
   families also refuse two array or tuple arms they cannot tell apart, like `string[] | number[]`.
 - **Key order.** Static `T_` and `W_` text keeps the declared key order: scriptc lays an object out in its type's
   key order. Other modes still sort.
-- **Enveloped decode, form B.** Each arm reads `a[1]` into its own local, and the final throw prints
-  `JSON.stringify(a)`: the earlier form did not compile fully static.
+- **Enveloped decode, form B.** Each arm reads `a[1]` into its own local: the earlier form did not
+  compile fully static. An unknown index throws naming it, like the other modes; a document that is not an
+  envelope throws with `JSON.stringify(a)`.
 - **Built-in pure function ids changed.** Their sources lost every `as` cast and pass the strictest flags, and the
   key-count probe reads `Object.prototype` through an `object` local. Same logic, new ids in every mode.
 - **Tests.** `compile-cli-static.test.ts` was not written: `packages/devtools/test/static-emit.test.ts` builds with
