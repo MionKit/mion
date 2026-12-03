@@ -500,9 +500,13 @@ export const STATIC_REFUSAL_CODES = {
   untyped: 'data-static-untyped',
   tupleLayout: 'data-static-tuple-layout',
   overlap: 'data-static-union-overlap',
+  mixedKeys: 'data-static-mixed-keys',
 } as const;
 
 export type StaticRefusal = keyof typeof STATIC_REFUSAL_CODES;
+
+/** Member kinds a data projection drops, so they never count as a named data key. **/
+const NOT_DATA_KINDS: ReadonlySet<string> = new Set(['function', 'promise', 'symbol', 'never']);
 
 /** Every reason a static build refuses a data type (the marked preset), walked from the root, in the order a mark
  *  picks them: a user class first, since a class beside another object is also an overlap. Empty when the static build
@@ -555,6 +559,9 @@ export function staticRefusals(gen: GeneratedType): StaticRefusal[] {
         sharedKeyClash(shape.members))
     )
       found.add('overlap');
+    // An index signature beside named data keys has no typed key listing.
+    if (shape.kind === 'object' && shape.index && shape.props.some((prop) => !NOT_DATA_KINDS.has(prop.shape.kind)))
+      found.add('mixedKeys');
     childShapes(shape).forEach(visit);
   };
   visit(gen.root);

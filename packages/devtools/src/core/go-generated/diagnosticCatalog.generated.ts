@@ -111,6 +111,12 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['path', 'name'],
   },
+  'data-static-mixed-keys': {
+    headline: '`{path}` has named keys and an index signature: a static build cannot list its other keys from the type.',
+    level: 'error',
+    family: 'runtype',
+    slots: ['path'],
+  },
   'data-static-no-wire': {
     headline: 'This type has no JSON form: a static build writes no JSON function for it, even when its own error is silenced.',
     level: 'error',
@@ -594,9 +600,10 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     slots: ['entry', 'function'],
   },
   'override-static-unsupported': {
-    headline: '`overrideX<T>()` is not supported in a static build: remove the override.',
+    headline: '`{override}` is not supported in a static build: remove the override, or build without emitMode static.',
     level: 'error',
     family: 'marker',
+    slots: ['override'],
   },
   'override-validate-affects-json': {
     headline: 'Overriding `validate` for this type also changes how JSON decoders narrow unions containing it.',
