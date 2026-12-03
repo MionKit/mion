@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
@@ -438,6 +439,29 @@ func (cache *Cache) IDsForUnion(files []string) []string {
 // (structural id, hash) pairs for a cached body's child refs at write time, and treats drift at read time as a miss.
 func (cache *Cache) StructuralForHash(id string) string {
 	return cache.byID[id]
+}
+
+// paramsTwinPrefix marks a params twin's structural id, apart from every structural id a type gets.
+const paramsTwinPrefix = "static-params:"
+
+// ParamsTwin is a static build's own id for a route's params tuple: the same node under an id no data type takes,
+// so the params object form never reaches a user's tuple of the same shape. Other builds never ask for one.
+func (cache *Cache) ParamsTwin(id string) string {
+	structural, ok := cache.byID[id]
+	node := cache.nodes[id]
+	if !ok || node == nil || strings.HasPrefix(structural, paramsTwinPrefix) {
+		return id
+	}
+	twinStructural := paramsTwinPrefix + structural
+	if twin := cache.byStructural[twinStructural]; twin != "" {
+		return twin
+	}
+	twinID := cache.uniqueDict(twinStructural, cache.opts.hashLength())
+	cache.intern(twinStructural, twinID)
+	twin := *node
+	twin.ID = twinID
+	cache.putNode(twinID, &twin)
+	return twinID
 }
 
 // HashForStructural returns the wire id for a structural id, or "" if it was not interned in this build.

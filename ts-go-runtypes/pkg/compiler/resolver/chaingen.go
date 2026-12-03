@@ -533,6 +533,9 @@ func (router *routerBuild) typedFacts(member *apimeta.ChainMember) *ChainTypedFa
 	sess := router.sess
 	nodes := sess.cache.NodesView()
 	paramsId := sess.cache.AssignIDUnder(router.typeChecker, member.Params)
+	if sess.opts.EmitMode.EmitsStatic() {
+		paramsId = sess.cache.ParamsTwin(paramsId)
+	}
 	returnId := sess.cache.AssignIDUnder(router.typeChecker, member.Return)
 	facts := &ChainTypedFacts{ParamsId: &paramsId, ReturnId: &returnId, HeaderNames: []string{}, ReturnHeaderNames: []string{}}
 	params := apimeta.ReadParamsFacts(sess.cache.NodeByID(paramsId), nodes)

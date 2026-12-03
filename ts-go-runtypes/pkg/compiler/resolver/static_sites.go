@@ -176,6 +176,11 @@ func rootParamsSite(site protocol.Site) bool {
 	return site.Call != nil && site.Call.CalleeModule == apimeta.RouterModule && site.Call.Slot == "paramsFns"
 }
 
+// rootParamsIdSite is the params id slot of a mion route helper: in a static build it names the same params twin.
+func rootParamsIdSite(site protocol.Site) bool {
+	return site.Call != nil && site.Call.CalleeModule == apimeta.RouterModule && site.Call.Slot == "paramsId"
+}
+
 // paramsRoots are the route params ids of sites; a static build takes them as `TP_<id>`, an object keyed by position.
 func (sess *Session) paramsRoots(sites []protocol.Site) map[string]bool {
 	ids := map[string]bool{}

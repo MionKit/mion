@@ -97,6 +97,8 @@ this change touched, review its report against the code, and commit it as its ow
     when merged. Static builds never send a sub-wrapped key.
   - Map entries: `{k: key, v: value}` objects, not `[key, value]` pairs: a pair is a tuple, which takes scriptc's slow
     parse. Two Maps' entries in one parse payload merge into one `{k; v}` shape.
+  - Route params get an id of their own in a static build (the params slots, the fns and `chain.json`), so a user's
+    tuple type of the same shape keeps its tuple form. Normal builds, their ids and the disk cache are unchanged.
 - Every non-static build reads both forms. The dynamic router turns a params object into the params list, in
   dispatch (its non-array branch) and in batch mappings, both through one helper. The generated union decoders
   read `{i, v}`, only an index text the encoder writes, on the branch a tuple never reaches; the Map decoder reads
