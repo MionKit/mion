@@ -5,6 +5,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -195,6 +196,23 @@ func (ctx *EmitContext) NextLocalVar(prefix string) string {
 	return ctx.walker.nextLocalVar(prefix)
 }
 
+// SetLocalType records the TS type of a local a static context function may take as a param; no-op elsewhere.
+func (ctx *EmitContext) SetLocalType(name, tsType string) {
+	if ctx.walker.Static {
+		ctx.walker.SetLocalType(name, tsType)
+	}
+}
+
+// IsStatic reports emitMode static, where every arm writes text that type checks with the declared types.
+func (ctx *EmitContext) IsStatic() bool {
+	return ctx.walker != nil && ctx.walker.Static
+}
+
+// StaticTypeText spells node's data type for a static annotation.
+func (ctx *EmitContext) StaticTypeText(node *reflection.RunType) string {
+	return ctx.walker.TypeText(node)
+}
+
 // SetChildAccessor records the value-accessor the next pushStack uses as the child's Vλl, for collection
 // emitters pointing a child frame at a subscript or property expression instead of the parent's own Vλl.
 // The accessor stays attached to the parent frame, so the parent can call it again for its next child.
@@ -251,6 +269,11 @@ func (ctx *EmitContext) GetContextItem(key string) (string, bool) {
 // registerRTLookup ensures the closure-prologue `const <childID> = utl.getRT('<childID>')` exists, so the
 // inner factory resolves the child RT via the rtUtils singleton. Idempotent via the ordered context set.
 func (ctx *EmitContext) registerRTLookup(childID string) {
+	// A static module imports the child by its binding: the entry's deps carry the import.
+	if ctx.walker != nil && ctx.walker.Static {
+		ctx.walker.recordCrossFamilyDep(childID)
+		return
+	}
 	if !ctx.HasContextItem(childID) {
 		ctx.SetContextItem(childID, "const "+childID+" = utl.getRT"+ctx.typeArgs(KeyLookupType(childID))+"("+quoteJS(childID)+")"+ctx.walker.tsAnn("!"))
 	}
@@ -279,6 +302,9 @@ func (ctx *EmitContext) emitDepCall(childID, argsExpr, assignTo string) string {
 	var call string
 	if ctx.walker != nil && childID == ctx.walker.RTFnHash {
 		call = ctx.walker.FnName + "(" + argsExpr + ")"
+	} else if ctx.walker != nil && ctx.walker.Static {
+		ctx.registerRTLookup(childID)
+		call = StaticBinding(childID) + "(" + argsExpr + ")"
 	} else {
 		ctx.registerRTLookup(childID)
 		call = childID + ".fn(" + argsExpr + ")"
@@ -287,6 +313,18 @@ func (ctx *EmitContext) emitDepCall(childID, argsExpr, assignTo string) string {
 		return assignTo + " = " + call
 	}
 	return call
+}
+
+// crossFamilyCall calls another family's entry registered with registerRTLookup: `<key>.fn(args)`, or in
+// emitMode static the imported function itself. guarded keeps a missing soft dep answering true.
+func (ctx *EmitContext) crossFamilyCall(key, args string, guarded bool) string {
+	if ctx.IsStatic() {
+		return StaticBinding(key) + "(" + args + ")"
+	}
+	if guarded {
+		return "(" + key + "?.fn(" + args + ") ?? true)"
+	}
+	return key + ".fn(" + args + ")"
 }
 
 // emitPathTrackedDepCall wraps a dep call in `pth.push(...) , <call> , pth.pop()…` while static path segments
@@ -342,6 +380,12 @@ func (ctx *EmitContext) AddPureFnDependency(id string) {
 func (ctx *EmitContext) UsePureFn(id string) string {
 	ctx.AddPureFnDependency(id)
 	alias := pureFnAliasFor(id)
+	if ctx.walker.Static {
+		if !ctx.HasContextItem(alias) {
+			ctx.SetContextItem(alias, "const "+alias+" = "+entrymodules.BindingName(entrymodules.ModuleName(id, entrymodules.KindPureFn)))
+		}
+		return alias
+	}
 	if !ctx.HasContextItem(alias) {
 		ctx.SetContextItem(alias, "const "+alias+" = utl.getPureFn('"+id+"'"+ctx.walker.tsAnn(" as PureFnId")+")"+ctx.walker.tsAnn("!"))
 	}

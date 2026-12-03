@@ -48,7 +48,8 @@ func (sess *Session) rtRenderOpts(sink *[]diagnostics.Diagnostic, rooted, proven
 		PatternGenFailures: sess.patternGenFailures,
 		RefTable:           sess.fullRefTable(),
 		// One predicate memo per dispatch, shared by every family collect: the predicates are emitter-independent.
-		Facts: typefunctions.NewFactsTable(),
+		Facts:    typefunctions.NewFactsTable(),
+		TypeText: sess.staticTypeText(),
 	}
 }
 

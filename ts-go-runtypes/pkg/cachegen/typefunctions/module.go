@@ -84,6 +84,8 @@ type RenderOpts struct {
 	// Facts memoizes the canonical-node subtree predicates across every collect of
 	// one dispatch. See FactsTable.
 	Facts *FactsTable
+	// TypeText spells a node's data type in emitMode static; the resolver passes the type module printer.
+	TypeText func(*reflection.RunType) string
 }
 
 // familyOp recovers the operation emitting entries under a cache-module's family Tag; panics on an unknown tag.
@@ -188,6 +190,7 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 			IsNoop:   rendered.isNoop,
 		}
 		entry.Throw = rendered.throws
+		entry.Static = opts.EmitMode.EmitsStatic()
 		entry.Findings = rendered.findings
 		entry.Elided = rendered.elided
 		graph.Add(entry)
@@ -487,7 +490,13 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	}
 
 	walker := NewWalker(runType, innerName, emitter)
-	walker.Typed = opts.EmitMode.EmitsTypes()
+	walker.Typed = opts.EmitMode.EmitsTypes() && !opts.EmitMode.EmitsStatic()
+	if opts.EmitMode.EmitsStatic() {
+		walker.Static = true
+		walker.FnName = StaticBinding(innerName)
+		walker.staticTypes = rootStaticTypes(runType.ID, false)
+		walker.TypeText = opts.TypeText
+	}
 	walker.FamilyTag = settings.Tag
 	walker.inlineCtx.InlineAllInternal = opts.InlineMode.AllInternal()
 	walker.RefTable = refTable
@@ -547,6 +556,9 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 			provenance[0].FilePath = opts.ThrowSitePath(provenance[0].FilePath)
 		}
 		argsText := renderAlwaysThrowEntry(runType, innerName, diagCode, kindLabel, provenance)
+		if walker.Static {
+			argsText = renderStaticThrowEntry(walker, buildAlwaysThrowMessage(diagCode, kindLabel, provenance))
+		}
 		return entryRender{argsText: argsText, throws: &diskcache.CachedDiagnostic{Code: diagCode, Args: []string{kindLabel}}, findings: walker.findings}
 	}
 	// The noop VERDICT comes from the family's IsNoopType predicate over the TYPE
@@ -575,6 +587,9 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	// family identity `fn` and leaves code, the dep lists and createRTFn
 	// undefined. A parent's `<hash>.fn(v)` still hits a real function, without the
 	// payload of an inlined `return v` body.
+	if walker.Static {
+		return renderStaticEntry(walker, runType, settings, cacheTag, innerPrefix, isNoop, diskCacheable, opts)
+	}
 	if isNoop {
 		args := []string{
 			quoteJS(innerName),

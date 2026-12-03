@@ -412,7 +412,7 @@ func unionMemberValidateCheck(member *reflection.RunType, ctx *EmitContext, v st
 	}
 	validateHash := operations.PlainHash("validate") + "_" + member.ID
 	ctx.registerRTLookup(validateHash)
-	base := "(" + validateHash + "?.fn(" + v + ") ?? true)"
+	base := ctx.crossFamilyCall(validateHash, v, true)
 	gate := looseCheckGate(member, ctx, v)
 	if gate == "" {
 		return base

@@ -104,6 +104,13 @@ export function toRunTypesOptions(options: MionPresetOptions = {}): TsRuntypesPl
         `Use 'code' (default) or 'both'.`
     );
   }
+  if ((rt.emitMode as string) === 'static') {
+    throw new Error(
+      `[mion] emitMode: 'static' is not supported. mion serializes compiled fns to the client as ` +
+        `code strings, and 'static' writes plain typed functions with no code string. ` +
+        `Use 'code' (default) or 'both'.`
+    );
+  }
   if ((rt.moduleMode as string) === MODULE_MODE_ALL_SINGLE) {
     throw new Error(
       `[mion] moduleMode: 'allSingle' is not supported. It puts every type of the program in one module per ` +

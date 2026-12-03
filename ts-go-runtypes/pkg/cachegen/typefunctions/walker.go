@@ -96,6 +96,12 @@ func (o *orderedItems) liveIn(body string) []string {
 
 // declaredNames reads the bindings a `const a = …` / `let a, b = …` declaration introduces.
 func declaredNames(declaration string) []string {
+	if rest, ok := strings.CutPrefix(declaration, "function "); ok {
+		if end := strings.IndexByte(rest, '('); end > 0 {
+			return []string{rest[:end]}
+		}
+		return nil
+	}
 	rest, ok := strings.CutPrefix(declaration, "const ")
 	if !ok {
 		if rest, ok = strings.CutPrefix(declaration, "let "); !ok {
@@ -215,6 +221,16 @@ type Walker struct {
 	// Typed renders TS annotations as tsMark spans (emitMode ts); FamilyTag picks the signature they spell.
 	Typed     bool
 	FamilyTag string
+	// Static renders one plain typed function (emitMode static): typed params, direct calls, no registry.
+	Static bool
+	// staticTypes are the root's type names the static signature spells.
+	staticTypes staticTypes
+	// TypeText spells a node's data type in emitMode static, `T_<id>` for a module worthy node.
+	TypeText func(*reflection.RunType) string
+	// staticDecl is the static function Compile rendered.
+	staticDecl string
+	// localTypes types the locals a static context function takes as params, by name.
+	localTypes map[string]string
 
 	// DiagSink receives what EmitDiagnostic records. Nil when the caller wants no
 	// diagnostics, as in unit tests with no provenance threading. The renderer sets
@@ -502,6 +518,10 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 		w.emitCircularGuard()
 		noop = false
 	}
+	if w.Static {
+		w.staticDecl = w.renderStaticDecl()
+		return w.staticDecl, noop, false
+	}
 	innerFnDecl = fmt.Sprintf("function %s(%s)%s{%s}", w.FnName, w.argsList(true), w.innerResultAnn(), w.Code)
 	return innerFnDecl, noop, false
 }
@@ -740,6 +760,48 @@ func (w *Walker) argsList(includeDefaults bool) string {
 	return strings.Join(parts, ",")
 }
 
+// renderStaticDecl is the static function over the finalized body.
+func (w *Walker) renderStaticDecl() string {
+	sig, _ := staticSignatureFor(w.FamilyTag)
+	return renderStaticFunction(w.FnName, sig, w.staticTypes, w.argNames(), w.Code)
+}
+
+// compiledDecl returns the declaration Compile rendered.
+func (w *Walker) compiledDecl() (string, bool, bool) {
+	return w.staticDecl, false, false
+}
+
+// argNames lists the emitter's parameter names by position.
+func (w *Walker) argNames() []string {
+	args := w.Emitter.Args()
+	names := make([]string, len(args))
+	for index, arg := range args {
+		names[index] = arg.Name
+	}
+	return names
+}
+
+// SetLocalType records the TS type of a local a static context function may take as a param.
+func (w *Walker) SetLocalType(name, tsType string) {
+	if w.localTypes == nil {
+		w.localTypes = map[string]string{}
+	}
+	w.localTypes[name] = tsType
+}
+
+// staticCtxParam types one static context function param: an emitter arg by the signature, a local by its record.
+func (w *Walker) staticCtxParam(name string) string {
+	sig, _ := staticSignatureFor(w.FamilyTag)
+	if argType := staticParamType(sig, w.staticTypes, w.argNames(), name); argType != "" {
+		return name + ": " + argType
+	}
+	if localType, ok := w.localTypes[name]; ok {
+		return name + ": " + localType
+	}
+	// Loop counters are the one local kind no emitter records.
+	return name + ": number"
+}
+
 // innerResultAnn is the inner declaration's return-type annotation, empty unless typed.
 func (w *Walker) innerResultAnn() string {
 	if w.RootType == nil {
@@ -861,6 +923,14 @@ func (w *Walker) createFnInContext(body string, codeType CodeType, params, args 
 	prefix := ""
 	if codeType != CodeRB {
 		prefix = "return "
+	}
+	if w.Static {
+		typed := make([]string, len(params))
+		for index, param := range params {
+			typed[index] = w.staticCtxParam(param)
+		}
+		w.ContextItems.set(name, "function "+name+"("+strings.Join(typed, ", ")+"){"+prefix+body+"}")
+		return name + "(" + strings.Join(args, ",") + ")"
 	}
 	w.ContextItems.set(name, "const "+name+" = function("+strings.Join(params, ",")+"){"+prefix+body+"}")
 	return name + "(" + strings.Join(args, ",") + ")"

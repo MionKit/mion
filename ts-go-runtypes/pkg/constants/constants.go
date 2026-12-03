@@ -347,6 +347,8 @@ const (
 	EntryBindingPrefix = "__rt_"
 	// TypeRefPrefix names a type module's export, `T_<typeId>` (emitMode ts).
 	TypeRefPrefix = "T_"
+	// TypeParamsRefPrefix names the fixed length form of a route's params tuple, `TP_<typeId>` (emitMode static).
+	TypeParamsRefPrefix = "TP_"
 	// TypeModuleDir is the subdirectory of the type modules, one per type id (emitMode ts).
 	TypeModuleDir = "t"
 	// WireRefPrefix names a wire module's exact wire type, `W_<typeId>`: what the JSON encoders write (emitMode ts).
@@ -468,6 +470,9 @@ const (
 	// EmitTS ships what EmitBoth ships, written as `.ts` modules: the factory carries type annotations and a
 	// type module per type id, while the code string stays byte-identical to EmitBoth's.
 	EmitTS EmitMode = "ts"
+	// EmitStatic writes one `.ts` module per entry exporting ONE plain, fully typed function: no tuple, no code
+	// string, no registry. For a TypeScript to native compiler, which has no JS engine.
+	EmitStatic EmitMode = "static"
 )
 
 // EmitsCode reports whether the code-string slot is populated; the zero value ("") behaves as EmitCode, so a
@@ -483,12 +488,17 @@ func (mode EmitMode) EmitsFactory() bool {
 
 // EmitsTypes reports whether modules are written as typed `.ts` source.
 func (mode EmitMode) EmitsTypes() bool {
-	return mode == EmitTS
+	return mode == EmitTS || mode == EmitStatic
+}
+
+// EmitsStatic reports whether each fn entry ships as a plain typed function instead of a tuple.
+func (mode EmitMode) EmitsStatic() bool {
+	return mode == EmitStatic
 }
 
 // Valid reports whether mode is one of the known values, for the --emit-mode flag.
 func (mode EmitMode) Valid() bool {
-	return mode == EmitCode || mode == EmitFunctions || mode == EmitBoth || mode == EmitTS
+	return mode == EmitCode || mode == EmitFunctions || mode == EmitBoth || mode == EmitTS || mode == EmitStatic
 }
 
 // InlineMode selects the child-inlining policy DefaultIsRTInlined applies to compound nodes; exposed as the

@@ -870,7 +870,7 @@ func emitUnionValidationErrors(rt *reflection.RunType, ctx *EmitContext, v strin
 	validateHash := ctx.CrossFamilyVariantHash(checkOp) + "_" + rt.ID
 	ctx.registerRTLookup(validateHash)
 	return RTCode{
-		Code: "if (!" + validateHash + ".fn(" + v + ")) " + callRTErr(ctx, "union", ""),
+		Code: "if (!" + ctx.crossFamilyCall(validateHash, v, false) + ") " + callRTErr(ctx, "union", ""),
 		Type: CodeS,
 	}
 }
