@@ -63,6 +63,8 @@ export const DECLARED = {
   'packages/devtools/test/helpers/inline.ts': [GO_BINS, 'packages/run-types/dist', 'ts-go-runtypes/pkg/testfixtures/temporal.d.ts'],
   // tsc (from the lockfile) over typed modules that import run-types through a symlink to the package.
   'packages/devtools/test/helpers/typedEmit.ts': [...RUN_TYPES_PROGRAM, 'packages/run-types/dist'],
+  // Compiles a temp project with the real binary and runs it, importing run-types through a symlink to the package.
+  'packages/devtools/test/helpers/wireTypes.ts': [GO_BINS, ...RUN_TYPES_PROGRAM, 'packages/run-types/dist'],
 };
 
 const sha = (...parts) => {

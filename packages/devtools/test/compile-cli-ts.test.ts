@@ -7,6 +7,7 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {hasBinary} from './helpers/inline.ts';
 import {runCli} from './helpers/cliCrash.ts';
+import {namedWireModule} from './helpers/wireTypes.ts';
 import {
   isTypeOnlyModule,
   stripParityViolation,
@@ -73,6 +74,8 @@ const isName = createValidateFn<TF.String<{minLength: 3}>>();
 const encodeUser = createJsonEncoderFn<User>();
 const decodeUser = createJsonDecoderFn<User>();
 const stripUser = createRemoveUnknownKeysFn<User>();
+const encodeShape = createJsonEncoderFn<Shape>();
+const encodeTree = createJsonEncoderFn<TreeNode>();
 const shout = registerPureFn((text: string) => text.toUpperCase());
 const staticId = getRunTypeId<TreeNode>();
 const sample: TreeNode = {value: 'a', children: []};
@@ -95,8 +98,21 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   stripped: Object.keys(stripUser({...user, extra: 1} as User)).includes('extra'),
   shout: getRTUtils().getPureFnByKey(shout)!('hi'),
   sameId: staticId === reflectedId,
+  wire: [encodeShape({kind: 'circle', r: 1}), encodeTree({value: 'a', children: []})],
 }) + '<<RT>>');
 `;
+
+// The wire module each model's JSON encoder or decoder reaches, by type name: `W_<id>` as printed, references by name.
+const MODEL_WIRES: Record<string, string> = {
+  User:
+    '{account: W_Account; address: W_Address; big: string; createdAt: string; email?: string; id: number; ' +
+    'lookup: [string, W_Address][]; meta: W_Record; name: string; roles: W_Role[]}',
+  Account: '{id: number; opened: string}',
+  Address: '{street: string; tags?: string[]; zip: number}',
+  Role: "'admin' | 'user'",
+  Shape: "{kind: 'circle'; r: number} | {kind: 'square'; side: number}",
+  TreeNode: '{children: W_TreeNode[]; value: string}',
+};
 
 function writeProject(base: string): string {
   const project = path.join(base, 'app');
@@ -195,7 +211,11 @@ describe('mion compile --emit-mode ts', () => {
           stripped: false,
           shout: 'HI',
           sameId: true,
+          wire: ['{"kind":"circle","r":1}', '{"value":"a","children":[]}'],
         });
+        for (const [typeName, text] of Object.entries(MODEL_WIRES)) {
+          expect(namedWireModule(typesDir, typeName)?.W, typeName).toBe(text);
+        }
 
         // (c) Strip parity: each typed module minus its types IS the module emitMode both ships, code string included,
         // and a type module strips to nothing but its doc comment.

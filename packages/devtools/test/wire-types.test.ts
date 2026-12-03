@@ -1,0 +1,179 @@
+// `mion compile --emit-mode ts` writes `.mion/types/w/<id>.ts` per JSON type: `W_<id>` is exactly what the clone and
+// mutate encoders write, `WP_<id>` the typed `JSON.parse` target. Every case runs in both call shapes; the real
+// encoder documents, pasted as literals, must type check as both, and decode back to the sample.
+import {describe, expect, it} from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {hasBinary} from './helpers/inline.ts';
+import {isTypeOnlyModule, stripParityViolation, strictestTypeCheck, typeModuleViolation} from './helpers/typedEmit.ts';
+import {
+  CALL_SHAPES,
+  checkFile,
+  buildWireFixture,
+  compileProject,
+  errorsIn,
+  namedWireModule,
+  readWireModule,
+  typedKeywords,
+  writeWireProject,
+  type WireRun,
+} from './helpers/wireTypes.ts';
+import {CASES} from './helpers/wireCases.ts';
+
+const OVERRIDE_TS = `import {createJsonEncoderFn, overrideJsonEncoder} from '@mionjs/run-types';
+export interface Money {cents: bigint}
+export interface Invoice {id: number; price: Money}
+overrideJsonEncoder<Money>((v) => '"' + String((v as Money).cents) + '"');
+export const encodeInvoice = createJsonEncoderFn<Invoice>();
+const invoice: Invoice = {id: 1, price: {cents: 1n}};
+export const encodeInvoiceValue = createJsonEncoderFn(invoice);
+`;
+
+const NOT_DATA_TS = `import {createJsonEncoderFn} from '@mionjs/run-types';
+export interface Job {id: string; steps: Array<() => void>}
+export const encodeJob = createJsonEncoderFn<Job>();
+const job: Job = {id: 'a', steps: []};
+export const encodeJobValue = createJsonEncoderFn(job);
+`;
+
+const register = hasBinary() ? describe : describe.skip;
+
+interface Built {
+  base: string;
+  project: string;
+  typesDir: string;
+  run: WireRun;
+  /** tsc output over every check file, '' when clean. **/
+  tsc: string;
+  checks: Record<string, string>;
+}
+
+let built: Built | Error | undefined;
+
+// Built once for every test; a failed build fails each test with the same error instead of building again.
+function build(): Built {
+  built ??= buildOnce();
+  if (built instanceof Error) throw built;
+  return built;
+}
+
+function buildOnce(): Built | Error {
+  try {
+    return buildProject();
+  } catch (err) {
+    return err instanceof Error ? err : new Error(String(err));
+  }
+}
+
+function buildProject(): Built {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-wire-types-'));
+  const {project, typesDir, run} = buildWireFixture(base, CASES, {'override.ts': OVERRIDE_TS});
+  const checks: Record<string, string> = {};
+  fs.mkdirSync(path.join(project, 'checks'));
+  for (const c of CASES) {
+    for (const shape of CALL_SHAPES) {
+      const result = run[c.name][shape];
+      const module = readWireModule(typesDir, result.id);
+      if (!module) continue;
+      checks[`${c.name}.${shape}`] = checkFile(result.id, result, c, module.WP !== null);
+      fs.writeFileSync(path.join(project, `checks/${c.name}.${shape}.ts`), checks[`${c.name}.${shape}`]);
+    }
+  }
+  const tsc = strictestTypeCheck(project, ['checks', '.mion']);
+  return {base, project, typesDir, run, tsc, checks};
+}
+
+register('wire types: emitMode ts writes W_ / WP_ per JSON type', () => {
+  for (const c of CASES) {
+    describe(c.name, () => {
+      for (const shape of CALL_SHAPES) {
+        it(`${shape} call shape`, () => {
+          const {typesDir, run, tsc, checks} = build();
+          const result = run[c.name][shape];
+          const module = readWireModule(typesDir, result.id);
+          expect(module, `no wire module for ${c.name}`).toBeDefined();
+          // 1. The printed texts.
+          expect(module!.W).toBe(c.W);
+          expect(module!.WP).toBe(c.WP);
+          for (const [typeName, text] of Object.entries(c.refs ?? {})) {
+            expect(namedWireModule(typesDir, typeName)?.W, typeName).toBe(text);
+          }
+          // 2. + 4. Every real document fits W_ and WP_, every bad one fails W_ (an unused expect-error is an error).
+          expect(errorsIn(tsc, `checks/${c.name}.${shape}.ts`)).toEqual([]);
+          // 3. Each document decodes back to its sample, clone and mutate; a refused document never validates.
+          expect(result.roundTrip.every(Boolean), JSON.stringify(result)).toBe(true);
+          expect(result.refused.every(Boolean), JSON.stringify(result)).toBe(true);
+          // 5. No any anywhere, no unknown in WP_ or a check file, unknown in W_ only where the source wrote it.
+          const check = checks[`${c.name}.${shape}`];
+          expect(typedKeywords(check)).toEqual([]);
+          if (module!.WP !== null) expect(typedKeywords(`type X = ${module!.WP};`)).toEqual([]);
+          const exact = typedKeywords(`type X = ${module!.W};`);
+          expect(exact.filter((word) => word === 'any')).toEqual([]);
+          if (!c.untyped) expect(exact).toEqual([]);
+        });
+      }
+      it('both call shapes name one type id, so one wire module', () => {
+        const {run} = build();
+        expect(run[c.name].value.id).toBe(run[c.name].static.id);
+      });
+    });
+  }
+
+  it('the strict type check names no other file', () => {
+    const {tsc} = build();
+    expect(tsc.split('\n').filter((line) => line && !line.startsWith('checks/'))).toEqual([]);
+  });
+
+  it('a json override writes no wire module for its type or a type that names it', () => {
+    const {typesDir} = build();
+    const names = fs
+      .readdirSync(path.join(typesDir, 'w'))
+      .map((file) => readWireModule(typesDir, file.replace(/\.ts$/, ''))!.typeName);
+    expect(names).not.toContain('Money');
+    expect(names).not.toContain('Invoice');
+  });
+
+  it('wire modules feed no id or hash: the function modules equal an emitMode both build', () => {
+    const {base, typesDir} = build();
+    const bothDir = path.join(base, 'both', 'types');
+    const bothModules = (fs.readdirSync(bothDir, {recursive: true}) as string[]).filter((name) => name.endsWith('.js')).sort();
+    const typedModules = (fs.readdirSync(typesDir, {recursive: true}) as string[])
+      .filter((name) => name.endsWith('.ts'))
+      .map((name) => name.split(path.sep).join('/'))
+      .sort();
+    for (const name of typedModules) {
+      const text = fs.readFileSync(path.join(typesDir, name), 'utf8');
+      if (isTypeOnlyModule(name)) {
+        expect(typeModuleViolation(name, text)).toBeNull();
+        continue;
+      }
+      const twin = name.replace(/\.ts$/, '.js');
+      expect(bothModules).toContain(twin);
+      expect(stripParityViolation(name, text, fs.readFileSync(path.join(bothDir, twin), 'utf8'))).toBeNull();
+    }
+    expect(typedModules.filter((name) => !isTypeOnlyModule(name)).length).toBe(bothModules.length);
+    expect(typedModules.some((name) => name.startsWith('w/'))).toBe(true);
+  });
+
+  it('a type that is not data fails through its encoder error and writes no wire module, in both call shapes', () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-wire-not-data-'));
+    try {
+      const project = writeWireProject(base, [], {'job.ts': NOT_DATA_TS});
+      const typed = compileProject(project, 'ts', path.join(project, '.mion'), 'wire-types-not-data');
+      const output = typed.stdout + typed.stderr;
+      expect(typed.status).not.toBe(0);
+      // One error per call shape, the same one the both build raises.
+      expect(output).toContain('error json-prepare-clone-function-root (2)');
+      const wireDir = path.join(project, '.mion', 'types', 'w');
+      const names = fs.existsSync(wireDir)
+        ? fs
+            .readdirSync(wireDir)
+            .map((file) => readWireModule(path.join(project, '.mion', 'types'), file.replace(/\.ts$/, ''))!.typeName)
+        : [];
+      expect(names).not.toContain('Job');
+    } finally {
+      fs.rmSync(base, {recursive: true, force: true});
+    }
+  });
+});
