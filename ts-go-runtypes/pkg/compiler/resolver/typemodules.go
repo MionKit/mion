@@ -62,7 +62,7 @@ func ensureTypeModules(graph entrymodules.Graph, resolve func(id string) *reflec
 		var err error
 		if mionClass != nil && mionClass(node) {
 			text, err = mionClassText(printer, node)
-			formatImports = []string{"import type {" + node.ClassRef.Name + "} from '" + mionCoreModule + "';"}
+			formatImports = []string{"import type {" + mionClassName(printer, node) + "} from '" + mionCoreModule + "';"}
 		} else {
 			text, formatImports, err = printer.TypeModuleText(node)
 		}
@@ -132,12 +132,33 @@ func fixedFormText(printer *convert.DeclPrinter, node *reflection.RunType) (stri
 	return "[" + strings.Join(slots, ", ") + "]", nil
 }
 
-// mionClassText spells a mion class by name with its type arguments; trailing `any` arguments are its defaults.
+// anyRpcErrorName is core's catch-all, `RpcError<string, unknown>`: a static type module names it instead of spelling
+// an `unknown` its functions never read, since a static build drops that errorData.
+const anyRpcErrorName = "AnyRpcError"
+
+// mionClassName is the name a static type module imports for a mion class: AnyRpcError for the catch-all.
+func mionClassName(printer *convert.DeclPrinter, node *reflection.RunType) string {
+	if node.ClassRef.Name != "RpcError" || len(node.Arguments) != 2 {
+		return node.ClassRef.Name
+	}
+	errType, errData := printer.Resolve(node.Arguments[0]), printer.Resolve(node.Arguments[1])
+	if errType == nil || errType.Kind != reflection.KindString || errData == nil ||
+		(errData.Kind != reflection.KindUnknown && errData.Kind != reflection.KindAny) {
+		return node.ClassRef.Name
+	}
+	return anyRpcErrorName
+}
+
+// mionClassText spells a mion class by name with its type arguments; a trailing `undefined` is the errorData
+// default, so it is left out.
 func mionClassText(printer *convert.DeclPrinter, node *reflection.RunType) (string, error) {
+	if name := mionClassName(printer, node); name == anyRpcErrorName {
+		return name, nil
+	}
 	arguments := node.Arguments
 	for len(arguments) > 0 {
 		last := arguments[len(arguments)-1]
-		if resolved := printer.Resolve(last); resolved == nil || resolved.Kind != reflection.KindAny {
+		if resolved := printer.Resolve(last); resolved == nil || resolved.Kind != reflection.KindUndefined {
 			break
 		}
 		arguments = arguments[:len(arguments)-1]
