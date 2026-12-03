@@ -95,15 +95,9 @@ const SUBSYSTEMS = [
     prefixes: ['rpc-client-'],
   },
   {
-    key: 'chains',
-    label: 'Execution chains',
-    description: 'From a router whose execution chains the build cannot read from source, for the server-only chain file.',
-    prefixes: ['rpc-chain-'],
-  },
-  {
     key: 'static',
     label: 'Static builds',
-    description: 'Only raised when emitMode is static: a type is missing or loose for a native build.',
+    description: 'Only raised when emitMode is static: a type is missing or loose, or a router chain cannot be read, for a native build.',
     prefixes: ['static-'],
   },
   {

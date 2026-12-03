@@ -483,7 +483,7 @@ setup();
 mion.initRoutes({r: mion.route((ctx): number => 1)});
 `),
       },
-      'rpc-chain-global-middlewares-unproven'
+      'static-chain-global-middlewares-unproven'
     )
   );
 
@@ -503,7 +503,7 @@ mion.initRoutes({r: mion.route((ctx): number => 1)});
 `,
         },
       },
-      'rpc-chain-global-middlewares-unproven'
+      'static-chain-global-middlewares-unproven'
     )
   );
 
@@ -524,7 +524,7 @@ mion.initRoutes({r: mion.route((ctx): number => 1)});
 `,
         },
       },
-      'rpc-chain-global-middlewares-unproven'
+      'static-chain-global-middlewares-unproven'
     )
   );
 
@@ -552,7 +552,7 @@ import './routes.ts';
 `,
         },
       },
-      'rpc-chain-global-middlewares-unproven'
+      'static-chain-global-middlewares-unproven'
     )
   );
 
@@ -567,7 +567,7 @@ addStartMiddlewares(list);
 mion.initRoutes({r: mion.route((ctx): number => 1)});
 `),
       },
-      'rpc-chain-global-middlewares-unproven'
+      'static-chain-global-middlewares-unproven'
     )
   );
 
@@ -581,7 +581,7 @@ addStartMiddlewares({s: mion.rawMiddleware((ctx): void => {})}, first);
 mion.initRoutes({r: mion.route((ctx): number => 1)});
 `),
       },
-      'rpc-chain-global-middlewares-unproven'
+      'static-chain-global-middlewares-unproven'
     )
   );
 
@@ -594,7 +594,7 @@ const make = () => ({m: mion.middleware((ctx, a?: number): void => {}), r: mion.
 mion.initRoutes(make());
 `),
       },
-      'rpc-chain-order-unproven'
+      'static-chain-order-unproven'
     )
   );
 
@@ -608,7 +608,7 @@ const base = mion.middleware((ctx): void => {});
 mion.initRoutes({m: {...base, options: {...base.options, alwaysRun: always}}, r: mion.route((ctx): number => 1)});
 `),
       },
-      'rpc-chain-option-widened'
+      'static-chain-option-widened'
     )
   );
 
@@ -622,7 +622,7 @@ const options: RawMiddlewareOptions = {alwaysRun: true};
 mion.initRoutes({m: mion.rawMiddleware((ctx): void => {}, options), r: mion.route((ctx): number => 1)});
 `),
       },
-      'rpc-chain-option-widened'
+      'static-chain-option-widened'
     )
   );
 
@@ -638,7 +638,7 @@ function start<R extends Routes>(routes: R) {
 start({m: mion.middleware((ctx, a?: number): void => {}), r: mion.route((ctx): number => 1)});
 `),
       },
-      'rpc-chain-routes-unreadable'
+      'static-chain-routes-unreadable'
     )
   );
 });
@@ -648,7 +648,7 @@ describe('chain parity: routes the runtime refuses at start', () => {
     const {row, thrown} = await parity({name, files: routes(body)});
     expect(thrown).toBeInstanceOf(Error);
     expect(row.complete).toBe(false);
-    expect(row.unproven.map((entry) => entry.code)).toContain('rpc-chain-routes-unreadable');
+    expect(row.unproven.map((entry) => entry.code)).toContain('static-chain-routes-unreadable');
   };
 
   register('a numeric key', () =>

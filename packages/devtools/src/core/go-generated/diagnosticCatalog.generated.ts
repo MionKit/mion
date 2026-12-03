@@ -675,37 +675,6 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'marker',
     slots: ['max'],
   },
-  'rpc-chain-global-middlewares-unproven': {
-    headline:
-      '`{callee}` cannot be placed or read at build time ({reason}); write the list as an object literal, at the top of the module that calls `initRoutes` or of one it imports.',
-    level: 'warning',
-    family: 'mionroute',
-    slots: ['callee', 'reason'],
-    completeness: true,
-  },
-  'rpc-chain-option-widened': {
-    headline: 'Option `{option}` of `{member}` is not a literal, so the chain file cannot carry it.',
-    level: 'warning',
-    family: 'mionroute',
-    slots: ['option', 'member'],
-    completeness: true,
-  },
-  'rpc-chain-order-unproven': {
-    headline:
-      'Level `{level}` holds a middleware, but its key order cannot be read from source ({reason}); the chain file leaves its routes out.',
-    level: 'warning',
-    family: 'mionroute',
-    slots: ['level', 'reason'],
-    completeness: true,
-  },
-  'rpc-chain-routes-unreadable': {
-    headline:
-      'The routes of this `initRoutes` call cannot be read at build time ({reason}); the chain file leaves this router incomplete.',
-    level: 'warning',
-    family: 'mionroute',
-    slots: ['reason'],
-    completeness: true,
-  },
   'rpc-client-api-unreadable': {
     headline:
       'The API type at this dispatch site cannot be read as a mion PublicApi ({reason}); bundling needs `PublicApi<typeof routes>`.',
@@ -848,6 +817,37 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     level: 'runtimeError',
     family: 'mionroute',
     slots: ['handler'],
+  },
+  'static-chain-global-middlewares-unproven': {
+    headline:
+      '`{callee}` cannot be placed or read at build time ({reason}); write the list as an object literal, at the top of the module that calls `initRoutes` or of one it imports.',
+    level: 'warning',
+    family: 'static',
+    slots: ['callee', 'reason'],
+    completeness: true,
+  },
+  'static-chain-option-widened': {
+    headline: 'Option `{option}` of `{member}` is not a literal, so the chain file cannot carry it.',
+    level: 'warning',
+    family: 'static',
+    slots: ['option', 'member'],
+    completeness: true,
+  },
+  'static-chain-order-unproven': {
+    headline:
+      'Level `{level}` holds a middleware, but its key order cannot be read from source ({reason}); the chain file leaves its routes out.',
+    level: 'warning',
+    family: 'static',
+    slots: ['level', 'reason'],
+    completeness: true,
+  },
+  'static-chain-routes-unreadable': {
+    headline:
+      'The routes of this `initRoutes` call cannot be read at build time ({reason}); the chain file leaves this router incomplete.',
+    level: 'warning',
+    family: 'static',
+    slots: ['reason'],
+    completeness: true,
   },
   'static-data-class-instance': {
     headline: '`{path}` is the class `{name}`: type it as an interface or object type for a static build.',

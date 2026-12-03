@@ -235,8 +235,8 @@ internal members, the not-found chains, and member order read from source. A par
 fuzz lane compare it with the chain the running router builds.
 
 **Decision:** the build writes a server-only `<genDir>/api/chain.json` with every member and every route's
-ordered chain. Facts come from types, order from source. What cannot be proven is reported as a warning in every
-build, and marked `complete: false`, which a static build turns into an error. The file also records where a
+ordered chain. Facts come from types, order from source. What cannot be proven is marked `complete: false` in every
+build and reported as a `static-chain-*` warning in a static build only, which turns it into an error. The file also records where a
 raw, context or shared data type is loose (`loose`, `sharedLoose`), which only a static build refuses.
 
 **Raw middlewares** (DECIDED by the user). `mion.rawMiddleware` does not change, in any build: same helper, same

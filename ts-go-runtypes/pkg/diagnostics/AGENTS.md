@@ -68,5 +68,5 @@ Read before adding a diagnostic code or picking its Level.
 - `Completeness` is deliberately NOT a level.
   - An unfinished-content code is a warning, and a gate that fails on unfinished content promotes this bit.
   - A gate keying on the level instead silently stops working.
-- A loose raw or context type (`any` / `unknown`) in a router gets no `rpc-chain-*` code: it only fills the
+- A loose raw or context type (`any` / `unknown`) in a router gets no `static-chain-*` code: it only fills the
   `loose` lists of `api/chain.json`. The static router build owns its error, so a type is never reported twice.

@@ -1,13 +1,13 @@
 ---
 type: fix
 spec: guidelines
-status: blocked
+status: done
 created: 2026-12-03
 ---
 
 # Chain warnings: static group, static builds only
 
-**Needs first:** the static, strongly typed function emit work (it adds the static group), merged.
+**Needed first:** the static, strongly typed function emit work (it adds the static group), merged before this landed.
 
 ## Intent
 
@@ -47,3 +47,17 @@ this change touched, review its report against the code, and commit it as its ow
 - `pnpm test`, `pnpm run lint` green.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Plan: as built (approved 2026-12-03)
+
+- Names: `static-chain-routes-unreadable`, `static-chain-order-unproven`, `static-chain-global-middlewares-unproven`,
+  `static-chain-option-widened`. Go constants `CodeStaticChain*`, family `FamilyStatic`. Level stays
+  `LevelWarning` + `Completeness`: the future static router gate keys on that bit.
+- `buildChainFile` (`chaingen.go`) drops the diagnostics unless the emit mode is static. `chain.json` is the same in
+  every build: `complete: false` and `unproven[].code` (new names) still written.
+- The `rpc-chain` area and the catalog script's "Execution chains" section are gone (no code left in them); the
+  static section's description now names chains too. Catalogs and `testdata/slots.json` regenerated.
+- Tests: `TestChainGen_OnlyAStaticBuildReportsTheCodes` builds one unreadable router in the default and the static
+  emit mode: only static reports the four codes, both write the same `chain.json`. The other chain tests build static.
+- Renamed in the parity suite, `diagnostics/AGENTS.md`, the middleware page, `scriptc-04` spec and the native
+  compile plan. Breaking for anyone matching the old names.

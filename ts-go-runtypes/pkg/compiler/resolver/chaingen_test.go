@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -40,18 +41,24 @@ func chainSources(server string) map[string]string {
 	return map[string]string{"router.d.ts": testfixtures.RouterChainDTS, "server.ts": server}
 }
 
-// generateChain runs a server build and returns chain.json (nil when absent) plus the rpc-chain-* diagnostics.
+// generateChain runs a static server build and returns chain.json (nil when absent) plus the static-chain-* diagnostics.
 func generateChain(t *testing.T, sources map[string]string) (*resolver.ChainFile, []diagnostics.Diagnostic) {
 	t.Helper()
+	return generateChainIn(t, sources, constants.EmitStatic)
+}
+
+// generateChainIn is generateChain in the given emit mode, empty for the default.
+func generateChainIn(t *testing.T, sources map[string]string, mode constants.EmitMode) (*resolver.ChainFile, []diagnostics.Diagnostic) {
+	t.Helper()
 	genDir := t.TempDir()
-	r := setupApi(t, sources, genDir, "")
+	r := setupChain(t, sources, genDir, mode)
 	gen := r.Dispatch(protocol.Request{Op: protocol.OpGenerate})
 	if gen.Error != "" {
 		t.Fatalf("generate: %s", gen.Error)
 	}
 	var diags []diagnostics.Diagnostic
 	for _, diag := range gen.Diagnostics {
-		if strings.HasPrefix(diag.Code, "rpc-chain-") {
+		if strings.HasPrefix(diag.Code, "static-chain-") {
 			diags = append(diags, diag)
 		}
 	}
@@ -67,6 +74,55 @@ func generateChain(t *testing.T, sources map[string]string) (*resolver.ChainFile
 		t.Fatalf("chain.json: %v\n%s", err, text)
 	}
 	return file, diags
+}
+
+// setupChain is setupApi in the given emit mode.
+func setupChain(t *testing.T, sources map[string]string, genDir string, mode constants.EmitMode) *resolver.Session {
+	t.Helper()
+	return setupInlineWith(t, sources, func(programOpts *program.Options, resolverOpts *resolver.Options) {
+		programOpts.SingleThreaded = true
+		resolverOpts.SingleThreaded = true
+		resolverOpts.GenDir = genDir
+		resolverOpts.TransformRelative = true
+		resolverOpts.EmitMode = mode
+	})
+}
+
+// unreadableChainServer raises each static-chain-* code once.
+const unreadableChainServer = chainHead + `declare const always: boolean;
+declare const first: boolean;
+declare function make(): {m: {type: 2; handler: (ctx: CallContext<{a: 1}>) => void}};
+declare const loose: any;
+addStartMiddlewares({s: {type: 4 as const, handler: (ctx: CallContext<{a: 1}>): void => {}}}, first);
+mion.initRoutes({g: make(), m: {type: 2 as const, handler: (ctx: CallContext<{a: 1}>): void => {}, options: {alwaysRun: always}}});
+mion.initRoutes(loose);
+`
+
+var staticChainCodes = []string{diagnostics.CodeStaticChainRoutesUnreadable, diagnostics.CodeStaticChainOrderUnproven, diagnostics.CodeStaticChainGlobalMiddlewaresUnproven, diagnostics.CodeStaticChainOptionWidened}
+
+// Only a static build reports the static-chain-* codes; every build writes the same chain.json.
+func TestChainGen_OnlyAStaticBuildReportsTheCodes(t *testing.T) {
+	var chains []string
+	for _, mode := range []constants.EmitMode{"", constants.EmitStatic} {
+		file, diags := generateChainIn(t, chainSources(unreadableChainServer), mode)
+		raised := map[string]bool{}
+		for _, diag := range diags {
+			raised[diag.Code] = true
+		}
+		for _, code := range staticChainCodes {
+			if raised[code] != (mode == constants.EmitStatic) {
+				t.Errorf("emit mode %q: %s reported %v", mode, code, raised[code])
+			}
+		}
+		if file == nil || len(file.Routers) != 2 || file.Routers[0].Complete || file.Routers[1].Complete {
+			t.Fatalf("emit mode %q: both routers must be written incomplete: %+v", mode, file)
+		}
+		text, _ := json.Marshal(file)
+		chains = append(chains, string(text))
+	}
+	if chains[0] != chains[1] {
+		t.Errorf("chain.json differs by emit mode:\n%s\n%s", chains[0], chains[1])
+	}
 }
 
 func TestChainGen_WritesEveryMemberAndOrderedChain(t *testing.T) {
@@ -98,7 +154,7 @@ func TestChainGen_WritesEveryMemberAndOrderedChain(t *testing.T) {
 	}
 }
 
-// chainRouter builds one server and returns its only router plus the rpc-chain-* codes raised.
+// chainRouter builds one server and returns its only router plus the static-chain-* codes raised.
 func chainRouter(t *testing.T, server string) (resolver.ChainRouter, []string) {
 	t.Helper()
 	file, diags := generateChain(t, chainSources(server))
@@ -170,7 +226,7 @@ type Lazy = {type: 2; handler: (ctx: CallContext<{a: 1}>) => Promise<RpcError<'b
 declare const either: Sync | Lazy;
 mion.initRoutes({either, r: {type: 1 as const, handler: (ctx: CallContext<{a: 1}>): number => 1}});
 `)
-	if _, kept := router.Routes["r"]; kept || router.Complete || !slices.Contains(codes, diagnostics.CodeChainRoutesUnreadable) {
+	if _, kept := router.Routes["r"]; kept || router.Complete || !slices.Contains(codes, diagnostics.CodeStaticChainRoutesUnreadable) {
 		t.Fatalf("a union member must leave the router unreadable: %v %+v", codes, router)
 	}
 	if !strings.Contains(router.Unproven[0].Reason, "one of several handlers") {
@@ -183,7 +239,7 @@ func TestChainGen_UnprovenGlobalsLeaveEveryChainOut(t *testing.T) {
 addStartMiddlewares({s: {type: 4 as const, handler: (ctx: CallContext<{a: 1}>): void => {}}}, first);
 mion.initRoutes({r: {type: 1 as const, handler: (ctx: CallContext<{a: 1}>): number => 1}});
 `)
-	if !slices.Contains(codes, diagnostics.CodeChainGlobalMiddlewaresUnproven) || router.Complete {
+	if !slices.Contains(codes, diagnostics.CodeStaticChainGlobalMiddlewaresUnproven) || router.Complete {
 		t.Fatalf("codes %v", codes)
 	}
 	if len(router.Start) != 0 || len(router.End) != 0 || len(router.NotFound) != 0 || len(router.Routes) != 0 {
@@ -198,7 +254,7 @@ func TestChainGen_UnprovenOrderLeavesTheLevelsRoutesOut(t *testing.T) {
 	router, codes := chainRouter(t, chainHead+`declare function make(): {m: {type: 2; handler: (ctx: CallContext<{a: 1}>) => void}};
 mion.initRoutes({g: make(), r: {type: 1 as const, handler: (ctx: CallContext<{a: 1}>): number => 1}});
 `)
-	if !slices.Contains(codes, diagnostics.CodeChainOrderUnproven) || router.Complete {
+	if !slices.Contains(codes, diagnostics.CodeStaticChainOrderUnproven) || router.Complete {
 		t.Fatalf("codes %v", codes)
 	}
 	if _, kept := router.Routes["r"]; !kept {
@@ -213,7 +269,7 @@ mion.initRoutes({
   r: {type: 1 as const, handler: (ctx: CallContext<{a: 1}>): number => 1},
 });
 `)
-	if !slices.Contains(codes, diagnostics.CodeChainOptionWidened) || router.Complete {
+	if !slices.Contains(codes, diagnostics.CodeStaticChainOptionWidened) || router.Complete {
 		t.Fatalf("codes %v", codes)
 	}
 	if _, kept := router.Routes["r"]; kept {
@@ -254,20 +310,13 @@ export const valueId = getRunTypeId(params);
 	}
 }
 
-// Each rpc-chain-* code comes from the whole-program generate pass only, never from a per-file transform.
+// Each static-chain-* code comes from the whole-program generate pass only, never from a per-file transform.
 func TestChainGen_CodesAreRaisedByGenerateOnly(t *testing.T) {
-	server := chainHead + `declare const always: boolean;
-declare const first: boolean;
-declare function make(): {m: {type: 2; handler: (ctx: CallContext<{a: 1}>) => void}};
-declare const loose: any;
-addStartMiddlewares({s: {type: 4 as const, handler: (ctx: CallContext<{a: 1}>): void => {}}}, first);
-mion.initRoutes({g: make(), m: {type: 2 as const, handler: (ctx: CallContext<{a: 1}>): void => {}, options: {alwaysRun: always}}});
-mion.initRoutes(loose);
-`
-	r := setupApi(t, chainSources(server), t.TempDir(), "")
+	server := unreadableChainServer
+	r := setupChain(t, chainSources(server), t.TempDir(), constants.EmitStatic)
 	tr := r.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: []string{"server.ts"}})
 	for _, diag := range tr.Diagnostics {
-		if strings.HasPrefix(diag.Code, "rpc-chain-") {
+		if strings.HasPrefix(diag.Code, "static-chain-") {
 			t.Errorf("transform raised %s", diag.Code)
 		}
 	}
@@ -276,7 +325,7 @@ mion.initRoutes(loose);
 	for _, diag := range gen.Diagnostics {
 		raised[diag.Code] = true
 	}
-	for _, code := range []string{diagnostics.CodeChainRoutesUnreadable, diagnostics.CodeChainOrderUnproven, diagnostics.CodeChainGlobalMiddlewaresUnproven, diagnostics.CodeChainOptionWidened} {
+	for _, code := range staticChainCodes {
 		if !raised[code] {
 			t.Errorf("generate did not raise %s", code)
 		}
@@ -325,7 +374,7 @@ func TestChainGen_APackageReadOnlyAsTypesThatImportsTheRouterLeavesTheListsUnpro
 			})
 			router := file.Routers[0]
 			flagged := slices.ContainsFunc(diags, func(diag diagnostics.Diagnostic) bool {
-				return diag.Code == diagnostics.CodeChainGlobalMiddlewaresUnproven && slices.Contains(diag.Args, "./plugin")
+				return diag.Code == diagnostics.CodeStaticChainGlobalMiddlewaresUnproven && slices.Contains(diag.Args, "./plugin")
 			})
 			if flagged != tc.unproven || router.Complete == tc.unproven {
 				t.Errorf("flagged %v complete %v, want unproven %v: %+v", flagged, router.Complete, tc.unproven, diags)

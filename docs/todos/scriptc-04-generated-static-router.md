@@ -1006,7 +1006,7 @@ Refused by this work:
 
 | Case | How |
 | --- | --- |
-| Chain not proven (`complete: false`) | `static-rpc-chain-incomplete`, listing the chain codes already reported. This is the gate the chain work left open |
+| Chain not proven (`complete: false`) | `static-rpc-chain-incomplete`, listing the `static-chain-*` codes already reported. This is the gate the chain work left open |
 | A raw request, raw response, context or shared data type that is loose (`loose`, `sharedLoose` of the chain data): a raw `request` or `response` parameter with no annotation, or typed `any` / `unknown`. Or a raw request or response type that is not a class extending `RawHandle`. This is the ONE rule a static build adds for raw middlewares; a handler that declares only `ctx`, or `ctx` and `request`, is fine | `static-rpc-loose-type`, naming the member, the slot and the type as written |
 | `createMionRouter.withTypes` anywhere in the program | `static-rpc-with-types-unsupported`. Fix text: "write the types on the handlers: `ctx: CallContext<MyShared>`". Without this code a native user would only see scriptc's `error SC0001: Property 'withTypes' does not exist on type '() => Router'.`, which names no fix, and a static build run by Node would accept the call |
 | A call of `getRouteExecutable`, `getMiddlewareExecutable` or `getAnyExecutable` | `static-rpc-api-unsupported`, naming the function and the call site. A static process has no member registry, so each would answer `undefined` |
@@ -1116,7 +1116,7 @@ from no type graph and emit no function.
 
 | Code | When | Args |
 | --- | --- | --- |
-| `static-rpc-chain-incomplete` | the chain data says `complete: false` | the unproven codes |
+| `static-rpc-chain-incomplete` | the chain data says `complete: false` | the unproven `static-chain-*` codes |
 | `static-rpc-loose-type` | a member's `loose` list is not empty, the router's `sharedLoose` is true, or a raw request or response type is not a class extending `RawHandle` | member id or `router`, slot, the type as written |
 | `static-rpc-routes-not-named` | the `initRoutes` argument, or a needed global middleware list, is not a module-scope identifier in the `initRoutes` module | what, reason |
 | `static-rpc-many-routers` | more than one `initRoutes` call in the program | the files |
