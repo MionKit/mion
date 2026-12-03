@@ -64,6 +64,9 @@ func (PrepareForJsonCloneEmitter) Finalize(raw string) (string, bool) {
 // Composition rule: an empty child Code means the parent uses the input accessor (`v.<name>`,
 // `v[i]`, `_e`) directly — that expression IS the clone, since no transform is needed.
 func (PrepareForJsonCloneEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+	if rt != nil && ctx.IsStatic() {
+		return emitStaticPrepare(rt, ctx)
+	}
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
 	}

@@ -77,9 +77,13 @@ func elapsedMs(start time.Time) float64 {
 // BASENAME, plus the package's pure-fn artifact. Nil homes plans the runtype rows' modules from dump itself.
 func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowHomes, rtOpts typefunctions.RenderOpts, pureFnGraph entrymodules.Graph, metrics *protocol.Metrics) (map[string]string, map[string]string, error) {
 	var graph entrymodules.Graph
-	if sess.opts.ModuleMode == constants.ModuleModeAllModules {
+	switch {
+	case sess.opts.EmitMode.EmitsStatic():
+		// A static build reads no reflection data: its functions are the whole runtime.
+		graph = entrymodules.Graph{}
+	case sess.opts.ModuleMode == constants.ModuleModeAllModules:
 		graph = runtype.CollectEntriesPerNode(dump, sess.opts.JSONMaxBytes)
-	} else {
+	default:
 		graph = runtype.CollectEntries(dump, sess.opts.JSONMaxBytes, sess.reflectionModuleFor, homes)
 	}
 
