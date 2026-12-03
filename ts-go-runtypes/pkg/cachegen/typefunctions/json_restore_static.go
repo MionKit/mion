@@ -66,70 +66,61 @@ func emitStaticClassRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 	return RTCode{Code: "", Type: CodeNS}
 }
 
-// staticMionParams are, per mion class, its constructor's params type and the wire members it reads; the
-// first member of each list is required.
-var staticMionParams = map[string]struct {
-	paramsType string
-	members    []string
-}{
-	"TypedError":    {"TypedErrorParams", []string{"type"}},
-	"RpcError":      {"RpcErrorWithPublic", []string{"type", "publicMessage", "id", "statusCode", "errorData"}},
-	"FatalError":    {"RpcErrorWithPublic", []string{"type", "publicMessage", "id", "statusCode", "errorData"}},
-	"HeadersSubset": {"", []string{"headers"}},
-}
-
-// emitStaticMionClassRestore builds a mion class with its constructor, from a typed params object filled with
-// the restored wire members, as the class serializer mion registers for it does.
+// emitStaticMionClassRestore builds a mion class with its constructor, as the class serializer mion registers for it
+// does: an error from a typed params object filled with its restored wire members, HeadersSubset from its headers.
 func emitStaticMionClassRestore(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
-	params, ok := staticMionParams[rt.ClassRef.Name]
-	if !ok {
+	guard := "if (" + unknownKeysObjectGuard(a) + takeStaticNarrow(a, ctx) + ") {"
+	members, isError := mionClassMembers(rt, ctx)
+	if !isError {
+		for _, ref := range objectMembers(rt) {
+			if member := ctx.ResolveRef(ref); member != nil && member.Name == "headers" && member.Child != nil {
+				value, ok := staticChild(member.Child, a+".headers", ctx)
+				if !ok {
+					return RTCode{Code: "", Type: CodeNS}
+				}
+				return RTCode{Code: guard + "return new " + rt.ClassRef.Name + "(" + value + ");} return " + a + " as never", Type: CodeRB}
+			}
+		}
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	slots := map[string]compactDeclaredSlot{}
-	for _, slot := range collectCompactDeclaredSlots(rt, ctx) {
-		slots[slot.name] = slot
+	paramsType := "RpcErrorWithPublic"
+	if rt.ClassRef.Name == "TypedError" {
+		paramsType = "TypedErrorParams"
 	}
-	values := map[string]string{}
-	for _, name := range params.members {
-		slot, found := slots[name]
-		if !found {
-			return RTCode{Code: "", Type: CodeNS}
+	var typeArgs []string
+	for index, argument := range rt.Arguments {
+		if index == 1 && untypedErrorData(rt, ctx) {
+			break
 		}
-		value, ok := staticChild(slot.childRef, a+"."+name, ctx)
-		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
-		}
-		values[name] = value
-	}
-	var body strings.Builder
-	body.WriteString("if (" + unknownKeysObjectGuard(a) + takeStaticNarrow(a, ctx) + ") {")
-	if params.paramsType == "" {
-		// HeadersSubset: the constructor takes the one member.
-		body.WriteString("return new " + rt.ClassRef.Name + "(" + values[params.members[0]] + ");}")
-		return RTCode{Code: body.String() + " return " + a + " as never", Type: CodeRB}
-	}
-	typeArgs := []string{ctx.StaticTypeText(ctx.ResolveRef(slots["type"].childRef))}
-	if slot, found := slots["errorData"]; found {
-		typeArgs = append(typeArgs, ctx.StaticTypeText(ctx.ResolveRef(slot.childRef)))
+		typeArgs = append(typeArgs, ctx.StaticTypeText(ctx.ResolveRef(argument)))
 	}
 	pVar := ctx.NextLocalVar("p")
-	required := []string{"type: " + values["type"]}
-	if len(params.members) > 1 {
-		required = append(required, params.members[1]+": "+values[params.members[1]])
+	var required, optional []string
+	for _, member := range members {
+		if member.Name == mionErrorBrand {
+			// The constructor sets the brand itself.
+			continue
+		}
+		accessor := a + "." + member.Name
+		value := accessor
+		if member.Child != mionUntypedData {
+			var ok bool
+			if value, ok = staticChild(member.Child, accessor, ctx); !ok {
+				return RTCode{Code: "", Type: CodeNS}
+			}
+		}
+		if !member.Optional {
+			required = append(required, member.Name+": "+value)
+			continue
+		}
+		optional = append(optional, "if ("+accessor+" !== undefined) {"+pVar+"."+member.Name+" = "+value+";}")
 	}
-	body.WriteString("const " + pVar + ": " + params.paramsType + "<" + strings.Join(typeArgs[:min(len(typeArgs), staticParamsArity(params.paramsType))], ", ") + "> = {" + strings.Join(required, ", ") + "};")
-	for _, name := range params.members[min(2, len(params.members)):] {
-		body.WriteString("if (" + a + "." + name + " !== undefined) {" + pVar + "." + name + " = " + values[name] + ";}")
+	text := paramsType
+	if len(typeArgs) > 0 {
+		text += "<" + strings.Join(typeArgs, ", ") + ">"
 	}
-	body.WriteString("return new " + rt.ClassRef.Name + "(" + pVar + ");}")
-	return RTCode{Code: body.String() + " return " + a + " as never", Type: CodeRB}
-}
-
-func staticParamsArity(paramsType string) int {
-	if paramsType == "TypedErrorParams" {
-		return 1
-	}
-	return 2
+	return RTCode{Code: guard + "const " + pVar + ": " + text + " = {" + strings.Join(required, ", ") + "};" + strings.Join(optional, "") +
+		"return new " + rt.ClassRef.Name + "(" + pVar + ");} return " + a + " as never", Type: CodeRB}
 }
 
 // staticNarrowedChild is staticChild for a union member whose arm test is narrow: the member's own guard repeats it.
@@ -397,6 +388,8 @@ func staticWireClass(resolved *reflection.RunType) string {
 			return "string"
 		case reflection.SubKindMap, reflection.SubKindSet:
 			return "array"
+		case reflection.SubKindNone:
+			return "object"
 		}
 	}
 	return ""
@@ -421,6 +414,26 @@ func staticWireTest(resolved *reflection.RunType, x string) string {
 		}
 	}
 	return ""
+}
+
+// staticSplitEnvelopes reports members whose only shared JSON class is object: their parse form is one tuple per
+// index (WirePrinter.splitEnvelopes), so the index alone narrows each payload.
+func staticSplitEnvelopes(members []*reflection.RunType) bool {
+	seen := map[string]bool{}
+	for _, member := range members {
+		class := staticWireClass(member)
+		switch class {
+		case "":
+			return false
+		case "literal", "object":
+			continue
+		}
+		if seen[class] {
+			return false
+		}
+		seen[class] = true
+	}
+	return true
 }
 
 // staticArmsDistinct reports whether every member's test picks it alone: one array and one object member at most.
@@ -470,7 +483,7 @@ func emitStaticEnvelopedRestore(ctx *EmitContext, a string, layout FlatLayout) R
 	if len(layout.ObjectMembers) == 1 {
 		members = append(members, layout.ObjectMembers[0].Resolved)
 	}
-	if !staticArmsDistinct(members) {
+	if !staticArmsDistinct(members) && !staticSplitEnvelopes(members) {
 		ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
 		return RTCode{Code: "", Type: CodeNS}
 	}

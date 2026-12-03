@@ -52,8 +52,7 @@ func emitStaticClassPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 		return emitStaticIterablePrepare(rt, ctx, a)
 	case reflection.SubKindNone:
 		if ctx.StaticMionClass(rt) {
-			// A mion class travels by its data members: the wire object copies them.
-			return emitStaticObjectPrepare(rt, ctx, a)
+			return emitStaticMionClassPrepare(rt, ctx, a)
 		}
 		ctx.EmitDiagnostic(diagnostics.CodeDataStaticClassInstance, staticPath(a), rt.TypeName)
 	}
@@ -345,6 +344,23 @@ func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 	if layout.atomicOnlyJsonIdentity() {
 		return RTCode{Code: a, Type: CodeE}
 	}
+	// A mion class arm is tested with `instanceof` before the object arms, so an error is never taken for data;
+	// past its test TypeScript narrows it away.
+	var classTests, classValues []string
+	objects := layout.ObjectMembers[:0:0]
+	for _, member := range layout.ObjectMembers {
+		if !ctx.StaticMionClass(member.Resolved) {
+			objects = append(objects, member)
+			continue
+		}
+		value, ok := staticChild(member.Ref, a, ctx)
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		classTests = append(classTests, a+" instanceof "+member.Resolved.ClassRef.Name)
+		classValues = append(classValues, value)
+	}
+	layout.ObjectMembers = objects
 	members := make([]*reflection.RunType, 0, len(layout.AtomicMembers)+len(layout.ObjectMembers))
 	for _, member := range layout.AtomicMembers {
 		members = append(members, member.Resolved)
@@ -352,7 +368,8 @@ func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 	for _, member := range layout.ObjectMembers {
 		members = append(members, member.Resolved)
 	}
-	if !staticArmsDistinct(members[:len(layout.AtomicMembers)+min(1, len(layout.ObjectMembers))]) || (layout.AtomicNeedsTuple && len(layout.ObjectMembers) > 1) {
+	tested := members[:len(layout.AtomicMembers)+min(1, len(layout.ObjectMembers))]
+	if (!staticArmsDistinct(tested) && !staticSplitEnvelopes(tested)) || (layout.AtomicNeedsTuple && len(layout.ObjectMembers) > 1) {
 		ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
 		return RTCode{Code: "", Type: CodeNS}
 	}
@@ -362,8 +379,19 @@ func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	var clauses []string
+	for index, test := range classTests {
+		if !layout.AtomicNeedsTuple {
+			clauses = append(clauses, "if ("+test+") return "+classValues[index]+";")
+			continue
+		}
+		out := ctx.NextLocalVar("u")
+		clauses = append(clauses, "if ("+test+") {const "+out+": "+wire+" = [-1, "+classValues[index]+"]; return "+out+";}")
+	}
 	clause := func(index string, ref, resolved *reflection.RunType, narrow string) bool {
 		test := staticDataTest(resolved, a, classes)
+		if test == "" && ctx.StaticMionClass(resolved) {
+			test = a + " instanceof " + resolved.ClassRef.Name
+		}
 		if test == "" {
 			return false
 		}
@@ -389,8 +417,22 @@ func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 			return RTCode{Code: "", Type: CodeNS}
 		}
 	}
+	// An object arm is narrowed past every mion class arm, whose test may have failed on its check, not its class.
+	notClasses := make([]string, 0, len(classTests))
+	for _, test := range classTests {
+		notClasses = append(notClasses, "!("+test+")")
+	}
+	for _, member := range layout.AtomicMembers {
+		if ctx.StaticMionClass(member.Resolved) {
+			notClasses = append(notClasses, "!("+a+" instanceof "+member.Resolved.ClassRef.Name+")")
+		}
+	}
 	for index, member := range layout.ObjectMembers {
 		narrow, ok := staticObjectMemberTest(layout, index, a, ctx)
+		if ok && len(notClasses) > 0 {
+			narrow = strings.Join(append(append([]string(nil), notClasses...), narrow), " && ")
+			narrow = strings.TrimSuffix(narrow, " && ")
+		}
 		if !ok || !clause("-1", member.Ref, member.Resolved, narrow) {
 			ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
 			return RTCode{Code: "", Type: CodeNS}

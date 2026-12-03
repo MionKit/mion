@@ -3,6 +3,7 @@ package typefunctions
 import (
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
@@ -81,6 +82,19 @@ func holdsDeclaredKeys(root *reflection.RunType, refTable map[string]*reflection
 		return reflection.WalkContinue
 	})
 	return found
+}
+
+// staticRefusalFinding is the first static refusal a static walker reported, the reason its function cannot be built.
+func staticRefusalFinding(walker *Walker) (diskcache.CachedDiagnostic, bool) {
+	if !walker.Static {
+		return diskcache.CachedDiagnostic{}, false
+	}
+	for _, finding := range walker.findings {
+		if strings.Contains(finding.Code, "-static-") {
+			return finding, true
+		}
+	}
+	return diskcache.CachedDiagnostic{}, false
 }
 
 // renderStaticThrowEntry is an always-throw entry as a static function: it keeps the family's params and returns never.

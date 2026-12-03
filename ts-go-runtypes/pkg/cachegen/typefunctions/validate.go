@@ -696,7 +696,19 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 	checkMemberKeys := ctx.ChecksUnionMemberKeys() && unionChecksMemberKeys(children, ctx)
 	var simpleChecks []string
 	var objectChecks []string
-	for _, child := range children {
+	var narrows map[int]string
+	if ctx.IsStatic() {
+		arms := make([]*reflection.RunType, len(children))
+		for index, child := range children {
+			arms[index] = ctx.ResolveRef(child)
+		}
+		var ok bool
+		if narrows, ok = staticObjectArmNarrows(arms, v, ctx); !ok {
+			ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(v))
+			return RTCode{Code: "", Type: CodeNS}
+		}
+	}
+	for index, child := range children {
 		resolved := ctx.ResolveRef(child)
 		if resolved == nil {
 			continue
@@ -719,6 +731,9 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 			if assertion := unionMemberKeyAssertion(resolved, ctx); assertion != "" {
 				childCode = "(" + childCode + " && " + assertion + ")"
 			}
+		}
+		if narrow := narrows[index]; narrow != "" {
+			childCode = "(" + narrow + " && " + childCode + ")"
 		}
 		if isObjectLikeKind(resolved.Kind) {
 			objectChecks = append(objectChecks, childCode)

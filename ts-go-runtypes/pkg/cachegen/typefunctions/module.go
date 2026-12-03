@@ -508,7 +508,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		walker.TypeText = opts.TypeText
 		walker.MionClass = opts.MionClass
 		if opts.TypeModuleWorthy != nil {
-			walker.wirePrinter = NewWirePrinter(refTable, opts.Facts, opts.TypeModuleWorthy).Static()
+			walker.wirePrinter = NewWirePrinter(refTable, opts.Facts, opts.TypeModuleWorthy).Static(opts.MionClass)
 		}
 	}
 	walker.FamilyTag = settings.Tag
@@ -567,7 +567,12 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		if removeUnknownKeys, ok := emitter.(RemoveUnknownKeysEmitter); ok && diagCode != diagnostics.CodeUnsupportedLeafNoCode {
 			kindLabel = removeUnknownKeys.DiagLabelForLeaf(diagLeaf)
 		}
-		walker.EmitDiagnostic(diagCode, kindLabel)
+		if finding, found := staticRefusalFinding(walker); found {
+			// A static rule already named the cause: the stub throws with it, and no internal error is added.
+			diagCode, kindLabel = finding.Code, strings.Join(finding.Args, " ")
+		} else {
+			walker.EmitDiagnostic(diagCode, kindLabel)
+		}
 		// Never disk-cached: the message names this build's call site, which a warm hit would freeze.
 		provenance := walker.throwProvenance()
 		// Only the first site is named, and the slice is the walker's own.
