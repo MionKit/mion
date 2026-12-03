@@ -32,18 +32,16 @@ declare module '@mionjs/router' {
     readonly types?: Types;
     onDemand: OnDemand;
   }
-  export type ChainApi<Type> = {
-    [Property in keyof Type]
-    : Type[Property] extends {type: 1; handler: infer H extends Handler; options?: infer RO}
-    ? ChainMember<1, H, RouteOpts<RO>, {params: Params<H>; return: Awaited<ReturnType<H>>; headers: never; isAsync: HandlerIsAsync<H>}, OnDemandOf<Type[Property]>>
-    : Type[Property] extends {type: 3; handler: infer H extends Handler; options?: infer RO}
-    ? ChainMember<3, H, MiddlewareOpts<RO>, {params: HeaderParams<H>; return: Awaited<ReturnType<H>>; headers: Headers<H>; isAsync: HandlerIsAsync<H>}, OnDemandOf<Type[Property]>>
-    : Type[Property] extends {type: 2; handler: infer H extends Handler; options?: infer RO}
-    ? ChainMember<2, H, MiddlewareOpts<RO>, {params: Params<H>; return: Awaited<ReturnType<H>>; headers: never; isAsync: HandlerIsAsync<H>}, OnDemandOf<Type[Property]>>
-    : Type[Property] extends {type: 4; handler: infer H extends Handler; options?: infer RO}
-    ? ChainMember<4, H, {alwaysRun: AlwaysRunOf<RO>}, {params: []; return: ReturnType<H>; headers: never; isAsync: HandlerIsAsync<H>}, OnDemandOf<Type[Property]>>
-    : ChainApi<Type[Property]>;
-  };
+  export type ChainApi<Type> = {[Property in keyof Type]: ChainEntry<Type[Property]>};
+  type ChainEntry<Entry> = Entry extends {type: 1; handler: infer H extends Handler; options?: infer RO}
+    ? ChainMember<1, H, RouteOpts<RO>, {params: Params<H>; return: Awaited<ReturnType<H>>; headers: never; isAsync: HandlerIsAsync<H>}, OnDemandOf<Entry>>
+    : Entry extends {type: 3; handler: infer H extends Handler; options?: infer RO}
+    ? ChainMember<3, H, MiddlewareOpts<RO>, {params: HeaderParams<H>; return: Awaited<ReturnType<H>>; headers: Headers<H>; isAsync: HandlerIsAsync<H>}, OnDemandOf<Entry>>
+    : Entry extends {type: 2; handler: infer H extends Handler; options?: infer RO}
+    ? ChainMember<2, H, MiddlewareOpts<RO>, {params: Params<H>; return: Awaited<ReturnType<H>>; headers: never; isAsync: HandlerIsAsync<H>}, OnDemandOf<Entry>>
+    : Entry extends {type: 4; handler: infer H extends Handler; options?: infer RO}
+    ? ChainMember<4, H, {alwaysRun: AlwaysRunOf<RO>}, {params: []; return: ReturnType<H>; headers: never; isAsync: HandlerIsAsync<H>}, OnDemandOf<Entry>>
+    : ChainApi<Entry>;
   export interface ChainTypes<R, O, T> {
     readonly routes?: ChainApi<R>;
     readonly router?: O;
@@ -67,6 +65,8 @@ declare module '@mionjs/router' {
 // RouterChainPins are the spellings RouterChainDTS shares with the real chain types, checked by a test.
 var RouterChainPins = []struct{ File, Spelling string }{
 	{"packages/rpc-router/src/types/chainApi.ts", "readonly routes?: ChainApi<R>;"},
+	{"packages/rpc-router/src/types/chainApi.ts", "{[Property in keyof Type]: ChainEntry<Type[Property]>};"},
+	{"packages/rpc-router/src/types/chainApi.ts", "type ChainEntry<Entry> = Entry extends {"},
 	{"packages/rpc-router/src/types/chainApi.ts", "readonly router?: O;"},
 	{"packages/rpc-router/src/types/chainApi.ts", "readonly types?: Types;"},
 	{"packages/rpc-router/src/types/chainApi.ts", "onDemand: OnDemand;"},

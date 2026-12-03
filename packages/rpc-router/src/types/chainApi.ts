@@ -50,20 +50,47 @@ type ChainMiddlewareOptions<RO, O> = Omit<ResolvedMiddlewareOptions<RO, O>, 'alw
 
 /** Every member of a routes object, private and raw middlewares included, with the handler as declared. */
 // prettier-ignore
-export type ChainApi<Type extends Routes> = {
-    [Property in keyof Type]
-    : Type[Property] extends {type: typeof HandlerType.route; handler: infer H extends Handler; options?: infer RO; routerOptions?: infer O}
-    ? ChainMember<typeof HandlerType.route, H, ResolvedRouteOptions<RO, O>, HandlerMethodTypes<H, RO, O>, OnDemandOf<Type[Property]>>
-    : Type[Property] extends {type: typeof HandlerType.headersMiddleware; handler: infer H extends HeaderHandler; options?: infer RO; routerOptions?: infer O}
-    ? ChainMember<typeof HandlerType.headersMiddleware, H, ChainMiddlewareOptions<RO, O>, HeadersHandlerMethodTypes<H, RO, O>, OnDemandOf<Type[Property]>>
-    : Type[Property] extends {type: typeof HandlerType.middleware; handler: infer H extends Handler; options?: infer RO; routerOptions?: infer O}
-    ? ChainMember<typeof HandlerType.middleware, H, ChainMiddlewareOptions<RO, O>, HandlerMethodTypes<H, RO, O>, OnDemandOf<Type[Property]>>
-    : Type[Property] extends {type: typeof HandlerType.rawMiddleware; handler: infer H extends RawMiddlewareHandler; options?: infer RO}
-    ? ChainMember<typeof HandlerType.rawMiddleware, H, ResolvedRawMiddlewareOptions<RO>, RawMethodTypes<H>, OnDemandOf<Type[Property]>>
-        : Type[Property] extends Routes
-        ? ChainApi<Type[Property]>
-        : never;
-};
+export type ChainApi<Type extends Routes> = {[Property in keyof Type]: ChainEntry<Type[Property]>};
+
+/** Distributes over a union, so a "one of several handlers" entry stays a union the build can refuse. */
+type ChainEntry<Entry> = Entry extends {
+  type: typeof HandlerType.route;
+  handler: infer H extends Handler;
+  options?: infer RO;
+  routerOptions?: infer O;
+}
+  ? ChainMember<typeof HandlerType.route, H, ResolvedRouteOptions<RO, O>, HandlerMethodTypes<H, RO, O>, OnDemandOf<Entry>>
+  : Entry extends {
+        type: typeof HandlerType.headersMiddleware;
+        handler: infer H extends HeaderHandler;
+        options?: infer RO;
+        routerOptions?: infer O;
+      }
+    ? ChainMember<
+        typeof HandlerType.headersMiddleware,
+        H,
+        ChainMiddlewareOptions<RO, O>,
+        HeadersHandlerMethodTypes<H, RO, O>,
+        OnDemandOf<Entry>
+      >
+    : Entry extends {
+          type: typeof HandlerType.middleware;
+          handler: infer H extends Handler;
+          options?: infer RO;
+          routerOptions?: infer O;
+        }
+      ? ChainMember<
+          typeof HandlerType.middleware,
+          H,
+          ChainMiddlewareOptions<RO, O>,
+          HandlerMethodTypes<H, RO, O>,
+          OnDemandOf<Entry>
+        >
+      : Entry extends {type: typeof HandlerType.rawMiddleware; handler: infer H extends RawMiddlewareHandler; options?: infer RO}
+        ? ChainMember<typeof HandlerType.rawMiddleware, H, ResolvedRawMiddlewareOptions<RO>, RawMethodTypes<H>, OnDemandOf<Entry>>
+        : Entry extends Routes
+          ? ChainApi<Entry>
+          : never;
 
 /** The carrier the build reads: an optional parameter nobody passes. `shared` is the type of `ctx.shared`. */
 export interface ChainTypes<R extends Routes, O, T> {

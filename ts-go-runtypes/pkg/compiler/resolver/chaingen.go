@@ -288,9 +288,13 @@ func (router *routerBuild) site() diagnostics.Site {
 
 // unproven records a finding, reports it once and marks the router incomplete.
 func (router *routerBuild) unproven(code, id, reason string, args ...string) {
+	router.unprovenAt(router.site(), code, id, reason, args...)
+}
+
+func (router *routerBuild) unprovenAt(site diagnostics.Site, code, id, reason string, args ...string) {
 	router.out.Complete = false
 	router.out.Unproven = append(router.out.Unproven, ChainUnproven{Code: code, Id: id, Reason: reason})
-	router.diags = append(router.diags, diagnostics.New(code, router.site(), args...))
+	router.diags = append(router.diags, diagnostics.New(code, site, args...))
 }
 
 func (router *routerBuild) assemble() {
@@ -303,7 +307,8 @@ func (router *routerBuild) assemble() {
 	placed := apimeta.PlaceGlobals(router.typeChecker, router.init.call, router.init.sourceFile, router.globals, router.closures)
 	for _, global := range placed.Unproven {
 		router.listsUnproven = true
-		router.unproven(diagnostics.CodeChainGlobalMiddlewaresUnproven, global.Callee, global.Problem, global.Callee, global.Problem)
+		site := textpos.NodeSite(global.SourceFile.FileName(), global.SourceFile, global.Call)
+		router.unprovenAt(site, diagnostics.CodeChainGlobalMiddlewaresUnproven, global.Callee, global.Problem, global.Callee, global.Problem)
 	}
 	start, end := apimeta.Replay(apimeta.GlobalList{{Key: deserializeRequestId}}, apimeta.GlobalList{{Key: serializeResponseId}}, placed.Calls)
 	router.addInternalMembers()
@@ -364,7 +369,12 @@ func (router *routerBuild) addInternalRoutes() {
 	}
 }
 
+// addNotFound writes the not-found chains; with an unproven start or end list it leaves them, and both lists, out.
 func (router *routerBuild) addNotFound() {
+	if router.listsUnproven {
+		router.out.Start, router.out.End = []string{}, []string{}
+		return
+	}
 	for _, id := range []string{notFoundId, batchNotFoundId} {
 		router.out.NotFound[id] = append(append([]string{id}, router.out.Start...), router.out.End...)
 	}

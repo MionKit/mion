@@ -238,6 +238,10 @@ func literalNumber(typeChecker *checker.Checker, valueType *checker.Type) (int, 
 // visitEntry is the one dispatch over the handler kinds a routes object holds.
 func (walker *chainWalker) visitEntry(entryType *checker.Type, key string, pointer []string, nestLevel int) (ChainEntry, string) {
 	id := strings.Join(pointer, "/")
+	// a union of handlers differs per branch (sync or async, params): the build cannot tell which one runs
+	if entryType != nil && walker.isHandlerUnion(entryType) {
+		return ChainEntry{}, "`" + id + "` is one of several handlers (" + walker.checker().TypeToString(entryType) + "); give it one handler type"
+	}
 	switch walker.entryKind(entryType) {
 	case chainEntryRoute, chainEntryMiddleware, chainEntryHeadersMiddleware:
 		member, problem := walker.visitTypedMember(entryType, id, pointer, nestLevel)
@@ -250,6 +254,16 @@ func (walker *chainWalker) visitEntry(entryType *checker.Type, key string, point
 		return ChainEntry{Key: key, Group: group}, problem
 	}
 	return ChainEntry{}, "`" + id + "` is neither a route, a middleware nor a group of routes (" + walker.checker().TypeToString(entryType) + ")"
+}
+
+// isHandlerUnion: the entry, or the handler it carries, is a union.
+func (walker *chainWalker) isHandlerUnion(entryType *checker.Type) bool {
+	typeChecker := walker.checker()
+	if typeChecker.GetNonNullableType(entryType).IsUnion() {
+		return true
+	}
+	handler := typeChecker.GetTypeOfPropertyOfType(entryType, "handler")
+	return handler != nil && typeChecker.GetNonNullableType(handler).IsUnion()
 }
 
 func (walker *chainWalker) visitTypedMember(entryType *checker.Type, id string, pointer []string, nestLevel int) (*ChainMember, string) {
