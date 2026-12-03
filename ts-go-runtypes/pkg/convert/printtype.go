@@ -579,7 +579,7 @@ func (ctx *printContext) objectMemberText(member *objectMember) (string, *Diagno
 		optionalMark = "?"
 	}
 	if member.typeless {
-		return prefix + readonlyPrefix(member.readonly) + member.key, nil
+		return prefix + ctx.memberReadonly(member.readonly) + member.key, nil
 	}
 	if member.signatureNode != nil {
 		// Keep signature syntax: a property-typed arrow is a different member kind, and id.
@@ -596,7 +596,7 @@ func (ctx *printContext) objectMemberText(member *objectMember) (string, *Diagno
 			return fmt.Sprintf("(%s): %s", paramsText, returnText), nil
 		case member.readonly || member.field:
 			// Method syntax cannot spell `readonly` and a function field is a property; the arrow form reflects back identically.
-			return fmt.Sprintf("%s%s%s%s: (%s) => %s", prefix, readonlyPrefix(member.readonly), member.key, optionalMark, paramsText, returnText), nil
+			return fmt.Sprintf("%s%s%s%s: (%s) => %s", prefix, ctx.memberReadonly(member.readonly), member.key, optionalMark, paramsText, returnText), nil
 		}
 		return fmt.Sprintf("%s%s%s(%s): %s", prefix, member.key, optionalMark, paramsText, returnText), nil
 	}
@@ -616,7 +616,7 @@ func (ctx *printContext) objectMemberText(member *objectMember) (string, *Diagno
 		}
 		return text, nil
 	}
-	return fmt.Sprintf("%s%s%s%s: %s", prefix, readonlyPrefix(member.readonly), member.key, optionalMark, innerText), nil
+	return fmt.Sprintf("%s%s%s%s: %s", prefix, ctx.memberReadonly(member.readonly), member.key, optionalMark, innerText), nil
 }
 
 // nonEnumerableTag keeps a guarded member's id (own line, or the parser drops it); only declaration printing reaches it.
@@ -644,7 +644,7 @@ func (ctx *printContext) indexSignatureText(index indexSignature) (string, *Diag
 	if valueDiag != nil {
 		return "", valueDiag
 	}
-	return fmt.Sprintf("%s[key: %s]: %s", readonlyPrefix(index.readonly), keyText, valueText), nil
+	return fmt.Sprintf("%s[key: %s]: %s", ctx.memberReadonly(index.readonly), keyText, valueText), nil
 }
 
 // plainStringIndex reports the shape value-first `record(...)` says directly; `Record<>` cannot say `readonly`.
@@ -668,6 +668,11 @@ func (ctx *printContext) collectionSpelling(node *reflection.RunType, baseText, 
 	}
 	ctx.needs.useTF = true
 	return fmt.Sprintf("%s.%s<%s, {%s}>", ctx.names.TF, wrapper, baseText, strings.Join(parts, ", ")), nil
+}
+
+// memberReadonly is the `readonly` of a member or index signature, unless the printer drops it.
+func (ctx *printContext) memberReadonly(readonly bool) string {
+	return readonlyPrefix(readonly && ctx.flags&flagsMutableMembers == 0)
 }
 
 func readonlyPrefix(readonly bool) string {
