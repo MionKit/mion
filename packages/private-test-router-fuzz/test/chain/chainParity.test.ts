@@ -463,11 +463,13 @@ mion.initRoutes({r: mion.route((ctx): number => 1)});
 
 describe('chain parity: what the build cannot prove', () => {
   const unproven = async (shape: Shape, code: string, absentRoute = 'r') => {
-    const {row, diffs, thrown} = await parity(shape);
+    const {built, row, diffs, thrown} = await parity(shape);
     if (thrown) throw thrown;
     expect(diffs).toEqual([]);
     expect(row.complete).toBe(false);
     expect(row.unproven.map((entry) => entry.code)).toContain(code);
+    // a default build writes the finding but reports it only in a static build
+    expect(built.diagnostics).not.toContain('static-chain-');
     expect(row.routes[absentRoute]).toBeUndefined();
   };
 

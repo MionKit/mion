@@ -57,7 +57,10 @@ this change touched, review its report against the code, and commit it as its ow
   every build: `complete: false` and `unproven[].code` (new names) still written.
 - The `rpc-chain` area and the catalog script's "Execution chains" section are gone (no code left in them); the
   static section's description now names chains too. Catalogs and `testdata/slots.json` regenerated.
+- `@mion-expect-error` judges the static family only in a static build (`resolver/expecterror.go`): else a default
+  build calls a directive naming a `static-chain-*` code unused.
 - Tests: `TestChainGen_OnlyAStaticBuildReportsTheCodes` builds one unreadable router in the default and the static
-  emit mode: only static reports the four codes, both write the same `chain.json`. The other chain tests build static.
+  emit mode: only static reports the four codes, both write the same `chain.json`. The other chain tests build static. `TestChainGen_ExpectErrorIsJudgedOnlyByAStaticBuild` pins the directive rule; the
+  parity suite checks a default `mion compile` prints no `static-chain-` code.
 - Renamed in the parity suite, `diagnostics/AGENTS.md`, the middleware page, `scriptc-04` spec and the native
   compile plan. Breaking for anyone matching the old names.

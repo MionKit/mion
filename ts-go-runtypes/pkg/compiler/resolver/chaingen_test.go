@@ -51,8 +51,8 @@ func generateChain(t *testing.T, sources map[string]string) (*resolver.ChainFile
 func generateChainIn(t *testing.T, sources map[string]string, mode constants.EmitMode) (*resolver.ChainFile, []diagnostics.Diagnostic) {
 	t.Helper()
 	genDir := t.TempDir()
-	r := setupChain(t, sources, genDir, mode)
-	gen := r.Dispatch(protocol.Request{Op: protocol.OpGenerate})
+	session := setupChain(t, sources, genDir, mode)
+	gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate})
 	if gen.Error != "" {
 		t.Fatalf("generate: %s", gen.Error)
 	}
@@ -312,15 +312,14 @@ export const valueId = getRunTypeId(params);
 
 // Each static-chain-* code comes from the whole-program generate pass only, never from a per-file transform.
 func TestChainGen_CodesAreRaisedByGenerateOnly(t *testing.T) {
-	server := unreadableChainServer
-	r := setupChain(t, chainSources(server), t.TempDir(), constants.EmitStatic)
-	tr := r.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: []string{"server.ts"}})
+	session := setupChain(t, chainSources(unreadableChainServer), t.TempDir(), constants.EmitStatic)
+	tr := session.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: []string{"server.ts"}})
 	for _, diag := range tr.Diagnostics {
 		if strings.HasPrefix(diag.Code, "static-chain-") {
 			t.Errorf("transform raised %s", diag.Code)
 		}
 	}
-	gen := r.Dispatch(protocol.Request{Op: protocol.OpGenerate})
+	gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate})
 	raised := map[string]bool{}
 	for _, diag := range gen.Diagnostics {
 		raised[diag.Code] = true
@@ -380,5 +379,22 @@ func TestChainGen_APackageReadOnlyAsTypesThatImportsTheRouterLeavesTheListsUnpro
 				t.Errorf("flagged %v complete %v, want unproven %v: %+v", flagged, router.Complete, tc.unproven, diags)
 			}
 		})
+	}
+}
+
+// A directive naming a static-chain-* code is judged only by a static build: a default build raises nothing to silence.
+func TestChainGen_ExpectErrorIsJudgedOnlyByAStaticBuild(t *testing.T) {
+	server := chainHead + "declare const loose: any;\n// @mion-expect-error " + diagnostics.CodeStaticChainRoutesUnreadable + "\nmion.initRoutes(loose);\n"
+	for _, mode := range []constants.EmitMode{"", constants.EmitStatic} {
+		session := setupChain(t, chainSources(server), t.TempDir(), mode)
+		gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate})
+		if gen.Error != "" {
+			t.Fatalf("emit mode %q: generate: %s", mode, gen.Error)
+		}
+		for _, diag := range gen.Diagnostics {
+			if diag.Code == diagnostics.CodeExpectErrorUnused || diag.Code == diagnostics.CodeStaticChainRoutesUnreadable {
+				t.Errorf("emit mode %q: unexpected %s: %+v", mode, diag.Code, diag)
+			}
+		}
 	}
 }
