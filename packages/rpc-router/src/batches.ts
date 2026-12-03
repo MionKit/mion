@@ -21,6 +21,7 @@ import {getRouteExecutionChain, getPlatformRequestCap, getRouterOptions, startMi
 import {getMethodCaller} from './dispatch.ts';
 import {findMionQueryParam} from './lib/urlQuery.ts';
 import {addThrownError, hasThrownError} from './lib/dispatchError.ts';
+import {paramsFromObject} from './lib/paramsObject.ts';
 import {RouterOptions} from './types/general.ts';
 import {MethodsExecutionChain, RemoteMethod} from './types/remoteMethods.ts';
 import type {CallContext} from './types/context.ts';
@@ -315,7 +316,7 @@ function insertMappingMethods(entry: BatchEntry, middleMethods: RemoteMethod[]):
       });
     }
 
-    insertions.push({index: fromIndex + 1, method: createMappingMethod(mapping)});
+    insertions.push({index: fromIndex + 1, method: createMappingMethod(mapping, target)});
     // Run the target only when every mapping into it produced a value: a failed source leaves it a thrown error.
     middleMethods[toIndex] = guardMappedTarget(middleMethods[toIndex]);
   }
@@ -344,7 +345,7 @@ function guardMappedTarget(target: RemoteMethod): RemoteMethod {
 
 type GuardedTarget = RemoteMethod & {mappedTargetOf?: RemoteMethod};
 
-function createMappingMethod(mapping: BatchMapping): RemoteMethod {
+function createMappingMethod(mapping: BatchMapping, target: RemoteMethod): RemoteMethod {
   const id = `mionInputFrom_${mapping.fromId}_${mapping.mapperKey}_to_${mapping.toId}`;
   const cached = mappingMethodCache.get(id);
   if (cached) return cached;
@@ -358,7 +359,7 @@ function createMappingMethod(mapping: BatchMapping): RemoteMethod {
     returnJitHash: '',
     paramsJitFns: noopJitFns,
     returnJitFns: noopJitFns,
-    handler: createMappingHandler(mapping),
+    handler: createMappingHandler(mapping, target),
     options: {alwaysRun: false},
     alwaysRun: false,
     // runMappingHandler is async, so this member must be awaited
@@ -370,7 +371,7 @@ function createMappingMethod(mapping: BatchMapping): RemoteMethod {
   return method;
 }
 
-function createMappingHandler(mapping: BatchMapping) {
+function createMappingHandler(mapping: BatchMapping, target: RemoteMethod) {
   return (ctx: CallContext) => {
     // own key only: a source named like `toString` that stored nothing would feed Object.prototype's function
     const sourceOutput = Object.hasOwn(ctx.response.body, mapping.fromId) ? ctx.response.body[mapping.fromId] : undefined;
@@ -411,7 +412,12 @@ function createMappingHandler(mapping: BatchMapping) {
     }
     // the client sent a null placeholder at paramIndex
     // an array check, not truthiness: an id like `toString` finds a prototype function, a wire value may be a string
-    const targetParams = ctx.request.body[mapping.toId];
+    let targetParams = ctx.request.body[mapping.toId];
+    if (!Array.isArray(targetParams) && typeof targetParams === 'object' && targetParams !== null) {
+      // params sent as an object keyed by position: the list it stands for takes the mapped value
+      targetParams = paramsFromObject(targetParams, target);
+      if (targetParams) (ctx.request.body as Record<string, unknown>)[mapping.toId] = targetParams;
+    }
     if (Array.isArray(targetParams)) targetParams[mapping.paramIndex] = mappedValue;
   };
 }

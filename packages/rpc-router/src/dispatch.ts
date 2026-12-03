@@ -14,6 +14,7 @@ import {Mutable, AnyObject, StatusCodes, HeadersSubset, SerializerCode, MION_ROU
 import {RpcError, FatalError, HandlerType, ValidationError, isNativeError} from '@mionjs/core';
 import {UNSAFE_PROPERTY_NAME_MESSAGE} from '@mionjs/run-types';
 import {markResponseFailed, recordUndeclaredError} from './lib/dispatchError.ts';
+import {paramsFromObject} from './lib/paramsObject.ts';
 import {createCallContext, createContextFromChain, getRequestBodyType} from './callContext.ts';
 import type {AnyRpcError} from '@mionjs/core';
 
@@ -287,18 +288,23 @@ Object.freeze(EMPTY_PARAMS);
 function deserializeBodyParamsOrThrow(request: MionRequest, executable: RemoteMethod): any[] {
   // own key only: an id like `toString` would otherwise read Object.prototype off the parsed body
   const body = request.body;
-  const params = (Object.hasOwn(body, executable.id) ? body[executable.id] : undefined) as any[] | undefined;
+  let params = (Object.hasOwn(body, executable.id) ? body[executable.id] : undefined) as any[] | undefined;
   // EMPTY_PARAMS is frozen and the decoders mutate what they are handed, so decoding the sentinel would
   // report a raw serialization error where validation should refuse the missing body.
   if (!params) return EMPTY_PARAMS;
   // a route without params has no validator, so a spread string would reach the handler as its characters
-  if (!Array.isArray(params))
-    throw new FatalError({
-      statusCode: StatusCodes.UNEXPECTED_ERROR,
-      type: 'serialization-error',
-      publicMessage: `Invalid params '${executable.id}', params must be an array.`,
-      errorData: {deserializeError: 'params must be an array'},
-    });
+  if (!Array.isArray(params)) {
+    const fromObject = typeof params === 'object' ? paramsFromObject(params, executable) : undefined;
+    if (!fromObject)
+      throw new FatalError({
+        statusCode: StatusCodes.UNEXPECTED_ERROR,
+        type: 'serialization-error',
+        publicMessage: `Invalid params '${executable.id}', params must be an array, or an object keyed by position.`,
+        errorData: {deserializeError: 'params must be an array, or an object keyed by position'},
+      });
+    params = fromObject;
+    (body as Mutable<MionRequest['body']>)[executable.id] = params;
+  }
 
   const {decode} = executable.paramsJitFns.json;
   if (decode.isNoop) return params;
