@@ -9,7 +9,7 @@ import {renderCrashes} from '../core/crashGuard.ts';
 
 const soakMs = Number(process.env.MION_FUZZ_TYPEDEMIT_SOAK_MS ?? 0);
 
-describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
+describe('fuzz / typed emit — emitMode ts and static against emitMode both', () => {
   const register = hasBinary() ? it : it.skip;
 
   register(
@@ -33,6 +33,8 @@ describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
       expect(report.verdictRuns).toBeGreaterThan(0);
       for (const [count, value] of Object.entries(report.wire))
         expect(value, `wire count ${count}: ${JSON.stringify(report.wire)}`).toBeGreaterThan(0);
+      for (const [count, value] of Object.entries(report.static))
+        expect(value, `static count ${count}: ${JSON.stringify(report.static)}`).toBeGreaterThan(0);
     },
     soakMs > 0 ? soakTestTimeout(soakMs) : 300_000
   );

@@ -494,6 +494,73 @@ export function anyShape(gen: GeneratedType, predicate: (shape: TypeShape) => bo
   return found;
 }
 
+/** Why a static build refuses a data type, as the diagnostic code each reason reports. **/
+export const STATIC_REFUSAL_CODES = {
+  classInstance: 'data-static-class-instance',
+  untyped: 'data-static-untyped',
+  tupleLayout: 'data-static-tuple-layout',
+  overlap: 'data-static-union-overlap',
+} as const;
+
+export type StaticRefusal = keyof typeof STATIC_REFUSAL_CODES;
+
+/** Every reason a static build refuses a data type (the marked preset), walked from the root, in the order a mark
+ *  picks them: a user class first, since a class beside another object is also an overlap. Empty when the static build
+ *  holds the type. A union holding `any` / `unknown` is that word to TypeScript, so its other members never count. **/
+export function staticRefusals(gen: GeneratedType): StaticRefusal[] {
+  const decls = new Map(gen.decls.map((decl) => [decl.name, decl] as const));
+  const found = new Set<StaticRefusal>();
+  const visited = new Set<string>();
+  const untyped = (shape: TypeShape) => shape.kind === 'any' || shape.kind === 'unknown';
+  const sameType = (shapes: TypeShape[]) => shapes.every((shape) => JSON.stringify(shape) === JSON.stringify(shapes[0]));
+  // Members `Array.isArray` passes; a tuple with an optional or rest slot is several lengths already.
+  const arrayShapes = (shape: TypeShape): number =>
+    shape.kind === 'array' ? 1 : shape.kind === 'tuple' ? ((shape.optional ?? 0) > 0 || shape.rest ? 2 : 1) : 0;
+  // Two object members sharing a key of different types need a wrapper per member on that key, which static refuses.
+  // A literal key is a tag, which tells the members apart instead.
+  const sharedKeyClash = (members: TypeShape[]): boolean => {
+    const byKey = new Map<string, string>();
+    for (const member of members) {
+      if (member.kind !== 'object') continue;
+      for (const prop of member.props) {
+        if (prop.shape.kind === 'literal') continue;
+        const text = JSON.stringify(prop.shape);
+        if (byKey.has(prop.name) && byKey.get(prop.name) !== text) return true;
+        byKey.set(prop.name, text);
+      }
+    }
+    return false;
+  };
+  const visit = (shape: TypeShape): void => {
+    if (untyped(shape) || (shape.kind === 'union' && shape.members.some(untyped))) {
+      found.add('untyped');
+      return;
+    }
+    if (shape.kind === 'ref') {
+      const decl = decls.get(shape.name);
+      if (!decl || visited.has(decl.name)) return;
+      visited.add(decl.name);
+      if (decl.kind === 'class') found.add('classInstance');
+      if (decl.kind === 'interface' || decl.kind === 'class') decl.props.forEach((prop) => visit(prop.shape));
+      else if (decl.kind === 'type') visit(decl.shape);
+      return;
+    }
+    // A rest tuple whose slots all hold one type is an array on the wire.
+    if (shape.kind === 'tuple' && ((shape.optional ?? 0) > 0 || (!!shape.rest && !sameType([...shape.elems, shape.rest]))))
+      found.add('tupleLayout');
+    if (
+      shape.kind === 'union' &&
+      (shape.noParseForm === 'overlap' ||
+        shape.members.reduce((n, m) => n + arrayShapes(m), 0) > 1 ||
+        sharedKeyClash(shape.members))
+    )
+      found.add('overlap');
+    childShapes(shape).forEach(visit);
+  };
+  visit(gen.root);
+  return (Object.keys(STATIC_REFUSAL_CODES) as StaticRefusal[]).filter((reason) => found.has(reason));
+}
+
 /** True when any shape in the generated type renders a `TF.*` spelling —
  *  format leaves or structural array/record/set/map decorations — i.e.
  *  exactly when the renderers must prepend a format preamble. **/
