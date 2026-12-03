@@ -133,7 +133,9 @@ func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowH
 	pruneUnreachableTypeFnEntries(graph, demanded)
 
 	renderStart := time.Now()
-	if sess.opts.EmitMode.EmitsTypes() {
+	if sess.opts.EmitMode.EmitsStatic() {
+		addStaticTypeModules(graph, sess.cache.NodeByID, rtOpts)
+	} else if sess.opts.EmitMode.EmitsTypes() {
 		addTypeModules(graph, sess.cache.NodeByID)
 		addWireModules(graph, rtOpts)
 	}
@@ -478,7 +480,8 @@ func pruneUnreachableTypeFnEntries(graph entrymodules.Graph, demanded []string) 
 // leaves every fn and pure-fn entry per-entry; a runtype data entry and its facades carry their own Module.
 // A missing stub with no demanding site keeps its own resolvable module.
 func (sess *Session) moduleGrouping() entrymodules.Grouping {
-	if sess.opts.ModuleMode != constants.ModuleModeAllSingle {
+	// A static module exports one plain function under its binding, and every importer names that module.
+	if sess.opts.ModuleMode != constants.ModuleModeAllSingle || sess.opts.EmitMode.EmitsStatic() {
 		return nil
 	}
 	return func(entry *entrymodules.Entry) string {

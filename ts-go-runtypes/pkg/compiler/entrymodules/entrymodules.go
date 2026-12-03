@@ -81,6 +81,12 @@ type Entry struct {
 	// to call its fn can elide the reference; the JSON composite collector drops dead primitive bindings on
 	// it. False for every other kind.
 	IsNoop bool
+	// Static marks an emitMode static module: ArgsText is the module body, one exported function, no tuple.
+	Static bool
+	// StaticTypeRefs are the type names a static module's text names (`T_<id>`, `TP_<id>`, `W_<id>`, `WP_<id>`).
+	StaticTypeRefs []string
+	// StaticValueImports are value import lines a static module needs besides its deps (a mion error class).
+	StaticValueImports []string
 	// Throw is the root code of a KindTypeFn entry rendered as alwaysThrow; nil otherwise.
 	Throw *diskcache.CachedDiagnostic
 	// Findings are the diagnostics the entry's own walk produced, kept even when no call site names the entry.
@@ -513,6 +519,9 @@ func renderModule(graph Graph, entry *Entry, order levels, groupOf map[string]st
 	}
 	if entry.Kind == KindWireDecl {
 		return renderWireDecl(entry), nil
+	}
+	if entry.Static {
+		return renderStaticModule(graph, entry, order, groupOf)
 	}
 
 	// A missing stub carries just the key; its deps / ini head slots are JS array holes.

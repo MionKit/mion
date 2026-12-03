@@ -49,7 +49,7 @@ Shared options (same meaning under every command):
     --client-routes MODE  route metadata in a client build: bundle (default) | fetch
     --cwd PATH          working directory (default: $PWD)
     --hash-length N     short-id length for type hashes (default 7)
-    --emit-mode MODE    fn-entry code/factory slots: code (default) | functions | both | ts
+    --emit-mode MODE    fn-entry code/factory slots: code (default) | functions | both | ts | static
     --inline-mode MODE  child-inlining: default | allInternal
     --module-mode MODE  virtual-module grouping: default | allSingle | allModules
     --number-mode MODE  validate numberMode default: isFinite (default) | typeof | notNaN
@@ -159,7 +159,7 @@ func RegisterSharedFlags(command string, fs *flag.FlagSet) *SharedFlags {
 	fs.BoolVar(&s.noParallelScan, "no-parallel-scan", false, "disable the parallel marker scan (parallel is the default)")
 	fs.BoolVar(&s.noParallelRender, "no-parallel-render", false, "disable the parallel cache renders (parallel is the default)")
 	fs.StringVar(&s.emitMode, "emit-mode", string(constants.EmitCode),
-		"what each cache entry ships in its code/factory slots: code (default) | functions | both | ts (both, as typed .ts modules)")
+		"what each cache entry ships in its code/factory slots: code (default) | functions | both | ts (both, as typed .ts modules) | static (one plain typed function per module)")
 	fs.StringVar(&s.inlineMode, "inline-mode", string(constants.InlineModeDefault),
 		"child-inlining policy: default (unnamed compounds inline, named external) | allInternal")
 	fs.StringVar(&s.moduleMode, "module-mode", constants.ModuleModeDefault,
@@ -319,7 +319,7 @@ func ResolveSharedConfig(fs *flag.FlagSet, s *SharedFlags, genDirFlag string, re
 			merged.moduleMode, constants.ModuleModeDefault, constants.ModuleModeAllSingle, constants.ModuleModeAllModules)
 	}
 	if !constants.EmitMode(merged.emitMode).Valid() {
-		fmt.Fprintf(os.Stderr, "mion: invalid emit-mode %q (want code | functions | both | ts)\n", merged.emitMode)
+		fmt.Fprintf(os.Stderr, "mion: invalid emit-mode %q (want code | functions | both | ts | static)\n", merged.emitMode)
 		os.Exit(2)
 	}
 	if !constants.InlineMode(merged.inlineMode).Valid() {
@@ -608,6 +608,10 @@ and builds nothing (tsc --listFilesOnly-style, roots only).
 --emit-mode ts writes TypeScript instead: every source under the project root,
 call sites rewritten, to the outDir, importing typed .ts cache modules, for a
 TypeScript-to-native compiler to build.
+
+--emit-mode static writes the same TypeScript tree, but every cache module is
+one plain, fully typed function, imported by name at its call site: no tuple, no
+code string, no registry. Its route slots are listed in <genDir>/static-sites.json.
 `
 
 // runCompile is the tsc-like batch build: it runs the two-pass transform, tsgo emit and map composition itself.

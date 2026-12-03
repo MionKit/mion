@@ -202,6 +202,8 @@ type Definition struct {
 	// Required for a ScopeGraph code that carries an Example; the depth gate
 	// feeds it through the scan and asserts the code still fires.
 	NestedExample string
+	// ExampleEmitMode is the emit mode both examples build in, empty for the default; a static-only code needs "static".
+	ExampleEmitMode string
 	// Owner is "" for mion's own codes, else the name of the extension that registers it; the generated
 	// catalog lists only mion's, an extension advertises its own through the capabilities op.
 	Owner string

@@ -21,11 +21,18 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		entry.TypeImports = typefunctions.TypeRefsIn(entry.Key, deps, entry.ArgsText)
 		queue = append(queue, entry.TypeImports...)
 	}
+	ensureTypeModules(graph, resolve, queue)
+}
+
+// ensureTypeModules adds the type module of every queued type id and of every id those modules reference.
+// It returns the ids whose type the printer could not spell: their module says `unknown`.
+func ensureTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, queue []string) []string {
 	printer := convert.NewTypeModulePrinter(resolve)
 	spell := func(key string) string {
 		typeID, _ := convert.TypeModuleID(key)
 		return typefunctions.TypeRef(typeID)
 	}
+	var unprintable []string
 	for len(queue) > 0 {
 		typeID := queue[0]
 		queue = queue[1:]
@@ -37,12 +44,14 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		graph.Add(entry)
 		node := resolve(typeID)
 		if node == nil {
+			unprintable = append(unprintable, typeID)
 			continue
 		}
 		entry.TypeDoc = node.TypeName
 		text, formatImports, err := printer.TypeModuleText(node)
 		if err != nil {
 			// A type the printer cannot spell degrades to unknown: the factory still type-checks, only less precisely.
+			unprintable = append(unprintable, typeID)
 			continue
 		}
 		for _, refKey := range convert.DeclRefKeys(text) {
@@ -54,6 +63,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		entry.TypeText = convert.ReplaceDeclRefs(text, spell)
 		entry.FormatImports = formatImports
 	}
+	return unprintable
 }
 
 // addWireModules (emitMode ts) runs on the final graph and feeds no id, hash or deps.
@@ -68,6 +78,11 @@ func addWireModules(graph entrymodules.Graph, opts typefunctions.RenderOpts) {
 			seeds[typeID] = true
 		}
 	}
+	addWireModulesFrom(graph, opts, seeds)
+}
+
+// addWireModulesFrom adds the wire module of every seed type id and of every id those modules reference.
+func addWireModulesFrom(graph entrymodules.Graph, opts typefunctions.RenderOpts, seeds map[string]bool) {
 	queue := make([]string, 0, len(seeds))
 	for typeID := range seeds {
 		queue = append(queue, typeID)
