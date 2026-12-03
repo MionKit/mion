@@ -1488,7 +1488,7 @@ function genTaggedObjects(ctx: Ctx, count: number, depth: number): TypeShape[] {
 // `group` is what the parse form merge sees: object literals merge into one shape, a class or a record is its own.
 type MixedMember<K extends string = MixedKey> = {
   key: K;
-  group: 'leaf' | 'array' | 'merged' | 'class' | 'record' | 'unknown';
+  group: 'leaf' | 'array' | 'merged' | 'class' | 'record' | 'unknown' | 'mixed-keys';
   shape: TypeShape;
 };
 
