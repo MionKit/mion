@@ -1,6 +1,6 @@
-# typefunctions: decoder guards, format error keys
+# typefunctions: decoder guards, wire types, format error keys
 
-Read before adding a JSON decoder arm, a format or a format param.
+Read before adding or changing a JSON arm, a format or a format param.
 
 ## ⚠️ MustValidateJson: a JSON decoder checks the wire shape before it converts
 
@@ -14,6 +14,13 @@ Read before adding a JSON decoder arm, a format or a format param.
 - Else `must_validate_json_test.go` fails (per kind, and the inverse: a transform under an unflagged kind).
 - Else the JS `GC-GUARD` generated-code oracle fails: `packages/run-types/test/fuzz/security/generatedCodeOracle.ts`.
   Runs over the nasty corpus in `pnpm test` and in the `secgen` fuzz lane.
+
+## ⚠️ A JSON arm change also changes the wire type printer
+
+- [wire_type.go](wire_type.go) prints what the clone + mutate encoders write (`W_<id>`) + its parse form (`WP_<id>`).
+- New JSON arm, or a change to what an arm writes or how a union lays out → change `wire_type.go` in the same PR.
+- Add or fix its row in `wire_type_test.go` (one row per kind, the `TestWireType_IndexesMatchEncoder` guard).
+- Else the paired JS test (`packages/devtools/test/wire-types.test.ts`) or fuzz rule WT2 fails on a real document.
 
 ## ⚠️ A new format or param needs error-key samples, or CI fails
 
