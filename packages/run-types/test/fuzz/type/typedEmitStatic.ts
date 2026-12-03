@@ -40,6 +40,7 @@ export function emptyStaticCounts() {
     untyped: 0,
     tupleLayout: 0,
     overlap: 0,
+    mixedKeys: 0,
   };
 }
 
