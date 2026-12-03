@@ -25,6 +25,16 @@ var (
 	StaticCoreTypes   = []string{"RpcErrorWithPublic", "TypedErrorParams"}
 )
 
+// staticFormatNamespaces are the run-types format namespaces a static type text may spell (`TF.String<…>`), each
+// imported type-only under the name the type printer uses.
+var staticFormatNamespaces = []struct {
+	name, module string
+	use          *regexp.Regexp
+}{
+	{"TF", "@mionjs/run-types/formats", regexp.MustCompile(`\bTF\.`)},
+	{"TFT", "@mionjs/run-types/formats/temporal", regexp.MustCompile(`\bTFT\.`)},
+}
+
 // staticCoreUseRE finds the core names static text uses as code, never a word inside a message string.
 var staticCoreUseRE = regexp.MustCompile(`\bnew (\w+)\(|\binstanceof (\w+)\b|\b(\w+)<`)
 
@@ -41,6 +51,11 @@ func renderStaticModule(graph Graph, entry *Entry, order levels, groupOf map[str
 		used[name] = true
 	}
 	writeUsedImport(&out, "import type", StaticRuntimeTypes, used, StaticEntryModule)
+	for _, namespace := range staticFormatNamespaces {
+		if namespace.use.MatchString(entry.ArgsText) {
+			out.WriteString("import type * as " + namespace.name + " from " + jsquote.Single(namespace.module) + ";\n")
+		}
+	}
 	coreUsed := map[string]bool{}
 	for _, match := range staticCoreUseRE.FindAllStringSubmatch(entry.ArgsText, -1) {
 		coreUsed[match[1]+match[2]+match[3]] = true

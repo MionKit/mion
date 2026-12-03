@@ -1128,9 +1128,21 @@ func (w *Walker) staticValueCtxFn(body string, codeType CodeType) (string, bool)
 	if codeType == CodeE {
 		prefix = "return "
 	}
+	call := fnName + "(" + strings.Join(args, ",") + ")"
+	if reassigns(body, valueName) {
+		// The body rewrites the value itself (a format transform's `v = v.trim()`): the parameter is a copy, so the
+		// function hands the new value back and the call site stores it.
+		w.ContextItems.set(fnName, "function "+fnName+"("+strings.Join(params, ", ")+"){"+strings.TrimPrefix(body, "return ")+"; return "+valueName+"}")
+		return accessor + " = " + call, true
+	}
 	// A statement body returns nothing: the call stands as a statement.
 	w.ContextItems.set(fnName, "function "+fnName+"("+strings.Join(params, ", ")+"){"+prefix+body+"}")
-	return fnName + "(" + strings.Join(args, ",") + ")", true
+	return call, true
+}
+
+// reassigns reports a body that assigns name itself, not one of its members.
+func reassigns(body, name string) bool {
+	return regexp.MustCompile(`(^|[^.\w$])` + regexp.QuoteMeta(name) + `\s*=[^=]`).MatchString(body)
 }
 
 // ctxFnParamsFor derives the parameter list for a context function whose body was emitted against accessor:
