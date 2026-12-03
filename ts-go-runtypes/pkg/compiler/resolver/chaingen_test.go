@@ -253,3 +253,53 @@ export const valueId = getRunTypeId(params);
 		t.Fatalf("chain.json paramsId %v must be the id both marker forms name, %q", paramsId, staticForm)
 	}
 }
+
+// Each rpc-chain-* code comes from the whole-program generate pass only, never from a per-file transform.
+func TestChainGen_CodesAreRaisedByGenerateOnly(t *testing.T) {
+	server := chainHead + `declare const always: boolean;
+declare const first: boolean;
+declare function make(): {m: {type: 2; handler: (ctx: CallContext<{a: 1}>) => void}};
+declare const loose: any;
+addStartMiddlewares({s: {type: 4 as const, handler: (ctx: CallContext<{a: 1}>): void => {}}}, first);
+mion.initRoutes({g: make(), m: {type: 2 as const, handler: (ctx: CallContext<{a: 1}>): void => {}, options: {alwaysRun: always}}});
+mion.initRoutes(loose);
+`
+	r := setupApi(t, chainSources(server), t.TempDir(), "")
+	tr := r.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: []string{"server.ts"}})
+	for _, diag := range tr.Diagnostics {
+		if strings.HasPrefix(diag.Code, "rpc-chain-") {
+			t.Errorf("transform raised %s", diag.Code)
+		}
+	}
+	gen := r.Dispatch(protocol.Request{Op: protocol.OpGenerate})
+	raised := map[string]bool{}
+	for _, diag := range gen.Diagnostics {
+		raised[diag.Code] = true
+	}
+	for _, code := range []string{diagnostics.CodeChainRoutesUnreadable, diagnostics.CodeChainOrderUnproven, diagnostics.CodeChainGlobalMiddlewaresUnproven, diagnostics.CodeChainOptionWidened} {
+		if !raised[code] {
+			t.Errorf("generate did not raise %s", code)
+		}
+	}
+}
+
+// Finding 2: a destructured initRoutes is found by its declaration, so both api files are written.
+func TestChainGen_DestructuredInitRoutesWritesBothFiles(t *testing.T) {
+	genDir := t.TempDir()
+	server := `import {createMionRouter} from '@mionjs/router';
+import type {CallContext} from '@mionjs/router';
+const {initRoutes: start} = createMionRouter();
+export const api = start({r: {type: 1 as const, handler: (ctx: CallContext<{a: 1}>, id: number): number => id}});
+`
+	r := setupApi(t, chainSources(server), genDir, "")
+	if gen := r.Dispatch(protocol.Request{Op: protocol.OpGenerate}); gen.Error != "" {
+		t.Fatalf("generate: %s", gen.Error)
+	}
+	apiDir := filepath.Join(genDir, constants.ApiModuleDir)
+	if !strings.Contains(readGenerated(t, apiDir, constants.ApiManifestFile), `"r"`) {
+		t.Errorf("manifest.json must list r")
+	}
+	if !strings.Contains(readGenerated(t, apiDir, constants.ApiChainFile), `"r"`) {
+		t.Errorf("chain.json must list r")
+	}
+}
