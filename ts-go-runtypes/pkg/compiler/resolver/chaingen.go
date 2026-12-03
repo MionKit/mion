@@ -86,8 +86,7 @@ type ChainRawFacts struct {
 	RawResponseType string `json:"rawResponseType"`
 }
 
-// ChainTypedFacts are what the runtime reads off the reflection rows; the ids are null on mion's internal routes,
-// whose ids live in the router package's own build.
+// ChainTypedFacts are the reflection facts the runtime reads; ids are null on mion's routes, built by the router package.
 type ChainTypedFacts struct {
 	ParamsId           *string  `json:"paramsId"`
 	ReturnId           *string  `json:"returnId"`
@@ -525,8 +524,7 @@ func isPublicRow(row ChainMemberRow) bool {
 	return row.ParamsCount > 0 || len(row.HeaderNames) > 0 || row.HasReturnData
 }
 
-// typedFacts assigns the type ids under the session checker, the ids the marker sites already got, and reads the
-// reflection rows the runtime reads.
+// typedFacts reads the ids the marker sites already got and the reflection facts the runtime reads.
 func (router *routerBuild) typedFacts(member *apimeta.ChainMember) *ChainTypedFacts {
 	sess := router.sess
 	nodes := sess.cache.NodesView()
@@ -558,8 +556,7 @@ func (router *routerBuild) typedFacts(member *apimeta.ChainMember) *ChainTypedFa
 
 // ####### routes #######
 
-// walkLevel mirrors recursiveFlatRoutes + recursiveCreateExecutionChain over one level; a returned problem is a
-// router the runtime refuses at start.
+// walkLevel mirrors recursiveFlatRoutes + recursiveCreateExecutionChain; a problem means the runtime refuses the router.
 func (router *routerBuild) walkLevel(level *apimeta.ChainLevel, expression *ast.Node, pre, post []string, nestLevel int) string {
 	name := apimeta.LevelName(level.Pointer)
 	if nestLevel > maxRouteNesting {

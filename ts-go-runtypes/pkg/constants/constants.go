@@ -383,8 +383,7 @@ const (
 	ApiModuleDir = "api"
 	// ApiManifestFile is the server's id manifest under ApiModuleDir, from the program's initRoutes calls.
 	ApiManifestFile = "manifest.json"
-	// ApiChainFile is the server's execution chains under ApiModuleDir, from the program's initRoutes calls; server
-	// only: api-check and api-types never read it.
+	// ApiChainFile is the server's chains under ApiModuleDir, from initRoutes; api-check and api-types never read it.
 	ApiChainFile = "chain.json"
 	// ApiClientManifestFile is the client's id manifest under ApiModuleDir, from the routes it bundled. A program
 	// holding both writes both, so `mion api-check` can compare a client build against any server build.
