@@ -173,3 +173,41 @@ func (reader *orderReader) visitSymbol(symbol *ast.Symbol, name string, level *O
 	defer delete(reader.visiting, declaration)
 	return reader.visit(initializer, level)
 }
+
+// IsFreshObject: the value is an object literal, written in place or as the initializer of a const it names.
+// `markOnDemand` keys on the object itself, so a spread copy of a marked definition is never on demand at runtime.
+func IsFreshObject(typeChecker *checker.Checker, value *ast.Node) bool {
+	for range maxConstHops {
+		if value == nil {
+			return false
+		}
+		var symbol *ast.Symbol
+		if value.Kind == ast.KindShorthandPropertyAssignment {
+			symbol = checker.Checker_GetShorthandAssignmentValueSymbol(typeChecker, value)
+		} else {
+			value = ast.SkipOuterExpressions(value, ast.OEKAll)
+			if value.Kind == ast.KindObjectLiteralExpression {
+				return true
+			}
+			if value.Kind != ast.KindIdentifier {
+				return false
+			}
+			symbol = typeChecker.GetSymbolAtLocation(value)
+		}
+		if symbol == nil {
+			return false
+		}
+		if resolved := checker.SkipAlias(symbol, typeChecker); resolved != nil {
+			symbol = resolved
+		}
+		declaration := symbol.ValueDeclaration
+		if declaration == nil || declaration.Kind != ast.KindVariableDeclaration || declaration.Parent == nil || declaration.Parent.Flags&ast.NodeFlagsConst == 0 {
+			return false
+		}
+		value = declaration.Initializer()
+	}
+	return false
+}
+
+// maxConstHops bounds IsFreshObject's walk through consts naming consts.
+const maxConstHops = 8
