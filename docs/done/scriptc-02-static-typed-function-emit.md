@@ -159,15 +159,14 @@ Settled with the user (each DECIDED):
 - A body with the wrong layout is answered natively with the error type `typed-parse-error`. That differs from
   Node for now, and is accepted. One later, separate piece of work joins parse and validate errors.
 - Memory is the goal, not speed. A typed form that copies an array once is fine.
-- **Untyped error data is absent** (user decision, during the build). An `RpcError` / `FatalError` whose `ErrData`
-  is left at its default `any` (or written `any` / `unknown`: the same type to the checker) carries no
-  `errorData` in a static build: not on the wire, not in `T_`, not read by any function. Typed `ErrData` works as
-  everywhere else. The public default stays `ErrData = any`, so Node users see no change; the static output holds
-  no untyped word. Known difference: such an error (mion's own `platformError` and `thrownErrors` included) sends
-  its `errorData` from a Node build and none from a static build. A written `any` cannot be told from the default
-  (the checker fills the default in), so it reads as absent too, per the user's "nothing on the wire for any". Changing the default to `undefined` was tried and rejected: mion and users write
-  `RpcError<string>` as "any error", and an error with data no longer fits it (about 50 type errors). Reusable
-  pattern: a generic slot left untyped by a library default reads as "absent" in typed output, rather than refused.
+- **Error data defaults to `undefined`; the catch-all's data is absent** (user decisions, during the build).
+  `RpcError`, `FatalError` and their params types default `ErrData` to `undefined`: an error carries data only
+  when its type says so, and returning data under `RpcError<'bad'>` is a type error. Core exports
+  `AnyRpcError = RpcError<string, unknown>` for slots that take every error (`thrownErrors`, `platformError`,
+  `MayReturnError`). In a static build an `errorData` typed `undefined`, `unknown` or `any` is absent: not on the
+  wire, not read by any function; the catch-all's `T_` names `AnyRpcError`. Typed `ErrData` works as everywhere
+  else. Known difference: a catch-all error sends its `errorData` from a Node build and none from a static build.
+  Reusable pattern: a generic slot left untyped reads as "absent" in typed output, rather than refused.
 - **`Data | RpcError` unions** (user decision): a mion error class beside at most one data object arm is picked by
   `instanceof` when encoding and by its index when decoding; every other two-object union with no tag or own key
   stays refused (`data-static-union-overlap`).
@@ -928,8 +927,8 @@ is refused) and watch it fire.
 
 - **Sixteen codes, not fifteen.** `data-static-no-wire` was added (approved): a JSON function for a type that is
   not data stops a static build instead of throwing when called.
-- **An untyped errorData is absent** (user decision): a mion error's `errorData` left at its default `any` has no
-  wire member and no reader in a static build. A written `any` errorData cannot be told apart, so it is absent too.
+- **errorData defaults to `undefined`, breaking** (user decision): see the decision above. `AnyRpcError` is the
+  catch-all, and a static build leaves an `undefined`, `unknown` or `any` errorData off the wire.
 - **`Data | RpcError` is allowed** (approved): the parse form splits per index when merging would mix two objects.
   Two plain object arms stay refused, with a negative test.
 - **More overlap refusals.** `Date[] | bigint[]`, optional or rest tuples of several lengths, and two objects sharing

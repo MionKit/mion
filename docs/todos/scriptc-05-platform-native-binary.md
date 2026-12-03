@@ -235,12 +235,12 @@ about 81 `any` and 33 `unknown` in 14 files.
 | File | `any` | `unknown` | What they are |
 | --- | --- | --- | --- |
 | `router/types/handlers.ts` | 23 | 0 | handler shapes: `Handler`, `AnyHandler`, defaults |
-| `core/types/general.types.ts` | 15 | 1 | `AnyFn`, `AnyObject`, `AnyClass`, `MionTypeFn` |
+| `core/types/general.types.ts` | 10 | 1 | `AnyFn`, `AnyObject`, `AnyClass`, `MionTypeFn` |
 | `router/types/publicMethods.ts` | 14 | 8 | client facing method types |
 | `router/types/mionRouter.ts` | 2 | 9 | the helper types |
 | `router/types/definitions.ts` | 6 | 0 | `H extends Handler = any` defaults (`:25`, `:40`, `:55`, `:69`, `:78`, `:79`) |
 | `router/types/remoteMethods.ts` | 6 | 0 | `methodCaller: (...args: any[]) => any` (`:13`), defaults (`:24-35`) |
-| `core/errors.ts` | 6 | 5 | `ErrData = any` (`:88`, `:135`), guards taking `any` (`:168`, `:175`, `:181`), `isNativeError` (`:191-194`) |
+| `core/errors.ts` | 4 | 7 | guards taking `any` (`:168`, `:175`, `:181`), `isNativeError` (`:191-194`) |
 | `router/types/context.ts` | 4 | 0 | `CallContext<SharedData … = any>` (`:16`), `:108`, `ResponseBody extends Record<string, any>` (`:111`) |
 | `router/types/general.ts` | 4 | 2 | `RouterOptions<Req = any, …>` (`:25`), `RouterEntry` (`:15`), `:73` |
 | `router/callContext.ts` | 0 | 3 | `rawRequest: unknown` (`:26`, `:84`, `:110`) |
@@ -288,7 +288,7 @@ is the first acceptance check of Plan step 2.
    No new mion command in this work.
 6. **scriptc is not a workspace dependency.** It is installed on demand into its own folder.
 7. **The static path is written with zero `any` and zero `unknown`.** The static entries get their own type
-   file, so the loose public types (`AnyHandler`, `CallContext<any>`, `ErrData = any`) never load in a native
+   file, so the loose public types (`AnyHandler`, `CallContext<any>`, `AnyRpcError`'s `unknown`) never load in a native
    build. Lint enforces the words, the gate enforces what scriptc compiled.
 
 Reasons are with each plan step. Open questions list what the user may want to change.
@@ -400,7 +400,7 @@ export function markFatal<Err extends AnyRpcError>(error: Err): Err {TypedError.
   `ErrorData` and `AnyRpcError`.
 - **The main entry exports the same two names**, so one shared file and one user program type check against both
   entries: `ErrorData` (the same interface, in a leaf file both entries export) and
-  `type AnyRpcError = RpcError<string>`. The static router work adds both to the main entry; this work adds
+  `type AnyRpcError = RpcError<string, unknown>` (already in core). The static router work adds `ErrorData`; this work adds
   the class of the same name to the static entry. Shared files use `AnyRpcError` as a type only.
 - **`error.name` is the literal `'Error'` in every build** (DECIDED by the user), so nobody relies on it.
   Clients use `type` or `instanceof`.
