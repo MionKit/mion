@@ -933,7 +933,8 @@ is refused) and watch it fire.
 - **`Data | RpcError` is allowed** (approved): the parse form splits per index when merging would mix two objects.
   Two plain object arms stay refused, with a negative test.
 - **More overlap refusals.** `Date[] | bigint[]`, optional or rest tuples of several lengths, and two objects sharing
-  a non-literal key of different types are refused as `data-static-union-overlap` (JSON families only).
+  a non-literal key of different types are refused as `data-static-union-overlap` in the JSON families. The validate
+  families also refuse two array or tuple arms they cannot tell apart, like `string[] | number[]`.
 - **Key order.** Static `T_` and `W_` text keeps the declared key order: scriptc lays an object out in its type's
   key order. Other modes still sort.
 - **Enveloped decode, form B.** Each arm reads `a[1]` into its own local, and the final throw prints
@@ -949,6 +950,14 @@ is refused) and watch it fire.
   marked type report extra static codes besides its mark.
 - **S5 no longer reproduces** at scriptc 0.4.17: `for in` over declared keys compiles static. The R12 ban stays.
 - A number return type has no `w/` module.
+- **Always-throw message, every mode.** A code with no slots (like `unknown-keys-object-union`) now throws its own
+  headline instead of "Type `X` is not supported here". This changes the `code`, `functions`, `both` and `ts`
+  outputs of those functions.
+- **Format types import from the main entries.** A type that names a format (`TypeFormat`) imports it from
+  `@mionjs/run-types` and `@mionjs/run-types/formats`, not from `/static`: the format brand holds `unknown`, so it
+  cannot sit in the strict `/static` closure.
+- **`FormatTransformValue` typing.** A readonly array stays readonly, and `Date`, `Map` and `Set` stay as they are,
+  so a value of `T` is always a valid input of `createFormatTransformFn<T>()`.
 
 ## Found while building
 
