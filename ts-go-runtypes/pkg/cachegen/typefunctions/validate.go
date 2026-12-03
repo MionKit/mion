@@ -703,7 +703,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 			arms[index] = ctx.ResolveRef(child)
 		}
 		var ok bool
-		if narrows, ok = staticObjectArmNarrows(arms, v, ctx); !ok {
+		if narrows, ok = staticObjectArmNarrows(arms, v, ctx); !ok || !staticArmDataTestsDistinct(arms, v, ctx) {
 			ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(v))
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -734,6 +734,8 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 		}
 		if narrow := narrows[index]; narrow != "" {
 			childCode = "(" + narrow + " && " + childCode + ")"
+		} else if test := staticArmDataTest(resolved, v, ctx); test != "" {
+			childCode = "(" + test + " && " + childCode + ")"
 		}
 		if isObjectLikeKind(resolved.Kind) {
 			objectChecks = append(objectChecks, childCode)
@@ -754,6 +756,35 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 		return RTCode{Code: "false", Type: CodeE}
 	}
 	return RTCode{Code: "(" + strings.Join(parts, " || ") + ")", Type: CodeE}
+}
+
+// staticArmDataTest narrows a non-object union arm before its typed check in emitMode static: `typeof`,
+// `instanceof`, `Array.isArray` or the literal itself. Empty outside static mode and for object arms.
+func staticArmDataTest(resolved *reflection.RunType, v string, ctx *EmitContext) string {
+	if !ctx.IsStatic() || staticWireClass(resolved) == "object" {
+		return ""
+	}
+	return staticDataTest(resolved, v, nil)
+}
+
+// staticArmDataTestsDistinct reports whether no two non-object arms share a data test: `Date[] | bigint[]` differ only
+// by their items, which no typed test tells apart.
+func staticArmDataTestsDistinct(arms []*reflection.RunType, v string, ctx *EmitContext) bool {
+	seen := map[string]bool{}
+	for _, arm := range arms {
+		if arm == nil {
+			continue
+		}
+		test := staticArmDataTest(arm, v, ctx)
+		if test == "" {
+			continue
+		}
+		if seen[test] {
+			return false
+		}
+		seen[test] = true
+	}
+	return true
 }
 
 // emitMapValidate handles `Map<K, V>` (KindClass + SubKindMap): it reaches through the serializer's KindParameter wrappers
