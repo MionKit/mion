@@ -382,7 +382,7 @@ func TestChainGen_APackageReadOnlyAsTypesThatImportsTheRouterLeavesTheListsUnpro
 	}
 }
 
-// A directive naming a static-chain-* code is judged only by a static build: a default build raises nothing to silence.
+// A default build raises no static-chain-* code for a directive to silence.
 func TestChainGen_ExpectErrorIsJudgedOnlyByAStaticBuild(t *testing.T) {
 	server := chainHead + "declare const loose: any;\n// @mion-expect-error " + diagnostics.CodeStaticChainRoutesUnreadable + "\nmion.initRoutes(loose);\n"
 	for _, mode := range []constants.EmitMode{"", constants.EmitStatic} {

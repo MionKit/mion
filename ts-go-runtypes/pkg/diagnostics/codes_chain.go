@@ -1,10 +1,9 @@
 package diagnostics
 
-// Execution chain codes (static-chain-*), from the pass that writes `<genDir>/api/chain.json`: the build could not
-// prove a router's chain from its source. Every build writes the finding into the chain file; only a static build
-// reports it, since a Node build's router builds its own chain at start. LevelWarning with the Completeness bit:
-// the chain file is unfinished, and the static router build fails on that bit.
-// A loose type (`any` / `unknown`) only fills the file's `loose` lists: the static router work owns its error.
+// Codes for a router chain the build cannot prove from source, from the pass that writes `<genDir>/api/chain.json`.
+// Every build writes the finding into that file; only a static build reports it, as a Node router builds its own chain
+// at start and the static router build fails on the Completeness bit. A loose type (`any` / `unknown`) only fills the
+// file's `loose` lists: the static router work owns its error.
 const (
 	// CodeStaticChainRoutesUnreadable: the routes of an `initRoutes` call cannot be read, or the runtime refuses them at start.
 	// Args: [0] the reason.
@@ -15,7 +14,8 @@ const (
 	// CodeStaticChainGlobalMiddlewaresUnproven: an `addStartMiddlewares` / `addEndMiddlewares` call the build cannot place or read.
 	// Args: [0] the callee, [1] the reason.
 	CodeStaticChainGlobalMiddlewaresUnproven = "static-chain-global-middlewares-unproven"
-	// CodeStaticChainOptionWidened: an option the chain file carries is not a literal. Args: [0] the option, [1] the member id or `router`.
+	// CodeStaticChainOptionWidened: an option the chain file carries is not a literal.
+	// Args: [0] the option, [1] the member id or `router`.
 	CodeStaticChainOptionWidened = "static-chain-option-widened"
 )
 

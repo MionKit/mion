@@ -108,7 +108,7 @@ const (
 	FamilyMionRoute Family = 5
 	// FamilyDrizzle covers slim schema isolation and public types.
 	FamilyDrizzle Family = 6
-	// FamilyStatic covers the codes only emitMode static raises: a type missing or loose, or a chain unread, for a native build.
+	// FamilyStatic covers the codes only emitMode static raises: a type missing or loose, or a chain unread.
 	FamilyStatic Family = 7
 )
 
