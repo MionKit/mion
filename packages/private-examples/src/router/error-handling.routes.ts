@@ -21,7 +21,6 @@ export const getPet = mion.route(
 // end:return-error
 
 // start:error-data
-// the second type argument types errorData; without it the error carries none
 export const adoptPet = mion.route(
   async (
     ctx,
