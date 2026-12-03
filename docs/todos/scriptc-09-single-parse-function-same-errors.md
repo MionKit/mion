@@ -16,9 +16,10 @@ Today a request body goes through separate steps: `JSON.parse`, restore from JSO
 (scriptc) adds a fourth voice: its typed `JSON.parse(x) as T` rejects a wrong layout by itself, with its own wording
 and a single path, before any mion validator runs. So the same bad body gives different errors in a native build and
 in a JS build. For now the native answer has its own error type, `typed-parse-error`, which tells a client "the
-typed parse refused the layout, no validator ran". It covers a wrong primitive, a missing or extra tuple slot, a
-member sent as `null` or as a non-array, a missing required member and a missing required header. Node answers
-`validation-error` or `serialization-error` for the same body. The user accepted that difference for now.
+typed parse refused the layout, no validator ran". It covers a wrong primitive, a missing required param key, a
+member sent as `null` or as neither an object nor an array, a missing required member and a missing required
+header. Node answers `validation-error` or `serialization-error` for the same body. The user accepted that
+difference for now.
 
 Wanted: one `parse` function per type, in the spirit of zod's `parse`. It takes the JSON text, checks the type right
 after the JSON step, and returns the restored value or fails fast with one error. A parse problem and a validation

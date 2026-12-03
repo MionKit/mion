@@ -859,16 +859,16 @@ exception to "devDependencies live root-level"; write it and its reason into `pa
 | Request | Binary against both Node servers |
 | --- | --- |
 | `GET /hello` | equal |
-| valid `updateSimpleUser`, valid `updateUser`, as object body and as bare array body | equal, after masking the three `Date` values the handlers set to "now" (`bench/apps/mion/handlers.ts`) |
+| valid `updateSimpleUser`, valid `updateUser`, params as objects keyed by position, as tuples (the static router's tuple fallback), and as bare array body | equal, after masking the three `Date` values the handlers set to "now" (`bench/apps/mion/handlers.ts`) |
 | a non-ASCII name (multi-byte UTF-8, an emoji) | equal |
 | wrong literal: `role: "not-a-role"` | equal: `validation-error`. The native parse does not check literals |
 | bad date: `lastUpdate: "not-a-date"` | equal: `validation-error` |
 | unknown key in the user | equal |
-| wrong layout: `id: "not-a-number"`, a missing tuple slot, an extra tuple slot | **asserted difference.** Binary: `typed-parse-error` with `errorData.parseError` holding a `$` path, status 422, `x-rpc-error: typed-parse-error`. Node: `validation-error`. Same status, same `@thrownErrors` key. The test asserts both sides exactly |
+| wrong layout: `id: "not-a-number"`, a missing required param key (`{"updateUser": {}}`) | **asserted difference.** Binary: `typed-parse-error` with `errorData.parseError` holding a `$` path, status 422, `x-rpc-error: typed-parse-error`. Node: `validation-error`. Same status, same `@thrownErrors` key. The test asserts both sides exactly |
 | the member sent as `null` (`{"updateUser": null}`) | **asserted difference.** Binary: `typed-parse-error`. Node: read as "no params", then `validation-error` for the missing required param |
-| the member sent as a non-array (`{"updateUser": {}}`) | **asserted difference.** Binary: `typed-parse-error`. Node: `serialization-error` |
+| the member sent as neither an object nor an array (`{"updateUser": "x"}`) | **asserted difference.** Binary: `typed-parse-error`. Node: `serialization-error` |
 | a missing required member (`{}` sent to `updateUser`) | **asserted difference.** Binary: `typed-parse-error`. Node: `validation-error` |
-| `{}` and `{"hello": []}` sent to `hello` (no params) | equal |
+| `{}`, `{"hello": {}}` and `{"hello": []}` sent to `hello` (no params) | equal |
 | a secret-looking value at the faulty place (`"id": "s3cr3t-value"`) | the binary's answer does not contain that text |
 | broken JSON, a JSON number as body | equal: `parsing-json-request-error`, `invalid-request-body` |
 | unknown route | equal: 404, `route-not-found` under `mion@notFound` |
@@ -878,8 +878,8 @@ exception to "devDependencies live root-level"; write it and its reason into `pa
 - The two Node servers must be equal to each other on every row. That proves the adapter and the static router
   on Node, so a native-only difference points at scriptc.
 - The asserted differences are exactly the native-only list of the static router work: a wrong primitive, a
-  missing or extra tuple slot, a wrong nesting, a member that is `null` or not an array, a missing required
-  member, a missing required header. No other row may differ.
+  missing required param key, a wrong nesting, a member that is `null` or neither an object nor an array, a
+  missing required member, a missing required header. No other row may differ.
 - **A second app, for what the bench app does not have.** `packages/private-test-native-e2e/fixtures/chain-app/`:
   a headers middleware with a required and an optional name, a params middleware, an async route with
   `(order, note?, ...tags)` params where the order holds a `Date` and an enveloped union, a route with one
@@ -890,7 +890,7 @@ exception to "devDependencies live root-level"; write it and its reason into `pa
   - **a missing required header: asserted difference.** Binary: `typed-parse-error`. Node: the dynamic router's
     headers validation answer;
   - a wrong header value the validator refuses: equal;
-  - a wrong rest item, a wrong union envelope length: asserted difference (`typed-parse-error`);
+  - a wrong rest item, a wrong union envelope index: asserted difference (`typed-parse-error`);
   - the returned declared error, each thrown value: equal bytes, with the right status and `x-rpc-error`;
   - the raw middleware saw the request (it echoes the method into a response header): equal.
   This is the first place the real generated router, the real static entries and the adapter compile together.
@@ -922,8 +922,8 @@ exception to "devDependencies live root-level"; write it and its reason into `pa
   2. the report has an `in dynamic tier` line. The count must be 0. There is no allow list and no exception
      file: E1 and X1 put nothing in the dynamic tier;
   3. `--explain-dynamic` does not say "0 functions already operate on dynamic values";
-  4. a checked conversion in `--print=diagnostics` is not one of three kinds: a typed `JSON.parse` target (E1),
-     the length-arm cast of a params list with optional slots, the `RawHandle` to subclass cast.
+  4. a checked conversion in `--print=diagnostics` is not one of two kinds: a typed `JSON.parse` target (E1),
+     the `RawHandle` to subclass cast.
   `--fail-on dynamic` and `--fail-on dynamic-slots` are not used.
 - **Lint, always in `pnpm run lint`.** `eslint.config.js:54` turns `@typescript-eslint/no-explicit-any` off for
   the repo. Add a block for the static path globs (`packages/core/index.static.ts`, `packages/core/src/static/**`,

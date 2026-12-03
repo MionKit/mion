@@ -45,10 +45,15 @@ function emit.
 It builds on three other pieces of work. Each is named by what it does, the plan below uses their outputs:
 
 - **Wire types.** `<genDir>/types/w/<id>.ts` exports `W_<id>` (exact wire type) and `WP_<id>` (the fully typed
-  `JSON.parse` target, never `unknown`):
-  - a union that travels in an envelope is `[number, <its payloads merged into one type>]`;
-  - a tuple with optional slots is a union of fixed length tuples, an absent slot is `null`;
-  - a tuple with a rest slot is one array of the merged item types;
+  `JSON.parse` target, never `unknown`). In a static build:
+  - route params (every params root) are an object keyed by position, `{'0': A; '1'?: B; '2'?: C[]}`, for both
+    `W_` and `WP_`: an absent optional param is a left out key (no `null`), the rest param is ONE optional array
+    member, no params is `{[key: string]: never}`;
+  - a union that travels in an envelope is `{i: '<index>', v: <payload>}`, the index a JSON string: `W_` is split
+    per index (`{i: '0'; v: string} | {i: '-1'; v: {…}}`), `WP_` too, or `{i: string; v: <its payloads merged
+    into one type>}` when merged. Why: scriptc's fast typed JSON parse takes records, optional members and
+    unions told apart by a string literal only; a number literal or a tuple always takes its slow untyped route
+    (measured on scriptc 0.4.17, `--emit llvm`, by counting `scr_json_parse_schema` calls);
   - a type with no fully typed parse form has no `WP_`, and a static build refuses it.
 - **Full chain at build time.** `<genDir>/api/chain.json` lists, per `initRoutes` call, every member (raw, private,
   start, end, internal ones) and every route's ordered chain, with `complete: false` when a chain cannot be
@@ -58,11 +63,14 @@ It builds on three other pieces of work. Each is named by what it does, the plan
 - **Static function emit.** Emit mode `static`. Module `<genDir>/types/<fnHash>_<typeId>.ts` exports ONE plain
   typed function, `__rt_<fnHash>_<typeId>`, validators included: `(v: T) => boolean`. No function takes
   `unknown`. Only the `clone` JSON strategy exists.
-  - A params tuple with an optional or rest slot cannot be a value natively. For it the type module also exports
-    the fixed length form `TP_<id>` (`[Order, string | undefined, string[]]`: optional slots are `X | undefined`,
-    the rest is one array at the end), and every function of that id takes or returns `TP_<id>`.
-  - `<genDir>/static-sites.json` lists the function names per marker slot of each route helper call, with
-    `"fixedForm": true` on a params row that uses `TP_`.
+  - Every route params root also gets the data form `TP_<id>` (in `t/<id>.ts`, beside the user's tuple `T_<id>`):
+    the same object keyed by position over the data types, `{'0': T_Order; '1'?: string; '2': string[]}`. The
+    rest key is required there, `[]` when the wire left it out. Every function of a params id (validate,
+    validationErrors, restore, prepare, the string encoder `(v: TP_<id>) => string` and decoder
+    `(v: string) => TP_<id>`) takes or returns `TP_<id>`. Error paths stay positional: slot `i` reports `[i]`,
+    rest item `j` reports `[fixed + j]`.
+  - `<genDir>/static-sites.json` lists the function names per marker slot of each route helper call. A params
+    row is the slot `paramsFns`.
   - It refuses, with its own build errors, every type that has no typed form (step 8).
 
 ## Problem
@@ -86,7 +94,8 @@ The dynamic router cannot be compiled by scriptc, and in a static build it canno
 Wanted, from the general plan and the strict rule:
 
 - a generated **body parser file**: per route, `JSON.parse(raw) as <full body wire type>`, where the body is
-  `{"<memberId>": [params...]}` for every chain member with typed params;
+  `{"<memberId>": {"0": …, "1": …}}` (params keyed by position) for every chain member with typed params, plus a
+  tuple fallback for `{"<memberId>": [params...]}`;
 - a generated **calling file**: one function per route that gets the context and the parsed params, calls each
   handler with its exact arguments, and builds and stringifies a response record typed for that route;
 - a way for that file to reach handlers that are written inline in `mion.route(...)`;
@@ -103,7 +112,7 @@ Wanted, from the general plan and the strict rule:
 | A throw | `dispatch.ts:122-125`, `router/lib/dispatchError.ts:70-83` | recorded under the member id in `@thrownErrors`, status 422 unless the error has one, header `x-rpc-error`, chain stops |
 | Result | `dispatch.ts:173-205` | `undefined`: nothing. Returned `FatalError`: stays in the body, chain stops (status 400 default). Native `Error`: treated as thrown. `HeadersSubset` from a member that declares one: written as response headers. Else `response.body[id] = result` |
 | Raw member | `dispatch.ts:209-219` | `handler(context, rawRequest, rawResponse, opts)`, a returned error is recorded like a thrown one (`:179-183`) |
-| Params read | `dispatch.ts:286-324` | own key only. Falsy value: no params. Truthy non-array: `serialization-error` "params must be an array". Decode throws: `serialization-error` "can not deserialize". `RangeError`: `request-nesting-too-deep` (`:328-339`). Decoded params are written back to `request.body[id]` (`:306`) |
+| Params read | `dispatch.ts:286-324` | own key only. Falsy value: no params. Truthy non-array: an object keyed by position becomes the params list (`router/lib/paramsObject.ts`, `paramsFromObject`), anything else is `serialization-error` "params must be an array, or an object keyed by position". Decode throws: `serialization-error` "can not deserialize". `RangeError`: `request-nesting-too-deep` (`:328-339`). Decoded params are written back to `request.body[id]` (`:306`) |
 | Sanitize | `dispatch.ts:254-265` | only with `sanitizeParams` and a live `formatTransform`. A throw keeps the raw params |
 | Validate | `dispatch.ts:341-361` | fails: `validation-error` with `typeErrors` |
 | Headers member | `dispatch.ts:221-238` | order: params decode and sanitize, read declared header names, `trustedHeadersSubset`, validate headers (`:363-375`), validate params, call `handler(context, headersSubset, ...params)` |
@@ -145,8 +154,10 @@ Every one of those is designed out below.
   build appends.
 - `gen/bodies.generated.ts`, `gen/calls.generated.ts`: the two generated files, written by hand as in steps 3
   and 4.
-- `gen/fns.ts`: stand-ins for the static function modules and the `t/` and `w/` modules, in the forms the two
-  other pieces of work print (`TP_`, the union of fixed length tuples, the merged array, the merged envelope).
+- `gen/fns.ts`: stand-ins for the static function modules and the `t/` and `w/` modules, with params and
+  envelopes as tuples (a fixed length params tuple, a union of fixed length tuples, one merged array, a merged
+  `[number, …]` envelope). The object forms of the wire types above take their place; the measured findings
+  below do not depend on that.
 - `src/main.ts`: 24 requests (valid, bare array body, wrong types, non-array params, `null` params, a missing
   member, broken JSON, a JSON number, a bare word, a short optional list, a `null` optional slot, a bad union
   index, a wrong rest item, a missing header, a thrown plain `Error`, a returned declared error, unknown path).
@@ -157,7 +168,7 @@ Every one of those is designed out below.
 | The words `any` / `unknown` in the two generated files and in the stand-in router | 0 (the only hit is the error type text `unknown-error`) |
 | `scriptc coverage src/main.ts --tier static-only --fail-on blockers` | exit 0. **457 of 457 statements static (100%), 0 blockers, no `in dynamic tier` line** |
 | `--explain-dynamic` | "0 functions already operate on dynamic values (0 statements)", 0 demotion requests |
-| Checked conversions | 26, all of two kinds: a typed `JSON.parse` target (exception E1) and the two fixed casts of step 4 (length arm, raw handle) |
+| Checked conversions | 26, all of two kinds: a typed `JSON.parse` target (exception E1) and two fixed casts of the prototype (a tuple length arm, the raw handle) |
 | Build and run | binary 962,192 bytes. 34 output lines, 26 equal to the Node run of the same files |
 | The 8 lines that differ | all are a wrong layout or a missing header: the binary answers `typed-parse-error`, Node answers `validation-error` or `serialization-error`. By decision 7 |
 | A secret-looking value at the faulty place (`"id":"s3cr3t-value"`) | not in the native answer: the parser names a path and two kinds |
@@ -264,7 +275,7 @@ function each, so no text or status is written twice:
 
 | Function | Error | Replaces |
 | --- | --- | --- |
-| `paramsNotArray(id)` | `serialization-error`, "params must be an array" | `dispatch.ts:293-299` |
+| `paramsNotArray(id)` | `serialization-error`, "params must be an array, or an object keyed by position" | `dispatch.ts:296-306` |
 | `cannotDeserialize(id, detail)` | `serialization-error`, "can not deserialize" | `dispatch.ts:311-320` |
 | `nestingTooDeep(id, err)` | `request-nesting-too-deep` | `dispatch.ts:328-339` |
 | `validationFailed(id, typeErrors)` | `validation-error` | `dispatch.ts:350-358`, `:365-373` |
@@ -290,9 +301,9 @@ class). Until then the headers field uses the type the main entry has.
 
 | Helper | Does |
 | --- | --- |
-| `readBody<B>(ctx, routeId, empty: B, parse, parseArray, split): B` | the whole body parse step. Never throws: records under `mionDeserializeRequest` and returns `empty` |
-| `splitMember<W>(ctx, id, raw, pick, why): W \| undefined` | one member of a body the whole typed parse refused. Stores a `typed-parse-error` for the member and returns `undefined` |
-| `memberParams<W>(ctx, id, wire: W \| undefined): W \| undefined` | throws the stored error of this member. Falsy: `undefined`. Non-array: `paramsNotArray` |
+| `readBody<B>(ctx, routeId, empty: B, parse, parseTuple, parseArray, split): B` | the whole body parse step. Never throws: records under `mionDeserializeRequest` and returns `empty` |
+| `splitMember<W>(ctx, id, raw, pick, why, pickTuple, whyTuple): W \| undefined` | one member of a body the whole typed parse refused, or of a body that mixes both params forms. Picks the object or the tuple pair by the member value's first byte. Stores a `typed-parse-error` for the member and returns `undefined` |
+| `memberParams<W>(ctx, id, wire: W \| undefined): W \| undefined` | throws the stored error of this member. Falsy: `undefined`. Neither an object nor an array: `paramsNotArray` |
 | `absentParams<T>(id, none: () => T, typeErrors): AnyRpcError` | the error for a member with required params that the body does not hold |
 | `decodeParams<W, T>(id, wire: W, decode: (w: W) => T): T` | calls `decode`. A `TypeError` becomes `typedParseError`, a `RangeError` `nestingTooDeep`, anything else `cannotDeserialize` |
 | `sanitize<T>(params: T, transform: (v: T) => T): T` | calls `transform`, a throw returns `params` |
@@ -321,16 +332,28 @@ class). Until then the headers field uses the type the main entry has.
 2. No raw body: try `?data=` with `decodeQueryBody` (`router/lib/queryBody.ts:9-18`). Still none: `empty`.
 3. Size check: `payloadTooLarge`.
 4. Look at the first non-space character of the text (finding F4: the same answer under Node and natively):
-   - `[`: the route's own params. `parseArray(raw)` in a `try`. A `SyntaxError` is `invalidJsonBody`. Any other
-     throw is the typed parse refusing the layout: store `typedParseError(routeId, err)` for the route, return
-     `empty`.
-   - `{`: `parse(raw)` in a `try`. A `SyntaxError` is `invalidJsonBody`. Any other throw: `split(raw, ctx)`,
-     which parses each member alone (finding F5) and so finds which member is wrong.
+   - `[`: the route's own params, as a tuple: the tuple fallback (below). `parseArray(raw)` in a `try`. A
+     `SyntaxError` is `invalidJsonBody`. Any other throw is the typed parse refusing the layout: store
+     `typedParseError(routeId, err)` for the route, return `empty`.
+   - `{`: the parse target is picked by the first non-whitespace byte of each member's params value, read by a
+     byte scan of the text (no parse). Never by a failed parse: no body is parsed twice to find its form.
+     - no value starts with `[`: `parse(raw)`, the object form. The fast path, the only one with a fast typed
+       parse under scriptc.
+     - every value starts with `[`: `parseTuple(raw)`, the tuple fallback.
+     - both kinds: `split(raw, ctx)`, each member by its own first byte.
+     - In each, a `SyntaxError` is `invalidJsonBody`. Any other throw: `split(raw, ctx)`, which parses each
+       member alone (finding F5) and so finds which member is wrong.
    - anything else: the body is not an object. Parse it once as `number | string | boolean | null`: a throw is
      `invalidJsonBody`, no throw is `invalidRequestBody`.
 5. `releaseRawBody`: `request.rawBody = ''`.
 
 - No untyped parse, no second copy of the body. `request.body` stays empty in a static build.
+- **The tuple fallback.** A client of a normal build, or one built outside mion, sends params as tuples and
+  envelopes as `[index, payload]`, and a static server must answer it. The fallback set is generated apart from
+  the fast path and only for params roots and the envelopes inside them: per params id, the tuple parse type
+  `WT_<id>` (the normal build's wire form) and its restore function `WT_<id>` to `WP_<id>`, so the callers keep
+  one path. This work adds both to the static emit. Under scriptc a tuple target always takes the slow untyped
+  route: expected for this set, and a tuple body pays it. The fast path holds no tuple parse target.
 - An already parsed object body (`SerializerModes.json`, used by `dispatchRoute` callers and one adapter) is
   turned into text with `JSON.stringify` at the seam (step 2), then takes the same road. It costs one stringify
   and exists only under Node: a native adapter hands over text.
@@ -366,15 +389,17 @@ new FatalError({
 
 - Where the `TypeError` is caught. Always in a step, never in generated code:
   1. `readBody`, bare array body: built at once with the route id.
-  2. `splitMember`: `pick(raw)` parses `{<id>?: WP}` and returns the member. When it throws, `why(raw)` parses
-     `{<id>: WP}` only to get the exact path (finding F7), and its error is the one reported. Path example:
-     `expected number at $.users/update[0].id, got string`.
+  2. `splitMember`: `pick(raw)` parses `{<id>?: WP}` and returns the member (`pickTuple` parses `{<id>?: WT}`
+     for a value that starts with `[`). When it throws, `why(raw)` (or `whyTuple`) parses the member as required
+     only to get the exact path (finding F7), and its error is the one reported. Path example:
+     `expected number at $.users/update.0.id, got string`.
   3. `decodeParams`: a restore function ends a payload that does not fit its union index, or a slot of the wrong
      kind, in `x as never`. Natively that is a `TypeError`.
-  4. `absentParams`: `none()` is `JSON.parse('[]') as <params type>`. Natively that throws for a list with a
-     required slot, and the answer is `typed-parse-error`. Under Node it returns `[]`, and the answer is
-     `validationFailed(id, typeErrors([]))`, exactly what the dynamic router does with its empty list
-     (`dispatch.ts:285-292`).
+  4. `absentParams`: `none()` is `JSON.parse('{}') as TP_<id>`, or `'{"<rest>":[]}'` with a rest param (the
+     rest key is required in `TP_`). Natively that throws for params with a required key, and the answer is
+     `typed-parse-error`. Under Node it returns the empty params, and the answer is `validationFailed(id,
+     typeErrors(<empty>))`, the same errors the dynamic router gives for its empty list (`dispatch.ts:285-294`):
+     error paths stay positional.
   5. `headersFault`: `parse(JSON.stringify({headers}))` as the member's headers type. Natively it throws for a
      missing required header. Under Node it returns the object, and the answer is `validationFailed` with the
      validator's own list.
@@ -483,9 +508,12 @@ For the bench app (`container/mion-bench/apps/mion/routes.ts:17-25`, real ids fr
 ```ts [.mion/router/bodies.generated.ts]
 // GENERATED by mion (the static router). Do not edit.
 import {splitMember, type CallContext} from '@mionjs/router';
-import type {WP_aurv6FF} from '../types/w/aurv6FF.ts';
-import type {WP_gDszA6N} from '../types/w/gDszA6N.ts';
-import type {WP_l2PMUTp} from '../types/w/l2PMUTp.ts';
+import {__rt_Tf0r_aurv6FF} from '../types/Tf0r_aurv6FF.ts';   // tuple fallback: WT_ to WP_
+import {__rt_Tf0r_gDszA6N} from '../types/Tf0r_gDszA6N.ts';
+import {__rt_Tf0r_l2PMUTp} from '../types/Tf0r_l2PMUTp.ts';
+import type {WP_aurv6FF, WT_aurv6FF} from '../types/w/aurv6FF.ts';
+import type {WP_gDszA6N, WT_gDszA6N} from '../types/w/gDszA6N.ts';
+import type {WP_l2PMUTp, WT_l2PMUTp} from '../types/w/l2PMUTp.ts';
 /** hello */
 function pick0(raw: string): WP_l2PMUTp | undefined {return (JSON.parse(raw) as {hello?: WP_l2PMUTp}).hello}
 function why0(raw: string): WP_l2PMUTp {return (JSON.parse(raw) as {hello: WP_l2PMUTp}).hello}
@@ -502,38 +530,62 @@ function why2(raw: string): WP_aurv6FF {return (JSON.parse(raw) as {updateUser: 
 export type Body0 = {hello?: WP_l2PMUTp};
 export const empty0: Body0 = {};
 export function parse0(raw: string): Body0 {return JSON.parse(raw) as Body0}
-export function parseArray0(raw: string): Body0 {return {hello: JSON.parse(raw) as WP_l2PMUTp}}
 export function split0(raw: string, ctx: CallContext): Body0 {
   const b: Body0 = {};
-  const m0 = splitMember(ctx, 'hello', raw, pick0, why0); if (m0 !== undefined) b.hello = m0;
+  const m0 = splitMember(ctx, 'hello', raw, pick0, why0, pickT0, whyT0); if (m0 !== undefined) b.hello = m0;
   return b;
 }
 /** updateSimpleUser */
 export type Body1 = {updateSimpleUser?: WP_gDszA6N};
 export const empty1: Body1 = {};
 export function parse1(raw: string): Body1 {return JSON.parse(raw) as Body1}
-export function parseArray1(raw: string): Body1 {return {updateSimpleUser: JSON.parse(raw) as WP_gDszA6N}}
 export function split1(raw: string, ctx: CallContext): Body1 {
   const b: Body1 = {};
-  const m1 = splitMember(ctx, 'updateSimpleUser', raw, pick1, why1); if (m1 !== undefined) b.updateSimpleUser = m1;
+  const m1 = splitMember(ctx, 'updateSimpleUser', raw, pick1, why1, pickT1, whyT1);
+  if (m1 !== undefined) b.updateSimpleUser = m1;
   return b;
 }
 /** updateUser */
 export type Body2 = {updateUser?: WP_aurv6FF};
-// … same five lines
+// … same four lines
+
+// tuple fallback: apart from the fast path, the slow untyped route under scriptc
+/** hello */
+function pickT0(raw: string): WP_l2PMUTp | undefined {
+  const t = (JSON.parse(raw) as {hello?: WT_l2PMUTp}).hello;
+  return t === undefined ? undefined : __rt_Tf0r_l2PMUTp(t);
+}
+function whyT0(raw: string): WP_l2PMUTp {return __rt_Tf0r_l2PMUTp((JSON.parse(raw) as {hello: WT_l2PMUTp}).hello)}
+// … pickT1 / whyT1, pickT2 / whyT2 the same way
+/** hello */
+type BodyT0 = {hello?: WT_l2PMUTp};
+export function parseTuple0(raw: string): Body0 {
+  const t = JSON.parse(raw) as BodyT0;
+  const b: Body0 = {};
+  if (t.hello !== undefined) b.hello = __rt_Tf0r_l2PMUTp(t.hello);
+  return b;
+}
+export function parseArray0(raw: string): Body0 {return {hello: __rt_Tf0r_l2PMUTp(JSON.parse(raw) as WT_l2PMUTp)}}
+/** updateSimpleUser */
+type BodyT1 = {updateSimpleUser?: WT_gDszA6N};
+// … parseTuple1, parseArray1, then the same for updateUser
 ```
 
 Rules:
 
 - Routes are numbered in sorted id order, members too. The id is in the doc comment.
-- A body type has one **optional** key per chain member that has a params type id, a member with `[]` params
-  included (a client may send `hello: []`, and sending `hello: [1]` must still fail). Raw members and mion's two
-  internal members have no key. Key order is chain order. Keys are quoted when not a safe identifier
+- A body type has one **optional** key per chain member that has a params type id, a member with no params
+  included (a client may send `hello: {}`; a key past the last param, as in `hello: {"0": 1}`, is ignored in every build,
+  the typed parse never reads it). Raw members and
+  mion's two internal members have no key. Key order is chain order. Keys are quoted when not a safe identifier
   (`'orders/save'`).
-- The value is always the **parse form** `WP_<paramsId>`, fully typed. The exact form `W_` is never a parse
-  target: narrowing a parsed exact envelope aborts the process natively.
+- The value is always the **parse form** `WP_<paramsId>`, fully typed: the object keyed by position. The exact
+  form `W_` is never a parse target.
 - One `pick<N>` / `why<N>` pair per member, shared by every route whose chain holds it.
-- `parseArray<N>` is the bare array body: the route's own params.
+- The tuple fallback sits in its own part of the file, the only part that names a `WT_` type: `pickT<N>` /
+  `whyT<N>` per member, `BodyT<N>` and `parseTuple<N>` per route, all parsing `WT_<paramsId>` and handing on
+  `WP_<paramsId>` through the fallback restore. `parseArray<N>` is the bare array body: the route's own params,
+  as a tuple.
 - `split<N>` builds the body member by member and sets a key only when the member is there (the tree passes
   `exactOptionalPropertyTypes`).
 - The only `as` in the file is on a `JSON.parse` call (exception E1). No function takes or returns a loose type.
@@ -542,10 +594,10 @@ Rules:
 ```ts
 /** orders/save */
 export type Body1 = {auth?: WP_p0; 'orders/tenant'?: WP_p2; 'orders/save'?: WP_p3};
-// WP_p3 = (WP_Order | string | null)[]      params (order, note?, ...tags): a rest slot, so one merged array
+// WP_p3 = {'0': WP_Order; '1'?: string; '2'?: string[]}   params (order, note?, ...tags): the rest is one array
 /** users/find */
 export type Body2 = {auth?: WP_p0; 'users/find'?: WP_p4};
-// WP_p4 = [string] | [string, number | null] params (name, limit?): a union of fixed length tuples
+// WP_p4 = {'0': string; '1'?: number}                  params (name, limit?): an absent optional is a left out key
 ```
 
 ### 4. The calling file
@@ -559,7 +611,7 @@ import {absentParams, decodeParams, encodeReturn, finishResponse, memberParams, 
 import type {CallContext, MionResponse, RawHandle, ThrownErrorsWire} from '@mionjs/router';
 import type {__MionStaticRoutes} from '../../src/routes.ts';
 import {empty0, empty1, empty2, parse0, parse1, parse2, parseArray0, parseArray1, parseArray2,
-  split0, split1, split2} from './bodies.generated.ts';
+  parseTuple0, parseTuple1, parseTuple2, split0, split1, split2} from './bodies.generated.ts';
 import {__rt_A0Qb_NOZsBJO} from '../types/A0Qb_NOZsBJO.ts';   // prepareForJson {hello: string}
 import {__rt_A0Qb_VUghorP} from '../types/A0Qb_VUghorP.ts';   // prepareForJson SimpleUser
 import {__rt_A0Qb_enCjLh7} from '../types/A0Qb_enCjLh7.ts';   // prepareForJson User
@@ -573,9 +625,9 @@ import {__rt_Xhuv_gDszA6N} from '../types/Xhuv_gDszA6N.ts';
 import {__rt_Xhuv_l2PMUTp} from '../types/Xhuv_l2PMUTp.ts';
 import type {T_NOZsBJO} from '../types/t/NOZsBJO.ts';
 import type {T_VUghorP} from '../types/t/VUghorP.ts';
-import type {T_aurv6FF} from '../types/t/aurv6FF.ts';
+import type {TP_aurv6FF} from '../types/t/aurv6FF.ts';
 import type {T_enCjLh7} from '../types/t/enCjLh7.ts';
-import type {T_gDszA6N} from '../types/t/gDszA6N.ts';
+import type {TP_gDszA6N} from '../types/t/gDszA6N.ts';
 import type {W_NOZsBJO} from '../types/w/NOZsBJO.ts';
 import type {W_VUghorP} from '../types/w/VUghorP.ts';
 import type {W_enCjLh7} from '../types/w/enCjLh7.ts';
@@ -586,8 +638,8 @@ import type {WP_l2PMUTp} from '../types/w/l2PMUTp.ts';
 let routes: __MionStaticRoutes;
 export function bindStaticRouter(r: __MionStaticRoutes): void {routes = r}
 
-function none1(): T_gDszA6N {return JSON.parse('[]') as T_gDszA6N}
-function none2(): T_aurv6FF {return JSON.parse('[]') as T_aurv6FF}
+function none1(): TP_gDszA6N {return JSON.parse('{}') as TP_gDszA6N}
+function none2(): TP_aurv6FF {return JSON.parse('{}') as TP_aurv6FF}
 
 /** hello */
 function m0(ctx: CallContext, wire: WP_l2PMUTp | undefined): T_NOZsBJO | undefined {
@@ -620,7 +672,7 @@ type ResNone = {'@thrownErrors'?: ThrownErrorsWire};
 /** hello: mionDeserializeRequest, hello, mionSerializeResponse */
 function r0(ctx: CallContext): MionResponse {
   const res = ctx.response;
-  const b = readBody(ctx, 'hello', empty0, parse0, parseArray0, split0);
+  const b = readBody(ctx, 'hello', empty0, parse0, parseTuple0, parseArray0, split0);
   const v0 = res.stopped ? undefined : m0(ctx, b.hello);
   const out: Res0 = {};
   const e0 = encodeReturn(ctx, 'hello', v0, __rt_A0Qb_NOZsBJO); if (e0 !== undefined) out.hello = e0;
@@ -631,7 +683,7 @@ function r0(ctx: CallContext): MionResponse {
 /** updateSimpleUser: mionDeserializeRequest, updateSimpleUser, mionSerializeResponse */
 function r1(ctx: CallContext): MionResponse {
   const res = ctx.response;
-  const b = readBody(ctx, 'updateSimpleUser', empty1, parse1, parseArray1, split1);
+  const b = readBody(ctx, 'updateSimpleUser', empty1, parse1, parseTuple1, parseArray1, split1);
   const v1 = res.stopped ? undefined : m1(ctx, b.updateSimpleUser);
   const out: Res1 = {};
   const e1 = encodeReturn(ctx, 'updateSimpleUser', v1, __rt_A0Qb_VUghorP); if (e1 !== undefined) out.updateSimpleUser = e1;
@@ -694,11 +746,12 @@ const routes = {
 The types the other pieces of work print for it:
 
 ```ts
-type WP_Order = {alt: [number, number | string | string[]]; id: number; when: string};  // merged envelope
-type WP_p3 = (WP_Order | string | null)[];              type TP_p3 = [T_Order, string | undefined, string[]];
-type WP_p4 = [string] | [string, number | null];        type TP_p4 = [string, number | undefined];
+type WP_Order = {alt: {i: string; v: number | string | string[]}; id: number; when: string};  // merged envelope
+type WP_p3 = {'0': WP_Order; '1'?: string; '2'?: string[]};
+type TP_p3 = {'0': T_Order; '1'?: string; '2': string[]};    // the rest key always set
+type WP_p4 = {'0': string; '1'?: number};                     type TP_p4 = {'0': string; '1'?: number};
 type T_hdr = {headers: {authorization: string}};
-type W_r4 = [number, W_r1 | W_err];                     // SimpleUser | RpcError travels in an envelope
+type W_r4 = {i: '0'; v: W_r1} | {i: '1'; v: W_err};          // SimpleUser | RpcError (indexes illustrative)
 ```
 
 Generated callers and runners (the text of `srouter/proto2`, which passes the gate; function names there are the
@@ -707,9 +760,9 @@ stand-in's):
 ```ts
 const HEADERS_m0: string[] = ['authorization'];
 function parse_hdr(raw: string): T_hdr {return JSON.parse(raw) as T_hdr}
-function none2(): T_p2 {return JSON.parse('[]') as T_p2}
-function none3(): TP_p3 {return JSON.parse('[]') as TP_p3}
-function none5(): TP_p4 {return JSON.parse('[]') as TP_p4}
+function none2(): TP_p2 {return JSON.parse('{}') as TP_p2}
+function none3(): TP_p3 {return JSON.parse('{"2":[]}') as TP_p3}
+function none5(): TP_p4 {return JSON.parse('{}') as TP_p4}
 type RawReq_m4 = Parameters<__MionStaticRoutes['orders']['log']['handler']>[1];
 
 /** auth (headers middleware) */
@@ -740,7 +793,7 @@ async function m3(ctx: CallContext, wire: WP_p3 | undefined): Promise<void> {
   try {
     const w = memberParams(ctx, 'orders/save', wire);
     if (w === undefined) throw absentParams('orders/save', none3, __rt_OBOg_p3);
-    const p = decodeParams('orders/save', w, __rt_Ky89_p3);       // (WP_Order | string | null)[] to TP_p3
+    const p = decodeParams('orders/save', w, __rt_Ky89_p3);       // WP_p3 to TP_p3, a left out rest becomes []
     validateParams('orders/save', p, __rt_Xhuv_p3, __rt_OBOg_p3);
     await routes.orders.save.handler(ctx, p[0], p[1], ...p[2]);
   } catch (e) {recordUndeclaredError(ctx, 'orders/save', e instanceof Error ? e : nonError())}
@@ -755,7 +808,7 @@ function m5(ctx: CallContext, wire: WP_p4 | undefined): T_r4 | undefined {
   try {
     const w = memberParams(ctx, 'users/find', wire);
     if (w === undefined) throw absentParams('users/find', none5, __rt_OBOg_p4);
-    const p = decodeParams('users/find', w, __rt_Ky89_p4);        // [string] | [string, number | null] to TP_p4
+    const p = decodeParams('users/find', w, __rt_Ky89_p4);        // WP_p4 to TP_p4
     validateParams('users/find', p, __rt_Xhuv_p4, __rt_OBOg_p4);
     const r = routes.users.find.handler(ctx, p[0], p[1]);
     if (r instanceof RpcError) markReturnedError(ctx, r);
@@ -768,7 +821,7 @@ type Res2 = {'users/find'?: W_r4; '@thrownErrors'?: ThrownErrorsWire};
 /** orders/save: mionDeserializeRequest, auth, orders/tenant, orders/save, orders/log, mionSerializeResponse */
 async function r1(ctx: CallContext, rawRequest: RawHandle): Promise<MionResponse> {
   const res = ctx.response;
-  const b = readBody(ctx, 'orders/save', empty1, parse1, parseArray1, split1);
+  const b = readBody(ctx, 'orders/save', empty1, parse1, parseTuple1, parseArray1, split1);
   if (!res.stopped) m0(ctx, b.auth);
   if (!res.stopped) m2(ctx, b['orders/tenant']);
   if (!res.stopped) await m3(ctx, b['orders/save']);
@@ -781,7 +834,7 @@ async function r1(ctx: CallContext, rawRequest: RawHandle): Promise<MionResponse
 /** users/find: mionDeserializeRequest, auth, users/find, mionSerializeResponse */
 function r2(ctx: CallContext): MionResponse {
   const res = ctx.response;
-  const b = readBody(ctx, 'users/find', empty2, parse2, parseArray2, split2);
+  const b = readBody(ctx, 'users/find', empty2, parse2, parseTuple2, parseArray2, split2);
   if (!res.stopped) m0(ctx, b.auth);
   const v5 = res.stopped ? undefined : m5(ctx, b['users/find']);
   const out: Res2 = {};
@@ -796,7 +849,8 @@ What needs nothing here:
 
 - The Date and the enveloped union: `__rt_Ky89_p3` (restoreFromJson) turns the wire `Order` into the data
   `Order`. It narrows the union payload by index and kind inside the function module, with no cast.
-- The optional and rest params: restore returns the fixed length `TP_`, so the call is three plain reads.
+- The optional and rest params: restore returns the object `TP_` (the rest key always set), so the call is three
+  plain reads: TypeScript reads key `'0'` through `p[0]`.
 - The void return of `orders/save`: no result, no key in `Res1`.
 
 Generator rules:
@@ -817,16 +871,16 @@ Generator rules:
      F16: the validator never gets the class instance, the class never gets the fixed-shape object).
   6. `validateParams` with the validate and validationErrors functions.
   7. the call. `await` when the member is async or the router has `alwaysAwait`.
-- **Arguments** come from the chain data (`handlerParams`, count, required count, rest flag) and the site row
-  (`fixedForm`):
+- **Arguments** come from the chain data (`handlerParams`, count, required count, rest flag). Every params id
+  uses `TP_<id>`, the object keyed by position:
 
 | Handler params | Params type the functions use | Call |
 | --- | --- | --- |
-| none declared | `T_` (`[]`) | `h()` |
-| context only | `T_` (`[]`) | `h(ctx)` |
-| fixed | `T_` | `h(ctx, p[0], p[1])` |
-| trailing optional, no rest | `TP_`: every slot present, absent is `undefined` | `h(ctx, p[0], p[1])` |
-| a rest param | `TP_`: fixed slots, then ONE array | `h(ctx, p[0], ...p[1])`, `h(ctx, ...p[0])` |
+| none declared | `TP_` (`{}`) | `h()` |
+| context only | `TP_` (`{}`) | `h(ctx)` |
+| fixed | `TP_`: one key per param | `h(ctx, p[0], p[1])` |
+| trailing optional, no rest | `TP_`: an optional key, absent is `undefined` | `h(ctx, p[0], p[1])` |
+| a rest param | `TP_`: fixed keys, then ONE array key, `[]` when absent | `h(ctx, p[0], ...p[1])`, `h(ctx, ...p[0])` |
 | optional then rest | `TP_` | `h(ctx, p[0], p[1], ...p[2])` |
 | headers member | as above | `h(ctx, headersSubset<…>(hm), …)` with the same rules after it |
 | raw member | none | `h(ctx)`, `h(ctx, rawRequest as RawReq_m<N>)`, `…, rawResponse as RawRes_m<N>)`, `…, rawOptions())`, by declared count |
@@ -944,9 +998,10 @@ __mionBind(routes);
     `alwaysRun`, `onDemand`, resolved options, per route `methods`, `path`, `declaredBodySize`, the not-found
     chains, router `alwaysAwait` and `sharedLoose`, and `complete`;
   - the static site rows (the data behind `<genDir>/static-sites.json`), matched to members by the helper call's
-    file and position, with their `fixedForm` mark;
-  - the wire printer's answer that `WP_<paramsId>` and `W_<returnId>` exist. It never spells a type itself: every
-    type in the two files is a `T_`, `TP_`, `W_` or `WP_` name, or built from those;
+    file and position;
+  - the wire printer's answer that `WP_<paramsId>`, `WT_<paramsId>` (the tuple fallback) and `W_<returnId>`
+    exist. It never spells a type itself: every type in the two files is a `T_`, `TP_`, `W_`, `WP_` or `WT_`
+    name, or built from those;
   - the reflection row of a headers type, for its required and optional names
     (`getHeaderNamesFromRunType`, `packages/core/src/runtypes/mionAdapter.ts:374`).
 - Refuses first, writes nothing and removes `<genDir>/router/` when any holds: see step 8.
@@ -1024,7 +1079,7 @@ Listed here because each one is a handler shape a static build refuses:
 | --- | --- |
 | a written `any`, `unknown`, `object` or `{}`, at any depth (`any[]`, `Record<string, unknown>`, a whole param) | `static-data-untyped` |
 | a tuple with an optional or rest slot as DATA (a member, an array item). It is allowed only as the root of a route's params | `static-data-tuple-layout` |
-| two different object shapes in one parse payload: an enveloped union, a sub wrapped key, or a rest params list (`(a: A, ...bs: B[])` with two object types, finding F13) | `static-data-union-overlap` |
+| two different object shapes in one parse payload: an enveloped union or a sub wrapped key (finding F13) | `static-data-union-overlap` |
 | a type that is not data (no `w/` module) | its encoder's existing per-site error; the static build still refuses it when that error is silenced (code owned by the static emit work) |
 | a type the data printer cannot spell | `static-marker-type-not-printable` |
 | a user class as data (mion's own error classes and `HeadersSubset` excepted) | `static-data-class-instance` |
@@ -1057,11 +1112,12 @@ Works:
 
 Listed differences from the dynamic router (each has a test that pins it):
 
-- **Wrong layout, native only** (decision 7). Natively the typed parse refuses a wrong primitive, a missing or
-  extra tuple slot, a wrong nesting, a member that is `null` or not an array, a missing required member, a
-  missing required header. The answer is `typed-parse-error` under that member, at that member's turn, so
-  earlier members still run as today. Under Node the same body passes the parse and gets the dynamic router's
-  answer (`validation-error`, or `serialization-error` for a non-array member). Same status (422), same key,
+- **Wrong layout, native only** (decision 7). Natively the typed parse refuses a wrong primitive, a missing
+  required param key, a wrong nesting, a member that is `null` or neither an object nor an array, a missing
+  required member, a missing required header. The answer is `typed-parse-error` under that member, at that
+  member's turn, so earlier members still run as today. Under Node the same body passes the parse and gets the
+  dynamic router's answer (`validation-error`, or `serialization-error` for a member that is neither an object
+  nor an array). Same status (422), same key,
   different `type` and `errorData`. Under Node static and dynamic are byte-identical for these.
   What the native parse does not check (literals, formats, ranges, unknown keys) still reaches the validators
   and is a `validation-error` on both.
@@ -1159,7 +1215,10 @@ Each step is its own reviewable change, tests with it.
 - `static/chainSteps.spec.ts` (new): every helper of step 1:
   - `readBody`: stopped, no body, `?data=`, oversized, broken JSON starting with `{`, with `[`, with a bare word,
     a JSON number, a JSON string, `null`, leading spaces, a bare array, a good object;
-  - `memberParams`: stored error thrown, falsy, non-array;
+  - `readBody` params form pick: every member value an object (the object parse only), every one a tuple (the
+    tuple fallback only), both kinds (`split`), leading spaces before a value, and that no body is parsed twice
+    to find its form;
+  - `memberParams`: stored error thrown, falsy, neither an object nor an array;
   - `decodeParams`: a plain throw, a `RangeError`, a `TypeError`;
   - `sanitize` throw, validation failure, `absentParams` and `headersFault` with a parse that returns (the Node
     road: `validation-error` with the validator's list) and one that throws (the native road);
@@ -1218,8 +1277,8 @@ the plugin and the binary; the router's own test tree must not import a downstre
   - `addStartMiddlewares` / `addEndMiddlewares` (before and after the parse and the serialize step);
   - `alwaysRun` on each kind, with an earlier member that throws;
   - params: none, fixed, one optional, two optionals, rest only, fixed then rest, optional then rest, a `Date`, a
-    `Map`, a bigint, an enveloped union, a `[-1, object]` union arm, `T | undefined`, two params of the same
-    object shape;
+    `Map`, a bigint, an enveloped union, a `{i: '-1', v: object}` union arm, `T | undefined`, two params of the
+    same object shape, a rest param of two object types;
   - returns: void, data, a declared `RpcError`, a declared `FatalError`, a `HeadersSubset`, `null`;
   - handlers: sync, `async`, a plain function typed to return a promise, one that throws an `RpcError`, one that
     throws a native `Error`, one that throws a string, one that calls `endChain`;
@@ -1227,10 +1286,12 @@ the plugin and the binary; the router's own test tree must not import a downstre
     `maxBodySizeFactor`; route option `maxBodySize`;
   - the fixture routes of `packages/private-test-server/src/test-server.ts`, minus the members and types step 8
     refuses.
-- Request list per shape: valid body, bare array body, parsed object body, GET with `?data=`, empty body, body
-  for a member with required params left out, a short and a full optional list, one wrong value per param,
-  params not an array, `null` params, broken JSON, a JSON number, an oversized body, a missing and a wrong
-  header, an unknown path, the batch path, and one `dispatchPlatformError` call.
+- Request list per shape: valid body with params as objects, the same with params as tuples and envelopes as
+  `[index, payload]` (the tuple fallback), one body mixing both, bare array body, parsed object body, GET with
+  `?data=`, empty body, body for a member with required params left out, a short and a full optional list, one
+  wrong value per param, params neither an object nor an array, `null` params, broken JSON, a JSON number, an
+  oversized body, a missing and a wrong header, an unknown path, the batch path, and one
+  `dispatchPlatformError` call.
 - One case per listed difference of step 8, asserting the exact static answer.
 - Negative control: change one error text in a copy of the static tree and check the comparer fails.
 - Update `packages/private-test-router-fuzz/AGENTS.md`: it hosts this suite too.
@@ -1242,7 +1303,9 @@ the plugin and the binary; the router's own test tree must not import a downstre
   every member kind. Plus:
   - `TestRouterGen_EveryMemberKindHasAnArm` and `TestRouterGen_EveryResultRowHasAnArm`: loop the kinds, fail on
     one with no arm. Break one arm on purpose once and watch it fail.
-  - one row per argument rule of the call table, with and without `fixedForm`;
+  - one row per argument rule of the call table;
+  - the tuple fallback: written apart from the fast path, only for params roots and the envelopes inside them,
+    and no fast path function or body type names a `WT_` type;
   - one row per result rule of the result table;
   - a headers member with required and optional names;
   - sync and async runner selection, `alwaysAwait` on and off;
@@ -1282,12 +1345,16 @@ the plugin and the binary; the router's own test tree must not import a downstre
   blockers` exits 0, the report has no `in dynamic tier` line, and `--explain-dynamic` says 0 functions operate
   on dynamic values. Then build with `--tier static-only`, run the request list, and compare with the Node run
   of the same tree: equal for valid requests.
-- Checked conversions: every one the report lists is a typed `JSON.parse` target or one of the two fixed casts.
+- Checked conversions: every one the report lists is a typed `JSON.parse` target or the `RawHandle` to subclass
+  cast.
   The test reads `--print=diagnostics` and fails on any other.
-- The marker, natively, one request per kind of layout fault (wrong primitive, missing tuple slot, extra tuple
-  slot, object where an array is expected, a `null` member, a missing required member, a wrong union envelope
-  length, a wrong rest item, a missing required header): the binary answers `typed-parse-error` under the right
-  member with a `parseError` that holds a `$` path, and the Node run of the same tree answers as the dynamic
+- Parse route, with gdb breakpoints on `scr_json_parse` and `scr_json_parse_schema` as in
+  `packages/devtools/test/static-emit-scriptc.test.ts`: a valid body with params as objects takes the fast parse
+  only; a body with params as tuples takes the slow untyped route, and only in the tuple fallback.
+- The marker, natively, one request per kind of layout fault (wrong primitive, a missing required param key,
+  an array where an object is expected inside params, a `null` member, a missing required member, a wrong union
+  envelope index, a wrong rest item, a missing required header): the binary answers `typed-parse-error` under the
+  right member with a `parseError` that holds a `$` path, and the Node run of the same tree answers as the dynamic
   router does for the same body. A body with the value `"s3cr3t-value"` at the faulty position: the native
   answer does not contain that text.
 - Faults the native parse does not check (a wrong literal, a format, an unknown key): both answer
@@ -1357,13 +1424,13 @@ A good candidate. The oracle is cheap and strong: compare to a trusted source, t
   - random handler types: params and returns drawn from the type generator of the run-types fuzz core
     (`packages/run-types/test/fuzz/core/typeGen.ts`), unions first, with optional and rest params. Fully typed
     types only. In a marked share of rounds the maker plants ONE refused thing on purpose (a loose type in a
-    param, a return, a headers type, a raw or context type; an overlap rest list) and expects the build to fail
-    with its code.
+    param, a return, a headers type, a raw or context type; an enveloped union of two object shapes) and expects
+    the build to fail with its code.
   - handlers are generated echo bodies: they return their params, or throw when a marked param has a marked
     value (an `RpcError`, a plain `Error` or a string, by seed), so the result and every error path run.
-  - random bodies per route: a valid one from `createMockDataFn`, one corrupted position from `mutateToInvalid`,
-    and `randomJunk`. Plus a random subset of chain members left out, short optional lists, and a random header
-    set.
+  - random bodies per route: a valid one from `createMockDataFn`, sent with params as objects and as tuples, one
+    corrupted position from `mutateToInvalid`, and `randomJunk`. Plus a random subset of chain members left out,
+    short optional lists, and a random header set.
 - Rules:
   - **SR1 same answer.** Status, headers and body text of the static build equal the `both` build, for every
     request, except the listed differences of step 8, which are matched by their exact rule.
@@ -1442,11 +1509,12 @@ Each has a recommended answer. The plan follows the recommendation. What the use
    no late write: the generated file exports one `makeStaticRouter(routes)` that returns the table, and the
    appended line calls `setStaticRouter(makeStaticRouter(routes))`; every caller then lives in that closure. It
    removes the report line, costs one closure, and needs its own scriptc run before it is chosen.
-5. **Absent required params natively** read `expected array of length 1 at $, got array` (the parse of `[]`).
+5. **Absent required params natively** read the parser's message for the empty params object (`none()`: a
+   missing key `0` at `$`).
    Recommended: accept. Alternative: call `why<N>(raw)` for a clearer "got undefined" message, at the price of
    keeping the raw body until the member's turn.
-6. **A member sent as `null` or as a non-array** is `typed-parse-error` natively, and "no params" or
-   `serialization-error` under Node. Recommended: accept (decision 7). The mion client never sends either.
+6. **A member sent as `null` or as neither an object nor an array** is `typed-parse-error` natively, and "no
+   params" or `serialization-error` under Node. Recommended: accept (decision 7). The mion client never sends either.
 7. **`chains[].members` in the table.** It costs a few strings per route in a native binary and is only read by
    tools and tests. Recommended: keep it; drop it if the memory numbers of the benchmark part say so.
 8. **One steps file for both routers?** Rejected in this plan (step 1): only the error texts are shared.
@@ -1484,6 +1552,8 @@ Each has a recommended answer. The plan follows the recommendation. What the use
   found is saved as a corpus case.
 - With `MION_SCRIPTC_BIN` set, the opt in test passes the gate for both examples (`--tier static-only --fail-on
   blockers`, dynamic tier count 0, only allowed checked conversions) and gives equal output for valid requests.
+  A valid body with params as objects takes the fast parse only; a tuple body is answered through the tuple
+  fallback.
 - The named exceptions E1 and X1 are the only ones, each with its test.
 - The findings are recorded in the general plan.
 - Docs listed above are updated.

@@ -27,13 +27,13 @@ blocker 4 "Int32". Paths are from the repo root. `typefunctions/` means
 **Blocked.** It needs two other pieces of work first. Each is named by what it does:
 
 - **Static function emit.** Emit mode `static`: plain typed generated functions that name the printed types
-  `T_<id>` (data), `W_<id>` (wire), `WP_<id>` (safe `JSON.parse` target) and, for a params list with an optional
-  or rest param, the fixed params form `TP_<id>` (every slot present, a missing optional is `undefined`, the rest
-  is one array at the end). Without it there is no native build.
+  `T_<id>` (data), `W_<id>` (wire), `WP_<id>` (safe `JSON.parse` target) and, for every route params list, the
+  params form `TP_<id>`: an object keyed by position, `{'0': A; '1'?: B; '2': C[]}` (a missing optional is a
+  left out key, read as `undefined`; the rest is one array member). Without it there is no native build.
 - **Static router files.** `<genDir>/router/bodies.generated.ts` and `<genDir>/router/calls.generated.ts`. Each
-  caller of the calling file decodes the params (`const p = decodeParams(…)`, typed `T_<id>` or `TP_<id>`),
-  validates them, and calls the handler with `h(ctx, p[0], p[1], ...p[2])`. The only place where v1 writes a
-  native integer is in that file (see "Results").
+  caller of the calling file decodes the params (`const p = decodeParams(…)`, typed `TP_<id>`), validates them,
+  and calls the handler with `h(ctx, p[0], p[1], ...p[2])` (TypeScript reads key `'0'` through `p[0]`). The
+  only place where v1 writes a native integer is in that file (see "Results").
 
 Words used here:
 
@@ -98,12 +98,12 @@ site, after validation, just before it is handed to the handler as a float again
 | --- | --- | --- | --- | --- |
 | 1 | The user's handler parameter | no | unchanged | `g2`: SC7003 "used as a value, so its callers are not all visible". `g3`: `double %p_sc_l_a_0` |
 | 2 | Local at the generated call site, required fixed param, after validation | **yes** | `const a0: NI32 = p[0] \| 0;` then `h(ctx, a0 as …)` | `mb`, `r1`, `t1`, `t2`: `int32Locals: ["m1\u0000a0.0"]`, `%sc_l_a0_0 = alloca i32`, then `sitofp i32 … to double` at the call |
-| 3 | Optional handler param (`b?: Int8`) | no | `p[1]`, the `number \| undefined` slot of the fixed params form, unchanged | `j3`: SC7003 "optional and union types are not int32 slots" |
-| 4 | Rest handler param (`...ids: Int8[]`) | no | `...p[2]`, the one array slot of the fixed params form, unchanged | `k3`, `k2`: SC7003, the array reaches a function value |
+| 3 | Optional handler param (`b?: Int8`) | no | `p[1]`, the optional key of the params form (`number \| undefined` when read), unchanged | `j3`: SC7003 "optional and union types are not int32 slots" |
+| 4 | Rest handler param (`...ids: Int8[]`) | no | `...p[2]`, the one array key of the params form, unchanged | `k3`, `k2`: SC7003, the array reaches a function value |
 | 5 | Local inside a generated function (validator, prepare, restore) | no | unchanged | Accepted by scriptc (`h1b`: `alloca i32 ; id`), but no generated body keeps a validated number in a local. Converting before the check would hide a bad value |
 | 6 | Loop counter, array index | no | `for (let i = 0; i < v.length; i++)` unchanged | Already 32-bit without annotation (`h1n.ll`: `alloca i32 ; i`). With it: SC7002 on `i++` (`j1`), it needs `i = (i + 1) \| 0` |
 | 7 | Array length | no | unchanged | `j1`: SC7002 on `v.length`. A string length is accepted |
-| 8 | Parameter of a generated function | no | unchanged | Accepted (`c1`: `define internal i32 @sc_f_f.i32(i32 …)`). But a validator input must stay unconverted, and the other families take the whole params tuple |
+| 8 | Parameter of a generated function | no | unchanged | Accepted (`c1`: `define internal i32 @sc_f_f.i32(i32 …)`). But a validator input must stay unconverted, and the other families take the whole params object |
 | 9 | Result of a generated function | no | unchanged | Accepted (`h1b`: `define internal i32 @sc_bf_firstId.i32`). No family returns a validated number: for a number every JSON family is the identity |
 | 10 | Object member: interface, type literal, any `T_` / `W_` / `WP_` module | no | `number` | `b1`, `h6:4`: SC7006. Layout stays `double` (`f0`) |
 | 11 | Type alias | no | `number` | `c4`: SC7006 |
@@ -127,7 +127,7 @@ are not used: they do not prove the rule.
 | Probe | What it is | Result under the gate |
 | --- | --- | --- |
 | `t1` | a typed params tuple, validate, two `NI32` locals, the `Parameters<…>` casts, the handler held as a value, a required brand name | exit 0. 10 of 10 statements static, no `in dynamic tier` line. `int32Locals: ["m1\u0000a0.0", "m1\u0000a1.0"]` |
-| `t2` | the exact form of Plan step 4: decode into `T_` for one caller and into the fixed params form `TP_` for another (`(a, note?, ...ids)`), validate, the `NI32` locals, then `h(ctx, a0 as …, a1 as …, p[2])` and `h(ctx, a0 as …, p[1], ...p[2])` | exit 0. 34 of 34 statements static, no `in dynamic tier` line, 0 functions on dynamic values. `int32Locals: ["m1\u0000a0.0", "m1\u0000a1.0", "m2\u0000a0.0"]`. Same output natively and under Node. The only checked conversions are the typed `JSON.parse` targets |
+| `t2` | the form of Plan step 4: decode into the params form for two callers, one with `(a, note?, ...ids)` (probed with that form as a tuple; the object `TP_` is read through the same `p[<i>]` expressions), validate, the `NI32` locals, then `h(ctx, a0 as …, a1 as …, p[2])` and `h(ctx, a0 as …, p[1], ...p[2])` | exit 0. 34 of 34 statements static, no `in dynamic tier` line, 0 functions on dynamic values. `int32Locals: ["m1\u0000a0.0", "m1\u0000a1.0", "m2\u0000a0.0"]`. Same output natively and under Node. The only checked conversions are the typed `JSON.parse` targets |
 | `mb` against `ma` | the measured route with and without the mapping | exit 0 for both. 35 and 34 statements, all static, none dynamic |
 
 The mapping itself never writes `any` or `unknown`: its three pieces are a type only import, a local typed
@@ -348,10 +348,10 @@ For each handler param of a route, a middleware or a headers middleware, in decl
 `NativeIntSlot(target, paramNode, PosCallArgument)`. `paramNode` is the tuple member's type node of the params
 type. The position constant is chosen from the member:
 
-- optional member (`RunType.Optional`, `runtype.go:93`): the optional position, answer no. In the fixed params
-  form its slot is `X | undefined`;
-- rest member (`isRestTupleMember`, `typefunctions/kinds.go:31`): the rest position, answer no. In the fixed
-  params form it is the one array at the end;
+- optional member (`RunType.Optional`, `runtype.go:93`): the optional position, answer no. In the params form
+  `TP_` it is an optional key, read as `X | undefined`;
+- rest member (`isRestTupleMember`, `typefunctions/kinds.go:31`): the rest position, answer no. In the params
+  form it is the one array key, `[]` when the wire left it out;
 - else: row 2.
 
 Before, a static build without a target (the text the static router work writes), for
@@ -390,8 +390,8 @@ function m1(ctx: CallContext, wire: WP_p1 | undefined): T_r1 | undefined {
 }
 ```
 
-And for a params list in the fixed params form, `tag(ctx, a: Int32, note?: string, ...ids: Int8[])`, where `p`
-is `TP_p2 = [number, string | undefined, number[]]`. Only the required fixed param is mapped:
+And for a params list with an optional and a rest param, `tag(ctx, a: Int32, note?: string, ...ids: Int8[])`,
+where `p` is `TP_p2 = {'0': number; '1'?: string; '2': number[]}`. Only the required fixed param is mapped:
 
 ```ts
     const a0: NI32 = p[0] | 0;
@@ -402,8 +402,8 @@ Rules:
 
 - The local is named `a<index>`, index = position in the params list. Declared right after the
   `validateParams` line of the same caller, never before it.
-- The source expression is always `p[<index>]`: the decoded and validated params, typed `T_<id>` or the fixed
-  params form `TP_<id>`. It carries no cast, so nothing needs wrapping. The mapping never reads the wire value
+- The source expression is always `p[<index>]`: the decoded and validated params, typed `TP_<id>`, the object
+  keyed by position. It carries no cast, so nothing needs wrapping. The mapping never reads the wire value
   `w` and never touches an untyped value.
 - Strict rule: the only text this step may add is the type only import, `const a<i>: NI32 = p[<i>] | 0;` and
   `a<i> as Parameters<typeof <handler>>[<n>]`. No `any`, no `unknown`. When a slot is not mapped the generator
@@ -513,8 +513,8 @@ The user's bar: one test per supported position, one per fallback, edge values, 
   - supported (row 2): `Int8`, `Int16`, `Int32`, `UInt8`, `UInt16`, a custom fitting `Number`, a fitting
     `Currency`, on a route, a middleware and a headers middleware. Each has its `const a<i>: NI32` line after the
     `validateParams` line and the cast at the call.
-  - a params list in the fixed params form (the site row has `fixedForm`): a required fitting param before an
-    optional and a rest param is mapped, and the call is `h(ctx, a0 as …, p[1], ...p[2])`.
+  - a params list with an optional and a rest param: a required fitting param before them is mapped, and the
+    call is `h(ctx, a0 as …, p[1], ...p[2])`.
   - the allowed `as` list: with the target the calling file holds the `Parameters<…>` cast only on `a<i>`
     locals; without the target it holds none.
   - fallback, one param each, text unchanged: `UInt32`, `Integer`, `PositiveInt`, plain `number`, an optional

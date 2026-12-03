@@ -107,7 +107,7 @@ Each item is something mion's prototypes hit. Sorted by how much it helps mion.
 | --- | --- | --- |
 | Segfault at start | A three-class generic `Error` chain with `Object.defineProperty` in the constructors passed coverage, then the binary crashed | Part of the static twin of the error classes could go |
 | `URL` typed as `any` | Under scriptc `typeof globalThis.URL.prototype` is `any` (it is `URL` under TypeScript 6.0.2 and 7.0.2, and under scriptc's own checker binary run by hand). run-types' `DataOnly` lists that type among the ones kept as they are, so `DataOnly<User>` collapses to `User` (SC0001 on the call). With that row set to `never`, `DataOnly<User>` works, 100% static | Classes as data in handler params become possible. mion can also work around it on its side |
-| Literal index unions | `[0, number] \| [1, string[]]` as a typed parse target: the literal is dropped, a wrong pair is accepted, the later narrowing aborts the process | Union envelopes could be parsed directly |
+| Literal index unions | `[0, number] \| [1, string[]]` as a typed parse target: the literal is dropped, a wrong pair is accepted, the later narrowing aborts the process | Union envelopes could be parsed as tuples, as in normal builds |
 | `--strict` | In the docs, not in the CLI | One flag instead of a two-part gate |
 | `--fail-on type-claims` | Fails on every typed `JSON.parse`, so it cannot be used | A usable "no unchecked casts" flag |
 | Internal compiler error | Seen once, after a clean coverage report | Trust in the gate |
@@ -139,8 +139,15 @@ The other small files were not kept. Each case is described well enough above to
 
 ### Features that would remove mion workarounds
 
-- **Tuples with an optional or rest item.** A hard blocker today. It forces a fixed-length form for every route
-  with optional params. The biggest single simplification of the generated router.
+- **Tuples and number literal discriminants on the fast typed parse.** The fast parse (straight into the layout)
+  takes records, optional members and unions told apart by a string literal only. A tuple, or a number literal
+  discriminant, always takes the slow untyped route plus a checked conversion (0.4.17, `--emit llvm`, counted by
+  `scr_json_parse_schema` calls; the support check refuses every tuple shape). So a static build sends route
+  params as an object keyed by position and union envelopes as `{"i": "<index>", "v": …}`, and the generated
+  router keeps a slow tuple fallback for clients that send tuples. With it, static builds could keep the normal
+  tuple wire and drop the fallback.
+- **Tuples with an optional or rest item.** A hard blocker as values. Route params avoid it as an object keyed by
+  position. A user's own tuple with an optional or rest item stays refused as data.
 - **Typed `JSON.parse` that also checks literals, and can reject unknown keys.** Today `'admin' | 'user'` accepts
   any string. With it, mion could skip more validator work after the parse.
 - **A structured parse error.** Today a `TypeError` with text like `expected number at $.sum[1], got string`.
@@ -163,8 +170,8 @@ The other small files were not kept. Each case is described well enough above to
 ### How to start
 
 1. Report the bugs first, each with a small file. Low cost, and it shows how they respond.
-2. Then one discussion for the two that shape mion's design most: optional and rest tuples, and the stricter
-   typed parse.
+2. Then one discussion for the two that shape mion's design most: tuples (on the fast parse, and with optional
+   and rest items), and the stricter typed parse.
 
 Not checked:
 
