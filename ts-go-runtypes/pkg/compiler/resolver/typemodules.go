@@ -23,15 +23,20 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		entry.TypeImports = typefunctions.TypeRefsIn(entry.Key, deps, entry.ArgsText)
 		queue = append(queue, entry.TypeImports...)
 	}
-	ensureTypeModules(graph, resolve, nil, nil, queue)
+	ensureTypeModules(graph, resolve, nil, queue)
 }
 
 // ensureTypeModules adds the type module of every queued type id and of every id those modules reference.
-// It returns the ids whose type the printer could not spell: their module says `unknown`. mionClass, static
-// only, names one of mion's own classes instead of printing its members; fixedForm, static only, are the route
-// params whose module also exports the fixed form `TP_<id>`.
-func ensureTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, mionClass func(*reflection.RunType) bool, fixedForm map[string]bool, queue []string) []string {
+// It returns the ids whose type the printer could not spell: their module says `unknown`. static is nil outside
+// emitMode static.
+func ensureTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, static *staticTypeOpts, queue []string) []string {
 	printer := convert.NewTypeModulePrinter(resolve)
+	var mionClass func(*reflection.RunType) bool
+	var fixedForm map[string]bool
+	if static != nil {
+		printer.Mutable()
+		mionClass, fixedForm = static.mionClass, static.fixedForm
+	}
 	spell := func(key string) string {
 		typeID, _ := convert.TypeModuleID(key)
 		return typefunctions.TypeRef(typeID)
@@ -87,6 +92,13 @@ func ensureTypeModules(graph entrymodules.Graph, resolve func(id string) *reflec
 		entry.FormatImports = formatImports
 	}
 	return unprintable
+}
+
+// staticTypeOpts are the emitMode static rules of the type modules: mionClass names one of mion's own classes
+// instead of printing its members, fixedForm are the route params whose module also exports `TP_<id>`.
+type staticTypeOpts struct {
+	mionClass func(*reflection.RunType) bool
+	fixedForm map[string]bool
 }
 
 // fixedFormText spells a route params tuple in the fixed form: an optional slot is `X | undefined`, the rest slot

@@ -521,6 +521,12 @@ func NewTypeModulePrinter(resolve func(id string) *reflection.RunType) *DeclPrin
 	return printer
 }
 
+// Mutable drops `readonly` from members and index signatures (emitMode static, where a decoder fills the value).
+func (printer *DeclPrinter) Mutable() *DeclPrinter {
+	printer.flags |= flagsMutableMembers
+	return printer
+}
+
 // TypeModuleText prints node's type expression plus the format import lines that text alone needs.
 func (printer *DeclPrinter) TypeModuleText(node *reflection.RunType) (text string, imports []string, err error) {
 	node = printer.deref(node)
