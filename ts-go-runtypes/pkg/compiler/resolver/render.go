@@ -56,7 +56,7 @@ func (sess *Session) rtRenderOpts(sink *[]diagnostics.Diagnostic, rooted, proven
 		MionClass:        sess.mionClass,
 	}
 	if sess.opts.EmitMode.EmitsStatic() {
-		opts.FixedFormParams = sess.fixedFormParams(sess.Sites())
+		opts.ParamsRoots = sess.paramsRoots(sess.Sites())
 	}
 	return opts
 }

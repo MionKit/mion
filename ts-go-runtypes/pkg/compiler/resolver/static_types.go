@@ -78,7 +78,7 @@ func addStaticTypeModules(graph entrymodules.Graph, resolve func(id string) *ref
 		}
 	}
 	sort.Strings(typeIDs)
-	unprintable := ensureTypeModules(graph, resolve, &staticTypeOpts{mionClass: opts.MionClass, fixedForm: opts.FixedFormParams}, slices.Compact(typeIDs))
+	unprintable := ensureTypeModules(graph, resolve, &staticTypeOpts{mionClass: opts.MionClass, paramsRoots: opts.ParamsRoots}, slices.Compact(typeIDs))
 	addWireModulesFrom(graph, opts, wireSeeds)
 	return unprintable
 }

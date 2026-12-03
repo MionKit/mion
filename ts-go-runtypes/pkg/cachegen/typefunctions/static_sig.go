@@ -81,9 +81,9 @@ type staticTypes struct {
 	data, wire, parse string
 }
 
-func rootStaticTypes(typeID string, fixedForm bool) staticTypes {
+func rootStaticTypes(typeID string, paramsRoot bool) staticTypes {
 	data := constants.TypeRefPrefix + typeID
-	if fixedForm {
+	if paramsRoot {
 		data = constants.TypeParamsRefPrefix + typeID
 	}
 	return staticTypes{data: data, wire: constants.WireRefPrefix + typeID, parse: constants.WireParseRefPrefix + typeID}

@@ -31,7 +31,7 @@ export function emptyStaticCounts() {
   return {
     /** Rounds whose static build held the type and ran on values (SE2, SE4, SE5, SE6). **/
     valueRuns: 0,
-    /** Rounds whose static decoder reads an `[index, value]` envelope. **/
+    /** Rounds whose static decoder reads an `{i, v}` envelope. **/
     envelopes: 0,
     /** Rounds whose static text tells object members apart with an `in` guard. **/
     inGuards: 0,
@@ -60,7 +60,7 @@ type TrustedFns = Required<Pick<CompiledType['wired'], 'validate' | 'getValidati
 const STATIC_DIR = 'static';
 const STATIC_FAMILIES = Object.keys(STATIC_FNS) as (keyof typeof STATIC_FNS)[];
 const VALUES_PER_TYPE = 5;
-const ENVELOPE_READ = /\b\w+\[0\] === -?\d+/;
+const ENVELOPE_READ = /\b\w+\.i === '-?\d+'/;
 const IN_GUARD = /(['"])(?:(?!\1).)*\1 in \w/;
 
 const REFUSAL_CODES: readonly string[] = Object.values(STATIC_REFUSAL_CODES);

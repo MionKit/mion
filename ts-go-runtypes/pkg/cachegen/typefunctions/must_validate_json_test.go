@@ -182,7 +182,7 @@ func TestMustValidateJson_ATransformOnlyAppearsUnderAFlaggedKind(t *testing.T) {
 
 func TestMustValidateJson_UnionEnvelopeIsLeftForValidateWhenNotAnArray(t *testing.T) {
 	body := renderModule(t, unionDump(mkDate(), mkStr()), "restoreFromJsonMutate")
-	if !strings.Contains(body, "if (Array.isArray(v) && v.length === 2) {const ") {
+	if !strings.Contains(body, "if (Array.isArray(v) && v.length === 2) {dec0 = ") {
 		t.Errorf("the union envelope unwrap must be guarded on the wire shape; got:\n%s", body)
 	}
 }

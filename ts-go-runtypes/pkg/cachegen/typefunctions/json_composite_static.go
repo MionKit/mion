@@ -12,7 +12,7 @@ import (
 // collectStaticCompositeEntry is a static JSON encoder or decoder; the decoder's `JSON.parse(s) as WP_<id>` is exception E1.
 func collectStaticCompositeEntry(runType *reflection.RunType, tag, entryKey string, composite constants.JsonComposite, deps []string,
 	isLive func(primOp string) bool, wrapRoot, guarded bool, opts RenderOpts) *entrymodules.Entry {
-	types := rootStaticTypes(runType.ID, false)
+	types := rootStaticTypes(runType.ID, opts.ParamsRoots[runType.ID])
 	binding := StaticBinding(entryKey)
 	isEncoder := composite.OpName == "jsonEncoder"
 	sig := staticDecoder
@@ -48,7 +48,7 @@ func collectStaticCompositeEntry(runType *reflection.RunType, tag, entryKey stri
 		if isEncoder {
 			form = WireExact
 		}
-		if _, _, why, ok := NewWirePrinter(opts.RefTable, opts.Facts, opts.TypeModuleWorthy).Static(opts.MionClass).Text(runType, form); !ok {
+		if _, _, why, ok := NewWirePrinter(opts.RefTable, opts.Facts, opts.TypeModuleWorthy).Static(opts.MionClass, opts.ParamsRoots).Text(runType, form); !ok {
 			if why.Reason == NoWireOverride {
 				return refuse(why.Reason.Code(), "override of "+runType.TypeName)
 			}

@@ -17,7 +17,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/textpos"
 )
 
@@ -144,8 +143,6 @@ type staticSiteRow struct {
 	TypeId string `json:"typeId"`
 	// Fns maps each function family the slot asks for to its entry key; the import name is `__rt_<key>`.
 	Fns map[string]string `json:"fns"`
-	// FixedForm marks params whose functions take and return `TP_<typeId>`, not `T_<typeId>`.
-	FixedForm bool `json:"fixedForm,omitempty"`
 }
 
 // staticSiteRows lists every route slot of sites, in file and position order.
@@ -160,8 +157,7 @@ func (sess *Session) staticSiteRows(sites []protocol.Site) []staticSiteRow {
 		for _, fnId := range siteFnIds(site) {
 			fns[staticFamilyName(site, fnId)] = fnId + "_" + site.ID
 		}
-		rows = append(rows, staticSiteRow{File: sess.relativeSiteFile(site.File), Pos: site.Pos, Slot: site.Call.Slot, TypeId: site.ID, Fns: fns,
-			FixedForm: rootParamsSite(site) && sess.hasFixedForm(site.ID)})
+		rows = append(rows, staticSiteRow{File: sess.relativeSiteFile(site.File), Pos: site.Pos, Slot: site.Call.Slot, TypeId: site.ID, Fns: fns})
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
 		if rows[i].File != rows[j].File {
@@ -180,29 +176,11 @@ func rootParamsSite(site protocol.Site) bool {
 	return site.Call != nil && site.Call.CalleeModule == apimeta.RouterModule && site.Call.Slot == "paramsFns"
 }
 
-// hasFixedForm reports a params tuple with an optional or rest slot, which a static build holds as `TP_<id>`.
-func (sess *Session) hasFixedForm(typeID string) bool {
-	node := sess.cache.NodeByID(typeID)
-	if node == nil || node.Kind != reflection.KindTuple {
-		return false
-	}
-	for _, child := range node.Children {
-		member := child
-		if child.Kind == reflection.KindRef {
-			member = sess.cache.NodeByID(child.ID)
-		}
-		if member != nil && (member.Optional || slices.Contains(member.Flags, "rest")) {
-			return true
-		}
-	}
-	return false
-}
-
-// fixedFormParams are the route params ids of sites a static build takes in the fixed form.
-func (sess *Session) fixedFormParams(sites []protocol.Site) map[string]bool {
+// paramsRoots are the route params ids of sites; a static build takes them as `TP_<id>`, an object keyed by position.
+func (sess *Session) paramsRoots(sites []protocol.Site) map[string]bool {
 	ids := map[string]bool{}
 	for _, site := range sites {
-		if rootParamsSite(site) && sess.hasFixedForm(site.ID) {
+		if rootParamsSite(site) {
 			ids[site.ID] = true
 		}
 	}

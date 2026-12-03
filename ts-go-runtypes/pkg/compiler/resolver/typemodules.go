@@ -3,6 +3,7 @@ package resolver
 import (
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
@@ -30,10 +31,10 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 func ensureTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, static *staticTypeOpts, queue []string) []string {
 	printer := convert.NewTypeModulePrinter(resolve)
 	var mionClass func(*reflection.RunType) bool
-	var fixedForm map[string]bool
+	var paramsRoots map[string]bool
 	if static != nil {
 		printer.Static()
-		mionClass, fixedForm = static.mionClass, static.fixedForm
+		mionClass, paramsRoots = static.mionClass, static.paramsRoots
 	}
 	spell := func(key string) string {
 		typeID, _ := convert.TypeModuleID(key)
@@ -69,8 +70,8 @@ func ensureTypeModules(graph entrymodules.Graph, resolve func(id string) *reflec
 			unprintable = append(unprintable, typeID)
 			continue
 		}
-		if fixedForm[typeID] {
-			paramsText, paramsErr := fixedFormText(printer, node)
+		if paramsRoots[typeID] {
+			paramsText, paramsErr := paramsFormText(printer, node)
 			if paramsErr != nil {
 				unprintable = append(unprintable, typeID)
 				continue
@@ -93,16 +94,17 @@ func ensureTypeModules(graph entrymodules.Graph, resolve func(id string) *reflec
 }
 
 // staticTypeOpts are the emitMode static rules of the type modules: mionClass names one of mion's own classes
-// instead of printing its members, fixedForm are the route params whose module also exports `TP_<id>`.
+// instead of printing its members, paramsRoots are the route params whose module also exports `TP_<id>`.
 type staticTypeOpts struct {
-	mionClass func(*reflection.RunType) bool
-	fixedForm map[string]bool
+	mionClass   func(*reflection.RunType) bool
+	paramsRoots map[string]bool
 }
 
-// fixedFormText spells route params in the fixed form: an optional slot is `X | undefined`, the rest slot a final array.
-func fixedFormText(printer *convert.DeclPrinter, node *reflection.RunType) (string, error) {
-	var slots []string
-	for _, child := range node.Children {
+// paramsFormText spells route params as an object keyed by position: an optional param is an optional key, the rest
+// one array member. Optional tuple slots and tuples cannot be scriptc values or fast parse targets; records can.
+func paramsFormText(printer *convert.DeclPrinter, node *reflection.RunType) (string, error) {
+	var keys []string
+	for index, child := range node.Children {
 		member := printer.Resolve(child)
 		if member == nil || member.Kind != reflection.KindTupleMember || member.Child == nil {
 			continue
@@ -116,17 +118,21 @@ func fixedFormText(printer *convert.DeclPrinter, node *reflection.RunType) (stri
 				return "", err
 			}
 		}
+		key := "'" + strconv.Itoa(index) + "'"
 		switch {
 		case slices.Contains(member.Flags, "rest") && strings.ContainsAny(text, "|&=> "):
 			text = "(" + text + ")[]"
 		case slices.Contains(member.Flags, "rest"):
 			text += "[]"
 		case member.Optional:
-			text += " | undefined"
+			key += "?"
 		}
-		slots = append(slots, text)
+		keys = append(keys, key+": "+text)
 	}
-	return "[" + strings.Join(slots, ", ") + "]", nil
+	if len(keys) == 0 {
+		return typefunctions.NoParamsType, nil
+	}
+	return "{" + strings.Join(keys, "; ") + "}", nil
 }
 
 // anyRpcErrorName is named instead of `RpcError<string, unknown>`, whose errorData a static build drops unread.
@@ -191,7 +197,7 @@ func addWireModulesFrom(graph entrymodules.Graph, opts typefunctions.RenderOpts,
 	sort.Strings(queue)
 	printer := typefunctions.NewWirePrinter(opts.RefTable, opts.Facts, convert.TypeModuleWorthy)
 	if opts.EmitMode.EmitsStatic() {
-		printer = printer.Static(opts.MionClass)
+		printer = printer.Static(opts.MionClass, opts.ParamsRoots)
 	}
 	for len(queue) > 0 {
 		typeID := queue[0]

@@ -114,10 +114,10 @@ func propertyIsEnumerableGuard(v, name string) string {
 // quoteJSDouble is jsquote.Double: regex sources are dense with backslashes, double quotes keep them readable.
 func quoteJSDouble(s string) string { return jsquote.Double(s) }
 
-// restLoop walks a rest member: the tuple from its position, or in the fixed form (`TP_<id>`) the array its slot holds.
+// restLoop walks a rest member: the tuple from its position, or in route params (`TP_<id>`) the array its key holds.
 func restLoop(rt *reflection.RunType, ctx *EmitContext, v, iVar string) (head, item, path string) {
 	position := positionStr(rt)
-	if ctx.walker != nil && ctx.walker.fixedFormRoot != "" && v == ctx.walker.fixedFormRoot {
+	if ctx.walker != nil && ctx.walker.paramsRoot != "" && v == ctx.walker.paramsRoot {
 		items := v + "[" + position + "]"
 		return "for (let " + iVar + " = 0; " + iVar + " < " + items + ".length; " + iVar + "++)", items + "[" + iVar + "]", position + " + " + iVar
 	}

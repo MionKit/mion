@@ -119,6 +119,25 @@ export function print(results: unknown): void {
 }
 `;
 
+/** A static build's JSON text with each `{i: 'index', v: payload}` envelope written as the `[index, payload]` other builds send. **/
+export function tupleEnvelopes(text: string): string {
+  const walk = (x: unknown): unknown => {
+    if (Array.isArray(x)) return x.map(walk);
+    if (x === null || typeof x !== 'object') return x;
+    const keys = Object.keys(x);
+    const {i, v} = x as {i?: unknown; v?: unknown};
+    if (keys.length === 2 && typeof i === 'string' && /^-?\d+$/.test(i) && 'v' in x) return [Number(i), walk(v)];
+    return Object.fromEntries(Object.entries(x).map(([k, item]) => [k, walk(item)]));
+  };
+  return text === '' ? text : JSON.stringify(walk(JSON.parse(text)));
+}
+
+/** A run's results with its JSON texts in the tuple envelope form, to compare a static run with an emitMode both run. **/
+export function withTupleEnvelopes(results: unknown): unknown {
+  const {docs, prepared, ...rest} = results as {docs: string[]; prepared: string[]};
+  return {...rest, docs: docs.map(tupleEnvelopes), prepared: prepared.map(tupleEnvelopes)};
+}
+
 function shapeFns(c: StaticCase, shape: 'static' | 'value'): string {
   const call = (factory: string): string => (shape === 'static' ? `${factory}<T>()` : `${factory}(first)`);
   const rows = Object.entries(FACTORIES).map(([key, factory]) =>

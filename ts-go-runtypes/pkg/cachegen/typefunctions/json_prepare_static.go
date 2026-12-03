@@ -188,8 +188,8 @@ func staticSlot(ref *reflection.RunType, a string, ctx *EmitContext) (string, bo
 }
 
 func emitStaticTuplePrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
-	if a == ctx.walker.fixedFormRoot {
-		return emitStaticFixedTuplePrepare(rt, ctx, a)
+	if a == ctx.walker.paramsRoot {
+		return emitStaticParamsPrepare(rt, ctx, a)
 	}
 	var slots []string
 	for index, child := range rt.Children {
@@ -214,46 +214,52 @@ func emitStaticTuplePrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 	return RTCode{Code: "if (Array.isArray(" + a + ")) {" + decl + " return " + out + ";} return " + a + " as never", Type: CodeRB}
 }
 
-// emitStaticFixedTuplePrepare flattens route params from `TP_<id>`: an undefined optional slot is JSON's `null`.
-func emitStaticFixedTuplePrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
-	var slots, before []string
-	rest := ""
+// emitStaticParamsPrepare writes route params from `TP_<id>` as their object wire: an absent optional stays absent.
+func emitStaticParamsPrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
+	var before, required, after []string
 	for index, child := range rt.Children {
 		member := ctx.ResolveRef(child)
-		if member == nil || member.Child == nil {
+		if member == nil || member.Child == nil || ctx.ResolveRef(member.Child) == nil {
 			continue
 		}
-		slot := a + "[" + strconv.Itoa(index) + "]"
+		key := quoteJS(strconv.Itoa(index))
+		slot := a + "[" + key + "]"
 		if isRestTupleMember(member) {
 			iVar := ctx.NextLocalVar("i")
-			value, ok := staticChild(member.Child, slot+"["+iVar+"]!", ctx)
+			value, ok := staticSlot(member.Child, slot+"["+iVar+"]!", ctx)
 			if !ok {
 				return RTCode{Code: "", Type: CodeNS}
 			}
-			rest = "for (let " + iVar + " = 0; " + iVar + " < " + slot + ".length; " + iVar + "++) {%R.push(" + value + ");}"
-			continue
-		}
-		if !member.Optional {
-			value, ok := staticSlot(member.Child, slot, ctx)
+			item, ok := ctx.StaticWireText(ctx.ResolveRef(member.Child), WireExact)
 			if !ok {
 				return RTCode{Code: "", Type: CodeNS}
 			}
-			slots = append(slots, value)
+			// Filled before the literal: the wire's rest key is optional, so the literal's own array is not known to be there.
+			list := ctx.NextLocalVar("l")
+			before = append(before, "const "+list+": ("+item+")[] = []; for (let "+iVar+" = 0; "+iVar+" < "+slot+".length; "+iVar+"++) {"+list+".push("+value+");}")
+			required = append(required, key+": "+list)
 			continue
 		}
-		local := ctx.NextLocalVar("o")
-		before = append(before, "const "+local+" = "+slot+";")
-		value, ok := staticChild(member.Child, local, ctx)
+		if member.Optional {
+			local := ctx.NextLocalVar("o")
+			value, ok := staticChild(member.Child, local, ctx)
+			if !ok {
+				return RTCode{Code: "", Type: CodeNS}
+			}
+			after = append(after, "const "+local+" = "+slot+"; if ("+local+" !== undefined) {%R["+key+"] = "+value+";}")
+			continue
+		}
+		value, ok := staticSlot(member.Child, slot, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		slots = append(slots, "("+local+" === undefined ? null : "+value+")")
+		required = append(required, key+": "+value)
 	}
-	out, decl, ok := staticWireLocal(rt, ctx, "t", "["+strings.Join(slots, ", ")+"]")
+	out, decl, ok := staticWireLocal(rt, ctx, "t", "{"+strings.Join(required, ", ")+"}")
 	if !ok {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	return RTCode{Code: "if (Array.isArray(" + a + ")) {" + strings.Join(before, "") + decl + strings.ReplaceAll(rest, "%R", out) +
+	return RTCode{Code: "if (typeof " + a + " === 'object' && " + a + " !== null) {" + strings.Join(before, "") + decl + strings.ReplaceAll(strings.Join(after, ""), "%R", out) +
 		" return " + out + ";} return " + a + " as never", Type: CodeRB}
 }
 
@@ -376,7 +382,7 @@ func staticInstanceClasses(members []*reflection.RunType) []string {
 	return classes
 }
 
-// staticMergedKeysPlain reports a `[-1, merged]` payload that holds exactly each object member's keys, its own wire.
+// staticMergedKeysPlain reports a merged object arm (index -1) payload that holds exactly each object member's keys, its own wire.
 func staticMergedKeysPlain(layout FlatLayout) bool {
 	if len(layout.ObjectMembers) < 2 {
 		return true
@@ -389,8 +395,13 @@ func staticMergedKeysPlain(layout FlatLayout) bool {
 	return true
 }
 
+// staticEnvelope is a static build's union envelope; the index is a string, the one discriminant scriptc's fast parser takes.
+func staticEnvelope(index, value string) string {
+	return "{i: " + quoteJS(index) + ", v: " + value + "}"
+}
+
 // emitStaticUnionPrepare encodes each member after its own narrowing test, never merged into one record (R3, R4).
-// An enveloped member's local is typed with the union's wire, so the tuple keeps its literal index.
+// An enveloped member's local is typed with the union's wire, so the envelope keeps its literal index.
 func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
 	layout := buildFlatLayout(rt, ctx)
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
@@ -440,7 +451,7 @@ func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 			continue
 		}
 		out := ctx.NextLocalVar("u")
-		clauses = append(clauses, "if ("+test+") {const "+out+": "+wire+" = [-1, "+classValues[index]+"]; return "+out+";}")
+		clauses = append(clauses, "if ("+test+") {const "+out+": "+wire+" = "+staticEnvelope("-1", classValues[index])+"; return "+out+";}")
 	}
 	clause := func(index string, ref, resolved *reflection.RunType, narrow string) bool {
 		test := staticDataTest(resolved, a, classes)
@@ -467,7 +478,7 @@ func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 			return true
 		}
 		out := ctx.NextLocalVar("u")
-		clauses = append(clauses, "if ("+test+" && "+check+") {const "+out+": "+wire+" = ["+index+", "+value+"]; return "+out+";}")
+		clauses = append(clauses, "if ("+test+" && "+check+") {const "+out+": "+wire+" = "+staticEnvelope(index, value)+"; return "+out+";}")
 		return true
 	}
 	// Two members with one data test (`Date[] | bigint[]`) only differ by their items: no typed test tells them apart.

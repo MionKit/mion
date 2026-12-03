@@ -347,7 +347,7 @@ const (
 	EntryBindingPrefix = "__rt_"
 	// TypeRefPrefix names a type module's export, `T_<typeId>` (emitMode ts).
 	TypeRefPrefix = "T_"
-	// TypeParamsRefPrefix names the fixed length form of a route's params tuple, `TP_<typeId>` (emitMode static).
+	// TypeParamsRefPrefix names a route's params as an object keyed by position, `TP_<typeId>` (emitMode static).
 	TypeParamsRefPrefix = "TP_"
 	// TypeModuleDir is the subdirectory of the type modules, one per type id (emitMode ts).
 	TypeModuleDir = "t"
