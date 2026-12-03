@@ -1,7 +1,7 @@
 // The build's chain.json equals the chain the running router builds, one router shape per case.
 import fs from 'node:fs';
 import path from 'node:path';
-import {afterAll, describe, expect, it} from 'vitest';
+import {describe, expect, it} from 'vitest';
 import {
   buildShape,
   compareChains,
@@ -9,7 +9,6 @@ import {
   loadShape,
   readChainFile,
   removeShape,
-  GEN_ROOT,
   type Built,
   type RawMemberRow,
   type RouterRow,
@@ -19,8 +18,6 @@ import {
 
 const register = hasBinary() ? it : it.skip;
 const ROUTER = `import {createMionRouter, addStartMiddlewares, addEndMiddlewares} from '@mionjs/router';\n`;
-
-afterAll(() => fs.rmSync(GEN_ROOT, {recursive: true, force: true}));
 
 /** Builds, loads and compares one shape; hands back both sides for the case's own checks. */
 async function parity(shape: Shape): Promise<{built: Built; row: RouterRow; diffs: string[]; thrown?: Error}> {

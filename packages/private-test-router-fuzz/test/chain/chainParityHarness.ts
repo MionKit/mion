@@ -12,7 +12,7 @@ const PACKAGE_DIR = path.resolve(__dirname, '../..');
 const REPO_ROOT = path.resolve(PACKAGE_DIR, '../..');
 export const BIN = path.join(REPO_ROOT, 'mion-bin', 'mion');
 /** Gitignored; every project is removed once its case ran. */
-export const GEN_ROOT = path.join(__dirname, 'gen');
+const GEN_ROOT = path.join(__dirname, 'gen');
 
 export const hasBinary = (): boolean => fs.existsSync(BIN);
 
@@ -238,7 +238,10 @@ export function buildShape(shape: Shape): Built {
   const result = spawnSync(BIN, ['compile', '--cwd', dir, '--tsconfig', 'tsconfig.json', '--gen-dir', 'gen-mion'], {
     encoding: 'utf8',
   });
-  if (result.status !== 0) throw new Error(`mion compile failed for ${shape.name}:\n${result.stdout}\n${result.stderr}`);
+  if (result.status !== 0) {
+    fs.rmSync(dir, {recursive: true, force: true});
+    throw new Error(`mion compile failed for ${shape.name}:\n${result.stdout}\n${result.stderr}`);
+  }
   const apiDir = path.join(dir, 'gen-mion', 'api');
   const chainText = fs.readFileSync(path.join(apiDir, 'chain.json'), 'utf8');
   const manifestPath = path.join(apiDir, 'manifest.json');
