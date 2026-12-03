@@ -218,9 +218,9 @@ that could be mapped (a local at the generated call site, after validation) meas
 
 ### 5. Full execution chain at build time
 
-The Go resolver writes `<genDir>/api/manifest.json` with public methods only. Missing: raw middlewares, private
-middlewares, the ones added with `addStartMiddlewares` / `addEndMiddlewares`, internal members, the not-found
-chains, and member order when spreads are used.
+**Built.** `manifest.json` still lists public methods only; `chain.json` adds raw, private, start, end and
+internal members, the not-found chains, and member order read from source. A parity suite and the `chainparity`
+fuzz lane compare it with the chain the running router builds.
 
 **Decision:** the build writes a server-only `<genDir>/api/chain.json` with every member and every route's
 ordered chain. Facts come from types, order from source. What cannot be proven is reported as a warning in every
@@ -321,7 +321,7 @@ Each item below is its own spec. Order matters where noted.
 1. **Wire types.** Resolver prints `W_<id>` and `WP_<id>` per type. Per-run-type tests and fuzzing. Needs nothing.
 2. **Static function emit.** Emit mode `static`: named, directly imported, fully typed functions, and the build
    errors for types with no typed form. Needs 1.
-3. **Full chain at build time.** `chain.json` with raw, private, start, end and internal members. Needs nothing.
+3. **Full chain at build time.** `chain.json` with raw, private, start, end and internal members. Needs nothing. Built.
 4. **Static router files.** The generated body parser and calling file, the typed steps they call, how they are
    injected, and the `typed-parse-error` type. Needs 1, 2 and 3.
 5. **Platform adapter and running binary.** Static entries of core and router, the `node:http` adapter, packaging,
