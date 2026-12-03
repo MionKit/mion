@@ -1076,11 +1076,13 @@ func (cache *Cache) newNativeParameter(parentID string, index int, name string, 
 }
 
 // appendStaticMembers extends instanceProps with the class symbol's Exports, skipping names that start with
-// the InternalSymbolNamePrefix sentinel (constructor, prototype slot, and so on).
+// the InternalSymbolNamePrefix sentinel (constructor, prototype slot, and so on). Declaration order, as Exports is
+// a map: a member's index is in its id, so map order would give a static member a new id on each build.
 func appendStaticMembers(instanceProps []*ast.Symbol, classSymbol *ast.Symbol) []*ast.Symbol {
 	if classSymbol.Exports == nil {
 		return instanceProps
 	}
+	statics := make([]*ast.Symbol, 0, len(classSymbol.Exports))
 	for name, exportSymbol := range classSymbol.Exports {
 		if exportSymbol == nil {
 			continue
@@ -1092,9 +1094,15 @@ func appendStaticMembers(instanceProps []*ast.Symbol, classSymbol *ast.Symbol) [
 		if exportSymbol.Flags&(ast.SymbolFlagsProperty|ast.SymbolFlagsMethod|ast.SymbolFlagsAccessor) == 0 {
 			continue
 		}
-		instanceProps = append(instanceProps, exportSymbol)
+		statics = append(statics, exportSymbol)
 	}
-	return instanceProps
+	sort.Slice(statics, func(i, j int) bool {
+		if posI, posJ := declarationPos(statics[i]), declarationPos(statics[j]); posI != posJ {
+			return posI < posJ
+		}
+		return statics[i].Name < statics[j].Name
+	})
+	return append(instanceProps, statics...)
 }
 
 func (cache *Cache) projectMembersInto(
