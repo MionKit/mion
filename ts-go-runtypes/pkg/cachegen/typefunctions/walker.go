@@ -779,11 +779,6 @@ func (w *Walker) renderStaticDecl() string {
 	return renderStaticFunction(w.FnName, sig, w.staticTypes, w.argNames(), w.Code)
 }
 
-// compiledDecl returns the declaration Compile rendered.
-func (w *Walker) compiledDecl() (string, bool, bool) {
-	return w.staticDecl, false, false
-}
-
 // argNames lists the emitter's parameter names by position.
 func (w *Walker) argNames() []string {
 	args := w.Emitter.Args()

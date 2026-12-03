@@ -86,7 +86,7 @@ type Entry struct {
 	// StaticTypeRefs are the type names a static module's text names (`T_<id>`, `TP_<id>`, `W_<id>`, `WP_<id>`).
 	StaticTypeRefs []string
 	// StaticRefusal is the diagnostic a static build reports when a static module reaches this entry.
-	StaticRefusal *StaticRefusal
+	StaticRefusal *diskcache.CachedDiagnostic
 	// Throw is the root code of a KindTypeFn entry rendered as alwaysThrow; nil otherwise.
 	Throw *diskcache.CachedDiagnostic
 	// Findings are the diagnostics the entry's own walk produced, kept even when no call site names the entry.
@@ -279,12 +279,6 @@ func ImportSpecifier(basename string) string {
 
 // Grouping returns the bundle basename for an entry with no Module, or empty for its own module; nil means per-entry.
 type Grouping func(*Entry) string
-
-// StaticRefusal is a diagnostic code and its arguments.
-type StaticRefusal struct {
-	Code string
-	Args []string
-}
 
 // ExportName is BindingName over the entry's per-entry basename, so the identifier the rewrite splices at
 // call sites IS the export name and bundle imports never rename.

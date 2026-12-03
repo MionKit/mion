@@ -6,6 +6,7 @@ import (
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/scanner"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -263,7 +264,7 @@ func staticEntry(entry Entry) *entrymodules.Entry {
 		if name == "" {
 			name = entry.Key()
 		}
-		out.StaticRefusal = &entrymodules.StaticRefusal{Code: diagnostics.CodePurefnStaticUntyped, Args: []string{name, untyped}}
+		out.StaticRefusal = &diskcache.CachedDiagnostic{Code: diagnostics.CodePurefnStaticUntyped, Args: []string{name, untyped}}
 		out.ArgsText = "export function " + binding + "(): never {throw new Error(" + jsquote.Single("[purefn-static-untyped] "+name+": "+untyped) + ")}"
 		out.SoftDeps = nil
 		return out
