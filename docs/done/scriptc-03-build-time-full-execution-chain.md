@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-02
 ---
 
@@ -136,6 +136,38 @@ It finds `x.initRoutes(...)` calls (602-628), takes the call's RETURN type, whic
 3. **`serializeResponseBody(context, opts)`** (`routes/serializer.routes.ts` 102) names its second parameter
    `opts`, but a raw middleware is called with `(context, rawRequest, rawResponse, opts)` (`dispatch.ts` 218). The
    parameter is unused, and `RawReq = any` hides the mismatch (`types/handlers.ts` 30-35).
+
+## What shipped, where it differs from the plan below
+
+- **Names.** `InitRoutesCalls` shipped as `RouterCalls(checker, markerOpts, sourceFile, name)`: one finder for
+  `initRoutes`, `addStartMiddlewares` and `addEndMiddlewares`, matched by declaration name and router module.
+- **`ChainApi` distributes over a union** (`ChainEntry<Entry>`), so a member typed "one of two handlers" stays a
+  union. The build refuses a union member or a union handler with `rpc-chain-routes-unreadable` ("one of several
+  handlers") instead of guessing. TypeScript can still reduce `flag ? syncDef : asyncDef` to the sync type before
+  the build sees it (a promise is assignable where `void` is expected): a known limit.
+- **`mionSecurity`** got overloads: a list of origins returns a sync middleware type, a lookup function an async
+  one. It used to return a union of both, which the chain could not read.
+- **Module order follows the emitted JS.** An import whose bindings are all unused (or `import {} from`) is dropped
+  by TypeScript, so its module never runs. `ModuleOrder` asks the checker's emit resolver which imports stay,
+  unless `verbatimModuleSyntax` keeps them all. A global call in such a module is unproven. Found by the fuzz lane.
+- **An unproven start or end list** writes `start: []`, `end: []` and no `notFound` chains, not a partial list.
+  A global warning points at the add call, not at `initRoutes`.
+- **Private middleware types fixed** (`IsPrivateDef`): an `async` handler with no params that resolves to nothing
+  is private, as at run time. It was kept in `PublicApi`, so `manifest.json` listed it. Such an API gets a new
+  build version once. A middleware that may return an error stays public, as at run time. Found by the fuzz lane.
+- **`declaredBodySize`** mirrors `bodyLimit.ts` exactly, with or without `--json-max-bytes`; it is `null` only when
+  the runtime limit is unknown.
+- **Widened options.** A widened `basePath`, `suffix` or `maxBodySizeFactor` nulls only that value; another widened
+  router option makes the router incomplete. A widened member option other than `description` leaves the member's
+  chains out. A widened `alwaysRun` comes from a def rebuilt with spreads (`{...def, options: {alwaysRun: flag}}`):
+  the helpers' options are compile-time literals, so a computed value there is already a build error.
+- **Internal members** come from the Go table: ids are `null` on mion's two internal routes and their `loose` lists
+  are empty.
+- **`addStartMiddlewares` / `addEndMiddlewares`** are an overload plus an implementation, so the unused type-only
+  parameter trips no lint rule.
+- **Tests.** The vite lane check is a Rollup-entry test (`build-rollup.test.ts`); both entries share the same
+  generate step. The Go tests share one router stub, `testfixtures.RouterChainDTS`, pinned by
+  `TestRouterChainDTS_SpellsTheShippedChainTypes`.
 
 ## Plan
 
