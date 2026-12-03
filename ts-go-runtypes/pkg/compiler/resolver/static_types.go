@@ -31,8 +31,7 @@ func staticTypeRefs(text string) []string {
 	return slices.Compact(names)
 }
 
-// staticTypeText spells a node's data type for a static annotation: `T_<id>` for a module worthy node, the
-// printed type otherwise. Nil unless emitMode static. A fresh printer per call: families render concurrently.
+// staticTypeText spells a node's data type for a static annotation; one printer per call, as families render concurrently.
 func (sess *Session) staticTypeText() func(*reflection.RunType) string {
 	if !sess.opts.EmitMode.EmitsStatic() {
 		return nil
@@ -120,8 +119,7 @@ func (sess *Session) staticDataDiagnostics(sites []protocol.Site, rtOpts typefun
 	return diags
 }
 
-// reportStaticRefusals stops a static build on what has no static form there: a refused pure function a type
-// function module reaches, and each demanded entry that was dropped, which other modes stub with an identity.
+// reportStaticRefusals also reports each dropped demanded entry, which other modes stub with an identity.
 func (sess *Session) reportStaticRefusals(graph entrymodules.Graph, sites []protocol.Site, rtOpts typefunctions.RenderOpts) {
 	diagSink := rtOpts.DiagSink
 	if diagSink == nil {
@@ -165,8 +163,7 @@ func (sess *Session) reportStaticRefusals(graph entrymodules.Graph, sites []prot
 // mionDataClasses are mion's own classes a route carries as data: they travel by their data members.
 var mionDataClasses = map[string]bool{"TypedError": true, "RpcError": true, "FatalError": true, "HeadersSubset": true}
 
-// mionClass reports a class node declared by `@mionjs/core` under one of mion's data class names, so a user
-// class with the same name never passes.
+// mionClass requires the `@mionjs/core` declaration, so a user class with a mion class name never passes.
 func (sess *Session) mionClass(node *reflection.RunType) bool {
 	if node == nil || node.ClassRef == nil || !mionDataClasses[node.ClassRef.Name] {
 		return false

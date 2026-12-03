@@ -763,8 +763,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 	return RTCode{Code: "(" + strings.Join(parts, " || ") + ")", Type: CodeE}
 }
 
-// staticArmDataTest narrows a non-object union arm before its typed check in emitMode static: `typeof`,
-// `instanceof`, `Array.isArray` or the literal itself. Empty outside static mode and for object arms.
+// staticArmDataTest narrows a non-object union arm before its typed check in emitMode static.
 func staticArmDataTest(resolved *reflection.RunType, v string, ctx *EmitContext) string {
 	if !ctx.IsStatic() || staticWireClass(resolved) == "object" {
 		return ""
@@ -772,8 +771,7 @@ func staticArmDataTest(resolved *reflection.RunType, v string, ctx *EmitContext)
 	return staticDataTest(resolved, v, nil)
 }
 
-// staticObjectExclusions rules out, before an object arm's typed check, every other arm `typeof === 'object'` lets
-// through: an array arm and each built in class arm. TypeScript narrows an object arm by nothing else.
+// staticObjectExclusions rules out the array and class arms `typeof === 'object'` admits: TS narrows no other way.
 func staticObjectExclusions(arms []*reflection.RunType, v string, ctx *EmitContext) string {
 	var tests []string
 	for _, arm := range arms {
@@ -788,8 +786,7 @@ func staticObjectExclusions(arms []*reflection.RunType, v string, ctx *EmitConte
 	return strings.Join(tests, " && ")
 }
 
-// staticArmDataTestsDistinct reports whether no two non-object arms share a data test: `Date[] | bigint[]` differ only
-// by their items, which no typed test tells apart.
+// staticArmDataTestsDistinct reports whether no two non-object arms share a data test, as `Date[] | bigint[]` do.
 func staticArmDataTestsDistinct(arms []*reflection.RunType, v string, ctx *EmitContext) bool {
 	seen := map[string]bool{}
 	for _, arm := range arms {

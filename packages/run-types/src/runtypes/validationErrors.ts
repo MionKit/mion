@@ -5,8 +5,7 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-// Leaf file, no imports: the static entry re-exports these types and its whole import closure type checks
-// under the strictest flags.
+// Leaf file, no imports: the static entry re-exports these types, and its import closure type checks under strict flags.
 
 /** Path segment for a Map / Set entry. `key` is the entry's iteration index: a Map/Set entry has no
  *  serialisable address of its own (keys/items can be objects, symbols or null), so the position is

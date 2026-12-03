@@ -1,8 +1,7 @@
 package diagnostics
 
-// Static build codes (emitMode static): a static build writes plain, fully typed functions for a TypeScript to
-// native compiler, and refuses what has no fully typed form. Each is LevelError: nothing is written for the thing,
-// and they fire only in emitMode static, so their examples carry ExampleEmitMode.
+// emitMode static refusals of what has no fully typed form. LevelError: nothing is written for the thing.
+// They fire only in emitMode static, so their examples carry ExampleEmitMode.
 const (
 	CodeDataStaticUntyped                = "data-static-untyped"
 	CodeDataStaticTupleLayout            = "data-static-tuple-layout"

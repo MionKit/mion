@@ -661,8 +661,7 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 	return state.stampSiteCall(pendings, call, signature, parameters, mockShaped), diags
 }
 
-// calleeName is the declared name of a call's callee: the declaration's own name, else the exported name the
-// call reaches through an import (a `const createX = … as <signature>` declares an unnamed function type).
+// calleeName falls back to the imported export's name: `const createX = … as <signature>` has an unnamed type.
 func (state scanState) calleeName(call, declaration *ast.Node) string {
 	if declaration != nil && declaration.Name() != nil {
 		return declaration.Name().Text()
@@ -688,8 +687,7 @@ func (state scanState) calleeName(call, declaration *ast.Node) string {
 	return expression.Text()
 }
 
-// dataOnlyClassHandler reports a registerClassSerializer handler a static build accepts: none, or an object
-// literal with no `serialize` member.
+// dataOnlyClassHandler reports a registerClassSerializer handler a static build accepts.
 func dataOnlyClassHandler(call *ast.Node) bool {
 	arguments := call.Arguments()
 	if len(arguments) < 2 {

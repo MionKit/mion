@@ -9,9 +9,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// collectStaticCompositeEntry is a JSON encoder or decoder in emitMode static: a plain function calling the clone
-// primitive directly, the decoder through the one typed parse (`JSON.parse(s) as WP_<id>`, exception E1). Another
-// strategy with live work, an armed circular guard, and a type with no wire stop the build and write a throw.
+// collectStaticCompositeEntry is a static JSON encoder or decoder; the decoder's `JSON.parse(s) as WP_<id>` is exception E1.
 func collectStaticCompositeEntry(runType *reflection.RunType, tag, entryKey string, composite constants.JsonComposite, deps []string,
 	isLive func(primOp string) bool, wrapRoot, guarded bool, opts RenderOpts) *entrymodules.Entry {
 	types := rootStaticTypes(runType.ID, false)

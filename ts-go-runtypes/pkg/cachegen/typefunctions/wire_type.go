@@ -109,15 +109,13 @@ type WirePrinter struct {
 	inlining map[string]bool
 	// started holds the class of each node whose arm has begun, for a reference that closes a cycle into it.
 	started map[string]armClass
-	// static (emitMode static) keeps the `readonly` of an array or tuple, which the encoder may hand through, and
-	// object keys in declared order, which scriptc lays an object out by.
+	// static keeps array / tuple `readonly`, which the encoder may hand through, and declared key order for scriptc's layout.
 	static bool
 	// mionClass says a class node is one of mion's own, whose error classes travel by the members mion sends.
 	mionClass func(*reflection.RunType) bool
 }
 
-// Static returns the printer for emitMode static: it keeps the `readonly` mark of arrays and tuples, keeps object
-// keys in declared order and prints mion's error classes by the members mion sends.
+// Static returns the emitMode static printer; mion's error classes print by the members mion sends.
 func (printer *WirePrinter) Static(mionClass func(*reflection.RunType) bool) *WirePrinter {
 	printer.static = true
 	printer.mionClass = mionClass
@@ -670,8 +668,7 @@ func (printer *WirePrinter) envelopes(payloads []indexedPayload, form WireForm, 
 		return wireResult{arms: arms}
 	}
 	if printer.static {
-		// emitMode static parses one tuple per index: the index alone narrows each payload, so two members with
-		// the same JSON class (a Date beside a string) or two object shapes (a mion error beside data) decode.
+		// One tuple per index: the index alone narrows the payload, so a Date beside a string, or two object shapes, decode.
 		if split, ok := printer.splitEnvelopes(payloads, path); ok {
 			return wireResult{arms: split}
 		}
@@ -683,8 +680,7 @@ func (printer *WirePrinter) envelopes(payloads []indexedPayload, form WireForm, 
 	return wireResult{arms: []wireArm{envelopeArm("number", merged)}}
 }
 
-// splitEnvelopes is the parse form `[index, P]` per index, each payload merged alone; false when one of them, or
-// one index, still holds two object shapes.
+// splitEnvelopes is the parse form `[index, P]` per index; false when a payload or index still holds two object shapes.
 func (printer *WirePrinter) splitEnvelopes(payloads []indexedPayload, path string) ([]wireArm, bool) {
 	seen := map[int]bool{}
 	var arms []wireArm

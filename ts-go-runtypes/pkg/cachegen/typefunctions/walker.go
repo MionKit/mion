@@ -234,8 +234,7 @@ type Walker struct {
 	fixedFormRoot string
 	// MionClass says a class node is one of mion's own data classes (emitMode static).
 	MionClass func(*reflection.RunType) bool
-	// staticNarrow holds, per accessor, the test a static union arm adds to its member's own guard: a member built
-	// in a context function reads the accessor again, past the narrowing of the arm that called it.
+	// staticNarrow is, per accessor, the arm test a member's guard repeats: a context function re-reads it unnarrowed.
 	staticNarrow map[string]string
 	// staticDecl is the static function Compile rendered.
 	staticDecl string
@@ -854,8 +853,7 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 		}
 	}
 	if w.Static && !isRoot && staticNeedsOwnValue(code, w.Vλl) {
-		// An item read by a variable index is never narrowed, and noUncheckedIndexedAccess adds `undefined`:
-		// its checks move into a function taking the item as a typed value.
+		// A variable-index read is never narrowed and noUncheckedIndexedAccess adds `undefined`: checks move to a typed helper.
 		switch {
 		case childCT == CodeE && (parentCT == CodeE || parentCT == CodeS):
 			if call, ok := w.staticValueCtxFn(code, CodeE); ok {
@@ -987,8 +985,7 @@ var declaredLocal = regexp.MustCompile(`\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)
 // functionParams matches the parameter list of a function the body declares, `function(e1, i0)`.
 var functionParams = regexp.MustCompile(`\bfunction\s*[\w$]*\s*\(([^)]*)\)`)
 
-// staticNeedsOwnValue reports a check on an item read by a variable index that reads the item beyond one plain
-// pass-through, so the read needs a narrowed, defined value.
+// staticNeedsOwnValue reports a variable-index item read beyond one pass-through, which needs a narrowed, defined value.
 func staticNeedsOwnValue(code, accessor string) bool {
 	if !variableIndexRead.MatchString(accessor) {
 		return false
@@ -1038,8 +1035,7 @@ func replaceAccessor(code, accessor, name string) string {
 	return out.String()
 }
 
-// accessorOwner is the node whose value accessor reads: a member frame (property, tuple slot, index signature)
-// reads through its parent's accessor, so the owner is the nearest non-member frame on it.
+// accessorOwner is the nearest non-member frame: a property, tuple slot or index signature reads its parent's accessor.
 func (w *Walker) accessorOwner(accessor string) *reflection.RunType {
 	for index := len(w.Stack) - 1; index >= 0; index-- {
 		frame := w.Stack[index]
@@ -1083,9 +1079,8 @@ func (w *Walker) staticValueType(node *reflection.RunType) (string, bool) {
 	return "", false
 }
 
-// staticValueCtxFn hoists body into a static context function taking the current node's value as its typed first
-// parameter, so the call site's narrowing of an optional member, a union arm or an indexed item carries in.
-// The other parameters are the emitter's args and the outer locals the body reads.
+// staticValueCtxFn hoists body into a context function taking the current value as a typed first parameter, so the
+// call site's narrowing of an optional member, a union arm or an indexed item carries in.
 func (w *Walker) staticValueCtxFn(body string, codeType CodeType) (string, bool) {
 	accessor := w.Vλl
 	names := w.argNames()
@@ -1143,8 +1138,7 @@ func (w *Walker) staticValueCtxFn(body string, codeType CodeType) (string, bool)
 	}
 	call := fnName + "(" + strings.Join(args, ",") + ")"
 	if reassigns(body, valueName) {
-		// The body rewrites the value itself (a format transform's `v = v.trim()`): the parameter is a copy, so the
-		// function hands the new value back and the call site stores it.
+		// The body rewrites the value (`v = v.trim()`): the parameter is a copy, so it is returned and the call site stores it.
 		w.ContextItems.set(fnName, "function "+fnName+"("+strings.Join(params, ", ")+"){"+strings.TrimPrefix(body, "return ")+"; return "+valueName+"}")
 		return accessor + " = " + call, true
 	}

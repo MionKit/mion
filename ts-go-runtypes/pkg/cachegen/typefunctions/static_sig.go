@@ -8,15 +8,13 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 )
 
-// staticParam is one parameter of a static function: its TS type (`%T`, `%W`, `%WP` stand for the root's
-// data, wire and parse types) and the default that makes it optional to callers.
+// staticParam's tsType spells the root's data, wire and parse types as `%T`, `%W`, `%WP`; initial makes it optional.
 type staticParam struct {
 	tsType  string
 	initial string
 }
 
-// staticSignature is one family's plain typed function shape in emitMode static. A refused family names the
-// code that stops a static build when its body is live; its identity entries are still written.
+// staticSignature is a family's emitMode static shape; refused stops only a live body, identity entries are still written.
 type staticSignature struct {
 	params []staticParam
 	result string
@@ -102,8 +100,7 @@ func StaticBinding(key string) string {
 	return entrymodules.BindingName(entrymodules.ModuleName(key, entrymodules.KindTypeFn))
 }
 
-// staticParamList renders a static function's parameter list over argNames, the emitter's names by position. A
-// parameter body never reads takes a leading `_`, which the strictest `noUnusedParameters` accepts.
+// staticParamList renders the parameter list; one the body never reads gets a leading `_` for `noUnusedParameters`.
 func staticParamList(sig staticSignature, types staticTypes, argNames []string, body string) string {
 	parts := make([]string, 0, len(sig.params))
 	for index, param := range sig.params {

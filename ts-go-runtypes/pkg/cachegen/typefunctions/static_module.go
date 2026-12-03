@@ -10,8 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// renderStaticEntry renders one emitMode static module body: its context lines and ONE exported function. A noop
-// root is the family's typed identity; a refused family with a live body reports its code and throws.
+// renderStaticEntry renders one emitMode static module body: its context lines and ONE exported function.
 func renderStaticEntry(walker *Walker, runType *reflection.RunType, settings constants.CacheModuleSettings, cacheTag, innerPrefix string,
 	isNoop, diskCacheable bool, opts RenderOpts) entryRender {
 	sig, _ := staticSignatureFor(walker.FamilyTag)

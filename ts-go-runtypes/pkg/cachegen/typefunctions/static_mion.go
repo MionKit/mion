@@ -9,8 +9,7 @@ import (
 // mionErrorBrand is the key every mion error carries on the wire.
 const mionErrorBrand = "mion@isΣrrθr"
 
-// mionWireMembers are, per mion error class, the members its wire carries, the enumerable ones mion sends; the
-// required ones lead. The rest of an error (name, message, stack, cause) is not enumerable, so never sent.
+// mionWireMembers are each mion error class's enumerable members, required first; name, message, stack, cause are not.
 var mionWireMembers = map[string]struct {
 	required, optional []string
 }{
@@ -19,9 +18,8 @@ var mionWireMembers = map[string]struct {
 	"FatalError": {[]string{mionErrorBrand, "type", "publicMessage"}, []string{"id", "statusCode", "errorData"}},
 }
 
-// errorDataAbsent reports an error class whose `ErrData` type argument is `undefined` (the default: the error
-// carries no data) or `any` / `unknown` (the AnyRpcError catch-all, whose data has no type). A static build reads
-// that errorData as absent: nothing on the wire, so no untyped word in the output.
+// errorDataAbsent reports an `ErrData` of `undefined` (the default, no data) or `any` / `unknown` (AnyRpcError).
+// A static build reads that errorData as absent, so no untyped word reaches the output.
 func errorDataAbsent(node *reflection.RunType, ctx *EmitContext) bool {
 	if len(node.Arguments) < 2 {
 		return true
@@ -30,15 +28,13 @@ func errorDataAbsent(node *reflection.RunType, ctx *EmitContext) bool {
 	return data == nil || data.Kind == reflection.KindAny || data.Kind == reflection.KindUnknown || data.Kind == reflection.KindUndefined
 }
 
-// staticDropsMember reports the absent `errorData` of a mion error class in emitMode static: not on the wire,
-// so no function reads it either.
+// staticDropsMember reports a mion error's absent `errorData` in emitMode static: not on the wire, so nothing reads it.
 func staticDropsMember(parent, member *reflection.RunType, ctx *EmitContext) bool {
 	return ctx.IsStatic() && member.Name == "errorData" && parent.Kind == reflection.KindClass &&
 		ctx.StaticMionClass(parent) && errorDataAbsent(parent, ctx)
 }
 
-// mionClassMembers lists the wire members of a mion error class, without `errorData` when it is absent;
-// false for a class that travels by all its data members (HeadersSubset).
+// mionClassMembers lists a mion error's wire members; false for a class sent by all its data members (HeadersSubset).
 func mionClassMembers(node *reflection.RunType, ctx *EmitContext) ([]*reflection.RunType, bool) {
 	names, ok := mionWireMembers[node.ClassRef.Name]
 	if !ok {
@@ -100,9 +96,8 @@ func staticObjectArm(resolved *reflection.RunType) bool {
 	return resolved.Kind == reflection.KindObjectLiteral || (resolved.Kind == reflection.KindClass && resolved.SubKind == reflection.SubKindNone)
 }
 
-// staticObjectArmNarrows gives each object member of a union (by index into arms) the test TypeScript narrows v
-// to it with: `instanceof` for a mion class, past every such test for the others, then the literal tag or a key
-// only that member declares. false when two object members cannot be told apart.
+// staticObjectArmNarrows gives each object arm the test TypeScript narrows v by: `instanceof` for a mion class, else
+// past those, a literal tag or own key; false when two object arms cannot be told apart.
 func staticObjectArmNarrows(arms []*reflection.RunType, v string, ctx *EmitContext) (map[int]string, bool) {
 	narrows := map[int]string{}
 	var plain []int
@@ -132,8 +127,7 @@ func staticObjectArmNarrows(arms []*reflection.RunType, v string, ctx *EmitConte
 	return narrows, true
 }
 
-// staticPlainArmTest is the literal tag test of one plain object member, else `'k' in v` for a key only it
-// declares; empty when it has neither.
+// staticPlainArmTest is a plain object arm's literal tag test, else `'k' in v` for a key only it declares, else empty.
 func staticPlainArmTest(arms []*reflection.RunType, plain []int, index int, v string, ctx *EmitContext) string {
 	arm := arms[index]
 	for _, child := range objectMembers(arm) {

@@ -236,9 +236,7 @@ func (sess *Session) relativeSiteFile(file string) string {
 	return filepath.ToSlash(file)
 }
 
-// staticRewrite turns one file's sites into a static build's rewrites: a `createX` call becomes its function, a
-// `getRunTypeId` call and an id slot get the id literal, and a factory import left unused goes. No site is left
-// for the default injection.
+// staticRewrite turns one file's sites into a static build's rewrites; no site is left for the default injection.
 func staticRewrite(sourceFile *ast.SourceFile, file string, sites []protocol.Site) []protocol.Replacement {
 	counts := sitesPerCall(sites)
 	var replacements []protocol.Replacement
@@ -282,8 +280,7 @@ func staticRewrite(sourceFile *ast.SourceFile, file string, sites []protocol.Sit
 
 type textRange struct{ start, end int }
 
-// idSlotInsertion writes the id literal of each InjectRunTypeId slot of one call before its closing paren, with
-// `undefined` in each optional gap.
+// idSlotInsertion writes each InjectRunTypeId slot's id literal before the call's closing paren, `undefined` in gaps.
 func idSlotInsertion(file string, slots []protocol.Site) protocol.Replacement {
 	sort.Slice(slots, func(i, j int) bool { return slots[i].ParamIndex < slots[j].ParamIndex })
 	first := slots[0]
@@ -310,8 +307,7 @@ func idSlotInsertion(file string, slots []protocol.Site) protocol.Replacement {
 	return protocol.Replacement{File: file, Start: first.Pos, End: first.Pos, Text: text}
 }
 
-// unusedImportRemovals drops each named import of locals that no reference outside the replaced calls reads,
-// and the whole declaration when none of its names is left.
+// unusedImportRemovals drops named imports read only inside the replaced calls, and a declaration left with no names.
 func unusedImportRemovals(sourceFile *ast.SourceFile, file string, locals map[string]bool, replaced []textRange) []protocol.Replacement {
 	if len(locals) == 0 {
 		return nil
