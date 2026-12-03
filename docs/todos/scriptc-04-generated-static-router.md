@@ -1025,7 +1025,7 @@ Listed here because each one is a handler shape a static build refuses:
 | a written `any`, `unknown`, `object` or `{}`, at any depth (`any[]`, `Record<string, unknown>`, a whole param) | `data-static-untyped` |
 | a tuple with an optional or rest slot as DATA (a member, an array item). It is allowed only as the root of a route's params | `data-static-tuple-layout` |
 | two different object shapes in one parse payload: an enveloped union, a sub wrapped key, or a rest params list (`(a: A, ...bs: B[])` with two object types, finding F13) | `data-static-union-overlap` |
-| a type the wire printer cannot spell | `data-wire-not-printable` |
+| a type that is not data (no `w/` module) | its encoder's existing per-site error; the static build still refuses it when that error is silenced (code owned by the static emit work) |
 | a type the data printer cannot spell | `marker-static-type-not-printable` |
 | a user class as data (mion's own error classes and `HeadersSubset` excepted) | `data-static-class-instance` |
 | a class with a custom `serialize` (DECIDED by the user) | `json-prepare-static-class-serializer` |

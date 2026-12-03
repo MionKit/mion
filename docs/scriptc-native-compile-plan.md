@@ -272,7 +272,8 @@ Each is a build error with its own code. Nothing falls back to a dynamic path: t
 | A raw request, raw response, context or shared data type that is loose. For a raw middleware: a `request` or `response` parameter with no annotation, typed `any` / `unknown`, or typed with something that is not a class extending `RawHandle` | `rpc-static-loose-type` |
 | A tuple with an optional or rest slot as data (allowed only as the root of a route's params). Left out for now (user decision) | `data-static-tuple-layout` |
 | Two different object shapes in one parse payload (an enveloped union, a sub wrapped key, a rest params list) | `data-static-union-overlap` |
-| A type the wire printer or the data printer cannot spell | `data-wire-not-printable`, `marker-static-type-not-printable` |
+| A type that is not data (no `w/` module) | its encoder's existing per-site error; a static build still refuses it when that error is silenced (code owned by the static emit work) |
+| A type the data printer cannot spell | `marker-static-type-not-printable` |
 | A user class as data (mion's own error classes excepted). Left out for now | `data-static-class-instance` |
 | A class with a custom `serialize` | `json-prepare-static-class-serializer` |
 | The `mutate` or `compact` JSON strategy | `json-prepare-static-strategy`, `json-restore-static-strategy` |

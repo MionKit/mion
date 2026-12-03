@@ -727,7 +727,9 @@ Each step lands as its own reviewable change, tests with it.
     refused with `data-static-class-instance`; `RpcError`, `FatalError`, `HeadersSubset`, `Date`, `Map`, `Set`
     and `URL` are not.
   - `TestStaticRefusals_OverrideOneCode`: a `jsonEncoder` override in static mode reports
-    `override-static-unsupported` once and no `data-wire-not-printable`.
+    `override-static-unsupported` once and no other code.
+  - `TestStaticRefusals_NoWireModule`: a type with no `w/` module (not data) is refused by the static build even
+    when a comment silences its encoder's own error (the code for that belongs to this work).
   - `TestStaticEmit_ErrorClassArm`: a return union with `RpcError`, with `FatalError`, with a data object beside
     it: the `instanceof` test, the value import, the class named in the type module, the wire built from the
     data members.

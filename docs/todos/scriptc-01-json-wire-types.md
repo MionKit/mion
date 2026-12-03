@@ -331,14 +331,12 @@ func WireRef(typeID string, form WireForm) string
 - Property names: quote with the existing helper when not a safe identifier (`jsonObjectKeyLiteral`,
   `json_prepare_clone.go:441-446`). Sort members by name like the type modules do, so output is stable.
 - No wire (`never` root, unsupported slot): `ok false` in both forms with `NoWireNotData`. STRICT, decided by
-  the user: the printer never falls back to `unknown`. A type it cannot spell is a build error that names the
-  type and the slot, so nothing slips through quietly. An override is the one exception to "build error": its
-  reason is `NoWireOverride`, the module is left out and nothing is reported here (F7).
-  - The error: code `data-wire-not-printable`, `LevelError`, `ScopeGraph`, area `data`
-    (`ts-go-runtypes/pkg/diagnostics/catalog.go:267`). Follow the add-diagnostic checklist
-    (`.agents/skills/add-diagnostic/SKILL.md`): row with Headline, Summary, Fix, Example, NestedExample, a row in
-    `TestNestedDiagCorpus`, paired tests for both call shapes. It is raised by the code that writes the wire
-    module (`addWireModules`), through the walker of the entry that seeded it, never by the printer itself.
+  the user: the printer never falls back to `unknown`. Such a type is not data: its encoder always throws, and
+  its own per-site error (`json-prepare-clone-function-root` and the like) already fails the build. The `w/`
+  module is simply not written; this work adds no second error (decided during the build: a second code broke
+  every site whose author silenced the first). A static build must still refuse a type with no `w/` module
+  even when that error is silenced; the code for that belongs to the static emit work. An override's reason is
+  `NoWireOverride`: the module is left out and nothing is reported here (F7).
 - `unknown` in a printed text, exactly:
   - exact form `W_`: only where the author wrote `any` or `unknown` (per kind table). That is data, not a fallback.
   - parse form `WP_`: never. A written `any`, `unknown`, `object` or `{}` gives `ok false` with `NoWireUntyped`.
@@ -349,7 +347,7 @@ func WireRef(typeID string, form WireForm) string
 
 | Reason | Emit mode `ts` | Emit mode `static` |
 | --- | --- | --- |
-| `NoWireNotData` | `data-wire-not-printable` (this work) | the same code, this work |
+| `NoWireNotData` | the encoder's own per-site error, the module is not written | refused even when that error is silenced (the static emit work) |
 | `NoWireOverride` | nothing, the module is not written | `override-static-unsupported` (the static emit work) |
 | `NoWireUntyped` | nothing, `WP_` is left out | `data-static-untyped` (the static emit work) |
 | `NoWireOverlap` | nothing, `WP_` is left out | `data-static-union-overlap` (the static emit work) |
@@ -541,7 +539,8 @@ New `typefunctions/wire_type_test.go`, on hand built `RunType` graphs like `unio
   one object arm kept, two object arms `NoWireOverlap`, a written `any` / `unknown` / `object` `NoWireUntyped`,
   the reason travels up from a child.
 - `TestWireType_ParseFormEveryKindHasARow`: every kind has a parse row: a text, "same as exact", or a reason.
-- A resolver test: a type the printer cannot spell fails the build with `data-wire-not-printable`, naming the type.
+- A resolver test: a type that is not data fails the typed build through its encoder's own error, the same codes
+  as the both build, and writes no `w/` module; with that error silenced, no other error and no module.
 - A resolver test: a type with a `jsonEncoder` override in emit mode `ts` builds with no error, writes no `w/`
   module for it or for a type that names it, and every written module's imports resolve.
 - `TestWireType_NoDiagnostics`: printing a type with dropped members records nothing.
@@ -737,7 +736,8 @@ Each has a recommended answer. The plan above follows the recommendation.
   type check.
 - No `WP_` text holds `any` or `unknown`, no text holds `any`, and `unknown` shows in a `W_` text only where the
   author wrote it. Go test, paired tests and fuzz rule WT7 enforce it.
-- A type the printer cannot spell fails the build with `data-wire-not-printable`. A type with a `jsonEncoder` /
+- A type that is not data fails the build through its encoder's own error and writes no `w/` module, and adds no
+  error when that one is silenced. A type with a `jsonEncoder` /
   `jsonDecoder` override raises nothing here: in emit mode `ts` its wire module is not written.
 - The bigint decoder takes only the string form in every build, with its refusal tests in every position, and
   no test or comment names the old number form.
