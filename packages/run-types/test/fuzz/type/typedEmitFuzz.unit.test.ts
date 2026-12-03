@@ -150,5 +150,8 @@ describe('typed-emit lane rules', () => {
       "{a: '] | ['}",
     ]);
     expect(envelopePayloads('string | number')).toEqual([]);
+    // An escaped quote stays inside its literal, and an unclosed one ends the text instead of looping.
+    expect(envelopePayloads("[0, 'it\\'s | ['] | [1, number]")).toEqual(["'it\\'s | ['", 'number']);
+    expect(envelopePayloads("[0, 'open")).toEqual([]);
   });
 });

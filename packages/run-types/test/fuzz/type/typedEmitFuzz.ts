@@ -201,7 +201,7 @@ function splitTopLevel(text: string): string[] {
     const ch = text[i];
     if (ch === '[' || ch === '{' || ch === '(') depth++;
     else if (ch === ']' || ch === '}' || ch === ')') depth--;
-    else if (ch === "'") i = text.indexOf("'", i + 1);
+    else if (ch === "'") i = closingQuote(text, i);
     else if (depth === 0 && text.startsWith(' | ', i)) {
       arms.push(text.slice(start, i));
       start = i + 3;
@@ -209,6 +209,15 @@ function splitTopLevel(text: string): string[] {
   }
   arms.push(text.slice(start));
   return arms;
+}
+
+/** The index of the quote closing the string literal opened at `open`, past any escaped quote; the end when none. **/
+function closingQuote(text: string, open: number): number {
+  for (let i = open + 1; i < text.length; i++) {
+    if (text[i] === '\\') i++;
+    else if (text[i] === "'") return i;
+  }
+  return text.length;
 }
 
 function describe(value: unknown): string {
