@@ -25,7 +25,8 @@ describe('ReadonlyMap and ReadonlySet', () => {
   }
 
   it('round trips through JSON', () => {
-    const decoded = createJsonDecoderFn<Holder>()(createJsonEncoderFn<Holder>()(sample));
+    const json = createJsonEncoderFn<Holder>()(sample) ?? '';
+    const decoded = createJsonDecoderFn<Holder>()(json);
     expect(decoded.lookup).toEqual(new Map([['a', 1]]));
     expect(decoded.tags).toEqual(new Set([1n]));
   });
