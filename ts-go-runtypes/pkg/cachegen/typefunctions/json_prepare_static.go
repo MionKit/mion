@@ -14,6 +14,10 @@ func emitStaticPrepare(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	a := ctx.Vλl
 	switch rt.Kind {
 	case reflection.KindVoid, reflection.KindUndefined:
+		if staticWrappedRoot(ctx.walker, rt) {
+			// The encoder writes this root as `[null]`, so its prepared value is the `null` inside.
+			return RTCode{Code: "null", Type: CodeE}
+		}
 		return RTCode{Code: "undefined", Type: CodeE}
 	case reflection.KindBigInt:
 		return RTCode{Code: a + ".toString()", Type: CodeE}
@@ -131,7 +135,7 @@ func emitStaticArrayPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 		return RTCode{Code: a, Type: CodeE}
 	}
 	indexVar := ctx.NextLocalVar("i")
-	item, ok := staticChild(rt.Child, a+"["+indexVar+"]!", ctx)
+	item, ok := staticSlot(rt.Child, a+"["+indexVar+"]!", ctx)
 	if !ok {
 		return RTCode{Code: "", Type: CodeNS}
 	}
@@ -144,6 +148,20 @@ func emitStaticArrayPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 	}
 	return RTCode{Code: "if (Array.isArray(" + a + ")) {" + decl + " for (let " + indexVar + " = 0; " + indexVar + " < " + a + ".length; " +
 		indexVar + "++) {" + out + ".push(" + item + ")} return " + out + ";} return " + a + " as never", Type: CodeRB}
+}
+
+// staticWrappedRoot reports rt is the root of a prepare with no top level JSON form, which the encoder wraps as
+// `[<prepared>]`.
+func staticWrappedRoot(walker *Walker, rt *reflection.RunType) bool {
+	return walker.RootType != nil && rt.ID == walker.RootType.ID && rootNeedsDataOnlyWrap(rt) && walker.FamilyTag == "pjs"
+}
+
+// staticSlot is an array item's or tuple slot's wire value: an `undefined` one is `null`, as JSON writes it there.
+func staticSlot(ref *reflection.RunType, a string, ctx *EmitContext) (string, bool) {
+	if resolved := ctx.ResolveRef(ref); resolved != nil && staticWireClass(resolved) == "undefined" {
+		return "null", true
+	}
+	return staticChild(ref, a, ctx)
 }
 
 func emitStaticTuplePrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
@@ -160,7 +178,7 @@ func emitStaticTuplePrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 			ctx.EmitDiagnostic(diagnostics.CodeDataStaticTupleLayout, staticPath(a))
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		value, ok := staticChild(member.Child, a+"["+strconv.Itoa(index)+"]", ctx)
+		value, ok := staticSlot(member.Child, a+"["+strconv.Itoa(index)+"]", ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -194,7 +212,7 @@ func emitStaticFixedTuplePrepare(rt *reflection.RunType, ctx *EmitContext, a str
 			continue
 		}
 		if !member.Optional {
-			value, ok := staticChild(member.Child, slot, ctx)
+			value, ok := staticSlot(member.Child, slot, ctx)
 			if !ok {
 				return RTCode{Code: "", Type: CodeNS}
 			}
@@ -233,7 +251,7 @@ func emitStaticIterablePrepare(rt *reflection.RunType, ctx *EmitContext, a strin
 		if isMap {
 			accessor += "[" + strconv.Itoa(index) + "]"
 		}
-		value, ok := staticChild(inner, accessor, ctx)
+		value, ok := staticSlot(inner, accessor, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -267,7 +285,11 @@ func emitStaticIterablePrepare(rt *reflection.RunType, ctx *EmitContext, a strin
 	if isMap {
 		ctor = "Map"
 	}
-	return RTCode{Code: "if (" + a + " instanceof " + ctor + ") {" + decl + " for (const " + entryVar + " of " + a + ") {" + out + ".push(" + item + ")} return " +
+	loopVar := entryVar
+	if !readsName(item, entryVar) {
+		loopVar = "_" + entryVar
+	}
+	return RTCode{Code: "if (" + a + " instanceof " + ctor + ") {" + decl + " for (const " + loopVar + " of " + a + ") {" + out + ".push(" + item + ")} return " +
 		out + ";} return " + a + " as never", Type: CodeRB}
 }
 
