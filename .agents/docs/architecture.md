@@ -53,7 +53,8 @@ Load-bearing pipeline rules. Read before touching markers, rewrites, caches, val
 - `emitMode: 'static'`: plain typed functions, no `any` / `unknown` anywhere. A mion error's `errorData` defaults
   to `undefined` (no data), so a static build leaves it out. The `AnyRpcError` catch-all
   (`RpcError<string, unknown>`, used by `thrownErrors` and `platformError`) has data with no type: a static build
-  leaves that out too (no wire member, no reader; a Node build still sends it). Reuse this "untyped slot = absent"
+  leaves that out too (no wire member, no reader; a Node build still sends it). Untyped errorData on any other
+  error is refused (`data-static-untyped`). Reuse this "untyped slot = absent"
   rule for any other library generic slot. Pinned by `TestStaticEmit_ErrorData`.
   Writes no tuple, no code string, no registry. Other modes and both wire modes stay untouched.
   Gate: the SE rules of the `typedemit` fuzz lane + `static-emit.test.ts` (+ `static-emit-scriptc.test.ts` opt in).

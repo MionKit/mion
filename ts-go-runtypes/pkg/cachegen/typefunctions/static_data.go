@@ -89,6 +89,10 @@ func (walk *staticDataWalk) visit(ref *reflection.RunType, path string) {
 				walk.report(diagnostics.CodeDataStaticClassInstance, staticDataPath(path), node.TypeName)
 				return
 			}
+			// Untyped data is dropped only from the AnyRpcError catch-all; anywhere else it needs a real type.
+			if untypedErrorData(node, walk.ctx.ResolveRef) && !IsAnyRpcError(node, walk.ctx.ResolveRef) {
+				walk.report(diagnostics.CodeDataStaticUntyped, path+".errorData")
+			}
 			// A mion error sends its wire members: a typed errorData is data like any other.
 			members, _ := mionClassMembers(node, walk.ctx)
 			for _, member := range members {

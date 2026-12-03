@@ -28,6 +28,25 @@ func errorDataAbsent(node *reflection.RunType, ctx *EmitContext) bool {
 	return data == nil || data.Kind == reflection.KindAny || data.Kind == reflection.KindUnknown || data.Kind == reflection.KindUndefined
 }
 
+// untypedErrorData reports an `ErrData` written `any` or `unknown`.
+func untypedErrorData(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
+	if len(node.Arguments) < 2 {
+		return false
+	}
+	data := resolve(node.Arguments[1])
+	return data != nil && (data.Kind == reflection.KindAny || data.Kind == reflection.KindUnknown)
+}
+
+// IsAnyRpcError reports core's catch-all `RpcError<string, unknown>` (or `any`), the only error a static build lets
+// hold untyped data, which it then drops.
+func IsAnyRpcError(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
+	if node.ClassRef == nil || node.ClassRef.Name != "RpcError" || !untypedErrorData(node, resolve) {
+		return false
+	}
+	errType := resolve(node.Arguments[0])
+	return errType != nil && errType.Kind == reflection.KindString
+}
+
 // staticDropsMember reports a mion error's absent `errorData` in emitMode static: not on the wire, so nothing reads it.
 func staticDropsMember(parent, member *reflection.RunType, ctx *EmitContext) bool {
 	return ctx.IsStatic() && member.Name == "errorData" && parent.Kind == reflection.KindClass &&
