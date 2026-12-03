@@ -14,10 +14,13 @@ declare module '@mionjs/router' {
   type HandlerIsAsync<H extends Handler> = true extends IsPromiseArm<ReturnType<H>> ? true : false;
   type Named<Opts, K extends PropertyKey> = Opts extends {[P in K]: infer V} ? V : undefined;
   type AlwaysRunOf<RO> =
-    [Named<RO, 'alwaysRun'>] extends [undefined] ? false
-    : [Named<RO, 'alwaysRun'>] extends [true] ? true
-    : [Named<RO, 'alwaysRun'>] extends [false] ? false
-    : boolean;
+    'alwaysRun' extends keyof RO
+    ? Record<never, never> extends Pick<RO, 'alwaysRun' & keyof RO>
+      ? ([RO extends {alwaysRun?: infer V} ? V : never] extends [false | undefined] ? false : boolean)
+      : [Named<RO, 'alwaysRun'>] extends [true] ? true
+      : [Named<RO, 'alwaysRun'>] extends [false] ? false
+      : boolean
+    : false;
   type Params<H> = H extends (ctx: any, ...rest: infer P) => any ? P : [];
   type HeaderParams<H> = H extends (ctx: any, headers: any, ...rest: infer P) => any ? P : [];
   type Headers<H> = H extends (ctx: any, headers: infer HS, ...rest: any[]) => any ? HS : never;
@@ -45,8 +48,10 @@ declare module '@mionjs/router' {
   export interface ChainTypes<R, O, T> {
     readonly routes?: ChainApi<R>;
     readonly router?: O;
-    readonly shared?: T;
+    readonly shared?: SharedOf<T>;
   }
+  // the stub's routers carry the shared data type itself, the real one a {shared} wrapper
+  type SharedOf<T> = T;
   export type PublicApi<R> = {
     [K in keyof R]: R[K] extends {type: infer T; handler: infer H extends Handler}
       ? {type: T; handler: H; options: {alwaysRun: false}; types?: {params: Params<H>; return: Awaited<ReturnType<H>>; headers: never; isAsync: false}}
@@ -68,6 +73,8 @@ var RouterChainPins = []struct{ File, Spelling string }{
 	{"packages/rpc-router/src/types/chainApi.ts", "{[Property in keyof Type]: ChainEntry<Type[Property]>};"},
 	{"packages/rpc-router/src/types/chainApi.ts", "type ChainEntry<Entry> = Entry extends {"},
 	{"packages/rpc-router/src/types/chainApi.ts", "readonly router?: O;"},
+	{"packages/rpc-router/src/types/chainApi.ts", "readonly shared?: SharedOf<T>;"},
+	{"packages/rpc-router/src/types/resolvedOptions.ts", "? Record<never, never> extends Pick<RO, 'alwaysRun' & keyof RO>"},
 	{"packages/rpc-router/src/types/chainApi.ts", "readonly types?: Types;"},
 	{"packages/rpc-router/src/types/chainApi.ts", "onDemand: OnDemand;"},
 	{"packages/rpc-router/src/types/chainApi.ts", "type OnDemandOf<Definition> = 'onDemand' extends keyof Definition ? true : false;"},

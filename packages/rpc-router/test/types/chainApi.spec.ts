@@ -11,6 +11,7 @@ import {createMionRouter, resetRouter} from '../../src/router.ts';
 import {markOnDemand} from '../../src/lib/handlers.ts';
 import type {ChainApi} from '../../src/types/chainApi.ts';
 import type {CallContext} from '../../src/types/context.ts';
+import type {MiddlewareOptions, RawMiddlewareOptions} from '../../src/types/remoteMethods.ts';
 
 describe('ChainApi: every member the build reads, by type', () => {
   beforeEach(() => resetRouter());
@@ -43,6 +44,20 @@ describe('ChainApi: every member the build reads, by type', () => {
     expectTypeOf<Chain['plain']['options']['alwaysRun']>().toEqualTypeOf<false>();
     expectTypeOf<Chain['always']['options']['alwaysRun']>().toEqualTypeOf<true>();
     expectTypeOf<Chain['rawAlways']['options']['alwaysRun']>().toEqualTypeOf<true>();
+  });
+
+  it('reads an optional alwaysRun (a computed options value) as widened, never as false', () => {
+    const mion = createMionRouter();
+    const computed: RawMiddlewareOptions = {alwaysRun: true};
+    const typed: MiddlewareOptions = {alwaysRun: true};
+    const base = mion.middleware((ctx): void => {});
+    const routes = {
+      raw: mion.rawMiddleware((ctx): void => {}, computed),
+      rebuilt: {...base, options: typed},
+    };
+    type Chain = ChainApi<typeof routes>;
+    expectTypeOf<Chain['raw']['options']['alwaysRun']>().toEqualTypeOf<boolean>();
+    expectTypeOf<Chain['rebuilt']['options']['alwaysRun']>().toEqualTypeOf<boolean>();
   });
 
   it('reads a raw handler async from its type', () => {
