@@ -1075,6 +1075,9 @@ func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCo
 				continue
 			}
 		}
+		if staticDropsMember(rt, resolved, ctx) {
+			continue
+		}
 		if isMethodMember(resolved.Kind) {
 			ctx.EmitDiagnosticSlot(SlotMethodDropped, memberLabel(resolved))
 			continue

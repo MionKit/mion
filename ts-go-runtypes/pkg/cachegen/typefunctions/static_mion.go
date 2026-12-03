@@ -19,11 +19,10 @@ var mionWireMembers = map[string]struct {
 	"FatalError": {[]string{mionErrorBrand, "type", "publicMessage"}, []string{"id", "statusCode", "errorData"}},
 }
 
-// mionUntypedData stands for the `errorData` of an error whose data type is left `any`: `unknown` on the wire,
-// handed on as it came.
-var mionUntypedData = &reflection.RunType{Kind: reflection.KindUnknown}
-
-// untypedErrorData reports an error class whose `ErrData` type argument is missing or `any`.
+// untypedErrorData reports an error class whose `ErrData` type argument is missing, `any` or `unknown`. A static
+// build reads that errorData as absent (user decision): nothing on the wire, so no untyped word in the output, and
+// a user types the data only when the error carries some. A missing argument and a written `any` are one type, so
+// both read the same.
 func untypedErrorData(node *reflection.RunType, ctx *EmitContext) bool {
 	if len(node.Arguments) < 2 {
 		return true
@@ -32,7 +31,14 @@ func untypedErrorData(node *reflection.RunType, ctx *EmitContext) bool {
 	return data == nil || data.Kind == reflection.KindAny || data.Kind == reflection.KindUnknown
 }
 
-// mionClassMembers lists the wire members of a mion error class, `errorData` as mionUntypedData when untyped;
+// staticDropsMember reports the untyped `errorData` of a mion error class in emitMode static: absent on the wire,
+// so no function reads it either.
+func staticDropsMember(parent, member *reflection.RunType, ctx *EmitContext) bool {
+	return ctx.IsStatic() && member.Name == "errorData" && parent.Kind == reflection.KindClass &&
+		ctx.StaticMionClass(parent) && untypedErrorData(parent, ctx)
+}
+
+// mionClassMembers lists the wire members of a mion error class, without `errorData` when it is untyped;
 // false for a class that travels by all its data members (HeadersSubset).
 func mionClassMembers(node *reflection.RunType, ctx *EmitContext) ([]*reflection.RunType, bool) {
 	names, ok := mionWireMembers[node.ClassRef.Name]
@@ -52,9 +58,7 @@ func mionClassMembers(node *reflection.RunType, ctx *EmitContext) ([]*reflection
 			continue
 		}
 		if name == "errorData" && untypedErrorData(node, ctx) {
-			untyped := *member
-			untyped.Child = mionUntypedData
-			member = &untyped
+			continue
 		}
 		members = append(members, member)
 	}
@@ -75,12 +79,9 @@ func emitStaticMionClassPrepare(rt *reflection.RunType, ctx *EmitContext, a stri
 			key = quoteJS(member.Name)
 		}
 		accessor := propertyAccessor(a, member.Name, safe)
-		value := accessor
-		if member.Child != mionUntypedData {
-			var ok bool
-			if value, ok = staticChild(member.Child, accessor, ctx); !ok {
-				return RTCode{Code: "", Type: CodeNS}
-			}
+		value, ok := staticChild(member.Child, accessor, ctx)
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
 		}
 		if !member.Optional {
 			required = append(required, key+": "+value)

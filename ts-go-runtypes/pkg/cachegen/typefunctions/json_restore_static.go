@@ -102,12 +102,9 @@ func emitStaticMionClassRestore(rt *reflection.RunType, ctx *EmitContext, a stri
 			continue
 		}
 		accessor := a + "." + member.Name
-		value := accessor
-		if member.Child != mionUntypedData {
-			var ok bool
-			if value, ok = staticChild(member.Child, accessor, ctx); !ok {
-				return RTCode{Code: "", Type: CodeNS}
-			}
+		value, ok := staticChild(member.Child, accessor, ctx)
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
 		}
 		if !member.Optional {
 			required = append(required, member.Name+": "+value)
