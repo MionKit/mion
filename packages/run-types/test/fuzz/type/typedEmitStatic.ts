@@ -3,8 +3,9 @@
 // SE1 static shape: no `any`, `unknown`, `try` or other cast in any static module (one parser pass at the end).
 // SE2 same verdict and SE4 same errors as the 'both' validator on valid values and their one-spot corruptions.
 // SE3 strict types: the end of run tsc reads the static tree too.
-// SE5 same document as the 'both' clone encoder, a static `{i, v}` envelope and `{k, v}` Map entry read as tuples. SE6 a static
-// document decodes and re-encodes the same, and a corrupted one decodes then validates as 'both' says. SE7 the 'both' and 'ts' builds print the same with the static one beside.
+// SE5 same document as the 'both' clone encoder, a static `{i, v}` envelope and `{k, v}` Map entry read as tuples.
+// SE6 a static document decodes and re-encodes the same; a corrupted one decodes then validates as 'both' says.
+// SE7 the 'both' and 'ts' builds print the same with the static one beside.
 // SE8 a second static print is the same. SE9 a static build refuses exactly the types the generator marks.
 
 import fs from 'node:fs';

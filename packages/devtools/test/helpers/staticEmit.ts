@@ -119,8 +119,7 @@ export function print(results: unknown): void {
 }
 `;
 
-/** A static build's JSON text in the tuple forms other builds send: each `{i: 'index', v: payload}` envelope as
- *  `[index, payload]`, each Map's `{k, v}` entries as `[k, v]` pairs. **/
+/** A static build's JSON text in the tuple forms other builds send: `{i, v}` envelopes and `{k, v}` Map entries. **/
 export function tupleWire(text: string): string {
   const isEntry = (item: unknown) =>
     item !== null &&

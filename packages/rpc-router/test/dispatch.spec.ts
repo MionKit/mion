@@ -1113,8 +1113,7 @@ describe('a method id that names an Object.prototype member', () => {
   });
 });
 
-// A static build sends params as an object keyed by position and union envelopes as `{i: 'index', v: payload}`.
-// The router takes both that and the tuple form, in every build.
+// A static build sends params keyed by position and envelopes as `{i, v}`; every build's router takes both forms.
 describe('params sent as an object keyed by position', () => {
   beforeEach(() => resetRouter());
 

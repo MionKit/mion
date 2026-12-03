@@ -535,8 +535,7 @@ func (printer *WirePrinter) wireTuple(node *reflection.RunType, form WireForm, p
 	return wireResult{arms: arms}
 }
 
-// wireParams prints route params as an object keyed by position: an optional param is an optional key, the rest one
-// optional array member. scriptc's fast JSON parser takes records, never tuples. No params is the empty record.
+// wireParams prints route params as an object keyed by position: scriptc's fast JSON parser takes records, never tuples.
 func (printer *WirePrinter) wireParams(node *reflection.RunType, form WireForm, path string) wireResult {
 	printer.start(node, armObject)
 	var props []wireMember
@@ -754,8 +753,7 @@ func (printer *WirePrinter) splitEnvelopes(payloads []indexedPayload, path strin
 	return arms, true
 }
 
-// envelopeArm is `[index, payload]`, static `{i: 'index'; v: payload}`; an empty index is any index.
-// Its items are what a merge of two envelopes spreads.
+// envelopeArm is one union envelope: an empty index is any index, its items are what a merge of two envelopes spreads.
 func (printer *WirePrinter) envelopeArm(index string, payload []wireArm) wireArm {
 	if printer.static {
 		indexText := "string"

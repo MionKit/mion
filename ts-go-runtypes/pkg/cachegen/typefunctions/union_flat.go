@@ -312,12 +312,9 @@ func emitMergedPropsInPlace(ctx *EmitContext, v string, layout FlatLayout) (stri
 	return strings.Join(propParts, ";"), true
 }
 
-// emitEnvelopedUnionRestore decodes the `[idx, value]` wire, or a static build's `{i, v}`: the object branch under idx -1, then one arm
-// per atomic member. The wire is untrusted, so the shape is checked before the unwrap
-// (reflection.MustValidateJson lists KindUnion for that reason) and `null[0]` never
-// throws a raw TypeError out of the decoder. A value that is not a two-slot array is refused with the same
-// typed `[mion]` error as an unknown index: leaving it in place would let validate accept it through a
-// member it never encoded as.
+// emitEnvelopedUnionRestore decodes `[idx, value]` or a static build's `{i, v}`, the object branch under idx -1.
+// The wire is untrusted (why reflection.MustValidateJson lists KindUnion): any other shape, `null` too, gets the
+// unknown-index `[mion]` error, as left in place validate could accept it through a member it never encoded as.
 func emitEnvelopedUnionRestore(ctx *EmitContext, v string, layout FlatLayout, objectArm unionObjectArm) RTCode {
 	decVar := ctx.NextLocalVar("dec")
 	var arms []string

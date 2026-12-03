@@ -294,8 +294,7 @@ export function getMethodCaller(executable: RemoteMethod) {
 const EMPTY_PARAMS: any[] = [];
 Object.freeze(EMPTY_PARAMS);
 
-/** A body member's params list: its array, or the list an object keyed by position stands for, written back into
- *  the body. Undefined for anything else. */
+/** A body member's params: its array, or the list its object keyed by position stands for, written back into the body. */
 export function bodyParamsList(
   body: MionRequest['body'],
   id: string,
@@ -309,9 +308,8 @@ export function bodyParamsList(
   return list;
 }
 
-/** A static build sends params as an object keyed by position, the rest param as one array: the params list it
- *  stands for, or undefined when the rest key is not an array. A key past the last param is ignored, as a static
- *  build's typed parse never reads it. */
+/** A static build sends params as an object keyed by position, the rest param as one array.
+ *  A key past the last param is ignored, as a static build's typed parse never reads it. */
 export function paramsFromObject(
   params: object,
   method: Pick<MethodMetadata, 'paramsCount' | 'paramsRest'>

@@ -444,8 +444,8 @@ func (cache *Cache) StructuralForHash(id string) string {
 // paramsTwinPrefix marks a params twin's structural id, apart from every structural id a type gets.
 const paramsTwinPrefix = "static-params:"
 
-// ParamsTwin is a static build's own id for a route's params tuple: the same node under an id no data type takes,
-// so the params object form never reaches a user's tuple of the same shape. Other builds never ask for one.
+// ParamsTwin is a static build's own id for a route's params, so a same-shaped user tuple keeps its tuple form.
+// Other builds never ask for one.
 func (cache *Cache) ParamsTwin(id string) string {
 	structural, ok := cache.byID[id]
 	node := cache.nodes[id]

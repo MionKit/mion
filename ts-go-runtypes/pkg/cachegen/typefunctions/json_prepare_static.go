@@ -395,7 +395,7 @@ func staticMergedKeysPlain(layout FlatLayout) bool {
 	return true
 }
 
-// staticEnvelope is a static build's union envelope; the index is a string, the one discriminant scriptc's fast parser takes.
+// staticEnvelope is a static build's union envelope: a string index, the one discriminant scriptc's fast parser takes.
 func staticEnvelope(index, value string) string {
 	return "{i: " + quoteJS(index) + ", v: " + value + "}"
 }

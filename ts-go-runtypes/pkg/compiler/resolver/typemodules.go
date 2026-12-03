@@ -100,8 +100,8 @@ type staticTypeOpts struct {
 	paramsRoots map[string]bool
 }
 
-// paramsFormText spells route params as an object keyed by position: an optional param is an optional key, the rest
-// one array member. Optional tuple slots and tuples cannot be scriptc values or fast parse targets; records can.
+// paramsFormText spells route params as an object keyed by position, the rest param one array member.
+// Optional tuple slots and tuples cannot be scriptc values or fast parse targets; records can.
 func paramsFormText(printer *convert.DeclPrinter, node *reflection.RunType) (string, error) {
 	var keys []string
 	for index, child := range node.Children {
