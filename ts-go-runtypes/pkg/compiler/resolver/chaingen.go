@@ -325,8 +325,12 @@ func (router *routerBuild) assemble() {
 	}{{start, &router.out.Start}, {end, &router.out.End}} {
 		for _, global := range list.members {
 			*list.ids = append(*list.ids, global.Key)
-			if global.Member != nil {
+			switch {
+			case global.Member != nil:
 				router.addMember(global.Member)
+			case global.Key == deserializeRequestId || global.Key == serializeResponseId:
+				// mion's own entry, unless a later call put a user middleware under its key
+				router.out.Members[global.Key] = internalRaw(global.Key, true, 1, true)
 			}
 			router.middlewares[global.Key] = true
 		}
@@ -350,8 +354,6 @@ func (router *routerBuild) assemble() {
 }
 
 func (router *routerBuild) addInternalMembers() {
-	router.out.Members[deserializeRequestId] = internalRaw(deserializeRequestId, true, 1, true)
-	router.out.Members[serializeResponseId] = internalRaw(serializeResponseId, true, 1, true)
 	router.out.Members[notFoundId] = internalRaw(notFoundId, false, 0, false)
 	router.out.Members[batchNotFoundId] = internalRaw(batchNotFoundId, false, 0, false)
 }
