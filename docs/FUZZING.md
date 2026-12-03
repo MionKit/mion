@@ -160,7 +160,7 @@ All suites run through the internal CLI: `pnpm miondevx core fuzz <lane…>
 [scripts/miondevx.mjs](../scripts/miondevx.mjs), which is the single source of truth for the
 lane list and every budget. Lanes: `unit | value | types | nondata | roundtrip |
 jsonsize | typedemit | cloning | elision | sidecar | patterngen | convert |
-convertcli | apiids | apitypes | drizzletypes | all`, plus the `sec*` security
+convertcli | apiids | chainparity | apitypes | drizzletypes | all`, plus the `sec*` security
 lanes.
 
 Name several lanes in one invocation (`pnpm miondevx core fuzz types value --quick`)
@@ -190,7 +190,7 @@ The two budget shapes CANNOT be scheduled the same way:
   silently buy LESS coverage in the same wall clock, so they must never run
   concurrently with each other.
 - **Count-based** lanes (fixed iteration counts: convert, convertcli, apiids,
-  apitypes, drizzletypes) do a fixed amount of work. Contention costs wall clock
+  chainparity, apitypes, drizzletypes) do a fixed amount of work. Contention costs wall clock
   only, so they can share a runner.
 
 `miondevx` enforces this rather than trusting you to remember it: a multi-lane

@@ -339,9 +339,9 @@ export function compareChains(runtime: Router, row: RouterRow, manifest: Built['
     if (built.path !== null) same(`route ${id} path`, chain.path, built.path);
     if (manifest?.methods[id]) {
       same(
-        `route ${id} manifest middlewareIds (set)`,
-        [...(manifest.methods[id].middlewareIds ?? [])].sort(),
-        [...(route.middlewareIds ?? [])].sort()
+        `route ${id} middlewareIds (set; the second side is manifest.json)`,
+        [...(route.middlewareIds ?? [])].sort(),
+        [...(manifest.methods[id].middlewareIds ?? [])].sort()
       );
     }
   }
