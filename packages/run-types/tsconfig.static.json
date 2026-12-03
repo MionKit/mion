@@ -1,0 +1,168 @@
+{
+  // emitMode static over the run-types feature tests (vitest.static-emit.config.ts). A static build compiles its whole
+  // program and stops on any refusal, so each feature file that needs something a static build refuses is excluded
+  // here, with its reason; the config reads this list. test/suites is left out whole: every suite reaches its functions
+  // through a harness wrapper's marker slot (marker-static-wrapper-slot) or reflection.
+  "extends": "./tsconfig.json",
+  "include": ["src/**/*", "test/support/**/*", "test/features/**/*.test.ts"],
+  "exclude": [
+    // imports a shared suite module a static build refuses
+    "test/features/callableBuilder.test.ts",
+    // a user class as data; checkUnknowns validators
+    "test/features/checkUnknowns.test.ts",
+    // takes functions through a wrapper marker slot; uses the mutate / compact JSON strategy; a user class as data; …
+    "test/features/classAccessors.test.ts",
+    // a user class as data; a class serializer
+    "test/features/classSerializer.test.ts",
+    // a user class as data; union members no typed test tells apart; a type with no JSON form
+    "test/features/classSerializerGenerics.test.ts",
+    // a user class as data
+    "test/features/classSerializerNoGraph.test.ts",
+    // a user class as data
+    "test/features/classSerializerPrintedClass.test.ts",
+    // uses the mutate / compact JSON strategy; a user class as data; checkUnknowns validators; …
+    "test/features/classSerializerSubclass.test.ts",
+    // a user class as data; union members no typed test tells apart
+    "test/features/classSerializerUnion.test.ts",
+    // uses the mutate / compact JSON strategy
+    "test/features/cloneDecodeInsideMapSet.test.ts",
+    // takes functions through a wrapper marker slot; uses the mutate / compact JSON strategy; a user class as data; …
+    "test/features/cloneRestoreShapes.test.ts",
+    // uses the mutate / compact JSON strategy; a written any / unknown / object
+    "test/features/compactWireForm.test.ts",
+    // asserts on the runtime registry, which a static build does not fill
+    "test/features/compiledFnDataWire.test.ts",
+    // an optional or rest tuple slot as data; a circular-reference guard
+    "test/features/composeBuilders.test.ts",
+    // uses the mutate / compact JSON strategy
+    "test/features/comptimeargs-spread.test.ts",
+    // takes functions through a wrapper marker slot
+    "test/features/contentFormats.test.ts",
+    // takes functions through a wrapper marker slot
+    "test/features/createStandardSchema.test.ts",
+    // uses the mutate / compact JSON strategy; union members no typed test tells apart; a type with no JSON form
+    "test/features/dataonly-union-drop.test.ts",
+    // takes functions through a wrapper marker slot
+    "test/features/domainAllowedValues.test.ts",
+    // takes functions through a wrapper marker slot; uses the mutate / compact JSON strategy
+    "test/features/encoderModes.test.ts",
+    // reads the RunType graph; a user class as data; union members no typed test tells apart; …
+    "test/features/errorSubclassWire.test.ts",
+    // uses the mutate / compact JSON strategy
+    "test/features/external-module.test.ts",
+    // takes functions through a wrapper marker slot
+    "test/features/formatRelativeBounds.test.ts",
+    // takes functions through a wrapper marker slot; uses the mutate / compact JSON strategy; a user class as data; …
+    "test/features/generatedCodeAudit.test.ts",
+    // takes functions through a wrapper marker slot
+    "test/features/generatedPatternSamples.test.ts",
+    // takes functions through a wrapper marker slot
+    "test/features/getFnHash.test.ts",
+    // takes functions through a wrapper marker slot; uses the mutate / compact JSON strategy
+    "test/features/getRTFunctionRecovery.test.ts",
+    // reads the RunType graph
+    "test/features/getRunType.test.ts",
+    // uses the mutate / compact JSON strategy
+    "test/features/indexSigNamedSibling.test.ts",
+    // uses the mutate / compact JSON strategy; union members no typed test tells apart
+    "test/features/indexSigUnionDispatch.test.ts",
+    // reads the RunType graph
+    "test/features/jsOnlyPatterns.test.ts",
+    // uses the mutate / compact JSON strategy; an optional or rest tuple slot as data
+    "test/features/jsonDecodeArrayGuard.test.ts",
+    // uses the mutate / compact JSON strategy
+    "test/features/jsonDecodeBadContent.test.ts",
+    // uses the mutate / compact JSON strategy
+    "test/features/jsonDecodeWireForm.test.ts",
+    // reads the RunType graph
+    "test/features/jsonMaxBytesOnRow.test.ts",
+    // takes functions through a wrapper marker slot; a written any / unknown / object
+    "test/features/jsonSchemaClosedness.test.ts",
+    // a written any / unknown / object
+    "test/features/jsonSchemaDialectSpec.test.ts",
+    // takes functions through a wrapper marker slot
+    "test/features/jsonSchemaDocSuite.test.ts",
+    // reads the RunType graph
+    "test/features/jsonSchemaOutput.proto.test.ts",
+    // an optional or rest tuple slot as data
+    "test/features/jsonShapeWire.test.ts",
+    // takes functions through a wrapper marker slot; uses the mutate / compact JSON strategy
+    "test/features/jsonValueFactories.test.ts",
+    // reads the RunType graph
+    "test/features/kindConstants.test.ts",
+    // imports a shared suite module a static build refuses
+    "test/features/labeledSlots.test.ts",
+    // takes functions through a wrapper marker slot
+    "test/features/mockCustomGenerators.test.ts",
+    // takes functions through a wrapper marker slot
+    "test/features/mockFormatTransformDemand.test.ts",
+    // takes functions through a wrapper marker slot; union members no typed test tells apart
+    "test/features/mockGenerators.test.ts",
+    // takes functions through a wrapper marker slot
+    "test/features/mockNestedCollections.test.ts",
+    // takes functions through a wrapper marker slot
+    "test/features/mockSoundness.test.ts",
+    // checkUnknowns validators
+    "test/features/modelTypes.test.ts",
+    // takes functions through a wrapper marker slot
+    "test/features/nativeDateFormat.test.ts",
+    // reads the RunType graph
+    "test/features/nestedMarkerCalls.test.ts",
+    // reads the RunType graph; uses the mutate / compact JSON strategy; a user class as data; …
+    "test/features/nonEnumerableGuard.test.ts",
+    // takes functions through a wrapper marker slot; a written any / unknown / object
+    "test/features/numberMultipleOf.test.ts",
+    // uses the mutate / compact JSON strategy; a written any / unknown / object; a type with no JSON form; …
+    "test/features/patternPropsCodecs.test.ts",
+    // a user class as data; a written any / unknown / object
+    "test/features/platformTypesNotData.test.ts",
+    // a user class as data
+    "test/features/privateClassFields.test.ts",
+    // uses the mutate / compact JSON strategy; a user class as data; a written any / unknown / object; …
+    "test/features/prototypeKeys.test.ts",
+    // imports a shared suite module a static build refuses
+    "test/features/pureFn.test.ts",
+    // checkUnknowns validators; union members no typed test tells apart
+    "test/features/recordUnionUnknownKeys.test.ts",
+    // takes functions through a wrapper marker slot; uses the mutate / compact JSON strategy
+    "test/features/regexpNotData.test.ts",
+    // a user class as data; a written any / unknown / object
+    "test/features/removeUnknownKeysMembers.test.ts",
+    // uses the mutate / compact JSON strategy
+    "test/features/serializationNoop.test.ts",
+    // imports a shared suite module a static build refuses
+    "test/features/standardSchemaSuite.test.ts",
+    // checkUnknowns validators
+    "test/features/symbol-keyed-member-drop.test.ts",
+    // uses the mutate / compact JSON strategy; a type with no JSON form
+    "test/features/symbolLiteralWire.test.ts",
+    // takes functions through a wrapper marker slot
+    "test/features/temporal.test.ts",
+    // takes functions through a wrapper marker slot
+    "test/features/temporalFormat.test.ts",
+    // reads the RunType graph
+    "test/features/tupleLabels.test.ts",
+    // an optional or rest tuple slot as data
+    "test/features/tupleStructuralId.test.ts",
+    // reads the RunType graph
+    "test/features/typeFormats.test.ts",
+    // takes functions through a wrapper marker slot; uses the mutate / compact JSON strategy; union members no typed test tells apart
+    "test/features/unionDecodeAgree.test.ts",
+    // a user class as data; a written any / unknown / object; checkUnknowns validators; …
+    "test/features/unionUnknownKeys.test.ts",
+    // takes functions through a wrapper marker slot; uses the mutate / compact JSON strategy; checkUnknowns validators; …
+    "test/features/unknownKeyFamiliesAgree.test.ts",
+    // reads the RunType graph; checkUnknowns validators
+    "test/features/unknownKeys.test.ts",
+    // asserts on the runtime registry, which a static build does not fill
+    "test/features/unusedBuilderElision.test.ts",
+    // takes functions through a wrapper marker slot; uses the mutate / compact JSON strategy
+    "test/features/urlObject.test.ts",
+    // takes functions through a wrapper marker slot; checkUnknowns validators; a circular-reference guard; …
+    "test/features/validationErrorPaths.test.ts",
+    // asserts on the runtime registry, which a static build does not fill
+    "test/features/valueFirstRuntime.test.ts",
+    // a written any / unknown / object; a type with no JSON form
+    "test/features/writtenAnyUnknown.test.ts"
+  ]
+}

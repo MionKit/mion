@@ -29,6 +29,8 @@ export default defineConfig({
       'packages/run-types/vitest.config.ts',
       // The feature suite over typed `.ts` cache modules (emitMode 'ts').
       'packages/run-types/vitest.ts-emit.config.ts',
+      // The feature tests over plain typed functions (emitMode 'static'), refused files listed in tsconfig.static.json.
+      'packages/run-types/vitest.static-emit.config.ts',
       'packages/devtools/vitest.core.config.ts',
       // The playground engine suite (relocated from the dissolved
       // runtypes-playground package) — a standalone project co-located under
