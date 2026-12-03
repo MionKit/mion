@@ -1,13 +1,11 @@
 // Random router shapes: the build's chain.json against the running router, rules C1 to C5.
 // Replay a reported failure with MION_FUZZ_SEED; widen with MION_FUZZ_ITER.
-import {afterAll, describe, expect, it} from 'vitest';
-import fs from 'node:fs';
+import {describe, expect, it} from 'vitest';
 import {entrySeed, parseSeed} from '../../../../run-types/test/fuzz/core/fuzzPolicy.ts';
 import {mixSeed, withSeededRandom} from '../../../../run-types/test/fuzz/core/seededRng.ts';
 import {
   buildShape,
   compareChains,
-  GEN_ROOT,
   hasBinary,
   loadShape,
   readChainFile,
@@ -18,8 +16,6 @@ import {
 import {drawChainShape, plantedSlots, renderChainShape} from './chainShapeGen.ts';
 
 const register = hasBinary() ? it : it.skip;
-afterAll(() => fs.rmSync(GEN_ROOT, {recursive: true, force: true}));
-
 /** C4: every planted loose slot is listed, and nothing else. */
 function looseMismatches(row: RouterRow, planted: Map<string, string[]>): string[] {
   const out: string[] = [];
@@ -93,10 +89,10 @@ describe('chain parity fuzz (real build against the running router)', () => {
   register('negative controls: a swapped chain fires C1, a dropped loose entry fires C4', {timeout: 300_000}, async () => {
     let seed = mixSeed(entrySeed('chainparity'), 'negative', 0);
     // draw until a shape holds a route with a middleware before it and a planted loose slot
-    for (let tries = 0; ; tries++, seed++) {
-      const shape = withSeededRandom(mixSeed(base, 'chainparity', index), drawChainShape);
+    for (; ; seed++) {
+      const shape = withSeededRandom(seed, drawChainShape);
       if (![...plantedSlots(shape).values()].some((slots) => slots.length)) continue;
-      const built = buildShape(renderChainShape(shape, 'negative'));
+      const built = buildShape(renderChainShape(shape, 'fuzzNegative'));
       try {
         const row = readChainFile(built.chainText).routers[0];
         const route = Object.values(row.routes).find(
