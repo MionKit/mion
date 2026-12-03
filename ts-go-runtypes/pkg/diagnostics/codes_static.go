@@ -1,9 +1,8 @@
 package diagnostics
 
-// emitMode static refusals of what has no fully typed form, all in FamilyStatic under the `static-` prefix: they only
-// appear with static mode on, and a user reads each as "a type is missing or loose for a native build". The prefix no
-// longer names the subsystem, so each Headline and Fix says exactly what to change: the type, the call or an option.
-// LevelError: nothing is written for the thing. Their examples carry ExampleEmitMode.
+// emitMode static refusals of what has no fully typed form, in FamilyStatic. LevelError: nothing is written for them.
+// The `static-` prefix names no subsystem, so each Headline and Fix says what to change: the type, the call or an option.
+// Their examples carry ExampleEmitMode.
 const (
 	CodeStaticDataUntyped                = "static-data-untyped"
 	CodeStaticDataTupleLayout            = "static-data-tuple-layout"

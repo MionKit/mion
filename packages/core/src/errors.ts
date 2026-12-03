@@ -148,7 +148,7 @@ export class FatalError<ErrType extends string, ErrData = undefined> extends Rpc
   }
 }
 
-/** Any mion error, whatever its type and errorData. Use it where a slot takes every error, like a thrown one. */
+/** Use it where a slot takes every error, like a thrown one. */
 export type AnyRpcError = RpcError<string, unknown>;
 
 /** Stamps the halting brand on an error (non-enumerable, never serialized). Returns the same instance. */
