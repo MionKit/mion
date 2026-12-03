@@ -69,6 +69,8 @@ declare module '@mionjs/router' {
 
 // RouterChainPins are the spellings RouterChainDTS shares with the real chain types, checked by a test.
 var RouterChainPins = []struct{ File, Spelling string }{
+	{"packages/rpc-router/src/types/mionRouter.ts", "chainTypes?: ChainTypes<R, O, T>"},
+	{"packages/rpc-router/src/router.ts", "chainTypes?: ChainTypes<M, never, never>"},
 	{"packages/rpc-router/src/types/chainApi.ts", "readonly routes?: ChainApi<R>;"},
 	{"packages/rpc-router/src/types/chainApi.ts", "{[Property in keyof Type]: ChainEntry<Type[Property]>};"},
 	{"packages/rpc-router/src/types/chainApi.ts", "type ChainEntry<Entry> = Entry extends {"},
