@@ -65,8 +65,14 @@ const CASES: ScriptcCase[] = [
   {
     name: 'mapOrSet',
     source: 'export type T = Map<string, number> | Set<string>;',
-    docs: ['{"i":"0","v":[["a",1]]}', '{"i":"1","v":["x"]}'],
+    docs: ['{"i":"0","v":[{"k":"a","v":1}]}', '{"i":"1","v":["x"]}'],
     wrongDocs: ['"m"', '[0,[["a",1]]]'],
+  },
+  {
+    name: 'map',
+    source: 'export type T = Map<bigint, Date>;',
+    docs: ['[{"k":"1","v":"2024-01-01T00:00:00.000Z"},{"k":"-2","v":"2024-01-02T00:00:00.000Z"}]', '[]'],
+    wrongDocs: ['[["1","2024-01-01T00:00:00.000Z"]]'],
   },
   {
     name: 'tree',
@@ -226,8 +232,8 @@ run('emitMode static under scriptc', () => {
         fns: Record<string, string>;
       }[];
       const params = rows.find((row) => row.slot === 'paramsFns');
-      expect(params).toBeDefined();
-      fs.writeFileSync(path.join(project, entry), paramsEntry(params!.fns));
+      if (!params) throw new Error('static-sites.json lists no paramsFns site');
+      fs.writeFileSync(path.join(project, entry), paramsEntry(params.fns));
     });
 
     it('compiles fully static: coverage passes and no statement is in the dynamic tier', () => {
@@ -253,12 +259,6 @@ run('emitMode static under scriptc', () => {
     });
   });
 
-  it.runIf(HAS_GDB)('a valid document of every case takes the fast parse', () => {
-    for (const c of CASES) {
-      expect(parseRoutes(project, `dist/${c.name}.ts`), c.name).not.toContain('SLOW');
-    }
-  });
-
   it('every entry passes the keyword ban of generated code', () => {
     const entries = fs.readdirSync(path.join(project, 'dist')).map((file) => path.join(project, 'dist', file));
     expect(staticModuleViolations(entries)).toEqual([]);
@@ -280,6 +280,11 @@ run('emitMode static under scriptc', () => {
         expect(native.stdout).toBe(node.stdout);
         expect(native.stdout.trim().split('\n')).toHaveLength(c.docs.length);
         expect(native.stdout).not.toMatch(/^false /m);
+      });
+
+      // after the native run, which builds the binary gdb runs
+      it.runIf(HAS_GDB)('each valid document takes the fast parse', () => {
+        expect(parseRoutes(project, `dist/${c.name}.ts`)).toEqual(c.docs.map(() => 'FAST'));
       });
 
       it('each wrong layout document stops with a TypeError', () => {

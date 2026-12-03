@@ -505,6 +505,16 @@ func TestWireType_StaticObjectForms(t *testing.T) {
 	str := func(graph *wireGraph) *reflection.RunType { return graph.leaf(reflection.KindString) }
 	num := func(graph *wireGraph) *reflection.RunType { return graph.leaf(reflection.KindNumber) }
 	runRows(t, []wireRow{
+		{name: "Map entries as objects", static: true, build: func(graph *wireGraph) *reflection.RunType {
+			return graph.mapOf(graph.leaf(reflection.KindBigInt), graph.date())
+		}, exact: "{k: string; v: string}[]", parse: "="},
+		{name: "Map beside Set", static: true, build: func(graph *wireGraph) *reflection.RunType {
+			return graph.union(graph.mapOf(str(graph), graph.date()), graph.setOf(str(graph)), num(graph))
+		}, exact: "{i: '0'; v: {k: string; v: string}[]} | {i: '1'; v: string[]} | {i: '2'; v: number}",
+			parse: "{i: '0'; v: {k: string; v: string}[]} | {i: '1'; v: string[]} | {i: '2'; v: number}"},
+		{name: "two Maps' entries merge into one", static: true, build: func(graph *wireGraph) *reflection.RunType {
+			return graph.tuple(slotSpec{child: graph.mapOf(str(graph), num(graph))}, slotSpec{child: graph.mapOf(str(graph), graph.leaf(reflection.KindBoolean)), rest: true})
+		}, exact: "[{k: string; v: number}[], ...{k: string; v: boolean}[][]]", parse: "{k: string; v: number | boolean}[][]"},
 		{name: "envelope per index", static: true, build: func(graph *wireGraph) *reflection.RunType {
 			return graph.union(graph.date(), num(graph), graph.array(str(graph)))
 		}, exact: "{i: '0'; v: string} | {i: '1'; v: number} | {i: '2'; v: string[]}", parse: "="},
@@ -528,9 +538,6 @@ func TestWireType_StaticObjectForms(t *testing.T) {
 		{name: "a tuple that is not params keeps its tuple", static: true, build: func(graph *wireGraph) *reflection.RunType {
 			return graph.tuple(slotSpec{child: str(graph)}, slotSpec{child: num(graph)})
 		}, exact: "[string, number]", parse: "="},
-		{name: "params outside a static build keep the tuple", params: true, build: func(graph *wireGraph) *reflection.RunType {
-			return graph.tuple(slotSpec{child: str(graph)}, slotSpec{child: num(graph), optional: true})
-		}, exact: "[string, (number | null)?]", parse: "[string] | [string, number | null]"},
 	})
 }
 

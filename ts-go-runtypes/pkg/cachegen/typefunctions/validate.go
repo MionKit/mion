@@ -612,16 +612,14 @@ func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 
 // isStaticParamsRoot reports v is a static build's route params, the object `TP_<id>` keyed by position.
 func isStaticParamsRoot(ctx *EmitContext, v string) bool {
-	return ctx.walker != nil && ctx.walker.paramsRoot != "" && v == ctx.walker.paramsRoot
+	return ctx.IsStatic() && ctx.walker.paramsRoot && v == ctx.walker.Emitter.Args()[0].Name
 }
 
 // staticParamsShape tests route params are an object whose rest key, when there is one, holds an array.
 func staticParamsShape(rt *reflection.RunType, ctx *EmitContext, v string) string {
 	shape := "typeof " + v + " === 'object' && " + v + " !== null"
-	for index, child := range rt.Children {
-		if member := ctx.ResolveRef(child); member != nil && isRestTupleMember(member) {
-			shape += " && Array.isArray(" + v + "[" + strconv.Itoa(index) + "])"
-		}
+	if tupleHasRest(rt, ctx) {
+		shape += " && Array.isArray(" + v + "[" + strconv.Itoa(len(rt.Children)-1) + "])"
 	}
 	return shape
 }

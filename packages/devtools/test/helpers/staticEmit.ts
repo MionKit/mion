@@ -119,23 +119,34 @@ export function print(results: unknown): void {
 }
 `;
 
-/** A static build's JSON text with each `{i: 'index', v: payload}` envelope written as the `[index, payload]` other builds send. **/
-export function tupleEnvelopes(text: string): string {
-  const walk = (x: unknown): unknown => {
-    if (Array.isArray(x)) return x.map(walk);
-    if (x === null || typeof x !== 'object') return x;
-    const keys = Object.keys(x);
-    const {i, v} = x as {i?: unknown; v?: unknown};
-    if (keys.length === 2 && typeof i === 'string' && /^-?\d+$/.test(i) && 'v' in x) return [Number(i), walk(v)];
-    return Object.fromEntries(Object.entries(x).map(([k, item]) => [k, walk(item)]));
+/** A static build's JSON text in the tuple forms other builds send: each `{i: 'index', v: payload}` envelope as
+ *  `[index, payload]`, each Map's `{k, v}` entries as `[k, v]` pairs. **/
+export function tupleWire(text: string): string {
+  const isEntry = (item: unknown) =>
+    item !== null &&
+    typeof item === 'object' &&
+    !Array.isArray(item) &&
+    'k' in item &&
+    Object.keys(item).every((key) => key === 'k' || key === 'v');
+  const walk = (value: unknown): unknown => {
+    if (Array.isArray(value)) {
+      if (value.length !== 0 && value.every(isEntry))
+        return value.map((entry: {k: unknown; v?: unknown}) => [walk(entry.k), walk(entry.v)]);
+      return value.map(walk);
+    }
+    if (value === null || typeof value !== 'object') return value;
+    const keys = Object.keys(value);
+    const {i, v} = value as {i?: unknown; v?: unknown};
+    if (keys.length === 2 && typeof i === 'string' && /^-?\d+$/.test(i) && 'v' in value) return [Number(i), walk(v)];
+    return Object.fromEntries(Object.entries(value).map(([k, item]) => [k, walk(item)]));
   };
   return text === '' ? text : JSON.stringify(walk(JSON.parse(text)));
 }
 
-/** A run's results with its JSON texts in the tuple envelope form, to compare a static run with an emitMode both run. **/
-export function withTupleEnvelopes(results: unknown): unknown {
+/** A run's results with its JSON texts in the tuple forms, to compare a static run with an emitMode both run. **/
+export function withTupleWire(results: unknown): unknown {
   const {docs, prepared, ...rest} = results as {docs: string[]; prepared: string[]};
-  return {...rest, docs: docs.map(tupleEnvelopes), prepared: prepared.map(tupleEnvelopes)};
+  return {...rest, docs: docs.map(tupleWire), prepared: prepared.map(tupleWire)};
 }
 
 function shapeFns(c: StaticCase, shape: 'static' | 'value'): string {

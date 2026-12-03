@@ -3,8 +3,8 @@
 // SE1 static shape: no `any`, `unknown`, `try` or other cast in any static module (one parser pass at the end).
 // SE2 same verdict and SE4 same errors as the 'both' validator on valid values and their one-spot corruptions.
 // SE3 strict types: the end of run tsc reads the static tree too.
-// SE5 same document as the 'both' clone encoder. SE6 a decoded document re-encodes the same, and a corrupted one
-// decodes then validates as 'both' says. SE7 the 'both' and 'ts' builds print the same with the static one beside.
+// SE5 same document as the 'both' clone encoder, a static `{i, v}` envelope and `{k, v}` Map entry read as tuples. SE6 a static
+// document decodes and re-encodes the same, and a corrupted one decodes then validates as 'both' says. SE7 the 'both' and 'ts' builds print the same with the static one beside.
 // SE8 a second static print is the same. SE9 a static build refuses exactly the types the generator marks.
 
 import fs from 'node:fs';
@@ -15,6 +15,7 @@ import {isRecursive, staticRefusals, STATIC_REFUSAL_CODES, type GeneratedType, t
 import {genValidValue, corruptValue, valueOracleSafe} from '../value/shapeValue.ts';
 import {generateModules, renderStaticFixture, scanStatic, STATIC_FNS, type CompiledType} from './typeFuzzHarness.ts';
 import {Severity} from '../../../../devtools/src/core/protocol.ts';
+import {tupleWire} from '../../../../devtools/test/helpers/staticEmit.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 
 export type StaticOracle = 'SE1' | 'SE2' | 'SE3' | 'SE4' | 'SE5' | 'SE6' | 'SE7' | 'SE8' | 'SE9';
@@ -103,6 +104,7 @@ export function documentViolation(
     } catch (err) {
       return `static encoder throws ${(err as Error).message} for ${describe(value)}`;
     }
+    if (typeof got === 'string') got = tupleWire(got);
     if (!sameDocument(got, want))
       return `static document ${String(got).slice(0, 200)}, emitMode both ${String(want).slice(0, 200)}`;
   }
@@ -240,16 +242,17 @@ export async function checkStatic(round: StaticRound): Promise<void> {
   push('SE4', 'getValidationErrors', errorsViolation(fns.getValidationErrors, trusted.getValidationErrors, all));
   push('SE5', 'jsonEncode', documentViolation(fns.jsonEncode, trusted.jsonEncode, valid));
   for (const value of valid) {
-    const document = trusted.jsonEncode(value) as string;
+    const document = fns.jsonEncode(value) as string;
     push('SE6', 'jsonDecode', staticRoundTripViolation(document, fns));
   }
+  // The static encoder writes the corrupted documents: the 'both' decoder reads its `{i, v}` envelopes too.
   const corruptDocs: string[] = [];
   for (const value of corrupted) {
     try {
-      const document = trusted.jsonEncode(value);
+      const document = fns.jsonEncode(value);
       if (typeof document === 'string') corruptDocs.push(document);
     } catch {
-      // The trusted encoder refuses the value: no document to hold the decoders to.
+      // The static encoder refuses the value: no document to hold the decoders to.
     }
   }
   push('SE6', 'jsonDecode', decodeVerdictViolation(fns, trusted, corruptDocs));

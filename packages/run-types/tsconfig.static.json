@@ -92,6 +92,8 @@
     "test/features/kindConstants.test.ts",
     // imports a shared suite module a static build refuses
     "test/features/labeledSlots.test.ts",
+    // uses the mutate / compact JSON strategy
+    "test/features/mapEntryObjects.test.ts",
     // takes functions through a wrapper marker slot
     "test/features/mockCustomGenerators.test.ts",
     // takes functions through a wrapper marker slot
@@ -148,6 +150,8 @@
     "test/features/typeFormats.test.ts",
     // takes functions through a wrapper marker slot; uses the mutate / compact JSON strategy; union members no typed test tells apart
     "test/features/unionDecodeAgree.test.ts",
+    // decodes the tuple union envelope a static decoder does not read (its `{i, v}` form: devtools static-emit tests)
+    "test/features/unionEnvelopeIndex.test.ts",
     // a user class as data; a written any / unknown / object; checkUnknowns validators; …
     "test/features/unionUnknownKeys.test.ts",
     // takes functions through a wrapper marker slot; uses the mutate / compact JSON strategy; checkUnknowns validators; …
