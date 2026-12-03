@@ -417,8 +417,9 @@ func emitStaticUnionPrepare(rt *reflection.RunType, ctx *EmitContext, a string) 
 		if !ok {
 			return false
 		}
-		if staticWireClass(resolved) == "undefined" {
-			// The wire spells an absent member `null`, what JSON.stringify writes for it in an array.
+		if class := staticWireClass(resolved); class == "undefined" || class == "null" {
+			// The literal, not the narrowed value: scriptc reads `v` in the tuple as the whole union. The wire spells an
+			// absent member `null`, what JSON.stringify writes for it in an array.
 			value = "null"
 		}
 		check := unionMemberValidateCheck(resolved, ctx, a)

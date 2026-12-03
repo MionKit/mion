@@ -447,16 +447,19 @@ func emitStaticUnionRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 	return emitStaticBareRestore(ctx, a, layout)
 }
 
-// emitStaticEnvelopedRestore reads `[index, payload]`: per index the payload's own test narrows it (R7).
+// emitStaticEnvelopedRestore reads `[index, payload]`: per index the payload is read once into a local, whose own
+// test narrows it (R7). scriptc reads no slot it already narrowed by an element test, and no slot of a value every
+// index test ruled out (R8), so the last error names the whole value.
 func emitStaticEnvelopedRestore(ctx *EmitContext, a string, layout FlatLayout) RTCode {
-	payload := a + "[1]"
 	var arms []string
 	arm := func(index string, ref, resolved *reflection.RunType) bool {
+		payload := ctx.NextLocalVar("p")
 		value, ok := staticChild(ref, payload, ctx)
 		if !ok {
 			return false
 		}
-		arms = append(arms, "if ("+a+"[0] === "+index+") {if ("+staticWireTest(resolved, payload)+") return "+value+"; return "+payload+" as never}")
+		arms = append(arms, "if ("+a+"[0] === "+index+") {const "+payload+" = "+a+"[1]; if ("+staticWireTest(resolved, payload)+") return "+
+			value+"; return "+payload+" as never}")
 		return true
 	}
 	for _, member := range layout.AtomicMembers {
@@ -470,7 +473,7 @@ func emitStaticEnvelopedRestore(ctx *EmitContext, a string, layout FlatLayout) R
 		}
 	}
 	if len(layout.ObjectMembers) > 1 {
-		merged, ok := emitStaticMergedRestore(ctx, payload, layout)
+		merged, ok := emitStaticMergedRestore(ctx, a+"[1]", layout)
 		if !ok {
 			ctx.EmitDiagnostic(diagnostics.CodeDataStaticUnionOverlap, staticPath(a))
 			return RTCode{Code: "", Type: CodeNS}
@@ -478,8 +481,9 @@ func emitStaticEnvelopedRestore(ctx *EmitContext, a string, layout FlatLayout) R
 		arms = append(arms, "if ("+a+"[0] === -1) {"+merged+"}")
 	}
 	errVar := flatUnionDecodeErrorVar(ctx)
-	return RTCode{Code: "if (Array.isArray(" + a + ") && " + a + ".length === 2) {" + strings.Join(arms, " ") +
-		" throw new Error(" + errVar + " + " + a + "[0])} throw new Error(" + errVar + " + JSON.stringify(" + a + "))", Type: CodeRB}
+	// No length read: scriptc cannot read `length` on a union of tuples, and every arm of the parse form is a pair.
+	return RTCode{Code: "if (Array.isArray(" + a + ")) {" + strings.Join(arms, " ") + "} throw new Error(" + errVar + " + JSON.stringify(" + a + "))",
+		Type: CodeRB}
 }
 
 // emitStaticMergedRestore decodes the `[-1, merged]` payload: the member's own test picks it, then each of its
