@@ -3,7 +3,17 @@ import {describe, expect, it} from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {verdictViolation} from './typedEmitFuzz.ts';
+import {
+  envelopePayloads,
+  exactToParseFile,
+  markViolation,
+  moduleSetViolation,
+  reprintViolation,
+  roundTripViolation,
+  untypedViolation,
+  verdictViolation,
+  wireCheckFile,
+} from './typedEmitFuzz.ts';
 import {stripParityViolation, strictestTypeCheck, typeModuleViolation} from '../../../../devtools/test/helpers/typedEmit.ts';
 
 const BOTH = `import {__rt_Eq2V_b} from './Eq2V_b.js';
@@ -63,5 +73,82 @@ describe('typed-emit lane rules', () => {
     } finally {
       fs.rmSync(dir, {recursive: true, force: true});
     }
+  });
+
+  // A wire module as emitMode ts writes it, for the rules that read one.
+  const WIRE = `/** wire of T_x */\nexport type W_x = [0, string] | [1, number];\nexport type WP_x = [number, string | number];\n`;
+
+  function typeCheck(files: Record<string, string>): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-typed-emit-wire-'));
+    try {
+      for (const [name, text] of Object.entries(files)) {
+        fs.mkdirSync(path.dirname(path.join(dir, 'seed-1', name)), {recursive: true});
+        fs.writeFileSync(path.join(dir, 'seed-1', name), text);
+      }
+      return strictestTypeCheck(dir, ['seed-*/**/*.ts']);
+    } finally {
+      fs.rmSync(dir, {recursive: true, force: true});
+    }
+  }
+
+  it('WT1 fires on a wire module that would run code', () => {
+    expect(typeModuleViolation('w/x', WIRE)).toBeNull();
+    expect(typeModuleViolation('w/x', `${WIRE}export const leaked = 1;\n`)).toMatch(/runtime code/);
+  });
+
+  it('WT2 passes real documents and fires on a wrong index', () => {
+    expect(typeCheck({'w/x.ts': WIRE, 'wt2.ts': wireCheckFile('x', ['[0,"a"]', '[1,2]'], true)})).toBe('');
+    expect(typeCheck({'w/x.ts': WIRE, 'wt2.ts': wireCheckFile('x', ['[1,"a"]'], true)})).toMatch(/seed-1\/wt2\.ts.*error TS2322/);
+  });
+
+  it('WT3 fires when the exact wire does not assign to the parse form', () => {
+    expect(typeCheck({'w/x.ts': WIRE, 'wt3.ts': exactToParseFile('x')})).toBe('');
+    const narrow = WIRE.replace('string | number]', 'string]');
+    expect(typeCheck({'w/x.ts': narrow, 'wt3.ts': exactToParseFile('x')})).toMatch(/seed-1\/wt3\.ts.*error TS2322/);
+  });
+
+  it('WT4 fires when a decoded document re-encodes differently, or throws', () => {
+    expect(roundTripViolation('[0,"a"]', JSON.parse, JSON.stringify)).toBeNull();
+    expect(roundTripViolation('[0,"a"]', JSON.parse, () => '[1,"a"]')).toMatch(/re-encodes to \[1,"a"\]/);
+    expect(
+      roundTripViolation('[0,"a"]', JSON.parse, () => {
+        throw new Error('boom');
+      })
+    ).toMatch(/throws boom/);
+  });
+
+  it('WT5 fires on a function module only one build writes', () => {
+    expect(moduleSetViolation(['a', 't/a', 'w/a'], ['a'])).toBeNull();
+    expect(moduleSetViolation(['t/a', 'w/a'], ['a'])).toMatch(/misses \[a\]/);
+    expect(moduleSetViolation(['a', 'b'], ['a'])).toMatch(/adds \[b\]/);
+  });
+
+  it('WT6 fires on a different text, or a module, the second print', () => {
+    expect(reprintViolation({'w/x': WIRE}, {'w/x': WIRE})).toBeNull();
+    expect(reprintViolation({'w/x': WIRE}, {'w/x': WIRE.replace('[1, number]', '[2, number]')})).toMatch(/differently/);
+    expect(reprintViolation({'w/x': WIRE}, {})).toMatch(/only once/);
+  });
+
+  it('WT7 fires on any, on unknown in a parse form, and on unknown the source never wrote', () => {
+    expect(untypedViolation({W: '{a: unknown}', WP: null}, true)).toBeNull();
+    expect(untypedViolation({W: '{a: any}', WP: null}, true)).toMatch(/says any/);
+    expect(untypedViolation({W: '{a: unknown}', WP: null}, false)).toMatch(/wrote no any or unknown/);
+    expect(untypedViolation({W: '{a: string}', WP: '{a: unknown}'}, true)).toMatch(/not fully typed/);
+  });
+
+  it('WT8 fires on a wrong no-parse-form mark, in both directions', () => {
+    expect(markViolation('overlap', false)).toBeNull();
+    expect(markViolation(undefined, true)).toBeNull();
+    expect(markViolation('untyped', true)).toMatch(/marked untyped/);
+    expect(markViolation(undefined, false)).toMatch(/unmarked/);
+  });
+
+  it('the envelope count reads each top level arm payload', () => {
+    expect(envelopePayloads("[0, string[]] | [1, [boolean, number]] | [-1, {a: '] | ['}]")).toEqual([
+      'string[]',
+      '[boolean, number]',
+      "{a: '] | ['}",
+    ]);
+    expect(envelopePayloads('string | number')).toEqual([]);
   });
 });
