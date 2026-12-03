@@ -95,6 +95,12 @@ const SUBSYSTEMS = [
     prefixes: ['rpc-client-'],
   },
   {
+    key: 'chains',
+    label: 'Execution chains',
+    description: 'From a router whose execution chains the build cannot read from source, for the server-only chain file.',
+    prefixes: ['rpc-chain-'],
+  },
+  {
     key: 'internal',
     label: 'Internal errors',
     description: 'A bug in the build itself. Please file an issue.',
