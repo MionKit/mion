@@ -415,8 +415,8 @@ new FatalError({
   type. The prototype used one interface with those four optional members.
 - **`AnyRpcError` and `ErrorData`.** Every slot and parameter that holds "any mion error" is typed
   `AnyRpcError`: `request.thrownErrors`, `request.paramErrors`, `markReturnedError`, the results of
-  `absentParams` and `headersFault`. This work adds both names to the main entry of `@mionjs/core`, as types:
-  `export type AnyRpcError = RpcError<string>` and the `ErrorData` interface in a leaf file. The native entry
+  `absentParams` and `headersFault`. `@mionjs/core` already exports `type AnyRpcError = RpcError<string, unknown>`
+  (`ErrData` defaults to `undefined`); this work adds the `ErrorData` interface in a leaf file. The native entry
   later exports a class and the same interface under the same names, so one steps file type checks against
   both.
 - No step takes or returns a loose type. Proven together in `srouter/proto2`.
