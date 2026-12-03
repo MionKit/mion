@@ -1433,7 +1433,7 @@
       "subsystem": "chains",
       "level": "warning",
       "headline": "`{callee}` cannot be placed or read at build time ({reason}); write the list as an object literal, at the top of the module that calls `initRoutes` or of one it imports.",
-      "summary": "Start and end middlewares join every chain, so the build replays each `addStartMiddlewares` / `addEndMiddlewares` call. It can only do that for a call at the top level of the module that calls `initRoutes`, or of a module it imports, written before `initRoutes` runs, with an object literal (or a `const` one) and a `true` / `false` flag. A call inside a function or a branch, after a dynamic `import()`, with a list built at runtime or a computed flag cannot be replayed. A Node build still works; a native build needs the lists and stops.",
+      "summary": "Start and end middlewares join every chain, so the build replays each `addStartMiddlewares` / `addEndMiddlewares` call. It can only do that for a call at the top level of the module that calls `initRoutes`, or of a module it imports, written before `initRoutes` runs, with an object literal (or a `const` one) and a `true` / `false` flag. A call inside a function or a branch, after a dynamic `import()`, with a list built at runtime or a computed flag cannot be replayed, nor can one inside a package the build only reads as types (`.d.ts`) that imports `@mionjs/router`. A Node build still works; a native build needs the lists and stops.",
       "fix": "addStartMiddlewares({rateLimit});\nmion.initRoutes(routes);",
       "example": null
     },
