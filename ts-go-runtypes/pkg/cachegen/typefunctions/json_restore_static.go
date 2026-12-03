@@ -219,8 +219,8 @@ func emitStaticArrayRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 
 // emitStaticTupleRestore builds the tuple slot by slot; an optional or rest slot has no static form (step 4).
 func emitStaticTupleRestore(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
-	if a == ctx.walker.fixedFormRoot {
-		return emitStaticFixedTupleRestore(rt, ctx, a)
+	if a == ctx.walker.paramsRoot {
+		return emitStaticParamsRestore(rt, ctx, a)
 	}
 	var slots []string
 	for index, child := range rt.Children {
@@ -242,82 +242,42 @@ func emitStaticTupleRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 	return RTCode{Code: "if (Array.isArray(" + a + ")) {const " + out + ": " + ctx.StaticTypeText(rt) + " = [" + strings.Join(slots, ", ") + "]; return " + out + ";} return " + a + " as never", Type: CodeRB}
 }
 
-// emitStaticFixedTupleRestore reads route params into `TP_<id>` via one widened array view, each slot narrowed by its own test.
-func emitStaticFixedTupleRestore(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
-	view := ctx.NextLocalVar("all")
-	var viewArms, slots, before []string
-	addArm := func(text string) {
-		for _, arm := range viewArms {
-			if arm == text {
-				return
-			}
-		}
-		viewArms = append(viewArms, text)
-	}
-	classes := map[string]string{}
-	refuse := func() RTCode {
-		ctx.EmitDiagnostic(diagnostics.CodeStaticDataTupleLayout, staticPath(a))
-		return RTCode{Code: "", Type: CodeNS}
-	}
-	// read narrows one slot value x to its member's parse form, outside it the value is left for validate (R6).
-	read := func(child *reflection.RunType, x string) (string, bool) {
-		resolved := ctx.ResolveRef(child)
-		if resolved == nil {
-			return "", false
-		}
-		test := staticWireTest(resolved, x)
-		class := staticWireClass(resolved)
-		if test == "" || ((class == "object" || class == "array") && classes[class] != "" && classes[class] != resolved.ID) {
-			return "", false
-		}
-		classes[class] = resolved.ID
-		parse, ok := ctx.StaticWireText(resolved, WireParse)
-		if !ok {
-			return "", false
-		}
-		addArm(parse)
-		value, ok := staticChild(child, x, ctx)
-		if !ok {
-			return "", false
-		}
-		return "(" + test + " ? " + value + " : " + x + " as never)", true
-	}
-	fixed := 0
-	rest := ""
-	for _, child := range rt.Children {
+// emitStaticParamsRestore reads route params from their object wire into `TP_<id>`, key by key.
+func emitStaticParamsRestore(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
+	out := ctx.NextLocalVar("t")
+	var required, after []string
+	for index, child := range rt.Children {
 		member := ctx.ResolveRef(child)
-		if member == nil || member.Child == nil {
+		if member == nil || member.Child == nil || ctx.ResolveRef(member.Child) == nil {
 			continue
 		}
+		key := quoteJS(strconv.Itoa(index))
+		slot := a + "[" + key + "]"
 		if isRestTupleMember(member) {
+			items := ctx.NextLocalVar("s")
 			iVar := ctx.NextLocalVar("i")
-			item := ctx.NextLocalVar("s")
-			value, ok := read(member.Child, item)
+			value, ok := staticChild(member.Child, items+"["+iVar+"]!", ctx)
 			if !ok {
-				return refuse()
+				return RTCode{Code: "", Type: CodeNS}
 			}
-			rest = "for (let " + iVar + " = " + strconv.Itoa(fixed) + "; " + iVar + " < " + view + ".length; " + iVar + "++) {const " + item + " = " +
-				view + "[" + iVar + "]!; %R[" + strconv.Itoa(fixed) + "].push(" + value + ");}"
-			slots = append(slots, "[]")
+			required = append(required, key+": []")
+			// A rest key that is not an array is left for validate (R6).
+			after = append(after, "const "+items+" = "+slot+"; if (Array.isArray("+items+")) {for (let "+iVar+" = 0; "+iVar+" < "+items+".length; "+iVar+"++) {"+
+				out+"["+key+"].push("+value+");}} else if ("+items+" !== undefined) {return "+a+" as never}")
 			continue
 		}
-		local := ctx.NextLocalVar("s")
-		before = append(before, "const "+local+" = "+view+"["+strconv.Itoa(fixed)+"];")
-		fixed++
-		value, ok := read(member.Child, local)
+		value, ok := staticChild(member.Child, slot, ctx)
 		if !ok {
-			return refuse()
+			return RTCode{Code: "", Type: CodeNS}
 		}
 		if member.Optional {
-			addArm("null")
-			value = "(" + local + " === undefined || " + local + " === null ? undefined : " + value + ")"
+			after = append(after, "if ("+slot+" !== undefined) {"+out+"["+key+"] = "+value+";}")
+			continue
 		}
-		slots = append(slots, value)
+		required = append(required, key+": "+value)
 	}
-	out := ctx.NextLocalVar("t")
-	return RTCode{Code: "if (Array.isArray(" + a + ")) {const " + view + ": readonly (" + strings.Join(viewArms, " | ") + ")[] = " + a + ";" +
-		strings.Join(before, "") + "const " + out + ": " + ctx.walker.staticTypes.data + " = [" + strings.Join(slots, ", ") + "];" +
-		strings.ReplaceAll(rest, "%R", out) + " return " + out + ";} return " + a + " as never", Type: CodeRB}
+	return RTCode{Code: "if (" + unknownKeysObjectGuard(a) + ") {const " + out + ": " + ctx.walker.staticTypes.data + " = {" + strings.Join(required, ", ") + "};" +
+		strings.Join(after, "") + " return " + out + ";} return " + a + " as never", Type: CodeRB}
 }
 
 // emitStaticIterableRestore builds a Map or Set from its pair or item array.
@@ -441,7 +401,7 @@ func emitStaticUnionRestore(rt *reflection.RunType, ctx *EmitContext, a string) 
 	return emitStaticBareRestore(ctx, a, layout)
 }
 
-// emitStaticEnvelopedRestore reads each index's payload once into a local its own test narrows (R7).
+// emitStaticEnvelopedRestore reads each `{i, v}` envelope's payload once into a local its own test narrows (R7).
 // scriptc reads no slot already narrowed or ruled out by every index test (R8), so the last error names the whole value.
 func emitStaticEnvelopedRestore(ctx *EmitContext, a string, layout FlatLayout) RTCode {
 	var arms []string
@@ -451,7 +411,7 @@ func emitStaticEnvelopedRestore(ctx *EmitContext, a string, layout FlatLayout) R
 		if !ok {
 			return false
 		}
-		arms = append(arms, "if ("+a+"[0] === "+index+") {const "+payload+" = "+a+"[1]; if ("+staticWireTest(resolved, payload)+") return "+
+		arms = append(arms, "if ("+a+".i === "+quoteJS(index)+") {const "+payload+" = "+a+".v; if ("+staticWireTest(resolved, payload)+") return "+
 			value+"; return "+payload+" as never}")
 		return true
 	}
@@ -466,17 +426,17 @@ func emitStaticEnvelopedRestore(ctx *EmitContext, a string, layout FlatLayout) R
 		}
 	}
 	if len(layout.ObjectMembers) > 1 {
-		merged, ok := emitStaticMergedRestore(ctx, a+"[1]", layout)
+		merged, ok := emitStaticMergedRestore(ctx, a+".v", layout)
 		if !ok {
 			ctx.EmitDiagnostic(diagnostics.CodeStaticDataUnionOverlap, staticPath(a))
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		arms = append(arms, "if ("+a+"[0] === -1) {"+merged+"}")
+		arms = append(arms, "if ("+a+".i === '-1') {"+merged+"}")
 	}
 	errVar := flatUnionDecodeErrorVar(ctx)
-	// No length read: scriptc cannot read `length` on a union of tuples, and every arm of the parse form is a pair.
-	// An envelope names its index like the other modes; anything else is printed whole.
-	return RTCode{Code: "if (Array.isArray(" + a + ")) {" + strings.Join(arms, " ") + " throw new Error(" + errVar + " + " + a + "[0])} throw new Error(" + errVar + " + JSON.stringify(" + a + "))",
+	// An envelope names its index like the other modes, read before the arms narrow it away; anything else is printed whole.
+	index := ctx.NextLocalVar("i")
+	return RTCode{Code: "if (" + unknownKeysObjectGuard(a) + ") {const " + index + " = " + a + ".i; " + strings.Join(arms, " ") + " throw new Error(" + errVar + " + " + index + ")} throw new Error(" + errVar + " + JSON.stringify(" + a + "))",
 		Type: CodeRB}
 }
 

@@ -341,7 +341,7 @@ var staticRuleCases = []struct {
 		[]string{"const w2: W_", "const r0: T_", "if (p0.q !== undefined) {r1.q = (typeof p0.q === 'number' ? p0.q : p0.q as never);}"},
 		nil},
 	{"R6 and R7 enveloped decode", "string | Map<string, number> | Set<number> | undefined",
-		[]string{"if (v[0] === 0) {const p0 = v[1]; if ((p0 === undefined || p0 === null)) return undefined; return p0 as never}",
+		[]string{"if (v.i === '0') {const p0 = v.v; if ((p0 === undefined || p0 === null)) return undefined; return p0 as never}",
 			"if (Array.isArray(p2)) return __rt_", "throw new Error(fuDecErr + JSON.stringify(v))"},
 		nil},
 	{"R8 union error text", "{x: {a: string} | {b: Date}}",
@@ -402,15 +402,19 @@ func TestStaticEmit_Rules(t *testing.T) {
 	}
 }
 
-// TestStaticEmit_ParamsFixedForm: route params with optional slots, a rest slot, or both are held as `TP_<id>`, a
-// tuple with one slot per declared param and the rest as an array; a bad rest item `j` reports index `fixed + j`,
-// and an absent optional reports nothing.
-func TestStaticEmit_ParamsFixedForm(t *testing.T) {
+// TestStaticEmit_ParamsObjectForm: route params are held as `TP_<id>` and travel as `W_<id>`, both an object keyed by
+// position: an optional param is an optional key, the rest one array member. A bad rest item `j` reports index
+// `fixed + j`, an absent optional reports nothing, no tuple is a parse target, and two object params never overlap.
+func TestStaticEmit_ParamsObjectForm(t *testing.T) {
 	source := "import {route} from '@mionjs/router';\n" +
 		"export const opt = route((_ctx: unknown, a: string, b?: Date): number => a.length);\n" +
 		"export const rest = route((_ctx: unknown, a: string, ...more: Date[]): number => a.length);\n" +
-		"export const both = route((_ctx: unknown, a: string, b?: number, ...more: bigint[]): number => a.length);\n"
-	routerDTS := strings.Replace(staticRouterDTS, "'validate', 'jsonDecoder'", "'validate', 'validationErrors', 'jsonDecoder'", 1)
+		"export const both = route((_ctx: unknown, a: string, b?: number, ...more: bigint[]): number => a.length);\n" +
+		"export const plain = route((_ctx: unknown, a: string, b: number): number => a.length);\n" +
+		"export const none = route((_ctx: unknown): number => 1);\n" +
+		// two object shapes: each param is its own key, so they no longer share one merged parse payload
+		"export const shapes = route((_ctx: unknown, a: {x: string}, ...bs: {y: Date}[]): number => bs.length);\n"
+	routerDTS := strings.Replace(staticRouterDTS, "'validate', 'jsonDecoder'", "'validate', 'validationErrors', 'jsonDecoder', 'jsonEncoder'", 1)
 	diags, files := staticBuild(t, map[string]string{"router.d.ts": routerDTS, "routes.ts": source})
 	for _, diag := range diags {
 		t.Errorf("no diagnostic expected, got %s %v", diag.Code, diag.Args)
@@ -420,15 +424,21 @@ func TestStaticEmit_ParamsFixedForm(t *testing.T) {
 		all += files[path] + "\n"
 	}
 	for _, want := range []string{
-		// the type modules
-		"= [a: string, b?: Date];", "= [string, Date | undefined];",
-		"= [a: string, ...more: Date[]];", "= [string, Date[]];",
-		"= [a: string, b?: number, ...more: bigint[]];", "= [string, number | undefined, bigint[]];",
-		// restore fills each slot, then pushes each rest item into its array
-		"(s1 === undefined || s1 === null ? undefined : (typeof s1 === 'number' ? s1 : s1 as never)), []];",
-		"for (let i0 = 2; i0 < all0.length; i0++) {const s2 = all0[i0]!; t0[2].push(",
+		// the type modules: the user's tuple, then the object form
+		"= [a: string, b?: Date];", "= {'0': string; '1'?: Date};",
+		"= [a: string, ...more: Date[]];", "= {'0': string; '1': Date[]};",
+		"= [a: string, b?: number, ...more: bigint[]];", "= {'0': string; '1'?: number; '2': bigint[]};",
+		"= [a: string, b: number];", "= {'0': string; '1': number};",
+		"= {[key: string]: never};",
+		// the wire modules
+		"W_gDg5WoV = {'0': string; '1'?: string};",
+		// restore sets a present optional, then pushes each rest item into its array
+		"if (v['1'] !== undefined) {t0['1'] = (typeof v['1'] === 'string' ? new Date(v['1']) : v['1'] as never);}",
+		"const s0 = v['2']; if (Array.isArray(s0)) {for (let i0 = 0; i0 < s0.length; i0++) {t0['2'].push(",
+		// prepare leaves an absent optional out
+		"const o0 = v['1']; if (o0 !== undefined) {",
 		// validate reads the rest array
-		"for (let i0 = 0; i0 < v[1].length; i0++) {",
+		"if (!(typeof v === 'object' && v !== null && Array.isArray(v[2]))) return false;",
 		// validationErrors: the rest item's path is its index in the call, an absent optional is skipped
 		"nRT(pth,er,'date',[1 + i0])", "nRT(pth,er,'bigint',[2 + i0])",
 		"if (v[1] !== undefined) {if (!(v[1] instanceof Date) || isNaN(v[1].getTime())) nRT(pth,er,'date',[1]);}",
@@ -437,9 +447,20 @@ func TestStaticEmit_ParamsFixedForm(t *testing.T) {
 			t.Errorf("want `%s` in the static build:\n%s", want, all)
 		}
 	}
-	fixedFormFunction := regexp.MustCompile(`export function __rt_(Eq2V|swxg|Ky89)_\w+\(v: (TP_|WP_)\w+`)
-	if got := len(fixedFormFunction.FindAllString(all, -1)); got != 9 {
-		t.Errorf("want validate, validationErrors and restore of the 3 params in the fixed form, got %d:\n%s", got, all)
+	paramsIDs := regexp.MustCompile(`export type TP_(\w+) =`).FindAllStringSubmatch(all, -1)
+	if len(paramsIDs) != 6 {
+		t.Fatalf("want the object form of the 6 params, got %d:\n%s", len(paramsIDs), all)
+	}
+	for _, id := range paramsIDs {
+		if strings.Contains(all, "(v: T_"+id[1]+")") || strings.Contains(all, "): T_"+id[1]+"{") {
+			t.Errorf("a function of params %s takes or returns the tuple T_%s:\n%s", id[1], id[1], all)
+		}
+		if !strings.Contains(all, "(v: string): TP_"+id[1]+"{") || !strings.Contains(all, "(v: TP_"+id[1]+"): string{") {
+			t.Errorf("want the JSON decoder and encoder of params %s on TP_%s:\n%s", id[1], id[1], all)
+		}
+	}
+	if tupleParse := regexp.MustCompile(`export type WP_\w+ = \[`); tupleParse.MatchString(all) {
+		t.Errorf("no params parse target may be a tuple:\n%s", all)
 	}
 }
 
@@ -597,7 +618,7 @@ func TestStaticEmit_HelperTypedAsItsMember(t *testing.T) {
 	helperRE := regexp.MustCompile(`function ctxFn\d+\(v: (T_\w+)\)`)
 	for _, path := range sortedPaths(files) {
 		root := rootRE.FindStringSubmatch(files[path])
-		if root == nil || !strings.Contains(files[path], "[-1, ctxFn") {
+		if root == nil || !strings.Contains(files[path], "{i: '-1', v: ctxFn") {
 			continue
 		}
 		helper := helperRE.FindStringSubmatch(files[path])

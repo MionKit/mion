@@ -106,12 +106,8 @@ func TestPrepareForJsonModule_ObjectUnionMergesProps(t *testing.T) {
 	}
 }
 
-// TestRestoreFromJsonModule_ObjectUnionDecodesFlat — the rendered
-// flat-restore factory unconditionally unwraps the `[idx, value]`
-// envelope (no runtime shape gate) and dispatches via `idx === -1` for
-// the merged-object branch. Under the all-or-nothing wrap rule the
-// decoder knows the wire shape at compile time so the fragile
-// length-2 + typeof-number heuristic is gone.
+// TestRestoreFromJsonModule_ObjectUnionDecodesFlat: the flat-restore factory reads the `[idx, value]`
+// envelope or a static build's `{i, v}`, then dispatches via `idx === -1` for the merged-object branch.
 func TestRestoreFromJsonModule_ObjectUnionDecodesFlat(t *testing.T) {
 	dump := protocol.Dump{RunTypes: buildBigIntDateUnionFixture()}
 	out := renderModuleDefault(t, dump, "restoreFromJsonMutate")
@@ -119,8 +115,11 @@ func TestRestoreFromJsonModule_ObjectUnionDecodesFlat(t *testing.T) {
 	if strings.Contains(out, "Array.isArray(v) && v.length === 2 && typeof v[0] === 'number'") {
 		t.Errorf("optimised emit must NOT use the length-2 + typeof[0]==='number' shape gate — it false-positives on legitimate raw values; got:\n%s", out)
 	}
-	if !strings.Contains(out, "const dec0 = v[0]") {
-		t.Errorf("expected unconditional unwrap `const dec0 = v[0]`; got:\n%s", out)
+	if !strings.Contains(out, "{dec0 = v[0]; v = v[1];}") {
+		t.Errorf("expected the tuple unwrap `dec0 = v[0]`; got:\n%s", out)
+	}
+	if !strings.Contains(out, "{dec0 = +v.i; v = v.v;}") {
+		t.Errorf("expected the object envelope unwrap `dec0 = +v.i`; got:\n%s", out)
 	}
 	if !strings.Contains(out, "=== -1") {
 		t.Errorf("expected `=== -1` dispatch for the merged-object branch; got:\n%s", out)

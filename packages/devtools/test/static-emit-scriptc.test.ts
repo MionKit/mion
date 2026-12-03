@@ -1,6 +1,7 @@
 // Opt in: runs only when MION_SCRIPTC_BIN names a scriptc binary. A static build of each case compiles fully static
-// under scriptc, its native run answers like the same tree under Node, and each wrong layout document stops it with a
-// TypeError. The guards pin the scriptc behaviors the static rules were measured against.
+// under scriptc, its native run answers like the same tree under Node, a valid document takes scriptc's fast JSON parse
+// (checked with gdb when it is installed), and each wrong layout document stops it with a TypeError. The guards pin
+// the scriptc behaviors the static rules were measured against.
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -46,20 +47,26 @@ const CASES: ScriptcCase[] = [
   {
     name: 'tagged',
     source: "export type T = {kind: 'circle'; r: number} | {kind: 'square'; side: number; at: Date};",
-    docs: ['[-1,{"kind":"circle","r":1}]', '[-1,{"kind":"square","side":2,"at":"2020-01-01T00:00:00.000Z"}]'],
+    docs: ['{"i":"-1","v":{"kind":"circle","r":1}}', '{"i":"-1","v":{"kind":"square","side":2,"at":"2020-01-01T00:00:00.000Z"}}'],
     wrongDocs: ['7'],
   },
   {
     name: 'primitives',
     source: 'export type T = string | number | Date | bigint | null;',
-    docs: ['[1,"s"]', '[2,1]', '[3,"1970-01-01T00:00:00.009Z"]', '[4,"5"]', '[0,null]'],
+    docs: [
+      '{"i":"1","v":"s"}',
+      '{"i":"2","v":1}',
+      '{"i":"3","v":"1970-01-01T00:00:00.009Z"}',
+      '{"i":"4","v":"5"}',
+      '{"i":"0","v":null}',
+    ],
     wrongDocs: ['{"x":1}'],
   },
   {
     name: 'mapOrSet',
     source: 'export type T = Map<string, number> | Set<string>;',
-    docs: ['[0,[["a",1]]]', '[1,["x"]]'],
-    wrongDocs: ['"m"'],
+    docs: ['{"i":"0","v":[["a",1]]}', '{"i":"1","v":["x"]}'],
+    wrongDocs: ['"m"', '[0,[["a",1]]]'],
   },
   {
     name: 'tree',
@@ -95,6 +102,69 @@ console.log(String(isT(decode(${JSON.stringify(doc)}))));
 `;
 }
 
+// A stand-in for mion's route helper package: a static build lists the params slot in static-sites.json.
+const ROUTER_DTS = `import type {InjectTypeFnArgs} from '@mionjs/run-types';
+export interface Ctx {id: string}
+export declare function route<P extends unknown[], R>(handler: (ctx: Ctx, ...params: P) => R, opts?: object,
+  paramsFns?: InjectTypeFnArgs<P, 'validate', 'jsonEncoder', 'jsonDecoder'>): R;
+`;
+const ROUTES = `import {route, type Ctx} from '@mionjs/router';
+export const save = route((_ctx: Ctx, name: string, when?: Date | bigint, ...tags: string[]): number => name.length + tags.length);
+`;
+
+/** A request body's params read the way the static router reads them: decode, validate, then the handler's call. **/
+function paramsEntry(fns: Record<string, string>): string {
+  const imports = ['validate', 'jsonEncoder', 'jsonDecoder']
+    .map((family) => `import {__rt_${fns[family]}} from './.mion/types/${fns[family]}.ts';`)
+    .join('\n');
+  return `${imports}
+function save(name: string, when?: Date | bigint, ...tags: string[]): string {
+  return name + ' ' + String(when instanceof Date ? when.toISOString() : when) + ' ' + tags.join(',');
+}
+const bodies: string[] = [
+  __rt_${fns.jsonEncoder}({'0': 'a', '2': []}),
+  __rt_${fns.jsonEncoder}({'0': 'b', '1': new Date(5), '2': ['x', 'y']}),
+  __rt_${fns.jsonEncoder}({'0': 'c', '1': 7n, '2': ['z']}),
+  '{"0":"d"}',
+  '{"0":"e","3":1}',
+];
+for (const body of bodies) {
+  const params = __rt_${fns.jsonDecoder}(body);
+  const ok = __rt_${fns.validate}(params);
+  console.log(body + ' ' + String(ok) + (ok ? ' ' + save(params[0], params[1], ...params[2]) : ''));
+}
+`;
+}
+
+/** Which JSON parse each `JSON.parse` of a native run took: FAST is scriptc's typed parse, SLOW its untyped fallback. **/
+function parseRoutes(project: string, file: string, args: readonly string[] = []): string[] {
+  const bin = path.join(project, 'bin', path.basename(file, '.ts'));
+  const script = path.join(project, 'bin', 'trace.gdb');
+  fs.writeFileSync(
+    script,
+    [
+      'set pagination off',
+      'break scr_json_parse',
+      'commands',
+      'silent',
+      'printf "SLOW\\n"',
+      'continue',
+      'end',
+      'break scr_json_parse_schema',
+      'commands',
+      'silent',
+      'printf "FAST\\n"',
+      'continue',
+      'end',
+      'run',
+    ].join('\n')
+  );
+  const traced = spawnSync('gdb', ['-batch', '-x', script, '--args', bin, ...args], {cwd: project, encoding: 'utf8'});
+  return traced.stdout.split('\n').filter((line) => line === 'FAST' || line === 'SLOW');
+}
+
+const HAS_GDB = spawnSync('gdb', ['--version']).status === 0;
+
 function scriptc(args: readonly string[], cwd: string) {
   return spawnSync(SCRIPTC, args, {cwd, encoding: 'utf8'});
 }
@@ -123,6 +193,11 @@ run('emitMode static under scriptc', () => {
     const scope = path.join(project, 'node_modules', '@mionjs');
     fs.mkdirSync(scope, {recursive: true});
     fs.symlinkSync(path.resolve(__dirname, '../../run-types'), path.join(scope, 'run-types'), 'dir');
+    const router = path.join(scope, 'router');
+    fs.mkdirSync(router);
+    fs.writeFileSync(path.join(router, 'package.json'), JSON.stringify({name: '@mionjs/router', types: 'index.d.ts'}));
+    fs.writeFileSync(path.join(router, 'index.d.ts'), ROUTER_DTS);
+    fs.writeFileSync(path.join(project, 'src', 'routes.ts'), ROUTES);
     for (const c of CASES) {
       fs.writeFileSync(path.join(project, 'src', `${c.name}.ts`), validEntry(c));
       c.wrongDocs.forEach((doc, index) => {
@@ -141,6 +216,47 @@ run('emitMode static under scriptc', () => {
 
   afterAll(() => {
     if (project) fs.rmSync(project, {recursive: true, force: true});
+  });
+
+  describe('route params', () => {
+    const entry = 'params.ts';
+    beforeAll(() => {
+      const rows = JSON.parse(fs.readFileSync(path.join(project, '.mion', 'static-sites.json'), 'utf8')) as {
+        slot: string;
+        fns: Record<string, string>;
+      }[];
+      const params = rows.find((row) => row.slot === 'paramsFns');
+      expect(params).toBeDefined();
+      fs.writeFileSync(path.join(project, entry), paramsEntry(params!.fns));
+    });
+
+    it('compiles fully static: coverage passes and no statement is in the dynamic tier', () => {
+      const coverage = scriptc(['coverage', entry, '--tier', 'static-only', '--fail-on', 'blockers'], project);
+      expect(coverage.status, coverage.stdout + coverage.stderr).toBe(0);
+      expect(coverage.stdout).not.toContain('in dynamic tier');
+      expect(coverage.stdout).toContain('checked conversion');
+    });
+
+    it('the native run answers like the Node run, every body valid, a key past the last param ignored', () => {
+      const node = spawnSync(process.execPath, [path.join(project, entry)], {cwd: project, encoding: 'utf8'});
+      expect(node.status, node.stderr).toBe(0);
+      const native = nativeRun(project, entry);
+      expect(native.status, native.stderr).toBe(0);
+      expect(native.stdout).toBe(node.stdout);
+      expect(native.stdout).toContain('{"0":"b","1":{"i":"');
+      expect(native.stdout).not.toMatch(/ false/);
+      expect(native.stdout).toContain('{"0":"e","3":1} true e undefined ');
+    });
+
+    it.runIf(HAS_GDB)('a valid body takes the fast parse, never the untyped fallback', () => {
+      expect(parseRoutes(project, entry)).toEqual(['FAST', 'FAST', 'FAST', 'FAST', 'FAST']);
+    });
+  });
+
+  it.runIf(HAS_GDB)('a valid document of every case takes the fast parse', () => {
+    for (const c of CASES) {
+      expect(parseRoutes(project, `dist/${c.name}.ts`), c.name).not.toContain('SLOW');
+    }
   });
 
   it('every entry passes the keyword ban of generated code', () => {
@@ -182,7 +298,26 @@ run('emitMode static under scriptc', () => {
       return scriptc(['coverage', `${name}.ts`, '--tier', 'static-only', '--fail-on', 'blockers'], project);
     };
 
-    it('S6: a value typed with an optional tuple slot is a blocker (the reason params use the fixed form)', () => {
+    const fastParses = (name: string, type: string) => {
+      fs.writeFileSync(
+        path.join(project, `${name}.ts`),
+        `type P = ${type};\nconsole.log(JSON.stringify(JSON.parse(process.argv[2] ?? '{}') as P));\n`
+      );
+      const built = scriptc(['build', `${name}.ts`, '--emit', 'llvm', '-o', `bin/${name}.ll`], project);
+      expect(built.status, built.stdout + built.stderr).toBe(0);
+      return fs.readFileSync(path.join(project, 'bin', `${name}.ll`), 'utf8').includes('call ptr @scr_json_parse_schema(');
+    };
+
+    it('the fast parse takes records and string discriminants, never a tuple or a number discriminant', () => {
+      expect(fastParses('fp1', "{'0': string; '1'?: number; '2'?: string[]}")).toBe(true);
+      expect(fastParses('fp2', "{i: '0'; v: string} | {i: '-1'; v: {a: number}}")).toBe(true);
+      expect(fastParses('fp3', '{i: string; v: string | {a: number}}')).toBe(true);
+      expect(fastParses('fp4', '{[key: string]: never}')).toBe(true);
+      expect(fastParses('fp5', '{i: 0; v: string} | {i: -1; v: {a: number}}')).toBe(false);
+      expect(fastParses('fp6', '[string, number]')).toBe(false);
+    });
+
+    it('S6: a value typed with an optional tuple slot is a blocker (the reason params use the object form)', () => {
       const coverage = probe('s6', "const pair: [string, number?] = ['a'];\nconsole.log(pair[0]);\n");
       expect(coverage.status).not.toBe(0);
       expect(coverage.stdout).toContain('blockers');

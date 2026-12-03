@@ -735,6 +735,10 @@ func rtTypeNameForKind(kind reflection.ReflectionKind) string {
 // An empty tuple accepts only the empty array; a rest-bearing tuple skips the upper-length bound, and the rest member's own
 // emit loops the elements with the loop counter as the path.
 func emitTupleValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	params := isStaticParamsRoot(ctx, v)
+	if params && len(rt.Children) == 0 {
+		return RTCode{Code: "if (!(" + staticParamsShape(rt, ctx, v) + ")) " + callRTErr(ctx, "tuple", ""), Type: CodeS}
+	}
 	if len(rt.Children) == 0 {
 		// Empty tuple — only the empty array passes.
 		return RTCode{
@@ -754,18 +758,21 @@ func emitTupleValidationErrors(rt *reflection.RunType, ctx *EmitContext, v strin
 	}
 	body := strings.Join(bodyParts, ";")
 
-	lengthCheck := ""
-	if !tupleHasRest(rt, ctx) {
-		lengthCheck = " || " + v + ".length > " + strconv.Itoa(len(rt.Children))
+	shapeMiss := "!Array.isArray(" + v + ")"
+	switch {
+	case params:
+		shapeMiss = "!(" + staticParamsShape(rt, ctx, v) + ")"
+	case !tupleHasRest(rt, ctx):
+		shapeMiss += " || " + v + ".length > " + strconv.Itoa(len(rt.Children))
 	}
 	if body == "" {
 		return RTCode{
-			Code: "if (!Array.isArray(" + v + ")" + lengthCheck + ") " + callRTErr(ctx, "tuple", ""),
+			Code: "if (" + shapeMiss + ") " + callRTErr(ctx, "tuple", ""),
 			Type: CodeS,
 		}
 	}
 	return RTCode{
-		Code: "if (!Array.isArray(" + v + ")" + lengthCheck + ") {" + callRTErr(ctx, "tuple", "") + "} else {" + body + "}",
+		Code: "if (" + shapeMiss + ") {" + callRTErr(ctx, "tuple", "") + "} else {" + body + "}",
 		Type: CodeS,
 	}
 }

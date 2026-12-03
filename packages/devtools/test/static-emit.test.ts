@@ -13,6 +13,8 @@ import {
   runProject,
   staticModuleViolations,
   tsFilesUnder,
+  tupleEnvelopes,
+  withTupleEnvelopes,
   writeStaticProject,
   type StaticCase,
 } from './helpers/staticEmit.ts';
@@ -235,17 +237,32 @@ run('mion compile --emit-mode static', () => {
         expect(bindings.leftover).toEqual([]);
         expect(bindings.static.every((name) => name.startsWith('__rt_'))).toBe(true);
         expect(bindings.static).toHaveLength(c.keepUnknownKeys ? 7 : 8);
-        expect(staticRun[c.name]!.static).toEqual(bothRun[c.name]!.static);
+        expect(withTupleEnvelopes(staticRun[c.name]!.static)).toEqual(bothRun[c.name]!.static);
       });
       it('value shape: names the same modules as the static shape and answers like emitMode both', () => {
         const text = fs.readFileSync(path.join(staticDir, 'dist', 'cases', `${c.name}.ts`), 'utf8');
         const bindings = rewrittenBindings(text);
         expect(bindings.value).toEqual(bindings.static);
-        expect(staticRun[c.name]!.value).toEqual(bothRun[c.name]!.value);
+        expect(withTupleEnvelopes(staticRun[c.name]!.value)).toEqual(bothRun[c.name]!.value);
         expect(staticRun[c.name]!.value).toEqual(staticRun[c.name]!.static);
       });
     });
   }
+
+  it('sends union envelopes as {i, v} objects with a string index, where emitMode both sends [index, payload]', () => {
+    let enveloped = 0;
+    for (const c of CASES) {
+      const staticDocs = (staticRun[c.name] as {static: {docs: string[]}}).static.docs;
+      const bothDocs = (bothRun[c.name] as {static: {docs: string[]}}).static.docs;
+      staticDocs.forEach((doc, index) => {
+        if (doc === bothDocs[index]) return;
+        enveloped++;
+        expect(doc, c.name).toMatch(/\{"i":"-?\d+","v":/);
+        expect(tupleEnvelopes(doc), c.name).toBe(bothDocs[index]);
+      });
+    }
+    expect(enveloped).toBeGreaterThan(0);
+  });
 
   it('wrong-layout documents fail decode then validate, in both call shapes', () => {
     for (const c of CASES) {

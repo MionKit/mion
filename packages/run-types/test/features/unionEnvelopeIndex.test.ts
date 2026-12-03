@@ -34,3 +34,29 @@ describe('union envelope index', () => {
     });
   }
 });
+
+// A static build sends `{i: 'index', v: payload}`; every build reads it, and keeps writing `[index, payload]`.
+describe('union envelope sent as an object', () => {
+  const decode = createJsonDecoderFn<Holder>();
+  const encode = createJsonEncoderFn<Holder>();
+
+  it('restores the member it names, like the tuple form', () => {
+    const tuple = JSON.parse(encode({when: new Date('2024-01-01T00:00:00.000Z')}) as string) as {when: [number, string]};
+    const [index, payload] = tuple.when;
+    const fromObject = decode(JSON.stringify({when: {i: String(index), v: payload}}));
+    expect(fromObject.when).toEqual(new Date('2024-01-01T00:00:00.000Z'));
+    expect(Array.isArray(tuple.when)).toBe(true);
+  });
+
+  for (const [envelope, rendered] of [
+    [{i: '7', v: '1'}, '7'],
+    [{i: 0, v: '1'}, '[object Object]'],
+    [{v: '1'}, '[object Object]'],
+  ] as const) {
+    it(`${JSON.stringify(envelope)} is refused by the decoder`, () => {
+      expect(() => decode(JSON.stringify({when: envelope}))).toThrow(
+        `[mion] Can not json decode union: invalid union index ${rendered}`
+      );
+    });
+  }
+});

@@ -9,7 +9,7 @@ import (
 )
 
 // StaticDataFindings lists the data a static build refuses in a site's type, skipping the members the emitters skip.
-// rootParams exempts a route's root params tuple, which its functions take in the fixed form `TP_<id>`.
+// rootParams exempts a route's root params tuple, which its functions take as the object `TP_<id>`.
 func StaticDataFindings(node *reflection.RunType, opts RenderOpts, rootParams bool) []diskcache.CachedDiagnostic {
 	walker := NewWalker(&reflection.RunType{}, "static", ValidateEmitter{})
 	walker.RefTable = opts.RefTable

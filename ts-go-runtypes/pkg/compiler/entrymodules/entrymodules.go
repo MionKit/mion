@@ -105,7 +105,7 @@ type Entry struct {
 	TypeText      string
 	TypeDoc       string
 	FormatImports []string
-	// ParamsTypeText is a route params tuple's fixed form `TP_<id>`, written beside `T_<id>` (emitMode static).
+	// ParamsTypeText is a route params tuple as an object keyed by position, `TP_<id>`, beside `T_<id>` (emitMode static).
 	ParamsTypeText string
 	// ParseText is a KindWireDecl's parse form, empty when the type has none; TypeText holds its exact wire type.
 	ParseText string

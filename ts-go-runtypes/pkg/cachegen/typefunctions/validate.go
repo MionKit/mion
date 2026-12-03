@@ -550,6 +550,10 @@ func (ValidateEmitter) emitKindDefault(rt *reflection.RunType, ctx *EmitContext,
 // emitTupleValidate handles KindTuple, composing a CodeRB body.
 // Non-rest members arrive as expressions and get a result-var + bail-if-false pair; a rest member's for-loop is embedded directly.
 func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	params := isStaticParamsRoot(ctx, v)
+	if params && len(rt.Children) == 0 {
+		return RTCode{Code: staticParamsShape(rt, ctx, v), Type: CodeE}
+	}
 	if len(rt.Children) == 0 {
 		// Empty tuple: kept as an expression since it is noop-free.
 		return RTCode{
@@ -558,10 +562,14 @@ func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 		}
 	}
 	var body strings.Builder
-	body.WriteString("if (!Array.isArray(")
-	body.WriteString(v)
-	body.WriteString(")) return false;\n")
-	if !tupleHasRest(rt, ctx) {
+	if params {
+		body.WriteString("if (!(" + staticParamsShape(rt, ctx, v) + ")) return false;\n")
+	} else {
+		body.WriteString("if (!Array.isArray(")
+		body.WriteString(v)
+		body.WriteString(")) return false;\n")
+	}
+	if !params && !tupleHasRest(rt, ctx) {
 		body.WriteString("if (")
 		body.WriteString(v)
 		body.WriteString(".length > ")
@@ -600,6 +608,22 @@ func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 	}
 	body.WriteString("return true")
 	return RTCode{Code: body.String(), Type: CodeRB}
+}
+
+// isStaticParamsRoot reports v is a static build's route params, the object `TP_<id>` keyed by position.
+func isStaticParamsRoot(ctx *EmitContext, v string) bool {
+	return ctx.walker != nil && ctx.walker.paramsRoot != "" && v == ctx.walker.paramsRoot
+}
+
+// staticParamsShape tests route params are an object whose rest key, when there is one, holds an array.
+func staticParamsShape(rt *reflection.RunType, ctx *EmitContext, v string) string {
+	shape := "typeof " + v + " === 'object' && " + v + " !== null"
+	for index, child := range rt.Children {
+		if member := ctx.ResolveRef(child); member != nil && isRestTupleMember(member) {
+			shape += " && Array.isArray(" + v + "[" + strconv.Itoa(index) + "])"
+		}
+	}
+	return shape
 }
 
 // stripTrailingReturnTrue removes the closing `return true` a standalone CodeRB child emits: embedded in a parent block it
