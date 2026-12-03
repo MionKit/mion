@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -787,6 +789,9 @@ func (sess *Session) opGenerate(request protocol.Request, metrics *protocol.Metr
 		if reportErr := writeJSONReport(filepath.Join(outDir, staticSitesFileName), "static sites", sess.staticSiteRows(genDump.Sites)); reportErr != nil {
 			return protocol.Response{Error: reportErr.Error()}
 		}
+	} else if err := os.Remove(filepath.Join(outDir, staticSitesFileName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		// Another mode's build: a static build's route rows would describe modules that are gone.
+		return protocol.Response{Error: "generate: " + err.Error()}
 	}
 	// Dispatch-only files need transforms too; remove stale api/ output when bundled routes are off.
 	apiSites, apiSiteDiagnostics := sess.collectProgramApiSites()
