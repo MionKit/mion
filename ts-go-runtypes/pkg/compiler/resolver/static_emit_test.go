@@ -539,3 +539,26 @@ func TestStaticSites_ModeSwitchPrunes(t *testing.T) {
 		t.Errorf("a static build after a both one leaves .js modules: %v", files)
 	}
 }
+
+// TestStaticRefusals_UnknownOnlyInStatic: a written `unknown` member is data in `both` and `ts` mode and refused only
+// in a static build, in both call shapes.
+func TestStaticRefusals_UnknownOnlyInStatic(t *testing.T) {
+	for shape, call := range staticShapes {
+		source := "import {createValidateFn} from '@mionjs/run-types';\nexport type T = {a: unknown; b: string};\n" + call
+		for _, mode := range []string{"both", "ts", "static"} {
+			t.Run(shape+"/"+mode, func(t *testing.T) {
+				gen := setupInlineWith(t, map[string]string{"loose.ts": source}, func(_ *program.Options, resolverOpts *resolver.Options) {
+					resolverOpts.EmitMode = constants.EmitMode(mode)
+					resolverOpts.GenDir = t.TempDir()
+				}).Dispatch(protocol.Request{Op: protocol.OpGenerate})
+				refused := false
+				for _, diag := range gen.Diagnostics {
+					refused = refused || diag.Code == diagnostics.CodeDataStaticUntyped
+				}
+				if refused != (mode == "static") {
+					t.Fatalf("%s: refused = %v, diagnostics %+v", mode, refused, gen.Diagnostics)
+				}
+			})
+		}
+	}
+}
