@@ -71,8 +71,9 @@ export const countEnumKeys = registerPureFnFactory(function () {
   // The "is Object.prototype itself clean" half cannot vary per input, so it is hoisted up here.
   // The `!= null` half is for the same equivalence reason, not safety: for-in over null counts 0 where `Object.getPrototypeOf` throws.
   // Together both branches answer identically for EVERY input, and the per-call guard measured free on JSC.
-  if (typeof Bun !== 'undefined' && Object.keys(Object.prototype).length === 0) {
-    const objectProto = Object.prototype;
+  // Typed `object` so a static build reads no named keys off it.
+  const objectProto: object = Object.prototype;
+  if (typeof Bun !== 'undefined' && Object.keys(objectProto).length === 0) {
     return function _countEnumKeys(obj: object): number {
       const proto = obj != null ? Object.getPrototypeOf(obj) : undefined;
       if (proto === objectProto || proto === null) return Object.keys(obj).length;
