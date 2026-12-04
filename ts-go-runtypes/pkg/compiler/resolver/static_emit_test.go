@@ -871,3 +871,18 @@ func TestStaticEmit_UntaggedObjectArmsRefused(t *testing.T) {
 		}
 	}
 }
+
+// TestStaticEmit_OptionalObjectArmListsNoKeys: an all-optional object arm takes no key count, which reads undeclared keys.
+func TestStaticEmit_OptionalObjectArmListsNoKeys(t *testing.T) {
+	diags, files := staticBuild(t, map[string]string{"weak.ts": "import {createValidateFn, createJsonEncoderFn} from '@mionjs/run-types';\n" +
+		"export type T = Date | string | {a?: string; b?: string};\n" +
+		"export const isT = createValidateFn<T>();\nexport const encode = createJsonEncoderFn<T>();\n"})
+	if len(diags) != 0 {
+		t.Fatalf("want no diagnostics, got %+v", diags)
+	}
+	for _, path := range sortedPaths(files) {
+		if strings.Contains(files[path], "Object.keys(") {
+			t.Errorf("%s lists the keys of a typed object:\n%s", path, files[path])
+		}
+	}
+}

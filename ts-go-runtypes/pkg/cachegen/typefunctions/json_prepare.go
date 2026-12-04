@@ -470,7 +470,8 @@ func isInlinableLeafValidateKind(member *reflection.RunType) bool {
 // member, "" when none is needed. It encodes TS's weak-type rule: a value matches an all-optional
 // shape only if one of its declared props is present OR the value is the empty object.
 func looseCheckGate(member *reflection.RunType, ctx *EmitContext, v string) string {
-	if member.Kind != reflection.KindObjectLiteral && member.Kind != reflection.KindClass {
+	// A static function's typed input cannot be an object of undeclared keys only, and its keys cannot be listed.
+	if ctx.IsStatic() || (member.Kind != reflection.KindObjectLiteral && member.Kind != reflection.KindClass) {
 		return ""
 	}
 	var propNames []string
