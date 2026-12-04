@@ -881,7 +881,8 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     slots: ['path'],
   },
   'static-data-untyped': {
-    headline: '`{path}` is typed `any`, `unknown`, `object` or `{}`: write its real type out, a static build needs one.',
+    headline:
+      '`{path}` is typed `any`, `unknown`, `object` or `{}`: write its real type out, or downgrade this error to read it untyped, slower.',
     level: 'runtimeError',
     family: 'static',
     slots: ['path'],
