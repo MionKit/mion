@@ -85,15 +85,18 @@ JSON decoder is refused: its parse target `WP_<id>` has no spelling for an untyp
   clone). The disk cache format moves to v26.
 - The emitter does not read the downgrade set: a type with an untyped member always gets its untyped functions, and
   the build succeeds only once the finding is downgraded. Types with no untyped member keep fully typed functions
-  (`TestStaticEmit_UntypedSlowPath`, both call shapes).
+  (`TestStaticEmit_UntypedOptIn`, both call shapes).
 - The thrown errors slot (`AnyRpcError`, `Record<string, AnyRpcError>`) stays encoder only without the opt-in: a site
   building a JSON decoder or restore function now reports its untyped errorData itself, since the parse target no
   longer refuses it.
 - Tests: Go diagnostics, wire printer, resolver; JS `static-untyped-opt-in.test.ts` (no opt-in fails, both levers
   build and answer like emitMode both, the typed case keeps no untyped word); wire types and the typed emit fuzz
   (WT7, WT8) follow the new parse form rule; a scriptc opt-in case `untyped`.
-- scriptc 0.4.17 could not be installed in this session (the install was refused), so the scriptc case was not run
-  here: the `untyped` case expects native output equal to Node's and the slow parse under gdb, as the todo states.
+- Measured, scriptc 0.4.17 with gdb (run by the orchestrating session; the install was refused here): the `untyped`
+  case's native output equals Node's, and each document still takes scriptc's FAST typed JSON parse, not the slow
+  one the todo expected. Its parse target keeps every member, `WP_ = {name: string; born: string; extra: unknown;
+  meta?: unknown}`, and the restore copies `extra` and `meta` through, so nothing is dropped. The diagnostic, the
+  docs and the scriptc test say so; none claims the untyped path is slower.
 - Docs: configuration page, static build section (opt-in and cost; the stale "errorData dropped" text fixed), the
   generated diagnostics catalog.
 - Found and fixed: the typed emit fuzz failed on seeds 0x1234abcd and 0x0badf00d, on `main` too. A brand

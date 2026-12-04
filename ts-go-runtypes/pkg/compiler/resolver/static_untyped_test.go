@@ -10,10 +10,10 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
-// TestStaticEmit_UntypedSlowPath: an untyped member is static-data-untyped, a RuntimeError that halts the build until
+// TestStaticEmit_UntypedOptIn: an untyped member is static-data-untyped, a RuntimeError that halts the build until
 // downgraded. Its functions are still written, the decoder parsing it as `unknown`; a type with no untyped member keeps
 // fully typed functions. Both call shapes.
-func TestStaticEmit_UntypedSlowPath(t *testing.T) {
+func TestStaticEmit_UntypedOptIn(t *testing.T) {
 	genDir := t.TempDir()
 	source := "import {createJsonEncoderFn, createJsonDecoderFn, createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';\n" +
 		"interface Loose {name: string; born: Date; meta?: unknown; extra: any; bag: object; empty: {}}\n" +
