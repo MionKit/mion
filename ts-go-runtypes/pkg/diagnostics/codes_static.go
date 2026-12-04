@@ -34,7 +34,7 @@ func init() {
 		Level:           LevelRuntimeError,
 		Scope:           ScopeGraph,
 		Title:           "A static build needs a real type: `any`, `unknown`, `object` or `{}` is refused",
-		Headline:        "`{path}` is typed `any`, `unknown`, `object` or `{}`: write its real type out, a static build needs one.",
+		Headline:        "`{path}` is typed `any`, `unknown`, `object` or `{}`: write its real type out, or downgrade this error to read it untyped, slower.",
 		Summary:         "A static build compiles every value to native code, so every value needs a known shape. A member typed `any`, `unknown`, `object` or `{}` has none. Other emit modes accept it as data; a static build stops. To keep the type, downgrade this error (`@mion-downgrade-error static-data-untyped` above the call, or `downgradeErrors`): the build then reads the member untyped, which is slower, and a native build parses the whole JSON document holding it on its slow untyped path.",
 		Fix:             "interface User {name: string; meta: {source: string}}",
 		Example:         "import {createValidateFn} from '@mionjs/run-types';\ninterface User {name: string; meta: unknown}\nexport const isUser = createValidateFn<User>();",
