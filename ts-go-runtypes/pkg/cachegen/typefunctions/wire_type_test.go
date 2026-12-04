@@ -495,6 +495,10 @@ func TestWireType_Unions(t *testing.T) {
 		{name: "an untyped member stays where it is written", build: func(graph *wireGraph) *reflection.RunType {
 			return graph.array(graph.union(graph.date(), graph.object(graph.prop("m", graph.leaf(reflection.KindAny), false))))
 		}, exact: "([0, string] | [-1, {m: unknown}])[]", parse: "[number, string | {m: unknown}][]", writtenAny: true},
+		{name: "two plain JSON object shapes read back as written", build: func(graph *wireGraph) *reflection.RunType {
+			keyed := graph.object(graph.prop("id", num(graph), false), graph.indexSig(str(graph), num(graph)))
+			return graph.union(keyed, graph.object(graph.indexSig(str(graph), num(graph))))
+		}, exact: "{id: number; [key: string]: number} | {[key: string]: number}", parse: "="},
 		{name: "the reason travels up", build: func(graph *wireGraph) *reflection.RunType {
 			a := graph.object(graph.prop("a", str(graph), false))
 			b := graph.object(graph.prop("b", str(graph), false))

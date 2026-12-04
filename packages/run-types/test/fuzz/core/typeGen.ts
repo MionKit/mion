@@ -53,8 +53,9 @@ export type TypeShape =
   | {kind: 'tuple'; elems: TypeShape[]; labels?: string[]; optional?: number; rest?: TypeShape}
   | {kind: 'object'; props: PropShape[]; index?: TypeShape; indexKey?: IndexKeyKind[]}
   | {kind: 'record'; value: TypeShape; structural?: ObjectStructural}
-  // `noParseForm` is set by the `mixedUnions` flavour when it builds a union that has no JSON parse form.
-  | {kind: 'union'; members: TypeShape[]; noParseForm?: 'overlap'}
+  // `noParseForm` is set by the `mixedUnions` flavour when it builds a union that has no JSON parse form;
+  // `staticOverlap` when a static build cannot tell its object members apart though the union reads back as written.
+  | {kind: 'union'; members: TypeShape[]; noParseForm?: 'overlap'; staticOverlap?: true}
   | {kind: 'intersection'; members: TypeShape[]}
   // A Set takes the ARRAY structural bag (it is an array on the wire), a Map
   // the two count keys of it; both generated only under `structuralFormats`.
@@ -574,6 +575,7 @@ export function staticRefusals(gen: GeneratedType): StaticRefusal[] {
     if (
       shape.kind === 'union' &&
       (shape.noParseForm === 'overlap' ||
+        shape.staticOverlap ||
         shape.members.reduce((n, m) => n + arrayShapes(m), 0) > 1 ||
         sharedKeyClash(shape.members))
     )
@@ -1553,6 +1555,9 @@ function mixedPool(ctx: Ctx) {
 
 type MixedKey = ReturnType<typeof mixedPool>[number]['key'];
 
+/** Members the encoder writes as plain JSON: a union of only these is not wrapped per member. **/
+const RAW_MIXED_KEYS: ReadonlySet<MixedKey> = new Set(['null', 'numbers', 'strings', 'pair', 'record', 'mixed-keys']);
+
 /** A `declare class` with a literal tag, so no other member's value fits it; one per type, made on first use. **/
 function mixedClass(ctx: Ctx): string {
   const existing = ctx.decls.find((decl) => decl.kind === 'class' && decl.name.startsWith('W'));
@@ -1597,7 +1602,11 @@ function genMixedUnion(ctx: Ctx, mixedCase?: number): TypeShape {
   if (!ctx.opts.markNoParseForm) return union;
   // `unknown` swallows the union, which the parse form reads as `unknown`
   if (chosen.some((member) => member.group === 'unknown')) return union;
-  return objectShapes > 1 ? {...union, noParseForm: 'overlap'} : union;
+  if (objectShapes < 2) return union;
+  // A union of plain JSON members is read back as written, so only a wrapped one has no parse form.
+  return chosen.every((member) => RAW_MIXED_KEYS.has(member.key))
+    ? {...union, staticOverlap: true}
+    : {...union, noParseForm: 'overlap'};
 }
 
 // Intersections of OBJECTS with DISJOINT property names per member, so the merge

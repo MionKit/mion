@@ -498,6 +498,20 @@ describe('typeGen — mixed unions and the no-parse-form mark', () => {
     expect(checked).toBeGreaterThan(0);
   });
 
+  it('leaves two plain JSON object shapes unmarked: the union reads back as written, though static refuses it', () => {
+    let checked = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const gen = marked(caseOf('mixed-keys'), seed);
+      const members = gen.root.kind === 'union' ? gen.root.members : [];
+      const plain = !/"kind":"(date|url|bigint|undefined|map|set|ref)"/.test(JSON.stringify(gen.root));
+      if (!plain || !members.some((member) => member.kind === 'record')) continue;
+      expect(gen.noParseForm).toBeUndefined();
+      expect(staticRefusals(gen)).toContain('overlap');
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
   it('renders optional and rest tuple slots', () => {
     const optional = marked(caseOf('optional'), 3);
     expect(renderGenerated(optional).rootExpr).toMatch(/\[boolean, Date\??, number\?\]/);
