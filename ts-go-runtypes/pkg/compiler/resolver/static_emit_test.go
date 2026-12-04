@@ -782,6 +782,25 @@ func TestStaticEmit_FormatPrintsItsBase(t *testing.T) {
 	t.Fatalf("no type module spells {re: string, mail: string}:\n%v", files)
 }
 
+// A bigint literal writes and reads its own text: `.toString()` and `BigInt()` type as a plain string and bigint, which
+// the literal wire and type do not take.
+func TestStaticEmit_BigIntLiteral(t *testing.T) {
+	_, files := staticBuild(t, map[string]string{"big.ts": "import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';\n" +
+		"export type T = {n: 12n};\nexport const encode = createJsonEncoderFn<T>();\nexport const decode = createJsonDecoderFn<T>();\n"})
+	var encoder, decoder bool
+	for _, path := range sortedPaths(files) {
+		text := files[path]
+		if strings.Contains(text, ".toString()") || strings.Contains(text, "BigInt(") {
+			t.Errorf("%s converts the literal through a plain bigint or string:\n%s", path, text)
+		}
+		encoder = encoder || strings.Contains(text, "{n: '12'}")
+		decoder = decoder || strings.Contains(text, "=== '12' ? 12n : ")
+	}
+	if !encoder || !decoder {
+		t.Fatalf("want the encoder to write '12' and the decoder to give 12n back:\n%v", files)
+	}
+}
+
 // TestStaticEmit_ParseRefusalNamesItsPath: a decoder whose parse target has no typed form names where the rule fired.
 func TestStaticEmit_ParseRefusalNamesItsPath(t *testing.T) {
 	source := "import {createJsonDecoderFn} from '@mionjs/run-types';\n" +

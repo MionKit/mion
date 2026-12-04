@@ -27,8 +27,9 @@ func emitStaticRestoreValue(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	case reflection.KindBigInt:
 		return RTCode{Code: staticBigIntRestore(a, ctx), Type: CodeE}
 	case reflection.KindLiteral:
-		if literalFlavour(rt) == litBigInt {
-			return RTCode{Code: staticBigIntRestore(a, ctx), Type: CodeE}
+		if decimal, ok := staticBigIntLiteral(rt); ok {
+			// Its own wire text gives the literal back; `BigInt()` types as a plain bigint. Any other is left for validate.
+			return RTCode{Code: "(" + a + " === " + quoteJS(decimal) + " ? " + decimal + "n : " + a + " as never)", Type: CodeE}
 		}
 		return RTCode{Code: a, Type: CodeE}
 	case reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindNull, reflection.KindEnum,

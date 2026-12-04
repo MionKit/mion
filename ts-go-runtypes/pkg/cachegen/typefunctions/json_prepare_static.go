@@ -22,8 +22,9 @@ func emitStaticPrepare(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	case reflection.KindBigInt:
 		return RTCode{Code: a + ".toString()", Type: CodeE}
 	case reflection.KindLiteral:
-		if literalFlavour(rt) == litBigInt {
-			return RTCode{Code: a + ".toString()", Type: CodeE}
+		if decimal, ok := staticBigIntLiteral(rt); ok {
+			// The wire type is the literal's own text: `.toString()` types as a plain string.
+			return RTCode{Code: quoteJS(decimal), Type: CodeE}
 		}
 		return RTCode{Code: a, Type: CodeE}
 	case reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindNull, reflection.KindEnum,
@@ -41,6 +42,15 @@ func emitStaticPrepare(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		return emitStaticUnionPrepare(rt, ctx, a)
 	}
 	return RTCode{Code: "", Type: CodeNS}
+}
+
+// staticBigIntLiteral is a bigint literal's decimal text, false for any other literal.
+func staticBigIntLiteral(rt *reflection.RunType) (string, bool) {
+	if literalFlavour(rt) != litBigInt {
+		return "", false
+	}
+	decimal, ok := rt.Literal.(string)
+	return decimal, ok && IsDecimalInteger(decimal)
 }
 
 func emitStaticClassPrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {

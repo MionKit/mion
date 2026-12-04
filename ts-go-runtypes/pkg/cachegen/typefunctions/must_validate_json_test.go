@@ -83,6 +83,9 @@ func isTransform(body string, match []int) bool {
 	return body[match[2]:match[3]] == body[match[4]:match[5]]
 }
 
+// staticBigIntLiteralRebuild is a static decoder giving a bigint literal back once its wire text matched.
+var staticBigIntLiteralRebuild = regexp.MustCompile(`\w+ === '(-?\d+)' \? (-?\d+)n : `)
+
 func countCalls(body string) int {
 	total := 0
 	for _, call := range transformCalls {
@@ -233,7 +236,8 @@ func TestMustValidateJson_StaticGuardsStay(t *testing.T) {
 		if strings.Contains(body, "throw new Error('[") {
 			t.Errorf("[%s] the static decoder must render, got:\n%s", id, body)
 		}
-		if countCalls(body) == 0 {
+		// A bigint literal comes back as itself behind a test of its wire text: `BigInt()` would type as a plain bigint.
+		if countCalls(body) == 0 && !staticBigIntLiteralRebuild.MatchString(body) {
 			t.Errorf("[%s] the static decoder must rebuild the value:\n%s", id, body)
 		}
 		if bad := unguardedCalls(body); len(bad) > 0 {
