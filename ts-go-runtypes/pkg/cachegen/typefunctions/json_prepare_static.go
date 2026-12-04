@@ -154,7 +154,7 @@ func emitStaticObjectPrepare(rt *reflection.RunType, ctx *EmitContext, a string)
 	return RTCode{Code: body.String(), Type: CodeRB}
 }
 
-// holdsOnlyUndefined is a member or index signature value typed `undefined` or `void`: JSON leaves its key out.
+// holdsOnlyUndefined is a member or index signature value JSON leaves out with its key.
 func holdsOnlyUndefined(ref *reflection.RunType, ctx *EmitContext) bool {
 	child := ctx.ResolveRef(ref)
 	return child != nil && (child.Kind == reflection.KindUndefined || child.Kind == reflection.KindVoid)
