@@ -50,3 +50,19 @@ None, unless user-visible behavior changes.
 - The PR lists what each generated static file is for.
 - `pnpm test`, `pnpm run lint` green.
 - The simplify-comments pass ran on every touched source file, committed on its own.
+
+## Plan (approved 2026-12-04)
+
+- Harness `test/suites/static/`: each suite source file is read with the TS parser, kept to its static-family thunks
+  (`validate`, `getValidationErrors`, `cloneEncoder`, `cloneDecoder`) and data, scanned by a static resolver client,
+  each site mapped back to its case. Per case, against the same case's normal thunks: verdict + errors on the
+  samples, encoder document (static `{i, v}` / `{k, v}` read as tuples), decoded value. Per file: SE1 scan + strict
+  tsc over the written files, and a lean check (every file reached from a root, every export used).
+- Refused cases: pinned table per file, case → code, each its own test asserting that code.
+- Order: atomic, arrays (+ tuples), objects (+ records), recursive, unions, then the rest of validation +
+  serialization and format-validation / format-serialization.
+- `p0`: the walker tracks the outer locals a moved block reads, no text guess on object keys.
+- `try` allowed in `pf/` helper modules only, proven by a scriptc 0.4.17 run (100% static, same answers as Node),
+  pinned in the opt-in scriptc test. Every helper a suite reaches gets a typed form, `_is_ecma_regex` included.
+- SE9 mixedKeys + `internal-kind-not-compilable`: root cause, Go test, pinned seed.
+- PR lists each generated file kind with a trimmed real example.
