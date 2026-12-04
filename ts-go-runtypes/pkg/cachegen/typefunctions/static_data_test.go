@@ -112,6 +112,30 @@ func TestStaticDataWalk_EveryKindHasARow(t *testing.T) {
 }
 
 // TestIdentifiersIn_SkipsQuotedText: `'t0'` is not the local `t0`, or a static helper takes an undeclared parameter.
+func TestIdentifiersIn_ReadsOnlyWhatCodeReads(t *testing.T) {
+	cases := []struct{ code, want string }{
+		{`{p0: v.p0}`, "v"},
+		{`{a: 1, p0 : v.p0}`, "v"},
+		{`{p0}`, "p0"},
+		{`{a, p0}`, "a,p0"},
+		{`{'p0': v, "p1": w}`, "v,w"},
+		{`'p0' + "p1" + v`, "v"},
+		{`a ? p0 : b`, "a,p0,b"},
+		{`{a: x ? p0 : y}`, "x,p0,y"},
+		{`{[p0]: v}`, "p0,v"},
+		{`v.p0`, "v"},
+		{`v?.p0`, "v"},
+		{"`p0 ${i0} p1 ${{k: r0}.k} p2` + a0", "i0,r0,a0"},
+		{"`${`${i1}`}`", "i1"},
+		{`function(e1: T_a, p0: number){return e1}`, "function,e1,T_a,number,return"},
+	}
+	for _, c := range cases {
+		if got := strings.Join(identifiersIn(c.code), ","); got != c.want {
+			t.Errorf("identifiersIn(%s) = %s, want %s", c.code, got, c.want)
+		}
+	}
+}
+
 func TestIdentifiersIn_SkipsQuotedText(t *testing.T) {
 	body := `if (v.kind === 't0' && v["t2"] === "a \" t3" && i0 > 0) return t1;`
 	if got := strings.Join(identifiersIn(body), ","); got != "if,v,i0,return,t1" {

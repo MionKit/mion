@@ -711,6 +711,29 @@ func TestStaticEmit_HelperKeepsCallbackItemLocal(t *testing.T) {
 	}
 }
 
+// A helper body writing `{p0: v.p0}` takes no `p0` parameter: an object key is not a read of the union payload local.
+func TestStaticEmit_HelperObjectKeyIsNoParameter(t *testing.T) {
+	diags, files := staticBuild(t, map[string]string{"keys.ts": "import {createJsonDecoderFn} from '@mionjs/run-types';\n" +
+		"export interface T {m: {kind: 't0'; at: URL} | {kind: 't1'; s: string}; list?: {p0: number; p1?: URL}[]}\n" +
+		"export const decode = createJsonDecoderFn<T>();\n"})
+	for _, diag := range diags {
+		t.Errorf("no diagnostic expected, got %s %v", diag.Code, diag.Args)
+	}
+	helperRE := regexp.MustCompile(`function (ctxFn\d+)\(([^()]*)\)`)
+	seen := false
+	for _, path := range sortedPaths(files) {
+		for _, helper := range helperRE.FindAllStringSubmatch(files[path], -1) {
+			seen = true
+			if regexp.MustCompile(`(^|, )p\d+: `).MatchString(helper[2]) {
+				t.Fatalf("%s takes a parameter named after an object key:\n%s", helper[1], files[path])
+			}
+		}
+	}
+	if !seen {
+		t.Fatalf("no decoder helper:\n%v", files)
+	}
+}
+
 // TestStaticEmit_ParseRefusalNamesItsPath: a decoder whose parse target has no typed form names where the rule fired.
 func TestStaticEmit_ParseRefusalNamesItsPath(t *testing.T) {
 	source := "import {createJsonDecoderFn} from '@mionjs/run-types';\n" +

@@ -1172,16 +1172,36 @@ func (w *Walker) ctxFnParamsFor(accessor string) []string {
 	return params
 }
 
-// identifiersIn lists an accessor's JS identifiers in first-appearance order, skipping property names and quoted text.
-// A tag literal `'t0'` read as local `t0` would make a static helper take a parameter its caller never declares.
+// identifiersIn lists the JS identifiers code reads, in first-appearance order: member names, object literal keys
+// and quoted text are skipped, a template literal's `${}` holes are read. A tag literal `'t0'` or a key `{p0: v.p0}`
+// read as a local would make a static helper take a parameter its caller never declares.
 func identifiersIn(accessor string) []string {
 	var names []string
 	seen := map[string]bool{}
+	// holes counts the open braces of each template literal hole being read, innermost last.
+	var holes []int
 	for i := 0; i < len(accessor); {
 		ch := accessor[i]
 		if ch == '\'' || ch == '"' {
 			i = skipQuoted(accessor, i)
 			continue
+		}
+		if ch == '`' {
+			i = skipTemplateText(accessor, i+1, &holes)
+			continue
+		}
+		if len(holes) > 0 {
+			switch ch {
+			case '{':
+				holes[len(holes)-1]++
+			case '}':
+				if holes[len(holes)-1] == 0 {
+					holes = holes[:len(holes)-1]
+					i = skipTemplateText(accessor, i+1, &holes)
+					continue
+				}
+				holes[len(holes)-1]--
+			}
 		}
 		if isIdentStart(ch) {
 			start := i
@@ -1189,6 +1209,9 @@ func identifiersIn(accessor string) []string {
 				i++
 			}
 			if start > 0 && accessor[start-1] == '.' {
+				continue
+			}
+			if isObjectKey(accessor, start, i) {
 				continue
 			}
 			name := accessor[start:i]
@@ -1215,6 +1238,42 @@ func skipQuoted(text string, start int) int {
 		}
 	}
 	return len(text)
+}
+
+// skipTemplateText returns the index past a template literal's text from start: past its closing backtick, or past
+// the `${` of its next hole, which it pushes on holes.
+func skipTemplateText(text string, start int, holes *[]int) int {
+	for i := start; i < len(text); i++ {
+		switch text[i] {
+		case '\\':
+			i++
+		case '`':
+			return i + 1
+		case '$':
+			if i+1 < len(text) && text[i+1] == '{' {
+				*holes = append(*holes, 0)
+				return i + 2
+			}
+		}
+	}
+	return len(text)
+}
+
+// isObjectKey reports the identifier text[start:end] written as an object literal key or a typed binding: right after
+// `{` or `,`, right before a single `:`. A computed key `[p0]:` and a shorthand `{p0}` stay reads.
+func isObjectKey(text string, start, end int) bool {
+	before := start - 1
+	for before >= 0 && text[before] == ' ' {
+		before--
+	}
+	if before < 0 || (text[before] != '{' && text[before] != ',') {
+		return false
+	}
+	after := end
+	for after < len(text) && text[after] == ' ' {
+		after++
+	}
+	return after < len(text) && text[after] == ':' && (after+1 >= len(text) || text[after+1] != ':')
 }
 
 func isIdentStart(ch byte) bool {
