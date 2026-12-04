@@ -856,19 +856,52 @@ func TestStaticEmit_WireKeepsOnlyNamedForms(t *testing.T) {
 	}
 }
 
-// TestStaticEmit_UntaggedObjectArmsRefused: a shared key that holds no literal is no tag, so the arms stay refused.
-func TestStaticEmit_UntaggedObjectArmsRefused(t *testing.T) {
-	for _, typeText := range []string{"{a: boolean} | {a: number}", "{x: string} | {x: string; y: number}"} {
+// TestStaticEmit_UntaggedObjectArmsValidate: object arms with no literal tag validate. A key some arm leaves out
+// narrows by `in`; an arm whose validator would not take the arms left is checked in place. A shared key that holds
+// no literal is never a tag.
+func TestStaticEmit_UntaggedObjectArmsValidate(t *testing.T) {
+	for _, typeText := range []string{
+		"type T = {a: boolean} | {a: number};",
+		"interface A {a: boolean}\ninterface B {a: number}\ntype T = A | B;",
+		"interface Small {x: string}\ninterface Large {x: string; y: number}\ntype T = Small | Large;",
+		"interface Base {id: string}\ninterface Unrelated {value: number}\ntype T = Base | Unrelated;",
+	} {
 		diags, files := staticBuild(t, map[string]string{"untagged.ts": "import {createValidateFn} from '@mionjs/run-types';\n" +
-			"export const isT = createValidateFn<" + typeText + ">();\n"})
-		if len(diags) != 1 || diags[0].Code != "static-data-union-overlap" {
-			t.Errorf("%s: want static-data-union-overlap, got %+v", typeText, diags)
+			typeText + "\nexport const isT = createValidateFn<T>();\n"})
+		if len(diags) != 0 {
+			t.Errorf("%s: want no diagnostics, got %+v", typeText, diags)
 		}
 		for _, path := range sortedPaths(files) {
 			if strings.Contains(files[path], "=== null") {
 				t.Errorf("%s: %s tests a non-literal key as a null tag:\n%s", typeText, path, files[path])
 			}
 		}
+	}
+	_, files := staticBuild(t, map[string]string{"in.ts": "import {createValidateFn} from '@mionjs/run-types';\n" +
+		"interface Small {x: string}\ninterface Large {x: string; y: number}\nexport const isT = createValidateFn<Small | Large>();\n"})
+	found := false
+	for _, path := range sortedPaths(files) {
+		found = found || strings.Contains(files[path], "'y' in v && ")
+	}
+	if !found {
+		t.Errorf("want the Large arm narrowed by 'y' in v:\n%v", files)
+	}
+	_, files = staticBuild(t, map[string]string{"place.ts": "import {createValidateFn} from '@mionjs/run-types';\n" +
+		"interface A {a: boolean}\ninterface B {a: number}\nexport const isT = createValidateFn<A | B>();\n"})
+	for _, path := range sortedPaths(files) {
+		if regexp.MustCompile(`__rt_Eq2V_\w+\(v\)`).MatchString(files[path]) {
+			t.Errorf("%s calls an arm's validator with the whole union:\n%s", path, files[path])
+		}
+	}
+}
+
+// TestStaticEmit_ArraysToldApartByItemsRefused: `string[] | number[]` arms share one outer test, and each arm's item
+// check takes its own item type, not the union's: tsc rejects the call (TS2345), so a static build refuses it.
+func TestStaticEmit_ArraysToldApartByItemsRefused(t *testing.T) {
+	diags, _ := staticBuild(t, map[string]string{"arrays.ts": "import {createValidateFn} from '@mionjs/run-types';\n" +
+		"export const isT = createValidateFn<string[] | number[]>();\n"})
+	if len(diags) != 1 || diags[0].Code != "static-data-union-overlap" {
+		t.Errorf("want static-data-union-overlap, got %+v", diags)
 	}
 }
 

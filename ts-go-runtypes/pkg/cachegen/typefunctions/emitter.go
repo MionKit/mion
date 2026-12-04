@@ -87,6 +87,14 @@ func (ctx *EmitContext) CompileChild(rt *reflection.RunType, expectedCType CodeT
 	return ctx.walker.compileNode(rt, expectedCType)
 }
 
+// CompileChildInPlace compiles rt like CompileChild, but prints rt's own check in place, never as a call to its
+// validator: a static union arm whose validator would not take the narrowed union. A cycle still calls.
+func (ctx *EmitContext) CompileChildInPlace(rt *reflection.RunType, expectedCType CodeType) RTCode {
+	ctx.walker.inPlace = ctx.walker.resolveRef(rt)
+	defer func() { ctx.walker.inPlace = nil }()
+	return ctx.walker.compileNode(rt, expectedCType)
+}
+
 // AsExpression converts a statement / return-block RTCode into a call expression by hoisting the body into a
 // factory-local context function (tier 3 of the dispatch ladder, see wrapAsCtxFn); CodeE and empty bodies
 // pass through. Used by emitters that must AND-chain onto a base whose kind emits a statement body.

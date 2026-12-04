@@ -13,14 +13,11 @@ describeStaticSuites(
     {kind: 'serialization', file: SERIALIZATION_UNIONS, cases: UNIONS},
   ],
   {
-    // Object arms with no literal tag and no key of their own, or array arms only their items tell apart: refused by design.
-    [`${VALIDATION_UNION}#large_union_eight_arms`]: ['static-data-union-overlap'],
+    // Validate: array arms only their items tell apart. Each arm's item check takes its own item type, so tsc rejects the
+    // call with the union (TS2345: 'string[] | number[]' is not assignable to 'string[]').
     [`${VALIDATION_UNION}#union_of_array_types`]: ['static-data-union-overlap'],
     [`${VALIDATION_UNION}#union_mixed_arrays_and_objects`]: ['static-data-union-overlap'],
-    [`${VALIDATION_UNION}#union_merged_property`]: ['static-data-union-overlap'],
-    [`${VALIDATION_UNION}#union_subset_small_first`]: ['static-data-union-overlap'],
-    [`${VALIDATION_UNION}#union_subset_nested_levels`]: ['static-data-union-overlap'],
-    [`${VALIDATION_UNION}#union_subset_mixed_related_unrelated`]: ['static-data-union-overlap'],
+    // Encode / decode: object arms with no literal tag and no key of their own, or arrays only their items tell apart.
     [`${SERIALIZATION_UNIONS}#union_array`]: ['static-data-union-overlap'],
     [`${SERIALIZATION_UNIONS}#union_object_with_discriminator`]: ['static-data-union-overlap'],
     [`${SERIALIZATION_UNIONS}#union_with_discriminator_property`]: ['static-data-union-overlap'],

@@ -719,6 +719,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 	var simpleChecks []string
 	var objectChecks []string
 	var narrows map[int]string
+	var inline map[int]bool
 	objectExclusions := ""
 	if ctx.IsStatic() {
 		arms := make([]*reflection.RunType, len(children))
@@ -727,7 +728,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 		}
 		objectExclusions = staticObjectExclusions(arms, v, ctx)
 		var ok bool
-		if narrows, ok = staticObjectArmNarrows(arms, v, ctx); !ok || !staticArmDataTestsDistinct(arms, v, ctx) {
+		if narrows, inline, ok = staticObjectArmNarrows(arms, v, ctx); !ok || !staticArmDataTestsDistinct(arms, v, ctx) {
 			ctx.EmitDiagnostic(diagnostics.CodeStaticDataUnionOverlap, staticPath(v))
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -737,7 +738,12 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 		if resolved == nil {
 			continue
 		}
-		childRT := ctx.CompileChild(child, CodeE)
+		var childRT RTCode
+		if inline[index] {
+			childRT = ctx.CompileChildInPlace(child, CodeE)
+		} else {
+			childRT = ctx.CompileChild(child, CodeE)
+		}
 		if childRT.Type == CodeNS {
 			// Only reachable when EVERY member is stripped (the union's DataOnly projection is `never`).
 			return RTCode{Code: "", Type: CodeNS}

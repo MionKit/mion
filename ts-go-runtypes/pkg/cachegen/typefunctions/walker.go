@@ -190,6 +190,8 @@ type Walker struct {
 	// frame is on the stack.
 	localFrames map[string]int
 	frames      int
+	// inPlace is the node CompileChildInPlace prints in place of a call, consumed by its own dispatch.
+	inPlace *reflection.RunType
 	// Code is the assembled function body, the most recent root-level emitted code;
 	// Finalize normalises it on exit.
 	Code string
@@ -650,7 +652,9 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 	// short-circuits below. A root frame is never redirected here, because
 	// renderEntry substitutes an overridden root's entry upstream.
 	overrideChild := len(w.Stack) > 1 && w.OverrideOpKey != "" && rt.Overrides[w.OverrideOpKey] != ""
-	shouldDepend := overrideChild || ((!w.Emitter.IsRTInlined(&w.inlineCtx) || w.inlineWouldCycle(rt.ID)) && len(w.Stack) > 1)
+	inPlace := w.inPlace == rt
+	w.inPlace = nil
+	shouldDepend := overrideChild || (((!inPlace && !w.Emitter.IsRTInlined(&w.inlineCtx)) || w.inlineWouldCycle(rt.ID)) && len(w.Stack) > 1)
 	if shouldDepend {
 		// A child kind this emitter doesn't support gets no factory, and a dep
 		// call on a missing one would cascade-remove the parent at the
