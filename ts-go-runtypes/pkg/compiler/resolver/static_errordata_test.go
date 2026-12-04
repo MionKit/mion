@@ -304,3 +304,69 @@ func TestStaticEmit_UnknownErrorDataOutsideCatchAll(t *testing.T) {
 		}
 	}
 }
+
+// staticOwnRouter is a package named @mionjs/router declaring its own two thrown errors routes, as the real one does.
+var staticOwnRouter = map[string]string{
+	"router/package.json": `{"name": "@mionjs/router"}`,
+	"router/handlers.ts": "import type {InjectTypeFnArgs} from '@mionjs/run-types';\n" +
+		"export declare function route<P extends unknown[], R>(handler: (ctx: unknown, ...params: P) => R, opts?: object, " +
+		"paramsFns?: InjectTypeFnArgs<P, 'validate'>, returnFns?: InjectTypeFnArgs<R, 'prepareForJsonClone', 'restoreFromJsonClone'>): R;\n",
+	"router/errors.routes.ts": "import {route} from './handlers.ts';\nimport {RpcError, type AnyRpcError} from '@mionjs/core';\n" +
+		"export const thrownErrors = route((_ctx: unknown): Record<string, AnyRpcError> => ({}));\n" +
+		"export const platformError = route((_ctx: unknown): AnyRpcError => new RpcError({type: 'platform-error', publicMessage: 'x'}));\n",
+}
+
+// TestStaticEmit_RouterOwnSlotRoutes: the router's own thrown errors routes are the slot, so their encoder and
+// reader pass the catch-all's errorData with no diagnostic; the same reader in user code is still refused.
+func TestStaticEmit_RouterOwnSlotRoutes(t *testing.T) {
+	sources := map[string]string{"core.d.ts": staticCoreDTS}
+	for name, source := range staticOwnRouter {
+		sources[name] = source
+	}
+	diags, files := staticBuild(t, sources)
+	for _, diag := range diags {
+		t.Errorf("no diagnostic expected for the router's own routes, got %s %v", diag.Code, diag.Args)
+	}
+	all := ""
+	for _, path := range sortedPaths(files) {
+		all += files[path] + "\n"
+	}
+	for _, want := range []string{"errorData?: unknown}", "p0.errorData = v.errorData"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("want `%s`: the slot routes pass a thrown error's errorData:\n%s", want, all)
+		}
+	}
+}
+
+// TestStaticEmit_UserReaderOfTheSlotStaysRefused: next to the router's own routes, a user reader of the slot shape is
+// refused in both call shapes, as is a user route returning the catch-all.
+func TestStaticEmit_UserReaderOfTheSlotStaysRefused(t *testing.T) {
+	sources := map[string]string{"core.d.ts": staticCoreDTS, "router.d.ts": staticRouterDTS,
+		"reader.ts": "import {createRestoreFromJsonFn} from '@mionjs/run-types';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
+			"export const restoreT = createRestoreFromJsonFn<Record<string, AnyRpcError>>();\n",
+		"readerValue.ts": "import {createRestoreFromJsonFn} from '@mionjs/run-types';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
+			"declare const sample: Record<string, AnyRpcError>;\nexport const restoreV = createRestoreFromJsonFn(sample);\n",
+		"userRoute.ts": "import {route} from '@mionjs/router';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
+			"export const r = route((_ctx: unknown, id: string): AnyRpcError => { throw new Error(id); });\n",
+	}
+	for name, source := range staticOwnRouter {
+		sources["own/"+name] = source
+	}
+	diags, _ := staticBuild(t, sources)
+	refused := map[string]bool{}
+	for _, diag := range diags {
+		if diag.Code != "static-data-untyped" {
+			continue
+		}
+		file := filepath.Base(diag.Site.FilePath)
+		if strings.Contains(diag.Site.FilePath, "/own/") {
+			t.Errorf("the router's own routes must report nothing, got %v at %s", diag.Args, diag.Site.FilePath)
+		}
+		refused[file] = true
+	}
+	for _, file := range []string{"reader.ts", "readerValue.ts", "userRoute.ts"} {
+		if !refused[file] {
+			t.Errorf("%s: want static-data-untyped, got %+v", file, diags)
+		}
+	}
+}

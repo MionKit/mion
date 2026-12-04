@@ -99,7 +99,7 @@ func (sess *Session) staticDataDiagnostics(sites []protocol.Site, rtOpts typefun
 			continue
 		}
 		rootParams := rootParamsSite(site)
-		noSlotRoot := routeHelperSite(site) || readsJson(site)
+		noSlotRoot := (routeHelperSite(site) || readsJson(site)) && !sess.mionSlotRouteSite(site)
 		memoKey := site.ID + strconv.FormatBool(rootParams) + strconv.FormatBool(noSlotRoot)
 		findings, known := findingsByID[memoKey]
 		if !known {
