@@ -7,7 +7,7 @@ Read before adding a JSON decoder arm, a format or a format param.
 - Validation runs on the RESTORED value, after decode → decoder = only check between attacker JSON and a constructor.
 - Why: `new Date(true)` is epoch 1, `BigInt('')` is `0n`, `new Set(null)` is an empty set.
 - Restore arm converts only the exact form the encoder writes. Anything else stays untouched for validate to refuse.
-- Guard = `typeof`, `Array.isArray`, `Number.isInteger` or bigint-regex check on the SAME variable it converts.
+- Guard = `typeof`, `Array.isArray` or bigint-regex check on the SAME variable it converts.
 - Kinds that convert: `MustValidateJson` in [reflection/must_validate_json.go](../../reflection/must_validate_json.go).
 - New kind whose decoder calls a constructor on a wire value → add it there AND guard its arm on every JSON road:
   `json_restore.go`, `json_compact_restore.go`, `json_restore_clone.go`.

@@ -12,9 +12,9 @@ package reflection
 // is `0n`, `new Set(null)` is an empty set, `v[1]` of `null` throws a raw TypeError.
 //
 // A NEW kind whose decoder calls a constructor on a wire value must be added here, and its arm must guard with
-// `typeof`, `Array.isArray`, `Number.isInteger` or the bigint wire regex on the SAME variable it converts. Two
-// checks fail otherwise: TestMustValidateJson_* in cachegen/typefunctions (per kind, per road) and the GC-GUARD
-// generated-code oracle on the JS side (hand-written corpus plus the secgen fuzz lane).
+// `typeof`, `Array.isArray` or the bigint wire regex on the SAME variable it converts. Two checks fail otherwise:
+// TestMustValidateJson_* in cachegen/typefunctions (per kind, per road) and the GC-GUARD generated-code oracle on
+// the JS side (hand-written corpus plus the secgen fuzz lane).
 func MustValidateJson(rt *RunType) bool {
 	if rt == nil {
 		return false

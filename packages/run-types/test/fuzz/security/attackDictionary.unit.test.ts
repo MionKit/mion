@@ -81,6 +81,7 @@ describe('the vulnerability dictionary', () => {
     expect(expectWrongType('date', 'dateString')).toBe('any');
     expect(expectWrongType('date', 'string')).toBe('reject'); // 'wrong' → Invalid Date
     expect(expectWrongType('bigint', 'boolean')).toBe('reject'); // only the decimal string form is restored
+    expect(expectWrongType('bigint', 'number')).toBe('reject'); // a JSON number never becomes a bigint
     expect(expectWrongType('bigint', 'undefined')).toBe('any'); // a dropped key, legal for an optional slot
     expect(expectWrongType('union', 'string')).toBe('any');
     expect(expectWrongType('any', 'array')).toBe('any');

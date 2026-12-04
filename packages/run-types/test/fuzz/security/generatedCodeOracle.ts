@@ -24,8 +24,7 @@
 //               shape: every `new Date(x)`, `BigInt(x)`, `Temporal.X.from(x)`,
 //               `new Map(x)`, `new Set(x)`, `Symbol(x.substring(` and union
 //               envelope unwrap `x = x[1]` is preceded by a `typeof x ===`,
-//               `Array.isArray(x)`, `.test(x)` or `Number.isInteger(x)` on the
-//               SAME variable. The JS twin of the resolver's MustValidateJson
+//               `Array.isArray(x)` or `.test(x)` on the SAME variable. The JS twin of the resolver's MustValidateJson
 //               table (reflection/must_validate_json.go): validation runs on
 //               the restored value, so the decoder is the one check between
 //               attacker-controlled JSON and a constructor.
@@ -223,12 +222,7 @@ const WIRE_TRANSFORMS = [
 /** A wire-shape check on `name` somewhere before offset `at` (the same predicate as the Go test). **/
 function guardedBefore(text: string, at: number, name: string): boolean {
   const before = text.slice(0, at);
-  return (
-    before.includes(`typeof ${name} ===`) ||
-    before.includes(`Array.isArray(${name})`) ||
-    before.includes(`.test(${name})`) ||
-    before.includes(`Number.isInteger(${name})`)
-  );
+  return before.includes(`typeof ${name} ===`) || before.includes(`Array.isArray(${name})`) || before.includes(`.test(${name})`);
 }
 
 /** Replace the contents of every string, template and regex literal with
