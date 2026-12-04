@@ -9,8 +9,8 @@ import (
 )
 
 // StaticDataFindings lists the data a static build refuses in a site's type, skipping the members the emitters skip.
-// rootParams exempts a route's root params tuple, which its functions take as the object `TP_<id>`. noSlotRoot marks a
-// site no thrown errors slot is built at: a route helper's slot (a fast path) or a JSON reader (the slot is only sent).
+// rootParams exempts a route's root params tuple, which its functions take as the object `TP_<id>`.
+// noSlotRoot: no thrown errors slot here, as in a route helper (a fast path) or a JSON reader (the slot is only sent).
 func StaticDataFindings(node *reflection.RunType, opts RenderOpts, rootParams, noSlotRoot bool) []diskcache.CachedDiagnostic {
 	walker := NewWalker(&reflection.RunType{}, "static", ValidateEmitter{})
 	walker.RefTable = opts.RefTable

@@ -692,7 +692,7 @@ export interface EnumMember {
 export interface GeneratedType {
   decls: Decl[];
   root: TypeShape;
-  /** Set under `GenOptions.markNoParseForm` when the type has no JSON parse form (`WP_<id>`): two object shapes in one union payload. **/
+  /** Set under `GenOptions.markNoParseForm` when two object shapes in one union payload leave no parse form (`WP_<id>`). **/
   noParseForm?: 'overlap';
 }
 
