@@ -342,11 +342,11 @@ export function staticModuleViolations(files: readonly string[]): string[] {
   return out;
 }
 
-/** Every `.ts` file under dir, sorted, absolute. **/
+/** Every `.ts` file under dir outside node_modules, sorted, absolute. **/
 export function tsFilesUnder(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
   return (fs.readdirSync(dir, {recursive: true}) as string[])
-    .filter((name) => name.endsWith('.ts'))
+    .filter((name) => name.endsWith('.ts') && !name.split(path.sep).includes('node_modules'))
     .map((name) => path.join(dir, name))
     .sort();
 }
