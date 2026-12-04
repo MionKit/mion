@@ -96,17 +96,19 @@ describe('JSONShape<T> — wire conformance against the real encoder', () => {
     expect(parsed).toEqual(expected);
   });
 
-  test('tuple slots spell undefined as null; short tuples stay short', () => {
+  test('a tuple is full length: a missing optional is its absent marker, a rest is one last array', () => {
     interface Pair {
       slots: [string, string?];
+      counts: [number, number?];
+      tail: [string, ...Date[]];
     }
     const encode = createJsonEncoderFn<Pair>();
-    const shortWire = parseWire(encode({slots: ['x']})) as unknown;
-    const shortExpected: JSONShape<Pair> = {slots: ['x']};
-    expect(shortWire).toEqual(shortExpected);
-    const paddedWire = parseWire(encode({slots: ['x', undefined]})) as unknown;
-    const paddedExpected: JSONShape<Pair> = {slots: ['x', null]};
-    expect(paddedWire).toEqual(paddedExpected);
+    const missing = parseWire(encode({slots: ['x'], counts: [1], tail: ['t']})) as unknown;
+    const missingExpected: JSONShape<Pair> = {slots: ['x', 0], counts: [1, null], tail: ['t', []]};
+    expect(missing).toStrictEqual(missingExpected);
+    const filled = parseWire(encode({slots: ['x', undefined], counts: [1, 2], tail: ['t', placed]})) as unknown;
+    const filledExpected: JSONShape<Pair> = {slots: ['x', 0], counts: [1, 2], tail: ['t', ['2026-02-03T04:05:06.789Z']]};
+    expect(filled).toStrictEqual(filledExpected);
   });
 
   test('an absent optional property stays absent on the wire', () => {

@@ -340,11 +340,17 @@ func emitIndexSignaturePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 	return RTCode{Code: body, Type: CodeS}
 }
 
+// emitTuplePrepareForJson folds the rest items into one array in the rest slot first, so every member then sits at
+// its JSON position; a missing optional becomes its absent marker. Not idempotent: a second run nests the rest again.
 func emitTuplePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
 		return RTCode{Code: "", Type: CodeS}
 	}
 	var parts []string
+	members := tupleMembers(rt, ctx)
+	if restIndex := tupleRestIndex(members); restIndex >= 0 {
+		parts = append(parts, foldTupleRest(v, restIndex, len(members)-restIndex-1))
+	}
 	for _, child := range rt.Children {
 		childRT := ctx.CompileChild(child, CodeS)
 		if childRT.Type == CodeNS {
@@ -360,8 +366,18 @@ func emitTuplePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string)
 	return RTCode{Code: strings.Join(parts, ";"), Type: CodeS}
 }
 
-// emitTupleMemberPrepareForJson replaces an undefined optional slot with null so the array survives
-// JSON without losing length: a hole renders as null anyway and the inverse round-trip diverges.
+// foldTupleRest moves the rest items of the flat value into one array at restIndex. A trailing rest past a short
+// value leaves holes before it, which the optional members' marker fill closes.
+func foldTupleRest(v string, restIndex, afterRest int) string {
+	pos := strconv.Itoa(restIndex)
+	if afterRest == 0 {
+		return v + "[" + pos + "] = " + v + ".splice(" + pos + ")"
+	}
+	return v + ".splice(" + pos + ", 0, " + v + ".splice(" + pos + ", " + v + ".length - " + strconv.Itoa(afterRest+restIndex) + "))"
+}
+
+// emitTupleMemberPrepareForJson writes a missing optional slot as its absent marker, the array growing when it is
+// past the end. A rest member walks the array foldTupleRest built.
 func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
 		return RTCode{Code: "", Type: CodeS}
@@ -371,11 +387,11 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v s
 	}
 	// Function-typed tuple slots fall through to CompileChild and latch as unsupported: tuple slots
 	// are positional (no absorb), so dropping one silently would emit a lossy codec.
-	if isRestTupleMember(rt) {
-		return emitElementLoop(rt.Child, ctx, v, positionStr(rt))
-	}
 	idxLit := positionStr(rt)
 	accessor := v + "[" + idxLit + "]"
+	if isRestTupleMember(rt) {
+		return emitElementLoop(rt.Child, ctx, accessor, "0")
+	}
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor("")
@@ -383,7 +399,7 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v s
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	if rt.Optional {
-		optionalCode := "if (" + accessor + " === undefined) {if (" + v + ".length > " + idxLit + ") " + accessor + " = null}"
+		optionalCode := "if (" + accessor + " === undefined) {" + accessor + " = " + absentMarkerOf(rt.Child, ctx) + "}"
 		if childRT.Code == "" {
 			return RTCode{Code: optionalCode, Type: CodeS}
 		}

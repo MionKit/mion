@@ -1,0 +1,273 @@
+// A tuple's JSON is fixed length in every strategy: every slot written, a missing optional as its absent marker
+// (the first of 0, null, false the slot cannot hold), the rest items as one array in the rest slot.
+
+import {describe, expect, it} from 'vitest';
+import {createJsonDecoderFn, createJsonEncoderFn, createValidateFn} from '@mionjs/run-types';
+import type {JsonDecoderFn, JsonEncoderFn} from '@mionjs/run-types';
+
+type Codec<T> = {strategy: string; encode: JsonEncoderFn<T>; decode: JsonDecoderFn<T>};
+
+function codecs<T>(
+  clone: [JsonEncoderFn<T>, JsonDecoderFn<T>],
+  mutate: [JsonEncoderFn<T>, JsonDecoderFn<T>],
+  compact: [JsonEncoderFn<T>, JsonDecoderFn<T>]
+): Codec<T>[] {
+  return [
+    {strategy: 'clone', encode: clone[0], decode: clone[1]},
+    {strategy: 'mutate', encode: mutate[0], decode: mutate[1]},
+    {strategy: 'compact', encode: compact[0], decode: compact[1]},
+  ];
+}
+
+// Mutate encodes in place: each strategy gets its own copy of the value.
+function expectWire<T>(all: Codec<T>[], value: () => T, wire: string, decoded: unknown = value()): void {
+  for (const {strategy, encode, decode} of all) {
+    const json = encode(value());
+    expect(json, strategy).toBe(wire);
+    expect(decode(json), strategy).toStrictEqual(decoded);
+  }
+}
+
+type Opt = [number, string?];
+type TwoOpt = [number, string?, boolean?];
+type Rest = [number, ...string[]];
+type OptRest = [number, string?, ...Date[]];
+type DateRest = [string, ...Date[]];
+type BigRest = [string, ...bigint[]];
+type NestedRest = [string, ...string[][]];
+type Fixed = [number, string];
+
+const opt = codecs<Opt>(
+  [createJsonEncoderFn<Opt>(undefined, {strategy: 'clone'}), createJsonDecoderFn<Opt>(undefined, {strategy: 'clone'})],
+  [createJsonEncoderFn<Opt>(undefined, {strategy: 'mutate'}), createJsonDecoderFn<Opt>(undefined, {strategy: 'mutate'})],
+  [createJsonEncoderFn<Opt>(undefined, {strategy: 'compact'}), createJsonDecoderFn<Opt>(undefined, {strategy: 'compact'})]
+);
+const twoOpt = codecs<TwoOpt>(
+  [createJsonEncoderFn<TwoOpt>(undefined, {strategy: 'clone'}), createJsonDecoderFn<TwoOpt>(undefined, {strategy: 'clone'})],
+  [createJsonEncoderFn<TwoOpt>(undefined, {strategy: 'mutate'}), createJsonDecoderFn<TwoOpt>(undefined, {strategy: 'mutate'})],
+  [createJsonEncoderFn<TwoOpt>(undefined, {strategy: 'compact'}), createJsonDecoderFn<TwoOpt>(undefined, {strategy: 'compact'})]
+);
+const rest = codecs<Rest>(
+  [createJsonEncoderFn<Rest>(undefined, {strategy: 'clone'}), createJsonDecoderFn<Rest>(undefined, {strategy: 'clone'})],
+  [createJsonEncoderFn<Rest>(undefined, {strategy: 'mutate'}), createJsonDecoderFn<Rest>(undefined, {strategy: 'mutate'})],
+  [createJsonEncoderFn<Rest>(undefined, {strategy: 'compact'}), createJsonDecoderFn<Rest>(undefined, {strategy: 'compact'})]
+);
+const optRest = codecs<OptRest>(
+  [createJsonEncoderFn<OptRest>(undefined, {strategy: 'clone'}), createJsonDecoderFn<OptRest>(undefined, {strategy: 'clone'})],
+  [createJsonEncoderFn<OptRest>(undefined, {strategy: 'mutate'}), createJsonDecoderFn<OptRest>(undefined, {strategy: 'mutate'})],
+  [createJsonEncoderFn<OptRest>(undefined, {strategy: 'compact'}), createJsonDecoderFn<OptRest>(undefined, {strategy: 'compact'})]
+);
+const dateRest = codecs<DateRest>(
+  [createJsonEncoderFn<DateRest>(undefined, {strategy: 'clone'}), createJsonDecoderFn<DateRest>(undefined, {strategy: 'clone'})],
+  [
+    createJsonEncoderFn<DateRest>(undefined, {strategy: 'mutate'}),
+    createJsonDecoderFn<DateRest>(undefined, {strategy: 'mutate'}),
+  ],
+  [
+    createJsonEncoderFn<DateRest>(undefined, {strategy: 'compact'}),
+    createJsonDecoderFn<DateRest>(undefined, {strategy: 'compact'}),
+  ]
+);
+const bigRest = codecs<BigRest>(
+  [createJsonEncoderFn<BigRest>(undefined, {strategy: 'clone'}), createJsonDecoderFn<BigRest>(undefined, {strategy: 'clone'})],
+  [createJsonEncoderFn<BigRest>(undefined, {strategy: 'mutate'}), createJsonDecoderFn<BigRest>(undefined, {strategy: 'mutate'})],
+  [createJsonEncoderFn<BigRest>(undefined, {strategy: 'compact'}), createJsonDecoderFn<BigRest>(undefined, {strategy: 'compact'})]
+);
+const nestedRest = codecs<NestedRest>(
+  [
+    createJsonEncoderFn<NestedRest>(undefined, {strategy: 'clone'}),
+    createJsonDecoderFn<NestedRest>(undefined, {strategy: 'clone'}),
+  ],
+  [
+    createJsonEncoderFn<NestedRest>(undefined, {strategy: 'mutate'}),
+    createJsonDecoderFn<NestedRest>(undefined, {strategy: 'mutate'}),
+  ],
+  [
+    createJsonEncoderFn<NestedRest>(undefined, {strategy: 'compact'}),
+    createJsonDecoderFn<NestedRest>(undefined, {strategy: 'compact'}),
+  ]
+);
+const fixed = codecs<Fixed>(
+  [createJsonEncoderFn<Fixed>(undefined, {strategy: 'clone'}), createJsonDecoderFn<Fixed>(undefined, {strategy: 'clone'})],
+  [createJsonEncoderFn<Fixed>(undefined, {strategy: 'mutate'}), createJsonDecoderFn<Fixed>(undefined, {strategy: 'mutate'})],
+  [createJsonEncoderFn<Fixed>(undefined, {strategy: 'compact'}), createJsonDecoderFn<Fixed>(undefined, {strategy: 'compact'})]
+);
+
+const day = '2026-01-02T03:04:05.006Z';
+
+describe('tuple JSON is fixed length in every strategy', () => {
+  it('a fixed tuple is unchanged', () => {
+    expectWire(fixed, (): Fixed => [1, 'a'], '[1,"a"]');
+  });
+
+  it('a missing optional is its absent marker, decoded back as undefined', () => {
+    expectWire(opt, (): Opt => [1], '[1,0]', [1, undefined]);
+    expectWire(opt, (): Opt => [1, undefined], '[1,0]', [1, undefined]);
+    expectWire(opt, (): Opt => [1, 'a'], '[1,"a"]');
+    expectWire(twoOpt, (): TwoOpt => [1, undefined, true], '[1,0,true]');
+    expectWire(twoOpt, (): TwoOpt => [1], '[1,0,0]', [1, undefined, undefined]);
+  });
+
+  it('a rest is one array in the last slot, with 0, 1 and many items', () => {
+    expectWire(rest, (): Rest => [1], '[1,[]]');
+    expectWire(rest, (): Rest => [1, 'a'], '[1,["a"]]');
+    expectWire(rest, (): Rest => [1, 'a', 'b', 'c'], '[1,["a","b","c"]]');
+  });
+
+  it('an optional then a rest', () => {
+    expectWire(optRest, (): OptRest => [1], '[1,0,[]]', [1, undefined]);
+    expectWire(optRest, (): OptRest => [1, 'a', new Date(day)], `[1,"a",["${day}"]]`);
+    expectWire(optRest, (): OptRest => [1, undefined, new Date(day)], `[1,0,["${day}"]]`);
+  });
+
+  it('a rest whose element needs a transform', () => {
+    expectWire(dateRest, (): DateRest => ['a', new Date(day), new Date(day)], `["a",["${day}","${day}"]]`);
+    expectWire(bigRest, (): BigRest => ['a', 1n, 22n], '["a",["1","22"]]');
+  });
+
+  it('a rest whose element is itself an array', () => {
+    expectWire(nestedRest, (): NestedRest => ['a', ['x', 'y'], []], '["a",[["x","y"],[]]]');
+    expectWire(nestedRest, (): NestedRest => ['a'], '["a",[]]');
+  });
+
+  it('a long rest decodes without spreading it into one call', () => {
+    const many = Array.from({length: 200_000}, (_, i) => `s${i}`);
+    for (const {strategy, encode, decode} of rest) {
+      expect((decode(encode([1, ...many])) as Rest).length, strategy).toBe(many.length + 1);
+    }
+  });
+});
+
+describe('a rest before other items keeps its own slot', () => {
+  type Lead = [...string[], number];
+  type Middle = [number, ...Date[], boolean];
+  const lead = codecs<Lead>(
+    [createJsonEncoderFn<Lead>(undefined, {strategy: 'clone'}), createJsonDecoderFn<Lead>(undefined, {strategy: 'clone'})],
+    [createJsonEncoderFn<Lead>(undefined, {strategy: 'mutate'}), createJsonDecoderFn<Lead>(undefined, {strategy: 'mutate'})],
+    [createJsonEncoderFn<Lead>(undefined, {strategy: 'compact'}), createJsonDecoderFn<Lead>(undefined, {strategy: 'compact'})]
+  );
+  const middle = codecs<Middle>(
+    [createJsonEncoderFn<Middle>(undefined, {strategy: 'clone'}), createJsonDecoderFn<Middle>(undefined, {strategy: 'clone'})],
+    [createJsonEncoderFn<Middle>(undefined, {strategy: 'mutate'}), createJsonDecoderFn<Middle>(undefined, {strategy: 'mutate'})],
+    [createJsonEncoderFn<Middle>(undefined, {strategy: 'compact'}), createJsonDecoderFn<Middle>(undefined, {strategy: 'compact'})]
+  );
+
+  it('a leading rest', () => {
+    expectWire(lead, (): Lead => ['a', 'b', 1], '[["a","b"],1]');
+    expectWire(lead, (): Lead => [1], '[[],1]');
+  });
+
+  it('a middle rest', () => {
+    expectWire(middle, (): Middle => [1, new Date(day), true], `[1,["${day}"],true]`);
+    expectWire(middle, (): Middle => [1, false], '[1,[],false]');
+  });
+});
+
+describe('the absent marker is picked per slot from its type', () => {
+  type NumSlot = [string, number?];
+  type NumNull = [string, (number | null)?];
+  type AllThree = [string, (number | null | boolean)?];
+  type StrNull = [string, (string | null)?];
+  type NumOrStr = [number, (number | string)?];
+
+  it('number → null, number | null → false, number | string → null', () => {
+    const numEnc = createJsonEncoderFn<NumSlot>();
+    const numDec = createJsonDecoderFn<NumSlot>();
+    expect(numEnc(['a'])).toBe('["a",null]');
+    expect(numDec('["a",null]')).toStrictEqual(['a', undefined]);
+    expect(numDec('["a",0]')).toStrictEqual(['a', 0]);
+    const numNullEnc = createJsonEncoderFn<NumNull>();
+    const numNullDec = createJsonDecoderFn<NumNull>();
+    expect(numNullEnc(['a'])).toBe('["a",false]');
+    expect(numNullEnc(['a', null])).toBe('["a",null]');
+    expect(numNullDec('["a",null]')).toStrictEqual(['a', null]);
+    expect(numNullDec('["a",false]')).toStrictEqual(['a', undefined]);
+    expect(createJsonEncoderFn<NumOrStr>()([1])).toBe('[1,null]');
+  });
+
+  it('a slot that can hold all three uses null, so a present null reads back as missing', () => {
+    const encode = createJsonEncoderFn<AllThree>();
+    const decode = createJsonDecoderFn<AllThree>();
+    expect(encode(['a'])).toBe('["a",null]');
+    expect(encode(['a', null])).toBe('["a",null]');
+    expect(decode('["a",null]')).toStrictEqual(['a', undefined]);
+    expect(decode('["a",false]')).toStrictEqual(['a', false]);
+  });
+
+  it('a present null in a slot that cannot hold a number survives', () => {
+    const encode = createJsonEncoderFn<StrNull>();
+    const decode = createJsonDecoderFn<StrNull>();
+    expect(encode(['a', null])).toBe('["a",null]');
+    expect(encode(['a'])).toBe('["a",0]');
+    expect(decode(encode(['a', null]))).toStrictEqual(['a', null]);
+  });
+});
+
+describe('a tuple nested in other shapes', () => {
+  interface Holder {
+    pair: Opt;
+    tail: Rest;
+    list: Rest[];
+    byKey: Map<string, OptRest>;
+  }
+  const value = (): Holder => ({
+    pair: [1],
+    tail: [2, 'a'],
+    list: [[3], [4, 'b', 'c']],
+    byKey: new Map([['k', [5, undefined, new Date(day)] as OptRest]]),
+  });
+  const decoded: Holder = {
+    pair: [1, undefined],
+    tail: [2, 'a'],
+    list: [[3], [4, 'b', 'c']],
+    byKey: new Map([['k', [5, undefined, new Date(day)] as OptRest]]),
+  };
+  const keyed = `{"pair":[1,0],"tail":[2,["a"]],"list":[[3,[]],[4,["b","c"]]],"byKey":[["k",[5,0,["${day}"]]]]}`;
+
+  it('inside an object, an array and a Map value', () => {
+    const keyedCodecs = [
+      [createJsonEncoderFn<Holder>(undefined, {strategy: 'clone'}), createJsonDecoderFn<Holder>(undefined, {strategy: 'clone'})],
+      [
+        createJsonEncoderFn<Holder>(undefined, {strategy: 'mutate'}),
+        createJsonDecoderFn<Holder>(undefined, {strategy: 'mutate'}),
+      ],
+    ] as const;
+    for (const [encodeKeyed, decodeKeyed] of keyedCodecs) {
+      const json = encodeKeyed(value());
+      expect(json).toBe(keyed);
+      expect(decodeKeyed(json)).toStrictEqual(decoded);
+    }
+    const encode = createJsonEncoderFn<Holder>(undefined, {strategy: 'compact'});
+    const decode = createJsonDecoderFn<Holder>(undefined, {strategy: 'compact'});
+    const json = encode(value());
+    expect(json).toBe(`[[1,0],[2,["a"]],[[3,[]],[4,["b","c"]]],[["k",[5,0,["${day}"]]]]]`);
+    expect(decode(json)).toStrictEqual(decoded);
+  });
+
+  it('as a union member, inside the [index, value] envelope', () => {
+    type WithRest = Rest | string;
+    const encode = createJsonEncoderFn<WithRest>();
+    const decode = createJsonDecoderFn<WithRest>();
+    const json = encode([1, 'a', 'b']);
+    expect(JSON.parse(json)).toStrictEqual([expect.any(Number), [1, ['a', 'b']]]);
+    expect(decode(json)).toStrictEqual([1, 'a', 'b']);
+    expect(decode(encode('x'))).toBe('x');
+  });
+});
+
+describe('decoders convert only the exact wire form', () => {
+  const validate = createValidateFn<Rest>();
+  // A short or flat array may still be a valid value: the router refuses a params array of the wrong length.
+  const leftAlone = ['[1]', '[1,"a","b"]', '[1,"a"]'];
+  const refused = ['[1,["a"],"b"]', '[1,{"0":"a"}]', '{"0":1,"1":[]}', 'null'];
+
+  for (const text of [...leftAlone, ...refused]) {
+    it(`${text} is left as it is`, () => {
+      for (const {strategy, decode} of rest) {
+        const value = decode(text);
+        expect(value, strategy).toStrictEqual(JSON.parse(text));
+        if (refused.includes(text)) expect(validate(value), strategy).toBe(false);
+      }
+    });
+  }
+});

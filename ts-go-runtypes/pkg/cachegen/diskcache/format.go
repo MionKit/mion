@@ -42,7 +42,8 @@ import "encoding/json"
 // v24 trims a short clone tuple with a hoisted fn under unmoved ids: a v23 entry differs from a cold walk.
 // v25 checks a string format's mock `generator`: a v24 entry for a type that spelled one replays without that finding.
 // v26 restores a bigint only from its digit string: a v25 decoder still turns a JSON number into a bigint.
-const FormatVersion = 26
+// v27 writes every tuple at full length (absent marker, rest as one array): a v26 entry still writes the short form.
+const FormatVersion = 27
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string
