@@ -122,6 +122,15 @@ describe('per-route request limits', () => {
     expect(passed.body.restIds).toBe(100);
   });
 
+  it('a rest after a fixed param is one unbounded array: many rest items pass under the platform number', async () => {
+    mion.initRoutes({firstAndRest: mion.route((ctx, first: number, ...rest: number[]): number => first + rest.length)});
+    expect(getRouteExecutable('firstAndRest')!.paramsJsonMaxBytes).toBeUndefined();
+    expect(getRouteExecutionChain('/firstAndRest')!.maxBodySize).toBe(DEFAULT_MAX_BODY_SIZE);
+    const rest = Array.from({length: 1000}, (_, index) => index);
+    const passed = await dispatch('/firstAndRest', JSON.stringify({firstAndRest: [1, rest]}));
+    expect(passed.body.firstAndRest).toBe(1001);
+  });
+
   it("the route option wins over the derived number and over the platform adapter's number", () => {
     mion.initRoutes({
       overridden,
