@@ -29,6 +29,8 @@ export type AttackKind =
   | 'union'
   | 'array'
   | 'tuple'
+  // a tuple's rest: one array in its own slot
+  | 'tuple-rest'
   | 'object'
   | 'record'
   | 'map'
@@ -349,11 +351,13 @@ export const ATTACK_DICTIONARY: readonly AttackEntry[] = [
   e({id: 'tuple.empty', kind: 'tuple', class: 'envelope', expect: 'any', json: () => []}),
   e({
     id: 'tuple.rest-overflow',
-    kind: 'tuple',
+    kind: 'tuple-rest',
     class: 'memory',
     expect: 'any',
     json: (ctx) => [...arrayOf(ctx.node), ...new Array(LONG_ARRAY_LENGTH).fill(0)],
   }),
+  // decoders leave it alone; a lone value can still be a valid rest item, so only validation decides
+  e({id: 'tuple.rest-not-array', kind: 'tuple-rest', class: 'type-confusion', expect: 'any', json: () => 'not an array'}),
   e({id: 'tuple.object', kind: 'tuple', class: 'type-confusion', expect: 'reject', json: () => ({0: 'a', 1: 'b'})}),
 
   // ---- object / record / class -------------------------------------------

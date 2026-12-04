@@ -17,7 +17,7 @@
 // union / any / unknown (a sibling or catch-all could re-accept).
 
 import type {Decl, GeneratedType, IndexKeyKind, PropShape, TypeShape} from '../core/typeGen.ts';
-import {FORMAT_LEAVES} from '../core/typeGen.ts';
+import {FORMAT_LEAVES, tupleChildren} from '../core/typeGen.ts';
 import {deepCloneForRoundTrip} from '../../util/equalsHelpers.ts';
 
 function rnd(): number {
@@ -108,8 +108,14 @@ function valueOf(shape: TypeShape, ctx: ValueCtx): unknown {
       for (let i = 0, n = int(4); i < n; i++) out.push(valueOf(shape.elem, ctx));
       return out;
     }
-    case 'tuple':
-      return shape.elems.map((s) => valueOf(s, ctx));
+    case 'tuple': {
+      // the optional tail stops at a random item; rest items follow only a full fixed part
+      const optionalFrom = shape.optionalFrom ?? shape.elems.length;
+      const length = optionalFrom + int(shape.elems.length - optionalFrom + 1);
+      const out = shape.elems.slice(0, length).map((s) => valueOf(s, ctx));
+      if (shape.rest && length === shape.elems.length) for (let i = 0, n = int(4); i < n; i++) out.push(valueOf(shape.rest, ctx));
+      return out;
+    }
     case 'set': {
       const set = new Set<unknown>();
       for (let i = 0, n = int(3); i < n; i++) set.add(valueOf(shape.elem, ctx));
@@ -269,7 +275,7 @@ function floorValue(shape: TypeShape): unknown {
     case 'format':
       return FORMAT_LEAVES[shape.name].valid[0];
     case 'tuple':
-      return shape.elems.map(floorValue);
+      return shape.elems.slice(0, shape.optionalFrom).map(floorValue);
     case 'union':
       return floorValue(shape.members[0]);
     default:
@@ -332,7 +338,7 @@ function safe(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>): bo
     case 'map':
       return safe(shape.key, decls, seen) && safe(shape.value, decls, seen);
     case 'tuple':
-      return shape.elems.every((s) => safe(s, decls, seen));
+      return tupleChildren(shape).every((s) => safe(s, decls, seen));
     case 'union':
       return shape.members.every((s) => safe(s, decls, seen));
     case 'format':
@@ -420,7 +426,10 @@ function collectSites(
     case 'tuple':
       out.push({shape, set});
       if (Array.isArray(value))
-        shape.elems.forEach((s, i) => collectSites(s, value[i], (r) => ((value as unknown[])[i] = r), decls, out));
+        value.forEach((_v, i) => {
+          const item = i < shape.elems.length ? shape.elems[i] : shape.rest;
+          if (item) collectSites(item, value[i], (r) => ((value as unknown[])[i] = r), decls, out);
+        });
       return;
     default:
       // scalars, literal, date, regexp, map, set, record, intersection — the

@@ -28,6 +28,7 @@ const KINDS: AttackKind[] = [
   'union',
   'array',
   'tuple',
+  'tuple-rest',
   'object',
   'record',
   'map',

@@ -10,7 +10,9 @@ import {
   genType,
   renderDecl,
   renderGenerated,
+  renderType,
   describeType,
+  tupleChildren,
   countNodes,
   isRecursive,
   hasStructuralParams,
@@ -38,7 +40,7 @@ function eachShape(shape: TypeShape, visit: (s: TypeShape) => void): void {
       eachShape(shape.value, visit);
       return;
     case 'tuple':
-      return shape.elems.forEach((s) => eachShape(s, visit));
+      return tupleChildren(shape).forEach((s) => eachShape(s, visit));
     case 'union':
     case 'intersection':
       return shape.members.forEach((s) => eachShape(s, visit));
@@ -162,6 +164,32 @@ describe('typeGen — wild coverage', () => {
     for (const d of ['decl:interface', 'decl:class', 'decl:enum']) {
       expect(seen.has(d), `expected to generate ${d}`).toBe(true);
     }
+  });
+
+  it('data preset draws tuples with optional items and a rest, labelled and not', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 300; i++) {
+      const gen = withSeededRandom(mixSeed(0x7e, 'tuple', i), () => genType(DATA_GEN_OPTIONS));
+      eachShapeIn(gen, (s) => {
+        if (s.kind !== 'tuple') return;
+        const labelled = s.labels ? 'labelled' : 'plain';
+        if (s.optionalFrom !== undefined && s.optionalFrom < s.elems.length) seen.add(`optional:${labelled}`);
+        if (s.rest) seen.add(`rest:${labelled}`);
+        if (s.labels) expect(s.labels).toHaveLength(tupleChildren(s).length);
+      });
+    }
+    expect([...seen].sort()).toEqual(['optional:labelled', 'optional:plain', 'rest:labelled', 'rest:plain']);
+  });
+
+  it('renders optional items and a trailing rest in TS tuple syntax', () => {
+    const str: TypeShape = {kind: 'string'};
+    const num: TypeShape = {kind: 'number'};
+    expect(renderType({kind: 'tuple', elems: [str, num], optionalFrom: 1, rest: str})).toBe(
+      '[string, number?, ...Array<string>]'
+    );
+    expect(renderType({kind: 'tuple', elems: [str, num], optionalFrom: 1, rest: str, labels: ['k0', 'k1', 'k2']})).toBe(
+      '[k0: string, k1?: number, ...k2: Array<string>]'
+    );
   });
 
   it('data preset excludes non-serialisable kinds', () => {

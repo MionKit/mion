@@ -171,3 +171,31 @@ describe('splicing dictionary attacks into the tree', () => {
     expect(JSON.stringify(tree)).toBe(snapshot);
   });
 });
+
+describe('collectPositions: a tuple with an optional item and a rest', () => {
+  const tupleGen: GeneratedType = {
+    decls: [],
+    root: {kind: 'tuple', elems: [{kind: 'number'}, {kind: 'string'}], optionalFrom: 1, rest: {kind: 'boolean'}},
+  };
+  const positions = collectPositions(tupleGen, [1, 'a', [true, false]]);
+  const at = (path: string) => positions.find((p) => p.path.join('.') === path);
+
+  it('the rest slot is its own position, its items walked with the rest shape', () => {
+    expect(at('2')?.kind).toBe('tuple-rest');
+    expect(at('2.0')?.kind).toBe('boolean');
+    expect(at('2.1')?.kind).toBe('boolean');
+  });
+
+  it('an optional item is under a catch-all: its absent marker reads as missing', () => {
+    expect(at('0')?.underCatchAll).toBe(false);
+    expect(at('1')?.underCatchAll).toBe(true);
+  });
+
+  it('the rest attacks land inside the rest slot', () => {
+    const attacks = dictionaryAttacks([1, 'a', [true]], at('2')!, () => 0.5);
+    const notArray = attacks.find((attack) => attack.id === 'tuple.rest-not-array');
+    expect(JSON.parse(notArray!.text)).toEqual([1, 'a', 'not an array']);
+    const overflow = attacks.find((attack) => attack.id === 'tuple.rest-overflow');
+    expect((JSON.parse(overflow!.text) as unknown[][])[2].length).toBeGreaterThan(1000);
+  });
+});

@@ -100,11 +100,22 @@ function walk(
         });
       }
       return;
-    case 'tuple':
+    case 'tuple': {
       push(out, {...base, kind: 'tuple'});
-      if (Array.isArray(node))
-        shape.elems.forEach((elem, i) => i < node.length && walk(elem, node[i], [...path, i], catchAll, decls, out, seen));
+      if (!Array.isArray(node)) return;
+      // an optional slot reads its absent marker as missing, so a marker-valued attack there is legal
+      const optionalFrom = shape.optionalFrom ?? shape.elems.length;
+      shape.elems.forEach(
+        (elem, i) => i < node.length && walk(elem, node[i], [...path, i], catchAll || i >= optionalFrom, decls, out, seen)
+      );
+      const restSlot = shape.elems.length;
+      const rest = node[restSlot];
+      if (!shape.rest || !Array.isArray(rest)) return;
+      push(out, {path: [...path, restSlot], kind: 'tuple-rest', shapeKind: 'tuple-rest', underCatchAll: catchAll});
+      const restShape = shape.rest;
+      rest.forEach((item, i) => walk(restShape, item, [...path, restSlot, i], catchAll, decls, out, seen));
       return;
+    }
     case 'record':
       push(out, {...base, kind: 'record'});
       if (isRecord(node))

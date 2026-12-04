@@ -49,7 +49,9 @@ export type TypeShape =
   // `labels` names every slot (parallel to elems, all-or-nothing — the TS
   // grammar) and renders `[k0: A, k1: B]`; the schema side renders the
   // tsLabels dialect keyword. Generated only under `GenOptions.tupleLabels`.
-  | {kind: 'tuple'; elems: TypeShape[]; labels?: string[]}
+  // `optionalFrom`: elems from this index on are optional (`B?`); `rest`: a trailing `...C[]` whose label, when
+  // labelled, is `labels[elems.length]`. Both only under `GenOptions.tupleOptionalRest`.
+  | {kind: 'tuple'; elems: TypeShape[]; labels?: string[]; optionalFrom?: number; rest?: TypeShape}
   | {kind: 'object'; props: PropShape[]; index?: TypeShape; indexKey?: IndexKeyKind[]}
   | {kind: 'record'; value: TypeShape; structural?: ObjectStructural}
   | {kind: 'union'; members: TypeShape[]}
@@ -519,7 +521,7 @@ export function childShapes(shape: TypeShape): TypeShape[] {
     case 'map':
       return [shape.key, shape.value];
     case 'tuple':
-      return shape.elems;
+      return tupleChildren(shape);
     case 'union':
     case 'intersection':
       return shape.members;
@@ -637,6 +639,9 @@ export interface GenOptions {
    *  lane may generate them. The value lanes are unaffected (validation is
    *  positional). **/
   tupleLabels?: boolean;
+  /** Emit tuples with trailing optional items and a trailing rest (`[A, B?, ...C[]]`), each slot a fixed JSON
+   *  position. A rest is never drawn under `boundedSizes`: it has no maximum. **/
+  tupleOptionalRest?: boolean;
   /** Emit `declare class` decls and refs to them. Decoupled from
    *  `nonDataTypes` on purpose: a plain user class carrying only data
    *  properties IS data — validation matches it structurally, and the
@@ -658,6 +663,7 @@ export const WILD_GEN_OPTIONS: GenOptions = {
   weirdKeys: true,
   named: true,
   tupleLabels: true,
+  tupleOptionalRest: true,
   classes: true,
   heritage: true,
 };
@@ -674,6 +680,7 @@ export const DATA_GEN_OPTIONS: GenOptions = {
   weirdKeys: true,
   named: true,
   tupleLabels: true,
+  tupleOptionalRest: true,
   classes: true,
   heritage: true,
 };
@@ -690,6 +697,7 @@ export const NONDATA_GEN_OPTIONS: GenOptions = {
   weirdKeys: true,
   named: true,
   tupleLabels: true,
+  tupleOptionalRest: true,
   classes: true,
   heritage: true,
 };
@@ -1304,12 +1312,23 @@ function genTuple(ctx: Ctx, depth: number): TypeShape {
   const length = 1 + int(ctx.opts.maxBreadth);
   const elems: TypeShape[] = [];
   for (let i = 0; i < length; i++) elems.push(genShape(ctx, depth + 1));
+  const tuple: TypeShape & {kind: 'tuple'} = {kind: 'tuple', elems};
+  if (ctx.opts.tupleOptionalRest) {
+    // optional items trail the required ones (TS grammar); a rest trails them all
+    if (chance(0.3)) tuple.optionalFrom = int(length + 1);
+    if (!ctx.opts.boundedSizes && chance(0.25)) tuple.rest = genShape(ctx, depth + 1);
+  }
   // Labeled tuples label EVERY slot (TS grammar); labels are id data, so the
   // pipeline must keep same-shape labeled/unlabeled tuples distinct.
   if (ctx.opts.tupleLabels && chance(1 / 3)) {
-    return {kind: 'tuple', elems, labels: elems.map((_, i) => `k${i}`)};
+    tuple.labels = tupleChildren(tuple).map((_, i) => `k${i}`);
   }
-  return {kind: 'tuple', elems};
+  return tuple;
+}
+
+/** The tuple's item shapes, the rest's element last. **/
+export function tupleChildren(shape: TypeShape & {kind: 'tuple'}): TypeShape[] {
+  return shape.rest ? [...shape.elems, shape.rest] : shape.elems;
 }
 
 function genObject(ctx: Ctx, depth: number): TypeShape {
@@ -1477,8 +1496,15 @@ export function renderType(shape: TypeShape): string {
       return `TF.FormattedArray<${text}, ${collectionStructuralParams(shape.structural)}>`;
     }
     case 'tuple': {
-      if (!shape.labels) return `[${shape.elems.map(renderType).join(', ')}]`;
-      const slots = shape.elems.map((elem, i) => `${shape.labels?.[i]}: ${renderType(elem)}`);
+      const optionalFrom = shape.optionalFrom ?? shape.elems.length;
+      const slots = shape.elems.map((elem, i) => {
+        const mark = i >= optionalFrom ? '?' : '';
+        return shape.labels ? `${shape.labels[i]}${mark}: ${renderType(elem)}` : `${renderType(elem)}${mark}`;
+      });
+      if (shape.rest) {
+        const rest = `Array<${renderType(shape.rest)}>`;
+        slots.push(shape.labels ? `...${shape.labels[shape.elems.length]}: ${rest}` : `...${rest}`);
+      }
       return `[${slots.join(', ')}]`;
     }
     case 'record': {
@@ -1588,8 +1614,12 @@ export function describeShape(shape: TypeShape, depth = 0): string {
   switch (shape.kind) {
     case 'array':
       return `${describeShape(shape.elem, depth + 1)}[]`;
-    case 'tuple':
-      return `[${shape.labels ? 'lbl:' : ''}${shape.elems.map((s) => describeShape(s, depth + 1)).join(',')}]`;
+    case 'tuple': {
+      const optionalFrom = shape.optionalFrom ?? shape.elems.length;
+      const slots = shape.elems.map((s, i) => `${describeShape(s, depth + 1)}${i >= optionalFrom ? '?' : ''}`);
+      if (shape.rest) slots.push(`...${describeShape(shape.rest, depth + 1)}[]`);
+      return `[${shape.labels ? 'lbl:' : ''}${slots.join(',')}]`;
+    }
     case 'object':
       return `{${shape.props.length}${shape.index ? '+idx' : ''}}`;
     case 'record':
@@ -1635,7 +1665,7 @@ function collectRefs(shape: TypeShape, out: Set<string>): void {
       collectRefs(shape.value, out);
       return;
     case 'tuple':
-      shape.elems.forEach((s) => collectRefs(s, out));
+      tupleChildren(shape).forEach((s) => collectRefs(s, out));
       return;
     case 'union':
     case 'intersection':
@@ -1710,7 +1740,7 @@ export function countNodes(gen: GeneratedType): number {
         walk(shape.value);
         break;
       case 'tuple':
-        shape.elems.forEach(walk);
+        tupleChildren(shape).forEach(walk);
         break;
       case 'union':
       case 'intersection':
