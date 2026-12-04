@@ -46,7 +46,8 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
   let callIds: string[] = [];
 
   const addRowsRequest = (ids: string[]) => {
-    context.subRequestList[id] = {pointer: id.split('/'), id, isResolved: false, params: [ids]} as SubRequest<any>;
+    // full length, as the router requires of a tuple: `0` is the absent marker of the optional `mode`
+    context.subRequestList[id] = {pointer: id.split('/'), id, isResolved: false, params: [ids, 0]} as SubRequest<any>;
   };
 
   return {
