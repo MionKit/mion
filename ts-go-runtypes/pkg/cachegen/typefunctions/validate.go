@@ -732,6 +732,12 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 			ctx.EmitDiagnostic(diagnostics.CodeStaticDataUnionOverlap, staticPath(v))
 			return RTCode{Code: "", Type: CodeNS}
 		}
+		// Two primitive arms of one type (`a-${number}` | `b-${number}`) read v as that type: each checks in place.
+		for index, arm := range arms {
+			if arm != nil && staticPrimitiveArm(arm) && staticArmDataTestShared(arms, index, v, ctx) {
+				inline[index] = true
+			}
+		}
 	}
 	for index, child := range children {
 		resolved := ctx.ResolveRef(child)
@@ -822,7 +828,7 @@ func staticArmDataTestsDistinct(arms []*reflection.RunType, v string, ctx *EmitC
 			continue
 		}
 		test := staticArmDataTest(arm, v, ctx)
-		if test == "" {
+		if test == "" || staticPrimitiveArm(arm) {
 			continue
 		}
 		if seen[test] {
@@ -831,6 +837,27 @@ func staticArmDataTestsDistinct(arms []*reflection.RunType, v string, ctx *EmitC
 		seen[test] = true
 	}
 	return true
+}
+
+// staticPrimitiveArm reports a string, number, bigint or boolean arm, a pattern or format included: its check reads any
+// value of its primitive type, so no narrowing is needed past the shared `typeof` test.
+func staticPrimitiveArm(arm *reflection.RunType) bool {
+	switch arm.Kind {
+	case reflection.KindString, reflection.KindTemplateLiteral, reflection.KindNumber, reflection.KindBigInt, reflection.KindBoolean:
+		return true
+	}
+	return false
+}
+
+// staticArmDataTestShared reports another arm with the same data test as arms[index].
+func staticArmDataTestShared(arms []*reflection.RunType, index int, v string, ctx *EmitContext) bool {
+	test := staticArmDataTest(arms[index], v, ctx)
+	for other, arm := range arms {
+		if other != index && arm != nil && test != "" && staticArmDataTest(arm, v, ctx) == test {
+			return true
+		}
+	}
+	return false
 }
 
 // emitMapValidate handles `Map<K, V>` (KindClass + SubKindMap): it reaches through the serializer's KindParameter wrappers

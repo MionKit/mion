@@ -961,3 +961,17 @@ func TestStaticEmit_PatternIndexKeyPrintsString(t *testing.T) {
 		t.Errorf("want the key pattern still tested:\n%s", validator)
 	}
 }
+
+// TestStaticEmit_SameTypePrimitiveArms: two pattern arms over one primitive need no narrowing; each checks in place.
+func TestStaticEmit_SameTypePrimitiveArms(t *testing.T) {
+	diags, files := staticBuild(t, map[string]string{"patterns.ts": "import {createValidateFn} from '@mionjs/run-types';\n" +
+		"export const isT = createValidateFn<`${'a' | 'b'}-${number}`>();\n"})
+	if len(diags) != 0 {
+		t.Fatalf("want no diagnostics, got %+v", diags)
+	}
+	for _, path := range sortedPaths(files) {
+		if regexp.MustCompile(`__rt_Eq2V_\w+\(v\)`).MatchString(files[path]) {
+			t.Errorf("%s calls an arm's validator with the whole union:\n%s", path, files[path])
+		}
+	}
+}
