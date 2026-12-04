@@ -206,6 +206,8 @@ export interface Shape {
   files: Record<string, string>;
   /** Extra tsconfig compiler options, e.g. a non-strict project. */
   compilerOptions?: Record<string, unknown>;
+  /** `mion compile --emit-mode`, e.g. `static` for a native build. */
+  emitMode?: 'static';
 }
 
 export interface Built {
@@ -235,7 +237,8 @@ export function buildShape(shape: Shape): Built {
     JSON.stringify({extends: '../../../../tsconfig.json', compilerOptions, include: ['src']})
   );
   for (const [rel, source] of Object.entries(shape.files)) fs.writeFileSync(path.join(dir, 'src', rel), source);
-  const result = spawnSync(BIN, ['compile', '--cwd', dir, '--tsconfig', 'tsconfig.json', '--gen-dir', 'gen-mion'], {
+  const emitMode = shape.emitMode ? ['--emit-mode', shape.emitMode] : [];
+  const result = spawnSync(BIN, ['compile', '--cwd', dir, '--tsconfig', 'tsconfig.json', '--gen-dir', 'gen-mion', ...emitMode], {
     encoding: 'utf8',
   });
   if (result.status !== 0) {

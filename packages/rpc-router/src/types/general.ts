@@ -6,7 +6,7 @@
  * ######## */
 
 import {CoreRouterOptions, ParserOption} from '@mionjs/core';
-import {CallContext, SharedDataFactory} from './context.ts';
+import {AnyCallContext, NoSharedData, SharedDataFactory} from './context.ts';
 import {AnyHeadersMiddlewareDef, AnyMiddlewareDef, AnyRawMiddlewareDef, RouteDef} from './definitions.ts';
 // #######  Router Object #######
 
@@ -22,7 +22,7 @@ export interface Routes {
 // ####### Router Options #######
 
 /** Global Router Options */
-export interface RouterOptions<Req = any, SharedData extends Record<string, any> = any> extends CoreRouterOptions {
+export interface RouterOptions<Req = any, SharedData extends Record<string, any> = NoSharedData> extends CoreRouterOptions {
   /** basePath for all routes, i.e: api/v1. A path separator is added after it */
   basePath: string;
   /** suffix for all routes, i.e: .json. No path separator is added before it */
@@ -77,7 +77,7 @@ export interface HostRequestHandler {
 /** Options of `mionSecurity` */
 export interface MionSecurityOptions {
   /** Trusted to send state-changing requests and, with `cors`, to read answers; a lookup runs only when it matters */
-  origins?: readonly string[] | '*' | ((ctx: CallContext, origin: string) => boolean | Promise<boolean>);
+  origins?: readonly string[] | '*' | ((ctx: AnyCallContext, origin: string) => boolean | Promise<boolean>);
   /** Lets the trusted origins read answers; off by default */
   cors?: false | MionCorsSettings;
   /** Cross-site request forgery checks, each on by default; a body must always be JSON while csrf is on */

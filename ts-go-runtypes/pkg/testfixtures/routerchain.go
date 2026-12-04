@@ -6,7 +6,7 @@ const RouterChainDTS = `declare module '@mionjs/core' {
   export class RpcError<T extends string = string> extends Error { type: T }
 }
 declare module '@mionjs/router' {
-  export interface CallContext<SharedData extends Record<string, any> = any> { shared: SharedData; path: string }
+  export interface CallContext<SharedData extends Record<string, any> = object> { shared: SharedData; path: string }
   type Handler = (...args: any[]) => any;
   type IsPromiseArm<T> = T extends PromiseLike<any> ? true : false;
   type HandlerIsAsync<H extends Handler> = true extends IsPromiseArm<ReturnType<H>> ? true : false;
