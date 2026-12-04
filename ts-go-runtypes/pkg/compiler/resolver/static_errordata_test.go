@@ -212,7 +212,7 @@ func TestStaticEmit_ThrownErrorsSlot(t *testing.T) {
 }
 
 // TestStaticEmit_CatchAllOutsideTheSlot: the catch-all off a slot root, in a route or a decoder stops a static build.
-// No slot decoder: a parse target is never untyped, and the client parses `@thrownErrors` without one.
+// The slot is only sent: a decoder of it reads untyped data, so it needs the opt-in like any untyped type.
 func TestStaticEmit_CatchAllOutsideTheSlot(t *testing.T) {
 	for _, spelling := range []string{"{ok: string} | AnyRpcError", "{err: AnyRpcError}", "AnyRpcError[]", "Record<string, AnyRpcError[]>"} {
 		source := "import {createJsonEncoderFn} from '@mionjs/run-types';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
@@ -223,12 +223,14 @@ func TestStaticEmit_CatchAllOutsideTheSlot(t *testing.T) {
 			t.Errorf("%s: want static-data-untyped at .errorData at both calls, got %+v", spelling, diags)
 		}
 	}
-	source := "import {createJsonDecoderFn} from '@mionjs/run-types';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
-		"declare const sample: Record<string, AnyRpcError>;\n" +
-		"export const dec = createJsonDecoderFn<Record<string, AnyRpcError>>();\nexport const decV = createJsonDecoderFn(sample);\n"
-	diags, _ := staticBuild(t, map[string]string{"core.d.ts": staticCoreDTS, "errors.ts": source})
-	if got := untypedErrorDataCount(diags); got < 2 {
-		t.Errorf("slot decoder: want static-data-untyped at .errorData at both calls, got %+v", diags)
+	for _, reader := range []string{"createJsonDecoderFn", "createRestoreFromJsonFn"} {
+		source := "import {" + reader + "} from '@mionjs/run-types';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
+			"declare const sample: Record<string, AnyRpcError>;\n" +
+			"export const dec = " + reader + "<Record<string, AnyRpcError>>();\nexport const decV = " + reader + "(sample);\n"
+		diags, _ := staticBuild(t, map[string]string{"core.d.ts": staticCoreDTS, "errors.ts": source})
+		if got := untypedErrorDataCount(diags); got < 2 {
+			t.Errorf("slot %s: want static-data-untyped at .errorData at both calls, got %+v", reader, diags)
+		}
 	}
 	for _, slot := range []string{"(_ctx: unknown, id: string): AnyRpcError", "(_ctx: unknown, err: AnyRpcError): number"} {
 		source := "import {route} from '@mionjs/router';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
