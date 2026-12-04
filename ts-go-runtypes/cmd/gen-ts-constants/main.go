@@ -11,13 +11,17 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/codegen"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
 const vitePluginConstantsPath = "packages/devtools/src/core/go-generated/runtypes-constants.generated.ts"
 
 const batchKeyConstantsPath = "packages/core/src/go-generated/batchKey.generated.ts"
+
+const fetchMetadataConstantsPath = "packages/core/src/go-generated/fetchMetadata.generated.ts"
 
 // The header fields of both generated files.
 const (
@@ -27,7 +31,11 @@ const (
 )
 
 func main() {
-	for path, content := range map[string]string{vitePluginConstantsPath: buildVitePluginConstants(), batchKeyConstantsPath: buildBatchKeyConstants()} {
+	for path, content := range map[string]string{
+		vitePluginConstantsPath:    buildVitePluginConstants(),
+		batchKeyConstantsPath:      buildBatchKeyConstants(),
+		fetchMetadataConstantsPath: buildFetchMetadataConstants(),
+	} {
 		if err := os.WriteFile(filepath.Join(codegen.RepoRoot(), path), []byte(content), 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, "gen-ts-constants:", err)
 			os.Exit(1)
@@ -42,6 +50,19 @@ func buildBatchKeyConstants() string {
 		"export const BATCH_KEY_ROUTE_SEPARATOR = " + strconv.Quote(constants.BatchKeyRouteSeparator) + ";\n" +
 		"/** Prefixes, after a route id in that key, the index of each argument mapped into the route. */\n" +
 		"export const BATCH_KEY_MAPPED_ARG_MARK = " + strconv.Quote(constants.BatchKeyMappedArgMark) + ";\n"
+}
+
+// buildFetchMetadataConstants writes the absent marker of mionFetchMetadata's optional `mode: 'only' | 'all'`, which
+// the client sends before it has the middleware's row; the marker helper picks it like any compiled encoder.
+func buildFetchMetadataConstants() string {
+	mode := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{
+		{Kind: reflection.KindLiteral, Literal: "only"},
+		{Kind: reflection.KindLiteral, Literal: "all"},
+	}}
+	marker := typefunctions.AbsentMarker(mode, func(rt *reflection.RunType) *reflection.RunType { return rt })
+	return codegen.Header(tool, "pkg/cachegen/typefunctions/absent_marker.go", regen) + "\n" +
+		"/** The absent marker of `mionFetchMetadata`'s optional `mode` param, for a request sent before its row is known. */\n" +
+		"export const FETCH_METADATA_MODE_ABSENT = " + marker + ";\n"
 }
 
 // buildVitePluginConstants returns the full TS module body the Vite plugin
