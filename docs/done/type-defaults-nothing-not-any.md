@@ -67,3 +67,31 @@ this change touched, review its report against the code, and commit it as its ow
 - `pnpm test`, `pnpm run lint` green.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source
   file, each committed on its own.
+
+## Plan: defaults to "nothing" (approved 2026-12-04)
+
+- `CallContext<SharedData = {}>`: `{}` is what the runtime sets without a factory, reading `ctx.shared.x` is a
+  type error, and a bare-context handler still fits a router that has a factory (`{user}` is assignable to `{}`,
+  not to `never`). New `AnyCallContext = CallContext<any>` for code that takes any context.
+- `RouterOptions<Req = any, SharedData = {}>`. `MionSubRequest<S = unknown, E = AnyRpcError>`.
+- Handler constraints, the context builders and `MionSecurityOptions.origins` switch to `AnyCallContext`.
+- Sweep: the other `= any` defaults are catch-alls or always inferred (`inputFrom`'s `MappedInput`, run-types
+  class registry types, `RouteSubRequest`'s `RA`, handler / def / method types), left as is.
+- The Go test stub's `CallContext` mirrors the new default.
+- Type tests pin the defaults and the catch-all, including `(ctx: CallContext) => ctx.shared.x` failing.
+  A chain parity case proves a static build of a bare-context app with no factory lists no loose context and
+  raises no `static-*` diagnostic.
+- Docs: the call context page's shared data section. Breaking: `fix(router)!:`.
+
+## What shipped
+
+- The default is the exported `NoSharedData` (`object`): any non-object is refused too, and hovers name the meaning.
+- `RawMiddlewareHandler`'s `opts` default takes any shared data, like the other handler catch-alls.
+- `createCallContext` / `createContextFromChain` return `AnyCallContext`: they build the context of any router.
+- mion's own middlewares and internal helpers keep the bare `CallContext`: they never read `ctx.shared`, the bare
+  form accepts every context, and a static build lists no loose context for them.
+- The call context example types a handler written apart as `CallContext<SharedData>`.
+- Found while proving the static build: every static build of a mion app stopped on `static-data-untyped` at the
+  router's own `mion@thrownErrors` / `mion@platformError` return slots (a regression from PRs 636 and 637: a
+  route helper slot and a JSON reader both skipped the slot root exemption). The return slot of a route the
+  `@mionjs/router` package declares is now a slot root; user routes and user readers of the catch-all stay refused.
