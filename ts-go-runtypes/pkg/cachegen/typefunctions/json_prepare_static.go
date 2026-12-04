@@ -397,6 +397,10 @@ func staticDataTest(resolved *reflection.RunType, x string, instanceClasses []st
 	}
 	switch staticWireClass(resolved) {
 	case "string":
+		if decimal, ok := staticBigIntLiteral(resolved); ok {
+			// `1n | 2n` share a typeof: the literal tells them apart.
+			return x + " === " + decimal + "n"
+		}
 		if resolved.Kind == reflection.KindBigInt || resolved.Kind == reflection.KindLiteral {
 			return "typeof " + x + " === 'bigint'"
 		}

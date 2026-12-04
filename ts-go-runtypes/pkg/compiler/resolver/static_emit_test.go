@@ -817,3 +817,19 @@ func TestStaticEmit_ParseRefusalNamesItsPath(t *testing.T) {
 		t.Errorf("want static-data-union-overlap naming its path at both calls, got %+v", diags)
 	}
 }
+
+// TestStaticEmit_BigIntLiteralUnion: bigint literal members test their own value, so `1n | 2n` is no overlap.
+func TestStaticEmit_BigIntLiteralUnion(t *testing.T) {
+	diags, files := staticBuild(t, map[string]string{"bigs.ts": "import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';\n" +
+		"export type T = (1n | 2n)[];\nexport const encode = createJsonEncoderFn<T>();\nexport const decode = createJsonDecoderFn<T>();\n"})
+	if len(diags) != 0 {
+		t.Fatalf("want no diagnostics, got %+v", diags)
+	}
+	found := false
+	for _, path := range sortedPaths(files) {
+		found = found || strings.Contains(files[path], "=== 2n")
+	}
+	if !found {
+		t.Fatalf("want the member test to read 2n:\n%v", files)
+	}
+}
