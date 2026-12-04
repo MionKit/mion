@@ -862,11 +862,6 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'static',
     slots: ['path'],
   },
-  'static-data-no-wire': {
-    headline: 'This type has no JSON form: type the call with data only, or drop the JSON call, for a static build.',
-    level: 'error',
-    family: 'static',
-  },
   'static-data-tuple-layout': {
     headline: '`{path}` is a tuple with an optional or rest slot: use fixed slots or an object type for a static build.',
     level: 'error',
@@ -887,23 +882,10 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'static',
     slots: ['path'],
   },
-  'static-json-prepare-class-serializer': {
-    headline:
-      'This class serializer has a custom `serialize`, or a handler the build cannot read: keep only an inline `deserialize` for a static build.',
+  'static-json-unsupported': {
+    headline: 'A static build does not write JSON encode / decode functions yet: drop this JSON call for a static build.',
     level: 'error',
     family: 'static',
-  },
-  'static-json-prepare-strategy': {
-    headline: 'The `{strategy}` JSON encoder changes this value in a way a static build cannot type: use the `clone` strategy.',
-    level: 'error',
-    family: 'static',
-    slots: ['strategy'],
-  },
-  'static-json-restore-strategy': {
-    headline: 'The `{strategy}` JSON decoder changes this value in a way a static build cannot type: use the `clone` strategy.',
-    level: 'error',
-    family: 'static',
-    slots: ['strategy'],
   },
   'static-marker-circular-guard': {
     headline: '`rejectCircularRefs` walks the value without its type: drop the option for a static build.',

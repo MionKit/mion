@@ -34,7 +34,7 @@ func TestRenderGrouped_StaticModule(t *testing.T) {
 	graph.Add(&Entry{Key: "swxg_a", Static: true, Deps: []string{"Eq2V_b", "Eq2V_unused"},
 		ArgsText: "export function __rt_swxg_a(v: T_a, pth: RTValidationErrorPathSegment[] = [], er: RTValidationError[] = []): " +
 			"RTValidationError[]{if (v instanceof RpcError) return er; if (!__rt_Eq2V_b(v.b)) er.push({expected: 'string', path: ['b']}); return er}\n",
-		StaticTypeRefs: []string{"W_a", "T_a", "TP_a"}})
+		StaticTypeRefs: []string{"T_a", "TP_a"}})
 	out, err := RenderGrouped(graph, nil, true)
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +45,6 @@ func TestRenderGrouped_StaticModule(t *testing.T) {
 		"import {RpcError} from '@mionjs/core';",
 		"import {__rt_Eq2V_b} from 'rtmod:/Eq2V_b.js';",
 		"import type {TP_a, T_a} from 'rtmod:/t/a.js';",
-		"import type {W_a} from 'rtmod:/w/a.js';",
 		"export function __rt_swxg_a(",
 	} {
 		if !strings.Contains(module, want) {

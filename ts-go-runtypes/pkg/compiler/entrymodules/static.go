@@ -74,7 +74,7 @@ func renderStaticModule(graph Graph, entry *Entry, order levels, groupOf map[str
 	return out.String(), nil
 }
 
-// StaticTypeImportLines imports each name type-only: `T_` / `TP_` from `t/<id>`, `W_` / `WP_` from `w/<id>`.
+// StaticTypeImportLines imports each name type-only: `T_` / `TP_` from `t/<id>`.
 func StaticTypeImportLines(names []string) string {
 	byModule := map[string][]string{}
 	for _, name := range names {
@@ -101,11 +101,6 @@ func StaticTypeImportLines(names []string) string {
 
 // StaticTypeModuleKey is the module key a static type name lives in, empty for any other name.
 func StaticTypeModuleKey(name string) string {
-	for _, prefix := range []string{constants.WireParseRefPrefix, constants.WireRefPrefix} {
-		if id, ok := strings.CutPrefix(name, prefix); ok && id != "" {
-			return WireDeclKey(id)
-		}
-	}
 	for _, prefix := range []string{constants.TypeParamsRefPrefix, constants.TypeRefPrefix} {
 		if id, ok := strings.CutPrefix(name, prefix); ok && id != "" {
 			return TypeDeclKey(id)

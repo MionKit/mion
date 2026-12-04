@@ -18,8 +18,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/textpos"
 )
 
-// staticTypeRefRE finds the type names static text spells: `T_`, `TP_`, `W_`, `WP_` plus a type id, standing alone.
-var staticTypeRefRE = regexp.MustCompile(`(?:^|[^A-Za-z0-9_$])((?:TP|T|WP|W)_[A-Za-z0-9]+)`)
+// staticTypeRefRE finds the type names static text spells: `T_` or `TP_` plus a type id, standing alone.
+var staticTypeRefRE = regexp.MustCompile(`(?:^|[^A-Za-z0-9_$])((?:TP|T)_[A-Za-z0-9]+)`)
 
 // staticTypeRefs lists the type names text spells, sorted and deduped.
 func staticTypeRefs(text string) []string {
@@ -59,10 +59,9 @@ func (sess *Session) staticTypeText() func(*reflection.RunType) string {
 	}
 }
 
-// addStaticTypeModules (emitMode static) gives every static module the type and wire modules its text names.
+// addStaticTypeModules (emitMode static) gives every static module the type modules its text names.
 func addStaticTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, opts typefunctions.RenderOpts) []string {
 	var typeIDs []string
-	wireSeeds := map[string]bool{}
 	for _, entry := range graph {
 		if !entry.Static {
 			continue
@@ -72,15 +71,11 @@ func addStaticTypeModules(graph entrymodules.Graph, resolve func(id string) *ref
 			key := entrymodules.StaticTypeModuleKey(name)
 			if typeID, ok := cutDir(key, constants.TypeModuleDir); ok {
 				typeIDs = append(typeIDs, typeID)
-			} else if typeID, ok := cutDir(key, constants.WireModuleDir); ok {
-				wireSeeds[typeID] = true
 			}
 		}
 	}
 	sort.Strings(typeIDs)
-	unprintable := ensureTypeModules(graph, resolve, &staticTypeOpts{mionClass: opts.MionClass, paramsRoots: opts.ParamsRoots}, slices.Compact(typeIDs))
-	addWireModulesFrom(graph, opts, wireSeeds)
-	return unprintable
+	return ensureTypeModules(graph, resolve, &staticTypeOpts{mionClass: opts.MionClass, paramsRoots: opts.ParamsRoots}, slices.Compact(typeIDs))
 }
 
 func cutDir(key, dir string) (string, bool) {
@@ -99,7 +94,7 @@ func (sess *Session) staticDataDiagnostics(sites []protocol.Site, rtOpts typefun
 			continue
 		}
 		rootParams := rootParamsSite(site)
-		noSlotRoot := (routeHelperSite(site) || readsJson(site)) && !sess.mionSlotRouteSite(site)
+		noSlotRoot := routeHelperSite(site) && !sess.mionSlotRouteSite(site)
 		memoKey := site.ID + strconv.FormatBool(rootParams) + strconv.FormatBool(noSlotRoot)
 		findings, known := findingsByID[memoKey]
 		if !known {

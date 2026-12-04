@@ -5,7 +5,7 @@
 // module under the strictest consumer tsconfig. TE1 and TE2 run per type.
 //
 // The JSON wire modules (`w/<id>.ts`, `W_<id>` exact and `WP_<id>` parse form) answer to WT1-WT8, see the oracles
-// below. A third, emitMode 'static', build of each round answers to SE1-SE9 (typedEmitStatic.ts). Of four rounds, two
+// below. A third, emitMode 'static', build of each round answers to SE rules (typedEmitStatic.ts). Of four rounds, two
 // draw a data type with a mixed union root and the no-parse-form mark, one the wild space with the mixed union flavour,
 // and one a plain marked data type with no class, which a static build mostly holds, so its value rules run early.
 // `iterations` counts the wild rounds, the others come on top.
@@ -18,7 +18,6 @@ import {runFuzzLoop} from '../core/runLoop.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
 import {
   anyShape,
-  writesUntyped,
   genType,
   isRecursive,
   DATA_GEN_OPTIONS,
@@ -93,6 +92,7 @@ function emptyWireCounts() {
     p4Tuples: 0,
     p5Tuples: 0,
     /** Marked rounds per reason, each checked by WT8. **/
+    untyped: 0,
     overlap: 0,
   };
 }
@@ -168,17 +168,12 @@ export function reprintViolation(first: Record<string, string>, second: Record<s
   return null;
 }
 
-/** WT7's rule: no `any` at all, `unknown` in `W_` and `WP_` only where the source wrote an untyped member. **/
+/** WT7's rule: no `any` at all, no `unknown` in `WP_`, `unknown` in `W_` only where the source wrote it. **/
 export function untypedViolation(module: Pick<WireModule, 'W' | 'WP'>, sourceUntyped: boolean): string | null {
-  for (const [name, text] of [
-    ['W_', module.W],
-    ['WP_', module.WP],
-  ] as const) {
-    if (text === null) continue;
-    const words = typedKeywords(`type X = ${text};`);
-    if (words.includes('any')) return `${name} says any: ${text}`;
-    if (words.includes('unknown') && !sourceUntyped) return `${name} says unknown, the source wrote no untyped member: ${text}`;
-  }
+  const exact = typedKeywords(`type X = ${module.W};`);
+  if (exact.includes('any')) return `W_ says any: ${module.W}`;
+  if (exact.includes('unknown') && !sourceUntyped) return `W_ says unknown, the source wrote no any or unknown: ${module.W}`;
+  if (module.WP !== null && typedKeywords(`type X = ${module.WP};`).length) return `WP_ is not fully typed: ${module.WP}`;
   return null;
 }
 
@@ -347,7 +342,7 @@ async function checkWire(
   counts: WireCounts
 ): Promise<void> {
   const wireTexts = Object.fromEntries(Object.entries(typedModules).filter(([name]) => name.startsWith(WIRE_DIR)));
-  const sourceUntyped = writesUntyped(generated);
+  const sourceUntyped = anyShape(generated, (shape) => shape.kind === 'any' || shape.kind === 'unknown');
   const wire: Record<string, WireModule> = {};
   for (const [name, text] of Object.entries(wireTexts)) {
     const id = name.slice(WIRE_DIR.length);

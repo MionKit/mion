@@ -10,6 +10,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/apimeta"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
@@ -171,6 +172,37 @@ func (sess *Session) staticSiteRows(sites []protocol.Site) []staticSiteRow {
 	return rows
 }
 
+// staticRouteFamilies drops a route slot's JSON families, a static build writes no JSON encode / decode yet;
+// false drops a slot that asks for nothing else.
+func staticRouteFamilies(site protocol.Site) (protocol.Site, bool) {
+	if site.Call == nil || site.FnId == "" || (site.Call.CalleeModule != apimeta.RouterModule && site.Call.CalleeModule != mionCoreModule) {
+		return site, true
+	}
+	var fnIds []string
+	for _, fnId := range siteFnIds(site) {
+		if !typefunctions.StaticJsonFamily(siteFamilyTag(site, fnId)) {
+			fnIds = append(fnIds, fnId)
+		}
+	}
+	if len(fnIds) == len(siteFnIds(site)) {
+		return site, true
+	}
+	if len(fnIds) == 0 {
+		return site, false
+	}
+	var demand []protocol.SiteDemand
+	for _, fnDemand := range site.Demand {
+		if !typefunctions.StaticJsonFamily(fnDemand.FamilyTag) {
+			demand = append(demand, fnDemand)
+		}
+	}
+	site.Demand, site.FnId, site.FnIds = demand, fnIds[0], nil
+	if len(fnIds) > 1 {
+		site.FnIds = fnIds
+	}
+	return site, true
+}
+
 // routeHelperSite is any slot of a mion route helper: a route's own fast path.
 func routeHelperSite(site protocol.Site) bool {
 	return site.Call != nil && site.Call.CalleeModule == apimeta.RouterModule
@@ -183,16 +215,6 @@ func (sess *Session) mionSlotRouteSite(site protocol.Site) bool {
 	}
 	owner, _ := marker.PackageOfFile(sess.absPath(site.File), sess.Program.FS)
 	return owner == apimeta.RouterModule
-}
-
-// readsJson reports a site building a JSON decoder or restore function, which reads a parse target.
-func readsJson(site protocol.Site) bool {
-	for _, fnId := range siteFnIds(site) {
-		if name := staticFamilyName(site, fnId); name == "jsonDecoder" || strings.HasPrefix(name, "restoreFromJson") {
-			return true
-		}
-	}
-	return false
 }
 
 // rootParamsSite is the params slot of a mion route helper, a tuple the build makes from the handler signature.

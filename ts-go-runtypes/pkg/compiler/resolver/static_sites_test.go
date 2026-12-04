@@ -103,7 +103,7 @@ func TestStaticRewrite_FactoryCallBothShapes(t *testing.T) {
 
 const staticRouterDTS = `declare module '@mionjs/router' {
   import type {InjectTypeFnArgs, InjectRunTypeId} from '@mionjs/run-types';
-  export function route<P extends unknown[], R>(handler: (ctx: unknown, ...params: P) => R, opts?: object, paramsFns?: InjectTypeFnArgs<P, 'validate', 'jsonDecoder'>, returnFns?: InjectTypeFnArgs<R, 'jsonEncoder'>, paramsId?: InjectRunTypeId<P>): R;
+  export function route<P extends unknown[], R>(handler: (ctx: unknown, ...params: P) => R, opts?: object, paramsFns?: InjectTypeFnArgs<P, 'validate', 'jsonDecoder'>, returnFns?: InjectTypeFnArgs<R, 'validate', 'jsonEncoder'>, paramsId?: InjectRunTypeId<P>): R;
 }
 `
 
@@ -139,11 +139,12 @@ func TestStaticRewrite_RouteSlots(t *testing.T) {
 			}
 		}
 	}
-	if len(slots["paramsFns"]) != 2 || slots["paramsFns"]["validate"] == "" || slots["paramsFns"]["jsonDecoder"] == "" {
-		t.Errorf("paramsFns row = %v, want validate + jsonDecoder", slots["paramsFns"])
+	// A static build writes no JSON encode / decode yet: a route slot keeps only its other families.
+	if len(slots["paramsFns"]) != 1 || slots["paramsFns"]["validate"] == "" {
+		t.Errorf("paramsFns row = %v, want validate only", slots["paramsFns"])
 	}
-	if slots["returnFns"]["jsonEncoder"] == "" {
-		t.Errorf("returnFns row = %v, want jsonEncoder", slots["returnFns"])
+	if len(slots["returnFns"]) != 1 || slots["returnFns"]["validate"] == "" {
+		t.Errorf("returnFns row = %v, want validate only", slots["returnFns"])
 	}
 	code := staticTransform(t, session, "routes.ts")
 	if !regexp.MustCompile(`id\.length, undefined, undefined, undefined, '[A-Za-z0-9_-]+'\);`).MatchString(code) {
@@ -211,6 +212,69 @@ func TestStaticDataFindings_Rules(t *testing.T) {
 			}
 			if len(got) != 1 || got[0].Code != tc.wantCode || got[0].Args[0] != tc.wantPath {
 				t.Fatalf("want %s at %s, got %+v", tc.wantCode, tc.wantPath, got)
+			}
+		})
+	}
+}
+
+// staticFullRouterDTS declares a route helper with every family the real router's slots ask for.
+const staticFullRouterDTS = `declare module '@mionjs/router' {
+  import type {InjectTypeFnArgs} from '@mionjs/run-types';
+  export function route<P extends unknown[], R>(handler: (ctx: unknown, ...params: P) => R, opts?: object,
+    paramsFns?: InjectTypeFnArgs<P, 'validate', 'validationErrors', 'formatTransform', 'jsonEncoder', 'jsonDecoder'>,
+    returnFns?: InjectTypeFnArgs<R, 'validate', 'validationErrors', 'jsonEncoder', 'jsonDecoder'>): R;
+  export function jsonRoute<P extends unknown[], R>(handler: (ctx: unknown, ...params: P) => R, opts?: object,
+    returnFns?: InjectTypeFnArgs<R, 'jsonEncoder', 'jsonDecoder'>): R;
+}
+`
+
+// TestStaticRouteSlots_SkipJsonFamilies: a route slot in a static build writes its validate, validationErrors and
+// formatTransform functions and no JSON encode / decode, with no error; a slot asking only for JSON gets no row.
+// Both type spellings: the handler's inferred types and explicit type arguments.
+func TestStaticRouteSlots_SkipJsonFamilies(t *testing.T) {
+	for shape, call := range map[string]string{
+		"inferred": "route((_ctx: unknown, at: Date): {ok: Date} => ({ok: at}))",
+		"explicit": "route<[at: Date], {ok: Date}>((_ctx: unknown, at: Date) => ({ok: at}))",
+	} {
+		t.Run(shape, func(t *testing.T) {
+			genDir := t.TempDir()
+			source := "import {route, jsonRoute} from '@mionjs/router';\nexport const r = " + call + ";\n" +
+				"export const j = jsonRoute((_ctx: unknown): number => 1);\n"
+			session := setupStatic(t, map[string]string{"router.d.ts": staticFullRouterDTS, "routes.ts": source}, genDir)
+			gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate})
+			if gen.Error != "" || len(gen.Diagnostics) != 0 {
+				t.Fatalf("generate: %s %+v", gen.Error, gen.Diagnostics)
+			}
+			raw, err := os.ReadFile(filepath.Join(genDir, "static-sites.json"))
+			if err != nil {
+				t.Fatalf("static-sites.json: %v", err)
+			}
+			var rows []struct {
+				Slot string
+				Fns  map[string]string
+			}
+			if err := json.Unmarshal(raw, &rows); err != nil {
+				t.Fatalf("static-sites.json: %v", err)
+			}
+			want := map[string][]string{
+				"paramsFns": {"formatTransform", "validate", "validationErrors"},
+				"returnFns": {"validate", "validationErrors"},
+			}
+			if len(rows) != len(want) {
+				t.Fatalf("want a params and a return row for the route and none for jsonRoute, got %s", raw)
+			}
+			for _, row := range rows {
+				var families []string
+				for family, key := range row.Fns {
+					families = append(families, family)
+					if _, err := os.Stat(filepath.Join(genDir, "types", key+".ts")); err != nil {
+						t.Errorf("%s %s: no module %s", row.Slot, family, key)
+					}
+				}
+				sort.Strings(families)
+				if strings.Join(families, ",") != strings.Join(want[row.Slot], ",") {
+					t.Errorf("%s row families = %v, want %v", row.Slot, families, want[row.Slot])
+				}
 			}
 		})
 	}

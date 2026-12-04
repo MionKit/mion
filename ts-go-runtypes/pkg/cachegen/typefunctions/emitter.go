@@ -218,20 +218,6 @@ func (ctx *EmitContext) StaticTypeText(node *reflection.RunType) string {
 	return ctx.walker.TypeText(node)
 }
 
-// StaticWireText spells node's wire type in form, by its module's name when it has one; false when it has none.
-func (ctx *EmitContext) StaticWireText(node *reflection.RunType, form WireForm) (string, bool) {
-	printer := ctx.walker.wirePrinter
-	node = ctx.ResolveRef(node)
-	if printer == nil || node == nil {
-		return "", false
-	}
-	if node.ID != "" && printer.worthy(node) {
-		return wireRef(node.ID, form), true
-	}
-	text, _, _, ok := printer.Text(node, form)
-	return text, ok
-}
-
 // SetChildAccessor records the value-accessor the next pushStack uses as the child's Vλl, for collection
 // emitters pointing a child frame at a subscript or property expression instead of the parent's own Vλl.
 // The accessor stays attached to the parent frame, so the parent can call it again for its next child.

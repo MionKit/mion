@@ -115,6 +115,9 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		return nil
 	}
 	entryKey := operations.FnHashFor(op, nil, composite.Strategy, rejectCircular) + "_" + runType.ID
+	if opts.EmitMode.EmitsStatic() {
+		return refusedStaticComposite(runType, tag, entryKey, opts)
+	}
 	// Armed encoder over a cycle-capable type: the baked skeleton makes the body prepend the inline guard (nil for an
 	// acyclic type, which then behaves like the plain composite under a distinct key).
 	// Decoders never arm: jsonDecoder is not CircularGuarded, so rejectCircular is normalised to false upstream.
@@ -143,9 +146,6 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	// tuple (key, typeName, code hole, isNoop=true) ships no factory and the runtime substitutes the native-JSON fn.
 	// A wrapRoot encoder keeps its full body (the `[v]` envelope is real work), so does a guarded one, and an overridden
 	// type returned its redirect above. Not disk-cached: trivial to re-derive.
-	if opts.EmitMode.EmitsStatic() {
-		return collectStaticCompositeEntry(runType, tag, entryKey, composite, deps, isLive, wrapRoot, guarded, opts)
-	}
 	if len(deps) == 0 && !wrapRoot && !guarded {
 		args := holeifyArgs([]string{
 			quoteJS(entryKey),

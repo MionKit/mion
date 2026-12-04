@@ -107,13 +107,12 @@ function checkShape(wireCase: WireCase, shape: CallShape): void {
   expect(errorsIn(tsc, `checks/${wireCase.name}.${shape}.ts`)).toEqual([]);
   // 3. Each document decodes back to its sample, clone and mutate.
   expect(result.roundTrip.every(Boolean), JSON.stringify(result)).toBe(true);
-  // 5. No any anywhere, no unknown in a check file, unknown in W_ and WP_ only where the source wrote an untyped member.
+  // 5. No any anywhere, no unknown in WP_ or a check file, unknown in W_ only where the source wrote it.
   expect(typedKeywords(checks[`${wireCase.name}.${shape}`])).toEqual([]);
-  for (const text of [module!.W, module!.WP ?? '']) {
-    const words = typedKeywords(`type X = ${text};`);
-    expect(words.filter((word) => word === 'any')).toEqual([]);
-    if (!wireCase.untyped) expect(words).toEqual([]);
-  }
+  if (module!.WP !== null) expect(typedKeywords(`type X = ${module!.WP};`)).toEqual([]);
+  const exact = typedKeywords(`type X = ${module!.W};`);
+  expect(exact.filter((word) => word === 'any')).toEqual([]);
+  if (!wireCase.untyped) expect(exact).toEqual([]);
 }
 
 register('wire types: emitMode ts writes W_ / WP_ per JSON type', () => {

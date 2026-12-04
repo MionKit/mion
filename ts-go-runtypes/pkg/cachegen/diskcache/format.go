@@ -42,7 +42,8 @@ import "encoding/json"
 // v24 trims a short clone tuple with a hoisted fn under unmoved ids: a v23 entry differs from a cold walk.
 // v25 checks a string format's mock `generator`: a v24 entry for a type that spelled one replays without that finding.
 // v26 reads an untyped member in the static parse target and casts a brand: a v25 static restore entry differs from a cold walk.
-const FormatVersion = 26
+// v27 refuses every static JSON family: a v26 static entry replays a JSON function or a code nothing registers.
+const FormatVersion = 27
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string

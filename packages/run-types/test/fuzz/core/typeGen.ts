@@ -54,7 +54,7 @@ export type TypeShape =
   | {kind: 'object'; props: PropShape[]; index?: TypeShape; indexKey?: IndexKeyKind[]}
   | {kind: 'record'; value: TypeShape; structural?: ObjectStructural}
   // Set by `mixedUnions`: `noParseForm` when no JSON parse form; `staticOverlap` when only static can't split its objects.
-  | {kind: 'union'; members: TypeShape[]; noParseForm?: 'overlap'; staticOverlap?: true}
+  | {kind: 'union'; members: TypeShape[]; noParseForm?: NoParseForm; staticOverlap?: true}
   | {kind: 'intersection'; members: TypeShape[]}
   // A Set takes the ARRAY structural bag (it is an array on the wire), a Map
   // the two count keys of it; both generated only under `structuralFormats`.
@@ -512,21 +512,6 @@ const NOT_DATA_KINDS: ReadonlySet<string> = new Set(['function', 'promise', 'sym
 const keepsIndex = (shape: {index?: TypeShape; indexKey?: IndexKeyKind[]}): boolean =>
   !!shape.index && !NOT_DATA_KINDS.has(shape.index.kind) && !shape.indexKey?.every((key) => key === 'symbol');
 
-/** The type holds a member the wire reads untyped: `any`, `unknown`, or an object with no data member (`{}`). **/
-export function writesUntyped(gen: GeneratedType): boolean {
-  const noData = (props: PropShape[]) => props.every((prop) => NOT_DATA_KINDS.has(prop.shape.kind));
-  const decls = new Map(gen.decls.map((decl) => [decl.name, decl]));
-  return anyShape(gen, (shape) => {
-    if (shape.kind === 'any' || shape.kind === 'unknown') return true;
-    if (shape.kind === 'object') return noData(shape.props) && !keepsIndex(shape);
-    // A declaration counts where a position reaches it; a call signature makes it a function, not `{}`.
-    const decl = shape.kind === 'ref' ? decls.get(shape.name) : undefined;
-    return (
-      (decl?.kind === 'interface' || decl?.kind === 'class') && !('calls' in decl && decl.calls?.length) && noData(decl.props)
-    );
-  });
-}
-
 /** Every reason a static build refuses a data type (the marked preset), walked from the root, in the order a mark
  *  picks them: a user class first, since a class beside another object is also an overlap. Empty when the static build
  *  holds the type. A union holding `any` / `unknown` is that word to TypeScript, so its other members never count. **/
@@ -693,9 +678,12 @@ export interface EnumMember {
 export interface GeneratedType {
   decls: Decl[];
   root: TypeShape;
-  /** Set under `GenOptions.markNoParseForm` when two object shapes in one union payload leave no parse form (`WP_<id>`). **/
-  noParseForm?: 'overlap';
+  /** Set under `GenOptions.markNoParseForm` when the type has no parse form (`WP_<id>`). **/
+  noParseForm?: NoParseForm;
 }
+
+/** Why a type has no JSON parse form: a written `unknown`, or two object shapes in one union payload. **/
+export type NoParseForm = 'untyped' | 'overlap';
 
 export interface GenOptions {
   maxDepth: number;
@@ -1599,8 +1587,7 @@ function genMixedUnion(ctx: Ctx, mixedCase?: number): TypeShape {
   const objectShapes = groups + (chosen.some((member) => member.group === 'merged') ? 1 : 0);
   const union: TypeShape = {kind: 'union', members: chosen.map((member) => member.shape)};
   if (!ctx.opts.markNoParseForm) return union;
-  // `unknown` swallows the union, which the parse form reads as `unknown`
-  if (chosen.some((member) => member.group === 'unknown')) return union;
+  if (chosen.some((member) => member.group === 'unknown')) return {...union, noParseForm: 'untyped'};
   if (objectShapes < 2) return union;
   // A union of plain JSON members is read back as written, so only a wrapped one has no parse form.
   return chosen.every((member) => RAW_MIXED_KEYS.has(member.key))

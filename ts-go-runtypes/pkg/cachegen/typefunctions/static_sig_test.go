@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
@@ -51,32 +52,45 @@ func TestStaticSignature_EveryFamilyHasARow(t *testing.T) {
 // staticRefusalCodes are the codes of the static build's refusal tables, types and features.
 var staticRefusalCodes = []string{
 	diagnostics.CodeStaticDataUntyped, diagnostics.CodeStaticDataTupleLayout, diagnostics.CodeStaticDataUnionOverlap,
-	diagnostics.CodeStaticDataClassInstance, diagnostics.CodeStaticDataNoWire, diagnostics.CodeStaticMarkerTypeNotPrintable,
-	diagnostics.CodeStaticJsonPrepareStrategy, diagnostics.CodeStaticJsonRestoreStrategy,
-	diagnostics.CodeStaticJsonPrepareClassSerializer, diagnostics.CodeStaticUnknownKeysStrict,
-	diagnostics.CodeStaticMarkerCircularGuard, diagnostics.CodeStaticPurefnUntyped, diagnostics.CodeStaticOverrideUnsupported,
-	diagnostics.CodeStaticMarkerWrapperSlot, diagnostics.CodeStaticMarkerReflection, diagnostics.CodeStaticMarkerEntryMissing,
+	diagnostics.CodeStaticDataClassInstance, diagnostics.CodeStaticMarkerTypeNotPrintable, diagnostics.CodeStaticJsonUnsupported,
+	diagnostics.CodeStaticUnknownKeysStrict, diagnostics.CodeStaticMarkerCircularGuard, diagnostics.CodeStaticPurefnUntyped,
+	diagnostics.CodeStaticOverrideUnsupported, diagnostics.CodeStaticMarkerWrapperSlot, diagnostics.CodeStaticMarkerReflection,
+	diagnostics.CodeStaticMarkerEntryMissing,
 }
 
-// TestStaticRefusals_EveryReasonHasACode: every reason the wire printer gives for "no wire", and every code of the
-// refusal tables, is a registered error; static-data-untyped is the one a user may downgrade to its untyped code.
-func TestStaticRefusals_EveryReasonHasACode(t *testing.T) {
-	isError := func(code string) bool {
+// TestStaticRefusals_EveryCodeIsAnError: every code of the refusal tables is a registered error; static-data-untyped is
+// the one a user may downgrade to its untyped code.
+func TestStaticRefusals_EveryCodeIsAnError(t *testing.T) {
+	for _, code := range staticRefusalCodes {
 		definition, ok := diagnostics.Definitions[code]
 		want := diagnostics.LevelError
 		if code == diagnostics.CodeStaticDataUntyped {
 			want = diagnostics.LevelRuntimeError
 		}
-		return ok && definition.Level == want
-	}
-	for reason := NoWireNotData; reason < noWireReasonEnd; reason++ {
-		if code := reason.Code(); !isError(code) {
-			t.Errorf("no wire reason %d maps to %q, not a registered error", reason, code)
+		if !ok || definition.Level != want {
+			t.Errorf("%q is not a registered error", code)
 		}
 	}
-	for _, code := range staticRefusalCodes {
-		if !isError(code) {
-			t.Errorf("%q is not a registered error", code)
+}
+
+// jsonFamilyTags are every JSON encode / decode family: prepare, restore, the composites and the class serializer.
+var jsonFamilyTags = []string{"pjs", "rjs", "jeCL", "jdCL", "pj", "jeMU", "cj", "jeCO", "rj", "jdMU", "cjr", "jdCO", "csr"}
+
+// TestStaticSignature_JsonFamiliesRefused: a static build refuses every JSON encode / decode family, and only those,
+// with static-json-unsupported.
+func TestStaticSignature_JsonFamiliesRefused(t *testing.T) {
+	json := map[string]bool{}
+	for _, tag := range jsonFamilyTags {
+		json[tag] = true
+	}
+	for tag, sig := range staticSignatures {
+		if refused := sig.refused == diagnostics.CodeStaticJsonUnsupported; refused != json[tag] {
+			t.Errorf("family %q: refused with static-json-unsupported = %v, want %v", tag, refused, json[tag])
+		}
+	}
+	for _, spec := range Families {
+		if key := strings.ToLower(spec.Key); (strings.Contains(key, "json") || strings.Contains(key, "serializer")) && spec.Settings.Tag != "jsc" && !json[spec.Settings.Tag] {
+			t.Errorf("JSON family %q (%s) is missing from jsonFamilyTags", spec.Settings.Tag, spec.Key)
 		}
 	}
 }

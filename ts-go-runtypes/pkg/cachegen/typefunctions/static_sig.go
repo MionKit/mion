@@ -8,7 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 )
 
-// staticParam's tsType spells the root's data, wire and parse types as `%T`, `%W`, `%WP`; initial makes it optional.
+// staticParam's tsType spells the root's data type as `%T`; initial makes it optional.
 type staticParam struct {
 	tsType  string
 	initial string
@@ -35,16 +35,10 @@ var (
 		identity: "return er",
 	}
 	staticSameType = staticSignature{params: []staticParam{{tsType: "%T"}}, result: "%T", identity: "return v"}
-	staticPrepare  = staticSignature{params: []staticParam{{tsType: "%T"}}, result: "%W", identity: "return v"}
-	staticRestore  = staticSignature{params: []staticParam{{tsType: "%WP"}}, result: "%T", identity: "return v"}
-	staticEncoder  = staticSignature{params: []staticParam{{tsType: "%T"}}, result: "string", identity: "return JSON.stringify(v)"}
-	staticDecoder  = staticSignature{params: []staticParam{{tsType: "string"}}, result: "%T", identity: "return JSON.parse(v) as %WP"}
 	staticSchema   = staticSignature{result: "JsonSchema"}
+	// staticJson refuses every JSON encode / decode family: a static build writes none yet.
+	staticJson = staticSignature{params: []staticParam{{tsType: "%T"}}, result: "never", refused: diagnostics.CodeStaticJsonUnsupported}
 )
-
-func staticRefused(code string) staticSignature {
-	return staticSignature{params: []staticParam{{tsType: "%T"}}, result: "%T", identity: "return v", refused: code}
-}
 
 // staticSignatures maps every family tag to its static shape or the code refusing it;
 // TestStaticSignature_EveryFamilyHasARow pins the coverage.
@@ -55,20 +49,21 @@ var staticSignatures = map[string]staticSignature{
 	"vst":  withRefusal(staticValidate, diagnostics.CodeStaticUnknownKeysStrict),
 	"vest": withRefusal(staticErrors, diagnostics.CodeStaticUnknownKeysStrict),
 	"ruk":  staticSameType, "ruks": staticSameType, "rukr": staticSameType, "fmt": staticSameType,
-	"pjs": staticPrepare, "rjs": staticRestore,
-	"jeCL": staticEncoder, "jdCL": staticDecoder,
 	"jsc": staticSchema,
-	// A typed record cannot change a member's type in place, and the compact wire is not printed.
-	"pj": staticRefused(diagnostics.CodeStaticJsonPrepareStrategy), "jeMU": staticRefused(diagnostics.CodeStaticJsonPrepareStrategy),
-	"cj": staticRefused(diagnostics.CodeStaticJsonPrepareStrategy), "jeCO": staticRefused(diagnostics.CodeStaticJsonPrepareStrategy),
-	"rj": staticRefused(diagnostics.CodeStaticJsonRestoreStrategy), "jdMU": staticRefused(diagnostics.CodeStaticJsonRestoreStrategy),
-	"cjr": staticRefused(diagnostics.CodeStaticJsonRestoreStrategy), "jdCO": staticRefused(diagnostics.CodeStaticJsonRestoreStrategy),
-	"csr": staticRefused(diagnostics.CodeStaticJsonPrepareClassSerializer),
+	"pjs": staticJson, "rjs": staticJson, "jeCL": staticJson, "jdCL": staticJson,
+	"pj": staticJson, "jeMU": staticJson, "cj": staticJson, "jeCO": staticJson,
+	"rj": staticJson, "jdMU": staticJson, "cjr": staticJson, "jdCO": staticJson,
+	"csr": staticJson,
 }
 
 func withRefusal(sig staticSignature, code string) staticSignature {
 	sig.refused = code
 	return sig
+}
+
+// StaticJsonFamily reports a JSON encode / decode family, which a static build does not write yet.
+func StaticJsonFamily(tag string) bool {
+	return staticSignatures[tag].refused == diagnostics.CodeStaticJsonUnsupported
 }
 
 func staticSignatureFor(tag string) (staticSignature, bool) {
@@ -78,7 +73,7 @@ func staticSignatureFor(tag string) (staticSignature, bool) {
 
 // staticTypes are the root's type names a static signature's placeholders spell.
 type staticTypes struct {
-	data, wire, parse string
+	data string
 }
 
 func rootStaticTypes(typeID string, paramsRoot bool) staticTypes {
@@ -86,12 +81,10 @@ func rootStaticTypes(typeID string, paramsRoot bool) staticTypes {
 	if paramsRoot {
 		data = constants.TypeParamsRefPrefix + typeID
 	}
-	return staticTypes{data: data, wire: constants.WireRefPrefix + typeID, parse: constants.WireParseRefPrefix + typeID}
+	return staticTypes{data: data}
 }
 
 func (types staticTypes) spell(text string) string {
-	text = strings.ReplaceAll(text, "%WP", types.parse)
-	text = strings.ReplaceAll(text, "%W", types.wire)
 	return strings.ReplaceAll(text, "%T", types.data)
 }
 

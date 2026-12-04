@@ -116,12 +116,8 @@ func (graph *wireGraph) printer() *WirePrinter {
 }
 
 // both prints root in both forms: "" for a form with no text, plus that form's reason.
-// static uses the emitMode static printer; params makes root a route's params.
-func (graph *wireGraph) both(root *reflection.RunType, static, params bool) (exact, parse string, exactWhy, parseWhy *NoWire) {
+func (graph *wireGraph) both(root *reflection.RunType) (exact, parse string, exactWhy, parseWhy *NoWire) {
 	printer := graph.printer()
-	if static {
-		printer = printer.Static(nil, map[string]bool{root.ID: params})
-	}
 	exact, _, exactWhy, _ = printer.Text(root, WireExact)
 	parse, _, parseWhy, _ = printer.Text(root, WireParse)
 	return exact, parse, exactWhy, parseWhy
@@ -135,18 +131,16 @@ type wireRow struct {
 	exactWhy   NoWireReason
 	parse      string // "=" means the exact text
 	parseWhy   NoWireReason
-	writtenAny bool // the source type writes an untyped member, which the parse form reads as `unknown`
+	writtenAny bool // the source type writes `any` / `unknown` somewhere
 	// whyPath is where the reason fired: the member or arm a later build error names.
 	whyPath string
-	// static prints with the emitMode static printer; params makes the root a route's params.
-	static, params bool
 }
 
 func (row wireRow) check(t *testing.T) {
 	t.Helper()
 	graph := &wireGraph{}
 	root := row.build(graph)
-	exact, parse, exactWhy, parseWhy := graph.both(root, row.static, row.params)
+	exact, parse, exactWhy, parseWhy := graph.both(root)
 	if row.exactWhy != 0 {
 		if exactWhy == nil || exactWhy.Reason != row.exactWhy {
 			t.Errorf("%s: exact form want reason %v, got text %q why %+v", row.name, row.exactWhy, exact, exactWhy)
@@ -177,7 +171,7 @@ func (row wireRow) check(t *testing.T) {
 	if strings.Contains(" "+exact+" ", "any") && regexp.MustCompile(`\bany\b`).MatchString(exact+parse) {
 		t.Errorf("%s: a printed text holds `any`: %q / %q", row.name, exact, parse)
 	}
-	if !row.writtenAny && regexp.MustCompile(`\bunknown\b`).MatchString(parse) {
+	if regexp.MustCompile(`\bunknown\b`).MatchString(parse) {
 		t.Errorf("%s: the parse form holds `unknown`: %q", row.name, parse)
 	}
 	if !row.writtenAny && regexp.MustCompile(`\bunknown\b`).MatchString(exact) {
@@ -196,11 +190,11 @@ func templateLiteral(texts []any, spans ...map[string]any) map[string]any {
 // kindRows has one row per reflection kind: its wire at the root, or why it has none.
 var kindRows = map[reflection.ReflectionKind]wireRow{
 	reflection.KindNever:   {exactWhy: NoWireNotData},
-	reflection.KindAny:     {exact: "unknown", parse: "=", writtenAny: true},
-	reflection.KindUnknown: {exact: "unknown", parse: "=", writtenAny: true},
+	reflection.KindAny:     {exact: "unknown", parseWhy: NoWireUntyped, writtenAny: true},
+	reflection.KindUnknown: {exact: "unknown", parseWhy: NoWireUntyped, writtenAny: true},
 	// A root `undefined` or `void` is the encoder's root wrap; as a member or item it is `null`.
 	reflection.KindVoid:      {exact: "[null]", parse: "="},
-	reflection.KindObject:    {exact: "object", parse: "="},
+	reflection.KindObject:    {exact: "object", parseWhy: NoWireUntyped},
 	reflection.KindString:    {exact: "string", parse: "="},
 	reflection.KindNumber:    {exact: "number", parse: "="},
 	reflection.KindBoolean:   {exact: "boolean", parse: "="},
@@ -371,10 +365,10 @@ func TestWireType_Objects(t *testing.T) {
 		{name: "user class prints its data members", build: func(graph *wireGraph) *reflection.RunType {
 			return graph.class(reflection.SubKindNone, graph.prop("at", graph.date(), false), graph.add(&reflection.RunType{Kind: reflection.KindMethod, Name: "run"}))
 		}, exact: "{at: string}", parse: "="},
-		{name: "empty object is untyped in parse form", build: func(graph *wireGraph) *reflection.RunType { return graph.object() }, exact: "{}", parse: "unknown", writtenAny: true},
+		{name: "empty object is untyped in parse form", build: func(graph *wireGraph) *reflection.RunType { return graph.object() }, exact: "{}", parseWhy: NoWireUntyped},
 		{name: "written unknown member", build: func(graph *wireGraph) *reflection.RunType {
 			return graph.object(graph.prop("meta", graph.leaf(reflection.KindUnknown), false))
-		}, exact: "{meta: unknown}", parse: "=", writtenAny: true},
+		}, exact: "{meta: unknown}", parseWhy: NoWireUntyped, writtenAny: true, whyPath: ".meta"},
 		{name: "a non data value in an array has no wire", build: func(graph *wireGraph) *reflection.RunType {
 			return graph.object(graph.prop("steps", graph.array(graph.leaf(reflection.KindFunction)), false))
 		}, exactWhy: NoWireNotData},
@@ -491,10 +485,10 @@ func TestWireType_Unions(t *testing.T) {
 		}, exact: "[0, W_uc] | [2, string] | [-1, {a: string}]", parseWhy: NoWireOverlap, whyPath: "(root): WP_uc and {a: string}"},
 		{name: "written unknown member", build: func(graph *wireGraph) *reflection.RunType {
 			return graph.union(graph.date(), graph.leaf(reflection.KindUnknown))
-		}, exact: "[0, string] | [1, unknown]", parse: "[number, unknown]", writtenAny: true},
-		{name: "an untyped member stays where it is written", build: func(graph *wireGraph) *reflection.RunType {
+		}, exact: "[0, string] | [1, unknown]", parseWhy: NoWireUntyped, writtenAny: true, whyPath: "|1"},
+		{name: "an untyped member's reason travels up", build: func(graph *wireGraph) *reflection.RunType {
 			return graph.array(graph.union(graph.date(), graph.object(graph.prop("m", graph.leaf(reflection.KindAny), false))))
-		}, exact: "([0, string] | [-1, {m: unknown}])[]", parse: "[number, string | {m: unknown}][]", writtenAny: true},
+		}, exact: "([0, string] | [-1, {m: unknown}])[]", parseWhy: NoWireUntyped, writtenAny: true, whyPath: "[]|-1.m"},
 		{name: "two plain JSON object shapes read back as written", build: func(graph *wireGraph) *reflection.RunType {
 			keyed := graph.object(graph.prop("id", num(graph), false), graph.indexSig(str(graph), num(graph)))
 			return graph.union(keyed, graph.object(graph.indexSig(str(graph), num(graph))))
@@ -505,48 +499,6 @@ func TestWireType_Unions(t *testing.T) {
 			slots := graph.tuple(slotSpec{child: a}, slotSpec{child: b, rest: true})
 			return graph.array(graph.union(graph.date(), graph.object(graph.prop("m", slots, false))))
 		}, exact: "([0, string] | [-1, {m: [{a: string}, ...{b: string}[]]}])[]", parseWhy: NoWireOverlap, whyPath: "[]|-1.m: {a: string} and {b: string}"},
-	})
-}
-
-// TestWireType_StaticObjectForms: a static build sends envelopes as `{i, v}` with a string index and route params as an
-// object keyed by position, the shapes scriptc's fast JSON parser takes. Other builds keep the tuples.
-func TestWireType_StaticObjectForms(t *testing.T) {
-	str := func(graph *wireGraph) *reflection.RunType { return graph.leaf(reflection.KindString) }
-	num := func(graph *wireGraph) *reflection.RunType { return graph.leaf(reflection.KindNumber) }
-	runRows(t, []wireRow{
-		{name: "Map entries as objects", static: true, build: func(graph *wireGraph) *reflection.RunType {
-			return graph.mapOf(graph.leaf(reflection.KindBigInt), graph.date())
-		}, exact: "{k: string; v: string}[]", parse: "="},
-		{name: "Map beside Set", static: true, build: func(graph *wireGraph) *reflection.RunType {
-			return graph.union(graph.mapOf(str(graph), graph.date()), graph.setOf(str(graph)), num(graph))
-		}, exact: "{i: '0'; v: {k: string; v: string}[]} | {i: '1'; v: string[]} | {i: '2'; v: number}",
-			parse: "{i: '0'; v: {k: string; v: string}[]} | {i: '1'; v: string[]} | {i: '2'; v: number}"},
-		{name: "two Maps' entries merge into one", static: true, build: func(graph *wireGraph) *reflection.RunType {
-			return graph.tuple(slotSpec{child: graph.mapOf(str(graph), num(graph))}, slotSpec{child: graph.mapOf(str(graph), graph.leaf(reflection.KindBoolean)), rest: true})
-		}, exact: "[{k: string; v: number}[], ...{k: string; v: boolean}[][]]", parse: "{k: string; v: number | boolean}[][]"},
-		{name: "envelope per index", static: true, build: func(graph *wireGraph) *reflection.RunType {
-			return graph.union(graph.date(), num(graph), graph.array(str(graph)))
-		}, exact: "{i: '0'; v: string} | {i: '1'; v: number} | {i: '2'; v: string[]}", parse: "="},
-		{name: "object arm under -1", static: true, build: func(graph *wireGraph) *reflection.RunType {
-			wide := graph.object(graph.prop("a", str(graph), false), graph.prop("b", num(graph), false))
-			narrow := graph.object(graph.prop("a", str(graph), false))
-			return graph.union(wide, narrow, graph.date())
-		}, exact: "{i: '2'; v: string} | {i: '-1'; v: {a: string; b?: number}}", parse: "="},
-		{name: "envelopes in one merged payload merge into one", static: true, build: func(graph *wireGraph) *reflection.RunType {
-			return graph.tuple(slotSpec{child: graph.union(graph.date(), num(graph)), rest: true})
-		}, exact: "[...({i: '0'; v: string} | {i: '1'; v: number})[]]", parse: "{i: string; v: string | number}[]"},
-		{name: "params: optional key, rest array", static: true, params: true, build: func(graph *wireGraph) *reflection.RunType {
-			return graph.tuple(slotSpec{child: str(graph)}, slotSpec{child: graph.date(), optional: true}, slotSpec{child: num(graph), rest: true})
-		}, exact: "{'0': string; '1'?: string; '2'?: number[]}", parse: "="},
-		{name: "params: none", static: true, params: true, build: func(graph *wireGraph) *reflection.RunType {
-			return graph.tuple()
-		}, exact: "{[key: string]: never}", parse: "="},
-		{name: "params: an envelope inside", static: true, params: true, build: func(graph *wireGraph) *reflection.RunType {
-			return graph.tuple(slotSpec{child: graph.union(graph.date(), num(graph))})
-		}, exact: "{'0': {i: '0'; v: string} | {i: '1'; v: number}}", parse: "="},
-		{name: "a tuple that is not params keeps its tuple", static: true, build: func(graph *wireGraph) *reflection.RunType {
-			return graph.tuple(slotSpec{child: str(graph)}, slotSpec{child: num(graph)})
-		}, exact: "[string, number]", parse: "="},
 	})
 }
 
@@ -622,7 +574,7 @@ func TestWireType_NoDiagnostics(t *testing.T) {
 	}
 }
 
-// TestWireType_NeverUnknownFallback: `any` never prints; `unknown` only where the source wrote an untyped member.
+// TestWireType_NeverUnknownFallback: `any` never prints; `unknown` only in the exact form, where the source wrote it.
 func TestWireType_NeverUnknownFallback(t *testing.T) {
 	graph := &wireGraph{}
 	for kind, row := range kindRows {
@@ -630,11 +582,11 @@ func TestWireType_NeverUnknownFallback(t *testing.T) {
 			row.build = func(graph *wireGraph) *reflection.RunType { return graph.leaf(kind) }
 		}
 		root := row.build(graph)
-		exact, parse, _, _ := graph.both(root, false, false)
+		exact, parse, _, _ := graph.both(root)
 		if regexp.MustCompile(`\bany\b`).MatchString(exact + " " + parse) {
 			t.Errorf("kind %d prints `any`: %q / %q", kind, exact, parse)
 		}
-		if strings.Contains(parse, "unknown") && !row.writtenAny {
+		if strings.Contains(parse, "unknown") {
 			t.Errorf("kind %d: parse form holds unknown: %q", kind, parse)
 		}
 		if strings.Contains(exact, "unknown") && kind != reflection.KindAny && kind != reflection.KindUnknown {
@@ -699,42 +651,6 @@ func TestWireType_IndexesMatchEncoder(t *testing.T) {
 		if got, want := envelopeIndexes(text), envelopeIndexes(code); strings.Join(got, ",") != strings.Join(want, ",") {
 			t.Errorf("%s: printed indexes %v, encoder writes %v\n text: %s\n code: %s", name, got, want, text, code)
 		}
-	}
-}
-
-func TestWireType_Payload(t *testing.T) {
-	graph := &wireGraph{}
-	union := graph.union(graph.array(graph.leaf(reflection.KindString)), graph.array(graph.leaf(reflection.KindNumber)), graph.date(),
-		graph.object(graph.prop("a", graph.date(), false)))
-	arms, merged, ok := graph.printer().Payload(union)
-	if !ok {
-		t.Fatal("no payload")
-	}
-	want := []PayloadArm{
-		{Index: 0, Text: "string[]", Class: PayloadArray, Merged: true},
-		{Index: 1, Text: "number[]", Class: PayloadArray, Merged: true},
-		{Index: 2, Text: "string", Class: PayloadPrimitive},
-		{Index: -1, Text: "{a: string}", Class: PayloadObject},
-	}
-	if fmt.Sprint(arms) != fmt.Sprint(want) {
-		t.Errorf("arms\n got %+v\nwant %+v", arms, want)
-	}
-	if merged != "(string | number)[] | string | {a: string}" {
-		t.Errorf("merged %q", merged)
-	}
-	if _, _, ok := graph.printer().Payload(graph.union(graph.leaf(reflection.KindString), graph.leaf(reflection.KindNumber))); ok {
-		t.Error("a raw union has no payload")
-	}
-}
-
-func TestWireType_KeyPayload(t *testing.T) {
-	graph := &wireGraph{}
-	circle := graph.object(graph.prop("kind", graph.literal("c"), false), graph.prop("v", graph.date(), false))
-	square := graph.object(graph.prop("kind", graph.literal("s"), false), graph.prop("v", graph.leaf(reflection.KindBigInt), false))
-	union := graph.union(circle, square)
-	arms, merged, ok := graph.printer().KeyPayload(union, "v")
-	if !ok || merged != "string" || len(arms) != 2 || arms[1].Index != 1 {
-		t.Errorf("got %+v %q %v", arms, merged, ok)
 	}
 }
 

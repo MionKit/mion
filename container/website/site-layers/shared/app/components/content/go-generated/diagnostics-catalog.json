@@ -1483,15 +1483,6 @@
       "example": "import {createValidateFn} from '@mionjs/run-types';\ninterface Totals {id: number; [key: string]: number}\nexport const isTotals = createValidateFn<Totals>();"
     },
     {
-      "code": "static-data-no-wire",
-      "subsystem": "static",
-      "level": "error",
-      "headline": "This type has no JSON form: type the call with data only, or drop the JSON call, for a static build.",
-      "summary": "A JSON function was asked for a type that is not data (a function, a symbol, `never`). The type's own error already says why. In other emit modes that error can be silenced and the function throws when called; a static build has no such function, so it stops.",
-      "fix": "export const encode = createJsonEncoderFn<{name: string}>();",
-      "example": "import {createJsonEncoderFn} from '@mionjs/run-types';\nexport const encode = createJsonEncoderFn<() => void>();"
-    },
-    {
       "code": "static-data-tuple-layout",
       "subsystem": "static",
       "level": "error",
@@ -1507,7 +1498,7 @@
       "headline": "`{path}` has union members no typed test tells apart: give each object a literal tag key, or merge the arrays, for a static build.",
       "summary": "A static build picks a union member with a test TypeScript can narrow by: `typeof`, `instanceof`, `Array.isArray`, a literal tag or a key only that member declares. Two array members (`Date[] | bigint[]`) differ only by their items, and two object shapes with no tag or own key differ by nothing a test can see, so the build refuses them.",
       "fix": "type Item = (Date | bigint)[];",
-      "example": "import {createJsonEncoderFn} from '@mionjs/run-types';\ntype Item = Date[] | bigint[];\nexport const encodeItem = createJsonEncoderFn<Item>();"
+      "example": "import {createValidateFn} from '@mionjs/run-types';\ntype Item = Date[] | bigint[];\nexport const isItem = createValidateFn<Item>();"
     },
     {
       "code": "static-data-untyped",
@@ -1519,31 +1510,13 @@
       "example": "import {createValidateFn} from '@mionjs/run-types';\ninterface User {name: string; meta: unknown}\nexport const isUser = createValidateFn<User>();"
     },
     {
-      "code": "static-json-prepare-class-serializer",
+      "code": "static-json-unsupported",
       "subsystem": "static",
       "level": "error",
-      "headline": "This class serializer has a custom `serialize`, or a handler the build cannot read: keep only an inline `deserialize` for a static build.",
-      "summary": "A static build takes data as plain typed objects, and a class travels by its data members only. A custom `serialize` (or a handler that is not an object literal) changes the JSON in a way no printed type describes.",
-      "fix": "registerClassSerializer(Account, {deserialize: (data) => new Account(data.id)});",
-      "example": null
-    },
-    {
-      "code": "static-json-prepare-strategy",
-      "subsystem": "static",
-      "level": "error",
-      "headline": "The `{strategy}` JSON encoder changes this value in a way a static build cannot type: use the `clone` strategy.",
-      "summary": "`mutate` changes a member's type in place (a `Date` becomes a `string`), which a typed record cannot hold. The `compact` wire has no printed type. A static build writes only the `clone` encoder. A type where the encoder has nothing to change is still fine.",
-      "fix": "export const encode = createJsonEncoderFn<User>({strategy: 'clone'});",
-      "example": "import {createJsonEncoderFn} from '@mionjs/run-types';\ninterface User {count: bigint}\nexport const encode = createJsonEncoderFn<User>(undefined, {strategy: 'mutate'});"
-    },
-    {
-      "code": "static-json-restore-strategy",
-      "subsystem": "static",
-      "level": "error",
-      "headline": "The `{strategy}` JSON decoder changes this value in a way a static build cannot type: use the `clone` strategy.",
-      "summary": "`mutate` writes a restored value back into the parsed object, which changes a member's type in place. The `compact` wire has no printed type. A static build writes only the `clone` decoder. A type where the decoder has nothing to change is still fine.",
-      "fix": "export const decode = createJsonDecoderFn<User>({strategy: 'clone'});",
-      "example": "import {createJsonDecoderFn} from '@mionjs/run-types';\ninterface User {createdAt: Date}\nexport const decode = createJsonDecoderFn<User>(undefined, {strategy: 'mutate'});"
+      "headline": "A static build does not write JSON encode / decode functions yet: drop this JSON call for a static build.",
+      "summary": "A static build writes validation functions only. Every JSON encoder, decoder, prepare and restore function, and a class serializer, stops it.",
+      "fix": "export const isUser = createValidateFn<User>();",
+      "example": "import {createJsonEncoderFn} from '@mionjs/run-types';\ninterface User {name: string}\nexport const encode = createJsonEncoderFn<User>();"
     },
     {
       "code": "static-marker-circular-guard",
@@ -1613,7 +1586,7 @@
       "subsystem": "static",
       "level": "error",
       "headline": "`checkUnknowns` lists the undeclared keys of `{path}`: drop the option for a static build, which cannot read those from a typed object.",
-      "summary": "Listing the keys an object type does not declare means reading the value without its type, which native code cannot do. The clone JSON decoder already drops undeclared keys, so a decoded value never has any.",
+      "summary": "Listing the keys an object type does not declare means reading the value without its type, which native code cannot do.",
       "fix": "export const isUser = createValidateFn<User>();",
       "example": "import {createValidateFn} from '@mionjs/run-types';\ninterface User {name: string}\nexport const isUser = createValidateFn<User>(undefined, {checkUnknowns: true});"
     },

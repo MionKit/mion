@@ -130,10 +130,13 @@ func paramsFormText(printer *convert.DeclPrinter, node *reflection.RunType) (str
 		keys = append(keys, key+": "+text)
 	}
 	if len(keys) == 0 {
-		return typefunctions.NoParamsType, nil
+		return noParamsType, nil
 	}
 	return "{" + strings.Join(keys, "; ") + "}", nil
 }
+
+// noParamsType is the empty params record: scriptc takes it, `{}` is untyped.
+const noParamsType = "{[key: string]: never}"
 
 // anyRpcErrorName is named instead of `RpcError<string, unknown>`, whose errorData a static build drops unread.
 const anyRpcErrorName = "AnyRpcError"
@@ -185,20 +188,12 @@ func addWireModules(graph entrymodules.Graph, opts typefunctions.RenderOpts) {
 			seeds[typeID] = true
 		}
 	}
-	addWireModulesFrom(graph, opts, seeds)
-}
-
-// addWireModulesFrom adds the wire module of every seed type id and of every id those modules reference.
-func addWireModulesFrom(graph entrymodules.Graph, opts typefunctions.RenderOpts, seeds map[string]bool) {
 	queue := make([]string, 0, len(seeds))
 	for typeID := range seeds {
 		queue = append(queue, typeID)
 	}
 	sort.Strings(queue)
 	printer := typefunctions.NewWirePrinter(opts.RefTable, opts.Facts, convert.TypeModuleWorthy)
-	if opts.EmitMode.EmitsStatic() {
-		printer = printer.Static(opts.MionClass, opts.ParamsRoots)
-	}
 	for len(queue) > 0 {
 		typeID := queue[0]
 		queue = queue[1:]

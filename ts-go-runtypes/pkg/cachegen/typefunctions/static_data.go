@@ -220,8 +220,3 @@ func reachesNode(ref *reflection.RunType, resolve func(*reflection.RunType) *ref
 func isWrittenUntyped(node *reflection.RunType) bool {
 	return node.Kind == reflection.KindAny || node.Kind == reflection.KindUnknown
 }
-
-// isBranded is a primitive carrying a brand in TypeMeta, `string & {__brand: 'x'}`.
-func isBranded(node *reflection.RunType) bool {
-	return len(node.TypeMeta) > 0
-}

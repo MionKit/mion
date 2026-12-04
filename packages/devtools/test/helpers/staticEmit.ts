@@ -28,8 +28,6 @@ export interface StaticCase {
   valid: string;
   /** An array literal of values that are not `T`. **/
   invalid: string;
-  /** JSON documents that are not the wire layout of T. **/
-  wrongDocs: readonly string[];
   /** removeUnknownKeys refuses a union with object members in every mode: the case passes an identity instead. **/
   keepUnknownKeys?: boolean;
 }
@@ -38,10 +36,6 @@ export interface StaticCase {
 const FACTORIES: Record<string, string> = {
   v: 'createValidateFn',
   e: 'createGetValidationErrorsFn',
-  enc: 'createJsonEncoderFn',
-  dec: 'createJsonDecoderFn',
-  prep: 'createPrepareForJsonFn',
-  rest: 'createRestoreFromJsonFn',
   ruk: 'createRemoveUnknownKeysFn',
   fmt: 'createFormatTransformFn',
 };
@@ -53,10 +47,6 @@ export interface Fns<T> {
   id: string;
   v: (v: T) => boolean;
   e: (v: T) => readonly unknown[];
-  enc: (v: T) => string | undefined;
-  dec: (s: string) => T;
-  prep: (v: T) => unknown;
-  rest: (w: never) => T;
   ruk: (v: T) => T;
   fmt: (v: T) => unknown;
 }
@@ -86,26 +76,14 @@ function withExtra(x: unknown): unknown {
   return plain ? {...(x as object), $extra: 1} : x;
 }
 
-export function run<T>(fns: Fns<T>, valid: readonly T[], invalid: readonly unknown[], wrongDocs: readonly string[]): unknown {
+export function run<T>(fns: Fns<T>, valid: readonly T[], invalid: readonly unknown[]): unknown {
   const all = [...valid, ...invalid] as T[];
-  const docs = valid.map((x) => fns.enc(x) ?? '');
   return {
     id: fns.id,
     verdicts: all.map((x) => fns.v(x)),
     errors: all.map((x) => show(fns.e(x))),
-    docs,
-    decoded: docs.map((d) => attempt(() => fns.dec(d))),
-    prepared: valid.map((x) => JSON.stringify(fns.prep(x))),
-    restored: valid.map((x) => attempt(() => fns.rest(JSON.parse(JSON.stringify(fns.prep(x))) as never))),
     stripped: valid.map((x) => attempt(() => fns.ruk(withExtra(x) as T))),
     formatted: valid.map((x) => attempt(() => fns.fmt(x))),
-    wrongDocs: wrongDocs.map((d) => {
-      try {
-        return fns.v(fns.dec(d));
-      } catch {
-        return false;
-      }
-    }),
   };
 }
 
@@ -118,35 +96,6 @@ export function print(results: unknown): void {
   process.stdout.write('<<RT>>' + JSON.stringify(results) + '<<RT>>');
 }
 `;
-
-/** A static build's JSON text in the tuple forms other builds send: `{i, v}` envelopes and `{k, v}` Map entries. **/
-export function tupleWire(text: string): string {
-  const isEntry = (item: unknown) =>
-    item !== null &&
-    typeof item === 'object' &&
-    !Array.isArray(item) &&
-    'k' in item &&
-    Object.keys(item).every((key) => key === 'k' || key === 'v');
-  const walk = (value: unknown): unknown => {
-    if (Array.isArray(value)) {
-      if (value.length !== 0 && value.every(isEntry))
-        return value.map((entry: {k: unknown; v?: unknown}) => [walk(entry.k), walk(entry.v)]);
-      return value.map(walk);
-    }
-    if (value === null || typeof value !== 'object') return value;
-    const keys = Object.keys(value);
-    const {i, v} = value as {i?: unknown; v?: unknown};
-    if (keys.length === 2 && typeof i === 'string' && /^-?\d+$/.test(i) && 'v' in value) return [Number(i), walk(v)];
-    return Object.fromEntries(Object.entries(value).map(([k, item]) => [k, walk(item)]));
-  };
-  return text === '' ? text : JSON.stringify(walk(JSON.parse(text)));
-}
-
-/** A run's results with its JSON texts in the tuple forms, to compare a static run with an emitMode both run. **/
-export function withTupleWire(results: unknown): unknown {
-  const {docs, prepared, ...rest} = results as {docs: string[]; prepared: string[]};
-  return {...rest, docs: docs.map(tupleWire), prepared: prepared.map(tupleWire)};
-}
 
 function shapeFns(c: StaticCase, shape: 'static' | 'value'): string {
   const call = (factory: string): string => (shape === 'static' ? `${factory}<T>()` : `${factory}(first)`);
@@ -173,10 +122,9 @@ function pick(list: readonly T[]): T {
 // Exported: once the value shape is rewritten to bare bindings, nothing else reads it.
 export const first: T = pick(valid);
 const invalid = ${c.invalid};
-const wrongDocs = ${JSON.stringify(c.wrongDocs)};
 export const result: Results = {
-  static: run(${shapeFns(c, 'static')}, valid, invalid, wrongDocs),
-  value: run(${shapeFns(c, 'value')}, valid, invalid, wrongDocs),
+  static: run(${shapeFns(c, 'static')}, valid, invalid),
+  value: run(${shapeFns(c, 'value')}, valid, invalid),
 };
 `;
 }
@@ -213,7 +161,7 @@ export function runProject(project: string, ext: 'ts' | 'js'): Record<string, {s
 /** The `__rt_` names each call shape of a rewritten case file binds, in call order, or the leftover factory calls. **/
 export function rewrittenBindings(text: string): {static: string[]; value: string[]; leftover: string[]} {
   const at = text.indexOf('value: run(');
-  const names = (part: string): string[] => [...part.matchAll(/\b(?:v|e|enc|dec|prep|rest|ruk|fmt): (\w+)/g)].map((m) => m[1]!);
+  const names = (part: string): string[] => [...part.matchAll(/\b(?:v|e|ruk|fmt): (\w+)/g)].map((m) => m[1]!);
   const leftover = [...text.matchAll(/\b(create\w+Fn|getRunTypeId)\s*[<(]/g)].map((m) => m[1]!);
   return {static: names(text.slice(text.indexOf('static: run('), at)), value: names(text.slice(at)), leftover};
 }
@@ -231,15 +179,7 @@ function isImportedName(sf: import('typescript').SourceFile, name: string): bool
 }
 
 function isAllowedCast(node: import('typescript').AsExpression): boolean {
-  const target = node.type;
-  if (target.kind === ts.SyntaxKind.NeverKeyword) return true;
-  if (ts.isTupleTypeNode(target)) return true;
-  return (
-    ts.isTypeReferenceNode(target) &&
-    ts.isIdentifier(target.typeName) &&
-    target.typeName.text.startsWith('WP_') &&
-    isJsonParse(node.expression)
-  );
+  return node.type.kind === ts.SyntaxKind.NeverKeyword || ts.isTupleTypeNode(node.type);
 }
 
 function isJsonParse(node: import('typescript').Node): boolean {
@@ -315,8 +255,7 @@ export function staticModuleViolations(files: readonly string[]): string[] {
         }
       }
       if (ts.isAsExpression(node) && !isAllowedCast(node)) fail(node, 'cast outside the allowed forms');
-      if (isJsonParse(node) && !(ts.isAsExpression(node.parent) && isAllowedCast(node.parent)))
-        fail(node, 'JSON.parse without as WP_');
+      if (isJsonParse(node)) fail(node, 'JSON.parse');
       if (ts.isForInStatement(node) && namedKeys(node.expression)) fail(node, 'for in over named keys');
       if (
         ts.isCallExpression(node) &&

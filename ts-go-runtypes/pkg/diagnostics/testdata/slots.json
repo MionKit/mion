@@ -389,12 +389,6 @@
   "static-data-untyped": [
     "path"
   ],
-  "static-json-prepare-strategy": [
-    "strategy"
-  ],
-  "static-json-restore-strategy": [
-    "strategy"
-  ],
   "static-marker-entry-missing": [
     "entry"
   ],

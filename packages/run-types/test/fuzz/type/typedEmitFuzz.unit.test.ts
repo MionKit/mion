@@ -16,15 +16,7 @@ import {
 import {stripParityViolation, strictestTypeCheck, typeModuleViolation} from '../../../../devtools/test/helpers/typedEmit.ts';
 import {wireCheckFile} from '../../../../devtools/test/helpers/wireTypes.ts';
 import {staticModuleViolations} from '../../../../devtools/test/helpers/staticEmit.ts';
-import {
-  decodeVerdictViolation,
-  documentViolation,
-  errorsViolation,
-  samePrintViolation,
-  staticMarkViolation,
-  staticRoundTripViolation,
-  staticVerdictViolation,
-} from './typedEmitStatic.ts';
+import {errorsViolation, samePrintViolation, staticMarkViolation, staticVerdictViolation} from './typedEmitStatic.ts';
 import {staticRefusals, type GeneratedType, type TypeShape} from '../core/typeGen.ts';
 
 const BOTH = `import {__rt_Eq2V_b} from './Eq2V_b.js';
@@ -142,18 +134,17 @@ describe('typed-emit lane rules', () => {
     expect(reprintViolation({'w/x': WIRE}, {})).toMatch(/only once/);
   });
 
-  it('WT7 fires on any, and on unknown the source never wrote, in either form', () => {
-    expect(untypedViolation({W: '{a: unknown}', WP: '{a: unknown}'}, true)).toBeNull();
-    expect(untypedViolation({W: '{a: any}', WP: null}, true)).toMatch(/W_ says any/);
-    expect(untypedViolation({W: '{a: unknown}', WP: '{a: any}'}, true)).toMatch(/WP_ says any/);
-    expect(untypedViolation({W: '{a: unknown}', WP: null}, false)).toMatch(/W_ says unknown/);
-    expect(untypedViolation({W: '{a: string}', WP: '{a: unknown}'}, false)).toMatch(/WP_ says unknown/);
+  it('WT7 fires on any, on unknown in a parse form, and on unknown the source never wrote', () => {
+    expect(untypedViolation({W: '{a: unknown}', WP: null}, true)).toBeNull();
+    expect(untypedViolation({W: '{a: any}', WP: null}, true)).toMatch(/says any/);
+    expect(untypedViolation({W: '{a: unknown}', WP: null}, false)).toMatch(/wrote no any or unknown/);
+    expect(untypedViolation({W: '{a: string}', WP: '{a: unknown}'}, true)).toMatch(/not fully typed/);
   });
 
   it('WT8 fires on a wrong no-parse-form mark, in both directions', () => {
     expect(markViolation('overlap', false)).toBeNull();
     expect(markViolation(undefined, true)).toBeNull();
-    expect(markViolation('overlap', true)).toMatch(/marked overlap/);
+    expect(markViolation('untyped', true)).toMatch(/marked untyped/);
     expect(markViolation(undefined, false)).toMatch(/unmarked/);
   });
 
@@ -200,63 +191,6 @@ describe('typed-emit lane rules', () => {
       const trusted = (value: unknown) => (value === 1 ? [] : [{path: [], expected: 'number'}]);
       expect(errorsViolation(trusted, trusted, [1, 'x'])).toBeNull();
       expect(errorsViolation(() => [], trusted, ['x'])).toMatch(/static errors \[\]/);
-    });
-
-    it('SE5 fires on a different document, or a throw', () => {
-      expect(documentViolation(JSON.stringify, JSON.stringify, [{a: 1}])).toBeNull();
-      expect(documentViolation(() => '{"b":1}', JSON.stringify, [{a: 1}])).toMatch(/static document \{"b":1\}/);
-      // a static `{i, v}` envelope is the `[index, payload]` other builds write
-      expect(
-        documentViolation(
-          () => '{"x":{"i":"1","v":"a"}}',
-          () => '{"x":[1,"a"]}',
-          [{}]
-        )
-      ).toBeNull();
-      expect(
-        documentViolation(
-          () => '{"x":{"i":"0","v":"a"}}',
-          () => '{"x":[1,"a"]}',
-          [{}]
-        )
-      ).toMatch(/static document/);
-      // Key order is not data: required keys first (static) and sorted keys (the other modes) are the same document.
-      expect(
-        documentViolation(
-          () => '{"z":{"b":1,"a":2},"a":0}',
-          () => '{"a":0,"z":{"a":2,"b":1}}',
-          [{}]
-        )
-      ).toBeNull();
-      expect(
-        documentViolation(
-          () => {
-            throw new Error('boom');
-          },
-          JSON.stringify,
-          [1]
-        )
-      ).toMatch(/throws boom/);
-    });
-
-    it('SE6 fires on a wrong union index in the document, both halves', () => {
-      const encode = (value: unknown) => JSON.stringify(typeof value === 'string' ? [0, value] : [1, value]);
-      const decode = (json: string) => (JSON.parse(json) as [number, unknown])[1];
-      const wrongIndex = (value: unknown) => encode(value).replace('[0,', '[1,');
-      expect(staticRoundTripViolation('[0,"a"]', {jsonEncode: encode, jsonDecode: decode})).toBeNull();
-      expect(staticRoundTripViolation('[0,"a"]', {jsonEncode: wrongIndex, jsonDecode: decode})).toMatch(
-        /re-encodes to \[1,"a"\]/
-      );
-      const validate = (value: unknown) => typeof value === 'string';
-      const strict = (json: string) => {
-        const [index, value] = JSON.parse(json) as [number, unknown];
-        if (index !== (typeof value === 'string' ? 0 : 1)) throw new TypeError('wrong index');
-        return value;
-      };
-      expect(decodeVerdictViolation({validate, jsonDecode: strict}, {validate, jsonDecode: strict}, ['[1,"a"]'])).toBeNull();
-      expect(decodeVerdictViolation({validate, jsonDecode: decode}, {validate, jsonDecode: strict}, ['[1,"a"]'])).toMatch(
-        /says true, emitMode both says false/
-      );
     });
 
     it('SE7 and SE8 fire on a changed module, or one printed once', () => {

@@ -320,24 +320,22 @@ no-parse-form mark on (`GenOptions.markNoParseForm`). The third draws the wild s
 - **WT4 round trip**: decoding a document and encoding the value again gives the same document.
 - **WT5 no id moves**: the `ts` build writes the same function modules as the `both` build, by name and count.
 - **WT6 same text twice**: printing the same type again writes the same wire modules.
-- **WT7 no untyped text**: no `any`, `unknown` in `W_` and `WP_` only where the source wrote `any`, `unknown` or an
-  object with no data member; a data type always gets a `W_`.
+- **WT7 no untyped text**: no `any`, no `unknown` in `WP_`, `unknown` in `W_` only where the source wrote `any` or
+  `unknown`; a data type always gets a `W_`.
 - **WT8 refusals are the marked ones**: on marked rounds the root has a `WP_` exactly when the generator left it
-  unmarked (`overlap`).
+  unmarked (`untyped`, `overlap`).
 - Every wire count of the report (documents, envelopes, merged array arms, P4 and P5 tuples, each mark) must be
   above zero.
 - Negative controls: `typedEmitFuzz.unit.test.ts` breaks each rule on purpose. The TE rules live in
   `devtools/test/helpers/typedEmit.ts`, shared with the `mion compile --emit-mode ts` test.
 
-A third build, emitMode `static` (plain typed functions, one per module), answers to nine more rules
+A third build, emitMode `static` (plain typed functions, one per module), answers to seven more rules
 (`typedEmitStatic.ts`). A fourth round kind draws plain marked data with no class, so most static builds hold.
 
 - **SE1 static shape**: no `any`, `unknown`, `try`, registry read or cast but the allowed forms in a static module.
 - **SE2 same verdict**: the static validator answers like the `both` one on valid values and their corruptions.
 - **SE3 strict types**: the end of run tsc reads the static tree too.
 - **SE4 same errors**: the static error list equals the `both` one for every value.
-- **SE5 same document**: the static clone encoder writes the `both` clone document.
-- **SE6 round trip**: a decoded document re-encodes the same; a corrupted one decodes then validates as `both` says.
 - **SE7 no side effect**: the `both` and `ts` builds print the same with the static build beside them.
 - **SE8 same text twice**: a second static print is the same.
 - **SE9 refusals are the marked ones**: an unmarked type builds; a marked one reports its mark's `static-data-*`

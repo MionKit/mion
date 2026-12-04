@@ -160,18 +160,16 @@ export async function generateModules(client: ResolverClient, source: string): P
 }
 
 /** The families a static build types, by the fn id that names each module. **/
-export const STATIC_FNS = {validate: 'Eq2V', getValidationErrors: 'swxg', jsonEncode: 'tx9T', jsonDecode: 'xXCs'} as const;
+export const STATIC_FNS = {validate: 'Eq2V', getValidationErrors: 'swxg'} as const;
 
 /** One call site per family emitMode static builds, no options and no reflection site: it keeps no registry. **/
 export function renderStaticFixture(gen: GeneratedType): string {
   const {decls, rootExpr} = renderGenerated(gen);
-  return `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';
+  return `import {createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';
 ${decls}
 type T = ${rootExpr};
 createValidateFn<T>();
 createGetValidationErrorsFn<T>();
-createJsonEncoderFn<T>();
-createJsonDecoderFn<T>();
 `;
 }
 

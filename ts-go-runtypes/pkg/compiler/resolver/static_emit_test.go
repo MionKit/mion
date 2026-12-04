@@ -35,8 +35,7 @@ var staticCorpus = map[string]string{
 }
 
 // staticFactories are the factories every corpus source calls, in the static call shape.
-const staticFactories = "createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn, " +
-	"createPrepareForJsonFn, createRestoreFromJsonFn, createRemoveUnknownKeysFn"
+const staticFactories = "createValidateFn, createGetValidationErrorsFn, createRemoveUnknownKeysFn"
 
 // staticBuild generates a static build of sources and returns its diagnostics and every generated module by path.
 func staticBuild(t *testing.T, sources map[string]string) ([]diagnostics.Diagnostic, map[string]string) {
@@ -108,31 +107,23 @@ func TestStaticEmit_NoRegistry(t *testing.T) {
 	}
 }
 
-// staticAllowedAs are R11's casts: `as never`, `JSON.parse(s) as WP_<id>` and `as [..]`, a fixed length params arm.
+// staticAllowedAs are R11's casts: `as never` and `as [..]`, a fixed length params arm.
 var (
-	staticAnyAs       = regexp.MustCompile(`\bas\s+(\S)`)
-	staticAsNever     = regexp.MustCompile(`\bas never\b`)
-	staticParseAs     = regexp.MustCompile(`JSON\.parse\(\w+\) as WP_\w+\b`)
-	staticTupleArmAs  = regexp.MustCompile(`\bas \[`)
-	staticBareParseAs = regexp.MustCompile(`\bas WP_`)
+	staticAnyAs      = regexp.MustCompile(`\bas\s+(\S)`)
+	staticAsNever    = regexp.MustCompile(`\bas never\b`)
+	staticTupleArmAs = regexp.MustCompile(`\bas \[`)
 )
 
-// TestStaticEmit_AsForms: the only casts in a static module are R11's three.
+// TestStaticEmit_AsForms: the only casts in a static module are R11's two.
 func TestStaticEmit_AsForms(t *testing.T) {
 	files := staticEmitText(t)
-	sawParse := false
 	for _, path := range sortedPaths(files) {
 		text := files[path]
 		all := len(staticAnyAs.FindAllString(text, -1))
-		parse := len(staticParseAs.FindAllString(text, -1))
-		allowed := len(staticAsNever.FindAllString(text, -1)) + parse + len(staticTupleArmAs.FindAllString(text, -1))
-		if all != allowed || parse != len(staticBareParseAs.FindAllString(text, -1)) {
+		allowed := len(staticAsNever.FindAllString(text, -1)) + len(staticTupleArmAs.FindAllString(text, -1))
+		if all != allowed {
 			t.Errorf("%s holds a cast outside R11 (%d casts, %d allowed):\n%s", path, all, allowed, text)
 		}
-		sawParse = sawParse || parse > 0
-	}
-	if !sawParse {
-		t.Errorf("the corpus decoders must parse with `JSON.parse(v) as WP_<id>`")
 	}
 }
 
@@ -198,12 +189,9 @@ var staticMionCoreDTS = strings.TrimSuffix(staticCoreDTS, "}\n") +
 // TestStaticRefusals_OverrideOneCode: an override in a static build reports static-override-unsupported once and
 // nothing else, beside a factory call in either shape.
 func TestStaticRefusals_OverrideOneCode(t *testing.T) {
-	for shape, call := range map[string]string{
-		"static": "export const enc = createJsonEncoderFn<T>();\n",
-		"value":  "declare const sample: T;\nexport const enc = createJsonEncoderFn(sample);\n",
-	} {
+	for shape, call := range staticShapes {
 		t.Run(shape, func(t *testing.T) {
-			source := "import {createJsonEncoderFn, overrideJsonEncoder} from '@mionjs/run-types';\ntype T = {a: string};\n" +
+			source := "import {createValidateFn, overrideJsonEncoder} from '@mionjs/run-types';\ntype T = {a: string};\n" +
 				"overrideJsonEncoder<T>((v) => JSON.stringify(v));\n" + call
 			codes := staticCodes(t, map[string]string{"override.ts": source})
 			if len(codes) != 1 || codes[0] != diagnostics.CodeStaticOverrideUnsupported+" overrideJsonEncoder" {
@@ -213,53 +201,58 @@ func TestStaticRefusals_OverrideOneCode(t *testing.T) {
 	}
 }
 
-// TestStaticRefusals_NoWireModule: a type with no wire form stops a static build even when a directive silences the
-// encoder's and decoder's own errors.
-func TestStaticRefusals_NoWireModule(t *testing.T) {
-	for shape, calls := range map[string]string{
-		"static": "export const enc = createJsonEncoderFn<T>();\n" +
-			"// @mion-expect-error json-restore-symbol-root\nexport const dec = createJsonDecoderFn<T>();\n",
-		"value": "declare const sample: T;\nexport const enc = createJsonEncoderFn(sample);\n" +
-			"// @mion-expect-error json-restore-symbol-root\nexport const dec = createJsonDecoderFn(sample);\n",
-	} {
-		t.Run(shape, func(t *testing.T) {
-			source := "import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';\ntype T = symbol;\n" +
-				strings.Replace(calls, "export const enc", "// @mion-expect-error json-prepare-clone-symbol-root\nexport const enc", 1)
-			codes := staticCodes(t, map[string]string{"nowire.ts": source})
-			want := []string{diagnostics.CodeStaticDataNoWire + " ", diagnostics.CodeStaticDataNoWire + " "}
-			if strings.Join(codes, "|") != strings.Join(want, "|") {
-				t.Fatalf("want %v, got %v", want, codes)
-			}
-		})
+// staticJsonCalls are a call of every JSON encode / decode factory and strategy, in both call shapes.
+var staticJsonCalls = map[string]string{
+	"encoder":         "createJsonEncoderFn<T>()",
+	"decoder":         "createJsonDecoderFn<T>()",
+	"prepare":         "createPrepareForJsonFn<T>()",
+	"restore":         "createRestoreFromJsonFn<T>()",
+	"mutate encoder":  "createJsonEncoderFn<T>(undefined, {strategy: 'mutate'})",
+	"compact decoder": "createJsonDecoderFn<T>(undefined, {strategy: 'compact'})",
+	"encoder value":   "createJsonEncoderFn(sample)",
+	"decoder value":   "createJsonDecoderFn(sample)",
+}
+
+// TestStaticRefusals_JsonUnsupported: every JSON encode / decode call stops a static build with one
+// static-json-unsupported at the call, a type that needs no transform included.
+func TestStaticRefusals_JsonUnsupported(t *testing.T) {
+	for name, call := range staticJsonCalls {
+		for _, typeText := range []string{"{at: Date}", "string"} {
+			t.Run(name+"/"+typeText, func(t *testing.T) {
+				source := "import {createJsonEncoderFn, createJsonDecoderFn, createPrepareForJsonFn, createRestoreFromJsonFn} " +
+					"from '@mionjs/run-types';\ntype T = " + typeText + ";\ndeclare const sample: T;\nexport const fn = " + call + ";\n"
+				diags, _ := staticBuild(t, map[string]string{"json.ts": source})
+				if len(diags) != 1 || diags[0].Code != diagnostics.CodeStaticJsonUnsupported || diags[0].Site.StartLine != 4 {
+					t.Fatalf("want one %s at line 4, got %+v", diagnostics.CodeStaticJsonUnsupported, diags)
+				}
+			})
+		}
 	}
 }
 
 // TestStaticEmit_ErrorClassArm: a return union of mion's error classes beside a data object picks each arm with
-// `instanceof`, imports the classes as values, names them in the type module and builds their wire from data members.
+// `instanceof`, imports the classes as values and names them in the type module.
 func TestStaticEmit_ErrorClassArm(t *testing.T) {
 	for shape, calls := range map[string]string{
-		"static": "export const enc = createJsonEncoderFn<T>();\nexport const dec = createJsonDecoderFn<T>();\n",
-		"value":  "declare const sample: T;\nexport const enc = createJsonEncoderFn(sample);\nexport const dec = createJsonDecoderFn(sample);\n",
+		"static": "export const isT = createValidateFn<T>();\nexport const errs = createGetValidationErrorsFn<T>();\n",
+		"value":  "declare const sample: T;\nexport const isT = createValidateFn(sample);\nexport const errs = createGetValidationErrorsFn(sample);\n",
 	} {
 		t.Run(shape, func(t *testing.T) {
-			source := "import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';\n" +
+			source := "import {createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';\n" +
 				"import type {RpcError, FatalError} from '@mionjs/core';\n" +
 				"type T = {ok: Date} | RpcError<'bad', {at: number}> | FatalError<'down'>;\n" + calls
 			diags, files := staticBuild(t, map[string]string{"core.d.ts": staticMionCoreDTS, "arm.ts": source})
 			for _, diag := range diags {
 				t.Errorf("no diagnostic expected, got %s %v", diag.Code, diag.Args)
 			}
-			var all, typeModules, wireModules string
+			var all, typeModules string
 			for _, path := range sortedPaths(files) {
 				all += files[path]
-				switch {
-				case strings.Contains(path, "/t/"):
+				if strings.Contains(path, "/t/") {
 					typeModules += files[path]
-				case strings.Contains(path, "/w/"):
-					wireModules += files[path]
 				}
 			}
-			for _, want := range []string{"instanceof RpcError", "instanceof FatalError", "new RpcError(", "new FatalError("} {
+			for _, want := range []string{"instanceof RpcError", "instanceof FatalError"} {
 				if !strings.Contains(all, want) {
 					t.Errorf("want `%s` in a function module:\n%s", want, all)
 				}
@@ -268,33 +261,6 @@ func TestStaticEmit_ErrorClassArm(t *testing.T) {
 			if !valueImport.MatchString(all) || !strings.Contains(typeModules, "RpcError<'bad'") ||
 				!strings.Contains(typeModules, "FatalError<'down'>") {
 				t.Errorf("want a value import of the classes and the classes named in the type modules:\n%s", all)
-			}
-			for _, member := range []string{"type: 'bad'", "publicMessage: string", "errorData?:", "type: 'down'"} {
-				if !strings.Contains(wireModules, member) {
-					t.Errorf("want `%s` in the wire modules:\n%s", member, wireModules)
-				}
-			}
-			if strings.Contains(wireModules, "isFatal") {
-				t.Errorf("a wire carries data members only:\n%s", wireModules)
-			}
-		})
-	}
-}
-
-// TestStaticRefusals_ErrorClassBesideTwoObjects: an error class arm does not let two data objects with no tag or own
-// key through.
-func TestStaticRefusals_ErrorClassBesideTwoObjects(t *testing.T) {
-	for shape, calls := range map[string]string{
-		"static": "export const enc = createJsonEncoderFn<T>();\nexport const dec = createJsonDecoderFn<T>();\n",
-		"value":  "declare const sample: T;\nexport const enc = createJsonEncoderFn(sample);\nexport const dec = createJsonDecoderFn(sample);\n",
-	} {
-		t.Run(shape, func(t *testing.T) {
-			source := "import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';\n" +
-				"import type {RpcError} from '@mionjs/core';\ntype T = {a: string} | {a: Date} | RpcError<'bad'>;\n" + calls
-			codes := staticCodes(t, map[string]string{"core.d.ts": staticMionCoreDTS, "arms.ts": source})
-			overlap := diagnostics.CodeStaticDataUnionOverlap + " <root>"
-			if strings.Join(codes, "|") != overlap+"|"+overlap {
-				t.Fatalf("want the encoder and the decoder refused with %s, got %v", overlap, codes)
 			}
 		})
 	}
@@ -308,61 +274,35 @@ var staticRuleCases = []struct {
 	// Found by the typed emit fuzz lane (SE3): each would fail the strictest type check.
 	{"object arm beside array and class arms", "{kind: 'm0'; at: Date} | Date[] | URL | bigint",
 		[]string{"(!Array.isArray(v) && !(v instanceof URL) && (v.kind === 'm0' && "}, nil},
-	{"undefined array item", "void[]", []string{"p0.push(null)"}, []string{"p0.push(undefined)"}},
-	{"unread input", "undefined", []string{"(_v: WP_"}, nil},
-	{"undefined root", "void", []string{"): null{return null}", "JSON.stringify([__rt_A0Qb_"}, nil},
-	{"undefined set item", "Set<void>", []string{"for (const _e0 of v) {p0.push(null)}"}, nil},
-	{"R1 optional member", "{a?: Date}",
-		[]string{"if (v.a !== undefined) w0.a = v.a.toISOString()", "if (v.a !== undefined) {r0.a = (typeof v.a === 'string' ? new Date(v.a) : v.a as never);}"},
-		nil},
-	{"R2 array element", "{list: Date[]}",
-		[]string{"p0.push(v[i0]!.toISOString())", "a0.push((typeof v[i0]! === 'string' ? new Date(v[i0]!) : v[i0]! as never))"},
-		nil},
 	{"R3 union with a tag", "{kind: 'a'; n: number} | {kind: 'b'; d: Date}",
-		[]string{"v.kind === 'a' && __rt_", "if (p0.kind === 'b') {const r1: T_"},
+		[]string{"(v.kind === 'a' && (v.kind === 'a' && "},
 		[]string{" in v"}},
 	{"R3 union without a tag", "{a: string} | {b: Date}",
-		[]string{"'a' in v && __rt_", "if ('b' in p0) {const r1: T_"},
-		nil},
-	{"R4 typed results and R5 sub wrapped merged key", "{x: {s: Date; q?: number} | {t: bigint}}",
-		[]string{"const w2: W_", "const r0: T_", "if (p0.q !== undefined) {r1.q = (typeof p0.q === 'number' ? p0.q : p0.q as never);}"},
-		nil},
-	{"R6 and R7 enveloped decode", "string | Map<string, number> | Set<number> | undefined",
-		[]string{"if (v.i === '0') {const p0 = v.v; if ((p0 === undefined || p0 === null)) return undefined; return p0 as never}",
-			"if (Array.isArray(p2)) return __rt_", "throw new Error(fuDecErr + JSON.stringify(v))"},
+		[]string{"('a' in v && (typeof v.a === 'string'))"},
 		nil},
 	{"R8 union error text", "{x: {a: string} | {b: Date}}",
 		[]string{"nRT(pth,er,'union',['x'])"},
 		nil},
-	{"R9 bigint without the number branch", "bigint",
-		[]string{"(typeof v === 'string' ? (reBigWire.test(v) ? BigInt(v) : v as never) : v as never)"},
-		[]string{"'number'"}},
 	{"R12 a record lists its keys", "Record<string, Date>",
 		[]string{"for (const k0 in v)"},
 		[]string{"Object.keys"}},
 	{"R12 declared keys are never listed", "{a: string; b: Date}",
 		nil,
 		[]string{"for (const", " in v)", "Object.keys"}},
-	{"recursive type", "{v: string; kids: T[]}",
-		[]string{"a0.push(__rt_Ky89_"},
-		nil},
-	{"two types that use each other", "{a: B} | null; interface B {t: T; n: number}",
-		[]string{"const r0: T_"},
-		nil},
+	{"recursive type", "{v: string; kids: T[]}", nil, nil},
+	{"two types that use each other", "{a: B} | null; interface B {t: T; n: number}", nil, nil},
 }
 
 // TestStaticEmit_Rules: each rule's text, in both call shapes, with no diagnostic.
 func TestStaticEmit_Rules(t *testing.T) {
 	for _, tc := range staticRuleCases {
 		for shape, calls := range map[string]string{
-			"static": "export const a = createValidateFn<T>();\nexport const b = createGetValidationErrorsFn<T>();\n" +
-				"export const c = createJsonEncoderFn<T>();\nexport const d = createJsonDecoderFn<T>();\n",
+			"static": "export const a = createValidateFn<T>();\nexport const b = createGetValidationErrorsFn<T>();\n",
 			"value": "declare const sample: T;\nexport const a = createValidateFn(sample);\n" +
-				"export const b = createGetValidationErrorsFn(sample);\nexport const c = createJsonEncoderFn(sample);\n" +
-				"export const d = createJsonDecoderFn(sample);\n",
+				"export const b = createGetValidationErrorsFn(sample);\n",
 		} {
 			t.Run(tc.rule+"/"+shape, func(t *testing.T) {
-				source := "import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn} " +
+				source := "import {createValidateFn, createGetValidationErrorsFn} " +
 					"from '@mionjs/run-types';\nexport type T = " + tc.typeText + ";\n" + calls
 				diags, files := staticBuild(t, map[string]string{"rule.ts": source})
 				for _, diag := range diags {
@@ -370,7 +310,7 @@ func TestStaticEmit_Rules(t *testing.T) {
 				}
 				text := ""
 				for _, path := range sortedPaths(files) {
-					if !strings.Contains(path, "/t/") && !strings.Contains(path, "/w/") && !strings.Contains(path, "/pf/") {
+					if !strings.Contains(path, "/t/") && !strings.Contains(path, "/pf/") {
 						text += files[path] + "\n"
 					}
 				}
@@ -389,9 +329,9 @@ func TestStaticEmit_Rules(t *testing.T) {
 	}
 }
 
-// TestStaticEmit_ParamsObjectForm: route params are held as `TP_<id>` and travel as `W_<id>`, both an object keyed by
-// position: an optional param is an optional key, the rest one array member. A bad rest item `j` reports index
-// `fixed + j`, an absent optional reports nothing, no tuple is a parse target, and two object params never overlap.
+// TestStaticEmit_ParamsObjectForm: route params are held as `TP_<id>`, an object keyed by position: an optional param
+// is an optional key, the rest one array member. A bad rest item `j` reports index `fixed + j`, an absent optional
+// reports nothing.
 func TestStaticEmit_ParamsObjectForm(t *testing.T) {
 	source := "import {route} from '@mionjs/router';\n" +
 		"export const opt = route((_ctx: unknown, a: string, b?: Date): number => a.length);\n" +
@@ -401,7 +341,7 @@ func TestStaticEmit_ParamsObjectForm(t *testing.T) {
 		"export const none = route((_ctx: unknown): number => 1);\n" +
 		// two object shapes: each param is its own key, so they never share one merged parse payload
 		"export const shapes = route((_ctx: unknown, a: {x: string}, ...bs: {y: Date}[]): number => bs.length);\n"
-	routerDTS := strings.Replace(staticRouterDTS, "'validate', 'jsonDecoder'", "'validate', 'validationErrors', 'jsonDecoder', 'jsonEncoder'", 1)
+	routerDTS := strings.Replace(staticRouterDTS, "'validate', 'jsonDecoder'", "'validate', 'validationErrors', 'jsonDecoder'", 1)
 	diags, files := staticBuild(t, map[string]string{"router.d.ts": routerDTS, "routes.ts": source})
 	for _, diag := range diags {
 		t.Errorf("no diagnostic expected, got %s %v", diag.Code, diag.Args)
@@ -417,13 +357,6 @@ func TestStaticEmit_ParamsObjectForm(t *testing.T) {
 		"= [a: string, b?: number, ...more: bigint[]];", "= {'0': string; '1'?: number; '2': bigint[]};",
 		"= [a: string, b: number];", "= {'0': string; '1': number};",
 		"= {[key: string]: never};",
-		// the wire modules
-		" = {'0': string; '1'?: string};",
-		// restore sets a present optional, then pushes each rest item into its array
-		"if (v['1'] !== undefined) {t0['1'] = (typeof v['1'] === 'string' ? new Date(v['1']) : v['1'] as never);}",
-		"const s0 = v['2']; if (Array.isArray(s0)) {for (let i0 = 0; i0 < s0.length; i0++) {t0['2'].push(",
-		// prepare leaves an absent optional out
-		"const o0 = v['1']; if (o0 !== undefined) {",
 		// validate reads the rest array
 		"if (!(typeof v === 'object' && v !== null && Array.isArray(v[2]))) return false;",
 		// validationErrors: the rest item's path is its index in the call, an absent optional is skipped
@@ -442,12 +375,9 @@ func TestStaticEmit_ParamsObjectForm(t *testing.T) {
 		if strings.Contains(all, "(v: T_"+id[1]+")") || strings.Contains(all, "): T_"+id[1]+"{") {
 			t.Errorf("a function of params %s takes or returns the tuple T_%s:\n%s", id[1], id[1], all)
 		}
-		if !strings.Contains(all, "(v: string): TP_"+id[1]+"{") || !strings.Contains(all, "(v: TP_"+id[1]+"): string{") {
-			t.Errorf("want the JSON decoder and encoder of params %s on TP_%s:\n%s", id[1], id[1], all)
+		if !strings.Contains(all, "(v: TP_"+id[1]+"): boolean{") {
+			t.Errorf("want the validator of params %s on TP_%s:\n%s", id[1], id[1], all)
 		}
-	}
-	if tupleParse := regexp.MustCompile(`export type WP_\w+ = \[`); tupleParse.MatchString(all) {
-		t.Errorf("no params parse target may be a tuple:\n%s", all)
 	}
 }
 
@@ -522,9 +452,10 @@ func paramsTwinIDs(t *testing.T, session *resolver.Session) (params, data string
 		switch {
 		case site.Pos > dataAt:
 			data = site.ID
-		case len(site.FnIds) > 1:
+		// route's paramsFns and paramsId are its third and fifth arguments
+		case site.ParamIndex == 2:
 			params = site.ID
-		case site.FnId == "" && len(site.FnIds) == 0:
+		case site.ParamIndex == 4:
 			paramsSlot = site.ID
 		}
 	}
@@ -647,43 +578,19 @@ func TestStaticRefusals_UnknownOnlyInStatic(t *testing.T) {
 	}
 }
 
-// scriptc lays an object out in its type's key order, so static type and wire text keep declared order: a native
-// encode then writes JSON keys in the order a Node run inserts them.
+// scriptc lays an object out in its type's key order, so static type text keeps declared order.
 func TestStaticEmit_DeclaredKeyOrder(t *testing.T) {
-	_, files := staticBuild(t, map[string]string{"order.ts": "import {createJsonEncoderFn} from '@mionjs/run-types';\n" +
-		"export interface T {zed: string; at: Date; mid: number}\nexport const encode = createJsonEncoderFn<T>();\n"})
-	for _, dir := range []string{"types/t/", "types/w/"} {
-		found := false
-		for _, path := range sortedPaths(files) {
-			if strings.HasPrefix(path, dir) && strings.Contains(files[path], "{zed: string; at: ") {
-				found = strings.Contains(files[path], "; mid: number}")
-			}
-		}
-		if !found {
-			t.Errorf("no %s module keeps the declared key order zed, at, mid:\n%v", dir, files)
-		}
-	}
-}
-
-// A helper hoisted for a union member at the root value takes that member's type: the root's would hold members the
-// helper's own object test does not rule out (found by the typed emit fuzz lane, SE3).
-func TestStaticEmit_HelperTypedAsItsMember(t *testing.T) {
-	_, files := staticBuild(t, map[string]string{"member.ts": "import {createJsonEncoderFn} from '@mionjs/run-types';\n" +
-		"export type T = {kind: 'm0'; at: Date} | URL | bigint;\nexport const encode = createJsonEncoderFn<T>();\n"})
-	rootRE := regexp.MustCompile(`export function __rt_A0Qb_(\w+)\(v: T_(\w+)\)`)
-	helperRE := regexp.MustCompile(`function ctxFn\d+\(v: (T_\w+)\)`)
+	_, files := staticBuild(t, map[string]string{"order.ts": "import {createValidateFn} from '@mionjs/run-types';\n" +
+		"export interface T {zed: string; at: Date; mid: number}\nexport const isT = createValidateFn<T>();\n"})
+	found := false
 	for _, path := range sortedPaths(files) {
-		root := rootRE.FindStringSubmatch(files[path])
-		if root == nil || !strings.Contains(files[path], "{i: '-1', v: ctxFn") {
-			continue
+		if strings.HasPrefix(path, "types/t/") && strings.Contains(files[path], "{zed: string; at: ") {
+			found = strings.Contains(files[path], "; mid: number}")
 		}
-		helper := helperRE.FindStringSubmatch(files[path])
-		if helper == nil || helper[1] == "T_"+root[2] {
-			t.Fatalf("the member helper must take its member's type, not T_%s:\n%s", root[2], files[path])
-		}
-		return
 	}
-	t.Fatalf("no encoder with a member helper:\n%v", files)
+	if !found {
+		t.Errorf("no type module keeps the declared key order zed, at, mid:\n%v", files)
+	}
 }
 
 // A helper whose body maps a list binds the callback's item itself: the item never becomes a helper parameter the
@@ -708,22 +615,5 @@ func TestStaticEmit_HelperKeepsCallbackItemLocal(t *testing.T) {
 	}
 	if !seen {
 		t.Fatalf("no remove-unknown-keys helper:\n%v", files)
-	}
-}
-
-// TestStaticEmit_ParseRefusalNamesItsPath: a decoder whose parse target has no typed form names where the rule fired.
-func TestStaticEmit_ParseRefusalNamesItsPath(t *testing.T) {
-	source := "import {createJsonDecoderFn} from '@mionjs/run-types';\n" +
-		"declare const sample: [{a: string}, ...{b: string}[]];\n" +
-		"export const dec = createJsonDecoderFn<[{a: string}, ...{b: string}[]]>();\nexport const decV = createJsonDecoderFn(sample);\n"
-	diags, _ := staticBuild(t, map[string]string{"parse.ts": source})
-	overlaps := 0
-	for _, diag := range diags {
-		if diag.Code == "static-data-union-overlap" && len(diag.Args) == 1 && strings.HasPrefix(diag.Args[0], "(root): WP_") {
-			overlaps++
-		}
-	}
-	if overlaps != 2 {
-		t.Errorf("want static-data-union-overlap naming its path at both calls, got %+v", diags)
 	}
 }

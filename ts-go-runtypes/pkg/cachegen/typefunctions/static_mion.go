@@ -71,37 +71,6 @@ func mionClassMembers(node *reflection.RunType, ctx *EmitContext) ([]*reflection
 	return members, true
 }
 
-// emitStaticMionClassPrepare writes a mion error's wire from the members mion sends.
-func emitStaticMionClassPrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {
-	members, ok := mionClassMembers(rt, ctx)
-	if !ok {
-		return emitStaticObjectPrepare(rt, ctx, a)
-	}
-	var required, optional []string
-	for _, member := range members {
-		safe := member.IsSafeName
-		key := member.Name
-		if !safe {
-			key = quoteJS(member.Name)
-		}
-		accessor := propertyAccessor(a, member.Name, safe)
-		value, ok := staticChild(member.Child, accessor, ctx)
-		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
-		}
-		if !member.Optional {
-			required = append(required, key+": "+value)
-			continue
-		}
-		optional = append(optional, "if ("+accessor+" !== undefined) {%R."+member.Name+" = "+value+";}")
-	}
-	out, decl, ok := staticWireLocal(rt, ctx, "w", "{"+strings.Join(required, ", ")+"}")
-	if !ok {
-		return RTCode{Code: "", Type: CodeNS}
-	}
-	return RTCode{Code: decl + strings.ReplaceAll(strings.Join(optional, ""), "%R", out) + "return " + out, Type: CodeRB}
-}
-
 // staticObjectArm reports a union member that is an object to TypeScript, which a static union arm narrows to.
 func staticObjectArm(resolved *reflection.RunType) bool {
 	return resolved.Kind == reflection.KindObjectLiteral || (resolved.Kind == reflection.KindClass && resolved.SubKind == reflection.SubKindNone)

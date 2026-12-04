@@ -425,8 +425,14 @@ func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagno
 		MockSeed:      pending.mockSeed,
 		Call:          pending.call,
 	}
-	if sess.opts.EmitMode.EmitsStatic() && (rootParamsSite(site) || rootParamsIdSite(site)) {
-		site.ID = sess.cache.ParamsTwin(id)
+	if sess.opts.EmitMode.EmitsStatic() {
+		if rootParamsSite(site) || rootParamsIdSite(site) {
+			site.ID = sess.cache.ParamsTwin(id)
+		}
+		var kept bool
+		if site, kept = staticRouteFamilies(site); !kept {
+			return site, diags, false
+		}
 	}
 	return site, diags, true
 }

@@ -226,8 +226,6 @@ type Walker struct {
 	staticTypes staticTypes
 	// TypeText spells a node's data type in emitMode static, `T_<id>` for a module worthy node.
 	TypeText func(*reflection.RunType) string
-	// wirePrinter spells wire types in emitMode static.
-	wirePrinter *WirePrinter
 	// paramsRoot: the root is a route's params, taken as `TP_<id>`, an object keyed by position.
 	paramsRoot bool
 	// MionClass says a class node is one of mion's own data classes (emitMode static).
@@ -770,9 +768,6 @@ func (w *Walker) argsList(includeDefaults bool) string {
 // renderStaticDecl is the static function over the finalized body.
 func (w *Walker) renderStaticDecl() string {
 	sig, _ := staticSignatureFor(w.FamilyTag)
-	if w.RootType != nil && staticWrappedRoot(w, w.RootType) {
-		sig.result = "null"
-	}
 	return renderStaticFunction(w.FnName, sig, w.staticTypes, w.argNames(), w.Code)
 }
 
@@ -1062,17 +1057,6 @@ func (w *Walker) staticValueType(node *reflection.RunType) (string, bool) {
 		}
 		text := w.TypeText(node)
 		return text, text != "" && text != "unknown"
-	case "%W", "%WP":
-		if w.wirePrinter == nil {
-			return "", false
-		}
-		form := WireExact
-		if sig.params[0].tsType == "%WP" {
-			form = WireParse
-		}
-		ctx := w.getEmitContext(w.Vλl)
-		defer w.putEmitContext(ctx)
-		return ctx.StaticWireText(node, form)
 	}
 	return "", false
 }

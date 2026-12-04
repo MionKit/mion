@@ -101,7 +101,6 @@ const staticRuntypesDTS = `declare module '@mionjs/run-types' {
   export type InjectTypeFnArgs<T, Fn extends string> = string & {readonly __rtInjectTypeFnArgsBrand?: T; readonly __rtInjectTypeFnArgsFn?: Fn};
   export function getRunTypeId<T>(value?: T, id?: InjectRunTypeId<T>): InjectRunTypeId<T>;
   export function createValidateFn<T>(val?: T, id?: InjectTypeFnArgs<T, 'validate'>): (v: unknown) => boolean;
-  export function createJsonEncoderFn<T>(val?: T, id?: InjectTypeFnArgs<T, 'jsonEncoder'>): (v: unknown) => string | undefined;
 }
 `
 
@@ -111,9 +110,9 @@ func TestCompile_StaticModeWritesATypeScriptTree(t *testing.T) {
 	tmp := t.TempDir()
 	writeFile(t, filepath.Join(tmp, "tsconfig.json"), tsconfigJSON)
 	writeFile(t, filepath.Join(tmp, "src", "runtypes.d.ts"), staticRuntypesDTS)
-	writeFile(t, filepath.Join(tmp, "src", "user.ts"), "import {createValidateFn, createJsonEncoderFn, getRunTypeId} from '@mionjs/run-types';\n"+
+	writeFile(t, filepath.Join(tmp, "src", "user.ts"), "import {createValidateFn, getRunTypeId} from '@mionjs/run-types';\n"+
 		"type User = {id: number; born: Date};\ndeclare const sample: User;\nexport const isUser = createValidateFn<User>();\n"+
-		"export const isUserV = createValidateFn(sample);\nexport const encode = createJsonEncoderFn<User>();\nexport const userId = getRunTypeId<User>();\n")
+		"export const isUserV = createValidateFn(sample);\nexport const userId = getRunTypeId<User>();\n")
 	result, err := Run(Options{
 		Cwd:          tmp,
 		TsconfigPath: "tsconfig.json",
@@ -131,7 +130,7 @@ func TestCompile_StaticModeWritesATypeScriptTree(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read user.ts: %v", err)
 	}
-	for _, want := range []string{"from '../.mion/types/", "export const isUser = __rt_", "export const encode = __rt_", "type User = {id: number; born: Date};"} {
+	for _, want := range []string{"from '../.mion/types/", "export const isUser = __rt_", "type User = {id: number; born: Date};"} {
 		if !strings.Contains(string(user), want) {
 			t.Errorf("user.ts should hold `%s`:\n%s", want, user)
 		}

@@ -17,7 +17,6 @@ import {
   genHasStructuralParams,
   admitsUndefined,
   usesFormatLeaves,
-  writesUntyped,
   staticRefusals,
   DATA_GEN_OPTIONS,
   MIXED_CASES,
@@ -433,32 +432,10 @@ describe('typeGen — structural params detection', () => {
   });
 });
 
-describe('typeGen — writesUntyped', () => {
+describe('typeGen — staticRefusals mixed keys', () => {
   const prop = (name: string, shape: TypeShape): PropShape => ({name, shape, optional: false, readonly: false, method: false});
   const fn: TypeShape = {kind: 'function', params: [], ret: {kind: 'void'}};
   const gen = (root: TypeShape, decls: GeneratedType['decls'] = []): GeneratedType => ({decls, root});
-
-  it.each([
-    ['an unknown member', gen({kind: 'object', props: [prop('a', {kind: 'unknown'})]}), true],
-    ['an object of functions only', gen({kind: 'object', props: [prop('run', fn)]}), true],
-    ['an index signature of functions only', gen({kind: 'object', props: [], index: fn, indexKey: ['string']}), true],
-    [
-      'an index signature keyed by symbols only',
-      gen({kind: 'object', props: [], index: {kind: 'number'}, indexKey: ['symbol']}),
-      true,
-    ],
-    ['a reached empty interface', gen({kind: 'ref', name: 'E'}, [{kind: 'interface', name: 'E', props: []}]), true],
-    ['a typed object', gen({kind: 'object', props: [prop('a', {kind: 'string'})]}), false],
-    ['a typed index signature', gen({kind: 'object', props: [], index: {kind: 'number'}, indexKey: ['string']}), false],
-    ['an empty interface no position reaches', gen({kind: 'string'}, [{kind: 'interface', name: 'E', props: []}]), false],
-    [
-      'a callable interface',
-      gen({kind: 'ref', name: 'F'}, [{kind: 'interface', name: 'F', props: [], calls: [{params: [], ret: {kind: 'void'}}]}]),
-      false,
-    ],
-  ] as const)('%s', (_, generated, expected) => {
-    expect(writesUntyped(generated)).toBe(expected);
-  });
 
   it('counts mixed keys only for an index signature the wire keeps', () => {
     const named = [prop('a', {kind: 'string'})];
@@ -478,9 +455,9 @@ describe('typeGen — mixed unions and the no-parse-form mark', () => {
   const caseOf = (...keys: (typeof MIXED_CASES)[number][number][]) =>
     MIXED_CASES.findIndex((start) => start.join() === keys.join());
 
-  it('leaves a written unknown unmarked, and marks a class beside an object literal or a record overlap', () => {
+  it('marks a written unknown untyped, and a class beside an object literal or a record overlap', () => {
     for (let seed = 1; seed <= 20; seed++) {
-      expect(marked(caseOf('unknown'), seed).noParseForm).toBeUndefined();
+      expect(marked(caseOf('unknown'), seed).noParseForm).toBe('untyped');
       expect(marked(caseOf('class', 'tagged-m0'), seed).noParseForm).toBe('overlap');
       expect(marked(caseOf('class', 'record'), seed).noParseForm).toBe('overlap');
     }

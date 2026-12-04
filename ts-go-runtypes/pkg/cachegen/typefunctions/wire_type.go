@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
@@ -20,7 +19,7 @@ type WireForm int
 const (
 	// WireExact is the type of what the encoder writes, `W_<id>`.
 	WireExact WireForm = iota
-	// WireParse is the safe `JSON.parse` target, `WP_<id>`: `unknown` only for an untyped member, envelopes merged per payload class.
+	// WireParse is the safe `JSON.parse` target, `WP_<id>`: no `any` / `unknown`, envelopes merged per payload class.
 	WireParse
 )
 
@@ -32,23 +31,13 @@ const (
 	NoWireNotData NoWireReason = iota + 1
 	// NoWireOverride: a registered jsonEncoder / jsonDecoder writes a user defined wire.
 	NoWireOverride
+	// NoWireUntyped: parse form only, a written `any`, `unknown`, `object` or `{}`.
+	NoWireUntyped
 	// NoWireOverlap: parse form only, two different object shapes, or a shape no merge can type, in one payload.
 	NoWireOverlap
 	// noWireReasonEnd follows the last reason, so a test can visit them all.
 	noWireReasonEnd
 )
-
-// noWireCodes is the diagnostic a static build reports for each reason.
-var noWireCodes = map[NoWireReason]string{
-	NoWireNotData:  diagnostics.CodeStaticDataNoWire,
-	NoWireOverride: diagnostics.CodeStaticOverrideUnsupported,
-	NoWireOverlap:  diagnostics.CodeStaticDataUnionOverlap,
-}
-
-// Code is the diagnostic a static build reports when a node has no wire for this reason.
-func (reason NoWireReason) Code() string {
-	return noWireCodes[reason]
-}
 
 // NoWire is why a node has no text in a form, and where under the printed node the rule fired.
 type NoWire struct {
@@ -83,13 +72,9 @@ type wireArm struct {
 	items []wireArm
 	// alts stand for a reference to a multi arm union, which the merge expands.
 	alts []wireArm
-	// untyped marks a written `any`, `unknown` or `{}` in parse form, printed `unknown`.
-	untyped bool
-	// envelope marks a static `{i, v}` envelope, whose items are its payload arms; two of them merge into one.
-	envelope bool
-	// pairKey and pairValue are a static Map entry's `{k, v}` arms; two entries merge into one.
-	pairKey, pairValue []wireArm
-	refs               []string
+	// empty marks an object printed `{}`, untyped in parse form.
+	empty bool
+	refs  []string
 }
 
 type wireResult struct {
@@ -110,21 +95,6 @@ type WirePrinter struct {
 	inlining map[string]bool
 	// started holds the class of each node whose arm has begun, for a reference that closes a cycle into it.
 	started map[string]armClass
-	// static keeps array / tuple `readonly`, which the encoder may hand through, and declared key order for scriptc's layout.
-	static bool
-	// mionClass says a class node is one of mion's own, whose error classes travel by the members mion sends.
-	mionClass func(*reflection.RunType) bool
-	// paramsRoots are the route params tuples a static build sends as an object keyed by position.
-	paramsRoots map[string]bool
-}
-
-// Static returns the emitMode static printer: mion's error classes print by the members mion sends, route params
-// and union envelopes print as objects.
-func (printer *WirePrinter) Static(mionClass func(*reflection.RunType) bool, paramsRoots map[string]bool) *WirePrinter {
-	printer.static = true
-	printer.mionClass = mionClass
-	printer.paramsRoots = paramsRoots
-	return printer
 }
 
 // NewWirePrinter builds a printer; worthy says which nodes print as a reference to their own module.
@@ -221,7 +191,7 @@ func (printer *WirePrinter) child(ref *reflection.RunType, form WireForm, path s
 	if len(result.arms) == 1 {
 		reference.class = result.arms[0].class
 		reference.items = result.arms[0].items
-		reference.untyped = result.arms[0].untyped
+		reference.empty = result.arms[0].empty
 	} else {
 		reference.class = armOpaque
 		reference.alts = result.arms
@@ -264,13 +234,9 @@ func (printer *WirePrinter) wire(node *reflection.RunType, form WireForm, path s
 	case reflection.KindTemplateLiteral:
 		return wireTemplateLiteral(node, path)
 	case reflection.KindAny, reflection.KindUnknown:
-		if form == WireParse {
-			return untypedParseWire()
-		}
-		return wireResult{arms: []wireArm{{text: "unknown", class: armOpaque}}}
+		return untypedWire("unknown", form, path)
 	case reflection.KindObject:
-		// `object` reads as itself, so a restore passing it through still returns its type.
-		return wireResult{arms: []wireArm{{text: "object", class: armOpaque}}}
+		return untypedWire("object", form, path)
 	case reflection.KindClass:
 		return printer.wireClass(node, form, path)
 	case reflection.KindObjectLiteral:
@@ -280,9 +246,6 @@ func (printer *WirePrinter) wire(node *reflection.RunType, form WireForm, path s
 	case reflection.KindArray:
 		return printer.wireArray(node, form, path)
 	case reflection.KindTuple:
-		if printer.static && printer.paramsRoots[node.ID] {
-			return printer.wireParams(node, form, path)
-		}
 		return printer.wireTuple(node, form, path)
 	case reflection.KindUnion:
 		return printer.wireUnion(node, form, path)
@@ -306,9 +269,12 @@ func failWire(reason NoWireReason, path string) wireResult {
 	return wireResult{why: &NoWire{Reason: reason, Path: path}}
 }
 
-// untypedParseWire is an untyped member's parse target, `unknown`.
-func untypedParseWire() wireResult {
-	return wireResult{arms: []wireArm{{text: "unknown", class: armOpaque, untyped: true}}}
+// untypedWire is a written `any`, `unknown` or `object`: data in the exact form, refused by the parse form.
+func untypedWire(text string, form WireForm, path string) wireResult {
+	if form == WireParse {
+		return failWire(NoWireUntyped, path)
+	}
+	return wireResult{arms: []wireArm{{text: text, class: armOpaque}}}
 }
 
 // wireLiteral: a bigint literal travels as its digit string.
@@ -380,11 +346,6 @@ func (printer *WirePrinter) wireClass(node *reflection.RunType, form WireForm, p
 	case reflection.SubKindMap, reflection.SubKindSet:
 		return printer.wireIterable(node, form, path)
 	case reflection.SubKindNone:
-		if printer.static && printer.mionClass != nil && printer.mionClass(node) {
-			if members, ok := mionClassMembers(node, printer.ctx); ok {
-				return printer.wireObject(node, members, form, path)
-			}
-		}
 		return printer.wireObject(node, objectMembers(node), form, path)
 	}
 	return failWire(NoWireNotData, path)
@@ -402,9 +363,6 @@ func (printer *WirePrinter) wireIterable(node *reflection.RunType, form WireForm
 		value := printer.child(inner[1], form, path+"<value>")
 		if value.why != nil {
 			return value
-		}
-		if printer.static {
-			return wireResult{arms: []wireArm{arrayArm([]wireArm{pairArm(key.arms, value.arms)})}}
 		}
 		pair := tupleArm([]string{key.text(), value.text()}, append(key.arms, value.arms...))
 		return wireResult{arms: []wireArm{arrayArm([]wireArm{pair})}}
@@ -425,26 +383,12 @@ func (printer *WirePrinter) wireArray(node *reflection.RunType, form WireForm, p
 	if item.why != nil {
 		return item
 	}
-	return wireResult{arms: []wireArm{readonlyArm(arrayArm(item.arms), printer.static && node.Readonly)}}
-}
-
-// readonlyArm marks a readonly array or tuple, as the type module spells it.
-func readonlyArm(arm wireArm, readonly bool) wireArm {
-	if readonly {
-		arm.text = "readonly " + arm.text
-	}
-	return arm
+	return wireResult{arms: []wireArm{arrayArm(item.arms)}}
 }
 
 // arrayArm is `item[]`, parenthesized when the item is a union.
 func arrayArm(items []wireArm) wireArm {
 	return wireArm{text: suffixable(items) + "[]", class: armArray, items: items, refs: collectRefs(items)}
-}
-
-// pairArm is a static build's Map entry, `{k: K; v: V}`: scriptc's fast parser takes no tuple.
-func pairArm(key, value []wireArm) wireArm {
-	return wireArm{text: "{k: " + joinArms(key) + "; v: " + joinArms(value) + "}", class: armObject, pairKey: key, pairValue: value,
-		refs: collectRefs(append(append([]wireArm{}, key...), value...))}
 }
 
 func tupleArm(slotTexts []string, items []wireArm) wireArm {
@@ -506,7 +450,7 @@ func (printer *WirePrinter) wireTuple(node *reflection.RunType, form WireForm, p
 				texts = append(texts, joinArms(slot.arms))
 			}
 		}
-		return wireResult{arms: []wireArm{readonlyArm(tupleArm(texts, items), printer.static && node.Readonly)}}
+		return wireResult{arms: []wireArm{tupleArm(texts, items)}}
 	}
 	if hasRest {
 		var items []wireArm
@@ -532,40 +476,6 @@ func (printer *WirePrinter) wireTuple(node *reflection.RunType, form WireForm, p
 	arms = append(arms, tupleArm(texts, items))
 	return wireResult{arms: arms}
 }
-
-// wireParams prints route params as an object keyed by position: scriptc's fast JSON parser takes records, never tuples.
-func (printer *WirePrinter) wireParams(node *reflection.RunType, form WireForm, path string) wireResult {
-	printer.start(node, armObject)
-	var props []wireMember
-	for i, childRef := range node.Children {
-		member := printer.ctx.ResolveRef(childRef)
-		if member == nil || member.Kind != reflection.KindTupleMember || member.Child == nil {
-			continue
-		}
-		key := strconv.Itoa(i)
-		arms := []wireArm{{text: "null", class: armPrimitive}}
-		if printer.ctx.ResolveRef(member.Child) != nil {
-			slot := printer.child(member.Child, form, path+"["+key+"]")
-			if slot.why != nil {
-				return slot
-			}
-			arms = slot.arms
-		}
-		rest := isRestTupleMember(member)
-		if rest {
-			arms = []wireArm{arrayArm(arms)}
-		}
-		// An absent rest key is no rest items, as a tuple that ends early.
-		props = append(props, wireMember{name: key, key: quoteJS(key), optional: member.Optional || rest, arms: arms})
-	}
-	if len(props) == 0 {
-		return wireResult{arms: []wireArm{{text: NoParamsType, class: armObject}}}
-	}
-	return objectWire(props, false, nil, form, true)
-}
-
-// NoParamsType is the empty params record, in the type modules too: scriptc's fast parser takes it, `{}` is untyped.
-const NoParamsType = "{[key: string]: never}"
 
 // wireMember is one printed object key.
 type wireMember struct {
@@ -622,13 +532,11 @@ func (printer *WirePrinter) wireObject(node *reflection.RunType, members []*refl
 			arms:     valueWire.arms,
 		})
 	}
-	return objectWire(props, hasIndex, indexArms, form, printer.static)
+	return objectWire(props, hasIndex, indexArms, form, path)
 }
 
-func objectWire(props []wireMember, hasIndex bool, indexArms []wireArm, form WireForm, declaredOrder bool) wireResult {
-	if !declaredOrder {
-		sort.Slice(props, func(i, j int) bool { return props[i].name < props[j].name })
-	}
+func objectWire(props []wireMember, hasIndex bool, indexArms []wireArm, form WireForm, path string) wireResult {
+	sort.Slice(props, func(i, j int) bool { return props[i].name < props[j].name })
 	parts := make([]string, 0, len(props)+1)
 	var all []wireArm
 	for _, prop := range props {
@@ -646,9 +554,9 @@ func objectWire(props []wireMember, hasIndex bool, indexArms []wireArm, form Wir
 	}
 	if len(parts) == 0 {
 		if form == WireParse {
-			return untypedParseWire()
+			return failWire(NoWireUntyped, path)
 		}
-		return wireResult{arms: []wireArm{{text: "{}", class: armObject}}}
+		return wireResult{arms: []wireArm{{text: "{}", class: armObject, empty: true}}}
 	}
 	return wireResult{arms: []wireArm{{text: "{" + strings.Join(parts, "; ") + "}", class: armObject, refs: collectRefs(all)}}}
 }
@@ -710,7 +618,6 @@ func (printer *WirePrinter) unionPayloads(layout FlatLayout, form WireForm, path
 }
 
 // envelopes prints `[index, W]` per payload, or in parse form one `[number, M]` over the merged payloads.
-// Static prints `{i: 'index', v: W}`: scriptc's fast parser takes records, and a discriminant only when it is a string.
 func (printer *WirePrinter) envelopes(payloads []indexedPayload, form WireForm, path string) wireResult {
 	var arms, all []wireArm
 	for _, payload := range payloads {
@@ -720,12 +627,6 @@ func (printer *WirePrinter) envelopes(payloads []indexedPayload, form WireForm, 
 	if form == WireExact {
 		return wireResult{arms: arms}
 	}
-	if printer.static {
-		// One tuple per index: the index alone narrows the payload, so a Date beside a string, or two object shapes, decode.
-		if split, ok := printer.splitEnvelopes(payloads, path); ok {
-			return wireResult{arms: split}
-		}
-	}
 	merged, why := printer.merge(all, path)
 	if why != nil {
 		return wireResult{why: why}
@@ -733,33 +634,8 @@ func (printer *WirePrinter) envelopes(payloads []indexedPayload, form WireForm, 
 	return wireResult{arms: []wireArm{printer.envelopeArm("", merged)}}
 }
 
-// splitEnvelopes is the parse form `[index, P]` per index; false when a payload or index still holds two object shapes.
-func (printer *WirePrinter) splitEnvelopes(payloads []indexedPayload, path string) ([]wireArm, bool) {
-	seen := map[int]bool{}
-	var arms []wireArm
-	for _, payload := range payloads {
-		if seen[payload.index] {
-			return nil, false
-		}
-		seen[payload.index] = true
-		merged, why := printer.merge(payload.arms, path)
-		if why != nil {
-			return nil, false
-		}
-		arms = append(arms, printer.envelopeArm(strconv.Itoa(payload.index), merged))
-	}
-	return arms, true
-}
-
 // envelopeArm is one union envelope: an empty index is any index, its items are what a merge of two envelopes spreads.
 func (printer *WirePrinter) envelopeArm(index string, payload []wireArm) wireArm {
-	if printer.static {
-		indexText := "string"
-		if index != "" {
-			indexText = quoteJS(index)
-		}
-		return wireArm{text: "{i: " + indexText + "; v: " + joinArms(payload) + "}", class: armObject, items: payload, envelope: true, refs: collectRefs(payload)}
-	}
 	if index == "" {
 		index = "number"
 	}
@@ -823,7 +699,7 @@ func (printer *WirePrinter) wireMergedObject(layout FlatLayout, form WireForm, p
 			arms:     arms,
 		})
 	}
-	return objectWire(props, false, nil, form, printer.static)
+	return objectWire(props, false, nil, form, path)
 }
 
 // merge is the parse form merge of one payload: all array arms fold into one array, two object shapes refuse.
@@ -837,14 +713,8 @@ func (printer *WirePrinter) merge(arms []wireArm, path string) ([]wireArm, *NoWi
 		expanded = append(expanded, arm)
 	}
 	expanded = dedupeArms(expanded)
-	for _, arm := range expanded {
-		if arm.untyped {
-			// `unknown` holds every other arm
-			return []wireArm{arm}, nil
-		}
-	}
 	var out []wireArm
-	var arrays, merged []wireArm
+	var arrays []wireArm
 	arrayAt, objectAt := -1, -1
 	for _, arm := range expanded {
 		switch arm.class {
@@ -857,17 +727,14 @@ func (printer *WirePrinter) merge(arms []wireArm, path string) ([]wireArm, *NoWi
 			}
 			arrays = append(arrays, arm)
 		case armObject:
+			if arm.empty {
+				return nil, &NoWire{Reason: NoWireUntyped, Path: path}
+			}
 			if objectAt >= 0 {
-				// two envelopes, or two Map entries, fold into one; any other two objects overlap
-				if sameMergeKind(out[objectAt], arm) {
-					merged = append(merged, arm)
-					continue
-				}
 				return nil, overlap(path, out[objectAt].text, arm.text)
 			}
 			objectAt = len(out)
 			out = append(out, arm)
-			merged = []wireArm{arm}
 		default:
 			if len(expanded) > 1 {
 				return nil, overlap(path, arm.text, "another arm")
@@ -889,38 +756,7 @@ func (printer *WirePrinter) merge(arms []wireArm, path string) ([]wireArm, *NoWi
 		}
 		out[arrayAt] = arrayArm(mergedItems)
 	}
-	if len(merged) > 1 && merged[0].envelope {
-		var payload []wireArm
-		for _, envelope := range merged {
-			payload = append(payload, envelope.items...)
-		}
-		mergedPayload, why := printer.merge(payload, path)
-		if why != nil {
-			return nil, why
-		}
-		out[objectAt] = printer.envelopeArm("", mergedPayload)
-	}
-	if len(merged) > 1 && merged[0].pairKey != nil {
-		var keys, values []wireArm
-		for _, pair := range merged {
-			keys = append(keys, pair.pairKey...)
-			values = append(values, pair.pairValue...)
-		}
-		mergedKeys, why := printer.merge(keys, path+"<key>")
-		if why != nil {
-			return nil, why
-		}
-		mergedValues, why := printer.merge(values, path+"<value>")
-		if why != nil {
-			return nil, why
-		}
-		out[objectAt] = pairArm(mergedKeys, mergedValues)
-	}
 	return out, nil
-}
-
-func sameMergeKind(first, second wireArm) bool {
-	return (first.envelope && second.envelope) || (first.pairKey != nil && second.pairKey != nil)
 }
 
 func overlap(path, first, second string) *NoWire {
@@ -982,108 +818,4 @@ func WireSeed(key string) (typeID string, ok bool) {
 		return "", false
 	}
 	return typeID, true
-}
-
-// PayloadClass is the layout class of one envelope arm's payload.
-type PayloadClass int
-
-const (
-	PayloadPrimitive PayloadClass = iota
-	PayloadArray
-	PayloadObject
-	// PayloadMixed: the payload is itself a union over several classes.
-	PayloadMixed
-)
-
-// PayloadArm is one arm of an enveloped payload in parse form.
-type PayloadArm struct {
-	// Index is the wire index, -1 for the merged object arm.
-	Index int
-	Text  string
-	Class PayloadClass
-	// Merged is true when the arm's class was folded with another arm's into one parse text.
-	Merged bool
-}
-
-// Payload gives the merge facts of an enveloped union: each arm and the merged payload text `M`, so a later emit
-// narrows `[number, M]` without copying the merge rule. ok is false for a raw union or one with no parse form.
-func (printer *WirePrinter) Payload(node *reflection.RunType) (arms []PayloadArm, merged string, ok bool) {
-	node = printer.ctx.ResolveRef(node)
-	if node == nil || node.Kind != reflection.KindUnion {
-		return nil, "", false
-	}
-	layout := buildFlatLayout(node, printer.ctx)
-	if !layout.AtomicNeedsTuple {
-		return nil, "", false
-	}
-	payloads, why := printer.unionPayloads(layout, WireParse, "")
-	if why != nil {
-		return nil, "", false
-	}
-	return printer.payloadArms(payloads)
-}
-
-// KeyPayload is Payload for a sub wrapped key of a union's merged object arm, indexed by candidate.
-func (printer *WirePrinter) KeyPayload(union *reflection.RunType, key string) (arms []PayloadArm, merged string, ok bool) {
-	union = printer.ctx.ResolveRef(union)
-	if union == nil || union.Kind != reflection.KindUnion {
-		return nil, "", false
-	}
-	for _, mergedProp := range buildFlatLayout(union, printer.ctx).MergedProps {
-		if mergedProp.Name != key || !mergedProp.NeedsSubWrap || len(mergedProp.Candidates) < 2 {
-			continue
-		}
-		payloads, why := printer.candidatePayloads(mergedProp, WireParse, "")
-		if why != nil {
-			return nil, "", false
-		}
-		return printer.payloadArms(payloads)
-	}
-	return nil, "", false
-}
-
-func (printer *WirePrinter) payloadArms(payloads []indexedPayload) ([]PayloadArm, string, bool) {
-	var all []wireArm
-	arrayTexts := map[string]bool{}
-	for _, payload := range payloads {
-		all = append(all, payload.arms...)
-		for _, arm := range payload.arms {
-			if arm.class == armArray || (arm.class == armOpaque && len(arm.alts) > 0) {
-				arrayTexts[arm.text] = true
-			}
-		}
-	}
-	merged, why := printer.merge(all, "")
-	if why != nil {
-		return nil, "", false
-	}
-	arms := make([]PayloadArm, len(payloads))
-	for i, payload := range payloads {
-		class := payloadClass(payload.arms)
-		arms[i] = PayloadArm{Index: payload.index, Text: joinArms(payload.arms), Class: class, Merged: class == PayloadArray && len(arrayTexts) > 1}
-	}
-	return arms, joinArms(merged), true
-}
-
-func payloadClass(arms []wireArm) PayloadClass {
-	classes := map[armClass]bool{}
-	for _, arm := range arms {
-		if len(arm.alts) > 0 {
-			for _, alt := range arm.alts {
-				classes[alt.class] = true
-			}
-			continue
-		}
-		classes[arm.class] = true
-	}
-	if len(classes) != 1 {
-		return PayloadMixed
-	}
-	switch {
-	case classes[armArray]:
-		return PayloadArray
-	case classes[armObject]:
-		return PayloadObject
-	}
-	return PayloadPrimitive
 }

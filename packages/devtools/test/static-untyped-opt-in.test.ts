@@ -14,7 +14,6 @@ const UNTYPED: StaticCase = {
   source: 'export interface T {name: string; born: Date; extra: any; meta?: unknown; bag: object; empty: {}}',
   valid: `[{name: 'a', born: new Date(0), extra: 1, meta: {tags: ['x'], at: {zone: 'eu'}}, bag: {k: 1}, empty: {}}, {name: 'b', born: new Date(5), extra: 'e', bag: [1], empty: {}}]`,
   invalid: `[{name: 1}, null, {name: 'a', born: 'no', extra: 1}]`,
-  wrongDocs: ['"text"', '{"name":1}'],
 };
 
 const TYPED: StaticCase = {
@@ -22,12 +21,11 @@ const TYPED: StaticCase = {
   source: 'export interface T {name: string; born: Date; tags: string[]}',
   valid: `[{name: 'a', born: new Date(0), tags: ['x']}]`,
   invalid: `[{name: 1}, null]`,
-  wrongDocs: ['"text"'],
 };
 
 const ROOTS: StaticCase[] = [
-  {name: 'untypedObject', source: 'export type T = object', valid: `[{k: 1}, [1]]`, invalid: `[1, null]`, wrongDocs: ['1']},
-  {name: 'untypedEmpty', source: 'export type T = {}', valid: `[{}]`, invalid: `[null]`, wrongDocs: ['null']},
+  {name: 'untypedObject', source: 'export type T = object', valid: `[{k: 1}, [1]]`, invalid: `[1, null]`},
+  {name: 'untypedEmpty', source: 'export type T = {}', valid: `[{}]`, invalid: `[null]`},
 ];
 
 const CASES = [UNTYPED, ...ROOTS, TYPED];
