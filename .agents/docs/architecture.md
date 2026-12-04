@@ -51,11 +51,11 @@ Load-bearing pipeline rules. Read before touching markers, rewrites, caches, val
   the `normalize()` list in `packages/devtools/test/helpers/typedEmit.ts` (`_` renames, `.ts` paths, …).
   Gate: the `typedemit` fuzz lane (TE1 strip parity) + `compile-cli-ts.test.ts`.
 - `emitMode: 'static'`: plain typed functions, no `any` / `unknown` anywhere. A mion error's `errorData` defaults
-  to `undefined` (no data), so a static build leaves it out. The `AnyRpcError` catch-all
-  (`RpcError<string, unknown>`, used by `thrownErrors` and `platformError`) has data with no type: a static build
-  leaves that out too (no wire member, no reader; a Node build still sends it). Untyped errorData on any other
-  error is refused (`static-data-untyped`). Reuse this "untyped slot = absent"
-  rule for any other library generic slot. Pinned by `TestStaticEmit_ErrorData`.
+  to `undefined` (no data), so a static build leaves it out. One exception: the `AnyRpcError` catch-all
+  (`RpcError<string, unknown>`) sends its errorData untyped, like Node, only at a thrown errors slot root
+  (`AnyRpcError` or `Record<string, AnyRpcError>`, outside every route helper slot), encoder side only. Anywhere
+  else, and untyped errorData on any other error, is refused (`static-data-untyped`), so a route's fast path never
+  holds `unknown`. Pinned by `TestStaticEmit_ThrownErrorsSlot` + `TestStaticEmit_CatchAllOutsideTheSlot`.
   Writes no tuple, no code string, no registry. Other modes' encoders and both wire modes stay untouched.
   Its JSON: route params as an object keyed by position (`TP_<id>` / `W_<id>`), union envelopes as `{i: '<index>', v}`
   (string index: scriptc's fast parser takes no tuple and no number discriminant), Map entries as `{k, v}`. Other

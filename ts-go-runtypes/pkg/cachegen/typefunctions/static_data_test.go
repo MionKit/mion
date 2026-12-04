@@ -87,7 +87,7 @@ var staticDataRows = map[reflection.ReflectionKind]staticDataRow{
 func staticFindingsOf(nodes []*reflection.RunType) []string {
 	root := nodes[len(nodes)-1]
 	var got []string
-	for _, finding := range StaticDataFindings(root, RenderOpts{RefTable: refTableOf(nodes...)}, false) {
+	for _, finding := range StaticDataFindings(root, RenderOpts{RefTable: refTableOf(nodes...)}, false, false) {
 		got = append(got, finding.Code+" "+finding.Args[0])
 	}
 	return got

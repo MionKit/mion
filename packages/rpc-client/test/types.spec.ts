@@ -20,8 +20,9 @@ import type {
 import type {TestServerApi, csrf} from '@mionjs/test-server';
 import type {InjectApiMetadata, InjectBuildVersion} from '@mionjs/run-types';
 import type {RouteSyncError, SyncRoutesHandler} from '@mionjs/core/middlewares';
-import {HeadersSubset, type AnyRpcError} from '@mionjs/core';
-import type {RpcError, ValidationError} from '@mionjs/core';
+import {HeadersSubset} from '@mionjs/core';
+import type {RpcError, ValidationError, ThrownError, UserThrownError, RunTypeError, BatchMapping} from '@mionjs/core';
+import {isMionThrownError} from '@mionjs/core';
 
 // The route id rides the subrequest TYPE (the key path joined with `/`) next to the API, so it
 // survives destructuring and aliasing, and a build reads which route of which API a dispatch point
@@ -158,7 +159,7 @@ describe('the response slot is typed from the middlewares of the API', () => {
       | ValidationError
       | undefined
     >();
-    expectTypeOf(response['@thrownErrors']).toEqualTypeOf<AnyRpcError[] | undefined>();
+    expectTypeOf(response['@thrownErrors']).toEqualTypeOf<ThrownError[] | undefined>();
     // routes are slot 0, so the type names middlewares only
     // @ts-expect-error a route is not part of the response type
     void response.sayHello;
@@ -187,4 +188,35 @@ describe('every batch entry is typed as the single call() result of its own rout
     expectTypeOf(failError?.type).toEqualTypeOf<'unknown-error' | 'validation-error' | undefined>();
   };
   it('compiles', () => expect(typeOnly).toBeTypeOf('function'));
+});
+
+describe('@thrownErrors', () => {
+  // a type never proves an error is mion's (a user may throw one named alike), so the switch keeps the catch-all
+  // and the guard, backed by mion's reserved type names, does the narrowing
+  it("narrows mion's own errors and reaches a user's thrown error through the catch-all", () => {
+    const narrow = (error: ThrownError) => {
+      if (isMionThrownError(error, 'validation-error')) {
+        expectTypeOf(error.type).toEqualTypeOf<'validation-error'>();
+        expectTypeOf(error.errorData).toEqualTypeOf<Readonly<{typeErrors: RunTypeError[]}> | undefined>();
+      }
+      if (isMionThrownError(error, 'batch-mapper-not-allowed')) {
+        expectTypeOf(error.errorData?.mapping).toEqualTypeOf<BatchMapping | undefined>();
+      }
+      if (isMionThrownError(error, 'route-not-found')) expectTypeOf(error.errorData).toEqualTypeOf<undefined>();
+      switch (error.type) {
+        case 'serialization-error':
+          // the switch narrows `type` but keeps the catch-all member: its data stays untyped
+          expectTypeOf(error).toExtend<UserThrownError>();
+          break;
+        default:
+          expectTypeOf(error).toExtend<UserThrownError>();
+          expectTypeOf(error.errorData).toEqualTypeOf<unknown>();
+      }
+      // @ts-expect-error a user error type is not one of mion's
+      isMionThrownError(error, 'my-own-error');
+    };
+    const userThrown: ThrownError = {} as RpcError<'my-own-error', {orderId: number}>;
+    expect(typeof narrow).toBe('function');
+    expect(userThrown).toBeDefined();
+  });
 });

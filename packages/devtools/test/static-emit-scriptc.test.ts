@@ -142,6 +142,41 @@ for (const body of bodies) {
 `;
 }
 
+// A stand-in for mion's error class, as typed source outside node_modules (scriptc compiles a typed implementation only,
+// Node strips types only outside node_modules). `errorData?: ErrData`: scriptc 0.4.17 refuses core's conditional type.
+const CORE_TS = `export interface RpcErrorWithPublic<ErrType extends string, ErrData = undefined> {type: ErrType; publicMessage: string; id?: string; statusCode?: number; errorData?: ErrData}
+export class RpcError<ErrType extends string, ErrData = undefined> {
+  readonly 'mion@isΣrrθr': true = true;
+  readonly type: ErrType;
+  readonly publicMessage: string;
+  readonly id?: string;
+  readonly statusCode?: number;
+  readonly errorData?: ErrData;
+  constructor(params: RpcErrorWithPublic<ErrType, ErrData>) {
+    this.type = params.type;
+    this.publicMessage = params.publicMessage;
+    this.id = params.id;
+    this.statusCode = params.statusCode;
+    this.errorData = params.errorData;
+  }
+}
+export type AnyRpcError = RpcError<string, unknown>;
+`;
+
+/** Encodes a `@thrownErrors` record whose errors carry an object, a string and no errorData. **/
+const SLOT_ENTRY = `import {createJsonEncoderFn} from '@mionjs/run-types';
+import {RpcError, type AnyRpcError} from '@mionjs/core';
+const encode = createJsonEncoderFn<Record<string, AnyRpcError>>();
+const slot: Record<string, AnyRpcError> = {
+  'orders/save': new RpcError<string, unknown>({
+    type: 'order-locked', publicMessage: 'Locked', statusCode: 409, errorData: {orderId: 7, tags: ['a', 'b'], at: {zone: 'eu'}},
+  }),
+  'users/find': new RpcError<string, unknown>({type: 'lookup-failed', publicMessage: 'Failed', id: 'e1', errorData: 'db timeout'}),
+  'mion@platformError': new RpcError<string, unknown>({type: 'route-not-found', publicMessage: 'Route not found', statusCode: 404}),
+};
+console.log(encode(slot));
+`;
+
 /** Which JSON parse each `JSON.parse` of a native run took: FAST is scriptc's typed parse, SLOW its untyped fallback. **/
 function parseRoutes(project: string, file: string, args: readonly string[] = []): string[] {
   const bin = path.join(project, 'bin', path.basename(file, '.ts'));
@@ -204,6 +239,15 @@ run('emitMode static under scriptc', () => {
     fs.writeFileSync(path.join(router, 'package.json'), JSON.stringify({name: '@mionjs/router', types: 'index.d.ts'}));
     fs.writeFileSync(path.join(router, 'index.d.ts'), ROUTER_DTS);
     fs.writeFileSync(path.join(project, 'src', 'routes.ts'), ROUTES);
+    const core = path.join(project, 'core');
+    fs.mkdirSync(core);
+    fs.symlinkSync(core, path.join(scope, 'core'), 'dir');
+    fs.writeFileSync(
+      path.join(core, 'package.json'),
+      JSON.stringify({name: '@mionjs/core', type: 'module', exports: './index.ts', types: 'index.ts'})
+    );
+    fs.writeFileSync(path.join(core, 'index.ts'), CORE_TS);
+    fs.writeFileSync(path.join(project, 'src', 'slot.ts'), SLOT_ENTRY);
     for (const c of CASES) {
       fs.writeFileSync(path.join(project, 'src', `${c.name}.ts`), validEntry(c));
       c.wrongDocs.forEach((doc, index) => {
@@ -259,8 +303,41 @@ run('emitMode static under scriptc', () => {
     });
   });
 
+  describe('thrown errors slot', () => {
+    it('compiles fully static: coverage passes and no statement is in the dynamic tier', () => {
+      const coverage = scriptc(['coverage', 'dist/slot.ts', '--tier', 'static-only', '--fail-on', 'blockers'], project);
+      expect(coverage.status, coverage.stdout + coverage.stderr).toBe(0);
+      expect(coverage.stdout).not.toContain('in dynamic tier');
+    });
+
+    it("the native run sends each thrown error's errorData like the Node run", () => {
+      const node = spawnSync(process.execPath, [path.join(project, 'dist', 'slot.ts')], {cwd: project, encoding: 'utf8'});
+      expect(node.status, node.stderr).toBe(0);
+      const native = nativeRun(project, 'dist/slot.ts');
+      expect(native.status, native.stderr).toBe(0);
+      // same values, not same bytes: scriptc 0.4.17 writes a member typed `unknown` set after the literal before the
+      // typed ones set after it, so errorData can come before id and statusCode
+      expect(JSON.parse(native.stdout)).toEqual(JSON.parse(node.stdout));
+      expect(JSON.parse(native.stdout)).toEqual({
+        'orders/save': {
+          'mion@isΣrrθr': true,
+          type: 'order-locked',
+          publicMessage: 'Locked',
+          statusCode: 409,
+          errorData: {orderId: 7, tags: ['a', 'b'], at: {zone: 'eu'}},
+        },
+        'users/find': {'mion@isΣrrθr': true, type: 'lookup-failed', publicMessage: 'Failed', id: 'e1', errorData: 'db timeout'},
+        'mion@platformError': {'mion@isΣrrθr': true, type: 'route-not-found', publicMessage: 'Route not found', statusCode: 404},
+      });
+    });
+  });
+
   it('every entry passes the keyword ban of generated code', () => {
-    const entries = fs.readdirSync(path.join(project, 'dist')).map((file) => path.join(project, 'dist', file));
+    // slot.ts builds thrown errors, whose data is untyped by design
+    const entries = fs
+      .readdirSync(path.join(project, 'dist'))
+      .filter((file) => file !== 'slot.ts')
+      .map((file) => path.join(project, 'dist', file));
     expect(staticModuleViolations(entries)).toEqual([]);
   });
 

@@ -18,14 +18,13 @@ var mionWireMembers = map[string]struct {
 	"FatalError": {[]string{mionErrorBrand, "type", "publicMessage"}, []string{"id", "statusCode", "errorData"}},
 }
 
-// errorDataAbsent reports an `ErrData` of `undefined` (the default, no data) or `any` / `unknown` (AnyRpcError).
-// A static build reads that errorData as absent, so no untyped word reaches the output.
+// errorDataAbsent reports an `ErrData` of `undefined`, the default: the error carries no data.
 func errorDataAbsent(node *reflection.RunType, ctx *EmitContext) bool {
 	if len(node.Arguments) < 2 {
 		return true
 	}
 	data := ctx.ResolveRef(node.Arguments[1])
-	return data == nil || data.Kind == reflection.KindAny || data.Kind == reflection.KindUnknown || data.Kind == reflection.KindUndefined
+	return data == nil || data.Kind == reflection.KindUndefined
 }
 
 // untypedErrorData reports an `ErrData` written `any` or `unknown`.
@@ -37,19 +36,14 @@ func untypedErrorData(node *reflection.RunType, resolve func(*reflection.RunType
 	return data != nil && (data.Kind == reflection.KindAny || data.Kind == reflection.KindUnknown)
 }
 
-// IsAnyRpcError reports core's catch-all `RpcError<string, unknown>` (or `any`), the only error static lets hold untyped data.
+// IsAnyRpcError reports core's catch-all `RpcError<string, unknown>` (or `any`), the only error static lets hold untyped
+// data, and only at a thrown errors slot root (staticSlotRoot).
 func IsAnyRpcError(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
 	if node.ClassRef == nil || node.ClassRef.Name != "RpcError" || !untypedErrorData(node, resolve) {
 		return false
 	}
 	errType := resolve(node.Arguments[0])
 	return errType != nil && errType.Kind == reflection.KindString
-}
-
-// staticDropsMember reports a mion error's absent `errorData` in emitMode static: not on the wire, so nothing reads it.
-func staticDropsMember(parent, member *reflection.RunType, ctx *EmitContext) bool {
-	return ctx.IsStatic() && member.Name == "errorData" && parent.Kind == reflection.KindClass &&
-		ctx.StaticMionClass(parent) && errorDataAbsent(parent, ctx)
 }
 
 // mionClassMembers lists a mion error's wire members; false for a class sent by all its data members (HeadersSubset).

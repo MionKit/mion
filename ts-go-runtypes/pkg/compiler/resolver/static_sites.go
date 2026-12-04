@@ -171,6 +171,11 @@ func (sess *Session) staticSiteRows(sites []protocol.Site) []staticSiteRow {
 	return rows
 }
 
+// routeHelperSite is any slot of a mion route helper: a route's own fast path.
+func routeHelperSite(site protocol.Site) bool {
+	return site.Call != nil && site.Call.CalleeModule == apimeta.RouterModule
+}
+
 // rootParamsSite is the params slot of a mion route helper, a tuple the build makes from the handler signature.
 func rootParamsSite(site protocol.Site) bool {
 	return site.Call != nil && site.Call.CalleeModule == apimeta.RouterModule && site.Call.Slot == "paramsFns"

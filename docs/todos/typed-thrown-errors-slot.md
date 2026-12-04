@@ -56,3 +56,48 @@ this change touched, review its report against the code, and commit it as its ow
 - `pnpm test`, `pnpm run lint` green.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Plan: thrown errors slot (approved 2026-12-03)
+
+Measured before planning:
+
+- scriptc 0.4.17: `JSON.stringify` of `{type: string; publicMessage: string; errorData?: unknown}`, filled by
+  `if (e.errorData !== undefined) w.errorData = e.errorData`, passes `coverage --tier static-only --fail-on
+  blockers`; its native run prints Node's bytes.
+- TypeScript 6.0.3: `switch (e.type)` over `MionOwn | RpcError<string, unknown>` keeps the catch-all in every case
+  (a literal is comparable to `string`), branded string types included. `Extract<…, {type: 'x'}>` does narrow.
+
+Plan:
+
+1. Static emit: the `AnyRpcError` catch-all keeps its `errorData` as `unknown` (prepare copies it, restore and
+   validate pass it, `W_` holds `errorData?: unknown`). `staticDropsMember` goes. The catch-all is allowed only
+   as a static root `AnyRpcError` or a root `Record<string, AnyRpcError>` (the two slot shapes), outside any route
+   helper slot; anywhere else it is `static-data-untyped`.
+2. Types: core exports `MionThrownError` (what mion's server throws, typed errorData, plus `unknown-error`),
+   `UserThrownError = RpcError<string, unknown>`, `ThrownError`, `MionThrownErrorOf<T>` and the guard
+   `isMionThrownError(e, type)`. mion's error type names are reserved. Server and client slots use them.
+3. Tests: Go (slot roots send errorData, a route-shaped union holds no `any` / `unknown`, a nested catch-all is
+   refused, both call shapes), scriptc opt-in (native = Node for the slot encoder), a type test (guard narrows,
+   catch-all reachable).
+4. Docs: error handling page, `@thrownErrors` section: a user's thrown error data is sent untyped (slower in
+   native); returning errors is the typed, fast way.
+
+## What shipped
+
+- A thrown error's data is sent untyped, in every build. In a native build it takes scriptc's slower untyped path;
+  returning errors is the typed, fast way.
+- Static emit: the `AnyRpcError` catch-all sends its `errorData` as `unknown` only at a slot root (`AnyRpcError` or
+  `Record<string, AnyRpcError>`, outside every route helper slot, not inside a union). Anywhere else it is
+  `static-data-untyped`. The slot has an encoder, never a static decoder: a parse target is never untyped, and the
+  client parses `@thrownErrors` without one. `staticDropsMember` is gone; an `undefined` errorData stays absent.
+- A refused parse target now names its path in `static-data-untyped` / `static-data-union-overlap` (it had none).
+- Types (`@mionjs/core`): `MionThrownError` (mion's server, platform and client errors, typed data),
+  `UserThrownError`, `ThrownError`, `MionThrownErrorOf<T>`, `isMionThrownError(e, type)`. The server's
+  `request.thrownErrors`, `ResponseBody['@thrownErrors']` and the client's `response['@thrownErrors']` use
+  `ThrownError`. A `switch` on `type` keeps the catch-all member (measured), so the guard narrows.
+- scriptc 0.4.17, measured in the opt-in test: the slot encoder compiles fully static and the native output parses
+  to the Node output. The bytes can differ in key order: a member typed `unknown` set after the literal is written
+  before typed members set after it.
+- Docs: server and client error handling pages (thrown error data sent untyped; reading `@thrownErrors`).
+- The scriptc-04 and scriptc-05 todos now use the generated slot encoder for thrown error data instead of one
+  declared `ErrorData` type for the catch-all.

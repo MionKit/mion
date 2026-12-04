@@ -427,22 +427,21 @@ new FatalError({
    `router/lib/dispatchError.ts:70-83`. Then the same marks: fatal, header, status, `stopped`, and the error
    stored under the key in `request.thrownErrors`, typed `Record<string, AnyRpcError>`.
    The main entry keeps its own file; both export the same name, so generated code imports one name.
-3. `thrownErrorsWire(ctx)` copies each stored error into an `ErrorWire` object: `type`, `publicMessage`, `id`
-   and `errorData` when set. Exactly the fields the dynamic router's encoder writes for an `RpcError`
-   (`packages/core/src/errors.ts:88-103`, enumerable members only). A parity case pins it.
+3. `thrownErrorsWire(ctx)` prepares the stored record with the static build's generated slot functions for
+   `Record<string, AnyRpcError>` (its prepare, typed `ThrownErrorsWire`, the `W_` of that type): `type`,
+   `publicMessage`, `id`, `statusCode` and `errorData` when set. Exactly the fields the dynamic router's encoder
+   writes for an `RpcError` (`packages/core/src/errors.ts:88-103`, enumerable members only). A parity case pins it.
 4. The runner puts that record under `@thrownErrors` in its response record and stringifies it (step 4).
 
-- `errorData` needs ONE declared type on the static path. It must hold what mion itself writes there:
-  `typeErrors: RTValidationError[]`, `parseError: string`, `deserializeError: string`, `methodId: string`. The
-  static error class belongs to the work that builds the native entry; this is a requirement on its `ErrorData`
-  type. The prototype used one interface with those four optional members.
-- **`AnyRpcError` and `ErrorData`.** Every slot and parameter that holds "any mion error" is typed
-  `AnyRpcError`: `request.thrownErrors`, `request.paramErrors`, `markReturnedError`, the results of
-  `absentParams` and `headersFault`. `@mionjs/core` already exports `type AnyRpcError = RpcError<string, unknown>`
-  (`ErrData` defaults to `undefined`); this work adds the `ErrorData` interface in a leaf file. The native entry
-  later exports a class and the same interface under the same names, so one steps file type checks against
-  both.
-- No step takes or returns a loose type. Proven together in `srouter/proto2`.
+- A thrown error's `errorData` is sent untyped (`errorData?: unknown` on its wire), as in Node: any code can
+  throw any `RpcError`. A static build allows that only in the slot's own encoder (a root `AnyRpcError` or
+  `Record<string, AnyRpcError>`, outside every route helper slot, encoder side only) and refuses it anywhere else
+  (`static-data-untyped`), so a response with no thrown errors stays fully typed. The slot is only stringified
+  when it holds an error, so the untyped encode never runs on that fast path.
+- **`AnyRpcError`.** Every slot and parameter that holds "any mion error" is typed `AnyRpcError`
+  (`RpcError<string, unknown>`): `request.thrownErrors`, `request.paramErrors`, `markReturnedError`, the results
+  of `absentParams` and `headersFault`.
+- No step takes or returns a loose type outside the thrown errors slot encode.
 
 ### 2. Router package: the static seam (`router/static/staticRouter.ts`, new)
 
@@ -1087,9 +1086,6 @@ Listed here because each one is a handler shape a static build refuses:
 | a site armed with `rejectCircularRefs` | `static-marker-circular-guard` |
 | an override (`overrideX<T>(pureFn)`) | `static-override-unsupported` |
 | a pure function that is not fully annotated | `static-purefn-untyped` |
-
-Refused by another piece of work, at `mion compile`: error data with a member not declared in `ErrorData`
-(`static-rpc-error-data-undeclared`, owned by the work that builds the native entries).
 
 Refused by scriptc itself, natively only. No mion code: the message is clear and located (measured on 0.4.17,
 `try/raw/ref/m1.ts`), and under Node these four work in a static build:

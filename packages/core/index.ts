@@ -14,6 +14,7 @@ export * from './src/types/pureFunctions.types.ts';
 export * from './src/constants.ts';
 export * from './src/parser.ts';
 export * from './src/errors.ts';
+export * from './src/thrownErrors.ts';
 export * from './src/routerUtils.ts';
 export * from './src/utils.ts';
 export * from './src/headers.ts';
