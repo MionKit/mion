@@ -204,42 +204,30 @@ function describe(value: unknown): string {
   }
 }
 
-export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<TypedEmitReport> {
-  const wild: GenOptions = {...DEFAULT_GEN_OPTIONS, mixedUnions: true, ...options.gen};
-  const violations: TypedEmitViolation[] = [];
-  const counts: Counts = {typedModules: 0, verdictRuns: 0, wire: emptyWireCounts(), static: emptyStaticCounts()};
+/** The generator options of a round: of four, two mixed union roots, one wild, one plain marked data type. **/
+function roundGen(round: number, wild: GenOptions): GenOptions {
+  // A marked round is data only, so the mark sees every member that reaches the wire. Each mixed one starts its root
+  // union from the next hard case, so a short run still draws each case the counts need.
+  const kind = round % ROUND_KINDS;
+  const mixedCase = (Math.floor(round / ROUND_KINDS) * 2 + kind) % MIXED_CASES.length;
+  if (kind < 2) return {...DATA_GEN_OPTIONS, mixedUnions: true, markNoParseForm: true, unionRoot: true, mixedCase};
+  return kind === 2 ? wild : {...DATA_GEN_OPTIONS, classes: false, markNoParseForm: true};
+}
+
+type Clients = {both: ResolverClient; typed: ResolverClient; staticClient: ResolverClient};
+
+/** Opens the three builds and a run dir, runs body, then the end of run checks: SE1, and TE3 with its WT2, WT3, SE3. **/
+async function withTypedEmitRun<R>(
+  violations: TypedEmitViolation[],
+  body: (clients: Clients, runDir: string) => Promise<R>
+): Promise<R> {
   const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-typed-emit-'));
   const scope = path.join(runDir, 'node_modules', '@mionjs');
   fs.mkdirSync(scope, {recursive: true});
   fs.symlinkSync(PACKAGE_ROOT, path.join(scope, 'run-types'), 'dir');
-  const both = openClient('both');
-  const typed = openClient('ts');
-  const staticClient = openClient('static');
-  const clients = {both, typed, staticClient};
+  const clients: Clients = {both: openClient('both'), typed: openClient('ts'), staticClient: openClient('static')};
   try {
-    const loop = await runFuzzLoop<TypedEmitViolation>(
-      {
-        seed: options.seed,
-        defaultSeed: 0x75ed,
-        ...(options.durationMs === undefined
-          ? {rounds: ROUND_KINDS * (options.iterations ?? 30)}
-          : {durationMs: options.durationMs}),
-        violations,
-      },
-      (round) => {
-        // A marked round is data only, so the mark sees every member that reaches the wire. Each mixed one starts its
-        // root union from the next hard case, so a short run still draws each case the counts need.
-        const kind = round.round % ROUND_KINDS;
-        const mixedCase = (Math.floor(round.round / ROUND_KINDS) * 2 + kind) % MIXED_CASES.length;
-        const gen =
-          kind < 2
-            ? {...DATA_GEN_OPTIONS, mixedUnions: true, markNoParseForm: true, unionRoot: true, mixedCase}
-            : kind === 2
-              ? wild
-              : {...DATA_GEN_OPTIONS, classes: false, markNoParseForm: true};
-        return round.run('typed', round.round, (seed) => fuzzOneType(clients, seed, gen, runDir, violations, counts));
-      }
-    );
+    const result = await body(clients, runDir);
     // SE1: one parser pass over every static module the run wrote.
     for (const line of staticModuleViolations(
       tsFilesUnder(runDir).filter((file) => file.includes(`${path.sep}static${path.sep}`))
@@ -253,17 +241,57 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
       const oracle = /\/wt2\.ts/.test(line) ? 'WT2' : /\/wt3\.ts/.test(line) ? 'WT3' : /\/static\//.test(line) ? 'SE3' : 'TE3';
       violations.push({oracle, seed, target: line.split('(')[0] ?? line, message: line});
     }
-    return {seed: loop.seed, runs: loop.runs, violations, crashes: loop.crashes, ...counts};
+    return result;
   } finally {
-    both.close();
-    typed.close();
-    staticClient.close();
+    clients.both.close();
+    clients.typed.close();
+    clients.staticClient.close();
     fs.rmSync(runDir, {recursive: true, force: true});
   }
 }
 
+export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<TypedEmitReport> {
+  const wild: GenOptions = {...DEFAULT_GEN_OPTIONS, mixedUnions: true, ...options.gen};
+  const violations: TypedEmitViolation[] = [];
+  const counts: Counts = {typedModules: 0, verdictRuns: 0, wire: emptyWireCounts(), static: emptyStaticCounts()};
+  const loop = await withTypedEmitRun(violations, (clients, runDir) =>
+    runFuzzLoop<TypedEmitViolation>(
+      {
+        seed: options.seed,
+        defaultSeed: 0x75ed,
+        ...(options.durationMs === undefined
+          ? {rounds: ROUND_KINDS * (options.iterations ?? 30)}
+          : {durationMs: options.durationMs}),
+        violations,
+      },
+      (round) =>
+        round.run('typed', round.round, (seed) =>
+          fuzzOneType(clients, seed, roundGen(round.round, wild), runDir, violations, counts)
+        )
+    )
+  );
+  return {seed: loop.seed, runs: loop.runs, violations, crashes: loop.crashes, ...counts};
+}
+
+/** One found round to run again: its per-round seed and its round number, which picks the generator options. **/
+export interface TypedEmitFinding {
+  seed: number;
+  round: number;
+}
+
+/** Runs each found round again under every rule of the lane. **/
+export async function replayTypedEmitSeeds(findings: readonly TypedEmitFinding[]): Promise<TypedEmitViolation[]> {
+  const violations: TypedEmitViolation[] = [];
+  const counts: Counts = {typedModules: 0, verdictRuns: 0, wire: emptyWireCounts(), static: emptyStaticCounts()};
+  const wild: GenOptions = {...DEFAULT_GEN_OPTIONS, mixedUnions: true};
+  await withTypedEmitRun(violations, async (clients, runDir) => {
+    for (const {seed, round} of findings) await fuzzOneType(clients, seed, roundGen(round, wild), runDir, violations, counts);
+  });
+  return violations;
+}
+
 async function fuzzOneType(
-  clients: {both: ResolverClient; typed: ResolverClient; staticClient: ResolverClient},
+  clients: Clients,
   seed: number,
   gen: GenOptions,
   runDir: string,
