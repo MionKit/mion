@@ -9,13 +9,13 @@ import (
 )
 
 // StaticDataFindings lists the data a static build refuses in a site's type, skipping the members the emitters skip.
-// rootParams exempts a route's root params tuple, which its functions take as the object `TP_<id>`. routeSlot marks
-// a route helper's slot, a fast path no untyped data may reach.
-func StaticDataFindings(node *reflection.RunType, opts RenderOpts, rootParams, routeSlot bool) []diskcache.CachedDiagnostic {
+// rootParams exempts a route's root params tuple, which its functions take as the object `TP_<id>`. noSlotRoot marks a
+// site no thrown errors slot is built at: a route helper's slot (a fast path) or a JSON reader (the slot is only sent).
+func StaticDataFindings(node *reflection.RunType, opts RenderOpts, rootParams, noSlotRoot bool) []diskcache.CachedDiagnostic {
 	walker := NewWalker(&reflection.RunType{}, "static", ValidateEmitter{})
 	walker.RefTable = opts.RefTable
 	walker.facts = opts.Facts
-	walk := staticDataWalk{ctx: walker.getEmitContext(walker.Vλl), visited: map[string]bool{}, seen: map[string]bool{}, rootParams: rootParams, routeSlot: routeSlot, mionClass: opts.MionClass}
+	walk := staticDataWalk{ctx: walker.getEmitContext(walker.Vλl), visited: map[string]bool{}, seen: map[string]bool{}, rootParams: rootParams, noSlotRoot: noSlotRoot, mionClass: opts.MionClass}
 	walk.visit(node, "")
 	return walk.findings
 }
@@ -23,7 +23,7 @@ func StaticDataFindings(node *reflection.RunType, opts RenderOpts, rootParams, r
 type staticDataWalk struct {
 	ctx        *EmitContext
 	rootParams bool
-	routeSlot  bool
+	noSlotRoot bool
 	// unionDepth counts the unions around the visit: a union member shares its union's path, never a slot root.
 	unionDepth int
 	mionClass  func(*reflection.RunType) bool
@@ -114,7 +114,7 @@ func (walk *staticDataWalk) visit(ref *reflection.RunType, path string) {
 
 // slotRoot reports where the catch-all may send untyped errorData: `mion@platformError` or an `@thrownErrors` value.
 func (walk *staticDataWalk) slotRoot(path string) bool {
-	return !walk.routeSlot && walk.unionDepth == 0 && (path == "" || path == "[key]")
+	return !walk.noSlotRoot && walk.unionDepth == 0 && (path == "" || path == "[key]")
 }
 
 func (walk *staticDataWalk) visitTuple(node *reflection.RunType, path string) {

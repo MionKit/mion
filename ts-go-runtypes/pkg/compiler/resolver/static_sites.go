@@ -176,6 +176,16 @@ func routeHelperSite(site protocol.Site) bool {
 	return site.Call != nil && site.Call.CalleeModule == apimeta.RouterModule
 }
 
+// readsJson reports a site building a JSON decoder or restore function, which reads a parse target.
+func readsJson(site protocol.Site) bool {
+	for _, fnId := range siteFnIds(site) {
+		if name := staticFamilyName(site, fnId); name == "jsonDecoder" || strings.HasPrefix(name, "restoreFromJson") {
+			return true
+		}
+	}
+	return false
+}
+
 // rootParamsSite is the params slot of a mion route helper, a tuple the build makes from the handler signature.
 func rootParamsSite(site protocol.Site) bool {
 	return site.Call != nil && site.Call.CalleeModule == apimeta.RouterModule && site.Call.Slot == "paramsFns"
