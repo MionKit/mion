@@ -478,32 +478,31 @@ func TestNestedDiagCorpus_Static(t *testing.T) {
 				continue
 			}
 			typeText := positions[position](trigger.inline)
-			for _, factory := range []string{"createValidateFn"} {
-				for _, shape := range []string{"static", "value"} {
-					t.Run(trigger.name+"/"+position+"/"+factory+"/"+shape, func(t *testing.T) {
-						call := factory + "<T>()"
-						if shape == "value" {
-							call = factory + "(sample)"
+			const factory = "createValidateFn"
+			for _, shape := range []string{"static", "value"} {
+				t.Run(trigger.name+"/"+position+"/"+factory+"/"+shape, func(t *testing.T) {
+					call := factory + "<T>()"
+					if shape == "value" {
+						call = factory + "(sample)"
+					}
+					source := "import {" + factory + "} from '@mionjs/run-types';\nclass Pet {name = '';}\nexport type T = " + typeText +
+						";\ndeclare const sample: T;\nexport const fn = " + call + ";\n"
+					gen := setupInlineWith(t, map[string]string{"corpus.ts": source}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
+						programOpts.SingleThreaded = true
+						resolverOpts.SingleThreaded = true
+						resolverOpts.EmitMode = constants.EmitMode("static")
+						resolverOpts.GenDir = t.TempDir()
+					}).Dispatch(protocol.Request{Op: protocol.OpGenerate})
+					if gen.Error != "" {
+						t.Fatalf("generate: %s", gen.Error)
+					}
+					for _, diag := range gen.Diagnostics {
+						if diag.Code == trigger.code {
+							return
 						}
-						source := "import {" + factory + "} from '@mionjs/run-types';\nclass Pet {name = '';}\nexport type T = " + typeText +
-							";\ndeclare const sample: T;\nexport const fn = " + call + ";\n"
-						gen := setupInlineWith(t, map[string]string{"corpus.ts": source}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
-							programOpts.SingleThreaded = true
-							resolverOpts.SingleThreaded = true
-							resolverOpts.EmitMode = constants.EmitMode("static")
-							resolverOpts.GenDir = t.TempDir()
-						}).Dispatch(protocol.Request{Op: protocol.OpGenerate})
-						if gen.Error != "" {
-							t.Fatalf("generate: %s", gen.Error)
-						}
-						for _, diag := range gen.Diagnostics {
-							if diag.Code == trigger.code {
-								return
-							}
-						}
-						t.Fatalf("%s: want %s, got %+v", typeText, trigger.code, gen.Diagnostics)
-					})
-				}
+					}
+					t.Fatalf("%s: want %s, got %+v", typeText, trigger.code, gen.Diagnostics)
+				})
 			}
 		}
 	}

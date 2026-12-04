@@ -86,8 +86,6 @@ type RenderOpts struct {
 	Facts *FactsTable
 	// TypeText spells a node's data type in emitMode static; the resolver passes the type module printer.
 	TypeText func(*reflection.RunType) string
-	// TypeModuleWorthy says which nodes a static module names by their own type and wire modules.
-	TypeModuleWorthy func(*reflection.RunType) bool
 	// MionClass says a class node is one of mion's own data classes, declared by `@mionjs/core`. Static only.
 	MionClass func(*reflection.RunType) bool
 	// ParamsRoots are the type ids of route params a static build takes as `TP_<id>`, an object keyed by position.
@@ -540,6 +538,10 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	}
 	if opts.RootedSites != nil {
 		walker.rootedProvenance = opts.RootedSites[provenanceKey]
+	}
+	if walker.Static && StaticJsonFamily(settings.Tag) {
+		// Refused before the walk: a JSON arm's own leaf error could be silenced, leaving a stub that throws unreported.
+		return renderStaticEntry(walker, runType, settings, cacheTag, innerPrefix, false, false, opts)
 	}
 	innerFn, shapeNoop, isUnsupported := walker.Compile()
 	if walker.Static && circularSkeleton != nil {

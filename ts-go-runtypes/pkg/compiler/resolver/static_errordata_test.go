@@ -278,6 +278,7 @@ var staticOwnRouter = map[string]string{
 }
 
 // TestStaticEmit_RouterOwnSlotRoutes: the router's own thrown errors routes are the slot, so errorData passes unreported.
+// The routes write their validators; the slot's JSON family is dropped, no stub.
 func TestStaticEmit_RouterOwnSlotRoutes(t *testing.T) {
 	sources := map[string]string{"core.d.ts": staticCoreDTS}
 	for name, source := range staticOwnRouter {
@@ -287,8 +288,17 @@ func TestStaticEmit_RouterOwnSlotRoutes(t *testing.T) {
 	for _, diag := range diags {
 		t.Errorf("no diagnostic expected for the router's own routes, got %s %v", diag.Code, diag.Args)
 	}
-	if len(files) == 0 {
-		t.Errorf("want the slot routes' validators written")
+	validators := 0
+	for _, path := range sortedPaths(files) {
+		if strings.Contains(files[path], "): boolean{") {
+			validators++
+		}
+		if strings.Contains(files[path], "static-json-unsupported") {
+			t.Errorf("%s: want no JSON stub for a route slot:\n%s", path, files[path])
+		}
+	}
+	if validators == 0 {
+		t.Errorf("want the routes' validators written, got %v", sortedPaths(files))
 	}
 }
 

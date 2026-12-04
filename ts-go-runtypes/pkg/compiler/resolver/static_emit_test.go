@@ -203,14 +203,18 @@ func TestStaticRefusals_OverrideOneCode(t *testing.T) {
 
 // staticJsonCalls are a call of every JSON encode / decode factory and strategy, in both call shapes.
 var staticJsonCalls = map[string]string{
-	"encoder":         "createJsonEncoderFn<T>()",
-	"decoder":         "createJsonDecoderFn<T>()",
-	"prepare":         "createPrepareForJsonFn<T>()",
-	"restore":         "createRestoreFromJsonFn<T>()",
-	"mutate encoder":  "createJsonEncoderFn<T>(undefined, {strategy: 'mutate'})",
-	"compact decoder": "createJsonDecoderFn<T>(undefined, {strategy: 'compact'})",
-	"encoder value":   "createJsonEncoderFn(sample)",
-	"decoder value":   "createJsonDecoderFn(sample)",
+	"encoder":               "createJsonEncoderFn<T>()",
+	"decoder":               "createJsonDecoderFn<T>()",
+	"prepare":               "createPrepareForJsonFn<T>()",
+	"restore":               "createRestoreFromJsonFn<T>()",
+	"mutate encoder":        "createJsonEncoderFn<T>(undefined, {strategy: 'mutate'})",
+	"compact decoder":       "createJsonDecoderFn<T>(undefined, {strategy: 'compact'})",
+	"encoder value":         "createJsonEncoderFn(sample)",
+	"decoder value":         "createJsonDecoderFn(sample)",
+	"prepare value":         "createPrepareForJsonFn(sample)",
+	"restore value":         "createRestoreFromJsonFn(sample)",
+	"mutate encoder value":  "createJsonEncoderFn(sample, {strategy: 'mutate'})",
+	"compact decoder value": "createJsonDecoderFn(sample, {strategy: 'compact'})",
 }
 
 // TestStaticRefusals_JsonUnsupported: every JSON encode / decode call stops a static build with one
@@ -221,9 +225,16 @@ func TestStaticRefusals_JsonUnsupported(t *testing.T) {
 			t.Run(name+"/"+typeText, func(t *testing.T) {
 				source := "import {createJsonEncoderFn, createJsonDecoderFn, createPrepareForJsonFn, createRestoreFromJsonFn} " +
 					"from '@mionjs/run-types';\ntype T = " + typeText + ";\ndeclare const sample: T;\nexport const fn = " + call + ";\n"
-				diags, _ := staticBuild(t, map[string]string{"json.ts": source})
+				diags, files := staticBuild(t, map[string]string{"json.ts": source})
 				if len(diags) != 1 || diags[0].Code != diagnostics.CodeStaticJsonUnsupported || diags[0].Site.StartLine != 4 {
 					t.Fatalf("want one %s at line 4, got %+v", diagnostics.CodeStaticJsonUnsupported, diags)
+				}
+				var all string
+				for _, path := range sortedPaths(files) {
+					all += files[path]
+				}
+				if !strings.Contains(all, "): never{throw new Error('[static-json-unsupported]") {
+					t.Errorf("want a stub that throws static-json-unsupported:\n%s", all)
 				}
 			})
 		}
@@ -263,6 +274,27 @@ func TestStaticEmit_ErrorClassArm(t *testing.T) {
 				t.Errorf("want a value import of the classes and the classes named in the type modules:\n%s", all)
 			}
 		})
+	}
+}
+
+// TestStaticRefusals_TwoUntaggedObjects: two data objects whose shared key is no literal tag are refused, an error class
+// arm beside them included. Before, a non-literal key read as the tag `null` and the validator rejected every value.
+func TestStaticRefusals_TwoUntaggedObjects(t *testing.T) {
+	for _, typeText := range []string{"{a: string} | {a: Date}", "{a: string} | {a: Date} | RpcError<'bad'>"} {
+		for shape, calls := range map[string]string{
+			"static": "export const isT = createValidateFn<T>();\nexport const errs = createGetValidationErrorsFn<T>();\n",
+			"value":  "declare const sample: T;\nexport const isT = createValidateFn(sample);\nexport const errs = createGetValidationErrorsFn(sample);\n",
+		} {
+			t.Run(typeText+"/"+shape, func(t *testing.T) {
+				source := "import {createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';\n" +
+					"import type {RpcError} from '@mionjs/core';\ntype T = " + typeText + ";\n" + calls
+				codes := staticCodes(t, map[string]string{"core.d.ts": staticMionCoreDTS, "arms.ts": source})
+				overlap := diagnostics.CodeStaticDataUnionOverlap + " <root>"
+				if strings.Join(codes, "|") != overlap+"|"+overlap {
+					t.Fatalf("want both validators refused with %s, got %v", overlap, codes)
+				}
+			})
+		}
 	}
 }
 

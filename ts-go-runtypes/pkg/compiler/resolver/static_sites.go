@@ -175,28 +175,23 @@ func (sess *Session) staticSiteRows(sites []protocol.Site) []staticSiteRow {
 // staticRouteFamilies drops a route slot's JSON families, a static build writes no JSON encode / decode yet;
 // false drops a slot that asks for nothing else.
 func staticRouteFamilies(site protocol.Site) (protocol.Site, bool) {
-	if site.Call == nil || site.FnId == "" || (site.Call.CalleeModule != apimeta.RouterModule && site.Call.CalleeModule != mionCoreModule) {
+	if classifyStaticSite(site, 0) != staticRouteSlot {
 		return site, true
 	}
-	var fnIds []string
-	for _, fnId := range siteFnIds(site) {
-		if !typefunctions.StaticJsonFamily(siteFamilyTag(site, fnId)) {
-			fnIds = append(fnIds, fnId)
-		}
-	}
-	if len(fnIds) == len(siteFnIds(site)) {
+	allFnIds := siteFnIds(site)
+	fnIds := slices.DeleteFunc(slices.Clone(allFnIds), func(fnId string) bool {
+		return typefunctions.StaticJsonFamily(siteFamilyTag(site, fnId))
+	})
+	if len(fnIds) == len(allFnIds) {
 		return site, true
 	}
 	if len(fnIds) == 0 {
 		return site, false
 	}
-	var demand []protocol.SiteDemand
-	for _, fnDemand := range site.Demand {
-		if !typefunctions.StaticJsonFamily(fnDemand.FamilyTag) {
-			demand = append(demand, fnDemand)
-		}
-	}
-	site.Demand, site.FnId, site.FnIds = demand, fnIds[0], nil
+	site.Demand = slices.DeleteFunc(slices.Clone(site.Demand), func(fnDemand protocol.SiteDemand) bool {
+		return typefunctions.StaticJsonFamily(fnDemand.FamilyTag)
+	})
+	site.FnId, site.FnIds = fnIds[0], nil
 	if len(fnIds) > 1 {
 		site.FnIds = fnIds
 	}

@@ -65,7 +65,7 @@ func (walk *staticDataWalk) visit(ref *reflection.RunType, path string) {
 	}
 	for _, meta := range node.TypeMeta {
 		// The type module prints a brand's members, so an `any` there is as untyped as one in the data.
-		if reachesNode(meta, walk.ctx.ResolveRef, isWrittenUntyped) {
+		if reachesUntyped(meta, walk.ctx.ResolveRef) {
 			walk.report(diagnostics.CodeStaticDataUntyped, staticDataPath(path+"<brand>"))
 			break
 		}
@@ -107,7 +107,7 @@ func (walk *staticDataWalk) visit(ref *reflection.RunType, path string) {
 				walk.report(diagnostics.CodeStaticDataUntyped, path+".errorData")
 			}
 			// A mion error sends its wire members: a typed errorData is data like any other.
-			members, _ := mionClassMembers(node, walk.ctx)
+			members := mionClassMembers(node, walk.ctx)
 			for _, member := range members {
 				if member.Child != nil && !(untyped && member.Name == "errorData") {
 					walk.visit(member.Child, path+"."+member.Name)
@@ -197,8 +197,8 @@ func (walk *staticDataWalk) visitObject(node *reflection.RunType, path string) {
 	}
 }
 
-// reachesNode reports whether pick holds for a node reachable from ref, a brand's TypeMeta included.
-func reachesNode(ref *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType, pick func(*reflection.RunType) bool) bool {
+// reachesUntyped reports a written `any` or `unknown` reachable from ref, a brand's TypeMeta included.
+func reachesUntyped(ref *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
 	seen := map[*reflection.RunType]bool{}
 	var reach func(*reflection.RunType) bool
 	reach = func(ref *reflection.RunType) bool {
@@ -207,7 +207,7 @@ func reachesNode(ref *reflection.RunType, resolve func(*reflection.RunType) *ref
 			return false
 		}
 		seen[node] = true
-		if pick(node) {
+		if node.Kind == reflection.KindAny || node.Kind == reflection.KindUnknown {
 			return true
 		}
 		found := false
@@ -215,8 +215,4 @@ func reachesNode(ref *reflection.RunType, resolve func(*reflection.RunType) *ref
 		return found
 	}
 	return reach(ref)
-}
-
-func isWrittenUntyped(node *reflection.RunType) bool {
-	return node.Kind == reflection.KindAny || node.Kind == reflection.KindUnknown
 }

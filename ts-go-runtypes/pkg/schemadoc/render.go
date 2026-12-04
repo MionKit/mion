@@ -39,8 +39,6 @@ type Document struct {
 type UnionWireLayout struct {
 	// Wraps mirrors FlatLayout.AtomicNeedsTuple: members travel as `[index, value]`, objects under -1.
 	Wraps bool
-	// Objects: a static build's envelope, `{i: '<index>', v: value}` in place of the `[index, value]` tuple.
-	Objects bool
 	// Atomics carries the per-member-dispatch members with their wire index.
 	Atomics []UnionWireAtomic
 	// HasMergedObjects is true when the union has mergeable object members, so the `[-1, …]` arm exists.
@@ -354,10 +352,6 @@ func (r *docRenderer) unionText(node *reflection.RunType) string {
 // so deliberately NOT text-sorted like natural anyOf arms.
 func (r *docRenderer) unionEnvelopeText(wire *UnionWireLayout) string {
 	envelope := func(indexText, payload string) string {
-		if wire.Objects {
-			return fmt.Sprintf("{type: 'object', properties: {i: {const: %s}, v: %s}, required: ['i', 'v'], additionalProperties: false}",
-				QuoteSingle(indexText), payload)
-		}
 		return fmt.Sprintf("{type: 'array', prefixItems: [{const: %s}, %s], minItems: 2, items: false}", indexText, payload)
 	}
 	arms := make([]string, 0, len(wire.Atomics)+1)

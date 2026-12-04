@@ -71,8 +71,8 @@ func TestStaticEmit_UntypedEdges(t *testing.T) {
 		"type Fns = {[key: string]: () => void};\n" +
 		"type Either = Date | object;\n" +
 		"const fns: Fns = {};\nconst either: Either = new Date(0);\n" +
-		"export const decF = createValidateFn<Fns>();\nexport const decFv = createValidateFn(fns);\n" +
-		"export const decE = createValidateFn<Either>();\nexport const decEv = createValidateFn(either);\n"
+		"export const valF = createValidateFn<Fns>();\nexport const valFv = createValidateFn(fns);\n" +
+		"export const valE = createValidateFn<Either>();\nexport const valEv = createValidateFn(either);\n"
 	session := setupStatic(t, map[string]string{"types.ts": source}, genDir)
 	gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate})
 	if gen.Error != "" {
@@ -89,8 +89,8 @@ func TestStaticEmit_UntypedEdges(t *testing.T) {
 		t.Errorf("want static-data-untyped at (root) on each of the 4 calls, got %d: %v", found, gen.Diagnostics)
 	}
 	code := staticTransform(t, session, "types.ts")
-	assertSameBinding(t, code, "decF", "decFv")
-	assertSameBinding(t, code, "decE", "decEv")
+	assertSameBinding(t, code, "valF", "valFv")
+	assertSameBinding(t, code, "valE", "valEv")
 	for path, text := range readGenFiles(t, filepath.Join(genDir, "types")) {
 		if strings.Contains(text, "if ()") {
 			t.Errorf("%s writes an empty test:\n%s", path, text)

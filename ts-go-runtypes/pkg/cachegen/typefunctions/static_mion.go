@@ -45,11 +45,11 @@ func IsAnyRpcError(node *reflection.RunType, resolve func(*reflection.RunType) *
 	return errType != nil && errType.Kind == reflection.KindString
 }
 
-// mionClassMembers lists a mion error's wire members; false for a class sent by all its data members (HeadersSubset).
-func mionClassMembers(node *reflection.RunType, ctx *EmitContext) ([]*reflection.RunType, bool) {
+// mionClassMembers lists a mion error's wire members; nil for a class sent by all its data members (HeadersSubset).
+func mionClassMembers(node *reflection.RunType, ctx *EmitContext) []*reflection.RunType {
 	names, ok := mionWireMembers[node.ClassRef.Name]
 	if !ok {
-		return nil, false
+		return nil
 	}
 	byName := map[string]*reflection.RunType{}
 	for _, ref := range objectMembers(node) {
@@ -68,7 +68,7 @@ func mionClassMembers(node *reflection.RunType, ctx *EmitContext) ([]*reflection
 		}
 		members = append(members, member)
 	}
-	return members, true
+	return members
 }
 
 // staticObjectArm reports a union member that is an object to TypeScript, which a static union arm narrows to.
@@ -151,6 +151,25 @@ func staticDeclaresLiteral(rt *reflection.RunType, name string, ctx *EmitContext
 		if prop := ctx.ResolveRef(child); prop != nil && prop.Name == name && !prop.Optional && prop.Child != nil {
 			_, ok := plainLiteralJS(ctx.ResolveRef(prop.Child))
 			return ok
+		}
+	}
+	return false
+}
+
+func staticDeclaredNames(rt *reflection.RunType, ctx *EmitContext) []string {
+	var names []string
+	for _, child := range objectMembers(rt) {
+		if prop := ctx.ResolveRef(child); prop != nil && (prop.Kind == reflection.KindProperty || prop.Kind == reflection.KindPropertySignature) && !prop.Optional {
+			names = append(names, prop.Name)
+		}
+	}
+	return names
+}
+
+func staticDeclares(rt *reflection.RunType, name string, ctx *EmitContext) bool {
+	for _, child := range objectMembers(rt) {
+		if prop := ctx.ResolveRef(child); prop != nil && prop.Name == name {
+			return true
 		}
 	}
 	return false

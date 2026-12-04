@@ -43,8 +43,7 @@ func (JsonSchemaDocEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, expec
 // decision is recomputed, so the document's envelope and the encoder's share one source.
 func unionWireLayoutFor(union *reflection.RunType, ctx *EmitContext) *schemadoc.UnionWireLayout {
 	layout := buildFlatLayout(union, ctx)
-	static := ctx.IsStatic()
-	wire := &schemadoc.UnionWireLayout{Wraps: layout.AtomicNeedsTuple, Objects: static, HasMergedObjects: len(layout.ObjectMembers) > 0}
+	wire := &schemadoc.UnionWireLayout{Wraps: layout.AtomicNeedsTuple, HasMergedObjects: len(layout.ObjectMembers) > 0}
 	if !wire.Wraps {
 		return wire
 	}
@@ -53,11 +52,10 @@ func unionWireLayoutFor(union *reflection.RunType, ctx *EmitContext) *schemadoc.
 	}
 	for _, mergedProp := range layout.MergedProps {
 		prop := schemadoc.UnionWireProp{
-			Name:       mergedProp.Name,
-			IsSafeName: mergedProp.IsSafeName,
-			Required:   mergedProp.Required,
-			// A static build sends every merged key plain.
-			NeedsSubWrap: mergedProp.NeedsSubWrap && !static,
+			Name:         mergedProp.Name,
+			IsSafeName:   mergedProp.IsSafeName,
+			Required:     mergedProp.Required,
+			NeedsSubWrap: mergedProp.NeedsSubWrap,
 		}
 		for _, candidate := range mergedProp.Candidates {
 			prop.Candidates = append(prop.Candidates, candidate.Resolved)

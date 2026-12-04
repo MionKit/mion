@@ -146,26 +146,16 @@ func TestRender_BoundedCollectionsCarryTheCollectionKeywords(t *testing.T) {
 	}
 }
 
-// A static build's envelope is `{i: '<index>', v}`, objects under '-1'; a normal build's is `[index, value]`.
-func TestRender_UnionEnvelopeFollowsTheBuild(t *testing.T) {
+// A wrapped union travels as `[index, value]`, objects under -1.
+func TestRender_UnionEnvelope(t *testing.T) {
 	str := &reflection.RunType{Kind: reflection.KindString}
 	union := &reflection.RunType{Kind: reflection.KindUnion, ID: "u"}
-	wire := func(objects bool) *UnionWireLayout {
-		return &UnionWireLayout{Wraps: true, Objects: objects, Atomics: []UnionWireAtomic{{Node: str, Index: 1}},
-			HasMergedObjects: true, MergedProps: []UnionWireProp{{Name: "a", IsSafeName: true, Required: true, Candidates: []*reflection.RunType{str}}}}
-	}
-	for _, row := range []struct {
-		objects bool
-		want    string
-	}{
-		{false, "{anyOf: [{type: 'array', prefixItems: [{const: 1}, {type: 'string'}], minItems: 2, items: false}, " +
-			"{type: 'array', prefixItems: [{const: -1}, {type: 'object', properties: {a: {type: 'string'}}, required: ['a']}], minItems: 2, items: false}], jsType: 'union'}"},
-		{true, "{anyOf: [{type: 'object', properties: {i: {const: '1'}, v: {type: 'string'}}, required: ['i', 'v'], additionalProperties: false}, " +
-			"{type: 'object', properties: {i: {const: '-1'}, v: {type: 'object', properties: {a: {type: 'string'}}, required: ['a']}}, required: ['i', 'v'], additionalProperties: false}], jsType: 'union'}"},
-	} {
-		doc := RenderDocumentWire(union, nil, func(*reflection.RunType) *UnionWireLayout { return wire(row.objects) })
-		if doc.Source != row.want {
-			t.Errorf("objects=%v envelope mismatch:\n--- got ---\n%s\n--- want ---\n%s", row.objects, doc.Source, row.want)
-		}
+	wire := &UnionWireLayout{Wraps: true, Atomics: []UnionWireAtomic{{Node: str, Index: 1}},
+		HasMergedObjects: true, MergedProps: []UnionWireProp{{Name: "a", IsSafeName: true, Required: true, Candidates: []*reflection.RunType{str}}}}
+	want := "{anyOf: [{type: 'array', prefixItems: [{const: 1}, {type: 'string'}], minItems: 2, items: false}, " +
+		"{type: 'array', prefixItems: [{const: -1}, {type: 'object', properties: {a: {type: 'string'}}, required: ['a']}], minItems: 2, items: false}], jsType: 'union'}"
+	doc := RenderDocumentWire(union, nil, func(*reflection.RunType) *UnionWireLayout { return wire })
+	if doc.Source != want {
+		t.Errorf("envelope mismatch:\n--- got ---\n%s\n--- want ---\n%s", doc.Source, want)
 	}
 }

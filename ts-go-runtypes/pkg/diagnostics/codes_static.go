@@ -102,13 +102,12 @@ func init() {
 		Code:            CodeStaticJsonUnsupported,
 		Family:          FamilyStatic,
 		Level:           LevelError,
-		Scope:           ScopeGraph,
+		Scope:           ScopeNotSource,
 		Title:           "A static build refuses JSON encode and decode functions",
 		Headline:        "A static build does not write JSON encode / decode functions yet: drop this JSON call for a static build.",
 		Summary:         "A static build writes validation functions only. Every JSON encoder, decoder, prepare and restore function, and a class serializer, stops it.",
 		Fix:             "export const isUser = createValidateFn<User>();",
 		Example:         "import {createJsonEncoderFn} from '@mionjs/run-types';\ninterface User {name: string}\nexport const encode = createJsonEncoderFn<User>();",
-		NestedExample:   "import {createJsonEncoderFn} from '@mionjs/run-types';\ninterface User {profile: {name: string}}\nexport const encode = createJsonEncoderFn<User>();",
 		ExampleEmitMode: staticEmitMode,
 	})
 	Register(Definition{

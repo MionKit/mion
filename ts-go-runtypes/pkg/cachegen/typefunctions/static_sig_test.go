@@ -73,24 +73,29 @@ func TestStaticRefusals_EveryCodeIsAnError(t *testing.T) {
 	}
 }
 
-// jsonFamilyTags are every JSON encode / decode family: prepare, restore, the composites and the class serializer.
-var jsonFamilyTags = []string{"pjs", "rjs", "jeCL", "jdCL", "pj", "jeMU", "cj", "jeCO", "rj", "jdMU", "cjr", "jdCO", "csr"}
-
 // TestStaticSignature_JsonFamiliesRefused: a static build refuses every JSON encode / decode family, and only those,
-// with static-json-unsupported.
+// with static-json-unsupported. The schema document (jsc) is no encode / decode.
 func TestStaticSignature_JsonFamiliesRefused(t *testing.T) {
 	json := map[string]bool{}
-	for _, tag := range jsonFamilyTags {
-		json[tag] = true
+	for _, spec := range Families {
+		if key := strings.ToLower(spec.Key); (strings.Contains(key, "json") || strings.Contains(key, "serializer")) && spec.Settings.Tag != "jsc" {
+			json[spec.Settings.Tag] = true
+		}
+	}
+	for _, op := range []string{"jsonEncoder", "jsonDecoder"} {
+		for _, strategy := range []string{"clone", "mutate", "compact"} {
+			tag, _ := constants.JsonCompositeTag(op, strategy)
+			json[tag] = true
+		}
+	}
+	for tag := range json {
+		if _, ok := staticSignatures[tag]; !ok {
+			t.Errorf("JSON family %q has no static signature", tag)
+		}
 	}
 	for tag, sig := range staticSignatures {
 		if refused := sig.refused == diagnostics.CodeStaticJsonUnsupported; refused != json[tag] {
 			t.Errorf("family %q: refused with static-json-unsupported = %v, want %v", tag, refused, json[tag])
-		}
-	}
-	for _, spec := range Families {
-		if key := strings.ToLower(spec.Key); (strings.Contains(key, "json") || strings.Contains(key, "serializer")) && spec.Settings.Tag != "jsc" && !json[spec.Settings.Tag] {
-			t.Errorf("JSON family %q (%s) is missing from jsonFamilyTags", spec.Settings.Tag, spec.Key)
 		}
 	}
 }

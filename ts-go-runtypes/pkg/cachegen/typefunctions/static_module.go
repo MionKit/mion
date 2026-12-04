@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
@@ -16,7 +15,11 @@ func renderStaticEntry(walker *Walker, runType *reflection.RunType, settings con
 	isNoop, diskCacheable bool, opts RenderOpts) entryRender {
 	sig, _ := staticSignatureFor(walker.FamilyTag)
 	if refusal := staticRefusal(sig, runType, walker); refusal != "" {
-		walker.EmitDiagnostic(refusal, staticRefusalArgs(refusal)...)
+		var args []string
+		if refusal == diagnostics.CodeStaticUnknownKeysStrict {
+			args = []string{"<root>"}
+		}
+		walker.EmitDiagnostic(refusal, args...)
 		return entryRender{argsText: renderStaticThrowEntry(walker, "["+refusal+"] "+settings.Tag+" has no static form"), findings: walker.findings}
 	}
 	if isNoop {
@@ -57,22 +60,6 @@ func staticRefusal(sig staticSignature, runType *reflection.RunType, walker *Wal
 	return sig.refused
 }
 
-// staticRefusalArgs fills a refusal's slots: the root path of static-unknown-keys-strict.
-func staticRefusalArgs(code string) []string {
-	if code == diagnostics.CodeStaticUnknownKeysStrict {
-		return []string{"<root>"}
-	}
-	return nil
-}
-
-// refusedStaticComposite is a static JSON encoder or decoder that throws; its primitive's refused entry reports the site.
-func refusedStaticComposite(runType *reflection.RunType, tag, entryKey string, opts RenderOpts) *entrymodules.Entry {
-	code := diagnostics.CodeStaticJsonUnsupported
-	types := rootStaticTypes(runType.ID, opts.ParamsRoots[runType.ID])
-	text := renderStaticFunction(StaticBinding(entryKey), staticJson, types, []string{"_v"}, "throw new Error("+jsquote.Single("["+code+"] "+entryKey+" has no static form")+")")
-	return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, Static: true, ArgsText: "export " + text}
-}
-
 // holdsDeclaredKeys reports a declared property anywhere in the type: the undeclared keys beside it are a runtime-typed read.
 func holdsDeclaredKeys(root *reflection.RunType, refTable map[string]*reflection.RunType) bool {
 	found := false
@@ -104,10 +91,5 @@ func renderStaticThrowEntry(walker *Walker, message string) string {
 	sig, _ := staticSignatureFor(walker.FamilyTag)
 	never := sig
 	never.result = "never"
-	names := walker.argNames()
-	// The throwing body reads no param: an unused one fails noUnusedParameters, so each takes a leading `_`.
-	for index := range names {
-		names[index] = "_" + names[index]
-	}
-	return "export " + renderStaticFunction(walker.FnName, never, walker.staticTypes, names, "throw new Error("+jsquote.Single(message)+")")
+	return "export " + renderStaticFunction(walker.FnName, never, walker.staticTypes, walker.argNames(), "throw new Error("+jsquote.Single(message)+")")
 }

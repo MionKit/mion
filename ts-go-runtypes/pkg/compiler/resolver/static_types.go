@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
@@ -69,20 +70,13 @@ func addStaticTypeModules(graph entrymodules.Graph, resolve func(id string) *ref
 		entry.StaticTypeRefs = staticTypeRefs(entry.ArgsText)
 		for _, name := range entry.StaticTypeRefs {
 			key := entrymodules.StaticTypeModuleKey(name)
-			if typeID, ok := cutDir(key, constants.TypeModuleDir); ok {
+			if typeID, ok := strings.CutPrefix(key, constants.TypeModuleDir+"/"); ok && typeID != "" {
 				typeIDs = append(typeIDs, typeID)
 			}
 		}
 	}
 	sort.Strings(typeIDs)
 	return ensureTypeModules(graph, resolve, &staticTypeOpts{mionClass: opts.MionClass, paramsRoots: opts.ParamsRoots}, slices.Compact(typeIDs))
-}
-
-func cutDir(key, dir string) (string, bool) {
-	if len(key) > len(dir)+1 && key[:len(dir)+1] == dir+"/" {
-		return key[len(dir)+1:], true
-	}
-	return "", false
 }
 
 // staticDataDiagnostics reports, at each function site, the data its type holds that a static build refuses.

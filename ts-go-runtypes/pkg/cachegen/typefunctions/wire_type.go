@@ -35,8 +35,6 @@ const (
 	NoWireUntyped
 	// NoWireOverlap: parse form only, two different object shapes, or a shape no merge can type, in one payload.
 	NoWireOverlap
-	// noWireReasonEnd follows the last reason, so a test can visit them all.
-	noWireReasonEnd
 )
 
 // NoWire is why a node has no text in a form, and where under the printed node the rule fired.
@@ -72,9 +70,7 @@ type wireArm struct {
 	items []wireArm
 	// alts stand for a reference to a multi arm union, which the merge expands.
 	alts []wireArm
-	// empty marks an object printed `{}`, untyped in parse form.
-	empty bool
-	refs  []string
+	refs []string
 }
 
 type wireResult struct {
@@ -191,7 +187,6 @@ func (printer *WirePrinter) child(ref *reflection.RunType, form WireForm, path s
 	if len(result.arms) == 1 {
 		reference.class = result.arms[0].class
 		reference.items = result.arms[0].items
-		reference.empty = result.arms[0].empty
 	} else {
 		reference.class = armOpaque
 		reference.alts = result.arms
@@ -556,7 +551,7 @@ func objectWire(props []wireMember, hasIndex bool, indexArms []wireArm, form Wir
 		if form == WireParse {
 			return failWire(NoWireUntyped, path)
 		}
-		return wireResult{arms: []wireArm{{text: "{}", class: armObject, empty: true}}}
+		return wireResult{arms: []wireArm{{text: "{}", class: armObject}}}
 	}
 	return wireResult{arms: []wireArm{{text: "{" + strings.Join(parts, "; ") + "}", class: armObject, refs: collectRefs(all)}}}
 }
@@ -727,9 +722,6 @@ func (printer *WirePrinter) merge(arms []wireArm, path string) ([]wireArm, *NoWi
 			}
 			arrays = append(arrays, arm)
 		case armObject:
-			if arm.empty {
-				return nil, &NoWire{Reason: NoWireUntyped, Path: path}
-			}
 			if objectAt >= 0 {
 				return nil, overlap(path, out[objectAt].text, arm.text)
 			}

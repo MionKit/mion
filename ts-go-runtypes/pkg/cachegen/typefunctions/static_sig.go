@@ -37,7 +37,7 @@ var (
 	staticSameType = staticSignature{params: []staticParam{{tsType: "%T"}}, result: "%T", identity: "return v"}
 	staticSchema   = staticSignature{result: "JsonSchema"}
 	// staticJson refuses every JSON encode / decode family: a static build writes none yet.
-	staticJson = staticSignature{params: []staticParam{{tsType: "%T"}}, result: "never", refused: diagnostics.CodeStaticJsonUnsupported}
+	staticJson = staticSignature{result: "never", refused: diagnostics.CodeStaticJsonUnsupported}
 )
 
 // staticSignatures maps every family tag to its static shape or the code refusing it;
@@ -71,21 +71,19 @@ func staticSignatureFor(tag string) (staticSignature, bool) {
 	return sig, ok
 }
 
-// staticTypes are the root's type names a static signature's placeholders spell.
-type staticTypes struct {
-	data string
-}
+// staticTypes is the root's type name a static signature's `%T` placeholder spells.
+type staticTypes string
 
 func rootStaticTypes(typeID string, paramsRoot bool) staticTypes {
 	data := constants.TypeRefPrefix + typeID
 	if paramsRoot {
 		data = constants.TypeParamsRefPrefix + typeID
 	}
-	return staticTypes{data: data}
+	return staticTypes(data)
 }
 
 func (types staticTypes) spell(text string) string {
-	return strings.ReplaceAll(text, "%T", types.data)
+	return strings.ReplaceAll(text, "%T", string(types))
 }
 
 // StaticBinding is the name a static module exports its function under, and every caller imports it by.

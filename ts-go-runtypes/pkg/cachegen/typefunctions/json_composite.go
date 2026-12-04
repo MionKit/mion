@@ -10,6 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -115,8 +116,11 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		return nil
 	}
 	entryKey := operations.FnHashFor(op, nil, composite.Strategy, rejectCircular) + "_" + runType.ID
-	if opts.EmitMode.EmitsStatic() {
-		return refusedStaticComposite(runType, tag, entryKey, opts)
+	if sig, _ := staticSignatureFor(tag); opts.EmitMode.EmitsStatic() && sig.refused != "" {
+		// Throws; its primitive's refused entry reports the site.
+		message := "[" + sig.refused + "] " + entryKey + " has no static form"
+		text := renderStaticFunction(StaticBinding(entryKey), sig, "", nil, "throw new Error("+jsquote.Single(message)+")")
+		return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, Static: true, ArgsText: "export " + text}
 	}
 	// Armed encoder over a cycle-capable type: the baked skeleton makes the body prepend the inline guard (nil for an
 	// acyclic type, which then behaves like the plain composite under a distinct key).

@@ -1,7 +1,6 @@
 package resolver
 
 import (
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
 	"slices"
 	"sort"
 	"strconv"
@@ -49,11 +48,9 @@ func (sess *Session) rtRenderOpts(sink *[]diagnostics.Diagnostic, rooted, proven
 		PatternGenFailures: sess.patternGenFailures,
 		RefTable:           sess.fullRefTable(),
 		// One predicate memo per dispatch, shared by every family collect: the predicates are emitter-independent.
-		Facts:    typefunctions.NewFactsTable(),
-		TypeText: sess.staticTypeText(),
-		// Read only in emitMode static.
-		TypeModuleWorthy: convert.TypeModuleWorthy,
-		MionClass:        sess.mionClass,
+		Facts:     typefunctions.NewFactsTable(),
+		TypeText:  sess.staticTypeText(),
+		MionClass: sess.mionClass,
 	}
 	if sess.opts.EmitMode.EmitsStatic() {
 		opts.ParamsRoots = sess.paramsRoots(sess.Sites())

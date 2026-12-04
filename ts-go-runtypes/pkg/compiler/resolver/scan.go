@@ -429,10 +429,8 @@ func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagno
 		if rootParamsSite(site) || rootParamsIdSite(site) {
 			site.ID = sess.cache.ParamsTwin(id)
 		}
-		var kept bool
-		if site, kept = staticRouteFamilies(site); !kept {
-			return site, diags, false
-		}
+		site, kept := staticRouteFamilies(site)
+		return site, diags, kept
 	}
 	return site, diags, true
 }
