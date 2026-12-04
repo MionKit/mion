@@ -11,8 +11,8 @@ import {compileStatic, runProject, staticModuleViolations, writeStaticProject, t
 
 const UNTYPED: StaticCase = {
   name: 'untyped',
-  source: 'export interface T {name: string; born: Date; extra: any; meta?: unknown}',
-  valid: `[{name: 'a', born: new Date(0), extra: 1, meta: {tags: ['x'], at: {zone: 'eu'}}}, {name: 'b', born: new Date(5), extra: 'e'}]`,
+  source: 'export interface T {name: string; born: Date; extra: any; meta?: unknown; bag: object; empty: {}}',
+  valid: `[{name: 'a', born: new Date(0), extra: 1, meta: {tags: ['x'], at: {zone: 'eu'}}, bag: {k: 1}, empty: {}}, {name: 'b', born: new Date(5), extra: 'e', bag: [1], empty: {}}]`,
   invalid: `[{name: 1}, null, {name: 'a', born: 'no', extra: 1}]`,
   wrongDocs: ['"text"', '{"name":1}'],
 };
@@ -25,7 +25,12 @@ const TYPED: StaticCase = {
   wrongDocs: ['"text"'],
 };
 
-const CASES = [UNTYPED, TYPED];
+const ROOTS: StaticCase[] = [
+  {name: 'untypedObject', source: 'export type T = object', valid: `[{k: 1}, [1]]`, invalid: `[1, null]`, wrongDocs: ['1']},
+  {name: 'untypedEmpty', source: 'export type T = {}', valid: `[{}]`, invalid: `[null]`, wrongDocs: ['null']},
+];
+
+const CASES = [UNTYPED, ...ROOTS, TYPED];
 
 function withDowngradeOption(project: string): void {
   const file = path.join(project, 'tsconfig.json');
@@ -35,8 +40,10 @@ function withDowngradeOption(project: string): void {
 }
 
 function withDowngradeDirective(project: string): void {
-  const file = path.join(project, 'src', 'cases', 'untyped.ts');
-  fs.writeFileSync(file, `/* @mion-downgrade-error static-data-untyped */\n${fs.readFileSync(file, 'utf8')}`);
+  for (const c of [UNTYPED, ...ROOTS]) {
+    const file = path.join(project, 'src', 'cases', `${c.name}.ts`);
+    fs.writeFileSync(file, `/* @mion-downgrade-error static-data-untyped */\n${fs.readFileSync(file, 'utf8')}`);
+  }
 }
 
 const run = hasBinary() ? describe : describe.skip;
@@ -83,6 +90,7 @@ run('emitMode static: an untyped member builds only when downgraded', () => {
         for (const c of CASES) {
           expect(staticRun[c.name]!.static).toEqual(bothRun[c.name]!.static);
           expect(staticRun[c.name]!.value).toEqual(bothRun[c.name]!.value);
+          expect(staticRun[c.name]!.value).toEqual(staticRun[c.name]!.static);
         }
         expect(strictestTypeCheck(project, ['dist', '.mion'])).toBe('');
       });

@@ -200,7 +200,7 @@ var kindRows = map[reflection.ReflectionKind]wireRow{
 	reflection.KindUnknown: {exact: "unknown", parse: "=", writtenAny: true},
 	// A root `undefined` or `void` is the encoder's root wrap; as a member or item it is `null`.
 	reflection.KindVoid:      {exact: "[null]", parse: "="},
-	reflection.KindObject:    {exact: "object", parse: "unknown", writtenAny: true},
+	reflection.KindObject:    {exact: "object", parse: "="},
 	reflection.KindString:    {exact: "string", parse: "="},
 	reflection.KindNumber:    {exact: "number", parse: "="},
 	reflection.KindBoolean:   {exact: "boolean", parse: "="},
@@ -495,6 +495,12 @@ func TestWireType_Unions(t *testing.T) {
 		{name: "an untyped member stays where it is written", build: func(graph *wireGraph) *reflection.RunType {
 			return graph.array(graph.union(graph.date(), graph.object(graph.prop("m", graph.leaf(reflection.KindAny), false))))
 		}, exact: "([0, string] | [-1, {m: unknown}])[]", parse: "[number, string | {m: unknown}][]", writtenAny: true},
+		{name: "the reason travels up", build: func(graph *wireGraph) *reflection.RunType {
+			a := graph.object(graph.prop("a", str(graph), false))
+			b := graph.object(graph.prop("b", str(graph), false))
+			slots := graph.tuple(slotSpec{child: a}, slotSpec{child: b, rest: true})
+			return graph.array(graph.union(graph.date(), graph.object(graph.prop("m", slots, false))))
+		}, exact: "([0, string] | [-1, {m: [{a: string}, ...{b: string}[]]}])[]", parseWhy: NoWireOverlap, whyPath: "[]|-1.m: {a: string} and {b: string}"},
 	})
 }
 
@@ -624,8 +630,7 @@ func TestWireType_NeverUnknownFallback(t *testing.T) {
 		if regexp.MustCompile(`\bany\b`).MatchString(exact + " " + parse) {
 			t.Errorf("kind %d prints `any`: %q / %q", kind, exact, parse)
 		}
-		untyped := kind == reflection.KindAny || kind == reflection.KindUnknown || kind == reflection.KindObject
-		if strings.Contains(parse, "unknown") && !untyped {
+		if strings.Contains(parse, "unknown") && !row.writtenAny {
 			t.Errorf("kind %d: parse form holds unknown: %q", kind, parse)
 		}
 		if strings.Contains(exact, "unknown") && kind != reflection.KindAny && kind != reflection.KindUnknown {
