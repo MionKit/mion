@@ -550,8 +550,7 @@ export const WRONG_TYPE_SAMPLES: Readonly<Record<string, () => unknown>> = {
  *  Conservative: 'reject' only where a decoder cannot legitimately coerce and
  *  the validator provably refuses. **/
 export function expectWrongType(kind: AttackKind, sampleKind: string): Expect {
-  // `undefined` has no JSON spelling: at a property it drops the key (legal
-  // for an optional slot), in an array it becomes null (the null sample).
+  // `undefined` has no JSON spelling: a property drops the key (legal if optional), an array slot becomes null.
   if (sampleKind === 'undefined') return 'any';
   switch (kind) {
     case 'string':
@@ -568,8 +567,7 @@ export function expectWrongType(kind: AttackKind, sampleKind: string): Expect {
       // The wire form is the href; a string that does not parse stays a string and validate refuses it.
       return sampleKind === 'string' || sampleKind === 'bigintString' || sampleKind === 'dateString' ? 'any' : 'reject';
     case 'date':
-      // The wire form is an ISO string; the restore arm transforms only
-      // strings, so a number, boolean or null is not coerced into a Date.
+      // The wire form is an ISO string; a number, boolean or null is never coerced into a Date.
       return sampleKind === 'dateString' ? 'any' : 'reject';
     case 'array':
     case 'tuple':
@@ -585,8 +583,7 @@ export function expectWrongType(kind: AttackKind, sampleKind: string): Expect {
     case 'format-string':
       return sampleKind === 'string' || sampleKind === 'bigintString' || sampleKind === 'dateString' ? 'any' : 'reject';
     default:
-      // union / literal / enum / temporal / any / optional: the wire
-      // form or the member set decides, so no promise.
+      // union / literal / enum / temporal / any / optional: the wire form or the member set decides, so no promise.
       return 'any';
   }
 }

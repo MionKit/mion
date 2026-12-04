@@ -125,16 +125,13 @@ func TestRestoreFromJsonModule_ObjectUnionDecodesFlat(t *testing.T) {
 	if !strings.Contains(out, "=== -1") {
 		t.Errorf("expected `=== -1` dispatch for the merged-object branch; got:\n%s", out)
 	}
-	// The cold-branch throw names the index that matched no member.
 	if !strings.Contains(out, "throw new Error(fuDecErr + dec0)") {
 		t.Errorf("expected the decode throw to append the received index; got:\n%s", out)
 	}
 	if !strings.Contains(out, "invalid union index ") {
 		t.Errorf("expected the [mion] decode message with a trailing space for the index; got:\n%s", out)
 	}
-	// The restore arms transform only the wire form (a string); anything
-	// else is left for validate to refuse, so `null` never becomes an epoch
-	// Date and `true` never becomes 1n.
+	// Only the wire string is restored; the rest is left for validate, so `null` never becomes an epoch Date nor `true` 1n.
 	if !strings.Contains(out, "v.a = typeof v.a === \\'string\\' && reBigWire.test(v.a) ? BigInt(v.a) : v.a") {
 		t.Errorf("expected bigint restore `v.a = typeof v.a === 'string' && reBigWire.test(v.a) ? BigInt(v.a) : v.a`; got:\n%s", out)
 	}
