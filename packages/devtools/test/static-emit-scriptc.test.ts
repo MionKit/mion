@@ -1,6 +1,6 @@
 // Opt in: runs only when MION_SCRIPTC_BIN names a scriptc binary. A static build of each case compiles fully static
 // under scriptc, its native run answers like the same tree under Node, a valid document takes scriptc's fast JSON parse
-// (checked with gdb when it is installed; a downgraded untyped case the slow one), and each wrong layout document stops
+// (checked with gdb when it is installed; a downgraded untyped case too), and each wrong layout document stops
 // it with a TypeError. The guards pin the scriptc behaviors the static rules were measured against.
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import fs from 'node:fs';
@@ -32,7 +32,7 @@ interface ScriptcCase {
   docs: readonly string[];
   /** JSON documents that are not T's wire layout. **/
   wrongDocs: readonly string[];
-  /** T has untyped members: its files downgrade static-data-untyped, and scriptc parses its documents untyped. **/
+  /** T has untyped members: its files downgrade static-data-untyped. **/
   untyped?: boolean;
   /** A value of T: each document is decoded a second time by `createJsonDecoderFn(sample)`, the value call shape. **/
   sample?: string;
@@ -381,10 +381,9 @@ run('emitMode static under scriptc', () => {
       });
 
       // after the native run, which builds the binary gdb runs
-      // an untyped member sends the whole document down the untyped parse
-      it.runIf(HAS_GDB)(`each valid document takes the ${c.untyped ? 'slow' : 'fast'} parse`, () => {
-        const route = c.untyped ? 'SLOW' : 'FAST';
-        expect(parseRoutes(project, `dist/${c.name}.ts`)).toEqual(c.docs.flatMap(() => (c.sample ? [route, route] : [route])));
+      // an `unknown` member keeps the typed parse too (measured on scriptc 0.4.17)
+      it.runIf(HAS_GDB)('each valid document takes the fast parse', () => {
+        expect(parseRoutes(project, `dist/${c.name}.ts`)).toEqual(c.docs.flatMap(() => (c.sample ? ['FAST', 'FAST'] : ['FAST'])));
       });
 
       it('each wrong layout document stops with a TypeError', () => {

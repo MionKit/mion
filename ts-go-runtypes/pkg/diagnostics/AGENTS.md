@@ -45,7 +45,7 @@ Read before adding a diagnostic code or picking its Level.
     answer (`batch-missing-id`), the same one a client built without the plugin gets, not a broken call: the rest of
     the app and its single route calls run. Lowering one keeps a build going while a batch is being written.
 - Exception: `static-data-untyped` is `LevelRuntimeError` though its code works. The untyped functions are written
-  and run, slower; the level keeps a static build halting until the user downgrades it (the opt-in).
+  and run; the level keeps a static build halting until the user downgrades it (the opt-in).
   Every other static emit refusal writes no code: `LevelError`.
 - Read the emit path, not the intent. Answer question 1 from what the code does.
   - Pure-fn family was documented as fatal as a block and mostly is not.

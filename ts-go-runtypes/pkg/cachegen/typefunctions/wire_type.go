@@ -83,7 +83,7 @@ type wireArm struct {
 	items []wireArm
 	// alts stand for a reference to a multi arm union, which the merge expands.
 	alts []wireArm
-	// untyped marks a written `any`, `unknown` or `{}` in parse form: `unknown`, scriptc's slow untyped parse.
+	// untyped marks a written `any`, `unknown` or `{}` in parse form, printed `unknown`.
 	untyped bool
 	// envelope marks a static `{i, v}` envelope, whose items are its payload arms; two of them merge into one.
 	envelope bool
@@ -306,7 +306,7 @@ func failWire(reason NoWireReason, path string) wireResult {
 	return wireResult{why: &NoWire{Reason: reason, Path: path}}
 }
 
-// untypedParseWire is an untyped member's parse target: it sends the document holding it down scriptc's slow parse.
+// untypedParseWire is an untyped member's parse target, `unknown`.
 func untypedParseWire() wireResult {
 	return wireResult{arms: []wireArm{{text: "unknown", class: armOpaque, untyped: true}}}
 }
