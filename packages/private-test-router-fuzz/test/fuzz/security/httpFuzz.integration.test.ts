@@ -13,6 +13,8 @@ import {
   checkSocketAnswer,
   runGateFuzz,
   checkGate,
+  runTupleWireFuzz,
+  checkTuple,
 } from './httpFuzzRunner.ts';
 import {soakTestTimeout, pathologyReport} from '../../../../run-types/test/fuzz/core/soakBudget.ts';
 import {entrySeed} from '../../../../run-types/test/fuzz/core/fuzzPolicy.ts';
@@ -84,6 +86,23 @@ describe('fuzz / security / http — hostile requests never crash, hang, leak or
     expect(report.outcomes.ran).toBeGreaterThan(20);
     expect(report.outcomes.refused).toBeGreaterThan(20);
   }, 120_000);
+
+  it('a params tuple runs only in its fixed form: every wrong shape is a 4xx and never a handler call', async () => {
+    const report = await runTupleWireFuzz(entrySeed('sechttp'), 200);
+    if (report.violations.length > 0)
+      throw new Error(`${report.violations.length} SH-TUPLE violation(s):\n${renderHttpViolations(report.violations)}`);
+    // the valid form and every wrong shape were sent, or a clean run would prove nothing
+    expect(Object.keys(report.outcomes).sort()).toEqual(['long', 'null-required', 'rest-not-array', 'short', 'valid']);
+  }, 120_000);
+
+  it('SH-TUPLE fires on a forged observation, both ways', () => {
+    const valid = {route: 'restSum', attack: 'valid', params: [1, [2]]} as const;
+    expect(checkTuple({...valid, params: [1, [2]]}, 400, false)).toBe('the fixed form was refused (status 400)');
+    const short = {route: 'restSum', attack: 'short', params: [1]} as const;
+    expect(checkTuple({...short, params: [1]}, 200, true)).toBe('the handler ran on a short params array (status 200)');
+    expect(checkTuple({...short, params: [1]}, 500, false)).toBe('a short params array answered 500, not a 4xx');
+    expect(checkTuple({...short, params: [1]}, 400, false)).toBeNull();
+  });
 
   it('SH-GATE fires on a forged observation, both ways', () => {
     const plain = {contentType: 'application/json', secFetchSite: undefined, origin: undefined, carrier: 'body'} as const;
