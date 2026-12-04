@@ -132,3 +132,34 @@ func TestSuppressible(t *testing.T) {
 		}
 	}
 }
+
+// staticEmitCodes are the static build's emit refusals (codes_static.go); the static-chain-* codes are the router's.
+var staticEmitCodes = []string{
+	CodeStaticDataUntyped, CodeStaticDataTupleLayout, CodeStaticDataUnionOverlap, CodeStaticDataClassInstance,
+	CodeStaticDataNoWire, CodeStaticDataMixedKeys, CodeStaticMarkerTypeNotPrintable, CodeStaticJsonPrepareStrategy,
+	CodeStaticJsonRestoreStrategy, CodeStaticJsonPrepareClassSerializer, CodeStaticUnknownKeysStrict,
+	CodeStaticMarkerCircularGuard, CodeStaticPurefnUntyped, CodeStaticOverrideUnsupported, CodeStaticMarkerWrapperSlot,
+	CodeStaticMarkerReflection, CodeStaticMarkerEntryMissing,
+}
+
+// TestStaticEmitCodes_OnlyUntypedDowngrades: static-data-untyped has a working untyped path, every other emit refusal
+// has no output, so it alone may be downgraded or silenced, by the option and by both directives.
+func TestStaticEmitCodes_OnlyUntypedDowngrades(t *testing.T) {
+	for _, code := range staticEmitCodes {
+		definition := Definitions[code]
+		_, err := ResolveDowngrade([]string{code})
+		if code == CodeStaticDataUntyped {
+			if definition.Level != LevelRuntimeError || err != nil || !Downgradeable(code) || !Suppressible(code) {
+				t.Errorf("%s: want a downgradeable RuntimeError, got level %v, option error %v", code, definition.Level, err)
+			}
+			continue
+		}
+		if definition.Level != LevelError || err == nil || Downgradeable(code) || Suppressible(code) {
+			t.Errorf("%s: want a LevelError no lever reaches, got level %v, option error %v", code, definition.Level, err)
+		}
+	}
+	set, _ := ResolveDowngrade([]string{DowngradeAll})
+	if !set.Downgraded(errorDiag(CodeStaticDataUntyped)) || set.Downgraded(errorDiag(CodeStaticDataUnionOverlap)) {
+		t.Error("the wildcard reaches static-data-untyped and no other static code")
+	}
+}

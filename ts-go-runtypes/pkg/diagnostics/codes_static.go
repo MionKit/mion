@@ -1,6 +1,7 @@
 package diagnostics
 
-// emitMode static refusals of what has no fully typed form, in FamilyStatic. LevelError: nothing is written for them.
+// emitMode static refusals of what has no fully typed form, in FamilyStatic. LevelError: nothing is written for them,
+// except static-data-untyped, a LevelRuntimeError: its untyped code works, slower, once the user downgrades it.
 // The `static-` prefix names no subsystem, so each Headline and Fix says what to change: the type, the call or an option.
 // Their examples carry ExampleEmitMode.
 const (
@@ -30,11 +31,11 @@ func init() {
 	Register(Definition{
 		Code:            CodeStaticDataUntyped,
 		Family:          FamilyStatic,
-		Level:           LevelError,
+		Level:           LevelRuntimeError,
 		Scope:           ScopeGraph,
 		Title:           "A static build needs a real type: `any`, `unknown`, `object` or `{}` is refused",
 		Headline:        "`{path}` is typed `any`, `unknown`, `object` or `{}`: write its real type out, a static build needs one.",
-		Summary:         "A static build compiles every value to native code, so every value needs a known shape. A member typed `any`, `unknown`, `object` or `{}` has none. Other emit modes accept it as data; a static build stops.",
+		Summary:         "A static build compiles every value to native code, so every value needs a known shape. A member typed `any`, `unknown`, `object` or `{}` has none. Other emit modes accept it as data; a static build stops. To keep the type, downgrade this error (`@mion-downgrade-error static-data-untyped` above the call, or `downgradeErrors`): the build then reads the member untyped, which is slower, and a native build parses the whole JSON document holding it on its slow untyped path.",
 		Fix:             "interface User {name: string; meta: {source: string}}",
 		Example:         "import {createValidateFn} from '@mionjs/run-types';\ninterface User {name: string; meta: unknown}\nexport const isUser = createValidateFn<User>();",
 		NestedExample:   "import {createValidateFn} from '@mionjs/run-types';\ninterface User {name: string; profile: {meta: unknown}}\nexport const isUser = createValidateFn<User>();",

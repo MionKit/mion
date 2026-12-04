@@ -21,7 +21,7 @@ export interface WireCase {
   bad: string[];
   /** The `W_` text of each named type the case references, by type name. **/
   refs?: Record<string, string>;
-  /** The source wrote `any` / `unknown`, so `W_` may say `unknown`. **/
+  /** The source wrote an untyped member (`any`, `unknown`, `object`, `{}`): `W_` and `WP_` may say `unknown`. **/
   untyped?: boolean;
 }
 

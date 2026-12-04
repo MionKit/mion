@@ -20,7 +20,7 @@ type WireForm int
 const (
 	// WireExact is the type of what the encoder writes, `W_<id>`.
 	WireExact WireForm = iota
-	// WireParse is the safe `JSON.parse` target, `WP_<id>`: no `any` / `unknown`, envelopes merged per payload class.
+	// WireParse is the safe `JSON.parse` target, `WP_<id>`: `unknown` only for an untyped member, envelopes merged per payload class.
 	WireParse
 )
 
@@ -32,8 +32,6 @@ const (
 	NoWireNotData NoWireReason = iota + 1
 	// NoWireOverride: a registered jsonEncoder / jsonDecoder writes a user defined wire.
 	NoWireOverride
-	// NoWireUntyped: parse form only, a written `any`, `unknown`, `object` or `{}`.
-	NoWireUntyped
 	// NoWireOverlap: parse form only, two different object shapes, or a shape no merge can type, in one payload.
 	NoWireOverlap
 	// noWireReasonEnd follows the last reason, so a test can visit them all.
@@ -44,7 +42,6 @@ const (
 var noWireCodes = map[NoWireReason]string{
 	NoWireNotData:  diagnostics.CodeStaticDataNoWire,
 	NoWireOverride: diagnostics.CodeStaticOverrideUnsupported,
-	NoWireUntyped:  diagnostics.CodeStaticDataUntyped,
 	NoWireOverlap:  diagnostics.CodeStaticDataUnionOverlap,
 }
 
@@ -86,8 +83,8 @@ type wireArm struct {
 	items []wireArm
 	// alts stand for a reference to a multi arm union, which the merge expands.
 	alts []wireArm
-	// empty marks an object printed `{}`, untyped in parse form.
-	empty bool
+	// untyped marks a written `any`, `unknown`, `object` or `{}` in parse form: `unknown`, scriptc's slow untyped parse.
+	untyped bool
 	// envelope marks a static `{i, v}` envelope, whose items are its payload arms; two of them merge into one.
 	envelope bool
 	// pairKey and pairValue are a static Map entry's `{k, v}` arms; two entries merge into one.
@@ -224,7 +221,7 @@ func (printer *WirePrinter) child(ref *reflection.RunType, form WireForm, path s
 	if len(result.arms) == 1 {
 		reference.class = result.arms[0].class
 		reference.items = result.arms[0].items
-		reference.empty = result.arms[0].empty
+		reference.untyped = result.arms[0].untyped
 	} else {
 		reference.class = armOpaque
 		reference.alts = result.arms
@@ -267,9 +264,9 @@ func (printer *WirePrinter) wire(node *reflection.RunType, form WireForm, path s
 	case reflection.KindTemplateLiteral:
 		return wireTemplateLiteral(node, path)
 	case reflection.KindAny, reflection.KindUnknown:
-		return untypedWire("unknown", form, path)
+		return untypedWire("unknown", form)
 	case reflection.KindObject:
-		return untypedWire("object", form, path)
+		return untypedWire("object", form)
 	case reflection.KindClass:
 		return printer.wireClass(node, form, path)
 	case reflection.KindObjectLiteral:
@@ -305,12 +302,17 @@ func failWire(reason NoWireReason, path string) wireResult {
 	return wireResult{why: &NoWire{Reason: reason, Path: path}}
 }
 
-// untypedWire is a written `any`, `unknown` or `object`: data in the exact form, refused by the parse form.
-func untypedWire(text string, form WireForm, path string) wireResult {
+// untypedWire is a written `any`, `unknown` or `object`; the parse form reads it as `unknown`.
+func untypedWire(text string, form WireForm) wireResult {
 	if form == WireParse {
-		return failWire(NoWireUntyped, path)
+		return untypedParseWire()
 	}
 	return wireResult{arms: []wireArm{{text: text, class: armOpaque}}}
+}
+
+// untypedParseWire is an untyped member's parse target: it sends the document holding it down scriptc's slow parse.
+func untypedParseWire() wireResult {
+	return wireResult{arms: []wireArm{{text: "unknown", class: armOpaque, untyped: true}}}
 }
 
 // wireLiteral: a bigint literal travels as its digit string.
@@ -648,9 +650,9 @@ func objectWire(props []wireMember, hasIndex bool, indexArms []wireArm, form Wir
 	}
 	if len(parts) == 0 {
 		if form == WireParse {
-			return failWire(NoWireUntyped, path)
+			return untypedParseWire()
 		}
-		return wireResult{arms: []wireArm{{text: "{}", class: armObject, empty: true}}}
+		return wireResult{arms: []wireArm{{text: "{}", class: armObject}}}
 	}
 	return wireResult{arms: []wireArm{{text: "{" + strings.Join(parts, "; ") + "}", class: armObject, refs: collectRefs(all)}}}
 }
@@ -839,6 +841,12 @@ func (printer *WirePrinter) merge(arms []wireArm, path string) ([]wireArm, *NoWi
 		expanded = append(expanded, arm)
 	}
 	expanded = dedupeArms(expanded)
+	for _, arm := range expanded {
+		if arm.untyped {
+			// `unknown` holds every other arm
+			return []wireArm{arm}, nil
+		}
+	}
 	var out []wireArm
 	var arrays, merged []wireArm
 	arrayAt, objectAt := -1, -1
@@ -853,9 +861,6 @@ func (printer *WirePrinter) merge(arms []wireArm, path string) ([]wireArm, *NoWi
 			}
 			arrays = append(arrays, arm)
 		case armObject:
-			if arm.empty {
-				return nil, &NoWire{Reason: NoWireUntyped, Path: path}
-			}
 			if objectAt >= 0 {
 				// two envelopes, or two Map entries, fold into one; any other two objects overlap
 				if sameMergeKind(out[objectAt], arm) {

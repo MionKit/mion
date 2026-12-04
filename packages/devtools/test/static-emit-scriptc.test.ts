@@ -1,6 +1,7 @@
 // Opt in: runs only when MION_SCRIPTC_BIN names a scriptc binary. A static build of each case compiles fully static
 // under scriptc, its native run answers like the same tree under Node, a valid document takes scriptc's fast JSON parse
-// (checked with gdb when it is installed), and each wrong layout document stops it with a TypeError. The guards pin
+// (checked with gdb when it is installed; a downgraded untyped case the slow one), and each wrong layout document stops
+// it with a TypeError. The guards pin
 // the scriptc behaviors the static rules were measured against.
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import fs from 'node:fs';
@@ -32,6 +33,8 @@ interface ScriptcCase {
   docs: readonly string[];
   /** JSON documents that are not T's wire layout. **/
   wrongDocs: readonly string[];
+  /** T has untyped members: its files downgrade static-data-untyped, and scriptc parses its documents untyped. **/
+  untyped?: boolean;
 }
 
 const CASES: ScriptcCase[] = [
@@ -75,6 +78,17 @@ const CASES: ScriptcCase[] = [
     wrongDocs: ['[["1","2024-01-01T00:00:00.000Z"]]'],
   },
   {
+    name: 'untyped',
+    source: 'export interface T {name: string; born: Date; extra: any; meta?: unknown}',
+    docs: [
+      '{"name":"a","born":"2020-01-01T00:00:00.000Z","extra":1,"meta":{"tags":["x"],"at":{"zone":"eu"}}}',
+      '{"name":"b","born":"1970-01-01T00:00:00.005Z","extra":"e"}',
+    ],
+    // a wrong typed member reaches the restore's `as never`, which throws on either parse
+    wrongDocs: ['{"name":"a","born":5,"extra":1}'],
+    untyped: true,
+  },
+  {
     name: 'tree',
     source: 'export interface T {value: string; children: T[]; at?: Date}',
     docs: ['{"value":"a","children":[{"value":"b","children":[],"at":"2020-01-01T00:00:00.000Z"}]}'],
@@ -82,11 +96,14 @@ const CASES: ScriptcCase[] = [
   },
 ];
 
+/** The opt in for a case with untyped members, at the top of each of its files. **/
+const DOWNGRADE = '/* @mion-downgrade-error static-data-untyped */\n';
+
 const IMPORTS = `import {createJsonDecoderFn, createValidateFn, createJsonEncoderFn} from '@mionjs/run-types';`;
 
 /** Decodes each document, validates, encodes and prints one line per document. **/
 function validEntry(c: ScriptcCase): string {
-  return `${IMPORTS}
+  return `${c.untyped ? DOWNGRADE : ''}${IMPORTS}
 ${c.source}
 const decode = createJsonDecoderFn<T>();
 const isT = createValidateFn<T>();
@@ -100,7 +117,7 @@ for (const doc of ${JSON.stringify(c.docs)}) {
 
 /** Decodes one wrong document: a static build stops it with a TypeError before validate runs. **/
 function wrongEntry(c: ScriptcCase, doc: string): string {
-  return `${IMPORTS}
+  return `${c.untyped ? DOWNGRADE : ''}${IMPORTS}
 ${c.source}
 const decode = createJsonDecoderFn<T>();
 const isT = createValidateFn<T>();
@@ -335,10 +352,10 @@ run('emitMode static under scriptc', () => {
   });
 
   it('every entry passes the keyword ban of generated code', () => {
-    // slot.ts builds thrown errors, whose data is untyped by design
+    // slot.ts builds thrown errors, whose data is untyped by design; the untyped case opted in to untyped code
     const entries = fs
       .readdirSync(path.join(project, 'dist'))
-      .filter((file) => file !== 'slot.ts')
+      .filter((file) => file !== 'slot.ts' && !file.startsWith('untyped'))
       .map((file) => path.join(project, 'dist', file));
     expect(staticModuleViolations(entries)).toEqual([]);
   });
@@ -362,8 +379,9 @@ run('emitMode static under scriptc', () => {
       });
 
       // after the native run, which builds the binary gdb runs
-      it.runIf(HAS_GDB)('each valid document takes the fast parse', () => {
-        expect(parseRoutes(project, `dist/${c.name}.ts`)).toEqual(c.docs.map(() => 'FAST'));
+      // an untyped member sends the whole document down the untyped parse
+      it.runIf(HAS_GDB)(`each valid document takes the ${c.untyped ? 'slow' : 'fast'} parse`, () => {
+        expect(parseRoutes(project, `dist/${c.name}.ts`)).toEqual(c.docs.map(() => (c.untyped ? 'SLOW' : 'FAST')));
       });
 
       it('each wrong layout document stops with a TypeError', () => {

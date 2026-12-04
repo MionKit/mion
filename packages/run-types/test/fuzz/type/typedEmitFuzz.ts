@@ -18,6 +18,7 @@ import {runFuzzLoop} from '../core/runLoop.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
 import {
   anyShape,
+  writesUntyped,
   genType,
   isRecursive,
   DATA_GEN_OPTIONS,
@@ -93,7 +94,6 @@ function emptyWireCounts() {
     p4Tuples: 0,
     p5Tuples: 0,
     /** Marked rounds per reason, each checked by WT8. **/
-    untyped: 0,
     overlap: 0,
   };
 }
@@ -169,12 +169,17 @@ export function reprintViolation(first: Record<string, string>, second: Record<s
   return null;
 }
 
-/** WT7's rule: no `any` at all, no `unknown` in `WP_`, `unknown` in `W_` only where the source wrote it. **/
+/** WT7's rule: no `any` at all, `unknown` in `W_` and `WP_` only where the source wrote an untyped member. **/
 export function untypedViolation(module: Pick<WireModule, 'W' | 'WP'>, sourceUntyped: boolean): string | null {
-  const exact = typedKeywords(`type X = ${module.W};`);
-  if (exact.includes('any')) return `W_ says any: ${module.W}`;
-  if (exact.includes('unknown') && !sourceUntyped) return `W_ says unknown, the source wrote no any or unknown: ${module.W}`;
-  if (module.WP !== null && typedKeywords(`type X = ${module.WP};`).length) return `WP_ is not fully typed: ${module.WP}`;
+  for (const [name, text] of [
+    ['W_', module.W],
+    ['WP_', module.WP],
+  ] as const) {
+    if (text === null) continue;
+    const words = typedKeywords(`type X = ${text};`);
+    if (words.includes('any')) return `${name} says any: ${text}`;
+    if (words.includes('unknown') && !sourceUntyped) return `${name} says unknown, the source wrote no untyped member: ${text}`;
+  }
   return null;
 }
 
@@ -343,7 +348,7 @@ async function checkWire(
   counts: WireCounts
 ): Promise<void> {
   const wireTexts = Object.fromEntries(Object.entries(typedModules).filter(([name]) => name.startsWith(WIRE_DIR)));
-  const sourceUntyped = anyShape(generated, (shape) => shape.kind === 'any' || shape.kind === 'unknown');
+  const sourceUntyped = writesUntyped(generated);
   const wire: Record<string, WireModule> = {};
   for (const [name, text] of Object.entries(wireTexts)) {
     const id = name.slice(WIRE_DIR.length);

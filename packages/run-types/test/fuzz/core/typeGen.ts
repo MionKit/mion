@@ -508,6 +508,20 @@ export type StaticRefusal = keyof typeof STATIC_REFUSAL_CODES;
 /** Member kinds a data projection drops, so they never count as a named data key. **/
 const NOT_DATA_KINDS: ReadonlySet<string> = new Set(['function', 'promise', 'symbol', 'never']);
 
+/** The type holds a member the wire reads untyped: `any`, `unknown`, or an object with no data member (`{}`). **/
+export function writesUntyped(gen: GeneratedType): boolean {
+  const noData = (props: PropShape[], index?: TypeShape) =>
+    props.every((prop) => NOT_DATA_KINDS.has(prop.shape.kind)) && (!index || NOT_DATA_KINDS.has(index.kind));
+  const emptyDecl = gen.decls.some((decl) => (decl.kind === 'interface' || decl.kind === 'class') && noData(decl.props));
+  return (
+    emptyDecl ||
+    anyShape(
+      gen,
+      (shape) => shape.kind === 'any' || shape.kind === 'unknown' || (shape.kind === 'object' && noData(shape.props, shape.index))
+    )
+  );
+}
+
 /** Every reason a static build refuses a data type (the marked preset), walked from the root, in the order a mark
  *  picks them: a user class first, since a class beside another object is also an overlap. Empty when the static build
  *  holds the type. A union holding `any` / `unknown` is that word to TypeScript, so its other members never count. **/
@@ -677,8 +691,8 @@ export interface GeneratedType {
   noParseForm?: NoParseForm;
 }
 
-/** Why a type has no JSON parse form: a written `unknown`, or two object shapes in one union payload. **/
-export type NoParseForm = 'untyped' | 'overlap';
+/** Why a type has no JSON parse form: two object shapes in one union payload. **/
+export type NoParseForm = 'overlap';
 
 export interface GenOptions {
   maxDepth: number;
@@ -1579,7 +1593,8 @@ function genMixedUnion(ctx: Ctx, mixedCase?: number): TypeShape {
   const objectShapes = groups + (chosen.some((member) => member.group === 'merged') ? 1 : 0);
   const union: TypeShape = {kind: 'union', members: chosen.map((member) => member.shape)};
   if (!ctx.opts.markNoParseForm) return union;
-  if (chosen.some((member) => member.group === 'unknown')) return {...union, noParseForm: 'untyped'};
+  // `unknown` swallows the union, which the parse form reads as `unknown`
+  if (chosen.some((member) => member.group === 'unknown')) return union;
   return objectShapes > 1 ? {...union, noParseForm: 'overlap'} : union;
 }
 
