@@ -65,6 +65,8 @@ export const DECLARED = {
   'packages/devtools/test/helpers/typedEmit.ts': [...RUN_TYPES_PROGRAM, 'packages/run-types/dist'],
   // A temp project of static case files, symlinked to run-types, parsed and type checked with typescript (lockfile).
   'packages/devtools/test/helpers/staticEmit.ts': [...RUN_TYPES_PROGRAM, 'packages/run-types/dist'],
+  // Reads the suite files it imports as text; builds them in a temp project symlinked to run-types, like staticEmit.
+  'packages/run-types/test/suites/static/staticSuite.ts': [...RUN_TYPES_PROGRAM, 'packages/run-types/dist'],
 };
 
 const sha = (...parts) => {
