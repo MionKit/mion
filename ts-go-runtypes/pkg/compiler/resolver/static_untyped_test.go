@@ -119,3 +119,33 @@ func TestStaticEmit_UntypedEdges(t *testing.T) {
 		}
 	}
 }
+
+// TestStaticEmit_UntypedBrand: a brand's members print in the type module, so an `any` in one is static-data-untyped
+// like an `any` in the data. Both call shapes.
+func TestStaticEmit_UntypedBrand(t *testing.T) {
+	source := "import {createJsonDecoderFn} from '@mionjs/run-types';\n" +
+		"type Loose = string & {meta: any};\ntype Tagged = string & {__brand: 'id'};\n" +
+		"const loose = '' as Loose;\nconst tagged = '' as Tagged;\n" +
+		"export const decL = createJsonDecoderFn<Loose>();\nexport const decLv = createJsonDecoderFn(loose);\n" +
+		"export const decT = createJsonDecoderFn<Tagged>();\nexport const decTv = createJsonDecoderFn(tagged);\n"
+	session := setupStatic(t, map[string]string{"types.ts": source}, t.TempDir())
+	gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate})
+	if gen.Error != "" {
+		t.Fatalf("generate: %s", gen.Error)
+	}
+	found := 0
+	for _, diag := range gen.Diagnostics {
+		if diag.Code != diagnostics.CodeStaticDataUntyped || diag.Args[0] != "<brand>" {
+			t.Errorf("want only static-data-untyped at <brand>, got %s %v", diag.Code, diag.Args)
+			continue
+		}
+		found++
+	}
+	// Loose's two calls; Tagged's brand holds no untyped member
+	if found != 2 {
+		t.Errorf("want static-data-untyped at <brand> on both of Loose's calls, got %d", found)
+	}
+	code := staticTransform(t, session, "types.ts")
+	assertSameBinding(t, code, "decL", "decLv")
+	assertSameBinding(t, code, "decT", "decTv")
+}

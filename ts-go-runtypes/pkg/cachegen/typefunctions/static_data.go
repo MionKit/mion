@@ -63,6 +63,13 @@ func (walk *staticDataWalk) visit(ref *reflection.RunType, path string) {
 	if nonDataOf(node, walk.ctx) != reflection.Data {
 		return
 	}
+	for _, meta := range node.TypeMeta {
+		// The type module prints a brand's members, so an `any` there is as untyped as one in the data.
+		if reachesNode(meta, walk.ctx.ResolveRef, isWrittenUntyped) {
+			walk.report(diagnostics.CodeStaticDataUntyped, staticDataPath(path+"<brand>"))
+			break
+		}
+	}
 	switch node.Kind {
 	case reflection.KindAny, reflection.KindUnknown, reflection.KindObject:
 		walk.report(diagnostics.CodeStaticDataUntyped, staticDataPath(path))
@@ -208,6 +215,11 @@ func reachesNode(ref *reflection.RunType, resolve func(*reflection.RunType) *ref
 		return found
 	}
 	return reach(ref)
+}
+
+// isWrittenUntyped is a written `any` or `unknown`.
+func isWrittenUntyped(node *reflection.RunType) bool {
+	return node.Kind == reflection.KindAny || node.Kind == reflection.KindUnknown
 }
 
 // isBranded is a primitive carrying a brand, `string & {__brand: 'x'}`: its type module prints the brand's members.
