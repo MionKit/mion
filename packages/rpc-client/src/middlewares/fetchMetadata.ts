@@ -5,7 +5,7 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-import {isRpcError, RpcError} from '@mionjs/core';
+import {FETCH_METADATA_MODE_ABSENT, isRpcError, RpcError} from '@mionjs/core';
 import type {SerializableMethodsData} from '@mionjs/core';
 import type {FetchMetadataHandler as Handler} from '@mionjs/core/middlewares';
 import type {ClientCallContext, ClientMiddlewareOf, RequestErrors, SubRequest} from '../types.ts';
@@ -47,8 +47,8 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
 
   const addRowsRequest = (ids: string[]) => {
     // with its row known the serializer writes the absent `mode`; without it the params go out as written, so they
-    // carry the wire form the router requires: full length, `0` being the absent marker of `mode`
-    const params = hasMethod(id) ? [ids] : [ids, 0];
+    // carry the wire form the router requires: full length, `mode` as its absent marker
+    const params = hasMethod(id) ? [ids] : [ids, FETCH_METADATA_MODE_ABSENT];
     context.subRequestList[id] = {pointer: id.split('/'), id, isResolved: false, params} as SubRequest<any>;
   };
 

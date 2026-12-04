@@ -9,7 +9,7 @@
 // with its call site and evaluates no code string; only a route the build never saw reaches the server.
 
 import {describe, it, expect, beforeEach, afterEach, inject, vi} from 'vitest';
-import {HeadersSubset, routesCache} from '@mionjs/core';
+import {FETCH_METADATA_MODE_ABSENT, HeadersSubset, routesCache} from '@mionjs/core';
 import type {TestServerApi} from '@mionjs/test-server';
 import {initClient} from '../../src/client.ts';
 import {useFetchMetadata} from '../../src/middlewares/fetchMetadata.ts';
@@ -314,6 +314,14 @@ describe('a client built with client routes bundled', () => {
       const stored = (await store.readAll(baseURL)).map((record) => record.id);
       expect(stored).toContain('flow/getOrgLabel');
       expect(stored).not.toContain('utils/sumTwo');
+    });
+
+    it("sends the metadata request's absent `mode` as the marker its compiled row holds", async () => {
+      const {routes, middlewares} = initClient<TestServerApi>({baseURL});
+      useAuth(middlewares);
+      useFetchMetadata(middlewares.mionFetchMetadata);
+      await routes.utils.sumTwo(1).call();
+      expect(useMethodFns('mionFetchMetadata').paramsAbsent?.[1]).toBe(FETCH_METADATA_MODE_ABSENT);
     });
 
     it("keeps a bundled middleware out of the store when it rides a fetched route's chain", async () => {

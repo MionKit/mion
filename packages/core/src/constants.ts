@@ -10,6 +10,7 @@ import type {CoreRouterOptions} from './types/general.types.ts';
 // Re-exported because every consumer reaches it through @mionjs/core, never through the generated path.
 export {JIT_FUNCTION_IDS} from './go-generated/jitFunctionIds.generated.ts';
 export {BATCH_KEY_ROUTE_SEPARATOR, BATCH_KEY_MAPPED_ARG_MARK} from './go-generated/batchKey.generated.ts';
+export {FETCH_METADATA_MODE_ABSENT} from './go-generated/fetchMetadata.generated.ts';
 
 export const DEFAULT_CORE_OPTIONS: CoreRouterOptions = {
   autoGenerateErrorId: false,
