@@ -92,9 +92,10 @@ Plan:
   client parses `@thrownErrors` without one. `staticDropsMember` is gone; an `undefined` errorData stays absent.
 - A refused parse target now names its path in `static-data-untyped` / `static-data-union-overlap` (it had none).
 - Types (`@mionjs/core`): `MionThrownError` (mion's server, platform and client errors, typed data),
-  `UserThrownError`, `ThrownError`, `MionThrownErrorOf<T>`, `isMionThrownError(e, type)`. The server's
+  `UserThrownError`, `ThrownError`, `ThrownErrors`, `MionThrownErrorOf<T>`, `isMionThrownError(e, type)`. The server's
   `request.thrownErrors`, `ResponseBody['@thrownErrors']` and the client's `response['@thrownErrors']` use
-  `ThrownError`. A `switch` on `type` keeps the catch-all member (measured), so the guard narrows.
+  `ThrownError`; the client's list is the interface `ThrownErrors`, so `initClient` stays in its type budget. A
+  `switch` on `type` keeps the catch-all member (measured), so the guard narrows.
 - scriptc 0.4.17, measured in the opt-in test: the slot encoder compiles fully static and the native output parses
   to the Node output. The bytes can differ in key order: a member typed `unknown` set after the literal is written
   before typed members set after it.

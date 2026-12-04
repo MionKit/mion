@@ -12,7 +12,7 @@ import type {InjectApiMetadata} from '@mionjs/run-types';
 import type {TypedEvent} from './lib/typedEvent.ts';
 import type {MIDDLEWARE_HOOKS} from './constants.ts';
 import type {StorageEngine} from './lib/storage.ts';
-import type {AnyRpcError, ThrownError} from '@mionjs/core';
+import type {AnyRpcError, ThrownErrors} from '@mionjs/core';
 
 /** Result type for call(): [routeResult, routeError (declared | ValidationError), response] **/
 export type Result<RouteSuccess, RouteError, RA = RemoteApi> = [
@@ -259,7 +259,7 @@ export type ClientMiddlewares<RA, Prefix extends string = ''> = Prettify<{
 export type ClientResponse<RA> = (string extends keyof RA
   ? // the API erased (`RemoteApi`): every concrete response is assignable to it
     {[key: string]: unknown}
-  : ClientMiddlewareResponses<RA>) & {'@thrownErrors'?: ThrownError[]};
+  : ClientMiddlewareResponses<RA>) & {'@thrownErrors'?: ThrownErrors};
 
 /** Built like `ClientMiddlewares`, every key optional: only what the response carried is there */
 type ClientMiddlewareResponses<RA> = {
