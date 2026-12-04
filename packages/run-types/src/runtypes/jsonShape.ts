@@ -86,7 +86,7 @@ type JSONShapeOptionalSlot<V, Depth extends number> =
   | JSONShape<Exclude<V, undefined>, _JSONShapeDepth[Depth]>
   | JSONShapeMarker<Exclude<V, undefined> extends infer M ? (M extends unknown ? JSONShapeNode<M, Depth> : never) : never>;
 
-/** A tuple travels full length: an optional slot holds its value or marker (no `?`), a rest, always last, is one array slot. Slot names are not kept. **/
+/** Full length: an optional slot is its value or marker (no `?`), the rest one array slot; labels are dropped. **/
 type JSONShapeTuple<T extends readonly unknown[], Depth extends number, Head extends unknown[] = []> = T extends readonly []
   ? Head
   : T extends readonly [infer H, ...infer R]

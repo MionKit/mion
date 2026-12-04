@@ -95,8 +95,8 @@ export interface RunType<T = unknown> extends SchemaChecks {
    *  and Set carries a maximum); absent on nested nodes and on any type with an unbounded part. The mion router
    *  derives per-route request and response limits from it. */
   jsonMaxBytes?: number;
-  /** On an optional tuple member only: the value a missing slot is written as in JSON, the first of `0`, `null`,
-   *  `false` the slot can never hold. Computed at build time by the same Go helper the JSON encoders use. */
+  /** Optional tuple member only: JSON for a missing slot, the first of `0`, `null`, `false` the slot never holds.
+   *  Built by the same Go helper the JSON encoders use. */
   absent?: 0 | null | false;
   flags?: unknown;
   description?: unknown;

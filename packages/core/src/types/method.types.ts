@@ -27,7 +27,7 @@ export interface MethodMetadata {
   paramNames?: string[];
   /** the last param is a rest param: it takes any number of values from its position on */
   paramsRest?: boolean;
-  /** A tuple params type only: the JSON params array's fixed length, the rest params counting as one slot */
+  /** Tuple params only: the JSON params array's fixed length, the rest params counting as one slot */
   paramsWireLength?: number;
   /** Per optional param slot, the value a missing one is written as in JSON */
   paramsAbsent?: ParamsAbsentMarkers;
@@ -113,5 +113,5 @@ export type MethodWithOptsAndJitFns = MethodWithOptions & MethodWithJitFns;
 /** The value a missing optional tuple slot is written as in JSON: the first of `0`, `null`, `false` it can never hold. */
 export type AbsentMarker = 0 | null | false;
 
-/** An absent marker per optional param slot, keyed by slot index: an object, since an array's holes would turn into `null` in JSON. */
+/** Keyed by slot index: an object, since an array's holes would turn into `null` in JSON. */
 export type ParamsAbsentMarkers = {[slot: number]: AbsentMarker};

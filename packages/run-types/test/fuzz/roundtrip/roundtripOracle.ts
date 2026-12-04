@@ -72,8 +72,7 @@ export function checkRoundtrip(compiled: CompiledCodecs, value: unknown, seed: n
   if (inputValid.threw) record(out, 'RT-THROW', 'all', ctx, `validate threw on the generated value: ${inputValid.threw}`, value);
   else if (!inputValid.ok) record(out, 'RT-VALIDATE', 'all', ctx, 'validate rejected the generated value', value);
 
-  // No lane can tell a present `null` from absent where an optional tuple item has no free marker, nor can compact
-  // for an optional prop.
+  // No lane tells a present `null` from absent on an optional tuple item with no free marker; compact, on a prop too.
   if (tupleNullRisk(compiled.gen)) return;
   const compactExcluded = compactNullRisk(compiled.gen);
   const lanes = ALL_LANES.filter((id) => compiled.codecs[id] && !(id === 'compact' && compactExcluded));
