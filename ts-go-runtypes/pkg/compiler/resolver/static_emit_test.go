@@ -734,6 +734,30 @@ func TestStaticEmit_HelperObjectKeyIsNoParameter(t *testing.T) {
 	}
 }
 
+// An object with a string and a number index signature has a static JSON form: one sweep, a duplicate value type
+// left out, never an internal error.
+func TestStaticEmit_SplitIndexSignatures(t *testing.T) {
+	for _, typeText := range []string{
+		"Record<string | number, Date>",
+		"{[k: string | number | symbol]: bigint}",
+		"{[k: string]: string | number; [k: number]: number}",
+	} {
+		source := "import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';\nexport type T = " + typeText +
+			";\nexport const encode = createJsonEncoderFn<T>();\nexport const decode = createJsonDecoderFn<T>();\n"
+		diags, files := staticBuild(t, map[string]string{"split.ts": source})
+		for _, diag := range diags {
+			if diag.Code == diagnostics.CodeUnsupportedLeafNoCode || diagnostics.Definitions[diag.Code].Family == diagnostics.FamilyStatic {
+				t.Errorf("%s: got %s %v", typeText, diag.Code, diag.Args)
+			}
+		}
+		for _, path := range sortedPaths(files) {
+			if strings.Count(files[path], "for (const k") > 1 {
+				t.Errorf("%s: %s sweeps the keys twice:\n%s", typeText, path, files[path])
+			}
+		}
+	}
+}
+
 // TestStaticEmit_ParseRefusalNamesItsPath: a decoder whose parse target has no typed form names where the rule fired.
 func TestStaticEmit_ParseRefusalNamesItsPath(t *testing.T) {
 	source := "import {createJsonDecoderFn} from '@mionjs/run-types';\n" +

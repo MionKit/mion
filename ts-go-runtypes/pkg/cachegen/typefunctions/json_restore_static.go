@@ -190,20 +190,11 @@ func emitStaticObjectRestore(rt *reflection.RunType, ctx *EmitContext, a string)
 	var body strings.Builder
 	body.WriteString("if (" + guard + ") {const " + rVar + ": " + ctx.StaticTypeText(rt) + " = {" + strings.Join(required, ", ") + "};")
 	body.WriteString(strings.Join(optional, ""))
-	signatures := liveIndexSignatures(rt, ctx)
-	if len(signatures) > 1 {
+	sweep, ok := staticIndexSweep(rt, ctx, a, rVar, unsafeKeyThrow, false)
+	if !ok {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	if len(signatures) == 1 {
-		keyVar := ctx.NextLocalVar("k")
-		ctx.SetLocalType(keyVar, "string")
-		value, ok := staticChild(signatures[0].Child, a+"["+keyVar+"]!", ctx)
-		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
-		}
-		body.WriteString("for (const " + keyVar + " in " + a + ") {" + unsafeKeyThrow(keyVar) +
-			declaredNameSkipCode(collectSiblingNamedKeys(rt, ctx), keyVar) + rVar + "[" + keyVar + "] = " + value + ";}")
-	}
+	body.WriteString(sweep)
 	body.WriteString("return " + rVar + ";} return " + a + " as never")
 	return RTCode{Code: body.String(), Type: CodeRB}
 }

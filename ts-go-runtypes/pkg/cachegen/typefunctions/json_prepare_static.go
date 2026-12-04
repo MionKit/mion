@@ -136,22 +136,62 @@ func emitStaticObjectPrepare(rt *reflection.RunType, ctx *EmitContext, a string)
 	for _, line := range optional {
 		body.WriteString(strings.ReplaceAll(line, "%R", rVar))
 	}
-	signatures := liveIndexSignatures(rt, ctx)
-	if len(signatures) > 1 {
+	sweep, ok := staticIndexSweep(rt, ctx, a, rVar, unsafeKeySkip, true)
+	if !ok {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	if len(signatures) == 1 && !holdsOnlyUndefined(signatures[0].Child, ctx) {
-		keyVar := ctx.NextLocalVar("k")
-		ctx.SetLocalType(keyVar, "string")
-		value, ok := staticChild(signatures[0].Child, a+"["+keyVar+"]!", ctx)
-		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
-		}
-		body.WriteString("for (const " + keyVar + " in " + a + ") {" + unsafeKeySkip(keyVar) +
-			declaredNameSkipCode(collectSiblingNamedKeys(rt, ctx), keyVar) + rVar + "[" + keyVar + "] = " + value + ";}")
-	}
+	body.WriteString(sweep)
 	body.WriteString("return " + rVar + ";} return " + a + " as never")
 	return RTCode{Code: body.String(), Type: CodeRB}
+}
+
+// staticIndexSweep is the `for in` over an object's index signatures, writing each key once into rVar. A signature
+// repeating an earlier one's value type is left out (`Record<string | number, T>` splits in two); a key pattern
+// claims its keys first, the last plain signature takes the rest, as in the other builds. skipUndefined leaves a key
+// holding only `undefined` out, as JSON does. False when a value has no static form.
+func staticIndexSweep(rt *reflection.RunType, ctx *EmitContext, a, rVar string, keyGuard func(string) string, skipUndefined bool) (string, bool) {
+	var signatures []*reflection.RunType
+	seen := map[string]bool{}
+	for _, signature := range liveIndexSignatures(rt, ctx) {
+		if valueID := indexSigValueID(signature, ctx); valueID != "" {
+			if seen[valueID] {
+				continue
+			}
+			seen[valueID] = true
+		}
+		signatures = append(signatures, signature)
+	}
+	if len(signatures) == 0 {
+		return "", true
+	}
+	keyVar := ctx.NextLocalVar("k")
+	ctx.SetLocalType(keyVar, "string")
+	var arms strings.Builder
+	plain := ""
+	for _, signature := range signatures {
+		write := "continue;"
+		if !skipUndefined || !holdsOnlyUndefined(signature.Child, ctx) {
+			value, ok := staticChild(signature.Child, a+"["+keyVar+"]!", ctx)
+			if !ok {
+				return "", false
+			}
+			write = rVar + "[" + keyVar + "] = " + value + ";"
+		}
+		keyRegexVar := ""
+		if len(signatures) > 1 {
+			keyRegexVar = indexSignatureKeyRegexVar(signature, ctx)
+		}
+		if keyRegexVar == "" {
+			plain = write
+			continue
+		}
+		arms.WriteString("if (" + keyRegexVar + ".test(" + keyVar + ")) {" + strings.TrimSuffix(write, "continue;") + "continue;}")
+	}
+	if len(signatures) == 1 && plain == "continue;" {
+		return "", true
+	}
+	return "for (const " + keyVar + " in " + a + ") {" + keyGuard(keyVar) +
+		declaredNameSkipCode(collectSiblingNamedKeys(rt, ctx), keyVar) + arms.String() + plain + "}", true
 }
 
 // holdsOnlyUndefined is a member or index signature value JSON leaves out with its key.
