@@ -57,8 +57,6 @@ func (o *orderedItems) set(key, value string) {
 
 func (o *orderedItems) has(key string) bool { _, ok := o.values[key]; return ok }
 
-func (o *orderedItems) get(key string) (string, bool) { v, ok := o.values[key]; return v, ok }
-
 func (o *orderedItems) ordered() []string {
 	out := make([]string, len(o.keys))
 	for i, key := range o.keys {

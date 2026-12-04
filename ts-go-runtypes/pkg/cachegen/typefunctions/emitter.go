@@ -281,10 +281,6 @@ func (ctx *EmitContext) HasContextItem(key string) bool {
 	return ctx.walker.ContextItems.has(key)
 }
 
-func (ctx *EmitContext) GetContextItem(key string) (string, bool) {
-	return ctx.walker.ContextItems.get(key)
-}
-
 // registerRTLookup ensures the closure-prologue `const <childID> = utl.getRT('<childID>')` exists, so the
 // inner factory resolves the child RT via the rtUtils singleton. Idempotent via the ordered context set.
 func (ctx *EmitContext) registerRTLookup(childID string) {
