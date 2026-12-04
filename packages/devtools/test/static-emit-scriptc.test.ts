@@ -174,7 +174,9 @@ const slot: Record<string, AnyRpcError> = {
   'users/find': new RpcError<string, unknown>({type: 'lookup-failed', publicMessage: 'Failed', id: 'e1', errorData: 'db timeout'}),
   'mion@platformError': new RpcError<string, unknown>({type: 'route-not-found', publicMessage: 'Route not found', statusCode: 404}),
 };
+const encodeFromValue = createJsonEncoderFn(slot);
 console.log(encode(slot));
+console.log(encodeFromValue(slot));
 `;
 
 /** Which JSON parse each `JSON.parse` of a native run took: FAST is scriptc's typed parse, SLOW its untyped fallback. **/
@@ -317,8 +319,10 @@ run('emitMode static under scriptc', () => {
       expect(native.status, native.stderr).toBe(0);
       // same values, not same bytes: scriptc 0.4.17 writes a member typed `unknown` set after the literal before the
       // typed ones set after it, so errorData can come before id and statusCode
-      expect(JSON.parse(native.stdout)).toEqual(JSON.parse(node.stdout));
-      expect(JSON.parse(native.stdout)).toEqual({
+      const [fromType, fromValue] = native.stdout.trim().split('\n');
+      expect(fromValue).toBe(fromType);
+      expect(JSON.parse(fromType)).toEqual(JSON.parse(node.stdout.split('\n')[0]));
+      expect(JSON.parse(fromType)).toEqual({
         'orders/save': {
           'mion@isΣrrθr': true,
           type: 'order-locked',

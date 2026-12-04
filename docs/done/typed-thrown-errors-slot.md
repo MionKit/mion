@@ -91,7 +91,9 @@ Plan:
   `static-data-untyped`. The slot has an encoder, never a static decoder: a parse target is never untyped, and the
   client parses `@thrownErrors` without one. `staticDropsMember` is gone; an `undefined` errorData stays absent.
 - A refused parse target now names its path in `static-data-untyped` / `static-data-union-overlap` (it had none).
-- Types (`@mionjs/core`): `MionThrownError` (mion's server, platform and client errors, typed data),
+- A static validator of an error with no data now checks `errorData` is absent, as other builds do.
+- Types (`@mionjs/core`, `src/types/thrownErrors.types.ts`; the guard in `errors.ts`): `MionThrownError` (mion's
+  server, platform and client errors, typed data; `deserialization-error` keeps the decoder's data as `unknown`),
   `UserThrownError`, `ThrownError`, `ThrownErrors`, `MionThrownErrorOf<T>`, `isMionThrownError(e, type)`. The server's
   `request.thrownErrors`, `ResponseBody['@thrownErrors']` and the client's `response['@thrownErrors']` use
   `ThrownError`; the client's list is the interface `ThrownErrors`, so `initClient` stays in its type budget. A

@@ -214,7 +214,7 @@ describe('@thrownErrors', () => {
       switch (error.type) {
         case 'serialization-error':
           // the switch narrows `type` but keeps the catch-all member: its data stays untyped
-          expectTypeOf(error).toExtend<UserThrownError>();
+          expectTypeOf(error.errorData).toEqualTypeOf<unknown>();
           break;
         default:
           expectTypeOf(error).toExtend<UserThrownError>();

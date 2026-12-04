@@ -46,20 +46,7 @@ func staticBuild(t *testing.T, sources map[string]string) ([]diagnostics.Diagnos
 	if gen.Error != "" {
 		t.Fatalf("generate: %s", gen.Error)
 	}
-	files := map[string]string{}
-	err := filepath.WalkDir(genDir, func(path string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".ts") {
-			return err
-		}
-		raw, err := os.ReadFile(path)
-		rel, _ := filepath.Rel(genDir, path)
-		files[filepath.ToSlash(rel)] = string(raw)
-		return err
-	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
-	}
-	return gen.Diagnostics, files
+	return gen.Diagnostics, readGenFiles(t, genDir)
 }
 
 // staticCorpusSources writes one file per corpus row; each calls every factory on its type.
@@ -721,5 +708,22 @@ func TestStaticEmit_HelperKeepsCallbackItemLocal(t *testing.T) {
 	}
 	if !seen {
 		t.Fatalf("no remove-unknown-keys helper:\n%v", files)
+	}
+}
+
+// TestStaticEmit_ParseRefusalNamesItsPath: a decoder whose parse target has no typed form names where the rule fired.
+func TestStaticEmit_ParseRefusalNamesItsPath(t *testing.T) {
+	source := "import {createJsonDecoderFn} from '@mionjs/run-types';\n" +
+		"declare const sample: [{a: string}, ...{b: string}[]];\n" +
+		"export const dec = createJsonDecoderFn<[{a: string}, ...{b: string}[]]>();\nexport const decV = createJsonDecoderFn(sample);\n"
+	diags, _ := staticBuild(t, map[string]string{"parse.ts": source})
+	overlaps := 0
+	for _, diag := range diags {
+		if diag.Code == "static-data-union-overlap" && len(diag.Args) == 1 && strings.HasPrefix(diag.Args[0], "(root): WP_") {
+			overlaps++
+		}
+	}
+	if overlaps != 2 {
+		t.Errorf("want static-data-union-overlap naming its path at both calls, got %+v", diags)
 	}
 }

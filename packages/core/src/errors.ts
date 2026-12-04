@@ -10,6 +10,7 @@ import {DEFAULT_CORE_OPTIONS} from './constants.ts';
 import {randomUUID_V7} from './utils.ts';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import type {DataOnly} from '@mionjs/run-types';
+import type {MionThrownError, MionThrownErrorOf, ThrownError} from './types/thrownErrors.types.ts';
 
 // ############# Validation Error Types #############
 
@@ -171,6 +172,14 @@ export function markFatal<Err extends AnyRpcError>(error: Err): Err {
 export function isRpcError(error: any): error is AnyRpcError {
   if (!error) return false;
   return error['mion@isΣrrθr'] === true;
+}
+
+/** Narrows a thrown error to mion's own error of that type, typed data included. */
+export function isMionThrownError<ErrType extends MionThrownError['type']>(
+  error: ThrownError,
+  type: ErrType
+): error is MionThrownErrorOf<ErrType> {
+  return error.type === type;
 }
 
 /** Returns true if the error carries the halting brand: a `FatalError`, or any error the router
