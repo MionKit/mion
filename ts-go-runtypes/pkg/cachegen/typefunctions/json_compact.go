@@ -13,7 +13,7 @@ import (
 // through THIS emitter via ctx.CompileChild, so a nested object inside an array, tuple or union member goes positional
 // too. Pairs with CompactFromJsonEmitter, which rebuilds the keyed object from positions.
 // Wire shape of `{a, b?: string, c}` in canonical order: `[v.a, (v.b === undefined ? 0 : v.b), v.c]`; the decoder
-// maps a missing slot's placeholder (firstFreePlaceholder) back to absent.
+// maps a missing slot's placeholder (firstFreeAbsentMarker) back to absent.
 type CompactForJsonEmitter struct{}
 
 func (CompactForJsonEmitter) Args() []ArgSpec {
@@ -151,7 +151,7 @@ type compactDeclaredSlot struct {
 	optional      bool
 	nonEnumerable bool                // guarded: placeholder driven by own-enumerability
 	childRef      *reflection.RunType // the property's value-type ref (.Child)
-	placeholder   string              // the absent marker, see firstFreePlaceholder
+	placeholder   string              // the absent marker, see firstFreeAbsentMarker
 }
 
 // objectHasIndexSignature reports whether the object carries any index signature, in which case it stays KEYED: a record
@@ -201,7 +201,7 @@ func collectCompactDeclaredSlots(rt *reflection.RunType, ctx *EmitContext) []com
 		if strippedPropertyDrop(propResolved, resolved.Name, ctx) {
 			continue
 		}
-		placeholder, _ := firstFreePlaceholder(compactWireClasses(resolved.Child, ctx, make(map[string]struct{})))
+		placeholder, _ := firstFreeAbsentMarker(encodedWireClasses(resolved.Child, ctx, make(map[string]struct{})))
 		slots = append(slots, compactDeclaredSlot{
 			name:          resolved.Name,
 			isSafeName:    resolved.IsSafeName,

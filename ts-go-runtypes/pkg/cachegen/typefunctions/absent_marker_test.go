@@ -6,9 +6,9 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// wireClassesOfRoot runs compactWireClasses over the last node of a fixture, the rest serving as its ref table.
+// wireClassesOfRoot runs encodedWireClasses over the last node of a fixture, the rest serving as its ref table.
 func wireClassesOfRoot(t *testing.T, nodes []*reflection.RunType) wireClasses {
-	return compactWireClasses(nodes[len(nodes)-1], layoutCtx(t, nodes), make(map[string]struct{}))
+	return encodedWireClasses(nodes[len(nodes)-1], layoutCtx(t, nodes), make(map[string]struct{}))
 }
 
 // wireNode builds a one-node fixture of kind, its Child (if any) pointing at a number.
@@ -24,7 +24,7 @@ type wireClassRow struct {
 	want  wireClasses
 }
 
-// wireClassByKind is compactWireClasses' expected answer per kind.
+// wireClassByKind is encodedWireClasses' expected answer per kind.
 var wireClassByKind = map[reflection.ReflectionKind]wireClassRow{
 	reflection.KindNever:             {wireNode(reflection.KindNever), 0},
 	reflection.KindAny:               {wireNode(reflection.KindAny), wireAll},
@@ -106,7 +106,7 @@ func TestCompactWireClasses_EveryKindHasARow(t *testing.T) {
 			continue
 		}
 		if got := wireClassesOfRoot(t, row.build()); got != row.want {
-			t.Errorf("kind %d: compactWireClasses = %03b, want %03b", kind, got, row.want)
+			t.Errorf("kind %d: encodedWireClasses = %03b, want %03b", kind, got, row.want)
 		}
 	}
 }
@@ -147,7 +147,7 @@ func TestCompactWireClasses_Rows(t *testing.T) {
 	}
 	for name, row := range rows {
 		if got := wireClassesOfRoot(t, row.build()); got != row.want {
-			t.Errorf("%s: compactWireClasses = %03b, want %03b", name, got, row.want)
+			t.Errorf("%s: encodedWireClasses = %03b, want %03b", name, got, row.want)
 		}
 	}
 }
@@ -166,9 +166,9 @@ func TestFirstFreePlaceholder(t *testing.T) {
 		{wireAll, "null", false},
 	}
 	for _, row := range rows {
-		got, ok := firstFreePlaceholder(row.classes)
+		got, ok := firstFreeAbsentMarker(row.classes)
 		if got != row.want || ok != row.ok {
-			t.Errorf("firstFreePlaceholder(%03b) = %q, %v; want %q, %v", row.classes, got, ok, row.want, row.ok)
+			t.Errorf("firstFreeAbsentMarker(%03b) = %q, %v; want %q, %v", row.classes, got, ok, row.want, row.ok)
 		}
 	}
 }
@@ -197,9 +197,9 @@ func TestMergedSlotPlaceholder(t *testing.T) {
 		"required unknown keeps keyed form": {FlatMergedProp{Candidates: []FlatPropCandidate{cand("unk", true)}}, "", false},
 	}
 	for name, row := range rows {
-		got, ok := mergedSlotPlaceholder(row.mp, ctx)
+		got, ok := mergedSlotAbsentMarker(row.mp, ctx)
 		if got != row.want || ok != row.ok {
-			t.Errorf("%s: mergedSlotPlaceholder = %q, %v; want %q, %v", name, got, ok, row.want, row.ok)
+			t.Errorf("%s: mergedSlotAbsentMarker = %q, %v; want %q, %v", name, got, ok, row.want, row.ok)
 		}
 	}
 }

@@ -17,9 +17,9 @@ const (
 	wireAll = wireNumber | wireNull | wireBoolean
 )
 
-// compactWireClasses reports which of number / null / boolean rt's compact encode can be; a revisit adds nothing.
+// encodedWireClasses reports which of number / null / boolean rt's compact encode can be; a revisit adds nothing.
 // Unsure answers all three: a wrong "none" lets a real value read as absent, a wrong "all" only costs a byte.
-func compactWireClasses(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) wireClasses {
+func encodedWireClasses(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) wireClasses {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		return 0
@@ -59,7 +59,7 @@ func compactWireClasses(rt *reflection.RunType, ctx *EmitContext, visited map[st
 	case reflection.KindUnion:
 		return wireClassesOfUnion(rt, ctx, visited)
 	case reflection.KindProperty, reflection.KindPropertySignature, reflection.KindTupleMember, reflection.KindRest:
-		return compactWireClasses(rt.Child, ctx, visited)
+		return encodedWireClasses(rt.Child, ctx, visited)
 	}
 	return wireAll
 }
@@ -115,14 +115,14 @@ func wireClassesOfClass(rt *reflection.RunType) wireClasses {
 func wireClassesOfUnion(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) wireClasses {
 	var classes wireClasses
 	anyUnionMember(rt, ctx, func(member *reflection.RunType, ctx *EmitContext) bool {
-		classes |= compactWireClasses(member, ctx, visited)
+		classes |= encodedWireClasses(member, ctx, visited)
 		return false
 	})
 	return classes
 }
 
-// firstFreePlaceholder with none free answers `null`, ok=false: a present `null` then reads as absent, by design.
-func firstFreePlaceholder(classes wireClasses) (string, bool) {
+// firstFreeAbsentMarker with none free answers `null`, ok=false: a present `null` then reads as absent, by design.
+func firstFreeAbsentMarker(classes wireClasses) (string, bool) {
 	switch {
 	case classes&wireNumber == 0:
 		return "0", true
@@ -134,9 +134,9 @@ func firstFreePlaceholder(classes wireClasses) (string, bool) {
 	return "null", false
 }
 
-// mergedSlotPlaceholder answers `0` for a sub-wrapped slot, always a `[subIdx, value]` array.
+// mergedSlotAbsentMarker answers `0` for a sub-wrapped slot, always a `[subIdx, value]` array.
 // ok=false sends the union keyed: with no free value, a REQUIRED member's `null` would read absent and fail validation.
-func mergedSlotPlaceholder(mp FlatMergedProp, ctx *EmitContext) (string, bool) {
+func mergedSlotAbsentMarker(mp FlatMergedProp, ctx *EmitContext) (string, bool) {
 	if mp.Required {
 		return "", true
 	}
@@ -145,14 +145,14 @@ func mergedSlotPlaceholder(mp FlatMergedProp, ctx *EmitContext) (string, bool) {
 	}
 	var classes wireClasses
 	for _, cand := range mp.Candidates {
-		classes |= compactWireClasses(cand.ChildRef, ctx, make(map[string]struct{}))
+		classes |= encodedWireClasses(cand.ChildRef, ctx, make(map[string]struct{}))
 	}
-	placeholder, ok := firstFreePlaceholder(classes)
+	placeholder, ok := firstFreeAbsentMarker(classes)
 	if ok {
 		return placeholder, true
 	}
 	for _, cand := range mp.Candidates {
-		if !cand.Optional && compactWireClasses(cand.ChildRef, ctx, make(map[string]struct{}))&wireNull != 0 {
+		if !cand.Optional && encodedWireClasses(cand.ChildRef, ctx, make(map[string]struct{}))&wireNull != 0 {
 			return "", false
 		}
 	}
