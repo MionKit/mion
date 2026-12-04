@@ -24,6 +24,7 @@ import type {
   PureFnsDataCache,
 } from '../types/general.types.ts';
 import type {CompiledPureFunction} from '../types/pureFunctions.types.ts';
+import type {AbsentMarker, ParamsAbsentMarkers} from '../types/method.types.ts';
 
 // ############# mion <-> mion adapter #############
 // Turns the marker payloads the devtools plugin fills at build time into the JitCompiledFunctions / reflection
@@ -96,6 +97,10 @@ export interface RtMethodReflection {
   paramNames: string[];
   /** the last param is a rest param: it takes any number of values from its position on */
   paramsRest?: boolean;
+  /** A tuple params type only: the JSON params array's fixed length, the rest params counting as one slot. */
+  paramsWireLength?: number;
+  /** Per optional param slot, the value a missing one is written as in JSON (see `RunType.absent`). */
+  paramsAbsent?: ParamsAbsentMarkers;
   paramsJitFns: JitCompiledFunctions;
   returnJitFns: JitCompiledFunctions;
   paramsJitHash: string;
@@ -268,21 +273,30 @@ export function getParamCountFromRunType(paramsRunType: RunType<unknown>): numbe
 /** Handler parameters read from the params tuple runtype: member LABELS survive into the run-type graph, so
  *  names never come from parsing handler.toString(), which is unreliable under minified bundles.
  *  `name` is undefined for an unlabelled member (`[string, number]` rather than `[pet: Pet, notes?: string]`). */
-export function getParamsFromRunType(paramsRunType: RunType<unknown>): {name?: string; optional?: boolean; rest?: boolean}[] {
+export function getParamsFromRunType(paramsRunType: RunType<unknown>): ParamFromRunType[] {
   const root = paramsRunType as RtNodeLike;
   // not a tuple: a bare rest param `(ctx, ...ids: number[])` (an array) or a union of tuples, one slot that may be empty
   if (root.kind !== RunTypeKind.tuple) return [{optional: true, rest: true}];
   return (root.children ?? []).map((child) => {
-    const member = child as {kind?: unknown; name?: unknown; optional?: unknown; flags?: unknown; child?: {kind?: unknown}};
+    const member = child as {
+      kind?: unknown;
+      name?: unknown;
+      optional?: unknown;
+      flags?: unknown;
+      absent?: AbsentMarker;
+      child?: {kind?: unknown};
+    };
     const isRest =
       member.kind === RunTypeKind.rest ||
       member.child?.kind === RunTypeKind.rest ||
       (Array.isArray(member.flags) && member.flags.includes('rest'));
-    return {
+    const param: ParamFromRunType = {
       name: typeof member.name === 'string' ? member.name : undefined,
       optional: member.optional === true ? true : undefined,
       rest: isRest ? true : undefined,
     };
+    if (member.absent !== undefined) param.absent = member.absent;
+    return param;
   });
 }
 
@@ -341,6 +355,14 @@ export function getReflectionFromMarkers(
     isAsync: resolveIsAsync(rtFns.isAsyncId, handler),
   };
   if (params.at(-1)?.rest) reflection.paramsRest = true;
+  if ((paramsRunType as RtNodeLike).kind === RunTypeKind.tuple) {
+    reflection.paramsWireLength = paramsArity;
+    const absent: ParamsAbsentMarkers = {};
+    params.forEach((param, slot) => {
+      if (param.absent !== undefined) absent[slot] = param.absent;
+    });
+    if (Object.keys(absent).length) reflection.paramsAbsent = absent;
+  }
   if (rtFns.syncId !== undefined) reflection.syncId = resolveInjectedTypeId(rtFns.syncId, `${methodId}#sync`);
   // the size maxima sit on the reflection ROOT rows the markers already inject: one property read, no walk
   if (typeof paramsRunType?.jsonMaxBytes === 'number') reflection.paramsJsonMaxBytes = paramsRunType.jsonMaxBytes;
@@ -360,6 +382,13 @@ export function getReflectionFromMarkers(
 // ############# headers middlewares #############
 
 /** Node shape used while walking the runtype graph for header names. */
+interface ParamFromRunType {
+  name?: string;
+  optional?: boolean;
+  rest?: boolean;
+  absent?: AbsentMarker;
+}
+
 interface RtNodeLike {
   kind?: unknown;
   typeName?: unknown;
