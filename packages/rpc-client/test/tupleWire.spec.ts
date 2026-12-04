@@ -101,7 +101,12 @@ describe('tuple params on the wire', () => {
   async function staleCsrf(warm: () => Promise<unknown>) {
     const token = async () => (await client.routes.csrfToken().call())[0] as string;
     let current = await token();
-    useCsrf(client.middlewares.notes.csrf, {getToken: () => current, refreshToken: async () => (current = await token())});
+    useCsrf(client.middlewares.notes.csrf, {
+      getToken: () => current,
+      refreshToken: async () => {
+        current = await token();
+      },
+    });
     await warm();
     await client.routes.rotateCsrfToken().call();
   }
