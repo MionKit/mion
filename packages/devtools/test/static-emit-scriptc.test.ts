@@ -1,8 +1,7 @@
 // Opt in: runs only when MION_SCRIPTC_BIN names a scriptc binary. A static build of each case compiles fully static
 // under scriptc, its native run answers like the same tree under Node, a valid document takes scriptc's fast JSON parse
 // (checked with gdb when it is installed; a downgraded untyped case the slow one), and each wrong layout document stops
-// it with a TypeError. The guards pin
-// the scriptc behaviors the static rules were measured against.
+// it with a TypeError. The guards pin the scriptc behaviors the static rules were measured against.
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
