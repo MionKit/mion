@@ -25,10 +25,10 @@ checker.
 | 2 | refineTableType | 1082 | 1082 | 1966 |
 | 3 | Infer* models | 545 | 545 | 2511 |
 | 4 | mion route api | 504 | 525 | 3015 |
-| 5 | initClient | 3163 | 3179 | 6178 |
-| 6 | db query (toDrizzle) | 8469 | 8470 | 14647 |
+| 5 | initClient | 3226 | 3179 | 6241 |
+| 6 | db query (toDrizzle) | 8469 | 8470 | 14710 |
 
-Total for the whole chain: **14647**, against a total budget of **14718**.
+Total for the whole chain: **14710**, against a total budget of **14718**.
 
 | Downstream consumer, read from the emitted `.d.ts` | Value |
 | ---- | ----: |
@@ -45,10 +45,10 @@ Total for the whole chain: **14647**, against a total budget of **14718**.
 | 2 | refineTableType | 1079 | 1079 | 1982 |
 | 3 | Infer* models | 545 | 545 | 2527 |
 | 4 | mion route api | 504 | 525 | 3031 |
-| 5 | initClient | 3163 | 3179 | 6194 |
-| 6 | db query (toDrizzle) | 7142 | 7143 | 13336 |
+| 5 | initClient | 3226 | 3179 | 6257 |
+| 6 | db query (toDrizzle) | 7142 | 7143 | 13399 |
 
-Total for the whole chain: **13336**, against a total budget of **13407**.
+Total for the whole chain: **13399**, against a total budget of **13407**.
 
 | Downstream consumer, read from the emitted `.d.ts` | Value |
 | ---- | ----: |
@@ -65,10 +65,10 @@ Total for the whole chain: **13336**, against a total budget of **13407**.
 | 2 | refineTableType | 1074 | 1074 | 1982 |
 | 3 | Infer* models | 545 | 545 | 2527 |
 | 4 | mion route api | 503 | 524 | 3030 |
-| 5 | initClient | 3163 | 3179 | 6193 |
-| 6 | db query (toDrizzle) | 7316 | 7317 | 13509 |
+| 5 | initClient | 3226 | 3179 | 6256 |
+| 6 | db query (toDrizzle) | 7316 | 7317 | 13572 |
 
-Total for the whole chain: **13509**, against a total budget of **13580**.
+Total for the whole chain: **13572**, against a total budget of **13580**.
 
 | Downstream consumer, read from the emitted `.d.ts` | Value |
 | ---- | ----: |

@@ -7,7 +7,7 @@
 
 import type {AnyObject, SerializerCode} from '@mionjs/core';
 import type {MethodsExecutionChain} from './remoteMethods.ts';
-import type {AnyRpcError} from '@mionjs/core';
+import type {AnyRpcError, ThrownError} from '@mionjs/core';
 
 // ####### Call Context #######
 
@@ -61,7 +61,7 @@ export interface MionRequest {
   /** The parsed request body */
   readonly body: Readonly<AnyObject>;
   /** Errors outside the route's return type (validation, serialization, thrown), sent in `@thrownErrors` */
-  readonly thrownErrors?: Readonly<Record<string, AnyRpcError>>;
+  readonly thrownErrors?: Readonly<Record<string, ThrownError>>;
 }
 
 /** Router's own response object, do not confuse with the underlying raw response */
@@ -109,5 +109,5 @@ export type SharedDataFactory<SharedData extends Record<string, any>> = () => Sh
 
 /** Response body, a record containing the result of each handler or an error. */
 export interface ResponseBody extends Record<string, any> {
-  '@thrownErrors'?: Record<string, AnyRpcError>;
+  '@thrownErrors'?: Record<string, ThrownError>;
 }

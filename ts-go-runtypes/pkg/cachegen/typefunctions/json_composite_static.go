@@ -52,7 +52,11 @@ func collectStaticCompositeEntry(runType *reflection.RunType, tag, entryKey stri
 			if why.Reason == NoWireOverride {
 				return refuse(why.Reason.Code(), "override of "+runType.TypeName)
 			}
-			return refuse(why.Reason.Code())
+			if why.Reason == NoWireNotData {
+				return refuse(why.Reason.Code())
+			}
+			// The other reasons' text names the path the rule fired at.
+			return refuse(why.Reason.Code(), staticDataPath(why.Path))
 		}
 	}
 	var body string

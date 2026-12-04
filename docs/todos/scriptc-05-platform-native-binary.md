@@ -394,6 +394,10 @@ export function markFatal<Err extends AnyRpcError>(error: Err): Err {TypedError.
 // no isNativeError: a static caller already holds an Error
 ```
 
+- Decided after this design (user): a thrown error can carry any data, so `AnyRpcError.errorData` is `unknown`,
+  sent through the static build's generated thrown errors slot encoder (the one untyped encode a static build
+  allows). `ErrorData` above then types only mion's own errors; no rule may refuse a thrown error's data as
+  undeclared. Re-measure this class shape under scriptc with `errorData?: unknown` before building it.
 - `RTValidationError` is a type import from `@mionjs/run-types/static`, the entry that exports types only.
 - Same exports as `errors.ts`: the guards (shared text, one `return`, taking `Error`), `setErrorOptions`,
   `ValidationError`, `ValidationErrorData`, and the `TypedParseError` types the static router work adds. Plus
@@ -496,7 +500,8 @@ export function trustedHeadersSubset<Required extends string, Optional extends s
   - `CallContext<SharedData extends object = EmptyShared>` with `executionChain: ChainInfo`.
   - `MionRequest` and `MionResponse` with `headers: StaticHeaders`, the one concrete headers class (below). It
     replaces the headers type the file borrowed from the main entry.
-  - error slots typed `AnyRpcError`; `errorData` in `ErrorWire` typed `ErrorData`.
+  - error slots typed `AnyRpcError`; a thrown error's `errorData` travels untyped through the generated slot
+    encoder, the one place a static build allows it.
   - `RouterOptions` without the `Req` parameter; `Routes` as a record of the four definition types.
   - No `RemoteMethod`, `publicMethods.ts`, `mionRouter.ts`: nothing on the static path reads them.
   - `ChainInfo`, `resolvedOptions.ts` and `HttpMethod` are shared files (already free of both words);

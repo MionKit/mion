@@ -1,12 +1,15 @@
 package resolver_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
@@ -26,25 +29,22 @@ const staticCoreDTS = `declare module '@mionjs/core' {
 }
 `
 
-// TestStaticEmit_ErrorData: an error with no data (the `undefined` default) and the AnyRpcError catch-all carry no
-// errorData in a static build: their wire has none and no generated module holds an untyped word. A typed errorData
-// keeps its type. Both call shapes name the same functions.
+// TestStaticEmit_ErrorData: an error with no data (the `undefined` default) carries no errorData in a static build, a
+// typed errorData keeps its type, and no generated module holds an untyped word. Both call shapes name the same
+// functions.
 func TestStaticEmit_ErrorData(t *testing.T) {
 	genDir := t.TempDir()
 	source := "import {createJsonEncoderFn, createJsonDecoderFn, createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';\n" +
-		"import {RpcError, type AnyRpcError} from '@mionjs/core';\n" +
+		"import {RpcError} from '@mionjs/core';\n" +
 		"type Untyped = {ok: string} | RpcError<'not-found'>;\n" +
 		"type Typed = {ok: string} | RpcError<'bad', {when: Date}>;\n" +
-		"type CatchAll = {ok: string} | AnyRpcError;\n" +
-		"const untyped: Untyped = {ok: 'a'};\nconst typed: Typed = {ok: 'a'};\nconst catchAll: CatchAll = {ok: 'a'};\n" +
+		"const untyped: Untyped = {ok: 'a'};\nconst typed: Typed = {ok: 'a'};\n" +
 		"export const encU = createJsonEncoderFn<Untyped>();\nexport const encUv = createJsonEncoderFn(untyped);\n" +
 		"export const decU = createJsonDecoderFn<Untyped>();\nexport const decUv = createJsonDecoderFn(untyped);\n" +
 		"export const valU = createValidateFn<Untyped>();\nexport const valUv = createValidateFn(untyped);\n" +
 		"export const errU = createGetValidationErrorsFn<Untyped>();\nexport const errUv = createGetValidationErrorsFn(untyped);\n" +
 		"export const encT = createJsonEncoderFn<Typed>();\nexport const encTv = createJsonEncoderFn(typed);\n" +
-		"export const decT = createJsonDecoderFn<Typed>();\nexport const decTv = createJsonDecoderFn(typed);\n" +
-		"export const encA = createJsonEncoderFn<CatchAll>();\nexport const encAv = createJsonEncoderFn(catchAll);\n" +
-		"export const decA = createJsonDecoderFn<CatchAll>();\nexport const decAv = createJsonDecoderFn(catchAll);\n"
+		"export const decT = createJsonDecoderFn<Typed>();\nexport const decTv = createJsonDecoderFn(typed);\n"
 	session := setupStatic(t, map[string]string{"core.d.ts": staticCoreDTS, "errors.ts": source}, genDir)
 	gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate})
 	if gen.Error != "" {
@@ -54,50 +54,28 @@ func TestStaticEmit_ErrorData(t *testing.T) {
 		t.Errorf("no diagnostic expected, got %s %v", diag.Code, diag.Args)
 	}
 	code := staticTransform(t, session, "errors.ts")
-	for _, pair := range [][2]string{{"encU", "encUv"}, {"decU", "decUv"}, {"valU", "valUv"}, {"errU", "errUv"}, {"encT", "encTv"}, {"decT", "decTv"}, {"encA", "encAv"}, {"decA", "decAv"}} {
-		static := regexp.MustCompile(`export const ` + pair[0] + ` = (__rt_\w+);`).FindStringSubmatch(code)
-		if static == nil || !strings.Contains(code, "export const "+pair[1]+" = "+static[1]+";") {
-			t.Errorf("%s and %s must bind the same function:\n%s", pair[0], pair[1], code)
-		}
+	for _, pair := range [][2]string{{"encU", "encUv"}, {"decU", "decUv"}, {"valU", "valUv"}, {"errU", "errUv"}, {"encT", "encTv"}, {"decT", "decTv"}} {
+		assertSameBinding(t, code, pair[0], pair[1])
 	}
-	untypedWord := regexp.MustCompile(`\b(any|unknown)\b`)
-	var notFound, bad, catchAll, restoreBad string
-	err := filepath.WalkDir(filepath.Join(genDir, "types"), func(path string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".ts") {
-			return err
-		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		text := string(raw)
+	var notFound, bad, restoreBad string
+	for path, text := range readGenFiles(t, filepath.Join(genDir, "types")) {
 		if match := untypedWord.FindString(text); match != "" {
 			t.Errorf("%s holds `%s`:\n%s", path, match, text)
 		}
 		if strings.Contains(text, "new RpcError(") && strings.Contains(text, "errorData") {
 			restoreBad = text
 		}
-		if strings.Contains(filepath.ToSlash(path), "/w/") {
+		if strings.HasPrefix(path, "w/") {
 			if strings.Contains(text, "type: 'not-found'") {
 				notFound = text
 			}
 			if strings.Contains(text, "type: 'bad'") {
 				bad = text
 			}
-			if strings.Contains(text, "type: string") {
-				catchAll = text
-			}
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
 	}
 	if notFound == "" || strings.Contains(notFound, "errorData") {
 		t.Errorf("the error with no data must carry no errorData on its wire:\n%s", notFound)
-	}
-	if catchAll == "" || strings.Contains(catchAll, "errorData") {
-		t.Errorf("the AnyRpcError wire must carry no errorData:\n%s", catchAll)
 	}
 	if !regexp.MustCompile(`\.errorData = __rt_\w+\(v\.errorData\)`).MatchString(restoreBad) {
 		t.Errorf("the typed error's decoder must restore its errorData before building the error:\n%s", restoreBad)
@@ -105,6 +83,171 @@ func TestStaticEmit_ErrorData(t *testing.T) {
 	if bad == "" || !strings.Contains(bad, "errorData?:") {
 		t.Errorf("the typed error's wire must carry errorData:\n%s", bad)
 	}
+}
+
+var untypedWord = regexp.MustCompile(`\b(any|unknown)\b`)
+
+func assertSameBinding(t *testing.T, code, static, value string) {
+	t.Helper()
+	bound := regexp.MustCompile(`export const ` + static + ` = (__rt_\w+);`).FindStringSubmatch(code)
+	if bound == nil || !strings.Contains(code, "export const "+value+" = "+bound[1]+";") {
+		t.Errorf("%s and %s must bind the same function:\n%s", static, value, code)
+	}
+}
+
+// readGenFiles reads every generated `.ts` module under dir, keyed by its slash path relative to dir.
+func readGenFiles(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".ts") {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		rel, _ := filepath.Rel(dir, path)
+		files[filepath.ToSlash(rel)] = string(raw)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("walk: %v", err)
+	}
+	return files
+}
+
+// moduleClosure lists the module of fn (`__rt_<fnHash>_<typeId>`) and every module it imports, transitively.
+func moduleClosure(files map[string]string, fn string) []string {
+	importFrom := regexp.MustCompile(`from '(\.{1,2}/[^']+)'`)
+	seen := map[string]bool{}
+	queue := []string{strings.TrimPrefix(fn, "__rt_") + ".ts"}
+	for len(queue) > 0 {
+		path := queue[0]
+		queue = queue[1:]
+		if seen[path] {
+			continue
+		}
+		seen[path] = true
+		for _, match := range importFrom.FindAllStringSubmatch(files[path], -1) {
+			queue = append(queue, filepath.ToSlash(filepath.Join(filepath.Dir(path), match[1])))
+		}
+	}
+	paths := make([]string, 0, len(seen))
+	for path := range seen {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	return paths
+}
+
+// staticSlotSource demands the thrown errors slot functions at both slot roots, in both call shapes, beside a route.
+const staticSlotSource = "import {createJsonEncoderFn, createValidateFn} from '@mionjs/run-types';\n" +
+	"import {RpcError, type AnyRpcError} from '@mionjs/core';\nimport {route} from '@mionjs/router';\n" +
+	"type Slot = Record<string, AnyRpcError>;\n" +
+	"const slot: Slot = {};\nconst one: AnyRpcError = new RpcError({type: 'x', publicMessage: 'x'});\n" +
+	"export const encS = createJsonEncoderFn<Slot>();\nexport const encSv = createJsonEncoderFn(slot);\n" +
+	"export const valS = createValidateFn<Slot>();\nexport const valSv = createValidateFn(slot);\n" +
+	"export const encP = createJsonEncoderFn<AnyRpcError>();\nexport const encPv = createJsonEncoderFn(one);\n" +
+	"export const save = route((_ctx: unknown, id: string): {ok: string} | RpcError<'bad', {x: number}> => ({ok: id}));\n"
+
+// TestStaticEmit_ThrownErrorsSlot: the AnyRpcError catch-all sends its errorData untyped at the two slot roots
+// (`Record<string, AnyRpcError>` and `AnyRpcError`), the one place a static build holds `unknown`, and only on its
+// errorData. A route's own functions, the fast path, reach no module holding `any` or `unknown`.
+func TestStaticEmit_ThrownErrorsSlot(t *testing.T) {
+	genDir := t.TempDir()
+	session := setupStatic(t, map[string]string{"core.d.ts": staticCoreDTS, "router.d.ts": staticRouterDTS, "slot.ts": staticSlotSource}, genDir)
+	gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate})
+	if gen.Error != "" {
+		t.Fatalf("generate: %s", gen.Error)
+	}
+	for _, diag := range gen.Diagnostics {
+		t.Errorf("no diagnostic expected, got %s %v", diag.Code, diag.Args)
+	}
+	code := staticTransform(t, session, "slot.ts")
+	for _, pair := range [][2]string{{"encS", "encSv"}, {"valS", "valSv"}, {"encP", "encPv"}} {
+		assertSameBinding(t, code, pair[0], pair[1])
+	}
+	files := readGenFiles(t, filepath.Join(genDir, "types"))
+	all := ""
+	for _, path := range sortedPaths(files) {
+		all += files[path] + "\n"
+	}
+	for _, want := range []string{"errorData?: unknown}", "if (v.errorData !== undefined) {"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("want `%s`: the slot sends a thrown error's errorData:\n%s", want, all)
+		}
+	}
+	for path, text := range files {
+		for _, line := range strings.Split(text, "\n") {
+			if untypedWord.MatchString(line) && !strings.Contains(line, "errorData") {
+				t.Errorf("%s: `unknown` outside the catch-all's errorData:\n%s", path, line)
+			}
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(genDir, "static-sites.json"))
+	if err != nil {
+		t.Fatalf("static-sites.json: %v", err)
+	}
+	var rows []struct{ Fns map[string]string }
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		t.Fatalf("static-sites.json: %v", err)
+	}
+	routeFns := 0
+	for _, row := range rows {
+		for _, fn := range row.Fns {
+			routeFns++
+			for _, path := range moduleClosure(files, fn) {
+				if _, ok := files[path]; !ok {
+					t.Errorf("route function %s imports %s, which was not generated", fn, path)
+				}
+				if match := untypedWord.FindString(files[path]); match != "" {
+					t.Errorf("route function %s reaches %s, which holds `%s`:\n%s", fn, path, match, files[path])
+				}
+			}
+		}
+	}
+	if routeFns == 0 {
+		t.Fatalf("want the route's functions in static-sites.json:\n%s", raw)
+	}
+}
+
+// TestStaticEmit_CatchAllOutsideTheSlot: the AnyRpcError catch-all anywhere but a slot root, or in a route helper's
+// slot, stops a static build at its errorData, in both call shapes. The slot has no static decoder: a parse target is
+// never untyped, and the client parses `@thrownErrors` without one.
+func TestStaticEmit_CatchAllOutsideTheSlot(t *testing.T) {
+	for _, spelling := range []string{"{ok: string} | AnyRpcError", "{err: AnyRpcError}", "AnyRpcError[]", "Record<string, AnyRpcError[]>"} {
+		for _, call := range []string{"createJsonEncoderFn<T>()", "createJsonEncoderFn(sample)"} {
+			source := "import {createJsonEncoderFn} from '@mionjs/run-types';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
+				"type T = " + spelling + ";\ndeclare const sample: T;\nexport const enc = " + call + ";\n"
+			diags, _ := staticBuild(t, map[string]string{"core.d.ts": staticCoreDTS, "errors.ts": source})
+			if !hasUntypedErrorData(diags) {
+				t.Errorf("%s, %s: want static-data-untyped at .errorData, got %+v", spelling, call, diags)
+			}
+		}
+	}
+	for _, call := range []string{"createJsonDecoderFn<Record<string, AnyRpcError>>()", "createJsonDecoderFn(sample)"} {
+		source := "import {createJsonDecoderFn} from '@mionjs/run-types';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
+			"declare const sample: Record<string, AnyRpcError>;\nexport const dec = " + call + ";\n"
+		diags, _ := staticBuild(t, map[string]string{"core.d.ts": staticCoreDTS, "errors.ts": source})
+		if !hasUntypedErrorData(diags) {
+			t.Errorf("%s: want static-data-untyped at .errorData, got %+v", call, diags)
+		}
+	}
+	for _, slot := range []string{"(_ctx: unknown, id: string): AnyRpcError", "(_ctx: unknown, err: AnyRpcError): number"} {
+		source := "import {route} from '@mionjs/router';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
+			"export const r = route(" + slot + " => { throw new Error('x'); });\n"
+		diags, _ := staticBuild(t, map[string]string{"core.d.ts": staticCoreDTS, "router.d.ts": staticRouterDTS, "routes.ts": source})
+		if !hasUntypedErrorData(diags) {
+			t.Errorf("route %s: want static-data-untyped at .errorData, got %+v", slot, diags)
+		}
+	}
+}
+
+func hasUntypedErrorData(diags []diagnostics.Diagnostic) bool {
+	for _, diag := range diags {
+		if diag.Code == "static-data-untyped" && strings.Contains(strings.Join(diag.Args, " "), ".errorData") {
+			return true
+		}
+	}
+	return false
 }
 
 // TestStaticEmit_ErrorDataHoldingUnknown: a typed errorData is data like any other, so an `unknown` inside it stops a

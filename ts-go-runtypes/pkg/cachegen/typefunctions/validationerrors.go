@@ -528,9 +528,6 @@ func emitObjectValidationErrors(rt *reflection.RunType, ctx *EmitContext, v stri
 				continue
 			}
 		}
-		if staticDropsMember(rt, resolved, ctx) {
-			continue
-		}
 		if isMethodMember(resolved.Kind) {
 			// Method-shaped members on the shape are skipped; the callable case is covered by the typeof guard below.
 			ctx.EmitDiagnosticSlot(SlotMethodDropped, memberLabel(resolved))
