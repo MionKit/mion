@@ -54,6 +54,7 @@ var corpusTriggers = []corpusTrigger{
 	{"classMethod", "WithMethod"},
 	{"any", "any"},
 	{"unknown", "unknown"},
+	{"tupleRestNotLast", "[...string[], number]"},
 }
 
 // Written `any` / `unknown` are accepted for third-party types: any position or family, a note but never an error or throw.

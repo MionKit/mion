@@ -170,8 +170,6 @@ func TestRender_TupleIsItsFixedLengthWire(t *testing.T) {
 			"{type: 'array', prefixItems: [{type: 'number'}, {anyOf: [{type: 'string'}, {const: 0}]}, {type: 'array', items: {type: 'string', format: 'date-time', jsType: 'Date'}}], minItems: 3, items: false, tsLabels: ['a', 'b', 'c'], tsTuple: {optional: [1], rest: 2}}"},
 		{"number slot marker", []*reflection.RunType{slot("", str, false), slot("", num, true)},
 			"{type: 'array', prefixItems: [{type: 'string'}, {anyOf: [{type: 'number'}, {const: null}]}], minItems: 2, items: false, tsTuple: {optional: [1]}}"},
-		{"leading rest", []*reflection.RunType{slot("", str, false, "rest"), slot("", num, false)},
-			"{type: 'array', prefixItems: [{type: 'array', items: {type: 'string'}}, {type: 'number'}], minItems: 2, items: false, tsTuple: {rest: 0}}"},
 	}
 	for _, tc := range cases {
 		doc := RenderDocumentWire(&reflection.RunType{Kind: reflection.KindTuple, Children: tc.members}, derefOver(nil), markers)

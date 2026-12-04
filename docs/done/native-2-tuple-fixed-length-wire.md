@@ -150,17 +150,20 @@ is `PublicApi.types.params` (`rpc-router/src/types/publicMethods.ts:98-111`), co
 - **One marker helper, no strategy argument.** `absentMarkerOf` / `AbsentMarker` (`absent_marker.go`) serve every
   strategy: clone and mutate keep an object an object, compact makes it an array, and neither is one of `0`,
   `null`, `false`, so the encoded classes are the same in all three.
-- **Leading and middle rests work in every JSON family**, not only a trailing one: JSON positions equal member
-  positions, members after the rest read `v[v.length - k]`. Validation of such tuples was already broken on main
-  (it refuses every value) and stays out of scope; it is filed apart.
-- **`tsTuple.rest` is an index** (`{optional: number[], rest?: number}`), not `true`: a rest can sit anywhere.
+- **Leading and middle rests are unsupported by design (user decision).** The build refuses `[...A[], B]` and
+  `[A, ...B[], C]` at the marker call with `marker-tuple-rest-not-last` (LevelError, no function built), for every
+  family, the root and any nested position included (`compiler/resolver/tuple_rest_walk.go`). The JSON emitters
+  handle a trailing rest only. Validation of such tuples refused every value on main; the refusal replaces it.
+- **`tsTuple.rest` is an index** (`{optional: number[], rest?: number}`), not `true`: the slot it names is the last.
 - **The schema admits all three markers on an optional slot** in the test-only proto emitter; the real renderer
   writes the slot's own marker (`{anyOf: [schema, {const: marker}]}`).
 - **`JSONShape` drops tuple labels.** Keeping them cost more than it gave.
 - **The marker reaches JS through a new reflection row slot 22, `absent`**, on optional tuple members, computed in
   Go by `AbsentMarker`. Core builds `paramsWireLength` and `paramsAbsent` (an object keyed by slot, since an array's
   holes would turn into `null` in JSON) from it; the router copies both and `paramsRest` to the client.
-- **The client sends its metadata piggyback as `[ids, 0]`**: `mode` is optional and `0` is its marker.
+- **The client sends its metadata piggyback as `[ids, 0]`** when the middleware's row is unknown: `mode` is
+  optional and `0` is its marker. With the row known it passes `[ids]` and the serializer writes the marker; the
+  no-metadata-yet body lays out every method whose row is known the same way (`toParamsWireLayout`).
 - **Two bugs found on the way, fixed here, own commits:** the batch mapping cache key lacked the param position
   (two mappings into two params of one route shared one step), and `tupleBytes` sized a rest by a kind nothing
   creates.

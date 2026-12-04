@@ -138,31 +138,6 @@ describe('tuple JSON is fixed length in every strategy', () => {
   });
 });
 
-describe('a rest before other items keeps its own slot', () => {
-  type Lead = [...string[], number];
-  type Middle = [number, ...Date[], boolean];
-  const lead = codecs<Lead>(
-    [createJsonEncoderFn<Lead>(undefined, {strategy: 'clone'}), createJsonDecoderFn<Lead>(undefined, {strategy: 'clone'})],
-    [createJsonEncoderFn<Lead>(undefined, {strategy: 'mutate'}), createJsonDecoderFn<Lead>(undefined, {strategy: 'mutate'})],
-    [createJsonEncoderFn<Lead>(undefined, {strategy: 'compact'}), createJsonDecoderFn<Lead>(undefined, {strategy: 'compact'})]
-  );
-  const middle = codecs<Middle>(
-    [createJsonEncoderFn<Middle>(undefined, {strategy: 'clone'}), createJsonDecoderFn<Middle>(undefined, {strategy: 'clone'})],
-    [createJsonEncoderFn<Middle>(undefined, {strategy: 'mutate'}), createJsonDecoderFn<Middle>(undefined, {strategy: 'mutate'})],
-    [createJsonEncoderFn<Middle>(undefined, {strategy: 'compact'}), createJsonDecoderFn<Middle>(undefined, {strategy: 'compact'})]
-  );
-
-  it('a leading rest', () => {
-    expectWire(lead, (): Lead => ['a', 'b', 1], '[["a","b"],1]');
-    expectWire(lead, (): Lead => [1], '[[],1]');
-  });
-
-  it('a middle rest', () => {
-    expectWire(middle, (): Middle => [1, new Date(day), true], `[1,["${day}"],true]`);
-    expectWire(middle, (): Middle => [1, false], '[1,[],false]');
-  });
-});
-
 describe('the absent marker is picked per slot from its type', () => {
   type NumSlot = [string, number?];
   type NumNull = [string, (number | null)?];

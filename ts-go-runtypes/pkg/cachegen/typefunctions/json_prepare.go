@@ -349,7 +349,7 @@ func emitTuplePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string)
 	var parts []string
 	members := tupleMembers(rt, ctx)
 	if restIndex := tupleRestIndex(members); restIndex >= 0 {
-		parts = append(parts, foldTupleRest(v, restIndex, len(members)-restIndex-1))
+		parts = append(parts, foldTupleRest(v, restIndex))
 	}
 	for _, child := range rt.Children {
 		childRT := ctx.CompileChild(child, CodeS)
@@ -368,12 +368,9 @@ func emitTuplePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string)
 
 // foldTupleRest moves the rest items of the flat value into one array at restIndex. A trailing rest past a short
 // value leaves holes before it, which the optional members' marker fill closes.
-func foldTupleRest(v string, restIndex, afterRest int) string {
+func foldTupleRest(v string, restIndex int) string {
 	pos := strconv.Itoa(restIndex)
-	if afterRest == 0 {
-		return v + "[" + pos + "] = " + v + ".splice(" + pos + ")"
-	}
-	return v + ".splice(" + pos + ", 0, " + v + ".splice(" + pos + ", " + v + ".length - " + strconv.Itoa(afterRest+restIndex) + "))"
+	return v + "[" + pos + "] = " + v + ".splice(" + pos + ")"
 }
 
 // emitTupleMemberPrepareForJson writes a missing optional slot as its absent marker, the array growing when it is

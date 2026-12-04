@@ -464,6 +464,12 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'marker',
     slots: ['type'],
   },
+  'marker-tuple-rest-not-last': {
+    headline: 'Tuple `{type}` has its rest before other elements: mion supports a rest only as the last element of a tuple.',
+    level: 'error',
+    family: 'marker',
+    slots: ['type'],
+  },
   'marker-type-id-collision': {
     headline:
       'Two different types get the same id `{id}`: `{firstType}` from {firstSite}, and `{secondType}` here. Raise the `hashLength` option to {hashLength} so every type keeps its own id.',

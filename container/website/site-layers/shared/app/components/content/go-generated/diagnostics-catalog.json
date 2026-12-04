@@ -209,6 +209,15 @@
       "example": null
     },
     {
+      "code": "marker-tuple-rest-not-last",
+      "subsystem": "markers",
+      "level": "error",
+      "headline": "Tuple `{type}` has its rest before other elements: mion supports a rest only as the last element of a tuple.",
+      "summary": "A tuple like `[...string[], number]` or `[boolean, ...string[], number]` puts items after its rest. mion refuses these types by design, so no function is built for them. Move the rest to the end, or send the trailing items in their own property.",
+      "fix": "type Scores = [number, ...string[]];",
+      "example": "import {createValidateFn} from '@mionjs/run-types';\nexport const isScores = createValidateFn<[...string[], number]>();"
+    },
+    {
       "code": "marker-type-id-collision",
       "subsystem": "markers",
       "level": "error",

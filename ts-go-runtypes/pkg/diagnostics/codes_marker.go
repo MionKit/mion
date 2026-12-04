@@ -33,6 +33,9 @@ const (
 	// WRITTEN argument list instead. A parameter WITH a default never trips it. Args: [0] type name,
 	// [1] parameter name; Related: the parameter's declaration + alias hops.
 	CodeMarkerUnresolvedGenericType = "marker-generic-missing-type-argument"
+	// CodeMarkerTupleRestNotLast refuses a tuple whose rest is not its last element (`[...A[], B]`), unsupported by
+	// design: the wire keeps the rest in the last slot. Args: [0] the tuple as written by the checker.
+	CodeMarkerTupleRestNotLast = "marker-tuple-rest-not-last"
 	// CodeMarkerUntrustedPackage fires on a type named exactly like a marker but declared by a
 	// package the project has not trusted, which the module-of-origin gate rejects. The
 	// brand-property fallback still emits a site, so the call reflects `unknown` instead of the
@@ -164,6 +167,15 @@ export const lenRoute = route((ctx: unknown, name: string) => name.length);`,
 			Fix: `interface Box<T> { value: T }
 type BoxString = Box<string>;
 const isBoxString = createValidateFn<BoxString>();`,
+		},
+		{Code: CodeMarkerTupleRestNotLast, Family: FamilyMarker, Level: LevelError, Scope: ScopeGraph, Title: "Tuple rest is not the last element: only a trailing rest is supported",
+			Headline: "Tuple `{type}` has its rest before other elements: mion supports a rest only as the last element of a tuple.",
+			Summary:  "A tuple like `[...string[], number]` or `[boolean, ...string[], number]` puts items after its rest. mion refuses these types by design, so no function is built for them. Move the rest to the end, or send the trailing items in their own property.",
+			Fix:      "type Scores = [number, ...string[]];",
+			Example: `import {createValidateFn} from '@mionjs/run-types';
+export const isScores = createValidateFn<[...string[], number]>();`,
+			NestedExample: `import {createValidateFn} from '@mionjs/run-types';
+export const isRound = createValidateFn<{scores: [boolean, ...string[], number]}>();`,
 		},
 		{Code: CodeMarkerUnresolvedGenericType, Family: FamilyMarker, Level: LevelError, Scope: ScopeGraph, Title: "Generic type used without its required type arguments: a default-less parameter cannot be resolved",
 			Headline: "Generic type `{type}` is used without its required type argument(s): parameter `{typeParam}` has no default, so the type cannot resolve to an id. See Related for where `{typeParam}` is declared.",
