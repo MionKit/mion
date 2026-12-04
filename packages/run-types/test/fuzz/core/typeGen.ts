@@ -524,21 +524,6 @@ export function staticRefusals(gen: GeneratedType): StaticRefusal[] {
   // Members `Array.isArray` passes; a tuple with an optional or rest slot is several lengths already.
   const arrayShapes = (shape: TypeShape): number =>
     shape.kind === 'array' ? 1 : shape.kind === 'tuple' ? ((shape.optional ?? 0) > 0 || shape.rest ? 2 : 1) : 0;
-  // Two object members sharing a key of different types need a wrapper per member on that key, which static refuses.
-  // A literal key is a tag, which tells the members apart instead.
-  const sharedKeyClash = (members: TypeShape[]): boolean => {
-    const byKey = new Map<string, string>();
-    for (const member of members) {
-      if (member.kind !== 'object') continue;
-      for (const prop of member.props) {
-        if (prop.shape.kind === 'literal') continue;
-        const text = JSON.stringify(prop.shape);
-        if (byKey.has(prop.name) && byKey.get(prop.name) !== text) return true;
-        byKey.set(prop.name, text);
-      }
-    }
-    return false;
-  };
   const visit = (shape: TypeShape): void => {
     if (untyped(shape) || (shape.kind === 'union' && shape.members.some(untyped))) {
       found.add('untyped');
@@ -558,10 +543,7 @@ export function staticRefusals(gen: GeneratedType): StaticRefusal[] {
       found.add('tupleLayout');
     if (
       shape.kind === 'union' &&
-      (shape.noParseForm === 'overlap' ||
-        shape.staticOverlap ||
-        shape.members.reduce((n, m) => n + arrayShapes(m), 0) > 1 ||
-        sharedKeyClash(shape.members))
+      (shape.noParseForm === 'overlap' || shape.staticOverlap || shape.members.reduce((n, m) => n + arrayShapes(m), 0) > 1)
     )
       found.add('overlap');
     // An index signature beside named data keys has no typed key listing.
@@ -861,7 +843,7 @@ export function genType(opts: GenOptions = DEFAULT_GEN_OPTIONS): GeneratedType {
   flattenHeritage(ctx.decls);
   const gen = pruneUnreachableDecls({decls: ctx.decls, root});
   if (!opts.markNoParseForm) return gen;
-  let mark: 'overlap' | undefined;
+  let mark: NoParseForm | undefined;
   anyShape(gen, (shape) => {
     mark = shape.kind === 'union' ? shape.noParseForm : undefined;
     return mark !== undefined;

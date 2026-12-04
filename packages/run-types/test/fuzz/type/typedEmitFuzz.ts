@@ -25,6 +25,7 @@ import {
   MIXED_CASES,
   type GenOptions,
   type GeneratedType,
+  type NoParseForm,
 } from '../core/typeGen.ts';
 import {genValidValue, corruptValue, valueOracleSafe} from '../value/shapeValue.ts';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
@@ -178,7 +179,7 @@ export function untypedViolation(module: Pick<WireModule, 'W' | 'WP'>, sourceUnt
 }
 
 /** WT8's rule: the root has a parse form exactly when the generator left it unmarked. **/
-export function markViolation(mark: 'overlap' | undefined, hasParseForm: boolean): string | null {
+export function markViolation(mark: NoParseForm | undefined, hasParseForm: boolean): string | null {
   if (mark && hasParseForm) return `marked ${mark}, but the printer wrote a parse form`;
   if (!mark && !hasParseForm) return 'unmarked, but the printer wrote no parse form';
   return null;

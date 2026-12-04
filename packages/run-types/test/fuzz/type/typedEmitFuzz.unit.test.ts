@@ -239,8 +239,9 @@ describe('typed-emit lane rules', () => {
           {name: 'at', optional: false, readonly: false, method: false, shape: at},
         ],
       });
+      // A tag tells the members apart, whatever type a shared key holds.
       expect(of({kind: 'union', members: [tagged('a', date), tagged('b', date)]})).toEqual([]);
-      expect(of({kind: 'union', members: [tagged('a', date), tagged('b', {kind: 'bigint'})]})).toEqual(['overlap']);
+      expect(of({kind: 'union', members: [tagged('a', date), tagged('b', {kind: 'bigint'})]})).toEqual([]);
     });
   });
 });
