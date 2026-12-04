@@ -541,6 +541,13 @@ const routes = {
     return ms;
   }),
 
+  // ============ Tuple params on the wire: a rest is one array in the last slot ============
+  tupleWire: {
+    restClone: route((_ctx, first: number, ...rest: string[]): string => `${first}:[${rest.join(',')}]`),
+    restCompact: route((_ctx, first: number, ...rest: string[]): string => `${first}:[${rest.join(',')}]`, {parser: 'compact'}),
+    restMutate: route((_ctx, first: number, ...rest: string[]): string => `${first}:[${rest.join(',')}]`, {parser: 'mutate'}),
+  },
+
   // ============ Isolated reusable middleware (csrf.middleware.ts) ============
   // Scoped to a group: at the root its required token would break every other route's tests.
   csrfToken: query((): string => getCsrfToken()),
@@ -559,6 +566,11 @@ const routes = {
     }),
     // wrong on purpose, so a client checking answers refuses it
     wrongNote: mutation((_ctx, _id: string): string => (noteRuns.wrongNote++, 42 as unknown as string)),
+    // mutate params, retried by csrf: a second encode must not fold the rest or wrap the union twice
+    tagNote: mutation(
+      (_ctx, choice: bigint | string, ...tags: string[]): string => `${typeof choice}:${choice} [${tags.join(',')}]`,
+      {parser: 'mutate'}
+    ),
     failNote: mutation((_ctx, _id: string): RpcError<'note-failed'> => {
       noteRuns.failNote++;
       return new RpcError({type: 'note-failed', publicMessage: 'The note could not be saved'});

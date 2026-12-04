@@ -1,0 +1,120 @@
+/* ########
+ * 2026 mion
+ * Author: Ma-jerez
+ * License: MIT
+ * The software is provided "as is", without warranty of any kind.
+ * ######## */
+
+import {describe, it, expect, afterEach, beforeEach, vi} from 'vitest';
+import {HeadersSubset} from '@mionjs/core';
+import type {TestServerApi} from '@mionjs/test-server';
+import {initClient} from './lib/fetchingClient.ts';
+import {batch, inputFrom} from '../src/batch.ts';
+import {TEST_SERVER_BASE_URL} from '../globalSetup.ts';
+import {useCsrf} from './lib/csrf.client.ts';
+
+// A params tuple goes out at full length: a missing optional is its slot's absent marker, a rest one array.
+
+const baseURL = TEST_SERVER_BASE_URL;
+const authHeaders = new HeadersSubset({Authorization: 'XWYZ-TOKEN'});
+
+type Sent = {url: string; body: Record<string, any>};
+
+async function spyOnFetch(run: () => Promise<void>): Promise<Sent[]> {
+  const realFetch = globalThis.fetch;
+  const sent: Sent[] = [];
+  const spy = vi.spyOn(globalThis, 'fetch').mockImplementation((input: any, init?: RequestInit) => {
+    const url = String(input);
+    if (typeof init?.body === 'string') sent.push({url, body: JSON.parse(init.body)});
+    return realFetch(input, init);
+  });
+  try {
+    await run();
+  } finally {
+    spy.mockRestore();
+  }
+  return sent.filter((call) => !call.url.includes('mionFetchMetadata'));
+}
+
+describe('tuple params on the wire', () => {
+  let client: ReturnType<typeof initClient<TestServerApi>>;
+  beforeEach(() => {
+    client = initClient<TestServerApi>({baseURL});
+    client.middlewares.auth.onRequest((auth) => auth(authHeaders));
+  });
+  afterEach(() => client.client.destroy());
+
+  it('a first send without metadata is refused for its flat rest, then resent in the fixed form', async () => {
+    const calls = await spyOnFetch(async () => {
+      const [text, error] = await client.routes.tupleWire.restClone(1, 'a', 'b').call();
+      expect(error).toBeUndefined();
+      expect(text).toBe('1:[a,b]');
+    });
+    const bodies = calls.map((call) => call.body['tupleWire/restClone']).filter(Boolean);
+    expect(bodies).toEqual([
+      [1, 'a', 'b'],
+      [1, ['a', 'b']],
+    ]);
+  });
+
+  for (const id of ['restClone', 'restCompact', 'restMutate'] as const) {
+    it(`${id}: the encoder writes the rest as one array, empty included`, async () => {
+      await client.routes.tupleWire[id](0).call();
+      const calls = await spyOnFetch(async () => {
+        const [many] = await client.routes.tupleWire[id](1, 'a', 'b').call();
+        expect(many).toBe('1:[a,b]');
+        const [none] = await client.routes.tupleWire[id](2).call();
+        expect(none).toBe('2:[]');
+      });
+      expect(calls.map((call) => call.body[`tupleWire/${id}`])).toEqual([
+        [1, ['a', 'b']],
+        [2, []],
+      ]);
+    });
+  }
+
+  it('a missing optional param goes out as its absent marker', async () => {
+    await client.routes.greetUser('Ana').call();
+    const calls = await spyOnFetch(async () => {
+      const [text] = await client.routes.greetUser('Ana').call();
+      expect(text).toBe('Hello Ana');
+    });
+    expect(calls[0].body.greetUser).toEqual(['Ana', 0]);
+  });
+
+  it('a batch placeholder into a rest item lands inside the rest slot', async () => {
+    await client.routes.tupleWire.restClone(0).call();
+    const calls = await spyOnFetch(async () => {
+      const source = client.routes.tupleWire.restCompact(5, 'x');
+      const [[first], [second, error]] = await batch([
+        source,
+        client.routes.tupleWire.restClone(1, 'a', inputFrom(source, (text) => text!).asArg()),
+      ]).call();
+      expect(error).toBeUndefined();
+      expect(first).toBe('5:[x]');
+      expect(second).toBe('1:[a,5:[x]]');
+    });
+    expect(Object.values(calls.at(-1)!.body)).toContainEqual([1, ['a', null]]);
+  });
+
+  /** Holds a token the server then rotates: csrf refuses the first attempt and the client retries the same params. */
+  async function staleCsrf(warm: () => Promise<unknown>) {
+    const token = async () => (await client.routes.csrfToken().call())[0] as string;
+    let current = await token();
+    useCsrf(client.middlewares.notes.csrf, {getToken: () => current, refreshToken: async () => (current = await token())});
+    await warm();
+    await client.routes.rotateCsrfToken().call();
+  }
+
+  it('a retry encodes the same mutate params again: the rest and a union param are written once', async () => {
+    await staleCsrf(() => client.routes.notes.tagNote('warm').call());
+    const calls = await spyOnFetch(async () => {
+      const [text, error] = await client.routes.notes.tagNote(1n, 'a', 'b').call();
+      expect(error).toBeUndefined();
+      expect(text).toBe('bigint:1 [a,b]');
+    });
+    const sent = calls.map((call) => call.body['notes/tagNote']).filter(Boolean);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual(sent[0]);
+  });
+});
