@@ -103,7 +103,8 @@ export const luhnSum = registerPureFnFactory(function () {
 // for it. The walk here settles SHAPE only, the checksum is luhnSum's, shared with the mock generator.
 export const isCreditCard = registerPureFnFactory(function (utl: RTUtils) {
   const luhnSumFn = utl.getPureFn(luhnSum) as (value: string) => number;
-  return function _is_credit_card(value: string, params: {separators?: string}): string {
+  // `networks` is the network check's: the format passes one params object to both.
+  return function _is_credit_card(value: string, params: {networks?: readonly string[]; separators?: string}): string {
     if (typeof value !== 'string' || value === '') return 'format';
     const separators = params.separators;
     let count = 0;
