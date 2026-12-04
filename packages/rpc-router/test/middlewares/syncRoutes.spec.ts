@@ -133,7 +133,7 @@ describe('mionSyncRoutes', () => {
       expect(syncSlot(swapped)).toMatchObject({type: 'route-types-mismatch', errorData: {routeIds: ['hello', 'bye']}});
       expect(calls).toEqual([]);
 
-      const response = await dispatch(MION_BATCH_PATH, {[SYNC]: [ids], auth: ['t'], hello: ['Ana'], bye: ['Ana']}, 'id=pair');
+      const response = await dispatch(MION_BATCH_PATH, {[SYNC]: [ids], auth: ['t'], hello: ['Ana'], bye: ['Ana', 0]}, 'id=pair');
       expect(syncSlot(response)).toBeUndefined();
       expect(calls).toEqual(['auth:t', 'hello', 'bye']);
     });

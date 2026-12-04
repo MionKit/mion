@@ -972,6 +972,7 @@ describe('batches', () => {
         source,
         restIds: restMion.route((ctx, ...ids: number[]): number[] => ids),
         firstAndRest: restMion.route((ctx, first: number, ...ids: number[]): number[] => [first, ...ids]),
+        withNote: restMion.route((ctx, first: number, note?: number): string => `${first}:${note}`),
       });
       registerMapper(`${MAPPER}toRestId`, 'return (value) => value.id;');
       registerBatches({
@@ -983,14 +984,36 @@ describe('batches', () => {
           routes: ['source', 'firstAndRest'],
           mappings: [{fromId: 'source', toId: 'firstAndRest', mapperKey: `${MAPPER}toRestId`, paramIndex: 2}],
         },
+        firstRestItem: {
+          routes: ['source', 'firstAndRest'],
+          mappings: [{fromId: 'source', toId: 'firstAndRest', mapperKey: `${MAPPER}toRestId`, paramIndex: 1}],
+        },
+        fixedParam: {
+          routes: ['source', 'firstAndRest'],
+          mappings: [{fromId: 'source', toId: 'firstAndRest', mapperKey: `${MAPPER}toRestId`, paramIndex: 0}],
+        },
+        optionalParam: {
+          routes: ['source', 'withNote'],
+          mappings: [{fromId: 'source', toId: 'withNote', mapperKey: `${MAPPER}toRestId`, paramIndex: 1}],
+        },
       });
 
       const bare = await dispatchBatch(getDefaultRequest({source: [], restIds: [1]}), 'id=bareRest');
       expect(bare.hasErrors).toBe(false);
       expect(bare.body.restIds).toEqual([1, 7]);
-      const tuple = await dispatchBatch(getDefaultRequest({source: [], firstAndRest: [1, 2]}), 'id=tupleRest');
+      // the rest arguments travel as one array in the last slot: the mapping lands inside it
+      const tuple = await dispatchBatch(getDefaultRequest({source: [], firstAndRest: [1, [2, null]]}), 'id=tupleRest');
       expect(tuple.hasErrors).toBe(false);
       expect(tuple.body.firstAndRest).toEqual([1, 2, 7]);
+      const firstItem = await dispatchBatch(getDefaultRequest({source: [], firstAndRest: [1, [null]]}), 'id=firstRestItem');
+      expect(firstItem.body.firstAndRest).toEqual([1, 7]);
+      // a client placeholder may be missing from the rest slot: the mapping creates it
+      const noSlot = await dispatchBatch(getDefaultRequest({source: [], firstAndRest: [1, 0]}), 'id=firstRestItem');
+      expect(noSlot.body.firstAndRest).toEqual([1, 7]);
+      const fixed = await dispatchBatch(getDefaultRequest({source: [], firstAndRest: [null, [3]]}), 'id=fixedParam');
+      expect(fixed.body.firstAndRest).toEqual([7, 3]);
+      const optional = await dispatchBatch(getDefaultRequest({source: [], withNote: [1, null]}), 'id=optionalParam');
+      expect(optional.body.withNote).toEqual('1:7');
     });
 
     // A mapping may name a route of the batch (registration checks that) which the server maps

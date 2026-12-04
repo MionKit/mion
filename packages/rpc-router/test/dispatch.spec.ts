@@ -453,7 +453,7 @@ describe('Dispatch routes', () => {
     it('return an error if data is missing from body', async () => {
       mion.initRoutes({changeUserName});
 
-      const request = getDefaultRequest('changeUserName', []);
+      const request = getDefaultRequest('changeUserName', [null]);
 
       const response = await dispatchRoute('/changeUserName', request.body, request.headers, headersFromRecord({}), request, {});
       // Validation errors are unexpected errors (not part of return type union)
@@ -470,7 +470,7 @@ describe('Dispatch routes', () => {
     it("return an error if can't deserialize method", async () => {
       mion.initRoutes({getSameDate});
 
-      const request = getDefaultRequest('getSameDate', []);
+      const request = getDefaultRequest('getSameDate', [null]);
 
       const response = await dispatchRoute('/getSameDate', request.body, request.headers, headersFromRecord({}), request, {});
       const error = response.body[MION_ROUTES.thrownErrors]?.['getSameDate'];
@@ -484,6 +484,29 @@ describe('Dispatch routes', () => {
         publicMessage: `Invalid params in 'getSameDate', validation failed.`,
         errorData: {typeErrors: [{path: [0], expected: 'objectLiteral'}]},
       });
+    });
+
+    // A tuple's JSON is fixed length: a short or flat array is an early send without metadata, refused so the client
+    // fetches it and resends; validation never sees it.
+    it('refuse a params array of the wrong length as a serialization error', async () => {
+      const tagged = mion.route((ctx, id: number, note?: string, ...tags: string[]): string => `${id}:${note}:${tags}`);
+      mion.initRoutes({changeUserName, tagged});
+      for (const [id, params] of [
+        ['changeUserName', []],
+        ['changeUserName', [{name: 'a', surname: 'b'}, 1]],
+        ['tagged', [1]],
+        ['tagged', [1, 'a', 'b', 'c']],
+      ] as const) {
+        const request = getDefaultRequest(id, params as any[]);
+        const response = await dispatchRoute(`/${id}`, request.body, request.headers, headersFromRecord({}), request, {});
+        expect(response.body[MION_ROUTES.thrownErrors]?.[id]).toMatchObject({
+          type: 'serialization-error',
+          errorData: {deserializeError: `params must have ${id === 'tagged' ? 3 : 1} items`},
+        });
+      }
+      const request = getDefaultRequest('tagged', [1, 0, ['a', 'b']]);
+      const response = await dispatchRoute('/tagged', request.body, request.headers, headersFromRecord({}), request, {});
+      expect(response.body.tagged).toEqual('1:undefined:a,b');
     });
 
     it('refuse a body with no entry for the route by validation, never by decoding the frozen sentinel', async () => {
