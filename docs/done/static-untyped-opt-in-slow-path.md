@@ -96,4 +96,7 @@ JSON decoder is refused: its parse target `WP_<id>` has no spelling for an untyp
   here: the `untyped` case expects native output equal to Node's and the slow parse under gdb, as the todo states.
 - Docs: configuration page, static build section (opt-in and cost; the stale "errorData dropped" text fixed), the
   generated diagnostics catalog.
-- Found and filed: the typed emit fuzz fails on two other seeds, on `main` too (a todo in this PR).
+- Found and fixed: the typed emit fuzz failed on seeds 0x1234abcd and 0x0badf00d, on `main` too. A brand
+  (`string & {__brand: 'x'}`) is now cast in static decoders and an `any` in one is static-data-untyped; a static
+  encoder leaves out an `undefined`-valued index key; the fuzz no longer marks a plain JSON union of two object shapes
+  as having no parse form. Each shape is a fixed test.
