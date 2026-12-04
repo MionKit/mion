@@ -62,11 +62,56 @@ type JSONShapeUnionIsRaw<T> = [Exclude<T, string | number | boolean | null | und
 /** A declared `undefined` member stays spelled: it surfaces as an absent optional slot, which reads back as `undefined`. **/
 type JSONShapeRawMember<T, Depth extends number> = T extends undefined ? undefined : JSONShapeNode<T, Depth>;
 
-/** An undefined-capable slot spells `null`, because the tuple emitter replaces it so the array keeps its length (json_prepare.go, emitTupleMemberPrepareForJson). **/
+/** An undefined-capable array item or required tuple slot spells `null`, JSON.stringify's spelling of `undefined` in an array. **/
 // Object properties keep `undefined` instead: an absent key reads back as undefined.
 type JSONShapeArraySlot<V, Depth extends number> = undefined extends V
   ? JSONShape<Exclude<V, undefined>, _JSONShapeDepth[Depth]> | null
   : JSONShape<V, _JSONShapeDepth[Depth]>;
+
+type JSONShapeHas<J, C> = [Extract<J, C>] extends [never] ? false : true;
+
+/** Type twin of firstFreeAbsentMarker (absent_marker.go): the first of `0`, `null`, `false` the slot's members' wire cannot be. **/
+type JSONShapeMarker<J> = object extends J
+  ? null // unknown / {} / object — can be all three
+  : JSONShapeHas<J, number> extends false
+    ? 0
+    : JSONShapeHas<J, null> extends false
+      ? null
+      : JSONShapeHas<J, boolean> extends false
+        ? false
+        : null;
+
+/** A missing optional tuple slot travels as its absent marker; the marker reads its members one by one, like the Go side. **/
+type JSONShapeOptionalSlot<V, Depth extends number> =
+  | JSONShape<Exclude<V, undefined>, _JSONShapeDepth[Depth]>
+  | JSONShapeMarker<Exclude<V, undefined> extends infer M ? (M extends unknown ? JSONShapeNode<M, Depth> : never) : never>;
+
+/** A tuple travels full length: an optional slot holds its value or marker (no `?`), a rest is one array slot. Slot names are not kept. **/
+type JSONShapeTuple<
+  T extends readonly unknown[],
+  Depth extends number,
+  Head extends unknown[] = [],
+  Tail extends unknown[] = [],
+> = T extends readonly []
+  ? [...Head, ...Tail]
+  : T extends readonly [infer H, ...infer R]
+    ? JSONShapeTuple<R, Depth, [...Head, JSONShapeArraySlot<H, Depth>], Tail>
+    : T extends readonly (infer E)[]
+      ? E[] extends T
+        ? [...Head, JSONShapeArraySlot<E, Depth>[], ...Tail] // the rest
+        : T extends readonly [...infer I, infer L]
+          ? JSONShapeTuple<I, Depth, Head, [JSONShapeArraySlot<L, Depth>, ...Tail]> // a slot after the rest
+          : T extends readonly [(infer H)?, ...infer R]
+            ? JSONShapeTuple<R, Depth, [...Head, JSONShapeOptionalSlot<H, Depth>], Tail>
+            : never
+      : never;
+
+/** A plain array keeps its items; a tuple is its fixed-length wire. **/
+type JSONShapeArrayOrTuple<T extends readonly unknown[], Depth extends number> = T extends readonly (infer E)[]
+  ? E[] extends T
+    ? JSONShapeArraySlot<E, Depth>[]
+    : JSONShapeTuple<T, Depth>
+  : never;
 
 /** The object members' `[-1, merged]` envelope arm is approximated by the plain union of their wire shapes. **/
 type JSONShapeUnion<T, Depth extends number> =
@@ -123,7 +168,7 @@ type JSONShapeLadder<T, Depth extends number> =
         : never // unreachable — gate guarantees a Set
       : T extends readonly unknown[]
         ? Extract<keyof T, JSONShapeSentinelKeys> extends never
-          ? {-readonly [K in keyof T]: JSONShapeArraySlot<T[K], Depth>} // array + tuple — slots recurse
+          ? JSONShapeArrayOrTuple<T, Depth>
           : T extends readonly (infer E)[]
             ? JSONShapeArraySlot<E, Depth>[] // structurally-branded array — element wire, brand gone
             : never // unreachable — gate guarantees an array
