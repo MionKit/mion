@@ -7,7 +7,7 @@ const newSharedData = (): SharedData => ({me: null});
 
 const mion = createMionRouter({sharedDataFactory: newSharedData});
 
-// a handler written apart types its context: a bare CallContext has no shared data
+// a bare CallContext has no shared data
 function sayHello(ctx: CallContext<SharedData>): string {
   return `Hello ${ctx.shared.me?.name}`; // written by auth below
 }
