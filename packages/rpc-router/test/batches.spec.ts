@@ -944,6 +944,19 @@ describe('batches', () => {
       });
     });
 
+    it('two mappings with the same mapper into two params of one route are two steps', async () => {
+      resetRouter();
+      const pairMion = createMionRouter();
+      pairMion.initRoutes({source, pair: pairMion.route((ctx, a: number, b: number): number[] => [a, b])});
+      registerMapper(`${MAPPER}toPairId`, 'return (value) => value.id;');
+      const mapping = (paramIndex: number) => ({fromId: 'source', toId: 'pair', mapperKey: `${MAPPER}toPairId`, paramIndex});
+      registerBatches({both: {routes: ['source', 'pair'], mappings: [mapping(0), mapping(1)]}});
+
+      const response = await dispatchBatch(getDefaultRequest({source: [], pair: [null, null]}), 'id=both');
+      expect(response.hasErrors).toBe(false);
+      expect(response.body.pair).toEqual([7, 7]);
+    });
+
     it('rejects a paramIndex equal to the target route arity', async () => {
       registerBatches({atArity: withMapping(`${MAPPER}doesNotExist`, 1)});
 
