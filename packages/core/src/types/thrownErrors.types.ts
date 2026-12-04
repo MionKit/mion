@@ -8,13 +8,13 @@
 import type {AnyRpcError, RpcError, ValidationError, ValidationErrorData} from '../errors.ts';
 import type {BatchMapping} from './pureFunctions.types.ts';
 
-/** mion's own thrown error types with no data. Distributive, so each is its own union member and narrows alone. */
+/** Distributive, so each type is its own union member and narrows alone. */
 type NoDataError<ErrType extends string> = ErrType extends string ? RpcError<ErrType> : never;
 
 type BatchMappingErrorData = {batchId: string; mapping: BatchMapping};
 type BatchMapperFailedData = Pick<BatchMapping, 'fromId' | 'toId' | 'paramIndex'>;
 
-/** The errors mion puts in `@thrownErrors` (server, platforms, client), each with its data. Their type names are reserved. */
+/** Errors mion puts in `@thrownErrors` (server, platforms, client); their type names are reserved. */
 export type MionThrownError =
   | ValidationError
   | RpcError<'response-validation-error', ValidationErrorData>
@@ -69,7 +69,7 @@ export type MionThrownError =
 /** Any `RpcError` user code or a library throws: no build can list them, so its data is untyped. */
 export type UserThrownError = AnyRpcError;
 
-/** An entry of `@thrownErrors`. A `type` never proves the error is mion's: narrow with `isMionThrownError`. */
+/** A `type` never proves the error is mion's: narrow with `isMionThrownError`. */
 export type ThrownError = MionThrownError | UserThrownError;
 
 /** `@thrownErrors` on the client. An interface, so its union is built only where it is read. */
@@ -77,5 +77,4 @@ export interface ThrownErrors extends Array<ThrownError> {
   [index: number]: ThrownError;
 }
 
-/** mion's own thrown error of one type. */
 export type MionThrownErrorOf<ErrType extends MionThrownError['type']> = Extract<MionThrownError, {type: ErrType}>;

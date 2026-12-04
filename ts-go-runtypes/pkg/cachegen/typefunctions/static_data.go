@@ -95,7 +95,6 @@ func (walk *staticDataWalk) visit(ref *reflection.RunType, path string) {
 				walk.report(diagnostics.CodeStaticDataClassInstance, staticDataPath(path), node.TypeName)
 				return
 			}
-			// Untyped data needs a real type, except the AnyRpcError catch-all at a slot root.
 			untyped := untypedErrorData(node, walk.ctx.ResolveRef)
 			if untyped && !(walk.slotRoot(path) && IsAnyRpcError(node, walk.ctx.ResolveRef)) {
 				walk.report(diagnostics.CodeStaticDataUntyped, path+".errorData")
@@ -113,8 +112,7 @@ func (walk *staticDataWalk) visit(ref *reflection.RunType, path string) {
 	}
 }
 
-// slotRoot reports a thrown errors slot root, the one place the AnyRpcError catch-all sends untyped errorData:
-// the root itself (`mion@platformError`) or a root record's value (`@thrownErrors`), never a route helper slot.
+// slotRoot reports where the catch-all may send untyped errorData: `mion@platformError` or an `@thrownErrors` value.
 func (walk *staticDataWalk) slotRoot(path string) bool {
 	return !walk.routeSlot && walk.unionDepth == 0 && (path == "" || path == "[key]")
 }
