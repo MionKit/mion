@@ -6,15 +6,17 @@
 //   RT-FAILAGREE  a type one lane refuses, every lane refuses.
 //   RT-NATIVE     native JSON.parse reads the keyed encoders' output back to the same JSON-safe value.
 //   RT-THROW      no lane throws an uncontrolled error on a valid value.
-// compact collapses some present `null` optionals to absent (skipped via compactNullRisk); mutate works in place, so
-// every lane encodes a fresh clone; RT-NATIVE runs only on JSON-safe values (jsonRoundTripSafe).
+//   RT-TUPLE      a tuple root's wire is its fixed length: one slot per item, the rest one array.
+// compact collapses some present `null` optionals to absent (skipped via compactNullRisk), every lane does so for an
+// optional tuple item (skipped via tupleNullRisk); mutate works in place, so every lane encodes a fresh clone;
+// RT-NATIVE runs only on JSON-safe values (jsonRoundTripSafe).
 
 import {normalizeForComparison, deepCloneForRoundTrip} from '../../util/equalsHelpers.ts';
-import type {Decl, GeneratedType, PropShape, TypeShape} from '../core/typeGen.ts';
+import {tupleChildren, type Decl, type GeneratedType, type PropShape, type TypeShape} from '../core/typeGen.ts';
 import {ALL_LANES, type CompiledCodecs, type LaneId, type WiredCodec} from './roundtripHarness.ts';
 import {controlledCode} from '../type/diagOracle.ts';
 
-export type RoundtripOracleId = 'RT-VALIDATE' | 'RT-AGREE' | 'RT-STABLE' | 'RT-FAILAGREE' | 'RT-NATIVE' | 'RT-THROW';
+export type RoundtripOracleId = 'RT-VALIDATE' | 'RT-AGREE' | 'RT-STABLE' | 'RT-FAILAGREE' | 'RT-NATIVE' | 'RT-TUPLE' | 'RT-THROW';
 
 export interface RoundtripViolation {
   oracle: RoundtripOracleId;
@@ -70,7 +72,9 @@ export function checkRoundtrip(compiled: CompiledCodecs, value: unknown, seed: n
   if (inputValid.threw) record(out, 'RT-THROW', 'all', ctx, `validate threw on the generated value: ${inputValid.threw}`, value);
   else if (!inputValid.ok) record(out, 'RT-VALIDATE', 'all', ctx, 'validate rejected the generated value', value);
 
-  // Compact can't tell a present `null` from absent where an optional has no free placeholder.
+  // No lane can tell a present `null` from absent where an optional tuple item has no free marker, nor can compact
+  // for an optional prop.
+  if (tupleNullRisk(compiled.gen)) return;
   const compactExcluded = compactNullRisk(compiled.gen);
   const lanes = ALL_LANES.filter((id) => compiled.codecs[id] && !(id === 'compact' && compactExcluded));
 
@@ -137,6 +141,13 @@ export function checkRoundtrip(compiled: CompiledCodecs, value: unknown, seed: n
     } catch (err) {
       record(out, 'RT-THROW', id, ctx, `${id} decode threw on a valid wire: ${errMsg(err)}`, value);
       continue;
+    }
+
+    const tupleLength = rootTupleLength(compiled.gen);
+    if (tupleLength !== undefined) {
+      const wireLength = (JSON.parse(wire) as unknown[]).length;
+      if (wireLength !== tupleLength)
+        record(out, 'RT-TUPLE', id, ctx, `${id} wrote ${wireLength} tuple slots, the fixed length is ${tupleLength}`, value);
     }
 
     // RT-VALIDATE (output): the round-tripped value must validate.
@@ -225,6 +236,8 @@ function cloneWiresAgree(a: string, b: string): boolean {
   }
 }
 
+// A missing array item equals `undefined`: a decoded tuple holds its absent optional items as `undefined` slots.
+// JSON never parses to `undefined`, so two wires still need the same length.
 function deepEq(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
@@ -234,8 +247,7 @@ function deepEq(a: unknown, b: unknown): boolean {
   if (aArr) {
     const x = a as unknown[];
     const y = b as unknown[];
-    if (x.length !== y.length) return false;
-    for (let i = 0; i < x.length; i++) if (!deepEq(x[i], y[i])) return false;
+    for (let i = 0; i < Math.max(x.length, y.length); i++) if (!deepEq(x[i], y[i])) return false;
     return true;
   }
   const ao = a as Record<string, unknown>;
@@ -292,37 +304,64 @@ const WIRE_BOOLEAN = 4;
 const WIRE_ALL = WIRE_NUMBER | WIRE_NULL | WIRE_BOOLEAN;
 
 export function compactNullRisk(gen: GeneratedType): boolean {
-  const decls = new Map<string, Decl>();
-  for (const decl of gen.decls) decls.set(decl.name, decl);
-  return walkRisk(gen.root, decls, new Set());
+  return walkRisk(gen.root, declsOf(gen), new Set(), false);
 }
 
-// True when some optional property reachable from `shape` loses a present null.
-function walkRisk(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>): boolean {
+/** True when some optional tuple item loses a present null, in every strategy. **/
+export function tupleNullRisk(gen: GeneratedType): boolean {
+  return walkRisk(gen.root, declsOf(gen), new Set(), true);
+}
+
+function declsOf(gen: GeneratedType): Map<string, Decl> {
+  const decls = new Map<string, Decl>();
+  for (const decl of gen.decls) decls.set(decl.name, decl);
+  return decls;
+}
+
+/** The root tuple's fixed JSON length: one slot per item, one for the rest. **/
+function rootTupleLength(gen: GeneratedType): number | undefined {
+  let shape = gen.root;
+  const decls = declsOf(gen);
+  for (let decl = shape.kind === 'ref' ? decls.get(shape.name) : undefined; decl?.kind === 'type'; ) {
+    shape = decl.shape;
+    decl = shape.kind === 'ref' ? decls.get(shape.name) : undefined;
+  }
+  return shape.kind === 'tuple' ? tupleChildren(shape).length : undefined;
+}
+
+// True when some optional reachable from `shape` loses a present null: tuple items only, or also props (compact).
+function walkRisk(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>, tuplesOnly: boolean): boolean {
+  const walk = (child: TypeShape, nextSeen = seen) => walkRisk(child, decls, nextSeen, tuplesOnly);
   switch (shape.kind) {
     case 'array':
     case 'set':
-      return walkRisk(shape.elem, decls, seen);
+      return walk(shape.elem);
     case 'record':
-      return walkRisk(shape.value, decls, seen);
+      return walk(shape.value);
     case 'map':
-      return walkRisk(shape.key, decls, seen) || walkRisk(shape.value, decls, seen);
-    case 'tuple':
-      return shape.elems.some((s) => walkRisk(s, decls, seen));
+      return walk(shape.key) || walk(shape.value);
+    case 'tuple': {
+      const optionalFrom = shape.optionalFrom ?? shape.elems.length;
+      const slotRisk = shape.elems.some(
+        (s, i) => i >= optionalFrom && shapeCanBeNull(s, decls, seen) && wireClasses(s, decls, seen) === WIRE_ALL
+      );
+      return slotRisk || tupleChildren(shape).some((s) => walk(s));
+    }
     case 'union':
-      return mergedSlotsRisk(shape.members, decls, seen) || shape.members.some((member) => walkRisk(member, decls, seen));
+      if (!tuplesOnly && mergedSlotsRisk(shape.members, decls, seen)) return true;
+      return shape.members.some((member) => walk(member));
     case 'intersection':
-      return shape.members.some((s) => walkRisk(s, decls, seen));
+      return shape.members.some((s) => walk(s));
     case 'object':
-      if (shape.index && walkRisk(shape.index, decls, seen)) return true;
-      return propsRisk(shape.props, decls, seen);
+      if (shape.index && walk(shape.index)) return true;
+      return propsRisk(shape.props, decls, seen, tuplesOnly);
     case 'ref': {
       if (seen.has(shape.name)) return false;
       const decl = decls.get(shape.name);
       if (!decl) return false;
       const next = new Set(seen).add(shape.name);
-      if (decl.kind === 'type') return walkRisk(decl.shape, decls, next);
-      if (decl.kind === 'interface' || decl.kind === 'class') return propsRisk(decl.props, decls, next);
+      if (decl.kind === 'type') return walk(decl.shape, next);
+      if (decl.kind === 'interface' || decl.kind === 'class') return propsRisk(decl.props, decls, next, tuplesOnly);
       return false; // enum
     }
     default:
@@ -330,11 +369,16 @@ function walkRisk(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>)
   }
 }
 
-function propsRisk(props: PropShape[], decls: Map<string, Decl>, seen: Set<string>): boolean {
+function propsRisk(props: PropShape[], decls: Map<string, Decl>, seen: Set<string>, tuplesOnly: boolean): boolean {
   for (const prop of props) {
-    if (prop.optional && shapeCanBeNull(prop.shape, decls, seen) && wireClasses(prop.shape, decls, seen) === WIRE_ALL)
+    if (
+      !tuplesOnly &&
+      prop.optional &&
+      shapeCanBeNull(prop.shape, decls, seen) &&
+      wireClasses(prop.shape, decls, seen) === WIRE_ALL
+    )
       return true;
-    if (walkRisk(prop.shape, decls, seen)) return true; // nested optionals
+    if (walkRisk(prop.shape, decls, seen, tuplesOnly)) return true; // nested optionals
   }
   return false;
 }

@@ -43,10 +43,15 @@ function conforms(shape: TypeShape, value: unknown, decls: Map<string, Decl>): b
       );
     case 'record':
       return isPlainObject(value) && Object.values(value).every((v) => conforms(shape.value, v, decls));
-    case 'tuple':
-      return (
-        Array.isArray(value) && value.length === shape.elems.length && shape.elems.every((s, i) => conforms(s, value[i], decls))
+    case 'tuple': {
+      if (!Array.isArray(value)) return false;
+      const optionalFrom = shape.optionalFrom ?? shape.elems.length;
+      if (value.length < optionalFrom || (!shape.rest && value.length > shape.elems.length)) return false;
+      const rest = shape.rest;
+      return value.every((item, i) =>
+        i < shape.elems.length ? conforms(shape.elems[i], item, decls) : !!rest && conforms(rest, item, decls)
       );
+    }
     case 'union':
       return shape.members.some((m) => conforms(m, value, decls));
     case 'intersection':
