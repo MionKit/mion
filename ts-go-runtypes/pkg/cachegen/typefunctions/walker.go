@@ -151,6 +151,8 @@ type Walker struct {
 	// the placeholder. May be nil when the input graph is fully knotted, as in
 	// unit tests that hand-construct RunType structs.
 	RefTable map[string]*reflection.RunType
+	// derefFn resolves KindRef sentinels instead of RefTable, for a caller that only has a resolver (AbsentMarker).
+	derefFn func(*reflection.RunType) *reflection.RunType
 	// Emitter supplies the per-fn args, dispatch, and finalize logic.
 	Emitter Emitter
 	// VariantOptions carries the `ValidateOptions` set for THIS walker only. The
@@ -577,6 +579,9 @@ func (w *Walker) compileNode(rt *reflection.RunType, expectedCType CodeType) RTC
 func (w *Walker) resolveRef(rt *reflection.RunType) *reflection.RunType {
 	if rt == nil || rt.Kind != reflection.KindRef {
 		return rt
+	}
+	if w.derefFn != nil {
+		return w.derefFn(rt)
 	}
 	if w.RefTable == nil {
 		return nil

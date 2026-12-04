@@ -145,3 +145,58 @@ func TestRender_BoundedCollectionsCarryTheCollectionKeywords(t *testing.T) {
 		t.Errorf("Map with the whole bag: expected uniqueItems and the contains pair, got:\n%s", doc.Source)
 	}
 }
+
+// A tuple is its fixed-length wire form: every slot in prefixItems, a missing optional as its absent marker, the
+// rest as one array; tsTuple keeps what a reader needs to rebuild the TypeScript tuple.
+func TestRender_TupleIsItsFixedLengthWire(t *testing.T) {
+	num := &reflection.RunType{Kind: reflection.KindNumber}
+	str := &reflection.RunType{Kind: reflection.KindString}
+	date := &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	slot := func(name string, child *reflection.RunType, optional bool, flags ...string) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindTupleMember, Name: name, Child: child, Optional: optional, Flags: flags}
+	}
+	markers := WireHooks{AbsentMarker: func(child *reflection.RunType) string {
+		if child.Kind == reflection.KindNumber {
+			return "null"
+		}
+		return "0"
+	}}
+	cases := []struct {
+		name    string
+		members []*reflection.RunType
+		want    string
+	}{
+		{"labeled optional then rest", []*reflection.RunType{slot("a", num, false), slot("b", str, true), slot("c", date, false, "rest")},
+			"{type: 'array', prefixItems: [{type: 'number'}, {anyOf: [{type: 'string'}, {const: 0}]}, {type: 'array', items: {type: 'string', format: 'date-time', jsType: 'Date'}}], minItems: 3, items: false, tsLabels: ['a', 'b', 'c'], tsTuple: {optional: [1], rest: 2}}"},
+		{"number slot marker", []*reflection.RunType{slot("", str, false), slot("", num, true)},
+			"{type: 'array', prefixItems: [{type: 'string'}, {anyOf: [{type: 'number'}, {const: null}]}], minItems: 2, items: false, tsTuple: {optional: [1]}}"},
+		{"leading rest", []*reflection.RunType{slot("", str, false, "rest"), slot("", num, false)},
+			"{type: 'array', prefixItems: [{type: 'array', items: {type: 'string'}}, {type: 'number'}], minItems: 2, items: false, tsTuple: {rest: 0}}"},
+	}
+	for _, tc := range cases {
+		doc := RenderDocumentWire(&reflection.RunType{Kind: reflection.KindTuple, Children: tc.members}, derefOver(nil), markers)
+		if doc.Source != tc.want {
+			t.Errorf("%s:\n--- got ---\n%s\n--- want ---\n%s", tc.name, doc.Source, tc.want)
+		}
+	}
+}
+
+// Optional and rest params render like a tuple; only a defaulted param degrades.
+func TestRender_FunctionParamsAreATuple(t *testing.T) {
+	num := &reflection.RunType{Kind: reflection.KindNumber}
+	str := &reflection.RunType{Kind: reflection.KindString}
+	// a rest parameter's child is the whole array, unlike a rest tuple member's
+	fn := &reflection.RunType{Kind: reflection.KindFunction, Return: num, Parameters: []*reflection.RunType{
+		{Kind: reflection.KindParameter, Name: "id", Child: num},
+		{Kind: reflection.KindParameter, Name: "note", Child: str, Optional: true},
+		{Kind: reflection.KindParameter, Name: "tags", Child: &reflection.RunType{Kind: reflection.KindArray, Child: str}, Flags: []string{"rest"}},
+	}}
+	doc := RenderDocumentWire(fn, derefOver(nil), WireHooks{AbsentMarker: func(*reflection.RunType) string { return "0" }})
+	want := "{tsFunction: {params: {type: 'array', prefixItems: [{type: 'number'}, {anyOf: [{type: 'string'}, {const: 0}]}, {type: 'array', items: {type: 'string'}}], minItems: 3, items: false, tsLabels: ['id', 'note', 'tags'], tsTuple: {optional: [1], rest: 2}}, return: {type: 'number'}}}"
+	if doc.Source != want {
+		t.Errorf("--- got ---\n%s\n--- want ---\n%s", doc.Source, want)
+	}
+	if len(doc.Warnings) != 0 {
+		t.Errorf("unexpected warnings: %v", doc.Warnings)
+	}
+}

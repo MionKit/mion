@@ -104,6 +104,8 @@ type FrozenOnly = {readonly id: string};
 type Numeric = {[key: number]: string};
 type Route = `api/${string}`;
 type Notify = (message: string) => boolean;
+type Spread = [number, string?, ...Date[]];
+type Tag = (id: number, note?: string, ...tags: string[]) => void;
 type UserId = string & {readonly __brand: 'UserId'};
 
 const DATE_DOC = {type: 'string', format: 'date-time', jsType: 'Date'};
@@ -345,6 +347,20 @@ describe('json-schema-2020-12-javascript — the dialect spec', () => {
     });
   });
 
+  rule('TS-TUPLE', 'a tuple is fixed length; tsTuple names its optional slots and its rest slot', () => {
+    expect(createJsonSchemaFn<Spread>()()).toEqual({
+      type: 'array',
+      prefixItems: [
+        {type: 'number'},
+        {anyOf: [{type: 'string'}, {const: 0}]},
+        {type: 'array', items: {type: 'string', format: 'date-time', jsType: 'Date'}},
+      ],
+      minItems: 3,
+      items: false,
+      tsTuple: {optional: [1], rest: 2},
+    });
+  });
+
   rule('TS-READONLY', 'readonly members are named the way required names its own', () => {
     expect(createJsonSchemaFn<Frozen>()()).toEqual({
       type: 'object',
@@ -377,6 +393,19 @@ describe('json-schema-2020-12-javascript — the dialect spec', () => {
       tsFunction: {
         params: {type: 'array', prefixItems: [{type: 'string'}], minItems: 1, items: false, tsLabels: ['message']},
         return: {type: 'boolean'},
+      },
+    });
+    expect(createJsonSchemaFn<Tag>()()).toEqual({
+      tsFunction: {
+        params: {
+          type: 'array',
+          prefixItems: [{type: 'number'}, {anyOf: [{type: 'string'}, {const: 0}]}, {type: 'array', items: {type: 'string'}}],
+          minItems: 3,
+          items: false,
+          tsLabels: ['id', 'note', 'tags'],
+          tsTuple: {optional: [1], rest: 2},
+        },
+        return: {type: 'null', jsType: 'void'},
       },
     });
   });

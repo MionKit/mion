@@ -9,6 +9,7 @@ import (
 
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -22,7 +23,7 @@ type SchemaDocPair struct {
 }
 
 // SchemaDocProbe renders every resolvable non-generic declaration of absPath
-// through schemadoc.RenderDocument.
+// through the schemadoc renderer, with the encoders' absent markers.
 func SchemaDocProbe(prog *program.Program, typeChecker *checker.Checker, cache *runtype.Cache, markerOpts marker.Options, absPath string) ([]SchemaDocPair, error) {
 	sourceFile := prog.SourceFile(absPath)
 	if sourceFile == nil {
@@ -38,8 +39,9 @@ func SchemaDocProbe(prog *program.Program, typeChecker *checker.Checker, cache *
 		if resolveErr != nil {
 			continue
 		}
-		doc := schemadoc.RenderDocument(resolved.Node, func(node *reflection.RunType) *reflection.RunType {
-			return resolved.Resolve(node.ID)
+		deref := func(node *reflection.RunType) *reflection.RunType { return resolved.Resolve(node.ID) }
+		doc := schemadoc.RenderDocumentWire(resolved.Node, deref, schemadoc.WireHooks{
+			AbsentMarker: func(child *reflection.RunType) string { return typefunctions.AbsentMarker(child, deref) },
 		})
 		pairs = append(pairs, SchemaDocPair{Decl: declLabel(decl), Renderer: doc.Source})
 	}

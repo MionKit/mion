@@ -123,16 +123,16 @@ describe('jsonSchema output — tuples', () => {
     );
   });
 
-  it('optional members lower minItems; rest becomes items', () => {
+  it('a tuple is fixed length: an optional admits the absent markers, a rest is one array slot', () => {
     const optional = runTypeToJsonSchema(getRunType<[string, number?]>()).schema;
-    expect(optional.minItems).toBe(1);
-    expect(optional.items).toBe(false);
+    expect(optional.prefixItems).toEqual([{type: 'string'}, {anyOf: [{type: 'number'}, {enum: [0, null, false]}]}]);
+    expect(optional.minItems).toBe(2);
     expect(optional.maxItems).toBe(2);
 
     const rest = runTypeToJsonSchema(getRunType<[number, ...string[]]>()).schema;
-    expect(rest.prefixItems).toEqual([{type: 'number'}]);
-    expect(rest.items).toEqual({type: 'string'});
-    expect(rest.maxItems).toBeUndefined();
+    expect(rest.prefixItems).toEqual([{type: 'number'}, {type: 'array', items: {type: 'string'}}]);
+    expect(rest.items).toBe(false);
+    expect(rest.maxItems).toBe(2);
   });
 });
 

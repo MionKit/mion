@@ -26,6 +26,7 @@ export const JSON_SCHEMA_DIALECT_KEYWORDS = [
   'tsFunction',
   'tsTemplate',
   'tsLabels',
+  'tsTuple',
   'tsReadonly',
   'tsMeta',
 ] as const;
