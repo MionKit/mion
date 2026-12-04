@@ -71,3 +71,36 @@ this change touched, review its report against the code, and commit it as its ow
 - `pnpm test` and `pnpm run lint` green (scriptc opt-in tests aside).
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Plan: remove the static JSON generator (approved 2026-12-04)
+
+- Delete `json_prepare_static.go`, `json_restore_static.go`, `json_composite_static.go` and their three switches.
+  Move the helpers `validate.go` reads (`staticWireClass`, `staticDataTest`, `staticInstanceClasses`, `staticPath`)
+  unchanged into `static_union.go`.
+- Wire printer: drop its static mode (params object, `{i, v}` envelopes, `{k, v}` pairs, mion classes, declared
+  order, `readonly`), the envelope payload facts and the reason codes. `WP_` again leaves out an untyped type, in
+  every build. Static builds write no wire modules.
+- One new code, `static-json-unsupported`, on every JSON encode / decode family; the four old JSON codes
+  (`static-data-no-wire`, `static-json-prepare-strategy`, `static-json-restore-strategy`,
+  `static-json-prepare-class-serializer`) go.
+- Keep (validation uses them): `TP_<id>` route params and the params twin, the static data findings,
+  `static-data-union-overlap`, mion classes in type modules, `static-marker-circular-guard`,
+  `static-unknown-keys-strict`.
+- Docs: configuration page static sections, architecture notes, regenerated catalog.
+
+## Decisions taken while building it (approved by the orchestrator)
+
+- Route and middleware slots: a static build drops their JSON families with no module, no row and no error
+  (`staticRouteFamilies` in `static_sites.go`); a slot that asks for JSON only gets no row. An explicit
+  `create*Json*` call stays refused with `static-json-unsupported`. Static route slots get validation only for now.
+- A noop JSON entry is refused too. A JSON composite writes a throwing stub and reports nothing: its primitive's
+  refused entry reports the site once.
+- `static-json-unsupported` is a graph scope code with a nested example.
+- Disk cache format bumped to 27: a v26 static entry would replay a JSON function or a code nothing registers.
+- The wire printer's payload facts (`PayloadArm`, `KeyPayload`) went with the static mode. The `WP_` untyped revert
+  also restores the pre-opt-in wire type tests and the fuzz `untyped` no-parse-form mark.
+- Dead code found on the way, removed: `EmitContext.GetContextItem`, `orderedItems.get`, `isBranded`.
+- `tsconfig.static.json` excludes rebuilt from the real refusals of a static build; the JSON tests now give
+  `a JSON encode / decode function` as their reason.
+- The opt-in scriptc test keeps validation only: case values validated in both call shapes, and route params
+  validated as an object keyed by position. The thrown errors slot and the fast parse checks went (JSON only).
