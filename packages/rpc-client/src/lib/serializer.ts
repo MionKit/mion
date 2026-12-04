@@ -8,7 +8,7 @@
 import type {ResponseBody} from '@mionjs/router';
 import {type MethodWithJitFns, RpcError, isRpcError, MION_ROUTES, HandlerType} from '@mionjs/core';
 import type {CallContext} from '../types.ts';
-import {useMethodFns} from './methods.ts';
+import {hasMethod, useMethodFns} from './methods.ts';
 import {hasHeadersSubsetParam} from './headers.ts';
 import {ClientOptions} from '../types.ts';
 
@@ -62,7 +62,8 @@ function serializeJsonBody(context: CallContext): string {
   return `{${props.join(',')}}`;
 }
 
-/** Plain wire forms every server decoder accepts; a HeadersSubset goes out as HTTP headers, never in the body */
+/** Plain wire forms every server decoder accepts, laid out full length for a method whose row is known; a
+ *  HeadersSubset goes out as HTTP headers, never in the body */
 function serializeJSonBodyOptimistic(context: CallContext): string {
   const body: Record<string, any> = {};
   const subRequestIds = Object.keys(context.subRequestList);
@@ -72,7 +73,7 @@ function serializeJSonBodyOptimistic(context: CallContext): string {
     const params = hasHeadersSubsetParam(id, subRequest.params)
       ? getParamsWithoutHeadersSubset(subRequest.params)
       : subRequest.params;
-    if (params?.length) body[id] = params;
+    if (params?.length) body[id] = hasMethod(id) ? toParamsWireLayout(useMethodFns(id), params) : params;
   }
   return JSON.stringify(body, wireFormReplacer);
 }
