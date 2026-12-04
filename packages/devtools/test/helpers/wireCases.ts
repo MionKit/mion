@@ -81,7 +81,7 @@ export const CASES: readonly WireCase[] = [
     source: 'export type T = {o: object};',
     samples: '[{o: {k: 1}}]',
     W: '{o: object}',
-    WP: '{o: unknown}',
+    WP: '{o: object}',
     bad: ['{o: 1}'],
     untyped: true,
   },

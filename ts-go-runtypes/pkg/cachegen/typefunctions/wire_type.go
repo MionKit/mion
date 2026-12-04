@@ -83,7 +83,7 @@ type wireArm struct {
 	items []wireArm
 	// alts stand for a reference to a multi arm union, which the merge expands.
 	alts []wireArm
-	// untyped marks a written `any`, `unknown`, `object` or `{}` in parse form: `unknown`, scriptc's slow untyped parse.
+	// untyped marks a written `any`, `unknown` or `{}` in parse form: `unknown`, scriptc's slow untyped parse.
 	untyped bool
 	// envelope marks a static `{i, v}` envelope, whose items are its payload arms; two of them merge into one.
 	envelope bool
@@ -264,9 +264,13 @@ func (printer *WirePrinter) wire(node *reflection.RunType, form WireForm, path s
 	case reflection.KindTemplateLiteral:
 		return wireTemplateLiteral(node, path)
 	case reflection.KindAny, reflection.KindUnknown:
-		return untypedWire("unknown", form)
+		if form == WireParse {
+			return untypedParseWire()
+		}
+		return wireResult{arms: []wireArm{{text: "unknown", class: armOpaque}}}
 	case reflection.KindObject:
-		return untypedWire("object", form)
+		// `object` reads as itself, so a restore passing it through still returns its type.
+		return wireResult{arms: []wireArm{{text: "object", class: armOpaque}}}
 	case reflection.KindClass:
 		return printer.wireClass(node, form, path)
 	case reflection.KindObjectLiteral:
@@ -300,14 +304,6 @@ func primitiveWire(text string) wireResult {
 // failWire records the path below the printed node; Text spells an empty one `(root)`.
 func failWire(reason NoWireReason, path string) wireResult {
 	return wireResult{why: &NoWire{Reason: reason, Path: path}}
-}
-
-// untypedWire is a written `any`, `unknown` or `object`; the parse form reads it as `unknown`.
-func untypedWire(text string, form WireForm) wireResult {
-	if form == WireParse {
-		return untypedParseWire()
-	}
-	return wireResult{arms: []wireArm{{text: text, class: armOpaque}}}
 }
 
 // untypedParseWire is an untyped member's parse target: it sends the document holding it down scriptc's slow parse.
@@ -565,7 +561,7 @@ func (printer *WirePrinter) wireParams(node *reflection.RunType, form WireForm, 
 	if len(props) == 0 {
 		return wireResult{arms: []wireArm{{text: NoParamsType, class: armObject}}}
 	}
-	return objectWire(props, false, nil, form, path, true)
+	return objectWire(props, false, nil, form, true)
 }
 
 // NoParamsType is the empty params record, in the type modules too: scriptc's fast parser takes it, `{}` is untyped.
@@ -626,10 +622,10 @@ func (printer *WirePrinter) wireObject(node *reflection.RunType, members []*refl
 			arms:     valueWire.arms,
 		})
 	}
-	return objectWire(props, hasIndex, indexArms, form, path, printer.static)
+	return objectWire(props, hasIndex, indexArms, form, printer.static)
 }
 
-func objectWire(props []wireMember, hasIndex bool, indexArms []wireArm, form WireForm, path string, declaredOrder bool) wireResult {
+func objectWire(props []wireMember, hasIndex bool, indexArms []wireArm, form WireForm, declaredOrder bool) wireResult {
 	if !declaredOrder {
 		sort.Slice(props, func(i, j int) bool { return props[i].name < props[j].name })
 	}
@@ -827,7 +823,7 @@ func (printer *WirePrinter) wireMergedObject(layout FlatLayout, form WireForm, p
 			arms:     arms,
 		})
 	}
-	return objectWire(props, false, nil, form, path, printer.static)
+	return objectWire(props, false, nil, form, printer.static)
 }
 
 // merge is the parse form merge of one payload: all array arms fold into one array, two object shapes refuse.

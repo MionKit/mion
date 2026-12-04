@@ -1119,6 +1119,10 @@ func (w *Walker) staticValueCtxFn(body string, codeType CodeType) (string, bool)
 	for _, name := range identifiersIn(body) {
 		used[name] = true
 	}
+	if !used[valueName] {
+		// A body that never reads the value (`{}`'s clone is `{}`) takes no parameter for it: strict TS flags one unread.
+		params, args = params[:0], args[:0]
+	}
 	for _, name := range names[1:] {
 		if used[name] {
 			params = append(params, w.staticCtxParam(name))

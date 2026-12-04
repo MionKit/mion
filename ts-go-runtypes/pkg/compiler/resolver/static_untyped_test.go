@@ -70,8 +70,8 @@ func TestStaticEmit_UntypedSlowPath(t *testing.T) {
 			parseTarget += files[path]
 		}
 	}
-	// `{}` is named by its own wire module
-	for _, member := range []string{"meta?: unknown", "extra: unknown", "bag: unknown", "empty: WP_", "= unknown;"} {
+	// `{}` is named by its own wire module; `object` reads as itself, so the restore still returns its type
+	for _, member := range []string{"meta?: unknown", "extra: unknown", "bag: object", "empty: WP_", "= unknown;"} {
 		if !strings.Contains(parseTarget, member) {
 			t.Errorf("Loose's parse target must read each untyped member as unknown, %q missing:\n%s", member, parseTarget)
 		}
