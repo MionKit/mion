@@ -476,7 +476,13 @@ func emitStaticMergedRestore(ctx *EmitContext, payload string, layout FlatLayout
 			if !ok {
 				return "", false
 			}
-			value = "(" + staticWireTest(resolved, accessor) + " ? " + value + " : " + accessor + " as never)"
+			// The merged record holds every key optional: the test also rules out undefined. A union key's own restore
+			// narrows its arms, so only undefined is left to rule out.
+			test := staticWireTest(resolved, accessor)
+			if test == "" {
+				test = accessor + " !== undefined"
+			}
+			value = "(" + test + " ? " + value + " : " + accessor + " as never)"
 			key := slot.name
 			if !slot.isSafeName {
 				key = quoteJS(slot.name)
@@ -498,8 +504,12 @@ func emitStaticMergedRestore(ctx *EmitContext, payload string, layout FlatLayout
 	return "const " + p + " = " + payload + "; if (" + unknownKeysObjectGuard(p) + ") {" + strings.Join(clauses, " ") + "} return " + p + " as never", true
 }
 
-// staticCandidateNarrows reports no other candidate of the merged key shares resolved's JSON class with another wire.
+// staticCandidateNarrows reports a merged key only one member declares, or whose other candidates sharing resolved's
+// JSON class share its wire too.
 func staticCandidateNarrows(prop FlatMergedProp, resolved *reflection.RunType, ctx *EmitContext) bool {
+	if len(prop.Candidates) < 2 {
+		return true
+	}
 	class := staticWireClass(resolved)
 	if class == "" {
 		return false

@@ -886,3 +886,20 @@ func TestStaticEmit_OptionalObjectArmListsNoKeys(t *testing.T) {
 		}
 	}
 }
+
+// TestStaticEmit_UnionKeyOneArmOwns: a merged key only one arm declares needs no shared test, even holding a union.
+func TestStaticEmit_UnionKeyOneArmOwns(t *testing.T) {
+	diags, files := staticBuild(t, map[string]string{"owned.ts": "import {createJsonDecoderFn} from '@mionjs/run-types';\n" +
+		"export type T = {kind: 'a'; s?: {t: 'x'} | {t: 'y'; at: Date}} | {kind: 'b'; c: {n: number} | null};\n" +
+		"export const decode = createJsonDecoderFn<T>();\n"})
+	if len(diags) != 0 {
+		t.Fatalf("want no diagnostics, got %+v", diags)
+	}
+	found := false
+	for _, path := range sortedPaths(files) {
+		found = found || strings.Contains(files[path], ".c !== undefined ? ")
+	}
+	if !found {
+		t.Fatalf("want the union key read past an undefined test:\n%v", files)
+	}
+}
