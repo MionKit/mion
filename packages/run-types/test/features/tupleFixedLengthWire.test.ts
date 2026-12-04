@@ -5,12 +5,12 @@ import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn, createValidateFn} from '@mionjs/run-types';
 import type {JsonDecoderFn, JsonEncoderFn} from '@mionjs/run-types';
 
-type Codec<T> = {strategy: string; encode: JsonEncoderFn<T>; decode: JsonDecoderFn<T>};
+type Codec<T> = {strategy: string; encode: JsonEncoderFn; decode: JsonDecoderFn<T>};
 
 function codecs<T>(
-  clone: [JsonEncoderFn<T>, JsonDecoderFn<T>],
-  mutate: [JsonEncoderFn<T>, JsonDecoderFn<T>],
-  compact: [JsonEncoderFn<T>, JsonDecoderFn<T>]
+  clone: [JsonEncoderFn, JsonDecoderFn<T>],
+  mutate: [JsonEncoderFn, JsonDecoderFn<T>],
+  compact: [JsonEncoderFn, JsonDecoderFn<T>]
 ): Codec<T>[] {
   return [
     {strategy: 'clone', encode: clone[0], decode: clone[1]},
@@ -22,7 +22,7 @@ function codecs<T>(
 // Mutate encodes in place: each strategy gets its own copy of the value.
 function expectWire<T>(all: Codec<T>[], value: () => T, wire: string, decoded: unknown = value()): void {
   for (const {strategy, encode, decode} of all) {
-    const json = encode(value());
+    const json = String(encode(value()));
     expect(json, strategy).toBe(wire);
     expect(decode(json), strategy).toStrictEqual(decoded);
   }
@@ -133,7 +133,7 @@ describe('tuple JSON is fixed length in every strategy', () => {
   it('a long rest decodes without spreading it into one call', () => {
     const many = Array.from({length: 200_000}, (_, i) => `s${i}`);
     for (const {strategy, encode, decode} of rest) {
-      expect((decode(encode([1, ...many])) as Rest).length, strategy).toBe(many.length + 1);
+      expect((decode(String(encode([1, ...many]))) as Rest).length, strategy).toBe(many.length + 1);
     }
   });
 });
@@ -199,7 +199,7 @@ describe('the absent marker is picked per slot from its type', () => {
     const decode = createJsonDecoderFn<StrNull>();
     expect(encode(['a', null])).toBe('["a",null]');
     expect(encode(['a'])).toBe('["a",0]');
-    expect(decode(encode(['a', null]))).toStrictEqual(['a', null]);
+    expect(decode(String(encode(['a', null])))).toStrictEqual(['a', null]);
   });
 });
 
@@ -233,13 +233,13 @@ describe('a tuple nested in other shapes', () => {
       ],
     ] as const;
     for (const [encodeKeyed, decodeKeyed] of keyedCodecs) {
-      const json = encodeKeyed(value());
+      const json = String(encodeKeyed(value()));
       expect(json).toBe(keyed);
       expect(decodeKeyed(json)).toStrictEqual(decoded);
     }
     const encode = createJsonEncoderFn<Holder>(undefined, {strategy: 'compact'});
     const decode = createJsonDecoderFn<Holder>(undefined, {strategy: 'compact'});
-    const json = encode(value());
+    const json = String(encode(value()));
     expect(json).toBe(`[[1,0],[2,["a"]],[[3,[]],[4,["b","c"]]],[["k",[5,0,["${day}"]]]]]`);
     expect(decode(json)).toStrictEqual(decoded);
   });
@@ -248,10 +248,10 @@ describe('a tuple nested in other shapes', () => {
     type WithRest = Rest | string;
     const encode = createJsonEncoderFn<WithRest>();
     const decode = createJsonDecoderFn<WithRest>();
-    const json = encode([1, 'a', 'b']);
+    const json = String(encode([1, 'a', 'b']));
     expect(JSON.parse(json)).toStrictEqual([expect.any(Number), [1, ['a', 'b']]]);
     expect(decode(json)).toStrictEqual([1, 'a', 'b']);
-    expect(decode(encode('x'))).toBe('x');
+    expect(decode(String(encode('x')))).toBe('x');
   });
 });
 

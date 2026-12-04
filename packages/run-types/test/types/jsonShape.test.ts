@@ -85,13 +85,49 @@ function assertionsContainers() {
   type _roArr = Expect<Equals<JSONShape<readonly bigint[]>, `${bigint}`[]>>;
   // Tuples keep slot structure; a Date slot becomes its ISO string.
   type _tuple = Expect<Equals<JSONShape<[string, Date]>, [string, string]>>;
-  // A slot that can hold undefined spells null on the wire (the tuple emitter
-  // replaces undefined slots with null to preserve array length).
-  type _optSlot = Expect<Equals<JSONShape<[string, string?]>, [string, (string | null)?]>>;
+  // A tuple is full length: a missing optional is its absent marker, a rest is one array slot.
+  type _optSlot = Expect<Equals<JSONShape<[string, string?]>, [string, string | 0]>>;
+  type _optNumber = Expect<Equals<JSONShape<[string, number?]>, [string, number | null]>>;
+  type _optNumNull = Expect<Equals<JSONShape<[string, (number | null)?]>, [string, number | null | false]>>;
+  type _optAllThree = Expect<Equals<JSONShape<[string, (number | null | boolean)?]>, [string, number | boolean | null]>>;
+  type _optStrNull = Expect<Equals<JSONShape<[string, (string | null)?]>, [string, string | null | 0]>>;
+  type _optDate = Expect<Equals<JSONShape<[number, Date?]>, [number, string | 0]>>;
+  type _rest = Expect<Equals<JSONShape<[number, ...string[]]>, [number, string[]]>>;
+  type _optRest = Expect<Equals<JSONShape<[number, string?, ...Date[]]>, [number, string | 0, string[]]>>;
+  type _leadRest = Expect<Equals<JSONShape<[...string[], number]>, [string[], number]>>;
+  type _midRest = Expect<Equals<JSONShape<[number, ...bigint[], boolean]>, [number, `${bigint}`[], boolean]>>;
+  type _labeled = Expect<Equals<JSONShape<[id: number, note?: string]>, [number, string | 0]>>;
+  type _roTuple = Expect<Equals<JSONShape<readonly [number, ...string[]]>, [number, string[]]>>;
+  type _empty = Expect<Equals<JSONShape<[]>, []>>;
+  type _undefSlot = Expect<Equals<JSONShape<[string | undefined]>, [string | null]>>;
   type _undefElement = Expect<Equals<JSONShape<(string | undefined)[]>, (string | null)[]>>;
   // A structurally-branded plain array recovers its element wire, brand gone.
   type _branded = Expect<Equals<JSONShape<TF.FormattedArray<Date[], {uniqueItems: true}>>, string[]>>;
-  return [] as unknown as [_map, _roMap, _set, _roSet, _arr, _roArr, _tuple, _optSlot, _undefElement, _branded];
+  return [] as unknown as [
+    _map,
+    _roMap,
+    _set,
+    _roSet,
+    _arr,
+    _roArr,
+    _tuple,
+    _optSlot,
+    _optNumber,
+    _optNumNull,
+    _optAllThree,
+    _optStrNull,
+    _optDate,
+    _rest,
+    _optRest,
+    _leadRest,
+    _midRest,
+    _labeled,
+    _roTuple,
+    _empty,
+    _undefSlot,
+    _undefElement,
+    _branded,
+  ];
 }
 
 // ── Unions: raw when every member is JSON-natural, else the flat envelope ──
