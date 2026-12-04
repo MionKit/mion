@@ -1,9 +1,8 @@
 package diagnostics
 
-// emitMode static refusals of what has no fully typed form, in FamilyStatic. LevelError: nothing is written for them,
-// except static-data-untyped, a LevelRuntimeError: its untyped code works once the user downgrades it.
-// The `static-` prefix names no subsystem, so each Headline and Fix says what to change: the type, the call or an option.
-// Their examples carry ExampleEmitMode.
+// emitMode static refusals of what has no fully typed form. LevelError, nothing written, except static-data-untyped:
+// a LevelRuntimeError whose untyped code works once downgraded. The `static-` prefix names no subsystem,
+// so each Headline and Fix says what to change: the type, the call or an option.
 const (
 	CodeStaticDataUntyped                = "static-data-untyped"
 	CodeStaticDataTupleLayout            = "static-data-tuple-layout"

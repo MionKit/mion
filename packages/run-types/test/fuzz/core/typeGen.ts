@@ -53,8 +53,7 @@ export type TypeShape =
   | {kind: 'tuple'; elems: TypeShape[]; labels?: string[]; optional?: number; rest?: TypeShape}
   | {kind: 'object'; props: PropShape[]; index?: TypeShape; indexKey?: IndexKeyKind[]}
   | {kind: 'record'; value: TypeShape; structural?: ObjectStructural}
-  // `noParseForm` is set by the `mixedUnions` flavour when it builds a union that has no JSON parse form;
-  // `staticOverlap` when a static build cannot tell its object members apart though the union reads back as written.
+  // Set by `mixedUnions`: `noParseForm` when no JSON parse form; `staticOverlap` when only static can't split its objects.
   | {kind: 'union'; members: TypeShape[]; noParseForm?: 'overlap'; staticOverlap?: true}
   | {kind: 'intersection'; members: TypeShape[]}
   // A Set takes the ARRAY structural bag (it is an array on the wire), a Map

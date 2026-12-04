@@ -10,9 +10,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
-// TestStaticEmit_UntypedOptIn: an untyped member is static-data-untyped, a RuntimeError that halts the build until
-// downgraded. Its functions are still written, the decoder parsing it as `unknown`; a type with no untyped member keeps
-// fully typed functions. Both call shapes.
+// TestStaticEmit_UntypedOptIn: static-data-untyped halts the build until downgraded, yet its functions are written,
+// the decoder parsing the member as `unknown`.
 func TestStaticEmit_UntypedOptIn(t *testing.T) {
 	genDir := t.TempDir()
 	source := "import {createJsonEncoderFn, createJsonDecoderFn, createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';\n" +
@@ -120,8 +119,7 @@ func TestStaticEmit_UntypedEdges(t *testing.T) {
 	}
 }
 
-// TestStaticEmit_UntypedBrand: a brand's members print in the type module, so an `any` in one is static-data-untyped
-// like an `any` in the data. Both call shapes.
+// TestStaticEmit_UntypedBrand: a brand's members print in the type module, so an `any` there is static-data-untyped.
 func TestStaticEmit_UntypedBrand(t *testing.T) {
 	source := "import {createJsonDecoderFn} from '@mionjs/run-types';\n" +
 		"type Loose = string & {meta: any};\ntype Tagged = string & {__brand: 'id'};\n" +
