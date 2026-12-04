@@ -53,7 +53,8 @@ Load-bearing pipeline rules. Read before touching markers, rewrites, caches, val
 - `emitMode: 'static'`: plain typed functions, no `any` / `unknown` anywhere. A mion error's `errorData` defaults
   to `undefined` (no data), so a static build leaves it out. One exception: the `AnyRpcError` catch-all
   (`RpcError<string, unknown>`) sends its errorData untyped, like Node, only at a thrown errors slot root
-  (`AnyRpcError` or `Record<string, AnyRpcError>`, outside every route helper slot), encoder side only. Anywhere
+  (`AnyRpcError` or `Record<string, AnyRpcError>`, outside every route helper slot), encoder side only, or at the
+  return slot of a route `@mionjs/router` declares (`mion@thrownErrors`, `mion@platformError`), reader too. Anywhere
   else, and untyped errorData on any other error, is refused (`static-data-untyped`), so a route's fast path never
   holds `unknown`. Pinned by `TestStaticEmit_ThrownErrorsSlot` + `TestStaticEmit_CatchAllOutsideTheSlot`.
   The user opts in to untyped code by downgrading `static-data-untyped` (a RuntimeError): the untyped type's

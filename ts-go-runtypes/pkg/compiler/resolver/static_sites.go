@@ -176,6 +176,16 @@ func routeHelperSite(site protocol.Site) bool {
 	return site.Call != nil && site.Call.CalleeModule == apimeta.RouterModule
 }
 
+// mionSlotRouteSite is the return slot of a route the router itself declares: `@thrownErrors` and
+// `mion@platformError` are the thrown errors slot, so their catch-all errorData is a slot root.
+func (sess *Session) mionSlotRouteSite(site protocol.Site) bool {
+	if !routeHelperSite(site) || site.Call.Slot != "returnFns" {
+		return false
+	}
+	owner, _ := marker.PackageOfFile(sess.absPath(site.File), sess.Program.FS)
+	return owner == apimeta.RouterModule
+}
+
 // readsJson reports a site building a JSON decoder or restore function, which reads a parse target.
 func readsJson(site protocol.Site) bool {
 	for _, fnId := range siteFnIds(site) {
