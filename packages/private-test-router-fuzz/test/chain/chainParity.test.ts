@@ -414,6 +414,27 @@ mion.initRoutes({r: mion.route((ctx: CallContext<any>): number => 1), s: mion.ro
     expect(row.members.s.loose).toEqual([]);
   });
 
+  register('a static build of a bare CallContext app with no factory lists no loose shared data', async () => {
+    const built = buildShape({
+      name: 'bareContextStatic',
+      emitMode: 'static',
+      files: routes(`import type {CallContext} from '@mionjs/router';
+const mion = createMionRouter();
+mion.initRoutes({r: mion.route((ctx: CallContext, id: number): number => id), m: mion.middleware((ctx: CallContext): void => {})});
+`),
+    });
+    try {
+      const row = built.chain.routers.find((router) => router.file === 'src/routes.ts')!;
+      expect(built.diagnostics).not.toContain('static-');
+      expect(row.complete).toBe(true);
+      expect(row.router.sharedLoose).toBe(false);
+      expect(row.members.r.loose).toEqual([]);
+      expect(row.members.m.loose).toEqual([]);
+    } finally {
+      removeShape(built);
+    }
+  });
+
   register('a batch merges the build rows the way the runtime does', async () => {
     const built = buildShape({
       name: 'batch',
