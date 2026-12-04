@@ -1081,8 +1081,7 @@ Listed here because each one is a handler shape a static build refuses:
 | a type that is not data (no `w/` module) | its encoder's existing per-site error; the static build still refuses it when that error is silenced (code owned by the static emit work) |
 | a type the data printer cannot spell | `static-marker-type-not-printable` |
 | a user class as data (mion's own error classes and `HeadersSubset` excepted) | `static-data-class-instance` |
-| a class with a custom `serialize` (DECIDED by the user) | `static-json-prepare-class-serializer` |
-| the `mutate` or `compact` parser on the route or the router | `static-json-prepare-strategy`, `static-json-restore-strategy` |
+| any JSON encoder, decoder, prepare or restore function, or a class serializer (no static JSON functions yet) | `static-json-unsupported` |
 | a `checkUnknowns` validator | `static-unknown-keys-strict` |
 | a site armed with `rejectCircularRefs` | `static-marker-circular-guard` |
 | an override (`overrideX<T>(pureFn)`) | `static-override-unsupported` |

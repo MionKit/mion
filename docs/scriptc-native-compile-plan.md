@@ -310,8 +310,7 @@ Each is a build error with its own code. Nothing falls back to a dynamic path: t
 | A type that is not data (no `w/` module) | its encoder's existing per-site error; a static build still refuses it when that error is silenced (code owned by the static emit work) |
 | A type the data printer cannot spell | `static-marker-type-not-printable` |
 | A user class as data (mion's own error classes excepted). Left out for now | `static-data-class-instance` |
-| A class with a custom `serialize` | `static-json-prepare-class-serializer` |
-| The `mutate` or `compact` JSON strategy | `static-json-prepare-strategy`, `static-json-restore-strategy` |
+| Any JSON encoder, decoder, prepare or restore function, or a class serializer (no static JSON functions yet) | `static-json-unsupported` |
 | A `checkUnknowns` validator. Left out for now (user decision) | `static-unknown-keys-strict` |
 | A site armed with `rejectCircularRefs` | `static-marker-circular-guard` |
 | An override (`overrideX<T>(pureFn)`), a `jsonEncoder` / `jsonDecoder` one included | `static-override-unsupported` |
