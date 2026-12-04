@@ -15,6 +15,8 @@
 //   SH-PROTO     Object.prototype untouched after the run
 //   SH-GATE      behind mionSecurity, a route runs exactly when its intent accepts the method, the request is
 //                same-origin or trusted, and any body is typed JSON (the gate lane, over raw HTTP)
+//   SH-TUPLE     a params tuple runs only in its fixed form: a short or long array, a rest slot that is not an
+//                array or a null required item is a 4xx and never a handler call (the tuple lane, in process)
 
 import {createConnection} from 'node:net';
 import type {Server} from 'node:http';
@@ -43,7 +45,15 @@ const mion = createMionRouter({sharedDataFactory: (): {user: null} => ({user: nu
 
 // ############# oracles #############
 
-export type HttpOracleId = 'SH-ALIVE' | 'SH-ENVELOPE' | 'SH-NO5XX' | 'SH-NOLEAK' | 'SH-TIME' | 'SH-PROTO' | 'SH-GATE';
+export type HttpOracleId =
+  | 'SH-ALIVE'
+  | 'SH-ENVELOPE'
+  | 'SH-NO5XX'
+  | 'SH-NOLEAK'
+  | 'SH-TIME'
+  | 'SH-PROTO'
+  | 'SH-GATE'
+  | 'SH-TUPLE';
 
 export interface HttpViolation {
   oracle: HttpOracleId;
@@ -125,6 +135,7 @@ type Tree = {value: number; children: Tree[]};
 type Either = Date | bigint | {kind: 'a'; n: number} | string;
 
 const gateRuns = {save: 0, read: 0, ping: 0};
+const tupleRuns = {restSum: 0, optionalNote: 0};
 const GATE_TRUSTED_ORIGIN = 'https://app.example.com';
 
 const routes = {
@@ -147,6 +158,11 @@ const routes = {
     throw new Error('handler exploded with a secret /home/user/app.ts:12');
   }),
   compact: compactTestRoutes,
+  // the tuple lane counts runs too: a wrong-shape params array must never reach a handler
+  tuple: {
+    restSum: mion.route((ctx, first: number, ...rest: number[]): number => (tupleRuns.restSum++, first + rest.length)),
+    optionalNote: mion.route((ctx, id: number, note?: string): string => (tupleRuns.optionalNote++, `${id}${note ?? ''}`)),
+  },
   // the gate lane counts runs: a route that ran is the observation its oracle checks
   gate: {
     mionSecurity: mionSecurity({origins: [GATE_TRUSTED_ORIGIN]}),
@@ -170,14 +186,17 @@ const VALID_USER: User = {
 // `Record<string, unknown>` would erase. Indexing by a dynamic route id still works.
 const validBodies = {
   echoUser: {echoUser: [VALID_USER]},
-  sumAll: {sumAll: [[1, 2, 3]]},
-  withDate: {withDate: [new Date('2024-01-02T03:04:05.000Z')]},
+  // the session middleware's optional `token`: its absent marker 0, then present
+  sumAll: {sumAll: [[1, 2, 3]], session: [0]},
+  withDate: {withDate: [new Date('2024-01-02T03:04:05.000Z')], session: ['good']},
   withCollections: {withCollections: [[['k', 1]], ['t']]},
   either: {either: [[0, '2024-01-02T03:04:05.000Z']]},
   tree: {tree: [{value: 1, children: [{value: 2, children: []}]}]},
   big: {big: ['123']},
   setHeader: {setHeader: ['plain']},
   boom: {boom: []},
+  'tuple/restSum': {'tuple/restSum': [1, [2, 3]]},
+  'tuple/optionalNote': {'tuple/optionalNote': [1, 0]},
 };
 
 const JSON_ROUTES = Object.keys(validBodies);
@@ -969,4 +988,88 @@ export async function runGateFuzz(seed: number, iterations: number): Promise<Gat
 /** Replays one gate step by the seed its violation printed. */
 export function replayGateRequest(stepSeed: number): GateRequest {
   return buildGateRequest(makeRng(stepSeed));
+}
+
+// ############# tuple lane: SH-TUPLE #############
+
+type TupleRoute = keyof typeof tupleRuns;
+const TUPLE_ROUTES: TupleRoute[] = ['restSum', 'optionalNote'];
+/** Fixed-form params the route runs on: a rest is one array in the last slot, a missing optional its marker. */
+const TUPLE_VALID: Record<TupleRoute, unknown[][]> = {
+  restSum: [
+    [1, []],
+    [1, [2, 3]],
+  ],
+  optionalNote: [
+    [1, 0],
+    [1, 'n'],
+  ],
+};
+/** Each wrong shape for a route; `x` is never a number, so a lone `x` is no valid rest item. */
+const TUPLE_ATTACKS: Record<string, (params: unknown[]) => unknown[] | null> = {
+  short: (params) => params.slice(0, -1),
+  long: (params) => [...params, 9],
+  'rest-not-array': (params) => (Array.isArray(params.at(-1)) ? [...params.slice(0, -1), 'x'] : null),
+  'null-required': (params) => [null, ...params.slice(1)],
+};
+
+export interface TupleRequest {
+  route: TupleRoute;
+  /** `valid` or a TUPLE_ATTACKS key */
+  attack: string;
+  params: unknown[];
+}
+
+function buildTupleRequest(rng: Rng): TupleRequest {
+  const route = rng.pick(TUPLE_ROUTES);
+  const valid = rng.pick(TUPLE_VALID[route]);
+  // a third valid, so a lane that refuses everything fails too
+  if (rng.chance(1 / 3)) return {route, attack: 'valid', params: valid};
+  const attack = rng.pick(Object.keys(TUPLE_ATTACKS));
+  const params = TUPLE_ATTACKS[attack](valid);
+  return params ? {route, attack, params} : {route, attack: 'valid', params: valid};
+}
+
+/** SH-TUPLE: a violation message when the answer or the run count is not what the shape says */
+export function checkTuple(request: TupleRequest, status: number, ran: boolean): string | null {
+  if (request.attack === 'valid') return status === 200 && ran ? null : `the fixed form was refused (status ${status})`;
+  if (ran) return `the handler ran on a ${request.attack} params array (status ${status})`;
+  return status >= 400 && status < 500 ? null : `a ${request.attack} params array answered ${status}, not a 4xx`;
+}
+
+export interface TupleReport {
+  violations: HttpViolation[];
+  /** requests sent, by attack */
+  outcomes: Record<string, number>;
+}
+
+/** Seeded fixed-form and wrong-shape params at the tuple routes, in process; every step replays from its seed. */
+export async function runTupleWireFuzz(seed: number, iterations: number): Promise<TupleReport> {
+  await openLane();
+  const violations: HttpViolation[] = [];
+  const outcomes: Record<string, number> = {};
+  const seeds = mulberry32(seed);
+  for (let i = 0; i < iterations; i++) {
+    const stepSeed = Math.floor(seeds() * 0xffffffff);
+    const request = buildTupleRequest(makeRng(stepSeed));
+    outcomes[request.attack] = (outcomes[request.attack] ?? 0) + 1;
+    const id = `tuple/${request.route}`;
+    const before = tupleRuns[request.route];
+    const response = await dispatchAttack({
+      id,
+      path: `/${id}`,
+      body: JSON.stringify({[id]: request.params}),
+      headers: {...AUTH_HEADERS},
+    });
+    const message = checkTuple(request, response.statusCode, tupleRuns[request.route] > before);
+    if (message)
+      violations.push({
+        oracle: 'SH-TUPLE',
+        attack: `tuple.${request.attack}`,
+        seed: stepSeed,
+        message,
+        input: JSON.stringify(request),
+      });
+  }
+  return {violations, outcomes};
 }
