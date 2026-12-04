@@ -368,6 +368,8 @@ export function describeStaticSuites(
     });
 
     it('every written module type-checks strictly', () => {
+      // A category whose every case is refused ships no module, and tsc takes no empty input.
+      if (tsFilesUnder(path.join(runDir, 'shipped')).length === 0) return;
       const output = strictestTypeCheck(runDir, ['shipped/**/*.ts']);
       expect(output.split('\n').filter((line) => /error TS\d+/.test(line))).toEqual([]);
     });
