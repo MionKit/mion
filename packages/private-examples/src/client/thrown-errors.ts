@@ -12,6 +12,6 @@ for (const thrown of response['@thrownErrors'] ?? []) {
     console.log('invalid:', thrown.errorData?.typeErrors);
   else if (isMionThrownError(thrown, 'request-timeout'))
     console.log('timed out');
-  // anything the server threw: its errorData is sent, typed unknown
+  // anything the server threw: errorData typed unknown
   else console.log(thrown.type, thrown.errorData);
 }
