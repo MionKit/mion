@@ -53,10 +53,6 @@ func (walk *staticDataWalk) visit(ref *reflection.RunType, path string) {
 	if node == nil {
 		return
 	}
-	if node.Kind == reflection.KindClass && IsAnyRpcError(node, walk.ctx.ResolveRef) && !walk.slotRoot(path) {
-		// Checked before the visited skip: a catch-all met first at a slot root is still refused deeper.
-		walk.report(diagnostics.CodeStaticDataUntyped, path+".errorData")
-	}
 	if node.ID != "" {
 		// A type seen once is reported once, at the first path that reached it.
 		if walk.visited[node.ID] {
@@ -99,9 +95,9 @@ func (walk *staticDataWalk) visit(ref *reflection.RunType, path string) {
 				walk.report(diagnostics.CodeStaticDataClassInstance, staticDataPath(path), node.TypeName)
 				return
 			}
-			// Untyped data needs a real type, except the AnyRpcError catch-all, checked by path above.
+			// Untyped data needs a real type, except the AnyRpcError catch-all at a slot root.
 			untyped := untypedErrorData(node, walk.ctx.ResolveRef)
-			if untyped && !IsAnyRpcError(node, walk.ctx.ResolveRef) {
+			if untyped && !(walk.slotRoot(path) && IsAnyRpcError(node, walk.ctx.ResolveRef)) {
 				walk.report(diagnostics.CodeStaticDataUntyped, path+".errorData")
 			}
 			// A mion error sends its wire members: a typed errorData is data like any other.

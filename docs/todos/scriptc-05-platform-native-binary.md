@@ -396,8 +396,9 @@ export function markFatal<Err extends AnyRpcError>(error: Err): Err {TypedError.
 
 - Decided after this design (user): a thrown error can carry any data, so `AnyRpcError.errorData` is `unknown`,
   sent through the static build's generated thrown errors slot encoder (the one untyped encode a static build
-  allows). `ErrorData` above then types only mion's own errors; no rule may refuse a thrown error's data as
-  undeclared. Re-measure this class shape under scriptc with `errorData?: unknown` before building it.
+  allows). Re-measure this class shape under scriptc with `errorData?: unknown` before building it. With no
+  `ErrorData` bound left, `ErrorData` and `static-rpc-error-data-undeclared` (below) go; keep them only if the
+  re-measure still finds a bound, and then never for an error that is thrown.
 - `RTValidationError` is a type import from `@mionjs/run-types/static`, the entry that exports types only.
 - Same exports as `errors.ts`: the guards (shared text, one `return`, taking `Error`), `setErrorOptions`,
   `ValidationError`, `ValidationErrorData`, and the `TypedParseError` types the static router work adds. Plus
@@ -609,7 +610,7 @@ is solved, not excepted:
 | batches | `static-rpc-batches-unsupported`, at `mion compile` | the static router work |
 | `createMionRouter.withTypes` | `static-rpc-with-types-unsupported`, at `mion compile` | the static router work |
 | `getRouteExecutable`, `getMiddlewareExecutable`, `getAnyExecutable` | `static-rpc-api-unsupported`, at `mion compile` | the static router work |
-| error data with a member not declared in `ErrorData` | `static-rpc-error-data-undeclared`, at `mion compile` | **this work** |
+| error data with a member not declared in `ErrorData` (only if the `AnyRpcError.errorData` re-measure above still finds a bound) | `static-rpc-error-data-undeclared`, at `mion compile` | **this work** |
 | `dispatchRoute`, `replyFetch`, `readRequestBody`, `getPublicApi` | scriptc's own, at `scriptc build`: `src/server.ts:1:27 - error SC0001: Module '"@mionjs/router"' has no exported member 'dispatchRoute'.` with the source line and a caret (measured, `raw/ref/m1.ts`). Clear and located, so no mion code. Under Node these four work in a static build | scriptc |
 | HTTPS options, the Vite dev host | not in `ScriptcHttpOptions`: a TypeScript error on the unknown option key, in the editor and at `mion compile` | tsc |
 

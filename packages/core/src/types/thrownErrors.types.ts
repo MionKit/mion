@@ -5,57 +5,32 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-import type {AnyRpcError, RpcError, ValidationError, ValidationErrorData} from './errors.ts';
-import type {BatchMapping} from './types/pureFunctions.types.ts';
-
-// ############# @thrownErrors #############
-
-export interface SerializationErrorData {
-  deserializeError: string;
-}
-
-export interface PrepareForJsonErrorData {
-  methodId: string;
-}
-
-export interface BatchRouteNotFoundData {
-  batchId: string;
-  routeId: string;
-}
-
-export interface BatchMappingErrorData {
-  batchId: string;
-  mapping: BatchMapping;
-}
-
-export interface BatchMapperFailedData {
-  fromId: string;
-  toId: string;
-  paramIndex: number;
-}
-
-export interface UnknownErrorData {
-  reason: string;
-}
+import type {AnyRpcError, RpcError, ValidationError, ValidationErrorData} from '../errors.ts';
+import type {BatchMapping} from './pureFunctions.types.ts';
 
 /** mion's own thrown error types with no data. Distributive, so each is its own union member and narrows alone. */
 type NoDataError<ErrType extends string> = ErrType extends string ? RpcError<ErrType> : never;
+
+type BatchMappingErrorData = {batchId: string; mapping: BatchMapping};
+type BatchMapperFailedData = Pick<BatchMapping, 'fromId' | 'toId' | 'paramIndex'>;
 
 /** The errors mion puts in `@thrownErrors` (server, platforms, client), each with its data. Their type names are reserved. */
 export type MionThrownError =
   | ValidationError
   | RpcError<'response-validation-error', ValidationErrorData>
   | RpcError<'headers-validation-error', ValidationErrorData>
-  | RpcError<'serialization-error', SerializationErrorData>
-  | RpcError<'prepare-for-json-response-error', PrepareForJsonErrorData>
-  | RpcError<'unknown-error', UnknownErrorData>
-  | RpcError<'batch-route-not-found', BatchRouteNotFoundData>
+  | RpcError<'serialization-error', {deserializeError: string}>
+  | RpcError<'prepare-for-json-response-error', {methodId: string}>
+  | RpcError<'unknown-error', {reason: string}>
+  | RpcError<'batch-route-not-found', {batchId: string; routeId: string}>
   | RpcError<'batch-mapping-invalid-source', BatchMappingErrorData>
   | RpcError<'batch-mapping-invalid-target', BatchMappingErrorData>
   | RpcError<'batch-mapping-invalid-param-index', BatchMappingErrorData>
   | RpcError<'batch-mapper-not-allowed', BatchMappingErrorData>
   | RpcError<'batch-mapping-source-failed', BatchMapperFailedData>
   | RpcError<'batch-mapper-failed', BatchMapperFailedData>
+  // the client copies whatever the failing decoder attached
+  | RpcError<'deserialization-error', unknown>
   | NoDataError<
       | 'parsing-json-request-error'
       | 'invalid-request-body'
@@ -104,11 +79,3 @@ export interface ThrownErrors extends Array<ThrownError> {
 
 /** mion's own thrown error of one type. */
 export type MionThrownErrorOf<ErrType extends MionThrownError['type']> = Extract<MionThrownError, {type: ErrType}>;
-
-/** Narrows a thrown error to mion's own error of that type, typed data included. */
-export function isMionThrownError<ErrType extends MionThrownError['type']>(
-  error: ThrownError,
-  type: ErrType
-): error is MionThrownErrorOf<ErrType> {
-  return error.type === type;
-}

@@ -58,7 +58,11 @@ func TestStaticEmit_ErrorData(t *testing.T) {
 		assertSameBinding(t, code, pair[0], pair[1])
 	}
 	var notFound, bad, restoreBad string
+	validatesNoData := false
 	for path, text := range readGenFiles(t, filepath.Join(genDir, "types")) {
+		// an error with no data checks errorData is absent, as other builds do
+		validatesNoData = validatesNoData || strings.Contains(text, "v.type === 'not-found' && typeof v.publicMessage === 'string'") &&
+			strings.Contains(text, "(v.errorData === undefined || typeof v.errorData === 'undefined')")
 		if match := untypedWord.FindString(text); match != "" {
 			t.Errorf("%s holds `%s`:\n%s", path, match, text)
 		}
@@ -82,6 +86,9 @@ func TestStaticEmit_ErrorData(t *testing.T) {
 	}
 	if bad == "" || !strings.Contains(bad, "errorData?:") {
 		t.Errorf("the typed error's wire must carry errorData:\n%s", bad)
+	}
+	if !validatesNoData {
+		t.Errorf("the validator of the error with no data must check its errorData is absent")
 	}
 }
 
@@ -214,40 +221,39 @@ func TestStaticEmit_ThrownErrorsSlot(t *testing.T) {
 // never untyped, and the client parses `@thrownErrors` without one.
 func TestStaticEmit_CatchAllOutsideTheSlot(t *testing.T) {
 	for _, spelling := range []string{"{ok: string} | AnyRpcError", "{err: AnyRpcError}", "AnyRpcError[]", "Record<string, AnyRpcError[]>"} {
-		for _, call := range []string{"createJsonEncoderFn<T>()", "createJsonEncoderFn(sample)"} {
-			source := "import {createJsonEncoderFn} from '@mionjs/run-types';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
-				"type T = " + spelling + ";\ndeclare const sample: T;\nexport const enc = " + call + ";\n"
-			diags, _ := staticBuild(t, map[string]string{"core.d.ts": staticCoreDTS, "errors.ts": source})
-			if !hasUntypedErrorData(diags) {
-				t.Errorf("%s, %s: want static-data-untyped at .errorData, got %+v", spelling, call, diags)
-			}
+		source := "import {createJsonEncoderFn} from '@mionjs/run-types';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
+			"type T = " + spelling + ";\ndeclare const sample: T;\n" +
+			"export const enc = createJsonEncoderFn<T>();\nexport const encV = createJsonEncoderFn(sample);\n"
+		diags, _ := staticBuild(t, map[string]string{"core.d.ts": staticCoreDTS, "errors.ts": source})
+		if got := untypedErrorDataCount(diags); got < 2 {
+			t.Errorf("%s: want static-data-untyped at .errorData at both calls, got %+v", spelling, diags)
 		}
 	}
-	for _, call := range []string{"createJsonDecoderFn<Record<string, AnyRpcError>>()", "createJsonDecoderFn(sample)"} {
-		source := "import {createJsonDecoderFn} from '@mionjs/run-types';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
-			"declare const sample: Record<string, AnyRpcError>;\nexport const dec = " + call + ";\n"
-		diags, _ := staticBuild(t, map[string]string{"core.d.ts": staticCoreDTS, "errors.ts": source})
-		if !hasUntypedErrorData(diags) {
-			t.Errorf("%s: want static-data-untyped at .errorData, got %+v", call, diags)
-		}
+	source := "import {createJsonDecoderFn} from '@mionjs/run-types';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
+		"declare const sample: Record<string, AnyRpcError>;\n" +
+		"export const dec = createJsonDecoderFn<Record<string, AnyRpcError>>();\nexport const decV = createJsonDecoderFn(sample);\n"
+	diags, _ := staticBuild(t, map[string]string{"core.d.ts": staticCoreDTS, "errors.ts": source})
+	if got := untypedErrorDataCount(diags); got < 2 {
+		t.Errorf("slot decoder: want static-data-untyped at .errorData at both calls, got %+v", diags)
 	}
 	for _, slot := range []string{"(_ctx: unknown, id: string): AnyRpcError", "(_ctx: unknown, err: AnyRpcError): number"} {
 		source := "import {route} from '@mionjs/router';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
 			"export const r = route(" + slot + " => { throw new Error('x'); });\n"
 		diags, _ := staticBuild(t, map[string]string{"core.d.ts": staticCoreDTS, "router.d.ts": staticRouterDTS, "routes.ts": source})
-		if !hasUntypedErrorData(diags) {
+		if untypedErrorDataCount(diags) == 0 {
 			t.Errorf("route %s: want static-data-untyped at .errorData, got %+v", slot, diags)
 		}
 	}
 }
 
-func hasUntypedErrorData(diags []diagnostics.Diagnostic) bool {
+func untypedErrorDataCount(diags []diagnostics.Diagnostic) int {
+	count := 0
 	for _, diag := range diags {
 		if diag.Code == "static-data-untyped" && strings.Contains(strings.Join(diag.Args, " "), ".errorData") {
-			return true
+			count++
 		}
 	}
-	return false
+	return count
 }
 
 // TestStaticEmit_ErrorDataHoldingUnknown: a typed errorData is data like any other, so an `unknown` inside it stops a

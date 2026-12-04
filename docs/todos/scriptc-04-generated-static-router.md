@@ -425,7 +425,7 @@ new FatalError({
 2. `recordUndeclaredError(ctx, key, err: Error)`, typed form in new `router/static/dispatchError.static.ts`: an
    `RpcError` is kept, a plain `Error` becomes the `unknown-error` `FatalError` of
    `router/lib/dispatchError.ts:70-83`. Then the same marks: fatal, header, status, `stopped`, and the error
-   stored under the key in `request.thrownErrors`, typed `Record<string, AnyRpcError>`.
+   stored under the key in `request.thrownErrors`, typed `Record<string, ThrownError>`.
    The main entry keeps its own file; both export the same name, so generated code imports one name.
 3. `thrownErrorsWire(ctx)` prepares the stored record with the static build's generated slot functions for
    `Record<string, AnyRpcError>` (its prepare, typed `ThrownErrorsWire`, the `W_` of that type): `type`,
@@ -439,8 +439,9 @@ new FatalError({
   (`static-data-untyped`), so a response with no thrown errors stays fully typed. The slot is only stringified
   when it holds an error, so the untyped encode never runs on that fast path.
 - **`AnyRpcError`.** Every slot and parameter that holds "any mion error" is typed `AnyRpcError`
-  (`RpcError<string, unknown>`): `request.thrownErrors`, `request.paramErrors`, `markReturnedError`, the results
-  of `absentParams` and `headersFault`.
+  (`RpcError<string, unknown>`): `request.paramErrors`, `markReturnedError`, the results of `absentParams` and
+  `headersFault`. `request.thrownErrors` holds `ThrownError` (core: mion's own typed errors or `AnyRpcError`),
+  each assignable to `AnyRpcError`, so the slot encoder takes the record as `Record<string, AnyRpcError>`.
 - No step takes or returns a loose type outside the thrown errors slot encode.
 
 ### 2. Router package: the static seam (`router/static/staticRouter.ts`, new)
