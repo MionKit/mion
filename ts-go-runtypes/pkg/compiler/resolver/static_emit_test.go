@@ -855,3 +855,19 @@ func TestStaticEmit_WireKeepsOnlyNamedForms(t *testing.T) {
 		t.Fatalf("want the decoder's WP_ kept:\n%v", files)
 	}
 }
+
+// TestStaticEmit_UntaggedObjectArmsRefused: a shared key that holds no literal is no tag, so the arms stay refused.
+func TestStaticEmit_UntaggedObjectArmsRefused(t *testing.T) {
+	for _, typeText := range []string{"{a: boolean} | {a: number}", "{x: string} | {x: string; y: number}"} {
+		diags, files := staticBuild(t, map[string]string{"untagged.ts": "import {createValidateFn} from '@mionjs/run-types';\n" +
+			"export const isT = createValidateFn<" + typeText + ">();\n"})
+		if len(diags) != 1 || diags[0].Code != "static-data-union-overlap" {
+			t.Errorf("%s: want static-data-union-overlap, got %+v", typeText, diags)
+		}
+		for _, path := range sortedPaths(files) {
+			if strings.Contains(files[path], "=== null") {
+				t.Errorf("%s: %s tests a non-literal key as a null tag:\n%s", typeText, path, files[path])
+			}
+		}
+	}
+}
