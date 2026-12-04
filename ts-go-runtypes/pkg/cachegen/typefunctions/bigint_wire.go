@@ -35,9 +35,9 @@ func bigintWireRegexVar(ctx *EmitContext) string {
 	return name
 }
 
-// bigintRestoreCode: `v` becomes a bigint only from its exact wire string or a
-// whole number (the one lenient spelling parse promises); anything else stays.
+// bigintRestoreCode: `v` becomes a bigint only from its exact wire string; anything else stays for validate.
+// A JSON number never converts: past 2^53 `JSON.parse` has already rounded it, so the bigint would be wrong.
 func bigintRestoreCode(v string, ctx *EmitContext) string {
 	re := bigintWireRegexVar(ctx)
-	return v + " = typeof " + v + " === 'string' ? (" + re + ".test(" + v + ") ? BigInt(" + v + ") : " + v + ") : Number.isInteger(" + v + ") ? BigInt(" + v + ") : " + v
+	return v + " = typeof " + v + " === 'string' && " + re + ".test(" + v + ") ? BigInt(" + v + ") : " + v
 }

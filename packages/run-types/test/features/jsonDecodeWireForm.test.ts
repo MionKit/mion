@@ -1,6 +1,6 @@
 // Pins that the JSON restore arms rebuild a value ONLY from its wire form: the engine coerces (`new Date(null)` is
 // the epoch, `BigInt(true)` is 1n, `new Set(null)` an empty set), so anything else is left for validate to refuse.
-// A WHOLE number for a bigint stays accepted. Seed-free repros of the secjson fuzz lane (wrong-type matrix, `date.nan`).
+// A bigint restores only from its digit string, never a JSON number. Seed-free repros of the secjson fuzz lane (wrong-type matrix, `date.nan`).
 
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createValidateFn} from '@mionjs/run-types';
@@ -27,6 +27,12 @@ describe('JSON restore arms rebuild only from the wire form', () => {
     createJsonDecoderFn<Wire>(undefined, {strategy: 'clone'}),
     createJsonDecoderFn<Wire>(undefined, {strategy: 'mutate'}),
   ];
+  const decodeBig = {
+    clone: createJsonDecoderFn<bigint>(undefined, {strategy: 'clone'}),
+    mutate: createJsonDecoderFn<bigint>(undefined, {strategy: 'mutate'}),
+    compact: createJsonDecoderFn<bigint>(undefined, {strategy: 'compact'}),
+  };
+  const validateBig = createValidateFn<bigint>();
 
   const cases: Array<[keyof Wire, unknown]> = [
     ['when', null],
@@ -35,6 +41,8 @@ describe('JSON restore arms rebuild only from the wire form', () => {
     ['when', 1704067200000],
     ['big', true],
     ['big', 1.5],
+    ['big', 5],
+    ['big', 2 ** 53 + 2],
     ['tags', null],
     ['tags', {}],
     ['tags', 'a'],
@@ -56,6 +64,14 @@ describe('JSON restore arms rebuild only from the wire form', () => {
         }
         expect(validate(value)).toBe(false);
       }
+    });
+  }
+
+  for (const [strategy, decode] of Object.entries(decodeBig)) {
+    it(`${strategy}: a bigint restores from "5" but a JSON number fails validation`, () => {
+      expect(decode('"5"')).toBe(5n);
+      expect(validateBig(decode('5'))).toBe(false);
+      expect(validateBig(decode('9007199254740993'))).toBe(false);
     });
   }
 

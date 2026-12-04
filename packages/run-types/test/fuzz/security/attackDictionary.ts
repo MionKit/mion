@@ -142,7 +142,7 @@ export const ATTACK_DICTIONARY: readonly AttackEntry[] = [
   e({id: 'number.infinity', kind: 'number', class: 'numeric', expect: 'any', json: () => Infinity}),
   e({id: 'number.neg-infinity', kind: 'number', class: 'numeric', expect: 'any', json: () => -Infinity}),
   e({id: 'number.neg-zero', kind: 'number', class: 'numeric', expect: 'any', json: () => -0}),
-  e({id: 'number.max-safe-plus', kind: 'number', class: 'numeric', expect: 'any', json: () => 2 ** 53 + 1}),
+  e({id: 'number.max-safe-plus', kind: 'number', class: 'numeric', expect: 'any', json: () => 2 ** 53 + 2}),
   e({id: 'number.huge', kind: 'number', class: 'numeric', expect: 'any', json: () => 1e308}),
   e({id: 'number.denormal', kind: 'number', class: 'numeric', expect: 'any', json: () => 5e-324}),
   e({id: 'number.string', kind: 'number', class: 'type-confusion', expect: 'reject', json: () => '42'}),
@@ -166,6 +166,8 @@ export const ATTACK_DICTIONARY: readonly AttackEntry[] = [
   e({id: 'bigint.whitespace', kind: 'bigint', class: 'transform', expect: 'any', json: () => ' 1 '}),
   e({id: 'bigint.hex', kind: 'bigint', class: 'transform', expect: 'any', json: () => '0x1f'}),
   e({id: 'bigint.number-fraction', kind: 'bigint', class: 'transform', expect: 'reject', json: () => 1.5}),
+  e({id: 'bigint.whole-number', kind: 'bigint', class: 'transform', expect: 'reject', json: () => 5}),
+  e({id: 'bigint.unsafe-number', kind: 'bigint', class: 'numeric', expect: 'reject', json: () => 2 ** 53 + 1}),
   e({id: 'bigint.ten-thousand-digits', kind: 'bigint', class: 'memory', expect: 'any', json: () => '9'.repeat(4_000)}),
   e({id: 'bigint.negative-zero', kind: 'bigint', class: 'numeric', expect: 'any', json: () => '-0'}),
   e({id: 'bigint.object', kind: 'bigint', class: 'type-confusion', expect: 'reject', json: () => ({})}),
@@ -560,8 +562,8 @@ export function expectWrongType(kind: AttackKind, sampleKind: string): Expect {
     case 'boolean':
       return sampleKind === 'boolean' ? 'any' : 'reject';
     case 'bigint':
-      // Wire form is a decimal string; a whole number is the one lenient spelling, anything else reaches validate.
-      return sampleKind === 'bigintString' || sampleKind === 'number' ? 'any' : 'reject';
+      // Wire form is a decimal string only; anything else, a JSON number included, reaches validate.
+      return sampleKind === 'bigintString' ? 'any' : 'reject';
     case 'url':
       // The wire form is the href; a string that does not parse stays a string and validate refuses it.
       return sampleKind === 'string' || sampleKind === 'bigintString' || sampleKind === 'dateString' ? 'any' : 'reject';

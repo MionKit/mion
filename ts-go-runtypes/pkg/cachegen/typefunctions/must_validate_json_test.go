@@ -45,7 +45,6 @@ func guardedBefore(body string, at int, name string) bool {
 		"typeof " + name + " ===",
 		"Array.isArray(" + name + ")",
 		".test(" + name + ")",
-		"Number.isInteger(" + name + ")",
 	} {
 		if strings.Contains(before, guard) {
 			return true
