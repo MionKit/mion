@@ -171,13 +171,14 @@ describe('typed-emit lane rules', () => {
 
   describe('static rules', () => {
     const STATIC = `import type {T_a} from './t/a.ts';\nexport function __rt_Eq2V_a(v: T_a): boolean{return typeof v === 'string'}\n`;
-    const staticCheck = (source: string): string[] => {
+    const staticCheck = (source: string, name = 'Eq2V_a.ts'): string[] => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-typed-emit-static-'));
       try {
         fs.mkdirSync(path.join(dir, 't'));
+        fs.mkdirSync(path.join(dir, 'pf', '_rt'), {recursive: true});
         fs.writeFileSync(path.join(dir, 't', 'a.ts'), 'export type T_a = string;\n');
-        fs.writeFileSync(path.join(dir, 'Eq2V_a.ts'), source);
-        return staticModuleViolations([path.join(dir, 'Eq2V_a.ts')]);
+        fs.writeFileSync(path.join(dir, name), source);
+        return staticModuleViolations([path.join(dir, name)]);
       } finally {
         fs.rmSync(dir, {recursive: true, force: true});
       }
@@ -188,6 +189,13 @@ describe('typed-emit lane rules', () => {
       expect(staticCheck(STATIC.replace('v: T_a', 'v: any')).join()).toMatch(/any keyword/);
       expect(staticCheck(STATIC.replace('v: T_a', 'v: unknown')).join()).toMatch(/unknown keyword/);
       expect(staticCheck(STATIC.replace("typeof v === 'string'", '(v as string).length > 0')).join()).toMatch(/cast outside/);
+    });
+
+    it('SE1 takes a try in a pure fn helper only', () => {
+      const helper =
+        "export const __rt_pf: (value: string) => boolean = (function () {return function _re(value: string): boolean {try {new RegExp(value, 'u'); return true;} catch {return false;}};})();\n";
+      expect(staticCheck(helper, path.join('pf', '_rt', 'a.ts'))).toEqual([]);
+      expect(staticCheck(helper).join()).toMatch(/try statement/);
     });
 
     it('SE2 fires on a flipped verdict', () => {

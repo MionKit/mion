@@ -218,6 +218,11 @@ export function rewrittenBindings(text: string): {static: string[]; value: strin
   return {static: names(text.slice(text.indexOf('static: run('), at)), value: names(text.slice(at)), leftover};
 }
 
+/** A pure fn helper module, under `pf/` of a static tree. **/
+function isPureFnModule(file: string): boolean {
+  return file.split(path.sep).includes('pf');
+}
+
 function isImportedName(sf: import('typescript').SourceFile, name: string): boolean {
   for (const stmt of sf.statements) {
     if (!ts.isImportDeclaration(stmt) || !stmt.importClause) continue;
@@ -298,7 +303,8 @@ export function staticModuleViolations(files: readonly string[]): string[] {
     const visit = (node: import('typescript').Node): void => {
       if (node.kind === ts.SyntaxKind.AnyKeyword) fail(node, 'any keyword');
       if (node.kind === ts.SyntaxKind.UnknownKeyword) fail(node, 'unknown keyword');
-      if (ts.isTryStatement(node)) fail(node, 'try statement');
+      // A pure fn helper may catch (`new RegExp` throws): scriptc compiles `try` natively, pinned in static-emit-scriptc.
+      if (ts.isTryStatement(node) && !isPureFnModule(file)) fail(node, 'try statement');
       if (ts.isIdentifier(node) && node.text === 'utl') fail(node, 'registry handle utl');
       if (ts.isPropertyAccessExpression(node)) {
         const name = node.name.text;

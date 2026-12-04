@@ -180,7 +180,9 @@ Findings that shape mion's own code (fixed by the static entries of blocker 7):
 them. Functions also find each other through a string registry and their inner bindings are all `any`.
 
 **Decision:** a new emit mode, `static`. One module per entry, `<genDir>/types/<fnHash>_<typeId>.ts`, exporting
-ONE plain typed function `__rt_<fnHash>_<typeId>`. Direct imports, no tuples, no registry, no `try`.
+ONE plain typed function `__rt_<fnHash>_<typeId>`. Direct imports, no tuples, no registry, no `try` outside a pure fn
+helper (`new RegExp` throws; scriptc 0.4.17 compiles `try` natively, pinned by the `regex` case of
+`static-emit-scriptc.test.ts`).
 
 - Every function takes and returns real types. Validators are `(v: T) => boolean`. No function takes `unknown`.
 - Only the `clone` JSON strategy exists in a static build.

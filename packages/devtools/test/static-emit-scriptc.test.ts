@@ -89,6 +89,13 @@ const CASES: ScriptcCase[] = [
     sample: "{name: 'a', born: new Date(0), extra: 1}",
   },
   {
+    // the regex check is a pure fn helper with a `try` around `new RegExp`: scriptc compiles it natively
+    name: 'regex',
+    source: "import type {RegexString} from '@mionjs/run-types/formats';\nexport interface T {re: RegexString}",
+    docs: ['{"re":"^[a-z]+$"}', '{"re":"(foo|bar)+"}'],
+    wrongDocs: ['{"re":1}'],
+  },
+  {
     name: 'tree',
     source: 'export interface T {value: string; children: T[]; at?: Date}',
     docs: ['{"value":"a","children":[{"value":"b","children":[],"at":"2020-01-01T00:00:00.000Z"}]}'],

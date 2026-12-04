@@ -89,8 +89,8 @@ func staticEmitText(t *testing.T) map[string]string {
 	return files
 }
 
-// TestStaticEmit_NoRegistry: no static module reads the registry, exports a tuple, catches, or writes an untyped
-// word.
+// TestStaticEmit_NoRegistry: no static module reads the registry, exports a tuple or writes an untyped word, and
+// only a pure fn helper catches.
 func TestStaticEmit_NoRegistry(t *testing.T) {
 	banned := map[string]*regexp.Regexp{
 		"registry helper": regexp.MustCompile(`\butl\b|\bgetRT\b|\bgetPureFn\b|\busePureFn\b`),
@@ -101,6 +101,10 @@ func TestStaticEmit_NoRegistry(t *testing.T) {
 	files := staticEmitText(t)
 	for _, path := range sortedPaths(files) {
 		for what, pattern := range banned {
+			// A pure fn helper may catch: scriptc compiles `try` natively (static-emit-scriptc.test.ts).
+			if what == "try statement" && strings.HasPrefix(path, "pf/") {
+				continue
+			}
 			if match := pattern.FindString(files[path]); match != "" {
 				t.Errorf("%s holds a %s `%s`:\n%s", path, what, match, files[path])
 			}
