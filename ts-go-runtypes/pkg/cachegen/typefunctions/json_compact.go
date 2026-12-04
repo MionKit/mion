@@ -201,7 +201,7 @@ func collectCompactDeclaredSlots(rt *reflection.RunType, ctx *EmitContext) []com
 		if strippedPropertyDrop(propResolved, resolved.Name, ctx) {
 			continue
 		}
-		placeholder, _ := firstFreeAbsentMarker(encodedWireClasses(resolved.Child, ctx, make(map[string]struct{})))
+		placeholder := absentMarkerOf(resolved.Child, ctx)
 		slots = append(slots, compactDeclaredSlot{
 			name:          resolved.Name,
 			isSafeName:    resolved.IsSafeName,

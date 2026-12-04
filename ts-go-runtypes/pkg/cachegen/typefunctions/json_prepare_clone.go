@@ -508,6 +508,9 @@ func extraProofRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 		}
 		return true
 	case reflection.KindTupleMember:
+		if isReshapedTupleMember(rt) {
+			return false
+		}
 		if rt.Child == nil {
 			return true
 		}
@@ -546,7 +549,8 @@ func emitArrayPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 	return RTCode{Code: v + ".map(function(" + elemVar + "){return " + expr + "})", Type: CodeE}
 }
 
-// emitTuplePrepareForJsonClone emits a per-position tuple literal, with a rest member as a mapped tail spread.
+// emitTuplePrepareForJsonClone emits a full-length tuple literal: a missing optional as its absent marker, the rest
+// items as one array in the rest slot. Members after a rest read from the value's end.
 func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
 		return RTCode{Code: "", Type: CodeS}
@@ -554,69 +558,59 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 	if isExtraProof(rt, ctx) {
 		return RTCode{Code: "", Type: CodeS}
 	}
-	var parts []string
-	restPart := ""
-	hasOptional := false
-	for _, child := range rt.Children {
-		resolved := ctx.ResolveRef(child)
-		if resolved == nil {
-			continue
-		}
-		if resolved.Kind != reflection.KindTupleMember {
-			continue
-		}
-		if resolved.Child == nil {
-			continue
-		}
-		if propResolved := ctx.ResolveRef(resolved.Child); propResolved == nil {
+	members := tupleMembers(rt, ctx)
+	restIndex := tupleRestIndex(members)
+	afterRest := 0
+	if restIndex >= 0 {
+		afterRest = len(members) - restIndex - 1
+	}
+	parts := make([]string, 0, len(members))
+	for i, member := range members {
+		if member.Child == nil || ctx.ResolveRef(member.Child) == nil {
 			parts = append(parts, "null")
 			continue
 		}
 		// Function-typed slots latch as unsupported: a `null` placeholder would be a lossy clone of a structural position.
-		if isRestTupleMember(resolved) {
-			elemVar := ctx.NextLocalVar("e")
-			expr, ok := safeChildExpr(resolved.Child, elemVar, ctx)
+		if i == restIndex {
+			restExpr, ok := restSlicePrepareForJsonClone(member, ctx, v, afterRest)
 			if !ok {
 				return RTCode{Code: "", Type: CodeNS}
 			}
-			start := positionStr(resolved)
-			restPart = "..." + v + ".slice(" + start + ").map(function(" + elemVar + "){return " + expr + "})"
-			break
+			parts = append(parts, restExpr)
+			continue
 		}
-		idx := positionStr(resolved)
-		accessor := v + "[" + idx + "]"
-		expr, ok := safeChildExpr(resolved.Child, accessor, ctx)
+		accessor := v + "[" + positionStr(member) + "]"
+		if restIndex >= 0 && i > restIndex {
+			accessor = v + "[" + v + ".length-" + strconv.Itoa(len(members)-i) + "]"
+		}
+		expr, ok := safeChildExpr(member.Child, accessor, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		if resolved.Optional {
-			hasOptional = true
-			// `null` keeps a non-trailing optional's slot in the JSON form.
-			expr = "(" + accessor + " === undefined ? null : " + expr + ")"
+		if member.Optional {
+			expr = "(" + accessor + " === undefined ? " + absentMarkerOf(member.Child, ctx) + " : " + expr + ")"
 		}
 		parts = append(parts, expr)
 	}
-	if restPart != "" {
-		parts = append(parts, restPart)
-	}
-	if len(parts) == 0 {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	tuple := "[" + strings.Join(parts, ",") + "]"
-	if hasOptional {
-		// A short tuple stays short: the literal holds every declared slot.
-		tuple = trimTupleFn(ctx) + "(" + tuple + "," + v + ".length)"
-	}
-	return RTCode{Code: tuple, Type: CodeE}
+	return RTCode{Code: "[" + strings.Join(parts, ",") + "]", Type: CodeE}
 }
 
-// trimTupleFn hoists the tail trim once. `pop` allocates nothing: a `.slice` would copy every tuple.
-func trimTupleFn(ctx *EmitContext) string {
-	const name = "trimTuple"
-	if !ctx.HasContextItem(name) {
-		ctx.SetContextItem(name, "const "+name+" = function(tuple,length){while(tuple.length>length)tuple.pop();return tuple}")
+// restSlicePrepareForJsonClone copies the rest items into their own array, mapped when the element needs work.
+func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, v string, afterRest int) (string, bool) {
+	slice := v + ".slice(" + positionStr(member)
+	if afterRest > 0 {
+		slice += ", " + v + ".length - " + strconv.Itoa(afterRest)
 	}
-	return name
+	slice += ")"
+	elemVar := ctx.NextLocalVar("e")
+	expr, ok := safeChildExpr(member.Child, elemVar, ctx)
+	if !ok {
+		return "", false
+	}
+	if expr == elemVar {
+		return slice, true
+	}
+	return slice + ".map(function(" + elemVar + "){return " + expr + "})", true
 }
 
 // emitIndexSignaturePrepareForJsonClone produces a new object whose values are the child's

@@ -35,6 +35,32 @@ func isRestTupleMember(rt *reflection.RunType) bool {
 	return hasFlag(rt.Flags, "rest")
 }
 
+// tupleMembers resolves a tuple's member nodes, in position order.
+func tupleMembers(rt *reflection.RunType, ctx *EmitContext) []*reflection.RunType {
+	members := make([]*reflection.RunType, 0, len(rt.Children))
+	for _, child := range rt.Children {
+		if member := ctx.ResolveRef(child); member != nil && member.Kind == reflection.KindTupleMember {
+			members = append(members, member)
+		}
+	}
+	return members
+}
+
+// tupleRestIndex is the index of the rest member, -1 when there is none.
+func tupleRestIndex(members []*reflection.RunType) int {
+	for i, member := range members {
+		if isRestTupleMember(member) {
+			return i
+		}
+	}
+	return -1
+}
+
+// isReshapedTupleMember: an optional or rest member's JSON slot differs from its value (absent marker, nested rest array).
+func isReshapedTupleMember(rt *reflection.RunType) bool {
+	return rt != nil && rt.Kind == reflection.KindTupleMember && (rt.Optional || isRestTupleMember(rt))
+}
+
 // isSymbolKeyedIndexSig reports whether a KindIndexSignature has a symbol-typed key (`{[k: symbol]: T}`);
 // every emit skips it, because a for-in loop never enumerates a symbol-keyed property.
 func isSymbolKeyedIndexSig(rt *reflection.RunType, ctx *EmitContext) bool {

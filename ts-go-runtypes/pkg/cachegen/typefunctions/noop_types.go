@@ -232,10 +232,9 @@ func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMo
 		return true
 
 	case reflection.KindTupleMember:
-		// An optional tuple slot is never identity: the emitters normalize a present-but-undefined slot to
-		// `null` even when the child is noop. An optional object property can stay noop instead, JSON.stringify
-		// dropping an absent one natively.
-		if rt.Optional {
+		// An optional or rest slot is never identity: the absent marker and the nested rest array always need work.
+		// An optional object property can stay noop instead, JSON.stringify dropping an absent one natively.
+		if isReshapedTupleMember(rt) {
 			return false
 		}
 		if rt.Child == nil {
@@ -666,8 +665,8 @@ func compactFromJsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visi
 		return true
 
 	case reflection.KindTupleMember:
-		// Same rule as restoreFromJsonMutate: an optional slot normalizes, a required one follows its child.
-		if rt.Optional {
+		// Same rule as restoreFromJsonMutate: an optional or rest slot reshapes, a required one follows its child.
+		if isReshapedTupleMember(rt) {
 			return false
 		}
 		if rt.Child == nil {
@@ -780,7 +779,7 @@ func restoreJsonSafeNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visi
 		return true
 
 	case reflection.KindTupleMember:
-		if rt.Optional {
+		if isReshapedTupleMember(rt) {
 			return false
 		}
 		if rt.Child == nil {

@@ -63,25 +63,25 @@ describe('serialization / optional-union JSON encoding (regression)', () => {
     const clone = createJsonEncoderFn<{t: [string, boolean?]}>();
     expect(clone({t: ['a', true]})).toBe('{"t":["a",true]}');
     expect(clone({t: ['a', false]})).toBe('{"t":["a",false]}');
-    expect(clone({t: ['a']})).toBe('{"t":["a"]}');
+    expect(clone({t: ['a']})).toBe('{"t":["a",0]}');
   });
 
-  it('a short tuple stays short, at the root and beside an optional prop', () => {
+  it('a tuple is written at full length, at the root and beside an optional prop', () => {
     const root = createJsonEncoderFn<[string, boolean?]>();
-    expect(root(['a'])).toBe('["a"]');
+    expect(root(['a'])).toBe('["a",0]');
     expect(root(['a', true])).toBe('["a",true]');
     const nested = createJsonEncoderFn<{t: [string, string?, ...number[]]; o?: number}>();
-    expect(nested({t: ['a']})).toBe('{"t":["a"]}');
-    expect(nested({t: ['a', undefined, 1]})).toBe('{"t":["a",null,1]}');
+    expect(nested({t: ['a']})).toBe('{"t":["a",0,[]]}');
+    expect(nested({t: ['a', undefined, 1]})).toBe('{"t":["a",0,[1]]}');
   });
 
-  it('a full tuple keeps every slot and each short tuple of a list trims on its own', () => {
+  it('every tuple of a list is written at full length on its own', () => {
     const list = createJsonEncoderFn<[string, bigint?, boolean?][]>();
-    expect(list([['a', 1n, true], ['b'], ['c', 2n]])).toBe('[["a","1",true],["b"],["c","2"]]');
-    expect(list([['a', undefined, true]])).toBe('[["a",null,true]]');
+    expect(list([['a', 1n, true], ['b'], ['c', 2n]])).toBe('[["a","1",true],["b",0,0],["c","2",0]]');
+    expect(list([['a', undefined, true]])).toBe('[["a",0,true]]');
     const inner = createJsonEncoderFn<[string, [number, bigint?]?]>();
-    expect(inner(['a'])).toBe('["a"]');
-    expect(inner(['a', [1]])).toBe('["a",[1]]');
+    expect(inner(['a'])).toBe('["a",0]');
+    expect(inner(['a', [1]])).toBe('["a",[1,0]]');
     expect(inner(['a', [1, 2n]])).toBe('["a",[1,"2"]]');
   });
 

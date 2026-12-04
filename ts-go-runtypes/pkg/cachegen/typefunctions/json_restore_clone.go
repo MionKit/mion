@@ -66,15 +66,6 @@ func (RestoreFromJsonCloneEmitter) Emit(rt *reflection.RunType, ctx *EmitContext
 			return wrapRestoreWithClassSerializer(rt, ctx, v, emitObjectRestoreFromJsonClone(rt, ctx, v))
 		}
 
-	case reflection.KindTuple:
-		// Guarded, unlike rj's arm: rj is a noop for a tuple of plain objects, this one is live, so a non-array body would
-		// reach `v[0]` and throw a raw TypeError instead of failing validation. Convert only the wire form.
-		inner := emitTupleRestoreFromJson(rt, ctx, v)
-		if inner.Code == "" || inner.Type == CodeNS {
-			return inner
-		}
-		return RTCode{Code: "if (Array.isArray(" + v + ")) {" + inner.Code + "}", Type: CodeS}
-
 	case reflection.KindUnion:
 		return emitUnionRestoreFromJsonClone(rt, ctx, v)
 	}

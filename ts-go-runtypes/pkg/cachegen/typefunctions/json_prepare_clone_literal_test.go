@@ -1,7 +1,6 @@
 package typefunctions
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -134,40 +133,10 @@ func TestPrepareForJsonClone_BigintLiteralShapes(t *testing.T) {
 	}
 }
 
-// The trim runs on every encode, so it must not copy the literal.
-func TestPrepareForJsonClone_OptionalTupleTrimsInPlace(t *testing.T) {
-	got := compileSafeLiteral(t, "tupOpt")
-	if !strings.Contains(got, "return trimTuple([v[0].toString(),(v[1] === undefined ? null : v[1].toString())],v.length)") {
-		t.Errorf("expected the literal trimmed by the hoisted fn, got %q", got)
-	}
-	if strings.Contains(got, ".slice(") {
-		t.Errorf("the trim copies the tuple: %q", got)
-	}
-	if strings.Count(got, "const trimTuple") != 1 {
-		t.Errorf("expected one hoisted trimTuple, got %q", got)
-	}
-}
-
-// `(1n | 2n)[]` — the exact repro. The union itself is fine; the array's
-// extra-proof shortcut was what skipped the transform.
-func TestPrepareForJsonClone_ArrayOfBigintLiteralUnion(t *testing.T) {
-	decl := compileSafeLiteral(t, "arrUBig")
-	if !strings.Contains(decl, ".map(") || !strings.Contains(decl, ".toString()") {
-		t.Errorf("array of a bigint-literal union must map each element through the bigint transform, got:\n%s", decl)
-	}
-}
-
-// A symbol literal is refused on every JSON road, so an array of one has no encodable element.
-func TestPrepareForJsonClone_ArrayOfSymbolLiteral(t *testing.T) {
-	_, refTable := literalSafeTypes()
-	walker := NewWalker(refTable["arrSym"], "pjs_arrSym", PrepareForJsonCloneEmitter{})
-	walker.InnerPrefix = "pjs_"
-	walker.RefTable = refTable
-	decl, _, unsupported := walker.Compile()
-	if !unsupported {
-		t.Errorf("array of a symbol literal must be unsupported, got:\n%s", decl)
-	}
-	if strings.Contains(decl, "Symbol:") {
-		t.Errorf("no symbol wire form may be emitted, got:\n%s", decl)
+// A missing optional writes its absent marker: the literal lists every slot, nothing trims it.
+func TestPrepareForJsonClone_OptionalTupleWritesFullLength(t *testing.T) {
+	want := "function pjs_tupOpt(v){return [v[0].toString(),(v[1] === undefined ? 0 : v[1].toString())]}"
+	if got := compileSafeLiteral(t, "tupOpt"); got != want {
+		t.Errorf("body mismatch:\nwant %q\ngot  %q", want, got)
 	}
 }

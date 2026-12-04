@@ -88,6 +88,10 @@ func jsonCompatRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 		return true
 
 	case reflection.KindTupleMember:
+		// Its JSON form is not its value, so a union holding it needs the `[index, value]` envelope.
+		if isReshapedTupleMember(rt) {
+			return false
+		}
 		if rt.Child == nil {
 			return true
 		}

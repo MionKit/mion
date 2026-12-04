@@ -230,7 +230,9 @@ func emitIndexSignatureRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 	return RTCode{Code: body, Type: CodeS}
 }
 
-// emitTupleRestoreFromJson — sibling of emitTuplePrepareForJson.
+// emitTupleRestoreFromJson restores members at their JSON positions, then unfolds the rest slot back into flat items.
+// A rest tuple converts only its exact wire form (full length, an array in the rest slot): anything else is left for
+// validation to refuse.
 func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
 		return RTCode{Code: "", Type: CodeS}
@@ -245,14 +247,33 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 			parts = append(parts, childRT.Code)
 		}
 	}
-	if len(parts) == 0 {
-		return RTCode{Code: "", Type: CodeS}
+	members := tupleMembers(rt, ctx)
+	restIndex := tupleRestIndex(members)
+	if restIndex < 0 {
+		if len(parts) == 0 {
+			return RTCode{Code: "", Type: CodeS}
+		}
+		return RTCode{Code: "if (Array.isArray(" + v + ")) {" + strings.Join(parts, ";") + "}", Type: CodeS}
 	}
-	return RTCode{Code: strings.Join(parts, ";"), Type: CodeS}
+	restSlot := v + "[" + strconv.Itoa(restIndex) + "]"
+	guard := "Array.isArray(" + v + ") && " + v + ".length === " + strconv.Itoa(len(members)) + " && Array.isArray(" + restSlot + ")"
+	parts = append(parts, unfoldTupleRest(v, restIndex, ctx))
+	return RTCode{Code: "if (" + guard + ") {" + strings.Join(parts, ";") + "}", Type: CodeS}
 }
 
-// emitTupleMemberRestoreFromJson inverts emitTupleMemberPrepareForJson's pad-with-null: an optional `null` slot becomes
-// `undefined`.
+// unfoldTupleRest puts the rest slot's items back in place of the slot. A loop, not `push(...items)`: spreading a long
+// rest would pass the engine's argument limit.
+func unfoldTupleRest(v string, restIndex int, ctx *EmitContext) string {
+	tailVar := ctx.NextLocalVar("t")
+	iVar := ctx.NextLocalVar("i")
+	pos := strconv.Itoa(restIndex)
+	return "const " + tailVar + " = " + v + ".splice(" + pos + ");" +
+		"for (let " + iVar + " = 0; " + iVar + " < " + tailVar + "[0].length; " + iVar + "++) " + v + ".push(" + tailVar + "[0][" + iVar + "]);" +
+		"for (let " + iVar + " = 1; " + iVar + " < " + tailVar + ".length; " + iVar + "++) " + v + ".push(" + tailVar + "[" + iVar + "])"
+}
+
+// emitTupleMemberRestoreFromJson turns an optional slot's absent marker back into `undefined`; a rest member restores
+// the items of its slot's array before emitTupleRestoreFromJson unfolds them.
 func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
 		return RTCode{Code: "", Type: CodeS}
@@ -262,11 +283,11 @@ func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v 
 	}
 	// A function-typed slot falls through to CompileChild so its CodeNS reaches the renderer as an alwaysThrow; restoring
 	// it to `undefined` would hide the unsupported shape.
-	if isRestTupleMember(rt) {
-		return emitElementLoop(rt.Child, ctx, v, positionStr(rt))
-	}
 	idxLit := positionStr(rt)
 	accessor := v + "[" + idxLit + "]"
+	if isRestTupleMember(rt) {
+		return emitElementLoop(rt.Child, ctx, accessor, "0")
+	}
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor("")
@@ -274,8 +295,8 @@ func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v 
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	if rt.Optional {
-		// The null sentinel becomes undefined; the child transform runs only on a present value.
-		optionalCode := "if (" + accessor + " === null) {" + accessor + " = undefined}"
+		// The child transform runs only on a present value.
+		optionalCode := "if (" + accessor + " === " + absentMarkerOf(rt.Child, ctx) + ") {" + accessor + " = undefined}"
 		if childRT.Code == "" {
 			return RTCode{Code: optionalCode, Type: CodeS}
 		}

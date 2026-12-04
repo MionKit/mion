@@ -4,10 +4,11 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// A compact missing slot (absent optional, hidden `nonEnumerable` prop, merged union prop the member lacks) holds
-// the first of `0`, `null`, `false` the slot's ENCODED value can never be, so the decoder can tell it from a value.
+// A missing positional slot (absent optional tuple item in every strategy; under compact also an absent optional
+// prop, a hidden `nonEnumerable` prop, a merged union prop the member lacks) holds the first of `0`, `null`, `false`
+// the slot's ENCODED value can never be, so the decoder can tell it from a value.
 
-// wireClasses is a bitset over the three placeholder candidates a compact wire value can be.
+// wireClasses is a bitset over the three marker candidates an encoded value can be.
 type wireClasses uint8
 
 const (
@@ -17,7 +18,8 @@ const (
 	wireAll = wireNumber | wireNull | wireBoolean
 )
 
-// encodedWireClasses reports which of number / null / boolean rt's compact encode can be; a revisit adds nothing.
+// encodedWireClasses reports which of number / null / boolean rt's JSON encode can be, in any strategy (clone and
+// mutate keep an object an object, compact makes it an array: neither is one of the three); a revisit adds nothing.
 // Unsure answers all three: a wrong "none" lets a real value read as absent, a wrong "all" only costs a byte.
 func encodedWireClasses(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) wireClasses {
 	rt = ctx.ResolveRef(rt)
@@ -119,6 +121,12 @@ func wireClassesOfUnion(rt *reflection.RunType, ctx *EmitContext, visited map[st
 		return false
 	})
 	return classes
+}
+
+// absentMarkerOf is the marker a missing slot holding child writes; encoder and decoder both ask it, so they agree.
+func absentMarkerOf(child *reflection.RunType, ctx *EmitContext) string {
+	marker, _ := firstFreeAbsentMarker(encodedWireClasses(child, ctx, make(map[string]struct{})))
+	return marker
 }
 
 // firstFreeAbsentMarker with none free answers `null`, ok=false: a present `null` then reads as absent, by design.
