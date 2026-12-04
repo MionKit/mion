@@ -35,6 +35,8 @@ interface ScriptcCase {
   wrongDocs: readonly string[];
   /** T has untyped members: its files downgrade static-data-untyped, and scriptc parses its documents untyped. **/
   untyped?: boolean;
+  /** A value of T: each document is decoded a second time by `createJsonDecoderFn(sample)`, the value call shape. **/
+  sample?: string;
 }
 
 const CASES: ScriptcCase[] = [
@@ -87,6 +89,7 @@ const CASES: ScriptcCase[] = [
     // a wrong typed member reaches the restore's `as never`, which throws on either parse
     wrongDocs: ['{"name":"a","born":5,"extra":1}'],
     untyped: true,
+    sample: "{name: 'a', born: new Date(0), extra: 1}",
   },
   {
     name: 'tree',
@@ -108,9 +111,9 @@ ${c.source}
 const decode = createJsonDecoderFn<T>();
 const isT = createValidateFn<T>();
 const encode = createJsonEncoderFn<T>();
-for (const doc of ${JSON.stringify(c.docs)}) {
+${c.sample ? `const sample: T = ${c.sample};\nconst decodeValue = createJsonDecoderFn(sample);\n` : ''}for (const doc of ${JSON.stringify(c.docs)}) {
   const value: T = decode(doc);
-  console.log(String(isT(value)) + ' ' + String(encode(value)));
+  console.log(String(isT(value)) + ' ' + String(encode(value))${c.sample ? " + ' ' + String(encode(decodeValue(doc)))" : ''});
 }
 `;
 }
@@ -381,7 +384,8 @@ run('emitMode static under scriptc', () => {
       // after the native run, which builds the binary gdb runs
       // an untyped member sends the whole document down the untyped parse
       it.runIf(HAS_GDB)(`each valid document takes the ${c.untyped ? 'slow' : 'fast'} parse`, () => {
-        expect(parseRoutes(project, `dist/${c.name}.ts`)).toEqual(c.docs.map(() => (c.untyped ? 'SLOW' : 'FAST')));
+        const route = c.untyped ? 'SLOW' : 'FAST';
+        expect(parseRoutes(project, `dist/${c.name}.ts`)).toEqual(c.docs.flatMap(() => (c.sample ? [route, route] : [route])));
       });
 
       it('each wrong layout document stops with a TypeError', () => {
