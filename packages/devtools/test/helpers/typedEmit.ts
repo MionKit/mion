@@ -16,7 +16,7 @@ export function strictestTsconfig(include: string[]): string {
       target: 'ES2022',
       module: 'ESNext',
       moduleResolution: 'Bundler',
-      lib: ['ES2023', 'DOM'],
+      lib: ['ES2023', 'DOM', 'ESNext.Temporal'],
       types: [],
       noEmit: true,
       declaration: true,

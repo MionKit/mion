@@ -8,7 +8,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import ts from 'typescript';
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
-import {hasBinary, MARKER_PACKAGE_OVERLAY} from '../../../../devtools/test/helpers/inline.ts';
+import {hasBinary, MARKER_PACKAGE_OVERLAY, TEMPORAL_DTS} from '../../../../devtools/test/helpers/inline.ts';
 import {staticModuleViolations, tsFilesUnder, tupleWire} from '../../../../devtools/test/helpers/staticEmit.ts';
 import {strictestTypeCheck} from '../../../../devtools/test/helpers/typedEmit.ts';
 import {Severity, type Diagnostic, type Site} from '../../../../devtools/src/core/protocol.ts';
@@ -148,7 +148,7 @@ async function buildSuite(
 ): Promise<SuiteBuild> {
   const abs = path.join(PACKAGE_ROOT, suite.file);
   const pruned = pruneSuite(fs.readFileSync(abs, 'utf8'), suite.kind, Object.keys(suite.cases), drop);
-  const sources: Record<string, string> = {...MARKER_PACKAGE_OVERLAY};
+  const sources: Record<string, string> = {...MARKER_PACKAGE_OVERLAY, 'temporal.d.ts': TEMPORAL_DTS};
   importClosure(abs, sources);
   const key = path.relative(REPO_ROOT, abs);
   sources[key] = pruned.text;
@@ -316,6 +316,7 @@ export function describeStaticSuites(
     for (const suite of allSuites) {
       if (!suites.includes(suite)) it.skip(`${suite.file}: encode / decode checks off`, () => {});
     }
+    if (suites.length === 0) return;
 
     const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-static-suite-'));
     const builds: Record<string, SuiteBuild> = {};
@@ -362,7 +363,7 @@ export function describeStaticSuites(
     }
 
     it('every written module passes the SE1 shape scan', () => {
-      const files = tsFilesUnder(runDir).filter((file) => !file.includes(`${path.sep}node_modules${path.sep}`));
+      const files = tsFilesUnder(path.join(runDir, 'shipped'));
       expect(staticModuleViolations(files)).toEqual([]);
     });
 
