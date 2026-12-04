@@ -316,8 +316,7 @@ var staticOwnRouter = map[string]string{
 		"export const platformError = route((_ctx: unknown): AnyRpcError => new RpcError({type: 'platform-error', publicMessage: 'x'}));\n",
 }
 
-// TestStaticEmit_RouterOwnSlotRoutes: the router's own thrown errors routes are the slot, so their encoder and
-// reader pass the catch-all's errorData with no diagnostic; the same reader in user code is still refused.
+// TestStaticEmit_RouterOwnSlotRoutes: the router's own thrown errors routes are the slot, so errorData passes unreported.
 func TestStaticEmit_RouterOwnSlotRoutes(t *testing.T) {
 	sources := map[string]string{"core.d.ts": staticCoreDTS}
 	for name, source := range staticOwnRouter {
@@ -338,8 +337,7 @@ func TestStaticEmit_RouterOwnSlotRoutes(t *testing.T) {
 	}
 }
 
-// TestStaticEmit_UserReaderOfTheSlotStaysRefused: next to the router's own routes, a user reader of the slot shape is
-// refused in both call shapes, as is a user route returning the catch-all.
+// TestStaticEmit_UserReaderOfTheSlotStaysRefused: user readers in both call shapes and a user catch-all route stay refused.
 func TestStaticEmit_UserReaderOfTheSlotStaysRefused(t *testing.T) {
 	sources := map[string]string{"core.d.ts": staticCoreDTS, "router.d.ts": staticRouterDTS,
 		"reader.ts": "import {createRestoreFromJsonFn} from '@mionjs/run-types';\nimport {type AnyRpcError} from '@mionjs/core';\n" +
