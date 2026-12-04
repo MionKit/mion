@@ -42,8 +42,7 @@ const decoders = {
 
 // [field, bad content, what a plain decoder does with it]
 const cases: Array<[keyof Wire, unknown, 'throws' | 'validate-refuses']> = [
-  // BigInt() itself takes '', ' 42 ', '0x1f' and '1e3' (BigInt('') is 0n),
-  // so the arm converts only the exact decimal wire form, never a JSON number.
+  // BigInt('') is 0n, ' 42 ' and '0x1f' parse, '1e3' throws: only the decimal string converts, never a JSON number.
   ['big', '12x', 'validate-refuses'],
   ['big', 1.5, 'validate-refuses'],
   ['big', '', 'validate-refuses'],

@@ -9,7 +9,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// bigintDecodeShapes: every place a bigint decoder runs, keyed by a label.
+// bigintDecodeShapes covers every place a bigint decoder runs.
 func bigintDecodeShapes() map[string]protocol.Dump {
 	big := func() *reflection.RunType { return &reflection.RunType{ID: "big", Kind: reflection.KindBigInt} }
 	formatted := &reflection.RunType{ID: "big", Kind: reflection.KindBigInt,
@@ -23,7 +23,7 @@ func bigintDecodeShapes() map[string]protocol.Dump {
 	}
 }
 
-// A JSON number never becomes a bigint: past 2^53 it has already lost digits, so only the digit string converts.
+// Past 2^53 a JSON number has already lost digits, so it must never become a bigint.
 func TestBigintRestore_OnlyTheDigitStringConverts(t *testing.T) {
 	for label, dump := range bigintDecodeShapes() {
 		for _, fam := range jsonDecodeFamilies {

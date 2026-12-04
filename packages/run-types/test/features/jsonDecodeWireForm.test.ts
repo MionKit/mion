@@ -1,6 +1,6 @@
 // Pins that the JSON restore arms rebuild a value ONLY from its wire form: the engine coerces (`new Date(null)` is
 // the epoch, `BigInt(true)` is 1n, `new Set(null)` an empty set), so anything else is left for validate to refuse.
-// A bigint restores only from its digit string, never a JSON number. Seed-free repros of the secjson fuzz lane (wrong-type matrix, `date.nan`).
+// Seed-free repros of the secjson fuzz lane (wrong-type matrix, `date.nan`).
 
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createValidateFn} from '@mionjs/run-types';
