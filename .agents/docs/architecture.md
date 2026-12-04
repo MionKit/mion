@@ -50,21 +50,3 @@ Load-bearing pipeline rules. Read before touching markers, rewrites, caches, val
 - `emitMode: 'ts'` = `both` plus types. Code string byte-identical to `both`. Stripped factory = the `both` one up to
   the `normalize()` list in `packages/devtools/test/helpers/typedEmit.ts` (`_` renames, `.ts` paths, …).
   Gate: the `typedemit` fuzz lane (TE1 strip parity) + `compile-cli-ts.test.ts`.
-- `emitMode: 'static'`: plain typed functions, no `any` / `unknown` anywhere. A mion error's `errorData` defaults
-  to `undefined` (no data), so a static build leaves it out. One exception: the `AnyRpcError` catch-all
-  (`RpcError<string, unknown>`) sends its errorData untyped, like Node, only at a thrown errors slot root
-  (`AnyRpcError` or `Record<string, AnyRpcError>`, outside every route helper slot), encoder side only, or at the
-  return slot of a route `@mionjs/router` declares (`mion@thrownErrors`, `mion@platformError`), reader too. Anywhere
-  else, and untyped errorData on any other error, is refused (`static-data-untyped`), so a route's fast path never
-  holds `unknown`. Pinned by `TestStaticEmit_ThrownErrorsSlot` + `TestStaticEmit_CatchAllOutsideTheSlot`.
-  The user opts in to untyped code by downgrading `static-data-untyped` (a RuntimeError): the untyped type's
-  functions pass the member through and its parse target reads it as `unknown` (`object` as itself); other types
-  stay typed.
-  Pinned by `TestStaticEmit_UntypedOptIn` + `TestStaticEmit_UntypedEdges`.
-  Writes no tuple, no code string, no registry. Other modes' encoders and both wire modes stay untouched.
-  Its JSON: route params as an object keyed by position (`TP_<id>` / `W_<id>`), union envelopes as `{i: '<index>', v}`
-  (string index: scriptc's fast parser takes no tuple and no number discriminant), Map entries as `{k, v}`. Other
-  builds' router and generated decoders read both forms, the second one only off the tuple path. Pinned by
-  `TestWireType_StaticObjectForms`. A static build gives each route params tuple its own id (`Cache.ParamsTwin`), so a
-  user's tuple of the same shape keeps its tuple form; other builds keep one shared id. Pinned by `*_ParamsTwin`.
-  Gate: the SE rules of the `typedemit` fuzz lane + `static-emit.test.ts` (+ `static-emit-scriptc.test.ts` opt in).

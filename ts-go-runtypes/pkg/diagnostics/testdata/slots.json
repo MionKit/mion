@@ -358,62 +358,6 @@
   "rpc-handler-throws": [
     "handler"
   ],
-  "static-chain-global-middlewares-unproven": [
-    "callee",
-    "reason"
-  ],
-  "static-chain-option-widened": [
-    "option",
-    "member"
-  ],
-  "static-chain-order-unproven": [
-    "level",
-    "reason"
-  ],
-  "static-chain-routes-unreadable": [
-    "reason"
-  ],
-  "static-data-class-instance": [
-    "path",
-    "name"
-  ],
-  "static-data-mixed-keys": [
-    "path"
-  ],
-  "static-data-tuple-layout": [
-    "path"
-  ],
-  "static-data-union-overlap": [
-    "path"
-  ],
-  "static-data-untyped": [
-    "path"
-  ],
-  "static-json-prepare-strategy": [
-    "strategy"
-  ],
-  "static-json-restore-strategy": [
-    "strategy"
-  ],
-  "static-marker-entry-missing": [
-    "entry"
-  ],
-  "static-marker-type-not-printable": [
-    "path"
-  ],
-  "static-marker-wrapper-slot": [
-    "callee"
-  ],
-  "static-override-unsupported": [
-    "override"
-  ],
-  "static-purefn-untyped": [
-    "name",
-    "reason"
-  ],
-  "static-unknown-keys-strict": [
-    "path"
-  ],
   "unknown-keys-function-shared": [
     "target"
   ],

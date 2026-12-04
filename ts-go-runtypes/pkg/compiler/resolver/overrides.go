@@ -44,8 +44,6 @@ type rawOverride struct {
 	opName  string
 	cfnID   string
 	site    diagnostics.Site
-	// callee is the override call's own name, `overrideJsonEncoder`.
-	callee string
 }
 
 // overrideArgSpan is the byte range rewritten to `null`: the argument's body lives only in the cfn module.
@@ -93,7 +91,6 @@ func (sess *Session) ensureOverrides() {
 				opName:  site.opName,
 				cfnID:   cfn.Key(),
 				site:    textpos.NodeSite(sourceFile.FileName(), sourceFile, call),
-				callee:  call.AsCallExpression().Expression.Text(),
 			})
 			argSpans[sourceFile.FileName()] = append(argSpans[sourceFile.FileName()],
 				overrideArgSpan{start: site.fnArg.Pos(), end: site.fnArg.End()})
@@ -108,13 +105,6 @@ func (sess *Session) ensureOverrides() {
 	sess.overrideArgSpansByFile = argSpans
 	seed, seedDiags := sess.packageOverrideSeed()
 	sess.overrideDiagnostics = seedDiags
-	if sess.opts.EmitMode.EmitsStatic() {
-		// The user's function is typed with the user's own names, which no generated module imports.
-		// An installed package's override is reported where a static module reaches it (reportStaticRefusals).
-		for _, raw := range raws {
-			sess.overrideDiagnostics = append(sess.overrideDiagnostics, diagnostics.New(diagnostics.CodeStaticOverrideUnsupported, raw.site, raw.callee))
-		}
-	}
 	if len(raws) == 0 && len(seed) == 0 {
 		return
 	}
@@ -223,20 +213,6 @@ func (sess *Session) overrideIDs() map[string]bool {
 	out := make(map[string]bool, len(sess.overrideEntries))
 	for _, entry := range sess.overrideEntries {
 		out[entry.Key()] = true
-	}
-	return out
-}
-
-// installedOverrideIDs are the pure function ids of the overrides installed packages ship, those not from this program.
-func (sess *Session) installedOverrideIDs() map[string]bool {
-	own := sess.overrideIDs()
-	out := map[string]bool{}
-	for _, families := range sess.overrideMap {
-		for _, id := range families {
-			if !own[id] {
-				out[id] = true
-			}
-		}
 	}
 	return out
 }

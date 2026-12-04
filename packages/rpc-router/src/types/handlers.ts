@@ -6,21 +6,21 @@
  * ######## */
 
 import {HeadersSubset} from '@mionjs/core';
-import {AnyCallContext} from './context.ts';
+import {CallContext} from './context.ts';
 import {RouterOptions} from './general.ts';
 import {MayReturnError} from './publicMethods.ts';
 
 // #######  Route Handlers #######
 
 /** Route or Middleware Handler  */
-export type Handler<Context extends AnyCallContext = any, Params extends any[] = any[], Ret = any> = (
+export type Handler<Context extends CallContext = any, Params extends any[] = any[], Ret = any> = (
   context: Context,
   ...parameters: Params
 ) => Ret | Promise<Ret>;
 
 /** Headers Middleware Handler, for params sent in the header */
 export type HeaderHandler<
-  Context extends AnyCallContext = any,
+  Context extends CallContext = any,
   ExpectedHeaders extends HeadersSubset<any> = any,
   Params extends any[] = any[],
   Ret = any,
@@ -28,18 +28,14 @@ export type HeaderHandler<
 
 /** Raw middleware handler: gets the raw request and response */
 export type RawMiddlewareHandler<
-  Context extends AnyCallContext = any,
+  Context extends CallContext = any,
   RawReq = any,
   RawResp = any,
-  Opts extends RouterOptions<RawReq, any> = RouterOptions<RawReq, any>,
+  Opts extends RouterOptions<RawReq> = RouterOptions<RawReq>,
 > = (ctx: Context, request: RawReq, response: RawResp, opts: Opts) => MayReturnError;
 
 // Handler technically covers any of the other handlers
-export type AnyHandler<Context extends AnyCallContext = any, Params extends any[] = any, Ret = any> = Handler<
-  Context,
-  Params,
-  Ret
->;
+export type AnyHandler<Context extends CallContext = any, Params extends any[] = any, Ret = any> = Handler<Context, Params, Ret>;
 
 // #######  Type-level extraction for mion markers #######
 // Instantiated by the type checker AT EACH route()/middleware() CALL SITE; the resolver compiles validation and the JSON round trip for the result.

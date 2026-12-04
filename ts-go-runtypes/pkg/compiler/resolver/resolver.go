@@ -317,10 +317,6 @@ func New(prog *program.Program, opts Options) (*Session, error) {
 	})
 	cache.SetMarkerOptions(markerOpts)
 	cache.SetEnvironment(prog.EnvironmentFile)
-	if opts.EmitMode.EmitsStatic() {
-		// mionClass reads a class's declaration through the type behind its id.
-		cache.KeepTypes()
-	}
 	sess := &Session{
 		Program:                 prog,
 		cache:                   cache,

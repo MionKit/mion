@@ -79,11 +79,6 @@ const (
 	flagsReferenceChildren
 	// flagsDataOnly prints the DataOnly<T> projection: no methods, symbols, never, non-public members or opaque values.
 	flagsDataOnly
-	// flagsMutableMembers drops member and index `readonly` so code can build the value; assignability is unchanged.
-	flagsMutableMembers
-	// flagsOptionalUndefined prints an optional member as `?: X | undefined`: the reflected type cannot tell it from
-	// `?: X`, and under exactOptionalPropertyTypes only the wider one takes both.
-	flagsOptionalUndefined
 )
 
 // enter marks a node as on-path and returns the unmark func; the second result is false when the

@@ -106,8 +106,12 @@ func TestPrepareForJsonModule_ObjectUnionMergesProps(t *testing.T) {
 	}
 }
 
-// TestRestoreFromJsonModule_ObjectUnionDecodesFlat: the flat-restore factory reads the `[idx, value]`
-// envelope or a static build's `{i, v}`, then dispatches via `idx === -1` for the merged-object branch.
+// TestRestoreFromJsonModule_ObjectUnionDecodesFlat — the rendered
+// flat-restore factory unconditionally unwraps the `[idx, value]`
+// envelope (no runtime shape gate) and dispatches via `idx === -1` for
+// the merged-object branch. Under the all-or-nothing wrap rule the
+// decoder knows the wire shape at compile time so the fragile
+// length-2 + typeof-number heuristic is gone.
 func TestRestoreFromJsonModule_ObjectUnionDecodesFlat(t *testing.T) {
 	dump := protocol.Dump{RunTypes: buildBigIntDateUnionFixture()}
 	out := renderModuleDefault(t, dump, "restoreFromJsonMutate")
@@ -115,11 +119,8 @@ func TestRestoreFromJsonModule_ObjectUnionDecodesFlat(t *testing.T) {
 	if strings.Contains(out, "Array.isArray(v) && v.length === 2 && typeof v[0] === 'number'") {
 		t.Errorf("optimised emit must NOT use the length-2 + typeof[0]==='number' shape gate — it false-positives on legitimate raw values; got:\n%s", out)
 	}
-	if !strings.Contains(out, "{dec0 = v[0]; v = v[1];}") {
-		t.Errorf("expected the tuple unwrap `dec0 = v[0]`; got:\n%s", out)
-	}
-	if !strings.Contains(out, "{dec0 = +v.i; v = v.v;}") {
-		t.Errorf("expected the object envelope unwrap `dec0 = +v.i`; got:\n%s", out)
+	if !strings.Contains(out, "const dec0 = v[0]") {
+		t.Errorf("expected unconditional unwrap `const dec0 = v[0]`; got:\n%s", out)
 	}
 	if !strings.Contains(out, "=== -1") {
 		t.Errorf("expected `=== -1` dispatch for the merged-object branch; got:\n%s", out)
@@ -134,8 +135,8 @@ func TestRestoreFromJsonModule_ObjectUnionDecodesFlat(t *testing.T) {
 	// The restore arms transform only the wire form (a string); anything
 	// else is left for validate to refuse, so `null` never becomes an epoch
 	// Date and `true` never becomes 1n.
-	if !strings.Contains(out, "v.a = typeof v.a === \\'string\\' && reBigWire.test(v.a) ? BigInt(v.a) : v.a") {
-		t.Errorf("expected bigint restore `v.a = typeof v.a === 'string' && reBigWire.test(v.a) ? BigInt(v.a) : v.a`; got:\n%s", out)
+	if !strings.Contains(out, "v.a = typeof v.a === \\'string\\' ? (reBigWire.test(v.a) ? BigInt(v.a) : v.a) : Number.isInteger(v.a) ? BigInt(v.a) : v.a") {
+		t.Errorf("expected bigint restore `v.a = typeof v.a === 'string' ? (reBigWire.test(v.a) ? BigInt(v.a) : v.a) : Number.isInteger(v.a) ? BigInt(v.a) : v.a`; got:\n%s", out)
 	}
 	if !strings.Contains(out, "v.b = typeof v.b === \\'string\\' ? new Date(v.b) : v.b") {
 		t.Errorf("expected date restore `v.b = typeof v.b === 'string' ? new Date(v.b) : v.b`; got:\n%s", out)

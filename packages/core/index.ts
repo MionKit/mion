@@ -11,7 +11,6 @@
 export * from './src/types/general.types.ts';
 export * from './src/types/method.types.ts';
 export * from './src/types/pureFunctions.types.ts';
-export * from './src/types/thrownErrors.types.ts';
 export * from './src/constants.ts';
 export * from './src/parser.ts';
 export * from './src/errors.ts';

@@ -8,9 +8,9 @@
 // Internal hooks between the dispatch and `useFetchMetadata`. Never exported from the package: the public
 // middleware type stays hooks only, and a client that never sets metadata fetching up ships none of it.
 
+import type {RpcError} from '@mionjs/core';
 import type {ClientCallContext, ClientOptions, RequestErrors} from '../types.ts';
 import type {HandlersRegistry} from './handlersRegistry.ts';
-import type {AnyRpcError} from '@mionjs/core';
 
 /** What `useFetchMetadata` hands the dispatch, once per client. */
 export interface MetadataFetcher {
@@ -30,11 +30,11 @@ export interface MetadataCall {
   /** Rows for the given ids without running any route: `typeErrors()`, a body that cannot go out plain. */
   fetchRows(ids: string[], signal?: AbortSignal): Promise<void>;
   /** Takes this call's rows out of the raw body before anything is decoded; returns a refusal to put back. */
-  readRows(parsedBody: Record<string, unknown>): Record<string, AnyRpcError> | undefined;
+  readRows(parsedBody: Record<string, unknown>): Record<string, RpcError<string>> | undefined;
   /** After a failed attempt: true when a resend with fresh rows can fix it. Called at most once per call. */
   shouldResend(errors: RequestErrors): Promise<boolean>;
   /** a store write the browser refused, reported once in a later call's @thrownErrors */
-  takeError(): AnyRpcError | undefined;
+  takeError(): RpcError<string> | undefined;
 }
 
 /** A middleware's client and id, read off `middlewares.<name>` through a key no public type names. */

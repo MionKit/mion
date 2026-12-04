@@ -25,7 +25,7 @@ type SimpleUser = {name: string; surname: string};
 
 const port = 8277;
 const MAX_BODY = 64;
-type RpcBody = Record<string, unknown> & Record<typeof MION_ROUTES.thrownErrors, Record<string, PublicRpcError<string, unknown>>>;
+type RpcBody = Record<string, unknown> & Record<typeof MION_ROUTES.thrownErrors, Record<string, PublicRpcError<string>>>;
 
 const echo = mion.route((ctx: CallContext, user: SimpleUser): SimpleUser => user);
 const hasHeader = mion.route((ctx: CallContext, name: string): boolean => ctx.request.headers.has(name));

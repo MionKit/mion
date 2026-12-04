@@ -287,15 +287,6 @@ func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v 
 	return childRT
 }
 
-// staticMapEntriesAsPairs reads a static build's `{k, v}` Map entries as pairs; pair input costs one first-entry check.
-func staticMapEntriesAsPairs(ctx *EmitContext, v string) string {
-	indexVar := ctx.NextLocalVar("e")
-	entryVar := ctx.NextLocalVar("en")
-	return "if (" + v + ".length !== 0 && !Array.isArray(" + v + "[0])) {for (let " + indexVar + " = 0; " + indexVar + " < " + v + ".length; " +
-		indexVar + "++) {const " + entryVar + " = " + v + "[" + indexVar + "]; if (" + unknownKeysObjectGuard(entryVar) + " && 'k' in " + entryVar + ") " +
-		v + "[" + indexVar + "] = [" + entryVar + ".k, " + entryVar + ".v];}} "
-}
-
 // emitNativeIterableRestoreFromJson walks the array wire form, applies each child's restore, then rebuilds the Map / Set.
 // The loop counter is an INDEX, not an entry: the array form is accessed by length (Set: v[e0], Map: v[e0][0] and [1]).
 func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
@@ -330,17 +321,10 @@ func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 
 	// The wire form of a Map / Set is an array; anything else (a null, which `new Set(null)` turns into an EMPTY set) is
 	// left untouched for validate to refuse. Guard mirrors emitElementLoop (json_shared.go).
-	entries := ""
-	if isMap {
-		entries = staticMapEntriesAsPairs(ctx, v)
-	}
-	if len(childCodes) == 0 && entries == "" {
+	if len(childCodes) == 0 {
 		return RTCode{Code: v + " = Array.isArray(" + v + ") ? new " + ctorName + "(" + v + ") : " + v, Type: CodeS}
 	}
-	if len(childCodes) == 0 {
-		return RTCode{Code: "if (Array.isArray(" + v + ")) {" + entries + v + " = new " + ctorName + "(" + v + ")}", Type: CodeS}
-	}
-	body := "if (Array.isArray(" + v + ")) {" + entries + "for (let " + indexVar + " = 0; " + indexVar + " < " + v + ".length; " + indexVar + "++) {" +
+	body := "if (Array.isArray(" + v + ")) {for (let " + indexVar + " = 0; " + indexVar + " < " + v + ".length; " + indexVar + "++) {" +
 		strings.Join(childCodes, ";") + "} " +
 		v + " = new " + ctorName + "(" + v + ")}"
 	return RTCode{Code: body, Type: CodeS}

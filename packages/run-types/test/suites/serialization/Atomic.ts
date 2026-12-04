@@ -2,7 +2,6 @@ import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import type {SerializationCase} from './types.ts';
-import {withLargeBigints, withLargeNumbers} from '../largeNumbers.ts';
 
 export const ATOMIC = {
   string: {
@@ -31,24 +30,22 @@ export const ATOMIC = {
     compactDecoder: () => createJsonDecoderFn<number>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(TF.number()),
     schemaDecoder: () => createJsonDecoderFn(TF.number()),
-    getTestData: () =>
-      withLargeNumbers(
-        [
-          0,
-          99,
-          -1,
-          1.1,
-          -1.1,
-          1988,
-          2045,
-          2 ** 31,
-          Number.MAX_SAFE_INTEGER,
-          Number.MIN_SAFE_INTEGER,
-          Number.MIN_VALUE,
-          Number.MAX_VALUE,
-        ],
-        (sample) => sample
-      ),
+    getTestData: () => ({
+      values: [
+        0,
+        99,
+        -1,
+        1.1,
+        -1.1,
+        1988,
+        2045,
+        2 ** 31,
+        Number.MAX_SAFE_INTEGER,
+        Number.MIN_SAFE_INTEGER,
+        Number.MIN_VALUE,
+        Number.MAX_VALUE,
+      ],
+    }),
   },
   number_not_supported: {
     title: 'number edge cases',
@@ -107,8 +104,7 @@ export const ATOMIC = {
     schemaDecoder: () => createJsonDecoderFn(TF.bigInt()),
     // Span zero, negative, and a value beyond 64 bits / Number.MAX_SAFE_INTEGER
     // to exercise the decimal-string transform across magnitudes and signs.
-    getTestData: () =>
-      withLargeBigints([1n, 0n, -1n, -123456789012345678901234567890n, 18446744073709551616n], (sample) => sample),
+    getTestData: () => ({values: [1n, 0n, -1n, -123456789012345678901234567890n, 18446744073709551616n]}),
   },
   boolean: {
     title: 'boolean',

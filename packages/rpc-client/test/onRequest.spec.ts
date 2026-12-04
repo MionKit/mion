@@ -6,7 +6,7 @@
  * ######## */
 
 import {describe, it, expect, expectTypeOf, vi, afterEach} from 'vitest';
-import {HeadersSubset, RpcError, type AnyRpcError} from '@mionjs/core';
+import {HeadersSubset, RpcError} from '@mionjs/core';
 import type {TestServerApi} from '@mionjs/test-server';
 import {initClient} from './lib/fetchingClient.ts';
 import {batch} from '../src/batch.ts';
@@ -129,7 +129,7 @@ describe('middleware onRequest', () => {
     // the server's auth headers check fails: the auth middleware's own validation error
     expect(result).toBeUndefined();
     expect(routeError).toBeUndefined();
-    expect((response.auth as AnyRpcError | undefined)?.publicMessage).toContain('auth');
+    expect((response.auth as RpcError<string> | undefined)?.publicMessage).toContain('auth');
   });
 
   it('calling `call` twice keeps the last params', async () => {
@@ -157,10 +157,10 @@ describe('middleware onRequest', () => {
 
     await routes.sayHello(user).call();
     const [, , response] = await routes.sayHello(user).call();
-    expect((response.auth as AnyRpcError | undefined)?.publicMessage).toContain('auth');
+    expect((response.auth as RpcError<string> | undefined)?.publicMessage).toContain('auth');
     lateCall?.(authHeaders);
     const [, , response2] = await routes.sayHello(user).call();
-    expect((response2.auth as AnyRpcError | undefined)?.publicMessage).toContain('auth');
+    expect((response2.auth as RpcError<string> | undefined)?.publicMessage).toContain('auth');
   });
 
   it('awaits an async handler', async () => {
@@ -241,7 +241,7 @@ describe('middleware onRequest', () => {
     const [, , response2] = await routes.sayHello(user).call();
     expect(response2['@thrownErrors']).toBeUndefined();
     expect(onError).toHaveBeenCalledTimes(1);
-    expect((response2.session as AnyRpcError | undefined)?.type).toBe('session-expired');
+    expect((response2.session as RpcError<string> | undefined)?.type).toBe('session-expired');
   });
 
   it('offRequest and destroy stop the handler', async () => {

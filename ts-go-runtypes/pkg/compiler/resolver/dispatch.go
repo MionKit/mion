@@ -4,9 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -80,13 +77,9 @@ func elapsedMs(start time.Time) float64 {
 // BASENAME, plus the package's pure-fn artifact. Nil homes plans the runtype rows' modules from dump itself.
 func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowHomes, rtOpts typefunctions.RenderOpts, pureFnGraph entrymodules.Graph, metrics *protocol.Metrics) (map[string]string, map[string]string, error) {
 	var graph entrymodules.Graph
-	switch {
-	case sess.opts.EmitMode.EmitsStatic():
-		// A static build reads no reflection data: its functions are the whole runtime.
-		graph = entrymodules.Graph{}
-	case sess.opts.ModuleMode == constants.ModuleModeAllModules:
+	if sess.opts.ModuleMode == constants.ModuleModeAllModules {
 		graph = runtype.CollectEntriesPerNode(dump, sess.opts.JSONMaxBytes)
-	default:
+	} else {
 		graph = runtype.CollectEntries(dump, sess.opts.JSONMaxBytes, sess.reflectionModuleFor, homes)
 	}
 
@@ -140,18 +133,8 @@ func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowH
 	pruneUnreachableTypeFnEntries(graph, demanded)
 
 	renderStart := time.Now()
-	if sess.opts.EmitMode.EmitsStatic() {
-		sess.reportStaticRefusals(graph, dump.Sites, rtOpts)
-		for _, typeID := range addStaticTypeModules(graph, sess.cache.NodeByID, rtOpts) {
-			name := typeID
-			if node := sess.cache.NodeByID(typeID); node != nil && node.TypeName != "" {
-				name = node.TypeName
-			}
-			*rtOpts.DiagSink = append(*rtOpts.DiagSink, diagnostics.New(diagnostics.CodeStaticMarkerTypeNotPrintable, diagnostics.Site{}, name))
-		}
-	} else if sess.opts.EmitMode.EmitsTypes() {
+	if sess.opts.EmitMode.EmitsTypes() {
 		addTypeModules(graph, sess.cache.NodeByID)
-		addWireModules(graph, rtOpts)
 	}
 	modules, err := entrymodules.RenderGrouped(graph, sess.moduleGrouping(), sess.opts.EmitMode.EmitsTypes())
 	if metrics != nil {
@@ -494,8 +477,7 @@ func pruneUnreachableTypeFnEntries(graph entrymodules.Graph, demanded []string) 
 // leaves every fn and pure-fn entry per-entry; a runtype data entry and its facades carry their own Module.
 // A missing stub with no demanding site keeps its own resolvable module.
 func (sess *Session) moduleGrouping() entrymodules.Grouping {
-	// A static module exports one plain function under its binding, and every importer names that module.
-	if sess.opts.ModuleMode != constants.ModuleModeAllSingle || sess.opts.EmitMode.EmitsStatic() {
+	if sess.opts.ModuleMode != constants.ModuleModeAllSingle {
 		return nil
 	}
 	return func(entry *entrymodules.Entry) string {
@@ -785,14 +767,6 @@ func (sess *Session) opGenerate(request protocol.Request, metrics *protocol.Metr
 	if genErr != nil {
 		return protocol.Response{Error: genErr.Error()}
 	}
-	if sess.opts.EmitMode.EmitsStatic() {
-		if reportErr := writeJSONReport(filepath.Join(outDir, staticSitesFileName), "static sites", sess.staticSiteRows(genDump.Sites)); reportErr != nil {
-			return protocol.Response{Error: reportErr.Error()}
-		}
-	} else if err := os.Remove(filepath.Join(outDir, staticSitesFileName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		// Another mode's build: a static build's route rows would describe modules that are gone.
-		return protocol.Response{Error: "generate: " + err.Error()}
-	}
 	// Dispatch-only files need transforms too; remove stale api/ output when bundled routes are off.
 	apiSites, apiSiteDiagnostics := sess.collectProgramApiSites()
 	apiGenDiagnostics, apiErr := sess.generateApiBundle(outDir, apiSites)
@@ -937,10 +911,6 @@ func (sess *Session) opTransform(request protocol.Request, metrics *protocol.Met
 			if sameTransformPath(replacement.File, file, fileAbs) {
 				fileReplacements = append(fileReplacements, replacement)
 			}
-		}
-		if sess.opts.EmitMode.EmitsStatic() {
-			fileReplacements = append(fileReplacements, staticRewrite(sourceFile, file, fileSites)...)
-			fileSites = nil
 		}
 		source := sourceFile.Text()
 		prologueEnd := sourcerewrite.PrologueEnd(sourceFile)

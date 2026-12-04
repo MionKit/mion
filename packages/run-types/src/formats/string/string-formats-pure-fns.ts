@@ -21,9 +21,14 @@ import {
 } from '../../runtypes/pure-fn-ids.generated.ts';
 import type {RTUtils} from '../../runtypes/rtUtils.ts';
 
+// The wire-shape params object the Go emitter passes to isUUID at runtime, only what the validator needs.
+interface UUIDParams {
+  version: string;
+}
+
 // Matches the runtime behaviour of the canonical UUIDv4 / UUIDv7 patterns without a regex engine.
 export const isUUID = registerPureFnFactory(function () {
-  return function _isUUID(value: string, params: {version: string}): boolean {
+  return function _isUUID(value: string, params: UUIDParams): boolean {
     if (typeof value !== 'string' || value.length !== 36) return false;
     // Version 'any' (JSON Schema `format: uuid`) takes slots 14 and 19 as plain hex, so the Nil and Max UUIDs pass.
     const pinned = params.version !== 'any';
@@ -196,7 +201,7 @@ export const punycodeEncode = registerPureFnFactory(function () {
     return String.fromCharCode(digit < 26 ? digit + 0x61 : digit - 26 + 0x30);
   }
   return function _punycode_encode(input: string): string | false {
-    const points = [...input].map((char) => char.codePointAt(0) ?? 0);
+    const points = [...input].map((char) => char.codePointAt(0) as number);
     const basic = points.filter((code) => code < 0x80);
     let handled = basic.length;
     let out = basic.map((code) => String.fromCharCode(code)).join('');
@@ -259,12 +264,10 @@ export const isIdnaLabel = registerPureFnFactory(function () {
     // `--` in the 3rd and 4th position is reserved for the A-label prefix.
     if (label.length > 3 && label[2] === '-' && label[3] === '-') return false;
     const chars = [...label];
-    if (markRegexp.test(chars[0] ?? '')) return false;
+    if (markRegexp.test(chars[0])) return false;
     for (let i = 0; i < chars.length; i++) {
-      const char = chars[i] ?? '';
-      const prev = chars[i - 1];
-      const next = chars[i + 1];
-      const code = char.codePointAt(0) ?? 0;
+      const char = chars[i];
+      const code = char.codePointAt(0) as number;
       if (DISALLOWED_EXCEPTIONS.indexOf(code) !== -1) return false;
       if (PVALID_EXCEPTIONS.indexOf(code) !== -1) continue;
       if (char === '-') continue;
@@ -272,22 +275,22 @@ export const isIdnaLabel = registerPureFnFactory(function () {
         // CONTEXTJ: a joiner is allowed directly after a Virama, and ZWNJ also
         // between joining letters (RFC 5892 A.1 rule 2).
         if (i === 0) return false;
-        if (VIRAMA.indexOf(prev?.codePointAt(0) ?? 0) !== -1) continue;
+        if (VIRAMA.indexOf(chars[i - 1].codePointAt(0) as number) !== -1) continue;
         if (code !== 0x200c) return false;
         if (!joiningRegexp.test(chars.slice(0, i).join(''))) return false;
         continue;
       }
       // CONTEXTO, one rule per character, each decided by its neighbours.
       if (code === 0x00b7) {
-        if (prev !== 'l' || next !== 'l') return false;
+        if (chars[i - 1] !== 'l' || chars[i + 1] !== 'l') return false;
         continue;
       }
       if (code === 0x0375) {
-        if (!next || !greekRegexp.test(next)) return false;
+        if (!chars[i + 1] || !greekRegexp.test(chars[i + 1])) return false;
         continue;
       }
       if (code === 0x05f3 || code === 0x05f4) {
-        if (!prev || !hebrewRegexp.test(prev)) return false;
+        if (!chars[i - 1] || !hebrewRegexp.test(chars[i - 1])) return false;
         continue;
       }
       if (code === 0x30fb) {
@@ -321,9 +324,8 @@ export const satisfiesBidi = registerPureFnFactory(function () {
     if (!labels.some((label) => [...label].some(isRtlLetter))) return true;
     for (const label of labels) {
       const chars = [...label];
-      const first = chars[0] ?? '';
-      if (!letterRegexp.test(first)) return false;
-      if (isRtlLetter(first)) {
+      if (!letterRegexp.test(chars[0])) return false;
+      if (isRtlLetter(chars[0])) {
         // An RTL label may carry European OR Arabic-Indic digits, never both.
         if (arabicNumberRegexp.test(label) && europeanNumberRegexp.test(label)) return false;
       } else if (chars.some(isRtlLetter)) {
@@ -454,6 +456,12 @@ export const isEmailAddress = registerPureFnFactory(function (utl: RTUtils) {
 // isIPV4 / isIPV6 return the format error's `errorType`, '' when good.
 // 'port' means a bad or missing port under `allowPort`; anything else is 'address'.
 
+interface IPParams {
+  version: 4 | 6 | 'any';
+  allowLocalHost?: boolean;
+  allowPort?: boolean;
+}
+
 type IsLocalHostFn = (ip: string) => boolean;
 
 // The HOSTNAME spelling only, and off by default: `allowLocalHost` widens an IP format to also accept
@@ -474,13 +482,13 @@ export const isIPV4 = registerPureFnFactory(function (utl: RTUtils) {
   // No leading zeros: some parsers read `010` as octal 8.
   const ipv4Regexp = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
   const portRegexp = /^\d{1,5}$/;
-  return function _is_ip_v4(ip: string, params: {version: 4 | 6 | 'any'; allowLocalHost?: boolean; allowPort?: boolean}): string {
+  return function _is_ip_v4(ip: string, params: IPParams): string {
     let address = ip;
     let portS: string | undefined;
     if (params.allowPort) {
       const parts = ip.split(':');
       if (parts.length > 2) return 'address';
-      address = parts[0] ?? '';
+      address = parts[0];
       portS = parts[1];
     }
     // Address before port: a bad address outranks a bad port when both are wrong.
@@ -554,14 +562,14 @@ export const isIPV6 = registerPureFnFactory(function (utl: RTUtils) {
     // The elision stands for at least one group, so the written ones must leave room for it.
     return head + tail <= 7;
   }
-  return function _is_ip_v6(ip: string, params: {version: 4 | 6 | 'any'; allowLocalHost?: boolean; allowPort?: boolean}): string {
+  return function _is_ip_v6(ip: string, params: IPParams): string {
     let address = ip;
     let port: string | undefined;
     if (params.allowPort) {
       // With a port the address must be bracketed, `[addr]:port`; a bare `::1` is an address problem.
       const match = ip.match(ipv6PortRegexp);
       if (!match) return 'address';
-      address = match[1] ?? '';
+      address = match[1];
       port = match[2];
     }
     // The address is judged BEFORE the port, same as isIPV4.

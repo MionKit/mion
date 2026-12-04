@@ -6,7 +6,7 @@
  * ######## */
 
 import {getRouteExecutionChain, getNotFoundExecutionChain, getRouterOptions} from './router.ts';
-import type {AnyCallContext, HttpMethod, MionResponse, MionHeaders, MionRequest, RawRequestBody} from './types/context.ts';
+import type {CallContext, HttpMethod, MionResponse, MionHeaders, MionRequest, RawRequestBody} from './types/context.ts';
 import type {RouterOptions} from './types/general.ts';
 import type {MethodsExecutionChain} from './types/remoteMethods.ts';
 import {StatusCodes, SerializerModes, SerializerCode, FatalError, MION_ROUTES, MION_BATCH_PATH} from '@mionjs/core';
@@ -39,7 +39,7 @@ export function createContextFromChain(
   respHeaders: MionHeaders,
   reqRawBody?: RawRequestBody,
   reqBodyType?: SerializerCode
-): AnyCallContext {
+): CallContext {
   const request: MionRequest = {
     method,
     headers: reqHeaders,
@@ -72,7 +72,7 @@ export function createContextFromChain(
     urlQuery,
     batchId: chain.batchId,
     batchRouteIds: chain.batchRouteIds,
-  } as AnyCallContext;
+  } as CallContext;
 }
 
 const EMPTY_BODY: Readonly<AnyObject> = Object.freeze({});
@@ -87,7 +87,7 @@ export function createCallContext(
   reqRawBody?: RawRequestBody,
   reqBodyType?: SerializerCode,
   method: HttpMethod = 'POST'
-): AnyCallContext {
+): CallContext {
   const chain = resolveExecutionChain(path, urlQuery, rawRequest);
   return createContextFromChain(chain, path, urlQuery, method, reqHeaders, respHeaders, reqRawBody, reqBodyType);
 }

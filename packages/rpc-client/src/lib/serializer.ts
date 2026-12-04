@@ -11,7 +11,6 @@ import type {CallContext} from '../types.ts';
 import {useMethodFns} from './methods.ts';
 import {hasHeadersSubsetParam} from './headers.ts';
 import {ClientOptions} from '../types.ts';
-import type {AnyRpcError} from '@mionjs/core';
 
 export type SerializedBody = string;
 
@@ -160,10 +159,11 @@ async function deserializeJsonResponseBody(response: Response, takeRaw: TakeRaw 
   }
 }
 
-/** Not flattened into the body, so the returned-vs-thrown split survives; thrown errors are untyped AnyRpcError. */
+/** Takes [MION_ROUTES.thrownErrors] out WITHOUT flattening it into the body, so the returned-vs-thrown split
+ * survives for error classification. Thrown errors are not strongly typed and deserialize as RpcError<string>. */
 function extractThrownErrors(parsedBody: any): {
-  platformError?: AnyRpcError;
-  thrownErrors?: Record<string, AnyRpcError>;
+  platformError?: RpcError<string>;
+  thrownErrors?: Record<string, RpcError<string>>;
 } {
   if (!(MION_ROUTES.thrownErrors in parsedBody)) return {};
   const rawThrownErrors = parsedBody[MION_ROUTES.thrownErrors];
@@ -171,13 +171,13 @@ function extractThrownErrors(parsedBody: any): {
   // if platform error is present that means the router never executed (just the platform wrapper)
   if (MION_ROUTES.platformError in rawThrownErrors) {
     const globalErrorValue = rawThrownErrors[MION_ROUTES.platformError];
-    const platformError = isRpcError(globalErrorValue) ? new RpcError<string, unknown>(globalErrorValue) : globalErrorValue;
+    const platformError = isRpcError(globalErrorValue) ? new RpcError<string>(globalErrorValue) : globalErrorValue;
     return {platformError};
   }
   // keyed by whatever the response says, so a `__proto__` key stays a plain entry
-  const thrownErrors: Record<string, AnyRpcError> = Object.create(null);
+  const thrownErrors: Record<string, RpcError<string>> = Object.create(null);
   Object.entries(rawThrownErrors).forEach(([id, value]) => {
-    thrownErrors[id] = isRpcError(value) ? new RpcError<string, unknown>(value) : (value as AnyRpcError);
+    thrownErrors[id] = isRpcError(value) ? new RpcError<string>(value) : (value as RpcError<string>);
   });
   return {thrownErrors};
 }

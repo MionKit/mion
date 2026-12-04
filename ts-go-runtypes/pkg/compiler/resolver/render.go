@@ -1,7 +1,6 @@
 package resolver
 
 import (
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
 	"slices"
 	"sort"
 	"strconv"
@@ -31,7 +30,7 @@ func (sess *Session) rtRenderOpts(sink *[]diagnostics.Diagnostic, rooted, proven
 	// Fills sample-less pattern annotations BEFORE the collects fan out; single-threaded here, idempotent
 	// and memoized in the engine, so repeat dispatches re-ask nothing.
 	sess.enrichPatternSamples()
-	opts := typefunctions.RenderOpts{
+	return typefunctions.RenderOpts{
 		Store:    sess.rtStore,
 		Lookup:   sess.cache,
 		DiagSink: sink,
@@ -49,16 +48,8 @@ func (sess *Session) rtRenderOpts(sink *[]diagnostics.Diagnostic, rooted, proven
 		PatternGenFailures: sess.patternGenFailures,
 		RefTable:           sess.fullRefTable(),
 		// One predicate memo per dispatch, shared by every family collect: the predicates are emitter-independent.
-		Facts:    typefunctions.NewFactsTable(),
-		TypeText: sess.staticTypeText(),
-		// Read only in emitMode static.
-		TypeModuleWorthy: convert.TypeModuleWorthy,
-		MionClass:        sess.mionClass,
+		Facts: typefunctions.NewFactsTable(),
 	}
-	if sess.opts.EmitMode.EmitsStatic() {
-		opts.ParamsRoots = sess.paramsRoots(sess.Sites())
-	}
-	return opts
 }
 
 // fullRefTable indexes every interned RunType by id: a collect seeds its roots from the (possibly scoped)

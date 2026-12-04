@@ -5,7 +5,7 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-import type {AnyRpcError, Prettify, MethodMetadata, RemoteMethodOpts} from '@mionjs/core';
+import type {Prettify, RpcError, MethodMetadata, RemoteMethodOpts} from '@mionjs/core';
 import type {ResolvedMiddlewareOptions, ResolvedRouteOptions} from './resolvedOptions.ts';
 import type {ParamsStrategy, ReturnStrategy, WireFormat} from './parser.ts';
 import type {Routes} from './general.ts';
@@ -18,17 +18,17 @@ import type {
   HeaderHandlerHeaders,
   HeaderHandlerParams,
 } from './handlers.ts';
-import type {AnyHeadersMiddlewareDef, AnyMiddlewareDef, AnyRawMiddlewareDef} from './definitions.ts';
+import type {AnyHeadersMiddlewareDef, AnyMiddlewareDef, RawMiddlewareDef} from './definitions.ts';
 import {HandlerType} from '@mionjs/core'; // do not import type only
 
 // ####### Raw Middlewares #######
 
 /** A raw middleware cannot declare a return type, so an error it returns is undeclared: it ends the
  *  request and reaches the client untyped, exactly like a thrown one. */
-export type MayReturnError = void | AnyRpcError | Promise<AnyRpcError | void>;
+export type MayReturnError = void | RpcError<string> | Promise<RpcError<string> | void>;
 
 export type MiddlewaresCollection = {
-  [key: string]: AnyMiddlewareDef | AnyHeadersMiddlewareDef | AnyRawMiddlewareDef;
+  [key: string]: AnyMiddlewareDef | AnyHeadersMiddlewareDef | RawMiddlewareDef;
 };
 
 // ####### Private Middlewares #######
@@ -37,15 +37,13 @@ export interface PrivateMiddlewareDef extends AnyMiddlewareDef {
   handler: (ctx?: any) => void | never | undefined;
 }
 
-export type PrivateDef = PrivateMiddlewareDef | AnyRawMiddlewareDef;
+export type PrivateDef = PrivateMiddlewareDef | RawMiddlewareDef;
 
-/** Mirrors `isPublicExecutable`: any param after the context, optional or rest, or any return value (an error too)
- *  makes it public. Awaited, so an async handler resolving to nothing stays private. */
+/** Mirrors `isPublicExecutable`: any param after the context, optional or rest, makes it public. */
 // prettier-ignore
 type IsPrivateDef<Definition> =
-    Definition extends AnyRawMiddlewareDef ? true
-    : Definition extends {type: typeof HandlerType.middleware; handler: infer H extends Handler}
-    ? HandlerParams<H> extends [] ? ([HandlerReturn<H>] extends [void | undefined] ? true : false) : false
+    Definition extends RawMiddlewareDef ? true
+    : Definition extends PrivateMiddlewareDef ? (HandlerParams<Definition['handler']> extends [] ? true : false)
     : false;
 
 // ####### Remote Methods Metadata #######

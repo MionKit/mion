@@ -45,7 +45,7 @@ func TestRootThrowWording_CoversEveryAlwaysThrowCode(t *testing.T) {
 
 // The removeUnknownKeys refusals throw their own headline, never the generic "not supported here" fallback.
 func TestRootThrowHeadline_RemoveUnknownKeysNeverFallsBack(t *testing.T) {
-	for _, code := range []string{diagnostics.CodeRUKSymbolKeyedMember, diagnostics.CodeRUKPrivateFields, diagnostics.CodeRUKSharedRefused, diagnostics.CodeRUKUnionRoot} {
+	for _, code := range []string{diagnostics.CodeRUKSymbolKeyedMember, diagnostics.CodeRUKPrivateFields, diagnostics.CodeRUKSharedRefused} {
 		if headline := rootThrowHeadline(code, "x"); strings.Contains(headline, "is not supported here") {
 			t.Errorf("%s fell back to the generic headline: %q", code, headline)
 		}
@@ -53,7 +53,7 @@ func TestRootThrowHeadline_RemoveUnknownKeysNeverFallsBack(t *testing.T) {
 }
 
 func TestBuildAlwaysThrowMessage_WithProvenance(t *testing.T) {
-	msg := buildAlwaysThrowMessage(diagnostics.CodePJFunctionRoot, []string{"Function"}, []diagnostics.Site{{FilePath: "src/a.ts", StartLine: 7, StartCol: 3}})
+	msg := buildAlwaysThrowMessage(diagnostics.CodePJFunctionRoot, "Function", []diagnostics.Site{{FilePath: "src/a.ts", StartLine: 7, StartCol: 3}})
 	if !strings.HasPrefix(msg, "[json-prepare-function-root] Type `Function` can never be encoded to JSON — the generated function will always fail.") {
 		t.Errorf("unexpected message prefix: %q", msg)
 	}
@@ -64,18 +64,10 @@ func TestBuildAlwaysThrowMessage_WithProvenance(t *testing.T) {
 
 func TestBuildAlwaysThrowMessage_CountsSharedCallSites(t *testing.T) {
 	sites := []diagnostics.Site{{FilePath: "src/a.ts", StartLine: 1, StartCol: 1}, {FilePath: "src/b.ts", StartLine: 2, StartCol: 1}, {FilePath: "src/c.ts", StartLine: 3, StartCol: 1}}
-	if msg := buildAlwaysThrowMessage(diagnostics.CodeVLSymbolRoot, []string{"Symbol"}, sites); !strings.HasSuffix(msg, "(at src/a.ts:1:1, and 2 other call sites)") {
+	if msg := buildAlwaysThrowMessage(diagnostics.CodeVLSymbolRoot, "Symbol", sites); !strings.HasSuffix(msg, "(at src/a.ts:1:1, and 2 other call sites)") {
 		t.Errorf("expected the first site plus the shared count, got: %q", msg)
 	}
-	if msg := buildAlwaysThrowMessage(diagnostics.CodeVLSymbolRoot, []string{"Symbol"}, sites[:2]); !strings.HasSuffix(msg, "(at src/a.ts:1:1, and 1 other call site)") {
+	if msg := buildAlwaysThrowMessage(diagnostics.CodeVLSymbolRoot, "Symbol", sites[:2]); !strings.HasSuffix(msg, "(at src/a.ts:1:1, and 1 other call site)") {
 		t.Errorf("expected the singular form, got: %q", msg)
-	}
-}
-
-// A headline with two slots fills each from its own label; none is left as a raw `{slot}`.
-func TestRootThrowHeadline_FillsEverySlot(t *testing.T) {
-	headline := rootThrowHeadline(diagnostics.CodeStaticDataClassInstance, "(root)", "Account")
-	if want := "`(root)` is the class `Account`:"; !strings.HasPrefix(headline, want) {
-		t.Errorf("headline = %q, want it to start with %q", headline, want)
 	}
 }

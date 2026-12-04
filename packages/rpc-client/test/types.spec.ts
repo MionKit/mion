@@ -17,22 +17,11 @@ import type {
   InitClientOptions,
   RouteSubRequest,
 } from '../src/types.ts';
-import type {MionSubRequest} from '../src/subRequest.ts';
 import type {TestServerApi, csrf} from '@mionjs/test-server';
 import type {InjectApiMetadata, InjectBuildVersion} from '@mionjs/run-types';
 import type {RouteSyncError, SyncRoutesHandler} from '@mionjs/core/middlewares';
 import {HeadersSubset} from '@mionjs/core';
-import type {
-  AnyRpcError,
-  RpcError,
-  ValidationError,
-  ThrownError,
-  ThrownErrors,
-  UserThrownError,
-  RunTypeError,
-  BatchMapping,
-} from '@mionjs/core';
-import {isMionThrownError} from '@mionjs/core';
+import type {RpcError, ValidationError} from '@mionjs/core';
 
 // The route id rides the subrequest TYPE (the key path joined with `/`) next to the API, so it
 // survives destructuring and aliasing, and a build reads which route of which API a dispatch point
@@ -48,14 +37,6 @@ describe('the API type a client is built from', () => {
 });
 
 describe('subrequest types carry the route id and the API', () => {
-  it('defaults a MionSubRequest to an unknown value and any rpc error, never any', () => {
-    expectTypeOf<MionSubRequest['resolvedValue']>().toEqualTypeOf<unknown>();
-    expectTypeOf<NonNullable<MionSubRequest['error']>>().toEqualTypeOf<AnyRpcError>();
-    type Typed = MionSubRequest<number, RpcError<'not-found'>>;
-    expectTypeOf<NonNullable<Typed['resolvedValue']>>().toEqualTypeOf<number>();
-    expectTypeOf<NonNullable<Typed['error']>>().toEqualTypeOf<RpcError<'not-found'>>();
-  });
-
   it('names a top-level route and a nested route by their key path', () => {
     const hello = routes.sayHello({name: 'a', surname: 'b'});
     expectTypeOf(hello).toEqualTypeOf<RouteSubRequest<TestServerApi['sayHello']['handler'], 'sayHello', TestServerApi>>();
@@ -177,7 +158,7 @@ describe('the response slot is typed from the middlewares of the API', () => {
       | ValidationError
       | undefined
     >();
-    expectTypeOf(response['@thrownErrors']).toEqualTypeOf<ThrownErrors | undefined>();
+    expectTypeOf(response['@thrownErrors']).toEqualTypeOf<RpcError<string>[] | undefined>();
     // routes are slot 0, so the type names middlewares only
     // @ts-expect-error a route is not part of the response type
     void response.sayHello;
@@ -206,34 +187,4 @@ describe('every batch entry is typed as the single call() result of its own rout
     expectTypeOf(failError?.type).toEqualTypeOf<'unknown-error' | 'validation-error' | undefined>();
   };
   it('compiles', () => expect(typeOnly).toBeTypeOf('function'));
-});
-
-describe('@thrownErrors', () => {
-  // a user may throw an error named like mion's, so the switch keeps the catch-all and only the guard narrows
-  it("narrows mion's own errors and reaches a user's thrown error through the catch-all", () => {
-    const narrow = (error: ThrownError) => {
-      if (isMionThrownError(error, 'validation-error')) {
-        expectTypeOf(error.type).toEqualTypeOf<'validation-error'>();
-        expectTypeOf(error.errorData).toEqualTypeOf<Readonly<{typeErrors: RunTypeError[]}> | undefined>();
-      }
-      if (isMionThrownError(error, 'batch-mapper-not-allowed')) {
-        expectTypeOf(error.errorData?.mapping).toEqualTypeOf<BatchMapping | undefined>();
-      }
-      if (isMionThrownError(error, 'route-not-found')) expectTypeOf(error.errorData).toEqualTypeOf<undefined>();
-      switch (error.type) {
-        case 'serialization-error':
-          // the catch-all member survives the switch: its data stays untyped
-          expectTypeOf(error.errorData).toEqualTypeOf<unknown>();
-          break;
-        default:
-          expectTypeOf(error).toExtend<UserThrownError>();
-          expectTypeOf(error.errorData).toEqualTypeOf<unknown>();
-      }
-      // @ts-expect-error a user error type is not one of mion's
-      isMionThrownError(error, 'my-own-error');
-    };
-    const userThrown: ThrownError = {} as RpcError<'my-own-error', {orderId: number}>;
-    expect(typeof narrow).toBe('function');
-    expect(userThrown).toBeDefined();
-  });
 });

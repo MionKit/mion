@@ -12,7 +12,7 @@ Slots:
 - 1: the route's DECLARED errors + `ValidationError`. From the route (or its param validation). CLOSED union.
 - 2: decoded response body, ids nested by group (`'a/b'` → `response.a.b`).
   Everything the router answered, typed per middleware (`ClientResponse<RA>`).
-- 2, `response['@thrownErrors']`: array of `AnyRpcError`. Anything not strongly typed:
+- 2, `response['@thrownErrors']`: array of OPEN `RpcError<string>`. Anything not strongly typed:
   server throw, transport (timeout, abort, network), platform, failed hook,
   answer the client could not decode or that failed `validateServerResponses`.
 

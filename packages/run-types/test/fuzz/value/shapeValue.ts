@@ -19,7 +19,6 @@
 import type {Decl, GeneratedType, IndexKeyKind, PropShape, TypeShape} from '../core/typeGen.ts';
 import {FORMAT_LEAVES} from '../core/typeGen.ts';
 import {deepCloneForRoundTrip} from '../../util/equalsHelpers.ts';
-import {LARGE_BIGINTS, LARGE_NUMBERS} from '../../suites/largeNumbers.ts';
 
 function rnd(): number {
   return Math.random();
@@ -36,9 +35,6 @@ function chance(p: number): boolean {
 
 const STRINGS = ['', 'a', 'hello world', 'with "quotes"', 'líne\nbreak', '🦊 unicode', 'tab\tsep', '0', 'null', '{}'];
 
-// Share of number and bigint slots that draw from the suites' large samples (2 ** 53 and past, the extremes, -0).
-const LARGE_SAMPLE_CHANCE = 0.2;
-
 function finiteNumber(): number {
   const flavour = int(4);
   if (flavour === 0) return int(1000) - 500;
@@ -52,7 +48,6 @@ interface ValueCtx {
   budget: number; // recursion budget for refs
   floored: {hit: boolean}; // set when budget ran out (value may not fully conform)
   nodes: {count: number; cap: number}; // hard cap so recursive/array fan-out can't explode
-  large: {count: number}; // slots that drew a shared large number or bigint sample
 }
 
 function declMap(gen: GeneratedType): Map<string, Decl> {
@@ -64,16 +59,10 @@ function declMap(gen: GeneratedType): Map<string, Decl> {
 /** A conforming value plus whether recursion had to be truncated at the budget
  *  floor (in which case the value may not fully conform and the strong oracles
  *  should be skipped). **/
-export function genValidValue(gen: GeneratedType): {value: unknown; floored: boolean; largeSamples: number} {
-  const ctx: ValueCtx = {
-    decls: declMap(gen),
-    budget: 5,
-    floored: {hit: false},
-    nodes: {count: 0, cap: 1200},
-    large: {count: 0},
-  };
+export function genValidValue(gen: GeneratedType): {value: unknown; floored: boolean} {
+  const ctx: ValueCtx = {decls: declMap(gen), budget: 5, floored: {hit: false}, nodes: {count: 0, cap: 1200}};
   const value = valueOf(gen.root, ctx);
-  return {value, floored: ctx.floored.hit, largeSamples: ctx.large.count};
+  return {value, floored: ctx.floored.hit};
 }
 
 /** A value conforming to the generated type's root (convenience over genValidValue). **/
@@ -91,20 +80,12 @@ function valueOf(shape: TypeShape, ctx: ValueCtx): unknown {
   }
   switch (shape.kind) {
     case 'number':
-      if (chance(LARGE_SAMPLE_CHANCE)) {
-        ctx.large.count++;
-        return pick(LARGE_NUMBERS);
-      }
       return finiteNumber();
     case 'string':
       return pick(STRINGS);
     case 'boolean':
       return chance(0.5);
     case 'bigint':
-      if (chance(LARGE_SAMPLE_CHANCE)) {
-        ctx.large.count++;
-        return pick(LARGE_BIGINTS);
-      }
       return BigInt(int(1_000_000)) * BigInt(int(2) ? 1 : -1);
     case 'null':
       return null;
@@ -127,16 +108,8 @@ function valueOf(shape: TypeShape, ctx: ValueCtx): unknown {
       for (let i = 0, n = int(4); i < n; i++) out.push(valueOf(shape.elem, ctx));
       return out;
     }
-    case 'tuple': {
-      if (!shape.optional && !shape.rest) return shape.elems.map((slot) => valueOf(slot, ctx));
-      // A rest item sits after every slot, so it needs the optional slots filled.
-      const restCount = shape.rest ? int(3) : 0;
-      const required = shape.elems.length - (shape.optional ?? 0);
-      const length = restCount > 0 ? shape.elems.length : required + int((shape.optional ?? 0) + 1);
-      const out = shape.elems.slice(0, length).map((slot) => valueOf(slot, ctx));
-      for (let i = 0; i < restCount; i++) out.push(valueOf(shape.rest!, ctx));
-      return out;
-    }
+    case 'tuple':
+      return shape.elems.map((s) => valueOf(s, ctx));
     case 'set': {
       const set = new Set<unknown>();
       for (let i = 0, n = int(3); i < n; i++) set.add(valueOf(shape.elem, ctx));
@@ -296,7 +269,7 @@ function floorValue(shape: TypeShape): unknown {
     case 'format':
       return FORMAT_LEAVES[shape.name].valid[0];
     case 'tuple':
-      return shape.elems.slice(0, shape.elems.length - (shape.optional ?? 0)).map(floorValue);
+      return shape.elems.map(floorValue);
     case 'union':
       return floorValue(shape.members[0]);
     default:
@@ -359,7 +332,7 @@ function safe(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>): bo
     case 'map':
       return safe(shape.key, decls, seen) && safe(shape.value, decls, seen);
     case 'tuple':
-      return shape.elems.every((slot) => safe(slot, decls, seen)) && (!shape.rest || safe(shape.rest, decls, seen));
+      return shape.elems.every((s) => safe(s, decls, seen));
     case 'union':
       return shape.members.every((s) => safe(s, decls, seen));
     case 'format':

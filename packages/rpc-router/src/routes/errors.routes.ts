@@ -9,7 +9,6 @@ import type {Routes} from '../types/general.ts';
 import type {CallContext} from '../types/context.ts';
 import {RpcError, FatalError, MION_ROUTES, StatusCodes} from '@mionjs/core';
 import {route, rawMiddleware} from '../lib/handlers.ts';
-import type {AnyRpcError} from '@mionjs/core';
 
 // mion's own routes, registered by initRouter for every app. Declared at module level rather than
 // through the router factory: a marker call site inside the generic `createMionRouter` would carry an
@@ -21,13 +20,13 @@ const DEFAULT_WIRE = {parser: {params: 'clone', return: 'clone'}} as const;
 
 export const mionErrorsRoutes = {
   /** Not a real endpoint: reuses the JSON round trip for the "@thrownErrors" body field, and reserves the name. */
-  [MION_ROUTES.thrownErrors]: route((ctx: CallContext): Record<string, AnyRpcError> => {
+  [MION_ROUTES.thrownErrors]: route((ctx: CallContext): Record<string, RpcError<string>> => {
     return ctx.request.thrownErrors || {};
   }, DEFAULT_WIRE),
   /** Strongly types the errors an adapter raises rather than a handler: before the router sees the request
    *  (an HTTP server error, a connection issue), or after the route resolved (a body the adapter refused,
    *  which then runs the chain's alwaysRun members). Registering it also stops a user route taking the name. */
-  [MION_ROUTES.platformError]: route((_ctx: CallContext): AnyRpcError => {
+  [MION_ROUTES.platformError]: route((_ctx: CallContext): RpcError<string> => {
     // The real platform error rides on the context; this value only gives the route its type
     return new RpcError({
       publicMessage: 'Platform error',

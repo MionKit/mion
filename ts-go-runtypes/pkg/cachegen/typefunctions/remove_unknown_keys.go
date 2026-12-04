@@ -110,7 +110,7 @@ func (emitter RemoveUnknownKeysEmitter) Emit(rt *reflection.RunType, ctx *EmitCo
 
 	case reflection.KindIndexSignature:
 		// Bare index-signature dispatch (root reach-in); the object arm normally consumes sigs itself.
-		return emitter.buildIndexObject(v, "{}", nil, nil, []*reflection.RunType{rt}, ctx, staticResultAnn(rt, ctx))
+		return emitter.buildIndexObject(v, "{}", nil, nil, []*reflection.RunType{rt}, ctx)
 
 	case reflection.KindUnion:
 		return emitter.emitUnion(rt, ctx)
@@ -279,13 +279,13 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 	}
 	if len(indexSigs) > 0 || asClass {
 		// A key matching no signature is dropped: sharing it would break clone(x) !== x.
-		return emitter.buildIndexObject(v, newObject, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx, staticResultAnn(rt, ctx))
+		return emitter.buildIndexObject(v, newObject, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx)
 	}
 	if len(props) == 0 {
 		// No declared property: the exact shape is `{}` whatever v holds, stripping ALL extras.
 		return RTCode{Code: "return {}", Type: CodeRB}
 	}
-	clone := buildSafeObjectClone(props, ctx, staticResultAnn(rt, ctx))
+	clone := buildSafeObjectClone(props, ctx)
 	if clone.Type == CodeRB {
 		// The mixed-optionality accumulator self-returns, so splice it directly as the body.
 		return clone
@@ -295,7 +295,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 
 // buildIndexObject assigns the declared props after the index keys, so they win any clash.
 // Only the FIRST plain signature copies: a later one is a narrower key set (number under string) the first covers.
-func (emitter RemoveUnknownKeysEmitter) buildIndexObject(v, newObject string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext, resultAnn string) RTCode {
+func (emitter RemoveUnknownKeysEmitter) buildIndexObject(v, newObject string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
 	var arms []indexArm
 	symbolExpr := ""
 	keyVar := ctx.NextLocalVar("k")
@@ -324,10 +324,6 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(v, newObject string, pr
 			}
 			expr = childExpr
 		}
-		if expr == accessor && ctx.IsStatic() {
-			// The key comes from the for-in walk over the same object, so the value is there.
-			expr += "!"
-		}
 		if isSymbolSig {
 			symbolExpr = expr
 			continue
@@ -335,7 +331,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(v, newObject string, pr
 		arms = append(arms, indexArm{keyRegexVar: indexSignatureKeyRegexVar(sig, ctx), valueExpr: expr})
 	}
 	var builder strings.Builder
-	builder.WriteString("const _r" + resultAnn + " = " + newObject + ";")
+	builder.WriteString("const _r = " + newObject + ";")
 	if len(arms) > 0 {
 		writeIndexWalkOpen(&builder, v, keyVar, skipNames)
 		for _, arm := range arms {
@@ -390,10 +386,6 @@ func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *E
 // emitTuple always returns a fresh array; optional slots keep `undefined`, no JSON `null` placeholder.
 func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
-		if ctx.IsStatic() {
-			// `.slice()` types as an array, never as the tuple.
-			return RTCode{Code: "[]", Type: CodeE}
-		}
 		return RTCode{Code: v + ".slice()", Type: CodeE}
 	}
 	var parts []string
@@ -435,7 +427,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		}
 		parts = append(parts, expr)
 	}
-	if !anyTransform && !(ctx.IsStatic() && restPart == "" && !hasOptional) {
+	if !anyTransform {
 		return RTCode{Code: v + ".slice()", Type: CodeE}
 	}
 	if restPart != "" {
@@ -627,12 +619,4 @@ func removeUnknownKeysNoopRecursive(rt *reflection.RunType, ctx *EmitContext, vi
 	}
 	// Immutable kinds (primitives, symbols, enums, literals, bigints, void/null/undefined/never) and any/unknown/object.
 	return true
-}
-
-// staticResultAnn annotates the copy's accumulator with rt's data type in emitMode static, so keyed writes type check.
-func staticResultAnn(rt *reflection.RunType, ctx *EmitContext) string {
-	if !ctx.IsStatic() {
-		return ""
-	}
-	return ": " + ctx.StaticTypeText(rt)
 }

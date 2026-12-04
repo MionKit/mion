@@ -76,8 +76,6 @@ func registerBuiltinGenDirEntries() bool {
 		{Name: constants.RpcModuleDir, Dir: true},
 		// What a bundling client build bundles (see apigen.go).
 		{Name: constants.ApiModuleDir, Dir: true},
-		// The route slots a static build leaves empty, for the static router (static_sites.go).
-		{Name: staticSitesFileName},
 		{Name: "README.md"},
 		{Name: ".gitignore"},
 		{Name: ".gitkeep"},

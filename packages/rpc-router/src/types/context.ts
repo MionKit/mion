@@ -6,14 +6,14 @@
  * ######## */
 
 import type {AnyObject, SerializerCode} from '@mionjs/core';
+import type {RpcError} from '@mionjs/core';
 import type {MethodsExecutionChain} from './remoteMethods.ts';
-import type {AnyRpcError, ThrownError} from '@mionjs/core';
 
 // ####### Call Context #######
 
 // start-call-context-type
-/** The call Context object passed as first parameter to any middleware or route. No argument means no shared data. */
-export interface CallContext<SharedData extends Record<string, any> = NoSharedData> {
+/** The call Context object passed as first parameter to any middleware or route */
+export interface CallContext<SharedData extends Record<string, any> = any> {
   /** The route's URL path, like `/users/getUser` */
   readonly path: string;
   readonly request: MionRequest;
@@ -32,12 +32,6 @@ export interface CallContext<SharedData extends Record<string, any> = NoSharedDa
   /** Route ids a batch request is running, in call order. Exposed for consumers (logging, metrics). */
   readonly batchRouteIds?: string[];
 }
-
-/** `ctx.shared` without a `sharedDataFactory`: reading any key is a type error */
-export type NoSharedData = object;
-
-/** A context with any shared data, for code that accepts every handler's context */
-export type AnyCallContext = CallContext<any>;
 
 // ####### REQUEST & RESPONSE #######
 
@@ -67,7 +61,7 @@ export interface MionRequest {
   /** The parsed request body */
   readonly body: Readonly<AnyObject>;
   /** Errors outside the route's return type (validation, serialization, thrown), sent in `@thrownErrors` */
-  readonly thrownErrors?: Readonly<Record<string, ThrownError>>;
+  readonly thrownErrors?: Readonly<Record<string, RpcError<string>>>;
 }
 
 /** Router's own response object, do not confuse with the underlying raw response */
@@ -83,7 +77,7 @@ export interface MionResponse {
   /** true once the chain stopped: an error (`hasErrors`) or `endChain`. Later members run only if `alwaysRun`. */
   readonly stopped: boolean;
   /** The error that ended the chain (thrown or a returned FatalError), first one wins. An `alwaysRun` logger reads it here. */
-  readonly fatalError?: AnyRpcError;
+  readonly fatalError?: RpcError<string>;
 }
 // end-call-context-type
 
@@ -115,5 +109,5 @@ export type SharedDataFactory<SharedData extends Record<string, any>> = () => Sh
 
 /** Response body, a record containing the result of each handler or an error. */
 export interface ResponseBody extends Record<string, any> {
-  '@thrownErrors'?: Record<string, ThrownError>;
+  '@thrownErrors'?: Record<string, RpcError<string>>;
 }

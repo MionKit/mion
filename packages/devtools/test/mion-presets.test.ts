@@ -14,14 +14,6 @@ describe('toRunTypesOptions — the preset option mapping', () => {
     );
   });
 
-  it('rejects emitMode static, which writes no code string for the client', () => {
-    expect(() => toRunTypesOptions({runTypes: {emitMode: 'static' as never}})).toThrow(/emitMode: 'static' is not supported/);
-  });
-
-  it('the plain RunTypes adapter accepts emitMode static', () => {
-    expect(() => runtypesVite({emitMode: 'static'})).not.toThrow();
-  });
-
   it('accepts the modes mion does support', () => {
     expect(toRunTypesOptions({runTypes: {emitMode: 'code'}}).emitMode).toBe('code');
     expect(toRunTypesOptions({runTypes: {emitMode: 'both'}}).emitMode).toBe('both');

@@ -24,10 +24,6 @@ type Entry struct {
 	BindingName string
 	ParamNames  []string
 	Code        string
-	// StaticCode is the body with its source types kept, for emitMode static; StaticUntyped says why it is empty.
-	StaticCode    string
-	StaticType    string
-	StaticUntyped string
 	// PureFnDependencies is the sorted, deduped list of pure-fn ids this factory reaches
 	// through its tracked `utl` lookups, absent when it has no first parameter to identify
 	// utl through.
@@ -480,11 +476,6 @@ func (ctx *resolveCtx) buildPureFnEntry(sourceFile *ast.SourceFile, call *ast.No
 	if !ok {
 		return nil, diags
 	}
-	staticUtl := ""
-	if !wrap {
-		staticUtl = utlParamName(fnNode)
-	}
-	staticCode, staticType, staticUntyped := staticBody(sourceFile, fnNode, wrap, staticUtl, len(paramNames), lowerings)
 	// The body here is the LOWERED one, carrying its dependencies' ids in place
 	// of the bindings they were written with. That is what makes the hash an
 	// identity: two registrations share an id only when they ship the same
@@ -506,9 +497,6 @@ func (ctx *resolveCtx) buildPureFnEntry(sourceFile *ast.SourceFile, call *ast.No
 		BindingName:        bindingNameOf(call),
 		ParamNames:         paramNames,
 		Code:               code,
-		StaticCode:         staticCode,
-		StaticType:         staticType,
-		StaticUntyped:      staticUntyped,
 		PureFnDependencies: pureFnDependencies,
 		FactoryArgStart:    fnArg.Pos(),
 		FactoryArgEnd:      fnArg.End(),

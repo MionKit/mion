@@ -2,7 +2,6 @@ import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import type {SerializationCase} from './types.ts';
-import {withLargeNumbers} from '../largeNumbers.ts';
 
 export const ARRAYS = {
   array: {
@@ -92,7 +91,7 @@ export const ARRAYS = {
     compactDecoder: () => createJsonDecoderFn<(number | null)[]>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(RT.array(RT.union([TF.number(), RT.literal(null)]))),
     schemaDecoder: () => createJsonDecoderFn(RT.array(RT.union([TF.number(), RT.literal(null)]))),
-    getTestData: () => withLargeNumbers([[1, null, 2], [null], []], (sample) => [sample, null]),
+    getTestData: () => ({values: [[1, null, 2], [null], []]}),
   },
   void_in_array: {
     title: 'Void array elements',

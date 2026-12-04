@@ -135,8 +135,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 			return tf("url()")
 		case reflection.SubKindMap:
 			arguments := ctx.nativeArguments(node)
-			// No builder spells a ReadonlyMap: `readonly(map())` is `Readonly<Map>`, another type.
-			if len(arguments) != 2 || node.Readonly {
+			if len(arguments) != 2 {
 				return "", unsupportedDiag(node, ctx.decl)
 			}
 			keyText, keyDiag := ctx.builderExpr(arguments[0])
@@ -150,7 +149,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 			return ctx.collectionBuilder(node, "map", keyText+", "+valueText)
 		case reflection.SubKindSet:
 			arguments := ctx.nativeArguments(node)
-			if len(arguments) != 1 || node.Readonly {
+			if len(arguments) != 1 {
 				return "", unsupportedDiag(node, ctx.decl)
 			}
 			itemText, itemDiag := ctx.builderExpr(arguments[0])

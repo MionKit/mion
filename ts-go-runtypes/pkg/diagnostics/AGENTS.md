@@ -44,9 +44,6 @@ Read before adding a diagnostic code or picking its Level.
   - Exception: `rpc-batch-*` codes are `LevelRuntimeError`. `batch()` without its id is a documented, typed runtime
     answer (`batch-missing-id`), the same one a client built without the plugin gets, not a broken call: the rest of
     the app and its single route calls run. Lowering one keeps a build going while a batch is being written.
-- Exception: `static-data-untyped` is `LevelRuntimeError` though its code works. The untyped functions are written
-  and run; the level keeps a static build halting until the user downgrades it (the opt-in).
-  Every other static emit refusal writes no code: `LevelError`.
 - Read the emit path, not the intent. Answer question 1 from what the code does.
   - Pure-fn family was documented as fatal as a block and mostly is not.
   - Only `purefn-destructured-param` withholds output; a purity violation compiles + ships the offending body.
@@ -71,5 +68,3 @@ Read before adding a diagnostic code or picking its Level.
 - `Completeness` is deliberately NOT a level.
   - An unfinished-content code is a warning, and a gate that fails on unfinished content promotes this bit.
   - A gate keying on the level instead silently stops working.
-- A loose raw or context type (`any` / `unknown`) in a router gets no `static-chain-*` code: it only fills the
-  `loose` lists of `api/chain.json`. The static router build owns its error, so a type is never reported twice.

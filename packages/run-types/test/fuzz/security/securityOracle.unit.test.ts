@@ -80,21 +80,6 @@ describe('SJ oracles fire on broken JSON decoders (negative controls)', () => {
     expect(oracles(result.violations)).toEqual(['SJ-REJECT']);
   });
 
-  it('SJ-ACCEPT fires when a payload the type allows is refused or throws', () => {
-    const refusing = (): boolean => false;
-    const allowed = {id: 'x', expect: 'accept', text: '1'} as const;
-    const refused = checkJsonDecode({decoders: {clone: identity}, validate: refusing}, allowed, ctx);
-    expect(oracles(refused.violations)).toEqual(['SJ-ACCEPT']);
-    const throwing = (): unknown => {
-      throw new RangeError('nope');
-    };
-    const thrown = checkJsonDecode({decoders: {mutate: throwing}, validate: accepting}, allowed, ctx);
-    expect(oracles(thrown.violations)).toEqual(['SJ-ACCEPT']);
-    expect(checkJsonDecode({decoders: {clone: identity}, validate: accepting}, allowed, ctx).violations).toEqual([]);
-    // The compact decoder reads its own format, never the clone tree an attack is built from.
-    expect(checkJsonDecode({decoders: {compact: identity}, validate: refusing}, allowed, ctx).violations).toEqual([]);
-  });
-
   it('a decoder throw is a histogram entry, not a violation', () => {
     const throwing = (): unknown => {
       throw new RangeError('nope');

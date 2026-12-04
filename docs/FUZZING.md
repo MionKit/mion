@@ -108,12 +108,11 @@ O10 / O12 / O14 are the non-data lane's additions
 where values come from the REAL `createMockDataFn` and the serialize-vs-fail
 tier is read off the ACTUAL encoder behaviour.
 
-Two more lanes carry their own catalogue, on the same principle:
+One more lane carries its own catalogue, on the same principle:
 
 | Ids | Lane | Where |
 | --- | --- | --- |
 | **RT-VALIDATE / RT-AGREE / RT-STABLE / RT-FAILAGREE / RT-NATIVE / RT-THROW** | all-strategy round-trip: every codec strategy for one generated type agrees | [`roundtrip/roundtripOracle.ts`](../packages/run-types/test/fuzz/roundtrip/roundtripOracle.ts) |
-| **TE1-TE3 / WT1-WT8 / SE1-SE9** | typed emit: emitMode `ts` strips to emitMode `both`, and the JSON wire modules fit the real encoder documents, round trip, print the same twice, stay typed and refuse a parse form exactly where the generator marked it; emitMode `static` stays fully typed, answers like `both` (verdicts, errors, documents, decodes), prints the same twice and refuses exactly the marked types | [`type/typedEmitFuzz.ts`](../packages/run-types/test/fuzz/type/typedEmitFuzz.ts) |
 
 O5 compares the **wire image** (`encode∘decode∘encode === encode`) rather than
 value equality, which sidesteps the optional-`undefined`-key vs dropped-key
@@ -160,7 +159,7 @@ All suites run through the internal CLI: `pnpm miondevx core fuzz <lane…>
 [scripts/miondevx.mjs](../scripts/miondevx.mjs), which is the single source of truth for the
 lane list and every budget. Lanes: `unit | value | types | nondata | roundtrip |
 jsonsize | typedemit | cloning | elision | sidecar | patterngen | convert |
-convertcli | apiids | chainparity | apitypes | drizzletypes | all`, plus the `sec*` security
+convertcli | apiids | apitypes | drizzletypes | all`, plus the `sec*` security
 lanes.
 
 Name several lanes in one invocation (`pnpm miondevx core fuzz types value --quick`)
@@ -190,7 +189,7 @@ The two budget shapes CANNOT be scheduled the same way:
   silently buy LESS coverage in the same wall clock, so they must never run
   concurrently with each other.
 - **Count-based** lanes (fixed iteration counts: convert, convertcli, apiids,
-  chainparity, apitypes, drizzletypes) do a fixed amount of work. Contention costs wall clock
+  apitypes, drizzletypes) do a fixed amount of work. Contention costs wall clock
   only, so they can share a runner.
 
 `miondevx` enforces this rather than trusting you to remember it: a multi-lane

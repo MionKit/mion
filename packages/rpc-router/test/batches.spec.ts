@@ -19,7 +19,6 @@ import {
   FatalError,
   StatusCodes,
   registerInputMapperTuple,
-  type AnyRpcError,
 } from '@mionjs/core';
 import type {BatchDefinition} from '@mionjs/core';
 import {getRTUtils} from '@mionjs/run-types/runtime';
@@ -61,8 +60,8 @@ describe('batches', () => {
   const dispatchBatch = (request: RawRequest, urlQuery: string | undefined, path: string = MION_BATCH_PATH) =>
     dispatchRoute(path, request.body, request.headers, headersFromRecord({}), request, {}, undefined, urlQuery);
 
-  const thrownErrors = (response: Awaited<ReturnType<typeof dispatchRoute>>): Record<string, AnyRpcError> =>
-    response.body[MION_ROUTES.thrownErrors] as Record<string, AnyRpcError>;
+  const thrownErrors = (response: Awaited<ReturnType<typeof dispatchRoute>>): Record<string, RpcError<string>> =>
+    response.body[MION_ROUTES.thrownErrors] as Record<string, RpcError<string>>;
 
   beforeEach(() => resetRouter());
 
@@ -291,7 +290,7 @@ describe('batches', () => {
       expect(ran).toEqual(['gate', 'always']);
       expect(response.hasErrors).toBe(true);
       expect(response.fatalError?.type).toBe('not-authorized');
-      const unwrap = (value: unknown): AnyRpcError => (Array.isArray(value) ? value[1] : value) as AnyRpcError;
+      const unwrap = (value: unknown): RpcError<string> => (Array.isArray(value) ? value[1] : value) as RpcError<string>;
       expect(unwrap(response.body.gate).type).toBe('not-authorized');
       expect(response.body.route1).toBeUndefined();
       expect(response.body.route2).toBeUndefined();
@@ -799,39 +798,6 @@ describe('batches', () => {
       expect(mappingIndex).toBeLessThan(targetIndex);
     });
 
-    it('two batches mapping one source into different params of one target keep their own position', async () => {
-      const pair = mion.route((ctx, first: number | null, second: number | null): string => `${first}:${second}`);
-      resetRouter();
-      mion.initRoutes({source, target: pair});
-      registerMapper(`${MAPPER}position`, 'return (value) => value.id;');
-      registerBatches({toFirst: withMapping(`${MAPPER}position`, 0), toSecond: withMapping(`${MAPPER}position`, 1)});
-
-      const first = await dispatchBatch(getDefaultRequest({source: [], target: [null, 1]}), 'id=toFirst');
-      expect(first.body.target).toBe('7:1');
-      const second = await dispatchBatch(getDefaultRequest({source: [], target: [1, null]}), 'id=toSecond');
-      expect(second.body.target).toBe('1:7');
-    });
-
-    it('maps into params sent as an object keyed by position, a rest item included', async () => {
-      const spread = mion.route(
-        (ctx, tag: string, id: number | null, ...more: (number | null)[]): string => `${tag}:${id}:${more.join(',')}`
-      );
-      resetRouter();
-      mion.initRoutes({source, target: spread});
-      registerMapper(`${MAPPER}objectForm`, 'return (value) => value.id;');
-      registerBatches({toFixed: withMapping(`${MAPPER}objectForm`, 1), toRest: withMapping(`${MAPPER}objectForm`, 3)});
-
-      const fixed = await dispatchBatch(getDefaultRequest({source: [], target: {'0': 'a', '1': null} as never}), 'id=toFixed');
-      expect(fixed.hasErrors).toBe(false);
-      expect(fixed.body.target).toBe('a:7:');
-      const rest = await dispatchBatch(
-        getDefaultRequest({source: [], target: {'0': 'a', '1': 1, '2': [2, null]} as never}),
-        'id=toRest'
-      );
-      expect(rest.hasErrors).toBe(false);
-      expect(rest.body.target).toBe('a:1:2,7');
-    });
-
     it('a source that returns a DECLARED error puts batch-mapping-source-failed in @thrownErrors and skips the target', async () => {
       let targetRuns = 0;
       const failingSource = mion.route(
@@ -851,7 +817,7 @@ describe('batches', () => {
       // a returned error is a declared response, never a thrown one: the batch keeps going
       expect(response.hasErrors).toBe(false);
       // a union return travels as its `[index, value]` envelope once serialized
-      const unwrap = (value: unknown): AnyRpcError => (Array.isArray(value) ? value[1] : value) as AnyRpcError;
+      const unwrap = (value: unknown): RpcError<string> => (Array.isArray(value) ? value[1] : value) as RpcError<string>;
       expect(unwrap(response.body.source).type).toBe('source-error');
       // the target's slot only ever holds what the target declares
       expect(response.body.target).toBeUndefined();

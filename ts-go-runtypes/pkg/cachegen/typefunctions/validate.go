@@ -550,10 +550,6 @@ func (ValidateEmitter) emitKindDefault(rt *reflection.RunType, ctx *EmitContext,
 // emitTupleValidate handles KindTuple, composing a CodeRB body.
 // Non-rest members arrive as expressions and get a result-var + bail-if-false pair; a rest member's for-loop is embedded directly.
 func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	params := isStaticParamsRoot(ctx, v)
-	if params && len(rt.Children) == 0 {
-		return RTCode{Code: staticParamsShape(rt, ctx, v), Type: CodeE}
-	}
 	if len(rt.Children) == 0 {
 		// Empty tuple: kept as an expression since it is noop-free.
 		return RTCode{
@@ -562,14 +558,10 @@ func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 		}
 	}
 	var body strings.Builder
-	if params {
-		body.WriteString("if (!(" + staticParamsShape(rt, ctx, v) + ")) return false;\n")
-	} else {
-		body.WriteString("if (!Array.isArray(")
-		body.WriteString(v)
-		body.WriteString(")) return false;\n")
-	}
-	if !params && !tupleHasRest(rt, ctx) {
+	body.WriteString("if (!Array.isArray(")
+	body.WriteString(v)
+	body.WriteString(")) return false;\n")
+	if !tupleHasRest(rt, ctx) {
 		body.WriteString("if (")
 		body.WriteString(v)
 		body.WriteString(".length > ")
@@ -608,20 +600,6 @@ func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 	}
 	body.WriteString("return true")
 	return RTCode{Code: body.String(), Type: CodeRB}
-}
-
-// isStaticParamsRoot reports v is a static build's route params, the object `TP_<id>` keyed by position.
-func isStaticParamsRoot(ctx *EmitContext, v string) bool {
-	return ctx.IsStatic() && ctx.walker.paramsRoot && v == ctx.walker.Emitter.Args()[0].Name
-}
-
-// staticParamsShape tests route params are an object whose rest key, when there is one, holds an array.
-func staticParamsShape(rt *reflection.RunType, ctx *EmitContext, v string) string {
-	shape := "typeof " + v + " === 'object' && " + v + " !== null"
-	if tupleHasRest(rt, ctx) {
-		shape += " && Array.isArray(" + v + "[" + strconv.Itoa(len(rt.Children)-1) + "])"
-	}
-	return shape
 }
 
 // stripTrailingReturnTrue removes the closing `return true` a standalone CodeRB child emits: embedded in a parent block it
@@ -665,8 +643,7 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v string)
 		// Mirrors RestParamsRunType: an array loop whose start index is the parent tuple's position.
 		iVar := ctx.NextLocalVar("i")
 		resVar := ctx.NextLocalVar("r")
-		head, item, _ := restLoop(rt, ctx, v, iVar)
-		ctx.SetChildAccessor(item)
+		ctx.SetChildAccessor(v + "[" + iVar + "]")
 		childRT := ctx.CompileChild(rt.Child, CodeE)
 		ctx.SetChildAccessor("")
 		if childRT.Type == CodeNS {
@@ -677,8 +654,17 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v string)
 			return RTCode{Code: "", Type: CodeE}
 		}
 		var body strings.Builder
-		body.WriteString(head)
-		body.WriteString(" {\nconst ")
+		body.WriteString("for (let ")
+		body.WriteString(iVar)
+		body.WriteString(" = ")
+		body.WriteString(positionStr(rt))
+		body.WriteString("; ")
+		body.WriteString(iVar)
+		body.WriteString(" < ")
+		body.WriteString(v)
+		body.WriteString(".length; ")
+		body.WriteString(iVar)
+		body.WriteString("++) {\nconst ")
 		body.WriteString(resVar)
 		body.WriteString(" = ")
 		body.WriteString(childRT.Code)
@@ -718,21 +704,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 	checkMemberKeys := ctx.ChecksUnionMemberKeys() && unionChecksMemberKeys(children, ctx)
 	var simpleChecks []string
 	var objectChecks []string
-	var narrows map[int]string
-	objectExclusions := ""
-	if ctx.IsStatic() {
-		arms := make([]*reflection.RunType, len(children))
-		for index, child := range children {
-			arms[index] = ctx.ResolveRef(child)
-		}
-		objectExclusions = staticObjectExclusions(arms, v, ctx)
-		var ok bool
-		if narrows, ok = staticObjectArmNarrows(arms, v, ctx); !ok || !staticArmDataTestsDistinct(arms, v, ctx) {
-			ctx.EmitDiagnostic(diagnostics.CodeStaticDataUnionOverlap, staticPath(v))
-			return RTCode{Code: "", Type: CodeNS}
-		}
-	}
-	for index, child := range children {
+	for _, child := range children {
 		resolved := ctx.ResolveRef(child)
 		if resolved == nil {
 			continue
@@ -756,14 +728,6 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 				childCode = "(" + childCode + " && " + assertion + ")"
 			}
 		}
-		if narrow := narrows[index]; narrow != "" {
-			childCode = "(" + narrow + " && " + childCode + ")"
-		} else if test := staticArmDataTest(resolved, v, ctx); test != "" {
-			childCode = "(" + test + " && " + childCode + ")"
-		}
-		if objectExclusions != "" && staticWireClass(resolved) == "object" {
-			childCode = "(" + objectExclusions + " && " + childCode + ")"
-		}
 		if isObjectLikeKind(resolved.Kind) {
 			objectChecks = append(objectChecks, childCode)
 		} else {
@@ -783,48 +747,6 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 		return RTCode{Code: "false", Type: CodeE}
 	}
 	return RTCode{Code: "(" + strings.Join(parts, " || ") + ")", Type: CodeE}
-}
-
-// staticArmDataTest narrows a non-object union arm before its typed check in emitMode static.
-func staticArmDataTest(resolved *reflection.RunType, v string, ctx *EmitContext) string {
-	if !ctx.IsStatic() || staticWireClass(resolved) == "object" {
-		return ""
-	}
-	return staticDataTest(resolved, v, nil)
-}
-
-// staticObjectExclusions rules out the array and class arms `typeof === 'object'` admits: TS narrows no other way.
-func staticObjectExclusions(arms []*reflection.RunType, v string, ctx *EmitContext) string {
-	var tests []string
-	for _, arm := range arms {
-		if arm != nil && staticArmDataTest(arm, v, ctx) == "Array.isArray("+v+")" {
-			tests = append(tests, "!Array.isArray("+v+")")
-			break
-		}
-	}
-	for _, class := range staticInstanceClasses(arms) {
-		tests = append(tests, "!("+v+" instanceof "+class+")")
-	}
-	return strings.Join(tests, " && ")
-}
-
-// staticArmDataTestsDistinct reports whether no two non-object arms share a data test, as `Date[] | bigint[]` do.
-func staticArmDataTestsDistinct(arms []*reflection.RunType, v string, ctx *EmitContext) bool {
-	seen := map[string]bool{}
-	for _, arm := range arms {
-		if arm == nil {
-			continue
-		}
-		test := staticArmDataTest(arm, v, ctx)
-		if test == "" {
-			continue
-		}
-		if seen[test] {
-			return false
-		}
-		seen[test] = true
-	}
-	return true
 }
 
 // emitMapValidate handles `Map<K, V>` (KindClass + SubKindMap): it reaches through the serializer's KindParameter wrappers

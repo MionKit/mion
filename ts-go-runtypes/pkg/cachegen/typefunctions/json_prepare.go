@@ -250,14 +250,14 @@ func indexSigValueID(rt *reflection.RunType, ctx *EmitContext) string {
 	return value.ID
 }
 
-// jsonStringifyLeaks: `JSON.stringify` writes a dropped Promise, RegExp or non-serializable native as a plain object.
+// jsonStringifyLeaks: `JSON.stringify` writes a dropped Promise or non-serializable native as a plain object.
 // Mutate stringifies the live object, so it must `delete` these to match the clone / direct data-only projection.
 func jsonStringifyLeaks(resolved *reflection.RunType) bool {
 	if resolved == nil {
 		return false
 	}
 	switch resolved.Kind {
-	case reflection.KindPromise, reflection.KindRegexp:
+	case reflection.KindPromise:
 		return true
 	case reflection.KindClass:
 		return resolved.SubKind == reflection.SubKindNonSerializable
@@ -412,7 +412,7 @@ func unionMemberValidateCheck(member *reflection.RunType, ctx *EmitContext, v st
 	}
 	validateHash := operations.PlainHash("validate") + "_" + member.ID
 	ctx.registerRTLookup(validateHash)
-	base := ctx.crossFamilyCall(validateHash, v, true)
+	base := "(" + validateHash + "?.fn(" + v + ") ?? true)"
 	gate := looseCheckGate(member, ctx, v)
 	if gate == "" {
 		return base

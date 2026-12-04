@@ -50,14 +50,11 @@ func (sess *Session) directiveScope(request protocol.Request) diagnostics.PassSc
 	case protocol.OpGenerate:
 		// Generate renders every entry.
 		families[diagnostics.FamilyRunType] = true
-		// Only a static build raises the static family.
-		families[diagnostics.FamilyStatic] = sess.opts.EmitMode.EmitsStatic()
 		return diagnostics.PassScope{Reports: true, Families: families}
 	case protocol.OpScanFiles:
 		// A plain rewrite scan raises no RunType diagnostics.
 		if request.IncludeEntryModules || request.IncludeRtDiagnostics {
 			families[diagnostics.FamilyRunType] = true
-			families[diagnostics.FamilyStatic] = sess.opts.EmitMode.EmitsStatic()
 		}
 		for _, check := range scanCheckTable.List() {
 			if check.Enabled(request) {

@@ -209,18 +209,8 @@ const API_ROUTER_DTS = `declare module '@mionjs/router' {
   };
   const apiBuildVersion: unique symbol;
   export type ApiBuildVersion<V extends string> = {readonly [apiBuildVersion]?: V};
-  type ChainApi<R> = {
-    [K in keyof R]: R[K] extends {type: infer T; handler: infer H extends Handler}
-      ? {type: T; handler: H; options: Opts; onDemand: false; types?: {params: Parameters<H>; return: Awaited<ReturnType<H>>; headers: never; isAsync: false}}
-      : ChainApi<R[K]>;
-  };
-  export interface ChainTypes<R> {readonly routes?: ChainApi<R>; readonly router?: {}; readonly shared?: never}
   export interface MionRouter {
-    initRoutes<R, const V extends string = string>(
-      routes: R,
-      buildVersion?: InjectBuildVersion<PublicApi<R>> & V,
-      chainTypes?: ChainTypes<R>
-    ): PublicApi<R> & ApiBuildVersion<V>;
+    initRoutes<R, const V extends string = string>(routes: R, buildVersion?: InjectBuildVersion<PublicApi<R>> & V): PublicApi<R> & ApiBuildVersion<V>;
   }
   export function createMionRouter(): MionRouter;
 }
@@ -285,16 +275,6 @@ describe('mion compile + api-check — a bundled client against its server', () 
       const serverManifest = readManifest(genDir, 'manifest.json');
       expect(serverManifest.kind).toBe('server');
       expect(Object.keys(serverManifest.methods).sort()).toEqual(['sum', 'users/getById']);
-      // the server's execution chains, beside its manifest
-      const chain = JSON.parse(fs.readFileSync(path.join(genDir, 'api', 'chain.json'), 'utf8'));
-      expect(chain.routers.map((router: {file: string; complete: boolean}) => [router.file, router.complete])).toEqual([
-        ['src/server.ts', true],
-      ]);
-      expect(chain.routers[0].routes['users/getById'].methods).toEqual([
-        'mionDeserializeRequest',
-        'users/getById',
-        'mionSerializeResponse',
-      ]);
       const clientManifest = readManifest(genDir, 'client-manifest.json');
       expect(clientManifest.kind).toBe('client');
       expect(Object.keys(clientManifest.methods)).toEqual(['users/getById']);

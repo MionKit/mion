@@ -55,8 +55,7 @@ export interface PluginOptions {
   //   - 'functions': live factory only, for runtimes that disallow `new Function` (WorkerD, CSP without `unsafe-eval`).
   //   - 'both': code string AND factory; test setups use it so suites cover both materialisation paths.
   //   - 'ts': what 'both' ships, written as typed `.ts` modules with one type module per type id.
-  //   - 'static': one plain, fully typed function per `.ts` module, for a TypeScript to native compiler.
-  emitMode?: 'code' | 'functions' | 'both' | 'ts' | 'static';
+  emitMode?: 'code' | 'functions' | 'both' | 'ts';
   // Project-wide defaults for the per-call-site ValidateOptions bag, merged per field (a per-call option wins).
   //   - numberMode: the base `number` check — 'isFinite' (default; rejects NaN/Infinity), 'typeof' (accepts
   //     them), or 'notNaN' (rejects NaN, accepts Infinity). Eases migration from a looser library.

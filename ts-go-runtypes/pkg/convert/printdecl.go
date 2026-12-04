@@ -184,11 +184,6 @@ func (printer *DeclPrinter) context(rootID string) *printContext {
 		resolve: printer.resolve, rootID: rootID, declarations: printer, flags: printer.flags}
 }
 
-// Resolve follows a reference node to the type it names.
-func (printer *DeclPrinter) Resolve(node *reflection.RunType) *reflection.RunType {
-	return printer.deref(node)
-}
-
 func (printer *DeclPrinter) deref(node *reflection.RunType) *reflection.RunType {
 	if node != nil && node.Kind == reflection.KindRef {
 		return printer.resolve(node.ID)
@@ -505,8 +500,8 @@ func TypeModuleKey(typeID string) string { return "t:" + typeID }
 // TypeModuleID reads a placeholder key back to its node id, false for any other key.
 func TypeModuleID(key string) (string, bool) { return strings.CutPrefix(key, "t:") }
 
-// TypeModuleWorthy: a node printed in its own type module, the kinds users name; platform classes and atoms inline.
-func TypeModuleWorthy(node *reflection.RunType) bool {
+// typeModuleWorthy: a node printed in its own type module, the kinds users name; platform classes and atoms inline.
+func typeModuleWorthy(node *reflection.RunType) bool {
 	if node.Kind == reflection.KindClass {
 		return isUserClass(node)
 	}
@@ -518,12 +513,6 @@ func TypeModuleWorthy(node *reflection.RunType) bool {
 func NewTypeModulePrinter(resolve func(id string) *reflection.RunType) *DeclPrinter {
 	printer := NewDeclPrinter(resolve)
 	printer.flags = flagsReferenceChildren | flagsDataOnly | flagsSortMembers
-	return printer
-}
-
-// Static is the emitMode static printer; members keep declared order, since scriptc lays an object out in that order.
-func (printer *DeclPrinter) Static() *DeclPrinter {
-	printer.flags = printer.flags&^flagsSortMembers | flagsMutableMembers | flagsOptionalUndefined
 	return printer
 }
 

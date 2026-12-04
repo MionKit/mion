@@ -59,7 +59,7 @@ Detail → [editing.md](editing.md). Read before step 3.
 
 ```bash
 pnpm run typecheck                               # every example still compiles
-pnpm -C packages/devtools exec vitest run --config vitest.core.config.ts test/website-links.test.ts  # links resolve
+pnpm exec vitest run website-links               # every link and anchor still resolves
 grep -n '—\|–\| -- ' <each page you touched>     # must print nothing
 git show <merge-base>:<file> | wc -w; wc -w <file>   # words before and after, per file, for the report
 ```

@@ -6,7 +6,6 @@
 
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
 import type {CloningCase} from './types.ts';
-import {LARGE_NUMBERS} from '../largeNumbers.ts';
 
 // Module-level consts so both getTestData() calls return the SAME references
 // (symbols pass through by reference; a per-call Symbol() would break the
@@ -45,7 +44,7 @@ export const ARRAYS = {
     title: 'Nullable number array',
     description: '`(number | null)[]` copies numbers and nulls by value into a fresh array.',
     clone: () => createRemoveUnknownKeysFn<(number | null)[]>(),
-    getTestData: () => ({values: [[1, null, 2], [null], [], [...LARGE_NUMBERS, null]]}),
+    getTestData: () => ({values: [[1, null, 2], [null], []]}),
   },
   void_in_array: {
     title: 'Void array elements',

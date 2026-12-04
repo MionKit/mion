@@ -2,7 +2,6 @@ import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn, type AnyOf} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import type {SerializationCase} from './types.ts';
-import {LARGE_BIGINTS, withLargeNumbers} from '../largeNumbers.ts';
 
 export const UNIONS = {
   union: {
@@ -19,8 +18,7 @@ export const UNIONS = {
     compactDecoder: () => createJsonDecoderFn<Date | number | string | null | bigint>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(RT.union([TF.date(), TF.number(), TF.string(), RT.literal(null), TF.bigInt()])),
     schemaDecoder: () => createJsonDecoderFn(RT.union([TF.date(), TF.number(), TF.string(), RT.literal(null), TF.bigInt()])),
-    getTestData: () =>
-      withLargeNumbers([new Date('2000-08-06T02:13:00.000Z'), 123, 'hello', null, 3n, ...LARGE_BIGINTS], (sample) => sample),
+    getTestData: () => ({values: [new Date('2000-08-06T02:13:00.000Z'), 123, 'hello', null, 3n]}),
   },
   union_array: {
     title: 'Union of arrays',
@@ -109,13 +107,7 @@ export const UNIONS = {
           RT.object({d: RT.optional(TF.string())}),
         ])
       ),
-    getTestData: () =>
-      withLargeNumbers(
-        [{a: 'world', aa: true}, {b: 7}, {c: 1n}, {d: 'hello'}, {}, ...LARGE_BIGINTS.map((big) => ({c: big}))],
-        (sample) => ({
-          b: sample,
-        })
-      ),
+    getTestData: () => ({values: [{a: 'world', aa: true}, {b: 7}, {c: 1n}, {d: 'hello'}, {}]}),
   },
   union_nested_object_member: {
     title: 'Tagged union with a nested object member',

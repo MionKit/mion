@@ -45,18 +45,6 @@ func TestRegexp_PropertyDropsLikeAFunction(t *testing.T) {
 	}
 }
 
-// TestRegexp_MutateDeletesProperty: JSON.stringify writes a RegExp or Promise as `{}`, so mutate deletes the key.
-// JSON.stringify drops a function itself, and a string is data: neither is deleted.
-func TestRegexp_MutateDeletesProperty(t *testing.T) {
-	values := map[*reflection.RunType]bool{mkRegexp(): true, mkPromise(): true, {ID: "fun", Kind: reflection.KindFunction}: false, {ID: "str", Kind: reflection.KindString}: false}
-	for value, deletes := range values {
-		out, _ := renderWithDiag(t, objWithProp(value, false), "prepareForJsonMutate", "obj")
-		if strings.Contains(out, "delete v['a']") != deletes {
-			t.Errorf("%s: delete v['a'] = %v, want %v; got:\n%s", value.ID, !deletes, deletes, out)
-		}
-	}
-}
-
 func TestRegexp_RootFailsEverySerializationFamily(t *testing.T) {
 	for _, fam := range serdeFamilies {
 		dump := protocol.Dump{RunTypes: []*reflection.RunType{mkRegexp()}}

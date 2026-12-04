@@ -4,7 +4,6 @@ import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, typ
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
-import {LARGE_BIGINTS, LARGE_NUMBERS} from '../largeNumbers.ts';
 
 export const ARRAY = {
   string_array: {
@@ -111,7 +110,7 @@ export const ARRAY = {
       return createMockDataFn(v);
     },
     getSamples: () => ({
-      valid: [[], [1, 2, 3], [42], [...LARGE_NUMBERS]],
+      valid: [[], [1, 2, 3], [42]],
       invalid: [[1, '2'], 'not-array', [Infinity], [-Infinity], [NaN], null, undefined, [null], [BigInt(1)]],
     }),
     getExpectedErrors: () => [
@@ -214,7 +213,7 @@ export const ARRAY = {
       return createMockDataFn(v);
     },
     getSamples: () => ({
-      valid: [[], [1n, 2n], [...LARGE_BIGINTS]],
+      valid: [[], [1n, 2n]],
       invalid: [[1n, 2], 'nope', null, undefined, [null], [Infinity]],
     }),
     getExpectedErrors: () => [

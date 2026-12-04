@@ -1,5 +1,5 @@
-// The emitMode 'ts' lane over generated types: strip parity (TE1), same validate verdict as 'both' (TE2), strictest
-// tsconfig type check (TE3) and the JSON wire module rules (WT1-WT8). See typedEmitFuzz.ts. Needs the Go binary.
+// The emitMode 'ts' lane over generated types: strip parity (TE1), the same validate verdict as emitMode 'both' (TE2)
+// and a strictest-tsconfig type check of every typed module (TE3). See typedEmitFuzz.ts. Needs the Go binary.
 import {describe, expect, it} from 'vitest';
 import {hasBinary} from './typeFuzzHarness.ts';
 import {runTypedEmitFuzz} from './typedEmitFuzz.ts';
@@ -9,7 +9,7 @@ import {renderCrashes} from '../core/crashGuard.ts';
 
 const soakMs = Number(process.env.MION_FUZZ_TYPEDEMIT_SOAK_MS ?? 0);
 
-describe('fuzz / typed emit — emitMode ts and static against emitMode both', () => {
+describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
   const register = hasBinary() ? it : it.skip;
 
   register(
@@ -31,10 +31,6 @@ describe('fuzz / typed emit — emitMode ts and static against emitMode both', (
       // Anti-vacuity: the loop turning proves nothing unless typed modules were compared and validators ran on values.
       expect(report.typedModules).toBeGreaterThan(report.runs);
       expect(report.verdictRuns).toBeGreaterThan(0);
-      for (const [count, value] of Object.entries(report.wire))
-        expect(value, `wire count ${count}: ${JSON.stringify(report.wire)}`).toBeGreaterThan(0);
-      for (const [count, value] of Object.entries(report.static))
-        expect(value, `static count ${count}: ${JSON.stringify(report.static)}`).toBeGreaterThan(0);
     },
     soakMs > 0 ? soakTestTimeout(soakMs) : 300_000
   );

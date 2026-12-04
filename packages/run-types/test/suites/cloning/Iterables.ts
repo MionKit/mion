@@ -5,7 +5,6 @@
 
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
 import type {CloningCase} from './types.ts';
-import {LARGE_BIGINTS, LARGE_NUMBERS} from '../largeNumbers.ts';
 
 interface SmallObject {
   prop1: string;
@@ -95,7 +94,6 @@ export const ITERABLES = {
           ['two', 2],
           ['three', 3],
         ]),
-        new Map(LARGE_NUMBERS.map((sample, i) => [`k${i}`, sample])),
       ],
     }),
   },
@@ -156,7 +154,6 @@ export const ITERABLES = {
           [2n, 2],
           [3n, 3],
         ]),
-        new Map(LARGE_BIGINTS.map((big, i) => [big, i])),
       ],
     }),
   },

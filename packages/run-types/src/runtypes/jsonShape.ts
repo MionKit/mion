@@ -15,9 +15,10 @@ import type {DataOnlyNativeExtra} from './dataOnly.ts';
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-/** `JSONShape<T>`: a best-effort type for the RunTypes JSON WIRE shape of `T`: what `createJsonEncoderFn<T>()`
- *  writes and `createJsonDecoderFn<T>()` reads back. `DataOnly`'s wire twin: every JS-only leaf maps to its JSON
- *  encoding, unions included. The exact answer is the `W_<id>` wire module emit mode `ts` prints.
+/** `JSONShape<T>` — the RunTypes JSON WIRE shape of `T`: what `createJsonEncoderFn<T>()` writes and
+ *  `createJsonDecoderFn<T>()` reads back. `DataOnly`'s wire twin: every JS-only leaf maps to its JSON
+ *  encoding, mirroring the Go emitters (pkg/cachegen/typefunctions/json_prepare.go / json_restore.go)
+ *  leaf for leaf, unions included (union_flat.go).
  *  ⚠️ NOT the shape of arbitrary third-party JSON: a plain client does not wrap unions in envelopes.
  *  ⚠️ NEVER REFLECT it: `createValidateFn<JSONShape<T>>()` would validate the wire spelling with every brand deleted.
  *  Best-effort, safe-side corners: the envelope's index is not pinned per member; the `[-1, merged]` object arm is
@@ -55,24 +56,23 @@ type _JSONShapeDepth = [never, 0, 1, 2, 3, 4, 5, 6, 7, 8];
 type JSONShapeIsUnion<T> = [T] extends [never] ? false : true extends JSONShapeUnionProbe<T, T> ? true : false;
 type JSONShapeUnionProbe<T, U> = T extends unknown ? ([U] extends [T] ? false : true) : never;
 
-/** Twin of Go's AtomicNeedsTuple (union_flat_layout.go): anything not JSON-natural, `undefined` included, wraps all.
- *  An optional key or slot strips `undefined` before this check. **/
-type JSONShapeUnionIsRaw<T> = [Exclude<T, string | number | boolean | null>] extends [never] ? true : false;
+/** The type-level twin of the Go layout's AtomicNeedsTuple rule (union_flat_layout.go): anything not JSON-natural forces the all-or-nothing wrap. **/
+type JSONShapeUnionIsRaw<T> = [Exclude<T, string | number | boolean | null | undefined>] extends [never] ? true : false;
 
-/** True when key or slot `K` of `T` may be left out. **/
-type JSONShapeIsOptional<T, K extends keyof T> = Partial<Pick<T, K>> extends Pick<T, K> ? true : false;
+/** A declared `undefined` member stays spelled: it surfaces as an absent optional slot, which reads back as `undefined`. **/
+type JSONShapeRawMember<T, Depth extends number> = T extends undefined ? undefined : JSONShapeNode<T, Depth>;
 
-/** An optional tuple slot spells `null` when absent, so the array keeps its length (json_prepare.go,
- *  emitTupleMemberPrepareForJson). An array item or a required slot that can hold `undefined` takes the envelope. **/
-type JSONShapeArraySlot<T, K extends keyof T, Depth extends number> = K extends `${number}`
-  ? JSONShapeProp<T, K, Depth> | (JSONShapeIsOptional<T, K> extends true ? null : never)
-  : JSONShape<T[K], _JSONShapeDepth[Depth]>;
+/** An undefined-capable slot spells `null`, because the tuple emitter replaces it so the array keeps its length (json_prepare.go, emitTupleMemberPrepareForJson). **/
+// Object properties keep `undefined` instead: an absent key reads back as undefined.
+type JSONShapeArraySlot<V, Depth extends number> = undefined extends V
+  ? JSONShape<Exclude<V, undefined>, _JSONShapeDepth[Depth]> | null
+  : JSONShape<V, _JSONShapeDepth[Depth]>;
 
 /** The object members' `[-1, merged]` envelope arm is approximated by the plain union of their wire shapes. **/
 type JSONShapeUnion<T, Depth extends number> =
   JSONShapeUnionIsRaw<T> extends true
     ? T extends unknown
-      ? JSONShapeNode<T, Depth>
+      ? JSONShapeRawMember<T, Depth>
       : never
     : [number, T extends unknown ? JSONShape<T, _JSONShapeDepth[Depth]> : never];
 
@@ -123,25 +123,19 @@ type JSONShapeLadder<T, Depth extends number> =
         : never // unreachable — gate guarantees a Set
       : T extends readonly unknown[]
         ? Extract<keyof T, JSONShapeSentinelKeys> extends never
-          ? {-readonly [K in keyof T]: JSONShapeArraySlot<T, K, Depth>} // array + tuple — slots recurse
+          ? {-readonly [K in keyof T]: JSONShapeArraySlot<T[K], Depth>} // array + tuple — slots recurse
           : T extends readonly (infer E)[]
-            ? JSONShape<E, _JSONShapeDepth[Depth]>[] // structurally-branded array — element wire, brand gone
+            ? JSONShapeArraySlot<E, Depth>[] // structurally-branded array — element wire, brand gone
             : never // unreachable — gate guarantees an array
         : T extends object
-          ? [keyof T] extends [never]
-            ? T // broad object / {} — keep (an all-optional object is not broad: it still maps)
+          ? object extends T
+            ? T // broad object / {} — keep
             : {
                 // Symbol keys (all sentinels included) drop; `?` / `readonly` survive the map
                 [K in keyof T as K extends symbol
                   ? never
-                  : [JSONShapeProp<T, K, Depth>] extends [never]
+                  : [JSONShape<T[K], _JSONShapeDepth[Depth]>] extends [never]
                     ? never
-                    : K]: JSONShapeProp<T, K, Depth>;
+                    : K]: JSONShape<T[K], _JSONShapeDepth[Depth]>;
               }
           : T;
-
-/** An optional key is left out when undefined, so its value wire drops `undefined`; a required key keeps it. **/
-type JSONShapeProp<T, K extends keyof T, Depth extends number> =
-  JSONShapeIsOptional<T, K> extends true
-    ? JSONShape<Exclude<T[K], undefined>, _JSONShapeDepth[Depth]>
-    : JSONShape<T[K], _JSONShapeDepth[Depth]>;

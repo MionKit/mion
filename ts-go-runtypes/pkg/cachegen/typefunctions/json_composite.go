@@ -143,9 +143,6 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	// tuple (key, typeName, code hole, isNoop=true) ships no factory and the runtime substitutes the native-JSON fn.
 	// A wrapRoot encoder keeps its full body (the `[v]` envelope is real work), so does a guarded one, and an overridden
 	// type returned its redirect above. Not disk-cached: trivial to re-derive.
-	if opts.EmitMode.EmitsStatic() {
-		return collectStaticCompositeEntry(runType, tag, entryKey, composite, deps, isLive, wrapRoot, guarded, opts)
-	}
 	if len(deps) == 0 && !wrapRoot && !guarded {
 		args := holeifyArgs([]string{
 			quoteJS(entryKey),

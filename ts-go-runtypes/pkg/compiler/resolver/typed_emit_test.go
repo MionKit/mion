@@ -42,7 +42,16 @@ export const treeId = getRunTypeId(sample);
 
 func typedEmitModules(t *testing.T, mode constants.EmitMode) map[string]string {
 	t.Helper()
-	return scanWith(t, typedEmitSource, mode).EntryModules
+	session := setupInlineWith(t, map[string]string{"a.ts": typedEmitSource}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
+		programOpts.SingleThreaded = true
+		resolverOpts.SingleThreaded = true
+		resolverOpts.EmitMode = mode
+	})
+	resp := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true})
+	if resp.Error != "" {
+		t.Fatalf("scan (%s): %s", mode, resp.Error)
+	}
+	return resp.EntryModules
 }
 
 // tupleAnnotation is an export's tuple type, which only emitMode ts writes.
@@ -111,7 +120,7 @@ func TestTypedEmit_CodeSlotMatchesBoth(t *testing.T) {
 		}
 	}
 	for name := range typed {
-		if _, ok := both[name]; !ok && !strings.HasPrefix(name, constants.TypeModuleDir+"/") && !strings.HasPrefix(name, constants.WireModuleDir+"/") {
+		if _, ok := both[name]; !ok && !strings.HasPrefix(name, constants.TypeModuleDir+"/") {
 			t.Errorf("ts mode rendered %q, which both does not", name)
 		}
 	}

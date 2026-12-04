@@ -85,20 +85,13 @@ interface Holder {
 describe('union documents describe the encoder wire', () => {
   const placed = new Date('2026-02-03T04:05:06.789Z');
 
-  // a static build writes the envelope as `{i: 'index', v}`, the others as `[index, value]`
-  test('a wrapped union document is the envelope', () => {
+  test('a wrapped union document is the [index, value] envelope', () => {
     const doc = createJsonSchemaFn<Stamp>()();
     const at = (doc.properties as Record<string, Doc>).at;
     expect(at.jsType).toBe('union');
     const arms = at.anyOf as Doc[];
     expect(arms.length).toBe(2);
     for (const arm of arms) {
-      if (arm.type === 'object') {
-        expect((arm.properties as Record<string, Doc>).i).toHaveProperty('const');
-        expect(arm.required).toEqual(['i', 'v']);
-        expect(arm.additionalProperties).toBe(false);
-        continue;
-      }
       expect(arm.type).toBe('array');
       expect((arm.prefixItems as Doc[])[0]).toHaveProperty('const');
       expect(arm.minItems).toBe(2);
@@ -119,11 +112,11 @@ describe('union documents describe the encoder wire', () => {
     expect(docAccepts(doc, {at: 5}, doc)).toBe(false);
   });
 
-  test('an object-member union round-trips through the -1 merged arm', () => {
+  test('an object-member union round-trips through the [-1, merged] arm', () => {
     const doc = createJsonSchemaFn<Holder>()();
     const encode = createJsonEncoderFn<Holder>();
-    const circle = encodeAndCheck(doc, encode, {shape: {kind: 'circle', r: placed}}) as {shape: [number, unknown] | {i: string}};
-    expect(Array.isArray(circle.shape) ? circle.shape[0] : Number(circle.shape.i)).toBe(-1);
+    const circle = encodeAndCheck(doc, encode, {shape: {kind: 'circle', r: placed}}) as {shape: [number, unknown]};
+    expect(circle.shape[0]).toBe(-1);
     encodeAndCheck(doc, encode, {shape: {kind: 'square', n: 42n}});
     // The natural object (no envelope) must NOT satisfy the document.
     expect(docAccepts(doc, {shape: {kind: 'circle', r: '2026-02-03T04:05:06.789Z'}}, doc)).toBe(false);

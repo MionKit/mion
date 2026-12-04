@@ -41,27 +41,15 @@ const alwaysFailSuffix = " — the generated function will always fail."
 // rootThrowHeadline renders the runtime throw headline for a root-throw code. kindLabel (Never / Symbol /
 // Function / NonSerializableClass / …) comes from leafKindLabel. The generic fallback line should never be
 // reached: every alwaysThrow code is registered above.
-func rootThrowHeadline(code string, labels ...string) string {
-	kindLabel := strings.Join(labels, " ")
+func rootThrowHeadline(code, kindLabel string) string {
 	if code == diagnostics.CodeUnsafePropertyName {
 		return "Property `" + kindLabel + "` is named after a prototype slot and can never be data" + alwaysFailSuffix
 	}
 	wording, ok := rootThrowWording[code]
 	if !ok {
-		definition, known := diagnostics.Definitions[code]
-		if known && len(definition.Slots) == 0 {
-			// A headline with no slot names its cause itself.
-			return strings.TrimSuffix(definition.Headline, ".") + alwaysFailSuffix
-		}
 		// A headline about its argument (the unknown-keys refusals) already says the function always throws: use it as is.
-		if known {
-			headline := definition.Headline
-			for index, slot := range definition.Slots {
-				if index < len(labels) {
-					headline = strings.ReplaceAll(headline, "{"+slot+"}", labels[index])
-				}
-			}
-			return headline
+		if definition, known := diagnostics.Definitions[code]; known && len(definition.Slots) > 0 {
+			return strings.ReplaceAll(definition.Headline, "{"+definition.Slots[0]+"}", kindLabel)
 		}
 		return "Type `" + kindLabel + "` is not supported here" + alwaysFailSuffix
 	}

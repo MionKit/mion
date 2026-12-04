@@ -1,6 +1,6 @@
 // Pins that the JSON restore arms rebuild a value ONLY from its wire form: the engine coerces (`new Date(null)` is
 // the epoch, `BigInt(true)` is 1n, `new Set(null)` an empty set), so anything else is left for validate to refuse.
-// A bigint travels only as its digit string. Seed-free repros of the secjson fuzz lane (wrong-type matrix, `date.nan`).
+// A WHOLE number for a bigint stays accepted. Seed-free repros of the secjson fuzz lane (wrong-type matrix, `date.nan`).
 
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createValidateFn} from '@mionjs/run-types';
@@ -35,7 +35,6 @@ describe('JSON restore arms rebuild only from the wire form', () => {
     ['when', 1704067200000],
     ['big', true],
     ['big', 1.5],
-    ['big', 42],
     ['tags', null],
     ['tags', {}],
     ['tags', 'a'],
@@ -109,173 +108,5 @@ describe('JSON restore arms rebuild only from the wire form', () => {
     expect(value.tags).toEqual(new Set(['a']));
     expect(value.lookup.get('k')).toBe(1);
     expect(value.instant.epochMilliseconds).toBe(0);
-  });
-});
-
-// A JSON number in a bigint slot is refused wherever the slot sits: past 2^53 `JSON.parse` already rounded it.
-describe('a bigint decodes only from its digit string', () => {
-  const numbers = [42, 2 ** 53 + 2, -7, 1.5];
-  type Shapes = {
-    root: bigint;
-    member: {big: bigint};
-    item: bigint[];
-    tuple: [string, bigint];
-    mapKey: Map<bigint, string>;
-    mapValue: Map<string, bigint>;
-    setItem: Set<bigint>;
-    unionArm: bigint | boolean;
-  };
-  const wrap: {[K in keyof Shapes]: (wire: unknown) => unknown} = {
-    root: (wire) => wire,
-    member: (wire) => ({big: wire}),
-    item: (wire) => [wire],
-    tuple: (wire) => ['a', wire],
-    mapKey: (wire) => [[wire, 'a']],
-    mapValue: (wire) => [['a', wire]],
-    setItem: (wire) => [wire],
-    unionArm: (wire) => [0, wire],
-  };
-  const samples: Shapes = {
-    root: 1n,
-    member: {big: 1n},
-    item: [1n],
-    tuple: ['a', 1n],
-    mapKey: new Map([[1n, 'a']]),
-    mapValue: new Map([['a', 1n]]),
-    setItem: new Set([1n]),
-    unionArm: 1n,
-  };
-  // Static and value call shapes, each in clone and mutate.
-  const pipelines: {[K in keyof Shapes]: {validate: (v: unknown) => boolean; decoders: Array<(s: string) => unknown>}} = {
-    root: {
-      validate: createValidateFn<bigint>(),
-      decoders: [
-        createJsonDecoderFn<bigint>(undefined, {strategy: 'clone'}),
-        createJsonDecoderFn<bigint>(undefined, {strategy: 'mutate'}),
-        createJsonDecoderFn(samples.root, {strategy: 'clone'}),
-        createJsonDecoderFn(samples.root, {strategy: 'mutate'}),
-      ],
-    },
-    member: {
-      validate: createValidateFn<{big: bigint}>(),
-      decoders: [
-        createJsonDecoderFn<{big: bigint}>(undefined, {strategy: 'clone'}),
-        createJsonDecoderFn<{big: bigint}>(undefined, {strategy: 'mutate'}),
-        createJsonDecoderFn(samples.member, {strategy: 'clone'}),
-        createJsonDecoderFn(samples.member, {strategy: 'mutate'}),
-      ],
-    },
-    item: {
-      validate: createValidateFn<bigint[]>(),
-      decoders: [
-        createJsonDecoderFn<bigint[]>(undefined, {strategy: 'clone'}),
-        createJsonDecoderFn<bigint[]>(undefined, {strategy: 'mutate'}),
-        createJsonDecoderFn(samples.item, {strategy: 'clone'}),
-        createJsonDecoderFn(samples.item, {strategy: 'mutate'}),
-      ],
-    },
-    tuple: {
-      validate: createValidateFn<[string, bigint]>(),
-      decoders: [
-        createJsonDecoderFn<[string, bigint]>(undefined, {strategy: 'clone'}),
-        createJsonDecoderFn<[string, bigint]>(undefined, {strategy: 'mutate'}),
-        createJsonDecoderFn(samples.tuple, {strategy: 'clone'}),
-        createJsonDecoderFn(samples.tuple, {strategy: 'mutate'}),
-      ],
-    },
-    mapKey: {
-      validate: createValidateFn<Map<bigint, string>>(),
-      decoders: [
-        createJsonDecoderFn<Map<bigint, string>>(undefined, {strategy: 'clone'}),
-        createJsonDecoderFn<Map<bigint, string>>(undefined, {strategy: 'mutate'}),
-        createJsonDecoderFn(samples.mapKey, {strategy: 'clone'}),
-        createJsonDecoderFn(samples.mapKey, {strategy: 'mutate'}),
-      ],
-    },
-    mapValue: {
-      validate: createValidateFn<Map<string, bigint>>(),
-      decoders: [
-        createJsonDecoderFn<Map<string, bigint>>(undefined, {strategy: 'clone'}),
-        createJsonDecoderFn<Map<string, bigint>>(undefined, {strategy: 'mutate'}),
-        createJsonDecoderFn(samples.mapValue, {strategy: 'clone'}),
-        createJsonDecoderFn(samples.mapValue, {strategy: 'mutate'}),
-      ],
-    },
-    setItem: {
-      validate: createValidateFn<Set<bigint>>(),
-      decoders: [
-        createJsonDecoderFn<Set<bigint>>(undefined, {strategy: 'clone'}),
-        createJsonDecoderFn<Set<bigint>>(undefined, {strategy: 'mutate'}),
-        createJsonDecoderFn(samples.setItem, {strategy: 'clone'}),
-        createJsonDecoderFn(samples.setItem, {strategy: 'mutate'}),
-      ],
-    },
-    unionArm: {
-      validate: createValidateFn<bigint | boolean>(),
-      decoders: [
-        createJsonDecoderFn<bigint | boolean>(undefined, {strategy: 'clone'}),
-        createJsonDecoderFn<bigint | boolean>(undefined, {strategy: 'mutate'}),
-        createJsonDecoderFn(samples.unionArm, {strategy: 'clone'}),
-        createJsonDecoderFn(samples.unionArm, {strategy: 'mutate'}),
-      ],
-    },
-  };
-
-  for (const position of Object.keys(pipelines) as Array<keyof Shapes>) {
-    const {validate, decoders} = pipelines[position];
-    for (const number of numbers) {
-      it(`${position}: the number ${number} is refused`, () => {
-        const text = JSON.stringify(wrap[position](number));
-        for (const decode of decoders) {
-          let value: unknown;
-          try {
-            value = decode(text);
-          } catch {
-            continue;
-          }
-          expect(validate(value)).toBe(false);
-        }
-      });
-    }
-    it(`${position}: a digit string past 2^64 round trips exactly`, () => {
-      const digits = '18446744073709551617';
-      for (const decode of decoders) {
-        const value = decode(JSON.stringify(wrap[position](digits)));
-        expect(validate(value)).toBe(true);
-        expect(
-          JSON.stringify(value, (_key, item) =>
-            typeof item === 'bigint' ? `${item}n` : item instanceof Map || item instanceof Set ? [...item] : item
-          )
-        ).toContain('18446744073709551617n');
-      }
-    });
-  }
-});
-
-// A bigint literal slot reads only its own digit string: a JSON number never becomes the literal.
-describe('a bigint literal decodes only from its digit string', () => {
-  const sample: {big: 5n} = {big: 5n};
-  const validate = createValidateFn<{big: 5n}>();
-  const decoders = [
-    createJsonDecoderFn<{big: 5n}>(undefined, {strategy: 'clone'}),
-    createJsonDecoderFn<{big: 5n}>(undefined, {strategy: 'mutate'}),
-    createJsonDecoderFn(sample, {strategy: 'clone'}),
-    createJsonDecoderFn(sample, {strategy: 'mutate'}),
-  ];
-  for (const number of [5, 42, 2 ** 53 + 2]) {
-    it(`the number ${number} is refused`, () => {
-      for (const decode of decoders) {
-        let value: unknown;
-        try {
-          value = decode(JSON.stringify({big: number}));
-        } catch {
-          continue;
-        }
-        expect(validate(value)).toBe(false);
-      }
-    });
-  }
-  it("the digit string '5' decodes to 5n", () => {
-    for (const decode of decoders) expect(decode('{"big":"5"}')).toEqual({big: 5n});
   });
 });

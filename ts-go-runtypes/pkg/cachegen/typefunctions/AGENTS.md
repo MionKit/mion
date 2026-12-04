@@ -1,6 +1,6 @@
-# typefunctions: decoder guards, wire types, format error keys
+# typefunctions: decoder guards, format error keys
 
-Read before adding or changing a JSON arm, a format or a format param.
+Read before adding a JSON decoder arm, a format or a format param.
 
 ## ⚠️ MustValidateJson: a JSON decoder checks the wire shape before it converts
 
@@ -15,13 +15,6 @@ Read before adding or changing a JSON arm, a format or a format param.
 - Else the JS `GC-GUARD` generated-code oracle fails: `packages/run-types/test/fuzz/security/generatedCodeOracle.ts`.
   Runs over the nasty corpus in `pnpm test` and in the `secgen` fuzz lane.
 
-## ⚠️ A JSON arm change also changes the wire type printer
-
-- [wire_type.go](wire_type.go) prints what the clone + mutate encoders write (`W_<id>`) + its parse form (`WP_<id>`).
-- New JSON arm, or a change to what an arm writes or how a union lays out → change `wire_type.go` in the same PR.
-- Add or fix its row in `wire_type_test.go` (one row per kind, the `TestWireType_IndexesMatchEncoder` guard).
-- Else the paired JS test (`packages/devtools/test/wire-types.test.ts`) or fuzz rule WT2 fails on a real document.
-
 ## ⚠️ A new format or param needs error-key samples, or CI fails
 
 - `FormatErrorKeys` come from each format's own validation-errors code. Never a hand list.
@@ -35,12 +28,3 @@ Read before adding or changing a JSON arm, a format or a format param.
   Until then `formatErrorKeysCoverage.test.ts` fails typecheck.
 - Then run `pnpm miondevx core codegen errorkeys`.
   CI's `codegen all --check` fails on a stale `formatErrorKeys.generated.ts`.
-
-## ⚠️ Every emit arm also runs in emitMode static
-
-- `w.Static` = one plain typed function per module ([static_module.go](static_module.go)): no `any` / `unknown`,
-  no cast but `as never` and `JSON.parse(v) as WP_`, no registry read, strictest tsconfig. One exception: the
-  `AnyRpcError` catch-all's `errorData` is `unknown` at a thrown errors slot root, encoder side only (`slotRoot`).
-- New or changed arm → its static output must pass `TestStaticEmit_Rules` (`pkg/compiler/resolver`),
-  `packages/devtools/test/static-emit.test.ts` and the SE rules of the `typedemit` fuzz lane.
-- An arm static code cannot type → refuse it with a `codes_static.go` diagnostic (add-diagnostic skill), never `any`.

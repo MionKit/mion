@@ -6,7 +6,7 @@
  * ######## */
 
 import {describe, it, expect, afterEach, beforeEach} from 'vitest';
-import {HeadersSubset, type AnyRpcError} from '@mionjs/core';
+import {HeadersSubset, RpcError} from '@mionjs/core';
 import type {TestServerApi} from '@mionjs/test-server';
 import {initClient} from './lib/fetchingClient.ts';
 import {batch} from '../src/batch.ts';
@@ -92,7 +92,7 @@ describe('isolated reusable middleware', () => {
       const [result, , response] = await client.routes.notes.saveNote('hi').call();
       expect(retries).toEqual([true, false]);
       expect(result).toBeUndefined();
-      expect((response.notes?.csrf as AnyRpcError | undefined)?.type).toBe('csrf-expired');
+      expect((response.notes?.csrf as RpcError<string> | undefined)?.type).toBe('csrf-expired');
       expect((await runs(client.routes)).saveNote).toBe(0);
     });
 

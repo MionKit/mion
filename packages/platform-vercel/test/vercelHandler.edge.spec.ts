@@ -9,7 +9,7 @@ import {describe, it, expect, beforeAll} from 'vitest';
 import {EdgeVM} from '@edge-runtime/vm';
 import {readFileSync} from 'fs';
 import {resolve} from 'path';
-import {MION_ROUTES, StatusCodes, type PublicRpcError, type ValidationErrorData} from '@mionjs/core';
+import {MION_ROUTES, StatusCodes, type PublicRpcError} from '@mionjs/core';
 
 /** All deps inlined + AOT caches. */
 const EDGE_BUNDLE_PATH = resolve(__dirname, '../../private-test-server/build/test-server-edge.js');
@@ -92,7 +92,7 @@ describe('vercel handler (edge runtime)', () => {
       const result = await callHandler(vm, '/api/getDate', JSON.stringify(requestData));
       const parsedResponse = JSON.parse(result.body);
 
-      const expectedError: PublicRpcError<'validation-error', ValidationErrorData> = {
+      const expectedError: PublicRpcError<'validation-error'> = {
         'mion@isΣrrθr': true,
         publicMessage: `Invalid params in 'getDate', validation failed.`,
         type: 'validation-error',

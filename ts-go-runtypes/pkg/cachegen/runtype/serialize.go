@@ -12,7 +12,6 @@ import (
 	"slices"
 	"sort"
 	"strconv"
-	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
@@ -441,29 +440,6 @@ func (cache *Cache) StructuralForHash(id string) string {
 	return cache.byID[id]
 }
 
-// paramsTwinPrefix marks a params twin's structural id, apart from every structural id a type gets.
-const paramsTwinPrefix = "static-params:"
-
-// ParamsTwin is a static build's own id for a route's params, so a same-shaped user tuple keeps its tuple form.
-// Other builds never ask for one.
-func (cache *Cache) ParamsTwin(id string) string {
-	structural, ok := cache.byID[id]
-	node := cache.nodes[id]
-	if !ok || node == nil || strings.HasPrefix(structural, paramsTwinPrefix) {
-		return id
-	}
-	twinStructural := paramsTwinPrefix + structural
-	if twin := cache.byStructural[twinStructural]; twin != "" {
-		return twin
-	}
-	twinID := cache.uniqueDict(twinStructural, cache.opts.hashLength())
-	cache.intern(twinStructural, twinID)
-	twin := *node
-	twin.ID = twinID
-	cache.putNode(twinID, &twin)
-	return twinID
-}
-
 // HashForStructural returns the wire id for a structural id, or "" if it was not interned in this build.
 func (cache *Cache) HashForStructural(structural string) string {
 	return cache.byStructural[structural]
@@ -867,7 +843,7 @@ func (cache *Cache) projectObjectType(tsType *checker.Type, node *reflection.Run
 			node.Kind = reflection.KindRegexp
 			node.ClassRef = &reflection.ClassRef{Builtin: "RegExp"}
 			return
-		case "Date", "Map", "Set", "ReadonlyMap", "ReadonlySet":
+		case "Date", "Map", "Set":
 			// tsgo declares these as lib.d.ts interfaces (no ObjectFlagsClass); promoting them to KindClass with
 			// the builtin marker is what makes the footer wire up `t.classType = globalThis.<Name>`.
 			cache.projectClass(tsType, node)
@@ -987,8 +963,8 @@ func (cache *Cache) projectClass(tsType *checker.Type, node *reflection.RunType)
 	}
 	var symbolName string
 	if symbol := tsType.Symbol(); symbol != nil {
-		node.TypeName = symbol.Name
-		symbolName, node.Readonly = typeid.NativeCollection(symbol.Name)
+		symbolName = symbol.Name
+		node.TypeName = symbolName
 		switch symbolName {
 		case "Date":
 			node.ClassRef = &reflection.ClassRef{Builtin: symbolName}
@@ -1099,13 +1075,12 @@ func (cache *Cache) newNativeParameter(parentID string, index int, name string, 
 	return reflection.NewRef(wrapperID)
 }
 
-// appendStaticMembers appends the static Exports, skipping InternalSymbolNamePrefix names (constructor, prototype).
-// Declaration order: a member's index is in its id, and map order would give a static member a new id each build.
+// appendStaticMembers extends instanceProps with the class symbol's Exports, skipping names that start with
+// the InternalSymbolNamePrefix sentinel (constructor, prototype slot, and so on).
 func appendStaticMembers(instanceProps []*ast.Symbol, classSymbol *ast.Symbol) []*ast.Symbol {
 	if classSymbol.Exports == nil {
 		return instanceProps
 	}
-	statics := make([]*ast.Symbol, 0, len(classSymbol.Exports))
 	for name, exportSymbol := range classSymbol.Exports {
 		if exportSymbol == nil {
 			continue
@@ -1117,15 +1092,9 @@ func appendStaticMembers(instanceProps []*ast.Symbol, classSymbol *ast.Symbol) [
 		if exportSymbol.Flags&(ast.SymbolFlagsProperty|ast.SymbolFlagsMethod|ast.SymbolFlagsAccessor) == 0 {
 			continue
 		}
-		statics = append(statics, exportSymbol)
+		instanceProps = append(instanceProps, exportSymbol)
 	}
-	sort.Slice(statics, func(i, j int) bool {
-		if posI, posJ := declarationPos(statics[i]), declarationPos(statics[j]); posI != posJ {
-			return posI < posJ
-		}
-		return statics[i].Name < statics[j].Name
-	})
-	return append(instanceProps, statics...)
+	return instanceProps
 }
 
 func (cache *Cache) projectMembersInto(

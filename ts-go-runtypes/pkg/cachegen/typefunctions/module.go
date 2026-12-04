@@ -84,14 +84,6 @@ type RenderOpts struct {
 	// Facts memoizes the canonical-node subtree predicates across every collect of
 	// one dispatch. See FactsTable.
 	Facts *FactsTable
-	// TypeText spells a node's data type in emitMode static; the resolver passes the type module printer.
-	TypeText func(*reflection.RunType) string
-	// TypeModuleWorthy says which nodes a static module names by their own type and wire modules.
-	TypeModuleWorthy func(*reflection.RunType) bool
-	// MionClass says a class node is one of mion's own data classes, declared by `@mionjs/core`. Static only.
-	MionClass func(*reflection.RunType) bool
-	// ParamsRoots are the type ids of route params a static build takes as `TP_<id>`, an object keyed by position.
-	ParamsRoots map[string]bool
 }
 
 // familyOp recovers the operation emitting entries under a cache-module's family Tag; panics on an unknown tag.
@@ -196,7 +188,6 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 			IsNoop:   rendered.isNoop,
 		}
 		entry.Throw = rendered.throws
-		entry.Static = opts.EmitMode.EmitsStatic()
 		entry.Findings = rendered.findings
 		entry.Elided = rendered.elided
 		graph.Add(entry)
@@ -496,18 +487,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	}
 
 	walker := NewWalker(runType, innerName, emitter)
-	walker.Typed = opts.EmitMode.EmitsTypes() && !opts.EmitMode.EmitsStatic()
-	if opts.EmitMode.EmitsStatic() {
-		walker.Static = true
-		walker.FnName = StaticBinding(innerName)
-		walker.paramsRoot = opts.ParamsRoots[runType.ID]
-		walker.staticTypes = rootStaticTypes(runType.ID, walker.paramsRoot)
-		walker.TypeText = opts.TypeText
-		walker.MionClass = opts.MionClass
-		if opts.TypeModuleWorthy != nil {
-			walker.wirePrinter = NewWirePrinter(refTable, opts.Facts, opts.TypeModuleWorthy).Static(opts.MionClass, opts.ParamsRoots)
-		}
-	}
+	walker.Typed = opts.EmitMode.EmitsTypes()
 	walker.FamilyTag = settings.Tag
 	walker.inlineCtx.InlineAllInternal = opts.InlineMode.AllInternal()
 	walker.RefTable = refTable
@@ -545,12 +525,6 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		walker.rootedProvenance = opts.RootedSites[provenanceKey]
 	}
 	innerFn, shapeNoop, isUnsupported := walker.Compile()
-	if walker.Static && circularSkeleton != nil {
-		// The cycle walker reads the value by a baked path with no type: no static form.
-		walker.EmitDiagnostic(diagnostics.CodeStaticMarkerCircularGuard)
-		argsText := renderStaticThrowEntry(walker, "["+diagnostics.CodeStaticMarkerCircularGuard+"] "+innerName+" has no static form")
-		return entryRender{argsText: argsText, throws: &diskcache.CachedDiagnostic{Code: diagnostics.CodeStaticMarkerCircularGuard}, findings: walker.findings}
-	}
 	if isUnsupported {
 		// Report the alwaysThrow's code at build time too, so the user sees the cause before runtime.
 		diagLeaf := walker.UnsupportedLeaf
@@ -561,17 +535,10 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 			}
 		}
 		kindLabel := leafKindLabel(diagLeaf, walker.resolveRef)
-		labels := []string{kindLabel}
 		if removeUnknownKeys, ok := emitter.(RemoveUnknownKeysEmitter); ok && diagCode != diagnostics.CodeUnsupportedLeafNoCode {
 			kindLabel = removeUnknownKeys.DiagLabelForLeaf(diagLeaf)
-			labels = []string{kindLabel}
 		}
-		if finding, found := staticRefusalFinding(walker); found {
-			// A static rule already named the cause: the stub throws with it, and no internal error is added.
-			diagCode, labels = finding.Code, finding.Args
-		} else {
-			walker.EmitDiagnostic(diagCode, kindLabel)
-		}
+		walker.EmitDiagnostic(diagCode, kindLabel)
 		// Never disk-cached: the message names this build's call site, which a warm hit would freeze.
 		provenance := walker.throwProvenance()
 		// Only the first site is named, and the slice is the walker's own.
@@ -579,11 +546,8 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 			provenance = slices.Clone(provenance)
 			provenance[0].FilePath = opts.ThrowSitePath(provenance[0].FilePath)
 		}
-		argsText := renderAlwaysThrowEntry(runType, innerName, diagCode, labels, provenance)
-		if walker.Static {
-			argsText = renderStaticThrowEntry(walker, buildAlwaysThrowMessage(diagCode, labels, provenance))
-		}
-		return entryRender{argsText: argsText, throws: &diskcache.CachedDiagnostic{Code: diagCode, Args: labels}, findings: walker.findings}
+		argsText := renderAlwaysThrowEntry(runType, innerName, diagCode, kindLabel, provenance)
+		return entryRender{argsText: argsText, throws: &diskcache.CachedDiagnostic{Code: diagCode, Args: []string{kindLabel}}, findings: walker.findings}
 	}
 	// The noop VERDICT comes from the family's IsNoopType predicate over the TYPE
 	// GRAPH, never from the emitted text. The compiled shape survives only as the
@@ -600,8 +564,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		predicateCtx := walker.getEmitContext(walker.Vλl)
 		isNoop = predicate.IsNoopType(runType, predicateCtx)
 		walker.putEmitContext(predicateCtx)
-		// A static body rebuilds the value as a typed literal, so a live shape over an identity type is expected there.
-		if isNoop && !shapeNoop && !walker.Static {
+		if isNoop && !shapeNoop {
 			fmt.Fprintf(os.Stderr,
 				"mion: noop-predicate mismatch for %s_%s (%s): IsNoopType claims identity but the compiled body is not — shipping the live body; fix the predicate arm to mirror the emitter\n",
 				settings.Tag, runType.ID, rtTypeName(runType))
@@ -612,9 +575,6 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	// family identity `fn` and leaves code, the dep lists and createRTFn
 	// undefined. A parent's `<hash>.fn(v)` still hits a real function, without the
 	// payload of an inlined `return v` body.
-	if walker.Static {
-		return renderStaticEntry(walker, runType, settings, cacheTag, innerPrefix, isNoop, diskCacheable, opts)
-	}
 	if isNoop {
 		args := []string{
 			quoteJS(innerName),
@@ -905,7 +865,7 @@ func leafKindLabel(leaf *reflection.RunType, resolve RefResolver) string {
 // message, rendered here at build time: the shipped marker package throws it verbatim, with no catalog to
 // resolve at runtime. Every interior slot holes out and the runtime derives the throwing factory from the
 // message slot (the shape disk cache format v10 introduced).
-func renderAlwaysThrowEntry(runType *reflection.RunType, innerName string, diagCode string, labels []string, provenance []diagnostics.Site) string {
+func renderAlwaysThrowEntry(runType *reflection.RunType, innerName string, diagCode string, kindLabel string, provenance []diagnostics.Site) string {
 	args := []string{
 		quoteJS(innerName),
 		quoteJS(rtTypeName(runType)),
@@ -914,15 +874,15 @@ func renderAlwaysThrowEntry(runType *reflection.RunType, innerName string, diagC
 		"undefined", // rtDependencies
 		"undefined", // pureFnDependencies
 		"undefined", // createRTFn
-		quoteJS(buildAlwaysThrowMessage(diagCode, labels, provenance)),
+		quoteJS(buildAlwaysThrowMessage(diagCode, kindLabel, provenance)),
 	}
 	return joinArgs(holeifyArgs(args))
 }
 
 // buildAlwaysThrowMessage renders the headline here since no catalog ships in the marker package.
 // provenance arrives sorted (resolver buildProvenanceSites), so the named site is stable across edits.
-func buildAlwaysThrowMessage(diagCode string, labels []string, provenance []diagnostics.Site) string {
-	message := "[" + diagCode + "] " + rootThrowHeadline(diagCode, labels...)
+func buildAlwaysThrowMessage(diagCode, kindLabel string, provenance []diagnostics.Site) string {
+	message := "[" + diagCode + "] " + rootThrowHeadline(diagCode, kindLabel)
 	if len(provenance) == 0 {
 		return message
 	}

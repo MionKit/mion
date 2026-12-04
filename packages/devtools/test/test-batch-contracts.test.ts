@@ -88,7 +88,6 @@ const HEAVY_TIMEOUT_FLOOR = 30_000;
 const HEAVY_PROJECTS = [
   'runtypes',
   'runtypes-ts',
-  'runtypes-static',
   'playground',
   'type-budget',
   'drizzle-example-app',

@@ -9,7 +9,7 @@ import {describe, it, expect, vi} from 'vitest';
 import {initClient} from './lib/fetchingClient.ts';
 import {batch} from '../src/batch.ts';
 import type {CallContext, RouteSubRequest} from '../src/types.ts';
-import {HeadersSubset, RpcError, getRoutePath, routesCache, type AnyRpcError} from '@mionjs/core';
+import {HeadersSubset, RpcError, getRoutePath, routesCache} from '@mionjs/core';
 import type {TestServerApi} from '@mionjs/test-server';
 import {TEST_SERVER_BASE_URL} from '../globalSetup.ts';
 // NAME-lane calls (string 2nd arg) resolve to the marker-free overload, so the vite
@@ -820,7 +820,7 @@ describe('batch runtime behaviour', () => {
       caught = error;
     }
     expect(caught).toBeInstanceOf(RpcError);
-    expect((caught as AnyRpcError).type).toBe('batch-missing-id');
+    expect((caught as RpcError<string>).type).toBe('batch-missing-id');
   });
 
   it('batch-missing-id when the id lookup has no entry for the routes it got (a cast that named other routes)', () => {
@@ -831,7 +831,7 @@ describe('batch runtime behaviour', () => {
       caught = error;
     }
     expect(caught).toBeInstanceOf(RpcError);
-    expect((caught as AnyRpcError).type).toBe('batch-missing-id');
+    expect((caught as RpcError<string>).type).toBe('batch-missing-id');
   });
 
   it('batch-missing-id when a route call the build cannot see carries a mapping', () => {
@@ -845,7 +845,7 @@ describe('batch runtime behaviour', () => {
       caught = error;
     }
     expect(caught).toBeInstanceOf(RpcError);
-    expect((caught as AnyRpcError).type).toBe('batch-missing-id');
+    expect((caught as RpcError<string>).type).toBe('batch-missing-id');
   });
 
   it('batch-empty-routes is typed and thrown before any id is looked at', () => {
@@ -856,7 +856,7 @@ describe('batch runtime behaviour', () => {
       caught = error;
     }
     expect(caught).toBeInstanceOf(RpcError);
-    expect((caught as AnyRpcError).type).toBe('batch-empty-routes');
+    expect((caught as RpcError<string>).type).toBe('batch-empty-routes');
   });
 
   it('batch-client-mismatch is typed and names the offending index', () => {
@@ -868,8 +868,8 @@ describe('batch runtime behaviour', () => {
       caught = error;
     }
     expect(caught).toBeInstanceOf(RpcError);
-    expect((caught as AnyRpcError).type).toBe('batch-client-mismatch');
-    expect((caught as AnyRpcError).publicMessage).toContain('index 2');
+    expect((caught as RpcError<string>).type).toBe('batch-client-mismatch');
+    expect((caught as RpcError<string>).publicMessage).toContain('index 2');
   });
 
   it('timeout in a batch with mappings is ONE @thrownErrors entry, per-route slots stay empty', async () => {

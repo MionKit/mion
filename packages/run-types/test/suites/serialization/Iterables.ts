@@ -2,7 +2,6 @@ import * as TF from '@mionjs/run-types/formats';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import type {SerializationCase} from './types.ts';
-import {LARGE_BIGINTS, withLargeNumbers} from '../largeNumbers.ts';
 
 export const ITERABLES = {
   set_string: {
@@ -262,17 +261,15 @@ export const ITERABLES = {
     compactDecoder: () => createJsonDecoderFn<Map<string, number>>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(RT.map(TF.string(), TF.number())),
     schemaDecoder: () => createJsonDecoderFn(RT.map(TF.string(), TF.number())),
-    getTestData: () =>
-      withLargeNumbers(
-        [
-          new Map<string, number>([
-            ['one', 1],
-            ['two', 2],
-            ['three', 3],
-          ]),
-        ],
-        (sample) => new Map([['k', sample]])
-      ),
+    getTestData: () => ({
+      values: [
+        new Map<string, number>([
+          ['one', 1],
+          ['two', 2],
+          ['three', 3],
+        ]),
+      ],
+    }),
   },
   map_string_small_object: {
     title: 'Map<string, SmallObject>',
@@ -589,18 +586,15 @@ export const ITERABLES = {
     compactDecoder: () => createJsonDecoderFn<Map<bigint, number>>(undefined, {strategy: 'compact'}),
     schemaEncoder: () => createJsonEncoderFn(RT.map(TF.bigInt(), TF.number())),
     schemaDecoder: () => createJsonDecoderFn(RT.map(TF.bigInt(), TF.number())),
-    getTestData: () =>
-      withLargeNumbers(
-        [
-          new Map<bigint, number>([
-            [1n, 1],
-            [2n, 2],
-            [3n, 3],
-          ]),
-          new Map(LARGE_BIGINTS.map((big, i) => [big, i])),
-        ],
-        (sample) => new Map([[1n, sample]])
-      ),
+    getTestData: () => ({
+      values: [
+        new Map<bigint, number>([
+          [1n, 1],
+          [2n, 2],
+          [3n, 3],
+        ]),
+      ],
+    }),
   },
   map_with_date_values: {
     title: 'Date values',

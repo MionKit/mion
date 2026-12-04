@@ -312,9 +312,12 @@ func emitMergedPropsInPlace(ctx *EmitContext, v string, layout FlatLayout) (stri
 	return strings.Join(propParts, ";"), true
 }
 
-// emitEnvelopedUnionRestore decodes `[idx, value]` or a static build's `{i, v}`, the object branch under idx -1.
-// The wire is untrusted (why reflection.MustValidateJson lists KindUnion): any other shape, `null` too, gets the
-// unknown-index `[mion]` error, as left in place validate could accept it through a member it never encoded as.
+// emitEnvelopedUnionRestore decodes the `[idx, value]` wire: the object branch under idx -1, then one arm
+// per atomic member. The wire is untrusted, so the shape is checked before the unwrap
+// (reflection.MustValidateJson lists KindUnion for that reason) and `null[0]` never
+// throws a raw TypeError out of the decoder. A value that is not a two-slot array is refused with the same
+// typed `[mion]` error as an unknown index: leaving it in place would let validate accept it through a
+// member it never encoded as.
 func emitEnvelopedUnionRestore(ctx *EmitContext, v string, layout FlatLayout, objectArm unionObjectArm) RTCode {
 	decVar := ctx.NextLocalVar("dec")
 	var arms []string
@@ -347,11 +350,10 @@ func emitEnvelopedUnionRestore(ctx *EmitContext, v string, layout FlatLayout, ob
 		return RTCode{Code: "", Type: CodeS}
 	}
 	errVar := flatUnionDecodeErrorVar(ctx)
-	// A static build's `{i: 'index', v: payload}` is read on the branch a tuple never reaches.
-	body := "let " + decVar + "; if (Array.isArray(" + v + ") && " + v + ".length === 2) {" + decVar + " = " + v + "[0]; " + v + " = " + v + "[1];}" +
-		" else if (" + unknownKeysObjectGuard(v) + " && typeof " + v + ".i === 'string' && String(+" + v + ".i) === " + v + ".i) {" +
-		decVar + " = +" + v + ".i; " + v + " = " + v + ".v;}" + unionDecodeThrow(errVar, v) +
-		strings.Join(arms, "") + unionDecodeThrow(errVar, decVar)
+	inner := strings.Join(arms, "") + unionDecodeThrow(errVar, decVar)
+	body := "if (Array.isArray(" + v + ") && " + v + ".length === 2) {" +
+		"const " + decVar + " = " + v + "[0]; " + v + " = " + v + "[1];" + inner + "}" +
+		unionDecodeThrow(errVar, v)
 	return RTCode{Code: body, Type: CodeS}
 }
 

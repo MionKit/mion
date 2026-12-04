@@ -20,10 +20,15 @@ import type {
   RawMiddlewareHandler,
 } from './handlers.ts';
 import type {HeadersMiddlewareDef, MiddlewareDef, RawMiddlewareDef, RouteDef} from './definitions.ts';
-import type {PlainRouteOptions, RawMiddlewareOptions, MiddlewareOptions, RouteOptions} from './remoteMethods.ts';
+import type {
+  PlainHeadersMiddlewareOptions,
+  PlainMiddlewareOptions,
+  PlainRouteOptions,
+  RawMiddlewareOptions,
+  MiddlewareOptions,
+  RouteOptions,
+} from './remoteMethods.ts';
 import type {ApiBuildVersion, PublicApi} from './publicMethods.ts';
-import type {ChainTypes} from './chainApi.ts';
-import type {NoOptions} from './resolvedOptions.ts';
 
 // ####### The typed router factory #######
 // `createMionRouter` (or the factory `createMionRouter.withTypes<Types>()` returns) is the ONE way to create the router.
@@ -47,7 +52,7 @@ export interface RouterTypes {
 /** The router types the helpers read: `ctx.shared` (what `sharedDataFactory` returns, `never` without one) joins them
  *  once per router. Read off `O` in every helper instead, it makes the factory's unknown-key constraint cost far more. */
 export type WithShared<O, T> = O extends {sharedDataFactory: SharedDataFactory<infer Shared>} ? T & {readonly shared: Shared} : T;
-export type SharedOf<T> = T extends {readonly shared: infer Shared extends Record<string, any>} ? Shared : never;
+type SharedOf<T> = T extends {readonly shared: infer Shared extends Record<string, any>} ? Shared : never;
 // Two helpers, not one keyed by part: the shared `Record<Part, infer Keys>` form costs the route step ~30 instantiations.
 type HandlerKeysOf<T> = T extends {handler: infer Keys} ? Keys : unknown;
 type RouterKeysOf<T> = T extends {router: infer Keys} ? Keys : unknown;
@@ -133,7 +138,7 @@ export type PinnedMutation<RO, M extends boolean | undefined> = M extends boolea
 
 /** `mion.middleware`: declares a middleware whose handler context is typed from the router types. */
 export interface MiddlewareHelper<O extends RouterOptionsInput, T extends object = object> {
-  <H extends Handler<RouterCallContext<T>>, const RO extends object = NoOptions>(
+  <H extends Handler<RouterCallContext<T>>, const RO extends object = PlainMiddlewareOptions>(
     handler: H,
     opts?: CompTimeArgs<RO & NoInfer<MiddlewareOptionsOf<T> & UnknownKeysGuard<RO, keyof MiddlewareOptionsOf<T>>>>,
     paramsFns?: RouteSlots<O, H, RO>[0],
@@ -157,7 +162,7 @@ export interface MiddlewareHelper<O extends RouterOptionsInput, T extends object
  * ```
  */
 export interface HeadersMiddlewareHelper<O extends RouterOptionsInput, T extends object = object> {
-  <H extends HeaderHandler<RouterCallContext<T>>, const RO extends object = NoOptions>(
+  <H extends HeaderHandler<RouterCallContext<T>>, const RO extends object = PlainHeadersMiddlewareOptions>(
     handler: H,
     opts?: CompTimeArgs<RO & NoInfer<MiddlewareOptionsOf<T> & UnknownKeysGuard<RO, keyof MiddlewareOptionsOf<T>>>>,
     headersFns?: HeaderSlots<H>[0],
@@ -173,10 +178,10 @@ export interface HeadersMiddlewareHelper<O extends RouterOptionsInput, T extends
 
 /** `mion.rawMiddleware`: declares a raw middleware (raw request/response access, no typed params, nothing compiled). */
 export interface RawMiddlewareHelper<T extends object = object> {
-  <H extends RawMiddlewareHandler<RouterCallContext<T>>, const RO extends object = NoOptions>(
+  <H extends RawMiddlewareHandler<RouterCallContext<T>>, const RO extends object = RawMiddlewareOptions>(
     handler: H,
     opts?: RO & NoInfer<RawMiddlewareOptionsOf<T> & UnknownKeysGuard<RO, keyof RawMiddlewareOptionsOf<T>>>
-  ): RawMiddlewareDef<H, RO>;
+  ): RawMiddlewareDef<H>;
 }
 
 export interface MionRouter<O extends RouterOptionsInput = RouterOptionsInput, T extends object = object> {
@@ -191,12 +196,10 @@ export interface MionRouter<O extends RouterOptionsInput = RouterOptionsInput, T
   readonly headersMiddleware: HeadersMiddlewareHelper<O, T>;
   readonly rawMiddleware: RawMiddlewareHelper<T>;
   /** Once per app, and synchronous: the compiled type functions were injected at build time, so nothing loads here.
-   *  `buildVersion` is filled by the build, never by hand: the server answers with it so a client can spot stale routes.
-   *  `chainTypes` is type-only, never passed: the build reads the whole chain from its type. */
+   *  `buildVersion` is filled by the build, never by hand: the server answers with it so a client can spot stale routes. */
   initRoutes<R extends Routes, const Version extends string = string>(
     routes: R,
-    buildVersion?: InjectBuildVersion<PublicApi<R>> & Version,
-    chainTypes?: ChainTypes<R, O, T>
+    buildVersion?: InjectBuildVersion<PublicApi<R>> & Version
   ): PublicApi<R> & ApiBuildVersion<Version>;
 }
 

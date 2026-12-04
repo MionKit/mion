@@ -74,7 +74,7 @@ const die = (msg, code = 1) => {
 // ⚠ *_SOAK_MS lanes are time-boxed: contention silently buys less coverage, so never run two at once.
 // Count-based lanes have fixed coverage, so they may share a runner.
 //
-// ⚠ MION_FUZZ_ITER drives convert, convertcli, apiids, chainparity and apitypes: exported in a shell it widens all five.
+// ⚠ MION_FUZZ_ITER drives convert, convertcli, apiids and apitypes: exported in a shell it widens all four.
 // The tier blocks set it per lane, so `--quick` / `--soak` never collide.
 const FUZZ = {
   unit: {config: 'packages/run-types/test/fuzz/vitest.fuzz-unit.config.ts'},
@@ -120,8 +120,6 @@ const FUZZ = {
   // client project (different tsconfig) per generated type; the server manifest
   // must agree with the reflection marker, and `mion api-check` must pass.
   apiids: {patterns: ['apiids/apiIdsFuzz.integration'], quick: {MION_FUZZ_ITER: '10'}, soak: {MION_FUZZ_ITER: '40'}},
-  // The build's chain.json against the running router over random router shapes, rules C1-C5 (test/fuzz/chain).
-  chainparity: {patterns: ['chain/chainParityFuzz.integration'], quick: {MION_FUZZ_ITER: '10'}, soak: {MION_FUZZ_ITER: '60'}},
   // The Go api-types trimmer: nothing unreached ships, nothing reached is lost, re-trims and reruns are no-ops.
   apitypes: {goTest: ['./pkg/compiler/apitypes/', '-run', 'TestFuzz_', '-count=1', '-timeout', '40m'], quick: {MION_FUZZ_ITER: '30'}, soak: {MION_FUZZ_ITER: '1000'}},
   // Drizzle pure-types road: random table specs rendered as TYPE SOURCE,
@@ -170,7 +168,7 @@ const CODEGEN = {
   // extracted from those same sources at build time, so they have nothing to
   // drift from. The Go half self-formats via go/format; the TS one goes through
   // the repo formatter.
-  builtinpurefns: {run: [...GO_RUN, './cmd/gen-builtin-purefns'], outputs: ['ts-go-runtypes/pkg/cachegen/purefnids/ids.generated.go', 'ts-go-runtypes/pkg/cachegen/purefnids/static.generated.go', 'packages/run-types/src/runtypes/pure-fn-ids.generated.ts'], fmt: ['packages/run-types/src/runtypes/pure-fn-ids.generated.ts']},
+  builtinpurefns: {run: [...GO_RUN, './cmd/gen-builtin-purefns'], outputs: ['ts-go-runtypes/pkg/cachegen/purefnids/ids.generated.go', 'packages/run-types/src/runtypes/pure-fn-ids.generated.ts'], fmt: ['packages/run-types/src/runtypes/pure-fn-ids.generated.ts']},
   // tsRuntypesPlugin json-key mirror: the tsconfig plugin entry's recognised keys,
   // read by the bundler-option parity test so a project option added to only one
   // side (PluginOptions vs the tsconfig struct) fails CI.

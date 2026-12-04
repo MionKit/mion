@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -97,12 +96,6 @@ func (o *orderedItems) liveIn(body string) []string {
 
 // declaredNames reads the bindings a `const a = …` / `let a, b = …` declaration introduces.
 func declaredNames(declaration string) []string {
-	if rest, ok := strings.CutPrefix(declaration, "function "); ok {
-		if end := strings.IndexByte(rest, '('); end > 0 {
-			return []string{rest[:end]}
-		}
-		return nil
-	}
 	rest, ok := strings.CutPrefix(declaration, "const ")
 	if !ok {
 		if rest, ok = strings.CutPrefix(declaration, "let "); !ok {
@@ -222,24 +215,6 @@ type Walker struct {
 	// Typed renders TS annotations as tsMark spans (emitMode ts); FamilyTag picks the signature they spell.
 	Typed     bool
 	FamilyTag string
-	// Static renders one plain typed function (emitMode static): typed params, direct calls, no registry.
-	Static bool
-	// staticTypes are the root's type names the static signature spells.
-	staticTypes staticTypes
-	// TypeText spells a node's data type in emitMode static, `T_<id>` for a module worthy node.
-	TypeText func(*reflection.RunType) string
-	// wirePrinter spells wire types in emitMode static.
-	wirePrinter *WirePrinter
-	// paramsRoot: the root is a route's params, taken as `TP_<id>`, an object keyed by position.
-	paramsRoot bool
-	// MionClass says a class node is one of mion's own data classes (emitMode static).
-	MionClass func(*reflection.RunType) bool
-	// staticNarrow is, per accessor, the arm test a member's guard repeats: a context function re-reads it unnarrowed.
-	staticNarrow map[string]string
-	// staticDecl is the static function Compile rendered.
-	staticDecl string
-	// localTypes types the locals a static context function takes as params, by name.
-	localTypes map[string]string
 
 	// DiagSink receives what EmitDiagnostic records. Nil when the caller wants no
 	// diagnostics, as in unit tests with no provenance threading. The renderer sets
@@ -527,10 +502,6 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 		w.emitCircularGuard()
 		noop = false
 	}
-	if w.Static {
-		w.staticDecl = w.renderStaticDecl()
-		return w.staticDecl, noop, false
-	}
 	innerFnDecl = fmt.Sprintf("function %s(%s)%s{%s}", w.FnName, w.argsList(true), w.innerResultAnn(), w.Code)
 	return innerFnDecl, noop, false
 }
@@ -769,49 +740,6 @@ func (w *Walker) argsList(includeDefaults bool) string {
 	return strings.Join(parts, ",")
 }
 
-// renderStaticDecl is the static function over the finalized body.
-func (w *Walker) renderStaticDecl() string {
-	sig, _ := staticSignatureFor(w.FamilyTag)
-	if w.RootType != nil && staticWrappedRoot(w, w.RootType) {
-		sig.result = "null"
-	}
-	return renderStaticFunction(w.FnName, sig, w.staticTypes, w.argNames(), w.Code)
-}
-
-// argNames lists the emitter's parameter names by position.
-func (w *Walker) argNames() []string {
-	args := w.Emitter.Args()
-	names := make([]string, len(args))
-	for index, arg := range args {
-		names[index] = arg.Name
-	}
-	return names
-}
-
-// SetLocalType records the TS type of a local a static context function may take as a param.
-func (w *Walker) SetLocalType(name, tsType string) {
-	if w.localTypes == nil {
-		w.localTypes = map[string]string{}
-	}
-	w.localTypes[name] = tsType
-}
-
-// staticCtxParam types one static context function param: an emitter arg by the signature, a local by its record.
-func (w *Walker) staticCtxParam(name string) string {
-	sig, _ := staticSignatureFor(w.FamilyTag)
-	if argType := staticParamType(sig, w.staticTypes, w.argNames(), name); argType != "" {
-		return name + ": " + argType
-	}
-	if localType, ok := w.localTypes[name]; ok {
-		return name + ": " + localType
-	}
-	// Loop counters and for-in keys are the locals no emitter records: a key's name starts with `k` or `pk`.
-	if base := strings.TrimRight(name, "0123456789"); base == "k" || base == "pk" {
-		return name + ": string"
-	}
-	return name + ": number"
-}
-
 // innerResultAnn is the inner declaration's return-type annotation, empty unless typed.
 func (w *Walker) innerResultAnn() string {
 	if w.RootType == nil {
@@ -850,19 +778,6 @@ func (w *Walker) handleCodeInterpolation(child RTCode, parentCT CodeType) RTCode
 			return RTCode{Code: addFullStop(code) + " return " + w.returnName(), Type: childCT}
 		case CodeRB:
 			return child
-		}
-	}
-	if w.Static && !isRoot && staticNeedsOwnValue(code, w.Vλl) {
-		// A variable-index read is never narrowed and noUncheckedIndexedAccess adds `undefined`: checks move to a typed helper.
-		switch {
-		case childCT == CodeE && (parentCT == CodeE || parentCT == CodeS):
-			if call, ok := w.staticValueCtxFn(code, CodeE); ok {
-				return RTCode{Code: call, Type: CodeE}
-			}
-		case childCT == CodeS && parentCT == CodeS:
-			if call, ok := w.staticValueCtxFn(code, CodeS); ok {
-				return RTCode{Code: call + ";", Type: CodeS}
-			}
 		}
 	}
 	switch {
@@ -947,14 +862,6 @@ func (w *Walker) createFnInContext(body string, codeType CodeType, params, args 
 	if codeType != CodeRB {
 		prefix = "return "
 	}
-	if w.Static {
-		typed := make([]string, len(params))
-		for index, param := range params {
-			typed[index] = w.staticCtxParam(param)
-		}
-		w.ContextItems.set(name, "function "+name+"("+strings.Join(typed, ", ")+"){"+prefix+body+"}")
-		return name + "(" + strings.Join(args, ",") + ")"
-	}
 	w.ContextItems.set(name, "const "+name+" = function("+strings.Join(params, ",")+"){"+prefix+body+"}")
 	return name + "(" + strings.Join(args, ",") + ")"
 }
@@ -967,193 +874,8 @@ func (w *Walker) wrapAsCtxFn(child RTCode) RTCode {
 	if body == "" {
 		return RTCode{Code: "", Type: CodeE}
 	}
-	if w.Static {
-		if call, ok := w.staticValueCtxFn(body, child.Type); ok {
-			return RTCode{Code: call, Type: CodeE}
-		}
-	}
 	params := w.ctxFnParamsFor(w.Vλl)
 	return RTCode{Code: w.createFnInContext(body, child.Type, params, params), Type: CodeE}
-}
-
-// variableIndexRead matches an accessor ending in an element read by a variable, `v.list[i0]` or `v.rec[k1]`.
-var variableIndexRead = regexp.MustCompile(`\[[A-Za-z_$][\w$]*\]$`)
-
-// declaredLocal matches a name the body declares itself, which never becomes a parameter.
-var declaredLocal = regexp.MustCompile(`\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)`)
-
-// functionParams matches the parameter list of a function the body declares, `function(e1, i0)`.
-var functionParams = regexp.MustCompile(`\bfunction\s*[\w$]*\s*\(([^)]*)\)`)
-
-// staticNeedsOwnValue reports a variable-index item read beyond one pass-through, which needs a narrowed, defined value.
-func staticNeedsOwnValue(code, accessor string) bool {
-	if !variableIndexRead.MatchString(accessor) {
-		return false
-	}
-	uses := accessorUses(code, accessor)
-	if len(uses) > 1 {
-		return true
-	}
-	for _, end := range uses {
-		if end < len(code) && (code[end] == '.' || code[end] == '[') {
-			return true
-		}
-	}
-	return len(uses) == 1
-}
-
-// accessorUses lists the end offset of each whole occurrence of accessor in code.
-func accessorUses(code, accessor string) []int {
-	var ends []int
-	for from := 0; ; {
-		index := strings.Index(code[from:], accessor)
-		if index < 0 {
-			return ends
-		}
-		start := from + index
-		end := start + len(accessor)
-		before := start == 0 || !isIdentPart(code[start-1]) && code[start-1] != '.'
-		after := end >= len(code) || !isIdentPart(code[end])
-		if before && after {
-			ends = append(ends, end)
-		}
-		from = end
-	}
-}
-
-// replaceAccessor writes name for each whole occurrence of accessor in code.
-func replaceAccessor(code, accessor, name string) string {
-	ends := accessorUses(code, accessor)
-	var out strings.Builder
-	last := 0
-	for _, end := range ends {
-		out.WriteString(code[last : end-len(accessor)])
-		out.WriteString(name)
-		last = end
-	}
-	out.WriteString(code[last:])
-	return out.String()
-}
-
-// accessorOwner is the nearest non-member frame: a property, tuple slot or index signature reads its parent's accessor.
-func (w *Walker) accessorOwner(accessor string) *reflection.RunType {
-	for index := len(w.Stack) - 1; index >= 0; index-- {
-		frame := w.Stack[index]
-		if frame.Vλl != accessor {
-			return nil
-		}
-		switch frame.RT.Kind {
-		case reflection.KindProperty, reflection.KindPropertySignature, reflection.KindTupleMember, reflection.KindIndexSignature:
-			continue
-		}
-		return frame.RT
-	}
-	return nil
-}
-
-// staticValueType spells the current node's type in the family's input form, false when it cannot.
-func (w *Walker) staticValueType(node *reflection.RunType) (string, bool) {
-	sig, ok := staticSignatureFor(w.FamilyTag)
-	if !ok || len(sig.params) == 0 || node == nil {
-		return "", false
-	}
-	switch sig.params[0].tsType {
-	case "%T":
-		if w.TypeText == nil {
-			return "", false
-		}
-		text := w.TypeText(node)
-		return text, text != "" && text != "unknown"
-	case "%W", "%WP":
-		if w.wirePrinter == nil {
-			return "", false
-		}
-		form := WireExact
-		if sig.params[0].tsType == "%WP" {
-			form = WireParse
-		}
-		ctx := w.getEmitContext(w.Vλl)
-		defer w.putEmitContext(ctx)
-		return ctx.StaticWireText(node, form)
-	}
-	return "", false
-}
-
-// staticValueCtxFn hoists body into a context function taking the current value as a typed first parameter, so the
-// call site's narrowing of an optional member, a union arm or an indexed item carries in.
-func (w *Walker) staticValueCtxFn(body string, codeType CodeType) (string, bool) {
-	accessor := w.Vλl
-	names := w.argNames()
-	if len(w.Stack) < 2 || len(names) == 0 {
-		return "", false
-	}
-	owner := w.accessorOwner(accessor)
-	// At the root value only a union member needs its own type: the root's is the parameter's already.
-	if accessor == names[0] && (owner == nil || w.RootType == nil || owner.ID == w.RootType.ID) {
-		return "", false
-	}
-	valueType, ok := w.staticValueType(owner)
-	if !ok {
-		return "", false
-	}
-	valueName := names[0]
-	// The helper's parameter is defined: a read's `!` stays at the call site, never on a narrowed `v`.
-	body = replaceAccessor(strings.ReplaceAll(body, accessor+"!", accessor), accessor, valueName)
-	declared := map[string]bool{}
-	for _, match := range declaredLocal.FindAllStringSubmatch(body, -1) {
-		declared[match[1]] = true
-	}
-	// A callback's own parameter, `.map(function(e1){...})`, is bound inside the body.
-	for _, match := range functionParams.FindAllStringSubmatch(body, -1) {
-		for _, param := range strings.Split(match[1], ",") {
-			declared[strings.TrimSpace(strings.SplitN(param, ":", 2)[0])] = true
-		}
-	}
-	params := []string{valueName + ": " + valueType}
-	arg := accessor
-	if variableIndexRead.MatchString(accessor) {
-		arg += "!"
-	}
-	args := []string{arg}
-	used := map[string]bool{}
-	for _, name := range identifiersIn(body) {
-		used[name] = true
-	}
-	if !used[valueName] {
-		// A body that never reads the value (`{}`'s clone is `{}`) takes no parameter for it: strict TS flags one unread.
-		params, args = params[:0], args[:0]
-	}
-	for _, name := range names[1:] {
-		if used[name] {
-			params = append(params, w.staticCtxParam(name))
-			args = append(args, name)
-		}
-	}
-	for _, name := range identifiersIn(body) {
-		if name != valueName && !slices.Contains(names, name) && !declared[name] && w.isAllocatedLocal(name) && !w.ContextItems.has(name) {
-			params = append(params, w.staticCtxParam(name))
-			args = append(args, name)
-		}
-	}
-	fnName := w.nextLocalVar("ctxFn")
-	prefix := ""
-	if codeType == CodeE {
-		prefix = "return "
-	}
-	call := fnName + "(" + strings.Join(args, ",") + ")"
-	if reassigns(body, valueName) {
-		// The body rewrites the value (`v = v.trim()`): the parameter is a copy, so it is returned and the call site stores it.
-		w.ContextItems.set(fnName, "function "+fnName+"("+strings.Join(params, ", ")+"){"+strings.TrimPrefix(body, "return ")+"; return "+valueName+"}")
-		return accessor + " = " + call, true
-	}
-	// A statement body returns nothing: the call stands as a statement.
-	w.ContextItems.set(fnName, "function "+fnName+"("+strings.Join(params, ", ")+"){"+prefix+body+"}")
-	return call, true
-}
-
-// reassigns reports a body that assigns name itself, not one of its members.
-func reassigns(body, name string) bool {
-	return regexp.MustCompile(`(^|[^.\w$])` + regexp.QuoteMeta(name) + `\s*=[^=]`).MatchString(body)
 }
 
 // ctxFnParamsFor derives the parameter list for a context function whose body was emitted against accessor:
@@ -1172,17 +894,14 @@ func (w *Walker) ctxFnParamsFor(accessor string) []string {
 	return params
 }
 
-// identifiersIn lists an accessor's JS identifiers in first-appearance order, skipping property names and quoted text.
-// A tag literal `'t0'` read as local `t0` would make a static helper take a parameter its caller never declares.
+// identifiersIn extracts an accessor expression's JS identifiers in first-appearance order, skipping
+// property names. A quoted bracket key can surface as a false candidate; the isAllocatedLocal gate and
+// over-passing safety make that a no-op.
 func identifiersIn(accessor string) []string {
 	var names []string
 	seen := map[string]bool{}
 	for i := 0; i < len(accessor); {
 		ch := accessor[i]
-		if ch == '\'' || ch == '"' {
-			i = skipQuoted(accessor, i)
-			continue
-		}
 		if isIdentStart(ch) {
 			start := i
 			for i < len(accessor) && isIdentPart(accessor[i]) {
@@ -1201,20 +920,6 @@ func identifiersIn(accessor string) []string {
 		i++
 	}
 	return names
-}
-
-// skipQuoted returns the index just past the string literal that opens at start, escapes included.
-func skipQuoted(text string, start int) int {
-	quote := text[start]
-	for i := start + 1; i < len(text); i++ {
-		switch text[i] {
-		case '\\':
-			i++
-		case quote:
-			return i + 1
-		}
-	}
-	return len(text)
 }
 
 func isIdentStart(ch byte) bool {

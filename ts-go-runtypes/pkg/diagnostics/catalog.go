@@ -108,8 +108,6 @@ const (
 	FamilyMionRoute Family = 5
 	// FamilyDrizzle covers slim schema isolation and public types.
 	FamilyDrizzle Family = 6
-	// FamilyStatic covers the codes only emitMode static raises: a type missing or loose, or a chain unread.
-	FamilyStatic Family = 7
 )
 
 // Scope says where in a marker's type a code's trigger can sit, and is what the depth gate in
@@ -204,8 +202,6 @@ type Definition struct {
 	// Required for a ScopeGraph code that carries an Example; the depth gate
 	// feeds it through the scan and asserts the code still fires.
 	NestedExample string
-	// ExampleEmitMode is the emit mode both examples build in, empty for the default; a static-only code needs "static".
-	ExampleEmitMode string
 	// Owner is "" for mion's own codes, else the name of the extension that registers it; the generated
 	// catalog lists only mion's, an extension advertises its own through the capabilities op.
 	Owner string
@@ -268,7 +264,7 @@ const (
 var Definitions = map[string]Definition{}
 
 // areas are the code-name prefixes, each a section of the All Diagnostics page; RegisterArea adds one.
-var areas = []string{"drizzle", "config", "marker", "comment", "validate", "validation-errors", "json-prepare", "json-restore", "data", "unknown-keys", "format", "purefn", "override", "rpc-handler", "rpc-batch", "rpc-client", "static", "internal"}
+var areas = []string{"drizzle", "config", "marker", "comment", "validate", "validation-errors", "json-prepare", "json-restore", "data", "unknown-keys", "format", "purefn", "override", "rpc-handler", "rpc-batch", "rpc-client", "internal"}
 
 // slugRE is a kebab-case name that starts with an area prefix; built from areas, rebuilt by RegisterArea.
 var slugRE = buildSlugRE()
@@ -302,11 +298,10 @@ var familyLabels = map[Family]string{
 	FamilyRunType:   "runtype",
 	FamilyMionRoute: "mionroute",
 	FamilyDrizzle:   "drizzle",
-	FamilyStatic:    "static",
 }
 
 // familyOrder is the registration order of familyLabels, which allFamilies follows.
-var familyOrder = []Family{FamilyPureFn, FamilyMarker, FamilyRunType, FamilyMionRoute, FamilyDrizzle, FamilyStatic}
+var familyOrder = []Family{FamilyPureFn, FamilyMarker, FamilyRunType, FamilyMionRoute, FamilyDrizzle}
 
 // RegisterFamily adds a Family with its stable lowercase label, under RegisterArea's duplicate / replace rules.
 func RegisterFamily(family Family, label string, replace bool) {

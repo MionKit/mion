@@ -291,42 +291,6 @@ func TemplateParts(node *reflection.RunType) ([]string, []map[string]any, bool) 
 	return texts, placeholders, true
 }
 
-// TemplateSpanText spells one placeholder span (an atomic kind or a literal).
-func TemplateSpanText(span map[string]any) (string, bool) {
-	kind, ok := SpanKind(span["kind"])
-	if !ok {
-		return "", false
-	}
-	switch kind {
-	case reflection.KindString:
-		return "string", true
-	case reflection.KindNumber:
-		return "number", true
-	case reflection.KindBigInt:
-		return "bigint", true
-	case reflection.KindAny:
-		return "any", true
-	case reflection.KindUnknown:
-		return "unknown", true
-	case reflection.KindLiteral:
-		switch literal := span["literal"].(type) {
-		case string:
-			return QuoteSingle(literal), true
-		case float64:
-			return FormatNumberLiteral(literal)
-		case bool:
-			return strconv.FormatBool(literal), true
-		}
-	}
-	return "", false
-}
-
-// EscapeTemplateText escapes a template segment; a raw CR too, as the TS scanner turns CR / CRLF into LF in cooked text.
-func EscapeTemplateText(text string) string {
-	replacer := strings.NewReplacer("\\", "\\\\", "`", "\\`", "${", "\\${", "\r", "\\r")
-	return replacer.Replace(text)
-}
-
 // TemplateSpanSchemaText renders one placeholder as an ordinary schema. Only the kinds TypeScript can
 // interpolate into a template literal type get a spelling; anything else falls to the caller's escape.
 func TemplateSpanSchemaText(span map[string]any) (string, bool) {

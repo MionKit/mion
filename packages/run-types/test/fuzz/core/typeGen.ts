@@ -49,12 +49,10 @@ export type TypeShape =
   // `labels` names every slot (parallel to elems, all-or-nothing — the TS
   // grammar) and renders `[k0: A, k1: B]`; the schema side renders the
   // tsLabels dialect keyword. Generated only under `GenOptions.tupleLabels`.
-  // `optional` makes the last N `elems` optional slots, `rest` adds a `...rest[]` slot; only `mixedUnions` draws them.
-  | {kind: 'tuple'; elems: TypeShape[]; labels?: string[]; optional?: number; rest?: TypeShape}
+  | {kind: 'tuple'; elems: TypeShape[]; labels?: string[]}
   | {kind: 'object'; props: PropShape[]; index?: TypeShape; indexKey?: IndexKeyKind[]}
   | {kind: 'record'; value: TypeShape; structural?: ObjectStructural}
-  // Set by `mixedUnions`: `noParseForm` when no JSON parse form; `staticOverlap` when only static can't split its objects.
-  | {kind: 'union'; members: TypeShape[]; noParseForm?: 'overlap'; staticOverlap?: true}
+  | {kind: 'union'; members: TypeShape[]}
   | {kind: 'intersection'; members: TypeShape[]}
   // A Set takes the ARRAY structural bag (it is an array on the wire), a Map
   // the two count keys of it; both generated only under `structuralFormats`.
@@ -476,7 +474,7 @@ export function hasStructuralParams(shape: TypeShape): boolean {
 
 // Walk every shape a generated type reaches (declaration members and the root),
 // stopping at the first hit. Shared by the two whole-type predicates below.
-export function anyShape(gen: GeneratedType, predicate: (shape: TypeShape) => boolean): boolean {
+function anyShape(gen: GeneratedType, predicate: (shape: TypeShape) => boolean): boolean {
   let found = false;
   const walk = (shape: TypeShape): void => {
     if (found) return;
@@ -492,100 +490,6 @@ export function anyShape(gen: GeneratedType, predicate: (shape: TypeShape) => bo
   }
   walk(gen.root);
   return found;
-}
-
-/** Diagnostic code per refusal. Overlap stays last: the encoder reports it, and a refused member stops it first. **/
-export const STATIC_REFUSAL_CODES = {
-  classInstance: 'static-data-class-instance',
-  untyped: 'static-data-untyped',
-  tupleLayout: 'static-data-tuple-layout',
-  mixedKeys: 'static-data-mixed-keys',
-  overlap: 'static-data-union-overlap',
-} as const;
-
-export type StaticRefusal = keyof typeof STATIC_REFUSAL_CODES;
-
-/** Member kinds a data projection drops, so they never count as a named data key. **/
-const NOT_DATA_KINDS: ReadonlySet<string> = new Set(['function', 'promise', 'symbol', 'never']);
-
-/** The wire keeps an index signature unless its value is not data or only symbols key it. **/
-const keepsIndex = (shape: {index?: TypeShape; indexKey?: IndexKeyKind[]}): boolean =>
-  !!shape.index && !NOT_DATA_KINDS.has(shape.index.kind) && !shape.indexKey?.every((key) => key === 'symbol');
-
-/** The type holds a member the wire reads untyped: `any`, `unknown`, or an object with no data member (`{}`). **/
-export function writesUntyped(gen: GeneratedType): boolean {
-  const noData = (props: PropShape[]) => props.every((prop) => NOT_DATA_KINDS.has(prop.shape.kind));
-  const decls = new Map(gen.decls.map((decl) => [decl.name, decl]));
-  return anyShape(gen, (shape) => {
-    if (shape.kind === 'any' || shape.kind === 'unknown') return true;
-    if (shape.kind === 'object') return noData(shape.props) && !keepsIndex(shape);
-    // A declaration counts where a position reaches it; a call signature makes it a function, not `{}`.
-    const decl = shape.kind === 'ref' ? decls.get(shape.name) : undefined;
-    return (
-      (decl?.kind === 'interface' || decl?.kind === 'class') && !('calls' in decl && decl.calls?.length) && noData(decl.props)
-    );
-  });
-}
-
-/** Every reason a static build refuses a data type (the marked preset), walked from the root, in the order a mark
- *  picks them: a user class first, since a class beside another object is also an overlap. Empty when the static build
- *  holds the type. A union holding `any` / `unknown` is that word to TypeScript, so its other members never count. **/
-export function staticRefusals(gen: GeneratedType): StaticRefusal[] {
-  const decls = new Map(gen.decls.map((decl) => [decl.name, decl] as const));
-  const found = new Set<StaticRefusal>();
-  const visited = new Set<string>();
-  const untyped = (shape: TypeShape) => shape.kind === 'any' || shape.kind === 'unknown';
-  const sameType = (shapes: TypeShape[]) => shapes.every((shape) => JSON.stringify(shape) === JSON.stringify(shapes[0]));
-  // Members `Array.isArray` passes; a tuple with an optional or rest slot is several lengths already.
-  const arrayShapes = (shape: TypeShape): number =>
-    shape.kind === 'array' ? 1 : shape.kind === 'tuple' ? ((shape.optional ?? 0) > 0 || shape.rest ? 2 : 1) : 0;
-  // Two object members sharing a key of different types need a wrapper per member on that key, which static refuses.
-  // A literal key is a tag, which tells the members apart instead.
-  const sharedKeyClash = (members: TypeShape[]): boolean => {
-    const byKey = new Map<string, string>();
-    for (const member of members) {
-      if (member.kind !== 'object') continue;
-      for (const prop of member.props) {
-        if (prop.shape.kind === 'literal') continue;
-        const text = JSON.stringify(prop.shape);
-        if (byKey.has(prop.name) && byKey.get(prop.name) !== text) return true;
-        byKey.set(prop.name, text);
-      }
-    }
-    return false;
-  };
-  const visit = (shape: TypeShape): void => {
-    if (untyped(shape) || (shape.kind === 'union' && shape.members.some(untyped))) {
-      found.add('untyped');
-      return;
-    }
-    if (shape.kind === 'ref') {
-      const decl = decls.get(shape.name);
-      if (!decl || visited.has(decl.name)) return;
-      visited.add(decl.name);
-      if (decl.kind === 'class') found.add('classInstance');
-      if (decl.kind === 'interface' || decl.kind === 'class') decl.props.forEach((prop) => visit(prop.shape));
-      else if (decl.kind === 'type') visit(decl.shape);
-      return;
-    }
-    // A rest tuple whose slots all hold one type is an array on the wire.
-    if (shape.kind === 'tuple' && ((shape.optional ?? 0) > 0 || (!!shape.rest && !sameType([...shape.elems, shape.rest]))))
-      found.add('tupleLayout');
-    if (
-      shape.kind === 'union' &&
-      (shape.noParseForm === 'overlap' ||
-        shape.staticOverlap ||
-        shape.members.reduce((n, m) => n + arrayShapes(m), 0) > 1 ||
-        sharedKeyClash(shape.members))
-    )
-      found.add('overlap');
-    // An index signature beside named data keys has no typed key listing.
-    if (shape.kind === 'object' && keepsIndex(shape) && shape.props.some((prop) => !NOT_DATA_KINDS.has(prop.shape.kind)))
-      found.add('mixedKeys');
-    childShapes(shape).forEach(visit);
-  };
-  visit(gen.root);
-  return (Object.keys(STATIC_REFUSAL_CODES) as StaticRefusal[]).filter((reason) => found.has(reason));
 }
 
 /** True when any shape in the generated type renders a `TF.*` spelling —
@@ -615,7 +519,7 @@ export function childShapes(shape: TypeShape): TypeShape[] {
     case 'map':
       return [shape.key, shape.value];
     case 'tuple':
-      return shape.rest ? [...shape.elems, shape.rest] : shape.elems;
+      return shape.elems;
     case 'union':
     case 'intersection':
       return shape.members;
@@ -693,8 +597,6 @@ export interface EnumMember {
 export interface GeneratedType {
   decls: Decl[];
   root: TypeShape;
-  /** Set under `GenOptions.markNoParseForm` when two object shapes in one union payload leave no parse form (`WP_<id>`). **/
-  noParseForm?: 'overlap';
 }
 
 export interface GenOptions {
@@ -746,16 +648,6 @@ export interface GenOptions {
    *  because a lane that MUTATES `decl.props` in place (the type-modification
    *  fuzzer) would rename an inherited member on the wrong declaration. **/
   heritage?: boolean;
-  /** Add a fourth union flavour that reaches the JSON envelope (`mixedPool`). Members may share a value (an empty
-   *  array), so only the typed-emit lane, whose rules hold for any member the encoder picks, sets it. **/
-  mixedUnions?: boolean;
-  /** Mark each type that has no JSON parse form (`GeneratedType.noParseForm`). The mark only models what a data
-   *  preset writes, so `wild` and `nonDataTypes` must be off; tagged union arms then get their own field names. **/
-  markNoParseForm?: boolean;
-  /** Make the root a union, a mixed one under `mixedUnions`. **/
-  unionRoot?: boolean;
-  /** The hard case a mixed root union starts from, an index into `MIXED_CASES`; random when absent. **/
-  mixedCase?: number;
 }
 
 export const WILD_GEN_OPTIONS: GenOptions = {
@@ -862,23 +754,14 @@ function freshName(ctx: Ctx, prefix: string): string {
  *  generated type is a single coherent graph rooted at `root` (the decls that
  *  survive are exactly the named types the root depends on). **/
 export function genType(opts: GenOptions = DEFAULT_GEN_OPTIONS): GeneratedType {
-  if (opts.markNoParseForm && (opts.wild || opts.nonDataTypes))
-    throw new Error('markNoParseForm needs wild and nonDataTypes off');
   const ctx: Ctx = {opts, decls: [], refs: [], nameSeq: 0};
   if (opts.named) {
     const declCount = int(3); // 0–2 named decls
     for (let i = 0; i < declCount; i++) genDecl(ctx);
   }
-  const root = !opts.unionRoot ? genShape(ctx, 0) : opts.mixedUnions ? genMixedUnion(ctx, opts.mixedCase) : genUnion(ctx, 0);
+  const root = genShape(ctx, 0);
   flattenHeritage(ctx.decls);
-  const gen = pruneUnreachableDecls({decls: ctx.decls, root});
-  if (!opts.markNoParseForm) return gen;
-  let mark: 'overlap' | undefined;
-  anyShape(gen, (shape) => {
-    mark = shape.kind === 'union' ? shape.noParseForm : undefined;
-    return mark !== undefined;
-  });
-  return mark ? {...gen, noParseForm: mark} : gen;
+  return pruneUnreachableDecls({decls: ctx.decls, root});
 }
 
 /** Recompute every derived declaration's FLATTENED member list, once, after
@@ -1452,8 +1335,6 @@ function genObject(ctx: Ctx, depth: number): TypeShape {
 // serialisable subset: distinct literals, distinct primitive kinds, or tagged
 // objects with a distinct discriminant literal.
 function genUnion(ctx: Ctx, depth: number): TypeShape {
-  // The mixed flavour is appended so the other lanes keep their draw by index.
-  if (ctx.opts.mixedUnions && chance(0.5)) return genMixedUnion(ctx);
   const flavour = pick(['literals', 'primitives', 'tagged'] as const);
   const count = 2 + int(Math.max(1, ctx.opts.maxBreadth - 1));
   if (flavour === 'literals') return {kind: 'union', members: genDistinctLiterals(count)};
@@ -1491,121 +1372,12 @@ function genTaggedObjects(ctx: Ctx, count: number, depth: number): TypeShape[] {
       {name: 'kind', optional: false, readonly: false, method: false, shape: {kind: 'literal', value: `t${i}`}},
     ];
     const extra = int(ctx.opts.maxBreadth);
-    // A field two arms share merges both arms' values in the parse form, which the no-parse-form mark does not model.
-    const prefix = ctx.opts.markNoParseForm ? `f${i}_` : 'f';
     for (let k = 0; k < extra; k++) {
-      props.push({name: `${prefix}${k}`, optional: chance(0.3), readonly: false, method: false, shape: genShape(ctx, depth + 2)});
+      props.push({name: `f${k}`, optional: chance(0.3), readonly: false, method: false, shape: genShape(ctx, depth + 2)});
     }
     members.push({kind: 'object', props});
   }
   return members;
-}
-
-// `group` is what the parse form merge sees: object literals merge into one shape, a class or a record is its own.
-type MixedMember<K extends string = MixedKey> = {
-  key: K;
-  group: 'leaf' | 'array' | 'merged' | 'class' | 'record' | 'unknown' | 'mixed-keys';
-  shape: TypeShape;
-};
-
-const prop = (name: string, shape: TypeShape): PropShape => ({name, optional: false, readonly: false, method: false, shape});
-
-function mixedPool(ctx: Ctx) {
-  const leaf = <K extends string>(key: K, shape: TypeShape): MixedMember<K> => ({key, group: 'leaf', shape});
-  const array = <K extends string>(key: K, shape: TypeShape): MixedMember<K> => ({key, group: 'array', shape});
-  const tagged = <T extends string>(tag: T, at: TypeShape): MixedMember<`tagged-${T}`> => ({
-    key: `tagged-${tag}`,
-    group: 'merged',
-    shape: {kind: 'object', props: [prop('kind', {kind: 'literal', value: tag}), prop('at', at)]},
-  });
-  return [
-    leaf('date', {kind: 'date'}),
-    leaf('url', {kind: 'url'}),
-    leaf('bigint', {kind: 'bigint'}),
-    leaf('undefined', {kind: 'undefined'}),
-    leaf('null', {kind: 'null'}),
-    array('numbers', {kind: 'array', elem: {kind: 'number'}}),
-    array('strings', {kind: 'array', elem: {kind: 'string'}}),
-    array('dates', {kind: 'array', elem: {kind: 'date'}}),
-    array('pair', {kind: 'tuple', elems: [{kind: 'boolean'}, {kind: 'number'}]}),
-    array('optional', {kind: 'tuple', elems: [{kind: 'boolean'}, {kind: 'date'}, {kind: 'number'}], optional: 1 + int(2)}),
-    array('rest', {
-      kind: 'tuple',
-      elems: [{kind: 'boolean'}, {kind: 'date'}],
-      ...(chance(0.5) ? {optional: 1} : {}),
-      rest: pick<TypeShape>([{kind: 'bigint'}, {kind: 'number'}]),
-    }),
-    array('map', {kind: 'map', key: {kind: 'string'}, value: {kind: 'date'}}),
-    array('set', {kind: 'set', elem: {kind: 'string'}}),
-    {key: 'record' as const, group: 'record' as const, shape: {kind: 'record', value: {kind: 'number'}} as TypeShape},
-    // Two object literals sharing a key with different types: the encoder wraps that key per member.
-    tagged('m0', {kind: 'date'}),
-    tagged('m1', {kind: 'bigint'}),
-    {key: 'class' as const, group: 'class' as const, shape: {kind: 'ref', name: mixedClass(ctx)} as TypeShape},
-    {key: 'unknown' as const, group: 'unknown' as const, shape: {kind: 'unknown'} as TypeShape},
-    // Named keys beside an index signature: a static build cannot list the other keys from the type.
-    {
-      key: 'mixed-keys' as const,
-      group: 'mixed-keys' as const,
-      shape: {kind: 'object', props: [prop('id', {kind: 'number'})], index: {kind: 'number'}, indexKey: ['string']} as TypeShape,
-    },
-  ];
-}
-
-type MixedKey = ReturnType<typeof mixedPool>[number]['key'];
-
-/** Members the encoder writes as plain JSON: a union of only these is not wrapped per member. **/
-const RAW_MIXED_KEYS: ReadonlySet<MixedKey> = new Set(['null', 'numbers', 'strings', 'pair', 'record', 'mixed-keys']);
-
-/** A `declare class` with a literal tag, so no other member's value fits it; one per type, made on first use. **/
-function mixedClass(ctx: Ctx): string {
-  const existing = ctx.decls.find((decl) => decl.kind === 'class' && decl.name.startsWith('W'));
-  if (existing) return existing.name;
-  const name = freshName(ctx, 'W');
-  ctx.decls.push({kind: 'class', name, props: [prop('cls', {kind: 'literal', value: name}), prop('n', {kind: 'number'})]});
-  return name;
-}
-
-// The hard cases each mixed union may start from, then filled up to 2-5 members from the whole pool. The first six
-// are the ones the typed emit lane counts, so a short run reaches them first.
-export const MIXED_CASES: readonly (readonly MixedKey[])[] = [
-  ['unknown'],
-  ['class', 'tagged-m0'],
-  ['optional'],
-  ['mixed-keys'],
-  ['rest'],
-  ['strings', 'numbers'],
-  ['map', 'set'],
-  ['date', 'url'],
-  ['class', 'record'],
-  ['tagged-m0', 'tagged-m1'],
-  [],
-];
-
-// The members are value level disjoint except where two arrays share the empty array or two tuples a short value:
-// whichever arm the encoder picks, the document still fits the wire, decodes and re-encodes the same.
-function genMixedUnion(ctx: Ctx, mixedCase?: number): TypeShape {
-  const pool = mixedPool(ctx);
-  const byKey = new Map(pool.map((member) => [member.key, member] as const));
-  const start = mixedCase === undefined ? pick(MIXED_CASES) : MIXED_CASES[mixedCase % MIXED_CASES.length];
-  const chosen: MixedMember[] = start.map((key) => byKey.get(key)!);
-  const target = 2 + int(4);
-  // `unknown` swallows the union and a mixed keys object refuses it, so each is only kept when the seed asked for it.
-  const rest = pool.filter((member) => member.group !== 'unknown' && member.group !== 'mixed-keys' && !chosen.includes(member));
-  while (chosen.length < target && rest.length) chosen.push(rest.splice(int(rest.length), 1)[0]);
-  // A class decl made for a pool that did not keep it would be an orphan the prune drops; nothing else to undo.
-  // An indexed object stays its own arm, like a record; object literals merge into one.
-  const groups = chosen.filter((member) => ['class', 'record', 'mixed-keys'].includes(member.group)).length;
-  const objectShapes = groups + (chosen.some((member) => member.group === 'merged') ? 1 : 0);
-  const union: TypeShape = {kind: 'union', members: chosen.map((member) => member.shape)};
-  if (!ctx.opts.markNoParseForm) return union;
-  // `unknown` swallows the union, which the parse form reads as `unknown`
-  if (chosen.some((member) => member.group === 'unknown')) return union;
-  if (objectShapes < 2) return union;
-  // A union of plain JSON members is read back as written, so only a wrapped one has no parse form.
-  return chosen.every((member) => RAW_MIXED_KEYS.has(member.key))
-    ? {...union, staticOverlap: true}
-    : {...union, noParseForm: 'overlap'};
 }
 
 // Intersections of OBJECTS with DISJOINT property names per member, so the merge
@@ -1705,12 +1477,8 @@ export function renderType(shape: TypeShape): string {
       return `TF.FormattedArray<${text}, ${collectionStructuralParams(shape.structural)}>`;
     }
     case 'tuple': {
-      const required = shape.elems.length - (shape.optional ?? 0);
-      const mark = (i: number) => (i >= required ? '?' : '');
-      const slots = shape.labels
-        ? shape.elems.map((elem, i) => `${shape.labels?.[i]}${mark(i)}: ${renderType(elem)}`)
-        : shape.elems.map((elem, i) => `${renderType(elem)}${mark(i)}`);
-      if (shape.rest) slots.push(`...${shape.labels ? 'rest: ' : ''}${renderType(shape.rest)}[]`);
+      if (!shape.labels) return `[${shape.elems.map(renderType).join(', ')}]`;
+      const slots = shape.elems.map((elem, i) => `${shape.labels?.[i]}: ${renderType(elem)}`);
       return `[${slots.join(', ')}]`;
     }
     case 'record': {
@@ -1820,12 +1588,8 @@ export function describeShape(shape: TypeShape, depth = 0): string {
   switch (shape.kind) {
     case 'array':
       return `${describeShape(shape.elem, depth + 1)}[]`;
-    case 'tuple': {
-      const slots = shape.elems.map((slot) => describeShape(slot, depth + 1));
-      if (shape.optional) slots.push(`${shape.optional}?`);
-      if (shape.rest) slots.push(`...${describeShape(shape.rest, depth + 1)}`);
-      return `[${shape.labels ? 'lbl:' : ''}${slots.join(',')}]`;
-    }
+    case 'tuple':
+      return `[${shape.labels ? 'lbl:' : ''}${shape.elems.map((s) => describeShape(s, depth + 1)).join(',')}]`;
     case 'object':
       return `{${shape.props.length}${shape.index ? '+idx' : ''}}`;
     case 'record':
@@ -1872,7 +1636,6 @@ function collectRefs(shape: TypeShape, out: Set<string>): void {
       return;
     case 'tuple':
       shape.elems.forEach((s) => collectRefs(s, out));
-      if (shape.rest) collectRefs(shape.rest, out);
       return;
     case 'union':
     case 'intersection':
@@ -1948,7 +1711,6 @@ export function countNodes(gen: GeneratedType): number {
         break;
       case 'tuple':
         shape.elems.forEach(walk);
-        if (shape.rest) walk(shape.rest);
         break;
       case 'union':
       case 'intersection':

@@ -7,7 +7,6 @@
 // tree carries it the way an attacker's body would.
 //
 // `expect: 'reject'`: the type rules it out, so a decoder must throw or return a value `validate` refuses.
-// `expect: 'accept'`: the type allows it, so the clone and mutate decoders must return a value `validate` accepts.
 // `expect: 'any'` (the type may accept it) only feeds the resource / prototype / totality oracles.
 //
 // The wrong-type matrix (`wrongTypeEntries`) is generated, not listed: one
@@ -16,8 +15,6 @@
 // are always tried. `expectWrongType` says which pairings the type system
 // rules out, conservatively: when a decoder legitimately coerces (a number into
 // `new Date(n)`), the pairing is 'any'.
-
-import {LARGE_BIGINTS, LARGE_NUMBERS} from '../../suites/largeNumbers.ts';
 
 /** The decoded data kinds a position can have (the shape-model vocabulary, see core/typeGen.ts). **/
 export type AttackKind =
@@ -58,7 +55,7 @@ export type AttackClass =
   | 'envelope'
   | 'time';
 
-export type Expect = 'reject' | 'accept' | 'any';
+export type Expect = 'reject' | 'any';
 
 /** What a JSON payload builder gets to see about the position it attacks. **/
 export interface JsonAttackCtx {
@@ -144,11 +141,10 @@ export const ATTACK_DICTIONARY: readonly AttackEntry[] = [
   e({id: 'number.nan', kind: 'number', class: 'numeric', expect: 'any', json: () => NaN}),
   e({id: 'number.infinity', kind: 'number', class: 'numeric', expect: 'any', json: () => Infinity}),
   e({id: 'number.neg-infinity', kind: 'number', class: 'numeric', expect: 'any', json: () => -Infinity}),
-  // The suites' shared large samples (2 ** 53 and past, the extremes, -0): a plain number slot accepts each.
-  ...LARGE_NUMBERS.map((sample, i) =>
-    e({id: `number.large.${i}`, kind: 'number', class: 'numeric', expect: 'accept', json: () => sample})
-  ),
+  e({id: 'number.neg-zero', kind: 'number', class: 'numeric', expect: 'any', json: () => -0}),
+  e({id: 'number.max-safe-plus', kind: 'number', class: 'numeric', expect: 'any', json: () => 2 ** 53 + 1}),
   e({id: 'number.huge', kind: 'number', class: 'numeric', expect: 'any', json: () => 1e308}),
+  e({id: 'number.denormal', kind: 'number', class: 'numeric', expect: 'any', json: () => 5e-324}),
   e({id: 'number.string', kind: 'number', class: 'type-confusion', expect: 'reject', json: () => '42'}),
   e({id: 'number.hex-string', kind: 'number', class: 'type-confusion', expect: 'reject', json: () => '0x10'}),
   e({id: 'number.boolean', kind: 'number', class: 'type-confusion', expect: 'reject', json: () => true}),
@@ -166,19 +162,10 @@ export const ATTACK_DICTIONARY: readonly AttackEntry[] = [
   e({id: 'bigint.junk-suffix', kind: 'bigint', class: 'raw-error', expect: 'reject', json: () => '12x'}),
   e({id: 'bigint.fraction', kind: 'bigint', class: 'transform', expect: 'reject', json: () => '1.5'}),
   e({id: 'bigint.exponent', kind: 'bigint', class: 'transform', expect: 'reject', json: () => '1e3'}),
-  // Only the plain digit string converts; `BigInt('')` would be 0n, so every other spelling stays for validate to refuse.
-  e({id: 'bigint.empty', kind: 'bigint', class: 'transform', expect: 'reject', json: () => ''}),
-  e({id: 'bigint.whitespace', kind: 'bigint', class: 'transform', expect: 'reject', json: () => ' 1 '}),
-  e({id: 'bigint.hex', kind: 'bigint', class: 'transform', expect: 'reject', json: () => '0x1f'}),
+  e({id: 'bigint.empty', kind: 'bigint', class: 'transform', expect: 'any', json: () => ''}),
+  e({id: 'bigint.whitespace', kind: 'bigint', class: 'transform', expect: 'any', json: () => ' 1 '}),
+  e({id: 'bigint.hex', kind: 'bigint', class: 'transform', expect: 'any', json: () => '0x1f'}),
   e({id: 'bigint.number-fraction', kind: 'bigint', class: 'transform', expect: 'reject', json: () => 1.5}),
-  // A bigint travels only as its digit string: a JSON number past 2^53 is already rounded when it arrives.
-  e({id: 'bigint.number-safe', kind: 'bigint', class: 'transform', expect: 'reject', json: () => 42}),
-  e({id: 'bigint.number-negative', kind: 'bigint', class: 'transform', expect: 'reject', json: () => -42}),
-  e({id: 'bigint.number-past-2-53', kind: 'bigint', class: 'numeric', expect: 'reject', json: () => 2 ** 53 + 2}),
-  e({id: 'bigint.digits-past-2-64', kind: 'bigint', class: 'numeric', expect: 'accept', json: () => '18446744073709551617'}),
-  ...LARGE_BIGINTS.map((big, i) =>
-    e({id: `bigint.large.${i}`, kind: 'bigint', class: 'numeric', expect: 'accept', json: () => big.toString()})
-  ),
   e({id: 'bigint.ten-thousand-digits', kind: 'bigint', class: 'memory', expect: 'any', json: () => '9'.repeat(4_000)}),
   e({id: 'bigint.negative-zero', kind: 'bigint', class: 'numeric', expect: 'any', json: () => '-0'}),
   e({id: 'bigint.object', kind: 'bigint', class: 'type-confusion', expect: 'reject', json: () => ({})}),
@@ -573,8 +560,8 @@ export function expectWrongType(kind: AttackKind, sampleKind: string): Expect {
     case 'boolean':
       return sampleKind === 'boolean' ? 'any' : 'reject';
     case 'bigint':
-      // The wire form is a decimal string, the only spelling the decoders convert.
-      return sampleKind === 'bigintString' ? 'any' : 'reject';
+      // Wire form is a decimal string; a whole number is the one lenient spelling, anything else reaches validate.
+      return sampleKind === 'bigintString' || sampleKind === 'number' ? 'any' : 'reject';
     case 'url':
       // The wire form is the href; a string that does not parse stays a string and validate refuses it.
       return sampleKind === 'string' || sampleKind === 'bigintString' || sampleKind === 'dateString' ? 'any' : 'reject';

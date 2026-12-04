@@ -48,7 +48,3 @@ func formatNumberLiteral(value float64) (string, bool) { return schemadoc.Format
 func quoteSingle(value string) string { return schemadoc.QuoteSingle(value) }
 
 func kindLabel(kind reflection.ReflectionKind) string { return schemadoc.KindLabel(kind) }
-
-func templateSpanText(span map[string]any) (string, bool) { return schemadoc.TemplateSpanText(span) }
-
-func escapeTemplateText(text string) string { return schemadoc.EscapeTemplateText(text) }

@@ -64,9 +64,6 @@ func (PrepareForJsonCloneEmitter) Finalize(raw string) (string, bool) {
 // Composition rule: an empty child Code means the parent uses the input accessor (`v.<name>`,
 // `v[i]`, `_e`) directly — that expression IS the clone, since no transform is needed.
 func (PrepareForJsonCloneEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
-	if rt != nil && ctx.IsStatic() {
-		return emitStaticPrepare(rt, ctx)
-	}
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
 	}
@@ -297,7 +294,7 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 		return RTCode{Code: "return {}", Type: CodeRB}
 	}
 
-	return buildSafeObjectClone(props, ctx, "")
+	return buildSafeObjectClone(props, ctx)
 }
 
 // buildSafeIndexSignatureObject copies a key matching no pattern untouched, since validation refuses it.
@@ -385,7 +382,7 @@ func writePropAssignments(builder *strings.Builder, props []safePropEmit) {
 // The CodeRB block is NOT hoisted here, the caller decides: a caller in statement position splices
 // it, one in expression position (a union member wrapped in `[-1, …]`) hoists it into a context fn.
 // Assumes len(props) > 0; the parent emit gates the empty case.
-func buildSafeObjectClone(props []safePropEmit, ctx *EmitContext, resultAnn string) RTCode {
+func buildSafeObjectClone(props []safePropEmit, ctx *EmitContext) RTCode {
 	hasOptional := false
 	for _, p := range props {
 		if p.optional {
@@ -408,7 +405,7 @@ func buildSafeObjectClone(props []safePropEmit, ctx *EmitContext, resultAnn stri
 		return RTCode{Code: b.String(), Type: CodeE}
 	}
 	var b strings.Builder
-	b.WriteString("const _r" + resultAnn + "={")
+	b.WriteString("const _r={")
 	first := true
 	for _, p := range props {
 		if p.optional {
@@ -742,7 +739,7 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 		} else if layout.hasIndexSignatureMember(ctx) {
 			objLit = emitMergedObjectOpenClone(layout, v, props, ctx)
 		} else {
-			clone := buildSafeObjectClone(props, ctx, "")
+			clone := buildSafeObjectClone(props, ctx)
 			objLit = clone.Code
 			if clone.Type == CodeRB {
 				// A union clause is an expression slot, so a mixed-optionality accumulator

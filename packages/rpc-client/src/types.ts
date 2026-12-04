@@ -12,7 +12,6 @@ import type {InjectApiMetadata} from '@mionjs/run-types';
 import type {TypedEvent} from './lib/typedEvent.ts';
 import type {MIDDLEWARE_HOOKS} from './constants.ts';
 import type {StorageEngine} from './lib/storage.ts';
-import type {AnyRpcError, ThrownErrors} from '@mionjs/core';
 
 /** Result type for call(): [routeResult, routeError (declared | ValidationError), response] **/
 export type Result<RouteSuccess, RouteError, RA = RemoteApi> = [
@@ -73,13 +72,13 @@ export type HeadersParamsType<PM extends PublicHeadersMiddleware> = Parameters<E
 export type RouteReturnType<PM extends PublicMethod> = HandlerSuccessResponse<ExtractHandler<PM>>;
 
 export type HandlerResponse<PH extends PublicHandler> = Awaited<ReturnType<PH>>;
-export type HandlerSuccessResponse<PH extends PublicHandler> = Exclude<HandlerResponse<PH>, AnyRpcError>;
-export type HandlerFailResponse<PH extends PublicHandler> = Extract<HandlerResponse<PH>, AnyRpcError>;
+export type HandlerSuccessResponse<PH extends PublicHandler> = Exclude<HandlerResponse<PH>, RpcError<string>>;
+export type HandlerFailResponse<PH extends PublicHandler> = Extract<HandlerResponse<PH>, RpcError<string>>;
 export type SuccessResponse<MR extends SubRequest<any>> = Required<MR>['resolvedValue'];
 export type SuccessResponses<List extends SubRequest<any>[]> = {[P in keyof List]: SuccessResponse<List[P]>};
 export type FailResponse<MR extends SubRequest<any>> = Required<MR>['error'];
 export type FailResponses<List extends SubRequest<any>[]> = {[P in keyof List]: FailResponse<List[P]>};
-export type RequestErrors = Map<string, AnyRpcError>;
+export type RequestErrors = Map<string, RpcError<string>>;
 
 /** The errors of `E` whose `type` can be `T`, including one error declared with several types */
 export type ErrorOfType<E extends RpcError<string, any>, T extends E['type']> = E extends any
@@ -259,7 +258,7 @@ export type ClientMiddlewares<RA, Prefix extends string = ''> = Prettify<{
 export type ClientResponse<RA> = (string extends keyof RA
   ? // the API erased (`RemoteApi`): every concrete response is assignable to it
     {[key: string]: unknown}
-  : ClientMiddlewareResponses<RA>) & {'@thrownErrors'?: ThrownErrors};
+  : ClientMiddlewareResponses<RA>) & {'@thrownErrors'?: RpcError<string>[]};
 
 /** Built like `ClientMiddlewares`, every key optional: only what the response carried is there */
 type ClientMiddlewareResponses<RA> = {

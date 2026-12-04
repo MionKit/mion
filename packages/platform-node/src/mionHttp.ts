@@ -28,8 +28,8 @@ import type {IncomingMessage, Server as HttpServer, ServerResponse} from 'http';
 import type {Server as HttpsServer} from 'https';
 import type {MionHeaders, MionResponse} from '@mionjs/router';
 import {getENV, SerializerModes} from '@mionjs/core';
-import type {AnyRpcError, SerializerCode} from '@mionjs/core';
-import {FatalError} from '@mionjs/core';
+import type {SerializerCode} from '@mionjs/core';
+import {RpcError, FatalError} from '@mionjs/core';
 import {headersFromIncomingMessage, headersFromServerResponse} from './headers.ts';
 import {decodeBody} from './bodyDecode.ts';
 
@@ -250,7 +250,7 @@ export function httpRequestHandler(httpReq: IncomingMessage, httpResponse: Serve
 }
 
 // only called when there is an http error or weird unhandled route errors
-function fatalFail(httpResponse: ServerResponse, respHeaders: MionHeaders, error: AnyRpcError) {
+function fatalFail(httpResponse: ServerResponse, respHeaders: MionHeaders, error: RpcError<string>) {
   if (httpResponse.writableEnded) return;
   const routeResponse = getRouterFatalErrorResponse(error, respHeaders);
   reply(httpResponse, routeResponse);

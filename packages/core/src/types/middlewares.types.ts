@@ -42,4 +42,4 @@ export type FetchMetadataHandler = (
   ctx: any,
   methodsIds?: string[],
   mode?: FetchMetadataMode
-) => SerializableMethodsData | RpcError<'rpc-metadata-not-found', Record<string, string>> | FetchMetadataOnly | void;
+) => SerializableMethodsData | RpcError<'rpc-metadata-not-found'> | FetchMetadataOnly | void;

@@ -7,6 +7,7 @@ package convert
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
@@ -79,7 +80,7 @@ func (ctx *printContext) typeExpr(node *reflection.RunType) (string, *Diagnostic
 	if refText, refDiag, isRef := ctx.declRef(node, TargetType); isRef {
 		return refText, refDiag
 	}
-	if ctx.flags&flagsReferenceChildren != 0 && len(ctx.walking) > 0 && TypeModuleWorthy(node) {
+	if ctx.flags&flagsReferenceChildren != 0 && len(ctx.walking) > 0 && typeModuleWorthy(node) {
 		return DeclRef(TypeModuleKey(node.ID)), nil
 	}
 	if ctx.flags&flagsDeclareNamedTypes != 0 {
@@ -278,7 +279,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 			if valueDiag != nil {
 				return "", valueDiag
 			}
-			return ctx.collectionSpelling(node, fmt.Sprintf("%sMap<%s, %s>", readonlyName(node.Readonly), keyText, valueText), "FormattedMap")
+			return ctx.collectionSpelling(node, fmt.Sprintf("Map<%s, %s>", keyText, valueText), "FormattedMap")
 		case reflection.SubKindSet:
 			arguments := ctx.nativeArguments(node)
 			if len(arguments) != 1 {
@@ -288,7 +289,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 			if itemDiag != nil {
 				return "", itemDiag
 			}
-			return ctx.collectionSpelling(node, fmt.Sprintf("%sSet<%s>", readonlyName(node.Readonly), itemText), "FormattedSet")
+			return ctx.collectionSpelling(node, fmt.Sprintf("Set<%s>", itemText), "FormattedSet")
 		}
 		if info, ok := reflection.TemporalInfoBySubKind(node.SubKind); ok {
 			// The registry's Builtin is the qualified global spelling, in scope whenever the lib is
@@ -541,6 +542,43 @@ func (ctx *printContext) templateLiteralText(node *reflection.RunType) (string, 
 	return out.String(), true
 }
 
+// templateSpanText spells one placeholder span (an atomic kind or a literal).
+func templateSpanText(span map[string]any) (string, bool) {
+	kind, ok := spanKind(span["kind"])
+	if !ok {
+		return "", false
+	}
+	switch kind {
+	case reflection.KindString:
+		return "string", true
+	case reflection.KindNumber:
+		return "number", true
+	case reflection.KindBigInt:
+		return "bigint", true
+	case reflection.KindAny:
+		return "any", true
+	case reflection.KindUnknown:
+		return "unknown", true
+	case reflection.KindLiteral:
+		switch literal := span["literal"].(type) {
+		case string:
+			return quoteSingle(literal), true
+		case float64:
+			return formatNumberLiteral(literal)
+		case bool:
+			return strconv.FormatBool(literal), true
+		}
+	}
+	return "", false
+}
+
+// escapeTemplateText escapes a literal segment for a backtick template. A raw CR must be escaped:
+// the TS scanner normalizes CR / CRLF to LF in cooked template text, silently changing the literal.
+func escapeTemplateText(text string) string {
+	replacer := strings.NewReplacer("\\", "\\\\", "`", "\\`", "${", "\\${", "\r", "\\r")
+	return replacer.Replace(text)
+}
+
 // objectLiteralText renders an object shape as a TypeScript object literal: its named members, then
 // one `[key: K]: V` clause per index signature. The type target prints it directly, and the builders
 // escape embeds it when its own form has no word for the shape.
@@ -579,7 +617,7 @@ func (ctx *printContext) objectMemberText(member *objectMember) (string, *Diagno
 		optionalMark = "?"
 	}
 	if member.typeless {
-		return prefix + ctx.memberReadonly(member.readonly) + member.key, nil
+		return prefix + readonlyPrefix(member.readonly) + member.key, nil
 	}
 	if member.signatureNode != nil {
 		// Keep signature syntax: a property-typed arrow is a different member kind, and id.
@@ -596,7 +634,7 @@ func (ctx *printContext) objectMemberText(member *objectMember) (string, *Diagno
 			return fmt.Sprintf("(%s): %s", paramsText, returnText), nil
 		case member.readonly || member.field:
 			// Method syntax cannot spell `readonly` and a function field is a property; the arrow form reflects back identically.
-			return fmt.Sprintf("%s%s%s%s: (%s) => %s", prefix, ctx.memberReadonly(member.readonly), member.key, optionalMark, paramsText, returnText), nil
+			return fmt.Sprintf("%s%s%s%s: (%s) => %s", prefix, readonlyPrefix(member.readonly), member.key, optionalMark, paramsText, returnText), nil
 		}
 		return fmt.Sprintf("%s%s%s(%s): %s", prefix, member.key, optionalMark, paramsText, returnText), nil
 	}
@@ -616,10 +654,7 @@ func (ctx *printContext) objectMemberText(member *objectMember) (string, *Diagno
 		}
 		return text, nil
 	}
-	if member.optional && ctx.flags&flagsOptionalUndefined != 0 && innerText != "undefined" && !strings.HasSuffix(innerText, " | undefined") {
-		innerText += " | undefined"
-	}
-	return fmt.Sprintf("%s%s%s%s: %s", prefix, ctx.memberReadonly(member.readonly), member.key, optionalMark, innerText), nil
+	return fmt.Sprintf("%s%s%s%s: %s", prefix, readonlyPrefix(member.readonly), member.key, optionalMark, innerText), nil
 }
 
 // nonEnumerableTag keeps a guarded member's id (own line, or the parser drops it); only declaration printing reaches it.
@@ -647,7 +682,7 @@ func (ctx *printContext) indexSignatureText(index indexSignature) (string, *Diag
 	if valueDiag != nil {
 		return "", valueDiag
 	}
-	return fmt.Sprintf("%s[key: %s]: %s", ctx.memberReadonly(index.readonly), keyText, valueText), nil
+	return fmt.Sprintf("%s[key: %s]: %s", readonlyPrefix(index.readonly), keyText, valueText), nil
 }
 
 // plainStringIndex reports the shape value-first `record(...)` says directly; `Record<>` cannot say `readonly`.
@@ -671,19 +706,6 @@ func (ctx *printContext) collectionSpelling(node *reflection.RunType, baseText, 
 	}
 	ctx.needs.useTF = true
 	return fmt.Sprintf("%s.%s<%s, {%s}>", ctx.names.TF, wrapper, baseText, strings.Join(parts, ", ")), nil
-}
-
-// readonlyName prefixes a readonly Map or Set: `ReadonlyMap`, `ReadonlySet`.
-func readonlyName(readonly bool) string {
-	if readonly {
-		return "Readonly"
-	}
-	return ""
-}
-
-// memberReadonly is the `readonly` of a member or index signature, unless the printer drops it.
-func (ctx *printContext) memberReadonly(readonly bool) string {
-	return readonlyPrefix(readonly && ctx.flags&flagsMutableMembers == 0)
 }
 
 func readonlyPrefix(readonly bool) string {

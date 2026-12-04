@@ -547,9 +547,6 @@ func served(entry purefunctions.Entry) purefunctions.Entry {
 		BindingName:        entry.BindingName,
 		ParamNames:         emptyToNil(entry.ParamNames),
 		Code:               entry.Code,
-		StaticCode:         entry.StaticCode,
-		StaticType:         entry.StaticType,
-		StaticUntyped:      entry.StaticUntyped,
 		PureFnDependencies: emptyToNil(entry.PureFnDependencies),
 	}
 }

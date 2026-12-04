@@ -4,9 +4,6 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
@@ -37,7 +34,7 @@ func TestDiagExamples_TriggerTheirCode(t *testing.T) {
 	for _, code := range codes {
 		definition := diagnostics.Definitions[code]
 		t.Run(code, func(t *testing.T) {
-			r := setupExample(t, map[string]string{"example.ts": definition.Example}, definition.ExampleEmitMode)
+			r := setupInline(t, map[string]string{"example.ts": definition.Example})
 			resp := r.Dispatch(protocol.Request{
 				Op:                  protocol.OpScanFiles,
 				Files:               []string{"example.ts"},
@@ -68,18 +65,6 @@ func TestDiagExamples_TriggerTheirCode(t *testing.T) {
 			}
 		})
 	}
-}
-
-// setupExample builds an example's session in the emit mode its row names, the default when empty.
-func setupExample(t *testing.T, sources map[string]string, emitMode string) *resolver.Session {
-	t.Helper()
-	return setupInlineWith(t, sources, func(programOpts *program.Options, resolverOpts *resolver.Options) {
-		programOpts.SingleThreaded = true
-		resolverOpts.SingleThreaded = true
-		if emitMode != "" {
-			resolverOpts.EmitMode = constants.EmitMode(emitMode)
-		}
-	})
 }
 
 func sortedKeys(set map[string]bool) []string {
@@ -113,7 +98,7 @@ func TestDiagExamples_TriggerAtDepth(t *testing.T) {
 	for _, code := range codes {
 		definition := diagnostics.Definitions[code]
 		t.Run(code, func(t *testing.T) {
-			r := setupExample(t, map[string]string{"nested.ts": definition.NestedExample}, definition.ExampleEmitMode)
+			r := setupInline(t, map[string]string{"nested.ts": definition.NestedExample})
 			resp := r.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"nested.ts"}, IncludeEntryModules: true, CheckRouterRules: true})
 			if resp.Error != "" {
 				t.Fatalf("scanFiles: %s\n--- nested example ---\n%s", resp.Error, definition.NestedExample)

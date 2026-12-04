@@ -732,10 +732,6 @@ func rtTypeNameForKind(kind reflection.ReflectionKind) string {
 // An empty tuple accepts only the empty array; a rest-bearing tuple skips the upper-length bound, and the rest member's own
 // emit loops the elements with the loop counter as the path.
 func emitTupleValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	params := isStaticParamsRoot(ctx, v)
-	if params && len(rt.Children) == 0 {
-		return RTCode{Code: "if (!(" + staticParamsShape(rt, ctx, v) + ")) " + callRTErr(ctx, "tuple", ""), Type: CodeS}
-	}
 	if len(rt.Children) == 0 {
 		// Empty tuple — only the empty array passes.
 		return RTCode{
@@ -755,21 +751,18 @@ func emitTupleValidationErrors(rt *reflection.RunType, ctx *EmitContext, v strin
 	}
 	body := strings.Join(bodyParts, ";")
 
-	shapeMiss := "!Array.isArray(" + v + ")"
-	switch {
-	case params:
-		shapeMiss = "!(" + staticParamsShape(rt, ctx, v) + ")"
-	case !tupleHasRest(rt, ctx):
-		shapeMiss += " || " + v + ".length > " + strconv.Itoa(len(rt.Children))
+	lengthCheck := ""
+	if !tupleHasRest(rt, ctx) {
+		lengthCheck = " || " + v + ".length > " + strconv.Itoa(len(rt.Children))
 	}
 	if body == "" {
 		return RTCode{
-			Code: "if (" + shapeMiss + ") " + callRTErr(ctx, "tuple", ""),
+			Code: "if (!Array.isArray(" + v + ")" + lengthCheck + ") " + callRTErr(ctx, "tuple", ""),
 			Type: CodeS,
 		}
 	}
 	return RTCode{
-		Code: "if (" + shapeMiss + ") {" + callRTErr(ctx, "tuple", "") + "} else {" + body + "}",
+		Code: "if (!Array.isArray(" + v + ")" + lengthCheck + ") {" + callRTErr(ctx, "tuple", "") + "} else {" + body + "}",
 		Type: CodeS,
 	}
 }
@@ -877,7 +870,7 @@ func emitUnionValidationErrors(rt *reflection.RunType, ctx *EmitContext, v strin
 	validateHash := ctx.CrossFamilyVariantHash(checkOp) + "_" + rt.ID
 	ctx.registerRTLookup(validateHash)
 	return RTCode{
-		Code: "if (!" + ctx.crossFamilyCall(validateHash, v, false) + ") " + callRTErr(ctx, "union", ""),
+		Code: "if (!" + validateHash + ".fn(" + v + ")) " + callRTErr(ctx, "union", ""),
 		Type: CodeS,
 	}
 }
@@ -943,9 +936,8 @@ func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v
 	}
 	if isRestTupleMember(rt) {
 		iVar := ctx.NextLocalVar("i")
-		head, item, path := restLoop(rt, ctx, v, iVar)
-		ctx.SetChildAccessor(item)
-		ctx.SetChildPathLiteral(path)
+		ctx.SetChildAccessor(v + "[" + iVar + "]")
+		ctx.SetChildPathLiteral(iVar)
 		childRT := ctx.CompileChild(rt.Child, CodeS)
 		ctx.SetChildAccessor("")
 		ctx.SetChildPathLiteral("")
@@ -956,7 +948,7 @@ func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v
 			return RTCode{Code: "", Type: CodeS}
 		}
 		return RTCode{
-			Code: head + " {" + childRT.Code + "}",
+			Code: "for (let " + iVar + " = " + positionStr(rt) + "; " + iVar + " < " + v + ".length; " + iVar + "++) {" + childRT.Code + "}",
 			Type: CodeS,
 		}
 	}

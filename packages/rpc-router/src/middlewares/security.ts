@@ -20,44 +20,7 @@ const POST_ONLY: readonly string[] = ['POST'];
 
 /** Place it first: a preflight carries none of the app's headers.
  *  `alwaysRun`, so an error answer still carries the CORS headers. */
-export function mionSecurity(options?: MionSecurityOptions & {origins?: OriginsList}): ReturnType<typeof listSecurity>;
-export function mionSecurity(options: MionSecurityOptions & {origins: OriginsLookup}): ReturnType<typeof lookupSecurity>;
-export function mionSecurity(options: MionSecurityOptions): ReturnType<typeof listSecurity | typeof lookupSecurity>;
 export function mionSecurity(options: MionSecurityOptions = {}) {
-  const {origins} = options;
-  const parts = securityParts(options);
-  return typeof origins === 'function' ? lookupSecurity(origins, parts) : listSecurity(origins, parts);
-}
-
-type OriginsList = Exclude<MionSecurityOptions['origins'], OriginsLookup>;
-type OriginsLookup = Extract<MionSecurityOptions['origins'], (...args: never[]) => unknown>;
-type SecurityParts = ReturnType<typeof securityParts>;
-
-/** Only a lookup may be async: a list never pays for a promise. */
-function lookupSecurity(origins: OriginsLookup, {prepare, respond}: SecurityParts) {
-  return middleware(
-    async (ctx: CallContext): Promise<ReturnType<SecurityParts['respond']>> => {
-      const {origin, sameOrigin, ask} = prepare(ctx);
-      const trusted = ask ? await origins(ctx, ask) : false;
-      return respond(ctx, origin, trusted, sameOrigin);
-    },
-    {alwaysRun: true}
-  );
-}
-
-function listSecurity(origins: OriginsList, {prepare, respond}: SecurityParts) {
-  const allowed = new Set(origins === '*' || origins === undefined ? [] : origins);
-  return middleware(
-    (ctx: CallContext): ReturnType<SecurityParts['respond']> => {
-      const {origin, sameOrigin, ask} = prepare(ctx);
-      const trusted = !!ask && (origins === '*' || allowed.has(ask));
-      return respond(ctx, origin, trusted, sameOrigin);
-    },
-    {alwaysRun: true}
-  );
-}
-
-function securityParts(options: MionSecurityOptions) {
   const {origins} = options;
   const cors = options.cors || undefined;
   // `!== false`, so a missing config value never turns a check off
@@ -156,7 +119,26 @@ function securityParts(options: MionSecurityOptions) {
       });
   }
 
-  return {prepare, respond};
+  // only a lookup may be async: a list never pays for a promise
+  if (typeof origins === 'function') {
+    return middleware(
+      async (ctx: CallContext): Promise<ReturnType<typeof respond>> => {
+        const {origin, sameOrigin, ask} = prepare(ctx);
+        const trusted = ask ? await origins(ctx, ask) : false;
+        return respond(ctx, origin, trusted, sameOrigin);
+      },
+      {alwaysRun: true}
+    );
+  }
+  const allowed = new Set(origins === '*' || origins === undefined ? [] : origins);
+  return middleware(
+    (ctx: CallContext): ReturnType<typeof respond> => {
+      const {origin, sameOrigin, ask} = prepare(ctx);
+      const trusted = !!ask && (origins === '*' || allowed.has(ask));
+      return respond(ctx, origin, trusted, sameOrigin);
+    },
+    {alwaysRun: true}
+  );
 }
 
 /** Mirrors Go 1.25 CrossOriginProtection; a caller sending neither header is no browser: no cookie to abuse */

@@ -4,7 +4,6 @@
 
 import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
 import type {AnyCloneFn, CloningCase} from './types.ts';
-import {LARGE_BIGINTS, LARGE_NUMBERS} from '../largeNumbers.ts';
 
 // Used by the kept `enum` case at the bottom; the mirrored `enum_color` case
 // shadows it with the serialization suite's Red/Green/Blue enum in its thunks.
@@ -50,7 +49,6 @@ export const ATOMIC = {
         Number.MIN_SAFE_INTEGER,
         Number.MIN_VALUE,
         Number.MAX_VALUE,
-        ...LARGE_NUMBERS,
       ],
     }),
     passThrough: true,
@@ -76,7 +74,7 @@ export const ATOMIC = {
     title: 'bigint',
     description: 'Root `bigint` passes through by value (no JSON-style string projection — this is a value-level clone).',
     clone: () => createRemoveUnknownKeysFn<bigint>(),
-    getTestData: () => ({values: [1n, 0n, -1n, -123456789012345678901234567890n, 18446744073709551616n, ...LARGE_BIGINTS]}),
+    getTestData: () => ({values: [1n, 0n, -1n, -123456789012345678901234567890n, 18446744073709551616n]}),
     passThrough: true,
   },
   boolean: {

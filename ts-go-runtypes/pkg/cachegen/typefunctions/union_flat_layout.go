@@ -214,9 +214,6 @@ func (layout FlatLayout) hasClassAtomic() bool {
 // Every non-class atomic member uses it, and a class atomic member uses it after its instance-identity arm.
 func atomicStructuralGuard(resolved *reflection.RunType, ctx *EmitContext, v string) string {
 	validateExpr := unionMemberValidateCheck(resolved, ctx, v)
-	if test := staticArmDataTest(resolved, v, ctx); test != "" {
-		return test + " && " + validateExpr
-	}
 	if isObjectLikeKind(resolved.Kind) {
 		return objectGuard(v, validateExpr)
 	}

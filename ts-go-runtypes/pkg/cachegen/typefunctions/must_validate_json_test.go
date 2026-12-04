@@ -32,8 +32,6 @@ var transformCalls = []*regexp.Regexp{
 	regexp.MustCompile(`Temporal\.\w+\.from\((\w+)\)`),
 	regexp.MustCompile(`new Map\((\w+)\)`),
 	regexp.MustCompile(`new Set\((\w+)\)`),
-	// emitMode static fills an empty Map or Set from the wire array
-	regexp.MustCompile(`new (?:Map|Set)\(\); for \(let \w+ = 0; \w+ < (\w+)\.length`),
 	regexp.MustCompile(`Symbol\((\w+)\.substring\(`),
 	// the union envelope unwrap assigns a variable from its own second slot
 	regexp.MustCompile(`(\S+) = (\S+)\[1\];`),
@@ -182,7 +180,7 @@ func TestMustValidateJson_ATransformOnlyAppearsUnderAFlaggedKind(t *testing.T) {
 
 func TestMustValidateJson_UnionEnvelopeIsLeftForValidateWhenNotAnArray(t *testing.T) {
 	body := renderModule(t, unionDump(mkDate(), mkStr()), "restoreFromJsonMutate")
-	if !strings.Contains(body, "if (Array.isArray(v) && v.length === 2) {dec0 = ") {
+	if !strings.Contains(body, "if (Array.isArray(v) && v.length === 2) {const ") {
 		t.Errorf("the union envelope unwrap must be guarded on the wire shape; got:\n%s", body)
 	}
 }
@@ -196,48 +194,6 @@ func TestMustValidateJson_SymbolLiteralHasNoWireForm(t *testing.T) {
 		body := renderModule(t, symbolLiteralDump(), fam)
 		if strings.Contains(body, "Symbol:") || strings.Contains(body, "Symbol(") {
 			t.Errorf("[%s] a symbol literal must emit no rebuild; got:\n%s", fam, body)
-		}
-	}
-}
-
-// staticIterableDumps are the Map and Set dumps in the shape the resolver writes: items behind parameter wrappers.
-func staticIterableDumps() map[string]protocol.Dump {
-	first, second := 0, 1
-	str := mkStr()
-	mapKey := &reflection.RunType{ID: "mk", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapKey, Name: "key", Position: &first, Child: makeRef("str")}
-	mapValue := &reflection.RunType{ID: "mv", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapValue, Name: "value", Position: &second, Child: makeRef("str")}
-	mapNode := &reflection.RunType{ID: "map", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, TypeName: "Map", Arguments: []*reflection.RunType{makeRef("mk"), makeRef("mv")}}
-	setItem := &reflection.RunType{ID: "si", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Name: "item", Position: &first, Child: makeRef("str")}
-	setNode := &reflection.RunType{ID: "col", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, TypeName: "Set", Arguments: []*reflection.RunType{makeRef("si")}}
-	return map[string]protocol.Dump{
-		"map": {RunTypes: []*reflection.RunType{str, mapKey, mapValue, mapNode}},
-		"col": {RunTypes: []*reflection.RunType{str, setItem, setNode}},
-	}
-}
-
-// TestMustValidateJson_StaticGuardsStay: the static decoder keeps a wire-shape guard before every constructor call of
-// every flagged kind, and renders each kind it flags.
-func TestMustValidateJson_StaticGuardsStay(t *testing.T) {
-	dumps := flaggedDumps()
-	for id, dump := range staticIterableDumps() {
-		dumps[id] = dump
-	}
-	// A static build names every node by its own type module, as the resolver's RenderOpts does.
-	opts := RenderOpts{
-		EmitMode:         "static",
-		TypeModuleWorthy: func(*reflection.RunType) bool { return true },
-		TypeText:         func(node *reflection.RunType) string { return "T_" + node.ID },
-	}
-	for id, dump := range dumps {
-		body := joinEntries(t, FamilyByKey("restoreFromJsonClone").Collect(dump, opts, nil))
-		if strings.Contains(body, "throw new Error('[") {
-			t.Errorf("[%s] the static decoder must render, got:\n%s", id, body)
-		}
-		if countCalls(body) == 0 {
-			t.Errorf("[%s] the static decoder must rebuild the value:\n%s", id, body)
-		}
-		if bad := unguardedCalls(body); len(bad) > 0 {
-			t.Errorf("[%s] a transform runs on an unchecked wire value: %v\n%s", id, bad, body)
 		}
 	}
 }

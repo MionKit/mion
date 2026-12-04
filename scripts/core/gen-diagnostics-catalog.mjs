@@ -95,12 +95,6 @@ const SUBSYSTEMS = [
     prefixes: ['rpc-client-'],
   },
   {
-    key: 'static',
-    label: 'Static builds',
-    description: 'Only raised when emitMode is static: a type is missing or loose, or a router chain cannot be read, for a native build.',
-    prefixes: ['static-'],
-  },
-  {
     key: 'internal',
     label: 'Internal errors',
     description: 'A bug in the build itself. Please file an issue.',
@@ -184,7 +178,7 @@ export interface DiagnosticEntry {
    *  downgrade an \`error\`. */
   readonly level: 'error' | 'runtimeError' | 'warning' | 'info';
   /** Which part of the compiler raises the code; an extension's own family arrives as any other string. */
-  readonly family: 'purefn' | 'marker' | 'runtype' | 'mionroute' | 'drizzle' | 'static' | (string & {});
+  readonly family: 'purefn' | 'marker' | 'runtype' | 'mionroute' | 'drizzle' | (string & {});
   /** Marks unfinished content: a warning by level, and the bit a completeness gate promotes. */
   readonly completeness?: boolean;
 }

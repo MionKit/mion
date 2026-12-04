@@ -253,20 +253,6 @@ type Site struct {
 	// canonical decimal text, "" when the site carries none; it seeds the pattern mockSample pools for the types
 	// this site demands. Resolver-internal and never serialized: the JS host has no use for it.
 	MockSeed string `json:"-"`
-	// Call is the site's call as a static build rewrites it, nil outside emitMode static. Resolver-internal.
-	Call *SiteCall `json:"-"`
-}
-
-// SiteCall is the call around a marker site: its span, the callee and the slot the site fills.
-type SiteCall struct {
-	Start, End   int
-	Callee       string
-	CalleeModule string
-	// Local is the identifier the call is written with, "" for a property access or another expression.
-	Local string
-	Slot  string
-	// Mock marks a createMockDataFn-shaped signature (a CompTimeHints options slot).
-	Mock bool
 }
 
 // SiteDemand is one cache entry a createX site requires: FamilyTag/VariantSuffix/Options drive the emitter's

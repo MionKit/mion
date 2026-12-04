@@ -23,7 +23,6 @@ import type {MetadataKind, MetadataRecord, MetadataRecordKey, MetadataStore, Sto
 import {findOrphans, type CacheGraph} from './metadataEviction.ts';
 import {requestPersistenceWhenSilent} from './persistentStorage.ts';
 import {isBundledMethod, setFetchedMethods} from './methods.ts';
-import type {AnyRpcError} from '@mionjs/core';
 
 /** What the cache knows about one stored record, without holding its text. Enough to pick the
  *  oldest rows when room is needed, and to skip re-writing an entry that is already down. */
@@ -55,7 +54,7 @@ let writeQueue: {data: SerializableMethodsData; options: ClientOptions}[] = [];
 let flushHandle: ReturnType<typeof setTimeout> | number | undefined;
 let flushChain: Promise<void> = Promise.resolve();
 let persistenceAsked = false;
-let pendingCacheError: AnyRpcError | undefined;
+let pendingCacheError: RpcError<string> | undefined;
 
 function getState(options: ClientOptions): CacheState {
   const baseURL = options.baseURL;
@@ -264,7 +263,7 @@ function reportCacheError(error: unknown): void {
 }
 
 /** Takes the last unrecoverable cache error, if any, so a call can report it once. */
-export function takeMetadataCacheError(): AnyRpcError | undefined {
+export function takeMetadataCacheError(): RpcError<string> | undefined {
   const error = pendingCacheError;
   pendingCacheError = undefined;
   return error;

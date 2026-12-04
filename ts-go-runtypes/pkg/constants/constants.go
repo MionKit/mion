@@ -347,16 +347,8 @@ const (
 	EntryBindingPrefix = "__rt_"
 	// TypeRefPrefix names a type module's export, `T_<typeId>` (emitMode ts).
 	TypeRefPrefix = "T_"
-	// TypeParamsRefPrefix names a route's params as an object keyed by position, `TP_<typeId>` (emitMode static).
-	TypeParamsRefPrefix = "TP_"
 	// TypeModuleDir is the subdirectory of the type modules, one per type id (emitMode ts).
 	TypeModuleDir = "t"
-	// WireRefPrefix names a wire module's exact wire type, `W_<typeId>`: what the JSON encoders write (emitMode ts).
-	WireRefPrefix = "W_"
-	// WireParseRefPrefix names a wire module's `JSON.parse` target, `WP_<typeId>` (emitMode ts), typed but for an untyped member.
-	WireParseRefPrefix = "WP_"
-	// WireModuleDir is the subdirectory of the wire modules, one per type id on a JSON road (emitMode ts).
-	WireModuleDir = "w"
 	// PureFnModuleDir is the basename directory prefix for pure-fn entry modules (`pf/<ns>/<fn>`), keeping them
 	// distinct from the hash-keyed runtype / type-fn modules.
 	PureFnModuleDir = "pf"
@@ -385,8 +377,6 @@ const (
 	ApiModuleDir = "api"
 	// ApiManifestFile is the server's id manifest under ApiModuleDir, from the program's initRoutes calls.
 	ApiManifestFile = "manifest.json"
-	// ApiChainFile is the server's chains under ApiModuleDir, from initRoutes; api-check and api-types never read it.
-	ApiChainFile = "chain.json"
 	// ApiClientManifestFile is the client's id manifest under ApiModuleDir, from the routes it bundled. A program
 	// holding both writes both, so `mion api-check` can compare a client build against any server build.
 	ApiClientManifestFile = "client-manifest.json"
@@ -470,8 +460,6 @@ const (
 	// EmitTS ships what EmitBoth ships, written as `.ts` modules: the factory carries type annotations and a
 	// type module per type id, while the code string stays byte-identical to EmitBoth's.
 	EmitTS EmitMode = "ts"
-	// EmitStatic writes one `.ts` module per entry, one plain typed function each: a native compiler has no JS engine.
-	EmitStatic EmitMode = "static"
 )
 
 // EmitsCode reports whether the code-string slot is populated; the zero value ("") behaves as EmitCode, so a
@@ -487,17 +475,12 @@ func (mode EmitMode) EmitsFactory() bool {
 
 // EmitsTypes reports whether modules are written as typed `.ts` source.
 func (mode EmitMode) EmitsTypes() bool {
-	return mode == EmitTS || mode == EmitStatic
-}
-
-// EmitsStatic reports whether each fn entry ships as a plain typed function instead of a tuple.
-func (mode EmitMode) EmitsStatic() bool {
-	return mode == EmitStatic
+	return mode == EmitTS
 }
 
 // Valid reports whether mode is one of the known values, for the --emit-mode flag.
 func (mode EmitMode) Valid() bool {
-	return mode == EmitCode || mode == EmitFunctions || mode == EmitBoth || mode == EmitTS || mode == EmitStatic
+	return mode == EmitCode || mode == EmitFunctions || mode == EmitBoth || mode == EmitTS
 }
 
 // InlineMode selects the child-inlining policy DefaultIsRTInlined applies to compound nodes; exposed as the

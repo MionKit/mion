@@ -202,10 +202,6 @@ func TestFingerprint_OptionIsolation(t *testing.T) {
 	if ts := Fingerprint(FingerprintInputs{HashLength: 7, EmitMode: "ts"}); ts == a || ts == both {
 		t.Errorf("emitMode ts should differ from code and both: %q", ts)
 	}
-	ts := Fingerprint(FingerprintInputs{HashLength: 7, EmitMode: "ts"})
-	if static := Fingerprint(FingerprintInputs{HashLength: 7, EmitMode: "static"}); static == a || static == both || static == ts {
-		t.Errorf("emitMode static should differ from code, both and ts: %q", static)
-	}
 	if f := Fingerprint(FingerprintInputs{HashLength: 7, EmitMode: "code", InlineMode: "allInternal"}); f == a {
 		t.Errorf("inlineMode change should move fingerprint: both %q", a)
 	}

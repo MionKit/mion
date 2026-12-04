@@ -192,7 +192,7 @@ func TestValidateModule_AtomicEmitBodies(t *testing.T) {
 		// KindSymbol is unsupported at root. Renderer emits an alwaysThrow
 		// factory whose final slot is the validate-symbol-root message, rendered here at
 		// build time (not a body-bearing validator).
-		{"symbol", &reflection.RunType{ID: "sym", Kind: reflection.KindSymbol}, "init('" + valKey("sym") + "','symbol',,,,,," + quoteJS(buildAlwaysThrowMessage("validate-symbol-root", []string{"Symbol"}, nil)) + ")", false},
+		{"symbol", &reflection.RunType{ID: "sym", Kind: reflection.KindSymbol}, "init('" + valKey("sym") + "','symbol',,,,,," + quoteJS(buildAlwaysThrowMessage("validate-symbol-root", "Symbol", nil)) + ")", false},
 		{"null", &reflection.RunType{ID: "nul", Kind: reflection.KindNull}, "return v === null", false},
 		{"undefined", &reflection.RunType{ID: "und", Kind: reflection.KindUndefined}, "return typeof v === 'undefined'", false},
 		{"void", &reflection.RunType{ID: "voi", Kind: reflection.KindVoid}, "return v === undefined", false},
@@ -200,7 +200,7 @@ func TestValidateModule_AtomicEmitBodies(t *testing.T) {
 		{"any", &reflection.RunType{ID: "any", Kind: reflection.KindAny}, "", true},
 		{"unknown", &reflection.RunType{ID: "unk", Kind: reflection.KindUnknown}, "", true},
 		{"object", &reflection.RunType{ID: "obj", Kind: reflection.KindObject}, "return (typeof v === 'object' && v !== null)", false},
-		{"regexp", &reflection.RunType{ID: "reg", Kind: reflection.KindRegexp}, "init('" + valKey("reg") + "','regexp',,,,,," + quoteJS(buildAlwaysThrowMessage("validate-non-data-root", []string{"RegExp"}, nil)) + ")", false},
+		{"regexp", &reflection.RunType{ID: "reg", Kind: reflection.KindRegexp}, "init('" + valKey("reg") + "','regexp',,,,,," + quoteJS(buildAlwaysThrowMessage("validate-non-data-root", "RegExp", nil)) + ")", false},
 		{"date", &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, "return (v instanceof Date && !isNaN(v.getTime()))", false},
 	}
 	for _, row := range rows {
@@ -262,7 +262,7 @@ func TestValidateModule_LiteralEmitBodies(t *testing.T) {
 		},
 		{
 			"symbol", &reflection.RunType{ID: "lsy", Kind: reflection.KindLiteral, Literal: map[string]any{"symbol": "hello"}, Flags: []string{"symbol"}},
-			"init('" + valKey("lsy") + "','literal',,,,,," + quoteJS(buildAlwaysThrowMessage("validate-symbol-root", []string{"Symbol"}, nil)) + ")",
+			"init('" + valKey("lsy") + "','literal',,,,,," + quoteJS(buildAlwaysThrowMessage("validate-symbol-root", "Symbol", nil)) + ")",
 		},
 	}
 	for _, row := range rows {
@@ -537,7 +537,7 @@ func TestValidateModule_IndexSignatureEmitBody(t *testing.T) {
 func TestValidateModule_FunctionTopLevelEmitBody(t *testing.T) {
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{{ID: "fn1", Kind: reflection.KindFunction}}}
 	out := renderToString(t, dump)
-	if !strings.Contains(out, "init('"+valKey("fn1")+"','function',,,,,,"+quoteJS(buildAlwaysThrowMessage("validate-function-root", []string{"Function"}, nil))+")") {
+	if !strings.Contains(out, "init('"+valKey("fn1")+"','function',,,,,,"+quoteJS(buildAlwaysThrowMessage("validate-function-root", "Function", nil))+")") {
 		t.Errorf("expected an alwaysThrow validate-function-root factory in:\n%s", out)
 	}
 }
@@ -924,7 +924,7 @@ func TestValidateModule_CodeNSPropagation(t *testing.T) {
 		ns := &reflection.RunType{ID: "ns1", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable}
 		dump := protocol.Dump{RunTypes: []*reflection.RunType{ns, stringRT}}
 		out := renderToString(t, dump)
-		wantThrow := quoteJS(buildAlwaysThrowMessage("validate-non-data-root", []string{"NonSerializableClass"}, nil))
+		wantThrow := quoteJS(buildAlwaysThrowMessage("validate-non-data-root", "NonSerializableClass", nil))
 		if !strings.Contains(out, "init('"+valKey("ns1")+"','class',,,,,,"+wantThrow+")") {
 			t.Errorf("KindClass+SubKindNonSerializable must emit an alwaysThrow init with the validate-non-data-root message, got:\n%s", out)
 		}

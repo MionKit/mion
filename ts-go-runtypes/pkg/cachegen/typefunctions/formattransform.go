@@ -199,14 +199,13 @@ func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v string) R
 	}
 	if isRestTupleMember(rt) {
 		iVar := ctx.NextLocalVar("i")
-		head, item, _ := restLoop(rt, ctx, v, iVar)
-		ctx.SetChildAccessor(item)
+		ctx.SetChildAccessor(v + "[" + iVar + "]")
 		childRT := ctx.CompileChild(rt.Child, CodeS)
 		ctx.SetChildAccessor("")
 		if childRT.Code == "" {
 			return RTCode{Code: "", Type: CodeS}
 		}
-		body := head + " {" + childRT.Code + "}"
+		body := "for (let " + iVar + " = " + positionStr(rt) + "; " + iVar + " < " + v + ".length; " + iVar + "++) {" + childRT.Code + "}"
 		return RTCode{Code: body, Type: CodeS}
 	}
 	accessor := v + "[" + positionStr(rt) + "]"

@@ -30,9 +30,8 @@ type TypeFormatError = {
   errorType?: string;
   isCurrency?: boolean;
 };
-type RTValidationErrorPathSegment = StrNumber | {key: number; failed?: 'mapKey' | 'mapValue' | 'setKey'};
 interface RTValidationError {
-  path: RTValidationErrorPathSegment[];
+  path: (StrNumber | object)[];
   expected: string;
   format?: TypeFormatError;
 }
@@ -43,8 +42,8 @@ declare const Bun: unknown;
 
 export const getUnknownKeysFromArray = registerPureFnFactory(function () {
   // Stops one key past `max`, so a huge body stays cheap and the extra key tells the caller more were cut.
-  return function _getUnknownKeysFromArray(obj: object, keys: readonly (string | number)[], max: number): string[] {
-    const unknownKeys: string[] = [];
+  return function _getUnknownKeysFromArray(obj: Record<StrNumber, any>, keys: StrNumber[], max: number): StrNumber[] {
+    const unknownKeys: StrNumber[] = [];
     for (const prop in obj) {
       let found = false;
       for (let j = 0; j < keys.length; j++) {
@@ -54,7 +53,7 @@ export const getUnknownKeysFromArray = registerPureFnFactory(function () {
         }
       }
       if (!found) {
-        unknownKeys.push(prop);
+        unknownKeys.push(prop as string);
         if (unknownKeys.length > max) break;
       }
     }
@@ -71,10 +70,9 @@ export const countEnumKeys = registerPureFnFactory(function () {
   // The "is Object.prototype itself clean" half cannot vary per input, so it is hoisted up here.
   // The `!= null` half is for the same equivalence reason, not safety: for-in over null counts 0 where `Object.getPrototypeOf` throws.
   // Together both branches answer identically for EVERY input, and the per-call guard measured free on JSC.
-  // Typed `object` so a static build reads no named keys off it.
-  const objectProto: object = Object.prototype;
-  if (typeof Bun !== 'undefined' && Object.keys(objectProto).length === 0) {
-    return function _countEnumKeys(obj: object): number {
+  if (typeof Bun !== 'undefined' && Object.keys(Object.prototype).length === 0) {
+    const objectProto = Object.prototype;
+    return function _countEnumKeys(obj: Record<StrNumber, any>): number {
       const proto = obj != null ? Object.getPrototypeOf(obj) : undefined;
       if (proto === objectProto || proto === null) return Object.keys(obj).length;
       let count = 0;
@@ -83,7 +81,7 @@ export const countEnumKeys = registerPureFnFactory(function () {
       return count;
     };
   }
-  return function _countEnumKeys(obj: object): number {
+  return function _countEnumKeys(obj: Record<StrNumber, any>): number {
     let count = 0;
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     for (const _key in obj) count++;
@@ -92,7 +90,7 @@ export const countEnumKeys = registerPureFnFactory(function () {
 }, countEnumKeysId);
 
 export const hasUnknownKeysFromArray = registerPureFnFactory(function () {
-  return function _hasUnknownKeysFromArray(obj: object, keys: readonly (string | number)[]): boolean {
+  return function _hasUnknownKeysFromArray(obj: Record<StrNumber, any>, keys: StrNumber[]): boolean {
     for (const prop in obj) {
       let found = false;
       for (let j = 0; j < keys.length; j++) {
@@ -199,12 +197,7 @@ export const uniqueMapEntries = registerPureFnFactory(function (utl: RTUtils) {
 }, uniqueMapEntriesId);
 
 export const newRunTypeErr = registerPureFnFactory(function () {
-  return function _err(
-    pλth: readonly RTValidationErrorPathSegment[],
-    εrr: RTValidationError[],
-    expected: string,
-    accessPath?: RTValidationErrorPathSegment[]
-  ): void {
+  return function _err(pλth: readonly StrNumber[], εrr: RTValidationError[], expected: string, accessPath?: StrNumber[]): void {
     // accessPath is a fresh literal per call site evaluation, so it can be handed over when pλth adds nothing; pλth never can.
     const path = accessPath === undefined ? pλth.slice() : pλth.length === 0 ? accessPath : pλth.concat(accessPath);
     const runTypeErr: RTValidationError = {expected, path};

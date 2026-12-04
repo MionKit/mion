@@ -9,9 +9,9 @@ import {describe, it, expect, beforeAll} from 'vitest';
 import {createMionRouter} from '@mionjs/router';
 import {createVercelHandler, resetVercelHandlerOpts, setVercelHandlerOpts} from '../src/vercelHandler.ts';
 import type {CallContext, Route} from '@mionjs/router';
-import {MION_ROUTES, StatusCodes, type PublicRpcError, type ValidationErrorData} from '@mionjs/core';
+import {MION_ROUTES, StatusCodes, type PublicRpcError} from '@mionjs/core';
 
-type RpcBody = Record<string, unknown> & Record<typeof MION_ROUTES.thrownErrors, Record<string, PublicRpcError<string, unknown>>>;
+type RpcBody = Record<string, unknown> & Record<typeof MION_ROUTES.thrownErrors, Record<string, PublicRpcError<string>>>;
 
 describe('vercel handler', () => {
   type SimpleUser = {
@@ -83,7 +83,7 @@ describe('vercel handler', () => {
       const response = await handler.POST(req);
       const parsedResponse = (await response.json()) as RpcBody;
 
-      const expectedError: PublicRpcError<'validation-error', ValidationErrorData> = {
+      const expectedError: PublicRpcError<'validation-error'> = {
         'mion@isΣrrθr': true,
         publicMessage: `Invalid params in 'getDate', validation failed.`,
         type: 'validation-error',

@@ -54,7 +54,7 @@ test/fuzz/
 ├── value/                       # fix the type, fuzz the VALUE           (O1–O7, O18–O25)
 ├── roundtrip/                   # one type, every codec strategy must agree (RT-*)
 ├── type/                        # fuzz the TYPE itself                    (TR1–TR4 + O*)
-│                                # (type/ also hosts the JSON size bound lane, JS-MAX-*, and typed emit, TE1–TE3 + WT1–WT8)
+│                                # (type/ also hosts the JSON size bound lane, JS-MAX-*, and typed emit, TE1–TE3)
 ├── cloning/                     # exact-shape clone vs a reference interpreter (O15–O17)
 ├── elision/                     # unused-builder elision: the two spellings stay equivalent (E0–E3)
 ├── security/                    # attack the DECODERS: hostile JSON trees, format pumps (SJ-*, SF-*, GC-*)
@@ -295,7 +295,7 @@ measured against the encoder that drops them.
   MUST pass the bound (the negative control), so the comparison cannot go vacuous.
 - Test: `jsonSizeBound.integration` (the soak, `MION_FUZZ_JSONSIZE_SOAK_MS`).
 
-### `type/typedEmitFuzz`: emitMode `ts` and `static` against emitMode `both`
+### `type/typedEmitFuzz`: emitMode `ts` against emitMode `both`
 
 Compiles each generated type twice, once as emitMode `both` and once as typed `.ts` modules.
 
@@ -305,44 +305,8 @@ Compiles each generated type twice, once as emitMode `both` and once as typed `.
   generated valid values and their one-spot corruptions.
 - **TE3 strict types**: every typed module of a run type-checks with zero errors under the strictest consumer
   tsconfig, in one tsc program per run.
-
-The JSON wire modules (`w/<id>.ts`: `W_<id>` is what the clone and mutate encoders write, `WP_<id>` the typed
-`JSON.parse` target) answer to eight more rules. Two rounds of three draw a data type whose root is a mixed union
-(`GenOptions.mixedUnions`: Date, URL, bigint, `undefined`, arrays, tuples with optional or rest slots, Map, Set, a
-record, tagged objects, a class, a written `unknown`), starting from each hard case in turn (`MIXED_CASES`), with the
-no-parse-form mark on (`GenOptions.markNoParseForm`). The third draws the wild space with mixed unions.
-
-- **WT1 type only**: a `w/` module strips to nothing but its doc comment.
-- **WT2 real documents fit**: the clone and mutate documents of generated values, pasted as literals, type-check as
-  `W_<root>` and `WP_<root>` in the end of run tsc.
-- **WT3 exact fits parse**: `W_<root>` assigns to `WP_<root>`. Skipped for a type holding an optional tuple slot,
-  which TypeScript assigns to no union of fixed lengths or item array.
-- **WT4 round trip**: decoding a document and encoding the value again gives the same document.
-- **WT5 no id moves**: the `ts` build writes the same function modules as the `both` build, by name and count.
-- **WT6 same text twice**: printing the same type again writes the same wire modules.
-- **WT7 no untyped text**: no `any`, `unknown` in `W_` and `WP_` only where the source wrote `any`, `unknown` or an
-  object with no data member; a data type always gets a `W_`.
-- **WT8 refusals are the marked ones**: on marked rounds the root has a `WP_` exactly when the generator left it
-  unmarked (`overlap`).
-- Every wire count of the report (documents, envelopes, merged array arms, P4 and P5 tuples, each mark) must be
-  above zero.
-- Negative controls: `typedEmitFuzz.unit.test.ts` breaks each rule on purpose. The TE rules live in
+- Negative controls: `typedEmitFuzz.unit.test.ts` breaks each rule on purpose. The rules live in
   `devtools/test/helpers/typedEmit.ts`, shared with the `mion compile --emit-mode ts` test.
-
-A third build, emitMode `static` (plain typed functions, one per module), answers to nine more rules
-(`typedEmitStatic.ts`). A fourth round kind draws plain marked data with no class, so most static builds hold.
-
-- **SE1 static shape**: no `any`, `unknown`, `try`, registry read or cast but the allowed forms in a static module.
-- **SE2 same verdict**: the static validator answers like the `both` one on valid values and their corruptions.
-- **SE3 strict types**: the end of run tsc reads the static tree too.
-- **SE4 same errors**: the static error list equals the `both` one for every value.
-- **SE5 same document**: the static clone encoder writes the `both` clone document.
-- **SE6 round trip**: a decoded document re-encodes the same; a corrupted one decodes then validates as `both` says.
-- **SE7 no side effect**: the `both` and `ts` builds print the same with the static build beside them.
-- **SE8 same text twice**: a second static print is the same.
-- **SE9 refusals are the marked ones**: an unmarked type builds; a marked one reports its mark's `static-data-*`
-  code (`STATIC_REFUSAL_CODES`). A refused build writes no file.
-- Every static count must be above zero; `typedEmitFuzz.unit.test.ts` breaks each rule on purpose.
 - Test: `typedEmitFuzz.integration` (the soak, `MION_FUZZ_TYPEDEMIT_SOAK_MS`).
 
 ### `cloning/` — the compiled clone vs a reference interpreter
@@ -559,7 +523,7 @@ The `miondevx` front door builds the binary first, then runs the suite:
 ```bash
 pnpm miondevx core fuzz <lane…> [--quick|--soak]
 #   lane ∈   unit | value | types | nondata | roundtrip | jsonsize | typedemit | cloning | elision |
-#            secjson | secformat | secgen | sechttp | chainparity |
+#            secjson | secformat | secgen | sechttp |
 #            sidecar | patterngen | convert | convertcli | apiids | apitypes | drizzletypes | all
 #   --quick  the per-PR tier: ~2x the fixed batch (what ci.yml runs)
 #   --soak   the release tier: the long soak knobs (see the miondevx.mjs FUZZ table)
@@ -686,7 +650,7 @@ Grouped by mode.
 | JSON size bound           | **JS-MAX-STRINGIFY** · **JS-MAX-ENCODER** · **JS-MAX-COMPACT**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | cloning                   | **O15** clone-reference · **O16** clone-isolation · **O17** clone-consistency                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | security / generated code | **GC-PARSE** the body compiles as strict JS · **GC-TEXT** no raw control byte or line terminator · **GC-INJECT** a planted marker never escapes its literal · **GC-REBUILD** key-writing loops onto a fresh object carry the prototype-name guard, no Object.assign · **GC-REGEXP** every new RegExp( takes a build-time literal · **GC-ACCESS** no bare non-identifier property access · **GC-GUARD** a JSON decoder checks the wire shape before it converts a value · **GC-IDENTITY** `instanceof` only against a JavaScript built-in, a user class only by exact constructor against `cix_<id>.cls`, and never `constructor.name`               |
-| security / JSON           | **SJ-REJECT** ruled-out payloads never get through validate · **SJ-ACCEPT** allowed payloads decode and validate · **SJ-PROTO** sane prototypes, no inherited enumerable keys, on every decoded value and its exact-shape clone, and no encoder writes a prototype-named key onto the wire · **SJ-GLOBAL** Object/Array/Function prototypes untouched · **SJ-TOTAL** validate(decoded) is a boolean · **SJ-TIME** every call inside its budget                                                                                                                                                                                                      |
+| security / JSON           | **SJ-REJECT** ruled-out payloads never get through validate · **SJ-PROTO** sane prototypes, no inherited enumerable keys, on every decoded value and its exact-shape clone, and no encoder writes a prototype-named key onto the wire · **SJ-GLOBAL** Object/Array/Function prototypes untouched · **SJ-TOTAL** validate(decoded) is a boolean · **SJ-TIME** every call inside its budget                                                                                                                                                                                                                                                           |
 | security / formats        | **SF-TOTAL** returns a boolean, never throws · **SF-TIME** one validator call under 250 ms · **SF-PATTERN-TIME** the same per registered pattern regex                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | security / http (router)  | **SH-ALIVE** the router and the process still answer after every attack · **SH-ENVELOPE** a well-formed envelope, a token x-rpc-error header, nothing internal on a thrown error · **SH-NO5XX** malformed input never yields a 5xx · **SH-NOLEAK** no engine text or file path in a response · **SH-TIME** one request inside its budget · **SH-PROTO** Object.prototype untouched                                                                                                                                                                                                                                                                  |
 
