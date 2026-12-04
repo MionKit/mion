@@ -84,6 +84,9 @@ export function getSerializableMethod(executable: RemoteMethod): MethodWithOptio
       ? {...executable.options, maxBodySize: getPlatformMaxBodySize()}
       : executable.options) as MethodWithOptions['options'],
   };
+  if (executable.paramsRest) newRemoteMethod.paramsRest = true;
+  if (executable.paramsWireLength !== undefined) newRemoteMethod.paramsWireLength = executable.paramsWireLength;
+  if (executable.paramsAbsent) newRemoteMethod.paramsAbsent = executable.paramsAbsent;
   if (executable.syncId) newRemoteMethod.syncId = executable.syncId;
   if (executable.headersParam) newRemoteMethod.headersParam = executable.headersParam;
   // the client rebuilds a returned HeadersSubset from these names, so they must ride the wire

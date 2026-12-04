@@ -315,7 +315,8 @@ function insertMappingMethods(entry: BatchEntry, middleMethods: RemoteMethod[]):
       });
     }
 
-    insertions.push({index: fromIndex + 1, method: createMappingMethod(mapping)});
+    const restSlot = target.paramsRest && target.paramsWireLength !== undefined ? target.paramsWireLength - 1 : undefined;
+    insertions.push({index: fromIndex + 1, method: createMappingMethod(mapping, restSlot)});
     // Run the target only when every mapping into it produced a value: a failed source leaves it a thrown error.
     middleMethods[toIndex] = guardMappedTarget(middleMethods[toIndex]);
   }
@@ -344,7 +345,8 @@ function guardMappedTarget(target: RemoteMethod): RemoteMethod {
 
 type GuardedTarget = RemoteMethod & {mappedTargetOf?: RemoteMethod};
 
-function createMappingMethod(mapping: BatchMapping): RemoteMethod {
+/** restSlot: the target's JSON slot holding its rest arguments as one array, when it has one. */
+function createMappingMethod(mapping: BatchMapping, restSlot: number | undefined): RemoteMethod {
   // the param position is part of the key: two mappings differing only there are two steps
   const id = `mionInputFrom_${mapping.fromId}_${mapping.mapperKey}_to_${mapping.toId}_${mapping.paramIndex}`;
   const cached = mappingMethodCache.get(id);
@@ -359,7 +361,7 @@ function createMappingMethod(mapping: BatchMapping): RemoteMethod {
     returnJitHash: '',
     paramsJitFns: noopJitFns,
     returnJitFns: noopJitFns,
-    handler: createMappingHandler(mapping),
+    handler: createMappingHandler(mapping, restSlot),
     options: {alwaysRun: false},
     alwaysRun: false,
     // runMappingHandler is async, so this member must be awaited
@@ -371,7 +373,7 @@ function createMappingMethod(mapping: BatchMapping): RemoteMethod {
   return method;
 }
 
-function createMappingHandler(mapping: BatchMapping) {
+function createMappingHandler(mapping: BatchMapping, restSlot: number | undefined) {
   return (ctx: CallContext) => {
     // own key only: a source named like `toString` that stored nothing would feed Object.prototype's function
     const sourceOutput = Object.hasOwn(ctx.response.body, mapping.fromId) ? ctx.response.body[mapping.fromId] : undefined;
@@ -413,7 +415,14 @@ function createMappingHandler(mapping: BatchMapping) {
     // the client sent a null placeholder at paramIndex
     // an array check, not truthiness: an id like `toString` finds a prototype function, a wire value may be a string
     const targetParams = ctx.request.body[mapping.toId];
-    if (Array.isArray(targetParams)) targetParams[mapping.paramIndex] = mappedValue;
+    if (!Array.isArray(targetParams)) return;
+    // paramIndex is the argument position; the rest arguments travel as one array in the last slot
+    if (restSlot !== undefined && mapping.paramIndex >= restSlot) {
+      if (!Array.isArray(targetParams[restSlot])) targetParams[restSlot] = [];
+      targetParams[restSlot][mapping.paramIndex - restSlot] = mappedValue;
+    } else {
+      targetParams[mapping.paramIndex] = mappedValue;
+    }
   };
 }
 

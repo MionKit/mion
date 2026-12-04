@@ -196,6 +196,7 @@ describe('Client Routes should', () => {
       returnJitHash: expect.any(String),
       syncId: expect.any(String),
       paramsCount: 0,
+      paramsWireLength: 0,
       paramNames: [],
       middlewareIds: ['mionFetchMetadata', 'auth', 'last'],
       pointer: ['users', 'getUser'],
@@ -211,6 +212,7 @@ describe('Client Routes should', () => {
       returnJitHash: expect.any(String),
       syncId: expect.any(String),
       paramsCount: 0,
+      paramsWireLength: 0,
       paramNames: [],
       middlewareIds: ['mionFetchMetadata', 'auth', 'last'],
       pointer: ['users', 'setUser'],
@@ -226,6 +228,7 @@ describe('Client Routes should', () => {
       returnJitHash: expect.any(String),
       syncId: expect.any(String),
       paramsCount: 0,
+      paramsWireLength: 0,
       paramNames: [],
       middlewareIds: ['mionFetchMetadata', 'auth', 'last'],
       pointer: ['users', 'pets', 'getUserPet'],
@@ -241,6 +244,7 @@ describe('Client Routes should', () => {
       returnJitHash: expect.any(String),
       syncId: expect.any(String),
       paramsCount: 0,
+      paramsWireLength: 0,
       paramNames: [],
       middlewareIds: ['mionFetchMetadata', 'auth', 'last'],
       pointer: ['pets', 'getPet'],
@@ -256,6 +260,7 @@ describe('Client Routes should', () => {
       returnJitHash: expect.any(String),
       syncId: expect.any(String),
       paramsCount: 0,
+      paramsWireLength: 0,
       paramNames: [],
       middlewareIds: ['mionFetchMetadata', 'auth', 'last'],
       pointer: ['pets', 'setPet'],
@@ -271,6 +276,7 @@ describe('Client Routes should', () => {
       returnJitHash: expect.any(String),
       syncId: expect.any(String),
       paramsCount: 1,
+      paramsWireLength: 1,
       paramNames: ['token'],
       pointer: ['auth'],
       options: defaultMiddlewareOpts,
@@ -285,6 +291,7 @@ describe('Client Routes should', () => {
       returnJitHash: expect.any(String),
       syncId: expect.any(String),
       paramsCount: 0,
+      paramsWireLength: 0,
       paramNames: [],
       pointer: ['last'],
       options: {...defaultMiddlewareOpts},
@@ -467,7 +474,7 @@ describe('Client Routes should', () => {
       headers: headersFromRecord({}),
       body: JSON.stringify({
         auth: ['token'], // middleware is required
-        [methodsId]: [methodIdList],
+        [methodsId]: [methodIdList, 0],
       }),
     };
     const response = await dispatchRoute(methodsPath, request.body, request.headers, headersFromRecord({}), request, {});
@@ -532,7 +539,7 @@ describe('the mionFetchMetadata middleware answers on the json framing every cha
     mion.initRoutes({mionFetchMetadata, ...routes});
     const request: RawRequest = {
       headers: headersFromRecord({}),
-      body: JSON.stringify({sayHello: ['World'], [methodsId]: [['sayHello']]}),
+      body: JSON.stringify({sayHello: ['World'], [methodsId]: [['sayHello'], 0]}),
     };
     const response = await dispatchRoute('/sayHello', request.body, request.headers, headersFromRecord({}), request, {});
     expect(response.body.sayHello).toBe('Hello, World!');
@@ -582,7 +589,7 @@ describe('the mionFetchMetadata middleware answers on the json framing every cha
     const request: RawRequest = {
       headers: headersFromRecord({}),
       // methodsIds must be a string[], a number is not one
-      body: JSON.stringify({sayHello: ['World'], [methodsId]: [[42]]}),
+      body: JSON.stringify({sayHello: ['World'], [methodsId]: [[42], 0]}),
     };
     const response = await dispatchRoute('/sayHello', request.body, request.headers, headersFromRecord({}), request, {});
 
@@ -662,7 +669,11 @@ describe('metadata is generated for everything the client can call', () => {
     initApp();
     const request: RawRequest = {
       headers: headersFromRecord({}),
-      body: JSON.stringify({takesParams: ['token'], [methodsId]: [['takesParams', 'raw', 'users/silent']], 'users/getUser': []}),
+      body: JSON.stringify({
+        takesParams: ['token'],
+        [methodsId]: [['takesParams', 'raw', 'users/silent'], 0],
+        'users/getUser': [],
+      }),
     };
     const response = await dispatchRoute(methodsPath, request.body, request.headers, headersFromRecord({}), request, {});
     const result = unwrap(response.body[methodsId]) as RpcError<string>;
@@ -701,7 +712,7 @@ describe('the mionFetchMetadata middleware sends the build version header', () =
 
   it('on a call that asks it for rows', async () => {
     initApp({}, 'abc123');
-    expect(await call('/ping', JSON.stringify({[methodsId]: [['ping']]}))).toBe('abc123');
+    expect(await call('/ping', JSON.stringify({[methodsId]: [['ping'], 0]}))).toBe('abc123');
   });
 
   it('on a call whose route fails', async () => {
