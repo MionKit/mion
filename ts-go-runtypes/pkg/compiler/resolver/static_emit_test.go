@@ -2,9 +2,11 @@ package resolver_test
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -831,5 +833,25 @@ func TestStaticEmit_BigIntLiteralUnion(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("want the member test to read 2n:\n%v", files)
+	}
+}
+
+// TestStaticEmit_WireKeepsOnlyNamedForms: a wire module exports only the forms some function or wire type names.
+func TestStaticEmit_WireKeepsOnlyNamedForms(t *testing.T) {
+	_, files := staticBuild(t, map[string]string{"wire.ts": "import {createJsonDecoderFn} from '@mionjs/run-types';\n" +
+		"export type T = {a: string; d: Date}[];\nexport const decode = createJsonDecoderFn<T>();\n"})
+	exported := regexp.MustCompile(`export type (WP?_\w+) =`)
+	all := strings.Join(slices.Collect(maps.Values(files)), "\n")
+	parse := false
+	for _, path := range sortedPaths(files) {
+		for _, match := range exported.FindAllStringSubmatch(files[path], -1) {
+			parse = parse || strings.HasPrefix(match[1], "WP_")
+			if strings.Count(all, match[1]) < 2 {
+				t.Errorf("%s exports %s, which nothing names:\n%s", path, match[1], files[path])
+			}
+		}
+	}
+	if !parse {
+		t.Fatalf("want the decoder's WP_ kept:\n%v", files)
 	}
 }

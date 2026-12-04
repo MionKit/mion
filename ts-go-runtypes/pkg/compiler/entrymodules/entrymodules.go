@@ -111,6 +111,8 @@ type Entry struct {
 	ParseText string
 	// ParseImports are the type ids whose `WP_` a KindWireDecl's ParseText names; TypeImports name their `W_`.
 	ParseImports []string
+	// NoExact leaves a KindWireDecl's `W_` out: no static function names it (emitMode static).
+	NoExact bool
 }
 
 // TypeDeclKey is the key, and module basename, of typeID's type module.
@@ -809,12 +811,13 @@ func renderTypeDecl(entry *Entry) string {
 	return body.String()
 }
 
-// renderWireDecl writes `WP_<id>` only given a parse form, as an alias of `W_<id>` when the two texts agree.
+// renderWireDecl writes `WP_<id>` only given a parse form, as an alias of `W_<id>` when the two texts agree, and
+// `W_<id>` unless NoExact.
 func renderWireDecl(entry *Entry) string {
 	typeID := strings.TrimPrefix(entry.Key, constants.WireModuleDir+"/")
 	names := map[string][]string{}
 	for _, refID := range entry.TypeImports {
-		if refID != typeID {
+		if refID != typeID && !entry.NoExact {
 			names[refID] = append(names[refID], constants.WireRefPrefix+refID)
 		}
 	}
@@ -838,7 +841,9 @@ func renderWireDecl(entry *Entry) string {
 	}
 	body.WriteString("/** " + strings.ReplaceAll(doc, "*/", "*\\/") + " */\n")
 	exactName := ExportName(entry)
-	body.WriteString("export type " + exactName + " = " + entry.TypeText + ";\n")
+	if !entry.NoExact {
+		body.WriteString("export type " + exactName + " = " + entry.TypeText + ";\n")
+	}
 	switch entry.ParseText {
 	case "":
 	case entry.TypeText:

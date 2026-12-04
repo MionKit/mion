@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
@@ -61,7 +62,7 @@ func (sess *Session) staticTypeText() func(*reflection.RunType) string {
 
 // addStaticTypeModules (emitMode static) gives every static module the type and wire modules its text names.
 func addStaticTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, opts typefunctions.RenderOpts) []string {
-	var typeIDs []string
+	var typeIDs, wireNames []string
 	wireSeeds := map[string]bool{}
 	for _, entry := range graph {
 		if !entry.Static {
@@ -74,13 +75,65 @@ func addStaticTypeModules(graph entrymodules.Graph, resolve func(id string) *ref
 				typeIDs = append(typeIDs, typeID)
 			} else if typeID, ok := cutDir(key, constants.WireModuleDir); ok {
 				wireSeeds[typeID] = true
+				wireNames = append(wireNames, name)
 			}
 		}
 	}
 	sort.Strings(typeIDs)
 	unprintable := ensureTypeModules(graph, resolve, &staticTypeOpts{mionClass: opts.MionClass, paramsRoots: opts.ParamsRoots}, slices.Compact(typeIDs))
 	addWireModulesFrom(graph, opts, wireSeeds)
+	trimStaticWireModules(graph, wireNames)
 	return unprintable
+}
+
+// trimStaticWireModules keeps the wire forms a static function names and the ones those name in turn: a `W_` only a
+// prepare reads, a `WP_` only a decoder; a module left with neither is dropped.
+func trimStaticWireModules(graph entrymodules.Graph, names []string) {
+	exact, parse := map[string]bool{}, map[string]bool{}
+	queue := slices.Clone(names)
+	for len(queue) > 0 {
+		name := queue[0]
+		queue = queue[1:]
+		typeID, isParse := strings.CutPrefix(name, constants.WireParseRefPrefix)
+		if !isParse {
+			typeID = strings.TrimPrefix(name, constants.WireRefPrefix)
+		}
+		entry := graph[entrymodules.WireDeclKey(typeID)]
+		if entry == nil {
+			continue
+		}
+		// `WP_` aliases `W_` when the two texts agree, so it keeps `W_` too.
+		if isParse && entry.ParseText != entry.TypeText {
+			if !parse[typeID] {
+				parse[typeID] = true
+				for _, refID := range entry.ParseImports {
+					queue = append(queue, constants.WireParseRefPrefix+refID)
+				}
+			}
+			continue
+		}
+		parse[typeID] = parse[typeID] || isParse
+		if !exact[typeID] {
+			exact[typeID] = true
+			for _, refID := range entry.TypeImports {
+				queue = append(queue, constants.WireRefPrefix+refID)
+			}
+		}
+	}
+	for key, entry := range graph {
+		if entry.Kind != entrymodules.KindWireDecl {
+			continue
+		}
+		typeID := strings.TrimPrefix(key, constants.WireModuleDir+"/")
+		if !exact[typeID] && !parse[typeID] {
+			delete(graph, key)
+			continue
+		}
+		entry.NoExact = !exact[typeID]
+		if !parse[typeID] {
+			entry.ParseText, entry.ParseImports = "", nil
+		}
+	}
 }
 
 func cutDir(key, dir string) (string, bool) {
