@@ -7,6 +7,7 @@ package runtype
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,7 +20,7 @@ import (
 // bytes. Trailing holes are trimmed; the first two args (`id`, `kind`) are always present.
 // jsonMaxBytes is the compact-JSON maximum of a reflection ROOT (slot 21, see cachegen/jsonsize); every non-root
 // and every unbounded root passes 0, which renders a hole.
-func renderFactoryArgs(runType *reflection.RunType, jsonMaxBytes int) []string {
+func renderFactoryArgs(runType *reflection.RunType, jsonMaxBytes int, nodes map[string]*reflection.RunType) []string {
 	jsonMaxArg := ""
 	if jsonMaxBytes > 0 {
 		jsonMaxArg = strconv.Itoa(jsonMaxBytes)
@@ -47,8 +48,18 @@ func renderFactoryArgs(runType *reflection.RunType, jsonMaxBytes int) []string {
 		boolArg(runType.NotSupported),   // 19: notSupported
 		boolArg(runType.NonEnumerable),  // 20: nonEnumerable
 		jsonMaxArg,                      // 21: jsonMaxBytes (reflection roots only)
+		absentArg(runType, nodes),       // 22: absent (optional tuple members only)
 	}
 	return trimTrailingUndefined(args)
+}
+
+// absentArg renders the marker a missing optional tuple slot is written as (`0`, `null` or `false`), from the same
+// helper the JSON encoders use, so a client writing params without an encoder agrees with them; a hole otherwise.
+func absentArg(runType *reflection.RunType, nodes map[string]*reflection.RunType) string {
+	if runType.Kind != reflection.KindTupleMember || !runType.Optional || runType.Child == nil {
+		return ""
+	}
+	return typefunctions.AbsentMarker(runType.Child, func(ref *reflection.RunType) *reflection.RunType { return nodes[ref.ID] })
 }
 
 // subKindArg renders a SubKind value or a hole ("") when zero, zero being the "not applicable" sentinel.

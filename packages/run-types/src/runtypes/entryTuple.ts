@@ -61,6 +61,8 @@ const RUN_TYPE_FIELD_KEYS = [
   'nonEnumerable',
   // Trailing, reflection ROOTS only (cachegen/jsonsize): a hole on every nested row and on an unbounded root.
   'jsonMaxBytes',
+  // Optional tuple members only: the marker a missing slot is written as.
+  'absent',
 ] as const;
 
 /** One runtype ROW inside the data bundle. Rows carry no tuple head: the bundle module hosts the shared deps

@@ -735,3 +735,28 @@ func TestJSONMaxBytesSlot(t *testing.T) {
 		t.Errorf("jsonMaxBytes off: per-node root args should carry no slot, got: %s", got)
 	}
 }
+
+// TestCollectEntries_OptionalTupleMemberCarriesItsAbsentMarker — slot 22 holds the marker the JSON encoders write for
+// a missing optional slot, so a client writing params by hand agrees with them; other rows leave it a hole.
+func TestCollectEntries_OptionalTupleMemberCarriesItsAbsentMarker(t *testing.T) {
+	pos0, pos1 := 0, 1
+	modules := emitModules(t, []string{"pair"}, []*reflection.RunType{
+		{ID: "pair", Kind: reflection.KindTuple, Children: []*reflection.RunType{reflection.NewRef("first"), reflection.NewRef("second")}},
+		{ID: "first", Kind: reflection.KindTupleMember, Position: &pos0, Child: reflection.NewRef("str")},
+		{ID: "second", Kind: reflection.KindTupleMember, Position: &pos1, Optional: true, Child: reflection.NewRef("num")},
+		{ID: "str", Kind: reflection.KindString},
+		{ID: "num", Kind: reflection.KindNumber},
+	})
+	var all string
+	for _, module := range modules {
+		all += module
+	}
+	if !strings.Contains(all, "['second',") || !strings.Contains(all, ",null]") {
+		t.Errorf("the optional `number` member must carry the `null` marker in slot 22:\n%s", all)
+	}
+	for _, line := range strings.Split(all, "\n") {
+		if strings.Contains(line, "['first',") && strings.Count(line, ",") > 20 {
+			t.Errorf("a required member must not carry slot 22: %s", line)
+		}
+	}
+}

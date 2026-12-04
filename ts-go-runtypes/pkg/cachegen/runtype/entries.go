@@ -90,7 +90,7 @@ const (
 func rowBytes(rows []string, nodes map[string]*reflection.RunType) int {
 	size := 0
 	for _, id := range rows {
-		size += len(strings.Join(renderFactoryArgs(nodes[id], 0), ",")) + 3
+		size += len(strings.Join(renderFactoryArgs(nodes[id], 0, nodes), ",")) + 3
 	}
 	return size
 }
@@ -243,7 +243,7 @@ func addDataEntry(graph entrymodules.Graph, module, export string, rows []string
 			rowsText.WriteString(",\n")
 		}
 		rowsText.WriteByte('[')
-		rowsText.WriteString(strings.Join(renderFactoryArgs(nodes[id], rootJSONMax[id]), ","))
+		rowsText.WriteString(strings.Join(renderFactoryArgs(nodes[id], rootJSONMax[id], nodes), ","))
 		rowsText.WriteByte(']')
 		// Refs ride the parallel `rels` array as row indices, or as ids for a row another module holds; only
 		// expression-specials need the footer, so ini is mostly a hole.
@@ -343,7 +343,8 @@ func CollectEntriesPerNode(dump protocol.Dump, jsonMaxBytes bool) entrymodules.G
 	graph := make(entrymodules.Graph, len(dump.RunTypes))
 	// As on the bundle path, a mock-shaped site's fmt entries ride the root node's own module as SoftDeps.
 	extraDeps := reflectionSiteDemandKeys(dump.Sites)
-	rootJSONMax := rootJSONMaxBytes(reflectionRoots(dump.Sites), indexNodes(dump.RunTypes), jsonMaxBytes)
+	nodes := indexNodes(dump.RunTypes)
+	rootJSONMax := rootJSONMaxBytes(reflectionRoots(dump.Sites), nodes, jsonMaxBytes)
 	for _, runType := range dump.RunTypes {
 		if runType == nil || runType.ID == "" {
 			continue
@@ -355,7 +356,7 @@ func CollectEntriesPerNode(dump protocol.Dump, jsonMaxBytes bool) entrymodules.G
 		graph.Add(&entrymodules.Entry{
 			Key:      runType.ID,
 			Kind:     entrymodules.KindRunType,
-			ArgsText: strings.Join(renderFactoryArgs(runType, rootJSONMax[runType.ID]), ","),
+			ArgsText: strings.Join(renderFactoryArgs(runType, rootJSONMax[runType.ID], nodes), ","),
 			InitBody: footer.String(),
 			Deps:     collectRefDeps(runType),
 			SoftDeps: extraDeps[runType.ID],
