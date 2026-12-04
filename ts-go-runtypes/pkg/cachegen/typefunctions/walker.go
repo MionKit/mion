@@ -31,6 +31,8 @@ type StackItem struct {
 	ChildAccessor    string
 	ChildPathLiteral string
 	PathLiteral      string
+	// Frame numbers each push, so a local's frame is told from a popped sibling's at the same depth.
+	Frame int
 }
 
 // orderedItems keeps context items in insertion order, which is what makes the emitted JS source
@@ -184,6 +186,10 @@ type Walker struct {
 	// prefix. A flat per-prefix counter is enough because each Emit allocates a
 	// fixed number of names once.
 	localVarCounters map[string]int
+	// localFrames is the frame each local was handed out in, 0 before the root push: one in scope only while its
+	// frame is on the stack.
+	localFrames map[string]int
+	frames      int
 	// Code is the assembled function body, the most recent root-level emitted code;
 	// Finalize normalises it on exit.
 	Code string
@@ -419,6 +425,7 @@ func NewWalker(rt *reflection.RunType, fnName string, emitter Emitter) *Walker {
 		PureFnDependencies: []protocol.PureFnDep{},
 		CrossFamilyDeps:    []string{},
 		localVarCounters:   map[string]int{},
+		localFrames:        map[string]int{},
 	}
 	walker.inlineCtx = InlineContext{walker: walker}
 	return walker
@@ -429,7 +436,11 @@ func NewWalker(rt *reflection.RunType, fnName string, emitter Emitter) *Walker {
 func (w *Walker) nextLocalVar(prefix string) string {
 	count := w.localVarCounters[prefix]
 	w.localVarCounters[prefix] = count + 1
-	return prefix + strconv.Itoa(count)
+	name := prefix + strconv.Itoa(count)
+	if top := w.peekStack(); top != nil {
+		w.localFrames[name] = top.Frame
+	}
+	return name
 }
 
 // setChildAccessor records the accessor for the next pushStack. It persists on the caller's frame until the
@@ -710,7 +721,8 @@ func (w *Walker) pushStack(newChild *reflection.RunType) {
 	if len(w.Stack) > 0 {
 		pathLit = w.Stack[len(w.Stack)-1].ChildPathLiteral
 	}
-	w.Stack = append(w.Stack, StackItem{Vλl: w.Vλl, RT: newChild, PathLiteral: pathLit})
+	w.frames++
+	w.Stack = append(w.Stack, StackItem{Vλl: w.Vλl, RT: newChild, PathLiteral: pathLit, Frame: w.frames})
 }
 
 // popStack stores the emitted code on the Walker, so the root frame's code survives as w.Code, and restores
@@ -1130,7 +1142,7 @@ func (w *Walker) staticValueCtxFn(body string, codeType CodeType) (string, bool)
 		}
 	}
 	for _, name := range identifiersIn(body) {
-		if name != valueName && !slices.Contains(names, name) && !declared[name] && w.isAllocatedLocal(name) && !w.ContextItems.has(name) {
+		if name != valueName && !slices.Contains(names, name) && !declared[name] && w.isLiveLocal(name) && !w.ContextItems.has(name) {
 			params = append(params, w.staticCtxParam(name))
 			args = append(args, name)
 		}
@@ -1282,6 +1294,23 @@ func isIdentStart(ch byte) bool {
 
 func isIdentPart(ch byte) bool {
 	return isIdentStart(ch) || (ch >= '0' && ch <= '9')
+}
+
+// isLiveLocal reports an allocated local whose frame is still on the stack: a popped sibling's is out of scope.
+func (w *Walker) isLiveLocal(name string) bool {
+	if !w.isAllocatedLocal(name) {
+		return false
+	}
+	frame := w.localFrames[name]
+	if frame == 0 {
+		return true
+	}
+	for _, item := range w.Stack {
+		if item.Frame == frame {
+			return true
+		}
+	}
+	return false
 }
 
 // isAllocatedLocal reports whether name was handed out by nextLocalVar during this walk. Allocation-driven,

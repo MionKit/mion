@@ -220,3 +220,25 @@ func TestContextLines_DropsWhatTheBodyNeverReaches(t *testing.T) {
 		t.Errorf("ContextLines =\n%s\nwant\n%s", got, want)
 	}
 }
+
+// A local handed out in a popped sibling frame is out of scope: a later helper never captures it, while a local of a
+// frame still on the stack, or one handed out before the root push, stays in scope.
+func TestIsLiveLocal_SiblingFrameOutOfScope(t *testing.T) {
+	w := newTestWalker()
+	outer := w.nextLocalVar("e")
+	w.pushStack(w.RootType)
+	parent := w.nextLocalVar("r")
+	child := &reflection.RunType{Kind: reflection.KindString, ID: "child"}
+	w.pushStack(child)
+	sibling := w.nextLocalVar("p")
+	w.popStack(RTCode{})
+	w.pushStack(child)
+	if w.isLiveLocal(sibling) {
+		t.Errorf("%s was handed out in a popped sibling frame, yet reads as in scope", sibling)
+	}
+	for _, name := range []string{outer, parent} {
+		if !w.isLiveLocal(name) {
+			t.Errorf("%s belongs to a frame still on the stack, yet reads as out of scope", name)
+		}
+	}
+}
