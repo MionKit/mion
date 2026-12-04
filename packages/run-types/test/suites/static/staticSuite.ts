@@ -16,7 +16,7 @@ import {openClient} from '../../fuzz/type/typeFuzzHarness.ts';
 import {onDisk} from '../../fuzz/type/typedEmitStatic.ts';
 import type {ValidationCase} from '../validation/types.ts';
 import type {SerializationCase} from '../serialization/types.ts';
-import type {CircularGuardValidationCase} from '../../util/circularGuardAsserts.ts';
+import type {CircularGuardSerializationCase, CircularGuardValidationCase} from '../../util/circularGuardAsserts.ts';
 
 const PACKAGE_ROOT = path.resolve(__dirname, '../../..');
 const REPO_ROOT = path.resolve(PACKAGE_ROOT, '../..');
@@ -36,7 +36,7 @@ export interface StaticSuiteFile {
   kind: SuiteKind;
   /** The suite module, e.g. `test/suites/validation/Atomic.ts`. **/
   file: string;
-  cases: Record<string, ValidationCase | CircularGuardValidationCase | SerializationCase>;
+  cases: Record<string, ValidationCase | CircularGuardValidationCase | SerializationCase | CircularGuardSerializationCase>;
 }
 
 /** One case's static build: its functions, or the refusal codes the build reported. **/
