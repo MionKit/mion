@@ -134,6 +134,22 @@ export interface T {list: FString<{trim: true; maxLength: 4}>[]}`,
     wrongDocs: ['{"list":1}'],
   },
   {
+    name: 'brands',
+    source: `export type Id = string & {__brand: 'id'};
+export type Kg = number & {__unit: 'kg'};
+export interface T {id: Id; weights: Record<string, Kg>; at: Date}`,
+    valid: `[{id: 'a' as never, weights: {x: 1 as never}, at: new Date(0)}]`,
+    invalid: `[{id: 1, weights: {}, at: new Date(0)}]`,
+    wrongDocs: ['{"id":1}'],
+  },
+  {
+    name: 'brandRoot',
+    source: `export type T = number & {__unit: 'kg'}`,
+    valid: `[1 as never]`,
+    invalid: `['x']`,
+    wrongDocs: ['"x"'],
+  },
+  {
     name: 'readonlyMembers',
     source: `export interface T {readonly list: readonly Date[]; readonly m: ReadonlyMap<string, number>; readonly s: ReadonlySet<bigint>}`,
     valid: `[{list: [new Date(1)], m: new Map([['a', 1]]), s: new Set([1n])}]`,

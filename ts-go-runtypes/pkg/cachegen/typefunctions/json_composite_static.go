@@ -73,6 +73,9 @@ func collectStaticCompositeEntry(runType *reflection.RunType, tag, entryKey stri
 		value := "JSON.parse(v) as " + types.parse
 		if isLive("restoreFromJsonClone") && composite.Strategy == "clone" {
 			value = StaticBinding(operations.PlainHash("restoreFromJsonClone")+"_"+runType.ID) + "(" + value + ")"
+		} else if reachesNode(runType, func(node *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(node, opts.RefTable) }, isBranded) {
+			// No restore casts a brand here: the parse form's plain value is cast to it.
+			value = "JSON.parse(v) as never"
 		}
 		body = "return " + value
 	}
