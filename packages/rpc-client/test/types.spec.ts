@@ -17,11 +17,13 @@ import type {
   InitClientOptions,
   RouteSubRequest,
 } from '../src/types.ts';
+import type {MionSubRequest} from '../src/subRequest.ts';
 import type {TestServerApi, csrf} from '@mionjs/test-server';
 import type {InjectApiMetadata, InjectBuildVersion} from '@mionjs/run-types';
 import type {RouteSyncError, SyncRoutesHandler} from '@mionjs/core/middlewares';
 import {HeadersSubset} from '@mionjs/core';
 import type {
+  AnyRpcError,
   RpcError,
   ValidationError,
   ThrownError,
@@ -46,6 +48,14 @@ describe('the API type a client is built from', () => {
 });
 
 describe('subrequest types carry the route id and the API', () => {
+  it('defaults a MionSubRequest to an unknown value and any rpc error, never any', () => {
+    expectTypeOf<MionSubRequest['resolvedValue']>().toEqualTypeOf<unknown>();
+    expectTypeOf<NonNullable<MionSubRequest['error']>>().toEqualTypeOf<AnyRpcError>();
+    type Typed = MionSubRequest<number, RpcError<'not-found'>>;
+    expectTypeOf<NonNullable<Typed['resolvedValue']>>().toEqualTypeOf<number>();
+    expectTypeOf<NonNullable<Typed['error']>>().toEqualTypeOf<RpcError<'not-found'>>();
+  });
+
   it('names a top-level route and a nested route by their key path', () => {
     const hello = routes.sayHello({name: 'a', surname: 'b'});
     expectTypeOf(hello).toEqualTypeOf<RouteSubRequest<TestServerApi['sayHello']['handler'], 'sayHello', TestServerApi>>();

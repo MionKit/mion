@@ -15,7 +15,7 @@ import type {MionClient} from './client.ts';
 import {isInputFromRef} from './batch.ts';
 import type {AnyRpcError} from '@mionjs/core';
 
-export class MionSubRequest<S = any, E extends RpcError<string, any> = any> implements RouteSubRequest<any> {
+export class MionSubRequest<S = unknown, E extends AnyRpcError = AnyRpcError> implements RouteSubRequest<any> {
   pointer: string[];
   id: string;
   isResolved: boolean = false;
