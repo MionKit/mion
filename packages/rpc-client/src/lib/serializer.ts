@@ -84,15 +84,33 @@ function stringifyHandlerParams(method: MethodWithJitFns, params: any[], validat
   if (json.encode.isNoop) return JSON.stringify(params);
   // with local validation off a wrong-typed value must still reach the server's validation, and the
   // compiled encoders assume the type, so it rides the plain wire form instead
-  if (!validated && !isType.isNoop && !isType.fn(params)) return JSON.stringify(params, wireFormReplacer);
-  const write = (): string => JSON.stringify(json.encode.fn(params));
+  if (!validated && !isType.isNoop && !isType.fn(params))
+    return JSON.stringify(toParamsWireLayout(method, params), wireFormReplacer);
+  // a copy: a mutate encoder folds the rest arguments in place, and a resend encodes subRequest.params again
+  const write = (): string => JSON.stringify(json.encode.fn(params.slice()));
   // the compiled encoder rejects anything but the real params (a batch mapping's `null` placeholder,
   // a wrong-typed value), so those fall back to the plain wire forms the server decoders accept
   try {
     return write();
   } catch {
-    return JSON.stringify(params, wireFormReplacer);
+    return JSON.stringify(toParamsWireLayout(method, params), wireFormReplacer);
   }
+}
+
+/** The fixed-length params array the encoder would write, without the encoder: a missing optional param is its
+ *  absent marker, the rest arguments one array in the last slot. A plain-array params type stays flat. */
+export function toParamsWireLayout(method: MethodWithJitFns, params: any[]): any[] {
+  const wireLength = method.paramsWireLength;
+  if (wireLength === undefined) return params;
+  const restSlot = method.paramsRest ? wireLength - 1 : wireLength;
+  const absent = method.paramsAbsent;
+  const wire: any[] = [];
+  for (let i = 0; i < restSlot; i++) {
+    const value = params[i];
+    wire[i] = value === undefined && absent && i in absent ? absent[i] : value;
+  }
+  if (restSlot < wireLength) wire[restSlot] = params.slice(restSlot);
+  return wire;
 }
 
 /** The wire forms the server's JSON decoders accept; Date, URL and Temporal need no arm, their own toJSON writes it.
