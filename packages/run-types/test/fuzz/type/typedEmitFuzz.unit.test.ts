@@ -142,17 +142,18 @@ describe('typed-emit lane rules', () => {
     expect(reprintViolation({'w/x': WIRE}, {})).toMatch(/only once/);
   });
 
-  it('WT7 fires on any, on unknown in a parse form, and on unknown the source never wrote', () => {
-    expect(untypedViolation({W: '{a: unknown}', WP: null}, true)).toBeNull();
-    expect(untypedViolation({W: '{a: any}', WP: null}, true)).toMatch(/says any/);
-    expect(untypedViolation({W: '{a: unknown}', WP: null}, false)).toMatch(/wrote no any or unknown/);
-    expect(untypedViolation({W: '{a: string}', WP: '{a: unknown}'}, true)).toMatch(/not fully typed/);
+  it('WT7 fires on any, and on unknown the source never wrote, in either form', () => {
+    expect(untypedViolation({W: '{a: unknown}', WP: '{a: unknown}'}, true)).toBeNull();
+    expect(untypedViolation({W: '{a: any}', WP: null}, true)).toMatch(/W_ says any/);
+    expect(untypedViolation({W: '{a: unknown}', WP: '{a: any}'}, true)).toMatch(/WP_ says any/);
+    expect(untypedViolation({W: '{a: unknown}', WP: null}, false)).toMatch(/W_ says unknown/);
+    expect(untypedViolation({W: '{a: string}', WP: '{a: unknown}'}, false)).toMatch(/WP_ says unknown/);
   });
 
   it('WT8 fires on a wrong no-parse-form mark, in both directions', () => {
     expect(markViolation('overlap', false)).toBeNull();
     expect(markViolation(undefined, true)).toBeNull();
-    expect(markViolation('untyped', true)).toMatch(/marked untyped/);
+    expect(markViolation('overlap', true)).toMatch(/marked overlap/);
     expect(markViolation(undefined, false)).toMatch(/unmarked/);
   });
 

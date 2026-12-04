@@ -353,7 +353,7 @@ const (
 	TypeModuleDir = "t"
 	// WireRefPrefix names a wire module's exact wire type, `W_<typeId>`: what the JSON encoders write (emitMode ts).
 	WireRefPrefix = "W_"
-	// WireParseRefPrefix names a wire module's fully typed `JSON.parse` target, `WP_<typeId>` (emitMode ts).
+	// WireParseRefPrefix names a wire module's `JSON.parse` target, `WP_<typeId>` (emitMode ts), typed but for an untyped member.
 	WireParseRefPrefix = "WP_"
 	// WireModuleDir is the subdirectory of the wire modules, one per type id on a JSON road (emitMode ts).
 	WireModuleDir = "w"

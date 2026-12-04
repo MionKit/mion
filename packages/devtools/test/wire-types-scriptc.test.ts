@@ -1,5 +1,6 @@
-// Opt-in, needs MION_SCRIPTC_BIN: each case with a parse form becomes a program reading its documents as `WP_<id>` and
+// Opt-in, needs MION_SCRIPTC_BIN: each fully typed case becomes a program reading its documents as `WP_<id>` and
 // writing them back as `W_<id>`; it must pass the native gate (no dynamic tier) and print each document unchanged.
+// An untyped case's native run is static-emit-scriptc's.
 import {afterAll, describe, expect, it} from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -102,7 +103,7 @@ function buildPrograms(base: string): Fixture {
   return {project, ids, programs};
 }
 
-const WITH_PARSE_FORM: readonly WireCase[] = CASES.filter((wireCase) => wireCase.WP !== null);
+const WITH_PARSE_FORM: readonly WireCase[] = CASES.filter((wireCase) => wireCase.WP !== null && !wireCase.untyped);
 
 register('wire types under scriptc (MION_SCRIPTC_BIN)', () => {
   for (const wireCase of WITH_PARSE_FORM) {

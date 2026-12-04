@@ -320,10 +320,10 @@ no-parse-form mark on (`GenOptions.markNoParseForm`). The third draws the wild s
 - **WT4 round trip**: decoding a document and encoding the value again gives the same document.
 - **WT5 no id moves**: the `ts` build writes the same function modules as the `both` build, by name and count.
 - **WT6 same text twice**: printing the same type again writes the same wire modules.
-- **WT7 no untyped text**: no `any`, no `unknown` in `WP_`, `unknown` in `W_` only where the source wrote `any` or
-  `unknown`; a data type always gets a `W_`.
+- **WT7 no untyped text**: no `any`, `unknown` in `W_` and `WP_` only where the source wrote `any`, `unknown` or an
+  object with no data member; a data type always gets a `W_`.
 - **WT8 refusals are the marked ones**: on marked rounds the root has a `WP_` exactly when the generator left it
-  unmarked (`untyped`, `overlap`).
+  unmarked (`overlap`).
 - Every wire count of the report (documents, envelopes, merged array arms, P4 and P5 tuples, each mark) must be
   above zero.
 - Negative controls: `typedEmitFuzz.unit.test.ts` breaks each rule on purpose. The TE rules live in

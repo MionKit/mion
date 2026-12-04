@@ -59,11 +59,15 @@ var staticRefusalCodes = []string{
 }
 
 // TestStaticRefusals_EveryReasonHasACode: every reason the wire printer gives for "no wire", and every code of the
-// refusal tables, is a registered error.
+// refusal tables, is a registered error; static-data-untyped is the one a user may downgrade to its untyped code.
 func TestStaticRefusals_EveryReasonHasACode(t *testing.T) {
 	isError := func(code string) bool {
 		definition, ok := diagnostics.Definitions[code]
-		return ok && definition.Level == diagnostics.LevelError
+		want := diagnostics.LevelError
+		if code == diagnostics.CodeStaticDataUntyped {
+			want = diagnostics.LevelRuntimeError
+		}
+		return ok && definition.Level == want
 	}
 	for reason := NoWireNotData; reason < noWireReasonEnd; reason++ {
 		if code := reason.Code(); !isError(code) {

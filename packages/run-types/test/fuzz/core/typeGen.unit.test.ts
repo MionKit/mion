@@ -439,9 +439,9 @@ describe('typeGen — mixed unions and the no-parse-form mark', () => {
   const caseOf = (...keys: (typeof MIXED_CASES)[number][number][]) =>
     MIXED_CASES.findIndex((start) => start.join() === keys.join());
 
-  it('marks a written unknown untyped, and a class beside an object literal or a record overlap', () => {
+  it('leaves a written unknown unmarked, and marks a class beside an object literal or a record overlap', () => {
     for (let seed = 1; seed <= 20; seed++) {
-      expect(marked(caseOf('unknown'), seed).noParseForm).toBe('untyped');
+      expect(marked(caseOf('unknown'), seed).noParseForm).toBeUndefined();
       expect(marked(caseOf('class', 'tagged-m0'), seed).noParseForm).toBe('overlap');
       expect(marked(caseOf('class', 'record'), seed).noParseForm).toBe('overlap');
     }

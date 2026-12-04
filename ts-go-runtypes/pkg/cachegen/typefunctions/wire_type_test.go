@@ -135,7 +135,7 @@ type wireRow struct {
 	exactWhy   NoWireReason
 	parse      string // "=" means the exact text
 	parseWhy   NoWireReason
-	writtenAny bool // the source type writes `any` / `unknown` somewhere
+	writtenAny bool // the source type writes an untyped member, which the parse form reads as `unknown`
 	// whyPath is where the reason fired: the member or arm a later build error names.
 	whyPath string
 	// static prints with the emitMode static printer; params makes the root a route's params.
@@ -177,7 +177,7 @@ func (row wireRow) check(t *testing.T) {
 	if strings.Contains(" "+exact+" ", "any") && regexp.MustCompile(`\bany\b`).MatchString(exact+parse) {
 		t.Errorf("%s: a printed text holds `any`: %q / %q", row.name, exact, parse)
 	}
-	if regexp.MustCompile(`\bunknown\b`).MatchString(parse) {
+	if !row.writtenAny && regexp.MustCompile(`\bunknown\b`).MatchString(parse) {
 		t.Errorf("%s: the parse form holds `unknown`: %q", row.name, parse)
 	}
 	if !row.writtenAny && regexp.MustCompile(`\bunknown\b`).MatchString(exact) {
@@ -196,11 +196,11 @@ func templateLiteral(texts []any, spans ...map[string]any) map[string]any {
 // kindRows has one row per reflection kind: its wire at the root, or why it has none.
 var kindRows = map[reflection.ReflectionKind]wireRow{
 	reflection.KindNever:   {exactWhy: NoWireNotData},
-	reflection.KindAny:     {exact: "unknown", parseWhy: NoWireUntyped, writtenAny: true},
-	reflection.KindUnknown: {exact: "unknown", parseWhy: NoWireUntyped, writtenAny: true},
+	reflection.KindAny:     {exact: "unknown", parse: "=", writtenAny: true},
+	reflection.KindUnknown: {exact: "unknown", parse: "=", writtenAny: true},
 	// A root `undefined` or `void` is the encoder's root wrap; as a member or item it is `null`.
 	reflection.KindVoid:      {exact: "[null]", parse: "="},
-	reflection.KindObject:    {exact: "object", parseWhy: NoWireUntyped},
+	reflection.KindObject:    {exact: "object", parse: "unknown", writtenAny: true},
 	reflection.KindString:    {exact: "string", parse: "="},
 	reflection.KindNumber:    {exact: "number", parse: "="},
 	reflection.KindBoolean:   {exact: "boolean", parse: "="},
@@ -371,10 +371,10 @@ func TestWireType_Objects(t *testing.T) {
 		{name: "user class prints its data members", build: func(graph *wireGraph) *reflection.RunType {
 			return graph.class(reflection.SubKindNone, graph.prop("at", graph.date(), false), graph.add(&reflection.RunType{Kind: reflection.KindMethod, Name: "run"}))
 		}, exact: "{at: string}", parse: "="},
-		{name: "empty object is untyped in parse form", build: func(graph *wireGraph) *reflection.RunType { return graph.object() }, exact: "{}", parseWhy: NoWireUntyped},
+		{name: "empty object is untyped in parse form", build: func(graph *wireGraph) *reflection.RunType { return graph.object() }, exact: "{}", parse: "unknown", writtenAny: true},
 		{name: "written unknown member", build: func(graph *wireGraph) *reflection.RunType {
 			return graph.object(graph.prop("meta", graph.leaf(reflection.KindUnknown), false))
-		}, exact: "{meta: unknown}", parseWhy: NoWireUntyped, writtenAny: true, whyPath: ".meta"},
+		}, exact: "{meta: unknown}", parse: "=", writtenAny: true},
 		{name: "a non data value in an array has no wire", build: func(graph *wireGraph) *reflection.RunType {
 			return graph.object(graph.prop("steps", graph.array(graph.leaf(reflection.KindFunction)), false))
 		}, exactWhy: NoWireNotData},
@@ -491,10 +491,10 @@ func TestWireType_Unions(t *testing.T) {
 		}, exact: "[0, W_uc] | [2, string] | [-1, {a: string}]", parseWhy: NoWireOverlap, whyPath: "(root): WP_uc and {a: string}"},
 		{name: "written unknown member", build: func(graph *wireGraph) *reflection.RunType {
 			return graph.union(graph.date(), graph.leaf(reflection.KindUnknown))
-		}, exact: "[0, string] | [1, unknown]", parseWhy: NoWireUntyped, writtenAny: true, whyPath: "|1"},
-		{name: "the reason travels up", build: func(graph *wireGraph) *reflection.RunType {
+		}, exact: "[0, string] | [1, unknown]", parse: "[number, unknown]", writtenAny: true},
+		{name: "an untyped member stays where it is written", build: func(graph *wireGraph) *reflection.RunType {
 			return graph.array(graph.union(graph.date(), graph.object(graph.prop("m", graph.leaf(reflection.KindAny), false))))
-		}, exact: "([0, string] | [-1, {m: unknown}])[]", parseWhy: NoWireUntyped, writtenAny: true, whyPath: "[]|-1.m"},
+		}, exact: "([0, string] | [-1, {m: unknown}])[]", parse: "[number, string | {m: unknown}][]", writtenAny: true},
 	})
 }
 
@@ -574,10 +574,11 @@ func TestWireType_RecursiveFailureIsNotCached(t *testing.T) {
 	graph := &wireGraph{}
 	node := graph.named(graph.add(&reflection.RunType{ID: "node", Kind: reflection.KindObjectLiteral}), "Node")
 	next := graph.named(graph.object(graph.prop("back", node, false)), "Next")
-	graph.node(node).Children = []*reflection.RunType{graph.prop("next", next, false), graph.prop("meta", graph.leaf(reflection.KindUnknown), false)}
+	graph.node(node).Children = []*reflection.RunType{graph.prop("next", next, false), graph.prop("price",
+		graph.named(graph.add(&reflection.RunType{Kind: reflection.KindObjectLiteral, Overrides: map[string]string{"jsonDecoder": "cfn"}}), "Money"), false)}
 	printer := graph.printer()
-	if _, _, why, ok := printer.Text(node, WireParse); ok || why.Reason != NoWireUntyped {
-		t.Fatalf("node: want NoWireUntyped, got ok=%v why=%+v", ok, why)
+	if _, _, why, ok := printer.Text(node, WireParse); ok || why.Reason != NoWireOverride {
+		t.Fatalf("node: want NoWireOverride, got ok=%v why=%+v", ok, why)
 	}
 	if text, _, why, ok := printer.Text(next, WireParse); ok {
 		t.Fatalf("next names WP_node, which does not exist: got %q (%+v)", text, why)
@@ -611,7 +612,7 @@ func TestWireType_NoDiagnostics(t *testing.T) {
 	}
 }
 
-// TestWireType_NeverUnknownFallback: `any` never prints; `unknown` only in the exact form, where the source wrote it.
+// TestWireType_NeverUnknownFallback: `any` never prints; `unknown` only where the source wrote an untyped member.
 func TestWireType_NeverUnknownFallback(t *testing.T) {
 	graph := &wireGraph{}
 	for kind, row := range kindRows {
@@ -623,7 +624,8 @@ func TestWireType_NeverUnknownFallback(t *testing.T) {
 		if regexp.MustCompile(`\bany\b`).MatchString(exact + " " + parse) {
 			t.Errorf("kind %d prints `any`: %q / %q", kind, exact, parse)
 		}
-		if strings.Contains(parse, "unknown") {
+		untyped := kind == reflection.KindAny || kind == reflection.KindUnknown || kind == reflection.KindObject
+		if strings.Contains(parse, "unknown") && !untyped {
 			t.Errorf("kind %d: parse form holds unknown: %q", kind, parse)
 		}
 		if strings.Contains(exact, "unknown") && kind != reflection.KindAny && kind != reflection.KindUnknown {
