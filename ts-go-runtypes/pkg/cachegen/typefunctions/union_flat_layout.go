@@ -530,9 +530,12 @@ func detectFlatDiscriminant(objectMembers []FlatObject, ctx *EmitContext) (strin
 }
 
 // plainLiteralJS renders a KindLiteral's value as the JS literal used in an equality comparison.
-// False for bigint / symbol literals, whose payload isn't directly comparable, so they are never chosen
-// as a flat discriminant.
+// False for any other kind (its empty value would read as `null`) and for bigint / symbol literals, whose payload isn't
+// directly comparable, so they are never chosen as a flat discriminant.
 func plainLiteralJS(rt *reflection.RunType) (string, bool) {
+	if rt == nil || rt.Kind != reflection.KindLiteral {
+		return "", false
+	}
 	for _, flag := range rt.Flags {
 		if flag == "bigint" || flag == "symbol" {
 			return "", false
