@@ -491,13 +491,14 @@ describe('Dispatch routes', () => {
     it('refuse a params array of the wrong length as a serialization error', async () => {
       const tagged = mion.route((ctx, id: number, note?: string, ...tags: string[]): string => `${id}:${note}:${tags}`);
       mion.initRoutes({changeUserName, tagged});
-      for (const [id, params] of [
+      const cases: Array<[string, unknown[]]> = [
         ['changeUserName', []],
         ['changeUserName', [{name: 'a', surname: 'b'}, 1]],
         ['tagged', [1]],
         ['tagged', [1, 'a', 'b', 'c']],
-      ] as const) {
-        const request = getDefaultRequest(id, params as any[]);
+      ];
+      for (const [id, params] of cases) {
+        const request = getDefaultRequest(id, params);
         const response = await dispatchRoute(`/${id}`, request.body, request.headers, headersFromRecord({}), request, {});
         expect(response.body[MION_ROUTES.thrownErrors]?.[id]).toMatchObject({
           type: 'serialization-error',
