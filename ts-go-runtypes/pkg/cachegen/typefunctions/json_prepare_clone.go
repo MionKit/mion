@@ -549,8 +549,7 @@ func emitArrayPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 	return RTCode{Code: v + ".map(function(" + elemVar + "){return " + expr + "})", Type: CodeE}
 }
 
-// emitTuplePrepareForJsonClone emits a full-length tuple literal: a missing optional as its absent marker, the rest
-// items as one array in the rest slot, the last one.
+// emitTuplePrepareForJsonClone emits a full-length tuple literal, the rest items as one array in the last slot.
 func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
 		return RTCode{Code: "", Type: CodeS}

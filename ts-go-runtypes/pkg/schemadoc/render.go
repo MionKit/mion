@@ -85,8 +85,7 @@ func RenderDocument(root *reflection.RunType, deref func(*reflection.RunType) *r
 	return RenderDocumentWire(root, deref, WireHooks{})
 }
 
-// RenderDocumentWire is RenderDocument with the encoders' wire decisions: the jsc cache emitter passes a projection
-// of the REAL FlatLayout so wrapped unions render their envelope, and the real absent marker of each optional slot.
+// RenderDocumentWire is RenderDocument with WireHooks; the jsc cache emitter passes the REAL FlatLayout and markers.
 func RenderDocumentWire(root *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType, hooks WireHooks) Document {
 	renderState := &docRenderer{deref: deref, layoutFor: hooks.UnionLayout, markerFor: hooks.AbsentMarker, walking: map[string]bool{}, defs: map[string]*reflection.RunType{}}
 	resolvedRoot := renderState.resolve(root)
@@ -675,10 +674,9 @@ func (r *docRenderer) tupleText(node *reflection.RunType) string {
 	return r.tupleSlotsText(members, false)
 }
 
-// tupleSlotsText renders tuple members or function parameters as the JSON array they travel as: one prefixItems
-// entry per slot and that exact length. A missing optional is its absent marker, a rest one array; tsTuple names
-// both so a reader can rebuild the TypeScript tuple, tsLabels the names when every slot has one. A rest tuple
-// member's child is the element, a rest parameter's the whole array (restIsArray).
+// tupleSlotsText renders tuple members or function params as their fixed-length JSON array.
+// tsTuple marks the optional and rest slots so a reader can rebuild the TypeScript tuple.
+// restIsArray: a rest parameter's child is the whole array, a rest tuple member's the element.
 func (r *docRenderer) tupleSlotsText(members []*reflection.RunType, restIsArray bool) string {
 	prefixParts := make([]string, 0, len(members))
 	labels := make([]string, 0, len(members))
@@ -772,8 +770,7 @@ func (r *docRenderer) templateText(node *reflection.RunType) string {
 		QuoteSingle(TemplateWirePattern(texts)), strings.Join(quotedTexts, ", "), strings.Join(placeholderTexts, ", "))
 }
 
-// functionText renders a signature as the tsFunction dialect, its params as the tuple they travel as; a defaulted
-// param degrades.
+// functionText renders a signature as the tsFunction dialect, params as their wire tuple; a defaulted param degrades.
 func (r *docRenderer) functionText(node *reflection.RunType) string {
 	params := make([]*reflection.RunType, 0, len(node.Parameters))
 	for _, paramRef := range node.Parameters {

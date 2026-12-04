@@ -230,9 +230,7 @@ func emitIndexSignatureRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 	return RTCode{Code: body, Type: CodeS}
 }
 
-// emitTupleRestoreFromJson restores members at their JSON positions, then unfolds the rest slot back into flat items.
-// A rest tuple converts only its exact wire form (full length, an array in the rest slot): anything else is left for
-// validation to refuse.
+// emitTupleRestoreFromJson unfolds the rest slot after the members restore; any other shape is left for validation.
 func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
 		return RTCode{Code: "", Type: CodeS}
@@ -256,6 +254,7 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 		return RTCode{Code: "if (Array.isArray(" + v + ")) {" + strings.Join(parts, ";") + "}", Type: CodeS}
 	}
 	restSlot := v + "[" + strconv.Itoa(restIndex) + "]"
+	// a body of any other shape is left for validation: unfolding it would throw a raw TypeError
 	guard := "Array.isArray(" + v + ") && " + v + ".length === " + strconv.Itoa(len(members)) + " && Array.isArray(" + restSlot + ")"
 	parts = append(parts, unfoldTupleRest(v, ctx))
 	return RTCode{Code: "if (" + guard + ") {" + strings.Join(parts, ";") + "}", Type: CodeS}

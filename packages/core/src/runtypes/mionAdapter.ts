@@ -97,7 +97,7 @@ export interface RtMethodReflection {
   paramNames: string[];
   /** the last param is a rest param: it takes any number of values from its position on */
   paramsRest?: boolean;
-  /** A tuple params type only: the JSON params array's fixed length, the rest params counting as one slot. */
+  /** Tuple params only: the JSON params array's fixed length, the rest params counting as one slot. */
   paramsWireLength?: number;
   /** Per optional param slot, the value a missing one is written as in JSON (see `RunType.absent`). */
   paramsAbsent?: ParamsAbsentMarkers;
@@ -381,7 +381,6 @@ export function getReflectionFromMarkers(
 
 // ############# headers middlewares #############
 
-/** Node shape used while walking the runtype graph for header names. */
 interface ParamFromRunType {
   name?: string;
   optional?: boolean;
@@ -389,6 +388,7 @@ interface ParamFromRunType {
   absent?: AbsentMarker;
 }
 
+/** Node shape used while walking the runtype graph for header names. */
 interface RtNodeLike {
   kind?: unknown;
   typeName?: unknown;

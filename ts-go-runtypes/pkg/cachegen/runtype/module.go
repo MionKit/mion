@@ -53,8 +53,7 @@ func renderFactoryArgs(runType *reflection.RunType, jsonMaxBytes int, nodes map[
 	return trimTrailingUndefined(args)
 }
 
-// absentArg renders the marker a missing optional tuple slot is written as (`0`, `null` or `false`), from the same
-// helper the JSON encoders use, so a client writing params without an encoder agrees with them; a hole otherwise.
+// absentArg uses the JSON encoders' own helper, so a client writing params without an encoder agrees with them.
 func absentArg(runType *reflection.RunType, nodes map[string]*reflection.RunType) string {
 	if runType.Kind != reflection.KindTupleMember || !runType.Optional || runType.Child == nil {
 		return ""

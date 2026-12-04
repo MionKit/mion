@@ -327,8 +327,7 @@ func collectionBytes(count, itemBytes int) int {
 	return 2 + count*itemBytes + (count - 1)
 }
 
-// tupleBytes: brackets + every member + commas. An optional member counts present, at least as wide as `false`, the
-// widest absent marker; a rest member is one array slot under the array rule.
+// tupleBytes counts every member present, an optional one at least as wide as `false`, the widest absent marker.
 func (w *walker) tupleBytes(rt *reflection.RunType, path string, depth int) Result {
 	total := 2
 	for i, child := range rt.Children {

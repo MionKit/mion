@@ -18,8 +18,7 @@ const (
 	wireAll = wireNumber | wireNull | wireBoolean
 )
 
-// encodedWireClasses reports which of number / null / boolean rt's JSON encode can be, in any strategy (clone and
-// mutate keep an object an object, compact makes it an array: neither is one of the three); a revisit adds nothing.
+// encodedWireClasses reports which of number / null / boolean rt's JSON encode can be, in any strategy.
 // Unsure answers all three: a wrong "none" lets a real value read as absent, a wrong "all" only costs a byte.
 func encodedWireClasses(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) wireClasses {
 	rt = ctx.ResolveRef(rt)

@@ -340,8 +340,8 @@ func emitIndexSignaturePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 	return RTCode{Code: body, Type: CodeS}
 }
 
-// emitTuplePrepareForJson folds the rest items into one array in the rest slot first, so every member then sits at
-// its JSON position; a missing optional becomes its absent marker. Not idempotent: a second run nests the rest again.
+// emitTuplePrepareForJson folds the rest first, so every member then sits at its JSON position.
+// Not idempotent: a second run nests the rest again.
 func emitTuplePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
 		return RTCode{Code: "", Type: CodeS}
@@ -373,8 +373,7 @@ func foldTupleRest(v string, restIndex int) string {
 	return v + "[" + pos + "] = " + v + ".splice(" + pos + ")"
 }
 
-// emitTupleMemberPrepareForJson writes a missing optional slot as its absent marker, the array growing when it is
-// past the end. A rest member walks the array foldTupleRest built.
+// emitTupleMemberPrepareForJson: a missing slot past the end grows the array; a rest walks foldTupleRest's array.
 func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
 		return RTCode{Code: "", Type: CodeS}

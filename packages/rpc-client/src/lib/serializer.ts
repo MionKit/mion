@@ -62,8 +62,7 @@ function serializeJsonBody(context: CallContext): string {
   return `{${props.join(',')}}`;
 }
 
-/** Plain wire forms every server decoder accepts, laid out full length for a method whose row is known; a
- *  HeadersSubset goes out as HTTP headers, never in the body */
+/** Plain wire forms every server decoder accepts; a HeadersSubset goes out as HTTP headers, never in the body */
 function serializeJSonBodyOptimistic(context: CallContext): string {
   const body: Record<string, any> = {};
   const subRequestIds = Object.keys(context.subRequestList);
@@ -98,8 +97,7 @@ function stringifyHandlerParams(method: MethodWithJitFns, params: any[], validat
   }
 }
 
-/** The fixed-length params array the encoder would write, without the encoder: a missing optional param is its
- *  absent marker, the rest arguments one array in the last slot. A plain-array params type stays flat. */
+/** The params array the encoder would write, built without it; a non-tuple params type stays flat. */
 export function toParamsWireLayout(method: MethodWithJitFns, params: any[]): any[] {
   const wireLength = method.paramsWireLength;
   if (wireLength === undefined) return params;
