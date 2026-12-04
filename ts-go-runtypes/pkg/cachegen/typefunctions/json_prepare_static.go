@@ -108,7 +108,7 @@ func emitStaticObjectPrepare(rt *reflection.RunType, ctx *EmitContext, a string)
 		return propertyAccessor("%R", name, safe) + " = " + value + ";"
 	}
 	for _, slot := range collectCompactDeclaredSlots(rt, ctx) {
-		if child := ctx.ResolveRef(slot.childRef); child != nil && (child.Kind == reflection.KindUndefined || child.Kind == reflection.KindVoid) {
+		if holdsOnlyUndefined(slot.childRef, ctx) {
 			// JSON leaves out a key holding `undefined`, so the wire never has it.
 			continue
 		}
@@ -140,7 +140,7 @@ func emitStaticObjectPrepare(rt *reflection.RunType, ctx *EmitContext, a string)
 	if len(signatures) > 1 {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	if len(signatures) == 1 {
+	if len(signatures) == 1 && !holdsOnlyUndefined(signatures[0].Child, ctx) {
 		keyVar := ctx.NextLocalVar("k")
 		ctx.SetLocalType(keyVar, "string")
 		value, ok := staticChild(signatures[0].Child, a+"["+keyVar+"]!", ctx)
@@ -152,6 +152,12 @@ func emitStaticObjectPrepare(rt *reflection.RunType, ctx *EmitContext, a string)
 	}
 	body.WriteString("return " + rVar + ";} return " + a + " as never")
 	return RTCode{Code: body.String(), Type: CodeRB}
+}
+
+// holdsOnlyUndefined is a member or index signature value typed `undefined` or `void`: JSON leaves its key out.
+func holdsOnlyUndefined(ref *reflection.RunType, ctx *EmitContext) bool {
+	child := ctx.ResolveRef(ref)
+	return child != nil && (child.Kind == reflection.KindUndefined || child.Kind == reflection.KindVoid)
 }
 
 func emitStaticArrayPrepare(rt *reflection.RunType, ctx *EmitContext, a string) RTCode {

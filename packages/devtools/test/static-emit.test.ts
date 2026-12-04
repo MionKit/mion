@@ -150,6 +150,13 @@ export interface T {id: Id; weights: Record<string, Kg>; at: Date}`,
     wrongDocs: ['"x"'],
   },
   {
+    name: 'undefinedValues',
+    source: `export interface T {gone: Record<string, undefined>; n: number}`,
+    valid: `[{gone: {a: undefined}, n: 1}, {gone: {}, n: 2}]`,
+    invalid: `[{gone: {a: 1}, n: 1}]`,
+    wrongDocs: ['{"gone":1,"n":1}'],
+  },
+  {
     name: 'readonlyMembers',
     source: `export interface T {readonly list: readonly Date[]; readonly m: ReadonlyMap<string, number>; readonly s: ReadonlySet<bigint>}`,
     valid: `[{list: [new Date(1)], m: new Map([['a', 1]]), s: new Set([1n])}]`,
