@@ -16,6 +16,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"unicode/utf16"
 
@@ -166,8 +167,6 @@ func (w *walker) walkKind(rt *reflection.RunType, path string, depth int) Result
 		return w.classBytes(rt, path, depth)
 	case reflection.KindProperty, reflection.KindPropertySignature, reflection.KindTupleMember, reflection.KindParameter:
 		return w.walk(rt.Child, path, depth+1)
-	case reflection.KindRest:
-		return w.arrayBytes(rt, rt.Child, path, depth)
 	case reflection.KindFunction, reflection.KindMethod, reflection.KindMethodSignature, reflection.KindSymbol, reflection.KindPromise:
 		// JSON.stringify drops these: absent in an object, `null` in an array.
 		return bounded(nullBytes)
@@ -328,11 +327,10 @@ func collectionBytes(count, itemBytes int) int {
 	return 2 + count*itemBytes + (count - 1)
 }
 
-// tupleBytes: brackets + every member (optional ones count in full, a dropped
-// member still costs `null`) + commas; a rest member takes the array rule.
+// tupleBytes: brackets + every member + commas. An optional member counts present, at least as wide as `false`, the
+// widest absent marker; a rest member is one array slot under the array rule.
 func (w *walker) tupleBytes(rt *reflection.RunType, path string, depth int) Result {
 	total := 2
-	members := 0
 	for i, child := range rt.Children {
 		member := w.deref(child)
 		if member == nil {
@@ -340,24 +338,21 @@ func (w *walker) tupleBytes(rt *reflection.RunType, path string, depth int) Resu
 		}
 		memberPath := path + "[" + strconv.Itoa(i) + "]"
 		var result Result
-		if member.Kind == reflection.KindRest {
+		if slices.Contains(member.Flags, "rest") {
 			result = w.arrayBytes(member, member.Child, memberPath, depth)
-			if !result.Bounded {
-				return result
-			}
-			// the rest's own brackets are not on the wire: its items are spliced in
-			total += result.Bytes - 2 + 1
-			continue
+		} else {
+			result = w.walk(member, memberPath, depth+1)
 		}
-		result = w.walk(member, memberPath, depth+1)
 		if !result.Bounded {
 			return result
 		}
+		if member.Optional {
+			result.Bytes = max(result.Bytes, boolBytes)
+		}
 		total += result.Bytes
-		members++
 	}
-	if members > 1 {
-		total += members - 1
+	if len(rt.Children) > 1 {
+		total += len(rt.Children) - 1
 	}
 	return bounded(total)
 }
