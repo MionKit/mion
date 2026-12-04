@@ -46,8 +46,10 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
   let callIds: string[] = [];
 
   const addRowsRequest = (ids: string[]) => {
-    // full length, as the router requires of a tuple: `0` is the absent marker of the optional `mode`
-    context.subRequestList[id] = {pointer: id.split('/'), id, isResolved: false, params: [ids, 0]} as SubRequest<any>;
+    // with its row known the serializer writes the absent `mode`; without it the params go out as written, so they
+    // carry the wire form the router requires: full length, `0` being the absent marker of `mode`
+    const params = hasMethod(id) ? [ids] : [ids, 0];
+    context.subRequestList[id] = {pointer: id.split('/'), id, isResolved: false, params} as SubRequest<any>;
   };
 
   return {
