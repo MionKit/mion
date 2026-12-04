@@ -86,24 +86,17 @@ type JSONShapeOptionalSlot<V, Depth extends number> =
   | JSONShape<Exclude<V, undefined>, _JSONShapeDepth[Depth]>
   | JSONShapeMarker<Exclude<V, undefined> extends infer M ? (M extends unknown ? JSONShapeNode<M, Depth> : never) : never>;
 
-/** A tuple travels full length: an optional slot holds its value or marker (no `?`), a rest is one array slot. Slot names are not kept. **/
-type JSONShapeTuple<
-  T extends readonly unknown[],
-  Depth extends number,
-  Head extends unknown[] = [],
-  Tail extends unknown[] = [],
-> = T extends readonly []
-  ? [...Head, ...Tail]
+/** A tuple travels full length: an optional slot holds its value or marker (no `?`), a rest, always last, is one array slot. Slot names are not kept. **/
+type JSONShapeTuple<T extends readonly unknown[], Depth extends number, Head extends unknown[] = []> = T extends readonly []
+  ? Head
   : T extends readonly [infer H, ...infer R]
-    ? JSONShapeTuple<R, Depth, [...Head, JSONShapeArraySlot<H, Depth>], Tail>
+    ? JSONShapeTuple<R, Depth, [...Head, JSONShapeArraySlot<H, Depth>]>
     : T extends readonly (infer E)[]
       ? E[] extends T
-        ? [...Head, JSONShapeArraySlot<E, Depth>[], ...Tail] // the rest
-        : T extends readonly [...infer I, infer L]
-          ? JSONShapeTuple<I, Depth, Head, [JSONShapeArraySlot<L, Depth>, ...Tail]> // a slot after the rest
-          : T extends readonly [(infer H)?, ...infer R]
-            ? JSONShapeTuple<R, Depth, [...Head, JSONShapeOptionalSlot<H, Depth>], Tail>
-            : never
+        ? [...Head, JSONShapeArraySlot<E, Depth>[]] // the rest
+        : T extends readonly [(infer H)?, ...infer R]
+          ? JSONShapeTuple<R, Depth, [...Head, JSONShapeOptionalSlot<H, Depth>]>
+          : never
       : never;
 
 /** A plain array keeps its items; a tuple is its fixed-length wire. **/

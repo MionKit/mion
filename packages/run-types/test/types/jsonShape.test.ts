@@ -94,8 +94,6 @@ function assertionsContainers() {
   type _optDate = Expect<Equals<JSONShape<[number, Date?]>, [number, string | 0]>>;
   type _rest = Expect<Equals<JSONShape<[number, ...string[]]>, [number, string[]]>>;
   type _optRest = Expect<Equals<JSONShape<[number, string?, ...Date[]]>, [number, string | 0, string[]]>>;
-  type _leadRest = Expect<Equals<JSONShape<[...string[], number]>, [string[], number]>>;
-  type _midRest = Expect<Equals<JSONShape<[number, ...bigint[], boolean]>, [number, `${bigint}`[], boolean]>>;
   type _labeled = Expect<Equals<JSONShape<[id: number, note?: string]>, [number, string | 0]>>;
   type _roTuple = Expect<Equals<JSONShape<readonly [number, ...string[]]>, [number, string[]]>>;
   type _empty = Expect<Equals<JSONShape<[]>, []>>;
@@ -119,8 +117,6 @@ function assertionsContainers() {
     _optDate,
     _rest,
     _optRest,
-    _leadRest,
-    _midRest,
     _labeled,
     _roTuple,
     _empty,

@@ -205,6 +205,9 @@
   "marker-temporal-lib-missing": [
     "type"
   ],
+  "marker-tuple-rest-not-last": [
+    "type"
+  ],
   "marker-type-id-collision": [
     "id",
     "firstType",

@@ -734,6 +734,9 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 			return pendingCall{}, diags, false
 		}
 	}
+	if diagnostic, found := state.tupleRestNotLastDiag(file, sourceFile, call, typeArgument); found {
+		return pendingCall{}, append(diags, diagnostic), false
+	}
 	// REFLECT-FORM CHECKS need T inferred from argument 0, so `new HeadersSubset(map)` keeps the T its signature resolved.
 	inReflectForm := len(call.TypeArguments()) == 0 && argsCount > 0 &&
 		state.paramZeroCarriesT(parameters, injectionTypeArgument)
@@ -883,6 +886,10 @@ func (state scanState) analyzeMultiSlotInjection(file string, call *ast.Node, in
 					finding.Related...,
 				))
 			}
+			continue
+		}
+		if diagnostic, found := state.tupleRestNotLastDiag(file, sourceFile, call, m.typeArg); found {
+			diags = append(diags, diagnostic)
 			continue
 		}
 		fnKeys := m.fnKeys

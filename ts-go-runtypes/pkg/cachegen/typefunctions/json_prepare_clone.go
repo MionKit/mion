@@ -550,7 +550,7 @@ func emitArrayPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 }
 
 // emitTuplePrepareForJsonClone emits a full-length tuple literal: a missing optional as its absent marker, the rest
-// items as one array in the rest slot. Members after a rest read from the value's end.
+// items as one array in the rest slot, the last one.
 func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
 		return RTCode{Code: "", Type: CodeS}
@@ -560,10 +560,6 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 	}
 	members := tupleMembers(rt, ctx)
 	restIndex := tupleRestIndex(members)
-	afterRest := 0
-	if restIndex >= 0 {
-		afterRest = len(members) - restIndex - 1
-	}
 	parts := make([]string, 0, len(members))
 	for i, member := range members {
 		if member.Child == nil || ctx.ResolveRef(member.Child) == nil {
@@ -572,7 +568,7 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 		}
 		// Function-typed slots latch as unsupported: a `null` placeholder would be a lossy clone of a structural position.
 		if i == restIndex {
-			restExpr, ok := restSlicePrepareForJsonClone(member, ctx, v, afterRest)
+			restExpr, ok := restSlicePrepareForJsonClone(member, ctx, v)
 			if !ok {
 				return RTCode{Code: "", Type: CodeNS}
 			}
@@ -580,9 +576,6 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 			continue
 		}
 		accessor := v + "[" + positionStr(member) + "]"
-		if restIndex >= 0 && i > restIndex {
-			accessor = v + "[" + v + ".length-" + strconv.Itoa(len(members)-i) + "]"
-		}
 		expr, ok := safeChildExpr(member.Child, accessor, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
@@ -596,12 +589,8 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 }
 
 // restSlicePrepareForJsonClone copies the rest items into their own array, mapped when the element needs work.
-func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, v string, afterRest int) (string, bool) {
-	slice := v + ".slice(" + positionStr(member)
-	if afterRest > 0 {
-		slice += ", " + v + ".length - " + strconv.Itoa(afterRest)
-	}
-	slice += ")"
+func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, v string) (string, bool) {
+	slice := v + ".slice(" + positionStr(member) + ")"
 	elemVar := ctx.NextLocalVar("e")
 	expr, ok := safeChildExpr(member.Child, elemVar, ctx)
 	if !ok {

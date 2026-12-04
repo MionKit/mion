@@ -257,19 +257,17 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 	}
 	restSlot := v + "[" + strconv.Itoa(restIndex) + "]"
 	guard := "Array.isArray(" + v + ") && " + v + ".length === " + strconv.Itoa(len(members)) + " && Array.isArray(" + restSlot + ")"
-	parts = append(parts, unfoldTupleRest(v, restIndex, ctx))
+	parts = append(parts, unfoldTupleRest(v, ctx))
 	return RTCode{Code: "if (" + guard + ") {" + strings.Join(parts, ";") + "}", Type: CodeS}
 }
 
-// unfoldTupleRest puts the rest slot's items back in place of the slot. A loop, not `push(...items)`: spreading a long
+// unfoldTupleRest puts the last slot's rest items back in its place. A loop, not `push(...items)`: spreading a long
 // rest would pass the engine's argument limit.
-func unfoldTupleRest(v string, restIndex int, ctx *EmitContext) string {
-	tailVar := ctx.NextLocalVar("t")
+func unfoldTupleRest(v string, ctx *EmitContext) string {
+	restVar := ctx.NextLocalVar("t")
 	iVar := ctx.NextLocalVar("i")
-	pos := strconv.Itoa(restIndex)
-	return "const " + tailVar + " = " + v + ".splice(" + pos + ");" +
-		"for (let " + iVar + " = 0; " + iVar + " < " + tailVar + "[0].length; " + iVar + "++) " + v + ".push(" + tailVar + "[0][" + iVar + "]);" +
-		"for (let " + iVar + " = 1; " + iVar + " < " + tailVar + ".length; " + iVar + "++) " + v + ".push(" + tailVar + "[" + iVar + "])"
+	return "const " + restVar + " = " + v + ".pop();" +
+		"for (let " + iVar + " = 0; " + iVar + " < " + restVar + ".length; " + iVar + "++) " + v + ".push(" + restVar + "[" + iVar + "])"
 }
 
 // emitTupleMemberRestoreFromJson turns an optional slot's absent marker back into `undefined`; a rest member restores
