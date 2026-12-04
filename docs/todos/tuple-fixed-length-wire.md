@@ -53,8 +53,9 @@ So the target is a JSON array whose length is fixed by the type, whatever the va
 2. **A missing optional item is `null`.** JSON has no `undefined`. Decoding turns that `null` back into
    `undefined`.
 3. **A rest item is ONE array in the last slot.** `[]` when the value has no rest items.
-4. **Only the new form is written and read.** No decoder code reads today's short or flat forms (repo rule: no
-   compatibility shims). The router refuses a params array of the wrong length (see Router below). For a tuple
+4. **Only the new form is written and read.** No decoder code reads today's short or flat forms. A breaking wire
+   change is fine: client and server always run the same mion version and the same generated code, so there is
+   no old client to keep working. The router refuses a params array of the wrong length (see Router below). For a tuple
    nested inside user data, decoders follow the existing rule "convert only the exact wire form, leave anything
    else for validation to refuse" (`json_restore.go:41`, `bigint_wire.go:29`).
 5. **A params type that is a plain array stays a plain array.** `(ctx, ...ids: number[])` gives a params type of
@@ -496,7 +497,7 @@ this change touched, review its report against the code, and commit it as its ow
   does not change.
 - Union `[index, value]` envelopes and Map `[key, value]` pairs: fixed-length tuples already, no change.
 - Generic spreads (`Flags: ["variadic"]`): resolved types only.
-- Reading today's forms. No compatibility code.
+- Reading today's forms: client and server share one version, nothing sends them.
 
 ## Done when
 
