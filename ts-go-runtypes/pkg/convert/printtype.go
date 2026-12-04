@@ -639,6 +639,9 @@ func jsDocTagLine(name string) string {
 
 // indexSignatureText renders one `[key: K]: V` member; the key's NAME is not in the id, so `key` keeps it stable.
 func (ctx *printContext) indexSignatureText(index indexSignature) (string, *Diagnostic) {
+	if index.key.Kind == reflection.KindTemplateLiteral && ctx.flags&flagsStringIndexKey != 0 {
+		index.key = &reflection.RunType{Kind: reflection.KindString}
+	}
 	keyText, keyDiag := ctx.typeExpr(index.key)
 	if keyDiag != nil {
 		return "", keyDiag

@@ -936,3 +936,28 @@ func TestStaticEmit_UnionKeyOneArmOwns(t *testing.T) {
 		t.Fatalf("want the union key read past an undefined test:\n%v", files)
 	}
 }
+
+// TestStaticEmit_PatternIndexKeyPrintsString: a template literal index key prints as `string`, so the validator's
+// `for (const k in v)` key reads the record; the pattern itself is still tested.
+func TestStaticEmit_PatternIndexKeyPrintsString(t *testing.T) {
+	diags, files := staticBuild(t, map[string]string{"pattern.ts": "import {createValidateFn} from '@mionjs/run-types';\n" +
+		"export type T = {[key: `api/${string}`]: number};\nexport const isT = createValidateFn<T>();\n"})
+	if len(diags) != 0 {
+		t.Fatalf("want no diagnostics, got %+v", diags)
+	}
+	var typeText, validator string
+	for _, path := range sortedPaths(files) {
+		if strings.Contains(files[path], "[key: ") {
+			typeText = files[path]
+		}
+		if strings.Contains(files[path], "for (const k0 in v)") {
+			validator = files[path]
+		}
+	}
+	if !strings.Contains(typeText, "[key: string]: number") {
+		t.Errorf("want the key printed as string:\n%s", typeText)
+	}
+	if !strings.Contains(validator, ".test(k0)") {
+		t.Errorf("want the key pattern still tested:\n%s", validator)
+	}
+}

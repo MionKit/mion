@@ -87,6 +87,9 @@ const (
 	// flagsFormatBase prints a format as its base type: the brand's keys are optional, so the two assign both ways,
 	// and scriptc reads a member of a base type natively but one of `string & {brand}` only at runtime.
 	flagsFormatBase
+	// flagsStringIndexKey prints a template literal index key as `string`: a loop key is a `string`, which cannot index a
+	// pattern keyed record. The pattern is still checked, so the two take the same values.
+	flagsStringIndexKey
 )
 
 // enter marks a node as on-path and returns the unmark func; the second result is false when the
