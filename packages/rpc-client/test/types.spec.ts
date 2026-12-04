@@ -21,7 +21,15 @@ import type {TestServerApi, csrf} from '@mionjs/test-server';
 import type {InjectApiMetadata, InjectBuildVersion} from '@mionjs/run-types';
 import type {RouteSyncError, SyncRoutesHandler} from '@mionjs/core/middlewares';
 import {HeadersSubset} from '@mionjs/core';
-import type {RpcError, ValidationError, ThrownError, UserThrownError, RunTypeError, BatchMapping} from '@mionjs/core';
+import type {
+  RpcError,
+  ValidationError,
+  ThrownError,
+  ThrownErrors,
+  UserThrownError,
+  RunTypeError,
+  BatchMapping,
+} from '@mionjs/core';
 import {isMionThrownError} from '@mionjs/core';
 
 // The route id rides the subrequest TYPE (the key path joined with `/`) next to the API, so it
@@ -159,7 +167,7 @@ describe('the response slot is typed from the middlewares of the API', () => {
       | ValidationError
       | undefined
     >();
-    expectTypeOf(response['@thrownErrors']).toEqualTypeOf<ThrownError[] | undefined>();
+    expectTypeOf(response['@thrownErrors']).toEqualTypeOf<ThrownErrors | undefined>();
     // routes are slot 0, so the type names middlewares only
     // @ts-expect-error a route is not part of the response type
     void response.sayHello;

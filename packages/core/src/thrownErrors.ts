@@ -97,6 +97,11 @@ export type UserThrownError = AnyRpcError;
 /** An entry of `@thrownErrors`. A `type` never proves the error is mion's: narrow with `isMionThrownError`. */
 export type ThrownError = MionThrownError | UserThrownError;
 
+/** `@thrownErrors` on the client. An interface, so its union is built only where it is read. */
+export interface ThrownErrors extends Array<ThrownError> {
+  [index: number]: ThrownError;
+}
+
 /** mion's own thrown error of one type. */
 export type MionThrownErrorOf<ErrType extends MionThrownError['type']> = Extract<MionThrownError, {type: ErrType}>;
 

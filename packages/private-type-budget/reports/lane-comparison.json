@@ -35,11 +35,11 @@
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3226,
+              "delta": 3163,
               "budget": 3179
             }
           ],
-          "total": 6241
+          "total": 6178
         },
         {
           "name": "type-only",
@@ -71,11 +71,11 @@
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3132,
+              "delta": 3069,
               "budget": 3106
             }
           ],
-          "total": 4333
+          "total": 4270
         },
         {
           "name": "builder",
@@ -107,11 +107,11 @@
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3376,
+              "delta": 3313,
               "budget": 3346
             }
           ],
-          "total": 5084
+          "total": 5021
         }
       ]
     },
@@ -148,11 +148,11 @@
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3226,
+              "delta": 3163,
               "budget": 3179
             }
           ],
-          "total": 6257
+          "total": 6194
         },
         {
           "name": "type-only",
@@ -184,11 +184,11 @@
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3132,
+              "delta": 3069,
               "budget": 3106
             }
           ],
-          "total": 4333
+          "total": 4270
         },
         {
           "name": "builder",
@@ -220,11 +220,11 @@
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3376,
+              "delta": 3313,
               "budget": 3346
             }
           ],
-          "total": 5084
+          "total": 5021
         }
       ]
     },
@@ -261,11 +261,11 @@
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3226,
+              "delta": 3163,
               "budget": 3179
             }
           ],
-          "total": 6256
+          "total": 6193
         },
         {
           "name": "type-only",
@@ -297,11 +297,11 @@
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3132,
+              "delta": 3069,
               "budget": 3106
             }
           ],
-          "total": 4328
+          "total": 4265
         },
         {
           "name": "builder",
@@ -333,11 +333,11 @@
             {
               "step": 5,
               "label": "initClient",
-              "delta": 3376,
+              "delta": 3313,
               "budget": 3346
             }
           ],
-          "total": 5075
+          "total": 5012
         }
       ]
     }
