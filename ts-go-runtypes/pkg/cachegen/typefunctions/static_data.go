@@ -164,6 +164,10 @@ func (walk *staticDataWalk) visitObject(node *reflection.RunType, path string) {
 		}
 		switch member.Kind {
 		case reflection.KindIndexSignature:
+			// The wire drops a symbol key or a function value, as wireObject does.
+			if value := walk.ctx.ResolveRef(member.Child); value == nil || isSymbolKeyedIndexSig(member, walk.ctx) || isCallableValue(value, walk.ctx) {
+				continue
+			}
 			data++
 			indexed = true
 			walk.visit(member.Child, path+"[key]")

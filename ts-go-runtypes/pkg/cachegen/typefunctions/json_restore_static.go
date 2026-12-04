@@ -411,8 +411,13 @@ func emitStaticEnvelopedRestore(ctx *EmitContext, a string, layout FlatLayout) R
 		if !ok {
 			return false
 		}
-		arms = append(arms, "if ("+a+".i === "+quoteJS(index)+") {const "+payload+" = "+a+".v; if ("+staticWireTest(resolved, payload)+") return "+
-			value+"; return "+payload+" as never}")
+		head := "if (" + a + ".i === " + quoteJS(index) + ") {const " + payload + " = " + a + ".v; "
+		// `object` has no wire test: its index alone picks it.
+		if test := staticWireTest(resolved, payload); test != "" {
+			arms = append(arms, head+"if ("+test+") return "+value+"; return "+payload+" as never}")
+		} else {
+			arms = append(arms, head+"return "+value+"}")
+		}
 		return true
 	}
 	for _, member := range layout.AtomicMembers {
