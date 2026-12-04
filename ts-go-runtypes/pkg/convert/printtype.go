@@ -160,7 +160,7 @@ func isIdentifierText(text string) bool {
 
 // typeExprCore is the kind dispatch behind typeExpr, without the reference / cycle / meta layer.
 func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagnostic) {
-	if annotation := node.FormatAnnotation; annotation != nil && !isStructuralAnnotation(annotation) {
+	if annotation := node.FormatAnnotation; annotation != nil && !isStructuralAnnotation(annotation) && ctx.flags&flagsFormatBase == 0 {
 		family, params, known := leafFormat(annotation)
 		if !known {
 			return "", unsupportedFormatDiag(annotation.Name, ctx.decl)

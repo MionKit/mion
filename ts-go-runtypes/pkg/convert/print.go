@@ -84,6 +84,9 @@ const (
 	// flagsOptionalUndefined prints an optional member as `?: X | undefined`: the reflected type cannot tell it from
 	// `?: X`, and under exactOptionalPropertyTypes only the wider one takes both.
 	flagsOptionalUndefined
+	// flagsFormatBase prints a format as its base type: the brand's keys are optional, so the two assign both ways,
+	// and scriptc reads a member of a base type natively but one of `string & {brand}` only at runtime.
+	flagsFormatBase
 )
 
 // enter marks a node as on-path and returns the unmark func; the second result is false when the

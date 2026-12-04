@@ -523,7 +523,7 @@ func NewTypeModulePrinter(resolve func(id string) *reflection.RunType) *DeclPrin
 
 // Static is the emitMode static printer; members keep declared order, since scriptc lays an object out in that order.
 func (printer *DeclPrinter) Static() *DeclPrinter {
-	printer.flags = printer.flags&^flagsSortMembers | flagsMutableMembers | flagsOptionalUndefined
+	printer.flags = printer.flags&^flagsSortMembers | flagsMutableMembers | flagsOptionalUndefined | flagsFormatBase
 	return printer
 }
 

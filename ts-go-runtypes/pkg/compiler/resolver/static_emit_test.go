@@ -758,6 +758,26 @@ func TestStaticEmit_SplitIndexSignatures(t *testing.T) {
 	}
 }
 
+// A static type module spells a format as its base type: scriptc reads a member typed `string & {brand}` only at
+// runtime, and the brand's optional keys keep the two assignable both ways.
+func TestStaticEmit_FormatPrintsItsBase(t *testing.T) {
+	_, files := staticBuild(t, map[string]string{"format.ts": "import {createValidateFn} from '@mionjs/run-types';\n" +
+		"import type {RegexString, Email} from '@mionjs/run-types/formats';\n" +
+		"export interface T {re: RegexString; mail: Email}\nexport const isT = createValidateFn<T>();\n"})
+	for _, path := range sortedPaths(files) {
+		if !strings.Contains(path, "/t/") {
+			continue
+		}
+		if strings.Contains(files[path], "TypeFormat") || strings.Contains(files[path], "TF.") {
+			t.Errorf("%s spells a format brand:\n%s", path, files[path])
+		}
+		if strings.Contains(files[path], "{re: string, mail: string}") || strings.Contains(files[path], "{re: string; mail: string}") {
+			return
+		}
+	}
+	t.Fatalf("no type module spells {re: string, mail: string}:\n%v", files)
+}
+
 // TestStaticEmit_ParseRefusalNamesItsPath: a decoder whose parse target has no typed form names where the rule fired.
 func TestStaticEmit_ParseRefusalNamesItsPath(t *testing.T) {
 	source := "import {createJsonDecoderFn} from '@mionjs/run-types';\n" +
