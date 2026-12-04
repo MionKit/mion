@@ -89,6 +89,7 @@ That last row is the important one.
 | `rtFormat` | `format` | the named type-format family the value belongs to |
 | `rtFormatParams` | the constraint keywords | family parameters that have no standard keyword |
 | `tsLabels` | `prefixItems` | tuple slot names |
+| `tsTuple` | `prefixItems` | which tuple slots are optional, and which one is the rest |
 | `tsReadonly` | `required` | the members that are `readonly` |
 | `tsIndexes` | `additionalProperties` | index signatures whose key is not a plain string |
 | `tsTemplate` | `pattern` | the parts of a template literal type |
@@ -289,6 +290,20 @@ The list MUST cover every slot or it is ignored whole. A partial list would prod
 
 ---
 
+## `tsTuple`
+
+**`TS-TUPLE`** — a tuple travels at a fixed length, one `prefixItems` entry per slot. A missing optional item is written as a marker, the first of `0`, `null`, `false` its slot can never hold, and the rest items as one array in the rest slot. `optional` lists the optional slots, `rest` the rest slot.
+
+```json
+{"type": "array", "prefixItems": [{"type": "number"}, {"anyOf": [{"type": "string"}, {"const": 0}]},
+ {"type": "array", "items": {"type": "string", "format": "date-time", "jsType": "Date"}}],
+ "minItems": 3, "items": false, "tsTuple": {"optional": [1], "rest": 2}}
+```
+
+Decodes to `[number, string?, ...Date[]]`. Without it the schema reads as `[number, string | 0, Date[]]`: an optional slot looks like a slot that also takes the marker, and a rest like a trailing array slot. `rest` is an index, not a flag, because a rest can sit before other slots (`[...string[], number]`).
+
+---
+
 ## `tsReadonly`
 
 **`TS-READONLY`** — the members carrying the `readonly` modifier, named the way `required` names its own.
@@ -352,7 +367,7 @@ Only placeholders TypeScript can interpolate appear here: `string`, `number`, `b
 
 Decodes to `(message: string) => boolean`.
 
-Functions have no wire form at all, so there is no `type` beside it and nothing for `TS-WIRE-HALF` to require. Using a tuple schema for the parameters means optional slots, a rest slot and the parameter names all come from keywords that already exist.
+Functions have no wire form at all, so there is no `type` beside it and nothing for `TS-WIRE-HALF` to require. Using a tuple schema for the parameters means optional parameters, a rest parameter and the parameter names all come from keywords that already exist (`TS-TUPLE`, `TS-LABELS`).
 
 ---
 

@@ -65,20 +65,30 @@ type UnionWireProp struct {
 	Candidates   []*reflection.RunType
 }
 
-// UnionLayoutFn supplies the wire layout for a union node, nil when the caller has none: the renderer
-// then spells the union in its natural form, correct for raw unions and the convert-parity path.
+// UnionLayoutFn supplies the wire layout for a union node.
 type UnionLayoutFn func(union *reflection.RunType) *UnionWireLayout
+
+// AbsentMarkerFn answers the marker (`0`, `null` or `false`) a missing optional tuple slot holding child is written as.
+type AbsentMarkerFn func(child *reflection.RunType) string
+
+// WireHooks hands the renderer the encoders' own wire decisions, so the document and the encoder cannot disagree.
+type WireHooks struct {
+	// UnionLayout nil spells every union in its natural form, correct for raw unions and the convert-parity path.
+	UnionLayout UnionLayoutFn
+	// AbsentMarker nil writes `null`, the marker of a slot that can hold all three.
+	AbsentMarker AbsentMarkerFn
+}
 
 // RenderDocument renders the JSON-Schema document for root; deref resolves `{kind: ref, id}` sentinels
 // to their canonical nodes (identity when the graph is already fully wired).
 func RenderDocument(root *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType) Document {
-	return RenderDocumentWire(root, deref, nil)
+	return RenderDocumentWire(root, deref, WireHooks{})
 }
 
-// RenderDocumentWire is RenderDocument with a union wire-layout provider: the jsc cache emitter passes
-// a projection of the REAL FlatLayout so wrapped unions render their envelope, not the natural form.
-func RenderDocumentWire(root *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType, layoutFor UnionLayoutFn) Document {
-	renderState := &docRenderer{deref: deref, layoutFor: layoutFor, walking: map[string]bool{}, defs: map[string]*reflection.RunType{}}
+// RenderDocumentWire is RenderDocument with the encoders' wire decisions: the jsc cache emitter passes a projection
+// of the REAL FlatLayout so wrapped unions render their envelope, and the real absent marker of each optional slot.
+func RenderDocumentWire(root *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType, hooks WireHooks) Document {
+	renderState := &docRenderer{deref: deref, layoutFor: hooks.UnionLayout, markerFor: hooks.AbsentMarker, walking: map[string]bool{}, defs: map[string]*reflection.RunType{}}
 	resolvedRoot := renderState.resolve(root)
 	if resolvedRoot != nil {
 		renderState.rootID = resolvedRoot.ID
@@ -124,6 +134,7 @@ func RenderDocumentWire(root *reflection.RunType, deref func(*reflection.RunType
 type docRenderer struct {
 	deref     func(*reflection.RunType) *reflection.RunType
 	layoutFor UnionLayoutFn
+	markerFor AbsentMarkerFn
 	rootID    string
 	walking   map[string]bool
 	defs      map[string]*reflection.RunType
@@ -651,60 +662,64 @@ func (r *docRenderer) closedParts(node *reflection.RunType, params map[string]an
 	return append(parts, "additionalProperties: false")
 }
 
-// tupleText renders a tuple as prefixItems / minItems / items, plus tsLabels when every slot is named.
+// tupleText renders a tuple as its fixed-length wire form, see tupleSlotsText.
 func (r *docRenderer) tupleText(node *reflection.RunType) string {
-	var required, optional []*reflection.RunType
-	var rest *reflection.RunType
-	var labels []string
-	memberCount, labelCount := 0, 0
+	members := make([]*reflection.RunType, 0, len(node.Children))
 	for _, memberRef := range node.Children {
 		member := r.resolve(memberRef)
 		if member == nil {
 			return r.degrade("a tuple with an unresolved member rendered as {type: 'array'}")
 		}
-		inner := member.Child
-		memberCount++
-		if member.Name != "" {
-			labelCount++
-		}
-		isRest := false
-		for _, flag := range member.Flags {
-			if flag == "rest" {
-				isRest = true
-			}
+		members = append(members, member)
+	}
+	return r.tupleSlotsText(members, false)
+}
+
+// tupleSlotsText renders tuple members or function parameters as the JSON array they travel as: one prefixItems
+// entry per slot and that exact length. A missing optional is its absent marker, a rest one array; tsTuple names
+// both so a reader can rebuild the TypeScript tuple, tsLabels the names when every slot has one. A rest tuple
+// member's child is the element, a rest parameter's the whole array (restIsArray).
+func (r *docRenderer) tupleSlotsText(members []*reflection.RunType, restIsArray bool) string {
+	prefixParts := make([]string, 0, len(members))
+	labels := make([]string, 0, len(members))
+	var optionalIndexes []string
+	restIndex := -1
+	seenOptional := false
+	labeled := len(members) > 0
+	for i, member := range members {
+		if member.Name == "" {
+			labeled = false
 		}
 		labels = append(labels, member.Name)
 		switch {
-		case isRest:
-			if rest != nil {
+		case nodeHasFlag(member, "rest"):
+			if restIndex >= 0 {
 				r.warn("a tuple with two rest slots rendered as {type: 'array'}")
 				return "{type: 'array'}"
 			}
-			rest = inner
+			restIndex = i
+			if restIsArray {
+				prefixParts = append(prefixParts, r.expr(member.Child))
+			} else {
+				prefixParts = append(prefixParts, fmt.Sprintf("{type: 'array', items: %s}", r.expr(member.Child)))
+			}
 		case member.Optional:
-			optional = append(optional, inner)
+			seenOptional = true
+			optionalIndexes = append(optionalIndexes, strconv.Itoa(i))
+			prefixParts = append(prefixParts, fmt.Sprintf("{anyOf: [%s, {const: %s}]}", r.expr(member.Child), r.absentMarker(member.Child)))
 		default:
-			if len(optional) > 0 || rest != nil {
+			if seenOptional {
 				r.warn("a tuple with interleaved optional slots rendered as {type: 'array'}")
 				return "{type: 'array'}"
 			}
-			required = append(required, inner)
+			prefixParts = append(prefixParts, r.expr(member.Child))
 		}
 	}
-	labeled := memberCount > 0 && labelCount == memberCount
-	prefixParts := make([]string, 0, len(required)+len(optional))
-	for _, member := range append(append([]*reflection.RunType{}, required...), optional...) {
-		prefixParts = append(prefixParts, r.expr(member))
-	}
 	out := fmt.Sprintf("{type: 'array', prefixItems: [%s]", strings.Join(prefixParts, ", "))
-	if len(required) > 0 {
-		out += fmt.Sprintf(", minItems: %d", len(required))
+	if len(members) > 0 {
+		out += fmt.Sprintf(", minItems: %d", len(members))
 	}
-	if rest != nil {
-		out += fmt.Sprintf(", items: %s", r.expr(rest))
-	} else {
-		out += ", items: false"
-	}
+	out += ", items: false"
 	if labeled {
 		quoted := make([]string, 0, len(labels))
 		for _, label := range labels {
@@ -712,7 +727,24 @@ func (r *docRenderer) tupleText(node *reflection.RunType) string {
 		}
 		out += fmt.Sprintf(", tsLabels: [%s]", strings.Join(quoted, ", "))
 	}
+	if len(optionalIndexes) > 0 || restIndex >= 0 {
+		shape := make([]string, 0, 2)
+		if len(optionalIndexes) > 0 {
+			shape = append(shape, fmt.Sprintf("optional: [%s]", strings.Join(optionalIndexes, ", ")))
+		}
+		if restIndex >= 0 {
+			shape = append(shape, fmt.Sprintf("rest: %d", restIndex))
+		}
+		out += fmt.Sprintf(", tsTuple: {%s}", strings.Join(shape, ", "))
+	}
 	return out + "}"
+}
+
+func (r *docRenderer) absentMarker(child *reflection.RunType) string {
+	if r.markerFor == nil {
+		return "null"
+	}
+	return r.markerFor(child)
 }
 
 // templateText renders a template literal as pattern + tsTemplate, degrading to the anchored pattern
@@ -740,43 +772,22 @@ func (r *docRenderer) templateText(node *reflection.RunType) string {
 		QuoteSingle(TemplateWirePattern(texts)), strings.Join(quotedTexts, ", "), strings.Join(placeholderTexts, ", "))
 }
 
-// functionText renders a signature as the tsFunction dialect; defaulted / optional / rest params degrade.
+// functionText renders a signature as the tsFunction dialect, its params as the tuple they travel as; a defaulted
+// param degrades.
 func (r *docRenderer) functionText(node *reflection.RunType) string {
-	var prefixParts []string
-	var labels []string
-	labeled := len(node.Parameters) > 0
-	requiredCount := 0
+	params := make([]*reflection.RunType, 0, len(node.Parameters))
 	for _, paramRef := range node.Parameters {
 		param := r.resolve(paramRef)
-		if param == nil || param.DefaultVal != nil || nodeHasFlag(param, "nonLiteralDefault") ||
-			param.Optional || nodeHasFlag(param, "rest") {
-			return r.degrade("a signature with optional/rest/defaulted parameters has no document spelling; rendered as {}")
+		if param == nil || param.DefaultVal != nil || nodeHasFlag(param, "nonLiteralDefault") {
+			return r.degrade("a signature with defaulted parameters has no document spelling; rendered as {}")
 		}
-		if param.Name == "" {
-			labeled = false
-		}
-		labels = append(labels, param.Name)
-		prefixParts = append(prefixParts, r.expr(param.Child))
-		requiredCount++
+		params = append(params, param)
 	}
 	returnText := "{jsType: 'void'}"
 	if node.Return != nil {
 		returnText = r.expr(node.Return)
 	}
-	paramsText := fmt.Sprintf("{type: 'array', prefixItems: [%s]", strings.Join(prefixParts, ", "))
-	if requiredCount > 0 {
-		paramsText += fmt.Sprintf(", minItems: %d", requiredCount)
-	}
-	paramsText += ", items: false"
-	if labeled {
-		quoted := make([]string, 0, len(labels))
-		for _, label := range labels {
-			quoted = append(quoted, QuoteSingle(label))
-		}
-		paramsText += fmt.Sprintf(", tsLabels: [%s]", strings.Join(quoted, ", "))
-	}
-	paramsText += "}"
-	return fmt.Sprintf("{tsFunction: {params: %s, return: %s}}", paramsText, returnText)
+	return fmt.Sprintf("{tsFunction: {params: %s, return: %s}}", r.tupleSlotsText(params, true), returnText)
 }
 
 // nativeArguments derefs the KindParameter wrappers in a Map/Set node's Arguments slot, in order.

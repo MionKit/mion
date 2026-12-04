@@ -337,33 +337,23 @@ function objectSchema(node: RunType, ctx: WalkContext): MutableSchema {
   return schema;
 }
 
+// The wire tuple is fixed length: a rest is one array slot, a missing optional its absent marker. The prototype cannot
+// see which of 0, null, false the encoder picked for a slot, so it admits all three.
 function tupleSchema(node: RunType, ctx: WalkContext): MutableSchema {
   const prefixItems: JsonSchemaOut[] = [];
-  let rest: JsonSchemaOut | undefined;
-  let firstOptional = -1;
   const members = node.children ?? [];
   for (let i = 0; i < members.length; i++) {
     const member = members[i];
     const child = member.child ?? member;
-    // A rest member is a tupleMember flagged 'rest' whose child is the ELEMENT
-    // type (verified on the live graph); kind rest nodes are handled too.
-    const isRest = (member.flags as string[] | undefined)?.includes('rest') === true;
-    if (isRest || kindOf(member) === K.rest || kindOf(child) === K.rest) {
-      const restNode = kindOf(child) === K.rest ? child : member;
-      rest = walkOrThrow(restNode.child ?? restNode, ctx, 'tuple rest element');
+    // A rest member is a tupleMember flagged 'rest' whose child is the ELEMENT type (verified on the live graph).
+    if ((member.flags as string[] | undefined)?.includes('rest') === true) {
+      prefixItems.push({type: 'array', items: walkOrThrow(child, ctx, 'tuple rest element')});
       continue;
     }
-    if (member.optional === true && firstOptional === -1) firstOptional = prefixItems.length;
-    prefixItems.push(walkOrThrow(child, ctx, `tuple member ${i}`));
+    const slot = walkOrThrow(child, ctx, `tuple member ${i}`);
+    prefixItems.push(member.optional === true ? {anyOf: [slot, {enum: [0, null, false]}]} : slot);
   }
-  const schema: MutableSchema = {type: 'array', prefixItems};
-  schema.minItems = firstOptional === -1 ? prefixItems.length : firstOptional;
-  if (rest !== undefined) schema.items = rest;
-  else {
-    schema.items = false;
-    schema.maxItems = prefixItems.length;
-  }
-  return schema;
+  return {type: 'array', prefixItems, minItems: prefixItems.length, maxItems: prefixItems.length, items: false};
 }
 
 // Tracks union children that carried (and absorbed) an `undefined` member at a
