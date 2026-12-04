@@ -81,7 +81,7 @@ type FlatMergedProp struct {
 	// Always implies !Required (the stripped member never marks the prop present).
 	HasStrippedCandidate bool
 	Candidates           []FlatPropCandidate
-	// Placeholder is the positional slot's absent marker (mergedSlotPlaceholder), empty when Required or keyed.
+	// Placeholder is the positional slot's absent marker (mergedSlotAbsentMarker), empty when Required or keyed.
 	Placeholder string
 }
 

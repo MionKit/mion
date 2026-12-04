@@ -69,7 +69,7 @@ func buildCompactFlatLayout(rt *reflection.RunType, ctx *EmitContext) FlatLayout
 	layout := buildFlatLayout(rt, ctx)
 	layout.PositionalMerged = len(layout.ObjectMembers) > 0 && !layout.hasIndexSignatureMember(ctx)
 	for i := 0; layout.PositionalMerged && i < len(layout.MergedProps); i++ {
-		layout.MergedProps[i].Placeholder, layout.PositionalMerged = mergedSlotPlaceholder(layout.MergedProps[i], ctx)
+		layout.MergedProps[i].Placeholder, layout.PositionalMerged = mergedSlotAbsentMarker(layout.MergedProps[i], ctx)
 	}
 	if layout.PositionalMerged {
 		layout.AtomicNeedsTuple = compactPositionalNeedsEnvelope(layout)
