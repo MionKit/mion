@@ -145,6 +145,37 @@ Routes call the value-level families directly; the caller owns `JSON.stringify` 
 is `PublicApi.types.params` (`rpc-router/src/types/publicMethods.ts:98-111`), compiled like any other type
 (`ts-go-runtypes/pkg/compiler/apimeta/tree.go:200`, `pkg/compiler/resolver/apigen.go:631-656,727-729`).
 
+## What shipped, where it differs from the plan
+
+- **One marker helper, no strategy argument.** `absentMarkerOf` / `AbsentMarker` (`absent_marker.go`) serve every
+  strategy: clone and mutate keep an object an object, compact makes it an array, and neither is one of `0`,
+  `null`, `false`, so the encoded classes are the same in all three.
+- **Leading and middle rests work in every JSON family**, not only a trailing one: JSON positions equal member
+  positions, members after the rest read `v[v.length - k]`. Validation of such tuples was already broken on main
+  (it refuses every value) and stays out of scope; it is filed apart.
+- **`tsTuple.rest` is an index** (`{optional: number[], rest?: number}`), not `true`: a rest can sit anywhere.
+- **The schema admits all three markers on an optional slot** in the test-only proto emitter; the real renderer
+  writes the slot's own marker (`{anyOf: [schema, {const: marker}]}`).
+- **`JSONShape` drops tuple labels.** Keeping them cost more than it gave.
+- **The marker reaches JS through a new reflection row slot 22, `absent`**, on optional tuple members, computed in
+  Go by `AbsentMarker`. Core builds `paramsWireLength` and `paramsAbsent` (an object keyed by slot, since an array's
+  holes would turn into `null` in JSON) from it; the router copies both and `paramsRest` to the client.
+- **The client sends its metadata piggyback as `[ids, 0]`**: `mode` is optional and `0` is its marker.
+- **Two bugs found on the way, fixed here, own commits:** the batch mapping cache key lacked the param position
+  (two mappings into two params of one route shared one step), and `tupleBytes` sized a rest by a kind nothing
+  creates.
+- **Step 9 (mutate resend), user decision: not a bug.** A mutate encoder consumes the caller's data by design and
+  only the first round has to work. The client encodes `params.slice()`, so the top-level rest fold and a top-level
+  union are written once on a retry (pinned by a client test). A union nested in the caller's objects is still
+  wrapped again on a retry: accepted, no deep copy, no docs.
+- **An early send to a route with a missing optional or a rest costs a second round trip**: the router refuses the
+  short or flat array and the client resends with the encoder, as the plan says.
+- **The round-trip fuzz oracle treats a missing array item as `undefined`**: a decoded tuple holds an absent optional
+  as an `undefined` slot (`[a]` decodes to `[a, undefined]`). Every lane skips a type whose optional tuple slot can
+  hold a number, `null` and a boolean (no free marker).
+- **HTTP fuzz: a new in-process lane, SH-TUPLE**, counts handler runs; `tuple.rest-not-array` expects `any`, since a
+  lone value can still be a valid rest item for validation.
+
 ## Plan
 
 ### 1. Encoders write the fixed form
@@ -257,7 +288,7 @@ optional), `minItems` = required count, `items: <rest>` or `items: false`. New o
 ```js
 {type: 'array',
  prefixItems: [{type: 'number'}, {anyOf: [{type: 'string'}, {const: 0}]}, {type: 'array', items: <Date>}],
- minItems: 3, items: false, tsLabels: ['a', 'b', 'c'], tsTuple: {optional: [1], rest: true}}
+ minItems: 3, items: false, tsLabels: ['a', 'b', 'c'], tsTuple: {optional: [1], rest: 2}}
 ```
 
 - `minItems` = full JSON length; always `items: false`.
@@ -266,8 +297,8 @@ optional), `minItems` = required count, `items: <rest>` or `items: false`. New o
 - A new dialect keyword is needed so a reader can rebuild the TypeScript tuple (an optional slot and a
   `T | 0` slot look the same in plain schema, and so do a rest and a trailing array slot). Name it in one
   place with the others: `packages/run-types/src/standard/jsonSchemaDoc.ts:28` (the keyword list) and the
-  website keyword table. `tsTuple: {optional: number[], rest?: true}` is the proposal; the implementer may pick a
-  better shape and says why in the PR.
+  website keyword table. Shipped as `tsTuple: {optional: number[], rest?: number}`: the rest's index, since a rest
+  can sit anywhere.
 - The "interleaved optional" degrade (`:688-692`) stays.
 - **Existing mismatch, fix here:** `functionText` (`:744-781`) gives up on optional or rest parameters
   (`render.go:752-755`), but the website says "optional parameters, rest parameters and parameter names all
@@ -355,7 +386,7 @@ param of another route, into the target's raw JSON params before they are decode
 - `packages/rpc-client/src/batch.ts:66-73` (`pickBatchId` keyed by `paramIndex`): unchanged, the index stays the
   argument position.
 
-### 9. Client resend under mutate (settle before merging)
+### 9. Client resend under mutate (settled: top-level copy only, see What shipped)
 
 A `mutate` route's encoder changes the caller's objects in place. The client keeps `subRequest.params` and
 encodes them again on a resend (stale metadata, `fetchMetadata.ts:109-116`). Folding a rest twice gives
