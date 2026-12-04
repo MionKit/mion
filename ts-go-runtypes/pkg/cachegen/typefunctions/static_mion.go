@@ -36,8 +36,7 @@ func untypedErrorData(node *reflection.RunType, resolve func(*reflection.RunType
 	return data != nil && (data.Kind == reflection.KindAny || data.Kind == reflection.KindUnknown)
 }
 
-// IsAnyRpcError reports core's catch-all `RpcError<string, unknown>` (or `any`), the only error static lets hold untyped
-// data, and only at a thrown errors slot root (staticSlotRoot).
+// IsAnyRpcError reports core's catch-all `RpcError<string, unknown>` (or `any`), allowed untyped data at a slotRoot only.
 func IsAnyRpcError(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
 	if node.ClassRef == nil || node.ClassRef.Name != "RpcError" || !untypedErrorData(node, resolve) {
 		return false

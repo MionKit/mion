@@ -29,9 +29,7 @@ const staticCoreDTS = `declare module '@mionjs/core' {
 }
 `
 
-// TestStaticEmit_ErrorData: an error with no data (the `undefined` default) carries no errorData in a static build, a
-// typed errorData keeps its type, and no generated module holds an untyped word. Both call shapes name the same
-// functions.
+// TestStaticEmit_ErrorData: a no-data error sends no errorData, a typed one keeps its type, and nothing is left untyped.
 func TestStaticEmit_ErrorData(t *testing.T) {
 	genDir := t.TempDir()
 	source := "import {createJsonEncoderFn, createJsonDecoderFn, createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';\n" +
@@ -102,7 +100,6 @@ func assertSameBinding(t *testing.T, code, static, value string) {
 	}
 }
 
-// readGenFiles reads every generated `.ts` module under dir, keyed by its slash path relative to dir.
 func readGenFiles(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	files := map[string]string{}
@@ -155,9 +152,7 @@ const staticSlotSource = "import {createJsonEncoderFn, createValidateFn} from '@
 	"export const encP = createJsonEncoderFn<AnyRpcError>();\nexport const encPv = createJsonEncoderFn(one);\n" +
 	"export const save = route((_ctx: unknown, id: string): {ok: string} | RpcError<'bad', {x: number}> => ({ok: id}));\n"
 
-// TestStaticEmit_ThrownErrorsSlot: the AnyRpcError catch-all sends its errorData untyped at the two slot roots
-// (`Record<string, AnyRpcError>` and `AnyRpcError`), the one place a static build holds `unknown`, and only on its
-// errorData. A route's own functions, the fast path, reach no module holding `any` or `unknown`.
+// TestStaticEmit_ThrownErrorsSlot: `unknown` only on the catch-all's errorData at a slot root; route functions reach none.
 func TestStaticEmit_ThrownErrorsSlot(t *testing.T) {
 	genDir := t.TempDir()
 	session := setupStatic(t, map[string]string{"core.d.ts": staticCoreDTS, "router.d.ts": staticRouterDTS, "slot.ts": staticSlotSource}, genDir)
@@ -216,9 +211,8 @@ func TestStaticEmit_ThrownErrorsSlot(t *testing.T) {
 	}
 }
 
-// TestStaticEmit_CatchAllOutsideTheSlot: the AnyRpcError catch-all anywhere but a slot root, or in a route helper's
-// slot, stops a static build at its errorData, in both call shapes. The slot has no static decoder: a parse target is
-// never untyped, and the client parses `@thrownErrors` without one.
+// TestStaticEmit_CatchAllOutsideTheSlot: the catch-all off a slot root, in a route or a decoder stops a static build.
+// No slot decoder: a parse target is never untyped, and the client parses `@thrownErrors` without one.
 func TestStaticEmit_CatchAllOutsideTheSlot(t *testing.T) {
 	for _, spelling := range []string{"{ok: string} | AnyRpcError", "{err: AnyRpcError}", "AnyRpcError[]", "Record<string, AnyRpcError[]>"} {
 		source := "import {createJsonEncoderFn} from '@mionjs/run-types';\nimport {type AnyRpcError} from '@mionjs/core';\n" +

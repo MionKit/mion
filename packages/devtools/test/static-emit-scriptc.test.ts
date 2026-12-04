@@ -142,8 +142,8 @@ for (const body of bodies) {
 `;
 }
 
-// A stand-in for mion's error class, as typed source outside node_modules (scriptc compiles a typed implementation only,
-// Node strips types only outside node_modules). `errorData?: ErrData`: scriptc 0.4.17 refuses core's conditional type.
+// Typed stand-in for mion's error class: scriptc compiles only typed code, Node strips types only outside node_modules.
+// `errorData?: ErrData`: scriptc 0.4.17 refuses core's conditional type.
 const CORE_TS = `export interface RpcErrorWithPublic<ErrType extends string, ErrData = undefined> {type: ErrType; publicMessage: string; id?: string; statusCode?: number; errorData?: ErrData}
 export class RpcError<ErrType extends string, ErrData = undefined> {
   readonly 'mion@isΣrrθr': true = true;
@@ -163,7 +163,6 @@ export class RpcError<ErrType extends string, ErrData = undefined> {
 export type AnyRpcError = RpcError<string, unknown>;
 `;
 
-/** Encodes a `@thrownErrors` record whose errors carry an object, a string and no errorData. **/
 const SLOT_ENTRY = `import {createJsonEncoderFn} from '@mionjs/run-types';
 import {RpcError, type AnyRpcError} from '@mionjs/core';
 const encode = createJsonEncoderFn<Record<string, AnyRpcError>>();
@@ -317,8 +316,7 @@ run('emitMode static under scriptc', () => {
       expect(node.status, node.stderr).toBe(0);
       const native = nativeRun(project, 'dist/slot.ts');
       expect(native.status, native.stderr).toBe(0);
-      // same values, not same bytes: scriptc 0.4.17 writes a member typed `unknown` set after the literal before the
-      // typed ones set after it, so errorData can come before id and statusCode
+      // values, not bytes, vs Node: scriptc 0.4.17 can write errorData (typed `unknown`) before id and statusCode
       const [fromType, fromValue] = native.stdout.trim().split('\n');
       expect(fromValue).toBe(fromType);
       expect(JSON.parse(fromType)).toEqual(JSON.parse(node.stdout.split('\n')[0]));

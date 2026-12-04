@@ -199,8 +199,7 @@ describe('every batch entry is typed as the single call() result of its own rout
 });
 
 describe('@thrownErrors', () => {
-  // a type never proves an error is mion's (a user may throw one named alike), so the switch keeps the catch-all
-  // and the guard, backed by mion's reserved type names, does the narrowing
+  // a user may throw an error named like mion's, so the switch keeps the catch-all and only the guard narrows
   it("narrows mion's own errors and reaches a user's thrown error through the catch-all", () => {
     const narrow = (error: ThrownError) => {
       if (isMionThrownError(error, 'validation-error')) {
@@ -213,7 +212,7 @@ describe('@thrownErrors', () => {
       if (isMionThrownError(error, 'route-not-found')) expectTypeOf(error.errorData).toEqualTypeOf<undefined>();
       switch (error.type) {
         case 'serialization-error':
-          // the switch narrows `type` but keeps the catch-all member: its data stays untyped
+          // the catch-all member survives the switch: its data stays untyped
           expectTypeOf(error.errorData).toEqualTypeOf<unknown>();
           break;
         default:
