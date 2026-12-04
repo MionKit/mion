@@ -16,6 +16,7 @@ import {openClient} from '../../fuzz/type/typeFuzzHarness.ts';
 import {onDisk} from '../../fuzz/type/typedEmitStatic.ts';
 import type {ValidationCase} from '../validation/types.ts';
 import type {SerializationCase} from '../serialization/types.ts';
+import type {CircularGuardValidationCase} from '../../util/circularGuardAsserts.ts';
 
 const PACKAGE_ROOT = path.resolve(__dirname, '../../..');
 const REPO_ROOT = path.resolve(PACKAGE_ROOT, '../..');
@@ -35,7 +36,7 @@ export interface StaticSuiteFile {
   kind: SuiteKind;
   /** The suite module, e.g. `test/suites/validation/Atomic.ts`. **/
   file: string;
-  cases: Record<string, ValidationCase | SerializationCase>;
+  cases: Record<string, ValidationCase | CircularGuardValidationCase | SerializationCase>;
 }
 
 /** One case's static build: its functions, or the refusal codes the build reported. **/
@@ -185,7 +186,7 @@ async function buildSuite(
 }
 
 /** A thunk's function, or why there is none: `'not-supported'` or a thunk that throws. **/
-function normalFn(caseValue: ValidationCase | SerializationCase, thunk: Thunk): StaticFn | 'none' {
+function normalFn(caseValue: StaticSuiteFile['cases'][string], thunk: Thunk): StaticFn | 'none' {
   const value = (caseValue as unknown as Record<string, unknown>)[thunk];
   if (typeof value !== 'function') return 'none';
   return (value as () => StaticFn)();
@@ -222,9 +223,9 @@ function attempt(fn: () => unknown): {value?: unknown; threw?: string} {
 function checkCase(suite: StaticSuiteFile, caseKey: string, built: BuiltCase): void {
   const caseValue = suite.cases[caseKey]!;
   if (suite.kind === 'validation') {
-    const c = caseValue as ValidationCase;
-    const {valid, invalid} = c.getSamples();
-    const values = [...valid, ...invalid];
+    const c = caseValue as ValidationCase | CircularGuardValidationCase;
+    // A circular guard case checks one value, a cyclic graph or its acyclic control.
+    const values = 'getSamples' in c ? [...c.getSamples().valid, ...c.getSamples().invalid] : [c.getValue()];
     const validate = normalFn(c, 'validate');
     if (validate !== 'none') {
       const fn = built.fns.validate as (value: unknown) => boolean;
@@ -297,9 +298,25 @@ export function leanViolations(dir: string, roots: readonly string[]): string[] 
   return out;
 }
 
+/** A category's switches: jsonChecks false leaves its serialization suites unbuilt, each shown as a skipped test. **/
+export interface StaticSuiteOpts {
+  jsonChecks?: boolean;
+}
+
 /** Registers one category: each suite file's cases in static mode, then the shape, type and lean checks. **/
-export function describeStaticSuites(title: string, suites: readonly StaticSuiteFile[], refused: Record<string, string[]>): void {
-  (hasBinary() ? describe : describe.skip)(`static / ${title}`, () => {
+export function describeStaticSuites(
+  title: string,
+  allSuites: readonly StaticSuiteFile[],
+  refused: Record<string, string[]>,
+  {jsonChecks = true}: StaticSuiteOpts = {}
+): void {
+  const suites = allSuites.filter((suite) => jsonChecks || suite.kind !== 'serialization');
+  const suffix = jsonChecks ? '' : ' (encode / decode checks off)';
+  (hasBinary() ? describe : describe.skip)(`static / ${title}${suffix}`, () => {
+    for (const suite of allSuites) {
+      if (!suites.includes(suite)) it.skip(`${suite.file}: encode / decode checks off`, () => {});
+    }
+
     const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-static-suite-'));
     const builds: Record<string, SuiteBuild> = {};
     let client: ReturnType<typeof openClient> | undefined;
