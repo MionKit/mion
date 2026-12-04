@@ -54,7 +54,7 @@ export type TypeShape =
   | {kind: 'object'; props: PropShape[]; index?: TypeShape; indexKey?: IndexKeyKind[]}
   | {kind: 'record'; value: TypeShape; structural?: ObjectStructural}
   // `noParseForm` is set by the `mixedUnions` flavour when it builds a union that has no JSON parse form.
-  | {kind: 'union'; members: TypeShape[]; noParseForm?: NoParseForm}
+  | {kind: 'union'; members: TypeShape[]; noParseForm?: 'overlap'}
   | {kind: 'intersection'; members: TypeShape[]}
   // A Set takes the ARRAY structural bag (it is an array on the wire), a Map
   // the two count keys of it; both generated only under `structuralFormats`.
@@ -508,18 +508,23 @@ export type StaticRefusal = keyof typeof STATIC_REFUSAL_CODES;
 /** Member kinds a data projection drops, so they never count as a named data key. **/
 const NOT_DATA_KINDS: ReadonlySet<string> = new Set(['function', 'promise', 'symbol', 'never']);
 
+/** The wire keeps an index signature unless its value is not data or only symbols key it. **/
+const keepsIndex = (shape: {index?: TypeShape; indexKey?: IndexKeyKind[]}): boolean =>
+  !!shape.index && !NOT_DATA_KINDS.has(shape.index.kind) && !shape.indexKey?.every((key) => key === 'symbol');
+
 /** The type holds a member the wire reads untyped: `any`, `unknown`, or an object with no data member (`{}`). **/
 export function writesUntyped(gen: GeneratedType): boolean {
-  const noData = (props: PropShape[], index?: TypeShape) =>
-    props.every((prop) => NOT_DATA_KINDS.has(prop.shape.kind)) && (!index || NOT_DATA_KINDS.has(index.kind));
-  const emptyDecl = gen.decls.some((decl) => (decl.kind === 'interface' || decl.kind === 'class') && noData(decl.props));
-  return (
-    emptyDecl ||
-    anyShape(
-      gen,
-      (shape) => shape.kind === 'any' || shape.kind === 'unknown' || (shape.kind === 'object' && noData(shape.props, shape.index))
-    )
-  );
+  const noData = (props: PropShape[]) => props.every((prop) => NOT_DATA_KINDS.has(prop.shape.kind));
+  const decls = new Map(gen.decls.map((decl) => [decl.name, decl]));
+  return anyShape(gen, (shape) => {
+    if (shape.kind === 'any' || shape.kind === 'unknown') return true;
+    if (shape.kind === 'object') return noData(shape.props) && !keepsIndex(shape);
+    // A declaration counts where a position reaches it; a call signature makes it a function, not `{}`.
+    const decl = shape.kind === 'ref' ? decls.get(shape.name) : undefined;
+    return (
+      (decl?.kind === 'interface' || decl?.kind === 'class') && !('calls' in decl && decl.calls?.length) && noData(decl.props)
+    );
+  });
 }
 
 /** Every reason a static build refuses a data type (the marked preset), walked from the root, in the order a mark
@@ -574,7 +579,7 @@ export function staticRefusals(gen: GeneratedType): StaticRefusal[] {
     )
       found.add('overlap');
     // An index signature beside named data keys has no typed key listing.
-    if (shape.kind === 'object' && shape.index && shape.props.some((prop) => !NOT_DATA_KINDS.has(prop.shape.kind)))
+    if (shape.kind === 'object' && keepsIndex(shape) && shape.props.some((prop) => !NOT_DATA_KINDS.has(prop.shape.kind)))
       found.add('mixedKeys');
     childShapes(shape).forEach(visit);
   };
@@ -687,12 +692,9 @@ export interface EnumMember {
 export interface GeneratedType {
   decls: Decl[];
   root: TypeShape;
-  /** Why the type has no JSON parse form (`WP_<id>`), set under `GenOptions.markNoParseForm`; absent when it has one. **/
-  noParseForm?: NoParseForm;
+  /** Set under `GenOptions.markNoParseForm` when the type has no JSON parse form (`WP_<id>`): two object shapes in one union payload. **/
+  noParseForm?: 'overlap';
 }
-
-/** Why a type has no JSON parse form: two object shapes in one union payload. **/
-export type NoParseForm = 'overlap';
 
 export interface GenOptions {
   maxDepth: number;
@@ -870,7 +872,7 @@ export function genType(opts: GenOptions = DEFAULT_GEN_OPTIONS): GeneratedType {
   flattenHeritage(ctx.decls);
   const gen = pruneUnreachableDecls({decls: ctx.decls, root});
   if (!opts.markNoParseForm) return gen;
-  let mark: NoParseForm | undefined;
+  let mark: 'overlap' | undefined;
   anyShape(gen, (shape) => {
     mark = shape.kind === 'union' ? shape.noParseForm : undefined;
     return mark !== undefined;

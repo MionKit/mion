@@ -84,3 +84,38 @@ func TestStaticEmit_UntypedSlowPath(t *testing.T) {
 		}
 	}
 }
+
+// TestStaticEmit_UntypedEdges: an index signature the wire drops leaves its object untyped, and a union's `object` arm,
+// which has no wire test, is picked by its envelope index alone. Both call shapes.
+func TestStaticEmit_UntypedEdges(t *testing.T) {
+	genDir := t.TempDir()
+	source := "import {createJsonDecoderFn} from '@mionjs/run-types';\n" +
+		"type Fns = {[key: string]: () => void};\n" +
+		"type Either = Date | object;\n" +
+		"const fns: Fns = {};\nconst either: Either = new Date(0);\n" +
+		"export const decF = createJsonDecoderFn<Fns>();\nexport const decFv = createJsonDecoderFn(fns);\n" +
+		"export const decE = createJsonDecoderFn<Either>();\nexport const decEv = createJsonDecoderFn(either);\n"
+	session := setupStatic(t, map[string]string{"types.ts": source}, genDir)
+	gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate})
+	if gen.Error != "" {
+		t.Fatalf("generate: %s", gen.Error)
+	}
+	found := 0
+	for _, diag := range gen.Diagnostics {
+		if diag.Code == diagnostics.CodeStaticDataUntyped && diag.Args[0] == "(root)" {
+			found++
+		}
+	}
+	// one per call: Fns has no data member once its signature drops, Either holds `object`
+	if found != 4 {
+		t.Errorf("want static-data-untyped at (root) on each of the 4 calls, got %d: %v", found, gen.Diagnostics)
+	}
+	code := staticTransform(t, session, "types.ts")
+	assertSameBinding(t, code, "decF", "decFv")
+	assertSameBinding(t, code, "decE", "decEv")
+	for path, text := range readGenFiles(t, filepath.Join(genDir, "types")) {
+		if strings.Contains(text, "if ()") {
+			t.Errorf("%s writes an empty test:\n%s", path, text)
+		}
+	}
+}

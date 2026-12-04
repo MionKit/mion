@@ -57,8 +57,9 @@ Load-bearing pipeline rules. Read before touching markers, rewrites, caches, val
   else, and untyped errorData on any other error, is refused (`static-data-untyped`), so a route's fast path never
   holds `unknown`. Pinned by `TestStaticEmit_ThrownErrorsSlot` + `TestStaticEmit_CatchAllOutsideTheSlot`.
   The user opts in to untyped code by downgrading `static-data-untyped` (a RuntimeError): the untyped type's
-  functions pass the member through and its parse target reads it as `unknown`; other types stay typed.
-  Pinned by `TestStaticEmit_UntypedSlowPath`.
+  functions pass the member through and its parse target reads it as `unknown` (`object` as itself); other types
+  stay typed.
+  Pinned by `TestStaticEmit_UntypedSlowPath` + `TestStaticEmit_UntypedEdges`.
   Writes no tuple, no code string, no registry. Other modes' encoders and both wire modes stay untouched.
   Its JSON: route params as an object keyed by position (`TP_<id>` / `W_<id>`), union envelopes as `{i: '<index>', v}`
   (string index: scriptc's fast parser takes no tuple and no number discriminant), Map entries as `{k, v}`. Other
