@@ -189,3 +189,28 @@ func (walk *staticDataWalk) visitObject(node *reflection.RunType, path string) {
 		walk.report(diagnostics.CodeStaticDataUntyped, staticDataPath(path))
 	}
 }
+
+// reachesNode reports whether pick holds for a node reachable from ref, a brand's TypeMeta included.
+func reachesNode(ref *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType, pick func(*reflection.RunType) bool) bool {
+	seen := map[*reflection.RunType]bool{}
+	var reach func(*reflection.RunType) bool
+	reach = func(ref *reflection.RunType) bool {
+		node := resolve(ref)
+		if node == nil || seen[node] {
+			return false
+		}
+		seen[node] = true
+		if pick(node) {
+			return true
+		}
+		found := false
+		node.EachRefSlot(func(child *reflection.RunType) { found = found || reach(child) })
+		return found
+	}
+	return reach(ref)
+}
+
+// isBranded is a primitive carrying a brand, `string & {__brand: 'x'}`: its type module prints the brand's members.
+func isBranded(node *reflection.RunType) bool {
+	return len(node.TypeMeta) > 0
+}

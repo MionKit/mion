@@ -19,7 +19,13 @@ func renderStaticEntry(walker *Walker, runType *reflection.RunType, settings con
 		return entryRender{argsText: renderStaticThrowEntry(walker, "["+refusal+"] "+settings.Tag+" has no static form"), findings: walker.findings}
 	}
 	if isNoop {
-		argsText := "export " + renderStaticFunction(walker.FnName, sig, walker.staticTypes, walker.argNames(), walker.staticTypes.spell(sig.identity))
+		identity := sig.identity
+		if len(sig.params) == 1 && sig.params[0].tsType == "%WP" && sig.result == "%T" &&
+			reachesNode(runType, walker.getEmitContext(walker.Vλl).ResolveRef, isBranded) {
+			// A brand is only a type: the parse form's plain value is cast to it.
+			identity = "return v as never"
+		}
+		argsText := "export " + renderStaticFunction(walker.FnName, sig, walker.staticTypes, walker.argNames(), walker.staticTypes.spell(identity))
 		if diskCacheable {
 			writeCachedEntry(runType, settings, cacheTag, innerPrefix, argsText, nil, walker.elidedDependencies, nil, nil, true, walker.findings, opts)
 		}

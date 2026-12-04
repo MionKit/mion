@@ -11,6 +11,15 @@ import (
 // emitStaticRestore BUILDS a new value from the parse form: changing the input would change a member's type in place.
 // Each composite guards its own wire shape, as a context function re-reads it; the rest ends `as never` for validate (R6).
 func emitStaticRestore(rt *reflection.RunType, ctx *EmitContext) RTCode {
+	code := emitStaticRestoreValue(rt, ctx)
+	if len(rt.TypeMeta) > 0 && code.Type == CodeE && code.Code != "" {
+		// A brand (`string & {__brand: 'x'}`) is only a type: the wire's plain value is cast to it.
+		code.Code = "(" + code.Code + " as never)"
+	}
+	return code
+}
+
+func emitStaticRestoreValue(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	a := ctx.Vλl
 	switch rt.Kind {
 	case reflection.KindUndefined, reflection.KindVoid:
