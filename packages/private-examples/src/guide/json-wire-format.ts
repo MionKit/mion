@@ -8,6 +8,7 @@ interface Meetup {
   tags: Set<string>;
   site: URL;
   slot: [string, string?];
+  stops: [string, ...number[]];
   note?: string;
 }
 
@@ -19,9 +20,10 @@ encodeMeetup({
   guests: new Map([['ana', 2]]),
   tags: new Set(['work']),
   site: new URL('https://example.com/meetup'),
-  slot: ['am', undefined],
+  slot: ['am'],
+  stops: ['north', 1, 2],
 });
-// {"id":"42","startsAt":"2024-05-01T10:00:00.000Z","guests":[["ana",2]],"tags":["work"],"site":"https://example.com/meetup","slot":["am",null]}
+// {"id":"42","startsAt":"2024-05-01T10:00:00.000Z","guests":[["ana",2]],"tags":["work"],"site":"https://example.com/meetup","slot":["am",0],"stops":["north",[1,2]]}
 // end-types
 
 // start-unions
