@@ -135,14 +135,35 @@ func TestMaxBytes_ArrayAndTuple(t *testing.T) {
 	}}
 	// `[` + 14 + `,` + 24 + `]`
 	expectBounded(t, "tuple", MaxBytes(tuple, noRefs), 2+14+1+24)
+	// an absent `boolean?` is its marker, `0` or `null`, never wider than `false`
+	expectBounded(t, "optional boolean", MaxBytes(&reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(num, false), member(boolean, true)}}, noRefs), 2+24+1+5)
+	nullSlot := &reflection.RunType{Kind: reflection.KindNull}
+	// an absent `null?` writes `0`, but the slot is sized as wide as `false`
+	expectBounded(t, "optional null", MaxBytes(&reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(nullSlot, true)}}, noRefs), 2+5)
+}
 
-	rest := &reflection.RunType{Kind: reflection.KindRest, Child: boolean,
-		FormatAnnotation: &reflection.FormatAnnotation{Name: "formattedArray", Params: map[string]any{"maxItems": 2.0}}}
-	withRest := &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(num, false), rest}}
-	// `[` + 24 + `,` + (5 + `,` + 5) + `]`
-	expectBounded(t, "tuple with rest", MaxBytes(withRest, noRefs), 2+24+1+5+1+5)
-	unboundedRest := &reflection.RunType{Kind: reflection.KindRest, Child: boolean}
-	expectUnbounded(t, "unbounded rest", MaxBytes(&reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{unboundedRest}}, noRefs), "[0]: array without maxItems")
+// restMember builds a rest the way projectTuple does: a tuple member flagged "rest" whose child is the element.
+func restMember(element *reflection.RunType, params map[string]any) *reflection.RunType {
+	rest := &reflection.RunType{Kind: reflection.KindTupleMember, Child: element, Flags: []string{"rest"}}
+	if params != nil {
+		rest.FormatAnnotation = &reflection.FormatAnnotation{Name: "formattedArray", Params: params}
+	}
+	return rest
+}
+
+func TestMaxBytes_TupleRest(t *testing.T) {
+	first := &reflection.RunType{Kind: reflection.KindTupleMember, Child: num}
+	withRest := &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{first, restMember(boolean, map[string]any{"maxItems": 2.0})}}
+	// `[` + 24 + `,` + `[` + 5 + `,` + 5 + `]` + `]`: the rest keeps its own brackets
+	expectBounded(t, "tuple with rest", MaxBytes(withRest, noRefs), 2+24+1+(2+5+1+5))
+	// with no maxItems a rest is unbounded, never one item
+	unboundedRest := &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{first, restMember(boolean, nil)}}
+	expectUnbounded(t, "unbounded rest", MaxBytes(unboundedRest, noRefs), "[1]: array without maxItems")
+	// a filled sample's JSON is never larger than the bound
+	sample := `[123456789012345678901234,[false,false]]`
+	if got := MaxBytes(withRest, noRefs); got.Bytes < len(sample) {
+		t.Errorf("bound %d below the sample's %d bytes", got.Bytes, len(sample))
+	}
 }
 
 func TestMaxBytes_Object(t *testing.T) {
