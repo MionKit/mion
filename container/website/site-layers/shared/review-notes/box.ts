@@ -5,6 +5,7 @@ type Area = NonNullable<ReviewNote['area']>
 type Rect = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>
 type Edges = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>
 type Corner = Pick<DOMRect, 'left' | 'top'>
+type View = Pick<Window, 'scrollX' | 'scrollY' | 'getComputedStyle'>
 
 // A smaller drag is a slip, not a box.
 const MIN_SIDE = 8
@@ -72,19 +73,20 @@ const SVG = 'http://www.w3.org/2000/svg'
 // Screenshot filter: what a hidden element or a box outside `region` holds is never cloned. The element itself
 // stays, sized as on the page, so the layout holds. An inline element stays whole (emptied, it would reflow its line),
 // unless nothing before it can move: it starts below the region, or it sits above it in a code block, holding no line end.
-// `region` is in viewport pixels at `scroll`: a scroll while the screenshot runs moves nothing.
-export function insideOnly(region: Edges, scroll: { x: number, y: number }): (node: Node) => boolean {
+// `region` is in `view`'s viewport pixels as scrolled now: a scroll while the screenshot runs moves nothing.
+export function insideOnly(region: Edges, view: View): (node: Node) => boolean {
+  const scroll = { x: view.scrollX, y: view.scrollY }
   const emptied = new WeakMap<Element, boolean>()
   const box = (element: Element) => {
     const rect = element.getBoundingClientRect()
-    const dx = scrollX - scroll.x
-    const dy = scrollY - scroll.y
+    const dx = view.scrollX - scroll.x
+    const dy = view.scrollY - scroll.y
     return { left: rect.left + dx, right: rect.right + dx, top: rect.top + dy, bottom: rect.bottom + dy }
   }
   const empties = (element: Element): boolean => {
     let empty = emptied.get(element)
     if (empty !== undefined) return empty
-    const { display } = getComputedStyle(element)
+    const { display } = view.getComputedStyle(element)
     if (display === 'none') empty = true
     else if (display === 'contents' || isInline(element, display)) empty = false
     else {
@@ -95,7 +97,7 @@ export function insideOnly(region: Edges, scroll: { x: number, y: number }): (no
     return empty
   }
   const dropped = (element: Element): boolean => {
-    const style = getComputedStyle(element)
+    const style = view.getComputedStyle(element)
     if (!isInline(element, style.display)) return false
     const rect = box(element)
     return rect.top > region.bottom || (style.whiteSpace === 'pre' && rect.bottom < region.top && !element.textContent?.includes('\n'))
@@ -103,6 +105,20 @@ export function insideOnly(region: Edges, scroll: { x: number, y: number }): (no
   return (node) => !(node.parentElement && empties(node.parentElement)) && !(node instanceof Element && dropped(node))
 }
 const isInline = (element: Element, display: string) => display === 'inline' && element.namespaceURI !== SVG
+
+// The part of an iframe's view inside `region`: `at` in canvas pixels from the picture's corner, `inner` in the
+// iframe's own viewport pixels. `view`: the iframe's content box in viewport pixels. Null when it shows nothing there.
+export function frameRegion(view: Edges, region: Edges, scale: number): { at: { x: number, y: number }, inner: DOMRect } | null {
+  const left = Math.max(view.left, region.left)
+  const top = Math.max(view.top, region.top)
+  const right = Math.min(view.right, region.right)
+  const bottom = Math.min(view.bottom, region.bottom)
+  if (right - left < 1 || bottom - top < 1) return null
+  return {
+    at: { x: (left - region.left) * scale, y: (top - region.top) * scale },
+    inner: new DOMRect(left - view.left, top - view.top, right - left, bottom - top),
+  }
+}
 
 // Where the cloned root goes so the picture starts at the region's corner. `anchorInClone`: the anchor's offset
 // from the clone's corner as laid out: an emptied box loses the margins its children collapsed through it.

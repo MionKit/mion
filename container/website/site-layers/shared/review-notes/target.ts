@@ -1,5 +1,5 @@
 import { createContext, destroyContext, domToCanvas } from 'modern-screenshot'
-import { BOX_PADDING, captureRegion, holderOf, insideOnly, outlineRect, padded, rootShift } from './box'
+import { BOX_PADDING, captureRegion, frameRegion, holderOf, insideOnly, outlineRect, padded, rootShift } from './box'
 
 type Context = Awaited<ReturnType<typeof createContext>>
 
@@ -40,7 +40,7 @@ function sectionFor(element: Element): HTMLElement {
 
 function backgroundOf(element: Element): string {
   for (let node: Element | null = element; node; node = node.parentElement) {
-    const color = getComputedStyle(node).backgroundColor
+    const color = node.ownerDocument.defaultView!.getComputedStyle(node).backgroundColor
     if (color && color !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(color)) return color
   }
   return '#ffffff'
@@ -68,24 +68,13 @@ function yielder(): () => Promise<void> {
   }
 }
 
-// `viewportBox`: a drawn box in viewport pixels; `element` is then the one under its center.
-// The picture holds only the region around the element or box; nothing outside it is cloned.
-export async function captureSection(element: Element, viewportBox?: DOMRect): Promise<Blob | null> {
-  const target = element as HTMLElement
-  const root = viewportBox ? holderOf(element, padded(viewportBox, BOX_PADDING)) : sectionFor(element)
+// Draws `region` (viewport pixels of `root`'s page) of `root`. `anchorBox`: where the page has the anchor, if any.
+async function paint(root: HTMLElement, region: DOMRect, scale: number, anchorBox: DOMRect): Promise<HTMLCanvasElement> {
+  const view = root.ownerDocument.defaultView!
   const rootBox = root.getBoundingClientRect()
-  const anchorBox = element.getBoundingClientRect()
-  const region = captureRegion(rootBox, viewportBox ?? anchorBox, !!viewportBox)
-  const saved = { outline: target.style.outline, outlineOffset: target.style.outlineOffset }
-  target.setAttribute(ANCHOR, '')
-  if (!viewportBox) {
-    target.style.outline = '3px dotted #ef4444'
-    target.style.outlineOffset = '-3px'
-  }
-  const scale = Math.min(window.devicePixelRatio || 1, 2)
+  const inside = insideOnly(region, view)
   let context: Context | undefined
   let sandbox: HTMLIFrameElement | undefined
-  const inside = insideOnly(region, { x: scrollX, y: scrollY })
   try {
     sandbox = await loadedSandbox()
     context = await createContext(root, {
@@ -95,7 +84,9 @@ export async function captureSection(element: Element, viewportBox?: DOMRect): P
       maximumCanvasSize: 8192,
       font: { preferredFormat: 'woff2' },
       // With <body> as root: never the tool itself, nor the sandbox (its <html> inside the picture paints nothing).
-      filter: (node) => node !== sandbox && (node as Element).id !== 'mion-review-notes' && inside(node),
+      // An iframe's page stays out: the library lays it inline, unclipped and unscrolled; `addFrames` draws it.
+      filter: (node) =>
+        node !== sandbox && (node as Element).id !== 'mion-review-notes' && node.ownerDocument === root.ownerDocument && inside(node),
       onCloneEachNode: yielder(),
       // Draw only the region: the root moves by `rootShift`, the svg and canvas take the region's size.
       // Measured once fonts are embedded, with the picture's styles: other fonts would wrap text differently.
@@ -136,20 +127,65 @@ export async function captureSection(element: Element, viewportBox?: DOMRect): P
     })
     context.sandbox = sandbox
     const canvas = await domToCanvas(context)
-    const context2d = viewportBox && canvas.getContext('2d')
-    if (viewportBox && context2d) {
+    await addFrames(canvas, root.ownerDocument, region, scale)
+    return canvas
+  } finally {
+    if (context) destroyContext(context)
+    else sandbox?.remove()
+  }
+}
+
+// Draws each same-site iframe's visible part over its spot; another site's page cannot be read and stays blank.
+async function addFrames(canvas: HTMLCanvasElement, page: Document, region: DOMRect, scale: number): Promise<void> {
+  const context2d = canvas.getContext('2d')
+  for (const frame of Array.from(page.querySelectorAll('iframe'))) {
+    const body = frame.contentDocument?.body
+    if (!body || !context2d) continue
+    const rect = frame.getBoundingClientRect()
+    const style = page.defaultView!.getComputedStyle(frame)
+    const left = rect.left + frame.clientLeft + parseFloat(style.paddingLeft)
+    const top = rect.top + frame.clientTop + parseFloat(style.paddingTop)
+    const width = frame.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    const height = frame.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+    const part = frameRegion({ left, top, right: left + width, bottom: top + height }, region, scale)
+    if (!part) continue
+    const picture = await paint(body, part.inner, scale, body.getBoundingClientRect())
+    context2d.drawImage(picture, part.at.x, part.at.y)
+  }
+}
+
+// `viewportBox`: a drawn box in viewport pixels; `element` is then the one under its center.
+// The picture holds only the region around the element or box; nothing outside it is cloned.
+export async function captureSection(element: Element, viewportBox?: DOMRect): Promise<Blob | null> {
+  const target = element as HTMLElement
+  const root = viewportBox ? holderOf(element, padded(viewportBox, BOX_PADDING)) : sectionFor(element)
+  const anchorBox = element.getBoundingClientRect()
+  const region = captureRegion(root.getBoundingClientRect(), viewportBox ?? anchorBox, !!viewportBox)
+  const saved = { outline: target.style.outline, outlineOffset: target.style.outlineOffset }
+  target.setAttribute(ANCHOR, '')
+  if (!viewportBox) {
+    target.style.outline = '3px dotted #ef4444'
+    target.style.outlineOffset = '-3px'
+  }
+  const scale = Math.min(window.devicePixelRatio || 1, 2)
+  try {
+    const canvas = await paint(root as HTMLElement, region, scale, anchorBox)
+    const context2d = canvas.getContext('2d')
+    // A picked iframe's own page covers its inset outline: drawn again on top.
+    const outlined = viewportBox ?? (target instanceof HTMLIFrameElement ? anchorBox : null)
+    if (outlined && context2d) {
       context2d.strokeStyle = '#ef4444'
       context2d.lineWidth = 3 * scale
       context2d.setLineDash([3 * scale, 3 * scale])
-      context2d.strokeRect(...outlineRect(viewportBox, region.left, region.top, scale))
+      const inset = viewportBox ? 0 : 1.5
+      const [x, y, w, h] = outlineRect(outlined, region.left, region.top, scale)
+      context2d.strokeRect(x + inset * scale, y + inset * scale, w - 2 * inset * scale, h - 2 * inset * scale)
     }
     return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
   } catch (error) {
     console.warn('review notes: screenshot failed', error)
     return null
   } finally {
-    if (context) destroyContext(context)
-    else sandbox?.remove()
     target.removeAttribute(ANCHOR)
     target.style.outline = saved.outline
     target.style.outlineOffset = saved.outlineOffset

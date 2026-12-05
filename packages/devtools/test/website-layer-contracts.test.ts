@@ -952,14 +952,18 @@ describe('website-review-notes', () => {
     }
     const under = (parentElement: FakeElement | null) => ({parentElement});
     let scroll = 0;
+    const view = {
+      scrollX: 0,
+      get scrollY() {
+        return scroll;
+      },
+      getComputedStyle: (node: FakeElement) => ({display: node.display, whiteSpace: node.whiteSpace}),
+    };
     try {
       vi.stubGlobal('Element', FakeElement);
-      vi.stubGlobal('getComputedStyle', (node: FakeElement) => ({display: node.display, whiteSpace: node.whiteSpace}));
-      vi.stubGlobal('scrollX', 0);
-      Object.defineProperty(globalThis, 'scrollY', {get: () => scroll, configurable: true});
-      type BoxModule = {insideOnly: (region: Edges, scroll: {x: number; y: number}) => (node: object) => boolean};
+      type BoxModule = {insideOnly: (region: Edges, view: object) => (node: object) => boolean};
       const {insideOnly} = await load<BoxModule>(`${SHARED}/review-notes/box.ts`);
-      const keep = insideOnly({left: 0, top: 0, right: 500, bottom: 300}, {x: 0, y: 0});
+      const keep = insideOnly({left: 0, top: 0, right: 500, bottom: 300}, view);
       // What a parent holds: emptied when hidden or outside the region, kept for inline and contents.
       const parents = [
         new FakeElement('block', 100, 200),
@@ -982,7 +986,35 @@ describe('website-review-notes', () => {
       expect(keep(under(new FakeElement('block', 100, 200)))).toBe(false);
     } finally {
       vi.unstubAllGlobals();
-      delete (globalThis as {scrollY?: number}).scrollY;
+    }
+  });
+
+  it('places the part of an iframe inside the region, in canvas and iframe pixels', async () => {
+    type Edges = {left: number; top: number; right: number; bottom: number};
+    type Part = {at: {x: number; y: number}; inner: {left: number; top: number; width: number; height: number}} | null;
+    try {
+      vi.stubGlobal(
+        'DOMRect',
+        class {
+          constructor(
+            readonly left: number,
+            readonly top: number,
+            readonly width: number,
+            readonly height: number
+          ) {}
+        }
+      );
+      type BoxModule = {frameRegion: (view: Edges, region: Edges, scale: number) => Part};
+      const {frameRegion} = await load<BoxModule>(`${SHARED}/review-notes/box.ts`);
+      const region = {left: 100, top: 100, right: 600, bottom: 400};
+      // Iframe from 300,50 to 900,700: its visible part starts at its own 0,50, drawn 200,0 into the picture.
+      const part = frameRegion({left: 300, top: 50, right: 900, bottom: 700}, region, 2);
+      expect(part?.at).toEqual({x: 400, y: 0});
+      expect({...part?.inner}).toEqual({left: 0, top: 50, width: 300, height: 300});
+      expect(frameRegion({left: 700, top: 50, right: 900, bottom: 700}, region, 2)).toBeNull();
+      expect(frameRegion({left: 300, top: 50, right: 300, bottom: 700}, region, 2)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 
