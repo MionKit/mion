@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-04
 ---
 
@@ -173,3 +173,31 @@ this change touched, review its report against the code, and commit it as its ow
   constraint already is the catch-all); kept as `any` only where a real call site breaks.
 - Tests: type tests for both defaults and both catch-alls; existing runtime tests typed where needed.
 - Docs: server and client error-handling pages, call-context page and its example.
+
+## What shipped (2026-12-05)
+
+- As planned, with these decisions:
+  - `RpcError.errorData` is `unknown extends ErrData ? ErrData : Readonly<ErrData>`, so `AnyRpcError`'s data reads
+    `unknown`. The plain `Readonly<ErrData>` (as on main) makes it `Readonly<unknown>`, which is `{}`, and the
+    generated encoders then write every thrown error's data as an empty object. A router test pins the data
+    reaching `@thrownErrors` intact.
+  - That member form costs 7 instantiations on the route step of `private-type-budget`'s lane comparison:
+    budgets raised type-only 500 -> 507, builder 496 -> 502 (pg, mysql, sqlite). `initClient` drops 8, so the
+    chain totals go down.
+  - `MayReturnError` is `void | AnyRpcError | Promise<AnyRpcError | void>`: it means "may return any error".
+  - `AnyRpcError` lives in `src/types/general.types.ts` with the other shared error types. `isAnyError` narrows to
+    `TypedError<string>`, not `TypedError<any>`. The handler-type constraints keep `CallContext`: with
+    `NoSharedData = object` a bare `CallContext` already takes every context. `AnyCallContext` stays where `any`
+    does work: the context builders and `MionSecurityOptions.origins`.
+  - `inputFrom`'s new default is breaking for a caller that writes only the source type: `asArg()` gives
+    `unknown`. Marked `fix(client)!:`.
+  - Found while typing the client's `typeErrors()` read: a params validator that threw made `typeErrors()` resolve
+    to `[]`, which reads as valid. It now rejects with the `unexpected-validation-error`, with a test.
+  - The router helpers' no-factory path gives `NoSharedData`, not `never`, the same as a bare `CallContext`.
+    Tests that wrote `CallContext<never>` now write `CallContext`.
+  - `inputFrom`'s `MappedInput` defaults to `unknown`. `RouteSubRequest`'s `RA` keeps `any`: a concrete API is not
+    assignable to `RemoteApi` in that slot (its methods take the API as a parameter), and `RouteSubRequest<any>` is
+    the catch-all every sub request fits.
+  - Type tests for the error defaults live in `core/test/errors.spec.ts`, beside the runtime error tests.
+  - Docs: the error-data text first went into "Return Errors" and "Error Response Format". The simplify-docs pass
+    moved it to its own "Typing Error Data" section, one example per section, saying it once per page.
