@@ -84,8 +84,11 @@ export function getSerializableMethod(executable: RemoteMethod): MethodWithOptio
       ? {...executable.options, maxBodySize: getPlatformMaxBodySize()}
       : executable.options) as MethodWithOptions['options'],
   };
-  if (executable.paramsRest) newRemoteMethod.paramsRest = true;
-  if (executable.paramsWireLength !== undefined) newRemoteMethod.paramsWireLength = executable.paramsWireLength;
+  // only a fixedTuples client lays rest params out itself; without it they are flat JSON
+  if (executable.paramsWireLength !== undefined) {
+    newRemoteMethod.paramsWireLength = executable.paramsWireLength;
+    if (executable.paramsRest) newRemoteMethod.paramsRest = true;
+  }
   if (executable.paramsAbsent) newRemoteMethod.paramsAbsent = executable.paramsAbsent;
   if (executable.syncId) newRemoteMethod.syncId = executable.syncId;
   if (executable.headersParam) newRemoteMethod.headersParam = executable.headersParam;
