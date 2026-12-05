@@ -82,12 +82,18 @@ func apiSources(client string) map[string]string {
 
 func setupApi(t *testing.T, sources map[string]string, genDir string, mode constants.ClientRoutesMode) *resolver.Session {
 	t.Helper()
+	return setupApiWith(t, sources, genDir, mode, false)
+}
+
+func setupApiWith(t *testing.T, sources map[string]string, genDir string, mode constants.ClientRoutesMode, fixedTuples bool) *resolver.Session {
+	t.Helper()
 	return setupInlineWith(t, sources, func(programOpts *program.Options, resolverOpts *resolver.Options) {
 		programOpts.SingleThreaded = true
 		resolverOpts.SingleThreaded = true
 		resolverOpts.GenDir = genDir
 		resolverOpts.TransformRelative = true
 		resolverOpts.ClientRoutes = mode
+		resolverOpts.FixedTuples = fixedTuples
 	})
 }
 
@@ -1191,16 +1197,19 @@ func TestApiGen_MetadataMiddlewareFromPublishedTypes(t *testing.T) {
 	})
 }
 
-// TestApiGen_RefusesTupleRestNotLast: the client bundle never sees a marker call, so it raises marker-tuple-rest-not-last.
-func TestApiGen_RefusesTupleRestNotLast(t *testing.T) {
-	session := setupApi(t, map[string]string{"client.d.ts": apiClientDTS, "client.ts": `import {initClient} from '@mionjs/client';
+// tupleRestNotLastApi is a client calling a route whose params put items after the rest.
+const tupleRestNotLastApi = `import {initClient} from '@mionjs/client';
 type RouteOpts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; sanitizeParams: undefined};
 type Api = {
   tail: {type: 1; handler: (...items: [...string[], number]) => Promise<number>; options: RouteOpts; types?: {params: [...string[], number]; return: number; headers: never; isAsync: false}};
 };
 export const {routes} = initClient<Api>({baseURL: 'http://x'});
 export const a = routes.tail('a', 1).call();
-`}, t.TempDir(), constants.ClientRoutesBundle)
+`
+
+func apiTupleRestNotLast(t *testing.T, fixedTuples bool) []diagnostics.Diagnostic {
+	t.Helper()
+	session := setupApiWith(t, map[string]string{"client.d.ts": apiClientDTS, "client.ts": tupleRestNotLastApi}, t.TempDir(), constants.ClientRoutesBundle, fixedTuples)
 	gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate})
 	if gen.Error != "" {
 		t.Fatalf("generate: %s", gen.Error)
@@ -1211,7 +1220,20 @@ export const a = routes.tail('a', 1).call();
 			found = append(found, diag)
 		}
 	}
-	if len(found) != 1 || found[0].Args[0] != "[...string[], number]" {
-		t.Fatalf("expected one marker-tuple-rest-not-last naming the params tuple, got %+v", gen.Diagnostics)
+	return found
+}
+
+// TestApiGen_RefusesTupleRestNotLast: the client bundle never sees a marker call, so with fixedTuples on it raises
+// marker-tuple-rest-not-last itself.
+func TestApiGen_RefusesTupleRestNotLast(t *testing.T) {
+	if found := apiTupleRestNotLast(t, true); len(found) != 1 || found[0].Args[0] != "[...string[], number]" {
+		t.Fatalf("expected one marker-tuple-rest-not-last naming the params tuple, got %+v", found)
+	}
+}
+
+// TestApiGen_BuildsTupleRestNotLastWithoutFixedTuples: the short wire writes the rest flat, so nothing is refused.
+func TestApiGen_BuildsTupleRestNotLastWithoutFixedTuples(t *testing.T) {
+	if found := apiTupleRestNotLast(t, false); len(found) != 0 {
+		t.Fatalf("without fixedTuples a leading rest builds, got %+v", found)
 	}
 }

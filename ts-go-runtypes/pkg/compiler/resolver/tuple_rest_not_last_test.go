@@ -3,14 +3,18 @@ package resolver_test
 import (
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
-// scanTupleRest scans one file and returns its marker-tuple-rest-not-last diagnostics and site count.
-func scanTupleRest(t *testing.T, source string) ([]diagnostics.Diagnostic, int) {
+// scanTupleRest scans one file in a fixedTuples mode and returns its marker-tuple-rest-not-last diagnostics and site count.
+func scanTupleRest(t *testing.T, source string, fixedTuples bool) ([]diagnostics.Diagnostic, int) {
 	t.Helper()
-	r := setupInline(t, map[string]string{"a.ts": source})
+	r := setupInlineWith(t, map[string]string{"a.ts": source}, func(_ *program.Options, resolverOpts *resolver.Options) {
+		resolverOpts.FixedTuples = fixedTuples
+	})
 	resp := r.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}})
 	if resp.Error != "" {
 		t.Fatalf("scan: %s", resp.Error)
@@ -24,9 +28,13 @@ func scanTupleRest(t *testing.T, source string) ([]diagnostics.Diagnostic, int) 
 	return found, len(resp.Sites)
 }
 
+// requireTupleRestRefused: refused with fixedTuples on, built as before with it off.
 func requireTupleRestRefused(t *testing.T, source, wantType string) {
 	t.Helper()
-	found, sites := scanTupleRest(t, source)
+	if found, sites := scanTupleRest(t, source, false); len(found) != 0 || sites == 0 {
+		t.Fatalf("without fixedTuples a rest anywhere builds, got %+v and %d sites", found, sites)
+	}
+	found, sites := scanTupleRest(t, source, true)
 	if len(found) != 1 {
 		t.Fatalf("expected one marker-tuple-rest-not-last, got %+v", found)
 	}
@@ -71,9 +79,10 @@ export const encode = createJsonEncoderFn(round, {strategy: 'compact'});
 
 func requireTupleRestAccepted(t *testing.T, source string) {
 	t.Helper()
-	found, sites := scanTupleRest(t, source)
-	if len(found) != 0 || sites != 1 {
-		t.Fatalf("a trailing rest must build, got %+v and %d sites", found, sites)
+	for _, fixedTuples := range []bool{false, true} {
+		if found, sites := scanTupleRest(t, source, fixedTuples); len(found) != 0 || sites != 1 {
+			t.Fatalf("fixedTuples %v: a trailing rest must build, got %+v and %d sites", fixedTuples, found, sites)
+		}
 	}
 }
 
