@@ -412,6 +412,14 @@ describe('Client Routes should', () => {
     expect(answered.body.plain).toBe(1);
   });
 
+  it('lists rest params to a client only with fixedTuples', () => {
+    const router = createMionRouter();
+    router.initRoutes({items: router.route((ctx, first: number, ...items: unknown[]): number => first + items.length)});
+    const publicMethod = getSerializableMethod(getRouteExecutable('items')!);
+    expect(publicMethod.paramsRest).toBe(fixedTuples ? true : undefined);
+    expect(publicMethod.paramsWireLength).toBe(fixedTuples ? 2 : undefined);
+  });
+
   it("flags an 'all' answer the method cap cut down to the given ids", async () => {
     initApp({getAllRemoteMethodsMaxNumber: 1});
     const body = JSON.stringify({[methodsId]: [['auth'], 'all']});
