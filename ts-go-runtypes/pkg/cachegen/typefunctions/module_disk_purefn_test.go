@@ -42,7 +42,7 @@ func TestRenderFnModule_DiskCache_PureFnRefsRoundTrip(t *testing.T) {
 	opts := RenderOpts{Store: store, Lookup: lookup, RefTable: refTable}
 
 	first := renderEntryWithDeps(refTable[rootID], settings, ValidationErrorsEmitter{}, prefix, refTable, opts, "", nil, false)
-	if first.argsText == "" {
+	if first.args == nil {
 		t.Fatal("first render produced empty args")
 	}
 	if !containsStr(first.pureFnDeps, purefnids.NewRunTypeErr) {
@@ -67,15 +67,15 @@ func TestRenderFnModule_DiskCache_PureFnRefsRoundTrip(t *testing.T) {
 	}
 
 	// Second render: must HIT the disk cache and return the SAME pureFnDeps.
-	// Mutate ArgsText to a sentinel to prove the walker did not re-run.
-	entry.ArgsText = "'ve_obj1','CACHE_SENTINEL',undefined,true"
+	// Mutate Args to a sentinel to prove the walker did not re-run.
+	entry.Args = []string{"'ve_obj1'", "'CACHE_SENTINEL'", "undefined", "true"}
 	mutated, _ := json.Marshal(entry)
 	if err := os.WriteFile(cachePath, mutated, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	second := renderEntryWithDeps(refTable[rootID], settings, ValidationErrorsEmitter{}, prefix, refTable, opts, "", nil, false)
-	if second.argsText != entry.ArgsText {
-		t.Fatalf("second render did not hit the disk cache (args=%q)", second.argsText)
+	if renderFnArgs(second.args) != renderFnArgs(entry.Args) {
+		t.Fatalf("second render did not hit the disk cache (args=%q)", renderFnArgs(second.args))
 	}
 	if !equalStrSlices(second.pureFnDeps, []string{purefnids.NewRunTypeErr}) {
 		t.Errorf("cache hit lost pure-fn edges: got %v want ["+purefnids.NewRunTypeErr+"]", second.pureFnDeps)
@@ -144,7 +144,7 @@ func TestRenderFnModule_DiskCache_PureFnRefsDriftMisses(t *testing.T) {
 	opts := RenderOpts{Store: store, Lookup: lookup, RefTable: refTable}
 
 	first := renderEntryWithDeps(refTable[rootID], settings, ValidationErrorsEmitter{}, prefix, refTable, opts, "", nil, false)
-	if first.argsText == "" {
+	if first.args == nil {
 		t.Fatal("first render produced empty args")
 	}
 
@@ -166,14 +166,14 @@ func TestRenderFnModule_DiskCache_PureFnRefsDriftMisses(t *testing.T) {
 		t.Fatalf("fixture id %q is a real built-in, pick another", staleID)
 	}
 	entry.PureFnRefs = []string{staleID}
-	entry.ArgsText = "'ve_obj1','CACHE_SENTINEL',undefined,true"
+	entry.Args = []string{"'ve_obj1'", "'CACHE_SENTINEL'", "undefined", "true"}
 	mutated, _ := json.Marshal(entry)
 	if err := os.WriteFile(cachePath, mutated, 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	second := renderEntryWithDeps(refTable[rootID], settings, ValidationErrorsEmitter{}, prefix, refTable, opts, "", nil, false)
-	if second.argsText == entry.ArgsText {
+	if renderFnArgs(second.args) == renderFnArgs(entry.Args) {
 		t.Fatal("entry with a retired pure-fn id was served from disk; it must miss")
 	}
 	if !containsStr(second.pureFnDeps, purefnids.NewRunTypeErr) {

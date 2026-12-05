@@ -57,6 +57,19 @@ describe('findOrphans', () => {
     expect(orphans).toEqual([]);
   });
 
+  // A union's error function looks up the union's validator: another family, listed in the same slot.
+  it("keeps another family's function a function looks up", () => {
+    const typeErrors = getJitFnHashes('h1', DEFAULT_PARSER.params).typeErrors;
+    const unionValidate = paramsIsTypeHash('union');
+    const orphans = findOrphans(
+      graph({
+        methods: {echo: method('echo', 'h1')},
+        deps: {[typeErrors]: dep([unionValidate]), [unionValidate]: dep()},
+      })
+    );
+    expect(orphans).toEqual([]);
+  });
+
   it('keeps a pure function reachable through a chain of pure functions', () => {
     const live = paramsIsTypeHash('h1');
     const orphans = findOrphans(

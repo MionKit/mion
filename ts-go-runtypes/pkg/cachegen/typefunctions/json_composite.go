@@ -156,7 +156,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	// The armed variant shares the plain entry's (id, tag) cache path, so it is session-rendered, never read or written.
 	if !guarded {
 		if cachedArgs, ok := tryReadCachedCompositeEntry(runType, tag, opts); ok {
-			return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, ArgsText: cachedArgs, SoftDeps: deps}
+			return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, ArgsText: renderFnArgs(cachedArgs), SoftDeps: deps}
 		}
 	}
 
@@ -173,7 +173,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	contextLines, innerFn := jsonCompositeBody(composite, runType.ID, entryKey, isLive, wrapRoot, skeletonJS, tag, typed)
 	factoryDecl, factoryBody := WrapClosure("g_"+entryKey, entryKey, innerFn, contextLines, closureTypes(typed, tag, runType.ID))
 	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, factoryDecl)
-	args := holeifyArgs([]string{
+	args := []string{
 		quoteJS(entryKey),
 		quoteJS(rtTypeName(runType)),
 		codeArg,
@@ -181,12 +181,11 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		"[]",          // rtDependencies — primitive refs are resolved by fnHash, not same-family deps
 		pureFnDepsArg, // pureFnDependencies — findCycle for the armed guard, else empty
 		createRTFnArg,
-	})
-	argsText := joinArgs(args)
-	if !guarded {
-		writeCachedCompositeEntry(runType, tag, argsText, opts)
 	}
-	return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, ArgsText: argsText, SoftDeps: softDeps}
+	if !guarded {
+		writeCachedCompositeEntry(runType, tag, args, opts)
+	}
+	return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, ArgsText: renderFnArgs(args), SoftDeps: softDeps}
 }
 
 // circularGuardFnAlias is the local the armed guard binds findCycle to inside an emitted body.
@@ -292,29 +291,29 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 	return strings.Join(ctx, ";\n"), innerFn
 }
 
-// tryReadCachedCompositeEntry loads a previously written composite arg text from the disk store. The composite
+// tryReadCachedCompositeEntry loads a previously written composite tuple tail from the disk store. The composite
 // references only entries sharing runType.ID, so the structural-id check alone proves the baked fnHashes still valid.
-func tryReadCachedCompositeEntry(runType *reflection.RunType, tag string, opts RenderOpts) (string, bool) {
+func tryReadCachedCompositeEntry(runType *reflection.RunType, tag string, opts RenderOpts) ([]string, bool) {
 	if opts.Store == nil || opts.Lookup == nil || runType == nil || runType.ID == "" {
-		return "", false
+		return nil, false
 	}
 	expectedStructural := opts.Lookup.StructuralForHash(runType.ID)
 	if expectedStructural == "" {
-		return "", false
+		return nil, false
 	}
 	entry, ok, err := opts.Store.ReadRT(runType.ID, tag)
-	if err != nil || !ok || entry == nil {
-		return "", false
+	if err != nil || !ok || entry == nil || len(entry.Args) == 0 {
+		return nil, false
 	}
 	if string(entry.StructuralID) != expectedStructural {
-		return "", false
+		return nil, false
 	}
-	return entry.ArgsText, true
+	return entry.Args, true
 }
 
-// writeCachedCompositeEntry persists a composite arg text under its per-strategy tag so repeat builds skip re-rendering.
+// writeCachedCompositeEntry persists a composite tuple tail under its per-strategy tag so repeat builds skip re-rendering.
 // Best-effort: failures are swallowed, writeCachedEntry already logs FS misconfigurations on the primitive path.
-func writeCachedCompositeEntry(runType *reflection.RunType, tag string, argsText string, opts RenderOpts) {
+func writeCachedCompositeEntry(runType *reflection.RunType, tag string, args []string, opts RenderOpts) {
 	if opts.Store == nil || opts.Lookup == nil || runType == nil || runType.ID == "" {
 		return
 	}
@@ -325,7 +324,7 @@ func writeCachedCompositeEntry(runType *reflection.RunType, tag string, argsText
 	entry := diskcache.RTEntry{
 		Format:       diskcache.FormatVersion,
 		StructuralID: diskcache.StructuralText(structural),
-		ArgsText:     argsText,
+		Args:         args,
 	}
 	_ = opts.Store.WriteRT(runType.ID, tag, entry)
 }

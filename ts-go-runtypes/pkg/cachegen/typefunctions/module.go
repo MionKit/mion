@@ -175,18 +175,19 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 			}
 		}
 		rendered := renderEntryWithDeps(runType, settings, emitter, innerPrefix, refTable, opts, suffix, options, rejectCircular)
-		if rendered.argsText == "" {
+		if rendered.args == nil {
 			return nil, false
 		}
 		entry := &entrymodules.Entry{
 			Key:       entryID,
 			Kind:      entrymodules.KindTypeFn,
 			FamilyTag: settings.Tag,
-			ArgsText:  rendered.argsText,
+			ArgsText:  renderFnArgs(rendered.args),
 			// Same-family deps are hard: the body calls them unconditionally, so absence cascades.
 			// Cross-family and pure-fn deps are soft (`?.fn(…) ?? true`, or registered first); SoftDeps still imports and binds them.
 			Deps:     append([]string(nil), rendered.deps...),
 			SoftDeps: append(append([]string(nil), rendered.crossFamilyDeps...), rendered.pureFnDeps...),
+			FnArgs:   rendered.args,
 			IsNoop:   rendered.isNoop,
 		}
 		entry.Throw = rendered.throws
@@ -435,13 +436,14 @@ func collectFamilyDemand(sites []protocol.Site, familyTag string) map[string][]p
 	return out
 }
 
-// entryRender is one (RunType, variant) compiled to its tuple argument text; `argsText` is empty when the entry
+// entryRender is one (RunType, variant) compiled to its tuple tail; `args` is nil when the entry
 // is skipped (a noop with no body, or an unsupported leaf with no per-family diag code). `deps` are the
 // same-family dep hashes driving the demand worklist, `crossFamilyDeps` the distinct cross-family RT lookups the
 // body reaches. Both land on the module's Deps, and crossFamilyDeps additionally feed the resolver's cross-family
 // fixpoint. crossFamilyDeps is populated on a disk-cache hit too, rebuilt from the persisted CrossFamilyRefs.
 type entryRender struct {
-	argsText        string
+	// args is the tuple tail before holes are cut; renderFnArgs gives its argument text.
+	args            []string
 	deps            []string
 	crossFamilyDeps []string
 	// pureFnDeps is the entry's pure-fn dependency ids. They land on the module's
@@ -549,8 +551,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 			provenance = slices.Clone(provenance)
 			provenance[0].FilePath = opts.ThrowSitePath(provenance[0].FilePath)
 		}
-		argsText := renderAlwaysThrowEntry(runType, innerName, diagCode, kindLabel, provenance)
-		return entryRender{argsText: argsText, throws: &diskcache.CachedDiagnostic{Code: diagCode, Args: []string{kindLabel}}, findings: walker.findings}
+		return entryRender{args: alwaysThrowArgs(runType, innerName, diagCode, kindLabel, provenance), throws: &diskcache.CachedDiagnostic{Code: diagCode, Args: []string{kindLabel}}, findings: walker.findings}
 	}
 	// The noop VERDICT comes from the family's IsNoopType predicate over the TYPE
 	// GRAPH, never from the emitted text. The compiled shape survives only as the
@@ -585,12 +586,11 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 			"undefined", // code — holed below (runtime uses the family noop identity)
 			"true",      // isNoop — kept: the signal that selects the noop fn
 		}
-		argsText := joinArgs(holeifyArgs(args))
 		if diskCacheable {
 			// A noop body emits no dep calls, so nothing is registered.
-			writeCachedEntry(runType, settings, cacheTag, innerPrefix, argsText, nil, walker.elidedDependencies, nil, nil, true, walker.findings, opts)
+			writeCachedEntry(runType, settings, cacheTag, innerPrefix, args, nil, walker.elidedDependencies, nil, nil, true, walker.findings, opts)
 		}
-		return entryRender{argsText: argsText, isNoop: true, findings: walker.findings, elided: walker.elidedDependencies}
+		return entryRender{args: args, isNoop: true, findings: walker.findings, elided: walker.elidedDependencies}
 	}
 	createRTFn, factoryBody := WrapClosure(factoryName, walker.FnName, innerFn, walker.ContextLines(), walker.ClosureTypes())
 	// The `code` arg carries the factory BODY, the text between the
@@ -606,18 +606,17 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	// First arg is the namespaced cache key == the entry-module key, so the
 	// JS-side cache slot is distinct from the same runtype's other-family entries.
 	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, createRTFn)
-	tail := []string{
+	deps := append([]string(nil), walker.RTDependencies...)
+	crossFamilyDeps := append([]string(nil), walker.CrossFamilyDeps...)
+	args := []string{
 		quoteJS(innerName),
 		quoteJS(rtTypeName(runType)),
 		codeArg,
 		boolJS(isNoop),
-		stringSliceJS(walker.RTDependencies),
+		rtDependenciesSlot(deps, crossFamilyDeps),
 		pureFnDepsJS(walker.PureFnDependencies),
 		createRTFnArg,
 	}
-	args := holeifyArgs(tail)
-	deps := append([]string(nil), walker.RTDependencies...)
-	crossFamilyDeps := append([]string(nil), walker.CrossFamilyDeps...)
 	// Only the live path reaches here (noop / alwaysThrow entries and cache hits
 	// returned earlier, and none emit getPureFn calls), so this is the complete
 	// set a fresh walk contributes. Each dep carries this root's call sites, so a
@@ -628,11 +627,10 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 		}
 	}
 	pureFnDeps := pureFnDepKeys(walker.PureFnDependencies)
-	argsText := joinArgs(args)
 	if diskCacheable {
-		writeCachedEntry(runType, settings, cacheTag, innerPrefix, argsText, deps, walker.elidedDependencies, crossFamilyDeps, pureFnDeps, false, walker.findings, opts)
+		writeCachedEntry(runType, settings, cacheTag, innerPrefix, args, deps, walker.elidedDependencies, crossFamilyDeps, pureFnDeps, false, walker.findings, opts)
 	}
-	return entryRender{argsText: argsText, deps: deps, crossFamilyDeps: crossFamilyDeps, pureFnDeps: pureFnDeps, findings: walker.findings, elided: walker.elidedDependencies}
+	return entryRender{args: args, deps: deps, crossFamilyDeps: crossFamilyDeps, pureFnDeps: pureFnDeps, findings: walker.findings, elided: walker.elidedDependencies}
 }
 
 // pureFnDepKeys projects the walker's recorded deps down to the pure-fn ids the SoftDeps / disk cache carry.
@@ -665,7 +663,7 @@ func tryReadCachedEntry(runType *reflection.RunType, settings constants.CacheMod
 		return entryRender{}, false
 	}
 	entry, ok, err := opts.Store.ReadRT(runType.ID, cacheTag)
-	if err != nil || !ok || entry == nil {
+	if err != nil || !ok || entry == nil || len(entry.Args) == 0 {
 		return entryRender{}, false
 	}
 	if string(entry.StructuralID) != expectedStructural {
@@ -702,7 +700,7 @@ func tryReadCachedEntry(runType *reflection.RunType, settings constants.CacheMod
 	}
 	pureFnDeps := append([]string(nil), entry.PureFnRefs...)
 	replayCachedDiagnostics(runType, settings.Tag, entry.Diagnostics, opts)
-	return entryRender{argsText: entry.ArgsText, deps: deps, crossFamilyDeps: crossFamilyDeps, pureFnDeps: pureFnDeps, isNoop: entry.IsNoop, findings: entry.Diagnostics, elided: elided}, true
+	return entryRender{args: entry.Args, deps: deps, crossFamilyDeps: crossFamilyDeps, pureFnDeps: pureFnDeps, isNoop: entry.IsNoop, findings: entry.Diagnostics, elided: elided}, true
 }
 
 // liveChildHashes fails when a child was re-hashed (collision extension) or removed: the cached body's baked hash is stale.
@@ -744,7 +742,7 @@ func splitNamespacedHash(namespaced string) (prefix string, bareHash string, ok 
 
 // writeCachedEntry persists the entry so a hit skips the walker yet rebuilds its cross-family edges and noop verdict.
 // Failures are logged and ignored (a read-only or full FS must not break the build); an unresolvable ref aborts the write.
-func writeCachedEntry(runType *reflection.RunType, settings constants.CacheModuleSettings, cacheTag string, innerPrefix string, argsText string, deps []string, elided []string, crossFamilyDeps []string, pureFnDeps []string, isNoop bool, entryDiags []diskcache.CachedDiagnostic, opts RenderOpts) {
+func writeCachedEntry(runType *reflection.RunType, settings constants.CacheModuleSettings, cacheTag string, innerPrefix string, args []string, deps []string, elided []string, crossFamilyDeps []string, pureFnDeps []string, isNoop bool, entryDiags []diskcache.CachedDiagnostic, opts RenderOpts) {
 	if opts.Store == nil || opts.Lookup == nil || runType == nil || runType.ID == "" {
 		return
 	}
@@ -800,7 +798,7 @@ func writeCachedEntry(runType *reflection.RunType, settings constants.CacheModul
 	entry := diskcache.RTEntry{
 		Format:          diskcache.FormatVersion,
 		StructuralID:    diskcache.StructuralText(structural),
-		ArgsText:        argsText,
+		Args:            args,
 		IsNoop:          isNoop,
 		ChildRefs:       childRefs,
 		ElidedRefs:      elidedRefs,
@@ -864,11 +862,11 @@ func leafKindLabel(leaf *reflection.RunType, resolve RefResolver) string {
 	return "Unsupported"
 }
 
-// renderAlwaysThrowEntry emits the alwaysThrow tuple tail. Its last argument is the COMPLETE runtime throw
+// alwaysThrowArgs is the alwaysThrow tuple tail. Its last argument is the COMPLETE runtime throw
 // message, rendered here at build time: the shipped marker package throws it verbatim, with no catalog to
 // resolve at runtime. Every interior slot holes out and the runtime derives the throwing factory from the
 // message slot (the shape disk cache format v10 introduced).
-func renderAlwaysThrowEntry(runType *reflection.RunType, innerName string, diagCode string, kindLabel string, provenance []diagnostics.Site) string {
+func alwaysThrowArgs(runType *reflection.RunType, innerName string, diagCode string, kindLabel string, provenance []diagnostics.Site) []string {
 	args := []string{
 		quoteJS(innerName),
 		quoteJS(rtTypeName(runType)),
@@ -879,7 +877,7 @@ func renderAlwaysThrowEntry(runType *reflection.RunType, innerName string, diagC
 		"undefined", // createRTFn
 		quoteJS(buildAlwaysThrowMessage(diagCode, kindLabel, provenance)),
 	}
-	return joinArgs(holeifyArgs(args))
+	return args
 }
 
 // buildAlwaysThrowMessage renders the headline here since no catalog ships in the marker package.
@@ -993,12 +991,57 @@ func boolJS(b bool) string {
 // fnEntryArgHoles maps an entry tail slot (0 key, 1 typeName, never holed) to values that read back as a JS array hole.
 // Interior slots are holed too, or a later non-default one (the live factory) leaves `undefined,false,[],[]` spelled out.
 var fnEntryArgHoles = map[int][]string{
-	2: {"undefined"},       // code — derived from createRTFn in functions mode
-	3: {"false"},           // isNoop — a hole reads as not-noop
-	4: {"[]", "undefined"}, // rtDependencies — build-only metadata, never iterated
-	5: {"[]", "undefined"}, // pureFnDependencies — same
-	6: {"u", "undefined"},  // createRTFn — placeholder / derived from code
-	7: {"undefined"},       // alwaysThrowMessage — a hole reads as no-throw
+	2:                   {"undefined"},       // code — derived from createRTFn in functions mode
+	3:                   {"false"},           // isNoop — a hole reads as not-noop
+	fnArgRTDependencies: {"[]", "undefined"}, // rtDependencies — read only to ship and evict fetched metadata
+	5:                   {"[]", "undefined"}, // pureFnDependencies — same
+	6:                   {"u", "undefined"},  // createRTFn — placeholder / derived from code
+	7:                   {"undefined"},       // alwaysThrowMessage — a hole reads as no-throw
+}
+
+// fnArgRTDependencies is the rtDependencies slot of a fn entry's tuple tail.
+const fnArgRTDependencies = 4
+
+// renderFnArgs is a fn entry's argsText: its tail with default slots holed.
+func renderFnArgs(args []string) string {
+	return joinArgs(holeifyArgs(args))
+}
+
+// rtDependenciesSlot lists every entry the body looks up, its own family first: a client rebuilding the body from
+// fetched metadata gets exactly these shipped with it.
+func rtDependenciesSlot(deps, lookups []string) string {
+	all := append([]string(nil), deps...)
+	for _, lookup := range lookups {
+		if !slices.Contains(all, lookup) {
+			all = append(all, lookup)
+		}
+	}
+	return stringSliceJS(all)
+}
+
+// DropUnrenderedLookups re-renders the rtDependencies slot of each live fn entry whose cross-family lookup target never
+// rendered (unsupported, or cascaded to a stub): the server ships every listed key and refuses an unregistered one.
+// Runs once the graph is final; the result is the bytes a walk would emit had it listed only the rendered targets.
+// A cross-family edge is a SoftDep that is itself a fn entry; the other SoftDeps are pure fns.
+func DropUnrenderedLookups(graph entrymodules.Graph) {
+	for _, entry := range graph {
+		if entry.Kind != entrymodules.KindTypeFn || len(entry.FnArgs) <= fnArgRTDependencies || len(entry.SoftDeps) == 0 {
+			continue
+		}
+		var live []string
+		for _, dep := range entry.SoftDeps {
+			if target, ok := graph[dep]; ok && target.Kind == entrymodules.KindTypeFn {
+				live = append(live, dep)
+			}
+		}
+		slot := rtDependenciesSlot(entry.Deps, live)
+		if slot == entry.FnArgs[fnArgRTDependencies] {
+			continue
+		}
+		entry.FnArgs = slices.Clone(entry.FnArgs)
+		entry.FnArgs[fnArgRTDependencies] = slot
+		entry.ArgsText = renderFnArgs(entry.FnArgs)
+	}
 }
 
 // holeifyArgs holes defaults in place, so a later non-default slot keeps its index, then trims the trailing holes.

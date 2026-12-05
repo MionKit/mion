@@ -5,10 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -59,7 +61,7 @@ func TestRenderFnModule_DiskCache_CrossFamilyRoundTrip(t *testing.T) {
 
 	// First render: walker runs, writes the entry (with CrossFamilyRefs).
 	first := renderEntryWithDeps(refTable[rootID], settings, PrepareForJsonEmitter{}, prefix, refTable, opts, "", nil, false)
-	if first.argsText == "" {
+	if first.args == nil {
 		t.Fatal("first render produced empty args for the conflict-prop union")
 	}
 	wantCross := sortedCopy(first.crossFamilyDeps)
@@ -107,15 +109,15 @@ func TestRenderFnModule_DiskCache_CrossFamilyRoundTrip(t *testing.T) {
 
 	// Second render: must HIT the disk cache (args came back from disk) and
 	// return the SAME crossFamilyDeps. Prove the hit by mutating the on-disk
-	// ArgsText to a sentinel — if the walker re-ran we'd never observe it.
-	entry.ArgsText = "'pj_uni','CACHE_SENTINEL',undefined,true"
+	// Args to a sentinel — if the walker re-ran we'd never observe it.
+	entry.Args = []string{"'pj_uni'", "'CACHE_SENTINEL'", "undefined", "true"}
 	mutated, _ := json.Marshal(entry)
 	if err := os.WriteFile(cachePath, mutated, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	second := renderEntryWithDeps(refTable[rootID], settings, PrepareForJsonEmitter{}, prefix, refTable, opts, "", nil, false)
-	if second.argsText != entry.ArgsText {
-		t.Fatalf("second render did not hit the disk cache (args=%q, want the mutated sentinel)", second.argsText)
+	if renderFnArgs(second.args) != renderFnArgs(entry.Args) {
+		t.Fatalf("second render did not hit the disk cache (args=%q, want the mutated sentinel)", renderFnArgs(second.args))
 	}
 	if got := sortedCopy(second.crossFamilyDeps); !equalStrSlices(got, wantCross) {
 		t.Errorf("cache hit lost cross-family edges: got %v want %v", got, wantCross)
@@ -167,6 +169,21 @@ func TestCrossFamilyDeps_DiskCacheHit_PreservesModuleDeps(t *testing.T) {
 	if !equalStrSlices(sortedCopy(coldEntry.SoftDeps), sortedCopy(warmEntry.SoftDeps)) {
 		t.Errorf("warm (disk-cache-hit) SoftDeps differ from cold SoftDeps:\ncold: %v\nwarm: %v", coldEntry.SoftDeps, warmEntry.SoftDeps)
 	}
+	// Emitted bytes never depend on cache temperature, after the post-pass too.
+	if warmEntry.ArgsText != coldEntry.ArgsText {
+		t.Errorf("warm ArgsText differs from cold:\ncold: %s\nwarm: %s", coldEntry.ArgsText, warmEntry.ArgsText)
+	}
+	for _, graph := range []entrymodules.Graph{cold, warm} {
+		graph.Add(&entrymodules.Entry{Key: valKey("big"), Kind: entrymodules.KindTypeFn, FamilyTag: "val", ArgsText: quoteJS(valKey("big"))})
+		graph.Add(&entrymodules.Entry{Key: valKey("dat"), Kind: entrymodules.KindMissing})
+		DropUnrenderedLookups(graph)
+	}
+	if warmEntry.ArgsText != coldEntry.ArgsText {
+		t.Errorf("after the post-pass, warm ArgsText differs from cold:\ncold: %s\nwarm: %s", coldEntry.ArgsText, warmEntry.ArgsText)
+	}
+	if slot := warmEntry.FnArgs[fnArgRTDependencies]; !strings.Contains(slot, quoteJS(valKey("big"))) || strings.Contains(slot, quoteJS(valKey("dat"))) {
+		t.Errorf("rtDependencies slot = %s, want the rendered %q and not the stub %q", slot, valKey("big"), valKey("dat"))
+	}
 }
 
 // TestRenderFnModule_DiskCache_CrossFamilyHashDriftMiss — when a persisted
@@ -191,7 +208,7 @@ func TestRenderFnModule_DiskCache_CrossFamilyHashDriftMiss(t *testing.T) {
 	stale := diskcache.RTEntry{
 		Format:       diskcache.FormatVersion,
 		StructuralID: "u:union",
-		ArgsText:     "'pj_uni','STALE_CROSS_MARKER',undefined,true",
+		Args:         []string{"'pj_uni'", "'STALE_CROSS_MARKER'", "undefined", "true"},
 		CrossFamilyRefs: []diskcache.CrossFamilyRef{
 			{Prefix: "val_", StructuralID: "b:bigint", Hash: "staleBig"},
 		},
@@ -215,11 +232,11 @@ func TestRenderFnModule_DiskCache_CrossFamilyHashDriftMiss(t *testing.T) {
 
 	settings := constants.CacheModules["prepareForJsonMutate"]
 	rendered := renderEntryWithDeps(refTable[rootID], settings, PrepareForJsonEmitter{}, innerPrefix(settings), refTable, RenderOpts{Store: store, Lookup: lookup, RefTable: refTable}, "", nil, false)
-	if rendered.argsText == "" {
+	if rendered.args == nil {
 		t.Fatal("post-miss render produced empty args")
 	}
-	if rendered.argsText == stale.ArgsText {
-		t.Errorf("cross-family hash drift should miss, but stale args were returned: %q", rendered.argsText)
+	if renderFnArgs(rendered.args) == renderFnArgs(stale.Args) {
+		t.Errorf("cross-family hash drift should miss, but stale args were returned: %q", renderFnArgs(rendered.args))
 	}
 	// The fresh walk re-derives the real edges (with the current member hashes).
 	for _, want := range []string{valKey("dat")} {
@@ -257,7 +274,7 @@ func TestRenderFnModule_DiskCache_FormatV1IsMiss(t *testing.T) {
 
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{{ID: "abc123", Kind: reflection.KindString}}}
 	rendered := renderEntryWithDeps(dump.RunTypes[0], constants.CacheModules["validate"], ValidateEmitter{}, "val_", buildRefTable(dump.RunTypes), RenderOpts{Store: store, Lookup: lookup}, "", nil, false)
-	if rendered.argsText == v1["argsText"] {
+	if renderFnArgs(rendered.args) == v1["argsText"] {
 		t.Errorf("v1 file should be a miss under FormatVersion %d, but the stale v1 args were returned", diskcache.FormatVersion)
 	}
 

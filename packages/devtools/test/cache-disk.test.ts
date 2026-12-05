@@ -81,12 +81,12 @@ skipUnlessBinary('disk RT cache (end-to-end)', () => {
     expect(rtFiles.length).toBeGreaterThan(0);
     const parsed = JSON.parse(fs.readFileSync(rtFiles[0], 'utf8'));
     // Mirrors disk.FormatVersion (pkg/cachegen/diskcache/format.go), whose history lists every bump.
-    expect(parsed.version).toBe(27);
+    expect(parsed.version).toBe(28);
     expect(typeof parsed.structuralID).toBe('string');
     expect(parsed.structuralID.length).toBeGreaterThan(0);
-    expect(typeof parsed.argsText).toBe('string');
-    // v5 payload is the tuple ARGUMENT TEXT — cache key first, no init() wrapper.
-    expect(parsed.argsText).toMatch(/^'[A-Za-z0-9]+_[A-Za-z0-9]+',/);
+    // The tuple arguments, unholed, cache key first, no init() wrapper.
+    expect(Array.isArray(parsed.args)).toBe(true);
+    expect(parsed.args[0]).toMatch(/^'[A-Za-z0-9]+_[A-Za-z0-9]+'$/);
   });
 
   it('second spawn against the same cache reproduces byte-identical output', async () => {

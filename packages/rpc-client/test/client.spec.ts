@@ -9,12 +9,14 @@ import {describe, it, expect, beforeEach, vi} from 'vitest';
 import {initClient} from './lib/fetchingClient.ts';
 import {isMiddlewareInScope} from '../src/dispatch.ts';
 import type {RouteSubRequest} from '../src/types.ts';
-import {isRpcError, HeadersSubset, resetRoutesCache, type AnyRpcError} from '@mionjs/core';
+import {isRpcError, HeadersSubset, resetRoutesCache, PARSE_MODES, DEFAULT_PARSER, type AnyRpcError} from '@mionjs/core';
 import {resetJitFunctionsCache} from '@mionjs/core/testing';
 import type {TestServerApi} from '@mionjs/test-server';
 import {TEST_SERVER_BASE_URL} from '../globalSetup.ts';
 import {forgetMetadata} from './lib/testUtils.ts';
 import {useMethodFns} from '../src/lib/methods.ts';
+import {getRunTypeId} from '@mionjs/run-types';
+import {getFnHash, getRTUtils} from '@mionjs/run-types/runtime';
 
 // Helper to create auth headers for the test server's headersMiddleware
 function createAuthHeaders(token: string): HeadersSubset<'Authorization'> {
@@ -671,6 +673,24 @@ describe('client', () => {
       expect(routeError?.type).toBe('validation-error');
       expect(clientResponse['@thrownErrors']).toBeUndefined();
       expect(clientResponse).toBeDefined();
+    });
+
+    // The union's error function looks up the union's validator: it must ride the fetched metadata.
+    it('validation error for a wrong union param, its validator fetched with the metadata', async () => {
+      const unionValidateHash = `${getFnHash(PARSE_MODES[DEFAULT_PARSER.params].validate)}_${getRunTypeId<string | Date>()}`;
+      // a validator already in this worker's cache would hide a missing one in the metadata
+      expect(getRTUtils().hasRTFn(unionValidateHash)).toBe(false);
+      const {routes, middlewares} = initClient<MyApi>({baseURL});
+      middlewares.auth.onRequest((auth) => auth(createAuthHeaders('XWYZ-TOKEN')));
+
+      const [result, routeError, clientResponse] = await routes.echoStringOrDate(42 as any).call();
+
+      expect(result).toBeUndefined();
+      expect(routeError?.type).toBe('validation-error');
+      expect((routeError?.errorData as any)?.typeErrors?.length).toBeGreaterThan(0);
+      expect(clientResponse['@thrownErrors']).toBeUndefined();
+      // the key checked above is the one the route's error function looks up
+      expect(getRTUtils().hasRTFn(unionValidateHash)).toBe(true);
     });
   });
 

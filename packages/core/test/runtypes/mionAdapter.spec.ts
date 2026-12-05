@@ -408,6 +408,36 @@ describe('addSerializedJitCaches (client restore lane)', () => {
     expect(entry?.familyTag).toBe('jeMU');
     expect(entry?.fnID).toBe('pj');
   });
+
+  // A union's error function looks up the union's validator, another family, shipped beside it.
+  it('restores an entry listing another family in rtDependencies, so its lookup resolves', () => {
+    const fn = (familyTag: string, rtFnHash: string, code: string, rtDependencies?: string[]) => ({
+      typeName: 'SpecUnion',
+      fnID: familyTag,
+      familyTag,
+      rtFnHash,
+      args: {vλl: 'v'},
+      defaultParamValues: {vλl: 'v'},
+      code,
+      rtDependencies,
+    });
+    addSerializedJitCaches(
+      {
+        spec_verr_union: fn(
+          'verr',
+          'spec_verr_union',
+          "const spec_val_union = utl.getRT('spec_val_union'); return (v) => (spec_val_union.fn(v) ? [] : ['union']);",
+          ['spec_val_union']
+        ),
+        spec_val_union: fn('val', 'spec_val_union', "return (v) => typeof v === 'string';"),
+      },
+      {}
+    );
+    const restored = getRTUtils().getRT('spec_verr_union');
+    expect(restored?.rtDependencies).toEqual(['spec_val_union']);
+    expect(restored?.fn(42)).toEqual(['union']);
+    expect(restored?.fn('ok')).toEqual([]);
+  });
 });
 
 describe('mionAdapter: formatTransform (sanitizeParams) fn', () => {
