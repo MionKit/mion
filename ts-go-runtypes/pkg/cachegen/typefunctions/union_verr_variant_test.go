@@ -29,11 +29,8 @@ func buildLiteralUnionFixture() ([]*reflection.RunType, string) {
 	return []*reflection.RunType{litX, num, propA, propB, objA, objB, union}, "uvv"
 }
 
-// TestUnionValidationErrors_ResolvesVariantValidate — the validationErrors union
-// arm delegates its verdict to a validator, and under a ValidateOptions variant
-// that delegate MUST be the variant's validate entry. Resolving the plain hash
-// instead makes `createGetValidationErrorsFn<U>(v, opts)` report
-// `{expected:'union'}` for values `createValidateFn<U>(v, opts)` accepts.
+// TestUnionValidationErrors_ResolvesVariantValidate: a ValidateOptions variant's union arm uses the variant validator.
+// The plain one makes `createGetValidationErrorsFn<U>(v, opts)` report `{expected:'union'}` for values the variant accepts.
 func TestUnionValidationErrors_ResolvesVariantValidate(t *testing.T) {
 	runTypes, rootID := buildLiteralUnionFixture()
 	refTable := buildRefTable(runTypes)
@@ -64,8 +61,7 @@ func TestUnionValidationErrors_ResolvesVariantValidate(t *testing.T) {
 			if !strings.Contains(rendered.args[fnArgRTDependencies], quoteJS(want)) || containsStr(rendered.deps, want) {
 				t.Errorf("the rtDependencies slot %s must list %q, the same-family deps %v must not", rendered.args[fnArgRTDependencies], want, rendered.deps)
 			}
-			// A variant must never fall back to the plain validator — that is the
-			// defect itself.
+			// Falling back to the plain validator is the defect itself.
 			if plain := valKey(rootID); want != plain && strings.Contains(renderFnArgs(rendered.args), plain) {
 				t.Errorf("variant %v must not reference the plain validate entry %q, got:\n%s", tc.options, plain, renderFnArgs(rendered.args))
 			}

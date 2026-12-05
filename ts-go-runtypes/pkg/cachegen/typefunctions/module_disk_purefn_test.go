@@ -23,12 +23,7 @@ func buildStringPropObjectFixture() ([]*reflection.RunType, string) {
 	return []*reflection.RunType{obj, propA, stringRT}, "obj1"
 }
 
-// TestRenderFnModule_DiskCache_PureFnRefsRoundTrip — the pure-fn twin of the
-// cross-family round-trip. A validationErrors entry reaches purefnids.NewRunTypeErr;
-// rendering once with a wired Store persists it as PureFnRefs, and a second
-// render must HIT the disk cache (walker never runs) yet return the SAME
-// pureFnDeps. Without the persistence a warm entry rebuilds empty SoftDeps and
-// drops its built-in pure-fn import (a runtime getPureFn(...) === undefined).
+// TestRenderFnModule_DiskCache_PureFnRefsRoundTrip: a warm hit keeps its pureFnDeps, or it drops the pure-fn import.
 func TestRenderFnModule_DiskCache_PureFnRefsRoundTrip(t *testing.T) {
 	root := t.TempDir()
 	store := diskcache.New(root, "fp1")
@@ -66,8 +61,7 @@ func TestRenderFnModule_DiskCache_PureFnRefsRoundTrip(t *testing.T) {
 		t.Fatalf("persisted PureFnRefs: got %v want ["+purefnids.NewRunTypeErr+"]", entry.PureFnRefs)
 	}
 
-	// Second render: must HIT the disk cache and return the SAME pureFnDeps.
-	// Mutate Args to a sentinel to prove the walker did not re-run.
+	// The second render must hit the disk cache and keep pureFnDeps; the Args sentinel proves the walker did not re-run.
 	entry.Args = []string{"'ve_obj1'", "'CACHE_SENTINEL'", "undefined", "true"}
 	mutated, _ := json.Marshal(entry)
 	if err := os.WriteFile(cachePath, mutated, 0o644); err != nil {
@@ -123,14 +117,8 @@ func valErrKey(id string) string {
 	return innerPrefix(constants.CacheModules["validationErrors"]) + id
 }
 
-// TestRenderFnModule_DiskCache_PureFnRefsDriftMisses — a pure fn's id is the
-// hash of its body, so an id the binary no longer knows means that body was
-// edited since this entry was written. Nothing else catches it: the TYPE did not
-// change, so the entry's structural id and every ChildRef still agree, and the
-// hit would hand back an ArgsText baking `utl.getPureFn('<retired id>')`.
-// Delivery then finds no such built-in, AddMissingStubs inserts a KindMissing
-// stub, and the validator silently degrades — on every build, until someone
-// wipes node_modules/.cache by hand.
+// TestRenderFnModule_DiskCache_PureFnRefsDriftMisses: an unknown pure-fn id is an edited body, and nothing else misses.
+// A hit would bake the retired id, and AddMissingStubs would silently degrade the validator until the cache is wiped.
 func TestRenderFnModule_DiskCache_PureFnRefsDriftMisses(t *testing.T) {
 	root := t.TempDir()
 	store := diskcache.New(root, "fp1")

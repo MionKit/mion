@@ -384,8 +384,8 @@ describe('Client Routes should', () => {
     });
   });
 
-  // A union's error function and its JSON encoder look up a validator, another family: the client rebuilds only what
-  // is shipped. The object members keep the encoder from inlining its member checks.
+  // A union's error function and JSON encoder look up a validator, another family; the client rebuilds only what ships.
+  // The object members keep the encoder from inlining its member checks.
   it('ships every function a shipped function looks up, listed in its rtDependencies', async () => {
     resetRouter();
     const router = createMionRouter();

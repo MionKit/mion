@@ -122,9 +122,8 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	if rejectCircular {
 		circularSkeleton = BuildCircularSkeleton(runType, refTable)
 	}
-	// A registered custom encoder/decoder replaces every strategy of the op with a cfn redirect; the node id already folded
-	// the override hash, so this key is unique to the overridden type.
-	// Only the PLAIN variant is overridden: the armed one falls through to structural emit so its guard still runs.
+	// A custom encoder/decoder redirects every strategy of the op; the node id folds the override hash, so the key is unique.
+	// Only the plain variant is overridden: the armed one falls through to structural emit so its guard still runs.
 	if cfnID := runType.Overrides[op.Name]; cfnID != "" && !rejectCircular {
 		return buildRedirectEntry(entryKey, tag, runType, cfnID, opts)
 	}
@@ -138,11 +137,8 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	// An armed encoder over a cyclable type must ALWAYS ship its full body so the guard prologue runs, never the short-form.
 	guarded := circularSkeleton != nil
 
-	// Noop short-form: with every binding elided and no root envelope the body would be nothing but native JSON, which IS
-	// the composite family noop (entryTuple.ts registers noopStringify for je* tags, noopParse for jd*). The short-form
-	// tuple (key, typeName, code hole, isNoop=true) ships no factory and the runtime substitutes the native-JSON fn.
-	// A wrapRoot encoder keeps its full body (the `[v]` envelope is real work), so does a guarded one, and an overridden
-	// type returned its redirect above. Not disk-cached: trivial to re-derive.
+	// A body of only native JSON IS the composite family noop (entryTuple.ts), so the short-form ships no factory.
+	// wrapRoot (the `[v]` envelope is real work) and guarded encoders keep their body. Not disk-cached: trivial to re-derive.
 	if len(deps) == 0 && !wrapRoot && !guarded {
 		args := holeifyArgs([]string{
 			quoteJS(entryKey),

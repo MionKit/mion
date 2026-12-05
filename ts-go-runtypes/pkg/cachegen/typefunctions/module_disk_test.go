@@ -40,15 +40,7 @@ func (f *fakeLookup) HashForStructural(structural string) string {
 	return f.hashByStructural[structural]
 }
 
-// TestRenderFnModule_DiskCache_RoundTrip — a render with a wired disk
-// cache must:
-//  1. produce identical output across two consecutive runs (the
-//     deterministic-output invariant survives the cache layer);
-//  2. populate <store>/<typeID>/<fnTag>.json on the first run;
-//  3. surface the cached Line on the second run — verified by mutating
-//     the on-disk Line and confirming the marker leaks into the
-//     second render's output (proves the read path is exercised, not
-//     bypassed).
+// TestRenderFnModule_DiskCache_RoundTrip: output survives the cache layer unchanged, and later renders read the file.
 func TestRenderFnModule_DiskCache_RoundTrip(t *testing.T) {
 	root := t.TempDir()
 	store := diskcache.New(root, "fp1")
@@ -88,9 +80,7 @@ func TestRenderFnModule_DiskCache_RoundTrip(t *testing.T) {
 		t.Errorf("cache round-trip changed output:\nfirst:\n%s\nsecond:\n%s", first, second)
 	}
 
-	// Mutate the cached Args and re-render. The marker must appear in
-	// the output, proving the read path is actually consulted on
-	// subsequent renders (instead of every call recomputing fresh).
+	// A mutated cached Args must leak into the output, proving the read path is consulted.
 	entry.Args = []string{"'val_abc123'", "'CACHE_MARKER_SENTINEL'", "undefined", "true"}
 	mutated, _ := json.Marshal(entry)
 	if err := os.WriteFile(cachePath, mutated, 0o644); err != nil {
@@ -102,10 +92,7 @@ func TestRenderFnModule_DiskCache_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestRenderFnModule_DiskCache_ChildHashDriftMiss — a cached entry
-// whose child ref points at a stale hash must be treated as a miss.
-// The renderer then falls back to a fresh compile and (since the
-// child is unknown to the dump) emits a different result.
+// TestRenderFnModule_DiskCache_ChildHashDriftMiss: a child ref with a stale hash misses and recompiles fresh.
 func TestRenderFnModule_DiskCache_ChildHashDriftMiss(t *testing.T) {
 	root := t.TempDir()
 	store := diskcache.New(root, "fp1")
@@ -113,8 +100,7 @@ func TestRenderFnModule_DiskCache_ChildHashDriftMiss(t *testing.T) {
 	lookup.set("abc123", "1:atomic")
 	lookup.set("childHash", "2:atomic")
 
-	// Pre-seed a cache entry whose ChildRefs references a hash that the
-	// current lookup does NOT have — simulating cross-build drift.
+	// A ChildRefs hash the current lookup lacks simulates cross-build drift.
 	cachePath := filepath.Join(root, "fp1", "abc123", "val.json")
 	if err := os.MkdirAll(filepath.Dir(cachePath), 0o755); err != nil {
 		t.Fatal(err)
@@ -124,8 +110,7 @@ func TestRenderFnModule_DiskCache_ChildHashDriftMiss(t *testing.T) {
 		StructuralID: "1:atomic",
 		Args:         []string{"'val_abc123'", "'STALE_MARKER'", "undefined", "true"},
 		ChildRefs: []diskcache.ChildRef{
-			// "ghostStructural" was never registered with the lookup
-			// → HashForStructural returns "" → cache miss.
+			// Unregistered, so HashForStructural returns "" and the read misses.
 			{StructuralID: "ghostStructural", Hash: "ghostHash"},
 		},
 	}
@@ -144,8 +129,7 @@ func TestRenderFnModule_DiskCache_ChildHashDriftMiss(t *testing.T) {
 		t.Errorf("stale cache should have been rejected, but STALE_MARKER appears in:\n%s", out)
 	}
 
-	// After the miss, the renderer should have rewritten the cache
-	// file with fresh content (no ghost child).
+	// After the miss the cache file is rewritten without the ghost child.
 	rewritten, err := os.ReadFile(cachePath)
 	if err != nil {
 		t.Fatal(err)
@@ -162,15 +146,12 @@ func TestRenderFnModule_DiskCache_ChildHashDriftMiss(t *testing.T) {
 	}
 }
 
-// TestRenderFnModule_DiskCache_HeaderStructuralMismatch — when the
-// current dict assigns a different structural id to the cached typeID
-// (collision-extension drift), the cache must miss and recompile.
+// TestRenderFnModule_DiskCache_HeaderStructuralMismatch: a typeID now on another structural id (collision drift) misses.
 func TestRenderFnModule_DiskCache_HeaderStructuralMismatch(t *testing.T) {
 	root := t.TempDir()
 	store := diskcache.New(root, "fp1")
 	lookup := newFakeLookup()
-	// Current build maps abc123 → "1:atomic", but the cache file
-	// claims abc123 → "9:something-else". Mismatch → miss.
+	// The build maps abc123 → "1:atomic"; the file claims "9:something-else".
 	lookup.set("abc123", "1:atomic")
 
 	cachePath := filepath.Join(root, "fp1", "abc123", "val.json")
