@@ -1,11 +1,33 @@
 ---
 type: feature
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-05
+updated: 2026-12-05
 ---
 
 # A `fixedTuples` build flag: the fixed-length tuple wire only when it is on
+
+**Shipped 2026-12-05**, with these changes from the plan below:
+
+- Client first metadata request (§4): no injected constant. A fetch-mode client never gets a build version, and an
+  injected mode would exist in bundles only. The client sends `[ids]`; a fixedTuples server can not read it and
+  throws a `serialization-error` with no rows. The client then remembers that server (per `baseURL`) and resends
+  `[ids, 0]`. That resend does not use up the call's one metadata resend, and happens once per server, so it can not
+  loop. The first call to a fixedTuples server with rest params takes three requests: short request refused, rest
+  refused with the rows, then the encoded send.
+- `JSONShape` (§5): a union of the short and the fixed tuple shape, no augmentation. A comment in `jsonShape.ts`
+  says scriptc needs the fixed one.
+- Hashes (§2): `compiler/apitypes/outside.go` stays unsalted, its ids never leave the build. The disk format stays 27
+  (its comment reworded): 27 never shipped on main.
+- Off, a decoder of a tuple with an optional item checks `Array.isArray` first, where main had no guard. Same
+  result for every valid value.
+- Tests: ON vitest projects `runtypes-fixed-tuples`, `router-fixed-tuples`, `client-fixed-tuples` and
+  `test-router-fuzz-fixed-tuples` (`provide: {fixedTuples: true}`); shared suites read the mode and expect either
+  wire. The round-trip fuzz runs once per mode; the security JSON lane walks a flat rest when off.
+- Benchmarks: off, all 155 serialization cases write main's exact bytes; speed against main is within 1% once
+  normalized by the native JSON control. The router dispatch bench moved up to 40% between identical runs on the
+  test host, so it could not compare modes.
 
 ## Problem
 
