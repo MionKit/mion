@@ -486,8 +486,7 @@ describe('Dispatch routes', () => {
       });
     });
 
-    // A tuple's JSON is fixed length and its decoder refuses any other: a short or flat array is an early send without
-    // metadata, refused so the client fetches it and resends; validation never sees it.
+    // The decoder refuses a short or flat array (an early send without metadata) so the client resends; validation skips it.
     it('refuse a params array of the wrong length as a serialization error', async () => {
       const tagged = mion.route((ctx, id: number, note?: string, ...tags: string[]): string => `${id}:${note}:${tags}`);
       mion.initRoutes({changeUserName, tagged});

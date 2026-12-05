@@ -79,8 +79,8 @@ type WireHooks struct {
 	AbsentMarker AbsentMarkerFn
 }
 
-// RenderDocumentWire renders the JSON-Schema document for root; deref resolves `{kind: ref, id}` sentinels to their
-// canonical nodes (identity when the graph is fully wired). The jsc cache emitter passes the REAL FlatLayout and markers.
+// RenderDocumentWire renders root's JSON-Schema; deref maps `{kind: ref, id}` sentinels to nodes (identity once wired).
+// The jsc cache emitter passes the REAL FlatLayout and markers.
 func RenderDocumentWire(root *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType, hooks WireHooks) Document {
 	renderState := &docRenderer{deref: deref, layoutFor: hooks.UnionLayout, markerFor: hooks.AbsentMarker, walking: map[string]bool{}, defs: map[string]*reflection.RunType{}}
 	resolvedRoot := renderState.resolve(root)

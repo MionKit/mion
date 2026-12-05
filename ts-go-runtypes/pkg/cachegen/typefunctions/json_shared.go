@@ -60,11 +60,8 @@ func jsonWireSupports(rt *reflection.RunType) bool {
 	return false
 }
 
-// emitElementLoop is the shared in-place element walk the mutating JSON families (prepare /
-// restore / compact-restore) use for arrays and rest tuple tails. Empty child code collapses the
-// loop to a noop; a CodeNS child propagates so the walker latches the unsupported leaf.
-// passesNullPlaceholder: a params slot of the root tuple lets `null` through unencoded when its type cannot hold
-// null, so a batch mapping's placeholder never makes the encoder throw; the server writes the mapped value there.
+// passesNullPlaceholder reports a type that cannot hold null: its root params slot lets a batch `null` through.
+// Encoding the placeholder would throw; the server writes the mapped value there.
 func passesNullPlaceholder(child *reflection.RunType, ctx *EmitContext) bool {
 	return !acceptsNull(child, ctx, map[*reflection.RunType]bool{})
 }
@@ -88,6 +85,9 @@ func acceptsNull(rt *reflection.RunType, ctx *EmitContext, seen map[*reflection.
 	return false
 }
 
+// emitElementLoop is the shared in-place element walk the mutating JSON families (prepare /
+// restore / compact-restore) use for arrays and rest tuple tails. Empty child code collapses the
+// loop to a noop; a CodeNS child propagates so the walker latches the unsupported leaf.
 func emitElementLoop(child *reflection.RunType, ctx *EmitContext, v, start string) RTCode {
 	return emitElementLoopSkipping(child, ctx, v, start, false)
 }

@@ -230,8 +230,7 @@ func emitIndexSignatureRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 	return RTCode{Code: body, Type: CodeS}
 }
 
-// emitTupleRestoreFromJson refuses an array of another length, or whose rest slot is not an array, then restores the
-// members and unfolds the rest slot. A non-array is left for validation.
+// emitTupleRestoreFromJson throws on an array not in its fixed-length wire form; a non-array is left for validation.
 func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	var parts []string
 	for _, child := range rt.Children {

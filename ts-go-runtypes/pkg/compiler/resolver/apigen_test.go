@@ -1191,8 +1191,7 @@ func TestApiGen_MetadataMiddlewareFromPublishedTypes(t *testing.T) {
 	})
 }
 
-// TestApiGen_RefusesTupleRestNotLast: the client bundle reads route types from the API type, never a marker call, so it
-// raises marker-tuple-rest-not-last itself.
+// TestApiGen_RefusesTupleRestNotLast: the client bundle never sees a marker call, so it raises marker-tuple-rest-not-last.
 func TestApiGen_RefusesTupleRestNotLast(t *testing.T) {
 	session := setupApi(t, map[string]string{"client.d.ts": apiClientDTS, "client.ts": `import {initClient} from '@mionjs/client';
 type RouteOpts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; sanitizeParams: undefined};

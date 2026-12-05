@@ -835,8 +835,7 @@ func encodeJSON(value any) string {
 	return strings.TrimSuffix(encoded.String(), "\n")
 }
 
-// apiTupleRestNotLastDiags refuses a route whose params or return hold a tuple with its rest not last, as the server's
-// own marker call does: the client bundle reads the API type, never that call.
+// apiTupleRestNotLastDiags repeats the marker call's rest-not-last check, since the client bundle never sees that call.
 func apiTupleRestNotLastDiags(typeChecker *checker.Checker, site apimeta.Site, method *apimeta.Method) []diagnostics.Diagnostic {
 	state := scanState{scanChecker: typeChecker}
 	var diags []diagnostics.Diagnostic

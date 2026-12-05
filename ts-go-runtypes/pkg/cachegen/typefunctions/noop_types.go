@@ -62,20 +62,14 @@ func isNoopForPrepareJson(rt *reflection.RunType, ctx *EmitContext) bool {
 }
 
 /** isNoopForRestoreJson reports whether the rj (decode) entry for rt is the identity. **/
-// Two halves: the SHAPE half (does any value need rebuilding) and the REFUSAL half (does the decoder ship the
-// prototype-name refusal loop or a tuple length check). A decoder over `Record<string, string>` rebuilds nothing
-// but still refuses `__proto__` as a wire key, and an entry claiming noop while carrying that guard would be
-// elided by the composite and the guard lost. The shape half alone keeps deciding the flat-union envelope, so the wire
-// format does not move.
+// Rebuilding nothing is not noop if the decoder refuses (a `__proto__` key, a tuple length): the composite would elide it.
+// The shape half alone decides the flat-union envelope, so the wire format does not move.
 func isNoopForRestoreJson(rt *reflection.RunType, ctx *EmitContext) bool {
 	return jsonNoopTopLevel(rt, ctx, noopModeRestore) && !restoreRefusalReachable(rt, ctx)
 }
 
-// restoreRefusalReachable reports whether a decoder refusal is compiled somewhere under rt: the key loop (the
-// prototype-name refusal in emitIndexSignatureRestoreFromJson, shared by the compact road) or a tuple's length
-// check, mirroring the decoders' OWN descent. It stops at a union: one that round-trips raw emits no member
-// code at all (validate refuses what it holds), and one carrying an envelope is already non-noop through the
-// shape half.
+// restoreRefusalReachable reports a tuple length check or emitIndexSignatureRestoreFromJson's key loop under rt.
+// Mirrors the decoders' descent, stops at a union: a raw one emits no member code, an enveloped one is already non-noop.
 func restoreRefusalReachable(rt *reflection.RunType, ctx *EmitContext) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
@@ -594,8 +588,7 @@ func isNoopForCompactFromJson(rt *reflection.RunType, ctx *EmitContext) bool {
 	if rt.ID != "" {
 		ctx.walker.factsStore(factNoopCompactFromJson, rt.ID, result)
 	}
-	// compactUnionMemberTransforms reads the shape verdict above for the envelope decision; the refusal half only
-	// decides whether THIS entry is a real function.
+	// compactUnionMemberTransforms reads only the shape verdict; the refusal half decides if THIS entry is a real function.
 	return result && !restoreRefusalReachable(rt, ctx)
 }
 
