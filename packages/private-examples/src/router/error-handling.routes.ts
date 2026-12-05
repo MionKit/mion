@@ -21,7 +21,6 @@ export const getPet = mion.route(
 // end:return-error
 
 // start:error-data
-// the second type argument types errorData; without it the error carries none
 export const adoptPet = mion.route(
   async (
     ctx,
@@ -38,7 +37,7 @@ export const adoptPet = mion.route(
   }
 ) satisfies Route;
 
-// AnyRpcError takes every error, with or without data
+// takes every error, with or without data; errorData is unknown
 export function logError(error: AnyRpcError): string {
   return `${error.type}: ${error.publicMessage}`;
 }
