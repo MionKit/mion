@@ -1,5 +1,5 @@
-// Without fixedTuples a rest anywhere in a tuple builds: the short wire writes its items flat, as the value.
-// The fixedTuples build refuses these tuples (marker-tuple-rest-not-last), so this file runs only without it.
+// Without fixedTuples a rest anywhere in a tuple builds and writes its items flat. A fixedTuples build refuses
+// it (marker-tuple-rest-not-last), so this file stays out of the fixedTuples suite.
 
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';

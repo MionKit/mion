@@ -48,8 +48,7 @@ describe('the tuple JSON follows the build mode', () => {
   }
 });
 
-// A batch mapping's `null` placeholder passes a root slot that cannot hold null only with fixedTuples; without it the
-// encoder throws, as main's did, and the client writes the params in plain wire form.
+// Without fixedTuples a batch `null` placeholder throws here, and the client sends the params in plain wire form.
 describe('a null placeholder in a root tuple slot', () => {
   const encode = createJsonEncoderFn<[bigint]>(undefined, {strategy: 'clone'});
 

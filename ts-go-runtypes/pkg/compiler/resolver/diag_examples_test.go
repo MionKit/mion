@@ -69,8 +69,7 @@ func TestDiagExamples_TriggerTheirCode(t *testing.T) {
 	}
 }
 
-// withFixedTuplesExamples builds the examples with fixedTuples on: marker-tuple-rest-not-last fires only there, and
-// nothing else an example triggers changes with the tuple wire.
+// withFixedTuplesExamples: marker-tuple-rest-not-last needs fixedTuples, and no other example depends on the tuple wire.
 func withFixedTuplesExamples(_ *program.Options, resolverOpts *resolver.Options) {
 	resolverOpts.FixedTuples = true
 }

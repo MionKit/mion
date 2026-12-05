@@ -60,9 +60,8 @@ func jsonWireSupports(rt *reflection.RunType) bool {
 	return false
 }
 
-// passesNullPlaceholder reports a type that cannot hold null: with fixedTuples its root params slot lets a batch
-// `null` through. Encoding the placeholder would throw; the server writes the mapped value there. Without
-// fixedTuples the client writes a failed params encode in plain wire form instead.
+// passesNullPlaceholder reports a fixedTuples root params slot that cannot hold null: a batch `null` passes instead
+// of throwing, the server writes the mapped value. Without fixedTuples the client sends plain wire form instead.
 func passesNullPlaceholder(child *reflection.RunType, ctx *EmitContext) bool {
 	return ctx.FixedTuples() && !acceptsNull(child, ctx, map[*reflection.RunType]bool{})
 }

@@ -38,8 +38,7 @@ func restNotLast(tsType *checker.Type) bool {
 	return false
 }
 
-// tupleRestNotLastDiag reports marker-tuple-rest-not-last at the call when its type argument holds such a tuple;
-// only the fixedTuples wire, which nests the rest in the last slot, cannot write one.
+// tupleRestNotLastDiag fires only under fixedTuples, whose wire nests the rest in the last slot.
 func (state scanState) tupleRestNotLastDiag(file string, sourceFile *ast.SourceFile, call *ast.Node, typeArgument *checker.Type) (diagnostics.Diagnostic, bool) {
 	if !state.sess.opts.FixedTuples {
 		return diagnostics.Diagnostic{}, false

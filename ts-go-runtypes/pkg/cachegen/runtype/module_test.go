@@ -780,8 +780,7 @@ func TestCollectEntries_FixedTuplesRowSlots(t *testing.T) {
 	}
 }
 
-// TestRowBytes_FollowsTupleWireMode — sharing is planned on the rows the build writes, so slots 22 and 23 count
-// with fixedTuples on and not with it off.
+// TestRowBytes_FollowsTupleWireMode: sharing is planned on the rows the build writes, so fixedTuples slots 22-23 count.
 func TestRowBytes_FollowsTupleWireMode(t *testing.T) {
 	pos0, pos1 := 0, 1
 	nodes := indexNodes([]*reflection.RunType{
