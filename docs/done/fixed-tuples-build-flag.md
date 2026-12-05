@@ -17,8 +17,18 @@ updated: 2026-12-05
   switches forms once, so it can not loop. A server that refuses the full form (rebuilt without the flag) switches
   the client back the same way. The metadata hook owns this budget, `dispatch.ts` has no branch for it. The first call to a fixedTuples server with rest params takes three requests: short request refused, rest
   refused with the rows, then the encoded send.
-- `JSONShape` (§5): a union of the short and the fixed tuple shape, no augmentation. A comment in `jsonShape.ts`
-  says scriptc needs the fixed one.
+- `JSONShape` (§5): mode-agnostic, a union of the short and the fixed tuple shape, no augmentation. A comment in
+  `jsonShape.ts` says scriptc needs the fixed one.
+- Batch placeholder pass-through (§3): ON only, like the rest of the fixed wire. OFF the encoder throws on a `null`
+  in a slot that can not hold it, as main did, and the client writes those params in plain wire form.
+- `marker-tuple-rest-not-last` (§3): ON only, the fixed wire nests the rest in the last slot. OFF builds
+  `[...A[], B]` as main did; its validator still refuses every value, as on main.
+- Mode mismatch (§6): `rpc-client-types-other-tuple-wire` is a `LevelRuntimeError`, so every build halts on it.
+- `mion api-types` reads the flag from its own CLI flag or tsconfig only: a server setting `fixedTuples` on the Vite
+  preset alone must pass `--fixed-tuples` to it too (`hashLength` has the same gap). A package built in the other
+  mode then fails the client build with the code above.
+- The router lists `paramsRest` to clients only beside `paramsWireLength` (ON); OFF metadata matches main.
+- Shared row modules (`cachegen/runtype/entries.go` `rowBytes`) are sized in the build's mode.
 - Hashes (§2): `compiler/apitypes/outside.go` stays unsalted, its ids never leave the build. The disk format stays 27
   (its comment reworded): 27 never shipped on main.
 - Off, a tuple decoder with any transform checks `Array.isArray` first, where main had no guard on the mutate road.
@@ -113,9 +123,8 @@ built-in options (`HashLength`, the version) already feed ids.
 - Reflection row `cachegen/runtype/module.go` `absentArg` (slot 22): emitted in ON only. Add a tuple-row slot 23,
   `fixedWire: 1`, in ON only (core can not tell the modes apart from slot 22, which a tuple with no optional item
   lacks). Register the slot in `packages/run-types/src/runtypes/entryTuple.ts` and `types.ts`.
-- Batch placeholder pass-through (`InRootTuple`, `passesNullPlaceholder`, `emitElementLoopSkipping`): both modes. It
-  only lets `null` through a slot that can not hold it, which helps the batch path either way.
-- `marker-tuple-rest-not-last` diagnostic: both modes. Main validation refused every value of such a tuple already.
+- Batch placeholder pass-through (`InRootTuple`, `passesNullPlaceholder`, `emitElementLoopSkipping`): ON only.
+- `marker-tuple-rest-not-last` diagnostic: ON only. OFF builds such a tuple as main did.
 
 ### 4. JS runtime: decided by the rows, one injected client constant
 
