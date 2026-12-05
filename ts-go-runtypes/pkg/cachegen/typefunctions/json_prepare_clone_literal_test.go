@@ -131,7 +131,7 @@ func TestPrepareForJsonClone_BigintLiteralShapes(t *testing.T) {
 		want string
 	}{
 		{"arrBig", "function pjs_arrBig(v){return v.map(function(e0){return e0.toString()})}"},
-		{"tupBig", "function pjs_tupBig(v){return [(v[0] === null ? null : v[0].toString()),(v[1] === null ? null : v[1].toString())]}"},
+		{"tupBig", "function pjs_tupBig(v){return [v[0].toString(),v[1].toString()]}"},
 		{"objBig", "function pjs_objBig(v){return {a:v.a.toString(),b:v.b.toString()}}"},
 	}
 	for _, tc := range cases {
@@ -144,7 +144,7 @@ func TestPrepareForJsonClone_BigintLiteralShapes(t *testing.T) {
 // The trim runs on every encode, so it must not copy the literal.
 func TestPrepareForJsonClone_OptionalTupleTrimsInPlace(t *testing.T) {
 	got := compileSafeLiteral(t, "tupOpt")
-	if !strings.Contains(got, "return trimTuple([(v[0] === null ? null : v[0].toString()),(v[1] === undefined ? null : (v[1] === null ? null : v[1].toString()))],v.length)") {
+	if !strings.Contains(got, "return trimTuple([v[0].toString(),(v[1] === undefined ? null : v[1].toString())],v.length)") {
 		t.Errorf("expected the literal trimmed by the hoisted fn, got %q", got)
 	}
 	if strings.Contains(got, ".slice(") {
