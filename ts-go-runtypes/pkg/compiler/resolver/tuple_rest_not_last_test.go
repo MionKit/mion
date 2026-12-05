@@ -69,18 +69,42 @@ export const encode = createJsonEncoderFn(round, {strategy: 'compact'});
 `, "[boolean, ...string[], number]")
 }
 
-// A rest written last, alone or after optional items, stays legal.
-func TestScan_TupleRestLast_Accepted(t *testing.T) {
-	found, sites := scanTupleRest(t, `import {createValidateFn} from '@mionjs/run-types';
-export const isTrailing = createValidateFn<{a: [string, ...number[]]; b: [string, boolean?, ...number[]]; c: string[]}>();
-`)
+func requireTupleRestAccepted(t *testing.T, source string) {
+	t.Helper()
+	found, sites := scanTupleRest(t, source)
 	if len(found) != 0 || sites != 1 {
 		t.Fatalf("a trailing rest must build, got %+v and %d sites", found, sites)
 	}
 }
 
-// The multi-slot path a route wrapper takes: the handler's params tuple is refused.
-func TestScan_TupleRestNotLast_HandlerParams(t *testing.T) {
+// A rest written last, alone or after optional items, stays legal.
+func TestScan_TupleRestLast_AcceptedStatic(t *testing.T) {
+	requireTupleRestAccepted(t, `import {createValidateFn} from '@mionjs/run-types';
+export const isTrailing = createValidateFn<{a: [string, ...number[]]; b: [string, boolean?, ...number[]]; c: string[]}>();
+`)
+}
+
+func TestScan_TupleRestLast_AcceptedValue(t *testing.T) {
+	requireTupleRestAccepted(t, `import {createValidateFn} from '@mionjs/run-types';
+declare const trailing: {a: [string, ...number[]]; b: [string, boolean?, ...number[]]; c: string[]};
+export const isTrailing = createValidateFn(trailing);
+`)
+}
+
+// The multi-slot path a route wrapper takes: the handler's params tuple is refused, its type written out.
+func TestScan_TupleRestNotLast_HandlerParamsStatic(t *testing.T) {
+	requireTupleRestRefused(t, `import type {InjectTypeFnArgs} from '@mionjs/run-types';
+type Handler = (ctx: unknown, ...rest: any[]) => unknown;
+function route<H extends Handler>(handler: H, fns?: InjectTypeFnArgs<Parameters<H>, 'isType'>) {
+  return {handler, fns};
+}
+type Tail = (ctx: unknown, ...items: [...string[], number]) => number;
+export const tail = route<Tail>((ctx, ...items) => items.length);
+`, "[ctx: unknown, ...string[], number]")
+}
+
+// The value shape: the handler's type is inferred from the function passed.
+func TestScan_TupleRestNotLast_HandlerParamsValue(t *testing.T) {
 	requireTupleRestRefused(t, `import type {InjectTypeFnArgs} from '@mionjs/run-types';
 type Handler = (ctx: unknown, ...rest: any[]) => unknown;
 function route<H extends Handler>(handler: H, fns?: InjectTypeFnArgs<Parameters<H>, 'isType'>) {
