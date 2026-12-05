@@ -559,6 +559,7 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 	}
 	members := tupleMembers(rt, ctx)
 	restIndex := tupleRestIndex(members)
+	root := ctx.IsRoot()
 	parts := make([]string, 0, len(members))
 	for i, member := range members {
 		if member.Child == nil || ctx.ResolveRef(member.Child) == nil {
@@ -567,7 +568,7 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 		}
 		// Function-typed slots latch as unsupported: a `null` placeholder would be a lossy clone of a structural position.
 		if i == restIndex {
-			restExpr, ok := restSlicePrepareForJsonClone(member, ctx, v)
+			restExpr, ok := restSlicePrepareForJsonClone(member, ctx, v, root && passesNullPlaceholder(member.Child, ctx))
 			if !ok {
 				return RTCode{Code: "", Type: CodeNS}
 			}
@@ -579,6 +580,9 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
+		if root && expr != accessor && passesNullPlaceholder(member.Child, ctx) {
+			expr = "(" + accessor + " === null ? null : " + expr + ")"
+		}
 		if member.Optional {
 			expr = "(" + accessor + " === undefined ? " + absentMarkerOf(member.Child, ctx) + " : " + expr + ")"
 		}
@@ -588,7 +592,7 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 }
 
 // restSlicePrepareForJsonClone copies the rest items into their own array, mapped when the element needs work.
-func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, v string) (string, bool) {
+func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, v string, skipNull bool) (string, bool) {
 	slice := v + ".slice(" + positionStr(member) + ")"
 	elemVar := ctx.NextLocalVar("e")
 	expr, ok := safeChildExpr(member.Child, elemVar, ctx)
@@ -597,6 +601,9 @@ func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, 
 	}
 	if expr == elemVar {
 		return slice, true
+	}
+	if skipNull {
+		expr = elemVar + " === null ? null : " + expr
 	}
 	return slice + ".map(function(" + elemVar + "){return " + expr + "})", true
 }

@@ -63,9 +63,40 @@ func jsonWireSupports(rt *reflection.RunType) bool {
 // emitElementLoop is the shared in-place element walk the mutating JSON families (prepare /
 // restore / compact-restore) use for arrays and rest tuple tails. Empty child code collapses the
 // loop to a noop; a CodeNS child propagates so the walker latches the unsupported leaf.
+// passesNullPlaceholder: a params slot of the root tuple lets `null` through unencoded when its type cannot hold
+// null, so a batch mapping's placeholder never makes the encoder throw; the server writes the mapped value there.
+func passesNullPlaceholder(child *reflection.RunType, ctx *EmitContext) bool {
+	return !acceptsNull(child, ctx, map[*reflection.RunType]bool{})
+}
+
+func acceptsNull(rt *reflection.RunType, ctx *EmitContext, seen map[*reflection.RunType]bool) bool {
+	rt = ctx.ResolveRef(rt)
+	if rt == nil || seen[rt] {
+		return false
+	}
+	seen[rt] = true
+	switch rt.Kind {
+	case reflection.KindNull, reflection.KindAny, reflection.KindUnknown:
+		return true
+	case reflection.KindUnion:
+		for _, member := range rt.Children {
+			if acceptsNull(member, ctx, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func emitElementLoop(child *reflection.RunType, ctx *EmitContext, v, start string) RTCode {
+	return emitElementLoopSkipping(child, ctx, v, start, false)
+}
+
+// emitElementLoopSkipping is emitElementLoop that leaves a `null` item alone when skipNull is set.
+func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v, start string, skipNull bool) RTCode {
 	iVar := ctx.NextLocalVar("i")
-	ctx.SetChildAccessor(v + "[" + iVar + "]")
+	item := v + "[" + iVar + "]"
+	ctx.SetChildAccessor(item)
 	childRT := ctx.CompileChild(child, CodeS)
 	ctx.SetChildAccessor("")
 	if childRT.Type == CodeNS {
@@ -73,6 +104,9 @@ func emitElementLoop(child *reflection.RunType, ctx *EmitContext, v, start strin
 	}
 	if childRT.Code == "" {
 		return RTCode{Code: "", Type: CodeS}
+	}
+	if skipNull {
+		childRT.Code = "if (" + item + " !== null) {" + childRT.Code + "}"
 	}
 	// Guarded by Array.isArray: the loop bound is the VALUE's own `.length`, so a wire object such
 	// as `{"length": 1e9}` would otherwise drive a billion iterations (and, on the restoring

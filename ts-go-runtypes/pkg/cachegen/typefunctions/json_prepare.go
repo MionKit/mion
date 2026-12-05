@@ -385,14 +385,18 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v s
 	// are positional (no absorb), so dropping one silently would emit a lossy codec.
 	idxLit := positionStr(rt)
 	accessor := v + "[" + idxLit + "]"
+	placeholder := ctx.InRootTuple() && passesNullPlaceholder(rt.Child, ctx)
 	if isRestTupleMember(rt) {
-		return emitElementLoop(rt.Child, ctx, accessor, "0")
+		return emitElementLoopSkipping(rt.Child, ctx, accessor, "0", placeholder)
 	}
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor("")
 	if childRT.Type == CodeNS {
 		return RTCode{Code: "", Type: CodeNS}
+	}
+	if placeholder && childRT.Code != "" {
+		childRT.Code = "if (" + accessor + " !== null) {" + childRT.Code + "}"
 	}
 	if rt.Optional {
 		optionalCode := "if (" + accessor + " === undefined) {" + accessor + " = " + absentMarkerOf(rt.Child, ctx) + "}"

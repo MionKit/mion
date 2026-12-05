@@ -123,7 +123,7 @@ func TestPrepareForJsonClone_BigintLiteralShapes(t *testing.T) {
 		want string
 	}{
 		{"arrBig", "function pjs_arrBig(v){return v.map(function(e0){return e0.toString()})}"},
-		{"tupBig", "function pjs_tupBig(v){return [v[0].toString(),v[1].toString()]}"},
+		{"tupBig", "function pjs_tupBig(v){return [(v[0] === null ? null : v[0].toString()),(v[1] === null ? null : v[1].toString())]}"},
 		{"objBig", "function pjs_objBig(v){return {a:v.a.toString(),b:v.b.toString()}}"},
 	}
 	for _, tc := range cases {
@@ -135,7 +135,7 @@ func TestPrepareForJsonClone_BigintLiteralShapes(t *testing.T) {
 
 // A missing optional writes its absent marker: the literal lists every slot, nothing trims it.
 func TestPrepareForJsonClone_OptionalTupleWritesFullLength(t *testing.T) {
-	want := "function pjs_tupOpt(v){return [v[0].toString(),(v[1] === undefined ? 0 : v[1].toString())]}"
+	want := "function pjs_tupOpt(v){return [(v[0] === null ? null : v[0].toString()),(v[1] === undefined ? 0 : (v[1] === null ? null : v[1].toString()))]}"
 	if got := compileSafeLiteral(t, "tupOpt"); got != want {
 		t.Errorf("body mismatch:\nwant %q\ngot  %q", want, got)
 	}
