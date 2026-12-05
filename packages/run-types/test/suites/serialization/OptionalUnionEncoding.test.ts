@@ -6,6 +6,10 @@ import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn, getRunTypeId} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
+import {fixedTuples} from '../../support/fixedTuples.ts';
+
+/** The default short tuple JSON, or the fixedTuples full length one. */
+const wire = (short: string, full: string): string => (fixedTuples ? full : short);
 
 // A property value encoded as `:[<digit>…` is the union-envelope artifact.
 const ENVELOPE = /:\[\d/;
@@ -63,25 +67,27 @@ describe('serialization / optional-union JSON encoding (regression)', () => {
     const clone = createJsonEncoderFn<{t: [string, boolean?]}>();
     expect(clone({t: ['a', true]})).toBe('{"t":["a",true]}');
     expect(clone({t: ['a', false]})).toBe('{"t":["a",false]}');
-    expect(clone({t: ['a']})).toBe('{"t":["a",0]}');
+    expect(clone({t: ['a']})).toBe(wire('{"t":["a"]}', '{"t":["a",0]}'));
   });
 
-  it('a tuple is written at full length, at the root and beside an optional prop', () => {
+  it('a short tuple stays short (full length with fixedTuples), at the root and beside an optional prop', () => {
     const root = createJsonEncoderFn<[string, boolean?]>();
-    expect(root(['a'])).toBe('["a",0]');
+    expect(root(['a'])).toBe(wire('["a"]', '["a",0]'));
     expect(root(['a', true])).toBe('["a",true]');
     const nested = createJsonEncoderFn<{t: [string, string?, ...number[]]; o?: number}>();
-    expect(nested({t: ['a']})).toBe('{"t":["a",0,[]]}');
-    expect(nested({t: ['a', undefined, 1]})).toBe('{"t":["a",0,[1]]}');
+    expect(nested({t: ['a']})).toBe(wire('{"t":["a"]}', '{"t":["a",0,[]]}'));
+    expect(nested({t: ['a', undefined, 1]})).toBe(wire('{"t":["a",null,1]}', '{"t":["a",0,[1]]}'));
   });
 
-  it('every tuple of a list is written at full length on its own', () => {
+  it('each tuple of a list is short or full length on its own', () => {
     const list = createJsonEncoderFn<[string, bigint?, boolean?][]>();
-    expect(list([['a', 1n, true], ['b'], ['c', 2n]])).toBe('[["a","1",true],["b",0,0],["c","2",0]]');
-    expect(list([['a', undefined, true]])).toBe('[["a",0,true]]');
+    expect(list([['a', 1n, true], ['b'], ['c', 2n]])).toBe(
+      wire('[["a","1",true],["b"],["c","2"]]', '[["a","1",true],["b",0,0],["c","2",0]]')
+    );
+    expect(list([['a', undefined, true]])).toBe(wire('[["a",null,true]]', '[["a",0,true]]'));
     const inner = createJsonEncoderFn<[string, [number, bigint?]?]>();
-    expect(inner(['a'])).toBe('["a",0]');
-    expect(inner(['a', [1]])).toBe('["a",[1,0]]');
+    expect(inner(['a'])).toBe(wire('["a"]', '["a",0]'));
+    expect(inner(['a', [1]])).toBe(wire('["a",[1]]', '["a",[1,0]]'));
     expect(inner(['a', [1, 2n]])).toBe('["a",[1,"2"]]');
   });
 

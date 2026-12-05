@@ -22,6 +22,7 @@ import {createJsonSchemaFn, JSON_SCHEMA_DIALECT_KEYWORDS} from '@mionjs/run-type
 // Value import: registers the format runtime checks AND provides the format
 // builders (`TF.string()`); the TF.* types ride the same namespace.
 import * as TF from '@mionjs/run-types/formats';
+import {fixedTuples} from '../support/fixedTuples.ts';
 import * as RT from '@mionjs/run-types/builders';
 
 const SPEC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../docs/json-schema-2020-12-javascript.md');
@@ -347,19 +348,21 @@ describe('json-schema-2020-12-javascript — the dialect spec', () => {
     });
   });
 
-  rule('TS-TUPLE', 'a tuple is fixed length; tsTuple names its optional slots and its rest slot', () => {
-    expect(createJsonSchemaFn<Spread>()()).toEqual({
-      type: 'array',
-      prefixItems: [
-        {type: 'number'},
-        {anyOf: [{type: 'string'}, {const: 0}]},
-        {type: 'array', items: {type: 'string', format: 'date-time', jsType: 'Date'}},
-      ],
-      minItems: 3,
-      items: false,
-      tsTuple: {optional: [1], rest: 2},
-    });
-  });
+  rule(
+    'TS-TUPLE',
+    'a short tuple spreads its rest into items; with fixedTuples tsTuple names its optional and rest slots',
+    () => {
+      const fixed = {
+        type: 'array',
+        prefixItems: [{type: 'number'}, {anyOf: [{type: 'string'}, {const: 0}]}, {type: 'array', items: DATE_DOC}],
+        minItems: 3,
+        items: false,
+        tsTuple: {optional: [1], rest: 2},
+      };
+      const short = {type: 'array', prefixItems: [{type: 'number'}, {type: 'string'}], minItems: 1, items: DATE_DOC};
+      expect(createJsonSchemaFn<Spread>()()).toEqual(fixedTuples ? fixed : short);
+    }
+  );
 
   rule('TS-READONLY', 'readonly members are named the way required names its own', () => {
     expect(createJsonSchemaFn<Frozen>()()).toEqual({
@@ -395,19 +398,18 @@ describe('json-schema-2020-12-javascript — the dialect spec', () => {
         return: {type: 'boolean'},
       },
     });
-    expect(createJsonSchemaFn<Tag>()()).toEqual({
-      tsFunction: {
-        params: {
-          type: 'array',
-          prefixItems: [{type: 'number'}, {anyOf: [{type: 'string'}, {const: 0}]}, {type: 'array', items: {type: 'string'}}],
-          minItems: 3,
-          items: false,
-          tsLabels: ['id', 'note', 'tags'],
-          tsTuple: {optional: [1], rest: 2},
-        },
-        return: {type: 'null', jsType: 'void'},
-      },
-    });
+    // the short wire has no spelling for optional or rest params, so the signature degrades to {}
+    const tagParams = {
+      type: 'array',
+      prefixItems: [{type: 'number'}, {anyOf: [{type: 'string'}, {const: 0}]}, {type: 'array', items: {type: 'string'}}],
+      minItems: 3,
+      items: false,
+      tsLabels: ['id', 'note', 'tags'],
+      tsTuple: {optional: [1], rest: 2},
+    };
+    expect(createJsonSchemaFn<Tag>()()).toEqual(
+      fixedTuples ? {tsFunction: {params: tagParams, return: {type: 'null', jsType: 'void'}}} : {}
+    );
   });
 
   rule('TS-META', 'a metadata intersection nests its base under tsMeta', () => {

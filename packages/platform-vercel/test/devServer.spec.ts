@@ -117,8 +117,7 @@ describe('vercel dev server: the body limit holds with no content-length', () =>
 
   it('builds the URL from the path alone, so a malformed Host header still gets an answer', async () => {
     const {createConnection} = await import('node:net');
-    // the optional dataPoint is missing: its slot holds the absent marker 0
-    const json = JSON.stringify({getDate: [0]});
+    const json = JSON.stringify({getDate: []});
     const head = `POST /api/getDate HTTP/1.1\r\nHost: a b\r\nContent-Length: ${json.length}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n`;
     const answer = await new Promise<string>((resolve, reject) => {
       const socket = createConnection({host: '127.0.0.1', port}, () => socket.write(head + json));

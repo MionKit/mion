@@ -24,6 +24,7 @@ import type {BatchDefinition} from '@mionjs/core';
 import {getRTUtils} from '@mionjs/run-types/runtime';
 import {headersFromRecord} from '../src/lib/headers.ts';
 import {mionFetchMetadata} from '../middlewares.ts';
+import {fixedTuples} from './support/fixedTuples.ts';
 import {
   registerBatches,
   getBatch,
@@ -1001,16 +1002,20 @@ describe('batches', () => {
       const bare = await dispatchBatch(getDefaultRequest({source: [], restIds: [1]}), 'id=bareRest');
       expect(bare.hasErrors).toBe(false);
       expect(bare.body.restIds).toEqual([1, 7]);
-      // the rest arguments travel as one array in the last slot: the mapping lands inside it
-      const tuple = await dispatchBatch(getDefaultRequest({source: [], firstAndRest: [1, [2, null]]}), 'id=tupleRest');
+      // the rest arguments go flat, or with fixedTuples as one array in the last slot: the mapping lands inside it
+      const rest = (first: unknown, items: unknown[]) => (fixedTuples ? [first, items] : [first, ...items]);
+      const tuple = await dispatchBatch(getDefaultRequest({source: [], firstAndRest: rest(1, [2, null])}), 'id=tupleRest');
       expect(tuple.hasErrors).toBe(false);
       expect(tuple.body.firstAndRest).toEqual([1, 2, 7]);
-      const firstItem = await dispatchBatch(getDefaultRequest({source: [], firstAndRest: [1, [null]]}), 'id=firstRestItem');
+      const firstItem = await dispatchBatch(getDefaultRequest({source: [], firstAndRest: rest(1, [null])}), 'id=firstRestItem');
       expect(firstItem.body.firstAndRest).toEqual([1, 7]);
-      // a client placeholder may be missing from the rest slot: the mapping creates it
-      const noSlot = await dispatchBatch(getDefaultRequest({source: [], firstAndRest: [1, 0]}), 'id=firstRestItem');
+      // a client placeholder may be missing from the rest: the mapping creates it
+      const noSlot = await dispatchBatch(
+        getDefaultRequest({source: [], firstAndRest: fixedTuples ? [1, 0] : [1]}),
+        'id=firstRestItem'
+      );
       expect(noSlot.body.firstAndRest).toEqual([1, 7]);
-      const fixed = await dispatchBatch(getDefaultRequest({source: [], firstAndRest: [null, [3]]}), 'id=fixedParam');
+      const fixed = await dispatchBatch(getDefaultRequest({source: [], firstAndRest: rest(null, [3])}), 'id=fixedParam');
       expect(fixed.body.firstAndRest).toEqual([7, 3]);
       const optional = await dispatchBatch(getDefaultRequest({source: [], withNote: [1, null]}), 'id=optionalParam');
       expect(optional.body.withNote).toEqual('1:7');

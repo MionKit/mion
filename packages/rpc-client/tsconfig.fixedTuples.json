@@ -1,0 +1,14 @@
+{
+  // The program vitest.fixedTuples.config.ts compiles: the params wire suite and its server, built with fixedTuples on.
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/**/*",
+    "index.ts",
+    "middlewares.ts",
+    "globalSetup.ts",
+    "globalSetup.fixedTuples.ts",
+    "test/lib/**/*",
+    "test/support/**/*",
+    "test/tupleWire.spec.ts"
+  ]
+}

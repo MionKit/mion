@@ -9,6 +9,10 @@
 
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createValidateFn} from '@mionjs/run-types';
+import {fixedTuples} from '../support/fixedTuples.ts';
+
+/** The rest items spread after `first`, or as one last array with fixedTuples. */
+const restWire = (first: string, items: number[]): unknown[] => (fixedTuples ? [first, items] : [first, ...items]);
 
 interface WithArrays {
   nums: number[];
@@ -24,7 +28,7 @@ function bombAt(field: keyof WithArrays): string {
   const wire: Record<string, unknown> = {
     nums: [1],
     dates: ['2024-01-01T00:00:00.000Z'],
-    rest: ['a', [1]],
+    rest: restWire('a', [1]),
     lookup: [['k', '2024-01-01T00:00:00.000Z']],
     bag: ['1'],
   };
@@ -51,7 +55,7 @@ describe('JSON decoders never loop over a non-array length', () => {
 
   it('the compact decoder is guarded too', () => {
     // The compact wire is positional; the bomb lands where the array slot is.
-    const value = compact(`[${BOMB},[],["a",[]],[],[]]`) as Record<string, unknown>;
+    const value = compact(`[${BOMB},[],${JSON.stringify(restWire('a', []))},[],[]]`) as Record<string, unknown>;
     expect(value.nums).toStrictEqual({length: 1e9});
     expect(validate(value)).toBe(false);
   });
@@ -60,7 +64,7 @@ describe('JSON decoders never loop over a non-array length', () => {
     const wire = JSON.stringify({
       nums: [1, 2],
       dates: ['2024-01-01T00:00:00.000Z'],
-      rest: ['a', [1, 2]],
+      rest: restWire('a', [1, 2]),
       lookup: [['k', '2024-01-01T00:00:00.000Z']],
       bag: ['5'],
     });

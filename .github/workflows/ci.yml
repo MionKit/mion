@@ -540,10 +540,10 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = pull_request ] && git rev-parse -q --verify HEAD^2 >/dev/null; then
             echo "scope=partial" >> "$GITHUB_OUTPUT"
-            pnpm miondevx core test-pr --base HEAD^1 --skip-passed --skip-project client --skip-project client-bundled --skip-project drizzle-example-app --exclude '**/test/fuzz/**' --exclude '**/build-gate.test.ts' --exclude '**/*contracts*.test.ts' --exclude '**/website-links.test.ts'
+            pnpm miondevx core test-pr --base HEAD^1 --skip-passed --skip-project client --skip-project client-bundled --skip-project client-fixed-tuples --skip-project drizzle-example-app --exclude '**/test/fuzz/**' --exclude '**/build-gate.test.ts' --exclude '**/*contracts*.test.ts' --exclude '**/website-links.test.ts'
           else
             echo "scope=full" >> "$GITHUB_OUTPUT"
-            pnpm miondevx core test-skip --audit --skip-project client --skip-project client-bundled --skip-project drizzle-example-app --exclude '**/test/fuzz/**' --exclude '**/build-gate.test.ts' --exclude '**/*contracts*.test.ts' --exclude '**/website-links.test.ts'
+            pnpm miondevx core test-skip --audit --skip-project client --skip-project client-bundled --skip-project client-fixed-tuples --skip-project drizzle-example-app --exclude '**/test/fuzz/**' --exclude '**/build-gate.test.ts' --exclude '**/*contracts*.test.ts' --exclude '**/website-links.test.ts'
           fi
       # Only passes are ever recorded, so a partly failed suite still saves what it proved.
       - name: Save the passed test list
@@ -603,10 +603,10 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = pull_request ] && git rev-parse -q --verify HEAD^2 >/dev/null; then
             echo "scope=partial" >> "$GITHUB_OUTPUT"
-            pnpm miondevx core test-pr --base HEAD^1 --skip-passed --project client --project client-bundled --project drizzle-example-app --store node_modules/.cache/mion/vitest-serial-passed.json --exclude '**/test/fuzz/**' --exclude '**/build-gate.test.ts' --exclude '**/*contracts*.test.ts' --exclude '**/website-links.test.ts'
+            pnpm miondevx core test-pr --base HEAD^1 --skip-passed --project client --project client-bundled --project client-fixed-tuples --project drizzle-example-app --store node_modules/.cache/mion/vitest-serial-passed.json --exclude '**/test/fuzz/**' --exclude '**/build-gate.test.ts' --exclude '**/*contracts*.test.ts' --exclude '**/website-links.test.ts'
           else
             echo "scope=full" >> "$GITHUB_OUTPUT"
-            pnpm miondevx core test-skip --audit --project client --project client-bundled --project drizzle-example-app --store node_modules/.cache/mion/vitest-serial-passed.json --exclude '**/test/fuzz/**' --exclude '**/build-gate.test.ts' --exclude '**/*contracts*.test.ts' --exclude '**/website-links.test.ts'
+            pnpm miondevx core test-skip --audit --project client --project client-bundled --project client-fixed-tuples --project drizzle-example-app --store node_modules/.cache/mion/vitest-serial-passed.json --exclude '**/test/fuzz/**' --exclude '**/build-gate.test.ts' --exclude '**/*contracts*.test.ts' --exclude '**/website-links.test.ts'
           fi
       - name: Save the passed one-worker test list
         if: always() && steps.suite.outcome != 'skipped'

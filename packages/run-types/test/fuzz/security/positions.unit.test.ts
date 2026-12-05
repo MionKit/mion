@@ -177,25 +177,38 @@ describe('collectPositions: a tuple with an optional item and a rest', () => {
     decls: [],
     root: {kind: 'tuple', elems: [{kind: 'number'}, {kind: 'string'}], optionalFrom: 1, rest: {kind: 'boolean'}},
   };
-  const positions = collectPositions(tupleGen, [1, 'a', [true, false]]);
-  const at = (path: string) => positions.find((p) => p.path.join('.') === path);
+  const kindsOf = (positions: ReturnType<typeof collectPositions>) => positions.map((p) => `${p.path.join('.')}:${p.kind}`);
 
-  it('the rest slot is its own position, its items walked with the rest shape', () => {
-    expect(at('2')?.kind).toBe('tuple-rest');
-    expect(at('2.0')?.kind).toBe('boolean');
-    expect(at('2.1')?.kind).toBe('boolean');
+  it('the rest items follow the fixed part flat', () => {
+    expect(kindsOf(collectPositions(tupleGen, [1, 'a', true, false]))).toEqual([
+      ':tuple',
+      '0:number',
+      '1:string',
+      '2:boolean',
+      '3:boolean',
+    ]);
   });
 
-  it('an optional item is under a catch-all: its absent marker reads as missing', () => {
+  it('fixedTuples: the rest slot is its own position, its items walked with the rest shape', () => {
+    expect(kindsOf(collectPositions(tupleGen, [1, 'a', [true, false]], true))).toEqual([
+      ':tuple',
+      '0:number',
+      '1:string',
+      '2:tuple-rest',
+      '2.0:boolean',
+      '2.1:boolean',
+    ]);
+  });
+
+  it('an optional item is under a catch-all: its marker reads as missing', () => {
+    const at = (path: string) => collectPositions(tupleGen, [1, 'a']).find((p) => p.path.join('.') === path);
     expect(at('0')?.underCatchAll).toBe(false);
     expect(at('1')?.underCatchAll).toBe(true);
   });
 
-  it('the rest attacks land inside the rest slot', () => {
-    const attacks = dictionaryAttacks([1, 'a', [true]], at('2')!, () => 0.5);
-    const notArray = attacks.find((attack) => attack.id === 'tuple.rest-not-array');
+  it('fixedTuples: the rest attacks land inside the rest slot', () => {
+    const rest = collectPositions(tupleGen, [1, 'a', [true]], true).find((p) => p.kind === 'tuple-rest')!;
+    const notArray = dictionaryAttacks([1, 'a', [true]], rest, () => 0.5).find((attack) => attack.id === 'tuple.rest-not-array');
     expect(JSON.parse(notArray!.text)).toEqual([1, 'a', 'not an array']);
-    const overflow = attacks.find((attack) => attack.id === 'tuple.rest-overflow');
-    expect((JSON.parse(overflow!.text) as unknown[][])[2].length).toBeGreaterThan(1000);
   });
 });

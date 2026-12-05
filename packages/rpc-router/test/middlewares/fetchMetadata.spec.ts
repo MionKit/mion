@@ -34,6 +34,12 @@ import {resolveExecutionChain} from '../../src/callContext.ts';
 import {requestPayloadTooLarge} from '../../src/lib/bodyReader.ts';
 import {registerBatches} from '../../src/batches.ts';
 import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';
+import {fixedTuples} from '../support/fixedTuples.ts';
+
+/** A fixedTuples build lists each method's params wire length. */
+const wireLength = (length: number) => (fixedTuples ? {paramsWireLength: length} : {});
+/** The `mionFetchMetadata` params a client without its row writes: full length with fixedTuples. */
+const metaParams = (ids: unknown[]) => (fixedTuples ? [ids, 0] : [ids]);
 import {getSerializableMethod} from '../../src/lib/remoteMethods.ts';
 
 const mion = createMionRouter();
@@ -196,7 +202,7 @@ describe('Client Routes should', () => {
       returnJitHash: expect.any(String),
       syncId: expect.any(String),
       paramsCount: 0,
-      paramsWireLength: 0,
+      ...wireLength(0),
       paramNames: [],
       middlewareIds: ['mionFetchMetadata', 'auth', 'last'],
       pointer: ['users', 'getUser'],
@@ -212,7 +218,7 @@ describe('Client Routes should', () => {
       returnJitHash: expect.any(String),
       syncId: expect.any(String),
       paramsCount: 0,
-      paramsWireLength: 0,
+      ...wireLength(0),
       paramNames: [],
       middlewareIds: ['mionFetchMetadata', 'auth', 'last'],
       pointer: ['users', 'setUser'],
@@ -228,7 +234,7 @@ describe('Client Routes should', () => {
       returnJitHash: expect.any(String),
       syncId: expect.any(String),
       paramsCount: 0,
-      paramsWireLength: 0,
+      ...wireLength(0),
       paramNames: [],
       middlewareIds: ['mionFetchMetadata', 'auth', 'last'],
       pointer: ['users', 'pets', 'getUserPet'],
@@ -244,7 +250,7 @@ describe('Client Routes should', () => {
       returnJitHash: expect.any(String),
       syncId: expect.any(String),
       paramsCount: 0,
-      paramsWireLength: 0,
+      ...wireLength(0),
       paramNames: [],
       middlewareIds: ['mionFetchMetadata', 'auth', 'last'],
       pointer: ['pets', 'getPet'],
@@ -260,7 +266,7 @@ describe('Client Routes should', () => {
       returnJitHash: expect.any(String),
       syncId: expect.any(String),
       paramsCount: 0,
-      paramsWireLength: 0,
+      ...wireLength(0),
       paramNames: [],
       middlewareIds: ['mionFetchMetadata', 'auth', 'last'],
       pointer: ['pets', 'setPet'],
@@ -276,7 +282,7 @@ describe('Client Routes should', () => {
       returnJitHash: expect.any(String),
       syncId: expect.any(String),
       paramsCount: 1,
-      paramsWireLength: 1,
+      ...wireLength(1),
       paramNames: ['token'],
       pointer: ['auth'],
       options: defaultMiddlewareOpts,
@@ -291,7 +297,7 @@ describe('Client Routes should', () => {
       returnJitHash: expect.any(String),
       syncId: expect.any(String),
       paramsCount: 0,
-      paramsWireLength: 0,
+      ...wireLength(0),
       paramNames: [],
       pointer: ['last'],
       options: {...defaultMiddlewareOpts},
@@ -376,7 +382,8 @@ describe('Client Routes should', () => {
     });
   });
 
-  it('stops a first send to a method with rest params, its rows in the refusal', async () => {
+  // without fixedTuples a flat rest is the params' own JSON, so nothing is stopped
+  it('stops a first send to a method with rest params with fixedTuples, its rows in the refusal', async () => {
     const router = createMionRouter();
     let ran = false;
     router.initRoutes({
@@ -388,14 +395,19 @@ describe('Client Routes should', () => {
       plain: router.route((ctx, first: number): number => first),
     });
     const send = async (id: string, params: unknown[]) => {
-      const body = JSON.stringify({[id]: params, [methodsId]: [[id], 0]});
+      const body = JSON.stringify({[id]: params, [methodsId]: metaParams([id])});
       return dispatchRoute(`/${id}`, body, headersFromRecord({}), headersFromRecord({}), {body} as any, {});
     };
-    const refused = await send('items', [1, [5, 6]]);
-    const refusal = unwrap(refused.body[methodsId]) as RpcError<'serialization-error', FetchMetadataOnlyData>;
-    expect(refusal.type).toBe('serialization-error');
-    expect(Object.keys(refusal.errorData!.metadata.methods)).toContain('items');
-    expect(ran).toBe(false);
+    const first = await send('items', fixedTuples ? [1, [5, 6]] : [1, 5, 6]);
+    if (fixedTuples) {
+      const refusal = unwrap(first.body[methodsId]) as RpcError<'serialization-error', FetchMetadataOnlyData>;
+      expect(refusal.type).toBe('serialization-error');
+      expect(Object.keys(refusal.errorData!.metadata.methods)).toContain('items');
+      expect(ran).toBe(false);
+    } else {
+      expect(first.body.items).toBe(3);
+      expect(ran).toBe(true);
+    }
     const answered = await send('plain', [1]);
     expect(answered.body.plain).toBe(1);
   });
@@ -498,7 +510,7 @@ describe('Client Routes should', () => {
       headers: headersFromRecord({}),
       body: JSON.stringify({
         auth: ['token'], // middleware is required
-        [methodsId]: [methodIdList, 0],
+        [methodsId]: metaParams(methodIdList),
       }),
     };
     const response = await dispatchRoute(methodsPath, request.body, request.headers, headersFromRecord({}), request, {});
@@ -563,7 +575,7 @@ describe('the mionFetchMetadata middleware answers on the json framing every cha
     mion.initRoutes({mionFetchMetadata, ...routes});
     const request: RawRequest = {
       headers: headersFromRecord({}),
-      body: JSON.stringify({sayHello: ['World'], [methodsId]: [['sayHello'], 0]}),
+      body: JSON.stringify({sayHello: ['World'], [methodsId]: metaParams(['sayHello'])}),
     };
     const response = await dispatchRoute('/sayHello', request.body, request.headers, headersFromRecord({}), request, {});
     expect(response.body.sayHello).toBe('Hello, World!');
@@ -613,7 +625,7 @@ describe('the mionFetchMetadata middleware answers on the json framing every cha
     const request: RawRequest = {
       headers: headersFromRecord({}),
       // methodsIds must be a string[], a number is not one
-      body: JSON.stringify({sayHello: ['World'], [methodsId]: [[42], 0]}),
+      body: JSON.stringify({sayHello: ['World'], [methodsId]: metaParams([42])}),
     };
     const response = await dispatchRoute('/sayHello', request.body, request.headers, headersFromRecord({}), request, {});
 
@@ -695,7 +707,7 @@ describe('metadata is generated for everything the client can call', () => {
       headers: headersFromRecord({}),
       body: JSON.stringify({
         takesParams: ['token'],
-        [methodsId]: [['takesParams', 'raw', 'users/silent'], 0],
+        [methodsId]: metaParams(['takesParams', 'raw', 'users/silent']),
         'users/getUser': [],
       }),
     };
@@ -736,7 +748,7 @@ describe('the mionFetchMetadata middleware sends the build version header', () =
 
   it('on a call that asks it for rows', async () => {
     initApp({}, 'abc123');
-    expect(await call('/ping', JSON.stringify({[methodsId]: [['ping'], 0]}))).toBe('abc123');
+    expect(await call('/ping', JSON.stringify({[methodsId]: metaParams(['ping'])}))).toBe('abc123');
   });
 
   it('on a call whose route fails', async () => {
