@@ -24,6 +24,7 @@ import {
   DEFAULT_MAX_BODY_SIZE,
   BUILD_VERSION_HEADER,
   MION_BATCH_PATH,
+  type AnyRpcError,
 } from '@mionjs/core';
 import type {MionSecurityHandlerOptions, Routes} from '../../src/types/general.ts';
 import type {RouterOptionsInput} from '../../src/types/mionRouter.ts';
@@ -56,7 +57,7 @@ describe('PublicMethods run type functionality', () => {
   const route1 = mion.route((ctx): string => 'something');
   const routes = {route1} satisfies Routes;
 
-  type ClientReturn = SerializableMethodsData | RpcError<string>;
+  type ClientReturn = SerializableMethodsData | AnyRpcError;
 
   afterEach(() => resetRouter());
 
@@ -720,7 +721,7 @@ describe('metadata is generated for everything the client can call', () => {
       }),
     };
     const response = await dispatchRoute(methodsPath, request.body, request.headers, headersFromRecord({}), request, {});
-    const result = unwrap(response.body[methodsId]) as RpcError<string>;
+    const result = unwrap(response.body[methodsId]) as AnyRpcError;
     expect(result.type).toBe('rpc-metadata-not-found');
     expect(result.errorData).toEqual({raw: 'Remote Method raw not found'});
   });
@@ -829,7 +830,7 @@ it("keeps core's metadata handler types equal to the handlers it runs", () => {
 });
 
 describe('added handler keys in the metadata', () => {
-  type ClientReturn = SerializableMethodsData | RpcError<string>;
+  type ClientReturn = SerializableMethodsData | AnyRpcError;
   type AddedKeys = MionSecurityHandlerOptions & {audit?: {level: 'high' | 'low'}};
 
   beforeEach(() => resetRouter());

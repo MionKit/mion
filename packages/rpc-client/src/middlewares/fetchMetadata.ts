@@ -5,7 +5,7 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-import {FETCH_METADATA_MODE_ABSENT, isRpcError, MION_ROUTES, RpcError} from '@mionjs/core';
+import {FETCH_METADATA_MODE_ABSENT, isRpcError, MION_ROUTES, RpcError, type AnyRpcError} from '@mionjs/core';
 import type {SerializableMethodsData} from '@mionjs/core';
 import type {FetchMetadataHandler as Handler} from '@mionjs/core/middlewares';
 import type {ClientCallContext, ClientMiddlewareOf, RequestErrors, SubRequest} from '../types.ts';
@@ -57,7 +57,7 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
   let resent = false;
 
   // fixed length only matches scriptc's typed parse, which refuses optional and rest items; drop once it takes them
-  const noteRefusal = (error: RpcError<string>, rows: SerializableMethodsData | undefined) => {
+  const noteRefusal = (error: AnyRpcError, rows: SerializableMethodsData | undefined) => {
     if (!sentForm || rows || formSwitched) return;
     if (error.type !== 'serialization-error' && error.type !== 'validation-error') return;
     // a fixedTuples server can not read the short form, any other server refuses the full one's `mode`

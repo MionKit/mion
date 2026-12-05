@@ -5,7 +5,7 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-import type {Prettify, RpcError, MethodMetadata, RemoteMethodOpts} from '@mionjs/core';
+import type {AnyRpcError, Prettify, MethodMetadata, RemoteMethodOpts} from '@mionjs/core';
 import type {ResolvedMiddlewareOptions, ResolvedRouteOptions} from './resolvedOptions.ts';
 import type {ParamsStrategy, ReturnStrategy, WireFormat} from './parser.ts';
 import type {Routes} from './general.ts';
@@ -25,7 +25,7 @@ import {HandlerType} from '@mionjs/core'; // do not import type only
 
 /** A raw middleware cannot declare a return type, so an error it returns is undeclared: it ends the
  *  request and reaches the client untyped, exactly like a thrown one. */
-export type MayReturnError = void | RpcError<string> | Promise<RpcError<string> | void>;
+export type MayReturnError = void | AnyRpcError | Promise<AnyRpcError | void>;
 
 export type MiddlewaresCollection = {
   [key: string]: AnyMiddlewareDef | AnyHeadersMiddlewareDef | RawMiddlewareDef;

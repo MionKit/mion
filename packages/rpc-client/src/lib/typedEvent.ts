@@ -5,12 +5,12 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-import type {RpcError} from '@mionjs/core';
+import type {AnyRpcError} from '@mionjs/core';
 import type {HandlersRegistry} from './handlersRegistry.ts';
 import type {ErrorHandler, ErrorOfType, RequestHandler, ResponseHandler, SubRequest} from '../types.ts';
 
 /** Persistent hooks of one middleware: its params before each request, its result or error after it */
-export class TypedEvent<S = void, E extends RpcError<string, any> = never, P extends any[] = any[]> {
+export class TypedEvent<S = void, E extends AnyRpcError = never, P extends any[] = any[]> {
   constructor(
     private readonly handlerId: string,
     private readonly registry: HandlersRegistry,

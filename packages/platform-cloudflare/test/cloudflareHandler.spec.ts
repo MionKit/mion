@@ -9,9 +9,9 @@ import {describe, it, expect, beforeAll} from 'vitest';
 import {createMionRouter} from '@mionjs/router';
 import {createCloudflareHandler, resetCloudflareHandlerOpts, setCloudflareHandlerOpts} from '../src/cloudflareHandler.ts';
 import type {CallContext, Route} from '@mionjs/router';
-import {MION_ROUTES, StatusCodes, type PublicRpcError} from '@mionjs/core';
+import {MION_ROUTES, StatusCodes, type PublicRpcError, type ValidationErrorData} from '@mionjs/core';
 
-type RpcBody = Record<string, unknown> & Record<typeof MION_ROUTES.thrownErrors, Record<string, PublicRpcError<string>>>;
+type RpcBody = Record<string, unknown> & Record<typeof MION_ROUTES.thrownErrors, Record<string, PublicRpcError<string, unknown>>>;
 
 describe('cloudflare handler', () => {
   type SimpleUser = {
@@ -83,7 +83,7 @@ describe('cloudflare handler', () => {
       const response = await handler.fetch(req);
       const parsedResponse = (await response.json()) as RpcBody;
 
-      const expectedError: PublicRpcError<'validation-error'> = {
+      const expectedError: PublicRpcError<'validation-error', ValidationErrorData> = {
         'mion@isΣrrθr': true,
         publicMessage: `Invalid params in 'getDate', validation failed.`,
         type: 'validation-error',
