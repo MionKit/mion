@@ -75,14 +75,16 @@ type AbsentMarkerFn func(child *reflection.RunType) string
 type WireHooks struct {
 	// UnionLayout nil spells every union in its natural form, correct for raw unions and the convert-parity path.
 	UnionLayout UnionLayoutFn
-	// AbsentMarker is set for the fixedTuples wire, so the schema admits the encoder's marker; nil renders the short tuple.
+	// FixedTuples renders tuples in the fixedTuples wire, each slot admitting AbsentMarker's marker; off, the short tuple.
+	FixedTuples bool
+	// AbsentMarker is read only with FixedTuples.
 	AbsentMarker AbsentMarkerFn
 }
 
 // RenderDocumentWire renders root's JSON-Schema; deref maps `{kind: ref, id}` sentinels to nodes (identity once wired).
 // The jsc cache emitter passes the REAL FlatLayout and markers.
 func RenderDocumentWire(root *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType, hooks WireHooks) Document {
-	renderState := &docRenderer{deref: deref, layoutFor: hooks.UnionLayout, markerFor: hooks.AbsentMarker, walking: map[string]bool{}, defs: map[string]*reflection.RunType{}}
+	renderState := &docRenderer{deref: deref, layoutFor: hooks.UnionLayout, fixedTuples: hooks.FixedTuples, markerFor: hooks.AbsentMarker, walking: map[string]bool{}, defs: map[string]*reflection.RunType{}}
 	resolvedRoot := renderState.resolve(root)
 	if resolvedRoot != nil {
 		renderState.rootID = resolvedRoot.ID
@@ -126,13 +128,14 @@ func RenderDocumentWire(root *reflection.RunType, deref func(*reflection.RunType
 }
 
 type docRenderer struct {
-	deref     func(*reflection.RunType) *reflection.RunType
-	layoutFor UnionLayoutFn
-	markerFor AbsentMarkerFn
-	rootID    string
-	walking   map[string]bool
-	defs      map[string]*reflection.RunType
-	warnings  []Warning
+	deref       func(*reflection.RunType) *reflection.RunType
+	layoutFor   UnionLayoutFn
+	fixedTuples bool
+	markerFor   AbsentMarkerFn
+	rootID      string
+	walking     map[string]bool
+	defs        map[string]*reflection.RunType
+	warnings    []Warning
 }
 
 func (r *docRenderer) resolve(node *reflection.RunType) *reflection.RunType {
@@ -658,7 +661,7 @@ func (r *docRenderer) closedParts(node *reflection.RunType, params map[string]an
 
 // tupleText renders a tuple as its fixedTuples wire form (see tupleSlotsText), else as shortTupleText.
 func (r *docRenderer) tupleText(node *reflection.RunType) string {
-	if r.markerFor == nil {
+	if !r.fixedTuples {
 		return r.shortTupleText(node)
 	}
 	members := make([]*reflection.RunType, 0, len(node.Children))
@@ -827,7 +830,7 @@ func (r *docRenderer) templateText(node *reflection.RunType) string {
 
 // functionText renders params as their fixedTuples wire tuple, so only a defaulted param degrades.
 func (r *docRenderer) functionText(node *reflection.RunType) string {
-	if r.markerFor == nil {
+	if !r.fixedTuples {
 		return r.shortFunctionText(node)
 	}
 	params := make([]*reflection.RunType, 0, len(node.Parameters))

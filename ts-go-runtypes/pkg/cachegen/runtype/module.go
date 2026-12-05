@@ -59,7 +59,7 @@ func absentArg(runType *reflection.RunType, nodes map[string]*reflection.RunType
 	if !fixedTuples || runType.Kind != reflection.KindTupleMember || !runType.Optional || runType.Child == nil {
 		return ""
 	}
-	return typefunctions.AbsentMarker(runType.Child, func(ref *reflection.RunType) *reflection.RunType { return nodes[ref.ID] }, true)
+	return typefunctions.AbsentMarker(runType.Child, func(ref *reflection.RunType) *reflection.RunType { return nodes[ref.ID] })
 }
 
 // fixedWireArg marks a tuple written at full length, which a client must lay its params out for.

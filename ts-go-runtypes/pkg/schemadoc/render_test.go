@@ -154,7 +154,7 @@ func TestRender_TupleIsItsFixedLengthWire(t *testing.T) {
 	slot := func(name string, child *reflection.RunType, optional bool, flags ...string) *reflection.RunType {
 		return &reflection.RunType{Kind: reflection.KindTupleMember, Name: name, Child: child, Optional: optional, Flags: flags}
 	}
-	markers := WireHooks{AbsentMarker: func(child *reflection.RunType) string {
+	markers := WireHooks{FixedTuples: true, AbsentMarker: func(child *reflection.RunType) string {
 		if child.Kind == reflection.KindNumber {
 			return "null"
 		}
@@ -188,7 +188,7 @@ func TestRender_FunctionParamsAreATuple(t *testing.T) {
 		{Kind: reflection.KindParameter, Name: "note", Child: str, Optional: true},
 		{Kind: reflection.KindParameter, Name: "tags", Child: &reflection.RunType{Kind: reflection.KindArray, Child: str}, Flags: []string{"rest"}},
 	}}
-	doc := RenderDocumentWire(fn, derefOver(nil), WireHooks{AbsentMarker: func(*reflection.RunType) string { return "0" }})
+	doc := RenderDocumentWire(fn, derefOver(nil), WireHooks{FixedTuples: true, AbsentMarker: func(*reflection.RunType) string { return "0" }})
 	want := "{tsFunction: {params: {type: 'array', prefixItems: [{type: 'number'}, {anyOf: [{type: 'string'}, {const: 0}]}, {type: 'array', items: {type: 'string'}}], minItems: 3, items: false, tsLabels: ['id', 'note', 'tags'], tsTuple: {optional: [1], rest: 2}}, return: {type: 'number'}}}"
 	if doc.Source != want {
 		t.Errorf("--- got ---\n%s\n--- want ---\n%s", doc.Source, want)

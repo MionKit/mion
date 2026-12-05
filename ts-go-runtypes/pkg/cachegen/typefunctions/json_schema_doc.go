@@ -37,11 +37,10 @@ func (JsonSchemaDocEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, expec
 		UnionLayout: func(union *reflection.RunType) *schemadoc.UnionWireLayout {
 			return unionWireLayoutFor(union, ctx)
 		},
-	}
-	if ctx.FixedTuples() {
-		hooks.AbsentMarker = func(child *reflection.RunType) string {
+		FixedTuples: ctx.FixedTuples(),
+		AbsentMarker: func(child *reflection.RunType) string {
 			return absentMarkerOf(child, ctx)
-		}
+		},
 	}
 	doc := schemadoc.RenderDocumentWire(rt, ctx.ResolveRef, hooks)
 	return RTCode{Code: "return (" + doc.Source + ");", Type: CodeRB}

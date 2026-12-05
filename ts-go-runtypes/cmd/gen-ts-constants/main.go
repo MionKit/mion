@@ -58,7 +58,7 @@ func buildFetchMetadataConstants() string {
 		{Kind: reflection.KindLiteral, Literal: "only"},
 		{Kind: reflection.KindLiteral, Literal: "all"},
 	}}
-	marker := typefunctions.AbsentMarker(mode, func(rt *reflection.RunType) *reflection.RunType { return rt }, true)
+	marker := typefunctions.AbsentMarker(mode, func(rt *reflection.RunType) *reflection.RunType { return rt })
 	return codegen.Header(tool, "pkg/cachegen/typefunctions/absent_marker.go", regen) + "\n" +
 		"/** The absent marker of `mionFetchMetadata`'s optional `mode` param, for a request sent before its row is known. */\n" +
 		"export const FETCH_METADATA_MODE_ABSENT = " + marker + ";\n"
