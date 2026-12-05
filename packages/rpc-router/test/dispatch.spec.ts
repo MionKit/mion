@@ -1173,8 +1173,7 @@ describe('a method id that names an Object.prototype member', () => {
   });
 });
 
-// `@thrownErrors` is typed `AnyRpcError`, so its errorData is `unknown`: the encoders must pass it through as written.
-// Typed `Readonly<unknown>` (`{}`) instead, they wrote every thrown error's data as an empty object.
+// A thrown error's `unknown` errorData must pass through: typed `Readonly<unknown>` (`{}`), encoders wrote `{}`.
 describe('a thrown error with data', () => {
   beforeEach(() => resetRouter());
 

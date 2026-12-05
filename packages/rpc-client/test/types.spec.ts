@@ -194,7 +194,7 @@ describe('errorData is typed from what the route declares', () => {
   // never run: the type check is the point
   const typeOnly = async () => {
     const [, error, response] = await routes.alwaysFails({name: 'a', surname: 'b'}).call();
-    // `alwaysFails` declares RpcError<'unknown-error'>: no data type, so no data
+    // `alwaysFails` declares RpcError<'unknown-error'>, with no data type
     if (error?.type === 'unknown-error') {
       expectTypeOf(error.errorData).toEqualTypeOf<undefined>();
       // @ts-expect-error an error declared without data has nothing to read

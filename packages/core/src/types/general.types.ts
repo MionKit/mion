@@ -102,7 +102,7 @@ export type AnyErrorParams<ErrType extends StrNumber, ErrData = undefined> =
   | RpcErrorWithPublic<ErrType, ErrData>
   | RpcErrorWithPrivate<ErrType, ErrData>;
 
-/** Any mion error, whatever its type and errorData. Use it where a slot takes every error, like a thrown one. */
+/** For a slot that takes every mion error, like a thrown one. */
 export type AnyRpcError = RpcError<string, unknown>;
 
 /** mion's public error-data shape, carried by `ValidationErrorData.typeErrors` and the client error unions.

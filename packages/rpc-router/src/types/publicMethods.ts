@@ -148,7 +148,7 @@ export interface PublicHeadersMiddleware<
   readonly types?: Types;
 }
 
-/** Removes the context from handlers; `ctx: any` takes a handler whatever its context's shared data. */
+/** `ctx: any` matches a handler whatever its context's shared data. */
 // prettier-ignore
 export type PublicHandler<H extends Handler> =
     H extends (ctx: any, ...rest: infer Req) => infer Resp
