@@ -10,9 +10,11 @@
 // on how IndexedDB orders a compound key. fake-indexeddb runs the W3C suite, so it holds that line.
 
 import 'fake-indexeddb/auto';
+import {IDBFactory} from 'fake-indexeddb';
 import {describe, beforeEach, afterEach, it, expect} from 'vitest';
 import {getMetadataStore, MemoryMetadataStore, resetMetadataStore} from '../../src/lib/metadataStore.ts';
 import type {MetadataRecord, MetadataStore, MetadataStoreFactory} from '../../src/lib/storage.ts';
+import {STORAGE_KEY} from '../../src/constants.ts';
 
 const A = 'http://x';
 /** the classic bound-range bug: one baseURL is a prefix of the other */
@@ -101,6 +103,34 @@ describe('metadata store selection', () => {
       expect(store.kind).toBe('memory');
       await store.write([record(A, 'm', 'sayHello')]);
       expect(await store.readAll(A)).toHaveLength(1);
+    } finally {
+      (globalThis as any).indexedDB = real;
+      await resetMetadataStore();
+    }
+  });
+
+  // A record an older client wrote can lack what this one needs (a function's cross-family dependencies).
+  it('drops what an older client version stored', async () => {
+    const real = globalThis.indexedDB;
+    (globalThis as any).indexedDB = new IDBFactory();
+    try {
+      const old = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(STORAGE_KEY, 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('metadata', {keyPath: ['baseURL', 'kind', 'id']});
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise((resolve, reject) => {
+        const transaction = old.transaction('metadata', 'readwrite');
+        transaction.objectStore('metadata').put(record(A, 'j', 'stale'));
+        transaction.oncomplete = resolve;
+        transaction.onerror = transaction.onabort = () => reject(transaction.error);
+      });
+      old.close();
+
+      const store = await getMetadataStore();
+      expect(store.kind).toBe('indexeddb');
+      expect(await store.readAll(A)).toEqual([]);
     } finally {
       (globalThis as any).indexedDB = real;
       await resetMetadataStore();
