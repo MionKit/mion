@@ -29,6 +29,8 @@ export default defineConfig({
       'packages/run-types/vitest.config.ts',
       // The feature suite over typed `.ts` cache modules (emitMode 'ts').
       'packages/run-types/vitest.ts-emit.config.ts',
+      // The tuple wire suites built with fixedTuples on.
+      'packages/run-types/vitest.fixedTuples.config.ts',
       'packages/devtools/vitest.core.config.ts',
       // The playground engine suite (relocated from the dissolved
       // runtypes-playground package) — a standalone project co-located under
@@ -43,9 +45,13 @@ export default defineConfig({
       // ── mion side ──
       'packages/core/vitest.config.ts',
       'packages/rpc-router/vitest.config.ts',
+      // The params wire suites built with fixedTuples on.
+      'packages/rpc-router/vitest.fixedTuples.config.ts',
       'packages/rpc-client/vitest.config.ts',
       // The client's bundled lane: metadata bundled at the call sites.
       'packages/rpc-client/vitest.bundled.config.ts',
+      // The params wire suite against a server built with fixedTuples on.
+      'packages/rpc-client/vitest.fixedTuples.config.ts',
       'packages/platform-aws/vitest.config.ts',
       'packages/platform-gcloud/vitest.config.ts',
       'packages/platform-node/vitest.config.ts',
@@ -60,6 +66,8 @@ export default defineConfig({
       'packages/platform-cloudflare/vitest.config.ts',
       // Own package: sechttp needs router, node adapter and test-server, and hosting it in any one closes a cycle.
       'packages/private-test-router-fuzz/vitest.config.ts',
+      // The HTTP fuzz suite built with fixedTuples on.
+      'packages/private-test-router-fuzz/vitest.fixedTuples.config.ts',
       // Model-pipeline type-instantiation budgets: in-process compile measurement, no plugins.
       'packages/private-type-budget/vitest.config.ts',
       // Reference app: slim drizzle tables through routes to a typed client, plus their type cost.

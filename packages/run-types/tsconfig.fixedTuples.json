@@ -1,0 +1,15 @@
+{
+  // The program vitest.fixedTuples.config.ts compiles: the suites that pin the tuple wire, built with fixedTuples on.
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/**/*",
+    "test/support/**/*",
+    "test/features/tupleFixedLengthWire.test.ts",
+    "test/features/jsonShapeWire.test.ts",
+    "test/features/tupleWireModes.test.ts",
+    "test/features/jsonSchemaDialectSpec.test.ts",
+    "test/features/jsonDecodeArrayGuard.test.ts",
+    "test/suites/serialization/OptionalUnionEncoding.test.ts",
+    "vitest.fixedTuples.config.ts"
+  ]
+}

@@ -6,16 +6,19 @@
  * ######## */
 
 import {describe, it, expect, afterEach, beforeEach, vi} from 'vitest';
-import {HeadersSubset} from '@mionjs/core';
+import {FETCH_METADATA_MODE_ABSENT, HeadersSubset} from '@mionjs/core';
 import type {TestServerApi} from '@mionjs/test-server';
 import {initClient} from './lib/fetchingClient.ts';
 import {batch, inputFrom} from '../src/batch.ts';
-import {TEST_SERVER_BASE_URL} from '../globalSetup.ts';
+import {FIXED_TUPLES_SERVER_BASE_URL, TEST_SERVER_BASE_URL} from '../globalSetup.ts';
+import {fixedTuples, wire} from './support/fixedTuples.ts';
 import {useCsrf} from './lib/csrf.client.ts';
+import {useMethodFns} from '../src/lib/methods.ts';
 
-// A params tuple goes out at full length: a missing optional is its slot's absent marker, a rest one array.
+// Default: a params tuple goes out as JSON.stringify writes it, short and with a flat rest.
+// fixedTuples: at full length, a missing optional is its slot's absent marker, a rest one array.
 
-const baseURL = TEST_SERVER_BASE_URL;
+const baseURL = fixedTuples ? FIXED_TUPLES_SERVER_BASE_URL : TEST_SERVER_BASE_URL;
 const day = '2026-01-02T03:04:05.006Z';
 const authHeaders = new HeadersSubset({Authorization: 'XWYZ-TOKEN'});
 
@@ -45,34 +48,46 @@ describe('tuple params on the wire', () => {
   });
   afterEach(() => client.client.destroy());
 
-  it('a first send without metadata is refused for its flat rest, then resent in the fixed form', async () => {
+  it('a first send without metadata: one request, or with fixedTuples refused for its flat rest and resent', async () => {
     const calls = await spyOnFetch(async () => {
       const [text, error] = await client.routes.tupleWire.restClone(1, 'a', 'b').call();
       expect(error).toBeUndefined();
       expect(text).toBe('1:[a,b]');
     });
     const bodies = calls.map((call) => call.body['tupleWire/restClone']).filter(Boolean);
-    expect(bodies).toEqual([
-      [1, 'a', 'b'],
-      [1, ['a', 'b']],
-    ]);
+    // fixedTuples: the first send learns the server's mode, the second gets the rows, the third is encoded
+    expect(bodies).toEqual(
+      wire(
+        [[1, 'a', 'b']],
+        [
+          [1, 'a', 'b'],
+          [1, 'a', 'b'],
+          [1, ['a', 'b']],
+        ]
+      )
+    );
   });
 
   // a flat `[1, [5, 6]]` has the folded form's length and an array in its rest slot, so only the refusal tells them apart
-  it('a first send of rest params is refused by the metadata middleware, then resent with the encoder', async () => {
+  it('a first send of rest params: one request, or with fixedTuples refused by the metadata middleware', async () => {
     const calls = await spyOnFetch(async () => {
       const [text, error] = await client.routes.tupleWire.restUnknown(1, [5, 6]).call();
       expect(error).toBeUndefined();
       expect(text).toBe('1:[[5,6]]');
     });
-    expect(calls.map((call) => call.body['tupleWire/restUnknown'])).toEqual([
-      [1, [5, 6]],
-      [1, [[5, 6]]],
-    ]);
+    expect(calls.map((call) => call.body['tupleWire/restUnknown'])).toEqual(
+      wire(
+        [[1, [5, 6]]],
+        [
+          [1, [5, 6]],
+          [1, [[5, 6]]],
+        ]
+      )
+    );
   });
 
   for (const id of ['restClone', 'restCompact', 'restMutate'] as const) {
-    it(`${id}: the encoder writes the rest as one array, empty included`, async () => {
+    it(`${id}: the encoder writes the rest flat, or with fixedTuples as one array, empty included`, async () => {
       await client.routes.tupleWire[id](0).call();
       const calls = await spyOnFetch(async () => {
         const [many] = await client.routes.tupleWire[id](1, 'a', 'b').call();
@@ -80,23 +95,34 @@ describe('tuple params on the wire', () => {
         const [none] = await client.routes.tupleWire[id](2).call();
         expect(none).toBe('2:[]');
       });
-      expect(calls.map((call) => call.body[`tupleWire/${id}`])).toEqual([
-        [1, ['a', 'b']],
-        [2, []],
-      ]);
+      expect(calls.map((call) => call.body[`tupleWire/${id}`])).toEqual(
+        wire(
+          [[1, 'a', 'b'], [2]],
+          [
+            [1, ['a', 'b']],
+            [2, []],
+          ]
+        )
+      );
     });
   }
 
-  it('a missing optional param goes out as its absent marker', async () => {
+  // fixedTuples: the client writes its first metadata request's `mode` as this constant, before it has the row
+  it("the metadata request's absent `mode` is the marker its fetched row holds", async () => {
+    await client.routes.greetUser('Ana').call();
+    expect(useMethodFns('mionFetchMetadata').paramsAbsent?.[1]).toBe(wire(undefined, FETCH_METADATA_MODE_ABSENT));
+  });
+
+  it('a missing optional param is left out, or with fixedTuples goes out as its absent marker', async () => {
     await client.routes.greetUser('Ana').call();
     const calls = await spyOnFetch(async () => {
       const [text] = await client.routes.greetUser('Ana').call();
       expect(text).toBe('Hello Ana');
     });
-    expect(calls[0].body.greetUser).toEqual(['Ana', 0]);
+    expect(calls[0].body.greetUser).toEqual(wire(['Ana'], ['Ana', 0]));
   });
 
-  it('a batch placeholder into a rest item lands inside the rest slot', async () => {
+  it('a batch placeholder into a rest item lands in the rest', async () => {
     await client.routes.tupleWire.restClone(0).call();
     const calls = await spyOnFetch(async () => {
       const source = client.routes.tupleWire.restCompact(5, 'x');
@@ -108,17 +134,17 @@ describe('tuple params on the wire', () => {
       expect(first).toBe('5:[x]');
       expect(second).toBe('1:[a,5:[x]]');
     });
-    expect(Object.values(calls.at(-1)!.body)).toContainEqual([1, ['a', null]]);
+    expect(Object.values(calls.at(-1)!.body)).toContainEqual(wire([1, 'a', null], [1, ['a', null]]));
   });
 
-  // The mapped `{at: Date}` cannot hold `null`: the encoder lets the placeholder through, nested tuple still full length.
+  // The mapped `{at: Date}` cannot hold `null`: the encoder lets the placeholder through, the nested tuple still encoded.
   async function expectPlaced(id: string, run: () => Promise<[unknown, readonly unknown[]]>) {
     const calls = await spyOnFetch(async () => {
       const [, [text, error]] = await run();
       expect(error).toBeUndefined();
       expect(text).toBe(`${day}|s:[${day}]`);
     });
-    expect(calls.at(-1)!.body[`tupleWire/${id}`]).toEqual([null, ['s', [day]]]);
+    expect(calls.at(-1)!.body[`tupleWire/${id}`]).toEqual([null, wire(['s', day], ['s', [day]])]);
   }
 
   it('clone: a batch placeholder in one param leaves a nested tuple in another encoded', async () => {
@@ -162,7 +188,7 @@ describe('tuple params on the wire', () => {
       expect(error).toBeUndefined();
       expect(text).toBe(`a:[${day},${day}]`);
     });
-    expect(Object.values(calls.at(-1)!.body)).toContainEqual(['a', [day, null]]);
+    expect(Object.values(calls.at(-1)!.body)).toContainEqual(wire(['a', day, null], ['a', [day, null]]));
   });
 
   it('an early send lays out a route whose metadata is known, beside one still unknown', async () => {
@@ -172,10 +198,10 @@ describe('tuple params on the wire', () => {
       expect(text).toBe('1:[a,b]');
       expect(sum).toBe(3);
     });
-    expect(calls[0].body['tupleWire/restClone']).toEqual([1, ['a', 'b']]);
+    expect(calls[0].body['tupleWire/restClone']).toEqual(wire([1, 'a', 'b'], [1, ['a', 'b']]));
   });
 
-  it('an early send encodes a known route, so its nested tuple goes out full length', async () => {
+  it('an early send encodes a known route, its nested tuple included', async () => {
     await client.routes.tupleWire.placed({at: new Date(day)}, ['w']).call();
     const calls = await spyOnFetch(async () => {
       const [[text], [sum]] = await batch([
@@ -185,7 +211,7 @@ describe('tuple params on the wire', () => {
       expect(text).toBe(`${day}|s:[${day}]`);
       expect(sum).toBe(3);
     });
-    expect(calls[0].body['tupleWire/placed']).toEqual([{at: day}, ['s', [day]]]);
+    expect(calls[0].body['tupleWire/placed']).toEqual([{at: day}, wire(['s', day], ['s', [day]])]);
   });
 
   describe('with local validation off', () => {
@@ -195,13 +221,13 @@ describe('tuple params on the wire', () => {
       client.middlewares.auth.onRequest((auth) => auth(authHeaders));
     });
 
-    it('a wrong-typed value goes out full length, for the server to refuse', async () => {
+    it('a wrong-typed value is still encoded, for the server to refuse', async () => {
       await client.routes.greetUser('Ana').call();
       const calls = await spyOnFetch(async () => {
         const [, error] = await client.routes.greetUser(5 as any).call();
         expect(error?.type).toBe('validation-error');
       });
-      expect(calls[0].body.greetUser).toEqual([5, 0]);
+      expect(calls[0].body.greetUser).toEqual(wire([5], [5, 0]));
     });
 
     it('a batch placeholder skips the local type check and still encodes', async () => {
@@ -217,7 +243,9 @@ describe('tuple params on the wire', () => {
       await client.routes.greetUser('Ana').call();
       const calls = await spyOnFetch(async () => {
         const [, , response] = await (client.routes.greetUser as any)('Ana', 'Hi', 'extra').call();
-        expect(response['@thrownErrors']?.[0]?.type).toBe('serialization-error');
+        // fixedTuples: the decoder refuses another length; else validation refuses the extra item
+        const refusal = fixedTuples ? response['@thrownErrors']?.[0] : response.greetUser;
+        expect(refusal?.type).toBe(wire('validation-error', 'serialization-error'));
       });
       expect(calls[0].body.greetUser).toEqual(['Ana', 'Hi', 'extra']);
     });

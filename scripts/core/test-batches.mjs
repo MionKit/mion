@@ -30,14 +30,14 @@ export const BATCHES = [
   {name: 'runtypes', projects: ['runtypes']},
   {name: 'runtypes-ts', projects: ['runtypes-ts']},
   {name: 'runtypes-devtools', projects: ['devtools-core']},
-  {name: 'runtypes-satellites', projects: ['playground', '@mionjs/go-be-sidecar', 'mock-format-isolation']},
-  {name: 'mion-core', projects: ['core', 'router', 'test-router-fuzz']},
+  {name: 'runtypes-satellites', projects: ['playground', '@mionjs/go-be-sidecar', 'mock-format-isolation', 'runtypes-fixed-tuples']},
+  {name: 'mion-core', projects: ['core', 'router', 'router-fixed-tuples', 'test-router-fuzz', 'test-router-fuzz-fixed-tuples']},
   {
     name: 'mion-drizzle',
     projects: ['drizzle-root', 'drizzle-pg', 'drizzle-mysql', 'drizzle-sqlite', 'devtools', 'platform-aws', 'platform-gcloud'],
   },
   {name: 'mion-platforms', projects: ['platform-node', 'platform-vercel', 'platform-cloudflare', 'platform-uws', 'bin-uws']},
-  {name: 'mion-rest', projects: ['client', 'client-bundled', 'type-budget', 'drizzle-example-app']},
+  {name: 'mion-rest', projects: ['client', 'client-bundled', 'client-fixed-tuples', 'type-budget', 'drizzle-example-app']},
 ];
 
 // The project config paths listed under `test.projects` in the root vitest config.

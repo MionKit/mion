@@ -16,6 +16,8 @@ export interface RoundtripFuzzOptions {
   seed?: number;
   iterations?: number;
   gen?: Partial<GenOptions>;
+  /** compile with fixedTuples: every tuple at full length on the wire **/
+  fixedTuples?: boolean;
 }
 
 export interface RoundtripFuzzReport {
@@ -54,8 +56,9 @@ const COMPILE_TIMEOUT_MS = 10_000;
 // unanswered request wedges the whole request queue). Mirrors typeFuzzRunner.
 class ClientHolder {
   private client: ResolverClient | null = null;
+  constructor(readonly fixedTuples = false) {}
   get(): ResolverClient {
-    if (!this.client) this.client = openClient();
+    if (!this.client) this.client = openClient('both', this.fixedTuples);
     return this.client;
   }
   restart(): void {
@@ -64,7 +67,7 @@ class ClientHolder {
     } catch {
       /* already dead */
     }
-    this.client = openClient();
+    this.client = openClient('both', this.fixedTuples);
   }
   close(): void {
     try {
@@ -81,7 +84,7 @@ export async function runRoundtripFuzz(options: RoundtripFuzzOptions = {}): Prom
   const gen: GenOptions = {...DATA_GEN_OPTIONS, ...options.gen};
   const violations: RoundtripViolation[] = [];
   const stats: FuzzStats = {checked: 0, skipped: 0, skippedInvalidTypes: 0};
-  const holder = new ClientHolder();
+  const holder = new ClientHolder(options.fixedTuples);
   try {
     const loop = await runFuzzLoop<RoundtripViolation>(
       {seed: options.seed, defaultSeed: DEFAULT_SEED, rounds: iterations},
@@ -101,7 +104,7 @@ export async function runRoundtripFuzzForDuration(
   const gen: GenOptions = {...DATA_GEN_OPTIONS, ...options.gen};
   const violations: RoundtripViolation[] = [];
   const stats: FuzzStats = {checked: 0, skipped: 0, skippedInvalidTypes: 0};
-  const holder = new ClientHolder();
+  const holder = new ClientHolder(options.fixedTuples);
   try {
     const loop = await runFuzzLoop<RoundtripViolation>(
       {seed: options.seed, defaultSeed: DEFAULT_SEED, durationMs, violations, onViolation},
@@ -219,7 +222,7 @@ async function compileWithTimeout(
   seed: number,
   out: RoundtripViolation[]
 ): Promise<CompiledCodecs | null> {
-  const compile = compileCodecs(holder.get(), gen);
+  const compile = compileCodecs(holder.get(), gen, holder.fixedTuples);
   compile.catch(() => {});
   let timer: ReturnType<typeof setTimeout>;
   const timeout = new Promise<'timeout'>((res) => {

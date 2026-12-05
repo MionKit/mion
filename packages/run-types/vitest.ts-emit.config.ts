@@ -26,7 +26,8 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['test/features/**/*.test.ts'],
-    exclude: [...configDefaults.exclude],
+    // the fixed-length tuple suite runs in vitest.fixedTuples.config.ts, built with fixedTuples on
+    exclude: [...configDefaults.exclude, 'test/features/tupleFixedLengthWire.test.ts'],
     testTimeout: 30000,
     hookTimeout: 30000,
     setupFiles: ['./test/support/setup.ts'],

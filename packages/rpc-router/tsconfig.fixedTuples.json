@@ -1,0 +1,15 @@
+{
+  // The program vitest.fixedTuples.config.ts compiles: the suites that read the params wire, built with fixedTuples on.
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/**/*",
+    "index.ts",
+    "middlewares.ts",
+    "test/support/**/*",
+    "test/dispatch.spec.ts",
+    "test/batches.spec.ts",
+    "test/maxBodySize.spec.ts",
+    "test/middlewares/fetchMetadata.spec.ts",
+    "test/middlewares/syncRoutes.spec.ts"
+  ]
+}

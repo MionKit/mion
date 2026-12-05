@@ -35,11 +35,15 @@ export interface Position {
   optional?: boolean;
 }
 
-/** Every attackable position over the parsed JSON tree `tree`. **/
-export function collectPositions(gen: GeneratedType, tree: unknown): Position[] {
+/** The wire the tree was written in, set for one synchronous walk: with fixedTuples a rest is one array slot. **/
+let walkFixedTuples = false;
+
+/** Every attackable position over the parsed JSON tree `tree`, written with or without fixedTuples. **/
+export function collectPositions(gen: GeneratedType, tree: unknown, fixedTuples = false): Position[] {
   const decls = new Map<string, Decl>();
   for (const decl of gen.decls) decls.set(decl.name, decl);
   const out: Position[] = [];
+  walkFixedTuples = fixedTuples;
   walk(gen.root, tree, [], false, decls, out, new Set());
   return out;
 }
@@ -103,16 +107,22 @@ function walk(
     case 'tuple': {
       push(out, {...base, kind: 'tuple'});
       if (!Array.isArray(node)) return;
-      // an optional slot reads its absent marker as missing, so a marker-valued attack there is legal
+      // an optional slot reads its marker (`null` without fixedTuples) as missing, so a marker-valued attack is legal
       const optionalFrom = shape.optionalFrom ?? shape.elems.length;
       shape.elems.forEach(
         (elem, i) => i < node.length && walk(elem, node[i], [...path, i], catchAll || i >= optionalFrom, decls, out, seen)
       );
       const restSlot = shape.elems.length;
-      const rest = node[restSlot];
-      if (!shape.rest || !Array.isArray(rest)) return;
-      push(out, {path: [...path, restSlot], kind: 'tuple-rest', shapeKind: 'tuple-rest', underCatchAll: catchAll});
+      if (!shape.rest) return;
       const restShape = shape.rest;
+      if (!walkFixedTuples) {
+        // the rest's items follow the fixed part flat
+        node.forEach((item, i) => i >= restSlot && walk(restShape, item, [...path, i], catchAll, decls, out, seen));
+        return;
+      }
+      const rest = node[restSlot];
+      if (!Array.isArray(rest)) return;
+      push(out, {path: [...path, restSlot], kind: 'tuple-rest', shapeKind: 'tuple-rest', underCatchAll: catchAll});
       rest.forEach((item, i) => walk(restShape, item, [...path, restSlot, i], catchAll, decls, out, seen));
       return;
     }

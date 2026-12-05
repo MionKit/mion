@@ -4,6 +4,7 @@
 import {describe, test, expect} from 'vitest';
 import {createJsonEncoderFn} from '@mionjs/run-types';
 import type {JSONShape} from '@mionjs/run-types';
+import {fixedTuples} from '../support/fixedTuples.ts';
 
 interface Order {
   id: string;
@@ -96,18 +97,25 @@ describe('JSONShape<T> — wire conformance against the real encoder', () => {
     expect(parsed).toEqual(expected);
   });
 
-  test('a tuple is full length: a missing optional is its absent marker, a rest is one last array', () => {
-    interface Pair {
-      slots: [string, string?];
-      counts: [number, number?];
-      tail: [string, ...Date[]];
-    }
+  interface Pair {
+    slots: [string, string?];
+    counts: [number, number?];
+    tail: [string, ...Date[]];
+  }
+
+  // short by default, every slot undefined spelled null and a rest spread; fixedTuples writes the full length, a
+  // missing optional as its absent marker and a rest as one last array
+  test('tuple slots follow the build tuple wire', () => {
     const encode = createJsonEncoderFn<Pair>();
     const missing = parseWire(encode({slots: ['x'], counts: [1], tail: ['t']})) as unknown;
-    const missingExpected: JSONShape<Pair> = {slots: ['x', 0], counts: [1, null], tail: ['t', []]};
+    const missingExpected: JSONShape<Pair> = fixedTuples
+      ? {slots: ['x', 0], counts: [1, null], tail: ['t', []]}
+      : {slots: ['x'], counts: [1], tail: ['t']};
     expect(missing).toStrictEqual(missingExpected);
     const filled = parseWire(encode({slots: ['x', undefined], counts: [1, 2], tail: ['t', placed]})) as unknown;
-    const filledExpected: JSONShape<Pair> = {slots: ['x', 0], counts: [1, 2], tail: ['t', ['2026-02-03T04:05:06.789Z']]};
+    const filledExpected: JSONShape<Pair> = fixedTuples
+      ? {slots: ['x', 0], counts: [1, 2], tail: ['t', ['2026-02-03T04:05:06.789Z']]}
+      : {slots: ['x', null], counts: [1, 2], tail: ['t', '2026-02-03T04:05:06.789Z']};
     expect(filled).toStrictEqual(filledExpected);
   });
 

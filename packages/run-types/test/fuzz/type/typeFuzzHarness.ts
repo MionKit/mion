@@ -148,9 +148,9 @@ export interface CompiledType {
   fnCacheKeys: Partial<Record<keyof WiredFns, string>>;
 }
 
-export function openClient(emitMode: 'both' | 'ts' = 'both'): ResolverClient {
+export function openClient(emitMode: 'both' | 'ts' = 'both', fixedTuples = false): ResolverClient {
   if (!hasBinary()) throw new Error(`mion binary not built: ${BIN}`);
-  return new ResolverClient(BIN, REPO_ROOT, '', {serverMode: true, emitMode});
+  return new ResolverClient(BIN, REPO_ROOT, '', {serverMode: true, emitMode, fixedTuples});
 }
 
 /** The generated modules for a fixture, without evaluating or wiring them. **/

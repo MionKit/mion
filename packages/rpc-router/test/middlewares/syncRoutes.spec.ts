@@ -13,6 +13,7 @@ import {registerBatches} from '../../src/batches.ts';
 import {mionSyncRoutes} from '../../middlewares.ts';
 import {MION_BATCH_PATH, RpcError} from '@mionjs/core';
 import type {SerializableMethodsData} from '@mionjs/core';
+import {fixedTuples} from '../support/fixedTuples.ts';
 import type {RouteSyncErrorData, SyncRoutesHandler} from '@mionjs/core/middlewares';
 
 const SYNC = 'mionSyncRoutes';
@@ -133,7 +134,11 @@ describe('mionSyncRoutes', () => {
       expect(syncSlot(swapped)).toMatchObject({type: 'route-types-mismatch', errorData: {routeIds: ['hello', 'bye']}});
       expect(calls).toEqual([]);
 
-      const response = await dispatch(MION_BATCH_PATH, {[SYNC]: [ids], auth: ['t'], hello: ['Ana'], bye: ['Ana', 0]}, 'id=pair');
+      const response = await dispatch(
+        MION_BATCH_PATH,
+        {[SYNC]: [ids], auth: ['t'], hello: ['Ana'], bye: fixedTuples ? ['Ana', 0] : ['Ana']},
+        'id=pair'
+      );
       expect(syncSlot(response)).toBeUndefined();
       expect(calls).toEqual(['auth:t', 'hello', 'bye']);
     });

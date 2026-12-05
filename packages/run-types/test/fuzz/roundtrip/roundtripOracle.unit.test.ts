@@ -22,10 +22,12 @@ const positional: WiredCodec = {
 
 function compiled(
   codecs: CompiledCodecs['codecs'],
-  gen: GeneratedType = {decls: [], root: {kind: 'object', props: []}}
+  gen: GeneratedType = {decls: [], root: {kind: 'object', props: []}},
+  fixedTuples = false
 ): CompiledCodecs {
   return {
     gen,
+    fixedTuples,
     title: 'stub',
     source: '',
     diagnostics: [],
@@ -66,25 +68,36 @@ describe('tuple checks', () => {
   };
   const short: WiredCodec = {encode: (value) => JSON.stringify(value), decode: (wire) => JSON.parse(wire)};
 
-  function tupleViolations(codec: WiredCodec): RoundtripViolation[] {
+  function tupleViolations(codec: WiredCodec, fixedTuples: boolean): RoundtripViolation[] {
     const out: RoundtripViolation[] = [];
-    checkRoundtrip(compiled({clone: codec, mutate: codec, compact: codec}, pairGen), ['a'], 1, out);
+    checkRoundtrip(compiled({clone: codec, mutate: codec, compact: codec}, pairGen, fixedTuples), ['a'], 1, out);
     return out;
   }
 
-  it('RT-TUPLE flags a wire shorter than the fixed length', () => {
-    expect(tupleViolations(short).map((violation) => violation.oracle)).toContain('RT-TUPLE');
+  it('fixedTuples: RT-TUPLE flags a wire shorter than the fixed length', () => {
+    expect(tupleViolations(short, true).map((violation) => violation.oracle)).toContain('RT-TUPLE');
+  });
+
+  it('without fixedTuples the short tuple is the wire', () => {
+    expect(tupleViolations(short, false)).toEqual([]);
   });
 
   it('a decoded `undefined` item equals a missing one, so the fixed form passes', () => {
-    expect(tupleViolations(fixed)).toEqual([]);
+    expect(tupleViolations(fixed, true)).toEqual([]);
   });
 
-  it('tupleNullRisk flags an optional item whose wire can be a number, null and a boolean', () => {
-    const tupleOf = (item: TypeShape): GeneratedType => ({decls: [], root: {kind: 'tuple', elems: [str, item], optionalFrom: 1}});
-    expect(tupleNullRisk(tupleOf({kind: 'unknown'}))).toBe(true);
-    expect(tupleNullRisk(tupleOf({kind: 'union', members: [{kind: 'number'}, {kind: 'null'}]}))).toBe(false);
+  const tupleOf = (item: TypeShape): GeneratedType => ({decls: [], root: {kind: 'tuple', elems: [str, item], optionalFrom: 1}});
+  const nullable: TypeShape = {kind: 'union', members: [{kind: 'number'}, {kind: 'null'}]};
+
+  it('fixedTuples: tupleNullRisk flags an optional item whose wire can be a number, null and a boolean', () => {
+    expect(tupleNullRisk(tupleOf({kind: 'unknown'}), true)).toBe(true);
+    expect(tupleNullRisk(tupleOf(nullable), true)).toBe(false);
     // a required item never reads as missing
-    expect(tupleNullRisk({decls: [], root: {kind: 'tuple', elems: [str, {kind: 'unknown'}]}})).toBe(false);
+    expect(tupleNullRisk({decls: [], root: {kind: 'tuple', elems: [str, {kind: 'unknown'}]}}, true)).toBe(false);
+  });
+
+  it('without fixedTuples tupleNullRisk flags any optional item that can be null: null is its marker', () => {
+    expect(tupleNullRisk(tupleOf(nullable), false)).toBe(true);
+    expect(tupleNullRisk(tupleOf(str), false)).toBe(false);
   });
 });

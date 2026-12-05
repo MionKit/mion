@@ -29,6 +29,8 @@ export interface WiredCodec {
 
 export interface CompiledCodecs {
   gen: GeneratedType;
+  /** compiled with fixedTuples: every tuple at full length on the wire **/
+  fixedTuples: boolean;
   title: string;
   source: string;
   // --- resolver / emit observations ---
@@ -76,11 +78,12 @@ recoverRebuild<T>();
 
 /** Drive the full pipeline for one generated type. Never throws — every failure
  *  mode is captured on the result. **/
-export async function compileCodecs(client: ResolverClient, gen: GeneratedType): Promise<CompiledCodecs> {
+export async function compileCodecs(client: ResolverClient, gen: GeneratedType, fixedTuples = false): Promise<CompiledCodecs> {
   const source = renderFixture(gen);
   const title = describeType(gen);
   const base: CompiledCodecs = {
     gen,
+    fixedTuples,
     title,
     source,
     diagnostics: [],

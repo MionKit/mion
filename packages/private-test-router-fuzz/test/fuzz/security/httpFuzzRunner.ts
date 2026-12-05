@@ -15,10 +15,11 @@
 //   SH-PROTO     Object.prototype untouched after the run
 //   SH-GATE      behind mionSecurity, a route runs exactly when its intent accepts the method, the request is
 //                same-origin or trusted, and any body is typed JSON (the gate lane, over raw HTTP)
-//   SH-TUPLE     a params tuple runs only in its fixed form: a short or long array, a rest slot that is not an
-//                array or a null required item is a 4xx and never a handler call (the tuple lane, in process)
+//   SH-TUPLE     a params tuple runs only in a valid form: a wrong shape is a 4xx and never a handler call (the
+//                tuple lane, in process); with fixedTuples that includes a short or long array and a flat rest
 
 import {createConnection} from 'node:net';
+import {fixedTuples} from '../../support/fixedTuples.ts';
 import type {Server} from 'node:http';
 import {runFuzzLoop, type FuzzLoopResult} from '../../../../run-types/test/fuzz/core/runLoop.ts';
 import {mulberry32} from '../../../../run-types/test/fuzz/core/seededRng.ts';
@@ -186,17 +187,17 @@ const VALID_USER: User = {
 // `Record<string, unknown>` would erase. Indexing by a dynamic route id still works.
 const validBodies = {
   echoUser: {echoUser: [VALID_USER]},
-  // the session middleware's optional `token`: its absent marker 0, then present
-  sumAll: {sumAll: [[1, 2, 3]], session: [0]},
-  withDate: {withDate: [new Date('2024-01-02T03:04:05.000Z')], session: ['good']},
+  // fixedTuples: the session middleware's optional `token` as its absent marker 0, then present
+  sumAll: {sumAll: [[1, 2, 3]], ...(fixedTuples && {session: [0]})},
+  withDate: {withDate: [new Date('2024-01-02T03:04:05.000Z')], ...(fixedTuples && {session: ['good']})},
   withCollections: {withCollections: [[['k', 1]], ['t']]},
   either: {either: [[0, '2024-01-02T03:04:05.000Z']]},
   tree: {tree: [{value: 1, children: [{value: 2, children: []}]}]},
   big: {big: ['123']},
   setHeader: {setHeader: ['plain']},
   boom: {boom: []},
-  'tuple/restSum': {'tuple/restSum': [1, [2, 3]]},
-  'tuple/optionalNote': {'tuple/optionalNote': [1, 0]},
+  'tuple/restSum': {'tuple/restSum': fixedTuples ? [1, [2, 3]] : [1, 2, 3]},
+  'tuple/optionalNote': {'tuple/optionalNote': fixedTuples ? [1, 0] : [1]},
 };
 
 const JSON_ROUTES = Object.keys(validBodies);
@@ -994,24 +995,36 @@ export function replayGateRequest(stepSeed: number): GateRequest {
 
 type TupleRoute = keyof typeof tupleRuns;
 const TUPLE_ROUTES: TupleRoute[] = ['restSum', 'optionalNote'];
-/** Fixed-form params the route runs on: a rest is one array in the last slot, a missing optional its marker. */
-const TUPLE_VALID: Record<TupleRoute, unknown[][]> = {
-  restSum: [
-    [1, []],
-    [1, [2, 3]],
-  ],
-  optionalNote: [
-    [1, 0],
-    [1, 'n'],
-  ],
-};
-/** Each wrong shape for a route; `x` is never a number, so a lone `x` is no valid rest item. */
-const TUPLE_ATTACKS: Record<string, (params: unknown[]) => unknown[] | null> = {
-  short: (params) => params.slice(0, -1),
-  long: (params) => [...params, 9],
-  'rest-not-array': (params) => (Array.isArray(params.at(-1)) ? [...params.slice(0, -1), 'x'] : null),
-  'null-required': (params) => [null, ...params.slice(1)],
-};
+/** Params the route runs on. fixedTuples: a rest is one array in the last slot, a missing optional its marker. */
+const TUPLE_VALID: Record<TupleRoute, unknown[][]> = fixedTuples
+  ? {
+      restSum: [
+        [1, []],
+        [1, [2, 3]],
+      ],
+      optionalNote: [
+        [1, 0],
+        [1, 'n'],
+      ],
+    }
+  : {restSum: [[1], [1, 2, 3]], optionalNote: [[1], [1, 'n']]};
+type TupleAttack = (params: unknown[], route: TupleRoute) => unknown[] | null;
+/** Each wrong shape for a route, null where it does not apply; `x` is never a number, so no valid rest item. */
+const TUPLE_ATTACKS: Record<string, TupleAttack> = fixedTuples
+  ? {
+      short: (params) => params.slice(0, -1),
+      long: (params) => [...params, 9],
+      'rest-not-array': (params) => (Array.isArray(params.at(-1)) ? [...params.slice(0, -1), 'x'] : null),
+      'null-required': (params) => [null, ...params.slice(1)],
+    }
+  : {
+      short: () => [],
+      long: (params, route) => (route === 'optionalNote' ? [params[0], 'n', 9] : null),
+      'rest-item-not-number': (params, route) => (route === 'restSum' ? [...params, 'x'] : null),
+      'null-required': (params) => [null, ...params.slice(1)],
+    };
+/** The attacks a run sends, sorted: a clean run that skipped one proves nothing. */
+export const TUPLE_ATTACK_NAMES = Object.keys(TUPLE_ATTACKS).sort();
 
 export interface TupleRequest {
   route: TupleRoute;
@@ -1026,13 +1039,13 @@ function buildTupleRequest(rng: Rng): TupleRequest {
   // a third valid, so a lane that refuses everything fails too
   if (rng.chance(1 / 3)) return {route, attack: 'valid', params: valid};
   const attack = rng.pick(Object.keys(TUPLE_ATTACKS));
-  const params = TUPLE_ATTACKS[attack](valid);
+  const params = TUPLE_ATTACKS[attack](valid, route);
   return params ? {route, attack, params} : {route, attack: 'valid', params: valid};
 }
 
 /** SH-TUPLE: a violation message when the answer or the run count is not what the shape says */
 export function checkTuple(request: TupleRequest, status: number, ran: boolean): string | null {
-  if (request.attack === 'valid') return status === 200 && ran ? null : `the fixed form was refused (status ${status})`;
+  if (request.attack === 'valid') return status === 200 && ran ? null : `the valid form was refused (status ${status})`;
   if (ran) return `the handler ran on a ${request.attack} params array (status ${status})`;
   return status >= 400 && status < 500 ? null : `a ${request.attack} params array answered ${status}, not a 4xx`;
 }
@@ -1043,7 +1056,7 @@ export interface TupleReport {
   outcomes: Record<string, number>;
 }
 
-/** Seeded fixed-form and wrong-shape params at the tuple routes, in process; every step replays from its seed. */
+/** Seeded valid and wrong-shape params at the tuple routes, in process; every step replays from its seed. */
 export async function runTupleWireFuzz(seed: number, iterations: number): Promise<TupleReport> {
   await openLane();
   const violations: HttpViolation[] = [];

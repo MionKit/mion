@@ -14,6 +14,7 @@ import {Routes} from '../src/types/general.ts';
 import type {HeadersMethod} from '../src/types/remoteMethods.ts';
 import {HeadersSubset, RpcError, TypedError, MION_ROUTES, StatusCodes, toBase64Url, trustedHeadersSubset} from '@mionjs/core';
 import {headersFromRecord} from '../src/lib/headers.ts';
+import {fixedTuples} from './support/fixedTuples.ts';
 import {findMionQueryParam} from '../src/lib/urlQuery.ts';
 
 const shared = {auth: {me: null as any}};
@@ -453,7 +454,7 @@ describe('Dispatch routes', () => {
     it('return an error if data is missing from body', async () => {
       mion.initRoutes({changeUserName});
 
-      const request = getDefaultRequest('changeUserName', [null]);
+      const request = getDefaultRequest('changeUserName', []);
 
       const response = await dispatchRoute('/changeUserName', request.body, request.headers, headersFromRecord({}), request, {});
       // Validation errors are unexpected errors (not part of return type union)
@@ -470,7 +471,7 @@ describe('Dispatch routes', () => {
     it("return an error if can't deserialize method", async () => {
       mion.initRoutes({getSameDate});
 
-      const request = getDefaultRequest('getSameDate', [null]);
+      const request = getDefaultRequest('getSameDate', []);
 
       const response = await dispatchRoute('/getSameDate', request.body, request.headers, headersFromRecord({}), request, {});
       const error = response.body[MION_ROUTES.thrownErrors]?.['getSameDate'];
@@ -486,28 +487,27 @@ describe('Dispatch routes', () => {
       });
     });
 
-    // With an optional or rest param the decoder refuses a short or flat array (an early send without metadata) so the
-    // client resends; params with neither are their own JSON, so validation refuses another length, as on main.
+    // Params with no optional or rest item are their own JSON, so validation refuses another length. With fixedTuples
+    // the decoder refuses a short or flat array of the others (an early send without metadata) so the client resends.
     it('refuse a params array of the wrong length', async () => {
       const tagged = mion.route((ctx, id: number, note?: string, ...tags: string[]): string => `${id}:${note}:${tags}`);
       mion.initRoutes({changeUserName, tagged});
       const cases: Array<[string, unknown[], string]> = [
         ['changeUserName', [], 'validation-error'],
         ['changeUserName', [{name: 'a', surname: 'b'}, 1], 'validation-error'],
-        ['tagged', [1], 'serialization-error'],
-        ['tagged', [1, 'a', 'b', 'c'], 'serialization-error'],
       ];
+      if (fixedTuples) cases.push(['tagged', [1], 'serialization-error'], ['tagged', [1, 'a', 'b', 'c'], 'serialization-error']);
       for (const [id, params, type] of cases) {
         const request = getDefaultRequest(id, params);
         const response = await dispatchRoute(`/${id}`, request.body, request.headers, headersFromRecord({}), request, {});
         expect(response.body[MION_ROUTES.thrownErrors]?.[id], `${id} ${JSON.stringify(params)}`).toMatchObject({type});
       }
-      const request = getDefaultRequest('tagged', [1, 0, ['a', 'b']]);
+      const request = getDefaultRequest('tagged', fixedTuples ? [1, 0, ['a', 'b']] : [1, null, 'a', 'b']);
       const response = await dispatchRoute('/tagged', request.body, request.headers, headersFromRecord({}), request, {});
       expect(response.body.tagged).toEqual('1:undefined:a,b');
     });
 
-    it('check the params length the same way under every parser strategy', async () => {
+    it('read the params of each parser strategy the same way', async () => {
       const tagMutate = mion.route((ctx, id: number, note?: string, ...tags: string[]): string => `${id}:${note}:${tags}`, {
         parser: {params: 'mutate'},
       });
@@ -520,15 +520,16 @@ describe('Dispatch routes', () => {
       mion.initRoutes({tagMutate, tagStrict, tagCompact});
       for (const id of ['tagMutate', 'tagStrict', 'tagCompact']) {
         const short = getDefaultRequest(id, [1, 'a']);
-        const refused = await dispatchRoute(`/${id}`, short.body, short.headers, headersFromRecord({}), short, {});
-        expect(refused.body[MION_ROUTES.thrownErrors]?.[id], id).toMatchObject({type: 'serialization-error'});
-        const full = getDefaultRequest(id, [1, 0, ['a', 'b']]);
+        const answer = await dispatchRoute(`/${id}`, short.body, short.headers, headersFromRecord({}), short, {});
+        if (fixedTuples) expect(answer.body[MION_ROUTES.thrownErrors]?.[id], id).toMatchObject({type: 'serialization-error'});
+        else expect(answer.body[id], id).toEqual('1:a:');
+        const full = getDefaultRequest(id, fixedTuples ? [1, 0, ['a', 'b']] : [1, null, 'a', 'b']);
         const response = await dispatchRoute(`/${id}`, full.body, full.headers, headersFromRecord({}), full, {});
         expect(response.body[id], id).toEqual('1:undefined:a,b');
       }
     });
 
-    it('check the body params length of a headers middleware, its headers param left out', async () => {
+    it('read the body params of a headers middleware, its headers param left out', async () => {
       const auth = mion.headersMiddleware((ctx, h: HeadersSubset<'Authorization'>, note?: string): string => `${note}`);
       mion.initRoutes({auth, changeUserName});
       const send = (authParams: unknown[]) => {
@@ -538,8 +539,10 @@ describe('Dispatch routes', () => {
         };
         return dispatchRoute('/changeUserName', request.body, request.headers, headersFromRecord({}), request, {});
       };
-      expect((await send([])).body[MION_ROUTES.thrownErrors]?.auth).toMatchObject({type: 'serialization-error'});
-      expect((await send([0])).body.auth).toEqual('undefined');
+      // fixedTuples refuses the short array and writes the missing `note` as its absent marker
+      if (fixedTuples) expect((await send([])).body[MION_ROUTES.thrownErrors]?.auth).toMatchObject({type: 'serialization-error'});
+      else expect((await send([])).body.auth).toEqual('undefined');
+      expect((await send(fixedTuples ? [0] : [null])).body.auth).toEqual('undefined');
       expect((await send(['hi'])).body.auth).toEqual('hi');
     });
 

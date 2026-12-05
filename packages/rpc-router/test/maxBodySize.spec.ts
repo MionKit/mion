@@ -20,6 +20,7 @@ import {getSerializableMethod} from '../src/lib/remoteMethods.ts';
 import {DEFAULT_ROUTE_OPTIONS} from '../src/constants.ts';
 import {mionFetchMetadata} from '../middlewares.ts';
 import {DEFAULT_MAX_BODY_SIZE, MION_ROUTES, RpcError, SerializerModes, StatusCodes} from '@mionjs/core';
+import {fixedTuples} from './support/fixedTuples.ts';
 import type {SerializerCode} from '@mionjs/core';
 
 const mion = createMionRouter();
@@ -127,7 +128,7 @@ describe('per-route request limits', () => {
     expect(getRouteExecutable('firstAndRest')!.paramsJsonMaxBytes).toBeUndefined();
     expect(getRouteExecutionChain('/firstAndRest')!.maxBodySize).toBe(DEFAULT_MAX_BODY_SIZE);
     const rest = Array.from({length: 1000}, (_, index) => index);
-    const passed = await dispatch('/firstAndRest', JSON.stringify({firstAndRest: [1, rest]}));
+    const passed = await dispatch('/firstAndRest', JSON.stringify({firstAndRest: fixedTuples ? [1, rest] : [1, ...rest]}));
     expect(passed.body.firstAndRest).toBe(1001);
   });
 

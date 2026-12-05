@@ -1,0 +1,5 @@
+{
+  // The program vitest.fixedTuples.config.ts compiles: the HTTP fuzz suite, built with fixedTuples on.
+  "extends": "./tsconfig.json",
+  "include": ["test/support/**/*", "test/fuzz/security/httpFuzz.integration.test.ts"]
+}
