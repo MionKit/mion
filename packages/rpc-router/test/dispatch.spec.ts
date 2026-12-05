@@ -510,6 +510,42 @@ describe('Dispatch routes', () => {
       expect(response.body.tagged).toEqual('1:undefined:a,b');
     });
 
+    it('check the params length the same way under every parser strategy', async () => {
+      const tagMutate = mion.route((ctx, id: number, note?: string, ...tags: string[]): string => `${id}:${note}:${tags}`, {
+        parser: {params: 'mutate'},
+      });
+      const tagStrict = mion.route((ctx, id: number, note?: string, ...tags: string[]): string => `${id}:${note}:${tags}`, {
+        parser: {params: 'mutateStrict'},
+      });
+      const tagCompact = mion.route((ctx, id: number, note?: string, ...tags: string[]): string => `${id}:${note}:${tags}`, {
+        parser: {params: 'compact'},
+      });
+      mion.initRoutes({tagMutate, tagStrict, tagCompact});
+      for (const id of ['tagMutate', 'tagStrict', 'tagCompact']) {
+        const short = getDefaultRequest(id, [1, 'a']);
+        const refused = await dispatchRoute(`/${id}`, short.body, short.headers, headersFromRecord({}), short, {});
+        expect(refused.body[MION_ROUTES.thrownErrors]?.[id], id).toMatchObject({type: 'serialization-error'});
+        const full = getDefaultRequest(id, [1, 0, ['a', 'b']]);
+        const response = await dispatchRoute(`/${id}`, full.body, full.headers, headersFromRecord({}), full, {});
+        expect(response.body[id], id).toEqual('1:undefined:a,b');
+      }
+    });
+
+    it('check the body params length of a headers middleware, its headers param left out', async () => {
+      const auth = mion.headersMiddleware((ctx, h: HeadersSubset<'Authorization'>, note?: string): string => `${note}`);
+      mion.initRoutes({auth, changeUserName});
+      const send = (authParams: unknown[]) => {
+        const request: RawRequest = {
+          headers: headersFromRecord({Authorization: 'bearer-token-1234'}),
+          body: JSON.stringify({auth: authParams, changeUserName: [{name: 'Leo', surname: 'Tungsten'}]}),
+        };
+        return dispatchRoute('/changeUserName', request.body, request.headers, headersFromRecord({}), request, {});
+      };
+      expect((await send([])).body[MION_ROUTES.thrownErrors]?.auth).toMatchObject({type: 'serialization-error'});
+      expect((await send([0])).body.auth).toEqual('undefined');
+      expect((await send(['hi'])).body.auth).toEqual('hi');
+    });
+
     it('refuse a body with no entry for the route by validation, never by decoding the frozen sentinel', async () => {
       const getWhen = mion.route((ctx, when: Date): Date => when);
       mion.initRoutes({getWhen});
