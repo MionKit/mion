@@ -249,7 +249,11 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 		if len(parts) == 0 {
 			return RTCode{Code: "", Type: CodeS}
 		}
-		return RTCode{Code: "if (Array.isArray(" + v + ")) {" + strings.Join(parts, ";") + "}", Type: CodeS}
+		guard := "if (Array.isArray(" + v + ")) {"
+		if allGuarded(parts, guard) {
+			return RTCode{Code: strings.Join(parts, ";"), Type: CodeS}
+		}
+		return RTCode{Code: guard + strings.Join(parts, ";") + "}", Type: CodeS}
 	}
 	// fixed length only matches scriptc's typed parse, which refuses optional and rest items; drop once it takes them
 	refused := v + ".length !== " + strconv.Itoa(len(members))
@@ -259,6 +263,17 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 	}
 	check := "if (" + refused + ") throw new Error(" + tupleWireErrorVar(ctx) + ");"
 	return RTCode{Code: "if (Array.isArray(" + v + ")) {" + check + strings.Join(parts, ";") + "}", Type: CodeS}
+}
+
+// allGuarded reports parts that each open with guard already, a rest loop's own array check, so wrapping them again
+// would only repeat it.
+func allGuarded(parts []string, guard string) bool {
+	for _, part := range parts {
+		if !strings.HasPrefix(part, guard) {
+			return false
+		}
+	}
+	return true
 }
 
 // tupleWireErrorVar registers the tuple decode message once per emit pass.

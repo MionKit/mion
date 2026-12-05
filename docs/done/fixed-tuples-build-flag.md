@@ -32,7 +32,8 @@ updated: 2026-12-05
 - Hashes (§2): `compiler/apitypes/outside.go` stays unsalted, its ids never leave the build. The disk format stays 27
   (its comment reworded): 27 never shipped on main.
 - Off, a tuple decoder with any transform checks `Array.isArray` first, where main had no guard on the mutate road.
-  Same result for every valid value.
+  Same result for every valid value. A decoder whose only work is a rest loop keeps the loop's own check alone, so
+  `[number, ...bigint[]]` decodes with main's exact code (clone: one check fewer than main).
 - Tests: ON vitest projects `runtypes-fixed-tuples`, `router-fixed-tuples`, `client-fixed-tuples` and
   `test-router-fuzz-fixed-tuples` (`provide: {fixedTuples: true}`); shared suites read the mode and expect either
   wire. The round-trip fuzz runs once per mode; the security JSON lane walks a flat rest when off.
