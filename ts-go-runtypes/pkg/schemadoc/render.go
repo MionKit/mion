@@ -75,8 +75,7 @@ type AbsentMarkerFn func(child *reflection.RunType) string
 type WireHooks struct {
 	// UnionLayout nil spells every union in its natural form, correct for raw unions and the convert-parity path.
 	UnionLayout UnionLayoutFn
-	// AbsentMarker is set for the fixedTuples wire, so the schema admits the marker the encoder writes. Nil renders the
-	// short tuple: a missing optional item dropped from the end, the rest items spread.
+	// AbsentMarker is set for the fixedTuples wire, so the schema admits the encoder's marker; nil renders the short tuple.
 	AbsentMarker AbsentMarkerFn
 }
 
@@ -826,8 +825,7 @@ func (r *docRenderer) templateText(node *reflection.RunType) string {
 		QuoteSingle(TemplateWirePattern(texts)), strings.Join(quotedTexts, ", "), strings.Join(placeholderTexts, ", "))
 }
 
-// functionText renders a signature as the tsFunction dialect, params as their fixedTuples wire tuple; a defaulted
-// param degrades. Without the fixedTuples wire it is shortFunctionText.
+// functionText renders params as their fixedTuples wire tuple, so only a defaulted param degrades.
 func (r *docRenderer) functionText(node *reflection.RunType) string {
 	if r.markerFor == nil {
 		return r.shortFunctionText(node)

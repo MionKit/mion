@@ -163,8 +163,7 @@ func TestPrepareForJsonClone_FixedTuplesOptionalWritesFullLength(t *testing.T) {
 	}
 }
 
-// `(1n | 2n)[]` — the exact repro. The union itself is fine; the array's
-// extra-proof shortcut was what skipped the transform.
+// `(1n | 2n)[]`: the union is fine; the array's extra-proof shortcut skipped the transform.
 func TestPrepareForJsonClone_ArrayOfBigintLiteralUnion(t *testing.T) {
 	decl := compileSafeLiteral(t, "arrUBig")
 	if !strings.Contains(decl, ".map(") || !strings.Contains(decl, ".toString()") {

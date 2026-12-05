@@ -742,9 +742,8 @@ func TestJSONMaxBytesSlot(t *testing.T) {
 	}
 }
 
-// TestCollectEntries_FixedTuplesRowSlots — in the fixedTuples wire slot 22 holds the marker the JSON encoders write for
-// a missing optional slot, so a client writing params by hand agrees with them, and slot 23 marks the tuple. Off, both
-// stay holes.
+// TestCollectEntries_FixedTuplesRowSlots — slot 22 holds the encoders' absent marker, so a hand-written client agrees
+// with them, and slot 23 marks the tuple; off, both stay holes.
 func TestCollectEntries_FixedTuplesRowSlots(t *testing.T) {
 	pos0, pos1 := 0, 1
 	nodes := []*reflection.RunType{

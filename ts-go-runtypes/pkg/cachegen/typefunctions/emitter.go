@@ -439,8 +439,7 @@ func (ctx *EmitContext) JSEngine() jsengine.Engine {
 	return ctx.walker.JSEngine
 }
 
-// FixedTuples reports the fixed-length tuple wire scriptc's typed parse reads: every tuple full length, a missing
-// optional item as an absent marker, a rest as one array in the last slot. Off emits the short form.
+// FixedTuples reports the full-length tuple wire scriptc's typed parse reads; off emits the short form.
 func (ctx *EmitContext) FixedTuples() bool {
 	return ctx.walker != nil && ctx.walker.FixedTuples
 }

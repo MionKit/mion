@@ -374,9 +374,8 @@ func foldTupleRest(v string, restIndex int) string {
 	return v + "[" + pos + "] = " + v + ".splice(" + pos + ")"
 }
 
-// emitTupleMemberPrepareForJson writes a missing optional slot inside the value as null, so the array keeps its length.
-// In the fixedTuples wire a missing slot past the end grows the array with the absent marker, and a rest walks
-// foldTupleRest's array.
+// emitTupleMemberPrepareForJson writes a missing optional inside the value as null, keeping the length. fixedTuples
+// grows the array past the end with the absent marker, and a rest walks foldTupleRest's array.
 func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
 		return RTCode{Code: "", Type: CodeS}

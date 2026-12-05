@@ -85,8 +85,7 @@ function assertionsContainers() {
   type _roArr = Expect<Equals<JSONShape<readonly bigint[]>, `${bigint}`[]>>;
   // Tuples keep slot structure; a Date slot becomes its ISO string.
   type _tuple = Expect<Equals<JSONShape<[string, Date]>, [string, string]>>;
-  // A tuple with an optional or rest item is either wire: the default short one, or the fixedTuples full length one,
-  // where a missing optional is its absent marker and a rest is one array slot.
+  // A tuple with an optional or rest item is either wire: short (default) or fixedTuples full length.
   type _optSlot = Expect<Equals<JSONShape<[string, string?]>, [string, (string | null)?] | [string, string | 0]>>;
   type _optNumber = Expect<Equals<JSONShape<[string, number?]>, [string, (number | null)?] | [string, number | null]>>;
   type _optNumNull = Expect<
