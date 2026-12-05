@@ -486,8 +486,8 @@ describe('Dispatch routes', () => {
       });
     });
 
-    // A tuple's JSON is fixed length: a short or flat array is an early send without metadata, refused so the client
-    // fetches it and resends; validation never sees it.
+    // A tuple's JSON is fixed length and its decoder refuses any other: a short or flat array is an early send without
+    // metadata, refused so the client fetches it and resends; validation never sees it.
     it('refuse a params array of the wrong length as a serialization error', async () => {
       const tagged = mion.route((ctx, id: number, note?: string, ...tags: string[]): string => `${id}:${note}:${tags}`);
       mion.initRoutes({changeUserName, tagged});
@@ -502,7 +502,7 @@ describe('Dispatch routes', () => {
         const response = await dispatchRoute(`/${id}`, request.body, request.headers, headersFromRecord({}), request, {});
         expect(response.body[MION_ROUTES.thrownErrors]?.[id]).toMatchObject({
           type: 'serialization-error',
-          errorData: {deserializeError: `params must have ${id === 'tagged' ? 3 : 1} items`},
+          errorData: {deserializeError: 'Parameters might be of the wrong type.'},
         });
       }
       const request = getDefaultRequest('tagged', [1, 0, ['a', 'b']]);

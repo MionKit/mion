@@ -298,16 +298,6 @@ function deserializeBodyParamsOrThrow(request: MionRequest, executable: RemoteMe
       publicMessage: `Invalid params '${executable.id}', params must be an array.`,
       errorData: {deserializeError: 'params must be an array'},
     });
-  // a tuple's JSON is fixed length; a short or flat array is an early send without metadata, refused so the client resends
-  const wireLength = executable.paramsWireLength;
-  if (wireLength !== undefined && params.length !== wireLength)
-    throw new FatalError({
-      statusCode: StatusCodes.UNEXPECTED_ERROR,
-      type: 'serialization-error',
-      publicMessage: `Invalid params '${executable.id}', params must have ${wireLength} items.`,
-      errorData: {deserializeError: `params must have ${wireLength} items`},
-    });
-
   const {decode} = executable.paramsJitFns.json;
   if (decode.isNoop) return params;
   try {
