@@ -7,6 +7,7 @@
 
 // ########################################## METHODS METADATA ##########################################
 
+import type {RunType} from '@mionjs/run-types';
 import {FnsDataCache, PureFnsDataCache, JitCompiledFunctions, ResolvedParser} from './general.types.ts';
 
 /** Shared between client and server, with no dependency on the handler itself. */
@@ -110,8 +111,8 @@ export interface MethodWithJitFns extends MethodMetadata {
 
 export type MethodWithOptsAndJitFns = MethodWithOptions & MethodWithJitFns;
 
-/** The value a missing optional tuple slot is written as in JSON: the first of `0`, `null`, `false` it can never hold. */
-export type AbsentMarker = 0 | null | false;
+/** The value a missing optional tuple slot is written as in JSON. */
+export type AbsentMarker = Exclude<RunType['absent'], undefined>;
 
 /** Keyed by slot index: an object, since an array's holes would turn into `null` in JSON. */
 export type ParamsAbsentMarkers = {[slot: number]: AbsentMarker};
