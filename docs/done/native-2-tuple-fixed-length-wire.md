@@ -189,6 +189,19 @@ is `PublicApi.types.params` (`rpc-router/src/types/publicMethods.ts:98-111`), co
 Fixed length (the decoder length check, the rest refusal in `mionFetchMetadata`, the first-send resend for a
 missing optional) exists only to match scriptc's typed parse, which refuses tuples with optional or rest items.
 Remove it once scriptc supports non-fixed tuples.
+
+### Considered and parked (first sends)
+
+- **Params as an object, not a tuple** (`[number, boolean, ...others: string[]]` sent as
+  `{0: number, 1: boolean, others: string[]}`). scriptc supports interfaces (it maps tuples to interfaces inside).
+  Pros: a missing optional is a missing key, no marker, and a first send can write index keys without metadata.
+  Cons: a first send still can't build the rest (the client proxy only has positional args), so rest routes still
+  resend; bodies grow by the keys; a second wire format beside user tuples. Turning the object back into an array
+  on the server is cheap (folded into the generated decoder).
+- **Server-side conversion of a first send's raw params in `mionFetchMetadata`**: rejected. scriptc's typed parse
+  refuses the raw body before any conversion could run.
+- **A per-route shape table** (wire length, rest position, markers) bundled for fetch-mode clients would let a first
+  send write the fixed form. Parked: it costs bundle size.
 - **The round-trip fuzz oracle treats a missing array item as `undefined`**: a decoded tuple holds an absent optional
   as an `undefined` slot (`[a]` decodes to `[a, undefined]`). Every lane skips a type whose optional tuple slot can
   hold a number, `null` and a boolean (no free marker).
