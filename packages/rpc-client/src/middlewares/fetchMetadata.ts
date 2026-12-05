@@ -47,19 +47,29 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
   /** ids this attempt asked the server to confirm after a version mismatch */
   let verifying: string[] | undefined;
   let callIds: string[] = [];
-  /** this attempt's short metadata request was refused, so the resend writes the full length */
-  let shortRefused = false;
+  /** the form this attempt wrote its metadata request in without the row; undefined when the row wrote it */
+  let sentForm: 'short' | 'full' | undefined;
+  /** this attempt's metadata request was refused for its form, so the resend writes the other one */
+  let formRefused = false;
+  /** a call switches forms once, so a server that reads neither can not loop it */
+  let formSwitched = false;
+  /** the call's one ordinary resend is spent */
+  let resent = false;
 
   // fixed length only matches scriptc's typed parse, which refuses optional and rest items; drop once it takes them
-  const noteShortRefused = () => {
-    if (hasMethod(id) || fixedTuplesServers.has(options.baseURL)) return;
-    fixedTuplesServers.add(options.baseURL);
-    shortRefused = true;
+  const noteRefusal = (error: RpcError<string>, rows: SerializableMethodsData | undefined) => {
+    if (!sentForm || rows || formSwitched) return;
+    if (error.type !== 'serialization-error' && error.type !== 'validation-error') return;
+    // a fixedTuples server can not read the short form, any other server refuses the full one's `mode`
+    if (sentForm === 'short') fixedTuplesServers.add(options.baseURL);
+    else fixedTuplesServers.delete(options.baseURL);
+    formSwitched = formRefused = true;
   };
 
   const addRowsRequest = (ids: string[]) => {
-    // no row: params go out as written, full length (`mode` as its absent marker) once the server refused the short form
+    // no row: params go out as written, full length (`mode` as its absent marker) for a server that refused the short form
     const full = !hasMethod(id) && fixedTuplesServers.has(options.baseURL);
+    sentForm = hasMethod(id) ? undefined : full ? 'full' : 'short';
     const params = full ? [ids, FETCH_METADATA_MODE_ABSENT] : [ids];
     context.subRequestList[id] = {pointer: id.split('/'), id, isResolved: false, params} as SubRequest<any>;
   };
@@ -73,7 +83,8 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
       callIds = ids;
       verifying = undefined;
       optimistic = false;
-      shortRefused = false;
+      sentForm = undefined;
+      formRefused = false;
       if (!ids.every((methodId) => hasMethod(methodId))) {
         // One indexed read settles an id this page never heard of; guessing wrong costs a round trip AND its resend.
         await (await loadMetadataFromServer()).hydrateMetadataCache(options);
@@ -105,9 +116,9 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
 
     readRows(parsedBody) {
       if (!(id in parsedBody)) {
-        // a fixedTuples server can not read the short request's params, so it throws before the middleware runs
+        // params the server can not read throw before the middleware runs
         const thrown = (parsedBody[MION_ROUTES.thrownErrors] as Record<string, unknown> | undefined)?.[id];
-        if (isRpcError(thrown) && thrown.type === 'serialization-error') noteShortRefused();
+        if (isRpcError(thrown)) noteRefusal(thrown, undefined);
         return;
       }
       const slot = parsedBody[id];
@@ -125,26 +136,37 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
         if (verifying) lane.verifyMethodRows(options, verifying, rows);
         else lane.installMethodRows(rows, options);
       }
-      if (refused) return {[id]: new RpcError(value)};
+      if (!refused) return;
+      noteRefusal(value, rows);
+      return {[id]: new RpcError(value)};
     },
 
     async shouldResend(errors) {
       if (context.signal?.aborted) return false;
-      // the refused attempt fetched no rows, so its other answers may fail to parse with any error
-      if (shortRefused) return 'free';
-      if (!failedOnWire(errors)) return false;
-      // the server read plain wire forms its decoders refused; the real encoders fix that
-      if (optimistic) return true;
-      // stored rows can predate the server's current build and nothing else would correct them
-      const lane = loadedMetadataFromServer();
-      if (lane && callIds.some((methodId) => lane.wasHydratedFromCache(methodId, options))) {
-        await lane.purgeHydratedMetadata(callIds, options);
+      // on top of the call's one resend: the refused attempt fetched no rows, so its other answers may fail any way
+      if (formRefused) {
+        formRefused = false;
         return true;
       }
-      // the server's build differs: the resend confirms the rows this call uses, and refreshes fetched ones
-      return hasApiVersionMismatch(options.baseURL);
+      if (resent) return false;
+      resent = await ordinaryResend(errors);
+      return resent;
     },
 
     takeError: () => loadedMetadataFromServer()?.takeMetadataCacheError(),
   };
+
+  async function ordinaryResend(errors: RequestErrors): Promise<boolean> {
+    if (!failedOnWire(errors)) return false;
+    // the server read plain wire forms its decoders refused; the real encoders fix that
+    if (optimistic) return true;
+    // stored rows can predate the server's current build and nothing else would correct them
+    const lane = loadedMetadataFromServer();
+    if (lane && callIds.some((methodId) => lane.wasHydratedFromCache(methodId, options))) {
+      await lane.purgeHydratedMetadata(callIds, options);
+      return true;
+    }
+    // the server's build differs: the resend confirms the rows this call uses, and refreshes fetched ones
+    return hasApiVersionMismatch(options.baseURL);
+  }
 }

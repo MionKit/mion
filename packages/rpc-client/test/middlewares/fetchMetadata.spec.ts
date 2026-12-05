@@ -201,23 +201,43 @@ describe('the rows a call carries', () => {
   });
 
   // a fixedTuples server reads every tuple at full length, the ids' row included
-  it('a refused short request: one free resend at full length, learned once per server', async () => {
-    const url = 'http://fixed-tuples.test';
-    const refused = new RpcError({type: 'serialization-error', publicMessage: 'no'});
-    const thrown = () => ({'@thrownErrors': {[METADATA]: JSON.parse(JSON.stringify(refused))}});
-    const first = startCall(url);
-    first.context.subRequestList.sayHello = {id: 'sayHello'} as any;
-    first.call.askRows();
-    expect(first.context.subRequestList[METADATA].params).toEqual([['sayHello']]);
-    first.call.readRows(thrown());
-    expect(await first.call.shouldResend(new Map([[METADATA, refused]]))).toBe('free');
-    delete first.context.subRequestList[METADATA];
-    first.call.askRows();
-    expect(first.context.subRequestList[METADATA].params).toEqual([['sayHello'], 0]);
-    // known now: a later refusal is a plain one
-    const later = startCall(url);
-    later.call.readRows(thrown());
-    expect(await later.call.shouldResend(new Map([[METADATA, refused]]))).toBe(false);
+  describe('a metadata request refused for its form', () => {
+    const refused = (type: string) => new RpcError({type, publicMessage: 'no'});
+    const thrown = (type: string) => ({'@thrownErrors': {[METADATA]: JSON.parse(JSON.stringify(refused(type)))}});
+    const ask = (started: ReturnType<typeof startCall>) => {
+      delete started.context.subRequestList[METADATA];
+      started.context.subRequestList.sayHello = {id: 'sayHello'} as any;
+      started.call.askRows();
+      return started.context.subRequestList[METADATA].params;
+    };
+
+    it('is resent in the other form, every call that sent the short one, once per call', async () => {
+      const url = 'http://fixed-tuples.test';
+      const [first, second] = [startCall(url), startCall(url)];
+      // both go out before either answer arrives
+      expect(ask(first)).toEqual([['sayHello']]);
+      expect(ask(second)).toEqual([['sayHello']]);
+      for (const started of [first, second]) {
+        started.call.readRows(thrown('serialization-error'));
+        expect(await started.call.shouldResend(new Map([[METADATA, refused('serialization-error')]]))).toBe(true);
+        expect(ask(started)).toEqual([['sayHello'], 0]);
+      }
+      // a second refusal in the same call is a plain one
+      first.call.readRows(thrown('serialization-error'));
+      expect(await first.call.shouldResend(new Map([[METADATA, refused('serialization-error')]]))).toBe(false);
+    });
+
+    it('a server that refuses the full form gets the short one again', async () => {
+      const url = 'http://was-fixed-tuples.test';
+      const learn = startCall(url);
+      ask(learn);
+      learn.call.readRows(thrown('serialization-error'));
+      const later = startCall(url);
+      expect(ask(later)).toEqual([['sayHello'], 0]);
+      later.call.readRows({[METADATA]: [1, JSON.parse(JSON.stringify(refused('validation-error')))]});
+      expect(await later.call.shouldResend(new Map([[METADATA, refused('validation-error')]]))).toBe(true);
+      expect(ask(later)).toEqual([['sayHello']]);
+    });
   });
 
   it('a refusal is never a reason to send again', async () => {
