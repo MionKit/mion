@@ -340,6 +340,11 @@
     "builtWith",
     "running"
   ],
+  "rpc-client-types-other-tuple-wire": [
+    "package",
+    "builtWith",
+    "running"
+  ],
   "rpc-client-version-mismatch": [
     "clientVersion",
     "apiVersion"

@@ -244,7 +244,7 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 		}
 	}
 	members := tupleMembers(rt, ctx)
-	if !hasReshapedTupleMember(members) {
+	if !hasReshapedTupleMember(members, ctx) {
 		// its JSON is its value, so validation refuses another length
 		if len(parts) == 0 {
 			return RTCode{Code: "", Type: CodeS}
@@ -279,8 +279,9 @@ func unfoldTupleRest(v string, ctx *EmitContext) string {
 		"for (let " + iVar + " = 0; " + iVar + " < " + restVar + ".length; " + iVar + "++) " + v + ".push(" + restVar + "[" + iVar + "])"
 }
 
-// emitTupleMemberRestoreFromJson turns an optional slot's absent marker back into `undefined`; a rest member restores
-// the items of its slot's array before emitTupleRestoreFromJson unfolds them.
+// emitTupleMemberRestoreFromJson turns an optional slot's `null` back into `undefined`; a rest member restores its
+// items. In the fixedTuples wire the optional slot holds the absent marker and the rest items their slot's array,
+// which emitTupleRestoreFromJson then unfolds.
 func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
 		return RTCode{Code: "", Type: CodeS}
@@ -293,6 +294,9 @@ func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v 
 	idxLit := positionStr(rt)
 	accessor := v + "[" + idxLit + "]"
 	if isRestTupleMember(rt) {
+		if !ctx.FixedTuples() {
+			return emitElementLoop(rt.Child, ctx, v, idxLit)
+		}
 		return emitElementLoop(rt.Child, ctx, accessor, "0")
 	}
 	ctx.SetChildAccessor(accessor)
@@ -303,7 +307,11 @@ func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v 
 	}
 	if rt.Optional {
 		// The child transform runs only on a present value.
-		optionalCode := "if (" + accessor + " === " + absentMarkerOf(rt.Child, ctx) + ") {" + accessor + " = undefined}"
+		marker := "null"
+		if ctx.FixedTuples() {
+			marker = absentMarkerOf(rt.Child, ctx)
+		}
+		optionalCode := "if (" + accessor + " === " + marker + ") {" + accessor + " = undefined}"
 		if childRT.Code == "" {
 			return RTCode{Code: optionalCode, Type: CodeS}
 		}

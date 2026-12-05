@@ -295,7 +295,7 @@ func atomicMemberExtraProof(resolved *reflection.RunType, ctx *EmitContext) bool
 	case reflection.KindAny, reflection.KindUnknown, reflection.KindObject:
 		return true
 	case reflection.KindArray, reflection.KindTupleMember:
-		if isReshapedTupleMember(resolved) {
+		if isReshapedTupleMember(resolved, ctx) {
 			return false
 		}
 		if resolved.Child == nil {

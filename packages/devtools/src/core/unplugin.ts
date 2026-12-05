@@ -89,6 +89,9 @@ export interface PluginOptions {
   // can have, which a framework turns into per-route request and response limits. On by default; `false`
   // emits none, so a project that keeps its own limits pays nothing. Canonical home is the tsconfig `jsonMaxBytes` key.
   jsonMaxBytes?: boolean;
+  // Write every tuple at full length, the tuple wire scriptc's typed parse reads; off by default. Part of every type
+  // id. Canonical home is the tsconfig `fixedTuples` key.
+  fixedTuples?: boolean;
   // Which packages may declare the marker types, so a library can ship the brands itself instead of
   // depending on mion just for types. Canonical home is the tsconfig `markers` key.
   //   packages     — extra package names. Additive: '@mionjs/run-types' stays accepted, and the list is
@@ -370,6 +373,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
       ...(options.patternSampleRetries !== undefined ? {patternSampleRetries: options.patternSampleRetries} : {}),
       ...(options.maxUnknownKeys !== undefined ? {maxUnknownKeys: options.maxUnknownKeys} : {}),
       ...(options.jsonMaxBytes !== undefined ? {jsonMaxBytes: options.jsonMaxBytes} : {}),
+      ...(options.fixedTuples !== undefined ? {fixedTuples: options.fixedTuples} : {}),
       ...(options.markers?.packages?.length ? {markerPackages: options.markers.packages} : {}),
       ...(options.markers?.checkPackage === false ? {markerPackageCheck: false} : {}),
       ...(options.jsRuntime ? {jsRuntime: options.jsRuntime} : {}),

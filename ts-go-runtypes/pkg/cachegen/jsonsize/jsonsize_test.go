@@ -76,7 +76,7 @@ func TestMaxBytes_Scalars(t *testing.T) {
 		{"temporal plain date", &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindTemporalPlainDate}, 96},
 	}
 	for _, tc := range cases {
-		expectBounded(t, tc.name, MaxBytes(tc.rt, noRefs), tc.want)
+		expectBounded(t, tc.name, MaxBytes(tc.rt, noRefs, false), tc.want)
 	}
 }
 
@@ -96,17 +96,17 @@ func TestMaxBytes_UnboundedLeaves(t *testing.T) {
 		{"user class", &reflection.RunType{Kind: reflection.KindClass, Children: []*reflection.RunType{prop("a", num, false)}}, ": a class instance may use a registered serializer"},
 	}
 	for _, tc := range cases {
-		expectUnbounded(t, tc.name, MaxBytes(tc.rt, noRefs), tc.path)
+		expectUnbounded(t, tc.name, MaxBytes(tc.rt, noRefs, false), tc.path)
 	}
 }
 
 func TestMaxBytes_String(t *testing.T) {
 	// quotes + 6 bytes per UTF-16 unit
-	expectBounded(t, "maxLength 36", MaxBytes(stringFmt(map[string]any{"maxLength": 36.0}), noRefs), 2+6*36)
-	expectBounded(t, "length 4", MaxBytes(stringFmt(map[string]any{"length": 4.0, "maxLength": 100.0}), noRefs), 2+6*4)
-	expectBounded(t, "maxLength 0", MaxBytes(stringFmt(map[string]any{"maxLength": 0.0}), noRefs), 2)
+	expectBounded(t, "maxLength 36", MaxBytes(stringFmt(map[string]any{"maxLength": 36.0}), noRefs, false), 2+6*36)
+	expectBounded(t, "length 4", MaxBytes(stringFmt(map[string]any{"length": 4.0, "maxLength": 100.0}), noRefs, false), 2+6*4)
+	expectBounded(t, "maxLength 0", MaxBytes(stringFmt(map[string]any{"maxLength": 0.0}), noRefs, false), 2)
 	// a named format without a length bound is still unbounded
-	expectUnbounded(t, "email", MaxBytes(stringFmt(map[string]any{"pattern": "x"}), noRefs), ": string without maxLength")
+	expectUnbounded(t, "email", MaxBytes(stringFmt(map[string]any{"pattern": "x"}), noRefs, false), ": string without maxLength")
 }
 
 func TestMaxBytes_BigintBounds(t *testing.T) {
@@ -114,18 +114,18 @@ func TestMaxBytes_BigintBounds(t *testing.T) {
 		return &reflection.RunType{Kind: reflection.KindBigInt, FormatAnnotation: &reflection.FormatAnnotation{Name: "bigintFormat", Params: params}}
 	}
 	// quotes + sign + the longest bound's digits
-	expectBounded(t, "min/max", MaxBytes(branded(map[string]any{"min": "-100n", "max": "99999n"}), noRefs), 2+1+5)
-	expectBounded(t, "gt/lt wrapped", MaxBytes(branded(map[string]any{"gt": map[string]any{"val": "0n"}, "lt": "1000000n"}), noRefs), 2+1+7)
-	expectUnbounded(t, "only max", MaxBytes(branded(map[string]any{"max": "10n"}), noRefs), ": bigint without min and max")
+	expectBounded(t, "min/max", MaxBytes(branded(map[string]any{"min": "-100n", "max": "99999n"}), noRefs, false), 2+1+5)
+	expectBounded(t, "gt/lt wrapped", MaxBytes(branded(map[string]any{"gt": map[string]any{"val": "0n"}, "lt": "1000000n"}), noRefs, false), 2+1+7)
+	expectUnbounded(t, "only max", MaxBytes(branded(map[string]any{"max": "10n"}), noRefs, false), ": bigint without min and max")
 }
 
 func TestMaxBytes_ArrayAndTuple(t *testing.T) {
 	// `[` + 3 × 24 + 2 commas + `]`
-	expectBounded(t, "number[] maxItems 3", MaxBytes(arrayFmt(num, map[string]any{"maxItems": 3.0}), noRefs), 2+3*24+2)
-	expectBounded(t, "maxItems 0", MaxBytes(arrayFmt(num, map[string]any{"maxItems": 0.0}), noRefs), 2)
-	expectBounded(t, "length wins", MaxBytes(arrayFmt(boolean, map[string]any{"length": 2.0, "maxItems": 9.0}), noRefs), 2+2*5+1)
+	expectBounded(t, "number[] maxItems 3", MaxBytes(arrayFmt(num, map[string]any{"maxItems": 3.0}), noRefs, false), 2+3*24+2)
+	expectBounded(t, "maxItems 0", MaxBytes(arrayFmt(num, map[string]any{"maxItems": 0.0}), noRefs, false), 2)
+	expectBounded(t, "length wins", MaxBytes(arrayFmt(boolean, map[string]any{"length": 2.0, "maxItems": 9.0}), noRefs, false), 2+2*5+1)
 	// a bounded array of an unbounded element reports the element
-	expectUnbounded(t, "string[] maxItems 3", MaxBytes(arrayFmt(plainString, map[string]any{"maxItems": 3.0}), noRefs), "[]: string without maxLength")
+	expectUnbounded(t, "string[] maxItems 3", MaxBytes(arrayFmt(plainString, map[string]any{"maxItems": 3.0}), noRefs, false), "[]: string without maxLength")
 
 	member := func(child *reflection.RunType, optional bool) *reflection.RunType {
 		return &reflection.RunType{Kind: reflection.KindTupleMember, Child: child, Optional: optional}
@@ -134,12 +134,15 @@ func TestMaxBytes_ArrayAndTuple(t *testing.T) {
 		member(stringFmt(map[string]any{"maxLength": 2.0}), false), member(num, true),
 	}}
 	// `[` + 14 + `,` + 24 + `]`
-	expectBounded(t, "tuple", MaxBytes(tuple, noRefs), 2+14+1+24)
-	// an absent `boolean?` is its marker, `0` or `null`, never wider than `false`
-	expectBounded(t, "optional boolean", MaxBytes(&reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(num, false), member(boolean, true)}}, noRefs), 2+24+1+5)
+	expectBounded(t, "tuple", MaxBytes(tuple, noRefs, false), 2+14+1+24)
+	// fixedTuples: an absent `boolean?` is its marker, `0` or `null`, never wider than `false`
+	expectBounded(t, "optional boolean", MaxBytes(&reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(num, false), member(boolean, true)}}, noRefs, true), 2+24+1+5)
 	nullSlot := &reflection.RunType{Kind: reflection.KindNull}
-	// an absent `null?` writes `0`, but the slot is sized as wide as `false`
-	expectBounded(t, "optional null", MaxBytes(&reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(nullSlot, true)}}, noRefs), 2+5)
+	// fixedTuples: an absent `null?` writes `0`, but the slot is sized as wide as `false`
+	expectBounded(t, "optional null", MaxBytes(&reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(nullSlot, true)}}, noRefs, true), 2+5)
+	// a missing `0?` inside the value is written `null`, wider than the literal
+	zero := &reflection.RunType{Kind: reflection.KindLiteral, Literal: 0.0}
+	expectBounded(t, "optional zero", MaxBytes(&reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(zero, true), member(num, false)}}, noRefs, false), 2+4+1+24)
 }
 
 // restMember builds a rest the way projectTuple does: a tuple member flagged "rest" whose child is the element.
@@ -154,15 +157,20 @@ func restMember(element *reflection.RunType, params map[string]any) *reflection.
 func TestMaxBytes_TupleRest(t *testing.T) {
 	first := &reflection.RunType{Kind: reflection.KindTupleMember, Child: num}
 	withRest := &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{first, restMember(boolean, map[string]any{"maxItems": 2.0})}}
-	// `[` + 24 + `,` + `[` + 5 + `,` + 5 + `]` + `]`: the rest keeps its own brackets
-	expectBounded(t, "tuple with rest", MaxBytes(withRest, noRefs), 2+24+1+(2+5+1+5))
+	// `[` + 24 + `,` + 5 + `,` + 5 + `]`: the rest items are spliced in
+	expectBounded(t, "tuple with rest", MaxBytes(withRest, noRefs, false), 2+24+1+5+1+5)
+	// fixedTuples: `[` + 24 + `,` + `[` + 5 + `,` + 5 + `]` + `]`, the rest keeps its own brackets
+	expectBounded(t, "fixedTuples tuple with rest", MaxBytes(withRest, noRefs, true), 2+24+1+(2+5+1+5))
 	// with no maxItems a rest is unbounded, never one item
 	unboundedRest := &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{first, restMember(boolean, nil)}}
-	expectUnbounded(t, "unbounded rest", MaxBytes(unboundedRest, noRefs), "[1]: array without maxItems")
+	for _, fixedTuples := range []bool{false, true} {
+		expectUnbounded(t, "unbounded rest", MaxBytes(unboundedRest, noRefs, fixedTuples), "[1]: array without maxItems")
+	}
 	// a filled sample's JSON is never larger than the bound
-	sample := `[123456789012345678901234,[false,false]]`
-	if got := MaxBytes(withRest, noRefs); got.Bytes < len(sample) {
-		t.Errorf("bound %d below the sample's %d bytes", got.Bytes, len(sample))
+	for sample, fixedTuples := range map[string]bool{`[123456789012345678901234,false,false]`: false, `[123456789012345678901234,[false,false]]`: true} {
+		if got := MaxBytes(withRest, noRefs, fixedTuples); got.Bytes < len(sample) {
+			t.Errorf("bound %d below the sample's %d bytes", got.Bytes, len(sample))
+		}
 	}
 }
 
@@ -174,25 +182,25 @@ func TestMaxBytes_Object(t *testing.T) {
 		&reflection.RunType{Kind: reflection.KindProperty, Name: "s", Child: num, IsStatic: true},
 	)
 	// `{` + `"id":` + 218 + `,` + `"qty":` + 24 + `}`
-	expectBounded(t, "item", MaxBytes(item, noRefs), 1+5+218+1+6+24+1)
+	expectBounded(t, "item", MaxBytes(item, noRefs, false), 1+5+218+1+6+24+1)
 	// a key is spelled as its JSON literal, escapes included
 	quoted := object(prop(`a"b`, boolean, false))
-	expectBounded(t, "escaped key", MaxBytes(quoted, noRefs), 2+7+5)
+	expectBounded(t, "escaped key", MaxBytes(quoted, noRefs, false), 2+7+5)
 	// the unbounded path names the member
 	nested := object(prop("items", arrayFmt(object(prop("name", plainString, false)), map[string]any{"maxItems": 2.0}), false))
-	expectUnbounded(t, "nested", MaxBytes(nested, noRefs), "items[].name: string without maxLength")
+	expectUnbounded(t, "nested", MaxBytes(nested, noRefs, false), "items[].name: string without maxLength")
 	record := object(&reflection.RunType{Kind: reflection.KindIndexSignature, Index: plainString, Child: num})
-	expectUnbounded(t, "record", MaxBytes(record, noRefs), "[key]: index signature has no key bound")
+	expectUnbounded(t, "record", MaxBytes(record, noRefs, false), "[key]: index signature has no key bound")
 }
 
 func TestMaxBytes_Union(t *testing.T) {
 	union := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{boolean, num, &reflection.RunType{Kind: reflection.KindNull}}}
 	// the largest member plus the `[-1,` … `]` envelope the flat encoder may write
-	expectBounded(t, "largest member plus envelope", MaxBytes(union, noRefs), 24+5)
+	expectBounded(t, "largest member plus envelope", MaxBytes(union, noRefs, false), 24+5)
 	nested := arrayFmt(&reflection.RunType{Kind: reflection.KindUndefined}, map[string]any{"maxItems": 1.0})
-	expectBounded(t, "nested undefined is null", MaxBytes(nested, noRefs), 2+4)
+	expectBounded(t, "nested undefined is null", MaxBytes(nested, noRefs, false), 2+4)
 	mixed := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{num, plainString}}
-	expectUnbounded(t, "unbounded member", MaxBytes(mixed, noRefs), "|1: string without maxLength")
+	expectUnbounded(t, "unbounded member", MaxBytes(mixed, noRefs, false), "|1: string without maxLength")
 }
 
 func TestMaxBytes_UnionMergedProps(t *testing.T) {
@@ -207,16 +215,16 @@ func TestMaxBytes_UnionMergedProps(t *testing.T) {
 	// armA = `{` + `"kind":"a"` + `,` + `"f":<24>` + `}` = 41, + 2 × `[1,` … `]`
 	sub := subEnvelopeBytes(2)
 	merged := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{armA, armB}}
-	expectBounded(t, "merged props", MaxBytes(merged, noRefs), 41+2*sub+unionEnvelopeBytes(2))
+	expectBounded(t, "merged props", MaxBytes(merged, noRefs, false), 41+2*sub+unionEnvelopeBytes(2))
 	// A single object member has a single candidate per property, so the flat
 	// layout writes no sub-envelope and the arm size stands.
 	lone := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{armA, num}}
-	expectBounded(t, "one object member", MaxBytes(lone, noRefs), 41+unionEnvelopeBytes(2))
+	expectBounded(t, "one object member", MaxBytes(lone, noRefs, false), 41+unionEnvelopeBytes(2))
 	// The surcharge reaches the union wherever it sits: `Set<armA|armB>` of 1.
 	item := &reflection.RunType{ID: "u", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Child: merged}
 	setRT := &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Arguments: []*reflection.RunType{reflection.NewRef("u")},
 		FormatAnnotation: &reflection.FormatAnnotation{Name: "formattedSet", Params: map[string]any{"maxItems": 1.0}}}
-	expectBounded(t, "set of merged union", MaxBytes(setRT, map[string]*reflection.RunType{"u": item}), 2+41+2*sub+unionEnvelopeBytes(2))
+	expectBounded(t, "set of merged union", MaxBytes(setRT, map[string]*reflection.RunType{"u": item}, false), 2+41+2*sub+unionEnvelopeBytes(2))
 }
 
 // TestMaxBytes_UnionPositionalBound: the compact merged array outgrows both members' keyed forms.
@@ -230,9 +238,9 @@ func TestMaxBytes_UnionPositionalBound(t *testing.T) {
 	union := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{bigString, manyFlags}}
 	// positional: `[` `]` + (6002 + `,`) + 50 × (`false` + `,`), the widest wire the encoder can write
 	positional := 2 + (1000*stringUnitBytes + 2 + 1) + 50*(boolBytes+1)
-	got := MaxBytes(union, noRefs)
+	got := MaxBytes(union, noRefs, false)
 	expectBounded(t, "positional merged object", got, positional+unionEnvelopeBytes(2))
-	keyedLargest := max(MaxBytes(bigString, noRefs).Bytes, MaxBytes(manyFlags, noRefs).Bytes)
+	keyedLargest := max(MaxBytes(bigString, noRefs, false).Bytes, MaxBytes(manyFlags, noRefs, false).Bytes)
 	if got.Bytes <= keyedLargest+unionEnvelopeBytes(2) {
 		t.Errorf("the bound %d must exceed the largest keyed member %d", got.Bytes, keyedLargest)
 	}
@@ -252,13 +260,13 @@ func TestMaxBytes_MapAndSet(t *testing.T) {
 	}
 	mapRT := sized(reflection.SubKindMap, "formattedMap", reflection.NewRef("k"), reflection.NewRef("v"))
 	// `[` + 2 × `[24,5]` + `,` + `]`
-	expectBounded(t, "sized map", MaxBytes(mapRT, refs), 2+2*(24+5+3)+1)
+	expectBounded(t, "sized map", MaxBytes(mapRT, refs, false), 2+2*(24+5+3)+1)
 	setRT := sized(reflection.SubKindSet, "formattedSet", reflection.NewRef("i"))
-	expectBounded(t, "sized set", MaxBytes(setRT, refs), 2+2*24+1)
+	expectBounded(t, "sized set", MaxBytes(setRT, refs, false), 2+2*24+1)
 	plainMap := &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindMap, Arguments: []*reflection.RunType{reflection.NewRef("k"), reflection.NewRef("v")}}
-	expectUnbounded(t, "plain map", MaxBytes(plainMap, refs), ": Map without maxItems")
+	expectUnbounded(t, "plain map", MaxBytes(plainMap, refs, false), ": Map without maxItems")
 	plainSet := &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Arguments: []*reflection.RunType{reflection.NewRef("i")}}
-	expectUnbounded(t, "plain set", MaxBytes(plainSet, refs), ": Set without maxItems")
+	expectUnbounded(t, "plain set", MaxBytes(plainSet, refs, false), ": Set without maxItems")
 }
 
 func TestMaxBytes_RefsMemoAndCycle(t *testing.T) {
@@ -267,11 +275,11 @@ func TestMaxBytes_RefsMemoAndCycle(t *testing.T) {
 		prop("a", reflection.NewRef("leaf"), false), prop("b", reflection.NewRef("leaf"), false),
 	}}
 	refs := map[string]*reflection.RunType{"leaf": leaf, "pair": pair}
-	expectBounded(t, "refs resolve", MaxBytes(pair, refs), 2+4+5+1+4+5)
+	expectBounded(t, "refs resolve", MaxBytes(pair, refs, false), 2+4+5+1+4+5)
 
 	node := &reflection.RunType{ID: "node", Kind: reflection.KindObjectLiteral}
 	node.Children = []*reflection.RunType{prop("next", reflection.NewRef("node"), true)}
-	expectUnbounded(t, "cycle", MaxBytes(node, map[string]*reflection.RunType{"node": node}), "next: recursive type")
+	expectUnbounded(t, "cycle", MaxBytes(node, map[string]*reflection.RunType{"node": node}, false), "next: recursive type")
 }
 
 func TestMaxBytes_TemplateLiteral(t *testing.T) {
@@ -280,8 +288,8 @@ func TestMaxBytes_TemplateLiteral(t *testing.T) {
 			"templateLiteral": map[string]any{"texts": []any{"id-", ""}, "placeholders": toAny(placeholders)},
 		}}
 	}
-	expectBounded(t, "number placeholder", MaxBytes(template(map[string]any{"kind": float64(reflection.KindNumber)}), noRefs), 2+6*(3+24))
-	expectUnbounded(t, "string placeholder", MaxBytes(template(map[string]any{"kind": float64(reflection.KindString)}), noRefs), ": template literal with an unbounded placeholder")
+	expectBounded(t, "number placeholder", MaxBytes(template(map[string]any{"kind": float64(reflection.KindNumber)}), noRefs, false), 2+6*(3+24))
+	expectUnbounded(t, "string placeholder", MaxBytes(template(map[string]any{"kind": float64(reflection.KindString)}), noRefs, false), ": template literal with an unbounded placeholder")
 }
 
 func toAny(items []map[string]any) []any {
@@ -353,23 +361,23 @@ func TestMaxBytes_NonSerializableIsWireBound(t *testing.T) {
 	binaryView := func() *reflection.RunType {
 		return &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable}
 	}
-	expectBounded(t, "root", MaxBytes(binaryView(), noRefs), 4)
+	expectBounded(t, "root", MaxBytes(binaryView(), noRefs, false), 4)
 	// `{` + `"p0":` + 4 + `}`
-	expectBounded(t, "object member", MaxBytes(object(prop("p0", binaryView(), false)), noRefs), 1+5+4+1)
+	expectBounded(t, "object member", MaxBytes(object(prop("p0", binaryView(), false)), noRefs, false), 1+5+4+1)
 	// `[` + 4 + `,` + 4 + `]`
-	expectBounded(t, "array element", MaxBytes(arrayFmt(binaryView(), map[string]any{"maxItems": 2.0}), noRefs), 2+4+1+4)
+	expectBounded(t, "array element", MaxBytes(arrayFmt(binaryView(), map[string]any{"maxItems": 2.0}), noRefs, false), 2+4+1+4)
 	tuple := &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{
 		{Kind: reflection.KindTupleMember, Child: binaryView()}, {Kind: reflection.KindTupleMember, Child: boolean},
 	}}
 	// `[` + `null` + `,` + `false` + `]`
-	expectBounded(t, "tuple member", MaxBytes(tuple, noRefs), 2+4+1+5)
+	expectBounded(t, "tuple member", MaxBytes(tuple, noRefs, false), 2+4+1+5)
 }
 
 // A URL is its href string on the wire: a nativeUrl format's maxLength bounds it like a string, nothing else does.
 func TestMaxBytes_UrlIsItsHref(t *testing.T) {
 	bare := &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindUrl}
-	expectUnbounded(t, "bare URL", MaxBytes(bare, noRefs), ": URL without maxLength")
+	expectUnbounded(t, "bare URL", MaxBytes(bare, noRefs, false), ": URL without maxLength")
 	formatted := &reflection.RunType{Kind: reflection.KindClass, SubKind: reflection.SubKindUrl,
 		FormatAnnotation: &reflection.FormatAnnotation{Name: "nativeUrl", Params: map[string]any{"maxLength": 10.0}}}
-	expectBounded(t, "URL with maxLength", MaxBytes(formatted, noRefs), MaxBytes(stringFmt(map[string]any{"maxLength": 10.0}), noRefs).Bytes)
+	expectBounded(t, "URL with maxLength", MaxBytes(formatted, noRefs, false), MaxBytes(stringFmt(map[string]any{"maxLength": 10.0}), noRefs, false).Bytes)
 }

@@ -10,6 +10,7 @@ export const TSCONFIG_PLUGIN_KEYS = [
   'clientRoutes',
   'downgradeErrors',
   'emitMode',
+  'fixedTuples',
   'genDir',
   'hashLength',
   'inlineMode',

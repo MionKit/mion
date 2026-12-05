@@ -62,6 +62,8 @@ type RenderOpts struct {
 	PatternGenFailures map[string]formats.PatternGenFailure
 	// MaxUnknownKeys mirrors the resolver knob; 0 means constants.DefaultMaxUnknownKeys.
 	MaxUnknownKeys int
+	// FixedTuples mirrors the resolver knob: the fixed-length tuple wire, read through EmitContext.FixedTuples.
+	FixedTuples bool
 	// ProvenanceSites maps an entry (ProvenanceKey) to the sites whose TYPE reaches it, as throw messages and pure-fn deps name.
 	ProvenanceSites map[string][]diagnostics.Site
 	// RootedSites keeps the sites that NAME the id, the only ones a walk reports at; ReportReachedFindings covers the rest.
@@ -517,6 +519,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	walker.PatternSampleCount = opts.PatternSampleCount
 	walker.PatternGenFailures = opts.PatternGenFailures
 	walker.MaxUnknownKeys = opts.MaxUnknownKeys
+	walker.FixedTuples = opts.FixedTuples
 	provenanceKey := ProvenanceKey(runType.ID, settings.Tag)
 	if opts.ProvenanceSites != nil {
 		walker.rootProvenance = opts.ProvenanceSites[provenanceKey]

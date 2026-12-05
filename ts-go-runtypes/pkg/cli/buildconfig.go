@@ -28,6 +28,7 @@ type buildFlags struct {
 	pureFnReportWire     bool
 	pureFnReportFile     bool
 	jsonMaxBytes         bool
+	fixedTuples          bool
 	numberMode           string
 	patternSampleCount   int
 	patternSampleRetries int
@@ -49,6 +50,7 @@ type buildOptions struct {
 	pureFnReportWire       bool
 	pureFnReportFile       bool
 	jsonMaxBytes           bool
+	fixedTuples            bool
 	numberMode             string
 	patternSampleCount     int
 	patternSampleRetries   int
@@ -70,6 +72,7 @@ func mergeBuildOptions(flags buildFlags, plugin tsRuntypesPlugin, absCwd string)
 		pureFnReportWire:     flags.pureFnReportWire,
 		pureFnReportFile:     flags.pureFnReportFile,
 		jsonMaxBytes:         flags.jsonMaxBytes,
+		fixedTuples:          flags.fixedTuples,
 		numberMode:           flags.numberMode,
 		patternSampleCount:   flags.patternSampleCount,
 		patternSampleRetries: flags.patternSampleRetries,
@@ -109,6 +112,9 @@ func mergeBuildOptions(flags buildFlags, plugin tsRuntypesPlugin, absCwd string)
 	}
 	if !flags.set["json-max-bytes"] && plugin.JSONMaxBytes != nil {
 		out.jsonMaxBytes = *plugin.JSONMaxBytes
+	}
+	if !flags.set["fixed-tuples"] && plugin.FixedTuples != nil {
+		out.fixedTuples = *plugin.FixedTuples
 	}
 
 	if !flags.set["number-mode"] && plugin.Validate != nil && strings.TrimSpace(plugin.Validate.NumberMode) != "" {

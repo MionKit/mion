@@ -81,13 +81,13 @@ func runApiTypes(args []string) {
 		os.RemoveAll(genDir)
 		exitAfterProfiling(1)
 	}
-	if err := buildApiTypes(cfg.AbsCwd, cfg.TsconfigPath, declarationDir, compileResult, *outFlag, *nameFlag, *versionFlag, *entryFlag); err != nil {
+	if err := buildApiTypes(cfg.AbsCwd, cfg.TsconfigPath, declarationDir, compileResult, cfg.Opts.FixedTuples, *outFlag, *nameFlag, *versionFlag, *entryFlag); err != nil {
 		os.RemoveAll(genDir)
 		Fatal("api-types: %v", err)
 	}
 }
 
-func buildApiTypes(cwd, tsconfigPath, declarationDir string, compileResult *batchcompile.Result, outFlag, name, version, entryFlag string) error {
+func buildApiTypes(cwd, tsconfigPath, declarationDir string, compileResult *batchcompile.Result, fixedTuples bool, outFlag, name, version, entryFlag string) error {
 	_, serverRoot := marker.PackageOfFile(filepath.Join(cwd, "package.json"), nil)
 	if serverRoot == "" {
 		return fmt.Errorf("no package.json found from %s upward: the types package takes its name and versions from it", cwd)
@@ -128,7 +128,7 @@ func buildApiTypes(cwd, tsconfigPath, declarationDir string, compileResult *batc
 	manifest := serverManifest.Render()
 	files, warnings, err := apitypes.BuildPackage(apitypes.PackageInput{
 		ServerRoot: serverRoot, Name: name, Version: version, Trimmed: trimmed,
-		PureFnArtifact: compileResult.PureFnArtifact, Manifest: string(manifest), Compiler: constants.Version,
+		PureFnArtifact: compileResult.PureFnArtifact, Manifest: string(manifest), Compiler: constants.Version, FixedTuples: fixedTuples,
 	})
 	if err != nil {
 		return err

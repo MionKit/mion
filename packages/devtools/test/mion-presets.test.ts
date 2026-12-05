@@ -41,6 +41,12 @@ describe('toRunTypesOptions — the preset option mapping', () => {
     expect(toRunTypesOptions({runTypes: {logStyle: 'lines'}}).logStyle).toBe('lines');
   });
 
+  it('passes fixedTuples through, undefined when unset', () => {
+    expect(toRunTypesOptions({}).fixedTuples).toBeUndefined();
+    expect(toRunTypesOptions({runTypes: {fixedTuples: true}}).fixedTuples).toBe(true);
+    expect(toRunTypesOptions({runTypes: {fixedTuples: false}}).fixedTuples).toBe(false);
+  });
+
   it('maps derivedPayloadLimits onto the resolver jsonMaxBytes key, undefined passing through', () => {
     expect(toRunTypesOptions({}).jsonMaxBytes).toBeUndefined();
     expect(toRunTypesOptions({runTypes: {derivedPayloadLimits: false}}).jsonMaxBytes).toBe(false);

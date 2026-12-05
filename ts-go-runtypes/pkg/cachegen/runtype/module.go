@@ -19,46 +19,55 @@ import (
 // comma-join leaves a JS array HOLE that reads back as undefined under the runtime's index-only access at zero
 // bytes. Trailing holes are trimmed; the first two args (`id`, `kind`) are always present.
 // jsonMaxBytes is the compact-JSON maximum of a reflection ROOT (slot 21, see cachegen/jsonsize); every non-root
-// and every unbounded root passes 0, which renders a hole.
-func renderFactoryArgs(runType *reflection.RunType, jsonMaxBytes int, nodes map[string]*reflection.RunType) []string {
+// and every unbounded root passes 0, which renders a hole. fixedTuples adds the fixed-length tuple wire slots (22, 23).
+func renderFactoryArgs(runType *reflection.RunType, jsonMaxBytes int, nodes map[string]*reflection.RunType, fixedTuples bool) []string {
 	jsonMaxArg := ""
 	if jsonMaxBytes > 0 {
 		jsonMaxArg = strconv.Itoa(jsonMaxBytes)
 	}
 	args := []string{
-		quoteJS(runType.ID),             // 0: id
-		strconv.Itoa(int(runType.Kind)), // 1: kind
-		subKindArg(runType.SubKind),     // 2: subKind
-		stringArg(runType.TypeName),     // 3: typeName
-		stringArg(runType.Name),         // 4: name
-		literalArg(runType),             // 5: literal
-		boolArg(runType.Optional),       // 6: optional
-		boolArg(runType.Readonly),       // 7: readonly
-		boolArg(runType.IsAbstract),     // 8: isAbstract
-		boolArg(runType.IsStatic),       // 9: isStatic
-		intPtrArg(runType.Visibility),   // 10: visibility
-		boolArg(runType.IsSafeName),     // 11: isSafeName
-		intPtrArg(runType.Position),     // 12: position
-		boolArg(runType.IsCircular),     // 13: isCircular
-		flagsArg(runType.Flags),         // 14: flags
-		stringArg(runType.Description),  // 15: description
-		jsonArg(runType.DefaultVal),     // 16: defaultVal
-		enumArg(runType.EnumVal),        // 17: enumVal
-		valuesArg(runType.Values),       // 18: values
-		boolArg(runType.NotSupported),   // 19: notSupported
-		boolArg(runType.NonEnumerable),  // 20: nonEnumerable
-		jsonMaxArg,                      // 21: jsonMaxBytes (reflection roots only)
-		absentArg(runType, nodes),       // 22: absent (optional tuple members only)
+		quoteJS(runType.ID),                    // 0: id
+		strconv.Itoa(int(runType.Kind)),        // 1: kind
+		subKindArg(runType.SubKind),            // 2: subKind
+		stringArg(runType.TypeName),            // 3: typeName
+		stringArg(runType.Name),                // 4: name
+		literalArg(runType),                    // 5: literal
+		boolArg(runType.Optional),              // 6: optional
+		boolArg(runType.Readonly),              // 7: readonly
+		boolArg(runType.IsAbstract),            // 8: isAbstract
+		boolArg(runType.IsStatic),              // 9: isStatic
+		intPtrArg(runType.Visibility),          // 10: visibility
+		boolArg(runType.IsSafeName),            // 11: isSafeName
+		intPtrArg(runType.Position),            // 12: position
+		boolArg(runType.IsCircular),            // 13: isCircular
+		flagsArg(runType.Flags),                // 14: flags
+		stringArg(runType.Description),         // 15: description
+		jsonArg(runType.DefaultVal),            // 16: defaultVal
+		enumArg(runType.EnumVal),               // 17: enumVal
+		valuesArg(runType.Values),              // 18: values
+		boolArg(runType.NotSupported),          // 19: notSupported
+		boolArg(runType.NonEnumerable),         // 20: nonEnumerable
+		jsonMaxArg,                             // 21: jsonMaxBytes (reflection roots only)
+		absentArg(runType, nodes, fixedTuples), // 22: absent (fixedTuples, optional tuple members only)
+		fixedWireArg(runType, fixedTuples),     // 23: fixedWire (fixedTuples, tuples only)
 	}
 	return trimTrailingUndefined(args)
 }
 
 // absentArg uses the JSON encoders' own helper, so a client writing params without an encoder agrees with them.
-func absentArg(runType *reflection.RunType, nodes map[string]*reflection.RunType) string {
-	if runType.Kind != reflection.KindTupleMember || !runType.Optional || runType.Child == nil {
+func absentArg(runType *reflection.RunType, nodes map[string]*reflection.RunType, fixedTuples bool) string {
+	if !fixedTuples || runType.Kind != reflection.KindTupleMember || !runType.Optional || runType.Child == nil {
 		return ""
 	}
-	return typefunctions.AbsentMarker(runType.Child, func(ref *reflection.RunType) *reflection.RunType { return nodes[ref.ID] })
+	return typefunctions.AbsentMarker(runType.Child, func(ref *reflection.RunType) *reflection.RunType { return nodes[ref.ID] }, true)
+}
+
+// fixedWireArg marks a tuple written at full length, which a client must lay its params out for.
+func fixedWireArg(runType *reflection.RunType, fixedTuples bool) string {
+	if !fixedTuples || runType.Kind != reflection.KindTuple {
+		return ""
+	}
+	return "1"
 }
 
 // subKindArg renders a SubKind value or a hole ("") when zero, zero being the "not applicable" sentinel.

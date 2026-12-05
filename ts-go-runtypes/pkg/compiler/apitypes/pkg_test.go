@@ -35,10 +35,11 @@ func TestBuildPackage_ManifestMarkerAndPeers(t *testing.T) {
   "peerDependencies": {"@mionjs/core": "^0.12.0"}}`)
 	writeFile(t, filepath.Join(root, "node_modules/@mionjs/router/package.json"), `{"name": "@mionjs/router", "version": "0.12.5"}`)
 	files, _, err := BuildPackage(PackageInput{
-		ServerRoot: root,
-		Trimmed:    &Output{Files: map[string]string{"index.d.ts": "export {};\n"}, Entry: "index.d.ts", BuildVersion: "v1", Externals: []string{"@mionjs/router", "ext-pkg", "@types/node"}},
-		Manifest:   "{}\n",
-		Compiler:   "9.9.9",
+		ServerRoot:  root,
+		Trimmed:     &Output{Files: map[string]string{"index.d.ts": "export {};\n"}, Entry: "index.d.ts", BuildVersion: "v1", Externals: []string{"@mionjs/router", "ext-pkg", "@types/node"}},
+		Manifest:    "{}\n",
+		Compiler:    "9.9.9",
+		FixedTuples: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +71,7 @@ func TestBuildPackage_ManifestMarkerAndPeers(t *testing.T) {
 		}
 	}
 	var marker apitypesmeta.Marker
-	if err := json.Unmarshal([]byte(files["mion-api.json"]), &marker); err != nil || marker.Package != "@acme/api" || marker.Compiler != "9.9.9" || marker.BuildVersion != "v1" {
+	if err := json.Unmarshal([]byte(files["mion-api.json"]), &marker); err != nil || marker.Package != "@acme/api" || marker.Compiler != "9.9.9" || marker.BuildVersion != "v1" || !marker.FixedTuples {
 		t.Errorf("marker %s (%v)", files["mion-api.json"], err)
 	}
 	if files[".mion/api/manifest.json"] != "{}\n" {

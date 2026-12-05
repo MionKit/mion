@@ -60,6 +60,7 @@ Shared options (same meaning under every command):
     --pattern-sample-retries N  per-sample draw multiplier for pattern generation (default 10)
     --pure-fn-report-wire / --pure-fn-report-file
     --json-max-bytes=false      emit no compact-JSON maximum on reflection roots (per-route size limits off; default on)
+    --fixed-tuples              send every tuple full length, the wire scriptc's typed parse reads (default off)
     --pprof-cpu PATH / --pprof-heap PATH
     -h, --help          show help
     --version           print version (binary + pinned tsgo revision) and exit
@@ -133,6 +134,7 @@ type SharedFlags struct {
 	pureFnReportWire     bool
 	pureFnReportFile     bool
 	jsonMaxBytes         bool
+	fixedTuples          bool
 	numberMode           string
 	patternSampleCount   int
 	patternSampleRetries int
@@ -172,6 +174,8 @@ func RegisterSharedFlags(command string, fs *flag.FlagSet) *SharedFlags {
 		"also write the whole-program reports as JSON to <genDir>/types/pure-fns-report.json and <genDir>/types/batches-report.json")
 	fs.BoolVar(&s.jsonMaxBytes, "json-max-bytes", true,
 		"emit on every fully bounded reflection root the largest compact-JSON size a valid value can have (per-route size limits); --json-max-bytes=false emits none")
+	fs.BoolVar(&s.fixedTuples, "fixed-tuples", false,
+		"send every tuple full length: a missing optional item as an absent marker, a rest as one array in the last slot (the wire scriptc's typed parse reads)")
 	fs.StringVar(&s.numberMode, "number-mode", "",
 		"project-wide default for the validate numberMode option: isFinite (default) | typeof | notNaN")
 	fs.IntVar(&s.patternSampleCount, "pattern-sample-count", constants.DefaultPatternSampleCount,
@@ -303,6 +307,7 @@ func ResolveSharedConfig(fs *flag.FlagSet, s *SharedFlags, genDirFlag string, re
 		pureFnReportWire:     s.pureFnReportWire,
 		pureFnReportFile:     s.pureFnReportFile,
 		jsonMaxBytes:         s.jsonMaxBytes,
+		fixedTuples:          s.fixedTuples,
 		numberMode:           s.numberMode,
 		patternSampleCount:   s.patternSampleCount,
 		patternSampleRetries: s.patternSampleRetries,
@@ -387,6 +392,7 @@ func ResolveSharedConfig(fs *flag.FlagSet, s *SharedFlags, genDirFlag string, re
 		PureFnReportWire:     merged.pureFnReportWire,
 		PureFnReportFile:     merged.pureFnReportFile,
 		JSONMaxBytes:         merged.jsonMaxBytes,
+		FixedTuples:          merged.fixedTuples,
 		ValidateDefaults:     resolver.ValidateDefaults{NumberMode: merged.numberMode},
 		PatternSampleCount:   merged.patternSampleCount,
 		PatternSampleRetries: merged.patternSampleRetries,

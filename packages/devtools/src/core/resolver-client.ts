@@ -65,6 +65,8 @@ export interface ResolverClientOptions {
   maxUnknownKeys?: number;
   // false forwards --json-max-bytes=false: no root row carries its compact-JSON maximum.
   jsonMaxBytes?: boolean;
+  // Forwarded as --fixed-tuples / --fixed-tuples=false, so an explicit false wins over a tsconfig `fixedTuples: true`.
+  fixedTuples?: boolean;
   // Extra packages allowed to declare the marker types, forwarded as --marker-packages at spawn. Session config, not
   // a per-request field: the resolver folds it in once when the Program is built, so it must ride the replayed argv.
   markerPackages?: string[];
@@ -496,6 +498,7 @@ export function buildResolverArgs(cwd: string, tsconfigPath: string, opts: Resol
   if (opts.patternSampleRetries !== undefined) args.push('--pattern-sample-retries', String(opts.patternSampleRetries));
   if (opts.maxUnknownKeys !== undefined) args.push('--max-unknown-keys', String(opts.maxUnknownKeys));
   if (opts.jsonMaxBytes === false) args.push('--json-max-bytes=false');
+  if (opts.fixedTuples !== undefined) args.push(opts.fixedTuples ? '--fixed-tuples' : '--fixed-tuples=false');
   if (opts.markerPackages?.length) args.push('--marker-packages', opts.markerPackages.join(','));
   if (opts.markerPackageCheck === false) args.push('--no-marker-package-check');
   // Always passed: the format-pattern checks need a real JS engine and THIS process is one, so its execPath is

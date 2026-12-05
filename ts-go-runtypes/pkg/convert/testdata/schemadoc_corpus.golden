@@ -41,9 +41,9 @@
 === Pair
 {type: 'array', prefixItems: [{type: 'string'}, {type: 'number'}], minItems: 2, items: false}
 === OptPair
-{type: 'array', prefixItems: [{type: 'string'}, {anyOf: [{type: 'number'}, {const: null}]}], minItems: 2, items: false, tsTuple: {optional: [1]}}
+{type: 'array', prefixItems: [{type: 'string'}, {type: 'number'}], minItems: 1, items: false}
 === WithRest
-{type: 'array', prefixItems: [{type: 'string'}, {type: 'array', items: {type: 'number'}}], minItems: 2, items: false, tsTuple: {rest: 1}}
+{type: 'array', prefixItems: [{type: 'string'}], minItems: 1, items: {type: 'number'}}
 === Template
 {type: 'string', pattern: '^v[\\s\\S]*$', tsTemplate: {texts: ['v', ''], placeholders: [{type: 'number'}]}}
 === Person
