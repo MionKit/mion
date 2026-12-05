@@ -159,3 +159,17 @@ this change touched, review its report against the code, and commit it as its ow
 - `pnpm test`, `pnpm run lint` green.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Plan: defaults mean "nothing" (approved 2026-12-05)
+
+- Errors: `ErrData = undefined` on `RpcError`, `FatalError` and the five param / public types. Export
+  `AnyRpcError = RpcError<string, unknown>` from `errors.ts`; every catch-all in core, router, client and the
+  platforms uses it. The fetch-metadata handler type declares its not-found data.
+- Shared data: `CallContext` defaults to an exported `NoSharedData = object`, `AnyCallContext = CallContext<any>`
+  for router internals. The router helpers' no-factory path (`SharedOf`) also gives `NoSharedData` instead of
+  `never`, so both paths agree. `RouterOptions`' `SharedData` follows.
+- Client: `MionSubRequest<S = unknown, E extends AnyRpcError = AnyRpcError>`. Arguable ones: `inputFrom`'s
+  `MappedInput = unknown` (the mapper's return always infers it), `RouteSubRequest`'s `RA = RemoteApi` (the
+  constraint already is the catch-all); kept as `any` only where a real call site breaks.
+- Tests: type tests for both defaults and both catch-alls; existing runtime tests typed where needed.
+- Docs: server and client error-handling pages, call-context page and its example.
