@@ -5,7 +5,7 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-import {RpcError} from '@mionjs/core';
+import {RpcError, type AnyRpcError} from '@mionjs/core';
 import type {RunTypeError} from '@mionjs/core';
 import type {CallSetup, RequestErrors, RouteSubRequest, SubRequest} from './types.ts';
 import type {InjectedApiMetadata} from './types.ts';
@@ -14,7 +14,7 @@ import type {InputFromRef} from '@mionjs/core';
 import type {MionClient} from './client.ts';
 import {isInputFromRef} from './batch.ts';
 
-export class MionSubRequest<S = any, E extends RpcError<string, any> = any> implements RouteSubRequest<any> {
+export class MionSubRequest<S = unknown, E extends AnyRpcError = AnyRpcError> implements RouteSubRequest<any> {
   pointer: string[];
   id: string;
   isResolved: boolean = false;
@@ -59,7 +59,7 @@ export class MionSubRequest<S = any, E extends RpcError<string, any> = any> impl
 }
 
 /** Finds the most relevant error from the errors map for a given sub-request */
-export function findSubRequestError(subRequest: SubRequest<any>, errors: RequestErrors): RpcError<string> {
+export function findSubRequestError(subRequest: SubRequest<any>, errors: RequestErrors): AnyRpcError {
   const specificError = errors.get(subRequest.id);
   if (specificError) return specificError;
 

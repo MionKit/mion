@@ -10,7 +10,7 @@ import {createMionRouter, resetRouter, addStartMiddlewares, addEndMiddlewares} f
 import {awsLambdaHandler, resetAwsLambdaOpts, setAwsLambdaOpts} from '../src/awsLambda.ts';
 import type {CallContext, Route} from '@mionjs/router';
 import type {APIGatewayProxyEvent, APIGatewayProxyEventHeaders} from 'aws-lambda';
-import {MION_ROUTES, StatusCodes, type PublicRpcError} from '@mionjs/core';
+import {MION_ROUTES, StatusCodes, type PublicRpcError, type ValidationErrorData} from '@mionjs/core';
 
 describe('serverless router', () => {
   type SimpleUser = {
@@ -110,7 +110,7 @@ describe('serverless router', () => {
       const parsedResponse = JSON.parse(awsResponse.body);
       const headers = awsResponse.headers || {};
 
-      const expectedError: PublicRpcError<'validation-error'> = {
+      const expectedError: PublicRpcError<'validation-error', ValidationErrorData> = {
         'mion@isΣrrθr': true,
         publicMessage: `Invalid params in 'getDate', validation failed.`,
         type: 'validation-error',

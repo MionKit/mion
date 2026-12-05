@@ -20,8 +20,8 @@ import type {
 import type {TestServerApi, csrf} from '@mionjs/test-server';
 import type {InjectApiMetadata, InjectBuildVersion} from '@mionjs/run-types';
 import type {RouteSyncError, SyncRoutesHandler} from '@mionjs/core/middlewares';
-import {HeadersSubset} from '@mionjs/core';
-import type {RpcError, ValidationError} from '@mionjs/core';
+import {HeadersSubset, type AnyRpcError} from '@mionjs/core';
+import type {RpcError, ValidationError, ValidationErrorData} from '@mionjs/core';
 
 // The route id rides the subrequest TYPE (the key path joined with `/`) next to the API, so it
 // survives destructuring and aliasing, and a build reads which route of which API a dispatch point
@@ -158,7 +158,7 @@ describe('the response slot is typed from the middlewares of the API', () => {
       | ValidationError
       | undefined
     >();
-    expectTypeOf(response['@thrownErrors']).toEqualTypeOf<RpcError<string>[] | undefined>();
+    expectTypeOf(response['@thrownErrors']).toEqualTypeOf<AnyRpcError[] | undefined>();
     // routes are slot 0, so the type names middlewares only
     // @ts-expect-error a route is not part of the response type
     void response.sayHello;
@@ -185,6 +185,24 @@ describe('every batch entry is typed as the single call() result of its own rout
     expectTypeOf(greeting).toEqualTypeOf<string | undefined>();
     expectTypeOf(total).toEqualTypeOf<number | undefined>();
     expectTypeOf(failError?.type).toEqualTypeOf<'unknown-error' | 'validation-error' | undefined>();
+  };
+  it('compiles', () => expect(typeOnly).toBeTypeOf('function'));
+});
+
+describe('errorData is typed from what the route declares', () => {
+  // never run: the type check is the point
+  const typeOnly = async () => {
+    const [, error, response] = await routes.alwaysFails({name: 'a', surname: 'b'}).call();
+    // `alwaysFails` declares RpcError<'unknown-error'>: no data type, so no data
+    if (error?.type === 'unknown-error') {
+      expectTypeOf(error.errorData).toEqualTypeOf<undefined>();
+      // @ts-expect-error an error declared without data has nothing to read
+      void error.errorData.anything;
+    }
+    if (error?.type === 'validation-error')
+      expectTypeOf(error.errorData).toEqualTypeOf<Readonly<ValidationErrorData> | undefined>();
+    // a thrown error can carry anything, so its data is unknown, never any
+    expectTypeOf(response['@thrownErrors']?.[0].errorData).toEqualTypeOf<unknown>();
   };
   it('compiles', () => expect(typeOnly).toBeTypeOf('function'));
 });

@@ -10,7 +10,7 @@
 
 import 'fake-indexeddb/auto';
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
-import {HeadersSubset, RpcError} from '@mionjs/core';
+import {HeadersSubset, RpcError, type AnyRpcError} from '@mionjs/core';
 import type {TestServerApi} from '@mionjs/test-server';
 import {initClient as initPlainClient} from '../../src/client.ts';
 import {initClient} from '../lib/fetchingClient.ts';
@@ -197,7 +197,7 @@ describe('the rows a call carries', () => {
     const body: Record<string, unknown> = {[METADATA]: [1, refusal]};
     const putBack = startCall().call.readRows(body);
     expect(putBack?.[METADATA]).toBeInstanceOf(RpcError);
-    expect((putBack?.[METADATA] as RpcError<string>).type).toBe('rpc-metadata-not-found');
+    expect((putBack?.[METADATA] as AnyRpcError).type).toBe('rpc-metadata-not-found');
   });
 
   // a fixedTuples server reads every tuple at full length, the ids' row included

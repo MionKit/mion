@@ -5,7 +5,7 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-import {addRoutesToCache, isUnsafePropertyName, hasJitFnsForMethod, RpcError} from '@mionjs/core';
+import {addRoutesToCache, isUnsafePropertyName, hasJitFnsForMethod, RpcError, type AnyRpcError} from '@mionjs/core';
 import {ClientOptions} from '../types.ts';
 import type {
   CompiledFnData,
@@ -54,7 +54,7 @@ let writeQueue: {data: SerializableMethodsData; options: ClientOptions}[] = [];
 let flushHandle: ReturnType<typeof setTimeout> | number | undefined;
 let flushChain: Promise<void> = Promise.resolve();
 let persistenceAsked = false;
-let pendingCacheError: RpcError<string> | undefined;
+let pendingCacheError: AnyRpcError | undefined;
 
 function getState(options: ClientOptions): CacheState {
   const baseURL = options.baseURL;
@@ -263,7 +263,7 @@ function reportCacheError(error: unknown): void {
 }
 
 /** Takes the last unrecoverable cache error, if any, so a call can report it once. */
-export function takeMetadataCacheError(): RpcError<string> | undefined {
+export function takeMetadataCacheError(): AnyRpcError | undefined {
   const error = pendingCacheError;
   pendingCacheError = undefined;
   return error;

@@ -8,13 +8,14 @@
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn} from '@mionjs/run-types';
 import {HeadersSubset, trustedHeadersSubset} from '../src/headers.ts';
-import {isFatalError, type RpcError} from '../src/errors.ts';
+import {isFatalError} from '../src/errors.ts';
+import type {AnyRpcError} from '../src/types/general.types.ts';
 
-function thrownBy(build: () => unknown): RpcError<string> | undefined {
+function thrownBy(build: () => unknown): AnyRpcError | undefined {
   try {
     build();
   } catch (err) {
-    return err as RpcError<string>;
+    return err as AnyRpcError;
   }
   return undefined;
 }

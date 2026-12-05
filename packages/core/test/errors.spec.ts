@@ -5,7 +5,7 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-import {describe, it, expect} from 'vitest';
+import {describe, it, expect, expectTypeOf} from 'vitest';
 import {
   RpcError,
   TypedError,
@@ -16,7 +16,9 @@ import {
   isAnyError,
   isNativeError,
   markFatal,
+  type ValidationError,
 } from '../src/errors.ts';
+import type {AnyRpcError} from '../src/types/general.types.ts';
 import {runInNewContext} from 'node:vm';
 import {DEFAULT_CORE_OPTIONS} from '../src/constants.ts';
 
@@ -279,5 +281,51 @@ describe('FatalError should', () => {
     const asFatal = new FatalError(JSON.parse(JSON.stringify(error)));
     expect(isFatalError(asFatal)).toBe(true);
     expect(asFatal).toEqual(error);
+  });
+});
+
+// errorData is typed only when an error carries data: the default is `undefined`, and `AnyRpcError` takes every error.
+// The `expectTypeOf` and `@ts-expect-error` lines are checked by the `typecheck:test` pass.
+describe('errorData types', () => {
+  it('infer undefined when an error carries no data', () => {
+    const error = new RpcError({type: 'not-found', publicMessage: 'no'});
+    expectTypeOf(error).toEqualTypeOf<RpcError<'not-found'>>();
+    expectTypeOf(error.errorData).toEqualTypeOf<undefined>();
+    expect(error.errorData).toBeUndefined();
+  });
+
+  it('infer the data type when an error carries data', () => {
+    const error = new FatalError({type: 'bad', publicMessage: 'no', errorData: {userId: 'a'}});
+    expectTypeOf(error).toEqualTypeOf<FatalError<'bad', {userId: string}>>();
+    expectTypeOf(error.errorData).toEqualTypeOf<Readonly<{userId: string}> | undefined>();
+    expect(error.errorData).toEqual({userId: 'a'});
+  });
+
+  it('let AnyRpcError take an error with or without data', () => {
+    const errors: AnyRpcError[] = [
+      new RpcError({type: 'plain', publicMessage: 'no'}),
+      new RpcError({type: 'typed', publicMessage: 'no', errorData: {count: 1}}),
+      new FatalError({type: 'fatal', publicMessage: 'no', errorData: ['x']}),
+    ];
+    // unknown, not `Readonly<unknown>` (`{}`): the encoders would write that as an empty object
+    expectTypeOf(errors[0].errorData).toEqualTypeOf<unknown>();
+    expect(errors.map((error) => error.errorData)).toEqual([undefined, {count: 1}, ['x']]);
+  });
+
+  it('refuse data under a return type that declares none', () => {
+    const noData = (): RpcError<'bad'> =>
+      // @ts-expect-error `RpcError<'bad'>` carries no errorData, so data needs `RpcError<'bad', {count: number}>`
+      new RpcError({type: 'bad', publicMessage: 'no', errorData: {count: 1}});
+    const withData = (): RpcError<'bad', {count: number}> =>
+      new RpcError({type: 'bad', publicMessage: 'no', errorData: {count: 1}});
+    expect(noData().errorData).toEqual(withData().errorData);
+  });
+
+  it('refuse a read of data an error type does not declare', () => {
+    const read = (error: RpcError<'x'>) =>
+      // @ts-expect-error an error declared without data has nothing to read
+      error.errorData.foo;
+    expectTypeOf<ValidationError>().toMatchTypeOf<AnyRpcError>();
+    expect(read).toBeTypeOf('function');
   });
 });

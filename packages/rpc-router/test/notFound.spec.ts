@@ -28,7 +28,7 @@ import {headersFromRecord} from '../src/lib/headers.ts';
 import {requestPayloadTooLarge} from '../src/lib/bodyReader.ts';
 import {registerBatches} from '../src/batches.ts';
 import type {CallContext} from '../src/types/context.ts';
-import {MION_BATCH_PATH, MION_ROUTES, StatusCodes, RpcError, getRoutePath} from '@mionjs/core';
+import {MION_BATCH_PATH, MION_ROUTES, StatusCodes, getRoutePath, type AnyRpcError} from '@mionjs/core';
 
 const mion = createMionRouter();
 
@@ -54,7 +54,7 @@ function dispatchRefused(path: string) {
 }
 
 const thrown = (response: Awaited<ReturnType<typeof dispatch>>) =>
-  response.body[MION_ROUTES.thrownErrors] as Record<string, RpcError<string>>;
+  response.body[MION_ROUTES.thrownErrors] as Record<string, AnyRpcError>;
 
 describe('a request that arrived failed runs only the alwaysRun middlewares', () => {
   const hello = mion.route((): string => 'hello');

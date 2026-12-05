@@ -7,6 +7,7 @@
 
 import type {RTValidationError, DataOnly as RtDataOnly} from '@mionjs/run-types';
 import {SerializablePureFunction} from './pureFunctions.types.ts';
+import type {RpcError} from '../errors.ts';
 
 // ########################################## Parser strategies ##########################################
 // One strategy per direction, naming the families PARSE_MODES compiles. A BUILD-TIME literal.
@@ -61,7 +62,7 @@ export interface TypedErrorParams<ErrType extends StrNumber> {
 }
 
 /** Any error triggered by middlewares or routes must follow this interface, returned errors in the body also follows this interface */
-export interface RpcErrorParams<ErrType extends StrNumber, ErrData = any> {
+export interface RpcErrorParams<ErrType extends StrNumber, ErrData = undefined> {
   /** Error type, can be used as discriminator in union types switch, etc*/
   type: ErrType;
   id?: number | string;
@@ -77,16 +78,16 @@ export interface RpcErrorParams<ErrType extends StrNumber, ErrData = any> {
   statusCode?: number;
 }
 
-export interface RpcErrorWithPublic<ErrType extends StrNumber, ErrData = any> extends RpcErrorParams<ErrType, ErrData> {
+export interface RpcErrorWithPublic<ErrType extends StrNumber, ErrData = undefined> extends RpcErrorParams<ErrType, ErrData> {
   publicMessage: string;
 }
 
-export interface RpcErrorWithPrivate<ErrType extends StrNumber, ErrData = any> extends RpcErrorParams<ErrType, ErrData> {
+export interface RpcErrorWithPrivate<ErrType extends StrNumber, ErrData = undefined> extends RpcErrorParams<ErrType, ErrData> {
   message: string;
 }
 
 /** Error data returned to the clients  */
-export interface PublicRpcError<ErrType extends StrNumber, ErrData = any> extends Omit<
+export interface PublicRpcError<ErrType extends StrNumber, ErrData = undefined> extends Omit<
   RpcErrorParams<ErrType, ErrData>,
   'message' | 'originalError'
 > {
@@ -97,9 +98,12 @@ export interface PublicRpcError<ErrType extends StrNumber, ErrData = any> extend
   publicMessage: string;
 }
 
-export type AnyErrorParams<ErrType extends StrNumber, ErrData = any> =
+export type AnyErrorParams<ErrType extends StrNumber, ErrData = undefined> =
   | RpcErrorWithPublic<ErrType, ErrData>
   | RpcErrorWithPrivate<ErrType, ErrData>;
+
+/** Any mion error, whatever its type and errorData. Use it where a slot takes every error, like a thrown one. */
+export type AnyRpcError = RpcError<string, unknown>;
 
 /** mion's public error-data shape, carried by `ValidationErrorData.typeErrors` and the client error unions.
  *  Aliases @mionjs/run-types's `RTValidationError`, the type the validators produce; mion only forwards them. */

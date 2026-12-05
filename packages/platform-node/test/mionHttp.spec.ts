@@ -8,7 +8,7 @@ import {describe, it, expect, beforeAll, afterAll} from 'vitest';
 import {createMionRouter, resetRouter} from '@mionjs/router';
 import {setNodeHttpOpts, resetNodeHttpOpts, startNodeServer} from '../src/mionHttp.ts';
 import type {CallContext, Route} from '@mionjs/router';
-import {HeadersSubset, MION_ROUTES, StatusCodes, type PublicRpcError} from '@mionjs/core';
+import {HeadersSubset, MION_ROUTES, StatusCodes, type PublicRpcError, type ValidationErrorData} from '@mionjs/core';
 import type {Server} from 'http';
 import {createConnection} from 'net';
 
@@ -120,7 +120,7 @@ describe('node http router', () => {
 
     it('fails the call instead of sending a returned header holding a line break', async () => {
       const response = await fetch(`http://127.0.0.1:${port}/api/badHeader`, {method: 'POST', body: '{}'});
-      const reply = (await response.json()) as Record<string, Record<string, PublicRpcError<string>>>;
+      const reply = (await response.json()) as Record<string, Record<string, PublicRpcError<string, unknown>>>;
       expect(response.status).toEqual(StatusCodes.UNEXPECTED_ERROR);
       expect(response.headers.get('x-tag')).toBeNull();
       expect(reply[MION_ROUTES.thrownErrors].badHeader.type).toEqual('unknown-error');
@@ -135,7 +135,7 @@ describe('node http router', () => {
       const reply = await response.json();
       const headers = Object.fromEntries(response.headers.entries());
 
-      const expectedError: PublicRpcError<'validation-error'> = {
+      const expectedError: PublicRpcError<'validation-error', ValidationErrorData> = {
         'mion@isΣrrθr': true,
         publicMessage: `Invalid params in 'getDate', validation failed.`,
         type: 'validation-error',

@@ -10,7 +10,16 @@ import {type RouterOptions} from './types/general.ts';
 import {HeadersMethod, RemoteMethod, RawMethod} from './types/remoteMethods.ts';
 import type {MethodsExecutionChain} from './types/remoteMethods.ts';
 import {getRouterOptions} from './router.ts';
-import {Mutable, AnyObject, StatusCodes, HeadersSubset, SerializerCode, MION_ROUTES, trustedHeadersSubset} from '@mionjs/core';
+import {
+  Mutable,
+  AnyObject,
+  StatusCodes,
+  HeadersSubset,
+  SerializerCode,
+  MION_ROUTES,
+  trustedHeadersSubset,
+  type AnyRpcError,
+} from '@mionjs/core';
 import {RpcError, FatalError, HandlerType, ValidationError, isNativeError} from '@mionjs/core';
 import {UNSAFE_PROPERTY_NAME_MESSAGE} from '@mionjs/run-types';
 import {markResponseFailed, recordUndeclaredError} from './lib/dispatchError.ts';
@@ -77,7 +86,7 @@ export function dispatchPlatformError<Req, Resp>(
   path: string,
   urlQuery: string | undefined,
   method: HttpMethod,
-  platformError: RpcError<string>,
+  platformError: AnyRpcError,
   reqHeaders: MionHeaders,
   respHeaders: MionHeaders,
   rawRequest: Req,

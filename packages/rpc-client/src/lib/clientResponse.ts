@@ -5,14 +5,13 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-import {MION_ROUTES, ROUTER_ITEM_SEPARATOR_CHAR} from '@mionjs/core';
-import type {RpcError} from '@mionjs/core';
+import {MION_ROUTES, ROUTER_ITEM_SEPARATOR_CHAR, type AnyRpcError} from '@mionjs/core';
 import type {RemoteApi} from '@mionjs/router';
 import type {ClientResponse} from '../types.ts';
 
 type ResponseNode = Record<string, unknown>;
 
-export function addThrownError(response: ClientResponse<RemoteApi>, error: RpcError<string>): void {
+export function addThrownError(response: ClientResponse<RemoteApi>, error: AnyRpcError): void {
   const thrownErrors = response[MION_ROUTES.thrownErrors];
   if (Array.isArray(thrownErrors)) thrownErrors.push(error);
   else response[MION_ROUTES.thrownErrors] = [error];
