@@ -230,11 +230,9 @@ func emitIndexSignatureRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 	return RTCode{Code: body, Type: CodeS}
 }
 
-// emitTupleRestoreFromJson unfolds the rest slot after the members restore; any other shape is left for validation.
+// emitTupleRestoreFromJson refuses an array of another length, or whose rest slot is not an array, then restores the
+// members and unfolds the rest slot. A non-array is left for validation.
 func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	if len(rt.Children) == 0 {
-		return RTCode{Code: "", Type: CodeS}
-	}
 	var parts []string
 	for _, child := range rt.Children {
 		childRT := ctx.CompileChild(child, CodeS)
@@ -246,18 +244,23 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 		}
 	}
 	members := tupleMembers(rt, ctx)
-	restIndex := tupleRestIndex(members)
-	if restIndex < 0 {
-		if len(parts) == 0 {
-			return RTCode{Code: "", Type: CodeS}
-		}
-		return RTCode{Code: "if (Array.isArray(" + v + ")) {" + strings.Join(parts, ";") + "}", Type: CodeS}
+	// fixed length only matches scriptc's typed parse, which refuses optional and rest items; drop once it takes them
+	refused := v + ".length !== " + strconv.Itoa(len(members))
+	if restIndex := tupleRestIndex(members); restIndex >= 0 {
+		refused += " || !Array.isArray(" + v + "[" + strconv.Itoa(restIndex) + "])"
+		parts = append(parts, unfoldTupleRest(v, ctx))
 	}
-	restSlot := v + "[" + strconv.Itoa(restIndex) + "]"
-	// a body of any other shape is left for validation: unfolding it would throw a raw TypeError
-	guard := "Array.isArray(" + v + ") && " + v + ".length === " + strconv.Itoa(len(members)) + " && Array.isArray(" + restSlot + ")"
-	parts = append(parts, unfoldTupleRest(v, ctx))
-	return RTCode{Code: "if (" + guard + ") {" + strings.Join(parts, ";") + "}", Type: CodeS}
+	check := "if (" + refused + ") throw new Error(" + tupleWireErrorVar(ctx) + ");"
+	return RTCode{Code: "if (Array.isArray(" + v + ")) {" + check + strings.Join(parts, ";") + "}", Type: CodeS}
+}
+
+// tupleWireErrorVar registers the tuple decode message once per emit pass.
+func tupleWireErrorVar(ctx *EmitContext) string {
+	name := "tupWireErr"
+	if !ctx.HasContextItem(name) {
+		ctx.SetContextItem(name, "const "+name+" = '[mion] Can not json decode tuple: not its fixed-length wire form'")
+	}
+	return name
 }
 
 // unfoldTupleRest puts the last slot's rest items back in its place. A loop, not `push(...items)`: spreading a long

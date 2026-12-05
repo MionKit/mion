@@ -94,9 +94,9 @@ func TestTupleWire_RestIsOneSlot(t *testing.T) {
 		"pj":  "v[1] = v.splice(1)",
 		"pjs": "return [v[0],v.slice(1)]",
 		"cj":  "return [v[0],v.slice(1)]",
-		"rj":  "if (Array.isArray(v) && v.length === 2 && Array.isArray(v[1])) {const t",
-		"rjs": "if (Array.isArray(v) && v.length === 2 && Array.isArray(v[1])) {const t",
-		"cjr": "if (Array.isArray(v) && v.length === 2 && Array.isArray(v[1])) {const t",
+		"rj":  "if (Array.isArray(v)) {if (v.length !== 2 || !Array.isArray(v[1])) throw new Error(tupWireErr);const t",
+		"rjs": "if (Array.isArray(v)) {if (v.length !== 2 || !Array.isArray(v[1])) throw new Error(tupWireErr);const t",
+		"cjr": "if (Array.isArray(v)) {if (v.length !== 2 || !Array.isArray(v[1])) throw new Error(tupWireErr);const t",
 	}
 	for _, family := range tupleWireFamilies {
 		body, noop := compileTupleWire(t, family, "rest")
@@ -112,10 +112,17 @@ func TestTupleWire_RestIsOneSlot(t *testing.T) {
 	}
 }
 
-func TestTupleWire_FixedTupleStaysNoop(t *testing.T) {
+func TestTupleWire_FixedTupleDecoderChecksLength(t *testing.T) {
 	for _, family := range tupleWireFamilies {
-		if body, noop := compileTupleWire(t, family, "fixed"); !noop {
-			t.Errorf("%s: `[number, string]` should be noop, got %s", family.name, body)
+		body, noop := compileTupleWire(t, family, "fixed")
+		if family.encode {
+			if !noop {
+				t.Errorf("%s: `[number, string]` should encode as is, got %s", family.name, body)
+			}
+			continue
+		}
+		if noop || !strings.Contains(body, "if (v.length !== 2) throw new Error(tupWireErr)") {
+			t.Errorf("%s: `[number, string]` should refuse another length, got %s", family.name, body)
 		}
 	}
 }

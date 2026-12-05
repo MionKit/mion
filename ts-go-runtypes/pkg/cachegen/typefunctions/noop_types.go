@@ -62,44 +62,44 @@ func isNoopForPrepareJson(rt *reflection.RunType, ctx *EmitContext) bool {
 }
 
 /** isNoopForRestoreJson reports whether the rj (decode) entry for rt is the identity. **/
-// Two halves: the SHAPE half (does any value need rebuilding) and the KEY-GUARD half (does the decoder ship
-// the prototype-name refusal loop). A decoder over `Record<string, string>` rebuilds nothing but still
-// refuses `__proto__` as a wire key, and an entry claiming noop while carrying that guard would be elided by
-// the composite and the guard lost. The shape half alone keeps deciding the flat-union envelope, so the wire
+// Two halves: the SHAPE half (does any value need rebuilding) and the REFUSAL half (does the decoder ship the
+// prototype-name refusal loop or a tuple length check). A decoder over `Record<string, string>` rebuilds nothing
+// but still refuses `__proto__` as a wire key, and an entry claiming noop while carrying that guard would be
+// elided by the composite and the guard lost. The shape half alone keeps deciding the flat-union envelope, so the wire
 // format does not move.
 func isNoopForRestoreJson(rt *reflection.RunType, ctx *EmitContext) bool {
-	return jsonNoopTopLevel(rt, ctx, noopModeRestore) && !restoreKeyGuardReachable(rt, ctx)
+	return jsonNoopTopLevel(rt, ctx, noopModeRestore) && !restoreRefusalReachable(rt, ctx)
 }
 
-// restoreKeyGuardReachable reports whether the decoders' key loop (the prototype-name refusal in
-// emitIndexSignatureRestoreFromJson, shared by the compact road) is compiled somewhere under rt, mirroring
-// the decoders' OWN descent to an index signature. It stops at a union: one that round-trips raw emits no
-// member code at all (its keys reach validate, which refuses them), and one carrying an envelope is already
-// non-noop through the shape half.
-func restoreKeyGuardReachable(rt *reflection.RunType, ctx *EmitContext) bool {
+// restoreRefusalReachable reports whether a decoder refusal is compiled somewhere under rt: the key loop (the
+// prototype-name refusal in emitIndexSignatureRestoreFromJson, shared by the compact road) or a tuple's length
+// check, mirroring the decoders' OWN descent. It stops at a union: one that round-trips raw emits no member
+// code at all (validate refuses what it holds), and one carrying an envelope is already non-noop through the
+// shape half.
+func restoreRefusalReachable(rt *reflection.RunType, ctx *EmitContext) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		return false
 	}
 	if rt.ID != "" {
-		if verdict, known := ctx.walker.factsLookup(factRestoreKeyGuard, rt.ID); known {
+		if verdict, known := ctx.walker.factsLookup(factRestoreRefusal, rt.ID); known {
 			return verdict
 		}
 	}
-	result := restoreKeyGuardRecursive(rt, ctx, make(map[string]struct{}))
+	result := restoreRefusalRecursive(rt, ctx, make(map[string]struct{}))
 	if rt.ID != "" {
-		ctx.walker.factsStore(factRestoreKeyGuard, rt.ID, result)
+		ctx.walker.factsStore(factRestoreRefusal, rt.ID, result)
 	}
 	return result
 }
 
-func restoreKeyGuardRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
+func restoreRefusalRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		return false
 	}
 	if rt.ID != "" {
-		if verdict, known := ctx.walker.factsLookup(factRestoreKeyGuard, rt.ID); known {
+		if verdict, known := ctx.walker.factsLookup(factRestoreRefusal, rt.ID); known {
 			return verdict
 		}
 		if _, seen := visited[rt.ID]; seen {
@@ -115,14 +115,14 @@ func restoreKeyGuardRecursive(rt *reflection.RunType, ctx *EmitContext, visited 
 		child := ctx.ResolveRef(rt.Child)
 		return child != nil && !isCallableValue(child, ctx)
 	case reflection.KindObjectLiteral:
-		return restoreKeyGuardInMembers(rt, ctx, visited)
+		return restoreRefusalInMembers(rt, ctx, visited)
 	case reflection.KindClass:
 		switch rt.SubKind {
 		case reflection.SubKindNone:
-			return restoreKeyGuardInMembers(rt, ctx, visited)
+			return restoreRefusalInMembers(rt, ctx, visited)
 		case reflection.SubKindMap, reflection.SubKindSet:
 			for _, argument := range rt.Arguments {
-				if wrapper := ctx.ResolveRef(argument); wrapper != nil && restoreKeyGuardRecursive(wrapper.Child, ctx, visited) {
+				if wrapper := ctx.ResolveRef(argument); wrapper != nil && restoreRefusalRecursive(wrapper.Child, ctx, visited) {
 					return true
 				}
 			}
@@ -132,27 +132,23 @@ func restoreKeyGuardRecursive(rt *reflection.RunType, ctx *EmitContext, visited 
 		if child := ctx.ResolveRef(rt.Child); child == nil || strippedPropertyDrop(child, rt.Name, ctx) {
 			return false
 		}
-		return restoreKeyGuardRecursive(rt.Child, ctx, visited)
+		return restoreRefusalRecursive(rt.Child, ctx, visited)
 	case reflection.KindTupleMember, reflection.KindRest, reflection.KindArray:
-		return restoreKeyGuardRecursive(rt.Child, ctx, visited)
+		return restoreRefusalRecursive(rt.Child, ctx, visited)
 	case reflection.KindTuple:
-		for _, child := range rt.Children {
-			if restoreKeyGuardRecursive(child, ctx, visited) {
-				return true
-			}
-		}
+		return true
 	}
 	return false
 }
 
-// restoreKeyGuardInMembers is the object arm: a static or function-like member never compiles.
-func restoreKeyGuardInMembers(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
+// restoreRefusalInMembers is the object arm: a static or function-like member never compiles.
+func restoreRefusalInMembers(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
 	for _, childRef := range objectMembers(rt) {
 		member := ctx.ResolveRef(childRef)
 		if member == nil || member.IsStatic || isMethodMember(member.Kind) {
 			continue
 		}
-		if restoreKeyGuardRecursive(member, ctx, visited) {
+		if restoreRefusalRecursive(member, ctx, visited) {
 			return true
 		}
 	}
@@ -598,9 +594,9 @@ func isNoopForCompactFromJson(rt *reflection.RunType, ctx *EmitContext) bool {
 	if rt.ID != "" {
 		ctx.walker.factsStore(factNoopCompactFromJson, rt.ID, result)
 	}
-	// compactUnionMemberTransforms reads the shape verdict above for the envelope decision; the key guard only
+	// compactUnionMemberTransforms reads the shape verdict above for the envelope decision; the refusal half only
 	// decides whether THIS entry is a real function.
-	return result && !restoreKeyGuardReachable(rt, ctx)
+	return result && !restoreRefusalReachable(rt, ctx)
 }
 
 func compactFromJsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
@@ -771,12 +767,8 @@ func restoreJsonSafeNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visi
 		return restoreJsonSafeNoopRecursive(rt.Child, ctx, visited)
 
 	case reflection.KindTuple:
-		for _, child := range rt.Children {
-			if !restoreJsonSafeNoopRecursive(child, ctx, visited) {
-				return false
-			}
-		}
-		return true
+		// the length check
+		return false
 
 	case reflection.KindTupleMember:
 		if isReshapedTupleMember(rt) {

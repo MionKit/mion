@@ -232,19 +232,40 @@ describe('a tuple nested in other shapes', () => {
 
 describe('decoders convert only the exact wire form', () => {
   const validate = createValidateFn<Rest>();
-  // A short or flat array may still be a valid value: the router refuses a params array of the wrong length.
-  const leftAlone = ['[1]', '[1,"a","b"]', '[1,"a"]'];
-  const refused = ['[1,["a"],"b"]', '[1,{"0":"a"}]', '{"0":1,"1":[]}', 'null'];
+  // fixed length: any other length, or a rest slot that is not an array, is refused; a non-array goes to validation
+  const refused = ['[1]', '[1,"a","b"]', '[1,"a"]', '[1,["a"],"b"]', '[1,{"0":"a"}]'];
+  const leftAlone = ['{"0":1,"1":[]}', 'null'];
 
-  for (const text of [...leftAlone, ...refused]) {
-    it(`${text} is left as it is`, () => {
+  for (const text of refused) {
+    it(`${text} is refused`, () => {
       for (const {strategy, decode} of rest) {
-        const value = decode(text);
-        expect(value, strategy).toStrictEqual(JSON.parse(text));
-        if (refused.includes(text)) expect(validate(value), strategy).toBe(false);
+        expect(() => decode(text), strategy).toThrow('[mion] Can not json decode tuple');
       }
     });
   }
+
+  for (const text of leftAlone) {
+    it(`${text} is left for validation`, () => {
+      for (const {strategy, decode} of rest) {
+        const value = decode(text);
+        expect(value, strategy).toStrictEqual(JSON.parse(text));
+        expect(validate(value), strategy).toBe(false);
+      }
+    });
+  }
+
+  it('a nested tuple of the wrong length is refused too', () => {
+    type Holder = {pair: [number, string]};
+    const decoders = [
+      ['clone', createJsonDecoderFn<Holder>(undefined, {strategy: 'clone'}), '{"pair":[1]}', '{"pair":[1,"a"]}'],
+      ['mutate', createJsonDecoderFn<Holder>(undefined, {strategy: 'mutate'}), '{"pair":[1]}', '{"pair":[1,"a"]}'],
+      ['compact', createJsonDecoderFn<Holder>(undefined, {strategy: 'compact'}), '[[1]]', '[[1,"a"]]'],
+    ] as const;
+    for (const [strategy, decode, short, good] of decoders) {
+      expect(() => decode(short), strategy).toThrow('[mion] Can not json decode tuple');
+      expect(decode(good), strategy).toStrictEqual({pair: [1, 'a']});
+    }
+  });
 });
 
 // A batch mapping sends `null` for a mapped param; the server writes the real value there before it decodes.
