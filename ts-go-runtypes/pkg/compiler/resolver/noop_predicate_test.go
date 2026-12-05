@@ -1,7 +1,11 @@
 package resolver_test
 
 import (
+	"fmt"
 	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -62,6 +66,10 @@ type DeepNest = {l1: {l2: {l3: Nested[]}}};
 type LitOnly = 'only';
 type LitObj = {k: 'a'; n: 3};
 type LitTup = ['x', 1];
+type RestTup = [string, ...number[]];
+type RestMid = [...string[], number];
+type OptTupDate = [string, Date?];
+type NestedTup = {t: [string, number]; o: [number, string?]};
 type TmplKeyRec = {[key: ` + "`k${string}`" + `]: number};
 type RecAtomic = {[key: string]: number};
 type WithNever = {name: string; bad: never};
@@ -96,6 +104,10 @@ getRunTypeId<AllStrippedUnion>();
 getRunTypeId<LitOnly>();
 getRunTypeId<LitObj>();
 getRunTypeId<LitTup>();
+getRunTypeId<RestTup>();
+getRunTypeId<RestMid>();
+getRunTypeId<OptTupDate>();
+getRunTypeId<NestedTup>();
 getRunTypeId<TmplKeyRec>();
 getRunTypeId<RecAtomic>();
 getRunTypeId<WithNever>();
@@ -177,8 +189,17 @@ func reachesCycle(rt *reflection.RunType, refTable map[string]*reflection.RunTyp
 // sound-but-conservative miss (verdict false, body noop — e.g. absorbed
 // unsupported leaves) is logged, never fatal; the reverse direction IS the
 // data-corruption direction and fails the build.
+// Run in both fixedTuples modes: optional and rest tuple slots reshape only with it on.
 func TestNoopPredicate_SoundAgainstEmitters(t *testing.T) {
-	r := setupInline(t, map[string]string{"corpus.ts": noopCorpusSource})
+	for _, fixedTuples := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fixedTuples=%v", fixedTuples), func(t *testing.T) { noopPredicateSound(t, fixedTuples) })
+	}
+}
+
+func noopPredicateSound(t *testing.T, fixedTuples bool) {
+	r := setupInlineWith(t, map[string]string{"corpus.ts": noopCorpusSource}, func(_ *program.Options, resolverOpts *resolver.Options) {
+		resolverOpts.FixedTuples = fixedTuples
+	})
 	resp := r.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"corpus.ts"}})
 	if resp.Error != "" {
 		t.Fatalf("scanFiles: %s", resp.Error)
@@ -206,7 +227,7 @@ func TestNoopPredicate_SoundAgainstEmitters(t *testing.T) {
 			continue
 		}
 		for familyName, emitter := range emitters {
-			verdict, groundTruth, comparable := typefunctions.NoopPredicateAgreement(emitter, rt, refTable, facts)
+			verdict, groundTruth, comparable := typefunctions.NoopPredicateAgreement(emitter, rt, refTable, facts, fixedTuples)
 			if !comparable {
 				continue
 			}
