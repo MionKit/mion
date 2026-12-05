@@ -73,13 +73,16 @@ type JSONShapeHas<J, C> = [Extract<J, C>] extends [never] ? false : true;
 /** Type twin of firstFreeAbsentMarker (absent_marker.go): the first of `0`, `null`, `false` the slot's members' wire cannot be. **/
 type JSONShapeMarker<J> = object extends J
   ? null // unknown / {} / object — can be all three
-  : JSONShapeHas<J, number> extends false
-    ? 0
-    : JSONShapeHas<J, null> extends false
-      ? null
-      : JSONShapeHas<J, boolean> extends false
-        ? false
-        : null;
+  :
+      | (JSONShapeHas<J, number> extends false
+          ? 0
+          : JSONShapeHas<J, null> extends false
+            ? null
+            : JSONShapeHas<J, boolean> extends false
+              ? false
+              : null)
+      // a named class may have a serializer, so Go answers `null` for it; a type cannot tell it from an object literal
+      | (JSONShapeHas<J, object> extends true ? null : never);
 
 /** A missing optional tuple slot travels as its absent marker; the marker reads its members one by one, like the Go side. **/
 type JSONShapeOptionalSlot<V, Depth extends number> =
