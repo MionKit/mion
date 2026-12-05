@@ -246,3 +246,20 @@ describe('decoders convert only the exact wire form', () => {
     });
   }
 });
+
+// A batch mapping sends `null` for a mapped param; the server writes the real value there before it decodes.
+describe('a root tuple slot that cannot hold null lets a null placeholder through', () => {
+  type Params = [{at: Date}, [string, ...Date[]], ...Date[]];
+  const encoders = [
+    ['clone', createJsonEncoderFn<Params>(undefined, {strategy: 'clone'})],
+    ['mutate', createJsonEncoderFn<Params>(undefined, {strategy: 'mutate'})],
+    ['compact', createJsonEncoderFn<Params>(undefined, {strategy: 'compact'})],
+  ] as const;
+
+  for (const [strategy, encode] of encoders) {
+    it(strategy, () => {
+      const json = String(encode([null, ['s', new Date(day)], new Date(day), null] as unknown as Params));
+      expect(JSON.parse(json)).toEqual([null, ['s', [day]], [day, null]]);
+    });
+  }
+});

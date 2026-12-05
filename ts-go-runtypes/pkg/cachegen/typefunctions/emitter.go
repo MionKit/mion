@@ -101,6 +101,15 @@ func (ctx *EmitContext) IsRoot() bool {
 	return ctx.walker != nil && len(ctx.walker.Stack) == 1
 }
 
+// InRootTuple reports whether the current Emit call is a member of the tuple at the RT function's outermost frame.
+func (ctx *EmitContext) InRootTuple() bool {
+	if ctx.walker == nil || len(ctx.walker.Stack) != 2 {
+		return false
+	}
+	root := ctx.walker.Stack[0].RT
+	return root != nil && root.Kind == reflection.KindTuple
+}
+
 // ParentIsUnion reports whether the immediate parent frame is a union; compileNode resolves refs before
 // pushStack, so the parent frame is the real resolved type, never a ref placeholder. Used by
 // emitObjectValidate to drop its own `typeof === 'object'` guard as a direct union member, where
