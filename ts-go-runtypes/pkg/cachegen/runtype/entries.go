@@ -90,7 +90,7 @@ const (
 func rowBytes(rows []string, nodes map[string]*reflection.RunType) int {
 	size := 0
 	for _, id := range rows {
-		size += len(strings.Join(renderFactoryArgs(nodes[id], 0, nodes), ",")) + 3
+		size += len(strings.Join(renderFactoryArgs(nodes[id], 0, nodes, false), ",")) + 3
 	}
 	return size
 }
@@ -148,20 +148,20 @@ func (homes *RowHomes) directImports(self string, rows, roots []string, nodes ma
 // CollectEntries emits per module (nil moduleOf means one) a data entry of the rows it owns, importing the shared
 // modules holding the rest of its closure, and a facade per root. Nil homes plans them from dump itself.
 // The tuple key hashes the row ids and root size limits, so an evolved module re-registers after an HMR reload.
-// jsonMaxBytes false leaves slot 21 off every root row, so a consumer not deriving request limits pays nothing.
-func CollectEntries(dump protocol.Dump, jsonMaxBytes bool, moduleOf func(protocol.Site) string, homes *RowHomes) entrymodules.Graph {
+// JSONMaxBytes false leaves slot 21 off every root row, so a consumer not deriving request limits pays nothing.
+func CollectEntries(dump protocol.Dump, opts RowOptions, moduleOf func(protocol.Site) string, homes *RowHomes) entrymodules.Graph {
 	if homes == nil {
 		homes = PlanRowHomes(dump, moduleOf)
 	}
 	graph := entrymodules.Graph{}
 	nodes := indexNodes(dump.RunTypes)
 	// A row is written once, so it carries its size limit when it is a root anywhere in the program.
-	rootJSONMax := rootJSONMaxBytes(slices.Sorted(maps.Keys(homes.roots)), nodes, jsonMaxBytes)
+	args := rowArgs{jsonMax: rootJSONMaxBytes(slices.Sorted(maps.Keys(homes.roots)), nodes, opts), fixedTuples: opts.FixedTuples}
 	sitesByModule := groupReflectionSites(dump, moduleOf)
 	emittedShared := map[string]bool{}
 	// Sorted, so the graph is deterministic.
 	for _, module := range slices.Sorted(maps.Keys(sitesByModule)) {
-		collectModule(graph, module, sitesByModule[module], nodes, rootJSONMax, homes, emittedShared)
+		collectModule(graph, module, sitesByModule[module], nodes, args, homes, emittedShared)
 	}
 	return graph
 }
@@ -185,7 +185,7 @@ func groupReflectionSites(dump protocol.Dump, moduleOf func(protocol.Site) strin
 
 // collectModule adds one module's data entry and facades to graph, plus every shared module its closure reaches.
 func collectModule(graph entrymodules.Graph, module string, sites []protocol.Site, nodes map[string]*reflection.RunType,
-	rootJSONMax map[string]int, homes *RowHomes, emittedShared map[string]bool) {
+	args rowArgs, homes *RowHomes, emittedShared map[string]bool) {
 	roots := reflectionRoots(sites)
 	closure := homes.closures[module]
 	rowsByHome := map[string][]string{}
@@ -200,14 +200,14 @@ func collectModule(graph entrymodules.Graph, module string, sites []protocol.Sit
 		}
 		emittedShared[shared] = true
 		rows := homes.withCopies(rowsByHome[shared], nil, nodes)
-		addDataEntry(graph, shared, "rts_"+path.Base(shared), rows, nodes, rootJSONMax, homes.directImports(shared, rows, nil, nodes))
+		addDataEntry(graph, shared, "rts_"+path.Base(shared), rows, nodes, args, homes.directImports(shared, rows, nil, nodes))
 	}
 	dataKey := module + moduleKeySeparator + dataEntryName
 	// A root missing from the dump still gets a facade so the injected import resolves; the runtime sees a registry miss.
 	var facadeDeps []string
 	if len(closure) > 0 {
 		rows := homes.withCopies(rowsByHome[module], roots, nodes)
-		addDataEntry(graph, module, "", rows, nodes, rootJSONMax, homes.directImports(module, rows, roots, nodes))
+		addDataEntry(graph, module, "", rows, nodes, args, homes.directImports(module, rows, roots, nodes))
 		facadeDeps = []string{dataKey}
 	}
 	extraDeps := reflectionSiteDemandKeys(sites)
@@ -227,7 +227,7 @@ func collectModule(graph entrymodules.Graph, module string, sites []protocol.Sit
 // addDataEntry adds module's data entry holding rows, importing the data entries of the modules in imports.
 // A file whose rows are all shared still gets one, with no rows, so each facade keeps a single data dep.
 func addDataEntry(graph entrymodules.Graph, module, export string, rows []string, nodes map[string]*reflection.RunType,
-	rootJSONMax map[string]int, imports []string) {
+	args rowArgs, imports []string) {
 	sort.Strings(rows)
 	indexOf := make(map[string]int, len(rows))
 	for i, id := range rows {
@@ -243,7 +243,7 @@ func addDataEntry(graph entrymodules.Graph, module, export string, rows []string
 			rowsText.WriteString(",\n")
 		}
 		rowsText.WriteByte('[')
-		rowsText.WriteString(strings.Join(renderFactoryArgs(nodes[id], rootJSONMax[id], nodes), ","))
+		rowsText.WriteString(strings.Join(renderFactoryArgs(nodes[id], args.jsonMax[id], nodes, args.fixedTuples), ","))
 		rowsText.WriteByte(']')
 		// Refs ride the parallel `rels` array as row indices, or as ids for a row another module holds; only
 		// expression-specials need the footer, so ini is mostly a hole.
@@ -252,7 +252,7 @@ func addDataEntry(graph entrymodules.Graph, module, export string, rows []string
 			writeBundleSpecials(&footer, nodes[id])
 		}
 		keyParts[i] = id
-		if max, bounded := rootJSONMax[id]; bounded {
+		if max, bounded := args.jsonMax[id]; bounded {
 			keyParts[i] += ":" + strconv.Itoa(max)
 		}
 	}
@@ -335,16 +335,30 @@ func indexNodes(runTypes []*reflection.RunType) map[string]*reflection.RunType {
 	return nodes
 }
 
+// RowOptions are the build options a reflection row renders from.
+type RowOptions struct {
+	// JSONMaxBytes computes the root rows' compact-JSON maximum (slot 21).
+	JSONMaxBytes bool
+	// FixedTuples sizes and marks tuples for the fixed-length tuple wire (slots 22 and 23).
+	FixedTuples bool
+}
+
+// rowArgs is what a data entry's rows render from besides the nodes.
+type rowArgs struct {
+	jsonMax     map[string]int
+	fixedTuples bool
+}
+
 // CollectEntriesPerNode is the allModules-mode collector: one entrymodules.Entry per cached RunType, its Deps
 // the KindRef ids the footer references so the assembler imports each child's module. Every interned runtype
 // gets an entry, demand scoping happening at the dump layer. Measured slower than the bundle on dense
 // reflection graphs, which is why the bundle replaced it; kept as the allModules escape hatch.
-func CollectEntriesPerNode(dump protocol.Dump, jsonMaxBytes bool) entrymodules.Graph {
+func CollectEntriesPerNode(dump protocol.Dump, opts RowOptions) entrymodules.Graph {
 	graph := make(entrymodules.Graph, len(dump.RunTypes))
 	// As on the bundle path, a mock-shaped site's fmt entries ride the root node's own module as SoftDeps.
 	extraDeps := reflectionSiteDemandKeys(dump.Sites)
 	nodes := indexNodes(dump.RunTypes)
-	rootJSONMax := rootJSONMaxBytes(reflectionRoots(dump.Sites), nodes, jsonMaxBytes)
+	rootJSONMax := rootJSONMaxBytes(reflectionRoots(dump.Sites), nodes, opts)
 	for _, runType := range dump.RunTypes {
 		if runType == nil || runType.ID == "" {
 			continue
@@ -356,7 +370,7 @@ func CollectEntriesPerNode(dump protocol.Dump, jsonMaxBytes bool) entrymodules.G
 		graph.Add(&entrymodules.Entry{
 			Key:      runType.ID,
 			Kind:     entrymodules.KindRunType,
-			ArgsText: strings.Join(renderFactoryArgs(runType, rootJSONMax[runType.ID], nodes), ","),
+			ArgsText: strings.Join(renderFactoryArgs(runType, rootJSONMax[runType.ID], nodes, opts.FixedTuples), ","),
 			InitBody: footer.String(),
 			Deps:     collectRefDeps(runType),
 			SoftDeps: extraDeps[runType.ID],
@@ -368,8 +382,8 @@ func CollectEntriesPerNode(dump protocol.Dump, jsonMaxBytes bool) entrymodules.G
 // rootJSONMaxBytes computes the compact-JSON maximum (cachegen/jsonsize) of every fully bounded reflection
 // root, keyed by id. Only roots carry the number: mion reads it off the params / return roots it injects, and a
 // nested row would only bloat every bundle. An unbounded root is absent, so its row renders the slot as a hole.
-func rootJSONMaxBytes(roots []string, nodes map[string]*reflection.RunType, enabled bool) map[string]int {
-	if !enabled {
+func rootJSONMaxBytes(roots []string, nodes map[string]*reflection.RunType, opts RowOptions) map[string]int {
+	if !opts.JSONMaxBytes {
 		return nil
 	}
 	out := make(map[string]int, len(roots))
@@ -378,7 +392,7 @@ func rootJSONMaxBytes(roots []string, nodes map[string]*reflection.RunType, enab
 		if node == nil {
 			continue
 		}
-		if result := jsonsize.MaxBytes(node, nodes); result.Bounded {
+		if result := jsonsize.MaxBytes(node, nodes, opts.FixedTuples); result.Bounded {
 			out[root] = result.Bytes
 		}
 	}

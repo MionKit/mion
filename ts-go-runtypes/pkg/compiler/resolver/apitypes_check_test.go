@@ -143,11 +143,21 @@ func TestApiTypes_OtherCompilerWarns(t *testing.T) {
 	}
 }
 
+// TestApiTypes_OtherTupleWireWarns: a package built with fixedTuples on, read by a build with it off.
+func TestApiTypes_OtherTupleWireWarns(t *testing.T) {
+	marker := `{"format": 1, "package": "@acme/api", "compiler": "` + constants.Version + `", "buildVersion": "x", "fixedTuples": true}`
+	diags := typesOnlyClient(t, typesOnlyPackageJSON, marker, "'notTheServer'", constants.ClientRoutesBundle)
+	codes := apiTypesCodes(diags)
+	if !strings.Contains(codes, diagnostics.CodeApiMetaTypesOtherTupleWire) || strings.Contains(codes, diagnostics.CodeApiMetaTypesOtherCompiler) {
+		t.Fatalf("want rpc-client-types-other-tuple-wire alone among the marker codes, got %+v", diags)
+	}
+}
+
 // TestApiTypes_ValidMarkerReportsNothingOfItsOwn: a package `mion api-types` wrote, with the server's version.
 func TestApiTypes_ValidMarkerReportsNothingOfItsOwn(t *testing.T) {
 	diags := typesOnlyClient(t, typesOnlyPackageJSON, markerJSON(constants.Version), "'notTheServer'", constants.ClientRoutesBundle)
 	for _, diag := range diags {
-		if diag.Code == diagnostics.CodeApiMetaTypesNotBuiltByMion || diag.Code == diagnostics.CodeApiMetaTypesOtherCompiler {
+		if diag.Code == diagnostics.CodeApiMetaTypesNotBuiltByMion || diag.Code == diagnostics.CodeApiMetaTypesOtherCompiler || diag.Code == diagnostics.CodeApiMetaTypesOtherTupleWire {
 			t.Fatalf("a valid marker raises nothing, got %+v", diags)
 		}
 	}

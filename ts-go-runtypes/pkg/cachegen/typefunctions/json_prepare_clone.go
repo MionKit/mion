@@ -508,7 +508,7 @@ func extraProofRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 		}
 		return true
 	case reflection.KindTupleMember:
-		if isReshapedTupleMember(rt) {
+		if isReshapedTupleMember(rt, ctx) {
 			return false
 		}
 		if rt.Child == nil {
@@ -549,13 +549,17 @@ func emitArrayPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 	return RTCode{Code: v + ".map(function(" + elemVar + "){return " + expr + "})", Type: CodeE}
 }
 
-// emitTuplePrepareForJsonClone emits a full-length tuple literal, the rest items as one array in the last slot.
+// emitTuplePrepareForJsonClone emits a per-position tuple literal, a rest as a mapped tail spread. The fixedTuples wire
+// emits it full length instead, the rest items as one array in the last slot.
 func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
 		return RTCode{Code: "", Type: CodeS}
 	}
 	if isExtraProof(rt, ctx) {
 		return RTCode{Code: "", Type: CodeS}
+	}
+	if !ctx.FixedTuples() {
+		return emitShortTuplePrepareForJsonClone(rt, ctx, v)
 	}
 	members := tupleMembers(rt, ctx)
 	restIndex := tupleRestIndex(members)
@@ -589,6 +593,69 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 		parts = append(parts, expr)
 	}
 	return RTCode{Code: "[" + strings.Join(parts, ",") + "]", Type: CodeE}
+}
+
+// emitShortTuplePrepareForJsonClone keeps a short value short: a missing optional inside it as `null`, the rest spread.
+func emitShortTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	root := ctx.IsRoot()
+	var parts []string
+	restPart := ""
+	hasOptional := false
+	for _, member := range tupleMembers(rt, ctx) {
+		if member.Child == nil || ctx.ResolveRef(member.Child) == nil {
+			parts = append(parts, "null")
+			continue
+		}
+		// Function-typed slots latch as unsupported: a `null` placeholder would be a lossy clone of a structural position.
+		skipNull := root && passesNullPlaceholder(member.Child, ctx)
+		if isRestTupleMember(member) {
+			elemVar := ctx.NextLocalVar("e")
+			expr, ok := safeChildExpr(member.Child, elemVar, ctx)
+			if !ok {
+				return RTCode{Code: "", Type: CodeNS}
+			}
+			if skipNull && expr != elemVar {
+				expr = elemVar + " === null ? null : " + expr
+			}
+			restPart = "..." + v + ".slice(" + positionStr(member) + ").map(function(" + elemVar + "){return " + expr + "})"
+			break
+		}
+		accessor := v + "[" + positionStr(member) + "]"
+		expr, ok := safeChildExpr(member.Child, accessor, ctx)
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		if skipNull && expr != accessor {
+			expr = "(" + accessor + " === null ? null : " + expr + ")"
+		}
+		if member.Optional {
+			hasOptional = true
+			// `null` keeps a non-trailing optional's slot in the JSON form.
+			expr = "(" + accessor + " === undefined ? null : " + expr + ")"
+		}
+		parts = append(parts, expr)
+	}
+	if restPart != "" {
+		parts = append(parts, restPart)
+	}
+	if len(parts) == 0 {
+		return RTCode{Code: "", Type: CodeS}
+	}
+	tuple := "[" + strings.Join(parts, ",") + "]"
+	if hasOptional {
+		// A short tuple stays short: the literal holds every declared slot.
+		tuple = trimTupleFn(ctx) + "(" + tuple + "," + v + ".length)"
+	}
+	return RTCode{Code: tuple, Type: CodeE}
+}
+
+// trimTupleFn hoists the tail trim once. `pop` allocates nothing: a `.slice` would copy every tuple.
+func trimTupleFn(ctx *EmitContext) string {
+	const name = "trimTuple"
+	if !ctx.HasContextItem(name) {
+		ctx.SetContextItem(name, "const "+name+" = function(tuple,length){while(tuple.length>length)tuple.pop();return tuple}")
+	}
+	return name
 }
 
 // restSlicePrepareForJsonClone copies the rest items into their own array, mapped when the element needs work.

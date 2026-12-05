@@ -48,12 +48,13 @@ var tupleWireFamilies = []tupleWireFamily{
 	{"cjr", CompactFromJsonEmitter{}, false},
 }
 
-func compileTupleWire(t *testing.T, family tupleWireFamily, rootID string) (string, bool) {
+func compileTupleWire(t *testing.T, family tupleWireFamily, rootID string, fixedTuples bool) (string, bool) {
 	t.Helper()
 	refTable := tupleWireTypes()
 	walker := NewWalker(refTable[rootID], family.name+"_"+rootID, family.emitter)
 	walker.InnerPrefix = family.name + "_"
 	walker.RefTable = refTable
+	walker.FixedTuples = fixedTuples
 	decl, noop, unsupported := walker.Compile()
 	if unsupported {
 		t.Fatalf("%s %s: unsupported (%s)", family.name, rootID, decl)
@@ -61,12 +62,12 @@ func compileTupleWire(t *testing.T, family tupleWireFamily, rootID string) (stri
 	return decl + walker.ContextLines(), noop
 }
 
-// Every family writes and reads the same marker for a slot: 0 when it cannot hold a number, else null.
+// fixedTuples: every family writes and reads the same marker for a slot, 0 when it cannot hold a number, else null.
 func TestTupleWire_EveryFamilyAgreesOnTheMarker(t *testing.T) {
 	markers := map[string]string{"optStr": "0", "optNum": "null"}
 	for rootID, marker := range markers {
 		for _, family := range tupleWireFamilies {
-			body, noop := compileTupleWire(t, family, rootID)
+			body, noop := compileTupleWire(t, family, rootID, true)
 			if noop {
 				t.Fatalf("%s %s: an optional tuple is never noop", family.name, rootID)
 			}
@@ -88,7 +89,7 @@ func TestTupleWire_EveryFamilyAgreesOnTheMarker(t *testing.T) {
 	}
 }
 
-// The rest is one array in its slot: encoders fold or slice it, decoders unfold only the exact form.
+// fixedTuples: the rest is one array in its slot, encoders fold or slice it, decoders unfold only the exact form.
 func TestTupleWire_RestIsOneSlot(t *testing.T) {
 	wants := map[string]string{
 		"pj":  "v[1] = v.splice(1)",
@@ -99,7 +100,7 @@ func TestTupleWire_RestIsOneSlot(t *testing.T) {
 		"cjr": "if (Array.isArray(v)) {if (v.length !== 2 || !Array.isArray(v[1])) throw new Error(tupWireErr);const t",
 	}
 	for _, family := range tupleWireFamilies {
-		body, noop := compileTupleWire(t, family, "rest")
+		body, noop := compileTupleWire(t, family, "rest", true)
 		if noop {
 			t.Fatalf("%s: a rest tuple is never noop", family.name)
 		}
@@ -114,23 +115,51 @@ func TestTupleWire_RestIsOneSlot(t *testing.T) {
 
 // A tuple with no optional or rest item is its own JSON: validation refuses another length, the decoder stays noop.
 func TestTupleWire_FixedTupleStaysNoop(t *testing.T) {
-	for _, family := range tupleWireFamilies {
-		if body, noop := compileTupleWire(t, family, "fixed"); !noop {
-			t.Errorf("%s: `[number, string]` should be noop, got %s", family.name, body)
+	for _, fixedTuples := range []bool{false, true} {
+		for _, family := range tupleWireFamilies {
+			if body, noop := compileTupleWire(t, family, "fixed", fixedTuples); !noop {
+				t.Errorf("%s fixedTuples=%v: `[number, string]` should be noop, got %s", family.name, fixedTuples, body)
+			}
 		}
 	}
 }
 
-// A union holding a reshaped tuple must use the `[index, value]` envelope: its JSON is not its value.
+// fixedTuples: a union holding a reshaped tuple must use the `[index, value]` envelope, its JSON is not its value.
+// Off, every tuple here is its own JSON.
 func TestTupleWire_ReshapedTupleIsNotJsonCompatible(t *testing.T) {
 	refTable := tupleWireTypes()
-	ctx := &EmitContext{walker: &Walker{RefTable: refTable}}
-	for id, want := range map[string]bool{"fixed": true, "rest": false, "optStr": false, "optNum": false} {
-		if got := isJsonCompatible(refTable[id], ctx); got != want {
-			t.Errorf("isJsonCompatible(%s) = %v, want %v", id, got, want)
+	for _, fixedTuples := range []bool{false, true} {
+		ctx := &EmitContext{walker: &Walker{RefTable: refTable, FixedTuples: fixedTuples}}
+		for id, reshaped := range map[string]bool{"fixed": false, "rest": true, "optStr": true, "optNum": true} {
+			want := !(fixedTuples && reshaped)
+			if got := isJsonCompatible(refTable[id], ctx); got != want {
+				t.Errorf("fixedTuples=%v isJsonCompatible(%s) = %v, want %v", fixedTuples, id, got, want)
+			}
+			if got := isExtraProof(refTable[id], ctx); got != want {
+				t.Errorf("fixedTuples=%v isExtraProof(%s) = %v, want %v", fixedTuples, id, got, want)
+			}
 		}
-		if got := isExtraProof(refTable[id], ctx); got != want {
-			t.Errorf("isExtraProof(%s) = %v, want %v", id, got, want)
+	}
+}
+
+// Off, the short tuple: a missing optional inside the value is `null`, a rest stays spread, no decoder checks the length.
+func TestTupleWire_OffKeepsTheShortTuple(t *testing.T) {
+	wants := map[string]string{
+		"pj":  "function pj_optStr(v){if (v[1] === undefined) {if (v.length > 1) v[1] = null} return v}",
+		"rj":  "function rj_optStr(v){if (Array.isArray(v)) {if (v[1] === null) {v[1] = undefined}} return v}",
+		"rjs": "function rjs_optStr(v){if (Array.isArray(v)) {if (v[1] === null) {v[1] = undefined}} return v}",
+		"cjr": "function cjr_optStr(v){if (Array.isArray(v)) {if (v[1] === null) {v[1] = undefined}} return v}",
+	}
+	for _, family := range tupleWireFamilies {
+		body, noop := compileTupleWire(t, family, "optStr", false)
+		if want, live := wants[family.name]; live && body != want {
+			t.Errorf("%s optStr:\nwant %s\ngot  %s", family.name, want, body)
+		} else if !live && !noop {
+			t.Errorf("%s optStr: JSON.stringify writes a short tuple as is, want noop, got %s", family.name, body)
+		}
+		// a rest of strings is the value's own JSON
+		if body, noop := compileTupleWire(t, family, "rest", false); !noop {
+			t.Errorf("%s rest: want noop, got %s", family.name, body)
 		}
 	}
 }

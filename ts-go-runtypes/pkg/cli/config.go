@@ -64,6 +64,10 @@ type tsRuntypesPlugin struct {
 	// back to its own numbers. A pointer so an absent key keeps the default.
 	// Build-lane project option — the host plugin forwards `--json-max-bytes=false`.
 	JSONMaxBytes *bool `json:"jsonMaxBytes"`
+	// FixedTuples switches on the fixed-length tuple wire scriptc's typed parse reads: every tuple goes full length,
+	// a missing optional item as an absent marker and a rest as one array in the last slot. Off (the default) when
+	// absent. Part of every type id. Build-lane project option, the host plugin forwards `--fixed-tuples`.
+	FixedTuples *bool `json:"fixedTuples"`
 	// DowngradeErrors: RuntimeError codes that report as Warnings, unblocking the rest; "*" while a project cannot list them.
 	// A fatal Error stays fatal: the build produced no code for it, so not halting would ship a call that throws.
 	// Echoed on generate for the JS host; `mion compile` applies it to its exit code. nil is the strict default.

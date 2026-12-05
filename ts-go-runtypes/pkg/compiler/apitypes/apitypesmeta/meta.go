@@ -27,6 +27,8 @@ type Marker struct {
 	Package      string `json:"package"`
 	Compiler     string `json:"compiler"`
 	BuildVersion string `json:"buildVersion"`
+	// FixedTuples is the server's tuple wire mode: a client in the other mode has other ids and another tuple JSON.
+	FixedTuples bool `json:"fixedTuples,omitempty"`
 	// Vendored maps each other package whose pure fns ship inside to the directory holding them, relative to the root.
 	Vendored map[string]string `json:"vendored,omitempty"`
 }

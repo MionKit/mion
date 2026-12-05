@@ -58,6 +58,7 @@ func TestMergeBuildOptions_TsconfigFillsGaps(t *testing.T) {
 		PatternSampleRetries: intPtr(4),
 		MaxUnknownKeys:       intPtr(3),
 		JSONMaxBytes:         boolPtr(false),
+		FixedTuples:          boolPtr(true),
 	}
 	got := mergeBuildOptions(baseFlags(), plugin, "/proj")
 	want := buildOptions{
@@ -73,6 +74,7 @@ func TestMergeBuildOptions_TsconfigFillsGaps(t *testing.T) {
 		patternSampleRetries:  4,
 		maxUnknownKeys:        3,
 		jsonMaxBytes:          false,
+		fixedTuples:           true,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("merge from tsconfig = %+v, want %+v", got, want)
@@ -482,5 +484,23 @@ func TestMergeBuildOptions_JSONMaxBytesFlagWins(t *testing.T) {
 	}
 	if got := mergeBuildOptions(baseFlags(), tsRuntypesPlugin{}, "/proj"); !got.jsonMaxBytes {
 		t.Errorf("an absent tsconfig key must keep the default (on)")
+	}
+}
+
+// TestMergeBuildOptions_FixedTuplesFlagWins: an explicit --fixed-tuples (either value) wins over the tsconfig
+// `fixedTuples`; the tsconfig fills in only when the flag was not passed, and an absent key keeps it off.
+func TestMergeBuildOptions_FixedTuplesFlagWins(t *testing.T) {
+	flags := baseFlags()
+	flags.set["fixed-tuples"] = true
+	flags.fixedTuples = true
+	if got := mergeBuildOptions(flags, tsRuntypesPlugin{FixedTuples: boolPtr(false)}, "/proj"); !got.fixedTuples {
+		t.Errorf("--fixed-tuples must win over tsconfig fixedTuples:false")
+	}
+	flags.fixedTuples = false
+	if got := mergeBuildOptions(flags, tsRuntypesPlugin{FixedTuples: boolPtr(true)}, "/proj"); got.fixedTuples {
+		t.Errorf("--fixed-tuples=false must win over tsconfig fixedTuples:true")
+	}
+	if got := mergeBuildOptions(baseFlags(), tsRuntypesPlugin{}, "/proj"); got.fixedTuples {
+		t.Errorf("an absent tsconfig key must keep the default (off)")
 	}
 }

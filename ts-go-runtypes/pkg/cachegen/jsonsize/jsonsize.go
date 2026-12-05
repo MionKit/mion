@@ -73,8 +73,10 @@ type Result struct {
 // (Parameters, Return, TypeMeta, the union discriminators, Extends / Implements) is deliberately
 // not sized. TestMaxBytes_VisitsEveryWireSlot guards a forgotten slot, pinning that on a bounded
 // graph the walk reaches every node WalkGraph reaches; a kind with no arm is never claimed bounded.
-func MaxBytes(rt *reflection.RunType, refTable map[string]*reflection.RunType) Result {
+// fixedTuples sizes every tuple at full length, the rest as one array in the last slot (the fixed-length tuple wire).
+func MaxBytes(rt *reflection.RunType, refTable map[string]*reflection.RunType, fixedTuples bool) Result {
 	walker := newWalker(refTable)
+	walker.fixedTuples = fixedTuples
 	if root := walker.deref(rt); root != nil && (root.Kind == reflection.KindUndefined || root.Kind == reflection.KindVoid) {
 		return bounded(rootUndefinedBytes)
 	}
@@ -86,9 +88,10 @@ func newWalker(refTable map[string]*reflection.RunType) *walker {
 }
 
 type walker struct {
-	refTable map[string]*reflection.RunType
-	memo     map[string]Result
-	inflight map[string]bool
+	refTable    map[string]*reflection.RunType
+	fixedTuples bool
+	memo        map[string]Result
+	inflight    map[string]bool
 	// visited records every id-bearing node the walk sized, for the slot
 	// coverage test.
 	visited map[string]bool
@@ -327,8 +330,13 @@ func collectionBytes(count, itemBytes int) int {
 	return 2 + count*itemBytes + (count - 1)
 }
 
-// tupleBytes counts every member present, an optional one at least as wide as `false`, the widest absent marker.
+// tupleBytes counts every member present, a missing optional one as `null`, the rest items in the tuple's own brackets.
+// The fixedTuples wire writes a missing optional as an absent marker (`false` at widest) and the rest as one array.
 func (w *walker) tupleBytes(rt *reflection.RunType, path string, depth int) Result {
+	absentBytes := nullBytes
+	if w.fixedTuples {
+		absentBytes = boolBytes
+	}
 	total := 2
 	for i, child := range rt.Children {
 		member := w.deref(child)
@@ -346,7 +354,11 @@ func (w *walker) tupleBytes(rt *reflection.RunType, path string, depth int) Resu
 			return result
 		}
 		if member.Optional {
-			result.Bytes = max(result.Bytes, boolBytes)
+			result.Bytes = max(result.Bytes, absentBytes)
+		}
+		if !w.fixedTuples && slices.Contains(member.Flags, "rest") {
+			// the rest's own brackets are not on the wire: its items are spliced in
+			result.Bytes -= 2
 		}
 		total += result.Bytes
 	}

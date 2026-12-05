@@ -54,6 +54,9 @@ const (
 	// CodeApiMetaTypesOtherCompiler: the types-only package was built by another mion version.
 	// Args: [0] the package, [1] its compiler, [2] this one; reported once per package at `initClient`.
 	CodeApiMetaTypesOtherCompiler = "rpc-client-types-other-mion-version"
+	// CodeApiMetaTypesOtherTupleWire: the types-only package was built in the other fixedTuples mode.
+	// Args: [0] the package, [1] its fixedTuples, [2] this build's; reported once per package at `initClient`.
+	CodeApiMetaTypesOtherTupleWire = "rpc-client-types-other-tuple-wire"
 )
 
 func init() {
@@ -137,6 +140,11 @@ useFetchMetadata(middlewares.mionFetchMetadata);`,
 			Headline: "The API package {package} was built by mion {builtWith}, this build runs {running}: the ids of both sides may differ.",
 			Summary:  "Type ids include the mion version that computed them, so different versions can produce incompatible ids. The client reports a mismatch after reading the server response; fetched route metadata can restore compatible route types. Build the client with the mion version the types package names, or rebuild the package with yours.",
 			Fix:      "npm install -D @mionjs/bin-compiler@<the version in mion-api.json>",
+		},
+		{Code: CodeApiMetaTypesOtherTupleWire, Family: FamilyMarker, Level: LevelWarning, Scope: ScopeNotSource, Raised: RaisedWholeProgram, Title: "A client reads a types-only API package built with the other fixedTuples setting",
+			Headline: "The API package {package} was built with fixedTuples {builtWith}, this build has it {running}: the ids and the tuple JSON of both sides differ.",
+			Summary:  "The `fixedTuples` option changes how every tuple goes on the wire and is part of every type id, so a client and a server must share it. The client reports a mismatch after reading the server response. Build the client with the `fixedTuples` value `mion-api.json` names.",
+			Fix:      "runTypes: {fixedTuples: <the value in mion-api.json>}",
 		},
 	} {
 		Register(definition)

@@ -146,7 +146,7 @@ func TestRender_BoundedCollectionsCarryTheCollectionKeywords(t *testing.T) {
 	}
 }
 
-// A tuple is its fixed-length wire form: every slot in prefixItems, a missing optional as its absent marker, the
+// fixedTuples: a tuple is its fixed-length wire form, every slot in prefixItems, a missing optional as its absent marker, the
 // rest as one array; tsTuple keeps what a reader needs to rebuild the TypeScript tuple.
 func TestRender_TupleIsItsFixedLengthWire(t *testing.T) {
 	num := &reflection.RunType{Kind: reflection.KindNumber}
@@ -179,7 +179,7 @@ func TestRender_TupleIsItsFixedLengthWire(t *testing.T) {
 	}
 }
 
-// Optional and rest params render like a tuple; only a defaulted param degrades.
+// fixedTuples: optional and rest params render like a tuple; only a defaulted param degrades.
 func TestRender_FunctionParamsAreATuple(t *testing.T) {
 	num := &reflection.RunType{Kind: reflection.KindNumber}
 	str := &reflection.RunType{Kind: reflection.KindString}
@@ -199,7 +199,28 @@ func TestRender_FunctionParamsAreATuple(t *testing.T) {
 	}
 }
 
-// renderDoc renders with natural unions and a `0` marker for every optional slot.
+// Without the fixedTuples wire a tuple is short: required slots, then optional ones, then the rest as `items`. An
+// optional or rest param has no spelling.
+func TestRender_ShortTuple(t *testing.T) {
+	num := &reflection.RunType{Kind: reflection.KindNumber}
+	str := &reflection.RunType{Kind: reflection.KindString}
+	slot := func(name string, child *reflection.RunType, optional bool, flags ...string) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindTupleMember, Name: name, Child: child, Optional: optional, Flags: flags}
+	}
+	tuple := &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{slot("a", num, false), slot("b", str, true), slot("c", num, false, "rest")}}
+	want := "{type: 'array', prefixItems: [{type: 'number'}, {type: 'string'}], minItems: 1, items: {type: 'number'}, tsLabels: ['a', 'b', 'c']}"
+	if doc := renderDoc(tuple, derefOver(nil)); doc.Source != want {
+		t.Errorf("--- got ---\n%s\n--- want ---\n%s", doc.Source, want)
+	}
+	fn := &reflection.RunType{Kind: reflection.KindFunction, Return: num, Parameters: []*reflection.RunType{
+		{Kind: reflection.KindParameter, Name: "note", Child: str, Optional: true},
+	}}
+	if doc := renderDoc(fn, derefOver(nil)); doc.Source != "{}" || len(doc.Warnings) != 1 {
+		t.Errorf("an optional param degrades with a warning, got %s %v", doc.Source, doc.Warnings)
+	}
+}
+
+// renderDoc renders with natural unions and the short tuple.
 func renderDoc(root *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType) Document {
-	return RenderDocumentWire(root, deref, WireHooks{AbsentMarker: func(*reflection.RunType) string { return "0" }})
+	return RenderDocumentWire(root, deref, WireHooks{})
 }

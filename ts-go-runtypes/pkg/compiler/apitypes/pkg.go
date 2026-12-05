@@ -30,6 +30,8 @@ type PackageInput struct {
 	PureFnArtifact map[string]string
 	Manifest       string
 	Compiler       string
+	// FixedTuples is the tuple wire the server was built with, which a client must share.
+	FixedTuples bool
 }
 
 type serverPackage struct {
@@ -90,6 +92,7 @@ func BuildPackage(input PackageInput) (map[string]string, []string, error) {
 	files[path.Join(constants.ApiTypesManifestDir, constants.ApiModuleDir, constants.ApiManifestFile)] = input.Manifest
 	marker := apitypesmeta.Marker{
 		Format: apitypesmeta.MarkerFormatPlain, Package: server.Name, Compiler: input.Compiler, BuildVersion: input.Trimmed.BuildVersion,
+		FixedTuples: input.FixedTuples,
 	}
 	if len(vendor.dirs) > 0 {
 		marker.Format, marker.Vendored = apitypesmeta.MarkerFormatVendored, vendor.dirs

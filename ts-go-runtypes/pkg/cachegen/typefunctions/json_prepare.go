@@ -340,16 +340,17 @@ func emitIndexSignaturePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 	return RTCode{Code: body, Type: CodeS}
 }
 
-// emitTuplePrepareForJson folds the rest first, so every member then sits at its JSON position.
-// Not idempotent: a second run nests the rest again.
+// emitTuplePrepareForJson, in the fixedTuples wire, folds the rest first so every member then sits at its JSON
+// position. Not idempotent then: a second run nests the rest again.
 func emitTuplePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
 		return RTCode{Code: "", Type: CodeS}
 	}
 	var parts []string
-	members := tupleMembers(rt, ctx)
-	if restIndex := tupleRestIndex(members); restIndex >= 0 {
-		parts = append(parts, foldTupleRest(v, restIndex))
+	if ctx.FixedTuples() {
+		if restIndex := tupleRestIndex(tupleMembers(rt, ctx)); restIndex >= 0 {
+			parts = append(parts, foldTupleRest(v, restIndex))
+		}
 	}
 	for _, child := range rt.Children {
 		childRT := ctx.CompileChild(child, CodeS)
@@ -373,7 +374,9 @@ func foldTupleRest(v string, restIndex int) string {
 	return v + "[" + pos + "] = " + v + ".splice(" + pos + ")"
 }
 
-// emitTupleMemberPrepareForJson: a missing slot past the end grows the array; a rest walks foldTupleRest's array.
+// emitTupleMemberPrepareForJson writes a missing optional slot inside the value as null, so the array keeps its length.
+// In the fixedTuples wire a missing slot past the end grows the array with the absent marker, and a rest walks
+// foldTupleRest's array.
 func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
 		return RTCode{Code: "", Type: CodeS}
@@ -387,6 +390,9 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v s
 	accessor := v + "[" + idxLit + "]"
 	placeholder := ctx.InRootTuple() && passesNullPlaceholder(rt.Child, ctx)
 	if isRestTupleMember(rt) {
+		if !ctx.FixedTuples() {
+			return emitElementLoopSkipping(rt.Child, ctx, v, idxLit, placeholder)
+		}
 		return emitElementLoopSkipping(rt.Child, ctx, accessor, "0", placeholder)
 	}
 	ctx.SetChildAccessor(accessor)
@@ -399,7 +405,10 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v s
 		childRT.Code = "if (" + accessor + " !== null) {" + childRT.Code + "}"
 	}
 	if rt.Optional {
-		optionalCode := "if (" + accessor + " === undefined) {" + accessor + " = " + absentMarkerOf(rt.Child, ctx) + "}"
+		optionalCode := "if (" + accessor + " === undefined) {if (" + v + ".length > " + idxLit + ") " + accessor + " = null}"
+		if ctx.FixedTuples() {
+			optionalCode = "if (" + accessor + " === undefined) {" + accessor + " = " + absentMarkerOf(rt.Child, ctx) + "}"
+		}
 		if childRT.Code == "" {
 			return RTCode{Code: optionalCode, Type: CodeS}
 		}

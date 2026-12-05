@@ -30,6 +30,8 @@ Flags:
     	working directory (default: $PWD)
   --emit-mode string
     	what each cache entry ships in its code/factory slots: code (default) | functions | both | ts (both, as typed .ts modules)
+  --fixed-tuples
+    	send every tuple full length: a missing optional item as an absent marker, a rest as one array in the last slot (the wire scriptc's typed parse reads)
   --gen-dir string
     	where compile writes the generated cache modules (default <cwd>/.mion; also the tsconfig "genDir" plugin key, flag overrides it)
   --hash-length int
@@ -100,6 +102,8 @@ Flags:
     	working directory (default: $PWD)
   --emit-mode string
     	what each cache entry ships in its code/factory slots: code (default) | functions | both | ts (both, as typed .ts modules)
+  --fixed-tuples
+    	send every tuple full length: a missing optional item as an absent marker, a rest as one array in the last slot (the wire scriptc's typed parse reads)
   --gen-dir string
     	RunTypes output root override (precedence: this flag > tsconfig genDir > inferred <srcDir>/.mion)
   --hash-length int
@@ -187,6 +191,7 @@ Shared options (same meaning under every command):
     --pattern-sample-retries N  per-sample draw multiplier for pattern generation (default 10)
     --pure-fn-report-wire / --pure-fn-report-file
     --json-max-bytes=false      emit no compact-JSON maximum on reflection roots (per-route size limits off; default on)
+    --fixed-tuples              send every tuple full length, the wire scriptc's typed parse reads (default off)
     --pprof-cpu PATH / --pprof-heap PATH
     -h, --help          show help
     --version           print version (binary + pinned tsgo revision) and exit

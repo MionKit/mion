@@ -55,6 +55,11 @@ export interface MionRunTypesOptions {
    *  route takes its own `maxBodySize` or the platform adapter's number. Maps onto the resolver's
    *  `jsonMaxBytes` option (also settable in tsconfig). */
   derivedPayloadLimits?: boolean;
+  /** Send every tuple at full length (default false), the tuple JSON a typed parser that refuses optional and rest
+   *  items can read: a missing optional item becomes a marker (`0`, `null` or `false`) and a rest becomes one array
+   *  in the last slot. It changes every type id, so a client and its server must share it. Also settable in
+   *  tsconfig as `fixedTuples`. */
+  fixedTuples?: boolean;
   /** JS runtime for the pattern-checking sidecar; node and bun are found on PATH, so set this (or
    *  `MION_JS_RUNTIME`) only for another runtime. With no runtime the build fails closed with format-no-js-runtime. */
   jsRuntime?: TsRuntypesPluginOptions['jsRuntime'];
@@ -132,6 +137,7 @@ export function toRunTypesOptions(options: MionPresetOptions = {}): TsRuntypesPl
     patternSampleCount: rt.patternSampleCount,
     patternSampleRetries: rt.patternSampleRetries,
     jsonMaxBytes: rt.derivedPayloadLimits,
+    fixedTuples: rt.fixedTuples,
     jsRuntime: rt.jsRuntime,
     extensions: options.extensions,
   };

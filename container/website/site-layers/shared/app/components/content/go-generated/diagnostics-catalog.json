@@ -1424,6 +1424,15 @@
       "example": null
     },
     {
+      "code": "rpc-client-types-other-tuple-wire",
+      "subsystem": "clients",
+      "level": "warning",
+      "headline": "The API package {package} was built with fixedTuples {builtWith}, this build has it {running}: the ids and the tuple JSON of both sides differ.",
+      "summary": "The `fixedTuples` option changes how every tuple goes on the wire and is part of every type id, so a client and a server must share it. The client reports a mismatch after reading the server response. Build the client with the `fixedTuples` value `mion-api.json` names.",
+      "fix": "runTypes: {fixedTuples: <the value in mion-api.json>}",
+      "example": null
+    },
+    {
       "code": "rpc-client-version-mismatch",
       "subsystem": "clients",
       "level": "runtimeError",

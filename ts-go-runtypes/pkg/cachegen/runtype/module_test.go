@@ -41,11 +41,17 @@ func emitModules(t *testing.T, roots []string, runTypes []*reflection.RunType) m
 // emitModulesWith is emitModules with the project's jsonMaxBytes switch explicit.
 func emitModulesWith(t *testing.T, roots []string, runTypes []*reflection.RunType, jsonMaxBytes bool) map[string]string {
 	t.Helper()
+	return emitModulesOpts(t, roots, runTypes, RowOptions{JSONMaxBytes: jsonMaxBytes})
+}
+
+// emitModulesOpts is emitModules with every row option explicit.
+func emitModulesOpts(t *testing.T, roots []string, runTypes []*reflection.RunType, opts RowOptions) map[string]string {
+	t.Helper()
 	sites := make([]protocol.Site, 0, len(roots))
 	for _, root := range roots {
 		sites = append(sites, protocol.Site{ID: root})
 	}
-	graph := CollectEntries(protocol.Dump{RunTypes: runTypes, Sites: sites}, jsonMaxBytes, nil, nil)
+	graph := CollectEntries(protocol.Dump{RunTypes: runTypes, Sites: sites}, opts, nil, nil)
 	modules, err := entrymodules.RenderGrouped(graph, nil, false)
 	if err != nil {
 		t.Fatalf("entrymodules.Render: %v", err)
@@ -290,7 +296,7 @@ func TestCollectEntries_KeyCoversImports(t *testing.T) {
 // emitFileModulesSites renders a dump from explicit sites, for a root several files reflect.
 func emitFileModulesSites(t *testing.T, sites []protocol.Site, runTypes []*reflection.RunType, jsonMaxBytes bool) map[string]string {
 	t.Helper()
-	graph := CollectEntries(protocol.Dump{RunTypes: runTypes, Sites: sites}, jsonMaxBytes, func(site protocol.Site) string { return "rt/" + site.File }, nil)
+	graph := CollectEntries(protocol.Dump{RunTypes: runTypes, Sites: sites}, RowOptions{JSONMaxBytes: jsonMaxBytes}, func(site protocol.Site) string { return "rt/" + site.File }, nil)
 	modules, err := entrymodules.RenderGrouped(graph, nil, false)
 	if err != nil {
 		t.Fatalf("render: %v", err)
@@ -362,7 +368,7 @@ func TestCollectEntries_SameRootInTwoFiles(t *testing.T) {
 	graph := CollectEntries(protocol.Dump{
 		RunTypes: []*reflection.RunType{{ID: "root1", Kind: reflection.KindString}},
 		Sites:    []protocol.Site{{ID: "root1", File: "a"}, {ID: "root1", File: "b"}},
-	}, false, func(site protocol.Site) string { return "rt/" + site.File }, nil)
+	}, RowOptions{}, func(site protocol.Site) string { return "rt/" + site.File }, nil)
 	modules, err := entrymodules.RenderGrouped(graph, nil, false)
 	if err != nil {
 		t.Fatalf("render: %v", err)
@@ -394,7 +400,7 @@ func TestCollectEntries_SoftDepsScopedToFile(t *testing.T) {
 			{ID: "root1", File: "mocks", Demand: []protocol.SiteDemand{{FnHash: "fmtx"}}},
 			{ID: "root1", File: "plain"},
 		},
-	}, false, func(site protocol.Site) string { return "rt/" + site.File }, nil)
+	}, RowOptions{}, func(site protocol.Site) string { return "rt/" + site.File }, nil)
 	if deps := graph["rt/mocks#root1"].SoftDeps; len(deps) != 1 {
 		t.Errorf("the mocking file's facade carries its demand, got %v", deps)
 	}
@@ -436,7 +442,7 @@ func TestNoReflectionRoots(t *testing.T) {
 	graph := CollectEntries(protocol.Dump{
 		RunTypes: []*reflection.RunType{{ID: "x1", Kind: reflection.KindString}},
 		Sites:    []protocol.Site{{ID: "x1", FnId: "Qm3p"}}, // createX site, not reflection
-	}, true, nil, nil)
+	}, RowOptions{JSONMaxBytes: true}, nil, nil)
 	if len(graph) != 0 {
 		t.Fatalf("expected empty graph for fn-only sites, got %d entries", len(graph))
 	}
@@ -718,7 +724,7 @@ func TestJSONMaxBytesSlot(t *testing.T) {
 		t.Errorf("expected the unbounded root row without the slot, got:\n%s", bundle)
 	}
 	// allModules mode: the per-node module of the root carries the same number
-	perNode := CollectEntriesPerNode(protocol.Dump{RunTypes: nodes, Sites: []protocol.Site{{ID: "tup"}, {ID: "plain"}}}, true)
+	perNode := CollectEntriesPerNode(protocol.Dump{RunTypes: nodes, Sites: []protocol.Site{{ID: "tup"}, {ID: "plain"}}}, RowOptions{JSONMaxBytes: true})
 	if got := perNode["tup"].ArgsText; !strings.HasSuffix(got, ",220") {
 		t.Errorf("per-node root args should end with the jsonMaxBytes slot, got: %s", got)
 	}
@@ -730,33 +736,47 @@ func TestJSONMaxBytesSlot(t *testing.T) {
 	if !strings.Contains(bundleOff, "['tup',26]") || strings.Contains(bundleOff, "220") {
 		t.Errorf("jsonMaxBytes off: expected the root row without the slot, got:\n%s", bundleOff)
 	}
-	perNodeOff := CollectEntriesPerNode(protocol.Dump{RunTypes: nodes, Sites: []protocol.Site{{ID: "tup"}, {ID: "plain"}}}, false)
+	perNodeOff := CollectEntriesPerNode(protocol.Dump{RunTypes: nodes, Sites: []protocol.Site{{ID: "tup"}, {ID: "plain"}}}, RowOptions{})
 	if got := perNodeOff["tup"].ArgsText; got != "'tup',26" {
 		t.Errorf("jsonMaxBytes off: per-node root args should carry no slot, got: %s", got)
 	}
 }
 
-// TestCollectEntries_OptionalTupleMemberCarriesItsAbsentMarker — slot 22 holds the marker the JSON encoders write for
-// a missing optional slot, so a client writing params by hand agrees with them; other rows leave it a hole.
-func TestCollectEntries_OptionalTupleMemberCarriesItsAbsentMarker(t *testing.T) {
+// TestCollectEntries_FixedTuplesRowSlots — in the fixedTuples wire slot 22 holds the marker the JSON encoders write for
+// a missing optional slot, so a client writing params by hand agrees with them, and slot 23 marks the tuple. Off, both
+// stay holes.
+func TestCollectEntries_FixedTuplesRowSlots(t *testing.T) {
 	pos0, pos1 := 0, 1
-	modules := emitModules(t, []string{"pair"}, []*reflection.RunType{
+	nodes := []*reflection.RunType{
 		{ID: "pair", Kind: reflection.KindTuple, Children: []*reflection.RunType{reflection.NewRef("first"), reflection.NewRef("second")}},
 		{ID: "first", Kind: reflection.KindTupleMember, Position: &pos0, Child: reflection.NewRef("str")},
 		{ID: "second", Kind: reflection.KindTupleMember, Position: &pos1, Optional: true, Child: reflection.NewRef("num")},
 		{ID: "str", Kind: reflection.KindString},
 		{ID: "num", Kind: reflection.KindNumber},
-	})
-	var all string
-	for _, module := range modules {
-		all += module
 	}
-	if !strings.Contains(all, "['second',") || !strings.Contains(all, ",null]") {
-		t.Errorf("the optional `number` member must carry the `null` marker in slot 22:\n%s", all)
+	rowOf := func(bundle, id string) string {
+		for _, line := range strings.Split(bundle, "\n") {
+			if strings.Contains(line, "['"+id+"',") {
+				return line
+			}
+		}
+		t.Fatalf("no row %s in:\n%s", id, bundle)
+		return ""
 	}
-	for _, line := range strings.Split(all, "\n") {
-		if strings.Contains(line, "['first',") && strings.Count(line, ",") > 20 {
-			t.Errorf("a required member must not carry slot 22: %s", line)
+	on := bundleOf(t, emitModulesOpts(t, []string{"pair"}, nodes, RowOptions{FixedTuples: true}))
+	if row := rowOf(on, "second"); !strings.HasSuffix(strings.TrimRight(row, ","), ",null]") {
+		t.Errorf("the optional `number` member must carry the `null` marker in slot 22: %s", row)
+	}
+	if row := rowOf(on, "pair"); !strings.HasSuffix(strings.TrimRight(row, ","), ",1]") || strings.Count(row, ",") < 23 {
+		t.Errorf("the tuple must carry fixedWire in slot 23: %s", row)
+	}
+	if row := rowOf(on, "first"); strings.Count(row, ",") > 20 {
+		t.Errorf("a required member must not carry slot 22: %s", row)
+	}
+	off := bundleOf(t, emitModulesOpts(t, []string{"pair"}, nodes, RowOptions{}))
+	for _, id := range []string{"pair", "first", "second"} {
+		if row := rowOf(off, id); strings.Count(row, ",") > 21 {
+			t.Errorf("off: row %s must carry neither slot 22 nor 23: %s", id, row)
 		}
 	}
 }

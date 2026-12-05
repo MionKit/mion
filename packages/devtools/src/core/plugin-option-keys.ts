@@ -18,6 +18,7 @@ const PLUGIN_OPTION_KEY_TABLE = {
   patternSampleRetries: true,
   maxUnknownKeys: true,
   jsonMaxBytes: true,
+  fixedTuples: true,
   markers: true,
   moduleMode: true,
   inlineMode: true,

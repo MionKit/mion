@@ -75,7 +75,8 @@ type AbsentMarkerFn func(child *reflection.RunType) string
 type WireHooks struct {
 	// UnionLayout nil spells every union in its natural form, correct for raw unions and the convert-parity path.
 	UnionLayout UnionLayoutFn
-	// AbsentMarker is required: the schema must admit the marker the encoder writes.
+	// AbsentMarker is set for the fixedTuples wire, so the schema admits the marker the encoder writes. Nil renders the
+	// short tuple: a missing optional item dropped from the end, the rest items spread.
 	AbsentMarker AbsentMarkerFn
 }
 
@@ -656,8 +657,11 @@ func (r *docRenderer) closedParts(node *reflection.RunType, params map[string]an
 	return append(parts, "additionalProperties: false")
 }
 
-// tupleText renders a tuple as its fixed-length wire form, see tupleSlotsText.
+// tupleText renders a tuple as its fixedTuples wire form (see tupleSlotsText), else as shortTupleText.
 func (r *docRenderer) tupleText(node *reflection.RunType) string {
+	if r.markerFor == nil {
+		return r.shortTupleText(node)
+	}
 	members := make([]*reflection.RunType, 0, len(node.Children))
 	for _, memberRef := range node.Children {
 		member := r.resolve(memberRef)
@@ -733,6 +737,70 @@ func (r *docRenderer) absentMarker(child *reflection.RunType) string {
 	return r.markerFor(child)
 }
 
+// shortTupleText renders a tuple as prefixItems / minItems / items, plus tsLabels when every slot is named.
+func (r *docRenderer) shortTupleText(node *reflection.RunType) string {
+	var required, optional []*reflection.RunType
+	var rest *reflection.RunType
+	var labels []string
+	memberCount, labelCount := 0, 0
+	for _, memberRef := range node.Children {
+		member := r.resolve(memberRef)
+		if member == nil {
+			return r.degrade("a tuple with an unresolved member rendered as {type: 'array'}")
+		}
+		inner := member.Child
+		memberCount++
+		if member.Name != "" {
+			labelCount++
+		}
+		isRest := false
+		for _, flag := range member.Flags {
+			if flag == "rest" {
+				isRest = true
+			}
+		}
+		labels = append(labels, member.Name)
+		switch {
+		case isRest:
+			if rest != nil {
+				r.warn("a tuple with two rest slots rendered as {type: 'array'}")
+				return "{type: 'array'}"
+			}
+			rest = inner
+		case member.Optional:
+			optional = append(optional, inner)
+		default:
+			if len(optional) > 0 || rest != nil {
+				r.warn("a tuple with interleaved optional slots rendered as {type: 'array'}")
+				return "{type: 'array'}"
+			}
+			required = append(required, inner)
+		}
+	}
+	labeled := memberCount > 0 && labelCount == memberCount
+	prefixParts := make([]string, 0, len(required)+len(optional))
+	for _, member := range append(append([]*reflection.RunType{}, required...), optional...) {
+		prefixParts = append(prefixParts, r.expr(member))
+	}
+	out := fmt.Sprintf("{type: 'array', prefixItems: [%s]", strings.Join(prefixParts, ", "))
+	if len(required) > 0 {
+		out += fmt.Sprintf(", minItems: %d", len(required))
+	}
+	if rest != nil {
+		out += fmt.Sprintf(", items: %s", r.expr(rest))
+	} else {
+		out += ", items: false"
+	}
+	if labeled {
+		quoted := make([]string, 0, len(labels))
+		for _, label := range labels {
+			quoted = append(quoted, QuoteSingle(label))
+		}
+		out += fmt.Sprintf(", tsLabels: [%s]", strings.Join(quoted, ", "))
+	}
+	return out + "}"
+}
+
 // templateText renders a template literal as pattern + tsTemplate, degrading to the anchored pattern
 // alone when a placeholder has no schema spelling.
 func (r *docRenderer) templateText(node *reflection.RunType) string {
@@ -758,8 +826,12 @@ func (r *docRenderer) templateText(node *reflection.RunType) string {
 		QuoteSingle(TemplateWirePattern(texts)), strings.Join(quotedTexts, ", "), strings.Join(placeholderTexts, ", "))
 }
 
-// functionText renders a signature as the tsFunction dialect, params as their wire tuple; a defaulted param degrades.
+// functionText renders a signature as the tsFunction dialect, params as their fixedTuples wire tuple; a defaulted
+// param degrades. Without the fixedTuples wire it is shortFunctionText.
 func (r *docRenderer) functionText(node *reflection.RunType) string {
+	if r.markerFor == nil {
+		return r.shortFunctionText(node)
+	}
 	params := make([]*reflection.RunType, 0, len(node.Parameters))
 	for _, paramRef := range node.Parameters {
 		param := r.resolve(paramRef)
@@ -773,6 +845,45 @@ func (r *docRenderer) functionText(node *reflection.RunType) string {
 		returnText = r.expr(node.Return)
 	}
 	return fmt.Sprintf("{tsFunction: {params: %s, return: %s}}", r.tupleSlotsText(params, true), returnText)
+}
+
+// shortFunctionText renders a signature as the tsFunction dialect; defaulted / optional / rest params degrade.
+func (r *docRenderer) shortFunctionText(node *reflection.RunType) string {
+	var prefixParts []string
+	var labels []string
+	labeled := len(node.Parameters) > 0
+	requiredCount := 0
+	for _, paramRef := range node.Parameters {
+		param := r.resolve(paramRef)
+		if param == nil || param.DefaultVal != nil || nodeHasFlag(param, "nonLiteralDefault") ||
+			param.Optional || nodeHasFlag(param, "rest") {
+			return r.degrade("a signature with optional/rest/defaulted parameters has no document spelling; rendered as {}")
+		}
+		if param.Name == "" {
+			labeled = false
+		}
+		labels = append(labels, param.Name)
+		prefixParts = append(prefixParts, r.expr(param.Child))
+		requiredCount++
+	}
+	returnText := "{jsType: 'void'}"
+	if node.Return != nil {
+		returnText = r.expr(node.Return)
+	}
+	paramsText := fmt.Sprintf("{type: 'array', prefixItems: [%s]", strings.Join(prefixParts, ", "))
+	if requiredCount > 0 {
+		paramsText += fmt.Sprintf(", minItems: %d", requiredCount)
+	}
+	paramsText += ", items: false"
+	if labeled {
+		quoted := make([]string, 0, len(labels))
+		for _, label := range labels {
+			quoted = append(quoted, QuoteSingle(label))
+		}
+		paramsText += fmt.Sprintf(", tsLabels: [%s]", strings.Join(quoted, ", "))
+	}
+	paramsText += "}"
+	return fmt.Sprintf("{tsFunction: {params: %s, return: %s}}", paramsText, returnText)
 }
 
 // nativeArguments derefs the KindParameter wrappers in a Map/Set node's Arguments slot, in order.

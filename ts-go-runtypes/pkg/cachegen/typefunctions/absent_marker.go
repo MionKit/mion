@@ -129,8 +129,8 @@ func absentMarkerOf(child *reflection.RunType, ctx *EmitContext) string {
 }
 
 // AbsentMarker is absentMarkerOf for a caller outside a walk, deref resolving KindRef sentinels.
-func AbsentMarker(child *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType) string {
-	return absentMarkerOf(child, &EmitContext{walker: &Walker{derefFn: deref}})
+func AbsentMarker(child *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType, fixedTuples bool) string {
+	return absentMarkerOf(child, &EmitContext{walker: &Walker{derefFn: deref, FixedTuples: fixedTuples}})
 }
 
 // firstFreeAbsentMarker with none free answers `null`, ok=false: a present `null` then reads as absent, by design.

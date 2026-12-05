@@ -33,6 +33,12 @@ describe('buildResolverArgs — bundler-lane project knobs', () => {
     expect(args[idx + 1]).toBe('0');
   });
 
+  it('forwards fixedTuples either way, nothing when unset', () => {
+    expect(buildResolverArgs('/proj', 'tsconfig.json', {fixedTuples: true})).toContain('--fixed-tuples');
+    expect(buildResolverArgs('/proj', 'tsconfig.json', {fixedTuples: false})).toContain('--fixed-tuples=false');
+    expect(buildResolverArgs('/proj', 'tsconfig.json', {}).join(' ')).not.toContain('fixed-tuples');
+  });
+
   it('forwards jsonMaxBytes only when false, as `--json-max-bytes=false`', () => {
     expect(buildResolverArgs('/proj', 'tsconfig.json', {jsonMaxBytes: false})).toContain('--json-max-bytes=false');
     expect(buildResolverArgs('/proj', 'tsconfig.json', {jsonMaxBytes: true}).join(' ')).not.toContain('json-max-bytes');

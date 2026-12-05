@@ -30,6 +30,8 @@ type FingerprintInputs struct {
 	MaxUnknownKeys int
 	// JSONMaxBytes is the root-row slot 21 switch: on and off render different root rows, so they never share cache entries.
 	JSONMaxBytes bool
+	// FixedTuples switches the tuple wire every json body emits.
+	FixedTuples bool
 }
 
 // Fingerprint hashes inputs into a stable 12-hex-char prefix, the per-build-options cache directory: short enough to keep paths
@@ -49,9 +51,10 @@ type FingerprintInputs struct {
 // v12 added the JSONMaxBytes switch.
 // v13 dropped the binary size-estimate inputs with the binary families.
 // v14 added MaxUnknownKeys.
+// v15 added FixedTuples.
 func Fingerprint(inputs FingerprintInputs) string {
 	var sb strings.Builder
-	sb.WriteString("v14\n")
+	sb.WriteString("v15\n")
 	sb.WriteString(inputs.BinaryVersion)
 	sb.WriteByte('\n')
 	sb.WriteString(inputs.BinaryStamp)
@@ -69,6 +72,8 @@ func Fingerprint(inputs FingerprintInputs) string {
 	sb.WriteString(strconv.Itoa(inputs.MaxUnknownKeys))
 	sb.WriteByte('\n')
 	sb.WriteString(strconv.FormatBool(inputs.JSONMaxBytes))
+	sb.WriteByte('\n')
+	sb.WriteString(strconv.FormatBool(inputs.FixedTuples))
 	sb.WriteByte('\n')
 	sum := sha256.Sum256([]byte(sb.String()))
 	return hex.EncodeToString(sum[:])[:12]

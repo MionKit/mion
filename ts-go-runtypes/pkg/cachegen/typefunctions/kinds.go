@@ -56,15 +56,16 @@ func tupleRestIndex(members []*reflection.RunType) int {
 	return -1
 }
 
-// isReshapedTupleMember: an optional or rest member's JSON slot differs from its value (absent marker, nested rest array).
-func isReshapedTupleMember(rt *reflection.RunType) bool {
-	return rt != nil && rt.Kind == reflection.KindTupleMember && (rt.Optional || isRestTupleMember(rt))
+// isReshapedTupleMember: in the fixedTuples wire an optional or rest member's JSON slot differs from its value
+// (absent marker, nested rest array).
+func isReshapedTupleMember(rt *reflection.RunType, ctx *EmitContext) bool {
+	return ctx.FixedTuples() && rt != nil && rt.Kind == reflection.KindTupleMember && (rt.Optional || isRestTupleMember(rt))
 }
 
-// hasReshapedTupleMember reports a tuple whose JSON differs from its value: an optional or rest item.
-func hasReshapedTupleMember(members []*reflection.RunType) bool {
+// hasReshapedTupleMember reports a tuple whose fixedTuples JSON differs from its value: an optional or rest item.
+func hasReshapedTupleMember(members []*reflection.RunType, ctx *EmitContext) bool {
 	for _, member := range members {
-		if isReshapedTupleMember(member) {
+		if isReshapedTupleMember(member, ctx) {
 			return true
 		}
 	}

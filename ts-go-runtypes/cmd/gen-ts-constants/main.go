@@ -52,14 +52,14 @@ func buildBatchKeyConstants() string {
 		"export const BATCH_KEY_MAPPED_ARG_MARK = " + strconv.Quote(constants.BatchKeyMappedArgMark) + ";\n"
 }
 
-// buildFetchMetadataConstants writes the absent marker of mionFetchMetadata's optional `mode: 'only' | 'all'`, which
-// the client sends before it has the middleware's row; the marker helper picks it like any compiled encoder.
+// buildFetchMetadataConstants writes the fixedTuples absent marker of mionFetchMetadata's optional `mode: 'only' | 'all'`,
+// which the client sends before it has the middleware's row; the marker helper picks it like any compiled encoder.
 func buildFetchMetadataConstants() string {
 	mode := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{
 		{Kind: reflection.KindLiteral, Literal: "only"},
 		{Kind: reflection.KindLiteral, Literal: "all"},
 	}}
-	marker := typefunctions.AbsentMarker(mode, func(rt *reflection.RunType) *reflection.RunType { return rt })
+	marker := typefunctions.AbsentMarker(mode, func(rt *reflection.RunType) *reflection.RunType { return rt }, true)
 	return codegen.Header(tool, "pkg/cachegen/typefunctions/absent_marker.go", regen) + "\n" +
 		"/** The absent marker of `mionFetchMetadata`'s optional `mode` param, for a request sent before its row is known. */\n" +
 		"export const FETCH_METADATA_MODE_ABSENT = " + marker + ";\n"

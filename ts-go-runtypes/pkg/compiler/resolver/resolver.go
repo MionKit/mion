@@ -107,6 +107,9 @@ type Options struct {
 	// can have (row slot 21), which is what a framework derives per-route limits from. On by default; off means the slot
 	// is never computed. A disk-fingerprint input: it changes the emitted root rows.
 	JSONMaxBytes bool
+	// FixedTuples emits the fixed-length tuple wire (every tuple full length, an absent marker for a missing optional,
+	// a rest as one array in the last slot). It salts every type id, so the two modes never share an id or an entry.
+	FixedTuples bool
 	// PureFnReportWire populates Response.PureFnSites / BatchSites (whole program on generate, the rescanned files'
 	// delta on scan); off by default, so the normal rewrite pipeline pays nothing.
 	// Report-only, not a disk-fingerprint input; batch-id injection is NOT gated by it.
@@ -276,6 +279,7 @@ func newRTStore(opts Options, incremental bool) *diskcache.Store {
 		PatternSampleRetries: opts.PatternSampleRetries,
 		MaxUnknownKeys:       opts.MaxUnknownKeys,
 		JSONMaxBytes:         opts.JSONMaxBytes,
+		FixedTuples:          opts.FixedTuples,
 	})
 	return diskcache.New(baseDir, fp)
 }
@@ -313,7 +317,8 @@ func New(prog *program.Program, opts Options) (*Session, error) {
 	pureFnIndex := purefnindex.NewStore(prog.FS)
 	markerOpts.PureFnBindings = pureFnIndex
 	cache := runtype.NewCache(typeChecker, runtype.Options{
-		HashLength: opts.HashLength,
+		HashLength:  opts.HashLength,
+		FixedTuples: opts.FixedTuples,
 	})
 	cache.SetMarkerOptions(markerOpts)
 	cache.SetEnvironment(prog.EnvironmentFile)
@@ -345,7 +350,8 @@ func New(prog *program.Program, opts Options) (*Session, error) {
 func NewServer(opts Options) *Session {
 	return &Session{
 		cache: runtype.NewCache(nil, runtype.Options{
-			HashLength: opts.HashLength,
+			HashLength:  opts.HashLength,
+			FixedTuples: opts.FixedTuples,
 		}),
 		marker:                  marker.WithDefaults(opts.Marker),
 		opts:                    opts,

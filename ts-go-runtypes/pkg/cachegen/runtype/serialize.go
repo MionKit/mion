@@ -22,9 +22,11 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// Options configures the hash length: zero uses the hashid default, longer ids trade source size for fewer collisions.
+// Options configures the hash length (zero uses the hashid default, longer ids trade source size for fewer collisions)
+// and the tuple wire mode, which salts every id.
 type Options struct {
-	HashLength int
+	HashLength  int
+	FixedTuples bool
 }
 
 func (opts Options) hashLength() int {
@@ -452,16 +454,22 @@ func (cache *Cache) intern(structural, id string) {
 	cache.byID[id] = structural
 }
 
-// versionSalt prefixes every hash input, so one structural id maps to different short hashes across binary versions.
+// versionSalt prefixes every hash input, so one structural id maps to different short hashes across binary versions
+// and tuple wire modes.
 // Folded in via UniqueSalted, never retained per id, so the dict stores only the bare structural string.
 // Read at call time, not as a package var: version_test.go swaps constants.Version mid-process.
-func versionSalt() string { return constants.Version + "|" }
+func versionSalt(fixedTuples bool) string {
+	if fixedTuples {
+		return constants.Version + "|ft|"
+	}
+	return constants.Version + "|"
+}
 
 // uniqueDict assigns a short hash for structural via the dict. On a collision it latches for the resolver (→ marker-type-id-collision)
 // and returns a NUMBERED placeholder: an id derived from the shared hash alone would fold the two colliding
 // structurals into ONE cache entry. The build fails on the diagnostic, so the placeholder never ships.
 func (cache *Cache) uniqueDict(structural string, length int) string {
-	hash, err := cache.dict.UniqueSalted(versionSalt(), structural, length)
+	hash, err := cache.dict.UniqueSalted(versionSalt(cache.opts.FixedTuples), structural, length)
 	if err == nil {
 		return hash
 	}

@@ -778,6 +778,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'marker',
     slots: ['package', 'builtWith', 'running'],
   },
+  'rpc-client-types-other-tuple-wire': {
+    headline:
+      'The API package {package} was built with fixedTuples {builtWith}, this build has it {running}: the ids and the tuple JSON of both sides differ.',
+    level: 'warning',
+    family: 'marker',
+    slots: ['package', 'builtWith', 'running'],
+  },
   'rpc-client-version-mismatch': {
     headline:
       'This client injects the build version {clientVersion} but the API in the same program injects {apiVersion}; the client reports a version mismatch against its own server.',

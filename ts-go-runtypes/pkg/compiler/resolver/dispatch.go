@@ -78,9 +78,9 @@ func elapsedMs(start time.Time) float64 {
 func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowHomes, rtOpts typefunctions.RenderOpts, pureFnGraph entrymodules.Graph, metrics *protocol.Metrics) (map[string]string, map[string]string, error) {
 	var graph entrymodules.Graph
 	if sess.opts.ModuleMode == constants.ModuleModeAllModules {
-		graph = runtype.CollectEntriesPerNode(dump, sess.opts.JSONMaxBytes)
+		graph = runtype.CollectEntriesPerNode(dump, sess.rowOptions())
 	} else {
-		graph = runtype.CollectEntries(dump, sess.opts.JSONMaxBytes, sess.reflectionModuleFor, homes)
+		graph = runtype.CollectEntries(dump, sess.rowOptions(), sess.reflectionModuleFor, homes)
 	}
 
 	familyGraphs, err := sess.collectFamilies(dump, rtOpts, metrics)
@@ -1076,4 +1076,9 @@ func (sess *Session) dispatchTsCompile() (float64, error) {
 	}
 	sess.Program.TS.Emit(context.Background(), options)
 	return float64(time.Since(start).Microseconds()) / 1000.0, nil
+}
+
+// rowOptions are the build options the reflection rows render from.
+func (sess *Session) rowOptions() runtype.RowOptions {
+	return runtype.RowOptions{JSONMaxBytes: sess.opts.JSONMaxBytes, FixedTuples: sess.opts.FixedTuples}
 }

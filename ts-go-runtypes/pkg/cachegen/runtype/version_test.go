@@ -119,3 +119,23 @@ func testContains(haystack, needle string) bool {
 	}
 	return false
 }
+
+// TestFixedTuples_SaltsEveryId — the fixedTuples wire moves every id, like a version bump, so the two modes never share
+// an id, a cache entry or a build version; off keeps the plain version salt.
+func TestFixedTuples_SaltsEveryId(t *testing.T) {
+	originalVersion := constants.Version
+	t.Cleanup(func() { constants.Version = originalVersion })
+	constants.Version = "v-fixed-tuples"
+
+	off := NewCache(nil, Options{}).SerializeAtomicKind(reflection.KindString)
+	on := NewCache(nil, Options{FixedTuples: true}).SerializeAtomicKind(reflection.KindString)
+	if off == on {
+		t.Errorf("fixedTuples on and off share the id %q", off)
+	}
+	if again := NewCache(nil, Options{FixedTuples: true}).SerializeAtomicKind(reflection.KindString); again != on {
+		t.Errorf("fixedTuples id not stable: %q then %q", on, again)
+	}
+	if versionSalt(false) != constants.Version+"|" {
+		t.Errorf("off must keep the plain version salt, got %q", versionSalt(false))
+	}
+}
