@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- each handler exists only to read its type */
 /* ########
  * 2026 mion
  * Author: Ma-jerez
@@ -26,6 +25,8 @@ describe('CallContext: no argument means no shared data', () => {
       // @ts-expect-error a bare context has no shared data
       ctx.shared.anything = 1;
     };
+    expectTypeOf(read).toBeFunction();
+    expectTypeOf(write).toBeFunction();
   });
 
   it('accepts every context form in AnyCallContext, and the typed forms in a router with a factory', () => {
