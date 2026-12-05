@@ -12,9 +12,12 @@ import (
 func tupleWireTypes() map[string]*reflection.RunType {
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	big := &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}
 	pos0, pos1 := 0, 1
 	all := []*reflection.RunType{
-		num, str,
+		num, str, big,
+		{ID: "m1bigRest", Kind: reflection.KindTupleMember, Position: &pos1, Flags: []string{"rest"}, Child: makeRef("big")},
+		{ID: "restBig", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("m0num"), makeRef("m1bigRest")}},
 		{ID: "m0num", Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("num")},
 		{ID: "m0str", Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("str")},
 		{ID: "m1str", Kind: reflection.KindTupleMember, Position: &pos1, Child: makeRef("str")},
@@ -160,6 +163,19 @@ func TestTupleWire_OffKeepsTheShortTuple(t *testing.T) {
 		// a rest of strings is the value's own JSON
 		if body, noop := compileTupleWire(t, family, "rest", false); !noop {
 			t.Errorf("%s rest: want noop, got %s", family.name, body)
+		}
+	}
+}
+
+// Off, a decoder whose only work is the rest loop keeps the loop's own array check alone, as main wrote it.
+func TestTupleWire_OffRestDecodeChecksTheArrayOnce(t *testing.T) {
+	for _, family := range tupleWireFamilies {
+		if family.encode {
+			continue
+		}
+		body, _ := compileTupleWire(t, family, "restBig", false)
+		if got := strings.Count(body, "Array.isArray(v)"); got != 1 {
+			t.Errorf("%s restBig: want one array check, got %d in %s", family.name, got, body)
 		}
 	}
 }
