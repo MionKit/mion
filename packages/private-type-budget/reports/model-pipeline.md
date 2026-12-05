@@ -24,11 +24,11 @@ checker.
 | 1 | slim table + row | 884 | 884 | 884 |
 | 2 | refineTableType | 1082 | 1082 | 1966 |
 | 3 | Infer* models | 545 | 545 | 2511 |
-| 4 | mion route api | 511 | 525 | 3022 |
-| 5 | initClient | 3157 | 3179 | 6179 |
-| 6 | db query (toDrizzle) | 8470 | 8470 | 14649 |
+| 4 | mion route api | 518 | 525 | 3029 |
+| 5 | initClient | 3149 | 3179 | 6178 |
+| 6 | db query (toDrizzle) | 8469 | 8470 | 14647 |
 
-Total for the whole chain: **14649**, against a total budget of **14718**.
+Total for the whole chain: **14647**, against a total budget of **14718**.
 
 | Downstream consumer, read from the emitted `.d.ts` | Value |
 | ---- | ----: |
@@ -44,11 +44,11 @@ Total for the whole chain: **14649**, against a total budget of **14718**.
 | 1 | slim table + row | 903 | 903 | 903 |
 | 2 | refineTableType | 1079 | 1079 | 1982 |
 | 3 | Infer* models | 545 | 545 | 2527 |
-| 4 | mion route api | 511 | 525 | 3038 |
-| 5 | initClient | 3157 | 3179 | 6195 |
-| 6 | db query (toDrizzle) | 7143 | 7143 | 13338 |
+| 4 | mion route api | 518 | 525 | 3045 |
+| 5 | initClient | 3149 | 3179 | 6194 |
+| 6 | db query (toDrizzle) | 7142 | 7143 | 13336 |
 
-Total for the whole chain: **13338**, against a total budget of **13407**.
+Total for the whole chain: **13336**, against a total budget of **13407**.
 
 | Downstream consumer, read from the emitted `.d.ts` | Value |
 | ---- | ----: |
@@ -64,11 +64,11 @@ Total for the whole chain: **13338**, against a total budget of **13407**.
 | 1 | slim table + row | 908 | 908 | 908 |
 | 2 | refineTableType | 1074 | 1074 | 1982 |
 | 3 | Infer* models | 545 | 545 | 2527 |
-| 4 | mion route api | 510 | 524 | 3037 |
-| 5 | initClient | 3157 | 3179 | 6194 |
-| 6 | db query (toDrizzle) | 7317 | 7317 | 13511 |
+| 4 | mion route api | 517 | 524 | 3044 |
+| 5 | initClient | 3149 | 3179 | 6193 |
+| 6 | db query (toDrizzle) | 7316 | 7317 | 13509 |
 
-Total for the whole chain: **13511**, against a total budget of **13580**.
+Total for the whole chain: **13509**, against a total budget of **13580**.
 
 | Downstream consumer, read from the emitted `.d.ts` | Value |
 | ---- | ----: |
