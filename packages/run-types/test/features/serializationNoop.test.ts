@@ -60,7 +60,7 @@ describe('json noop markers (00JsonOnly.spec.ts port)', () => {
     expect(rjEntry(encId)?.isNoop).toBe(false);
   });
 
-  it('tuple json encode is noop when nothing needs encoding, its decoder still checks the length', () => {
+  it('tuple json encode/decode should be marked as noop when there are no actions required', () => {
     const noopId = getRunTypeId<TupleNoJsonENCDECRequired>();
     const encId = getRunTypeId<TupleSonENCDECRequired>();
     createJsonEncoderFn<TupleNoJsonENCDECRequired>(undefined, {strategy: 'mutate'});
@@ -69,7 +69,7 @@ describe('json noop markers (00JsonOnly.spec.ts port)', () => {
     createJsonDecoderFn<TupleSonENCDECRequired>(undefined, {strategy: 'mutate'});
 
     expect(pjEntry(noopId)).toBeUndefined();
-    expect(rjEntry(noopId)?.isNoop).toBe(false);
+    expect(rjEntry(noopId)).toBeUndefined();
     expect(pjEntry(encId)?.isNoop).toBe(false);
     expect(rjEntry(encId)?.isNoop).toBe(false);
   });

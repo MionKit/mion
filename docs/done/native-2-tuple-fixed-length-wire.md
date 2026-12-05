@@ -171,10 +171,10 @@ is `PublicApi.types.params` (`rpc-router/src/types/publicMethods.ts:98-111`), co
   only the first round has to work. The client encodes `params.slice()`, so the top-level rest fold and a top-level
   union are written once on a retry (pinned by a client test). A union nested in the caller's objects is still
   wrapped again on a retry: accepted, no deep copy, no docs.
-- **Every tuple decoder checks the fixed length (user decision), not the router.** rj, rjs and cjr, root and nested,
+- **A tuple decoder checks the fixed length (user decision), not the router.** rj, rjs and cjr, root and nested,
   throw a typed `[mion]` error on an array of another length or a rest slot that is not an array, like the union
-  decoder. The router maps a params decoder's throw to `serialization-error`; its own length check is gone. A tuple
-  decoder is therefore never a noop (the refusal half of the rj / cjr noop predicates, the tuple arm of rjs).
+  decoder, for a tuple with an optional or rest item. A tuple with neither is its own JSON: its decoder stays noop and
+  validation refuses another length, as on main. The router maps a params decoder's throw to `serialization-error`.
 - **A first send of rest params is refused by `mionFetchMetadata` (user decision).** A flat body like `[1, [5, 6]]`
   for `(first: number, ...items: unknown[])` has the folded form's length, so the decoder can not tell them apart.
   For each id it is asked rows for whose params have a rest, the middleware stops the call with
@@ -613,7 +613,8 @@ this change touched, review its report against the code, and commit it as its ow
 
 - Every JSON encoder writes tuples at full length, a missing optional as its slot's marker, rest as one last array; every decoder
   reads that form back to the same flat value.
-- Every tuple decoder refuses an array of the wrong length; batch mappings into rest params land in the rest slot.
+- A tuple decoder with an optional or rest item refuses an array of the wrong length; batch mappings into rest params
+  land in the rest slot.
 - The client writes the fixed form on every path, `paramsRest` and `paramsWireLength` reach it.
 - JSON size bound (rest bug fixed), JSON schema (function params fixed) and `JSONShape` match the new form.
 - The mutate resend question is settled with a test.

@@ -61,6 +61,16 @@ func isReshapedTupleMember(rt *reflection.RunType) bool {
 	return rt != nil && rt.Kind == reflection.KindTupleMember && (rt.Optional || isRestTupleMember(rt))
 }
 
+// hasReshapedTupleMember reports a tuple whose JSON differs from its value: an optional or rest item.
+func hasReshapedTupleMember(members []*reflection.RunType) bool {
+	for _, member := range members {
+		if isReshapedTupleMember(member) {
+			return true
+		}
+	}
+	return false
+}
+
 // isSymbolKeyedIndexSig reports whether a KindIndexSignature has a symbol-typed key (`{[k: symbol]: T}`);
 // every emit skips it, because a for-in loop never enumerates a symbol-keyed property.
 func isSymbolKeyedIndexSig(rt *reflection.RunType, ctx *EmitContext) bool {

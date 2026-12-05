@@ -112,17 +112,11 @@ func TestTupleWire_RestIsOneSlot(t *testing.T) {
 	}
 }
 
-func TestTupleWire_FixedTupleDecoderChecksLength(t *testing.T) {
+// A tuple with no optional or rest item is its own JSON: validation refuses another length, the decoder stays noop.
+func TestTupleWire_FixedTupleStaysNoop(t *testing.T) {
 	for _, family := range tupleWireFamilies {
-		body, noop := compileTupleWire(t, family, "fixed")
-		if family.encode {
-			if !noop {
-				t.Errorf("%s: `[number, string]` should encode as is, got %s", family.name, body)
-			}
-			continue
-		}
-		if noop || !strings.Contains(body, "if (v.length !== 2) throw new Error(tupWireErr)") {
-			t.Errorf("%s: `[number, string]` should refuse another length, got %s", family.name, body)
+		if body, noop := compileTupleWire(t, family, "fixed"); !noop {
+			t.Errorf("%s: `[number, string]` should be noop, got %s", family.name, body)
 		}
 	}
 }

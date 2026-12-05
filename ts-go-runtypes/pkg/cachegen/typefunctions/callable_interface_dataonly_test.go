@@ -121,8 +121,8 @@ func valueSiteTypes(t *testing.T) (*EmitContext, map[string]*reflection.RunType)
 
 func TestNonDataValueSites_IndexSignatureOfCallableLikeFunction(t *testing.T) {
 	ctx, types := valueSiteTypes(t)
-	if got, want := restoreRefusalReachable(types["recCal"], ctx), restoreRefusalReachable(types["recFn"], ctx); got != want {
-		t.Errorf("restoreRefusalReachable: callable-interface record = %v, function record = %v", got, want)
+	if got, want := restoreKeyGuardReachable(types["recCal"], ctx), restoreKeyGuardReachable(types["recFn"], ctx); got != want {
+		t.Errorf("restoreKeyGuardReachable: callable-interface record = %v, function record = %v", got, want)
 	}
 	if got, want := isNoopForRestoreJsonSafe(types["recCal"], ctx), isNoopForRestoreJsonSafe(types["recFn"], ctx); got != want {
 		t.Errorf("isNoopForRestoreJsonSafe: callable-interface record = %v, function record = %v", got, want)
