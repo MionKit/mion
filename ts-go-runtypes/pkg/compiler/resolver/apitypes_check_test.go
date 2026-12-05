@@ -143,13 +143,18 @@ func TestApiTypes_OtherCompilerWarns(t *testing.T) {
 	}
 }
 
-// TestApiTypes_OtherTupleWireWarns: a package built with fixedTuples on, read by a build with it off.
-func TestApiTypes_OtherTupleWireWarns(t *testing.T) {
+// TestApiTypes_OtherTupleWireIsRuntimeError: a package built with fixedTuples on, read by a build with it off.
+func TestApiTypes_OtherTupleWireIsRuntimeError(t *testing.T) {
 	marker := `{"format": 1, "package": "@acme/api", "compiler": "` + constants.Version + `", "buildVersion": "x", "fixedTuples": true}`
 	diags := typesOnlyClient(t, typesOnlyPackageJSON, marker, "'notTheServer'", constants.ClientRoutesBundle)
 	codes := apiTypesCodes(diags)
 	if !strings.Contains(codes, diagnostics.CodeApiMetaTypesOtherTupleWire) || strings.Contains(codes, diagnostics.CodeApiMetaTypesOtherCompiler) {
 		t.Fatalf("want rpc-client-types-other-tuple-wire alone among the marker codes, got %+v", diags)
+	}
+	for _, diag := range diags {
+		if diag.Code == diagnostics.CodeApiMetaTypesOtherTupleWire && diag.Severity != diagnostics.SeverityError {
+			t.Fatalf("a fixedTuples mismatch must halt the build, got severity %v", diag.Severity)
+		}
 	}
 }
 

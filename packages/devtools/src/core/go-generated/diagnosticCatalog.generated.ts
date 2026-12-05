@@ -781,7 +781,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'rpc-client-types-other-tuple-wire': {
     headline:
       'The API package {package} was built with fixedTuples {builtWith}, this build has it {running}: the ids and the tuple JSON of both sides differ.',
-    level: 'warning',
+    level: 'runtimeError',
     family: 'marker',
     slots: ['package', 'builtWith', 'running'],
   },
