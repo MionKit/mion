@@ -35,7 +35,7 @@ export interface CallContext<SharedData extends Record<string, any> = NoSharedDa
 /** `ctx.shared` without a `sharedDataFactory`: reading any key is a type error */
 export type NoSharedData = object;
 
-/** A context with any shared data, for code that accepts every handler's context */
+/** For code that accepts every handler's context */
 export type AnyCallContext = CallContext<any>;
 
 // ####### REQUEST & RESPONSE #######

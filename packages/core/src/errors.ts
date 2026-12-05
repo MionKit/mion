@@ -101,8 +101,7 @@ export class RpcError<ErrType extends string, ErrData = undefined>
   public readonly id?: number | string;
   /** the message that will be returned in the response */
   public readonly publicMessage: string;
-  /** options data related to the error, ie validation data, must be json serializable.
-   *  Not `Readonly<unknown>` for AnyRpcError: that is `{}`, and the encoders would write the data as an empty object. */
+  /** Must be json serializable. `unknown` skips Readonly: `Readonly<unknown>` is `{}`, encoded as an empty object. */
   public readonly errorData?: unknown extends ErrData ? ErrData : Readonly<ErrData>;
   /** optional http status code */
   statusCode?: number;

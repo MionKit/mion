@@ -186,8 +186,7 @@ async function deserializeJsonResponseBody(response: Response, takeRaw: TakeRaw 
   }
 }
 
-/** Takes [MION_ROUTES.thrownErrors] out WITHOUT flattening it into the body, so the returned-vs-thrown split
- * survives for error classification. Thrown errors are not strongly typed and deserialize as AnyRpcError. */
+/** Never flattens [MION_ROUTES.thrownErrors] into the body: error classification needs the returned-vs-thrown split. */
 function extractThrownErrors(parsedBody: any): {
   platformError?: AnyRpcError;
   thrownErrors?: Record<string, AnyRpcError>;

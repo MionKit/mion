@@ -49,8 +49,8 @@ export interface RouterTypes {
   /** Keys added to the options of every handler kind. */
   handler?: object;
 }
-/** The router types the helpers read: `ctx.shared` (what `sharedDataFactory` returns, `NoSharedData` without one) joins them
- *  once per router. Read off `O` in every helper instead, it makes the factory's unknown-key constraint cost far more. */
+/** Joins `ctx.shared` to the router types once per router: read off `O` in every helper instead,
+ *  the `sharedDataFactory` unknown-key constraint costs far more. */
 export type WithShared<O, T> = O extends {sharedDataFactory: SharedDataFactory<infer Shared>} ? T & {readonly shared: Shared} : T;
 type SharedOf<T> = T extends {readonly shared: infer Shared extends Record<string, any>} ? Shared : NoSharedData;
 // Two helpers, not one keyed by part: the shared `Record<Part, infer Keys>` form costs the route step ~30 instantiations.

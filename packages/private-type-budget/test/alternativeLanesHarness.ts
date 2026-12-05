@@ -131,8 +131,8 @@ const LANE_BUDGETS: Record<DialectName, LaneBudgets> = {
   // Reviewed rises, step 1 only (a one-time cost, later steps unchanged): builder 553 -> 558 (sqlite 549 -> 554) for
   // the optional `generator` key, then type-only 47 -> 61 and builder 558 -> 574 (sqlite 554 -> 570) for the
   // generator-or-mockSamples rule (GeneratorOrSamples).
-  // Reviewed rise, step 4: type-only 500 -> 507, builder 496 -> 502, for RpcError's errorData reading `unknown` on
-  // AnyRpcError (the encoders write `{}` for `Readonly<unknown>`); initClient drops 8, so the chain total goes down.
+  // Reviewed rise, step 4: type-only 500 -> 507, builder 496 -> 502, for AnyRpcError's `unknown` errorData.
+  // initClient drops 8, so the chain total goes down.
   pg: {typeOnly: [61, 393, 254, 507, 3106], builder: [574, 384, 262, 502, 3346]},
   mysql: {typeOnly: [61, 393, 254, 507, 3106], builder: [574, 384, 262, 502, 3346]},
   sqlite: {typeOnly: [61, 388, 254, 507, 3106], builder: [570, 379, 262, 502, 3346]},

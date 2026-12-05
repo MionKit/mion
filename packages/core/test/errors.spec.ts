@@ -284,8 +284,7 @@ describe('FatalError should', () => {
   });
 });
 
-// errorData is typed only when an error carries data: the default is `undefined`, and `AnyRpcError` takes every error.
-// The `expectTypeOf` and `@ts-expect-error` lines are checked by the `typecheck:test` pass.
+// `typecheck:test` checks the `expectTypeOf` and `@ts-expect-error` lines.
 describe('errorData types', () => {
   it('infer undefined when an error carries no data', () => {
     const error = new RpcError({type: 'not-found', publicMessage: 'no'});
