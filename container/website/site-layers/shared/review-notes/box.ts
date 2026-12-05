@@ -106,8 +106,8 @@ export function insideOnly(region: Edges, view: View): (node: Node) => boolean {
 }
 const isInline = (element: Element, display: string) => display === 'inline' && element.namespaceURI !== SVG
 
-// The part of an iframe's view inside `region`: `at` in canvas pixels from the picture's corner, `inner` in the
-// iframe's own viewport pixels. `view`: the iframe's content box in viewport pixels. Null when it shows nothing there.
+// `view`: the iframe's content box, in viewport pixels.
+// `at`: canvas pixels from the picture's corner; `inner`: the iframe's own viewport pixels.
 export function frameRegion(view: Edges, region: Edges, scale: number): { at: { x: number, y: number }, inner: DOMRect } | null {
   const left = Math.max(view.left, region.left)
   const top = Math.max(view.top, region.top)

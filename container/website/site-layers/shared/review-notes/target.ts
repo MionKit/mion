@@ -68,7 +68,7 @@ function yielder(): () => Promise<void> {
   }
 }
 
-// Draws `region` (viewport pixels of `root`'s page) of `root`. `anchorBox`: where the page has the anchor, if any.
+// `region`: viewport pixels of `root`'s page. `anchorBox` is ignored when the anchor is not under `root`.
 async function paint(root: HTMLElement, region: DOMRect, scale: number, anchorBox: DOMRect): Promise<HTMLCanvasElement> {
   const view = root.ownerDocument.defaultView!
   const rootBox = root.getBoundingClientRect()
@@ -135,7 +135,7 @@ async function paint(root: HTMLElement, region: DOMRect, scale: number, anchorBo
   }
 }
 
-// Draws each same-site iframe's visible part over its spot; another site's page cannot be read and stays blank.
+// Another origin's iframe cannot be read and stays blank.
 async function addFrames(canvas: HTMLCanvasElement, page: Document, region: DOMRect, scale: number): Promise<void> {
   const context2d = canvas.getContext('2d')
   for (const frame of Array.from(page.querySelectorAll('iframe'))) {
