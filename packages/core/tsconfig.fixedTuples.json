@@ -1,0 +1,5 @@
+{
+  // The program vitest.fixedTuples.config.ts compiles: the adapter suite, built with fixedTuples on.
+  "extends": "./tsconfig.json",
+  "include": ["src/**/*", "index.ts", "test/support/**/*", "test/runtypes/mionAdapter.spec.ts"]
+}

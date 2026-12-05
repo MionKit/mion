@@ -31,7 +31,7 @@ export const BATCHES = [
   {name: 'runtypes-ts', projects: ['runtypes-ts']},
   {name: 'runtypes-devtools', projects: ['devtools-core']},
   {name: 'runtypes-satellites', projects: ['playground', '@mionjs/go-be-sidecar', 'mock-format-isolation', 'runtypes-fixed-tuples']},
-  {name: 'mion-core', projects: ['core', 'router', 'router-fixed-tuples', 'test-router-fuzz', 'test-router-fuzz-fixed-tuples']},
+  {name: 'mion-core', projects: ['core', 'core-fixed-tuples', 'router', 'router-fixed-tuples', 'test-router-fuzz', 'test-router-fuzz-fixed-tuples']},
   {
     name: 'mion-drizzle',
     projects: ['drizzle-root', 'drizzle-pg', 'drizzle-mysql', 'drizzle-sqlite', 'devtools', 'platform-aws', 'platform-gcloud'],

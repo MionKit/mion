@@ -105,6 +105,7 @@ const LIGHT_PROJECTS = [
   '@mionjs/go-be-sidecar',
   'mock-format-isolation',
   'core',
+  'core-fixed-tuples',
   'router',
   'router-fixed-tuples',
   'test-router-fuzz',

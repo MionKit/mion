@@ -19,7 +19,7 @@
 //                tuple lane, in process); with fixedTuples that includes a short or long array and a flat rest
 
 import {createConnection} from 'node:net';
-import {fixedTuples} from '../../support/fixedTuples.ts';
+import {fixedTuples} from '../../../../run-types/test/support/fixedTuples.ts';
 import type {Server} from 'node:http';
 import {runFuzzLoop, type FuzzLoopResult} from '../../../../run-types/test/fuzz/core/runLoop.ts';
 import {mulberry32} from '../../../../run-types/test/fuzz/core/seededRng.ts';

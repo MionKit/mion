@@ -44,6 +44,8 @@ export default defineConfig({
       'packages/run-types/test/mock-format-isolation/vitest.config.ts',
       // ── mion side ──
       'packages/core/vitest.config.ts',
+      // The adapter suite built with fixedTuples on.
+      'packages/core/vitest.fixedTuples.config.ts',
       'packages/rpc-router/vitest.config.ts',
       // The params wire suites built with fixedTuples on.
       'packages/rpc-router/vitest.fixedTuples.config.ts',

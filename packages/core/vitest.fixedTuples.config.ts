@@ -1,0 +1,23 @@
+import {defineConfig} from 'vitest/config';
+import {resolve} from 'path';
+import {mionVitePlugin} from '@mionjs/devtools/vite';
+
+// vitest.config.ts's adapter suite built with fixedTuples on, in its own program and genDir.
+export default defineConfig({
+  resolve: {conditions: ['source']},
+  ssr: {resolve: {conditions: ['source']}},
+  plugins: [
+    mionVitePlugin({
+      tsConfig: resolve(__dirname, 'tsconfig.fixedTuples.json'),
+      runTypes: {genDir: resolve(__dirname, '.mion-fixed-tuples'), fixedTuples: true},
+    }),
+  ],
+  test: {
+    name: 'core-fixed-tuples',
+    globals: true,
+    environment: 'node',
+    include: ['test/runtypes/mionAdapter.spec.ts'],
+    provide: {fixedTuples: true},
+    globalSetup: ['../../scripts/lib/vitest-clean-gendir.ts'],
+  },
+});
