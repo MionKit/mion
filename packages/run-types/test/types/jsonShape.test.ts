@@ -94,6 +94,8 @@ function assertionsContainers() {
   type _optDate = Expect<Equals<JSONShape<[number, Date?]>, [number, string | 0]>>;
   type _rest = Expect<Equals<JSONShape<[number, ...string[]]>, [number, string[]]>>;
   type _optRest = Expect<Equals<JSONShape<[number, string?, ...Date[]]>, [number, string | 0, string[]]>>;
+  // An object slot may be a class with a serializer, which Go marks `null`: the type admits both markers.
+  type _optObject = Expect<Equals<JSONShape<[string, {x: number}?]>, [string, {x: number} | 0 | null]>>;
   type _labeled = Expect<Equals<JSONShape<[id: number, note?: string]>, [number, string | 0]>>;
   type _roTuple = Expect<Equals<JSONShape<readonly [number, ...string[]]>, [number, string[]]>>;
   type _empty = Expect<Equals<JSONShape<[]>, []>>;
@@ -117,6 +119,7 @@ function assertionsContainers() {
     _optDate,
     _rest,
     _optRest,
+    _optObject,
     _labeled,
     _roTuple,
     _empty,
