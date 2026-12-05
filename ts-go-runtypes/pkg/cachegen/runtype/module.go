@@ -7,11 +7,11 @@ package runtype
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
