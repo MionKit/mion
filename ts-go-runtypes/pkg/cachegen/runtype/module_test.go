@@ -779,3 +779,21 @@ func TestCollectEntries_FixedTuplesRowSlots(t *testing.T) {
 		}
 	}
 }
+
+// TestRowBytes_FollowsTupleWireMode — sharing is planned on the rows the build writes, so slots 22 and 23 count
+// with fixedTuples on and not with it off.
+func TestRowBytes_FollowsTupleWireMode(t *testing.T) {
+	pos0, pos1 := 0, 1
+	nodes := indexNodes([]*reflection.RunType{
+		{ID: "pair", Kind: reflection.KindTuple, Children: []*reflection.RunType{reflection.NewRef("first"), reflection.NewRef("second")}},
+		{ID: "first", Kind: reflection.KindTupleMember, Position: &pos0, Child: reflection.NewRef("str")},
+		{ID: "second", Kind: reflection.KindTupleMember, Position: &pos1, Optional: true, Child: reflection.NewRef("num")},
+		{ID: "str", Kind: reflection.KindString},
+		{ID: "num", Kind: reflection.KindNumber},
+	})
+	rows := []string{"pair", "first", "second", "str", "num"}
+	off, on := rowBytes(rows, nodes, false), rowBytes(rows, nodes, true)
+	if on <= off {
+		t.Errorf("fixedTuples rows carry slots 22 and 23, so must be bigger: on %d, off %d", on, off)
+	}
+}
