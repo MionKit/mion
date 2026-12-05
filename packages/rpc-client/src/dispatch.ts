@@ -68,8 +68,9 @@ export async function dispatchCall(
       errors = requestErrors;
     }
     // before any hook sees the failed attempt: a resend with fresh rows is the metadata's own, not a hook's
-    if (metadata && (await resendsForMetadata(state, metadata, errors, retriedBy))) {
-      retriedBy.add(metadata.id);
+    const resend = metadata && (await resendsForMetadata(state, metadata, errors, retriedBy));
+    if (resend) {
+      if (resend !== 'free') retriedBy.add(metadata.id);
       // keeps what onRequest hooks sent: the params did not change, only how they are written
       resetAttempt(state);
       continue;
@@ -231,17 +232,17 @@ async function loadMethodsMetadata(metadata: MetadataCall | undefined, methodIds
   });
 }
 
-/** A metadata resend fixes an attempt that failed on the wire, once per call, never re-running a success. */
+/** A metadata resend fixes an attempt that failed on the wire, once per call plus a `free` one, never re-running a success. */
 async function resendsForMetadata(
   state: DispatchState,
   metadata: MetadataCall,
   errors: RequestErrors | undefined,
   retriedBy: ReadonlySet<string>
-): Promise<boolean> {
+): Promise<boolean | 'free'> {
   if (!errors || !state.sent || retriedBy.has(metadata.id)) return false;
   // a storage engine the app supplied can throw, and a call never rejects
   const resend = await metadata.shouldResend(errors).catch(() => false);
-  return resend && isRetrySafe(state, errors);
+  return resend && isRetrySafe(state, errors) && resend;
 }
 
 /** A platform error is request-scoped: one entry, not one per subrequest */

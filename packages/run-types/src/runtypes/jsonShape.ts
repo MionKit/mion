@@ -89,7 +89,13 @@ type JSONShapeOptionalSlot<V, Depth extends number> =
   | JSONShape<Exclude<V, undefined>, _JSONShapeDepth[Depth]>
   | JSONShapeMarker<Exclude<V, undefined> extends infer M ? (M extends unknown ? JSONShapeNode<M, Depth> : never) : never>;
 
-/** Full length: an optional slot is its value or marker (no `?`), the rest one array slot; labels are dropped. **/
+/** The default tuple wire: a missing optional item dropped from the end (`null` inside), the rest items spread. **/
+type JSONShapeShortTuple<T extends readonly unknown[], Depth extends number> = {
+  -readonly [K in keyof T]: JSONShapeArraySlot<T[K], Depth>;
+};
+
+/** The `fixedTuples` wire, full length: an optional slot is its value or marker (no `?`), the rest one array slot;
+ *  labels are dropped. **/
 type JSONShapeTuple<T extends readonly unknown[], Depth extends number, Head extends unknown[] = []> = T extends readonly []
   ? Head
   : T extends readonly [infer H, ...infer R]
@@ -102,12 +108,19 @@ type JSONShapeTuple<T extends readonly unknown[], Depth extends number, Head ext
           : never
       : never;
 
-/** A plain array keeps its items; a tuple is its fixed-length wire. **/
+/** A plain array keeps its items. A tuple with an optional or rest item is either wire, since a type can not see the
+ *  build's `fixedTuples` option; scriptc's typed parse reads only the fixed one. Any other tuple is its own JSON. **/
 type JSONShapeArrayOrTuple<T extends readonly unknown[], Depth extends number> = T extends readonly (infer E)[]
   ? E[] extends T
     ? JSONShapeArraySlot<E, Depth>[]
-    : JSONShapeTuple<T, Depth>
+    : JSONShapeEitherTuple<JSONShapeShortTuple<T, Depth>, JSONShapeTuple<T, Depth>>
   : never;
+
+type JSONShapeEitherTuple<Short, Fixed> = [Short] extends [Fixed]
+  ? [Fixed] extends [Short]
+    ? Short
+    : Short | Fixed
+  : Short | Fixed;
 
 /** The object members' `[-1, merged]` envelope arm is approximated by the plain union of their wire shapes. **/
 type JSONShapeUnion<T, Depth extends number> =

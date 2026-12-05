@@ -178,16 +178,16 @@ describe('a client that never set up useFetchMetadata', () => {
 });
 
 describe('the rows a call carries', () => {
-  function startCall() {
+  function startCall(url = baseURL) {
     const registry = new HandlersRegistry();
     useFetchMetadata({[MIDDLEWARE_TARGET]: {id: METADATA, registry}} as any);
-    const context = {options: {...DEFAULT_CLIENT_OPTIONS, baseURL}, subRequestList: {}} as unknown as ClientCallContext;
-    return getMetadataFetcher(registry)!.startCall(context);
+    const context = {options: {...DEFAULT_CLIENT_OPTIONS, baseURL: url}, subRequestList: {}} as unknown as ClientCallContext;
+    return {call: getMetadataFetcher(registry)!.startCall(context), context};
   }
 
   it('leave the body before anything decodes', () => {
     const body: Record<string, unknown> = {sayHello: 'hi', [METADATA]: [0, undefined]};
-    expect(startCall().readRows(body)).toBeUndefined();
+    expect(startCall().call.readRows(body)).toBeUndefined();
     expect(body).toEqual({sayHello: 'hi'});
   });
 
@@ -195,14 +195,36 @@ describe('the rows a call carries', () => {
     // what the wire carries: the error's own JSON
     const refusal = JSON.parse(JSON.stringify(new RpcError({type: 'rpc-metadata-not-found', publicMessage: 'no'})));
     const body: Record<string, unknown> = {[METADATA]: [1, refusal]};
-    const putBack = startCall().readRows(body);
+    const putBack = startCall().call.readRows(body);
     expect(putBack?.[METADATA]).toBeInstanceOf(RpcError);
     expect((putBack?.[METADATA] as RpcError<string>).type).toBe('rpc-metadata-not-found');
   });
 
+  // a fixedTuples server reads every tuple at full length, the ids' row included
+  it('a refused short request: one free resend at full length, learned once per server', async () => {
+    const url = 'http://fixed-tuples.test';
+    const refused = new RpcError({type: 'serialization-error', publicMessage: 'no'});
+    const thrown = () => ({'@thrownErrors': {[METADATA]: JSON.parse(JSON.stringify(refused))}});
+    const first = startCall(url);
+    first.context.subRequestList.sayHello = {id: 'sayHello'} as any;
+    first.call.askRows();
+    expect(first.context.subRequestList[METADATA].params).toEqual([['sayHello']]);
+    first.call.readRows(thrown());
+    expect(await first.call.shouldResend(new Map([[METADATA, refused]]))).toBe('free');
+    delete first.context.subRequestList[METADATA];
+    first.call.askRows();
+    expect(first.context.subRequestList[METADATA].params).toEqual([['sayHello'], 0]);
+    // known now: a later refusal is a plain one
+    const later = startCall(url);
+    later.call.readRows(thrown());
+    expect(await later.call.shouldResend(new Map([[METADATA, refused]]))).toBe(false);
+  });
+
   it('a refusal is never a reason to send again', async () => {
     expect(
-      await startCall().shouldResend(new Map([[METADATA, new RpcError({type: 'rpc-metadata-not-found', publicMessage: 'no'})]]))
+      await startCall().call.shouldResend(
+        new Map([[METADATA, new RpcError({type: 'rpc-metadata-not-found', publicMessage: 'no'})]])
+      )
     ).toBe(false);
   });
 });
