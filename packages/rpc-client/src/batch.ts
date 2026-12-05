@@ -79,7 +79,7 @@ const inputFromSymbol = Symbol('InputFromRef');
  * ON THE SERVER, which only runs functions its own build baked in, so nothing about the mapper travels: the
  * build extracts the inline mapper, gives the call site its registration id and ships the body in the
  * batches manifest. */
-export function inputFrom<FromSR extends SubRequest<any>, MappedInput = any>(
+export function inputFrom<FromSR extends SubRequest<any>, MappedInput = unknown>(
   source: FromSR,
   mapper: PureFunction<(value: FromSR['resolvedValue']) => MappedInput>,
   id?: InjectPureFnId<(value: FromSR['resolvedValue']) => MappedInput>
