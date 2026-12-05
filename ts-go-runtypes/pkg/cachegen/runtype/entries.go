@@ -32,7 +32,7 @@ type RowHomes struct {
 
 // PlanRowHomes plans the homes over a whole program; a planner fed one file would keep every row in that file.
 // A row's owner set always contains its parent's, so shared modules import only larger sets and never cycle.
-func PlanRowHomes(dump protocol.Dump, moduleOf func(protocol.Site) string) *RowHomes {
+func PlanRowHomes(dump protocol.Dump, moduleOf func(protocol.Site) string, fixedTuples bool) *RowHomes {
 	nodes := indexNodes(dump.RunTypes)
 	sitesByModule := groupReflectionSites(dump, moduleOf)
 	homes := &RowHomes{home: map[string]string{}, copied: map[string]bool{}, roots: map[string]bool{}, closures: map[string][]string{}}
@@ -59,7 +59,7 @@ func PlanRowHomes(dump protocol.Dump, moduleOf func(protocol.Site) string) *RowH
 	}
 	for _, rows := range rowsBySet {
 		owned := len(owners[rows[0]])
-		if rowBytes(rows, nodes)*(owned-1) < sharedModuleBytes+sharedImportBytes*owned {
+		if rowBytes(rows, nodes, fixedTuples)*(owned-1) < sharedModuleBytes+sharedImportBytes*owned {
 			for _, id := range rows {
 				homes.copied[id] = true
 			}
@@ -86,11 +86,11 @@ const (
 	sharedImportBytes = 64
 )
 
-// rowBytes is the rendered size of rows, without a root size limit.
-func rowBytes(rows []string, nodes map[string]*reflection.RunType) int {
+// rowBytes is the rendered size of rows in the build's tuple wire mode, without a root size limit.
+func rowBytes(rows []string, nodes map[string]*reflection.RunType, fixedTuples bool) int {
 	size := 0
 	for _, id := range rows {
-		size += len(strings.Join(renderFactoryArgs(nodes[id], 0, nodes, false), ",")) + 3
+		size += len(strings.Join(renderFactoryArgs(nodes[id], 0, nodes, fixedTuples), ",")) + 3
 	}
 	return size
 }
@@ -151,7 +151,7 @@ func (homes *RowHomes) directImports(self string, rows, roots []string, nodes ma
 // JSONMaxBytes false leaves slot 21 off every root row, so a consumer not deriving request limits pays nothing.
 func CollectEntries(dump protocol.Dump, opts RowOptions, moduleOf func(protocol.Site) string, homes *RowHomes) entrymodules.Graph {
 	if homes == nil {
-		homes = PlanRowHomes(dump, moduleOf)
+		homes = PlanRowHomes(dump, moduleOf, opts.FixedTuples)
 	}
 	graph := entrymodules.Graph{}
 	nodes := indexNodes(dump.RunTypes)
