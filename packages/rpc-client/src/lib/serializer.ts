@@ -97,11 +97,13 @@ function stringifyHandlerParams(method: MethodWithJitFns, params: any[], validat
   }
 }
 
-/** The params array the encoder would write, built without it; a non-tuple params type stays flat. */
-export function toParamsWireLayout(method: MethodWithJitFns, params: any[]): any[] {
+/** The params array the encoder would write, built without it; a non-tuple params type stays flat. Extra
+ *  arguments stay, so the server's length check refuses them instead of the handler running without them. */
+function toParamsWireLayout(method: MethodWithJitFns, params: any[]): any[] {
   const wireLength = method.paramsWireLength;
   if (wireLength === undefined) return params;
   const restSlot = method.paramsRest ? wireLength - 1 : wireLength;
+  if (params.length > restSlot && !method.paramsRest) return params;
   const absent = method.paramsAbsent;
   const wire: any[] = [];
   for (let i = 0; i < restSlot; i++) {
