@@ -232,9 +232,8 @@ func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMo
 		return true
 
 	case reflection.KindTupleMember:
-		// An optional slot is never identity: the emitters write a missing one as null (as the absent marker in the
-		// fixedTuples wire, which also nests the rest). An optional object property can stay noop instead,
-		// JSON.stringify dropping an absent one natively.
+		// A missing optional slot is written null (fixedTuples: its absent marker, and the rest nests). An optional
+		// object property can stay noop: JSON.stringify drops an absent one.
 		if rt.Optional || isReshapedTupleMember(rt, ctx) {
 			return false
 		}

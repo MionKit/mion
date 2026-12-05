@@ -103,8 +103,7 @@ describe('JSONShape<T> — wire conformance against the real encoder', () => {
     tail: [string, ...Date[]];
   }
 
-  // short by default, every slot undefined spelled null and a rest spread; fixedTuples writes the full length, a
-  // missing optional as its absent marker and a rest as one last array
+  // short by default (undefined slot as null, rest spread); fixedTuples: full length, absent marker, rest one array
   test('tuple slots follow the build tuple wire', () => {
     const encode = createJsonEncoderFn<Pair>();
     const missing = parseWire(encode({slots: ['x'], counts: [1], tail: ['t']})) as unknown;

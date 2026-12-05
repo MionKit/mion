@@ -29,8 +29,7 @@ describe('fuzz / all-strategy round-trip — every codec agrees over generated t
           );
         }
         expect(report.runs).toBe(100);
-        // The corpus must actually exercise the matrix — a run that skipped every
-        // type would pass vacuously.
+        // A run that skipped every type would pass vacuously.
         expect(report.checked).toBeGreaterThan(0);
       },
       180_000

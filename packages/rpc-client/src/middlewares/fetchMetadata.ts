@@ -58,8 +58,7 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
   };
 
   const addRowsRequest = (ids: string[]) => {
-    // with its row known the serializer writes the params; without it they go out as written, at full length (`mode`
-    // as its absent marker) once the server refused the short form
+    // no row: params go out as written, full length (`mode` as its absent marker) once the server refused the short form
     const full = !hasMethod(id) && fixedTuplesServers.has(options.baseURL);
     const params = full ? [ids, FETCH_METADATA_MODE_ABSENT] : [ids];
     context.subRequestList[id] = {pointer: id.split('/'), id, isResolved: false, params} as SubRequest<any>;

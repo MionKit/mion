@@ -146,8 +146,7 @@ func TestRender_BoundedCollectionsCarryTheCollectionKeywords(t *testing.T) {
 	}
 }
 
-// fixedTuples: a tuple is its fixed-length wire form, every slot in prefixItems, a missing optional as its absent marker, the
-// rest as one array; tsTuple keeps what a reader needs to rebuild the TypeScript tuple.
+// fixedTuples: every slot in prefixItems; tsTuple keeps what a reader needs to rebuild the TypeScript tuple.
 func TestRender_TupleIsItsFixedLengthWire(t *testing.T) {
 	num := &reflection.RunType{Kind: reflection.KindNumber}
 	str := &reflection.RunType{Kind: reflection.KindString}

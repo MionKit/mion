@@ -17,14 +17,8 @@ export const TEST_SERVER_BASE_URL = `http://localhost:${TEST_SERVER_PORT}`;
 export const FIXED_TUPLES_SERVER_PORT = 8087;
 export const FIXED_TUPLES_SERVER_BASE_URL = `http://localhost:${FIXED_TUPLES_SERVER_PORT}`;
 
-/**
- * Vitest globalSetup that starts the mion test server IN THIS PROCESS.
- *
- * One program: vitest imports this file through the project's own vite module runner, so the
- * server entry it pulls in is transformed by the same mion plugin the tests are, against the same
- * resolver. Nothing is spawned and no port is polled: `startTestServer` resolves once the socket
- * is listening. Closing it lets vitest exit; the generated trees are swept by vitest-clean-gendir.
- */
+/** In-process test server, built by the tests' own mion plugin and resolver; resolves once listening, nothing polled.
+ *  Teardown closes it so vitest can exit; vitest-clean-gendir sweeps the generated trees. */
 export function serveTestServer(port: number) {
   let server: Server | undefined;
   return {

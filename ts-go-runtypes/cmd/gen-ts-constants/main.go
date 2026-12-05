@@ -52,8 +52,7 @@ func buildBatchKeyConstants() string {
 		"export const BATCH_KEY_MAPPED_ARG_MARK = " + strconv.Quote(constants.BatchKeyMappedArgMark) + ";\n"
 }
 
-// buildFetchMetadataConstants writes the fixedTuples absent marker of mionFetchMetadata's optional `mode: 'only' | 'all'`,
-// which the client sends before it has the middleware's row; the marker helper picks it like any compiled encoder.
+// buildFetchMetadataConstants writes the fixedTuples absent marker of mionFetchMetadata's `mode`, sent before any row.
 func buildFetchMetadataConstants() string {
 	mode := &reflection.RunType{Kind: reflection.KindUnion, Children: []*reflection.RunType{
 		{Kind: reflection.KindLiteral, Literal: "only"},

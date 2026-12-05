@@ -107,8 +107,7 @@ type Options struct {
 	// can have (row slot 21), which is what a framework derives per-route limits from. On by default; off means the slot
 	// is never computed. A disk-fingerprint input: it changes the emitted root rows.
 	JSONMaxBytes bool
-	// FixedTuples emits the fixed-length tuple wire (every tuple full length, an absent marker for a missing optional,
-	// a rest as one array in the last slot). It salts every type id, so the two modes never share an id or an entry.
+	// FixedTuples emits the full-length tuple wire; it salts every type id, so the two modes never share an id or entry.
 	FixedTuples bool
 	// PureFnReportWire populates Response.PureFnSites / BatchSites (whole program on generate, the rescanned files'
 	// delta on scan); off by default, so the normal rewrite pipeline pays nothing.

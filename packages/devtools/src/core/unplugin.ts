@@ -89,8 +89,7 @@ export interface PluginOptions {
   // can have, which a framework turns into per-route request and response limits. On by default; `false`
   // emits none, so a project that keeps its own limits pays nothing. Canonical home is the tsconfig `jsonMaxBytes` key.
   jsonMaxBytes?: boolean;
-  // Write every tuple at full length, the tuple wire scriptc's typed parse reads; off by default. Part of every type
-  // id. Canonical home is the tsconfig `fixedTuples` key.
+  // Full-length tuple wire scriptc's typed parse reads; off by default, part of every type id. Canonical home: tsconfig.
   fixedTuples?: boolean;
   // Which packages may declare the marker types, so a library can ship the brands itself instead of
   // depending on mion just for types. Canonical home is the tsconfig `markers` key.

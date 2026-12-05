@@ -1,6 +1,4 @@
-// The tuple JSON of each build mode, in every strategy: short by default (a missing optional dropped from the end or
-// written null inside, a rest spread), full length with fixedTuples (a missing optional as its absent marker, the rest
-// as one last array). Both read back as the value.
+// Both tuple wires, short by default and full length with fixedTuples, read back as the value in every strategy.
 
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
