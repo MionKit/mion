@@ -4,6 +4,8 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
@@ -34,7 +36,7 @@ func TestDiagExamples_TriggerTheirCode(t *testing.T) {
 	for _, code := range codes {
 		definition := diagnostics.Definitions[code]
 		t.Run(code, func(t *testing.T) {
-			r := setupInline(t, map[string]string{"example.ts": definition.Example})
+			r := setupInlineWith(t, map[string]string{"example.ts": definition.Example}, withFixedTuplesExamples)
 			resp := r.Dispatch(protocol.Request{
 				Op:                  protocol.OpScanFiles,
 				Files:               []string{"example.ts"},
@@ -65,6 +67,12 @@ func TestDiagExamples_TriggerTheirCode(t *testing.T) {
 			}
 		})
 	}
+}
+
+// withFixedTuplesExamples builds the examples with fixedTuples on: marker-tuple-rest-not-last fires only there, and
+// nothing else an example triggers changes with the tuple wire.
+func withFixedTuplesExamples(_ *program.Options, resolverOpts *resolver.Options) {
+	resolverOpts.FixedTuples = true
 }
 
 func sortedKeys(set map[string]bool) []string {
@@ -98,7 +106,7 @@ func TestDiagExamples_TriggerAtDepth(t *testing.T) {
 	for _, code := range codes {
 		definition := diagnostics.Definitions[code]
 		t.Run(code, func(t *testing.T) {
-			r := setupInline(t, map[string]string{"nested.ts": definition.NestedExample})
+			r := setupInlineWith(t, map[string]string{"nested.ts": definition.NestedExample}, withFixedTuplesExamples)
 			resp := r.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"nested.ts"}, IncludeEntryModules: true, CheckRouterRules: true})
 			if resp.Error != "" {
 				t.Fatalf("scanFiles: %s\n--- nested example ---\n%s", resp.Error, definition.NestedExample)

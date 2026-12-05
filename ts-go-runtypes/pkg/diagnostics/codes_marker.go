@@ -168,9 +168,9 @@ export const lenRoute = route((ctx: unknown, name: string) => name.length);`,
 type BoxString = Box<string>;
 const isBoxString = createValidateFn<BoxString>();`,
 		},
-		{Code: CodeMarkerTupleRestNotLast, Family: FamilyMarker, Level: LevelError, Scope: ScopeGraph, Title: "Tuple rest is not the last element: only a trailing rest is supported",
-			Headline: "Tuple `{type}` has its rest before other elements: mion supports a rest only as the last element of a tuple.",
-			Summary:  "A tuple like `[...string[], number]` or `[boolean, ...string[], number]` puts items after its rest. mion refuses these types by design, so no function is built for them. Move the rest to the end, or send the trailing items in their own property.",
+		{Code: CodeMarkerTupleRestNotLast, Family: FamilyMarker, Level: LevelError, Scope: ScopeGraph, Title: "Tuple rest is not the last element: fixedTuples supports only a trailing rest",
+			Headline: "Tuple `{type}` has its rest before other elements: with fixedTuples on, mion supports a rest only as the last element of a tuple.",
+			Summary:  "A tuple like `[...string[], number]` or `[boolean, ...string[], number]` puts items after its rest. The `fixedTuples` wire nests the rest in the last slot, so it refuses these types and builds no function for them. Move the rest to the end, send the trailing items in their own property, or build with `fixedTuples` off.",
 			Fix:      "type Scores = [number, ...string[]];",
 			Example: `import {createValidateFn} from '@mionjs/run-types';
 export const isScores = createValidateFn<[...string[], number]>();`,

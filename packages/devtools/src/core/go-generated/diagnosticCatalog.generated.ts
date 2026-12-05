@@ -465,7 +465,8 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     slots: ['type'],
   },
   'marker-tuple-rest-not-last': {
-    headline: 'Tuple `{type}` has its rest before other elements: mion supports a rest only as the last element of a tuple.',
+    headline:
+      'Tuple `{type}` has its rest before other elements: with fixedTuples on, mion supports a rest only as the last element of a tuple.',
     level: 'error',
     family: 'marker',
     slots: ['type'],

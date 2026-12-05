@@ -567,7 +567,9 @@ func (sess *Session) resolveApiBundle(sites []apimeta.Site) (*apiBundle, []diagn
 				entry := sess.newApiMethodEntry(tree.Checker, method)
 				bundle.methods[method.Id] = entry
 				bundle.order = append(bundle.order, method.Id)
-				diags = append(diags, apiTupleRestNotLastDiags(tree.Checker, site, method)...)
+				if sess.opts.FixedTuples {
+					diags = append(diags, apiTupleRestNotLastDiags(tree.Checker, site, method)...)
+				}
 				for _, option := range method.WidenedOptions {
 					key := method.Id + "\x00" + option
 					if !widenedReported[key] {
