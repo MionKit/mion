@@ -1190,3 +1190,29 @@ func TestApiGen_MetadataMiddlewareFromPublishedTypes(t *testing.T) {
 		}
 	})
 }
+
+// TestApiGen_RefusesTupleRestNotLast: the client bundle reads route types from the API type, never a marker call, so it
+// raises marker-tuple-rest-not-last itself.
+func TestApiGen_RefusesTupleRestNotLast(t *testing.T) {
+	session := setupApi(t, map[string]string{"client.d.ts": apiClientDTS, "client.ts": `import {initClient} from '@mionjs/client';
+type RouteOpts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; sanitizeParams: undefined};
+type Api = {
+  tail: {type: 1; handler: (...items: [...string[], number]) => Promise<number>; options: RouteOpts; types?: {params: [...string[], number]; return: number; headers: never; isAsync: false}};
+};
+export const {routes} = initClient<Api>({baseURL: 'http://x'});
+export const a = routes.tail('a', 1).call();
+`}, t.TempDir(), constants.ClientRoutesBundle)
+	gen := session.Dispatch(protocol.Request{Op: protocol.OpGenerate})
+	if gen.Error != "" {
+		t.Fatalf("generate: %s", gen.Error)
+	}
+	var found []diagnostics.Diagnostic
+	for _, diag := range gen.Diagnostics {
+		if diag.Code == diagnostics.CodeMarkerTupleRestNotLast {
+			found = append(found, diag)
+		}
+	}
+	if len(found) != 1 || found[0].Args[0] != "[...string[], number]" {
+		t.Fatalf("expected one marker-tuple-rest-not-last naming the params tuple, got %+v", gen.Diagnostics)
+	}
+}

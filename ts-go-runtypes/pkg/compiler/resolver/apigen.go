@@ -567,6 +567,7 @@ func (sess *Session) resolveApiBundle(sites []apimeta.Site) (*apiBundle, []diagn
 				entry := sess.newApiMethodEntry(tree.Checker, method)
 				bundle.methods[method.Id] = entry
 				bundle.order = append(bundle.order, method.Id)
+				diags = append(diags, apiTupleRestNotLastDiags(tree.Checker, site, method)...)
 				for _, option := range method.WidenedOptions {
 					key := method.Id + "\x00" + option
 					if !widenedReported[key] {
@@ -832,4 +833,17 @@ func encodeJSON(value any) string {
 		panic("bundled API row is not encodable: " + err.Error())
 	}
 	return strings.TrimSuffix(encoded.String(), "\n")
+}
+
+// apiTupleRestNotLastDiags refuses a route whose params or return hold a tuple with its rest not last, as the server's
+// own marker call does: the client bundle reads the API type, never that call.
+func apiTupleRestNotLastDiags(typeChecker *checker.Checker, site apimeta.Site, method *apimeta.Method) []diagnostics.Diagnostic {
+	state := scanState{scanChecker: typeChecker}
+	var diags []diagnostics.Diagnostic
+	for _, tsType := range []*checker.Type{method.Params, method.Return} {
+		if tuple, found := state.findTupleRestNotLast(tsType); found {
+			diags = append(diags, diagnostics.New(diagnostics.CodeMarkerTupleRestNotLast, site.DiagSite(), typeChecker.TypeToString(tuple)))
+		}
+	}
+	return diags
 }
