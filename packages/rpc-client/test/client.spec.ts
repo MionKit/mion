@@ -14,6 +14,7 @@ import {resetJitFunctionsCache} from '@mionjs/core/testing';
 import type {TestServerApi} from '@mionjs/test-server';
 import {TEST_SERVER_BASE_URL} from '../globalSetup.ts';
 import {forgetMetadata} from './lib/testUtils.ts';
+import {useMethodFns} from '../src/lib/methods.ts';
 
 // Helper to create auth headers for the test server's headersMiddleware
 function createAuthHeaders(token: string): HeadersSubset<'Authorization'> {
@@ -141,6 +142,19 @@ describe('client', () => {
 
     // Note: The actual validation behavior depends on the server implementation
     // This test mainly ensures the method exists and returns the expected type
+  });
+
+  it('typeErrors rejects when the params validator itself fails', async () => {
+    const {routes} = initClient<MyApi>({baseURL});
+    await routes.sayHello(someUser).typeErrors(); // loads the route's validators
+    const spy = vi.spyOn(useMethodFns('sayHello').paramsJitFns.isType, 'fn').mockImplementation(() => {
+      throw new Error('broken validator');
+    });
+    try {
+      await expect(routes.sayHello(someUser).typeErrors()).rejects.toMatchObject({type: 'unexpected-validation-error'});
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('onRequest feeds a middleware on every call and offRequest stops it', async () => {

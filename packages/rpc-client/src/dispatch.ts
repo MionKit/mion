@@ -96,12 +96,11 @@ export async function dispatchTypeErrors(
     await loadMethodsMetadata(getMetadataFetcher(handlersRegistry)?.startCall(context), subRequestIds);
     sanitizeSubRequests(subRequestIds, context);
     validateSubRequests(subRequestIds, context, errors, false);
-    return (
-      Object.values(context.subRequestList)
-        // validateSubRequests only sets a ValidationError here
-        .map((subRequest) => (subRequest.error as ValidationError | undefined)?.errorData?.typeErrors || [])
-        .flat()
-    );
+    // a validator that threw answers nothing about the params: an empty list would read as valid
+    if ([...errors.values()].some((error) => error.type !== 'validation-error')) return Promise.reject(errors);
+    return Object.values(context.subRequestList)
+      .map((subRequest) => (subRequest.error as ValidationError | undefined)?.errorData?.typeErrors || [])
+      .flat();
   } catch (error: any) {
     onError(context, error, 'Error preparing request', errors);
     return Promise.reject(errors);
