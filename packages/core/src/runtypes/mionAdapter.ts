@@ -355,7 +355,8 @@ export function getReflectionFromMarkers(
     isAsync: resolveIsAsync(rtFns.isAsyncId, handler),
   };
   if (params.at(-1)?.rest) reflection.paramsRest = true;
-  if ((paramsRunType as RtNodeLike).kind === RunTypeKind.tuple) {
+  // a fixedTuples build writes params full length, which a client lays out by hand before it has the encoder
+  if ((paramsRunType as RtNodeLike).kind === RunTypeKind.tuple && (paramsRunType as RunType).fixedWire) {
     reflection.paramsWireLength = paramsArity;
     const absent: ParamsAbsentMarkers = {};
     params.forEach((param, slot) => {

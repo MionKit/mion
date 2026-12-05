@@ -5,7 +5,7 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-import {FETCH_METADATA_MODE_ABSENT, isRpcError, RpcError} from '@mionjs/core';
+import {FETCH_METADATA_MODE_ABSENT, isRpcError, MION_ROUTES, RpcError} from '@mionjs/core';
 import type {SerializableMethodsData} from '@mionjs/core';
 import type {FetchMetadataHandler as Handler} from '@mionjs/core/middlewares';
 import type {ClientCallContext, ClientMiddlewareOf, RequestErrors, SubRequest} from '../types.ts';
@@ -29,6 +29,9 @@ function createFetcher(id: string): MetadataFetcher {
   return {fetchRows, startCall: (context) => startCall(id, context, fetchRows)};
 }
 
+/** Servers that refused the short metadata request: fixedTuples builds, which read every tuple at full length. */
+const fixedTuplesServers = new Set<string>();
+
 /** The errors plain wire forms or stale rows cause: the server could not read what the client wrote. */
 function failedOnWire(errors: RequestErrors): boolean {
   for (const error of errors.values()) {
@@ -44,11 +47,21 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
   /** ids this attempt asked the server to confirm after a version mismatch */
   let verifying: string[] | undefined;
   let callIds: string[] = [];
+  /** this attempt's short metadata request was refused, so the resend writes the full length */
+  let shortRefused = false;
+
+  // fixed length only matches scriptc's typed parse, which refuses optional and rest items; drop once it takes them
+  const noteShortRefused = () => {
+    if (hasMethod(id) || fixedTuplesServers.has(options.baseURL)) return;
+    fixedTuplesServers.add(options.baseURL);
+    shortRefused = true;
+  };
 
   const addRowsRequest = (ids: string[]) => {
-    // with its row known the serializer writes the absent `mode`; without it the params go out as written, so they
-    // carry the wire form the router requires: full length, `mode` as its absent marker
-    const params = hasMethod(id) ? [ids] : [ids, FETCH_METADATA_MODE_ABSENT];
+    // with its row known the serializer writes the params; without it they go out as written, at full length (`mode`
+    // as its absent marker) once the server refused the short form
+    const full = !hasMethod(id) && fixedTuplesServers.has(options.baseURL);
+    const params = full ? [ids, FETCH_METADATA_MODE_ABSENT] : [ids];
     context.subRequestList[id] = {pointer: id.split('/'), id, isResolved: false, params} as SubRequest<any>;
   };
 
@@ -61,6 +74,7 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
       callIds = ids;
       verifying = undefined;
       optimistic = false;
+      shortRefused = false;
       if (!ids.every((methodId) => hasMethod(methodId))) {
         // One indexed read settles an id this page never heard of; guessing wrong costs a round trip AND its resend.
         await (await loadMetadataFromServer()).hydrateMetadataCache(options);
@@ -91,7 +105,12 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
     },
 
     readRows(parsedBody) {
-      if (!(id in parsedBody)) return;
+      if (!(id in parsedBody)) {
+        // a fixedTuples server can not read the short request's params, so it throws before the middleware runs
+        const thrown = (parsedBody[MION_ROUTES.thrownErrors] as Record<string, unknown> | undefined)?.[id];
+        if (isRpcError(thrown) && thrown.type === 'serialization-error') noteShortRefused();
+        return;
+      }
       const slot = parsedBody[id];
       delete parsedBody[id];
       // a union answer rides the `[index, value]` envelope
@@ -111,7 +130,10 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
     },
 
     async shouldResend(errors) {
-      if (!failedOnWire(errors) || context.signal?.aborted) return false;
+      if (context.signal?.aborted) return false;
+      // the refused attempt fetched no rows, so its other answers may fail to parse with any error
+      if (shortRefused) return 'free';
+      if (!failedOnWire(errors)) return false;
       // the server read plain wire forms its decoders refused; the real encoders fix that
       if (optimistic) return true;
       // stored rows can predate the server's current build and nothing else would correct them

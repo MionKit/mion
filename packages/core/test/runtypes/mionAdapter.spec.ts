@@ -144,8 +144,7 @@ describe('mionAdapter: reflection from injected markers', () => {
     const reflection = getReflectionFromMarkers(savePet.rtFns, savePet.handler, 'savePet');
     expect(reflection.paramsJitFns.json.strategy).toBe('mutate');
     expect(reflection.returnJitFns.json.strategy).toBe('mutate');
-    // full length: the missing `notes` rides its absent marker 0
-    const wire = JSON.parse('[{"name":"rex","born":"1970-01-01T00:00:00.123Z"},0]');
+    const wire = JSON.parse('[{"name":"rex","born":"1970-01-01T00:00:00.123Z"}]');
     const restored = reflection.paramsJitFns.json.decode.fn!(wire) as [Pet, string?];
     expect(restored[0].born).toBeInstanceOf(Date);
     expect(restored[1]).toBeUndefined();
@@ -157,18 +156,13 @@ describe('mionAdapter: reflection from injected markers', () => {
     expect(JSON.stringify(prepared)).toContain('1970-01-01T00:00:00.123Z');
   });
 
-  it('gives the fixed JSON length of a params tuple and the absent marker of each optional slot', () => {
-    const reflection = getReflectionFromMarkers(savePet.rtFns, savePet.handler, 'savePet');
-    expect(reflection.paramsWireLength).toBe(2);
-    expect(reflection.paramsAbsent).toEqual({1: 0});
+  // the router's fixedTuples project pins the layout a fixedTuples build sets
+  it('sets no params wire layout without fixedTuples, the params going on the wire as written', () => {
     const tagged = fakeRoute((ctx: unknown, id: number, size?: number, ...tags: string[]): number => id);
-    const taggedReflection = getReflectionFromMarkers(tagged.rtFns, tagged.handler, 'tagged');
-    expect(taggedReflection.paramsWireLength).toBe(3);
-    expect(taggedReflection.paramsRest).toBe(true);
-    expect(taggedReflection.paramsAbsent).toEqual({1: null});
-    // a bare rest is a plain array, not a tuple: no fixed length
-    const bare = fakeRoute((ctx: unknown, ...ids: number[]): number => ids.length);
-    expect(getReflectionFromMarkers(bare.rtFns, bare.handler, 'bare').paramsWireLength).toBeUndefined();
+    const reflection = getReflectionFromMarkers(tagged.rtFns, tagged.handler, 'tagged');
+    expect(reflection.paramsRest).toBe(true);
+    expect(reflection.paramsWireLength).toBeUndefined();
+    expect(reflection.paramsAbsent).toBeUndefined();
   });
 
   it('flags async handlers and void returns', () => {
