@@ -32,7 +32,7 @@ func TestRender_RootCycleClosesWithRootRef(t *testing.T) {
 		property("value", false, &reflection.RunType{Kind: reflection.KindString}),
 		property("next", true, &reflection.RunType{Kind: reflection.KindRef, ID: "rootA"}),
 	}
-	doc := RenderDocument(root, derefOver(map[string]*reflection.RunType{"rootA": root}))
+	doc := renderDoc(root, derefOver(map[string]*reflection.RunType{"rootA": root}))
 	expected := "{type: 'object', properties: {value: {type: 'string'}, next: {$ref: '#'}}, required: ['value']}"
 	if doc.Source != expected {
 		t.Errorf("root cycle document mismatch:\n--- got ---\n%s\n--- want ---\n%s", doc.Source, expected)
@@ -50,7 +50,7 @@ func TestRender_NestedCycleRidesDefs(t *testing.T) {
 	root := &reflection.RunType{Kind: reflection.KindObjectLiteral, ID: "rootA", Children: []*reflection.RunType{
 		property("child", false, &reflection.RunType{Kind: reflection.KindRef, ID: "nodeB"}),
 	}}
-	doc := RenderDocument(root, derefOver(map[string]*reflection.RunType{"rootA": root, "nodeB": nested}))
+	doc := renderDoc(root, derefOver(map[string]*reflection.RunType{"rootA": root, "nodeB": nested}))
 	expected := "{type: 'object', properties: {child: {type: 'object', properties: {back: {$ref: '#/$defs/nodeB'}}}}, " +
 		"required: ['child'], $defs: {'nodeB': {type: 'object', properties: {back: {$ref: '#/$defs/nodeB'}}}}}"
 	if doc.Source != expected {
@@ -64,7 +64,7 @@ func TestRender_UserClassRendersStructurally(t *testing.T) {
 		property("id", false, &reflection.RunType{Kind: reflection.KindString}),
 		{Kind: reflection.KindMethod, Name: "total", IsSafeName: true}, // not data — drops
 	}
-	doc := RenderDocument(class, derefOver(map[string]*reflection.RunType{"classC": class}))
+	doc := renderDoc(class, derefOver(map[string]*reflection.RunType{"classC": class}))
 	expected := "{type: 'object', properties: {id: {type: 'string'}}, required: ['id']}"
 	if doc.Source != expected {
 		t.Errorf("class document mismatch:\n--- got ---\n%s\n--- want ---\n%s", doc.Source, expected)
@@ -73,7 +73,7 @@ func TestRender_UserClassRendersStructurally(t *testing.T) {
 
 func TestRender_EnumSpellsItsValueList(t *testing.T) {
 	enum := &reflection.RunType{Kind: reflection.KindEnum, Values: []any{float64(2), "green"}}
-	doc := RenderDocument(enum, nil)
+	doc := renderDoc(enum, nil)
 	expected := "{enum: ['green', 2]}"
 	if doc.Source != expected {
 		t.Errorf("enum document mismatch:\n--- got ---\n%s\n--- want ---\n%s", doc.Source, expected)
@@ -82,7 +82,7 @@ func TestRender_EnumSpellsItsValueList(t *testing.T) {
 
 func TestRender_UnknownFormatDegradesWithWarning(t *testing.T) {
 	node := &reflection.RunType{Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "mysteryFormat"}}
-	doc := RenderDocument(node, nil)
+	doc := renderDoc(node, nil)
 	if doc.Source != "{}" {
 		t.Errorf("expected the honest under-constraint {}, got %s", doc.Source)
 	}
@@ -96,7 +96,7 @@ func TestRender_SymbolKeyedMembersDrop(t *testing.T) {
 		property("kept", false, &reflection.RunType{Kind: reflection.KindBoolean}),
 		property("@@secret", false, &reflection.RunType{Kind: reflection.KindString}),
 	}}
-	doc := RenderDocument(root, nil)
+	doc := renderDoc(root, nil)
 	expected := "{type: 'object', properties: {kept: {type: 'boolean'}}, required: ['kept']}"
 	if doc.Source != expected {
 		t.Errorf("symbol-key document mismatch:\n--- got ---\n%s\n--- want ---\n%s", doc.Source, expected)
@@ -114,7 +114,7 @@ func TestRender_BoundedCollectionsCarryTheCollectionKeywords(t *testing.T) {
 	set := &reflection.RunType{ID: "set", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, TypeName: "Set",
 		Arguments:        []*reflection.RunType{setItem},
 		FormatAnnotation: &reflection.FormatAnnotation{Name: "formattedSet", Params: map[string]any{"maxItems": 3.0, "uniqueItems": true}}}
-	doc := RenderDocument(set, derefOver(map[string]*reflection.RunType{"set": set, "si": setItem}))
+	doc := renderDoc(set, derefOver(map[string]*reflection.RunType{"set": set, "si": setItem}))
 	if !strings.Contains(doc.Source, "{type: 'array', items: {type: 'string'}, uniqueItems: true, jsType: 'Set', maxItems: 3}") {
 		t.Errorf("bounded Set: expected the bound after jsType, once, got:\n%s", doc.Source)
 	}
@@ -124,7 +124,7 @@ func TestRender_BoundedCollectionsCarryTheCollectionKeywords(t *testing.T) {
 	mapNode := &reflection.RunType{ID: "map", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, TypeName: "Map",
 		Arguments:        []*reflection.RunType{mapKey, mapValue},
 		FormatAnnotation: &reflection.FormatAnnotation{Name: "formattedMap", Params: map[string]any{"minItems": 1.0, "maxItems": 2.0}}}
-	doc = RenderDocument(mapNode, derefOver(map[string]*reflection.RunType{"map": mapNode, "mk": mapKey, "mv": mapValue}))
+	doc = renderDoc(mapNode, derefOver(map[string]*reflection.RunType{"map": mapNode, "mk": mapKey, "mv": mapValue}))
 	if !strings.Contains(doc.Source, "jsType: 'Map', maxItems: 2, minItems: 1}") {
 		t.Errorf("bounded Map: expected both bounds after jsType, got:\n%s", doc.Source)
 	}
@@ -140,7 +140,7 @@ func TestRender_BoundedCollectionsCarryTheCollectionKeywords(t *testing.T) {
 		Arguments:        []*reflection.RunType{mapKey, mapValue},
 		FormatAnnotation: &reflection.FormatAnnotation{Name: "formattedMap", Params: map[string]any{"uniqueItems": true}},
 		SchemaChecks:     reflection.SchemaChecks{Contains: []*reflection.ContainsCheck{{Child: pair, Min: 1, Max: -1}}}}
-	doc = RenderDocument(richMap, derefOver(map[string]*reflection.RunType{"rmap": richMap, "mk": mapKey, "mv": mapValue, "pair": pair, "m0": anySlot, "m1": numSlot, "num": num}))
+	doc = renderDoc(richMap, derefOver(map[string]*reflection.RunType{"rmap": richMap, "mk": mapKey, "mv": mapValue, "pair": pair, "m0": anySlot, "m1": numSlot, "num": num}))
 	if !strings.Contains(doc.Source, "jsType: 'Map', uniqueItems: true, contains: {type: 'array', prefixItems: [{}, {type: 'number'}]") {
 		t.Errorf("Map with the whole bag: expected uniqueItems and the contains pair, got:\n%s", doc.Source)
 	}
@@ -197,4 +197,9 @@ func TestRender_FunctionParamsAreATuple(t *testing.T) {
 	if len(doc.Warnings) != 0 {
 		t.Errorf("unexpected warnings: %v", doc.Warnings)
 	}
+}
+
+// renderDoc renders with natural unions and a `0` marker for every optional slot.
+func renderDoc(root *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType) Document {
+	return RenderDocumentWire(root, deref, WireHooks{AbsentMarker: func(*reflection.RunType) string { return "0" }})
 }

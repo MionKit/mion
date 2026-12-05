@@ -75,17 +75,12 @@ type AbsentMarkerFn func(child *reflection.RunType) string
 type WireHooks struct {
 	// UnionLayout nil spells every union in its natural form, correct for raw unions and the convert-parity path.
 	UnionLayout UnionLayoutFn
-	// AbsentMarker nil writes `null`, the marker of a slot that can hold all three.
+	// AbsentMarker is required: the schema must admit the marker the encoder writes.
 	AbsentMarker AbsentMarkerFn
 }
 
-// RenderDocument renders the JSON-Schema document for root; deref resolves `{kind: ref, id}` sentinels
-// to their canonical nodes (identity when the graph is already fully wired).
-func RenderDocument(root *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType) Document {
-	return RenderDocumentWire(root, deref, WireHooks{})
-}
-
-// RenderDocumentWire is RenderDocument with WireHooks; the jsc cache emitter passes the REAL FlatLayout and markers.
+// RenderDocumentWire renders the JSON-Schema document for root; deref resolves `{kind: ref, id}` sentinels to their
+// canonical nodes (identity when the graph is fully wired). The jsc cache emitter passes the REAL FlatLayout and markers.
 func RenderDocumentWire(root *reflection.RunType, deref func(*reflection.RunType) *reflection.RunType, hooks WireHooks) Document {
 	renderState := &docRenderer{deref: deref, layoutFor: hooks.UnionLayout, markerFor: hooks.AbsentMarker, walking: map[string]bool{}, defs: map[string]*reflection.RunType{}}
 	resolvedRoot := renderState.resolve(root)
@@ -691,10 +686,6 @@ func (r *docRenderer) tupleSlotsText(members []*reflection.RunType, restIsArray 
 		labels = append(labels, member.Name)
 		switch {
 		case nodeHasFlag(member, "rest"):
-			if restIndex >= 0 {
-				r.warn("a tuple with two rest slots rendered as {type: 'array'}")
-				return "{type: 'array'}"
-			}
 			restIndex = i
 			if restIsArray {
 				prefixParts = append(prefixParts, r.expr(member.Child))
@@ -739,9 +730,6 @@ func (r *docRenderer) tupleSlotsText(members []*reflection.RunType, restIsArray 
 }
 
 func (r *docRenderer) absentMarker(child *reflection.RunType) string {
-	if r.markerFor == nil {
-		return "null"
-	}
 	return r.markerFor(child)
 }
 
