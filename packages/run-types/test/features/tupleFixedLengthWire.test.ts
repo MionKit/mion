@@ -232,7 +232,7 @@ describe('a tuple nested in other shapes', () => {
 
 describe('decoders convert only the exact wire form', () => {
   const validate = createValidateFn<Rest>();
-  // fixed length: any other length, or a rest slot that is not an array, is refused; a non-array goes to validation
+  // any other length or a non-array rest slot is refused; a non-array body goes to validation
   const refused = ['[1]', '[1,"a","b"]', '[1,"a"]', '[1,["a"],"b"]', '[1,{"0":"a"}]'];
   const leftAlone = ['{"0":1,"1":[]}', 'null'];
 

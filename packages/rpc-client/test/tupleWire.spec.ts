@@ -111,8 +111,7 @@ describe('tuple params on the wire', () => {
     expect(Object.values(calls.at(-1)!.body)).toContainEqual([1, ['a', null]]);
   });
 
-  // The mapped `{at: Date}` param cannot hold the `null` placeholder: the encoder lets it through and still writes the
-  // nested tuple param in its full-length form.
+  // The mapped `{at: Date}` cannot hold `null`: the encoder lets the placeholder through, nested tuple still full length.
   async function expectPlaced(id: string, run: () => Promise<[unknown, readonly unknown[]]>) {
     const calls = await spyOnFetch(async () => {
       const [, [text, error]] = await run();

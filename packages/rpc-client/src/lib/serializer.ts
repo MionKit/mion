@@ -62,8 +62,8 @@ function serializeJsonBody(context: CallContext): string {
   return `{${props.join(',')}}`;
 }
 
-/** A route whose row is known encodes as usual, so a nested tuple is full length too; an unknown one goes out in the
- *  plain wire forms every server decoder accepts. A HeadersSubset goes out as HTTP headers, never in the body. */
+/** Known rows encode as usual so nested tuples go full length; unknown ones use the plain forms every decoder accepts.
+ *  A HeadersSubset goes out as HTTP headers, never in the body. */
 function serializeJSonBodyOptimistic(context: CallContext): string {
   const props: string[] = [];
   for (const id of Object.keys(context.subRequestList)) {
@@ -97,8 +97,7 @@ function stringifyHandlerParams(method: MethodWithJitFns, params: any[], typeChe
     return JSON.stringify(toParamsWireLayout(method, params), wireFormReplacer);
   // a copy: a mutate encoder folds the rest arguments in place, and a resend encodes subRequest.params again
   const write = (): string => JSON.stringify(json.encode.fn(params.slice()));
-  // a value the compiled encoder cannot write falls back to the plain wire forms the server decoders accept;
-  // a root slot lets a batch mapping's `null` placeholder through
+  // a value the encoder cannot write goes in plain wire form; a root slot lets a batch mapping's `null` through
   try {
     return write();
   } catch {
@@ -107,7 +106,7 @@ function stringifyHandlerParams(method: MethodWithJitFns, params: any[], typeChe
 }
 
 /** The params array the encoder would write, built without it; a non-tuple params type stays flat. Extra
- *  arguments stay, so the server's decoder refuses them instead of the handler running without them. */
+ *  arguments stay, so the server refuses them instead of running the handler without them. */
 function toParamsWireLayout(method: MethodWithJitFns, params: any[]): any[] {
   const wireLength = method.paramsWireLength;
   if (wireLength === undefined) return params;

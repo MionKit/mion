@@ -69,7 +69,6 @@ describe('json noop markers (00JsonOnly.spec.ts port)', () => {
     createJsonDecoderFn<TupleSonENCDECRequired>(undefined, {strategy: 'mutate'});
 
     expect(pjEntry(noopId)).toBeUndefined();
-    // the decoder still refuses another length
     expect(rjEntry(noopId)?.isNoop).toBe(false);
     expect(pjEntry(encId)?.isNoop).toBe(false);
     expect(rjEntry(encId)?.isNoop).toBe(false);
