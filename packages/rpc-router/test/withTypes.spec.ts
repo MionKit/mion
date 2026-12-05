@@ -15,7 +15,7 @@ import {
   getMiddlewareExecutable,
 } from '../src/router.ts';
 import {HeadersSubset} from '@mionjs/core';
-import type {CallContext} from '../src/types/context.ts';
+import type {CallContext, NoSharedData} from '../src/types/context.ts';
 import type {MionSecurityHandlerOptions, Routes} from '../src/types/general.ts';
 import type {PublicApi, PublicHandler} from '../src/types/publicMethods.ts';
 
@@ -49,19 +49,19 @@ describe('ctx.shared comes from the written return type of sharedDataFactory', (
     void compileOnly;
   });
 
-  it('types ctx.shared as never without a factory', () => {
+  it('types ctx.shared as no shared data without a factory', () => {
     function compileOnly(): void {
       const plain = createMionRouter();
       plain.route((ctx): void => {
-        expectTypeOf(ctx.shared).toEqualTypeOf<never>();
+        expectTypeOf(ctx.shared).toEqualTypeOf<NoSharedData>();
         // @ts-expect-error nothing to read on a router that shares no data
         void ctx.shared.user;
       });
       createAppRouter().middleware((ctx): void => {
-        expectTypeOf(ctx.shared).toEqualTypeOf<never>();
+        expectTypeOf(ctx.shared).toEqualTypeOf<NoSharedData>();
       });
       createMionRouter({basePath: 'x'}).rawMiddleware((ctx, req: unknown, resp: unknown): void => {
-        expectTypeOf(ctx.shared).toEqualTypeOf<never>();
+        expectTypeOf(ctx.shared).toEqualTypeOf<NoSharedData>();
       });
     }
     void compileOnly;
@@ -75,7 +75,7 @@ describe('ctx.shared comes from the written return type of sharedDataFactory', (
     void compileOnly;
   });
 
-  it('keeps the client signature of a handler whose ctx.shared is never', () => {
+  it('keeps the client signature of a handler with no shared data', () => {
     function compileOnly(): void {
       const def = createMionRouter().route((ctx, id: number): string => `${id}`);
       expectTypeOf<PublicHandler<(typeof def)['handler']>>().toEqualTypeOf<(id: number) => Promise<string>>();

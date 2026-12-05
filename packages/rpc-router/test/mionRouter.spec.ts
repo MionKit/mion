@@ -103,9 +103,9 @@ describe('createMionRouter types', () => {
     });
   });
 
-  it('types ctx.shared as never without a sharedDataFactory', () => {
+  it('types ctx.shared as no shared data without a sharedDataFactory, like a bare CallContext', () => {
     type Bare = MionRouter<{basePath: 'x'}>;
-    expectTypeOf<RouterCallContext<object>>().toEqualTypeOf<CallContext<never>>();
+    expectTypeOf<RouterCallContext<object>>().toEqualTypeOf<CallContext>();
     expectTypeOf<Parameters<Bare['initRoutes']>[0]>().toEqualTypeOf<Routes>();
   });
 

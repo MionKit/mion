@@ -11,8 +11,8 @@ import type {MethodsExecutionChain} from './remoteMethods.ts';
 // ####### Call Context #######
 
 // start-call-context-type
-/** The call Context object passed as first parameter to any middleware or route */
-export interface CallContext<SharedData extends Record<string, any> = any> {
+/** The call Context object passed as first parameter to any middleware or route. No argument means no shared data. */
+export interface CallContext<SharedData extends Record<string, any> = NoSharedData> {
   /** The route's URL path, like `/users/getUser` */
   readonly path: string;
   readonly request: MionRequest;
@@ -31,6 +31,12 @@ export interface CallContext<SharedData extends Record<string, any> = any> {
   /** Route ids a batch request is running, in call order. Exposed for consumers (logging, metrics). */
   readonly batchRouteIds?: string[];
 }
+
+/** `ctx.shared` without a `sharedDataFactory`: reading any key is a type error */
+export type NoSharedData = object;
+
+/** A context with any shared data, for code that accepts every handler's context */
+export type AnyCallContext = CallContext<any>;
 
 // ####### REQUEST & RESPONSE #######
 

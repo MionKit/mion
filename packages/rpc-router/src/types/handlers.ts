@@ -31,7 +31,7 @@ export type RawMiddlewareHandler<
   Context extends CallContext = any,
   RawReq = any,
   RawResp = any,
-  Opts extends RouterOptions<RawReq> = RouterOptions<RawReq>,
+  Opts extends RouterOptions<RawReq, any> = RouterOptions<RawReq, any>,
 > = (ctx: Context, request: RawReq, response: RawResp, opts: Opts) => MayReturnError;
 
 // Handler technically covers any of the other handlers

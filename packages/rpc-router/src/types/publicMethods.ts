@@ -148,7 +148,7 @@ export interface PublicHeadersMiddleware<
   readonly types?: Types;
 }
 
-/** Removes the context from handlers; `ctx: any`, since `CallContext` is not assignable to a `ctx.shared: never` one. */
+/** Removes the context from handlers; `ctx: any` takes a handler whatever its context's shared data. */
 // prettier-ignore
 export type PublicHandler<H extends Handler> =
     H extends (ctx: any, ...rest: infer Req) => infer Resp
