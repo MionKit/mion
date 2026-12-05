@@ -7,7 +7,7 @@
 
 import type {CompTimeArgs, InjectBuildVersion, InjectRunTypeId} from '@mionjs/run-types';
 import type {ParserLiteralGuard, HeaderMarkerSlots, MarkerSlots} from './parser.ts';
-import type {CallContext, SharedDataFactory} from './context.ts';
+import type {CallContext, NoSharedData, SharedDataFactory} from './context.ts';
 import type {RouterOptions, Routes} from './general.ts';
 import type {
   Handler,
@@ -49,10 +49,10 @@ export interface RouterTypes {
   /** Keys added to the options of every handler kind. */
   handler?: object;
 }
-/** The router types the helpers read: `ctx.shared` (what `sharedDataFactory` returns, `never` without one) joins them
+/** The router types the helpers read: `ctx.shared` (what `sharedDataFactory` returns, `NoSharedData` without one) joins them
  *  once per router. Read off `O` in every helper instead, it makes the factory's unknown-key constraint cost far more. */
 export type WithShared<O, T> = O extends {sharedDataFactory: SharedDataFactory<infer Shared>} ? T & {readonly shared: Shared} : T;
-type SharedOf<T> = T extends {readonly shared: infer Shared extends Record<string, any>} ? Shared : never;
+type SharedOf<T> = T extends {readonly shared: infer Shared extends Record<string, any>} ? Shared : NoSharedData;
 // Two helpers, not one keyed by part: the shared `Record<Part, infer Keys>` form costs the route step ~30 instantiations.
 type HandlerKeysOf<T> = T extends {handler: infer Keys} ? Keys : unknown;
 type RouterKeysOf<T> = T extends {router: infer Keys} ? Keys : unknown;
