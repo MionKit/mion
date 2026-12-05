@@ -97,6 +97,42 @@ describe('tuple params on the wire', () => {
     expect(Object.values(calls.at(-1)!.body)).toContainEqual([1, ['a', null]]);
   });
 
+  it('an early send lays out a route whose metadata is known, beside one still unknown', async () => {
+    await client.routes.tupleWire.restClone(0).call();
+    const calls = await spyOnFetch(async () => {
+      const [[text], [sum]] = await batch([client.routes.tupleWire.restClone(1, 'a', 'b'), client.routes.utils.sumTwo(1)]).call();
+      expect(text).toBe('1:[a,b]');
+      expect(sum).toBe(3);
+    });
+    expect(calls[0].body['tupleWire/restClone']).toEqual([1, ['a', 'b']]);
+  });
+
+  describe('with local validation off', () => {
+    beforeEach(() => {
+      client.client.destroy();
+      client = initClient<TestServerApi>({baseURL, validateParams: false});
+      client.middlewares.auth.onRequest((auth) => auth(authHeaders));
+    });
+
+    it('a wrong-typed value goes out full length, for the server to refuse', async () => {
+      await client.routes.greetUser('Ana').call();
+      const calls = await spyOnFetch(async () => {
+        const [, error] = await client.routes.greetUser(5 as any).call();
+        expect(error?.type).toBe('validation-error');
+      });
+      expect(calls[0].body.greetUser).toEqual([5, 0]);
+    });
+
+    it('extra arguments go out as written, for the server to refuse', async () => {
+      await client.routes.greetUser('Ana').call();
+      const calls = await spyOnFetch(async () => {
+        const [, , response] = await (client.routes.greetUser as any)('Ana', 'Hi', 'extra').call();
+        expect(response['@thrownErrors']?.[0]?.type).toBe('serialization-error');
+      });
+      expect(calls[0].body.greetUser).toEqual(['Ana', 'Hi', 'extra']);
+    });
+  });
+
   /** Holds a token the server then rotates: csrf refuses the first attempt and the client retries the same params. */
   async function staleCsrf(warm: () => Promise<unknown>) {
     const token = async () => (await client.routes.csrfToken().call())[0] as string;
