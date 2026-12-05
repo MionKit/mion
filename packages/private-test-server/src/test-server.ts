@@ -244,6 +244,13 @@ type NoteRuns = {
 };
 const noteRuns: NoteRuns = {getNote: 0, saveNote: 0, touchNote: 0, clearNote: 0, failNote: 0, adminNote: 0, wrongNote: 0};
 
+function placedText(when: {at: Date}, slot: [string, ...Date[]]): string {
+  return `${when.at.toISOString()}|${slot[0]}:[${slot
+    .slice(1)
+    .map((d) => (d as Date).toISOString())
+    .join(',')}]`;
+}
+
 const routes = {
   // the fetched-lane client tests ask this server for route metadata
   mionFetchMetadata,
@@ -546,6 +553,16 @@ const routes = {
     restClone: route((_ctx, first: number, ...rest: string[]): string => `${first}:[${rest.join(',')}]`),
     restCompact: route((_ctx, first: number, ...rest: string[]): string => `${first}:[${rest.join(',')}]`, {parser: 'compact'}),
     restMutate: route((_ctx, first: number, ...rest: string[]): string => `${first}:[${rest.join(',')}]`, {parser: 'mutate'}),
+    // batch targets: a mapped param whose type cannot hold the `null` placeholder, next to params that need encoding
+    when: route((_ctx, iso: string): {at: Date} => ({at: new Date(iso)})),
+    placed: route((_ctx, when: {at: Date}, slot: [string, ...Date[]]): string => placedText(when, slot)),
+    placedCompact: route((_ctx, when: {at: Date}, slot: [string, ...Date[]]): string => placedText(when, slot), {
+      parser: 'compact',
+    }),
+    placedMutate: route((_ctx, when: {at: Date}, slot: [string, ...Date[]]): string => placedText(when, slot), {
+      parser: 'mutate',
+    }),
+    restDates: route((_ctx, first: string, ...at: Date[]): string => `${first}:[${at.map((d) => d.toISOString()).join(',')}]`),
   },
 
   // ============ Isolated reusable middleware (csrf.middleware.ts) ============

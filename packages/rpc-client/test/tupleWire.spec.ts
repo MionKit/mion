@@ -16,6 +16,7 @@ import {useCsrf} from './lib/csrf.client.ts';
 // A params tuple goes out at full length: a missing optional is its slot's absent marker, a rest one array.
 
 const baseURL = TEST_SERVER_BASE_URL;
+const day = '2026-01-02T03:04:05.006Z';
 const authHeaders = new HeadersSubset({Authorization: 'XWYZ-TOKEN'});
 
 type Sent = {url: string; body: Record<string, any>};
@@ -97,6 +98,61 @@ describe('tuple params on the wire', () => {
     expect(Object.values(calls.at(-1)!.body)).toContainEqual([1, ['a', null]]);
   });
 
+  // The mapped `{at: Date}` param cannot hold the `null` placeholder: the encoder lets it through and still writes the
+  // nested tuple param in its full-length form.
+  async function expectPlaced(id: string, run: () => Promise<[unknown, readonly unknown[]]>) {
+    const calls = await spyOnFetch(async () => {
+      const [, [text, error]] = await run();
+      expect(error).toBeUndefined();
+      expect(text).toBe(`${day}|s:[${day}]`);
+    });
+    expect(calls.at(-1)!.body[`tupleWire/${id}`]).toEqual([null, ['s', [day]]]);
+  }
+
+  it('clone: a batch placeholder in one param leaves a nested tuple in another encoded', async () => {
+    await client.routes.tupleWire.placed({at: new Date(day)}, ['w']).call();
+    const source = client.routes.tupleWire.when(day);
+    await expectPlaced('placed', () =>
+      batch([source, client.routes.tupleWire.placed(inputFrom(source, (when) => when!).asArg(), ['s', new Date(day)])]).call()
+    );
+  });
+
+  it('compact: a batch placeholder in one param leaves a nested tuple in another encoded', async () => {
+    await client.routes.tupleWire.placedCompact({at: new Date(day)}, ['w']).call();
+    const source = client.routes.tupleWire.when(day);
+    await expectPlaced('placedCompact', () =>
+      batch([
+        source,
+        client.routes.tupleWire.placedCompact(inputFrom(source, (when) => when!).asArg(), ['s', new Date(day)]),
+      ]).call()
+    );
+  });
+
+  it('mutate: a batch placeholder in one param leaves a nested tuple in another encoded', async () => {
+    await client.routes.tupleWire.placedMutate({at: new Date(day)}, ['w']).call();
+    const source = client.routes.tupleWire.when(day);
+    await expectPlaced('placedMutate', () =>
+      batch([
+        source,
+        client.routes.tupleWire.placedMutate(inputFrom(source, (when) => when!).asArg(), ['s', new Date(day)]),
+      ]).call()
+    );
+  });
+
+  it('a batch placeholder into a rest item that cannot hold null', async () => {
+    await client.routes.tupleWire.restDates('w').call();
+    const calls = await spyOnFetch(async () => {
+      const source = client.routes.tupleWire.when(day);
+      const [, [text, error]] = await batch([
+        source,
+        client.routes.tupleWire.restDates('a', new Date(day), inputFrom(source, (when) => when!.at).asArg()),
+      ]).call();
+      expect(error).toBeUndefined();
+      expect(text).toBe(`a:[${day},${day}]`);
+    });
+    expect(Object.values(calls.at(-1)!.body)).toContainEqual(['a', [day, null]]);
+  });
+
   it('an early send lays out a route whose metadata is known, beside one still unknown', async () => {
     await client.routes.tupleWire.restClone(0).call();
     const calls = await spyOnFetch(async () => {
@@ -105,6 +161,19 @@ describe('tuple params on the wire', () => {
       expect(sum).toBe(3);
     });
     expect(calls[0].body['tupleWire/restClone']).toEqual([1, ['a', 'b']]);
+  });
+
+  it('an early send encodes a known route, so its nested tuple goes out full length', async () => {
+    await client.routes.tupleWire.placed({at: new Date(day)}, ['w']).call();
+    const calls = await spyOnFetch(async () => {
+      const [[text], [sum]] = await batch([
+        client.routes.tupleWire.placed({at: new Date(day)}, ['s', new Date(day)]),
+        client.routes.utils.sumTwo(1),
+      ]).call();
+      expect(text).toBe(`${day}|s:[${day}]`);
+      expect(sum).toBe(3);
+    });
+    expect(calls[0].body['tupleWire/placed']).toEqual([{at: day}, ['s', [day]]]);
   });
 
   describe('with local validation off', () => {
@@ -121,6 +190,15 @@ describe('tuple params on the wire', () => {
         expect(error?.type).toBe('validation-error');
       });
       expect(calls[0].body.greetUser).toEqual([5, 0]);
+    });
+
+    it('a batch placeholder skips the local type check and still encodes', async () => {
+      await client.routes.tupleWire.placed({at: new Date(day)}, ['w']).call();
+      await client.routes.tupleWire.when(day).call();
+      const source = client.routes.tupleWire.when(day);
+      await expectPlaced('placed', () =>
+        batch([source, client.routes.tupleWire.placed(inputFrom(source, (when) => when!).asArg(), ['s', new Date(day)])]).call()
+      );
     });
 
     it('extra arguments go out as written, for the server to refuse', async () => {

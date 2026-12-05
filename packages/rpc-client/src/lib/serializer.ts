@@ -7,7 +7,7 @@
 
 import type {ResponseBody} from '@mionjs/router';
 import {type MethodWithJitFns, RpcError, isRpcError, MION_ROUTES, HandlerType} from '@mionjs/core';
-import type {CallContext} from '../types.ts';
+import type {CallContext, SubRequest} from '../types.ts';
 import {hasMethod, useMethodFns} from './methods.ts';
 import {hasHeadersSubsetParam} from './headers.ts';
 import {ClientOptions} from '../types.ts';
@@ -46,7 +46,7 @@ function serializeJsonBody(context: CallContext): string {
       params = getParamsWithoutHeadersSubset(params);
     }
     try {
-      const jsonValue = stringifyHandlerParams(method, params, context.options.validateParams);
+      const jsonValue = stringifyHandlerParams(method, params, needsTypeCheck(context, subRequest));
       if (!jsonValue) continue;
       props.push(`${JSON.stringify(id)}:${jsonValue}`);
     } catch (e: any) {
@@ -62,34 +62,43 @@ function serializeJsonBody(context: CallContext): string {
   return `{${props.join(',')}}`;
 }
 
-/** Plain wire forms every server decoder accepts; a HeadersSubset goes out as HTTP headers, never in the body */
+/** A route whose row is known encodes as usual, so a nested tuple is full length too; an unknown one goes out in the
+ *  plain wire forms every server decoder accepts. A HeadersSubset goes out as HTTP headers, never in the body. */
 function serializeJSonBodyOptimistic(context: CallContext): string {
-  const body: Record<string, any> = {};
-  const subRequestIds = Object.keys(context.subRequestList);
-  for (const id of subRequestIds) {
+  const props: string[] = [];
+  for (const id of Object.keys(context.subRequestList)) {
     const subRequest = context.subRequestList[id];
     if (!subRequest) continue;
     const params = hasHeadersSubsetParam(id, subRequest.params)
       ? getParamsWithoutHeadersSubset(subRequest.params)
       : subRequest.params;
-    if (params?.length) body[id] = hasMethod(id) ? toParamsWireLayout(useMethodFns(id), params) : params;
+    if (!params?.length) continue;
+    const json = hasMethod(id)
+      ? stringifyHandlerParams(useMethodFns(id), params, needsTypeCheck(context, subRequest))
+      : JSON.stringify(params, wireFormReplacer);
+    if (json) props.push(`${JSON.stringify(id)}:${json}`);
   }
-  return JSON.stringify(body, wireFormReplacer);
+  return `{${props.join(',')}}`;
+}
+
+/** Params local validation did not check; a batch mapping's `null` placeholder fails any type check, so those skip it. */
+function needsTypeCheck(context: CallContext, subRequest: SubRequest<any>): boolean {
+  return !context.options.validateParams && !subRequest?.mappings?.length;
 }
 
 /** Writes the params with the strategy the server compiled. */
-function stringifyHandlerParams(method: MethodWithJitFns, params: any[], validated: boolean): string {
+function stringifyHandlerParams(method: MethodWithJitFns, params: any[], typeCheck: boolean): string {
   if (!method.paramsCount) return '';
   const {json, isType} = method.paramsJitFns;
   if (json.encode.isNoop) return JSON.stringify(params);
   // with local validation off a wrong-typed value must still reach the server's validation, and the
   // compiled encoders assume the type, so it rides the plain wire form instead
-  if (!validated && !isType.isNoop && !isType.fn(params))
+  if (typeCheck && !isType.isNoop && !isType.fn(params))
     return JSON.stringify(toParamsWireLayout(method, params), wireFormReplacer);
   // a copy: a mutate encoder folds the rest arguments in place, and a resend encodes subRequest.params again
   const write = (): string => JSON.stringify(json.encode.fn(params.slice()));
-  // the compiled encoder rejects anything but the real params (a batch mapping's `null` placeholder,
-  // a wrong-typed value), so those fall back to the plain wire forms the server decoders accept
+  // a value the compiled encoder cannot write falls back to the plain wire forms the server decoders accept;
+  // a root slot lets a batch mapping's `null` placeholder through
   try {
     return write();
   } catch {
