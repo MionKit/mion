@@ -171,8 +171,24 @@ is `PublicApi.types.params` (`rpc-router/src/types/publicMethods.ts:98-111`), co
   only the first round has to work. The client encodes `params.slice()`, so the top-level rest fold and a top-level
   union are written once on a retry (pinned by a client test). A union nested in the caller's objects is still
   wrapped again on a retry: accepted, no deep copy, no docs.
-- **An early send to a route with a missing optional or a rest costs a second round trip**: the router refuses the
-  short or flat array and the client resends with the encoder, as the plan says.
+- **Every tuple decoder checks the fixed length (user decision), not the router.** rj, rjs and cjr, root and nested,
+  throw a typed `[mion]` error on an array of another length or a rest slot that is not an array, like the union
+  decoder. The router maps a params decoder's throw to `serialization-error`; its own length check is gone. A tuple
+  decoder is therefore never a noop (the refusal half of the rj / cjr noop predicates, the tuple arm of rjs).
+- **A first send of rest params is refused by `mionFetchMetadata` (user decision).** A flat body like `[1, [5, 6]]`
+  for `(first: number, ...items: unknown[])` has the folded form's length, so the decoder can not tell them apart.
+  For each id it is asked rows for whose params have a rest, the middleware stops the call with
+  `serialization-error`, its rows in `errorData.metadata`; the client installs them and resends once with the
+  encoder. A first send that omits an optional fails the decoder's length check and is resent once: accepted.
+- **Batch placeholder: option A (user decision).** A root params slot that can not hold `null` and needs encoding
+  passes a batch mapping's `null` through, in every strategy, so the other params still encode. The client encodes
+  a known route on an early send too, and a mapped param skips the local type check its placeholder would fail.
+
+### Why fixed length, and when to remove it
+
+Fixed length (the decoder length check, the rest refusal in `mionFetchMetadata`, the first-send resend for a
+missing optional) exists only to match scriptc's typed parse, which refuses tuples with optional or rest items.
+Remove it once scriptc supports non-fixed tuples.
 - **The round-trip fuzz oracle treats a missing array item as `undefined`**: a decoded tuple holds an absent optional
   as an `undefined` slot (`[a]` decodes to `[a, undefined]`). Every lane skips a type whose optional tuple slot can
   hold a number, `null` and a boolean (no free marker).
@@ -584,7 +600,7 @@ this change touched, review its report against the code, and commit it as its ow
 
 - Every JSON encoder writes tuples at full length, a missing optional as its slot's marker, rest as one last array; every decoder
   reads that form back to the same flat value.
-- The router refuses a params array of the wrong length; batch mappings into rest params land in the rest slot.
+- Every tuple decoder refuses an array of the wrong length; batch mappings into rest params land in the rest slot.
 - The client writes the fixed form on every path, `paramsRest` and `paramsWireLength` reach it.
 - JSON size bound (rest bug fixed), JSON schema (function params fixed) and `JSONShape` match the new form.
 - The mutate resend question is settled with a test.
