@@ -31,9 +31,9 @@ export interface MetadataCall {
   fetchRows(ids: string[], signal?: AbortSignal): Promise<void>;
   /** Takes this call's rows out of the raw body before anything is decoded; returns a refusal to put back. */
   readRows(parsedBody: Record<string, unknown>): Record<string, RpcError<string>> | undefined;
-  /** After a failed attempt: true when a resend with fresh rows can fix it, called until one is taken.
-   *  `free`: the server refused the short metadata request, the resend does not use up the call's one. */
-  shouldResend(errors: RequestErrors): Promise<boolean | 'free'>;
+  /** After a failed attempt: true when a resend with fresh rows can fix it. Owns its budget: at most one per call,
+   *  plus one after the server refused the metadata request's own wire form. */
+  shouldResend(errors: RequestErrors): Promise<boolean>;
   /** a store write the browser refused, reported once in a later call's @thrownErrors */
   takeError(): RpcError<string> | undefined;
 }
