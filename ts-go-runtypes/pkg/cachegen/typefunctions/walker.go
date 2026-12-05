@@ -267,7 +267,7 @@ const (
 	factNoopFormatTransform
 	factNoopCompactFromJson
 	factNoopRemoveUnknownKeys
-	factRestoreRefusal
+	factRestoreKeyGuard
 	factCount
 )
 

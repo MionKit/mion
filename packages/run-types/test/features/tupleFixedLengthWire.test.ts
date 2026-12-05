@@ -254,8 +254,8 @@ describe('decoders convert only the exact wire form', () => {
     });
   }
 
-  it('a nested tuple of the wrong length is refused too', () => {
-    type Holder = {pair: [number, string]};
+  it('a nested tuple with an optional item, of the wrong length, is refused too', () => {
+    type Holder = {pair: [number, string?]};
     const decoders = [
       ['clone', createJsonDecoderFn<Holder>(undefined, {strategy: 'clone'}), '{"pair":[1]}', '{"pair":[1,"a"]}'],
       ['mutate', createJsonDecoderFn<Holder>(undefined, {strategy: 'mutate'}), '{"pair":[1]}', '{"pair":[1,"a"]}'],

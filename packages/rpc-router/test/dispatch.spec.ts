@@ -486,23 +486,21 @@ describe('Dispatch routes', () => {
       });
     });
 
-    // The decoder refuses a short or flat array (an early send without metadata) so the client resends; validation skips it.
-    it('refuse a params array of the wrong length as a serialization error', async () => {
+    // With an optional or rest param the decoder refuses a short or flat array (an early send without metadata) so the
+    // client resends; params with neither are their own JSON, so validation refuses another length, as on main.
+    it('refuse a params array of the wrong length', async () => {
       const tagged = mion.route((ctx, id: number, note?: string, ...tags: string[]): string => `${id}:${note}:${tags}`);
       mion.initRoutes({changeUserName, tagged});
-      const cases: Array<[string, unknown[]]> = [
-        ['changeUserName', []],
-        ['changeUserName', [{name: 'a', surname: 'b'}, 1]],
-        ['tagged', [1]],
-        ['tagged', [1, 'a', 'b', 'c']],
+      const cases: Array<[string, unknown[], string]> = [
+        ['changeUserName', [], 'validation-error'],
+        ['changeUserName', [{name: 'a', surname: 'b'}, 1], 'validation-error'],
+        ['tagged', [1], 'serialization-error'],
+        ['tagged', [1, 'a', 'b', 'c'], 'serialization-error'],
       ];
-      for (const [id, params] of cases) {
+      for (const [id, params, type] of cases) {
         const request = getDefaultRequest(id, params);
         const response = await dispatchRoute(`/${id}`, request.body, request.headers, headersFromRecord({}), request, {});
-        expect(response.body[MION_ROUTES.thrownErrors]?.[id]).toMatchObject({
-          type: 'serialization-error',
-          errorData: {deserializeError: 'Parameters might be of the wrong type.'},
-        });
+        expect(response.body[MION_ROUTES.thrownErrors]?.[id], `${id} ${JSON.stringify(params)}`).toMatchObject({type});
       }
       const request = getDefaultRequest('tagged', [1, 0, ['a', 'b']]);
       const response = await dispatchRoute('/tagged', request.body, request.headers, headersFromRecord({}), request, {});

@@ -62,38 +62,44 @@ func isNoopForPrepareJson(rt *reflection.RunType, ctx *EmitContext) bool {
 }
 
 /** isNoopForRestoreJson reports whether the rj (decode) entry for rt is the identity. **/
-// Rebuilding nothing is not noop if the decoder refuses (a `__proto__` key, a tuple length): the composite would elide it.
-// The shape half alone decides the flat-union envelope, so the wire format does not move.
+// Two halves: the SHAPE half (does any value need rebuilding) and the KEY-GUARD half (does the decoder ship
+// the prototype-name refusal loop). A decoder over `Record<string, string>` rebuilds nothing but still
+// refuses `__proto__` as a wire key, and an entry claiming noop while carrying that guard would be elided by
+// the composite and the guard lost. The shape half alone keeps deciding the flat-union envelope, so the wire
+// format does not move.
 func isNoopForRestoreJson(rt *reflection.RunType, ctx *EmitContext) bool {
-	return jsonNoopTopLevel(rt, ctx, noopModeRestore) && !restoreRefusalReachable(rt, ctx)
+	return jsonNoopTopLevel(rt, ctx, noopModeRestore) && !restoreKeyGuardReachable(rt, ctx)
 }
 
-// restoreRefusalReachable reports a tuple length check or emitIndexSignatureRestoreFromJson's key loop under rt.
-// Mirrors the decoders' descent, stops at a union: a raw one emits no member code, an enveloped one is already non-noop.
-func restoreRefusalReachable(rt *reflection.RunType, ctx *EmitContext) bool {
+// restoreKeyGuardReachable reports whether the decoders' key loop (the prototype-name refusal in
+// emitIndexSignatureRestoreFromJson, shared by the compact road) is compiled somewhere under rt, mirroring
+// the decoders' OWN descent to an index signature. It stops at a union: one that round-trips raw emits no
+// member code at all (its keys reach validate, which refuses them), and one carrying an envelope is already
+// non-noop through the shape half.
+func restoreKeyGuardReachable(rt *reflection.RunType, ctx *EmitContext) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		return false
 	}
 	if rt.ID != "" {
-		if verdict, known := ctx.walker.factsLookup(factRestoreRefusal, rt.ID); known {
+		if verdict, known := ctx.walker.factsLookup(factRestoreKeyGuard, rt.ID); known {
 			return verdict
 		}
 	}
-	result := restoreRefusalRecursive(rt, ctx, make(map[string]struct{}))
+	result := restoreKeyGuardRecursive(rt, ctx, make(map[string]struct{}))
 	if rt.ID != "" {
-		ctx.walker.factsStore(factRestoreRefusal, rt.ID, result)
+		ctx.walker.factsStore(factRestoreKeyGuard, rt.ID, result)
 	}
 	return result
 }
 
-func restoreRefusalRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
+func restoreKeyGuardRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
 		return false
 	}
 	if rt.ID != "" {
-		if verdict, known := ctx.walker.factsLookup(factRestoreRefusal, rt.ID); known {
+		if verdict, known := ctx.walker.factsLookup(factRestoreKeyGuard, rt.ID); known {
 			return verdict
 		}
 		if _, seen := visited[rt.ID]; seen {
@@ -109,14 +115,14 @@ func restoreRefusalRecursive(rt *reflection.RunType, ctx *EmitContext, visited m
 		child := ctx.ResolveRef(rt.Child)
 		return child != nil && !isCallableValue(child, ctx)
 	case reflection.KindObjectLiteral:
-		return restoreRefusalInMembers(rt, ctx, visited)
+		return restoreKeyGuardInMembers(rt, ctx, visited)
 	case reflection.KindClass:
 		switch rt.SubKind {
 		case reflection.SubKindNone:
-			return restoreRefusalInMembers(rt, ctx, visited)
+			return restoreKeyGuardInMembers(rt, ctx, visited)
 		case reflection.SubKindMap, reflection.SubKindSet:
 			for _, argument := range rt.Arguments {
-				if wrapper := ctx.ResolveRef(argument); wrapper != nil && restoreRefusalRecursive(wrapper.Child, ctx, visited) {
+				if wrapper := ctx.ResolveRef(argument); wrapper != nil && restoreKeyGuardRecursive(wrapper.Child, ctx, visited) {
 					return true
 				}
 			}
@@ -126,23 +132,27 @@ func restoreRefusalRecursive(rt *reflection.RunType, ctx *EmitContext, visited m
 		if child := ctx.ResolveRef(rt.Child); child == nil || strippedPropertyDrop(child, rt.Name, ctx) {
 			return false
 		}
-		return restoreRefusalRecursive(rt.Child, ctx, visited)
+		return restoreKeyGuardRecursive(rt.Child, ctx, visited)
 	case reflection.KindTupleMember, reflection.KindRest, reflection.KindArray:
-		return restoreRefusalRecursive(rt.Child, ctx, visited)
+		return restoreKeyGuardRecursive(rt.Child, ctx, visited)
 	case reflection.KindTuple:
-		return true
+		for _, child := range rt.Children {
+			if restoreKeyGuardRecursive(child, ctx, visited) {
+				return true
+			}
+		}
 	}
 	return false
 }
 
-// restoreRefusalInMembers is the object arm: a static or function-like member never compiles.
-func restoreRefusalInMembers(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
+// restoreKeyGuardInMembers is the object arm: a static or function-like member never compiles.
+func restoreKeyGuardInMembers(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
 	for _, childRef := range objectMembers(rt) {
 		member := ctx.ResolveRef(childRef)
 		if member == nil || member.IsStatic || isMethodMember(member.Kind) {
 			continue
 		}
-		if restoreRefusalRecursive(member, ctx, visited) {
+		if restoreKeyGuardRecursive(member, ctx, visited) {
 			return true
 		}
 	}
@@ -588,8 +598,9 @@ func isNoopForCompactFromJson(rt *reflection.RunType, ctx *EmitContext) bool {
 	if rt.ID != "" {
 		ctx.walker.factsStore(factNoopCompactFromJson, rt.ID, result)
 	}
-	// compactUnionMemberTransforms reads only the shape verdict; the refusal half decides if THIS entry is a real function.
-	return result && !restoreRefusalReachable(rt, ctx)
+	// compactUnionMemberTransforms reads the shape verdict above for the envelope decision; the key guard only
+	// decides whether THIS entry is a real function.
+	return result && !restoreKeyGuardReachable(rt, ctx)
 }
 
 func compactFromJsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
@@ -760,8 +771,12 @@ func restoreJsonSafeNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visi
 		return restoreJsonSafeNoopRecursive(rt.Child, ctx, visited)
 
 	case reflection.KindTuple:
-		// the length check
-		return false
+		for _, child := range rt.Children {
+			if !restoreJsonSafeNoopRecursive(child, ctx, visited) {
+				return false
+			}
+		}
+		return true
 
 	case reflection.KindTupleMember:
 		if isReshapedTupleMember(rt) {

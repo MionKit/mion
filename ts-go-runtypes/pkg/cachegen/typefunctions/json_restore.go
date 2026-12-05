@@ -230,7 +230,8 @@ func emitIndexSignatureRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 	return RTCode{Code: body, Type: CodeS}
 }
 
-// emitTupleRestoreFromJson throws on an array not in its fixed-length wire form; a non-array is left for validation.
+// emitTupleRestoreFromJson throws on an array not in its fixed-length wire form when the tuple has an optional or rest
+// item; a non-array is left for validation.
 func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	var parts []string
 	for _, child := range rt.Children {
@@ -243,6 +244,13 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 		}
 	}
 	members := tupleMembers(rt, ctx)
+	if !hasReshapedTupleMember(members) {
+		// its JSON is its value, so validation refuses another length
+		if len(parts) == 0 {
+			return RTCode{Code: "", Type: CodeS}
+		}
+		return RTCode{Code: "if (Array.isArray(" + v + ")) {" + strings.Join(parts, ";") + "}", Type: CodeS}
+	}
 	// fixed length only matches scriptc's typed parse, which refuses optional and rest items; drop once it takes them
 	refused := v + ".length !== " + strconv.Itoa(len(members))
 	if restIndex := tupleRestIndex(members); restIndex >= 0 {
