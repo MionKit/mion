@@ -7,7 +7,8 @@
 
 import {describe, it, expect, expectTypeOf} from 'vitest';
 import {initClient} from '../src/client.ts';
-import {batch} from '../src/batch.ts';
+import {batch, inputFrom} from '../src/batch.ts';
+import type {MionSubRequest} from '../src/subRequest.ts';
 import type {
   ApiOf,
   CallContext,
@@ -21,7 +22,7 @@ import type {TestServerApi, csrf} from '@mionjs/test-server';
 import type {InjectApiMetadata, InjectBuildVersion} from '@mionjs/run-types';
 import type {RouteSyncError, SyncRoutesHandler} from '@mionjs/core/middlewares';
 import {HeadersSubset, type AnyRpcError} from '@mionjs/core';
-import type {RpcError, ValidationError, ValidationErrorData} from '@mionjs/core';
+import type {InputFromRef, RpcError, ValidationError, ValidationErrorData} from '@mionjs/core';
 
 // The route id rides the subrequest TYPE (the key path joined with `/`) next to the API, so it
 // survives destructuring and aliasing, and a build reads which route of which API a dispatch point
@@ -205,4 +206,16 @@ describe('errorData is typed from what the route declares', () => {
     expectTypeOf(response['@thrownErrors']?.[0].errorData).toEqualTypeOf<unknown>();
   };
   it('compiles', () => expect(typeOnly).toBeTypeOf('function'));
+});
+
+describe('type parameter defaults mean no data, not any', () => {
+  it('types a mapped input the mapper does not give as unknown', () => {
+    type Source = RouteSubRequest<() => Promise<number>>;
+    expectTypeOf<ReturnType<typeof inputFrom<Source>>>().toEqualTypeOf<InputFromRef<(value: number | undefined) => unknown>>();
+  });
+
+  it('types a sub request with no route as an unknown value and any error', () => {
+    expectTypeOf<MionSubRequest['resolvedValue']>().toEqualTypeOf<unknown>();
+    expectTypeOf<MionSubRequest['error']>().toEqualTypeOf<AnyRpcError | undefined>();
+  });
 });
