@@ -1223,8 +1223,7 @@ func apiTupleRestNotLast(t *testing.T, fixedTuples bool) []diagnostics.Diagnosti
 	return found
 }
 
-// TestApiGen_RefusesTupleRestNotLast: the client bundle never sees a marker call, so with fixedTuples on it raises
-// marker-tuple-rest-not-last itself.
+// TestApiGen_RefusesTupleRestNotLast: the client bundle has no marker call, so with fixedTuples it raises this itself.
 func TestApiGen_RefusesTupleRestNotLast(t *testing.T) {
 	if found := apiTupleRestNotLast(t, true); len(found) != 1 || found[0].Args[0] != "[...string[], number]" {
 		t.Fatalf("expected one marker-tuple-rest-not-last naming the params tuple, got %+v", found)

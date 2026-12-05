@@ -1,5 +1,5 @@
-// A tuple whose rest is not its last element cannot go on the fixedTuples wire: that build refuses it with
-// marker-tuple-rest-not-last and makes no function for it, in both marker call shapes. Without fixedTuples it builds.
+// A rest before other tuple items: a fixedTuples build refuses it with marker-tuple-rest-not-last and no function,
+// in both marker call shapes; without fixedTuples it builds.
 import {describe, expect, it} from 'vitest';
 import {Severity, type Diagnostic} from '../src/core/protocol.ts';
 import {ResolverClient} from '../src/core/resolver-client.ts';

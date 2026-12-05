@@ -97,7 +97,7 @@ function stringifyHandlerParams(method: MethodWithJitFns, params: any[], typeChe
     return JSON.stringify(toParamsWireLayout(method, params), wireFormReplacer);
   // a copy: a mutate encoder folds the rest arguments in place, and a resend encodes subRequest.params again
   const write = (): string => JSON.stringify(json.encode.fn(params.slice()));
-  // a value the encoder cannot write goes in plain wire form; with fixedTuples a root slot lets a batch mapping's `null` through
+  // a value the encoder cannot write goes in plain wire form; only fixedTuples lets a batch `null` through a root slot
   try {
     return write();
   } catch {

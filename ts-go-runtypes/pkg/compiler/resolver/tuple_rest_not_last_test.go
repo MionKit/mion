@@ -9,7 +9,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
-// scanTupleRest scans one file in a fixedTuples mode and returns its marker-tuple-rest-not-last diagnostics and site count.
+// scanTupleRest returns one file's marker-tuple-rest-not-last diagnostics and site count.
 func scanTupleRest(t *testing.T, source string, fixedTuples bool) ([]diagnostics.Diagnostic, int) {
 	t.Helper()
 	r := setupInlineWith(t, map[string]string{"a.ts": source}, func(_ *program.Options, resolverOpts *resolver.Options) {
@@ -28,7 +28,6 @@ func scanTupleRest(t *testing.T, source string, fixedTuples bool) ([]diagnostics
 	return found, len(resp.Sites)
 }
 
-// requireTupleRestRefused: refused with fixedTuples on, built as before with it off.
 func requireTupleRestRefused(t *testing.T, source, wantType string) {
 	t.Helper()
 	if found, sites := scanTupleRest(t, source, false); len(found) != 0 || sites == 0 {
