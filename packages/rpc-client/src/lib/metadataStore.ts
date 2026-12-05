@@ -13,7 +13,7 @@ import type {MetadataKind, MetadataRecord, MetadataRecordKey, MetadataStore, Sto
 
 const STORE_GLOBAL_KEY = '__mion_metadata_store__';
 const OBJECT_STORE = 'metadata';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 /** A store that never answers (private mode has historically hung on open) must not hang the client */
 const OPEN_TIMEOUT_MS = 3000;
 
