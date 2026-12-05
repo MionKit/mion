@@ -12,6 +12,7 @@ export type {
   FetchMetadataMode,
   FetchMetadataOnly,
   FetchMetadataOnlyData,
+  FetchMetadataRestRefused,
   RouteSyncError,
   RouteSyncErrorData,
   SyncRoutesHandler,
