@@ -8,51 +8,78 @@ function restNotLast(response: {diagnostics?: Diagnostic[]}): Diagnostic[] {
   return (response.diagnostics ?? []).filter((d) => d.code === 'marker-tuple-rest-not-last');
 }
 
+async function expectRefused(source: string, tuple: string): Promise<void> {
+  const sources = {'site.ts': source};
+  await withInlineSources(sources, async ({client}) => {
+    const response = await client.scanFiles(Object.keys(sources));
+    const diagnostics = restNotLast(response);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0].severity).toBe(Severity.Error);
+    expect(diagnostics[0].args).toEqual([tuple]);
+    expect(response.sites.length).toBe(0);
+  });
+}
+
+async function expectBuilt(source: string): Promise<void> {
+  const sources = {'site.ts': source};
+  await withInlineSources(sources, async ({client}) => {
+    const response = await client.scanFiles(Object.keys(sources));
+    expect(restNotLast(response)).toHaveLength(0);
+    expect(response.sites.length).toBe(1);
+  });
+}
+
 describe('@mionjs/devtools / marker-tuple-rest-not-last', () => {
   const register = hasBinary() ? it : it.skip;
 
-  register('refuses a leading rest (static form)', async () => {
-    const sources = {
-      'lead.ts': `import {createValidateFn} from '@mionjs/run-types';
+  register('refuses a leading rest (static form)', () =>
+    expectRefused(
+      `import {createValidateFn} from '@mionjs/run-types';
 export const isLead = createValidateFn<[...string[], number]>();
 `,
-    };
-    await withInlineSources(sources, async ({client}) => {
-      const response = await client.scanFiles(Object.keys(sources));
-      const diagnostics = restNotLast(response);
-      expect(diagnostics).toHaveLength(1);
-      expect(diagnostics[0].severity).toBe(Severity.Error);
-      expect(diagnostics[0].args).toEqual(['[...string[], number]']);
-      expect(response.sites.length).toBe(0);
-    });
-  });
+      '[...string[], number]'
+    )
+  );
 
-  register('refuses a nested middle rest (value form)', async () => {
-    const sources = {
-      'middle.ts': `import {createJsonEncoderFn} from '@mionjs/run-types';
+  register('refuses a leading rest (value form)', () =>
+    expectRefused(
+      `import {createValidateFn} from '@mionjs/run-types';
+declare const lead: [...string[], number];
+export const isLead = createValidateFn(lead);
+`,
+      '[...string[], number]'
+    )
+  );
+
+  register('refuses a nested middle rest (static form)', () =>
+    expectRefused(
+      `import {createJsonEncoderFn} from '@mionjs/run-types';
+export const encode = createJsonEncoderFn<{scores: [boolean, ...string[], number]}>(undefined, {strategy: 'clone'});
+`,
+      '[boolean, ...string[], number]'
+    )
+  );
+
+  register('refuses a nested middle rest (value form)', () =>
+    expectRefused(
+      `import {createJsonEncoderFn} from '@mionjs/run-types';
 declare const round: {scores: [boolean, ...string[], number]};
 export const encode = createJsonEncoderFn(round, {strategy: 'clone'});
 `,
-    };
-    await withInlineSources(sources, async ({client}) => {
-      const response = await client.scanFiles(Object.keys(sources));
-      const diagnostics = restNotLast(response);
-      expect(diagnostics).toHaveLength(1);
-      expect(diagnostics[0].args).toEqual(['[boolean, ...string[], number]']);
-      expect(response.sites.length).toBe(0);
-    });
-  });
+      '[boolean, ...string[], number]'
+    )
+  );
 
-  register('builds a trailing rest', async () => {
-    const sources = {
-      'trailing.ts': `import {createValidateFn} from '@mionjs/run-types';
+  register('builds a trailing rest (static form)', () =>
+    expectBuilt(`import {createValidateFn} from '@mionjs/run-types';
 export const isTrailing = createValidateFn<[number, string?, ...boolean[]]>();
-`,
-    };
-    await withInlineSources(sources, async ({client}) => {
-      const response = await client.scanFiles(Object.keys(sources));
-      expect(restNotLast(response)).toHaveLength(0);
-      expect(response.sites.length).toBe(1);
-    });
-  });
+`)
+  );
+
+  register('builds a trailing rest (value form)', () =>
+    expectBuilt(`import {createValidateFn} from '@mionjs/run-types';
+declare const trailing: [number, string?, ...boolean[]];
+export const isTrailing = createValidateFn(trailing);
+`)
+  );
 });
