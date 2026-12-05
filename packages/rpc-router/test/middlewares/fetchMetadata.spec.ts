@@ -376,6 +376,30 @@ describe('Client Routes should', () => {
     });
   });
 
+  it('stops a first send to a method with rest params, its rows in the refusal', async () => {
+    const router = createMionRouter();
+    let ran = false;
+    router.initRoutes({
+      mionFetchMetadata,
+      items: router.route((ctx, first: number, ...items: unknown[]): number => {
+        ran = true;
+        return first + items.length;
+      }),
+      plain: router.route((ctx, first: number): number => first),
+    });
+    const send = async (id: string, params: unknown[]) => {
+      const body = JSON.stringify({[id]: params, [methodsId]: [[id], 0]});
+      return dispatchRoute(`/${id}`, body, headersFromRecord({}), headersFromRecord({}), {body} as any, {});
+    };
+    const refused = await send('items', [1, [5, 6]]);
+    const refusal = unwrap(refused.body[methodsId]) as RpcError<'serialization-error', FetchMetadataOnlyData>;
+    expect(refusal.type).toBe('serialization-error');
+    expect(Object.keys(refusal.errorData!.metadata.methods)).toContain('items');
+    expect(ran).toBe(false);
+    const answered = await send('plain', [1]);
+    expect(answered.body.plain).toBe(1);
+  });
+
   it("flags an 'all' answer the method cap cut down to the given ids", async () => {
     initApp({getAllRemoteMethodsMaxNumber: 1});
     const body = JSON.stringify({[methodsId]: [['auth'], 'all']});

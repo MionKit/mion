@@ -37,9 +37,13 @@ export interface FetchMetadataOnlyData {
 /** Stops the chain so the route never runs; carries the rows the client asked for */
 export type FetchMetadataOnly = FatalError<'metadata-only', FetchMetadataOnlyData>;
 
+/** Stops a first send to a method with rest params, whose plain body the server can not read; carries the rows so
+ *  the client resends with the encoder */
+export type FetchMetadataRestRefused = FatalError<'serialization-error', FetchMetadataOnlyData>;
+
 /** No mode and no ids, no answer: a call that asks nothing pays nothing */
 export type FetchMetadataHandler = (
   ctx: any,
   methodsIds?: string[],
   mode?: FetchMetadataMode
-) => SerializableMethodsData | RpcError<'rpc-metadata-not-found'> | FetchMetadataOnly | void;
+) => SerializableMethodsData | RpcError<'rpc-metadata-not-found'> | FetchMetadataOnly | FetchMetadataRestRefused | void;

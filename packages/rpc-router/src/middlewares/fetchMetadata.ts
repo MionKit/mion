@@ -42,6 +42,16 @@ function fetchMetadata(ctx: CallContext, methodsIds?: string[], mode?: FetchMeta
       publicMessage: 'Errors getting Remote Methods Metadata',
       errorData: notFound,
     });
+  // a client without rows sends rest params flat, which a fixed-length decoder can mistake for the folded form.
+  // Fixed length only matches scriptc's typed parse, which refuses optional and rest items; drop once it takes them.
+  const withRest = methodsIds.filter((id) => (getMiddlewareExecutable(id) || getRouteExecutable(id))?.paramsRest);
+  if (withRest.length)
+    return new FatalError<'serialization-error', FetchMetadataOnlyData>({
+      type: 'serialization-error',
+      publicMessage: `Rest params of '${withRest.join("', '")}' need the encoder, resend with the rows.`,
+      errorData: {metadata},
+      statusCode: StatusCodes.UNEXPECTED_ERROR,
+    });
   return metadata;
 }
 

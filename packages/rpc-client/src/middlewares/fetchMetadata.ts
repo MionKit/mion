@@ -96,13 +96,18 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
       delete parsedBody[id];
       // a union answer rides the `[index, value]` envelope
       const value = Array.isArray(slot) ? slot[1] : slot;
-      if (isRpcError(value)) return {[id]: new RpcError(value)};
-      const rows = value as SerializableMethodsData | undefined;
+      // a refused first send of rest params still carries the rows its resend encodes with
+      const refused = isRpcError(value);
+      const rows = (refused ? (value.errorData as {metadata?: SerializableMethodsData})?.metadata : value) as
+        | SerializableMethodsData
+        | undefined;
       // only an attempt that loaded the lane asks for rows
       const lane = loadedMetadataFromServer();
-      if (!rows?.methods || !lane) return;
-      if (verifying) lane.verifyMethodRows(options, verifying, rows);
-      else lane.installMethodRows(rows, options);
+      if (rows?.methods && lane) {
+        if (verifying) lane.verifyMethodRows(options, verifying, rows);
+        else lane.installMethodRows(rows, options);
+      }
+      if (refused) return {[id]: new RpcError(value)};
     },
 
     async shouldResend(errors) {
