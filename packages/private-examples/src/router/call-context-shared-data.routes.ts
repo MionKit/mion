@@ -7,7 +7,7 @@ type SharedData = ReturnType<typeof newSharedData>;
 
 const mion = createMionRouter({sharedDataFactory: newSharedData});
 
-// written apart from the router: a bare CallContext has no shared data, so the context names its type
+// written apart from the router: a bare CallContext has no shared data, so name its type
 function sayBye(ctx: CallContext<SharedData>): string {
   return `Bye ${ctx.shared.me?.name}`;
 }
