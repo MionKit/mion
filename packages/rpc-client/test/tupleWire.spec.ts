@@ -58,6 +58,19 @@ describe('tuple params on the wire', () => {
     ]);
   });
 
+  // a flat `[1, [5, 6]]` has the folded form's length and an array in its rest slot, so only the refusal tells them apart
+  it('a first send of rest params is refused by the metadata middleware, then resent with the encoder', async () => {
+    const calls = await spyOnFetch(async () => {
+      const [text, error] = await client.routes.tupleWire.restUnknown(1, [5, 6]).call();
+      expect(error).toBeUndefined();
+      expect(text).toBe('1:[[5,6]]');
+    });
+    expect(calls.map((call) => call.body['tupleWire/restUnknown'])).toEqual([
+      [1, [5, 6]],
+      [1, [[5, 6]]],
+    ]);
+  });
+
   for (const id of ['restClone', 'restCompact', 'restMutate'] as const) {
     it(`${id}: the encoder writes the rest as one array, empty included`, async () => {
       await client.routes.tupleWire[id](0).call();

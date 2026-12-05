@@ -551,6 +551,7 @@ const routes = {
   // ============ Tuple params on the wire: a rest is one array in the last slot ============
   tupleWire: {
     restClone: route((_ctx, first: number, ...rest: string[]): string => `${first}:[${rest.join(',')}]`),
+    restUnknown: route((_ctx, first: number, ...items: unknown[]): string => `${first}:${JSON.stringify(items)}`),
     restCompact: route((_ctx, first: number, ...rest: string[]): string => `${first}:[${rest.join(',')}]`, {parser: 'compact'}),
     restMutate: route((_ctx, first: number, ...rest: string[]): string => `${first}:[${rest.join(',')}]`, {parser: 'mutate'}),
     // batch targets: a mapped param whose type cannot hold the `null` placeholder, next to params that need encoding
