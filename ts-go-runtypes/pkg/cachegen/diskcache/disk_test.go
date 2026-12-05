@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 )
@@ -70,7 +71,7 @@ func TestStore_RoundTrip(t *testing.T) {
 	in := RTEntry{
 		Format:       FormatVersion,
 		StructuralID: "5{6,7}",
-		ArgsText:     "init('val_abc123', 'User', '…', false, [], [], function(utl){…});",
+		Args:         []string{"'val_abc123'", "'User'", "", "false", "['val_xyz','val_qrs']"},
 		ChildRefs: []ChildRef{
 			{StructuralID: "1:atomic", Hash: "xyz"},
 			{StructuralID: "2:atomic", Hash: "qrs"},
@@ -90,8 +91,8 @@ func TestStore_RoundTrip(t *testing.T) {
 	if out.StructuralID != in.StructuralID {
 		t.Errorf("StructuralID: got %q want %q", out.StructuralID, in.StructuralID)
 	}
-	if out.ArgsText != in.ArgsText {
-		t.Errorf("ArgsText: got %q want %q", out.ArgsText, in.ArgsText)
+	if !slices.Equal(out.Args, in.Args) {
+		t.Errorf("Args: got %q want %q", out.Args, in.Args)
 	}
 	if len(out.ChildRefs) != len(in.ChildRefs) {
 		t.Fatalf("ChildRefs len: got %d want %d", len(out.ChildRefs), len(in.ChildRefs))
@@ -140,7 +141,7 @@ func TestStore_ReadMiss(t *testing.T) {
 		}
 		// Format=99 simulates a future incompatible layout; current
 		// binary must refuse to read it.
-		body, _ := json.Marshal(RTEntry{Format: 99, StructuralID: "x", ArgsText: "y"})
+		body, _ := json.Marshal(RTEntry{Format: 99, StructuralID: "x", Args: []string{"y"}})
 		if err := os.WriteFile(filepath.Join(dir, "val.json"), body, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -163,7 +164,7 @@ func TestStore_WriteAtomic(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			entry := RTEntry{Format: FormatVersion, StructuralID: "s", ArgsText: "line"}
+			entry := RTEntry{Format: FormatVersion, StructuralID: "s", Args: []string{"line"}}
 			if err := s.WriteRT("typeID", "val", entry); err != nil {
 				t.Errorf("WriteRT[%d]: %v", i, err)
 			}
@@ -178,7 +179,7 @@ func TestStore_WriteAtomic(t *testing.T) {
 	if !ok {
 		t.Fatal("ReadRT miss after concurrent writes")
 	}
-	if out.StructuralID != "s" || out.ArgsText != "line" {
+	if out.StructuralID != "s" || !slices.Equal(out.Args, []string{"line"}) {
 		t.Errorf("torn read: %+v", out)
 	}
 }

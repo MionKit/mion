@@ -84,7 +84,7 @@ func TestRenderFnModule_DiskCache_StrictFamiliesRoundTrip(t *testing.T) {
 
 			// Prove the read path is consulted rather than every render
 			// recomputing: a mutated cache line must leak into the next render.
-			entry.ArgsText = "'" + family.tag + "_obj1','CACHE_MARKER_SENTINEL',undefined,true"
+			entry.Args = []string{"'" + family.tag + "_obj1'", "'CACHE_MARKER_SENTINEL'", "undefined", "true"}
 			mutated, _ := json.Marshal(entry)
 			if err := os.WriteFile(cachePath, mutated, 0o644); err != nil {
 				t.Fatal(err)

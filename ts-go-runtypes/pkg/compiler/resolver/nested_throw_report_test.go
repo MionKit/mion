@@ -212,7 +212,7 @@ func cachedEntryCount(t *testing.T, root string) int {
 			return err
 		}
 		var cached diskcache.RTEntry
-		if json.Unmarshal(raw, &cached) == nil && cached.ArgsText != "" {
+		if json.Unmarshal(raw, &cached) == nil && len(cached.Args) > 0 {
 			count++
 		}
 		return nil

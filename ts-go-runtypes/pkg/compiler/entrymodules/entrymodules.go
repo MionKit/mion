@@ -75,6 +75,8 @@ type Entry struct {
 	// and pure-fn deps. They are imported like hard deps, the module closure must load them, but a missing
 	// soft dep never cascades: the emitted bodies guard those lookups, so it degrades to a KindMissing stub.
 	SoftDeps []string
+	// FnArgs is a live KindTypeFn entry's tuple tail before holes are cut, so a slot can be re-rendered.
+	FnArgs []string
 	// IsNoop marks a KindTypeFn entry whose fn is the family identity, so a consumer that references it only
 	// to call its fn can elide the reference; the JSON composite collector drops dead primitive bindings on
 	// it. False for every other kind.

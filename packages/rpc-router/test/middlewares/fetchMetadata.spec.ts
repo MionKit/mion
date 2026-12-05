@@ -42,6 +42,7 @@ const wireLength = (length: number) => (fixedTuples ? {paramsWireLength: length}
 /** The `mionFetchMetadata` params a client without its row writes: full length with fixedTuples. */
 const metaParams = (ids: unknown[]) => (fixedTuples ? [ids, 0] : [ids]);
 import {getSerializableMethod} from '../../src/lib/remoteMethods.ts';
+import {getRTUtils} from '@mionjs/run-types/runtime';
 
 const mion = createMionRouter();
 const methodsId = 'mionFetchMetadata';
@@ -381,6 +382,32 @@ describe('Client Routes should', () => {
       const restored = restoreJitCompiledFn(dep); // we need to restore before checking correct type
       expect(isJitCompiledFn(restored)).toBe(true);
     });
+  });
+
+  // A union's error function and its JSON encoder look up a validator, another family: the client rebuilds only what
+  // is shipped. The object members keep the encoder from inlining its member checks.
+  it('ships every function a shipped function looks up, listed in its rtDependencies', async () => {
+    resetRouter();
+    const router = createMionRouter();
+    router.initRoutes({
+      mionFetchMetadata,
+      unionParam: router.route((ctx, value: {a: {n: bigint}} | {a: {s: string}}): string => JSON.stringify(Object.keys(value))),
+    });
+    const body = JSON.stringify({[methodsId]: [['unionParam'], 'only']});
+    const response = await dispatchRoute('/unionParam', body, headersFromRecord({}), headersFromRecord({}), {body} as any, {});
+    const deps = rowsOf(response).deps;
+    const utl = getRTUtils();
+    const lookingUp = new Set<string>();
+    for (const dep of Object.values(deps)) {
+      const ids = [...(dep.code ?? '').matchAll(/utl\.getRT(?:<[^>]*>)?\('([^']+)'\)/g)].map((match) => match[1]);
+      for (const id of ids) {
+        if (!utl.hasRTFn(id) || utl.getRT(id)?.familyTag === dep.familyTag) continue;
+        lookingUp.add(dep.familyTag as string);
+        expect(deps[id], `${dep.rtFnHash} looks up ${id}`).toBeDefined();
+        expect(dep.rtDependencies ?? []).toContain(id);
+      }
+    }
+    expect(lookingUp.size).toBeGreaterThan(1);
   });
 
   // without fixedTuples a flat rest is the params' own JSON, so nothing is stopped

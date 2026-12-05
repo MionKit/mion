@@ -131,6 +131,8 @@ func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowH
 		}
 	}
 	pruneUnreachableTypeFnEntries(graph, demanded)
+	// After the stubs: only now is it known which cross-family lookup targets rendered.
+	typefunctions.DropUnrenderedLookups(graph)
 
 	renderStart := time.Now()
 	if sess.opts.EmitMode.EmitsTypes() {

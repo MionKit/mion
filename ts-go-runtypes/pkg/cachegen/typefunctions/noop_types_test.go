@@ -576,8 +576,8 @@ func TestNoopVerdict_TripwireDemotesLyingPredicate(t *testing.T) {
 	if rendered.isNoop {
 		t.Fatal("tripwire must demote a lying predicate's verdict to live")
 	}
-	if !strings.Contains(rendered.argsText, "v.x = 1") {
-		t.Fatalf("the live body must ship on a predicate mismatch, got:\n%s", rendered.argsText)
+	if !strings.Contains(renderFnArgs(rendered.args), "v.x = 1") {
+		t.Fatalf("the live body must ship on a predicate mismatch, got:\n%s", renderFnArgs(rendered.args))
 	}
 }
 

@@ -79,8 +79,8 @@ func TestRenderFnModule_DiskCache_RoundTrip(t *testing.T) {
 	if entry.StructuralID != "1:atomic" {
 		t.Errorf("cache StructuralID: got %q want %q", entry.StructuralID, "1:atomic")
 	}
-	if !strings.Contains(entry.ArgsText, valKey("abc123")) {
-		t.Errorf("cache ArgsText missing innerName %q: %q", valKey("abc123"), entry.ArgsText)
+	if !strings.Contains(renderFnArgs(entry.Args), valKey("abc123")) {
+		t.Errorf("cache Args missing innerName %q: %q", valKey("abc123"), entry.Args)
 	}
 
 	second := joinEntries(t, FamilyByKey("validate").Collect(dump, opts, nil))
@@ -88,10 +88,10 @@ func TestRenderFnModule_DiskCache_RoundTrip(t *testing.T) {
 		t.Errorf("cache round-trip changed output:\nfirst:\n%s\nsecond:\n%s", first, second)
 	}
 
-	// Mutate the cached ArgsText and re-render. The marker must appear in
+	// Mutate the cached Args and re-render. The marker must appear in
 	// the output, proving the read path is actually consulted on
 	// subsequent renders (instead of every call recomputing fresh).
-	entry.ArgsText = "'val_abc123','CACHE_MARKER_SENTINEL',undefined,true"
+	entry.Args = []string{"'val_abc123'", "'CACHE_MARKER_SENTINEL'", "undefined", "true"}
 	mutated, _ := json.Marshal(entry)
 	if err := os.WriteFile(cachePath, mutated, 0o644); err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func TestRenderFnModule_DiskCache_ChildHashDriftMiss(t *testing.T) {
 	stale := diskcache.RTEntry{
 		Format:       diskcache.FormatVersion,
 		StructuralID: "1:atomic",
-		ArgsText:     "'val_abc123','STALE_MARKER',undefined,true",
+		Args:         []string{"'val_abc123'", "'STALE_MARKER'", "undefined", "true"},
 		ChildRefs: []diskcache.ChildRef{
 			// "ghostStructural" was never registered with the lookup
 			// → HashForStructural returns "" → cache miss.
@@ -157,8 +157,8 @@ func TestRenderFnModule_DiskCache_ChildHashDriftMiss(t *testing.T) {
 	if len(fresh.ChildRefs) != 0 {
 		t.Errorf("rewritten entry should have no child refs, got %+v", fresh.ChildRefs)
 	}
-	if strings.Contains(fresh.ArgsText, "STALE_MARKER") {
-		t.Errorf("rewritten entry still has stale marker: %q", fresh.ArgsText)
+	if strings.Contains(renderFnArgs(fresh.Args), "STALE_MARKER") {
+		t.Errorf("rewritten entry still has stale marker: %q", fresh.Args)
 	}
 }
 
@@ -178,7 +178,7 @@ func TestRenderFnModule_DiskCache_HeaderStructuralMismatch(t *testing.T) {
 	stale := diskcache.RTEntry{
 		Format:       diskcache.FormatVersion,
 		StructuralID: "9:something-else",
-		ArgsText:     "'val_abc123','STALE_MARKER',undefined,true",
+		Args:         []string{"'val_abc123'", "'STALE_MARKER'", "undefined", "true"},
 	}
 	raw, _ := json.Marshal(stale)
 	_ = os.WriteFile(cachePath, raw, 0o644)

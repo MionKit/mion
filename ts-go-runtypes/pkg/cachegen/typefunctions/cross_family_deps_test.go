@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -101,7 +102,7 @@ func assertUnionCrossFamily(t *testing.T, emitter Emitter, settings constants.Ca
 	prefix := innerPrefix(settings)
 
 	rendered := renderEntryWithDeps(refTable[rootID], settings, emitter, prefix, refTable, RenderOpts{}, "", nil, false)
-	if rendered.argsText == "" {
+	if rendered.args == nil {
 		t.Fatalf("%T: expected a non-empty entry line for the conflict-prop union", emitter)
 	}
 
@@ -116,6 +117,10 @@ func assertUnionCrossFamily(t *testing.T, emitter Emitter, settings constants.Ca
 		if containsStr(rendered.deps, want) {
 			t.Errorf("%T: cross-family edge %q must NOT appear in RTDependencies %v", emitter, want, rendered.deps)
 		}
+	}
+	// The shipped rtDependencies slot lists both, so fetched metadata carries the validators the body looks up.
+	if got := rendered.args[fnArgRTDependencies]; !strings.Contains(got, quoteJS(valKey("dat"))) {
+		t.Errorf("%T: rtDependencies slot = %s, want it listing %q", emitter, got, valKey("dat"))
 	}
 }
 
@@ -151,7 +156,7 @@ func TestCrossFamilyDeps_ValidateSameFamilyOnly(t *testing.T) {
 	prefix := innerPrefix(settings)
 
 	rendered := renderEntryWithDeps(refTable["outer"], settings, ValidateEmitter{}, prefix, refTable, RenderOpts{}, "", nil, false)
-	if rendered.argsText == "" {
+	if rendered.args == nil {
 		t.Fatal("expected a non-empty validate entry line for the nested-object fixture")
 	}
 	if !containsStr(rendered.deps, valKey("inner")) {
@@ -237,5 +242,33 @@ func TestRecordCrossFamilyDep_DedupAndPrefixGate(t *testing.T) {
 	noPrefix.recordCrossFamilyDep("val_a")
 	if len(noPrefix.CrossFamilyDeps) != 0 {
 		t.Fatalf("expected no captures when InnerPrefix is empty, got %v", noPrefix.CrossFamilyDeps)
+	}
+}
+
+// TestDropUnrenderedLookups: the post-pass output is the text a walk listing only the rendered targets emits.
+func TestDropUnrenderedLookups(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		deps     []string
+		lookups  []string
+		wantArgs string
+	}{
+		{"keeps rendered", []string{"pj_d"}, []string{"val_live"}, "'pj_k','union','body',,['pj_d','val_live']"},
+		{"drops a stub and an absent key", []string{"pj_d"}, []string{"val_live", "val_stub", "val_absent"}, "'pj_k','union','body',,['pj_d','val_live']"},
+		{"empty slot holes out", nil, []string{"val_stub"}, "'pj_k','union','body'"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := []string{"'pj_k'", "'union'", "'body'", "false", rtDependenciesSlot(tc.deps, tc.lookups), "[]", "u"}
+			graph := entrymodules.Graph{}
+			graph.Add(&entrymodules.Entry{Key: "pj_k", Kind: entrymodules.KindTypeFn, FamilyTag: "pj", ArgsText: renderFnArgs(args), FnArgs: args, Deps: tc.deps, SoftDeps: append(tc.lookups, "_rt:pureFn")})
+			graph.Add(&entrymodules.Entry{Key: "val_live", Kind: entrymodules.KindTypeFn, FamilyTag: "val", ArgsText: "'val_live'"})
+			graph.Add(&entrymodules.Entry{Key: "val_stub", Kind: entrymodules.KindMissing})
+
+			DropUnrenderedLookups(graph)
+
+			if got := graph["pj_k"].ArgsText; got != tc.wantArgs {
+				t.Errorf("ArgsText = %s, want %s", got, tc.wantArgs)
+			}
+		})
 	}
 }

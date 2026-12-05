@@ -43,7 +43,8 @@ import "encoding/json"
 // v25 checks a string format's mock `generator`: a v24 entry for a type that spelled one replays without that finding.
 // v26 restores a bigint only from its digit string: a v25 decoder still turns a JSON number into a bigint.
 // v27 lets a root params slot pass a batch null placeholder and adds the fixedTuples wire: a v26 entry differs from a cold walk.
-const FormatVersion = 27
+// v28 lists cross-family lookups in a fn entry's rtDependencies slot and stores the tuple tail unholed (Args).
+const FormatVersion = 28
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string
@@ -95,12 +96,13 @@ type RTEntry struct {
 	Format int `json:"version"`
 	// StructuralID is the typeID's structural id at write time; a live cache disagreeing (hash drift, collision extension) is a miss.
 	StructuralID StructuralText `json:"structuralID"`
-	// ArgsText is the entry tuple's positional args from the cache key onward, as rendered.
-	// No placeholders: the hashes are baked in, so reusing the text requires every ChildRef to still resolve.
-	ArgsText string `json:"argsText"`
+	// Args is the entry tuple's positional args from the cache key onward, before default slots are holed, so a slot can
+	// be re-rendered. No placeholders: the hashes are baked in, so reusing them requires every ChildRef to still resolve.
+	Args []string `json:"args"`
 	// IsNoop mirrors the rendered entry's noop verdict; the JSON composite collector keys its primitive-binding elision on it.
 	IsNoop bool `json:"isNoop,omitempty"`
-	// ChildRefs is one entry per RT-dependency hash baked into ArgsText (walker.RTDependencies); empty for leaf entries.
+	// ChildRefs is one entry per same-family dependency hash baked into Args (walker.RTDependencies); empty for leaf entries.
+	// The rtDependencies slot lists these, then the CrossFamilyRefs targets.
 	ChildRefs []ChildRef `json:"childRefs"`
 	// ElidedRefs are children the noop gate left out (walker.elidedDependencies), rendered only for their findings.
 	ElidedRefs []ChildRef `json:"elidedRefs,omitempty"`
