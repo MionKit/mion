@@ -91,10 +91,7 @@ func buildConflictPropUnionFixture() ([]*reflection.RunType, string) {
 	return []*reflection.RunType{bigint, str, innerPropN, innerPropS, innerN, innerS, propABig, propADat, obj1, obj2, union}, "uni"
 }
 
-// assertUnionCrossFamily renders the union root for the given encoder family
-// and asserts the cross-family discrimination edges land in CrossFamilyDeps
-// (not RTDependencies). The discriminated `a` slot resolves to the two
-// candidate validate validators `val_big` / `val_dat`.
+// assertUnionCrossFamily checks the union's `val_big` / `val_dat` lookups land in CrossFamilyDeps, not RTDependencies.
 func assertUnionCrossFamily(t *testing.T, emitter Emitter, settings constants.CacheModuleSettings) {
 	t.Helper()
 	runTypes, rootID := buildConflictPropUnionFixture()
@@ -110,10 +107,7 @@ func assertUnionCrossFamily(t *testing.T, emitter Emitter, settings constants.Ca
 		if !containsStr(rendered.crossFamilyDeps, want) {
 			t.Errorf("%T: CrossFamilyDeps %v missing cross-family edge %q", emitter, rendered.crossFamilyDeps, want)
 		}
-		// Cross-family edges MUST stay out of the same-family dependency
-		// list — the dangling-dep cascade keys on RTDependencies and would
-		// wrongly drop this entry if an `val_*` (foreign-family) hash leaked
-		// in.
+		// The dangling-dep cascade keys on RTDependencies and would wrongly drop this entry if a `val_*` hash leaked in.
 		if containsStr(rendered.deps, want) {
 			t.Errorf("%T: cross-family edge %q must NOT appear in RTDependencies %v", emitter, want, rendered.deps)
 		}
@@ -132,19 +126,12 @@ func TestCrossFamilyDeps_UnionPrepareForJson(t *testing.T) {
 	assertUnionCrossFamily(t, PrepareForJsonEmitter{}, constants.CacheModules["prepareForJsonMutate"])
 }
 
-// TestCrossFamilyDeps_ValidateSameFamilyOnly — a plain object with a nested
-// object property compiles the nested child as a same-family dependency call
-// (`val_<child>` funnelled through registerRTLookup by emitDepCall). Because
-// the lookup's prefix matches the walker's own InnerPrefix it is recorded in
-// RTDependencies, NOT CrossFamilyDeps. This pins the no-regression guarantee
-// for the same-family path: registerRTLookup's prefix gate keeps same-family
-// edges out of the cross-family list.
+// TestCrossFamilyDeps_ValidateSameFamilyOnly: registerRTLookup keeps a nested same-family dep out of CrossFamilyDeps.
 func TestCrossFamilyDeps_ValidateSameFamilyOnly(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	innerProp := &reflection.RunType{ID: "ip", Kind: reflection.KindPropertySignature, Name: "n", IsSafeName: true, Child: makeRef("num")}
-	// Named, so the default name rule keeps it an external same-family dep
-	// (unnamed objects inline since the inlining flip).
+	// Named, so it stays an external same-family dep: unnamed objects inline.
 	inner := &reflection.RunType{ID: "inner", Kind: reflection.KindObjectLiteral, TypeName: "Inner", Children: []*reflection.RunType{makeRef("ip")}}
 	outerPropA := &reflection.RunType{ID: "opa", Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")}
 	outerPropB := &reflection.RunType{ID: "opb", Kind: reflection.KindPropertySignature, Name: "b", IsSafeName: true, Child: makeRef("inner")}

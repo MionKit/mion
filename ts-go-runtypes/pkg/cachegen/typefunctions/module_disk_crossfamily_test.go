@@ -39,14 +39,8 @@ func seedConflictPropUnionLookup(lookup *fakeLookup) {
 	lookup.set("pad", "pd:prop")
 }
 
-// TestRenderFnModule_DiskCache_CrossFamilyRoundTrip — the core of the perf
-// follow-up. A prepareForJson entry for the conflict-prop union
-// (`{a:bigint}|{a:Date}`) reaches the cross-family `val_big` / `val_dat`
-// discrimination edges. Rendering it once with a wired disk Store persists
-// those edges as CrossFamilyRefs; a second render must HIT the disk cache (the
-// walker never runs) yet return the SAME crossFamilyDeps the fresh walk
-// produced. Without the persistence this is empty on the hit and the demand
-// collection pass silently drops the `val_<member>` roots.
+// TestRenderFnModule_DiskCache_CrossFamilyRoundTrip: a disk hit keeps the walk's crossFamilyDeps for the conflict-prop union.
+// Without CrossFamilyRefs the hit returns none, and demand collection silently drops the `val_<member>` roots.
 func TestRenderFnModule_DiskCache_CrossFamilyRoundTrip(t *testing.T) {
 	root := t.TempDir()
 	store := diskcache.New(root, "fp1")
@@ -107,9 +101,7 @@ func TestRenderFnModule_DiskCache_CrossFamilyRoundTrip(t *testing.T) {
 		t.Errorf("reconstructed deps from CrossFamilyRefs: got %v want %v", got, wantCross)
 	}
 
-	// Second render: must HIT the disk cache (args came back from disk) and
-	// return the SAME crossFamilyDeps. Prove the hit by mutating the on-disk
-	// Args to a sentinel — if the walker re-ran we'd never observe it.
+	// The second render must hit the disk cache and keep crossFamilyDeps; the Args sentinel proves the walker did not re-run.
 	entry.Args = []string{"'pj_uni'", "'CACHE_SENTINEL'", "undefined", "true"}
 	mutated, _ := json.Marshal(entry)
 	if err := os.WriteFile(cachePath, mutated, 0o644); err != nil {
@@ -124,12 +116,8 @@ func TestRenderFnModule_DiskCache_CrossFamilyRoundTrip(t *testing.T) {
 	}
 }
 
-// TestCrossFamilyDeps_DiskCacheHit_PreservesModuleDeps — end-to-end at the
-// collect seam. The cross-family `val_<member>` edges ride each entry's module
-// Deps now (imports), so a warm (disk-cache-hit) collect must surface the same
-// Deps on the union's prepareForJson entry as a cold run. This is the
-// behaviour the persistence protects: a hit must NOT drop union discrimination
-// edges on a cached build — the resolver's cross-family fixpoint reads them.
+// TestCrossFamilyDeps_DiskCacheHit_PreservesModuleDeps: a warm collect keeps the union's cross-family SoftDeps.
+// The resolver's cross-family fixpoint reads them, so a hit must not drop union discrimination edges.
 func TestCrossFamilyDeps_DiskCacheHit_PreservesModuleDeps(t *testing.T) {
 	root := t.TempDir()
 	store := diskcache.New(root, "fp1")
@@ -138,8 +126,7 @@ func TestCrossFamilyDeps_DiskCacheHit_PreservesModuleDeps(t *testing.T) {
 
 	runTypes, rootID := buildConflictPropUnionFixture()
 	refTable := buildRefTable(runTypes)
-	// Demand prepareForJson for the union (the "mutate" JSON strategy → `pj`)
-	// so the collect emits the union entry (and thus the val_ edges).
+	// `pj` is the "mutate" JSON strategy's prepareForJson.
 	dump := protocol.Dump{
 		RunTypes: runTypes,
 		Sites:    []protocol.Site{{ID: "uni", Demand: []protocol.SiteDemand{{FamilyTag: "pj"}}}},
@@ -158,9 +145,7 @@ func TestCrossFamilyDeps_DiskCacheHit_PreservesModuleDeps(t *testing.T) {
 		}
 	}
 
-	// Second pass: the per-family entries are now disk-cached, so the walker
-	// is skipped — but the persisted CrossFamilyRefs must reproduce identical
-	// module Deps.
+	// Now disk-cached: the persisted CrossFamilyRefs must reproduce identical SoftDeps.
 	warm := FamilyByKey("prepareForJsonMutate").Collect(dump, opts, nil)
 	warmEntry := warm[rootKey]
 	if warmEntry == nil {
@@ -186,20 +171,14 @@ func TestCrossFamilyDeps_DiskCacheHit_PreservesModuleDeps(t *testing.T) {
 	}
 }
 
-// TestRenderFnModule_DiskCache_CrossFamilyHashDriftMiss — when a persisted
-// cross-family ref's structural id maps to a DIFFERENT hash in the current
-// build (member re-hashed across builds), the whole entry must be a miss and
-// the walker re-runs. Mirrors the ChildRefs drift rule for the cross-family
-// channel.
+// TestRenderFnModule_DiskCache_CrossFamilyHashDriftMiss: a re-hashed cross-family member misses, as ChildRefs drift does.
 func TestRenderFnModule_DiskCache_CrossFamilyHashDriftMiss(t *testing.T) {
 	root := t.TempDir()
 	store := diskcache.New(root, "fp1")
 	lookup := newFakeLookup()
 	lookup.set("uni", "u:union")
 
-	// Pre-seed a v2 entry whose CrossFamilyRef points at a structural id that
-	// the CURRENT lookup resolves to a different hash than the one baked in.
-	// `b:bigint` → "freshBig" now, but the ref claims it was "staleBig".
+	// The ref claims `b:bigint` hashed to "staleBig"; the current lookup says "freshBig".
 	lookup.set("freshBig", "b:bigint")
 	cachePath := filepath.Join(root, "fp1", "uni", "pj.json")
 	if err := os.MkdirAll(filepath.Dir(cachePath), 0o755); err != nil {
@@ -218,12 +197,10 @@ func TestRenderFnModule_DiskCache_CrossFamilyHashDriftMiss(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Render the union via prepareForJson. The drift on the cross-family ref
-	// (current hash "freshBig" != baked "staleBig") must reject the cache.
+	// The cross-family ref drift ("freshBig" != baked "staleBig") must reject the cache.
 	runTypes, rootID := buildConflictPropUnionFixture()
 	refTable := buildRefTable(runTypes)
-	// Seed the remaining members so the fresh walk (post-miss) and its rewrite
-	// resolve cleanly.
+	// The remaining members let the post-miss walk and its rewrite resolve.
 	lookup.set("dat", "d:date")
 	lookup.set("ob1", "o1:obj")
 	lookup.set("ob2", "o2:obj")
@@ -246,10 +223,7 @@ func TestRenderFnModule_DiskCache_CrossFamilyHashDriftMiss(t *testing.T) {
 	}
 }
 
-// TestRenderFnModule_DiskCache_FormatV1IsMiss — a file written under the old v1
-// layout (no CrossFamilyRefs field) must be treated as a miss under v2, since a
-// v1 hit would return an empty cross-family set and silently break unions. The
-// rewrite then produces a v2 file the current build reads back.
+// TestRenderFnModule_DiskCache_FormatV1IsMiss: a v1 file (no CrossFamilyRefs) misses, or unions silently break.
 func TestRenderFnModule_DiskCache_FormatV1IsMiss(t *testing.T) {
 	root := t.TempDir()
 	store := diskcache.New(root, "fp1")
@@ -278,7 +252,7 @@ func TestRenderFnModule_DiskCache_FormatV1IsMiss(t *testing.T) {
 		t.Errorf("v1 file should be a miss under FormatVersion %d, but the stale v1 args were returned", diskcache.FormatVersion)
 	}
 
-	// After the miss the renderer rewrites a v2 file the current build accepts.
+	// After the miss the renderer rewrites a file the current build accepts.
 	rewritten, err := os.ReadFile(cachePath)
 	if err != nil {
 		t.Fatal(err)

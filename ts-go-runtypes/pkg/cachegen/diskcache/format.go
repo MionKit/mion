@@ -88,7 +88,7 @@ type CrossFamilyRef struct {
 }
 
 // RTEntry is the on-disk shape persisted per (typeID, fnTag).
-// Trust: the reader checks identity and freshness, never the integrity of ArgsText, and a digest would not change that, since whoever
+// Trust: the reader checks identity and freshness, never the integrity of Args, and a digest would not change that, since whoever
 // can write a cache file can write its digest too. The code it feeds runs through `new Function` at startup, so the cache is only as
 // trusted as the node_modules it lives under: keep it out of any location an untrusted process can write.
 type RTEntry struct {
@@ -96,8 +96,8 @@ type RTEntry struct {
 	Format int `json:"version"`
 	// StructuralID is the typeID's structural id at write time; a live cache disagreeing (hash drift, collision extension) is a miss.
 	StructuralID StructuralText `json:"structuralID"`
-	// Args is the entry tuple's positional args from the cache key onward, before default slots are holed, so a slot can
-	// be re-rendered. No placeholders: the hashes are baked in, so reusing them requires every ChildRef to still resolve.
+	// Args is the tuple tail from the cache key on, unholed so a slot can be re-rendered.
+	// The hashes are baked in, so reusing them requires every ChildRef to still resolve.
 	Args []string `json:"args"`
 	// IsNoop mirrors the rendered entry's noop verdict; the JSON composite collector keys its primitive-binding elision on it.
 	IsNoop bool `json:"isNoop,omitempty"`
