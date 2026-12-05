@@ -6,7 +6,8 @@
 //   RT-FAILAGREE  a type one lane refuses, every lane refuses.
 //   RT-NATIVE     native JSON.parse reads the keyed encoders' output back to the same JSON-safe value.
 //   RT-THROW      no lane throws an uncontrolled error on a valid value.
-//   RT-TUPLE      fixedTuples: a tuple root's wire is its fixed length, one slot per item, the rest one array.
+//   RT-TUPLE      a tuple root's wire: with fixedTuples its fixed length (one slot per item, the rest one array);
+//                 without, the short tuple, never longer than the value and exactly as long once rest items follow.
 // compact collapses some present `null` optionals to absent (skipped via compactNullRisk), every lane does so for an
 // optional tuple item (skipped via tupleNullRisk); mutate works in place, so every lane encodes a fresh clone;
 // RT-NATIVE runs only on JSON-safe values (jsonRoundTripSafe).
@@ -142,12 +143,8 @@ export function checkRoundtrip(compiled: CompiledCodecs, value: unknown, seed: n
       continue;
     }
 
-    const tupleLength = compiled.fixedTuples ? rootTupleLength(compiled.gen) : undefined;
-    if (tupleLength !== undefined) {
-      const wireLength = (JSON.parse(wire) as unknown[]).length;
-      if (wireLength !== tupleLength)
-        record(out, 'RT-TUPLE', id, ctx, `${id} wrote ${wireLength} tuple slots, the fixed length is ${tupleLength}`, value);
-    }
+    const tupleMessage = tupleWireMismatch(compiled, value, wire);
+    if (tupleMessage) record(out, 'RT-TUPLE', id, ctx, `${id} ${tupleMessage}`, value);
 
     // RT-VALIDATE (output): the round-tripped value must validate.
     const outValid = runValidate(validate, decoded);
@@ -324,15 +321,29 @@ function declsOf(gen: GeneratedType): Map<string, Decl> {
   return decls;
 }
 
-/** The root tuple's fixed JSON length: one slot per item, one for the rest. **/
-function rootTupleLength(gen: GeneratedType): number | undefined {
+/** RT-TUPLE: why a tuple root's wire has the wrong number of slots for its mode, or null. **/
+function tupleWireMismatch(compiled: CompiledCodecs, value: unknown, wire: string): string | null {
+  const tuple = rootTuple(compiled.gen);
+  if (!tuple || !Array.isArray(value)) return null;
+  const wireLength = (JSON.parse(wire) as unknown[]).length;
+  if (compiled.fixedTuples) {
+    const fixedLength = tupleChildren(tuple).length;
+    return wireLength === fixedLength ? null : `wrote ${wireLength} tuple slots, the fixed length is ${fixedLength}`;
+  }
+  // rest items follow only a full fixed part (shapeValue), each in its own slot
+  const hasRestItems = value.length > tuple.elems.length;
+  if (hasRestItems ? wireLength === value.length : wireLength <= value.length) return null;
+  return `wrote ${wireLength} tuple slots for a ${value.length} item value, not the short tuple`;
+}
+
+function rootTuple(gen: GeneratedType): (TypeShape & {kind: 'tuple'}) | undefined {
   let shape = gen.root;
   const decls = declsOf(gen);
   for (let decl = shape.kind === 'ref' ? decls.get(shape.name) : undefined; decl?.kind === 'type'; ) {
     shape = decl.shape;
     decl = shape.kind === 'ref' ? decls.get(shape.name) : undefined;
   }
-  return shape.kind === 'tuple' ? tupleChildren(shape).length : undefined;
+  return shape.kind === 'tuple' ? shape : undefined;
 }
 
 // True when some optional reachable from `shape` loses a present null.

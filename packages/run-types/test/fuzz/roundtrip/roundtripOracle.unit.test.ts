@@ -78,8 +78,9 @@ describe('tuple checks', () => {
     expect(tupleViolations(short, true).map((violation) => violation.oracle)).toContain('RT-TUPLE');
   });
 
-  it('without fixedTuples the short tuple is the wire', () => {
+  it('without fixedTuples the short tuple is the wire, and RT-TUPLE flags the full one', () => {
     expect(tupleViolations(short, false)).toEqual([]);
+    expect(tupleViolations(fixed, false).map((violation) => violation.oracle)).toContain('RT-TUPLE');
   });
 
   it('a decoded `undefined` item equals a missing one, so the fixed form passes', () => {

@@ -13,18 +13,24 @@ updated: 2026-12-05
 - Client first metadata request (§4): no injected constant. A fetch-mode client never gets a build version, and an
   injected mode would exist in bundles only. The client sends `[ids]`; a fixedTuples server can not read it and
   throws a `serialization-error` with no rows. The client then remembers that server (per `baseURL`) and resends
-  `[ids, 0]`. That resend does not use up the call's one metadata resend, and happens once per server, so it can not
-  loop. The first call to a fixedTuples server with rest params takes three requests: short request refused, rest
+  `[ids, 0]`. Every call that sent the short form gets that resend, on top of the call's one ordinary resend; a call
+  switches forms once, so it can not loop. A server that refuses the full form (rebuilt without the flag) switches
+  the client back the same way. The metadata hook owns this budget, `dispatch.ts` has no branch for it. The first call to a fixedTuples server with rest params takes three requests: short request refused, rest
   refused with the rows, then the encoded send.
 - `JSONShape` (§5): a union of the short and the fixed tuple shape, no augmentation. A comment in `jsonShape.ts`
   says scriptc needs the fixed one.
 - Hashes (§2): `compiler/apitypes/outside.go` stays unsalted, its ids never leave the build. The disk format stays 27
   (its comment reworded): 27 never shipped on main.
-- Off, a decoder of a tuple with an optional item checks `Array.isArray` first, where main had no guard. Same
-  result for every valid value.
+- Off, a tuple decoder with any transform checks `Array.isArray` first, where main had no guard on the mutate road.
+  Same result for every valid value.
 - Tests: ON vitest projects `runtypes-fixed-tuples`, `router-fixed-tuples`, `client-fixed-tuples` and
   `test-router-fuzz-fixed-tuples` (`provide: {fixedTuples: true}`); shared suites read the mode and expect either
   wire. The round-trip fuzz runs once per mode; the security JSON lane walks a flat rest when off.
+- The extra fuzz oracle (off output equals `JSON.stringify` after the known transforms) became a mode-aware
+  RT-TUPLE: the wire also wraps unions and other values, so plain byte equality would flag every such type. Off, a
+  root tuple's JSON is never longer than the value and exactly as long once rest items follow. The serialization
+  bench's byte comparison below covers the whole wire.
+- Schema rendering takes the mode as `WireHooks.FixedTuples`, never from whether the marker hook is set.
 - Benchmarks: off, all 155 serialization cases write main's exact bytes; speed against main is within 1% once
   normalized by the native JSON control. The router dispatch bench moved up to 40% between identical runs on the
   test host, so it could not compare modes.

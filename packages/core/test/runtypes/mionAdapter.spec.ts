@@ -22,6 +22,7 @@ import {
 import {getJitFnHashes} from '../../src/routerUtils.ts';
 import type {Email, Transform} from '@mionjs/run-types/formats';
 import {HeadersSubset} from '../../src/headers.ts';
+import {fixedTuples} from '../support/fixedTuples.ts';
 
 // A mion-route-like wrapper so the plugin injects real payloads for the tests.
 type AnyHandler = (ctx: any, ...params: any[]) => any;
@@ -144,7 +145,8 @@ describe('mionAdapter: reflection from injected markers', () => {
     const reflection = getReflectionFromMarkers(savePet.rtFns, savePet.handler, 'savePet');
     expect(reflection.paramsJitFns.json.strategy).toBe('mutate');
     expect(reflection.returnJitFns.json.strategy).toBe('mutate');
-    const wire = JSON.parse('[{"name":"rex","born":"1970-01-01T00:00:00.123Z"}]');
+    // fixedTuples: full length, the missing `notes` as its absent marker 0
+    const wire = JSON.parse(`[{"name":"rex","born":"1970-01-01T00:00:00.123Z"}${fixedTuples ? ',0' : ''}]`);
     const restored = reflection.paramsJitFns.json.decode.fn!(wire) as [Pet, string?];
     expect(restored[0].born).toBeInstanceOf(Date);
     expect(restored[1]).toBeUndefined();
@@ -156,13 +158,19 @@ describe('mionAdapter: reflection from injected markers', () => {
     expect(JSON.stringify(prepared)).toContain('1970-01-01T00:00:00.123Z');
   });
 
-  // the router's fixedTuples project pins the layout a fixedTuples build sets
-  it('sets no params wire layout without fixedTuples, the params going on the wire as written', () => {
+  // without fixedTuples no layout: the params go on the wire as written
+  it('gives a fixedTuples params tuple its JSON length and the absent marker of each optional slot', () => {
+    const reflection = getReflectionFromMarkers(savePet.rtFns, savePet.handler, 'savePet');
+    expect(reflection.paramsWireLength).toBe(fixedTuples ? 2 : undefined);
+    expect(reflection.paramsAbsent).toEqual(fixedTuples ? {1: 0} : undefined);
     const tagged = fakeRoute((ctx: unknown, id: number, size?: number, ...tags: string[]): number => id);
-    const reflection = getReflectionFromMarkers(tagged.rtFns, tagged.handler, 'tagged');
-    expect(reflection.paramsRest).toBe(true);
-    expect(reflection.paramsWireLength).toBeUndefined();
-    expect(reflection.paramsAbsent).toBeUndefined();
+    const taggedReflection = getReflectionFromMarkers(tagged.rtFns, tagged.handler, 'tagged');
+    expect(taggedReflection.paramsRest).toBe(true);
+    expect(taggedReflection.paramsWireLength).toBe(fixedTuples ? 3 : undefined);
+    expect(taggedReflection.paramsAbsent).toEqual(fixedTuples ? {1: null} : undefined);
+    // a bare rest is a plain array, not a tuple: no fixed length in either mode
+    const bare = fakeRoute((ctx: unknown, ...ids: number[]): number => ids.length);
+    expect(getReflectionFromMarkers(bare.rtFns, bare.handler, 'bare').paramsWireLength).toBeUndefined();
   });
 
   it('flags async handlers and void returns', () => {
