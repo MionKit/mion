@@ -98,9 +98,3 @@ export interface TemporalBuilderFn<Tag extends keyof TemporalFormatByTag<MinMax>
     id?: InjectRunTypeId<TemporalFormatByTag<P>[Tag]>
   ): RunType<TemporalFormatByTag<P>[Tag]>;
 }
-
-/** Named on purpose: the emitted `.d.ts` references it unresolved instead of resolving `TemporalBaseByTag[Tag]` to a bare `Temporal.*`. **/
-// Inlining it would re-introduce the Temporal-lib requirement into the published surface.
-export interface TemporalInstanceBuilderFn<Tag extends 'temporal.plainMonthDay' | 'temporal.duration'> {
-  (id?: InjectRunTypeId<TemporalBaseByTag[Tag]>): RunType<TemporalBaseByTag[Tag]>;
-}

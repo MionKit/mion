@@ -73,7 +73,7 @@ Budgets may only ever be lowered.
 | structural | `record(value, {params})` | 571 | 571 | 118 | 118 |
 | structural | `object(config, {params})` | 715 | 715 | 194 | 194 |
 | structural | `intersection(a, b)` | 954 | 954 | 123 | 123 |
-| datetime | `temporal.instant({min})` | 162 | 162 | 37 | 37 |
+| datetime | `temporal.instant({min})` | 132 | 162 | 34 | 37 |
 | refine | `MergeFormat<Email, P>` | 211 | 211 | 21 | 21 |
 | utility | `partial(object)` | 905 | 905 | 77 | 77 |
 | utility | `required(object)` | 966 | 966 | 127 | 127 |
