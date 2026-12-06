@@ -67,20 +67,23 @@ function byFnKey(injected: unknown[]): Partial<Record<FnHashKey, unknown>> {
   return out as Partial<Record<FnHashKey, unknown>>;
 }
 
+/** An id slot holds the entry the build injected, or an id string forwarded by a wrapper. */
+type InjectedId = InjectRunTypeId<unknown> | string;
+
 /** Injected marker payloads stashed on a route/middleware definition by the factory helpers. */
 export interface RtMarkerPayload {
   paramsFns?: unknown;
   returnFns?: unknown;
-  paramsId?: unknown;
-  returnId?: unknown;
+  paramsId?: InjectedId;
+  returnId?: InjectedId;
   /** Id of a build-time `true`/`false` literal: whether the handler answers with a promise.
    *  `returnId` is the AWAITED type, so it cannot answer this. */
-  isAsyncId?: unknown;
+  isAsyncId?: InjectedId;
   /** Id of the handler's `[params, return]` pair, compared by client and server by the route sync middleware. */
-  syncId?: unknown;
+  syncId?: InjectedId;
   /** headers middlewares only: fns + id for the handler's HeadersSubset param */
   headersFns?: unknown;
-  headersId?: unknown;
+  headersId?: InjectedId;
 }
 
 /** Header validation fns + metadata derived from a HeadersSubset marker/runtype. */
@@ -317,7 +320,7 @@ export function isAsyncHandler(handler: AnyFn): boolean {
 
 /** The build-time answer, read off the injected literal runtype. Falls back to the runtime check
  *  when the marker is absent, so a handler declared outside the helpers still resolves. */
-function resolveIsAsync(isAsyncId: unknown, handler: AnyFn): boolean {
+function resolveIsAsync(isAsyncId: InjectedId | undefined, handler: AnyFn): boolean {
   if (isAsyncId) {
     const literal = resolveInjectedRunType(isAsyncId) as {kind?: unknown; literal?: unknown};
     if (literal?.kind === RunTypeKind.literal) return literal.literal === true;

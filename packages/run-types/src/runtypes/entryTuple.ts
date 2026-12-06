@@ -269,8 +269,7 @@ export interface RunTypeRowEntry extends Pick<RunTypeRowRecord, 'id' | 'kind'>, 
 export type RunTypeRelEntry = Partial<Record<(typeof RUN_TYPE_REL_KEYS)[number], RunTypeRel | readonly RunTypeRel[]>>;
 
 /** A standalone per-node runtype module as an object (emitMode 'ts', allModules). **/
-export interface RunTypeEntry
-  extends Pick<RunTypeRecord, 'entryKind' | 'id' | 'kind'>, Partial<Omit<RunTypeRowRecord, 'id' | 'kind'>> {
+export interface RunTypeEntry extends RunTypeRowEntry, Pick<RunTypeRecord, 'entryKind'> {
   deps?: EntryObjectDeps;
   ini?: RunTypeIni;
 }

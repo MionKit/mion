@@ -212,7 +212,7 @@ CI: one job in `.github/workflows/ci.yml` (`ubuntu-latest`), its entry in `scrip
 - scriptc pinned at 0.5.1 exact. `ignoreScripts: true` blocks its install script even with `allowBuilds`, so the
   setup skill and the lane script fetch the compiler with `pnpm rebuild scriptc`. clang ≥ 14 (tested 18.1.3).
 - Slot types (Plan 2): `InjectRunTypeId` and `InjectTypeFnArgs` are ONE interface each with every kind's members
-  optional (`RunTypeIdEntry`, `TypeFnEntry` in `src/markers.ts`), not a union of the entry kinds: an intersection
+  optional (`RunTypeIdEntry`, `TypeFnSlotEntry` in `src/markers.ts`), not a union of the entry kinds: an intersection
   with a union splits per arm, the Go scanner then lost the marker's name and read `T = undefined` as `never`.
   `RunTypeIdEntry` spells its members out: derived from `RunTypeEntry` it cost about 260 extra type
   instantiations at the first builder call of every file. `test/types/markerSlotTypes.test.ts` pins it.
