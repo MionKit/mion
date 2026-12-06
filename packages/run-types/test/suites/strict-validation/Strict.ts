@@ -51,7 +51,7 @@ export interface StrictCase {
   /** The plain validators: the type half of the reference. */
   validate: () => (value: unknown) => boolean;
   errors: () => GetValidationErrorsFn;
-  /** The undeclared-key half of the reference, a DeclaredKeys; for a union, every key ANY member declares. */
+  /** The undeclared-key half of the reference, written `satisfies DeclaredKeys`; for a union, every key ANY member declares. */
   declaredKeys: unknown;
   /** Unions only: the fused validator answers per branch, which the merged allowlist cannot.
    *  Swaps the parity assertions for an explicit divergence check rather than relaxing them. */
@@ -154,7 +154,7 @@ export const STRICT = {
     errorsStrict: () => createGetValidationErrorsFn<StrictFlat>(undefined, {checkUnknowns: true}),
     validate: () => createValidateFn<StrictFlat>(),
     errors: () => createGetValidationErrorsFn<StrictFlat>(),
-    declaredKeys: {id: null, name: null, active: null},
+    declaredKeys: {id: null, name: null, active: null} satisfies DeclaredKeys,
   },
 
   nested_required: {
@@ -173,7 +173,7 @@ export const STRICT = {
     errorsStrict: () => createGetValidationErrorsFn<StrictNested>(undefined, {checkUnknowns: true}),
     validate: () => createValidateFn<StrictNested>(),
     errors: () => createGetValidationErrorsFn<StrictNested>(),
-    declaredKeys: {name: null, inner: {x: null, y: null}},
+    declaredKeys: {name: null, inner: {x: null, y: null}} satisfies DeclaredKeys,
   },
 
   moltar_dto: {
@@ -201,7 +201,7 @@ export const STRICT = {
       longString: null,
       boolean: null,
       deeplyNested: {foo: null, num: null, bool: null},
-    },
+    } satisfies DeclaredKeys,
   },
 
   realworld_order: {
@@ -241,7 +241,7 @@ export const STRICT = {
       status: null,
       total: null,
       note: null,
-    },
+    } satisfies DeclaredKeys,
   },
 
   union_discriminated: {
@@ -267,7 +267,7 @@ export const STRICT = {
     errorsStrict: () => createGetValidationErrorsFn<StrictShape>(undefined, {checkUnknowns: true}),
     validate: () => createValidateFn<StrictShape>(),
     errors: () => createGetValidationErrorsFn<StrictShape>(),
-    declaredKeys: {kind: null, radius: null, side: null},
+    declaredKeys: {kind: null, radius: null, side: null} satisfies DeclaredKeys,
   },
 
   union_open: {
@@ -288,6 +288,6 @@ export const STRICT = {
     errorsStrict: () => createGetValidationErrorsFn<StrictEither>(undefined, {checkUnknowns: true}),
     validate: () => createValidateFn<StrictEither>(),
     errors: () => createGetValidationErrorsFn<StrictEither>(),
-    declaredKeys: {a: null, b: null},
+    declaredKeys: {a: null, b: null} satisfies DeclaredKeys,
   },
 } as const satisfies Record<string, StrictCase>;
