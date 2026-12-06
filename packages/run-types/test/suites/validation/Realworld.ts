@@ -173,8 +173,9 @@ export const REALWORLD = {
     getSamples: (): ValidationSamples => ({
       valid: [sampleUser(), sampleUser({age: 30, roles: ['admin', 'editor']})],
       invalid: [
-        sampleUser({roles: ['superuser'] as never}),
-        sampleUser({id: '1' as never}),
+        // Spread, not `as never`: a scriptc build cannot compile a value of type `never`.
+        {...sampleUser(), roles: ['superuser']},
+        {...sampleUser(), id: '1'},
         {email: 'x', name: 'x', roles: [], active: true, createdAt: 'x'},
         null,
         'not-an-object',
