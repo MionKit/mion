@@ -21,7 +21,6 @@ export type {
   BrandArg,
   TemporalFormatByTag,
   TemporalBaseByTag,
-  TemporalBuilderFn,
 } from '../runtypes/builderTypes.ts';
 
 // ───────────────────────── Property modifiers ───────────────────────

@@ -3,7 +3,6 @@
 
 import {TypeFormat} from './typeFormat.ts';
 import type {RunType} from './types.ts';
-import type {InjectRunTypeId, CompTimeArgs} from '../markers.ts';
 import type {MinMax} from '../formats/datetime/dateTimeParams.ts';
 import type {UrlObjectFormat} from '../formats/string/stringFormats.ts';
 import type {
@@ -88,13 +87,4 @@ export interface TemporalBaseByTag {
   // Absent from `TemporalFormatByTag`: these two have no ordering, so their builders are no-param-only.
   'temporal.plainMonthDay': TemporalBaseByFormatName['temporalPlainMonthDay'];
   'temporal.duration': TemporalBaseByFormatName['temporalDuration'];
-}
-
-/** The no-params/plain ↔ params/branded overload split the scalar leaves share. **/
-export interface TemporalBuilderFn<Tag extends keyof TemporalFormatByTag<MinMax>> {
-  (id?: InjectRunTypeId<TemporalBaseByTag[Tag]>): RunType<TemporalBaseByTag[Tag]>;
-  <const P extends MinMax>(
-    formatParams: CompTimeArgs<ExactParams<P, MinMax>>,
-    id?: InjectRunTypeId<TemporalFormatByTag<P>[Tag]>
-  ): RunType<TemporalFormatByTag<P>[Tag]>;
 }
