@@ -346,7 +346,7 @@ export function func(
   const params: unknown = parts?.params;
   let parameters: unknown = [];
   if (Array.isArray(params)) parameters = (params as readonly (RunType | SlotCarrier<string, unknown>)[]).map(slotChild);
-  else if (params !== undefined) parameters = params;
+  else if (params !== undefined && params !== null) parameters = params;
   return builderResult(id, {type: 'function', parameters, return: parts?.ret});
 }
 
