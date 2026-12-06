@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: blocked
+status: done
 created: 2026-12-06
 ---
 
@@ -138,3 +138,15 @@ Not in this step. The typed-emit fuzz lane already compares typed validators wit
 - `--recheck-flags` works and is described in `.agents/docs/testing.md`.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## What shipped
+
+- All 15 suites run in the lane, green in node and in the binary (`SUITES` in `scripts/core/scriptc-suites.mjs`).
+- Temporal cases are `no-compile`, not `no-run`: a Temporal value does not build. Same for the CircularGuard case
+  using `Object.defineProperty`.
+- Fixes in the library, found by the native run: the builder stand-in nests its carrier, `func()` reads params as
+  `unknown`, Temporal builders are overloaded functions, a materializing cache entry holds a placeholder fn, and
+  `findCycle` keeps its path in a typed local. Typed output annotates an empty array `any[]`.
+- Test changes keep each test's meaning: `ValidationSamples` typing, casts scriptc needs, value-first mock thunks
+  written `const v = x as U` (the narrowed-type mismatch has its own todo).
+- The native runner and the compare support `it.skipIf` / `it.runIf`.
