@@ -27,7 +27,7 @@ export function parseVitestResults(report) {
 
 /**
  * Compares one suite. `flags` = {noRun: Set of names expected skipped, noCompile: Set of names removed from the
- * build, expected: {noRun, noCompile}} with the counts the lane pins. Returns the problems, empty when it passes.
+ * build, unmatched: flag prefixes that name no node test, expected: {noRun, noCompile}} with the counts the lane pins. Returns the problems, empty when it passes.
  */
 export function compareSuite({node, native, flags}) {
   const problems = [];
@@ -50,7 +50,7 @@ export function compareSuite({node, native, flags}) {
     }
   }
   for (const name of native.keys()) if (!node.has(name)) problems.push(`"${name}" is in the binary but not in node`);
-  for (const name of flags.noRun) if (!node.has(name)) problems.push(`no-run "${name}" names no node test`);
+  for (const prefix of flags.unmatched ?? []) problems.push(`the flag "${prefix}" names no node test`);
   if (flags.noRun.size !== flags.expected.noRun)
     problems.push(`${flags.noRun.size} no-run tests, the lane pins ${flags.expected.noRun}`);
   if (flags.noCompile.size !== flags.expected.noCompile)

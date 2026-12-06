@@ -72,8 +72,8 @@ describe('scriptc compare', () => {
     expect(
       compareSuite({node, native: clean(), flags: flags(['Atomic > never'], ['Atomic > regexp'], {noRun: 2, noCompile: 0})})
     ).toEqual(['1 no-run tests, the lane pins 2', '1 no-compile tests, the lane pins 0']);
-    const stale = flags(['Atomic > never', 'Atomic > gone'], ['Atomic > regexp']);
-    expect(compareSuite({node, native: clean(), flags: stale})).toEqual(['no-run "Atomic > gone" names no node test']);
+    const stale = {...cleanFlags(), unmatched: ['gone']};
+    expect(compareSuite({node, native: clean(), flags: stale})).toEqual(['the flag "gone" names no node test']);
   });
 
   it('reports a test that fails in node', () => {
