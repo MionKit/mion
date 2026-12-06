@@ -31,7 +31,4 @@ export type {
   RunTypeEntry,
   RunTypeBundleEntry,
   RunTypeFacadeEntry,
-  RunTypeRowEntry,
-  RunTypeRelEntry,
-  EntryObject,
 } from '../runtypes/entryTuple.ts';

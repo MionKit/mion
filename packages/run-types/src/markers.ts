@@ -58,7 +58,7 @@ export interface RunTypeIdEntry {
 }
 
 /** What the build injects for one function family of an `InjectTypeFnArgs` slot: its fn entry, or a missing stub. **/
-export interface TypeFnEntry extends Partial<FnTypeEntry>, Partial<MissingEntry> {}
+export interface TypeFnSlotEntry extends Partial<FnTypeEntry>, Partial<MissingEntry> {}
 
 /**
  * Sentinel marker; `T` is phantom, read only by the checker / transformer. At RUNTIME the injected value is the
@@ -130,7 +130,7 @@ export type InjectTypeFnArgs<
   F10 extends string = never,
   F11 extends string = never,
   F12 extends string = never,
-> = ([F2] extends [never] ? TypeFnEntry : readonly TypeFnEntry[]) & {
+> = ([F2] extends [never] ? TypeFnSlotEntry : readonly TypeFnSlotEntry[]) & {
   readonly __rtInjectTypeFnArgsBrand?: T;
   readonly __rtInjectTypeFnArgsFns?: [F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12];
 };
