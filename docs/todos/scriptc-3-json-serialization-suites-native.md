@@ -55,8 +55,10 @@ Behavior, each from a small program run in node and scriptc:
 - Typed parse with a `catch (TypeError)` fallback to the plain parse, then a restore that builds new objects:
   same output as node for valid data, a wrong shape, a non-object and broken JSON.
 - A function whose return type is `T` throws in scriptc when the value does not fit `T`. Node returns the bad value.
-- A decoder typed `(s: string) => T` with a plain-parse fallback on `TypeError` still throws in scriptc on a wrong
-  shape: the restored value is checked when it is returned as `T`. So a fallback inside the decoder buys nothing.
+- A decoder body with a plain-parse fallback on `TypeError` works: called directly, a wrong shape is parsed
+  untyped, restored, and `getValidationErrors` then gives the full list, same as node. But `createJsonDecoderFn<T>()`
+  hands it out as `(s: string) => T`, and scriptc checks the value when it leaves as `T`: a wrong shape throws
+  there, before validation can run.
 
 ### Where the code is today (`tf/` = `ts-go-runtypes/pkg/cachegen/typefunctions/`)
 
@@ -122,11 +124,15 @@ Behavior, each from a small program run in node and scriptc:
 - Decoder (`tf/json_composite.go:278`):
 
   ```ts
-  return restore(JSON.parse(s) as W_id);
+  let w: unknown;
+  try { w = JSON.parse(s) as W_id; }
+  catch (e) { if (!(e instanceof TypeError)) throw e; w = JSON.parse(s); }
+  return restore(w);
   ```
 
-  In node this is the plain parse, so nothing changes there. In scriptc a wrong shape throws `TypeError` with a
-  path (see Plan 6).
+  In node the first line is the plain parse and never throws `TypeError`, so nothing changes there. In scriptc the
+  fallback keeps a wrong shape readable inside the body; it still throws when returned as `T` (see Plan 6). The
+  fallback is there so a later decode-and-validate function can reuse this body unchanged.
 - Mutate decoders keep the plain parse: their restore writes in place by definition, which the typed parse forbids.
 - Compact decoders keep the plain parse in this step.
 
@@ -161,16 +167,16 @@ and `jsonDecodeWireForm.test.ts:1-3`):
 
 In a scriptc binary a wrong shape cannot be returned as `T`: the decoder throws `TypeError` with a path
 (`expected number at $.id, got string`). A throw on bad input is already part of the promise above, so this is
-accepted. The decoder does not call validation, and its return type stays `T`.
+accepted (decided with the user). The decoder does not call validation, and its return type stays `T`.
 
 Cases that decode a wrong shape and then expect validation errors are flagged `no-run`, reason: "scriptc throws on
-a wrong shape at decode". A function that parses and validates in one step (like zod's `parse`) is not part of
-this work.
+a wrong shape at decode". A function that parses and validates in one step (like zod's `parse`) will close this
+gap later; it is not part of this work.
 
 ## Tests
 
 - Go: the JSON print mode per kind (same table as the wire forms above), the `w/` modules, the typed prepare
-  local, the typed decoder body, the clone and compact restore no longer writing the input.
+  local, the decoder body with its fallback, the clone and compact restore no longer writing the input.
 - JS: decode leaves its input untouched (clone, compact). Typed output still type-checks under the strictest
   tsconfig (`packages/devtools/test/compile-cli-ts.test.ts`, encoder and decoder sites are already in it).
 - Decoder in the binary: valid data gives the same value as node; a wrong shape throws `TypeError`; broken JSON
