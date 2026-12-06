@@ -170,7 +170,7 @@ this work.
 ## Tests
 
 - Go: the JSON print mode per kind (same table as the wire forms above), the `w/` modules, the typed prepare
-  local, the decoder body with its fallback, the clone and compact restore no longer writing the input.
+  local, the typed decoder body, the clone and compact restore no longer writing the input.
 - JS: decode leaves its input untouched (clone, compact). Typed output still type-checks under the strictest
   tsconfig (`packages/devtools/test/compile-cli-ts.test.ts`, encoder and decoder sites are already in it).
 - Decoder in the binary: valid data gives the same value as node; a wrong shape throws `TypeError`; broken JSON
