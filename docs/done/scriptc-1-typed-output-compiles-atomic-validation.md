@@ -230,7 +230,8 @@ CI: one job in `.github/workflows/ci.yml` (`ubuntu-latest`), its entry in `scrip
   the entry (an array in every mode) as its params. Fixed with `isParamsBag`, like the other builders.
 - Bundle rows and rels are objects in typed mode; a row with no relations renders `undefined`, like the tuple's
   hole.
-- Suite (Plan 5): one module-level enum in `Atomic.ts` (scriptc cannot build an enum declared in a function), and
+- Suite (Plan 5): one module-level enum in `Atomic.ts` (the in-function enum did not build in the suite; a
+  standalone repro builds, so it is not reported as a scriptc bug), and
   the empty expected-error lists are typed.
 - Skip flags gained `forms` (a `no-run` limited to some forms). Pinned for Atomic: 0 `no-compile`, 82 `no-run`
   (79 `deserialize*` tests, the 3 `Never` reflect forms).
