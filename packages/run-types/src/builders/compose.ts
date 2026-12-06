@@ -2,7 +2,7 @@
 // CompTimeArgs on a tuple spread collapses it to an array; const T plus MapTuple removes readonly without losing slots.
 // Type helpers live in static.ts; minimize infer per AGENTS.md.
 
-import {builderResult, isParamsBag} from '../runtypes/builderCore.ts';
+import {builderResult, isParamsBag, RUN_TYPE_LIKE_KEYS} from '../runtypes/builderCore.ts';
 import type {RunType} from '../runtypes/types.ts';
 import type {ExactParams} from '../runtypes/builderTypes.ts';
 import type {InjectRunTypeId, CompTimeArgs} from '../markers.ts';
@@ -16,11 +16,11 @@ import type {
   FormattedMapFrom,
 } from '../formats/structural.ts';
 
-// A trailing params bag is a PLAIN object: no RunType marker (`kind` / `type` / `__rtType`),
+// A trailing params bag is a PLAIN object: no RunType marker (RUN_TYPE_LIKE_KEYS),
 // which is what tells it apart from a child schema in a slot that also accepts one
 // (`record`'s key/value), and from an injected entry.
 function isRunTypeLike(arg: unknown): boolean {
-  return isParamsBag(arg) && ('kind' in (arg as object) || 'type' in (arg as object) || '__rtType' in (arg as object));
+  return isParamsBag(arg) && RUN_TYPE_LIKE_KEYS.some((key) => key in (arg as object));
 }
 function isFormatParams(arg: unknown): boolean {
   return isParamsBag(arg) && !isRunTypeLike(arg);
