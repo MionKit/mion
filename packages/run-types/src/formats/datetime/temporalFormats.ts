@@ -15,7 +15,7 @@
 
 import type {__rtFormatName, __rtFormatParams} from '../../runtypes/sentinelKeys.ts';
 
-import {builderResult} from '../../runtypes/builderCore.ts';
+import {builderResult, isParamsBag} from '../../runtypes/builderCore.ts';
 import type {MinMax} from './dateTimeParams.ts';
 import type {RunType} from '../../runtypes/types.ts';
 import type {InjectRunTypeId} from '../../markers.ts';
@@ -148,8 +148,9 @@ function temporalBuilder<Tag extends keyof TemporalFormatByTag<MinMax>>(tag: Tag
     formatParamsOrId?: MinMax | InjectRunTypeId<TemporalBaseByTag[Tag]>,
     id?: InjectRunTypeId<TemporalBaseByTag[Tag]>
   ): RunType<TemporalBaseByTag[Tag]> => {
-    const formatParams = typeof formatParamsOrId === 'object' ? formatParamsOrId : {};
-    const injectedId = typeof formatParamsOrId === 'string' ? formatParamsOrId : id;
+    const isParams = isParamsBag(formatParamsOrId);
+    const formatParams = isParams ? formatParamsOrId : {};
+    const injectedId = isParams ? id : ((formatParamsOrId as InjectRunTypeId<TemporalBaseByTag[Tag]> | undefined) ?? id);
     return builderResult(injectedId, {type: tag, formatParams});
   };
   return build as TemporalBuilderFn<Tag>;
