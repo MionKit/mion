@@ -47,12 +47,14 @@ export default defineConfig({
     // present only while `pnpm miondevx core converted-suites` runs, and driven by
     // vitest.converted.config.ts. Excluding them keeps `pnpm test` from picking
     // up a half-generated tree if the lane is interrupted.
+    // test/scriptc-suites/** is the same for `pnpm miondevx core scriptc-suites`.
     // test/features/tupleFixedLengthWire.test.ts needs a fixedTuples build: vitest.fixedTuples.config.ts runs it.
     exclude: [
       ...configDefaults.exclude,
       'test/playground/**',
       'test/mock-format-isolation/**',
       'test/converted-*/**',
+      'test/scriptc-suites/**',
       'test/features/tupleFixedLengthWire.test.ts',
     ],
     // Generating + validating the deepest mock cases (e.g. a 3-D string array,

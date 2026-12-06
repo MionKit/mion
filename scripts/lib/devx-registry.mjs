@@ -182,6 +182,14 @@ export const AREAS = {
         ],
       },
       {
+        name: 'scriptc-suites',
+        summary: 'build the covered suites as scriptc binaries, run them, compare with node',
+        flags: [
+          ['--suite <name>', 'only this suite (validation/Atomic)'],
+          ['--keep', 'keep the copies, typed output and binaries afterwards'],
+        ],
+      },
+      {
         name: 'drizzle-suites',
         summary: "fetch + sha256-verify drizzle's own integration suites at the pinned tag",
         flags: [

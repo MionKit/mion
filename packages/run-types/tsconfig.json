@@ -34,5 +34,6 @@
   // container/website (its own tsconfig) and a .mjs helper, so it is not part of this program. It runs as
   // its own vitest project. test/converted-* are the generated converted-suite trees (gitignored, built and
   // removed by `pnpm miondevx core converted-suites`) and type-check under tsconfig.converted.json.
-  "exclude": ["node_modules", "dist", "test/playground", "test/converted-builders"]
+  // test/scriptc-suites is the scriptc lane's copy (gitignored, same life cycle), compiled by tsconfig.scriptc.json.
+  "exclude": ["node_modules", "dist", "test/playground", "test/converted-builders", "test/scriptc-suites"]
 }

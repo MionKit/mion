@@ -1,0 +1,262 @@
+// scriptc-suites.mjs — builds run-types suites as scriptc native binaries and checks they pass the same tests as
+// node. Per run: copy each covered suite and the test files it reaches into test/scriptc-suites/ (gitignored, removed
+// at the end unless --keep), point its vitest + package imports at the native runner and src/, drop the cases
+// flagged `no-compile`, `mion compile --emit-mode ts`, `scriptc build`, run the binary, run the same suite in the
+// runtypes-ts vitest project, compare by test name. Cases flagged `no-run` are built and reported skipped.
+import {execFileSync, spawnSync} from 'node:child_process';
+import {existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {compareSuite, parseNativeResults, parseVitestResults, summarize} from '../lib/scriptc-compare.mjs';
+
+const REPO_ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
+const PACKAGE_ROOT = path.join(REPO_ROOT, 'packages/run-types');
+const TEST_ROOT = path.join(PACKAGE_ROOT, 'test');
+const COPY_ROOT = path.join(TEST_ROOT, 'scriptc-suites');
+const OUT_DIR = path.join(COPY_ROOT, '.out');
+const BIN_DIR = path.join(COPY_ROOT, '.bin');
+const BINARY = path.join(REPO_ROOT, 'mion-bin/mion');
+const TSCONFIG = path.join(PACKAGE_ROOT, 'tsconfig.scriptc.json');
+const VITEST_CONFIG = path.join(PACKAGE_ROOT, 'vitest.ts-emit.config.ts');
+const RUNNER = path.join(TEST_ROOT, 'util/nativeRunner.ts');
+const SCRIPTC = path.join(REPO_ROOT, 'node_modules/.bin/scriptc');
+const ts = createRequire(import.meta.url)('typescript');
+
+// The covered suites, with the flag counts they pin: a new flag, a stale one or one of the wrong kind fails the run.
+// Atomic: 79 deserialize-form tests (80 less one `not supported`), 3 `Never` reflect forms, the `RegExp` mock.
+const SUITES = [{name: 'validation/Atomic', noCompile: 0, noRun: 83}];
+
+// Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
+// `new Function`, which builds but throws EvalError in a native binary.
+const NO_RUN_FORMS = [
+  'validate/deserialize-static',
+  'validate/deserialize-reflect',
+  'getValidationErrors/deserialize-static',
+  'getValidationErrors/deserialize-reflect',
+];
+
+const PACKAGE_JSON = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'));
+const SOURCE_EXPORTS = Object.fromEntries(
+  Object.entries(PACKAGE_JSON.exports).map(
+    ([subpath, conditions]) => [path.posix.join('@mionjs/run-types', subpath), path.join(PACKAGE_ROOT, conditions.source)]
+  )
+);
+
+function relativeSpecifier(fromFile, toFile) {
+  const relative = path.relative(path.dirname(fromFile), toFile).split(path.sep).join('/');
+  return relative.startsWith('.') ? relative : './' + relative;
+}
+
+const copyPathOf = (file) => path.join(COPY_ROOT, path.relative(TEST_ROOT, file));
+const isTestFile = (file) => file.startsWith(TEST_ROOT + path.sep) && !file.startsWith(COPY_ROOT + path.sep);
+
+function moduleSpecifiers(sourceFile) {
+  const found = [];
+  const visit = (node) => {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier)
+      found.push(node.moduleSpecifier);
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
+}
+
+// `scriptc: {skip: 'no-compile' | 'no-run', forms?, reason, version}` on a case object literal → {title, skip, prefixes}:
+// the test-name starts it covers, `<title> — <form>` per listed form or `<title> — ` for the whole case.
+function caseFlag(objectLiteral) {
+  const property = (owner, name) =>
+    owner.properties.find((prop) => ts.isPropertyAssignment(prop) && prop.name.getText() === name)?.initializer;
+  const flag = property(objectLiteral, 'scriptc');
+  const title = property(objectLiteral, 'title');
+  if (!flag || !ts.isObjectLiteralExpression(flag) || !title || !ts.isStringLiteralLike(title)) return undefined;
+  const skip = property(flag, 'skip');
+  if (!skip || !ts.isStringLiteralLike(skip)) return undefined;
+  const forms = property(flag, 'forms');
+  const formNames = forms && ts.isArrayLiteralExpression(forms) ? forms.elements.map((form) => form.getText().slice(1, -1)) : [];
+  const prefixes = formNames.length ? formNames.map((form) => `${title.text} — ${form}`) : [`${title.text} — `];
+  return {title: title.text, skip: skip.text, prefixes, hasForms: formNames.length > 0};
+}
+
+/** Copies `entry` and every test file it reaches, rewritten for the native build. Returns the flagged test-name starts. */
+export function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = new Set()) {
+  if (copied.has(entry)) return flags;
+  copied.add(entry);
+  const text = readFileSync(entry, 'utf8');
+  const sourceFile = ts.createSourceFile(entry, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const target = copyPathOf(entry);
+  const edits = [];
+  for (const literal of moduleSpecifiers(sourceFile)) {
+    const specifier = literal.text;
+    let resolved;
+    if (specifier === 'vitest') resolved = copyPathOf(RUNNER);
+    else if (SOURCE_EXPORTS[specifier]) resolved = SOURCE_EXPORTS[specifier];
+    else if (specifier.startsWith('.')) {
+      const file = path.resolve(path.dirname(entry), specifier);
+      if (isTestFile(file)) {
+        copySuite(file, flags, copied);
+        continue;
+      }
+      resolved = file;
+    } else continue;
+    if (specifier === 'vitest') copySuite(RUNNER, flags, copied);
+    edits.push({start: literal.getStart() + 1, end: literal.getEnd() - 1, text: relativeSpecifier(target, resolved)});
+  }
+  const visit = (node) => {
+    if (ts.isObjectLiteralExpression(node)) {
+      for (const prop of node.properties) {
+        if (!ts.isPropertyAssignment(prop) || !ts.isObjectLiteralExpression(prop.initializer)) continue;
+        const flag = caseFlag(prop.initializer);
+        if (!flag) continue;
+        if (flag.skip === 'no-run') flags.noRun.push(...flag.prefixes);
+        else if (flag.skip === 'no-compile') {
+          if (flag.hasForms) throw new Error(`scriptc-suites: ${entry}: case "${flag.title}": no-compile removes the whole case, it takes no forms`);
+          flags.noCompile.push(...flag.prefixes);
+          const end = text[prop.getEnd()] === ',' ? prop.getEnd() + 1 : prop.getEnd();
+          edits.push({start: prop.getFullStart(), end, text: ''});
+        } else throw new Error(`scriptc-suites: ${entry}: case "${flag.title}" has unknown skip '${flag.skip}'`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  let output = text;
+  for (const edit of edits.sort((a, b) => b.start - a.start))
+    output = output.slice(0, edit.start) + edit.text + output.slice(edit.end);
+  mkdirSync(path.dirname(target), {recursive: true});
+  writeFileSync(target, output);
+  return flags;
+}
+
+// The runner's copy carries the flags: it registers those tests as skipped.
+function writeRunnerFlags(noRunPrefixes) {
+  const runnerCopy = copyPathOf(RUNNER);
+  const text = readFileSync(runnerCopy, 'utf8');
+  const filled = text
+    .replace('const NO_RUN_FORMS: string[] = [];', `const NO_RUN_FORMS: string[] = ${JSON.stringify(NO_RUN_FORMS)};`)
+    .replace('const NO_RUN_PREFIXES: string[] = [];', `const NO_RUN_PREFIXES: string[] = ${JSON.stringify(noRunPrefixes)};`);
+  if (filled.split('const NO_RUN_').length !== 3 || (filled === text && (NO_RUN_FORMS.length || noRunPrefixes.length)))
+    throw new Error('scriptc-suites: the flag lists in test/util/nativeRunner.ts moved; update writeRunnerFlags');
+  writeFileSync(runnerCopy, filled);
+}
+
+// The generated modules import their types from `@mionjs/run-types/runtime`: point the package at the compiled
+// copy of src/ in the output, so scriptc reads one copy of every module.
+function linkPackage() {
+  const exports = Object.fromEntries(
+    Object.entries(PACKAGE_JSON.exports).map(([subpath, conditions]) => [subpath, conditions.source])
+  );
+  writeFileSync(path.join(OUT_DIR, 'package.json'), JSON.stringify({name: PACKAGE_JSON.name, type: 'module', exports}, null, 2));
+  mkdirSync(path.join(OUT_DIR, 'node_modules/@mionjs'), {recursive: true});
+  symlinkSync('../..', path.join(OUT_DIR, 'node_modules/@mionjs/run-types'));
+}
+
+// pnpm 11's `ignoreScripts` leaves scriptc's native compiler uninstalled; its install step only copies files.
+export function ensureScriptc() {
+  const probe = spawnSync(SCRIPTC, ['--version'], {encoding: 'utf8'});
+  if (probe.status === 0) return;
+  console.log('-> scriptc: installing its native compiler (pnpm rebuild scriptc)');
+  execFileSync('pnpm', ['rebuild', 'scriptc'], {cwd: REPO_ROOT, stdio: 'inherit'});
+}
+
+function nodeResults(suites) {
+  const reportFile = path.join(COPY_ROOT, 'vitest-report.json');
+  const files = suites.map((suite) => `test/suites/${suite.name}.test.ts`);
+  spawnSync(
+    'pnpm',
+    ['exec', 'vitest', 'run', '--config', VITEST_CONFIG, '--reporter=json', `--outputFile=${reportFile}`, ...files],
+    {cwd: PACKAGE_ROOT, stdio: ['ignore', 'ignore', 'inherit']}
+  );
+  if (!existsSync(reportFile)) throw new Error('scriptc-suites: vitest wrote no JSON report');
+  const report = JSON.parse(readFileSync(reportFile, 'utf8'));
+  const byFile = new Map();
+  for (const file of report.testResults) byFile.set(path.relative(TEST_ROOT, file.name), {testResults: [file]});
+  return byFile;
+}
+
+function namesFor(node, prefixes) {
+  return new Set([...node.keys()].filter((name) => prefixes.some((prefix) => name.split(' > ').at(-1).startsWith(prefix))));
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  const keep = args.includes('--keep');
+  const only = args.includes('--suite') ? args[args.indexOf('--suite') + 1] : '';
+  const suites = only ? SUITES.filter((suite) => suite.name === only) : SUITES;
+  if (suites.length === 0) {
+    console.error(`scriptc-suites: unknown --suite '${only}'. Try: ${SUITES.map((s) => s.name).join(' | ')}`);
+    process.exit(2);
+  }
+  if (!existsSync(BINARY)) {
+    console.error('scriptc-suites: mion-bin/mion is missing — run `pnpm miondevx core build` first.');
+    process.exit(1);
+  }
+  let failed = false;
+  try {
+    ensureScriptc();
+    rmSync(COPY_ROOT, {recursive: true, force: true});
+    const flagsBySuite = new Map();
+    const noRunPrefixes = [];
+    for (const suite of suites) {
+      const flags = copySuite(path.join(TEST_ROOT, 'suites', `${suite.name}.test.ts`));
+      flagsBySuite.set(suite.name, flags);
+      noRunPrefixes.push(...flags.noRun);
+    }
+    writeRunnerFlags(noRunPrefixes);
+    console.log('-> mion compile --emit-mode ts');
+    const compileArgs = ['compile', '--tsconfig', TSCONFIG, '--emit-mode', 'ts', '--gen-dir', path.join(OUT_DIR, '.mion')];
+    execFileSync(BINARY, [...compileArgs, '--log-style', 'lines'], {
+      cwd: PACKAGE_ROOT,
+      stdio: ['ignore', 'inherit', 'pipe'],
+    });
+    linkPackage();
+    mkdirSync(BIN_DIR, {recursive: true});
+    const nativeBySuite = new Map();
+    for (const suite of suites) {
+      const entry = path.join(OUT_DIR, 'test/scriptc-suites/suites', `${suite.name}.test.ts`);
+      const binary = path.join(BIN_DIR, suite.name.replaceAll('/', '-'));
+      console.log(`-> scriptc build ${suite.name}`);
+      const build = spawnSync(SCRIPTC, ['build', entry, '-o', binary], {cwd: OUT_DIR, encoding: 'utf8'});
+      if (build.status !== 0) {
+        console.error(`scriptc-suites: scriptc build failed for ${suite.name}\n${build.stdout}${build.stderr}`);
+        failed = true;
+        continue;
+      }
+      const run = spawnSync(binary, [], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
+      nativeBySuite.set(suite.name, parseNativeResults(run.stdout ?? ''));
+    }
+    if (failed) throw new Error('scriptc-suites: build failed');
+    console.log('-> vitest (runtypes-ts)');
+    const nodeByFile = nodeResults(suites);
+    for (const suite of suites) {
+      const node = parseVitestResults(nodeByFile.get(`suites/${suite.name}.test.ts`) ?? {testResults: []});
+      const native = nativeBySuite.get(suite.name);
+      const copied = flagsBySuite.get(suite.name);
+      const noRun = new Set([
+        ...[...node.keys()].filter((name) => NO_RUN_FORMS.some((form) => name.endsWith(' — ' + form))),
+        ...namesFor(node, copied.noRun),
+      ]);
+      const flags = {noRun, noCompile: namesFor(node, copied.noCompile), expected: suite};
+      const problems = compareSuite({node, native, flags});
+      const totals = summarize({node, native, flags});
+      console.log(
+        `-> ${suite.name}: ${totals.total} tests, ${totals.passed} passed in the binary, ` +
+          `${totals.skipped} skipped at run time (no-run), ${totals.leftOut} left out of the build (no-compile)`
+      );
+      if (problems.length > 0) {
+        failed = true;
+        console.error(`scriptc-suites: ${suite.name} differs between node and the binary:\n  ${problems.join('\n  ')}`);
+      }
+    }
+  } catch (error) {
+    failed = true;
+    if (!(error && typeof error === 'object' && 'status' in error)) console.error(String(error?.message ?? error));
+    else if (error.stderr) console.error(String(error.stderr));
+  } finally {
+    if (keep) console.log(`-> --keep: left ${path.relative(REPO_ROOT, COPY_ROOT)} in place`);
+    else rmSync(COPY_ROOT, {recursive: true, force: true});
+  }
+  if (failed) process.exitCode = 1;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

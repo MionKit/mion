@@ -1,9 +1,17 @@
 import * as TF from '@mionjs/run-types/formats';
 import type {ValidationCase} from './types.ts';
+import type {RTValidationError} from '@mionjs/run-types';
 import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
+
+// One enum for every enum case: scriptc cannot build an enum object declared inside a function.
+enum Color {
+  Red,
+  Green = 'green',
+  Blue = 2,
+}
 
 export const ATOMIC = {
   any: {
@@ -44,7 +52,8 @@ export const ATOMIC = {
       valid: [null, undefined, 42, 'hello'],
       invalid: [],
     }),
-    getExpectedErrors: () => [],
+    // Typed: an untyped `[]` is a `never[]`, which a scriptc build lays out as a number list.
+    getExpectedErrors: (): RTValidationError[][] => [],
   },
 
   bigint: {
@@ -222,136 +231,56 @@ export const ATOMIC = {
     // enum builder doc in src/builders/atomic.ts.
     idDivergent: true,
     validate: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       return createValidateFn<Color>();
     },
     standardSchema: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       return createStandardSchema<Color>();
     },
     validateDataOnly: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       return createValidateFn<DataOnly<Color>>();
     },
     validateSchema: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       return createValidateFn(RT.enum(Color));
     },
     deserializeValidate: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       return deserializeValidate<Color>();
     },
     validateReflect: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       const v: Color = Color.Red;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       const v: Color = Color.Red;
       return deserializeValidate(v);
     },
     getValidationErrors: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       return createGetValidationErrorsFn<Color>();
     },
     getValidationErrorsDataOnly: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       return createGetValidationErrorsFn<DataOnly<Color>>();
     },
     getValidationErrorsSchema: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       return createGetValidationErrorsFn(RT.enum(Color));
     },
     deserializeGetValidationErrors: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       return deserializeGetValidationErrors<Color>();
     },
     getValidationErrorsReflect: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       const v: Color = Color.Red;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       const v: Color = Color.Red;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       return createMockDataFn<Color>();
     },
     mockTypeReflect: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       const v: Color = Color.Red;
       return createMockDataFn(v);
     },
     getSamples: () => {
-      enum Color {
-        Red,
-        Green = 'green',
-        Blue = 2,
-      }
       return {
         valid: [Color.Red, Color.Green, Color.Blue, 0, 'green', 2],
         invalid: ['Red', 'Green', 'Blue', 4, 1, 3, true, null, {}],
@@ -627,6 +556,12 @@ export const ATOMIC = {
 
   never: {
     title: 'Never',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['validate/reflect', 'getValidationErrors/reflect', 'mockType/reflect'],
+      reason: 'no value has type `never`: the reflect forms pass `null as never`, which the binary checks and rejects',
+      version: '0.5.1',
+    },
     description: 'The `never` keyword rejects every value, and mockType throws.',
     validateNotes: 'No value satisfies `never`. The validator is hard-coded to return `false` for every input.',
     validate: () => createValidateFn<never>(),
@@ -844,6 +779,12 @@ export const ATOMIC = {
 
   regexp: {
     title: 'RegExp',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static'],
+      reason: 'the mock of a non-data root returns undefined while typed `RegExp`, and the binary checks the return',
+      version: '0.5.1',
+    },
     description: 'A `RegExp` is not data, so the factory throws on first call.',
     validateNotes: [
       'DataOnly strips RegExp: a pattern is code, not data. The Go pipeline renders an alwaysThrow factory (validate-non-data-root / validation-errors-non-data-root). The only regex a validator runs is a `pattern` format.',
@@ -1126,6 +1067,7 @@ export const ATOMIC = {
       valid: [null, undefined, 42, 'hello', true, {}, [], Symbol(), () => null, new Date()],
       invalid: [],
     }),
-    getExpectedErrors: () => [],
+    // Typed: an untyped `[]` is a `never[]`, which a scriptc build lays out as a number list.
+    getExpectedErrors: (): RTValidationError[][] => [],
   },
 } as const satisfies Record<string, ValidationCase>;
