@@ -26,7 +26,7 @@ export const FN_HASH_LEN = 4;
 
 /** Lazy dependency thunk (slot 1): the entry's DIRECT dependency tuples, never itself; lazy so module-level
  *  import cycles never hit TDZ. Dep-less entries carry undefined in the slot instead. **/
-export type EntryDepsThunk = () => readonly EntryTuple[];
+export type EntryDepsThunk = () => readonly InjectedEntry[];
 
 /** Runtype footer initializer (slot 2): patches the entry's ref slots once the whole closure is registered. **/
 export type RunTypeIni = (rtu: RTUtils) => void;
@@ -254,6 +254,65 @@ export type MissingTuple = readonly [...TupleFrom<MissingRecord, typeof MISSING_
 /** One emitted entry-module tuple — the union every consumer handles. **/
 export type EntryTuple = RunTypeTuple | RunTypeBundleTuple | RunTypeFacadeTuple | FnTypeTuple | PureFnTuple | MissingTuple;
 
+// =============================================================================
+// Entry objects — what emitMode 'ts' writes instead of the tuples: the same records with named members, so a
+// TypeScript-to-native compiler gets one layout per kind. An absent slot is an absent member.
+// =============================================================================
+
+/** The object form's deps thunk: its dependencies are objects too. **/
+export type EntryObjectDeps = () => readonly EntryObject[];
+
+/** A runtype bundle row as an object (emitMode 'ts'). **/
+export interface RunTypeRowEntry extends Pick<RunTypeRowRecord, 'id' | 'kind'>, Partial<Omit<RunTypeRowRecord, 'id' | 'kind'>> {}
+
+/** A bundle `rels` row as an object (emitMode 'ts'): the relation slots by name. **/
+export type RunTypeRelEntry = Partial<Record<(typeof RUN_TYPE_REL_KEYS)[number], RunTypeRel | readonly RunTypeRel[]>>;
+
+/** A standalone per-node runtype module as an object (emitMode 'ts', allModules). **/
+export interface RunTypeEntry
+  extends Pick<RunTypeRecord, 'entryKind' | 'id' | 'kind'>, Partial<Omit<RunTypeRowRecord, 'id' | 'kind'>> {
+  deps?: EntryObjectDeps;
+  ini?: RunTypeIni;
+}
+
+/** A runtype data-bundle module as an object (emitMode 'ts'). **/
+export interface RunTypeBundleEntry extends Pick<RunTypeBundleRecord, 'entryKind' | 'key'> {
+  deps?: EntryObjectDeps;
+  ini?: RunTypeIni;
+  rows: readonly RunTypeRowEntry[];
+  rels: readonly (RunTypeRelEntry | undefined)[];
+}
+
+/** A per-root facade module as an object (emitMode 'ts'). **/
+export interface RunTypeFacadeEntry extends Pick<RunTypeFacadeRecord, 'entryKind' | 'key'> {
+  deps?: EntryObjectDeps;
+}
+
+/** A type-fn entry module as an object (emitMode 'ts'). **/
+export interface FnTypeEntry
+  extends
+    Pick<FnTypeRecord, 'familyTag' | 'rtFnHash' | 'typeName'>,
+    Partial<Pick<FnTypeRecord, (typeof FN_TYPE_TRIMMED_KEYS)[number]>> {
+  deps?: EntryObjectDeps;
+}
+
+/** A pure-fn entry module as an object (emitMode 'ts'). **/
+export interface PureFnEntry
+  extends
+    Pick<PureFnRecord, 'entryKind' | 'key' | 'paramNames' | 'pureFnDependencies'>,
+    Partial<Pick<PureFnRecord, 'code' | 'createPureFn'>> {
+  deps?: EntryObjectDeps;
+}
+
+/** A KindMissing stub as an object (emitMode 'ts'). **/
+export type MissingEntry = Pick<MissingRecord, 'entryKind' | 'key'>;
+
+/** One emitted entry as an object — the emitMode 'ts' twin of EntryTuple. **/
+export type EntryObject = RunTypeEntry | RunTypeBundleEntry | RunTypeFacadeEntry | FnTypeEntry | PureFnEntry | MissingEntry;
+
+/** Any emitted entry: a tuple (code / functions / both) or an object (ts). **/
+export type InjectedEntry = EntryTuple | EntryObject;
+
 // Fixed-head slot indexes, pinned at compile time against every keys array so
 // a layout edit that moves a head slot fails the build here, not at runtime.
 const SLOT_KIND = 0;
@@ -300,34 +359,111 @@ void _pinFnTypeHead;
 void _pinPureFnHead;
 void _pinMissingHead;
 
-// tupleToRecord is the runtime counterpart of TupleFrom; trimmed (absent) slots land as explicit undefined.
-function tupleToRecord<R extends object>(keys: readonly (keyof R)[], tuple: readonly unknown[]): R {
-  const record = {} as Record<keyof R, unknown>;
-  for (let index = 0; index < keys.length; index++) {
-    record[keys[index]] = tuple[index];
-  }
+// tupleToRecord is the runtime counterpart of TupleFrom; trimmed (absent) slots land as explicit undefined. The keys
+// are read as plain strings: a native compiler has no lowering for `.length` on a `(keyof R)[]`.
+function tupleToRecord<R extends object>(keys: readonly string[], tuple: readonly unknown[]): R {
+  const record: Record<string, unknown> = {};
+  for (let index = 0; index < keys.length; index++) record[keys[index]] = tuple[index];
   return record as R;
 }
 
-/** Runtime guard for an injected entry tuple (vs a value-first schema, a legacy string id, or undefined). A
- *  dep-less entry carries no thunk, so the key slot's string check is the discriminating signal. **/
-export function isEntryTuple(value: unknown): value is EntryTuple {
-  if (isMissingTuple(value)) return true;
-  if (!Array.isArray(value) || value.length <= SLOT_KEY) return false;
-  const deps = value[SLOT_DEPS];
-  return (typeof deps === 'function' || deps === undefined) && typeof value[SLOT_KEY] === 'string';
+// The members every object entry may carry, read without knowing its kind.
+interface EntryMembers {
+  familyTag?: unknown;
+  entryKind?: unknown;
+  deps?: unknown;
+  ini?: unknown;
+  key?: unknown;
+  rtFnHash?: unknown;
+  id?: unknown;
 }
 
-/** The cache key an entry tuple registers under: `id` for runtype tuples, `rtFnHash` for fn tuples, `key` for
- *  pure-fn / missing tuples. **/
-export function entryTupleKey(tuple: EntryTuple): string {
-  return tuple[SLOT_KEY] as string;
+// Object entries (emitMode 'ts') name what a tuple holds by slot; these read either form.
+const asMembers = (entry: unknown): EntryMembers => entry as EntryMembers;
+const asSlots = (entry: unknown): readonly unknown[] => entry as readonly unknown[];
+
+function entryKindOf(entry: unknown): unknown {
+  if (Array.isArray(entry)) return asSlots(entry)[SLOT_KIND];
+  const members = asMembers(entry);
+  return members.familyTag !== undefined ? members.familyTag : members.entryKind;
+}
+
+function entryDeps(entry: unknown): EntryDepsThunk | undefined {
+  const deps: unknown = Array.isArray(entry) ? asSlots(entry)[SLOT_DEPS] : asMembers(entry).deps;
+  return deps as EntryDepsThunk | undefined;
+}
+
+function entryIni(entry: unknown): RunTypeIni | undefined {
+  const ini: unknown = Array.isArray(entry) ? asSlots(entry)[2] : asMembers(entry).ini;
+  return ini as RunTypeIni | undefined;
+}
+
+function isEntryObject(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const members = asMembers(value);
+  const deps = members.deps;
+  if (deps !== undefined && typeof deps !== 'function') return false;
+  if (typeof members.familyTag === 'string') return typeof members.rtFnHash === 'string';
+  if (typeof members.entryKind !== 'number') return false;
+  return typeof (members.entryKind === KIND_RUN_TYPE ? members.id : members.key) === 'string';
+}
+
+/** Runtime guard for an injected entry, tuple or object (vs a value-first schema, a legacy string id, or
+ *  undefined). A dep-less tuple carries no thunk, so the key slot's string check is the discriminating signal. **/
+export function isEntryTuple(value: unknown): value is InjectedEntry {
+  if (isMissingTuple(value)) return true;
+  if (!Array.isArray(value)) return isEntryObject(value);
+  const slots = asSlots(value);
+  if (slots.length <= SLOT_KEY) return false;
+  const deps = slots[SLOT_DEPS];
+  return (typeof deps === 'function' || deps === undefined) && typeof slots[SLOT_KEY] === 'string';
+}
+
+/** The cache key an entry registers under: `id` for runtype entries, `rtFnHash` for fn entries, `key` for the
+ *  others. **/
+export function entryTupleKey(entry: unknown): string {
+  if (Array.isArray(entry)) return asSlots(entry)[SLOT_KEY] as string;
+  const members = asMembers(entry);
+  const key: unknown =
+    members.familyTag !== undefined ? members.rtFnHash : members.entryKind === KIND_RUN_TYPE ? members.id : members.key;
+  return key as string;
 }
 
 /** True for the KindMissing stub the Go side emits for dropped entries; stubs register nothing and consumers
  *  degrade to their family identity fallback. **/
 export function isMissingTuple(value: unknown): boolean {
-  return Array.isArray(value) && value[SLOT_KIND] === KIND_MISSING;
+  if (Array.isArray(value)) return asSlots(value)[SLOT_KIND] === KIND_MISSING;
+  return typeof value === 'object' && value !== null && asMembers(value).entryKind === KIND_MISSING;
+}
+
+// The rows and rels of a data bundle, rows as records whichever form they were written in.
+function bundleRows(entry: unknown): readonly unknown[] {
+  const rows: unknown = Array.isArray(entry) ? asSlots(entry)[SLOT_ROWS] : (entry as RunTypeBundleEntry).rows;
+  return (rows ?? []) as readonly unknown[];
+}
+
+function bundleRels(entry: unknown): readonly unknown[] {
+  const rels: unknown = Array.isArray(entry) ? asSlots(entry)[SLOT_RELS] : (entry as RunTypeBundleEntry).rels;
+  return (rels ?? []) as readonly unknown[];
+}
+
+function rowRecord(row: unknown): RunTypeRowRecord {
+  return Array.isArray(row) ? tupleToRecord<RunTypeRowRecord>(RUN_TYPE_FIELD_KEYS, asSlots(row)) : (row as RunTypeRowRecord);
+}
+
+function rowId(row: unknown): string {
+  const id: unknown = Array.isArray(row) ? asSlots(row)[0] : (row as RunTypeRowEntry).id;
+  return id as string;
+}
+
+function relAt(relRow: unknown, slot: number): unknown {
+  if (Array.isArray(relRow)) return asSlots(relRow)[slot];
+  return (relRow as Record<string, unknown>)[RUN_TYPE_REL_KEYS[slot]];
+}
+
+// A tuple becomes its record; an object entry already is one.
+function recordOf<R extends object>(keys: readonly string[], entry: unknown): R {
+  return Array.isArray(entry) ? tupleToRecord<R>(keys, asSlots(entry)) : (entry as R);
 }
 
 // =============================================================================
@@ -408,17 +544,17 @@ export const familyMeta: Record<string, FamilyMeta> = {
 const processedKeys = new Set<string>();
 
 /** Registers `root`'s full dependency closure into rtUtils, children first, then runs each newly-registered
- *  runtype tuple's footer initializer. Idempotent per key; processed subtrees are skipped without re-walking. **/
-export function initFromTuple(root: EntryTuple): void {
+ *  runtype entry's footer initializer. Idempotent per key; processed subtrees are skipped without re-walking. **/
+export function initFromTuple(root: unknown): void {
   if (isMissingTuple(root)) return;
   if (!isEntryTuple(root)) return;
   const utils = getRTUtils();
-  const fresh: EntryTuple[] = [];
+  const fresh: unknown[] = [];
   collectClosure(root, utils, fresh, new Set<string>());
   // Phase 2: every referenced entry now exists, so a ref lookup always resolves, cycles included.
-  for (const tuple of fresh) {
-    if (tuple[SLOT_KIND] === KIND_RUN_TYPE_BUNDLE) wireBundleRelations(utils, tuple as RunTypeBundleTuple);
-    const ini = tuple[2] as RunTypeIni | undefined;
+  for (const entry of fresh) {
+    if (entryKindOf(entry) === KIND_RUN_TYPE_BUNDLE) wireBundleRelations(utils, entry);
+    const ini = entryIni(entry);
     if (typeof ini === 'function') ini(utils);
   }
 }
@@ -427,12 +563,12 @@ export function initFromTuple(root: EntryTuple): void {
 // phase 2, after registerRunTypeBundle added every row, so a relation target always resolves against a
 // registered entry — cycles included, since index refs have no TDZ unlike direct const refs. `rels` shorter than
 // `rows` means the tail rows are leaves with no relations.
-function wireBundleRelations(utils: RTUtils, tuple: RunTypeBundleTuple): void {
-  const rows = (tuple[SLOT_ROWS] ?? []) as readonly RunTypeRow[];
-  const rels = (tuple[SLOT_RELS] ?? []) as readonly (RunTypeRelRow | undefined)[];
-  const added = addedRows.get(tuple);
+function wireBundleRelations(utils: RTUtils, bundle: unknown): void {
+  const rows = bundleRows(bundle);
+  const rels = bundleRels(bundle);
+  const added = addedRows.get(bundle as object);
   if (rels.length === 0 || !added) return;
-  const byIndex = rows.map((row) => utils.getRunType(row[0] as string));
+  const byIndex = rows.map((row) => utils.getRunType(rowId(row)));
   const resolve = (rel: unknown): unknown =>
     typeof rel === 'number' ? byIndex[rel] : typeof rel === 'string' ? utils.getRunType(rel) : rel;
   // Only the rows this module registered: a row another module already wired may be in use.
@@ -443,87 +579,86 @@ function wireBundleRelations(utils: RTUtils, tuple: RunTypeBundleTuple): void {
     if (!runType) continue;
     const target = runType as unknown as Record<string, unknown>;
     for (let slot = 0; slot < RUN_TYPE_REL_KEYS.length; slot++) {
-      const value = relRow[slot];
+      const value = relAt(relRow, slot);
       if (value === undefined) continue;
       target[RUN_TYPE_REL_KEYS[slot]] = RUN_TYPE_REL_IS_ARRAY[slot] ? (value as readonly unknown[]).map(resolve) : resolve(value);
     }
   }
 }
 
-// collectClosure walks a tuple's deps() thunks post-order, so deps register before their dependents: `visiting`
+// collectClosure walks an entry's deps() thunks post-order, so deps register before their dependents: `visiting`
 // terminates cycles, the processed-keys guard skips subtrees an earlier root registered (while the registry
-// still holds them), and every newly registered tuple lands in `fresh` for the caller's phase-2 ini pass.
-function collectClosure(tuple: unknown, utils: RTUtils, fresh: EntryTuple[], visiting: Set<string>): void {
-  if (!isEntryTuple(tuple) || isMissingTuple(tuple)) return;
-  const key = entryTupleKey(tuple);
+// still holds them), and every newly registered entry lands in `fresh` for the caller's phase-2 ini pass.
+function collectClosure(entry: unknown, utils: RTUtils, fresh: unknown[], visiting: Set<string>): void {
+  if (!isEntryTuple(entry) || isMissingTuple(entry)) return;
+  const key = entryTupleKey(entry);
   if (visiting.has(key)) return;
   visiting.add(key);
-  const deps = tuple[SLOT_DEPS] as EntryDepsThunk | undefined;
-  if (processedKeys.has(key) && isStillRegistered(utils, tuple)) {
+  const deps = entryDeps(entry);
+  if (processedKeys.has(key) && isStillRegistered(utils, entry)) {
     // a filled entry's deps may be code-only copies too, so walk them only then: the prune stays for everything else
-    if (fillLiveFactory(utils, tuple, key) && deps) for (const dep of deps()) collectClosure(dep, utils, fresh, visiting);
+    if (fillLiveFactory(utils, entry, key) && deps) for (const dep of deps()) collectClosure(dep, utils, fresh, visiting);
     return;
   }
   processedKeys.add(key);
   if (deps) for (const dep of deps()) collectClosure(dep, utils, fresh, visiting);
-  if (registerTuple(utils, tuple)) fresh.push(tuple);
-  else fillLiveFactory(utils, tuple, key);
+  if (registerTuple(utils, entry)) fresh.push(entry);
+  else fillLiveFactory(utils, entry, key);
 }
 
 const CREATE_RT_FN_SLOT = FN_TYPE_TUPLE_KEYS.indexOf('createRTFn');
 const CREATE_PURE_FN_SLOT = PURE_FN_TUPLE_KEYS.indexOf('createPureFn');
 
 // First registration wins: a later live factory fills a code-only copy, for hosts without `new Function`.
-function fillLiveFactory(utils: RTUtils, tuple: EntryTuple, key: string): boolean {
-  const slot0 = tuple[SLOT_KIND];
-  if (typeof slot0 === 'string') {
-    const createRTFn = tuple[CREATE_RT_FN_SLOT] as CompiledTypeFn['createRTFn'];
+function fillLiveFactory(utils: RTUtils, entry: unknown, key: string): boolean {
+  const kind = entryKindOf(entry);
+  if (typeof kind === 'string') {
+    const createRTFn: unknown = Array.isArray(entry) ? asSlots(entry)[CREATE_RT_FN_SLOT] : (entry as FnTypeEntry).createRTFn;
     const existing = getRTFnCaches().rtFnsCache[key] as Mutable<CompiledTypeFn> | undefined;
     if (!createRTFn || !existing || existing.fn || existing.createRTFn) return false;
-    existing.createRTFn = createRTFn;
+    existing.createRTFn = createRTFn as CompiledTypeFn['createRTFn'];
     return true;
   }
-  if (slot0 !== KIND_PURE_FN) return false;
-  const createPureFn = tuple[CREATE_PURE_FN_SLOT] as CompiledPureFunction['createPureFn'];
+  if (kind !== KIND_PURE_FN) return false;
+  const createPureFn: unknown = Array.isArray(entry) ? asSlots(entry)[CREATE_PURE_FN_SLOT] : (entry as PureFnEntry).createPureFn;
   const existing = utils.getCompiledPureFnByKey(key);
   if (!createPureFn || !existing || existing.fn || existing.createPureFn) return false;
-  existing.createPureFn = createPureFn;
+  existing.createPureFn = createPureFn as CompiledPureFunction['createPureFn'];
   return true;
 }
 
 // isStillRegistered keeps the cross-call prune from hiding an entry a removal dropped. A facade and a missing
 // stub register nothing, so they always count; a data bundle counts by its FIRST row, since a removal drops rows
 // wholesale and checking them all would cost O(rows) per call.
-function isStillRegistered(utils: RTUtils, tuple: EntryTuple): boolean {
-  const slot0 = tuple[SLOT_KIND];
-  const key = entryTupleKey(tuple);
-  if (typeof slot0 === 'string') return utils.hasRTFn(key);
-  if (slot0 === KIND_RUN_TYPE) return utils.hasRunType(key);
-  if (slot0 === KIND_PURE_FN) return utils.hasPureFnByKey(key);
-  if (slot0 === KIND_RUN_TYPE_BUNDLE) {
-    const rows = (tuple[SLOT_ROWS] ?? []) as readonly RunTypeRow[];
-    return rows.length === 0 || utils.hasRunType(rows[0][0] as string);
+function isStillRegistered(utils: RTUtils, entry: unknown): boolean {
+  const kind = entryKindOf(entry);
+  const key = entryTupleKey(entry);
+  if (typeof kind === 'string') return utils.hasRTFn(key);
+  if (kind === KIND_RUN_TYPE) return utils.hasRunType(key);
+  if (kind === KIND_PURE_FN) return utils.hasPureFnByKey(key);
+  if (kind === KIND_RUN_TYPE_BUNDLE) {
+    const rows = bundleRows(entry);
+    return rows.length === 0 || utils.hasRunType(rowId(rows[0]));
   }
   return true;
 }
 
-/** Registers a tuple in the cache matching its kind; true when an entry was newly added (drives phase 2). **/
-function registerTuple(utils: RTUtils, tuple: EntryTuple): boolean {
-  const slot0 = tuple[SLOT_KIND];
-  if (typeof slot0 === 'string') return registerTypeFnTuple(utils, tuple as FnTypeTuple);
-  if (slot0 === KIND_RUN_TYPE_BUNDLE) return registerRunTypeBundle(utils, tuple as RunTypeBundleTuple);
-  if (slot0 === KIND_RUN_TYPE) return registerRunTypeTuple(utils, tuple as RunTypeTuple);
-  if (slot0 === KIND_PURE_FN) return registerPureFnTuple(utils, tuple as PureFnTuple);
+/** Registers an entry in the cache matching its kind; true when an entry was newly added (drives phase 2). **/
+function registerTuple(utils: RTUtils, entry: unknown): boolean {
+  const kind = entryKindOf(entry);
+  if (typeof kind === 'string') return registerTypeFnTuple(utils, recordOf<FnTypeRecord>(FN_TYPE_TUPLE_KEYS, entry));
+  if (kind === KIND_RUN_TYPE_BUNDLE) return registerRunTypeBundle(utils, entry);
+  if (kind === KIND_RUN_TYPE) return registerRunTypeTuple(utils, recordOf<RunTypeRecord>(RUN_TYPE_TUPLE_KEYS, entry));
+  if (kind === KIND_PURE_FN) return registerPureFnTuple(utils, recordOf<PureFnRecord>(PURE_FN_TUPLE_KEYS, entry));
   // A facade only carries its root id — the data arrived through its bundle dep.
-  if (slot0 === KIND_RUN_TYPE_FACADE) return false;
   return false;
 }
 
 // Every ref-bearing slot starts undefined and is patched by the matching ini (the bundle's combined footer, or
-// the per-node module's own ini in allModules mode).
+// the per-node module's own ini in allModules mode). Fields copied by name: a native compiler cannot spread a record
+// read through an index signature.
 function runTypeEntryFromRecord(record: RunTypeRowRecord): RunType {
-  return {
-    ...record,
+  const runType = {
     child: undefined,
     index: undefined,
     return: undefined,
@@ -539,29 +674,31 @@ function runTypeEntryFromRecord(record: RunTypeRowRecord): RunType {
     implements: undefined,
     extends: undefined,
     classType: undefined,
-  };
+  } as unknown as Record<string, unknown>;
+  const fields = record as unknown as Record<string, unknown>;
+  for (const field of RUN_TYPE_FIELD_KEYS) runType[field] = fields[field];
+  return runType as unknown as RunType;
 }
 
 // registerRunTypeTuple registers one standalone per-node runtype module (kind 0, allModules mode); the node's
 // ini patches its ref slots in phase 2. Re-registration is skipped so footer-patched entries are never reset.
-function registerRunTypeTuple(utils: RTUtils, tuple: RunTypeTuple): boolean {
-  const record = tupleToRecord<RunTypeRecord>(RUN_TYPE_TUPLE_KEYS, tuple);
+function registerRunTypeTuple(utils: RTUtils, record: RunTypeRecord): boolean {
   if (utils.hasRunType(record.id)) return false;
   utils.addRunType(record.id, runTypeEntryFromRecord(record));
   return true;
 }
 
 // The rows each data module registered itself, so its relations wire only those.
-const addedRows = new WeakMap<RunTypeBundleTuple, number[]>();
+const addedRows = new WeakMap<object, number[]>();
 
 // registerRunTypeBundle skips a row already registered, so a footer-patched entry in use is never reset.
 // The combined ini re-running over it is safe: footer assignments are deterministic constants.
 // A root's size limit rides only the module reflecting it as a root, so it is copied onto a row registered without one.
-function registerRunTypeBundle(utils: RTUtils, tuple: RunTypeBundleTuple): boolean {
-  const rows = (tuple[SLOT_ROWS] ?? []) as readonly RunTypeRow[];
+function registerRunTypeBundle(utils: RTUtils, bundle: unknown): boolean {
+  const rows = bundleRows(bundle);
   const added: number[] = [];
   rows.forEach((row, index) => {
-    const record = tupleToRecord<RunTypeRowRecord>(RUN_TYPE_FIELD_KEYS, row);
+    const record = rowRecord(row);
     const existing = utils.getRunType(record.id);
     if (!existing) {
       utils.addRunType(record.id, runTypeEntryFromRecord(record));
@@ -570,13 +707,12 @@ function registerRunTypeBundle(utils: RTUtils, tuple: RunTypeBundleTuple): boole
       existing.jsonMaxBytes = record.jsonMaxBytes;
     }
   });
-  if (added.length) addedRows.set(tuple, added);
+  if (added.length) addedRows.set(bundle as object, added);
   return added.length > 0;
 }
 
-// registerTypeFnTuple joins the tuple's wire fields with the family metadata keyed by its family tag.
-function registerTypeFnTuple(utils: RTUtils, tuple: FnTypeTuple): boolean {
-  const record = tupleToRecord<FnTypeRecord>(FN_TYPE_TUPLE_KEYS, tuple);
+// registerTypeFnTuple joins the entry's wire fields with the family metadata keyed by its family tag.
+function registerTypeFnTuple(utils: RTUtils, record: FnTypeRecord): boolean {
   if (utils.hasRTFn(record.rtFnHash)) return false;
   const meta = familyMeta[record.familyTag];
   if (!meta) return false; // unknown future family — leave to the identity fallback
@@ -604,9 +740,8 @@ function registerTypeFnTuple(utils: RTUtils, tuple: FnTypeTuple): boolean {
   return true;
 }
 
-function registerPureFnTuple(utils: RTUtils, tuple: PureFnTuple): boolean {
-  const record = tupleToRecord<PureFnRecord>(PURE_FN_TUPLE_KEYS, tuple);
-  // The UNTRACKED lookup: the id comes off an emitted tuple, so there is no reference for the build to track.
+function registerPureFnTuple(utils: RTUtils, record: PureFnRecord): boolean {
+  // The UNTRACKED lookup: the id comes off an emitted entry, so there is no reference for the build to track.
   if (utils.hasPureFnByKey(record.key)) return false;
   const entry: CompiledPureFunction = {
     id: record.key,
@@ -626,13 +761,11 @@ function registerPureFnTuple(utils: RTUtils, tuple: PureFnTuple): boolean {
 // createX-side resolution
 // =============================================================================
 
-/** Reads the nth entry tuple out of a multi-family `InjectTypeFnArgs<T, F1, F2, …>` slot: one tuple per name, in
- *  the order the names are written. The marker's DECLARED type is `string & {brand}`, not the tuple array it
- *  carries (the Go scanner only resolves `T` and the `Fn` keys reliably through that string-intersection alias),
- *  so unwrapping it HERE keeps that unavoidable cast out of every calling factory. **/
-export function entryTupleAt(injected: unknown, index: number): EntryTuple | undefined {
-  const tuples = injected as readonly EntryTuple[] | undefined;
-  return tuples ? tuples[index] : undefined;
+/** Reads the nth entry out of a multi-family `InjectTypeFnArgs<T, F1, F2, …>` slot: one entry per name, in the
+ *  order the names are written. **/
+export function entryTupleAt(injected: unknown, index: number): unknown {
+  const entries = injected as readonly unknown[] | undefined;
+  return entries ? entries[index] : undefined;
 }
 
 /** Resolves the compiled fn a createX factory dispatches to, registering the tuple's closure first. In the
@@ -665,7 +798,9 @@ export function resolveEntryTupleFn<F extends AnyFn>(
   const entry = utils.getRT(key);
   // `{rejectCircularRefs: true}` forks the injected fnHash at build time, so an armed call resolves a DIFFERENT
   // entry whose body self-guards (via findCycle); nothing to read here, the option is already baked into `key`.
-  if (entry) return entry.fn as F;
+  // Held as unknown first: a native compiler refuses casting a variadic fn type to a narrower signature.
+  const fn: unknown = entry?.fn;
+  if (entry) return fn as F;
   // A key miss is only reachable through the schema form's runtime id substitution, since the build always
   // renders the tuple's own key: degrade to the family identity. knowsType counts fn entries as well as the
   // reflection graph, so the decision does not depend on whether anything happened to reflect the type.

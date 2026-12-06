@@ -17,7 +17,7 @@ export {
 } from '../runtypes/classSerializerRegistry.ts';
 export {typeFormats, type FormatName, type TypeFormatMeta} from '../go-generated/typeFormats.generated.ts';
 export {getRTFunction, type RTFunctionByKey, type RTFunctionKey} from '../createRTFunctions.ts';
-// The tuple types emitMode ts annotates each generated module's export with.
+// The entry shapes: tuples in the JS emit modes, objects in emitMode ts (each generated module's export type).
 export type {
   FnTypeTuple,
   PureFnTuple,
@@ -25,4 +25,13 @@ export type {
   RunTypeTuple,
   RunTypeBundleTuple,
   RunTypeFacadeTuple,
+  FnTypeEntry,
+  PureFnEntry,
+  MissingEntry,
+  RunTypeEntry,
+  RunTypeBundleEntry,
+  RunTypeFacadeEntry,
+  RunTypeRowEntry,
+  RunTypeRelEntry,
+  EntryObject,
 } from '../runtypes/entryTuple.ts';

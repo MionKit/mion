@@ -179,7 +179,7 @@ func isFooterLiteral(runType *reflection.RunType) bool {
 
 // writeFooter fills runType's reference-bearing fields and runtime-special values into the module-local `cache`
 // table via `c('<id>')` registry lookups. Used ONLY by the allModules per-node layout (CollectEntriesPerNode):
-// the default data bundle carries ref relations as row INDICES in its parallel `rels` array (renderRelations)
+// the default data bundle carries ref relations as row INDICES in its parallel `rels` array (relationSlots)
 // and keeps just the expression-specials in a residual footer (writeBundleSpecials).
 func writeFooter(buffer *strings.Builder, runType *reflection.RunType) {
 	name := cacheRef(runType.ID)
@@ -244,15 +244,15 @@ func writeFooter(buffer *strings.Builder, runType *reflection.RunType) {
 	writeExpressionSpecials(buffer, name, runType)
 }
 
-// renderRelations builds the index-based relation row for one bundle node: every ref target renders as its ROW
+// relationSlots builds the index-based relation row for one bundle node: every ref target renders as its ROW
 // INDEX (a bare integer), an inline JS literal for a non-ref child, or the quoted id for a ref absent from the
-// bundle (the runtime falls back to a registry lookup). Trailing holes are trimmed; "" means a leaf with no
+// bundle (the runtime falls back to a registry lookup). Trailing holes are trimmed; none left means a leaf with no
 // relations, so the caller emits a bundle-level hole. The slot order below MUST stay in lockstep with
 // RUN_TYPE_REL_KEYS / RUN_TYPE_REL_IS_ARRAY in packages/run-types/src/runtypes/entryTuple.ts; child/children
 // lead because they are by far the most common, keeping the usual row one or two slots long.
 // classType / formatAnnotation / footer literals are NOT here: they are JS expressions the residual footer
 // writes (writeBundleSpecials).
-func renderRelations(runType *reflection.RunType, indexOf map[string]int) string {
+func relationSlots(runType *reflection.RunType, indexOf map[string]int) []string {
 	slots := []string{
 		relRef(runType.Child, indexOf),                // 0 child
 		relRefs(runType.Children, indexOf),            // 1 children
@@ -269,11 +269,7 @@ func renderRelations(runType *reflection.RunType, indexOf map[string]int) string
 		relRefs(runType.Implements, indexOf),          // 12 implements
 		relRefs(runType.Extends, indexOf),             // 13 extends
 	}
-	slots = trimTrailingHoles(slots)
-	if len(slots) == 0 {
-		return ""
-	}
-	return "[" + strings.Join(slots, ",") + "]"
+	return trimTrailingHoles(slots)
 }
 
 // relRef renders one relation target: the row index of a bundle ref (a bare integer), the quoted id for a ref
@@ -430,7 +426,7 @@ func footerLiteralExpr(runType *reflection.RunType) string {
 
 // derefExpr renders a single child slot for the per-node footer: refs become `c('<id>')` lookups, inline
 // (non-ref) Types round-trip through JSON into the any-tree shape mustJSLiteral understands.
-// The data bundle uses renderRelations / relRef instead.
+// The data bundle uses relationSlots / relRef instead.
 func derefExpr(runType *reflection.RunType) string {
 	if runType == nil {
 		return "undefined"

@@ -64,6 +64,12 @@ type Entry struct {
 	// ArgsText is the pre-joined positional argument text from slot 3 on, always starting with the quoted
 	// Key. Empty for KindMissing, whose stub renders just that key.
 	ArgsText string
+	// Args is ArgsText's slots, "" for a hole, which emitMode ts writes as named members. A data bundle's rows and
+	// rels slots stay empty here: Rows and Rels carry them.
+	Args []string
+	// Rows and Rels are a KindRunTypeBundle's rows and rels rows as slots, nil for a leaf's rels row.
+	Rows [][]string
+	Rels [][]string
 	// InitBody carries the runtype footer statements, newline-terminated lines referencing `c(id)`; empty
 	// for a non-runtype entry, and an empty InitBody renders a hole in the ini slot.
 	InitBody string
@@ -502,8 +508,7 @@ func renderModule(graph Graph, entry *Entry, order levels, groupOf map[string]st
 
 	// A missing stub carries just the key; its deps / ini head slots are JS array holes.
 	if entry.Kind == KindMissing {
-		body.WriteString("export const " + ExportName(entry) + tupleAnnotation(typed) + "=[" +
-			strconv.Itoa(int(KindMissing)) + "," + headHole(typed) + "," + headHole(typed) + "," + jsquote.Single(entry.Key) + "]" + tupleCheck(entry, typed) + ";\n")
+		body.WriteString(missingExport(entry, typed))
 		return withTypedHeader(body.String(), nil, typed), nil
 	}
 	ambient := ambientLines(entry.Ambient)
@@ -543,16 +548,11 @@ func renderModule(graph Graph, entry *Entry, order levels, groupOf map[string]st
 		iniSlot = "ini"
 	}
 
-	slot0, err := kindSlot(entry)
+	export, err := entryExport(entry, ExportName(entry), depsSlot, iniSlot, typed)
 	if err != nil {
 		return "", err
 	}
-	body.WriteString("export const " + ExportName(entry) + tupleAnnotation(typed) + "=[" + slot0 + "," + headSlot(depsSlot, typed) + "," + headSlot(iniSlot, typed))
-	if entry.ArgsText != "" {
-		body.WriteByte(',')
-		body.WriteString(entry.ArgsText)
-	}
-	body.WriteString("]" + tupleCheck(entry, typed) + ";\n")
+	body.WriteString(export)
 	return withTypedHeader(body.String(), ambient, typed), nil
 }
 
@@ -597,8 +597,7 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 		typeImports = append(typeImports, entry.TypeImports...)
 		ambient = append(ambient, entry.Ambient...)
 		if entry.Kind == KindMissing {
-			body.WriteString("export const " + exportName + tupleAnnotation(typed) + "=[" +
-				strconv.Itoa(int(KindMissing)) + "," + headHole(typed) + "," + headHole(typed) + "," + jsquote.Single(entry.Key) + "]" + tupleCheck(entry, typed) + ";\n")
+			body.WriteString(missingExport(entry, typed))
 			continue
 		}
 		deps, err := directDeps(graph, entry, order)
@@ -620,10 +619,6 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 			body.WriteString("}\n")
 			iniSlot = iniName
 		}
-		slot0, err := kindSlot(entry)
-		if err != nil {
-			return "", err
-		}
 		depsSlot := ""
 		if len(bindings) > 0 {
 			depsSlot = "()=>[" + strings.Join(bindings, ",") + "]"
@@ -637,12 +632,11 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 			}
 			depsSlot = facadeThunkLocal
 		}
-		body.WriteString("export const " + exportName + tupleAnnotation(typed) + "=[" + slot0 + "," + headSlot(depsSlot, typed) + "," + headSlot(iniSlot, typed))
-		if entry.ArgsText != "" {
-			body.WriteByte(',')
-			body.WriteString(entry.ArgsText)
+		export, err := entryExport(entry, exportName, depsSlot, iniSlot, typed)
+		if err != nil {
+			return "", err
 		}
-		body.WriteString("]" + tupleCheck(entry, typed) + ";\n")
+		body.WriteString(export)
 	}
 	return withTypedHeader(imports.String()+typeImportLines(graph, typeImports, typed)+body.String(), ambientLines(ambient), typed), nil
 }
@@ -675,31 +669,132 @@ func iniParams(typed bool) string {
 	return "(rtu){const c=(id)=>rtu.useRunType(id);"
 }
 
-// tupleTypes names the runtime tuple type each kind's export satisfies.
-var tupleTypes = map[Kind]string{
-	KindRunType:       "RunTypeTuple",
-	KindTypeFn:        "FnTypeTuple",
-	KindPureFn:        "PureFnTuple",
-	KindMissing:       "MissingTuple",
-	KindRunTypeBundle: "RunTypeBundleTuple",
-	KindRunTypeFacade: "RunTypeFacadeTuple",
+// entryExport writes one entry's export: a positional tuple, or in emitMode ts an object naming each slot.
+func entryExport(entry *Entry, exportName, depsSlot, iniSlot string, typed bool) (string, error) {
+	slot0, err := kindSlot(entry)
+	if err != nil {
+		return "", err
+	}
+	if typed {
+		object, err := entryObject(entry, slot0, depsSlot, iniSlot)
+		if err != nil {
+			return "", err
+		}
+		return "export const " + exportName + ": " + entryTypes[entry.Kind] + "=" + object + ";\n", nil
+	}
+	var out strings.Builder
+	out.WriteString("export const " + exportName + "=[" + slot0 + "," + depsSlot + "," + iniSlot)
+	if entry.ArgsText != "" {
+		out.WriteByte(',')
+		out.WriteString(entry.ArgsText)
+	}
+	out.WriteString("];\n")
+	return out.String(), nil
 }
 
-// tupleAnnotation types an exported tuple `any` in emitMode ts, which isolatedDeclarations requires: a rewritten call
-// site passes it where the factory declares the compile-time marker type, which no tuple type is assignable to.
-func tupleAnnotation(typed bool) string {
-	if !typed {
-		return ""
+// missingExport writes a KindMissing stub: just its kind and key.
+func missingExport(entry *Entry, typed bool) string {
+	kind := strconv.Itoa(int(KindMissing))
+	if typed {
+		return "export const " + ExportName(entry) + ": " + entryTypes[KindMissing] + "={entryKind:" + kind + ",key:" + jsquote.Single(entry.Key) + "};\n"
 	}
-	return ": any"
+	return "export const " + ExportName(entry) + "=[" + kind + ",,," + jsquote.Single(entry.Key) + "];\n"
 }
 
-// tupleCheck checks the tuple literal against its runtime tuple type all the same, erased like the annotation.
-func tupleCheck(entry *Entry, typed bool) string {
-	if !typed {
-		return ""
+// entryTypes names the object type each kind's export has in emitMode ts.
+var entryTypes = map[Kind]string{
+	KindRunType:       "RunTypeEntry",
+	KindTypeFn:        "FnTypeEntry",
+	KindPureFn:        "PureFnEntry",
+	KindMissing:       "MissingEntry",
+	KindRunTypeBundle: "RunTypeBundleEntry",
+	KindRunTypeFacade: "RunTypeFacadeEntry",
+}
+
+// The member names of each kind's slots from slot 3 on, in slot order. ⚠️ Mirrors the key arrays in
+// packages/run-types/src/runtypes/entryTuple.ts (TestObjectKeys_MatchEntryTuple pins them).
+var (
+	RunTypeFieldKeys = []string{"id", "kind", "subKind", "typeName", "name", "literal", "optional", "readonly", "isAbstract",
+		"isStatic", "visibility", "isSafeName", "position", "isCircular", "flags", "description", "defaultVal", "enumVal", "values",
+		"notSupported", "nonEnumerable", "jsonMaxBytes", "absent", "fixedWire"}
+	RunTypeRelKeys = []string{"child", "children", "index", "return", "indexType", "parameters", "safeUnionChildren",
+		"unionDiscriminators", "typeMeta", "typeArguments", "arguments", "extendsArguments", "implements", "extends"}
+	FnTypeKeys = []string{"rtFnHash", "typeName", "code", "isNoop", "rtDependencies", "pureFnDependencies", "createRTFn", "alwaysThrowMessage"}
+	PureFnKeys = []string{"key", "paramNames", "code", "pureFnDependencies", "createPureFn"}
+	objectKeys = map[Kind][]string{
+		KindRunType:       RunTypeFieldKeys,
+		KindTypeFn:        FnTypeKeys,
+		KindPureFn:        PureFnKeys,
+		KindRunTypeBundle: {"key"},
+		KindRunTypeFacade: {"key"},
 	}
-	return " satisfies " + tupleTypes[entry.Kind]
+)
+
+// entryObject renders an entry as an object literal: the kind head, then a member per present slot. A hole is an
+// absent member, which reads back undefined exactly like the tuple's hole.
+func entryObject(entry *Entry, slot0, depsSlot, iniSlot string) (string, error) {
+	var members []string
+	if entry.Kind == KindTypeFn {
+		members = append(members, "familyTag:"+slot0)
+	} else {
+		members = append(members, "entryKind:"+slot0)
+	}
+	if depsSlot != "" {
+		members = append(members, "deps:"+depsSlot)
+	}
+	if iniSlot != "" {
+		members = append(members, "ini:"+iniSlot)
+	}
+	named, err := namedSlots(objectKeys[entry.Kind], entry.Args)
+	if err != nil {
+		return "", fmt.Errorf("entrymod: entry %q: %w", entry.Key, err)
+	}
+	members = append(members, named...)
+	if entry.Kind == KindRunTypeBundle {
+		rows, err := slotObjects(RunTypeFieldKeys, entry.Rows, "{}")
+		if err != nil {
+			return "", fmt.Errorf("entrymod: entry %q rows: %w", entry.Key, err)
+		}
+		rels, err := slotObjects(RunTypeRelKeys, entry.Rels, "undefined")
+		if err != nil {
+			return "", fmt.Errorf("entrymod: entry %q rels: %w", entry.Key, err)
+		}
+		members = append(members, "rows:["+rows+"]", "rels:["+rels+"]")
+	}
+	return "{" + strings.Join(members, ",") + "}", nil
+}
+
+// namedSlots pairs each present slot with its member name.
+func namedSlots(keys, slots []string) ([]string, error) {
+	if len(slots) > len(keys) {
+		return nil, fmt.Errorf("%d slots, only %d member names", len(slots), len(keys))
+	}
+	var members []string
+	for i, slot := range slots {
+		if slot == "" || slot == "undefined" {
+			continue
+		}
+		members = append(members, keys[i]+":"+slot)
+	}
+	return members, nil
+}
+
+// slotObjects renders rows of slots as objects, one per line like the tuple rows; a row with no slots renders as empty,
+// the value the tuple's hole reads back as.
+func slotObjects(keys []string, rows [][]string, empty string) (string, error) {
+	out := make([]string, len(rows))
+	for i, row := range rows {
+		if len(row) == 0 {
+			out[i] = empty
+			continue
+		}
+		named, err := namedSlots(keys, row)
+		if err != nil {
+			return "", err
+		}
+		out[i] = "{" + strings.Join(named, ",") + "}"
+	}
+	return strings.Join(out, ",\n"), nil
 }
 
 // typeImportLines imports each named type id's module type-only, deduped and sorted.
@@ -726,8 +821,8 @@ var runtimeTypeModules = []struct {
 	names  []string
 }{
 	{marker.DefaultModule, []string{"RTValidationError", "RTValidationErrorPathSegment"}},
-	{marker.DefaultModule + "/runtime", []string{"FnTypeTuple", "MissingTuple", "PureFnId", "PureFnTuple", "RTUtils", "RunTypeBundleTuple",
-		"RunTypeFacadeTuple", "RunTypeTuple"}},
+	{marker.DefaultModule + "/runtime", []string{"FnTypeEntry", "MissingEntry", "PureFnEntry", "PureFnId", "RTUtils", "RunTypeBundleEntry",
+		"RunTypeEntry", "RunTypeFacadeEntry"}},
 }
 
 var identifierRE = regexp.MustCompile(`[A-Za-z_$][A-Za-z0-9_$]*`)
@@ -778,22 +873,6 @@ func renderTypeDecl(entry *Entry) string {
 	}
 	body.WriteString("export type " + selfName + " = " + entry.TypeText + ";\n")
 	return body.String()
-}
-
-// headHole: a hole before a required element widens later ones by `| undefined` under exactOptionalPropertyTypes.
-func headHole(typed bool) string {
-	if typed {
-		return "undefined"
-	}
-	return ""
-}
-
-// headSlot is a tuple-head slot's text, headHole when empty.
-func headSlot(text string, typed bool) string {
-	if text == "" {
-		return headHole(typed)
-	}
-	return text
 }
 
 func ambientLines(names []string) []string {
