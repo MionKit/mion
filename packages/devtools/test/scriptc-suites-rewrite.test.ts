@@ -40,6 +40,13 @@ export const cases = {
     expect(noCompile).toEqual(['Gone — ', 'Last — ']);
   });
 
+  it('keeps the no-compile case it is told to keep, for --recheck-flags', () => {
+    const {output, noCompile} = rewriteSuiteSource('suite.ts', SUITE, specifierFor, 'Gone');
+    expect(output).toContain("title: 'Gone'");
+    expect(output).not.toContain("title: 'Last'");
+    expect(noCompile).toEqual(['Last — ']);
+  });
+
   it('rejects a no-compile flag with forms and an unknown skip', () => {
     const withForms = `const c = {a: {title: 'A', scriptc: {skip: 'no-compile', forms: ['validate/static']}}};`;
     expect(() => rewriteSuiteSource('s.ts', withForms, specifierFor)).toThrow('no-compile removes the whole case');

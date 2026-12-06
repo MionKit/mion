@@ -100,24 +100,24 @@ function caseFlag(objectLiteral) {
   return {title: title.text, skip: skip.text, prefixes, hasForms: formNames.length > 0};
 }
 
-/** Copies `entry` and every test file it reaches, rewritten for the native build. */
-function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = new Set()) {
+/** Copies `entry` and every test file it reaches, rewritten for the native build; the `keepTitle` case stays in. */
+function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = new Set(), keepTitle = undefined) {
   if (copied.has(entry)) return flags;
   copied.add(entry);
   const target = copyPathOf(entry);
   const specifierFor = (specifier) => {
     if (specifier === 'vitest') {
-      copySuite(RUNNER, flags, copied);
+      copySuite(RUNNER, flags, copied, keepTitle);
       return relativeSpecifier(target, copyPathOf(RUNNER));
     }
     if (SOURCE_EXPORTS[specifier]) return relativeSpecifier(target, SOURCE_EXPORTS[specifier]);
     if (!specifier.startsWith('.')) return undefined;
     const file = path.resolve(path.dirname(entry), specifier);
     // A test file is copied next to this one, so its relative specifier stays as written.
-    if (isTestFile(file)) return void copySuite(file, flags, copied);
+    if (isTestFile(file)) return void copySuite(file, flags, copied, keepTitle);
     return relativeSpecifier(target, file);
   };
-  const rewritten = rewriteSuiteSource(entry, readFileSync(entry, 'utf8'), specifierFor);
+  const rewritten = rewriteSuiteSource(entry, readFileSync(entry, 'utf8'), specifierFor, keepTitle);
   flags.noRun.push(...rewritten.noRun);
   flags.noCompile.push(...rewritten.noCompile);
   mkdirSync(path.dirname(target), {recursive: true});
@@ -125,8 +125,9 @@ function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = new Set()
   return flags;
 }
 
-/** `specifierFor` returns an import specifier's new text, or undefined to keep it; `no-compile` cases are cut out. */
-export function rewriteSuiteSource(fileName, text, specifierFor) {
+/** `specifierFor` returns an import specifier's new text, or undefined to keep it; `no-compile` cases are cut out,
+ *  except the one titled `keepTitle`. */
+export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = undefined) {
   const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const edits = [];
   const noRun = [];
@@ -140,7 +141,7 @@ export function rewriteSuiteSource(fileName, text, specifierFor) {
       for (const prop of node.properties) {
         if (!ts.isPropertyAssignment(prop) || !ts.isObjectLiteralExpression(prop.initializer)) continue;
         const flag = caseFlag(prop.initializer);
-        if (!flag) continue;
+        if (!flag || flag.title === keepTitle) continue;
         if (flag.skip === 'no-run') noRun.push(...flag.prefixes);
         else if (flag.skip === 'no-compile') {
           if (flag.hasForms) throw new Error(`scriptc-suites: ${fileName}: case "${flag.title}": no-compile removes the whole case, it takes no forms`);
@@ -190,6 +191,42 @@ function ensureScriptc() {
   execFileSync('pnpm', ['rebuild', 'scriptc'], {cwd: REPO_ROOT, stdio: 'inherit'});
 }
 
+function compileCopies(stdout = 'inherit') {
+  console.log('-> mion compile --emit-mode ts');
+  const compileArgs = ['compile', '--tsconfig', TSCONFIG, '--emit-mode', 'ts', '--gen-dir', path.join(OUT_DIR, '.mion')];
+  execFileSync(BINARY, [...compileArgs, '--log-style', 'lines'], {cwd: PACKAGE_ROOT, stdio: ['ignore', stdout, 'pipe']});
+}
+
+/** `--recheck-flags`: lists the flags a newer scriptc no longer needs. A `no-run` test passes when run anyway; a
+ *  `no-compile` case builds when copied back in alone (one mion compile and one scriptc build per case). */
+function recheckFlags(suites, flagsBySuite, noRunBySuite) {
+  const stale = [];
+  for (const suite of suites) {
+    const binary = path.join(BIN_DIR, suite.name.replaceAll('/', '-'));
+    if (!existsSync(binary)) continue;
+    const run = spawnSync(binary, ['--run-skipped'], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
+    const native = parseNativeResults(run.stdout ?? '');
+    for (const name of noRunBySuite.get(suite.name)) if (native.get(name) === 'pass') stale.push(`no-run: ${name}`);
+  }
+  const runnerCopy = copyPathOf(RUNNER);
+  for (const suite of suites) {
+    const entry = path.join(TEST_ROOT, 'suites', `${suite.name}.test.ts`);
+    for (const prefix of flagsBySuite.get(suite.name).noCompile) {
+      const title = prefix.slice(0, -' — '.length);
+      console.log(`-> recheck no-compile: ${suite.name} "${title}"`);
+      copySuite(entry, undefined, new Set([RUNNER]), title);
+      compileCopies('ignore');
+      const binary = path.join(BIN_DIR, 'recheck');
+      const caseEntry = path.join(OUT_DIR, 'test/scriptc-suites/suites', `${suite.name}.test.ts`);
+      const build = spawnSync(SCRIPTC, ['build', caseEntry, '-o', binary], {cwd: OUT_DIR, encoding: 'utf8'});
+      if (build.status === 0) stale.push(`no-compile: ${suite.name} "${title}" builds`);
+    }
+    if (flagsBySuite.get(suite.name).noCompile.length) copySuite(entry, undefined, new Set([RUNNER]));
+  }
+  if (!existsSync(runnerCopy)) throw new Error('scriptc-suites: the recheck lost the runner copy');
+  console.log(stale.length ? `-> flags no longer needed:\n  ${stale.join('\n  ')}` : '-> every flag is still needed');
+}
+
 function nodeResults(suites) {
   const reportFile = path.join(COPY_ROOT, 'vitest-report.json');
   const files = suites.map((suite) => `test/suites/${suite.name}.test.ts`);
@@ -212,6 +249,7 @@ function namesFor(node, prefixes) {
 function main() {
   const args = process.argv.slice(2);
   const keep = args.includes('--keep');
+  const recheck = args.includes('--recheck-flags');
   const only = args.includes('--suite') ? args[args.indexOf('--suite') + 1] : '';
   if (args.includes('--suite') && !only) {
     console.error(`scriptc-suites: --suite needs a name. Try: ${SUITES.map((s) => s.name).join(' | ')}`);
@@ -238,15 +276,11 @@ function main() {
       noRunPrefixes.push(...flags.noRun);
     }
     writeRunnerFlags(noRunPrefixes);
-    console.log('-> mion compile --emit-mode ts');
-    const compileArgs = ['compile', '--tsconfig', TSCONFIG, '--emit-mode', 'ts', '--gen-dir', path.join(OUT_DIR, '.mion')];
-    execFileSync(BINARY, [...compileArgs, '--log-style', 'lines'], {
-      cwd: PACKAGE_ROOT,
-      stdio: ['ignore', 'inherit', 'pipe'],
-    });
+    compileCopies();
     linkPackage();
     mkdirSync(BIN_DIR, {recursive: true});
     const nativeBySuite = new Map();
+    const noRunBySuite = new Map();
     for (const suite of suites) {
       const entry = path.join(OUT_DIR, 'test/scriptc-suites/suites', `${suite.name}.test.ts`);
       const binary = path.join(BIN_DIR, suite.name.replaceAll('/', '-'));
@@ -272,6 +306,7 @@ function main() {
         ...namesFor(node, copied.noRun),
       ]);
       const unmatched = [...copied.noRun, ...copied.noCompile].filter((prefix) => namesFor(node, [prefix]).size === 0);
+      noRunBySuite.set(suite.name, noRun);
       const flags = {noRun, noCompile: namesFor(node, copied.noCompile), unmatched, expected: suite};
       const problems = compareSuite({node, native, flags});
       const totals = summarize({node, native, flags});
@@ -284,6 +319,7 @@ function main() {
         console.error(`scriptc-suites: ${suite.name} differs between node and the binary:\n  ${problems.join('\n  ')}`);
       }
     }
+    if (recheck) recheckFlags(suites, flagsBySuite, noRunBySuite);
   } catch (error) {
     failed = true;
     if (!(error && typeof error === 'object' && 'status' in error)) console.error(String(error?.message ?? error));

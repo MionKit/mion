@@ -61,6 +61,8 @@ How to run and add JS + Go checks. Read before adding, running or reporting test
   `test/suites/validation/types.ts`). Prefer `no-run` (built, reported skipped) over `no-compile` (left out of the
   build). `forms` limits a `no-run` to some forms. Then update the suite's counts.
 - `--suite <name>` runs one suite, `--keep` keeps the copied tree in `test/scriptc-suites/` (gitignored).
+- `--recheck-flags` (after a scriptc upgrade) lists the flags no longer needed: each `no-run` test that passes when
+  run anyway, each `no-compile` case that builds when copied back in alone (slow: one compile and build per case).
 
 ## Typecheck
 
