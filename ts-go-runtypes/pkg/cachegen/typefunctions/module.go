@@ -183,6 +183,7 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 			Kind:      entrymodules.KindTypeFn,
 			FamilyTag: settings.Tag,
 			ArgsText:  renderFnArgs(rendered.args),
+			Args:      holeifyArgs(rendered.args),
 			// Same-family deps are hard: the body calls them unconditionally, so absence cascades.
 			// Cross-family and pure-fn deps are soft (`?.fn(…) ?? true`, or registered first); SoftDeps still imports and binds them.
 			Deps:     append([]string(nil), rendered.deps...),
@@ -982,6 +983,7 @@ func DropUnrenderedLookups(graph entrymodules.Graph) {
 		entry.FnArgs = slices.Clone(entry.FnArgs)
 		entry.FnArgs[fnArgRTDependencies] = slot
 		entry.ArgsText = renderFnArgs(entry.FnArgs)
+		entry.Args = holeifyArgs(entry.FnArgs)
 	}
 }
 

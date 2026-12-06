@@ -12,8 +12,9 @@ func TestRenderGrouped_TypeModules(t *testing.T) {
 	graph.Add(&Entry{Key: TypeDeclKey("tree"), Kind: KindTypeDecl, TypeText: "{children: T_list; value: string}", TypeDoc: "Tree",
 		TypeImports: []string{"list"}})
 	graph.Add(&Entry{Key: TypeDeclKey("list"), Kind: KindTypeDecl, TypeText: "T_tree[]", TypeImports: []string{"tree"}})
+	factory := "function g_abcd_tree(utl: RTUtils): (v: unknown) => v is T_tree{return (v: any): v is T_tree => true}"
 	graph.Add(&Entry{Key: "abcd_tree", Kind: KindTypeFn, FamilyTag: "val", TypeImports: []string{"tree"},
-		ArgsText: "'abcd_tree','Tree',,,,,function g_abcd_tree(utl: RTUtils): (v: unknown) => v is T_tree{return (v: any): v is T_tree => true}"})
+		ArgsText: "'abcd_tree','Tree',,,,," + factory, Args: []string{"'abcd_tree'", "'Tree'", "", "", "", "", factory}})
 	out, err := RenderGrouped(graph, nil, true)
 	if err != nil {
 		t.Fatal(err)
@@ -29,9 +30,9 @@ func TestRenderGrouped_TypeModules(t *testing.T) {
 	}
 	fn := out["abcd_tree"]
 	for _, want := range []string{
-		"import type {FnTypeTuple, RTUtils} from '@mionjs/run-types/runtime';",
+		"import type {FnTypeEntry, RTUtils} from '@mionjs/run-types/runtime';",
 		"import type {T_tree} from 'rtmod:/t/tree.js';",
-		"export const __rt_abcd_tree: any=['val',undefined,undefined,'abcd_tree'",
+		"export const __rt_abcd_tree: FnTypeEntry={familyTag:'val',rtFnHash:'abcd_tree',typeName:'Tree',createRTFn:" + factory + "};",
 	} {
 		if !strings.Contains(fn, want) {
 			t.Errorf("the typed fn module lacks %q:\n%s", want, fn)

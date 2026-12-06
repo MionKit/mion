@@ -218,6 +218,7 @@ func collectModule(graph entrymodules.Graph, module string, sites []protocol.Sit
 			Module:   module,
 			Export:   root,
 			ArgsText: quoteJS(root),
+			Args:     []string{quoteJS(root)},
 			Deps:     facadeDeps,
 			SoftDeps: extraDeps[root],
 		})
@@ -235,6 +236,8 @@ func addDataEntry(graph entrymodules.Graph, module, export string, rows []string
 	}
 	var rowsText strings.Builder
 	var footer strings.Builder
+	rowSlots := make([][]string, len(rows))
+	relSlots := make([][]string, len(rows))
 	relRows := make([]string, len(rows))
 	keyParts := make([]string, len(rows))
 	for i, id := range rows {
@@ -242,12 +245,16 @@ func addDataEntry(graph entrymodules.Graph, module, export string, rows []string
 			// One row per line: newlines in an array literal are inert, and the tuple key hashes the ids, not this text.
 			rowsText.WriteString(",\n")
 		}
+		rowSlots[i] = renderFactoryArgs(nodes[id], args.jsonMax[id], nodes, args.fixedTuples)
 		rowsText.WriteByte('[')
-		rowsText.WriteString(strings.Join(renderFactoryArgs(nodes[id], args.jsonMax[id], nodes, args.fixedTuples), ","))
+		rowsText.WriteString(strings.Join(rowSlots[i], ","))
 		rowsText.WriteByte(']')
 		// Refs ride the parallel `rels` array as row indices, or as ids for a row another module holds; only
 		// expression-specials need the footer, so ini is mostly a hole.
-		relRows[i] = renderRelations(nodes[id], indexOf)
+		relSlots[i] = relationSlots(nodes[id], indexOf)
+		if len(relSlots[i]) > 0 {
+			relRows[i] = "[" + strings.Join(relSlots[i], ",") + "]"
+		}
 		if hasBundleSpecials(nodes[id]) {
 			writeBundleSpecials(&footer, nodes[id])
 		}
@@ -278,6 +285,9 @@ func addDataEntry(graph entrymodules.Graph, module, export string, rows []string
 		Module:   module,
 		Export:   export,
 		ArgsText: quoteJS(tupleKey) + ",[" + rowsText.String() + "],[" + strings.Join(relRows[:relEnd], ",") + "]",
+		Args:     []string{quoteJS(tupleKey)},
+		Rows:     rowSlots,
+		Rels:     relSlots[:relEnd],
 		InitBody: footer.String(),
 		Deps:     deps,
 	})
@@ -367,10 +377,12 @@ func CollectEntriesPerNode(dump protocol.Dump, opts RowOptions) entrymodules.Gra
 		// Per-node footers wire ref slots through `c('<id>')` registry lookups, each child riding its own module
 		// dep, unlike the data bundle's row indices.
 		writeFooter(&footer, runType)
+		args := renderFactoryArgs(runType, rootJSONMax[runType.ID], nodes, opts.FixedTuples)
 		graph.Add(&entrymodules.Entry{
 			Key:      runType.ID,
 			Kind:     entrymodules.KindRunType,
-			ArgsText: strings.Join(renderFactoryArgs(runType, rootJSONMax[runType.ID], nodes, opts.FixedTuples), ","),
+			ArgsText: strings.Join(args, ","),
+			Args:     args,
 			InitBody: footer.String(),
 			Deps:     collectRefDeps(runType),
 			SoftDeps: extraDeps[runType.ID],

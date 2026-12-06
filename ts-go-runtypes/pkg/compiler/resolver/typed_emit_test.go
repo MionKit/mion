@@ -1,10 +1,13 @@
 package resolver_test
 
 import (
+	"fmt"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -54,48 +57,174 @@ func typedEmitModules(t *testing.T, mode constants.EmitMode) map[string]string {
 	return resp.EntryModules
 }
 
-// tupleAnnotation is an export's tuple type, which only emitMode ts writes.
-var tupleAnnotation = regexp.MustCompile(`(export const [A-Za-z0-9_$]+): any=`)
+// exportStart opens a module's export: its name, then in emitMode ts the entry type it is annotated with.
+var exportStart = regexp.MustCompile(`(?m)^export const [A-Za-z0-9_$]+(?:: ([A-Za-z]+))?=`)
 
-// tupleCheck is the `satisfies` check emitMode ts appends to an exported tuple.
-var tupleCheck = regexp.MustCompile(` satisfies [A-Za-z]+Tuple;`)
-
-// tupleHead is a tuple's kind, deps and ini slots; emitMode ts spells an absent one `undefined` where the JS modes hole it.
-var tupleHead = regexp.MustCompile(`=\[([^,]+),(undefined|\(\)=>\[[^\]]*\]|rtL|),(undefined|ini\d*|),`)
-
-func holeHead(match string) string {
-	return strings.ReplaceAll(match, "undefined", "")
+// slotKeys names a kind's slots from slot 3 on, by the entry type emitMode ts annotates it with.
+var slotKeys = map[string][]string{
+	"RunTypeEntry":       entrymodules.RunTypeFieldKeys,
+	"FnTypeEntry":        entrymodules.FnTypeKeys,
+	"PureFnEntry":        entrymodules.PureFnKeys,
+	"RunTypeBundleEntry": {"key", "rows", "rels"},
+	"RunTypeFacadeEntry": {"key"},
+	"MissingEntry":       {"key"},
 }
 
-// moduleHead is a module's text up to its live factory, the factory slot opening outside any quoted string, minus what
-// emitMode ts adds (type-only imports, `declare const` lines, tuple annotations and checks, the typed ini parameters,
-// `undefined` head slots): everything else must match byte for byte.
-func moduleHead(module string) string {
+// splitTop splits text from just inside an opening bracket at its top-level commas, up to the matching close.
+func splitTop(text string) (items []string, rest string) {
+	depth, from := 0, 0
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; c {
+		case '\'', '"', '`':
+			for i++; i < len(text) && text[i] != c; i++ {
+				if text[i] == '\\' {
+					i++
+				}
+			}
+		case '[', '{', '(':
+			depth++
+		case ']', '}', ')':
+			if depth == 0 {
+				return append(items, text[from:i]), text[i+1:]
+			}
+			depth--
+		case ',':
+			if depth == 0 {
+				items = append(items, text[from:i])
+				from = i + 1
+			}
+		}
+	}
+	return append(items, text[from:]), ""
+}
+
+// tupleMembers names a both-mode tuple's present slots: the head, then keys from slot 3 on.
+func tupleMembers(slots []string, keys []string) map[string]string {
+	members := map[string]string{}
+	for i, slot := range slots {
+		if slot == "" {
+			continue
+		}
+		switch {
+		case i == 1:
+			members["deps"] = slot
+		case i == 2:
+			members["ini"] = slot
+		case i == 0:
+			members["head"] = slot
+		case i-3 < len(keys):
+			members[keys[i-3]] = slot
+		default:
+			members[fmt.Sprintf("slot %d", i)] = slot
+		}
+	}
+	return members
+}
+
+// objectMembers reads an emitMode ts object's members by name, its head (entryKind or familyTag) as `head`.
+func objectMembers(items []string) map[string]string {
+	members := map[string]string{}
+	for i, item := range items {
+		key, value, _ := strings.Cut(item, ":")
+		if i == 0 {
+			key = "head"
+		}
+		members[key] = value
+	}
+	return members
+}
+
+// rowMembers reads a bundle's rows or rels slot, each row as named members, in both shapes.
+func rowMembers(text string, keys []string, fromTuple bool) []map[string]string {
+	if text == "" || text == "undefined" {
+		return nil
+	}
+	rows, _ := splitTop(text[1:])
+	out := make([]map[string]string, len(rows))
+	for i, row := range rows {
+		row = strings.TrimSpace(row)
+		out[i] = map[string]string{}
+		if row == "" || row == "{}" || row == "undefined" {
+			continue
+		}
+		cells, _ := splitTop(row[1:])
+		if fromTuple {
+			for j, cell := range cells {
+				if cell != "" {
+					out[i][keys[j]] = cell
+				}
+			}
+			continue
+		}
+		for _, cell := range cells {
+			key, value, _ := strings.Cut(cell, ":")
+			out[i][key] = value
+		}
+	}
+	return out
+}
+
+// factoryMembers are the live factory slots: emitMode ts types them, so they are compared apart.
+var factoryMembers = []string{"createRTFn", "createPureFn"}
+
+// compareExport checks an export ships the same slots in both shapes, member by member; factories are skipped.
+func compareExport(t *testing.T, name, bothModule, typedModule string) {
+	t.Helper()
+	bothAt, typedAt := exportStart.FindStringSubmatchIndex(bothModule), exportStart.FindStringSubmatchIndex(typedModule)
+	if bothAt == nil || typedAt == nil {
+		t.Errorf("module %q: no export in one mode", name)
+		return
+	}
+	if bothPre, typedPre := modulePrelude(bothModule[:bothAt[0]]), modulePrelude(typedModule[:typedAt[0]]); bothPre != typedPre {
+		t.Errorf("module %q: ts mode changed what precedes the export\nboth: %s\nts:   %s", name, bothPre, typedPre)
+	}
+	entryType := typedModule[typedAt[2]:typedAt[3]]
+	keys, ok := slotKeys[entryType]
+	if !ok {
+		t.Errorf("module %q: unknown entry type %q", name, entryType)
+		return
+	}
+	slots, _ := splitTop(bothModule[bothAt[1]+1:])
+	items, _ := splitTop(typedModule[typedAt[1]+1:])
+	both, typed := tupleMembers(slots, keys), objectMembers(items)
+	if entryType == "RunTypeBundleEntry" {
+		for _, rel := range []struct {
+			key  string
+			keys []string
+		}{{"rows", entrymodules.RunTypeFieldKeys}, {"rels", entrymodules.RunTypeRelKeys}} {
+			if b, ts := rowMembers(both[rel.key], rel.keys, true), rowMembers(typed[rel.key], rel.keys, false); !reflect.DeepEqual(b, ts) {
+				t.Errorf("module %q: %s differ\nboth: %v\nts:   %v", name, rel.key, b, ts)
+			}
+			delete(both, rel.key)
+			delete(typed, rel.key)
+		}
+	}
+	for _, factory := range factoryMembers {
+		if (both[factory] == "") != (typed[factory] == "") {
+			t.Errorf("module %q: %s is present in one mode only", name, factory)
+		}
+		delete(both, factory)
+		delete(typed, factory)
+	}
+	if !reflect.DeepEqual(both, typed) {
+		t.Errorf("module %q: ts mode changed what it ships\nboth: %v\nts:   %v", name, both, typed)
+	}
+}
+
+// modulePrelude is a module's text before its export, minus what emitMode ts adds there (type-only imports, `declare
+// const` lines, the typed ini parameters).
+func modulePrelude(text string) string {
 	var lines []string
-	for _, line := range strings.SplitAfter(module, "\n") {
+	for _, line := range strings.SplitAfter(text, "\n") {
 		if !strings.HasPrefix(line, "import type ") && !strings.HasPrefix(line, "declare const ") {
 			lines = append(lines, line)
 		}
 	}
-	text := tupleAnnotation.ReplaceAllString(strings.Join(lines, ""), "$1=")
-	text = strings.ReplaceAll(text, "(rtu: RTUtils){const c=(id: string)=>", "(rtu){const c=(id)=>")
-	text = tupleHead.ReplaceAllStringFunc(text, holeHead)
-	text = tupleCheck.ReplaceAllString(text, ";")
-	quoted := false
-	for i := 0; i < len(text); i++ {
-		switch {
-		case quoted && text[i] == '\\':
-			i++
-		case text[i] == '\'':
-			quoted = !quoted
-		case !quoted && strings.HasPrefix(text[i:], ",function"):
-			return text[:i]
-		}
-	}
-	return text
+	return strings.ReplaceAll(strings.Join(lines, ""), "(rtu: RTUtils){const c=(id: string)=>", "(rtu){const c=(id)=>")
 }
 
-// TestTypedEmit_CodeSlotMatchesBoth: emitMode ts ships the exact code strings both does, and only its factories are typed.
+// TestTypedEmit_CodeSlotMatchesBoth: emitMode ts ships every slot both does under its member name, the code strings byte
+// for byte, and only its factories are typed.
 func TestTypedEmit_CodeSlotMatchesBoth(t *testing.T) {
 	both := typedEmitModules(t, constants.EmitBoth)
 	typed := typedEmitModules(t, constants.EmitTS)
@@ -112,9 +241,7 @@ func TestTypedEmit_CodeSlotMatchesBoth(t *testing.T) {
 		if strings.Contains(bothModule, "RTUtils") {
 			t.Errorf("both-mode module %q carries a type annotation:\n%s", name, bothModule)
 		}
-		if bothHead, typedHead := moduleHead(bothModule), moduleHead(typedModule); bothHead != typedHead {
-			t.Errorf("module %q: ts mode changed what it ships\nboth: %s\nts:   %s", name, bothHead, typedHead)
-		}
+		compareExport(t, name, bothModule, typedModule)
 		if strings.Contains(typedModule, "(utl: RTUtils)") {
 			typedFactories++
 		}
