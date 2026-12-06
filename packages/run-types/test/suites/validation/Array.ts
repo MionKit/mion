@@ -844,7 +844,7 @@ export const ARRAY = {
     },
     getSamples: () => {
       // type CircularArray = CircularArray[]; const arr: CircularArray = [[[[]]], [[]], []];
-      const arrA: any = [];
+      const arrA: unknown[] = [];
       arrA.push([[[]]], [[]], []);
       return {
         valid: [[], arrA],
