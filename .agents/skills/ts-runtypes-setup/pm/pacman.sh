@@ -11,3 +11,5 @@ install_node()   { _pacman_install nodejs npm; }
 install_pnpm()   { install_pnpm_common; }
 
 install_go()     { install_go_linux_tarball; }
+
+install_clang()  { _pacman_install clang; }

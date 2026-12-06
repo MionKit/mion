@@ -8,7 +8,7 @@
 
 - Setup, build, test, publish: [SETUP.md](SETUP.md), the single setup document.
 - Host not set up → [mion-setup skill](.agents/skills/ts-runtypes-setup/) runs the whole bootstrap. Never hand-roll one!
-- Needs Go ≥ 1.26, Node ≥ 26, podman ≥ 4.0, git, pnpm ≥ 11.
+- Needs Go ≥ 1.26, Node ≥ 26, podman ≥ 4.0, clang ≥ 14, git, pnpm ≥ 11.
 - pnpm only, never `npm install`. Workspace policies live in `pnpm-workspace.yaml`.
 - `.npmrc` = auth/registry only: anything else there is silently ignored.
 - Prefer a `package.json` script over raw `pnpm exec <cmd>` when one exists.

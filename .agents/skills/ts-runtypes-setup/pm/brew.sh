@@ -18,3 +18,6 @@ install_node() { _require_brew && brew install node; }
 install_pnpm() { install_pnpm_common; }
 
 install_go()   { _require_brew && brew install go; }
+
+# clang ships with the Xcode Command Line Tools, whose installer is a dialog.
+install_clang() { err "clang missing: run xcode-select --install, then re-run setup"; return 1; }

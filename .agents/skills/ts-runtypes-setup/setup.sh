@@ -13,6 +13,7 @@ PODMAN_MIN=4.0
 NODE_MIN=26
 PNPM_MIN=11
 GO_MIN=1.26
+CLANG_MIN=14
 # The CI pin; used only when Go is absent on Linux and the tarball is fetched.
 GO_INSTALL_VERSION="$(tr -d '[:space:]' < "$REPO_DIR/ts-go-runtypes/.go-version" 2>/dev/null)"
 [ -n "$GO_INSTALL_VERSION" ] || { echo "ts-go-runtypes/.go-version missing or empty" >&2; exit 1; }
@@ -61,6 +62,9 @@ main() {
   check_dep pnpm "$PNPM_MIN" "pnpm --version" 0
   check_go "$GO_MIN"
 
+  bold "Required for the scriptc suites (scriptc links its native builds with clang)"
+  check_dep clang "$CLANG_MIN" "clang --version | head -n1 | grep -oE '[0-9]+\\.[0-9]+(\\.[0-9]+)?' | head -n1" 1
+
   bold "Container engine"
   ensure_podman_engine
 
@@ -73,6 +77,7 @@ main() {
   bold "Workspace deps + project build"
   install_workspace_deps
   wire_husky
+  install_scriptc_compiler
   build_go_binary
   build_vite_plugin
   install_playwright_chromium
