@@ -45,6 +45,7 @@ export function it(name: string, body: () => void): void {
       body();
     } catch (error) {
       report('fail', fullName);
+      console.log(RESULT_PREFIX + '-error\t' + String(error instanceof Error ? error.message : error).replaceAll('\n', ' '));
       throw error;
     }
     report('pass', fullName);
