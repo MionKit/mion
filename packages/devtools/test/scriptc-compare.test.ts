@@ -76,6 +76,17 @@ describe('scriptc compare', () => {
     expect(compareSuite({node, native: clean(), flags: stale})).toEqual(['the flag "gone" names no node test']);
   });
 
+  it('accepts a test both sides skip by condition, and reports one only node skips', () => {
+    const skippedInNode = new Map(node).set('Atomic > skipIf', 'skip');
+    expect(compareSuite({node: skippedInNode, native: clean().set('Atomic > skipIf', 'skip'), flags: cleanFlags()})).toEqual([]);
+    expect(compareSuite({node: skippedInNode, native: clean().set('Atomic > skipIf', 'pass'), flags: cleanFlags()})).toEqual([
+      '"Atomic > skipIf" is skipped in node but the binary reported pass',
+    ]);
+    expect(compareSuite({node: skippedInNode, native: clean(), flags: cleanFlags()})).toEqual([
+      '"Atomic > skipIf" is skipped in node but the binary reported nothing',
+    ]);
+  });
+
   it('reports a test that fails in node', () => {
     expect(compareSuite({node: new Map(node).set('Atomic > string', 'fail'), native: clean(), flags: cleanFlags()})).toEqual([
       'node: "Atomic > string" did not pass (fail)',
