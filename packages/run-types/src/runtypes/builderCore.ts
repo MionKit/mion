@@ -12,8 +12,8 @@ import type {BrandArg} from './builderTypes.ts';
 //
 // Each builder is an INJECTABLE MARKER (Tier 2): @mionjs/devtools fills the trailing `id?: InjectRunTypeId<…>` with the resolved structural id.
 
-// The keys `isRunTypeLike` (builders/compose.ts) sniffs to tell a run-type argument from a params bag.
-const RUN_TYPE_LIKE_KEYS = ['kind', 'type', '__rtType'];
+/** The keys that tell a run-type argument from a params bag; a stand-in copies them from its carrier. **/
+export const RUN_TYPE_LIKE_KEYS: readonly string[] = ['kind', 'type', '__rtType'];
 
 /** Resolves the live RunType node for an injected id: the exact node the type compiler produces for the builder's return type. **/
 // With no id (nested inside a composer, which the scanner reflects whole) or before the cache module has loaded, the `carrier` is returned instead.
