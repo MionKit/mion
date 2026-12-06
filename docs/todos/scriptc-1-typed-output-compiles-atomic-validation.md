@@ -189,7 +189,8 @@ Skip flags. scriptc can fail a case in two different ways, and the two are marke
   measured on. Add it to the case types (`test/suites/validation/types.ts:49`).
 - `no-run` is applied by the native runner: the test is registered as skipped, so it shows as skipped in the
   result, never as passed. The suite's loop needs a way to tell the runner about the case's flag; under vitest
-  the flag does nothing. The binary takes a switch that runs the skipped tests anyway (used by the recheck, below).
+  the flag does nothing. The binary takes a switch that runs the skipped tests anyway, so a flag can be rechecked
+  after a scriptc upgrade without a rebuild.
 - A form can carry a flag for every case. Today: the `deserialize*` forms are `no-run`. They rebuild a function
   from its code string (`test/util/deserializeRTFunctions.ts:66`), which builds but throws `EvalError` when it
   runs. The list of flagged forms lives in the lane script.
