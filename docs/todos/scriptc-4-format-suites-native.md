@@ -13,7 +13,8 @@ RunTypes must work when compiled by scriptc (TypeScript to a native binary). Eve
 and as a scriptc binary and passes the same tests.
 
 Blocked until the JSON serialization suites run in the scriptc lane on main (`pnpm miondevx core scriptc-suites`),
-with the typed JSON form (`W_<typeId>` modules) in place.
+with the typed JSON form (`W_<typeId>` modules) in place. The lane has two skip flags: `no-compile` (left out of
+the build) and `no-run` (built but skipped at run time).
 
 This step covers type formats: `TF.String<{maxLength: 3}>`, emails, dates, number and bigint ranges, currency,
 structural formats, and the format transforms (`trim`, `lowercase`, …). They add three things the earlier suites
@@ -74,7 +75,8 @@ Per suite, in the table's order, one commit per suite:
    - A form scriptc refuses in generated code, a helper function or the runtime, while the feature is supported:
      fix it for every emit mode, with its own test.
    - Such a form in test code: fix the test code.
-   - scriptc lacks the feature: flag the case with a reason and the scriptc version, raise the pinned count.
+   - scriptc lacks the feature: flag the case with a reason and the scriptc version (`no-run` when it builds,
+     `no-compile` only when it does not), raise the pinned count of that kind.
    - Node and the binary disagree with no clear limit behind it: stop and report.
 
 Expected work, from the measurements:
@@ -87,10 +89,11 @@ Expected work, from the measurements:
 - **Regular expressions.** A pattern is checked at build time on a JS runtime
   (`ts-go-runtypes/pkg/cli/cli.go`, `--js-runtime`). scriptc uses its own regex engine: a pattern that builds in
   node may be refused or match differently. The format-validation samples are the check. A pattern scriptc
-  refuses is flagged; a pattern that matches differently is reported, not flagged quietly.
+  refuses at build time is `no-compile`; one that builds but matches differently is `no-run` and reported.
 - **Brands.** If a generated signature or type module hits one of the two refused forms, restate that one
   signature. Do not rewrite brand types in general: they compile.
-- **Dates.** Native `Date` formats run. Every `Temporal` case is flagged with the reason "no Temporal in scriptc".
+- **Dates.** Native `Date` formats run. Every `Temporal` case is flagged with the reason "no Temporal in scriptc":
+  `no-run` if the reference builds, else `no-compile`.
 - **Format errors.** `expectedFormatErrors` compares error payloads (`errorType`, `formatPath`, `val`). They are
   plain data and must match exactly.
 - **Transforms.** `createFormatTransformFn` returns the same type it takes (`sigSameType`,
@@ -101,7 +104,7 @@ Expected work, from the measurements:
 - Every fix carries its own test at the layer it changes, written to fail before the fix.
 - Strip parity stays green for the function modules and for the helper function modules
   (`packages/devtools/test/compile-cli-ts.test.ts` checks the pure-function artifact stays plain JS).
-- The lane's pinned flagged counts record the scriptc limits.
+- The lane's pinned counts, per kind, record the scriptc limits.
 - `pnpm test`, `pnpm run lint`, `pnpm run format` green.
 
 ## Docs
