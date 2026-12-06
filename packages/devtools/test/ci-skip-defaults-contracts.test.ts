@@ -29,6 +29,7 @@ const HEAVY = [
   'js-static',
   'js-suite',
   'js-serial',
+  'scriptc',
   'smoke',
 ];
 

@@ -36,7 +36,7 @@ import {readProjects} from '../../../scripts/core/test-batches.mjs';
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const read = (rel: string): string => readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 const WORKFLOWS = {
-  'ci.yml': ['go', 'js-fuzz', 'go-tools', 'go-static', 'js', 'js-static', 'smoke'],
+  'ci.yml': ['go', 'js-fuzz', 'go-tools', 'go-static', 'js', 'js-static', 'scriptc', 'smoke'],
   'pr-heavy.yml': ['website', 'bench', 'e2e'],
   'drizzle-e2e.yml': ['drizzle'],
 } as const;
@@ -135,15 +135,16 @@ describe('the lane table', () => {
 
   it('gives each lane its own hash unless the two read the same inputs', () => {
     const {hashes} = laneHashes('HEAD');
-    // js and js-fuzz are the two halves of one input set, split so each job half
-    // owns its own marker; everything else must be distinguishable.
+    // js, js-fuzz and scriptc run different checks over one input set, each owning its own marker; everything else
+    // must be distinguishable.
     expect(hashes.js).toBe(hashes['js-fuzz']);
+    expect(hashes.js).toBe(hashes.scriptc);
     const distinct = new Set(
       Object.entries(hashes)
-        .filter(([name]) => name in LANES && name !== 'js-fuzz')
+        .filter(([name]) => name in LANES && name !== 'js-fuzz' && name !== 'scriptc')
         .map(([, hash]) => hash)
     );
-    expect(distinct.size).toBe(Object.keys(LANES).length - 1);
+    expect(distinct.size).toBe(Object.keys(LANES).length - 2);
   });
 
   // None of these reaches a binary the other lanes run, so only the lanes that run Go itself re-run.
@@ -254,7 +255,7 @@ describe('the lane table', () => {
       'container/website/site-layers/mion-io/app/playground/index.ts',
       'container/benchmarks/shared/cases/objects.ts',
     ])
-      expect(readersOf(code), code).toEqual(['js-fuzz', 'go-tools', 'js', 'js-static']);
+      expect(readersOf(code), code).toEqual(['js-fuzz', 'go-tools', 'js', 'js-static', 'scriptc']);
   });
 
   it('runs only the unproven items, and skips them all on the lane marker', () => {
@@ -677,7 +678,7 @@ describe('a marker is only ever written by work that actually ran and passed', (
     // go-checks, go-suite, go-green, js-fuzz-sweep, js-fuzz-timeboxed, js-fuzz-green, js-static, js-green, smoke,
     // website, bench, bench-green, pre-publish-e2e, drizzle-e2e, record-green.
     // The count catches a save step lost to an edit, which the loop cannot.
-    expect(checked).toBe(15);
+    expect(checked).toBe(16);
   });
 });
 
@@ -732,6 +733,7 @@ describe('a new commit cancels only what it changed', () => {
       'js-static': ['js-static'],
       'js-suite': ['js'],
       'js-serial': ['js'],
+      scriptc: ['scriptc'],
       smoke: ['smoke'],
     },
     'pr-heavy.yml': {website: ['website'], bench: ['bench'], 'pre-publish-build': ['e2e']},
@@ -847,7 +849,7 @@ describe('a new commit cancels only what it changed', () => {
       }
     }
     // go-checks, js-fuzz-sweep, js-fuzz-timeboxed, js-static, js-suite, js-serial, smoke, pre-publish-e2e.
-    expect(checked).toBe(8);
+    expect(checked).toBe(9);
   });
 
   // GitHub skips a job when anything up its needs chain was skipped, so these check their direct need instead.
@@ -1173,6 +1175,31 @@ describe('the converted-suites refusal count runs per PR', () => {
   });
 });
 
+describe('the scriptc suites run per PR', () => {
+  const ci = read('.github/workflows/ci.yml');
+
+  it('runs the suites in the scriptc job under the scriptc lane', () => {
+    expect(jobOf(ci, 'scriptc')).toMatch(
+      /if: fromJSON\(env\.MION_LANES\)\.scriptc\.run\n\s+run: \$MION_WATCH scriptc -- pnpm miondevx core scriptc-suites\n/
+    );
+  });
+
+  it('feeds the scriptc lane every input that moves a native build', () => {
+    for (const input of [
+      'packages/run-types/src/runtypes/rtUtils.ts',
+      'packages/run-types/test/suites/validation/Atomic.ts',
+      'packages/run-types/test/util/nativeRunner.ts',
+      'packages/devtools/src/core/go-generated/reflectionKind.generated.ts',
+      'scripts/core/scriptc-suites.mjs',
+      'scripts/lib/scriptc-compare.mjs',
+      'ts-go-runtypes/pkg/compiler/entrymodules/entrymodules.go',
+      'package.json',
+      'pnpm-lock.yaml',
+    ])
+      expect(matches(input, LANES.scriptc.paths), input).toBe(true);
+  });
+});
+
 // `opened` and `labeled` fire together and either run may outlive the other; the `opened` payload has no labels.
 describe('label gates read the live labels, never the event payload', () => {
   const LIVE_LABELS = 'fromJSON(needs.lanes.outputs.labels)';
@@ -1213,7 +1240,7 @@ describe('label gates read the live labels, never the event payload', () => {
     }
     // website, bench, pre-publish-build, go-build, go-checks, go-suite, js-fuzz-sweep, js-fuzz-timeboxed, js-static,
     // js-suite, js-serial, smoke, decide.
-    expect(checked).toBe(13);
+    expect(checked).toBe(14);
   });
 
   it('drizzle-e2e decides on its own label', () => {

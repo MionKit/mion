@@ -116,7 +116,7 @@ jobs:
       - id: decide
         uses: ./.github/actions/ci-lanes
         with:
-          lanes: go js-fuzz go-tools go-static js js-static smoke
+          lanes: go js-fuzz go-tools go-static js js-static scriptc smoke
       # The whole-tree hygiene sweeps live HERE, in the one job nothing can skip,
       # because they read docs/, .claude/ and the root prose files — exactly the
       # paths every lane deliberately ignores. Gated on a lane they would miss the
@@ -131,7 +131,7 @@ jobs:
   go-build:
     name: build the Go binaries
     needs: lanes
-    if: ${{ !cancelled() && needs.lanes.result == 'success' && ((fromJSON(needs.lanes.outputs.lanes).go.run && !fromJSON(needs.lanes.outputs.lanes).go.deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['js-fuzz'].run && !fromJSON(needs.lanes.outputs.lanes)['js-fuzz'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['go-tools'].run && !fromJSON(needs.lanes.outputs.lanes)['go-tools'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['go-static'].run && !fromJSON(needs.lanes.outputs.lanes)['go-static'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes).js.run && !fromJSON(needs.lanes.outputs.lanes).js.deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['js-static'].run && !fromJSON(needs.lanes.outputs.lanes)['js-static'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes).smoke.run && !fromJSON(needs.lanes.outputs.lanes).smoke.deferredTo)) && !contains(fromJSON(needs.lanes.outputs.labels), 'skip-defaults') }}
+    if: ${{ !cancelled() && needs.lanes.result == 'success' && ((fromJSON(needs.lanes.outputs.lanes).go.run && !fromJSON(needs.lanes.outputs.lanes).go.deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['js-fuzz'].run && !fromJSON(needs.lanes.outputs.lanes)['js-fuzz'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['go-tools'].run && !fromJSON(needs.lanes.outputs.lanes)['go-tools'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['go-static'].run && !fromJSON(needs.lanes.outputs.lanes)['go-static'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes).js.run && !fromJSON(needs.lanes.outputs.lanes).js.deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['js-static'].run && !fromJSON(needs.lanes.outputs.lanes)['js-static'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes).scriptc.run && !fromJSON(needs.lanes.outputs.lanes).scriptc.deferredTo) || (fromJSON(needs.lanes.outputs.lanes).smoke.run && !fromJSON(needs.lanes.outputs.lanes).smoke.deferredTo)) && !contains(fromJSON(needs.lanes.outputs.labels), 'skip-defaults') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -675,6 +675,55 @@ jobs:
           for sha in $(git rev-list --first-parent ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}); do
             git log -1 --format=%B "$sha" | pnpm exec commitlint --verbose
           done
+
+  # ── scriptc: the typed output built as native binaries ─────────────────────
+  scriptc-wait:
+    name: scriptc suites · wait for an older run
+    needs: lanes
+    if: fromJSON(needs.lanes.outputs.lanes).scriptc.deferredTo
+    permissions:
+      contents: read
+      # reading the markers and the older run's jobs
+      actions: read
+    uses: ./.github/workflows/lane-wait.yml
+    with:
+      lanes: scriptc
+      jobs: scriptc suites
+      decision: ${{ needs.lanes.outputs.lanes }}
+      minutes: 60
+
+  scriptc:
+    name: scriptc suites
+    needs: [lanes, scriptc-wait, go-build]
+    if: ${{ !cancelled() && needs.lanes.result == 'success' && (fromJSON(needs.scriptc-wait.outputs.lanes || needs.lanes.outputs.lanes).scriptc.run) && !contains(fromJSON(needs.lanes.outputs.labels), 'skip-defaults') && contains(fromJSON('["success","skipped"]'), needs.go-build.result) }}
+    permissions:
+      contents: read
+      # the watched steps read the newer runs and their lane decisions
+      actions: read
+    env:
+      MION_LANES: ${{ needs.scriptc-wait.outputs.lanes || needs.lanes.outputs.lanes }}
+      # A kept older run's step stops once a newer run re-runs its lane (scripts/ci/supersede.mjs --watch).
+      MION_WATCH: node ${{ github.workspace }}/scripts/ci/supersede.mjs --watch
+      GH_TOKEN: ${{ github.token }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/bootstrap
+      - uses: ./.github/actions/resolver
+      # The suite's node half runs vitest through the devtools plugin, which reads the dists.
+      - name: Build the resolver + dists
+        if: fromJSON(env.MION_LANES).scriptc.run
+        run: $MION_WATCH scriptc -- pnpm run check:builds
+      # ubuntu-latest ships clang, which scriptc links with.
+      - name: Native builds match node
+        if: fromJSON(env.MION_LANES).scriptc.run
+        run: $MION_WATCH scriptc -- pnpm miondevx core scriptc-suites
+      - name: Record the scriptc suites as green
+        if: success() && fromJSON(env.MION_LANES).scriptc.run && !contains(env.MION_TAKEN_OVER, 'scriptc')
+        uses: ./.github/actions/save-lane-green
+        with:
+          lane: scriptc
+          hash: ${{ fromJSON(needs.lanes.outputs.lanes).scriptc.hash }}
 
   # Lets smoke wait for an older run's markers instead of repeating its work (scripts/ci/supersede.mjs).
   smoke-wait:
