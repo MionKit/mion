@@ -1,6 +1,12 @@
 import * as TF from '@mionjs/run-types/formats';
 import type {ValidationCase, ValidationSamples} from './types.ts';
-import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
+import {
+  createValidateFn,
+  createGetValidationErrorsFn,
+  createStandardSchema,
+  type DataOnly,
+  type RTValidationError,
+} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
@@ -8,6 +14,12 @@ import {deserializeValidate, deserializeGetValidationErrors} from '../../util/de
 export const NATIVE = {
   map_string_number: {
     title: 'Map',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
+      version: '0.5.1',
+    },
     description:
       'A Map with string keys and number values validates via `v instanceof Map` plus iteration over `v.entries()` checking each key and value against K / V.',
     validateNotes: [
@@ -63,7 +75,8 @@ export const NATIVE = {
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => {
-      const empty = new Map();
+      // Typed: scriptc cannot convert the untyped `Map<any, any>` next to `Map<string, number>` samples.
+      const empty = new Map<string, number>();
       const one = new Map([['a', 1]]);
       const many = new Map([
         ['a', 1],
@@ -77,7 +90,8 @@ export const NATIVE = {
         invalid: [{}, [], null, 'not map', wrongKey, wrongValue, undefined, new Date(), nanValue, new Set()],
       };
     },
-    getExpectedErrors: () => [
+    // Typed: the inferred paths mix shapes, and a scriptc build cannot convert the result to the case type.
+    getExpectedErrors: (): RTValidationError[][] => [
       [{path: [], expected: 'map'}],
       [{path: [], expected: 'map'}],
       [{path: [], expected: 'map'}],
@@ -96,6 +110,12 @@ export const NATIVE = {
 
   set_string: {
     title: 'Set',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
+      version: '0.5.1',
+    },
     description: 'A Set of strings validates via `v instanceof Set` plus iteration over `v.values()`.',
     validateNotes: [
       'Must be an actual `Set` instance — a plain object, array, or `Map` is rejected; each element is checked against the element type (set path is `{key, failed: "setKey"}`, where `key` is the iteration index).',
@@ -141,7 +161,8 @@ export const NATIVE = {
         invalid: [{}, [], null, 'not set', wrongType, undefined, new Date(), new Map(), nullElement],
       };
     },
-    getExpectedErrors: () => [
+    // Typed: the inferred paths mix shapes, and a scriptc build cannot convert the result to the case type.
+    getExpectedErrors: (): RTValidationError[][] => [
       [{path: [], expected: 'set'}],
       [{path: [], expected: 'set'}],
       [{path: [], expected: 'set'}],
@@ -160,6 +181,12 @@ export const NATIVE = {
 
   promise_string: {
     title: 'Promise',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
+      version: '0.5.1',
+    },
     description: 'A `Promise` is not data, so the factory throws on first call.',
     validateNotes: [
       'DataOnly strips every thenable. The Go pipeline renders an alwaysThrow factory (validate-non-data-root / validation-errors-non-data-root). Validate the resolved value with `Awaited<P>` instead.',
@@ -211,6 +238,12 @@ export const NATIVE = {
 
   awaited_promise: {
     title: 'Awaited',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
+      version: '0.5.1',
+    },
     description:
       "TypeScript's built-in `Awaited<P>` utility resolves to the wrapped type, unwrapping the promise to its resolved type; tsgo resolves it at compile time, so this case lands as plain `string` in our cache and reuses the atomic string emit.",
     validateNotes: [
@@ -262,6 +295,12 @@ export const NATIVE = {
   },
   url: {
     title: 'URL',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason: "scriptc 0.5.1 cannot read `globalThis.URL`, which this suite's shared type bundle does when a mock loads it",
+      version: '0.5.1',
+    },
     description: 'A `URL` instance is required; its string form is not a URL.',
     validateNotes: [
       'Must be an actual URL instance (instanceof URL).',
@@ -298,7 +337,12 @@ export const NATIVE = {
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
-      valid: [new URL('https://example.com/a?b=1#c'), new URL('mailto:someone@example.com'), new URL('file:///tmp/a.txt')],
+      // Cast: scriptc cannot convert a class instance to `unknown` next to an object literal sample.
+      valid: [
+        new URL('https://example.com/a?b=1#c') as unknown,
+        new URL('mailto:someone@example.com') as unknown,
+        new URL('file:///tmp/a.txt') as unknown,
+      ],
       invalid: ['https://example.com/', {href: 'https://example.com/'}, null],
     }),
     getExpectedErrors: () => [[{path: [], expected: 'URL'}], [{path: [], expected: 'URL'}], [{path: [], expected: 'URL'}]],
