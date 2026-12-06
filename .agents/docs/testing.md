@@ -49,6 +49,19 @@ How to run and add JS + Go checks. Read before adding, running or reporting test
   Detail: [rpc-router/AGENTS.md](../../packages/rpc-router/AGENTS.md).
 - [test-bun.mjs](../../scripts/core/test-bun.mjs) is what `test:bun` runs. Fails when a test file reported no tests.
 
+## scriptc suites
+
+- `pnpm miondevx core scriptc-suites` ([scriptc-suites.mjs](../../scripts/core/scriptc-suites.mjs)) builds each covered
+  run-types suite from the `emitMode: 'ts'` output into a native binary with scriptc, runs it, and compares test names
+  with the same suite in the `runtypes-ts` vitest project. CI lane `scriptc`. Needs clang; the script fetches scriptc's
+  compiler itself (`pnpm rebuild scriptc`, `ignoreScripts` blocks its install script).
+- Covered suites: the `SUITES` list in that script, each pinning its flag counts. Adding a suite → add it there and to
+  the `include` of `packages/run-types/vitest.ts-emit.config.ts`.
+- A case scriptc cannot handle gets `scriptc: {skip, forms?, reason, version}` (`ScriptcSkip`,
+  `test/suites/validation/types.ts`). Prefer `no-run` (built, reported skipped) over `no-compile` (left out of the
+  build); `forms` narrows a `no-run` to some forms. Then update the suite's pinned counts.
+- `--suite <name>` runs one suite, `--keep` keeps the copied tree in `test/scriptc-suites/` (gitignored).
+
 ## Typecheck
 
 - `pnpm run typecheck` checks EVERY package. ONE config per package serves both check and editor.
