@@ -432,7 +432,7 @@ describe('every AGENTS.md, CLAUDE.md and skill file stays short and narrow', () 
     expect(row).toContain(`${max + 1} line(s) over ${wide} chars, first at line 1`);
   });
 
-  it('covers AGENTS.md and CLAUDE.md at any depth, every file inside a skills dir and .agents/', () => {
+  it('covers AGENTS.md and CLAUDE.md at any depth and markdown files under .agents/', () => {
     const files = [
       'AGENTS.md',
       '.agents/docs/git.md',
@@ -440,16 +440,18 @@ describe('every AGENTS.md, CLAUDE.md and skill file stays short and narrow', () 
       'CLAUDE.md',
       '.agents/skills/foo/SKILL.md',
       '.agents/skills/foo/references/notes.md',
-      '.agents/skills/foo/setup.sh',
     ];
     expect(agentDocOffenders(files.map((file) => ({file, text: longText(max + 1)})))).toHaveLength(files.length);
   });
 
-  it('ignores other docs, the submodule and dependency trees', () => {
+  it('ignores non-markdown files in .agents/, other docs, the submodule and dependency trees', () => {
     const files = [
       'README.md',
       'docs/AGENTS-notes.md',
       'packages/core/src/skills.ts',
+      '.agents/skills/foo/setup.sh',
+      '.agents/setup-antigravity.sh',
+      '.agents/environment.json',
       'ts-go-runtypes/third_party/tsgolint/AGENTS.md',
       'node_modules/pkg/skills/SKILL.md',
       'container/website/_deps/zod/AGENTS.md',
