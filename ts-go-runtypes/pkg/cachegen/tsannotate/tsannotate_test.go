@@ -26,6 +26,10 @@ func TestFunction(t *testing.T) {
 		{"a parameter read by a later default keeps its name",
 			"function(utl){return (a, b = a) => b}",
 			"function(_utl?: any){return (a?: any, b: any = a) => b}"},
+		// Found by the scriptc suites lane: scriptc calls no method and reads no `length` on an `any` value.
+		{"an empty array is any[]",
+			"function f(o){const keys = []; for (const k in o) keys.push(k); return keys}",
+			"function f(o?: any){const keys: any[] = []; for (const k in o) keys.push(k); return keys}"},
 		{"unparsable input comes back unchanged", "function (", "function ("},
 	}
 	for _, c := range cases {

@@ -14,7 +14,7 @@ func TestCreatePureFnTS_TypesEveryImplicitAny(t *testing.T) {
 		{"return (v) => v.map(x => x + 1).filter(async y => y);",
 			"function(_utl?: any){return (v?: any) => v.map((x?: any) => x + 1).filter(async (y?: any) => y);}"},
 		{"const out = {a: 1}; let last; const list = []; for (const k in out) last = k; try {} catch (err) {} return [list, last];",
-			"function(_utl?: any){const out: any = {a: 1}; let last: any; const list: any = []; for (const k in out) last = k; try {} catch (err: any) {} return [list, last];}"},
+			"function(_utl?: any){const out: any = {a: 1}; let last: any; const list: any[] = []; for (const k in out) last = k; try {} catch (err: any) {} return [list, last];}"},
 		{"return ({a, b}, ...more) => a + b + more.length + utl.x;",
 			"function(utl?: any){return ({a, b}: any, ...more: any) => a + b + more.length + utl.x;}"},
 	}
