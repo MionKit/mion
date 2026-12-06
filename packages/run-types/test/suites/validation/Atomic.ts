@@ -779,12 +779,6 @@ export const ATOMIC = {
 
   regexp: {
     title: 'RegExp',
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mockType/static'],
-      reason: 'the mock of a non-data root returns undefined while typed `RegExp`, and the binary checks the return',
-      version: '0.5.1',
-    },
     description: 'A `RegExp` is not data, so the factory throws on first call.',
     validateNotes: [
       'DataOnly strips RegExp: a pattern is code, not data. The Go pipeline renders an alwaysThrow factory (validate-non-data-root / validation-errors-non-data-root). The only regex a validator runs is a `pattern` format.',
