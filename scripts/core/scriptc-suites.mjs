@@ -193,12 +193,17 @@ function compileCopies(stdout = 'inherit') {
 /** Lists flags a newer scriptc no longer needs: a `no-run` test that passes, a `no-compile` case that builds alone. */
 function recheckFlags(suites, flagsBySuite, noRunBySuite) {
   const stale = [];
+  const unchecked = [];
   for (const suite of suites) {
     const binary = path.join(BIN_DIR, suite.name.replaceAll('/', '-'));
     if (!existsSync(binary)) continue;
     const run = spawnSync(binary, ['--run-skipped'], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
     const native = parseNativeResults(run.stdout ?? '');
-    for (const name of noRunBySuite.get(suite.name)) if (native.get(name) === 'pass') stale.push(`no-run: ${name}`);
+    for (const name of noRunBySuite.get(suite.name)) {
+      if (native.get(name) === 'pass') stale.push(`no-run: ${name}`);
+      // A crash ends the binary: the tests after it report nothing.
+      else if (!native.has(name)) unchecked.push(`no-run: ${name}`);
+    }
   }
   const runnerCopy = copyPathOf(RUNNER);
   for (const suite of suites) {
@@ -207,7 +212,12 @@ function recheckFlags(suites, flagsBySuite, noRunBySuite) {
       const title = prefix.slice(0, -' — '.length);
       console.log(`-> recheck no-compile: ${suite.name} "${title}"`);
       copySuite(entry, undefined, new Set([RUNNER]), title);
-      compileCopies('ignore');
+      // mion compile rejecting the case means the flag is still needed, not that the lane failed.
+      try {
+        compileCopies('ignore');
+      } catch {
+        continue;
+      }
       const binary = path.join(BIN_DIR, 'recheck');
       const caseEntry = path.join(OUT_DIR, 'test/scriptc-suites/suites', `${suite.name}.test.ts`);
       const build = spawnSync(SCRIPTC, ['build', caseEntry, '-o', binary], {cwd: OUT_DIR, encoding: 'utf8'});
@@ -215,8 +225,11 @@ function recheckFlags(suites, flagsBySuite, noRunBySuite) {
     }
     if (flagsBySuite.get(suite.name).noCompile.length) copySuite(entry, undefined, new Set([RUNNER]));
   }
+  // Back to the generated modules of the restored copies, for `--keep`.
+  if (suites.some((suite) => flagsBySuite.get(suite.name).noCompile.length)) compileCopies('ignore');
   if (!existsSync(runnerCopy)) throw new Error('scriptc-suites: the recheck lost the runner copy');
-  console.log(stale.length ? `-> flags no longer needed:\n  ${stale.join('\n  ')}` : '-> every flag is still needed');
+  if (unchecked.length) console.log(`-> not rechecked, the binary stopped before them:\n  ${unchecked.join('\n  ')}`);
+  console.log(stale.length ? `-> flags no longer needed:\n  ${stale.join('\n  ')}` : '-> no flag found stale');
 }
 
 function nodeResults(suites) {

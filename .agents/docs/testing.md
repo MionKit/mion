@@ -63,6 +63,7 @@ How to run and add JS + Go checks. Read before adding, running or reporting test
 - `--suite <name>` runs one suite, `--keep` keeps the copied tree in `test/scriptc-suites/` (gitignored).
 - `--recheck-flags` (after a scriptc upgrade) lists the flags no longer needed: each `no-run` test that passes when
   run anyway, each `no-compile` case that builds when copied back in alone (slow: one compile and build per case).
+  A crash stops the binary: the `no-run` tests after it are listed as not rechecked.
 
 ## Typecheck
 
