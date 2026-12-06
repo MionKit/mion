@@ -123,7 +123,10 @@ export interface MockNodeContext {
 }
 
 /** Call-time options are typed loosely so the return type stays structurally stable across `T`. **/
-export type MockTypeFn<T = unknown> = (options?: DeepPartial<RunTypeMockOptions>) => T;
+export type MockTypeFn<T = unknown> = (options?: DeepPartial<RunTypeMockOptions>) => MockValue<T>;
+
+/** A RegExp or function root is not data, so it mocks to `undefined` unless `nonDataTypes` is on. **/
+export type MockValue<T> = T extends RegExp | ((...args: never[]) => unknown) ? T | undefined : T;
 
 /** Recursive Partial — every object branch becomes optional. **/
 export type DeepPartial<T> = T extends object ? (T extends ReadonlyArray<unknown> ? T : {[K in keyof T]?: DeepPartial<T[K]>}) : T;

@@ -25,7 +25,7 @@ const ts = createRequire(import.meta.url)('typescript');
 
 // The covered suites, with the flag counts they pin: a new flag, a stale one or one of the wrong kind fails the run.
 // Atomic: 79 deserialize-form tests (80 less one `not supported`), 3 `Never` reflect forms, the `RegExp` mock.
-const SUITES = [{name: 'validation/Atomic', noCompile: 0, noRun: 83}];
+const SUITES = [{name: 'validation/Atomic', noCompile: 0, noRun: 82}];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
 // `new Function`, which builds but throws EvalError in a native binary.

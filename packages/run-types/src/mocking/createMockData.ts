@@ -15,7 +15,7 @@ import {mockRunType} from './mockType.ts';
 import {mockRunTypeInvalid} from './mockInvalid.ts';
 import {MockRandom, nativeMockRandom} from './mockRandom.ts';
 import {defaultMockOptions} from './constants.mock.ts';
-import type {MockNodeHook, MockOptions, MockTypeFn, RunTypeMockOptions, DeepPartial} from './mockTypes.ts';
+import type {MockNodeHook, MockOptions, MockTypeFn, MockValue, RunTypeMockOptions, DeepPartial} from './mockTypes.ts';
 
 /** Returns a mock-value generator for `T`; each call produces a fresh value that passes `validate<T>`.
  *  Options merge: call < factory < defaults. Takes a value-first schema (`createMockDataFn(rt)`) or the value/static form.
@@ -65,8 +65,8 @@ export function createMockDataFn<T>(
     // Promise resolver, which closes over `merged`). A fresh seeded instance each call ⇒ the same seed always
     // reproduces the same value; no seed reuses the stateless native instance.
     mockOpts.random = mockOpts.seed === undefined ? nativeMockRandom : new MockRandom(mockOpts.seed);
-    if (mockOpts.invalid) return mockRunTypeInvalid(runType, merged, []) as T;
-    return mockRunType(runType, merged, []) as T;
+    if (mockOpts.invalid) return mockRunTypeInvalid(runType, merged, []) as MockValue<T>;
+    return mockRunType(runType, merged, []) as MockValue<T>;
   }) as MockTypeFn<T>;
 }
 

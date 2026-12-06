@@ -232,8 +232,10 @@ CI: one job in `.github/workflows/ci.yml` (`ubuntu-latest`), its entry in `scrip
   hole.
 - Suite (Plan 5): one module-level enum in `Atomic.ts` (scriptc cannot build an enum declared in a function), and
   the empty expected-error lists are typed.
-- Skip flags gained `forms` (a `no-run` limited to some forms). Pinned for Atomic: 0 `no-compile`, 83 `no-run`
-  (79 `deserialize*` tests, the 3 `Never` reflect forms, the `RegExp` mock).
+- Skip flags gained `forms` (a `no-run` limited to some forms). Pinned for Atomic: 0 `no-compile`, 82 `no-run`
+  (79 `deserialize*` tests, the 3 `Never` reflect forms).
+- The lane found that a plain mock of a `RegExp` or function root is typed `T` but returns `undefined`.
+  `MockTypeFn<T>` now returns `MockValue<T>`, which adds `undefined` for those roots.
 - CI lane paths are the JS tree, which already holds every Go input of the binary: the lane contract keeps Go
   tests and generators out of lanes that only run the binary. Same hash as the `js` lane.
 - The genDir README never named tuples; unchanged.
