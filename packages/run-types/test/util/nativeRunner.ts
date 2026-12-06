@@ -52,6 +52,16 @@ export function it(name: string, body: () => void): void {
   });
 }
 
+// vitest's conditional forms: a test skipped by its condition reports `skip`, as vitest does.
+it.skipIf =
+  (condition: unknown) =>
+  (name: string, body: () => void): void => {
+    if (!condition) return it(name, body);
+    report('skip', describeNames.concat([name]).join(' > '));
+    nodeIt(name, {skip: true}, body);
+  };
+it.runIf = (condition: unknown) => it.skipIf(!condition);
+
 function withMessage(message: string | undefined, detail: string): string {
   return message === undefined ? detail : message + ': ' + detail;
 }
