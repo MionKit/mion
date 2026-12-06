@@ -52,7 +52,7 @@ export function it(name: string, body: () => void): void {
   });
 }
 
-// vitest's conditional forms: a test skipped by its condition reports `skip`, as vitest does.
+// A test skipped by its condition reports `skip`, as vitest does.
 it.skipIf =
   (condition: unknown) =>
   (name: string, body: () => void): void => {

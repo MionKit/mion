@@ -149,8 +149,8 @@ export interface ValidationCase {
    *  values (default 20) and asserts each passes `validate<T>()`. */
   mockType: Thunk<MockTypeFn<unknown>>;
   /** Plugin-rewritten thunk returning the mock generator — REFLECT
-   *  form. `T` inferred from a runtime value's declared type. A union value is written `x as U`: an
-   *  annotation `const v: U = x` narrows `v`, so `T` is the narrowed type while the mock makes any `U` member. */
+   *  form. `T` inferred from a runtime value's declared type. Write a union value `x as U`:
+   *  `const v: U = x` narrows `T` to `x`'s type while the mock makes any `U` member. */
   mockTypeReflect: Thunk<MockTypeFn<unknown>>;
   /** Adapter expectation for the mock case:
    *  - `'value'` (default) — every generated value must pass `validate<T>()`.
@@ -201,8 +201,7 @@ export interface ValidationCase {
   scriptc?: ScriptcSkip;
 }
 
-/** A case's sample values. Annotate a `getSamples` that mixes object shapes: a scriptc build cannot convert the
- *  inferred union of those literals into `unknown[]`. **/
+/** Annotate a `getSamples` mixing object shapes: a scriptc build cannot convert the inferred union to `unknown[]`. **/
 export interface ValidationSamples {
   valid: unknown[];
   invalid: unknown[];

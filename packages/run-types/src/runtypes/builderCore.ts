@@ -12,7 +12,7 @@ import type {BrandArg} from './builderTypes.ts';
 //
 // Each builder is an INJECTABLE MARKER (Tier 2): @mionjs/devtools fills the trailing `id?: InjectRunTypeId<…>` with the resolved structural id.
 
-// The keys a composer sniffs to tell a run-type argument from a params bag (`isRunTypeLike` in builders/compose.ts).
+// The keys `isRunTypeLike` (builders/compose.ts) sniffs to tell a run-type argument from a params bag.
 const RUN_TYPE_LIKE_KEYS = ['kind', 'type', '__rtType'];
 
 /** Resolves the live RunType node for an injected id: the exact node the type compiler produces for the builder's return type. **/
@@ -29,8 +29,8 @@ export function builderResult<T>(id: InjectRunTypeId<T> | string | undefined, ca
     const runType = getRTUtils().getRunType(resolvedId);
     if (runType) return runType as RunType<T>;
   }
-  // The stand-in gets the one member `RunType` requires, an empty `id`: a scriptc build checks the cast. The carrier
-  // rides under its own key, since its members (an object builder's property names) can clash with RunType's.
+  // An empty `id` is the one member `RunType` requires: a scriptc build checks the cast.
+  // The carrier rides under its own key: an object builder's property names can clash with RunType's.
   const members = carrier as Record<string, unknown>;
   const standIn: Record<string, unknown> = {id: '', carrier};
   for (const key of RUN_TYPE_LIKE_KEYS) if (key in members) standIn[key] = members[key];

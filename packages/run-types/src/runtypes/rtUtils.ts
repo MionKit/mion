@@ -307,8 +307,7 @@ export function entryCode(entry: CompiledTypeFn): string {
 function materializeRTFn(entry: CompiledTypeFn): asserts entry is InitializedTypeFn {
   if (entry.fn) return;
   if (!entry.createRTFn && !entry.code) return;
-  // Cycle guard: A's createRTFn calls `getRT('B')` and B's calls `getRT('A')`. The placeholder ends that re-entry
-  // at the `entry.fn` check and keeps the entry a real InitializedTypeFn (a scriptc binary checks that cast).
+  // Cycle guard for A -> getRT('B') -> getRT('A'); a placeholder, not undefined, as a scriptc binary checks the cast.
   // Closures read `A.fn` at call time, so they reach the real fn once A's factory returns.
   const placeholder: AnyFn = (..._args: unknown[]) => {
     throw new Error(`compiled fn "${entry.rtFnHash}" (${entry.typeName}) was called while its factory was still running`);

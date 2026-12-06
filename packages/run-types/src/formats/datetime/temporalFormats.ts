@@ -136,9 +136,8 @@ declare module '../../runtypes/dataOnly.ts' {
 // `formats` surface, so the Temporal-lib coupling stays in this one module; each converges on the same
 // structural id as the type-first `createValidateFn<Temporal.X>()` surface.
 
-// Each builder is its own overloaded function over `presetFormat`, with the same no-params/plain ↔ params/branded
-// split as the scalar leaves, not a builder a generic factory returns: scriptc cannot compile a generic function a
-// call returns. The signatures name `Temporal.*` only through the tag maps, so the `.d.ts` keeps them unresolved.
+// One overloaded function per builder, not a generic factory: scriptc cannot compile a generic function a call returns.
+// Signatures name `Temporal.*` only through the tag maps, so the `.d.ts` keeps them unresolved.
 /** Temporal field builder — `TFT.instant()` / `TFT.instant({min: '…'})`. **/
 export function instant(
   id?: InjectRunTypeId<TemporalBaseByTag['temporal.instant']>
