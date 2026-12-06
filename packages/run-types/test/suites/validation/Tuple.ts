@@ -164,7 +164,8 @@ export const TUPLE = {
         undefined,
         [new Date('invalid'), 123, 'hello', null, ['a'], 1n], // Invalid Date
         [new Date(), NaN, 'hello', null, ['a'], 1n], // NaN
-        [new Date(), 123, 'hello', undefined, ['a'], 1n], // undefined ≠ null literal
+        // Cast: scriptc cannot convert rows holding `undefined` next to the other array rows to `unknown`.
+        [new Date(), 123, 'hello', undefined, ['a'], 1n] as unknown[], // undefined ≠ null literal
       ],
     }),
     // NB: a too-SHORT (5-element) array for this required 6-slot tuple does NOT
@@ -522,9 +523,10 @@ export const TUPLE = {
         [3, 1n],
         [3, 1n, true],
         [3, 1n, true, 4],
-        [3, undefined, true, 4], // explicit undefined in the middle
-        [3, 1n, undefined, 4],
-        [3, undefined, undefined, 4],
+        // Cast: scriptc cannot convert rows holding `undefined` next to the other array rows to `unknown`.
+        [3, undefined, true, 4] as unknown[], // explicit undefined in the middle
+        [3, 1n, undefined, 4] as unknown[],
+        [3, undefined, undefined, 4] as unknown[],
       ],
       invalid: [
         [], // missing required first
