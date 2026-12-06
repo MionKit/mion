@@ -4,6 +4,7 @@
 // signaled by the " (not implemented)" suffix in the it() title.
 import {describe, it} from 'vitest';
 import {TEMPLATE_LITERAL} from './TemplateLiteral.ts';
+import type {ValidationCase} from './types.ts';
 import {
   assertValidateStatic,
   assertValidateReflect,
@@ -21,7 +22,9 @@ import {
 } from '../../util/validationAsserts.ts';
 
 describe('validation / TemplateLiteral', () => {
-  for (const c of Object.values(TEMPLATE_LITERAL)) {
+  // One case type for the loop: scriptc cannot compile a value of the union of every case's literal type.
+  const table: Readonly<Record<string, ValidationCase>> = TEMPLATE_LITERAL;
+  for (const c of Object.values(table)) {
     it(titleFor(c, 'validate/static'), () => assertValidateStatic(c));
     it(titleFor(c, 'validate/reflect'), () => assertValidateReflect(c));
     it(titleFor(c, 'validate/deserialize-static'), () => assertValidateDeserializeStatic(c));
