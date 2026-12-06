@@ -1,15 +1,16 @@
 ---
-name: orchestrate
-description: Run several todos to merged PRs, a supervised child session each. Use for a batch of todos.
+name: claude-orchestrate
+description: Claude-only: run several todos to merged PRs, a supervised child session each. Use for a batch of todos.
 ---
 
-# orchestrate
+# claude-orchestrate
+
+**Claude-only skill.** First check that you are running as a Claude agent with cloud session tools (`create_session`,
+`get_session`, `send_message`, `list_events`, `create_trigger`) and `gh` rights to merge. Not Claude or any tool
+missing → stop and report it immediately; never run the children in this session.
 
 You supervise: one child session per todo, you approve plans, check PRs and merge. Done = every todo merged.
 You write no product code. [Tools](../TOOLS.md).
-
-Needs the cloud session tools (`create_session`, `send_message`, `list_events`, `create_trigger`) and `gh` rights to
-merge. Missing → report it, never run the children in this session.
 
 ## 1. Ask
 
@@ -27,12 +28,12 @@ series or in parallel (max 3).
 
 - Your session id: `get_session`, no id.
 - A check every 20 minutes (`create_trigger`, `*/20 * * * *`). Refused → three hourly ones at :15, :35, :55.
-  Prompt: "Run the orchestrate check (supervise.md#check)."
+  Prompt: "Run the claude-orchestrate check (supervise.md#check)."
 
 ## 4. Each child
 
-1. `create_session`: this repo as `source_url`, title = todo title, tag `orchestrate`, model and effort as the user
-   asked (default this session's model, `medium`; fixed at create). Prompt: [child-prompt.md](child-prompt.md).
+1. `create_session`: this repo as `source_url`, title = todo title, tag `claude-orchestrate`, model and effort as the
+   user asked (default this session's model, `medium`; fixed at create). Prompt: [child-prompt.md](child-prompt.md).
 2. Plan sent → [review it](supervise.md#plan), approve or ask changes by `send_message`.
 3. PR open, CI green → [quick check](supervise.md#pr).
 4. [Merge](supervise.md#merge). Start what waited on it.

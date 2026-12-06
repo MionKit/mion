@@ -37,7 +37,8 @@ Each returns its answers + verified findings. Relay nothing yet.
 
 ## 4. Send group reports to the merger
 
-SendMessage every group report, whole + unedited, to the checklist reviewer (new Agent call loses context):
+Message every group report, whole + unedited, to the existing checklist reviewer (tool mapping; a new agent loses
+context):
 
 ```
 Group reports follow. Merge them into the report, step 7.

@@ -2,7 +2,7 @@
 
 ## Check
 
-Each child tagged `orchestrate`: `get_session`, `list_events` (kinds `user`, `assistant`, `result`, limit 100).
+Each child tagged `claude-orchestrate`: `get_session`, `list_events` (kinds `user`, `assistant`, `result`, limit 100).
 
 - Waits for plan → [Plan](#plan). Asks a question → answer it, or ask the user if only they can.
 - Quiet 20 minutes, or turn failed → message it to report and go on. Notifications can stop: never only wait.

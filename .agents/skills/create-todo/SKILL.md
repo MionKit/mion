@@ -14,7 +14,7 @@ Which body is the user's call; guidelines is the usual answer.
 ## Gate
 
 - ⚠️ Nothing written to disk until the user approves the drafted todo. Steps 1-5 = analysis.
-- Not in plan mode? Enter it once the request is captured (Claude: EnterPlanMode; Codex: plan mode if available):
+- Not in plan mode? Enter it once the request is captured (if the host exposes plan mode; [TOOLS.md](../TOOLS.md)):
   investigation stays read-only, approval is explicit.
 
 ## Metadata header (contract with implement-todo)

@@ -5,7 +5,7 @@ description: Hand an unrelated finding to a parallel background session, own tod
 
 # delegate-finding
 
-> **Codex + other non-Claude hosts:** first check you can start a session the user can see and steer
+> **Host check:** first verify your host can start a session the user can see and steer
 > (background-session section of [the tool mapping](../TOOLS.md)). An internal subagent does not count.
 > Cannot → skip steps 3-6: file the finding as a guidelines todo (step 2), commit it in the current PR,
 > name it in the PR description + final message, keep working.
@@ -40,17 +40,15 @@ Only a session the user started directly runs this skill. A delegated session (p
 3. **Pin a stable commit.** Commit current work + the new todo doc on YOUR branch, push.
    Handoff point: background session starts here, sees the todo + the exact tree that exposed the finding.
    Never hand off from a dirty or unpushed tree.
-4. **Spawn the background session.** MUST be one the user can peek at, reply to, steer:
-   a cloud session in their sessions list (claude.ai/code / the Claude Code app)
-   or a local [agent view](https://code.claude.com/docs/en/agent-view) session. Cloud sessions:
-   - Environment: the **Mion cloud environment** (named "Mion", carries the mion + mion setup scripts).
+4. **Spawn the background session.** MUST be one the user can peek at, reply to, and steer via the host's
+   user-visible session tool ([the tool mapping](../TOOLS.md)). Attach the repo source and revision:
    - Source: `https://github.com/MionKit/mion`, revision = your branch at the stable commit.
-     ⚠️ A session with no source dies at init: the setup script needs a checkout.
-5. **Instruct the child.** Standalone prompt (zero context). Always opens with a link to this session,
-   `https://claude.ai/code/<your session id>` (`get_session` with no id prints it), so every child traces to its parent.
+     ⚠️ A cloud session with no source dies at init: the setup script needs a checkout.
+5. **Instruct the child.** Standalone prompt (zero context). Always opens with the parent session's real link or id
+   from your host ([the tool mapping](../TOOLS.md)), so every child traces to its parent.
    Template:
    ```
-   You are fixing a finding delegated from the parent session https://claude.ai/code/<parent-session-id>.
+   You are fixing a finding delegated from the parent session <parent-session-link-or-id>.
    The spec is `docs/todos/<file>.md` on this checkout. Create a NEW branch cut from `origin/main`
    (e.g. `fix/<finding>`), carry the spec onto it with `git checkout <stable-sha> -- docs/todos/<file>.md`,
    then run the **implement-todo skill** on that spec end to end: plan, implement, PR-readiness gate,

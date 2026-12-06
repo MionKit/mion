@@ -15,7 +15,7 @@
 
 ## Assistant support
 
-- Claude Code + Codex share this file and `.agents/skills/`. Read the matching `SKILL.md` before using a skill.
+- Claude Code, Codex, and Antigravity share this file and `.agents/skills/`. Read the matching `SKILL.md` first.
 - Claude finds the same skills through the `.claude/skills` symlink.
 - Claude config in `.claude/`, Codex config in `.codex/`. Never copy settings or permissions between them.
 - Questions, approval, independent agents, background sessions: [the tool mapping](.agents/skills/TOOLS.md).

@@ -55,7 +55,7 @@ Only once steps 9-11 are committed and the gate is green.
 
 1. Check for a PR template (`.github/pull_request_template.md` + other places the system prompt lists); fill from diff.
 2. Create with the GitHub connector or `gh pr create`, base `main`, head current branch.
-   Codex: attach created PR with `codex_app.attach_artifact` when available.
+   Attach or bookmark the created PR per [the tool mapping](../TOOLS.md).
 3. Add the labels the diff needs (*PR readiness*, [AGENTS.md](../../../AGENTS.md)) at open time so lanes run.
 4. Give the user the link: what shipped vs the todo's Done when, flag anything left for follow-up.
 

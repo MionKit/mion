@@ -22,7 +22,7 @@ Planning (steps 1-6) asks the user questions in BOTH modes. Mode only decides wh
 
 - ⚠️ No file edits until the user approves a plan through the approval workflow.
 - Steps 1-6 = reading, investigating, asking. Analysis only. Step 7 starts only after approval.
-- Not in plan mode? Enter it once the todo is chosen (Claude: EnterPlanMode; Codex: plan mode if available).
+- Not in plan mode? Enter it once the todo is chosen (if the host has plan mode; [TOOLS.md](../TOOLS.md)).
   Then investigation cannot mutate files, questions read as planning, user sees the intent before the build.
 - Never answer planning questions for the user. Only after approval, only in automatic mode, decide yourself.
 

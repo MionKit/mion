@@ -37,7 +37,8 @@ Never read the diff to "check" a finding, never build the checklist: that puts b
    - Skip the question if the request already says ("review it and fix what matters") or calling skill passed it.
 2. **Spawn the checklist reviewer**: one independent `pr-reviewer`, target only. Template in [caller.md](caller.md).
 3. **Fan the groups out**: one `pr-reviewer` per group, all in ONE message. Template in [caller.md](caller.md).
-4. **Send group reports to the merger**: SendMessage to the checklist reviewer. Template in [caller.md](caller.md).
+4. **Send group reports to the merger**: message the existing checklist reviewer (tool mapping). Template in
+   [caller.md](caller.md).
 5. **Triage the report**: [caller.md](caller.md#5-triage). Read before presenting or fixing anything.
 
 ### Calling session must NOT
@@ -45,7 +46,7 @@ Never read the diff to "check" a finding, never build the checklist: that puts b
 - Review. Not before spawning, not "just the diff stat". Reading a finding's cited lines in triage is fine.
 - Build or edit the checklist. Show it to the user or ask approval, in either mode.
 - Drop a finding silently. Reviewed mode: only user drops. Automatic: drop only after reading, list each + reason.
-- Start a new checklist reviewer for the merge. SendMessage the first; group agents are the only other reviewers.
+- Start a new checklist reviewer for the merge. Message the first; group agents are the only other reviewers.
 - Trim a group's block when fanning out. Hand one agent two groups.
 
 ## Reviewer
