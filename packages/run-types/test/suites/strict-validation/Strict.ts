@@ -15,23 +15,23 @@ import {
 export type DeclaredKeys = {readonly [key: string]: DeclaredKeys | null} | readonly [DeclaredKeys];
 
 /** One `{expected: 'never'}` per undeclared key at any depth; a shape mismatch is the plain report's business. **/
-export function undeclaredKeyErrors(value: unknown, declared: DeclaredKeys, path: (string | number)[] = []): RTValidationError[] {
-  // Read as `unknown` then cast: a scriptc build cannot narrow the `DeclaredKeys` union with `Array.isArray`.
-  const declaredList: unknown = declared;
-  if (Array.isArray(declaredList)) {
+// `declared` is a DeclaredKeys read as `unknown` and walked through a Map: a scriptc binary crashes converting
+// that recursive index-signature union.
+export function undeclaredKeyErrors(value: unknown, declared: unknown, path: (string | number)[] = []): RTValidationError[] {
+  if (Array.isArray(declared)) {
     if (!Array.isArray(value)) return [];
-    const element = (declaredList as readonly [DeclaredKeys])[0];
+    const element: unknown = declared[0];
     return value.flatMap((item, index) => undeclaredKeyErrors(item, element, [...path, index]));
   }
   // An array in an object position is an object: its index keys count, as in the generated check.
   // Holds only where a required prop lets the object check admit arrays; a brand-guarded position reports the shape alone.
   if (typeof value !== 'object' || value === null) return [];
-  const props = declared as {readonly [key: string]: DeclaredKeys | null};
+  const props = new Map<string, unknown>(Object.entries(declared as object));
   const errors: RTValidationError[] = [];
   for (const key of Object.keys(value)) {
-    if (!Object.hasOwn(props, key)) errors.push({path: [...path, key], expected: 'never'});
-    else if (props[key] !== null)
-      errors.push(...undeclaredKeyErrors((value as Record<string, unknown>)[key], props[key], [...path, key]));
+    const sub = props.get(key);
+    if (!props.has(key)) errors.push({path: [...path, key], expected: 'never'});
+    else if (sub !== null) errors.push(...undeclaredKeyErrors((value as Record<string, unknown>)[key], sub, [...path, key]));
   }
   return errors;
 }
@@ -52,8 +52,8 @@ export interface StrictCase {
   /** The plain validators: the type half of the reference. */
   validate: () => (value: unknown) => boolean;
   errors: () => GetValidationErrorsFn;
-  /** The undeclared-key half of the reference; for a union, every key ANY member declares. */
-  declaredKeys: DeclaredKeys;
+  /** The undeclared-key half of the reference, a DeclaredKeys; for a union, every key ANY member declares. */
+  declaredKeys: unknown;
   /** Unions only: the fused validator answers per branch, which the merged allowlist cannot.
    *  Swaps the parity assertions for an explicit divergence check rather than relaxing them. */
   divergesFromReference?: true;
