@@ -134,7 +134,9 @@ export const findCycle = registerPureFnFactory(function () {
 
   return function findCycle(value: unknown, skeleton: CircularSkeleton): CircularPath | null {
     if (value === null || typeof value !== 'object' || !skeleton) return null;
-    const st: CircularWalkState = {c: skeleton.c, e: skeleton.e, stack: [], path: [], safe: []};
-    return dfs(value, 0, st) ? st.path.slice() : null;
+    // Own local for the path: typed output reads `st` as `any`, and scriptc cannot call a method on an `any` value.
+    const path: CircularPath = [];
+    const st: CircularWalkState = {c: skeleton.c, e: skeleton.e, stack: [], path, safe: []};
+    return dfs(value, 0, st) ? path.slice() : null;
   };
 }, findCycleId);
