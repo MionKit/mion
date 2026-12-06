@@ -24,7 +24,7 @@ const SCRIPTC = path.join(REPO_ROOT, 'node_modules/.bin/scriptc');
 const ts = createRequire(import.meta.url)('typescript');
 
 // The covered suites, with the flag counts they pin: a new flag, a stale one or one of the wrong kind fails the run.
-// Atomic: 79 deserialize-form tests (80 less one `not supported`), 3 `Never` reflect forms, the `RegExp` mock.
+// Atomic: 79 deserialize-form tests (80 less one `not supported`), 3 `Never` reflect forms.
 const SUITES = [{name: 'validation/Atomic', noCompile: 0, noRun: 82}];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
@@ -79,28 +79,40 @@ function caseFlag(objectLiteral) {
 }
 
 /** Copies `entry` and every test file it reaches, rewritten for the native build. Returns the flagged test-name starts. */
-export function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = new Set()) {
+function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = new Set()) {
   if (copied.has(entry)) return flags;
   copied.add(entry);
-  const text = readFileSync(entry, 'utf8');
-  const sourceFile = ts.createSourceFile(entry, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const target = copyPathOf(entry);
+  const specifierFor = (specifier) => {
+    if (specifier === 'vitest') {
+      copySuite(RUNNER, flags, copied);
+      return relativeSpecifier(target, copyPathOf(RUNNER));
+    }
+    if (SOURCE_EXPORTS[specifier]) return relativeSpecifier(target, SOURCE_EXPORTS[specifier]);
+    if (!specifier.startsWith('.')) return undefined;
+    const file = path.resolve(path.dirname(entry), specifier);
+    // A test file is copied next to this one, so its relative specifier stays as written.
+    if (isTestFile(file)) return void copySuite(file, flags, copied);
+    return relativeSpecifier(target, file);
+  };
+  const rewritten = rewriteSuiteSource(entry, readFileSync(entry, 'utf8'), specifierFor);
+  flags.noRun.push(...rewritten.noRun);
+  flags.noCompile.push(...rewritten.noCompile);
+  mkdirSync(path.dirname(target), {recursive: true});
+  writeFileSync(target, rewritten.output);
+  return flags;
+}
+
+/** One file's rewrite: `specifierFor` maps an import specifier to its new text (undefined keeps it), and every case
+ *  flagged `no-compile` is removed with its trailing comma. Returns the text and the flagged test-name starts. */
+export function rewriteSuiteSource(fileName, text, specifierFor) {
+  const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const edits = [];
+  const noRun = [];
+  const noCompile = [];
   for (const literal of moduleSpecifiers(sourceFile)) {
-    const specifier = literal.text;
-    let resolved;
-    if (specifier === 'vitest') resolved = copyPathOf(RUNNER);
-    else if (SOURCE_EXPORTS[specifier]) resolved = SOURCE_EXPORTS[specifier];
-    else if (specifier.startsWith('.')) {
-      const file = path.resolve(path.dirname(entry), specifier);
-      if (isTestFile(file)) {
-        copySuite(file, flags, copied);
-        continue;
-      }
-      resolved = file;
-    } else continue;
-    if (specifier === 'vitest') copySuite(RUNNER, flags, copied);
-    edits.push({start: literal.getStart() + 1, end: literal.getEnd() - 1, text: relativeSpecifier(target, resolved)});
+    const replacement = specifierFor(literal.text);
+    if (replacement !== undefined) edits.push({start: literal.getStart() + 1, end: literal.getEnd() - 1, text: replacement});
   }
   const visit = (node) => {
     if (ts.isObjectLiteralExpression(node)) {
@@ -108,13 +120,13 @@ export function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = ne
         if (!ts.isPropertyAssignment(prop) || !ts.isObjectLiteralExpression(prop.initializer)) continue;
         const flag = caseFlag(prop.initializer);
         if (!flag) continue;
-        if (flag.skip === 'no-run') flags.noRun.push(...flag.prefixes);
+        if (flag.skip === 'no-run') noRun.push(...flag.prefixes);
         else if (flag.skip === 'no-compile') {
-          if (flag.hasForms) throw new Error(`scriptc-suites: ${entry}: case "${flag.title}": no-compile removes the whole case, it takes no forms`);
-          flags.noCompile.push(...flag.prefixes);
+          if (flag.hasForms) throw new Error(`scriptc-suites: ${fileName}: case "${flag.title}": no-compile removes the whole case, it takes no forms`);
+          noCompile.push(...flag.prefixes);
           const end = text[prop.getEnd()] === ',' ? prop.getEnd() + 1 : prop.getEnd();
           edits.push({start: prop.getFullStart(), end, text: ''});
-        } else throw new Error(`scriptc-suites: ${entry}: case "${flag.title}" has unknown skip '${flag.skip}'`);
+        } else throw new Error(`scriptc-suites: ${fileName}: case "${flag.title}" has unknown skip '${flag.skip}'`);
       }
     }
     ts.forEachChild(node, visit);
@@ -123,9 +135,7 @@ export function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = ne
   let output = text;
   for (const edit of edits.sort((a, b) => b.start - a.start))
     output = output.slice(0, edit.start) + edit.text + output.slice(edit.end);
-  mkdirSync(path.dirname(target), {recursive: true});
-  writeFileSync(target, output);
-  return flags;
+  return {output, noRun, noCompile};
 }
 
 // The runner's copy carries the flags: it registers those tests as skipped.
@@ -152,7 +162,7 @@ function linkPackage() {
 }
 
 // pnpm 11's `ignoreScripts` leaves scriptc's native compiler uninstalled; its install step only copies files.
-export function ensureScriptc() {
+function ensureScriptc() {
   const probe = spawnSync(SCRIPTC, ['--version'], {encoding: 'utf8'});
   if (probe.status === 0) return;
   console.log('-> scriptc: installing its native compiler (pnpm rebuild scriptc)');
@@ -182,6 +192,10 @@ function main() {
   const args = process.argv.slice(2);
   const keep = args.includes('--keep');
   const only = args.includes('--suite') ? args[args.indexOf('--suite') + 1] : '';
+  if (args.includes('--suite') && !only) {
+    console.error(`scriptc-suites: --suite needs a name. Try: ${SUITES.map((s) => s.name).join(' | ')}`);
+    process.exit(2);
+  }
   const suites = only ? SUITES.filter((suite) => suite.name === only) : SUITES;
   if (suites.length === 0) {
     console.error(`scriptc-suites: unknown --suite '${only}'. Try: ${SUITES.map((s) => s.name).join(' | ')}`);
@@ -236,7 +250,8 @@ function main() {
         ...[...node.keys()].filter((name) => NO_RUN_FORMS.some((form) => name.endsWith(' — ' + form))),
         ...namesFor(node, copied.noRun),
       ]);
-      const flags = {noRun, noCompile: namesFor(node, copied.noCompile), expected: suite};
+      const unmatched = [...copied.noRun, ...copied.noCompile].filter((prefix) => namesFor(node, [prefix]).size === 0);
+      const flags = {noRun, noCompile: namesFor(node, copied.noCompile), unmatched, expected: suite};
       const problems = compareSuite({node, native, flags});
       const totals = summarize({node, native, flags});
       console.log(
