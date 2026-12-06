@@ -5,6 +5,7 @@ import path from 'node:path';
 import {createRequire} from 'node:module';
 import * as nodeModule from 'node:module';
 import {spawnSync} from 'node:child_process';
+import ts from 'typescript';
 
 const require = createRequire(import.meta.url);
 const stripTypes = (nodeModule as unknown as {stripTypeScriptTypes: (code: string) => string}).stripTypeScriptTypes;
@@ -53,28 +54,58 @@ export function stripTypeScript(code: string): string {
   return stripTypes(code);
 }
 
-// Differences the two modes have by design, none of them logic: emitMode ts names `.ts` files, spells an absent
-// tuple-head slot `undefined`, prefixes an unused parameter `_` and parenthesizes a lone arrow parameter to type it.
-// Plus one build difference: a sample-less pattern's generated mockSamples pool re-rolls every build.
+const MOCK_SAMPLES = /"mockSamples":\s*\[(?:\s*"(?:[^"\\]|\\.)*"\s*,?)*\s*\]/g;
+
+// Differences the two modes' code has by design, none of them logic: emitMode ts names `.ts` files, prefixes an unused
+// parameter `_` and parenthesizes a lone arrow parameter to type it. Plus one build difference: a sample-less
+// pattern's generated mockSamples pool re-rolls every build.
 function normalize(code: string): string {
   // The `_` prefix goes before whitespace does, while a space still separates `const _x` into two tokens.
   return code
-    .replace(/"mockSamples":\s*\[(?:\s*"(?:[^"\\]|\\.)*"\s*,?)*\s*\]/g, '"mockSamples":[]')
+    .replace(MOCK_SAMPLES, '"mockSamples":[]')
     .replace(/(?<![\w$])_([A-Za-z$])/g, '$1')
     .replace(/\s+/g, '')
     .replace(/\.ts'/g, ".js'")
-    .replace(/=\[([^,]+),(undefined|\(\)=>\[[^\]]*\]|rtL|),(undefined|ini\d*|),/g, (head) => head.replaceAll('undefined', ''))
     .replace(/\(([A-Za-z_$][\w$]*)\)=>/g, '$1=>');
 }
 
-/** Null when the typed module minus its types IS the emitMode 'both' module, code string included. **/
+// An entry's shipped values in slot order: a tuple's elements and an object's members, holes and `undefined` left
+// out, so the two forms of one entry read the same. A string is kept byte for byte (the code strings), a function is
+// compared minus its types.
+function entryValues(node: ts.Node, source: ts.SourceFile): string {
+  if (ts.isArrayLiteralExpression(node) || ts.isObjectLiteralExpression(node)) {
+    const items: ts.Node[] = ts.isArrayLiteralExpression(node)
+      ? [...node.elements]
+      : node.properties.map((member) => (ts.isPropertyAssignment(member) ? member.initializer : member));
+    const shipped = items.filter((item) => !ts.isOmittedExpression(item) && item.getText(source) !== 'undefined');
+    return '[' + shipped.map((item) => entryValues(item, source)).join(',') + ']';
+  }
+  if (ts.isStringLiteral(node)) return node.getText(source).replace(MOCK_SAMPLES, '"mockSamples":[]');
+  return normalize(node.getText(source));
+}
+
+// A module as its statements: the entry export by its values, everything else normalized.
+function moduleShape(code: string): string[] {
+  const source = ts.createSourceFile('m.js', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  return source.statements.map((statement) => {
+    const declaration = ts.isVariableStatement(statement) ? statement.declarationList.declarations[0] : undefined;
+    if (!declaration?.initializer || !/^export\s/.test(statement.getText(source))) return normalize(statement.getText(source));
+    return `export const ${declaration.name.getText(source)}=${entryValues(declaration.initializer, source)}`;
+  });
+}
+
+/** Null when the typed module minus its types ships what the emitMode 'both' module does: each slot the same value,
+ *  the code strings byte for byte, each function the same once its types are gone. **/
 export function stripParityViolation(name: string, typedModule: string, bothModule: string): string | null {
-  const typed = normalize(stripTypeScript(typedModule));
-  const both = normalize(bothModule);
-  if (typed === both) return null;
-  let at = 0;
-  while (at < typed.length && typed[at] === both[at]) at++;
-  return `${name}: stripped typed module differs from emitMode both at ${at}\n  ts:   …${typed.slice(at, at + 120)}\n  both: …${both.slice(at, at + 120)}`;
+  const typed = moduleShape(stripTypeScript(typedModule).replace(/^import type [^\n]*\n/gm, ''));
+  const both = moduleShape(bothModule);
+  const at = typed.findIndex((statement, index) => statement !== both[index]);
+  if (at === -1 && typed.length === both.length) return null;
+  const index = at === -1 ? typed.length : at;
+  const [left, right] = [typed[index] ?? '', both[index] ?? ''];
+  let char = 0;
+  while (char < left.length && left[char] === right[char]) char++;
+  return `${name}: stripped typed module differs from emitMode both in statement ${index} at ${char}\n  ts:   …${left.slice(char, char + 120)}\n  both: …${right.slice(char, char + 120)}`;
 }
 
 /** Null when a type module strips to nothing but its doc comment: types cost no runtime byte. **/
