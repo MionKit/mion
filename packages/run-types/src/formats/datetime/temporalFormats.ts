@@ -15,16 +15,11 @@
 
 import type {__rtFormatName, __rtFormatParams} from '../../runtypes/sentinelKeys.ts';
 
-import {builderResult, isParamsBag} from '../../runtypes/builderCore.ts';
+import {presetFormat} from '../string/stringFormats.ts';
 import type {MinMax} from './dateTimeParams.ts';
 import type {RunType} from '../../runtypes/types.ts';
-import type {InjectRunTypeId} from '../../markers.ts';
-import type {
-  TemporalFormatByTag,
-  TemporalBaseByTag,
-  TemporalBuilderFn,
-  TemporalInstanceBuilderFn,
-} from '../../runtypes/builderTypes.ts';
+import type {CompTimeArgs, InjectRunTypeId} from '../../markers.ts';
+import type {ExactParams, TemporalFormatByTag, TemporalBaseByTag} from '../../runtypes/builderTypes.ts';
 
 // PlainMonthDay (no static compare) and Duration (a length, not an instant) are intentionally absent:
 // they have no min/max ordering semantics.
@@ -141,43 +136,84 @@ declare module '../../runtypes/dataOnly.ts' {
 // `formats` surface, so the Temporal-lib coupling stays in this one module; each converges on the same
 // structural id as the type-first `createValidateFn<Temporal.X>()` surface.
 
-// Shared factory for the 6 orderable temporal builders, with the same no-params/plain ↔
-// params/branded overload split as the scalar leaves.
-function temporalBuilder<Tag extends keyof TemporalFormatByTag<MinMax>>(tag: Tag): TemporalBuilderFn<Tag> {
-  const build = (
-    formatParamsOrId?: MinMax | InjectRunTypeId<TemporalBaseByTag[Tag]>,
-    id?: InjectRunTypeId<TemporalBaseByTag[Tag]>
-  ): RunType<TemporalBaseByTag[Tag]> => {
-    const isParams = isParamsBag(formatParamsOrId);
-    const formatParams = isParams ? formatParamsOrId : {};
-    const injectedId = isParams ? id : ((formatParamsOrId as InjectRunTypeId<TemporalBaseByTag[Tag]> | undefined) ?? id);
-    return builderResult(injectedId, {type: tag, formatParams});
-  };
-  return build as TemporalBuilderFn<Tag>;
-}
-
-/** A no-ordering temporal builder (`plainMonthDay` / `duration`): no min/max semantics, so only the
- *  no-params overload, returning the raw instance type the type-first form converges with. **/
-function temporalInstanceBuilder<Tag extends 'temporal.plainMonthDay' | 'temporal.duration'>(
-  tag: Tag
-): TemporalInstanceBuilderFn<Tag> {
-  return ((id?: InjectRunTypeId<TemporalBaseByTag[Tag]>) =>
-    builderResult(id, {type: tag, formatParams: {}})) as TemporalInstanceBuilderFn<Tag>;
-}
-
+// Each builder is its own overloaded function over `presetFormat`, with the same no-params/plain ↔ params/branded
+// split as the scalar leaves, not a builder a generic factory returns: scriptc cannot compile a generic function a
+// call returns. The signatures name `Temporal.*` only through the tag maps, so the `.d.ts` keeps them unresolved.
 /** Temporal field builder — `TFT.instant()` / `TFT.instant({min: '…'})`. **/
-export const instant = temporalBuilder('temporal.instant');
+export function instant(
+  id?: InjectRunTypeId<TemporalBaseByTag['temporal.instant']>
+): RunType<TemporalBaseByTag['temporal.instant']>;
+export function instant<const P extends MinMax>(
+  formatParams: CompTimeArgs<ExactParams<P, MinMax>>,
+  id?: InjectRunTypeId<TemporalFormatByTag<P>['temporal.instant']>
+): RunType<TemporalFormatByTag<P>['temporal.instant']>;
+export function instant(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('temporal.instant', formatParamsOrId, id);
+}
 /** Temporal field builder — `TFT.zonedDateTime()`. **/
-export const zonedDateTime = temporalBuilder('temporal.zonedDateTime');
+export function zonedDateTime(
+  id?: InjectRunTypeId<TemporalBaseByTag['temporal.zonedDateTime']>
+): RunType<TemporalBaseByTag['temporal.zonedDateTime']>;
+export function zonedDateTime<const P extends MinMax>(
+  formatParams: CompTimeArgs<ExactParams<P, MinMax>>,
+  id?: InjectRunTypeId<TemporalFormatByTag<P>['temporal.zonedDateTime']>
+): RunType<TemporalFormatByTag<P>['temporal.zonedDateTime']>;
+export function zonedDateTime(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('temporal.zonedDateTime', formatParamsOrId, id);
+}
 /** Temporal field builder — `TFT.plainDate()`. **/
-export const plainDate = temporalBuilder('temporal.plainDate');
+export function plainDate(
+  id?: InjectRunTypeId<TemporalBaseByTag['temporal.plainDate']>
+): RunType<TemporalBaseByTag['temporal.plainDate']>;
+export function plainDate<const P extends MinMax>(
+  formatParams: CompTimeArgs<ExactParams<P, MinMax>>,
+  id?: InjectRunTypeId<TemporalFormatByTag<P>['temporal.plainDate']>
+): RunType<TemporalFormatByTag<P>['temporal.plainDate']>;
+export function plainDate(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('temporal.plainDate', formatParamsOrId, id);
+}
 /** Temporal field builder — `TFT.plainTime()`. **/
-export const plainTime = temporalBuilder('temporal.plainTime');
+export function plainTime(
+  id?: InjectRunTypeId<TemporalBaseByTag['temporal.plainTime']>
+): RunType<TemporalBaseByTag['temporal.plainTime']>;
+export function plainTime<const P extends MinMax>(
+  formatParams: CompTimeArgs<ExactParams<P, MinMax>>,
+  id?: InjectRunTypeId<TemporalFormatByTag<P>['temporal.plainTime']>
+): RunType<TemporalFormatByTag<P>['temporal.plainTime']>;
+export function plainTime(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('temporal.plainTime', formatParamsOrId, id);
+}
 /** Temporal field builder — `TFT.plainDateTime()`. **/
-export const plainDateTime = temporalBuilder('temporal.plainDateTime');
+export function plainDateTime(
+  id?: InjectRunTypeId<TemporalBaseByTag['temporal.plainDateTime']>
+): RunType<TemporalBaseByTag['temporal.plainDateTime']>;
+export function plainDateTime<const P extends MinMax>(
+  formatParams: CompTimeArgs<ExactParams<P, MinMax>>,
+  id?: InjectRunTypeId<TemporalFormatByTag<P>['temporal.plainDateTime']>
+): RunType<TemporalFormatByTag<P>['temporal.plainDateTime']>;
+export function plainDateTime(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('temporal.plainDateTime', formatParamsOrId, id);
+}
 /** Temporal field builder — `TFT.plainYearMonth()`. **/
-export const plainYearMonth = temporalBuilder('temporal.plainYearMonth');
-/** Temporal field builder — `TFT.plainMonthDay()` (no ordering). **/
-export const plainMonthDay = temporalInstanceBuilder('temporal.plainMonthDay');
-/** Temporal field builder — `TFT.duration()` (no ordering). **/
-export const duration = temporalInstanceBuilder('temporal.duration');
+export function plainYearMonth(
+  id?: InjectRunTypeId<TemporalBaseByTag['temporal.plainYearMonth']>
+): RunType<TemporalBaseByTag['temporal.plainYearMonth']>;
+export function plainYearMonth<const P extends MinMax>(
+  formatParams: CompTimeArgs<ExactParams<P, MinMax>>,
+  id?: InjectRunTypeId<TemporalFormatByTag<P>['temporal.plainYearMonth']>
+): RunType<TemporalFormatByTag<P>['temporal.plainYearMonth']>;
+export function plainYearMonth(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('temporal.plainYearMonth', formatParamsOrId, id);
+}
+/** Temporal field builder — `TFT.plainMonthDay()` (no ordering, so no params). **/
+export function plainMonthDay(
+  id?: InjectRunTypeId<TemporalBaseByTag['temporal.plainMonthDay']>
+): RunType<TemporalBaseByTag['temporal.plainMonthDay']> {
+  return presetFormat('temporal.plainMonthDay', id, undefined) as RunType<TemporalBaseByTag['temporal.plainMonthDay']>;
+}
+/** Temporal field builder — `TFT.duration()` (no ordering, so no params). **/
+export function duration(
+  id?: InjectRunTypeId<TemporalBaseByTag['temporal.duration']>
+): RunType<TemporalBaseByTag['temporal.duration']> {
+  return presetFormat('temporal.duration', id, undefined) as RunType<TemporalBaseByTag['temporal.duration']>;
+}

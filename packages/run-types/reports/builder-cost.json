@@ -324,9 +324,9 @@
     {
       "group": "datetime",
       "label": "temporal.instant({min})",
-      "fixed": 162,
+      "fixed": 132,
       "fixedBudget": 162,
-      "marginal": 37,
+      "marginal": 34,
       "marginalBudget": 37
     },
     {
