@@ -25,7 +25,7 @@ const ts = createRequire(import.meta.url)('typescript');
 // Object: deserialize-form tests plus the flagged index-signature, class and callable forms.
 // Tuple: 48 deserialize-form tests. Circular: 28 deserialize-form tests.
 // TypeMappings: 12 deserialize-form tests. TemplateLiteral: 28 deserialize-form tests.
-// Union: 84 deserialize-form tests, 2 method-member mock forms.
+// Union: 84 deserialize-form tests, 2 method-member mock forms. Utility: 80 deserialize-form tests.
 const SUITES = [
   {name: 'validation/Atomic', noCompile: 0, noRun: 82},
   {name: 'validation/Array', noCompile: 0, noRun: 72},
@@ -33,6 +33,7 @@ const SUITES = [
   {name: 'validation/Tuple', noCompile: 0, noRun: 48},
   {name: 'validation/Circular', noCompile: 0, noRun: 28},
   {name: 'validation/Union', noCompile: 0, noRun: 86},
+  {name: 'validation/Utility', noCompile: 0, noRun: 80},
   {name: 'validation/TypeMappings', noCompile: 0, noRun: 12},
   {name: 'validation/TemplateLiteral', noCompile: 0, noRun: 28},
 ];

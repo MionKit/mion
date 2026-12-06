@@ -854,7 +854,7 @@ export const UTILITY = {
         | {kind: 'circle'; radius: number}
         | {kind: 'square'; x: number}
         | {kind: 'triangle'; base: number; height: number};
-      const v: Exclude<Shape, {kind: 'circle'}> = {kind: 'square', x: 5};
+      const v = {kind: 'square', x: 5} as Exclude<Shape, {kind: 'circle'}>;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -917,7 +917,7 @@ export const UTILITY = {
     },
     mockType: () => createMockDataFn<NonNullable<string | number | null | undefined>>(),
     mockTypeReflect: () => {
-      const v: NonNullable<string | number | null | undefined> = 'hello';
+      const v = 'hello' as NonNullable<string | number | null | undefined>;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -2281,7 +2281,7 @@ export const UTILITY = {
     },
     mockTypeReflect: () => {
       type Wrap<T> = T extends any ? {w: T} : never;
-      const v: Wrap<string | number> = {w: 'x'};
+      const v = {w: 'x'} as Wrap<string | number>;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
