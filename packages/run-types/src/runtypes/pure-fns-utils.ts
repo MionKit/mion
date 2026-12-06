@@ -19,22 +19,12 @@ import {
 // It has to be the real `RTUtils`: the build records a dep through the `CompTimeArgs` brand on `getPureFn`'s first
 // parameter, so a hand-rolled local shape with a plain `string` parameter is silently not tracked.
 import type {RTUtils} from './rtUtils.ts';
+// The real error types, not a local copy: a scriptc build copies an array whose element type differs, so the
+// errors `_err` pushes would land in a copy.
+import type {RTValidationError, RTValidationErrorPathSegment as Segment} from '../createRTFunctions.ts';
 
 // Slim local aliases for the RT utils surface, kept here so this file stays dependency-free.
 type StrNumber = string | number;
-type TypeFormatError = {
-  name: string;
-  val: StrNumber | boolean | bigint | (StrNumber | boolean | bigint)[];
-  formatPath: StrNumber[];
-  // Which way the format failed, for a format with more than one; documented twin in ../createRTFunctions.ts.
-  errorType?: string;
-  isCurrency?: boolean;
-};
-interface RTValidationError {
-  path: (StrNumber | object)[];
-  expected: string;
-  format?: TypeFormatError;
-}
 
 // Ambient declaration: the package's tsconfig sets `types: []`, so Bun's globals aren't visible.
 // `Bun` is the one runtime probe the pure-fn purity checker allows (`process` / `globalThis` / `global` are forbidden).
@@ -197,7 +187,7 @@ export const uniqueMapEntries = registerPureFnFactory(function (utl: RTUtils) {
 }, uniqueMapEntriesId);
 
 export const newRunTypeErr = registerPureFnFactory(function () {
-  return function _err(pλth: readonly StrNumber[], εrr: RTValidationError[], expected: string, accessPath?: StrNumber[]): void {
+  return function _err(pλth: readonly Segment[], εrr: RTValidationError[], expected: string, accessPath?: Segment[]): void {
     // accessPath is a fresh literal per call site evaluation, so it can be handed over when pλth adds nothing; pλth never can.
     const path = accessPath === undefined ? pλth.slice() : pλth.length === 0 ? accessPath : pλth.concat(accessPath);
     const runTypeErr: RTValidationError = {expected, path};

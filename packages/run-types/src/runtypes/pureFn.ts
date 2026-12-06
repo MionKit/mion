@@ -6,6 +6,7 @@
  * ######## */
 
 import type {CompiledPureFunction, PureFunction as PureFn, PureFunctionFactory as PureFnFactory} from './types.ts';
+import type {RTUtils} from './rtUtils.ts';
 import {getRTUtils} from './rtUtils.ts';
 import {initFromTuple, isEntryTuple, type EntryTuple} from './entryTuple.ts';
 import type {
@@ -24,8 +25,9 @@ export type PureFnId<ID extends string = string> = ID & {readonly __rtPureFnIdBr
 // DIRECT: the argument IS the pure fn and the compiler wraps it into `() => fn`, so `inputFrom(t => t.id)` works.
 // That wrap is a BUILD-TIME concern (the Go extractor synthesises the factory), so both registrars share the core below.
 // `wrap` only matters on the dev-override path, where the argument is the live function rather than a tuple.
-function asFactory(fn: PureFn | PureFnFactory, wrap: boolean): PureFnFactory {
-  return wrap ? () => fn as PureFn : (fn as PureFnFactory);
+// `fn` stays `unknown`: a cast to a union of function types breaks the calls in a scriptc build.
+function asFactory(fn: unknown, wrap: boolean): PureFnFactory {
+  return wrap ? () => fn : (fn as PureFnFactory);
 }
 
 /** Shared registration core, and the one place the three shapes of `arg` are told apart. */
@@ -57,7 +59,7 @@ function registerCore(caller: string, arg: unknown, id: string | undefined, wrap
   if (existing) {
     if (arg) {
       // Manual override — dev-tool only. The build rewrite injects the tuple.
-      existing.createPureFn = asFactory(arg as PureFn | PureFnFactory, wrap);
+      existing.createPureFn = asFactory(arg, wrap);
       existing.fn = undefined;
     }
     return id as PureFnId;
@@ -70,7 +72,7 @@ function registerCore(caller: string, arg: unknown, id: string | undefined, wrap
       paramNames: [],
       code: '',
       pureFnDependencies: [],
-      createPureFn: asFactory(arg as PureFn | PureFnFactory, wrap),
+      createPureFn: asFactory(arg, wrap),
       fn: undefined,
     };
     getRTUtils().addPureFn(id, compiled);
@@ -82,7 +84,9 @@ function registerCore(caller: string, arg: unknown, id: string | undefined, wrap
 /** FACTORY registration: `createPureFn` is emitted as-is, so it can compile one-time setup and compose other pure fns through `utl.usePureFn(otherId)`. */
 // Returns the id the build computed, the value other pure fns import to reach this one; `null` registers a hollowed pure fn.
 // The contract is encoded in the parameter brands, so the Go scanner discovers calls by brand and a library can wrap this registrar by forwarding both.
-export function registerPureFnFactory<F extends PureFnFactory, ID extends string = string>(
+// F's constraint returns a function, unlike the stored `PureFnFactory`, so an untyped inner callback still gets its
+// parameter types from it.
+export function registerPureFnFactory<F extends (rtUtils: RTUtils) => PureFn, ID extends string = string>(
   createPureFn: PureFunctionFactoryMarker<F> | null,
   id?: InjectPureFnId<F> & ID
 ): PureFnId<ID> {

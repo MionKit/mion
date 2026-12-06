@@ -60,10 +60,12 @@ function resolveDeserializedEntry<F extends AnyFn>(fnName: string, identityFn: F
       `${fnName}(): no RTCompiledFn entry for "${key}" in rtUtils. The build pipeline didn't emit a factory for that runtype.`
     );
   }
-  if (entry.isNoop) return entry.fn as F;
+  const noopFn: unknown = entry.fn;
+  if (entry.isNoop) return noopFn as F;
   // entryCode returns the body verbatim (code/both modes) or derives it from
   // the live factory (functions mode), so this round-trips in every emit mode.
-  return buildFactoryFromCode(entryCode(entry))(utils) as F;
+  const built: unknown = buildFactoryFromCode(entryCode(entry))(utils);
+  return built as F;
 }
 
 /** Three-arg deserialize wrapper for families that honour `ValidateOptions`

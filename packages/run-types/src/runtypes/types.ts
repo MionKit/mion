@@ -23,7 +23,9 @@ import type {
 
 export type PureFunction = (...args: any[]) => any;
 
-export type PureFunctionFactory = (rtUtils: RTUtils) => PureFunction;
+/** Returns the pure function. Typed `unknown`: scriptc calls a factory typed to return `PureFunction` as one with no
+ *  arguments and fails at run time. */
+export type PureFunctionFactory = (rtUtils: RTUtils) => unknown;
 
 export interface PureFunctionData {
   /** Package plus shipped-body hash (`@acme/text:Kq3f_xN9pQ`), computed by the build; the cache key. */
@@ -187,16 +189,15 @@ export interface CompiledTypeFn<Fn extends AnyFn = AnyFn> extends CompiledFnData
   /** Factory closure wrapping the rt function with its context-code prologue. Optional: in `code` mode (default)
    *  the Go renderer emits `undefined` and `materializeRTFn` rebuilds it on first lookup, while
    *  `--emit-mode functions|both` emits the closure eagerly for runtimes that can't use `new Function`. Always
-   *  set on alwaysThrow entries; always undefined on noop entries. **/
-  readonly createRTFn?: (utl: RTUtils) => Fn;
+   *  set on alwaysThrow entries; always undefined on noop entries. Returns the `fn`, typed `unknown` like
+   *  `PureFunctionFactory`. **/
+  readonly createRTFn?: (utl: RTUtils) => unknown;
   /** The materialised RT function. */
   readonly fn?: Fn;
 }
 
-/** `CompiledTypeFn` after `materializeRTFn` — `createRTFn` and `fn` are
- *  guaranteed to be set. */
-export type InitializedTypeFn<Fn extends AnyFn = AnyFn> = CompiledTypeFn<Fn> &
-  Required<Pick<CompiledTypeFn<Fn>, 'createRTFn' | 'fn'>>;
+/** `CompiledTypeFn` after `materializeRTFn`: `fn` is set. A noop entry has no `createRTFn`. */
+export type InitializedTypeFn<Fn extends AnyFn = AnyFn> = CompiledTypeFn<Fn> & Required<Pick<CompiledTypeFn<Fn>, 'fn'>>;
 
 // ############################# RT CACHES ###################################
 
