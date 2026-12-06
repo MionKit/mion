@@ -39,6 +39,7 @@ else miss "node (not on PATH)"; fi
 command -v pnpm >/dev/null 2>&1 && pass "pnpm $(pnpm --version 2>/dev/null)" || miss "pnpm"
 command -v npm  >/dev/null 2>&1 && pass "npm $(npm --version 2>/dev/null)"  || miss "npm"
 command -v podman >/dev/null 2>&1 && pass "podman $(podman --version 2>/dev/null | awk '{print $3}')" || miss "podman"
+command -v clang >/dev/null 2>&1 && pass "clang $(clang --version 2>/dev/null | head -n1 | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n1) (scriptc links with it)" || miss "clang (scriptc links with it)"
 
 if command -v go >/dev/null 2>&1; then
   gv="$(go version 2>/dev/null | awk '{print $3}' | sed 's/^go//')"

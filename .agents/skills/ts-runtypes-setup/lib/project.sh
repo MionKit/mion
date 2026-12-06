@@ -34,6 +34,23 @@ wire_husky() {
   ok "husky git hooks wired (commit-msg -> commitlint, pre-commit -> lint-staged)"
 }
 
+# Own step: `ignoreScripts: true` blocks scriptc's install script, which fetches its native compiler.
+install_scriptc_compiler() {
+  local scriptc="$REPO_DIR/node_modules/.bin/scriptc"
+  [ -x "$scriptc" ] || { warn "scriptc not installed - run pnpm install first"; return 0; }
+  if "$scriptc" --version >/dev/null 2>&1; then
+    ok "scriptc compiler present ($("$scriptc" --version 2>/dev/null | head -n1))"
+    return 0
+  fi
+  if [ "$CHECK_ONLY" = 1 ]; then
+    warn "scriptc compiler not fetched - re-run without --check (or run: pnpm rebuild scriptc)"
+    return 0
+  fi
+  bold "Fetching the scriptc compiler (pnpm rebuild scriptc)"
+  ( cd "$REPO_DIR" && pnpm rebuild scriptc ) || { err "pnpm rebuild scriptc failed"; FAILED=1; return 1; }
+  ok "scriptc compiler fetched"
+}
+
 build_go_binary() {
   command -v go >/dev/null 2>&1 || { warn "go missing - skipping binary build"; return 0; }
   local bin="$REPO_DIR/mion-bin/mion"

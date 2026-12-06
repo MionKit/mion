@@ -13,8 +13,11 @@ packages:
 # Only the packages listed here may run them.
 # - esbuild: its install script fetches the native binary; the devtools tests,
 #   the pre-publish e2e, the benchmarks and some scripts import it directly.
+# - scriptc: its install script fetches the native compiler for the host; the
+#   scriptc-suites lane builds the typed output with it.
 allowBuilds:
   esbuild: true
+  scriptc: true
 
 # ── Lockfile / install integrity ─────────────────────────
 # Strict mode: `pnpm install` never re-resolves or rewrites the lockfile.
@@ -70,7 +73,14 @@ minimumReleaseAge: 43200
 # which shipped recently (younger than the 30-day window). The `/rolldown` devtools
 # entry needs it; unplugin is a build dep we already accept, so excluding it is a
 # contained relaxation. Re-verify on future bumps.
+#
+# `scriptc` / `@scriptc/*` — the TypeScript-to-native compiler the scriptc-suites
+# lane builds the typed output with. It is in beta and releases several times a
+# week, and this repo follows its latest release, so the 30-day window would keep
+# it weeks behind. Dev-only: it never reaches a published package.
 minimumReleaseAgeExclude:
+  - 'scriptc'
+  - '@scriptc/*'
   # security fix (Dependabot), added 2026-11-08
   - 'vitest@4.1.12'
   - '@vitest/expect@4.1.12'

@@ -92,6 +92,9 @@ importers:
       rimraf:
         specifier: 6.1.3
         version: 6.1.3
+      scriptc:
+        specifier: 0.5.1
+        version: 0.5.1
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -1441,6 +1444,107 @@ packages:
     peerDependenciesMeta:
       rollup:
         optional: true
+
+  '@scriptc/cli-darwin-arm64@0.5.1':
+    resolution: {integrity: sha512-2cqR6IsNr3d+mowIl5JGDcO2r7P4X+Bx7evz5KP9LSeQC88s8E6LckdW5aCLH7D9BS61s5UnQYwiuCB2l0vGAQ==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@scriptc/cli-darwin-x64@0.5.1':
+    resolution: {integrity: sha512-96MKQJH8p0EapwycW4wKqzq3q0llGpQi3nATtRU1j5/8d8b0ZhLo/T+UJ7DHYeZ4xxWTvK4B0g0+JYhEtpn2AQ==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@scriptc/cli-linux-arm64-gnu@0.5.1':
+    resolution: {integrity: sha512-iEZlCCfW50yu9lseLoSCnpiVlkjhIDZek45Nole9napQ8rlKegvw13b4ltrtYriPS51D23PctpgXlFAp1Cz5ig==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@scriptc/cli-linux-arm64-musl@0.5.1':
+    resolution: {integrity: sha512-NTWy2e1dSG/Z3BTftYCQDIOIL4+PSQBLJYe1xRkhltQgvTVioroiehllkS7y39V6JO7Mer3vzNCoyuL4TmZxuw==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@scriptc/cli-linux-x64-gnu@0.5.1':
+    resolution: {integrity: sha512-7uZFt5mKKm/aWcLINA3wZ2ErTN07aisdywYGusyX0XWMPAdVcjVkVuy0cS/fuhoLQe1/YN10ZGDJcFBW0aR/DQ==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@scriptc/cli-linux-x64-musl@0.5.1':
+    resolution: {integrity: sha512-Ep3nHNwEbE0lR8LuQJHQ5sDDynbnlYHQnIbI5lvhu8J4giuKNUSa3aE/o9Dvx7kcSDNIedOU4dindCeO0D6PxQ==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@scriptc/cli-win32-x64-msvc@0.5.1':
+    resolution: {integrity: sha512-mlalk14/jiVTMJIF5IHXQftFOZDBaLSG9zp2ikep+mJED9uN0V0Wz66j3vCyPASbSD4i9crLwdpGX0XbOjce8A==}
+    cpu: [x64]
+    os: [win32]
+
+  '@scriptc/llvm-darwin-arm64@0.5.1':
+    resolution: {integrity: sha512-4mbL+AIfSL7jFZnzH2bSSpVgeOctB7MgJul4jcpFa+7bjW9S5qLJhgEmYo8+73igl8Mkz8z2vWl/OkZrd0COZQ==}
+    cpu: [arm64]
+    os: [darwin]
+    hasBin: true
+
+  '@scriptc/llvm-darwin-x64@0.5.1':
+    resolution: {integrity: sha512-Mc+QiTwqwwjh+nUsz+mLUDCVJR2GR2dfLMHsyRlc4TrMZlhVuU6QNis67Rnom+MfvjA72DkEi9WckZV8YgN0kA==}
+    cpu: [x64]
+    os: [darwin]
+    hasBin: true
+
+  '@scriptc/llvm-linux-arm64-gnu@0.5.1':
+    resolution: {integrity: sha512-eSXu/7XLtJN+uKJ0zV4opIgtFvaLvb3LEx89a586djY4Rb4GRkrC5D+g4NLayiGcbYom+bDsrjRnMoEHIGRQ5Q==}
+    cpu: [arm64]
+    os: [linux]
+    hasBin: true
+
+  '@scriptc/llvm-linux-arm64-musl@0.5.1':
+    resolution: {integrity: sha512-5kcKuf5gOqdKFIJpRZZaAy3GyHoNMv4Kn4mQAcmOWaCNRlhCsHx5863DgkItzgMFMJtuLLSWPTbGNpFEknceGw==}
+    cpu: [arm64]
+    os: [linux]
+    hasBin: true
+
+  '@scriptc/llvm-linux-x64-gnu@0.5.1':
+    resolution: {integrity: sha512-56egFdRFJyC05oh1z3FxB2VgqmvMHqKoRnfojAZ55n/OfS/k58TekXla/kbApyvn/UmRZSP8YKb/Pdi5DlJpZQ==}
+    cpu: [x64]
+    os: [linux]
+    hasBin: true
+
+  '@scriptc/llvm-linux-x64-musl@0.5.1':
+    resolution: {integrity: sha512-kxr1TU3aQkhhLM4CqZ6yDno2NuneLjYpm6Y7iy+hJvHT/iVvcBtlsVwMtugBlnqkyFfydy+9mr75Z6UU51alDA==}
+    cpu: [x64]
+    os: [linux]
+    hasBin: true
+
+  '@scriptc/llvm-win32-x64-msvc@0.5.1':
+    resolution: {integrity: sha512-w9AOunWF/rruh+dK6j8YZK3Noo9zMAlZ2OsWgMZ2R0hrKNvMxtiOYaG2rZdw1uXWKe5Rhg6iFAamMneS49zTaw==}
+    cpu: [x64]
+    os: [win32]
+
+  '@scriptc/runtime-darwin-arm64@0.5.1':
+    resolution: {integrity: sha512-J4lMLu0DKrs4jT0/tbZtXD/U5oXR3Rl6beAQt72deOZFlmW4hpStOf/rczPm5KHx6n2Gt+MFLRAGI/NPod+/Zw==}
+
+  '@scriptc/runtime-darwin-x64@0.5.1':
+    resolution: {integrity: sha512-1TjgciRMi9YaDz5M7BTMddUw/b4euIxN81I3bEBza+WOgQm6G6W+VUcP9Rb6moRPMRg/Vx7kibwmxhpBGE6bsA==}
+
+  '@scriptc/runtime-linux-arm64-gnu@0.5.1':
+    resolution: {integrity: sha512-yeZi2PUApyFtv5dZOoHsWPIcDchNXyliCpCl4sACRx6fOn26EoUMBEbwk5AGgDsTZprkZ+7/uzb/ftCnlgyXfQ==}
+
+  '@scriptc/runtime-linux-arm64-musl@0.5.1':
+    resolution: {integrity: sha512-ZY2FZf6hOg6u9Dc3CqlUvTeSjU6HNC5n4C3rF1kg96e9DU8vvxwYkk81RqbDXtSn8MgG8mbrUlAmG/s6D3WQyQ==}
+
+  '@scriptc/runtime-linux-x64-gnu@0.5.1':
+    resolution: {integrity: sha512-o+EqrnTz5YwgX2UVrkTDsKE+08mQMDIngp2Sg5Z4uT2pw4z8szxGdpnBmyZivXWxqOiQ2OERu6GUeDQzQGNEqQ==}
+
+  '@scriptc/runtime-linux-x64-musl@0.5.1':
+    resolution: {integrity: sha512-+1JWe1oxPpSr4p9eU+YNdhyTANmFTDo+lwjyIVlMUJ8eLj5m7/r3U9wld6VZxA4dVJx/ooCCdV2M2ic2rwMNGA==}
+
+  '@scriptc/runtime-win32-x64-msvc@0.5.1':
+    resolution: {integrity: sha512-eBvVS/Fxcdp43Rasv97hE2t1XY/vYPBlXPL4NKqmyl8WZn1gTA7CkeiVjPiBeQFXR6vbC/auJkEpAI7ecgVasQ==}
 
   '@shikijs/core@4.4.3':
     resolution: {integrity: sha512-QCR4q2ZO/ILJEuwiBMel4wdcTDb1JGwfjKTxPDF6x8ixOaluPrVqIn06C99AcRPhmYlBR56d/Fb+GN58GzExpg==}
@@ -3170,6 +3274,11 @@ packages:
   safer-buffer@2.1.2:
     resolution: {integrity: sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==}
 
+  scriptc@0.5.1:
+    resolution: {integrity: sha512-2uvzdgn8yDYZ3jhoXkZfkLpIpJEMTWfvGg+kAgOgU5iYqaqdNEcJyc/t3uU4Dq6sSjOHCKo7/9UWws9YMPIyoA==}
+    engines: {node: '>=24'}
+    hasBin: true
+
   semver@7.8.0:
     resolution: {integrity: sha512-AcM7dV/5ul4EekoQ29Agm5vri8JNqRyj39o0qpX6vDF2GZrtutZl5RwgD1XnZjiTAfncsJhMI48QQH3sN87YNA==}
     engines: {node: '>=10'}
@@ -4406,6 +4515,90 @@ snapshots:
       '@types/estree': 1.0.9
       estree-walker: 2.0.2
       picomatch: 4.0.7
+
+  '@scriptc/cli-darwin-arm64@0.5.1':
+    dependencies:
+      '@scriptc/llvm-darwin-arm64': 0.5.1
+      '@scriptc/runtime-darwin-arm64': 0.5.1
+    optional: true
+
+  '@scriptc/cli-darwin-x64@0.5.1':
+    dependencies:
+      '@scriptc/llvm-darwin-x64': 0.5.1
+      '@scriptc/runtime-darwin-x64': 0.5.1
+    optional: true
+
+  '@scriptc/cli-linux-arm64-gnu@0.5.1':
+    dependencies:
+      '@scriptc/llvm-linux-arm64-gnu': 0.5.1
+      '@scriptc/runtime-linux-arm64-gnu': 0.5.1
+    optional: true
+
+  '@scriptc/cli-linux-arm64-musl@0.5.1':
+    dependencies:
+      '@scriptc/llvm-linux-arm64-musl': 0.5.1
+      '@scriptc/runtime-linux-arm64-musl': 0.5.1
+    optional: true
+
+  '@scriptc/cli-linux-x64-gnu@0.5.1':
+    dependencies:
+      '@scriptc/llvm-linux-x64-gnu': 0.5.1
+      '@scriptc/runtime-linux-x64-gnu': 0.5.1
+    optional: true
+
+  '@scriptc/cli-linux-x64-musl@0.5.1':
+    dependencies:
+      '@scriptc/llvm-linux-x64-musl': 0.5.1
+      '@scriptc/runtime-linux-x64-musl': 0.5.1
+    optional: true
+
+  '@scriptc/cli-win32-x64-msvc@0.5.1':
+    dependencies:
+      '@scriptc/llvm-win32-x64-msvc': 0.5.1
+      '@scriptc/runtime-win32-x64-msvc': 0.5.1
+    optional: true
+
+  '@scriptc/llvm-darwin-arm64@0.5.1':
+    optional: true
+
+  '@scriptc/llvm-darwin-x64@0.5.1':
+    optional: true
+
+  '@scriptc/llvm-linux-arm64-gnu@0.5.1':
+    optional: true
+
+  '@scriptc/llvm-linux-arm64-musl@0.5.1':
+    optional: true
+
+  '@scriptc/llvm-linux-x64-gnu@0.5.1':
+    optional: true
+
+  '@scriptc/llvm-linux-x64-musl@0.5.1':
+    optional: true
+
+  '@scriptc/llvm-win32-x64-msvc@0.5.1':
+    optional: true
+
+  '@scriptc/runtime-darwin-arm64@0.5.1':
+    optional: true
+
+  '@scriptc/runtime-darwin-x64@0.5.1':
+    optional: true
+
+  '@scriptc/runtime-linux-arm64-gnu@0.5.1':
+    optional: true
+
+  '@scriptc/runtime-linux-arm64-musl@0.5.1':
+    optional: true
+
+  '@scriptc/runtime-linux-x64-gnu@0.5.1':
+    optional: true
+
+  '@scriptc/runtime-linux-x64-musl@0.5.1':
+    optional: true
+
+  '@scriptc/runtime-win32-x64-msvc@0.5.1':
+    optional: true
 
   '@shikijs/core@4.4.3':
     dependencies:
@@ -6200,6 +6393,16 @@ snapshots:
       is-regex: 1.2.1
 
   safer-buffer@2.1.2: {}
+
+  scriptc@0.5.1:
+    optionalDependencies:
+      '@scriptc/cli-darwin-arm64': 0.5.1
+      '@scriptc/cli-darwin-x64': 0.5.1
+      '@scriptc/cli-linux-arm64-gnu': 0.5.1
+      '@scriptc/cli-linux-arm64-musl': 0.5.1
+      '@scriptc/cli-linux-x64-gnu': 0.5.1
+      '@scriptc/cli-linux-x64-musl': 0.5.1
+      '@scriptc/cli-win32-x64-msvc': 0.5.1
 
   semver@7.8.0: {}
 

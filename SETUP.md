@@ -72,6 +72,7 @@ frontmatter name; the setup skill is named `mion-setup`.
 | pnpm   | ≥ 11.0.0 | the monorepo (workspace policies)             | `packageManager: pnpm@11.8.0`        |
 | git    | recent   | submodule + `git apply` are used              | -                                    |
 | podman | ≥ 4.0    | docs website + benchmarks containers          | tested 4.9.3 / 5.8.3                 |
+| clang  | ≥ 14     | scriptc suites (scriptc links with it)        | tested 18.1.3                        |
 
 > **Container runtime is Node 26.** Both podman images ([`container/website/Containerfile`](container/website/Containerfile) and [`container/pre-publish-e2e/Containerfile`](container/pre-publish-e2e/Containerfile)) build `FROM node:26-bookworm`, which unflags the global `Temporal` API, so benchmark timings and the docs build run on native Temporal (no `temporal-polyfill`), the same runtime the published library targets. The `tsrt-website` image holds two dependency trees in separate dirs: the website at `/app`, the benchmarks at `/bench`; the `tsrt-e2e` image holds verdaccio + the pre-publish e2e builder toolchains at `/e2e` (kept separate so the light lanes never pull the heavy toolchains). Node 26 ships only `npm` (the bundled `corepack` shim was removed), so each image installs the repo-pinned pnpm globally. The **host** also needs Node >= 26 now: with `temporal-polyfill` dropped, the test suite runs on the native `Temporal` global too. Override the base with `MION_WEBSITE_BASE_IMAGE` (mirror / air-gapped / offline-built base).
 
