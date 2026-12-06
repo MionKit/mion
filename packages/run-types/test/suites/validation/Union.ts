@@ -1,6 +1,12 @@
 import * as TF from '@mionjs/run-types/formats';
 import type {ValidationCase, ValidationSamples} from './types.ts';
-import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
+import {
+  createValidateFn,
+  createGetValidationErrorsFn,
+  createStandardSchema,
+  type DataOnly,
+  type RTValidationError,
+} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
@@ -57,7 +63,7 @@ export const UNION = {
     },
     mockType: () => createMockDataFn<Date | number | string | null | bigint>(),
     mockTypeReflect: () => {
-      const v: Date | number | string | null | bigint = 123;
+      const v = 123 as Date | number | string | null | bigint;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -195,7 +201,7 @@ export const UNION = {
     },
     mockType: () => createMockDataFn<'a' | 'b' | number | boolean | null | {a: string} | {a: string; b: number} | {c: bigint}>(),
     mockTypeReflect: () => {
-      const v: 'a' | 'b' | number | boolean | null | {a: string} | {a: string; b: number} | {c: bigint} = 'a';
+      const v = 'a' as 'a' | 'b' | number | boolean | null | {a: string} | {a: string; b: number} | {c: bigint};
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -246,7 +252,7 @@ export const UNION = {
     },
     mockType: () => createMockDataFn<string | number>(),
     mockTypeReflect: () => {
-      const v: string | number = 'hello';
+      const v = 'hello' as string | number;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -299,7 +305,7 @@ export const UNION = {
     },
     mockType: () => createMockDataFn<string[] | number[] | boolean[]>(),
     mockTypeReflect: () => {
-      const v: string[] | number[] | boolean[] = ['a'];
+      const v = ['a'] as string[] | number[] | boolean[];
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -420,7 +426,7 @@ export const UNION = {
     },
     mockType: () => createMockDataFn<{a: string; aa: boolean} | {b: number} | {c: bigint}>(),
     mockTypeReflect: () => {
-      const v: {a: string; aa: boolean} | {b: number} | {c: bigint} = {b: 1};
+      const v = {b: 1} as {a: string; aa: boolean} | {b: number} | {c: bigint};
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -482,7 +488,7 @@ export const UNION = {
     },
     mockType: () => createMockDataFn<{kind: 'a'; n: number} | {kind: 'b'; s: string}>(),
     mockTypeReflect: () => {
-      const v: {kind: 'a'; n: number} | {kind: 'b'; s: string} = {kind: 'a', n: 1};
+      const v = {kind: 'a', n: 1} as {kind: 'a'; n: number} | {kind: 'b'; s: string};
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -598,11 +604,12 @@ export const UNION = {
     },
     mockTypeReflect: () => {
       type UnionC = Date | number | string | {a?: UnionC; b?: string} | UnionC[];
-      const v: UnionC = 'hello';
+      const v = 'hello' as UnionC;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
-      valid: [new Date(), 123, 'hello', {}, {a: {a: {}}}, {b: 'hello'}, [], [{a: {}}, [123, 'hello']]],
+      // Cast: scriptc cannot convert a Date next to an array of objects to `unknown`.
+      valid: [new Date() as unknown, 123, 'hello', {}, {a: {a: {}}}, {b: 'hello'}, [], [{a: {}}, [123, 'hello']]],
       invalid: [true, null, undefined, {a: true}, [true], new Date('invalid'), Infinity, Symbol()],
     }),
     getExpectedErrors: () => [
@@ -619,6 +626,12 @@ export const UNION = {
 
   union_with_methods: {
     title: 'Union with methods',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason: 'the mock leaves the method members undefined, and the binary checks the returned value against its type',
+      version: '0.5.1',
+    },
     description:
       'union.spec.ts "Union with objects containing methods" where each arm carries a method that is skipped via the property-emit function-skip rule, so the AND chain inside each object reduces to the data-only props.',
     validateNotes: [
@@ -815,7 +828,7 @@ export const UNION = {
     },
     mockType: () => createMockDataFn<{a: string; aa: boolean} | {b: number} | {c: bigint; [key: string]: bigint}>(),
     mockTypeReflect: () => {
-      const v: {a: string; aa: boolean} | {b: number} | {c: bigint; [key: string]: bigint} = {b: 123};
+      const v = {b: 123} as {a: string; aa: boolean} | {b: number} | {c: bigint; [key: string]: bigint};
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -908,10 +921,10 @@ export const UNION = {
     },
     mockType: () => createMockDataFn<{type: 'a'; prop: boolean} | {type: 'b'; prop: number} | {type: 'c'; prop: string}>(),
     mockTypeReflect: () => {
-      const v: {type: 'a'; prop: boolean} | {type: 'b'; prop: number} | {type: 'c'; prop: string} = {
+      const v = {
         type: 'a',
         prop: true,
-      };
+      } as {type: 'a'; prop: boolean} | {type: 'b'; prop: number} | {type: 'c'; prop: string};
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -1031,11 +1044,13 @@ export const UNION = {
     mockType: () =>
       createMockDataFn<string[] | number[] | boolean[] | {a: string; aa: boolean} | {b: number} | {c: bigint; aa: 'string'}>(),
     mockTypeReflect: () => {
-      const v: string[] | number[] | boolean[] | {a: string; aa: boolean} | {b: number} | {c: bigint; aa: 'string'} = [
-        'a',
-        'b',
-        'c',
-      ];
+      const v = ['a', 'b', 'c'] as
+        | string[]
+        | number[]
+        | boolean[]
+        | {a: string; aa: boolean}
+        | {b: number}
+        | {c: bigint; aa: 'string'};
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -1101,7 +1116,7 @@ export const UNION = {
     },
     mockType: () => createMockDataFn<{a: boolean} | {a: number}>(),
     mockTypeReflect: () => {
-      const v: {a: boolean} | {a: number} = {a: true};
+      const v = {a: true} as {a: boolean} | {a: number};
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -1251,12 +1266,12 @@ export const UNION = {
         | {[key: string]: bigint; b: bigint}
       >(),
     mockTypeReflect: () => {
-      const v:
+      const v = ['a'] as
         | string[]
         | {a: string; aa: boolean}
         | {b: number}
         | {a: string; [key: string]: string}
-        | {[key: string]: bigint; b: bigint} = ['a'];
+        | {[key: string]: bigint; b: bigint};
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -1321,7 +1336,8 @@ export const UNION = {
       invalid: [],
     }),
     // `T | any` collapses to `any` — no errors are emitted for any input.
-    getExpectedErrors: () => [],
+    // Typed: an untyped `[]` is a `never[]`, which a scriptc build lays out as a number list.
+    getExpectedErrors: (): RTValidationError[][] => [],
   },
 
   union_with_unknown_fallback: {
@@ -1364,7 +1380,8 @@ export const UNION = {
       valid: ['hello', 123, {foo: 'bar'}, null, undefined, true, []],
       invalid: [],
     }),
-    getExpectedErrors: () => [],
+    // Typed: an untyped `[]` is a `never[]`, which a scriptc build lays out as a number list.
+    getExpectedErrors: (): RTValidationError[][] => [],
   },
 
   union_subset_small_first: {
@@ -1951,7 +1968,7 @@ export const UNION = {
       interface Unrelated {
         value: number;
       }
-      const v: Base | Extended | Unrelated = {id: '123'};
+      const v = {id: '123'} as Base | Extended | Unrelated;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
