@@ -11,7 +11,7 @@
 
 import * as TF from '@mionjs/run-types/formats';
 import * as TFT from '@mionjs/run-types/formats/temporal';
-import type {ValidationCase} from './types.ts';
+import type {ValidationCase, ValidationSamples} from './types.ts';
 import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
@@ -69,7 +69,7 @@ export const DATETIME = {
       const v: Date = new Date();
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [new Date()],
       invalid: ['hello', new Date('invalid'), new Date(NaN)],
     }),
@@ -113,7 +113,7 @@ export const DATETIME = {
       const v: Temporal.Instant = T.Instant.from('2020-01-15T10:30:00Z');
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [T.Instant.from('2020-01-15T10:30:00Z'), T.Instant.fromEpochMilliseconds(0)],
       invalid: ['2020-01-15T10:30:00Z', T.PlainDate.from('2020-08-24')],
     }),
@@ -157,7 +157,7 @@ export const DATETIME = {
       const v: Temporal.ZonedDateTime = T.ZonedDateTime.from('2020-01-15T10:30:00[UTC]');
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [T.ZonedDateTime.from('2020-01-15T10:30:00[UTC]')],
       invalid: ['2020-01-15T10:30:00[UTC]', T.Instant.from('2020-01-15T10:30:00Z')],
     }),
@@ -201,7 +201,7 @@ export const DATETIME = {
       const v: Temporal.PlainDate = T.PlainDate.from('2020-08-24');
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [T.PlainDate.from('2020-08-24'), T.PlainDate.from('1999-01-01')],
       invalid: ['2020-08-24', T.Instant.from('2020-01-15T10:30:00Z')],
     }),
@@ -245,7 +245,7 @@ export const DATETIME = {
       const v: Temporal.PlainTime = T.PlainTime.from('19:39:09');
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [T.PlainTime.from('19:39:09'), T.PlainTime.from('00:00:00')],
       invalid: ['19:39:09', T.PlainDate.from('2020-08-24')],
     }),
@@ -289,7 +289,7 @@ export const DATETIME = {
       const v: Temporal.PlainDateTime = T.PlainDateTime.from('1995-12-07T15:00:00');
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [T.PlainDateTime.from('1995-12-07T15:00:00')],
       invalid: ['1995-12-07T15:00:00', T.PlainDate.from('2020-08-24')],
     }),
@@ -333,7 +333,7 @@ export const DATETIME = {
       const v: Temporal.PlainYearMonth = T.PlainYearMonth.from('2020-10');
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [T.PlainYearMonth.from('2020-10')],
       invalid: ['2020-10', T.PlainDate.from('2020-08-24')],
     }),
@@ -380,7 +380,7 @@ export const DATETIME = {
       const v: Temporal.PlainMonthDay = T.PlainMonthDay.from('07-14');
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [T.PlainMonthDay.from('07-14')],
       invalid: ['07-14', T.PlainDate.from('2020-08-24')],
     }),
@@ -424,7 +424,7 @@ export const DATETIME = {
       const v: Temporal.Duration = T.Duration.from('P1Y2M10DT2H30M');
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [T.Duration.from('P1Y2M10DT2H30M'), T.Duration.from('PT0S')],
       invalid: ['P1Y2M10DT2H30M', T.PlainDate.from('2020-08-24')],
     }),

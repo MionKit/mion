@@ -1,5 +1,5 @@
 import * as TF from '@mionjs/run-types/formats';
-import type {ValidationCase} from './types.ts';
+import type {ValidationCase, ValidationSamples} from './types.ts';
 import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
@@ -170,7 +170,7 @@ export const REALWORLD = {
       const v: User = sampleUser();
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [sampleUser(), sampleUser({age: 30, roles: ['admin', 'editor']})],
       invalid: [
         sampleUser({roles: ['superuser'] as never}),
@@ -295,7 +295,7 @@ export const REALWORLD = {
       const v: Order = makeOrder();
       return createMockDataFn(v);
     },
-    getSamples: () => {
+    getSamples: (): ValidationSamples => {
       const ok = makeOrder();
       return {
         valid: [ok, {...ok, note: 'gift', status: 'shipped' as const}],
@@ -394,7 +394,7 @@ export const REALWORLD = {
       const v: BlogPost = makeBlogPost();
       return createMockDataFn(v);
     },
-    getSamples: () => {
+    getSamples: (): ValidationSamples => {
       const ok = makeBlogPost();
       return {
         valid: [ok, {...ok, publishedAt: '2024-01-02'}],
@@ -484,7 +484,7 @@ export const REALWORLD = {
       const v: Product = makeProduct();
       return createMockDataFn(v);
     },
-    getSamples: () => {
+    getSamples: (): ValidationSamples => {
       const ok = makeProduct();
       return {
         valid: [ok, {...ok, dimensions: {width: 1, height: 2, depth: 3}}],
@@ -600,7 +600,7 @@ export const REALWORLD = {
       const v: ProductPage = {data: [makeProduct()], page: 1, pageSize: 20, total: 1, hasMore: false};
       return createMockDataFn(v);
     },
-    getSamples: () => {
+    getSamples: (): ValidationSamples => {
       const p = makeProduct();
       const ok: ProductPage = {data: [p], page: 1, pageSize: 20, total: 1, hasMore: false};
       return {
@@ -683,7 +683,7 @@ export const REALWORLD = {
       const v: RegistrationForm = makeRegistrationForm();
       return createMockDataFn(v);
     },
-    getSamples: () => {
+    getSamples: (): ValidationSamples => {
       const ok = makeRegistrationForm();
       return {
         valid: [ok, {...ok, profile: {...ok.profile, age: 30}}],

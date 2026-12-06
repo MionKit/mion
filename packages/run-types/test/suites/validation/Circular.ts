@@ -1,5 +1,5 @@
 import * as TF from '@mionjs/run-types/formats';
-import type {ValidationCase} from './types.ts';
+import type {ValidationCase, ValidationSamples} from './types.ts';
 import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
@@ -176,7 +176,7 @@ export const CIRCULAR = {
       const v: Circular = {n: 1, s: 'hello'};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {n: 1, s: 'hello', c: {n: 2, s: 'world'}},
         {n: 2, s: 'world'},
@@ -280,7 +280,7 @@ export const CIRCULAR = {
       const v: CuArray = [];
       return createMockDataFn(v);
     },
-    getSamples: () => {
+    getSamples: (): ValidationSamples => {
       const date = new Date();
       const cu1: any = [date, 123, 'hello', ['a', 'b', 'c']];
       const cu2: any = [date, 123, 'hello', ['a', 2, 'c'], cu1];
@@ -411,7 +411,7 @@ export const CIRCULAR = {
       const v: CircularTuple = {tuple: [1n]};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{tuple: [1n, {tuple: [2n, {tuple: [3n, {tuple: [4n]}]}]}]}, {tuple: [1n, {tuple: [2n]}]}, {tuple: [1n]}],
       invalid: [
         {tuple: [1n, {tuple: 'hello'}]}, // inner `tuple` not an array
@@ -541,7 +541,7 @@ export const CIRCULAR = {
       const v: CircularIndex = {index: {}};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{index: {a: {index: {b: {index: {}}}}}}, {index: {a: {index: {}}}}, {index: {}}],
       invalid: [
         {index: {a: 1234}}, // value not an object
@@ -678,7 +678,7 @@ export const CIRCULAR = {
       const v: CircularDeep = {deep1: {deep2: {deep3: {}}}};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{deep1: {deep2: {deep3: {deep4: {deep1: {deep2: {deep3: {}}}}}}}}, {deep1: {deep2: {deep3: {}}}}],
       invalid: [
         {deep1: {deep2: {deep3: {deep4: {deep1: {deep2: {deep3: 1234}}}}}}},
@@ -921,7 +921,7 @@ export const CIRCULAR = {
       };
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {isRoot: true, ciChild: {name: 'hello', big: 1n, embedded: {hello: 'world'}}},
         {
@@ -1337,7 +1337,7 @@ export const CIRCULAR = {
       };
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {
           isRoot: true,

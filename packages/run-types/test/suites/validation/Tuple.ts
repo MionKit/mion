@@ -1,5 +1,5 @@
 import * as TF from '@mionjs/run-types/formats';
-import type {ValidationCase} from './types.ts';
+import type {ValidationCase, ValidationSamples} from './types.ts';
 import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
@@ -68,7 +68,7 @@ export const TUPLE = {
       const v: [string, number] = ['hello', 1];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         ['hello', 1],
         ['', 0],
@@ -154,7 +154,7 @@ export const TUPLE = {
       const v: [Date, number, string, null, string[], bigint] = [new Date(), 123, 'hello', null, ['a'], 1n];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [[new Date(), 123, 'hello', null, ['a', 'b', 'c'], BigInt(123)]],
       invalid: [
         [new Date(), 123, 'hello', null, ['a', 'b', 'c']], // missing 6th elem
@@ -223,7 +223,7 @@ export const TUPLE = {
       const v: [number, bigint?, boolean?, number?] = [3];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [[3, undefined, true, 4], [3], [3, 1n], [3, 1n, false]],
       invalid: [[], [3, 'not bigint'], [3, 1n, false, 4, 'extra'], 'not array', null, undefined, [NaN], ['not number']],
     }),
@@ -277,7 +277,7 @@ export const TUPLE = {
       const v: [string, number][] = [];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         [],
         [['a', 1]],
@@ -346,7 +346,7 @@ export const TUPLE = {
       const v: [number, ...string[]] = [3];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [[3], [3, 'a'], [3, 'a', 'b', 'c']],
       invalid: [[3, 'a', 4], ['not number'], [], 'not array', [3, 1], null, undefined, [NaN, 'a'], [3, null]],
     }),
@@ -442,9 +442,9 @@ export const TUPLE = {
       const v: TupleCircular = [new Date(), 1, 'a', null, [], 1n];
       return createMockDataFn(v);
     },
-    getSamples: () => {
-      const tc: any = [new Date(), 1, 'a', null, [], 1n];
-      const tcRec: any = [new Date(), 1, 'a', null, [], 1n, [new Date(), 1, 'a', null, [], 1n]];
+    getSamples: (): ValidationSamples => {
+      const tc: unknown = [new Date(), 1, 'a', null, [], 1n];
+      const tcRec: unknown = [new Date(), 1, 'a', null, [], 1n, [new Date(), 1, 'a', null, [], 1n]];
       return {
         valid: [tc, tcRec],
         invalid: [
@@ -516,7 +516,7 @@ export const TUPLE = {
       const v: [number, bigint?, boolean?, number?] = [3];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         [3],
         [3, 1n],
@@ -601,7 +601,7 @@ export const TUPLE = {
       const v: [name: string, age: number] = ['Alice', 30];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         ['Alice', 30],
         ['', 0],
@@ -690,7 +690,7 @@ export const TUPLE = {
       return createMockDataFn(v);
     },
     factoryThrows: true,
-    getSamples: () => ({valid: [], invalid: []}),
+    getSamples: (): ValidationSamples => ({valid: [], invalid: []}),
   },
 
   empty_tuple: {
@@ -729,7 +729,7 @@ export const TUPLE = {
       const v: [] = [];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [[]],
       invalid: [['extra'], [1], null, undefined, {}, 'not array', [null]],
     }),
@@ -780,7 +780,7 @@ export const TUPLE = {
       const v: [string] = ['x'];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [['hello'], ['']],
       invalid: [[], [42], ['hello', 'extra'], null, undefined, [null], 'not array'],
     }),
@@ -834,7 +834,7 @@ export const TUPLE = {
       const v: readonly [string, number] = ['x', 1];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         ['x', 1],
         ['', 0],

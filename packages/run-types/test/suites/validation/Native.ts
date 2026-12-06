@@ -1,5 +1,5 @@
 import * as TF from '@mionjs/run-types/formats';
-import type {ValidationCase} from './types.ts';
+import type {ValidationCase, ValidationSamples} from './types.ts';
 import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
@@ -62,7 +62,7 @@ export const NATIVE = {
       const v: Map<string, number> = new Map();
       return createMockDataFn(v);
     },
-    getSamples: () => {
+    getSamples: (): ValidationSamples => {
       const empty = new Map();
       const one = new Map([['a', 1]]);
       const many = new Map([
@@ -130,7 +130,7 @@ export const NATIVE = {
       const v: Set<string> = new Set();
       return createMockDataFn(v);
     },
-    getSamples: () => {
+    getSamples: (): ValidationSamples => {
       const empty = new Set<string>();
       const one = new Set(['a']);
       const many = new Set(['a', 'b', 'c']);
@@ -206,7 +206,7 @@ export const NATIVE = {
       return createMockDataFn(v);
     },
     factoryThrows: true,
-    getSamples: () => ({valid: [], invalid: []}),
+    getSamples: (): ValidationSamples => ({valid: [], invalid: []}),
   },
 
   awaited_promise: {
@@ -246,7 +246,7 @@ export const NATIVE = {
       const v: Awaited<Promise<string>> = 'hello';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['hello', ''],
       invalid: [42, null, undefined, Promise.resolve('x'), true, {}, []],
     }),
@@ -297,7 +297,7 @@ export const NATIVE = {
       const v: URL = new URL('https://example.com');
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [new URL('https://example.com/a?b=1#c'), new URL('mailto:someone@example.com'), new URL('file:///tmp/a.txt')],
       invalid: ['https://example.com/', {href: 'https://example.com/'}, null],
     }),

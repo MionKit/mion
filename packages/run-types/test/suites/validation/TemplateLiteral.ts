@@ -1,5 +1,5 @@
 import * as TF from '@mionjs/run-types/formats';
-import type {ValidationCase} from './types.ts';
+import type {ValidationCase, ValidationSamples} from './types.ts';
 import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
@@ -62,7 +62,7 @@ export const TEMPLATE_LITERAL = {
       const v: `api/user/${number}` = 'api/user/42';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['api/user/42', 'api/user/0', 'api/user/3.14', 'api/user/-7'],
       invalid: [
         'api/user/abc',
@@ -129,7 +129,7 @@ export const TEMPLATE_LITERAL = {
       const v: `/api/v${number}/user/${string}/posts/${number}` = '/api/v1/user/jane/posts/7';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['/api/v1/user/jane/posts/7', '/api/v2/user/joe/posts/0'],
       invalid: ['api/v1/user/jane/posts/7', '/api/v1/user/jane/posts/abc', '/api/vx/user/jane/posts/7', null, undefined, 42, ''],
     }),
@@ -181,7 +181,7 @@ export const TEMPLATE_LITERAL = {
       const v: `${string}/${number}` = '/42';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['/42', 'users/42'],
       invalid: ['users', '/abc', null, undefined, '', 42, 'abc/abc'],
     }),
@@ -233,7 +233,7 @@ export const TEMPLATE_LITERAL = {
       const v: `(${number})` = '(42)';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['(42)', '(0)', '(-3.14)'],
       invalid: ['42', '(abc)', '()', '(42', null, undefined, '', '42)', '(NaN)'],
     }),
@@ -288,7 +288,7 @@ export const TEMPLATE_LITERAL = {
       const v: {url: `api/user/${number}`; method: string} = {url: 'api/user/42', method: 'GET'};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{url: 'api/user/42', method: 'GET'}],
       invalid: [
         {url: 'api/admin/42', method: 'GET'},
@@ -349,7 +349,7 @@ export const TEMPLATE_LITERAL = {
       const v: {[key: `api/${string}`]: number} = {};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{}, {'api/users': 1}, {'api/users': 1, 'api/admin': 2}],
       invalid: [{foo: 1}, {'api/users': 'not number'}, {'api/users': 1, foo: 2}, null, undefined, {'api/users': NaN}],
     }),
@@ -409,7 +409,7 @@ export const TEMPLATE_LITERAL = {
       const v: `${'a' | 'b'}-${number}` = 'a-42';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['a-42', 'b-0', 'a--3.14'],
       invalid: ['c-1', 'a-', '-1', 'a-foo', 'ab-1', null, undefined, '', 'A-1', 42],
     }),
