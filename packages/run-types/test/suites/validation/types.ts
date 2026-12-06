@@ -149,7 +149,8 @@ export interface ValidationCase {
    *  values (default 20) and asserts each passes `validate<T>()`. */
   mockType: Thunk<MockTypeFn<unknown>>;
   /** Plugin-rewritten thunk returning the mock generator — REFLECT
-   *  form. `T` inferred from a runtime value's declared type. */
+   *  form. `T` inferred from a runtime value's declared type. A union value is written `x as U`: an
+   *  annotation `const v: U = x` narrows `v`, so `T` is the narrowed type while the mock makes any `U` member. */
   mockTypeReflect: Thunk<MockTypeFn<unknown>>;
   /** Adapter expectation for the mock case:
    *  - `'value'` (default) — every generated value must pass `validate<T>()`.

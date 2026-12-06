@@ -33,6 +33,7 @@ export default defineConfig({
       'test/suites/validation/Object.test.ts',
       'test/suites/validation/Tuple.test.ts',
       'test/suites/validation/Circular.test.ts',
+      'test/suites/validation/Union.test.ts',
       'test/suites/validation/TypeMappings.test.ts',
       'test/suites/validation/TemplateLiteral.test.ts',
     ],
