@@ -1,5 +1,5 @@
 import * as TF from '@mionjs/run-types/formats';
-import type {ValidationCase} from './types.ts';
+import type {ValidationCase, ValidationSamples} from './types.ts';
 import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
@@ -143,7 +143,7 @@ export const UTILITY = {
       const v: Partial<Person> = {};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{}, {name: 'John'}, {createdAt: new Date()}, {name: 'John', age: 30, createdAt: new Date()}],
       invalid: [
         [], // allOptionalCode rejects arrays
@@ -300,7 +300,7 @@ export const UTILITY = {
       const v: Required<MaybePerson> = {name: 'John', age: 30, createdAt: new Date()};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{name: 'John', age: 30, createdAt: new Date()}],
       invalid: [
         {},
@@ -454,7 +454,7 @@ export const UTILITY = {
       const v: Pick<Person, 'name' | 'createdAt'> = {name: 'John', createdAt: new Date()};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {name: 'John', createdAt: new Date()},
         // Extra props pass (Pick doesn't imply strict)
@@ -598,7 +598,7 @@ export const UTILITY = {
       const v: Omit<Person, 'age'> = {name: 'John', createdAt: new Date()};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {name: 'John', createdAt: new Date()},
         {name: 'John', age: 30, createdAt: new Date()}, // extra prop still passes
@@ -653,7 +653,7 @@ export const UTILITY = {
       const v: Exclude<'name' | 'age' | 'createdAt', 'age'> = 'name';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['name', 'createdAt'],
       invalid: ['age', 'other', 42, null, undefined, true, '', 'Name'],
     }),
@@ -718,7 +718,7 @@ export const UTILITY = {
       const v: Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'> = 'name';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['name', 'createdAt'],
       invalid: ['age', 'other', null, undefined, true, 42, '', 'Name'],
     }),
@@ -857,7 +857,7 @@ export const UTILITY = {
       const v: Exclude<Shape, {kind: 'circle'}> = {kind: 'square', x: 5};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {kind: 'square', x: 5},
         {kind: 'triangle', base: 4, height: 3},
@@ -920,7 +920,7 @@ export const UTILITY = {
       const v: NonNullable<string | number | null | undefined> = 'hello';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['hello', 42, 0],
       invalid: [null, undefined, true, {}, [], NaN, Infinity],
     }),
@@ -1001,7 +1001,7 @@ export const UTILITY = {
       const v: ReturnType<Fn> = new Date();
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [new Date()],
       invalid: ['not date', 42, null, undefined, new Date('invalid'), new Date(NaN), {}, []],
     }),
@@ -1119,7 +1119,7 @@ export const UTILITY = {
       const v: Readonly<Person> = {name: 'John', age: 30};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {name: 'John', age: 30},
         {name: '', age: 0},
@@ -1277,7 +1277,7 @@ export const UTILITY = {
       const v: Partial<Person> & Required<Pick<Person, 'name'>> = {name: 'John'};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {name: 'John'},
         {name: 'John', age: 30},
@@ -1344,7 +1344,7 @@ export const UTILITY = {
       const v: Omit<{a: string; b?: number; c: boolean}, 'a'> = {c: true};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{c: true}, {b: 1, c: false}, {c: true, b: undefined}],
       invalid: [{}, {b: 1}, {c: 'not boolean'}, null, undefined, {c: true, b: NaN}, {c: 0}, {b: 1, c: 1}],
     }),
@@ -1481,7 +1481,7 @@ export const UTILITY = {
       const v: keyof Person = 'name';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['name', 'age', 'createdAt'],
       invalid: ['other', '', 42, null, undefined, true, 'Name'],
     }),
@@ -1556,7 +1556,7 @@ export const UTILITY = {
       const config = {url: 'http://example.com', port: 8080};
       return createMockDataFn(config);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {url: 'http://example.com', port: 8080},
         {url: '', port: 0},
@@ -1680,7 +1680,7 @@ export const UTILITY = {
       const v: Person['name'] = 'x';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['hello', ''],
       invalid: [42, null, undefined, true],
     }),
@@ -1755,7 +1755,7 @@ export const UTILITY = {
       const v: IsString<'hello'> = true;
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [true, false],
       invalid: [42, 'x', null, undefined, 0, 1],
     }),
@@ -1890,7 +1890,7 @@ export const UTILITY = {
       const v: Nullable<Source> = {a: 'x', b: 1};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {a: 'x', b: 1},
         {a: null, b: 1},
@@ -2171,7 +2171,7 @@ export const UTILITY = {
       };
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {
           name: {kind: 'text', value: 'Alice'},
@@ -2284,7 +2284,7 @@ export const UTILITY = {
       const v: Wrap<string | number> = {w: 'x'};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{w: 'hello'}, {w: 42}],
       invalid: [{w: true}, {w: null}, {}, null, undefined, {w: NaN}],
     }),
@@ -2437,7 +2437,7 @@ export const UTILITY = {
       const v: DeepPartial<Settings> = {};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {},
         {display: {}},

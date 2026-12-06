@@ -194,10 +194,17 @@ export interface ValidationCase {
   dataOnlyDivergent?: boolean;
 
   /** Pure sample data — same for every adapter. */
-  getSamples: () => {valid: unknown[]; invalid: unknown[]};
+  getSamples: () => ValidationSamples;
 
   /** Set when scriptc cannot handle the case (`pnpm miondevx core scriptc-suites`); vitest ignores it. **/
   scriptc?: ScriptcSkip;
+}
+
+/** A case's sample values. Annotate a `getSamples` that mixes object shapes: a scriptc build cannot convert the
+ *  inferred union of those literals into `unknown[]`. **/
+export interface ValidationSamples {
+  valid: unknown[];
+  invalid: unknown[];
 }
 
 /** `no-compile`: the build fails, so the lane removes the case. `no-run`: it builds, the binary skips it. **/

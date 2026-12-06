@@ -1,5 +1,5 @@
 import * as TF from '@mionjs/run-types/formats';
-import type {ValidationCase} from './types.ts';
+import type {ValidationCase, ValidationSamples} from './types.ts';
 import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
@@ -139,7 +139,7 @@ export const TYPE_MAPPINGS = {
       const v: Prefixed<Source> = {user_id: 1, user_name: 'x'};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {user_id: 1, user_name: 'x'},
         {user_id: 0, user_name: ''},
@@ -296,7 +296,7 @@ export const TYPE_MAPPINGS = {
       const v: MongoForm<Source> = {_id: 1, name: 'x', createdAt: new Date()};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{_id: 1, name: 'x', createdAt: new Date()}],
       invalid: [
         // Original `id` key — renamed away, so `_id` is missing.
@@ -448,7 +448,7 @@ export const TYPE_MAPPINGS = {
       const v: Public<Source> = {id: 1, name: 'x'};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {id: 1, name: 'x'},
         // Extra `secret` prop passes (structural typing — the

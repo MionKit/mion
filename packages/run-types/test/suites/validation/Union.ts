@@ -1,5 +1,5 @@
 import * as TF from '@mionjs/run-types/formats';
-import type {ValidationCase} from './types.ts';
+import type {ValidationCase, ValidationSamples} from './types.ts';
 import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
@@ -60,7 +60,7 @@ export const UNION = {
       const v: Date | number | string | null | bigint = 123;
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [new Date(), 123, 'hello', null, 1n],
       invalid: [{}, [], true, undefined, new Date('invalid'), Infinity, Symbol(), () => null],
     }),
@@ -112,7 +112,7 @@ export const UNION = {
       const v: 'UNO' | 'DOS' | 'TRES' = 'UNO';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['UNO', 'DOS', 'TRES'],
       invalid: ['INVALID', 'uno', '', 42, null, undefined, true, 'Uno', {}],
     }),
@@ -198,7 +198,7 @@ export const UNION = {
       const v: 'a' | 'b' | number | boolean | null | {a: string} | {a: string; b: number} | {c: bigint} = 'a';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['a', 'b', 42, true, null, {a: 'x'}, {a: 'x', b: 1}, {c: 10n}],
       invalid: ['z', 'true', undefined, [], {}, {b: 1}, {a: 1}, {c: 'x'}],
     }),
@@ -249,7 +249,7 @@ export const UNION = {
       const v: string | number = 'hello';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['hello', 42, 0, ''],
       invalid: [null, undefined, true, [], {}, NaN, Infinity, BigInt(1)],
     }),
@@ -302,7 +302,7 @@ export const UNION = {
       const v: string[] | number[] | boolean[] = ['a'];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [['a'], [1], [true, false], [], ['a', 'b']],
       invalid: [['a', 1], [1, 'a'], 'not array', null, undefined, [Infinity], [null], [BigInt(1)]],
     }),
@@ -355,7 +355,7 @@ export const UNION = {
       const v: (string | bigint | boolean | Date)[] = [];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [[1n, 'b', new Date(), true]],
       invalid: [
         ['a', false, 2], // 2 is a number, not bigint
@@ -423,7 +423,7 @@ export const UNION = {
       const v: {a: string; aa: boolean} | {b: number} | {c: bigint} = {b: 1};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       // union.spec.ts uses loose matching — `{a, b, c}` passes
       // because `{b: number}` is satisfied. Our emit accepts any
       // object that satisfies AT LEAST one member's required props.
@@ -485,7 +485,7 @@ export const UNION = {
       const v: {kind: 'a'; n: number} | {kind: 'b'; s: string} = {kind: 'a', n: 1};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {kind: 'a', n: 1},
         {kind: 'b', s: 'hello'},
@@ -601,7 +601,7 @@ export const UNION = {
       const v: UnionC = 'hello';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [new Date(), 123, 'hello', {}, {a: {a: {}}}, {b: 'hello'}, [], [{a: {}}, [123, 'hello']]],
       invalid: [true, null, undefined, {a: true}, [true], new Date('invalid'), Infinity, Symbol()],
     }),
@@ -683,7 +683,7 @@ export const UNION = {
       };
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{name: 'x', getName: () => 'x'}, {age: 1, getAge: () => 1}, {name: 'x'}, {age: 1}],
       invalid: [{}, null, 'not object', [], undefined, true, 42, {name: 1}, {age: 'x'}],
     }),
@@ -737,7 +737,7 @@ export const UNION = {
       const v: {a: string} & {b: number} = {a: 'x', b: 1};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {a: 'x', b: 1},
         {a: '', b: 0},
@@ -818,7 +818,7 @@ export const UNION = {
       const v: {a: string; aa: boolean} | {b: number} | {c: bigint; [key: string]: bigint} = {b: 123};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{a: 'hello', aa: true}, {b: 123}, {c: 1n, d: 2n}],
       invalid: [
         {a: 'hello'}, // missing aa, no b, no c
@@ -914,7 +914,7 @@ export const UNION = {
       };
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {type: 'a', prop: true},
         {type: 'b', prop: 123},
@@ -1038,7 +1038,7 @@ export const UNION = {
       ];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         ['a', 'b', 'c'],
         [1, 2, 3],
@@ -1104,7 +1104,7 @@ export const UNION = {
       const v: {a: boolean} | {a: number} = {a: true};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{a: true}, {a: false}, {a: 123}, {a: 0}],
       invalid: [{a: 'hello'}, {}, null, undefined, {a: 'string not boolean or number'}, {a: null}, {a: NaN}],
     }),
@@ -1259,7 +1259,7 @@ export const UNION = {
         | {[key: string]: bigint; b: bigint} = ['a'];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         ['a', 'b', 'c'],
         {a: 'hello', aa: true},
@@ -1316,7 +1316,7 @@ export const UNION = {
       const v: string | any = 'hello';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['hello', 123, {foo: 'bar'}, null, undefined, true, []],
       invalid: [],
     }),
@@ -1360,7 +1360,7 @@ export const UNION = {
       const v: string | unknown = 'hello';
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: ['hello', 123, {foo: 'bar'}, null, undefined, true, []],
       invalid: [],
     }),
@@ -1511,7 +1511,7 @@ export const UNION = {
       const v: SmallObj | LargeObj = {a: 'hello'};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{a: 'hello'}, {a: 'hello', b: 123}],
       // Note: `{a: 'hello', b: <anything>}` passes the SmallObj arm
       // (structural typing — extra props allowed). Only samples that
@@ -1749,7 +1749,7 @@ export const UNION = {
       const v: Tiny | Medium | Large = {x: 'hello'};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{x: 'hello'}, {x: 'hello', y: 123}, {x: 'hello', y: 123, z: true}],
       // Note: `{x: 'hello', ...}` passes the Tiny arm regardless of
       // y/z values (structural typing — extra props allowed). Only
@@ -1954,7 +1954,7 @@ export const UNION = {
       const v: Base | Extended | Unrelated = {id: '123'};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{id: '123'}, {id: '123', name: 'test'}, {value: 42}],
       invalid: [{}, {name: 'test'}, {id: 123}, {value: 'not number'}, null, undefined, {value: NaN}],
     }),
