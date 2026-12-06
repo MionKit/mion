@@ -78,6 +78,11 @@ export const DATETIME = {
 
   instant: {
     title: 'Temporal.Instant',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
+      version: '0.5.1',
+    },
     description: 'The TC39 Temporal.Instant leaf, validated by instanceof.',
     // Temporal types are validated by native identity; DataOnly's structural
     // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
@@ -122,6 +127,11 @@ export const DATETIME = {
 
   zonedDateTime: {
     title: 'Temporal.ZonedDateTime',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
+      version: '0.5.1',
+    },
     description: 'The TC39 Temporal.ZonedDateTime leaf, validated by instanceof.',
     // Temporal types are validated by native identity; DataOnly's structural
     // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
@@ -166,6 +176,11 @@ export const DATETIME = {
 
   plainDate: {
     title: 'Temporal.PlainDate',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
+      version: '0.5.1',
+    },
     description: 'The TC39 Temporal.PlainDate leaf, validated by instanceof.',
     // Temporal types are validated by native identity; DataOnly's structural
     // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
@@ -210,6 +225,11 @@ export const DATETIME = {
 
   plainTime: {
     title: 'Temporal.PlainTime',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
+      version: '0.5.1',
+    },
     description: 'The TC39 Temporal.PlainTime leaf, validated by instanceof.',
     // Temporal types are validated by native identity; DataOnly's structural
     // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
@@ -254,6 +274,11 @@ export const DATETIME = {
 
   plainDateTime: {
     title: 'Temporal.PlainDateTime',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
+      version: '0.5.1',
+    },
     description: 'The TC39 Temporal.PlainDateTime leaf, validated by instanceof.',
     // Temporal types are validated by native identity; DataOnly's structural
     // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
@@ -298,6 +323,11 @@ export const DATETIME = {
 
   plainYearMonth: {
     title: 'Temporal.PlainYearMonth',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
+      version: '0.5.1',
+    },
     description: 'The TC39 Temporal.PlainYearMonth leaf, validated by instanceof.',
     // Temporal types are validated by native identity; DataOnly's structural
     // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
@@ -345,6 +375,11 @@ export const DATETIME = {
 
   plainMonthDay: {
     title: 'Temporal.PlainMonthDay',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
+      version: '0.5.1',
+    },
     description: 'The TC39 Temporal.PlainMonthDay leaf, validated by instanceof.',
     // Temporal types are validated by native identity; DataOnly's structural
     // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
@@ -389,6 +424,11 @@ export const DATETIME = {
 
   duration: {
     title: 'Temporal.Duration',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc has no Temporal: a `Temporal` value has no scriptc lowering yet',
+      version: '0.5.1',
+    },
     description: 'The TC39 Temporal.Duration leaf, validated by instanceof.',
     // Temporal types are validated by native identity; DataOnly's structural
     // object projection mangles them, so createValidateFn<DataOnly<T>>() diverges.
