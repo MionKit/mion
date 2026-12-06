@@ -9,17 +9,17 @@ import {stripParityViolation, strictestTypeCheck, typeModuleViolation} from '../
 const BOTH = `import {__rt_Eq2V_b} from './Eq2V_b.js';
 export const __rt_Eq2V_a=['val',()=>[__rt_Eq2V_b],,'Eq2V_a','A','function Eq2V_a(v){return v === 1}return Eq2V_a',,,,function g_Eq2V_a(utl){function Eq2V_a(v){return v === 1}return Eq2V_a}];
 `;
-const TYPED = `import type {FnTypeTuple, RTUtils} from '@mionjs/run-types/runtime';
+const TYPED = `import type {FnTypeEntry, RTUtils} from '@mionjs/run-types/runtime';
 import {__rt_Eq2V_b} from './Eq2V_b.ts';
 import type {T_a} from './t/a.ts';
-export const __rt_Eq2V_a: any=['val',()=>[__rt_Eq2V_b],undefined,'Eq2V_a','A','function Eq2V_a(v){return v === 1}return Eq2V_a',,,,function g_Eq2V_a(_utl: RTUtils): (v: unknown) => v is T_a{function Eq2V_a(v: any): v is T_a{return v === 1}return Eq2V_a}] satisfies FnTypeTuple;
+export const __rt_Eq2V_a: FnTypeEntry={familyTag:'val',deps:()=>[__rt_Eq2V_b],rtFnHash:'Eq2V_a',typeName:'A',code:'function Eq2V_a(v){return v === 1}return Eq2V_a',createRTFn:function g_Eq2V_a(_utl: RTUtils): (v: unknown) => v is T_a{function Eq2V_a(v: any): v is T_a{return v === 1}return Eq2V_a}};
 `;
 
 describe('typed-emit lane rules', () => {
   it('TE1 holds on a typed module and its both twin, and fires on a changed body or code string', () => {
     expect(stripParityViolation('Eq2V_a', TYPED, BOTH)).toBeNull();
     expect(
-      stripParityViolation('Eq2V_a', TYPED.replace('{return v === 1}return Eq2V_a}]', '{return v === 2}return Eq2V_a}]'), BOTH)
+      stripParityViolation('Eq2V_a', TYPED.replace('{return v === 1}return Eq2V_a}}', '{return v === 2}return Eq2V_a}}'), BOTH)
     ).toMatch(/differs/);
     expect(
       stripParityViolation(
@@ -28,6 +28,9 @@ describe('typed-emit lane rules', () => {
         BOTH
       )
     ).toMatch(/differs/);
+    // A member the tuple has and the object drops, and a code string that differs only in whitespace.
+    expect(stripParityViolation('Eq2V_a', TYPED.replace(",typeName:'A'", ''), BOTH)).toMatch(/differs/);
+    expect(stripParityViolation('Eq2V_a', TYPED.replace('v === 1}return', 'v===1}return'), BOTH)).toMatch(/differs/);
   });
 
   it('TE1 ignores the per-build pool of a sample-less pattern but still fires when the pool is dropped', () => {

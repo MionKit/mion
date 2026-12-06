@@ -51,7 +51,7 @@ export interface TreeNode {value: string; children: TreeNode[]}
 
 const MAIN_TS = `import {
   createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn, createRemoveUnknownKeysFn,
-  getRunTypeId,
+  getRunTypeId, createStandardSchema, type InjectTypeFnArgs,
 } from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {registerPureFn, getRTUtils} from '@mionjs/run-types/runtime';
@@ -71,6 +71,12 @@ const shout = registerPureFn((text: string) => text.toUpperCase());
 const staticId = getRunTypeId<TreeNode>();
 const sample: TreeNode = {value: 'a', children: []};
 const reflectedId = getRunTypeId(sample);
+const userSchema = createStandardSchema<User>();
+// A user wrapper whose one slot names two functions: the build injects an array of two entries.
+function twoFns<T>(_value?: T, fns?: InjectTypeFnArgs<T, 'validate', 'validationErrors'>): number {
+  return Array.isArray(fns) ? fns.length : -1;
+}
+const twoFnsSlot = twoFns<Shape>();
 
 const user: User = {
   id: 1, name: 'ann', createdAt: new Date(0), address: {street: 's', zip: 1}, roles: ['admin'], meta: {a: 1},
@@ -89,6 +95,11 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   stripped: Object.keys(stripUser({...user, extra: 1} as User)).includes('extra'),
   shout: getRTUtils().getPureFnByKey(shout)!('hi'),
   sameId: staticId === reflectedId,
+  standard: [
+    'value' in userSchema['~standard'].validate(user),
+    'issues' in userSchema['~standard'].validate({...user, id: 'x'}),
+  ],
+  twoFnsSlot,
 }) + '<<RT>>');
 `;
 
@@ -170,6 +181,10 @@ describe('mion compile --emit-mode ts', () => {
         expect(filesUnder(typesDir, '.js')).toEqual([]);
         expect(filesUnder(typesDir, '.ts').some((name) => name.startsWith('t/'))).toBe(true);
 
+        // No generated module escapes the type check through an `any` export.
+        for (const name of filesUnder(typesDir, '.ts'))
+          expect(fs.readFileSync(path.join(typesDir, name), 'utf8'), name).not.toMatch(/^export const [\w$]+: any\b/m);
+
         // (a) Zero errors under the strictest consumer tsconfig.
         expect(strictestTypeCheck(project, ['dist', '.mion'])).toBe('');
 
@@ -189,6 +204,8 @@ describe('mion compile --emit-mode ts', () => {
           stripped: false,
           shout: 'HI',
           sameId: true,
+          standard: [true, true],
+          twoFnsSlot: 2,
         });
 
         // (c) Strip parity: each typed module minus its types IS the module emitMode both ships, code string included,

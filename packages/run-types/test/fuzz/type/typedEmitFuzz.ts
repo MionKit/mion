@@ -50,8 +50,6 @@ export interface TypedEmitOptions {
 
 const PACKAGE_ROOT = path.resolve(__dirname, '../../..');
 const VALUES_PER_TYPE = 5;
-// The createRTFn slot of a type-fn tuple (FN_TYPE_TUPLE_KEYS in src/runtypes/entryTuple.ts).
-const CREATE_RT_FN_SLOT = 9;
 
 /** TE2's rule: the typed validator answers every value exactly as the trusted one; null when it does. **/
 export function verdictViolation(
@@ -150,11 +148,15 @@ async function fuzzOneType(
   const key = compiled.fnCacheKeys.validate;
   if (!trusted || !key || !typedModules[key] || !valueOracleSafe(generated) || isRecursive(generated)) return;
   // The typed root factory, materialised against the registry the 'both' compile linked its dependencies into.
-  // Stripping leaves blanks where the `: any` export annotation was; the evaluator reads `export const X=`.
+  // Stripping leaves blanks where the entry type annotation was; the evaluator reads `export const X=`.
   const runnable = stripTypeScript(typedModules[key]).replace(/^(export const __rt_[\w$]+)\s+=/gm, '$1=');
-  const tuple = evalEntryModules({[key]: runnable})[key];
-  const factory = tuple?.[CREATE_RT_FN_SLOT];
-  if (typeof factory !== 'function') return;
+  const entry: unknown = evalEntryModules({[key]: runnable})[key];
+  // A typed entry is an object; a missing factory is a broken module, never a skipped check.
+  const factory = (entry as {createRTFn?: unknown} | undefined)?.createRTFn;
+  if (typeof factory !== 'function') {
+    out.push({oracle: 'TE2', seed, target: key, message: `${key}: the typed entry has no createRTFn factory`});
+    return;
+  }
   const typedValidate = factory(getRTUtils()) as (value: unknown) => boolean;
   const values = withSeededRandom(mixSeed(seed, 'value', 0), () => {
     const drawn: unknown[] = [];
