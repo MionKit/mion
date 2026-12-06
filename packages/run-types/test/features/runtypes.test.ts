@@ -14,8 +14,8 @@ describe('mion', () => {
   });
 
   it('getRunTypeId (static) returns the injected id when the transformer is active', () => {
-    // Simulate the transformer: no value, the trailing id literal at slot 1.
-    const id = getRunTypeId<{foo: number}>(undefined, 'abc123' as InjectRunTypeId<{foo: number}>);
+    // Simulate the transformer: no value, the root's facade entry at slot 1.
+    const id = getRunTypeId<{foo: number}>(undefined, {entryKind: 5, key: 'abc123'});
     expect(id).toBe('abc123');
   });
 
@@ -26,7 +26,8 @@ describe('mion', () => {
   });
 
   it('getRunTypeId (reflect) returns the injected id when the transformer is active', () => {
-    const id = getRunTypeId({foo: 1}, 'abc123' as InjectRunTypeId<{foo: number}>);
+    // A wrapper may forward a type id it already resolved.
+    const id = getRunTypeId({foo: 1}, 'abc123' as unknown as InjectRunTypeId<{foo: number}>);
     expect(id).toBe('abc123');
   });
 });

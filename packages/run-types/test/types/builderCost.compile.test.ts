@@ -5,7 +5,7 @@
 //
 // See builderCostHarness.ts for the full reasoning. Short version: a single
 // call's count is dominated by a ONE-TIME cost the file pays once, so it is the
-// wrong thing to optimise. `TF.string({minLength: 5, maxLength: 20})` costs 225
+// wrong thing to optimise. `TF.string({minLength: 5, maxLength: 20})` costs 221
 // at the first call site and 29 at every one after it. A real schema file is one
 // import and many calls, so `marginal` is the number that scales.
 //
@@ -222,7 +222,7 @@ const CALL_CASES: CallCase[] = [
   {
     group: 'scalar',
     label: 'string({params})',
-    fixed: 225,
+    fixed: 221,
     // 29 -> 33: reviewed rise, the generator-or-mockSamples rule (GeneratorOrSamplesArg) on the params.
     marginal: 33,
     mk: (i) =>
@@ -279,15 +279,15 @@ const CALL_CASES: CallCase[] = [
   {
     group: 'string-preset',
     label: 'email()',
-    fixed: 126,
+    fixed: 57,
     marginal: 9,
     mk: (i) => `const s${i} = TF.email(); type S${i} = InferType<typeof s${i}>; const vs${i}: S${i} = 'a@b.c';`,
   },
   {
     group: 'string-preset',
     label: 'email({maxLength})',
-    fixed: 284,
-    marginal: 46,
+    fixed: 223,
+    marginal: 41,
     mk: (i) =>
       `const s${i} = TF.email({maxLength: ${i + 10}}); type S${i} = InferType<typeof s${i}>; const vs${i}: S${i} = 'a@b.c';`,
   },
@@ -301,40 +301,36 @@ const CALL_CASES: CallCase[] = [
   {
     group: 'string-preset',
     label: 'stringUrl({maxLength})',
-    fixed: 274,
-    marginal: 46,
+    fixed: 223,
+    marginal: 41,
     mk: (i) => `const s${i} = TF.stringUrl({maxLength: ${i + 10}}); type S${i} = InferType<typeof s${i}>;`,
   },
   {
     group: 'string-preset',
     label: 'ip({allowLocalHost})',
-    fixed: 269,
-    marginal: 46,
+    fixed: 218,
+    marginal: 41,
     mk: (i) => `const s${i} = TF.ip({allowLocalHost: ${i % 2 === 0}}); type S${i} = InferType<typeof s${i}>;`,
   },
   {
     group: 'string-preset',
     label: 'domain({maxLength})',
-    fixed: 299,
-    marginal: 46,
+    fixed: 228,
+    marginal: 41,
     mk: (i) => `const s${i} = TF.domain({maxLength: ${i + 10}}); type S${i} = InferType<typeof s${i}>;`,
   },
   {
     group: 'string-preset',
     label: 'alpha({maxLength})',
-    // 358 -> 362: reviewed rise, the generator-or-mockSamples rule (GeneratorOrSamplesArg) on the params.
-    fixed: 362,
-    // 49 -> 53: reviewed rise, the generator-or-mockSamples rule (GeneratorOrSamplesArg) on the params.
-    marginal: 53,
+    fixed: 285,
+    marginal: 48,
     mk: (i) => `const s${i} = TF.alpha({maxLength: ${i + 10}}); type S${i} = InferType<typeof s${i}>;`,
   },
   {
     group: 'string-preset',
     label: 'base64({maxLength})',
-    // 361 -> 365: reviewed rise, the generator-or-mockSamples rule (GeneratorOrSamplesArg) on the params.
-    fixed: 365,
-    // 49 -> 53: reviewed rise, the generator-or-mockSamples rule (GeneratorOrSamplesArg) on the params.
-    marginal: 53,
+    fixed: 285,
+    marginal: 48,
     mk: (i) => `const s${i} = TF.base64({maxLength: ${i + 10}}); type S${i} = InferType<typeof s${i}>;`,
   },
 

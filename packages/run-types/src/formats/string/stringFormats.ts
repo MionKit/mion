@@ -36,7 +36,7 @@ import type {
   IRI_REFERENCE_PATTERN,
   URI_TEMPLATE_PATTERN,
 } from './string-patterns.ts';
-import {builderResult, lastInjectedId, presetBuilder} from '../../runtypes/builderCore.ts';
+import {builderResult, isParamsBag, lastInjectedId, presetBuilder} from '../../runtypes/builderCore.ts';
 import type {RunType} from '../../runtypes/types.ts';
 import type {BrandArg, ExactParams} from '../../runtypes/builderTypes.ts';
 import type {InjectRunTypeId, CompTimeArgs} from '../../markers.ts';
@@ -697,69 +697,143 @@ export type RelativeJsonPointer<P extends Override<StringParams, 'pattern'> & Ge
 // Each takes its type's optional params over the preset defaults, except UUID, whose only param is the pinned version.
 // For constraints no preset covers, use `TF.string({…})`.
 
-/** The call shape every predefined string builder shares. **/
-export interface PresetFormatBuilder<Tag extends string, Defaults extends object, Params> {
-  (id?: InjectRunTypeId<PresetFormat<Tag, Defaults>>): RunType<PresetFormat<Tag, Defaults>>;
-  <const P extends Params>(
-    formatParams: CompTimeArgs<ExactParams<P, Params>>,
-    id?: InjectRunTypeId<PresetFormat<Tag, Defaults, P>>
-  ): RunType<PresetFormat<Tag, Defaults, P>>;
-}
-
-/** The string presets' call shape: PresetFormatBuilder plus the generator-or-samples rule. **/
-export interface StringPresetFormatBuilder<Defaults extends object, Params> {
-  (id?: InjectRunTypeId<PresetFormat<'stringFormat', Defaults>>): RunType<PresetFormat<'stringFormat', Defaults>>;
-  <const P extends Params>(
-    formatParams: CompTimeArgs<ExactParams<P, Params> & GeneratorOrSamplesArg<P>>,
-    id?: InjectRunTypeId<PresetFormat<'stringFormat', Defaults, P>>
-  ): RunType<PresetFormat<'stringFormat', Defaults, P>>;
-}
-
-/** A string preset builder: the shared implementation, typed with the string rule. **/
-function stringPresetBuilder<Defaults extends object, Params>(): StringPresetFormatBuilder<Defaults, Params> {
-  return presetFormatBuilder<'stringFormat', Defaults, Params>('stringFormat') as unknown as StringPresetFormatBuilder<
-    Defaults,
-    Params
-  >;
-}
-
-/** One implementation behind all of them. The first argument is a params bag only when it is a
- *  non-array object: an ARRAY there is an injected entry-module id, the same line compose.ts draws. **/
-export function presetFormatBuilder<Tag extends string, Defaults extends object, Params>(
-  tag: Tag
-): PresetFormatBuilder<Tag, Defaults, Params> {
-  return ((formatParamsOrId?: Params | InjectRunTypeId<unknown>, id?: InjectRunTypeId<unknown>) => {
-    const isParams = typeof formatParamsOrId === 'object' && formatParamsOrId !== null && !Array.isArray(formatParamsOrId);
-    const injectedId = isParams ? id : ((formatParamsOrId as InjectRunTypeId<unknown> | undefined) ?? id);
-    return builderResult(injectedId, {type: tag, formatParams: isParams ? formatParamsOrId : {}});
-  }) as PresetFormatBuilder<Tag, Defaults, Params>;
+/** The one body behind every preset that takes params (`alpha`, `ip`, `email`…). The first argument is either a
+ *  params bag or the injected entry. **/
+// Each preset is its own overloaded function over this body, not a builder a generic factory returns: scriptc cannot
+// compile a generic function that a call returns, nor this marker in a callable interface's plain signature.
+export function presetFormat(tag: string, formatParamsOrId: unknown, id: unknown): unknown {
+  const isParams = isParamsBag(formatParamsOrId);
+  const injected: unknown = isParams ? id : (formatParamsOrId ?? id);
+  return builderResult(injected as InjectRunTypeId<unknown> | undefined, {
+    type: tag,
+    formatParams: isParams ? formatParamsOrId : {},
+  });
 }
 
 /** Alphabetic-only string (`Alpha`); `alpha({maxLength: 3})` adds bounds. **/
-export const alpha = stringPresetBuilder<{pattern: typeof ALPHA_PATTERN}, Override<StringParams, 'pattern'>>();
+export function alpha(
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {pattern: typeof ALPHA_PATTERN}>>
+): RunType<PresetFormat<'stringFormat', {pattern: typeof ALPHA_PATTERN}>>;
+export function alpha<const P extends Override<StringParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<StringParams, 'pattern'>> & GeneratorOrSamplesArg<P>>,
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {pattern: typeof ALPHA_PATTERN}, P>>
+): RunType<PresetFormat<'stringFormat', {pattern: typeof ALPHA_PATTERN}, P>>;
+export function alpha(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('stringFormat', formatParamsOrId, id);
+}
 /** Alphanumeric-only string (`AlphaNumeric`). **/
-export const alphaNumeric = stringPresetBuilder<{pattern: typeof ALPHANUMERIC_PATTERN}, Override<StringParams, 'pattern'>>();
+export function alphaNumeric(
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {pattern: typeof ALPHANUMERIC_PATTERN}>>
+): RunType<PresetFormat<'stringFormat', {pattern: typeof ALPHANUMERIC_PATTERN}>>;
+export function alphaNumeric<const P extends Override<StringParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<StringParams, 'pattern'>> & GeneratorOrSamplesArg<P>>,
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {pattern: typeof ALPHANUMERIC_PATTERN}, P>>
+): RunType<PresetFormat<'stringFormat', {pattern: typeof ALPHANUMERIC_PATTERN}, P>>;
+export function alphaNumeric(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('stringFormat', formatParamsOrId, id);
+}
 /** Digits-only string (`Numeric`). **/
-export const numeric = stringPresetBuilder<{pattern: typeof NUMERIC_PATTERN}, Override<StringParams, 'pattern'>>();
+export function numeric(
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {pattern: typeof NUMERIC_PATTERN}>>
+): RunType<PresetFormat<'stringFormat', {pattern: typeof NUMERIC_PATTERN}>>;
+export function numeric<const P extends Override<StringParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<StringParams, 'pattern'>> & GeneratorOrSamplesArg<P>>,
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {pattern: typeof NUMERIC_PATTERN}, P>>
+): RunType<PresetFormat<'stringFormat', {pattern: typeof NUMERIC_PATTERN}, P>>;
+export function numeric(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('stringFormat', formatParamsOrId, id);
+}
 /** Base64-encoded string (`Base64`) — JSON Schema `contentEncoding: 'base64'`. **/
-export const base64 = stringPresetBuilder<{pattern: typeof BASE64_PATTERN}, Override<StringParams, 'pattern'>>();
+export function base64(
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {pattern: typeof BASE64_PATTERN}>>
+): RunType<PresetFormat<'stringFormat', {pattern: typeof BASE64_PATTERN}>>;
+export function base64<const P extends Override<StringParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<StringParams, 'pattern'>> & GeneratorOrSamplesArg<P>>,
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {pattern: typeof BASE64_PATTERN}, P>>
+): RunType<PresetFormat<'stringFormat', {pattern: typeof BASE64_PATTERN}, P>>;
+export function base64(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('stringFormat', formatParamsOrId, id);
+}
 /** Base32-encoded string (`Base32`) — JSON Schema `contentEncoding: 'base32'`. **/
-export const base32 = stringPresetBuilder<{pattern: typeof BASE32_PATTERN}, Override<StringParams, 'pattern'>>();
+export function base32(
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {pattern: typeof BASE32_PATTERN}>>
+): RunType<PresetFormat<'stringFormat', {pattern: typeof BASE32_PATTERN}>>;
+export function base32<const P extends Override<StringParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<StringParams, 'pattern'>> & GeneratorOrSamplesArg<P>>,
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {pattern: typeof BASE32_PATTERN}, P>>
+): RunType<PresetFormat<'stringFormat', {pattern: typeof BASE32_PATTERN}, P>>;
+export function base32(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('stringFormat', formatParamsOrId, id);
+}
 /** Base16 / hex-encoded string (`Base16`) — JSON Schema `contentEncoding: 'base16'`. **/
-export const base16 = stringPresetBuilder<{pattern: typeof BASE16_PATTERN}, Override<StringParams, 'pattern'>>();
+export function base16(
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {pattern: typeof BASE16_PATTERN}>>
+): RunType<PresetFormat<'stringFormat', {pattern: typeof BASE16_PATTERN}>>;
+export function base16<const P extends Override<StringParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<StringParams, 'pattern'>> & GeneratorOrSamplesArg<P>>,
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {pattern: typeof BASE16_PATTERN}, P>>
+): RunType<PresetFormat<'stringFormat', {pattern: typeof BASE16_PATTERN}, P>>;
+export function base16(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('stringFormat', formatParamsOrId, id);
+}
 /** A JSON-parseable string (`JsonContent`) — JSON Schema
  *  `contentMediaType: 'application/json'`. **/
-export const jsonContent = stringPresetBuilder<DEFAULT_JSON_CONTENT_PARAMS, Override<StringParams>>();
+export function jsonContent(
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', DEFAULT_JSON_CONTENT_PARAMS>>
+): RunType<PresetFormat<'stringFormat', DEFAULT_JSON_CONTENT_PARAMS>>;
+export function jsonContent<const P extends Override<StringParams>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<StringParams>> & GeneratorOrSamplesArg<P>>,
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', DEFAULT_JSON_CONTENT_PARAMS, P>>
+): RunType<PresetFormat<'stringFormat', DEFAULT_JSON_CONTENT_PARAMS, P>>;
+export function jsonContent(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('stringFormat', formatParamsOrId, id);
+}
 /** A base64-encoded JSON-parseable string (`JsonContentBase64`) — JSON Schema
  *  `contentMediaType: 'application/json'` + `contentEncoding: 'base64'`. **/
-export const jsonContentBase64 = stringPresetBuilder<DEFAULT_JSON_CONTENT_BASE64_PARAMS, Override<StringParams>>();
+export function jsonContentBase64(
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', DEFAULT_JSON_CONTENT_BASE64_PARAMS>>
+): RunType<PresetFormat<'stringFormat', DEFAULT_JSON_CONTENT_BASE64_PARAMS>>;
+export function jsonContentBase64<const P extends Override<StringParams>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<StringParams>> & GeneratorOrSamplesArg<P>>,
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', DEFAULT_JSON_CONTENT_BASE64_PARAMS, P>>
+): RunType<PresetFormat<'stringFormat', DEFAULT_JSON_CONTENT_BASE64_PARAMS, P>>;
+export function jsonContentBase64(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('stringFormat', formatParamsOrId, id);
+}
 /** Lowercase string (`Lowercase`). The rewrite is applied only by `createFormatTransformFn` and mion's
  *  `sanitizeParams`; validate accepts any case. **/
-export const lowercase = stringPresetBuilder<{transform: {lowercase: true}}, Override<StringParams, 'transform'>>();
+export function lowercase(
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {transform: {lowercase: true}}>>
+): RunType<PresetFormat<'stringFormat', {transform: {lowercase: true}}>>;
+export function lowercase<const P extends Override<StringParams, 'transform'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<StringParams, 'transform'>> & GeneratorOrSamplesArg<P>>,
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {transform: {lowercase: true}}, P>>
+): RunType<PresetFormat<'stringFormat', {transform: {lowercase: true}}, P>>;
+export function lowercase(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('stringFormat', formatParamsOrId, id);
+}
 /** Uppercase string (`Uppercase`). **/
-export const uppercase = stringPresetBuilder<{transform: {uppercase: true}}, Override<StringParams, 'transform'>>();
+export function uppercase(
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {transform: {uppercase: true}}>>
+): RunType<PresetFormat<'stringFormat', {transform: {uppercase: true}}>>;
+export function uppercase<const P extends Override<StringParams, 'transform'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<StringParams, 'transform'>> & GeneratorOrSamplesArg<P>>,
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {transform: {uppercase: true}}, P>>
+): RunType<PresetFormat<'stringFormat', {transform: {uppercase: true}}, P>>;
+export function uppercase(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('stringFormat', formatParamsOrId, id);
+}
 /** Capitalized string (`Capitalize`). **/
-export const capitalize = stringPresetBuilder<{transform: {capitalize: true}}, Override<StringParams, 'transform'>>();
+export function capitalize(
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {transform: {capitalize: true}}>>
+): RunType<PresetFormat<'stringFormat', {transform: {capitalize: true}}>>;
+export function capitalize<const P extends Override<StringParams, 'transform'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<StringParams, 'transform'>> & GeneratorOrSamplesArg<P>>,
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', {transform: {capitalize: true}}, P>>
+): RunType<PresetFormat<'stringFormat', {transform: {capitalize: true}}, P>>;
+export function capitalize(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('stringFormat', formatParamsOrId, id);
+}
 
 /** Value-first twin of `Transform<T, P>`, converging on the type-first id; over `TF.string()` it is a
  *  `String<{transform: P}>`. Only this outer call resolves an id, the inner builder is the leaf. **/
@@ -782,89 +856,328 @@ export const uuidv7 = presetBuilder<UUIDv7>('uuid');
 
 /** IP address, any version (`IP`); `ip({allowLocalHost: true})` also accepts the
  *  hostname `localhost`. **/
-export const ip = presetFormatBuilder<'ip', DEFAULT_IP_PARAMS, Override<IPParams>>('ip');
+export function ip(id?: InjectRunTypeId<PresetFormat<'ip', DEFAULT_IP_PARAMS>>): RunType<PresetFormat<'ip', DEFAULT_IP_PARAMS>>;
+export function ip<const P extends Override<IPParams>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<IPParams>>>,
+  id?: InjectRunTypeId<PresetFormat<'ip', DEFAULT_IP_PARAMS, P>>
+): RunType<PresetFormat<'ip', DEFAULT_IP_PARAMS, P>>;
+export function ip(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('ip', formatParamsOrId, id);
+}
 /** IPv4 (`IPv4`); `ipv4({allowPort: true})` requires a trailing port. **/
-export const ipv4 = presetFormatBuilder<'ip', DEFAULT_IPV4_PARAMS, Override<IPParams, 'version'>>('ip');
+export function ipv4(
+  id?: InjectRunTypeId<PresetFormat<'ip', DEFAULT_IPV4_PARAMS>>
+): RunType<PresetFormat<'ip', DEFAULT_IPV4_PARAMS>>;
+export function ipv4<const P extends Override<IPParams, 'version'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<IPParams, 'version'>>>,
+  id?: InjectRunTypeId<PresetFormat<'ip', DEFAULT_IPV4_PARAMS, P>>
+): RunType<PresetFormat<'ip', DEFAULT_IPV4_PARAMS, P>>;
+export function ipv4(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('ip', formatParamsOrId, id);
+}
 /** IPv6 (`IPv6`). **/
-export const ipv6 = presetFormatBuilder<'ip', DEFAULT_IPV6_PARAMS, Override<IPParams, 'version'>>('ip');
+export function ipv6(
+  id?: InjectRunTypeId<PresetFormat<'ip', DEFAULT_IPV6_PARAMS>>
+): RunType<PresetFormat<'ip', DEFAULT_IPV6_PARAMS>>;
+export function ipv6<const P extends Override<IPParams, 'version'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<IPParams, 'version'>>>,
+  id?: InjectRunTypeId<PresetFormat<'ip', DEFAULT_IPV6_PARAMS, P>>
+): RunType<PresetFormat<'ip', DEFAULT_IPV6_PARAMS, P>>;
+export function ipv6(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('ip', formatParamsOrId, id);
+}
 /** IP (any) with port (`IPWithPort`). **/
-export const ipWithPort = presetFormatBuilder<'ip', DEFAULT_IP_PORT_PARAMS, Override<IPParams, 'allowPort'>>('ip');
+export function ipWithPort(
+  id?: InjectRunTypeId<PresetFormat<'ip', DEFAULT_IP_PORT_PARAMS>>
+): RunType<PresetFormat<'ip', DEFAULT_IP_PORT_PARAMS>>;
+export function ipWithPort<const P extends Override<IPParams, 'allowPort'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<IPParams, 'allowPort'>>>,
+  id?: InjectRunTypeId<PresetFormat<'ip', DEFAULT_IP_PORT_PARAMS, P>>
+): RunType<PresetFormat<'ip', DEFAULT_IP_PORT_PARAMS, P>>;
+export function ipWithPort(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('ip', formatParamsOrId, id);
+}
 /** IPv4 with port (`IPv4WithPort`). **/
-export const ipv4WithPort = presetFormatBuilder<'ip', DEFAULT_IPV4_PORT_PARAMS, Override<IPParams, 'version' | 'allowPort'>>(
-  'ip'
-);
+export function ipv4WithPort(
+  id?: InjectRunTypeId<PresetFormat<'ip', DEFAULT_IPV4_PORT_PARAMS>>
+): RunType<PresetFormat<'ip', DEFAULT_IPV4_PORT_PARAMS>>;
+export function ipv4WithPort<const P extends Override<IPParams, 'version' | 'allowPort'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<IPParams, 'version' | 'allowPort'>>>,
+  id?: InjectRunTypeId<PresetFormat<'ip', DEFAULT_IPV4_PORT_PARAMS, P>>
+): RunType<PresetFormat<'ip', DEFAULT_IPV4_PORT_PARAMS, P>>;
+export function ipv4WithPort(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('ip', formatParamsOrId, id);
+}
 /** IPv6 with port (`IPv6WithPort`). **/
-export const ipv6WithPort = presetFormatBuilder<'ip', DEFAULT_IPV6_PORT_PARAMS, Override<IPParams, 'version' | 'allowPort'>>(
-  'ip'
-);
+export function ipv6WithPort(
+  id?: InjectRunTypeId<PresetFormat<'ip', DEFAULT_IPV6_PORT_PARAMS>>
+): RunType<PresetFormat<'ip', DEFAULT_IPV6_PORT_PARAMS>>;
+export function ipv6WithPort<const P extends Override<IPParams, 'version' | 'allowPort'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<IPParams, 'version' | 'allowPort'>>>,
+  id?: InjectRunTypeId<PresetFormat<'ip', DEFAULT_IPV6_PORT_PARAMS, P>>
+): RunType<PresetFormat<'ip', DEFAULT_IPV6_PORT_PARAMS, P>>;
+export function ipv6WithPort(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('ip', formatParamsOrId, id);
+}
 
 /** Any RFC 3986 URI, any scheme (`Uri`). **/
-export const uri = presetFormatBuilder<'url', DEFAULT_URI_PARAMS, Override<UrlParams, 'pattern'>>('url');
+export function uri(
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_URI_PARAMS>>
+): RunType<PresetFormat<'url', DEFAULT_URI_PARAMS>>;
+export function uri<const P extends Override<UrlParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<UrlParams, 'pattern'>>>,
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_URI_PARAMS, P>>
+): RunType<PresetFormat<'url', DEFAULT_URI_PARAMS, P>>;
+export function uri(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('url', formatParamsOrId, id);
+}
 /** URI reference, relative allowed (`UriReference`). **/
-export const uriReference = presetFormatBuilder<'url', DEFAULT_URI_REFERENCE_PARAMS, Override<UrlParams, 'pattern'>>('url');
+export function uriReference(
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_URI_REFERENCE_PARAMS>>
+): RunType<PresetFormat<'url', DEFAULT_URI_REFERENCE_PARAMS>>;
+export function uriReference<const P extends Override<UrlParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<UrlParams, 'pattern'>>>,
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_URI_REFERENCE_PARAMS, P>>
+): RunType<PresetFormat<'url', DEFAULT_URI_REFERENCE_PARAMS, P>>;
+export function uriReference(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('url', formatParamsOrId, id);
+}
 /** IRI — a URI with non-ASCII characters allowed (`Iri`). **/
-export const iri = presetFormatBuilder<'url', DEFAULT_IRI_PARAMS, Override<UrlParams, 'pattern'>>('url');
+export function iri(
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_IRI_PARAMS>>
+): RunType<PresetFormat<'url', DEFAULT_IRI_PARAMS>>;
+export function iri<const P extends Override<UrlParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<UrlParams, 'pattern'>>>,
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_IRI_PARAMS, P>>
+): RunType<PresetFormat<'url', DEFAULT_IRI_PARAMS, P>>;
+export function iri(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('url', formatParamsOrId, id);
+}
 /** IRI reference, relative allowed (`IriReference`). **/
-export const iriReference = presetFormatBuilder<'url', DEFAULT_IRI_REFERENCE_PARAMS, Override<UrlParams, 'pattern'>>('url');
+export function iriReference(
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_IRI_REFERENCE_PARAMS>>
+): RunType<PresetFormat<'url', DEFAULT_IRI_REFERENCE_PARAMS>>;
+export function iriReference<const P extends Override<UrlParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<UrlParams, 'pattern'>>>,
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_IRI_REFERENCE_PARAMS, P>>
+): RunType<PresetFormat<'url', DEFAULT_IRI_REFERENCE_PARAMS, P>>;
+export function iriReference(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('url', formatParamsOrId, id);
+}
 /** RFC 6570 URI template (`UriTemplate`). **/
-export const uriTemplate = presetFormatBuilder<'url', DEFAULT_URI_TEMPLATE_PARAMS, Override<UrlParams, 'pattern'>>('url');
+export function uriTemplate(
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_URI_TEMPLATE_PARAMS>>
+): RunType<PresetFormat<'url', DEFAULT_URI_TEMPLATE_PARAMS>>;
+export function uriTemplate<const P extends Override<UrlParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<UrlParams, 'pattern'>>>,
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_URI_TEMPLATE_PARAMS, P>>
+): RunType<PresetFormat<'url', DEFAULT_URI_TEMPLATE_PARAMS, P>>;
+export function uriTemplate(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('url', formatParamsOrId, id);
+}
 /** RFC 1123 host name, single label allowed (`Hostname`). **/
-export const hostname = presetFormatBuilder<'domain', DEFAULT_HOSTNAME_PARAMS, Override<DomainParams, 'pattern'>>('domain');
+export function hostname(
+  id?: InjectRunTypeId<PresetFormat<'domain', DEFAULT_HOSTNAME_PARAMS>>
+): RunType<PresetFormat<'domain', DEFAULT_HOSTNAME_PARAMS>>;
+export function hostname<const P extends Override<DomainParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<DomainParams, 'pattern'>>>,
+  id?: InjectRunTypeId<PresetFormat<'domain', DEFAULT_HOSTNAME_PARAMS, P>>
+): RunType<PresetFormat<'domain', DEFAULT_HOSTNAME_PARAMS, P>>;
+export function hostname(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('domain', formatParamsOrId, id);
+}
 /** Internationalized host name (`IdnHostname`). **/
-export const idnHostname = presetFormatBuilder<'domain', DEFAULT_IDN_HOSTNAME_PARAMS, Override<DomainParams, 'pattern'>>(
-  'domain'
-);
+export function idnHostname(
+  id?: InjectRunTypeId<PresetFormat<'domain', DEFAULT_IDN_HOSTNAME_PARAMS>>
+): RunType<PresetFormat<'domain', DEFAULT_IDN_HOSTNAME_PARAMS>>;
+export function idnHostname<const P extends Override<DomainParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<DomainParams, 'pattern'>>>,
+  id?: InjectRunTypeId<PresetFormat<'domain', DEFAULT_IDN_HOSTNAME_PARAMS, P>>
+): RunType<PresetFormat<'domain', DEFAULT_IDN_HOSTNAME_PARAMS, P>>;
+export function idnHostname(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('domain', formatParamsOrId, id);
+}
 /** RFC 3339 duration string (`StringDuration`). **/
-export const stringDuration = stringPresetBuilder<DEFAULT_STRING_DURATION_PARAMS, Override<StringParams, 'pattern'>>();
+export function stringDuration(
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', DEFAULT_STRING_DURATION_PARAMS>>
+): RunType<PresetFormat<'stringFormat', DEFAULT_STRING_DURATION_PARAMS>>;
+export function stringDuration<const P extends Override<StringParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<StringParams, 'pattern'>> & GeneratorOrSamplesArg<P>>,
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', DEFAULT_STRING_DURATION_PARAMS, P>>
+): RunType<PresetFormat<'stringFormat', DEFAULT_STRING_DURATION_PARAMS, P>>;
+export function stringDuration(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('stringFormat', formatParamsOrId, id);
+}
 /** A string that compiles as an ECMA-262 regular expression (`RegexString`). **/
-export const regexString = stringPresetBuilder<DEFAULT_REGEX_PARAMS, Override<StringParams, 'pattern'>>();
+export function regexString(
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', DEFAULT_REGEX_PARAMS>>
+): RunType<PresetFormat<'stringFormat', DEFAULT_REGEX_PARAMS>>;
+export function regexString<const P extends Override<StringParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<StringParams, 'pattern'>> & GeneratorOrSamplesArg<P>>,
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', DEFAULT_REGEX_PARAMS, P>>
+): RunType<PresetFormat<'stringFormat', DEFAULT_REGEX_PARAMS, P>>;
+export function regexString(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('stringFormat', formatParamsOrId, id);
+}
 /** RFC 6901 JSON pointer (`JsonPointer`). **/
-export const jsonPointer = stringPresetBuilder<DEFAULT_JSON_POINTER_PARAMS, Override<StringParams, 'pattern'>>();
+export function jsonPointer(
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', DEFAULT_JSON_POINTER_PARAMS>>
+): RunType<PresetFormat<'stringFormat', DEFAULT_JSON_POINTER_PARAMS>>;
+export function jsonPointer<const P extends Override<StringParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<StringParams, 'pattern'>> & GeneratorOrSamplesArg<P>>,
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', DEFAULT_JSON_POINTER_PARAMS, P>>
+): RunType<PresetFormat<'stringFormat', DEFAULT_JSON_POINTER_PARAMS, P>>;
+export function jsonPointer(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('stringFormat', formatParamsOrId, id);
+}
 /** RFC 6901 relative JSON pointer (`RelativeJsonPointer`). **/
-export const relativeJsonPointer = stringPresetBuilder<DEFAULT_RELATIVE_JSON_POINTER_PARAMS, Override<StringParams, 'pattern'>>();
+export function relativeJsonPointer(
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', DEFAULT_RELATIVE_JSON_POINTER_PARAMS>>
+): RunType<PresetFormat<'stringFormat', DEFAULT_RELATIVE_JSON_POINTER_PARAMS>>;
+export function relativeJsonPointer<const P extends Override<StringParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<StringParams, 'pattern'>> & GeneratorOrSamplesArg<P>>,
+  id?: InjectRunTypeId<PresetFormat<'stringFormat', DEFAULT_RELATIVE_JSON_POINTER_PARAMS, P>>
+): RunType<PresetFormat<'stringFormat', DEFAULT_RELATIVE_JSON_POINTER_PARAMS, P>>;
+export function relativeJsonPointer(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('stringFormat', formatParamsOrId, id);
+}
 
 /** Domain name (`Domain`); `domain({maxLength: 100})` overrides bounds, keeping
  *  the built-in pattern. **/
-export const domain = presetFormatBuilder<'domain', DEFAULT_DOMAIN_PARAMS, Override<DomainParams>>('domain');
+export function domain(
+  id?: InjectRunTypeId<PresetFormat<'domain', DEFAULT_DOMAIN_PARAMS>>
+): RunType<PresetFormat<'domain', DEFAULT_DOMAIN_PARAMS>>;
+export function domain<const P extends Override<DomainParams>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<DomainParams>>>,
+  id?: InjectRunTypeId<PresetFormat<'domain', DEFAULT_DOMAIN_PARAMS, P>>
+): RunType<PresetFormat<'domain', DEFAULT_DOMAIN_PARAMS, P>>;
+export function domain(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('domain', formatParamsOrId, id);
+}
 /** Unicode domain (`DomainUnicode`). **/
-export const domainUnicode = presetFormatBuilder<'domain', DEFAULT_DOMAIN_UNICODE_PARAMS, Override<DomainParams, 'pattern'>>(
-  'domain'
-);
+export function domainUnicode(
+  id?: InjectRunTypeId<PresetFormat<'domain', DEFAULT_DOMAIN_UNICODE_PARAMS>>
+): RunType<PresetFormat<'domain', DEFAULT_DOMAIN_UNICODE_PARAMS>>;
+export function domainUnicode<const P extends Override<DomainParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<DomainParams, 'pattern'>>>,
+  id?: InjectRunTypeId<PresetFormat<'domain', DEFAULT_DOMAIN_UNICODE_PARAMS, P>>
+): RunType<PresetFormat<'domain', DEFAULT_DOMAIN_UNICODE_PARAMS, P>>;
+export function domainUnicode(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('domain', formatParamsOrId, id);
+}
 /** Punycode domain (`DomainPunycode`). **/
-export const domainPunycode = presetFormatBuilder<'domain', DEFAULT_DOMAIN_PUNYCODE_PARAMS, Override<DomainParams, 'pattern'>>(
-  'domain'
-);
+export function domainPunycode(
+  id?: InjectRunTypeId<PresetFormat<'domain', DEFAULT_DOMAIN_PUNYCODE_PARAMS>>
+): RunType<PresetFormat<'domain', DEFAULT_DOMAIN_PUNYCODE_PARAMS>>;
+export function domainPunycode<const P extends Override<DomainParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<DomainParams, 'pattern'>>>,
+  id?: InjectRunTypeId<PresetFormat<'domain', DEFAULT_DOMAIN_PUNYCODE_PARAMS, P>>
+): RunType<PresetFormat<'domain', DEFAULT_DOMAIN_PUNYCODE_PARAMS, P>>;
+export function domainPunycode(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('domain', formatParamsOrId, id);
+}
 /** Domain checked label by label (`DomainParts`). **/
-export const domainParts = presetFormatBuilder<
-  'domain',
-  DEFAULT_DOMAIN_PARTS_PARAMS,
-  Override<DomainPartsParams, 'names' | 'tld'>
->('domain');
+export function domainParts(
+  id?: InjectRunTypeId<PresetFormat<'domain', DEFAULT_DOMAIN_PARTS_PARAMS>>
+): RunType<PresetFormat<'domain', DEFAULT_DOMAIN_PARTS_PARAMS>>;
+export function domainParts<const P extends Override<DomainPartsParams, 'names' | 'tld'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<DomainPartsParams, 'names' | 'tld'>>>,
+  id?: InjectRunTypeId<PresetFormat<'domain', DEFAULT_DOMAIN_PARTS_PARAMS, P>>
+): RunType<PresetFormat<'domain', DEFAULT_DOMAIN_PARTS_PARAMS, P>>;
+export function domainParts(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('domain', formatParamsOrId, id);
+}
 
 /** Email (`Email`); `email({maxLength: 100})` overrides bounds, keeping the
  *  built-in pattern. **/
-export const email = presetFormatBuilder<'email', DEFAULT_EMAIL_PARAMS, Override<EmailParams>>('email');
+export function email(
+  id?: InjectRunTypeId<PresetFormat<'email', DEFAULT_EMAIL_PARAMS>>
+): RunType<PresetFormat<'email', DEFAULT_EMAIL_PARAMS>>;
+export function email<const P extends Override<EmailParams>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<EmailParams>>>,
+  id?: InjectRunTypeId<PresetFormat<'email', DEFAULT_EMAIL_PARAMS, P>>
+): RunType<PresetFormat<'email', DEFAULT_EMAIL_PARAMS, P>>;
+export function email(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('email', formatParamsOrId, id);
+}
 /** Full RFC 5321 address (`EmailAddress`). **/
-export const emailAddress = presetFormatBuilder<'email', DEFAULT_EMAIL_ADDRESS_PARAMS, Override<EmailParams, 'pattern'>>('email');
+export function emailAddress(
+  id?: InjectRunTypeId<PresetFormat<'email', DEFAULT_EMAIL_ADDRESS_PARAMS>>
+): RunType<PresetFormat<'email', DEFAULT_EMAIL_ADDRESS_PARAMS>>;
+export function emailAddress<const P extends Override<EmailParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<EmailParams, 'pattern'>>>,
+  id?: InjectRunTypeId<PresetFormat<'email', DEFAULT_EMAIL_ADDRESS_PARAMS, P>>
+): RunType<PresetFormat<'email', DEFAULT_EMAIL_ADDRESS_PARAMS, P>>;
+export function emailAddress(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('email', formatParamsOrId, id);
+}
 /** Internationalized address (`IdnEmail`). **/
-export const idnEmail = presetFormatBuilder<'email', DEFAULT_IDN_EMAIL_PARAMS, Override<EmailParams, 'pattern'>>('email');
+export function idnEmail(
+  id?: InjectRunTypeId<PresetFormat<'email', DEFAULT_IDN_EMAIL_PARAMS>>
+): RunType<PresetFormat<'email', DEFAULT_IDN_EMAIL_PARAMS>>;
+export function idnEmail<const P extends Override<EmailParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<EmailParams, 'pattern'>>>,
+  id?: InjectRunTypeId<PresetFormat<'email', DEFAULT_IDN_EMAIL_PARAMS, P>>
+): RunType<PresetFormat<'email', DEFAULT_IDN_EMAIL_PARAMS, P>>;
+export function idnEmail(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('email', formatParamsOrId, id);
+}
 /** Punycode-domain email (`EmailPunycode`). **/
-export const emailPunycode = presetFormatBuilder<'email', DEFAULT_EMAIL_PUNYCODE_PARAMS, Override<EmailParams, 'pattern'>>(
-  'email'
-);
+export function emailPunycode(
+  id?: InjectRunTypeId<PresetFormat<'email', DEFAULT_EMAIL_PUNYCODE_PARAMS>>
+): RunType<PresetFormat<'email', DEFAULT_EMAIL_PUNYCODE_PARAMS>>;
+export function emailPunycode<const P extends Override<EmailParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<EmailParams, 'pattern'>>>,
+  id?: InjectRunTypeId<PresetFormat<'email', DEFAULT_EMAIL_PUNYCODE_PARAMS, P>>
+): RunType<PresetFormat<'email', DEFAULT_EMAIL_PUNYCODE_PARAMS, P>>;
+export function emailPunycode(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('email', formatParamsOrId, id);
+}
 /** Email checked part by part (`EmailParts`). **/
-export const emailParts = presetFormatBuilder<
-  'email',
-  DEFAULT_EMAIL_PARTS_PARAMS,
-  Override<EmailPartsParams, 'localPart' | 'domain'>
->('email');
+export function emailParts(
+  id?: InjectRunTypeId<PresetFormat<'email', DEFAULT_EMAIL_PARTS_PARAMS>>
+): RunType<PresetFormat<'email', DEFAULT_EMAIL_PARTS_PARAMS>>;
+export function emailParts<const P extends Override<EmailPartsParams, 'localPart' | 'domain'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<EmailPartsParams, 'localPart' | 'domain'>>>,
+  id?: InjectRunTypeId<PresetFormat<'email', DEFAULT_EMAIL_PARTS_PARAMS, P>>
+): RunType<PresetFormat<'email', DEFAULT_EMAIL_PARTS_PARAMS, P>>;
+export function emailParts(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('email', formatParamsOrId, id);
+}
 
 /** URL string (`StringUrl`); `stringUrl({maxLength: 100})` overrides bounds, keeping the built-in pattern. **/
-export const stringUrl = presetFormatBuilder<'url', DEFAULT_URL_PARAMS, Override<UrlParams>>('url');
+export function stringUrl(
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_URL_PARAMS>>
+): RunType<PresetFormat<'url', DEFAULT_URL_PARAMS>>;
+export function stringUrl<const P extends Override<UrlParams>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<UrlParams>>>,
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_URL_PARAMS, P>>
+): RunType<PresetFormat<'url', DEFAULT_URL_PARAMS, P>>;
+export function stringUrl(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('url', formatParamsOrId, id);
+}
 /** HTTP(S) URL string (`StringUrlHttp`); `stringUrlHttp({maxLength: 100})` retunes the bound. **/
-export const stringUrlHttp = presetFormatBuilder<'url', DEFAULT_URL_HTTP_PARAMS, Override<UrlParams, 'pattern'>>('url');
+export function stringUrlHttp(
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_URL_HTTP_PARAMS>>
+): RunType<PresetFormat<'url', DEFAULT_URL_HTTP_PARAMS>>;
+export function stringUrlHttp<const P extends Override<UrlParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<UrlParams, 'pattern'>>>,
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_URL_HTTP_PARAMS, P>>
+): RunType<PresetFormat<'url', DEFAULT_URL_HTTP_PARAMS, P>>;
+export function stringUrlHttp(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('url', formatParamsOrId, id);
+}
 /** file:// URL string (`StringUrlFile`). **/
-export const stringUrlFile = presetFormatBuilder<'url', DEFAULT_URL_FILE_PARAMS, Override<UrlParams, 'pattern'>>('url');
+export function stringUrlFile(
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_URL_FILE_PARAMS>>
+): RunType<PresetFormat<'url', DEFAULT_URL_FILE_PARAMS>>;
+export function stringUrlFile<const P extends Override<UrlParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<UrlParams, 'pattern'>>>,
+  id?: InjectRunTypeId<PresetFormat<'url', DEFAULT_URL_FILE_PARAMS, P>>
+): RunType<PresetFormat<'url', DEFAULT_URL_FILE_PARAMS, P>>;
+export function stringUrlFile(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('url', formatParamsOrId, id);
+}
 
 /** A URL object field (`Url`); `url({maxLength: 200})` checks its href. **/
 export function url(id?: InjectRunTypeId<UrlInstance>): RunType<UrlInstance>;
@@ -882,22 +1195,32 @@ export function url(
   brandOrId?: BrandArg<string> | InjectRunTypeId<UrlInstance>,
   id?: InjectRunTypeId<UrlInstance>
 ): RunType<UrlInstance> {
-  const formatParams = typeof formatParamsOrId === 'object' && !Array.isArray(formatParamsOrId) ? formatParamsOrId : {};
+  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'nativeUrl', formatParams});
 }
 
-/** The call shape of the two URL object presets. **/
-export interface UrlObjectPresetBuilder<Defaults extends object> {
-  (id?: InjectRunTypeId<UrlObjectFormat<Defaults>>): RunType<UrlObjectFormat<Defaults>>;
-  <const P extends Override<UrlObjectParams, 'pattern'>>(
-    formatParams: CompTimeArgs<ExactParams<P, Override<UrlObjectParams, 'pattern'>>>,
-    id?: InjectRunTypeId<UrlObjectFormat<FormatDefaults<Defaults, P>>>
-  ): RunType<UrlObjectFormat<FormatDefaults<Defaults, P>>>;
-}
 /** HTTP(S) URL object (`UrlHttp`); `urlHttp({maxLength: 100})` retunes the bound. **/
-export const urlHttp = presetFormatBuilder('nativeUrl') as unknown as UrlObjectPresetBuilder<DEFAULT_URL_HTTP_PARAMS>;
+export function urlHttp(
+  id?: InjectRunTypeId<UrlObjectFormat<DEFAULT_URL_HTTP_PARAMS>>
+): RunType<UrlObjectFormat<DEFAULT_URL_HTTP_PARAMS>>;
+export function urlHttp<const P extends Override<UrlObjectParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<UrlObjectParams, 'pattern'>>>,
+  id?: InjectRunTypeId<UrlObjectFormat<FormatDefaults<DEFAULT_URL_HTTP_PARAMS, P>>>
+): RunType<UrlObjectFormat<FormatDefaults<DEFAULT_URL_HTTP_PARAMS, P>>>;
+export function urlHttp(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('nativeUrl', formatParamsOrId, id);
+}
 /** file:// URL object (`UrlFile`). **/
-export const urlFile = presetFormatBuilder('nativeUrl') as unknown as UrlObjectPresetBuilder<DEFAULT_URL_FILE_PARAMS>;
+export function urlFile(
+  id?: InjectRunTypeId<UrlObjectFormat<DEFAULT_URL_FILE_PARAMS>>
+): RunType<UrlObjectFormat<DEFAULT_URL_FILE_PARAMS>>;
+export function urlFile<const P extends Override<UrlObjectParams, 'pattern'>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<UrlObjectParams, 'pattern'>>>,
+  id?: InjectRunTypeId<UrlObjectFormat<FormatDefaults<DEFAULT_URL_FILE_PARAMS, P>>>
+): RunType<UrlObjectFormat<FormatDefaults<DEFAULT_URL_FILE_PARAMS, P>>>;
+export function urlFile(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('nativeUrl', formatParamsOrId, id);
+}
 
 /** A string-date field (`StringDate`); `stringDate({format: 'DD-MM-YYYY'})`
  *  picks the layout and may add min/max bounds. **/
@@ -910,7 +1233,7 @@ export function stringDate(
   formatParamsOrId?: Partial<DateParams> | InjectRunTypeId<StringDate>,
   id?: InjectRunTypeId<StringDate>
 ): RunType<StringDate> {
-  const formatParams = typeof formatParamsOrId === 'object' ? formatParamsOrId : {};
+  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
   const injectedId = typeof formatParamsOrId === 'string' ? formatParamsOrId : id;
   return builderResult(injectedId, {type: 'date', formatParams});
 }
@@ -925,7 +1248,7 @@ export function stringTime(
   formatParamsOrId?: Partial<TimeParams> | InjectRunTypeId<StringTime>,
   id?: InjectRunTypeId<StringTime>
 ): RunType<StringTime> {
-  const formatParams = typeof formatParamsOrId === 'object' ? formatParamsOrId : {};
+  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
   const injectedId = typeof formatParamsOrId === 'string' ? formatParamsOrId : id;
   return builderResult(injectedId, {type: 'time', formatParams});
 }
@@ -940,7 +1263,7 @@ export function stringDateTime(
   formatParamsOrId?: Partial<DateTimeParams> | InjectRunTypeId<StringDateTime>,
   id?: InjectRunTypeId<StringDateTime>
 ): RunType<StringDateTime> {
-  const formatParams = typeof formatParamsOrId === 'object' ? formatParamsOrId : {};
+  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
   const injectedId = typeof formatParamsOrId === 'string' ? formatParamsOrId : id;
   return builderResult(injectedId, {type: 'dateTime', formatParams});
 }

@@ -18,7 +18,7 @@
 
 import type {DataOnly} from './dataOnly.ts';
 import type {InjectTypeFnArgs} from '../markers.ts';
-import {isEntryTuple, initFromTuple, entryTupleKey, FN_HASH_LEN, type EntryTuple} from './entryTuple.ts';
+import {isEntryTuple, initFromTuple, entryTupleKey, FN_HASH_LEN} from './entryTuple.ts';
 import {getRTUtils, getRTFnCaches} from './rtUtils.ts';
 
 export interface AnyClass<T = any> {
@@ -91,12 +91,12 @@ interface ClassSerializerIdentity {
 // keys, so the underscore split is unambiguous. Without a plugin there is no id to key on, and the emitted
 // codecs could never match the registration anyway, so it throws.
 function classSerializerIdentity(
-  id: InjectTypeFnArgs<unknown, 'classSerializerReg'> | undefined,
+  id: InjectTypeFnArgs<unknown, 'classSerializerReg'> | string | undefined,
   cls: AnyClass
 ): ClassSerializerIdentity {
   if (isEntryTuple(id)) {
-    initFromTuple(id as unknown as EntryTuple);
-    const key = entryTupleKey(id as unknown as EntryTuple);
+    initFromTuple(id);
+    const key = entryTupleKey(id);
     const separator = key.indexOf('_');
     if (separator === FN_HASH_LEN) return {typeId: key.slice(FN_HASH_LEN + 1), entryKey: key};
     return {typeId: key};
@@ -149,13 +149,13 @@ function indexByName(name: string, entry: ClassSerializerEntry): void {
 export function registerClassSerializer<T>(
   cls: SerializableClass<T>,
   handler?: ClassSerializerHandler<T>,
-  id?: InjectTypeFnArgs<T, 'classSerializerReg'>
+  id?: InjectTypeFnArgs<T, 'classSerializerReg'> | string
 ): void;
 // Non-empty constructor: `deserialize` is REQUIRED (auto `new cls()` is unavailable).
 export function registerClassSerializer<T>(
   cls: AnyClass<T>,
   handler: ClassSerializerHandler<T> & {deserialize: (data: DataOnly<T>) => T},
-  id?: InjectTypeFnArgs<T, 'classSerializerReg'>
+  id?: InjectTypeFnArgs<T, 'classSerializerReg'> | string
 ): void;
 /** Register a custom (de)serializer for a user-defined class. Pass the class itself, no type argument needed:
  *
@@ -168,7 +168,7 @@ export function registerClassSerializer<T>(
 export function registerClassSerializer<T>(
   cls: AnyClass<T>,
   handler?: ClassSerializerHandler<T>,
-  id?: InjectTypeFnArgs<T, 'classSerializerReg'>
+  id?: InjectTypeFnArgs<T, 'classSerializerReg'> | string
 ): void {
   if (typeof cls !== 'function') throw new Error('registerClassSerializer: cls must be a class constructor');
   const identity = classSerializerIdentity(id, cls);

@@ -26,7 +26,7 @@ const d = nameOf({kind: 'node', value: 42});
 
 // 17e — call inside a generic body. `T` is the *outer* free type parameter,
 // so this must be SKIPPED by the scanner — there's nothing to inject yet.
-function inner<T>(_val: T): InjectRunTypeId<T> {
+function inner<T>(_val: T): string {
   return getRunTypeId<T>();
 }
 

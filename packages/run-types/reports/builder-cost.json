@@ -77,7 +77,7 @@
       "group": "scalar",
       "label": "string({params})",
       "fixed": 221,
-      "fixedBudget": 225,
+      "fixedBudget": 221,
       "marginal": 33,
       "marginalBudget": 33
     },
@@ -132,18 +132,18 @@
     {
       "group": "string-preset",
       "label": "email()",
-      "fixed": 120,
-      "fixedBudget": 126,
+      "fixed": 57,
+      "fixedBudget": 57,
       "marginal": 9,
       "marginalBudget": 9
     },
     {
       "group": "string-preset",
       "label": "email({maxLength})",
-      "fixed": 274,
-      "fixedBudget": 284,
-      "marginal": 46,
-      "marginalBudget": 46
+      "fixed": 223,
+      "fixedBudget": 223,
+      "marginal": 41,
+      "marginalBudget": 41
     },
     {
       "group": "string-preset",
@@ -156,42 +156,42 @@
     {
       "group": "string-preset",
       "label": "stringUrl({maxLength})",
-      "fixed": 274,
-      "fixedBudget": 274,
-      "marginal": 46,
-      "marginalBudget": 46
+      "fixed": 223,
+      "fixedBudget": 223,
+      "marginal": 41,
+      "marginalBudget": 41
     },
     {
       "group": "string-preset",
       "label": "ip({allowLocalHost})",
-      "fixed": 269,
-      "fixedBudget": 269,
-      "marginal": 46,
-      "marginalBudget": 46
+      "fixed": 218,
+      "fixedBudget": 218,
+      "marginal": 41,
+      "marginalBudget": 41
     },
     {
       "group": "string-preset",
       "label": "domain({maxLength})",
-      "fixed": 279,
-      "fixedBudget": 299,
-      "marginal": 46,
-      "marginalBudget": 46
+      "fixed": 228,
+      "fixedBudget": 228,
+      "marginal": 41,
+      "marginalBudget": 41
     },
     {
       "group": "string-preset",
       "label": "alpha({maxLength})",
-      "fixed": 362,
-      "fixedBudget": 362,
-      "marginal": 53,
-      "marginalBudget": 53
+      "fixed": 285,
+      "fixedBudget": 285,
+      "marginal": 48,
+      "marginalBudget": 48
     },
     {
       "group": "string-preset",
       "label": "base64({maxLength})",
-      "fixed": 365,
-      "fixedBudget": 365,
-      "marginal": 53,
-      "marginalBudget": 53
+      "fixed": 285,
+      "fixedBudget": 285,
+      "marginal": 48,
+      "marginalBudget": 48
     },
     {
       "group": "number-preset",

@@ -28,7 +28,7 @@ const d = nameOf({kind: 'node', value: 42});
 
 // 17be — reflect inside a generic body. `T` is a free outer type parameter,
 // so this must be SKIPPED.
-function inner<T>(val: T): InjectRunTypeId<T> {
+function inner<T>(val: T): string {
   return getRunTypeId<T>(val);
 }
 

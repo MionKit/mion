@@ -6,7 +6,7 @@
 // id string, and the `const` type parameters keep `{maxLength: 50}` as `50` and the brand `'Id'` as a
 // string literal, so both survive into the reflected type.
 
-import {builderResult, lastInjectedId, brand} from '../runtypes/builderCore.ts';
+import {builderResult, lastInjectedId, brand, isParamsBag} from '../runtypes/builderCore.ts';
 import type {RunType} from '../runtypes/types.ts';
 import type {InjectRunTypeId, CompTimeArgs} from '../markers.ts';
 import type {LeafType, BrandArg, ExactParams} from '../runtypes/builderTypes.ts';
@@ -37,7 +37,7 @@ export function string(
   brandOrId?: BrandArg<string> | InjectRunTypeId<string>,
   id?: InjectRunTypeId<string>
 ): RunType<string> {
-  const formatParams = typeof formatParamsOrId === 'object' ? formatParamsOrId : {};
+  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'string', formatParams});
 }
 
@@ -57,7 +57,7 @@ export function number(
   brandOrId?: BrandArg<string> | InjectRunTypeId<number>,
   id?: InjectRunTypeId<number>
 ): RunType<number> {
-  const formatParams = typeof formatParamsOrId === 'object' ? formatParamsOrId : {};
+  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'number', formatParams});
 }
 
@@ -77,7 +77,9 @@ export function currency(
   brandOrId?: BrandArg<string> | InjectRunTypeId<number>,
   id?: InjectRunTypeId<number>
 ): RunType<number> {
-  const formatParams = typeof formatParamsOrId === 'object' ? {...formatParamsOrId, isCurrency: true} : {isCurrency: true};
+  const formatParams = isParamsBag(formatParamsOrId)
+    ? {...(formatParamsOrId as NumberParams), isCurrency: true}
+    : {isCurrency: true};
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'number', formatParams});
 }
 
@@ -97,7 +99,7 @@ export function bigInt(
   brandOrId?: BrandArg<string> | InjectRunTypeId<bigint>,
   id?: InjectRunTypeId<bigint>
 ): RunType<bigint> {
-  const formatParams = typeof formatParamsOrId === 'object' ? formatParamsOrId : {};
+  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'bigint', formatParams});
 }
 
@@ -117,6 +119,6 @@ export function date(
   brandOrId?: BrandArg<string> | InjectRunTypeId<Date>,
   id?: InjectRunTypeId<Date>
 ): RunType<Date> {
-  const formatParams = typeof formatParamsOrId === 'object' ? formatParamsOrId : {};
+  const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'date', formatParams});
 }

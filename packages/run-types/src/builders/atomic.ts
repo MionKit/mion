@@ -45,7 +45,7 @@ export function unknown(id?: InjectRunTypeId<unknown>): RunType<unknown> {
 
 /** No value passes: the validator returns `false` for every input. **/
 export function never(id?: InjectRunTypeId<never>): RunType<never> {
-  return builderResult(id, {type: 'never', formatParams: {}});
+  return builderResult<never>(id, {type: 'never', formatParams: {}});
 }
 
 /** Accepts `undefined`, rejects `null`. Can't be named `void` (reserved word); re-exported as `void` by the index. **/

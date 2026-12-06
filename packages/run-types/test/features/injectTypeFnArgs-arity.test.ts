@@ -35,16 +35,16 @@ type TwelveFamilyMarker = InjectTypeFnArgs<
 >;
 
 // Instantiate the aliases so the arity is actually checked (a bare unused type
-// alias can be under-checked). The marker's declared type is `string & {brand}`,
-// so a plain string satisfies it.
-const sixFamilyGuard: SixFamilyMarker = 'six' as SixFamilyMarker;
-const twelveFamilyGuard: TwelveFamilyMarker = 'twelve' as TwelveFamilyMarker;
+// alias can be under-checked). A several-family slot holds an array of entries,
+// so an empty array satisfies it.
+const sixFamilyGuard: SixFamilyMarker = [];
+const twelveFamilyGuard: TwelveFamilyMarker = [];
 
 describe('InjectTypeFnArgs fn-key arity (real @mionjs/run-types type)', () => {
   it('accepts far more than three families (regression guard, enforced at typecheck:test)', () => {
     // The real assertion is the typecheck above; these keep the file a live test
     // and stop the guards being tree-shaken as unused.
-    expect(typeof sixFamilyGuard).toBe('string');
-    expect(typeof twelveFamilyGuard).toBe('string');
+    expect(Array.isArray(sixFamilyGuard)).toBe(true);
+    expect(Array.isArray(twelveFamilyGuard)).toBe(true);
   });
 });
