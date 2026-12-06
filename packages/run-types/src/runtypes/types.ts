@@ -133,9 +133,8 @@ export interface RunType<T = unknown> extends SchemaChecks {
    *  recovers `T` by indexed access (no `infer`). `T` rides INSIDE a `{t: T}` wrapper so the optional `?` adds
    *  `| undefined` to the WRAPPER, not to `T`, preserving an intentional `null`/`undefined` `T` (a bare-`T`
    *  carrier + `NonNullable` would collapse those to `never`, dropping e.g. a `literal(null)` arm from a
-   *  composed union). The explicit member wins over the index signature below. */
+   *  composed union). */
   readonly __rtType?: {t: T};
-  [extra: string]: unknown;
 }
 
 /** Flat run-type cache keyed by canonical type id. */
