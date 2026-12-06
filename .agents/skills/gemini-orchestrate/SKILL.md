@@ -35,8 +35,9 @@ One `ask_question` call: pick todos from `docs/todos/` or file new ones ([create
 
 1. **Workspace**:
    - **Serial (default)**: child cuts a new branch from `origin/main` in the repo root (already bootstrapped).
-   - **Parallel**: create `git worktree add ../mion-wt-<slug> -b <branch> origin/main` before spawning, and bootstrap
-     it (`setup.sh` / deps) so tests work in isolation. Remove with `git worktree remove` after merge.
+   - **Parallel**: create `git worktree add ../mion-wt-<slug> -b <branch> origin/main`. Host tools are already
+     installed, so only prepare the worktree (`pnpm install --frozen-lockfile` and `pnpm miondevx core build`;
+     init submodules only if touching Go). Remove with `git worktree remove` after merge.
 2. **Spawn**: `invoke_subagent` with `TypeName: "self"`, `Model: "inherit"` (unless user asked another tier),
    `Role: "Todo Implementer (<slug>)"`. Prompt: [child-prompt.md](child-prompt.md).
 3. **Plan**: child returns its plan → [review it](supervise.md#plan), approve or ask changes via `send_message`.
