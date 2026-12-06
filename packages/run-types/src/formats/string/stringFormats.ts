@@ -697,8 +697,7 @@ export type RelativeJsonPointer<P extends Override<StringParams, 'pattern'> & Ge
 // Each takes its type's optional params over the preset defaults, except UUID, whose only param is the pinned version.
 // For constraints no preset covers, use `TF.string({…})`.
 
-/** The one body behind every preset that takes params (`alpha`, `ip`, `email`…). The first argument is either a
- *  params bag or the injected entry. **/
+/** The one body behind every preset that takes params (`alpha`, `ip`, `email`…). **/
 // Each preset is its own overloaded function over this body, not a builder a generic factory returns: scriptc cannot
 // compile a generic function that a call returns, nor this marker in a callable interface's plain signature.
 export function presetFormat(tag: string, formatParamsOrId: unknown, id: unknown): unknown {

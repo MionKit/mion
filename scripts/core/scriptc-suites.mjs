@@ -1,8 +1,5 @@
-// scriptc-suites.mjs — builds run-types suites as scriptc native binaries and checks they pass the same tests as
-// node. Per run: copy each covered suite and the test files it reaches into test/scriptc-suites/ (gitignored, removed
-// at the end unless --keep), point its vitest + package imports at the native runner and src/, drop the cases
-// flagged `no-compile`, `mion compile --emit-mode ts`, `scriptc build`, run the binary, run the same suite in the
-// runtypes-ts vitest project, compare by test name. Cases flagged `no-run` are built and reported skipped.
+// Builds run-types suites as scriptc native binaries and checks they pass the same tests as node, by test name.
+// Copies live in test/scriptc-suites/ (gitignored, removed unless --keep); `no-run` cases build but report skipped.
 import {execFileSync, spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -78,7 +75,7 @@ function caseFlag(objectLiteral) {
   return {title: title.text, skip: skip.text, prefixes, hasForms: formNames.length > 0};
 }
 
-/** Copies `entry` and every test file it reaches, rewritten for the native build. Returns the flagged test-name starts. */
+/** Copies `entry` and every test file it reaches, rewritten for the native build. */
 function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = new Set()) {
   if (copied.has(entry)) return flags;
   copied.add(entry);
@@ -103,8 +100,7 @@ function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = new Set()
   return flags;
 }
 
-/** One file's rewrite: `specifierFor` maps an import specifier to its new text (undefined keeps it), and every case
- *  flagged `no-compile` is removed with its trailing comma. Returns the text and the flagged test-name starts. */
+/** `specifierFor` returns an import specifier's new text, or undefined to keep it; `no-compile` cases are cut out. */
 export function rewriteSuiteSource(fileName, text, specifierFor) {
   const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const edits = [];

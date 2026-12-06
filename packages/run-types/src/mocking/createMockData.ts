@@ -40,7 +40,7 @@ export function createMockDataFn<T>(
   const rawId: unknown = id;
   let injectedId = typeof rawId === 'string' ? rawId : undefined;
   if (isEntryTuple(id)) {
-    // The plugin injects the runtype's entry-module tuple, not a plain id.
+    // The plugin injects the runtype's entry, not a plain id.
     initFromTuple(id);
     injectedId = entryTupleKey(id);
   }

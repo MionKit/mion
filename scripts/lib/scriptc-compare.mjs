@@ -25,10 +25,7 @@ export function parseVitestResults(report) {
   return results;
 }
 
-/**
- * Compares one suite. `flags` = {noRun: Set of names expected skipped, noCompile: Set of names removed from the
- * build, unmatched: flag prefixes that name no node test, expected: {noRun, noCompile}} with the counts the lane pins. Returns the problems, empty when it passes.
- */
+/** `flags`: noRun / noCompile name sets, `unmatched` prefixes naming no node test, `expected` the lane's pinned counts. */
 export function compareSuite({node, native, flags}) {
   const problems = [];
   for (const [name, status] of node) {

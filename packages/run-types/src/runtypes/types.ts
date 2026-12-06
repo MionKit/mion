@@ -23,8 +23,7 @@ import type {
 
 export type PureFunction = (...args: any[]) => any;
 
-/** Returns the pure function. Typed `unknown`: scriptc calls a factory typed to return `PureFunction` as one with no
- *  arguments and fails at run time. */
+/** Returns the pure fn as `unknown`: scriptc calls a `PureFunction` result with no arguments and fails at run time. */
 export type PureFunctionFactory = (rtUtils: RTUtils) => unknown;
 
 export interface PureFunctionData {
@@ -196,7 +195,7 @@ export interface CompiledTypeFn<Fn extends AnyFn = AnyFn> extends CompiledFnData
   readonly fn?: Fn;
 }
 
-/** `CompiledTypeFn` after `materializeRTFn`: `fn` is set. A noop entry has no `createRTFn`. */
+/** After `materializeRTFn`; `createRTFn` stays optional, since a noop entry has none. */
 export type InitializedTypeFn<Fn extends AnyFn = AnyFn> = CompiledTypeFn<Fn> & Required<Pick<CompiledTypeFn<Fn>, 'fn'>>;
 
 // ############################# RT CACHES ###################################
