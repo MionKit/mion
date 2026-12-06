@@ -8,15 +8,65 @@
 
 import {entryTupleKey, initFromTuple, isEntryTuple} from './runtypes/entryTuple.ts';
 import type {RunType} from './runtypes/types.ts';
+import type {
+  EntryObjectDeps,
+  FnTypeEntry,
+  MissingEntry,
+  PureFnEntry,
+  RunTypeEntry,
+  RunTypeFacadeEntry,
+  RunTypeIni,
+} from './runtypes/entryTuple.ts';
+
+// The two slot types below are ONE shape each, every kind's members optional, not a union of the kinds: an
+// intersection with a union splits into one intersection per arm, and the Go scanner then loses the marker's name.
+
+/** What the build injects into an `InjectRunTypeId` slot: the root's facade entry (a per-node entry under
+ *  `moduleMode: 'allModules'`, a missing stub when the build dropped it). The JS emit modes ship the same members
+ *  as a positional tuple, emitMode 'ts' as this object. Members spelled out, not derived from `RunTypeEntry`: a
+ *  builder call checks its params against this type, and resolving the derived shape cost every schema file about
+ *  260 type instantiations. test/types/markerSlotTypes.test.ts keeps the two in step. **/
+export interface RunTypeIdEntry {
+  entryKind: RunTypeEntry['entryKind'] | RunTypeFacadeEntry['entryKind'] | MissingEntry['entryKind'];
+  key?: string;
+  deps?: EntryObjectDeps;
+  ini?: RunTypeIni;
+  id?: string;
+  kind?: unknown;
+  subKind?: unknown;
+  typeName?: unknown;
+  name?: unknown;
+  literal?: unknown;
+  optional?: unknown;
+  readonly?: unknown;
+  isAbstract?: unknown;
+  isStatic?: unknown;
+  visibility?: unknown;
+  isSafeName?: unknown;
+  position?: unknown;
+  isCircular?: boolean;
+  flags?: unknown;
+  description?: unknown;
+  defaultVal?: unknown;
+  enumVal?: unknown;
+  values?: unknown;
+  notSupported?: boolean;
+  nonEnumerable?: boolean;
+  jsonMaxBytes?: number;
+  absent?: 0 | null | false;
+  fixedWire?: 1;
+}
+
+/** What the build injects for one function family of an `InjectTypeFnArgs` slot: its fn entry, or a missing stub. **/
+export interface TypeFnEntry extends Partial<FnTypeEntry>, Partial<MissingEntry> {}
 
 /**
- * Sentinel marker; `T` is phantom, read only by the checker / transformer. Branded `string` so a
- * wrapper's `id?` parameter reads as a string and stringly-typed APIs cannot satisfy the marker by
- * accident. At RUNTIME the injected value is an OPAQUE entry-module tuple carrying `T`'s type graph
- * for lazy registration, NOT a bare hash string — resolve it by forwarding it to `getRunType` /
- * `getRunTypeId` (see the wrapper note above), never by indexing `getRTUtils().getRunType()`.
+ * Sentinel marker; `T` is phantom, read only by the checker / transformer. At RUNTIME the injected value is the
+ * root's generated entry carrying `T`'s type graph for lazy registration, NOT a hash string — resolve it by
+ * forwarding it to `getRunType` / `getRunTypeId` (see the wrapper note above), never by indexing
+ * `getRTUtils().getRunType()`. The Go scanner finds the slot by the brand property's name.
  */
-export type InjectRunTypeId<T> = string & {
+export type InjectRunTypeId<T> = RunTypeIdEntry & {
   readonly __rtInjectRunTypeIdBrand?: T;
 };
 
@@ -28,13 +78,13 @@ export type InjectRunTypeId<T> = string & {
  * caches and the runtime resolves the precise factories without recomputing a key.
  *
  * SINGLE function (the common case) — `InjectTypeFnArgs<T, 'validate'>`: the injected value is the
- * family's entry-module tuple, resolved by the one `createX`.
+ * family's entry, resolved by the one `createX`.
  *
  * JSON value families (`prepareForJsonClone`, `compactFromJson`, …) recover via `getRTFunction<Key>(fns?.[i])`.
  *
  * MULTIPLE functions — `InjectTypeFnArgs<T, 'validationErrors', 'jsonDecoder', 'jsonEncoder'>`, as a
  * framework wrapper such as mion's `route()` asks for: the injected value is an ARRAY of
- * entry-module tuples, ONE per named family in declaration order, and the wrapper destructures it
+ * entries, ONE per named family in declaration order, and the wrapper destructures it
  * positionally (`fns?.[0]`, `fns?.[1]`, …), forwarding each element to its factory. Keeps a single
  * injection slot rather than several markers.
  *
@@ -64,10 +114,7 @@ export type InjectRunTypeId<T> = string & {
  * is a pass-through, left untouched. Mix `InjectTypeFnArgs` and `InjectRunTypeId` freely — that is
  * how a wrapper reads a type's runtype graph alongside its compiled functions without an extra call.
  *
- * The declared type mirrors `InjectRunTypeId`'s `string & {brand}` shape rather than a tuple type so
- * the Go marker scanner resolves the alias + its type arguments identically — a tuple-intersection
- * alias does not reliably preserve `T`/`Fn` on the resolved type. `T` and the `Fn` keys are phantom;
- * the runtime value is the injected (array of) tuples.
+ * `T` and the `Fn` keys are phantom; the Go scanner finds the slot by the brand property names.
  */
 export type InjectTypeFnArgs<
   T,
@@ -83,7 +130,7 @@ export type InjectTypeFnArgs<
   F10 extends string = never,
   F11 extends string = never,
   F12 extends string = never,
-> = string & {
+> = ([F2] extends [never] ? TypeFnEntry : readonly TypeFnEntry[]) & {
   readonly __rtInjectTypeFnArgsBrand?: T;
   readonly __rtInjectTypeFnArgsFns?: [F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12];
 };
@@ -115,17 +162,17 @@ export type InjectTypeFnArgs<
  */
 // Run-type overload first so `getRunTypeId(runType)` binds `T` from `RunType<T>` rather than
 // matching `(_value?: T)` with `T = RunType<T>`.
-export function getRunTypeId<T>(runType: RunType<T>, id?: InjectRunTypeId<T>): InjectRunTypeId<T>;
-export function getRunTypeId<T>(_value?: T, id?: InjectRunTypeId<T>): InjectRunTypeId<T>;
-export function getRunTypeId<T>(_valueOrSchema?: T | RunType<T>, id?: InjectRunTypeId<T>): InjectRunTypeId<T> {
+export function getRunTypeId<T>(runType: RunType<T>, id?: InjectRunTypeId<T>): string;
+export function getRunTypeId<T>(_value?: T, id?: InjectRunTypeId<T>): string;
+export function getRunTypeId<T>(_valueOrSchema?: T | RunType<T>, id?: InjectRunTypeId<T>): string {
   if (isEntryTuple(id)) {
     initFromTuple(id);
-    return entryTupleKey(id) as InjectRunTypeId<T>;
+    return entryTupleKey(id);
   }
-  if (id === undefined) {
-    throw new Error('getRunTypeId(): no id injected. @mionjs/devtools must be active.');
-  }
-  return id as InjectRunTypeId<T>;
+  // A wrapper may forward a type id it already resolved.
+  const forwarded: unknown = id;
+  if (typeof forwarded === 'string') return forwarded;
+  throw new Error('getRunTypeId(): no id injected. @mionjs/devtools must be active.');
 }
 
 /**
@@ -184,9 +231,10 @@ export type CompTimeHints<T> = T;
  * (compile a regex once) or `utl` composition.
  *
  * Strictly stronger than `CompTimeArgs<F>` when F is a function. Inline-shape violations → `purefn-not-inline`;
- * purity violations → their own `purefn-*` codes.
+ * purity violations → their own `purefn-*` codes. After the build the argument is the function's generated entry
+ * (`PureFnEntry`), in every emit mode.
  */
-export type PureFunction<F> = F & {readonly __rtPureFunctionBrand?: never};
+export type PureFunction<F> = (F | PureFnEntry) & {readonly __rtPureFunctionBrand?: never};
 
 /**
  * Pure-function-FACTORY marker — the argument is a factory `(utl) => fn` RETURNING the pure function.
@@ -197,7 +245,7 @@ export type PureFunction<F> = F & {readonly __rtPureFunctionBrand?: never};
  * Pair with `registerPureFnFactory`; use `PureFunction<F>` (and `registerPureFn`) when the argument
  * is the callback itself.
  */
-export type PureFunctionFactory<F> = F & {readonly __rtPureFunctionFactoryBrand?: never};
+export type PureFunctionFactory<F> = (F | PureFnEntry) & {readonly __rtPureFunctionFactoryBrand?: never};
 
 /**
  * Pure-fn id injection marker, like `InjectRunTypeId<T>` (no literal double-duty): the build fills the

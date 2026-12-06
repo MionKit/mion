@@ -31,7 +31,8 @@ import type {RunType} from './runtypes/types.ts';
 export function getRunType<T>(runType: RunType<T>, id?: InjectRunTypeId<T>): RunType<T>;
 export function getRunType<T>(_value?: T, id?: InjectRunTypeId<T>): RunType<T>;
 export function getRunType<T>(_valueOrSchema?: T | RunType<T>, id?: InjectRunTypeId<T>): RunType<T> {
-  let injectedId: string | undefined = id;
+  const rawId: unknown = id;
+  let injectedId = typeof rawId === 'string' ? rawId : undefined;
   if (isEntryTuple(id)) {
     // Register the injected type graph and recover the id string, exactly as createMockDataFn does.
     initFromTuple(id);

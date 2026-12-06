@@ -52,13 +52,14 @@ export const MION_FN_KEYS = [
 ] as const satisfies readonly FnHashKey[];
 
 /** Projects the injected payload onto the fn keys a marker names. A compiled entry carries the SHORT family tag
- *  at slot 0 (`CompiledFnData.familyTag`) while a marker names the readable key, so the tag is translated back
- *  through the generated map. No positional contract: the array is only as long as the families the strategy asked for. */
+ *  (`CompiledFnData.familyTag`: slot 0 of a tuple, the `familyTag` member of an emitMode ts object) while a marker
+ *  names the readable key, so the tag is translated back through the generated map. No positional contract: the
+ *  array is only as long as the families the strategy asked for. */
 function byFnKey(injected: unknown[]): Partial<Record<FnHashKey, unknown>> {
   const out: Record<string, unknown> = {};
   for (const tuple of injected) {
-    if (!Array.isArray(tuple)) continue;
-    const tag = tuple[0];
+    if (typeof tuple !== 'object' || tuple === null) continue;
+    const tag: unknown = Array.isArray(tuple) ? tuple[0] : (tuple as {familyTag?: unknown}).familyTag;
     if (typeof tag !== 'string') continue;
     // An unmapped tag is a composite (jeCL, jdCL, …) or build skew, kept as-is so the checks below report it.
     out[FAMILY_TAG_TO_FN_KEY[tag as keyof typeof FAMILY_TAG_TO_FN_KEY] ?? tag] = tuple;
@@ -70,16 +71,16 @@ function byFnKey(injected: unknown[]): Partial<Record<FnHashKey, unknown>> {
 export interface RtMarkerPayload {
   paramsFns?: unknown;
   returnFns?: unknown;
-  paramsId?: string;
-  returnId?: string;
+  paramsId?: unknown;
+  returnId?: unknown;
   /** Id of a build-time `true`/`false` literal: whether the handler answers with a promise.
    *  `returnId` is the AWAITED type, so it cannot answer this. */
-  isAsyncId?: string;
+  isAsyncId?: unknown;
   /** Id of the handler's `[params, return]` pair, compared by client and server by the route sync middleware. */
-  syncId?: string;
+  syncId?: unknown;
   /** headers middlewares only: fns + id for the handler's HeadersSubset param */
   headersFns?: unknown;
-  headersId?: string;
+  headersId?: unknown;
 }
 
 /** Header validation fns + metadata derived from a HeadersSubset marker/runtype. */
@@ -316,7 +317,7 @@ export function isAsyncHandler(handler: AnyFn): boolean {
 
 /** The build-time answer, read off the injected literal runtype. Falls back to the runtime check
  *  when the marker is absent, so a handler declared outside the helpers still resolves. */
-function resolveIsAsync(isAsyncId: string | undefined, handler: AnyFn): boolean {
+function resolveIsAsync(isAsyncId: unknown, handler: AnyFn): boolean {
   if (isAsyncId) {
     const literal = resolveInjectedRunType(isAsyncId) as {kind?: unknown; literal?: unknown};
     if (literal?.kind === RunTypeKind.literal) return literal.literal === true;

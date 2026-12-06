@@ -14,7 +14,7 @@ import type {BrandArg} from './builderTypes.ts';
 
 /** Resolves the live RunType node for an injected id: the exact node the type compiler produces for the builder's return type. **/
 // With no id (nested inside a composer, which the scanner reflects whole) or before the cache module has loaded, the `carrier` is returned instead.
-export function builderResult<T>(id: InjectRunTypeId<T> | undefined, carrier: unknown): RunType<T> {
+export function builderResult<T>(id: InjectRunTypeId<T> | string | undefined, carrier: unknown): RunType<T> {
   // The plugin injects the runtype's ENTRY-MODULE TUPLE: registering it brings in the type graph, children included, and yields the id string.
   // A bare string id keeps working for callers that pre-resolved it.
   let resolvedId: string | undefined = typeof id === 'string' ? id : undefined;
@@ -26,7 +26,11 @@ export function builderResult<T>(id: InjectRunTypeId<T> | undefined, carrier: un
     const runType = getRTUtils().getRunType(resolvedId);
     if (runType) return runType as RunType<T>;
   }
-  return carrier as RunType<T>;
+  // The stand-in gets the one member `RunType` requires, an empty `id`: a scriptc build checks the cast.
+  const members = carrier as Record<string, unknown>;
+  const standIn: Record<string, unknown> = {id: ''};
+  for (const key of Object.keys(members)) standIn[key] = members[key];
+  return standIn as unknown as RunType<T>;
 }
 
 /** `string({…}, brand('UserId'))` opts the leaf INTO a nominal `Format*<P, 'UserId'>`, matching the type-first `String<P, 'UserId'>`. **/
@@ -36,6 +40,11 @@ export function brand<const B extends string>(name: B): BrandArg<B> {
   return {__rtBrandName: name};
 }
 
+/** A params bag: a plain object that is not an injected entry (entries are objects too in emitMode ts). **/
+export function isParamsBag(arg: unknown): boolean {
+  return typeof arg === 'object' && arg !== null && !Array.isArray(arg) && !isEntryTuple(arg);
+}
+
 /** The plugin appends the resolved id as the TRAILING argument, and the params and brand slots before it are never strings, so the id is the last string. **/
 // Before injection there is no string argument, so the builder falls back to the carrier.
 export function lastInjectedId(...args: unknown[]): string | undefined {
@@ -43,7 +52,7 @@ export function lastInjectedId(...args: unknown[]): string | undefined {
     const arg = args[i];
     if (typeof arg === 'string') return arg;
     if (isEntryTuple(arg)) {
-      // The params and brand slots before it are plain objects, never arrays, so tuple detection is unambiguous.
+      // The params and brand slots before it never carry an entry's kind members, so detection is unambiguous.
       initFromTuple(arg);
       return entryTupleKey(arg);
     }

@@ -44,7 +44,7 @@ const registerPureFnUntracked = registerPureFn as unknown as (tuple: unknown, id
  *  Called by `.mion/rpc/batches.generated.js`, which imports the tuple from the client build's `.mion/types/pf/`
  *  tree, so the body the id hashes is the only copy. */
 export function registerInputMapperTuple(id: string, tuple: unknown): void {
-  if (!id || !Array.isArray(tuple)) {
+  if (!id || typeof tuple !== 'object' || tuple === null) {
     console.warn(`[mion inputMappers] mapper '${id}' has no generated pure-fn tuple — skipped.`);
     return;
   }

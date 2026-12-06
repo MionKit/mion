@@ -58,7 +58,8 @@ export function createStandardSchema<T>(
   valOrSchema?: T | RunType<T>,
   options?: CompTimeFnArgs<ValidateOptions>,
   ids?: InjectTypeFnArgs<T, 'validate', 'validationErrors', 'jsonSchema'>
-): RTStandardSchemaV1<DataOnly<T>> {
+  // Plain return type here: scriptc cannot compile a call whose implementation returns a conditional type.
+): RTStandardSchemaV1 {
   // A value-first schema's runtime `.id` overrides the injected type id, correct even for recursive schemas.
   const runTypeId = isRunTypeValue(valOrSchema) ? valOrSchema.id : undefined;
   // The marker injects the tuples in the Fn-arg order 'validate', 'validationErrors', 'jsonSchema'.

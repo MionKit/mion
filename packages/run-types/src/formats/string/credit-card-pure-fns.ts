@@ -11,7 +11,10 @@ import {registerPureFnFactory} from '../../runtypes/pureFn.ts';
 import {luhnSumId, isCreditCardId, cardNetworkRulesId, matchesCardNetworkId} from '../../runtypes/pure-fn-ids.generated.ts';
 import {getRTUtils} from '../../runtypes/rtUtils.ts';
 import type {RTUtils} from '../../runtypes/rtUtils.ts';
-import {presetFormatBuilder, type CreditCardTransformParams, type Override, type PresetFormat} from './stringFormats.ts';
+import {presetFormat, type CreditCardTransformParams, type Override, type PresetFormat} from './stringFormats.ts';
+import type {CompTimeArgs, InjectRunTypeId} from '../../markers.ts';
+import type {ExactParams} from '../../runtypes/builderTypes.ts';
+import type {RunType} from '../../runtypes/types.ts';
 
 // ───────────────────────────── Credit card ──────────────────────────
 
@@ -57,7 +60,16 @@ type DEFAULT_CREDIT_CARD_PARAMS = {separators: ' -'};
 export type CreditCard<P extends Override<CreditCardParams> = {}> = PresetFormat<'creditCard', DEFAULT_CREDIT_CARD_PARAMS, P>;
 
 /** Payment card number (`CreditCard`); `networks` pins the issuers, `separators` accepts grouping. **/
-export const creditCard = presetFormatBuilder<'creditCard', DEFAULT_CREDIT_CARD_PARAMS, Override<CreditCardParams>>('creditCard');
+export function creditCard(
+  id?: InjectRunTypeId<PresetFormat<'creditCard', DEFAULT_CREDIT_CARD_PARAMS>>
+): RunType<PresetFormat<'creditCard', DEFAULT_CREDIT_CARD_PARAMS>>;
+export function creditCard<const P extends Override<CreditCardParams>>(
+  formatParams: CompTimeArgs<ExactParams<P, Override<CreditCardParams>>>,
+  id?: InjectRunTypeId<PresetFormat<'creditCard', DEFAULT_CREDIT_CARD_PARAMS, P>>
+): RunType<PresetFormat<'creditCard', DEFAULT_CREDIT_CARD_PARAMS, P>>;
+export function creditCard(formatParamsOrId?: unknown, id?: unknown): unknown {
+  return presetFormat('creditCard', formatParamsOrId, id);
+}
 
 // Split in TWO on purpose, with NO `utl.getPureFn` edge between them: the Go emitter references
 // `matchesCardNetwork` only when the format declares `networks`, so a bare `CreditCard` never drags

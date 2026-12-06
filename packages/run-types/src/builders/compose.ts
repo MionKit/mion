@@ -2,7 +2,7 @@
 // CompTimeArgs on a tuple spread collapses it to an array; const T plus MapTuple removes readonly without losing slots.
 // Type helpers live in static.ts; minimize infer per AGENTS.md.
 
-import {builderResult} from '../runtypes/builderCore.ts';
+import {builderResult, isParamsBag} from '../runtypes/builderCore.ts';
 import type {RunType} from '../runtypes/types.ts';
 import type {ExactParams} from '../runtypes/builderTypes.ts';
 import type {InjectRunTypeId, CompTimeArgs} from '../markers.ts';
@@ -18,12 +18,12 @@ import type {
 
 // A trailing params bag is a PLAIN object: no RunType marker (`kind` / `type` / `__rtType`),
 // which is what tells it apart from a child schema in a slot that also accepts one
-// (`record`'s key/value), and from an injected id (a string or an entry-module Array).
+// (`record`'s key/value), and from an injected entry.
 function isRunTypeLike(arg: unknown): boolean {
-  return typeof arg === 'object' && arg !== null && !Array.isArray(arg) && ('kind' in arg || 'type' in arg || '__rtType' in arg);
+  return isParamsBag(arg) && ('kind' in (arg as object) || 'type' in (arg as object) || '__rtType' in (arg as object));
 }
 function isFormatParams(arg: unknown): boolean {
-  return typeof arg === 'object' && arg !== null && !Array.isArray(arg) && !isRunTypeLike(arg);
+  return isParamsBag(arg) && !isRunTypeLike(arg);
 }
 function isSlotCarrier(arg: unknown): arg is {__slotLabel: string; __slotValue: RunType} {
   return typeof arg === 'object' && arg !== null && typeof (arg as {__slotLabel?: unknown}).__slotLabel === 'string';
