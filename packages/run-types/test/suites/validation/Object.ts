@@ -1,9 +1,24 @@
 import * as TF from '@mionjs/run-types/formats';
-import type {ValidationCase} from './types.ts';
+import type {ValidationCase, ValidationSamples} from './types.ts';
 import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate, deserializeGetValidationErrors} from '../../util/deserializeRTFunctions.ts';
+
+// Mirrors a typical RpcError public shape: a literal-true brand, a generic `type` discriminator, `publicMessage` and
+// an optional `id`. `message` / `name` / `stack` are not declared (they exist at runtime via Error), so validate
+// skips them. Module level: scriptc does not build a generic class declared inside a function.
+class RpcError<ErrType extends string> {
+  public readonly 'mion@isΣrrθr': true = true;
+  public readonly type: ErrType;
+  public readonly publicMessage: string;
+  public readonly id?: string;
+  constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
+    this.type = args.type;
+    this.publicMessage = args.publicMessage;
+    this.id = args.id;
+  }
+}
 
 export const OBJECT = {
   simple_interface: {
@@ -61,7 +76,7 @@ export const OBJECT = {
       const v: {a: string; b: number} = {a: 'hello', b: 1};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {a: 'hello', b: 1},
         {a: '', b: 0},
@@ -139,7 +154,7 @@ export const OBJECT = {
       const Usr = {name: 'john', age: 30} as const;
       return createMockDataFn(Usr);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{name: 'john', age: 30}],
       invalid: [
         {name: 'jane', age: 30}, // name not the literal 'john'
@@ -234,7 +249,7 @@ export const OBJECT = {
       }
       return createMockDataFn<ReturnType<typeof makeUser>>();
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {id: 1, name: 'john'},
         {id: 0, name: ''},
@@ -285,7 +300,7 @@ export const OBJECT = {
       const outer: {user: {id: number; name: string}} = {user: {id: 1, name: 'john'}};
       return createMockDataFn(outer.user);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {id: 1, name: 'john'},
         {id: 0, name: ''},
@@ -337,7 +352,7 @@ export const OBJECT = {
     // unique to the array-element-access inference path can surface (rather than
     // being a verbatim clone that both paths pass identically). The expected errors
     // still describe the SAME `{id; name}` shape — only the chosen invalid values vary.
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {id: 2, name: 'jane'},
         {id: 0, name: ''},
@@ -386,7 +401,7 @@ export const OBJECT = {
       const v: {a: string; b?: number} = {a: 'x'};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{a: 'x'}, {a: 'x', b: 0}, {a: 'x', b: undefined}],
       invalid: [{a: 'x', b: 'not number'}, {a: 1}, null, undefined, {}, {b: 1}, {a: 'x', b: NaN}],
     }),
@@ -437,7 +452,7 @@ export const OBJECT = {
       const v: {date: Date; name: string} = {date: new Date(), name: 'x'};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{date: new Date(), name: 'x'}],
       invalid: [
         {date: 'not date', name: 'x'},
@@ -462,6 +477,12 @@ export const OBJECT = {
 
   interface_with_method: {
     title: 'Method property',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason: 'the mock leaves the function member `cb` undefined, and the binary checks the returned value against its type',
+      version: '0.5.1',
+    },
     description:
       "Interface with a method, where function-typed properties are skipped from validate so `validate({name:'x'})` passes even without `cb`.",
     validateNotes: [
@@ -500,7 +521,7 @@ export const OBJECT = {
       const v: {name: string; cb: () => any} = {name: 'x', cb: () => null};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{name: 'x'}, {name: 'x', cb: () => null}, {name: 'x', cb: 42}, {name: 'x', cb: null}, {name: 'x', cb: 'not-a-fn'}],
       invalid: [{name: 1}, null, undefined],
     }),
@@ -547,7 +568,7 @@ export const OBJECT = {
       const v: {a: string; deep: {b: string; c: number}} = {a: 'x', deep: {b: 'y', c: 1}};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{a: 'x', deep: {b: 'y', c: 1}}],
       invalid: [
         {a: 'x'},
@@ -609,7 +630,7 @@ export const OBJECT = {
       const v: {tags: string[]} = {tags: []};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{tags: []}, {tags: ['a', 'b']}],
       invalid: [{tags: ['a', 1]}, {tags: 'not array'}, null, undefined, {tags: [null]}, {tags: [undefined]}, {}],
     }),
@@ -695,7 +716,7 @@ export const OBJECT = {
       const v: ICircular = {name: 'root'};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{name: 'root'}, {name: 'root', child: {name: 'a'}}, {name: 'root', child: {name: 'a', child: {name: 'b'}}}],
       invalid: [
         {name: 1},
@@ -788,7 +809,7 @@ export const OBJECT = {
       const v: ICircularArray = {name: 'r'};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{name: 'r'}, {name: 'r', children: []}, {name: 'r', children: [{name: 'a'}, {name: 'b', children: [{name: 'c'}]}]}],
       invalid: [{name: 'r', children: [{name: 1}]}, {name: 'r', children: 'not array'}, {name: 1}],
     }),
@@ -879,7 +900,7 @@ export const OBJECT = {
       const v: ICircularDeep = {name: 'r', embedded: {hello: 'h'}};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {name: 'r', embedded: {hello: 'h'}},
         {name: 'r', embedded: {hello: 'h', child: {name: 'c', embedded: {hello: 'h2'}}}},
@@ -895,6 +916,12 @@ export const OBJECT = {
 
   index_signature_string: {
     title: 'String index signature',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['validate/reflect', 'getValidationErrors/reflect', 'mockType/static', 'mockType/reflect'],
+      reason: 'scriptc 0.5.1 segfaults on a value-first call or a mock for an index-signature type',
+      version: '0.5.1',
+    },
     description: 'Index signature with string values, looping over own keys so each value must satisfy the value type.',
     validateNotes: [
       'Validates own enumerable keys via `for...in` (not inherited). The empty object `{}` is valid.',
@@ -931,7 +958,7 @@ export const OBJECT = {
       const v: {[key: string]: string} = {};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{}, {a: 'x'}, {a: 'x', b: 'y'}],
       // The trailing four are non-plain objects. A `for...in` enumerates no own
       // string keys on them, so without the brand guard `getValidationErrors`
@@ -1010,7 +1037,7 @@ export const OBJECT = {
       const v: {a: string; b: number; [key: string]: string | number} = {a: 'x', b: 1};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {a: 'x', b: 1},
         {a: 'x', b: 1, extra: 'y'},
@@ -1039,6 +1066,12 @@ export const OBJECT = {
 
   index_signature_nested: {
     title: 'Nested index signatures',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['validate/reflect', 'getValidationErrors/reflect', 'mockType/static', 'mockType/reflect'],
+      reason: 'scriptc 0.5.1 segfaults on a value-first call or a mock for an index-signature type',
+      version: '0.5.1',
+    },
     description: 'Index signature pointing at another index signature with number leaf values.',
     validateNotes: [
       "Each outer value must itself be an object — a non-object value (e.g. `{a: 1}`) fails as `expected: 'objectLiteral'` at that key.",
@@ -1074,7 +1107,7 @@ export const OBJECT = {
       const v: {[key: string]: {[key: string]: number}} = {};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{}, {a: {x: 1, y: 2}}, {a: {}, b: {n: 0}}],
       invalid: [{a: 1}, {a: {x: 'not number'}}, null, undefined, {a: {x: NaN}}, {a: {x: null}}],
     }),
@@ -1090,6 +1123,12 @@ export const OBJECT = {
 
   index_signature_date_value: {
     title: 'Index signature with Date leaves',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['validate/reflect', 'getValidationErrors/reflect', 'mockType/static', 'mockType/reflect'],
+      reason: 'scriptc 0.5.1 segfaults on a value-first call or a mock for an index-signature type',
+      version: '0.5.1',
+    },
     description: 'Nested index signatures using Date as the leaf value type.',
     validateNotes: [
       "Each leaf value runs the atomic `Date` check — an Invalid Date (`new Date('invalid')`) at a leaf is rejected as `expected: 'date'` despite being a `Date` instance.",
@@ -1124,7 +1163,7 @@ export const OBJECT = {
       const v: {[key: string]: {[key: string]: Date}} = {};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{}, {a: {x: new Date()}}],
       invalid: [{a: {x: 'not date'}}, {a: 'not object'}, null, undefined, {a: {x: new Date('invalid')}}],
     }),
@@ -1296,7 +1335,7 @@ export const OBJECT = {
       const v: Obj2 = {b: 'hello', c: {a: 'world'}};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {b: 'hello', c: {a: 'world', c: 'world'}},
         {b: 'x', c: {a: 'y'}},
@@ -1364,13 +1403,19 @@ export const OBJECT = {
     // Function kinds mock to `undefined`, which a validator could never check anyway.
     mockTypeExpect: 'skip',
     factoryThrows: true,
-    getSamples: () => ({valid: [], invalid: []}),
+    getSamples: (): ValidationSamples => ({valid: [], invalid: []}),
   },
 
   // ---- DEFERRED — kept as data for future adapter activation ----
 
   interface_callable: {
     title: 'Callable interface',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason: 'the mock is a plain object, and the binary checks it against the callable type',
+      version: '0.5.1',
+    },
     description:
       'An interface with a call signature is function-like, so the factory throws on first call, like a bare function.',
     validateNotes: [
@@ -1458,7 +1503,7 @@ export const OBJECT = {
     // The mock generates the data properties only, not the function-ness.
     mockTypeExpect: 'skip',
     factoryThrows: true,
-    getSamples: () => ({valid: [], invalid: []}),
+    getSamples: (): ValidationSamples => ({valid: [], invalid: []}),
   },
 
   interface_all_optional: {
@@ -1501,7 +1546,7 @@ export const OBJECT = {
       const v: {a?: string; b?: number} = {};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{}, {a: 'x'}, {a: 'x', b: 1}, {a: undefined, b: undefined}],
       invalid: [[], new Date(), new Map(), new Set(), null, 'hello', 42, undefined, /regex/, true],
     }),
@@ -1524,6 +1569,12 @@ export const OBJECT = {
 
   class_simple: {
     title: 'Class instance',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason: 'the mock is a plain object, and the binary checks it against the class type by identity',
+      version: '0.5.1',
+    },
     // The emitter validates a class type with the nominal `class` kind; DataOnly
     // maps the instance to a plain object shape, so the validator reports
     // `objectLiteral` instead of `class`.
@@ -1749,7 +1800,7 @@ export const OBJECT = {
       const v: MySerializableClass = new MySerializableClass(new Date(), 'x');
       return createMockDataFn(v);
     },
-    getSamples: () => {
+    getSamples: (): ValidationSamples => {
       class Match {
         date = new Date();
         name = 'x';
@@ -1785,6 +1836,12 @@ export const OBJECT = {
 
   rpc_error_class: {
     title: 'RpcError class',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason: 'the mock is a plain object, and the binary checks it against the class type by identity',
+      version: '0.5.1',
+    },
     // Nominal `class` kind (see class_simple) — DataOnly's structural projection
     // can't preserve class identity, so the validated kind diverges.
     dataOnlyDivergent: true,
@@ -1795,247 +1852,58 @@ export const OBJECT = {
       '`Error` base-class fields (`message`, `name`, `stack`) are NOT declared on the class shape and so are NOT validated.',
     ],
     validate: () => {
-      // Mirrors a typical RpcError public shape:
-      //   - `mion@isΣrrθr: true` brand (literal true)
-      //   - `type: ErrType` generic discriminator
-      //   - `publicMessage: string`
-      //   - `id?: string`
-      // `message` / `name` / `stack` are intentionally NOT declared
-      // as TS properties (they exist at runtime via Error) so validate
-      // doesn't validate them.
-      class RpcError<ErrType extends string> {
-        public readonly 'mion@isΣrrθr': true = true;
-        public readonly type: ErrType;
-        public readonly publicMessage: string;
-        public readonly id?: string;
-        constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
-          this.type = args.type;
-          this.publicMessage = args.publicMessage;
-          this.id = args.id;
-        }
-      }
       return createValidateFn<RpcError<'test-error'>>();
     },
     standardSchema: () => {
-      class RpcError<ErrType extends string> {
-        public readonly 'mion@isΣrrθr': true = true;
-        public readonly type: ErrType;
-        public readonly publicMessage: string;
-        public readonly id?: string;
-        constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
-          this.type = args.type;
-          this.publicMessage = args.publicMessage;
-          this.id = args.id;
-        }
-      }
       return createStandardSchema<RpcError<'test-error'>>();
     },
     validateDataOnly: () => {
-      class RpcError<ErrType extends string> {
-        public readonly 'mion@isΣrrθr': true = true;
-        public readonly type: ErrType;
-        public readonly publicMessage: string;
-        public readonly id?: string;
-        constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
-          this.type = args.type;
-          this.publicMessage = args.publicMessage;
-          this.id = args.id;
-        }
-      }
       return createValidateFn<DataOnly<RpcError<'test-error'>>>();
     },
     // Generic class → pin the instance type explicitly on `classType` (the
     // documented generic-class form), so it reflects `RpcError<'test-error'>`.
     validateSchema: () => {
-      class RpcError<ErrType extends string> {
-        public readonly 'mion@isΣrrθr': true = true;
-        public readonly type: ErrType;
-        public readonly publicMessage: string;
-        public readonly id?: string;
-        constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
-          this.type = args.type;
-          this.publicMessage = args.publicMessage;
-          this.id = args.id;
-        }
-      }
       return createValidateFn(RT.classType<RpcError<'test-error'>>(RpcError));
     },
     deserializeValidate: () => {
-      // Mirrors a typical RpcError public shape:
-      //   - `mion@isΣrrθr: true` brand (literal true)
-      //   - `type: ErrType` generic discriminator
-      //   - `publicMessage: string`
-      //   - `id?: string`
-      // `message` / `name` / `stack` are intentionally NOT declared
-      // as TS properties (they exist at runtime via Error) so validate
-      // doesn't validate them.
-      class RpcError<ErrType extends string> {
-        public readonly 'mion@isΣrrθr': true = true;
-        public readonly type: ErrType;
-        public readonly publicMessage: string;
-        public readonly id?: string;
-        constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
-          this.type = args.type;
-          this.publicMessage = args.publicMessage;
-          this.id = args.id;
-        }
-      }
       return deserializeValidate<RpcError<'test-error'>>();
     },
     validateReflect: () => {
-      class RpcError<ErrType extends string> {
-        public readonly 'mion@isΣrrθr': true = true;
-        public readonly type: ErrType;
-        public readonly publicMessage: string;
-        public readonly id?: string;
-        constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
-          this.type = args.type;
-          this.publicMessage = args.publicMessage;
-          this.id = args.id;
-        }
-      }
       const v: RpcError<'test-error'> = new RpcError({type: 'test-error', publicMessage: 'error'});
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      class RpcError<ErrType extends string> {
-        public readonly 'mion@isΣrrθr': true = true;
-        public readonly type: ErrType;
-        public readonly publicMessage: string;
-        public readonly id?: string;
-        constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
-          this.type = args.type;
-          this.publicMessage = args.publicMessage;
-          this.id = args.id;
-        }
-      }
       const v: RpcError<'test-error'> = new RpcError({type: 'test-error', publicMessage: 'error'});
       return deserializeValidate(v);
     },
     getValidationErrors: () => {
-      class RpcError<ErrType extends string> {
-        public readonly 'mion@isΣrrθr': true = true;
-        public readonly type: ErrType;
-        public readonly publicMessage: string;
-        public readonly id?: string;
-        constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
-          this.type = args.type;
-          this.publicMessage = args.publicMessage;
-          this.id = args.id;
-        }
-      }
       return createGetValidationErrorsFn<RpcError<'test-error'>>();
     },
     getValidationErrorsDataOnly: () => {
-      class RpcError<ErrType extends string> {
-        public readonly 'mion@isΣrrθr': true = true;
-        public readonly type: ErrType;
-        public readonly publicMessage: string;
-        public readonly id?: string;
-        constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
-          this.type = args.type;
-          this.publicMessage = args.publicMessage;
-          this.id = args.id;
-        }
-      }
       return createGetValidationErrorsFn<DataOnly<RpcError<'test-error'>>>();
     },
     getValidationErrorsSchema: () => {
-      class RpcError<ErrType extends string> {
-        public readonly 'mion@isΣrrθr': true = true;
-        public readonly type: ErrType;
-        public readonly publicMessage: string;
-        public readonly id?: string;
-        constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
-          this.type = args.type;
-          this.publicMessage = args.publicMessage;
-          this.id = args.id;
-        }
-      }
       return createGetValidationErrorsFn(RT.classType<RpcError<'test-error'>>(RpcError));
     },
     deserializeGetValidationErrors: () => {
-      class RpcError<ErrType extends string> {
-        public readonly 'mion@isΣrrθr': true = true;
-        public readonly type: ErrType;
-        public readonly publicMessage: string;
-        public readonly id?: string;
-        constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
-          this.type = args.type;
-          this.publicMessage = args.publicMessage;
-          this.id = args.id;
-        }
-      }
       return deserializeGetValidationErrors<RpcError<'test-error'>>();
     },
     getValidationErrorsReflect: () => {
-      class RpcError<ErrType extends string> {
-        public readonly 'mion@isΣrrθr': true = true;
-        public readonly type: ErrType;
-        public readonly publicMessage: string;
-        public readonly id?: string;
-        constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
-          this.type = args.type;
-          this.publicMessage = args.publicMessage;
-          this.id = args.id;
-        }
-      }
       const v: RpcError<'test-error'> = new RpcError({type: 'test-error', publicMessage: 'error'});
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      class RpcError<ErrType extends string> {
-        public readonly 'mion@isΣrrθr': true = true;
-        public readonly type: ErrType;
-        public readonly publicMessage: string;
-        public readonly id?: string;
-        constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
-          this.type = args.type;
-          this.publicMessage = args.publicMessage;
-          this.id = args.id;
-        }
-      }
       const v: RpcError<'test-error'> = new RpcError({type: 'test-error', publicMessage: 'error'});
       return deserializeGetValidationErrors(v);
     },
     mockType: () => {
-      // Mirrors a typical RpcError public shape:
-      //   - `mion@isΣrrθr: true` brand (literal true)
-      //   - `type: ErrType` generic discriminator
-      //   - `publicMessage: string`
-      //   - `id?: string`
-      // `message` / `name` / `stack` are intentionally NOT declared
-      // as TS properties (they exist at runtime via Error) so validate
-      // doesn't validate them.
-      class RpcError<ErrType extends string> {
-        public readonly 'mion@isΣrrθr': true = true;
-        public readonly type: ErrType;
-        public readonly publicMessage: string;
-        public readonly id?: string;
-        constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
-          this.type = args.type;
-          this.publicMessage = args.publicMessage;
-          this.id = args.id;
-        }
-      }
       return createMockDataFn<RpcError<'test-error'>>();
     },
     mockTypeReflect: () => {
-      class RpcError<ErrType extends string> {
-        public readonly 'mion@isΣrrθr': true = true;
-        public readonly type: ErrType;
-        public readonly publicMessage: string;
-        public readonly id?: string;
-        constructor(args: {type: ErrType; publicMessage: string; id?: string}) {
-          this.type = args.type;
-          this.publicMessage = args.publicMessage;
-          this.id = args.id;
-        }
-      }
       const v: RpcError<'test-error'> = new RpcError({type: 'test-error', publicMessage: 'error'});
       return createMockDataFn(v);
     },
-    getSamples: () => {
+    getSamples: (): ValidationSamples => {
       const validInstance = {
         'mion@isΣrrθr': true,
         type: 'test-error',
@@ -2161,7 +2029,7 @@ export const OBJECT = {
       const v: Parameters<CallSig> = [1, true];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         [1, true],
         [0, false],
@@ -2273,7 +2141,7 @@ export const OBJECT = {
       const v: Parameters<CallSig> = [3, true, 'hello'];
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         [3, true, 'hello'],
         [3, false],
@@ -2379,7 +2247,7 @@ export const OBJECT = {
       const v: Parameters<CallSig> = [3, true];
       return createMockDataFn(v);
     },
-    getSamples: () => {
+    getSamples: (): ValidationSamples => {
       const date1 = new Date();
       const date2 = new Date();
       return {
@@ -2458,7 +2326,7 @@ export const OBJECT = {
       const v: Record<'a' | 'b', number> = {a: 1, b: 2};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {a: 1, b: 2},
         {a: 0, b: 0},
@@ -2495,6 +2363,12 @@ export const OBJECT = {
 
   union_value_index: {
     title: 'Union-value index signature',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['validate/reflect', 'getValidationErrors/reflect', 'mockType/static', 'mockType/reflect'],
+      reason: 'scriptc 0.5.1 segfaults on a value-first call or a mock for an index-signature type',
+      version: '0.5.1',
+    },
     description: 'Index signature with a union value type, applying the union check to every own key in the for-in loop.',
     validateNotes:
       "Every own key's value must satisfy the `string | number` union, reported as `expected: 'union'` on failure. The number arm uses `Number.isFinite`, so a `NaN` value fails the union; `bigint` matches neither arm and also fails.",
@@ -2528,7 +2402,7 @@ export const OBJECT = {
       const v: {[key: string]: string | number} = {};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{}, {a: 'x'}, {a: 'x', b: 1}, {a: 1, b: 'x'}],
       invalid: [{a: true}, {a: 'x', b: null}, 'not object', null, undefined, {a: BigInt(1)}, {a: NaN}],
     }),
@@ -2545,6 +2419,12 @@ export const OBJECT = {
 
   readonly_index_signature: {
     title: 'Readonly index signature',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['validate/reflect', 'getValidationErrors/reflect', 'mockType/static', 'mockType/reflect'],
+      reason: 'scriptc 0.5.1 segfaults on a value-first call or a mock for an index-signature type',
+      version: '0.5.1',
+    },
     description: 'A `readonly` index signature, whose readonly bit is TS-only, so the validator is identical to the mutable one.',
     validateNotes: 'The `readonly` modifier has NO runtime impact. Every own key must hold a number.',
     validate: () => createValidateFn<{readonly [key: string]: number}>(),
@@ -2577,7 +2457,7 @@ export const OBJECT = {
       const v: {readonly [key: string]: number} = {};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{}, {a: 1}, {a: 1, b: 2}],
       invalid: [{a: 'x'}, 'not object', null],
     }),
@@ -2625,7 +2505,7 @@ export const OBJECT = {
       const v: {kind: 'a' | 'b'; n: number} = {kind: 'a', n: 1};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {kind: 'a', n: 1},
         {kind: 'b', n: 0},
@@ -2773,7 +2653,7 @@ export const OBJECT = {
       const v: Child = {a: 'x', b: 1};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {a: 'x', b: 1},
         {a: '', b: 0},
@@ -2797,6 +2677,12 @@ export const OBJECT = {
 
   class_inheritance: {
     title: 'Class inheritance',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mockType/static', 'mockType/reflect'],
+      reason: 'the mock is a plain object, and the binary checks it against the class type by identity',
+      version: '0.5.1',
+    },
     // Nominal `class` kind (see class_simple) — DataOnly's structural projection
     // can't preserve class identity, so the validated kind diverges.
     dataOnlyDivergent: true,
@@ -2945,7 +2831,7 @@ export const OBJECT = {
       const v: Sub = new Sub();
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [
         {a: 'x', b: 1},
         {a: '', b: 0},
@@ -2969,6 +2855,13 @@ export const OBJECT = {
 
   index_signature_number_key: {
     title: 'Number-key index signature',
+    scriptc: {
+      skip: 'no-run',
+      forms: ['validate/reflect', 'getValidationErrors/reflect', 'mockType/static', 'mockType/reflect'],
+      reason:
+        'scriptc 0.5.1 segfaults on a value-first call or a mock for an index-signature type, and its static mock holds a number key the binary union cannot represent',
+      version: '0.5.1',
+    },
     description:
       '`{[k: number]: T}` normalises to the same shape as a string-key index signature, since JS object keys are always strings at runtime.',
     validateNotes: [
@@ -3007,7 +2900,7 @@ export const OBJECT = {
       const v: {[k: number]: string} = {};
       return createMockDataFn(v);
     },
-    getSamples: () => ({
+    getSamples: (): ValidationSamples => ({
       valid: [{}, {0: 'x'}, {1: 'x', 2: 'y'}],
       invalid: [{0: 1}, null, 'not object', undefined, {0: null}],
     }),

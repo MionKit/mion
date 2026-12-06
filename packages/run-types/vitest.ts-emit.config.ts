@@ -26,7 +26,12 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     // The suites `pnpm miondevx core scriptc-suites` also runs as scriptc binaries.
-    include: ['test/features/**/*.test.ts', 'test/suites/validation/Atomic.test.ts', 'test/suites/validation/Array.test.ts'],
+    include: [
+      'test/features/**/*.test.ts',
+      'test/suites/validation/Atomic.test.ts',
+      'test/suites/validation/Array.test.ts',
+      'test/suites/validation/Object.test.ts',
+    ],
     // the fixed-length tuple suite runs in vitest.fixedTuples.config.ts, built with fixedTuples on
     exclude: [...configDefaults.exclude, 'test/features/tupleFixedLengthWire.test.ts'],
     testTimeout: 30000,
