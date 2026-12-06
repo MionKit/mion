@@ -342,8 +342,11 @@ export function func(
 ): RunType {
   // An ARRAY `params` is the array/slots form; a RunType OBJECT is the tuple form (its carried T
   // is the param tuple). The carrier `parameters` is not walked for root function schemas.
-  const params = parts?.params;
-  const parameters = Array.isArray(params) ? params.map(slotChild) : (params ?? []);
+  // Read as `unknown` then cast: a scriptc build cannot narrow the optional `params` union with `Array.isArray`.
+  const params: unknown = parts?.params;
+  let parameters: unknown = [];
+  if (Array.isArray(params)) parameters = (params as readonly (RunType | SlotCarrier<string, unknown>)[]).map(slotChild);
+  else if (params !== undefined) parameters = params;
   return builderResult(id, {type: 'function', parameters, return: parts?.ret});
 }
 

@@ -238,6 +238,13 @@ describe('compose builders — parameters (Parameters<F>) + func tuple-overload'
     expect(isRest(['a'])).toBe(false); // head must be number
   });
 
+  it('treats an omitted params group as no parameters and converges', () => {
+    const isNone = createValidateFn(parameters(func({ret: boolean()})));
+    expect(isNone([])).toBe(true);
+    expect(isNone([true])).toBe(false);
+    expect(isNone).toBe(createValidateFn<[]>());
+  });
+
   it('validates realistic (branded) params behaviorally — mirrors call_signature_params', () => {
     const isArgs = createValidateFn(parameters(func({params: [TF.number(), boolean()], ret: TF.string()})));
     expect(isArgs([1, true])).toBe(true);
