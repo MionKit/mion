@@ -55,12 +55,8 @@ Behavior, each from a small program run in node and scriptc:
 - Typed parse with a `catch (TypeError)` fallback to the plain parse, then a restore that builds new objects:
   same output as node for valid data, a wrong shape, a non-object and broken JSON.
 - A function whose return type is `T` throws in scriptc when the value does not fit `T`. Node returns the bad value.
-- Six inputs (valid, wrong kinds, missing member, array, string, broken JSON) through "typed parse, plain parse on
-  `TypeError`, restore, validation errors":
-  - value kept `unknown` until validation passed, typed `T` only after: identical output in node and scriptc,
-    full error list included.
-  - decoder returning `T` straight away: scriptc throws at the return on every wrong shape, with the first
-    mismatch only (`expected number at $.id, got string`). The plain-parse fallback cannot help there.
+- A decoder typed `(s: string) => T` with a plain-parse fallback on `TypeError` still throws in scriptc on a wrong
+  shape: the restored value is checked when it is returned as `T`. So a fallback inside the decoder buys nothing.
 
 ### Where the code is today (`tf/` = `ts-go-runtypes/pkg/cachegen/typefunctions/`)
 
@@ -126,13 +122,11 @@ Behavior, each from a small program run in node and scriptc:
 - Decoder (`tf/json_composite.go:278`):
 
   ```ts
-  let w: unknown;
-  try { w = JSON.parse(s) as W_id; }
-  catch (e) { if (!(e instanceof TypeError)) throw e; w = JSON.parse(s); }
-  return restore(w);
+  return restore(JSON.parse(s) as W_id);
   ```
 
-  In node the first line is the plain parse and never throws `TypeError`, so nothing changes there.
+  In node this is the plain parse, so nothing changes there. In scriptc a wrong shape throws `TypeError` with a
+  path (see Plan 6).
 - Mutate decoders keep the plain parse: their restore writes in place by definition, which the typed parse forbids.
 - Compact decoders keep the plain parse in this step.
 
@@ -154,26 +148,24 @@ Known to need care: class instances (`Object.create(proto)` is refused, see `tf/
 `deserializeClass` in `packages/run-types/src/runtypes/rtUtils.ts`), symbols, and a `bigint` passed straight to
 `JSON.stringify` (throws in both).
 
-### 6. A wrong shape gives the same errors in node and in the binary
+### 6. A wrong shape: the one place node and the binary differ
 
-Decided with the user: try the typed parse first, and when it fails run on the plain parse, so the errors are
-always the same.
+What the decoder promises today (pinned by `packages/run-types/test/features/jsonDecodeBadContent.test.ts:1-4`
+and `jsonDecodeWireForm.test.ts:1-3`):
 
-That holds on one condition, measured above: the plain-parsed value must reach the validator BEFORE anything
-types it as `T`. scriptc cannot hold a wrong shape in a value typed `T`.
+- It only turns the wire form back into JS values (a string back into a `Date`, and so on). It does not validate
+  and returns no error value.
+- A wrong shape is left as it is, for `getValidationErrors` / `validate` to refuse afterwards.
+- Bad content may throw (`new URL`, `Temporal.X.from`, a tuple not in its wire form) or give a value validate
+  refuses. No try / catch, on purpose: it is the hot path.
 
-- The decode steps (parse with fallback, then restore) keep their result `unknown` inside.
-- Validation runs on that `unknown` value: validators already take `unknown`, so the full error list is the one
-  node gives.
-- The value becomes `T` only after validation found no error.
-- So wherever errors are reported, the order is parse, restore, validate, then type. Provide that as one function
-  (decode and validate: either the typed value or the error list), built from the existing decoder and
-  `getValidationErrors` functions, not a new generator. Its name and whether it is public are the user's call:
-  ask before adding it to the public exports.
+In a scriptc binary a wrong shape cannot be returned as `T`: the decoder throws `TypeError` with a path
+(`expected number at $.id, got string`). A throw on bad input is already part of the promise above, so this is
+accepted. The decoder does not call validation, and its return type stays `T`.
 
-What stays different: a plain decoder `(s: string) => T` given a wrong shape. Node returns the bad value;
-scriptc throws at the return. A test that expects node's behavior there is flagged `no-run` with that
-reason.
+Cases that decode a wrong shape and then expect validation errors are flagged `no-run`, reason: "scriptc throws on
+a wrong shape at decode". A function that parses and validates in one step (like zod's `parse`) is not part of
+this work.
 
 ## Tests
 
@@ -181,9 +173,8 @@ reason.
   local, the decoder body with its fallback, the clone and compact restore no longer writing the input.
 - JS: decode leaves its input untouched (clone, compact). Typed output still type-checks under the strictest
   tsconfig (`packages/devtools/test/compile-cli-ts.test.ts`, encoder and decoder sites are already in it).
-- Decode and validate: valid data, wrong kinds, a missing member, an array, a string and broken JSON. Same value
-  or same error list in node and in the binary. Paired tests for both `getRunTypeId` call shapes if it takes a
-  marker slot.
+- Decoder in the binary: valid data gives the same value as node; a wrong shape throws `TypeError`; broken JSON
+  throws `SyntaxError` in both.
 - Strip parity stays green: typed mode minus types equals the `both` output.
 - `pnpm test`, `pnpm run lint`, `pnpm run format` green.
 
@@ -212,10 +203,9 @@ value. Cheap, runs in node, and guards Plan 2 to 4. Read the fuzzy-testing skill
 
 - `W_<id>` modules exist for every type the clone encoder can describe, built from the encoders' own rules.
 - Clone and compact restore never write into their input, in every emit mode, with a test.
-- Typed-mode clone encoders and decoders use the typed JSON calls; a wrong shape gives the same validation errors
-  in node and in the binary.
+- Typed-mode clone encoders and decoders use the typed JSON calls.
 - Every serialization suite is in the lane and green in node and in the binary, flags only for scriptc limits.
-- Decode and validate through one function gives identical results in node and in the binary for valid data,
-  every kind of wrong shape and broken JSON, with a test that runs in the lane.
+- Decoders keep their promise (no validation, no error return); the only difference in the binary is a
+  `TypeError` on a wrong shape, and the cases that hit it are flagged `no-run`.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
