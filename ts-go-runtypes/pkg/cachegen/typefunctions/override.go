@@ -80,7 +80,6 @@ func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType
 		Key:       entryKey,
 		Kind:      entrymodules.KindTypeFn,
 		FamilyTag: tag,
-		ArgsText:  joinArgs(args),
 		Args:      args,
 		SoftDeps:  []string{cfnKey},
 		IsNoop:    false,

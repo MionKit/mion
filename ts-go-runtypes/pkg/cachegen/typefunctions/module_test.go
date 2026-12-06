@@ -52,14 +52,14 @@ func joinEntries(t *testing.T, graph entrymodules.Graph) string {
 			}
 			emitted[key] = true
 			progressed = true
-			lines = append(lines, "init("+graph[key].ArgsText+");")
+			lines = append(lines, "init("+graph[key].ArgsText()+");")
 		}
 		if !progressed {
 			// Dep cycle (recursive type): flush the remainder alphabetically.
 			for _, key := range keys {
 				if !emitted[key] {
 					emitted[key] = true
-					lines = append(lines, "init("+graph[key].ArgsText+");")
+					lines = append(lines, "init("+graph[key].ArgsText()+");")
 				}
 			}
 		}

@@ -14,7 +14,7 @@ func TestRenderGrouped_TypeModules(t *testing.T) {
 	graph.Add(&Entry{Key: TypeDeclKey("list"), Kind: KindTypeDecl, TypeText: "T_tree[]", TypeImports: []string{"tree"}})
 	factory := "function g_abcd_tree(utl: RTUtils): (v: unknown) => v is T_tree{return (v: any): v is T_tree => true}"
 	graph.Add(&Entry{Key: "abcd_tree", Kind: KindTypeFn, FamilyTag: "val", TypeImports: []string{"tree"},
-		ArgsText: "'abcd_tree','Tree',,,,," + factory, Args: []string{"'abcd_tree'", "'Tree'", "", "", "", "", factory}})
+		Args: []string{"'abcd_tree'", "'Tree'", "", "", "", "", factory}})
 	out, err := RenderGrouped(graph, nil, true)
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +46,7 @@ func TestRenderGrouped_TypeModules(t *testing.T) {
 // TestRenderGrouped_UntypedIgnoresTypeFields: outside emitMode ts nothing typed renders, even with type fields set.
 func TestRenderGrouped_UntypedIgnoresTypeFields(t *testing.T) {
 	graph := Graph{}
-	graph.Add(&Entry{Key: "abcd_x", Kind: KindTypeFn, FamilyTag: "val", TypeImports: []string{"x"}, Ambient: []string{"Bun"}, ArgsText: "'abcd_x','X'"})
+	graph.Add(&Entry{Key: "abcd_x", Kind: KindTypeFn, FamilyTag: "val", TypeImports: []string{"x"}, Ambient: []string{"Bun"}, Args: []string{"'abcd_x'", "'X'"}})
 	out, err := RenderGrouped(graph, nil, false)
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestRenderGrouped_UntypedIgnoresTypeFields(t *testing.T) {
 
 func TestRenderGrouped_AmbientDeclarations(t *testing.T) {
 	graph := Graph{}
-	graph.Add(&Entry{Key: "@acme/app:x", Kind: KindPureFn, Ambient: []string{"Bun", "Bun"}, ArgsText: "'@acme/app:x',[],'return 1;',[]"})
+	graph.Add(&Entry{Key: "@acme/app:x", Kind: KindPureFn, Ambient: []string{"Bun", "Bun"}, Args: []string{"'@acme/app:x'", "[]", "'return 1;'", "[]"}})
 	out, err := RenderGrouped(graph, nil, true)
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestRenderGrouped_AmbientDeclarations(t *testing.T) {
 // drops the entry naming it nor gets a missing-entry stub.
 func TestTypeImports_NeverCascadeNorStub(t *testing.T) {
 	graph := Graph{}
-	graph.Add(&Entry{Key: "abcd_tree", Kind: KindTypeFn, FamilyTag: "val", TypeImports: []string{"gone"}, ArgsText: "'abcd_tree','Tree'"})
+	graph.Add(&Entry{Key: "abcd_tree", Kind: KindTypeFn, FamilyTag: "val", TypeImports: []string{"gone"}, Args: []string{"'abcd_tree'", "'Tree'"}})
 	if dropped := graph.Cascade(); len(dropped) != 0 {
 		t.Errorf("a type import cascaded: %v", dropped)
 	}

@@ -217,7 +217,6 @@ func collectModule(graph entrymodules.Graph, module string, sites []protocol.Sit
 			Kind:     entrymodules.KindRunTypeFacade,
 			Module:   module,
 			Export:   root,
-			ArgsText: quoteJS(root),
 			Args:     []string{quoteJS(root)},
 			Deps:     facadeDeps,
 			SoftDeps: extraDeps[root],
@@ -234,27 +233,15 @@ func addDataEntry(graph entrymodules.Graph, module, export string, rows []string
 	for i, id := range rows {
 		indexOf[id] = i
 	}
-	var rowsText strings.Builder
 	var footer strings.Builder
 	rowSlots := make([][]string, len(rows))
 	relSlots := make([][]string, len(rows))
-	relRows := make([]string, len(rows))
 	keyParts := make([]string, len(rows))
 	for i, id := range rows {
-		if i > 0 {
-			// One row per line: newlines in an array literal are inert, and the tuple key hashes the ids, not this text.
-			rowsText.WriteString(",\n")
-		}
 		rowSlots[i] = renderFactoryArgs(nodes[id], args.jsonMax[id], nodes, args.fixedTuples)
-		rowsText.WriteByte('[')
-		rowsText.WriteString(strings.Join(rowSlots[i], ","))
-		rowsText.WriteByte(']')
 		// Refs ride the parallel `rels` array as row indices, or as ids for a row another module holds; only
 		// expression-specials need the footer, so ini is mostly a hole.
 		relSlots[i] = relationSlots(nodes[id], indexOf)
-		if len(relSlots[i]) > 0 {
-			relRows[i] = "[" + strings.Join(relSlots[i], ",") + "]"
-		}
 		if hasBundleSpecials(nodes[id]) {
 			writeBundleSpecials(&footer, nodes[id])
 		}
@@ -264,8 +251,8 @@ func addDataEntry(graph entrymodules.Graph, module, export string, rows []string
 		}
 	}
 	// Trailing leaf rows carry no relations: trimmed, the runtime's `rels[i]` read returns undefined for them.
-	relEnd := len(relRows)
-	for relEnd > 0 && relRows[relEnd-1] == "" {
+	relEnd := len(relSlots)
+	for relEnd > 0 && len(relSlots[relEnd-1]) == 0 {
 		relEnd--
 	}
 	deps := make([]string, len(imports))
@@ -284,7 +271,6 @@ func addDataEntry(graph entrymodules.Graph, module, export string, rows []string
 		Kind:     entrymodules.KindRunTypeBundle,
 		Module:   module,
 		Export:   export,
-		ArgsText: quoteJS(tupleKey) + ",[" + rowsText.String() + "],[" + strings.Join(relRows[:relEnd], ",") + "]",
 		Args:     []string{quoteJS(tupleKey)},
 		Rows:     rowSlots,
 		Rels:     relSlots[:relEnd],
@@ -381,7 +367,6 @@ func CollectEntriesPerNode(dump protocol.Dump, opts RowOptions) entrymodules.Gra
 		graph.Add(&entrymodules.Entry{
 			Key:      runType.ID,
 			Kind:     entrymodules.KindRunType,
-			ArgsText: strings.Join(args, ","),
 			Args:     args,
 			InitBody: footer.String(),
 			Deps:     collectRefDeps(runType),

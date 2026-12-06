@@ -235,7 +235,7 @@ func TestDispatchGate_CircularIdentityCollapses(t *testing.T) {
 			t.Fatalf("%s: no entry for circ", familyKey)
 		}
 		if !entry.IsNoop {
-			t.Errorf("%s: circular JSON-compatible entry must collapse to noop, got body:\n%s", familyKey, entry.ArgsText)
+			t.Errorf("%s: circular JSON-compatible entry must collapse to noop, got body:\n%s", familyKey, entry.ArgsText())
 		}
 		if len(entry.Deps) != 0 {
 			t.Errorf("%s: noop entry must carry no deps, got %v", familyKey, entry.Deps)
@@ -258,11 +258,11 @@ func TestDispatchGate_KeepsRealTransformDepCalls(t *testing.T) {
 	if entry.IsNoop {
 		t.Fatal("rj entry for a Date-carrying circular type must not be noop")
 	}
-	if !strings.Contains(entry.ArgsText, "new Date(") {
-		t.Errorf("rj body must rebuild the Date:\n%s", entry.ArgsText)
+	if !strings.Contains(entry.ArgsText(), "new Date(") {
+		t.Errorf("rj body must rebuild the Date:\n%s", entry.ArgsText())
 	}
-	if !strings.Contains(entry.ArgsText, key+"(") {
-		t.Errorf("rj body must keep the self-recursive call for the live cycle:\n%s", entry.ArgsText)
+	if !strings.Contains(entry.ArgsText(), key+"(") {
+		t.Errorf("rj body must keep the self-recursive call for the live cycle:\n%s", entry.ArgsText())
 	}
 }
 
@@ -285,7 +285,7 @@ func TestDispatchGate_ElidesNoopExternalChild(t *testing.T) {
 		t.Fatal("no rj entry for parent")
 	}
 	if !entry.IsNoop {
-		t.Errorf("parent of a noop external child must collapse to noop, got:\n%s", entry.ArgsText)
+		t.Errorf("parent of a noop external child must collapse to noop, got:\n%s", entry.ArgsText())
 	}
 	if len(entry.Deps) != 0 {
 		t.Errorf("gated child must not be recorded as a dep, got %v", entry.Deps)
@@ -317,9 +317,9 @@ func TestJsonComposite_ElidesNoopPrimitives(t *testing.T) {
 		return entry
 	}
 	noopGraph := entrymodules.Graph{}
-	noopGraph.Add(&entrymodules.Entry{Key: rjKey, Kind: entrymodules.KindTypeFn, FamilyTag: "rj", ArgsText: "'" + rjKey + "'", IsNoop: true})
-	noopGraph.Add(&entrymodules.Entry{Key: rjsKey, Kind: entrymodules.KindTypeFn, FamilyTag: "rjs", ArgsText: "'" + rjsKey + "'", IsNoop: true})
-	noopGraph.Add(&entrymodules.Entry{Key: pjKey, Kind: entrymodules.KindTypeFn, FamilyTag: "pj", ArgsText: "'" + pjKey + "'", IsNoop: true})
+	noopGraph.Add(&entrymodules.Entry{Key: rjKey, Kind: entrymodules.KindTypeFn, FamilyTag: "rj", Args: []string{"'" + rjKey + "'"}, IsNoop: true})
+	noopGraph.Add(&entrymodules.Entry{Key: rjsKey, Kind: entrymodules.KindTypeFn, FamilyTag: "rjs", Args: []string{"'" + rjsKey + "'"}, IsNoop: true})
+	noopGraph.Add(&entrymodules.Entry{Key: pjKey, Kind: entrymodules.KindTypeFn, FamilyTag: "pj", Args: []string{"'" + pjKey + "'"}, IsNoop: true})
 
 	jdMUKey := operations.FnHashFor(mustOp(t, "jsonDecoder"), nil, "mutate", false) + "_obj1"
 	jdCLKey := operations.FnHashFor(mustOp(t, "jsonDecoder"), nil, "clone", false) + "_obj1"
@@ -327,8 +327,8 @@ func TestJsonComposite_ElidesNoopPrimitives(t *testing.T) {
 
 	// jdMU: an rj noop elides every binding, so the entry is the noop short form backed by the runtime's JSON.parse.
 	entry := render("jdMU", noopGraph)
-	if entry.ArgsText != "'"+jdMUKey+"','objectLiteral',,true" {
-		t.Errorf("jdMU with noop rj must collapse to the noop short form:\n%s", entry.ArgsText)
+	if entry.ArgsText() != "'"+jdMUKey+"','objectLiteral',,true" {
+		t.Errorf("jdMU with noop rj must collapse to the noop short form:\n%s", entry.ArgsText())
 	}
 	if !entry.IsNoop {
 		t.Error("jdMU with noop rj must flag Entry.IsNoop")
@@ -339,8 +339,8 @@ func TestJsonComposite_ElidesNoopPrimitives(t *testing.T) {
 
 	// jdCL: rjs noop → the same noop short form.
 	entry = render("jdCL", noopGraph)
-	if entry.ArgsText != "'"+jdCLKey+"','objectLiteral',,true" {
-		t.Errorf("jdCL with noop rjs must collapse to the noop short form:\n%s", entry.ArgsText)
+	if entry.ArgsText() != "'"+jdCLKey+"','objectLiteral',,true" {
+		t.Errorf("jdCL with noop rjs must collapse to the noop short form:\n%s", entry.ArgsText())
 	}
 	if !entry.IsNoop {
 		t.Error("jdCL with noop rjs must flag Entry.IsNoop")
@@ -348,8 +348,8 @@ func TestJsonComposite_ElidesNoopPrimitives(t *testing.T) {
 
 	// jeMU: pj noop → the noop short form (runtime noop is JSON.stringify).
 	entry = render("jeMU", noopGraph)
-	if entry.ArgsText != "'"+jeMUKey+"','objectLiteral',,true" {
-		t.Errorf("jeMU with noop pj must collapse to the noop short form:\n%s", entry.ArgsText)
+	if entry.ArgsText() != "'"+jeMUKey+"','objectLiteral',,true" {
+		t.Errorf("jeMU with noop pj must collapse to the noop short form:\n%s", entry.ArgsText())
 	}
 	if !entry.IsNoop {
 		t.Error("jeMU with noop pj must flag Entry.IsNoop")
@@ -357,10 +357,10 @@ func TestJsonComposite_ElidesNoopPrimitives(t *testing.T) {
 
 	// Control: a live (non-noop) rj keeps today's binding shape.
 	liveGraph := entrymodules.Graph{}
-	liveGraph.Add(&entrymodules.Entry{Key: rjKey, Kind: entrymodules.KindTypeFn, FamilyTag: "rj", ArgsText: "'" + rjKey + "'"})
+	liveGraph.Add(&entrymodules.Entry{Key: rjKey, Kind: entrymodules.KindTypeFn, FamilyTag: "rj", Args: []string{"'" + rjKey + "'"}})
 	entry = render("jdMU", liveGraph)
-	if !strings.Contains(entry.ArgsText, "return rjFn(JSON.parse(s));") {
-		t.Errorf("jdMU with live rj must keep the binding:\n%s", entry.ArgsText)
+	if !strings.Contains(entry.ArgsText(), "return rjFn(JSON.parse(s));") {
+		t.Errorf("jdMU with live rj must keep the binding:\n%s", entry.ArgsText())
 	}
 	if entry.IsNoop {
 		t.Error("jdMU with a live rj must not flag Entry.IsNoop")
@@ -666,7 +666,7 @@ func TestDispatchGate_FormatIdentityChainCollapses(t *testing.T) {
 		t.Fatal("no fmt entry for objOuter")
 	}
 	if !outer.IsNoop {
-		t.Errorf("fmt entry for a no-transform named-child object must collapse to noop, got:\n%s", outer.ArgsText)
+		t.Errorf("fmt entry for a no-transform named-child object must collapse to noop, got:\n%s", outer.ArgsText())
 	}
 	if len(outer.Deps) != 0 {
 		t.Errorf("gated fmt child must not be recorded as a dep, got %v", outer.Deps)
@@ -695,7 +695,7 @@ func TestJsonComposite_WrapRootNeverNoop(t *testing.T) {
 		t.Fatal("unknown composite tag jeMU")
 	}
 	noopGraph := entrymodules.Graph{}
-	noopGraph.Add(&entrymodules.Entry{Key: pjKey, Kind: entrymodules.KindTypeFn, FamilyTag: "pj", ArgsText: "'" + pjKey + "'", IsNoop: true})
+	noopGraph.Add(&entrymodules.Entry{Key: pjKey, Kind: entrymodules.KindTypeFn, FamilyTag: "pj", Args: []string{"'" + pjKey + "'"}, IsNoop: true})
 	entry := collectJsonCompositeEntry(runType, "jeMU", composite, RenderOpts{EmitMode: constants.EmitBoth}, noopGraph, nil, false)
 	if entry == nil {
 		t.Fatal("no composite entry for jeMU")
@@ -703,7 +703,7 @@ func TestJsonComposite_WrapRootNeverNoop(t *testing.T) {
 	if entry.IsNoop {
 		t.Error("wrapRoot composite must never flag Entry.IsNoop")
 	}
-	if !strings.Contains(entry.ArgsText, "return JSON.stringify([v]);") {
-		t.Errorf("wrapRoot composite must keep the array-envelope body:\n%s", entry.ArgsText)
+	if !strings.Contains(entry.ArgsText(), "return JSON.stringify([v]);") {
+		t.Errorf("wrapRoot composite must keep the array-envelope body:\n%s", entry.ArgsText())
 	}
 }

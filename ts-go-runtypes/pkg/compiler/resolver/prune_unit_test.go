@@ -12,7 +12,7 @@ import (
 // doesn't produce today (so a future producer can't silently regress them).
 
 func typeFnEntry(key string, deps, softDeps []string) *entrymodules.Entry {
-	return &entrymodules.Entry{Key: key, Kind: entrymodules.KindTypeFn, FamilyTag: "pj", ArgsText: "'" + key + "'", Deps: deps, SoftDeps: softDeps}
+	return &entrymodules.Entry{Key: key, Kind: entrymodules.KindTypeFn, FamilyTag: "pj", Args: []string{"'" + key + "'"}, Deps: deps, SoftDeps: softDeps}
 }
 
 // TestPruneUnit_DropsOrphanChainsTransitively — an unreferenced entry takes
@@ -65,9 +65,9 @@ func TestPruneUnit_SoftDepsCarryLiveness(t *testing.T) {
 // non-typefn root's edges stays live.
 func TestPruneUnit_NonTypeFnKindsAreRoots(t *testing.T) {
 	graph := entrymodules.Graph{}
-	graph.Add(&entrymodules.Entry{Key: "runtypes", Kind: entrymodules.KindRunTypeBundle, ArgsText: "'runtypes'"})
+	graph.Add(&entrymodules.Entry{Key: "runtypes", Kind: entrymodules.KindRunTypeBundle, Args: []string{"'runtypes'"}})
 	graph.Add(&entrymodules.Entry{Key: "facade1", Kind: entrymodules.KindRunTypeFacade, Deps: []string{"runtypes"}})
-	graph.Add(&entrymodules.Entry{Key: "pf/ns/fn", Kind: entrymodules.KindPureFn, ArgsText: "'pf/ns/fn'", Deps: []string{"viaPureFn"}})
+	graph.Add(&entrymodules.Entry{Key: "pf/ns/fn", Kind: entrymodules.KindPureFn, Args: []string{"'pf/ns/fn'"}, Deps: []string{"viaPureFn"}})
 	graph.Add(&entrymodules.Entry{Key: "stub1", Kind: entrymodules.KindMissing})
 	graph.Add(typeFnEntry("viaPureFn", nil, nil))
 

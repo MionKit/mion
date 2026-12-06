@@ -31,8 +31,8 @@ func TestCollectEntries_SingleEntry(t *testing.T) {
 	// createPureFn is the inline `function(utl){<code>}` literal templated from `code`.
 	// EmitBoth ships both the code string AND the live literal (the body twice).
 	want := "'@acme/app/src/pure:asJSONString',[],'return function _f() {};',[],function(){return function _f() {};}"
-	if entry.ArgsText != want {
-		t.Errorf("ArgsText mismatch:\n got: %s\nwant: %s", entry.ArgsText, want)
+	if entry.ArgsText() != want {
+		t.Errorf("ArgsText mismatch:\n got: %s\nwant: %s", entry.ArgsText(), want)
 	}
 	if len(entry.Deps) != 0 {
 		t.Errorf("no-dep entry should have empty Deps, got %v", entry.Deps)
@@ -50,8 +50,8 @@ func TestCollectEntries_WithDependencies(t *testing.T) {
 	if entry == nil {
 		t.Fatal("missing entry")
 	}
-	if !strings.Contains(entry.ArgsText, `['@acme/app/src/pure:dep','@acme/other/src/pure:helper']`) {
-		t.Errorf("dep array not rendered correctly:\n%s", entry.ArgsText)
+	if !strings.Contains(entry.ArgsText(), `['@acme/app/src/pure:dep','@acme/other/src/pure:helper']`) {
+		t.Errorf("dep array not rendered correctly:\n%s", entry.ArgsText())
 	}
 	if len(entry.SoftDeps) != 2 || entry.SoftDeps[0] != "@acme/app/src/pure:dep" || entry.SoftDeps[1] != "@acme/other/src/pure:helper" {
 		t.Errorf("module SoftDeps should carry the pure-fn dep keys, got %v", entry.SoftDeps)
@@ -68,11 +68,11 @@ func TestCollectEntries_QuoteEscapes(t *testing.T) {
 	if entry == nil {
 		t.Fatal("missing entry")
 	}
-	if !strings.Contains(entry.ArgsText, `['x']`) {
-		t.Errorf("paramNames not rendered correctly:\n%s", entry.ArgsText)
+	if !strings.Contains(entry.ArgsText(), `['x']`) {
+		t.Errorf("paramNames not rendered correctly:\n%s", entry.ArgsText())
 	}
-	if !strings.Contains(entry.ArgsText, `\\`) {
-		t.Errorf("backslashes not escaped in code field:\n%s", entry.ArgsText)
+	if !strings.Contains(entry.ArgsText(), `\\`) {
+		t.Errorf("backslashes not escaped in code field:\n%s", entry.ArgsText())
 	}
 }
 
@@ -163,13 +163,13 @@ func TestCollectEntries_EmitModeGating(t *testing.T) {
 		if got == nil {
 			t.Fatalf("mode %q: missing entry", tc.mode)
 		}
-		hasCode := strings.Contains(got.ArgsText, codeSlot)
-		hasLive := strings.Contains(got.ArgsText, liveLiteral)
+		hasCode := strings.Contains(got.ArgsText(), codeSlot)
+		hasLive := strings.Contains(got.ArgsText(), liveLiteral)
 		if hasCode != tc.wantCodeSlot {
-			t.Errorf("mode %q: code-string slot present=%v, want %v\n%s", tc.mode, hasCode, tc.wantCodeSlot, got.ArgsText)
+			t.Errorf("mode %q: code-string slot present=%v, want %v\n%s", tc.mode, hasCode, tc.wantCodeSlot, got.ArgsText())
 		}
 		if hasLive != tc.wantLive {
-			t.Errorf("mode %q: live literal present=%v, want %v\n%s", tc.mode, hasLive, tc.wantLive, got.ArgsText)
+			t.Errorf("mode %q: live literal present=%v, want %v\n%s", tc.mode, hasLive, tc.wantLive, got.ArgsText())
 		}
 	}
 }
@@ -183,7 +183,7 @@ func TestCollectEntries_EmitCodeTrimsTrailingFactory(t *testing.T) {
 		ParamNames: []string{},
 		Code:       "return 42;",
 	}}, constants.EmitCode)
-	got := graph["@acme/app/src/pure:answer"].ArgsText
+	got := graph["@acme/app/src/pure:answer"].ArgsText()
 	want := "'@acme/app/src/pure:answer',[],'return 42;',[]"
 	if got != want {
 		t.Errorf("EmitCode ArgsText mismatch:\n got: %s\nwant: %s", got, want)
@@ -200,7 +200,7 @@ func TestCollectEntries_EmitFunctionsHolesOutCode(t *testing.T) {
 		ParamNames: []string{"utl"},
 		Code:       "return utl.getPureFn('@acme/app/src/pure:dep');",
 	}}, constants.EmitFunctions)
-	got := graph["@acme/app/src/pure:compose"].ArgsText
+	got := graph["@acme/app/src/pure:compose"].ArgsText()
 	want := "'@acme/app/src/pure:compose',['utl'],,[],function(utl){return utl.getPureFn('@acme/app/src/pure:dep');}"
 	if got != want {
 		t.Errorf("EmitFunctions ArgsText mismatch:\n got: %s\nwant: %s", got, want)
@@ -212,8 +212,8 @@ func TestCollectEntries_EmitFunctionsHolesOutCode(t *testing.T) {
 func TestCollectEntries_EmitModeByteStable(t *testing.T) {
 	entries := []Entry{{ID: "@acme/app/src/pure:newRunTypeErr", ParamNames: []string{}, Code: "return 1;"}}
 	for _, mode := range []constants.EmitMode{constants.EmitCode, constants.EmitFunctions, constants.EmitBoth} {
-		first := CollectEntries(entries, mode)["@acme/app/src/pure:newRunTypeErr"].ArgsText
-		second := CollectEntries(entries, mode)["@acme/app/src/pure:newRunTypeErr"].ArgsText
+		first := CollectEntries(entries, mode)["@acme/app/src/pure:newRunTypeErr"].ArgsText()
+		second := CollectEntries(entries, mode)["@acme/app/src/pure:newRunTypeErr"].ArgsText()
 		if first != second {
 			t.Errorf("mode %q not byte-stable:\n first: %s\nsecond: %s", mode, first, second)
 		}

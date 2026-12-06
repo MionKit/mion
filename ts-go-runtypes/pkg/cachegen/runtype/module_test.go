@@ -725,10 +725,10 @@ func TestJSONMaxBytesSlot(t *testing.T) {
 	}
 	// allModules mode: the per-node module of the root carries the same number
 	perNode := CollectEntriesPerNode(protocol.Dump{RunTypes: nodes, Sites: []protocol.Site{{ID: "tup"}, {ID: "plain"}}}, RowOptions{JSONMaxBytes: true})
-	if got := perNode["tup"].ArgsText; !strings.HasSuffix(got, ",220") {
+	if got := perNode["tup"].ArgsText(); !strings.HasSuffix(got, ",220") {
 		t.Errorf("per-node root args should end with the jsonMaxBytes slot, got: %s", got)
 	}
-	if got := perNode["s36"].ArgsText; got != "'s36',5" {
+	if got := perNode["s36"].ArgsText(); got != "'s36',5" {
 		t.Errorf("per-node nested args should carry no slot, got: %s", got)
 	}
 	// the project switch off: no root carries the slot, in either module mode
@@ -737,7 +737,7 @@ func TestJSONMaxBytesSlot(t *testing.T) {
 		t.Errorf("jsonMaxBytes off: expected the root row without the slot, got:\n%s", bundleOff)
 	}
 	perNodeOff := CollectEntriesPerNode(protocol.Dump{RunTypes: nodes, Sites: []protocol.Site{{ID: "tup"}, {ID: "plain"}}}, RowOptions{})
-	if got := perNodeOff["tup"].ArgsText; got != "'tup',26" {
+	if got := perNodeOff["tup"].ArgsText(); got != "'tup',26" {
 		t.Errorf("jsonMaxBytes off: per-node root args should carry no slot, got: %s", got)
 	}
 }

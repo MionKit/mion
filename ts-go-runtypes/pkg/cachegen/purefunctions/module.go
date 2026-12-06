@@ -50,7 +50,6 @@ func CollectEntries(entries []Entry, emitMode constants.EmitMode) entrymodules.G
 		graph.Add(&entrymodules.Entry{
 			Key:      entry.Key(),
 			Kind:     entrymodules.KindPureFn,
-			ArgsText: strings.Join(args, ","),
 			Args:     args,
 			SoftDeps: append([]string(nil), entry.PureFnDependencies...),
 			Ambient:  ambientNames(entry.Code, emitMode),
