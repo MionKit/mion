@@ -21,16 +21,10 @@ const SCRIPTC = path.join(REPO_ROOT, 'node_modules/.bin/scriptc');
 const ts = createRequire(import.meta.url)('typescript');
 
 // The covered suites, with the flag counts they pin: a new flag, a stale one or one of the wrong kind fails the run.
-// Atomic: 79 deserialize-form tests (80 less one `not supported`), 3 `Never` reflect forms. Array: 72 deserialize-form tests.
-// Object: deserialize-form tests plus the flagged index-signature, class and callable forms.
-// Tuple: 48 deserialize-form tests. Circular: 28 deserialize-form tests.
-// TypeMappings: 12 deserialize-form tests. TemplateLiteral: 28 deserialize-form tests.
-// Union: 84 deserialize-form tests, 2 method-member mock forms. Utility: 80 deserialize-form tests.
-// Native: 20 deserialize-form tests, 10 mock forms (the shared bundle reads globalThis.URL).
-// Realworld: 24 deserialize-form tests.
-// DateTime: 36 deserialize-form tests; the 8 Temporal cases (96 tests) do not compile.
-// Strict: no flags.
-// CircularGuard: the re-entrant getter case (4 tests) does not compile (no `Object.defineProperty`).
+// `noRun` counts deserialize-form tests (Atomic: 80 less one `not supported`) plus the forms below.
+// Atomic: 3 `Never` reflect forms. Union: 2 method-member mock forms. Object: index-signature, class, callable forms.
+// Native: 10 mock forms (the shared bundle reads globalThis.URL).
+// `noCompile`: DateTime's 8 Temporal cases; CircularGuard's re-entrant getter case (no `Object.defineProperty`).
 const SUITES = [
   {name: 'validation/Atomic', noCompile: 0, noRun: 82},
   {name: 'validation/Array', noCompile: 0, noRun: 72},
@@ -125,8 +119,7 @@ function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = new Set()
   return flags;
 }
 
-/** `specifierFor` returns an import specifier's new text, or undefined to keep it; `no-compile` cases are cut out,
- *  except the one titled `keepTitle`. */
+/** `specifierFor` returns new specifier text or undefined to keep it; `no-compile` cases but `keepTitle` are cut. */
 export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = undefined) {
   const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const edits = [];
@@ -197,8 +190,7 @@ function compileCopies(stdout = 'inherit') {
   execFileSync(BINARY, [...compileArgs, '--log-style', 'lines'], {cwd: PACKAGE_ROOT, stdio: ['ignore', stdout, 'pipe']});
 }
 
-/** `--recheck-flags`: lists the flags a newer scriptc no longer needs. A `no-run` test passes when run anyway; a
- *  `no-compile` case builds when copied back in alone (one mion compile and one scriptc build per case). */
+/** Lists flags a newer scriptc no longer needs: a `no-run` test that passes, a `no-compile` case that builds alone. */
 function recheckFlags(suites, flagsBySuite, noRunBySuite) {
   const stale = [];
   for (const suite of suites) {

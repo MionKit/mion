@@ -29,7 +29,7 @@ export function parseVitestResults(report) {
 export function compareSuite({node, native, flags}) {
   const problems = [];
   for (const [name, status] of node) {
-    // A test node skips by condition (`it.skipIf`) is skipped in the binary too, by the same condition.
+    // A test node skips by condition (`it.skipIf`) must skip in the binary too.
     if (status === 'skip') {
       const nativeStatus = native.get(name);
       if (nativeStatus !== 'skip') problems.push(`"${name}" is skipped in node but the binary reported ${nativeStatus ?? 'nothing'}`);

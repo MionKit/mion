@@ -174,9 +174,8 @@ func isBareArrowParameter(text string, node *ast.Node) bool {
 	return arrowStart == start
 }
 
-// variableAnnotation returns the annotation for a declaration TypeScript would type too narrowly or as an implicit any:
-// a catch binding, an uninitialised variable, an object literal later written to by key, an empty array (`any[]`).
-// A for-in / for-of head cannot take one, and "" means none.
+// variableAnnotation returns "" or the annotation for a declaration TypeScript types too narrowly or as implicit any.
+// An object literal counts, as code may write to it by key; a for-in / for-of head cannot take an annotation.
 func variableAnnotation(node *ast.Node) string {
 	declaration := node.AsVariableDeclaration()
 	if declaration.Type != nil || ast.IsBindingPattern(declaration.Name()) {

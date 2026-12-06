@@ -15,8 +15,7 @@ import {
 export type DeclaredKeys = {readonly [key: string]: DeclaredKeys | null} | readonly [DeclaredKeys];
 
 /** One `{expected: 'never'}` per undeclared key at any depth; a shape mismatch is the plain report's business. **/
-// `declared` is a DeclaredKeys read as `unknown` and walked through a Map: a scriptc binary crashes converting
-// that recursive index-signature union.
+// `declared` is a DeclaredKeys typed `unknown`, read via a Map: a scriptc binary crashes converting that union.
 export function undeclaredKeyErrors(value: unknown, declared: unknown, path: (string | number)[] = []): RTValidationError[] {
   if (Array.isArray(declared)) {
     if (!Array.isArray(value)) return [];
