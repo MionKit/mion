@@ -195,4 +195,17 @@ export interface ValidationCase {
 
   /** Pure sample data — same for every adapter. */
   getSamples: () => {valid: unknown[]; invalid: unknown[]};
+
+  /** Set when scriptc cannot handle the case (`pnpm miondevx core scriptc-suites`); vitest ignores it. **/
+  scriptc?: ScriptcSkip;
+}
+
+/** `no-compile`: the build fails, so the lane removes the case. `no-run`: it builds, the binary skips it. **/
+export interface ScriptcSkip {
+  skip: 'no-compile' | 'no-run';
+  /** `no-run` only: the forms it covers (`'validate/reflect'`…), every form when absent. **/
+  forms?: string[];
+  reason: string;
+  /** The scriptc version the skip was measured on. **/
+  version: string;
 }

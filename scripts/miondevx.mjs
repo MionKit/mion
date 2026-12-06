@@ -331,6 +331,9 @@ function runCore(args) {
   // The whole suite tree, converted into the value forms and run against the
   // same assertions. Generates, runs, removes — see scripts/core/converted-suites.mjs.
   if (sub === 'converted-suites') return proxy('node', ['scripts/core/converted-suites.mjs', ...rest]);
+  // The covered suites built as scriptc native binaries, checked against the same suites in node.
+  // Copies, builds, runs, removes — see scripts/core/scriptc-suites.mjs.
+  if (sub === 'scriptc-suites') return proxy('node', ['scripts/core/scriptc-suites.mjs', ...rest]);
   // Translate only, no container and no database: rewrite the vendored drizzle
   // suites onto the slim packages so the translation can be inspected. The full
   // lane is `miondevx release drizzle-e2e`.

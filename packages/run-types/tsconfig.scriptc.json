@@ -1,0 +1,14 @@
+{
+  // The program `pnpm miondevx core scriptc-suites` compiles with `mion compile --emit-mode ts`: src plus the lane's
+  // copy of the covered suites (test/scriptc-suites/, gitignored, present only during the run). The typed output
+  // lands in its own outDir for `scriptc build`.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": ".",
+    "outDir": "test/scriptc-suites/.out"
+  },
+  "include": ["src/**/*", "test/scriptc-suites/**/*"],
+  // tsconfig.json's exclude drops the lane's copy; restating exclude without it puts the copy in this program.
+  "exclude": ["node_modules", "dist", "test/scriptc-suites/.out"]
+}
