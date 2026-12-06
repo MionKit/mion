@@ -15,7 +15,7 @@ import type {BrandArg} from './builderTypes.ts';
 /** Resolves the live RunType node for an injected id: the exact node the type compiler produces for the builder's return type. **/
 // With no id (nested inside a composer, which the scanner reflects whole) or before the cache module has loaded, the `carrier` is returned instead.
 export function builderResult<T>(id: InjectRunTypeId<T> | string | undefined, carrier: unknown): RunType<T> {
-  // The plugin injects the runtype's ENTRY-MODULE TUPLE: registering it brings in the type graph, children included, and yields the id string.
+  // The plugin injects the runtype's entry: registering it brings in the type graph, children included, and yields the id.
   // A bare string id keeps working for callers that pre-resolved it.
   let resolvedId: string | undefined = typeof id === 'string' ? id : undefined;
   if (isEntryTuple(id)) {
@@ -40,7 +40,7 @@ export function brand<const B extends string>(name: B): BrandArg<B> {
   return {__rtBrandName: name};
 }
 
-/** A params bag: a plain object that is not an injected entry (entries are objects too in emitMode ts). **/
+/** Excludes entries: in emitMode ts they are plain objects too. **/
 export function isParamsBag(arg: unknown): boolean {
   return typeof arg === 'object' && arg !== null && !Array.isArray(arg) && !isEntryTuple(arg);
 }

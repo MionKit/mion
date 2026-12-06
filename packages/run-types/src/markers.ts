@@ -18,14 +18,12 @@ import type {
   RunTypeIni,
 } from './runtypes/entryTuple.ts';
 
-// The two slot types below are ONE shape each, every kind's members optional, not a union of the kinds: an
-// intersection with a union splits into one intersection per arm, and the Go scanner then loses the marker's name.
+// Each slot type below is one shape with optional members, not a union of the kinds.
+// An intersection with a union splits per arm, and the Go scanner then loses the marker's name.
 
-/** What the build injects into an `InjectRunTypeId` slot: the root's facade entry (a per-node entry under
- *  `moduleMode: 'allModules'`, a missing stub when the build dropped it). The JS emit modes ship the same members
- *  as a positional tuple, emitMode 'ts' as this object. Members spelled out, not derived from `RunTypeEntry`: a
- *  builder call checks its params against this type, and resolving the derived shape cost every schema file about
- *  260 type instantiations. test/types/markerSlotTypes.test.ts keeps the two in step. **/
+/** The root's facade entry (per-node under allModules, missing stub if dropped); JS emit modes ship it as a tuple.
+ *  Spelled out, not derived from `RunTypeEntry`: builders check params against it, and deriving cost ~260 instantiations
+ *  per schema file. test/types/markerSlotTypes.test.ts keeps the two in step. **/
 export interface RunTypeIdEntry {
   entryKind: RunTypeEntry['entryKind'] | RunTypeFacadeEntry['entryKind'] | MissingEntry['entryKind'];
   key?: string;
@@ -61,10 +59,8 @@ export interface RunTypeIdEntry {
 export interface TypeFnSlotEntry extends Partial<FnTypeEntry>, Partial<MissingEntry> {}
 
 /**
- * Sentinel marker; `T` is phantom, read only by the checker / transformer. At RUNTIME the injected value is the
- * root's generated entry carrying `T`'s type graph for lazy registration, NOT a hash string — resolve it by
- * forwarding it to `getRunType` / `getRunTypeId` (see the wrapper note above), never by indexing
- * `getRTUtils().getRunType()`. The Go scanner finds the slot by the brand property's name.
+ * `T` is phantom. At run time the value is the root's entry carrying `T`'s type graph, not a hash string: resolve it
+ * as the file header says. The Go scanner finds the slot by the brand property's name.
  */
 export type InjectRunTypeId<T> = RunTypeIdEntry & {
   readonly __rtInjectRunTypeIdBrand?: T;
@@ -231,8 +227,7 @@ export type CompTimeHints<T> = T;
  * (compile a regex once) or `utl` composition.
  *
  * Strictly stronger than `CompTimeArgs<F>` when F is a function. Inline-shape violations → `purefn-not-inline`;
- * purity violations → their own `purefn-*` codes. After the build the argument is the function's generated entry
- * (`PureFnEntry`), in every emit mode.
+ * purity violations → their own `purefn-*` codes. After the build the argument is a `PureFnEntry`, in every emit mode.
  */
 export type PureFunction<F> = (F | PureFnEntry) & {readonly __rtPureFunctionBrand?: never};
 

@@ -61,8 +61,7 @@ type Entry struct {
 	Kind Kind
 	// FamilyTag is emitted in tuple slot 0 for KindTypeFn entries; empty for every other kind.
 	FamilyTag string
-	// Args is the positional slots from slot 3 on, "" for a hole, always starting with the quoted Key; emitMode ts
-	// writes them as named members. Empty for KindMissing. A data bundle's rows and rels ride Rows and Rels.
+	// Args holds the slots from slot 3 on, "" for a hole, starting with the quoted Key; empty for KindMissing.
 	Args []string
 	// Rows and Rels are a KindRunTypeBundle's rows and rels rows as slots, nil for a leaf's rels row.
 	Rows [][]string
@@ -666,7 +665,7 @@ func iniParams(typed bool) string {
 	return "(rtu){const c=(id)=>rtu.useRunType(id);"
 }
 
-// entryExport writes one entry's export: a positional tuple, or in emitMode ts an object naming each slot.
+// entryExport writes one entry's export: a tuple, or an object in emitMode ts.
 func entryExport(entry *Entry, exportName, depsSlot, iniSlot string, typed bool) (string, error) {
 	slot0, err := kindSlot(entry)
 	if err != nil {
@@ -689,7 +688,8 @@ func entryExport(entry *Entry, exportName, depsSlot, iniSlot string, typed bool)
 	return out.String(), nil
 }
 
-// ArgsText is the tuple text of Args, and for a data bundle its rows and rels arrays, one row per line.
+// ArgsText is the tuple text of Args, and for a data bundle its rows and rels arrays. One row per line: newlines
+// in an array literal are inert, and the bundle key hashes the ids, not this text.
 func (entry *Entry) ArgsText() string {
 	text := strings.Join(entry.Args, ",")
 	if entry.Kind != KindRunTypeBundle {
@@ -708,7 +708,6 @@ func (entry *Entry) ArgsText() string {
 	return text + ",[" + strings.Join(rows, ",\n") + "],[" + strings.Join(rels, ",") + "]"
 }
 
-// missingExport writes a KindMissing stub: just its kind and key.
 func missingExport(entry *Entry, typed bool) string {
 	kind := strconv.Itoa(int(KindMissing))
 	if typed {
@@ -746,8 +745,7 @@ var (
 	}
 )
 
-// entryObject renders an entry as an object literal: the kind head, then a member per present slot. A hole is an
-// absent member, which reads back undefined exactly like the tuple's hole.
+// entryObject renders an entry as an object literal; a hole is an absent member, read back undefined like the tuple's.
 func entryObject(entry *Entry, slot0, depsSlot, iniSlot string) (string, error) {
 	var members []string
 	if entry.Kind == KindTypeFn {
@@ -795,8 +793,7 @@ func namedSlots(keys, slots []string) ([]string, error) {
 	return members, nil
 }
 
-// slotObjects renders rows of slots as objects, one per line like the tuple rows; a row with no slots renders as empty,
-// the value the tuple's hole reads back as.
+// slotObjects renders rows as objects; a slot-less row renders as `empty`, the value the tuple's hole reads back as.
 func slotObjects(keys []string, rows [][]string, empty string) (string, error) {
 	out := make([]string, len(rows))
 	for i, row := range rows {

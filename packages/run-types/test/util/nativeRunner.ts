@@ -114,7 +114,6 @@ export interface NativeMatchers {
   not: NegatedMatchers;
 }
 
-/** The negated matchers the covered suites use. */
 export interface NegatedMatchers {
   toBe(expected: unknown): void;
   toEqual(expected: unknown): void;

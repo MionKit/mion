@@ -19,11 +19,10 @@ import {
 // It has to be the real `RTUtils`: the build records a dep through the `CompTimeArgs` brand on `getPureFn`'s first
 // parameter, so a hand-rolled local shape with a plain `string` parameter is silently not tracked.
 import type {RTUtils} from './rtUtils.ts';
-// The real error types, not a local copy: a scriptc build copies an array whose element type differs, so the
-// errors `_err` pushes would land in a copy.
+// The real error types: scriptc copies an array whose element type differs, so `_err` would push into a copy.
 import type {RTValidationError, RTValidationErrorPathSegment as Segment} from '../createRTFunctions.ts';
 
-// Slim local aliases for the RT utils surface, kept here so this file stays dependency-free.
+// Slim local alias for the RT utils surface.
 type StrNumber = string | number;
 
 // Ambient declaration: the package's tsconfig sets `types: []`, so Bun's globals aren't visible.

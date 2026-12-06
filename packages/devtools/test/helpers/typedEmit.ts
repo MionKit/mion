@@ -56,9 +56,8 @@ export function stripTypeScript(code: string): string {
 
 const MOCK_SAMPLES = /"mockSamples":\s*\[(?:\s*"(?:[^"\\]|\\.)*"\s*,?)*\s*\]/g;
 
-// Differences the two modes' code has by design, none of them logic: emitMode ts names `.ts` files, prefixes an unused
-// parameter `_` and parenthesizes a lone arrow parameter to type it. Plus one build difference: a sample-less
-// pattern's generated mockSamples pool re-rolls every build.
+// Differences by design, none of them logic: `.ts` file names, an unused parameter's `_`, a typed lone arrow parameter.
+// Plus one build difference: a sample-less pattern's generated mockSamples pool re-rolls every build.
 function normalize(code: string): string {
   // The `_` prefix goes before whitespace does, while a space still separates `const _x` into two tokens.
   return code
@@ -69,9 +68,7 @@ function normalize(code: string): string {
     .replace(/\(([A-Za-z_$][\w$]*)\)=>/g, '$1=>');
 }
 
-// An entry's shipped values in slot order: a tuple's elements and an object's members, holes and `undefined` left
-// out, so the two forms of one entry read the same. A string is kept byte for byte (the code strings), a function is
-// compared minus its types.
+// Holes and `undefined` are dropped so a tuple and an object of one entry match; code strings stay byte for byte.
 function entryValues(node: ts.Node, source: ts.SourceFile): string {
   if (ts.isArrayLiteralExpression(node) || ts.isObjectLiteralExpression(node)) {
     const items: ts.Node[] = ts.isArrayLiteralExpression(node)
@@ -84,7 +81,6 @@ function entryValues(node: ts.Node, source: ts.SourceFile): string {
   return normalize(node.getText(source));
 }
 
-// A module as its statements: the entry export by its values, everything else normalized.
 function moduleShape(code: string): string[] {
   const source = ts.createSourceFile('m.js', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   return source.statements.map((statement) => {
@@ -94,8 +90,7 @@ function moduleShape(code: string): string[] {
   });
 }
 
-/** Null when the typed module minus its types ships what the emitMode 'both' module does: each slot the same value,
- *  the code strings byte for byte, each function the same once its types are gone. **/
+/** Null when the typed module minus its types ships what the emitMode 'both' module does. **/
 export function stripParityViolation(name: string, typedModule: string, bothModule: string): string | null {
   const typed = moduleShape(stripTypeScript(typedModule).replace(/^import type [^\n]*\n/gm, ''));
   const both = moduleShape(bothModule);

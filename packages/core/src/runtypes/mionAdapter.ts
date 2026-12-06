@@ -51,10 +51,8 @@ export const MION_FN_KEYS = [
   'compactFromJson',
 ] as const satisfies readonly FnHashKey[];
 
-/** Projects the injected payload onto the fn keys a marker names. A compiled entry carries the SHORT family tag
- *  (`CompiledFnData.familyTag`: slot 0 of a tuple, the `familyTag` member of an emitMode ts object) while a marker
- *  names the readable key, so the tag is translated back through the generated map. No positional contract: the
- *  array is only as long as the families the strategy asked for. */
+/** An entry carries the SHORT family tag (tuple slot 0, or `familyTag` in emitMode ts), a marker the readable key.
+ *  No positional contract: the array only holds the families the strategy asked for. */
 function byFnKey(injected: unknown[]): Partial<Record<FnHashKey, unknown>> {
   const out: Record<string, unknown> = {};
   for (const tuple of injected) {

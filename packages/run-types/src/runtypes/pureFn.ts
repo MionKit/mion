@@ -84,8 +84,7 @@ function registerCore(caller: string, arg: unknown, id: string | undefined, wrap
 /** FACTORY registration: `createPureFn` is emitted as-is, so it can compile one-time setup and compose other pure fns through `utl.usePureFn(otherId)`. */
 // Returns the id the build computed, the value other pure fns import to reach this one; `null` registers a hollowed pure fn.
 // The contract is encoded in the parameter brands, so the Go scanner discovers calls by brand and a library can wrap this registrar by forwarding both.
-// F's constraint returns a function, unlike the stored `PureFnFactory`, so an untyped inner callback still gets its
-// parameter types from it.
+// F returns a function, unlike the stored `PureFnFactory`, so an untyped inner callback still gets its param types.
 export function registerPureFnFactory<F extends (rtUtils: RTUtils) => PureFn, ID extends string = string>(
   createPureFn: PureFunctionFactoryMarker<F> | null,
   id?: InjectPureFnId<F> & ID

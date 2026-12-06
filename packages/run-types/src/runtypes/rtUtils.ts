@@ -247,8 +247,7 @@ function initPureFunction(compiled: CompiledPureFunction): asserts compiled is C
   compiled.fn = runFactory(factory) as PureFunction;
 }
 
-// Calls through `unknown`: scriptc treats `(...args: any[]) => any` as taking no arguments, so a native build fails
-// at run time when a factory's result is typed that way.
+// Calls through `unknown`: scriptc reads `(...args: any[]) => any` as taking no arguments and fails at run time.
 function runFactory(factory: unknown): unknown {
   return (factory as (utl: RTUtils) => unknown)(rtUtils);
 }
