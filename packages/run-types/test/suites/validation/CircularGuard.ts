@@ -581,6 +581,11 @@ export const CIRCULAR_GUARD = {
 
   reentrant_getter_walk: {
     title: 'A getter that re-enters another armed guard cannot corrupt the walk',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc has no `Object.defineProperty`: it has no scriptc lowering yet',
+      version: '0.5.1',
+    },
     description:
       'Reading `a` runs a getter that synchronously validates a DIFFERENT cyclic value with its own armed validator; the outer cycle (via `b`) must still be detected. Pins the per-call walk state — shared closure state would let the inner call clobber the outer stack/skeleton and miss the cycle (→ the real validator recurses forever).',
     validate: () => {

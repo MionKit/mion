@@ -5,12 +5,15 @@
 import {describe, it} from 'vitest';
 import {CIRCULAR_GUARD} from './CircularGuard.ts';
 import {assertCircularGetValidationErrors, assertCircularValidate} from '../../util/circularGuardAsserts.ts';
+import type {CircularGuardValidationCase} from '../../util/circularGuardAsserts.ts';
 
 describe('validation / CircularGuard', () => {
-  for (const testCase of Object.values(CIRCULAR_GUARD)) {
-    it(`validate/static — ${testCase.title}`, () => assertCircularValidate(testCase, false));
-    it(`validate/reflect — ${testCase.title}`, () => assertCircularValidate(testCase, true));
-    it(`getValidationErrors/static — ${testCase.title}`, () => assertCircularGetValidationErrors(testCase, false));
-    it(`getValidationErrors/reflect — ${testCase.title}`, () => assertCircularGetValidationErrors(testCase, true));
+  // One case type for the loop: scriptc cannot compile a value of the union of every case's literal type.
+  const table: Readonly<Record<string, CircularGuardValidationCase>> = CIRCULAR_GUARD;
+  for (const testCase of Object.values(table)) {
+    it(`${testCase.title} — validate/static`, () => assertCircularValidate(testCase, false));
+    it(`${testCase.title} — validate/reflect`, () => assertCircularValidate(testCase, true));
+    it(`${testCase.title} — getValidationErrors/static`, () => assertCircularGetValidationErrors(testCase, false));
+    it(`${testCase.title} — getValidationErrors/reflect`, () => assertCircularGetValidationErrors(testCase, true));
   }
 });
