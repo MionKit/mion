@@ -1,0 +1,198 @@
+---
+type: feature
+spec: full-plan
+status: blocked
+created: 2026-12-06
+---
+
+# scriptc step 3: JSON serialization suites run native, with typed parse and stringify
+
+## Problem
+
+RunTypes must work when compiled by scriptc (TypeScript to a native binary). Every existing suite runs in node
+and as a scriptc binary and passes the same tests.
+
+Blocked until the validation suites run in the scriptc lane on main (`pnpm miondevx core scriptc-suites`), with
+the skip flag and the `--recheck-flags` option in place.
+
+This step covers the JSON families: prepare for JSON, restore from JSON, the encoders and the decoders. Two things
+are specific to them:
+
+1. scriptc reads and writes JSON much faster when the type is known. The encoder and decoder must use that:
+   `JSON.stringify(v)` on a typed value and `JSON.parse(s) as W`.
+2. In scriptc, `JSON.parse(s) as W` checks the shape and throws on the first mismatch. In node it checks nothing.
+   Errors must stay the same in both, so a wrong shape falls back to the plain parse.
+
+Rules agreed with the user: one generator for every emit mode, typed parameters and return types are enough,
+bodies get types only where a transform needs them, and a case is flagged only when scriptc lacks the feature.
+
+### Measured (scriptc 0.5.0, Linux x64, 2026-12-06)
+
+Time per call, a small object with a nested object:
+
+| | node | scriptc |
+| --- | --- | --- |
+| `JSON.stringify(v)`, `v` typed | 339 ns | 85 ns |
+| `JSON.stringify(v)`, `v: any` | 345 ns | 1277 ns |
+| `JSON.parse(s) as T` | 1133 ns | 221 ns |
+| `JSON.parse(s)` | 1231 ns | 362 ns |
+| prepare, `any` parameter | 40 ns | 524 ns |
+| prepare, typed parameter and return | 4 ns | 10 ns |
+
+Behavior, each from a small program run in node and scriptc:
+
+- `JSON.parse(s) as W` throws `TypeError` with a path (`expected number at $.id, got string`) for a wrong kind, a
+  missing required member, a wrong array item or an unknown union tag. Broken JSON throws `SyntaxError` as in
+  node. Extra keys are kept. Key order follows the value, as in node.
+- After a typed parse, writing a member with another type in place throws:
+  `v.when = new Date(v.when)` gives `expected string at $.when, got Date`. The same write on a plain-parsed value
+  works.
+- Building a NEW object from the typed-parsed value works, also through `any`:
+  `const r0: any = {}; r0.id = v.id; r0.when = new Date(v.when)`.
+- `const _r: any = {id: v.id}; _r.email = v.email` is a BUILD error when `v` is typed. With the local typed as
+  the result type (`const _r: W = {…}; if (…) _r.email = v.email`) it builds and runs.
+- Typed parse with a `catch (TypeError)` fallback to the plain parse, then a restore that builds new objects:
+  same output as node for valid data, a wrong shape, a non-object and broken JSON.
+- A function whose return type is `T` throws in scriptc when the value does not fit `T`. Node returns the bad value.
+
+### Where the code is today (`tf/` = `ts-go-runtypes/pkg/cachegen/typefunctions/`)
+
+- Encoder and decoder bodies: `tf/json_composite.go` `jsonCompositeBody` (:226). Encoders :258 (clone), :260
+  (mutate), :263 (compact): `return JSON.stringify(<prepare>(v));`. Decoders :278, :280, :283:
+  `return <restore>(JSON.parse(s));`.
+- Strategy: `packages/run-types/src/createRTFunctions.ts:168` (`'clone' | 'mutate' | 'compact'`, default clone),
+  read at build time in `ts-go-runtypes/pkg/compiler/resolver/scan.go:1017`.
+- Signatures: `tf/tsmark.go:102-105`. Prepare returns `unknown`, restore takes `unknown`, both bodies are `any`.
+- Prepare, clone: `tf/json_prepare_clone.go`. Object with optional members `buildSafeObjectClone` (:385): literal
+  at :408, then `_r['x']=…` at :427-433. Index signatures :301-375 and :698-704, merged union object :844-848.
+- Prepare, mutate: `tf/json_prepare.go`, everything in place (bigint :65, Map / Set :561-567, tuples :374-409,
+  dependency call :576).
+- Prepare, compact: `tf/json_compact.go:218-247` returns an array literal; index signatures reuse the clone code.
+- Restore, mutate: `tf/json_restore.go`, everything in place (Date :86, bigint through `tf/bigint_wire.go:39`,
+  Map / Set :376-380, dependency call :386).
+- Restore, clone: `tf/json_restore_clone.go` `emitObjectRebuildFromJson` (:99-134) builds `const rN = {}`, but
+  line :126 first runs the child restore IN PLACE on the input (`v.address = fn(v.address); rN.address =
+  v.address`). Every non-object kind delegates to the mutate emitter (:72).
+- Restore, compact: `tf/json_compact_restore.go:151-213`, writes slots in place (:187-192), then builds the object.
+- Wire forms per kind (Date, bigint, Map, Set, tuples, unions, absent marker, classes): the encoders are the source
+  of truth. The JSON Schema renderer already reads them through `WireHooks`
+  (`ts-go-runtypes/pkg/schemadoc/render.go:74`).
+- No printer writes the JSON form of a type as TypeScript today. The only type printer is the value one:
+  `ts-go-runtypes/pkg/convert/printdecl.go:513` with flags from `convert/print.go:67-82`.
+
+## Plan
+
+### 1. A named JSON type per type id
+
+- New print mode in `ts-go-runtypes/pkg/convert/print.go`: a flag beside `flagsDataOnly` (:81), checked inside
+  the same arms (`print.go:859-915`, `printtype.go:252-320`). It prints what the clone encoder writes: Date,
+  Temporal and URL as `string`, bigint as `string`, Map as an array of pairs, Set as an array, tuples per the
+  `fixedTuples` setting, unions per their wire layout.
+- Reuse the encoders' own decisions (`WireHooks`), never a second copy of the rules.
+- Module `<genDir>/types/w/<typeId>.ts` exporting `W_<typeId>`, added next to the value modules in
+  `ts-go-runtypes/pkg/compiler/resolver/typemodules.go` (`addTypeModules` :12). When the JSON form equals the
+  value form, `W_<id>` is an alias of `T_<id>`.
+- A type whose JSON form cannot be printed gets no `W_` module, and its functions keep today's loose types.
+- Scope: the clone strategy. Compact and mutate keep today's types in this step.
+
+### 2. Prepare (clone)
+
+- `sigToJson` (`tf/tsmark.go:102`): the clone prepare returns `W_<id>` when one exists.
+- The local the body builds is typed with it, so adding an optional member later compiles
+  (`tf/json_prepare_clone.go:408-433`, and the index-signature and merged-union builders).
+- `tsannotate.variableNeedsAny` (`ts-go-runtypes/pkg/cachegen/tsannotate/tsannotate.go:179`) must not put `any`
+  on a local the emitter already typed.
+
+### 3. Restore (clone and compact) stops writing into its input
+
+- `tf/json_restore_clone.go:126`: compute the child result straight into the new object, not through the input
+  member. Same for `tf/json_compact_restore.go:187-192`.
+- Kinds that delegate to the mutate emitter (:72) and change the kind of a member (Date, bigint, Map, Set, tuple
+  slots) must write to the new object too.
+- This changes generated code in every emit mode. The clone family already promises not to touch its input on
+  encode; the suites assert it (`assertCloneCloneRoundTrip`). Add the same assertion for decode.
+
+### 4. Encoder and decoder use the typed JSON calls
+
+- Encoder (`tf/json_composite.go:258`): with a typed prepare result, `JSON.stringify` is the typed call. Nothing
+  else changes.
+- Decoder (`tf/json_composite.go:278`):
+
+  ```ts
+  let w: unknown;
+  try { w = JSON.parse(s) as W_id; }
+  catch (e) { if (!(e instanceof TypeError)) throw e; w = JSON.parse(s); }
+  return restore(w);
+  ```
+
+  In node the first line is the plain parse and never throws `TypeError`, so nothing changes there.
+- Mutate decoders keep the plain parse: their restore writes in place by definition, which the typed parse forbids.
+- Compact decoders keep the plain parse in this step.
+
+### 5. Suites through the lane
+
+Same loop and same order of preference as for validation (fix the emitter or runtime, else fix test code, else
+flag, never change an expected result). Order, `packages/run-types/test/suites/serialization/`:
+
+`Atomic` (22 cases), `Arrays` (10), `Objects` (19), `Records` (8), `Tuples` (7), `CircularRefs` (7), `Unions`
+(25), then `DateTime`, `Iterables`, `UtilityTypes`, `TemplateLiterals`, `Functions`, `ExtraParams`, `Others`,
+`LargeObjects`, `Realworld`, `CircularGuard`, and the two standalone files `OptionalUnionEncoding.test.ts` and
+`RecordUnionEncoding.test.ts`.
+
+Each case runs the encoder and decoder pairs (mutate / clone on both sides, compact with compact) and the schema
+form. Read `test/suites/serialization/AGENTS.md` first: every thunk is self-contained.
+
+Known to need care: class instances (`Object.create(proto)` is refused, see `tf/class_serializer.go:127-136` and
+`deserializeClass` in `packages/run-types/src/runtypes/rtUtils.ts`), symbols, and a `bigint` passed straight to
+`JSON.stringify` (throws in both).
+
+## Open decision (user)
+
+A decoder is typed `(s: string) => T`. Given JSON with a wrong shape, node returns the bad value and validation
+reports the errors afterwards. scriptc cannot hold a wrong shape in a value typed `T`: it throws at the return.
+The fallback in Plan 4 keeps validators and error lists identical, but not this one case.
+
+Proposed, not yet confirmed: accept the difference for now. Such a case is flagged with that reason. A single
+"parse and report errors" function that never returns a wrongly typed value is designed with the router work.
+
+## Tests
+
+- Go: the JSON print mode per kind (same table as the wire forms above), the `w/` modules, the typed prepare
+  local, the decoder body with its fallback, the clone and compact restore no longer writing the input.
+- JS: decode leaves its input untouched (clone, compact). Typed output still type-checks under the strictest
+  tsconfig (`packages/devtools/test/compile-cli-ts.test.ts`, encoder and decoder sites are already in it).
+- Strip parity stays green: typed mode minus types equals the `both` output.
+- `pnpm test`, `pnpm run lint`, `pnpm run format` green.
+
+## Docs
+
+`container/website/content/02.runtypes/01.introduction/04.configuration.md`, existing section "Typed Output": the
+`w/` type modules (one sentence and one sample line), and that a native build parses and writes JSON with the
+type known.
+
+Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
+this change touched, review its report against the code, and commit it as its own commit.
+
+## Fuzzing
+
+Candidate: extend the typed-emit fuzz lane (`packages/run-types/test/fuzz/type/typedEmitFuzz.ts`, rule TE2 covers
+validators only) with a round trip: typed encoder then typed decoder equals the `both` pair for a random type and
+value. Cheap, runs in node, and guards Plan 2 to 4. Read the fuzzy-testing skill first.
+
+## Out of scope
+
+- Typed parse for the mutate and compact strategies.
+- Binary formats.
+- Format, cloning and mocking suites, `test/features`.
+- The single parse-and-report function (see Open decision).
+
+## Done when
+
+- `W_<id>` modules exist for every type the clone encoder can describe, built from the encoders' own rules.
+- Clone and compact restore never write into their input, in every emit mode, with a test.
+- Typed-mode clone encoders and decoders use the typed JSON calls; a wrong shape gives the same validation errors
+  in node and in the binary.
+- Every serialization suite is in the lane and green in node and in the binary, flags only for scriptc limits.
+- The open decision is answered and the spec's proposal either confirmed or replaced.
+- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
+  each committed on its own.
