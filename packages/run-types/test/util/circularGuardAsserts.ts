@@ -12,6 +12,7 @@
 
 import {expect} from 'vitest';
 import {CircularReferenceError, type GetValidationErrorsFn} from '@mionjs/run-types';
+import type {ScriptcSkip} from '../suites/validation/types.ts';
 
 type AnyValidateFn = (value: unknown) => boolean;
 type AnyJsonEncoderFn = (value: unknown) => string | undefined;
@@ -34,6 +35,8 @@ export interface CircularGuardValidationCase {
   /** `true` for an acyclic control (validate passes, no circular error);
    *  `false` when the value cycles (validate fails, circular error recorded). */
   expectValid: boolean;
+  /** Set when scriptc cannot handle the case (`pnpm miondevx core scriptc-suites`); vitest ignores it. **/
+  scriptc?: ScriptcSkip;
 }
 
 /** Runs the validate variant (static or reflect) against the case value. */
