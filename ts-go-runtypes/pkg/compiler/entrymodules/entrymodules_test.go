@@ -23,7 +23,7 @@ func renderOne(t *testing.T, graph Graph, key string) string {
 
 func TestRender_LeafRunType(t *testing.T) {
 	graph := Graph{}
-	graph.Add(&Entry{Key: "AAaa", Kind: KindRunType, ArgsText: "'AAaa',5"})
+	graph.Add(&Entry{Key: "AAaa", Kind: KindRunType, Args: []string{"'AAaa'", "5"}})
 	source := renderOne(t, graph, "AAaa")
 
 	want := "export const __rt_AAaa=[0,,,'AAaa',5];\n"
@@ -35,9 +35,9 @@ func TestRender_LeafRunType(t *testing.T) {
 func TestRender_OrderingLeavesFirstAlphaWithinLevel(t *testing.T) {
 	// parent → {bb, aa}; bb → {aa}. Levels: aa=0, bb=1, parent=2.
 	graph := Graph{}
-	graph.Add(&Entry{Key: "parent", Kind: KindRunType, ArgsText: "'parent',30", Deps: []string{"bb", "aa"}})
-	graph.Add(&Entry{Key: "bb", Kind: KindRunType, ArgsText: "'bb',5", Deps: []string{"aa"}})
-	graph.Add(&Entry{Key: "aa", Kind: KindRunType, ArgsText: "'aa',5"})
+	graph.Add(&Entry{Key: "parent", Kind: KindRunType, Args: []string{"'parent'", "30"}, Deps: []string{"bb", "aa"}})
+	graph.Add(&Entry{Key: "bb", Kind: KindRunType, Args: []string{"'bb'", "5"}, Deps: []string{"aa"}})
+	graph.Add(&Entry{Key: "aa", Kind: KindRunType, Args: []string{"'aa'", "5"}})
 	source := renderOne(t, graph, "parent")
 
 	wantImports := "import {__rt_aa} from 'rtmod:/aa.js';\nimport {__rt_bb} from 'rtmod:/bb.js';\n"
@@ -54,9 +54,9 @@ func TestRender_ImportsDirectDepsOnly(t *testing.T) {
 	// direct dep — transitive deps arrive through the dep module's own
 	// imports (and the runtime's recursive deps() walk), never flattened.
 	graph := Graph{}
-	graph.Add(&Entry{Key: "grand", Kind: KindRunType, ArgsText: "'grand',30", Deps: []string{"parent"}})
-	graph.Add(&Entry{Key: "parent", Kind: KindRunType, ArgsText: "'parent',30", Deps: []string{"leaf"}})
-	graph.Add(&Entry{Key: "leaf", Kind: KindRunType, ArgsText: "'leaf',5"})
+	graph.Add(&Entry{Key: "grand", Kind: KindRunType, Args: []string{"'grand'", "30"}, Deps: []string{"parent"}})
+	graph.Add(&Entry{Key: "parent", Kind: KindRunType, Args: []string{"'parent'", "30"}, Deps: []string{"leaf"}})
+	graph.Add(&Entry{Key: "leaf", Kind: KindRunType, Args: []string{"'leaf'", "5"}})
 	source := renderOne(t, graph, "grand")
 
 	if strings.Contains(source, "rtmod:/leaf.js") {
@@ -74,9 +74,9 @@ func TestRender_ImportsDirectDepsOnly(t *testing.T) {
 func TestRender_SameLevelAlphabetical(t *testing.T) {
 	// Two leaves at level 0 must order alphabetically regardless of Deps order.
 	graph := Graph{}
-	graph.Add(&Entry{Key: "root", Kind: KindRunType, ArgsText: "'root',30", Deps: []string{"zz", "mm"}})
-	graph.Add(&Entry{Key: "zz", Kind: KindRunType, ArgsText: "'zz',5"})
-	graph.Add(&Entry{Key: "mm", Kind: KindRunType, ArgsText: "'mm',5"})
+	graph.Add(&Entry{Key: "root", Kind: KindRunType, Args: []string{"'root'", "30"}, Deps: []string{"zz", "mm"}})
+	graph.Add(&Entry{Key: "zz", Kind: KindRunType, Args: []string{"'zz'", "5"}})
+	graph.Add(&Entry{Key: "mm", Kind: KindRunType, Args: []string{"'mm'", "5"}})
 	source := renderOne(t, graph, "root")
 
 	mm := strings.Index(source, "rtmod:/mm.js")
@@ -90,9 +90,9 @@ func TestRender_CycleCollapsesToOneLevel(t *testing.T) {
 	// node ↔ peer cycle hanging off a shared leaf; both cycle members share a
 	// level, ordered alphabetically, and each imports the other without error.
 	graph := Graph{}
-	graph.Add(&Entry{Key: "leaf", Kind: KindRunType, ArgsText: "'leaf',5"})
-	graph.Add(&Entry{Key: "node", Kind: KindRunType, ArgsText: "'node',30", Deps: []string{"peer", "leaf"}})
-	graph.Add(&Entry{Key: "peer", Kind: KindRunType, ArgsText: "'peer',30", Deps: []string{"node", "leaf"}})
+	graph.Add(&Entry{Key: "leaf", Kind: KindRunType, Args: []string{"'leaf'", "5"}})
+	graph.Add(&Entry{Key: "node", Kind: KindRunType, Args: []string{"'node'", "30"}, Deps: []string{"peer", "leaf"}})
+	graph.Add(&Entry{Key: "peer", Kind: KindRunType, Args: []string{"'peer'", "30"}, Deps: []string{"node", "leaf"}})
 	source := renderOne(t, graph, "node")
 
 	if !strings.Contains(source, "export const __rt_node=[0,()=>[__rt_leaf,__rt_peer],,'node',30];") {
@@ -107,7 +107,7 @@ func TestRender_CycleCollapsesToOneLevel(t *testing.T) {
 
 func TestRender_SelfReferenceIgnoredInDeps(t *testing.T) {
 	graph := Graph{}
-	graph.Add(&Entry{Key: "rec", Kind: KindTypeFn, FamilyTag: "val", ArgsText: "'rec','x'", Deps: []string{"rec"}})
+	graph.Add(&Entry{Key: "rec", Kind: KindTypeFn, FamilyTag: "val", Args: []string{"'rec'", "'x'"}, Deps: []string{"rec"}})
 	source := renderOne(t, graph, "rec")
 
 	if strings.Contains(source, "import") {
@@ -123,9 +123,9 @@ func TestRender_SelfReferenceIgnoredInDeps(t *testing.T) {
 
 func TestRender_RunTypeInitBody(t *testing.T) {
 	graph := Graph{}
-	graph.Add(&Entry{Key: "obj1", Kind: KindRunType, ArgsText: "'obj1',30",
+	graph.Add(&Entry{Key: "obj1", Kind: KindRunType, Args: []string{"'obj1'", "30"},
 		InitBody: "c('obj1').child = c('chl1');\n", Deps: []string{"chl1"}})
-	graph.Add(&Entry{Key: "chl1", Kind: KindRunType, ArgsText: "'chl1',5"})
+	graph.Add(&Entry{Key: "chl1", Kind: KindRunType, Args: []string{"'chl1'", "5"}})
 	source := renderOne(t, graph, "obj1")
 
 	if !strings.Contains(source, "function ini(rtu){const c=(id)=>rtu.useRunType(id);\nc('obj1').child = c('chl1');\n}\n") {
@@ -151,8 +151,8 @@ func TestRender_PureFnModuleNameEncoding(t *testing.T) {
 	const core = purefnids.NewRunTypeErr
 	const weirdKey = "we ird/deep:fn$x"
 	graph := Graph{}
-	graph.Add(&Entry{Key: core, Kind: KindPureFn, ArgsText: "'" + core + "','h1'"})
-	graph.Add(&Entry{Key: weirdKey, Kind: KindPureFn, ArgsText: "'" + weirdKey + "','h2'", Deps: []string{core}})
+	graph.Add(&Entry{Key: core, Kind: KindPureFn, Args: []string{"'" + core + "'", "'h1'"}})
+	graph.Add(&Entry{Key: weirdKey, Kind: KindPureFn, Args: []string{"'" + weirdKey + "'", "'h2'"}, Deps: []string{core}})
 	out, err := RenderGrouped(graph, nil, false)
 	if err != nil {
 		t.Fatalf("Render: %v", err)
@@ -178,8 +178,8 @@ func TestRender_PureFnModuleNameEncoding(t *testing.T) {
 
 func TestCascade_DropsTypeFnWithMissingDepTransitively(t *testing.T) {
 	graph := Graph{}
-	graph.Add(&Entry{Key: "Qm3p_root", Kind: KindTypeFn, FamilyTag: "val", ArgsText: "'Qm3p_root'", Deps: []string{"Qm3p_mid"}})
-	graph.Add(&Entry{Key: "Qm3p_mid", Kind: KindTypeFn, FamilyTag: "val", ArgsText: "'Qm3p_mid'", Deps: []string{"Qm3p_gone"}})
+	graph.Add(&Entry{Key: "Qm3p_root", Kind: KindTypeFn, FamilyTag: "val", Args: []string{"'Qm3p_root'"}, Deps: []string{"Qm3p_mid"}})
+	graph.Add(&Entry{Key: "Qm3p_mid", Kind: KindTypeFn, FamilyTag: "val", Args: []string{"'Qm3p_mid'"}, Deps: []string{"Qm3p_gone"}})
 
 	dropped := graph.Cascade()
 	if len(dropped) != 2 || dropped[0] != "Qm3p_mid" || dropped[1] != "Qm3p_root" {
@@ -194,7 +194,7 @@ func TestCascade_DropsTypeFnWithMissingDepTransitively(t *testing.T) {
 
 func TestAddMissingStubs_CoversUnresolvedDeps(t *testing.T) {
 	graph := Graph{}
-	graph.Add(&Entry{Key: "pf-user", Kind: KindPureFn, ArgsText: "'pf-user','h'", SoftDeps: []string{"rt::elsewhere"}})
+	graph.Add(&Entry{Key: "pf-user", Kind: KindPureFn, Args: []string{"'pf-user'", "'h'"}, SoftDeps: []string{"rt::elsewhere"}})
 	graph.AddMissingStubs(nil)
 	if entry := graph["rt::elsewhere"]; entry == nil || entry.Kind != KindMissing {
 		t.Fatalf("unresolved pure-fn dep should be stubbed")
@@ -207,9 +207,9 @@ func TestAddMissingStubs_CoversUnresolvedDeps(t *testing.T) {
 func TestRender_Deterministic(t *testing.T) {
 	build := func() Graph {
 		graph := Graph{}
-		graph.Add(&Entry{Key: "r1", Kind: KindRunType, ArgsText: "'r1',30", Deps: []string{"r3", "r2"}})
-		graph.Add(&Entry{Key: "r2", Kind: KindRunType, ArgsText: "'r2',30", Deps: []string{"r3"}})
-		graph.Add(&Entry{Key: "r3", Kind: KindRunType, ArgsText: "'r3',5"})
+		graph.Add(&Entry{Key: "r1", Kind: KindRunType, Args: []string{"'r1'", "30"}, Deps: []string{"r3", "r2"}})
+		graph.Add(&Entry{Key: "r2", Kind: KindRunType, Args: []string{"'r2'", "30"}, Deps: []string{"r3"}})
+		graph.Add(&Entry{Key: "r3", Kind: KindRunType, Args: []string{"'r3'", "5"}})
 		return graph
 	}
 	first, err := RenderGrouped(build(), nil, false)

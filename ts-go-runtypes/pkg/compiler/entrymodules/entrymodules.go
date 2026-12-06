@@ -61,11 +61,8 @@ type Entry struct {
 	Kind Kind
 	// FamilyTag is emitted in tuple slot 0 for KindTypeFn entries; empty for every other kind.
 	FamilyTag string
-	// ArgsText is the pre-joined positional argument text from slot 3 on, always starting with the quoted
-	// Key. Empty for KindMissing, whose stub renders just that key.
-	ArgsText string
-	// Args is ArgsText's slots, "" for a hole, which emitMode ts writes as named members. A data bundle's rows and
-	// rels slots stay empty here: Rows and Rels carry them.
+	// Args is the positional slots from slot 3 on, "" for a hole, always starting with the quoted Key; emitMode ts
+	// writes them as named members. Empty for KindMissing. A data bundle's rows and rels ride Rows and Rels.
 	Args []string
 	// Rows and Rels are a KindRunTypeBundle's rows and rels rows as slots, nil for a leaf's rels row.
 	Rows [][]string
@@ -684,12 +681,31 @@ func entryExport(entry *Entry, exportName, depsSlot, iniSlot string, typed bool)
 	}
 	var out strings.Builder
 	out.WriteString("export const " + exportName + "=[" + slot0 + "," + depsSlot + "," + iniSlot)
-	if entry.ArgsText != "" {
+	if argsText := entry.ArgsText(); argsText != "" {
 		out.WriteByte(',')
-		out.WriteString(entry.ArgsText)
+		out.WriteString(argsText)
 	}
 	out.WriteString("];\n")
 	return out.String(), nil
+}
+
+// ArgsText is the tuple text of Args, and for a data bundle its rows and rels arrays, one row per line.
+func (entry *Entry) ArgsText() string {
+	text := strings.Join(entry.Args, ",")
+	if entry.Kind != KindRunTypeBundle {
+		return text
+	}
+	rows := make([]string, len(entry.Rows))
+	for i, row := range entry.Rows {
+		rows[i] = "[" + strings.Join(row, ",") + "]"
+	}
+	rels := make([]string, len(entry.Rels))
+	for i, rel := range entry.Rels {
+		if len(rel) > 0 {
+			rels[i] = "[" + strings.Join(rel, ",") + "]"
+		}
+	}
+	return text + ",[" + strings.Join(rows, ",\n") + "],[" + strings.Join(rels, ",") + "]"
 }
 
 // missingExport writes a KindMissing stub: just its kind and key.

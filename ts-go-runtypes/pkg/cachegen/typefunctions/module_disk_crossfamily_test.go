@@ -155,16 +155,16 @@ func TestCrossFamilyDeps_DiskCacheHit_PreservesModuleDeps(t *testing.T) {
 		t.Errorf("warm (disk-cache-hit) SoftDeps differ from cold SoftDeps:\ncold: %v\nwarm: %v", coldEntry.SoftDeps, warmEntry.SoftDeps)
 	}
 	// Emitted bytes never depend on cache temperature, after the post-pass too.
-	if warmEntry.ArgsText != coldEntry.ArgsText {
-		t.Errorf("warm ArgsText differs from cold:\ncold: %s\nwarm: %s", coldEntry.ArgsText, warmEntry.ArgsText)
+	if warmEntry.ArgsText() != coldEntry.ArgsText() {
+		t.Errorf("warm ArgsText differs from cold:\ncold: %s\nwarm: %s", coldEntry.ArgsText(), warmEntry.ArgsText())
 	}
 	for _, graph := range []entrymodules.Graph{cold, warm} {
-		graph.Add(&entrymodules.Entry{Key: valKey("big"), Kind: entrymodules.KindTypeFn, FamilyTag: "val", ArgsText: quoteJS(valKey("big"))})
+		graph.Add(&entrymodules.Entry{Key: valKey("big"), Kind: entrymodules.KindTypeFn, FamilyTag: "val", Args: []string{quoteJS(valKey("big"))}})
 		graph.Add(&entrymodules.Entry{Key: valKey("dat"), Kind: entrymodules.KindMissing})
 		DropUnrenderedLookups(graph)
 	}
-	if warmEntry.ArgsText != coldEntry.ArgsText {
-		t.Errorf("after the post-pass, warm ArgsText differs from cold:\ncold: %s\nwarm: %s", coldEntry.ArgsText, warmEntry.ArgsText)
+	if warmEntry.ArgsText() != coldEntry.ArgsText() {
+		t.Errorf("after the post-pass, warm ArgsText differs from cold:\ncold: %s\nwarm: %s", coldEntry.ArgsText(), warmEntry.ArgsText())
 	}
 	if slot := warmEntry.FnArgs[fnArgRTDependencies]; !strings.Contains(slot, quoteJS(valKey("big"))) || strings.Contains(slot, quoteJS(valKey("dat"))) {
 		t.Errorf("rtDependencies slot = %s, want the rendered %q and not the stub %q", slot, valKey("big"), valKey("dat"))

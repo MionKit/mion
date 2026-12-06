@@ -16,7 +16,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			continue
 		}
 		deps := append(append([]string(nil), entry.Deps...), entry.SoftDeps...)
-		entry.TypeImports = typefunctions.TypeRefsIn(entry.Key, deps, entry.ArgsText)
+		entry.TypeImports = typefunctions.TypeRefsIn(entry.Key, deps, entry.ArgsText())
 		queue = append(queue, entry.TypeImports...)
 	}
 	printer := convert.NewTypeModulePrinter(resolve)

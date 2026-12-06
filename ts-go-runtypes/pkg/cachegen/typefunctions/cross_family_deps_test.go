@@ -247,13 +247,13 @@ func TestDropUnrenderedLookups(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			args := []string{"'pj_k'", "'union'", "'body'", "false", rtDependenciesSlot(tc.deps, tc.lookups), "[]", "u"}
 			graph := entrymodules.Graph{}
-			graph.Add(&entrymodules.Entry{Key: "pj_k", Kind: entrymodules.KindTypeFn, FamilyTag: "pj", ArgsText: renderFnArgs(args), FnArgs: args, Deps: tc.deps, SoftDeps: append(tc.lookups, "_rt:pureFn")})
-			graph.Add(&entrymodules.Entry{Key: "val_live", Kind: entrymodules.KindTypeFn, FamilyTag: "val", ArgsText: "'val_live'"})
+			graph.Add(&entrymodules.Entry{Key: "pj_k", Kind: entrymodules.KindTypeFn, FamilyTag: "pj", Args: holeifyArgs(args), FnArgs: args, Deps: tc.deps, SoftDeps: append(tc.lookups, "_rt:pureFn")})
+			graph.Add(&entrymodules.Entry{Key: "val_live", Kind: entrymodules.KindTypeFn, FamilyTag: "val", Args: []string{"'val_live'"}})
 			graph.Add(&entrymodules.Entry{Key: "val_stub", Kind: entrymodules.KindMissing})
 
 			DropUnrenderedLookups(graph)
 
-			if got := graph["pj_k"].ArgsText; got != tc.wantArgs {
+			if got := graph["pj_k"].ArgsText(); got != tc.wantArgs {
 				t.Errorf("ArgsText = %s, want %s", got, tc.wantArgs)
 			}
 		})

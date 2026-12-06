@@ -19,7 +19,7 @@ func compositeBodyForKind(t *testing.T, kind reflection.ReflectionKind, tag stri
 	if entry == nil {
 		t.Fatalf("no composite entry for kind=%d tag=%s", kind, tag)
 	}
-	return entry.ArgsText
+	return entry.ArgsText()
 }
 
 // Root undefined / void have no top-level JSON form: every encoder strategy must

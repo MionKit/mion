@@ -25,7 +25,7 @@ func compositeBodyFor(t *testing.T, tag string) string {
 	if entry == nil {
 		t.Fatalf("no composite entry rendered for %q", tag)
 	}
-	return entry.ArgsText
+	return entry.ArgsText()
 }
 
 // The composite prologue binds each primitive with a DIRECT
@@ -86,7 +86,7 @@ func TestAssertCompositeSoftDeps_MissingPrimitiveFails(t *testing.T) {
 	graph := entrymodules.Graph{}
 	graph.Add(&entrymodules.Entry{
 		Key: "jd1_obj1", Kind: entrymodules.KindTypeFn, FamilyTag: "jdMU",
-		ArgsText: "'jd1_obj1'", SoftDeps: []string{rjKey},
+		Args: []string{"'jd1_obj1'"}, SoftDeps: []string{rjKey},
 	})
 	var sink []diagnostics.Diagnostic
 	AssertCompositeSoftDeps(graph, nil, &sink)
@@ -125,7 +125,7 @@ func TestAssertCompositeSoftDeps_MissingPrimitiveFails(t *testing.T) {
 	}
 
 	// Present primitive (even a noop short-form entry) satisfies the assert.
-	graph.Add(&entrymodules.Entry{Key: rjKey, Kind: entrymodules.KindTypeFn, FamilyTag: "rj", ArgsText: "'" + rjKey + "'"})
+	graph.Add(&entrymodules.Entry{Key: rjKey, Kind: entrymodules.KindTypeFn, FamilyTag: "rj", Args: []string{"'" + rjKey + "'"}})
 	sink = nil
 	AssertCompositeSoftDeps(graph, nil, &sink)
 	if len(sink) != 0 {
@@ -136,7 +136,7 @@ func TestAssertCompositeSoftDeps_MissingPrimitiveFails(t *testing.T) {
 	graph2 := entrymodules.Graph{}
 	graph2.Add(&entrymodules.Entry{
 		Key: "jd1_obj2", Kind: entrymodules.KindTypeFn, FamilyTag: "jdMU",
-		ArgsText: "'jd1_obj2'", SoftDeps: []string{"stub1"},
+		Args: []string{"'jd1_obj2'"}, SoftDeps: []string{"stub1"},
 	})
 	graph2.Add(&entrymodules.Entry{Key: "stub1", Kind: entrymodules.KindMissing})
 	sink = nil

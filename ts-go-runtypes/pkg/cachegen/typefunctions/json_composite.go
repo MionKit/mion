@@ -146,14 +146,13 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 			"undefined", // code — holed (runtime uses the composite's native-JSON noop)
 			"true",      // isNoop — kept: the signal that selects the noop fn
 		})
-		return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, ArgsText: joinArgs(args), Args: args, IsNoop: true}
+		return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, Args: args, IsNoop: true}
 	}
 
 	// The armed variant shares the plain entry's (id, tag) cache path, so it is session-rendered, never read or written.
 	if !guarded {
 		if cachedArgs, ok := tryReadCachedCompositeEntry(runType, tag, opts); ok {
-			return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, ArgsText: renderFnArgs(cachedArgs),
-				Args: holeifyArgs(cachedArgs), SoftDeps: deps}
+			return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, Args: holeifyArgs(cachedArgs), SoftDeps: deps}
 		}
 	}
 
@@ -182,7 +181,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	if !guarded {
 		writeCachedCompositeEntry(runType, tag, args, opts)
 	}
-	return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, ArgsText: renderFnArgs(args), Args: holeifyArgs(args),
+	return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, Args: holeifyArgs(args),
 		SoftDeps: softDeps}
 }
 
