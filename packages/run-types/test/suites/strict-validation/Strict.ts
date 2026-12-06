@@ -16,9 +16,12 @@ export type DeclaredKeys = {readonly [key: string]: DeclaredKeys | null} | reado
 
 /** One `{expected: 'never'}` per undeclared key at any depth; a shape mismatch is the plain report's business. **/
 export function undeclaredKeyErrors(value: unknown, declared: DeclaredKeys, path: (string | number)[] = []): RTValidationError[] {
-  if (Array.isArray(declared)) {
+  // Read as `unknown` then cast: a scriptc build cannot narrow the `DeclaredKeys` union with `Array.isArray`.
+  const declaredList: unknown = declared;
+  if (Array.isArray(declaredList)) {
     if (!Array.isArray(value)) return [];
-    return value.flatMap((item, index) => undeclaredKeyErrors(item, declared[0], [...path, index]));
+    const element = (declaredList as readonly [DeclaredKeys])[0];
+    return value.flatMap((item, index) => undeclaredKeyErrors(item, element, [...path, index]));
   }
   // An array in an object position is an object: its index keys count, as in the generated check.
   // Holds only where a required prop lets the object check admit arrays; a brand-guarded position reports the shape alone.

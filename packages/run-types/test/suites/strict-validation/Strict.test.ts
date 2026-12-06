@@ -11,7 +11,9 @@ const asSet = (errors: RTValidationError[]) => errors.map(errorKey).sort();
 
 describe('strict-validation / Strict', () => {
   // Widened: `as const satisfies` leaves a case without `divergesFromReference` no such property to read.
-  for (const testCase of Object.values(STRICT) as StrictCase[]) {
+  // One case type for the loop: scriptc cannot compile a value of the union of every case's literal type.
+  const table: Readonly<Record<string, StrictCase>> = STRICT;
+  for (const testCase of Object.values(table)) {
     describe(testCase.title, () => {
       const hasUndeclared = (value: unknown) => undeclaredKeyErrors(value, testCase.declaredKeys).length > 0;
 

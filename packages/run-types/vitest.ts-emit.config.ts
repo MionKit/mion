@@ -40,6 +40,7 @@ export default defineConfig({
       'test/suites/validation/Native.test.ts',
       'test/suites/validation/Realworld.test.ts',
       'test/suites/validation/DateTime.test.ts',
+      'test/suites/strict-validation/Strict.test.ts',
     ],
     // the fixed-length tuple suite runs in vitest.fixedTuples.config.ts, built with fixedTuples on
     exclude: [...configDefaults.exclude, 'test/features/tupleFixedLengthWire.test.ts'],

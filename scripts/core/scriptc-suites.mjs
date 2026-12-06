@@ -29,6 +29,7 @@ const ts = createRequire(import.meta.url)('typescript');
 // Native: 20 deserialize-form tests, 10 mock forms (the shared bundle reads globalThis.URL).
 // Realworld: 24 deserialize-form tests.
 // DateTime: 36 deserialize-form tests; the 8 Temporal cases (96 tests) do not compile.
+// Strict: no flags.
 const SUITES = [
   {name: 'validation/Atomic', noCompile: 0, noRun: 82},
   {name: 'validation/Array', noCompile: 0, noRun: 72},
@@ -42,6 +43,7 @@ const SUITES = [
   {name: 'validation/Native', noCompile: 0, noRun: 30},
   {name: 'validation/Realworld', noCompile: 0, noRun: 24},
   {name: 'validation/DateTime', noCompile: 96, noRun: 36},
+  {name: 'strict-validation/Strict', noCompile: 0, noRun: 0},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
