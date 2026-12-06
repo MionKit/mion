@@ -299,11 +299,6 @@ export function entryCode(entry: CompiledTypeFn): string {
   return '';
 }
 
-/** Cycle guard: when A's createRTFn invokes `getRT('B')` and B's invokes `getRT('A')`, the second call would
- *  re-enter materializeRTFn for A while A is still materializing. The marker short-circuits that re-entry —
- *  getRT still returns A's entry with `fn` undefined, and the inner closure reads `A.fn` later at call time. **/
-const materializing = new Set<string>();
-
 /** Lazily populate an entry's `createRTFn` + `fn`. Cache modules register entries without eager materialization
  *  so cross-cache `getRT()` lookups inside a closure resolve to entries that already exist. In `functions`/`both`
  *  mode `createRTFn` is the embedded closure; in `code` mode it is rebuilt from `entry.code`. Noop entries skip
@@ -311,9 +306,15 @@ const materializing = new Set<string>();
  *  entry's `createRTFn` is the throwing closure from `alwaysThrowFactory(message)`. **/
 function materializeRTFn(entry: CompiledTypeFn): asserts entry is InitializedTypeFn {
   if (entry.fn) return;
-  if (materializing.has(entry.rtFnHash)) return;
   if (!entry.createRTFn && !entry.code) return;
-  materializing.add(entry.rtFnHash);
+  // Cycle guard: A's createRTFn calls `getRT('B')` and B's calls `getRT('A')`. The placeholder ends that re-entry
+  // at the `entry.fn` check and keeps the entry a real InitializedTypeFn (a scriptc binary checks that cast).
+  // Closures read `A.fn` at call time, so they reach the real fn once A's factory returns.
+  const placeholder: AnyFn = (..._args: unknown[]) => {
+    throw new Error(`compiled fn "${entry.rtFnHash}" (${entry.typeName}) was called while its factory was still running`);
+  };
+  (entry as Mutable<CompiledTypeFn>).fn = placeholder;
+  let fn: AnyFn | undefined;
   try {
     // entryCode === entry.code here, since createRTFn is absent.
     let createRTFn = entry.createRTFn;
@@ -322,8 +323,8 @@ function materializeRTFn(entry: CompiledTypeFn): asserts entry is InitializedTyp
       createRTFn = buildOrNameEntry(() => buildFactoryFromCode(entryCode(entry)), label);
       (entry as Mutable<CompiledTypeFn>).createRTFn = createRTFn;
     }
-    (entry as Mutable<CompiledTypeFn>).fn = runFactory(createRTFn) as AnyFn;
+    fn = runFactory(createRTFn) as AnyFn;
   } finally {
-    materializing.delete(entry.rtFnHash);
+    (entry as Mutable<CompiledTypeFn>).fn = fn;
   }
 }
