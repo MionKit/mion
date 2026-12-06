@@ -68,8 +68,8 @@ func annotate(text string, node *ast.Node) []insertion {
 		return parameterInsertions(text, node)
 	case ast.KindVariableDeclaration:
 		var out []insertion
-		if variableNeedsAny(node) {
-			out = append(out, insertion{at: node.Name().End(), text: ": any"})
+		if annotation := variableAnnotation(node); annotation != "" {
+			out = append(out, insertion{at: node.Name().End(), text: annotation})
 		}
 		if unusedLoopVariable(node) {
 			out = append(out, insertion{at: scanner.SkipTrivia(text, node.Name().Pos()), text: "_"})
@@ -174,32 +174,34 @@ func isBareArrowParameter(text string, node *ast.Node) bool {
 	return arrowStart == start
 }
 
-// variableNeedsAny reports a declaration TypeScript would type too narrowly or as an implicit any: a catch binding, an
-// uninitialised variable, an object literal later written to by key, an empty array. A for-in / for-of head cannot take one.
-func variableNeedsAny(node *ast.Node) bool {
+// variableAnnotation returns the annotation for a declaration TypeScript would type too narrowly or as an implicit any:
+// a catch binding, an uninitialised variable, an object literal later written to by key, an empty array (`any[]`).
+// A for-in / for-of head cannot take one, and "" means none.
+func variableAnnotation(node *ast.Node) string {
 	declaration := node.AsVariableDeclaration()
 	if declaration.Type != nil || ast.IsBindingPattern(declaration.Name()) {
-		return false
+		return ""
 	}
 	if node.Parent != nil && node.Parent.Kind == ast.KindCatchClause {
-		return true
+		return ": any"
 	}
 	if node.Parent != nil && node.Parent.Parent != nil {
 		switch node.Parent.Parent.Kind {
 		case ast.KindForInStatement, ast.KindForOfStatement:
-			return false
+			return ""
 		}
 	}
 	initializer := declaration.Initializer
 	switch {
 	case initializer == nil:
-		return true
+		return ": any"
 	case initializer.Kind == ast.KindObjectLiteralExpression:
-		return true
+		return ": any"
 	case initializer.Kind == ast.KindArrayLiteralExpression && len(initializer.AsArrayLiteralExpression().Elements.Nodes) == 0:
-		return true
+		// An array, not `any`: a scriptc build cannot call `push` or read `length` on an `any` value.
+		return ": any[]"
 	}
-	return false
+	return ""
 }
 
 // TypeofOnlyNames lists the free names code reads only as `typeof X` operands, the runtime-detection idiom: TypeScript
