@@ -26,6 +26,7 @@ const ts = createRequire(import.meta.url)('typescript');
 // Tuple: 48 deserialize-form tests. Circular: 28 deserialize-form tests.
 // TypeMappings: 12 deserialize-form tests. TemplateLiteral: 28 deserialize-form tests.
 // Union: 84 deserialize-form tests, 2 method-member mock forms. Utility: 80 deserialize-form tests.
+// Native: 20 deserialize-form tests, 10 mock forms (the shared bundle reads globalThis.URL).
 const SUITES = [
   {name: 'validation/Atomic', noCompile: 0, noRun: 82},
   {name: 'validation/Array', noCompile: 0, noRun: 72},
@@ -36,6 +37,7 @@ const SUITES = [
   {name: 'validation/Utility', noCompile: 0, noRun: 80},
   {name: 'validation/TypeMappings', noCompile: 0, noRun: 12},
   {name: 'validation/TemplateLiteral', noCompile: 0, noRun: 28},
+  {name: 'validation/Native', noCompile: 0, noRun: 30},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
