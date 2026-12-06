@@ -124,7 +124,8 @@ function filesUnder(dir: string, extension: string): string[] {
     .sort();
 }
 
-describe('mion compile --emit-mode ts', () => {
+// allModules writes one module per runtype node, read through the object entry's own deps and ini.
+describe.each(['default', 'allModules'])('mion compile --emit-mode ts, --module-mode %s', (moduleMode) => {
   register(
     'writes a TypeScript tree that type-checks strictly, runs, and strips to emitMode both',
     () => {
@@ -142,6 +143,8 @@ describe('mion compile --emit-mode ts', () => {
             path.join(base, 'both'),
             '--emit-mode',
             'both',
+            '--module-mode',
+            moduleMode,
           ],
           {
             label: 'compile-cli-ts-both',
@@ -160,6 +163,8 @@ describe('mion compile --emit-mode ts', () => {
             path.join(project, '.mion'),
             '--emit-mode',
             'ts',
+            '--module-mode',
+            moduleMode,
           ],
           {
             label: 'compile-cli-ts',
