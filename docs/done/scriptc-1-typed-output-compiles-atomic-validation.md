@@ -25,7 +25,9 @@ a scriptc binary, and passes the same tests. Speed work comes later. Rules agree
 This step proves the whole chain on ONE suite, `packages/run-types/test/suites/validation/Atomic.ts`: dependency,
 typed output shape, runtime source, a lane that builds and runs the binary, and the two skip flags.
 
-### Measured (scriptc 0.5.0, Linux x64, 2026-12-06)
+### Measured (Linux x64, 2026-12-06)
+
+Before, on scriptc 0.5.0:
 
 `mion compile --emit-mode ts` over a copy of run-types `src` plus the Atomic validation suite, then
 `scriptc coverage <out>/test/suites/validation/Atomic.test.ts`: 3749 statements, 95% compile, 187 blockers.
@@ -35,6 +37,11 @@ typed output shape, runtime source, a lane that builds and runs the binary, and 
 | generated modules | 53 | the entry array type (`FnTypeTuple` and friends) does not compile |
 | run-types `src` | 156 | about half from the marker slot types, the rest listed in Plan 4 |
 | suite + assert files | 21 | case table typing, `deserialize*` helpers, the runner |
+
+Re-measured on scriptc 0.5.1 (the pinned version): the same output from `main` stops before the count. scriptc
+now type-checks first and refuses 20 errors, every one the several-function `createStandardSchema` slot (`any[]`
+passed to a slot typed `string`). After this change, on 0.5.1: 4489 statements, 99% compile, 0 blockers on the
+path the suite runs (1 statement fails in code it never reaches).
 
 Facts the plan rests on, each from a small program run in node and scriptc:
 
@@ -199,6 +206,37 @@ Skip flags. scriptc can fail a case in two different ways, and the two are marke
 
 CI: one job in `.github/workflows/ci.yml` (`ubuntu-latest`), its entry in `scripts/ci/lanes.mjs` `LANES`
 (default gate, paths: the JS tree plus `ts-go-runtypes/`), and the contract test that pairs the two.
+
+## What shipped (where it differs from the plan)
+
+- scriptc pinned at 0.5.1 exact. `ignoreScripts: true` blocks its install script even with `allowBuilds`, so the
+  setup skill and the lane script fetch the compiler with `pnpm rebuild scriptc`. clang ≥ 14 (tested 18.1.3).
+- Slot types (Plan 2): `InjectRunTypeId` and `InjectTypeFnArgs` are ONE interface each with every kind's members
+  optional (`RunTypeIdEntry`, `TypeFnEntry` in `src/markers.ts`), not a union of the entry kinds: an intersection
+  with a union splits per arm, the Go scanner then lost the marker's name and read `T = undefined` as `never`.
+  `RunTypeIdEntry` spells its members out: derived from `RunTypeEntry` it cost about 260 extra type
+  instantiations at the first builder call of every file. `test/types/markerSlotTypes.test.ts` pins it.
+- `PureFunction` and `PureFunctionFactory` also admit `PureFnEntry`: every emit mode replaces the inline function
+  with its entry, which the strictest type check of the `ts` output rejected.
+- `getRunTypeId` returns `string`.
+- String presets (Plan 4): each is an overloaded function declaration over one shared `presetFormat` body; the
+  callable preset interfaces are gone. The trigger was the marker inside a callable interface's plain signature.
+  Call shapes and return types are unchanged; their type cost went down (budgets lowered).
+- Runtime: stored factories return `unknown` and are called through `runFactory` (`rtUtils.ts`); the public
+  `registerPureFnFactory` constraint still returns a function, so an untyped inner callback keeps its types; a noop
+  `InitializedTypeFn` has no `createRTFn`; a builder's stand-in carries `id: ''`; `pure-fns-utils.ts` imports the
+  real error types (a native build copies an array whose element type differs, losing the pushes).
+- The temporal builders told params from the injected entry by `typeof x === 'object'`, so a params-less call took
+  the entry (an array in every mode) as its params. Fixed with `isParamsBag`, like the other builders.
+- Bundle rows and rels are objects in typed mode; a row with no relations renders `undefined`, like the tuple's
+  hole.
+- Suite (Plan 5): one module-level enum in `Atomic.ts` (scriptc cannot build an enum declared in a function), and
+  the empty expected-error lists are typed.
+- Skip flags gained `forms` (a `no-run` limited to some forms). Pinned for Atomic: 0 `no-compile`, 83 `no-run`
+  (79 `deserialize*` tests, the 3 `Never` reflect forms, the `RegExp` mock).
+- CI lane paths are the JS tree, which already holds every Go input of the binary: the lane contract keeps Go
+  tests and generators out of lanes that only run the binary. Same hash as the `js` lane.
+- The genDir README never named tuples; unchanged.
 
 ## Tests
 
