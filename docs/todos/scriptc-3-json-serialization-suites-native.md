@@ -13,7 +13,8 @@ RunTypes must work when compiled by scriptc (TypeScript to a native binary). Eve
 and as a scriptc binary and passes the same tests.
 
 Blocked until the validation suites run in the scriptc lane on main (`pnpm miondevx core scriptc-suites`), with
-the skip flag and the `--recheck-flags` option in place.
+the two skip flags (`no-compile`: left out of the build, `no-run`: built but skipped at run time) and the
+`--recheck-flags` option in place.
 
 This step covers the JSON families: prepare for JSON, restore from JSON, the encoders and the decoders. Two things
 are specific to them:
@@ -132,7 +133,8 @@ Behavior, each from a small program run in node and scriptc:
 ### 5. Suites through the lane
 
 Same loop and same order of preference as for validation (fix the emitter or runtime, else fix test code, else
-flag, never change an expected result). Order, `packages/run-types/test/suites/serialization/`:
+flag, never change an expected result). A flag is `no-run` when the case builds, `no-compile` only when it does
+not. Order, `packages/run-types/test/suites/serialization/`:
 
 `Atomic` (22 cases), `Arrays` (10), `Objects` (19), `Records` (8), `Tuples` (7), `CircularRefs` (7), `Unions`
 (25), then `DateTime`, `Iterables`, `UtilityTypes`, `TemplateLiterals`, `Functions`, `ExtraParams`, `Others`,
@@ -152,7 +154,7 @@ A decoder is typed `(s: string) => T`. Given JSON with a wrong shape, node retur
 reports the errors afterwards. scriptc cannot hold a wrong shape in a value typed `T`: it throws at the return.
 The fallback in Plan 4 keeps validators and error lists identical, but not this one case.
 
-Proposed, not yet confirmed: accept the difference for now. Such a case is flagged with that reason. A single
+Proposed, not yet confirmed: accept the difference for now. Such a case is flagged `no-run` with that reason. A single
 "parse and report errors" function that never returns a wrongly typed value is designed with the router work.
 
 ## Tests

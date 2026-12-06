@@ -12,7 +12,8 @@ created: 2026-12-06
 RunTypes must work when compiled by scriptc (TypeScript to a native binary). Every existing suite runs in node
 and as a scriptc binary and passes the same tests.
 
-Blocked until the format suites run in the scriptc lane on main (`pnpm miondevx core scriptc-suites`).
+Blocked until the format suites run in the scriptc lane on main (`pnpm miondevx core scriptc-suites`). The lane
+has two skip flags: `no-compile` (left out of the build) and `no-run` (built but skipped at run time).
 
 After validation, JSON and formats, this is what is left in `packages/run-types/test/`. At the end every test
 file is either in the lane or on a short list of files that can never run natively, each with its reason.
@@ -65,9 +66,10 @@ tuple tests on a build with `fixedTuples` on.
 - Matchers: extend the native runner (`packages/run-types/test/util/nativeRunner.ts`) with whatever the feature
   files use beyond the suites. Run `grep -rhoE "\)\.(not\.)?to[A-Za-z]+" test/features | sort | uniq -c` for the
   list. A matcher with no sensible native form (snapshots, mocks, fake timers) puts the file on the JS-only list.
-- JS-only list: one array in `scripts/core/scriptc-suites.mjs`, file name plus a one-line reason. The lane fails
-  when a test file under `test/suites` or `test/features` is neither covered nor on that list, so a new test file
-  cannot be forgotten.
+- JS-only list: one array in `scripts/core/scriptc-suites.mjs`, file name plus a one-line reason. It is for
+  files that test JS-only mechanics. A file scriptc merely cannot run yet is built and flagged `no-run` instead.
+  The lane fails when a test file under `test/suites` or `test/features` is neither covered nor on that list, so
+  a new test file cannot be forgotten.
 - A file that mixes native-capable tests with JS-only ones: split it into two files rather than skipping it whole.
 - A second lane pass builds with `--fixed-tuples` for the 6 files of the fixed-tuples project (their own tsconfig,
   `packages/run-types/tsconfig.fixedTuples.json`).
@@ -75,9 +77,13 @@ tuple tests on a build with `fixedTuples` on.
 ### 2. Suites, in the table's order
 
 Same loop as before per suite: add it to the lane list and to the `runtypes-ts` project, run
-`pnpm miondevx core scriptc-suites --suite <name> --keep`, then for each failure prefer, in order: fix the emitter
-or the runtime for every emit mode with its own test; fix test code; flag the case with a reason and the scriptc
-version; stop and report a disagreement with no clear scriptc limit behind it.
+`pnpm miondevx core scriptc-suites --suite <name> --keep`, then for each failure prefer, in order:
+
+1. Fix the emitter or the runtime for every emit mode, with its own test.
+2. Fix test code.
+3. Flag the case with a reason and the scriptc version: `no-run` when it builds, `no-compile` only when it does
+   not.
+4. Stop and report a disagreement with no clear scriptc limit behind it.
 
 Expected work:
 
@@ -106,8 +112,8 @@ Each file ends up in the lane or on the JS-only list.
 
 ### 4. Close out
 
-- Print one summary at the end of a lane run: suites and feature files covered, tests passed, cases flagged
-  (grouped by reason), files on the JS-only list.
+- Print one summary at the end of a lane run: suites and feature files covered, tests passed, cases `no-run` and
+  `no-compile` (grouped by reason), files on the JS-only list.
 - Run `--recheck-flags` on the scriptc version current at that time and drop every flag that now passes.
 
 ## Tests

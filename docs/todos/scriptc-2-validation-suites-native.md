@@ -13,7 +13,8 @@ RunTypes must work when compiled by scriptc (TypeScript to a native binary). The
 existing suite runs in node and as a scriptc binary and passes the same tests.
 
 Blocked until the scriptc lane exists on main: `pnpm miondevx core scriptc-suites` builds and runs
-`test/suites/validation/Atomic` natively, with the skip flag on cases and the pinned flagged count per suite.
+`test/suites/validation/Atomic` natively, with the two skip flags on cases (`no-compile`: left out of the build,
+`no-run`: built but skipped at run time) and the pinned counts of each per suite.
 
 This step takes the rest of the validation suites through that lane. Rules agreed with the user:
 
@@ -70,8 +71,9 @@ Per suite, in the table's order. One commit per suite keeps a regression easy to
    - The generated code or the runtime uses a form scriptc refuses but the feature itself is supported: fix the
      emitter or the runtime, for every emit mode, with its own Go or JS test.
    - The test file or an assert helper uses such a form: fix the test code. Never change an expected result.
-   - scriptc does not support the feature: flag the case with a one-line reason and the scriptc version. Raise
-     the pinned flagged count for that suite in the lane script.
+   - scriptc does not support the feature: flag the case with a one-line reason and the scriptc version.
+     `no-run` when it builds but cannot run or gives another result, `no-compile` only when the build fails.
+     Raise that suite's pinned count for that kind in the lane script.
    - Node and the binary disagree on a result with no clear scriptc limit behind it: stop and report it. It is
      either a bug in the generated code or a scriptc bug worth reporting.
 5. Suite green in node (`runtypes`, `runtypes-ts`) and in the binary, then the next one.
@@ -94,15 +96,18 @@ Where fixes are likely to land:
 
 Flag upkeep, added to the lane in this step:
 
-- `pnpm miondevx core scriptc-suites --recheck-flags`: builds and runs each flagged case alone and lists the ones
-  that now pass, so a scriptc upgrade shows which flags to drop. Not part of CI.
+- `pnpm miondevx core scriptc-suites --recheck-flags` lists the flags a scriptc upgrade made stale. Not part of
+  CI.
+  - `no-run`: run the suite binary with its run-skipped-tests switch and list the ones that pass. No rebuild.
+  - `no-compile`: build each such case alone. One that builds is then run: it passes (drop the flag) or it
+    becomes `no-run`.
 
 ## Tests
 
 - Every fix in an emitter or the runtime carries its own test at the layer it changes
   (`.agents/docs/testing.md`), written to fail before the fix.
 - The strip parity checks stay green: the three JS modes ship what typed mode ships minus types.
-- The lane's pinned flagged counts are the record of what scriptc cannot do. A count changes only with a flag.
+- The lane's pinned counts, per kind, are the record of what scriptc cannot do. A count changes only with a flag.
 - `pnpm test`, `pnpm run lint`, `pnpm run format` green.
 
 ## Docs
@@ -127,7 +132,8 @@ Not in this step. The typed-emit fuzz lane already compares typed validators wit
 ## Done when
 
 - Every suite in the table is in the lane and green in node and in the binary.
-- Every flagged case has a reason naming the scriptc limit, and the pinned counts match.
+- Every flagged case has the right kind and a reason naming the scriptc limit, and the pinned counts match.
+- No case is `no-compile` when it builds.
 - No expected result in any suite changed.
 - `--recheck-flags` works and is described in `.agents/docs/testing.md`.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,

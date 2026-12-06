@@ -23,7 +23,7 @@ a scriptc binary, and passes the same tests. Speed work comes later. Rules agree
 - Order of work: atomic types, arrays, simple interfaces, circular types, unions.
 
 This step proves the whole chain on ONE suite, `packages/run-types/test/suites/validation/Atomic.ts`: dependency,
-typed output shape, runtime source, a lane that builds and runs the binary, and the skip flag.
+typed output shape, runtime source, a lane that builds and runs the binary, and the two skip flags.
 
 ### Measured (scriptc 0.5.0, Linux x64, 2026-12-06)
 
@@ -152,15 +152,19 @@ modeled on `scripts/core/converted-suites.mjs` (registry row `scripts/lib/devx-r
    `tsconfig.json` and from the `runtypes` vitest project like the `converted-*` trees.
 2. Rewrite the copy (TypeScript AST, not text):
    - `from 'vitest'` becomes a local runner module.
-   - Cases and forms carrying the skip flag are removed (below).
+   - Cases flagged `no-compile` are removed (below). Cases flagged `no-run` stay.
 3. `mion compile --emit-mode ts` with its own tsconfig (`packages/run-types/tsconfig.scriptc.json`, modeled on
    `tsconfig.fixedTuples.json`) and its own `genDir`.
 4. `scriptc build <suite>.test.ts -o <binary>` per suite. A build error fails the lane and prints scriptc's report.
-5. Run the binary, read the `node:test` result per test name.
+5. Run the binary, read the `node:test` result per test name: passed, failed or skipped.
 6. Node side: the same suites run in the `runtypes-ts` vitest project (JSON reporter). Add the covered suites to
    its `include` (`packages/run-types/vitest.ts-emit.config.ts:28`).
-7. Compare by test name. Pass = every test node passes also passes in the binary, apart from flagged ones, and the
-   binary runs no test node does not have. Print per suite: total, passed, flagged.
+7. Compare by test name. Pass means all of:
+   - every test node passes also passes in the binary, apart from flagged ones;
+   - every `no-run` test is in the binary and reported skipped, and nothing else is skipped;
+   - no `no-compile` test is in the binary, and the binary has no test node does not have.
+
+   Print per suite: total, passed, skipped at run time, left out of the build.
 
 Runner module (`test/util/nativeRunner.ts`), over `node:test` and `node:assert`:
 
@@ -171,15 +175,26 @@ Runner module (`test/util/nativeRunner.ts`), over `node:test` and `node:assert`:
   `toThrow`, `toMatch`.
 - It must not sit under `node_modules` (node refuses to strip types there).
 
-Skip flag:
+Skip flags. scriptc can fail a case in two different ways, and the two are marked and handled differently:
 
-- A case that scriptc cannot compile or run gets one field in its table, with a short reason and the scriptc
-  version it was measured on. Add it to the case types (`test/suites/validation/types.ts:49`).
-- Step 2 removes a flagged case from the copy, so it is neither compiled nor run. Node still runs it.
-- A form is removed for every case when it can never work natively. Today: the `deserialize*` forms, which rebuild
-  a function from its code string (`test/util/deserializeRTFunctions.ts:66`). The list lives in the lane script.
-- The lane pins the flagged count per suite, the way `converted-suites.mjs` pins its refusal count, so a new flag
-  or a stale one fails the lane.
+| Flag | Meaning | In the build | At run time | In node |
+| --- | --- | --- | --- | --- |
+| `no-compile` | scriptc cannot build the case's code | removed from the copy in step 2 | absent | runs |
+| `no-run` | it builds, but cannot run or gives another result | compiled like any other | skipped | runs |
+
+- Prefer `no-run`. The code is still built on every run, so the build keeps proving it compiles, and the test can
+  be tried again without a rebuild. Use `no-compile` only when the build itself fails: one case that does not
+  build would otherwise take the whole suite binary down with it.
+- Both are one field on the case in its table: which of the two, a short reason, and the scriptc version it was
+  measured on. Add it to the case types (`test/suites/validation/types.ts:49`).
+- `no-run` is applied by the native runner: the test is registered as skipped, so it shows as skipped in the
+  result, never as passed. The suite's loop needs a way to tell the runner about the case's flag; under vitest
+  the flag does nothing. The binary takes a switch that runs the skipped tests anyway (used by the recheck, below).
+- A form can carry a flag for every case. Today: the `deserialize*` forms are `no-run`. They rebuild a function
+  from its code string (`test/util/deserializeRTFunctions.ts:66`), which builds but throws `EvalError` when it
+  runs. The list of flagged forms lives in the lane script.
+- The lane pins two counts per suite, `no-compile` and `no-run`, the way `converted-suites.mjs` pins its refusal
+  count. A new flag, a stale one, or one of the wrong kind fails the lane.
 
 CI: one job in `.github/workflows/ci.yml` (`ubuntu-latest`), its entry in `scripts/ci/lanes.mjs` `LANES`
 (default gate, paths: the JS tree plus `ts-go-runtypes/`), and the contract test that pairs the two.
@@ -198,7 +213,8 @@ CI: one job in `.github/workflows/ci.yml` (`ubuntu-latest`), its entry in `scrip
 - Marker change: paired tests for both `getRunTypeId` call shapes (the Marker test coverage rule in
   `ts-go-runtypes/AGENTS.md`), Go and JS plugin.
 - The `runtypes-ts` project runs `validation/Atomic` green.
-- Lane: a unit test of the compare step with a planted failing test, a planted extra test and a wrong flag count.
+- Lane: unit tests of the compare step with a planted failing test, a planted extra test, a `no-run` test that
+  is missing from the binary, a `no-compile` test that is present, and a wrong count of either kind.
 - `pnpm test`, `pnpm run lint`, `pnpm run format` green.
 
 ## Docs
@@ -233,7 +249,7 @@ random type". Each case costs a scriptc run of a second or more, so it needs its
   several-function slot.
 - `scriptc build` succeeds on the compiled Atomic validation suite.
 - `pnpm miondevx core scriptc-suites` passes locally and in CI: same test names pass in node and in the binary,
-  only the `deserialize*` forms are skipped.
+  the `deserialize*` forms are built and skipped at run time, nothing is left out of the build.
 - The three JS emit modes ship the same bytes as before (strip parity and the existing suites prove it).
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
