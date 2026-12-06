@@ -23,12 +23,13 @@ const ts = createRequire(import.meta.url)('typescript');
 // The covered suites, with the flag counts they pin: a new flag, a stale one or one of the wrong kind fails the run.
 // Atomic: 79 deserialize-form tests (80 less one `not supported`), 3 `Never` reflect forms. Array: 72 deserialize-form tests.
 // Object: deserialize-form tests plus the flagged index-signature, class and callable forms.
-// Tuple: 48 deserialize-form tests.
+// Tuple: 48 deserialize-form tests. Circular: 28 deserialize-form tests.
 const SUITES = [
   {name: 'validation/Atomic', noCompile: 0, noRun: 82},
   {name: 'validation/Array', noCompile: 0, noRun: 72},
   {name: 'validation/Object', noCompile: 0, noRun: 164},
   {name: 'validation/Tuple', noCompile: 0, noRun: 48},
+  {name: 'validation/Circular', noCompile: 0, noRun: 28},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
