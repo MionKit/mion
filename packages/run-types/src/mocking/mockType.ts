@@ -51,7 +51,8 @@ const FORMAT_TRANSFORM_FAMILY = 'fmt';
 function lookupFormatTransform(id: string): ((value: unknown) => unknown) | undefined {
   const entry = getRTUtils().findRTForType(FORMAT_TRANSFORM_FAMILY, id);
   if (!entry || entry.isNoop || !entry.fn) return undefined;
-  return entry.fn as (value: unknown) => unknown;
+  const fn: unknown = entry.fn;
+  return fn as (value: unknown) => unknown;
 }
 
 /** Reference identity; the hand-rolled loop avoids a `.filter().length` allocation on the hot path. **/

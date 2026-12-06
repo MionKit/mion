@@ -16,9 +16,7 @@ import type {
   PureFunctionsCache,
   CompiledPureFunction,
   PureFunction,
-  PureFunctionFactory,
   RunType,
-  RunTypesCache,
   InitializedTypeFn,
   Mutable,
 } from './types.ts';
@@ -41,12 +39,16 @@ export type RTUtils = typeof rtUtils;
  *  carries both a string `id` and a `kind`. Plain reflected values (the value/static form) don't carry `kind`,
  *  so they fall through to the plugin-injected id. **/
 export function isRunTypeValue(val: unknown): val is RunType {
-  return typeof val === 'object' && val !== null && typeof (val as RunType).id === 'string' && 'kind' in val;
+  if (typeof val !== 'object' || val === null) return false;
+  // A builder's stand-in carries an empty id. Read as a record: a scriptc build checks a `RunType` cast.
+  const id = (val as Record<string, unknown>).id;
+  return typeof id === 'string' && id !== '' && 'kind' in val;
 }
 
-const rtFnsCache: TypesFunctionsCache = {};
+// Removal leaves an `undefined` slot (a delete would turn the object into a slow dictionary).
+const rtFnsCache: Record<string, CompiledTypeFn | undefined> = {};
 const pureFnsCache: PureFunctionsCache = {};
-const runTypesCache: RunTypesCache = {};
+const runTypesCache: Record<string, RunType | undefined> = {};
 
 // Memo for findRTForType, negative results included (`null` = scanned, no entry). Cleared whenever rtFnsCache
 // mutates, so a hit is always as fresh as a scan. Without it the O(cache) scan runs per format-annotated MOCK
@@ -60,7 +62,7 @@ const rtUtils = {
   },
   removeFromRTCache(comp: CompiledTypeFn) {
     if (!rtFnsCache[comp.rtFnHash]) return;
-    (rtFnsCache[comp.rtFnHash] as any) = undefined;
+    rtFnsCache[comp.rtFnHash] = undefined;
     findRTForTypeMemo.clear();
   },
   // Fn types the entry for typed callers (emitMode ts factories); the cache itself is untyped.
@@ -161,7 +163,7 @@ const rtUtils = {
   },
   removeRunType(id: string) {
     if (!runTypesCache[id]) return;
-    (runTypesCache[id] as any) = undefined;
+    runTypesCache[id] = undefined;
   },
   getRunType(id: string): RunType | undefined {
     return runTypesCache[id];
@@ -242,15 +244,22 @@ function initPureFunction(compiled: CompiledPureFunction): asserts compiled is C
     );
     (compiled as Mutable<CompiledPureFunction>).createPureFn = factory;
   }
-  compiled.fn = factory(rtUtils);
+  compiled.fn = runFactory(factory) as PureFunction;
+}
+
+// Calls through `unknown`: scriptc treats `(...args: any[]) => any` as taking no arguments, so a native build fails
+// at run time when a factory's result is typed that way.
+function runFactory(factory: unknown): unknown {
+  return (factory as (utl: RTUtils) => unknown)(rtUtils);
 }
 
 /** Rebuilds a pure-fn factory from its serialized `code` body. Forces strict mode so the result matches the
  *  always-strict ESM literal shipped in `functions`/`both` mode. Contrast `buildFactoryFromCode` (type fns): a
  *  pure fn's params are its recorded `paramNames`, not a fixed `utl`. **/
-export function buildPureFnFactoryFromCode(paramNames: string[], code: string): PureFunctionFactory {
+export function buildPureFnFactoryFromCode(paramNames: string[], code: string): (rtUtils: RTUtils) => PureFunction {
   // oxlint-disable-next-line typescript/no-implied-eval
-  return new Function(...paramNames, `'use strict'; ${code}`) as PureFunctionFactory;
+  const factory: unknown = new Function(...paramNames, `'use strict'; ${code}`);
+  return factory as (rtUtils: RTUtils) => PureFunction;
 }
 
 /** Names the code-only entry in the error when the host forbids `new Function` (an EvalError). **/
@@ -270,7 +279,8 @@ function buildOrNameEntry<F>(build: () => F, label: string): F {
 /** Builds a fresh factory closure from a serialized code body. Forces strict mode. **/
 export function buildFactoryFromCode(code: string): (utl: RTUtils) => (...args: any[]) => any {
   // oxlint-disable-next-line typescript/no-implied-eval
-  return new Function('utl', `'use strict'; ${code}`) as (utl: RTUtils) => (...args: any[]) => any;
+  const factory: unknown = new Function('utl', `'use strict'; ${code}`);
+  return factory as (utl: RTUtils) => (...args: any[]) => any;
 }
 
 /** Returns the entry's factory body `code`. Present verbatim in `code`/`both` modes; in `functions` mode it is
@@ -279,7 +289,8 @@ export function buildFactoryFromCode(code: string): (utl: RTUtils) => (...args: 
 export function entryCode(entry: CompiledTypeFn): string {
   if (entry.code !== undefined) return entry.code;
   if (entry.createRTFn) {
-    const src = entry.createRTFn.toString();
+    // Function.prototype.toString.call, not the method: scriptc compiles only this form.
+    const src = Function.prototype.toString.call(entry.createRTFn);
     const open = src.indexOf('{');
     const close = src.lastIndexOf('}');
     const derived = open >= 0 && close > open ? src.slice(open + 1, close) : '';
@@ -306,11 +317,13 @@ function materializeRTFn(entry: CompiledTypeFn): asserts entry is InitializedTyp
   materializing.add(entry.rtFnHash);
   try {
     // entryCode === entry.code here, since createRTFn is absent.
-    if (!entry.createRTFn) {
+    let createRTFn = entry.createRTFn;
+    if (!createRTFn) {
       const label = `compiled fn "${entry.rtFnHash}" (${entry.typeName})`;
-      (entry as Mutable<CompiledTypeFn>).createRTFn = buildOrNameEntry(() => buildFactoryFromCode(entryCode(entry)), label);
+      createRTFn = buildOrNameEntry(() => buildFactoryFromCode(entryCode(entry)), label);
+      (entry as Mutable<CompiledTypeFn>).createRTFn = createRTFn;
     }
-    (entry as Mutable<CompiledTypeFn>).fn = (entry as InitializedTypeFn).createRTFn(rtUtils);
+    (entry as Mutable<CompiledTypeFn>).fn = runFactory(createRTFn) as AnyFn;
   } finally {
     materializing.delete(entry.rtFnHash);
   }
