@@ -127,7 +127,7 @@ func (RestoreFromJsonCloneEmitter) DiagCodeForLeaf(leaf *reflection.RunType, res
 	return restoreFromJsonRootCodes.codeFor(leaf, resolve)
 }
 
-// ParseEmitter shares restoreFromJsonClone's DataOnly drop rules (DiagCodeForLeaf lands once union/intersection do).
+// Shares restoreFromJsonClone's DataOnly drop rules; DiagCodeForLeaf lands with union/intersection.
 func (ParseEmitter) DiagCodeFor(slot DiagSlot) string {
 	return restoreFromJsonCodes[slot]
 }

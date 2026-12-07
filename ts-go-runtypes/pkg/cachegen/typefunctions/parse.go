@@ -15,7 +15,7 @@ import (
 // ParseEmitter emits fused wire decode + validate bodies (`clone` strategy).
 type ParseEmitter struct{}
 
-// ParseStrictEmitter is ParseEmitter plus the strict unknown-key check (`checkUnknowns: true`).
+// ParseStrictEmitter enforces `checkUnknowns: true`.
 type ParseStrictEmitter struct{ ParseEmitter }
 
 func (ParseStrictEmitter) ChecksUnknownKeys() {}
@@ -306,8 +306,7 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	}
 }
 
-// wrapParseWithClassSerializer mirrors wrapRestoreWithClassSerializer, except the custom
-// serialize+deserialize branch still validates the returned instance against the class shape.
+// Mirrors wrapRestoreWithClassSerializer; custom serialize branch also validates.
 func wrapParseWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
 	if structural.Type == CodeNS {
 		return structural
