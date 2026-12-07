@@ -1,15 +1,13 @@
 ---
 type: feature
 spec: full-plan
-status: blocked
+status: ready
 created: 2026-12-06
 ---
 
 # Parse phase 1: atomic types (`clone`)
 
 ## Problem
-
-Blocked until `createParseFn` plumbing, `SerializationError` / `ValidationError`, and the `referenceParse` oracle are on main.
 
 Implement all atomic and leaf type arms in `ParseEmitter` so scalar values, literals, enums, template literals, wire-converted leaves (`bigint`, `Date`, `URL`, `Temporal.*`), and atomic formats parse and validate in one pass.
 
@@ -20,29 +18,29 @@ Implement all atomic and leaf type arms in `ParseEmitter` so scalar values, lite
   - `KindString`: check `typeof v !== 'string'` -> throw `SerializationError([], 'string')`.
   - `KindBoolean`: check `typeof v !== 'boolean'` -> throw `SerializationError([], 'boolean')`.
   - `KindNull`: check `v !== null` -> throw `SerializationError([], 'null')`.
-  - `KindUndefined` / `KindVoid`: accept `undefined` or `null` wire form per `json_restore.go:61-66`, return `undefined`; reject wrong wire types with `SerializationError`.
-  - `KindNumber`: check `typeof v !== 'number'` -> throw `SerializationError([], 'number')`. Then apply `numberMode` (`validate.go:17` `numberBaseCheck`): if `isFinite` / `notNaN` fails on a `number` (`NaN` / `Infinity`), record a lazy `ValidationError`.
+  - `KindUndefined` / `KindVoid`: accept `undefined` or `null` wire form per `json_restore.go:61-66`, return `undefined`; reject wrong wire types with `SerializationError([], 'undefined' | 'void')`.
+  - `KindNumber`: check `typeof v !== 'number'` -> throw `SerializationError([], 'number')`. Then apply `numberMode` (`validate.go:17` `numberBaseCheck`): if `isFinite` / `notNaN` fails on a `number` (`NaN` / `Infinity`), throw `ValidationError([{path: [], expected: 'number'}])`.
   - `KindNever`: `CodeNS` (always-throw factory, matching `json_restore.go:57-59`).
   - Non-data leaves (`KindSymbol`, `KindRegexp`, `KindFunction`, `KindMethod`, `KindMethodSignature`, `KindCallSignature`, `KindPromise`, `SubKindNonSerializable`): `CodeNS`.
 
 ### 2. Wire-converted atomics (`MustValidateJson` leaves)
 Mirror the wire guards in `json_restore.go` and `bigint_wire.go:30-39`, checking wire type BEFORE casting and runtime validity AFTER casting:
 - `KindBigInt`: check `typeof v === 'string' && BIGINT_RE.test(v)` -> else throw `SerializationError([], 'bigint')`; cast `v = BigInt(v)`.
-- `SubKindDate` (`json_restore.go:85-86`): check `typeof v === 'string'` -> else throw `SerializationError([], 'Date')`; `const d = new Date(v)`; if `Number.isNaN(d.getTime())` throw `SerializationError([], 'Date')`.
+- `SubKindDate` (`json_restore.go:85-86`, `validationerrors.go:348`): check `typeof v === 'string'` -> else throw `SerializationError([], 'date')`; `const d = new Date(v)`; if `Number.isNaN(d.getTime())` throw `SerializationError([], 'date')`.
 - `SubKindUrl` (`json_restore.go:87-88,401`): check `typeof v === 'string'` -> else throw `SerializationError([], 'URL')`; `try { v = new URL(v) } catch { throw SerializationError([], 'URL') }`.
-- `Temporal.*` (`json_restore.go:81-83`): check `typeof v === 'string'` -> else throw `SerializationError([], info.Name)`; `try { v = Temporal.X.from(v) } catch { throw SerializationError([], info.Name) }`.
+- `Temporal.*` (`json_restore.go:81-83`, `validationerrors.go:358`): check `typeof v === 'string'` -> else throw `SerializationError([], info.Builtin)`; `try { v = Temporal.X.from(v) } catch { throw SerializationError([], info.Builtin) }`.
 
 ### 3. Literals, Enums & Template Literals
 - `KindLiteral` (`validate.go:469,1223`, `json_restore.go:148-158`):
-  - Check wire base type first (`string` / `number` / `boolean` / bigint wire string + `BigInt(v)`), then compare exact value (`v !== <lit>`). Both wrong wire type and wrong literal value throw `SerializationError` (1-to-1 with `scriptc`'s `JSON.parse(s) as W`).
+  - Check wire base type first (`string` / `number` / `boolean` / bigint wire string + `BigInt(v)`), then compare exact value (`v !== <lit>`). Both wrong wire type and wrong literal value throw `SerializationError([], 'literal')` (1-to-1 with `scriptc`'s `JSON.parse(s) as W`).
   - `litSymbol` -> `CodeNS`.
-- `KindEnum` (`validate.go:454`): check wire base type and enum membership -> mismatch throws `SerializationError` (1-to-1 with `scriptc`).
-- `KindTemplateLiteral` (`validate.go:540,892-910`): check `typeof v === 'string'` -> `SerializationError`, then regex test -> lazy `ValidationError`.
+- `KindEnum` (`validate.go:454`): check wire base type and enum membership -> mismatch throws `SerializationError([], 'enum')` (1-to-1 with `scriptc`).
+- `KindTemplateLiteral` (`validate.go:540,892-910`): check `typeof v === 'string'` -> `SerializationError([], 'templateLiteral')`, then regex test -> `ValidationError([{path: [], expected: 'templateLiteral'}])`.
 
 ### 4. Atomic `TypeFormat` checks (lazy error collection)
-- Reuse `formats.LookupForRunType` (`validationerrors.go:63-76`, `formats/emit.go:9-15`).
+- Reuse `formats.LookupForRunType` (`validationerrors.go:63-76`, `formats/emit.go:9-15`) and run `formats.ParamValidator` build-time checks (`diagnostics.CodeFMTInvalidParams`).
 - Run format checks AFTER base wire check and transform succeed.
-- Keep `er` unallocated (`let er`) on the happy path; allocate `er = []` only when a format check fails, then throw `ValidationError(er)` at root.
+- Gate error-array allocation behind `EmitValidateCheck` so the happy path allocates zero arrays; only on failure allocate `er = []` / `pth = []`, collect errors via `EmitValidationErrorsCheck`, and throw `ValidationError(er)`.
 
 ## Tests
 

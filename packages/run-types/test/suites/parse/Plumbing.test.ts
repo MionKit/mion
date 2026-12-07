@@ -92,18 +92,18 @@ describe('parse phase 0: plumbing for any & unknown (paired static and reflectio
     expect(parseUnknown(false)).toBe(false);
   });
 
-  it('throws on unsupported concrete kinds in phase 0 (static and reflection)', () => {
+  it('throws on unsupported non-data kinds (static and reflection)', () => {
     expect(() => {
       // @mion-downgrade-error internal-kind-not-compilable
-      const fn = createParseFn<string>();
-      fn('hello');
+      const fn = createParseFn<symbol>();
+      fn(Symbol('x'));
     }).toThrow();
 
-    const strVal: string = 'hello';
+    const symVal: symbol = Symbol('x');
     expect(() => {
       // @mion-downgrade-error internal-kind-not-compilable
-      const fn = createParseFn(strVal);
-      fn('hello');
+      const fn = createParseFn(symVal);
+      fn(Symbol('x'));
     }).toThrow();
   });
 
