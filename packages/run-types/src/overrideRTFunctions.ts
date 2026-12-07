@@ -24,6 +24,7 @@ import type {
   FormatTransformFn,
   JsonEncoderFn,
   JsonDecoderFn,
+  ParseFn,
 } from './createRTFunctions.ts';
 
 /** Shared runtime body for every overrideX twin. The override is a compile-time declaration: the
@@ -76,4 +77,9 @@ export const overrideJsonEncoder = overrideImpl as unknown as <T>(
 export const overrideJsonDecoder = overrideImpl as unknown as <T>(
   fn: PureFunction<JsonDecoderFn<DataOnly<T>>>,
   id?: InjectTypeFnArgs<T, 'jsonDecoder'>
+) => void;
+
+export const overrideParse = overrideImpl as unknown as <T>(
+  fn: PureFunction<ParseFn<T>>,
+  id?: InjectTypeFnArgs<T, 'parseClone'>
 ) => void;

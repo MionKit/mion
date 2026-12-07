@@ -179,6 +179,14 @@ export type JsonEncoderOptions = {strategy?: JsonEncoderStrategy; rejectCircular
 export type JsonDecoderStrategy = JsonValueStrategy;
 export type JsonDecoderOptions = {strategy?: JsonDecoderStrategy};
 
+/** Fused wire decoder + validator returned by `createParseFn<T>()`. Throws `SerializationError` on wrong wire shape
+ *  or literal/enum mismatch, and `ValidationError` on format/value constraint failures. **/
+export type ParseFn<T = unknown> = (value: unknown) => DataOnly<T>;
+
+/** Compile-time options for `createParseFn<T>()`, combining `ValidateOptions` and `RestoreFromJsonOptions`.
+ *  Defaults to `strategy: 'clone'`. **/
+export interface ParseOptions extends ValidateOptions, RestoreFromJsonOptions {}
+
 // =============================================================================
 // Private generic factories
 // =============================================================================
@@ -310,6 +318,15 @@ export const createRestoreFromJsonFn = createTypeFnArgsFunction<RestoreFromJsonF
     id?: InjectTypeFnArgs<T, 'restoreFromJsonClone'>
   ) => RestoreFromJsonFn<T>);
 
+/** Fused wire decoding + validation: returns `DataOnly<T>`, throwing `SerializationError` on wrong wire shape
+ *  or literal/enum mismatch and `ValidationError` on format/value constraint failures. **/
+export const createParseFn = createTypeFnArgsFunction<ParseFn>('createParseFn', identityValueFn) as unknown as (<T>(
+  runType: RunType<T>,
+  options?: CompTimeFnArgs<ParseOptions>,
+  id?: InjectTypeFnArgs<T, 'parseClone'>
+) => ParseFn<T>) &
+  (<T>(val?: T, options?: CompTimeFnArgs<ParseOptions>, id?: InjectTypeFnArgs<T, 'parseClone'>) => ParseFn<T>);
+
 // createFormatTransformFn returns a `(value) => transformedValue` for `T`. Identity
 // fallback covers both noop-format types and the no-plugin case.
 export const createFormatTransformFn = createRTFunction<FormatTransformFn<unknown>>(
@@ -410,6 +427,10 @@ export interface RTFunctionByKey {
   restoreFromJsonClone: RestoreFromJsonFn; // rebuilds the declared shape, so undeclared keys are dropped
   compactForJson: PrepareForJsonFn; // compact encode (positional wire)
   compactFromJson: RestoreFromJsonFn; // compact decode
+  // Parse (fused wire decoding + validation, clone strategy).
+  parseClone: ParseFn;
+  parseCloneStrict: ParseFn;
+  parseCloneUnionKeys: ParseFn;
 }
 
 /** Every fnKey nameable in an `InjectTypeFnArgs<T, Fn>` marker and recoverable

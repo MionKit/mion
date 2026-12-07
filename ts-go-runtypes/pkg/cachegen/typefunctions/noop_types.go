@@ -579,6 +579,19 @@ func isNoopForValidationErrors(rt *reflection.RunType, ctx *EmitContext) bool {
 	return rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown
 }
 
+/** isNoopForParse reports whether the parse entry for rt is the identity passthrough. **/
+// Mirrors ParseEmitter.Emit: only root any / unknown without constraint clauses emit nothing.
+func isNoopForParse(rt *reflection.RunType, ctx *EmitContext) bool {
+	rt = ctx.ResolveRef(rt)
+	if rt == nil {
+		return false
+	}
+	if len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0 {
+		return false
+	}
+	return rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown
+}
+
 /** isNoopForCompactFromJson reports whether the cjr entry for rt is the
  *  identity. **/
 // Mirrors CompactFromJsonEmitter.Emit, which reuses restoreFromJsonMutate's arms EXCEPT at object positions,

@@ -1304,6 +1304,8 @@ func validatorFamilyOperation(op operations.Operation, checkUnknowns, checkUnion
 		strict, union = "validateStrict", "validateUnionKeys"
 	case "validationErrors":
 		strict, union = "validationErrorsStrict", "validationErrorsUnionKeys"
+	case "parseClone":
+		strict, union = "parseCloneStrict", "parseCloneUnionKeys"
 	default:
 		return op, false
 	}

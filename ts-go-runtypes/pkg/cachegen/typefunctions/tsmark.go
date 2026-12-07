@@ -105,6 +105,7 @@ var (
 	sigDecoder    = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T", loose: true}
 	sigJsonSchema = tsSignature{params: "(v?: unknown)", innerArgs: []string{"any"}, result: "unknown"}
 	sigClassName  = tsSignature{params: "(v?: unknown)", innerArgs: []string{"any"}, result: "string | null"}
+	sigParse      = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "%T", loose: true}
 )
 
 // familySignatures maps every emitted family tag to its signature; TestTsSignature_EveryFamilyHasARow pins the coverage.
@@ -118,6 +119,7 @@ var familySignatures = map[string]tsSignature{
 	"jdCL": sigDecoder, "jdMU": sigDecoder, "jdCO": sigDecoder,
 	"jsc": sigJsonSchema,
 	"csr": sigClassName,
+	"prs": sigParse, "prst": sigParse, "pruk": sigParse,
 }
 
 func signatureFor(tag string) (tsSignature, bool) {

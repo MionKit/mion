@@ -518,6 +518,10 @@ export const familyMeta: Record<string, FamilyMeta> = {
   jdCL: valueShaped('rj', noopParse),
   jdMU: valueShaped('rj', noopParse),
   jdCO: valueShaped('rj', noopParse),
+  // parse family (clone strategy): plain, checkUnknowns (`prst`), and checkUnionUnknowns (`pruk`).
+  prs: valueShaped('prs', noopIdentity),
+  prst: valueShaped('prst', noopIdentity),
+  pruk: valueShaped('pruk', noopIdentity),
 };
 
 // =============================================================================

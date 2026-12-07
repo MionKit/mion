@@ -27,6 +27,8 @@ import {
 } from './classSerializerRegistry.ts';
 import {CircularReferenceError} from './circular.ts';
 import type {CircularPath} from './circular.ts';
+import {SerializationError, ValidationError} from './parseErrors.ts';
+import type {RTValidationError, RTValidationErrorPathSegment} from '../createRTFunctions.ts';
 import type {ClassSerializerEntry} from './classSerializerRegistry.ts';
 import type {DataOnly} from './dataOnly.ts';
 import type {CompTimeArgs} from '../markers.ts';
@@ -198,6 +200,13 @@ const rtUtils = {
   // a cycle. Kept on rtUtils so the body — rebuilt via `new Function('utl', code)` — can reach the class.
   circularError(path: CircularPath): CircularReferenceError {
     return new CircularReferenceError(path);
+  },
+  // Constructs the SerializationError / ValidationError emitted parse bodies throw on mismatch.
+  serializationError(path: RTValidationErrorPathSegment[], expected: string): SerializationError {
+    return new SerializationError(path, expected);
+  },
+  validationError(errors: RTValidationError[]): ValidationError {
+    return new ValidationError(errors);
   },
   // Custom user-class (de)serializer lookup, called by emitted bodies with the class node's `rt.ID` plus its
   // build-time class name: exact instantiation ids match first, then the class-name fallback lane (one
