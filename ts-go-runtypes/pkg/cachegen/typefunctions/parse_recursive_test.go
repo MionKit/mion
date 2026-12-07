@@ -322,7 +322,6 @@ func TestBuildWireCircularSkeleton_SetMapUnionAndRestTuple(t *testing.T) {
 }
 
 func TestCircularSkeleton_EveryKindHasARow(t *testing.T) {
-	// Every Kind must be explicitly classified as navigable (yields edges), wrapper, or leaf.
 	handled := map[reflection.ReflectionKind]string{
 		reflection.KindObject:            "navigable",
 		reflection.KindObjectLiteral:     "navigable",
@@ -368,7 +367,6 @@ func TestCircularSkeleton_EveryKindHasARow(t *testing.T) {
 			t.Errorf("kind %d has no row in TestCircularSkeleton_EveryKindHasARow: classify it for live and wire circular skeletons", kind)
 		}
 	}
-	// Verify every navigable and wrapper kind actually invokes the visitor in both live and wire modes.
 	target := &reflection.RunType{ID: "target", Kind: reflection.KindObjectLiteral, IsCircular: true}
 	prop := makeProp("prop", "x", "target", false)
 	param := &reflection.RunType{ID: "param", Kind: reflection.KindParameter, Child: makeRef("target")}

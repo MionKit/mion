@@ -50,11 +50,7 @@ type CircularSkeleton struct {
 	edges   [][]circEdge // edges[i] — outgoing circular edges from node i
 }
 
-// BuildCircularSkeleton returns the circular skeleton for `root`, or nil when no circular node is
-// reachable, in which case the armed factory emits no guard at all (its body is byte-identical to the
-// plain form, keyed differently: a harmless duplicate, per the rejectCircular design).
-// The walk emits the segments findCycle understands, but STOPS at each circular node instead of
-// descending, recording the access path to it as an edge.
+// BuildCircularSkeleton returns the cycle-edge graph for root, or nil if acyclic (armed factory then emits no guard).
 func BuildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflection.RunType) *CircularSkeleton {
 	return buildCircularSkeleton(root, refTable, false)
 }
@@ -69,8 +65,7 @@ func buildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflec
 	}
 
 	builder := &circSkeletonBuilder{refTable: refTable, index: map[string]int{}, circular: circularIDs, wireMode: wireMode}
-	// Node 0 is always the root, other circular nodes take 1..k sorted for determinism; a circular root
-	// stays node 0 and is never doubled.
+	// Node 0 is always root; remaining circular nodes are sorted for deterministic indices.
 	builder.index[root.ID] = 0
 	others := make([]string, 0, len(circularIDs))
 	for id := range circularIDs {
@@ -99,8 +94,6 @@ func buildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflec
 	return skeleton
 }
 
-// circSkeletonBuilder holds the per-build state: ref table, node indices, the reachable-circular set and
-// the leadsToCircular memo.
 type circSkeletonBuilder struct {
 	refTable map[string]*reflection.RunType
 	index    map[string]int
@@ -109,10 +102,7 @@ type circSkeletonBuilder struct {
 	wireMode bool
 }
 
-// computeEdges records an edge for every circular position `node`'s subtree reaches, without descending
-// INTO it, since that node owns its own edges; acyclic intermediates collapse into an edge's path.
-// Non-circular subgraphs are DAGs, so the descent terminates and the path-local visited set is only a
-// belt-and-braces guard: a node can never legitimately repeat on one path.
+// computeEdges stops at each circular node (it owns its own edges); onPath is a belt-and-braces DAG guard.
 func (builder *circSkeletonBuilder) computeEdges(node *reflection.RunType) []circEdge {
 	var edges []circEdge
 	var visit func(current *reflection.RunType, path []circSeg, onPath map[string]bool)
@@ -146,8 +136,7 @@ func (builder *circSkeletonBuilder) computeEdges(node *reflection.RunType) []cir
 	return edges
 }
 
-// eachChildPosition yields (segments, childType) for every navigable child of a node.
-// Empty segments mean a transparent step (a union arm or a wrapper): the same value, no path segment.
+// eachChildPosition yields navigable children; empty segs mean a transparent step on the same value.
 func (builder *circSkeletonBuilder) eachChildPosition(node *reflection.RunType, visit func(segs []circSeg, childType *reflection.RunType)) {
 	switch node.Kind {
 	case reflection.KindObject, reflection.KindObjectLiteral, reflection.KindIntersection:
@@ -203,12 +192,9 @@ func (builder *circSkeletonBuilder) eachChildPosition(node *reflection.RunType, 
 	}
 }
 
-// eachObjectMember visits an object/class's declared property members by name and its index signature as
-// an iterate-all-values step, skipping methods and unsupported members.
 func (builder *circSkeletonBuilder) eachObjectMember(node *reflection.RunType, visit func(segs []circSeg, childType *reflection.RunType)) {
 	for _, raw := range node.Children {
-		// Object members arrive as KindRef slots: resolve before reading Kind / Name / Child, or every
-		// property looks nameless and is skipped.
+		// Resolve KindRef member slots first, or every property looks nameless and is skipped.
 		member := builder.resolve(raw)
 		if member == nil {
 			continue
