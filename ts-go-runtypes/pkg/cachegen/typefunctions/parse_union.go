@@ -49,9 +49,10 @@ func emitParseUnionMemberKeyCheck(resolved *reflection.RunType, className string
 }
 
 func emitEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, checkMemberKeys bool) RTCode {
+	errVar := flatUnionDecodeErrorVar(ctx)
 	idxVar := ctx.NextLocalVar("idx")
 	var body strings.Builder
-	body.WriteString("if (!Array.isArray(" + v + ") || " + v + ".length !== 2 || typeof " + v + "[0] !== 'number') throw utl.serializationError('union');")
+	body.WriteString("if (!Array.isArray(" + v + ") || " + v + ".length !== 2) throw new Error(" + errVar + " + " + v + ");")
 	body.WriteString("const " + idxVar + " = " + v + "[0];")
 	body.WriteString("switch (" + idxVar + ") {")
 
@@ -88,7 +89,7 @@ func emitEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, chec
 		body.WriteString(" break;}")
 	}
 
-	body.WriteString("default: throw utl.serializationError('union');}")
+	body.WriteString("default: throw new Error(" + errVar + " + " + idxVar + ");}")
 	return RTCode{Code: body.String(), Type: CodeS}
 }
 
@@ -96,7 +97,7 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 	objVar := ctx.NextLocalVar("obj")
 	var body strings.Builder
 	body.WriteString("const " + objVar + " = " + v + "[1];")
-	body.WriteString("if (!(" + unknownKeysObjectGuard(objVar) + ")) throw utl.serializationError('object');")
+	body.WriteString("if (!(" + unknownKeysObjectGuard(objVar) + ")) throw utl.validationError('object');")
 
 	srcVar := objVar
 	var subSlots []parseSubWrapSlot
@@ -119,6 +120,7 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 
 	if len(subSlots) > 0 {
 		// Clone mode must not mutate the caller's v[1] while unwrapping.
+		errVar := flatUnionDecodeErrorVar(ctx)
 		srcVar = ctx.NextLocalVar("src")
 		body.WriteString("const " + srcVar + " = {..." + objVar + "};")
 		for _, slot := range subSlots {
@@ -127,9 +129,10 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 			swVar := ctx.NextLocalVar("sw")
 			maxIdx := strconv.Itoa(len(slot.mp.Candidates))
 			unwrap := "const " + swVar + " = " + accessor + ";" +
-				"if (!Array.isArray(" + swVar + ") || " + swVar + ".length !== 2 || typeof " + swVar + "[0] !== 'number' || !Number.isInteger(" + swVar + "[0]) || " + swVar + "[0] < 0 || " + swVar + "[0] >= " + maxIdx + ") throw utl.serializationError('union');" +
+				"if (Array.isArray(" + swVar + ") && " + swVar + ".length === 2 && typeof " + swVar + "[0] === 'number') {" +
+				"if (!Number.isInteger(" + swVar + "[0]) || " + swVar + "[0] < 0 || " + swVar + "[0] >= " + maxIdx + ") throw new Error(" + errVar + " + " + swVar + "[0]);" +
 				slot.subVar + " = " + swVar + "[0];" +
-				dst + " = " + swVar + "[1];"
+				dst + " = " + swVar + "[1];} else {" + slot.subVar + " = -2;}"
 			body.WriteString("let " + slot.subVar + " = -1;")
 			if slot.mp.Required {
 				body.WriteString(unwrap)
@@ -220,7 +223,7 @@ func emitDiscriminatedObjectMembersParse(ctx *EmitContext, v, srcVar string, lay
 		}
 		body.WriteString("case " + layout.DiscValues[i] + ": {")
 		if subCheck := memberSubWrapCheck(member.Resolved, subSlots, ctx); subCheck != "" {
-			body.WriteString("if (!(" + subCheck + ")) throw utl.serializationError('union');")
+			body.WriteString("if (!(" + subCheck + ")) throw utl.validationError('union');")
 		}
 		body.WriteString("let " + elVar + " = " + srcVar + ";")
 		body.WriteString(terminated(childRT.Code))
@@ -235,24 +238,24 @@ func emitDiscriminatedObjectMembersParse(ctx *EmitContext, v, srcVar string, lay
 		}
 	}
 	if breakLabel == "" {
-		body.WriteString("default: throw utl.serializationError('union');")
+		body.WriteString("default: throw utl.validationError('union');")
 	}
 	body.WriteString("}")
 	return body.String(), true
 }
 
-func emitParseUnionTryArm(ctx *EmitContext, v, srcVar, elVar, childCode string, resolved *reflection.RunType, className string, checkMemberKeys bool, label, veVar string) string {
+func emitParseUnionTryArm(ctx *EmitContext, v, srcVar, elVar, childCode string, resolved *reflection.RunType, className string, checkMemberKeys bool, label string) string {
 	errVar := ctx.NextLocalVar("e")
 	var block strings.Builder
 	block.WriteString("try {let " + elVar + " = " + srcVar + ";" + terminated(childCode))
 	if checkMemberKeys {
 		block.WriteString(emitParseUnionMemberKeyCheck(resolved, className, ctx, srcVar, elVar))
 	}
-	block.WriteString(v + " = " + elVar + "; break " + label + ";} catch (" + errVar + ") {if (" + errVar + " && " + errVar + ".name === 'ValidationError') " + veVar + " = true; else if (!(" + errVar + " && " + errVar + ".name === 'SerializationError')) throw " + errVar + ";}")
+	block.WriteString(v + " = " + elVar + "; break " + label + ";} catch (" + errVar + ") {if (!(" + errVar + " && " + errVar + ".name === 'ValidationError')) throw " + errVar + ";}")
 	return block.String()
 }
 
-func emitTryObjectMemberArms(ctx *EmitContext, v, srcVar string, members []FlatObject, subSlots []parseSubWrapSlot, checkMemberKeys bool, label, veVar string) (string, bool) {
+func emitTryObjectMemberArms(ctx *EmitContext, v, srcVar string, members []FlatObject, subSlots []parseSubWrapSlot, checkMemberKeys bool, label string) (string, bool) {
 	var body strings.Builder
 	for _, member := range members {
 		elVar, childRT, ok := compileParseChild(ctx, member.Ref, "el")
@@ -266,7 +269,7 @@ func emitTryObjectMemberArms(ctx *EmitContext, v, srcVar string, members []FlatO
 		if gate := looseCheckGate(member.Resolved, ctx, srcVar); gate != "" {
 			guards = append(guards, gate)
 		}
-		tryBlock := emitParseUnionTryArm(ctx, v, srcVar, elVar, childRT.Code, member.Resolved, "", checkMemberKeys, label, veVar)
+		tryBlock := emitParseUnionTryArm(ctx, v, srcVar, elVar, childRT.Code, member.Resolved, "", checkMemberKeys, label)
 		if len(guards) > 0 {
 			body.WriteString("if (" + strings.Join(guards, " && ") + ") {" + tryBlock + "}")
 		} else {
@@ -278,12 +281,11 @@ func emitTryObjectMemberArms(ctx *EmitContext, v, srcVar string, members []FlatO
 
 func emitTryObjectMembersParse(ctx *EmitContext, v, srcVar string, members []FlatObject, subSlots []parseSubWrapSlot, checkMemberKeys bool) (string, bool) {
 	label := ctx.NextLocalVar("u")
-	veVar := ctx.NextLocalVar("ve")
-	arms, ok := emitTryObjectMemberArms(ctx, v, srcVar, members, subSlots, checkMemberKeys, label, veVar)
+	arms, ok := emitTryObjectMemberArms(ctx, v, srcVar, members, subSlots, checkMemberKeys, label)
 	if !ok {
 		return "", false
 	}
-	return "let " + veVar + " = false;" + label + ": {" + arms + "if (" + veVar + ") throw utl.validationError('union'); throw utl.serializationError('union');}", true
+	return label + ": {" + arms + "throw utl.validationError('union');}", true
 }
 
 func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, checkMemberKeys bool) RTCode {
@@ -293,14 +295,12 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, c
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		return RTCode{
-			Code: "if (!(" + unknownKeysObjectGuard(v) + ")) throw utl.serializationError('union');" + discCode,
+			Code: "if (!(" + unknownKeysObjectGuard(v) + ")) throw utl.validationError('union');" + discCode,
 			Type: CodeS,
 		}
 	}
 
 	label := ctx.NextLocalVar("u")
-	veVar := ctx.NextLocalVar("ve")
-	needsVe := false
 	var arms strings.Builder
 
 	for _, member := range layout.AtomicMembers {
@@ -321,8 +321,7 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, c
 			arms.WriteString("break " + label + ";")
 			continue
 		}
-		needsVe = true
-		tryBlock := emitParseUnionTryArm(ctx, v, v, elVar, childRT.Code, member.Resolved, member.ClassName, checkMemberKeys, label, veVar)
+		tryBlock := emitParseUnionTryArm(ctx, v, v, elVar, childRT.Code, member.Resolved, member.ClassName, checkMemberKeys, label)
 		if wireGuard := atomicWirePreGuard(member.Resolved, v); wireGuard != "" {
 			arms.WriteString("if (" + wireGuard + ") {" + tryBlock + "}")
 		} else {
@@ -339,8 +338,7 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, c
 			}
 			arms.WriteString(discCode)
 		} else {
-			needsVe = true
-			objArms, ok := emitTryObjectMemberArms(ctx, v, v, layout.ObjectMembers, nil, checkMemberKeys, label, veVar)
+			objArms, ok := emitTryObjectMemberArms(ctx, v, v, layout.ObjectMembers, nil, checkMemberKeys, label)
 			if !ok {
 				return RTCode{Code: "", Type: CodeNS}
 			}
@@ -350,15 +348,9 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, c
 	}
 
 	var body strings.Builder
-	if needsVe {
-		body.WriteString("let " + veVar + " = false;")
-	}
 	body.WriteString(label + ": {")
 	body.WriteString(arms.String())
-	if needsVe {
-		body.WriteString("if (" + veVar + ") throw utl.validationError('union');")
-	}
-	body.WriteString("throw utl.serializationError('union');}")
+	body.WriteString("throw utl.validationError('union');}")
 	return RTCode{Code: body.String(), Type: CodeS}
 }
 

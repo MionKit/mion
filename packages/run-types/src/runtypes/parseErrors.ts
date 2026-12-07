@@ -1,15 +1,4 @@
-/** Fail-fast on wire, shape, literal, or enum mismatch. **/
-export class SerializationError extends Error {
-  readonly expected: string;
-
-  constructor(expected: string, cause?: unknown) {
-    super(`Serialization error: expected ${expected}`, cause !== undefined ? {cause} : undefined);
-    this.name = 'SerializationError';
-    this.expected = expected;
-  }
-}
-
-/** Fail-fast when wire shape is valid but the value or a rule fails. **/
+/** Fail-fast when parsed input fails validation. **/
 export class ValidationError extends Error {
   readonly expected?: string;
 

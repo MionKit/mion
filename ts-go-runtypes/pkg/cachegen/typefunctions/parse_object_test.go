@@ -82,15 +82,15 @@ func TestParseEmitter_Objects(t *testing.T) {
 		}
 		for _, want := range []string{
 			"typeof v === 'object' && v !== null && !Array.isArray(v)",
-			"utl.serializationError('object')",
+			"utl.validationError('object')",
 			"const r0 = {};",
 			"typeof el0 !== 'string'",
 			"r0.name = el0;",
 			"if (v.age !== undefined)",
 			"r0.age = el1;",
-			"if (!('meta' in v)) throw utl.serializationError('unknown');",
+			"if (!('meta' in v)) throw utl.validationError('unknown');",
 			"r0.meta = v.meta;",
-			"if (!('tag' in v)) throw utl.serializationError('any');",
+			"if (!('tag' in v)) throw utl.validationError('any');",
 			"r0.tag = v.tag;",
 			"v = r0;",
 		} {
@@ -231,7 +231,7 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 		for _, want := range []string{
 			"Object.prototype.toString.call(v) === '[object Object]'",
 			"for (const k0 in v)",
-			"utl.serializationError('safe property name')",
+			unsafeKeyThrow("k0"),
 			"typeof el0 !== 'number'",
 			"r0[k0] = el0;",
 			"v = r0;",
@@ -372,7 +372,7 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 		assertNoErrorOrPathArrays(t, code)
 	})
 
-	t.Run("patternProperties decodes matching keys, keeps unrelated keys, and preserves unsafe-key SerializationError", func(t *testing.T) {
+	t.Run("patternProperties decodes matching keys, keeps unrelated keys, and throws unsafeKeyThrow", func(t *testing.T) {
 		code, noop, unsupported, _, _ := compileParseGraph(t, objPattern, types, false)
 		if unsupported || noop {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
@@ -381,7 +381,7 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 			"reIdx0.test(k0)",
 			"new Date(el0)",
 			"r0[k0] = v[k0];",
-			"e0.expected === 'safe property name'",
+			unsafeKeyThrow("k0"),
 			"utl.validationError('object')",
 		} {
 			if !strings.Contains(code, want) {

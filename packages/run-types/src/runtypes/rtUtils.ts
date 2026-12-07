@@ -27,7 +27,7 @@ import {
 } from './classSerializerRegistry.ts';
 import {CircularReferenceError} from './circular.ts';
 import type {CircularPath} from './circular.ts';
-import {SerializationError, ValidationError} from './parseErrors.ts';
+import {ValidationError} from './parseErrors.ts';
 import type {ClassSerializerEntry} from './classSerializerRegistry.ts';
 import type {DataOnly} from './dataOnly.ts';
 import type {CompTimeArgs} from '../markers.ts';
@@ -199,9 +199,6 @@ const rtUtils = {
   // a cycle. Kept on rtUtils so the body — rebuilt via `new Function('utl', code)` — can reach the class.
   circularError(path: CircularPath): CircularReferenceError {
     return new CircularReferenceError(path);
-  },
-  serializationError(expected: string): SerializationError {
-    return new SerializationError(expected);
   },
   validationError(expected?: string): ValidationError {
     return new ValidationError(expected);

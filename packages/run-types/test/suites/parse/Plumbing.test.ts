@@ -1,12 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {
-  createGetValidationErrorsFn,
-  createParseFn,
-  createRestoreFromJsonFn,
-  overrideParse,
-  SerializationError,
-  ValidationError,
-} from '@mionjs/run-types';
+import {createParseFn, createRestoreFromJsonFn, createValidateFn, overrideParse, ValidationError} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
 import {assertParseMatchesOracle, createReferenceParse} from './oracle.ts';
@@ -18,21 +11,6 @@ interface CustomParsed {
 overrideParse<CustomParsed>((value) => ({raw: String(value)}));
 
 describe('parse phase 0: error classes & rtUtils helpers', () => {
-  it('constructs SerializationError with expected and optional cause', () => {
-    const err = new SerializationError('number');
-    expect(err).toBeInstanceOf(Error);
-    expect(err).toBeInstanceOf(SerializationError);
-    expect(err.name).toBe('SerializationError');
-    expect(err.expected).toBe('number');
-    expect(err.message).toContain('number');
-    expect(err.cause).toBeUndefined();
-
-    const rootCause = new TypeError('bad wire');
-    const withCause = new SerializationError('URL', rootCause);
-    expect(withCause.expected).toBe('URL');
-    expect(withCause.cause).toBe(rootCause);
-  });
-
   it('constructs ValidationError with optional expected', () => {
     const err = new ValidationError('stringFormat');
     expect(err).toBeInstanceOf(Error);
@@ -46,12 +24,8 @@ describe('parse phase 0: error classes & rtUtils helpers', () => {
     expect(bare.message).toBe('Validation failed');
   });
 
-  it('exposes serializationError and validationError factories on rtUtils', () => {
+  it('exposes validationError factory on rtUtils', () => {
     const utl = getRTUtils();
-    const ser = utl.serializationError('boolean');
-    expect(ser).toBeInstanceOf(SerializationError);
-    expect(ser.expected).toBe('boolean');
-
     const val = utl.validationError('number');
     expect(val).toBeInstanceOf(ValidationError);
     expect(val.expected).toBe('number');
@@ -143,8 +117,8 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
   }
 
   const restoreUser = createRestoreFromJsonFn<UserWire>();
-  const getUserErrors = createGetValidationErrorsFn<UserWire>();
-  const oracleUser = createReferenceParse<UserWire>(restoreUser, getUserErrors);
+  const validateUser = createValidateFn<UserWire>();
+  const oracleUser = createReferenceParse<UserWire>(restoreUser, validateUser);
 
   it('returns restored value and leaves input unmutated for valid input', () => {
     const iso = '2026-01-02T03:04:05.000Z';
@@ -154,59 +128,23 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
     expect(input).toEqual({name: 'Alice', age: 30, role: 'admin', createdAt: iso, extra: 'dropped'});
   });
 
-  it('throws SerializationError on wrong wire type or literal mismatch, even after an earlier format error', () => {
-    expect(() => oracleUser({name: 123, age: 30, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'})).toThrow(
-      SerializationError
+  it('throws ValidationError on wrong wire type, literal mismatch, format failure, non-finite number, or invalid Date', () => {
+    expect(() => oracleUser({name: 123, age: 30, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'})).toThrow(ValidationError);
+    expect(() => oracleUser({name: 'Alice', age: 30, role: 'superadmin', createdAt: '2026-01-02T00:00:00.000Z'})).toThrow(
+      ValidationError
     );
-    try {
-      oracleUser({name: 'Alice', age: 30, role: 'superadmin', createdAt: '2026-01-02T00:00:00.000Z'});
-      expect.unreachable('expected SerializationError');
-    } catch (err) {
-      expect(err).toBeInstanceOf(SerializationError);
-      expect((err as SerializationError).expected).toBe('union');
-    }
-
-    try {
-      oracleUser({name: 'Al', age: 'bad', role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'});
-      expect.unreachable('expected SerializationError');
-    } catch (err) {
-      expect(err).toBeInstanceOf(SerializationError);
-      expect((err as SerializationError).expected).toBe('number');
-    }
+    expect(() => oracleUser({name: 'Al', age: 30, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'})).toThrow(
+      ValidationError
+    );
+    expect(() => oracleUser({name: 'Alice', age: Number.NaN, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'})).toThrow(
+      ValidationError
+    );
+    expect(() => oracleUser({name: 'Alice', age: 30, role: 'admin', createdAt: 'not-a-date'})).toThrow(ValidationError);
   });
 
-  it('throws ValidationError on format failure, non-finite number, or invalid Date string', () => {
-    try {
-      oracleUser({name: 'Al', age: 30, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'});
-      expect.unreachable('expected ValidationError');
-    } catch (err) {
-      expect(err).toBeInstanceOf(ValidationError);
-      expect((err as ValidationError).expected).toBe('string');
-    }
-
-    try {
-      oracleUser({name: 'Alice', age: Number.NaN, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'});
-      expect.unreachable('expected ValidationError');
-    } catch (err) {
-      expect(err).toBeInstanceOf(ValidationError);
-      expect((err as ValidationError).expected).toBe('number');
-    }
-
-    try {
-      oracleUser({name: 'Alice', age: 30, role: 'admin', createdAt: 'not-a-date'});
-      expect.unreachable('expected ValidationError');
-    } catch (err) {
-      expect(err).toBeInstanceOf(ValidationError);
-      expect((err as ValidationError).expected).toBe('date');
-    }
-  });
-
-  it('assertParseMatchesOracle verifies valid, SerializationError, and ValidationError agreement', () => {
+  it('assertParseMatchesOracle verifies valid, ValidationError, and decode throw agreement', () => {
     const parseUnknown = createParseFn<unknown>();
-    const oracleUnknown = createReferenceParse<unknown>(
-      createRestoreFromJsonFn<unknown>(),
-      createGetValidationErrorsFn<unknown>()
-    );
+    const oracleUnknown = createReferenceParse<unknown>(createRestoreFromJsonFn<unknown>(), createValidateFn<unknown>());
     assertParseMatchesOracle(parseUnknown, oracleUnknown, {a: 1, nested: ['x']});
 
     assertParseMatchesOracle(oracleUser, oracleUser, {
@@ -229,25 +167,22 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
     });
   });
 
-  it('classifies nested URL throws and wire Map/Set invalid Date strings as ValidationError', () => {
+  it('propagates native URL TypeError and throws ValidationError for invalid Date or wire mismatches', () => {
     interface NestedWire {
       link: URL;
       dates: Set<Date>;
       byKey: Map<string, Date>;
     }
-    const oracleNested = createReferenceParse<NestedWire>(
-      createRestoreFromJsonFn<NestedWire>(),
-      createGetValidationErrorsFn<NestedWire>()
-    );
+    const oracleNested = createReferenceParse<NestedWire>(createRestoreFromJsonFn<NestedWire>(), createValidateFn<NestedWire>());
     const valid = {
       link: 'https://example.com',
       dates: ['2026-01-02T00:00:00.000Z'],
       byKey: [['a', '2026-01-02T00:00:00.000Z']],
     };
-    expect(() => oracleNested({...valid, link: 'not-a-url'})).toThrow(ValidationError);
+    expect(() => oracleNested({...valid, link: 'not-a-url'})).toThrow(TypeError);
     expect(() => oracleNested({...valid, dates: ['not-a-date']})).toThrow(ValidationError);
     expect(() => oracleNested({...valid, byKey: [['a', 'not-a-date']]})).toThrow(ValidationError);
-    expect(() => oracleNested({...valid, dates: [123]})).toThrow(SerializationError);
-    expect(() => oracleNested({...valid, byKey: [['a', 123]]})).toThrow(SerializationError);
+    expect(() => oracleNested({...valid, dates: [123]})).toThrow(ValidationError);
+    expect(() => oracleNested({...valid, byKey: [['a', 123]]})).toThrow(ValidationError);
   });
 });
