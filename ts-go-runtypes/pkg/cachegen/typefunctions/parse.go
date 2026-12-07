@@ -160,7 +160,7 @@ func emitParseKindDefault(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		return emitTupleParse(rt, ctx, v)
 
 	case reflection.KindTupleMember:
-		// Consumed inline by emitTupleParse; a standalone root is a noop.
+		// Consumed inline by emitTupleParse.
 		return RTCode{Code: "", Type: CodeS}
 
 	case reflection.KindNever,
