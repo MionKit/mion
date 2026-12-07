@@ -234,17 +234,25 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	}
 }
 
+func compileParseChild(ctx *EmitContext, child *reflection.RunType, prefix string) (string, RTCode, bool) {
+	if child == nil {
+		return "", RTCode{}, true
+	}
+	varName := ctx.NextLocalVar(prefix)
+	ctx.SetChildAccessor(varName)
+	rtCode := ctx.CompileChild(child, CodeS)
+	ctx.SetChildAccessor("")
+	return varName, rtCode, rtCode.Type != CodeNS
+}
+
 func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	rVar := ctx.NextLocalVar("r")
 	iVar := ctx.NextLocalVar("i")
-	elVar := ctx.NextLocalVar("el")
-	ctx.SetChildAccessor(elVar)
-	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessor("")
-	if childRT.Type == CodeNS {
+	elVar, childRT, ok := compileParseChild(ctx, rt.Child, "el")
+	if !ok {
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	var body strings.Builder
@@ -325,44 +333,29 @@ func emitTupleMemberSlotParse(member *reflection.RunType, ctx *EmitContext, v, r
 	}
 	if isRestTupleMember(member) {
 		iVar := ctx.NextLocalVar("i")
-		elVar := ctx.NextLocalVar("el")
-		ctx.SetChildAccessor(elVar)
-		childRT := ctx.CompileChild(member.Child, CodeS)
-		ctx.SetChildAccessor("")
-		if childRT.Type == CodeNS {
+		elVar, childRT, ok := compileParseChild(ctx, member.Child, "el")
+		if !ok {
 			return "", false
 		}
+		start, src, dstIdx := idxLit, v, iVar
 		if reshaped {
-			var loop strings.Builder
-			loop.WriteString("for (let " + iVar + " = 0; " + iVar + " < " + restVar + ".length; " + iVar + "++) {")
-			if childRT.Code == "" {
-				loop.WriteString(rVar + "[" + idxLit + " + " + iVar + "] = " + restVar + "[" + iVar + "];")
-			} else {
-				loop.WriteString("let " + elVar + " = " + restVar + "[" + iVar + "];")
-				loop.WriteString(terminated(childRT.Code))
-				loop.WriteString(rVar + "[" + idxLit + " + " + iVar + "] = " + elVar + ";")
-			}
-			loop.WriteString("}")
-			return loop.String(), true
+			start, src, dstIdx = "0", restVar, idxLit+" + "+iVar
 		}
 		var loop strings.Builder
-		loop.WriteString("for (let " + iVar + " = " + idxLit + "; " + iVar + " < " + v + ".length; " + iVar + "++) {")
+		loop.WriteString("for (let " + iVar + " = " + start + "; " + iVar + " < " + src + ".length; " + iVar + "++) {")
 		if childRT.Code == "" {
-			loop.WriteString(rVar + "[" + iVar + "] = " + v + "[" + iVar + "];")
+			loop.WriteString(rVar + "[" + dstIdx + "] = " + src + "[" + iVar + "];")
 		} else {
-			loop.WriteString("let " + elVar + " = " + v + "[" + iVar + "];")
+			loop.WriteString("let " + elVar + " = " + src + "[" + iVar + "];")
 			loop.WriteString(terminated(childRT.Code))
-			loop.WriteString(rVar + "[" + iVar + "] = " + elVar + ";")
+			loop.WriteString(rVar + "[" + dstIdx + "] = " + elVar + ";")
 		}
 		loop.WriteString("}")
 		return loop.String(), true
 	}
 
-	elVar := ctx.NextLocalVar("el")
-	ctx.SetChildAccessor(elVar)
-	childRT := ctx.CompileChild(member.Child, CodeS)
-	ctx.SetChildAccessor("")
-	if childRT.Type == CodeNS {
+	elVar, childRT, ok := compileParseChild(ctx, member.Child, "el")
+	if !ok {
 		return "", false
 	}
 	if member.Optional {
@@ -396,16 +389,9 @@ func emitSetParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	itemType := setItemType(rt, ctx)
 	sVar := ctx.NextLocalVar("s")
 	iVar := ctx.NextLocalVar("i")
-	var childRT RTCode
-	elVar := ""
-	if itemType != nil {
-		elVar = ctx.NextLocalVar("el")
-		ctx.SetChildAccessor(elVar)
-		childRT = ctx.CompileChild(itemType, CodeS)
-		ctx.SetChildAccessor("")
-		if childRT.Type == CodeNS {
-			return RTCode{Code: "", Type: CodeNS}
-		}
+	elVar, childRT, ok := compileParseChild(ctx, itemType, "el")
+	if !ok {
+		return RTCode{Code: "", Type: CodeNS}
 	}
 	var body strings.Builder
 	body.WriteString("if (!Array.isArray(" + v + ")) throw utl.serializationError('set');")
@@ -427,26 +413,13 @@ func emitMapParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	mVar := ctx.NextLocalVar("m")
 	iVar := ctx.NextLocalVar("i")
 	entryVar := ctx.NextLocalVar("e")
-
-	var keyRT, valRT RTCode
-	var kVar, valVar string
-	if keyType != nil {
-		kVar = ctx.NextLocalVar("k")
-		ctx.SetChildAccessor(kVar)
-		keyRT = ctx.CompileChild(keyType, CodeS)
-		ctx.SetChildAccessor("")
-		if keyRT.Type == CodeNS {
-			return RTCode{Code: "", Type: CodeNS}
-		}
+	kVar, keyRT, ok := compileParseChild(ctx, keyType, "k")
+	if !ok {
+		return RTCode{Code: "", Type: CodeNS}
 	}
-	if valueType != nil {
-		valVar = ctx.NextLocalVar("val")
-		ctx.SetChildAccessor(valVar)
-		valRT = ctx.CompileChild(valueType, CodeS)
-		ctx.SetChildAccessor("")
-		if valRT.Type == CodeNS {
-			return RTCode{Code: "", Type: CodeNS}
-		}
+	valVar, valRT, ok := compileParseChild(ctx, valueType, "val")
+	if !ok {
+		return RTCode{Code: "", Type: CodeNS}
 	}
 
 	var body strings.Builder

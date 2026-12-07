@@ -151,6 +151,28 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
     }
   });
 
+  it('unknown optional + rest tuple [string, unknown?, ...unknown[]] (static & reflection)', () => {
+    type UnknownOptRest = [string, unknown?, ...unknown[]];
+    const parseStatic = createParseFn<UnknownOptRest>();
+    const oracleStatic = createReferenceParse<UnknownOptRest>(
+      createRestoreFromJsonFn<UnknownOptRest>(),
+      createGetValidationErrorsFn<UnknownOptRest>()
+    );
+    const inputs: unknown[] = fixedTuples
+      ? [['a', null, []], ['a', 42, [true, 'x']], ['a', null, 'bad-rest'], ['a']]
+      : [['a'], ['a', null], ['a', 42, true, 'x'], [123]];
+    for (const input of inputs) {
+      assertParseMatchesOracle(parseStatic, oracleStatic, input);
+    }
+
+    const sample: UnknownOptRest = ['seed', 1, 'x'];
+    const parseRefl = createParseFn(sample);
+    const oracleRefl = createReferenceParse<UnknownOptRest>(createRestoreFromJsonFn(sample), createGetValidationErrorsFn(sample));
+    for (const input of inputs) {
+      assertParseMatchesOracle(parseRefl, oracleRefl, input);
+    }
+  });
+
   it('never mutates input tuples in clone mode', () => {
     const iso = '2026-05-06T00:00:00.000Z';
     const parsePair = createParseFn<FixedPair>();

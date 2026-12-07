@@ -187,6 +187,36 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     expectValidationError(parseAdmin, [['guest', 1]], 'map');
   });
 
+  it('Map<string, unknown> (static & reflection)', () => {
+    const parseStatic = createParseFn<Map<string, unknown>>();
+    const oracleStatic = createReferenceParse<Map<string, unknown>>(
+      createRestoreFromJsonFn<Map<string, unknown>>(),
+      createGetValidationErrorsFn<Map<string, unknown>>()
+    );
+    for (const input of [
+      [],
+      [
+        ['k', 1],
+        ['k2', null],
+      ],
+      [[123, 'v']],
+      ['bad-entry'],
+    ]) {
+      assertParseMatchesOracle(parseStatic, oracleStatic, input);
+    }
+    expectSerializationError(parseStatic, [['k']], 'tuple');
+
+    const sample: Map<string, unknown> = new Map([['seed', 1]]);
+    const parseRefl = createParseFn(sample);
+    const oracleRefl = createReferenceParse<Map<string, unknown>>(
+      createRestoreFromJsonFn(sample),
+      createGetValidationErrorsFn(sample)
+    );
+    for (const input of [[['k', 'v']], [[123, 'v']], ['bad-entry']]) {
+      assertParseMatchesOracle(parseRefl, oracleRefl, input);
+    }
+  });
+
   it('never mutates wire input arrays for Set and Map in clone mode', () => {
     const iso = '2026-07-08T00:00:00.000Z';
     const setWire = [iso];
