@@ -1,15 +1,13 @@
 ---
 type: feature
 spec: full-plan
-status: blocked
+status: done
 created: 2026-12-06
 ---
 
 # Parse phase 2: arrays, tuples, `Set`, and `Map` (`clone`)
 
 ## Problem
-
-Blocked until lean fail-fast errors (no path, no error array) land on `main`.
 
 Implement `KindArray`, `KindTuple`, `KindTupleMember`, `SubKindSet`, and `SubKindMap` in `ParseEmitter` under the default `clone` strategy, validating container wire shapes before iterating, throwing `SerializationError` on wrong wire shapes and `ValidationError` on failed container rules (`minItems`, `maxItems`, `uniqueItems`, `contains`) with zero error/path array allocations.
 
@@ -20,7 +18,7 @@ Implement `KindArray`, `KindTuple`, `KindTupleMember`, `SubKindSet`, and `SubKin
 - Allocate `const r = new Array(v.length)`.
 - Loop `i = 0..v.length - 1`: parse `v[i]` into `r[i]` (any child `SerializationError` or `ValidationError` propagates directly, no `try/catch`, no path, no `er`).
 - Rebind `v = r`.
-- Run array formats (`minItems`, `maxItems`, `uniqueItems`) via `emitter.EmitValidateCheck` and `contains` (`validate.go:148-176`) on `r`: if any fails, `throw utl.validationError('array')`. (Emit `containsContradictions` build diagnostics.)
+- Run array formats (`minItems`, `maxItems`, `uniqueItems`) via `emitter.EmitValidateCheck` and `contains` (leaf-inlined or cross-family `ValidateEmitter` lookup over restored `v`, emitting `containsContradictions` build diagnostics) on `r`: if any fails, `throw utl.validationError(...)`.
 
 ### 2. `KindTuple` & `KindTupleMember`
 - Mirror `json_restore.go:235-320` and `validate.go:528-650`.
