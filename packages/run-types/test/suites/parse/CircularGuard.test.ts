@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {
+  type CircularPath,
   CircularReferenceError,
   createParseFn,
   createPrepareForJsonFn,
@@ -51,15 +52,13 @@ interface PlainAcyclic {
 
 type JsonValue = string | number | boolean | null | JsonValue[] | {[key: string]: JsonValue};
 
-function expectCircularError(fn: (v: unknown) => unknown, input: unknown, expectedPath?: (string | number)[]): void {
+function expectCircularError(fn: (v: unknown) => unknown, input: unknown, expectedPath: CircularPath): void {
   try {
     fn(input);
     expect.unreachable('expected CircularReferenceError');
   } catch (err) {
     expect(err).toBeInstanceOf(CircularReferenceError);
-    if (expectedPath !== undefined) {
-      expect((err as CircularReferenceError).path).toEqual(expectedPath);
-    }
+    expect((err as CircularReferenceError).path).toEqual(expectedPath);
   }
 }
 
@@ -83,13 +82,13 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
     };
 
     const makeDeepCycle = () => {
-      const a: Record<string, unknown> = {name: 'a'};
-      const b: Record<string, unknown> = {name: 'b'};
-      const c: Record<string, unknown> = {name: 'c'};
-      a.next = b;
-      b.next = c;
-      c.next = a;
-      return a;
+      const nodeA: Record<string, unknown> = {name: 'a'};
+      const nodeB: Record<string, unknown> = {name: 'b'};
+      const nodeC: Record<string, unknown> = {name: 'c'};
+      nodeA.next = nodeB;
+      nodeB.next = nodeC;
+      nodeC.next = nodeA;
+      return nodeA;
     };
 
     const acyclic = {name: 'a', next: {name: 'b', next: {name: 'c'}}};
@@ -154,10 +153,10 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
     const mutualOracle = createReferenceParse(createRestoreFromJsonFn<MutualA>(), createValidateFn<MutualA>());
 
     const makeMutualCycle = () => {
-      const a: Record<string, unknown> = {name: 'a'};
-      const b: Record<string, unknown> = {count: 1, a};
-      a.b = b;
-      return a;
+      const nodeA: Record<string, unknown> = {name: 'a'};
+      const nodeB: Record<string, unknown> = {count: 1, a: nodeA};
+      nodeA.b = nodeB;
+      return nodeA;
     };
 
     const acyclic = {name: 'a', b: {count: 1, a: {name: 'leaf'}}};
@@ -277,7 +276,7 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
       const validWire = prepareUnion(validVal);
       expect(parseUnion(validWire)).toEqual(validVal);
       expect(parseUnionRef(validWire)).toEqual(validVal);
-      const extraKeyWire = prepareUnion({kind: 'a', next: null});
+      const extraKeyWire: unknown = prepareUnion({kind: 'a', next: null});
       if (Array.isArray(extraKeyWire) && extraKeyWire[0] === -1) {
         (extraKeyWire[1] as Record<string, unknown>).count = 1;
       } else {
@@ -285,6 +284,30 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
       }
       expectValidationError(parseUnion, extraKeyWire, 'union');
       expectValidationError(parseUnionRef, extraKeyWire, 'union');
+    });
+  });
+
+  describe('enveloped recursive union cycles (static and reflection)', () => {
+    type EnvelopedNode = {kind: 'a'; next?: EnvelopedNode} | Date;
+
+    const makeEnvelopedCycle = () => {
+      const obj: Record<string, unknown> = {kind: 'a'};
+      const env: unknown[] = [-1, obj];
+      obj.next = env;
+      return env;
+    };
+
+    it('catches enveloped [tag, payload] cycle (static and reflection)', () => {
+      const prepareEnv = createPrepareForJsonFn<EnvelopedNode>();
+      const parseEnv = createParseFn<EnvelopedNode>(undefined, {rejectCircularRefs: true});
+      const sample = new Date() as EnvelopedNode;
+      const parseEnvRef = createParseFn(sample, {rejectCircularRefs: true});
+      expectCircularError(parseEnv, makeEnvelopedCycle(), [1, 'next']);
+      expectCircularError(parseEnvRef, makeEnvelopedCycle(), [1, 'next']);
+      const validVal: EnvelopedNode = {kind: 'a', next: new Date('2026-01-01T00:00:00.000Z')};
+      const validWire = prepareEnv(validVal);
+      expect(parseEnv(validWire)).toEqual(validVal);
+      expect(parseEnvRef(validWire)).toEqual(validVal);
     });
   });
 

@@ -16,7 +16,7 @@ func compileParseWalker(t *testing.T, root *reflection.RunType, types map[string
 	walker.InnerPrefix = innerPrefix
 	if rejectCircular {
 		walker.RejectCircular = true
-		walker.CircularSkeleton = BuildWireCircularSkeleton(root, types)
+		walker.CircularSkeleton = buildCircularSkeleton(root, types, true)
 	}
 	code, noop, unsupported := walker.Compile()
 	return walker, code, noop, unsupported
@@ -206,9 +206,6 @@ func TestParseEmitter_EmitCircularGuard(t *testing.T) {
 	}
 	for _, tc := range emitters {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, ok := tc.emitter.(WireCircularGuardReactor); !ok {
-				t.Fatalf("%s emitter must implement WireCircularGuardReactor", tc.name)
-			}
 			walker, code, noop, unsupported := compileParseWalker(t, nodeRT, types, tc.emitter, "prs_", "prsC_node", true)
 			if unsupported || noop {
 				t.Fatalf("expected live armed body, got noop=%v unsupported=%v", noop, unsupported)
@@ -233,7 +230,7 @@ func TestParseEmitter_EmitCircularGuard(t *testing.T) {
 	}
 }
 
-func TestBuildWireCircularSkeleton_SetAndMap(t *testing.T) {
+func TestBuildWireCircularSkeleton_SetMapUnionAndRestTuple(t *testing.T) {
 	strRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	nodeParam := &reflection.RunType{ID: "nodeParam", Kind: reflection.KindParameter, Child: makeRef("node")}
 	strParam := &reflection.RunType{ID: "strParam", Kind: reflection.KindParameter, Child: makeRef("str")}
@@ -271,7 +268,7 @@ func TestBuildWireCircularSkeleton_SetAndMap(t *testing.T) {
 		"pSet": pSet, "pMap": pMap, "pMapKey": pMapKey, "node": nodeRT,
 	}
 
-	wireSkel := BuildWireCircularSkeleton(nodeRT, types)
+	wireSkel := buildCircularSkeleton(nodeRT, types, true)
 	if wireSkel == nil {
 		t.Fatal("expected non-nil wire skeleton")
 	}
@@ -286,5 +283,118 @@ func TestBuildWireCircularSkeleton_SetAndMap(t *testing.T) {
 	wantLive := `{c:[1],e:[[{p:[['k','kids'],['s']],t:0},{p:[['k','byKey'],['mv']],t:0},{p:[['k','byNode'],['mk']],t:0}]]}`
 	if gotLive != wantLive {
 		t.Errorf("live skeleton mismatch:\n got: %s\nwant: %s", gotLive, wantLive)
+	}
+
+	t.Run("enveloped union wire edge", func(t *testing.T) {
+		dateRT := &reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+		pNext := makeProp("pNext", "next", "envUnion", true)
+		armObj := &reflection.RunType{ID: "armObj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pNext")}}
+		envUnion := &reflection.RunType{
+			ID:         "envUnion",
+			Kind:       reflection.KindUnion,
+			IsCircular: true,
+			Children:   []*reflection.RunType{makeRef("armObj"), makeRef("date")},
+		}
+		uTypes := map[string]*reflection.RunType{"date": dateRT, "pNext": pNext, "armObj": armObj, "envUnion": envUnion}
+		got := buildCircularSkeleton(envUnion, uTypes, true).JSLiteral()
+		want := `{c:[1],e:[[{p:[['k','next']],t:0},{p:[['k',1],['k','next']],t:0}]]}`
+		if got != want {
+			t.Errorf("enveloped union wire skeleton mismatch:\n got: %s\nwant: %s", got, want)
+		}
+	})
+
+	t.Run("rest tuple wire edge", func(t *testing.T) {
+		headMember := &reflection.RunType{ID: "head", Kind: reflection.KindTupleMember, Child: makeRef("str")}
+		restMember := &reflection.RunType{ID: "rest", Kind: reflection.KindTupleMember, Flags: []string{"rest"}, Child: makeRef("recTuple")}
+		recTuple := &reflection.RunType{
+			ID:         "recTuple",
+			Kind:       reflection.KindTuple,
+			IsCircular: true,
+			Children:   []*reflection.RunType{makeRef("head"), makeRef("rest")},
+		}
+		tTypes := map[string]*reflection.RunType{"str": strRT, "head": headMember, "rest": restMember, "recTuple": recTuple}
+		got := buildCircularSkeleton(recTuple, tTypes, true).JSLiteral()
+		want := `{c:[1],e:[[{p:[['k',1],['a']],t:0},{p:[['a']],t:0}]]}`
+		if got != want {
+			t.Errorf("rest tuple wire skeleton mismatch:\n got: %s\nwant: %s", got, want)
+		}
+	})
+}
+
+func TestCircularSkeleton_EveryKindHasARow(t *testing.T) {
+	// Every Kind must be explicitly classified as navigable (yields edges), wrapper, or leaf.
+	handled := map[reflection.ReflectionKind]string{
+		reflection.KindObject:            "navigable",
+		reflection.KindObjectLiteral:     "navigable",
+		reflection.KindIntersection:      "navigable",
+		reflection.KindClass:             "navigable",
+		reflection.KindArray:             "navigable",
+		reflection.KindTuple:             "navigable",
+		reflection.KindUnion:             "navigable",
+		reflection.KindProperty:          "wrapper",
+		reflection.KindPropertySignature: "wrapper",
+		reflection.KindParameter:         "wrapper",
+		reflection.KindTupleMember:       "wrapper",
+		reflection.KindRest:              "wrapper",
+		reflection.KindIndexSignature:    "leaf-via-object",
+		reflection.KindNever:             "leaf",
+		reflection.KindAny:               "leaf",
+		reflection.KindUnknown:           "leaf",
+		reflection.KindVoid:              "leaf",
+		reflection.KindNull:              "leaf",
+		reflection.KindUndefined:         "leaf",
+		reflection.KindString:            "leaf",
+		reflection.KindNumber:            "leaf",
+		reflection.KindBoolean:           "leaf",
+		reflection.KindBigInt:            "leaf",
+		reflection.KindSymbol:            "leaf",
+		reflection.KindRegexp:            "leaf",
+		reflection.KindLiteral:           "leaf",
+		reflection.KindEnum:              "leaf",
+		reflection.KindEnumMember:        "leaf",
+		reflection.KindTemplateLiteral:   "leaf",
+		reflection.KindFunction:          "leaf",
+		reflection.KindMethod:            "leaf",
+		reflection.KindMethodSignature:   "leaf",
+		reflection.KindCallSignature:     "leaf",
+		reflection.KindPromise:           "leaf",
+		reflection.KindRef:               "resolved-before-walk",
+	}
+	for kind := reflection.KindNever; kind < 256; kind++ {
+		if reflection.FamilyOf(kind) == reflection.FamilyUnknown {
+			continue
+		}
+		if _, ok := handled[kind]; !ok {
+			t.Errorf("kind %d has no row in TestCircularSkeleton_EveryKindHasARow: classify it for live and wire circular skeletons", kind)
+		}
+	}
+	// Verify every navigable and wrapper kind actually invokes the visitor in both live and wire modes.
+	target := &reflection.RunType{ID: "target", Kind: reflection.KindObjectLiteral, IsCircular: true}
+	prop := makeProp("prop", "x", "target", false)
+	param := &reflection.RunType{ID: "param", Kind: reflection.KindParameter, Child: makeRef("target")}
+	refTable := map[string]*reflection.RunType{"target": target, "prop": prop, "param": param}
+	sampleNodes := map[reflection.ReflectionKind]*reflection.RunType{
+		reflection.KindObject:            {ID: "n", Kind: reflection.KindObject, Children: []*reflection.RunType{makeRef("prop")}},
+		reflection.KindObjectLiteral:     {ID: "n", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("prop")}},
+		reflection.KindIntersection:      {ID: "n", Kind: reflection.KindIntersection, Children: []*reflection.RunType{makeRef("prop")}},
+		reflection.KindClass:             {ID: "n", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Arguments: []*reflection.RunType{makeRef("param")}},
+		reflection.KindArray:             {ID: "n", Kind: reflection.KindArray, Child: makeRef("target")},
+		reflection.KindTuple:             {ID: "n", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("target")}},
+		reflection.KindUnion:             {ID: "n", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("target")}},
+		reflection.KindProperty:          {ID: "n", Kind: reflection.KindProperty, Child: makeRef("target")},
+		reflection.KindPropertySignature: {ID: "n", Kind: reflection.KindPropertySignature, Child: makeRef("target")},
+		reflection.KindParameter:         {ID: "n", Kind: reflection.KindParameter, Child: makeRef("target")},
+		reflection.KindTupleMember:       {ID: "n", Kind: reflection.KindTupleMember, Child: makeRef("target")},
+		reflection.KindRest:              {ID: "n", Kind: reflection.KindRest, Child: makeRef("target")},
+	}
+	for _, wireMode := range []bool{false, true} {
+		builder := &circSkeletonBuilder{refTable: refTable, wireMode: wireMode}
+		for kind, node := range sampleNodes {
+			visited := 0
+			builder.eachChildPosition(node, func(_ []circSeg, _ *reflection.RunType) { visited++ })
+			if visited == 0 {
+				t.Errorf("kind %d (wireMode=%v) yielded 0 child positions", kind, wireMode)
+			}
+		}
 	}
 }

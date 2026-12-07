@@ -208,3 +208,71 @@ export const parseNode = createParseFn<Node>();
 		}
 	}
 }
+
+func TestInlineGuard_ArmedParse_Reflection(t *testing.T) {
+	armedOp, ok := operations.ByName("parseClone")
+	if !ok {
+		t.Fatalf("parseClone operation missing from the registry")
+	}
+	armedPrefix := operations.FnHashFor(armedOp, nil, "", true) + "_"
+
+	armedModules := scanEntryModules(t, `import {createParseFn} from '@mionjs/run-types';
+interface Node {name: string; next?: Node}
+const sample = {} as Node;
+export const parseNode = createParseFn(sample, {rejectCircularRefs: true});
+`)
+	armedName, ok := findEntryWith(armedModules, armedPrefix)
+	if !ok {
+		t.Fatalf("no armed parseClone entry emitted for reflection form\nmodules: %v", keys(armedModules))
+	}
+	armed := armedModules[armedName]
+	for _, want := range []string{"fc = utl.getPureFn(", "if(cyR)throw utl.circularError(cyR)", "const cyP = {c:["} {
+		if !strings.Contains(armed, want) {
+			t.Errorf("armed reflection parse entry missing %q:\n%s", want, armed)
+		}
+	}
+	if _, ok := armedModules[entrymodules.ModuleName(purefnids.FindCycle, entrymodules.KindPureFn)]; !ok {
+		t.Errorf(purefnids.FindCycle+" not served for armed reflection parse\nmodules: %v", keys(armedModules))
+	}
+
+	plainModules := scanEntryModules(t, `import {createParseFn} from '@mionjs/run-types';
+interface Node {name: string; next?: Node}
+const sample = {} as Node;
+export const parseNode = createParseFn(sample);
+`)
+	for name, mod := range plainModules {
+		if strings.Contains(mod, purefnids.FindCycle) {
+			t.Errorf("plain cyclable reflection parse served findCycle in %q:\n%s", name, mod)
+		}
+	}
+}
+
+func TestInlineGuard_ArmedParse_FormEquivalence(t *testing.T) {
+	armedOp, ok := operations.ByName("parseClone")
+	if !ok {
+		t.Fatalf("parseClone operation missing from the registry")
+	}
+	armedPrefix := operations.FnHashFor(armedOp, nil, "", true) + "_"
+
+	staticModules := scanEntryModules(t, `import {createParseFn} from '@mionjs/run-types';
+interface Node {name: string; next?: Node}
+export const parseNode = createParseFn<Node>(undefined, {rejectCircularRefs: true});
+`)
+	reflectionModules := scanEntryModules(t, `import {createParseFn} from '@mionjs/run-types';
+interface Node {name: string; next?: Node}
+const sample = {} as Node;
+export const parseNode = createParseFn(sample, {rejectCircularRefs: true});
+`)
+
+	staticName, ok := findEntryWith(staticModules, armedPrefix)
+	if !ok {
+		t.Fatalf("static form emitted no armed parse entry")
+	}
+	reflectionName, ok := findEntryWith(reflectionModules, armedPrefix)
+	if !ok {
+		t.Fatalf("reflection form emitted no armed parse entry")
+	}
+	if staticName != reflectionName {
+		t.Errorf("static and reflection forms resolved to different armed entries: %q vs %q", staticName, reflectionName)
+	}
+}
