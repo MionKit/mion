@@ -6,6 +6,8 @@ import {
   createRestoreFromJsonFn,
   getRunTypeId,
 } from '@mionjs/run-types';
+import {registerClassSerializer} from '@mionjs/run-types/runtime';
+import {unregisterClassSerializer} from '../../../src/runtypes/classSerializerRegistry.ts';
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
 import {assertParseMatchesOracle, createReferenceParse, expectSerializationError, expectValidationError} from './oracle.ts';
@@ -15,6 +17,10 @@ type LiteralUnion = 'open' | 'closed' | 0 | true;
 type NullableUnion = string | null;
 type OptionalUnion = string | undefined;
 type NullableOptionalUnion = string | null | undefined;
+interface OptionalHolder {
+  opt: OptionalUnion;
+  both: NullableOptionalUnion;
+}
 type FormattedUnion = TF.Email | TF.String<{minLength: 10}>;
 
 interface DiscA {
@@ -26,6 +32,7 @@ interface DiscB {
   y: string;
 }
 type DiscObjUnion = DiscA | DiscB;
+type AtomicOrDiscUnion = string | DiscA | DiscB;
 
 interface SubDate {
   kind: 'date';
@@ -36,6 +43,16 @@ interface SubBigInt {
   data: bigint;
 }
 type SubWrapDiscUnion = SubDate | SubBigInt;
+
+interface OptSubDate {
+  kind: 'date';
+  data?: Date;
+}
+interface OptSubBigInt {
+  kind: 'big';
+  data?: bigint;
+}
+type OptSubWrapUnion = OptSubDate | OptSubBigInt;
 
 interface PlainSubDate {
   data: Date;
@@ -79,6 +96,11 @@ interface WeakB {
 type WeakObjUnion = WeakA | WeakB;
 
 type SingleObjUnion = OnlyA | number;
+
+class TagItem {
+  constructor(public tag: string) {}
+}
+type ClassOrObjUnion = TagItem | OnlyB;
 
 describe('parse phase 4: unions (paired static and reflection)', () => {
   it('resolves static and reflection forms to the same run-type id and compiled fn', () => {
@@ -164,7 +186,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     }
   });
 
-  it('nullable union (reflection)', () => {
+  it('nullable and optional unions (reflection)', () => {
     const sampleNull = 'ok' as NullableUnion;
     const parseNull = createParseFn(sampleNull);
     const oracleNull = createReferenceParse<NullableUnion>(
@@ -173,6 +195,21 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     );
     for (const input of ['ok', null, 123, undefined]) {
       assertParseMatchesOracle(parseNull, oracleNull, input);
+    }
+
+    const holderSample: OptionalHolder = {opt: 'ok', both: null};
+    const prepHolder = createPrepareForJsonFn(holderSample);
+    const parseHolder = createParseFn(holderSample);
+    const oracleHolder = createReferenceParse<OptionalHolder>(
+      createRestoreFromJsonFn(holderSample),
+      createGetValidationErrorsFn(holderSample)
+    );
+    for (const val of [
+      {opt: 'ok', both: 'ok'},
+      {opt: undefined, both: null},
+      {opt: undefined, both: undefined},
+    ] as OptionalHolder[]) {
+      assertParseMatchesOracle(parseHolder, oracleHolder, prepHolder(val));
     }
   });
 
@@ -363,9 +400,80 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expectSerializationError(parse, {c: 'unknown'}, 'union');
   });
 
+  it('weak all-optional object union rejects disjoint objects (reflection)', () => {
+    const sample = {a: 'ok'} as WeakObjUnion;
+    const parse = createParseFn(sample);
+    const oracle = createReferenceParse<WeakObjUnion>(createRestoreFromJsonFn(sample), createGetValidationErrorsFn(sample));
+    const oracleMutate = createReferenceParse<WeakObjUnion>(
+      createRestoreFromJsonFn(sample, {strategy: 'mutate'}),
+      createGetValidationErrorsFn(sample)
+    );
+    for (const input of [{}, {a: 'ok'}, {b: 1}]) {
+      assertParseMatchesOracle(parse, oracle, input);
+    }
+    assertParseMatchesOracle(parse, oracleMutate, {c: 'unknown'});
+    expectSerializationError(parse, {c: 'unknown'}, 'union');
+  });
+
+  it('mixed atomic + discriminated object union falls through on unknown discriminant (static)', () => {
+    const parse = createParseFn<AtomicOrDiscUnion>();
+    const oracle = createReferenceParse<AtomicOrDiscUnion>(
+      createRestoreFromJsonFn<AtomicOrDiscUnion>(),
+      createGetValidationErrorsFn<AtomicOrDiscUnion>()
+    );
+    for (const input of ['plain', {kind: 'a', x: 7}, {kind: 'b', y: 'hi'}, {kind: 'c'}, 42, null]) {
+      assertParseMatchesOracle(parse, oracle, input);
+    }
+    expectSerializationError(parse, {kind: 'c'}, 'union');
+  });
+
+  it('mixed atomic + discriminated object union falls through on unknown discriminant (reflection)', () => {
+    const sample = 'plain' as AtomicOrDiscUnion;
+    const parse = createParseFn(sample);
+    const oracle = createReferenceParse<AtomicOrDiscUnion>(createRestoreFromJsonFn(sample), createGetValidationErrorsFn(sample));
+    for (const input of ['plain', {kind: 'a', x: 7}, {kind: 'b', y: 'hi'}, {kind: 'c'}, 42]) {
+      assertParseMatchesOracle(parse, oracle, input);
+    }
+  });
+
+  it('optional sub-wrapped merged prop handles absent and present values (static)', () => {
+    const prep = createPrepareForJsonFn<OptSubWrapUnion>();
+    const parse = createParseFn<OptSubWrapUnion>();
+    const oracle = createReferenceParse<OptSubWrapUnion>(
+      createRestoreFromJsonFn<OptSubWrapUnion>(),
+      createGetValidationErrorsFn<OptSubWrapUnion>()
+    );
+    for (const val of [
+      {kind: 'date'},
+      {kind: 'date', data: new Date('2026-03-01T00:00:00.000Z')},
+      {kind: 'big'},
+      {kind: 'big', data: 99n},
+    ] as OptSubWrapUnion[]) {
+      assertParseMatchesOracle(parse, oracle, prep(val));
+    }
+  });
+
+  it('optional sub-wrapped merged prop handles absent and present values (reflection)', () => {
+    const sample = {kind: 'date'} as OptSubWrapUnion;
+    const prep = createPrepareForJsonFn(sample);
+    const parse = createParseFn(sample);
+    const oracle = createReferenceParse<OptSubWrapUnion>(createRestoreFromJsonFn(sample), createGetValidationErrorsFn(sample));
+    for (const val of [
+      {kind: 'date'},
+      {kind: 'date', data: new Date('2026-03-01T00:00:00.000Z')},
+      {kind: 'big', data: 99n},
+    ] as OptSubWrapUnion[]) {
+      assertParseMatchesOracle(parse, oracle, prep(val));
+    }
+  });
+
   it('checkUnionUnknowns rejects undeclared keys on matched union members (static)', () => {
     const parseDisc = createParseFn<DiscObjUnion>(undefined, {checkUnionUnknowns: true});
-    expect(parseDisc({kind: 'a', x: 1})).toEqual({kind: 'a', x: 1});
+    const oracleDisc = createReferenceParse<DiscObjUnion>(
+      createRestoreFromJsonFn<DiscObjUnion>(undefined, {strategy: 'mutate'}),
+      createGetValidationErrorsFn<DiscObjUnion>(undefined, {checkUnionUnknowns: true})
+    );
+    assertParseMatchesOracle(parseDisc, oracleDisc, {kind: 'a', x: 1});
     expectValidationError(parseDisc, {kind: 'a', x: 1, y: 'sibling'}, 'union');
     expectValidationError(parseDisc, {kind: 'a', x: 1, extra: true}, 'union');
 
@@ -373,6 +481,37 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expect(parseNonDisc({a: 'hi', nested: {tag: 't', extraNested: 1}})).toEqual({a: 'hi', nested: {tag: 't'}});
     expect(parseNonDisc({b: 5})).toEqual({b: 5});
     expectValidationError(parseNonDisc, {a: 'hi', b: 5}, 'union');
+
+    // Enveloped discriminated union with checkUnionUnknowns
+    const prepSub = createPrepareForJsonFn<SubWrapDiscUnion>();
+    const parseSub = createParseFn<SubWrapDiscUnion>(undefined, {checkUnionUnknowns: true});
+    const wireDate = prepSub({kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')}) as unknown as [
+      number,
+      {kind: 'date'; data: [number, string]},
+    ];
+    expect(parseSub(wireDate)).toEqual({kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')});
+    expectValidationError(parseSub, [-1, {...wireDate[1], extra: 1}], 'union');
+
+    // Enveloped named class + object union with checkUnionUnknowns (structural and custom serializer)
+    const prepClass = createPrepareForJsonFn<ClassOrObjUnion>();
+    const parseClass = createParseFn<ClassOrObjUnion>(undefined, {checkUnionUnknowns: true});
+    const wireCls = prepClass(new TagItem('ok')) as unknown as [number, {tag: string}];
+    expect(parseClass(wireCls)).toEqual({tag: 'ok'});
+    expectValidationError(parseClass, [wireCls[0], {tag: 'ok', extra: 1}], 'union');
+    expectValidationError(parseClass, [-1, {b: 1, tag: 'sibling'}], 'union');
+
+    registerClassSerializer(TagItem, {
+      serialize: (item) => item.tag,
+      deserialize: (raw) => new TagItem(String(raw)),
+    });
+    try {
+      const customWire = prepClass(new TagItem('custom'));
+      const parsed = parseClass(customWire);
+      expect(parsed).toBeInstanceOf(TagItem);
+      expect((parsed as TagItem).tag).toBe('custom');
+    } finally {
+      unregisterClassSerializer(TagItem);
+    }
 
     // Single key-bearing member skips union-keys check and strips unknown keys like plain clone.
     const parseSingle = createParseFn<SingleObjUnion>(undefined, {checkUnionUnknowns: true});
@@ -383,7 +522,21 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
   it('checkUnionUnknowns rejects undeclared keys on matched union members (reflection)', () => {
     const sample = {kind: 'a', x: 1} as DiscObjUnion;
     const parseDisc = createParseFn(sample, {checkUnionUnknowns: true});
-    expect(parseDisc({kind: 'b', y: 'ok'})).toEqual({kind: 'b', y: 'ok'});
+    const oracleDisc = createReferenceParse<DiscObjUnion>(
+      createRestoreFromJsonFn(sample, {strategy: 'mutate'}),
+      createGetValidationErrorsFn(sample, {checkUnionUnknowns: true})
+    );
+    assertParseMatchesOracle(parseDisc, oracleDisc, {kind: 'b', y: 'ok'});
     expectValidationError(parseDisc, {kind: 'b', y: 'ok', x: 1}, 'union');
+
+    const subSample = {kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')} as SubWrapDiscUnion;
+    const prepSub = createPrepareForJsonFn(subSample);
+    const parseSub = createParseFn(subSample, {checkUnionUnknowns: true});
+    const wireDate = prepSub({kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')}) as unknown as [
+      number,
+      {kind: 'date'; data: [number, string]},
+    ];
+    expect(parseSub(wireDate)).toEqual({kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')});
+    expectValidationError(parseSub, [-1, {...wireDate[1], extra: 1}], 'union');
   });
 });
