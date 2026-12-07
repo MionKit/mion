@@ -31,7 +31,7 @@ Align `parse` to match `restoreFromJson` + `validate` 1-to-1 (only failing fast 
 - `packages/run-types/src/runtypes/rtUtils.ts`: remove its factory helper (keep `validationError(expected?: string)`).
 - Sweep the entire repo (excluding `docs/done/` and `CHANGELOG.md`) to ensure zero remaining references.
 
-### 2. Align `ParseEmitter` (`ts-go-runtypes/pkg/cachegen/typefunctions/parse.go`, `parse_union.go`)
+### 2. Align `ParseEmitter` and `restoreFromJson` (`ts-go-runtypes/pkg/cachegen/typefunctions/parse.go`, `parse_union.go`, `json_restore.go`, `union_flat.go`)
 - Replace all wire-type / literal / enum / missing-key / non-array / non-object / tuple-length (non-fixedTuples) / Map-entry throws with `utl.validationError('<kind>')`.
 - For the 5 `restoreFromJson` throws, emit the exact same code as `json_restore.go` / `union_flat.go` / `unsafe_keys.go`:
   - Enveloped union bad envelope or invalid index -> `throw new Error(fuDecErr + <idx>)` (using `flatUnionDecodeErrorVar(ctx)` / `unionDecodeThrow`).
@@ -39,7 +39,10 @@ Align `parse` to match `restoreFromJson` + `validate` 1-to-1 (only failing fast 
   - Unsafe property key -> `unsafeKeyThrow(keyVar)` directly (no catch/rethrow wrapper).
   - `SubKindUrl` -> `if (typeof v !== 'string') throw utl.validationError('URL'); v = new URL(v);` (let native `TypeError` propagate).
   - `Temporal.*` -> `if (typeof v !== 'string') throw utl.validationError(info.Builtin); v = <info.Builtin>.from(v);` (let native `RangeError`/`TypeError` propagate).
-  - `KindUndefined` / `KindVoid` -> match `restoreFromJson` (`v = undefined`) + `validate` (always `undefined`, matching `restoreFromJson` + `validate`!). Wait: double-check `validate(restoreFromJson(x))` for `undefined`/`void` so `parse` agrees 100% with the oracle.
+  - `KindUndefined` / `KindVoid` -> emit `v = undefined;`, matching `restoreFromJson` + `validate`.
+- Align `restoreFromJson` wire-shape guards so `restoreFromJson` leaves malformed wire shapes untouched for `validate` (matching `parse`):
+  - `json_restore.go` (`emitNativeIterableRestoreFromJson`): guard Map entry shape (`!Array.isArray(v[i]) || v[i].length !== 2`) before converting to `new Map(v)`.
+  - `union_flat.go` (`emitEnvelopedUnionRestore`): guard keyed merged-object restore with `unknownKeysObjectGuard` so non-object payloads stay untouched for `validate`.
 
 ### 3. Simplify `oracle.ts` and update Phase 0-4 tests
 - `packages/run-types/test/suites/parse/oracle.ts`:
@@ -57,13 +60,13 @@ Align `parse` to match `restoreFromJson` + `validate` 1-to-1 (only failing fast 
     - On success: deep-equal values + input immutability under `clone`.
     - On `ValidationError`: both throw `ValidationError`.
     - On any other thrown error (decode throw): both throw an error of the same class/constructor and message (e.g. `Error` with `[mion] ...`, `TypeError` for `URL`, `RangeError` for `Temporal.*`).
-- Update all Go tests (`parse_atomic_test.go`, `parse_array_test.go`, `parse_object_test.go`, `parse_union_test.go`) and JS tests (`Plumbing.test.ts`, `Atomic.test.ts`, `DateTime.test.ts`, `TemplateLiteral.test.ts`, `Array.test.ts`, `Tuple.test.ts`, `Iterables.test.ts`, `Object.test.ts`, `Records.test.ts`, `Union.test.ts`) to use the simplified `createReferenceParse(restore, validate)` oracle.
+- Update all Go tests (`parse_atomic_test.go`, `parse_array_test.go`, `parse_object_test.go`, `parse_union_test.go`, `union_flat_compact_test.go`) and JS tests (`Plumbing.test.ts`, `Atomic.test.ts`, `DateTime.test.ts`, `TemplateLiteral.test.ts`, `Array.test.ts`, `Tuple.test.ts`, `Iterables.test.ts`, `Object.test.ts`, `Records.test.ts`, `Union.test.ts`) to use the simplified `createReferenceParse(restore, validate)` oracle.
 
 ## Tests
 
 - Go: `go -C ts-go-runtypes test ./pkg/... ./cmd/...` and `go vet`.
 - JS: rebuild `mion-bin/mion`, run `packages/run-types/test/suites/parse/` (standard + `fixedTuples`), `pnpm run lint`, `pnpm run check-format`.
-- Refresh `container/website/site-layers/shared/app/data/client-size.json` if bundle size changes (and label `pre-publish-e2e` + `website` as needed).
+- Refreshed `container/website/site-layers/shared/app/data/client-size.json` (`64562 -> 64352` minified, `21434 -> 21384` gzipped; PR carries `pre-publish-e2e` and `website` labels).
 
 ## Docs
 

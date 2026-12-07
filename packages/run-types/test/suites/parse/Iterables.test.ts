@@ -91,6 +91,7 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
       [['1', 123]],
       ['not-entry'],
       [['1']],
+      [['1', iso, 'extra']],
       null,
       {length: 1e9},
     ]) {
@@ -186,6 +187,8 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
       ],
       [[123, 'v']],
       ['bad-entry'],
+      [['k']],
+      [['k', 1, 'extra']],
     ]) {
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
     }
