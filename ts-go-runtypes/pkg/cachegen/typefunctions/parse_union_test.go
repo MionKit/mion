@@ -348,4 +348,83 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 			t.Errorf("want Date parse in:\n%s", code)
 		}
 	})
+
+	t.Run("mixed atomic + discriminated object union breaks to outer label without default", func(t *testing.T) {
+		uMixedDisc := &reflection.RunType{
+			ID:       "uMixedDisc",
+			Kind:     reflection.KindUnion,
+			Children: []*reflection.RunType{makeRef("str"), makeRef("objDiscA"), makeRef("objDiscB")},
+		}
+		types["uMixedDisc"] = uMixedDisc
+		code, _, unsupported, _, _ := compileParseGraph(t, uMixedDisc, types, false)
+		if unsupported {
+			t.Fatal("expected mixed atomic + discriminated union to be supported")
+		}
+		for _, want := range []string{"typeof v === 'string'", "switch (v.kind)", "break u0;"} {
+			if !strings.Contains(code, want) {
+				t.Errorf("want %q in:\n%s", want, code)
+			}
+		}
+		if strings.Contains(code, "default: throw utl.serializationError('union');") {
+			t.Errorf("mixed atomic + discriminated switch should fall through to outer block instead of emitting default:\n%s", code)
+		}
+	})
+
+	t.Run("optional sub-wrapped merged prop guards unwrap with presence test", func(t *testing.T) {
+		bigintRT := &reflection.RunType{ID: "bigint", Kind: reflection.KindBigInt}
+		pOptDate := makeProp("pOptDate", "data", "date", true)
+		pOptBig := makeProp("pOptBig", "data", "bigint", true)
+		objOptDate := &reflection.RunType{ID: "objOptDate", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pKindA"), makeRef("pOptDate")}}
+		objOptBig := &reflection.RunType{ID: "objOptBig", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pKindB"), makeRef("pOptBig")}}
+		uOptSub := &reflection.RunType{ID: "uOptSub", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("objOptDate"), makeRef("objOptBig")}}
+		types["bigint"] = bigintRT
+		types["pOptDate"] = pOptDate
+		types["pOptBig"] = pOptBig
+		types["objOptDate"] = objOptDate
+		types["objOptBig"] = objOptBig
+		types["uOptSub"] = uOptSub
+
+		code, _, unsupported, _, _ := compileParseGraph(t, uOptSub, types, false)
+		if unsupported {
+			t.Fatal("expected optional sub-wrapped union to be supported")
+		}
+		for _, want := range []string{"= {...", ".data !== undefined)", "Number.isInteger("} {
+			if !strings.Contains(code, want) {
+				t.Errorf("want %q in:\n%s", want, code)
+			}
+		}
+	})
+
+	t.Run("parseCloneUnionKeys checks enveloped object and named class arms", func(t *testing.T) {
+		clsItem := &reflection.RunType{
+			ID:       "clsItem",
+			TypeName: "TagItem",
+			Kind:     reflection.KindClass,
+			SubKind:  reflection.SubKindNone,
+			Children: []*reflection.RunType{makeRef("pA")},
+		}
+		uClassObj := &reflection.RunType{
+			ID:       "uClassObj",
+			Kind:     reflection.KindUnion,
+			Children: []*reflection.RunType{makeRef("clsItem"), makeRef("objB")},
+		}
+		types["clsItem"] = clsItem
+		types["uClassObj"] = uClassObj
+
+		code, unsupported := compileParseWithEmitter(t, uClassObj, types, ParseUnionKeysEmitter{})
+		if unsupported {
+			t.Fatal("expected class | object union to be supported")
+		}
+		for _, want := range []string{
+			"case -1:",
+			"case 0:",
+			".serialize)",
+			"utl.validationError('union')",
+			"hUKFA",
+		} {
+			if !strings.Contains(code, want) {
+				t.Errorf("want %q in:\n%s", want, code)
+			}
+		}
+	})
 }
