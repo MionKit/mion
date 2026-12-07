@@ -1,49 +1,66 @@
 ---
 type: chore
-spec: guidelines
-status: blocked
+spec: full-plan
+status: ready
 created: 2026-11-08
 ---
 
-# Remove the release-age exceptions once their versions are 30 days old
+# Remove expired release-age exceptions and fix website image scripts
 
-## Intent
+## Problem
 
-Every pnpm install here refuses versions younger than 30 days (`minimumReleaseAge: 43200`). Exceptions weaken
-that guard. A security round on 2026-11-08 added exact-version exceptions (and scoped `overrides`) for fixes
-that were too young. Once those versions are 30 days old the exceptions buy nothing: remove them. Same sweep
-for the older exceptions whose reason has run out. Goal: no exception left that is not needed by design.
+1. Every `pnpm install` refuses versions younger than 30 days (`minimumReleaseAge: 43200`). A 2026-11-08 security
+   round added temporary exact-version exceptions and overrides across seven `pnpm-workspace.yaml` files, plus older
+   expired exceptions in the root file. The wait date (2026-11-26) has passed.
+2. `container/website/_deps/package.json` still passes `--extends docus` in `start`, `dev`, `build`, and `generate`
+   (overriding the shared layer's extends list) and points `check-links` at the old `scripts/check-links.mts` path.
+   `container/website/playwright.config.ts` still starts its server with `npm run dev`.
 
-Blocked until **2026-11-26** (30 days after the newest excepted version, node-forge 1.4.1 from 2026-10-27).
-Before starting, check every excepted version is older than 30 days (`npm view <name> time --json`); one still young → wait.
+Combining both changes into one PR rebuilds and pushes the 3GB website image only once. Keep every edit minimal.
 
-## Direction
+## Plan
 
-Seven policy files: root `pnpm-workspace.yaml`, `container/website/_deps/`, `container/benchmarks/_deps/`,
-`container/mion-bench/_deps/`, `container/pre-publish-e2e/_deps/`, `container/pre-publish-e2e/_deps-mion/`,
-`container/drizzle-e2e/shared/_deps-common/` (each `pnpm-workspace.yaml`).
-
-- Remove every `minimumReleaseAgeExclude` entry marked `# security fix (Dependabot), added …`.
-- Every `overrides` entry with the same marker: drop it when the parent now resolves the fixed version on its
-  own; keep it (marker removed, one-line reason kept) only when the parent still pins the bad range.
-- Old root exceptions (`pnpm-workspace.yaml:73` on): `unplugin` (its reason, a young 3.3.0, has long expired),
-  `@types/node`, the `@rolldown/binding-*` and `@rollup/rollup-*` lists. Remove them all with their comment
-  blocks: cost = a later vite / rollup / `@types/node` bump waits 30 days, which is the guard working.
-- KEEP `'@mionjs/*'` in `pre-publish-e2e/_deps`, `_deps-mion` and `drizzle-e2e/shared/_deps-common`:
-  those runs install packages published to a local verdaccio seconds earlier, so they are always young.
-- Removed entries leave no trace: no comment about what used to be there.
-- Policy files feed the image hashes (`scripts/container/image.mjs`): rebuild + push the affected images,
-  run their lanes once.
-- The implementer plans the details.
-
-## Docs
-
-None, because no site page mentions the exceptions. `SETUP.md` only describes the mechanism in general:
-check it still reads true.
+1. **Verify 30-day age first**:
+   - Check the newest excepted versions with `npm view <pkg> time --json` to confirm all Dependabot-added versions
+     are older than 30 days.
+2. **Clean the seven `pnpm-workspace.yaml` files**:
+   - Root `pnpm-workspace.yaml`:
+     - **KEEP** `'scriptc'` and `'@scriptc/*'` (dev-only beta compiler that follows latest releases).
+     - Remove all `# security fix (Dependabot), added 2026-11-08` entries (`vitest@4.1.12`, `@vitest/*`, `fast-uri`,
+       `body-parser`, `qs`) and the expired `unplugin`, `@types/node`, `@rolldown/binding-*`, and `@rollup/rollup-*`
+       lists with their comment blocks.
+     - Check `'tinypool@<2.1.2': '2.1.2'` override: drop if `oxfmt` now resolves `>=2.1.2` on its own; otherwise keep
+       with a one-line reason and remove the Dependabot marker.
+   - `container/website/_deps/pnpm-workspace.yaml`:
+     - Remove the `minimumReleaseAgeExclude` Dependabot block.
+     - Check the three `overrides` (`@ai-sdk/provider-utils`, `vue`, `ws`): drop any the parent now resolves on its
+       own; keep any still needed with a one-line reason and no Dependabot marker.
+   - `container/benchmarks/_deps/pnpm-workspace.yaml` and `container/mion-bench/_deps/pnpm-workspace.yaml`:
+     - Remove the `minimumReleaseAgeExclude` Dependabot block (`zod@4.6.6`).
+   - `container/pre-publish-e2e/_deps/pnpm-workspace.yaml`, `container/pre-publish-e2e/_deps-mion/pnpm-workspace.yaml`,
+     and `container/drizzle-e2e/shared/_deps-common/pnpm-workspace.yaml`:
+     - **KEEP** `'@mionjs/*'` (local verdaccio packages are always freshly published).
+     - Remove all `# security fix (Dependabot)` entries (`next@16.4.1`, `@next/*`, `vitest@4.1.12`, `@vitest/*`).
+   - Leave no trace comments about removed entries.
+3. **Fix website image scripts (same website image rebuild)**:
+   - `container/website/_deps/package.json`:
+     - Drop `--extends docus` from `start`, `dev`, `build`, and `generate`.
+     - Change `check-links` to `node site-layers/shared/scripts/check-links.mts`.
+   - `container/website/playwright.config.ts`:
+     - Update `webServer.command` from `npm run dev` to `pnpm run dev`.
+   - `container/website/AGENTS.md`:
+     - Re-add `dev`, `dev:fresh`, and `build` under "In-container scripts".
+4. **Verify and push affected images**:
+   - Run `pnpm install` on the root and verify lockfile / `pnpm run lint`.
+   - Log in with `podman login "$GHCR_REGISTRY" -u "$GHCR_USER" --password-stdin <<< "$GHCR_PAT"`.
+   - Rebuild and push each affected container image (`pnpm miondevx container push <image>`), verify `pnpm run dev`
+     inside the website container serves the site with its layers, and verify `pnpm miondevx website dev` pulls
+     without rebuilding.
+   - Check `SETUP.md` still reads accurately.
 
 ## Done when
 
-- The only `minimumReleaseAgeExclude` entries left in the repo are the three `'@mionjs/*'` ones.
-- No `security fix (Dependabot)` marker left anywhere.
-- `pnpm install` passes on the root, every affected image rebuilt, pushed, its lane green, CI green.
-- The simplify-comments pass ran on every touched source file, committed on its own.
+- Only `'scriptc'`, `'@scriptc/*'`, and the three `'@mionjs/*'` entries remain in `minimumReleaseAgeExclude`.
+- No `security fix (Dependabot)` marker remains anywhere.
+- Website image scripts work without `--extends docus` and `check-links` points to `site-layers/shared/scripts/check-links.mts`.
+- Affected container images are rebuilt and pushed to GHCR; `pnpm install`, `pnpm run lint`, and CI are green.
