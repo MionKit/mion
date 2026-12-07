@@ -510,8 +510,7 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 	return innerFnDecl, noop, false
 }
 
-// CircularGuardReactor emits the cycle guard prepended to walker CircularGuarded bodies (validate / validationErrors / parse).
-// On a cycle it returns false, records `{expected:'circular'}`, or throws `CircularReferenceError`; JSON composites inline theirs in json_composite.go.
+// CircularGuardReactor emits the walker cycle guard; JSON composites inline theirs in json_composite.go.
 type CircularGuardReactor interface {
 	EmitCircularGuard(fcpAlias, skeletonConst string) string
 }
