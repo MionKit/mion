@@ -18,7 +18,7 @@ Complete the `parse` feature for production release: add the string entrypoint `
 ### 1. String entrypoint `createJsonParseFn<T>()`
 - In `packages/run-types/src/createRTFunctions.ts`: add `JsonParseFn<T = unknown> = (json: string) => DataOnly<T>` and `createJsonParseFn<T>(valOrSchema?, options?)` accepting `ParseOptions`.
 - In `ts-go-runtypes/pkg/cachegen/typefunctions/json_composite.go` (and `operations.go`, `constants.go`, `tsmark.go`, `scan.go`): emit composite `jsonParse` entries per strategy:
-  - In `emitMode: 'ts'` (when `W_<id>` exists for `clone`): `try { raw = JSON.parse(s) as W_<id> } catch (e) { if (e instanceof TypeError) throw utl.serializationError([], 'wire'); throw e; }` -> `return parse(raw)`.
+  - In `emitMode: 'ts'` (when `W_<id>` exists for `clone`): `try { raw = JSON.parse(s) as W_<id> } catch (e) { if (e instanceof TypeError) throw utl.serializationError('wire'); throw e; }` -> `return parse(raw)`.
   - Note: when `W_<id>` equals `T_<id>` (no wire-converted fields and no extra-key stripping needed), `scriptc` skips the clone altogether.
   - In JS / fallback: `return parse(JSON.parse(s))` (broken JSON still throws `SyntaxError`).
 - Export `createJsonParseFn` and `JsonParseFn` from `packages/run-types/src/index.ts`.
