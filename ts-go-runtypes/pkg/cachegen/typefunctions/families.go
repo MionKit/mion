@@ -59,7 +59,7 @@ var Families = []FamilySpec{
 	family("validationErrorsUnionKeys", ValidationErrorsUnionKeysEmitter{}),
 	// Fused wire decode + validate; must stay before validate.
 	family("parseClone", ParseEmitter{}),
-	family("parseCloneStrict", ParseEmitter{}),
+	family("parseCloneStrict", ParseStrictEmitter{}),
 	family("parseCloneUnionKeys", ParseEmitter{}),
 	family("validate", ValidateEmitter{}),
 }

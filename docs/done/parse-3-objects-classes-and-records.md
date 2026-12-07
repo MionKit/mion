@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: blocked
+status: done
 created: 2026-12-06
 ---
 
@@ -9,16 +9,14 @@ created: 2026-12-06
 
 ## Problem
 
-Blocked until array/tuple/iterable arms land in `ParseEmitter`.
-
-Implement object-like kinds (`KindObjectLiteral`, `KindClass` with `SubKindNone`, `KindProperty` / `KindPropertySignature`, `KindIndexSignature`) in `ParseEmitter` under `clone` mode, including unknown-key stripping, `checkUnknowns`, object formats, `patternProperties`, `propertyNames`, and custom class serializers, with zero error/path array allocations.
+Implement object-like kinds (`KindObjectLiteral`, `KindClass` with `SubKindNone`, `KindProperty` / `KindPropertySignature`, `KindIndexSignature`) in `ParseEmitter` under `clone` mode, including unknown-key stripping, `checkUnknowns` (`ParseStrictEmitter` in `families.go`), object formats, `patternProperties`, `propertyNames`, `DataOnly` drop diagnostics (`DiagCodeFor` in `diag_codes.go`), and custom class serializers, with zero error/path array allocations.
 
 ## Plan
 
 ### 1. Plain objects & classes (`ts-go-runtypes/pkg/cachegen/typefunctions/parse.go`)
 - Mirror `json_restore_clone.go:86-220`, `validate.go:414,511-525,1009-1180`, and `validate_strict.go:26-80`.
-- Wire guard first: check `typeof v === 'object' && v !== null && !Array.isArray(v)` (and `unknownKeysObjectGuard`) -> else `throw utl.serializationError('object')`.
-- Allocate fresh `const r = {}` (typed `T_<id>` in `emitMode: 'ts'` for `scriptc`).
+- Wire guard first: check `typeof v === 'object' && v !== null && !Array.isArray(v)` (plus brand guard for all-optional/empty/index-signature objects) -> else `throw utl.serializationError('object')`.
+- Allocate fresh `const r = {}` (typed `: any` in `emitMode: 'ts'` for `scriptc`).
 - **Declared properties** (`collectCompactDeclaredSlots`):
   - Required property: check presence (`!(k in v)` or `v[k] === undefined` per existing validate contract) -> `throw utl.serializationError(expected)` immediately. Otherwise parse `v[k]` into `r[k]`.
   - Optional property: guard with `namedPropertyPresenceTest`; skip if absent, parse `v[k]` into `r[k]` if present.

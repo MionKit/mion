@@ -15,6 +15,11 @@ import (
 // ParseEmitter emits fused wire decode + validate bodies (`clone` strategy).
 type ParseEmitter struct{}
 
+// ParseStrictEmitter is ParseEmitter plus the strict unknown-key check (`checkUnknowns: true`).
+type ParseStrictEmitter struct{ ParseEmitter }
+
+func (ParseStrictEmitter) ChecksUnknownKeys() {}
+
 func (ParseEmitter) Args() []ArgSpec {
 	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
 }
@@ -71,7 +76,36 @@ func (ParseEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) R
 			base.Code = terminated(base.Code) + emitParseContainsCheck(ctx, rt, containsCheck)
 		}
 	}
+	if base.Type == CodeS && len(rt.PatternProps) > 0 {
+		for _, patternProp := range rt.PatternProps {
+			if check := emitParsePatternPropCheck(ctx, patternProp); check != "" {
+				base.Code = terminated(base.Code) + check
+			}
+		}
+	}
+	if base.Type == CodeS && len(rt.PropNames) > 0 {
+		for _, propNames := range rt.PropNames {
+			if check := emitParsePropNamesCheck(ctx, propNames); check != "" {
+				base.Code = terminated(base.Code) + check
+			}
+		}
+	}
 	return base
+}
+
+func parseValidateMatchExpr(ctx *EmitContext, resolved *reflection.RunType, itemExpr string) (expr string, noop bool, supported bool) {
+	if isNoopForValidate(resolved, ctx) {
+		return "", true, true
+	}
+	if !(ValidateEmitter{}).Supports(resolved) || isStrippedUnionMember(resolved, ctx) {
+		return "", false, false
+	}
+	if inlined, ok := tryInlineLeafValidateCheck(resolved, ctx, itemExpr); ok {
+		return inlined, false, true
+	}
+	validateHash := ctx.CrossFamilyVariantHash("validate") + "_" + resolved.ID
+	ctx.registerRTLookup(validateHash)
+	return "(" + validateHash + "?.fn(" + itemExpr + ") ?? true)", false, true
 }
 
 func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCheck *reflection.ContainsCheck) string {
@@ -87,22 +121,51 @@ func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCh
 		}
 		return "if (" + cond + ") throw utl.validationError(" + jsquote.Single(loop.expected) + ");"
 	}
-	if isNoopForValidate(resolved, ctx) {
+	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, loop.itemExpr)
+	if noop {
 		return boundsFail(loop.countExpr)
 	}
-	if !(ValidateEmitter{}).Supports(resolved) || isStrippedUnionMember(resolved, ctx) {
+	if !supported {
 		return boundsFail("0")
-	}
-	var matchExpr string
-	if inlined, ok := tryInlineLeafValidateCheck(resolved, ctx, loop.itemExpr); ok {
-		matchExpr = inlined
-	} else {
-		validateHash := ctx.CrossFamilyVariantHash("validate") + "_" + resolved.ID
-		ctx.registerRTLookup(validateHash)
-		matchExpr = "(" + validateHash + "?.fn(" + loop.itemExpr + ") ?? true)"
 	}
 	nVar := ctx.NextLocalVar("cn")
 	return "let " + nVar + " = 0;" + loop.head + "{if (" + matchExpr + ") " + nVar + "++;}" + boundsFail(nVar)
+}
+
+func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.PatternPropCheck) string {
+	resolved := ctx.ResolveRef(patternProp.Value)
+	if resolved == nil {
+		panic("parse: unresolvable patternProperties value child — dropping it would silently weaken validation")
+	}
+	reVar := ctx.NextLocalVar("reKey")
+	if !ctx.HasContextItem(reVar) {
+		ctx.SetContextItem(reVar, "const "+reVar+" = new RegExp("+jsquote.Double(patternProp.Source)+")")
+	}
+	kVar := ctx.NextLocalVar("pk")
+	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, ctx.Vλl+"["+kVar+"]")
+	if noop {
+		return ""
+	}
+	if !supported {
+		return "for (const " + kVar + " in " + ctx.Vλl + ") {if (" + reVar + ".test(" + kVar + ")) throw utl.validationError('object');}"
+	}
+	return "for (const " + kVar + " in " + ctx.Vλl + ") {if (" + reVar + ".test(" + kVar + ") && !(" + matchExpr + ")) throw utl.validationError('object');}"
+}
+
+func emitParsePropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) string {
+	resolved := ctx.ResolveRef(propNames)
+	if resolved == nil {
+		panic("parse: unresolvable propertyNames child — dropping it would silently weaken validation")
+	}
+	kVar := ctx.NextLocalVar("pk")
+	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, kVar)
+	if noop {
+		return ""
+	}
+	if !supported {
+		return "for (const " + kVar + " in " + ctx.Vλl + ") {throw utl.validationError('object');}"
+	}
+	return "for (const " + kVar + " in " + ctx.Vλl + ") {if (!(" + matchExpr + ")) throw utl.validationError('object');}"
 }
 
 func emitParseKindDefault(rt *reflection.RunType, ctx *EmitContext) RTCode {
@@ -140,6 +203,13 @@ func emitParseKindDefault(rt *reflection.RunType, ctx *EmitContext) RTCode {
 
 	case reflection.KindBigInt:
 		return emitBigIntParse(ctx, v)
+
+	case reflection.KindObjectLiteral:
+		return emitObjectParse(rt, ctx, v)
+
+	case reflection.KindProperty, reflection.KindPropertySignature, reflection.KindIndexSignature:
+		// Consumed inline by emitObjectParse.
+		return RTCode{Code: "", Type: CodeS}
 
 	case reflection.KindClass:
 		return emitClassParse(rt, ctx, v)
@@ -227,11 +297,192 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 		return emitSetParse(rt, ctx, v)
 	case reflection.SubKindMap:
 		return emitMapParse(rt, ctx, v)
+	case reflection.SubKindNone:
+		return wrapRestoreWithClassSerializer(rt, ctx, v, emitObjectParse(rt, ctx, v))
 	case reflection.SubKindNonSerializable:
 		return RTCode{Code: "", Type: CodeNS}
 	default:
 		return RTCode{Code: "", Type: CodeNS}
 	}
+}
+
+func isSyntheticPatternPropSig(sig *reflection.RunType) bool {
+	for _, flag := range sig.Flags {
+		if strings.HasPrefix(flag, patternKeyFlag) {
+			return true
+		}
+	}
+	return false
+}
+
+func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	if isCallableValue(rt, ctx) {
+		return RTCode{Code: "", Type: CodeNS}
+	}
+
+	for _, child := range objectMembers(rt) {
+		if signature := ctx.ResolveRef(child); signature != nil && signature.Kind == reflection.KindIndexSignature && signature.Child != nil && !symbolKeyedIndexSignatureDrop(signature, ctx) {
+			indexSignatureValueDrop(signature, ctx.ResolveRef(signature.Child), ctx)
+		}
+	}
+
+	signatures := liveIndexSignatures(rt, ctx)
+	slots := collectCompactDeclaredSlots(rt, ctx)
+
+	hasRealIndexSig := false
+	for _, sig := range signatures {
+		if !isSyntheticPatternPropSig(sig) {
+			hasRealIndexSig = true
+			break
+		}
+	}
+	hasContributingChild := hasRealIndexSig
+	allOptional := !hasRealIndexSig
+	hasArrayProofRequiredProp := false
+	for _, slot := range slots {
+		if slot.optional && isNoopForParse(slot.childRef, ctx) {
+			continue
+		}
+		hasContributingChild = true
+		if !slot.optional {
+			allOptional = false
+			if !arrayCarriesName(slot.name) {
+				hasArrayProofRequiredProp = true
+			}
+		}
+	}
+
+	rVar := ctx.NextLocalVar("r")
+	var body strings.Builder
+
+	guard := unknownKeysObjectGuard(v)
+	if objectNeedsBrandGuard(hasContributingChild, allOptional, hasRealIndexSig, hasArrayProofRequiredProp) {
+		guard += " && Object.prototype.toString.call(" + v + ") === '[object Object]'"
+	}
+	body.WriteString("if (!(" + guard + ")) throw utl.serializationError('object');")
+	body.WriteString("const " + rVar + ctx.walker.tsAnn(": any") + " = {};")
+
+	if len(signatures) > 0 {
+		keyVar := ctx.NextLocalVar("k")
+		loop, ok := emitIndexSigParseLoop(signatures, ctx, v, rVar, keyVar, declaredNameSkipCode(collectSiblingNamedKeys(rt, ctx), keyVar))
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		body.WriteString(loop)
+	}
+
+	for _, slot := range slots {
+		accessor := propertyAccessor(v, slot.name, slot.isSafeName)
+		dst := propertyAccessor(rVar, slot.name, slot.isSafeName)
+		elVar, childRT, ok := compileParseChild(ctx, slot.childRef, "el")
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		if slot.optional {
+			var inner string
+			if childRT.Code == "" {
+				inner = dst + " = " + accessor + ";"
+			} else {
+				inner = "let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + elVar + ";"
+			}
+			body.WriteString("if (" + namedPropertyPresenceTest(slot.name, v, accessor) + ") {" + inner + "}")
+			continue
+		}
+		if childRT.Code == "" {
+			expected := "unknown"
+			if resolved := ctx.ResolveRef(slot.childRef); resolved != nil && resolved.Kind == reflection.KindAny {
+				expected = "any"
+			}
+			body.WriteString("if (!(" + namedPropertyInTest(slot.name, v) + ")) throw utl.serializationError(" + jsquote.Single(expected) + ");")
+			body.WriteString(dst + " = " + accessor + ";")
+		} else {
+			body.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + elVar + ";")
+		}
+	}
+
+	if emitsUnknownKeyCheck(rt, ctx, nil) {
+		body.WriteString("if (!(" + strictObjectKeyAssertion(rt, ctx) + ")) throw utl.validationError('never');")
+	}
+
+	body.WriteString(v + " = " + rVar + ";")
+	return RTCode{Code: body.String(), Type: CodeS}
+}
+
+func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v, rVar, keyVar, skipCode string) (string, bool) {
+	type compiledSig struct {
+		keyRegexVar string
+		elVar       string
+		childRT     RTCode
+		synthetic   bool
+	}
+	var realPatterned []compiledSig
+	var realUnpatterned []compiledSig
+	var syntheticPatterned []compiledSig
+
+	for _, sig := range signatures {
+		synthetic := isSyntheticPatternPropSig(sig)
+		keyRegexVar := indexSignatureKeyRegexVar(sig, ctx)
+		elVar, childRT, ok := compileParseChild(ctx, sig.Child, "el")
+		if !ok {
+			return "", false
+		}
+		item := compiledSig{keyRegexVar: keyRegexVar, elVar: elVar, childRT: childRT, synthetic: synthetic}
+		switch {
+		case synthetic:
+			syntheticPatterned = append(syntheticPatterned, item)
+		case keyRegexVar == "":
+			realUnpatterned = append(realUnpatterned, item)
+		default:
+			realPatterned = append(realPatterned, item)
+		}
+	}
+
+	accessor := v + "[" + keyVar + "]"
+	dst := rVar + "[" + keyVar + "]"
+	emitAssign := func(item compiledSig) string {
+		if item.childRT.Code == "" {
+			return dst + " = " + accessor + ";"
+		}
+		return "let " + item.elVar + " = " + accessor + ";" + terminated(item.childRT.Code) + dst + " = " + item.elVar + ";"
+	}
+	emitSyntheticArm := func(item compiledSig) string {
+		assign := emitAssign(item)
+		if item.childRT.Code != "" {
+			assign = "try {" + assign + "} catch {throw utl.validationError('object');}"
+		}
+		return "if (" + item.keyRegexVar + ".test(" + keyVar + ")) {" + assign + " continue;}"
+	}
+
+	var body strings.Builder
+	body.WriteString("for (const " + keyVar + " in " + v + ") {")
+	body.WriteString("if (" + unsafeKeyCheck(keyVar) + ") throw utl.serializationError('safe property name');")
+	body.WriteString(skipCode)
+
+	switch {
+	case len(realUnpatterned) > 0:
+		for _, item := range realPatterned {
+			body.WriteString("if (" + item.keyRegexVar + ".test(" + keyVar + ")) {" + emitAssign(item) + " continue;}")
+		}
+		if realUnpatterned[0].childRT.Code == "" {
+			for _, item := range syntheticPatterned {
+				body.WriteString(emitSyntheticArm(item))
+			}
+		}
+		body.WriteString(emitAssign(realUnpatterned[0]))
+	case len(realPatterned) > 0:
+		for _, item := range realPatterned {
+			body.WriteString("if (" + item.keyRegexVar + ".test(" + keyVar + ")) {" + emitAssign(item) + " continue;}")
+		}
+		body.WriteString("throw utl.validationError('never');")
+	default:
+		for _, item := range syntheticPatterned {
+			body.WriteString(emitSyntheticArm(item))
+		}
+		body.WriteString(dst + " = " + accessor + ";")
+	}
+
+	body.WriteString("}")
+	return body.String(), true
 }
 
 func compileParseChild(ctx *EmitContext, child *reflection.RunType, prefix string) (string, RTCode, bool) {
