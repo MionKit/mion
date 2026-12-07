@@ -58,9 +58,9 @@ var Families = []FamilySpec{
 	family("validateUnionKeys", ValidateUnionKeysEmitter{}),
 	family("validationErrorsUnionKeys", ValidationErrorsUnionKeysEmitter{}),
 	// Fused wire decoding + validation (`createParseFn`), placed BEFORE validate so validate stays last.
-	family("parseClone", ParseEmitter{strategy: parseStrategyClone, unknowns: parseUnknownsDefault}),
-	family("parseCloneStrict", ParseEmitter{strategy: parseStrategyClone, unknowns: parseUnknownsStrict}),
-	family("parseCloneUnionKeys", ParseEmitter{strategy: parseStrategyClone, unknowns: parseUnknownsUnionKeys}),
+	family("parseClone", ParseEmitter{}),
+	family("parseCloneStrict", ParseEmitter{}),
+	family("parseCloneUnionKeys", ParseEmitter{}),
 	family("validate", ValidateEmitter{}),
 }
 

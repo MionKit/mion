@@ -3,21 +3,14 @@
 // failures in the same `RTValidationError[]` shape `@mionjs/core` and `@mionjs/client` already consume.
 
 import type {RTValidationError, RTValidationErrorPathSegment} from '../createRTFunctions.ts';
-
-function formatPathSegment(segment: RTValidationErrorPathSegment, isFirst: boolean): string {
-  if (typeof segment === 'number') return `[${segment}]`;
-  if (typeof segment === 'string') return isFirst ? segment : `.${segment}`;
-  const label = segment.failed ? `${segment.failed}[${segment.key}]` : `[${segment.key}]`;
-  return isFirst ? label : `.${label}`;
-}
+import {formatCircularPath} from './circular.ts';
 
 function formatErrorPath(path: readonly RTValidationErrorPathSegment[]): string {
-  if (path.length === 0) return '<root>';
-  let out = '';
-  for (let i = 0; i < path.length; i++) {
-    out += formatPathSegment(path[i]!, i === 0);
-  }
-  return out;
+  return formatCircularPath(
+    path.map((segment) =>
+      typeof segment === 'object' ? (segment.failed ? `${segment.failed}[${segment.key}]` : segment.key) : segment
+    )
+  );
 }
 
 function formatSerializationMessage(path: readonly RTValidationErrorPathSegment[], expected: string): string {

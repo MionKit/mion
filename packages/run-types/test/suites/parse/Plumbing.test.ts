@@ -3,12 +3,19 @@ import {
   createGetValidationErrorsFn,
   createParseFn,
   createRestoreFromJsonFn,
+  overrideParse,
   SerializationError,
   ValidationError,
 } from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
 import {assertParseMatchesOracle, createReferenceParse} from './oracle.ts';
+
+interface CustomParsed {
+  raw: string;
+}
+
+overrideParse<CustomParsed>((value) => ({raw: String(value)}));
 
 describe('parse phase 0: error classes & rtUtils helpers', () => {
   it('constructs SerializationError with path, expected, and reverse-unwind helper', () => {
@@ -24,6 +31,10 @@ describe('parse phase 0: error classes & rtUtils helpers', () => {
     const unwound = new SerializationError(['leaf'], 'string').pushPath(2).pushPath('items').finalizePath();
     expect(unwound.path).toEqual(['items', 2, 'leaf']);
     expect(unwound.message).toContain('items[2].leaf');
+
+    const segmentOnly = new SerializationError(['items', {key: 0}], 'number');
+    expect(segmentOnly.message).toContain('items[0]');
+    expect(segmentOnly.message).not.toContain('items.[0]');
   });
 
   it('constructs ValidationError with RTValidationError list', () => {
@@ -88,10 +99,10 @@ describe('parse phase 0: plumbing for any & unknown (paired static and reflectio
       fn('hello');
     }).toThrow();
 
-    const s: string = 'hello';
+    const strVal: string = 'hello';
     expect(() => {
       // @mion-downgrade-error internal-kind-not-compilable
-      const fn = createParseFn(s);
+      const fn = createParseFn(strVal);
       fn('hello');
     }).toThrow();
   });
@@ -109,6 +120,15 @@ describe('parse phase 0: plumbing for any & unknown (paired static and reflectio
     });
     expect(parseStrict({ok: true})).toEqual({ok: true});
     expect(parseUnionKeys([1, 2])).toEqual([1, 2]);
+  });
+
+  it('routes overrideParse across plain, checkUnknowns, and checkUnionUnknowns variants', () => {
+    const parsePlain = createParseFn<CustomParsed>();
+    const parseStrict = createParseFn<CustomParsed>(undefined, {checkUnknowns: true});
+    const parseUnion = createParseFn<CustomParsed>(undefined, {checkUnionUnknowns: true});
+    expect(parsePlain(42)).toEqual({raw: '42'});
+    expect(parseStrict(true)).toEqual({raw: 'true'});
+    expect(parseUnion('ok')).toEqual({raw: 'ok'});
   });
 });
 
@@ -132,7 +152,7 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
     expect(input).toEqual({name: 'Alice', age: 30, role: 'admin', createdAt: iso, extra: 'dropped'});
   });
 
-  it('throws SerializationError on wrong wire type or literal mismatch', () => {
+  it('throws SerializationError on wrong wire type or literal mismatch, even after an earlier format error', () => {
     expect(() => oracleUser({name: 123, age: 30, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'})).toThrow(
       SerializationError
     );
@@ -142,6 +162,16 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
     } catch (err) {
       expect(err).toBeInstanceOf(SerializationError);
       expect((err as SerializationError).path).toEqual(['role']);
+    }
+
+    // Earlier field fails format check (`name: 'Al'`), later field fails wire type (`age: 'bad'`).
+    try {
+      oracleUser({name: 'Al', age: 'bad', role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'});
+      expect.unreachable('expected SerializationError');
+    } catch (err) {
+      expect(err).toBeInstanceOf(SerializationError);
+      expect((err as SerializationError).path).toEqual(['age']);
+      expect((err as SerializationError).expected).toBe('number');
     }
   });
 

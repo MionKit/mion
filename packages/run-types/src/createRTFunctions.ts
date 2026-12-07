@@ -183,9 +183,11 @@ export type JsonDecoderOptions = {strategy?: JsonDecoderStrategy};
  *  or literal/enum mismatch, and `ValidationError` on format/value constraint failures. **/
 export type ParseFn<T = unknown> = (value: unknown) => DataOnly<T>;
 
-/** Compile-time options for `createParseFn<T>()`, combining `ValidateOptions` and `RestoreFromJsonOptions`.
- *  Defaults to `strategy: 'clone'`. **/
-export interface ParseOptions extends ValidateOptions, RestoreFromJsonOptions {}
+/** Compile-time options for `createParseFn<T>()`, combining `ValidateOptions` and the supported `strategy`.
+ *  Defaults to `strategy: 'clone'`; `'mutate'` and `'compact'` are added in a later phase. **/
+export interface ParseOptions extends ValidateOptions {
+  strategy?: Extract<JsonValueStrategy, 'clone'>;
+}
 
 // =============================================================================
 // Private generic factories
