@@ -117,3 +117,15 @@ export function assertParseMatchesOracle<T>(
     expect(actual.error.errors).toEqual(expected.error.errors);
   }
 }
+
+export function expectSerializationError(fn: (v: unknown) => unknown, input: unknown, expected: string): void {
+  try {
+    fn(input);
+    expect.unreachable(`expected SerializationError(${expected}) for ${String(input)}`);
+  } catch (err) {
+    expect(err).toBeInstanceOf(SerializationError);
+    const ser = err as SerializationError;
+    expect(ser.path).toEqual([]);
+    expect(ser.expected).toBe(expected);
+  }
+}

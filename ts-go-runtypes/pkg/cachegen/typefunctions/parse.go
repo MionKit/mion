@@ -45,11 +45,11 @@ func (ParseEmitter) Finalize(raw string) (string, bool) {
 
 func (ParseEmitter) ReturnName() string { return "v" }
 
-func (e ParseEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+func (ParseEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	base := e.emitKindDefault(rt, ctx)
+	base := emitParseKindDefault(rt, ctx)
 	if base.Type == CodeS && rt.FormatAnnotation != nil {
 		if emitter, ok := formats.LookupForRunType(rt); ok {
 			if validator, ok := emitter.(formats.ParamValidator); ok {
@@ -65,7 +65,7 @@ func (e ParseEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType)
 	return base
 }
 
-func (ParseEmitter) emitKindDefault(rt *reflection.RunType, ctx *EmitContext) RTCode {
+func emitParseKindDefault(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	v := ctx.Vλl
 	switch rt.Kind {
 	case reflection.KindAny, reflection.KindUnknown:

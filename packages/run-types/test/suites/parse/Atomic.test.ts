@@ -9,7 +9,7 @@ import {
 } from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
-import {assertParseMatchesOracle, createReferenceParse} from './oracle.ts';
+import {assertParseMatchesOracle, createReferenceParse, expectSerializationError} from './oracle.ts';
 
 enum StringRole {
   Admin = 'admin',
@@ -25,18 +25,6 @@ enum MixedKind {
   Zero = 0,
   Label = 'label',
 }
-
-const expectSerializationError = (fn: (v: unknown) => unknown, input: unknown, expected: string) => {
-  try {
-    fn(input);
-    expect.unreachable(`expected SerializationError(${expected}) for ${String(input)}`);
-  } catch (err) {
-    expect(err).toBeInstanceOf(SerializationError);
-    const ser = err as SerializationError;
-    expect(ser.path).toEqual([]);
-    expect(ser.expected).toBe(expected);
-  }
-};
 
 describe('parse phase 1: atomic primitives (paired static and reflection)', () => {
   it('resolves static and reflection forms to the same run-type id and compiled fn', () => {
@@ -134,7 +122,7 @@ describe('parse phase 1: atomic primitives (paired static and reflection)', () =
   });
 
   it('void (reflection)', () => {
-    const sample = undefined as void;
+    const sample: void = undefined;
     const parse = createParseFn(sample);
     const oracle = createReferenceParse<void>(createRestoreFromJsonFn(sample), createGetValidationErrorsFn(sample));
     for (const input of [undefined, null]) {
