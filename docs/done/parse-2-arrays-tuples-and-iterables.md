@@ -29,8 +29,8 @@ Implement `KindArray`, `KindTuple`, `KindTupleMember`, `SubKindSet`, and `SubKin
 
 ### 3. `SubKindSet` & `SubKindMap`
 - Mirror `json_restore.go:343-390` and `validate.go:432-435,755-850`.
-- `SubKindSet`: guard `if (!Array.isArray(v)) throw utl.serializationError('set');`. Allocate `new Set()`, loop items, parse each element, add to set. Run Set formats / `contains` -> `throw utl.validationError('set')`.
-- `SubKindMap`: guard `if (!Array.isArray(v)) throw utl.serializationError('map');`. Allocate `new Map()`, for each entry guard `if (!Array.isArray(entry) || entry.length !== 2) throw utl.serializationError('tuple');`, parse key and value, insert into map. Run Map formats / `contains` -> `throw utl.validationError('map')`.
+- `SubKindSet`: guard `if (!Array.isArray(v)) throw utl.serializationError('set');`. Allocate `new Set()`, loop items, parse each element, add to set. Run Set formats (`utl.validationError('formattedSet')`) / `contains` (`utl.validationError('set')`).
+- `SubKindMap`: guard `if (!Array.isArray(v)) throw utl.serializationError('map');`. Allocate `new Map()`, for each entry guard `if (!Array.isArray(entry) || entry.length !== 2) throw utl.serializationError('tuple');`, parse key and value, insert into map. Run Map formats (`utl.validationError('formattedMap')`) / `contains` (`utl.validationError('map')`).
 
 ## Tests
 

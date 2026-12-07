@@ -345,6 +345,55 @@ func TestParseEmitter_Tuples(t *testing.T) {
 		}
 		assertNoErrorOrPathArrays(t, code)
 	})
+
+	t.Run("any members clone in standard and fixedTuples wire", func(t *testing.T) {
+		anyRT := &reflection.RunType{ID: "any", Kind: reflection.KindAny}
+		tm0Any := &reflection.RunType{ID: "tm0Any", Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("any")}
+		tm1OptAny := &reflection.RunType{ID: "tm1OptAny", Kind: reflection.KindTupleMember, Position: &pos1, Optional: true, Child: makeRef("any")}
+		tm2RestAny := &reflection.RunType{ID: "tm2RestAny", Kind: reflection.KindTupleMember, Position: &pos2, Flags: []string{"rest"}, Child: makeRef("any")}
+		anyTup := &reflection.RunType{ID: "anyTup", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+			makeRef("tm0Any"), makeRef("tm1OptAny"), makeRef("tm2RestAny"),
+		}}
+		anyTypes := map[string]*reflection.RunType{
+			"any": anyRT, "tm0Any": tm0Any, "tm1OptAny": tm1OptAny, "tm2RestAny": tm2RestAny, "anyTup": anyTup,
+		}
+		stdCode, _, unsupported, _, _ := compileParseGraph(t, anyTup, anyTypes, false)
+		if unsupported {
+			t.Fatalf("unexpected unsupported for standard any tuple")
+		}
+		for _, want := range []string{"if (0 < v.length) {r0[0] = v[0];}", "if (1 < v.length)", "r0[i0] = v[i0]"} {
+			if !strings.Contains(stdCode, want) {
+				t.Errorf("want %q in:\n%s", want, stdCode)
+			}
+		}
+		fixedCode, _, unsupported, _, _ := compileParseGraph(t, anyTup, anyTypes, true)
+		if unsupported {
+			t.Fatalf("unexpected unsupported for fixedTuples any tuple")
+		}
+		for _, want := range []string{"r0[0] = v[0];", "? undefined :", "r0[2 + i0] = rest0[i0]"} {
+			if !strings.Contains(fixedCode, want) {
+				t.Errorf("want %q in:\n%s", want, fixedCode)
+			}
+		}
+	})
+
+	t.Run("unsupported fixed and rest members propagate CodeNS", func(t *testing.T) {
+		symRT := &reflection.RunType{ID: "sym", Kind: reflection.KindSymbol}
+		tm1Sym := &reflection.RunType{ID: "tm1Sym", Kind: reflection.KindTupleMember, Position: &pos1, Child: makeRef("sym")}
+		tm1RestSym := &reflection.RunType{ID: "tm1RestSym", Kind: reflection.KindTupleMember, Position: &pos1, Flags: []string{"rest"}, Child: makeRef("sym")}
+		badFixed := &reflection.RunType{ID: "badFixed", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("tm0Str"), makeRef("tm1Sym")}}
+		badRest := &reflection.RunType{ID: "badRest", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("tm0Str"), makeRef("tm1RestSym")}}
+		badTypes := map[string]*reflection.RunType{
+			"str": strRT, "sym": symRT, "tm0Str": tm0Str, "tm1Sym": tm1Sym, "tm1RestSym": tm1RestSym,
+			"badFixed": badFixed, "badRest": badRest,
+		}
+		for _, rt := range []*reflection.RunType{badFixed, badRest} {
+			_, _, unsupported, _, _ := compileParseGraph(t, rt, badTypes, false)
+			if !unsupported {
+				t.Errorf("expected %s to be unsupported", rt.ID)
+			}
+		}
+	})
 }
 
 func TestParseEmitter_SetAndMap(t *testing.T) {
@@ -352,6 +401,7 @@ func TestParseEmitter_SetAndMap(t *testing.T) {
 	bigRT := &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}
 	dateRT := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
 	symRT := &reflection.RunType{ID: "sym", Kind: reflection.KindSymbol}
+	anyRT := &reflection.RunType{ID: "any", Kind: reflection.KindAny}
 
 	setItem := &reflection.RunType{ID: "setItem", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Child: makeRef("dat")}
 	setRT := &reflection.RunType{
@@ -364,6 +414,13 @@ func TestParseEmitter_SetAndMap(t *testing.T) {
 			Params: map[string]any{"minItems": float64(1)},
 		},
 	}
+	setSymItem := &reflection.RunType{ID: "setSymItem", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Child: makeRef("sym")}
+	setSymRT := &reflection.RunType{
+		ID:        "setSym",
+		Kind:      reflection.KindClass,
+		SubKind:   reflection.SubKindSet,
+		Arguments: []*reflection.RunType{makeRef("setSymItem")},
+	}
 
 	mapKey := &reflection.RunType{ID: "mapKey", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapKey, Child: makeRef("big")}
 	mapVal := &reflection.RunType{ID: "mapVal", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapValue, Child: makeRef("str")}
@@ -372,6 +429,15 @@ func TestParseEmitter_SetAndMap(t *testing.T) {
 		Kind:      reflection.KindClass,
 		SubKind:   reflection.SubKindMap,
 		Arguments: []*reflection.RunType{makeRef("mapKey"), makeRef("mapVal")},
+	}
+
+	mapAnyKey := &reflection.RunType{ID: "mapAnyKey", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapKey, Child: makeRef("any")}
+	mapAnyVal := &reflection.RunType{ID: "mapAnyVal", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapValue, Child: makeRef("any")}
+	mapAnyRT := &reflection.RunType{
+		ID:        "mapAny",
+		Kind:      reflection.KindClass,
+		SubKind:   reflection.SubKindMap,
+		Arguments: []*reflection.RunType{makeRef("mapAnyKey"), makeRef("mapAnyVal")},
 	}
 
 	mapBadKey := &reflection.RunType{ID: "mapBadKey", Kind: reflection.KindParameter, SubKind: reflection.SubKindMapKey, Child: makeRef("sym")}
@@ -383,9 +449,10 @@ func TestParseEmitter_SetAndMap(t *testing.T) {
 	}
 
 	types := map[string]*reflection.RunType{
-		"str": strRT, "big": bigRT, "dat": dateRT, "sym": symRT,
-		"setItem": setItem, "setDate": setRT,
+		"str": strRT, "big": bigRT, "dat": dateRT, "sym": symRT, "any": anyRT,
+		"setItem": setItem, "setDate": setRT, "setSymItem": setSymItem, "setSym": setSymRT,
 		"mapKey": mapKey, "mapVal": mapVal, "mapBigStr": mapRT,
+		"mapAnyKey": mapAnyKey, "mapAnyVal": mapAnyVal, "mapAny": mapAnyRT,
 		"mapBadKey": mapBadKey, "mapSym": mapSymRT,
 	}
 
@@ -410,6 +477,13 @@ func TestParseEmitter_SetAndMap(t *testing.T) {
 		assertNoErrorOrPathArrays(t, code)
 	})
 
+	t.Run("Set<symbol> unsupported", func(t *testing.T) {
+		_, _, unsupported, _, _ := compileParseGraph(t, setSymRT, types, false)
+		if !unsupported {
+			t.Errorf("expected Set<symbol> to be unsupported")
+		}
+	})
+
 	t.Run("Map<bigint, string>", func(t *testing.T) {
 		code, noop, unsupported, _, _ := compileParseGraph(t, mapRT, types, false)
 		if unsupported || noop {
@@ -426,6 +500,19 @@ func TestParseEmitter_SetAndMap(t *testing.T) {
 			"m0.set(k0, val0)",
 			"v = m0",
 		} {
+			if !strings.Contains(code, want) {
+				t.Errorf("want %q in:\n%s", want, code)
+			}
+		}
+		assertNoErrorOrPathArrays(t, code)
+	})
+
+	t.Run("Map<any, any> skips key/value locals", func(t *testing.T) {
+		code, noop, unsupported, _, _ := compileParseGraph(t, mapAnyRT, types, false)
+		if unsupported || noop {
+			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
+		}
+		for _, want := range []string{"!Array.isArray(e0) || e0.length !== 2", "m0.set(e0[0], e0[1])"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
