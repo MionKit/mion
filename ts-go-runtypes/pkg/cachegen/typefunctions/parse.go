@@ -244,7 +244,7 @@ func emitTemplateLiteralParse(rt *reflection.RunType, ctx *EmitContext, v string
 	}
 }
 
-// emitParseFormatCheck gates error-array allocation behind EmitValidateCheck so valid inputs allocate zero arrays.
+// Avoid allocating error arrays on valid inputs.
 func emitParseFormatCheck(emitter formats.Emitter, annotation *reflection.FormatAnnotation, v string, ctx *EmitContext) string {
 	errCheck := emitter.EmitValidationErrorsCheck(annotation, v, "pth", "er", ctx)
 	if errCheck == "" {
