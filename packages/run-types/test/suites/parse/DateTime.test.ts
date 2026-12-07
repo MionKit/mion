@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId, ValidationError} from '@mionjs/run-types';
+import {createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
 import type * as TFT from '@mionjs/run-types/formats/temporal';
@@ -189,6 +189,6 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
     expect(() => parseStatic('not-a-date')).toThrow(RangeError);
-    expect(() => parseStatic('2019-12-31')).toThrow(ValidationError);
+    expectValidationError(parseStatic, '2019-12-31');
   });
 });

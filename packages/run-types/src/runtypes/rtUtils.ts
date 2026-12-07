@@ -27,11 +27,16 @@ import {
 } from './classSerializerRegistry.ts';
 import {CircularReferenceError} from './circular.ts';
 import type {CircularPath} from './circular.ts';
-import {ValidationError} from './parseErrors.ts';
 import type {ClassSerializerEntry} from './classSerializerRegistry.ts';
 import type {DataOnly} from './dataOnly.ts';
 import type {CompTimeArgs} from '../markers.ts';
 import type {PureFnId} from './pureFn.ts';
+
+export const PARSE_VALIDATION_ERROR_PREFIX = 'rt-parse-validation-error';
+
+export function isParseValidationError(err: unknown): err is Error {
+  return err instanceof Error && err.message.startsWith(PARSE_VALIDATION_ERROR_PREFIX);
+}
 
 /** Shape of rtUtils. Must be defined as a type — `typeof rtUtils` breaks reflection. */
 export type RTUtils = typeof rtUtils;
@@ -200,8 +205,11 @@ const rtUtils = {
   circularError(path: CircularPath): CircularReferenceError {
     return new CircularReferenceError(path);
   },
-  validationError(expected?: string): ValidationError {
-    return new ValidationError(expected);
+  invalid(expected?: string): Error {
+    return new Error(expected ? `${PARSE_VALIDATION_ERROR_PREFIX}: ${expected}` : PARSE_VALIDATION_ERROR_PREFIX);
+  },
+  isInvalid(err: unknown): boolean {
+    return isParseValidationError(err);
   },
   // Custom user-class (de)serializer lookup, called by emitted bodies with the class node's `rt.ID` plus its
   // build-time class name: exact instantiation ids match first, then the class-name fallback lane (one

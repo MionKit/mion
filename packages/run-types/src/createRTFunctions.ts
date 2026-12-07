@@ -179,7 +179,7 @@ export type JsonEncoderOptions = {strategy?: JsonEncoderStrategy; rejectCircular
 export type JsonDecoderStrategy = JsonValueStrategy;
 export type JsonDecoderOptions = {strategy?: JsonDecoderStrategy};
 
-/** Decodes and validates wire input; throws `ValidationError` or decode errors on malformed wire shapes. **/
+/** Decodes and validates wire input; throws a parse validation error or decode error on malformed wire shapes. **/
 export type ParseFn<T = unknown> = (value: unknown) => DataOnly<T>;
 
 /** Compile-time options; defaults to `strategy: 'clone'` (`'mutate'` and `'compact'` are not implemented yet). **/
@@ -318,7 +318,7 @@ export const createRestoreFromJsonFn = createTypeFnArgsFunction<RestoreFromJsonF
     id?: InjectTypeFnArgs<T, 'restoreFromJsonClone'>
   ) => RestoreFromJsonFn<T>);
 
-/** Decodes and validates in one pass; throws `ValidationError` or `restoreFromJson` decode errors. **/
+/** Decodes and validates in one pass; throws a parse validation error or `restoreFromJson` decode error. **/
 export const createParseFn = createTypeFnArgsFunction<ParseFn>('createParseFn', identityValueFn) as unknown as (<T>(
   runType: RunType<T>,
   options?: CompTimeFnArgs<ParseOptions>,

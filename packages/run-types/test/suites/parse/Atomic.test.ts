@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId, ValidationError} from '@mionjs/run-types';
+import {createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
 import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
@@ -426,6 +426,6 @@ describe('parse phase 1: atomic TypeFormat checks (paired static and reflection)
       assertParseMatchesOracle(parseReflect, oracleStatic, input);
     }
     expect(() => parseStatic('not-a-url')).toThrow(TypeError);
-    expect(() => parseStatic('https://example.com/too-long-path')).toThrow(ValidationError);
+    expectValidationError(parseStatic, 'https://example.com/too-long-path');
   });
 });

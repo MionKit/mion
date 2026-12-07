@@ -1,11 +1,17 @@
 import {expect} from 'vitest';
-import {ValidationError, type ParseFn, type RestoreFromJsonFn, type ValidateFn} from '@mionjs/run-types';
+import {
+  isParseValidationError,
+  PARSE_VALIDATION_ERROR_PREFIX,
+  type ParseFn,
+  type RestoreFromJsonFn,
+  type ValidateFn,
+} from '@mionjs/run-types';
 import {deepCloneForRoundTrip} from '../../util/equalsHelpers.ts';
 
 export function createReferenceParse<T>(restore: RestoreFromJsonFn<T>, validate: ValidateFn<T>): ParseFn<T> {
   return (input: unknown) => {
     const restored = restore(deepCloneForRoundTrip(input));
-    if (!validate(restored)) throw new ValidationError();
+    if (!validate(restored)) throw new Error(PARSE_VALIDATION_ERROR_PREFIX);
     return restored;
   };
 }
@@ -16,7 +22,7 @@ function runParse(fn: (value: unknown) => unknown, input: unknown): ParseOutcome
   try {
     return {kind: 'ok', value: fn(input)};
   } catch (err) {
-    if (err instanceof ValidationError) return {kind: 'validation'};
+    if (isParseValidationError(err)) return {kind: 'validation'};
     if (err instanceof Error) return {kind: 'throw', ctor: err.constructor, message: err.message};
     return {kind: 'throw', ctor: typeof err, message: String(err)};
   }
@@ -48,11 +54,12 @@ export function assertParseMatchesOracle<T>(
 export function expectValidationError(fn: (v: unknown) => unknown, input: unknown, expected?: string): void {
   try {
     fn(input);
-    expect.unreachable(`expected ValidationError(${expected ?? ''}) for ${String(input)}`);
+    expect.unreachable(`expected parse validation error (${expected ?? ''}) for ${String(input)}`);
   } catch (err) {
-    expect(err).toBeInstanceOf(ValidationError);
+    expect(err).toBeInstanceOf(Error);
+    expect(isParseValidationError(err)).toBe(true);
     if (expected !== undefined) {
-      expect((err as ValidationError).expected).toBe(expected);
+      expect((err as Error).message).toBe(`${PARSE_VALIDATION_ERROR_PREFIX}: ${expected}`);
     }
   }
 }

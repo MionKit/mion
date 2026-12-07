@@ -1,8 +1,15 @@
 import {describe, expect, it} from 'vitest';
-import {createParseFn, createRestoreFromJsonFn, createValidateFn, overrideParse, ValidationError} from '@mionjs/run-types';
+import {
+  createParseFn,
+  createRestoreFromJsonFn,
+  createValidateFn,
+  isParseValidationError,
+  overrideParse,
+  PARSE_VALIDATION_ERROR_PREFIX,
+} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
-import {assertParseMatchesOracle, createReferenceParse} from './oracle.ts';
+import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
 
 interface CustomParsed {
   raw: string;
@@ -10,29 +17,27 @@ interface CustomParsed {
 
 overrideParse<CustomParsed>((value) => ({raw: String(value)}));
 
-describe('parse phase 0: error classes & rtUtils helpers', () => {
-  it('constructs ValidationError with optional expected', () => {
-    const err = new ValidationError('stringFormat');
-    expect(err).toBeInstanceOf(Error);
-    expect(err).toBeInstanceOf(ValidationError);
-    expect(err.name).toBe('ValidationError');
-    expect(err.expected).toBe('stringFormat');
-    expect(err.message).toContain('stringFormat');
-
-    const bare = new ValidationError();
-    expect(bare.expected).toBeUndefined();
-    expect(bare.message).toBe('Validation failed');
-  });
-
-  it('exposes validationError factory on rtUtils', () => {
+describe('parse phase 0: rtUtils invalid helpers & exports', () => {
+  it('exposes invalid and isInvalid on rtUtils with PARSE_VALIDATION_ERROR_PREFIX', () => {
     const utl = getRTUtils();
-    const val = utl.validationError('number');
-    expect(val).toBeInstanceOf(ValidationError);
-    expect(val.expected).toBe('number');
+    const val = utl.invalid('number');
+    expect(val).toBeInstanceOf(Error);
+    expect(val.message).toBe(`${PARSE_VALIDATION_ERROR_PREFIX}: number`);
+    expect(utl.isInvalid(val)).toBe(true);
+    expect(isParseValidationError(val)).toBe(true);
 
-    const bareVal = utl.validationError();
-    expect(bareVal).toBeInstanceOf(ValidationError);
-    expect(bareVal.expected).toBeUndefined();
+    const bareVal = utl.invalid();
+    expect(bareVal).toBeInstanceOf(Error);
+    expect(bareVal.message).toBe(PARSE_VALIDATION_ERROR_PREFIX);
+    expect(utl.isInvalid(bareVal)).toBe(true);
+    expect(isParseValidationError(bareVal)).toBe(true);
+
+    expect(utl.isInvalid(new Error('other'))).toBe(false);
+    expect(utl.isInvalid(new TypeError('bad url'))).toBe(false);
+    expect(utl.isInvalid(PARSE_VALIDATION_ERROR_PREFIX)).toBe(false);
+    expect(utl.isInvalid(null)).toBe(false);
+    expect(isParseValidationError(new Error('other'))).toBe(false);
+    expect(isParseValidationError({message: PARSE_VALIDATION_ERROR_PREFIX})).toBe(false);
   });
 });
 
@@ -128,21 +133,15 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
     expect(input).toEqual({name: 'Alice', age: 30, role: 'admin', createdAt: iso, extra: 'dropped'});
   });
 
-  it('throws ValidationError on wrong wire type, literal mismatch, format failure, non-finite number, or invalid Date', () => {
-    expect(() => oracleUser({name: 123, age: 30, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'})).toThrow(ValidationError);
-    expect(() => oracleUser({name: 'Alice', age: 30, role: 'superadmin', createdAt: '2026-01-02T00:00:00.000Z'})).toThrow(
-      ValidationError
-    );
-    expect(() => oracleUser({name: 'Al', age: 30, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'})).toThrow(
-      ValidationError
-    );
-    expect(() => oracleUser({name: 'Alice', age: Number.NaN, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'})).toThrow(
-      ValidationError
-    );
-    expect(() => oracleUser({name: 'Alice', age: 30, role: 'admin', createdAt: 'not-a-date'})).toThrow(ValidationError);
+  it('throws parse validation error on wrong wire type, literal mismatch, format failure, non-finite number, or invalid Date', () => {
+    expectValidationError(oracleUser, {name: 123, age: 30, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'});
+    expectValidationError(oracleUser, {name: 'Alice', age: 30, role: 'superadmin', createdAt: '2026-01-02T00:00:00.000Z'});
+    expectValidationError(oracleUser, {name: 'Al', age: 30, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'});
+    expectValidationError(oracleUser, {name: 'Alice', age: Number.NaN, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'});
+    expectValidationError(oracleUser, {name: 'Alice', age: 30, role: 'admin', createdAt: 'not-a-date'});
   });
 
-  it('assertParseMatchesOracle verifies valid, ValidationError, and decode throw agreement', () => {
+  it('assertParseMatchesOracle verifies valid, parse validation error, and decode throw agreement', () => {
     const parseUnknown = createParseFn<unknown>();
     const oracleUnknown = createReferenceParse<unknown>(createRestoreFromJsonFn<unknown>(), createValidateFn<unknown>());
     assertParseMatchesOracle(parseUnknown, oracleUnknown, {a: 1, nested: ['x']});
@@ -167,7 +166,7 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
     });
   });
 
-  it('propagates native URL TypeError and throws ValidationError for invalid Date or wire mismatches', () => {
+  it('propagates native URL TypeError and throws parse validation error for invalid Date or wire mismatches', () => {
     interface NestedWire {
       link: URL;
       dates: Set<Date>;
@@ -180,9 +179,9 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
       byKey: [['a', '2026-01-02T00:00:00.000Z']],
     };
     expect(() => oracleNested({...valid, link: 'not-a-url'})).toThrow(TypeError);
-    expect(() => oracleNested({...valid, dates: ['not-a-date']})).toThrow(ValidationError);
-    expect(() => oracleNested({...valid, byKey: [['a', 'not-a-date']]})).toThrow(ValidationError);
-    expect(() => oracleNested({...valid, dates: [123]})).toThrow(ValidationError);
-    expect(() => oracleNested({...valid, byKey: [['a', 123]]})).toThrow(ValidationError);
+    expectValidationError(oracleNested, {...valid, dates: ['not-a-date']});
+    expectValidationError(oracleNested, {...valid, byKey: [['a', 'not-a-date']]});
+    expectValidationError(oracleNested, {...valid, dates: [123]});
+    expectValidationError(oracleNested, {...valid, byKey: [['a', 123]]});
   });
 });

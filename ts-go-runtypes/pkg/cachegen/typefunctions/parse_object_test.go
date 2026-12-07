@@ -82,15 +82,15 @@ func TestParseEmitter_Objects(t *testing.T) {
 		}
 		for _, want := range []string{
 			"typeof v === 'object' && v !== null && !Array.isArray(v)",
-			"utl.validationError('object')",
+			"utl.invalid('object')",
 			"const r0 = {};",
 			"typeof el0 !== 'string'",
 			"r0.name = el0;",
 			"if (v.age !== undefined)",
 			"r0.age = el1;",
-			"if (!('meta' in v)) throw utl.validationError('unknown');",
+			"if (!('meta' in v)) throw utl.invalid('unknown');",
 			"r0.meta = v.meta;",
-			"if (!('tag' in v)) throw utl.validationError('any');",
+			"if (!('tag' in v)) throw utl.invalid('any');",
 			"r0.tag = v.tag;",
 			"v = r0;",
 		} {
@@ -98,7 +98,7 @@ func TestParseEmitter_Objects(t *testing.T) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
 		}
-		if strings.Contains(code, "utl.validationError('never')") {
+		if strings.Contains(code, "utl.invalid('never')") {
 			t.Errorf("non-strict parse must not emit unknown-key throw:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
@@ -151,10 +151,10 @@ func TestParseEmitter_Objects(t *testing.T) {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
 		code := strings.Join(append(walker.ContextItems.liveIn(inner), inner), "\n")
-		if !strings.Contains(code, "utl.validationError('never')") {
+		if !strings.Contains(code, "utl.invalid('never')") {
 			t.Errorf("want strict unknown-key throw in:\n%s", code)
 		}
-		strictPos := strings.Index(code, "utl.validationError('never')")
+		strictPos := strings.Index(code, "utl.invalid('never')")
 		rebindPos := strings.Index(code, "v = r0;")
 		if strictPos < 0 || rebindPos < 0 || strictPos > rebindPos {
 			t.Errorf("strict check must run before v = r0 rebind:\n%s", code)
@@ -252,7 +252,7 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 			`if (k0 === 'id') continue;`,
 			"reIdx0.test(k0)",
 			"new Date(el0)",
-			"throw utl.validationError('never');",
+			"throw utl.invalid('never');",
 			"r0.id = el1;",
 		} {
 			if !strings.Contains(code, want) {
@@ -277,7 +277,7 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
 		}
-		if strings.Contains(code, "utl.validationError('never')") {
+		if strings.Contains(code, "utl.invalid('never')") {
 			t.Errorf("combined index signature must fall back to unpatterned signature, not reject:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
@@ -366,8 +366,8 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 		if unsupported || noop {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
-		if !strings.Contains(code, "utl.validationError('formattedObject')") {
-			t.Errorf("want formattedObject validationError in:\n%s", code)
+		if !strings.Contains(code, "utl.invalid('formattedObject')") {
+			t.Errorf("want formattedObject utl.invalid in:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
 	})
@@ -382,13 +382,13 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 			"new Date(el0)",
 			"r0[k0] = v[k0];",
 			unsafeKeyThrow("k0"),
-			"utl.validationError('object')",
+			"utl.invalid('object')",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
 		}
-		if strings.Contains(code, "utl.validationError('never')") {
+		if strings.Contains(code, "utl.invalid('never')") {
 			t.Errorf("patternProperties must not reject unrelated keys:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
@@ -399,8 +399,8 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 		if unsupported || noop {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
-		if !strings.Contains(code, "utl.validationError('object')") {
-			t.Errorf("want propertyNames validationError in:\n%s", code)
+		if !strings.Contains(code, "utl.invalid('object')") {
+			t.Errorf("want propertyNames utl.invalid in:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
 	})
@@ -414,7 +414,7 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 			"utl.getClassSerializer(",
 			"utl.deserializeClass(",
 			"?.fn(v) ?? true",
-			"utl.validationError('object')",
+			"utl.invalid('object')",
 			"const r0 = {};",
 		} {
 			if !strings.Contains(namedCode, want) {
