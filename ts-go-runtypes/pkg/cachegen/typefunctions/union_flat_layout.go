@@ -32,7 +32,7 @@ type FlatLayout struct {
 	// DiscName is the discriminant property name (valid only with HasDiscriminant); DiscIsSafeName is its safe-name flag.
 	DiscName       string
 	DiscIsSafeName bool
-	// DiscValues holds each ObjectMember's rendered JS discriminant literal, parallel to ObjectMembers.
+	// DiscValues holds rendered JS discriminant literals, parallel to ObjectMembers.
 	DiscValues []string
 	// AtomicsExtraProof is true iff no atomic member can hide an undeclared key anywhere in its subtree.
 	// An array is an ATOMIC member, so `{a: string}[] | number` has no ObjectMembers at all: without this the
