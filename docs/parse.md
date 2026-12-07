@@ -24,7 +24,7 @@ Why now:
    - Invalid `URL` string: throws native `TypeError` from `new URL(v)`.
    - Invalid `Temporal.*` string: throws native `RangeError` / `TypeError` from `Temporal.X.from(v)`.
    - Custom class serializer `deserialize` throw: propagates the same error.
-2. **`ValidationError` (everything `validate(restored) === false` rejects) -> fail fast**:
+2. **Validation failure (everything `validate(restored) === false` rejects) -> fail fast**:
    - Wrong wire `typeof` (e.g. number where string, boolean, `Date`, `URL`, `Temporal`, or `bigint` wire string is expected).
    - Wrong literal or enum value.
    - Non-array for array, tuple, `Set`, or `Map` (or non-2-element entry in `Map`).
@@ -32,8 +32,8 @@ Why now:
    - Invalid `Date` (`Number.isNaN(d.getTime())`) or non-digit `bigint` string.
    - `numberMode` failure (`NaN` / `Infinity` when `isFinite`), template-literal regex mismatch.
    - Any `TypeFormat`, `contains`, `patternProperties`, `propertyNames`, or unknown-key check (`checkUnknowns` / `checkUnionUnknowns`).
-   - Throws `utl.validationError(expected)` immediately (no path array, no `errors[]` array).
-   - Callers needing detailed `RTValidationError[]` with paths catch `ValidationError` and run `getValidationErrors(restoreFromJson(raw))` on the cold failure path.
+   - Throws `utl.invalid(expected)` immediately: a plain `Error` prefixed with `'rt-parse-validation-error'` (no path array, no `errors[]` array, no extra Error subclass).
+   - Callers needing detailed `RTValidationError[]` with paths check `isParseValidationError(err)` (or `'rt-parse-validation-error'` prefix) and run `getValidationErrors(restoreFromJson(raw))` on the cold failure path.
 
 ### Rule 3: Zero-allocation happy path & tiny generated code
 - On valid input, `parse(v)` returns `DataOnly<T>` directly:
@@ -68,8 +68,7 @@ Why now:
   export interface ParseOptions extends ValidateOptions, RestoreFromJsonOptions {}
   export const createParseFn = ... // supports createParseFn<T>(), createParseFn(val), and createParseFn(runType)
   ```
-- Minimal error class in `packages/run-types/src/runtypes/parseErrors.ts` (exported from `packages/run-types/src/index.ts`):
-  - `ValidationError extends Error` (`expected?: string`).
+- No new Error subclass: validation failures throw a plain `Error` prefixed with `PARSE_VALIDATION_ERROR_PREFIX = 'rt-parse-validation-error'` (checked via `isParseValidationError(err)` / `utl.isInvalid(err)`).
 - Separate string entrypoint (Phase 7): `createJsonParseFn<T>()` taking `string` -> `JSON.parse(s)` -> `parse(raw)`, accepting the same `ParseOptions`.
 
 ### Go Resolver & Emitter Touchpoints (`ts-go-runtypes/`)
@@ -91,7 +90,7 @@ Every implementation phase is verified against a 5-line reference oracle built d
 function createReferenceParse<T>(restore: RestoreFromJsonFn<T>, validate: ValidateFn<T>): ParseFn<T> {
   return (input: unknown) => {
     const restored = restore(deepCloneForRoundTrip(input));
-    if (!validate(restored)) throw new ValidationError();
+    if (!validate(restored)) throw new Error('rt-parse-validation-error');
     return restored;
   };
 }
@@ -99,24 +98,24 @@ function createReferenceParse<T>(restore: RestoreFromJsonFn<T>, validate: Valida
 
 1. **Valid input**: `parse(input)` deep-equals `restoreFromJson(input)`, `validate(restored) === true`, and `input` is never mutated under `clone`.
 2. **Decode throw**: `parse(input)` throws the exact same error type/message as `restoreFromJson(input)` (union envelope/index, `fixedTuples`, unsafe property key, `URL`, `Temporal.*`, custom class `deserialize`).
-3. **Validation failure**: when `restoreFromJson` succeeds and `validate(restored) === false`, `parse(input)` throws `ValidationError`.
+3. **Validation failure**: when `restoreFromJson` succeeds and `validate(restored) === false`, `parse(input)` throws a plain `Error` starting with `'rt-parse-validation-error'`.
 4. **Both marker call shapes**: every test suite covers both static `createParseFn<T>()` and reflection `createParseFn(val)` as paired tests.
 
 ---
 
 ## 4. Phased Implementation Order
 
-1. **Phase 0: Plumbing, Error Classes & Reference Oracle** (done)
+1. **Phase 0: Plumbing & Reference Oracle** (done)
 2. **Phase 1: Atomic Types (`clone`)** (done)
 3. **Phase 1b: Lean Fail-Fast Errors** (done)
 4. **Phase 2: Arrays, Tuples & Native Iterables (`Set`, `Map`) (`clone`)** (done)
 5. **Phase 3: Interfaces, Object Literals, Classes & Records (`clone`)** (done)
 6. **Phase 4: Unions (`clone`)** (done)
-7. **Phase 4b: Exact Error Parity with `restoreFromJson` + `validate`**
-   - Remove the extra decode error class completely; emit the exact `restoreFromJson` throws for union envelope/index, `fixedTuples`, unsafe keys, `URL`, and `Temporal.*`, and throw `ValidationError` for everything `validate` rejects (including wrong wire types). Simplify `oracle.ts` to `restoreFromJson` + `validate` with zero heuristics.
-8. **Phase 5: Recursive & Circular Types (`clone`)**
-   - Direct child `parse` calls (`EmitDependencyCall`), self/mutually recursive types, `rejectCircularRefs` guard.
-9. **Phase 6: `mutate` and `compact` Strategies**
-   - Add `strategy: 'mutate'` (in-place with `checkUnknowns` / `checkUnionUnknowns`) and `strategy: 'compact'` (positional object wire) to `ParseEmitter`, verified against the reference oracle on all suites.
-10. **Phase 7: `createJsonParseFn<T>()`, Security Oracles, `scriptc` Native Parity & Docs**
+7. **Phase 4b: Exact Error Parity with `restoreFromJson` + `validate`** (done)
+8. **Phase 5: Recursive & Circular Types (`clone`)** (done)
+9. **Phase 5b: Replace custom validation error class with `utl.invalid(name)`**
+   - Drop custom validation error class; emit `utl.invalid(name)` (`Error('rt-parse-validation-error: ' + name)`) and `utl.isInvalid(err)`.
+10. **Phase 6: `mutate` and `compact` Strategies**
+    - Add `strategy: 'mutate'` (in-place with `checkUnknowns` / `checkUnionUnknowns`) and `strategy: 'compact'` (positional object wire) to `ParseEmitter`, verified against the reference oracle on all suites.
+11. **Phase 7: `createJsonParseFn<T>()`, Security Oracles, `scriptc` Native Parity & Docs**
     - `createJsonParseFn<T>()` string entrypoint, Go coverage tests (`must_validate_json_test.go`, `nondata_agreement_test.go`, `tsmark_test.go`), JS `GC-GUARD` security oracle, `scriptc` native test lane parity, and website docs. (Router/client adoption and `@mionjs/core` dependency-graph review stay separate follow-ups.)
