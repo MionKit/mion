@@ -85,3 +85,22 @@ export const parseCircular = createParseFn<unknown>(undefined, {rejectCircularRe
 		}
 	}
 }
+
+func TestParseOptions_OverrideParseAppliesToAllVariants(t *testing.T) {
+	modules := scanEntryModules(t, `import {createParseFn, overrideParse} from '@mionjs/run-types';
+interface Custom { raw: string }
+overrideParse<Custom>((v) => ({raw: String(v)}));
+export const parsePlain = createParseFn<Custom>();
+export const parseStrict = createParseFn<Custom>(undefined, {checkUnknowns: true});
+export const parseUnion = createParseFn<Custom>(undefined, {checkUnionUnknowns: true});
+`)
+	for _, opName := range []string{"parseClone", "parseCloneStrict", "parseCloneUnionKeys"} {
+		name, ok := findEntryWith(modules, familyPrefix(t, opName))
+		if !ok {
+			t.Fatalf("missing overridden entry for %s\nmodules: %v", opName, keys(modules))
+		}
+		if body := modules[name]; len(body) == 0 {
+			t.Fatalf("empty entry body for %s", name)
+		}
+	}
+}

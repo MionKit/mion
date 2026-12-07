@@ -2,28 +2,9 @@ package typefunctions
 
 import "github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 
-// parseStrategy selects how ParseEmitter handles decoded containers (clone is the Phase 0-5 default).
-type parseStrategy int
-
-const (
-	parseStrategyClone parseStrategy = iota
-)
-
-// parseUnknownsMode selects how ParseEmitter handles undeclared object keys.
-type parseUnknownsMode int
-
-const (
-	parseUnknownsDefault parseUnknownsMode = iota
-	parseUnknownsStrict
-	parseUnknownsUnionKeys
-)
-
 // ParseEmitter emits fused wire decoding + validation bodies for the `parse` family.
 // Phase 0 stub: only root `any` / `unknown` pass through as identity noops; all other kinds emit CodeNS.
-type ParseEmitter struct {
-	strategy parseStrategy
-	unknowns parseUnknownsMode
-}
+type ParseEmitter struct{}
 
 func (ParseEmitter) Args() []ArgSpec {
 	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}

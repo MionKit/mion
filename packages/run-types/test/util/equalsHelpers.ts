@@ -200,7 +200,14 @@ export function deepCloneForRoundTrip(value: any): any {
   }
   if (Array.isArray(value)) return value.map(deepCloneForRoundTrip);
   const out: any = {};
-  for (const key of Object.keys(value)) out[key] = deepCloneForRoundTrip(value[key]);
+  for (const key of Object.keys(value)) {
+    const cloned = deepCloneForRoundTrip(value[key]);
+    if (key === '__proto__') {
+      Object.defineProperty(out, key, {value: cloned, enumerable: true, writable: true, configurable: true});
+    } else {
+      out[key] = cloned;
+    }
+  }
   return out;
 }
 
