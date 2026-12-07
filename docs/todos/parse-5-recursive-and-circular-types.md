@@ -9,15 +9,15 @@ created: 2026-12-06
 
 ## Problem
 
-Blocked until union arms land in `ParseEmitter`.
+Blocked until error parity with `restoreFromJson` + `validate` lands on `main`.
 
-Named and recursive types are not inlined; they compile into separate child factories called via `EmitDependencyCall` (`walker.go:606,651`). Because `parse` is fail-fast with no path or error-list arrays, child calls need zero `try/catch` overhead and zero array allocations: `v = prs_<child>(v)` propagates `SerializationError` and `ValidationError` straight up the stack. Also wire `{rejectCircularRefs: true}` for in-memory JS objects with cycles.
+Named and recursive types are not inlined; they compile into separate child factories called via `EmitDependencyCall` (`walker.go:606,651`). Because `parse` is fail-fast with no path or error-list arrays, child calls need zero `try/catch` overhead and zero array allocations: `v = prs_<child>(v)` propagates `ValidationError` and decode errors straight up the stack. Also wire `{rejectCircularRefs: true}` for in-memory JS objects with cycles.
 
 ## Plan
 
 ### 1. External dependency calls (`parse.go`, `walker.go`)
 - Verify `ParseEmitter.EmitDependencyCall` (`emitter.go:56`) emits a plain direct call `ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)` (zero `try/catch`, zero path/error arguments).
-- Verify self-referential interfaces (`TreeNode`, `LinkedList`), mutually recursive types (`A <-> B`), recursive arrays, and recursive unions (`JsonValue`) compile without infinite recursion and propagate both `SerializationError` and `ValidationError` cleanly from arbitrary depth.
+- Verify self-referential interfaces (`TreeNode`, `LinkedList`), mutually recursive types (`A <-> B`), recursive arrays, and recursive unions (`JsonValue`) compile without infinite recursion and propagate `ValidationError` and decode errors cleanly from arbitrary depth.
 
 ### 2. Circular reference guard (`{rejectCircularRefs: true}`)
 - Implement `ParseEmitter.EmitCircularGuard(fcpAlias, skeletonConst)` (`walker.go:515-524`), mirroring `ValidateEmitter` / `jsonEncoder`:

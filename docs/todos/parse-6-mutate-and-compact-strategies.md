@@ -27,7 +27,7 @@ Blocked until `clone` passes all 5 type phases (Atomic through Recursive).
 
 ### 3. `compact` strategy in `ParseEmitter` (`parse.go`)
 - Mirror `json_compact_restore.go:151-213` and `union_flat_compact.go:15-100`:
-  - Objects arrive as positional arrays: check `Array.isArray(v)` and exact positional length -> else `throw utl.serializationError('object')`.
+  - Objects arrive as positional arrays: check `Array.isArray(v)` and exact positional length -> else `throw utl.validationError('object')`.
   - Rebuild keyed object slot by slot, handling `firstFreeAbsentMarker` for optional slots, parsing each slot directly (zero path or error array allocations).
   - Compact unions use `buildCompactFlatLayout`.
 
