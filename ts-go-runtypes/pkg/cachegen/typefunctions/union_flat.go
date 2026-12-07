@@ -327,8 +327,7 @@ func emitEnvelopedUnionRestore(ctx *EmitContext, v string, layout FlatLayout, ob
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		// A positional merged object must arrive as an array; a keyed one must be a plain object.
-		// Anything else is left untouched for validation.
+		// Leave wrong-shaped payloads untouched for validation.
 		if layout.PositionalMerged {
 			body = "if (Array.isArray(" + v + ")) {" + body + "}"
 		} else if body != "" {
