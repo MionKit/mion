@@ -142,8 +142,11 @@ var corpusNonData = map[string]bool{
 
 // corpusExempt names the families the grid leaves out, each with the reason.
 var corpusExempt = map[string]string{
-	"jsc": "the JSON Schema family reports no diagnostics",
-	"csr": "internal to registerClassSerializer, it carries a class name only",
+	"jsc":  "the JSON Schema family reports no diagnostics",
+	"csr":  "internal to registerClassSerializer, it carries a class name only",
+	"prs":  "Phase 0 stub emits only any/unknown noops; concrete kinds and diagnostics land in later phases",
+	"prst": "Phase 0 stub emits only any/unknown noops; concrete kinds and diagnostics land in later phases",
+	"pruk": "Phase 0 stub emits only any/unknown noops; concrete kinds and diagnostics land in later phases",
 }
 
 type corpusCell struct {
