@@ -11,7 +11,7 @@ created: 2026-12-06
 
 Blocked until object/interface arms land in `ParseEmitter`.
 
-Implement `KindUnion` in `ParseEmitter` under `clone` mode, handling both non-enveloped JSON-identity unions and flat-union enveloped wire shapes (`[memberIndex, value]` and `[-1, mergedObject]`), including `checkUnionUnknowns`.
+Implement `KindUnion` in `ParseEmitter` under `clone` mode, handling both non-enveloped JSON-identity unions and flat-union enveloped wire shapes (`[memberIndex, value]` and `[-1, mergedObject]`), including `checkUnionUnknowns`, with zero error/path array allocations.
 
 ## Plan
 
@@ -21,18 +21,18 @@ Implement `KindUnion` in `ParseEmitter` under `clone` mode, handling both non-en
 ### 2. Non-enveloped unions (`!layout.AtomicNeedsTuple` / `atomicOnlyJsonIdentity`)
 - Dispatch by wire `typeof` / literal / discriminant across union members.
 - Parse with the matching member's arm.
-- If no member matches the wire shape or literal/enum discriminant, throw `SerializationError([], 'union')`.
-- If a member matches the wire shape but fails a format/value rule, collect into lazy `ValidationError` (if no other member accepts it).
+- If no member matches the wire shape or literal/enum discriminant, `throw utl.serializationError('union')`.
+- If a member matches the wire shape but fails a format/value rule (and no other member accepts it), `throw utl.validationError('union')`.
 
 ### 3. Enveloped unions (`[idx, val]` and `[-1, mergedObj]`)
 Mirror `union_flat.go:271-395` and `json_restore_clone.go:70`:
-- Guard envelope: check `Array.isArray(v) && v.length === 2 && typeof v[0] === 'number'` -> else throw `SerializationError([], 'union')`.
-- `idx >= 0` (atomic member): `switch (v[0])` directly to member `idx`'s parser on `v[1]` (no trial-and-error guessing). Out-of-range `idx` throws `SerializationError([], 'union')`.
+- Guard envelope: check `Array.isArray(v) && v.length === 2 && typeof v[0] === 'number'` -> else `throw utl.serializationError('union')`.
+- `idx >= 0` (atomic member): `switch (v[0])` directly to member `idx`'s parser on `v[1]` (no trial-and-error guessing). Out-of-range `idx` throws `utl.serializationError('union')`.
 - `idx === -1` (merged object/class members):
-  - Guard `v[1]` is a plain object -> else throw `SerializationError([], 'object')`.
+  - Guard `v[1]` is a plain object -> else `throw utl.serializationError('object')`.
   - Unwrap any merged-prop nested `[subIdx, val]` slots (failing fast with `SerializationError` on invalid `subIdx`).
   - Dispatch by detected literal discriminant when available (`discCandidateGuard` at `union_flat.go:48`), else try object members in order.
-  - When `checkUnionUnknowns: true` (`parseCloneUnionKeys`, mirroring `validate_union_keys.go:18-80`), reject keys undeclared by the matched member.
+  - When `checkUnionUnknowns: true` (`parseCloneUnionKeys`, mirroring `validate_union_keys.go:18-80`), reject keys undeclared by the matched member with `ValidationError`.
 
 ## Tests
 
@@ -47,7 +47,7 @@ Docs: none, because `parse` is not yet complete across recursive types and strat
 
 ## Fuzzing
 
-Cheap oracle: `assertParseMatchesOracle` over discriminated and mixed unions with valid, mutated-tag, and corrupt-envelope payloads.
+Deferred to Phase 7 once all type kinds and strategies are implemented.
 
 ## Out of scope
 

@@ -2,50 +2,49 @@
 
 ## Goal
 
-Build a new generated function family, `parse`, that fuses **wire decoding** (`restoreFromJson`) and **validation** (`validate` and `getValidationErrors`) into a single pass.
+Build a new generated function family, `parse`, that fuses **wire decoding** (`restoreFromJson`) and **validation** (`validate`) into a single pass.
 
 Why now:
-- **Speed**: one walk over the data instead of `restoreFromJson` + `validate` (+ `getValidationErrors` on failure), with zero array allocations on the happy path.
-- **`scriptc` alignment**: in `scriptc`, `JSON.parse(s) as WireType` throws on the first shape mismatch. Making `parse` fail fast with a serialization error on wrong wire types keeps Node and `scriptc` behavior aligned.
+- **Speed**: one walk over the data with **zero error arrays, zero path arrays, and zero `try/catch` unwind overhead**. Callers needing full per-field error lists with paths catch `ValidationError` and run `getValidationErrors(restoreFromJson(raw))` on the cold path (same two-tier pattern as `validate` -> `getValidationErrors`).
+- **`scriptc` alignment**: in `scriptc`, `JSON.parse(s) as WireType` throws on the first shape mismatch. Making `parse` fail fast with `SerializationError` on wrong wire types keeps Node and `scriptc` behavior aligned.
 
 ---
 
 ## 1. Core Rules & Error Model
 
 ### Rule 1: Check wire shape BEFORE transforming, check runtime value AFTER transforming
-- **Before**: validate the JSON wire type (`typeof`, `Array.isArray`, plain object check, bigint regex, union `[idx, val]` envelope) before calling any constructor or reading `.length` / properties.
-- **After**: for kinds whose constructor can still produce an invalid value, validate the result right after casting:
-  - `Date`: `typeof v === 'string'` -> `const d = new Date(v)` -> check `!Number.isNaN(d.getTime())`.
-  - `URL`: `typeof v === 'string'` -> `try { new URL(v) } catch { ... }`.
-  - `Temporal.*`: `typeof v === 'string'` -> `try { Temporal.X.from(v) } catch { ... }`.
-  - `bigint`: `typeof v === 'string' && BIGINT_RE.test(v)` -> `BigInt(v)` -> check literal / format bounds.
-  - Formats (`TypeFormat`, `templateLiteral`, `contains`, `patternProperties`, `propertyNames`): run after the base type and transform succeed.
+- **Before**: validate the JSON wire type (`typeof`, `Array.isArray`, plain object check, union `[idx, val]` envelope) before calling any constructor or reading `.length` / properties. Wrong wire shape -> throw `SerializationError` immediately.
+- **After**: when the wire shape is valid (e.g. `typeof v === 'string'`), transform and validate the resulting runtime value. If the transformed value is invalid or fails a rule -> throw `ValidationError` immediately:
+  - `Date`: `typeof v !== 'string'` -> `SerializationError`; `new Date(v)` with `Number.isNaN(d.getTime())` -> `ValidationError`.
+  - `URL`: `typeof v !== 'string'` -> `SerializationError`; `new URL(v)` throws -> `ValidationError`.
+  - `Temporal.*`: `typeof v !== 'string'` -> `SerializationError`; `Temporal.X.from(v)` throws -> `ValidationError`.
+  - `bigint`: `typeof v !== 'string'` -> `SerializationError`; `!BIGINT_RE.test(v)` -> `ValidationError`; else `BigInt(v)`.
+  - Formats (`TypeFormat`, `templateLiteral`, `contains`, `patternProperties`, `propertyNames`, `numberMode`, `checkUnknowns`): run after the base type and transform succeed; any failure throws `ValidationError`.
 
-### Rule 2: Two error categories
-1. **Serialization error (wrong wire shape or literal/enum mismatch) -> Fail fast, throw `SerializationError` immediately**
+### Rule 2: Two lightweight, fail-fast error classes (no path, no error list)
+1. **`SerializationError` (wrong wire shape or literal/enum mismatch) -> fail fast**
    - Wrong `typeof` (e.g. number where string is expected).
    - Missing required object key.
    - Literal or enum mismatch (e.g. `'a' | 'b'` receiving `'c'`), aligned 1-to-1 with `scriptc`'s `JSON.parse(s) as WireType`.
    - Non-array for array, tuple, `Set`, or `Map` (or non-pair entry in `Map`).
    - Invalid tuple length (standard or `fixedTuples`).
    - Invalid union envelope or out-of-range union index.
-   - Unparseable `Date`, `URL`, `Temporal`, or `bigint` string.
-   - Throws `SerializationError` on the **first** mismatch with `path` and `expected`.
-2. **Validation error (valid wire shape, failed value/format constraint) -> Collect lazily, throw `ValidationError`**
+   - Throws `utl.serializationError(expected)` immediately (no path array).
+2. **`ValidationError` (valid wire shape, invalid value or failed rule) -> fail fast**
+   - Invalid transformed value from a valid wire type (`Date` `isNaN`, bad `URL` / `Temporal.*` / `bigint` string).
    - Format checks (e.g. `Email`, `UUID`, `minLength`, `max`, regex `pattern`).
    - Template-literal regex mismatch.
    - `numberMode` failure (`NaN` / `Infinity` when `isFinite`).
    - Array `contains` / `uniqueItems`, object `patternProperties` / `propertyNames`, unknown keys (when `checkUnknowns` / `checkUnionUnknowns` is enabled).
-   - No error array is allocated while everything passes. On the first rule failure, an error list is lazily created and remaining rule failures are collected, then `ValidationError` (carrying `errors: RTValidationError[]`, the exact `RunTypeError[]` shape `@mionjs/core` and `@mionjs/client` already read) is thrown at the root.
+   - Throws `utl.validationError(expected)` immediately (no path array, no `errors[]` array).
+   - Callers needing detailed `RTValidationError[]` with paths catch `ValidationError` and run `getValidationErrors(restoreFromJson(raw))` on the cold failure path.
 
-### Rule 3: Zero-allocation happy path
+### Rule 3: Zero-allocation happy path & tiny generated code
 - On valid input, `parse(v)` returns `DataOnly<T>` directly:
   - No `{ok, value}` wrapper object.
-  - No `er = []` error array allocated.
-  - No `pth = []` path array allocated.
-- **Path tracking on error (cold path only)**:
-  - Child `parse` calls take only `(v)` on the happy path (with an optional lazy error collector that stays `undefined` when valid).
-  - When a nested call throws `SerializationError`, the parent catches it, appends its own key/index onto an internal reverse-path list, and rethrows; the root reverses the list once.
+  - No `er = []` error array allocated anywhere in `parse`.
+  - No `pth = []` path array allocated anywhere in `parse`.
+  - No `try/catch` unwind wrappers around child calls: `r.child = prs_child(v.child)`.
 
 ### Rule 4: All options from `restoreFromJson`, `validate`, and `getValidationErrors`
 - `ParseOptions` combines `RestoreFromJsonOptions` + `ValidateOptions`:
@@ -73,9 +72,9 @@ Why now:
   export interface ParseOptions extends ValidateOptions, RestoreFromJsonOptions {}
   export const createParseFn = ... // supports createParseFn<T>(), createParseFn(val), and createParseFn(runType)
   ```
-- New error classes in `packages/run-types/src/runtypes/parseErrors.ts` (exported from `packages/run-types/src/index.ts`):
-  - `SerializationError extends Error` (`path: RTValidationErrorPathSegment[]`, `expected: string`).
-  - `ValidationError extends Error` (`errors: RTValidationError[]`, matching `@mionjs/core`'s `RunTypeError[]` / `ValidationErrorData.typeErrors` so router and client map them with zero conversion).
+- Lightweight error classes in `packages/run-types/src/runtypes/parseErrors.ts` (exported from `packages/run-types/src/index.ts`):
+  - `SerializationError extends Error` (`expected: string`).
+  - `ValidationError extends Error` (`expected?: string`).
 - Separate string entrypoint (later phase): `createJsonParseFn<T>()` taking `string` -> `JSON.parse(s)` (or `JSON.parse(s) as W_<id>` in `scriptc`) -> `parse(raw)`, accepting the same `ParseOptions`.
 
 ### Go Resolver & Emitter Touchpoints (`ts-go-runtypes/`)
@@ -83,7 +82,7 @@ Why now:
 - `ts-go-runtypes/pkg/constants/constants.go`: add the `parse*` entries in `CacheModules`.
 - `ts-go-runtypes/pkg/cachegen/typefunctions/families.go`: register each `parse*` family backed by `ParseEmitter{strategy: ..., unknowns: ...}` (single-switch visitor).
 - `ts-go-runtypes/pkg/cachegen/typefunctions/parse.go`: `ParseEmitter` implementing `Emitter`.
-- `ts-go-runtypes/pkg/cachegen/typefunctions/tsmark.go`: add `sigParse` (`(v: unknown) => %T`) to `familySignatures` for every `parse*` tag.
+- `ts-go-runtypes/pkg/cachegen/typefunctions/tsmark.go`: map every `parse*` tag to `sigFromJson` (`(v: unknown) => %T`).
 - `ts-go-runtypes/pkg/cachegen/typefunctions/noop_types.go`: `isNoopForParse` (only `any` / `unknown` roots are identity noops).
 - `ts-go-runtypes/pkg/compiler/resolver/scan.go`: route `createParseFn` options (`strategy`, `checkUnknowns`, `checkUnionUnknowns`, `numberMode`, `rejectCircularRefs`) to the right operation + fnHash.
 - Codegen refresh: `pnpm miondevx core codegen all` to regenerate `fnHashes.generated.ts` and TS constants.
@@ -92,30 +91,30 @@ Why now:
 
 ## 3. Reference Oracle for Verification
 
-Every implementation phase is verified against a reference oracle built from `createRestoreFromJsonFn` + `createGetValidationErrorsFn`:
+Every implementation phase is verified against a reference oracle built from `createRestoreFromJsonFn` + `createValidateFn` + `createGetValidationErrorsFn`:
 
-1. **Valid input**: `parse(input)` deep-equals `referenceParse(input)`, and `input` is never mutated under `clone`.
-2. **Wrong wire type / literal / enum (serialization error)**: both throw `SerializationError`. `parse`'s `path` and `expected` match the **first** serialization error from `referenceParse` (accounting for fail-fast).
-3. **Valid wire type, invalid constraint (format/value error)**: both throw `ValidationError` with identical `errors` (`path`, `expected`, and `format` payload).
+1. **Valid input**: `parse(input)` deep-equals `restoreFromJson(input)`, `validate(restored) === true`, and `input` is never mutated under `clone`.
+2. **Wrong wire type / literal / enum (serialization error)**: both `parse` and the oracle throw `SerializationError`.
+3. **Valid wire type, invalid transformed value or failed rule (validation error)**: both `parse` and the oracle throw `ValidationError`, and `validate(restored) === false` (or `restore` threw on an invalid wire string like bad `URL`/`Temporal`).
 4. **Both marker call shapes**: every test suite covers both static `createParseFn<T>()` and reflection `createParseFn(val)` as paired tests.
 
 ---
 
 ## 4. Phased Implementation Order
 
-1. **Phase 0: Plumbing, Error Classes & Reference Oracle**
-   - `SerializationError`, `ValidationError`, `ParseOptions`, `createParseFn<T>()` stub, Go operation/family/scanner registration, codegen refresh, and the `referenceParse` test oracle.
-2. **Phase 1: Atomic Types (`clone`)**
-   - Primitives, literals, enums, template literals, wire-converted atomics (`bigint`, `Date`, `URL`, `Temporal.*`), non-data leaves (`CodeNS`), atomic `TypeFormat` checks.
-3. **Phase 2: Arrays, Tuples & Native Iterables (`Set`, `Map`) (`clone`)**
+1. **Phase 0: Plumbing, Error Classes & Reference Oracle** (done)
+2. **Phase 1: Atomic Types (`clone`)** (done)
+3. **Phase 1b: Lean Fail-Fast Errors (No Path / No Error Array)**
+   - Strip `path` and `errors[]` from `SerializationError` / `ValidationError` and `parse.go`; make invalid transformed values (`Date` `isNaN`, bad `URL` / `Temporal.*` / `bigint` strings) throw `ValidationError`; update `oracle.ts` and Phase 0/1 tests.
+4. **Phase 2: Arrays, Tuples & Native Iterables (`Set`, `Map`) (`clone`)**
    - `KindArray` (`Array.isArray` guard, `minItems`/`maxItems`/`uniqueItems`/`contains`), `KindTuple` (standard and `fixedTuples`), `Set`, and `Map`.
-4. **Phase 3: Interfaces, Object Literals, Classes & Records (`clone`)**
+5. **Phase 3: Interfaces, Object Literals, Classes & Records (`clone`)**
    - Plain objects, classes, required/optional properties, index signatures, `patternProperties`, `propertyNames`, object formats, unknown-key stripping / `checkUnknowns`, custom class serializers.
-5. **Phase 4: Unions (`clone`)**
+6. **Phase 4: Unions (`clone`)**
    - Non-enveloped JSON-identity unions and flat-union enveloped unions (`[idx, val]` and `[-1, mergedObj]`), discriminant dispatch, `checkUnionUnknowns`.
-6. **Phase 5: Recursive & Circular Types (`clone`)**
-   - External dependency calls (`EmitDependencyCall`), cold-path error-path unwinding, lazy error collection across child calls, self/mutually recursive types, `rejectCircularRefs` guard.
-7. **Phase 6: `mutate` and `compact` Strategies**
+7. **Phase 5: Recursive & Circular Types (`clone`)**
+   - Direct child `parse` calls (`EmitDependencyCall`, no `try/catch` or path tracking), self/mutually recursive types, `rejectCircularRefs` guard.
+8. **Phase 6: `mutate` and `compact` Strategies**
    - Add `strategy: 'mutate'` (in-place with `checkUnknowns` / `checkUnionUnknowns`) and `strategy: 'compact'` (positional object wire) to `ParseEmitter`, verified against the reference oracle on all suites.
-8. **Phase 7: `createJsonParseFn<T>()`, Security Oracles, `scriptc` Native Parity & Docs**
+9. **Phase 7: `createJsonParseFn<T>()`, Security Oracles, `scriptc` Native Parity & Docs**
    - `createJsonParseFn<T>()` string entrypoint (`JSON.parse(s) as W_<id>` + `clone` in `scriptc`), Go coverage tests (`must_validate_json_test.go`, `nondata_agreement_test.go`, `tsmark_test.go`), JS `GC-GUARD` security oracle, `scriptc` native test lane parity, and website docs. (Router/client adoption stays a separate follow-up.)
