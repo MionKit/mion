@@ -69,7 +69,6 @@ func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
 			"typeof v === 'number'",
 			"Number.isFinite(",
 			"utl.validationError('union')",
-			"utl.serializationError('union')",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -85,7 +84,7 @@ func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected literal union to be supported")
 		}
-		for _, want := range []string{"v === 'a'", "v === 'b'", "utl.serializationError('union')"} {
+		for _, want := range []string{"v === 'a'", "v === 'b'", "utl.validationError('union')"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -95,7 +94,7 @@ func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
 		}
 	})
 
-	t.Run("formatted string union tracks ValidationError separately from SerializationError", func(t *testing.T) {
+	t.Run("formatted string union catches ValidationError and rethrows decode errors", func(t *testing.T) {
 		code, _, unsupported, _, _ := compileParseGraph(t, uEmailNum, types, false)
 		if unsupported {
 			t.Fatal("expected formatted string union to be supported")
@@ -105,7 +104,6 @@ func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
 			"utl.validationError('stringFormat')",
 			".name === 'ValidationError'",
 			"utl.validationError('union')",
-			"utl.serializationError('union')",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -122,7 +120,7 @@ func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
 			"switch (v.kind)",
 			"case 'a':",
 			"case 'b':",
-			"default: throw utl.serializationError('union')",
+			"default: throw utl.validationError('union')",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -191,11 +189,12 @@ func TestParseEmitter_EnvelopedUnions(t *testing.T) {
 			t.Fatal("expected Date | bigint union to be supported")
 		}
 		for _, want := range []string{
-			"if (!Array.isArray(v) || v.length !== 2 || typeof v[0] !== 'number') throw utl.serializationError('union');",
+			"const fuDecErr = '[mion] Can not json decode union: invalid union index '",
+			"if (!Array.isArray(v) || v.length !== 2) throw new Error(fuDecErr + v);",
 			"switch (",
 			"case 0:",
 			"case 1:",
-			"default: throw utl.serializationError('union');",
+			"default: throw new Error(fuDecErr + idx0);",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -208,7 +207,7 @@ func TestParseEmitter_EnvelopedUnions(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected string | undefined union to be supported")
 		}
-		for _, want := range []string{"typeof v[0] !== 'number'", "case 0:", "case 1:"} {
+		for _, want := range []string{"if (!Array.isArray(v) || v.length !== 2) throw new Error(fuDecErr + v);", "case 0:", "case 1:"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -222,10 +221,10 @@ func TestParseEmitter_EnvelopedUnions(t *testing.T) {
 		}
 		for _, want := range []string{
 			"case -1:",
-			"utl.serializationError('object')",
+			"utl.validationError('object')",
 			"case 0:",
 			"case 2:",
-			"default: throw utl.serializationError('union');",
+			"default: throw new Error(fuDecErr + idx0);",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -365,7 +364,7 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
 		}
-		if strings.Contains(code, "default: throw utl.serializationError('union');") {
+		if strings.Contains(code, "default: throw utl.validationError('union');") {
 			t.Errorf("mixed atomic + discriminated switch should fall through to outer block instead of emitting default:\n%s", code)
 		}
 	})

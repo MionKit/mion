@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
-import {createGetValidationErrorsFn, createParseFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
+import {createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
 import {fixedTuples} from '../../support/fixedTuples.ts';
-import {assertParseMatchesOracle, createReferenceParse, expectSerializationError, expectValidationError} from './oracle.ts';
+import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
 
 type FixedPair = [string, Date];
 type OptTuple = [string, number?, string?];
@@ -16,16 +16,16 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
 
   it('empty tuple [] (static & reflection)', () => {
     const parseStatic = createParseFn<[]>();
-    const oracleStatic = createReferenceParse<[]>(createRestoreFromJsonFn<[]>(), createGetValidationErrorsFn<[]>());
+    const oracleStatic = createReferenceParse<[]>(createRestoreFromJsonFn<[]>(), createValidateFn<[]>());
     for (const input of [[], [1], 'nope', null, {length: 0}]) {
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
     }
-    expectSerializationError(parseStatic, [1], 'tuple');
-    expectSerializationError(parseStatic, {length: 0}, 'tuple');
+    expectValidationError(parseStatic, [1], 'tuple');
+    expectValidationError(parseStatic, {length: 0}, 'tuple');
 
     const sample: [] = [];
     const parseRefl = createParseFn(sample);
-    const oracleRefl = createReferenceParse<[]>(createRestoreFromJsonFn(sample), createGetValidationErrorsFn(sample));
+    const oracleRefl = createReferenceParse<[]>(createRestoreFromJsonFn(sample), createValidateFn(sample));
     for (const input of [[], [1], null]) {
       assertParseMatchesOracle(parseRefl, oracleRefl, input);
     }
@@ -34,20 +34,17 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
   it('fixed tuple [string, Date] (static & reflection)', () => {
     const iso = '2026-03-04T05:06:07.000Z';
     const parseStatic = createParseFn<FixedPair>();
-    const oracleStatic = createReferenceParse<FixedPair>(
-      createRestoreFromJsonFn<FixedPair>(),
-      createGetValidationErrorsFn<FixedPair>()
-    );
+    const oracleStatic = createReferenceParse<FixedPair>(createRestoreFromJsonFn<FixedPair>(), createValidateFn<FixedPair>());
     for (const input of [[], ['ok'], ['ok', iso], ['ok', iso, 'extra'], [123, iso], ['ok', 'bad-date'], {length: 2}, null]) {
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
     }
-    expectSerializationError(parseStatic, ['ok', iso, 'extra'], 'tuple');
-    expectSerializationError(parseStatic, [123, iso], 'string');
+    expectValidationError(parseStatic, ['ok', iso, 'extra'], 'tuple');
+    expectValidationError(parseStatic, [123, iso], 'string');
     expectValidationError(parseStatic, ['ok', 'bad-date'], 'date');
 
     const sample: FixedPair = ['seed', new Date(iso)];
     const parseRefl = createParseFn(sample);
-    const oracleRefl = createReferenceParse<FixedPair>(createRestoreFromJsonFn(sample), createGetValidationErrorsFn(sample));
+    const oracleRefl = createReferenceParse<FixedPair>(createRestoreFromJsonFn(sample), createValidateFn(sample));
     for (const input of [
       ['ok', iso],
       ['ok', 'bad-date'],
@@ -59,10 +56,7 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
 
   it('optional tuple [string, number?, string?] honors wire mode (static & reflection)', () => {
     const parseStatic = createParseFn<OptTuple>();
-    const oracleStatic = createReferenceParse<OptTuple>(
-      createRestoreFromJsonFn<OptTuple>(),
-      createGetValidationErrorsFn<OptTuple>()
-    );
+    const oracleStatic = createReferenceParse<OptTuple>(createRestoreFromJsonFn<OptTuple>(), createValidateFn<OptTuple>());
 
     const inputs: unknown[] = fixedTuples
       ? [
@@ -95,7 +89,7 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
 
     if (fixedTuples) {
       expect(parseStatic(['a', null, 0])).toEqual(['a', undefined, undefined]);
-      expectSerializationError(parseStatic, ['a'], 'tuple');
+      expect(() => parseStatic(['a'])).toThrow('[mion] Can not json decode tuple: not its fixed-length wire form');
     } else {
       expect(parseStatic(['a'])).toEqual(['a']);
       expect(parseStatic(['a', null])).toEqual(['a', undefined]);
@@ -103,7 +97,7 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
 
     const sample: OptTuple = ['seed', 1, 'x'];
     const parseRefl = createParseFn(sample);
-    const oracleRefl = createReferenceParse<OptTuple>(createRestoreFromJsonFn(sample), createGetValidationErrorsFn(sample));
+    const oracleRefl = createReferenceParse<OptTuple>(createRestoreFromJsonFn(sample), createValidateFn(sample));
     for (const input of inputs) {
       assertParseMatchesOracle(parseRefl, oracleRefl, input);
     }
@@ -114,7 +108,7 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
     const parseStatic = createParseFn<OptRestTuple>();
     const oracleStatic = createReferenceParse<OptRestTuple>(
       createRestoreFromJsonFn<OptRestTuple>(),
-      createGetValidationErrorsFn<OptRestTuple>()
+      createValidateFn<OptRestTuple>()
     );
 
     const inputs: unknown[] = fixedTuples
@@ -137,15 +131,17 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
 
     if (fixedTuples) {
       expect(parseStatic([1, 0, [iso]])).toEqual([1, undefined, new Date(iso)]);
-      expectSerializationError(parseStatic, [1, 0, 'not-rest-array'], 'tuple');
-      expectSerializationError(parseStatic, [1], 'tuple');
+      expect(() => parseStatic([1, 0, 'not-rest-array'])).toThrow(
+        '[mion] Can not json decode tuple: not its fixed-length wire form'
+      );
+      expect(() => parseStatic([1])).toThrow('[mion] Can not json decode tuple: not its fixed-length wire form');
     } else {
       expect(parseStatic([1, null, iso])).toEqual([1, undefined, new Date(iso)]);
     }
 
     const sample: OptRestTuple = [1, 'a', new Date(iso)];
     const parseRefl = createParseFn(sample);
-    const oracleRefl = createReferenceParse<OptRestTuple>(createRestoreFromJsonFn(sample), createGetValidationErrorsFn(sample));
+    const oracleRefl = createReferenceParse<OptRestTuple>(createRestoreFromJsonFn(sample), createValidateFn(sample));
     for (const input of inputs) {
       assertParseMatchesOracle(parseRefl, oracleRefl, input);
     }
@@ -156,7 +152,7 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
     const parseStatic = createParseFn<UnknownOptRest>();
     const oracleStatic = createReferenceParse<UnknownOptRest>(
       createRestoreFromJsonFn<UnknownOptRest>(),
-      createGetValidationErrorsFn<UnknownOptRest>()
+      createValidateFn<UnknownOptRest>()
     );
     const inputs: unknown[] = fixedTuples
       ? [['a', null, []], ['a', 42, [true, 'x']], ['a', null, 'bad-rest'], ['a']]
@@ -167,7 +163,7 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
 
     const sample: UnknownOptRest = ['seed', 1, 'x'];
     const parseRefl = createParseFn(sample);
-    const oracleRefl = createReferenceParse<UnknownOptRest>(createRestoreFromJsonFn(sample), createGetValidationErrorsFn(sample));
+    const oracleRefl = createReferenceParse<UnknownOptRest>(createRestoreFromJsonFn(sample), createValidateFn(sample));
     for (const input of inputs) {
       assertParseMatchesOracle(parseRefl, oracleRefl, input);
     }

@@ -1,8 +1,8 @@
 import {describe, expect, it} from 'vitest';
-import {createGetValidationErrorsFn, createParseFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
+import {createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
-import {assertParseMatchesOracle, createReferenceParse, expectSerializationError, expectValidationError} from './oracle.ts';
+import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
 
 type BoundedSet = TF.FormattedSet<Set<string>, {minItems: 1; maxItems: 2}>;
 type ContainsNumSet = TF.FormattedSet<Set<unknown>, {contains: number; minContains: 1}>;
@@ -24,22 +24,19 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     const isoA = '2026-01-01T00:00:00.000Z';
     const isoB = '2026-02-02T00:00:00.000Z';
     const parseStatic = createParseFn<Set<Date>>();
-    const oracleStatic = createReferenceParse<Set<Date>>(
-      createRestoreFromJsonFn<Set<Date>>(),
-      createGetValidationErrorsFn<Set<Date>>()
-    );
+    const oracleStatic = createReferenceParse<Set<Date>>(createRestoreFromJsonFn<Set<Date>>(), createValidateFn<Set<Date>>());
     for (const input of [[], [isoA, isoB], ['not-a-date'], [42], null, undefined, {length: 1e9}]) {
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
     }
-    expectSerializationError(parseStatic, new Set(), 'set');
-    expectSerializationError(parseStatic, {length: 1e9}, 'set');
-    expectSerializationError(parseStatic, null, 'set');
+    expectValidationError(parseStatic, new Set(), 'set');
+    expectValidationError(parseStatic, {length: 1e9}, 'set');
+    expectValidationError(parseStatic, null, 'set');
     expectValidationError(parseStatic, ['not-a-date'], 'date');
-    expectSerializationError(parseStatic, [42], 'date');
+    expectValidationError(parseStatic, [42], 'date');
 
     const sample: Set<Date> = new Set([new Date(isoA)]);
     const parseRefl = createParseFn(sample);
-    const oracleRefl = createReferenceParse<Set<Date>>(createRestoreFromJsonFn(sample), createGetValidationErrorsFn(sample));
+    const oracleRefl = createReferenceParse<Set<Date>>(createRestoreFromJsonFn(sample), createValidateFn(sample));
     for (const input of [[isoA], ['not-a-date'], [42], null]) {
       assertParseMatchesOracle(parseRefl, oracleRefl, input);
     }
@@ -47,10 +44,7 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
 
   it('Set formats and contains throw ValidationError (static & reflection)', () => {
     const parseBounded = createParseFn<BoundedSet>();
-    const oracleBounded = createReferenceParse<BoundedSet>(
-      createRestoreFromJsonFn<BoundedSet>(),
-      createGetValidationErrorsFn<BoundedSet>()
-    );
+    const oracleBounded = createReferenceParse<BoundedSet>(createRestoreFromJsonFn<BoundedSet>(), createValidateFn<BoundedSet>());
     for (const input of [['a'], ['a', 'b'], [], ['a', 'b', 'c'], [1], null]) {
       assertParseMatchesOracle(parseBounded, oracleBounded, input);
     }
@@ -61,7 +55,7 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     const parseBoundedRefl = createParseFn(boundedSample);
     const oracleBoundedRefl = createReferenceParse<BoundedSet>(
       createRestoreFromJsonFn(boundedSample),
-      createGetValidationErrorsFn(boundedSample)
+      createValidateFn(boundedSample)
     );
     for (const input of [['a'], [], ['a', 'b', 'c']]) {
       assertParseMatchesOracle(parseBoundedRefl, oracleBoundedRefl, input);
@@ -70,7 +64,7 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     const parseContains = createParseFn<ContainsNumSet>();
     const oracleContains = createReferenceParse<ContainsNumSet>(
       createRestoreFromJsonFn<ContainsNumSet>(),
-      createGetValidationErrorsFn<ContainsNumSet>()
+      createValidateFn<ContainsNumSet>()
     );
     for (const input of [[1, 'a'], ['a', 'b'], []]) {
       assertParseMatchesOracle(parseContains, oracleContains, input);
@@ -83,7 +77,7 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     const parseStatic = createParseFn<Map<bigint, Date>>();
     const oracleStatic = createReferenceParse<Map<bigint, Date>>(
       createRestoreFromJsonFn<Map<bigint, Date>>(),
-      createGetValidationErrorsFn<Map<bigint, Date>>()
+      createValidateFn<Map<bigint, Date>>()
     );
     for (const input of [
       [],
@@ -102,20 +96,17 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     ]) {
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
     }
-    expectSerializationError(parseStatic, new Map(), 'map');
-    expectSerializationError(parseStatic, {length: 1e9}, 'map');
-    expectSerializationError(parseStatic, ['not-entry'], 'tuple');
-    expectSerializationError(parseStatic, [['1']], 'tuple');
-    expectSerializationError(parseStatic, [['1', iso, 'extra']], 'tuple');
+    expectValidationError(parseStatic, new Map(), 'map');
+    expectValidationError(parseStatic, {length: 1e9}, 'map');
+    expectValidationError(parseStatic, ['not-entry'], 'tuple');
+    expectValidationError(parseStatic, [['1']], 'tuple');
+    expectValidationError(parseStatic, [['1', iso, 'extra']], 'tuple');
     expectValidationError(parseStatic, [['bad-big', iso]], 'bigint');
     expectValidationError(parseStatic, [['1', 'bad-date']], 'date');
 
     const sample: Map<bigint, Date> = new Map([[1n, new Date(iso)]]);
     const parseRefl = createParseFn(sample);
-    const oracleRefl = createReferenceParse<Map<bigint, Date>>(
-      createRestoreFromJsonFn(sample),
-      createGetValidationErrorsFn(sample)
-    );
+    const oracleRefl = createReferenceParse<Map<bigint, Date>>(createRestoreFromJsonFn(sample), createValidateFn(sample));
     for (const input of [[['42', iso]], [['bad-big', iso]], [['1', 'bad-date']], ['not-entry']]) {
       assertParseMatchesOracle(parseRefl, oracleRefl, input);
     }
@@ -123,10 +114,7 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
 
   it('Map formats and contains throw ValidationError (static & reflection)', () => {
     const parseBounded = createParseFn<BoundedMap>();
-    const oracleBounded = createReferenceParse<BoundedMap>(
-      createRestoreFromJsonFn<BoundedMap>(),
-      createGetValidationErrorsFn<BoundedMap>()
-    );
+    const oracleBounded = createReferenceParse<BoundedMap>(createRestoreFromJsonFn<BoundedMap>(), createValidateFn<BoundedMap>());
     for (const input of [
       [['a', 1]],
       [
@@ -154,7 +142,7 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     const parseBoundedRefl = createParseFn(boundedSample);
     const oracleBoundedRefl = createReferenceParse<BoundedMap>(
       createRestoreFromJsonFn(boundedSample),
-      createGetValidationErrorsFn(boundedSample)
+      createValidateFn(boundedSample)
     );
     for (const input of [
       [['a', 1]],
@@ -169,10 +157,7 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     }
 
     const parseAdmin = createParseFn<AdminMap>();
-    const oracleAdmin = createReferenceParse<AdminMap>(
-      createRestoreFromJsonFn<AdminMap>(),
-      createGetValidationErrorsFn<AdminMap>()
-    );
+    const oracleAdmin = createReferenceParse<AdminMap>(createRestoreFromJsonFn<AdminMap>(), createValidateFn<AdminMap>());
     for (const input of [
       [['admin', 1]],
       [
@@ -191,7 +176,7 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     const parseStatic = createParseFn<Map<string, unknown>>();
     const oracleStatic = createReferenceParse<Map<string, unknown>>(
       createRestoreFromJsonFn<Map<string, unknown>>(),
-      createGetValidationErrorsFn<Map<string, unknown>>()
+      createValidateFn<Map<string, unknown>>()
     );
     for (const input of [
       [],
@@ -204,14 +189,11 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     ]) {
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
     }
-    expectSerializationError(parseStatic, [['k']], 'tuple');
+    expectValidationError(parseStatic, [['k']], 'tuple');
 
     const sample: Map<string, unknown> = new Map([['seed', 1]]);
     const parseRefl = createParseFn(sample);
-    const oracleRefl = createReferenceParse<Map<string, unknown>>(
-      createRestoreFromJsonFn(sample),
-      createGetValidationErrorsFn(sample)
-    );
+    const oracleRefl = createReferenceParse<Map<string, unknown>>(createRestoreFromJsonFn(sample), createValidateFn(sample));
     for (const input of [[['k', 'v']], [[123, 'v']], ['bad-entry']]) {
       assertParseMatchesOracle(parseRefl, oracleRefl, input);
     }

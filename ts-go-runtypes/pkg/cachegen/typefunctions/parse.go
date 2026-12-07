@@ -183,25 +183,16 @@ func emitParseKindDefault(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		return RTCode{Code: "", Type: CodeS}
 
 	case reflection.KindString:
-		return RTCode{Code: "if (typeof " + v + " !== 'string') throw utl.serializationError('string');", Type: CodeS}
+		return RTCode{Code: "if (typeof " + v + " !== 'string') throw utl.validationError('string');", Type: CodeS}
 
 	case reflection.KindBoolean:
-		return RTCode{Code: "if (typeof " + v + " !== 'boolean') throw utl.serializationError('boolean');", Type: CodeS}
+		return RTCode{Code: "if (typeof " + v + " !== 'boolean') throw utl.validationError('boolean');", Type: CodeS}
 
 	case reflection.KindNull:
-		return RTCode{Code: "if (" + v + " !== null) throw utl.serializationError('null');", Type: CodeS}
+		return RTCode{Code: "if (" + v + " !== null) throw utl.validationError('null');", Type: CodeS}
 
-	case reflection.KindUndefined:
-		return RTCode{
-			Code: "if (" + v + " !== undefined && " + v + " !== null) throw utl.serializationError('undefined');" + v + " = undefined;",
-			Type: CodeS,
-		}
-
-	case reflection.KindVoid:
-		return RTCode{
-			Code: "if (" + v + " !== undefined && " + v + " !== null) throw utl.serializationError('void');" + v + " = undefined;",
-			Type: CodeS,
-		}
+	case reflection.KindUndefined, reflection.KindVoid:
+		return RTCode{Code: v + " = undefined;", Type: CodeS}
 
 	case reflection.KindNumber:
 		return emitNumberParse(ctx, v)
@@ -254,7 +245,7 @@ func emitParseKindDefault(rt *reflection.RunType, ctx *EmitContext) RTCode {
 }
 
 func emitNumberParse(ctx *EmitContext, v string) RTCode {
-	code := "if (typeof " + v + " !== 'number') throw utl.serializationError('number');"
+	code := "if (typeof " + v + " !== 'number') throw utl.validationError('number');"
 	switch ctx.NumberMode() {
 	case constants.NumberModeTypeof:
 		// typeof accepts NaN and ±Infinity.
@@ -269,7 +260,7 @@ func emitNumberParse(ctx *EmitContext, v string) RTCode {
 func emitBigIntParse(ctx *EmitContext, v string) RTCode {
 	re := bigintWireRegexVar(ctx)
 	return RTCode{
-		Code: "if (typeof " + v + " !== 'string') throw utl.serializationError('bigint');" +
+		Code: "if (typeof " + v + " !== 'string') throw utl.validationError('bigint');" +
 			"if (!" + re + ".test(" + v + ")) throw utl.validationError('bigint');" +
 			v + " = BigInt(" + v + ");",
 		Type: CodeS,
@@ -280,8 +271,8 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
 		expected := jsquote.Single(info.Builtin)
 		return RTCode{
-			Code: "if (typeof " + v + " !== 'string') throw utl.serializationError(" + expected + ");" +
-				"try {" + v + " = " + info.Builtin + ".from(" + v + ");} catch {throw utl.validationError(" + expected + ");}",
+			Code: "if (typeof " + v + " !== 'string') throw utl.validationError(" + expected + ");" +
+				v + " = " + info.Builtin + ".from(" + v + ");",
 			Type: CodeS,
 		}
 	}
@@ -289,7 +280,7 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	case reflection.SubKindDate:
 		dVar := ctx.NextLocalVar("d")
 		return RTCode{
-			Code: "if (typeof " + v + " !== 'string') throw utl.serializationError('date');" +
+			Code: "if (typeof " + v + " !== 'string') throw utl.validationError('date');" +
 				"const " + dVar + " = new Date(" + v + ");" +
 				"if (Number.isNaN(" + dVar + ".getTime())) throw utl.validationError('date');" +
 				v + " = " + dVar + ";",
@@ -297,8 +288,8 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 		}
 	case reflection.SubKindUrl:
 		return RTCode{
-			Code: "if (typeof " + v + " !== 'string') throw utl.serializationError('URL');" +
-				"try {" + v + " = new URL(" + v + ");} catch {throw utl.validationError('URL');}",
+			Code: "if (typeof " + v + " !== 'string') throw utl.validationError('URL');" +
+				v + " = new URL(" + v + ");",
 			Type: CodeS,
 		}
 	case reflection.SubKindSet:
@@ -395,7 +386,7 @@ func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 	if objectNeedsBrandGuard(hasContributingChild, allOptional, hasRealIndexSig, hasArrayProofRequiredProp) {
 		guard += " && Object.prototype.toString.call(" + v + ") === '[object Object]'"
 	}
-	body.WriteString("if (!(" + guard + ")) throw utl.serializationError('object');")
+	body.WriteString("if (!(" + guard + ")) throw utl.validationError('object');")
 	body.WriteString("const " + rVar + " = {};")
 
 	if len(signatures) > 0 {
@@ -429,7 +420,7 @@ func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 			if resolved := ctx.ResolveRef(slot.childRef); resolved != nil && resolved.Kind == reflection.KindAny {
 				expected = "any"
 			}
-			body.WriteString("if (!(" + namedPropertyInTest(slot.name, v) + ")) throw utl.serializationError(" + jsquote.Single(expected) + ");")
+			body.WriteString("if (!(" + namedPropertyInTest(slot.name, v) + ")) throw utl.validationError(" + jsquote.Single(expected) + ");")
 			body.WriteString(dst + " = " + accessor + ";")
 		} else {
 			body.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + elVar + ";")
@@ -482,17 +473,12 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 		return "let " + item.elVar + " = " + accessor + ";" + terminated(item.childRT.Code) + dst + " = " + item.elVar + ";"
 	}
 	emitSyntheticArm := func(item compiledSig) string {
-		assign := emitAssign(item)
-		if item.childRT.Code != "" {
-			errVar := ctx.NextLocalVar("e")
-			assign = "try {" + assign + "} catch (" + errVar + ") {if (" + errVar + " && " + errVar + ".name === 'SerializationError' && " + errVar + ".expected === 'safe property name') throw " + errVar + "; throw utl.validationError('object');}"
-		}
-		return "if (" + item.keyRegexVar + ".test(" + keyVar + ")) {" + assign + " continue;}"
+		return "if (" + item.keyRegexVar + ".test(" + keyVar + ")) {" + emitAssign(item) + " continue;}"
 	}
 
 	var body strings.Builder
 	body.WriteString("for (const " + keyVar + " in " + v + ") {")
-	body.WriteString("if (" + unsafeKeyCheck(keyVar) + ") throw utl.serializationError('safe property name');")
+	body.WriteString(unsafeKeyThrow(keyVar))
 	body.WriteString(skipCode)
 
 	switch {
@@ -544,7 +530,7 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	var body strings.Builder
-	body.WriteString("if (!Array.isArray(" + v + ")) throw utl.serializationError('array');")
+	body.WriteString("if (!Array.isArray(" + v + ")) throw utl.validationError('array');")
 	body.WriteString("const " + rVar + " = new Array(" + v + ".length);")
 	body.WriteString("for (let " + iVar + " = 0; " + iVar + " < " + v + ".length; " + iVar + "++) {")
 	if childRT.Code == "" {
@@ -561,7 +547,7 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
 		return RTCode{
-			Code: "if (!Array.isArray(" + v + ") || " + v + ".length !== 0) throw utl.serializationError('tuple');" + v + " = [];",
+			Code: "if (!Array.isArray(" + v + ") || " + v + ".length !== 0) throw utl.validationError('tuple');" + v + " = [];",
 			Type: CodeS,
 		}
 	}
@@ -573,11 +559,12 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	var body strings.Builder
 	var restVar string
 	if reshaped {
-		guard := "!Array.isArray(" + v + ") || " + v + ".length !== " + strconv.Itoa(len(members))
+		body.WriteString("if (!Array.isArray(" + v + ")) throw utl.validationError('tuple');")
+		refused := v + ".length !== " + strconv.Itoa(len(members))
 		if restIndex >= 0 {
-			guard += " || !Array.isArray(" + v + "[" + strconv.Itoa(restIndex) + "])"
+			refused += " || !Array.isArray(" + v + "[" + strconv.Itoa(restIndex) + "])"
 		}
-		body.WriteString("if (" + guard + ") throw utl.serializationError('tuple');")
+		body.WriteString("if (" + refused + ") throw new Error(" + tupleWireErrorVar(ctx) + ");")
 		if restIndex >= 0 {
 			restVar = ctx.NextLocalVar("rest")
 			body.WriteString("const " + restVar + " = " + v + "[" + strconv.Itoa(restIndex) + "];")
@@ -586,9 +573,9 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 			body.WriteString("const " + rVar + " = new Array(" + strconv.Itoa(len(members)) + ");")
 		}
 	} else {
-		body.WriteString("if (!Array.isArray(" + v + ")) throw utl.serializationError('tuple');")
+		body.WriteString("if (!Array.isArray(" + v + ")) throw utl.validationError('tuple');")
 		if restIndex < 0 {
-			body.WriteString("if (" + v + ".length > " + strconv.Itoa(len(rt.Children)) + ") throw utl.serializationError('tuple');")
+			body.WriteString("if (" + v + ".length > " + strconv.Itoa(len(rt.Children)) + ") throw utl.validationError('tuple');")
 		}
 		body.WriteString("const " + rVar + " = new Array(" + v + ".length);")
 	}
@@ -613,7 +600,7 @@ func emitTupleMemberSlotParse(member *reflection.RunType, ctx *EmitContext, v, r
 		return "if (" + idxLit + " < " + v + ".length) {" + rVar + "[" + idxLit + "] = " + v + "[" + idxLit + "];}", true
 	}
 	if resolved := ctx.ResolveRef(member.Child); resolved == nil {
-		check := "if (" + v + "[" + idxLit + "] !== undefined) throw utl.serializationError('undefined');"
+		check := "if (" + v + "[" + idxLit + "] !== undefined) throw utl.validationError('undefined');"
 		if reshaped {
 			return check + rVar + "[" + idxLit + "] = undefined;", true
 		}
@@ -682,7 +669,7 @@ func emitSetParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	var body strings.Builder
-	body.WriteString("if (!Array.isArray(" + v + ")) throw utl.serializationError('set');")
+	body.WriteString("if (!Array.isArray(" + v + ")) throw utl.validationError('set');")
 	body.WriteString("const " + sVar + " = new Set();")
 	body.WriteString("for (let " + iVar + " = 0; " + iVar + " < " + v + ".length; " + iVar + "++) {")
 	if childRT.Code == "" {
@@ -711,11 +698,11 @@ func emitMapParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	}
 
 	var body strings.Builder
-	body.WriteString("if (!Array.isArray(" + v + ")) throw utl.serializationError('map');")
+	body.WriteString("if (!Array.isArray(" + v + ")) throw utl.validationError('map');")
 	body.WriteString("const " + mVar + " = new Map();")
 	body.WriteString("for (let " + iVar + " = 0; " + iVar + " < " + v + ".length; " + iVar + "++) {")
 	body.WriteString("const " + entryVar + " = " + v + "[" + iVar + "];")
-	body.WriteString("if (!Array.isArray(" + entryVar + ") || " + entryVar + ".length !== 2) throw utl.serializationError('tuple');")
+	body.WriteString("if (!Array.isArray(" + entryVar + ") || " + entryVar + ".length !== 2) throw utl.validationError('tuple');")
 	keyExpr := entryVar + "[0]"
 	if keyRT.Code != "" {
 		body.WriteString("let " + kVar + " = " + entryVar + "[0];")
@@ -745,10 +732,10 @@ func emitLiteralParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode
 		}
 		re := bigintWireRegexVar(ctx)
 		return RTCode{
-			Code: "if (typeof " + v + " !== 'string') throw utl.serializationError('literal');" +
+			Code: "if (typeof " + v + " !== 'string') throw utl.validationError('literal');" +
 				"if (!" + re + ".test(" + v + ")) throw utl.validationError('literal');" +
 				v + " = BigInt(" + v + ");" +
-				"if (" + v + " !== " + decimal + "n) throw utl.serializationError('literal');",
+				"if (" + v + " !== " + decimal + "n) throw utl.validationError('literal');",
 			Type: CodeS,
 		}
 	case litSymbol:
@@ -759,7 +746,7 @@ func emitLiteralParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode
 			panic(fmt.Sprintf("typefns: parse literal emit: %v", err))
 		}
 		return RTCode{
-			Code: "if (" + v + " !== " + lit + ") throw utl.serializationError('literal');",
+			Code: "if (" + v + " !== " + lit + ") throw utl.validationError('literal');",
 			Type: CodeS,
 		}
 	}
@@ -767,7 +754,7 @@ func emitLiteralParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode
 
 func emitEnumParse(rt *reflection.RunType, v string) RTCode {
 	if len(rt.Values) == 0 {
-		return RTCode{Code: "throw utl.serializationError('enum');", Type: CodeS}
+		return RTCode{Code: "throw utl.validationError('enum');", Type: CodeS}
 	}
 	parts := make([]string, 0, len(rt.Values))
 	for _, item := range rt.Values {
@@ -778,13 +765,13 @@ func emitEnumParse(rt *reflection.RunType, v string) RTCode {
 		parts = append(parts, v+" === "+lit)
 	}
 	return RTCode{
-		Code: "if (!(" + strings.Join(parts, " || ") + ")) throw utl.serializationError('enum');",
+		Code: "if (!(" + strings.Join(parts, " || ") + ")) throw utl.validationError('enum');",
 		Type: CodeS,
 	}
 }
 
 func emitTemplateLiteralParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	code := "if (typeof " + v + " !== 'string') throw utl.serializationError('templateLiteral');"
+	code := "if (typeof " + v + " !== 'string') throw utl.validationError('templateLiteral');"
 	regex, ok := buildTemplateLiteralRegex(rt)
 	if !ok {
 		return RTCode{Code: code, Type: CodeS}

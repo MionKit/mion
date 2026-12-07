@@ -1,8 +1,8 @@
 import {describe, expect, it} from 'vitest';
-import {createGetValidationErrorsFn, createParseFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
+import {createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
-import {assertParseMatchesOracle, createReferenceParse, expectSerializationError, expectValidationError} from './oracle.ts';
+import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
 
 type BoundedUniqueNums = TF.FormattedArray<number[], {minItems: 1; maxItems: 3; uniqueItems: true}>;
 type ContainsBigInt = TF.FormattedArray<unknown[], {contains: bigint; minContains: 1; maxContains: 2}>;
@@ -17,18 +17,18 @@ describe('parse phase 2: arrays (paired static and reflection)', () => {
 
   it('string[] (static)', () => {
     const parse = createParseFn<string[]>();
-    const oracle = createReferenceParse<string[]>(createRestoreFromJsonFn<string[]>(), createGetValidationErrorsFn<string[]>());
+    const oracle = createReferenceParse<string[]>(createRestoreFromJsonFn<string[]>(), createValidateFn<string[]>());
     for (const input of [[], ['a', 'b'], ['ok', 42], 'not-array', null, undefined, {length: 1e9}]) {
       assertParseMatchesOracle(parse, oracle, input);
     }
-    expectSerializationError(parse, {length: 1e9}, 'array');
-    expectSerializationError(parse, ['ok', 42], 'string');
+    expectValidationError(parse, {length: 1e9}, 'array');
+    expectValidationError(parse, ['ok', 42], 'string');
   });
 
   it('string[] (reflection)', () => {
     const sample: string[] = ['seed'];
     const parse = createParseFn(sample);
-    const oracle = createReferenceParse<string[]>(createRestoreFromJsonFn(sample), createGetValidationErrorsFn(sample));
+    const oracle = createReferenceParse<string[]>(createRestoreFromJsonFn(sample), createValidateFn(sample));
     for (const input of [[], ['x', 'y'], [1], {length: 1e9}, null]) {
       assertParseMatchesOracle(parse, oracle, input);
     }
@@ -36,45 +36,36 @@ describe('parse phase 2: arrays (paired static and reflection)', () => {
 
   it('nested Date[][] and bigint[] (static)', () => {
     const parseDates = createParseFn<Date[][]>();
-    const oracleDates = createReferenceParse<Date[][]>(
-      createRestoreFromJsonFn<Date[][]>(),
-      createGetValidationErrorsFn<Date[][]>()
-    );
+    const oracleDates = createReferenceParse<Date[][]>(createRestoreFromJsonFn<Date[][]>(), createValidateFn<Date[][]>());
     const isoA = '2026-01-01T00:00:00.000Z';
     const isoB = '2026-06-15T12:30:00.000Z';
     for (const input of [[], [[]], [[isoA], [isoB]], [[isoA, 'not-a-date']], [[123]], ['not-inner-array'], {length: 1e9}]) {
       assertParseMatchesOracle(parseDates, oracleDates, input);
     }
     expectValidationError(parseDates, [['not-a-date']], 'date');
-    expectSerializationError(parseDates, [[123]], 'date');
-    expectSerializationError(parseDates, ['not-inner-array'], 'array');
+    expectValidationError(parseDates, [[123]], 'date');
+    expectValidationError(parseDates, ['not-inner-array'], 'array');
 
     const parseBigs = createParseFn<bigint[]>();
-    const oracleBigs = createReferenceParse<bigint[]>(
-      createRestoreFromJsonFn<bigint[]>(),
-      createGetValidationErrorsFn<bigint[]>()
-    );
+    const oracleBigs = createReferenceParse<bigint[]>(createRestoreFromJsonFn<bigint[]>(), createValidateFn<bigint[]>());
     for (const input of [[], ['0', '-42', '9007199254740993'], ['12.3'], [10], {length: 1e9}]) {
       assertParseMatchesOracle(parseBigs, oracleBigs, input);
     }
     expectValidationError(parseBigs, ['12.3'], 'bigint');
-    expectSerializationError(parseBigs, [10], 'bigint');
+    expectValidationError(parseBigs, [10], 'bigint');
   });
 
   it('nested Date[][] and bigint[] (reflection)', () => {
     const dateSample: Date[][] = [[new Date('2026-01-01T00:00:00.000Z')]];
     const parseDates = createParseFn(dateSample);
-    const oracleDates = createReferenceParse<Date[][]>(
-      createRestoreFromJsonFn(dateSample),
-      createGetValidationErrorsFn(dateSample)
-    );
+    const oracleDates = createReferenceParse<Date[][]>(createRestoreFromJsonFn(dateSample), createValidateFn(dateSample));
     for (const input of [[['2026-02-02T00:00:00.000Z']], [['bad-date']], [42]]) {
       assertParseMatchesOracle(parseDates, oracleDates, input);
     }
 
     const bigSample: bigint[] = [1n];
     const parseBigs = createParseFn(bigSample);
-    const oracleBigs = createReferenceParse<bigint[]>(createRestoreFromJsonFn(bigSample), createGetValidationErrorsFn(bigSample));
+    const oracleBigs = createReferenceParse<bigint[]>(createRestoreFromJsonFn(bigSample), createValidateFn(bigSample));
     for (const input of [['99', '-1'], ['bad'], [1]]) {
       assertParseMatchesOracle(parseBigs, oracleBigs, input);
     }
@@ -102,7 +93,7 @@ describe('parse phase 2: arrays (paired static and reflection)', () => {
     const parseStatic = createParseFn<BoundedUniqueNums>();
     const oracleStatic = createReferenceParse<BoundedUniqueNums>(
       createRestoreFromJsonFn<BoundedUniqueNums>(),
-      createGetValidationErrorsFn<BoundedUniqueNums>()
+      createValidateFn<BoundedUniqueNums>()
     );
     for (const input of [[1], [1, 2, 3], [], [1, 2, 3, 4], [1, 1], ['x'], null]) {
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
@@ -110,14 +101,11 @@ describe('parse phase 2: arrays (paired static and reflection)', () => {
     expectValidationError(parseStatic, []);
     expectValidationError(parseStatic, [1, 2, 3, 4]);
     expectValidationError(parseStatic, [1, 1]);
-    expectSerializationError(parseStatic, ['x'], 'number');
+    expectValidationError(parseStatic, ['x'], 'number');
 
     const sample = [1, 2] as BoundedUniqueNums;
     const parseRefl = createParseFn(sample);
-    const oracleRefl = createReferenceParse<BoundedUniqueNums>(
-      createRestoreFromJsonFn(sample),
-      createGetValidationErrorsFn(sample)
-    );
+    const oracleRefl = createReferenceParse<BoundedUniqueNums>(createRestoreFromJsonFn(sample), createValidateFn(sample));
     for (const input of [[1], [], [2, 2], [1, 2, 3, 4]]) {
       assertParseMatchesOracle(parseRefl, oracleRefl, input);
     }
@@ -127,7 +115,7 @@ describe('parse phase 2: arrays (paired static and reflection)', () => {
     const parseGt = createParseFn<ContainsGtTen>();
     const oracleGt = createReferenceParse<ContainsGtTen>(
       createRestoreFromJsonFn<ContainsGtTen>(),
-      createGetValidationErrorsFn<ContainsGtTen>()
+      createValidateFn<ContainsGtTen>()
     );
     for (const input of [[1, 11], [20], [1, 2, 10], [], ['x']]) {
       assertParseMatchesOracle(parseGt, oracleGt, input);
@@ -137,10 +125,7 @@ describe('parse phase 2: arrays (paired static and reflection)', () => {
 
     const gtSample = [12] as ContainsGtTen;
     const parseGtRefl = createParseFn(gtSample);
-    const oracleGtRefl = createReferenceParse<ContainsGtTen>(
-      createRestoreFromJsonFn(gtSample),
-      createGetValidationErrorsFn(gtSample)
-    );
+    const oracleGtRefl = createReferenceParse<ContainsGtTen>(createRestoreFromJsonFn(gtSample), createValidateFn(gtSample));
     for (const input of [
       [5, 15],
       [5, 10],

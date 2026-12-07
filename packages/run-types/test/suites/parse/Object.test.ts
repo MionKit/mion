@@ -1,10 +1,16 @@
 import {describe, expect, it} from 'vitest';
-import {createGetValidationErrorsFn, createParseFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
+import {
+  createParseFn,
+  createRestoreFromJsonFn,
+  createValidateFn,
+  getRunTypeId,
+  UNSAFE_PROPERTY_NAME_MESSAGE,
+} from '@mionjs/run-types';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {unregisterClassSerializer} from '../../../src/runtypes/classSerializerRegistry.ts';
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
-import {assertParseMatchesOracle, createReferenceParse, expectSerializationError, expectValidationError} from './oracle.ts';
+import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
 
 interface Address {
   city: string;
@@ -69,7 +75,7 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
 
   it('nested interface with required, optional, Date, bigint, and unknown-key stripping (static)', () => {
     const parse = createParseFn<User>();
-    const oracle = createReferenceParse<User>(createRestoreFromJsonFn<User>(), createGetValidationErrorsFn<User>());
+    const oracle = createReferenceParse<User>(createRestoreFromJsonFn<User>(), createValidateFn<User>());
     const iso = '2026-03-10T12:00:00.000Z';
     const valid = {
       id: 1,
@@ -118,8 +124,8 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     expect('extraNested' in parsed.address).toBe(false);
     expect(parsed).not.toBe(valid);
     expect(parsed.address).not.toBe(valid.address);
-    expectSerializationError(parse, null, 'object');
-    expectSerializationError(parse, [], 'object');
+    expectValidationError(parse, null, 'object');
+    expectValidationError(parse, [], 'object');
     expectValidationError(parse, {...minimal, joined: 'not-a-date'}, 'date');
   });
 
@@ -132,7 +138,7 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
       address: {city: 'Paris'},
     };
     const parse = createParseFn(sample);
-    const oracle = createReferenceParse<User>(createRestoreFromJsonFn(sample), createGetValidationErrorsFn(sample));
+    const oracle = createReferenceParse<User>(createRestoreFromJsonFn(sample), createValidateFn(sample));
     const iso = '2026-04-01T00:00:00.000Z';
     for (const input of [
       {id: 3, name: 'Linus', joined: iso, balance: '7', address: {city: 'Helsinki'}, extra: 1},
@@ -148,11 +154,11 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     const parseOpt = createParseFn<OptionalOnly>();
     const oracleOpt = createReferenceParse<OptionalOnly>(
       createRestoreFromJsonFn<OptionalOnly>(),
-      createGetValidationErrorsFn<OptionalOnly>()
+      createValidateFn<OptionalOnly>()
     );
     const oracleOptBrand = createReferenceParse<OptionalOnly>(
       createRestoreFromJsonFn<OptionalOnly>(undefined, {strategy: 'mutate'}),
-      createGetValidationErrorsFn<OptionalOnly>()
+      createValidateFn<OptionalOnly>()
     );
     const sampleOpt: OptionalOnly = {};
     const parseOptRefl = createParseFn(sampleOpt);
@@ -164,21 +170,21 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     for (const nonPlain of [new Date(), new Map(), new Set()]) {
       assertParseMatchesOracle(parseOpt, oracleOptBrand, nonPlain);
       assertParseMatchesOracle(parseOptRefl, oracleOptBrand, nonPlain);
-      expectSerializationError(parseOpt, nonPlain, 'object');
-      expectSerializationError(parseOptRefl, nonPlain, 'object');
+      expectValidationError(parseOpt, nonPlain, 'object');
+      expectValidationError(parseOptRefl, nonPlain, 'object');
     }
-    expectSerializationError(parseOpt, [], 'object');
+    expectValidationError(parseOpt, [], 'object');
   });
 
   it('required any/unknown properties enforce key presence (static and reflection)', () => {
     const parse = createParseFn<WithAnyUnknown>();
     const oracle = createReferenceParse<WithAnyUnknown>(
       createRestoreFromJsonFn<WithAnyUnknown>(),
-      createGetValidationErrorsFn<WithAnyUnknown>()
+      createValidateFn<WithAnyUnknown>()
     );
     const oraclePresence = createReferenceParse<WithAnyUnknown>(
       createRestoreFromJsonFn<WithAnyUnknown>(undefined, {strategy: 'mutate'}),
-      createGetValidationErrorsFn<WithAnyUnknown>()
+      createValidateFn<WithAnyUnknown>()
     );
     const sample: WithAnyUnknown = {payload: 1, raw: 'a'};
     const parseRefl = createParseFn(sample);
@@ -194,15 +200,15 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
       assertParseMatchesOracle(parse, oraclePresence, missing);
       assertParseMatchesOracle(parseRefl, oraclePresence, missing);
     }
-    expectSerializationError(parse, {raw: 2}, 'unknown');
-    expectSerializationError(parse, {payload: 1}, 'any');
+    expectValidationError(parse, {raw: 2}, 'unknown');
+    expectValidationError(parse, {payload: 1}, 'any');
   });
 
   it('checkUnknowns: true rejects undeclared keys at root and nested objects (static and reflection)', () => {
     const parseStrict = createParseFn<User>(undefined, {checkUnknowns: true});
     const oracleStrict = createReferenceParse<User>(
       createRestoreFromJsonFn<User>(undefined, {strategy: 'mutate'}),
-      createGetValidationErrorsFn<User>(undefined, {checkUnknowns: true})
+      createValidateFn<User>(undefined, {checkUnknowns: true})
     );
     const sample: User = {
       id: 1,
@@ -226,7 +232,7 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     }
     expectValidationError(parseStrict, {...base, extra: 1}, 'never');
     expectValidationError(parseStrict, {...base, address: {city: 'London', extraNested: 2}}, 'never');
-    expectSerializationError(parseStrict, {...base, id: 'wrong', extra: 1}, 'number');
+    expectValidationError(parseStrict, {...base, id: 'wrong', extra: 1}, 'number');
   });
 
   it('classes: DataOnly method/static skipping and custom class serializers (static and reflection)', () => {
@@ -234,10 +240,7 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     const parsePlain = createParseFn<Account>();
     const sampleAccount = new Account('Ada', new Date(iso), 100n);
     const parsePlainRefl = createParseFn(sampleAccount);
-    const oracleAccount = createReferenceParse<Account>(
-      createRestoreFromJsonFn<Account>(),
-      createGetValidationErrorsFn<Account>()
-    );
+    const oracleAccount = createReferenceParse<Account>(createRestoreFromJsonFn<Account>(), createValidateFn<Account>());
 
     const wire = {owner: 'Ada', createdAt: iso, amount: '100', extra: 'drop'};
     assertParseMatchesOracle(parsePlain, oracleAccount, wire);
@@ -259,7 +262,7 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
 
     const parsePoint = createParseFn<Point>();
     const parsePointRefl = createParseFn(new Point(1, 2));
-    const oraclePoint = createReferenceParse<Point>(createRestoreFromJsonFn<Point>(), createGetValidationErrorsFn<Point>());
+    const oraclePoint = createReferenceParse<Point>(createRestoreFromJsonFn<Point>(), createValidateFn<Point>());
     registerClassSerializer(Point, {
       serialize: (point) => `${point.x}:${point.y}`,
       deserialize: (raw) => {
@@ -288,10 +291,7 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
 
   it('FormattedObject minProperties/maxProperties, patternProperties, and propertyNames (static and reflection)', () => {
     const parseBounded = createParseFn<BoundedObj>();
-    const oracleBounded = createReferenceParse<BoundedObj>(
-      createRestoreFromJsonFn<BoundedObj>(),
-      createGetValidationErrorsFn<BoundedObj>()
-    );
+    const oracleBounded = createReferenceParse<BoundedObj>(createRestoreFromJsonFn<BoundedObj>(), createValidateFn<BoundedObj>());
     const sampleBounded: BoundedObj = {a: 'ok'};
     const parseBoundedRefl = createParseFn(sampleBounded);
 
@@ -302,10 +302,7 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     expectValidationError(parseBounded, {a: 'ok', b: 1, c: true});
 
     const parsePattern = createParseFn<PatternObj>();
-    const oraclePattern = createReferenceParse<PatternObj>(
-      createRestoreFromJsonFn<PatternObj>(),
-      createGetValidationErrorsFn<PatternObj>()
-    );
+    const oraclePattern = createReferenceParse<PatternObj>(createRestoreFromJsonFn<PatternObj>(), createValidateFn<PatternObj>());
     const samplePattern: PatternObj = {id: 'x'};
     const parsePatternRefl = createParseFn(samplePattern);
 
@@ -328,19 +325,19 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     const parseNestedPattern = createParseFn<NestedPatternObj>();
     const oracleNestedPattern = createReferenceParse<NestedPatternObj>(
       createRestoreFromJsonFn<NestedPatternObj>(),
-      createGetValidationErrorsFn<NestedPatternObj>()
+      createValidateFn<NestedPatternObj>()
     );
     const sampleNestedPattern: NestedPatternObj = {o_1: {a: 1}};
     const parseNestedPatternRefl = createParseFn(sampleNestedPattern);
     const unsafeNested = JSON.parse('{"o_1":{"__proto__":1}}');
     assertParseMatchesOracle(parseNestedPattern, oracleNestedPattern, unsafeNested);
     assertParseMatchesOracle(parseNestedPatternRefl, oracleNestedPattern, unsafeNested);
-    expectSerializationError(parseNestedPattern, unsafeNested, 'safe property name');
+    expect(() => parseNestedPattern(unsafeNested)).toThrow(`${UNSAFE_PROPERTY_NAME_MESSAGE}__proto__`);
 
     const parseShort = createParseFn<ShortKeyObj>();
     const oracleShort = createReferenceParse<ShortKeyObj>(
       createRestoreFromJsonFn<ShortKeyObj>(),
-      createGetValidationErrorsFn<ShortKeyObj>()
+      createValidateFn<ShortKeyObj>()
     );
     const sampleShort: ShortKeyObj = {ab: 1};
     const parseShortRefl = createParseFn(sampleShort);

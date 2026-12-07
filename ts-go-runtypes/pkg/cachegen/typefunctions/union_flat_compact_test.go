@@ -312,7 +312,7 @@ func TestCarveOutUnion_EveryFamilyKeepsUndeclaredKeys(t *testing.T) {
 	}
 	for _, family := range []string{"restoreFromJsonClone", "compactFromJson"} {
 		got := entry(dated, family)
-		if !strings.Contains(got, "if (dec0 === -1) {v.a = typeof v.a === 'string' ? new Date(v.a) : v.a}") || strings.Contains(got, "const r0") {
+		if !strings.Contains(got, "if (dec0 === -1) {if (typeof v === 'object' && v !== null && !Array.isArray(v)) {v.a = typeof v.a === 'string' ? new Date(v.a) : v.a}}") || strings.Contains(got, "const r0") {
 			t.Errorf("[%s] the object member must be restored in place, got:\n%s", family, got)
 		}
 	}

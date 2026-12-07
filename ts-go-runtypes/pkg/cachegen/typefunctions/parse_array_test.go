@@ -60,7 +60,7 @@ func TestParseEmitter_Arrays(t *testing.T) {
 		}
 		for _, want := range []string{
 			"!Array.isArray(v)",
-			"utl.serializationError('array')",
+			"utl.validationError('array')",
 			"new Array(v.length)",
 			"typeof el0 !== 'string'",
 			"v = r0",
@@ -279,7 +279,7 @@ func TestParseEmitter_Tuples(t *testing.T) {
 		if unsupported {
 			t.Fatalf("unexpected unsupported")
 		}
-		for _, want := range []string{"!Array.isArray(v) || v.length !== 0", "utl.serializationError('tuple')", "v = []"} {
+		for _, want := range []string{"!Array.isArray(v) || v.length !== 0", "utl.validationError('tuple')", "v = []"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -292,7 +292,7 @@ func TestParseEmitter_Tuples(t *testing.T) {
 		if unsupported {
 			t.Fatalf("unexpected unsupported")
 		}
-		for _, want := range []string{"!Array.isArray(v)", "v.length > 2", "utl.serializationError('tuple')", "new Array(v.length)", "v = r0"} {
+		for _, want := range []string{"!Array.isArray(v)", "v.length > 2", "utl.validationError('tuple')", "new Array(v.length)", "v = r0"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -322,8 +322,9 @@ func TestParseEmitter_Tuples(t *testing.T) {
 			t.Fatalf("unexpected unsupported")
 		}
 		for _, want := range []string{
-			"!Array.isArray(v) || v.length !== 3 || !Array.isArray(v[2])",
-			"utl.serializationError('tuple')",
+			"if (!Array.isArray(v)) throw utl.validationError('tuple');",
+			"if (v.length !== 3 || !Array.isArray(v[2])) throw new Error(tupWireErr);",
+			"const tupWireErr = '[mion] Can not json decode tuple:",
 			"=== 0 ||",
 			"new Array(2 + rest0.length)",
 			"r0[2 + i0]",
@@ -340,7 +341,7 @@ func TestParseEmitter_Tuples(t *testing.T) {
 		if unsupported {
 			t.Fatalf("unexpected unsupported")
 		}
-		if !strings.Contains(code, "v[1] !== undefined") || !strings.Contains(code, "utl.serializationError('undefined')") {
+		if !strings.Contains(code, "v[1] !== undefined") || !strings.Contains(code, "utl.validationError('undefined')") {
 			t.Errorf("expected undefined check for unresolved slot:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
@@ -463,7 +464,7 @@ func TestParseEmitter_SetAndMap(t *testing.T) {
 		}
 		for _, want := range []string{
 			"!Array.isArray(v)",
-			"utl.serializationError('set')",
+			"utl.validationError('set')",
 			"new Set()",
 			"new Date(el0)",
 			"s0.add(el0)",
@@ -491,10 +492,10 @@ func TestParseEmitter_SetAndMap(t *testing.T) {
 		}
 		for _, want := range []string{
 			"!Array.isArray(v)",
-			"utl.serializationError('map')",
+			"utl.validationError('map')",
 			"new Map()",
 			"!Array.isArray(e0) || e0.length !== 2",
-			"utl.serializationError('tuple')",
+			"utl.validationError('tuple')",
 			"BigInt(k0)",
 			"typeof val0 !== 'string'",
 			"m0.set(k0, val0)",

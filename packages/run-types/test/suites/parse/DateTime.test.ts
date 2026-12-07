@@ -1,15 +1,9 @@
 import {describe, expect, it} from 'vitest';
-import {
-  createGetValidationErrorsFn,
-  createParseFn,
-  createRestoreFromJsonFn,
-  getRunTypeId,
-  ValidationError,
-} from '@mionjs/run-types';
+import {createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId, ValidationError} from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
 import type * as TFT from '@mionjs/run-types/formats/temporal';
-import {assertParseMatchesOracle, createReferenceParse, expectSerializationError, expectValidationError} from './oracle.ts';
+import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
 
 const temporal = (globalThis as {Temporal: typeof Temporal}).Temporal;
 
@@ -22,7 +16,7 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
 
   it('Date (static & reflection)', () => {
     const parseStatic = createParseFn<Date>();
-    const oracleStatic = createReferenceParse<Date>(createRestoreFromJsonFn<Date>(), createGetValidationErrorsFn<Date>());
+    const oracleStatic = createReferenceParse<Date>(createRestoreFromJsonFn<Date>(), createValidateFn<Date>());
     const sample = new Date('2026-01-02T03:04:05.000Z');
     const parseReflect = createParseFn(sample);
     for (const input of ['2026-01-02T03:04:05.000Z', 'not-a-date', '', 1700000000000, true, null, undefined, {}]) {
@@ -30,7 +24,7 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
       assertParseMatchesOracle(parseReflect, oracleStatic, input);
     }
     expectValidationError(parseStatic, 'not-a-date', 'date');
-    expectSerializationError(parseStatic, 1700000000000, 'date');
+    expectValidationError(parseStatic, 1700000000000, 'date');
   });
 
   it('formatted Date min/max (static & reflection)', () => {
@@ -38,7 +32,7 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
     const parseStatic = createParseFn<BoundedDate>();
     const oracleStatic = createReferenceParse<BoundedDate>(
       createRestoreFromJsonFn<BoundedDate>(),
-      createGetValidationErrorsFn<BoundedDate>()
+      createValidateFn<BoundedDate>()
     );
     const sample = new Date('2020-06-15T12:00:00Z') as BoundedDate;
     const parseReflect = createParseFn(sample);
@@ -61,7 +55,7 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
     const parseStatic = createParseFn<Temporal.Instant>();
     const oracle = createReferenceParse<Temporal.Instant>(
       createRestoreFromJsonFn<Temporal.Instant>(),
-      createGetValidationErrorsFn<Temporal.Instant>()
+      createValidateFn<Temporal.Instant>()
     );
     const sample = temporal.Instant.from('2026-01-02T03:04:05Z');
     const parseReflect = createParseFn(sample);
@@ -69,16 +63,16 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectValidationError(parseStatic, 'not-an-instant', 'Temporal.Instant');
-    expectValidationError(parseReflect, 'not-an-instant', 'Temporal.Instant');
-    expectSerializationError(parseStatic, 123, 'Temporal.Instant');
+    expect(() => parseStatic('not-an-instant')).toThrow(RangeError);
+    expect(() => parseReflect('not-an-instant')).toThrow(RangeError);
+    expectValidationError(parseStatic, 123, 'Temporal.Instant');
   });
 
   it('Temporal.ZonedDateTime (static & reflection)', () => {
     const parseStatic = createParseFn<Temporal.ZonedDateTime>();
     const oracle = createReferenceParse<Temporal.ZonedDateTime>(
       createRestoreFromJsonFn<Temporal.ZonedDateTime>(),
-      createGetValidationErrorsFn<Temporal.ZonedDateTime>()
+      createValidateFn<Temporal.ZonedDateTime>()
     );
     const sample = temporal.ZonedDateTime.from('2026-01-02T03:04:05+00:00[UTC]');
     const parseReflect = createParseFn(sample);
@@ -86,15 +80,15 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectValidationError(parseStatic, 'bad-zdt', 'Temporal.ZonedDateTime');
-    expectValidationError(parseReflect, 'bad-zdt', 'Temporal.ZonedDateTime');
+    expect(() => parseStatic('bad-zdt')).toThrow(RangeError);
+    expect(() => parseReflect('bad-zdt')).toThrow(RangeError);
   });
 
   it('Temporal.PlainDate (static & reflection)', () => {
     const parseStatic = createParseFn<Temporal.PlainDate>();
     const oracle = createReferenceParse<Temporal.PlainDate>(
       createRestoreFromJsonFn<Temporal.PlainDate>(),
-      createGetValidationErrorsFn<Temporal.PlainDate>()
+      createValidateFn<Temporal.PlainDate>()
     );
     const sample = temporal.PlainDate.from('2026-01-02');
     const parseReflect = createParseFn(sample);
@@ -102,15 +96,15 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectValidationError(parseStatic, '2026-99-99', 'Temporal.PlainDate');
-    expectValidationError(parseReflect, '2026-99-99', 'Temporal.PlainDate');
+    expect(() => parseStatic('2026-99-99')).toThrow(RangeError);
+    expect(() => parseReflect('2026-99-99')).toThrow(RangeError);
   });
 
   it('Temporal.PlainTime (static & reflection)', () => {
     const parseStatic = createParseFn<Temporal.PlainTime>();
     const oracle = createReferenceParse<Temporal.PlainTime>(
       createRestoreFromJsonFn<Temporal.PlainTime>(),
-      createGetValidationErrorsFn<Temporal.PlainTime>()
+      createValidateFn<Temporal.PlainTime>()
     );
     const sample = temporal.PlainTime.from('03:04:05');
     const parseReflect = createParseFn(sample);
@@ -118,14 +112,14 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectValidationError(parseStatic, '99:99:99', 'Temporal.PlainTime');
+    expect(() => parseStatic('99:99:99')).toThrow(RangeError);
   });
 
   it('Temporal.PlainDateTime (static & reflection)', () => {
     const parseStatic = createParseFn<Temporal.PlainDateTime>();
     const oracle = createReferenceParse<Temporal.PlainDateTime>(
       createRestoreFromJsonFn<Temporal.PlainDateTime>(),
-      createGetValidationErrorsFn<Temporal.PlainDateTime>()
+      createValidateFn<Temporal.PlainDateTime>()
     );
     const sample = temporal.PlainDateTime.from('2026-01-02T03:04:05');
     const parseReflect = createParseFn(sample);
@@ -133,14 +127,14 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectValidationError(parseStatic, 'bad-pdt', 'Temporal.PlainDateTime');
+    expect(() => parseStatic('bad-pdt')).toThrow(RangeError);
   });
 
   it('Temporal.PlainYearMonth (static & reflection)', () => {
     const parseStatic = createParseFn<Temporal.PlainYearMonth>();
     const oracle = createReferenceParse<Temporal.PlainYearMonth>(
       createRestoreFromJsonFn<Temporal.PlainYearMonth>(),
-      createGetValidationErrorsFn<Temporal.PlainYearMonth>()
+      createValidateFn<Temporal.PlainYearMonth>()
     );
     const sample = temporal.PlainYearMonth.from('2026-01');
     const parseReflect = createParseFn(sample);
@@ -148,14 +142,14 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectValidationError(parseStatic, 'bad-ym', 'Temporal.PlainYearMonth');
+    expect(() => parseStatic('bad-ym')).toThrow(RangeError);
   });
 
   it('Temporal.PlainMonthDay (static & reflection)', () => {
     const parseStatic = createParseFn<Temporal.PlainMonthDay>();
     const oracle = createReferenceParse<Temporal.PlainMonthDay>(
       createRestoreFromJsonFn<Temporal.PlainMonthDay>(),
-      createGetValidationErrorsFn<Temporal.PlainMonthDay>()
+      createValidateFn<Temporal.PlainMonthDay>()
     );
     const sample = temporal.PlainMonthDay.from('01-02');
     const parseReflect = createParseFn(sample);
@@ -163,14 +157,14 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectValidationError(parseStatic, 'bad-md', 'Temporal.PlainMonthDay');
+    expect(() => parseStatic('bad-md')).toThrow(RangeError);
   });
 
   it('Temporal.Duration (static & reflection)', () => {
     const parseStatic = createParseFn<Temporal.Duration>();
     const oracle = createReferenceParse<Temporal.Duration>(
       createRestoreFromJsonFn<Temporal.Duration>(),
-      createGetValidationErrorsFn<Temporal.Duration>()
+      createValidateFn<Temporal.Duration>()
     );
     const sample = temporal.Duration.from('PT1H30M');
     const parseReflect = createParseFn(sample);
@@ -178,7 +172,7 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectValidationError(parseStatic, 'bad-dur', 'Temporal.Duration');
+    expect(() => parseStatic('bad-dur')).toThrow(RangeError);
   });
 
   it('formatted Temporal.PlainDate min/max (static & reflection)', () => {
@@ -186,7 +180,7 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
     const parseStatic = createParseFn<BoundedPlainDate>();
     const oracle = createReferenceParse<BoundedPlainDate>(
       createRestoreFromJsonFn<BoundedPlainDate>(),
-      createGetValidationErrorsFn<BoundedPlainDate>()
+      createValidateFn<BoundedPlainDate>()
     );
     const sample = temporal.PlainDate.from('2020-06-15') as BoundedPlainDate;
     const parseReflect = createParseFn(sample);
@@ -194,7 +188,7 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectValidationError(parseStatic, 'not-a-date', 'Temporal.PlainDate');
+    expect(() => parseStatic('not-a-date')).toThrow(RangeError);
     expect(() => parseStatic('2019-12-31')).toThrow(ValidationError);
   });
 });

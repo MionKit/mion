@@ -1,8 +1,14 @@
 import {describe, expect, it} from 'vitest';
-import {createGetValidationErrorsFn, createParseFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
+import {
+  createParseFn,
+  createRestoreFromJsonFn,
+  createValidateFn,
+  getRunTypeId,
+  UNSAFE_PROPERTY_NAME_MESSAGE,
+} from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
-import {assertParseMatchesOracle, createReferenceParse, expectSerializationError, expectValidationError} from './oracle.ts';
+import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
 
 type PrefixedRecord = Record<`k_${string}`, number>;
 
@@ -25,7 +31,7 @@ describe('parse phase 3: records and index signatures (paired static and reflect
     const parseNums = createParseFn<Record<string, number>>();
     const oracleNums = createReferenceParse<Record<string, number>>(
       createRestoreFromJsonFn<Record<string, number>>(),
-      createGetValidationErrorsFn<Record<string, number>>()
+      createValidateFn<Record<string, number>>()
     );
     for (const input of [{}, {a: 1, b: 2}, {a: 1, b: 'nope'}, {a: Number.NaN}, [], new Date(), new Map(), null]) {
       assertParseMatchesOracle(parseNums, oracleNums, input);
@@ -34,21 +40,21 @@ describe('parse phase 3: records and index signatures (paired static and reflect
     const out = parseNums(src);
     expect(out).toEqual(src);
     expect(out).not.toBe(src);
-    expectSerializationError(parseNums, [], 'object');
-    expectSerializationError(parseNums, {a: 'nope'}, 'number');
+    expectValidationError(parseNums, [], 'object');
+    expectValidationError(parseNums, {a: 'nope'}, 'number');
     expectValidationError(parseNums, {a: Number.NaN}, 'number');
 
     const parseDates = createParseFn<Record<string, Date>>();
     const oracleDates = createReferenceParse<Record<string, Date>>(
       createRestoreFromJsonFn<Record<string, Date>>(),
-      createGetValidationErrorsFn<Record<string, Date>>()
+      createValidateFn<Record<string, Date>>()
     );
     const iso = '2026-08-15T00:00:00.000Z';
     for (const input of [{}, {start: iso}, {start: 'not-a-date'}, {start: 42}]) {
       assertParseMatchesOracle(parseDates, oracleDates, input);
     }
     expectValidationError(parseDates, {start: 'not-a-date'}, 'date');
-    expectSerializationError(parseDates, {start: 42}, 'date');
+    expectValidationError(parseDates, {start: 42}, 'date');
   });
 
   it('Record<string, number> and Record<string, Date> (reflection)', () => {
@@ -56,7 +62,7 @@ describe('parse phase 3: records and index signatures (paired static and reflect
     const parseNums = createParseFn(numSample);
     const oracleNums = createReferenceParse<Record<string, number>>(
       createRestoreFromJsonFn(numSample),
-      createGetValidationErrorsFn(numSample)
+      createValidateFn(numSample)
     );
     for (const input of [{}, {x: 10}, {x: 'bad'}, null, new Set()]) {
       assertParseMatchesOracle(parseNums, oracleNums, input);
@@ -66,7 +72,7 @@ describe('parse phase 3: records and index signatures (paired static and reflect
     const parseDates = createParseFn(dateSample);
     const oracleDates = createReferenceParse<Record<string, Date>>(
       createRestoreFromJsonFn(dateSample),
-      createGetValidationErrorsFn(dateSample)
+      createValidateFn(dateSample)
     );
     for (const input of [{}, {d: '2026-08-15T00:00:00.000Z'}, {d: 'bad'}]) {
       assertParseMatchesOracle(parseDates, oracleDates, input);
@@ -77,7 +83,7 @@ describe('parse phase 3: records and index signatures (paired static and reflect
     const parsePrefixed = createParseFn<PrefixedRecord>();
     const oraclePrefixed = createReferenceParse<PrefixedRecord>(
       createRestoreFromJsonFn<PrefixedRecord>(),
-      createGetValidationErrorsFn<PrefixedRecord>()
+      createValidateFn<PrefixedRecord>()
     );
     const samplePrefixed: PrefixedRecord = {k_a: 1};
     const parsePrefixedRefl = createParseFn(samplePrefixed);
@@ -87,12 +93,12 @@ describe('parse phase 3: records and index signatures (paired static and reflect
       assertParseMatchesOracle(parsePrefixedRefl, oraclePrefixed, input);
     }
     expectValidationError(parsePrefixed, {k_a: 1, bad: 2}, 'never');
-    expectSerializationError(parsePrefixed, {k_a: 'nope'}, 'number');
+    expectValidationError(parsePrefixed, {k_a: 'nope'}, 'number');
 
     const parseHybrid = createParseFn<HybridRecord>();
     const oracleHybrid = createReferenceParse<HybridRecord>(
       createRestoreFromJsonFn<HybridRecord>(),
-      createGetValidationErrorsFn<HybridRecord>()
+      createValidateFn<HybridRecord>()
     );
     const iso = '2026-09-01T00:00:00.000Z';
     const sampleHybrid: HybridRecord = {id: 'u1', d_at: new Date(iso)};
@@ -103,13 +109,18 @@ describe('parse phase 3: records and index signatures (paired static and reflect
       assertParseMatchesOracle(parseHybridRefl, oracleHybrid, input);
     }
     expectValidationError(parseHybrid, {id: 'u1', rogue: iso}, 'never');
-    expectSerializationError(parseHybrid, {d_at: iso}, 'string');
+    expectValidationError(parseHybrid, {d_at: iso}, 'string');
   });
 
-  it('rejects __proto__ with SerializationError and allows ordinary keys', () => {
+  it('rejects __proto__ with unsafe property name Error and allows ordinary keys', () => {
     const parse = createParseFn<Record<string, number>>();
+    const oracle = createReferenceParse<Record<string, number>>(
+      createRestoreFromJsonFn<Record<string, number>>(),
+      createValidateFn<Record<string, number>>()
+    );
     const protoPayload = JSON.parse('{"__proto__": 1, "a": 2}') as Record<string, unknown>;
-    expectSerializationError(parse, protoPayload, 'safe property name');
+    assertParseMatchesOracle(parse, oracle, protoPayload);
+    expect(() => parse(protoPayload)).toThrow(`${UNSAFE_PROPERTY_NAME_MESSAGE}__proto__`);
     expect(parse({constructor: 1, prototype: 2})).toEqual({constructor: 1, prototype: 2});
   });
 
@@ -117,7 +128,7 @@ describe('parse phase 3: records and index signatures (paired static and reflect
     const parseBounded = createParseFn<BoundedRecord>();
     const oracleBounded = createReferenceParse<BoundedRecord>(
       createRestoreFromJsonFn<BoundedRecord>(),
-      createGetValidationErrorsFn<BoundedRecord>()
+      createValidateFn<BoundedRecord>()
     );
     const sampleBounded: BoundedRecord = {a: 1};
     const parseBoundedRefl = createParseFn(sampleBounded);
@@ -132,7 +143,7 @@ describe('parse phase 3: records and index signatures (paired static and reflect
     const parsePatternDate = createParseFn<PatternDateRecord>();
     const oraclePatternDate = createReferenceParse<PatternDateRecord>(
       createRestoreFromJsonFn<PatternDateRecord>(),
-      createGetValidationErrorsFn<PatternDateRecord>()
+      createValidateFn<PatternDateRecord>()
     );
     const samplePatternDate: PatternDateRecord = {};
     const parsePatternDateRefl = createParseFn(samplePatternDate);
