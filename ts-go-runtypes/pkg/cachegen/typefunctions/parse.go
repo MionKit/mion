@@ -57,8 +57,8 @@ func (ParseEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) R
 					ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
 				}
 			}
-			if check := emitParseFormatCheck(emitter, rt.FormatAnnotation, ctx.Vλl, ctx); check != "" {
-				base.Code = terminated(base.Code) + check
+			if valCheck := emitter.EmitValidateCheck(rt.FormatAnnotation, ctx.Vλl, ctx); valCheck != "" {
+				base.Code = terminated(base.Code) + "if (!(" + valCheck + ")) throw utl.validationError(" + jsquote.Single(rt.FormatAnnotation.Name) + ");"
 			}
 		}
 	}
@@ -244,12 +244,4 @@ func emitTemplateLiteralParse(rt *reflection.RunType, ctx *EmitContext, v string
 		Code: code + "if (!" + reVar + ".test(" + v + ")) throw utl.validationError('templateLiteral');",
 		Type: CodeS,
 	}
-}
-
-func emitParseFormatCheck(emitter formats.Emitter, annotation *reflection.FormatAnnotation, v string, ctx *EmitContext) string {
-	valCheck := emitter.EmitValidateCheck(annotation, v, ctx)
-	if valCheck == "" {
-		return ""
-	}
-	return "if (!(" + valCheck + ")) throw utl.validationError(" + jsquote.Single(annotation.Name) + ");"
 }

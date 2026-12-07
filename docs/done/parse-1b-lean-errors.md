@@ -40,7 +40,7 @@ Switch `parse` to the lean two-tier model (matching `validate` -> `getValidation
   - `Temporal.*`: `if (typeof v !== 'string') throw utl.serializationError(info.Builtin); try { v = <info.Builtin>.from(v); } catch { throw utl.validationError(info.Builtin); }`
 - Simplify atomic `TypeFormat` check in `ParseEmitter.Emit`:
   - Remove `const er = []`, `const pth = []`, and `emitter.EmitValidationErrorsCheck`.
-  - Emit only `if (!(<validateCheck>)) throw utl.validationError('<kind>');` (still running `formats.ParamValidator` at build time).
+  - Emit only `if (!(<validateCheck>)) throw utl.validationError('<formatName>');` (using `annotation.Name`, still running `formats.ParamValidator` at build time).
 
 ### 3. Update oracle and Phase 0/1 tests
 - `packages/run-types/test/suites/parse/oracle.ts`:
@@ -49,7 +49,7 @@ Switch `parse` to the lean two-tier model (matching `validate` -> `getValidation
     - Decoder throw on bad union tag / tuple length -> `SerializationError`.
     - `getErrors(restored)`: `Date` `isNaN` (where wire input was a `string`), `bigint` non-digit `string` (where wire input was a `string`), `numberMode`, `templateLiteral`, format / `contains` / `patternProperties` / `propertyNames` / `checkUnknowns` -> `ValidationError`; all other wire / literal / enum errors -> `SerializationError`.
   - Update `assertParseMatchesOracle`: assert outcome kind (`ok`, `serialization`, `validation`), deep-equal value on `ok`, and input immutability under `clone`.
-- Update `packages/run-types/test/suites/parse/Plumbing.test.ts`, `Atomic.test.ts`, `DateTime.test.ts`, `TemplateLiteral.test.ts`, and `ts-go-runtypes/pkg/cachegen/typefunctions/parse_atomic_test.go`.
+- Update `packages/run-types/test/suites/parse/Plumbing.test.ts`, `Atomic.test.ts`, `DateTime.test.ts`, and `ts-go-runtypes/pkg/cachegen/typefunctions/parse_atomic_test.go` (`TemplateLiteral.test.ts` needed no changes).
 
 ## Tests
 
