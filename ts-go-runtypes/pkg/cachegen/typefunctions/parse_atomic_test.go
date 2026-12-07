@@ -22,8 +22,8 @@ func compileParseRoot(t *testing.T, rt *reflection.RunType, options []string) (c
 	var sink []diagnostics.Diagnostic
 	walker.DiagSink = &sink
 	inner, noop, unsupported := walker.Compile()
-	for _, f := range walker.findings {
-		codes = append(codes, f.Code)
+	for _, finding := range walker.findings {
+		codes = append(codes, finding.Code)
 	}
 	if unsupported {
 		return "", false, true, codes
@@ -345,6 +345,20 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 			t.Errorf("expected hoisted template literal regex, got:\n%s", code)
 		}
 	})
+
+	t.Run("template literal without regex payload degrades to string wire check", func(t *testing.T) {
+		rt := &reflection.RunType{ID: "tlNoRe", Kind: reflection.KindTemplateLiteral}
+		code, _, unsupported, _ := compileParseRoot(t, rt, nil)
+		if unsupported {
+			t.Fatal("unexpected unsupported")
+		}
+		if !strings.Contains(code, "typeof v !== 'string'") {
+			t.Errorf("expected string wire check, got:\n%s", code)
+		}
+		if strings.Contains(code, "reTL") || strings.Contains(code, "validationError") {
+			t.Errorf("must not emit regex or validationError without template payload, got:\n%s", code)
+		}
+	})
 }
 
 func TestParseEmitter_NonDataLeavesUnsupported(t *testing.T) {
@@ -395,6 +409,27 @@ func TestParseEmitter_AtomicFormatsAndParamValidation(t *testing.T) {
 		throwIdx := strings.Index(code, "utl.validationError(er)")
 		if wireIdx < 0 || coldIdx < 0 || erIdx < 0 || throwIdx < 0 || !(wireIdx < coldIdx && coldIdx < erIdx && erIdx < throwIdx) {
 			t.Fatalf("format check must run after wire check and allocate er only inside cold branch, got:\n%s", code)
+		}
+	})
+
+	t.Run("empty format params emit no error array or validationError", func(t *testing.T) {
+		rt := &reflection.RunType{
+			ID:   "sfEmpty",
+			Kind: reflection.KindString,
+			FormatAnnotation: &reflection.FormatAnnotation{
+				Name:   "stringFormat",
+				Params: map[string]any{},
+			},
+		}
+		code, _, unsupported, diags := compileParseRoot(t, rt, nil)
+		if unsupported {
+			t.Fatal("unexpected unsupported")
+		}
+		if len(diags) != 0 {
+			t.Fatalf("unexpected diagnostics: %v", diags)
+		}
+		if strings.Contains(code, "const er = []") || strings.Contains(code, "validationError") {
+			t.Errorf("empty format params must not allocate er or throw validationError, got:\n%s", code)
 		}
 	})
 
