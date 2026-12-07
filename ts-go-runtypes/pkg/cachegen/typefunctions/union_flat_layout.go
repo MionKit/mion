@@ -32,6 +32,8 @@ type FlatLayout struct {
 	// DiscName is the discriminant property name (valid only with HasDiscriminant); DiscIsSafeName is its safe-name flag.
 	DiscName       string
 	DiscIsSafeName bool
+	// DiscValues holds each ObjectMember's rendered JS discriminant literal, parallel to ObjectMembers.
+	DiscValues []string
 	// AtomicsExtraProof is true iff no atomic member can hide an undeclared key anywhere in its subtree.
 	// An array is an ATOMIC member, so `{a: string}[] | number` has no ObjectMembers at all: without this the
 	// object inside the array is never compiled and its undeclared keys ride straight through.
@@ -167,6 +169,7 @@ func buildFlatLayout(rt *reflection.RunType, ctx *EmitContext) FlatLayout {
 		layout.HasDiscriminant = true
 		layout.DiscName = discName
 		layout.DiscIsSafeName = discIsSafe
+		layout.DiscValues = discValueByMember
 	}
 
 	layout.MergedProps = buildMergedProps(layout.ObjectMembers, ctx, discValueByMember)
