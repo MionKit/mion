@@ -9,7 +9,7 @@ import {
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
 import type * as TFT from '@mionjs/run-types/formats/temporal';
-import {assertParseMatchesOracle, createReferenceParse, expectSerializationError} from './oracle.ts';
+import {assertParseMatchesOracle, createReferenceParse, expectSerializationError, expectValidationError} from './oracle.ts';
 
 const temporal = (globalThis as {Temporal: typeof Temporal}).Temporal;
 
@@ -29,6 +29,8 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
       assertParseMatchesOracle(parseReflect, oracleStatic, input);
     }
+    expectValidationError(parseStatic, 'not-a-date', 'date');
+    expectSerializationError(parseStatic, 1700000000000, 'date');
   });
 
   it('formatted Date min/max (static & reflection)', () => {
@@ -63,12 +65,13 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
     );
     const sample = temporal.Instant.from('2026-01-02T03:04:05Z');
     const parseReflect = createParseFn(sample);
-    for (const input of ['2026-01-02T03:04:05Z', 123, null, undefined]) {
+    for (const input of ['2026-01-02T03:04:05Z', 'not-an-instant', 123, null, undefined]) {
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectSerializationError(parseStatic, 'not-an-instant', 'Temporal.Instant');
-    expectSerializationError(parseReflect, 'not-an-instant', 'Temporal.Instant');
+    expectValidationError(parseStatic, 'not-an-instant', 'Temporal.Instant');
+    expectValidationError(parseReflect, 'not-an-instant', 'Temporal.Instant');
+    expectSerializationError(parseStatic, 123, 'Temporal.Instant');
   });
 
   it('Temporal.ZonedDateTime (static & reflection)', () => {
@@ -79,12 +82,12 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
     );
     const sample = temporal.ZonedDateTime.from('2026-01-02T03:04:05+00:00[UTC]');
     const parseReflect = createParseFn(sample);
-    for (const input of ['2026-01-02T03:04:05+00:00[UTC]', 123, null]) {
+    for (const input of ['2026-01-02T03:04:05+00:00[UTC]', 'bad-zdt', 123, null]) {
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectSerializationError(parseStatic, 'bad-zdt', 'Temporal.ZonedDateTime');
-    expectSerializationError(parseReflect, 'bad-zdt', 'Temporal.ZonedDateTime');
+    expectValidationError(parseStatic, 'bad-zdt', 'Temporal.ZonedDateTime');
+    expectValidationError(parseReflect, 'bad-zdt', 'Temporal.ZonedDateTime');
   });
 
   it('Temporal.PlainDate (static & reflection)', () => {
@@ -95,12 +98,12 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
     );
     const sample = temporal.PlainDate.from('2026-01-02');
     const parseReflect = createParseFn(sample);
-    for (const input of ['2026-01-02', 123, null]) {
+    for (const input of ['2026-01-02', '2026-99-99', 123, null]) {
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectSerializationError(parseStatic, '2026-99-99', 'Temporal.PlainDate');
-    expectSerializationError(parseReflect, '2026-99-99', 'Temporal.PlainDate');
+    expectValidationError(parseStatic, '2026-99-99', 'Temporal.PlainDate');
+    expectValidationError(parseReflect, '2026-99-99', 'Temporal.PlainDate');
   });
 
   it('Temporal.PlainTime (static & reflection)', () => {
@@ -111,11 +114,11 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
     );
     const sample = temporal.PlainTime.from('03:04:05');
     const parseReflect = createParseFn(sample);
-    for (const input of ['03:04:05', 123, null]) {
+    for (const input of ['03:04:05', '99:99:99', 123, null]) {
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectSerializationError(parseStatic, '99:99:99', 'Temporal.PlainTime');
+    expectValidationError(parseStatic, '99:99:99', 'Temporal.PlainTime');
   });
 
   it('Temporal.PlainDateTime (static & reflection)', () => {
@@ -126,11 +129,11 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
     );
     const sample = temporal.PlainDateTime.from('2026-01-02T03:04:05');
     const parseReflect = createParseFn(sample);
-    for (const input of ['2026-01-02T03:04:05', 123, null]) {
+    for (const input of ['2026-01-02T03:04:05', 'bad-pdt', 123, null]) {
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectSerializationError(parseStatic, 'bad-pdt', 'Temporal.PlainDateTime');
+    expectValidationError(parseStatic, 'bad-pdt', 'Temporal.PlainDateTime');
   });
 
   it('Temporal.PlainYearMonth (static & reflection)', () => {
@@ -141,11 +144,11 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
     );
     const sample = temporal.PlainYearMonth.from('2026-01');
     const parseReflect = createParseFn(sample);
-    for (const input of ['2026-01', 123, null]) {
+    for (const input of ['2026-01', 'bad-ym', 123, null]) {
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectSerializationError(parseStatic, 'bad-ym', 'Temporal.PlainYearMonth');
+    expectValidationError(parseStatic, 'bad-ym', 'Temporal.PlainYearMonth');
   });
 
   it('Temporal.PlainMonthDay (static & reflection)', () => {
@@ -156,11 +159,11 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
     );
     const sample = temporal.PlainMonthDay.from('01-02');
     const parseReflect = createParseFn(sample);
-    for (const input of ['01-02', 123, null]) {
+    for (const input of ['01-02', 'bad-md', 123, null]) {
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectSerializationError(parseStatic, 'bad-md', 'Temporal.PlainMonthDay');
+    expectValidationError(parseStatic, 'bad-md', 'Temporal.PlainMonthDay');
   });
 
   it('Temporal.Duration (static & reflection)', () => {
@@ -171,11 +174,11 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
     );
     const sample = temporal.Duration.from('PT1H30M');
     const parseReflect = createParseFn(sample);
-    for (const input of ['PT1H30M', 123, null]) {
+    for (const input of ['PT1H30M', 'bad-dur', 123, null]) {
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectSerializationError(parseStatic, 'bad-dur', 'Temporal.Duration');
+    expectValidationError(parseStatic, 'bad-dur', 'Temporal.Duration');
   });
 
   it('formatted Temporal.PlainDate min/max (static & reflection)', () => {
@@ -187,11 +190,11 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
     );
     const sample = temporal.PlainDate.from('2020-06-15') as BoundedPlainDate;
     const parseReflect = createParseFn(sample);
-    for (const input of ['2020-01-01', '2020-06-15', '2020-12-31', '2019-12-31', '2021-01-01', 123, null]) {
+    for (const input of ['2020-01-01', '2020-06-15', '2020-12-31', '2019-12-31', '2021-01-01', 'not-a-date', 123, null]) {
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectSerializationError(parseStatic, 'not-a-date', 'Temporal.PlainDate');
+    expectValidationError(parseStatic, 'not-a-date', 'Temporal.PlainDate');
     expect(() => parseStatic('2019-12-31')).toThrow(ValidationError);
   });
 });

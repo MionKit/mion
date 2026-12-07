@@ -54,27 +54,27 @@ func TestParseEmitter_PlainPrimitives(t *testing.T) {
 		{
 			name:    "string",
 			rt:      &reflection.RunType{ID: "str", Kind: reflection.KindString},
-			wantAll: []string{"typeof v !== 'string'", "utl.serializationError([], 'string')", "return v"},
+			wantAll: []string{"typeof v !== 'string'", "utl.serializationError('string')", "return v"},
 		},
 		{
 			name:    "boolean",
 			rt:      &reflection.RunType{ID: "bool", Kind: reflection.KindBoolean},
-			wantAll: []string{"typeof v !== 'boolean'", "utl.serializationError([], 'boolean')", "return v"},
+			wantAll: []string{"typeof v !== 'boolean'", "utl.serializationError('boolean')", "return v"},
 		},
 		{
 			name:    "null",
 			rt:      &reflection.RunType{ID: "nul", Kind: reflection.KindNull},
-			wantAll: []string{"v !== null", "utl.serializationError([], 'null')", "return v"},
+			wantAll: []string{"v !== null", "utl.serializationError('null')", "return v"},
 		},
 		{
 			name:    "undefined",
 			rt:      &reflection.RunType{ID: "undef", Kind: reflection.KindUndefined},
-			wantAll: []string{"v !== undefined && v !== null", "utl.serializationError([], 'undefined')", "v = undefined", "return v"},
+			wantAll: []string{"v !== undefined && v !== null", "utl.serializationError('undefined')", "v = undefined", "return v"},
 		},
 		{
 			name:    "void",
 			rt:      &reflection.RunType{ID: "void", Kind: reflection.KindVoid},
-			wantAll: []string{"v !== undefined && v !== null", "utl.serializationError([], 'void')", "v = undefined", "return v"},
+			wantAll: []string{"v !== undefined && v !== null", "utl.serializationError('void')", "v = undefined", "return v"},
 		},
 	}
 
@@ -108,9 +108,9 @@ func TestParseEmitter_NumberModes(t *testing.T) {
 			name: "isFinite default",
 			want: []string{
 				"typeof v !== 'number'",
-				"utl.serializationError([], 'number')",
+				"utl.serializationError('number')",
 				"!Number.isFinite(v)",
-				"utl.validationError([{path: [], expected: 'number'}])",
+				"utl.validationError('number')",
 			},
 		},
 		{
@@ -118,9 +118,9 @@ func TestParseEmitter_NumberModes(t *testing.T) {
 			options: []string{"numberNotNaN"},
 			want: []string{
 				"typeof v !== 'number'",
-				"utl.serializationError([], 'number')",
+				"utl.serializationError('number')",
 				"Number.isNaN(v)",
-				"utl.validationError([{path: [], expected: 'number'}])",
+				"utl.validationError('number')",
 			},
 			notWant: []string{"isFinite"},
 		},
@@ -129,7 +129,7 @@ func TestParseEmitter_NumberModes(t *testing.T) {
 			options: []string{"numberTypeof"},
 			want: []string{
 				"typeof v !== 'number'",
-				"utl.serializationError([], 'number')",
+				"utl.serializationError('number')",
 			},
 			notWant: []string{"isFinite", "isNaN", "validationError"},
 		},
@@ -162,16 +162,14 @@ func TestParseEmitter_WireConvertedAtomics(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported for bigint")
 		}
-		guardIdx := strings.Index(code, "typeof v !== 'string' || !reBigWire.test(v)")
+		wireIdx := strings.Index(code, "if (typeof v !== 'string') throw utl.serializationError('bigint');")
+		valIdx := strings.Index(code, "if (!reBigWire.test(v)) throw utl.validationError('bigint');")
 		castIdx := strings.Index(code, "v = BigInt(v)")
-		if guardIdx < 0 || castIdx < 0 || guardIdx >= castIdx {
-			t.Fatalf("bigint wire guard must precede BigInt(v), got:\n%s", code)
+		if wireIdx < 0 || valIdx < 0 || castIdx < 0 || !(wireIdx < valIdx && valIdx < castIdx) {
+			t.Fatalf("bigint must guard string (SerializationError) -> regex (ValidationError) -> BigInt(v), got:\n%s", code)
 		}
 		if !strings.Contains(code, "const reBigWire = /^-?[0-9]+$/") {
 			t.Errorf("expected hoisted reBigWire regex, got:\n%s", code)
-		}
-		if !strings.Contains(code, "utl.serializationError([], 'bigint')") {
-			t.Errorf("expected bigint SerializationError, got:\n%s", code)
 		}
 	})
 
@@ -181,14 +179,11 @@ func TestParseEmitter_WireConvertedAtomics(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported for Date")
 		}
-		guardIdx := strings.Index(code, "typeof v !== 'string'")
+		guardIdx := strings.Index(code, "if (typeof v !== 'string') throw utl.serializationError('date');")
 		ctorIdx := strings.Index(code, "new Date(v)")
-		nanIdx := strings.Index(code, "Number.isNaN(d0.getTime())")
+		nanIdx := strings.Index(code, "if (Number.isNaN(d0.getTime())) throw utl.validationError('date');")
 		if guardIdx < 0 || ctorIdx < 0 || nanIdx < 0 || !(guardIdx < ctorIdx && ctorIdx < nanIdx) {
-			t.Fatalf("Date must guard string before new Date(v) and check isNaN after, got:\n%s", code)
-		}
-		if !strings.Contains(code, "utl.serializationError([], 'date')") {
-			t.Errorf("expected date SerializationError, got:\n%s", code)
+			t.Fatalf("Date must guard string (SerializationError) before new Date(v) and check isNaN (ValidationError) after, got:\n%s", code)
 		}
 	})
 
@@ -198,13 +193,13 @@ func TestParseEmitter_WireConvertedAtomics(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported for URL")
 		}
-		guardIdx := strings.Index(code, "typeof v !== 'string'")
+		guardIdx := strings.Index(code, "if (typeof v !== 'string') throw utl.serializationError('URL');")
 		ctorIdx := strings.Index(code, "new URL(v)")
 		if guardIdx < 0 || ctorIdx < 0 || guardIdx >= ctorIdx {
 			t.Fatalf("URL wire guard must precede new URL(v), got:\n%s", code)
 		}
-		if !strings.Contains(code, "try {v = new URL(v);} catch {throw utl.serializationError([], 'URL');}") {
-			t.Errorf("expected try/catch around new URL(v), got:\n%s", code)
+		if !strings.Contains(code, "try {v = new URL(v);} catch {throw utl.validationError('URL');}") {
+			t.Errorf("expected try/catch throwing ValidationError around new URL(v), got:\n%s", code)
 		}
 	})
 
@@ -229,13 +224,14 @@ func TestParseEmitter_WireConvertedAtomics(t *testing.T) {
 			if unsupported {
 				t.Fatalf("unexpected unsupported for %s", info.Builtin)
 			}
-			guardIdx := strings.Index(code, "typeof v !== 'string'")
+			wantGuard := "if (typeof v !== 'string') throw utl.serializationError('" + info.Builtin + "');"
+			guardIdx := strings.Index(code, wantGuard)
 			fromCall := info.Builtin + ".from(v)"
 			fromIdx := strings.Index(code, fromCall)
 			if guardIdx < 0 || fromIdx < 0 || guardIdx >= fromIdx {
 				t.Fatalf("%s wire guard must precede %s, got:\n%s", info.Builtin, fromCall, code)
 			}
-			wantCatch := "try {v = " + fromCall + ";} catch {throw utl.serializationError([], '" + info.Builtin + "');}"
+			wantCatch := "try {v = " + fromCall + ";} catch {throw utl.validationError('" + info.Builtin + "');}"
 			if !strings.Contains(code, wantCatch) {
 				t.Errorf("want %q in:\n%s", wantCatch, code)
 			}
@@ -250,7 +246,7 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported")
 		}
-		if !strings.Contains(code, "if (v !== 'admin') throw utl.serializationError([], 'literal');") {
+		if !strings.Contains(code, "if (v !== 'admin') throw utl.serializationError('literal');") {
 			t.Errorf("unexpected string literal code:\n%s", code)
 		}
 	})
@@ -261,7 +257,7 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported")
 		}
-		if !strings.Contains(code, "if (v !== 42) throw utl.serializationError([], 'literal');") {
+		if !strings.Contains(code, "if (v !== 42) throw utl.serializationError('literal');") {
 			t.Errorf("unexpected number literal code:\n%s", code)
 		}
 	})
@@ -272,7 +268,7 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported")
 		}
-		if !strings.Contains(code, "if (v !== true) throw utl.serializationError([], 'literal');") {
+		if !strings.Contains(code, "if (v !== true) throw utl.serializationError('literal');") {
 			t.Errorf("unexpected boolean literal code:\n%s", code)
 		}
 	})
@@ -283,11 +279,12 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported")
 		}
-		guardIdx := strings.Index(code, "typeof v !== 'string' || !reBigWire.test(v)")
+		wireIdx := strings.Index(code, "if (typeof v !== 'string') throw utl.serializationError('literal');")
+		valIdx := strings.Index(code, "if (!reBigWire.test(v)) throw utl.validationError('literal');")
 		castIdx := strings.Index(code, "v = BigInt(v)")
-		eqIdx := strings.Index(code, "v !== 9007199254740993n")
-		if guardIdx < 0 || castIdx < 0 || eqIdx < 0 || !(guardIdx < castIdx && castIdx < eqIdx) {
-			t.Fatalf("bigint literal must guard wire -> BigInt(v) -> compare, got:\n%s", code)
+		eqIdx := strings.Index(code, "if (v !== 9007199254740993n) throw utl.serializationError('literal');")
+		if wireIdx < 0 || valIdx < 0 || castIdx < 0 || eqIdx < 0 || !(wireIdx < valIdx && valIdx < castIdx && castIdx < eqIdx) {
+			t.Fatalf("bigint literal must guard wire -> regex -> BigInt(v) -> compare, got:\n%s", code)
 		}
 	})
 
@@ -305,7 +302,7 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported")
 		}
-		if !strings.Contains(code, "if (!(v === 'A' || v === 1)) throw utl.serializationError([], 'enum');") {
+		if !strings.Contains(code, "if (!(v === 'A' || v === 1)) throw utl.serializationError('enum');") {
 			t.Errorf("unexpected enum code:\n%s", code)
 		}
 	})
@@ -316,7 +313,7 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported")
 		}
-		if !strings.Contains(code, "throw utl.serializationError([], 'enum');") {
+		if !strings.Contains(code, "throw utl.serializationError('enum');") {
 			t.Errorf("unexpected empty enum code:\n%s", code)
 		}
 	})
@@ -336,8 +333,8 @@ func TestParseEmitter_LiteralsEnumsAndTemplateLiterals(t *testing.T) {
 		if unsupported {
 			t.Fatal("unexpected unsupported")
 		}
-		wireIdx := strings.Index(code, "if (typeof v !== 'string') throw utl.serializationError([], 'templateLiteral');")
-		reIdx := strings.Index(code, "if (!reTL0.test(v)) throw utl.validationError([{path: [], expected: 'templateLiteral'}]);")
+		wireIdx := strings.Index(code, "if (typeof v !== 'string') throw utl.serializationError('templateLiteral');")
+		reIdx := strings.Index(code, "if (!reTL0.test(v)) throw utl.validationError('templateLiteral');")
 		if wireIdx < 0 || reIdx < 0 || wireIdx >= reIdx {
 			t.Fatalf("template literal must check typeof string before regex, got:\n%s", code)
 		}
@@ -387,7 +384,7 @@ func TestParseEmitter_NonDataLeavesUnsupported(t *testing.T) {
 }
 
 func TestParseEmitter_AtomicFormatsAndParamValidation(t *testing.T) {
-	t.Run("string format gates error array behind validate check", func(t *testing.T) {
+	t.Run("string format throws lean ValidationError with zero array allocations", func(t *testing.T) {
 		rt := &reflection.RunType{
 			ID:   "sf",
 			Kind: reflection.KindString,
@@ -403,16 +400,20 @@ func TestParseEmitter_AtomicFormatsAndParamValidation(t *testing.T) {
 		if len(diags) != 0 {
 			t.Fatalf("unexpected diagnostics: %v", diags)
 		}
-		wireIdx := strings.Index(code, "typeof v !== 'string'")
-		coldIdx := strings.Index(code, "if (!(")
-		erIdx := strings.Index(code, "const er = []")
-		throwIdx := strings.Index(code, "utl.validationError(er)")
-		if wireIdx < 0 || coldIdx < 0 || erIdx < 0 || throwIdx < 0 || !(wireIdx < coldIdx && coldIdx < erIdx && erIdx < throwIdx) {
-			t.Fatalf("format check must run after wire check and allocate er only inside cold branch, got:\n%s", code)
+		wireIdx := strings.Index(code, "if (typeof v !== 'string') throw utl.serializationError('string');")
+		checkIdx := strings.Index(code, "if (!(")
+		throwIdx := strings.Index(code, "throw utl.validationError('stringFormat');")
+		if wireIdx < 0 || checkIdx < 0 || throwIdx < 0 || !(wireIdx < checkIdx && checkIdx < throwIdx) {
+			t.Fatalf("format check must run after wire check and throw lean ValidationError, got:\n%s", code)
+		}
+		for _, forbidden := range []string{"const er", "const pth"} {
+			if strings.Contains(code, forbidden) {
+				t.Errorf("must not allocate %q in parse, got:\n%s", forbidden, code)
+			}
 		}
 	})
 
-	t.Run("empty format params emit no error array or validationError", func(t *testing.T) {
+	t.Run("empty format params emit no validationError", func(t *testing.T) {
 		rt := &reflection.RunType{
 			ID:   "sfEmpty",
 			Kind: reflection.KindString,
@@ -428,8 +429,8 @@ func TestParseEmitter_AtomicFormatsAndParamValidation(t *testing.T) {
 		if len(diags) != 0 {
 			t.Fatalf("unexpected diagnostics: %v", diags)
 		}
-		if strings.Contains(code, "const er = []") || strings.Contains(code, "validationError") {
-			t.Errorf("empty format params must not allocate er or throw validationError, got:\n%s", code)
+		if strings.Contains(code, "const er") || strings.Contains(code, "const pth") || strings.Contains(code, "validationError") {
+			t.Errorf("empty format params must not allocate or throw validationError, got:\n%s", code)
 		}
 	})
 
@@ -468,9 +469,14 @@ func TestParseEmitter_AtomicFormatsAndParamValidation(t *testing.T) {
 			},
 		}
 		out := joinEntries(t, FamilyByKey("parseClone").Collect(dump, RenderOpts{EmitMode: "both"}, nil))
-		for _, want := range []string{"!Number.isFinite(v)", "Number.isNaN(v)", "utl.serializationError([], 'number')"} {
+		for _, want := range []string{"!Number.isFinite(v)", "Number.isNaN(v)", "utl.serializationError('number')", "utl.validationError('number')"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("want rendered parseClone module to contain %q, got:\n%s", want, out)
+			}
+		}
+		for _, forbidden := range []string{"const er", "const pth"} {
+			if strings.Contains(out, forbidden) {
+				t.Errorf("must not emit %q in rendered parseClone module, got:\n%s", forbidden, out)
 			}
 		}
 	})

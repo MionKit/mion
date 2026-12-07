@@ -18,45 +18,47 @@ interface CustomParsed {
 overrideParse<CustomParsed>((value) => ({raw: String(value)}));
 
 describe('parse phase 0: error classes & rtUtils helpers', () => {
-  it('constructs SerializationError with path, expected, and reverse-unwind helper', () => {
-    const err = new SerializationError(['id'], 'number');
+  it('constructs SerializationError with expected and optional cause', () => {
+    const err = new SerializationError('number');
     expect(err).toBeInstanceOf(Error);
     expect(err).toBeInstanceOf(SerializationError);
     expect(err.name).toBe('SerializationError');
-    expect(err.path).toEqual(['id']);
     expect(err.expected).toBe('number');
-    expect(err.message).toContain('id');
     expect(err.message).toContain('number');
+    expect(err.cause).toBeUndefined();
 
-    const unwound = new SerializationError(['leaf'], 'string').pushPath(2).pushPath('items').finalizePath();
-    expect(unwound.path).toEqual(['items', 2, 'leaf']);
-    expect(unwound.message).toContain('items[2].leaf');
-
-    const segmentOnly = new SerializationError(['items', {key: 0}], 'number');
-    expect(segmentOnly.message).toContain('items[0]');
-    expect(segmentOnly.message).not.toContain('items.[0]');
+    const rootCause = new TypeError('bad wire');
+    const withCause = new SerializationError('URL', rootCause);
+    expect(withCause.expected).toBe('URL');
+    expect(withCause.cause).toBe(rootCause);
   });
 
-  it('constructs ValidationError with RTValidationError list', () => {
-    const errors = [{path: ['name'], expected: 'string', format: {name: 'stringFormat', val: 3, formatPath: ['minLength']}}];
-    const err = new ValidationError(errors);
+  it('constructs ValidationError with optional expected', () => {
+    const err = new ValidationError('stringFormat');
     expect(err).toBeInstanceOf(Error);
     expect(err).toBeInstanceOf(ValidationError);
     expect(err.name).toBe('ValidationError');
-    expect(err.errors).toEqual(errors);
-    expect(err.message).toContain('name');
+    expect(err.expected).toBe('stringFormat');
+    expect(err.message).toContain('stringFormat');
+
+    const bare = new ValidationError();
+    expect(bare.expected).toBeUndefined();
+    expect(bare.message).toBe('Validation failed');
   });
 
   it('exposes serializationError and validationError factories on rtUtils', () => {
     const utl = getRTUtils();
-    const ser = utl.serializationError(['a', 0], 'boolean');
+    const ser = utl.serializationError('boolean');
     expect(ser).toBeInstanceOf(SerializationError);
-    expect(ser.path).toEqual(['a', 0]);
     expect(ser.expected).toBe('boolean');
 
-    const val = utl.validationError([{path: ['x'], expected: 'number'}]);
+    const val = utl.validationError('number');
     expect(val).toBeInstanceOf(ValidationError);
-    expect(val.errors).toEqual([{path: ['x'], expected: 'number'}]);
+    expect(val.expected).toBe('number');
+
+    const bareVal = utl.validationError();
+    expect(bareVal).toBeInstanceOf(ValidationError);
+    expect(bareVal.expected).toBeUndefined();
   });
 });
 
@@ -161,7 +163,7 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
       expect.unreachable('expected SerializationError');
     } catch (err) {
       expect(err).toBeInstanceOf(SerializationError);
-      expect((err as SerializationError).path).toEqual(['role']);
+      expect((err as SerializationError).expected).toBe('union');
     }
 
     try {
@@ -169,21 +171,17 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
       expect.unreachable('expected SerializationError');
     } catch (err) {
       expect(err).toBeInstanceOf(SerializationError);
-      expect((err as SerializationError).path).toEqual(['age']);
       expect((err as SerializationError).expected).toBe('number');
     }
   });
 
-  it('throws ValidationError on format constraint failure or non-finite number', () => {
+  it('throws ValidationError on format failure, non-finite number, or invalid Date string', () => {
     try {
       oracleUser({name: 'Al', age: 30, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'});
       expect.unreachable('expected ValidationError');
     } catch (err) {
       expect(err).toBeInstanceOf(ValidationError);
-      const valErr = err as ValidationError;
-      expect(valErr.errors).toHaveLength(1);
-      expect(valErr.errors[0]!.path).toEqual(['name']);
-      expect(valErr.errors[0]!.format).toBeDefined();
+      expect((err as ValidationError).expected).toBe('string');
     }
 
     try {
@@ -191,7 +189,15 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
       expect.unreachable('expected ValidationError');
     } catch (err) {
       expect(err).toBeInstanceOf(ValidationError);
-      expect((err as ValidationError).errors[0]!.path).toEqual(['age']);
+      expect((err as ValidationError).expected).toBe('number');
+    }
+
+    try {
+      oracleUser({name: 'Alice', age: 30, role: 'admin', createdAt: 'not-a-date'});
+      expect.unreachable('expected ValidationError');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ValidationError);
+      expect((err as ValidationError).expected).toBe('date');
     }
   });
 

@@ -46,7 +46,7 @@ function valueAtPath(root: unknown, path: readonly RTValidationErrorPathSegment[
 }
 
 /** True for value/format/unknown-key failures; false for wire/literal/enum mismatches. **/
-function isValidationRuleError(error: RTValidationError, restoredValue: unknown): boolean {
+function isValidationRuleError(error: RTValidationError, rawInput: unknown, restoredValue: unknown): boolean {
   // Format, contains, patternProperties, and propertyNames all attach `format`.
   if (error.format !== undefined) return true;
   // `checkUnknowns` reports undeclared keys as `expected: 'never'`.
@@ -55,6 +55,10 @@ function isValidationRuleError(error: RTValidationError, restoredValue: unknown)
   if (error.expected === 'number') return typeof valueAtPath(restoredValue, error.path) === 'number';
   // Pattern mismatch on a string (non-strings fail wire type).
   if (error.expected === 'templateLiteral') return typeof valueAtPath(restoredValue, error.path) === 'string';
+  // Invalid Date or non-digit bigint from a string wire value.
+  if (error.expected === 'date' || error.expected === 'bigint') {
+    return typeof valueAtPath(rawInput, error.path) === 'string';
+  }
   return false;
 }
 
@@ -65,16 +69,18 @@ export function createReferenceParse<T>(restore: RestoreFromJsonFn<T>, getErrors
     try {
       restored = restore(cloned);
     } catch (err) {
-      if (err instanceof SerializationError) throw err;
-      throw new SerializationError([], err instanceof Error ? err.message : String(err));
+      if (err instanceof SerializationError || err instanceof ValidationError) throw err;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (typeof input === 'string') throw new ValidationError(msg);
+      throw new SerializationError(msg, err);
     }
     const errors = getErrors(restored);
     if (errors.length === 0) return restored;
-    const serializationErr = errors.find((err) => !isValidationRuleError(err, restored));
+    const serializationErr = errors.find((err) => !isValidationRuleError(err, input, restored));
     if (serializationErr) {
-      throw new SerializationError(serializationErr.path, serializationErr.expected);
+      throw new SerializationError(serializationErr.expected);
     }
-    throw new ValidationError(errors);
+    throw new ValidationError(errors[0]?.expected);
   };
 }
 
@@ -110,11 +116,6 @@ export function assertParseMatchesOracle<T>(
   expect(actual.kind).toBe(expected.kind);
   if (actual.kind === 'ok' && expected.kind === 'ok') {
     expect(actual.value).toEqual(expected.value);
-  } else if (actual.kind === 'serialization' && expected.kind === 'serialization') {
-    expect(actual.error.path).toEqual(expected.error.path);
-    expect(actual.error.expected).toBe(expected.error.expected);
-  } else if (actual.kind === 'validation' && expected.kind === 'validation') {
-    expect(actual.error.errors).toEqual(expected.error.errors);
   }
 }
 
@@ -124,8 +125,18 @@ export function expectSerializationError(fn: (v: unknown) => unknown, input: unk
     expect.unreachable(`expected SerializationError(${expected}) for ${String(input)}`);
   } catch (err) {
     expect(err).toBeInstanceOf(SerializationError);
-    const ser = err as SerializationError;
-    expect(ser.path).toEqual([]);
-    expect(ser.expected).toBe(expected);
+    expect((err as SerializationError).expected).toBe(expected);
+  }
+}
+
+export function expectValidationError(fn: (v: unknown) => unknown, input: unknown, expected?: string): void {
+  try {
+    fn(input);
+    expect.unreachable(`expected ValidationError(${expected ?? ''}) for ${String(input)}`);
+  } catch (err) {
+    expect(err).toBeInstanceOf(ValidationError);
+    if (expected !== undefined) {
+      expect((err as ValidationError).expected).toBe(expected);
+    }
   }
 }

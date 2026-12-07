@@ -75,23 +75,23 @@ func emitParseKindDefault(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		return RTCode{Code: "", Type: CodeS}
 
 	case reflection.KindString:
-		return RTCode{Code: "if (typeof " + v + " !== 'string') throw utl.serializationError([], 'string');", Type: CodeS}
+		return RTCode{Code: "if (typeof " + v + " !== 'string') throw utl.serializationError('string');", Type: CodeS}
 
 	case reflection.KindBoolean:
-		return RTCode{Code: "if (typeof " + v + " !== 'boolean') throw utl.serializationError([], 'boolean');", Type: CodeS}
+		return RTCode{Code: "if (typeof " + v + " !== 'boolean') throw utl.serializationError('boolean');", Type: CodeS}
 
 	case reflection.KindNull:
-		return RTCode{Code: "if (" + v + " !== null) throw utl.serializationError([], 'null');", Type: CodeS}
+		return RTCode{Code: "if (" + v + " !== null) throw utl.serializationError('null');", Type: CodeS}
 
 	case reflection.KindUndefined:
 		return RTCode{
-			Code: "if (" + v + " !== undefined && " + v + " !== null) throw utl.serializationError([], 'undefined');" + v + " = undefined;",
+			Code: "if (" + v + " !== undefined && " + v + " !== null) throw utl.serializationError('undefined');" + v + " = undefined;",
 			Type: CodeS,
 		}
 
 	case reflection.KindVoid:
 		return RTCode{
-			Code: "if (" + v + " !== undefined && " + v + " !== null) throw utl.serializationError([], 'void');" + v + " = undefined;",
+			Code: "if (" + v + " !== undefined && " + v + " !== null) throw utl.serializationError('void');" + v + " = undefined;",
 			Type: CodeS,
 		}
 
@@ -126,14 +126,14 @@ func emitParseKindDefault(rt *reflection.RunType, ctx *EmitContext) RTCode {
 }
 
 func emitNumberParse(ctx *EmitContext, v string) RTCode {
-	code := "if (typeof " + v + " !== 'number') throw utl.serializationError([], 'number');"
+	code := "if (typeof " + v + " !== 'number') throw utl.serializationError('number');"
 	switch ctx.NumberMode() {
 	case constants.NumberModeTypeof:
 		// typeof accepts NaN and ±Infinity.
 	case constants.NumberModeNotNaN:
-		code += "if (Number.isNaN(" + v + ")) throw utl.validationError([{path: [], expected: 'number'}]);"
+		code += "if (Number.isNaN(" + v + ")) throw utl.validationError('number');"
 	default:
-		code += "if (!Number.isFinite(" + v + ")) throw utl.validationError([{path: [], expected: 'number'}]);"
+		code += "if (!Number.isFinite(" + v + ")) throw utl.validationError('number');"
 	}
 	return RTCode{Code: code, Type: CodeS}
 }
@@ -141,7 +141,8 @@ func emitNumberParse(ctx *EmitContext, v string) RTCode {
 func emitBigIntParse(ctx *EmitContext, v string) RTCode {
 	re := bigintWireRegexVar(ctx)
 	return RTCode{
-		Code: "if (typeof " + v + " !== 'string' || !" + re + ".test(" + v + ")) throw utl.serializationError([], 'bigint');" +
+		Code: "if (typeof " + v + " !== 'string') throw utl.serializationError('bigint');" +
+			"if (!" + re + ".test(" + v + ")) throw utl.validationError('bigint');" +
 			v + " = BigInt(" + v + ");",
 		Type: CodeS,
 	}
@@ -151,8 +152,8 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
 		expected := jsquote.Single(info.Builtin)
 		return RTCode{
-			Code: "if (typeof " + v + " !== 'string') throw utl.serializationError([], " + expected + ");" +
-				"try {" + v + " = " + info.Builtin + ".from(" + v + ");} catch {throw utl.serializationError([], " + expected + ");}",
+			Code: "if (typeof " + v + " !== 'string') throw utl.serializationError(" + expected + ");" +
+				"try {" + v + " = " + info.Builtin + ".from(" + v + ");} catch {throw utl.validationError(" + expected + ");}",
 			Type: CodeS,
 		}
 	}
@@ -160,16 +161,16 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	case reflection.SubKindDate:
 		dVar := ctx.NextLocalVar("d")
 		return RTCode{
-			Code: "if (typeof " + v + " !== 'string') throw utl.serializationError([], 'date');" +
+			Code: "if (typeof " + v + " !== 'string') throw utl.serializationError('date');" +
 				"const " + dVar + " = new Date(" + v + ");" +
-				"if (Number.isNaN(" + dVar + ".getTime())) throw utl.serializationError([], 'date');" +
+				"if (Number.isNaN(" + dVar + ".getTime())) throw utl.validationError('date');" +
 				v + " = " + dVar + ";",
 			Type: CodeS,
 		}
 	case reflection.SubKindUrl:
 		return RTCode{
-			Code: "if (typeof " + v + " !== 'string') throw utl.serializationError([], 'URL');" +
-				"try {" + v + " = new URL(" + v + ");} catch {throw utl.serializationError([], 'URL');}",
+			Code: "if (typeof " + v + " !== 'string') throw utl.serializationError('URL');" +
+				"try {" + v + " = new URL(" + v + ");} catch {throw utl.validationError('URL');}",
 			Type: CodeS,
 		}
 	case reflection.SubKindNonSerializable:
@@ -191,9 +192,10 @@ func emitLiteralParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode
 		}
 		re := bigintWireRegexVar(ctx)
 		return RTCode{
-			Code: "if (typeof " + v + " !== 'string' || !" + re + ".test(" + v + ")) throw utl.serializationError([], 'literal');" +
+			Code: "if (typeof " + v + " !== 'string') throw utl.serializationError('literal');" +
+				"if (!" + re + ".test(" + v + ")) throw utl.validationError('literal');" +
 				v + " = BigInt(" + v + ");" +
-				"if (" + v + " !== " + decimal + "n) throw utl.serializationError([], 'literal');",
+				"if (" + v + " !== " + decimal + "n) throw utl.serializationError('literal');",
 			Type: CodeS,
 		}
 	case litSymbol:
@@ -204,7 +206,7 @@ func emitLiteralParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode
 			panic(fmt.Sprintf("typefns: parse literal emit: %v", err))
 		}
 		return RTCode{
-			Code: "if (" + v + " !== " + lit + ") throw utl.serializationError([], 'literal');",
+			Code: "if (" + v + " !== " + lit + ") throw utl.serializationError('literal');",
 			Type: CodeS,
 		}
 	}
@@ -212,7 +214,7 @@ func emitLiteralParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode
 
 func emitEnumParse(rt *reflection.RunType, v string) RTCode {
 	if len(rt.Values) == 0 {
-		return RTCode{Code: "throw utl.serializationError([], 'enum');", Type: CodeS}
+		return RTCode{Code: "throw utl.serializationError('enum');", Type: CodeS}
 	}
 	parts := make([]string, 0, len(rt.Values))
 	for _, item := range rt.Values {
@@ -223,13 +225,13 @@ func emitEnumParse(rt *reflection.RunType, v string) RTCode {
 		parts = append(parts, v+" === "+lit)
 	}
 	return RTCode{
-		Code: "if (!(" + strings.Join(parts, " || ") + ")) throw utl.serializationError([], 'enum');",
+		Code: "if (!(" + strings.Join(parts, " || ") + ")) throw utl.serializationError('enum');",
 		Type: CodeS,
 	}
 }
 
 func emitTemplateLiteralParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	code := "if (typeof " + v + " !== 'string') throw utl.serializationError([], 'templateLiteral');"
+	code := "if (typeof " + v + " !== 'string') throw utl.serializationError('templateLiteral');"
 	regex, ok := buildTemplateLiteralRegex(rt)
 	if !ok {
 		return RTCode{Code: code, Type: CodeS}
@@ -239,20 +241,15 @@ func emitTemplateLiteralParse(rt *reflection.RunType, ctx *EmitContext, v string
 		ctx.SetContextItem(reVar, "const "+reVar+" = new RegExp("+quoteJSDouble(regex)+")")
 	}
 	return RTCode{
-		Code: code + "if (!" + reVar + ".test(" + v + ")) throw utl.validationError([{path: [], expected: 'templateLiteral'}]);",
+		Code: code + "if (!" + reVar + ".test(" + v + ")) throw utl.validationError('templateLiteral');",
 		Type: CodeS,
 	}
 }
 
-// Avoid allocating error arrays on valid inputs.
 func emitParseFormatCheck(emitter formats.Emitter, annotation *reflection.FormatAnnotation, v string, ctx *EmitContext) string {
-	errCheck := emitter.EmitValidationErrorsCheck(annotation, v, "pth", "er", ctx)
-	if errCheck == "" {
-		return ""
-	}
 	valCheck := emitter.EmitValidateCheck(annotation, v, ctx)
 	if valCheck == "" {
-		return "const er = [];const pth = [];" + terminated(errCheck) + "if (er.length > 0) throw utl.validationError(er);"
+		return ""
 	}
-	return "if (!(" + valCheck + ")) {const er = [];const pth = [];" + terminated(errCheck) + "if (er.length > 0) throw utl.validationError(er);}"
+	return "if (!(" + valCheck + ")) throw utl.validationError(" + jsquote.Single(annotation.Name) + ");"
 }

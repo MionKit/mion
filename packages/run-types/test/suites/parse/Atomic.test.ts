@@ -4,12 +4,11 @@ import {
   createParseFn,
   createRestoreFromJsonFn,
   getRunTypeId,
-  SerializationError,
   ValidationError,
 } from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
-import {assertParseMatchesOracle, createReferenceParse, expectSerializationError} from './oracle.ts';
+import {assertParseMatchesOracle, createReferenceParse, expectSerializationError, expectValidationError} from './oracle.ts';
 
 enum StringRole {
   Admin = 'admin',
@@ -222,6 +221,7 @@ describe('parse phase 1: bigint & URL wire-converted leaves (paired static and r
     for (const input of bigintInputs) {
       assertParseMatchesOracle(parse, oracle, input);
     }
+    expectValidationError(parse, 'abc', 'bigint');
     expectSerializationError(parse, 42n, 'bigint');
   });
 
@@ -232,29 +232,41 @@ describe('parse phase 1: bigint & URL wire-converted leaves (paired static and r
     for (const input of bigintInputs) {
       assertParseMatchesOracle(parse, oracle, input);
     }
+    expectValidationError(parse, 'abc', 'bigint');
     expectSerializationError(parse, 42n, 'bigint');
   });
 
   it('URL (static)', () => {
     const parse = createParseFn<URL>();
     const oracle = createReferenceParse<URL>(createRestoreFromJsonFn<URL>(), createGetValidationErrorsFn<URL>());
-    for (const input of ['https://example.com/a?b=1', 'http://localhost:3000', 123, null, undefined, {}]) {
+    for (const input of [
+      'https://example.com/a?b=1',
+      'http://localhost:3000',
+      '',
+      'not-a-url',
+      '://missing',
+      123,
+      null,
+      undefined,
+      {},
+    ]) {
       assertParseMatchesOracle(parse, oracle, input);
     }
     for (const badStr of ['', 'not-a-url', '://missing']) {
-      expectSerializationError(parse, badStr, 'URL');
-      expect(() => oracle(badStr)).toThrow(SerializationError);
+      expectValidationError(parse, badStr, 'URL');
     }
+    expectSerializationError(parse, 123, 'URL');
   });
 
   it('URL (reflection)', () => {
     const sample = new URL('https://example.com');
     const parse = createParseFn(sample);
     const oracle = createReferenceParse<URL>(createRestoreFromJsonFn(sample), createGetValidationErrorsFn(sample));
-    for (const input of ['https://example.com/path', 42, false, null]) {
+    for (const input of ['https://example.com/path', 'not a url', 42, false, null]) {
       assertParseMatchesOracle(parse, oracle, input);
     }
-    expectSerializationError(parse, 'not a url', 'URL');
+    expectValidationError(parse, 'not a url', 'URL');
+    expectSerializationError(parse, 42, 'URL');
   });
 });
 
@@ -310,10 +322,14 @@ describe('parse phase 1: literals & enums (paired static and reflection)', () =>
       createRestoreFromJsonFn(sample),
       createGetValidationErrorsFn(sample)
     );
-    for (const input of ['9007199254740993', '9007199254740992', 'bad', 9007199254740993, null]) {
+    for (const input of ['9007199254740993', '9007199254740992', 9007199254740993, null]) {
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
       assertParseMatchesOracle(parseReflect, oracleReflect, input);
     }
+    expectValidationError(parseStatic, 'bad', 'literal');
+    expectValidationError(parseReflect, 'bad', 'literal');
+    expectSerializationError(parseStatic, '9007199254740992', 'literal');
+    expectSerializationError(parseReflect, '9007199254740992', 'literal');
   });
 
   it('string, numeric, and mixed enums (static & reflection)', () => {
@@ -434,11 +450,18 @@ describe('parse phase 1: atomic TypeFormat checks (paired static and reflection)
     );
     const sample = new URL('https://example.com') as BoundedUrl;
     const parseReflect = createParseFn(sample);
-    for (const input of ['https://example.com', 'https://example.com/too-long-path', 'ftp://example.com', 123, null]) {
+    for (const input of [
+      'https://example.com',
+      'https://example.com/too-long-path',
+      'ftp://example.com',
+      'not-a-url',
+      123,
+      null,
+    ]) {
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
       assertParseMatchesOracle(parseReflect, oracleStatic, input);
     }
-    expectSerializationError(parseStatic, 'not-a-url', 'URL');
+    expectValidationError(parseStatic, 'not-a-url', 'URL');
     expect(() => parseStatic('https://example.com/too-long-path')).toThrow(ValidationError);
   });
 });

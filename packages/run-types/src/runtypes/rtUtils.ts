@@ -28,7 +28,6 @@ import {
 import {CircularReferenceError} from './circular.ts';
 import type {CircularPath} from './circular.ts';
 import {SerializationError, ValidationError} from './parseErrors.ts';
-import type {RTValidationError, RTValidationErrorPathSegment} from '../createRTFunctions.ts';
 import type {ClassSerializerEntry} from './classSerializerRegistry.ts';
 import type {DataOnly} from './dataOnly.ts';
 import type {CompTimeArgs} from '../markers.ts';
@@ -201,11 +200,11 @@ const rtUtils = {
   circularError(path: CircularPath): CircularReferenceError {
     return new CircularReferenceError(path);
   },
-  serializationError(path: RTValidationErrorPathSegment[], expected: string): SerializationError {
-    return new SerializationError(path, expected);
+  serializationError(expected: string): SerializationError {
+    return new SerializationError(expected);
   },
-  validationError(errors: RTValidationError[]): ValidationError {
-    return new ValidationError(errors);
+  validationError(expected?: string): ValidationError {
+    return new ValidationError(expected);
   },
   // Custom user-class (de)serializer lookup, called by emitted bodies with the class node's `rt.ID` plus its
   // build-time class name: exact instantiation ids match first, then the class-name fallback lane (one
