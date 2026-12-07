@@ -172,3 +172,39 @@ export const je = createJsonEncoderFn<Node>(undefined, {rejectCircularRefs: true
 		t.Errorf(purefnids.FindCycle+" module was not served\nmodules: %v", keys(resp.EntryModules))
 	}
 }
+
+func TestInlineGuard_ArmedParseThrowsAndPlainShipsNoGuard(t *testing.T) {
+	armedOp, ok := operations.ByName("parseClone")
+	if !ok {
+		t.Fatalf("parseClone operation missing from the registry")
+	}
+	armedPrefix := operations.FnHashFor(armedOp, nil, "", true) + "_"
+
+	armedModules := scanEntryModules(t, `import {createParseFn} from '@mionjs/run-types';
+interface Node {name: string; next?: Node}
+export const parseNode = createParseFn<Node>(undefined, {rejectCircularRefs: true});
+`)
+	armedName, ok := findEntryWith(armedModules, armedPrefix)
+	if !ok {
+		t.Fatalf("no armed parseClone entry emitted\nmodules: %v", keys(armedModules))
+	}
+	armed := armedModules[armedName]
+	for _, want := range []string{"fc = utl.getPureFn(", "if(cyR)throw utl.circularError(cyR)", "const cyP = {c:["} {
+		if !strings.Contains(armed, want) {
+			t.Errorf("armed parse entry missing %q:\n%s", want, armed)
+		}
+	}
+	if _, ok := armedModules[entrymodules.ModuleName(purefnids.FindCycle, entrymodules.KindPureFn)]; !ok {
+		t.Errorf(purefnids.FindCycle+" not served for armed parse\nmodules: %v", keys(armedModules))
+	}
+
+	plainModules := scanEntryModules(t, `import {createParseFn} from '@mionjs/run-types';
+interface Node {name: string; next?: Node}
+export const parseNode = createParseFn<Node>();
+`)
+	for name, mod := range plainModules {
+		if strings.Contains(mod, purefnids.FindCycle) {
+			t.Errorf("plain cyclable parse served findCycle in %q:\n%s", name, mod)
+		}
+	}
+}

@@ -56,6 +56,15 @@ type CircularSkeleton struct {
 // The walk emits the segments findCycle understands, but STOPS at each circular node instead of
 // descending, recording the access path to it as an edge.
 func BuildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflection.RunType) *CircularSkeleton {
+	return buildCircularSkeleton(root, refTable, false)
+}
+
+// BuildWireCircularSkeleton builds the circular skeleton for JSON-wire inputs (`parse`), where Set is an array and Map is an array of [k, v] tuples.
+func BuildWireCircularSkeleton(root *reflection.RunType, refTable map[string]*reflection.RunType) *CircularSkeleton {
+	return buildCircularSkeleton(root, refTable, true)
+}
+
+func buildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflection.RunType, wireMode bool) *CircularSkeleton {
 	if root == nil {
 		return nil
 	}
@@ -64,7 +73,7 @@ func BuildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflec
 		return nil
 	}
 
-	builder := &circSkeletonBuilder{refTable: refTable, index: map[string]int{}, circular: circularIDs}
+	builder := &circSkeletonBuilder{refTable: refTable, index: map[string]int{}, circular: circularIDs, wireMode: wireMode}
 	// Node 0 is always the root, other circular nodes take 1..k sorted for determinism; a circular root
 	// stays node 0 and is never doubled.
 	builder.index[root.ID] = 0
@@ -102,6 +111,7 @@ type circSkeletonBuilder struct {
 	index    map[string]int
 	circular map[string]bool
 	reaches  map[string]bool
+	wireMode bool
 }
 
 // computeEdges records an edge for every circular position `node`'s subtree reaches, without descending
@@ -116,14 +126,14 @@ func (builder *circSkeletonBuilder) computeEdges(node *reflection.RunType) []cir
 		if current == nil {
 			return
 		}
-		builder.eachChildPosition(current, func(seg *circSeg, childType *reflection.RunType) {
+		builder.eachChildPosition(current, func(segs []circSeg, childType *reflection.RunType) {
 			child := builder.resolve(childType)
 			if child == nil {
 				return
 			}
 			childPath := path
-			if seg != nil {
-				childPath = append(append([]circSeg{}, path...), *seg)
+			if len(segs) > 0 {
+				childPath = append(append([]circSeg(nil), path...), segs...)
 			}
 			if builder.circular[child.ID] {
 				edges = append(edges, circEdge{path: childPath, to: builder.index[child.ID]})
@@ -141,9 +151,9 @@ func (builder *circSkeletonBuilder) computeEdges(node *reflection.RunType) []cir
 	return edges
 }
 
-// eachChildPosition yields (segment, childType) for every navigable child of a node.
-// A nil segment means a transparent step (a union arm or a wrapper): the same value, no path segment.
-func (builder *circSkeletonBuilder) eachChildPosition(node *reflection.RunType, visit func(seg *circSeg, childType *reflection.RunType)) {
+// eachChildPosition yields (segments, childType) for every navigable child of a node.
+// Empty segments mean a transparent step (a union arm or a wrapper): the same value, no path segment.
+func (builder *circSkeletonBuilder) eachChildPosition(node *reflection.RunType, visit func(segs []circSeg, childType *reflection.RunType)) {
 	switch node.Kind {
 	case reflection.KindObject, reflection.KindObjectLiteral, reflection.KindIntersection:
 		builder.eachObjectMember(node, visit)
@@ -151,10 +161,19 @@ func (builder *circSkeletonBuilder) eachChildPosition(node *reflection.RunType, 
 		switch node.SubKind {
 		case reflection.SubKindMap:
 			key, value := builder.mapElementTypes(node)
-			visit(&circSeg{kind: "mk"}, key)
-			visit(&circSeg{kind: "mv"}, value)
+			if builder.wireMode {
+				visit([]circSeg{{kind: "a"}, {kind: "k", keyName: "0", keyNum: true}}, key)
+				visit([]circSeg{{kind: "a"}, {kind: "k", keyName: "1", keyNum: true}}, value)
+			} else {
+				visit([]circSeg{{kind: "mk"}}, key)
+				visit([]circSeg{{kind: "mv"}}, value)
+			}
 		case reflection.SubKindSet:
-			visit(&circSeg{kind: "s"}, builder.setElementType(node))
+			if builder.wireMode {
+				visit([]circSeg{{kind: "a"}}, builder.setElementType(node))
+			} else {
+				visit([]circSeg{{kind: "s"}}, builder.setElementType(node))
+			}
 		case reflection.SubKindNone:
 			// A user-defined class validates structurally, so walk it like an object.
 			builder.eachObjectMember(node, visit)
@@ -162,10 +181,10 @@ func (builder *circSkeletonBuilder) eachChildPosition(node *reflection.RunType, 
 			// Date / Temporal / RegExp and other atomic builtins have no walkable children.
 		}
 	case reflection.KindArray:
-		visit(&circSeg{kind: "a"}, node.Child)
+		visit([]circSeg{{kind: "a"}}, node.Child)
 	case reflection.KindTuple:
 		for i, child := range node.Children {
-			visit(&circSeg{kind: "k", keyName: strconv.Itoa(i), keyNum: true}, child)
+			visit([]circSeg{{kind: "k", keyName: strconv.Itoa(i), keyNum: true}}, child)
 		}
 	case reflection.KindUnion:
 		for _, arm := range node.Children {
@@ -179,7 +198,7 @@ func (builder *circSkeletonBuilder) eachChildPosition(node *reflection.RunType, 
 
 // eachObjectMember visits an object/class's declared property members by name and its index signature as
 // an iterate-all-values step, skipping methods and unsupported members.
-func (builder *circSkeletonBuilder) eachObjectMember(node *reflection.RunType, visit func(seg *circSeg, childType *reflection.RunType)) {
+func (builder *circSkeletonBuilder) eachObjectMember(node *reflection.RunType, visit func(segs []circSeg, childType *reflection.RunType)) {
 	for _, raw := range node.Children {
 		// Object members arrive as KindRef slots: resolve before reading Kind / Name / Child, or every
 		// property looks nameless and is skipped.
@@ -191,13 +210,13 @@ func (builder *circSkeletonBuilder) eachObjectMember(node *reflection.RunType, v
 		case reflection.KindMethod, reflection.KindMethodSignature:
 			continue
 		case reflection.KindIndexSignature:
-			visit(&circSeg{kind: "i"}, member.Child)
+			visit([]circSeg{{kind: "i"}}, member.Child)
 			continue
 		}
 		if member.NotSupported || member.Name == "" || member.Child == nil {
 			continue
 		}
-		visit(&circSeg{kind: "k", keyName: member.Name}, member.Child)
+		visit([]circSeg{{kind: "k", keyName: member.Name}}, member.Child)
 	}
 }
 
