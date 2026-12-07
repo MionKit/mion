@@ -33,13 +33,13 @@ Complete the `parse` feature for production release: add the string entrypoint `
 - Verify identical pass/fail behavior between Node and compiled `scriptc` binaries across all suites.
 
 ### 4. Website documentation
-- Add a new guide page `container/website/content/02.runtypes/02.guide/NN.parse.md` (following `container/website/AGENTS.md:51-58,78-80`) covering `createParseFn`, `createJsonParseFn`, `ValidationError`, and `ParseOptions`, with compilable examples in `packages/private-examples/`.
+- Add a new guide page `container/website/content/02.runtypes/02.guide/NN.parse.md` (following `container/website/AGENTS.md:51-58,78-80`) covering `createParseFn`, `createJsonParseFn`, `isParseValidationError` (`rt-parse-validation-error`), and `ParseOptions`, with compilable examples in `packages/private-examples/`.
 - Verify `container/website/content/02.runtypes/02.guide/11.all-compiled-functions.md` (`::function-catalog` at `:33-34`) renders the new `parse` operations cleanly from `operations.go`.
 
 ## Tests
 
 - Go security/coverage tests: `must_validate_json_test.go`, `nondata_agreement_test.go`, `families_test.go`, `tsmark_test.go`.
-- JS tests: `packages/run-types/test/suites/parse/JsonParse.test.ts` (paired static + reflection forms, valid JSON, broken JSON `SyntaxError`, decode throws, and `ValidationError`), `GC-GUARD` oracle suite, and `pnpm miondevx core scriptc-suites` native run.
+- JS tests: `packages/run-types/test/suites/parse/JsonParse.test.ts` (paired static + reflection forms, valid JSON, broken JSON `SyntaxError`, decode throws, and `rt-parse-validation-error` throws), `GC-GUARD` oracle suite, and `pnpm miondevx core scriptc-suites` native run.
 
 ## Docs
 
