@@ -31,6 +31,7 @@ export default defineConfig({
       'test/features/jsonSchemaDialectSpec.test.ts',
       'test/features/jsonDecodeArrayGuard.test.ts',
       'test/suites/serialization/OptionalUnionEncoding.test.ts',
+      'test/suites/parse/Tuple.test.ts',
     ],
     provide: {fixedTuples: true},
     testTimeout: 30000,

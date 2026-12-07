@@ -63,7 +63,11 @@ function isValidationRuleError(error: RTValidationError, rawInput: unknown, rest
   if (error.expected === 'number') return typeof valueAtPath(restoredValue, error.path) === 'number';
   if (error.expected === 'templateLiteral') return typeof valueAtPath(restoredValue, error.path) === 'string';
   // Invalid Date or non-digit bigint.
-  if (error.expected === 'date' || error.expected === 'bigint') {
+  if (error.expected === 'date') {
+    const restored = valueAtPath(restoredValue, error.path);
+    return restored instanceof Date || typeof valueAtPath(rawInput, error.path) === 'string';
+  }
+  if (error.expected === 'bigint') {
     return typeof valueAtPath(rawInput, error.path) === 'string';
   }
   return false;
