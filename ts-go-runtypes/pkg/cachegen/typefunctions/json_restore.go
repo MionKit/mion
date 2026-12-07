@@ -370,8 +370,7 @@ func emitNativeIterableRestoreFromJson(rt *reflection.RunType, ctx *EmitContext,
 		}
 	}
 
-	// The wire form of a Map / Set is an array; anything else (a null, which `new Set(null)` turns into an EMPTY set) is
-	// left untouched for validate to refuse. Guard mirrors emitElementLoop (json_shared.go).
+	// Leave non-arrays for validate (`new Set(null)` makes an empty Set); mirrors emitElementLoop (json_shared.go).
 	if isMap {
 		okVar := ctx.NextLocalVar("ok")
 		loopBody := strings.Join(childCodes, ";")
