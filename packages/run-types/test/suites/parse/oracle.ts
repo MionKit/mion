@@ -55,15 +55,14 @@ function valueAtPath(root: unknown, path: readonly RTValidationErrorPathSegment[
 
 /** True for value/format/unknown-key failures; false for wire/literal/enum mismatches. **/
 function isValidationRuleError(error: RTValidationError, rawInput: unknown, restoredValue: unknown): boolean {
-  // Format, contains, patternProperties, and propertyNames all attach `format`.
+  // contains, patternProperties, and propertyNames also attach `format`.
   if (error.format !== undefined) return true;
   // `checkUnknowns` reports undeclared keys as `expected: 'never'`.
   if (error.expected === 'never' && error.path.length > 0) return true;
-  // `numberMode` rejects NaN / ±Infinity on an existing number.
+  // `numberMode` rejects NaN / ±Infinity.
   if (error.expected === 'number') return typeof valueAtPath(restoredValue, error.path) === 'number';
-  // Pattern mismatch on a string (non-strings fail wire type).
   if (error.expected === 'templateLiteral') return typeof valueAtPath(restoredValue, error.path) === 'string';
-  // Invalid Date or non-digit bigint from a string wire value.
+  // Invalid Date or non-digit bigint.
   if (error.expected === 'date' || error.expected === 'bigint') {
     return typeof valueAtPath(rawInput, error.path) === 'string';
   }

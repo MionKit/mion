@@ -1,4 +1,4 @@
-/** Fail-fast error on the first wire, shape, literal, or enum mismatch. **/
+/** Fail-fast on wire, shape, literal, or enum mismatch. **/
 export class SerializationError extends Error {
   readonly expected: string;
 
@@ -9,7 +9,7 @@ export class SerializationError extends Error {
   }
 }
 
-/** Fail-fast error when wire shape is valid but the transformed value or a validation rule failed. **/
+/** Fail-fast when wire shape is valid but the value or a rule fails. **/
 export class ValidationError extends Error {
   readonly expected?: string;
 
