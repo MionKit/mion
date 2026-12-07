@@ -20,6 +20,11 @@ type ParseStrictEmitter struct{ ParseEmitter }
 
 func (ParseStrictEmitter) ChecksUnknownKeys() {}
 
+// ParseUnionKeysEmitter enforces `checkUnionUnknowns: true`.
+type ParseUnionKeysEmitter struct{ ParseEmitter }
+
+func (ParseUnionKeysEmitter) ChecksUnionMemberKeys() {}
+
 func (ParseEmitter) Args() []ArgSpec {
 	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
 }
@@ -232,6 +237,9 @@ func emitParseKindDefault(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	case reflection.KindTupleMember:
 		// Consumed inline by emitTupleParse.
 		return RTCode{Code: "", Type: CodeS}
+
+	case reflection.KindUnion:
+		return emitUnionParse(rt, ctx, v)
 
 	case reflection.KindNever,
 		reflection.KindSymbol, reflection.KindRegexp,

@@ -83,9 +83,10 @@ export function createReferenceParse<T>(restore: RestoreFromJsonFn<T>, getErrors
       if (err instanceof SerializationError || err instanceof ValidationError) throw err;
       const msg = err instanceof Error ? err.message : String(err);
       if (
-        typeof input === 'string' ||
-        err instanceof RangeError ||
-        (err instanceof TypeError && (err as {code?: string}).code === 'ERR_INVALID_URL')
+        !msg.startsWith('[mion] Can not json decode union:') &&
+        (typeof input === 'string' ||
+          err instanceof RangeError ||
+          (err instanceof TypeError && (err as {code?: string}).code === 'ERR_INVALID_URL'))
       ) {
         throw new ValidationError(msg);
       }
