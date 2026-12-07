@@ -38,6 +38,14 @@ function valueAtPath(root: unknown, path: readonly RTValidationErrorPathSegment[
         index++;
       }
       current = found;
+    } else if (Array.isArray(current)) {
+      const entry = current[segment.key];
+      current =
+        segment.failed === 'mapKey' || segment.failed === 'mapValue'
+          ? Array.isArray(entry)
+            ? entry[segment.failed === 'mapKey' ? 0 : 1]
+            : undefined
+          : entry;
     } else {
       return undefined;
     }
@@ -71,7 +79,13 @@ export function createReferenceParse<T>(restore: RestoreFromJsonFn<T>, getErrors
     } catch (err) {
       if (err instanceof SerializationError || err instanceof ValidationError) throw err;
       const msg = err instanceof Error ? err.message : String(err);
-      if (typeof input === 'string') throw new ValidationError(msg);
+      if (
+        typeof input === 'string' ||
+        err instanceof RangeError ||
+        (err instanceof TypeError && (err as {code?: string}).code === 'ERR_INVALID_URL')
+      ) {
+        throw new ValidationError(msg);
+      }
       throw new SerializationError(msg, err);
     }
     const errors = getErrors(restored);
@@ -84,17 +98,14 @@ export function createReferenceParse<T>(restore: RestoreFromJsonFn<T>, getErrors
   };
 }
 
-type ParseOutcome =
-  | {kind: 'ok'; value: unknown}
-  | {kind: 'serialization'; error: SerializationError}
-  | {kind: 'validation'; error: ValidationError};
+type ParseOutcome = {kind: 'ok'; value: unknown} | {kind: 'serialization' | 'validation'};
 
 function runParse(fn: (value: unknown) => unknown, input: unknown): ParseOutcome {
   try {
     return {kind: 'ok', value: fn(input)};
   } catch (err) {
-    if (err instanceof SerializationError) return {kind: 'serialization', error: err};
-    if (err instanceof ValidationError) return {kind: 'validation', error: err};
+    if (err instanceof SerializationError) return {kind: 'serialization'};
+    if (err instanceof ValidationError) return {kind: 'validation'};
     throw err;
   }
 }

@@ -228,4 +228,26 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
       createdAt: '2026-01-02T00:00:00.000Z',
     });
   });
+
+  it('classifies nested URL throws and wire Map/Set invalid Date strings as ValidationError', () => {
+    interface NestedWire {
+      link: URL;
+      dates: Set<Date>;
+      byKey: Map<string, Date>;
+    }
+    const oracleNested = createReferenceParse<NestedWire>(
+      createRestoreFromJsonFn<NestedWire>(),
+      createGetValidationErrorsFn<NestedWire>()
+    );
+    const valid = {
+      link: 'https://example.com',
+      dates: ['2026-01-02T00:00:00.000Z'],
+      byKey: [['a', '2026-01-02T00:00:00.000Z']],
+    };
+    expect(() => oracleNested({...valid, link: 'not-a-url'})).toThrow(ValidationError);
+    expect(() => oracleNested({...valid, dates: ['not-a-date']})).toThrow(ValidationError);
+    expect(() => oracleNested({...valid, byKey: [['a', 'not-a-date']]})).toThrow(ValidationError);
+    expect(() => oracleNested({...valid, dates: [123]})).toThrow(SerializationError);
+    expect(() => oracleNested({...valid, byKey: [['a', 123]]})).toThrow(SerializationError);
+  });
 });
