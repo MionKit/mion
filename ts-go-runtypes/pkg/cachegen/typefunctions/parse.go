@@ -46,6 +46,12 @@ func (ParseEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, c
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
 }
 
+func (ParseEmitter) EmitCircularGuard(fcpAlias, skeletonConst string) string {
+	return "const cyR=" + fcpAlias + "(v," + skeletonConst + ");if(cyR)throw utl.circularError(cyR);"
+}
+
+func (ParseEmitter) UsesWireCircularSkeleton() {}
+
 func (ParseEmitter) Finalize(raw string) (string, bool) {
 	code := normaliseWhitespace(raw)
 	if code == "" || code == "return v" {
