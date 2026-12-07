@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
-import {createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId, ValidationError} from '@mionjs/run-types';
-import {assertParseMatchesOracle, createReferenceParse} from './oracle.ts';
+import {createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
+import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
 
 type UserId = `user_${number}`;
 type PathTag = `v1/${string}/end`;
@@ -22,8 +22,8 @@ describe('parse phase 1: template literals (paired static and reflection)', () =
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expect(() => parseStatic(42)).toThrow(ValidationError);
-    expect(() => parseStatic('user_abc')).toThrow(ValidationError);
+    expectValidationError(parseStatic, 42, 'templateLiteral');
+    expectValidationError(parseStatic, 'user_abc', 'templateLiteral');
   });
 
   it('v1/${string}/end (static & reflection)', () => {

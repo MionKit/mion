@@ -199,7 +199,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     }
   });
 
-  it('formatted atomic union rejects invalid strings and non-strings with ValidationError (static)', () => {
+  it('formatted atomic union rejects invalid strings and non-strings with parse validation error (static)', () => {
     const parse = createParseFn<FormattedUnion>();
     expect(parse('user@example.com')).toBe('user@example.com');
     expect(parse('0123456789')).toBe('0123456789');
@@ -207,7 +207,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expectValidationError(parse, 42, 'union');
   });
 
-  it('formatted atomic union rejects invalid strings and non-strings with ValidationError (reflection)', () => {
+  it('formatted atomic union rejects invalid strings and non-strings with parse validation error (reflection)', () => {
     const sample = 'user@example.com' as FormattedUnion;
     const parse = createParseFn(sample);
     expect(parse('user@example.com')).toBe('user@example.com');

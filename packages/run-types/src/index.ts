@@ -182,7 +182,7 @@ export {
 // Armed only by the compile-time `{rejectCircularRefs: true}`, which forks the fnHash; there is no global toggle.
 // On a cycle the encoders throw this, validate returns false and getValidationErrors records `{expected: 'circular'}`.
 export {CircularReferenceError, type CircularPath} from './runtypes/circular.ts';
-export {ValidationError} from './runtypes/parseErrors.ts';
+export {PARSE_VALIDATION_ERROR_PREFIX, isParseValidationError} from './runtypes/rtUtils.ts';
 
 // Prefix of every decoder's prototype-named-key error; the router matches on it and Go's UnsafeKeyMessage must match.
 export const UNSAFE_PROPERTY_NAME_MESSAGE = '[mion] Unsafe property name: ';

@@ -89,7 +89,7 @@ describe('parse phase 2: arrays (paired static and reflection)', () => {
     expect(cloned).toEqual(raw);
   });
 
-  it('minItems, maxItems, uniqueItems throw ValidationError (static & reflection)', () => {
+  it('minItems, maxItems, uniqueItems throw parse validation error (static & reflection)', () => {
     const parseStatic = createParseFn<BoundedUniqueNums>();
     const oracleStatic = createReferenceParse<BoundedUniqueNums>(
       createRestoreFromJsonFn<BoundedUniqueNums>(),
@@ -111,7 +111,7 @@ describe('parse phase 2: arrays (paired static and reflection)', () => {
     }
   });
 
-  it('contains throws ValidationError on restored values (static & reflection)', () => {
+  it('contains throws parse validation error on restored values (static & reflection)', () => {
     const parseGt = createParseFn<ContainsGtTen>();
     const oracleGt = createReferenceParse<ContainsGtTen>(
       createRestoreFromJsonFn<ContainsGtTen>(),

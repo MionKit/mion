@@ -42,7 +42,7 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     }
   });
 
-  it('Set formats and contains throw ValidationError (static & reflection)', () => {
+  it('Set formats and contains throw parse validation error (static & reflection)', () => {
     const parseBounded = createParseFn<BoundedSet>();
     const oracleBounded = createReferenceParse<BoundedSet>(createRestoreFromJsonFn<BoundedSet>(), createValidateFn<BoundedSet>());
     for (const input of [['a'], ['a', 'b'], [], ['a', 'b', 'c'], [1], null]) {
@@ -113,7 +113,7 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     }
   });
 
-  it('Map formats and contains throw ValidationError (static & reflection)', () => {
+  it('Map formats and contains throw parse validation error (static & reflection)', () => {
     const parseBounded = createParseFn<BoundedMap>();
     const oracleBounded = createReferenceParse<BoundedMap>(createRestoreFromJsonFn<BoundedMap>(), createValidateFn<BoundedMap>());
     for (const input of [
