@@ -14,6 +14,9 @@ export const CACHE_MODULES = {
   compactFromJson: {name: 'compactFromJsonModule', varPrefix: 'g_cjr_', tag: 'cjr'},
   formatTransform: {name: 'formatTransformModule', varPrefix: 'g_fmt_', tag: 'fmt'},
   jsonSchema: {name: 'jsonSchemaModule', varPrefix: 'g_jsc_', tag: 'jsc'},
+  parseClone: {name: 'parseCloneModule', varPrefix: 'g_prs_', tag: 'prs'},
+  parseCloneStrict: {name: 'parseCloneStrictModule', varPrefix: 'g_prst_', tag: 'prst'},
+  parseCloneUnionKeys: {name: 'parseCloneUnionKeysModule', varPrefix: 'g_pruk_', tag: 'pruk'},
   prepareForJsonClone: {name: 'prepareForJsonCloneModule', varPrefix: 'g_pjs_', tag: 'pjs'},
   prepareForJsonMutate: {name: 'prepareForJsonMutateModule', varPrefix: 'g_pj_', tag: 'pj'},
   pureFns: {name: 'pureFnsModule', varPrefix: '', tag: ''},
@@ -46,6 +49,15 @@ export const FORMATTRANSFORM_TAG = 'fmt';
 export const JSONSCHEMA_VAR_PREFIX = 'g_jsc_';
 export const JSONSCHEMA_MODULE_NAME = 'jsonSchemaModule';
 export const JSONSCHEMA_TAG = 'jsc';
+export const PARSECLONE_VAR_PREFIX = 'g_prs_';
+export const PARSECLONE_MODULE_NAME = 'parseCloneModule';
+export const PARSECLONE_TAG = 'prs';
+export const PARSECLONESTRICT_VAR_PREFIX = 'g_prst_';
+export const PARSECLONESTRICT_MODULE_NAME = 'parseCloneStrictModule';
+export const PARSECLONESTRICT_TAG = 'prst';
+export const PARSECLONEUNIONKEYS_VAR_PREFIX = 'g_pruk_';
+export const PARSECLONEUNIONKEYS_MODULE_NAME = 'parseCloneUnionKeysModule';
+export const PARSECLONEUNIONKEYS_TAG = 'pruk';
 export const PREPAREFORJSONCLONE_VAR_PREFIX = 'g_pjs_';
 export const PREPAREFORJSONCLONE_MODULE_NAME = 'prepareForJsonCloneModule';
 export const PREPAREFORJSONCLONE_TAG = 'pjs';

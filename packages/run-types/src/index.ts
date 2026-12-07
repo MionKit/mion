@@ -123,6 +123,9 @@ export {
   type RestoreFromJsonFn,
   type RestoreFromJsonOptions,
   type JsonValueStrategy,
+  createParseFn,
+  type ParseFn,
+  type ParseOptions,
 } from './createRTFunctions.ts';
 
 // The write side of createX routing; declared after createRTFunctions so its Fn aliases initialize first.
@@ -133,6 +136,7 @@ export {
   overrideFormatTransform,
   overrideJsonEncoder,
   overrideJsonDecoder,
+  overrideParse,
 } from './overrideRTFunctions.ts';
 
 // Mock generation lives on the `@mionjs/run-types/mocking` subpath, so a bundle never carries it unasked.
@@ -178,6 +182,7 @@ export {
 // Armed only by the compile-time `{rejectCircularRefs: true}`, which forks the fnHash; there is no global toggle.
 // On a cycle the encoders throw this, validate returns false and getValidationErrors records `{expected: 'circular'}`.
 export {CircularReferenceError, type CircularPath} from './runtypes/circular.ts';
+export {SerializationError, ValidationError} from './runtypes/parseErrors.ts';
 
 // Prefix of every decoder's prototype-named-key error; the router matches on it and Go's UnsafeKeyMessage must match.
 export const UNSAFE_PROPERTY_NAME_MESSAGE = '[mion] Unsafe property name: ';

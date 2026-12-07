@@ -37,6 +37,7 @@ This first phase wires the `parse` family plumbing end to end (Go resolver + emi
 - `ts-go-runtypes/pkg/constants/constants.go` (`:21-128`): add `CacheModules` rows for the registered `parse*` families.
 - `ts-go-runtypes/pkg/cachegen/typefunctions/parse.go`: add `ParseEmitter` struct (parameterized by strategy and unknown-key mode) with `Args()`, `Supports()`, `IsRTInlined()`, `IsNoopType()`, `ReturnName()`, `Emit()` (stub returning `CodeNS` for all kinds except `KindAny` / `KindUnknown` which return noop `CodeS`).
 - `ts-go-runtypes/pkg/cachegen/typefunctions/families.go` (`:25-61`): register the `parse*` rows BEFORE `validate` (`:60`, which must stay last).
+- `ts-go-runtypes/pkg/cachegen/typefunctions/override.go`: map `parseCloneStrict` and `parseCloneUnionKeys` to `parseClone` in `overrideBaseOperation` so `overrideParse<T>()` covers all three variants.
 - `ts-go-runtypes/pkg/cachegen/typefunctions/tsmark.go` (`:94-121`): add `sigParse = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "%T", loose: true}` and map every `parse*` tag in `familySignatures`.
 - `ts-go-runtypes/pkg/cachegen/typefunctions/noop_types.go` (`:554-710`): add `isNoopForParse` (true only for `any` / `unknown` roots) and register it in `NoopPredicateAgreement` (`:845`).
 - `ts-go-runtypes/pkg/compiler/resolver/scan.go` (`:993-1041`, `:1274-1324`): route `createParseFn` compile-time options (`strategy`, `checkUnknowns`, `checkUnionUnknowns`, `numberMode`, `rejectCircularRefs`) to the matching operation and fnHash.

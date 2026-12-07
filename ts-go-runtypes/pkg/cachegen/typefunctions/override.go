@@ -31,6 +31,8 @@ var overrideBaseOperation = map[string]string{
 	"validationErrorsUnionKeys": "validationErrors",
 	"removeUnknownKeysShared":   "removeUnknownKeys",
 	"removeUnknownKeysRefuse":   "removeUnknownKeys",
+	"parseCloneStrict":          "parseClone",
+	"parseCloneUnionKeys":       "parseClone",
 }
 
 // composedByOverride reports whether a primitive demand exists only for a JSON composite this type overrides.

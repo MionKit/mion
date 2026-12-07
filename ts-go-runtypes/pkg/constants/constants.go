@@ -120,6 +120,21 @@ var CacheModules = CacheModuleGroup{
 		VarPrefix: "g_csr_",
 		Tag:       "csr",
 	},
+	"parseClone": {
+		Name:      "parseCloneModule",
+		VarPrefix: "g_prs_",
+		Tag:       "prs",
+	},
+	"parseCloneStrict": {
+		Name:      "parseCloneStrictModule",
+		VarPrefix: "g_prst_",
+		Tag:       "prst",
+	},
+	"parseCloneUnionKeys": {
+		Name:      "parseCloneUnionKeysModule",
+		VarPrefix: "g_pruk_",
+		Tag:       "pruk",
+	},
 	"pureFns": {
 		Name:      "pureFnsModule",
 		VarPrefix: "",

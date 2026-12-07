@@ -54,6 +54,33 @@
       "factory": "createJsonSchemaFn"
     },
     {
+      "name": "parseClone",
+      "call": "createParseFn<T>()",
+      "tag": "prs",
+      "doc": "Decodes a JSON wire value and validates it against the type in a single pass, rebuilding the declared shape.",
+      "factory": "createParseFn",
+      "options": "ValidateOptions",
+      "rejectCircularRefs": true
+    },
+    {
+      "name": "parseCloneStrict",
+      "call": "createParseFn<T>(undefined, {checkUnknowns: true})",
+      "tag": "prst",
+      "doc": "Decodes a JSON wire value and validates it in a single pass, rejecting undeclared properties.",
+      "factory": "createParseFn",
+      "options": "ValidateOptions",
+      "rejectCircularRefs": true
+    },
+    {
+      "name": "parseCloneUnionKeys",
+      "call": "createParseFn<T>(undefined, {checkUnionUnknowns: true})",
+      "tag": "pruk",
+      "doc": "Decodes a JSON wire value and validates it in a single pass, rejecting keys left undeclared by the matched union member.",
+      "factory": "createParseFn",
+      "options": "ValidateOptions",
+      "rejectCircularRefs": true
+    },
+    {
       "name": "prepareForJsonClone",
       "call": "createPrepareForJsonFn<T>()",
       "tag": "pjs",

@@ -402,6 +402,14 @@ func TestNoopType_ValidateAndValidationErrors(t *testing.T) {
 			if got := isNoopForValidationErrors(types[c.id], ctx); got != c.want {
 				t.Errorf("isNoopForValidationErrors(%s) = %v, want %v", c.id, got, c.want)
 			}
+			if got := isNoopForParse(types[c.id], ctx); got != c.want {
+				t.Errorf("isNoopForParse(%s) = %v, want %v", c.id, got, c.want)
+			}
+			verdict, groundTruth, comparable := NoopPredicateAgreement(ParseEmitter{}, types[c.id], types, NewFactsTable(), false)
+			if !comparable || verdict != c.want || groundTruth != c.want {
+				t.Errorf("NoopPredicateAgreement(ParseEmitter, %s) = (verdict=%v, groundTruth=%v, comparable=%v), want (%v, %v, true)",
+					c.id, verdict, groundTruth, comparable, c.want, c.want)
+			}
 		})
 	}
 }
