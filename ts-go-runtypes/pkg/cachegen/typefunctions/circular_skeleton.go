@@ -59,11 +59,6 @@ func BuildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflec
 	return buildCircularSkeleton(root, refTable, false)
 }
 
-// BuildWireCircularSkeleton builds the circular skeleton for JSON-wire inputs (`parse`), where Set is an array and Map is an array of [k, v] tuples.
-func BuildWireCircularSkeleton(root *reflection.RunType, refTable map[string]*reflection.RunType) *CircularSkeleton {
-	return buildCircularSkeleton(root, refTable, true)
-}
-
 func buildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflection.RunType, wireMode bool) *CircularSkeleton {
 	if root == nil {
 		return nil
@@ -184,11 +179,23 @@ func (builder *circSkeletonBuilder) eachChildPosition(node *reflection.RunType, 
 		visit([]circSeg{{kind: "a"}}, node.Child)
 	case reflection.KindTuple:
 		for i, child := range node.Children {
+			resolved := builder.resolve(child)
+			if resolved != nil && isRestTupleMember(resolved) {
+				if builder.wireMode {
+					visit([]circSeg{{kind: "k", keyName: strconv.Itoa(i), keyNum: true}, {kind: "a"}}, child)
+				}
+				visit([]circSeg{{kind: "a"}}, child)
+				continue
+			}
 			visit([]circSeg{{kind: "k", keyName: strconv.Itoa(i), keyNum: true}}, child)
 		}
 	case reflection.KindUnion:
 		for _, arm := range node.Children {
 			visit(nil, arm) // transparent — try each arm on the same value
+			if builder.wireMode {
+				// Enveloped JSON-wire unions carry the payload at index 1 (`[tag, payload]`).
+				visit([]circSeg{{kind: "k", keyName: "1", keyNum: true}}, arm)
+			}
 		}
 	case reflection.KindProperty, reflection.KindPropertySignature, reflection.KindParameter,
 		reflection.KindTupleMember, reflection.KindRest:

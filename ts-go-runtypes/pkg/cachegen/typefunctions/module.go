@@ -493,11 +493,8 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	// The skeleton is nil for an acyclic type, where the guard is a no-op.
 	var circularSkeleton *CircularSkeleton
 	if rejectCircular {
-		if _, wireShape := emitter.(WireCircularGuardReactor); wireShape {
-			circularSkeleton = BuildWireCircularSkeleton(runType, refTable)
-		} else {
-			circularSkeleton = BuildCircularSkeleton(runType, refTable)
-		}
+		_, wireShape := emitter.(interface{ UsesWireCircularSkeleton() })
+		circularSkeleton = buildCircularSkeleton(runType, refTable, wireShape)
 		walker.RejectCircular = true
 		walker.CircularSkeleton = circularSkeleton
 	}

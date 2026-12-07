@@ -20,14 +20,14 @@ Named and recursive types are not inlined; they compile into separate child fact
 ### 2. Circular reference guard (`{rejectCircularRefs: true}`)
 - Implemented `ParseEmitter.EmitCircularGuard(fcpAlias, skeletonConst)` (inherited by `ParseStrictEmitter` and `ParseUnionKeysEmitter`), mirroring `ValidateEmitter` / `jsonEncoder`:
   - When armed and `findCycle` finds a cycle on an in-memory JS object passed to `parse`, throws `CircularReferenceError(cyR)` via `utl.circularError`.
-- Added `WireCircularGuardReactor` and `BuildWireCircularSkeleton` (`circular_skeleton.go`, `module.go`) so `Set<T>` (`["a"]`) and `Map<K, V>` (`["a"], ["k", 0/1]`) cycles in JSON-wire arrays are also caught without altering `findCycle` or live-value families.
+- Added `wireMode` to `buildCircularSkeleton` (`circular_skeleton.go`, `module.go`) so JSON-wire shapes (`Set<T>` arrays, `Map<K, V>` entry tuples, enveloped `[tag, payload]` unions, and reshaped rest tuples) are also caught without altering `findCycle` or live-value families.
 
 ## Tests
 
-- Go emitter unit tests in `parse_recursive_test.go` pinning direct `EmitDependencyCall` codegen (no `try/catch`, no path/er args), `EmitCircularGuard`, `BuildWireCircularSkeleton`, and recursive dep graph resolution, plus resolver inline-guard coverage in `circular_guard_inline_test.go`.
+- Go emitter unit tests in `parse_recursive_test.go` pinning direct `EmitDependencyCall` codegen (no `try/catch`, no path/er args), `EmitCircularGuard`, wire circular skeletons (Set, Map, enveloped union, rest tuple), walk kind coverage, and recursive dep graph resolution, plus paired static/reflection resolver inline-guard coverage in `circular_guard_inline_test.go`.
 - JS suites `packages/run-types/test/suites/parse/Recursive.test.ts` and `CircularGuard.test.ts`:
   - Paired static `createParseFn<T>()` and reflection `createParseFn(val)` tests with `getRunTypeId` hash equivalence.
-  - Verified against `createReferenceParse` oracle: deep trees (valid + wire error at depth 5 + format error at depth 5), linked lists, mutually recursive types, recursive arrays, `JsonValue`, `{rejectCircularRefs: true}` on cyclic inputs (including wire Set/Map cycles, diamond DAG non-cycles, and strict/union-keys variants).
+  - Verified against `createReferenceParse` oracle: deep trees (valid + wire error at depth 5 + format error at depth 5), linked lists, mutually recursive types, recursive arrays, `JsonValue`, `{rejectCircularRefs: true}` on cyclic inputs (including wire Set/Map cycles, enveloped union cycles, diamond DAG non-cycles, and strict/union-keys variants).
 
 ## Docs
 
