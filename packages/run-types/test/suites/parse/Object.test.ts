@@ -244,7 +244,7 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     assertParseMatchesOracle(parsePlainRefl, oracleAccount, wire);
 
     registerClassSerializer(Account, {
-      deserialize: (d) => new Account(d.owner, d.createdAt, d.amount),
+      deserialize: (data) => new Account(data.owner, data.createdAt, data.amount),
     });
     try {
       const restored = parsePlain(wire);
@@ -259,10 +259,11 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
 
     const parsePoint = createParseFn<Point>();
     const parsePointRefl = createParseFn(new Point(1, 2));
+    const oraclePoint = createReferenceParse<Point>(createRestoreFromJsonFn<Point>(), createGetValidationErrorsFn<Point>());
     registerClassSerializer(Point, {
-      serialize: (p) => `${p.x}:${p.y}`,
-      deserialize: (s) => {
-        const [x, y] = String(s).split(':').map(Number);
+      serialize: (point) => `${point.x}:${point.y}`,
+      deserialize: (raw) => {
+        const [x, y] = String(raw).split(':').map(Number);
         return new Point(x, y);
       },
     });
@@ -275,6 +276,11 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
       expect(ptRefl).toBeInstanceOf(Point);
       expect(ptRefl.x).toBe(5);
       expect(ptRefl.y).toBe(6);
+      for (const input of ['3:4', 'a:b', '1:']) {
+        assertParseMatchesOracle(parsePoint, oraclePoint, input);
+        assertParseMatchesOracle(parsePointRefl, oraclePoint, input);
+      }
+      expectValidationError(parsePoint, 'a:b', 'object');
     } finally {
       unregisterClassSerializer(Point);
     }
@@ -317,6 +323,19 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     const parsedPat = parsePattern({id: 'x', d_created: iso, n_score: 10, other: 'kept'}) as Record<string, unknown>;
     expect(parsedPat.d_created).toEqual(new Date(iso));
     expect(parsedPat.other).toBe('kept');
+
+    type NestedPatternObj = TF.FormattedObject<Record<string, unknown>, {patternProperties: {'^o_': Record<string, number>}}>;
+    const parseNestedPattern = createParseFn<NestedPatternObj>();
+    const oracleNestedPattern = createReferenceParse<NestedPatternObj>(
+      createRestoreFromJsonFn<NestedPatternObj>(),
+      createGetValidationErrorsFn<NestedPatternObj>()
+    );
+    const sampleNestedPattern: NestedPatternObj = {o_1: {a: 1}};
+    const parseNestedPatternRefl = createParseFn(sampleNestedPattern);
+    const unsafeNested = JSON.parse('{"o_1":{"__proto__":1}}');
+    assertParseMatchesOracle(parseNestedPattern, oracleNestedPattern, unsafeNested);
+    assertParseMatchesOracle(parseNestedPatternRefl, oracleNestedPattern, unsafeNested);
+    expectSerializationError(parseNestedPattern, unsafeNested, 'safe property name');
 
     const parseShort = createParseFn<ShortKeyObj>();
     const oracleShort = createReferenceParse<ShortKeyObj>(

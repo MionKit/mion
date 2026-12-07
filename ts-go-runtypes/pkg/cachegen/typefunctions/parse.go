@@ -298,12 +298,41 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	case reflection.SubKindMap:
 		return emitMapParse(rt, ctx, v)
 	case reflection.SubKindNone:
-		return wrapRestoreWithClassSerializer(rt, ctx, v, emitObjectParse(rt, ctx, v))
+		return wrapParseWithClassSerializer(rt, ctx, v, emitObjectParse(rt, ctx, v))
 	case reflection.SubKindNonSerializable:
 		return RTCode{Code: "", Type: CodeNS}
 	default:
 		return RTCode{Code: "", Type: CodeNS}
 	}
+}
+
+// wrapParseWithClassSerializer mirrors wrapRestoreWithClassSerializer, except the custom
+// serialize+deserialize branch still validates the returned instance against the class shape.
+func wrapParseWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
+	if structural.Type == CodeNS {
+		return structural
+	}
+	className := userClassName(rt)
+	if className == "" {
+		return structural
+	}
+	csVar, decl := classSerializerLookup(ctx, rt.ID, className)
+	keys := addWritableKeysToContext(rt, ctx)
+	custom := v + " = utl.deserializeClass(" + csVar + ", " + v + ", " + keys + ")"
+	validateOp := "validate"
+	if ctx.ChecksUnknownKeys() {
+		validateOp = "validateStrict"
+	}
+	validateHash := ctx.CrossFamilyVariantHash(validateOp) + "_" + rt.ID
+	ctx.registerRTLookup(validateHash)
+	customChecked := custom + ";if (!(" + validateHash + "?.fn(" + v + ") ?? true)) throw utl.validationError('object');"
+	structuralThenRebuild := structural.Code
+	if structuralThenRebuild != "" {
+		structuralThenRebuild += ";"
+	}
+	structuralThenRebuild += "if (" + csVar + ") " + custom
+	branch := decl + ";if (" + csVar + " && " + csVar + ".serialize) {" + customChecked + "} else {" + structuralThenRebuild + "}"
+	return RTCode{Code: branch, Type: CodeS}
 }
 
 func isSyntheticPatternPropSig(sig *reflection.RunType) bool {
@@ -360,7 +389,7 @@ func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 		guard += " && Object.prototype.toString.call(" + v + ") === '[object Object]'"
 	}
 	body.WriteString("if (!(" + guard + ")) throw utl.serializationError('object');")
-	body.WriteString("const " + rVar + ctx.walker.tsAnn(": any") + " = {};")
+	body.WriteString("const " + rVar + " = {};")
 
 	if len(signatures) > 0 {
 		keyVar := ctx.NextLocalVar("k")
@@ -448,7 +477,8 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 	emitSyntheticArm := func(item compiledSig) string {
 		assign := emitAssign(item)
 		if item.childRT.Code != "" {
-			assign = "try {" + assign + "} catch {throw utl.validationError('object');}"
+			errVar := ctx.NextLocalVar("e")
+			assign = "try {" + assign + "} catch (" + errVar + ") {if (" + errVar + " && " + errVar + ".name === 'SerializationError' && " + errVar + ".expected === 'safe property name') throw " + errVar + "; throw utl.validationError('object');}"
 		}
 		return "if (" + item.keyRegexVar + ".test(" + keyVar + ")) {" + assign + " continue;}"
 	}

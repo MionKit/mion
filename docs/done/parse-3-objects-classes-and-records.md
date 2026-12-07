@@ -27,9 +27,9 @@ Implement object-like kinds (`KindObjectLiteral`, `KindClass` with `SubKindNone`
   - Default (`clone`): undeclared keys are not copied into `r`.
   - When `checkUnknowns: true` (`parseCloneStrict`): run strict unknown-key check (`validate_strict.go:47-80`) on `v`; if any undeclared key is present, `throw utl.validationError('never')`.
 - **Object constraints**:
-  - `patternProperties`, `propertyNames` (`validate.go:178-210`), and object formats (`minProperties`, `maxProperties`): boolean check; if false, `throw utl.validationError('object')`.
+  - `patternProperties` and `propertyNames` (`validate.go:178-210`): boolean check; if false, `throw utl.validationError('object')`. Object formats (`minProperties`, `maxProperties`): `throw utl.validationError('formattedObject')`.
 - **Custom class serializers**:
-  - Apply `wrapRestoreWithClassSerializer` (`class_serializer.go:127`) after structural parse.
+  - Apply `wrapParseWithClassSerializer` after structural parse, validating the deserialized instance on the custom `serialize` + `deserialize` branch.
 
 ## Tests
 

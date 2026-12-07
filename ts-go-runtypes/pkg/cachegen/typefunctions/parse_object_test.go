@@ -4,24 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
-
-func compileParseStrictGraph(t *testing.T, root *reflection.RunType, types map[string]*reflection.RunType) (code string, isNoop bool, isUnsupported bool) {
-	t.Helper()
-	walker := NewWalker(root, "prst_"+root.ID, ParseStrictEmitter{})
-	walker.RefTable = types
-	walker.InnerPrefix = "prst_"
-	var sink []diagnostics.Diagnostic
-	walker.DiagSink = &sink
-	inner, noop, unsupported := walker.Compile()
-	if unsupported {
-		return "", false, true
-	}
-	items := walker.ContextItems.liveIn(inner)
-	return strings.Join(append(items, inner), "\n"), noop, false
-}
 
 func makeProp(id, name string, childID string, optional bool) *reflection.RunType {
 	return &reflection.RunType{
@@ -133,23 +117,6 @@ func TestParseEmitter_Objects(t *testing.T) {
 		}
 	})
 
-	t.Run("typed emit annotates rebuilt object as any", func(t *testing.T) {
-		walker := NewWalker(objMixed, "prs_objMixed", ParseEmitter{})
-		walker.RefTable = types
-		walker.InnerPrefix = "prs_"
-		walker.Typed = true
-		inner, _, unsupported := walker.Compile()
-		if unsupported {
-			t.Fatalf("unexpected unsupported")
-		}
-		if !strings.Contains(TsText(inner), "const r0: any = {};") {
-			t.Errorf("want typed r0 annotation in:\n%s", TsText(inner))
-		}
-		if !strings.Contains(JsText(inner), "const r0 = {};") {
-			t.Errorf("want plain JS r0 in:\n%s", JsText(inner))
-		}
-	})
-
 	t.Run("DataOnly drops methods, statics, and symbols", func(t *testing.T) {
 		code, noop, unsupported, codes, _ := compileParseGraph(t, objDataOnly, types, false)
 		if unsupported || noop {
@@ -176,10 +143,14 @@ func TestParseEmitter_Objects(t *testing.T) {
 	})
 
 	t.Run("checkUnknowns strict emitter rejects undeclared keys", func(t *testing.T) {
-		code, noop, unsupported := compileParseStrictGraph(t, objMixed, types)
+		walker := NewWalker(objMixed, "prst_objMixed", ParseStrictEmitter{})
+		walker.RefTable = types
+		walker.InnerPrefix = "prst_"
+		inner, noop, unsupported := walker.Compile()
 		if unsupported || noop {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
+		code := strings.Join(append(walker.ContextItems.liveIn(inner), inner), "\n")
 		if !strings.Contains(code, "utl.validationError('never')") {
 			t.Errorf("want strict unknown-key throw in:\n%s", code)
 		}
@@ -197,6 +168,7 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 	numRT := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	dateRT := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
 	symRT := &reflection.RunType{ID: "sym", Kind: reflection.KindSymbol}
+	fnRT := &reflection.RunType{ID: "fn", Kind: reflection.KindFunction}
 	arrSymRT := &reflection.RunType{ID: "arrSym", Kind: reflection.KindArray, Child: makeRef("sym")}
 
 	tlKey := &reflection.RunType{
@@ -212,6 +184,8 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 
 	idxPlain := &reflection.RunType{ID: "idxPlain", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("num")}
 	idxTL := &reflection.RunType{ID: "idxTL", Kind: reflection.KindIndexSignature, Index: makeRef("tlKey"), Child: makeRef("date")}
+	idxSymKey := &reflection.RunType{ID: "idxSymKey", Kind: reflection.KindIndexSignature, Index: makeRef("sym"), Child: makeRef("num")}
+	idxFnVal := &reflection.RunType{ID: "idxFnVal", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("fn")}
 	idxBad := &reflection.RunType{ID: "idxBad", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("arrSym")}
 	pId := makeProp("pId", "id", "str", false)
 
@@ -225,6 +199,16 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 		Kind:     reflection.KindObjectLiteral,
 		Children: []*reflection.RunType{makeRef("pId"), makeRef("idxTL")},
 	}
+	recCombined := &reflection.RunType{
+		ID:       "recCombined",
+		Kind:     reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{makeRef("idxTL"), makeRef("idxPlain")},
+	}
+	recDroppedSigs := &reflection.RunType{
+		ID:       "recDroppedSigs",
+		Kind:     reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{makeRef("pId"), makeRef("idxSymKey"), makeRef("idxFnVal")},
+	}
 	recUnsupported := &reflection.RunType{
 		ID:       "recUnsupported",
 		Kind:     reflection.KindObjectLiteral,
@@ -232,10 +216,11 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 	}
 
 	types := map[string]*reflection.RunType{
-		"str": strRT, "num": numRT, "date": dateRT, "sym": symRT, "arrSym": arrSymRT,
-		"tlKey":    tlKey,
-		"idxPlain": idxPlain, "idxTL": idxTL, "idxBad": idxBad, "pId": pId,
-		"recPlain": recPlain, "recTLWithSibling": recTLWithSibling, "recUnsupported": recUnsupported,
+		"str": strRT, "num": numRT, "date": dateRT, "sym": symRT, "fn": fnRT, "arrSym": arrSymRT,
+		"tlKey": tlKey, "pId": pId,
+		"idxPlain": idxPlain, "idxTL": idxTL, "idxSymKey": idxSymKey, "idxFnVal": idxFnVal, "idxBad": idxBad,
+		"recPlain": recPlain, "recTLWithSibling": recTLWithSibling, "recCombined": recCombined,
+		"recDroppedSigs": recDroppedSigs, "recUnsupported": recUnsupported,
 	}
 
 	t.Run("Record<string, number>", func(t *testing.T) {
@@ -273,6 +258,41 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
+		}
+		assertNoErrorOrPathArrays(t, code)
+	})
+
+	t.Run("combined patterned and unpatterned index signatures dispatch pattern first then fallback", func(t *testing.T) {
+		code, noop, unsupported, _, _ := compileParseGraph(t, recCombined, types, false)
+		if unsupported || noop {
+			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
+		}
+		for _, want := range []string{
+			"reIdx0.test(k0)",
+			"new Date(el0)",
+			"typeof el1 !== 'number'",
+			"r0[k0] = el1;",
+		} {
+			if !strings.Contains(code, want) {
+				t.Errorf("want %q in:\n%s", want, code)
+			}
+		}
+		if strings.Contains(code, "utl.validationError('never')") {
+			t.Errorf("combined index signature must fall back to unpatterned signature, not reject:\n%s", code)
+		}
+		assertNoErrorOrPathArrays(t, code)
+	})
+
+	t.Run("symbol-keyed and function-valued index signatures drop with diagnostics", func(t *testing.T) {
+		code, noop, unsupported, codes, _ := compileParseGraph(t, recDroppedSigs, types, false)
+		if unsupported || noop {
+			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
+		}
+		if strings.Contains(code, "for (const ") {
+			t.Errorf("dropped index signatures must not emit a loop:\n%s", code)
+		}
+		if len(codes) < 2 {
+			t.Errorf("expected drop diagnostics for symbol-keyed and function-valued index signatures, got %v", codes)
 		}
 		assertNoErrorOrPathArrays(t, code)
 	})
@@ -352,7 +372,7 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 		assertNoErrorOrPathArrays(t, code)
 	})
 
-	t.Run("patternProperties decodes matching keys and keeps unrelated keys", func(t *testing.T) {
+	t.Run("patternProperties decodes matching keys, keeps unrelated keys, and preserves unsafe-key SerializationError", func(t *testing.T) {
 		code, noop, unsupported, _, _ := compileParseGraph(t, objPattern, types, false)
 		if unsupported || noop {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
@@ -361,6 +381,7 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 			"reIdx0.test(k0)",
 			"new Date(el0)",
 			"r0[k0] = v[k0];",
+			"e0.expected === 'safe property name'",
 			"utl.validationError('object')",
 		} {
 			if !strings.Contains(code, want) {
@@ -384,12 +405,18 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 		assertNoErrorOrPathArrays(t, code)
 	})
 
-	t.Run("named class wraps with class serializer, anonymous class stays structural", func(t *testing.T) {
+	t.Run("named class wraps with class serializer and validates custom serialize branch, anonymous stays structural", func(t *testing.T) {
 		namedCode, noop, unsupported, _, _ := compileParseGraph(t, namedClass, types, false)
 		if unsupported || noop {
 			t.Fatalf("namedClass: unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
-		for _, want := range []string{"utl.getClassSerializer(", "utl.deserializeClass(", "const r0 = {};"} {
+		for _, want := range []string{
+			"utl.getClassSerializer(",
+			"utl.deserializeClass(",
+			"?.fn(v) ?? true",
+			"utl.validationError('object')",
+			"const r0 = {};",
+		} {
 			if !strings.Contains(namedCode, want) {
 				t.Errorf("namedClass: want %q in:\n%s", want, namedCode)
 			}
