@@ -278,7 +278,6 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
       assertParseMatchesOracle(parse, oracle, prep(val));
     }
 
-    // Invalid envelopes, out-of-range indices, non-object v[1] on -1
     for (const bad of [
       'not-an-envelope',
       null,
@@ -330,14 +329,12 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     assertParseMatchesOracle(parse, oracle, wireDate);
     assertParseMatchesOracle(parse, oracle, wireBig);
 
-    // Malformed sub-envelope, out-of-range subIdx, and mismatched subIdx for matched member
     const dateSubIdx = (wireDate as unknown as [number, {data: [number, string]}])[1].data[0];
     expectSerializationError(parse, [-1, {kind: 'date', data: '2026-01-01T00:00:00.000Z'}], 'union');
     expectSerializationError(parse, [-1, {kind: 'date', data: [5, '2026-01-01T00:00:00.000Z']}], 'union');
     expectSerializationError(parse, [-1, {kind: 'date', data: [1 - dateSubIdx, '42']}], 'union');
     expectValidationError(parse, [-1, {kind: 'date', data: [dateSubIdx, 'not-a-date']}], 'date');
 
-    // Non-discriminated sub-wrapped union
     const prepND = createPrepareForJsonFn<SubWrapNonDiscUnion>();
     const parseND = createParseFn<SubWrapNonDiscUnion>();
     const oracleND = createReferenceParse<SubWrapNonDiscUnion>(
@@ -482,7 +479,6 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expect(parseNonDisc({b: 5})).toEqual({b: 5});
     expectValidationError(parseNonDisc, {a: 'hi', b: 5}, 'union');
 
-    // Enveloped discriminated union with checkUnionUnknowns
     const prepSub = createPrepareForJsonFn<SubWrapDiscUnion>();
     const parseSub = createParseFn<SubWrapDiscUnion>(undefined, {checkUnionUnknowns: true});
     const wireDate = prepSub({kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')}) as unknown as [
@@ -492,7 +488,6 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expect(parseSub(wireDate)).toEqual({kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')});
     expectValidationError(parseSub, [-1, {...wireDate[1], extra: 1}], 'union');
 
-    // Enveloped named class + object union with checkUnionUnknowns (structural and custom serializer)
     const prepClass = createPrepareForJsonFn<ClassOrObjUnion>();
     const parseClass = createParseFn<ClassOrObjUnion>(undefined, {checkUnionUnknowns: true});
     const wireCls = prepClass(new TagItem('ok')) as unknown as [number, {tag: string}];
@@ -513,7 +508,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
       unregisterClassSerializer(TagItem);
     }
 
-    // Single key-bearing member skips union-keys check and strips unknown keys like plain clone.
+    // Single key-bearing member skips the union-keys check.
     const parseSingle = createParseFn<SingleObjUnion>(undefined, {checkUnionUnknowns: true});
     expect(parseSingle({a: 'hi', extra: 1})).toEqual({a: 'hi'});
     expect(parseSingle(42)).toBe(42);

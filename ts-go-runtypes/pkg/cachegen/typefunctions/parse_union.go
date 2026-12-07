@@ -14,8 +14,7 @@ type parseSubWrapSlot struct {
 	candByID map[string]int
 }
 
-// emitUnionParse emits fused wire decode + validate for KindUnion in clone mode, reusing buildFlatLayout
-// so non-enveloped and enveloped wire shapes match prepareForJson and restoreFromJson.
+// Reuses buildFlatLayout so wire shapes match prepareForJson and restoreFromJson.
 func emitUnionParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	layout := buildFlatLayout(rt, ctx)
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
@@ -119,7 +118,7 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 	}
 
 	if len(subSlots) > 0 {
-		// Unwrap into a shallow copy so clone mode never mutates the caller's v[1].
+		// Clone mode must not mutate the caller's v[1] while unwrapping.
 		srcVar = ctx.NextLocalVar("src")
 		body.WriteString("const " + srcVar + " = {..." + objVar + "};")
 		for _, slot := range subSlots {
@@ -172,8 +171,7 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 	return body.String(), true
 }
 
-// memberSubWrapCheck builds a JS boolean ensuring every sub-wrapped merged prop that `member` declares
-// arrived with `member`'s own candidate index (or was absent, `-1`).
+// Checks each declared sub-wrapped prop used member's candidate index (-1 means absent).
 func memberSubWrapCheck(member *reflection.RunType, subSlots []parseSubWrapSlot, ctx *EmitContext) string {
 	if len(subSlots) == 0 {
 		return ""
@@ -210,9 +208,7 @@ func memberSubWrapCheck(member *reflection.RunType, subSlots []parseSubWrapSlot,
 	return strings.Join(checks, " && ")
 }
 
-// emitDiscriminatedObjectMembersParse emits an O(1) switch on the detected literal discriminant.
-// When breakLabel is empty, member errors propagate directly; when non-empty (inside an outer union block),
-// it breaks to breakLabel on match and lets outer handling run on default.
+// Non-empty breakLabel embeds the switch in an outer union block; default falls through.
 func emitDiscriminatedObjectMembersParse(ctx *EmitContext, v, srcVar string, layout FlatLayout, subSlots []parseSubWrapSlot, checkMemberKeys bool, breakLabel string) (string, bool) {
 	discAccessor := layout.discAccessor(srcVar)
 	var body strings.Builder
@@ -291,7 +287,6 @@ func emitTryObjectMembersParse(ctx *EmitContext, v, srcVar string, members []Fla
 }
 
 func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, checkMemberKeys bool) RTCode {
-	// Pure discriminated object union with no atomic members needs no try/catch or label.
 	if len(layout.AtomicMembers) == 0 && layout.HasDiscriminant {
 		discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, v, layout, nil, checkMemberKeys, "")
 		if !ok {
@@ -371,8 +366,7 @@ func hasParsePostConstraints(rt *reflection.RunType) bool {
 	return rt.FormatAnnotation != nil || len(rt.Contains) > 0 || len(rt.PatternProps) > 0 || len(rt.PropNames) > 0
 }
 
-// directWireMatchGuard returns a JS boolean that completely validates a JSON-identity atomic member
-// without needing a try/catch or clone.
+// Full guard for JSON-identity atomics that need no try/catch or clone.
 func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext, v string) (string, bool) {
 	if rt == nil || hasParsePostConstraints(rt) {
 		return "", false
@@ -413,7 +407,7 @@ func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext, v string) (s
 	return "", false
 }
 
-// atomicWirePreGuard returns a cheap wire-type pre-filter so non-matching values skip try/catch.
+// Cheap wire-type pre-filter so non-matching values skip try/catch.
 func atomicWirePreGuard(rt *reflection.RunType, v string) string {
 	if rt == nil {
 		return ""
