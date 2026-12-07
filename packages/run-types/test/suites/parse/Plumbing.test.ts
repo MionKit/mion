@@ -164,7 +164,6 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
       expect((err as SerializationError).path).toEqual(['role']);
     }
 
-    // Earlier field fails format check (`name: 'Al'`), later field fails wire type (`age: 'bad'`).
     try {
       oracleUser({name: 'Al', age: 'bad', role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'});
       expect.unreachable('expected SerializationError');
@@ -204,7 +203,6 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
     );
     assertParseMatchesOracle(parseUnknown, oracleUnknown, {a: 1, nested: ['x']});
 
-    // Self-consistency check on UserWire for all three outcome kinds.
     assertParseMatchesOracle(oracleUser, oracleUser, {
       name: 'Alice',
       age: 30,

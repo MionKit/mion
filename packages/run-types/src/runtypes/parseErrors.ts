@@ -1,6 +1,4 @@
-// Error classes thrown by the `parse` function family: `SerializationError` fails fast on wire/shape/literal
-// mismatches (carrying the failing path + expected token), while `ValidationError` collects format and constraint
-// failures in the same `RTValidationError[]` shape `@mionjs/core` and `@mionjs/client` already consume.
+// `ValidationError` reuses `RTValidationError[]` so `@mionjs/core` and `@mionjs/client` consume it directly.
 
 import type {RTValidationError, RTValidationErrorPathSegment} from '../createRTFunctions.ts';
 import {formatCircularPath} from './circular.ts';
@@ -24,7 +22,7 @@ function formatValidationMessage(errors: readonly RTValidationError[]): string {
   return `Validation error at ${formatErrorPath(first.path)}: expected ${first.expected}${suffix}`;
 }
 
-/** Thrown fail-fast by `parse` on the first wire-type, structural, literal, or enum mismatch. **/
+/** Fail-fast error on the first wire, shape, literal, or enum mismatch. **/
 export class SerializationError extends Error {
   readonly path: RTValidationErrorPathSegment[];
   readonly expected: string;
@@ -36,13 +34,12 @@ export class SerializationError extends Error {
     this.expected = expected;
   }
 
-  /** Appends a parent key/index while unwinding from a nested `parse` call; reversed once at the root. **/
+  /** Pushes parent segments bottom-up during unwind; reversed once by `finalizePath`. **/
   pushPath(segment: RTValidationErrorPathSegment): this {
     this.path.push(segment);
     return this;
   }
 
-  /** Reverses the unwound path segments into root-to-leaf order and refreshes `message`. **/
   finalizePath(): this {
     if (this.path.length > 1) this.path.reverse();
     this.message = formatSerializationMessage(this.path, this.expected);
@@ -50,7 +47,7 @@ export class SerializationError extends Error {
   }
 }
 
-/** Thrown by `parse` when wire decoding succeeded but one or more value/format constraints failed. **/
+/** Thrown when wire decoding succeeded but value or format constraints failed. **/
 export class ValidationError extends Error {
   readonly errors: RTValidationError[];
 

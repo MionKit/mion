@@ -13,7 +13,7 @@ import (
 // vst / vest are what forced FnHashLen 3 → 4 (see fnhash.go).
 // +1: restoreFromJsonClone (rjs), the stripping decode mirror of prepareForJsonClone.
 // +2: removeUnknownKeys under `sharedValues: 'share'` (ruks) and `'refuse'` (rukr).
-// +18: parseClone (prs), parseCloneStrict (prst), parseCloneUnionKeys (pruk), 6 keys apiece (3 numberModes × 2 circularGuard).
+// +18: prs, prst, pruk (6 keys each: 3 numberModes × 2 circularGuard).
 const expectedCanonicalKeyCount = 19 + 9 + 1 + 1 + 12 + 12 + 1 + 2 + 18 // +1: the jsonSchema (jsc) document operation; +1: the classSerializerReg (csr) name card
 
 func TestFnHashCollisionFree(t *testing.T) {
