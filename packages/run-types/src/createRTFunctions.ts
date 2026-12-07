@@ -179,12 +179,10 @@ export type JsonEncoderOptions = {strategy?: JsonEncoderStrategy; rejectCircular
 export type JsonDecoderStrategy = JsonValueStrategy;
 export type JsonDecoderOptions = {strategy?: JsonDecoderStrategy};
 
-/** Fused wire decoder + validator returned by `createParseFn<T>()`. Throws `SerializationError` on wrong wire shape
- *  or literal/enum mismatch, and `ValidationError` on format/value constraint failures. **/
+/** Throws `SerializationError` on wire/literal/enum mismatch, `ValidationError` on format/value failures. **/
 export type ParseFn<T = unknown> = (value: unknown) => DataOnly<T>;
 
-/** Compile-time options for `createParseFn<T>()`, combining `ValidateOptions` and the supported `strategy`.
- *  Defaults to `strategy: 'clone'`; `'mutate'` and `'compact'` are added in a later phase. **/
+/** Compile-time options; defaults to `strategy: 'clone'` (`'mutate'` and `'compact'` are not implemented yet). **/
 export interface ParseOptions extends ValidateOptions {
   strategy?: Extract<JsonValueStrategy, 'clone'>;
 }
@@ -320,8 +318,7 @@ export const createRestoreFromJsonFn = createTypeFnArgsFunction<RestoreFromJsonF
     id?: InjectTypeFnArgs<T, 'restoreFromJsonClone'>
   ) => RestoreFromJsonFn<T>);
 
-/** Fused wire decoding + validation: returns `DataOnly<T>`, throwing `SerializationError` on wrong wire shape
- *  or literal/enum mismatch and `ValidationError` on format/value constraint failures. **/
+/** Decodes wire input and validates in one pass; throws `SerializationError` or `ValidationError`. **/
 export const createParseFn = createTypeFnArgsFunction<ParseFn>('createParseFn', identityValueFn) as unknown as (<T>(
   runType: RunType<T>,
   options?: CompTimeFnArgs<ParseOptions>,
@@ -429,7 +426,7 @@ export interface RTFunctionByKey {
   restoreFromJsonClone: RestoreFromJsonFn; // rebuilds the declared shape, so undeclared keys are dropped
   compactForJson: PrepareForJsonFn; // compact encode (positional wire)
   compactFromJson: RestoreFromJsonFn; // compact decode
-  // Parse (fused wire decoding + validation, clone strategy).
+  // Fused decode + validate.
   parseClone: ParseFn;
   parseCloneStrict: ParseFn;
   parseCloneUnionKeys: ParseFn;

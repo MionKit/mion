@@ -2,15 +2,14 @@ package typefunctions
 
 import "github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 
-// ParseEmitter emits fused wire decoding + validation bodies for the `parse` family.
-// Phase 0 stub: only root `any` / `unknown` pass through as identity noops; all other kinds emit CodeNS.
+// ParseEmitter emits fused wire decode + validate bodies (Phase 0 stub: only root any/unknown).
 type ParseEmitter struct{}
 
 func (ParseEmitter) Args() []ArgSpec {
 	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
 }
 
-// Supports admits every non-nil RunType so unsupported kinds flow through Emit as CodeNS and compile to alwaysThrow.
+// Supports lets unsupported kinds reach Emit's CodeNS so they compile to alwaysThrow.
 func (ParseEmitter) Supports(rt *reflection.RunType) bool {
 	return rt != nil
 }
@@ -37,7 +36,6 @@ func (ParseEmitter) Finalize(raw string) (string, bool) {
 
 func (ParseEmitter) ReturnName() string { return "v" }
 
-// Emit returns an identity noop for `any` / `unknown` and CodeNS for every other kind in Phase 0.
 func (ParseEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeNS}

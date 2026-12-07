@@ -10,7 +10,6 @@ import {
 } from '@mionjs/run-types';
 import {deepCloneForRoundTrip} from '../../util/equalsHelpers.ts';
 
-/** Walks `root` along `path` to inspect the runtime value at a validation-error location. **/
 function valueAtPath(root: unknown, path: readonly RTValidationErrorPathSegment[]): unknown {
   let current: unknown = root;
   for (const segment of path) {
@@ -46,20 +45,19 @@ function valueAtPath(root: unknown, path: readonly RTValidationErrorPathSegment[
   return current;
 }
 
-/** Returns true when `error` represents a value/format/unknown-key constraint failure rather than a wire/literal/enum mismatch. **/
+/** True for value/format/unknown-key failures; false for wire/literal/enum mismatches. **/
 function isValidationRuleError(error: RTValidationError, restoredValue: unknown): boolean {
-  // Format constraints, contains, patternProperties, and propertyNames all attach `format`.
+  // Format, contains, patternProperties, and propertyNames all attach `format`.
   if (error.format !== undefined) return true;
-  // `checkUnknowns` emits `{expected: 'never'}` on undeclared object properties.
+  // `checkUnknowns` reports undeclared keys as `expected: 'never'`.
   if (error.expected === 'never' && error.path.length > 0) return true;
-  // `numberMode` rejects NaN / ±Infinity when typeof is already 'number'.
+  // `numberMode` rejects NaN / ±Infinity on an existing number.
   if (error.expected === 'number') return typeof valueAtPath(restoredValue, error.path) === 'number';
-  // Template-literal regex mismatch on a value that is already a string.
+  // Pattern mismatch on a string (non-strings fail wire type).
   if (error.expected === 'templateLiteral') return typeof valueAtPath(restoredValue, error.path) === 'string';
   return false;
 }
 
-/** Reference oracle combining `restore` + `getErrors` into the two-category `parse` error contract. **/
 export function createReferenceParse<T>(restore: RestoreFromJsonFn<T>, getErrors: GetValidationErrorsFn): ParseFn<T> {
   return (input: unknown) => {
     const cloned = deepCloneForRoundTrip(input);
@@ -95,8 +93,6 @@ function runParse(fn: (value: unknown) => unknown, input: unknown): ParseOutcome
   }
 }
 
-/** Asserts that `parseFn(input)` matches `oracleFn(input)` across valid, SerializationError, and ValidationError outcomes,
- *  and that `parseFn` never mutates `input` under the default `clone` strategy. **/
 export function assertParseMatchesOracle<T>(
   parseFn: ParseFn<T>,
   oracleFn: ParseFn<T>,

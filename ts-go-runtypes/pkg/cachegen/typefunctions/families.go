@@ -57,7 +57,7 @@ var Families = []FamilySpec{
 	// The union-scoped validators (`{checkUnionUnknowns: true}`): plain bodies plus a key check on union member arms only.
 	family("validateUnionKeys", ValidateUnionKeysEmitter{}),
 	family("validationErrorsUnionKeys", ValidationErrorsUnionKeysEmitter{}),
-	// Fused wire decoding + validation (`createParseFn`), placed BEFORE validate so validate stays last.
+	// Fused wire decode + validate; must stay before validate.
 	family("parseClone", ParseEmitter{}),
 	family("parseCloneStrict", ParseEmitter{}),
 	family("parseCloneUnionKeys", ParseEmitter{}),

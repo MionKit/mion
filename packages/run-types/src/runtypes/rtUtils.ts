@@ -201,7 +201,6 @@ const rtUtils = {
   circularError(path: CircularPath): CircularReferenceError {
     return new CircularReferenceError(path);
   },
-  // Constructs the SerializationError / ValidationError emitted parse bodies throw on mismatch.
   serializationError(path: RTValidationErrorPathSegment[], expected: string): SerializationError {
     return new SerializationError(path, expected);
   },

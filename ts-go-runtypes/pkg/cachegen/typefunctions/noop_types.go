@@ -579,8 +579,7 @@ func isNoopForValidationErrors(rt *reflection.RunType, ctx *EmitContext) bool {
 	return rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown
 }
 
-/** isNoopForParse reports whether the parse entry for rt is the identity passthrough. **/
-// Mirrors ParseEmitter.Emit: same root any / unknown rule as isNoopForValidate.
+// Mirrors ParseEmitter.Emit.
 func isNoopForParse(rt *reflection.RunType, ctx *EmitContext) bool {
 	return isNoopForValidate(rt, ctx)
 }
