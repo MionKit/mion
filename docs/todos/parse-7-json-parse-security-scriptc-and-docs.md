@@ -18,7 +18,7 @@ Complete the `parse` feature for production release: add the string entrypoint `
 ### 1. String entrypoint `createJsonParseFn<T>()`
 - In `packages/run-types/src/createRTFunctions.ts`: add `JsonParseFn<T = unknown> = (json: string) => DataOnly<T>` and `createJsonParseFn<T>(valOrSchema?, options?)` accepting `ParseOptions`.
 - In `ts-go-runtypes/pkg/cachegen/typefunctions/json_composite.go` (and `operations.go`, `constants.go`, `tsmark.go`, `scan.go`): emit composite `jsonParse` entries per strategy:
-  - In `emitMode: 'ts'` (when `W_<id>` exists for `clone`): `try { raw = JSON.parse(s) as W_<id> } catch (e) { if (e instanceof TypeError) throw utl.serializationError('wire'); throw e; }` -> `return parse(raw)`.
+  - In `emitMode: 'ts'` (when `W_<id>` exists for `clone`): `try { raw = JSON.parse(s) as W_<id> } catch (e) { if (e instanceof TypeError) raw = JSON.parse(s); else throw e; }` -> `return parse(raw)` (so `parse` throws the exact same error as Node).
   - Note: when `W_<id>` equals `T_<id>` (no wire-converted fields and no extra-key stripping needed), `scriptc` skips the clone altogether.
   - In JS / fallback: `return parse(JSON.parse(s))` (broken JSON still throws `SyntaxError`).
 - Export `createJsonParseFn` and `JsonParseFn` from `packages/run-types/src/index.ts`.
@@ -33,13 +33,13 @@ Complete the `parse` feature for production release: add the string entrypoint `
 - Verify identical pass/fail behavior between Node and compiled `scriptc` binaries across all suites.
 
 ### 4. Website documentation
-- Add a new guide page `container/website/content/02.runtypes/02.guide/NN.parse.md` (following `container/website/AGENTS.md:51-58,78-80`) covering `createParseFn`, `createJsonParseFn`, `SerializationError`, `ValidationError`, and `ParseOptions`, with compilable examples in `packages/private-examples/`.
+- Add a new guide page `container/website/content/02.runtypes/02.guide/NN.parse.md` (following `container/website/AGENTS.md:51-58,78-80`) covering `createParseFn`, `createJsonParseFn`, `ValidationError`, and `ParseOptions`, with compilable examples in `packages/private-examples/`.
 - Verify `container/website/content/02.runtypes/02.guide/11.all-compiled-functions.md` (`::function-catalog` at `:33-34`) renders the new `parse` operations cleanly from `operations.go`.
 
 ## Tests
 
 - Go security/coverage tests: `must_validate_json_test.go`, `nondata_agreement_test.go`, `families_test.go`, `tsmark_test.go`.
-- JS tests: `packages/run-types/test/suites/parse/JsonParse.test.ts` (paired static + reflection forms, valid JSON, broken JSON `SyntaxError`, wrong wire shape `SerializationError`, format mismatch `ValidationError`), `GC-GUARD` oracle suite, and `pnpm miondevx core scriptc-suites` native run.
+- JS tests: `packages/run-types/test/suites/parse/JsonParse.test.ts` (paired static + reflection forms, valid JSON, broken JSON `SyntaxError`, decode throws, and `ValidationError`), `GC-GUARD` oracle suite, and `pnpm miondevx core scriptc-suites` native run.
 
 ## Docs
 
