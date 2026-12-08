@@ -1,4 +1,3 @@
-// Cross-workflow safety gates for label-gated PR lanes and prebuilt image pulls.
 import {describe, it, expect} from 'vitest';
 import {globSync, readFileSync} from 'node:fs';
 import path from 'node:path';

@@ -1,22 +1,5 @@
-// Contract tests for the fuzz lanes and their budget tiers.
-//
-// The lane list lives in ONE place — the `FUZZ` registry in scripts/miondevx.mjs —
-// and everything else derives from it or is pinned to it here:
-//   - release-gate.yml and fuzz-soak.yml derive their soak matrices at runtime
-//     via `miondevx core fuzz-lanes` (pinned: the emitter's output matches the
-//     registry, and both workflows actually invoke it into a fromJSON matrix).
-//   - fuzz-soak.yml's `lane` dispatch options are the one copy that can never
-//     be derived (GitHub resolves choice options before any job runs), so that
-//     list is pinned equal to the registry.
-//   - ci.yml runs every lane on every PR at its QUICK budget; the lane names,
-//     env values and the sweep's exclude list there are pinned to the
-//     registry's `quick` blocks so the per-PR tier cannot silently drift.
-//
-// Why so paranoid: both failure shapes have already happened. A dead
-// `jsonschema` lane sat in the gate's matrix after the suite was removed and
-// broke the first round of the v0.12.0 release, and `roundtrip` / `size` /
-// `nondata` had registered soak env vars with no registry entry to set them,
-// so those budgets were unreachable for months.
+// Pins the fuzz lane registry in scripts/miondevx.mjs against the emitter, fuzz-soak.yml's
+// underivable dispatch choices, own-workflow lanes, and ci.yml's quick-budget partition.
 
 import {describe, it, expect} from 'vitest';
 import {spawnSync} from 'node:child_process';
@@ -85,8 +68,7 @@ const dispatchOptions = yamlLaneBlock(fuzzSoak, '\n        options:').filter((la
 
 describe('the lane list has one source of truth: the miondevx FUZZ registry', () => {
   it('the registry actually yields soak lanes', () => {
-    // Guards the parser itself: a rewritten registry that stops matching would
-    // otherwise make every comparison below trivially pass on empty lists.
+    // Guards the parser: an unmatched registry would make every comparison below pass on empty lists.
     expect(soakLanes.length).toBeGreaterThan(5);
     expect(soakLanes).toContain('convert');
     expect(timeBoxedLanes.length).toBeGreaterThan(2);

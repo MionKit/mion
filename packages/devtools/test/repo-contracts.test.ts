@@ -1421,18 +1421,7 @@ describe('core keeps test helpers off the barrel', () => {
   });
 });
 
-// ── mion server benchmarks (container/mion-bench) ──────────────────────────────
-//
-// Three hand-maintained mirrors, none of which any other check covers, and each of
-// which fails SILENTLY — as a missing table column or a page that renders "not
-// generated yet" long after the deploy went green:
-//
-//   - apps registry <-> app sources <-> _deps manifests <-> Containerfile install
-//     layers. The image is deps-only, so an app added to the registry without a
-//     manifest AND a COPY+install layer has no node_modules and never runs.
-//   - the docs pages name datasets (`bench="servers-<suite>"`) that only exist if
-//     the driver runs that suite and the generator emits it.
-//   - the bars shell ServerBenchBars renders is what check-static greps for.
+// Pins container/mion-bench apps, _deps/Containerfile layers, and website dataset names against silent drift.
 describe('mion server benchmarks stay wired end to end', () => {
   const BENCH_DIR = join(REPO_ROOT, 'container/mion-bench');
   const CONTAINERFILE = readFileSync(join(BENCH_DIR, 'Containerfile'), 'utf8');
@@ -1457,8 +1446,7 @@ describe('mion server benchmarks stay wired end to end', () => {
     const {APPS} = await loadApps();
     expect(APPS.length).toBeGreaterThan(5);
     for (const app of APPS) {
-      // The mion lanes share one project and are BUILT, so their entry is a dist
-      // artifact that only exists after a run; the rest ship their entry as source.
+      // mion entries are built dist artifacts; other apps ship source entries.
       if (app.family !== 'mion') {
         expect(existsSync(join(BENCH_DIR, 'apps', app.dir, app.entry)), `${app.name}: missing apps/${app.dir}/${app.entry}`).toBe(
           true
@@ -1589,13 +1577,7 @@ describe('mion server benchmarks stay wired end to end', () => {
   });
 });
 
-// The docs site's pictures go through Nuxt Image's transformer (/_ipx/...), which
-// needs sharp with a loadable binary. The website pinned an @nuxt/image 1.x whose
-// ipx 2 wanted sharp 0.32 (binary fetched by an install script the allowlist blocks,
-// no JS fallback) while Docus already brought @nuxt/image 2.x (ipx 3, sharp 0.34,
-// binary shipped as @img/sharp-<platform> optional deps). Nuxt loaded the project's
-// copy, so every transformed picture answered HTTP 500 in the container and the
-// prerender shipped pages with broken pictures while the build stayed green.
+// Nuxt Image (/_ipx) needs sharp >= 0.33 (prebuilt optional deps); an older pin fails with HTTP 500 under allowBuilds.
 describe('website pictures: Nuxt Image resolves to a sharp that loads under the allowlist', () => {
   const depsDir = join(REPO_ROOT, 'container/website/_deps');
   const manifest = JSON.parse(readFileSync(join(depsDir, 'package.json'), 'utf8')) as {dependencies: Record<string, string>};
@@ -1686,20 +1668,16 @@ describe('website pictures: Nuxt Image resolves to a sharp that loads under the 
   });
 
   it('the playground fetches exactly the assets build-playground stages', async () => {
-    // The bug this pins: the staging loop shipped mion.wasm.gz while both browser
-    // consumers asked for ts-runtypes.wasm.gz (the ts-runtypes to mion rename), so the
-    // page rendered and then 404'd on its engine with nothing failing the build.
+    // Pins staged asset names against browser fetch URLs so a rename cannot 404 silently.
     // @ts-expect-error — a plain .mjs script, no types
     const {PLAYGROUND_ASSETS, PLAYGROUND_DIR} = (await import('../../../scripts/website/playground-assets.mjs')) as {
       PLAYGROUND_ASSETS: {file: string; required: boolean; what: string}[];
       PLAYGROUND_DIR: string;
     };
     const staged = PLAYGROUND_ASSETS.map((asset) => asset.file);
-    // The builder stages FROM the manifest rather than its own literals.
     const builder = readFileSync(join(REPO_ROOT, 'container/website/site-layers/mion-io/scripts/build-playground.mjs'), 'utf8');
     expect(builder).toContain('PLAYGROUND_ASSETS');
-    // Both browser consumers are bundled inside the Nuxt root and cannot import the
-    // manifest, so their URL literals are matched against it here instead.
+    // Browser consumers sit inside the Nuxt root and cannot import the manifest, so match their URL literals.
     const consumers = [
       'container/website/site-layers/mion-io/app/playground/wasmLoader.ts',
       'container/website/site-layers/mion-io/app/components/playground/PlaygroundStage.client.vue',
