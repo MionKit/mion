@@ -37,8 +37,7 @@ const BENCH_DATA_MOUNT = '/bench-data';
 function config(env = process.env) {
   const site = loadSite(env);
   const containerBase = site.containerBase;
-  // Watcher polling: bind mounts on macOS deliver no native fs events, so default
-  // it on there; Linux passes events through natively. Override with MION_WEBSITE_POLL.
+  // macOS bind mounts deliver no native fs events; Linux does.
   let poll = env.MION_WEBSITE_POLL;
   if (poll === undefined || poll === '') poll = process.platform === 'darwin' ? '1' : '0';
   return {
@@ -56,8 +55,7 @@ function config(env = process.env) {
     skipPlayground: env.MION_WEBSITE_SKIP_PLAYGROUND === '1',
     notes: env.MION_WEBSITE_NOTES === '1',
     smokeTimeout: env.MION_WEBSITE_SMOKE_TIMEOUT || '',
-    // Build state: .nuxt holds the generated scaffolding, .data the Nuxt Content
-    // SQLite database, node_modules/.cache the vite/nitro cache.
+    // Named volumes: .nuxt (scaffolding), .data (Nuxt Content SQLite), node_modules/.cache (vite/nitro).
     volNuxt: `${containerBase}-nuxt`,
     volData: `${containerBase}-data`,
     volCache: `${containerBase}-cache`,
@@ -92,7 +90,7 @@ export function mountArgs(cfg) {
     args.push('-v', `${join(site.layersDir, 'shared')}:${LAYERS_MOUNT}/shared:ro${cfg.mountOpts}`);
     for (const layer of site.siteLayers) args.push('-v', `${layer.dir}:${LAYERS_MOUNT}/${layer.name}${cfg.mountOpts}`);
   }
-  // READ-ONLY repo context (MION_REPO_ROOT=/repo-context): only the folders the site's config names, never the repo root.
+  // Mount only configured folders under /repo-context (MION_REPO_ROOT), never the repo root.
   const context = (rel) => `/repo-context/${rel}`;
   for (const dir of contextDirs(site.examples)) {
     if (existsSync(join(cfg.repoContext, dir))) args.push('-v', `${join(cfg.repoContext, dir)}:${context(dir)}:ro${cfg.mountOpts}`);
@@ -114,8 +112,7 @@ export function mountArgs(cfg) {
 }
 
 const netArgs = (cfg) => (cfg.runNetwork ? [`--network=${cfg.runNetwork}`] : []);
-// MION_REPO_ROOT points the resolvers at the mounted repo context.
-// MION_WEBSITE_LAYERS is what a site's nuxt.config.ts extends the layers through.
+// MION_REPO_ROOT feeds the resolvers; MION_WEBSITE_LAYERS is what a site's nuxt.config.ts extends.
 export const envArgs = (cfg) => [
   '-e', 'MION_REPO_ROOT=/repo-context',
   '-e', `MION_WEBSITE_LAYERS=${LAYERS_MOUNT}`,
