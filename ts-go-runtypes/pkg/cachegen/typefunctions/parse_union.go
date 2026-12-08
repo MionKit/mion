@@ -14,7 +14,7 @@ type parseSubWrapSlot struct {
 	candByID map[string]int
 }
 
-// Reuses buildFlatLayout (or buildCompactFlatLayout for compact) so wire shapes match prepareForJson and restoreFromJson.
+// Shared flat layout keeps wire shapes identical to prepareForJson and restoreFromJson.
 func emitUnionParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy) RTCode {
 	var layout FlatLayout
 	if strategy == parseStrategyCompact {
@@ -200,7 +200,7 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 		if len(subSlots) > 0 {
 			errVar := flatUnionDecodeErrorVar(ctx)
 			if strategy != parseStrategyMutate {
-				// Non-mutate modes must not mutate the caller's v[1] while unwrapping.
+				// Avoid mutating the caller's v[1] while unwrapping.
 				srcVar = ctx.NextLocalVar("src")
 				body.WriteString("const " + srcVar + " = {..." + objVar + "};")
 			}
@@ -346,7 +346,7 @@ func emitParseUnionTryArm(ctx *EmitContext, v, srcVar, elVar, childCode string, 
 		}
 		probeHash := ctx.CrossFamilyVariantHash(probeOp) + "_" + resolved.ID
 		ctx.registerRTLookup(probeHash)
-		// Probe with non-mutating parseClone (and check union member keys before mutating) so a failed arm never corrupts srcVar for later arms.
+		// Probe and check member keys before mutating so a failed arm never corrupts srcVar for later arms.
 		if checkMemberKeys {
 			if className != "" {
 				probeVar := ctx.NextLocalVar("pr")

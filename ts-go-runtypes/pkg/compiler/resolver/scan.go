@@ -999,8 +999,8 @@ func computeSiteFn(typeChecker *checker.Checker, fnKey string, options validateO
 		// Without this an unknown family is silent: no fnId, and the wrapper's empty slot fails only at runtime.
 		return "", nil, []diagnostics.Diagnostic{unresolvedFnNameDiagnostic(file, call, fnKey)}
 	}
-	// Word options (`strategy`, `sharedValues`) count only the site's value, never a project default.
-	// Runs before validatorFamilyOperation so `strategy` picks the base parse family before unknown-key routing.
+	// Word options are site-only, never a project default.
+	// Runs before validatorFamilyOperation so `strategy` picks the base parse family first.
 	if selected, swapped := wordOptionOperation(typeChecker, call, lastIndex, argsCount, op); swapped {
 		op = selected
 	}
@@ -1311,7 +1311,7 @@ func validatorFamilyOperation(op operations.Operation, checkUnknowns, checkUnion
 	case "parseMutate":
 		strict, union = "parseMutateStrict", "parseMutateUnionKeys"
 	case "parseCompact":
-		// Compact plain objects already enforce exact positional length; checkUnknowns/checkUnionUnknowns both route to union-key checks.
+		// Plain compact objects already enforce exact positional length.
 		strict, union = "parseCompactUnionKeys", "parseCompactUnionKeys"
 	default:
 		return op, false
