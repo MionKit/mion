@@ -517,30 +517,30 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 
 func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v, rVar, keyVar, skipCode string, mutate bool) (string, bool) {
 	type compiledSig struct {
-		keyRegexVar string
-		elVar       string
-		childRT     RTCode
-		synthetic   bool
+		keyGuard  string
+		elVar     string
+		childRT   RTCode
+		synthetic bool
 	}
-	var realPatterned []compiledSig
+	var realGuarded []compiledSig
 	var realUnpatterned []compiledSig
 	var syntheticPatterned []compiledSig
 
 	for _, sig := range signatures {
 		synthetic := isSyntheticPatternPropSig(sig)
-		keyRegexVar := indexSignatureKeyRegexVar(sig, ctx)
+		keyGuard := indexSignatureKeyGuard(sig, ctx, keyVar)
 		elVar, childRT, ok := compileParseChild(ctx, sig.Child, "el")
 		if !ok {
 			return "", false
 		}
-		item := compiledSig{keyRegexVar: keyRegexVar, elVar: elVar, childRT: childRT, synthetic: synthetic}
+		item := compiledSig{keyGuard: keyGuard, elVar: elVar, childRT: childRT, synthetic: synthetic}
 		switch {
 		case synthetic:
 			syntheticPatterned = append(syntheticPatterned, item)
-		case keyRegexVar == "":
+		case keyGuard == "":
 			realUnpatterned = append(realUnpatterned, item)
 		default:
-			realPatterned = append(realPatterned, item)
+			realGuarded = append(realGuarded, item)
 		}
 	}
 
@@ -555,8 +555,8 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 		}
 		return "let " + item.elVar + " = " + accessor + ";" + terminated(item.childRT.Code) + dst + " = " + item.elVar + ";"
 	}
-	emitSyntheticArm := func(item compiledSig) string {
-		return "if (" + item.keyRegexVar + ".test(" + keyVar + ")) {" + emitAssign(item) + " continue;}"
+	emitGuardedArm := func(item compiledSig) string {
+		return "if (" + item.keyGuard + ") {" + emitAssign(item) + " continue;}"
 	}
 
 	var body strings.Builder
@@ -566,23 +566,23 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 
 	switch {
 	case len(realUnpatterned) > 0:
-		for _, item := range realPatterned {
-			body.WriteString("if (" + item.keyRegexVar + ".test(" + keyVar + ")) {" + emitAssign(item) + " continue;}")
+		for _, item := range realGuarded {
+			body.WriteString(emitGuardedArm(item))
 		}
 		if realUnpatterned[0].childRT.Code == "" {
 			for _, item := range syntheticPatterned {
-				body.WriteString(emitSyntheticArm(item))
+				body.WriteString(emitGuardedArm(item))
 			}
 		}
 		body.WriteString(emitAssign(realUnpatterned[0]))
-	case len(realPatterned) > 0:
-		for _, item := range realPatterned {
-			body.WriteString("if (" + item.keyRegexVar + ".test(" + keyVar + ")) {" + emitAssign(item) + " continue;}")
+	case len(realGuarded) > 0:
+		for _, item := range realGuarded {
+			body.WriteString(emitGuardedArm(item))
 		}
 		body.WriteString("throw utl.invalid('never');")
 	default:
 		for _, item := range syntheticPatterned {
-			body.WriteString(emitSyntheticArm(item))
+			body.WriteString(emitGuardedArm(item))
 		}
 		if !mutate {
 			body.WriteString(dst + " = " + accessor + ";")

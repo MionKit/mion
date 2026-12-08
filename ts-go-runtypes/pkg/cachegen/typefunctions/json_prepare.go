@@ -167,7 +167,7 @@ func emitLiteralPrepareForJson(rt *reflection.RunType, v string) RTCode {
 
 // emitObjectJsonPrepare is the object walk on a copy when the object has an accessor.
 func emitObjectJsonPrepare(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	children := emitObjectJsonChildren(rt, ctx)
+	children := emitObjectJsonChildren(rt, ctx, false)
 	members := hiddenAccessors(rt, ctx)
 	if children.Type == CodeNS || len(members) == 0 {
 		return children
@@ -178,19 +178,15 @@ func emitObjectJsonPrepare(rt *reflection.RunType, ctx *EmitContext, v string) R
 // emitObjectJsonChildren is the object walk the restore side shares verbatim — the per-property
 // encode / decode difference lives in the child emits. A child returning CodeNS short-circuits the
 // whole entry.
-func emitObjectJsonChildren(rt *reflection.RunType, ctx *EmitContext) RTCode {
+func emitObjectJsonChildren(rt *reflection.RunType, ctx *EmitContext, restore bool) RTCode {
 	// A callable interface is DataOnly never: like a bare function, alwaysThrow at root and dropped at a property.
 	if isCallableValue(rt, ctx) {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	// Publish the named-property set so an index signature's for-in loop skips declared keys: they
-	// are transformed by their OWN per-property emit, never by the index value's transform, which
-	// would corrupt a named prop whose type differs from the index value (a `number` prop under a
-	// `[k: number]: bigint` index — G1). The clone path already skips declared keys; this brings
-	// the mutate and restore walks into line, since they share this object walk.
+	// Publish the named-property set so an index signature's for-in loop skips declared keys (G1).
 	publishSiblingNamedKeysForIndexSig(rt, ctx)
 	var parts []string
-	seenIndexValueIDs := map[string]bool{}
+	var indexSigs []*reflection.RunType
 	for _, child := range objectMembers(rt) {
 		resolved := ctx.ResolveRef(child)
 		if resolved == nil {
@@ -204,23 +200,9 @@ func emitObjectJsonChildren(rt *reflection.RunType, ctx *EmitContext) RTCode {
 			ctx.EmitDiagnosticSlot(SlotMethodDropped, memberLabel(resolved))
 			continue
 		}
-		// Dedup split index signatures: the resolver splits `[k: string|number|symbol]: U` into one
-		// sig per key kind, but a `for…in` sweep enumerates EVERY own string key whatever the
-		// declared key kind, so two sweeps over the same value type double-process each dynamic key
-		// — and these codecs MUTATE in place (double-wrap on encode, "invalid union index" on
-		// decode). One sweep per distinct value type is correct and sufficient.
 		if resolved.Kind == reflection.KindIndexSignature {
-			// Must precede the dedup, or a symbol sig sharing the string sig's value type is skipped unnoted.
-			if symbolKeyedIndexSignatureDrop(resolved, ctx) {
-				continue
-			}
-			valueID := indexSigValueID(resolved, ctx)
-			if valueID != "" {
-				if seenIndexValueIDs[valueID] {
-					continue
-				}
-				seenIndexValueIDs[valueID] = true
-			}
+			indexSigs = append(indexSigs, resolved)
+			continue
 		}
 		childRT := ctx.CompileChild(child, CodeS)
 		if childRT.Type == CodeNS {
@@ -230,6 +212,15 @@ func emitObjectJsonChildren(rt *reflection.RunType, ctx *EmitContext) RTCode {
 			continue
 		}
 		parts = append(parts, childRT.Code)
+	}
+	if len(indexSigs) > 0 {
+		idxRT := emitIndexSignaturesJsonMutate(indexSigs, ctx, ctx.Vλl, restore)
+		if idxRT.Type == CodeNS {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		if idxRT.Code != "" {
+			parts = append(parts, idxRT.Code)
+		}
 	}
 	if len(parts) == 0 {
 		return RTCode{Code: "", Type: CodeS}
@@ -302,42 +293,80 @@ func emitPropertyPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v stri
 }
 
 func emitIndexSignaturePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	if rt.Child == nil {
+	return emitIndexSignaturesJsonMutate([]*reflection.RunType{rt}, ctx, v, false)
+}
+
+// emitIndexSignaturesJsonMutate emits one narrowest-first for-in loop for mutate prepare and restore;
+// restore keeps the loop even for noop values so prototype-named wire keys are still refused.
+func emitIndexSignaturesJsonMutate(sigs []*reflection.RunType, ctx *EmitContext, v string, restore bool) RTCode {
+	var live []*reflection.RunType
+	for _, sig := range sigs {
+		if sig == nil || sig.Child == nil || symbolKeyedIndexSignatureDrop(sig, ctx) {
+			continue
+		}
+		resolved := ctx.ResolveRef(sig.Child)
+		if resolved == nil || indexSignatureValueDrop(sig, resolved, ctx) {
+			continue
+		}
+		live = append(live, sig)
+	}
+	ordered := orderIndexSignatures(live, ctx)
+	if len(ordered) == 0 {
 		return RTCode{Code: "", Type: CodeS}
 	}
-	// Symbol-keyed sigs are skipped by every rt fn but toJSCode. for-in does not enumerate symbol
-	// keys anyway, so the loop body would be dead, and emitting it would corrupt unrelated string /
-	// number keys when the value type is non-noop (`[k: symbol]: Date` running `new Date(v[k])`
-	// over every enumerable key).
-	if symbolKeyedIndexSignatureDrop(rt, ctx) {
-		return RTCode{Code: "", Type: CodeS}
+	type mutateArm struct {
+		guard string
+		code  string
 	}
-	resolved := ctx.ResolveRef(rt.Child)
-	if resolved == nil {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	if indexSignatureValueDrop(rt, resolved, ctx) {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	keyRegexVar := indexSignatureKeyRegexVar(rt, ctx)
 	keyVar := ctx.NextLocalVar("k")
-	ctx.SetChildAccessor(v + "[" + keyVar + "]")
-	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessor("")
-	if childRT.Type == CodeNS {
-		return RTCode{Code: "", Type: CodeNS}
+	arms := make([]mutateArm, 0, len(ordered))
+	anyWork := false
+	for _, sig := range ordered {
+		guard := indexSignatureKeyGuard(sig, ctx, keyVar)
+		ctx.SetChildAccessor(v + "[" + keyVar + "]")
+		childRT := ctx.CompileChild(sig.Child, CodeS)
+		ctx.SetChildAccessor("")
+		if childRT.Type == CodeNS {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		if childRT.Code != "" {
+			anyWork = true
+		}
+		arms = append(arms, mutateArm{guard: guard, code: childRT.Code})
 	}
-	if childRT.Code == "" {
+	if !restore && !anyWork {
 		return RTCode{Code: "", Type: CodeS}
 	}
-	body := "for (const " + keyVar + " in " + v + ") {"
-	// Skip declared sibling keys — they own their own transform (G1).
-	body += siblingNamedSkipCode(rt, ctx, keyVar)
-	if keyRegexVar != "" {
-		body += "if (!" + keyRegexVar + ".test(" + keyVar + ")) continue;"
+	var body strings.Builder
+	body.WriteString("for (const " + keyVar + " in " + v + ") {")
+	if restore {
+		body.WriteString(unsafeKeyThrow(keyVar))
 	}
-	body += childRT.Code + "}"
-	return RTCode{Code: body, Type: CodeS}
+	body.WriteString(siblingNamedSkipCode(ordered[0], ctx, keyVar))
+	if len(arms) == 1 && arms[0].guard == "" {
+		body.WriteString(arms[0].code)
+	} else if anyWork {
+		for i, arm := range arms {
+			if arm.guard != "" {
+				if i == 0 {
+					body.WriteString("if (" + arm.guard + ") {" + arm.code + "}")
+				} else {
+					body.WriteString(" else if (" + arm.guard + ") {" + arm.code + "}")
+				}
+				continue
+			}
+			if arm.code != "" {
+				if i == 0 {
+					body.WriteString(arm.code)
+				} else {
+					body.WriteString(" else {" + arm.code + "}")
+				}
+			}
+			break
+		}
+	}
+	body.WriteString("}")
+	return RTCode{Code: body.String(), Type: CodeS}
 }
 
 // emitTuplePrepareForJson, in the fixedTuples wire, folds the rest first so every member then sits at its JSON

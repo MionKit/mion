@@ -155,7 +155,7 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 
 	// Keyed on the wire, so restore in place, mirroring emitObjectCompactForJson's keyed encode for these shapes.
 	if objectHasIndexSignature(rt, ctx) {
-		return emitObjectJsonChildren(rt, ctx)
+		return emitObjectJsonChildren(rt, ctx, true)
 	}
 
 	slots := collectCompactDeclaredSlots(rt, ctx)

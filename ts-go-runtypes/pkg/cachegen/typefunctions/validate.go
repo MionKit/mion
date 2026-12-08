@@ -1021,6 +1021,7 @@ func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCo
 	// Set by the loop below when a REQUIRED, CONTRIBUTING property has a name no array can supply — see objectNeedsBrandGuard.
 	hasArrayProofRequiredProp := false
 	hasIndexSig := false
+	var indexSigs []*reflection.RunType
 	for _, child := range rt.Children {
 		resolved := ctx.ResolveRef(child)
 		if resolved == nil {
@@ -1033,9 +1034,8 @@ func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCo
 		}
 		if resolved.Kind == reflection.KindIndexSignature {
 			hasIndexSig = true
-			if repeatsIndexSignature(rt, resolved, ctx) {
-				continue
-			}
+			indexSigs = append(indexSigs, resolved)
+			continue
 		}
 		if isMethodMember(resolved.Kind) {
 			ctx.EmitDiagnosticSlot(SlotMethodDropped, memberLabel(resolved))
@@ -1058,6 +1058,17 @@ func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCo
 			}
 		}
 		parts = append(parts, childRT.Code)
+	}
+	if len(indexSigs) > 0 {
+		idxRT := emitIndexSignaturesValidate(indexSigs, ctx, v)
+		if idxRT.Type == CodeNS {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		if idxRT.Code != "" {
+			hasContributingChild = true
+			allOptional = false
+			parts = append(parts, ctx.AsExpression(idxRT).Code)
+		}
 	}
 	// Arrays *are* objects in JS, so a shape with nothing required — all-optional, empty, index-signature-only — passes the bare
 	// `typeof === 'object' && !== null` and needs the explicit brand guard to reject arrays, Date, Map, Set.
@@ -1139,74 +1150,83 @@ func emitPropertyValidate(rt *reflection.RunType, ctx *EmitContext, v string) RT
 	return childRT
 }
 
-// emitIndexSignatureValidate handles KindIndexSignature; a template-literal key type also emits a per-key regex.test so the
-// key pattern is enforced. Named sibling keys are skipped inside the for-in loop (publishSiblingNamedKeysForIndexSig, called
-// from emitObjectValidate, plus siblingNamedSkipCode in unknownkeys_shared.go) so they are not double-checked against the
-// index's value type.
+// emitIndexSignatureValidate handles a standalone KindIndexSignature.
 func emitIndexSignatureValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	if rt.Child == nil {
-		return RTCode{Code: "", Type: CodeE}
-	}
-	if symbolKeyedIndexSignatureDrop(rt, ctx) {
-		return RTCode{Code: "", Type: CodeE}
-	}
-	resolved := ctx.ResolveRef(rt.Child)
-	if resolved == nil {
-		return RTCode{Code: "", Type: CodeE}
-	}
-	if indexSignatureValueDrop(rt, resolved, ctx) {
-		return RTCode{Code: "", Type: CodeE}
-	}
-	keyRegexVar := ""
-	if rt.Index != nil {
-		indexResolved := ctx.ResolveRef(rt.Index)
-		if indexResolved != nil && indexResolved.Kind == reflection.KindTemplateLiteral {
-			if regex, ok := buildTemplateLiteralRegex(indexResolved); ok {
-				keyRegexVar = ctx.NextLocalVar("reIdx")
-				if !ctx.HasContextItem(keyRegexVar) {
-					ctx.SetContextItem(keyRegexVar, "const "+keyRegexVar+" = new RegExp("+quoteJSDouble(regex)+")")
-				}
-			}
+	return emitIndexSignaturesValidate([]*reflection.RunType{rt}, ctx, v)
+}
+
+// emitIndexSignaturesValidate emits one for-in loop ordered narrowest-first (pattern, number, string)
+// so each key matches at most one arm and single/same-value records stay one flat loop.
+func emitIndexSignaturesValidate(sigs []*reflection.RunType, ctx *EmitContext, v string) RTCode {
+	var live []*reflection.RunType
+	for _, sig := range sigs {
+		if sig == nil || sig.Child == nil || symbolKeyedIndexSignatureDrop(sig, ctx) {
+			continue
 		}
+		resolved := ctx.ResolveRef(sig.Child)
+		if resolved == nil || indexSignatureValueDrop(sig, resolved, ctx) {
+			continue
+		}
+		live = append(live, sig)
+	}
+	ordered := orderIndexSignatures(live, ctx)
+	if len(ordered) == 0 {
+		return RTCode{Code: "", Type: CodeE}
+	}
+	type validateArm struct {
+		guard string
+		code  string
 	}
 	keyVar := ctx.NextLocalVar("k")
-	ctx.SetChildAccessor(v + "[" + keyVar + "]")
-	childRT := ctx.CompileChild(rt.Child, CodeE)
-	ctx.SetChildAccessor("")
-	if childRT.Type == CodeNS {
-		// Value type can't be validated → index sig can't be validated → propagate upward.
-		return RTCode{Code: "", Type: CodeNS}
+	arms := make([]validateArm, 0, len(ordered))
+	for _, sig := range ordered {
+		guard := indexSignatureKeyGuard(sig, ctx, keyVar)
+		ctx.SetChildAccessor(v + "[" + keyVar + "]")
+		childRT := ctx.CompileChild(sig.Child, CodeE)
+		ctx.SetChildAccessor("")
+		if childRT.Type == CodeNS {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		arms = append(arms, validateArm{guard: guard, code: childRT.Code})
 	}
-	if childRT.Code == "" && keyRegexVar == "" {
+	if len(arms) == 1 && arms[0].guard == "" && arms[0].code == "" {
 		return RTCode{Code: "", Type: CodeE}
 	}
 	var body strings.Builder
-	body.WriteString("for (const ")
-	body.WriteString(keyVar)
-	body.WriteString(" in ")
-	body.WriteString(v)
-	body.WriteString(") { ")
-	// An own prototype-named key is never data (see reflection.UnsafePropertyNames).
+	body.WriteString("for (const " + keyVar + " in " + v + ") { ")
 	body.WriteString("if (" + unsafeKeyCheck(keyVar) + ") return false; ")
-	if skip := siblingNamedSkipCode(rt, ctx, keyVar); skip != "" {
-		body.WriteString(skip)
-		body.WriteString(" ")
+	if skip := siblingNamedSkipCode(ordered[0], ctx, keyVar); skip != "" {
+		body.WriteString(skip + " ")
 	}
-	if skip := siblingPatternSkipCode(rt, ctx, keyVar); skip != "" {
-		body.WriteString(skip)
-		body.WriteString(" ")
+	if skip := siblingPatternSkipCode(ordered[0], ctx, keyVar); skip != "" {
+		body.WriteString(skip + " ")
 	}
-	if keyRegexVar != "" {
-		body.WriteString("if (!")
-		body.WriteString(keyRegexVar)
-		body.WriteString(".test(")
-		body.WriteString(keyVar)
-		body.WriteString(")) return false; ")
-	}
-	if childRT.Code != "" {
-		body.WriteString("if (!(")
-		body.WriteString(childRT.Code)
-		body.WriteString(")) return false; ")
+	if len(arms) == 1 && arms[0].guard == "" {
+		body.WriteString("if (!(" + arms[0].code + ")) return false; ")
+	} else {
+		hasCatchAll := false
+		for i, arm := range arms {
+			if arm.guard != "" {
+				if i == 0 {
+					body.WriteString("if (" + arm.guard + ") { ")
+				} else {
+					body.WriteString("else if (" + arm.guard + ") { ")
+				}
+				if arm.code != "" {
+					body.WriteString("if (!(" + arm.code + ")) return false; ")
+				}
+				body.WriteString("} ")
+				continue
+			}
+			hasCatchAll = true
+			if arm.code != "" {
+				body.WriteString("else { if (!(" + arm.code + ")) return false; } ")
+			}
+			break
+		}
+		if !hasCatchAll {
+			body.WriteString("else return false; ")
+		}
 	}
 	body.WriteString("} return true")
 	return RTCode{Code: body.String(), Type: CodeRB}

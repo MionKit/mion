@@ -163,37 +163,80 @@ func indexSignatureKeyRegexVar(rt *reflection.RunType, ctx *EmitContext) string 
 	return keyRegexVar
 }
 
-// repeatsIndexSignature reports whether an earlier plain string / number keyed sibling has sig's value type.
-// Both sweep every key, so the second repeats each write, check and error (resolver-split `Record<string | number, T>`).
-func repeatsIndexSignature(parent, sig *reflection.RunType, ctx *EmitContext) bool {
-	valueID, ok := plainIndexSignatureValueID(sig, ctx)
-	if !ok {
-		return false
+// indexSignatureTier orders signatures narrowest-first: pattern/template (0), number (1), string (2).
+func indexSignatureTier(rt *reflection.RunType, ctx *EmitContext) int {
+	if _, patterned := indexSignatureKeyRegex(rt, ctx); patterned {
+		return 0
 	}
-	for _, child := range objectMembers(parent) {
-		earlier := ctx.ResolveRef(child)
-		if earlier == sig {
-			return false
-		}
-		if earlierID, plain := plainIndexSignatureValueID(earlier, ctx); plain && earlierID == valueID {
-			return true
+	if rt != nil && rt.Index != nil {
+		if index := ctx.ResolveRef(rt.Index); index != nil && index.Kind == reflection.KindNumber {
+			return 1
 		}
 	}
-	return false
+	return 2
 }
 
-// plainIndexSignatureValueID is the value type id of a string / number keyed signature with no key pattern.
-func plainIndexSignatureValueID(rt *reflection.RunType, ctx *EmitContext) (string, bool) {
-	if rt == nil || rt.Kind != reflection.KindIndexSignature || rt.Child == nil {
-		return "", false
+// indexSignatureKeyGuard returns the JS boolean condition matching keys for rt, or "" for a catch-all string signature.
+func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, keyVar string) string {
+	if regexVar := indexSignatureKeyRegexVar(rt, ctx); regexVar != "" {
+		return regexVar + ".test(" + keyVar + ")"
 	}
-	index := ctx.ResolveRef(rt.Index)
-	if index == nil || (index.Kind != reflection.KindString && index.Kind != reflection.KindNumber) {
-		return "", false
+	if indexSignatureTier(rt, ctx) == 1 {
+		return "(Number.isFinite(+" + keyVar + ") && String(+" + keyVar + ") === " + keyVar + ")"
 	}
-	if _, patterned := indexSignatureKeyRegex(rt, ctx); patterned {
-		return "", false
+	return ""
+}
+
+// orderIndexSignatures returns signatures narrowest-first (pattern, number, string) and drops a number signature
+// whose value type matches a string sibling so `Record<string | number, T>` keeps one flat loop.
+func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*reflection.RunType {
+	if len(sigs) <= 1 {
+		return sigs
 	}
-	id := indexSigValueID(rt, ctx)
-	return id, id != ""
+	var stringValueIDs map[string]bool
+	for _, sig := range sigs {
+		if indexSignatureTier(sig, ctx) == 2 {
+			if valueID := indexSigValueID(sig, ctx); valueID != "" {
+				if stringValueIDs == nil {
+					stringValueIDs = map[string]bool{}
+				}
+				stringValueIDs[valueID] = true
+			}
+		}
+	}
+	var buckets [3][]*reflection.RunType
+	var seenNum map[string]bool
+	var seenStr map[string]bool
+	for _, sig := range sigs {
+		tier := indexSignatureTier(sig, ctx)
+		valueID := indexSigValueID(sig, ctx)
+		switch tier {
+		case 1:
+			if valueID != "" {
+				if stringValueIDs[valueID] || seenNum[valueID] {
+					continue
+				}
+				if seenNum == nil {
+					seenNum = map[string]bool{}
+				}
+				seenNum[valueID] = true
+			}
+		case 2:
+			if valueID != "" {
+				if seenStr[valueID] {
+					continue
+				}
+				if seenStr == nil {
+					seenStr = map[string]bool{}
+				}
+				seenStr[valueID] = true
+			}
+		}
+		buckets[tier] = append(buckets[tier], sig)
+	}
+	ordered := make([]*reflection.RunType, 0, len(buckets[0])+len(buckets[1])+len(buckets[2]))
+	ordered = append(ordered, buckets[0]...)
+	ordered = append(ordered, buckets[1]...)
+	ordered = append(ordered, buckets[2]...)
+	return ordered
 }
