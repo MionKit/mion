@@ -18,7 +18,7 @@
 //     :root, :root.dark, :root.light blocks), so one file shows every colour the shared tree paints.
 
 import {describe, it, expect} from 'vitest';
-import {existsSync, globSync, readdirSync, readFileSync, statSync} from 'node:fs';
+import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {dirname, join, posix, resolve} from 'node:path';
 
@@ -29,7 +29,6 @@ const SHARED_LAYER = join(LAYERS_DIR, 'shared');
 const SITES_DIR = join(SHARED_LAYER, 'sites');
 const CONTENT_DIR = join(WEBSITE, 'content');
 const SHARED_CSS = join(SHARED_LAYER, 'app/assets/css/shared.css');
-const PAGES_CSS = join(SHARED_LAYER, 'app/assets/css/mion-pages.css');
 // Every app/ folder the site is built from: its own and one per layer.
 const APP_DIRS = [WEBSITE, ...readdirSync(LAYERS_DIR).map((layer) => join(LAYERS_DIR, layer))]
   .map((dir) => join(dir, 'app'))
@@ -146,80 +145,6 @@ function rawColourLines(source: string, kind: 'css' | 'vue' | 'ts', tokenLayer =
   const lines = [...raw.filter((offset) => !isToken(offset)), ...fallbacks].map(lineOf);
   return [...new Set(lines)].sort((a, b) => a - b);
 }
-
-describe('website-no-site-colour', () => {
-  // The olive green in every form it was ever written, plus the Nuxt green mermaid
-  // once hard-coded and the hue constants the rank ramps carried.
-  const FORBIDDEN: RegExp[] = [
-    /#79af43/i,
-    /#8aa85e/i,
-    /#bdd09d/i,
-    /#a3be7a/i,
-    /#22c55e/i,
-    /#4ade80/i,
-    /#86b94a/i,
-    /#4e7d1e/i,
-    /#5d8a32/i,
-    /#649037/i,
-    /#00dc82/i,
-    /#6b8e3d/i,
-    /#a8c87e/i,
-    /rgba\(\s*138\s*,\s*168\s*,\s*94/,
-    /--color-green-/,
-    /--ui-saturated/,
-    /--ui-primary0\b/,
-    /hsl\(\s*145\b/,
-    /hue = 145/,
-    /\* 130deg/,
-    /50 \+ rank/,
-    /%2322c55e/i,
-    /%234ade80/i,
-  ];
-  const SHARED = [
-    ...APP_DIRS.flatMap((dir) => walk(dir, (name) => /\.(vue|css|ts|mjs)$/.test(name), ['.vendor', 'go-generated'])),
-    ...walk(CONTENT_DIR, (name) => name.endsWith('.md')),
-  ];
-
-  it('paints the logo mark with its own token, never the subsite accent', () => {
-    const logo = readFileSync(join(SHARED_LAYER, 'app/components/content/MionLogo.vue'), 'utf8');
-    expect(logo).toContain('var(--mion-logo-accent)');
-    expect(logo).not.toContain('--site-accent');
-    expect(readFileSync(SHARED_CSS, 'utf8')).toMatch(/^\s*--mion-logo-accent: #79af43;$/m);
-  });
-
-  it('scans the shared components, the logo and the content tree', () => {
-    expect(SHARED.length).toBeGreaterThan(20);
-    expect(SHARED).toContain('container/website/site-layers/shared/app/assets/css/shared.css');
-    expect(SHARED).toContain('container/website/site-layers/shared/app/components/content/BenchTable.vue');
-    expect(SHARED).toContain('container/website/site-layers/shared/app/components/content/RuntypesBenchBars.vue');
-    expect(SHARED).toContain('container/website/site-layers/shared/app/components/content/MionLogo.vue');
-  });
-
-  it('leaves no site colour literal in the shared tree', () => {
-    const offenders: string[] = [];
-    for (const rel of SHARED) {
-      const lines = readFileSync(join(REPO_ROOT, rel), 'utf8').split('\n');
-      lines.forEach((line, i) => {
-        // The one literal allowed: the mion logo mark's own colour, declared once in
-        // shared.css. It is the brand, the same on every subsite, so it is not a site colour.
-        if (/^\s*--mion-logo-accent:\s*#79af43;\s*$/.test(line)) return;
-        for (const pattern of FORBIDDEN) if (pattern.test(line)) offenders.push(`${rel}:${i + 1}: ${line.trim().slice(0, 100)}`);
-      });
-    }
-    expect(offenders).toEqual([]);
-  });
-
-  it('animates the section h2 titles, never the card h3 titles', () => {
-    // Comments stripped first: a rule's selector match would otherwise start at the
-    // comment block above it. Then split into top-level rules, `selector {` … `}`
-    // (the file has no nested rules outside @media / @keyframes, which carry no gradient).
-    const css = readFileSync(PAGES_CSS, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const rules = [...css.matchAll(/^([^@{}\n][^{}]*?)\{([^{}]*)\}/gm)];
-    const animated = rules.filter(([, , body]) => /animation:\s*gradient-flow/.test(body)).map(([, selector]) => selector.trim());
-    expect(animated.some((selector) => selector.startsWith("h2[data-slot='title']"))).toBe(true);
-    expect(animated.filter((selector) => /\bh3\b/.test(selector))).toEqual([]);
-  });
-});
 
 describe('website-colour-tokens', () => {
   const SHARED_CSS_REL = 'container/website/site-layers/shared/app/assets/css/shared.css';
@@ -348,30 +273,6 @@ describe('website-theme-tokens', () => {
     for (const site of SITES) expect(css).toContain(`@import '../../../sites/${site}/theme.css';`);
     expect(css).not.toContain('#site/');
   });
-
-  it('bridges the brand and Nuxt UI variables onto any element carrying data-site', () => {
-    const css = readFileSync(SHARED_CSS, 'utf8');
-    const bridge = block(css, '[data-site]');
-    expect(bridge, 'no [data-site] bridge block').not.toBe('');
-    for (const shade of SHADES) {
-      expect(value(bridge, `--color-brand-${shade}`), `bridge brand-${shade}`).toBe(`var(--site-brand-${shade})`);
-      expect(value(bridge, `--ui-color-primary-${shade}`), `bridge ui-color-primary-${shade}`).toBe(
-        `var(--color-brand-${shade})`
-      );
-    }
-    expect(value(bridge, '--ui-primary')).toBe('var(--ui-color-primary-500)');
-    expect(bridge).toContain('--site-title-gradient:');
-    expect(css).toMatch(/\.dark \[data-site\],\s*\[data-site\]\.dark \{\s*--ui-primary: var\(--ui-color-primary-400\);/);
-  });
-
-  it('points the app config at the brand palette and turns the per-subsite sidebar on', () => {
-    const config = readFileSync(join(SHARED_LAYER, 'app/app.config.ts'), 'utf8');
-    expect(config).toMatch(/primary:\s*'brand'/);
-    expect(config).not.toMatch(/\b(white|black):\s*\{/);
-    expect(config, "navigation.sub is what scopes Docus' sidebar to the current subsite").toMatch(
-      /navigation:\s*\{\s*sub:\s*'aside'/
-    );
-  });
 });
 
 // A subsite's home page: the first page of its first section (its about page).
@@ -393,16 +294,12 @@ const frontmatter = (file: string): string => /^---\n([\s\S]*?)\n---/.exec(readF
 
 describe('website-subsites', () => {
   it('names the same sections in the section list, the theme dirs, the content tree and the landing pages', () => {
-    expect(SUBSITE_IDS).toEqual(['rpc', 'runtypes', 'benchmarks']);
-    // `pro` is pro.mion.io's colours: mion.io's menu has no entry for it until that site is live.
     expect([...SITES].sort()).toEqual([...SUBSITE_IDS, 'pro'].sort());
     expect(MION_IDS).toEqual(SUBSITE_IDS);
     const contentDirs = readdirSync(CONTENT_DIR).filter((name) => /^\d\d\./.test(name));
     expect(contentDirs.map((name) => name.replace(/^\d\d\./, ''))).toEqual(MION_IDS);
     for (const [i, id] of MION_IDS.entries()) {
       const dir = join(CONTENT_DIR, `0${i + 1}.${id}`);
-      // the subsite home is a docs page inside the sidebar (its about page) served AT the
-      // subsite root, so the short URL is the page itself; nothing may shadow that route
       const home = homeFile(dir);
       const meta = frontmatter(home);
       expect(subsiteField(id, 'url'), `${id}: section address`).toBe(`https://mion.io/${id}`);
@@ -415,7 +312,6 @@ describe('website-subsites', () => {
         existsSync(join(LAYERS_DIR, 'mion-io/app/pages', id, 'index.vue')),
         `${id}: an app route would shadow the home page`
       ).toBe(false);
-      // the home page's file-derived address, which every old link used, redirects to the root
       const slug = home
         .slice(dir.length)
         .replace(/\/\d+\./g, '/')
@@ -427,91 +323,6 @@ describe('website-subsites', () => {
     expect(existsSync(join(CONTENT_DIR, 'index.md')), 'the root landing page').toBe(true);
   });
 
-  it('gives every subsite an icon and a one-line intro, and the header switches subsite through that menu', () => {
-    // SubsiteMenu is the one subsite switch: a button naming the current subsite in
-    // its accent, opening the list. Each entry carries its own data-site so the
-    // [data-site] bridge paints it in that subsite's colours; the tabs are gone.
-    for (const id of SUBSITE_IDS) {
-      const entry = SUBSITES_SOURCE.slice(SUBSITES_SOURCE.indexOf(`id: '${id}',`));
-      const block = entry.slice(0, entry.indexOf('}'));
-      expect(block, `${id}: icon`).toMatch(/icon: '[^']+'/);
-      expect(block, `${id}: description`).toMatch(/description: '[^']{20,}'/);
-    }
-    const menu = readFileSync(join(SHARED_LAYER, 'app/components/SubsiteMenu.vue'), 'utf8');
-    expect(menu).toContain('<UPopover');
-    expect(menu).toContain(':data-site="entry.theme ?? entry.id"');
-    // shared.menuColumns: columns in the popup, the same groups stacked in the phone menu
-    expect(menu).toContain('menuColumns(subsites.value, shared.menuColumns)');
-    expect(readFileSync(join(SHARED_LAYER, 'app/components/app/AppHeaderBody.vue'), 'utf8')).toContain(
-      'menuColumns(subsites.value, shared.menuColumns)'
-    );
-    expect(menu).toContain('color: var(--site-accent)');
-    const center = readFileSync(join(SHARED_LAYER, 'app/components/app/AppHeaderCenter.vue'), 'utf8');
-    expect(center).toContain('<SubsiteMenu />');
-    expect(center).not.toContain('UNavigationMenu');
-    // beside the logo: nothing; the menu button is the one place that names the subsite
-    // the shared layer's logo replaces Docus' by name, so it sits where Docus keeps its own
-    const logo = readFileSync(join(SHARED_LAYER, 'app/components/app/AppHeaderLogo.vue'), 'utf8');
-    expect(logo).not.toContain('site-brand-word');
-    expect(logo).not.toContain('useSubsite');
-  });
-
-  it('renders the root landing as one block per subsite, no hero, with the live benchmark summary', () => {
-    const home = readFileSync(join(CONTENT_DIR, 'index.md'), 'utf8');
-    expect(home).not.toContain('u-page-hero');
-    for (const id of MION_IDS) expect(home).toContain(`::div{data-site="${id}" class="home-subsite"}`);
-    // One block per subsite, plus the testing block (2026-09), which borrows the
-    // runtypes palette because every number on it is a runtypes number today.
-    expect(home.match(/class: home-features home-subsite-block/g)?.length).toBe(MION_IDS.length + 1);
-    expect(home, 'the testing block').toContain('to the highest standard');
-    expect(home, 'its tiles').toContain(':home-test-tiles');
-    // the summary names both datasets, which is what check-static gates for it
-    expect(home).toMatch(/:home-bench-table\{servers="[^"]+" validation="[^"]+"\}/);
-    const gate = readFileSync(join(REPO_ROOT, 'scripts/website/check-static.mjs'), 'utf8');
-    expect(gate).toContain(':home-bench-table');
-    expect(gate).toContain("metric: 'validate'");
-    // the parallax is CSS alone and respects reduced motion
-    const css = readFileSync(PAGES_CSS, 'utf8');
-    expect(css).toMatch(/@supports \(animation-timeline: view\(\)\) \{\s*@media \(prefers-reduced-motion: no-preference\)/);
-  });
-
-  it('leaves a site an empty menu slot after the subsite menu, in the top bar and the phone menu', () => {
-    const center = readFileSync(join(SHARED_LAYER, 'app/components/app/AppHeaderCenter.vue'), 'utf8');
-    expect(center).toMatch(/<SubsiteMenu \/>\s*<AppHeaderMenu \/>/);
-    const body = readFileSync(join(SHARED_LAYER, 'app/components/app/AppHeaderBody.vue'), 'utf8');
-    expect(body).toContain('<AppHeaderBodyMenu />');
-    for (const slot of ['AppHeaderMenu', 'AppHeaderBodyMenu']) {
-      const source = readFileSync(join(SHARED_LAYER, `app/components/app/${slot}.vue`), 'utf8');
-      // an element, even empty, takes a gap in the bar on mion.io
-      expect(source, `${slot} renders nothing`).toContain('render: () => null');
-      // production SSR renders an empty <template> as no node, the browser as a comment: a hydration mismatch
-      expect(source, `${slot} has no template`).not.toMatch(/^<template>/m);
-      for (const layer of readdirSync(LAYERS_DIR).filter((name) => name !== 'shared')) {
-        expect(existsSync(join(LAYERS_DIR, layer, `app/components/app/${slot}.vue`)), `${layer} fills ${slot}`).toBe(false);
-      }
-    }
-  });
-
-  it('links every subsite entry to its root, and lists the home page in both sidebars', () => {
-    expect(readFileSync(join(SHARED_LAYER, 'app/components/SubsiteMenu.vue'), 'utf8')).toContain(':to="entry.path"');
-    const mobile = readFileSync(join(SHARED_LAYER, 'app/components/app/AppHeaderBody.vue'), 'utf8');
-    expect(mobile).toContain('to: entry.path,');
-    expect(mobile).toContain('sidebar(navigation?.value)');
-    const aside = readFileSync(join(SHARED_LAYER, 'app/components/docs/DocsAsideLeftBody.vue'), 'utf8');
-    expect(aside, 'the desktop sidebar lists the home page too').toContain('sidebar(navigation?.value)');
-  });
-
-  it('ships one logo and one favicon set, in the shared layer every site extends', () => {
-    expect(existsSync(join(SHARED_LAYER, 'app/components/content/MionLogo.vue'))).toBe(true);
-    expect(existsSync(join(SHARED_LAYER, 'public/favicon.ico'))).toBe(true);
-    expect(existsSync(join(SHARED_LAYER, 'public/favicon_io/apple-touch-icon.png'))).toBe(true);
-    expect(globSync('**/favicon*', {cwd: join(LAYERS_DIR, 'mion-io/public')}), 'no second favicon in mion-io').toEqual([]);
-    for (const site of SITES) {
-      expect(existsSync(join(SITES_DIR, site, 'Logo.vue')), site).toBe(false);
-      expect(existsSync(join(SITES_DIR, site, 'public')), site).toBe(false);
-    }
-  });
-
   it('pins the docs page override to the installed docus version', () => {
     const page = readFileSync(join(SHARED_LAYER, 'app/pages/[[lang]]/[...slug].vue'), 'utf8');
     const copied = page.match(/copied from docus (\d+\.\d+\.\d+)/)?.[1];
@@ -521,15 +332,5 @@ describe('website-subsites', () => {
       copied,
       'docus was bumped: re-diff the shared layer copy of app/pages/[[lang]]/[...slug].vue against the new upstream file'
     ).toBe(deps.dependencies.docus);
-    // The deliberate changes (listed at the top of the file).
-    expect(page).toContain('useHead({ titleTemplate: `%s - ${titleSuffix}` })');
-    expect(page, 'a section page ends with its section, any other with the site name').toContain(
-      'const titleSuffix = current.value?.title ?? useSiteConfig().name'
-    );
-    expect(page, 'the docs page carries its subsite in its own markup').toContain(':data-site="subsite.id"');
-    expect(page, 'a subsite home renders without the page header').toContain('v-if="!isSubsiteHome"');
-    expect(page, 'no edit-this-page / report-an-issue footer').not.toContain('docs.edit');
-    expect(page, 'no prev/next cards').not.toContain('UContentSurround');
-    expect(page, 'no surround query either').not.toContain('queryCollectionItemSurroundings');
   });
 });

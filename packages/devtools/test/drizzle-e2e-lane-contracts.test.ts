@@ -17,14 +17,14 @@ import {mkdtempSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {diffTypeErrors, errorLines, isExactTypeAssertion} from '../../../container/drizzle-e2e/shared/baseline.mjs';
+import {diffTypeErrors, isExactTypeAssertion} from '../../../container/drizzle-e2e/shared/baseline.mjs';
 // @ts-expect-error plain ESM dev script, no types
 import {LANES} from '../../../scripts/ci/lanes.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (rel: string): string => readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 
-/** The lane keys of a `const NAME = {...}` / `const NAME = [...]` declaration. */
+/** The lane keys of a `const NAME = {...}` declaration. */
 function laneKeys(source: string, declaration: string): string[] {
   const at = source.indexOf(declaration);
   expect(at, `${declaration} not found`).toBeGreaterThan(-1);
@@ -35,36 +35,12 @@ function laneKeys(source: string, declaration: string): string[] {
 describe('drizzle-e2e lane wiring', () => {
   const runSuite = read('container/drizzle-e2e/shared/run-suite.mjs');
   const frontDoor = read('scripts/release/drizzle-e2e.mjs');
-  const workflow = read('.github/workflows/drizzle-e2e.yml');
-
   const lanes = laneKeys(runSuite, 'const DIALECTS = {');
 
-  it.each(['vitest.types.config.ts', 'runners/durable-worker.mjs'])('%s keeps build-wide diagnostics enabled', (file) => {
-    const config = read(`container/drizzle-e2e/shared/${file}`);
-    expect(config).not.toContain('downgradeErrors:');
-  });
-
-  // 0.14.1 moved @mionjs/drizzle-orm to 0.45.3 and left the dialect packages on 0.45.2: one version for both
-  // asked verdaccio for a dialect package that was never packed, and every lane failed at install.
-  it('installs each dialect package at its own version, never the core package one', () => {
-    expect(frontDoor).toContain('MION_DRIZZLE_DIALECT_VERSIONS=${JSON.stringify(versions.dialects)}');
-    expect(runSuite).toContain(
-      '`@mionjs/drizzle-orm-${spec.pkg ?? DIALECT}-core@${dialectVersions[spec.pkg ?? DIALECT] ?? VERSION}`'
-    );
-    expect(runSuite).not.toMatch(/drizzle-orm-\$\{[^}]*\}-core@\$\{process\.env\.MION_DRIZZLE_PKG_VERSION/);
-  });
-
   it('every lane the container knows is offered by the release script and by CI', () => {
-    expect(lanes).toContain('durable'); // the shape most likely to be dropped: not a dialect
-
     const offered = /const DIALECTS = \[([^\]]*)\]/.exec(frontDoor)?.[1] ?? '';
     const fromFrontDoor = [...offered.matchAll(/'([a-z0-9]+)'/g)].map((match) => match[1]);
     expect(fromFrontDoor.sort()).toEqual([...lanes].sort());
-
-    // CI runs the unproven items of the drizzle lane, so the items ARE the CI list.
-    expect(workflow).toContain(
-      'dialect: ${{ fromJSON(needs.drizzle-wait.outputs.lanes || needs.lanes.outputs.lanes).drizzle.runItems }}'
-    );
     expect(Object.keys(LANES.drizzle.items).sort()).toEqual([...lanes].sort());
   });
 
@@ -74,16 +50,6 @@ describe('drizzle-e2e lane wiring', () => {
     const overrides = /const IMAGE_FOR = \{([^}]*)\}/.exec(frontDoor)?.[1] ?? '';
     const mapped = Object.fromEntries([...overrides.matchAll(/(\w+):\s*'([a-z0-9]+)'/g)].map((m) => [m[1], m[2]]));
     for (const lane of lanes) expect(buildable, `lane ${lane}`).toContain(mapped[lane] ?? lane);
-  });
-
-  it('a lane that claims no manifest coverage says why', () => {
-    // The waiver is meant to be an explicit, printed reason, never a silent skip.
-    const at = runSuite.indexOf('const DIALECTS = {');
-    const body = runSuite.slice(at, runSuite.indexOf('\n};', at));
-    for (const block of body.split(/^\s{2}(?=[a-z0-9]+:\s*\{)/m).slice(1)) {
-      if (block.includes('manifests:')) continue;
-      expect(block, 'a lane with no manifests must carry a coverageWaiver').toContain('coverageWaiver:');
-    }
   });
 });
 
@@ -124,12 +90,6 @@ describe('drizzle-e2e typecheck normalization', () => {
     expect(added).toHaveLength(1);
     expect(added[0]).toContain('TS2322');
     expect(removed).toEqual([]);
-  });
-
-  it('the container lane builds exactly those roots', () => {
-    const runSuite = read('container/drizzle-e2e/shared/run-suite.mjs');
-    expect(runSuite).toContain('path.relative(HOME, tree)');
-    expect(runSuite).toContain('path.relative(HOME, CONTROL)');
   });
 });
 

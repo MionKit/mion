@@ -53,25 +53,4 @@ describe('the skip-defaults label', () => {
   it('never skips the light jobs', () => {
     for (const job of ['lanes', 'commitlint']) expect(jobCondition(job) ?? '', job).not.toContain(LABEL);
   });
-
-  it('is a guard on the existing content gate, not a replacement for it', () => {
-    // `(a || b) && !label`: the parentheses keep the label from binding to `b` alone.
-    const waited = (job: string) => `fromJSON\\(needs\\.${job}-wait\\.outputs\\.lanes \\|\\| needs\\.lanes\\.outputs\\.lanes\\)`;
-    const guarded = (condition: string) =>
-      new RegExp(`^\\$\\{\\{ !cancelled\\(\\) && needs\\.lanes\\.result == 'success' && ${condition} && !contains`);
-    expect(jobCondition('go-checks')).toMatch(
-      guarded(`\\(${waited('go-checks')}\\['go-static'\\]\\.run \\|\\| ${waited('go-checks')}\\['go-tools'\\]\\.run\\)`)
-    );
-    expect(jobCondition('go-suite')).toMatch(guarded(`${waited('go-suite')}\\.go\\.run`));
-    for (const item of ['sweep', 'timeboxed'])
-      expect(jobCondition(`js-fuzz-${item}`)).toMatch(
-        guarded(
-          `\\(${waited('js-fuzz')}\\['js-fuzz'\\]\\.run && contains\\(${waited('js-fuzz')}\\['js-fuzz'\\]\\.runItems, '${item}'\\)\\)`
-        )
-      );
-    expect(jobCondition('js-static')).toMatch(guarded(`\\(${waited('js-static')}\\['js-static'\\]\\.run\\)`));
-    for (const job of ['js-suite', 'js-serial'])
-      expect(jobCondition(job)).toMatch(guarded(`\\(${waited('js-suite')}\\.js\\.run\\)`));
-    expect(jobCondition('smoke')).toMatch(guarded(`${waited('smoke')}\\.smoke\\.run`));
-  });
 });

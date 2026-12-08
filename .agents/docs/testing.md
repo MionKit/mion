@@ -87,3 +87,8 @@ How to run and add JS + Go checks. Read before adding, running or reporting test
 
 - oxlint covers every package with the `mion/*` rules. This repo raises `mion/warning` to an error.
 - eslint runs them again only over the mion package dirs, test helpers included, turned off for spec files.
+
+## Contract tests
+
+- `packages/devtools/test/*-contracts.test.ts` pin cross-file invariants and critical safety gates only.
+- Never restate source, YAML, command, or wording lines from a single file with `toContain` / `toMatch`.

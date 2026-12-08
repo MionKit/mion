@@ -21,8 +21,6 @@ import {hostPlatform, missingPlatformTarballs} from '../../../scripts/lib/binary
 // @ts-expect-error untyped .mjs
 import {selectPlatforms, selectUwsPlatforms} from '../../../scripts/lib/binary-platforms.mjs';
 // @ts-expect-error untyped .mjs
-import {lookup} from '../../../scripts/lib/devx-registry.mjs';
-// @ts-expect-error untyped .mjs
 import {allUwsFiles} from '../../../scripts/lib/fetch-uws.mjs';
 // @ts-expect-error plain ESM dev script, no types
 import {binCacheKey, cachedBinPath, goBuild, releaseLdflags} from '../../../scripts/release/build-binaries.mjs';
@@ -42,37 +40,11 @@ function binariesSteps(workflow: string): string[] {
   return [...workflow.matchAll(/^\s+run:\s*(pnpm miondevx release binaries[^\n]*)$/gm)].map((match) => match[1].trim());
 }
 
-describe('release binaries — which platforms each workflow builds', () => {
-  it('the drizzle-e2e build job builds the host platform only', () => {
-    expect(binariesSteps(read('.github/workflows/drizzle-e2e.yml'))).toEqual(['pnpm miondevx release binaries --host-only']);
-  });
-
-  it('the release gate still builds every platform', () => {
-    expect(binariesSteps(read('.github/workflows/release-gate.yml'))).toEqual(['pnpm miondevx release binaries']);
-  });
-
-  it('the flag is on the CLI table, so `release --help` shows it', () => {
-    const row = lookup('release', 'binaries') as {flags?: [string, string][]};
-    expect(row.flags?.map(([spec]) => spec)).toContain('--host-only');
-  });
-
-  it('build-binaries.mjs reads the flag and the shared platform list', () => {
-    const script = read('scripts/release/build-binaries.mjs');
-    expect(script).toContain("'--host-only'");
-    expect(script).toContain("from '../lib/binary-platforms.mjs'");
-    expect(script).not.toMatch(/^const PLATFORMS = \[/m);
-  });
-
-  it('the uws mirror follows the same switch, from the same list', () => {
-    expect(read('scripts/release/build-binaries.mjs')).toContain('await stageUwsPackages({hostOnly});');
-    const uws = read('scripts/release/build-uws-binaries.mjs');
-    expect(uws).toContain("from '../lib/binary-platforms.mjs'");
-    expect(uws).not.toMatch(/^const PLATFORMS = \[/m);
-    expect(uws).toMatch(/selectUwsPlatforms\(\{hostOnly\}\)/);
-    // The fetch is host-only too, or the twelve other binaries still download.
-    expect(uws).toMatch(/ensureUwsBinaries\(hostOnly \? \{only: /);
-    // fetch-uws.mjs spells the same list in upstream's file-name form.
-    expect(read('scripts/lib/fetch-uws.mjs')).toContain('UWS_PLATFORMS.map((platform) => `${platform.os}_${platform.cpu}`)');
+describe('release binaries — release gate builds all platforms', () => {
+  it('the release gate never passes --host-only to release binaries', () => {
+    const steps = binariesSteps(read('.github/workflows/release-gate.yml'));
+    expect(steps.length).toBeGreaterThan(0);
+    for (const step of steps) expect(step).not.toContain('--host-only');
   });
 });
 

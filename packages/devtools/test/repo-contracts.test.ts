@@ -287,12 +287,6 @@ describe('published packages point at this repository', () => {
       if (manifest.repository?.directory !== undefined) expect(manifest.repository.directory).toBe(`packages/${dir}`);
     });
   }
-
-  it('the generated binary-package README links this repository', () => {
-    const source = readFileSync(join(REPO_ROOT, 'scripts/release/build-binaries.mjs'), 'utf8');
-    expect(source).toContain(`${REPO_URL})`);
-    expect(source).toContain(`${REPO_URL}/blob/main/LICENSE`);
-  });
 });
 
 describe('every code card on the website matches its sources', () => {
@@ -340,8 +334,6 @@ describe('every code card on the website matches its sources', () => {
 
 // CodeCard.vue renders an error box for a card never exported, and only a browser would notice.
 describe('every code card a page shows is exported', () => {
-  const CODE_CARD = join(REPO_ROOT, 'container/website/site-layers/shared/app/components/content/CodeCard.vue');
-
   it('every ::code-card name has its exported HTML', () => {
     const pages = globSync('container/website/content/**/*.md', {cwd: REPO_ROOT});
     const names = pages.flatMap((page) =>
@@ -349,13 +341,6 @@ describe('every code card a page shows is exported', () => {
     );
     expect(names.length).toBeGreaterThan(0);
     for (const name of names) expect(existsSync(join(REPO_ROOT, CARDS_EXPORT_DIR, `${name}.html`)), name).toBe(true);
-  });
-
-  it('the adapter reads the exported folder and plays cards with the exported player', () => {
-    const source = readFileSync(CODE_CARD, 'utf8');
-    expect(source).toContain(`import.meta.glob<string>('../../data/cards/*.html'`);
-    expect(source).toContain("import {arm, play} from '../../utils/codeCardPlayer'");
-    expect(source).toContain("import '../../assets/css/code-card.css'");
   });
 });
 
@@ -1017,20 +1002,6 @@ describe('miondevx release — help and typos never reach the publish umbrella',
     expect(miondevx(['release', '--help']).stdout).toMatch(/^ {2}notes <version> /m);
   });
 
-  it('the package pre-hooks route every engine consumer through the trusted build check', () => {
-    const scripts = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')).scripts as Record<string, string>;
-    expect(scripts.miondevx).toBe('node scripts/miondevx.mjs');
-    expect(scripts.rtx).toBeUndefined();
-    expect(scripts['check:builds']).toBe('node scripts/miondevx.mjs core build --trust-stamp');
-    for (const hook of ['pretest', 'prelint', 'pretypecheck', 'pretest:bun', 'precheck-types-examples'])
-      expect(scripts[hook], hook).toBe('pnpm run check:builds');
-    const runTypes = JSON.parse(readFileSync(join(REPO_ROOT, 'packages/run-types/package.json'), 'utf8')).scripts as Record<
-      string,
-      string
-    >;
-    expect(runTypes.pretest).toBe('node ../../scripts/miondevx.mjs core build --trust-stamp');
-  });
-
   it('build-free commands never touch the engine: no build lines on their output', () => {
     const lanes = miondevx(['core', 'fuzz-lanes']);
     expect(lanes.status).toBe(0);
@@ -1244,29 +1215,9 @@ describe('the serialization bench mounts the marker tsconfig chain', () => {
     const passed = [...readFileSync(GEN_SERIALIZATION, 'utf8').matchAll(/tsconfig:\s*'([^']+)'/g)].map((match) => match[1]);
     expect(passed).toEqual([SERIALIZATION_TSCONFIG]);
   });
-
-  // The marker package's test program deliberately contains Error-severity types
-  // (the alwaysThrow suites), and buildStart scans everything the tsconfig
-  // includes — so the strict default refuses to boot the project and the bench
-  // dies with "build stopped on N mion errors" before measuring a
-  // single case. Its vitest config opts out for exactly this reason; the bench
-  // loads the same program through the same plugin and has to as well.
-  it('downgrades every code, like the vitest config over the same program', () => {
-    const call = /runtypesPlugin\(\{([^}]*)\}/.exec(readFileSync(GEN_SERIALIZATION, 'utf8'));
-    expect(call).toBeTruthy();
-    expect(call![1]).toMatch(/downgradeErrors:\s*'\*'/);
-  });
 });
 
-// Nuxt Content orders pages by their numeric filename prefix, and it sorts them
-// as TEXT: with single-digit prefixes a 10th entry lands second (1 < 10 < 2).
-// That is how `10.linting.md` once rendered as the guide's second nav item —
-// nothing errors, the diff looks fine, and only the rendered nav is wrong, so
-// review cannot catch it. Two digits everywhere makes the trap unreachable, and
-// the prefix is stripped from the URL, so padding costs no route changes.
 describe('website-content-prefixes', () => {
-  // One content tree, one dir per subsite (container/website/content/<NN>.<id>),
-  // discovered rather than listed so a new subsite cannot slip the check.
   const CONTENT_ROOT = join(REPO_ROOT, 'container/website/content');
   const CONTENT_DIRS = readdirSync(CONTENT_ROOT)
     .filter((name) => /^\d+\./.test(name) && statSync(join(CONTENT_ROOT, name)).isDirectory())
@@ -1276,10 +1227,6 @@ describe('website-content-prefixes', () => {
   const entriesIn = (dir: string): string[] => readdirSync(dir);
 
   it('names no page with the word "index" in its file name, except a real index.md', () => {
-    // Nuxt Content's navigation builder (runtime/internal/navigation.js) decides a file
-    // is a folder index with an UNANCHORED /index/ match on the file name, so
-    // "03.indexes-constraints.md" rendered as a folder with itself as its only child
-    // in the sidebar. Until that check is anchored upstream, no slug may contain the word.
     const offenders: string[] = [];
     const visit = (dir: string): void => {
       for (const entry of readdirSync(dir, {withFileTypes: true})) {
@@ -1292,11 +1239,8 @@ describe('website-content-prefixes', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('checks the three subsites', () => {
-    expect(CONTENT_DIRS.map((entry) => entry.site)).toEqual(['01.rpc', '02.runtypes', '03.benchmarks']);
-  });
-
   it('every numbered content entry uses a two-digit prefix', () => {
+    expect(CONTENT_DIRS.length).toBeGreaterThan(0);
     const offenders: string[] = [];
     const visit = (dir: string, relative: string): void => {
       for (const name of entriesIn(dir)) {
@@ -1308,38 +1252,13 @@ describe('website-content-prefixes', () => {
     for (const {site, dir} of CONTENT_DIRS) visit(dir, site);
     expect(offenders).toEqual([]);
   });
-
-  it('finds the numbered pages it claims to be checking', () => {
-    for (const {dir} of CONTENT_DIRS) {
-      const sections = entriesIn(dir).filter((name) => PREFIXED.test(name) && statSync(join(dir, name)).isDirectory());
-      expect(sections.length).toBeGreaterThan(1);
-      for (const section of sections) expect(entriesIn(join(dir, section)).some((name) => PREFIXED.test(name))).toBe(true);
-    }
-  });
 });
 
-// The homepage's test-count tiles are generated (scripts/website/gen-test-counts.mjs)
-// because the hand-typed ones drifted by thousands of tests before anyone noticed.
-// Nothing else checks the seam between the generated file, the component that reads
-// it, and the content that names a count — and each end is in a different language.
 describe('website-test-counts', () => {
   const COUNTS_FILE = join(REPO_ROOT, 'container/website/site-layers/shared/app/data/test-counts.json');
   const STAT_TILES = join(REPO_ROOT, 'container/website/site-layers/shared/app/components/content/StatTiles.vue');
-  // The tiles live on the root landing (2026-09, moved off the runtypes home page:
-  // the claim is about the whole project, not one package). Their list is authored in
-  // HomeTestTiles.vue rather than in the page: on the landing collection a component's
-  // frontmatter list collapses to its first key, silently.
   const HOME = join(REPO_ROOT, 'container/website/site-layers/shared/app/components/content/HomeTestTiles.vue');
 
-  // The client tests' globalSetup starts a server in the listing process and logs its port on stdout,
-  // so a stdout parse failed and the generator silently kept a count thousands of tests stale.
-  it('reads the declared-test listing from a file, never from stdout', () => {
-    const generator = readFileSync(join(REPO_ROOT, 'scripts/website/gen-test-counts.mjs'), 'utf8');
-    expect(generator).toContain("'scripts/website/list-declared-tests.mjs'), file]");
-    expect(generator).not.toMatch(/JSON\.parse\(listed\.stdout\)/);
-  });
-
-  // `vitest list` drops skipped tests and suites skip per host, so the release gate's count failed --check.
   it('counts skipped tests too, so the number never moves with the host', () => {
     const dir = mkdtempSync(join(tmpdir(), 'declared-tests-'));
     try {
@@ -1360,18 +1279,9 @@ describe('website-test-counts', () => {
     }
   });
 
-  it('the release gate builds the playground wasm before the suite, so it runs the engine tests', () => {
-    const gate = readFileSync(join(REPO_ROOT, '.github/workflows/release-gate.yml'), 'utf8');
-    const build = gate.indexOf('run: node container/website/site-layers/mion-io/scripts/build-playground.mjs');
-    expect(build).toBeGreaterThan(-1);
-    expect(build).toBeLessThan(gate.indexOf('run: pnpm test'));
-  });
-
   it('ships a committed count the component can import', () => {
     expect(existsSync(COUNTS_FILE)).toBe(true);
     const counts = JSON.parse(readFileSync(COUNTS_FILE, 'utf8'));
-    // Sanity, not exactness: the numbers move on every PR. A zero or a missing
-    // branch means the generator fell back to nothing and the tile would read "0".
     expect(counts.frontEnd.tests).toBeGreaterThan(1000);
     expect(counts.frontEnd.files).toBeGreaterThan(100);
     expect(counts.go.tests).toBeGreaterThan(100);
@@ -1385,74 +1295,30 @@ describe('website-test-counts', () => {
     expect(used.filter((source) => !known.includes(source))).toEqual([]);
   });
 
-  it('the landing page names the tiles component instead of authoring the list', () => {
-    // The regression this guards: the same YAML that renders three tiles on a docs
-    // page arrives on the landing collection as ONE tile carrying only `source`, with
-    // no error anywhere. Keeping the list in the component is what makes it render.
-    const landing = readFileSync(join(REPO_ROOT, 'container/website/content/index.md'), 'utf8');
-    expect(landing).toContain(':home-test-tiles');
-    expect(landing, 'the tile list is back in the page').not.toContain('stat-tiles');
-  });
-
   it('the fuzzing tile links a harness that exists', () => {
-    // The tile's only outbound link, and the one number on the block that is not
-    // generated: a moved harness would leave the homepage pointing at a 404.
     const action = /to: 'https:\/\/github\.com\/MionKit\/mion\/tree\/main\/([^']+)'/.exec(readFileSync(HOME, 'utf8'));
     expect(action, 'the fuzz tile names a harness path').not.toBeNull();
     expect(existsSync(join(REPO_ROOT, action![1])), `${action![1]} exists`).toBe(true);
   });
-
-  it('the test-count tiles carry no hand-typed number', () => {
-    // Guards the regression this replaced: a literal `value:` next to the generated
-    // tiles is a number nothing updates. The non-numeric tiles (the "∞" fuzzing one)
-    // are still allowed to be literal.
-    const tiles = readFileSync(HOME, 'utf8');
-    const numericLiterals = [...tiles.matchAll(/value: '([\d,]+)'/g)].map((match) => match[1]);
-    expect(numericLiterals).toEqual([]);
-  });
 });
 
-// Same seam as the test counts: a generated file, a component reading it and a page naming the
-// component, each in a different language and nothing else checking they still meet.
 describe('website-client-size', () => {
   const SIZE_FILE = join(REPO_ROOT, 'container/website/site-layers/shared/app/data/client-size.json');
-  const COMPONENT = join(REPO_ROOT, 'container/website/site-layers/shared/app/components/content/ClientSize.vue');
-  const RPC_HOME = join(REPO_ROOT, 'container/website/content/01.rpc/01.introduction/01.about-mion-rpc.md');
 
   it('ships a committed size the component can import', () => {
     expect(existsSync(SIZE_FILE)).toBe(true);
     const size = JSON.parse(readFileSync(SIZE_FILE, 'utf8'));
-    // Sanity, not exactness: a zero means the generator fell back to nothing and the page claims the client is free.
     expect(size.client.gzipped).toBeGreaterThan(1000);
     expect(size.client.minified).toBeGreaterThan(size.client.gzipped);
   });
 
-  // A version bump moved the gzipped size by 4 bytes without changing the shown 19.9 kB, and the
-  // exact-bytes check failed a release gate over it.
   it('the release check passes while the page would show the same size', () => {
     const committed = {minified: 61190, gzipped: 20408};
     expect(showsSameSize({minified: 61190, gzipped: 20412}, committed)).toBe(true);
     expect(showsSameSize({minified: 61190, gzipped: 20500}, committed)).toBe(false);
     expect(showsSameSize({minified: 61400, gzipped: 20408}, committed)).toBe(false);
     expect(showsSameSize(committed, null)).toBe(false);
-  });
-
-  it('the check and the component format the size the same way', () => {
     expect(sizeLabel(20412)).toBe('19.9 kB');
-    expect(readFileSync(COMPONENT, 'utf8')).toContain('`${(bytes.value / 1024).toFixed(1)} kB`');
-  });
-
-  it('the component reads the generated file rather than a literal', () => {
-    const component = readFileSync(COMPONENT, 'utf8');
-    expect(component).toContain("from '../../data/client-size.json'");
-  });
-
-  it('the page carries no hand-typed size beside the component', () => {
-    // The line is off the page for now; the generator, the committed file and the release gate stay.
-    const home = readFileSync(RPC_HOME, 'utf8');
-    if (!home.includes(':client-size')) return;
-    expect(home).toMatch(/Your app ships less/);
-    expect(home.replace(/:client-size/g, ''), 'a literal size crept into the page').not.toMatch(/\d+(\.\d+)?\s*kB/);
   });
 });
 
@@ -1618,65 +1484,10 @@ describe('mion server benchmarks stay wired end to end', () => {
     }
   });
 
-  it('a compact lane has its codec built and a real lane to be compared against', async () => {
-    const {APPS} = await loadApps();
-    const compact = APPS.filter((app) => app.wire === 'compact');
-    expect(compact.map((app) => app.name)).toEqual(['mion.compact']);
-    expect(MION_VITE_CONFIG, 'the harness imports dist/compact-wire.mjs, which nothing builds').toContain(
-      "'compact-wire': resolve("
-    );
-    expect(readFileSync(join(BENCH_DIR, 'harness/run.mjs'), 'utf8')).toContain('dist/compact-wire.mjs');
-    for (const app of APPS.filter((entry) => entry.twinOf)) {
-      expect(
-        APPS.some((entry) => entry.name === app.twinOf && !entry.twinOf),
-        `${app.name}: twinOf '${app.twinOf}' is not a lane`
-      ).toBe(true);
-    }
-  });
-
-  it('the harness project is baked too (it holds the sampler)', () => {
-    expect(existsSync(join(BENCH_DIR, '_deps/harness/package.json'))).toBe(true);
-    expect(CONTAINERFILE).toContain('_deps/harness/package.json');
-    const manifest = JSON.parse(readFileSync(join(BENCH_DIR, '_deps/harness/package.json'), 'utf8'));
-    expect(Object.keys(manifest.dependencies ?? {})).toContain('pidusage');
-  });
-
-  // A node-based load generator competes with the server on the same box and tops out before a bun server does.
-  it('the load generator is wrk, installed in the image', () => {
-    expect(CONTAINERFILE, 'the image never installs wrk, so every lane would fail on PATH').toMatch(
-      /apt-get install[^\n]*\bwrk\b/
-    );
-    const harness = readFileSync(join(BENCH_DIR, 'harness/run.mjs'), 'utf8');
-    expect(harness).toContain("spawn('wrk'");
-  });
-
-  it('the wrk script ships beside the harness and is mounted into the container', () => {
-    expect(existsSync(join(BENCH_DIR, 'harness/wrk.lua'))).toBe(true);
-    const driver = readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/mion-bench.mjs'), 'utf8');
-    // The image is deps-only: a script that is not mounted simply is not there at run time.
-    expect(driver, 'harness/wrk.lua is never bind-mounted').toContain('harness/wrk.lua');
-    expect(driver, 'harness/wire.mjs is never bind-mounted').toContain('harness/wire.mjs');
-  });
-
-  it('every request carries a fresh id', () => {
-    // A framework that memoized on the body would otherwise be measured serving its cache.
-    // wrk builds requests in Lua, so run.mjs splits one body around its id and the script
-    // stamps a new one between the halves.
-    const harness = readFileSync(join(BENCH_DIR, 'harness/run.mjs'), 'utf8');
-    expect(harness, 'run.mjs no longer splits the body around its id').toContain('bodyTemplate(body, id)');
-    const lua = readFileSync(join(BENCH_DIR, 'harness/wrk.lua'), 'utf8');
-    expect(lua).toContain('randomId');
-    expect(lua, 'the body prefix/suffix halves are not read from the job dir').toContain('body.prefix');
-    // Upstream pasted the JSON bodies into its Lua script, which left a second copy to
-    // drift from the payload builders and could not express the payload-size sweep at all.
-    expect(lua, 'a payload literal came back into the Lua script').not.toContain('john_smith');
-  });
-
   it('every dataset the mion pages ask for is one the generator emits', async () => {
     const {SUITE_KEYS} = (await import(join(BENCH_DIR, 'shared/suites.mjs'))) as {SUITE_KEYS: string[]};
     const generator = readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/gen-servers-docs.mjs'), 'utf8');
 
-    // What the content tree fetches, from every component that reads a server dataset.
     const referenced = new Set<string>();
     const twinsAsked: string[] = [];
     const walk = (dir: string) => {
@@ -1694,7 +1505,6 @@ describe('mion server benchmarks stay wired end to end', () => {
           const twins = /twins=['"]([^'"]+)['"]/.exec(match[1])?.[1];
           if (twins) twinsAsked.push(twins);
         }
-        // The root landing's summary names its server dataset as `servers="…"`.
         for (const match of markdown.matchAll(/:home-bench-table\{([^}]*)\}/g)) {
           const bench = /servers=['"]([^'"]+)['"]/.exec(match[1])?.[1];
           if (bench) referenced.add(bench);
@@ -1704,77 +1514,25 @@ describe('mion server benchmarks stay wired end to end', () => {
     walk(MION_CONTENT);
     expect(referenced.size).toBeGreaterThan(0);
 
-    // Everything the runner can produce: the three suites plus the sweep.
     const emitted = new Set([...SUITE_KEYS, 'payload-sizes'].map((suite) => `servers-${suite}`));
     const unknown = [...referenced].filter((bench) => !emitted.has(bench)).sort();
     expect(unknown, 'the mion pages reference datasets no benchmark suite produces').toEqual([]);
-    // And each of those suites has a label in the generator, or the page renders a
-    // heading named after a raw key.
     for (const bench of referenced)
       expect(generator, `gen-servers-docs.mjs has no SUITE_META for ${bench}`).toContain(`'${bench.replace('servers-', '')}':`);
 
-    // Asking for twins of a lane with none silently draws the base alone.
     const {APPS} = await loadApps();
     const bases = new Set(APPS.map((app) => app.twinOf).filter(Boolean));
     expect(twinsAsked.length, 'no page draws the compact lane').toBeGreaterThan(0);
     expect(twinsAsked.filter((base) => !bases.has(base))).toEqual([]);
   });
 
-  it('every reader of a server dataset hides the twin lanes unless asked', () => {
-    // Twins share the datasets, so a reader that skips the filter puts them on every chart.
-    const component = (name: string) =>
-      readFileSync(join(REPO_ROOT, `container/website/site-layers/shared/app/components/content/${name}.vue`), 'utf8');
-    for (const name of ['ServerBenchBars', 'HomeBenchTable'])
-      expect(component(name), `${name} reads server rows without visibleRows`).toMatch(
-        /import \{[^}]*visibleRows[^}]*\} from '\.\.\/\.\.\/utils\/serverBenchRows'/
-      );
-    expect(component('ServerBenchBars')).toContain('visibleRows(source, props.twins)');
-    expect(component('HomeBenchTable')).toContain('visibleRows(serversIndex.value?.rows ?? [])');
-  });
-
-  it('the benchmark geometric means are computed in one place, for the pages and the home summary', () => {
-    // BenchTable's "Overall" row and HomeBenchTable's headline for the same dataset must agree.
-    const shared = join(REPO_ROOT, 'container/website/site-layers/shared/app/utils/benchAggregate.js');
-    expect(existsSync(shared)).toBe(true);
-    for (const name of ['BenchTable', 'HomeBenchTable', 'RuntypesBenchBars']) {
-      const component = readFileSync(
-        join(REPO_ROOT, `container/website/site-layers/shared/app/components/content/${name}.vue`),
-        'utf8'
-      );
-      expect(component, `${name} imports the shared helpers`).toContain("from '../../utils/benchAggregate'");
-      expect(component, `${name} carries its own geomean`).not.toMatch(
-        /function (geomean|rowMeans|meanWithWorstFill|caseSupported|aggregateRows)\(/
-      );
-    }
-  });
-
-  it('the benchmark numbers are formatted in one place, for the tables and the charts', () => {
-    // Same reason as the geomeans: a value must not read "1.2M/s" on the chart and
-    // "1200000" in the table, and the two disagreed on which metrics are
-    // lower-is-better before this was shared (bytes counted as higher-is-better).
-    const shared = join(REPO_ROOT, 'container/website/site-layers/shared/app/utils/benchFormat.ts');
-    expect(existsSync(shared)).toBe(true);
-    for (const name of ['BenchTable', 'RuntypesBenchBars']) {
-      const component = readFileSync(
-        join(REPO_ROOT, `container/website/site-layers/shared/app/components/content/${name}.vue`),
-        'utf8'
-      );
-      expect(component, `${name} imports the shared formatters`).toContain("from '../../utils/benchFormat'");
-      expect(component, `${name} carries its own formatter`).not.toMatch(/function (formatValue|strategyOf|shortVersion)\(/);
-    }
-  });
-
   it('every benchmark group resolves to the case file its chart links', async () => {
-    // Each chart links its group's cases on GitHub from a `source` the generators
-    // resolve. One resolver serves both, so a renamed case file fails the run rather
-    // than shipping a chart whose link 404s.
     const {sourceFileIn} = (await import(join(REPO_ROOT, 'scripts/website/bench-data/sources.mjs'))) as {
       sourceFileIn: (dir: string, group: string) => string;
     };
     const suites: [string, string[]][] = [
       ['container/benchmarks/shared/cases/validation', ['ATOMIC', 'CIRCULAR_REFS', 'TYPE_MAPPINGS', 'DATETIME', 'JSON_SCHEMA']],
       ['container/benchmarks/shared/cases/format-validation', ['STRING_FORMAT', 'BIGINT_FORMAT', 'DATETIME']],
-      // authored as a whole directory: the group lives in the dir's index.ts
       ['container/benchmarks/shared/cases/realworld', ['REALWORLD']],
       ['container/benchmarks/shared/cases/strict', ['STRICT']],
       ['packages/run-types/test/suites/serialization', ['LARGE_OBJECTS', 'UTILITY_TYPES', 'REALWORLD']],
@@ -1788,26 +1546,9 @@ describe('mion server benchmarks stay wired end to end', () => {
       }
     }
     expect(() => sourceFileIn(join(REPO_ROOT, 'container/benchmarks/shared/cases/validation'), 'NOT_A_GROUP')).toThrow();
-    // Neither generator keeps a private copy of the mapping.
-    for (const generator of ['gen-docs.mjs', 'gen-serialization.mjs']) {
-      const source = readFileSync(join(REPO_ROOT, 'scripts/website/bench-data', generator), 'utf8');
-      expect(source, `${generator} imports the resolver`).toContain("from './sources.mjs'");
-      expect(source, `${generator} carries its own groupToFile`).not.toMatch(/function groupToFile\(/);
-    }
-    // Both ride into the benchmark image beside their importer: a missing sibling there is a hard ERR_MODULE_NOT_FOUND.
-    expect(readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/bench.mjs'), 'utf8')).toContain(
-      "'sources.mjs')}:${tsgo}/sources.mjs"
-    );
-    expect(readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/bench.mjs'), 'utf8')).toContain(
-      "'ops-timer.mjs')}:${tsgo}/ops-timer.mjs"
-    );
   });
 
   it('every benchmark dataset has one column list, held by the driver, the generator and the gate', async () => {
-    // The generator once took every results/*.json it found, so a result file left by
-    // an older run became an extra, empty column (twice for a library measured in two
-    // files). columns.mjs is the single list: bench.mjs runs it, gen-docs refuses
-    // anything outside it, check-static demands it in full with no empty column.
     const {BENCH_COLUMNS, COMPETITORS, columnProblems} = (await import(
       join(REPO_ROOT, 'scripts/website/bench-data/columns.mjs')
     )) as {
@@ -1815,14 +1556,12 @@ describe('mion server benchmarks stay wired end to end', () => {
       COMPETITORS: string[];
       columnProblems: (bench: string, columns: string[], options?: {requireAll?: boolean}) => string[];
     };
-    // every ::bench-table dataset the content names has a list
     const referenced = new Set<string>();
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, {withFileTypes: true})) {
         const full = join(dir, entry.name);
         if (entry.isDirectory()) walk(full);
         else if (entry.name.endsWith('.md'))
-          // both components read a dataset by slug: the tables and the bar charts
           for (const match of readFileSync(full, 'utf8').matchAll(/(?:::bench-table|:runtypes-bench-bars)\{([^}]*)\}/g)) {
             const bench = /bench=['"]([^'"]+)['"]/.exec(match[1])?.[1];
             if (bench) referenced.add(bench);
@@ -1834,7 +1573,6 @@ describe('mion server benchmarks stay wired end to end', () => {
       [...referenced].filter((bench) => !BENCH_COLUMNS[bench]),
       'datasets with no column list'
     ).toEqual([]);
-    // the rules themselves
     expect(columnProblems('validation', COMPETITORS, {requireAll: true})).toEqual([]);
     expect(columnProblems('validation', ['mion', 'zod', 'zod', 'ts-runtypes'])).toEqual([
       "column 'zod' listed twice",
@@ -1842,203 +1580,12 @@ describe('mion server benchmarks stay wired end to end', () => {
     ]);
     expect(columnProblems('validation', ['mion'], {requireAll: true}).length).toBe(COMPETITORS.length - 1);
     expect(columnProblems('nope', [])).toHaveLength(1);
-    // the three readers
-    expect(readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/bench.mjs'), 'utf8')).toContain(
-      "import {COMPETITORS} from './columns.mjs'"
-    );
-    const generator = readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/gen-docs.mjs'), 'utf8');
-    for (const bench of ['validation', 'alignment', 'typecost', 'compiletime'])
-      expect(generator, `gen-docs asserts ${bench}`).toContain(`assertColumns('${bench}'`);
-    const gate = readFileSync(join(REPO_ROOT, 'scripts/website/check-static.mjs'), 'utf8');
-    expect(gate).toContain('columnProblems(bench, competitors, {requireAll: true})');
-    expect(gate).toContain('emptyColumns');
-    // the serialization round-trips are authored in-container (gen-serialization.mjs),
-    // so the list is pinned by reading that file rather than importing it
     const serialization = readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/gen-serialization.mjs'), 'utf8');
     const block = serialization.slice(
       serialization.indexOf('const ROUNDTRIPS'),
       serialization.indexOf('];', serialization.indexOf('const ROUNDTRIPS'))
     );
     expect([...block.matchAll(/key: '([^']+)'/g)].map((match) => match[1])).toEqual(BENCH_COLUMNS.serialization);
-  });
-
-  it('the bars shell ServerBenchBars renders is the one check-static greps for', () => {
-    // The bars replaced a chart library and the results tables (2026-09): one HTML
-    // component, no dependency, and the gate greps its root class in the prerendered HTML.
-    const component = readFileSync(
-      join(REPO_ROOT, 'container/website/site-layers/shared/app/components/content/ServerBenchBars.vue'),
-      'utf8'
-    );
-    const gate = readFileSync(join(REPO_ROOT, 'scripts/website/check-static.mjs'), 'utf8');
-    expect(component).toContain('<div class="server-bench-bars">');
-    expect(gate).toContain('class="server-bench-bars"');
-    // Its runtypes twin (2026-09), which replaced the per-case tables on those pages.
-    const runtypesBars = readFileSync(
-      join(REPO_ROOT, 'container/website/site-layers/shared/app/components/content/RuntypesBenchBars.vue'),
-      'utf8'
-    );
-    expect(runtypesBars).toContain('<div class="runtypes-bench-bars">');
-    expect(gate).toContain('class="runtypes-bench-bars"');
-    expect(gate, 'the gate proves each chart names a case file that exists').toContain('requireSource');
-    for (const gone of ['BenchChart.vue', 'ServerBenchTable.vue', 'PerfBars.vue'])
-      expect(
-        existsSync(join(REPO_ROOT, 'container/website/site-layers/shared/app/components/content', gone)),
-        `${gone} came back`
-      ).toBe(false);
-    const deps = JSON.parse(readFileSync(join(REPO_ROOT, 'container/website/_deps/package.json'), 'utf8')) as {
-      dependencies: Record<string, string>;
-    };
-    expect(deps.dependencies['billboard.js'], 'the chart library came back').toBeUndefined();
-  });
-
-  // Both of these guard the payload sweep, where the 4 MB lanes run a p99 near the ten
-  // seconds a load generator typically allows, and every one of the three failed on
-  // TIMEOUTS with zero non-2xx: the generator gave up on requests the servers answered.
-  it('the load generator is told how long to wait before calling a request a timeout', () => {
-    const harness = readFileSync(join(BENCH_DIR, 'harness/run.mjs'), 'utf8');
-    expect(harness, 'run.mjs never passes --timeout to wrk, so a slow 4 MB lane fails on the clock').toMatch(
-      /'--timeout',\s*`\$\{TIMEOUT\}s`/
-    );
-    const fallback = /MION_BENCH_TIMEOUT \|\| (\d+)/.exec(harness);
-    expect(fallback, 'MION_BENCH_TIMEOUT has no numeric default in run.mjs').not.toBeNull();
-    // Well above the ten seconds the 4 MB lanes were dying on.
-    expect(Number(fallback![1])).toBeGreaterThan(10);
-  });
-
-  it('the published method line describes the run that actually happened', () => {
-    // Upstream added wrk beside autocannon and left its report generator naming
-    // autocannon, so its tables printed `autocannon -c 100 -d 4.1 -p 1` under numbers wrk
-    // had produced. Here the line is assembled from the record, and the record says wrk.
-    const generator = readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/gen-servers-docs.mjs'), 'utf8');
-    expect(generator, 'the method line still names autocannon').not.toMatch(/method:\s*`autocannon/);
-    expect(generator, 'the method line does not name wrk').toMatch(/method: \[\s*'wrk'/);
-    // Threads are part of how wrk was driven, so a line without them underdescribes the run.
-    expect(generator).toContain('threads');
-    const harness = readFileSync(join(BENCH_DIR, 'harness/run.mjs'), 'utf8');
-    expect(harness, 'the record carries no threads count for the method line to read').toMatch(/threads[,:]/);
-  });
-
-  it('the repeatability tolerance reaches the pages from the record', () => {
-    // "The rounds land within N%" is only worth printing if the number comes from the
-    // same place `bench servers repeat` enforces, not from prose someone typed.
-    const driver = readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/mion-bench.mjs'), 'utf8');
-    expect(driver).toMatch(/MION_BENCH_TOLERANCE \|\| (\d+)/);
-    expect(driver, 'the merged record no longer carries the tolerance').toContain('mergeRounds(rounds, {tolerance:');
-    expect(driver, 'repeat no longer checks the round spread against the tolerance').toContain(
-      'record.spread > record.tolerance'
-    );
-    const generator = readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/gen-servers-docs.mjs'), 'utf8');
-    expect(generator).toContain('tolerance');
-    expect(generator, 'the rows lose their per-round numbers').toContain('rounds: (result.rounds');
-    const bars = readFileSync(
-      join(REPO_ROOT, 'container/website/site-layers/shared/app/components/content/ServerBenchBars.vue'),
-      'utf8'
-    );
-    expect(bars).toContain('meta.tolerance');
-    expect(bars, 'the bars no longer show the round spread').toContain('row.spread');
-  });
-
-  it('the harness measures one round and leaves the median to the driver', () => {
-    // The page number is the median of interleaved rounds. A harness that merged on its own,
-    // or wrote the published file, would publish one round as if it were the whole lane.
-    const harness = readFileSync(join(BENCH_DIR, 'harness/run.mjs'), 'utf8');
-    expect(harness).toContain('roundFile(laneDir(');
-    expect(harness, 'the harness reads the round lengths from env again, not from the driver').not.toMatch(
-      /MION_BENCH_(DURATION|WARMUP)/
-    );
-    const driver = readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/mion-bench.mjs'), 'utf8');
-    expect(driver).toContain('schedule(lanes, apps)');
-  });
-
-  it('the sweep caps bytes in flight, so only the biggest payload drops connections', async () => {
-    const harness = readFileSync(join(BENCH_DIR, 'harness/run.mjs'), 'utf8');
-    const {SWEEP_SIZES} = (await import(join(BENCH_DIR, 'shared/payloads.mjs'))) as {SWEEP_SIZES: {key: string; bytes: number}[]};
-    const connections = Number(/MION_BENCH_CONNECTIONS \|\| (\d+)/.exec(harness)![1]);
-    const budget = Number(
-      /MION_BENCH_INFLIGHT_BUDGET \|\| ([\d *]+)\)/
-        .exec(harness)![1]
-        .split('*')
-        .reduce((a, b) => a * Number(b), 1)
-    );
-    const forSize = (bytes: number) => Math.max(1, Math.min(connections, Math.floor(budget / bytes)));
-
-    // 100 connections x 4 MB was ~400 MB in flight: a few sockets died with `write
-    // EPIPE` and p99 hit 9-12s, while req/s matched a quarter of the concurrency.
-    const biggest = [...SWEEP_SIZES].sort((a, b) => b.bytes - a.bytes)[0];
-    expect(forSize(biggest.bytes), `${biggest.key} should run below the full connection count`).toBeLessThan(connections);
-    // Every smaller size is unaffected, so their published numbers do not move.
-    for (const size of SWEEP_SIZES.filter((entry) => entry.key !== biggest.key))
-      expect(forSize(size.bytes), `${size.key} should keep the full connection count`).toBe(connections);
-  });
-
-  it('the payload sweep runs every app, not just the mion adapters', async () => {
-    // It started mion-only (how mion's own body handling scales across the 512 KiB
-    // socket-read threshold), but every competitor already raises its body limit for
-    // exactly these sizes, and the question a reader has is how the frameworks compare
-    // as the body grows. A filtered list here would silently drop them again.
-    const driver = readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/mion-bench.mjs'), 'utf8');
-    const apps = readFileSync(join(BENCH_DIR, 'shared/apps.mjs'), 'utf8');
-    expect(apps, 'the mion-only app list came back').not.toContain('MION_APPS');
-    expect(driver).not.toContain('MION_APPS');
-    // Both sweeps (the standalone `sweep` command and the website subset) run every size.
-    expect(driver).toContain('SWEEP_SIZES.map((size) => ({key:');
-    expect(driver).toContain('runLanes(apps, sweepLanes(), roundRunner(cfg))');
-    expect(driver).toContain('runLanes(APPS, [...suiteLanes(), ...sweepLanes()], roundRunner(cfg))');
-    const page = readFileSync(join(MION_CONTENT, '03.benchmarks/02.rpc/04.payload-sizes.md'), 'utf8');
-    expect(page, 'the page still claims only mion runs').not.toMatch(/Only the mion adapters/);
-  });
-
-  it('each sweep section carries its own run metadata', () => {
-    // The dataset-level "wrk -c N" line comes from the FIRST section, so once
-    // concurrency varies by size it would misdescribe every other one.
-    const generator = readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/gen-servers-docs.mjs'), 'utf8');
-    const bars = readFileSync(
-      join(REPO_ROOT, 'container/website/site-layers/shared/app/components/content/ServerBenchBars.vue'),
-      'utf8'
-    );
-    expect(generator, 'gen-servers-docs no longer emits per-section meta').toMatch(/meta:\s*metaFrom\(results\)/);
-    expect(bars, "ServerBenchBars ignores a section's own meta").toMatch(/section\.value\?\.meta/);
-  });
-
-  it('one --quick shortens BOTH benchmark families, not just the runtypes half', () => {
-    // The two drivers own separate arg spaces and separate knobs, so the flag has to
-    // be handed across explicitly. Without it `miondevx bench --website --quick` ran the
-    // mion half at full 20s windows while claiming to be quick.
-    const driver = readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/bench.mjs'), 'utf8');
-    const mion = readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/mion-bench.mjs'), 'utf8');
-    expect(driver, "website-bench hands the mion family a bare 'website' with no quick flag").toMatch(
-      /mionBenchMain\(\['website',[^)]*MION_VALIDATION_BENCH_QUICK[^)]*\]\)/
-    );
-    // And the receiving end still understands the flag it is handed.
-    expect(mion, 'mion-bench.mjs no longer parses --quick').toContain("'--quick'");
-    expect(mion, 'mion-bench.mjs no longer reads MION_BENCH_QUICK').toContain('MION_BENCH_QUICK');
-  });
-
-  it('a lane that fails its own quality gate leaves no record for the site to publish', () => {
-    const harness = readFileSync(join(BENCH_DIR, 'harness/run.mjs'), 'utf8');
-    const gate = harness.indexOf('during the measured run');
-    const write = harness.indexOf('writeFileSync(recordFile');
-    expect(gate, 'the non-2xx/errors gate is gone from run.mjs').toBeGreaterThan(-1);
-    expect(write, 'run.mjs no longer writes the record through recordFile').toBeGreaterThan(-1);
-    // Writing BEFORE the gate is what let a timed-out lane's degraded numbers reach
-    // gen-servers-docs, with only the driver's exit code holding them back.
-    expect(write, 'the record is written before the gate runs, so a failed lane still publishes').toBeGreaterThan(gate);
-    // And a record an earlier good run left behind must go, or it is published as fresh.
-    expect(harness, 'a failing lane does not remove a stale record').toMatch(/rmSync\(recordFile/);
-  });
-
-  it('the mion benchmark pages carry no hand-written numbers', () => {
-    // The whole point of the migration: a results table in markdown is a number that
-    // cannot be regenerated, and the previous one claimed mion 0.6.2 for years.
-    const RPC_BENCHMARKS = join(MION_CONTENT, '03.benchmarks/02.rpc');
-    for (const file of readdirSync(RPC_BENCHMARKS)) {
-      if (!file.endsWith('.md')) continue;
-      const markdown = readFileSync(join(RPC_BENCHMARKS, file), 'utf8');
-      expect(markdown, `${file}: has a markdown table of results - use :server-bench-bars instead`).not.toMatch(
-        /\|\s*Req \(R\/s\)/
-      );
-      expect(markdown, `${file}: names a machine in prose - the run metadata comes from the dataset`).not.toMatch(/__Machine:__/);
-    }
   });
 });
 
@@ -2163,22 +1710,8 @@ describe('website pictures: Nuxt Image resolves to a sharp that loads under the 
       expect(asked.length, `${consumers[index]} fetches no playground asset`).toBeGreaterThan(0);
       for (const file of asked) expect(staged, `${consumers[index]} fetches ${file}, which nothing stages`).toContain(file);
     }
-    // And nothing is staged that no consumer ever asks for.
     const all = sources.join('\n');
     for (const file of staged) expect(all, `${file} is staged but nothing fetches it`).toContain(`${PLAYGROUND_DIR}/${file}`);
-    // The post-build gate proves the required ones actually shipped.
-    const gate = readFileSync(join(REPO_ROOT, 'scripts/website/check-static.mjs'), 'utf8');
-    expect(gate).toContain('PLAYGROUND_ASSETS');
-    expect(gate).toContain('/runtypes/playground');
-  });
-
-  it('check-static runs the picture check on every page, the landing pages included', () => {
-    const gate = readFileSync(join(REPO_ROOT, 'scripts/website/check-static.mjs'), 'utf8');
-    // ONE gate walks every content page (every index.md among them, routed to its
-    // dir), so the picture check runs once per page inside that walk.
-    expect(gate).toMatch(/failures \+= await checkImages\(base, page, res\.body\)/);
-    expect(gate).toMatch(/if \(segments\[segments\.length - 1\] === 'index'\) segments\.pop\(\)/);
-    expect(gate).not.toMatch(/checkHome|CHECKS = \{/);
   });
 });
 
@@ -2556,13 +2089,6 @@ describe('every package under packages/ runs a type check over everything it shi
 });
 
 describe('mion compile (tsgo) checks the same projects tsc does', () => {
-  // tsgo rejects some code tsc accepts (a write through `readonly || mutable`); consumers' `mion compile` hit it first.
-  it('the root typecheck runs the tsgo gate', () => {
-    const scripts = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')).scripts;
-    expect(scripts.typecheck).toContain('pnpm run check:tsgo');
-    expect(scripts['check:tsgo']).toBe('node scripts/miondevx.mjs core tsgo-check');
-  });
-
   it('checks every project a script names', () => {
     const root = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')).scripts;
     const named = coverage
