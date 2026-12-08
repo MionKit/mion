@@ -40,6 +40,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.11
+      # ARM64 runners ship no Google Chrome, so securityBrowser.spec.ts needs Playwright's own Chromium.
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
       - name: Build resolver + package dists once
         run: pnpm run check:builds
 
