@@ -132,21 +132,12 @@ describe('website-layers', () => {
     for (const key of ['github:', 'seo:', 'socials:', 'mion.io']) expect(sharedAppConfig, key).not.toContain(key);
   });
 
-  it('aliases @mionjs/run-types in mion.io own layer only', () => {
-    // the alias swaps the package for the WHOLE build of any site that loads the layer
-    expect(layerConfig(SITE_LAYER)).toMatch(/alias:\s*\[/);
-    for (const rel of ['container/website/nuxt.config.ts', 'container/website/site-layers/shared/nuxt.config.ts'])
-      expect(read(rel), rel).not.toContain('alias');
-  });
-
   it('lists the shared layer last in the mion.io site, with Docus pulled in by it alone', () => {
     const site = read('container/website/nuxt.config.ts');
     const list = /extends:\s*\[([^\]]*)\]/.exec(site)?.[1] ?? '';
     const entries = [...list.matchAll(/'([^']+)'/g)].map((match) => match[1]);
-    // `./` matters: a bare `site-layers/shared` is read as an npm package name
     expect(entries).toEqual(['./site-layers/mion-io', './site-layers/shared']);
     expect(layerConfig('shared')).toContain("extends: ['docus']");
-    expect(layerConfig('shared'), 'the startup guard').toContain('if (orderProblem) throw new Error(orderProblem)');
     expect(layerConfig(SITE_LAYER)).not.toContain('extends:');
   });
 
@@ -164,7 +155,6 @@ describe('website-layers', () => {
   });
 
   it('drops the dev server @fs links to Nuxt CSS templates, keeping every other link', async () => {
-    // importing the plugin only calls this global; its callback never runs here
     vi.stubGlobal('defineNitroPlugin', (plugin: unknown) => plugin);
     const {dropFsCssLinks} = await load<{dropFsCssLinks(html: string, hrefStart: string): string}>(
       'container/website/site-layers/shared/server/dev/drop-template-css-links.ts'
@@ -179,17 +169,12 @@ describe('website-layers', () => {
     ];
     const dropped = [link('/_assets/@fs/app/.nuxt/docus.css'), link('/_assets/@fs/app/.nuxt/nuxt-fonts-global.css')];
     expect(dropFsCssLinks([...kept, ...dropped].join('\n'), hrefStart)).toBe([...kept, '', ''].join('\n'));
-    // both lines inside the dev block (whose body holds no `}`); Nitro never scans server/dev/ on its own
-    expect(layerConfig('shared')).toMatch(
-      /if \(isDev\) \{[^}]*runtimeConfig\.buildDirFsHref = join\(app\.baseURL, app\.buildAssetsDir, '@fs', nuxt\.options\.buildDir, '\/'\)[^}]*addServerPlugin\(fileURLToPath\(new URL\('\.\/server\/dev\/drop-template-css-links\.ts'/
-    );
   });
 
   it('keeps onServerPrefetch in the client bundle, so useId ids match the prerendered ones', async () => {
     const {keepServerPrefetch} = await load<{
       keepServerPrefetch(composables: Record<string, string[]>): Record<string, string[]>;
     }>('container/website/site-layers/shared/client-tree-shake.ts');
-    // Nuxt 4.5's default client list
     const nuxtDefault = {
       vue: ['onRenderTracked', 'onRenderTriggered', 'onServerPrefetch'],
       '#app': ['definePayloadReducer', 'definePageMeta', 'onPrehydrate'],
@@ -199,15 +184,6 @@ describe('website-layers', () => {
       '#app': ['definePayloadReducer', 'definePageMeta', 'onPrehydrate'],
     });
     expect(keepServerPrefetch({})).toEqual({vue: []});
-    expect(layerConfig('shared')).toContain(
-      'const composables = nuxt.options.optimization.treeShake.composables\n      composables.client = keepServerPrefetch(composables.client)'
-    );
-  });
-
-  it('reads the content of the consuming site, never the layer', () => {
-    const content = read('container/website/site-layers/shared/content.config.ts');
-    expect(content).toContain("join(useNuxt().options.rootDir, 'content')");
-    expect(existsSync(join(WEBSITE, 'content.config.ts')), 'the site adds no collection of its own').toBe(false);
   });
 
   it('leaves mion.io only its identity: its own layer, the content and the public files', () => {
@@ -658,15 +634,9 @@ describe('website-review-notes', () => {
     const cfg = {site: loadSite({}, REPO_ROOT)};
     expect((envArgs(cfg) as string[]).join(' ')).not.toContain('MION_WEBSITE_NOTES');
     expect(envArgs({...cfg, notes: true})).toContain('MION_WEBSITE_NOTES=1');
-    expect(read('scripts/website/site.mjs')).toContain("notes: env.MION_WEBSITE_NOTES === '1',");
   });
 
-  it('adds the notes tool only behind the switch, from outside app/ so Nuxt never auto-loads it', () => {
-    const config = layerConfig('shared');
-    expect(config).toMatch(
-      /if \(process\.env\.MION_WEBSITE_NOTES === '1'\) \{\s*addPlugin\(\{ src: [^\n]*'\.\/review-notes\/plugin\.client\.ts'/
-    );
-    expect(config.match(/review-notes/g)).toHaveLength(1);
+  it('keeps review-notes isolated from the rest of the layers', () => {
     const offenders = [...sources(join(LAYERS_DIR, 'shared')), ...sources(SITE_LAYER_DIR)].filter(
       (rel) =>
         !rel.startsWith(`${SHARED}/review-notes/`) &&

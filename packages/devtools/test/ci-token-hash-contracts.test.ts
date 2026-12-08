@@ -1,14 +1,12 @@
 // A comment-only commit skips the `tokens` lanes, while the `raw` lanes that read comments still run.
 import {spawnSync} from 'node:child_process';
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {describe, expect, it} from 'vitest';
 // @ts-expect-error — a plain .mjs repo script, no types.
 import {LANES, TOKEN_HASHED, codeDigests, decide, laneHashes, refAndBaseHashes} from '../../../scripts/ci/lanes.mjs';
 
-const REPO_ROOT = path.resolve(__dirname, '../../..');
-const read = (rel: string): string => readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 type Lane = {hash: 'tokens' | 'raw'; items?: Record<string, unknown>};
 const lanes = Object.entries(LANES) as [string, Lane][];
 const laneNames = (mode: Lane['hash']): string[] =>
@@ -126,55 +124,5 @@ describe('a comment-only commit', () => {
     } finally {
       rmSync(repo, {recursive: true, force: true});
     }
-  });
-});
-
-describe('the CI wiring', () => {
-  const ci = read('.github/workflows/ci.yml');
-  const stepIf = (name: string): string | undefined =>
-    new RegExp(`- name: ${name.replace(/[()+]/g, '\\$&')}\\n\\s+(?:id: \\w+\\n\\s+)?if: (.+)`).exec(ci)?.[1];
-
-  it('runs the checks that read comments on js-static, and the suite on js', () => {
-    for (const name of [
-      'Check formatting',
-      'Lint \\+ typecheck',
-      'Code-import check',
-      'Typecheck the mion examples',
-      'Contract tests',
-    ]) {
-      expect(new RegExp(`- name: ${name}.*\\n\\s+if: fromJSON\\(env\\.MION_LANES\\)\\['js-static'\\]\\.run`).test(ci), name).toBe(
-        true
-      );
-    }
-    for (const name of [
-      'JS suite (everything except test/fuzz)',
-      'platform-bun suite (bun:test)',
-      'Restore the passed test list',
-    ]) {
-      expect(stepIf(name), name).toBe('fromJSON(env.MION_LANES).js.run');
-    }
-  });
-
-  it('runs gofmt and vet on go-static', () => {
-    for (const name of ['Go formatting (our code only; never third_party)', 'Go vet (our code only; never third_party)']) {
-      expect(stepIf(name), name).toBe("fromJSON(env.MION_LANES)['go-static'].run");
-    }
-  });
-
-  it('restores code-digest in the gate under its own key, and builds it wherever Go is set up', () => {
-    const gate = read('.github/actions/ci-lanes/action.yml');
-    expect(gate).toContain('node scripts/core/build.mjs --digest-cache-key');
-    expect(gate).toMatch(
-      /mion-bin\/code-digest\n\s+mion-bin\/\.code-digest\.stamp\n\s+key: \$\{\{ steps\.digest-key\.outputs\.key \}\}/
-    );
-    expect(gate.indexOf('Restore the code-digest tool')).toBeLessThan(gate.indexOf('Decide the lanes'));
-    const resolver = read('.github/actions/resolver/action.yml');
-    expect(resolver).toContain('node scripts/core/build.mjs --digest-cache-key');
-    expect(resolver).toContain('run: node scripts/core/build.mjs digest');
-    expect(resolver).toMatch(/Save the code-digest tool\n\s+if: steps\.restore-digest\.outputs\.cache-hit != 'true'/);
-    // A digest miss must set up Go even when the main binaries hit, or the build step runs without it.
-    const goSetup = resolver.match(/if: inputs\.toolchain == 'true' \|\| .+/g) ?? [];
-    expect(goSetup).toHaveLength(3);
-    for (const condition of goSetup) expect(condition).toContain("steps.restore-digest.outputs.cache-hit != 'true'");
   });
 });

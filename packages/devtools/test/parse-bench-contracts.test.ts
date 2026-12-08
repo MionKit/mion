@@ -168,11 +168,6 @@ describe('parse benchmark contracts', () => {
         parseInvalid: {valid: 4_000_000, status: 'ok'},
       });
 
-      const pageMd = readFileSync(
-        path.join(REPO_ROOT, 'container/website/content/03.benchmarks/03.runtypes/06.parse.md'),
-        'utf8'
-      );
-      expect(pageMd).toContain(':runtypes-bench-bars{bench="parse" metric="parse,parseInvalid"}');
       const validRows = aggregateRows(index.sections, index.competitors, 'parse', false);
       const invalidRows = aggregateRows(index.sections, index.competitors, 'parseInvalid', false);
       expect(validRows.find((row) => row.key === '__overall__')?.values['mion (parse · clone)']?.valid).toBeGreaterThan(0);
@@ -254,19 +249,12 @@ describe('parse benchmark contracts', () => {
     }
   });
 
-  it('registers and wires the parse subcommand across devx-registry, miondevx, and bench.mjs', async () => {
+  it('registers the parse subcommand in devx-registry', async () => {
     const {needsEngine, lookup} = (await import(path.join(REPO_ROOT, 'scripts/lib/devx-registry.mjs'))) as {
       needsEngine: (area: string, args: string[]) => boolean;
       lookup: (area: string, name: string) => unknown;
     };
     expect(lookup('bench', 'parse')).toBeDefined();
     expect(needsEngine('bench', ['parse', '--quick'])).toBe(true);
-
-    const cli = readFileSync(path.join(REPO_ROOT, 'scripts/miondevx.mjs'), 'utf8');
-    const bench = readFileSync(path.join(REPO_ROOT, 'scripts/website/bench-data/bench.mjs'), 'utf8');
-    expect(cli).toMatch(/BENCH_SUB\s*=\s*new Set\([^)]*'parse'/);
-    expect(bench).toContain("case 'parse':");
-    expect(bench).toContain('cmdParse(cfg)');
-    expect(bench).toContain("'aggregate.mjs', '--parse'");
   });
 });

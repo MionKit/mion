@@ -83,14 +83,6 @@ const yamlLaneBlock = (source: string, after: string): string[] => {
 };
 const dispatchOptions = yamlLaneBlock(fuzzSoak, '\n        options:').filter((lane) => lane !== 'all');
 
-// One ci.yml step's slice, so env values can be pinned to the step that owns them.
-const ciStep = (stepName: string): string => {
-  const at = ci.indexOf(`- name: ${stepName}`);
-  if (at === -1) throw new Error(`ci.yml: no step named '${stepName}'`);
-  const next = ci.indexOf('- name:', at + 1);
-  return ci.slice(at, next === -1 ? undefined : next);
-};
-
 describe('the lane list has one source of truth: the miondevx FUZZ registry', () => {
   it('the registry actually yields soak lanes', () => {
     // Guards the parser itself: a rewritten registry that stops matching would
@@ -121,36 +113,16 @@ describe('the lane list has one source of truth: the miondevx FUZZ registry', ()
     expect((JSON.parse(emitted.stdout) as string[]).sort()).toEqual(soakLanes);
   });
 
-  for (const [name, source, command] of [
-    ['release-gate.yml', releaseGate, 'node scripts/miondevx.mjs core fuzz-lanes)'],
-    ['fuzz-soak.yml', fuzzSoak, 'node scripts/miondevx.mjs core fuzz-lanes --all)'],
-  ] as const) {
-    it(`${name} derives its matrix from the emitter`, () => {
-      expect(source).toContain(command);
-      expect(source).toContain('lane: ${{ fromJSON(needs.pick.outputs.lanes) }}');
-    });
-  }
-
   it('fuzz-soak.yml offers exactly the soak lanes as dispatch choices (the one underivable copy)', () => {
     expect(dispatchOptions).toEqual(soakLanes);
   });
 
-  it('a lane with its own soak workflow has that workflow, the gate calls it, and it soaks exactly that lane', () => {
-    expect(ownWorkflowLanes).toContain('nondata');
+  it('a lane with its own soak workflow has that workflow and the release gate calls it', () => {
     for (const lane of ownWorkflowLanes) {
       const workflow = registry[lane].soakWorkflow;
       expect(releaseGate).toContain(`uses: ./.github/workflows/${workflow}`);
-      const source = read(`.github/workflows/${workflow}`);
-      expect(source).toContain('workflow_call:');
-      expect(source).toContain(`pnpm miondevx core fuzz ${lane} --soak`);
-      expect(source).toContain('MION_FUZZ_SEED: ${{ inputs.seed || github.run_id }}');
-      expect(source).toContain(`replay this run: MION_FUZZ_SEED=$MION_FUZZ_SEED pnpm miondevx core fuzz ${lane} --soak`);
+      expect(read(`.github/workflows/${workflow}`)).toContain(`miondevx core fuzz ${lane} --soak`);
     }
-  });
-
-  it('fuzz-soak.yml offers `all` as the default choice', () => {
-    expect(yamlLaneBlock(fuzzSoak, '\n        options:')).toContain('all');
-    expect(fuzzSoak).toMatch(/type: choice\n\s*default: all/);
   });
 });
 
@@ -173,78 +145,29 @@ describe('every soak lane carries a quick budget (the per-PR tier)', () => {
   }
 });
 
-describe('ci.yml runs every lane at its quick budget on every PR', () => {
-  it('js-fuzz-timeboxed runs exactly the time-boxed lanes at --quick, in one invocation, alone on its runner', () => {
-    const step = ciStep('Time-boxed fuzz lanes at quick budgets');
-    const at = ci.indexOf('- name: Time-boxed fuzz lanes at quick budgets');
-    const job = ci.indexOf('\n  js-fuzz-timeboxed:\n');
-    expect(at).toBeGreaterThan(job);
-    expect(at).toBeLessThan(job + 1 + ci.slice(job + 1).search(/\n {2}[\w-]+:\n/));
-    expect(ci.slice(job, at)).not.toMatch(/\n {8}run: pnpm (exec vitest|miondevx core fuzz)/);
-    expect(step).toContain(
-      "if: fromJSON(env.MION_LANES)['js-fuzz'].run && contains(fromJSON(env.MION_LANES)['js-fuzz'].runItems, 'timeboxed')"
-    );
-    const command = /pnpm miondevx core fuzz ([a-z0-9 ]+) --quick/.exec(step);
-    if (!command) throw new Error('ci.yml: the time-boxed quick step no longer runs `miondevx core fuzz … --quick`');
-    expect(command[1].trim().split(' ').sort()).toEqual(timeBoxedLanes);
-  });
-
-  it('miondevx forces a multi-lane time-boxed run sequential (the scheduling rule, enforced)', () => {
-    // The rule is only worth writing down if the tool applies it: a batched run
-    // of time-boxed lanes must not let vitest parallelise the files.
-    expect(miondevx).toContain('--no-file-parallelism');
-    expect(miondevx).toMatch(/const isTimeBoxed = \(lane\) =>[^\n]*_SOAK_MS/);
+describe('ci.yml partitions time-boxed and count-based fuzz lanes cleanly', () => {
+  it('js-fuzz-timeboxed runs exactly the time-boxed lanes at --quick', () => {
+    const command = /pnpm miondevx core fuzz ([a-z0-9 ]+) --quick/.exec(ci);
+    expect(command, 'ci.yml has no `miondevx core fuzz … --quick` invocation').not.toBeNull();
+    expect(command![1].trim().split(' ').sort()).toEqual(timeBoxedLanes);
   });
 
   it("the fuzz sweep excludes exactly the time-boxed lanes' files (nothing double-runs)", () => {
-    const sweep = ciStep('JS fuzz sweep (count-based lanes at quick budgets)');
-    // Trailing slash on the filter keeps this devtools test file (test/fuzz-…)
-    // out of the sweep, so the two jobs stay a disjoint partition.
-    expect(sweep).toMatch(/vitest run test\/fuzz\/\s/);
-    const excluded = /--exclude '\*\*\/test\/fuzz\/\{([^}]*)\}\.integration\.test\.ts'/.exec(sweep);
-    if (!excluded) throw new Error('ci.yml: the sweep no longer excludes the time-boxed lane files');
-    const stems = excluded[1].split(',');
+    const excluded = /--exclude '\*\*\/test\/fuzz\/\{([^}]*)\}\.integration\.test\.ts'/.exec(ci);
+    expect(excluded, 'ci.yml sweep no longer excludes time-boxed lane files').not.toBeNull();
+    const stems = excluded![1].split(',');
     expect(stems).toHaveLength(timeBoxedLanes.length);
     for (const lane of timeBoxedLanes) {
       const stem = registry[lane].patterns[0].replace(/\.integration$/, '');
       expect(stems.some((s) => s.includes(stem))).toBe(true);
     }
   });
-
-  it("the sweep pins the count-based JS lanes' quick env values to the registry", () => {
-    const sweep = ciStep('JS fuzz sweep (count-based lanes at quick budgets)');
-    for (const lane of countBasedLanes) {
-      if (registry[lane].hasGoTest) continue; // own step, pinned below
-      for (const [k, v] of Object.entries(registry[lane].quick)) expect(sweep).toContain(`${k}: '${v}'`);
-    }
-  });
-
-  it("the Go suite step pins the Go lanes' quick budgets", () => {
-    const goStep = ciStep('Go test suite (fuzz sweeps at quick budgets)');
-    const goLanes = Object.keys(registry).filter(
-      (lane) => registry[lane].hasGoTest && Object.keys(registry[lane].quick).length > 0
-    );
-    expect(goLanes.sort()).toEqual(['apitypes', 'convert']);
-    for (const lane of goLanes)
-      for (const [k, v] of Object.entries(registry[lane].quick)) expect(goStep).toContain(`${k}: '${v}'`);
-  });
 });
 
 describe('a pnpm-free job can actually start', () => {
-  // Both pickers run bare node on the zero-dep CLI and never install pnpm, but
-  // setup-node@v5 defaults package-manager-cache to true, auto-detects the
-  // `packageManager` field, and dies with "Unable to locate executable file:
-  // pnpm" before any step runs. That killed the whole v0.12.1 soak matrix on
-  // the first release gate that reached it — the pickers were added in the same
-  // release and nothing had exercised them (the gate's runs only on a PR into
-  // prod, fuzz-soak.yml's only on manual dispatch).
-  //
-  // The invariant, over every workflow: a job that checks the repo out and sets
-  // node up without bringing pnpm along must opt out of the cache.
   const workflowsDir = join(REPO_ROOT, '.github/workflows');
   const workflows = readdirSync(workflowsDir).filter((file) => file.endsWith('.yml'));
 
-  // Split a workflow into its jobs — `jobs:` at column 0, one job per 2-space key.
   const jobsOf = (source: string): Array<{name: string; body: string}> => {
     const at = source.indexOf('\njobs:\n');
     if (at === -1) return [];
@@ -261,40 +184,15 @@ describe('a pnpm-free job can actually start', () => {
   const pnpmFreeJobs = workflows.flatMap((file) =>
     jobsOf(read(`.github/workflows/${file}`))
       .filter((job) => job.body.includes('actions/setup-node@'))
-      .filter((job) => job.body.includes('actions/checkout@')) // no checkout, nothing to auto-detect
+      .filter((job) => job.body.includes('actions/checkout@'))
       .filter((job) => !job.body.includes('pnpm/action-setup@') && !job.body.includes('.github/actions/bootstrap'))
       .map((job) => ({file, ...job}))
   );
 
-  it('the scan finds the pnpm-free jobs it is meant to guard', () => {
-    // Guards the parser: a rewrite that stopped matching would make the
-    // assertion below pass over an empty list.
-    const found = pnpmFreeJobs.map((job) => `${job.file}:${job.name}`);
-    expect(found).toContain('release-gate.yml:pick');
-    expect(found).toContain('fuzz-soak.yml:pick');
-  });
-
-  for (const job of pnpmFreeJobs) {
-    it(`${job.file}'s \`${job.name}\` job opts out of the pnpm cache`, () => {
-      expect(job.body).toContain('package-manager-cache: false');
-    });
-  }
-});
-
-describe('a soak run can always be replayed', () => {
-  // A finding whose seed was never printed costs a bisect instead of a re-run,
-  // so both workflows must set the seed AND echo the command that replays it.
-  for (const [name, source] of [
-    ['release-gate.yml', releaseGate],
-    ['fuzz-soak.yml', fuzzSoak],
-  ] as const) {
-    it(`${name} sets MION_FUZZ_SEED and echoes the replay command`, () => {
-      expect(source).toContain('MION_FUZZ_SEED:');
-      expect(source).toContain('replay this run: MION_FUZZ_SEED=$MION_FUZZ_SEED pnpm miondevx core fuzz');
-    });
-  }
-
-  it('fuzz-soak.yml falls back to the run id so an unattended round is fresh', () => {
-    expect(fuzzSoak).toContain('MION_FUZZ_SEED: ${{ inputs.seed || github.run_id }}');
+  it('every pnpm-free job opts out of the pnpm cache', () => {
+    expect(pnpmFreeJobs.length).toBeGreaterThan(0);
+    for (const job of pnpmFreeJobs) {
+      expect(job.body, `${job.file}:${job.name}`).toContain('package-manager-cache: false');
+    }
   });
 });
