@@ -15,7 +15,7 @@ func compositeBodyForKind(t *testing.T, kind reflection.ReflectionKind, tag stri
 		t.Fatalf("unknown composite tag %q", tag)
 	}
 	rt := &reflection.RunType{ID: "r1", Kind: kind}
-	entry := collectJsonCompositeEntry(rt, tag, composite, RenderOpts{EmitMode: constants.EmitBoth}, nil, nil, false)
+	entry := collectJsonCompositeEntry(rt, tag, composite, RenderOpts{EmitMode: constants.EmitBoth}, nil, nil, nil, false)
 	if entry == nil {
 		t.Fatalf("no composite entry for kind=%d tag=%s", kind, tag)
 	}

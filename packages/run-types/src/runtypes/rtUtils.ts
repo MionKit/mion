@@ -75,8 +75,7 @@ const rtUtils = {
   getRT<Fn extends AnyFn = AnyFn>(rtFnHash: string): InitializedTypeFn<Fn> | undefined {
     const entry = rtFnsCache[rtFnHash];
     if (!entry) return undefined;
-    materializeRTFn(entry);
-    return entry as InitializedTypeFn<Fn>;
+    return materializeRTFn(entry) as InitializedTypeFn<Fn>;
   },
   // Find a family's compiled entry for a TYPE id without knowing the family's opaque fnHash prefix (cache keys
   // are `<fnHash>_<typeId>`, and the hash folds the binary version, so the runtime can never hardcode it). Cold
@@ -95,9 +94,9 @@ const rtUtils = {
       if (!key.endsWith(suffix)) continue;
       const entry = rtFnsCache[key];
       if (!entry || entry.familyTag !== familyTag) continue;
-      materializeRTFn(entry);
-      findRTForTypeMemo.set(memoKey, entry);
-      return entry;
+      const initialized = materializeRTFn(entry);
+      findRTForTypeMemo.set(memoKey, initialized);
+      return initialized;
     }
     findRTForTypeMemo.set(memoKey, null);
     return undefined;
@@ -105,8 +104,7 @@ const rtUtils = {
   getRTFn(rtFnHash: string): (...args: any[]) => any {
     const entry = rtFnsCache[rtFnHash];
     if (!entry) throw new Error(`RT function not found for rtFnHash ${rtFnHash}`);
-    materializeRTFn(entry);
-    return entry.fn;
+    return materializeRTFn(entry).fn;
   },
   hasRTFn(rtFnHash: string) {
     return !!rtFnsCache[rtFnHash];
@@ -316,26 +314,27 @@ export function entryCode(entry: CompiledTypeFn): string {
  *  mode `createRTFn` is the embedded closure; in `code` mode it is rebuilt from `entry.code`. Noop entries skip
  *  via the `entry.fn` guard (pre-populated with the family identity at register time), and an alwaysThrow
  *  entry's `createRTFn` is the throwing closure from `alwaysThrowFactory(message)`. **/
-function materializeRTFn(entry: CompiledTypeFn): asserts entry is InitializedTypeFn {
-  if (entry.fn) return;
-  if (!entry.createRTFn && !entry.code) return;
+function materializeRTFn(entry: CompiledTypeFn): InitializedTypeFn {
+  if (entry.fn) return entry as InitializedTypeFn;
+  if (!entry.createRTFn && !entry.code) return entry as InitializedTypeFn;
   // Cycle guard for A -> getRT('B') -> getRT('A'); a placeholder, not undefined, as a scriptc binary checks the cast.
   // Closures read `A.fn` at call time, so they reach the real fn once A's factory returns.
   const placeholder: AnyFn = (..._args: unknown[]) => {
     throw new Error(`compiled fn "${entry.rtFnHash}" (${entry.typeName}) was called while its factory was still running`);
   };
-  (entry as Mutable<CompiledTypeFn>).fn = placeholder;
-  let fn: AnyFn | undefined;
+  entry.fn = placeholder;
   try {
     // entryCode === entry.code here, since createRTFn is absent.
     let createRTFn = entry.createRTFn;
     if (!createRTFn) {
       const label = `compiled fn "${entry.rtFnHash}" (${entry.typeName})`;
       createRTFn = buildOrNameEntry(() => buildFactoryFromCode(entryCode(entry)), label);
-      (entry as Mutable<CompiledTypeFn>).createRTFn = createRTFn;
+      entry.createRTFn = createRTFn;
     }
-    fn = runFactory(createRTFn) as AnyFn;
-  } finally {
-    (entry as Mutable<CompiledTypeFn>).fn = fn;
+    entry.fn = runFactory(createRTFn) as AnyFn;
+  } catch (err) {
+    entry.fn = undefined;
+    throw err;
   }
+  return entry as InitializedTypeFn;
 }

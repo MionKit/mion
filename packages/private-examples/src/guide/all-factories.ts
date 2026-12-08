@@ -7,6 +7,8 @@ import {
   createJsonDecoderFn,
   createPrepareForJsonFn,
   createRestoreFromJsonFn,
+  createParseFn,
+  createJsonParseFn,
   createJsonSchemaFn,
   createStandardSchema,
 } from '@mionjs/run-types';
@@ -36,10 +38,12 @@ const cleanUser = createFormatTransformFn<User>();
 // JSON as a string
 const encodeUser = createJsonEncoderFn<User>(undefined, {strategy: 'clone'});
 const decodeUser = createJsonDecoderFn<User>(undefined, {strategy: 'clone'});
+const parseUserJson = createJsonParseFn<User>();
 
 // JSON as a value inside your own JSON; same strategy on both sides
 const prepareUser = createPrepareForJsonFn<User>();
 const restoreUser = createRestoreFromJsonFn<User>();
+const parseUser = createParseFn<User>();
 const prepareUserMutate = createPrepareForJsonFn<User>(undefined, {
   strategy: 'mutate',
 });
@@ -74,8 +78,10 @@ export {
   cleanUser,
   encodeUser,
   decodeUser,
+  parseUserJson,
   prepareUser,
   restoreUser,
+  parseUser,
   userSchema,
   mockUser,
   userStandardSchema,

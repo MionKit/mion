@@ -203,8 +203,31 @@ const CLASS_IDENTITY_LOOKUP = /^cix_[A-Za-z_$][\w$]*\.cls$/;
 /** The plain object check of a key count: not a class identity, and a user class can never answer it. **/
 const PLAIN_OBJECT_CONSTRUCTOR = 'Object';
 
-/** The family tags whose bodies rebuild values from JSON: the two primitives and the three composites. **/
-const JSON_DECODER_FAMILIES = new Set(['rj', 'rjs', 'cjr', 'jdCL', 'jdMU', 'jdCO']);
+/** The family tags whose bodies rebuild values from JSON: restore primitives, composites, and parse families. **/
+const JSON_DECODER_FAMILIES = new Set([
+  'rj',
+  'rjs',
+  'cjr',
+  'jdCL',
+  'jdMU',
+  'jdCO',
+  'prs',
+  'prst',
+  'pruk',
+  'prm',
+  'prmt',
+  'prmk',
+  'prc',
+  'prck',
+  'jpCL',
+  'jpCLS',
+  'jpCLU',
+  'jpMU',
+  'jpMUS',
+  'jpMUU',
+  'jpCO',
+  'jpCOU',
+]);
 
 /** Every way an emitted decoder turns a wire value into something else; group 1 is the wire variable. **/
 const WIRE_TRANSFORMS = [
@@ -222,7 +245,12 @@ const WIRE_TRANSFORMS = [
 /** A wire-shape check on `name` somewhere before offset `at` (the same predicate as the Go test). **/
 function guardedBefore(text: string, at: number, name: string): boolean {
   const before = text.slice(0, at);
-  return before.includes(`typeof ${name} ===`) || before.includes(`Array.isArray(${name})`) || before.includes(`.test(${name})`);
+  return (
+    before.includes(`typeof ${name} ===`) ||
+    before.includes(`typeof ${name} !==`) ||
+    before.includes(`Array.isArray(${name})`) ||
+    before.includes(`.test(${name})`)
+  );
 }
 
 /** Replace the contents of every string, template and regex literal with

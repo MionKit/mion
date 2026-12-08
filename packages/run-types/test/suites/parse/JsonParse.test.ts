@@ -1,0 +1,178 @@
+import {describe, expect, it} from 'vitest';
+import {
+  createJsonEncoderFn,
+  createJsonParseFn,
+  getRunTypeId,
+  isParseValidationError,
+  overrideParse,
+  UNSAFE_PROPERTY_NAME_MESSAGE,
+} from '@mionjs/run-types';
+import {expectValidationError} from './oracle.ts';
+
+interface Event {
+  id: number;
+  title: string;
+  at: Date;
+  tags?: string[];
+}
+
+interface CustomJsonParsed {
+  rawJson: string;
+}
+
+overrideParse<CustomJsonParsed>((value) => ({rawJson: String(value)}));
+
+describe('createJsonParseFn: paired static and reflection forms', () => {
+  it('resolves the same type id for static and reflection forms', () => {
+    const sample: Event = {id: 1, title: 'launch', at: new Date('2026-01-01T00:00:00.000Z')};
+    expect(getRunTypeId<Event>()).toBe(getRunTypeId(sample));
+  });
+
+  it('static createJsonParseFn<Event>() parses valid JSON and restores Date', () => {
+    const parse = createJsonParseFn<Event>();
+    const iso = '2026-05-01T12:00:00.000Z';
+    const result = parse(JSON.stringify({id: 7, title: 'ship', at: iso, extra: 'dropped'}));
+    expect(result.id).toBe(7);
+    expect(result.title).toBe('ship');
+    expect(result.at instanceof Date).toBe(true);
+    expect(result.at.toISOString()).toBe(iso);
+    expect(result.tags).toBeUndefined();
+    expect('extra' in (result as Record<string, unknown>)).toBe(false);
+  });
+
+  it('reflection createJsonParseFn(sample) parses valid JSON and restores Date', () => {
+    const sample: Event = {id: 1, title: 'seed', at: new Date('2026-01-01T00:00:00.000Z')};
+    const parse = createJsonParseFn(sample);
+    const iso = '2026-06-15T08:30:00.000Z';
+    const result = parse(JSON.stringify({id: 9, title: 'demo', at: iso, tags: ['a', 'b'], extra: 1}));
+    expect(result.id).toBe(9);
+    expect(result.title).toBe('demo');
+    expect(result.at instanceof Date).toBe(true);
+    expect(result.at.toISOString()).toBe(iso);
+    expect(result.tags).toEqual(['a', 'b']);
+  });
+
+  it('static and reflection createJsonParseFn handle any and unknown as native JSON.parse', () => {
+    const parseAnyStatic = createJsonParseFn<any>();
+    const anyVal: any = 1;
+    const parseAnyRefl = createJsonParseFn(anyVal);
+    const parseUnkStatic = createJsonParseFn<unknown>();
+    const unkVal: unknown = 1;
+    const parseUnkRefl = createJsonParseFn(unkVal);
+
+    expect(parseAnyStatic('{"x":1}')).toEqual({x: 1});
+    expect(parseAnyRefl('[1,2,3]')).toEqual([1, 2, 3]);
+    expect(parseUnkStatic('"hi"')).toBe('hi');
+    expect(parseUnkRefl('true')).toBe(true);
+  });
+
+  it('static and reflection createJsonParseFn handle object keyword', () => {
+    const parseStatic = createJsonParseFn<object>();
+    const sample: object = {a: 1};
+    const parseRefl = createJsonParseFn(sample);
+
+    expect(parseStatic('{"a":1}')).toEqual({a: 1});
+    expect(parseRefl('[1,2]')).toEqual([1, 2]);
+    expectValidationError(parseStatic, 'null');
+    expectValidationError(parseRefl, '"nope"');
+  });
+});
+
+describe('createJsonParseFn: errors (SyntaxError, decode throw, validation error)', () => {
+  it('throws SyntaxError on broken JSON (static and reflection)', () => {
+    const parseStatic = createJsonParseFn<Event>();
+    const sample: Event = {id: 1, title: 'x', at: new Date()};
+    const parseRefl = createJsonParseFn(sample);
+
+    let err1: unknown;
+    try {
+      parseStatic('{broken');
+    } catch (e) {
+      err1 = e;
+    }
+    expect(err1 instanceof SyntaxError).toBe(true);
+
+    let err2: unknown;
+    try {
+      parseRefl('not-json');
+    } catch (e) {
+      err2 = e;
+    }
+    expect(err2 instanceof SyntaxError).toBe(true);
+  });
+
+  it('propagates decode throws (unsafe key, invalid URL, invalid union index)', () => {
+    const parseRecord = createJsonParseFn<Record<string, number>>();
+    expect(() => parseRecord('{"__proto__":1}')).toThrow(UNSAFE_PROPERTY_NAME_MESSAGE);
+
+    const parseUrl = createJsonParseFn<URL>();
+    let urlErr: unknown;
+    try {
+      parseUrl('"not a valid url"');
+    } catch (e) {
+      urlErr = e;
+    }
+    expect(urlErr instanceof TypeError).toBe(true);
+
+    const parseUnion = createJsonParseFn<Date | string>();
+    expect(() => parseUnion('[99,"2026-01-01T00:00:00.000Z"]')).toThrow(/invalid union index/);
+  });
+
+  it('throws rt-parse-validation-error on schema mismatch (static and reflection)', () => {
+    const parseStatic = createJsonParseFn<Event>();
+    const sample: Event = {id: 1, title: 'x', at: new Date()};
+    const parseRefl = createJsonParseFn(sample);
+
+    expectValidationError(parseStatic, JSON.stringify({id: 'wrong', title: 'ok', at: '2026-01-01T00:00:00.000Z'}));
+    expectValidationError(parseRefl, JSON.stringify({id: 1, title: 'ok', at: 'not-a-date'}));
+    try {
+      parseStatic('123');
+      expect.unreachable('expected parse validation error');
+    } catch (err) {
+      expect(isParseValidationError(err)).toBe(true);
+    }
+  });
+});
+
+describe('createJsonParseFn: strategies, unknown-key options, and overrides', () => {
+  it('supports mutate strategy (keeps unknown keys) and checkUnknowns (rejects them)', () => {
+    const parseMutate = createJsonParseFn<Event>(undefined, {strategy: 'mutate'});
+    const parseStrict = createJsonParseFn<Event>(undefined, {checkUnknowns: true});
+    const parseMutateStrict = createJsonParseFn<Event>(undefined, {strategy: 'mutate', checkUnknowns: true});
+
+    const wire = JSON.stringify({id: 1, title: 'a', at: '2026-01-01T00:00:00.000Z', extra: 'kept'});
+    const mutated = parseMutate(wire) as Record<string, unknown>;
+    expect(mutated.extra).toBe('kept');
+    expect(mutated.at).toBeInstanceOf(Date);
+
+    expectValidationError(parseStrict, wire);
+    expectValidationError(parseMutateStrict, wire);
+  });
+
+  it('supports compact strategy round-trip', () => {
+    const encodeCompact = createJsonEncoderFn<Event>(undefined, {strategy: 'compact'});
+    const parseCompact = createJsonParseFn<Event>(undefined, {strategy: 'compact'});
+    const iso = '2026-03-04T05:06:07.000Z';
+    const sample: Event = {id: 42, title: 'compact', at: new Date(iso), tags: ['x']};
+    const wire = encodeCompact(sample)!;
+    const result = parseCompact(wire);
+    expect(result.id).toBe(42);
+    expect(result.title).toBe('compact');
+    expect(result.at instanceof Date).toBe(true);
+    expect(result.at.toISOString()).toBe(iso);
+    expect(result.tags).toEqual(['x']);
+    expectValidationError(parseCompact, '[42,123,"2026-03-04T05:06:07.000Z",["x"]]');
+  });
+
+  it('supports checkUnionUnknowns', () => {
+    type Pet = {kind: 'cat'; meows: boolean} | {kind: 'dog'; barks: boolean};
+    const parseUnionKeys = createJsonParseFn<Pet>(undefined, {checkUnionUnknowns: true});
+    expect(parseUnionKeys('{"kind":"cat","meows":true}')).toEqual({kind: 'cat', meows: true});
+    expectValidationError(parseUnionKeys, '{"kind":"cat","meows":true,"barks":false}');
+  });
+
+  it('honors overrideParse<T>()', () => {
+    const parseCustom = createJsonParseFn<CustomJsonParsed>();
+    expect(parseCustom('42')).toEqual({rawJson: '42'});
+  });
+});

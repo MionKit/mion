@@ -22,7 +22,12 @@ import (
 // The JS side runs the same predicate over every emitted decoder body as the
 // GC-GUARD generated-code oracle (hand-written corpus + the secgen fuzz lane).
 
-var jsonDecodeFamilies = []string{"restoreFromJsonMutate", "compactFromJson", "restoreFromJsonClone"}
+var jsonDecodeFamilies = []string{
+	"restoreFromJsonMutate", "compactFromJson", "restoreFromJsonClone",
+	"parseClone", "parseCloneStrict", "parseCloneUnionKeys",
+	"parseMutate", "parseMutateStrict", "parseMutateUnionKeys",
+	"parseCompact", "parseCompactUnionKeys",
+}
 
 // transformCalls capture the wire variable a constructor is called on.
 var transformCalls = []*regexp.Regexp{
@@ -43,6 +48,7 @@ func guardedBefore(body string, at int, name string) bool {
 	before := body[:at]
 	for _, guard := range []string{
 		"typeof " + name + " ===",
+		"typeof " + name + " !==",
 		"Array.isArray(" + name + ")",
 		".test(" + name + ")",
 	} {

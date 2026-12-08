@@ -41,6 +41,7 @@ const SUITES = [
   {name: 'strict-validation/Strict', noCompile: 0, noRun: 0},
   {name: 'validation/CircularGuard', noCompile: 4, noRun: 0},
   {name: 'validation/CircularGuardModes', noCompile: 0, noRun: 0},
+  {name: 'parse/JsonParse', noCompile: 0, noRun: 0},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with

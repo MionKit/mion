@@ -189,9 +189,9 @@ export interface CompiledTypeFn<Fn extends AnyFn = AnyFn> extends CompiledFnData
    *  `--emit-mode functions|both` emits the closure eagerly for runtimes that can't use `new Function`. Always
    *  set on alwaysThrow entries; always undefined on noop entries. Returns the `fn`, typed `unknown` like
    *  `PureFunctionFactory`. **/
-  readonly createRTFn?: (utl: RTUtils) => unknown;
+  createRTFn?: (utl: RTUtils) => unknown;
   /** The materialised RT function. */
-  readonly fn?: Fn;
+  fn?: Fn;
 }
 
 /** After `materializeRTFn`; `createRTFn` stays optional, since a noop entry has none. */

@@ -178,12 +178,20 @@ var CacheModules = CacheModuleGroup{
 // jsonCompositeTags maps "op|strategy" → tag; JsonCompositeByTag reverses it so the composite emitter recovers
 // (operation, strategy) from a demand's tag.
 var jsonCompositeTags = map[string]string{
-	"jsonEncoder|clone":   "jeCL",
-	"jsonEncoder|mutate":  "jeMU",
-	"jsonEncoder|compact": "jeCO",
-	"jsonDecoder|clone":   "jdCL",
-	"jsonDecoder|mutate":  "jdMU",
-	"jsonDecoder|compact": "jdCO",
+	"jsonEncoder|clone":          "jeCL",
+	"jsonEncoder|mutate":         "jeMU",
+	"jsonEncoder|compact":        "jeCO",
+	"jsonDecoder|clone":          "jdCL",
+	"jsonDecoder|mutate":         "jdMU",
+	"jsonDecoder|compact":        "jdCO",
+	"jsonParseClone|":            "jpCL",
+	"jsonParseCloneStrict|":      "jpCLS",
+	"jsonParseCloneUnionKeys|":   "jpCLU",
+	"jsonParseMutate|":           "jpMU",
+	"jsonParseMutateStrict|":     "jpMUS",
+	"jsonParseMutateUnionKeys|":  "jpMUU",
+	"jsonParseCompact|":          "jpCO",
+	"jsonParseCompactUnionKeys|": "jpCOU",
 }
 
 // JsonComposite identifies one JSON composite family: the operation name (jsonEncoder / jsonDecoder) and its
@@ -360,10 +368,18 @@ var JsonStrategyFamilies = map[string][]string{
 	"jsonEncoder|mutate": {"pj"},
 	// `compact` emits declared object props as a positional array (no key names);
 	// cj is the encode walk, cjr the decode walk.
-	"jsonEncoder|compact": {"cj"},
-	"jsonDecoder|clone":   {"rjs"},
-	"jsonDecoder|mutate":  {"rj"},
-	"jsonDecoder|compact": {"cjr"},
+	"jsonEncoder|compact":        {"cj"},
+	"jsonDecoder|clone":          {"rjs"},
+	"jsonDecoder|mutate":         {"rj"},
+	"jsonDecoder|compact":        {"cjr"},
+	"jsonParseClone|":            {"prs"},
+	"jsonParseCloneStrict|":      {"prst"},
+	"jsonParseCloneUnionKeys|":   {"pruk"},
+	"jsonParseMutate|":           {"prm"},
+	"jsonParseMutateStrict|":     {"prmt"},
+	"jsonParseMutateUnionKeys|":  {"prmk"},
+	"jsonParseCompact|":          {"prc"},
+	"jsonParseCompactUnionKeys|": {"prck"},
 }
 
 // Per-entry virtual module settings (mirrored to TS via gen-ts-constants). Every cache entry — runtype node,

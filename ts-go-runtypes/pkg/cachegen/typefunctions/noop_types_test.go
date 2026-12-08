@@ -310,7 +310,7 @@ func TestJsonComposite_ElidesNoopPrimitives(t *testing.T) {
 		if !ok {
 			t.Fatalf("unknown composite tag %q", tag)
 		}
-		entry := collectJsonCompositeEntry(runType, tag, composite, RenderOpts{EmitMode: constants.EmitBoth}, rendered, nil, false)
+		entry := collectJsonCompositeEntry(runType, tag, composite, RenderOpts{EmitMode: constants.EmitBoth}, rendered, nil, nil, false)
 		if entry == nil {
 			t.Fatalf("no composite entry for %q", tag)
 		}
@@ -704,7 +704,7 @@ func TestJsonComposite_WrapRootNeverNoop(t *testing.T) {
 	}
 	noopGraph := entrymodules.Graph{}
 	noopGraph.Add(&entrymodules.Entry{Key: pjKey, Kind: entrymodules.KindTypeFn, FamilyTag: "pj", Args: []string{"'" + pjKey + "'"}, IsNoop: true})
-	entry := collectJsonCompositeEntry(runType, "jeMU", composite, RenderOpts{EmitMode: constants.EmitBoth}, noopGraph, nil, false)
+	entry := collectJsonCompositeEntry(runType, "jeMU", composite, RenderOpts{EmitMode: constants.EmitBoth}, noopGraph, nil, nil, false)
 	if entry == nil {
 		t.Fatal("no composite entry for jeMU")
 	}

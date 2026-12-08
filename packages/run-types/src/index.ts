@@ -126,6 +126,8 @@ export {
   createParseFn,
   type ParseFn,
   type ParseOptions,
+  createJsonParseFn,
+  type JsonParseFn,
 } from './createRTFunctions.ts';
 
 // The write side of createX routing; declared after createRTFunctions so its Fn aliases initialize first.

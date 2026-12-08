@@ -41,6 +41,8 @@ export function renderSecurityFixture(gen: GeneratedType): string {
   createJsonEncoderFn,
   createJsonDecoderFn,
   createRemoveUnknownKeysFn,
+  createParseFn,
+  createJsonParseFn,
 } from '@mionjs/run-types';
 ${decls}
 type T = ${rootExpr};
@@ -51,6 +53,12 @@ createRemoveUnknownKeysFn<T>();
 createJsonDecoderFn<T>(undefined, {strategy: 'clone'});
 createJsonDecoderFn<T>(undefined, {strategy: 'mutate'});
 createJsonDecoderFn<T>(undefined, {strategy: 'compact'});
+createParseFn<T>(undefined, {strategy: 'clone'});
+createParseFn<T>(undefined, {strategy: 'mutate'});
+createParseFn<T>(undefined, {strategy: 'compact'});
+createJsonParseFn<T>(undefined, {strategy: 'clone'});
+createJsonParseFn<T>(undefined, {strategy: 'mutate'});
+createJsonParseFn<T>(undefined, {strategy: 'compact'});
 `;
 }
 

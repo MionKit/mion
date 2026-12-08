@@ -528,6 +528,15 @@ export const familyMeta: Record<string, FamilyMeta> = {
   prmk: valueShaped('prmk', noopIdentity),
   prc: valueShaped('prc', noopIdentity),
   prck: valueShaped('prck', noopIdentity),
+  // JSON parse composites: host on rj metadata, noop is native JSON.parse.
+  jpCL: valueShaped('rj', noopParse),
+  jpCLS: valueShaped('rj', noopParse),
+  jpCLU: valueShaped('rj', noopParse),
+  jpMU: valueShaped('rj', noopParse),
+  jpMUS: valueShaped('rj', noopParse),
+  jpMUU: valueShaped('rj', noopParse),
+  jpCO: valueShaped('rj', noopParse),
+  jpCOU: valueShaped('rj', noopParse),
 };
 
 // =============================================================================

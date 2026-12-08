@@ -1277,6 +1277,7 @@ var wordOptionOperations = map[string]wordOption{
 	"restoreFromJsonClone": {option: "strategy", operations: map[string]string{"mutate": "restoreFromJsonMutate", "compact": "compactFromJson"}},
 	"removeUnknownKeys":    {option: "sharedValues", operations: map[string]string{"share": "removeUnknownKeysShared", "refuse": "removeUnknownKeysRefuse"}},
 	"parseClone":           {option: "strategy", operations: map[string]string{"mutate": "parseMutate", "compact": "parseCompact"}},
+	"jsonParseClone":       {option: "strategy", operations: map[string]string{"mutate": "jsonParseMutate", "compact": "jsonParseCompact"}},
 }
 
 // wordOptionOperation swaps op for the operation the site's word option selects.
@@ -1313,6 +1314,12 @@ func validatorFamilyOperation(op operations.Operation, checkUnknowns, checkUnion
 	case "parseCompact":
 		// Plain compact objects already enforce exact positional length.
 		strict, union = "parseCompactUnionKeys", "parseCompactUnionKeys"
+	case "jsonParseClone":
+		strict, union = "jsonParseCloneStrict", "jsonParseCloneUnionKeys"
+	case "jsonParseMutate":
+		strict, union = "jsonParseMutateStrict", "jsonParseMutateUnionKeys"
+	case "jsonParseCompact":
+		strict, union = "jsonParseCompactUnionKeys", "jsonParseCompactUnionKeys"
 	default:
 		return op, false
 	}

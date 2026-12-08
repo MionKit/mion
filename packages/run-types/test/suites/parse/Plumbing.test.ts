@@ -76,14 +76,14 @@ describe('parse phase 0: plumbing for any & unknown (paired static and reflectio
 
   it('throws on unsupported non-data kinds (static and reflection)', () => {
     expect(() => {
-      // @mion-downgrade-error internal-kind-not-compilable
+      // @mion-downgrade-error json-restore-symbol-root
       const fn = createParseFn<symbol>();
       fn(Symbol('x'));
     }).toThrow();
 
     const symVal: symbol = Symbol('x');
     expect(() => {
-      // @mion-downgrade-error internal-kind-not-compilable
+      // @mion-downgrade-error json-restore-symbol-root
       const fn = createParseFn(symVal);
       fn(Symbol('x'));
     }).toThrow();

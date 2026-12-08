@@ -51,12 +51,12 @@ export function assertParseMatchesOracle<T>(
   }
 }
 
-export function expectValidationError(fn: (v: unknown) => unknown, input: unknown, expected?: string): void {
+export function expectValidationError<I = unknown>(fn: (v: I) => unknown, input: I, expected?: string): void {
   try {
     fn(input);
     expect.unreachable(`expected parse validation error (${expected ?? ''}) for ${String(input)}`);
   } catch (err) {
-    expect(err).toBeInstanceOf(Error);
+    expect(err instanceof Error).toBe(true);
     expect(isParseValidationError(err)).toBe(true);
     if (expected !== undefined) {
       expect((err as Error).message).toBe(`${PARSE_VALIDATION_ERROR_PREFIX}: ${expected}`);

@@ -47,6 +47,62 @@
       "rejectCircularRefs": true
     },
     {
+      "name": "jsonParseClone",
+      "call": "createJsonParseFn<T>()",
+      "doc": "Parses a JSON string and validates it against the type in one pass, rebuilding the declared shape.",
+      "factory": "createJsonParseFn",
+      "options": "ValidateOptions"
+    },
+    {
+      "name": "jsonParseCloneStrict",
+      "call": "createJsonParseFn<T>(undefined, {checkUnknowns: true})",
+      "doc": "Parses a JSON string and validates it in one pass, rejecting undeclared properties.",
+      "factory": "createJsonParseFn",
+      "options": "ValidateOptions"
+    },
+    {
+      "name": "jsonParseCloneUnionKeys",
+      "call": "createJsonParseFn<T>(undefined, {checkUnionUnknowns: true})",
+      "doc": "Parses a JSON string and validates it in one pass, rejecting keys left undeclared by the matched union member.",
+      "factory": "createJsonParseFn",
+      "options": "ValidateOptions"
+    },
+    {
+      "name": "jsonParseCompact",
+      "call": "createJsonParseFn<T>(undefined, {strategy: 'compact'})",
+      "doc": "Parses a compact positional JSON string and validates it in one pass, rebuilding keyed objects.",
+      "factory": "createJsonParseFn",
+      "options": "ValidateOptions"
+    },
+    {
+      "name": "jsonParseCompactUnionKeys",
+      "call": "createJsonParseFn<T>(undefined, {strategy: 'compact', checkUnionUnknowns: true})",
+      "doc": "Parses a compact positional JSON string and validates it in one pass, rejecting keys left undeclared by the matched union member.",
+      "factory": "createJsonParseFn",
+      "options": "ValidateOptions"
+    },
+    {
+      "name": "jsonParseMutate",
+      "call": "createJsonParseFn<T>(undefined, {strategy: 'mutate'})",
+      "doc": "Parses a JSON string and validates it in one pass, transforming in place and keeping undeclared properties.",
+      "factory": "createJsonParseFn",
+      "options": "ValidateOptions"
+    },
+    {
+      "name": "jsonParseMutateStrict",
+      "call": "createJsonParseFn<T>(undefined, {strategy: 'mutate', checkUnknowns: true})",
+      "doc": "Parses a JSON string and validates it in one pass, transforming in place and rejecting undeclared properties.",
+      "factory": "createJsonParseFn",
+      "options": "ValidateOptions"
+    },
+    {
+      "name": "jsonParseMutateUnionKeys",
+      "call": "createJsonParseFn<T>(undefined, {strategy: 'mutate', checkUnionUnknowns: true})",
+      "doc": "Parses a JSON string and validates it in one pass, transforming in place and rejecting keys left undeclared by the matched union member.",
+      "factory": "createJsonParseFn",
+      "options": "ValidateOptions"
+    },
+    {
       "name": "jsonSchema",
       "call": "createJsonSchemaFn<T>()",
       "tag": "jsc",

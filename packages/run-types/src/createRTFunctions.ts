@@ -182,6 +182,9 @@ export type JsonDecoderOptions = {strategy?: JsonDecoderStrategy};
 /** Decodes and validates wire input; throws a parse validation or decode error on failure. **/
 export type ParseFn<T = unknown> = (value: unknown) => DataOnly<T>;
 
+/** Parses a JSON string and validates it in one pass; throws SyntaxError, a decode error, or a parse validation error. **/
+export type JsonParseFn<T = unknown> = (json: string) => DataOnly<T>;
+
 /** Compile-time options; defaults to `strategy: 'clone'`. **/
 export interface ParseOptions extends ValidateOptions {
   strategy?: JsonValueStrategy;
@@ -392,6 +395,25 @@ export function createJsonDecoderFn<T>(
   );
 }
 
+/** Parses a JSON string and validates it against `T` in one pass; default `strategy: 'clone'`. **/
+export function createJsonParseFn<T>(
+  runType: RunType<T>,
+  options?: CompTimeFnArgs<ParseOptions>,
+  id?: InjectTypeFnArgs<T, 'jsonParseClone'>
+): JsonParseFn<T>;
+export function createJsonParseFn<T>(
+  val?: T,
+  options?: CompTimeFnArgs<ParseOptions>,
+  id?: InjectTypeFnArgs<T, 'jsonParseClone'>
+): JsonParseFn<T>;
+export function createJsonParseFn<T>(
+  valOrSchema?: T | RunType<T>,
+  _options?: CompTimeFnArgs<ParseOptions>,
+  id?: InjectTypeFnArgs<T, 'jsonParseClone'>
+): JsonParseFn<T> {
+  return resolveTupleEntry<JsonParseFn<T>>('createJsonParseFn', jsonParseFallback as JsonParseFn<T>, valOrSchema, id);
+}
+
 // =============================================================================
 // getRTFunction — recover ANY family's compiled fn from an injected marker tuple
 // =============================================================================
@@ -435,6 +457,15 @@ export interface RTFunctionByKey {
   parseMutateUnionKeys: ParseFn;
   parseCompact: ParseFn;
   parseCompactUnionKeys: ParseFn;
+  // JSON string fused decode + validate.
+  jsonParseClone: JsonParseFn;
+  jsonParseCloneStrict: JsonParseFn;
+  jsonParseCloneUnionKeys: JsonParseFn;
+  jsonParseMutate: JsonParseFn;
+  jsonParseMutateStrict: JsonParseFn;
+  jsonParseMutateUnionKeys: JsonParseFn;
+  jsonParseCompact: JsonParseFn;
+  jsonParseCompactUnionKeys: JsonParseFn;
 }
 
 /** Every fnKey nameable in an `InjectTypeFnArgs<T, Fn>` marker and recoverable

@@ -66,11 +66,16 @@ func overrideHashForTag(runType *reflection.RunType, tag string) string {
 func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType, cfnKey string, opts RenderOpts) *entrymodules.Entry {
 	typed := opts.EmitMode.EmitsTypes()
 	fnType := FnType(tag, runType.ID)
-	cast := ""
-	if fnType != "" {
-		cast = tsAnnIf(typed, " as unknown as "+fnType)
+	factoryBody := "return utl.usePureFn(" + quoteJS(cfnKey) + ")"
+	if typed && fnType != "" {
+		// scriptc rejects casting variadic AnyFn directly to a fixed-arity fn type; wrap with fixed params.
+		sig, _ := signatureFor(tag)
+		params := "(v: any): any => f(v)"
+		if len(sig.innerArgs) == 3 {
+			params = "(v: any, pth?: any, er?: any): any => f(v, pth, er)"
+		}
+		factoryBody = "const f = utl.usePureFn(" + quoteJS(cfnKey) + " as PureFnId);return (" + params + ") as unknown as " + fnType
 	}
-	factoryBody := "return utl.usePureFn(" + quoteJS(cfnKey) + tsAnnIf(typed, " as PureFnId") + ")" + cast
 	types := closureTypes(typed, tag, runType.ID)
 	factoryDecl := "function g_" + entryKey + "(utl" + types.Utl + ")" + types.Result + "{" + factoryBody + "}"
 	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, factoryDecl)
