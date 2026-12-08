@@ -34,9 +34,9 @@ export function assertParseMatchesOracle<T>(
   input: unknown,
   options?: {allowInputMutation?: boolean}
 ): void {
-  const snapshot = options?.allowInputMutation ? undefined : deepCloneForRoundTrip(input);
+  const snapshot = deepCloneForRoundTrip(input);
   const actual = runParse(parseFn, input);
-  const expected = runParse(oracleFn, input);
+  const expected = runParse(oracleFn, snapshot);
 
   if (!options?.allowInputMutation) {
     expect(input).toEqual(snapshot);

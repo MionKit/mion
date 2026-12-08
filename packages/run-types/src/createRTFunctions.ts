@@ -182,9 +182,9 @@ export type JsonDecoderOptions = {strategy?: JsonDecoderStrategy};
 /** Decodes and validates wire input; throws a parse validation or decode error on failure. **/
 export type ParseFn<T = unknown> = (value: unknown) => DataOnly<T>;
 
-/** Compile-time options; defaults to `strategy: 'clone'` (`'mutate'` and `'compact'` are not implemented yet). **/
+/** Compile-time options; defaults to `strategy: 'clone'`. **/
 export interface ParseOptions extends ValidateOptions {
-  strategy?: Extract<JsonValueStrategy, 'clone'>;
+  strategy?: JsonValueStrategy;
 }
 
 // =============================================================================
@@ -430,6 +430,11 @@ export interface RTFunctionByKey {
   parseClone: ParseFn;
   parseCloneStrict: ParseFn;
   parseCloneUnionKeys: ParseFn;
+  parseMutate: ParseFn;
+  parseMutateStrict: ParseFn;
+  parseMutateUnionKeys: ParseFn;
+  parseCompact: ParseFn;
+  parseCompactUnionKeys: ParseFn;
 }
 
 /** Every fnKey nameable in an `InjectTypeFnArgs<T, Fn>` marker and recoverable

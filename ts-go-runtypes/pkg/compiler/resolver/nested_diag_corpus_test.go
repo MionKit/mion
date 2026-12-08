@@ -147,6 +147,11 @@ var corpusExempt = map[string]string{
 	"prs":  "Phase 0 stub emits only any/unknown noops; concrete kinds and diagnostics land in later phases",
 	"prst": "Phase 0 stub emits only any/unknown noops; concrete kinds and diagnostics land in later phases",
 	"pruk": "Phase 0 stub emits only any/unknown noops; concrete kinds and diagnostics land in later phases",
+	"prm":  "Parse family diagnostics align in the final parse phase",
+	"prmt": "Parse family diagnostics align in the final parse phase",
+	"prmk": "Parse family diagnostics align in the final parse phase",
+	"prc":  "Parse family diagnostics align in the final parse phase",
+	"prck": "Parse family diagnostics align in the final parse phase",
 }
 
 type corpusCell struct {

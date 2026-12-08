@@ -1,0 +1,409 @@
+import {describe, expect, it} from 'vitest';
+import {
+  CircularReferenceError,
+  createParseFn,
+  createPrepareForJsonFn,
+  createRestoreFromJsonFn,
+  createValidateFn,
+} from '@mionjs/run-types';
+import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
+import {deepCloneForRoundTrip} from '../../util/equalsHelpers.ts';
+
+interface UserObj {
+  name: string;
+  createdAt: Date;
+  note?: string;
+}
+
+interface NestedObj {
+  user: UserObj;
+  tags: string[];
+  link: URL;
+  count: bigint;
+}
+
+type DiscUnion = {kind: 'a'; x: number; at: Date} | {kind: 'b'; y: string; note?: string};
+
+type NonDiscDateUnion = {at: Date; val: number} | {at: Date; val: string};
+
+type EnvelopedSubWrapUnion = {kind: 'a'; payload: Date} | {kind: 'b'; payload: string} | string[];
+
+type MixedIndexUnion = {id: string; inner: {n: number}} | Record<string, number>;
+
+interface RecNode {
+  val: number;
+  next?: RecNode;
+}
+
+interface HybridRec {
+  id: string;
+  [k: `d_${string}`]: Date;
+}
+
+const ISO = '2026-07-01T12:00:00.000Z';
+
+describe('parse phase 6: mutate strategy', () => {
+  it('static and reflection forms resolve to the same function', () => {
+    const sample: UserObj = {name: 'Ada', createdAt: new Date(ISO)};
+    expect(createParseFn<UserObj>(undefined, {strategy: 'mutate'})).toBe(createParseFn(sample, {strategy: 'mutate'}));
+    expect(createParseFn<UserObj>(undefined, {strategy: 'mutate', checkUnknowns: true})).toBe(
+      createParseFn(sample, {strategy: 'mutate', checkUnknowns: true})
+    );
+    const uSample: DiscUnion = {kind: 'a', x: 1, at: new Date(ISO)};
+    expect(createParseFn<DiscUnion>(undefined, {strategy: 'mutate', checkUnionUnknowns: true})).toBe(
+      createParseFn(uSample, {strategy: 'mutate', checkUnionUnknowns: true})
+    );
+  });
+
+  it('mutates objects and nested containers in place while keeping unknown keys (static & reflection)', () => {
+    const parseStatic = createParseFn<NestedObj>(undefined, {strategy: 'mutate'});
+    const sample: NestedObj = {
+      user: {name: 'Ada', createdAt: new Date(ISO)},
+      tags: ['a'],
+      link: new URL('https://mion.io'),
+      count: 10n,
+    };
+    const parseRefl = createParseFn(sample, {strategy: 'mutate'});
+    const oracle = createReferenceParse<NestedObj>(
+      createRestoreFromJsonFn<NestedObj>(undefined, {strategy: 'mutate'}),
+      createValidateFn<NestedObj>()
+    );
+
+    const validWire = {
+      user: {name: 'Ada', createdAt: ISO, extraUser: 'keep-me'},
+      tags: ['x', 'y'],
+      link: 'https://mion.io/docs',
+      count: '42',
+      extraRoot: 99,
+    };
+    const inPlace = deepCloneForRoundTrip(validWire) as Record<string, unknown>;
+    const userBefore = inPlace.user;
+    const tagsBefore = inPlace.tags;
+    const result = parseStatic(inPlace) as Record<string, unknown>;
+    expect(result).toBe(inPlace);
+    expect(result.user).toBe(userBefore);
+    expect(result.tags).toBe(tagsBefore);
+    expect((result.user as Record<string, unknown>).extraUser).toBe('keep-me');
+    expect(result.extraRoot).toBe(99);
+    expect((result.user as UserObj).createdAt).toBeInstanceOf(Date);
+    expect(result.link).toBeInstanceOf(URL);
+    expect(result.count).toBe(42n);
+
+    const inputs: unknown[] = [
+      validWire,
+      {user: {name: 'Ada', createdAt: 'not-a-date'}, tags: [], link: 'https://mion.io', count: '1'},
+      {user: {name: 'Ada', createdAt: ISO}, tags: [123], link: 'https://mion.io', count: '1'},
+      {user: {name: 'Ada', createdAt: ISO}, tags: [], link: 'https://mion.io', count: 'not-bigint'},
+    ];
+    for (const input of inputs) {
+      assertParseMatchesOracle(parseStatic, oracle, deepCloneForRoundTrip(input), {allowInputMutation: true});
+      assertParseMatchesOracle(parseRefl, oracle, deepCloneForRoundTrip(input), {allowInputMutation: true});
+    }
+    expectValidationError(parseStatic, null, 'object');
+    expectValidationError(parseRefl, null, 'object');
+  });
+
+  it('enforces checkUnknowns in mutate mode (static & reflection)', () => {
+    const parseStrict = createParseFn<UserObj>(undefined, {strategy: 'mutate', checkUnknowns: true});
+    const sample: UserObj = {name: 'Ada', createdAt: new Date(ISO)};
+    const parseStrictRefl = createParseFn(sample, {strategy: 'mutate', checkUnknowns: true});
+    const oracle = createReferenceParse<UserObj>(
+      createRestoreFromJsonFn<UserObj>(undefined, {strategy: 'mutate'}),
+      createValidateFn<UserObj>(undefined, {checkUnknowns: true})
+    );
+
+    const inputs: unknown[] = [
+      {name: 'Ada', createdAt: ISO},
+      {name: 'Ada', createdAt: ISO, note: 'hi'},
+      {name: 'Ada', createdAt: ISO, rogue: 1},
+      {name: 'Ada', createdAt: 123},
+    ];
+    for (const input of inputs) {
+      assertParseMatchesOracle(parseStrict, oracle, deepCloneForRoundTrip(input), {allowInputMutation: true});
+      assertParseMatchesOracle(parseStrictRefl, oracle, deepCloneForRoundTrip(input), {allowInputMutation: true});
+    }
+    expectValidationError(parseStrict, {name: 'Ada', createdAt: ISO, rogue: 1}, 'never');
+  });
+
+  it('mutates arrays, maps, sets, and records in place (static & reflection)', () => {
+    const parseArr = createParseFn<Date[]>(undefined, {strategy: 'mutate'});
+    const rawArr = [ISO];
+    expect(parseArr(rawArr)).toBe(rawArr);
+    expect(rawArr[0]).toBeInstanceOf(Date);
+
+    const parseMap = createParseFn<Map<string, UserObj>>(undefined, {strategy: 'mutate'});
+    const oracleMap = createReferenceParse<Map<string, UserObj>>(
+      createRestoreFromJsonFn<Map<string, UserObj>>(undefined, {strategy: 'mutate'}),
+      createValidateFn<Map<string, UserObj>>()
+    );
+    const mapWire = [['k1', {name: 'Ada', createdAt: ISO, extra: 1}]];
+    assertParseMatchesOracle(parseMap, oracleMap, deepCloneForRoundTrip(mapWire), {allowInputMutation: true});
+
+    const parseSet = createParseFn<Set<Date>>(undefined, {strategy: 'mutate'});
+    const oracleSet = createReferenceParse<Set<Date>>(
+      createRestoreFromJsonFn<Set<Date>>(undefined, {strategy: 'mutate'}),
+      createValidateFn<Set<Date>>()
+    );
+    assertParseMatchesOracle(parseSet, oracleSet, [ISO], {allowInputMutation: true});
+    assertParseMatchesOracle(parseSet, oracleSet, ['bad-date'], {allowInputMutation: true});
+
+    const parseRec = createParseFn<HybridRec>(undefined, {strategy: 'mutate'});
+    const recSample: HybridRec = {id: 'r1', d_at: new Date(ISO)};
+    const parseRecRefl = createParseFn(recSample, {strategy: 'mutate'});
+    const oracleRec = createReferenceParse<HybridRec>(
+      createRestoreFromJsonFn<HybridRec>(undefined, {strategy: 'mutate'}),
+      createValidateFn<HybridRec>()
+    );
+    for (const input of [
+      {id: 'r1', d_at: ISO},
+      {id: 'r1', d_at: 'bad'},
+      {id: 'r1', rogue: ISO},
+    ]) {
+      assertParseMatchesOracle(parseRec, oracleRec, deepCloneForRoundTrip(input), {allowInputMutation: true});
+      assertParseMatchesOracle(parseRecRefl, oracleRec, deepCloneForRoundTrip(input), {allowInputMutation: true});
+    }
+  });
+
+  it('handles discriminated, non-discriminated, and enveloped unions without corrupting earlier arms', () => {
+    const parseDisc = createParseFn<DiscUnion>(undefined, {strategy: 'mutate'});
+    const parseDiscUnionKeys = createParseFn<DiscUnion>(undefined, {strategy: 'mutate', checkUnionUnknowns: true});
+    const oracleDisc = createReferenceParse<DiscUnion>(
+      createRestoreFromJsonFn<DiscUnion>(undefined, {strategy: 'mutate'}),
+      createValidateFn<DiscUnion>()
+    );
+    const oracleDiscUnionKeys = createReferenceParse<DiscUnion>(
+      createRestoreFromJsonFn<DiscUnion>(undefined, {strategy: 'mutate'}),
+      createValidateFn<DiscUnion>(undefined, {checkUnionUnknowns: true})
+    );
+
+    const discInputs: unknown[] = [
+      {kind: 'a', x: 1, at: ISO},
+      {kind: 'a', x: 1, at: ISO, y: 'foreign'},
+      {kind: 'b', y: 'ok', note: 'n'},
+      {kind: 'b', y: 'ok', x: 99},
+      {kind: 'c'},
+    ];
+    for (const input of discInputs) {
+      assertParseMatchesOracle(parseDisc, oracleDisc, deepCloneForRoundTrip(input), {allowInputMutation: true});
+      assertParseMatchesOracle(parseDiscUnionKeys, oracleDiscUnionKeys, deepCloneForRoundTrip(input), {
+        allowInputMutation: true,
+      });
+    }
+
+    // Non-discriminated union where arm 1 shares `at: Date` with arm 2: arm 1 failing on `val: number` must NOT mutate `at` before arm 2 runs.
+    const parseNonDisc = createParseFn<NonDiscDateUnion>(undefined, {strategy: 'mutate'});
+    const nonDiscSample: NonDiscDateUnion = {at: new Date(ISO), val: 'hi'};
+    const parseNonDiscRefl = createParseFn(nonDiscSample, {strategy: 'mutate'});
+    const arm2Wire = [-1, {at: ISO, val: 'hello', extra: 7}];
+    const parsedArm2 = parseNonDisc(deepCloneForRoundTrip(arm2Wire)) as Record<string, unknown>;
+    expect(parsedArm2.at).toBeInstanceOf(Date);
+    expect(parsedArm2.val).toBe('hello');
+    expect(parsedArm2.extra).toBe(7);
+    const parsedArm2Refl = parseNonDiscRefl(deepCloneForRoundTrip(arm2Wire)) as Record<string, unknown>;
+    expect(parsedArm2Refl.at).toBeInstanceOf(Date);
+    expect(parsedArm2Refl.extra).toBe(7);
+
+    // Enveloped union with sub-wrapped property.
+    const prepEnv = createPrepareForJsonFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'mutate'});
+    const parseEnv = createParseFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'mutate'});
+    const oracleEnv = createReferenceParse<EnvelopedSubWrapUnion>(
+      createRestoreFromJsonFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'mutate'}),
+      createValidateFn<EnvelopedSubWrapUnion>()
+    );
+    const envValues: EnvelopedSubWrapUnion[] = [
+      {kind: 'a', payload: new Date(ISO)},
+      {kind: 'b', payload: 'text'},
+      ['one', 'two'],
+    ];
+    for (const value of envValues) {
+      const wire = JSON.parse(JSON.stringify(prepEnv(deepCloneForRoundTrip(value) as EnvelopedSubWrapUnion)));
+      assertParseMatchesOracle(parseEnv, oracleEnv, deepCloneForRoundTrip(wire), {allowInputMutation: true});
+    }
+  });
+
+  it('handles recursive types and circular-reference guard in mutate mode', () => {
+    const parseRec = createParseFn<RecNode>(undefined, {strategy: 'mutate', rejectCircularRefs: true});
+    const sample: RecNode = {val: 1, next: {val: 2}};
+    const parseRecRefl = createParseFn(sample, {strategy: 'mutate', rejectCircularRefs: true});
+
+    const wire = {val: 1, next: {val: 2, extra: true}};
+    const parsed = parseRec(wire) as RecNode & {next?: {extra?: boolean}};
+    expect(parsed).toBe(wire);
+    expect(parsed.next?.extra).toBe(true);
+    expect(parseRecRefl({val: 3})).toEqual({val: 3});
+
+    const cyclic: Record<string, unknown> = {val: 1};
+    cyclic.next = cyclic;
+    expect(() => parseRec(cyclic)).toThrow(CircularReferenceError);
+    expect(() => parseRecRefl(cyclic)).toThrow(CircularReferenceError);
+  });
+});
+
+describe('parse phase 6: compact strategy', () => {
+  it('static and reflection forms resolve to the same function', () => {
+    const sample: UserObj = {name: 'Ada', createdAt: new Date(ISO)};
+    expect(createParseFn<UserObj>(undefined, {strategy: 'compact'})).toBe(createParseFn(sample, {strategy: 'compact'}));
+    const uSample: DiscUnion = {kind: 'a', x: 1, at: new Date(ISO)};
+    expect(createParseFn<DiscUnion>(undefined, {strategy: 'compact', checkUnionUnknowns: true})).toBe(
+      createParseFn(uSample, {strategy: 'compact', checkUnionUnknowns: true})
+    );
+  });
+
+  it('decodes and validates compact positional objects and rejects wrong arity (static & reflection)', () => {
+    const prep = createPrepareForJsonFn<NestedObj>(undefined, {strategy: 'compact'});
+    const parseStatic = createParseFn<NestedObj>(undefined, {strategy: 'compact'});
+    const sample: NestedObj = {
+      user: {name: 'Ada', createdAt: new Date(ISO)},
+      tags: ['a'],
+      link: new URL('https://mion.io'),
+      count: 10n,
+    };
+    const parseRefl = createParseFn(sample, {strategy: 'compact'});
+    const oracle = createReferenceParse<NestedObj>(
+      createRestoreFromJsonFn<NestedObj>(undefined, {strategy: 'compact'}),
+      createValidateFn<NestedObj>()
+    );
+
+    const values: NestedObj[] = [
+      sample,
+      {
+        user: {name: 'Grace', createdAt: new Date(ISO), note: 'pioneer'},
+        tags: ['x', 'y'],
+        link: new URL('https://mion.io/runtypes'),
+        count: 99n,
+      },
+    ];
+    for (const value of values) {
+      const wire = JSON.parse(JSON.stringify(prep(value)));
+      assertParseMatchesOracle(parseStatic, oracle, wire);
+      assertParseMatchesOracle(parseRefl, oracle, wire);
+    }
+
+    // Wrong arity or non-array positional wire is rejected with object validation error.
+    expectValidationError(parseStatic, {user: ['Ada', ISO, 0], tags: [], link: 'https://mion.io', count: '1'}, 'object');
+    expectValidationError(parseStatic, [['Ada', ISO, 0], [], 'https://mion.io'], 'object');
+    expectValidationError(parseStatic, [['Ada', ISO, 0], [], 'https://mion.io', '1', 'extra-slot'], 'object');
+    expectValidationError(parseStatic, [['Ada', 'not-a-date', 0], [], 'https://mion.io', '1'], 'date');
+  });
+
+  it('handles compact arrays, tuples, maps, sets, and keyed index-signature objects', () => {
+    const prepArr = createPrepareForJsonFn<UserObj[]>(undefined, {strategy: 'compact'});
+    const parseArr = createParseFn<UserObj[]>(undefined, {strategy: 'compact'});
+    const oracleArr = createReferenceParse<UserObj[]>(
+      createRestoreFromJsonFn<UserObj[]>(undefined, {strategy: 'compact'}),
+      createValidateFn<UserObj[]>()
+    );
+    const arrWire = JSON.parse(JSON.stringify(prepArr([{name: 'Ada', createdAt: new Date(ISO)}])));
+    assertParseMatchesOracle(parseArr, oracleArr, arrWire);
+
+    const prepMap = createPrepareForJsonFn<Map<string, UserObj>>(undefined, {strategy: 'compact'});
+    const parseMap = createParseFn<Map<string, UserObj>>(undefined, {strategy: 'compact'});
+    const oracleMap = createReferenceParse<Map<string, UserObj>>(
+      createRestoreFromJsonFn<Map<string, UserObj>>(undefined, {strategy: 'compact'}),
+      createValidateFn<Map<string, UserObj>>()
+    );
+    const mapWire = JSON.parse(JSON.stringify(prepMap(new Map([['u', {name: 'Ada', createdAt: new Date(ISO)}]]))));
+    assertParseMatchesOracle(parseMap, oracleMap, mapWire);
+
+    // Index-signature objects stay keyed on the compact wire.
+    const prepRec = createPrepareForJsonFn<HybridRec>(undefined, {strategy: 'compact'});
+    const parseRec = createParseFn<HybridRec>(undefined, {strategy: 'compact'});
+    const oracleRec = createReferenceParse<HybridRec>(
+      createRestoreFromJsonFn<HybridRec>(undefined, {strategy: 'compact'}),
+      createValidateFn<HybridRec>()
+    );
+    const recWire = JSON.parse(JSON.stringify(prepRec({id: 'h1', d_at: new Date(ISO)})));
+    assertParseMatchesOracle(parseRec, oracleRec, recWire);
+    assertParseMatchesOracle(parseRec, oracleRec, {id: 'h1', rogue: ISO});
+  });
+
+  it('handles compact discriminated, enveloped, and index-signature unions + checkUnionUnknowns', () => {
+    const prepDisc = createPrepareForJsonFn<DiscUnion>(undefined, {strategy: 'compact'});
+    const parseDisc = createParseFn<DiscUnion>(undefined, {strategy: 'compact'});
+    const parseDiscUnionKeys = createParseFn<DiscUnion>(undefined, {strategy: 'compact', checkUnionUnknowns: true});
+    const parseDiscStrict = createParseFn<DiscUnion>(undefined, {strategy: 'compact', checkUnknowns: true});
+    const discSample = {kind: 'a', x: 1, at: new Date(ISO)} as DiscUnion;
+    const parseDiscRefl = createParseFn(discSample, {strategy: 'compact'});
+    const oracleDisc = createReferenceParse<DiscUnion>(
+      createRestoreFromJsonFn<DiscUnion>(undefined, {strategy: 'compact'}),
+      createValidateFn<DiscUnion>()
+    );
+    const oracleDiscUnionKeys = createReferenceParse<DiscUnion>(
+      createRestoreFromJsonFn<DiscUnion>(undefined, {strategy: 'compact'}),
+      createValidateFn<DiscUnion>(undefined, {checkUnionUnknowns: true})
+    );
+
+    const discValues: DiscUnion[] = [
+      {kind: 'a', x: 7, at: new Date(ISO)},
+      {kind: 'b', y: 'hello'},
+      {kind: 'b', y: 'hello', note: 'extra'},
+    ];
+    for (const value of discValues) {
+      const wire = JSON.parse(JSON.stringify(prepDisc(value)));
+      assertParseMatchesOracle(parseDisc, oracleDisc, wire);
+      assertParseMatchesOracle(parseDiscRefl, oracleDisc, wire);
+      assertParseMatchesOracle(parseDiscUnionKeys, oracleDiscUnionKeys, wire);
+      assertParseMatchesOracle(parseDiscStrict, oracleDiscUnionKeys, wire);
+    }
+
+    // Foreign slot populated on arm 'a': checkUnionUnknowns rejects it.
+    const wireWithForeignSlot = JSON.parse(JSON.stringify(prepDisc({kind: 'a', x: 7, at: new Date(ISO)}))) as unknown[];
+    // Populate one of the absent slots (belongs to arm 'b').
+    const absentIdx = wireWithForeignSlot.findIndex((el) => el === 0 || el === null);
+    expect(absentIdx).toBeGreaterThanOrEqual(0);
+    wireWithForeignSlot[absentIdx] = 'foreign-b-value';
+    expectValidationError(parseDiscUnionKeys, wireWithForeignSlot, 'union');
+    expectValidationError(parseDiscStrict, wireWithForeignSlot, 'union');
+
+    // Enveloped compact union with sub-wrapped property.
+    const prepEnv = createPrepareForJsonFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'compact'});
+    const parseEnv = createParseFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'compact'});
+    const oracleEnv = createReferenceParse<EnvelopedSubWrapUnion>(
+      createRestoreFromJsonFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'compact'}),
+      createValidateFn<EnvelopedSubWrapUnion>()
+    );
+    for (const value of [
+      {kind: 'a', payload: new Date(ISO)},
+      {kind: 'b', payload: 'text'},
+      ['p', 'q'],
+    ] as EnvelopedSubWrapUnion[]) {
+      const wire = JSON.parse(JSON.stringify(prepEnv(value)));
+      assertParseMatchesOracle(parseEnv, oracleEnv, wire);
+    }
+
+    // Union with an index-signature member stays keyed at top level while nested objects positionalize.
+    const prepMixed = createPrepareForJsonFn<MixedIndexUnion>(undefined, {strategy: 'compact'});
+    const parseMixed = createParseFn<MixedIndexUnion>(undefined, {strategy: 'compact'});
+    const oracleMixed = createReferenceParse<MixedIndexUnion>(
+      createRestoreFromJsonFn<MixedIndexUnion>(undefined, {strategy: 'compact'}),
+      createValidateFn<MixedIndexUnion>()
+    );
+    for (const value of [
+      {id: 'm1', inner: {n: 5}},
+      {a: 1, b: 2},
+    ] as MixedIndexUnion[]) {
+      const wire = JSON.parse(JSON.stringify(prepMixed(value)));
+      assertParseMatchesOracle(parseMixed, oracleMixed, wire);
+    }
+  });
+
+  it('handles recursive compact types and rejects circular positional arrays', () => {
+    const prep = createPrepareForJsonFn<RecNode>(undefined, {strategy: 'compact'});
+    const parseRec = createParseFn<RecNode>(undefined, {strategy: 'compact', rejectCircularRefs: true});
+    const sample: RecNode = {val: 1, next: {val: 2}};
+    const parseRecRefl = createParseFn(sample, {strategy: 'compact', rejectCircularRefs: true});
+    const oracle = createReferenceParse<RecNode>(
+      createRestoreFromJsonFn<RecNode>(undefined, {strategy: 'compact'}),
+      createValidateFn<RecNode>()
+    );
+
+    const wire = JSON.parse(JSON.stringify(prep({val: 1, next: {val: 2, next: {val: 3}}})));
+    assertParseMatchesOracle(parseRec, oracle, wire);
+    assertParseMatchesOracle(parseRecRefl, oracle, wire);
+
+    const cyclicPositional: unknown[] = [1, null];
+    cyclicPositional[1] = cyclicPositional;
+    expect(() => parseRec(cyclicPositional)).toThrow(CircularReferenceError);
+    expect(() => parseRecRefl(cyclicPositional)).toThrow(CircularReferenceError);
+  });
+});

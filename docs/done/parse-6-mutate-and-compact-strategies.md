@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: blocked
+status: done
 created: 2026-12-06
 ---
 
@@ -42,7 +42,7 @@ Docs: none, because final public docs land together with `createJsonParseFn` and
 
 ## Fuzzing
 
-Cheap oracle: `assertParseMatchesOracle` across all 3 strategies (`clone`, `mutate`, `compact`), verifying `prepareForJson(strategy) -> parse(strategy)` round-trips identically to `restoreFromJson(strategy) + getValidationErrors`.
+Deferred to Phase 7 (the unified parse fuzz/oracle lane), as approved in the plan.
 
 ## Out of scope
 

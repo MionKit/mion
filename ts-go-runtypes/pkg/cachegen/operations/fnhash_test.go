@@ -14,7 +14,8 @@ import (
 // +1: restoreFromJsonClone (rjs), the stripping decode mirror of prepareForJsonClone.
 // +2: removeUnknownKeys under `sharedValues: 'share'` (ruks) and `'refuse'` (rukr).
 // +18: prs, prst, pruk (6 keys each: 3 numberModes × 2 circularGuard).
-const expectedCanonicalKeyCount = 19 + 9 + 1 + 1 + 12 + 12 + 1 + 2 + 18 // +1: the jsonSchema (jsc) document operation; +1: the classSerializerReg (csr) name card
+// +30: prm, prmt, prmk, prc, prck (6 keys each: 3 numberModes × 2 circularGuard).
+const expectedCanonicalKeyCount = 19 + 9 + 1 + 1 + 12 + 12 + 1 + 2 + 18 + 30 // +1: the jsonSchema (jsc) document operation; +1: the classSerializerReg (csr) name card
 
 func TestFnHashCollisionFree(t *testing.T) {
 	// Runs at init too, but assert here so the failure is a test, not a panic.

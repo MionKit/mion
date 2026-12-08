@@ -93,14 +93,93 @@ overrideParse<Custom>((v) => ({raw: String(v)}));
 export const parsePlain = createParseFn<Custom>();
 export const parseStrict = createParseFn<Custom>(undefined, {checkUnknowns: true});
 export const parseUnion = createParseFn<Custom>(undefined, {checkUnionUnknowns: true});
+export const parseMutate = createParseFn<Custom>(undefined, {strategy: 'mutate'});
+export const parseMutateStrict = createParseFn<Custom>(undefined, {strategy: 'mutate', checkUnknowns: true});
+export const parseMutateUnion = createParseFn<Custom>(undefined, {strategy: 'mutate', checkUnionUnknowns: true});
+export const parseCompact = createParseFn<Custom>(undefined, {strategy: 'compact'});
+export const parseCompactUnion = createParseFn<Custom>(undefined, {strategy: 'compact', checkUnionUnknowns: true});
 `)
-	for _, opName := range []string{"parseClone", "parseCloneStrict", "parseCloneUnionKeys"} {
+	for _, opName := range []string{
+		"parseClone", "parseCloneStrict", "parseCloneUnionKeys",
+		"parseMutate", "parseMutateStrict", "parseMutateUnionKeys",
+		"parseCompact", "parseCompactUnionKeys",
+	} {
 		name, ok := findEntryWith(modules, familyPrefix(t, opName))
 		if !ok {
 			t.Fatalf("missing overridden entry for %s\nmodules: %v", opName, keys(modules))
 		}
 		if body := modules[name]; len(body) == 0 {
 			t.Fatalf("empty entry body for %s", name)
+		}
+	}
+}
+
+func TestParseOptions_MutateAndCompactStrategyRouting(t *testing.T) {
+	modules := scanEntryModules(t, `import {createParseFn} from '@mionjs/run-types';
+interface Box { n: number }
+export const mutatePlain = createParseFn<Box>(undefined, {strategy: 'mutate'});
+export const mutateStrict = createParseFn<Box>(undefined, {strategy: 'mutate', checkUnknowns: true});
+export const mutateUnion = createParseFn<Box>(undefined, {strategy: 'mutate', checkUnionUnknowns: true});
+export const mutateBoth = createParseFn<Box>(undefined, {strategy: 'mutate', checkUnknowns: true, checkUnionUnknowns: true});
+export const compactPlain = createParseFn<Box>(undefined, {strategy: 'compact'});
+export const compactUnion = createParseFn<Box>(undefined, {strategy: 'compact', checkUnionUnknowns: true});
+export const compactStrict = createParseFn<Box>(undefined, {strategy: 'compact', checkUnknowns: true});
+`)
+	for _, opName := range []string{"parseMutate", "parseMutateStrict", "parseMutateUnionKeys", "parseCompact", "parseCompactUnionKeys"} {
+		if _, ok := findEntryWith(modules, familyPrefix(t, opName)); !ok {
+			t.Fatalf("missing %s entry\nmodules: %v", opName, keys(modules))
+		}
+	}
+
+	// Paired reflection equivalence for mutate and compact.
+	staticMutate := scanEntryModules(t, `import {createParseFn} from '@mionjs/run-types';
+interface Box { n: number }
+export const fn = createParseFn<Box>(undefined, {strategy: 'mutate'});
+`)
+	reflMutate := scanEntryModules(t, `import {createParseFn} from '@mionjs/run-types';
+interface Box { n: number }
+const box: Box = {n: 1};
+export const fn = createParseFn(box, {strategy: 'mutate'});
+`)
+	for k := range staticMutate {
+		if _, ok := reflMutate[k]; !ok {
+			t.Fatalf("mutate static module %q missing from reflection build\nreflection: %v", k, keys(reflMutate))
+		}
+	}
+
+	staticCompact := scanEntryModules(t, `import {createParseFn} from '@mionjs/run-types';
+interface Box { n: number }
+export const fn = createParseFn<Box>(undefined, {strategy: 'compact'});
+`)
+	reflCompact := scanEntryModules(t, `import {createParseFn} from '@mionjs/run-types';
+interface Box { n: number }
+const box: Box = {n: 1};
+export const fn = createParseFn(box, {strategy: 'compact'});
+`)
+	for k := range staticCompact {
+		if _, ok := reflCompact[k]; !ok {
+			t.Fatalf("compact static module %q missing from reflection build\nreflection: %v", k, keys(reflCompact))
+		}
+	}
+
+	// Orthogonal numberMode and rejectCircularRefs on mutate and compact.
+	orthoModules := scanEntryModules(t, `import {createParseFn} from '@mionjs/run-types';
+interface Node { v: number; next?: Node }
+export const mutTypeof = createParseFn<Node>(undefined, {strategy: 'mutate', numberMode: 'typeof'});
+export const mutCirc = createParseFn<Node>(undefined, {strategy: 'mutate', rejectCircularRefs: true});
+export const cmpNotNaN = createParseFn<Node>(undefined, {strategy: 'compact', numberMode: 'notNaN'});
+export const cmpCirc = createParseFn<Node>(undefined, {strategy: 'compact', rejectCircularRefs: true});
+`)
+	mutOp, _ := operations.ByName("parseMutate")
+	cmpOp, _ := operations.ByName("parseCompact")
+	for label, hash := range map[string]string{
+		"mutate+typeof":    operations.FnHashFor(mutOp, []string{"numberTypeof"}, "", false),
+		"mutate+circular":  operations.FnHashFor(mutOp, nil, "", true),
+		"compact+notNaN":   operations.FnHashFor(cmpOp, []string{"numberNotNaN"}, "", false),
+		"compact+circular": operations.FnHashFor(cmpOp, nil, "", true),
+	} {
+		if _, ok := findEntryWith(orthoModules, hash+"_"); !ok {
+			t.Fatalf("missing emitted entry for %s (prefix %q)\nmodules: %v", label, hash+"_", keys(orthoModules))
 		}
 	}
 }
