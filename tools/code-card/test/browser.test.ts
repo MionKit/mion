@@ -86,23 +86,23 @@ describe('code card in Chromium', {timeout: 60_000}, () => {
     expect(played).toEqual(final);
   });
 
-  it('CardBatchCompile: a packet shows only while it rides its arrow; a phone reads the run scene top to bottom', async () => {
+  it('CardBatchCompile: a packet shows only while it rides its arrow; a phone reads the merge scene top to bottom', async () => {
     const result = await withBrowser(`${base}/card/batch?shot`, (cli) =>
       evalJson(
         cli,
         `async () => {
           await window.cardChecks;
           const loop = document.querySelector('.cc-loop');
-          const run = document.querySelectorAll('.cc-loop-item')[1];
-          const packets = () => [...run.querySelectorAll('.cc-bc-packet')].map((el) => Number(getComputedStyle(el).opacity));
+          const merge = document.querySelectorAll('.cc-loop-item')[1];
+          const packets = () => [...merge.querySelectorAll('.cc-bc-packet')].map((el) => Number(getComputedStyle(el).opacity));
           const still = packets();
-          // 0.22 into the run scene's turn: the id rides its arrow (0.14 to 0.3), the answer has not left
+          // 0.32 into the merge scene's turn: the id rides its arrow (0.24 to 0.4)
           const stillTime = loop.style.getPropertyValue('--cc-loop-t');
-          loop.style.setProperty('--cc-loop-t', String((1 + 0.22) / 2));
+          loop.style.setProperty('--cc-loop-t', String((1 + 0.32) / 2));
           const riding = packets();
           loop.style.setProperty('--cc-loop-t', stillTime);
           window.cardPlayer.card.style.width = '360px';
-          const order = [...run.querySelectorAll('.cc-bc-box, .cc-bc-say')]
+          const order = [...merge.querySelectorAll('.cc-bc-box, .cc-bc-say')]
             .sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top)
             .map((el) => (el.querySelector('code') ?? el).textContent.trim());
           return {still, riding, order};
@@ -110,9 +110,9 @@ describe('code card in Chromium', {timeout: 60_000}, () => {
       )
     );
     expect(result).toEqual({
-      still: [0, 0],
-      riding: [1, 0],
-      order: ['POST /mion-batch?id=b_7Kq2', 'only the id', '✓finds b_7Kq2', '2 routes + mapper', 'one answer', '[[order], [user]]'],
+      still: [0],
+      riding: [1],
+      order: ['orders.getById', 'users.getById', 'merges once', 'orders.getById', '✓cached for b_7Kq2'],
     });
   });
 });

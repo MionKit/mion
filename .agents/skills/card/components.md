@@ -52,12 +52,22 @@ props, its limits, how it enters. Add a component → add its entry ([content.md
   - Inside a `CardLoop`: the call chip, a track growing down (to the client row only when stopped), the client
     check, the server check, then the result line.
 
-- **`CardBatchCompile`**: one scene of a batch compiled at build time, for a `CardLoop` of two items.
-  A "1 · Build time → 2 · Run time" header marks the scene.
-  - `scene="build"`: the client code gets an id, the build copies the batch into the server's table.
-  - `scene="run"`: only the id travels, the server finds it, runs the routes and the mapper, one answer travels back.
-  - Props: `scene`, `code` (1 to 4 lines), `id` (≤ 8 characters), `routes` (names, run order), `mapper`, `result`.
+- **`CardBatchCompile`**: one scene of batch compilation, for a `CardLoop` of two items.
+  A "1 · Build time → 2 · First request" header marks the scene.
+  - `scene="build"`: Shiki-highlighted client code gets an id; the build compiles the batch plan and copies the
+    mapper into the server.
+  - `scene="merge"`: on first request, separate route chains + middleware merge into one cached execution chain
+    for that batch id.
+  - Props: `scene`, `code` (1 to 4 lines), `id` (≤ 8 characters), `routes` (names, run order), `mapping`,
+    `mapper`, `middleware`.
   - Beats timed by `--cc-at`; `data-cc-at="travel"` rides a packet along an arrow. Phones: one column.
+
+- **`CardBatchFlow`**: four-step batch flow inside a `CardWindow`, with Shiki-highlighted code.
+  - Steps: 1. client composes routes + mapper, 2. build compiles plan, 3. one HTTP request sends only the batch
+    id, 4. server runs routes and chains mapper output into the next.
+  - Props: `code` (1 to 4 lines), `id` (≤ 8 characters), `routes` (2 route names), `mapper`, `mappedValue`,
+    `result`.
+  - Enters step by step with `nextStep()`; phones stack into one column.
 
 Entrance order = render order. `CardFrame`'s `step` is the gap between two elements, `speed` one entrance.
 Bars: say in the subtitle what before and after are, or name them in `CardBars`.

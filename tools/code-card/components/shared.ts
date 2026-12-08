@@ -1,4 +1,5 @@
 import {inject, provide} from 'vue';
+import {codeToHtml} from 'shiki';
 
 const KEY = Symbol('code-card-sequence');
 
@@ -13,6 +14,11 @@ export function provideSequence(): typeof nextStep {
 export function nextStep(): {'--cc-i': number} {
   const sequence = inject<{next: number} | null>(KEY, null);
   return {'--cc-i': sequence ? sequence.next++ : 0};
+}
+
+/** Highlights a short code snippet with the card's Shiki theme for inline boxes. */
+export function highlightSnippet(code: string, lang = 'ts'): Promise<string> {
+  return codeToHtml(code, {lang, theme: 'tokyo-night'});
 }
 
 /** A bar or diff value written with separators ("197,349") as a number; NaN when it is not one. */
