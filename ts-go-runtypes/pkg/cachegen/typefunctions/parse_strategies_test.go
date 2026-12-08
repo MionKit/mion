@@ -139,6 +139,65 @@ func TestParseMutate_InPlaceShapes(t *testing.T) {
 			t.Errorf("last mutate union arm needs no probe, got:\n%s", code)
 		}
 	})
+
+	t.Run("parseMutateUnionKeys checks member keys before mutating non-last union arm", func(t *testing.T) {
+		armSub := &reflection.RunType{
+			ID:   "armSub",
+			Kind: reflection.KindObjectLiteral,
+			Children: []*reflection.RunType{
+				{ID: "s1", Kind: reflection.KindPropertySignature, Name: "at", Child: dateRT},
+				{ID: "s2", Kind: reflection.KindPropertySignature, Name: "a", Child: numRT},
+			},
+		}
+		armSup := &reflection.RunType{
+			ID:   "armSup",
+			Kind: reflection.KindObjectLiteral,
+			Children: []*reflection.RunType{
+				{ID: "p1", Kind: reflection.KindPropertySignature, Name: "at", Child: dateRT},
+				{ID: "p2", Kind: reflection.KindPropertySignature, Name: "a", Child: numRT},
+				{ID: "p3", Kind: reflection.KindPropertySignature, Name: "b", Child: strRT},
+			},
+		}
+		unionRT := &reflection.RunType{
+			ID:       "uMutKeys",
+			Kind:     reflection.KindUnion,
+			Children: []*reflection.RunType{armSub, armSup},
+		}
+		refTable := map[string]*reflection.RunType{"armSub": armSub, "armSup": armSup, "uMutKeys": unionRT}
+		code := compileParseStrategy(t, unionRT, refTable, ParseUnionKeysEmitter{ParseEmitter{strategy: parseStrategyMutate}}, "prmk_")
+		probeIdx := strings.Index(code, "_armSub?.fn(")
+		keyCheckIdx := strings.Index(code, "throw utl.invalid('union');")
+		mutateIdx := strings.Index(code, "['at'] = ")
+		if probeIdx < 0 || keyCheckIdx < 0 || mutateIdx < 0 {
+			t.Fatalf("expected probe, member-key check, and in-place mutation in:\n%s", code)
+		}
+		if !(probeIdx < keyCheckIdx && keyCheckIdx < mutateIdx) {
+			t.Errorf("member-key check must run after probe and before in-place mutation (probe=%d keyCheck=%d mutate=%d):\n%s", probeIdx, keyCheckIdx, mutateIdx, code)
+		}
+	})
+
+	t.Run("mutate union skips parseClone probe for non-mutating atomic arms but probes array arms", func(t *testing.T) {
+		scalarUnion := &reflection.RunType{
+			ID:       "uScalar",
+			Kind:     reflection.KindUnion,
+			Children: []*reflection.RunType{numRT, strRT},
+		}
+		scalarCode := compileParseStrategy(t, scalarUnion, map[string]*reflection.RunType{"num": numRT, "str": strRT, "uScalar": scalarUnion}, ParseEmitter{strategy: parseStrategyMutate}, "prm_")
+		if strings.Contains(scalarCode, "_num?.fn(") {
+			t.Errorf("non-mutating number arm should not emit parseClone probe, got:\n%s", scalarCode)
+		}
+
+		strArr := &reflection.RunType{ID: "strArr", Kind: reflection.KindArray, Child: strRT}
+		arrUnion := &reflection.RunType{
+			ID:       "uArr",
+			Kind:     reflection.KindUnion,
+			Children: []*reflection.RunType{strArr, strRT},
+		}
+		arrCode := compileParseStrategy(t, arrUnion, map[string]*reflection.RunType{"strArr": strArr, "str": strRT, "uArr": arrUnion}, ParseEmitter{strategy: parseStrategyMutate}, "prm_")
+		if !strings.Contains(arrCode, "_strArr?.fn(") {
+			t.Errorf("mutating string[] arm must probe via parseClone before mutating, got:\n%s", arrCode)
+		}
+	})
 }
 
 func TestParseCompact_PositionalShapes(t *testing.T) {
@@ -231,7 +290,7 @@ func TestParseCompact_PositionalShapes(t *testing.T) {
 			},
 		}
 		refTable := map[string]*reflection.RunType{"cNode": nodeRT}
-		skel := buildCircularSkeletonWithMode(nodeRT, refTable, true, true)
+		skel := buildCircularSkeleton(nodeRT, refTable, true, true)
 		if skel == nil {
 			t.Fatal("expected non-nil compact wire circular skeleton")
 		}

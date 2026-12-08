@@ -16,7 +16,7 @@ func compileParseWalker(t *testing.T, root *reflection.RunType, types map[string
 	walker.InnerPrefix = innerPrefix
 	if rejectCircular {
 		walker.RejectCircular = true
-		walker.CircularSkeleton = buildCircularSkeleton(root, types, true)
+		walker.CircularSkeleton = buildCircularSkeleton(root, types, true, false)
 	}
 	code, noop, unsupported := walker.Compile()
 	return walker, code, noop, unsupported
@@ -268,7 +268,7 @@ func TestBuildWireCircularSkeleton_SetMapUnionAndRestTuple(t *testing.T) {
 		"pSet": pSet, "pMap": pMap, "pMapKey": pMapKey, "node": nodeRT,
 	}
 
-	wireSkel := buildCircularSkeleton(nodeRT, types, true)
+	wireSkel := buildCircularSkeleton(nodeRT, types, true, false)
 	if wireSkel == nil {
 		t.Fatal("expected non-nil wire skeleton")
 	}
@@ -296,7 +296,7 @@ func TestBuildWireCircularSkeleton_SetMapUnionAndRestTuple(t *testing.T) {
 			Children:   []*reflection.RunType{makeRef("armObj"), makeRef("date")},
 		}
 		uTypes := map[string]*reflection.RunType{"date": dateRT, "pNext": pNext, "armObj": armObj, "envUnion": envUnion}
-		got := buildCircularSkeleton(envUnion, uTypes, true).JSLiteral()
+		got := buildCircularSkeleton(envUnion, uTypes, true, false).JSLiteral()
 		want := `{c:[1],e:[[{p:[['k','next']],t:0},{p:[['k',1],['k','next']],t:0}]]}`
 		if got != want {
 			t.Errorf("enveloped union wire skeleton mismatch:\n got: %s\nwant: %s", got, want)
@@ -313,7 +313,7 @@ func TestBuildWireCircularSkeleton_SetMapUnionAndRestTuple(t *testing.T) {
 			Children:   []*reflection.RunType{makeRef("head"), makeRef("rest")},
 		}
 		tTypes := map[string]*reflection.RunType{"str": strRT, "head": headMember, "rest": restMember, "recTuple": recTuple}
-		got := buildCircularSkeleton(recTuple, tTypes, true).JSLiteral()
+		got := buildCircularSkeleton(recTuple, tTypes, true, false).JSLiteral()
 		want := `{c:[1],e:[[{p:[['k',1],['a']],t:0},{p:[['a']],t:0}]]}`
 		if got != want {
 			t.Errorf("rest tuple wire skeleton mismatch:\n got: %s\nwant: %s", got, want)
