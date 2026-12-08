@@ -52,14 +52,10 @@ type CircularSkeleton struct {
 
 // BuildCircularSkeleton returns the cycle-edge graph for root, or nil if acyclic (armed factory then emits no guard).
 func BuildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflection.RunType) *CircularSkeleton {
-	return buildCircularSkeleton(root, refTable, false)
+	return buildCircularSkeleton(root, refTable, false, false)
 }
 
-func buildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflection.RunType, wireMode bool) *CircularSkeleton {
-	return buildCircularSkeletonWithMode(root, refTable, wireMode, false)
-}
-
-func buildCircularSkeletonWithMode(root *reflection.RunType, refTable map[string]*reflection.RunType, wireMode, compactWireMode bool) *CircularSkeleton {
+func buildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflection.RunType, wireMode, compactWireMode bool) *CircularSkeleton {
 	if root == nil {
 		return nil
 	}

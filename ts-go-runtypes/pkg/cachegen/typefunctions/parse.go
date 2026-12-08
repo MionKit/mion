@@ -58,10 +58,8 @@ func (ParseEmitter) EmitCircularGuard(fcpAlias, skeletonConst string) string {
 	return "const cyR=" + fcpAlias + "(v," + skeletonConst + ");if(cyR)throw utl.circularError(cyR);"
 }
 
-func (ParseEmitter) UsesWireCircularSkeleton() {}
-
-func (e ParseEmitter) UsesCompactWireCircularSkeleton() bool {
-	return e.strategy == parseStrategyCompact
+func (emitter ParseEmitter) usesWireCircularSkeleton() bool {
+	return emitter.strategy == parseStrategyCompact
 }
 
 func (ParseEmitter) Finalize(raw string) (string, bool) {
@@ -74,11 +72,11 @@ func (ParseEmitter) Finalize(raw string) (string, bool) {
 
 func (ParseEmitter) ReturnName() string { return "v" }
 
-func (e ParseEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+func (emitter ParseEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	base := emitParseKind(rt, ctx, e.strategy)
+	base := emitParseKind(rt, ctx, emitter.strategy)
 	return applyParsePostConstraints(rt, ctx, base)
 }
 

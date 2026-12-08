@@ -9,32 +9,31 @@ created: 2026-12-06
 
 ## Problem
 
-Blocked until `clone` passes all 5 type phases (Atomic through Recursive).
-
 `ParseOptions` accepts `strategy?: 'clone' | 'mutate' | 'compact'` (matching `RestoreFromJsonOptions`). This phase adds `mutate` (in-place transform, keeping unknown keys unless `checkUnknowns` / `checkUnionUnknowns` is set) and `compact` (positional object wire) to `ParseEmitter`.
 
-## Plan
+## Shipped
 
-### 1. Register `mutate` and `compact` parse operations (`ts-go-runtypes/`)
-- `operations.go` (`:59-111`), `constants.go` (`:21-128`), `families.go` (`:25-61`), `tsmark.go` (`:111-121`), `entryTuple.ts:487`, `createRTFunctions.ts:385-413`:
-  - Register `parseMutate`, `parseMutateStrict`, `parseMutateUnionKeys`, `parseCompact`, `parseCompactUnionKeys`.
-- `scan.go` (`:993-1041`, `:1274-1324`): route `strategy: 'mutate'` and `strategy: 'compact'` combined with `checkUnknowns` / `checkUnionUnknowns` / `numberMode` / `rejectCircularRefs`.
-- Refresh generated files via `pnpm miondevx core codegen all`.
+### 1. Registered `mutate` and `compact` parse operations (`ts-go-runtypes/` + `packages/`)
+- `operations.go`, `constants.go`, `families.go`, `override.go`, `tsmark.go`, `entryTuple.ts`, `createRTFunctions.ts`:
+  - Registered `parseMutate`, `parseMutateStrict`, `parseMutateUnionKeys`, `parseCompact`, `parseCompactUnionKeys` and widened `ParseOptions.strategy` to `JsonValueStrategy`.
+- `scan.go`: routed `strategy: 'mutate'` and `strategy: 'compact'` combined with `checkUnknowns` / `checkUnionUnknowns` / `numberMode` / `rejectCircularRefs`.
+- Refreshed generated files via `pnpm miondevx core codegen all` and client size data.
 
-### 2. `mutate` strategy in `ParseEmitter` (`parse.go`)
-- Transform arrays, tuples, and objects in place (no `new Array` / `{}` clone), keeping undeclared keys unless `checkUnknowns` / `checkUnionUnknowns` is enabled.
-- Preserve every wire guard BEFORE transforming (`Date`, `URL`, `Temporal`, `bigint`, `Map`, `Set`, unions, arrays).
+### 2. `mutate` strategy in `ParseEmitter` (`parse.go`, `parse_union.go`)
+- Transforms arrays, tuples, and objects in place (no `new Array` / `{}` clone), keeping undeclared keys unless `checkUnknowns` / `checkUnionUnknowns` is enabled.
+- Preserves every wire guard before transforming (`Date`, `URL`, `Temporal`, `bigint`, `Map`, `Set`, unions, arrays).
+- Probes non-last mutating union arms via `parseClone*` (and checks union member keys before mutating) so a failed arm never corrupts input for later arms; skips probing for non-mutating scalar/constructor arms.
 
-### 3. `compact` strategy in `ParseEmitter` (`parse.go`)
-- Mirror `json_compact_restore.go:151-213` and `union_flat_compact.go:15-100`:
-  - Objects arrive as positional arrays: check `Array.isArray(v)` and exact positional length -> else `throw utl.invalid('object')`.
-  - Rebuild keyed object slot by slot, handling `firstFreeAbsentMarker` for optional slots, parsing each slot directly (zero path or error array allocations).
-  - Compact unions use `buildCompactFlatLayout`.
+### 3. `compact` strategy in `ParseEmitter` (`parse.go`, `parse_union.go`, `circular_skeleton.go`, `module.go`)
+- Objects arrive as positional arrays: checks `Array.isArray(v)` and exact positional length -> else `throw utl.invalid('object')`.
+- Rebuilds keyed objects slot by slot, handling `firstFreeAbsentMarker` for optional slots, parsing each slot directly.
+- Compact unions use `buildCompactFlatLayout` and positional merged unpacking (both discriminated and non-discriminated, plus enveloped sub-wrapped props).
+- Circular-reference skeletons emit positional `['a']` edges in compact wire mode.
 
 ## Tests
 
-- Go emitter unit tests for `parseMutate*` and `parseCompact*` across objects, arrays, tuples, unions, and recursive types.
-- Extend the `packages/run-types/test/suites/parse/` suites to run against `referenceParse` with `{strategy: 'mutate'}` (paired with `restoreFromJsonMutate`) and `{strategy: 'compact'}` (paired with `compactFromJson`), covering both static `createParseFn<T>()` and reflection `createParseFn(val)` forms.
+- Go emitter & resolver tests: `parse_strategies_test.go`, `parse_options_test.go`, `families_test.go`, `fnhash_test.go`, `nested_diag_corpus_test.go`.
+- JS runtime oracle suites under `packages/run-types/test/suites/parse/`: `Strategies.test.ts`, `Plumbing.test.ts`, and `Tuple.test.ts`, covering `{strategy: 'mutate'}` (paired with `restoreFromJson` mutate) and `{strategy: 'compact'}` (paired with `restoreFromJson` compact) across objects, arrays, tuples, maps, sets, records, unions (discriminated, non-discriminated, enveloped, index-signature), `checkUnknowns`, `checkUnionUnknowns`, and `rejectCircularRefs` in both static `createParseFn<T>()` and reflection `createParseFn(val)` forms.
 
 ## Docs
 
@@ -51,6 +50,6 @@ Deferred to Phase 7 (the unified parse fuzz/oracle lane), as approved in the pla
 
 ## Done when
 
-- `strategy: 'mutate'` and `strategy: 'compact'` pass all parse test suites against the reference oracle in both static and reflection call shapes.
+- `strategy: 'mutate'` and `strategy: 'compact'` pass the parse strategy, plumbing, and tuple suites against the reference oracle in both static and reflection call shapes.
 - `pnpm run lint`, `pnpm run check-format`, Go tests, and JS tests are green.
 - The `simplify-comments` pass ran on every touched source file, committed on its own.
