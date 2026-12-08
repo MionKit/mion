@@ -97,4 +97,4 @@ Check every added or changed section. In this order, first match wins:
 - `--notes` (`dev`, `build`, `preview`, `container-build`): [notes tool](site-layers/shared/review-notes/AGENTS.md).
 - Agents: `dev --agent` = own `tsrt-website-agent` container on :3100, stops after ~5 min idle (never hits a human's
   :3000). Browser checks: [website-browser](../../.agents/skills/website-browser/SKILL.md).
-- In-container: `pnpm run dev`, `pnpm run dev:fresh`, `pnpm run build`, `pnpm run preview`, `node site-layers/shared/scripts/check-links.mts` (broken code-import paths).
+- In-container: `pnpm run dev|dev:fresh|build|preview`, `pnpm run check-links` (broken code-import paths).
