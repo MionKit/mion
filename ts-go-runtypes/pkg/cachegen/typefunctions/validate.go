@@ -1012,10 +1012,6 @@ func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCo
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	parts := []string{"typeof " + v + " === 'object' && " + v + " !== null"}
-	// Publish the sibling-named-props set so an index-signature child can skip those keys at the top of its for-in loop.
-	// No-op when the object has no index sig or no named props.
-	publishSiblingNamedKeysForIndexSig(rt, ctx)
-	publishSiblingPatternsForIndexSig(rt, ctx)
 	allOptional := true
 	hasContributingChild := false
 	// Set by the loop below when a REQUIRED, CONTRIBUTING property has a name no array can supply — see objectNeedsBrandGuard.
@@ -1060,7 +1056,7 @@ func emitObjectValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCo
 		parts = append(parts, childRT.Code)
 	}
 	if len(indexSigs) > 0 {
-		idxRT := emitIndexSignaturesValidate(indexSigs, ctx, v)
+		idxRT := emitIndexSignaturesValidate(rt, indexSigs, ctx, v)
 		if idxRT.Type == CodeNS {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -1152,12 +1148,12 @@ func emitPropertyValidate(rt *reflection.RunType, ctx *EmitContext, v string) RT
 
 // emitIndexSignatureValidate handles a standalone KindIndexSignature.
 func emitIndexSignatureValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return emitIndexSignaturesValidate([]*reflection.RunType{rt}, ctx, v)
+	return emitIndexSignaturesValidate(nil, []*reflection.RunType{rt}, ctx, v)
 }
 
 // emitIndexSignaturesValidate emits one for-in loop ordered narrowest-first (pattern, number, string)
 // so each key matches at most one arm and single/same-value records stay one flat loop.
-func emitIndexSignaturesValidate(sigs []*reflection.RunType, ctx *EmitContext, v string) RTCode {
+func emitIndexSignaturesValidate(parent *reflection.RunType, sigs []*reflection.RunType, ctx *EmitContext, v string) RTCode {
 	var live []*reflection.RunType
 	for _, sig := range sigs {
 		if sig == nil || sig.Child == nil || symbolKeyedIndexSignatureDrop(sig, ctx) {
@@ -1192,6 +1188,10 @@ func emitIndexSignaturesValidate(sigs []*reflection.RunType, ctx *EmitContext, v
 	if len(arms) == 1 && arms[0].guard == "" && arms[0].code == "" {
 		return RTCode{Code: "", Type: CodeE}
 	}
+	if parent != nil {
+		publishSiblingNamedKeysForIndexSig(parent, ordered[0], ctx)
+		publishSiblingPatternsForIndexSig(parent, ordered[0], ctx)
+	}
 	var body strings.Builder
 	body.WriteString("for (const " + keyVar + " in " + v + ") { ")
 	body.WriteString("if (" + unsafeKeyCheck(keyVar) + ") return false; ")
@@ -1220,7 +1220,11 @@ func emitIndexSignaturesValidate(sigs []*reflection.RunType, ctx *EmitContext, v
 			}
 			hasCatchAll = true
 			if arm.code != "" {
-				body.WriteString("else { if (!(" + arm.code + ")) return false; } ")
+				if i == 0 {
+					body.WriteString("if (!(" + arm.code + ")) return false; ")
+				} else {
+					body.WriteString("else { if (!(" + arm.code + ")) return false; } ")
+				}
 			}
 			break
 		}

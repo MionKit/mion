@@ -123,4 +123,9 @@ describe('overlapping index signatures with different value types', () => {
     const strip = createRemoveUnknownKeysFn<PatternAndString>();
     expect(strip(make())).toEqual(make());
   });
+
+  it('drops non-numeric keys in removeUnknownKeys for standalone number index signatures', () => {
+    const strip = createRemoveUnknownKeysFn<{[k: number]: string}>();
+    expect(strip({0: 'a', extra: 'b'} as {[k: number]: string})).toEqual({0: 'a'});
+  });
 });

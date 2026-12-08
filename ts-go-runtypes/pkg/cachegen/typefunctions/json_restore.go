@@ -191,7 +191,7 @@ func emitPropertyRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v str
 
 // emitIndexSignatureRestoreFromJson delegates to the shared mutate index-signature loop in restore mode.
 func emitIndexSignatureRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return emitIndexSignaturesJsonMutate([]*reflection.RunType{rt}, ctx, v, true)
+	return emitIndexSignaturesJsonMutate(nil, []*reflection.RunType{rt}, ctx, v, true)
 }
 
 // emitTupleRestoreFromJson throws on an array not in its fixed-length wire form when the tuple has an optional or rest
