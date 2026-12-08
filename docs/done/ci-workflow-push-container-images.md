@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-08
 ---
 
@@ -24,7 +24,7 @@ needed.
 
 1. **Inspect existing image registry & workflows**:
    - Read `scripts/container/image.mjs` to match exact image names (`website`, `e2e`, `mion-bench`, `drizzle-pg`,
-     `drizzle-mysql`, `drizzle-sqlite`, `drizzle-cloudflare`), GHCR repo names (`tsrt-website`, `mion-e2e`,
+     `drizzle-mysql`, `drizzle-sqlite`, `drizzle-cloudflare`), GHCR repo names (`tsrt-website`, `tsrt-e2e`,
      `mion-bench`, `mion-drizzle-pg`, `mion-drizzle-mysql`, `mion-drizzle-sqlite`, `mion-drizzle-cloudflare`),
      `DEPS_HASH` computation, `org.mionkit.deps-hash` label, and `--provenance=false --sbom=false` flags.
    - Read `.github/workflows/` conventions (pinned action SHAs, `permissions: contents: read` + `packages: write`,

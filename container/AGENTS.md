@@ -11,6 +11,8 @@ verdaccio + multi-bundler toolchains). Read before any container, bench, website
 - SEVEN images, all owned by [image.mjs](../scripts/container/image.mjs), published to GHCR under `ghcr.io/mionkit/`:
   `pnpm miondevx container <cmd> [website|e2e|mion-bench|drizzle-pg|drizzle-mysql|drizzle-sqlite|drizzle-cloudflare]`.
 - `pnpm miondevx container push`, no target → builds + pushes ALL SEVEN.
+- Native multi-arch push in CI (no QEMU): `gh workflow run container-images.yml -f image=<name>` (or `all`;
+  add `-f force=true` to rebuild even when GHCR already matches `DEPS_HASH` on both arches).
 - Shared podman/GHCR helpers: [engine.mjs](../scripts/lib/engine.mjs).
 - Pulling is the DEFAULT. `ensureImage` builds only when `MION_*_USE_LOCAL` is set, or the image's
   `org.mionkit.deps-hash` no longer matches the tree.

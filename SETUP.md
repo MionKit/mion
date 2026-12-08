@@ -259,6 +259,7 @@ Both are honoured by `container build-image` AND `container push`, and by every 
 | Authenticate (once) | `pnpm miondevx container login` | Reads the PAT from `GHCR_PAT`, pipes via `--password-stdin`. Only needed for a **private** package. |
 | Run (consume) | `pnpm miondevx website dev` / `pnpm miondevx bench` | Pulls the latest published image, then runs. This is the default. |
 | Publish | `pnpm miondevx container push` | Builds the **multi-arch** (`linux/amd64,linux/arm64`) images and pushes them. No target = ALL SEVEN; add `website`, `e2e`, `mion-bench`, `drizzle-pg`, `drizzle-mysql`, `drizzle-sqlite` or `drizzle-cloudflare` to push just one. |
+| Publish (CI, native) | `gh workflow run container-images.yml -f image=<name>` | Builds `linux/amd64` + `linux/arm64` natively on GitHub runners (no QEMU) and merges the GHCR manifest. Use `all` for all seven; add `-f force=true` to bypass the `DEPS_HASH` skip check. |
 | Build/run locally | `MION_WEBSITE_USE_LOCAL=1 pnpm miondevx website dev` (or `MION_VALIDATION_BENCH_USE_LOCAL=1`) | Skip the pull; build/use a local image. The maintainer/offline loop — also how you test a dep bump before pushing. |
 | Pull only | `pnpm miondevx container pull` | Fetch + retag without running. |
 
