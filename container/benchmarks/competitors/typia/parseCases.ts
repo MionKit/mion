@@ -1,4 +1,4 @@
-// Uses createAssertClone to match Mion's clone parse; wire-decoded types are NOT_SUPPORTED (no wire decoding).
+// Uses createAssert for JSON-native parse; wire-decoded types are NOT_SUPPORTED (no wire decoding).
 
 import typia, {tags} from 'typia';
 import {NOT_SUPPORTED, type ParseCompetitorCases} from '../../shared/harness/parseTypes.ts';
@@ -35,28 +35,28 @@ interface BoundedNumbers {
 const NO_WIRE_DECODE = NOT_SUPPORTED; // typia has no wire-to-JS-object decoding (Date, bigint, URL, Set, Map, Temporal)
 
 export const parseCases: ParseCompetitorCases = {
-  'REALWORLD.user': () => typia.misc.createAssertClone<ParseUser>(),
-  'REALWORLD.order': () => typia.misc.createAssertClone<ParseOrder>(),
-  'REALWORLD.blog_post': () => typia.misc.createAssertClone<ParseBlogPost>(),
-  'REALWORLD.product_page': () => typia.misc.createAssertClone<ParseProductPage>(),
-  'REALWORLD.to_be_checked': () => typia.misc.createAssertClone<ParseToBeChecked>(),
+  'REALWORLD.user': () => typia.createAssert<ParseUser>(),
+  'REALWORLD.order': () => typia.createAssert<ParseOrder>(),
+  'REALWORLD.blog_post': () => typia.createAssert<ParseBlogPost>(),
+  'REALWORLD.product_page': () => typia.createAssert<ParseProductPage>(),
+  'REALWORLD.to_be_checked': () => typia.createAssert<ParseToBeChecked>(),
   'REALWORLD.user_with_dates': NO_WIRE_DECODE,
   'REALWORLD.event_payload': NO_WIRE_DECODE,
-  'OBJECTS.simple': () => typia.misc.createAssertClone<SimpleObject>(),
-  'OBJECTS.extra_keys': () => typia.misc.createAssertClone<SimpleObject>(),
-  'OBJECTS.nested': () => typia.misc.createAssertClone<NestedObject>(),
-  'OBJECTS.optional_fields': () => typia.misc.createAssertClone<OptionalObject>(),
-  'OBJECTS.record_numbers': () => typia.misc.createAssertClone<Record<string, number>>(),
-  'UNIONS.primitive_union': () => typia.misc.createAssertClone<string | number | boolean>(),
-  'UNIONS.discriminated_json': () => typia.misc.createAssertClone<DiscriminatedJsonUnion>(),
+  'OBJECTS.simple': () => typia.createAssert<SimpleObject>(),
+  'OBJECTS.extra_keys': () => typia.createAssert<SimpleObject>(),
+  'OBJECTS.nested': () => typia.createAssert<NestedObject>(),
+  'OBJECTS.optional_fields': () => typia.createAssert<OptionalObject>(),
+  'OBJECTS.record_numbers': () => typia.createAssert<Record<string, number>>(),
+  'UNIONS.primitive_union': () => typia.createAssert<string | number | boolean>(),
+  'UNIONS.discriminated_json': () => typia.createAssert<DiscriminatedJsonUnion>(),
   'UNIONS.discriminated_with_date': NO_WIRE_DECODE,
-  'UNIONS.nullable_object': () => typia.misc.createAssertClone<{id: number; name: string} | null>(),
+  'UNIONS.nullable_object': () => typia.createAssert<{id: number; name: string} | null>(),
   'WIRE_TYPES.date': NO_WIRE_DECODE,
   'WIRE_TYPES.bigint': NO_WIRE_DECODE,
   'WIRE_TYPES.url': NO_WIRE_DECODE,
   'WIRE_TYPES.set_strings': NO_WIRE_DECODE,
   'WIRE_TYPES.map_string_number': NO_WIRE_DECODE,
   'WIRE_TYPES.temporal_instant': NO_WIRE_DECODE,
-  'FORMATS.account_signup': () => typia.misc.createAssertClone<AccountSignup>(),
-  'FORMATS.bounded_numbers': () => typia.misc.createAssertClone<BoundedNumbers>(),
+  'FORMATS.account_signup': () => typia.createAssert<AccountSignup>(),
+  'FORMATS.bounded_numbers': () => typia.createAssert<BoundedNumbers>(),
 };
