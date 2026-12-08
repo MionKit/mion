@@ -761,8 +761,6 @@ function stampSerializationMeta() {
 }
 
 // ── parse bench ──────────────────────────────────────────────────────────────
-// Wire-object parse throughput (valid decode + validate, and invalid fail-fast reject)
-// from container/benchmarks/results/parse/*.json.
 const PARSE_CASES_DIR = path.join(BENCH_DIR, 'shared/parse-cases');
 const PARSE_CASES_REPO_DIR = 'container/benchmarks/shared/parse-cases';
 const parseOrder = orderBy(BENCH_COLUMNS.parse);

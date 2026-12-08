@@ -1,7 +1,3 @@
-// Contract tests for the parse benchmark suite: column order, GitHub case source
-// resolution, gen-docs buildParseBench output shape (valid + invalid metrics, versions,
-// hover detail JSON), aggregate --parse exit codes, parseRunner correctness/isolation,
-// website page + benchAggregate compatibility, and CLI/registry wiring.
 import {describe, it, expect} from 'vitest';
 import {spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -128,7 +124,6 @@ describe('parse benchmark contracts', () => {
         )
       );
 
-      // aggregate.mjs --parse exits 0 when every supported case passed.
       const aggOk = spawnSync('node', [path.join(REPO_ROOT, 'container/benchmarks/aggregate.mjs'), '--parse'], {
         env: {...process.env, MION_VALIDATION_BENCH_RESULTS_DIR: resultsRoot},
         encoding: 'utf8',
@@ -173,7 +168,6 @@ describe('parse benchmark contracts', () => {
         parseInvalid: {valid: 4_000_000, status: 'ok'},
       });
 
-      // Website page props match index.json metrics and benchAggregate computes rows cleanly.
       const pageMd = readFileSync(
         path.join(REPO_ROOT, 'container/website/content/03.benchmarks/03.runtypes/06.parse.md'),
         'utf8'
@@ -187,7 +181,6 @@ describe('parse benchmark contracts', () => {
       const detail = JSON.parse(readFileSync(path.join(outRoot, 'parse', 'REALWORLD.user.json'), 'utf8'));
       expect(detail.competitors.length).toBeGreaterThanOrEqual(4);
 
-      // aggregate.mjs --parse exits 1 when a competitor has a failing case.
       writeFileSync(
         path.join(parseDir, 'zod.json'),
         JSON.stringify(
@@ -227,7 +220,7 @@ describe('parse benchmark contracts', () => {
         slug: 'synthetic',
         cases: {
           'OBJECTS.simple': {
-            // Mutates input in place; cloneWire must isolate samples so every check sees fresh wire data.
+            // Verifies cloneWire isolates samples when a parser mutates input in place.
             build: () => (value: unknown) => {
               if (!value || typeof value !== 'object') throw new Error('not object');
               const obj = value as Record<string, unknown>;

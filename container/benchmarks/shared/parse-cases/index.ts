@@ -1,6 +1,4 @@
-// Single source of truth for the shared parse benchmark cases: `ParseCaseKey`
-// drives per-competitor totality (`pnpm miondevx bench typecheck`) and
-// `iterateParseCases()` drives the parse runner. Zero library imports.
+// Shared parse case registry (zero library imports); ParseCaseKey drives `pnpm miondevx bench typecheck`.
 
 import {REALWORLD} from './Realworld.ts';
 import {OBJECTS} from './Objects.ts';

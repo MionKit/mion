@@ -4,8 +4,6 @@ import {fileURLToPath} from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// Plain SSR build — no plugin. TypeBox is a runtime library, so main.ts bundles to
-// dist/run.mjs and runs under Node directly.
 export default defineConfig({
   build: {
     ssr: true,

@@ -514,25 +514,15 @@ function cmdWebsiteBench(cfg) {
   const broken = cmdFullbench(cfg);
   cmdParse(cfg);
   cmdSerialization(cfg);
-  // The compile-time and audit stages are NOT run here (2026-09): no page renders
-  // their datasets any more, and both are slow (the compile-time one needs typia's
-  // native ttsc plugin). Both stay one command away - `pnpm miondevx bench compiletime`
-  // and `bench audit` - and gen-docs still builds their datasets from whatever results
-  // it finds, so re-publishing either page is putting its call back on this line.
+  // compiletime and audit are omitted (slow, no page renders them); run via bench compiletime / bench audit.
   note('gen-bench-docs (host transform -> container/website/site-layers/mion-io/public/bench-data)');
   if (run('node', [join(SCRIPT_DIR, 'gen-docs.mjs')]) !== 0) die('bench: gen-docs failed');
-  // The OTHER family: the mion HTTP server benchmarks, in their own mion-bench image.
-  // They run here so ONE command regenerates BOTH sites' numbers - the two sites are
-  // built from one bench-data dir, and a website deploy runs this once.
+  // Also run mion HTTP server benchmarks so one command regenerates both sites' shared bench-data dir.
   note('mion server benchmarks (mion-bench image)');
-  // Carry --quick across the family boundary. The two drivers own separate arg spaces
-  // and separate knobs (MION_VALIDATION_BENCH_QUICK vs MION_BENCH_QUICK), so without this the ONE
-  // flag a caller passes only shortens the runtypes half and the mion half still runs
-  // full 20s windows - a "quick" both-sites run that quietly takes ~25 minutes longer.
+  // Forward --quick across drivers: they use separate env vars (MION_VALIDATION_BENCH_QUICK vs MION_BENCH_QUICK).
   mionBenchMain(['website', ...(process.env.MION_VALIDATION_BENCH_QUICK === '1' ? ['--quick'] : [])]);
   note('website-bench: done. container/website/site-layers/mion-io/public/bench-data/ regenerated (Node 26 / native Temporal).');
-  // The site is regenerated either way; a lane that never ran shipped an EMPTY
-  // column, so say so with a non-zero exit instead of a line lost in the log.
+  // Exit non-zero after regenerating so an empty column from a broken lane isn't lost in the log.
   if (broken.length > 0) die(brokenLanesMessage(broken));
 }
 

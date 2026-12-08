@@ -90,8 +90,7 @@ export async function buildProbe(entry, project, {transform = true} = {}) {
   });
 }
 
-// The competitor's `build` script (`node esbuild.config.mjs`) bundles the suite to
-// dist/run.mjs; importing this module (the benchmark) must NOT trigger that.
+// Guarded so importing buildProbe from benchmarks does not trigger a suite build.
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const shared = {

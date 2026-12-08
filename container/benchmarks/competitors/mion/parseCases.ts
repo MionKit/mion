@@ -1,10 +1,3 @@
-// Mion parse benchmark entries across 4 strategies:
-//   - parseClone: createParseFn<T>() (fused decode + validate, clone strategy)
-//   - parseMutate: createParseFn<T>(undefined, {strategy: 'mutate'})
-//   - restoreValidateClone: createRestoreFromJsonFn<T>() + createValidateFn<T>()
-//   - restoreValidateMutate: createRestoreFromJsonFn<T>(undefined, {strategy: 'mutate'}) + createValidateFn<T>()
-// TOTAL over every ParseCaseKey.
-
 import {createParseFn, createRestoreFromJsonFn, createValidateFn} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import type {ParseCompetitorCases, ParseFn} from '../../shared/harness/parseTypes.ts';

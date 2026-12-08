@@ -29,14 +29,6 @@ function cell(c, metric, field) {
   return (fmt(m[field]) || 'ok') + (c.samplesOverridden ? '*' : '');
 }
 
-// results/ collects more than competitor results: env.json, *.alignment.json,
-// alignment-misalignments.json, *.typecost.json, *.compiletime.json, … The full
-// bench path wipes the directory first so aggregate only ever saw competitor
-// files; `bench-one` deliberately clears only <name>.json, which used to leave
-// the other artifacts in place and crash aggregate on the first one. The reader
-// lives in _lib/ so this and the website's gen-docs.mjs share ONE definition of
-// "is this a competitor result" — they had two copies, and the typecost artifact
-// slipped past both.
 const PARSE_MODE = process.argv.includes('--parse');
 const PARSE_PREFERRED = [
   'mion (parse · clone)',

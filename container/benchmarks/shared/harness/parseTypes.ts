@@ -1,5 +1,3 @@
-// Contract every competitor satisfies for the `parse` benchmark suite.
-
 import type {ParseCaseKey} from '../parse-cases/index.ts';
 import {NOT_SUPPORTED, type NotSupported} from './types.ts';
 
@@ -10,14 +8,13 @@ export type ParseFn = (value: unknown) => unknown;
 
 interface ParseCaseBuilder {
   build: () => ParseFn;
-  /** Marks a parser that mutates input objects in place (e.g. Mion `strategy: 'mutate'`).
-   *  The harness builds a fresh cloned pool off the clock before each timed pass. */
+  /** Signals in-place input mutation so the harness clones fresh pools off the clock. */
   mutates: true;
 }
 
 export type ParseCaseEntry = (() => ParseFn) | ParseCaseBuilder | NotSupported;
 
-/** Total map over every shared parse case key, enforced by `pnpm miondevx bench typecheck`. */
+/** Enforced total over ParseCaseKey by `pnpm miondevx bench typecheck`. */
 export type ParseCompetitorCases = Record<ParseCaseKey, ParseCaseEntry>;
 
 export interface ParseCompetitorModule {
