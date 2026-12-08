@@ -28,6 +28,8 @@ import {
   createJsonParseFn,
   createRemoveUnknownKeysFn,
   createFormatTransformFn,
+  type ParseFn,
+  type JsonParseFn,
   type RemoveUnknownKeysFn,
 } from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
@@ -77,22 +79,22 @@ export type WiredFns = Partial<
   > & {
     mutateEncode: FuzzTarget['jsonEncode'];
     mutateDecode: FuzzTarget['jsonDecode'];
-    parseClone: (value: unknown) => unknown;
-    parseCloneStrict: (value: unknown) => unknown;
-    parseCloneUnionKeys: (value: unknown) => unknown;
-    parseMutate: (value: unknown) => unknown;
-    parseMutateStrict: (value: unknown) => unknown;
-    parseMutateUnionKeys: (value: unknown) => unknown;
-    parseCompact: (value: unknown) => unknown;
-    parseCompactUnionKeys: (value: unknown) => unknown;
-    jsonParseClone: (json: string) => unknown;
-    jsonParseCloneStrict: (json: string) => unknown;
-    jsonParseCloneUnionKeys: (json: string) => unknown;
-    jsonParseMutate: (json: string) => unknown;
-    jsonParseMutateStrict: (json: string) => unknown;
-    jsonParseMutateUnionKeys: (json: string) => unknown;
-    jsonParseCompact: (json: string) => unknown;
-    jsonParseCompactUnionKeys: (json: string) => unknown;
+    parseClone: ParseFn;
+    parseCloneStrict: ParseFn;
+    parseCloneUnionKeys: ParseFn;
+    parseMutate: ParseFn;
+    parseMutateStrict: ParseFn;
+    parseMutateUnionKeys: ParseFn;
+    parseCompact: ParseFn;
+    parseCompactUnionKeys: ParseFn;
+    jsonParseClone: JsonParseFn;
+    jsonParseCloneStrict: JsonParseFn;
+    jsonParseCloneUnionKeys: JsonParseFn;
+    jsonParseMutate: JsonParseFn;
+    jsonParseMutateStrict: JsonParseFn;
+    jsonParseMutateUnionKeys: JsonParseFn;
+    jsonParseCompact: JsonParseFn;
+    jsonParseCompactUnionKeys: JsonParseFn;
     removeUnknownKeys: RemoveUnknownKeysFn;
     validateStrict: FuzzTarget['validate'];
     validateUnionKeys: FuzzTarget['validate'];

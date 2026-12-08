@@ -578,22 +578,7 @@ const ROUND_TRIPS: [keyof WiredFns, keyof WiredFns | undefined][] = [
 ];
 const DECODE_KEYS = new Set<keyof WiredFns | undefined>([
   ...ROUND_TRIPS.map(([, decodeKey]) => decodeKey),
-  'parseClone',
-  'parseCloneStrict',
-  'parseCloneUnionKeys',
-  'parseMutate',
-  'parseMutateStrict',
-  'parseMutateUnionKeys',
-  'parseCompact',
-  'parseCompactUnionKeys',
-  'jsonParseClone',
-  'jsonParseCloneStrict',
-  'jsonParseCloneUnionKeys',
-  'jsonParseMutate',
-  'jsonParseMutateStrict',
-  'jsonParseMutateUnionKeys',
-  'jsonParseCompact',
-  'jsonParseCompactUnionKeys',
+  ...FN_KEYS.filter((key) => key.startsWith('parse') || key.startsWith('jsonParse')),
 ]);
 
 // A non-data value makes its entry throw when the function is created, never on a later call, so one run settles D2.
