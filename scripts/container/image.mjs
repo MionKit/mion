@@ -528,7 +528,7 @@ export function planTargets(target = 'all', env = process.env) {
 export async function remoteMatchesDepsHash(target, expectedHash, env = process.env) {
   const cfg = config(env, target);
   const {registry, owner} = ghcrConfig();
-  const repo = TARGETS[target].repo;
+  const repo = TARGETS[cfg.target].repo;
   const tokenSecret = env.GITHUB_TOKEN || env.GHCR_PAT || '';
   const user = env.GHCR_USER || env.GITHUB_ACTOR || 'x-access-token';
   const tokenHeaders = tokenSecret ? {Authorization: `Basic ${Buffer.from(`${user}:${tokenSecret}`).toString('base64')}`} : {};
@@ -568,7 +568,7 @@ export async function remoteMatchesDepsHash(target, expectedHash, env = process.
 // mion-bench); with none given, the whole-fleet commands (build-image / push / pull /
 // clean) act on EVERY image so a maintainer publishes everything in one shot.
 export function main(args) {
-  const [cmd, maybeTarget, extra] = args;
+  const [cmd, maybeTarget] = args;
   const targets = maybeTarget ? [maybeTarget] : ALL_TARGETS;
   switch (cmd) {
     case 'build-image': return targets.forEach((target) => buildImageCmd({target}));
@@ -578,20 +578,15 @@ export function main(args) {
     case 'pull': return targets.forEach((target) => cmdPull({target}));
     case 'lock': return cmdLock();
     case 'clean': return targets.forEach((target) => cmdClean({target}));
-    case 'plan': return console.log(JSON.stringify(planTargets(maybeTarget || 'all')));
     case 'prepare-context': return prepareContext(config(process.env, maybeTarget));
-    case 'check-remote': return remoteMatchesDepsHash(maybeTarget, extra || depsHash(config(process.env, maybeTarget))).then((res) => {
-      if (!res.matches) die(`image: ${maybeTarget} remote check failed: ${res.reason}`);
-      note(`${maybeTarget} matches on both linux/amd64 and linux/arm64`);
-    });
-    default: die(`image: unknown command '${cmd ?? ''}'. Try: build-image | ensure | login | push | pull | lock | clean | plan | prepare-context | check-remote [${ALL_TARGETS.join('|')}]`);
+    default: die(`image: unknown command '${cmd ?? ''}'. Try: build-image | ensure | login | push | pull | lock | clean | prepare-context [${ALL_TARGETS.join('|')}]`);
   }
 }
 
 if (import.meta.main) {
   loadEnv();
   try {
-    await main(process.argv.slice(2));
+    main(process.argv.slice(2));
   } catch (err) {
     reportCliError(err);
   }
