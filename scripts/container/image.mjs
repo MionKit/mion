@@ -31,7 +31,7 @@
 
 import {createHash} from 'node:crypto';
 import {cpSync, copyFileSync, existsSync, globSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {join, relative} from 'node:path';
 import {loadEnv, REPO_ROOT} from '../lib/env.mjs';
 import {ghcrConfig, ghcrLogin, ghcrPullRetag, ghcrPushMultiarch, ghcrTryPullRetag, imageExists, requireEngine} from '../lib/engine.mjs';
 import {capture, die, hostGoArch, note, noteErr, reportCliError, runOrThrow, sleep} from '../lib/proc.mjs';
@@ -94,7 +94,7 @@ const TARGETS = {
 // image is maintainer + CI only, so its coordinates stay fixed and it keeps reading
 // the shared MION_WEBSITE_USE_LOCAL.
 const TAG_ENV = {website: 'MION_WEBSITE', 'mion-bench': 'MION_BENCH'};
-const ALL_TARGETS = Object.keys(TARGETS);
+export const ALL_TARGETS = Object.keys(TARGETS);
 
 // Resolve the env-dependent config fresh (so a caller that mutated the env — or
 // passed an override map — always wins). `target` selects which image.
@@ -509,11 +509,66 @@ export function buildImageCmd(opts = {}) {
   buildImage(config(opts.env, opts.target));
 }
 
+// Return target metadata + current DEPS_HASH for CI workflows (one target or all).
+export function planTargets(target = 'all', env = process.env) {
+  const names = !target || target === 'all' ? ALL_TARGETS : [target];
+  return names.map((name) => {
+    const cfg = config(env, name);
+    return {
+      target: name,
+      repo: TARGETS[name].repo,
+      dir: relative(REPO_ROOT, cfg.dir),
+      remoteImage: cfg.remoteImage,
+      depsHash: depsHash(cfg),
+    };
+  });
+}
+
+// Verify GHCR :latest holds both linux/amd64 and linux/arm64 stamped with expectedHash.
+export async function remoteMatchesDepsHash(target, expectedHash, env = process.env) {
+  const cfg = config(env, target);
+  const {registry, owner} = ghcrConfig();
+  const repo = TARGETS[target].repo;
+  const tokenSecret = env.GITHUB_TOKEN || env.GHCR_PAT || '';
+  const user = env.GHCR_USER || env.GITHUB_ACTOR || 'x-access-token';
+  const tokenHeaders = tokenSecret ? {Authorization: `Basic ${Buffer.from(`${user}:${tokenSecret}`).toString('base64')}`} : {};
+  const tokenRes = await fetch(`https://${registry}/token?service=${registry}&scope=repository:${owner}/${repo}:pull`, {headers: tokenHeaders});
+  if (!tokenRes.ok) return {matches: false, reason: `token request failed (${tokenRes.status})`};
+  const {token} = await tokenRes.json();
+  const auth = {Authorization: `Bearer ${token}`};
+  const indexAccept = [
+    'application/vnd.oci.image.index.v1+json',
+    'application/vnd.docker.distribution.manifest.list.v2+json',
+    'application/vnd.oci.image.manifest.v1+json',
+    'application/vnd.docker.distribution.manifest.v2+json',
+  ].join(', ');
+  const indexRes = await fetch(`https://${registry}/v2/${owner}/${repo}/manifests/latest`, {headers: {...auth, Accept: indexAccept}});
+  if (!indexRes.ok) return {matches: false, reason: `manifest fetch failed (${indexRes.status})`};
+  const index = await indexRes.json();
+  if (!Array.isArray(index?.manifests)) return {matches: false, reason: 'remote is not a multi-arch manifest list'};
+  const manifestAccept = 'application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json';
+  for (const arch of ['amd64', 'arm64']) {
+    const entry = index.manifests.find((m) => m?.platform?.os === 'linux' && m?.platform?.architecture === arch);
+    if (!entry?.digest) return {matches: false, reason: `missing linux/${arch} manifest`};
+    const mRes = await fetch(`https://${registry}/v2/${owner}/${repo}/manifests/${entry.digest}`, {headers: {...auth, Accept: manifestAccept}});
+    if (!mRes.ok) return {matches: false, reason: `linux/${arch} manifest fetch failed (${mRes.status})`};
+    const manifest = await mRes.json();
+    const configDigest = manifest?.config?.digest;
+    if (!configDigest) return {matches: false, reason: `linux/${arch} manifest missing config digest`};
+    const cfgRes = await fetch(`https://${registry}/v2/${owner}/${repo}/blobs/${configDigest}`, {headers: auth});
+    if (!cfgRes.ok) return {matches: false, reason: `linux/${arch} config fetch failed (${cfgRes.status})`};
+    const imageCfg = await cfgRes.json();
+    const got = imageCfg?.config?.Labels?.[DEPS_LABEL];
+    if (got !== expectedHash) return {matches: false, reason: `linux/${arch} ${DEPS_LABEL} is '${got ?? '<none>'}', expected '${expectedHash}'`};
+  }
+  return {matches: true, remoteImage: cfg.remoteImage};
+}
+
 // Commands that operate on an IMAGE accept an optional target (website | e2e |
 // mion-bench); with none given, the whole-fleet commands (build-image / push / pull /
 // clean) act on EVERY image so a maintainer publishes everything in one shot.
 export function main(args) {
-  const [cmd, maybeTarget] = args;
+  const [cmd, maybeTarget, extra] = args;
   const targets = maybeTarget ? [maybeTarget] : ALL_TARGETS;
   switch (cmd) {
     case 'build-image': return targets.forEach((target) => buildImageCmd({target}));
@@ -523,14 +578,20 @@ export function main(args) {
     case 'pull': return targets.forEach((target) => cmdPull({target}));
     case 'lock': return cmdLock();
     case 'clean': return targets.forEach((target) => cmdClean({target}));
-    default: die(`image: unknown command '${cmd ?? ''}'. Try: build-image | ensure | login | push | pull | lock | clean [${ALL_TARGETS.join('|')}]`);
+    case 'plan': return console.log(JSON.stringify(planTargets(maybeTarget || 'all')));
+    case 'prepare-context': return prepareContext(config(process.env, maybeTarget));
+    case 'check-remote': return remoteMatchesDepsHash(maybeTarget, extra || depsHash(config(process.env, maybeTarget))).then((res) => {
+      if (!res.matches) die(`image: ${maybeTarget} remote check failed: ${res.reason}`);
+      note(`${maybeTarget} matches on both linux/amd64 and linux/arm64`);
+    });
+    default: die(`image: unknown command '${cmd ?? ''}'. Try: build-image | ensure | login | push | pull | lock | clean | plan | prepare-context | check-remote [${ALL_TARGETS.join('|')}]`);
   }
 }
 
 if (import.meta.main) {
   loadEnv();
   try {
-    main(process.argv.slice(2));
+    await main(process.argv.slice(2));
   } catch (err) {
     reportCliError(err);
   }

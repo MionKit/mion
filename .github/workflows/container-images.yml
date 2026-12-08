@@ -1,0 +1,210 @@
+name: container-images · push multi-arch images to GHCR
+
+# Builds and pushes multi-arch (linux/amd64 + linux/arm64) container images
+# natively on GitHub-hosted amd64 and arm64 runners, avoiding slow QEMU
+# emulation on local devboxes. All image names, GHCR repos, build contexts,
+# and DEPS_HASH computation come from scripts/container/image.mjs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Image target to build and push (or 'all' for all seven)
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - website
+          - e2e
+          - mion-bench
+          - drizzle-pg
+          - drizzle-mysql
+          - drizzle-sqlite
+          - drizzle-cloudflare
+      force:
+        description: Rebuild and push even when GHCR already matches current DEPS_HASH on both arches
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-images-${{ github.ref }}-${{ inputs.image }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: plan image builds
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      images: ${{ steps.plan.outputs.images }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      has_work: ${{ steps.plan.outputs.has_work }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - id: plan
+        shell: bash
+        env:
+          TARGET_IMAGE: ${{ inputs.image }}
+          FORCE_REBUILD: ${{ inputs.force }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          node --input-type=module <<'EOF'
+          import {appendFileSync} from 'node:fs';
+          import {planTargets, remoteMatchesDepsHash} from './scripts/container/image.mjs';
+
+          const force = process.env.FORCE_REBUILD === 'true';
+          const candidates = planTargets(process.env.TARGET_IMAGE || 'all');
+          const images = [];
+          for (const item of candidates) {
+            if (!force) {
+              const check = await remoteMatchesDepsHash(item.target, item.depsHash);
+              if (check.matches) {
+                console.log(`skip ${item.target}: ${item.remoteImage} already matches DEPS_HASH=${item.depsHash} on amd64+arm64`);
+                continue;
+              }
+              console.log(`build ${item.target}: ${check.reason}`);
+            } else {
+              console.log(`build ${item.target}: force=true (DEPS_HASH=${item.depsHash})`);
+            }
+            images.push(item);
+          }
+
+          const runners = [
+            {arch: 'amd64', runner: 'ubuntu-latest'},
+            {arch: 'arm64', runner: 'ubuntu-24.04-arm'},
+          ];
+          const matrix = images.flatMap((img) => runners.map((r) => ({...img, ...r})));
+          appendFileSync(
+            process.env.GITHUB_OUTPUT,
+            `images=${JSON.stringify(images)}\nmatrix=${JSON.stringify(matrix)}\nhas_work=${images.length > 0}\n`
+          );
+          EOF
+
+  build:
+    name: build · ${{ matrix.target }} (${{ matrix.arch }})
+    needs: plan
+    if: needs.plan.outputs.has_work == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/free-disk
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Stage build context and prepare BuildKit Containerfile
+        shell: bash
+        env:
+          IMAGE_TARGET: ${{ matrix.target }}
+          IMAGE_DIR: ${{ matrix.dir }}
+        run: |
+          node scripts/container/image.mjs prepare-context "$IMAGE_TARGET"
+          # BuildKit treats `# syntax=podman` as an external frontend image reference.
+          sed '1{/^# syntax=podman$/d;}' "${IMAGE_DIR}/Containerfile" > "${RUNNER_TEMP}/Containerfile"
+      - name: Log in to GHCR
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build and push native arch digest
+        shell: bash
+        env:
+          IMAGE_TARGET: ${{ matrix.target }}
+          IMAGE_DIR: ${{ matrix.dir }}
+          IMAGE_REMOTE: ${{ matrix.remoteImage }}
+          IMAGE_DEPS_HASH: ${{ matrix.depsHash }}
+          IMAGE_ARCH: ${{ matrix.arch }}
+        run: |
+          IMAGE_NAME="${IMAGE_REMOTE%:*}"
+          docker buildx create --name mion-builder --driver docker-container --use --bootstrap
+          docker buildx build \
+            --platform "linux/${IMAGE_ARCH}" \
+            --provenance=false \
+            --sbom=false \
+            --build-arg "DEPS_HASH=${IMAGE_DEPS_HASH}" \
+            --metadata-file "${RUNNER_TEMP}/metadata.json" \
+            --output "type=image,name=${IMAGE_NAME},push-by-digest=true,push=true" \
+            -f "${RUNNER_TEMP}/Containerfile" \
+            "${IMAGE_DIR}"
+          node -e "const m = JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8')); if (!m['containerimage.digest']) process.exit(1); process.stdout.write(m['containerimage.digest']);" \
+            "${RUNNER_TEMP}/metadata.json" > "${RUNNER_TEMP}/${IMAGE_TARGET}-${IMAGE_ARCH}.digest"
+          echo "pushed ${IMAGE_NAME}@$(cat "${RUNNER_TEMP}/${IMAGE_TARGET}-${IMAGE_ARCH}.digest")"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.target }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/${{ matrix.target }}-${{ matrix.arch }}.digest
+          retention-days: 1
+
+  manifest:
+    name: merge multi-arch manifests
+    needs: [plan, build]
+    if: needs.plan.outputs.has_work == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: digest-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/digests
+      - name: Log in to GHCR
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Merge per-arch digests and verify org.mionkit.deps-hash
+        shell: bash
+        env:
+          IMAGES_JSON: ${{ needs.plan.outputs.images }}
+          DIGESTS_DIR: ${{ runner.temp }}/digests
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          node --input-type=module <<'EOF'
+          import {readFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          import {execFileSync} from 'node:child_process';
+          import {remoteMatchesDepsHash} from './scripts/container/image.mjs';
+
+          const images = JSON.parse(process.env.IMAGES_JSON);
+          for (const {target, remoteImage, depsHash} of images) {
+            const base = remoteImage.replace(/:[^/]+$/, '');
+            const amd64 = readFileSync(join(process.env.DIGESTS_DIR, `${target}-amd64.digest`), 'utf8').trim();
+            const arm64 = readFileSync(join(process.env.DIGESTS_DIR, `${target}-arm64.digest`), 'utf8').trim();
+            console.log(`merging ${remoteImage} <- ${amd64} (amd64) + ${arm64} (arm64)`);
+            execFileSync('docker', ['buildx', 'imagetools', 'create', '-t', remoteImage, `${base}@${amd64}`, `${base}@${arm64}`], {stdio: 'inherit'});
+            const check = await remoteMatchesDepsHash(target, depsHash);
+            if (!check.matches) throw new Error(`post-merge verification failed for ${target}: ${check.reason}`);
+            console.log(`verified ${remoteImage} (DEPS_HASH=${depsHash} on amd64+arm64)`);
+          }
+          EOF
