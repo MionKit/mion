@@ -46,7 +46,7 @@ jobs:
   # shallow checkout is enough to count parents.
   merge-shape:
     name: prod advanced by a merge commit
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     steps:
       - uses: useblacksmith/checkout@v1
       - name: HEAD must be a merge commit (two parents)
@@ -91,7 +91,7 @@ jobs:
   publish-npm:
     name: stage-publish to npm + tag
     needs: gate
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     # The GH `release` environment gate is now COMPLEMENTARY: the authoritative
     # human gate is npm's 2FA stage approval (see the header + website-deploy.yml).
     environment: release

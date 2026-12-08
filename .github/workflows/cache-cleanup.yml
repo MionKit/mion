@@ -17,13 +17,12 @@ on:
         default: true
 
 permissions:
-  actions: write
   contents: read
 
 jobs:
   cleanup:
     name: delete dead caches
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     steps:
       - uses: useblacksmith/checkout@v1
       - uses: actions/setup-node@v5
@@ -32,8 +31,14 @@ jobs:
           package-manager-cache: false
       - name: Delete the caches no run can restore any more
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: >-
-          node scripts/ci/cache-cleanup.mjs
-          ${{ github.event_name == 'pull_request_target' && format('--closed-ref refs/pull/{0}/merge', github.event.pull_request.number) || '--trim' }}
-          ${{ inputs.dry-run && '--dry-run' || '' }}
+          BLACKSMITH_API_TOKEN: ${{ secrets.BLACKSMITH_API_TOKEN }}
+          BLACKSMITH_ORG: ${{ vars.BLACKSMITH_ORG || github.repository_owner }}
+        run: |
+          if ! command -v blacksmith >/dev/null 2>&1; then
+            curl -fsSL https://get.blacksmith.sh | sh
+            export PATH="$HOME/.local/bin:$HOME/.blacksmith/bin:/usr/local/bin:$PATH"
+          fi
+          printf '%s\n' "$BLACKSMITH_API_TOKEN" | blacksmith auth login --api-token - --non-interactive --organization "$BLACKSMITH_ORG"
+          node scripts/ci/cache-cleanup.mjs --repo "$GITHUB_REPOSITORY" \
+            ${{ github.event_name == 'pull_request_target' && format('--closed-ref refs/pull/{0}/merge', github.event.pull_request.number) || '--trim' }} \
+            ${{ inputs.dry-run && '--dry-run' || '' }}

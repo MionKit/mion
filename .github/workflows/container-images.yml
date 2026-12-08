@@ -38,7 +38,7 @@ concurrency:
 jobs:
   plan:
     name: plan image builds
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     permissions:
       contents: read
       packages: read
@@ -82,8 +82,8 @@ jobs:
           }
 
           const runners = [
-            {arch: 'amd64', runner: 'ubuntu-latest'},
-            {arch: 'arm64', runner: 'ubuntu-24.04-arm'},
+            {arch: 'amd64', runner: 'blacksmith-4vcpu-ubuntu-2604'},
+            {arch: 'arm64', runner: 'blacksmith-4vcpu-ubuntu-2604-arm'},
           ];
           const matrix = images.flatMap((img) => runners.map((r) => ({...img, ...r})));
           appendFileSync(
@@ -106,7 +106,9 @@ jobs:
       matrix:
         include: ${{ fromJson(needs.plan.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: useblacksmith/checkout@v1
+        with:
+          dissociate: true
       - uses: ./.github/actions/free-disk
       - uses: actions/setup-node@v5
         with:
@@ -160,7 +162,7 @@ jobs:
     name: merge multi-arch manifests
     needs: [plan, build]
     if: needs.plan.outputs.has_work == 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     timeout-minutes: 15
     permissions:
       contents: read

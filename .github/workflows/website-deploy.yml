@@ -74,6 +74,8 @@ jobs:
         if: inputs.version != ''
         run: echo "Deploying docs after v${{ inputs.version }} went live (site builds from the repo, not npm)."
       - uses: useblacksmith/checkout@v1
+        with:
+          dissociate: true
       # Deploy guard, FIRST and cheap: the docs site builds from THIS repo, so refuse to
       # ship it unless the checked-out tree is the version actually LIVE on npm — every
       # published package in lockstep. A wrong-ref dispatch (main with an unpublished
@@ -226,7 +228,7 @@ jobs:
     name: attach bench-data/ to the GitHub Release
     needs: deploy-website
     if: ${{ !cancelled() && !inputs.dry_run && github.ref_name == 'prod' && needs.deploy-website.outputs.deployed == 'true' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     permissions:
       contents: write
     steps:
