@@ -175,9 +175,7 @@ func emitObjectJsonPrepare(rt *reflection.RunType, ctx *EmitContext, v string) R
 	return RTCode{Code: emitAccessorCopy(members, v) + ";" + children.Code, Type: CodeS}
 }
 
-// emitObjectJsonChildren is the object walk the restore side shares verbatim — the per-property
-// encode / decode difference lives in the child emits. A child returning CodeNS short-circuits the
-// whole entry.
+// emitObjectJsonChildren is shared by prepare and restore; per-property differences live in child emits.
 func emitObjectJsonChildren(rt *reflection.RunType, ctx *EmitContext, restore bool) RTCode {
 	// A callable interface is DataOnly never: like a bare function, alwaysThrow at root and dropped at a property.
 	if isCallableValue(rt, ctx) {
@@ -294,8 +292,7 @@ func emitIndexSignaturePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 	return emitIndexSignaturesJsonMutate(nil, []*reflection.RunType{rt}, ctx, v, false)
 }
 
-// emitIndexSignaturesJsonMutate emits one narrowest-first for-in loop for mutate prepare and restore;
-// restore keeps the loop even for noop values so prototype-named wire keys are still refused.
+// emitIndexSignaturesJsonMutate keeps the loop on restore even for noop values so prototype-named keys are refused.
 func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflection.RunType, ctx *EmitContext, v string, restore bool) RTCode {
 	var live []*reflection.RunType
 	for _, sig := range sigs {

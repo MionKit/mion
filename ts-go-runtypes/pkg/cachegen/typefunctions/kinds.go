@@ -163,7 +163,7 @@ func indexSignatureKeyRegexVar(rt *reflection.RunType, ctx *EmitContext) string 
 	return keyRegexVar
 }
 
-// indexSignatureTier orders signatures narrowest-first: pattern/template (0), number (1), string (2).
+// indexSignatureTier ranks signatures narrowest-first (0 is narrowest).
 func indexSignatureTier(rt *reflection.RunType, ctx *EmitContext) int {
 	if _, patterned := indexSignatureKeyRegex(rt, ctx); patterned {
 		return 0
@@ -176,7 +176,7 @@ func indexSignatureTier(rt *reflection.RunType, ctx *EmitContext) int {
 	return 2
 }
 
-// indexSignatureKeyGuard returns the JS boolean condition matching keys for rt, or "" for a catch-all string signature.
+// indexSignatureKeyGuard returns "" for a catch-all string signature.
 func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, keyVar string) string {
 	if regexVar := indexSignatureKeyRegexVar(rt, ctx); regexVar != "" {
 		return regexVar + ".test(" + keyVar + ")"
@@ -187,8 +187,7 @@ func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, keyVar str
 	return ""
 }
 
-// orderIndexSignatures returns signatures narrowest-first (pattern, number, string) and drops a number signature
-// whose value type matches a string sibling so `Record<string | number, T>` keeps one flat loop.
+// orderIndexSignatures sorts narrowest-first; drops matching number siblings so Record<string | number, T> stays flat.
 func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*reflection.RunType {
 	if len(sigs) <= 1 {
 		return sigs

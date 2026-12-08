@@ -1146,13 +1146,11 @@ func emitPropertyValidate(rt *reflection.RunType, ctx *EmitContext, v string) RT
 	return childRT
 }
 
-// emitIndexSignatureValidate handles a standalone KindIndexSignature.
 func emitIndexSignatureValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	return emitIndexSignaturesValidate(nil, []*reflection.RunType{rt}, ctx, v)
 }
 
-// emitIndexSignaturesValidate emits one for-in loop ordered narrowest-first (pattern, number, string)
-// so each key matches at most one arm and single/same-value records stay one flat loop.
+// emitIndexSignaturesValidate emits one narrowest-first loop; single catch-all records stay flat.
 func emitIndexSignaturesValidate(parent *reflection.RunType, sigs []*reflection.RunType, ctx *EmitContext, v string) RTCode {
 	var live []*reflection.RunType
 	for _, sig := range sigs {

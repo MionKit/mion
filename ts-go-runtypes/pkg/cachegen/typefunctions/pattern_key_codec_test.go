@@ -66,7 +66,7 @@ func TestPatternKey_DecodersLeaveANonMatchingKeyAlone(t *testing.T) {
 		if strings.Contains(entry, "= undefined") || strings.Contains(entry, "delete ") {
 			t.Errorf("[%s] a key matching no pattern must be left as is; got:\n%s", family, entry)
 		}
-		// Non-noop restore families gate the value rebuild under the pattern guard; noop restore only checks unsafe keys.
+		// restoreFromJsonMutate has no value rebuild here; its loop only checks unsafe keys.
 		if family != "restoreFromJsonMutate" && !strings.Contains(entry, "if (reIdx0.test(k0)) {") {
 			t.Errorf("[%s] value restore must be gated by the pattern guard; got:\n%s", family, entry)
 		}
