@@ -1,5 +1,3 @@
-// Cross-file contracts between .github/workflows/container-images.yml and scripts/container/image.mjs.
-
 import {describe, it, expect, afterEach, vi} from 'vitest';
 import {existsSync, readFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';

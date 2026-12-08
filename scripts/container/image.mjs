@@ -509,7 +509,7 @@ export function buildImageCmd(opts = {}) {
   buildImage(config(opts.env, opts.target));
 }
 
-// Return target metadata + current DEPS_HASH for CI workflows (one target or all).
+// Matrix inputs for .github/workflows/container-images.yml.
 export function planTargets(target = 'all', env = process.env) {
   const names = !target || target === 'all' ? ALL_TARGETS : [target];
   return names.map((name) => {
@@ -524,7 +524,6 @@ export function planTargets(target = 'all', env = process.env) {
   });
 }
 
-// Verify GHCR :latest holds both linux/amd64 and linux/arm64 stamped with expectedHash.
 export async function remoteMatchesDepsHash(target, expectedHash, env = process.env) {
   const cfg = config(env, target);
   const {registry, owner} = ghcrConfig();
@@ -564,9 +563,7 @@ export async function remoteMatchesDepsHash(target, expectedHash, env = process.
   return {matches: true, remoteImage: cfg.remoteImage};
 }
 
-// Commands that operate on an IMAGE accept an optional target (website | e2e |
-// mion-bench); with none given, the whole-fleet commands (build-image / push / pull /
-// clean) act on EVERY image so a maintainer publishes everything in one shot.
+// Omitting a target runs fleet commands on every image so a maintainer publishes in one shot.
 export function main(args) {
   const [cmd, maybeTarget] = args;
   const targets = maybeTarget ? [maybeTarget] : ALL_TARGETS;
