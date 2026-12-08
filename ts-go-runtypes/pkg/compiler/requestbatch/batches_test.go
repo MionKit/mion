@@ -1100,4 +1100,43 @@ export const res = batch(list);
 			})
 		}
 	})
+
+	t.Run("non-null assertion and as tuple cast preserved", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			body string
+		}{
+			{"non-null", `
+const a = routes.users.getById(1);
+const b = routes.orders.list(2);
+declare const maybeList: readonly [typeof a, typeof b] | undefined;
+export const res = batch(maybeList!);
+`},
+			{"as tuple cast", `
+const a = routes.users.getById(1);
+const b = routes.orders.list(2);
+const list = [a, b];
+export const res = batch(list as [typeof a, typeof b]);
+`},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				site := oneSite(t, routesBound+tc.body)
+				if got := strings.Join(site.RouteIds, ","); got != "users/getById,orders/list" {
+					t.Errorf("RouteIds = %q", got)
+				}
+			})
+		}
+	})
+
+	t.Run("reassigned let tuple with inputFrom rejected", func(t *testing.T) {
+		sites, diags := extractFromOverlay(t, map[string]string{"a.ts": fixture(routesBound + `
+const user = routes.users.getById(1);
+let list: readonly [typeof user, ReturnType<typeof routes.orders.list>] = [user, routes.orders.list(inputFrom(user, (u) => u.id).asArg())];
+list = [user, routes.orders.list(2)];
+export const res = batch(list);
+`)})
+		if len(sites) != 0 || len(diags) != 1 || diags[0].Code != diagnostics.CodeBatchMapperNotReadable {
+			t.Fatalf("expected rpc-batch-mapper-unreadable, got %d sites, %s", len(sites), diagnosticsDebug(diags))
+		}
+	})
 }
