@@ -37,6 +37,28 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 	}
 
 	var typeQueue, wireQueue []string
+	// wirePrintable reports whether typeID and every wire module it references can be printed.
+	var wirePrintable func(typeID string, visiting map[string]bool) bool
+	wirePrintable = func(typeID string, visiting map[string]bool) bool {
+		if visiting[typeID] {
+			return true
+		}
+		visiting[typeID] = true
+		defer delete(visiting, typeID)
+		wire := printWire(typeID)
+		if !wire.ok {
+			return false
+		}
+		for _, refKey := range convert.DeclRefKeys(wire.text) {
+			if refID, ok := convert.WireModuleID(refKey); ok {
+				if !wirePrintable(refID, visiting) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+
 	for _, entry := range graph {
 		if entry.Kind != entrymodules.KindTypeFn {
 			continue
@@ -53,7 +75,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			if resolve(id) == nil {
 				continue
 			}
-			if printWire(id).ok {
+			if wirePrintable(id, map[string]bool{}) {
 				entry.WireTypeImports = append(entry.WireTypeImports, id)
 				wireQueue = append(wireQueue, id)
 			} else {
@@ -124,11 +146,11 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		if node == nil {
 			continue
 		}
-		wire := printWire(typeID)
-		if !wire.ok {
+		if !wirePrintable(typeID, map[string]bool{}) {
 			// Unprintable wire forms get no `w/` module; their functions keep loose types.
 			continue
 		}
+		wire := printWire(typeID)
 		entry := &entrymodules.Entry{Key: key, Kind: entrymodules.KindTypeDecl, TypeDoc: node.TypeName}
 		if wireEqualsValue(typeID, map[string]bool{}) {
 			entry.TypeImports = []string{typeID}
