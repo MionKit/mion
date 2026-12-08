@@ -1,19 +1,28 @@
-// emitMode 'ts' fuzz lane: TE1 checks stripped modules match 'both' (code string included) and t/ modules strip empty.
+// emitMode 'ts' fuzz lane: TE1 checks stripped modules match 'both' (code string included) and t/ + w/ modules strip empty.
 // TE3 type-checks all emitted modules together under the strictest consumer tsconfig.
+// TE4 checks typed clone encode + decode round-trip equality against emitMode 'both' on random mock values.
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {isDeepStrictEqual} from 'node:util';
+import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 import {withSeededRandom} from '../core/seededRng.ts';
 import {runFuzzLoop} from '../core/runLoop.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
 import {genType, DEFAULT_GEN_OPTIONS, type GenOptions} from '../core/typeGen.ts';
 import {compileType, generateModules, openClient, renderFixture} from './typeFuzzHarness.ts';
-import {stripParityViolation, strictestTypeCheck, typeModuleViolation} from '../../../../devtools/test/helpers/typedEmit.ts';
+import {evalEntryModules} from '../../../../devtools/test/helpers/inline.ts';
+import {
+  stripParityViolation,
+  stripTypeScript,
+  strictestTypeCheck,
+  typeModuleViolation,
+} from '../../../../devtools/test/helpers/typedEmit.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 
 export interface TypedEmitViolation {
-  oracle: 'TE1' | 'TE3';
+  oracle: 'TE1' | 'TE3' | 'TE4';
   seed: number;
   target: string;
   message: string;
@@ -26,6 +35,8 @@ export interface TypedEmitReport {
   crashes: CrashRecord[];
   /** Anti-vacuity count of typed modules TE1 compared. **/
   typedModules: number;
+  /** Anti-vacuity count of clone encode/decode round trips TE4 compared. **/
+  roundTrips: number;
 }
 
 export interface TypedEmitOptions {
@@ -36,6 +47,7 @@ export interface TypedEmitOptions {
 }
 
 const PACKAGE_ROOT = path.resolve(__dirname, '../../..');
+const SAMPLES_PER_TYPE = 5;
 
 /** Rewrites a served module's virtual specifiers to the on-disk `.ts` layout under one run dir. **/
 function onDisk(name: string, source: string): string {
@@ -49,7 +61,7 @@ function onDisk(name: string, source: string): string {
 export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<TypedEmitReport> {
   const gen: GenOptions = {...DEFAULT_GEN_OPTIONS, ...options.gen};
   const violations: TypedEmitViolation[] = [];
-  const counts = {typedModules: 0};
+  const counts = {typedModules: 0, roundTrips: 0};
   const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-typed-emit-'));
   const scope = path.join(runDir, 'node_modules', '@mionjs');
   fs.mkdirSync(scope, {recursive: true});
@@ -79,6 +91,16 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
   }
 }
 
+type CallResult<T> = {ok: true; value: T} | {ok: false; error: string};
+
+function callSafe<T>(fn: () => T): CallResult<T> {
+  try {
+    return {ok: true, value: fn()};
+  } catch (err) {
+    return {ok: false, error: err instanceof Error ? err.message : String(err)};
+  }
+}
+
 async function fuzzOneType(
   bothClient: ResolverClient,
   typedClient: ResolverClient,
@@ -86,13 +108,14 @@ async function fuzzOneType(
   gen: GenOptions,
   runDir: string,
   out: TypedEmitViolation[],
-  counts: {typedModules: number}
+  counts: {typedModules: number; roundTrips: number}
 ): Promise<void> {
   const generated = withSeededRandom(seed, () => genType(gen));
   const compiled = await compileType(bothClient, generated);
   if (compiled.resolverError || compiled.evalError) return;
   const typedModules = await generateModules(typedClient, renderFixture(generated));
   const seedDir = path.join(runDir, `seed-${seed}`);
+  const strippedModules: Record<string, string> = {};
   for (const [name, typedModule] of Object.entries(typedModules)) {
     const file = path.join(seedDir, `${name}.ts`);
     fs.mkdirSync(path.dirname(file), {recursive: true});
@@ -103,8 +126,65 @@ async function fuzzOneType(
       if (violation) out.push({oracle: 'TE1', seed, target: name, message: violation});
       continue;
     }
+    strippedModules[name] = stripTypeScript(typedModule)
+      .replace(/^import type [^\n]*\n/gm, '')
+      .replace(/export const (__rt_[\w$]+)\s*=/g, 'export const $1=');
     const twin = compiled.entryModules[name];
     const violation = twin === undefined ? `${name}: no emitMode both twin` : stripParityViolation(name, typedModule, twin);
     if (violation) out.push({oracle: 'TE1', seed, target: name, message: violation});
+  }
+
+  const encKey = compiled.fnCacheKeys.jsonEncode;
+  const decKey = compiled.fnCacheKeys.jsonDecode;
+  const bothEncode = compiled.wired.jsonEncode;
+  const bothDecode = compiled.wired.jsonDecode;
+  const mock = compiled.wired.mock;
+  if (compiled.errorDiagnostics.length > 0 || !encKey || !decKey || !bothEncode || !bothDecode || !mock) return;
+
+  const typedTuples = evalEntryModules(strippedModules);
+  const encTuple = typedTuples[encKey];
+  const decTuple = typedTuples[decKey];
+  if (!encTuple || !decTuple) {
+    out.push({oracle: 'TE4', seed, target: compiled.title, message: `missing typed tuple for ${encKey} / ${decKey}`});
+    return;
+  }
+  const typedEncode = createJsonEncoderFn(undefined, undefined, encTuple as never);
+  const typedDecode = createJsonDecoderFn(undefined, undefined, decTuple as never);
+
+  const samples: unknown[] = [];
+  for (let i = 0; i < SAMPLES_PER_TYPE; i++) {
+    try {
+      samples.push(withSeededRandom((seed ^ 0x51a7) + i, () => mock()));
+    } catch {
+      return;
+    }
+  }
+  for (let i = 0; i < samples.length; i++) {
+    const sample = samples[i];
+    const bothWire = callSafe(() => bothEncode(sample));
+    const typedWire = callSafe(() => typedEncode(sample));
+    if (bothWire.ok !== typedWire.ok || (bothWire.ok && typedWire.ok && bothWire.value !== typedWire.value)) {
+      out.push({
+        oracle: 'TE4',
+        seed,
+        target: `${compiled.title}[${i}]`,
+        message: `encode mismatch: both=${JSON.stringify(bothWire)} vs ts=${JSON.stringify(typedWire)}`,
+      });
+      continue;
+    }
+    if (!bothWire.ok || !typedWire.ok || typeof bothWire.value !== 'string' || typeof typedWire.value !== 'string') continue;
+    const wire = bothWire.value;
+    const bothOut = callSafe(() => bothDecode(wire));
+    const typedOut = callSafe(() => typedDecode(wire));
+    if (bothOut.ok !== typedOut.ok || (bothOut.ok && typedOut.ok && !isDeepStrictEqual(typedOut.value, bothOut.value))) {
+      out.push({
+        oracle: 'TE4',
+        seed,
+        target: `${compiled.title}[${i}]`,
+        message: `decode mismatch on wire ${wire.slice(0, 120)}`,
+      });
+      continue;
+    }
+    counts.roundTrips++;
   }
 }
