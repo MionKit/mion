@@ -271,6 +271,7 @@ export const AREAS = {
       {name: 'typecost', summary: 'type-cost benchmark'},
       {name: 'compiletime', summary: 'compile-time benchmark'},
       {name: 'serialization', summary: 'serialization benchmark'},
+      {name: 'parse', summary: 'parse benchmark (wire object decode + validate)'},
       {name: 'transform-wire', summary: 'the transform wire benchmark'},
       {name: 'smoke', summary: 'smoke the benchmark image'},
       {name: 'prep', summary: 'build the engine + the Linux ELFs the image mounts'},

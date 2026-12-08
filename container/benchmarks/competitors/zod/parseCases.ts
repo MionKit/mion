@@ -4,13 +4,13 @@
 import {z} from 'zod';
 import type {ParseCompetitorCases} from '../../shared/harness/parseTypes.ts';
 
-const wireDate = () => z.iso.datetime().transform((s) => new Date(s));
+const wireDate = () => z.iso.datetime().transform((raw) => new Date(raw));
 const wireBigInt = () =>
   z
     .string()
     .regex(/^-?\d+$/)
-    .transform((s) => BigInt(s));
-const wireUrl = () => z.url().transform((s) => new URL(s));
+    .transform((raw) => BigInt(raw));
+const wireUrl = () => z.url().transform((raw) => new URL(raw));
 
 const compileParse = (schema: z.ZodType) => {
   const compiled = z.compile(schema);
@@ -168,7 +168,7 @@ export const parseCases: ParseCompetitorCases = {
   'WIRE_TYPES.map_string_number': () =>
     compileParse(z.array(z.tuple([z.string(), z.number()])).transform((entries) => new Map(entries))),
   'WIRE_TYPES.temporal_instant': () =>
-    compileParse(z.string().transform((s) => Temporal.Instant.from(s))),
+    compileParse(z.string().transform((raw) => Temporal.Instant.from(raw))),
   'FORMATS.account_signup': () =>
     compileParse(
       z.object({

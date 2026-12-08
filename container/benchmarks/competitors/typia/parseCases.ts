@@ -24,7 +24,7 @@ type Integer = tags.TagBase<{
 }>;
 
 interface AccountSignup {
-  id: string & tags.Format<'uuid'>;
+  id: string & tags.Pattern<'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'>;
   email: string & tags.Format<'email'>;
   username: string & tags.MinLength<3> & tags.MaxLength<32>;
   age: number & Integer & tags.Minimum<18> & tags.Maximum<120>;

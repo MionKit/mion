@@ -37,19 +37,40 @@ function cell(c, metric, field) {
 // lives in _lib/ so this and the website's gen-docs.mjs share ONE definition of
 // "is this a competitor result" — they had two copies, and the typecost artifact
 // slipped past both.
-const load = () => readCompetitorResults(RESULTS_DIR, (message) => console.log(`note: aggregate ${message}`));
+const PARSE_MODE = process.argv.includes('--parse');
+const PARSE_PREFERRED = [
+  'mion (parse · clone)',
+  'mion (parse · mutate)',
+  'mion (restore + validate · clone)',
+  'mion (restore + validate · mutate)',
+  'typia',
+  'typebox',
+  'ajv',
+  'zod',
+];
+
+const shortHeader = (name) =>
+  name
+    .replace('mion (parse · clone)', 'mion:p-clone')
+    .replace('mion (parse · mutate)', 'mion:p-mut')
+    .replace('mion (restore + validate · clone)', 'mion:rv-cln')
+    .replace('mion (restore + validate · mutate)', 'mion:rv-mut');
 
 function renderSection(title, metric, field, competitors, byKey, rows) {
   console.log(`\n══════ ${title} ══════`);
   let lastSuite = '';
   let lastGroup = '';
+  const printHeader = () => {
+    console.log(padR('case', KEYW) + competitors.map((c) => padL(PARSE_MODE ? shortHeader(c) : c, COL)).join(''));
+    console.log('-'.repeat(KEYW + COL * competitors.length));
+  };
+  if (PARSE_MODE) printHeader();
   for (const row of rows) {
-    if (row.suite !== lastSuite) {
+    if (!PARSE_MODE && row.suite !== lastSuite) {
       lastSuite = row.suite;
       lastGroup = '';
       console.log(`\n### ${row.suite}`);
-      console.log(padR('case', KEYW) + competitors.map((c) => padL(c, COL)).join(''));
-      console.log('-'.repeat(KEYW + COL * competitors.length));
+      printHeader();
     }
     if (row.group !== lastGroup) {
       lastGroup = row.group;
@@ -62,28 +83,36 @@ function renderSection(title, metric, field, competitors, byKey, rows) {
 }
 
 function main() {
-  const results = load();
+  const dir = PARSE_MODE ? path.join(RESULTS_DIR, 'parse') : RESULTS_DIR;
+  const results = readCompetitorResults(dir, (message) => console.log(`note: aggregate ${message}`));
   if (results.length === 0) {
-    console.error(`aggregate: no results/*.json in ${RESULTS_DIR} — run the competitors first.`);
+    console.error(`aggregate: no ${PARSE_MODE ? 'results/parse/*.json' : 'results/*.json'} in ${dir} — run the competitors first.`);
     return 1;
   }
-  const order = (a, b) => ((PREFERRED.indexOf(a) + 1 || 99) - (PREFERRED.indexOf(b) + 1 || 99)) || a.localeCompare(b);
+  const preferred = PARSE_MODE ? PARSE_PREFERRED : PREFERRED;
+  const order = (a, b) => (preferred.indexOf(a) + 1 || 99) - (preferred.indexOf(b) + 1 || 99) || a.localeCompare(b);
   const competitors = results.map((r) => r.competitor).sort(order);
   const byKey = new Map(results.map((r) => [r.competitor, new Map(r.cases.map((c) => [c.key, c]))]));
   const rows = results.reduce((longest, r) => (r.cases.length > longest.length ? r.cases : longest), []);
 
   const noTiming = results[0].env?.noTiming;
-  console.log(`\nFull validation benchmark${noTiming ? ' (correctness only)' : ' — validate vs validationErrors, accept vs reject'}`);
-  console.log('cells are validations/sec; "*" = competitor used its own samples (overrode shared data).');
-  console.log('validate = cheap boolean; validationErrors = error-returning fn (runs only after validate fails).');
-
-  renderSection('VALIDATE · accept/sec', 'validate', 'validOpsSec', competitors, byKey, rows);
-  renderSection('VALIDATE · reject/sec', 'validate', 'invalidOpsSec', competitors, byKey, rows);
-  renderSection('VALIDATION-ERRORS · accept/sec', 'validationErrors', 'validOpsSec', competitors, byKey, rows);
-  renderSection('VALIDATION-ERRORS · reject/sec', 'validationErrors', 'invalidOpsSec', competitors, byKey, rows);
+  if (PARSE_MODE) {
+    console.log(`\nParse benchmark${noTiming ? ' (correctness only)' : ' — valid decode+validate vs invalid fail-fast (ops/sec)'}`);
+    renderSection('PARSE · valid input (ops/sec)', 'parse', 'validOpsSec', competitors, byKey, rows);
+    renderSection('PARSE · invalid input fail-fast (ops/sec)', 'parse', 'invalidOpsSec', competitors, byKey, rows);
+  } else {
+    console.log(`\nFull validation benchmark${noTiming ? ' (correctness only)' : ' — validate vs validationErrors, accept vs reject'}`);
+    console.log('cells are validations/sec; "*" = competitor used its own samples (overrode shared data).');
+    console.log('validate = cheap boolean; validationErrors = error-returning fn (runs only after validate fails).');
+    renderSection('VALIDATE · accept/sec', 'validate', 'validOpsSec', competitors, byKey, rows);
+    renderSection('VALIDATE · reject/sec', 'validate', 'invalidOpsSec', competitors, byKey, rows);
+    renderSection('VALIDATION-ERRORS · accept/sec', 'validationErrors', 'validOpsSec', competitors, byKey, rows);
+    renderSection('VALIDATION-ERRORS · reject/sec', 'validationErrors', 'invalidOpsSec', competitors, byKey, rows);
+  }
 
   console.log('\nCoverage (per metric):');
   let failed = 0;
+  const metrics = PARSE_MODE ? ['parse'] : ['validate', 'validationErrors'];
   for (const name of competitors) {
     const r = results.find((x) => x.competitor === name);
     failed += r.summary.fail + r.summary.errored;
@@ -91,15 +120,14 @@ function main() {
     const overStr = over ? `  overrides=${over}` : '';
     const line = (label, s) => `${padR(label, 22)} ok=${s.ok}  fail=${s.fail}${s.errored ? `  errored=${s.errored}` : ''}  n/s=${s.notSupported}`;
     console.log(`  ${name}${overStr}  / ${r.summary.total}`);
-    console.log(`      ${line('validate', r.summary.validate)}`);
-    console.log(`      ${line('validationErrors', r.summary.validationErrors)}`);
+    for (const metric of metrics) console.log(`      ${line(metric, r.summary[metric])}`);
   }
 
   if (failed > 0) {
     console.log(`\n✗ ${failed} fail/errored metric-case(s) across competitors:`);
     for (const r of results) {
       for (const c of r.cases) {
-        for (const metric of ['validate', 'validationErrors']) {
+        for (const metric of metrics) {
           const m = c[metric];
           if (m && (m.status === 'fail' || m.status === 'errored')) console.log(`  ${r.competitor} / ${c.key} [${metric}]: ${m.status}${m.detail ? ` — ${m.detail}` : ''}`);
         }

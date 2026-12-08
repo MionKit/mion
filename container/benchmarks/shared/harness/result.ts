@@ -57,6 +57,15 @@ export interface MetricSummary {
   notSupported: number;
 }
 
+export const notSupported = (): MetricResult => ({status: 'not-supported', validOpsSec: 0, invalidOpsSec: 0, mixedOpsSec: 0, detail: null});
+export const errored = (detail: string): MetricResult => ({status: 'errored', validOpsSec: 0, invalidOpsSec: 0, mixedOpsSec: 0, detail});
+export function bumpSummary(sum: MetricSummary, status: CaseStatus): void {
+  if (status === 'ok') sum.ok++;
+  else if (status === 'fail') sum.fail++;
+  else if (status === 'errored') sum.errored++;
+  else sum.notSupported++;
+}
+
 export interface CompetitorResult {
   competitor: string;
   generatedAt: string;

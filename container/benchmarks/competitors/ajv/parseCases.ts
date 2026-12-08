@@ -7,8 +7,8 @@ import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
 import {NOT_SUPPORTED, type ParseCompetitorCases, type ParseFn} from '../../shared/harness/parseTypes.ts';
 
-function compileParse(schema: object, {formats = false} = {}): ParseFn {
-  const ajv = new Ajv({allErrors: false});
+function compileParse(schema: object, {formats = false, discriminator = false} = {}): ParseFn {
+  const ajv = new Ajv({allErrors: false, discriminator});
   if (formats) addFormats(ajv, {mode: 'full'});
   const validate = ajv.compile(schema);
   return (value: unknown) => {
@@ -201,25 +201,30 @@ export const parseCases: ParseCompetitorCases = {
   'UNIONS.primitive_union': () =>
     compileParse({type: ['string', 'number', 'boolean']}),
   'UNIONS.discriminated_json': () =>
-    compileParse({
-      oneOf: [
-        {
-          type: 'object',
-          properties: {kind: {const: 'text'}, body: {type: 'string'}},
-          required: ['kind', 'body'],
-        },
-        {
-          type: 'object',
-          properties: {kind: {const: 'number'}, value: {type: 'number'}, unit: {type: 'string'}},
-          required: ['kind', 'value'],
-        },
-        {
-          type: 'object',
-          properties: {kind: {const: 'flag'}, enabled: {type: 'boolean'}},
-          required: ['kind', 'enabled'],
-        },
-      ],
-    }),
+    compileParse(
+      {
+        type: 'object',
+        discriminator: {propertyName: 'kind'},
+        oneOf: [
+          {
+            type: 'object',
+            properties: {kind: {const: 'text'}, body: {type: 'string'}},
+            required: ['kind', 'body'],
+          },
+          {
+            type: 'object',
+            properties: {kind: {const: 'number'}, value: {type: 'number'}, unit: {type: 'string'}},
+            required: ['kind', 'value'],
+          },
+          {
+            type: 'object',
+            properties: {kind: {const: 'flag'}, enabled: {type: 'boolean'}},
+            required: ['kind', 'enabled'],
+          },
+        ],
+      },
+      {discriminator: true}
+    ),
   'UNIONS.discriminated_with_date': NO_WIRE_DECODE,
   'UNIONS.nullable_object': () =>
     compileParse({
@@ -239,7 +244,7 @@ export const parseCases: ParseCompetitorCases = {
       {
         type: 'object',
         properties: {
-          id: {type: 'string', format: 'uuid'},
+          id: {type: 'string', pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'},
           email: {type: 'string', format: 'email'},
           username: {type: 'string', minLength: 3, maxLength: 32},
           age: {type: 'integer', minimum: 18, maximum: 120},

@@ -9,7 +9,7 @@ import {WIRE_TYPES} from './WireTypes.ts';
 import {FORMATS} from './Formats.ts';
 import type {SharedParseCase} from './types.ts';
 
-export const PARSE_SUITE = {
+const PARSE_SUITE = {
   REALWORLD,
   OBJECTS,
   UNIONS,
@@ -17,13 +17,13 @@ export const PARSE_SUITE = {
   FORMATS,
 } as const;
 
-type GroupKeys<S> = {[G in keyof S]: `${G & string}.${keyof S[G] & string}`}[keyof S];
+type ParseGroup = keyof typeof PARSE_SUITE;
 
-export type ParseCaseKey = GroupKeys<typeof PARSE_SUITE>;
+export type ParseCaseKey = {[G in ParseGroup]: `${G}.${keyof (typeof PARSE_SUITE)[G] & string}`}[ParseGroup];
 
-export interface IteratedParseCase {
+interface IteratedParseCase {
   key: ParseCaseKey;
-  group: string;
+  group: ParseGroup;
   name: string;
   case: SharedParseCase;
 }
@@ -31,7 +31,7 @@ export interface IteratedParseCase {
 const ALL: IteratedParseCase[] = [];
 for (const [group, cases] of Object.entries(PARSE_SUITE)) {
   for (const [name, sharedCase] of Object.entries(cases as Record<string, SharedParseCase>)) {
-    ALL.push({key: `${group}.${name}` as ParseCaseKey, group, name, case: sharedCase});
+    ALL.push({key: `${group}.${name}` as ParseCaseKey, group: group as ParseGroup, name, case: sharedCase});
   }
 }
 

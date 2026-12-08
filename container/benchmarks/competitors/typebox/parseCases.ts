@@ -8,33 +8,33 @@ import type {ParseCompetitorCases, ParseFn} from '../../shared/harness/parseType
 
 const wireDate = () =>
   Type.Codec(Type.String({format: 'date-time'}))
-    .Decode((s) => new Date(s))
-    .Encode((d) => d.toISOString());
+    .Decode((raw) => new Date(raw))
+    .Encode((date) => date.toISOString());
 
 const wireBigInt = () =>
   Type.Codec(Type.String({pattern: '^-?\\d+$'}))
-    .Decode((s) => BigInt(s))
-    .Encode((b) => b.toString());
+    .Decode((raw) => BigInt(raw))
+    .Encode((bigint) => bigint.toString());
 
 const wireUrl = () =>
   Type.Codec(Type.String({format: 'uri'}))
-    .Decode((s) => new URL(s))
-    .Encode((u) => u.href);
+    .Decode((raw) => new URL(raw))
+    .Encode((url) => url.href);
 
 const wireSetStrings = () =>
   Type.Codec(Type.Array(Type.String()))
     .Decode((arr) => new Set(arr))
-    .Encode((s) => [...s]);
+    .Encode((set) => [...set]);
 
 const wireMapStringNumber = () =>
   Type.Codec(Type.Array(Type.Tuple([Type.String(), Type.Number()])))
     .Decode((entries) => new Map(entries))
-    .Encode((m) => [...m.entries()]);
+    .Encode((map) => [...map.entries()]);
 
 const wireTemporalInstant = () =>
   Type.Codec(Type.String({format: 'date-time'}))
-    .Decode((s) => Temporal.Instant.from(s))
-    .Encode((t) => t.toString());
+    .Decode((raw) => Temporal.Instant.from(raw))
+    .Encode((instant) => instant.toString());
 
 function compileDecode(schema: Parameters<typeof Compile>[0]): ParseFn {
   const compiled = Compile(schema);
@@ -199,7 +199,7 @@ export const parseCases: ParseCompetitorCases = {
   'FORMATS.account_signup': () =>
     compileDecode(
       Type.Object({
-        id: Type.String({format: 'uuid'}),
+        id: Type.String({pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'}),
         email: Type.String({format: 'email'}),
         username: Type.String({minLength: 3, maxLength: 32}),
         age: Type.Integer({minimum: 18, maximum: 120}),
