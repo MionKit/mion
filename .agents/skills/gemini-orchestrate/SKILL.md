@@ -6,7 +6,7 @@ description: Antigravity/Gemini-only: run todos to merged PRs via supervised sub
 # gemini-orchestrate
 
 **Antigravity/Gemini-only skill.** First check you have `invoke_subagent`, `send_message`, `manage_subagents`,
-`create_trigger`, and `gh` rights to merge. Not Antigravity/Gemini or any tool missing → stop and report it
+and `gh` rights to merge. Not Antigravity/Gemini or any tool missing → stop and report it
 immediately; never run the children in this session.
 
 You supervise: one fresh subagent per todo, you approve plans, check PRs, and merge. Done = every todo merged.
@@ -27,8 +27,6 @@ One `ask_question` call: pick todos from `docs/todos/` or file new ones ([create
 ## 3. Set up
 
 - Fetch `origin/main` so the base is current and the working tree is clean.
-- Backup check every 20 minutes: `create_trigger` (`schedule_type: "cron"`, `cron_expression: "*/20 * * * *"`,
-  `resume_current_conversation: true`). Prompt: `"Run the gemini-orchestrate check (supervise.md#check)."`.
 - Track each child's `conversationId`, branch, worktree path (if parallel), PR number, and phase timestamps.
 
 ## 4. Each child
@@ -49,7 +47,7 @@ A todo asking the owner (a decision only the user can take) → ask the user, pa
 
 ## Stop
 
-All merged → `delete_trigger` on the backup check, report to the user:
+All merged → report to the user:
 
 - Per todo: PR link (bookmark with `.url.json`), what merged, deviations from the todo, decisions taken.
 - Time per phase (plan, plan wait, build, test, review, CI, fixes after check, merge wait) per todo + totals.
