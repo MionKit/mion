@@ -29,6 +29,9 @@ fixes after the orchestrator's check), and keep a list of deviations and decisio
 Rules:
 
 - Never merge, never push to `main`.
+- **Resource hygiene (proactive)**: on small VMs (e.g. 8 GB RAM), run Vitest and fuzz suites single-worker
+  (`--fileParallelism=false --maxWorkers=1`) so multiple `mion` server processes never pile up and trigger OOM. Cap
+  Go test parallelism (`-p 1`) when running alongside Node. Commit after tests pass so work survives any restart.
 - Work that changes or checks the docs site: run it and inspect it per `container/website/AGENTS.md`
   (`dev --agent`, the `website-browser` skill).
 - Issues found are fixed in this PR. Never spawn another orchestrator: an unrelated finding becomes a guidelines
