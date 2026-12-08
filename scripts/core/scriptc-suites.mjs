@@ -43,6 +43,25 @@ const SUITES = [
   {name: 'validation/CircularGuard', noCompile: 4, noRun: 0},
   {name: 'validation/CircularGuardModes', noCompile: 0, noRun: 0},
   {name: 'parse/JsonParse', noCompile: 0, noRun: 0},
+  {name: 'serialization/Atomic', noCompile: 6, noRun: 6},
+  {name: 'serialization/Arrays', noCompile: 0, noRun: 0},
+  {name: 'serialization/Objects', noCompile: 0, noRun: 10},
+  {name: 'serialization/Records', noCompile: 0, noRun: 42},
+  {name: 'serialization/Tuples', noCompile: 12, noRun: 0},
+  {name: 'serialization/CircularRefs', noCompile: 0, noRun: 0},
+  {name: 'serialization/Unions', noCompile: 0, noRun: 0},
+  {name: 'serialization/DateTime', noCompile: 48, noRun: 0},
+  {name: 'serialization/Iterables', noCompile: 6, noRun: 6},
+  {name: 'serialization/UtilityTypes', noCompile: 0, noRun: 6},
+  {name: 'serialization/TemplateLiterals', noCompile: 0, noRun: 0},
+  {name: 'serialization/Functions', noCompile: 0, noRun: 0},
+  {name: 'serialization/ExtraParams', noCompile: 0, noRun: 0},
+  {name: 'serialization/Others', noCompile: 0, noRun: 5},
+  {name: 'serialization/LargeObjects', noCompile: 0, noRun: 0},
+  {name: 'serialization/Realworld', noCompile: 0, noRun: 0},
+  {name: 'serialization/CircularGuard', noCompile: 1, noRun: 0},
+  {name: 'serialization/OptionalUnionEncoding', noCompile: 0, noRun: 0},
+  {name: 'serialization/RecordUnionEncoding', noCompile: 0, noRun: 3},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
@@ -53,6 +72,15 @@ const NO_RUN_FORMS = [
   'getValidationErrors/deserialize-static',
   'getValidationErrors/deserialize-reflect',
 ];
+
+// Standalone `.test.ts` tests flagged `no-run` (scriptc 0.5.1 segfaults on Record<string, T> calls).
+const NO_RUN_TESTS = {
+  'serialization/RecordUnionEncoding': [
+    '=Record<string, number> | {type, isTypeError} → bare object, never enveloped',
+    '=record-union round-trips through the decoder with an identity decode',
+    '=Record<string, Date> | {type, isTypeError} KEEPS the envelope (Date needs a transform)',
+  ],
+};
 
 const PACKAGE_JSON = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'));
 const SOURCE_EXPORTS = Object.fromEntries(
@@ -81,8 +109,8 @@ function moduleSpecifiers(sourceFile) {
 }
 
 // `scriptc: {skip: 'no-compile' | 'no-run', forms?, reason, version}` on a case object literal → {title, skip, prefixes}:
-// the test-name starts it covers, `<title> — <form>` per listed form or `<title> — ` for the whole case.
-function caseFlag(objectLiteral) {
+// validation uses `<title> — <form>`, serialization uses `<form> - <title>` (`=` exact / `$` suffix).
+function caseFlag(objectLiteral, isSerialization) {
   const property = (owner, name) =>
     owner.properties.find((prop) => ts.isPropertyAssignment(prop) && prop.name.getText() === name)?.initializer;
   const flag = property(objectLiteral, 'scriptc');
@@ -92,7 +120,13 @@ function caseFlag(objectLiteral) {
   if (!skip || !ts.isStringLiteralLike(skip)) return undefined;
   const forms = property(flag, 'forms');
   const formNames = forms && ts.isArrayLiteralExpression(forms) ? forms.elements.map((form) => form.getText().slice(1, -1)) : [];
-  const prefixes = formNames.length ? formNames.map((form) => `${title.text} — ${form}`) : [`${title.text} — `];
+  const prefixes = isSerialization
+    ? formNames.length
+      ? formNames.map((form) => `=${form} - ${title.text}`)
+      : [`$ - ${title.text}`]
+    : formNames.length
+      ? formNames.map((form) => `${title.text} — ${form}`)
+      : [`${title.text} — `];
   return {title: title.text, skip: skip.text, prefixes, hasForms: formNames.length > 0};
 }
 
@@ -131,11 +165,16 @@ export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = und
     const replacement = specifierFor(literal.text);
     if (replacement !== undefined) edits.push({start: literal.getStart() + 1, end: literal.getEnd() - 1, text: replacement});
   }
+  const isSerialization = fileName.includes(`${path.sep}serialization${path.sep}`) || fileName.includes('/serialization/');
   const visit = (node) => {
+    if (ts.isModuleDeclaration(node) && ts.isStringLiteral(node.name) && node.name.text === 'vitest') {
+      edits.push({start: node.getFullStart(), end: node.getEnd(), text: ''});
+      return;
+    }
     if (ts.isObjectLiteralExpression(node)) {
       for (const prop of node.properties) {
         if (!ts.isPropertyAssignment(prop) || !ts.isObjectLiteralExpression(prop.initializer)) continue;
-        const flag = caseFlag(prop.initializer);
+        const flag = caseFlag(prop.initializer, isSerialization);
         if (!flag || flag.title === keepTitle) continue;
         if (flag.skip === 'no-run') noRun.push(...flag.prefixes);
         else if (flag.skip === 'no-compile') {
@@ -211,7 +250,7 @@ function recheckFlags(suites, flagsBySuite, noRunBySuite) {
   for (const suite of suites) {
     const entry = path.join(TEST_ROOT, 'suites', `${suite.name}.test.ts`);
     for (const prefix of flagsBySuite.get(suite.name).noCompile) {
-      const title = prefix.slice(0, -' — '.length);
+      const title = prefix.startsWith('$ - ') ? prefix.slice('$ - '.length) : prefix.slice(0, -' — '.length);
       console.log(`-> recheck no-compile: ${suite.name} "${title}"`);
       copySuite(entry, undefined, new Set([RUNNER]), title);
       // mion compile rejecting the case means the flag is still needed, not that the lane failed.
@@ -249,8 +288,14 @@ function nodeResults(suites) {
   return byFile;
 }
 
+function matchesPattern(leafName, pattern) {
+  if (pattern.startsWith('=')) return leafName === pattern.slice(1);
+  if (pattern.startsWith('$')) return leafName.endsWith(pattern.slice(1));
+  return leafName.startsWith(pattern);
+}
+
 function namesFor(node, prefixes) {
-  return new Set([...node.keys()].filter((name) => prefixes.some((prefix) => name.split(' > ').at(-1).startsWith(prefix))));
+  return new Set([...node.keys()].filter((name) => prefixes.some((prefix) => matchesPattern(name.split(' > ').at(-1), prefix))));
 }
 
 function execAsync(file, args, options) {
@@ -298,6 +343,7 @@ async function main() {
     const noRunPrefixes = [];
     for (const suite of suites) {
       const flags = copySuite(path.join(TEST_ROOT, 'suites', `${suite.name}.test.ts`));
+      if (NO_RUN_TESTS[suite.name]) flags.noRun.push(...NO_RUN_TESTS[suite.name]);
       flagsBySuite.set(suite.name, flags);
       noRunPrefixes.push(...flags.noRun);
     }

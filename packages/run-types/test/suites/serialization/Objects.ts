@@ -1607,6 +1607,12 @@ export const OBJECTS = {
         ],
       };
     },
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mutate - mutate', 'mutate - clone', 'clone - mutate', 'clone - clone', 'compact'],
+      reason: 'scriptc enforces nominal class identity across inline thunk class declarations',
+      version: '0.5.1',
+    },
   },
   nested_registered_class: {
     title: 'Object holding a registered class property',
@@ -1708,6 +1714,12 @@ export const OBJECTS = {
           {name: 'origin', origin: new Vertex(0, 0)},
         ],
       };
+    },
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mutate - mutate', 'mutate - clone', 'clone - mutate', 'clone - clone', 'compact'],
+      reason: 'scriptc enforces nominal class identity across inline thunk class declarations',
+      version: '0.5.1',
     },
   },
   nullable_optional_fields: {

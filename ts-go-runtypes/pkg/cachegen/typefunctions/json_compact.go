@@ -273,8 +273,9 @@ func emitNativeIterableCompactForJson(rt *reflection.RunType, ctx *EmitContext, 
 		}
 		entryParts = append(entryParts, expr)
 	}
+	arrVar := ctx.NextLocalVar("a")
 	if allIdentity {
-		return RTCode{Code: "Array.from(" + v + ")", Type: CodeE}
+		return RTCode{Code: "const " + arrVar + " = [];for (const " + entryVar + " of " + v + ") " + arrVar + ".push(" + entryVar + ");return " + arrVar, Type: CodeRB}
 	}
 	var perEntry string
 	if isMap {
@@ -282,5 +283,5 @@ func emitNativeIterableCompactForJson(rt *reflection.RunType, ctx *EmitContext, 
 	} else {
 		perEntry = entryParts[0]
 	}
-	return RTCode{Code: "Array.from(" + v + ", function(" + entryVar + "){return " + perEntry + "})", Type: CodeE}
+	return RTCode{Code: "const " + arrVar + " = [];for (const " + entryVar + " of " + v + ") " + arrVar + ".push(" + perEntry + ");return " + arrVar, Type: CodeRB}
 }

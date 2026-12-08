@@ -64,6 +64,7 @@ export const ATOMIC = {
       // After JSON.stringify(Infinity) === 'null', restore yields null.
       deserializedValues: [null, null, null],
     }),
+    scriptc: {skip: 'no-run', reason: 'scriptc throws on a wrong shape at decode', version: '0.5.1'},
   },
   regexp: {
     title: 'regexp',
@@ -225,6 +226,7 @@ export const ATOMIC = {
         new URL('file:///tmp/a.txt'),
       ],
     }),
+    scriptc: {skip: 'no-compile', reason: 'URL is not supported in scriptc', version: '0.5.1'},
   },
   enum_color: {
     title: 'enum',

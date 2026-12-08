@@ -367,5 +367,10 @@ export const UTILITY_TYPES = {
         {},
       ],
     }),
+    scriptc: {
+      skip: 'no-run',
+      reason: 'scriptc crashes (SIGSEGV) on Record<string, T> encoder/decoder calls',
+      version: '0.5.1',
+    },
   },
 } as const satisfies Record<string, SerializationCase>;

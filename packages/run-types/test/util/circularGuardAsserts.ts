@@ -67,6 +67,8 @@ export interface CircularGuardSerializationCase {
   getValue: () => unknown;
   /** Whether the value cycles, so the encoder throws `CircularReferenceError`. */
   expectThrows: boolean;
+  /** Set when scriptc cannot handle the case (`pnpm miondevx core scriptc-suites`); vitest ignores it. **/
+  scriptc?: ScriptcSkip;
 }
 
 /** Runs the JSON encoder: a cycle throws `CircularReferenceError`, an acyclic

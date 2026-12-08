@@ -295,10 +295,16 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 	return buildSafeObjectClone(rt, props, ctx)
 }
 
-// wireTypeAnn annotates a clone prepare local with its W_<id> wire type when rt has an id and typed emit is active.
+// wireTypeAnn annotates a clone prepare local with its W_<id> wire type when pjs emits typed output for a
+// fixed-shape object (no index signatures, which scriptc rejects for dynamic keyed writes beside named fields).
 func wireTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
-	if rt == nil || rt.ID == "" {
+	if rt == nil || rt.ID == "" || ctx.walker == nil || ctx.walker.FamilyTag != "pjs" {
 		return ""
+	}
+	for _, child := range objectMembers(rt) {
+		if resolved := ctx.ResolveRef(child); resolved != nil && resolved.Kind == reflection.KindIndexSignature {
+			return ""
+		}
 	}
 	return ctx.walker.tsAnn(": " + WireTypeRef(rt.ID))
 }
@@ -929,10 +935,12 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor string,
 }
 
 // emitNativeIterablePrepareForJsonClone returns a NEW array of Map / Set entries, never mutating v.
+// Uses a `for...of` loop instead of `Array.from(v, ...)` so native scriptc builds compile Map/Set clones cleanly.
 func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	innerTypes := iterableInnerTypes(rt, ctx)
-	// Array.from needs entries safe to share: an object entry must still lose its undeclared keys.
+	entryVar := ctx.NextLocalVar("e")
+	arrVar := ctx.NextLocalVar("a")
 	allCompat := true
 	for _, t := range innerTypes {
 		if t == nil {
@@ -944,9 +952,8 @@ func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 		}
 	}
 	if allCompat {
-		return RTCode{Code: "Array.from(" + v + ")", Type: CodeE}
+		return RTCode{Code: "const " + arrVar + " = [];for (const " + entryVar + " of " + v + ") " + arrVar + ".push(" + entryVar + ");return " + arrVar, Type: CodeRB}
 	}
-	entryVar := ctx.NextLocalVar("e")
 	var entryParts []string
 	for i, innerType := range innerTypes {
 		if innerType == nil {
@@ -968,5 +975,5 @@ func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 	} else {
 		perEntry = entryParts[0]
 	}
-	return RTCode{Code: "Array.from(" + v + ", function(" + entryVar + "){return " + perEntry + "})", Type: CodeE}
+	return RTCode{Code: "const " + arrVar + " = [];for (const " + entryVar + " of " + v + ") " + arrVar + ".push(" + perEntry + ");return " + arrVar, Type: CodeRB}
 }

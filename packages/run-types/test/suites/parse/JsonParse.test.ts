@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {
+  createJsonDecoderFn,
   createJsonEncoderFn,
   createJsonParseFn,
   getRunTypeId,
@@ -181,5 +182,49 @@ describe('createJsonParseFn: strategies, unknown-key options, and overrides', ()
   it('honors overrideParse<T>()', () => {
     const parseCustom = createJsonParseFn<CustomJsonParsed>();
     expect(parseCustom('42')).toEqual({rawJson: '42'});
+  });
+});
+
+describe('createJsonDecoderFn: valid data, broken JSON, and wrong shape', () => {
+  it('decodes valid JSON identically in node and native binary (static and reflection)', () => {
+    const decStatic = createJsonDecoderFn<Event>();
+    const sample: Event = {id: 1, title: 'seed', at: new Date('2026-01-01T00:00:00.000Z')};
+    const decRefl = createJsonDecoderFn(sample);
+    const iso = '2026-05-01T12:00:00.000Z';
+    const wire = JSON.stringify({id: 7, title: 'ship', at: iso, tags: ['a']});
+
+    for (const dec of [decStatic, decRefl]) {
+      const result = dec(wire);
+      expect(result.id).toBe(7);
+      expect(result.title).toBe('ship');
+      expect(result.at instanceof Date).toBe(true);
+      expect(result.at.toISOString()).toBe(iso);
+      expect(result.tags).toEqual(['a']);
+    }
+  });
+
+  it('throws SyntaxError on broken JSON in both node and native binary', () => {
+    const dec = createJsonDecoderFn<Event>();
+    let err: unknown;
+    try {
+      dec('{broken');
+    } catch (e) {
+      err = e;
+    }
+    expect(err instanceof SyntaxError).toBe(true);
+  });
+
+  it('throws TypeError on wrong shape when typed parse is enforced (or returns unvalidated in JS)', () => {
+    const dec = createJsonDecoderFn<Event>();
+    let threw = false;
+    let err: unknown;
+    try {
+      const result = dec('{"id":"not-a-number","title":"x","at":"2026-01-01T00:00:00.000Z"}');
+      expect((result as unknown as {id: unknown}).id).toBe('not-a-number');
+    } catch (e) {
+      threw = true;
+      err = e;
+    }
+    if (threw) expect(err instanceof TypeError).toBe(true);
   });
 });

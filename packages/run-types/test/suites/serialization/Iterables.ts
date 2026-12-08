@@ -48,6 +48,11 @@ export const ITERABLES = {
     schemaEncoder: () => createJsonEncoderFn(RT.set(RT.void())),
     schemaDecoder: () => createJsonDecoderFn(RT.set(RT.void())),
     getTestData: () => ({values: [new Set<void>([undefined])]}),
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc cannot compile Set<void> (SC2020)',
+      version: '0.5.1',
+    },
   },
   set_small_object: {
     title: 'Set<SmallObject>',
@@ -245,6 +250,12 @@ export const ITERABLES = {
         {s: 'b', arr: [4, 5, 6]},
       ]);
       return {values: [{a: 'a', b: setB, c: setC}]};
+    },
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mutate - mutate', 'clone - mutate', 'compact'],
+      reason: 'scriptc typed Set constructor requires unaliased nested object/array references during mutate/compact restore',
+      version: '0.5.1',
     },
   },
   map_string_number: {
@@ -569,6 +580,12 @@ export const ITERABLES = {
         },
       ],
     }),
+    scriptc: {
+      skip: 'no-run',
+      forms: ['mutate - mutate', 'clone - mutate', 'compact'],
+      reason: 'scriptc typed Map constructor requires unaliased nested object/array references during mutate/compact restore',
+      version: '0.5.1',
+    },
   },
   map_with_bigint_keys: {
     title: 'Bigint keys',

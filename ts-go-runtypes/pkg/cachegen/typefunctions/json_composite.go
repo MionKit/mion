@@ -154,7 +154,10 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	}
 
 	typed := opts.EmitMode.EmitsTypes()
-	contextLines, innerFn := jsonCompositeBody(composite, runType.ID, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed)
+	hasWire := !primitiveThrows(rendered, "prepareForJsonClone", optionNames, runType.ID) &&
+		!primitiveThrows(rendered, "restoreFromJsonClone", optionNames, runType.ID)
+	isVoid := runType != nil && runType.Kind == reflection.KindVoid
+	contextLines, innerFn := jsonCompositeBody(composite, runType.ID, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, isVoid)
 	factoryDecl, factoryBody := WrapClosure("g_"+entryKey, entryKey, innerFn, contextLines, closureTypes(typed, tag, runType.ID))
 	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, factoryDecl)
 	args := []string{
@@ -171,6 +174,12 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	}
 	return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, Args: holeifyArgs(args),
 		SoftDeps: softDeps}
+}
+
+// primitiveThrows reports whether the rendered primitive entry for (primOp, optionNames, id) is an alwaysThrow entry.
+func primitiveThrows(rendered entrymodules.Graph, primOp string, optionNames []string, id string) bool {
+	entry := rendered[operations.VariantHash(primOp, optionNames)+"_"+id]
+	return entry != nil && entry.Throw != nil
 }
 
 // circularGuardFnAlias is the local the armed guard binds findCycle to inside an emitted body.
@@ -209,12 +218,16 @@ func rootNeedsDataOnlyWrap(runType *reflection.RunType) bool {
 }
 
 // jsonCompositeBody names the inner fn after entryKey for stack traces and elides identity primitives.
-func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool) (contextLines string, innerFn string) {
+func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool, hasWire bool, isVoid bool) (contextLines string, innerFn string) {
 	// Direct .fn read never needs a fallback: getRT materializes and noops pre-set their fn in entryTuple.ts.
 	var ctx []string
 	resolve := func(name, primOp string) {
 		key := operations.VariantHash(primOp, optionNames) + "_" + id
-		ctx = append(ctx, "const "+name+" = utl.getRT"+tsAnnIf(typed, "<"+KeyLookupType(key)+">")+"("+quoteJS(key)+")"+tsAnnIf(typed, "!")+".fn")
+		lookupType := KeyLookupType(key)
+		if (!hasWire && primOp == "prepareForJsonClone") || isVoid {
+			lookupType = "(v: any, ...rest: any[]) => unknown"
+		}
+		ctx = append(ctx, "const "+name+" = utl.getRT"+tsAnnIf(typed, "<"+lookupType+">")+"("+quoteJS(key)+")"+tsAnnIf(typed, "!")+".fn")
 	}
 	wrap := func(name, primOp, expr string) string {
 		if !isLive(primOp) {
@@ -256,7 +269,11 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 		case "clone":
 			// restoreFromJsonClone rebuilds from the declared shape, so undeclared keys are dropped with no strip pass.
 			// Typed parse (`as W_<id>`) uses scriptc's fast path; TypeError falls back to plain parse for wrong shapes.
-			body = "let w" + tsAnnIf(typed, ": unknown") + ";try{w=JSON.parse(s)" + tsAnnIf(typed, " as "+WireTypeRef(id)) + ";}catch(e){if(!(e instanceof TypeError))throw e;w=JSON.parse(s);}return " + wrap("rjsFn", "restoreFromJsonClone", "w") + ";"
+			wireCast := ""
+			if hasWire {
+				wireCast = tsAnnIf(typed, " as "+WireTypeRef(id))
+			}
+			body = "let w" + tsAnnIf(typed, ": unknown") + ";try{w=JSON.parse(s)" + wireCast + ";}catch(e){if(!(e instanceof TypeError))throw e;w=JSON.parse(s);}return " + wrap("rjsFn", "restoreFromJsonClone", "w") + ";"
 		case "mutate":
 			body = "return " + wrap("rjFn", "restoreFromJsonMutate", "JSON.parse(s)") + ";"
 		case "compact":

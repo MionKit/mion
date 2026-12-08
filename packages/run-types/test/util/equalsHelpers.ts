@@ -126,7 +126,15 @@ export function normalizeForComparison(actual: any, expected: any): {actual: any
  *  the `normalizeArrayForComparison`. **/
 function normalizeArrayForComparison(arr: any[], targetLength: number): any[] {
   if (arr.length >= targetLength) return arr;
-  return [...arr, ...Array(targetLength - arr.length).fill(undefined)];
+  const out: any[] = arr.slice();
+  while (out.length < targetLength) out.push(undefined);
+  return out;
+}
+
+function compareStableKey(left: unknown, right: unknown): number {
+  const a = stableKey(left);
+  const b = stableKey(right);
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /** Normalize a Map's entries to a sorted array of normalized
@@ -142,7 +150,7 @@ function normalizeMapEntries(map: Map<any, any>): Array<[any, any]> {
     const normValue = normalizeForComparison(value, value).actual;
     entries.push([normKey, normValue]);
   }
-  return entries.sort((left, right) => stableKey(left).localeCompare(stableKey(right)));
+  return entries.sort(compareStableKey);
 }
 
 /** Normalize a Set's elements to a sorted array of normalized elements,
@@ -151,7 +159,7 @@ function normalizeMapEntries(map: Map<any, any>): Array<[any, any]> {
 function normalizeSetElements(set: Set<any>): any[] {
   const elements: any[] = [];
   for (const element of set.values()) elements.push(normalizeForComparison(element, element).actual);
-  return elements.sort((left, right) => stableKey(left).localeCompare(stableKey(right)));
+  return elements.sort(compareStableKey);
 }
 
 /** Deterministic string key for sorting normalized Map/Set members. Uses

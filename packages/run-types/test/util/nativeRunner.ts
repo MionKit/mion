@@ -17,7 +17,15 @@ function report(status: 'pass' | 'fail' | 'skip', fullName: string): void {
 
 function isNoRun(name: string): boolean {
   for (const form of NO_RUN_FORMS) if (name.endsWith(' — ' + form)) return true;
-  for (const prefix of NO_RUN_PREFIXES) if (name.startsWith(prefix)) return true;
+  for (const pattern of NO_RUN_PREFIXES) {
+    if (pattern.startsWith('=')) {
+      if (name === pattern.slice(1)) return true;
+    } else if (pattern.startsWith('$')) {
+      if (name.endsWith(pattern.slice(1))) return true;
+    } else if (name.startsWith(pattern)) {
+      return true;
+    }
+  }
   return false;
 }
 
@@ -62,6 +70,10 @@ it.skipIf =
   };
 it.runIf = (condition: unknown) => it.skipIf(!condition);
 
+export function inject(_key: string): unknown {
+  return undefined;
+}
+
 function withMessage(message: string | undefined, detail: string): string {
   return message === undefined ? detail : message + ': ' + detail;
 }
@@ -98,6 +110,71 @@ function errorMatches(error: unknown, expected: unknown): boolean {
 }
 
 function isDeepEqual(actual: unknown, expected: unknown): boolean {
+  if (Object.is(actual, expected)) return true;
+  if (actual instanceof Date && expected instanceof Date) return Object.is(actual.getTime(), expected.getTime());
+  if (actual instanceof Date || expected instanceof Date) return false;
+  if (Array.isArray(actual) && Array.isArray(expected)) {
+    if (actual.length !== expected.length) return false;
+    for (let i = 0; i < actual.length; i++) if (!isDeepEqual(actual[i], expected[i])) return false;
+    return true;
+  }
+  if (actual instanceof Map && expected instanceof Map) {
+    if (actual.size !== expected.size) return false;
+    const expectedEntries: [unknown, unknown][] = [];
+    for (const entry of expected.entries()) expectedEntries.push(entry);
+    const matched: boolean[] = [];
+    for (let i = 0; i < expectedEntries.length; i++) matched.push(false);
+    for (const [k, v] of actual.entries()) {
+      let found = false;
+      for (let i = 0; i < expectedEntries.length; i++) {
+        if (!matched[i] && isDeepEqual(k, expectedEntries[i][0]) && isDeepEqual(v, expectedEntries[i][1])) {
+          matched[i] = true;
+          found = true;
+          break;
+        }
+      }
+      if (!found) return false;
+    }
+    return true;
+  }
+  if (actual instanceof Set && expected instanceof Set) {
+    if (actual.size !== expected.size) return false;
+    const expectedValues: unknown[] = [];
+    for (const v of expected.values()) expectedValues.push(v);
+    const matched: boolean[] = [];
+    for (let i = 0; i < expectedValues.length; i++) matched.push(false);
+    for (const v of actual.values()) {
+      let found = false;
+      for (let i = 0; i < expectedValues.length; i++) {
+        if (!matched[i] && isDeepEqual(v, expectedValues[i])) {
+          matched[i] = true;
+          found = true;
+          break;
+        }
+      }
+      if (!found) return false;
+    }
+    return true;
+  }
+  if (
+    actual !== null &&
+    expected !== null &&
+    typeof actual === 'object' &&
+    typeof expected === 'object' &&
+    !Array.isArray(actual) &&
+    !Array.isArray(expected)
+  ) {
+    const aKeys = Object.keys(actual);
+    const bKeys = Object.keys(expected);
+    if (aKeys.length !== bKeys.length) return false;
+    const aRec = actual as Record<string, unknown>;
+    const bRec = expected as Record<string, unknown>;
+    for (const key of aKeys) {
+      if (!Object.prototype.hasOwnProperty.call(bRec, key)) return false;
+      if (!isDeepEqual(aRec[key], bRec[key])) return false;
+    }
+    return true;
+  }
   try {
     assert.deepStrictEqual(actual, expected);
     return true;
