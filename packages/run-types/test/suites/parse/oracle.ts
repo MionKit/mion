@@ -16,9 +16,9 @@ export function createReferenceParse<T>(restore: RestoreFromJsonFn<T>, validate:
   };
 }
 
-type ParseOutcome = {kind: 'ok'; value: unknown} | {kind: 'validation'} | {kind: 'throw'; ctor: unknown; message: string};
+export type ParseOutcome = {kind: 'ok'; value: unknown} | {kind: 'validation'} | {kind: 'throw'; ctor: unknown; message: string};
 
-function runParse(fn: (value: unknown) => unknown, input: unknown): ParseOutcome {
+export function runParse(fn: (value: unknown) => unknown, input: unknown): ParseOutcome {
   try {
     return {kind: 'ok', value: fn(input)};
   } catch (err) {

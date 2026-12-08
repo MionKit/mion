@@ -1,6 +1,7 @@
 package resolver_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
@@ -227,7 +228,13 @@ export const t1 = createJsonParseFn<Box>(undefined, {numberMode: 'typeof'});
 	}
 	jpOp, _ := operations.ByName("jsonParseClone")
 	typeofHash := operations.FnHashFor(jpOp, []string{"numberTypeof"}, "", false)
-	if _, ok := findEntryWith(allModules, typeofHash+"_"); !ok {
+	typeofEntryKey, ok := findEntryWith(allModules, typeofHash+"_")
+	if !ok {
 		t.Fatalf("missing numberMode=typeof jsonParseClone entry (prefix %q)\nmodules: %v", typeofHash+"_", keys(allModules))
+	}
+	wantParseVariant := operations.VariantHash("parseClone", []string{"numberTypeof"}) + "_"
+	if !strings.Contains(allModules[typeofEntryKey], wantParseVariant) {
+		t.Fatalf("numberMode=typeof jsonParseClone entry %q does not reference variant parseClone %q:\n%s",
+			typeofEntryKey, wantParseVariant, allModules[typeofEntryKey])
 	}
 }
