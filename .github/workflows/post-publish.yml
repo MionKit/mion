@@ -44,12 +44,12 @@ jobs:
   # verifies the exact same coordinates — no per-job version.json drift.
   resolve:
     name: resolve version + registry
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     outputs:
       version: ${{ steps.v.outputs.version }}
       registry: ${{ steps.v.outputs.registry }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: useblacksmith/checkout@v1
       - id: v
         shell: bash
         env:
@@ -74,9 +74,9 @@ jobs:
           # mac/win can't run a Linux container (L2), so they run the host-native
           # smoke only — the per-OS binary axis (the bundler matrix is OS-agnostic
           # and does not repeat per-OS).
-          - {runner: ubuntu-latest, pkg: linux-x64, extra: ''}
-          - {runner: macos-15, pkg: darwin-arm64, extra: '--no-matrix'}
-          - {runner: windows-latest, pkg: win32-x64, extra: '--no-matrix'}
+          - {runner: blacksmith-4vcpu-ubuntu-2604, pkg: linux-x64, extra: ''}
+          - {runner: blacksmith-6vcpu-macos-15, pkg: darwin-arm64, extra: '--no-matrix'}
+          - {runner: blacksmith-4vcpu-windows-2025, pkg: win32-x64, extra: '--no-matrix'}
     runs-on: ${{ matrix.runner }}
     # packages:read lets the ubuntu lane pull the prebuilt e2e toolchain image.
     permissions:
@@ -117,7 +117,7 @@ jobs:
   exec-smoke:
     name: exec-smoke linux/${{ matrix.pkg }}
     needs: resolve
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     strategy:
       fail-fast: false
       matrix:

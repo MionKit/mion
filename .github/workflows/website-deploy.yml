@@ -46,7 +46,7 @@ jobs:
     # the shared 2-core runner, and arm64 matches the Apple-Silicon dev machines +
     # Graviton/Cobalt prod most consumers actually run on. The pipeline is node/Go with a
     # multi-arch image (linux/amd64,linux/arm64), so it runs natively on arm64.
-    runs-on: linux-arm64
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     environment: production
     outputs:
       deployed: ${{ steps.deploy.outcome == 'success' }}
@@ -73,7 +73,7 @@ jobs:
       - name: Log the version being deployed (informational)
         if: inputs.version != ''
         run: echo "Deploying docs after v${{ inputs.version }} went live (site builds from the repo, not npm)."
-      - uses: actions/checkout@v5
+      - uses: useblacksmith/checkout@v1
       # Deploy guard, FIRST and cheap: the docs site builds from THIS repo, so refuse to
       # ship it unless the checked-out tree is the version actually LIVE on npm — every
       # published package in lockstep. A wrong-ref dispatch (main with an unpublished
@@ -226,11 +226,11 @@ jobs:
     name: attach bench-data/ to the GitHub Release
     needs: deploy-website
     if: ${{ !cancelled() && !inputs.dry_run && github.ref_name == 'prod' && needs.deploy-website.outputs.deployed == 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: useblacksmith/checkout@v1
         with:
           persist-credentials: false
           sparse-checkout: version.json

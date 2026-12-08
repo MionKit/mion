@@ -35,12 +35,12 @@ permissions:
 
 jobs:
   wait:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: ${{ inputs.minutes }}
     outputs:
       lanes: ${{ steps.decide.outputs.lanes }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: useblacksmith/checkout@v1
         with:
           # the base comparison in the re-decide
           fetch-depth: 2
