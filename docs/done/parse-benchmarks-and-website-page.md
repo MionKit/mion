@@ -34,3 +34,12 @@ Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagen
 - Website benchmark data and the new `03.benchmarks/03.runtypes/` page render cleanly and pass `website-links` and CI docs/container checks.
 - `pnpm run lint` and `pnpm run check-format` are green.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each committed on its own.
+
+## Plan: parse benchmarks and website page (approved 2026-12-08)
+
+- **Shared cases (`container/benchmarks/shared/parse-cases/`)**: zero-dep wire-object suites (`REALWORLD`, `OBJECTS`, `UNIONS`, `WIRE_TYPES`, `FORMATS`), one PascalCase file per group, exporting `ParseCaseKey` (totality union) and `iterateParseCases()`. Each case provides valid + invalid wire samples and optional `verifyDecoded` runtime checks.
+- **Harness (`container/benchmarks/shared/harness/parseTypes.ts`, `parseRunner.ts`)**: fresh cloned pools built off the clock for mutating parsers, measuring valid (decode + validate), invalid (fail-fast reject), and mixed ops/sec; writes per-column results to `results/parse/<slug>.json`; `container/benchmarks/aggregate-parse.mjs` prints valid and invalid tables and exits non-zero on fail/errored cases.
+- **Competitors (`container/benchmarks/competitors/{mion,zod,typebox,typia,ajv}/`)**: `parseCases.ts` (`ParseCompetitorCases` total over `ParseCaseKey`) + `parseMain.ts`, wired into each `tsconfig.json` and build config (`dist/run.mjs` + `dist/parse.mjs`, zero `_deps/` changes). Mion emits 4 columns (`parse · clone`, `parse · mutate`, `restore + validate · clone`, `restore + validate · mutate`).
+- **Runner, data, CI, and website**: add `BENCH_COLUMNS.parse` in `columns.mjs`, `pnpm miondevx bench parse` in `bench.mjs` / `miondevx.mjs` (also called by `website-bench`), `buildParseBench()` in `gen-docs.mjs` (emitting `parse` and `parseInvalid` metrics), `bench parse --quick --only` in `.github/workflows/pr-heavy.yml`, new page `container/website/content/03.benchmarks/03.runtypes/06.parse.md` with `:runtypes-bench-bars{bench="parse" metric="parse,parseInvalid"}`, and README update.
+- **Tests**: `packages/devtools/test/parse-bench-contracts.test.ts` plus existing contract and website-link suites, `pnpm run lint`, and `pnpm run check-format`.
+

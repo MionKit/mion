@@ -94,14 +94,14 @@ export async function buildProbe(entry, project, {transform = true} = {}) {
 // dist/run.mjs; importing this module (the benchmark) must NOT trigger that.
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
-  await build({
-    entryPoints: [path.join(here, 'main.ts')],
-    outfile: path.join(here, 'dist', 'run.mjs'),
+  const shared = {
     bundle: true,
     format: 'esm',
     platform: 'node',
     target: 'node22',
     minify: false,
     plugins: [typiaTsgo(path.join(here, 'tsconfig.json'))],
-  });
+  };
+  await build({...shared, entryPoints: [path.join(here, 'main.ts')], outfile: path.join(here, 'dist', 'run.mjs')});
+  await build({...shared, entryPoints: [path.join(here, 'parseMain.ts')], outfile: path.join(here, 'dist', 'parse.mjs')});
 }

@@ -6,11 +6,14 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   build: {
-    ssr: path.join(here, 'main.ts'),
+    ssr: true,
     outDir: 'dist',
     target: 'node22',
     minify: false,
     emptyOutDir: true,
-    rollupOptions: {output: {entryFileNames: 'run.mjs', format: 'esm'}},
+    rollupOptions: {
+      input: {run: path.join(here, 'main.ts'), parse: path.join(here, 'parseMain.ts')},
+      output: {entryFileNames: '[name].mjs', format: 'esm'},
+    },
   },
 });

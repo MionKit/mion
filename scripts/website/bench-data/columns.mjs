@@ -9,11 +9,24 @@
 /** The runtime validators, in column order: the validation, formats and correctness pages. */
 export const COMPETITORS = ['mion', 'zod', 'typebox', 'ajv', 'typia'];
 
+/** The parse benchmark columns, in display order: Mion fused parse + two-pass baselines, then competitors. */
+export const PARSE_COLUMNS = [
+  'mion (parse · clone)',
+  'mion (parse · mutate)',
+  'mion (restore + validate · clone)',
+  'mion (restore + validate · mutate)',
+  'typia',
+  'typebox',
+  'ajv',
+  'zod',
+];
+
 /** The columns of each dataset (index.json `competitors`), in order. */
 export const BENCH_COLUMNS = {
   validation: COMPETITORS,
   'validation-formats': COMPETITORS,
   alignment: COMPETITORS,
+  parse: PARSE_COLUMNS,
   // authoring forms, not libraries (gen-docs TYPECOST_FORMS labels)
   typecost: ['mion (type)', 'mion (builder)', 'typia', 'typebox', 'zod'],
   // build stages, not libraries (gen-docs compiletime TIERS labels)
