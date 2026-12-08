@@ -985,3 +985,119 @@ func TestReportAndFiles(t *testing.T) {
 		t.Errorf("Files = %v", files)
 	}
 }
+
+func TestExtract_FixedTupleVariables(t *testing.T) {
+	t.Run("as const tuple", func(t *testing.T) {
+		site := oneSite(t, routesBound+`
+const list = [routes.users.getById(1), routes.orders.list(2)] as const;
+export const b = batch(list);
+`)
+		if got := strings.Join(site.RouteIds, ","); got != "users/getById,orders/list" {
+			t.Errorf("RouteIds = %q", got)
+		}
+		if want := ", {'users/getById,orders/list': '" + site.BatchId + "'}"; site.InjectText != want {
+			t.Errorf("InjectText = %q, want %q", site.InjectText, want)
+		}
+	})
+
+	t.Run("explicit tuple annotation", func(t *testing.T) {
+		site := oneSite(t, routesBound+`
+const a = routes.users.getById(1);
+const bRoute = routes.orders.list(2);
+const list: [typeof a, typeof bRoute] = [a, bRoute];
+export const b = batch(list);
+`)
+		if got := strings.Join(site.RouteIds, ","); got != "users/getById,orders/list" {
+			t.Errorf("RouteIds = %q", got)
+		}
+	})
+
+	t.Run("tuple with union element", func(t *testing.T) {
+		sites, diags := extractFromOverlay(t, map[string]string{"a.ts": fixture(routesBound + `
+declare const flag: boolean;
+const second = flag ? routes.orders.list(1) : routes.orders.getById(1);
+const list = [routes.users.getById(1), second] as const;
+export const b = batch(list);
+`)})
+		if len(diags) != 0 {
+			t.Fatalf("unexpected diagnostics: %s", diagnosticsDebug(diags))
+		}
+		if len(sites) != 2 {
+			t.Fatalf("expected 2 combination sites, got %d", len(sites))
+		}
+		if got := strings.Join(sites[0].RouteIds, ",") + "|" + strings.Join(sites[1].RouteIds, ","); got != "users/getById,orders/getById|users/getById,orders/list" {
+			t.Errorf("combinations = %q", got)
+		}
+	})
+
+	t.Run("opaque fixed tuple expression", func(t *testing.T) {
+		site := oneSite(t, routesBound+`
+const sampleA = routes.users.getById(1);
+const sampleB = routes.orders.list(2);
+declare function getList(): readonly [typeof sampleA, typeof sampleB];
+export const b = batch(getList());
+`)
+		if got := strings.Join(site.RouteIds, ","); got != "users/getById,orders/list" {
+			t.Errorf("RouteIds = %q", got)
+		}
+	})
+
+	t.Run("empty fixed tuple", func(t *testing.T) {
+		sites, diags := extractFromOverlay(t, map[string]string{"a.ts": fixture(routesBound + `
+const empty = [] as const;
+export const b = batch(empty);
+`)})
+		if len(diags) != 0 || len(sites) != 0 {
+			t.Fatalf("expected 0 sites and 0 diags, got %d sites, %s", len(sites), diagnosticsDebug(diags))
+		}
+	})
+
+	t.Run("as const tuple with inputFrom mapping", func(t *testing.T) {
+		site := oneSite(t, routesBound+`
+const user = routes.users.getById(1);
+const list = [user, routes.orders.list(inputFrom(user, (u) => u.id).asArg())] as const;
+export const b = batch(list);
+`)
+		if got := strings.Join(site.RouteIds, ","); got != "users/getById,orders/list" {
+			t.Errorf("RouteIds = %q", got)
+		}
+		if len(site.Mappings) != 1 || site.Mappings[0].FromId != "users/getById" || site.Mappings[0].ToId != "orders/list" || site.Mappings[0].ParamIndex != 0 {
+			t.Fatalf("Mappings = %+v", site.Mappings)
+		}
+		if !strings.Contains(site.InjectText, "'users/getById,orders/list"+constants.BatchKeyMappedArgMark+"0'") {
+			t.Errorf("InjectText missing mapped lookup key: %q", site.InjectText)
+		}
+	})
+
+	t.Run("plain mutable array still rejected", func(t *testing.T) {
+		sites, diags := extractFromOverlay(t, map[string]string{"a.ts": fixture(routesBound + `
+const list = [routes.users.getById(1), routes.orders.list(2)];
+export const b = batch(list);
+`)})
+		if len(sites) != 0 || len(diags) != 1 || diags[0].Code != diagnostics.CodeBatchElementNotReadable {
+			t.Fatalf("expected rpc-batch-element-unreadable, got %d sites, %s", len(sites), diagnosticsDebug(diags))
+		}
+	})
+
+	t.Run("variadic and optional tuples still rejected", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			decl string
+		}{
+			{"variadic", "declare const list: [typeof a, ...(typeof b)[]];"},
+			{"optional", "declare const list: [typeof a, (typeof b)?];"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				sites, diags := extractFromOverlay(t, map[string]string{"a.ts": fixture(routesBound + `
+const a = routes.users.getById(1);
+const b = routes.orders.list(2);
+` + tc.decl + `
+export const res = batch(list);
+`)})
+				if len(sites) != 0 || len(diags) != 1 || diags[0].Code != diagnostics.CodeBatchElementNotReadable {
+					t.Fatalf("expected rpc-batch-element-unreadable, got %d sites, %s", len(sites), diagnosticsDebug(diags))
+				}
+			})
+		}
+	})
+}

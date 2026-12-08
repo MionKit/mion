@@ -14,8 +14,8 @@ import type {InputFromRef} from '@mionjs/core';
 
 /** Runs several routes in ONE HTTP request carrying only `batchId`, the build's hash of the ordered route ids that
  * names the batch compiled into the server. An item that may be several routes makes one id per combination. */
-export function batch<Routes extends RouteSubRequest<any>[]>(
-  routes: [...Routes],
+export function batch<Routes extends readonly RouteSubRequest<any>[]>(
+  routes: readonly [...Routes],
   batchId?: InjectBatchId<Routes>
 ): BatchBuilder<Routes> {
   if (!routes || routes.length === 0) {
@@ -65,7 +65,7 @@ export function batch<Routes extends RouteSubRequest<any>[]>(
 }
 
 /** Must build the key Go batchLookupKey writes; a route or mapping the build did not read finds no entry. */
-function pickBatchId(routes: RouteSubRequest<any>[], batchId: InjectBatchId<unknown> | undefined): string | undefined {
+function pickBatchId(routes: readonly RouteSubRequest<any>[], batchId: InjectBatchId<unknown> | undefined): string | undefined {
   if (typeof batchId !== 'object') return batchId;
   const key = routes
     .map((route) => route.id + (route.mappings ?? []).map((ref) => BATCH_KEY_MAPPED_ARG_MARK + ref.paramIndex).join(''))

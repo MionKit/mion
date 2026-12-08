@@ -160,37 +160,64 @@ func (fileScope *fileScope) extractOne(call *ast.Node) ([]Site, []diagnostics.Di
 		return nil, nil
 	}
 	routesArg := unwrap(args[0])
-	if routesArg == nil || routesArg.Kind != ast.KindArrayLiteralExpression {
+	if routesArg == nil {
 		return nil, []diagnostics.Diagnostic{fileScope.diag(diagnostics.CodeBatchElementNotReadable, args[0], reasonRuntimeList)}
 	}
-	elements := routesArg.AsArrayLiteralExpression().Elements
-	// `batch([])`: the runtime throws its own empty-routes error before it looks at the id, so nothing to hash.
-	if elements == nil || len(elements.Nodes) == 0 {
-		return nil, nil
-	}
+	var items []batchItem
 	var diags []diagnostics.Diagnostic
-	items := make([]batchItem, 0, len(elements.Nodes))
-	combinationCount := 1
-	for _, element := range elements.Nodes {
-		ids, reason := fileScope.itemRouteIds(element)
-		if reason != "" {
-			diags = append(diags, fileScope.diag(diagnostics.CodeBatchElementNotReadable, element, reason))
-			continue
+	if routesArg.Kind == ast.KindArrayLiteralExpression {
+		elements := routesArg.AsArrayLiteralExpression().Elements
+		// `batch([])`: the runtime throws its own empty-routes error before it looks at the id, so nothing to hash.
+		if elements == nil || len(elements.Nodes) == 0 {
+			return nil, nil
 		}
-		items = append(items, batchItem{node: element, ids: ids})
-		if combinationCount <= maxCombinations {
-			combinationCount *= len(ids)
+		items = make([]batchItem, 0, len(elements.Nodes))
+		for _, element := range elements.Nodes {
+			ids, reason := fileScope.itemRouteIds(element)
+			if reason != "" {
+				diags = append(diags, fileScope.diag(diagnostics.CodeBatchElementNotReadable, element, reason))
+				continue
+			}
+			items = append(items, batchItem{node: element, ids: ids})
+		}
+	} else {
+		elementTypes, ok := fileScope.tupleElementTypes(routesArg)
+		if !ok {
+			return nil, []diagnostics.Diagnostic{fileScope.diag(diagnostics.CodeBatchElementNotReadable, args[0], reasonRuntimeList)}
+		}
+		if len(elementTypes) == 0 {
+			return nil, nil
+		}
+		initElements := fileScope.tupleInitElements(routesArg, len(elementTypes))
+		items = make([]batchItem, 0, len(elementTypes))
+		for i, elementType := range elementTypes {
+			node := routesArg
+			if initElements != nil {
+				node = initElements[i]
+			}
+			ids, reason := fileScope.typeRouteIds(elementType)
+			if reason != "" {
+				diags = append(diags, fileScope.diag(diagnostics.CodeBatchElementNotReadable, node, reason))
+				continue
+			}
+			items = append(items, batchItem{node: node, ids: ids})
 		}
 	}
 	if len(diags) > 0 {
-		return nil, diags
+		return nil, diagnostics.Dedupe(diags)
+	}
+	combinationCount := 1
+	for _, item := range items {
+		if combinationCount <= maxCombinations {
+			combinationCount *= len(item.ids)
+		}
 	}
 	if combinationCount > maxCombinations {
 		return nil, []diagnostics.Diagnostic{fileScope.diag(diagnostics.CodeBatchTooManyCombinations, routesArg, strconv.Itoa(maxCombinations))}
 	}
 	pending, mappingDiags := fileScope.resolveMappings(items)
 	if len(mappingDiags) > 0 {
-		return nil, mappingDiags
+		return nil, diagnostics.Dedupe(mappingDiags)
 	}
 	combinations := routeCombinations(items)
 	sites := make([]Site, 0, len(combinations))

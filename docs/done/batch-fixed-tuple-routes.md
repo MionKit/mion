@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-07
 ---
 
@@ -20,13 +20,15 @@ Because a fixed tuple's type already names every route in order, the compiler ca
 inline array literal. Only a dynamic array (e.g. `const list = [a, b]` typed as `(A | B)[]`) cannot be compiled.
 
 Keep the change minimal: touch only `packages/rpc-client/src/batch.ts`, `ts-go-runtypes/pkg/compiler/requestbatch/`,
-and their tests. Do not rewrite docs pages in this PR.
+and their tests (plus readonly tuple support in `packages/rpc-client/src/{types,client,callContext}.ts` and
+`ts-go-runtypes/pkg/testfixtures/batchclient.go`). Do not rewrite docs pages in this PR.
 
 ## Plan
 
-1. **Client type signature (`packages/rpc-client/src/batch.ts`)**:
-   - Allow readonly tuples in `batch()` (e.g. `Routes extends readonly RouteSubRequest<any>[]`, `routes: readonly [...Routes]`,
-     and update `pickBatchId` / `BatchBuilder` if needed so `as const` tuples typecheck cleanly without breaking inline arrays).
+1. **Client type signature (`packages/rpc-client/src/batch.ts`, `types.ts`, `client.ts`, `callContext.ts`)**:
+   - Allow readonly tuples in `batch()` (`Routes extends readonly RouteSubRequest<any>[]`, `routes: readonly [...Routes]`),
+     and widen `pickBatchId`, `BatchBuilder`, `BatchResult` (`-readonly`), `ApiOf`, and `batchSubRequests` so `as const`
+     tuples typecheck cleanly without breaking inline arrays.
 2. **Go compiler extraction (`ts-go-runtypes/pkg/compiler/requestbatch/batch.go` & `routes.go`)**:
    - In `extractOne`, when `routesArg` is not an `ast.KindArrayLiteralExpression`:
      - Check its resolved TypeScript type. If it is a fixed tuple type (not an open array `(A | B)[]` and not variadic/rest),
