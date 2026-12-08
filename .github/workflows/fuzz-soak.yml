@@ -69,12 +69,12 @@ jobs:
   # lane starts one runner rather than one per lane that immediately skip.
   pick:
     name: pick lanes
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 5
     outputs:
       lanes: ${{ steps.pick.outputs.lanes }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: useblacksmith/checkout@v1
       - uses: actions/setup-node@v5
         with:
           node-version: 26
@@ -100,7 +100,7 @@ jobs:
     # it was found.
     name: fuzz soak · ${{ matrix.lane }}
     needs: pick
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     # A soak that overruns is a finding too (a single pathological iteration, not a harness
     # failure), so bound the job rather than letting a wedged lane run to the workflow cap.
     timeout-minutes: 45
@@ -111,7 +111,7 @@ jobs:
       matrix:
         lane: ${{ fromJSON(needs.pick.outputs.lanes) }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: useblacksmith/checkout@v1
       - uses: ./.github/actions/bootstrap
       - uses: ./.github/actions/resolver
         with:
