@@ -143,8 +143,7 @@ func indexSigAdmitsEveryKey(rt *reflection.RunType, ctx *EmitContext) bool {
 	return len(liveIndexSignatures(rt, ctx)) > 0 && !objectDropsDeclaredMember(rt, ctx)
 }
 
-// liveIndexSignatures returns the index signatures a rebuild sweep runs an arm for, ordered narrowest-first;
-// a symbol-keyed or function-valued signature contributes no arm, so it admits no wire key at all.
+// liveIndexSignatures filters out symbol-keyed and function-valued sigs: they emit no arm and admit no wire key.
 func liveIndexSignatures(rt *reflection.RunType, ctx *EmitContext) []*reflection.RunType {
 	var live []*reflection.RunType
 	for _, child := range objectMembers(rt) {
@@ -198,9 +197,7 @@ func declaredNameSkipCode(names []string, keyVar string) string {
 	return "if (" + strings.Join(checks, " || ") + ") continue;"
 }
 
-// emitIndexSigRebuildLoop writes the `for (const k in v)` sweep of the object rebuild.
-// Each arm ends in `continue`, so the narrowest matching signature wins and no key is transformed twice; a key matching no
-// signature is still copied, only its transform is skipped, since refusing is validation's job.
+// emitIndexSigRebuildLoop copies unmatched keys untouched (validation refuses them); first matching arm wins.
 func emitIndexSigRebuildLoop(signatures []*reflection.RunType, ctx *EmitContext, v, rVar, keyVar, skipCode string) (string, bool) {
 	accessor := v + "[" + keyVar + "]"
 	copyKey := rVar + "[" + keyVar + "] = " + accessor + ";"

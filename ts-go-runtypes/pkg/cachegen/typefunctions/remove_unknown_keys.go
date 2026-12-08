@@ -293,8 +293,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 	return RTCode{Code: "return " + clone.Code, Type: CodeRB}
 }
 
-// buildIndexObject assigns the declared props after the index keys, so they win any clash.
-// Non-symbol signatures run narrowest-first (pattern, number, string) so each key matches at most one arm.
+// buildIndexObject assigns declared props after the index loop so they win any clash.
 func (emitter RemoveUnknownKeysEmitter) buildIndexObject(v, newObject string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
 	var nonSymbolSigs []*reflection.RunType
 	var symbolSig *reflection.RunType

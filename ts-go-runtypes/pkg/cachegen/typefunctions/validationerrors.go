@@ -643,13 +643,11 @@ func emitPropertyValidationErrors(rt *reflection.RunType, ctx *EmitContext, v st
 	return childRT
 }
 
-// emitIndexSignatureValidationErrors handles a standalone KindIndexSignature.
 func emitIndexSignatureValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	return emitIndexSignaturesValidationErrors(nil, []*reflection.RunType{rt}, ctx, v)
 }
 
-// emitIndexSignaturesValidationErrors emits one for-in loop ordered narrowest-first (pattern, number, string)
-// so each key reports errors under at most one arm and single/same-value records stay one flat loop.
+// emitIndexSignaturesValidationErrors emits one narrowest-first loop; single catch-all records stay flat.
 func emitIndexSignaturesValidationErrors(parent *reflection.RunType, sigs []*reflection.RunType, ctx *EmitContext, v string) RTCode {
 	var live []*reflection.RunType
 	for _, sig := range sigs {

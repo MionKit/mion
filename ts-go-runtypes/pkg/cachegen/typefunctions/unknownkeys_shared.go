@@ -249,8 +249,7 @@ func siblingNamedKeysCtxKey(idxSig *reflection.RunType) string {
 	return "siblingNamed_" + idxSig.ID
 }
 
-// publishSiblingNamedKeysForIndexSig registers `const siblingNamed_<idxSigID> = new Set([...])` for idxSig,
-// so the index-sig loop can skip declared sibling keys at the top of its for-in loop.
+// publishSiblingNamedKeysForIndexSig hoists declared sibling keys so the index-sig loop can skip them.
 func publishSiblingNamedKeysForIndexSig(rt, idxSig *reflection.RunType, ctx *EmitContext) {
 	if idxSig == nil {
 		return

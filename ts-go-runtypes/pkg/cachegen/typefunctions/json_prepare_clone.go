@@ -243,7 +243,7 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 			continue
 		}
 		if resolved.Kind == reflection.KindIndexSignature {
-			// Deferred: the for-in tail below copies non-declared keys under the narrowest matching sig's transform.
+			// Deferred to buildSafeIndexSignatureObject below.
 			indexSigs = append(indexSigs, resolved)
 			continue
 		}
@@ -323,7 +323,6 @@ func buildSafeIndexSignatureObject(v string, props []safePropEmit, skipNames []s
 	builder.WriteString("const _r = {};")
 	if len(arms) > 0 {
 		writeIndexWalkOpen(&builder, v, keyVar, skipNames)
-		// A key matching no arm is copied untouched after the last guarded arm.
 		copyRaw := true
 		for _, arm := range arms {
 			if arm.keyGuard != "" {
@@ -701,8 +700,7 @@ func emitIndexSignaturePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 	}
 	body := "const _r = {};for (const " + keyVar + " in " + v + ") {" + unsafeKeySkip(keyVar)
 	if keyGuard != "" {
-		// An index signature is open: a key the guard does not match is copied as
-		// is, only its value transform is skipped (validation is what refuses it).
+		// Copy unmatched keys untouched: validation refuses them, not the codec.
 		body += "if (!" + keyGuard + ") {_r[" + keyVar + "] = " + accessor + "; continue;}"
 	}
 	body += "_r[" + keyVar + "] = " + expr + ";}return _r"

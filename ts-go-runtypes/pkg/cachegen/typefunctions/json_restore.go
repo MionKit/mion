@@ -189,7 +189,6 @@ func emitPropertyRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v str
 	return childRT
 }
 
-// emitIndexSignatureRestoreFromJson delegates to the shared mutate index-signature loop in restore mode.
 func emitIndexSignatureRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	return emitIndexSignaturesJsonMutate(nil, []*reflection.RunType{rt}, ctx, v, true)
 }
