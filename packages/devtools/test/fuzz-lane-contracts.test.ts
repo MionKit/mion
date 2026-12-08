@@ -194,7 +194,7 @@ describe('a pnpm-free job can actually start', () => {
   const pnpmFreeJobs = workflows.flatMap((file) =>
     jobsOf(read(`.github/workflows/${file}`))
       .filter((job) => job.body.includes('actions/setup-node@'))
-      .filter((job) => job.body.includes('actions/checkout@'))
+      .filter((job) => /(actions|useblacksmith)\/checkout@/.test(job.body))
       .filter((job) => !job.body.includes('pnpm/action-setup@') && !job.body.includes('.github/actions/bootstrap'))
       .map((job) => ({file, ...job}))
   );
