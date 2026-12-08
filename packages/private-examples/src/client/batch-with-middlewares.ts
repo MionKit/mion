@@ -1,6 +1,6 @@
 import {HeadersSubset, isRpcError} from '@mionjs/core';
 import {initClient, batch} from '@mionjs/client';
-import type {MyApi} from './hello-sum-auth.routes.ts';
+import type {MyApi} from './batch-orders-auth.routes.ts';
 
 const {routes, middlewares} = initClient<MyApi>({
   baseURL: 'http://localhost:3000',
@@ -11,9 +11,9 @@ middlewares.trace.onRequest((trace) =>
   trace(new HeadersSubset({'X-Trace-Id': crypto.randomUUID()}))
 );
 
-const [[sum, sumError, response], [greeting, greetingError]] = await batch([
-  routes.utils.sum(5, 2),
-  routes.sayHello('John'),
+const [[user, userError, response], [order, orderError]] = await batch([
+  routes.users.getById('USER-123'),
+  routes.orders.getById('ORDER-1'),
 ]).call();
 
 // one response for the whole batch
@@ -23,5 +23,5 @@ if (response.trace) console.log('Trace:', response.trace);
 if (response['@thrownErrors'])
   console.log('Request failed:', response['@thrownErrors'][0].publicMessage);
 
-if (!sumError) console.log('Sum:', sum);
-if (!greetingError) console.log(greeting);
+if (!userError) console.log('User:', user?.name);
+if (!orderError) console.log('Order:', order?.id);

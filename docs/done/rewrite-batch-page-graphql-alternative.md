@@ -1,7 +1,7 @@
 ---
 type: docs
 spec: full-plan
-status: ready
+status: done
 created: 2026-11-08
 ---
 

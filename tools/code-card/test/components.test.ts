@@ -112,28 +112,60 @@ describe('code card components', () => {
     await expect(renderCard(() => h(component('CardLanes'), {gate: ' '}))).rejects.toThrow('needs a name');
   });
 
-  it('CardBatchCompile: a build scene then a run scene in a CardLoop, beats timed by --cc-at', async () => {
-    const props = {code: ['batch([a, b]).call();'], id: 'b_1', routes: ['a', 'b'], mapper: '(x) => x', result: '[[a], [b]]'};
+  it('CardBatchCompile: a build scene then a merge scene in a CardLoop, with Shiki code and --cc-at beats', async () => {
+    const props = {
+      code: ['batch([order, user]).call();'],
+      id: 'b_1',
+      routes: ['orders.getById', 'users.getById'],
+      mapping: 'orders → users (arg 0)',
+      mapper: '(o) => o!.userId',
+      middleware: 'auth',
+    };
     const scene = (more: Record<string, unknown>) => renderCard(() => h(component('CardBatchCompile'), {...props, ...more}));
     const build = await scene({scene: 'build'});
     expect(build).toContain('<b class="cc-bc-now">1 · Build time</b>');
-    expect(build).toContain('a → b');
+    expect(build).toContain('class="shiki tokyo-night"');
+    expect(build).toContain('orders.getById → users.getById');
+    expect(build).toContain('orders → users (arg 0)');
     expect([...build.matchAll(/data-cc-at="travel"/g)]).toHaveLength(1);
-    const run = await scene({scene: 'run'});
-    expect(run).toContain('<b class="cc-bc-now">2 · Run time</b>');
-    expect(run).toContain('POST /mion-batch?id=b_1');
-    expect(run).toContain('2 routes + mapper');
-    // the id goes over, the answer comes back
-    expect([...run.matchAll(/data-cc-at="travel"/g)]).toHaveLength(2);
-    expect(await scene({scene: 'run', routes: ['a']})).toContain('a + mapper');
-    await expect(scene({scene: 'later'})).rejects.toThrow('scene is build or run');
+    const merge = await scene({scene: 'merge'});
+    expect(merge).toContain('<b class="cc-bc-now">2 · First request</b>');
+    expect(merge).toContain('one execution chain · b_1');
+    expect(merge).toContain('cached for b_1');
+    expect(merge).toContain('cc-bc-mw');
+    expect([...merge.matchAll(/data-cc-at="travel"/g)]).toHaveLength(1);
+    await expect(scene({scene: 'later'})).rejects.toThrow('scene is build or merge');
     await expect(scene({scene: 'build', code: []})).rejects.toThrow('1 to 4 lines, got 0');
     await expect(scene({scene: 'build', code: ['', ' ']})).rejects.toThrow('the code is empty');
     for (const id of ['123456789', 'b 1', ''])
       await expect(scene({scene: 'build', id}), id).rejects.toThrow('1 to 8 characters, no spaces');
     for (const routes of [[], ['a', ' ']])
       await expect(scene({scene: 'build', routes}), String(routes)).rejects.toThrow('needs routes, each with a name');
-    await expect(scene({scene: 'build', mapper: ' '})).rejects.toThrow('needs a mapper');
+    for (const key of ['mapping', 'mapper', 'middleware'])
+      await expect(scene({scene: 'build', [key]: ' '}), key).rejects.toThrow(`needs a ${key}`);
+  });
+
+  it('CardBatchFlow: four stages from client composition to server-side chaining, with Shiki code', async () => {
+    const props = {
+      code: ["const order = routes.orders.getById('O-1');", 'batch([order, user]).call();'],
+      id: 'b_7Kq2',
+      routes: ['orders.getById', 'users.getById'],
+      mapper: '(o) => o!.userId',
+      mappedValue: 'o.userId',
+      result: '[[order], [user]]',
+    };
+    const flow = (more: Record<string, unknown> = {}) =>
+      renderCard(() => frame(() => h(component('CardBatchFlow'), {...props, ...more})));
+    const html = await flow();
+    expect(html).toContain('class="shiki tokyo-night"');
+    expect(html).toContain('POST /mion-batch?id=b_7Kq2');
+    expect(html).toContain('orders.getById → map → users.getById');
+    expect(html).toContain('o.userId');
+    expect(html).toContain('[[order], [user]]');
+    await expect(flow({code: []})).rejects.toThrow('1 to 4 lines, got 0');
+    await expect(flow({id: 'too-long-id'})).rejects.toThrow('1 to 8 characters');
+    await expect(flow({routes: ['onlyOne']})).rejects.toThrow('needs 2 route names');
+    await expect(flow({mappedValue: ' '})).rejects.toThrow('needs a mappedValue');
   });
 
   it('CardFrame kind mini: a plain panel, refusing a footer or badge', async () => {

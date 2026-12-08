@@ -1,24 +1,26 @@
 <script setup lang="ts">
-// The batch page's inputFrom example (batch-input-from.ts), names shortened to fit. The id is made up.
+// Matches batch-input-from.ts and getBatchExecutionChain in packages/rpc-router/src/batches.ts. The id is made up.
 const batch = {
   code: [
-    'const map = inputFrom(order, (o) => o!.userId);',
-    'const user = routes.users.getById(map.asArg());',
-    'batch([order, user]).call();',
+    "const o = routes.orders.getById('O-1');",
+    'const m = inputFrom(o, (x) => x!.userId);',
+    'const u = routes.users.getById(m.asArg());',
+    'batch([o, u]).call();',
   ],
   id: 'b_7Kq2',
   routes: ['orders.getById', 'users.getById'],
-  mapper: '(o) => o!.userId',
-  result: '[[order], [user]]',
+  mapping: 'orders → users (arg 0)',
+  mapper: '(x) => x!.userId',
+  middleware: 'auth',
 };
-const scenes = [{scene: 'build'}, {scene: 'run'}];
+const scenes = [{scene: 'build'}, {scene: 'merge'}];
 </script>
 
 <template>
-  <CardFrame subtitle="The build gives each batch an id. At run time only the id travels." badge="@mionjs/client">
+  <CardFrame subtitle="The build compiles the plan and mapper. First request merges routes + middleware once." badge="@mionjs/client">
     <template #title>Batches compile <em>at build time</em></template>
     <CardWindow file="batch.ts">
-      <CardLoop v-slot="{item}" :items="scenes" hold="7s" :still="1">
+      <CardLoop v-slot="{item}" :items="scenes" hold="8s" :still="1">
         <CardBatchCompile v-bind="{...batch, ...item}" />
       </CardLoop>
     </CardWindow>

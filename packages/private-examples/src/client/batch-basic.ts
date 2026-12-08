@@ -1,18 +1,21 @@
 import {initClient, batch} from '@mionjs/client';
-import type {MyApi} from './hello-sum.routes.ts';
+import type {MyApi} from './batch-orders.routes.ts';
 
 const {routes} = initClient<MyApi>({baseURL: 'http://localhost:3000'});
 
-const [[sum, sumError, response], [greeting, greetingError, sameResponse]] =
-  await batch([routes.utils.sum(5, 2), routes.sayHello('John')]).call();
+const [[user, userError, response], [order, orderError, sameResponse]] =
+  await batch([
+    routes.users.getById('USER-123'),
+    routes.orders.getById('ORDER-1'),
+  ]).call();
 
 console.log(response === sameResponse); // true, one response per batch
 
-if (sumError) console.log('Sum error:', sumError.publicMessage);
-else if (sum !== undefined) console.log('Sum:', sum); // 7
+if (userError) console.log('User error:', userError.publicMessage);
+else if (user) console.log('User:', user.name);
 
-if (greetingError) console.log('Hello error:', greetingError.publicMessage);
-else if (greeting !== undefined) console.log(greeting); // Hello John
+if (orderError) console.log('Order error:', orderError.publicMessage);
+else if (order) console.log('Order total:', order.totalUSD);
 
 // both slots are empty when the error happened outside the routes
 if (response['@thrownErrors'])

@@ -602,7 +602,7 @@
 
 /* batch compile: the build copies the batch to the server's table, then a call sends only its id */
 .code-card .cc-bc {
-  --cc-wire-w: 170px;
+  --cc-wire-w: 130px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -638,8 +638,8 @@
 .code-card .cc-bc-cols,
 .code-card .cc-bc-row {
   display: grid;
-  grid-template-columns: 1.2fr var(--cc-wire-w) 1fr;
-  column-gap: 16px;
+  grid-template-columns: minmax(0, 1.2fr) var(--cc-wire-w) minmax(0, 1fr);
+  column-gap: 12px;
 }
 .code-card .cc-bc-cols {
   font-size: 14px;
@@ -788,6 +788,220 @@
 }
 .code-card .cc-loop .cc-bc-back [data-cc-at='travel'] {
   transform: translateX(calc((1 - var(--cc-progress)) * 100%));
+}
+.code-card .cc-shiki pre {
+  margin: 0;
+  padding: 0;
+  background: transparent !important;
+  font: 500 13.5px/1.55 'Card Mono', monospace;
+  white-space: pre;
+  font-variant-ligatures: none;
+}
+.code-card .cc-shiki pre code {
+  display: flex;
+  flex-direction: column;
+  font: inherit;
+  color: inherit;
+  white-space: pre;
+}
+.code-card .cc-bc-mapper {
+  gap: 8px;
+  background: #ffffff0a;
+}
+.code-card .cc-bc-mapper .cc-bc-head {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.code-card .cc-bc-chain,
+.code-card .cc-bc-merged {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.code-card .cc-bc-merged code {
+  font-size: 12.5px;
+}
+.code-card .cc-bc-chain em,
+.code-card .cc-bc-merged em {
+  font-style: normal;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.code-card .cc-bc-mw {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font: 700 12px 'Card Mono', monospace;
+  font-style: normal;
+  white-space: nowrap;
+  color: var(--title);
+  background: #ffffff18;
+  box-shadow: 0 0 0 1px #ffffff26;
+}
+.code-card .cc-bc-map-pill {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font: 700 12px 'Card Mono', monospace;
+  white-space: nowrap;
+  color: var(--bg-to);
+  background: var(--accent-light);
+}
+
+/* batch flow: 4-step story from client composition through server-side chaining */
+.code-card .cc-bf {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.code-card .cc-bf-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) 96px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+}
+.code-card .cc-bf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #ffffff0a;
+  box-shadow: 0 0 0 1px #ffffff1c;
+}
+.code-card .cc-bf-accent {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.code-card .cc-bf-ok {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent),
+    0 0 28px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.code-card .cc-bf-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--title);
+  white-space: nowrap;
+}
+.code-card .cc-bf-head b {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font: 800 13px 'Card Mono', monospace;
+  color: var(--bg-to);
+  background: var(--accent-light);
+}
+.code-card .cc-bf-id {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font: 700 13px 'Card Mono', monospace;
+  font-style: normal;
+  color: var(--bg-to);
+  background: var(--accent-light);
+}
+.code-card .cc-bf-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.code-card .cc-bf-plan > code,
+.code-card .cc-bf-req,
+.code-card .cc-bf-exec code {
+  color: var(--title);
+  font: 600 14px 'Card Mono', monospace;
+  white-space: nowrap;
+  font-variant-ligatures: none;
+}
+.code-card .cc-bf-inline {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #0000002e;
+}
+.code-card .cc-bf-note {
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.code-card .cc-bf-arrow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.code-card .cc-bf-arrow span {
+  color: var(--text-footer);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.code-card .cc-bf-line {
+  position: relative;
+  align-self: stretch;
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-light));
+  transform-origin: left center;
+}
+.code-card .cc-bf-line::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  top: -5px;
+  border: 6px solid transparent;
+  border-right: 0;
+  border-left: 9px solid var(--accent-light);
+}
+.code-card .cc-bf-exec {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.code-card .cc-bf-exec em {
+  font-style: normal;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.code-card .cc-bf-pill {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font: 700 13px 'Card Mono', monospace;
+  white-space: nowrap;
+  color: var(--bg-to);
+  background: var(--accent-light);
+}
+.code-card .cc-bf-out {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.code-card .cc-bf-out code {
+  color: var(--accent-light);
+  font: 700 14px 'Card Mono', monospace;
+  white-space: nowrap;
+}
+.code-card .cc-bf-out code b {
+  margin-right: 6px;
+}
+.code-card .cc-bf-out span {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 /* mini: a plain panel for a ~350px slot, in the site's panel colours when it has them */
@@ -1131,29 +1345,25 @@
   .code-card .cc-gate-pass {
     right: 0;
   }
-  /* Batch compile: one column, the wire shrinks to its words with a down arrow. */
-  .code-card .cc-bc-row {
+  /* Batch compile + batch flow: one column, arrows shrink to labels with a down arrow. */
+  .code-card .cc-bc-row,
+  .code-card .cc-bf-row {
     grid-template-columns: 1fr;
     row-gap: 12px;
   }
   .code-card .cc-bc-cols,
   .code-card .cc-bc-steps span,
-  .code-card .cc-bc-track {
+  .code-card .cc-bc-track,
+  .code-card .cc-bf-line {
     display: none;
   }
-  /* Run time reads top to bottom: request, server, then the answer back. */
   .code-card .cc-bc-side,
   .code-card .cc-bc-wire {
     display: contents;
   }
-  .code-card .cc-bc-say::before {
+  .code-card .cc-bc-say::before,
+  .code-card .cc-bf-arrow span::before {
     content: '↓ ';
-  }
-  .code-card .cc-bc-wire .cc-bc-say:last-child {
-    order: 1;
-  }
-  .code-card .cc-bc-side:first-child .cc-bc-box:last-child {
-    order: 2;
   }
 }
 
