@@ -6,9 +6,7 @@ import {fileURLToPath} from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const binary = process.env.MION_BINARY ?? path.join(here, 'bin', 'mion');
 
-// The runtypes plugin spawns the Go binary, rewrites each literal
-// `createValidateFn<T>()` call site in cases.ts, and emits the per-entry virtual
-// modules — so unlike the other competitors this build IS the plugin.
+// Unlike other competitors, this build runs the runtypes plugin to rewrite marker call sites into virtual modules.
 export default defineConfig({
   plugins: [runtypes({binary, cwd: here, tsconfig: 'tsconfig.json'})],
   build: {

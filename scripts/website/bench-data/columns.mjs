@@ -9,7 +9,7 @@
 /** The runtime validators, in column order: the validation, formats and correctness pages. */
 export const COMPETITORS = ['mion', 'zod', 'typebox', 'ajv', 'typia'];
 
-/** The parse benchmark columns, in display order: Mion fused parse + two-pass baselines, then competitors. */
+/** Parse benchmark columns, in display order. */
 export const PARSE_COLUMNS = [
   'mion (parse · clone)',
   'mion (parse · mutate)',

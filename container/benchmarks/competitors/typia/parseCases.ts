@@ -1,8 +1,4 @@
-// typia parse benchmark entries: `typia.misc.createAssertClone<T>()` validates + clones + strips
-// unknown keys on JSON-native types (closest equivalent to Mion `createParseFn` clone).
-// Wire-decoded JS runtime types (Date, bigint, URL, Set, Map, Temporal) are NOT_SUPPORTED:
-// typia does not decode wire strings/arrays into Date/bigint/URL/Set/Map/Temporal instances.
-// TOTAL over every ParseCaseKey.
+// Uses createAssertClone to match Mion's clone parse; wire-decoded types are NOT_SUPPORTED (no wire decoding).
 
 import typia, {tags} from 'typia';
 import {NOT_SUPPORTED, type ParseCompetitorCases} from '../../shared/harness/parseTypes.ts';

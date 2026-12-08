@@ -109,8 +109,7 @@ export function runCompetitor(competitorModule: CompetitorModule): CompetitorRes
     const norm = normalize(competitorModule.cases[iterated.key]);
     const overridden = norm.override.valid !== undefined || norm.override.invalid !== undefined;
 
-    // Compute the case samples ONCE (shared by both metrics); a throwing
-    // getSamples (e.g. Temporal with no global) makes each SUPPORTED metric errored.
+    // Shared across both metrics; a throwing getSamples (e.g. missing Temporal) errors each supported metric.
     let shared: {valid: unknown[]; invalid: unknown[]} | null = null;
     let sharedErr: string | null = null;
     if (norm.validate !== null || norm.errors !== null) {

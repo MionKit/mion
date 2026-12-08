@@ -1,7 +1,3 @@
-// TypeBox 1.x parse benchmark entries: compiled `Compile(schema).Decode(v)` with Type.Codec
-// for wire-decoded runtime types (Date, bigint, URL, Set, Map, Temporal.Instant).
-// TOTAL over every ParseCaseKey.
-
 import {Type} from 'typebox';
 import {Compile} from 'typebox/compile';
 import type {ParseCompetitorCases, ParseFn} from '../../shared/harness/parseTypes.ts';

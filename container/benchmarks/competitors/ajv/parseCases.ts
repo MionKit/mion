@@ -1,7 +1,4 @@
-// AJV parse benchmark entries: compiled JSON Schema validator returning value or throwing.
-// Wire-decoded JS runtime types (Date, bigint, URL, Set, Map, Temporal) are NOT_SUPPORTED:
-// AJV validates JSON Schema shapes and has no wire-to-JS-object decoding pipeline.
-// TOTAL over every ParseCaseKey.
+// Wire-decoded types (Date, bigint, URL, Set, Map, Temporal) are NOT_SUPPORTED: AJV has no wire-to-JS decoding.
 
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';

@@ -1,6 +1,3 @@
-// Zod v4 parse benchmark entries: compiled `schema.parse(v)` over wire inputs.
-// TOTAL over every ParseCaseKey.
-
 import {z} from 'zod';
 import type {ParseCompetitorCases} from '../../shared/harness/parseTypes.ts';
 

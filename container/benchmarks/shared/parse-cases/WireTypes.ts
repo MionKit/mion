@@ -1,4 +1,4 @@
-// Wire-decoded runtime type scenarios for parse benchmarks (zero library imports).
+// Shared parse cases: keep zero library imports.
 
 import type {SharedParseCase} from './types.ts';
 

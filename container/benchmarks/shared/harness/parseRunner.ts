@@ -1,8 +1,3 @@
-// Per-competitor run loop for the `parse` benchmark suite.
-// Measures valid wire inputs (decode + validate) and invalid wire inputs (fail-fast
-// reject) separately. Mutating parsers run against fresh cloned pools built off the
-// clock so in-place mutation never corrupts later calls.
-
 import {mkdirSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {performance} from 'node:perf_hooks';
@@ -35,7 +30,6 @@ interface ParseCompetitorResult extends Pick<CompetitorResult, 'competitor' | 'g
   summary: Pick<CompetitorResult['summary'], 'total' | 'fail' | 'errored'> & {parse: MetricSummary};
 }
 
-/** Deep-clone plain JSON wire values (primitives, arrays, plain objects). */
 function cloneWire(value: unknown): unknown {
   if (value === null || typeof value !== 'object') return value;
   if (Array.isArray(value)) return value.map(cloneWire);
@@ -50,8 +44,7 @@ function normalize(entry: ParseCaseEntry | undefined): {build: (() => ParseFn) |
   return {build: entry.build, mutates: entry.mutates};
 }
 
-/** Time a non-mutating parse function on a stream (valid or invalid).
- *  Each call compiles a fresh loop so V8 feedback never goes megamorphic across cases. */
+/** Compiles a fresh loop per call so V8 feedback never goes megamorphic across cases. */
 function benchParseNonMutating(fn: ParseFn, samples: unknown[], timeMs: number): number {
   if (samples.length === 0) return 0;
   const make = new Function(
@@ -79,7 +72,7 @@ return function benchParse(fn, samples) {
   return make(performance, sink, timeMs, CALLS_PER_CLOCK_READ)(fn, samples);
 }
 
-/** Time a mutating parse function using fresh cloned wire pools built off the clock. */
+/** Clones wire pools off the clock so in-place mutation never corrupts later calls. */
 function benchParseMutating(fn: ParseFn, samples: unknown[], timeMs: number): number {
   if (samples.length === 0) return 0;
   const make = new Function(
