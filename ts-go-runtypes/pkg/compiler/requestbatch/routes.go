@@ -33,7 +33,11 @@ func (scope *fileScope) itemRouteIds(node *ast.Node) ([]string, string) {
 	if node.Kind == ast.KindSpreadElement {
 		return nil, reasonSpread
 	}
-	itemType := scope.typeChecker.GetTypeAtLocation(node)
+	return scope.typeRouteIds(scope.typeChecker.GetTypeAtLocation(node))
+}
+
+// typeRouteIds reads every route id a RouteSubRequest type (or union of them) may run.
+func (scope *fileScope) typeRouteIds(itemType *checker.Type) ([]string, string) {
 	if itemType == nil {
 		return nil, reasonNotRoute
 	}
@@ -57,6 +61,46 @@ func (scope *fileScope) itemRouteIds(node *ast.Node) ([]string, string) {
 	}
 	sort.Strings(ids)
 	return ids, ""
+}
+
+// tupleElementTypes returns the element types when routesArg has a fixed tuple type (no optional, rest or variadic slots).
+func (scope *fileScope) tupleElementTypes(routesArg *ast.Node) ([]*checker.Type, bool) {
+	if routesArg == nil {
+		return nil, false
+	}
+	routesType := scope.typeChecker.GetTypeAtLocation(routesArg)
+	if routesType == nil || !checker.IsTupleType(routesType) {
+		return nil, false
+	}
+	tuple := routesType.TargetTupleType()
+	if checker.TupleType_combinedFlags(tuple)&(checker.ElementFlagsOptional|checker.ElementFlagsVariable) != 0 {
+		return nil, false
+	}
+	return scope.typeChecker.GetTypeArguments(routesType), true
+}
+
+// tupleInitElements returns the initializer's array-literal elements when routesArg is an un-reassigned same-file binding.
+func (scope *fileScope) tupleInitElements(routesArg *ast.Node, count int) []*ast.Node {
+	if routesArg == nil || routesArg.Kind != ast.KindIdentifier {
+		return nil
+	}
+	initializer, reassigned := scope.bindingInitializer(routesArg)
+	if reassigned || initializer == nil || initializer.Kind != ast.KindArrayLiteralExpression {
+		return nil
+	}
+	if ast.GetSourceFileOfNode(initializer) != scope.sourceFile {
+		return nil
+	}
+	elements := initializer.AsArrayLiteralExpression().Elements
+	if elements == nil || len(elements.Nodes) != count {
+		return nil
+	}
+	for _, element := range elements.Nodes {
+		if element == nil || element.Kind == ast.KindSpreadElement {
+			return nil
+		}
+	}
+	return elements.Nodes
 }
 
 // routeSubRequestIds reads the Id type argument of the client package's RouteSubRequest: a literal or a union of them.

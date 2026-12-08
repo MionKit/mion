@@ -12,7 +12,7 @@ import type {ClientCallContext, ClientOptions, RouteSubRequest, SubRequest} from
 export function createCallContext(
   options: ClientOptions,
   route?: RouteSubRequest<any>,
-  batchSubRequests?: RouteSubRequest<any>[],
+  batchSubRequests?: readonly RouteSubRequest<any>[],
   batchId?: string,
   signal?: AbortSignal
 ): ClientCallContext {

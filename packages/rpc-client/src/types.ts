@@ -21,8 +21,8 @@ export type Result<RouteSuccess, RouteError, RA = RemoteApi> = [
 ];
 
 /** batch() result: one call() Result per route, all sharing the same response **/
-export type BatchResult<Routes extends RouteSubRequest<any>[]> = {
-  [K in keyof Routes]: Routes[K] extends RouteSubRequest<any> ? Awaited<ReturnType<Routes[K]['call']>> : never;
+export type BatchResult<Routes extends readonly RouteSubRequest<any>[]> = {
+  -readonly [K in keyof Routes]: Routes[K] extends RouteSubRequest<any> ? Awaited<ReturnType<Routes[K]['call']>> : never;
 };
 
 /** The client sets method, body and signal on every request. */
@@ -106,7 +106,7 @@ export interface CallContext {
   /** The route this request calls, undefined for a batch */
   readonly route?: RouteSubRequest<any>;
   /** The routes of a batch */
-  readonly batchSubRequests?: RouteSubRequest<any>[];
+  readonly batchSubRequests?: readonly RouteSubRequest<any>[];
   /** Every route and middleware this request sends so far, by id */
   readonly subRequestList: Readonly<Record<string, SubRequest<any>>>;
   readonly options: ClientOptions;
@@ -159,9 +159,10 @@ export interface CallSetup {
 }
 
 /** The API a list of subrequests was created from (one API per client, so the union collapses). */
-export type ApiOf<Routes extends SubRequest<any>[]> = Routes[number] extends RouteSubRequest<any, any, infer RA> ? RA : never;
+export type ApiOf<Routes extends readonly SubRequest<any>[]> =
+  Routes[number] extends RouteSubRequest<any, any, infer RA> ? RA : never;
 
-export interface BatchBuilder<Routes extends RouteSubRequest<any>[]> {
+export interface BatchBuilder<Routes extends readonly RouteSubRequest<any>[]> {
   /** Execute the batch */
   call(setup?: CallSetup, apiMetadata?: InjectApiMetadata<ApiOf<Routes>, Routes[number]['id']>): Promise<BatchResult<Routes>>;
 }

@@ -87,7 +87,7 @@ export class MionClient {
 
   async execute(
     routeSubRequest?: RouteSubRequest<any>,
-    batchSubRequests?: RouteSubRequest<any>[],
+    batchSubRequests?: readonly RouteSubRequest<any>[],
     batchId?: string,
     signal?: AbortSignal,
     timeout?: number

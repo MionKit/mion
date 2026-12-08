@@ -15,7 +15,7 @@ const BatchClientDTS = `declare module '@mionjs/client' {
   export interface InputFromRef<F extends (...args: any) => any> { asArg(): ReturnType<F> }
   export function inputFrom<S extends RouteSubRequest<any>, M = any>(source: S, name: string): InputFromRef<(v: any) => M>;
   export function inputFrom<S extends RouteSubRequest<any>, M = any>(source: S, mapper: PureFunction<(v: any) => M>, hash?: InjectPureFnId<(v: any) => M>): InputFromRef<(v: any) => M>;
-  export function batch<R extends RouteSubRequest<any>[]>(routes: [...R], batchId?: InjectBatchId<R>): unknown;
+  export function batch<R extends readonly RouteSubRequest<any>[]>(routes: readonly [...R], batchId?: InjectBatchId<R>): unknown;
 }
 `
 

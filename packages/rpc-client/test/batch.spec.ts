@@ -917,4 +917,46 @@ describe('batch runtime behaviour', () => {
     // an explicitly filled id slot is a pass-through the build never registers
     expect(metadata.batches).not.toContain('b_nope');
   });
+
+  it('executes an as const fixed tuple variable in batch()', async () => {
+    const {routes, middlewares} = initClient<MyApi>({baseURL});
+    middlewares.auth.onRequest((auth) => auth(createAuthHeaders('XWYZ-TOKEN')));
+
+    const list = [routes.sayHello(someUser), routes.calculateAge(1990)] as const;
+    const [[greeting, greetingError], [age, ageError]] = await batch(list).call();
+
+    expect(greeting).toEqual('Hello John Doe');
+    expect(greetingError).toBeUndefined();
+    expect(age).toEqual(new Date().getFullYear() - 1990);
+    expect(ageError).toBeUndefined();
+  });
+
+  it('executes an explicitly typed fixed tuple variable in batch()', async () => {
+    const {routes, middlewares} = initClient<MyApi>({baseURL});
+    middlewares.auth.onRequest((auth) => auth(createAuthHeaders('XWYZ-TOKEN')));
+
+    const first = routes.sayHello(someUser);
+    const second = routes.utils.sumTwo(5);
+    const list: [typeof first, typeof second] = [first, second];
+    const [[greeting, greetingError], [sum, sumError]] = await batch(list).call();
+
+    expect(greeting).toEqual('Hello John Doe');
+    expect(greetingError).toBeUndefined();
+    expect(sum).toEqual(7);
+    expect(sumError).toBeUndefined();
+  });
+
+  it('executes an as const tuple variable with inputFrom() mapping', async () => {
+    const {routes, middlewares} = initClient<MyApi>({baseURL});
+    middlewares.auth.onRequest((auth) => auth(createAuthHeaders('XWYZ-TOKEN')));
+
+    const user = routes.flow.getUser(1);
+    const list = [user, routes.flow.getOrg(inputFrom(user, (u) => u!.orgId).asArg())] as const;
+    const [[userData, userError], [orgData, orgError]] = await batch(list).call();
+
+    expect(userError).toBeUndefined();
+    expect(orgError).toBeUndefined();
+    expect(userData?.id).toBe(1);
+    expect(orgData?.id).toBe(userData?.orgId);
+  });
 });
