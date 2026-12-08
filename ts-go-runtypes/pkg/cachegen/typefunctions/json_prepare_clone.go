@@ -243,10 +243,8 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 			continue
 		}
 		if resolved.Kind == reflection.KindIndexSignature {
-			// Deferred: the for-in tail below copies non-declared keys under the sig's transform.
-			if !repeatsIndexSignature(rt, resolved, ctx) {
-				indexSigs = append(indexSigs, resolved)
-			}
+			// Deferred: the for-in tail below copies non-declared keys under the narrowest matching sig's transform.
+			indexSigs = append(indexSigs, resolved)
 			continue
 		}
 		if resolved.Kind != reflection.KindProperty && resolved.Kind != reflection.KindPropertySignature {
@@ -297,10 +295,9 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 	return buildSafeObjectClone(props, ctx)
 }
 
-// buildSafeIndexSignatureObject copies a key matching no pattern untouched, since validation refuses it.
+// buildSafeIndexSignatureObject copies a key matching no signature untouched, since validation refuses it.
 func buildSafeIndexSignatureObject(v string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
-	arms := make([]indexArm, 0, len(indexSigs))
-	keyVar := ctx.NextLocalVar("k")
+	liveSigs := make([]*reflection.RunType, 0, len(indexSigs))
 	for _, sig := range indexSigs {
 		if symbolKeyedIndexSignatureDrop(sig, ctx) {
 			continue
@@ -309,26 +306,33 @@ func buildSafeIndexSignatureObject(v string, props []safePropEmit, skipNames []s
 		if resolved == nil || indexSignatureValueDrop(sig, resolved, ctx) {
 			continue
 		}
-		keyRegexVar := indexSignatureKeyRegexVar(sig, ctx)
+		liveSigs = append(liveSigs, sig)
+	}
+	ordered := orderIndexSignatures(liveSigs, ctx)
+	arms := make([]indexArm, 0, len(ordered))
+	keyVar := ctx.NextLocalVar("k")
+	for _, sig := range ordered {
+		keyGuard := indexSignatureKeyGuard(sig, ctx, keyVar)
 		expr, ok := safeChildExpr(sig.Child, v+"["+keyVar+"]", ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		arms = append(arms, indexArm{keyRegexVar: keyRegexVar, valueExpr: expr})
+		arms = append(arms, indexArm{keyGuard: keyGuard, valueExpr: expr})
 	}
 	var builder strings.Builder
 	builder.WriteString("const _r = {};")
 	if len(arms) > 0 {
 		writeIndexWalkOpen(&builder, v, keyVar, skipNames)
-		// A key matching no pattern is copied untouched after the last patterned arm.
+		// A key matching no arm is copied untouched after the last guarded arm.
 		copyRaw := true
 		for _, arm := range arms {
-			if arm.keyRegexVar != "" {
-				writePatternArm(&builder, keyVar, arm)
+			if arm.keyGuard != "" {
+				writeGuardedArm(&builder, keyVar, arm)
 				continue
 			}
 			copyRaw = false
 			builder.WriteString("_r[" + keyVar + "] = " + arm.valueExpr + ";")
+			break
 		}
 		if copyRaw {
 			builder.WriteString("_r[" + keyVar + "] = " + v + "[" + keyVar + "];")
@@ -340,10 +344,10 @@ func buildSafeIndexSignatureObject(v string, props []safePropEmit, skipNames []s
 	return RTCode{Code: builder.String(), Type: CodeRB}
 }
 
-// indexArm's keyRegexVar is empty for a signature with no key pattern.
+// indexArm's keyGuard is empty for a catch-all string signature.
 type indexArm struct {
-	keyRegexVar string
-	valueExpr   string
+	keyGuard  string
+	valueExpr string
 }
 
 // writeIndexWalkOpen skips declared keys: their props are assigned after the walk, and a DROPPED one must stay out (G6).
@@ -362,8 +366,8 @@ func writeIndexWalkOpen(builder *strings.Builder, v, keyVar string, skipNames []
 	}
 }
 
-func writePatternArm(builder *strings.Builder, keyVar string, arm indexArm) {
-	builder.WriteString("if (" + arm.keyRegexVar + ".test(" + keyVar + ")) { _r[" + keyVar + "] = " + arm.valueExpr + "; continue; }")
+func writeGuardedArm(builder *strings.Builder, keyVar string, arm indexArm) {
+	builder.WriteString("if (" + arm.keyGuard + ") { _r[" + keyVar + "] = " + arm.valueExpr + "; continue; }")
 }
 
 func writePropAssignments(builder *strings.Builder, props []safePropEmit) {
@@ -688,18 +692,18 @@ func emitIndexSignaturePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 	if resolved == nil || indexSignatureValueDrop(rt, resolved, ctx) {
 		return RTCode{Code: "", Type: CodeS}
 	}
-	keyRegexVar := indexSignatureKeyRegexVar(rt, ctx)
 	keyVar := ctx.NextLocalVar("k")
+	keyGuard := indexSignatureKeyGuard(rt, ctx, keyVar)
 	accessor := v + "[" + keyVar + "]"
 	expr, ok := safeChildExpr(rt.Child, accessor, ctx)
 	if !ok {
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	body := "const _r = {};for (const " + keyVar + " in " + v + ") {" + unsafeKeySkip(keyVar)
-	if keyRegexVar != "" {
-		// An index signature is open: a key the pattern does not match is copied as
+	if keyGuard != "" {
+		// An index signature is open: a key the guard does not match is copied as
 		// is, only its value transform is skipped (validation is what refuses it).
-		body += "if (!" + keyRegexVar + ".test(" + keyVar + ")) {_r[" + keyVar + "] = " + accessor + "; continue;}"
+		body += "if (!" + keyGuard + ") {_r[" + keyVar + "] = " + accessor + "; continue;}"
 	}
 	body += "_r[" + keyVar + "] = " + expr + ";}return _r"
 	return RTCode{Code: body, Type: CodeRB}

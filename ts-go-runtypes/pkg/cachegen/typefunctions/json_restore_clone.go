@@ -88,7 +88,7 @@ func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v 
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	if indexSigAdmitsEveryKey(rt, ctx) {
-		return emitObjectJsonChildren(rt, ctx)
+		return emitObjectJsonChildren(rt, ctx, true)
 	}
 	return emitObjectRebuildFromJson(rt, ctx, v)
 }
@@ -143,8 +143,8 @@ func indexSigAdmitsEveryKey(rt *reflection.RunType, ctx *EmitContext) bool {
 	return len(liveIndexSignatures(rt, ctx)) > 0 && !objectDropsDeclaredMember(rt, ctx)
 }
 
-// liveIndexSignatures returns the index signatures a rebuild sweep runs an arm for; a symbol-keyed or function-valued
-// signature contributes no arm, so it admits no wire key at all.
+// liveIndexSignatures returns the index signatures a rebuild sweep runs an arm for, ordered narrowest-first;
+// a symbol-keyed or function-valued signature contributes no arm, so it admits no wire key at all.
 func liveIndexSignatures(rt *reflection.RunType, ctx *EmitContext) []*reflection.RunType {
 	var live []*reflection.RunType
 	for _, child := range objectMembers(rt) {
@@ -157,7 +157,7 @@ func liveIndexSignatures(rt *reflection.RunType, ctx *EmitContext) []*reflection
 		}
 		live = append(live, resolved)
 	}
-	return live
+	return orderIndexSignatures(live, ctx)
 }
 
 // objectDropsDeclaredMember reports whether any declared member is filtered out by the codec's structural drop rules.
@@ -199,9 +199,8 @@ func declaredNameSkipCode(names []string, keyVar string) string {
 }
 
 // emitIndexSigRebuildLoop writes the `for (const k in v)` sweep of the object rebuild.
-// Each arm ends in `continue`, so the first matching pattern wins and no key is transformed twice; a key matching no
-// pattern is still copied, only its transform is skipped, since an index signature is always open and refusing is
-// validation's job. The key variable comes from the caller so the declared-name skip is built against the same name.
+// Each arm ends in `continue`, so the narrowest matching signature wins and no key is transformed twice; a key matching no
+// signature is still copied, only its transform is skipped, since refusing is validation's job.
 func emitIndexSigRebuildLoop(signatures []*reflection.RunType, ctx *EmitContext, v, rVar, keyVar, skipCode string) (string, bool) {
 	accessor := v + "[" + keyVar + "]"
 	copyKey := rVar + "[" + keyVar + "] = " + accessor + ";"
@@ -212,7 +211,7 @@ func emitIndexSigRebuildLoop(signatures []*reflection.RunType, ctx *EmitContext,
 	body.WriteString(skipCode)
 	fallback := copyKey
 	for _, signature := range signatures {
-		keyRegexVar := indexSignatureKeyRegexVar(signature, ctx)
+		keyGuard := indexSignatureKeyGuard(signature, ctx, keyVar)
 		ctx.SetChildAccessor(accessor)
 		childRT := ctx.CompileChild(signature.Child, CodeS)
 		ctx.SetChildAccessor("")
@@ -220,13 +219,13 @@ func emitIndexSigRebuildLoop(signatures []*reflection.RunType, ctx *EmitContext,
 			return "", false
 		}
 		arm := terminated(childRT.Code) + copyKey + " continue;"
-		if keyRegexVar == "" {
-			// An unpatterned signature admits every key, so nothing after its arm can run.
+		if keyGuard == "" {
+			// A catch-all string signature admits every key, so nothing after its arm can run.
 			body.WriteString(arm)
 			fallback = ""
 			break
 		}
-		body.WriteString("if (" + keyRegexVar + ".test(" + keyVar + ")) {" + arm + "}")
+		body.WriteString("if (" + keyGuard + ") {" + arm + "}")
 	}
 	body.WriteString(fallback + "}")
 	return body.String(), true

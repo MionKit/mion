@@ -294,56 +294,61 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 }
 
 // buildIndexObject assigns the declared props after the index keys, so they win any clash.
-// Only the FIRST plain signature copies: a later one is a narrower key set (number under string) the first covers.
+// Non-symbol signatures run narrowest-first (pattern, number, string) so each key matches at most one arm.
 func (emitter RemoveUnknownKeysEmitter) buildIndexObject(v, newObject string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
-	var arms []indexArm
-	symbolExpr := ""
-	keyVar := ctx.NextLocalVar("k")
-	symbolVar := ctx.NextLocalVar("s")
+	var nonSymbolSigs []*reflection.RunType
+	var symbolSig *reflection.RunType
 	for _, sig := range indexSigs {
 		if sig.Child == nil {
 			continue
 		}
-		isSymbolSig := isSymbolKeyedIndexSig(sig, ctx)
-		if isSymbolSig && symbolExpr != "" {
+		if isSymbolKeyedIndexSig(sig, ctx) {
+			if symbolSig == nil {
+				symbolSig = sig
+			}
 			continue
 		}
-		accessor := v + "[" + keyVar + "]"
-		if isSymbolSig {
-			accessor = v + "[" + symbolVar + "]"
-		}
-		expr := accessor
+		nonSymbolSigs = append(nonSymbolSigs, sig)
+	}
+	ordered := orderIndexSignatures(nonSymbolSigs, ctx)
+	var arms []indexArm
+	keyVar := ctx.NextLocalVar("k")
+	symbolVar := ctx.NextLocalVar("s")
+	compileSigExpr := func(sig *reflection.RunType, accessor string) (string, bool) {
 		if slot, opaque := sharedValueSlot(ctx.ResolveRef(sig.Child), ctx); opaque {
 			if !emitter.shareOrRefuse(slot, "index signature values", sig, ctx) {
-				return RTCode{Code: "", Type: CodeNS}
+				return "", false
 			}
-		} else {
-			childExpr, ok := safeChildExpr(sig.Child, accessor, ctx)
-			if !ok {
-				return RTCode{Code: "", Type: CodeNS}
-			}
-			expr = childExpr
+			return accessor, true
 		}
-		if isSymbolSig {
-			symbolExpr = expr
-			continue
+		return safeChildExpr(sig.Child, accessor, ctx)
+	}
+	for _, sig := range ordered {
+		expr, ok := compileSigExpr(sig, v+"["+keyVar+"]")
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
 		}
-		arms = append(arms, indexArm{keyRegexVar: indexSignatureKeyRegexVar(sig, ctx), valueExpr: expr})
+		arms = append(arms, indexArm{keyGuard: indexSignatureKeyGuard(sig, ctx, keyVar), valueExpr: expr})
+	}
+	symbolExpr := ""
+	if symbolSig != nil {
+		var ok bool
+		symbolExpr, ok = compileSigExpr(symbolSig, v+"["+symbolVar+"]")
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
+		}
 	}
 	var builder strings.Builder
 	builder.WriteString("const _r = " + newObject + ";")
 	if len(arms) > 0 {
 		writeIndexWalkOpen(&builder, v, keyVar, skipNames)
 		for _, arm := range arms {
-			if arm.keyRegexVar != "" {
-				writePatternArm(&builder, keyVar, arm)
+			if arm.keyGuard != "" {
+				writeGuardedArm(&builder, keyVar, arm)
+				continue
 			}
-		}
-		for _, arm := range arms {
-			if arm.keyRegexVar == "" {
-				builder.WriteString("_r[" + keyVar + "] = " + arm.valueExpr + ";")
-				break
-			}
+			builder.WriteString("_r[" + keyVar + "] = " + arm.valueExpr + ";")
+			break
 		}
 		builder.WriteString("}")
 	}

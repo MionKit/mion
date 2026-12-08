@@ -87,7 +87,7 @@ func (RestoreFromJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ C
 		case reflection.SubKindUrl:
 			return RTCode{Code: restoreUrl(v), Type: CodeE}
 		case reflection.SubKindNone:
-			structural := emitObjectJsonChildren(rt, ctx)
+			structural := emitObjectJsonChildren(rt, ctx, true)
 			return wrapRestoreWithClassSerializer(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:
 			return emitNativeIterableRestoreFromJson(rt, ctx, v)
@@ -102,7 +102,7 @@ func (RestoreFromJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ C
 		return RTCode{Code: "", Type: CodeNS}
 
 	case reflection.KindObjectLiteral:
-		return emitObjectJsonChildren(rt, ctx)
+		return emitObjectJsonChildren(rt, ctx, true)
 
 	case reflection.KindProperty, reflection.KindPropertySignature:
 		return emitPropertyRestoreFromJson(rt, ctx, v)
@@ -189,45 +189,9 @@ func emitPropertyRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v str
 	return childRT
 }
 
-// emitIndexSignatureRestoreFromJson is the sibling of emitIndexSignaturePrepareForJson, which holds the full rationale.
-// Symbol-keyed signatures are skipped per the IndexSignatureRunType.skipRT contract (ref: indexProperty.ts).
+// emitIndexSignatureRestoreFromJson delegates to the shared mutate index-signature loop in restore mode.
 func emitIndexSignatureRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	if rt.Child == nil {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	if symbolKeyedIndexSignatureDrop(rt, ctx) {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	resolved := ctx.ResolveRef(rt.Child)
-	if resolved == nil {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	if indexSignatureValueDrop(rt, resolved, ctx) {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	keyRegexVar := indexSignatureKeyRegexVar(rt, ctx)
-	keyVar := ctx.NextLocalVar("k")
-	ctx.SetChildAccessor(v + "[" + keyVar + "]")
-	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessor("")
-	if childRT.Type == CodeNS {
-		return RTCode{Code: "", Type: CodeNS}
-	}
-	// The key loop ships even when the child needs no rebuild: the prototype-name refusal is the decoder's own rule, not
-	// the child's, so a `Record<string, string>` decoder is a real function, never the JSON.parse identity.
-	// noop_types.go (KindIndexSignature in restore mode) says the same, so the composite binds this body instead of eliding
-	// it; a noop entry carrying security code would lie about being a noop.
-	body := "for (const " + keyVar + " in " + v + ") {"
-	// A prototype-named wire key is refused at decode time, on both roads.
-	body += unsafeKeyThrow(keyVar)
-	// Skip declared sibling keys, they own their own decode (G1): else a `number` prop under `[k: number]: bigint` decodes
-	// to a bigint.
-	body += siblingNamedSkipCode(rt, ctx, keyVar)
-	if keyRegexVar != "" {
-		body += "if (!" + keyRegexVar + ".test(" + keyVar + ")) continue;"
-	}
-	body += childRT.Code + "}"
-	return RTCode{Code: body, Type: CodeS}
+	return emitIndexSignaturesJsonMutate([]*reflection.RunType{rt}, ctx, v, true)
 }
 
 // emitTupleRestoreFromJson throws on an array not in its fixed-length wire form when the tuple has an optional or rest

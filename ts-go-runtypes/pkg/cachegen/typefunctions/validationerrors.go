@@ -513,6 +513,7 @@ func emitObjectValidationErrors(rt *reflection.RunType, ctx *EmitContext, v stri
 	// See objectNeedsBrandGuard in validate.go.
 	hasArrayProofRequiredProp := false
 	hasIndexSig := false
+	var indexSigs []*reflection.RunType
 	for _, child := range rt.Children {
 		resolved := ctx.ResolveRef(child)
 		if resolved == nil {
@@ -524,9 +525,8 @@ func emitObjectValidationErrors(rt *reflection.RunType, ctx *EmitContext, v stri
 		}
 		if resolved.Kind == reflection.KindIndexSignature {
 			hasIndexSig = true
-			if repeatsIndexSignature(rt, resolved, ctx) {
-				continue
-			}
+			indexSigs = append(indexSigs, resolved)
+			continue
 		}
 		if isMethodMember(resolved.Kind) {
 			// Method-shaped members on the shape are skipped; the callable case is covered by the typeof guard below.
@@ -548,6 +548,17 @@ func emitObjectValidationErrors(rt *reflection.RunType, ctx *EmitContext, v stri
 			}
 		}
 		childrenParts = append(childrenParts, childRT.Code)
+	}
+	if len(indexSigs) > 0 {
+		idxRT := emitIndexSignaturesValidationErrors(indexSigs, ctx, v)
+		if idxRT.Type == CodeNS {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		if idxRT.Code != "" {
+			hasContributingChild = true
+			allOptional = false
+			childrenParts = append(childrenParts, idxRT.Code)
+		}
 	}
 	childrenCode := strings.Join(childrenParts, ";")
 
@@ -636,77 +647,81 @@ func emitPropertyValidationErrors(rt *reflection.RunType, ctx *EmitContext, v st
 	return childRT
 }
 
-// emitIndexSignatureValidationErrors runs each value's errors inside `for (const k in v)` with the key var as the path
-// segment. A template-literal key constraint emits a per-key regex.test that records a 'never' error for a non-matching key.
+// emitIndexSignatureValidationErrors handles a standalone KindIndexSignature.
 func emitIndexSignatureValidationErrors(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	if rt.Child == nil {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	if symbolKeyedIndexSignatureDrop(rt, ctx) {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	resolved := ctx.ResolveRef(rt.Child)
-	if resolved == nil {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	if indexSignatureValueDrop(rt, resolved, ctx) {
-		return RTCode{Code: "", Type: CodeS}
-	}
-	// Template-literal key regex lifted into the closure prologue, same shape as the validate emit.
-	keyRegexVar := ""
-	if rt.Index != nil {
-		indexResolved := ctx.ResolveRef(rt.Index)
-		if indexResolved != nil && indexResolved.Kind == reflection.KindTemplateLiteral {
-			if regex, ok := buildTemplateLiteralRegex(indexResolved); ok {
-				keyRegexVar = ctx.NextLocalVar("reIdx")
-				if !ctx.HasContextItem(keyRegexVar) {
-					ctx.SetContextItem(keyRegexVar, "const "+keyRegexVar+" = new RegExp("+quoteJSDouble(regex)+")")
-				}
-			}
+	return emitIndexSignaturesValidationErrors([]*reflection.RunType{rt}, ctx, v)
+}
+
+// emitIndexSignaturesValidationErrors emits one for-in loop ordered narrowest-first (pattern, number, string)
+// so each key reports errors under at most one arm and single/same-value records stay one flat loop.
+func emitIndexSignaturesValidationErrors(sigs []*reflection.RunType, ctx *EmitContext, v string) RTCode {
+	var live []*reflection.RunType
+	for _, sig := range sigs {
+		if sig == nil || sig.Child == nil || symbolKeyedIndexSignatureDrop(sig, ctx) {
+			continue
 		}
+		resolved := ctx.ResolveRef(sig.Child)
+		if resolved == nil || indexSignatureValueDrop(sig, resolved, ctx) {
+			continue
+		}
+		live = append(live, sig)
+	}
+	ordered := orderIndexSignatures(live, ctx)
+	if len(ordered) == 0 {
+		return RTCode{Code: "", Type: CodeS}
+	}
+	type errorArm struct {
+		guard string
+		code  string
 	}
 	keyVar := ctx.NextLocalVar("k")
-	ctx.SetChildAccessor(v + "[" + keyVar + "]")
-	ctx.SetChildPathLiteral(keyVar)
-	childRT := ctx.CompileChild(rt.Child, CodeS)
-	ctx.SetChildAccessor("")
-	ctx.SetChildPathLiteral("")
-	if childRT.Type == CodeNS {
-		return RTCode{Code: "", Type: CodeNS}
+	arms := make([]errorArm, 0, len(ordered))
+	for _, sig := range ordered {
+		guard := indexSignatureKeyGuard(sig, ctx, keyVar)
+		ctx.SetChildAccessor(v + "[" + keyVar + "]")
+		ctx.SetChildPathLiteral(keyVar)
+		childRT := ctx.CompileChild(sig.Child, CodeS)
+		ctx.SetChildAccessor("")
+		ctx.SetChildPathLiteral("")
+		if childRT.Type == CodeNS {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		arms = append(arms, errorArm{guard: guard, code: childRT.Code})
 	}
-	if childRT.Code == "" && keyRegexVar == "" {
+	if len(arms) == 1 && arms[0].guard == "" && arms[0].code == "" {
 		return RTCode{Code: "", Type: CodeS}
 	}
 	var body strings.Builder
-	body.WriteString("for (const ")
-	body.WriteString(keyVar)
-	body.WriteString(" in ")
-	body.WriteString(v)
-	body.WriteString(") {")
-	// An own prototype-named key is never data: report it at its own path.
+	body.WriteString("for (const " + keyVar + " in " + v + ") {")
 	body.WriteString("if (" + unsafeKeyCheck(keyVar) + ") { " + callRTErr(ctx, "safe property name", keyVar) + "; continue; } ")
-	if skip := siblingNamedSkipCode(rt, ctx, keyVar); skip != "" {
-		body.WriteString(skip)
-		body.WriteString(" ")
+	if skip := siblingNamedSkipCode(ordered[0], ctx, keyVar); skip != "" {
+		body.WriteString(skip + " ")
 	}
-	if skip := siblingPatternSkipCode(rt, ctx, keyVar); skip != "" {
-		body.WriteString(skip)
-		body.WriteString(" ")
+	if skip := siblingPatternSkipCode(ordered[0], ctx, keyVar); skip != "" {
+		body.WriteString(skip + " ")
 	}
-	if keyRegexVar != "" {
-		// `extra=keyVar` appends the key as the trailing path segment.
-		body.WriteString("if (!")
-		body.WriteString(keyRegexVar)
-		body.WriteString(".test(")
-		body.WriteString(keyVar)
-		body.WriteString(")) ")
-		body.WriteString(callRTErr(ctx, "never", keyVar))
-		body.WriteString("; else ")
-	}
-	if childRT.Code != "" {
-		body.WriteString("{")
-		body.WriteString(childRT.Code)
-		body.WriteString("}")
+	if len(arms) == 1 && arms[0].guard == "" {
+		body.WriteString("{" + arms[0].code + "}")
+	} else {
+		hasCatchAll := false
+		for i, arm := range arms {
+			if arm.guard != "" {
+				if i == 0 {
+					body.WriteString("if (" + arm.guard + ") {" + arm.code + "}")
+				} else {
+					body.WriteString(" else if (" + arm.guard + ") {" + arm.code + "}")
+				}
+				continue
+			}
+			hasCatchAll = true
+			if arm.code != "" {
+				body.WriteString(" else {" + arm.code + "}")
+			}
+			break
+		}
+		if !hasCatchAll {
+			body.WriteString(" else " + callRTErr(ctx, "never", keyVar) + ";")
+		}
 	}
 	body.WriteString("}")
 	return RTCode{Code: body.String(), Type: CodeS}

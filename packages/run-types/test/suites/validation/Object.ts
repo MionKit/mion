@@ -2862,17 +2862,10 @@ export const OBJECT = {
         'scriptc 0.5.1 segfaults on a value-first call or a mock for an index-signature type, and its static mock holds a number key the binary union cannot represent',
       version: '0.5.1',
     },
-    description:
-      '`{[k: number]: T}` normalises to the same shape as a string-key index signature, since JS object keys are always strings at runtime.',
-    validateNotes: [
-      'TS DIVERGENCE: At runtime, all object keys are strings; the number key type constraint is enforced only by the TS compiler. The validator accepts any own enumerable key whose value satisfies T.',
-    ],
+    description: '`{[k: number]: T}` matches canonical numeric string keys and rejects non-numeric keys.',
     validate: () => createValidateFn<{[k: number]: string}>(),
     standardSchema: () => createStandardSchema<{[k: number]: string}>(),
     validateDataOnly: () => createValidateFn<DataOnly<{[k: number]: string}>>(),
-    // JS object keys are strings at runtime, so a number-key index sig validates
-    // identically to a string-key one — but the key TYPE is part of the structural
-    // id, so the value-first model uses an explicit number key to match.
     validateSchema: () => createValidateFn(RT.record(TF.number(), TF.string())),
     deserializeValidate: () => deserializeValidate<{[k: number]: string}>(),
     validateReflect: () => {
@@ -2902,10 +2895,11 @@ export const OBJECT = {
     },
     getSamples: (): ValidationSamples => ({
       valid: [{}, {0: 'x'}, {1: 'x', 2: 'y'}],
-      invalid: [{0: 1}, null, 'not object', undefined, {0: null}],
+      invalid: [{0: 1}, {a: 'x'}, null, 'not object', undefined, {0: null}],
     }),
     getExpectedErrors: () => [
       [{path: ['0'], expected: 'string'}],
+      [{path: ['a'], expected: 'never'}],
       [{path: [], expected: 'objectLiteral'}],
       [{path: [], expected: 'objectLiteral'}],
       [{path: [], expected: 'objectLiteral'}],
