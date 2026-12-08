@@ -130,10 +130,18 @@ runs:
             export PATH="$HOME/.local/bin:$HOME/.blacksmith/bin:/usr/local/bin:$PATH"
           fi
           printf '%s\n' "$BLACKSMITH_API_TOKEN" | blacksmith auth login --api-token - --non-interactive --organization "${BLACKSMITH_ORG:-$GITHUB_REPOSITORY_OWNER}"
-          for key in $(node scripts/ci/lanes.mjs --candidates $LANES $PR_FLAG); do
-            blacksmith cache list --repo "$GITHUB_REPOSITORY" --search "$key" --per-page 10 --format json \
-              | jq -r --arg k "$key" '.entries[] | select(.key == $k) | .key' >> lane-green-keys.txt || :
+          : > all-green-keys.txt
+          page=1
+          while :; do
+            resp=$(blacksmith cache list --repo "$GITHUB_REPOSITORY" --search "mion-lane-green-" --per-page 100 --page "$page" --format json) || break
+            printf '%s\n' "$resp" | jq -r '.entries[].key' >> all-green-keys.txt
+            has_more=$(printf '%s\n' "$resp" | jq -r '.pagination.has_more_pages // false')
+            [ "$has_more" = "true" ] || break
+            page=$((page + 1))
           done
+          node scripts/ci/lanes.mjs --candidates $LANES $PR_FLAG > candidate-keys.txt
+          grep -Fxf candidate-keys.txt all-green-keys.txt > lane-green-keys.txt || :
+          rm -f all-green-keys.txt candidate-keys.txt
         fi
         # Only a pull request accepts the narrower PR markers (PR_PROOF in lanes.mjs).
         node scripts/ci/lanes.mjs --decide $LANES --green-keys lane-green-keys.txt --github --out .lane-decision/lanes.json $PR_FLAG $BASE_FLAG
