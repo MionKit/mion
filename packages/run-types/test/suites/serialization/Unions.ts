@@ -433,20 +433,19 @@ export const UNIONS = {
     },
     getTestData: () => {
       const date = new Date('2000-08-06T02:13:00.000Z');
-      return {
-        values: [
-          new Date(date.getTime()),
-          123,
-          'hello',
-          {a: {a: {}}},
-          {},
-          [],
-          [[]],
-          [123, 3, {b: 'hello'}],
-          [123, 3, 'hello'],
-          [[123], 3, [3, 'hello']],
-        ],
-      };
+      const values: any[] = [
+        new Date(date.getTime()),
+        123,
+        'hello',
+        {a: {a: {}}},
+        {},
+        [],
+        [[]],
+        [123, 3, {b: 'hello'}],
+        [123, 3, 'hello'],
+        [[123], 3, [3, 'hello']],
+      ];
+      return {values};
     },
   },
   union_with_methods: {

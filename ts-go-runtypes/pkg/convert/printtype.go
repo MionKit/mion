@@ -219,6 +219,9 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 	case reflection.KindUndefined:
 		return "undefined", nil
 	case reflection.KindVoid:
+		if jsonWire {
+			return "undefined", nil
+		}
 		return "void", nil
 	case reflection.KindAny:
 		return "any", nil

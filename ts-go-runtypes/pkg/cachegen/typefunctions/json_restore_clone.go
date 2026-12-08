@@ -107,7 +107,7 @@ func restoreChildToLocal(childRef *reflection.RunType, accessor string, ctx *Emi
 // restoreObjectTypeAnn annotates a rebuilt object local with T_<id> when the target type accepts single-pass
 // construction and post-literal writes for optional / index properties.
 func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
-	if rt == nil || rt.ID == "" || rt.FormatAnnotation != nil || len(rt.TypeMeta) > 0 {
+	if rt == nil || rt.ID == "" || rt.FormatAnnotation != nil || len(rt.TypeMeta) > 0 || ctx.walker == nil || ctx.walker.FamilyTag != "rjs" {
 		return ""
 	}
 	for _, child := range objectMembers(rt) {
@@ -115,7 +115,7 @@ func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 		if resolved == nil {
 			continue
 		}
-		if resolved.Kind == reflection.KindIndexSignature && resolved.Readonly {
+		if resolved.Kind == reflection.KindIndexSignature {
 			return ""
 		}
 		if (resolved.Kind == reflection.KindProperty || resolved.Kind == reflection.KindPropertySignature) && resolved.Readonly && (resolved.Optional || resolved.NonEnumerable) {

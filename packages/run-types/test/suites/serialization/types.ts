@@ -1,4 +1,5 @@
 import type {JsonDecoderFn, JsonEncoderFn} from '@mionjs/run-types';
+import type {ScriptcSkip} from '../validation/types.ts';
 
 /** A value-first schema thunk: either builds the function from an `RT.*` model
  *  or is `'not-supported'` (no value-first builder can express the case's type).
@@ -95,4 +96,7 @@ export interface SerializationCase {
    *  REQUIRED: a thunk, or `'not-supported'` when no `RT.*` builder can express it (say why in `serializeNotes`). **/
   schemaEncoder: SchemaThunk<JsonEncoderFn>;
   schemaDecoder: SchemaThunk<JsonDecoderFn>;
+
+  /** Native scriptc build/run skip metadata (only for real scriptc limits). **/
+  scriptc?: ScriptcSkip;
 }

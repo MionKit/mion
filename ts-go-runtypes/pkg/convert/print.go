@@ -1038,6 +1038,13 @@ func (ctx *printContext) isNonDataMember(member *reflection.RunType) bool {
 		return true
 	}
 	if member.Kind == reflection.KindIndexSignature {
+		if ctx.flags&flagsJsonWire != 0 {
+			indexKey := ctx.deref(member.Index)
+			if indexKey != nil && indexKey.Kind == reflection.KindSymbol {
+				return true
+			}
+			return reflection.NonDataOf(ctx.deref(member.Child), ctx.deref) != reflection.Data
+		}
 		return false
 	}
 	return reflection.NonDataOf(ctx.deref(member.Child), ctx.deref) != reflection.Data

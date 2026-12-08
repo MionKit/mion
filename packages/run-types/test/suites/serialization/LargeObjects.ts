@@ -1664,10 +1664,29 @@ export const LARGE_OBJECTS = {
       c.txId = 'tx-abc';
       c.steps = [1, 2, 3];
       return {
-        // Class instances decode to plain objects, so the expected references
-        // are spreads (own enumerable props only, no prototype/class identity).
+        // Class instances decode to plain objects (own enumerable props only, no prototype/class identity).
         values: [a, b, c],
-        deserializedValues: [{...a}, {...b}, {...c}],
+        deserializedValues: [
+          {kind: a.kind, alpha: a.alpha, count: a.count, flag: a.flag, when: a.when, total: a.total, tags: a.tags},
+          {
+            kind: b.kind,
+            beta: b.beta,
+            ratio: b.ratio,
+            enabled: b.enabled,
+            releasedAt: b.releasedAt,
+            score: b.score,
+            metadata: b.metadata,
+          },
+          {
+            kind: c.kind,
+            gamma: c.gamma,
+            amount: c.amount,
+            paid: c.paid,
+            processedAt: c.processedAt,
+            txId: c.txId,
+            steps: c.steps,
+          },
+        ],
       };
     },
   },

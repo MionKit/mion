@@ -308,6 +308,11 @@ export const CIRCULAR_GUARD = {
       return outer;
     },
     expectThrows: true,
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc does not support Object.defineProperty',
+      version: '0.5.1',
+    },
   },
 
   disarmed_acyclic: {

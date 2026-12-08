@@ -1,6 +1,8 @@
 package resolver
 
 import (
+	"strings"
+
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
@@ -10,40 +12,10 @@ import (
 // addTypeModules (emitMode ts) adds one value type module (`t/<id>`) and one JSON wire type module (`w/<id>`) per
 // referenced type id, closing over referenced ids. Type-only imports may cycle, so they never join the deps.
 func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, fixedTuples bool) {
-	var typeQueue, wireQueue []string
-	for _, entry := range graph {
-		if entry.Kind != entrymodules.KindTypeFn {
-			continue
-		}
-		deps := append(append([]string(nil), entry.Deps...), entry.SoftDeps...)
-		argsText := entry.ArgsText()
-		for _, id := range typefunctions.TypeRefsIn(entry.Key, deps, argsText) {
-			if resolve(id) != nil {
-				entry.TypeImports = append(entry.TypeImports, id)
-				typeQueue = append(typeQueue, id)
-			}
-		}
-		for _, id := range typefunctions.WireTypeRefsIn(argsText) {
-			if resolve(id) != nil {
-				entry.WireTypeImports = append(entry.WireTypeImports, id)
-				wireQueue = append(wireQueue, id)
-			}
-		}
-	}
-
 	printer := convert.NewTypeModulePrinter(resolve)
 	wirePrinter := convert.NewWireTypeModulePrinter(resolve, typefunctions.WireHooksFor(resolve, fixedTuples))
 
-	spellValue := func(key string) string {
-		typeID, _ := convert.TypeModuleID(key)
-		return typefunctions.TypeRef(typeID)
-	}
-	spellWire := func(key string) string {
-		typeID, _ := convert.WireModuleID(key)
-		return typefunctions.WireTypeRef(typeID)
-	}
-
-	// wirePrinted caches each node's printed wire text so wireEqualsValue and emission share one print.
+	// wireResult caches each node's printed wire text so wireEqualsValue and emission share one print.
 	type wireResult struct {
 		text string
 		ok   bool
@@ -62,6 +34,49 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		res := wireResult{text: text, ok: err == nil}
 		wireCache[typeID] = res
 		return res
+	}
+
+	var typeQueue, wireQueue []string
+	for _, entry := range graph {
+		if entry.Kind != entrymodules.KindTypeFn {
+			continue
+		}
+		deps := append(append([]string(nil), entry.Deps...), entry.SoftDeps...)
+		argsText := entry.ArgsText()
+		for _, id := range typefunctions.TypeRefsIn(entry.Key, deps, argsText) {
+			if resolve(id) != nil {
+				entry.TypeImports = append(entry.TypeImports, id)
+				typeQueue = append(typeQueue, id)
+			}
+		}
+		for _, id := range typefunctions.WireTypeRefsIn(argsText) {
+			if resolve(id) == nil {
+				continue
+			}
+			if printWire(id).ok {
+				entry.WireTypeImports = append(entry.WireTypeImports, id)
+				wireQueue = append(wireQueue, id)
+			} else {
+				// Unprintable wire forms get no `w/` module; their functions keep loose types.
+				wireName := typefunctions.WireTypeRef(id)
+				for i, arg := range entry.Args {
+					if strings.Contains(arg, wireName) {
+						arg = strings.ReplaceAll(arg, " as "+wireName, "")
+						arg = strings.ReplaceAll(arg, wireName, "unknown")
+						entry.Args[i] = arg
+					}
+				}
+			}
+		}
+	}
+
+	spellValue := func(key string) string {
+		typeID, _ := convert.TypeModuleID(key)
+		return typefunctions.TypeRef(typeID)
+	}
+	spellWire := func(key string) string {
+		typeID, _ := convert.WireModuleID(key)
+		return typefunctions.WireTypeRef(typeID)
 	}
 
 	// wireEqualsValue reports whether typeID's JSON wire form is identical to its value form across all reachable refs.

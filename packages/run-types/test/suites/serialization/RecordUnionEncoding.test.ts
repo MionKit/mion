@@ -91,8 +91,8 @@ describe('serialization / record-union JSON encoding (regression)', () => {
     expect(recWire).toMatch(TOP_ENVELOPE);
 
     expect(dec(objWire)).toEqual({type: 'oops', isTypeError: true});
-    const restored = dec(recWire) as Record<string, Date>;
+    const restored = dec(recWire) as Record<string, unknown>;
     expect(restored.when).toBeInstanceOf(Date);
-    expect(restored.when.toISOString()).toBe('2020-01-02T03:04:05.000Z');
+    expect((restored.when as Date).toISOString()).toBe('2020-01-02T03:04:05.000Z');
   });
 });
