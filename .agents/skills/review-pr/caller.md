@@ -2,14 +2,17 @@
 
 Detail for the calling session steps in [SKILL.md](SKILL.md#calling-session).
 
-## 2. Spawn the checklist reviewer
+## 2. Spawn the reviewer
 
 Spawn via the tool mapping, target and nothing else:
 
 ```
 Review <the current branch against origin/main | branch <name> | PR #<n>>.
 Follow the review-pr skill, the reviewer's half, from step 1.
-No approval is coming: return the final checklist, one block per group.
+No approval is coming. If the diff is <= 600 changed lines and <= 15 files,
+check all groups yourself and return the final findings report directly.
+Only if the diff exceeds 600 lines or 15 files, return the checklist by group
+so the caller can fan it out.
 ```
 
 - Add what the user said worries them, in their words.
@@ -17,8 +20,9 @@ No approval is coming: return the final checklist, one block per group.
   Your summary is the context the split exists to keep out.
 - Named role unavailable → tool mapping's fresh-context fallback, told to read this skill first.
 
-## 3. Fan the groups out
+## 3. Fan the groups out *(large PRs only)*
 
+- Only when step 2 returned a checklist by group (`> 600` changed lines or `> 15` files).
 - Checklist builder's first turn ends with: pinned merge-base, intent, one block per group.
 - User request fitting no group = group `U`.
 - One `pr-reviewer` per group, all in ONE message (run at once).
