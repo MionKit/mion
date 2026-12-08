@@ -22,7 +22,7 @@ permissions:
 jobs:
   cleanup:
     name: delete dead caches
-    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm;scheduling=flex
     steps:
       - uses: useblacksmith/checkout@v1
       - uses: actions/setup-node@v5
