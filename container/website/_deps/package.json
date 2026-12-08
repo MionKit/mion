@@ -2,16 +2,16 @@
   "name": "docus-starter",
   "packageManager": "pnpm@11.8.0",
   "scripts": {
-    "start": "pnpm run build:types && nuxt dev --extends docus",
+    "start": "pnpm run build:types && nuxt dev",
     "clean": "rm -rf .nuxt .data .output dist",
-    "dev": "nuxt dev --extends docus",
+    "dev": "nuxt dev",
     "dev:fresh": "pnpm run clean && pnpm run dev",
-    "build": "pnpm run build:types && nuxt build --extends docus",
+    "build": "pnpm run build:types && nuxt build",
     "build:types": "cd .. && pnpm run build",
-    "check-links": "node scripts/check-links.mts",
+    "check-links": "node site-layers/shared/scripts/check-links.mts",
     "test": "pnpm exec playwright test",
     "test:ui": "pnpm exec playwright test --ui",
-    "generate": "nuxt generate --extends docus",
+    "generate": "nuxt generate",
     "preview": "pnpm exec serve .output/public"
   },
   "dependencies": {

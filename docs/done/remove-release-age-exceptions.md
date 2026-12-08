@@ -1,7 +1,7 @@
 ---
 type: chore
 spec: full-plan
-status: ready
+status: done
 created: 2026-11-08
 ---
 
@@ -29,12 +29,12 @@ Combining both changes into one PR rebuilds and pushes the 3GB website image onl
      - Remove all `# security fix (Dependabot), added 2026-11-08` entries (`vitest@4.1.12`, `@vitest/*`, `fast-uri`,
        `body-parser`, `qs`) and the expired `unplugin`, `@types/node`, `@rolldown/binding-*`, and `@rollup/rollup-*`
        lists with their comment blocks.
-     - Check `'tinypool@<2.1.2': '2.1.2'` override: drop if `oxfmt` now resolves `>=2.1.2` on its own; otherwise keep
-       with a one-line reason and remove the Dependabot marker.
+     - Kept `'tinypool@<2.1.2': '2.1.2'` override (`oxfmt` still pins `2.1.0`) with a one-line reason and no Dependabot
+       marker.
    - `container/website/_deps/pnpm-workspace.yaml`:
      - Remove the `minimumReleaseAgeExclude` Dependabot block.
-     - Check the three `overrides` (`@ai-sdk/provider-utils`, `vue`, `ws`): drop any the parent now resolves on its
-       own; keep any still needed with a one-line reason and no Dependabot marker.
+     - Dropped `'vue@<3.5.42': '3.5.43'` (parent resolves it on its own); kept `'@ai-sdk/provider-utils@<4.0.33'` and
+       `'ws@>=8.0.0 <8.21.0'` with one-line reasons and no Dependabot marker. Regenerated `_deps/pnpm-lock.yaml`.
    - `container/benchmarks/_deps/pnpm-workspace.yaml` and `container/mion-bench/_deps/pnpm-workspace.yaml`:
      - Remove the `minimumReleaseAgeExclude` Dependabot block (`zod@4.6.6`).
    - `container/pre-publish-e2e/_deps/pnpm-workspace.yaml`, `container/pre-publish-e2e/_deps-mion/pnpm-workspace.yaml`,
@@ -52,11 +52,10 @@ Combining both changes into one PR rebuilds and pushes the 3GB website image onl
      - Re-add `dev`, `dev:fresh`, and `build` under "In-container scripts".
 4. **Verify and push affected images**:
    - Run `pnpm install` on the root and verify lockfile / `pnpm run lint`.
-   - Log in with `podman login "$GHCR_REGISTRY" -u "$GHCR_USER" --password-stdin <<< "$GHCR_PAT"`.
-   - Rebuild and push each affected container image (`pnpm miondevx container push <image>`), verify `pnpm run dev`
-     inside the website container serves the site with its layers, and verify `pnpm miondevx website dev` pulls
-     without rebuilding.
-   - Check `SETUP.md` still reads accurately.
+   - Rebuild and push all seven affected multi-arch container images (`website`, `e2e`, `mion-bench`, `drizzle-pg`,
+     `drizzle-mysql`, `drizzle-sqlite`, `drizzle-cloudflare`) to GHCR, verify `website check --docs` pulls without
+     rebuilding and serves the site with its layers.
+   - Verified `SETUP.md` still reads accurately.
 
 ## Done when
 

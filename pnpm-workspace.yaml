@@ -44,36 +44,6 @@ minimumReleaseAge: 43200
 # (tracked upstream by pnpm PR #11583, currently unmerged).
 # Keep empty by default; add per-package entries only if a future bump is
 # blocked by a transitive we trust.
-#
-# `@rollup/rollup-*` — platform-specific native binaries for the rollup
-# version vite pulls in. These ship lockstep as a single release, so a
-# fresh rollup point release temporarily blocks any lockfile refresh
-# until 30 days pass. The binaries themselves are precompiled artifacts
-# whose source is the audited `rollup` package (which we already accept);
-# excluding them from the policy is a small, contained relaxation.
-#
-# `@rolldown/binding-*` — platform-specific native binaries for Rolldown, the
-# bundler behind vite@8. Same lockstep story as `@rollup/rollup-*`: Rolldown
-# pins each binding package exact-equal to its own version, so a fresh Rolldown
-# point release (pulled through vite's `rolldown` range) publishes all of them
-# at once and temporarily blocks a lockfile refresh until 30 days pass. The
-# binaries are prebuilt napi-rs artifacts (no install script) of the audited
-# `rolldown` package we already accept. Note: this list is Rolldown's binding
-# set (no riscv64), which differs from oxlint/oxfmt's — re-verify against the
-# resolved rolldown version if vite bumps it.
-#
-# `@types/node` — pure TypeScript declaration files (DefinitelyTyped): no runtime
-# code and no install script (ignoreScripts blocks those anyway), so the 30-day
-# window — which defends against fast-spreading malicious *runtime* releases —
-# buys nothing here. Excluded so the types can track the Node major (26) the repo
-# runs on without lagging a month. Its sole dep, undici-types, is also pure types
-# and ages in on its own.
-#
-# `unplugin` — bumped 3.0.0 → 3.3.0 for the Rolldown adapter (`unplugin.rolldown`),
-# which shipped recently (younger than the 30-day window). The `/rolldown` devtools
-# entry needs it; unplugin is a build dep we already accept, so excluding it is a
-# contained relaxation. Re-verify on future bumps.
-#
 # `scriptc` / `@scriptc/*` — the TypeScript-to-native compiler the scriptc-suites
 # lane builds the typed output with. It is in beta and releases several times a
 # week, and this repo follows its latest release, so the 30-day window would keep
@@ -81,66 +51,11 @@ minimumReleaseAge: 43200
 minimumReleaseAgeExclude:
   - 'scriptc'
   - '@scriptc/*'
-  # security fix (Dependabot), added 2026-11-08
-  - 'vitest@4.1.12'
-  - '@vitest/expect@4.1.12'
-  - '@vitest/mocker@4.1.12'
-  - '@vitest/pretty-format@4.1.12'
-  - '@vitest/runner@4.1.12'
-  - '@vitest/snapshot@4.1.12'
-  - '@vitest/spy@4.1.12'
-  - '@vitest/utils@4.1.12'
-  - 'fast-uri@3.1.9'
-  - 'body-parser@2.4.0'
-  - 'qs@6.16.1'
-  - 'unplugin'
-  - '@types/node'
-  - '@rolldown/binding-darwin-x64'
-  - '@rolldown/binding-darwin-arm64'
-  - '@rolldown/binding-win32-x64-msvc'
-  - '@rolldown/binding-win32-arm64-msvc'
-  - '@rolldown/binding-linux-x64-gnu'
-  - '@rolldown/binding-linux-x64-musl'
-  - '@rolldown/binding-linux-arm64-gnu'
-  - '@rolldown/binding-linux-arm64-musl'
-  - '@rolldown/binding-linux-arm-gnueabihf'
-  - '@rolldown/binding-linux-s390x-gnu'
-  - '@rolldown/binding-linux-ppc64-gnu'
-  - '@rolldown/binding-freebsd-x64'
-  - '@rolldown/binding-android-arm64'
-  - '@rolldown/binding-openharmony-arm64'
-  - '@rolldown/binding-wasm32-wasi'
-  - '@rollup/rollup-android-arm-eabi'
-  - '@rollup/rollup-android-arm64'
-  - '@rollup/rollup-darwin-arm64'
-  - '@rollup/rollup-darwin-x64'
-  - '@rollup/rollup-freebsd-arm64'
-  - '@rollup/rollup-freebsd-x64'
-  - '@rollup/rollup-linux-arm-gnueabihf'
-  - '@rollup/rollup-linux-arm-musleabihf'
-  - '@rollup/rollup-linux-arm64-gnu'
-  - '@rollup/rollup-linux-arm64-musl'
-  - '@rollup/rollup-linux-loong64-gnu'
-  - '@rollup/rollup-linux-loong64-musl'
-  - '@rollup/rollup-linux-powerpc64le-gnu'
-  - '@rollup/rollup-linux-ppc64-musl'
-  - '@rollup/rollup-linux-riscv64-gnu'
-  - '@rollup/rollup-linux-riscv64-musl'
-  - '@rollup/rollup-linux-s390x-gnu'
-  - '@rollup/rollup-linux-x64-gnu'
-  - '@rollup/rollup-linux-x64-musl'
-  - '@rollup/rollup-openharmony-arm64'
-  - '@rollup/rollup-win32-arm64-msvc'
-  - '@rollup/rollup-win32-ia32-msvc'
-  - '@rollup/rollup-win32-x64-msvc'
-  - '@rollup/rollup-openbsd-x64'
-  - '@rollup/rollup-win32-x64-gnu'
-  - '@rollup/rollup-linux-ppc64-gnu'
 
 # ── Overrides ────────────────────────────────────────────
 # Force a patched copy where the parent pins the vulnerable version exactly.
 overrides:
-  # security fix (Dependabot), added 2026-11-08: oxfmt pins tinypool 2.1.0
+  # oxfmt pins vulnerable tinypool 2.1.0
   'tinypool@<2.1.2': '2.1.2'
 
 # ── Block lifecycle scripts ──────────────────────────────
