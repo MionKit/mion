@@ -8,7 +8,7 @@ const batch = {
     'batch([o, u]).call();',
   ],
   id: 'b_7Kq2',
-  routes: ['orders.getById', 'users.getById'],
+  routes: ['orders.getById', 'users.getById'] as [string, string],
   mapping: 'orders → users (arg 0)',
   mapper: '(x) => x!.userId',
   middleware: 'auth',
