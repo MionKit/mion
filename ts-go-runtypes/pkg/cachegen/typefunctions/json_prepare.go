@@ -183,8 +183,6 @@ func emitObjectJsonChildren(rt *reflection.RunType, ctx *EmitContext, restore bo
 	if isCallableValue(rt, ctx) {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	// Publish the named-property set so an index signature's for-in loop skips declared keys (G1).
-	publishSiblingNamedKeysForIndexSig(rt, ctx)
 	var parts []string
 	var indexSigs []*reflection.RunType
 	for _, child := range objectMembers(rt) {
@@ -214,7 +212,7 @@ func emitObjectJsonChildren(rt *reflection.RunType, ctx *EmitContext, restore bo
 		parts = append(parts, childRT.Code)
 	}
 	if len(indexSigs) > 0 {
-		idxRT := emitIndexSignaturesJsonMutate(indexSigs, ctx, ctx.Vλl, restore)
+		idxRT := emitIndexSignaturesJsonMutate(rt, indexSigs, ctx, ctx.Vλl, restore)
 		if idxRT.Type == CodeNS {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -293,12 +291,12 @@ func emitPropertyPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v stri
 }
 
 func emitIndexSignaturePrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return emitIndexSignaturesJsonMutate([]*reflection.RunType{rt}, ctx, v, false)
+	return emitIndexSignaturesJsonMutate(nil, []*reflection.RunType{rt}, ctx, v, false)
 }
 
 // emitIndexSignaturesJsonMutate emits one narrowest-first for-in loop for mutate prepare and restore;
 // restore keeps the loop even for noop values so prototype-named wire keys are still refused.
-func emitIndexSignaturesJsonMutate(sigs []*reflection.RunType, ctx *EmitContext, v string, restore bool) RTCode {
+func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflection.RunType, ctx *EmitContext, v string, restore bool) RTCode {
 	var live []*reflection.RunType
 	for _, sig := range sigs {
 		if sig == nil || sig.Child == nil || symbolKeyedIndexSignatureDrop(sig, ctx) {
@@ -315,14 +313,13 @@ func emitIndexSignaturesJsonMutate(sigs []*reflection.RunType, ctx *EmitContext,
 		return RTCode{Code: "", Type: CodeS}
 	}
 	type mutateArm struct {
-		guard string
-		code  string
+		sig  *reflection.RunType
+		code string
 	}
 	keyVar := ctx.NextLocalVar("k")
 	arms := make([]mutateArm, 0, len(ordered))
 	anyWork := false
 	for _, sig := range ordered {
-		guard := indexSignatureKeyGuard(sig, ctx, keyVar)
 		ctx.SetChildAccessor(v + "[" + keyVar + "]")
 		childRT := ctx.CompileChild(sig.Child, CodeS)
 		ctx.SetChildAccessor("")
@@ -332,10 +329,13 @@ func emitIndexSignaturesJsonMutate(sigs []*reflection.RunType, ctx *EmitContext,
 		if childRT.Code != "" {
 			anyWork = true
 		}
-		arms = append(arms, mutateArm{guard: guard, code: childRT.Code})
+		arms = append(arms, mutateArm{sig: sig, code: childRT.Code})
 	}
 	if !restore && !anyWork {
 		return RTCode{Code: "", Type: CodeS}
+	}
+	if parent != nil {
+		publishSiblingNamedKeysForIndexSig(parent, ordered[0], ctx)
 	}
 	var body strings.Builder
 	body.WriteString("for (const " + keyVar + " in " + v + ") {")
@@ -343,15 +343,16 @@ func emitIndexSignaturesJsonMutate(sigs []*reflection.RunType, ctx *EmitContext,
 		body.WriteString(unsafeKeyThrow(keyVar))
 	}
 	body.WriteString(siblingNamedSkipCode(ordered[0], ctx, keyVar))
-	if len(arms) == 1 && arms[0].guard == "" {
+	if len(arms) == 1 && indexSignatureTier(arms[0].sig, ctx) == 2 {
 		body.WriteString(arms[0].code)
 	} else if anyWork {
 		for i, arm := range arms {
-			if arm.guard != "" {
+			guard := indexSignatureKeyGuard(arm.sig, ctx, keyVar)
+			if guard != "" {
 				if i == 0 {
-					body.WriteString("if (" + arm.guard + ") {" + arm.code + "}")
+					body.WriteString("if (" + guard + ") {" + arm.code + "}")
 				} else {
-					body.WriteString(" else if (" + arm.guard + ") {" + arm.code + "}")
+					body.WriteString(" else if (" + guard + ") {" + arm.code + "}")
 				}
 				continue
 			}

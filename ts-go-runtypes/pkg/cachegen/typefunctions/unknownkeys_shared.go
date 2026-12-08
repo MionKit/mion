@@ -249,25 +249,21 @@ func siblingNamedKeysCtxKey(idxSig *reflection.RunType) string {
 	return "siblingNamed_" + idxSig.ID
 }
 
-// publishSiblingNamedKeysForIndexSig registers `const siblingNamed_<idxSigID> = new Set([...])` per index-signature child,
-// so the index-sig emit can skip those keys at the top of its for-in loop.
-// Each family compiles into its own walker with its own context items, so one key is re-published per family without collision.
-func publishSiblingNamedKeysForIndexSig(rt *reflection.RunType, ctx *EmitContext) {
+// publishSiblingNamedKeysForIndexSig registers `const siblingNamed_<idxSigID> = new Set([...])` for idxSig,
+// so the index-sig loop can skip declared sibling keys at the top of its for-in loop.
+func publishSiblingNamedKeysForIndexSig(rt, idxSig *reflection.RunType, ctx *EmitContext) {
+	if idxSig == nil {
+		return
+	}
 	siblingNames := indexSigExemptKeys(rt, ctx)
 	if len(siblingNames) == 0 {
 		return
 	}
-	for _, child := range objectMembers(rt) {
-		resolved := ctx.ResolveRef(child)
-		if resolved == nil || resolved.Kind != reflection.KindIndexSignature {
-			continue
-		}
-		ctxKey := siblingNamedKeysCtxKey(resolved)
-		if ctx.HasContextItem(ctxKey) {
-			continue
-		}
-		ctx.SetContextItem(ctxKey, "const "+ctxKey+" = new Set("+arrayToJSLiteral(siblingNames)+")")
+	ctxKey := siblingNamedKeysCtxKey(idxSig)
+	if ctx.HasContextItem(ctxKey) {
+		return
 	}
+	ctx.SetContextItem(ctxKey, "const "+ctxKey+" = new Set("+arrayToJSLiteral(siblingNames)+")")
 }
 
 // indexSigExemptKeys is the key set an index signature's sweep may SKIP, by default every declared sibling.
@@ -353,8 +349,8 @@ func siblingPatternRegexCtxKey(idxSig *reflection.RunType, position int) string 
 // Without it `{patternProperties: {'f.o': …}, additionalProperties: {type: 'integer'}}` rejects `{fxo: [1, 2]}`, which
 // the pattern entry accepts.
 // One hoisted RegExp per source plus a single prologue predicate, so the loop pays one call per key and allocates nothing.
-func publishSiblingPatternsForIndexSig(rt *reflection.RunType, ctx *EmitContext) {
-	if len(rt.PatternProps) == 0 {
+func publishSiblingPatternsForIndexSig(rt, idxSig *reflection.RunType, ctx *EmitContext) {
+	if idxSig == nil || len(rt.PatternProps) == 0 {
 		return
 	}
 	var sources []string
@@ -367,25 +363,19 @@ func publishSiblingPatternsForIndexSig(rt *reflection.RunType, ctx *EmitContext)
 		return
 	}
 	sources = dedupSortStrings(sources)
-	for _, child := range rt.Children {
-		resolved := ctx.ResolveRef(child)
-		if resolved == nil || resolved.Kind != reflection.KindIndexSignature {
-			continue
-		}
-		predicateKey := siblingPatternsCtxKey(resolved)
-		if ctx.HasContextItem(predicateKey) {
-			continue
-		}
-		tests := make([]string, 0, len(sources))
-		for position, source := range sources {
-			regexKey := siblingPatternRegexCtxKey(resolved, position)
-			if !ctx.HasContextItem(regexKey) {
-				ctx.SetContextItem(regexKey, "const "+regexKey+" = new RegExp("+jsquote.Double(source)+")")
-			}
-			tests = append(tests, regexKey+".test(k)")
-		}
-		ctx.SetContextItem(predicateKey, "const "+predicateKey+" = (k) => "+strings.Join(tests, " || "))
+	predicateKey := siblingPatternsCtxKey(idxSig)
+	if ctx.HasContextItem(predicateKey) {
+		return
 	}
+	tests := make([]string, 0, len(sources))
+	for position, source := range sources {
+		regexKey := siblingPatternRegexCtxKey(idxSig, position)
+		if !ctx.HasContextItem(regexKey) {
+			ctx.SetContextItem(regexKey, "const "+regexKey+" = new RegExp("+jsquote.Double(source)+")")
+		}
+		tests = append(tests, regexKey+".test(k)")
+	}
+	ctx.SetContextItem(predicateKey, "const "+predicateKey+" = (k) => "+strings.Join(tests, " || "))
 }
 
 // siblingPatternSkipCode is the patternProperties twin of siblingNamedSkipCode, so a pattern-matched key never faces the
