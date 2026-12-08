@@ -120,6 +120,7 @@ export interface NativeMatchers {
   toHaveLength(expected: number): void;
   toBeInstanceOf(expected: unknown): void;
   toBeTypeOf(expected: string): void;
+  toBeNull(): void;
   toMatch(expected: string | RegExp): void;
   toContain(expected: unknown): void;
   not: NegatedMatchers;
@@ -149,6 +150,7 @@ export function expect(actual: unknown, message?: string): NativeMatchers {
     },
     toBeDefined: () => check(actual !== undefined, 'expected a defined value'),
     toBeUndefined: () => check(actual === undefined, 'expected undefined, got ' + show(actual)),
+    toBeNull: () => check(actual === null, 'expected null, got ' + show(actual)),
     toBeGreaterThan: (expected) => compare(expected, () => (actual as number | bigint) > expected, 'greater than'),
     toBeGreaterThanOrEqual: (expected) => compare(expected, () => (actual as number | bigint) >= expected, 'at least'),
     toBeLessThan: (expected) => compare(expected, () => (actual as number | bigint) < expected, 'less than'),
@@ -174,6 +176,10 @@ export function expect(actual: unknown, message?: string): NativeMatchers {
     },
   };
 }
+
+expect.unreachable = (message?: string): never => {
+  throw new assert.AssertionError({message: message ?? 'expected code to be unreachable'});
+};
 
 function matchesText(actual: unknown, expected: string | RegExp): boolean {
   const text = String(actual);

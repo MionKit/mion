@@ -21,7 +21,7 @@ func compositeBodyFor(t *testing.T, tag string) string {
 		t.Fatalf("unknown composite tag %q", tag)
 	}
 	runType := &reflection.RunType{ID: "obj1", Kind: reflection.KindObjectLiteral}
-	entry := collectJsonCompositeEntry(runType, tag, composite, RenderOpts{EmitMode: constants.EmitBoth}, nil, nil, false)
+	entry := collectJsonCompositeEntry(runType, tag, composite, RenderOpts{EmitMode: constants.EmitBoth}, nil, nil, nil, false)
 	if entry == nil {
 		t.Fatalf("no composite entry rendered for %q", tag)
 	}
@@ -74,6 +74,34 @@ func TestJsonComposite_DirectFnBind_CompactDecoder(t *testing.T) {
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("jdCO body missing %q:\n%s", want, body)
+		}
+	}
+}
+
+func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
+	cases := []struct {
+		tag    string
+		primOp string
+	}{
+		{"jpCL", "parseClone"},
+		{"jpCLS", "parseCloneStrict"},
+		{"jpCLU", "parseCloneUnionKeys"},
+		{"jpMU", "parseMutate"},
+		{"jpMUS", "parseMutateStrict"},
+		{"jpMUU", "parseMutateUnionKeys"},
+		{"jpCO", "parseCompact"},
+		{"jpCOU", "parseCompactUnionKeys"},
+	}
+	for _, tc := range cases {
+		body := compositeBodyFor(t, tc.tag)
+		primKey := operations.PlainHash(tc.primOp) + "_obj1"
+		for _, want := range []string{
+			"const pFn = utl.getRT('" + primKey + "').fn",
+			"return pFn(JSON.parse(s));",
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s body missing %q:\n%s", tc.tag, want, body)
+			}
 		}
 	}
 }

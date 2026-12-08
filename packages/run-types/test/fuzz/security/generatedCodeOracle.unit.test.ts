@@ -65,6 +65,9 @@ describe('generated-code oracles fire on broken bodies (negative controls)', () 
     expect(
       oracles("function f(v){const v0 = v.a; v0 = typeof v === 'string' ? 1 : 2; v.a = new Date(v0);return v}", 'rj')
     ).toEqual(['GC-GUARD']);
+    // parse* families enforce the same wire-shape guards as restore decoders
+    expect(oracles('function f(v){v = new Date(v);return v}', 'prs')).toEqual(['GC-GUARD']);
+    expect(oracles("function f(v){if (typeof v !== 'string') throw utl.invalid('Date');return new Date(v)}", 'prs')).toEqual([]);
     // the same text is not a JSON decoder's problem in another family
     expect(oracles('function f(v){v = new Date(v);return v}', 'ruk')).toEqual([]);
   });

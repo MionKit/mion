@@ -181,3 +181,53 @@ export const cmpCirc = createParseFn<Node>(undefined, {strategy: 'compact', reje
 		}
 	}
 }
+
+func TestJsonParseOptions_RoutingAndFormEquivalence(t *testing.T) {
+	staticModules := scanEntryModules(t, `import {createJsonParseFn} from '@mionjs/run-types';
+interface Box { n: number }
+export const fn = createJsonParseFn<Box>();
+`)
+	reflModules := scanEntryModules(t, `import {createJsonParseFn} from '@mionjs/run-types';
+interface Box { n: number }
+const box: Box = {n: 1};
+export const fn = createJsonParseFn(box);
+`)
+	if _, ok := findEntryWith(staticModules, familyPrefix(t, "jsonParseClone")); !ok {
+		t.Fatalf("missing jsonParseClone entry\nmodules: %v", keys(staticModules))
+	}
+	if _, ok := findEntryWith(staticModules, familyPrefix(t, "parseClone")); !ok {
+		t.Fatalf("missing underlying parseClone entry\nmodules: %v", keys(staticModules))
+	}
+	for k := range staticModules {
+		if _, ok := reflModules[k]; !ok {
+			t.Fatalf("jsonParse static module %q missing from reflection build\nreflection: %v", k, keys(reflModules))
+		}
+	}
+
+	allModules := scanEntryModules(t, `import {createJsonParseFn} from '@mionjs/run-types';
+interface Box { n: number }
+export const c1 = createJsonParseFn<Box>();
+export const c2 = createJsonParseFn<Box>(undefined, {checkUnknowns: true});
+export const c3 = createJsonParseFn<Box>(undefined, {checkUnionUnknowns: true});
+export const m1 = createJsonParseFn<Box>(undefined, {strategy: 'mutate'});
+export const m2 = createJsonParseFn<Box>(undefined, {strategy: 'mutate', checkUnknowns: true});
+export const m3 = createJsonParseFn<Box>(undefined, {strategy: 'mutate', checkUnionUnknowns: true});
+export const k1 = createJsonParseFn<Box>(undefined, {strategy: 'compact'});
+export const k2 = createJsonParseFn<Box>(undefined, {strategy: 'compact', checkUnionUnknowns: true});
+export const t1 = createJsonParseFn<Box>(undefined, {numberMode: 'typeof'});
+`)
+	for _, opName := range []string{
+		"jsonParseClone", "jsonParseCloneStrict", "jsonParseCloneUnionKeys",
+		"jsonParseMutate", "jsonParseMutateStrict", "jsonParseMutateUnionKeys",
+		"jsonParseCompact", "jsonParseCompactUnionKeys",
+	} {
+		if _, ok := findEntryWith(allModules, familyPrefix(t, opName)); !ok {
+			t.Fatalf("missing %s entry\nmodules: %v", opName, keys(allModules))
+		}
+	}
+	jpOp, _ := operations.ByName("jsonParseClone")
+	typeofHash := operations.FnHashFor(jpOp, []string{"numberTypeof"}, "", false)
+	if _, ok := findEntryWith(allModules, typeofHash+"_"); !ok {
+		t.Fatalf("missing numberMode=typeof jsonParseClone entry (prefix %q)\nmodules: %v", typeofHash+"_", keys(allModules))
+	}
+}

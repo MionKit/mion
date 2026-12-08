@@ -121,6 +121,9 @@ var familySignatures = map[string]tsSignature{
 	"prs": sigFromJson, "prst": sigFromJson, "pruk": sigFromJson,
 	"prm": sigFromJson, "prmt": sigFromJson, "prmk": sigFromJson,
 	"prc": sigFromJson, "prck": sigFromJson,
+	"jpCL": sigDecoder, "jpCLS": sigDecoder, "jpCLU": sigDecoder,
+	"jpMU": sigDecoder, "jpMUS": sigDecoder, "jpMUU": sigDecoder,
+	"jpCO": sigDecoder, "jpCOU": sigDecoder,
 }
 
 func signatureFor(tag string) (tsSignature, bool) {

@@ -319,12 +319,16 @@ func (sess *Session) collectOverrideReplacements(files []string) []protocol.Repl
 	for _, filePath := range filePaths {
 		spans := sess.overrideArgSpansByFile[filePath]
 		sort.Slice(spans, func(i, j int) bool { return spans[i].start < spans[j].start })
+		replacement := "null"
+		if sess.opts.EmitMode.EmitsTypes() {
+			replacement = "null as any"
+		}
 		for _, span := range spans {
 			replacements = append(replacements, protocol.Replacement{
 				File:  filePath,
 				Start: span.start,
 				End:   span.end,
-				Text:  "null",
+				Text:  replacement,
 			})
 		}
 	}

@@ -33,9 +33,36 @@ func DemandForOp(op Operation, optionNames []string, strategy string, rejectCirc
 	armed := rejectCircular && op.CircularGuarded
 	switch op.Axis {
 	case AxisValidateOptions:
+		variantSuffix := constants.ValidateVariantSuffix(optionNames)
+		if op.FamilyTag == "" {
+			var demands []Demand
+			if compositeTag, ok := constants.JsonCompositeTag(op.Name, ""); ok {
+				demands = append(demands, Demand{
+					FamilyTag:      compositeTag,
+					VariantSuffix:  variantSuffix,
+					Options:        optionNames,
+					FnHash:         FnHashFor(op, optionNames, "", armed),
+					RejectCircular: armed,
+				})
+			}
+			for _, tag := range constants.JsonStrategyFamilies[op.Name+"|"] {
+				primitive, ok := byFamilyT[tag]
+				if !ok {
+					continue
+				}
+				demands = append(demands, Demand{
+					FamilyTag:     tag,
+					VariantSuffix: variantSuffix,
+					Options:       optionNames,
+					FnHash:        FnHashFor(primitive, optionNames, "", false),
+					ComposedBy:    op.Name,
+				})
+			}
+			return demands
+		}
 		return []Demand{{
 			FamilyTag:      op.FamilyTag,
-			VariantSuffix:  constants.ValidateVariantSuffix(optionNames),
+			VariantSuffix:  variantSuffix,
 			Options:        optionNames,
 			FnHash:         FnHashFor(op, optionNames, "", armed),
 			RejectCircular: armed,

@@ -249,6 +249,13 @@ func emitParseKind(rt *reflection.RunType, ctx *EmitContext, strategy parseStrat
 		// Consumed inline by emitTupleParse.
 		return RTCode{Code: "", Type: CodeS}
 
+	case reflection.KindObject:
+		return RTCode{Code: "if (!" + objectGuard(v, "") + ") throw utl.invalid('object');", Type: CodeS}
+
+	case reflection.KindIntersection:
+		// Intersections are resolved at the checker layer; defensive noop matches restore/validate.
+		return RTCode{Code: "", Type: CodeS}
+
 	case reflection.KindUnion:
 		return emitUnionParse(rt, ctx, v, strategy)
 
