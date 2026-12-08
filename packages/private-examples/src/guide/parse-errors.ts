@@ -16,7 +16,7 @@ function readUser(json: string): User | null {
   try {
     return parseUser(json);
   } catch (err) {
-    // get full per-field paths only on the error path
+    // collect per-field errors only when validation fails
     if (isParseValidationError(err)) {
       const details = userErrors(restoreUser(JSON.parse(json)));
       console.error(details);
