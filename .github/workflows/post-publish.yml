@@ -44,7 +44,7 @@ jobs:
   # verifies the exact same coordinates — no per-job version.json drift.
   resolve:
     name: resolve version + registry
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     outputs:
       version: ${{ steps.v.outputs.version }}
       registry: ${{ steps.v.outputs.registry }}
@@ -117,7 +117,7 @@ jobs:
   exec-smoke:
     name: exec-smoke linux/${{ matrix.pkg }}
     needs: resolve
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     strategy:
       fail-fast: false
       matrix:

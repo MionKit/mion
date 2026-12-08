@@ -48,7 +48,7 @@ jobs:
   # "is this pull request about drizzle at all"; both must say yes.
   lanes:
     name: decide lanes
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     permissions:
       contents: read
       # the markers, the older runs' decisions, and cancelling the stale ones
@@ -66,6 +66,8 @@ jobs:
         uses: ./.github/actions/ci-lanes
         with:
           lanes: drizzle
+          blacksmith-token: ${{ secrets.BLACKSMITH_API_TOKEN }}
+          blacksmith-org: ${{ vars.BLACKSMITH_ORG || github.repository_owner }}
 
   # ── decide: is this run worth its cost? ─────────────────────────────────────
   # A prod PR runs it only when the drizzle packages changed since their release
@@ -77,7 +79,7 @@ jobs:
     # After the waiter, so a lane the older run proves needs no answer and no full-history checkout.
     # Unlabelled and not into prod, drizzle-e2e.mjs always answers no, so it is not asked.
     if: ${{ !cancelled() && needs.lanes.result == 'success' && fromJSON(needs.drizzle-wait.outputs.lanes || needs.lanes.outputs.lanes).drizzle.run && (contains(fromJSON(needs.lanes.outputs.labels), 'drizzle-e2e') || github.base_ref == 'prod') }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     outputs:
       run: ${{ steps.check.outputs.run }}
     permissions:
@@ -106,6 +108,7 @@ jobs:
       # reading the markers and the older run's jobs
       actions: read
     uses: ./.github/workflows/lane-wait.yml
+    secrets: inherit
     with:
       lanes: drizzle
       jobs: build + pack|pg|mysql|sqlite|d1|durable
@@ -125,7 +128,7 @@ jobs:
     name: build + pack
     needs: [lanes, drizzle-wait, decide]
     if: ${{ !cancelled() && needs.lanes.result == 'success' && needs.decide.outputs.run == 'true' && fromJSON(needs.drizzle-wait.outputs.lanes || needs.lanes.outputs.lanes).drizzle.run }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     permissions:
       contents: read
     steps:
@@ -176,13 +179,15 @@ jobs:
     # d1 and durable are Cloudflare storage DRIVERS, not dialects, so they share one image.
     env:
       MION_DRIZZLE_IMAGE: ${{ (matrix.dialect == 'd1' || matrix.dialect == 'durable') && 'cloudflare' || matrix.dialect }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     # packages:read lets the job pull the prebuilt per-dialect image.
     permissions:
       contents: read
       packages: read
     steps:
       - uses: useblacksmith/checkout@v1
+        with:
+          dissociate: true
       - uses: ./.github/actions/free-disk
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
@@ -227,7 +232,7 @@ jobs:
     name: record drizzle as green
     needs: [lanes, drizzle-e2e]
     if: ${{ !cancelled() && needs.drizzle-e2e.result == 'success' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     permissions:
       contents: read
     steps:

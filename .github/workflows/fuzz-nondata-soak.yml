@@ -22,7 +22,7 @@ permissions:
 jobs:
   soak:
     name: fuzz soak · nondata
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     # 10 minutes of fuzzing plus the build and the soak headroom; an overrun is a finding.
     timeout-minutes: 45
     steps:

@@ -99,7 +99,7 @@ jobs:
   # `pnpm miondevx core lanes`.
   lanes:
     name: decide lanes
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     permissions:
       contents: read
       # the markers, the older runs' decisions, and cancelling the stale ones
@@ -117,6 +117,8 @@ jobs:
         uses: ./.github/actions/ci-lanes
         with:
           lanes: go js-fuzz go-tools go-static js js-static scriptc smoke
+          blacksmith-token: ${{ secrets.BLACKSMITH_API_TOKEN }}
+          blacksmith-org: ${{ vars.BLACKSMITH_ORG || github.repository_owner }}
       # The whole-tree hygiene sweeps live HERE, in the one job nothing can skip,
       # because they read docs/, .claude/ and the root prose files — exactly the
       # paths every lane deliberately ignores. Gated on a lane they would miss the
@@ -132,7 +134,7 @@ jobs:
     name: build the Go binaries
     needs: lanes
     if: ${{ !cancelled() && needs.lanes.result == 'success' && ((fromJSON(needs.lanes.outputs.lanes).go.run && !fromJSON(needs.lanes.outputs.lanes).go.deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['js-fuzz'].run && !fromJSON(needs.lanes.outputs.lanes)['js-fuzz'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['go-tools'].run && !fromJSON(needs.lanes.outputs.lanes)['go-tools'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['go-static'].run && !fromJSON(needs.lanes.outputs.lanes)['go-static'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes).js.run && !fromJSON(needs.lanes.outputs.lanes).js.deferredTo) || (fromJSON(needs.lanes.outputs.lanes)['js-static'].run && !fromJSON(needs.lanes.outputs.lanes)['js-static'].deferredTo) || (fromJSON(needs.lanes.outputs.lanes).scriptc.run && !fromJSON(needs.lanes.outputs.lanes).scriptc.deferredTo) || (fromJSON(needs.lanes.outputs.lanes).smoke.run && !fromJSON(needs.lanes.outputs.lanes).smoke.deferredTo)) && !contains(fromJSON(needs.lanes.outputs.labels), 'skip-defaults') }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     steps:
       - uses: useblacksmith/checkout@v1
       - uses: actions/setup-node@v5
@@ -153,6 +155,7 @@ jobs:
       # reading the markers and the older run's jobs
       actions: read
     uses: ./.github/workflows/lane-wait.yml
+    secrets: inherit
     with:
       lanes: go-static go-tools
       jobs: go checks
@@ -163,7 +166,7 @@ jobs:
     name: go checks
     needs: [lanes, go-checks-wait, go-build]
     if: ${{ !cancelled() && needs.lanes.result == 'success' && (fromJSON(needs.go-checks-wait.outputs.lanes || needs.lanes.outputs.lanes)['go-static'].run || fromJSON(needs.go-checks-wait.outputs.lanes || needs.lanes.outputs.lanes)['go-tools'].run) && !contains(fromJSON(needs.lanes.outputs.labels), 'skip-defaults') && contains(fromJSON('["success","skipped"]'), needs.go-build.result) }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     permissions:
       contents: read
       # the watched steps read the newer runs and their lane decisions
@@ -238,6 +241,7 @@ jobs:
       # reading the markers and the older run's jobs
       actions: read
     uses: ./.github/workflows/lane-wait.yml
+    secrets: inherit
     with:
       lanes: go
       jobs: go suite
@@ -255,7 +259,7 @@ jobs:
       matrix:
         # The unproven lanes.mjs items. No `include:`: an entry matching no listed shard is ADDED as a new job.
         shard: ${{ fromJSON(needs.go-suite-wait.outputs.lanes || needs.lanes.outputs.lanes).go.runItems }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     steps:
       - uses: useblacksmith/checkout@v1
       - uses: ./.github/actions/bootstrap
@@ -285,7 +289,7 @@ jobs:
     name: record the go suite as green
     needs: [lanes, go-suite]
     if: ${{ !cancelled() && needs.go-suite.result == 'success' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     steps:
       - uses: useblacksmith/checkout@v1
       - uses: ./.github/actions/save-lane-green
@@ -304,6 +308,7 @@ jobs:
       # reading the markers and the older run's jobs
       actions: read
     uses: ./.github/workflows/lane-wait.yml
+    secrets: inherit
     with:
       lanes: js-fuzz
       jobs: js fuzz
@@ -316,7 +321,7 @@ jobs:
     name: js fuzz sweep
     needs: [lanes, js-fuzz-wait, go-build]
     if: ${{ !cancelled() && needs.lanes.result == 'success' && (fromJSON(needs.js-fuzz-wait.outputs.lanes || needs.lanes.outputs.lanes)['js-fuzz'].run && contains(fromJSON(needs.js-fuzz-wait.outputs.lanes || needs.lanes.outputs.lanes)['js-fuzz'].runItems, 'sweep')) && !contains(fromJSON(needs.lanes.outputs.labels), 'skip-defaults') && contains(fromJSON('["success","skipped"]'), needs.go-build.result) }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     env:
       MION_LANES: ${{ needs.js-fuzz-wait.outputs.lanes || needs.lanes.outputs.lanes }}
     steps:
@@ -350,7 +355,7 @@ jobs:
     name: js fuzz time-boxed
     needs: [lanes, js-fuzz-wait, go-build]
     if: ${{ !cancelled() && needs.lanes.result == 'success' && (fromJSON(needs.js-fuzz-wait.outputs.lanes || needs.lanes.outputs.lanes)['js-fuzz'].run && contains(fromJSON(needs.js-fuzz-wait.outputs.lanes || needs.lanes.outputs.lanes)['js-fuzz'].runItems, 'timeboxed')) && !contains(fromJSON(needs.lanes.outputs.labels), 'skip-defaults') && contains(fromJSON('["success","skipped"]'), needs.go-build.result) }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     env:
       MION_LANES: ${{ needs.js-fuzz-wait.outputs.lanes || needs.lanes.outputs.lanes }}
     steps:
@@ -375,7 +380,7 @@ jobs:
     name: record the js fuzz as green
     needs: [lanes, js-fuzz-sweep, js-fuzz-timeboxed]
     if: ${{ !cancelled() && contains(fromJSON('["success","skipped"]'), needs.js-fuzz-sweep.result) && contains(fromJSON('["success","skipped"]'), needs.js-fuzz-timeboxed.result) && (needs.js-fuzz-sweep.result == 'success' || needs.js-fuzz-timeboxed.result == 'success') }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     steps:
       - uses: useblacksmith/checkout@v1
       - uses: ./.github/actions/save-lane-green
@@ -394,6 +399,7 @@ jobs:
       # reading the markers and the older run's jobs
       actions: read
     uses: ./.github/workflows/lane-wait.yml
+    secrets: inherit
     with:
       lanes: js-static
       jobs: js lint
@@ -413,7 +419,7 @@ jobs:
       # A kept older run's step stops once a newer run re-runs its lane (scripts/ci/supersede.mjs --watch).
       MION_WATCH: node ${{ github.workspace }}/scripts/ci/supersede.mjs --watch
       GH_TOKEN: ${{ github.token }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     steps:
       - uses: useblacksmith/checkout@v1
       - uses: ./.github/actions/bootstrap
@@ -491,6 +497,7 @@ jobs:
       # reading the markers and the older run's jobs
       actions: read
     uses: ./.github/workflows/lane-wait.yml
+    secrets: inherit
     with:
       lanes: js
       jobs: js suite
@@ -505,7 +512,7 @@ jobs:
       MION_LANES: ${{ needs.js-suite-wait.outputs.lanes || needs.lanes.outputs.lanes }}
     outputs:
       scope: ${{ steps.suite.outputs.scope }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     steps:
       - uses: useblacksmith/checkout@v1
         with:
@@ -580,7 +587,7 @@ jobs:
       MION_LANES: ${{ needs.js-suite-wait.outputs.lanes || needs.lanes.outputs.lanes }}
     outputs:
       scope: ${{ steps.suite.outputs.scope }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     steps:
       - uses: useblacksmith/checkout@v1
         with:
@@ -628,7 +635,7 @@ jobs:
     name: record the js suite as green
     needs: [lanes, js-suite, js-serial]
     if: ${{ !cancelled() && needs.js-suite.result == 'success' && needs.js-serial.result == 'success' && needs.js-suite.outputs.scope == needs.js-serial.outputs.scope }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     steps:
       - uses: useblacksmith/checkout@v1
       - name: Record the js suite as green
@@ -652,7 +659,7 @@ jobs:
   commitlint:
     name: commit messages
     if: github.event_name == 'pull_request'
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     steps:
       - uses: useblacksmith/checkout@v1
         with:
@@ -686,6 +693,7 @@ jobs:
       # reading the markers and the older run's jobs
       actions: read
     uses: ./.github/workflows/lane-wait.yml
+    secrets: inherit
     with:
       lanes: scriptc
       jobs: scriptc suites
@@ -705,7 +713,7 @@ jobs:
       # A kept older run's step stops once a newer run re-runs its lane (scripts/ci/supersede.mjs --watch).
       MION_WATCH: node ${{ github.workspace }}/scripts/ci/supersede.mjs --watch
       GH_TOKEN: ${{ github.token }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     steps:
       - uses: useblacksmith/checkout@v1
       - uses: ./.github/actions/bootstrap
@@ -735,6 +743,7 @@ jobs:
       # reading the markers and the older run's jobs
       actions: read
     uses: ./.github/workflows/lane-wait.yml
+    secrets: inherit
     with:
       lanes: smoke
       jobs: container smoke
@@ -748,7 +757,7 @@ jobs:
     name: container smoke
     needs: [lanes, smoke-wait, go-build]
     if: ${{ !cancelled() && needs.lanes.result == 'success' && fromJSON(needs.smoke-wait.outputs.lanes || needs.lanes.outputs.lanes).smoke.run && !contains(fromJSON(needs.lanes.outputs.labels), 'skip-defaults') && contains(fromJSON('["success","skipped"]'), needs.go-build.result) }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     env:
       MION_LANES: ${{ needs.smoke-wait.outputs.lanes || needs.lanes.outputs.lanes }}
     permissions:
@@ -756,6 +765,8 @@ jobs:
       packages: read
     steps:
       - uses: useblacksmith/checkout@v1
+        with:
+          dissociate: true
       # Reclaim ~15-25 GB of preinstalled cruft before the multi-GB image pull +
       # Go build-cache restore, so the runner's root fs doesn't fill up.
       - uses: ./.github/actions/free-disk

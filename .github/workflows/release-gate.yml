@@ -48,7 +48,7 @@ permissions:
 jobs:
   build:
     name: build + full source suite + pack
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -153,7 +153,7 @@ jobs:
   # Not in ci.yml: running the converted tree is too slow per PR; ci.yml checks only the refusal count.
   converted-suites:
     name: suite tree in the value forms
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     timeout-minutes: 30
     steps:
       - uses: useblacksmith/checkout@v1
@@ -193,7 +193,7 @@ jobs:
   # same registry.
   pick:
     name: pick soak lanes
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     timeout-minutes: 5
     outputs:
       lanes: ${{ steps.pick.outputs.lanes }}
@@ -215,7 +215,7 @@ jobs:
   fuzz-soak:
     name: fuzz soak · ${{ matrix.lane }}
     needs: pick
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     # A soak that overruns is a finding too (a single pathological iteration, not a harness
     # failure), so bound the job rather than letting a wedged lane hold the gate open.
     timeout-minutes: 45
@@ -317,7 +317,7 @@ jobs:
   binary-exec:
     name: binary-exec linux/${{ matrix.pkg }}
     needs: build
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-2vcpu-ubuntu-2604
     strategy:
       fail-fast: false
       matrix:
@@ -345,13 +345,15 @@ jobs:
 
   benchmarks:
     name: validation + type-cost benchmarks (podman)
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     # CI never builds the shared image; it pulls the prebuilt one (needs packages:read).
     permissions:
       contents: read
       packages: read
     steps:
       - uses: useblacksmith/checkout@v1
+        with:
+          dissociate: true
       # Reclaim preinstalled cruft before the image pull + Go build-cache restore.
       - uses: ./.github/actions/free-disk
       - uses: ./.github/actions/bootstrap
@@ -380,7 +382,7 @@ jobs:
 
   website-build:
     name: static docs site build (podman)
-    runs-on: blacksmith-4vcpu-ubuntu-2604
+    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
     # Prove the static site builds. CI never builds the image; it pulls the
     # prebuilt one. This is a build check only - the real bench-data-baked deploy
     # happens in publish.yml.
@@ -389,6 +391,8 @@ jobs:
       packages: read
     steps:
       - uses: useblacksmith/checkout@v1
+        with:
+          dissociate: true
       # Reclaim preinstalled cruft before the image pull + Go build-cache restore.
       - uses: ./.github/actions/free-disk
       # `container-build` runs on the HOST to drive podman and prebuild the playground assets (the resolver
