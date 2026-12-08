@@ -6,9 +6,12 @@ Run `manage_subagents` (`Action: "list"`) for every active child (`conversationI
 
 - Child sent a plan → [Plan](#plan). Asked a question → answer via `send_message`, or ask the user if only they can.
 - Child `idle` or `errored` without a green PR → read its last message or transcript, then `send_message` to resume.
+- **Before spawning any child or continuation**: check `free -h`; if no active subagent owns them, kill orphaned
+  test/resolver processes (`pkill -f 'mion-bin/mion|vitest' || true`) so stale processes never pile up into OOM.
 - **After quota limit or environment restart**: run `manage_subagents` (`list`), `git status`, `git log -n 5 --oneline`,
-  and `gh pr list --state open`; `kill` any errored or stale subagents; spawn a fresh continuation subagent from the
-  saved branch and working tree for any interrupted child (telling it not to re-send an already approved plan).
+  and `gh pr list --state open`; `kill` any errored or stale subagents; clean up orphaned `mion`/`vitest` processes;
+  spawn a fresh continuation subagent from the saved branch and working tree (telling it not to re-send an approved
+  plan).
 - PR open → check CI yourself (`gh pr checks <n>`). Red → `send_message` child to fix. Green → [PR](#pr).
 - A todo another waited on merged → start the next child.
 
