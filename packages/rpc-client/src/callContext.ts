@@ -8,7 +8,7 @@
 import {MION_BATCH_KEY, getRoutePath} from '@mionjs/core';
 import type {ClientCallContext, ClientOptions, RouteSubRequest, SubRequest} from './types.ts';
 
-/** `batchId` is build-injected and only ends up in the batch path */
+/** `batchId` is build-injected. */
 export function createCallContext(
   options: ClientOptions,
   route?: RouteSubRequest<any>,

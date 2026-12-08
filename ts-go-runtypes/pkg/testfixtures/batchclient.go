@@ -1,7 +1,6 @@
 package testfixtures
 
-// BatchClientDTS stands in for `@mionjs/client`, shaped like the real types: the build reads the route id from
-// `RouteSubRequest`'s template-literal `Id`. Its markers import the REAL `@mionjs/run-types` package.
+// BatchClientDTS stubs @mionjs/client (template-literal RouteSubRequest Id) while importing the real @mionjs/run-types.
 const BatchClientDTS = `declare module '@mionjs/client' {
   import type {PureFunction, InjectPureFnId, InjectBatchId} from '@mionjs/run-types';
   export interface RouteSubRequest<PH, Id extends string = string, RA = any> { id: Id }
