@@ -215,7 +215,7 @@ describe('parse phase 6: mutate strategy', () => {
       });
     }
 
-    // Non-discriminated union where arm 1 shares `at: Date` with arm 2: arm 1 failing on `val: number` must NOT mutate `at` before arm 2 runs.
+    // Arm 1 failing on `val` must not mutate shared `at` before arm 2 runs.
     const parseNonDisc = createParseFn<NonDiscDateUnion>(undefined, {strategy: 'mutate'});
     const nonDiscSample: NonDiscDateUnion = {at: new Date(ISO), val: 'hi'};
     const parseNonDiscRefl = createParseFn(nonDiscSample, {strategy: 'mutate'});
@@ -228,7 +228,7 @@ describe('parse phase 6: mutate strategy', () => {
     expect(parsedArm2Refl.at).toBeInstanceOf(Date);
     expect(parsedArm2Refl.extra).toBe(7);
 
-    // Non-discriminated subset union with checkUnionUnknowns: arm 0 must reject extra key `b` BEFORE mutating `at` so arm 1 succeeds.
+    // Arm 0 must reject extra key `b` before mutating `at` so arm 1 succeeds.
     const parseSubset = createParseFn<SubsetDateUnion>(undefined, {strategy: 'mutate', checkUnionUnknowns: true});
     const subsetSample = {at: new Date(ISO), a: 1, b: 'ok'} as SubsetDateUnion;
     const parseSubsetRefl = createParseFn(subsetSample, {strategy: 'mutate', checkUnionUnknowns: true});
@@ -245,7 +245,6 @@ describe('parse phase 6: mutate strategy', () => {
       assertParseMatchesOracle(parseSubsetRefl, oracleSubset, deepCloneForRoundTrip(input), {allowInputMutation: true});
     }
 
-    // Mutating atomic arm (`string[] | string`): non-enveloped array arm probes cleanly and matches oracle.
     const parseArrUnion = createParseFn<StrArrOrString>(undefined, {strategy: 'mutate'});
     const arrUnionSample = ['a'] as StrArrOrString;
     const parseArrUnionRefl = createParseFn(arrUnionSample, {strategy: 'mutate'});
@@ -258,7 +257,6 @@ describe('parse phase 6: mutate strategy', () => {
       assertParseMatchesOracle(parseArrUnionRefl, oracleArrUnion, deepCloneForRoundTrip(input), {allowInputMutation: true});
     }
 
-    // Enveloped union with sub-wrapped property.
     const prepEnv = createPrepareForJsonFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'mutate'});
     const parseEnv = createParseFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'mutate'});
     const envSample = {kind: 'a', payload: new Date(ISO)} as EnvelopedSubWrapUnion;
@@ -337,7 +335,6 @@ describe('parse phase 6: compact strategy', () => {
       assertParseMatchesOracle(parseRefl, oracle, wire);
     }
 
-    // Wrong arity or non-array positional wire is rejected with object validation error.
     expectValidationError(parseStatic, {user: ['Ada', ISO, 0], tags: [], link: 'https://mion.io', count: '1'}, 'object');
     expectValidationError(parseStatic, [['Ada', ISO, 0], [], 'https://mion.io'], 'object');
     expectValidationError(parseStatic, [['Ada', ISO, 0], [], 'https://mion.io', '1', 'extra-slot'], 'object');
@@ -395,7 +392,6 @@ describe('parse phase 6: compact strategy', () => {
     assertParseMatchesOracle(parseSetRefl, oracleSet, setWire);
     assertParseMatchesOracle(parseSet, oracleSet, [['Ada', 'bad-date', 0]]);
 
-    // Index-signature objects stay keyed on the compact wire.
     const prepRec = createPrepareForJsonFn<HybridRec>(undefined, {strategy: 'compact'});
     const parseRec = createParseFn<HybridRec>(undefined, {strategy: 'compact'});
     const recSample: HybridRec = {id: 'h1', d_at: new Date(ISO)};
@@ -439,16 +435,13 @@ describe('parse phase 6: compact strategy', () => {
       assertParseMatchesOracle(parseDiscStrict, oracleDiscUnionKeys, wire);
     }
 
-    // Foreign slot populated on arm 'a': checkUnionUnknowns rejects it.
     const wireWithForeignSlot = JSON.parse(JSON.stringify(prepDisc({kind: 'a', x: 7, at: new Date(ISO)}))) as unknown[];
-    // Populate one of the absent slots (belongs to arm 'b').
     const absentIdx = wireWithForeignSlot.findIndex((el) => el === 0 || el === null);
     expect(absentIdx).toBeGreaterThanOrEqual(0);
     wireWithForeignSlot[absentIdx] = 'foreign-b-value';
     expectValidationError(parseDiscUnionKeys, wireWithForeignSlot, 'union');
     expectValidationError(parseDiscStrict, wireWithForeignSlot, 'union');
 
-    // Non-discriminated positional-merged compact union + checkUnionUnknowns.
     const prepNonDisc = createPrepareForJsonFn<NonDiscCompactUnion>(undefined, {strategy: 'compact'});
     const parseNonDisc = createParseFn<NonDiscCompactUnion>(undefined, {strategy: 'compact'});
     const nonDiscSample = {a: 1, at: new Date(ISO)} as NonDiscCompactUnion;
@@ -477,7 +470,6 @@ describe('parse phase 6: compact strategy', () => {
     nonDiscForeign[ndAbsent] = 'extra-b';
     expectValidationError(parseNonDiscKeys, nonDiscForeign, 'union');
 
-    // Enveloped compact union with sub-wrapped property.
     const prepEnv = createPrepareForJsonFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'compact'});
     const parseEnv = createParseFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'compact'});
     const envSample = {kind: 'a', payload: new Date(ISO)} as EnvelopedSubWrapUnion;
@@ -496,7 +488,7 @@ describe('parse phase 6: compact strategy', () => {
       assertParseMatchesOracle(parseEnvRefl, oracleEnv, wire);
     }
 
-    // Union with an index-signature member stays keyed at top level while nested objects positionalize.
+    // Index-signature member keeps the top level keyed while nested objects positionalize.
     const prepMixed = createPrepareForJsonFn<MixedIndexUnion>(undefined, {strategy: 'compact'});
     const parseMixed = createParseFn<MixedIndexUnion>(undefined, {strategy: 'compact'});
     const mixedSample = {id: 'm1', inner: {n: 5}} as MixedIndexUnion;

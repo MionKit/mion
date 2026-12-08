@@ -131,7 +131,6 @@ export const compactStrict = createParseFn<Box>(undefined, {strategy: 'compact',
 		}
 	}
 
-	// Paired reflection equivalence for mutate and compact.
 	staticMutate := scanEntryModules(t, `import {createParseFn} from '@mionjs/run-types';
 interface Box { n: number }
 export const fn = createParseFn<Box>(undefined, {strategy: 'mutate'});
@@ -162,7 +161,6 @@ export const fn = createParseFn(box, {strategy: 'compact'});
 		}
 	}
 
-	// Orthogonal numberMode and rejectCircularRefs on mutate and compact.
 	orthoModules := scanEntryModules(t, `import {createParseFn} from '@mionjs/run-types';
 interface Node { v: number; next?: Node }
 export const mutTypeof = createParseFn<Node>(undefined, {strategy: 'mutate', numberMode: 'typeof'});

@@ -211,7 +211,7 @@ func (builder *circSkeletonBuilder) eachObjectMember(node *reflection.RunType, v
 			continue
 		}
 		if builder.compactWireMode {
-			// Compact wire objects arrive as positional arrays (standalone or merged union); ["a"] covers both without hardcoding slot indices.
+			// Compact wire objects are positional arrays; ["a"] covers standalone and merged unions without slot indices.
 			visit([]circSeg{{kind: "a"}}, member.Child)
 		}
 		visit([]circSeg{{kind: "k", keyName: member.Name}}, member.Child)
