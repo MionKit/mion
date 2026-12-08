@@ -1,7 +1,7 @@
 ---
 type: chore
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-08
 ---
 
@@ -33,3 +33,11 @@ None, because this updates internal fuzz tests and `packages/run-types/test/fuzz
 - Any Go emit bug found during fuzzing is fixed with unit tests.
 - `pnpm run lint`, `pnpm run check-format`, Go tests, and the `typedEmitFuzz` suite are green.
 - The simplify-comments pass ran on every touched source file, committed on its own.
+
+## Plan: Wire parse/jsonParse and remove TE2 (approved 2026-12-08)
+
+- Wire all 16 `createParseFn` (`prs`, `prst`, `pruk`, `prm`, `prmt`, `prmk`, `prc`, `prck`) and `createJsonParseFn` (`jpCL`, `jpCLS`, `jpCLU`, `jpMU`, `jpMUS`, `jpMUU`, `jpCO`, `jpCOU`) family-tag variants into `packages/run-types/test/fuzz/type/typeFuzzHarness.ts` (`renderFixture`, `WiredFns`, `WIRED_BY_TAG`).
+- Add the 16 `parse*` / `jsonParse*` keys to `DECODE_KEYS` in `packages/run-types/test/fuzz/type/typeFuzzRunner.ts` so `checkDiagnosticTruth` treats raw-value decode throws the same as `jsonDecode` / `compactDecode` / `mutateDecode`.
+- Remove `TE2` completely (`verdictViolation`, `verdictRuns`, `TE2` oracle arm, unit test, integration assertion, comments, `scripts/miondevx.mjs`, and `packages/run-types/test/fuzz/README.md`).
+- Run multi-seed `typedEmitFuzz` soaks and fix any strict-`tsc` or strip-parity bug surfaced in `ts-go-runtypes/pkg/cachegen/typefunctions/` with Go regression tests.
+

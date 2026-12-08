@@ -195,8 +195,7 @@ this change touched, review its report against the code, and commit it as its ow
 
 ## Fuzzing
 
-Candidate: extend the typed-emit fuzz lane (`packages/run-types/test/fuzz/type/typedEmitFuzz.ts`, rule TE2 covers
-validators only) with a round trip: typed encoder then typed decoder equals the `both` pair for a random type and
+Candidate: extend the typed-emit fuzz lane (`packages/run-types/test/fuzz/type/typedEmitFuzz.ts`) with a round trip: typed encoder then typed decoder equals the `both` pair for a random type and
 value. Cheap, runs in node, and guards Plan 2 to 4. Read the fuzzy-testing skill first.
 
 ## Out of scope
