@@ -73,8 +73,3 @@ export function resolveImportableDoc(repoRoot: string, docs: Readonly<Record<str
   }
   return resolve(repoRoot, relative)
 }
-
-// Read-only-mounted directory holding generated benchmark/test result JSON the
-// docs are built from (scripts/website/site.mjs sets MION_DOCDATA=/app/.docdata).
-// Empty string when unset so callers can detect "no results available".
-export const DOCDATA_DIR = process.env.MION_DOCDATA ? resolve(process.env.MION_DOCDATA) : ''
