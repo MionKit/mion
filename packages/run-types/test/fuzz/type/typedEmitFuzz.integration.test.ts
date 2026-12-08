@@ -1,5 +1,3 @@
-// The emitMode 'ts' lane over generated types: strip parity (TE1) and a strictest-tsconfig type check of every typed
-// module (TE3). See typedEmitFuzz.ts. Needs the Go binary.
 import {describe, expect, it} from 'vitest';
 import {hasBinary} from './typeFuzzHarness.ts';
 import {runTypedEmitFuzz} from './typedEmitFuzz.ts';
@@ -28,7 +26,7 @@ describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
         report.violations,
         `${report.violations.length} violation(s) over ${report.runs} types (entry seed ${report.seed}):\n${summary}`
       ).toEqual([]);
-      // Anti-vacuity: the loop turning proves nothing unless typed modules were actually compared.
+      // Anti-vacuity: fail if the loop ran without comparing typed modules.
       expect(report.typedModules).toBeGreaterThan(report.runs);
     },
     soakMs > 0 ? soakTestTimeout(soakMs) : 300_000
