@@ -24,6 +24,8 @@ import {
   createGetValidationErrorsFn,
   createJsonEncoderFn,
   createJsonDecoderFn,
+  createParseFn,
+  createJsonParseFn,
   createRemoveUnknownKeysFn,
   createFormatTransformFn,
   type RemoveUnknownKeysFn,
@@ -75,6 +77,22 @@ export type WiredFns = Partial<
   > & {
     mutateEncode: FuzzTarget['jsonEncode'];
     mutateDecode: FuzzTarget['jsonDecode'];
+    parseClone: (value: unknown) => unknown;
+    parseCloneStrict: (value: unknown) => unknown;
+    parseCloneUnionKeys: (value: unknown) => unknown;
+    parseMutate: (value: unknown) => unknown;
+    parseMutateStrict: (value: unknown) => unknown;
+    parseMutateUnionKeys: (value: unknown) => unknown;
+    parseCompact: (value: unknown) => unknown;
+    parseCompactUnionKeys: (value: unknown) => unknown;
+    jsonParseClone: (json: string) => unknown;
+    jsonParseCloneStrict: (json: string) => unknown;
+    jsonParseCloneUnionKeys: (json: string) => unknown;
+    jsonParseMutate: (json: string) => unknown;
+    jsonParseMutateStrict: (json: string) => unknown;
+    jsonParseMutateUnionKeys: (json: string) => unknown;
+    jsonParseCompact: (json: string) => unknown;
+    jsonParseCompactUnionKeys: (json: string) => unknown;
     removeUnknownKeys: RemoveUnknownKeysFn;
     validateStrict: FuzzTarget['validate'];
     validateUnionKeys: FuzzTarget['validate'];
@@ -101,6 +119,22 @@ const WIRED_BY_TAG: Partial<Record<string, [FnKey, FnFactory]>> = {
   jdCO: ['compactDecode', createJsonDecoderFn as FnFactory],
   jeMU: ['mutateEncode', createJsonEncoderFn as FnFactory],
   jdMU: ['mutateDecode', createJsonDecoderFn as FnFactory],
+  prs: ['parseClone', createParseFn as FnFactory],
+  prst: ['parseCloneStrict', createParseFn as FnFactory],
+  pruk: ['parseCloneUnionKeys', createParseFn as FnFactory],
+  prm: ['parseMutate', createParseFn as FnFactory],
+  prmt: ['parseMutateStrict', createParseFn as FnFactory],
+  prmk: ['parseMutateUnionKeys', createParseFn as FnFactory],
+  prc: ['parseCompact', createParseFn as FnFactory],
+  prck: ['parseCompactUnionKeys', createParseFn as FnFactory],
+  jpCL: ['jsonParseClone', createJsonParseFn as FnFactory],
+  jpCLS: ['jsonParseCloneStrict', createJsonParseFn as FnFactory],
+  jpCLU: ['jsonParseCloneUnionKeys', createJsonParseFn as FnFactory],
+  jpMU: ['jsonParseMutate', createJsonParseFn as FnFactory],
+  jpMUS: ['jsonParseMutateStrict', createJsonParseFn as FnFactory],
+  jpMUU: ['jsonParseMutateUnionKeys', createJsonParseFn as FnFactory],
+  jpCO: ['jsonParseCompact', createJsonParseFn as FnFactory],
+  jpCOU: ['jsonParseCompactUnionKeys', createJsonParseFn as FnFactory],
   ruk: ['removeUnknownKeys', createRemoveUnknownKeysFn as FnFactory],
   vst: ['validateStrict', createValidateFn as FnFactory],
   vuk: ['validateUnionKeys', createValidateFn as FnFactory],
@@ -167,6 +201,8 @@ export function renderFixture(gen: GeneratedType, dataOnly: {name: string; decl?
   createGetValidationErrorsFn,
   createJsonEncoderFn,
   createJsonDecoderFn,
+  createParseFn,
+  createJsonParseFn,
   createRemoveUnknownKeysFn,
   createFormatTransformFn,
   getRunTypeId,
@@ -182,6 +218,22 @@ createJsonEncoderFn<T>(undefined, {strategy: 'compact'});
 createJsonDecoderFn<T>(undefined, {strategy: 'compact'});
 createJsonEncoderFn<T>(undefined, {strategy: 'mutate'});
 createJsonDecoderFn<T>(undefined, {strategy: 'mutate'});
+createParseFn<T>();
+createParseFn<T>(undefined, {checkUnknowns: true});
+createParseFn<T>(undefined, {checkUnionUnknowns: true});
+createParseFn<T>(undefined, {strategy: 'mutate'});
+createParseFn<T>(undefined, {strategy: 'mutate', checkUnknowns: true});
+createParseFn<T>(undefined, {strategy: 'mutate', checkUnionUnknowns: true});
+createParseFn<T>(undefined, {strategy: 'compact'});
+createParseFn<T>(undefined, {strategy: 'compact', checkUnionUnknowns: true});
+createJsonParseFn<T>();
+createJsonParseFn<T>(undefined, {checkUnknowns: true});
+createJsonParseFn<T>(undefined, {checkUnionUnknowns: true});
+createJsonParseFn<T>(undefined, {strategy: 'mutate'});
+createJsonParseFn<T>(undefined, {strategy: 'mutate', checkUnknowns: true});
+createJsonParseFn<T>(undefined, {strategy: 'mutate', checkUnionUnknowns: true});
+createJsonParseFn<T>(undefined, {strategy: 'compact'});
+createJsonParseFn<T>(undefined, {strategy: 'compact', checkUnionUnknowns: true});
 createRemoveUnknownKeysFn<T>();
 createValidateFn<T>(undefined, {checkUnknowns: true});
 createValidateFn<T>(undefined, {checkUnionUnknowns: true});

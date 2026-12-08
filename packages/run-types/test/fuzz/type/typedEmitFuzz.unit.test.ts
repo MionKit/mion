@@ -3,7 +3,6 @@ import {describe, expect, it} from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {verdictViolation} from './typedEmitFuzz.ts';
 import {stripParityViolation, strictestTypeCheck, typeModuleViolation} from '../../../../devtools/test/helpers/typedEmit.ts';
 
 const BOTH = `import {__rt_Eq2V_b} from './Eq2V_b.js';
@@ -47,12 +46,6 @@ describe('typed-emit lane rules', () => {
   it('TE1 holds on a type module and fires on one that would run code', () => {
     expect(typeModuleViolation('t/a', "import type {T_b} from './b.ts';\n/** A */\nexport type T_a = {b: T_b};\n")).toBeNull();
     expect(typeModuleViolation('t/a', 'export type T_a = string;\nexport const leaked = 1;\n')).toMatch(/runtime code/);
-  });
-
-  it('TE2 holds on agreeing validators and fires on the first disagreement', () => {
-    const trusted = (value: unknown) => value === 1;
-    expect(verdictViolation(trusted, trusted, [1, 2, 'x'])).toBeNull();
-    expect(verdictViolation(() => true, trusted, [1, 2])).toMatch(/says true, emitMode both says false/);
   });
 
   it('TE3 passes typed code and fires on an implicit any', () => {

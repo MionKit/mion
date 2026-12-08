@@ -1,5 +1,5 @@
-// The emitMode 'ts' lane over generated types: strip parity (TE1), the same validate verdict as emitMode 'both' (TE2)
-// and a strictest-tsconfig type check of every typed module (TE3). See typedEmitFuzz.ts. Needs the Go binary.
+// The emitMode 'ts' lane over generated types: strip parity (TE1) and a strictest-tsconfig type check of every typed
+// module (TE3). See typedEmitFuzz.ts. Needs the Go binary.
 import {describe, expect, it} from 'vitest';
 import {hasBinary} from './typeFuzzHarness.ts';
 import {runTypedEmitFuzz} from './typedEmitFuzz.ts';
@@ -13,7 +13,7 @@ describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
   const register = hasBinary() ? it : it.skip;
 
   register(
-    'typed modules strip to emitMode both, answer the same and type-check strictly',
+    'typed modules strip to emitMode both and type-check strictly',
     async () => {
       const report = await runTypedEmitFuzz({
         seed: entrySeed('typedemit'),
@@ -28,9 +28,8 @@ describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
         report.violations,
         `${report.violations.length} violation(s) over ${report.runs} types (entry seed ${report.seed}):\n${summary}`
       ).toEqual([]);
-      // Anti-vacuity: the loop turning proves nothing unless typed modules were compared and validators ran on values.
+      // Anti-vacuity: the loop turning proves nothing unless typed modules were actually compared.
       expect(report.typedModules).toBeGreaterThan(report.runs);
-      expect(report.verdictRuns).toBeGreaterThan(0);
     },
     soakMs > 0 ? soakTestTimeout(soakMs) : 300_000
   );

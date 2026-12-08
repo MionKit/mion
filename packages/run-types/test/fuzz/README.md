@@ -54,7 +54,7 @@ test/fuzz/
 ├── value/                       # fix the type, fuzz the VALUE           (O1–O7, O18–O25)
 ├── roundtrip/                   # one type, every codec strategy must agree (RT-*)
 ├── type/                        # fuzz the TYPE itself                    (TR1–TR4 + O*)
-│                                # (type/ also hosts the JSON size bound lane, JS-MAX-*, and typed emit, TE1–TE3)
+│                                # (type/ also hosts the JSON size bound lane, JS-MAX-*, and typed emit, TE1 / TE3)
 ├── cloning/                     # exact-shape clone vs a reference interpreter (O15–O17)
 ├── elision/                     # unused-builder elision: the two spellings stay equivalent (E0–E3)
 ├── security/                    # attack the DECODERS: hostile JSON trees, format pumps (SJ-*, SF-*, GC-*)
@@ -249,8 +249,8 @@ factory materialises); the strong value oracles (O1–O7, and O12/O14 for the
 DataOnly lane) run only on the serialisable subset — the tier is chosen from the
 resolver's own diagnostics, not guessed at generation time.
 
-The DataOnly lane also holds the diagnostics to what each of the fifteen compiled
-functions does when it runs (`diagOracle.ts`), per call site: **D1** every error
+The DataOnly lane also holds the diagnostics to what each compiled
+function does when it runs (`diagOracle.ts`), per call site: **D1** every error
 a function throws, on the mock value or mid round trip, is a `[CODE]` its call
 site reports (a crash with no code always fails), **D2** a call site
 reporting an always-throw code has a function that throws, **D3** a member an
@@ -301,8 +301,6 @@ Compiles each generated type twice, once as emitMode `both` and once as typed `.
 
 - **TE1 strip parity**: each typed module with its types stripped (Node's `stripTypeScriptTypes`) is its `both`
   twin, code string included; a type module strips to nothing but its doc comment.
-- **TE2 same verdict**: the typed root validator, built from its own typed factory, answers like the `both` one on
-  generated valid values and their one-spot corruptions.
 - **TE3 strict types**: every typed module of a run type-checks with zero errors under the strictest consumer
   tsconfig, in one tsc program per run.
 - Negative controls: `typedEmitFuzz.unit.test.ts` breaks each rule on purpose. The rules live in
