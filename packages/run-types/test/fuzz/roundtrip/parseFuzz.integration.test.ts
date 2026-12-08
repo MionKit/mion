@@ -1,5 +1,4 @@
-// Property fuzz test: compares generated `parse` (clone, mutate, compact) and `jsonParse` against the
-// reference oracle (`restoreFromJson` + `validate`) across generated types and valid + hostile wire inputs.
+// Fuzzes parse (clone/mutate/compact) and jsonParse against restoreFromJson + validate.
 
 import {describe, expect, it} from 'vitest';
 import {isDeepStrictEqual} from 'node:util';
@@ -218,7 +217,6 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
               }
 
               const before = violations.length;
-              // On valid wire inputs, every strategy (clone, mutate, compact) and jsonParse must match referenceParse 1:1.
               for (const raw of validInputs) {
                 const msg = checkParseMatchesReference(parseClone, restoreClone, validate, raw, false);
                 if (msg) violations.push({strategy: 'clone', target: title, seed: iterSeed, message: msg, input: snapshot(raw)});
@@ -236,8 +234,7 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
                 }
               }
 
-              // On hostile wire inputs: clone and jsonParse match referenceParse (fail-fast validation before a later
-              // property's decode throw is expected); mutate and compact never accept anything that fails validate.
+              // Fail-fast validation before a later property's decode throw is expected.
               for (const raw of [...validInputs, ...HOSTILE_INPUTS]) {
                 const msg = checkParseMatchesReference(parseClone, restoreClone, validate, raw, false);
                 if (msg && !msg.startsWith('outcome mismatch: parse=validation, ref=throw(')) {

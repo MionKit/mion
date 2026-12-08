@@ -309,11 +309,7 @@ export function entryCode(entry: CompiledTypeFn): string {
   return '';
 }
 
-/** Lazily populate an entry's `createRTFn` + `fn`. Cache modules register entries without eager materialization
- *  so cross-cache `getRT()` lookups inside a closure resolve to entries that already exist. In `functions`/`both`
- *  mode `createRTFn` is the embedded closure; in `code` mode it is rebuilt from `entry.code`. Noop entries skip
- *  via the `entry.fn` guard (pre-populated with the family identity at register time), and an alwaysThrow
- *  entry's `createRTFn` is the throwing closure from `alwaysThrowFactory(message)`. **/
+/** Lazily builds `entry.fn` so cross-cache `getRT()` lookups see all registered entries; noops pre-set `entry.fn`. **/
 function materializeRTFn(entry: CompiledTypeFn): InitializedTypeFn {
   if (entry.fn) return entry as InitializedTypeFn;
   if (!entry.createRTFn && !entry.code) return entry as InitializedTypeFn;

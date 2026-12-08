@@ -40,14 +40,8 @@ var (
 	}
 )
 
-// CollectJsonCompositeEntries collects one entry per demanded (typeId, strategy) across both composite operations,
-// disk-cached per (id, compositeTag).
-// `rendered` is the entry graph the resolver merges BEFORE composites collect. A composite reads its primitives'
-// rendered IsNoop flags and ELIDES an identity primitive's binding, import edge and call wrapper; with every binding
-// elided and no root envelope the entry collapses to the noop short-form tuple (see collectJsonCompositeEntry).
-// Keying elision on the RENDERED entries, not a re-derived predicate, keeps the composite in lockstep with what each
-// family's own render decided. A primitive missing from the graph is bound anyway (AssertCompositeSoftDeps still
-// reports the breach); a nil graph binds everything, the unit-test shape.
+// CollectJsonCompositeEntries collects demanded composite entries, eliding primitives rendered as noop.
+// Reading rendered.IsNoop keeps elision in lockstep with each family; a nil graph binds everything (unit tests).
 func CollectJsonCompositeEntries(dump protocol.Dump, opts RenderOpts, rendered entrymodules.Graph) entrymodules.Graph {
 	graph := entrymodules.Graph{}
 	refTable := opts.RefTable
@@ -66,7 +60,6 @@ func CollectJsonCompositeEntries(dump protocol.Dump, opts RenderOpts, rendered e
 			if !ok {
 				continue
 			}
-			// The scanner records one SiteDemand per composite site whose strategy/options map to this tag.
 			demand := collectFamilyDemand(dump.Sites, tag)
 			ids := make([]string, 0, len(demand))
 			for id := range demand {
@@ -78,7 +71,7 @@ func CollectJsonCompositeEntries(dump protocol.Dump, opts RenderOpts, rendered e
 				if runType == nil {
 					continue
 				}
-				// A site can demand both plain and armed/variant composites for one id; plain renders first.
+				// Plain renders before armed/variant entries for the same id.
 				variants := demand[id]
 				sort.Slice(variants, func(i, j int) bool {
 					if variants[i].VariantSuffix != variants[j].VariantSuffix {
@@ -97,8 +90,7 @@ func CollectJsonCompositeEntries(dump protocol.Dump, opts RenderOpts, rendered e
 	return graph
 }
 
-// primitiveIsLive reports whether the composite must bind the primitive's entry for id: false exactly when the rendered
-// graph holds a noop (family-identity) entry, whose call would be dead weight. A missing entry stays live.
+// primitiveIsLive skips rendered noop entries; missing ones stay live for AssertCompositeSoftDeps.
 func primitiveIsLive(rendered entrymodules.Graph, primOp string, optionNames []string, id string) bool {
 	if rendered == nil {
 		return true
@@ -110,41 +102,30 @@ func primitiveIsLive(rendered entrymodules.Graph, primOp string, optionNames []s
 	return !entry.IsNoop
 }
 
-// collectJsonCompositeEntry renders (and disk-caches) one composite entry for a runtype + strategy. The body is FIXED
-// per strategy, wrapping the LIVE primitives addressed by their fnHash with native JSON, so there is no walker and no
-// cross-family edges; the module Deps are the strategy's live primitive entries for the same id.
-// A primitive's noop verdict is a pure function of its structural id and family, so deps recomputed from the current
-// graph on a cache hit always agree with the baked body.
+// Noop depends only on (id, family), so recomputed SoftDeps always match a disk-cached composite body.
 func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composite constants.JsonComposite, opts RenderOpts, rendered entrymodules.Graph, refTable map[string]*reflection.RunType, optionNames []string, rejectCircular bool) *entrymodules.Entry {
 	op, ok := operations.ByName(composite.OpName)
 	if !ok {
 		return nil
 	}
 	entryKey := operations.FnHashFor(op, optionNames, composite.Strategy, rejectCircular) + "_" + runType.ID
-	// Armed encoder over a cycle-capable type: the baked skeleton makes the body prepend the inline guard (nil for an
-	// acyclic type, which then behaves like the plain composite under a distinct key).
-	// Decoders never arm: jsonDecoder is not CircularGuarded, so rejectCircular is normalised to false upstream.
+	// Acyclic types get a nil skeleton; decoders and jsonParse are not CircularGuarded so rejectCircular is false.
 	var circularSkeleton *CircularSkeleton
 	if rejectCircular {
 		circularSkeleton = BuildCircularSkeleton(runType, refTable)
 	}
-	// A custom encoder/decoder redirects every strategy of the op; the node id folds the override hash, so the key is unique.
-	// Only the plain variant is overridden: the armed one falls through to structural emit so its guard still runs.
+	// Node id folds the override hash; armed/option variants skip redirect so their guard or options still run.
 	if cfnID := runType.Overrides[op.Name]; cfnID != "" && !rejectCircular && len(optionNames) == 0 {
 		return buildRedirectEntry(entryKey, tag, runType, cfnID, opts)
 	}
 	isLive := func(primOp string) bool { return primitiveIsLive(rendered, primOp, optionNames, runType.ID) }
 
-	// LIVE primitive references are SOFT: `utl.getRT(key).fn` always resolves because a composite site's demand renders
-	// every primitive (real, noop short-form or alwaysThrow), a noop registers with the family noop fn pre-set, and getRT
-	// materializes before returning. AssertCompositeSoftDeps checks that presence invariant at collect time.
+	// SoftDeps because demand renders every primitive and getRT materializes; verified by AssertCompositeSoftDeps.
 	deps := jsonCompositeDeps(composite, runType.ID, optionNames, isLive)
 	wrapRoot := rootNeedsDataOnlyWrap(runType) && composite.OpName == "jsonEncoder"
-	// An armed encoder over a cyclable type must ALWAYS ship its full body so the guard prologue runs, never the short-form.
 	guarded := circularSkeleton != nil
 
-	// A body of only native JSON IS the composite family noop (entryTuple.ts), so the short-form ships no factory.
-	// wrapRoot (the `[v]` envelope is real work) and guarded encoders keep their body. Not disk-cached: trivial to re-derive.
+	// No live deps, no [v] envelope, and no cycle guard means native JSON noop (entryTuple.ts); too trivial to disk-cache.
 	if len(deps) == 0 && !wrapRoot && !guarded {
 		args := holeifyArgs([]string{
 			quoteJS(entryKey),
@@ -195,9 +176,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 // circularGuardFnAlias is the local the armed guard binds findCycle to inside an emitted body.
 const circularGuardFnAlias = "fc"
 
-// jsonCompositeDeps names the primitive entries a composite body resolves at materialise time, one `<fhash>_<id>`
-// per LIVE family in the strategy's JsonStrategyFamilies row; an elided identity primitive leaves no import edge.
-// These become the composite module's imports, so the live primitives and their child factories load with it.
+// jsonCompositeDeps returns the live primitive keys imported by the composite module; elided noops leave no edge.
 func jsonCompositeDeps(composite constants.JsonComposite, id string, optionNames []string, isLive func(primOp string) bool) []string {
 	tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]
 	deps := make([]string, 0, len(tags))
@@ -229,18 +208,14 @@ func rootNeedsDataOnlyWrap(runType *reflection.RunType) bool {
 	return false
 }
 
-// jsonCompositeBody names the inner fn after the entry key so stack traces identify it.
-// An identity primitive elides, matching its family noop fn byte for byte (identity for pj/pjs/rj/rjs).
+// jsonCompositeBody names the inner fn after entryKey for stack traces and elides identity primitives.
 func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool) (contextLines string, innerFn string) {
-	// The direct `.fn` read always resolves: a noop primitive registers with the family noop fn pre-set (entryTuple.ts
-	// familyMeta), getRT materializes before returning, and demand renders an entry for every primitive a composite wraps.
-	// Noop or missing resolution is rtUtils' job: emitted code never carries fallbacks.
+	// Direct .fn read never needs a fallback: getRT materializes and noops pre-set their fn in entryTuple.ts.
 	var ctx []string
 	resolve := func(name, primOp string) {
 		key := operations.VariantHash(primOp, optionNames) + "_" + id
 		ctx = append(ctx, "const "+name+" = utl.getRT"+tsAnnIf(typed, "<"+KeyLookupType(key)+">")+"("+quoteJS(key)+")"+tsAnnIf(typed, "!")+".fn")
 	}
-	// wrap passes expr through untouched (no binding, no import, no call) when the primitive is the family identity.
 	wrap := func(name, primOp, expr string) string {
 		if !isLive(primOp) {
 			return expr
@@ -248,8 +223,7 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 		resolve(name, primOp)
 		return name + "(" + expr + ")"
 	}
-	// arrayWrap makes encode emit the valid document "[null]" instead of the bare JS value `undefined` when the root has no
-	// top-level JSON form; restoreFromJsonMutate returns undefined for any input, so the round-trip holds unchanged.
+	// Wraps undefined/void roots as "[null]" so encode emits valid JSON; restore returns undefined for any input.
 	arrayWrap := func(expr string) string {
 		if wrapRoot {
 			return "[" + expr + "]"
@@ -270,8 +244,6 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 			// compactForJson emits declared props by position with no key names, so it strips undeclared keys like `clone`.
 			body = "return JSON.stringify(" + arrayWrap(wrap("cjFn", "compactForJson", "v")) + ");"
 		}
-		// Armed circular guard: a detected cycle throws before any JSON is produced; pure fn and skeleton are hoisted once
-		// into the factory closure.
 		if circularSkeletonJS != "" {
 			ctx = append(ctx,
 				"const "+circularGuardFnAlias+" = utl.getPureFn('"+purefnids.FindCycle+"'"+tsAnnIf(typed, " as PureFnId")+")"+tsAnnIf(typed, "!"),
