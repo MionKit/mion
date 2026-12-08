@@ -9,12 +9,12 @@ import {
   createParseFn,
   createRestoreFromJsonFn,
   createValidateFn,
-  isParseValidationError,
   PARSE_VALIDATION_ERROR_PREFIX,
 } from '@mionjs/run-types';
 import {MARKER_PACKAGE_OVERLAY, evalEntryModules, instantiateRunTypes} from '../../../../devtools/test/helpers/inline.ts';
 import {Severity} from '../../../../devtools/src/core/protocol.ts';
 import {deepCloneForRoundTrip} from '../../util/equalsHelpers.ts';
+import {runParse} from '../../suites/parse/oracle.ts';
 import {withSeededRandom} from '../core/seededRng.ts';
 import {runFuzzLoop} from '../core/runLoop.ts';
 import {entrySeed} from '../core/fuzzPolicy.ts';
@@ -26,27 +26,15 @@ import {openClient, hasBinary, SRC_OVERLAY} from '../type/typeFuzzHarness.ts';
 import {classifyByTag} from './roundtripHarness.ts';
 import {snapshot} from './roundtripOracle.ts';
 
-type ParseOutcome = {kind: 'ok'; value: unknown} | {kind: 'validation'} | {kind: 'throw'; ctor: unknown; message: string};
-
 interface ParseViolation {
-  strategy: string;
+  strategy: 'clone' | 'mutate' | 'compact' | 'jsonParse';
   target: string;
   seed: number;
   message: string;
   input: string;
 }
 
-function runOutcome(fn: (v: unknown) => unknown, input: unknown): ParseOutcome {
-  try {
-    return {kind: 'ok', value: fn(input)};
-  } catch (err) {
-    if (isParseValidationError(err)) return {kind: 'validation'};
-    if (err instanceof Error) return {kind: 'throw', ctor: err.constructor, message: err.message};
-    return {kind: 'throw', ctor: typeof err, message: String(err)};
-  }
-}
-
-export function checkParseMatchesReference(
+function checkParseMatchesReference(
   parseFn: (v: unknown) => unknown,
   restoreFn: (v: unknown) => unknown,
   validateFn: (v: unknown) => boolean,
@@ -54,11 +42,11 @@ export function checkParseMatchesReference(
   allowMutation: boolean
 ): string | null {
   const inputCopy = deepCloneForRoundTrip(input);
-  const actual = runOutcome(parseFn, inputCopy);
+  const actual = runParse(parseFn, inputCopy);
   if (!allowMutation && !isDeepStrictEqual(inputCopy, input)) {
     return 'parse mutated input under clone strategy';
   }
-  const expected = runOutcome((raw) => {
+  const expected = runParse((raw) => {
     const restored = restoreFn(deepCloneForRoundTrip(raw));
     if (!validateFn(restored)) throw new Error(PARSE_VALIDATION_ERROR_PREFIX);
     return restored;
@@ -152,7 +140,7 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
               const title = describeType(gen);
               await client.setSources({...SRC_OVERLAY, ...MARKER_PACKAGE_OVERLAY, 'g.ts': source});
               const resp = await client.scanFiles(['g.ts'], {includeEntryModules: true});
-              const errors = (resp.diagnostics ?? []).filter((d) => d.severity === Severity.Error);
+              const errors = (resp.diagnostics ?? []).filter((diag) => diag.severity === Severity.Error);
               if (errors.length > 0) {
                 skipped++;
                 return;
@@ -166,7 +154,7 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
                 return;
               }
               const byTag = classifyByTag(
-                (resp.sites ?? []).filter((s) => s.fnId),
+                (resp.sites ?? []).filter((site) => site.fnId),
                 tuples
               );
               if (!byTag.val || !byTag.jeCL || !byTag.rjs || !byTag.prs || !byTag.jpCL) {
@@ -204,7 +192,7 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
                 ? wire(() => createParseFn(undefined, undefined, byTag.prc as never) as (v: unknown) => unknown)
                 : undefined;
               const jsonParseClone = wire(
-                () => createJsonParseFn(undefined, undefined, byTag.jpCL as never) as (s: string) => unknown
+                () => createJsonParseFn(undefined, undefined, byTag.jpCL as never) as (json: string) => unknown
               );
               if (!validate || !encodeClone || !restoreClone || !parseClone || !jsonParseClone) {
                 skipped++;
@@ -257,8 +245,8 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
                 }
 
                 const jsonStr = JSON.stringify(raw);
-                const fromJson = runOutcome((s) => jsonParseClone(s as string), jsonStr);
-                const fromVal = runOutcome(parseClone, deepCloneForRoundTrip(raw));
+                const fromJson = runParse((json) => jsonParseClone(json as string), jsonStr);
+                const fromVal = runParse(parseClone, deepCloneForRoundTrip(raw));
                 if (
                   fromJson.kind !== fromVal.kind ||
                   (fromJson.kind === 'ok' && fromVal.kind === 'ok' && !isDeepStrictEqual(fromJson.value, fromVal.value))
@@ -273,7 +261,7 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
                 }
 
                 if (parseMutate && restoreMutate) {
-                  const actual = runOutcome(parseMutate, deepCloneForRoundTrip(raw));
+                  const actual = runParse(parseMutate, deepCloneForRoundTrip(raw));
                   if (actual.kind === 'ok' && !validate(actual.value)) {
                     violations.push({
                       strategy: 'mutate',
@@ -287,7 +275,7 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
               }
               if (parseCompact) {
                 for (const raw of HOSTILE_INPUTS) {
-                  const actual = runOutcome(parseCompact, deepCloneForRoundTrip(raw));
+                  const actual = runParse(parseCompact, deepCloneForRoundTrip(raw));
                   if (actual.kind === 'ok' && !validate(actual.value)) {
                     violations.push({
                       strategy: 'compact',

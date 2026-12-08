@@ -396,23 +396,12 @@ export function createJsonDecoderFn<T>(
 }
 
 /** Parses a JSON string and validates it against `T` in one pass; default `strategy: 'clone'`. **/
-export function createJsonParseFn<T>(
+export const createJsonParseFn = createTypeFnArgsFunction<JsonParseFn>('createJsonParseFn', jsonParseFallback) as unknown as (<T>(
   runType: RunType<T>,
   options?: CompTimeFnArgs<ParseOptions>,
   id?: InjectTypeFnArgs<T, 'jsonParseClone'>
-): JsonParseFn<T>;
-export function createJsonParseFn<T>(
-  val?: T,
-  options?: CompTimeFnArgs<ParseOptions>,
-  id?: InjectTypeFnArgs<T, 'jsonParseClone'>
-): JsonParseFn<T>;
-export function createJsonParseFn<T>(
-  valOrSchema?: T | RunType<T>,
-  _options?: CompTimeFnArgs<ParseOptions>,
-  id?: InjectTypeFnArgs<T, 'jsonParseClone'>
-): JsonParseFn<T> {
-  return resolveTupleEntry<JsonParseFn<T>>('createJsonParseFn', jsonParseFallback as JsonParseFn<T>, valOrSchema, id);
-}
+) => JsonParseFn<T>) &
+  (<T>(val?: T, options?: CompTimeFnArgs<ParseOptions>, id?: InjectTypeFnArgs<T, 'jsonParseClone'>) => JsonParseFn<T>);
 
 // =============================================================================
 // getRTFunction — recover ANY family's compiled fn from an injected marker tuple

@@ -87,16 +87,16 @@ describe('createJsonParseFn: errors (SyntaxError, decode throw, validation error
     let err1: unknown;
     try {
       parseStatic('{broken');
-    } catch (e) {
-      err1 = e;
+    } catch (err) {
+      err1 = err;
     }
     expect(err1 instanceof SyntaxError).toBe(true);
 
     let err2: unknown;
     try {
       parseRefl('not-json');
-    } catch (e) {
-      err2 = e;
+    } catch (err) {
+      err2 = err;
     }
     expect(err2 instanceof SyntaxError).toBe(true);
   });
@@ -109,8 +109,8 @@ describe('createJsonParseFn: errors (SyntaxError, decode throw, validation error
     let urlErr: unknown;
     try {
       parseUrl('"not a valid url"');
-    } catch (e) {
-      urlErr = e;
+    } catch (err) {
+      urlErr = err;
     }
     expect(urlErr instanceof TypeError).toBe(true);
 
@@ -169,6 +169,13 @@ describe('createJsonParseFn: strategies, unknown-key options, and overrides', ()
     const parseUnionKeys = createJsonParseFn<Pet>(undefined, {checkUnionUnknowns: true});
     expect(parseUnionKeys('{"kind":"cat","meows":true}')).toEqual({kind: 'cat', meows: true});
     expectValidationError(parseUnionKeys, '{"kind":"cat","meows":true,"barks":false}');
+  });
+
+  it('supports numberMode: typeof (accepts Infinity from JSON overflow) vs default isFinite', () => {
+    const parseFinite = createJsonParseFn<number>();
+    const parseTypeof = createJsonParseFn<number>(undefined, {numberMode: 'typeof'});
+    expectValidationError(parseFinite, '1e500');
+    expect(parseTypeof('1e500')).toBe(Infinity);
   });
 
   it('honors overrideParse<T>()', () => {

@@ -66,16 +66,17 @@ func overrideHashForTag(runType *reflection.RunType, tag string) string {
 func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType, cfnKey string, opts RenderOpts) *entrymodules.Entry {
 	typed := opts.EmitMode.EmitsTypes()
 	fnType := FnType(tag, runType.ID)
-	factoryBody := "return utl.usePureFn(" + quoteJS(cfnKey) + ")"
-	if typed && fnType != "" {
-		// scriptc rejects casting variadic AnyFn directly to a fixed-arity fn type; wrap with fixed params.
-		sig, _ := signatureFor(tag)
-		params := "(v: any): any => f(v)"
-		if len(sig.innerArgs) == 3 {
-			params = "(v: any, pth?: any, er?: any): any => f(v, pth, er)"
-		}
-		factoryBody = "const f = utl.usePureFn(" + quoteJS(cfnKey) + " as PureFnId);return (" + params + ") as unknown as " + fnType
+	// Fixed-arity wrapper avoids scriptc variadic cast errors while keeping `both` and `ts` JS code identical.
+	sig, _ := signatureFor(tag)
+	params := "(v" + tsAnnIf(typed, ": any") + ")" + tsAnnIf(typed, ": any") + " => f(v)"
+	if len(sig.innerArgs) == 3 {
+		params = "(v" + tsAnnIf(typed, ": any") + ", pth" + tsAnnIf(typed, "?: any") + ", er" + tsAnnIf(typed, "?: any") + ")" + tsAnnIf(typed, ": any") + " => f(v, pth, er)"
 	}
+	castSuffix := ""
+	if fnType != "" {
+		castSuffix = tsAnnIf(typed, " as unknown as "+fnType)
+	}
+	factoryBody := "const f = utl.usePureFn(" + quoteJS(cfnKey) + tsAnnIf(typed, " as PureFnId") + ");return (" + params + ")" + castSuffix
 	types := closureTypes(typed, tag, runType.ID)
 	factoryDecl := "function g_" + entryKey + "(utl" + types.Utl + ")" + types.Result + "{" + factoryBody + "}"
 	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, factoryDecl)
