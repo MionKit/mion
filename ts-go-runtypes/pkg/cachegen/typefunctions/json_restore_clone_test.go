@@ -47,7 +47,7 @@ func TestRestoreFromJsonClone_IndexSignatureRebuildTriggers(t *testing.T) {
 	}
 	for label, obj := range rebuilt {
 		entry := rjsEntry(t, append(append([]*reflection.RunType{}, shared...), obj), "obj")
-		if !strings.Contains(entry, "const r0 = {}") {
+		if !strings.Contains(entry, "const r0 = {") {
 			t.Errorf("[%s] must rebuild from the declared shape; got:\n%s", label, entry)
 		}
 	}
@@ -57,13 +57,14 @@ func TestRestoreFromJsonClone_IndexSignatureRebuildTriggers(t *testing.T) {
 		t.Errorf("a dropped declared sibling must be skipped and every other key copied; got:\n%s", dropped)
 	}
 
+	// Even a plain string-keyed record rebuilds into a fresh object so clone decode never mutates its input.
 	open := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("numIdx")}}
 	entry := rjsEntry(t, append(append([]*reflection.RunType{}, shared...), open), "obj")
-	if strings.Contains(entry, "const r0") {
-		t.Errorf("a plain string-keyed record admits every key and must delegate; got:\n%s", entry)
+	if !strings.Contains(entry, "const r0 = {}") {
+		t.Errorf("a plain string-keyed record must still rebuild into a new object without mutating input; got:\n%s", entry)
 	}
 	if !strings.Contains(entry, unsafeKeyThrow("k0")) {
-		t.Errorf("the delegated walk must still refuse a prototype-named key; got:\n%s", entry)
+		t.Errorf("the rebuild walk must still refuse a prototype-named key; got:\n%s", entry)
 	}
 }
 
@@ -109,17 +110,17 @@ func TestRestoreFromJsonClone_RebuildPositions(t *testing.T) {
 	runTypes := []*reflection.RunType{str, propA, inner, cls, mapKey, mapValue, mapNode, slot0, slot1, tuple, propList, self}
 
 	class := rjsEntry(t, runTypes, "cls")
-	if !strings.Contains(class, "utl.deserializeClass(") || !strings.Contains(class, "const r0 = {};r0.a = v.a;") {
+	if !strings.Contains(class, "utl.deserializeClass(") || !strings.Contains(class, "const r0 = {a:v.a};") {
 		t.Errorf("a named class must rebuild its declared shape under the serializer registry branch; got:\n%s", class)
 	}
 	mapEntry := rjsEntry(t, runTypes, "map")
-	if !strings.Contains(mapEntry, "v[e0][1] = ") || !strings.Contains(mapEntry, "new Map(v)") {
-		t.Errorf("a Map of objects must rebuild each value before the constructor; got:\n%s", mapEntry)
+	if !strings.Contains(mapEntry, "new Map()") || !strings.Contains(mapEntry, ".set(") || strings.Contains(mapEntry, "v[e0][1] = ") {
+		t.Errorf("a Map of objects must rebuild each value into a new Map without mutating v; got:\n%s", mapEntry)
 	}
 	circular := rjsEntry(t, runTypes, "self")
 	// The self-call carries this family's own prefix, read from the registry: a hardcoded hash rots on every rename.
-	selfCall := "v.list[1] = " + operations.PlainHash("restoreFromJsonClone") + "_self(v.list[1])"
-	if !strings.Contains(circular, "r0.list = v.list;v = r0;") || !strings.Contains(circular, selfCall) {
+	selfCall := operations.PlainHash("restoreFromJsonClone") + "_self("
+	if !strings.Contains(circular, "const r0 = {list:") || !strings.Contains(circular, selfCall) {
 		t.Errorf("a circular type must rebuild itself and recurse through its tuple slot; got:\n%s", circular)
 	}
 }

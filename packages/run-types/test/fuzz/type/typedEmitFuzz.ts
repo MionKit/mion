@@ -98,7 +98,7 @@ async function fuzzOneType(
     fs.mkdirSync(path.dirname(file), {recursive: true});
     fs.writeFileSync(file, onDisk(name, typedModule));
     counts.typedModules++;
-    if (name.startsWith('t/')) {
+    if (name.startsWith('t/') || name.startsWith('w/')) {
       const violation = typeModuleViolation(name, typedModule);
       if (violation) out.push({oracle: 'TE1', seed, target: name, message: violation});
       continue;

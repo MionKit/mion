@@ -255,7 +255,8 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 		switch composite.Strategy {
 		case "clone":
 			// restoreFromJsonClone rebuilds from the declared shape, so undeclared keys are dropped with no strip pass.
-			body = "return " + wrap("rjsFn", "restoreFromJsonClone", "JSON.parse(s)") + ";"
+			// Typed parse (`as W_<id>`) uses scriptc's fast path; TypeError falls back to plain parse for wrong shapes.
+			body = "let w" + tsAnnIf(typed, ": unknown") + ";try{w=JSON.parse(s)" + tsAnnIf(typed, " as "+WireTypeRef(id)) + ";}catch(e){if(!(e instanceof TypeError))throw e;w=JSON.parse(s);}return " + wrap("rjsFn", "restoreFromJsonClone", "w") + ";"
 		case "mutate":
 			body = "return " + wrap("rjFn", "restoreFromJsonMutate", "JSON.parse(s)") + ";"
 		case "compact":

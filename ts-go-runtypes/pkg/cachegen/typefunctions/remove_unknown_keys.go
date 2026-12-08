@@ -285,7 +285,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 		// No declared property: the exact shape is `{}` whatever v holds, stripping ALL extras.
 		return RTCode{Code: "return {}", Type: CodeRB}
 	}
-	clone := buildSafeObjectClone(props, ctx)
+	clone := buildSafeObjectClone(nil, props, ctx)
 	if clone.Type == CodeRB {
 		// The mixed-optionality accumulator self-returns, so splice it directly as the body.
 		return clone

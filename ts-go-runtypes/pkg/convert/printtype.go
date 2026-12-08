@@ -12,6 +12,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 // temporalBrandText renders a temporal annotation's TFT brand spelling; a paramless one is the bare
@@ -81,6 +82,9 @@ func (ctx *printContext) typeExpr(node *reflection.RunType) (string, *Diagnostic
 		return refText, refDiag
 	}
 	if ctx.flags&flagsReferenceChildren != 0 && len(ctx.walking) > 0 && typeModuleWorthy(node) {
+		if ctx.flags&flagsJsonWire != 0 {
+			return DeclRef(WireModuleKey(node.ID)), nil
+		}
 		return DeclRef(TypeModuleKey(node.ID)), nil
 	}
 	if ctx.flags&flagsDeclareNamedTypes != 0 {
@@ -93,7 +97,7 @@ func (ctx *printContext) typeExpr(node *reflection.RunType) (string, *Diagnostic
 		return "", ctx.anonymousCycleDiag()
 	}
 	defer leave()
-	if len(node.TypeMeta) == 0 {
+	if len(node.TypeMeta) == 0 || ctx.flags&flagsJsonWire != 0 {
 		return ctx.typeExprCore(node)
 	}
 	// TypeMeta holds the open user-metadata objects a collapsed `base & {…}` intersection carried.
@@ -161,34 +165,37 @@ func isIdentifierText(text string) bool {
 
 // typeExprCore is the kind dispatch behind typeExpr, without the reference / cycle / meta layer.
 func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagnostic) {
-	if annotation := node.FormatAnnotation; annotation != nil && !isStructuralAnnotation(annotation) {
-		family, params, known := leafFormat(annotation)
-		if !known {
-			return "", unsupportedFormatDiag(annotation.Name, ctx.decl)
-		}
-		if family.Exact {
-			exactText, ok := ctx.exactBrandType(annotation, family)
+	jsonWire := ctx.flags&flagsJsonWire != 0
+	if !jsonWire {
+		if annotation := node.FormatAnnotation; annotation != nil && !isStructuralAnnotation(annotation) {
+			family, params, known := leafFormat(annotation)
+			if !known {
+				return "", unsupportedFormatDiag(annotation.Name, ctx.decl)
+			}
+			if family.Exact {
+				exactText, ok := ctx.exactBrandType(annotation, family)
+				if !ok {
+					return "", unsupportedFormatDiag(annotation.Name, ctx.decl)
+				}
+				return exactText, nil
+			}
+			if family.Temporal {
+				brandText, ok := ctx.temporalBrandText(annotation, family)
+				if !ok {
+					return "", unsupportedFormatDiag(annotation.Name, ctx.decl)
+				}
+				return brandText, nil
+			}
+			ctx.needs.useTF = true
+			if len(params) == 0 {
+				return fmt.Sprintf("%s.%s", ctx.names.TF, family.TypeAlias), nil
+			}
+			paramsText, ok := printFormatParams(params, family.BigintParams)
 			if !ok {
 				return "", unsupportedFormatDiag(annotation.Name, ctx.decl)
 			}
-			return exactText, nil
+			return fmt.Sprintf("%s.%s<%s>", ctx.names.TF, family.TypeAlias, paramsText), nil
 		}
-		if family.Temporal {
-			brandText, ok := ctx.temporalBrandText(annotation, family)
-			if !ok {
-				return "", unsupportedFormatDiag(annotation.Name, ctx.decl)
-			}
-			return brandText, nil
-		}
-		ctx.needs.useTF = true
-		if len(params) == 0 {
-			return fmt.Sprintf("%s.%s", ctx.names.TF, family.TypeAlias), nil
-		}
-		paramsText, ok := printFormatParams(params, family.BigintParams)
-		if !ok {
-			return "", unsupportedFormatDiag(annotation.Name, ctx.decl)
-		}
-		return fmt.Sprintf("%s.%s<%s>", ctx.names.TF, family.TypeAlias, paramsText), nil
 	}
 	switch node.Kind {
 	case reflection.KindString:
@@ -198,8 +205,14 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 	case reflection.KindBoolean:
 		return "boolean", nil
 	case reflection.KindBigInt:
+		if jsonWire {
+			return "string", nil
+		}
 		return "bigint", nil
 	case reflection.KindSymbol:
+		if jsonWire {
+			return "", unsupportedDiag(node, ctx.decl)
+		}
 		return "symbol", nil
 	case reflection.KindNull:
 		return "null", nil
@@ -214,6 +227,18 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 	case reflection.KindNever:
 		return "never", nil
 	case reflection.KindLiteral:
+		if jsonWire {
+			if hasFlag(node, "symbol") {
+				return "", unsupportedDiag(node, ctx.decl)
+			}
+			if hasFlag(node, "bigint") {
+				digits, ok := node.Literal.(string)
+				if !ok {
+					return "", unsupportedDiag(node, ctx.decl)
+				}
+				return quoteSingle(strings.TrimSuffix(digits, "n")), nil
+			}
+		}
 		if ctx.flags&flagsDeclareUniqueSymbols != 0 && hasFlag(node, "symbol") {
 			return ctx.uniqueSymbolText(node)
 		}
@@ -230,7 +255,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		}
 		childText = wrapForSuffix(childNode, childText)
 		arrayText := readonlyPrefix(node.Readonly) + childText + "[]"
-		if hasStructuralPayload(node) {
+		if !jsonWire && hasStructuralPayload(node) {
 			if !structuralParamsPubliclySpellable(node.FormatAnnotation) {
 				return ctx.rawStructuralBrandType(node, arrayText)
 			}
@@ -243,6 +268,9 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		}
 		return arrayText, nil
 	case reflection.KindPromise:
+		if jsonWire {
+			return "", unsupportedDiag(node, ctx.decl)
+		}
 		childText, diag := ctx.typeExpr(node.Child)
 		if diag != nil {
 			return "", diag
@@ -263,8 +291,14 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		}
 		switch node.SubKind {
 		case reflection.SubKindDate:
+			if jsonWire {
+				return "string", nil
+			}
 			return "Date", nil
 		case reflection.SubKindUrl:
+			if jsonWire {
+				return "string", nil
+			}
 			return "URL", nil
 		case reflection.SubKindMap:
 			arguments := ctx.nativeArguments(node)
@@ -279,31 +313,50 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 			if valueDiag != nil {
 				return "", valueDiag
 			}
+			if jsonWire {
+				return fmt.Sprintf("[%s, %s][]", keyText, valueText), nil
+			}
 			return ctx.collectionSpelling(node, fmt.Sprintf("Map<%s, %s>", keyText, valueText), "FormattedMap")
 		case reflection.SubKindSet:
 			arguments := ctx.nativeArguments(node)
 			if len(arguments) != 1 {
 				return "", unsupportedDiag(node, ctx.decl)
 			}
-			itemText, itemDiag := ctx.typeExpr(arguments[0])
+			itemNode := ctx.deref(arguments[0])
+			itemText, itemDiag := ctx.typeExpr(itemNode)
 			if itemDiag != nil {
 				return "", itemDiag
+			}
+			if jsonWire {
+				return wrapForSuffix(itemNode, itemText) + "[]", nil
 			}
 			return ctx.collectionSpelling(node, fmt.Sprintf("Set<%s>", itemText), "FormattedSet")
 		}
 		if info, ok := reflection.TemporalInfoBySubKind(node.SubKind); ok {
+			if jsonWire {
+				return "string", nil
+			}
 			// The registry's Builtin is the qualified global spelling, in scope whenever the lib is
 			// loaded, which the convert-temporal-lib-missing guard already established.
 			return info.Builtin, nil
 		}
 		if isRegExpNode(node) {
+			if jsonWire {
+				return "", unsupportedDiag(node, ctx.decl)
+			}
 			return "RegExp", nil
+		}
+		if jsonWire && node.SubKind == reflection.SubKindNonSerializable {
+			return "", unsupportedDiag(node, ctx.decl)
 		}
 		if ctx.flags&flagsDeclareNamedTypes != 0 && node.ClassRef != nil && node.SubKind == reflection.SubKindNonSerializable {
 			return ctx.typeArgumentsText(ctx.declarations.builtinRef(node), node)
 		}
 		return ctx.classSpelling(node)
 	case reflection.KindRegexp:
+		if jsonWire {
+			return "", unsupportedDiag(node, ctx.decl)
+		}
 		return "RegExp", nil
 	case reflection.KindEnum:
 		if ctx.flags&flagsDataOnly != 0 {
@@ -314,6 +367,11 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		}
 		return ctx.enumSpelling(node)
 	case reflection.KindUnion:
+		if jsonWire && ctx.wireHooks.UnionLayout != nil {
+			if wire := ctx.wireHooks.UnionLayout(node); wire != nil && wire.Wraps {
+				return ctx.wireUnionEnvelopeText(wire)
+			}
+		}
 		var parts []string
 		for _, armRef := range node.Children {
 			armNode := ctx.deref(armRef)
@@ -370,7 +428,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 			}
 			baseText = literalText
 		}
-		if hasStructuralPayload(node) {
+		if !jsonWire && hasStructuralPayload(node) {
 			if !structuralParamsPubliclySpellable(node.FormatAnnotation) {
 				return ctx.rawStructuralBrandType(node, baseText)
 			}
@@ -385,6 +443,9 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 	case reflection.KindTuple:
 		if _, ok := ctx.tupleMembers(node); !ok {
 			return "", unsupportedDiag(node, ctx.decl)
+		}
+		if jsonWire && ctx.wireHooks.FixedTuples {
+			return ctx.wireFixedTupleText(node)
 		}
 		var parts []string
 		appendMember := func(memberRef *reflection.RunType) *Diagnostic {
@@ -430,8 +491,11 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 				return "", diag
 			}
 		}
-		return readonlyPrefix(node.Readonly) + "[" + strings.Join(parts, ", ") + "]", nil
+		return readonlyPrefix(node.Readonly && !jsonWire) + "[" + strings.Join(parts, ", ") + "]", nil
 	case reflection.KindFunction:
+		if jsonWire {
+			return "", unsupportedDiag(node, ctx.decl)
+		}
 		return ctx.functionTypeText(node)
 	case reflection.KindTemplateLiteral:
 		templateText, ok := ctx.templateLiteralText(node)
@@ -443,6 +507,90 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		return "object", nil
 	}
 	return "", unsupportedDiag(node, ctx.decl)
+}
+
+// wireFixedTupleText prints a tuple's fixedTuples wire layout: each optional slot admits its absent marker and a rest
+// slot holds its items as a nested array.
+func (ctx *printContext) wireFixedTupleText(node *reflection.RunType) (string, *Diagnostic) {
+	parts := make([]string, 0, len(node.Children))
+	for _, memberRef := range node.Children {
+		member := ctx.deref(memberRef)
+		inner := ctx.deref(member.Child)
+		innerText, diag := ctx.typeExpr(inner)
+		if diag != nil {
+			return "", diag
+		}
+		switch {
+		case hasFlag(member, "rest"):
+			parts = append(parts, wrapForSuffix(inner, innerText)+"[]")
+		case member.Optional:
+			marker := "null"
+			if ctx.wireHooks.AbsentMarker != nil {
+				marker = ctx.wireHooks.AbsentMarker(inner)
+			}
+			parts = append(parts, innerText+" | "+marker)
+		default:
+			parts = append(parts, innerText)
+		}
+	}
+	return "[" + strings.Join(parts, ", ") + "]", nil
+}
+
+// wireUnionEnvelopeText prints a flat-union's `[index, value]` wire envelope from the encoder's own layout.
+func (ctx *printContext) wireUnionEnvelopeText(wire *schemadoc.UnionWireLayout) (string, *Diagnostic) {
+	arms := make([]string, 0, len(wire.Atomics)+1)
+	for _, atomic := range wire.Atomics {
+		atomText, diag := ctx.typeExpr(atomic.Node)
+		if diag != nil {
+			return "", diag
+		}
+		arms = append(arms, fmt.Sprintf("[%d, %s]", atomic.Index, atomText))
+	}
+	if wire.HasMergedObjects {
+		propParts := make([]string, 0, len(wire.MergedProps))
+		for _, prop := range wire.MergedProps {
+			key := prop.Name
+			if !prop.IsSafeName {
+				key = quoteSingle(prop.Name)
+			}
+			valueText, diag := ctx.wireMergedPropText(prop)
+			if diag != nil {
+				return "", diag
+			}
+			opt := "?"
+			if prop.Required {
+				opt = ""
+			}
+			propParts = append(propParts, fmt.Sprintf("%s%s: %s", key, opt, valueText))
+		}
+		arms = append(arms, fmt.Sprintf("[-1, {%s}]", strings.Join(propParts, "; ")))
+	}
+	if len(arms) == 0 {
+		return "never", nil
+	}
+	return strings.Join(arms, " | "), nil
+}
+
+func (ctx *printContext) wireMergedPropText(prop schemadoc.UnionWireProp) (string, *Diagnostic) {
+	var arms []string
+	for subIndex, candidate := range prop.Candidates {
+		if candidate == nil {
+			continue
+		}
+		candText, diag := ctx.typeExpr(candidate)
+		if diag != nil {
+			return "", diag
+		}
+		if prop.NeedsSubWrap {
+			arms = append(arms, fmt.Sprintf("[%d, %s]", subIndex, candText))
+		} else {
+			arms = append(arms, candText)
+		}
+	}
+	if len(arms) == 0 {
+		return "unknown", nil
+	}
+	return strings.Join(arms, " | "), nil
 }
 
 // functionTypeText renders a function node as an arrow type with its parameter names, which fold

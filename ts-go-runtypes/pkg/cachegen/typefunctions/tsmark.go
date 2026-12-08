@@ -50,9 +50,14 @@ func TypeRef(typeID string) string {
 	return constants.TypeRefPrefix + typeID
 }
 
-// TypeRefsIn lists the type ids a typed entry's text names: its own and its deps', each kept only when text spells it.
+// WireTypeRef is the name a typed module gives the JSON wire type of runtype id.
+func WireTypeRef(typeID string) string {
+	return constants.WireTypeRefPrefix + typeID
+}
+
+// TypeRefsIn lists the type ids a typed entry's text names: its own, its deps', and any inlined T_<id> locals.
 func TypeRefsIn(key string, deps []string, text string) []string {
-	var ids []string
+	ids := prefixedRefsIn(text, constants.TypeRefPrefix)
 	for _, candidate := range append([]string{key}, deps...) {
 		typeID := KeyTypeID(candidate)
 		if typeID != "" && !slices.Contains(ids, typeID) && spellsIdentifier(text, TypeRef(typeID)) {
@@ -60,6 +65,36 @@ func TypeRefsIn(key string, deps []string, text string) []string {
 		}
 	}
 	return ids
+}
+
+// WireTypeRefsIn lists the type ids whose JSON wire type `W_<id>` text names as a standalone identifier.
+func WireTypeRefsIn(text string) []string {
+	return prefixedRefsIn(text, constants.WireTypeRefPrefix)
+}
+
+// prefixedRefsIn scans text for standalone identifiers starting with prefix and returns their unique suffixes.
+func prefixedRefsIn(text, prefix string) []string {
+	var ids []string
+	for offset := 0; ; {
+		index := strings.Index(text[offset:], prefix)
+		if index < 0 {
+			return ids
+		}
+		start := offset + index
+		if start > 0 && isIdentPart(text[start-1]) {
+			offset = start + len(prefix)
+			continue
+		}
+		end := start + len(prefix)
+		for end < len(text) && isIdentPart(text[end]) {
+			end++
+		}
+		id := text[start+len(prefix) : end]
+		if id != "" && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+		offset = end
+	}
 }
 
 // spellsIdentifier reports name standing alone in text, not as part of a longer identifier on either side.
@@ -78,7 +113,7 @@ func spellsIdentifier(text, name string) bool {
 	}
 }
 
-// tsSignature is one family's typed fn shape; `%T` stands for the root's TypeRef.
+// tsSignature is one family's typed fn shape; `%T` stands for the root's TypeRef, `%W` for WireTypeRef.
 type tsSignature struct {
 	// params is the outer parameter list, as callers see the fn.
 	params string
@@ -98,13 +133,14 @@ var (
 		innerArgs: []string{"any", "RTValidationErrorPathSegment[]", "RTValidationError[]"},
 		result:    "RTValidationError[]",
 	}
-	sigSameType   = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "%T", loose: true}
-	sigToJson     = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "unknown"}
-	sigFromJson   = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "%T", loose: true}
-	sigEncoder    = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "string | undefined"}
-	sigDecoder    = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T", loose: true}
-	sigJsonSchema = tsSignature{params: "(v?: unknown)", innerArgs: []string{"any"}, result: "unknown"}
-	sigClassName  = tsSignature{params: "(v?: unknown)", innerArgs: []string{"any"}, result: "string | null"}
+	sigSameType    = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "%T", loose: true}
+	sigToJson      = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "unknown"}
+	sigToJsonClone = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "%W", loose: true}
+	sigFromJson    = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "%T", loose: true}
+	sigEncoder     = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "string | undefined"}
+	sigDecoder     = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T", loose: true}
+	sigJsonSchema  = tsSignature{params: "(v?: unknown)", innerArgs: []string{"any"}, result: "unknown"}
+	sigClassName   = tsSignature{params: "(v?: unknown)", innerArgs: []string{"any"}, result: "string | null"}
 )
 
 // familySignatures maps every emitted family tag to its signature; TestTsSignature_EveryFamilyHasARow pins the coverage.
@@ -112,7 +148,7 @@ var familySignatures = map[string]tsSignature{
 	"val": sigValidate, "vst": sigValidate, "vuk": sigValidate,
 	"verr": sigErrors, "vest": sigErrors, "veuk": sigErrors,
 	"ruk": sigSameType, "ruks": sigSameType, "rukr": sigSameType, "fmt": sigSameType,
-	"pj": sigToJson, "pjs": sigToJson, "cj": sigToJson,
+	"pj": sigToJson, "pjs": sigToJsonClone, "cj": sigToJson,
 	"rj": sigFromJson, "rjs": sigFromJson, "cjr": sigFromJson,
 	"jeCL": sigEncoder, "jeMU": sigEncoder, "jeCO": sigEncoder,
 	"jdCL": sigDecoder, "jdMU": sigDecoder, "jdCO": sigDecoder,
@@ -132,7 +168,8 @@ func signatureFor(tag string) (tsSignature, bool) {
 }
 
 func withType(text, typeID string) string {
-	return strings.ReplaceAll(text, "%T", TypeRef(typeID))
+	text = strings.ReplaceAll(text, "%T", TypeRef(typeID))
+	return strings.ReplaceAll(text, "%W", WireTypeRef(typeID))
 }
 
 // FnType is the outer fn type of family tag over typeID, empty for an unknown tag.

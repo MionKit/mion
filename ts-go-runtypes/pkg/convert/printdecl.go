@@ -13,6 +13,7 @@ import (
 
 	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 // DeclKind names what a PrintedDecl declares.
@@ -72,7 +73,8 @@ type DeclPrinter struct {
 	usedName map[string]int
 	needs    importNeeds
 	// flags are the printing modes every context gets.
-	flags printFlags
+	flags     printFlags
+	wireHooks schemadoc.WireHooks
 }
 
 // NewDeclPrinter prints over the graph resolve serves (runtype.Cache.NodeByID).
@@ -181,7 +183,7 @@ func (printer *DeclPrinter) TypeToString(node *reflection.RunType) (string, erro
 
 func (printer *DeclPrinter) context(rootID string) *printContext {
 	return &printContext{names: printer.names, opts: Options{Target: TargetType}, decl: printedDeclLabel,
-		resolve: printer.resolve, rootID: rootID, declarations: printer, flags: printer.flags}
+		resolve: printer.resolve, rootID: rootID, declarations: printer, flags: printer.flags, wireHooks: printer.wireHooks}
 }
 
 func (printer *DeclPrinter) deref(node *reflection.RunType) *reflection.RunType {
@@ -500,6 +502,12 @@ func TypeModuleKey(typeID string) string { return "t:" + typeID }
 // TypeModuleID reads a placeholder key back to its node id, false for any other key.
 func TypeModuleID(key string) (string, bool) { return strings.CutPrefix(key, "t:") }
 
+// WireModuleKey is the placeholder key a wire-type printer gives a referenced child node.
+func WireModuleKey(typeID string) string { return "w:" + typeID }
+
+// WireModuleID reads a wire placeholder key back to its node id, false for any other key.
+func WireModuleID(key string) (string, bool) { return strings.CutPrefix(key, "w:") }
+
 // typeModuleWorthy: a node printed in its own type module, the kinds users name; platform classes and atoms inline.
 func typeModuleWorthy(node *reflection.RunType) bool {
 	if node.Kind == reflection.KindClass {
@@ -513,6 +521,15 @@ func typeModuleWorthy(node *reflection.RunType) bool {
 func NewTypeModulePrinter(resolve func(id string) *reflection.RunType) *DeclPrinter {
 	printer := NewDeclPrinter(resolve)
 	printer.flags = flagsReferenceChildren | flagsDataOnly | flagsSortMembers
+	return printer
+}
+
+// NewWireTypeModulePrinter prints the clone JSON wire projection of a node with every reference-worthy child a
+// WireModuleKey placeholder, using the encoders' own wire rules via hooks.
+func NewWireTypeModulePrinter(resolve func(id string) *reflection.RunType, hooks schemadoc.WireHooks) *DeclPrinter {
+	printer := NewDeclPrinter(resolve)
+	printer.flags = flagsReferenceChildren | flagsDataOnly | flagsJsonWire | flagsSortMembers
+	printer.wireHooks = hooks
 	return printer
 }
 

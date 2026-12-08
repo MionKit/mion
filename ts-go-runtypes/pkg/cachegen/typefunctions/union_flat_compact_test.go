@@ -114,7 +114,7 @@ func TestCompactFromJsonModule_NestedObjectUnionRebuildsPositions(t *testing.T) 
 	for _, want := range []string{
 		"if (Array.isArray(v)) {const r0 = {};",
 		"if (v[0] !== undefined && v[0] !== 0) {r0.a = v[0];}",
-		"if (v[1] !== undefined && v[1] !== 0) {if (Array.isArray(v[1])) {const r1 = {};r1.c = v[1][0];v[1] = r1;}r0.b = v[1];}",
+		"if (v[1] !== undefined && v[1] !== 0) {let p1 = v[1];if (Array.isArray(p1)) {const r1 = {c:p1[0]};p1 = r1;}r0.b = p1;}",
 	} {
 		if !strings.Contains(compact, want) {
 			t.Errorf("compact decode must contain %q; got:\n%s", want, compact)
@@ -152,11 +152,8 @@ func TestCompactForJsonModule_RecordNumberUnionStaysBare(t *testing.T) {
 	// The index-signature member is the carve-out, though: it declares every key from the union's
 	// point of view, so the object member is NOT rebuilt from its declared shape and a key a caller
 	// sent on it rides through, exactly as the unknown-keys families answer clean for this union.
-	if !strings.Contains(restore, "for (const k0 in v)") {
-		t.Errorf("the record arm must keep its keys and only refuse prototype names; got:\n%s", restore)
-	}
-	if strings.Contains(restore, "const r0") {
-		t.Errorf("the object member of an index-signature union must not be rebuilt; got:\n%s", restore)
+	if !strings.Contains(restore, "for (const k0 in v)") || !strings.Contains(restore, "for (const k1 in v)") {
+		t.Errorf("both arms must keep every key and refuse prototype names; got:\n%s", restore)
 	}
 }
 
@@ -207,7 +204,7 @@ func TestAtomicOnlyUnion_StripsInsideItsMembers(t *testing.T) {
 	}
 	// The clone decode rebuilds each element from the declared shape on arrival.
 	restoreSafe := unionEntry(t, renderModuleDefault(t, dump, "restoreFromJsonClone"), "restoreFromJsonClone")
-	if !strings.Contains(restoreSafe, "r0.c = ") {
+	if !strings.Contains(restoreSafe, "const r0 = {c:") {
 		t.Errorf("clone decode must rebuild the array's elements from the declared shape; got:\n%s", restoreSafe)
 	}
 	// The mutate pair is the control: it keeps undeclared keys on purpose, both ways, so its entry
@@ -298,8 +295,8 @@ func TestCarveOutUnion_EveryFamilyKeepsUndeclaredKeys(t *testing.T) {
 	}
 	for _, family := range []string{"restoreFromJsonClone", "compactFromJson"} {
 		got := entry(bare, family)
-		if strings.Contains(got, "const r0") || !strings.Contains(got, "for (const k0 in v)") {
-			t.Errorf("[%s] the object member must not be rebuilt while the record arm keeps its key loop, got:\n%s", family, got)
+		if !strings.Contains(got, "for (const k0 in v)") || !strings.Contains(got, "for (const k1 in v)") {
+			t.Errorf("[%s] both arms must copy every wire key without mutating v, got:\n%s", family, got)
 		}
 	}
 
@@ -312,8 +309,8 @@ func TestCarveOutUnion_EveryFamilyKeepsUndeclaredKeys(t *testing.T) {
 	}
 	for _, family := range []string{"restoreFromJsonClone", "compactFromJson"} {
 		got := entry(dated, family)
-		if !strings.Contains(got, "if (dec0 === -1) {if (typeof v === 'object' && v !== null && !Array.isArray(v)) {v.a = typeof v.a === 'string' ? new Date(v.a) : v.a}}") || strings.Contains(got, "const r0") {
-			t.Errorf("[%s] the object member must be restored in place, got:\n%s", family, got)
+		if !strings.Contains(got, "r0[k0] = v[k0];") || !strings.Contains(got, "let p0 = v.a;p0 = typeof p0 === 'string' ? new Date(p0) : p0;r0.a = p0;") {
+			t.Errorf("[%s] the object member must copy every wire key and restore Date without mutating v, got:\n%s", family, got)
 		}
 	}
 }
@@ -433,7 +430,7 @@ func TestCompactPositional_SubWrappedSlot(t *testing.T) {
 		t.Errorf("a sub-wrapped slot must dispatch by discriminant and fall back to `0`; got:\n%s", encode)
 	}
 	decode := compactUnionEntry(t, dump, "compactFromJson")
-	if !strings.Contains(decode, "if (v[1] !== undefined && v[1] !== 0) {if (Array.isArray(v[1]) && v[1].length === 2") {
+	if !strings.Contains(decode, "if (v[1] !== undefined && v[1] !== 0) {let p1 = v[1];if (Array.isArray(p1) && p1.length === 2") {
 		t.Errorf("the decode must skip the placeholder before the sub-index unwrap; got:\n%s", decode)
 	}
 }

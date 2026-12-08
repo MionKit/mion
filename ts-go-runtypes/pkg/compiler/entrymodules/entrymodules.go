@@ -95,6 +95,8 @@ type Entry struct {
 	Export string
 	// TypeImports are the type ids whose type modules this entry's typed text names, imported type-only.
 	TypeImports []string
+	// WireTypeImports are the type ids whose JSON wire type modules (`w/<id>`) this entry names, imported type-only.
+	WireTypeImports []string
 	// Ambient are free names the typed text only reads under `typeof`, declared `unknown` at module top (emitMode ts).
 	Ambient []string
 	// TypeText, TypeDoc and FormatImports are a KindTypeDecl's printed type, its doc line and the format brand imports.
@@ -106,6 +108,11 @@ type Entry struct {
 // TypeDeclKey is the key, and module basename, of typeID's type module.
 func TypeDeclKey(typeID string) string {
 	return constants.TypeModuleDir + "/" + typeID
+}
+
+// WireTypeDeclKey is the key, and module basename, of typeID's JSON wire type module.
+func WireTypeDeclKey(typeID string) string {
+	return constants.WireTypeModuleDir + "/" + typeID
 }
 
 // allDeps iterates entry's hard + soft deps (callers dedup via sortedDeps).
@@ -269,6 +276,9 @@ type Grouping func(*Entry) string
 // call sites IS the export name and bundle imports never rename.
 func ExportName(entry *Entry) string {
 	if entry.Kind == KindTypeDecl {
+		if id, ok := strings.CutPrefix(entry.Key, constants.WireTypeModuleDir+"/"); ok {
+			return constants.WireTypeRefPrefix + id
+		}
 		return constants.TypeRefPrefix + strings.TrimPrefix(entry.Key, constants.TypeModuleDir+"/")
 	}
 	if entry.Export != "" {
@@ -522,7 +532,7 @@ func renderModule(graph Graph, entry *Entry, order levels, groupOf map[string]st
 		bindings[i] = depBinding(graph, key, "", groupOf, &imports, imported)
 	}
 	body.WriteString(imports.String())
-	body.WriteString(typeImportLines(graph, entry.TypeImports, typed))
+	body.WriteString(typeImportLines(graph, entry.TypeImports, entry.WireTypeImports, typed))
 
 	// The deps thunk never includes self, every consumer of the tuple already holding it; a dep-less entry
 	// leaves the slot a JS array hole.
@@ -586,11 +596,12 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 	var imports strings.Builder
 	var body strings.Builder
 	imported := make(map[string]bool)
-	var typeImports, ambient []string
+	var typeImports, wireTypeImports, ambient []string
 	for memberIndex, key := range members {
 		entry := graph[key]
 		exportName := ExportName(entry)
 		typeImports = append(typeImports, entry.TypeImports...)
+		wireTypeImports = append(wireTypeImports, entry.WireTypeImports...)
 		ambient = append(ambient, entry.Ambient...)
 		if entry.Kind == KindMissing {
 			body.WriteString(missingExport(entry, typed))
@@ -634,7 +645,7 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 		}
 		body.WriteString(export)
 	}
-	return withTypedHeader(imports.String()+typeImportLines(graph, typeImports, typed)+body.String(), ambientLines(ambient), typed), nil
+	return withTypedHeader(imports.String()+typeImportLines(graph, typeImports, wireTypeImports, typed)+body.String(), ambientLines(ambient), typed), nil
 }
 
 // kindSlot renders tuple slot 0: the numeric kind, or the quoted family tag for a type-fn entry.
@@ -810,21 +821,28 @@ func slotObjects(keys []string, rows [][]string, empty string) (string, error) {
 	return strings.Join(out, ",\n"), nil
 }
 
-// typeImportLines imports each named type id's module type-only, deduped and sorted.
-func typeImportLines(graph Graph, typeIDs []string, typed bool) string {
-	if !typed || len(typeIDs) == 0 {
+// typeImportLines imports each named value and wire type module type-only, deduped and sorted.
+func typeImportLines(graph Graph, typeIDs []string, wireTypeIDs []string, typed bool) string {
+	if !typed || (len(typeIDs) == 0 && len(wireTypeIDs) == 0) {
 		return ""
 	}
-	sorted := slices.Clone(typeIDs)
-	sort.Strings(sorted)
 	var lines strings.Builder
-	for _, typeID := range slices.Compact(sorted) {
-		key := TypeDeclKey(typeID)
-		if graph[key] == nil {
-			continue
+	write := func(ids []string, keyOf func(string) string) {
+		if len(ids) == 0 {
+			return
 		}
-		lines.WriteString("import type {" + ExportName(graph[key]) + "} from " + jsquote.Single(ImportSpecifier(key)) + ";\n")
+		sorted := slices.Clone(ids)
+		sort.Strings(sorted)
+		for _, typeID := range slices.Compact(sorted) {
+			key := keyOf(typeID)
+			if graph[key] == nil {
+				continue
+			}
+			lines.WriteString("import type {" + ExportName(graph[key]) + "} from " + jsquote.Single(ImportSpecifier(key)) + ";\n")
+		}
 	}
+	write(typeIDs, TypeDeclKey)
+	write(wireTypeIDs, WireTypeDeclKey)
 	return lines.String()
 }
 
@@ -877,6 +895,13 @@ func renderTypeDecl(entry *Entry) string {
 			continue
 		}
 		body.WriteString("import type {" + name + "} from " + jsquote.Single(ImportSpecifier(TypeDeclKey(typeID))) + ";\n")
+	}
+	for _, typeID := range entry.WireTypeImports {
+		name := constants.WireTypeRefPrefix + typeID
+		if name == selfName {
+			continue
+		}
+		body.WriteString("import type {" + name + "} from " + jsquote.Single(ImportSpecifier(WireTypeDeclKey(typeID))) + ";\n")
 	}
 	for _, line := range entry.FormatImports {
 		body.WriteString(line + "\n")

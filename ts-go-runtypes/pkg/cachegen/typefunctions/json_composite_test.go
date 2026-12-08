@@ -38,7 +38,7 @@ func TestJsonComposite_DirectFnBind_DecoderClone(t *testing.T) {
 	rjsKey := operations.PlainHash("restoreFromJsonClone") + "_obj1"
 	for _, want := range []string{
 		"const rjsFn = utl.getRT('" + rjsKey + "').fn",
-		"return rjsFn(JSON.parse(s));",
+		"try{w=JSON.parse(s);}catch(e){if(!(e instanceof TypeError))throw e;w=JSON.parse(s);}return rjsFn(w);",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("jdCL body missing %q:\n%s", want, body)

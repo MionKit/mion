@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 // printedDecl is one declaration's replacement text plus the imports it uses.
@@ -61,6 +62,7 @@ type printContext struct {
 	flags printFlags
 	// declarations collects the declarations the flagged arms print, as TypeScript's symbol tracker would.
 	declarations *DeclPrinter
+	wireHooks    schemadoc.WireHooks
 }
 
 // printFlags are the printing modes beyond `mion convert`'s; a DeclPrinter sets every one.
@@ -79,6 +81,8 @@ const (
 	flagsReferenceChildren
 	// flagsDataOnly prints the DataOnly<T> projection: no methods, symbols, never, non-public members or opaque values.
 	flagsDataOnly
+	// flagsJsonWire prints the JSON wire form that the clone encoder writes.
+	flagsJsonWire
 )
 
 // enter marks a node as on-path and returns the unmark func; the second result is false when the
@@ -868,7 +872,7 @@ func (ctx *printContext) objectMembers(node *reflection.RunType) ([]*objectMembe
 			// A non-string key, several signatures and named members beside an index all SPELL fine
 			// as a type; only the value-first form lacks a word for them, and it escapes (see
 			// indexShape).
-			indexes = append(indexes, indexSignature{key: indexKey, value: indexValue, readonly: member.Readonly})
+			indexes = append(indexes, indexSignature{key: indexKey, value: indexValue, readonly: member.Readonly && ctx.flags&flagsJsonWire == 0})
 			continue
 		}
 		if member.NonEnumerable && ctx.flags&(flagsNonEnumerableTag|flagsDataOnly) == 0 {
@@ -913,6 +917,7 @@ func (ctx *printContext) objectMembers(node *reflection.RunType) ([]*objectMembe
 			return nil, nil, unsupportedDiag(node, ctx.decl)
 		}
 		dataOnly := ctx.flags&flagsDataOnly != 0
+		jsonWire := ctx.flags&flagsJsonWire != 0
 		// A typeless `private x;` is how a `.d.ts` hides a private member's type; the id reads it as optional `any`.
 		typeless := member.Visibility != nil && *member.Visibility == reflection.VisibilityPrivate && child.Kind == reflection.KindAny
 		members = append(members, &objectMember{
@@ -920,7 +925,7 @@ func (ctx *printContext) objectMembers(node *reflection.RunType) ([]*objectMembe
 			key:  key,
 			// The wire may omit a guarded member, so its data projection is optional.
 			optional:      member.Optional || (dataOnly && member.NonEnumerable),
-			readonly:      member.Readonly,
+			readonly:      member.Readonly && !jsonWire,
 			nonEnumerable: member.NonEnumerable && !dataOnly,
 			child:         child,
 			modifiers:     classModifiers(member),

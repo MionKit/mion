@@ -284,7 +284,7 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 
 	// Skip ALL declared keys, not only kept props: a DROPPED one (`p0: ArrayBuffer`) must not be copied back in (G6).
 	if len(indexSigs) > 0 {
-		return buildSafeIndexSignatureObject(v, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx)
+		return buildSafeIndexSignatureObject(rt, v, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx)
 	}
 
 	if len(props) == 0 {
@@ -292,11 +292,19 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 		return RTCode{Code: "return {}", Type: CodeRB}
 	}
 
-	return buildSafeObjectClone(props, ctx)
+	return buildSafeObjectClone(rt, props, ctx)
+}
+
+// wireTypeAnn annotates a clone prepare local with its W_<id> wire type when rt has an id and typed emit is active.
+func wireTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
+	if rt == nil || rt.ID == "" {
+		return ""
+	}
+	return ctx.walker.tsAnn(": " + WireTypeRef(rt.ID))
 }
 
 // buildSafeIndexSignatureObject copies a key matching no signature untouched, since validation refuses it.
-func buildSafeIndexSignatureObject(v string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
+func buildSafeIndexSignatureObject(rt *reflection.RunType, v string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
 	liveSigs := make([]*reflection.RunType, 0, len(indexSigs))
 	for _, sig := range indexSigs {
 		if symbolKeyedIndexSignatureDrop(sig, ctx) {
@@ -320,7 +328,9 @@ func buildSafeIndexSignatureObject(v string, props []safePropEmit, skipNames []s
 		arms = append(arms, indexArm{keyGuard: keyGuard, valueExpr: expr})
 	}
 	var builder strings.Builder
-	builder.WriteString("const _r = {};")
+	builder.WriteString("const _r" + wireTypeAnn(rt, ctx) + " = {")
+	writeRequiredPropLiteralEntries(&builder, props)
+	builder.WriteString("};")
 	if len(arms) > 0 {
 		writeIndexWalkOpen(&builder, v, keyVar, skipNames)
 		copyRaw := true
@@ -338,7 +348,7 @@ func buildSafeIndexSignatureObject(v string, props []safePropEmit, skipNames []s
 		}
 		builder.WriteString("}")
 	}
-	writePropAssignments(&builder, props)
+	writeOptionalPropAssignments(&builder, props)
 	builder.WriteString("return _r")
 	return RTCode{Code: builder.String(), Type: CodeRB}
 }
@@ -369,11 +379,37 @@ func writeGuardedArm(builder *strings.Builder, keyVar string, arm indexArm) {
 	builder.WriteString("if (" + arm.keyGuard + ") { _r[" + keyVar + "] = " + arm.valueExpr + "; continue; }")
 }
 
+func writeRequiredPropLiteralEntries(builder *strings.Builder, props []safePropEmit) {
+	first := true
+	for _, prop := range props {
+		if prop.optional {
+			continue
+		}
+		if !first {
+			builder.WriteString(",")
+		}
+		first = false
+		builder.WriteString(jsonObjectKeyLiteral(prop.name, prop.isSafeName))
+		builder.WriteString(":")
+		builder.WriteString(prop.expr)
+	}
+}
+
 func writePropAssignments(builder *strings.Builder, props []safePropEmit) {
 	for _, prop := range props {
 		if prop.optional {
 			builder.WriteString("if (" + prop.presence() + ") ")
 		}
+		builder.WriteString("_r[" + quoteJS(prop.name) + "] = " + prop.expr + ";")
+	}
+}
+
+func writeOptionalPropAssignments(builder *strings.Builder, props []safePropEmit) {
+	for _, prop := range props {
+		if !prop.optional {
+			continue
+		}
+		builder.WriteString("if (" + prop.presence() + ") ")
 		builder.WriteString("_r[" + quoteJS(prop.name) + "] = " + prop.expr + ";")
 	}
 }
@@ -385,7 +421,7 @@ func writePropAssignments(builder *strings.Builder, props []safePropEmit) {
 // The CodeRB block is NOT hoisted here, the caller decides: a caller in statement position splices
 // it, one in expression position (a union member wrapped in `[-1, …]`) hoists it into a context fn.
 // Assumes len(props) > 0; the parent emit gates the empty case.
-func buildSafeObjectClone(props []safePropEmit, ctx *EmitContext) RTCode {
+func buildSafeObjectClone(rt *reflection.RunType, props []safePropEmit, ctx *EmitContext) RTCode {
 	hasOptional := false
 	for _, p := range props {
 		if p.optional {
@@ -408,20 +444,8 @@ func buildSafeObjectClone(props []safePropEmit, ctx *EmitContext) RTCode {
 		return RTCode{Code: b.String(), Type: CodeE}
 	}
 	var b strings.Builder
-	b.WriteString("const _r={")
-	first := true
-	for _, p := range props {
-		if p.optional {
-			continue
-		}
-		if !first {
-			b.WriteString(",")
-		}
-		first = false
-		b.WriteString(jsonObjectKeyLiteral(p.name, p.isSafeName))
-		b.WriteString(":")
-		b.WriteString(p.expr)
-	}
+	b.WriteString("const _r" + wireTypeAnn(rt, ctx) + "={")
+	writeRequiredPropLiteralEntries(&b, props)
 	b.WriteString("};")
 	for _, p := range props {
 		if !p.optional {
@@ -797,7 +821,7 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 		} else if layout.hasIndexSignatureMember(ctx) {
 			objLit = emitMergedObjectOpenClone(layout, v, props, ctx)
 		} else {
-			clone := buildSafeObjectClone(props, ctx)
+			clone := buildSafeObjectClone(nil, props, ctx)
 			objLit = clone.Code
 			if clone.Type == CodeRB {
 				// A union clause is an expression slot, so a mixed-optionality accumulator
