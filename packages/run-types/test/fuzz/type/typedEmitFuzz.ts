@@ -1,6 +1,5 @@
-// The emitMode 'ts' lane: each generated type compiles as emitMode 'both' and as typed `.ts` modules. TE1 strip parity:
-// each typed module minus its types IS its 'both' twin, code string included, and a type module strips to nothing.
-// TE3 strict types: one tsc run at the end finds zero errors in every typed module under the strictest consumer tsconfig.
+// emitMode 'ts' fuzz lane: TE1 checks stripped modules match 'both' (code string included) and t/ modules strip empty.
+// TE3 type-checks all emitted modules together under the strictest consumer tsconfig.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -25,7 +24,7 @@ export interface TypedEmitReport {
   runs: number;
   violations: TypedEmitViolation[];
   crashes: CrashRecord[];
-  /** Typed modules TE1 compared, the lane's anti-vacuity count. **/
+  /** Anti-vacuity count of typed modules TE1 compared. **/
   typedModules: number;
 }
 
@@ -67,7 +66,6 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
       },
       (round) => round.run('typed', round.round, (seed) => fuzzOneType(both, typed, seed, gen, runDir, violations, counts))
     );
-    // TE3: one strict type check over every module the run wrote.
     const output = strictestTypeCheck(runDir, ['seed-*/**/*.ts']);
     for (const line of output.split('\n').filter((entry) => /error TS\d+/.test(entry))) {
       const seed = Number(/seed-(\d+)/.exec(line)?.[1] ?? 0);
