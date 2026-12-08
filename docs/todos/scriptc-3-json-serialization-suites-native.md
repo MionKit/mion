@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: blocked
+status: ready
 created: 2026-12-06
 ---
 
@@ -12,9 +12,8 @@ created: 2026-12-06
 RunTypes must work when compiled by scriptc (TypeScript to a native binary). Every existing suite runs in node
 and as a scriptc binary and passes the same tests.
 
-Blocked until the validation suites run in the scriptc lane on main (`pnpm miondevx core scriptc-suites`), with
-the two skip flags (`no-compile`: left out of the build, `no-run`: built but skipped at run time) and the
-`--recheck-flags` option in place.
+The validation suites already run in `pnpm miondevx core scriptc-suites`, with the two skip flags (`no-compile`:
+left out of the build, `no-run`: built but skipped at run time) and `--recheck-flags` in place.
 
 This step covers the JSON families: prepare for JSON, restore from JSON, the encoders and the decoders. Two things
 are specific to them:
@@ -27,7 +26,7 @@ are specific to them:
 Rules agreed with the user: one generator for every emit mode, typed parameters and return types are enough,
 bodies get types only where a transform needs them, and a case is flagged only when scriptc lacks the feature.
 
-### Measured (scriptc 0.5.0, Linux x64, 2026-12-06)
+### Measured (scriptc 0.5.0 / 0.5.1, Linux x64, 2026-12-06 / 2026-12-08)
 
 Time per call, a small object with a nested object:
 
@@ -48,6 +47,10 @@ Behavior, each from a small program run in node and scriptc:
 - After a typed parse, writing a member with another type in place throws:
   `v.when = new Date(v.when)` gives `expected string at $.when, got Date`. The same write on a plain-parsed value
   works.
+- Using a union wire type for in-place mutate (`{ id: number; when: string | Date }`, then casting `v as Target`)
+  emits `SC6001` in scriptc 0.5.1 and copies the object anyway on layout conversion. Single-pass clone
+  (`const r: Target = { id: v.id, when: new Date(v.when) }; if (v.opt !== undefined) r.opt = v.opt;`) builds with
+  zero warnings and allocates once directly in the target layout.
 - Building a NEW object from the typed-parsed value works, also through `any`:
   `const r0: any = {}; r0.id = v.id; r0.when = new Date(v.when)`.
 - `const _r: any = {id: v.id}; _r.email = v.email` is a BUILD error when `v` is typed. With the local typed as
@@ -102,25 +105,28 @@ Behavior, each from a small program run in node and scriptc:
 
 ### 2. Prepare (clone)
 
-- `sigToJson` (`tf/tsmark.go:102`): the clone prepare returns `W_<id>` when one exists.
-- The local the body builds is typed with it, so adding an optional member later compiles
+- `sigToJson` (`tf/tsmark.go:102`): the clone prepare takes `T_<id>` and returns `W_<id>` when one exists.
+- The object transform builds the wire object in a single pass with no intermediate object copies: an object
+  literal for all required members typed as `W_<id>`, then optional members assigned onto that same local
   (`tf/json_prepare_clone.go:408-433`, and the index-signature and merged-union builders).
 - `tsannotate.variableNeedsAny` (`ts-go-runtypes/pkg/cachegen/tsannotate/tsannotate.go:179`) must not put `any`
   on a local the emitter already typed.
 
-### 3. Restore (clone and compact) stops writing into its input
+### 3. Restore (clone and compact) builds once, typed, without writing into its input
 
-- `tf/json_restore_clone.go:126`: compute the child result straight into the new object, not through the input
-  member. Same for `tf/json_compact_restore.go:187-192`.
+- `tf/json_restore_clone.go:99-135`: build the target object in a single pass typed as `T_<id>` (object literal
+  for required members with their transformed values, then optional members assigned onto that same local), never
+  mutating the input object and never creating intermediate objects per property. Same non-mutating rule for
+  `tf/json_compact_restore.go:187-192`.
 - Kinds that delegate to the mutate emitter (:72) and change the kind of a member (Date, bigint, Map, Set, tuple
-  slots) must write to the new object too.
+  slots) must write into the new object too.
 - This changes generated code in every emit mode. The clone family already promises not to touch its input on
   encode; the suites assert it (`assertCloneCloneRoundTrip`). Add the same assertion for decode.
 
 ### 4. Encoder and decoder use the typed JSON calls
 
-- Encoder (`tf/json_composite.go:258`): with a typed prepare result, `JSON.stringify` is the typed call. Nothing
-  else changes.
+- Encoder (`tf/json_composite.go:258`): with a typed prepare result (`W_<id>`), `JSON.stringify` is the typed
+  call. Nothing else changes.
 - Decoder (`tf/json_composite.go:278`):
 
   ```ts
@@ -132,8 +138,11 @@ Behavior, each from a small program run in node and scriptc:
 
   In node the first line is the plain parse and never throws `TypeError`, so nothing changes there. In scriptc the
   fallback keeps a wrong shape readable inside the body; it still throws when returned as `T` (see Plan 6). The
-  fallback is there so a later decode-and-validate function can reuse this body unchanged.
-- Mutate decoders keep the plain parse: their restore writes in place by definition, which the typed parse forbids.
+  fallback is there so `createJsonParseFn` can reuse this pattern cleanly.
+- **Mutate strategy in scriptc**: `clone` is the native fast-path strategy. Do NOT add union wire types for
+  `mutate` (scriptc 0.5.1 warns `SC6001` and copies the object on layout conversion anyway). Mutate decoders keep
+  plain `JSON.parse(s)` and untyped bodies; if any mutate case still fails in scriptc due to in-place type change,
+  flag it `no-run` (scriptc requires `clone` for typed wire-to-JS transforms).
 - Compact decoders keep the plain parse in this step.
 
 ### 5. Suites through the lane
