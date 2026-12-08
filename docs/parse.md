@@ -5,7 +5,7 @@
 Build a new generated function family, `parse`, that fuses **wire decoding** (`restoreFromJson`) and **validation** (`validate`) into a single pass.
 
 Why now:
-- **Speed**: one walk over the data with **zero error arrays, zero path arrays, and zero `try/catch` unwind overhead**. Callers needing full per-field error lists with paths catch `ValidationError` and run `getValidationErrors(restoreFromJson(raw))` on the cold path (same two-tier pattern as `validate` -> `getValidationErrors`).
+- **Speed**: one walk over the data with **zero error arrays, zero path arrays, and zero `try/catch` unwind overhead**. Callers needing full per-field error lists with paths check `isParseValidationError(err)` and run `getValidationErrors(restoreFromJson(raw))` on the cold path (same two-tier pattern as `validate` -> `getValidationErrors`).
 - **Exact parity**: `parse` matches `restoreFromJson` + `validate` 1-to-1, only failing fast on the first mismatch.
 
 ---

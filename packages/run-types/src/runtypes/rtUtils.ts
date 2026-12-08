@@ -208,7 +208,7 @@ const rtUtils = {
   invalid(expected?: string): Error {
     return new Error(expected ? `${PARSE_VALIDATION_ERROR_PREFIX}: ${expected}` : PARSE_VALIDATION_ERROR_PREFIX);
   },
-  isInvalid(err: unknown): boolean {
+  isInvalid(err: unknown): err is Error {
     return isParseValidationError(err);
   },
   // Custom user-class (de)serializer lookup, called by emitted bodies with the class node's `rt.ID` plus its

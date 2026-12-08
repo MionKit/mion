@@ -19,6 +19,7 @@ overrideParse<CustomParsed>((value) => ({raw: String(value)}));
 
 describe('parse phase 0: rtUtils invalid helpers & exports', () => {
   it('exposes invalid and isInvalid on rtUtils with PARSE_VALIDATION_ERROR_PREFIX', () => {
+    expect(PARSE_VALIDATION_ERROR_PREFIX).toBe('rt-parse-validation-error');
     const utl = getRTUtils();
     const val = utl.invalid('number');
     expect(val).toBeInstanceOf(Error);

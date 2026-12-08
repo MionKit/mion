@@ -513,4 +513,21 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     expect(parseSub(wireDate)).toEqual({kind: 'date', data: new Date('2026-01-01T00:00:00.000Z')});
     expectValidationError(parseSub, [-1, {...wireDate[1], extra: 1}], 'union');
   });
+
+  it('union try/catch rethrows non-validation decode errors instead of swallowing them (static & reflection)', () => {
+    type UrlOrNumObj = {link: URL} | {b: number};
+    const parseStatic = createParseFn<UrlOrNumObj>();
+    const sample: UrlOrNumObj = {b: 1};
+    const parseRefl = createParseFn(sample);
+
+    expect(parseStatic([-1, {link: 'https://example.com'}])).toEqual({link: new URL('https://example.com')});
+    expect(parseStatic([-1, {b: 42}])).toEqual({b: 42});
+    expect(() => parseStatic([-1, {link: 'not-a-url'}])).toThrow(TypeError);
+    expectValidationError(parseStatic, [-1, {link: 123}], 'union');
+
+    expect(parseRefl([-1, {link: 'https://example.com'}])).toEqual({link: new URL('https://example.com')});
+    expect(parseRefl([-1, {b: 42}])).toEqual({b: 42});
+    expect(() => parseRefl([-1, {link: 'not-a-url'}])).toThrow(TypeError);
+    expectValidationError(parseRefl, [-1, {link: 123}], 'union');
+  });
 });
