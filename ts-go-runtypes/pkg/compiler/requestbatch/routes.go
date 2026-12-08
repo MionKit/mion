@@ -36,7 +36,6 @@ func (scope *fileScope) itemRouteIds(node *ast.Node) ([]string, string) {
 	return scope.typeRouteIds(scope.typeChecker.GetTypeAtLocation(node))
 }
 
-// typeRouteIds reads every route id a RouteSubRequest type (or union of them) may run.
 func (scope *fileScope) typeRouteIds(itemType *checker.Type) ([]string, string) {
 	if itemType == nil {
 		return nil, reasonNotRoute
@@ -63,7 +62,6 @@ func (scope *fileScope) typeRouteIds(itemType *checker.Type) ([]string, string) 
 	return ids, ""
 }
 
-// tupleElementTypes returns the element types when routesArg has a fixed tuple type (no optional, rest or variadic slots).
 func (scope *fileScope) tupleElementTypes(routesArg *ast.Node) ([]*checker.Type, bool) {
 	if routesArg == nil {
 		return nil, false
@@ -79,7 +77,6 @@ func (scope *fileScope) tupleElementTypes(routesArg *ast.Node) ([]*checker.Type,
 	return scope.typeChecker.GetTypeArguments(routesType), true
 }
 
-// tupleInitElements returns the initializer's array-literal elements when routesArg is an un-reassigned same-file binding.
 func (scope *fileScope) tupleInitElements(routesArg *ast.Node, count int) []*ast.Node {
 	if routesArg == nil || routesArg.Kind != ast.KindIdentifier {
 		return nil
