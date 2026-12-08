@@ -118,6 +118,7 @@ describe('the lane list has one source of truth: the miondevx FUZZ registry', ()
   });
 
   it('a lane with its own soak workflow has that workflow and the release gate calls it', () => {
+    expect(ownWorkflowLanes.length).toBeGreaterThan(0);
     for (const lane of ownWorkflowLanes) {
       const workflow = registry[lane].soakWorkflow;
       expect(releaseGate).toContain(`uses: ./.github/workflows/${workflow}`);
@@ -146,20 +147,47 @@ describe('every soak lane carries a quick budget (the per-PR tier)', () => {
 });
 
 describe('ci.yml partitions time-boxed and count-based fuzz lanes cleanly', () => {
+  const ciJob = (name: string): string => {
+    const start = ci.indexOf(`\n  ${name}:\n`);
+    expect(start, `ci.yml has no job '${name}'`).toBeGreaterThan(-1);
+    const next = ci.slice(start + 1).search(/\n {2}[\w-]+:\n/);
+    return next === -1 ? ci.slice(start) : ci.slice(start, start + 1 + next);
+  };
+
   it('js-fuzz-timeboxed runs exactly the time-boxed lanes at --quick', () => {
-    const command = /pnpm miondevx core fuzz ([a-z0-9 ]+) --quick/.exec(ci);
+    const command = /pnpm miondevx core fuzz ([a-z0-9 ]+) --quick/.exec(ciJob('js-fuzz-timeboxed'));
     expect(command, 'ci.yml has no `miondevx core fuzz … --quick` invocation').not.toBeNull();
     expect(command![1].trim().split(' ').sort()).toEqual(timeBoxedLanes);
   });
 
   it("the fuzz sweep excludes exactly the time-boxed lanes' files (nothing double-runs)", () => {
-    const excluded = /--exclude '\*\*\/test\/fuzz\/\{([^}]*)\}\.integration\.test\.ts'/.exec(ci);
+    const excluded = /--exclude '\*\*\/test\/fuzz\/\{([^}]*)\}\.integration\.test\.ts'/.exec(ciJob('js-fuzz-sweep'));
     expect(excluded, 'ci.yml sweep no longer excludes time-boxed lane files').not.toBeNull();
     const stems = excluded![1].split(',');
     expect(stems).toHaveLength(timeBoxedLanes.length);
     for (const lane of timeBoxedLanes) {
       const stem = registry[lane].patterns[0].replace(/\.integration$/, '');
       expect(stems.some((s) => s.includes(stem))).toBe(true);
+    }
+  });
+
+  it("the sweep pins the count-based JS lanes' quick env values to the registry", () => {
+    const sweep = ciJob('js-fuzz-sweep');
+    const jsCountLanes = countBasedLanes.filter((lane) => !registry[lane].hasGoTest);
+    expect(jsCountLanes.length).toBeGreaterThan(0);
+    for (const lane of jsCountLanes) {
+      for (const [k, v] of Object.entries(registry[lane].quick)) expect(sweep, `${lane} ${k}`).toContain(`${k}: '${v}'`);
+    }
+  });
+
+  it("the Go suite pins the Go lanes' quick budgets to the registry", () => {
+    const goSuite = ciJob('go-suite');
+    const goLanes = Object.keys(registry).filter(
+      (lane) => registry[lane].hasGoTest && Object.keys(registry[lane].quick).length > 0
+    );
+    expect(goLanes.length).toBeGreaterThan(0);
+    for (const lane of goLanes) {
+      for (const [k, v] of Object.entries(registry[lane].quick)) expect(goSuite, `${lane} ${k}`).toContain(`${k}: '${v}'`);
     }
   });
 });

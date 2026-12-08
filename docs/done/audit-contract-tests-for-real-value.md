@@ -35,7 +35,7 @@ permanent dependencies. Any temporary script or parser used to help audit must b
      files just to replace deleted copy tests. Keep the diff focused on trimming.
 4. If an entire `*-contracts.test.ts` file has no real invariants left after trimming, delete the file.
    (All 15 files retained genuine cross-file invariants, safety gates, or unit tests of repo scripts, so all 15 stayed
-   with 2,212 lines removed overall: 7,931 -> 5,719 lines.)
+   with 2,180 lines removed overall: 7,931 -> 5,751 lines.)
 5. Update `.agents/docs/testing.md` with a short rule: contract tests pin cross-file invariants and safety gates only,
    never restate source lines.
 6. Run `pnpm run lint` and devtools tests (`pnpm test` / devtools-core). Include a per-file summary in the PR

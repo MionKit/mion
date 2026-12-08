@@ -379,8 +379,12 @@ describe('js-suite and js-serial — the passed test lists', () => {
     expect(oneWorker.length).toBeGreaterThan(0);
     const named = (body: string, flag: string) =>
       commandsOf(body).map((line) => [...line.matchAll(new RegExp(`${flag} (\\S+)`, 'g'))].map((match) => match[1]).sort());
-    for (const names of named(jobOf(ci, 'js-suite'), '--skip-project')) expect(names).toEqual(oneWorker);
-    for (const names of named(jobOf(ci, 'js-serial'), '--project')) expect(names).toEqual(oneWorker);
+    const suiteRuns = named(jobOf(ci, 'js-suite'), '--skip-project');
+    const serialRuns = named(jobOf(ci, 'js-serial'), '--project');
+    expect(suiteRuns.length).toBeGreaterThan(0);
+    expect(serialRuns.length).toBeGreaterThan(0);
+    for (const names of suiteRuns) expect(names).toEqual(oneWorker);
+    for (const names of serialRuns) expect(names).toEqual(oneWorker);
   });
 });
 
