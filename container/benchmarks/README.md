@@ -197,9 +197,8 @@ each round's numbers and their spread kept in `results/<name>.json`. A short slo
 machine then costs one round of one competitor instead of its whole run. `--quick` is one
 short round. Then `aggregate.mjs` prints the table + coverage. It exits non-zero if
 any competitor has a `fail`/`errored` case, so the run doubles as a cross-library
-conformance test. Each run also **publishes** the per-competitor JSON into the
-canonical `<repo>/.docdata/container/benchmarks/` dir, which the docs website mounts
-read-only (`MION_DOCDATA`) to build benchmark docs from. Env knobs: `MION_VALIDATION_BENCH_NO_TIMING=1` (correctness only, fast),
+conformance test. Each run also **publishes** the per-competitor JSON into
+`<repo>/.docdata/benchmarks/`. Env knobs: `MION_VALIDATION_BENCH_NO_TIMING=1` (correctness only, fast),
 `MION_VALIDATION_BENCH_TIME_MS=50` (per-cell window, per round), `MION_VALIDATION_BENCH_ROUNDS=3`
 (or `--rounds <n>`). typia runs **by default**, in
 every lane including `--quick`; a typia build that fails FAILS the run like any other

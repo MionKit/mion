@@ -536,7 +536,6 @@ describe('website-site-config', () => {
       site,
       repoContext: REPO_ROOT,
       mountOpts: '',
-      docdataDir: join(REPO_ROOT, '.docdata'),
       volNuxt: 'n',
       volData: 'd',
       volCache: 'c',
@@ -586,7 +585,6 @@ describe('website-site-config', () => {
         site,
         repoContext: repo,
         mountOpts: '',
-        docdataDir: join(repo, '.docdata'),
         volNuxt: 'n',
         volData: 'd',
         volCache: 'c',
@@ -604,7 +602,6 @@ describe('website-site-config', () => {
         'd:/app/.data',
         'c:/app/node_modules/.cache',
       ]);
-      expect(existsSync(join(repo, '.docdata')), 'no stray folder in the other repo').toBe(false);
       // the path a site's nuxt.config.ts can extend mion's shared layer through
       expect(envArgs(cfg)).toContain('MION_WEBSITE_LAYERS=/app/site-layers');
       expect((envArgs(cfg) as string[]).join(' ')).not.toContain('MION_WEBSITE_BENCH_DATA');

@@ -53,7 +53,6 @@ function config(env = process.env) {
     poll,
     runNetwork: env.MION_WEBSITE_RUN_NETWORK || '',
     repoContext: site.repoContext,
-    docdataDir: env.MION_WEBSITE_DOCDATA || join(site.repoContext, '.docdata'),
     skipPlayground: env.MION_WEBSITE_SKIP_PLAYGROUND === '1',
     notes: env.MION_WEBSITE_NOTES === '1',
     smokeTimeout: env.MION_WEBSITE_SMOKE_TIMEOUT || '',
@@ -108,10 +107,6 @@ export function mountArgs(cfg) {
     if (existsSync(depDir)) args.push('-v', `${realpathSync(depDir)}:/repo-context/node_modules/${dep}:ro${cfg.mountOpts}`);
   }
   if (site.benchData) args.push('-v', `${site.benchData}:${BENCH_DATA_MOUNT}:ro${cfg.mountOpts}`);
-  // Generated benchmark/test results the docs read (MION_DOCDATA=/app/.docdata).
-  // Only mion's site makes the folder: another repo gets no stray directory.
-  if (site.isMion) mkdirSync(cfg.docdataDir, {recursive: true});
-  if (existsSync(cfg.docdataDir)) args.push('-v', `${cfg.docdataDir}:/app/.docdata:ro${cfg.mountOpts}`);
   args.push('-v', `${cfg.volNuxt}:/app/.nuxt`);
   args.push('-v', `${cfg.volData}:/app/.data`);
   args.push('-v', `${cfg.volCache}:/app/node_modules/.cache`);
@@ -119,11 +114,10 @@ export function mountArgs(cfg) {
 }
 
 const netArgs = (cfg) => (cfg.runNetwork ? [`--network=${cfg.runNetwork}`] : []);
-// MION_REPO_ROOT/MION_DOCDATA point the resolvers at the mounted repo context + results.
+// MION_REPO_ROOT points the resolvers at the mounted repo context.
 // MION_WEBSITE_LAYERS is what a site's nuxt.config.ts extends the layers through.
 export const envArgs = (cfg) => [
   '-e', 'MION_REPO_ROOT=/repo-context',
-  '-e', 'MION_DOCDATA=/app/.docdata',
   '-e', `MION_WEBSITE_LAYERS=${LAYERS_MOUNT}`,
   ...(cfg.site.benchData ? ['-e', `MION_WEBSITE_BENCH_DATA=${BENCH_DATA_MOUNT}`] : []),
   ...(cfg.notes ? ['-e', 'MION_WEBSITE_NOTES=1'] : []),

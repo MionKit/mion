@@ -79,7 +79,6 @@ image (offline, or to test a dep bump before pushing).
 | `MION_WEBSITE_REMOTE_IMAGE` | `ghcr.io/mionkit/tsrt-website:latest` | Published image ref to pull.        |
 | `MION_WEBSITE_CONTAINER`  | `container` in `website.config.json` | Container + cache volume name prefix. |
 | `MION_WEBSITE_REPO_CONTEXT` | the repo holding `website.config.json` | Checkout whose code the docs show, mounted read-only for code-import/twoslash. |
-| `MION_WEBSITE_DOCDATA`    | `<repo>/.docdata` | Generated benchmark/test result JSON, mounted read-only at `/app/.docdata`. |
 
 ### Documenting first-party code (repo context)
 
