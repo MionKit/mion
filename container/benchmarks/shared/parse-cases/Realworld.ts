@@ -2,85 +2,13 @@
 
 import type {SharedParseCase} from './types.ts';
 
-export interface ParseUser {
-  id: number;
-  email: string;
-  name: string;
-  age?: number;
-  roles: ('admin' | 'editor' | 'user')[];
-  active: boolean;
-  createdAt: string;
-}
-
-export interface ParseAddress {
-  street: string;
-  city: string;
-  state: string;
-  zip: string;
-  country: string;
-}
-
-export interface ParseOrderItem {
-  sku: string;
-  name: string;
-  qty: number;
-  price: number;
-}
-
-export interface ParseOrder {
-  id: string;
-  customer: {id: number; email: string};
-  items: ParseOrderItem[];
-  shipping: ParseAddress;
-  status: 'pending' | 'paid' | 'shipped' | 'delivered' | 'cancelled';
-  total: number;
-  note?: string;
-}
-
-export interface ParseBlogPost {
-  id: number;
-  title: string;
-  slug: string;
-  body: string;
-  tags: string[];
-  author: {name: string; email: string};
-  published: boolean;
-  publishedAt?: string;
-  meta: {views: number; likes: number};
-}
-
-export interface ParseProduct {
-  id: string;
-  name: string;
-  description: string;
-  price: number;
-  currency: 'USD' | 'EUR' | 'GBP';
-  inStock: boolean;
-  categories: string[];
-  dimensions?: {width: number; height: number; depth: number};
-}
-
-export interface ParseProductPage {
-  data: ParseProduct[];
-  page: number;
-  pageSize: number;
-  total: number;
-  hasMore: boolean;
-}
-
-export interface ParseToBeChecked {
-  number: number;
-  negNumber: number;
-  maxNumber: number;
-  string: string;
-  longString: string;
-  boolean: boolean;
-  deeplyNested: {
-    foo: string;
-    num: number;
-    bool: boolean;
-  };
-}
+export type {
+  User as ParseUser,
+  Order as ParseOrder,
+  BlogPost as ParseBlogPost,
+  ProductPage as ParseProductPage,
+  ToBeChecked as ParseToBeChecked,
+} from '../cases/realworld/index.ts';
 
 export interface ParseUserWithDates {
   id: number;
@@ -245,15 +173,15 @@ export const REALWORLD = {
       ],
     }),
     verifyDecoded: (decoded: unknown) => {
-      const u = decoded as ParseUserWithDates;
+      const user = decoded as ParseUserWithDates;
       return (
-        u != null &&
-        typeof u === 'object' &&
-        u.createdAt instanceof Date &&
-        !Number.isNaN(u.createdAt.getTime()) &&
-        u.lastLogin?.at instanceof Date &&
-        !Number.isNaN(u.lastLogin.at.getTime()) &&
-        (u.updatedAt === undefined || (u.updatedAt instanceof Date && !Number.isNaN(u.updatedAt.getTime())))
+        user != null &&
+        typeof user === 'object' &&
+        user.createdAt instanceof Date &&
+        !Number.isNaN(user.createdAt.getTime()) &&
+        user.lastLogin?.at instanceof Date &&
+        !Number.isNaN(user.lastLogin.at.getTime()) &&
+        (user.updatedAt === undefined || (user.updatedAt instanceof Date && !Number.isNaN(user.updatedAt.getTime())))
       );
     },
   },
@@ -282,15 +210,15 @@ export const REALWORLD = {
       ],
     }),
     verifyDecoded: (decoded: unknown) => {
-      const e = decoded as ParseEventPayload;
+      const event = decoded as ParseEventPayload;
       return (
-        e != null &&
-        typeof e === 'object' &&
-        typeof e.id === 'bigint' &&
-        e.occurredAt instanceof Date &&
-        !Number.isNaN(e.occurredAt.getTime()) &&
-        e.source instanceof URL &&
-        e.tags instanceof Set
+        event != null &&
+        typeof event === 'object' &&
+        typeof event.id === 'bigint' &&
+        event.occurredAt instanceof Date &&
+        !Number.isNaN(event.occurredAt.getTime()) &&
+        event.source instanceof URL &&
+        event.tags instanceof Set
       );
     },
   },

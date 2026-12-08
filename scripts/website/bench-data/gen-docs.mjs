@@ -48,7 +48,8 @@ const OUT_ROOT = path.join(REPO_ROOT, 'container/website/site-layers/mion-io/pub
 
 // Stable competitor column order (mirrors aggregate.mjs PREFERRED).
 const PREFERRED = ['mion', 'zod', 'typebox', 'ajv', 'typia'];
-const order = (a, b) => (PREFERRED.indexOf(a) + 1 || 99) - (PREFERRED.indexOf(b) + 1 || 99) || a.localeCompare(b);
+const orderBy = (list) => (a, b) => (list.indexOf(a) + 1 || 99) - (list.indexOf(b) + 1 || 99) || a.localeCompare(b);
+const order = orderBy(PREFERRED);
 
 // Run environment (os / cpu / library versions) captured by container/benchmarks/capture-env.mjs.
 // Optional — absent until a benchmark run (or `bench:capture-env`) writes results/env.json.
@@ -764,8 +765,7 @@ function stampSerializationMeta() {
 // from container/benchmarks/results/parse/*.json.
 const PARSE_CASES_DIR = path.join(BENCH_DIR, 'shared/parse-cases');
 const PARSE_CASES_REPO_DIR = 'container/benchmarks/shared/parse-cases';
-const PARSE_ORDER = BENCH_COLUMNS.parse;
-const parseOrder = (a, b) => (PARSE_ORDER.indexOf(a) + 1 || 99) - (PARSE_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b);
+const parseOrder = orderBy(BENCH_COLUMNS.parse);
 
 const PARSE_SOURCE_SPEC = [
   {col: 'mion (parse · clone)', file: 'mion/parseCases.ts', varName: 'parseCloneCases'},
@@ -778,22 +778,8 @@ const PARSE_SOURCE_SPEC = [
   {col: 'zod', file: 'zod/parseCases.ts', varName: 'parseCases'},
 ];
 
-function readParseResults(dir) {
-  if (!fs.existsSync(dir)) return [];
-  const out = [];
-  for (const file of fs.readdirSync(dir).filter((f) => /^[^.]+\.json$/.test(f))) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
-      if (typeof parsed?.competitor === 'string' && Array.isArray(parsed.cases) && parsed.summary) out.push(parsed);
-    } catch {
-      // Ignore unreadable files.
-    }
-  }
-  return out;
-}
-
 export function buildParseBench({resultsDir = path.join(RESULTS_DIR, 'parse'), outRoot = OUT_ROOT, env = ENV} = {}) {
-  const results = readParseResults(resultsDir);
+  const results = readCompetitorResults(resultsDir);
   if (results.length === 0) {
     process.stderr.write(`skip parse bench: no results in ${resultsDir} (run \`pnpm miondevx bench parse\` first)\n`);
     return 0;

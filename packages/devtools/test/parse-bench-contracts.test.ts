@@ -1,13 +1,40 @@
 // Contract tests for the parse benchmark suite: column order, GitHub case source
 // resolution, gen-docs buildParseBench output shape (valid + invalid metrics, versions,
-// hover detail JSON), and CLI subcommand wiring.
+// hover detail JSON), aggregate --parse exit codes, parseRunner correctness/isolation,
+// website page + benchAggregate compatibility, and CLI/registry wiring.
 import {describe, it, expect} from 'vitest';
-import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+
+function makeSyntheticParseResult(
+  competitor: string,
+  slug: string,
+  cases: {key: string; group: string; name: string; status: string; valid: number; invalid: number}[]
+) {
+  const ok = cases.filter((entry) => entry.status === 'ok').length;
+  const fail = cases.filter((entry) => entry.status === 'fail').length;
+  const errored = cases.filter((entry) => entry.status === 'errored').length;
+  const notSupported = cases.filter((entry) => entry.status === 'not-supported').length;
+  return {
+    competitor,
+    slug,
+    generatedAt: '2026-12-08T00:00:00.000Z',
+    runtime: 'node',
+    env: {node: 'v26.0.0', timeMs: 50, noTiming: false},
+    cases: cases.map((entry) => ({
+      key: entry.key,
+      group: entry.group,
+      name: entry.name,
+      parse: {status: entry.status, validOpsSec: entry.valid, invalidOpsSec: entry.invalid, mixedOpsSec: 0, detail: null},
+    })),
+    summary: {total: cases.length, parse: {ok, fail, errored, notSupported}, fail, errored},
+  };
+}
 
 describe('parse benchmark contracts', () => {
   it('registers parse columns in BENCH_COLUMNS and validates them', async () => {
@@ -42,77 +69,76 @@ describe('parse benchmark contracts', () => {
     }
   });
 
-  it('builds parse website bench-data with valid + invalid metrics, versions, sources, and hover detail', async () => {
+  it('builds parse website bench-data, passes aggregate --parse, and renders via benchAggregate', async () => {
     const {buildParseBench} = (await import(path.join(REPO_ROOT, 'scripts/website/bench-data/gen-docs.mjs'))) as {
       buildParseBench: (opts: {resultsDir: string; outRoot: string; env?: Record<string, unknown>}) => number;
+    };
+    const {aggregateRows} = (await import(
+      path.join(REPO_ROOT, 'container/website/site-layers/shared/app/utils/benchAggregate.js')
+    )) as {
+      aggregateRows: (
+        sections: unknown[],
+        competitors: string[],
+        metricKey: string,
+        lowerBetter?: boolean
+      ) => {key: string; values: Record<string, {valid?: number}>}[];
     };
 
     const tmp = mkdtempSync(path.join(tmpdir(), 'parse-bench-docs-'));
     try {
-      const resultsDir = path.join(tmp, 'results');
+      const resultsRoot = path.join(tmp, 'results');
+      const parseDir = path.join(resultsRoot, 'parse');
       const outRoot = path.join(tmp, 'out');
-      mkdtempSync(path.join(tmp, 'scratch-'));
-      // Write synthetic parse results for two Mion variants + zod + typia (with a not-supported wire case).
-      const mkResult = (
-        competitor: string,
-        slug: string,
-        cases: {key: string; group: string; name: string; status: string; valid: number; invalid: number}[]
-      ) => ({
-        competitor,
-        slug,
-        generatedAt: '2026-12-08T00:00:00.000Z',
-        runtime: 'node',
-        env: {node: 'v26.0.0', timeMs: 50, noTiming: false},
-        cases: cases.map((c) => ({
-          key: c.key,
-          group: c.group,
-          name: c.name,
-          parse: {status: c.status, validOpsSec: c.valid, invalidOpsSec: c.invalid, mixedOpsSec: 0, detail: null},
-        })),
-        summary: {total: cases.length, parse: {ok: cases.length, fail: 0, errored: 0, notSupported: 0}, fail: 0, errored: 0},
-      });
+      mkdirSync(parseDir, {recursive: true});
 
-      const {mkdirSync} = await import('node:fs');
-      mkdirSync(resultsDir, {recursive: true});
       writeFileSync(
-        path.join(resultsDir, 'mion-parse-clone.json'),
+        path.join(parseDir, 'mion-parse-clone.json'),
         JSON.stringify(
-          mkResult('mion (parse · clone)', 'mion-parse-clone', [
+          makeSyntheticParseResult('mion (parse · clone)', 'mion-parse-clone', [
             {key: 'REALWORLD.user', group: 'REALWORLD', name: 'user', status: 'ok', valid: 2_500_000, invalid: 4_000_000},
             {key: 'WIRE_TYPES.date', group: 'WIRE_TYPES', name: 'date', status: 'ok', valid: 1_800_000, invalid: 3_500_000},
           ])
         )
       );
       writeFileSync(
-        path.join(resultsDir, 'mion-parse-mutate.json'),
+        path.join(parseDir, 'mion-parse-mutate.json'),
         JSON.stringify(
-          mkResult('mion (parse · mutate)', 'mion-parse-mutate', [
+          makeSyntheticParseResult('mion (parse · mutate)', 'mion-parse-mutate', [
             {key: 'REALWORLD.user', group: 'REALWORLD', name: 'user', status: 'ok', valid: 3_200_000, invalid: 4_200_000},
             {key: 'WIRE_TYPES.date', group: 'WIRE_TYPES', name: 'date', status: 'ok', valid: 2_100_000, invalid: 3_600_000},
           ])
         )
       );
       writeFileSync(
-        path.join(resultsDir, 'zod.json'),
+        path.join(parseDir, 'zod.json'),
         JSON.stringify(
-          mkResult('zod', 'zod', [
+          makeSyntheticParseResult('zod', 'zod', [
             {key: 'REALWORLD.user', group: 'REALWORLD', name: 'user', status: 'ok', valid: 400_000, invalid: 200_000},
             {key: 'WIRE_TYPES.date', group: 'WIRE_TYPES', name: 'date', status: 'ok', valid: 300_000, invalid: 150_000},
           ])
         )
       );
       writeFileSync(
-        path.join(resultsDir, 'typia.json'),
+        path.join(parseDir, 'typia.json'),
         JSON.stringify(
-          mkResult('typia', 'typia', [
+          makeSyntheticParseResult('typia', 'typia', [
             {key: 'REALWORLD.user', group: 'REALWORLD', name: 'user', status: 'ok', valid: 2_000_000, invalid: 1_500_000},
             {key: 'WIRE_TYPES.date', group: 'WIRE_TYPES', name: 'date', status: 'not-supported', valid: 0, invalid: 0},
           ])
         )
       );
 
+      // aggregate.mjs --parse exits 0 when every supported case passed.
+      const aggOk = spawnSync('node', [path.join(REPO_ROOT, 'container/benchmarks/aggregate.mjs'), '--parse'], {
+        env: {...process.env, MION_VALIDATION_BENCH_RESULTS_DIR: resultsRoot},
+        encoding: 'utf8',
+      });
+      expect(aggOk.status, aggOk.stderr || aggOk.stdout).toBe(0);
+      expect(aggOk.stdout).toContain('PARSE · valid input');
+      expect(aggOk.stdout).toContain('PARSE · invalid input fail-fast');
+
       const count = buildParseBench({
-        resultsDir,
+        resultsDir: parseDir,
         outRoot,
         env: {
           generatedAt: '2026-12-08T00:00:00.000Z',
@@ -128,7 +154,7 @@ describe('parse benchmark contracts', () => {
       const index = JSON.parse(readFileSync(path.join(outRoot, 'parse', 'index.json'), 'utf8'));
       expect(index.bench).toBe('parse');
       expect(index.showInvalid).toBe(true);
-      expect(index.metrics.map((m: {key: string}) => m.key)).toEqual(['parse', 'parseInvalid']);
+      expect(index.metrics.map((metric: {key: string}) => metric.key)).toEqual(['parse', 'parseInvalid']);
       expect(index.competitors).toEqual(['mion (parse · clone)', 'mion (parse · mutate)', 'typia', 'zod']);
       expect(index.versions).toEqual({
         'mion (parse · clone)': '0.12.0',
@@ -136,7 +162,7 @@ describe('parse benchmark contracts', () => {
         typia: '14.0.6',
         zod: '4.6.6',
       });
-      expect(index.sections.map((s: {key: string; source: string}) => [s.key, s.source])).toEqual([
+      expect(index.sections.map((section: {key: string; source: string}) => [section.key, section.source])).toEqual([
         ['REALWORLD', 'container/benchmarks/shared/parse-cases/Realworld.ts'],
         ['WIRE_TYPES', 'container/benchmarks/shared/parse-cases/WireTypes.ts'],
       ]);
@@ -147,19 +173,107 @@ describe('parse benchmark contracts', () => {
         parseInvalid: {valid: 4_000_000, status: 'ok'},
       });
 
+      // Website page props match index.json metrics and benchAggregate computes rows cleanly.
+      const pageMd = readFileSync(
+        path.join(REPO_ROOT, 'container/website/content/03.benchmarks/03.runtypes/06.parse.md'),
+        'utf8'
+      );
+      expect(pageMd).toContain(':runtypes-bench-bars{bench="parse" metric="parse,parseInvalid"}');
+      const validRows = aggregateRows(index.sections, index.competitors, 'parse', false);
+      const invalidRows = aggregateRows(index.sections, index.competitors, 'parseInvalid', false);
+      expect(validRows.find((row) => row.key === '__overall__')?.values['mion (parse · clone)']?.valid).toBeGreaterThan(0);
+      expect(invalidRows.find((row) => row.key === '__overall__')?.values['mion (parse · clone)']?.valid).toBeGreaterThan(0);
+
       const detail = JSON.parse(readFileSync(path.join(outRoot, 'parse', 'REALWORLD.user.json'), 'utf8'));
       expect(detail.competitors.length).toBeGreaterThanOrEqual(4);
+
+      // aggregate.mjs --parse exits 1 when a competitor has a failing case.
+      writeFileSync(
+        path.join(parseDir, 'zod.json'),
+        JSON.stringify(
+          makeSyntheticParseResult('zod', 'zod', [
+            {key: 'REALWORLD.user', group: 'REALWORLD', name: 'user', status: 'fail', valid: 0, invalid: 0},
+          ])
+        )
+      );
+      const aggFail = spawnSync('node', [path.join(REPO_ROOT, 'container/benchmarks/aggregate.mjs'), '--parse'], {
+        env: {...process.env, MION_VALIDATION_BENCH_RESULTS_DIR: resultsRoot},
+        encoding: 'utf8',
+      });
+      expect(aggFail.status).toBe(1);
     } finally {
       rmSync(tmp, {recursive: true, force: true});
     }
   });
 
-  it('wires the parse subcommand in miondevx.mjs and bench.mjs', () => {
+  it('exercises runParseCompetitor for valid, invalid, mutating, errored, and not-supported cases', async () => {
+    const {runParseCompetitor} = (await import(path.join(REPO_ROOT, 'container/benchmarks/shared/harness/parseRunner.ts'))) as {
+      runParseCompetitor: (mod: {name: string; slug: string; cases: Record<string, unknown>}) => {
+        cases: {key: string; parse: {status: string; detail: string | null}}[];
+        summary: {total: number; parse: {ok: number; fail: number; errored: number; notSupported: number}};
+      };
+    };
+    const {NOT_SUPPORTED} = (await import(path.join(REPO_ROOT, 'container/benchmarks/shared/harness/parseTypes.ts'))) as {
+      NOT_SUPPORTED: string;
+    };
+
+    const prevNoTiming = process.env.MION_VALIDATION_BENCH_NO_TIMING;
+    const prevCase = process.env.MION_VALIDATION_BENCH_CASE;
+    process.env.MION_VALIDATION_BENCH_NO_TIMING = '1';
+    process.env.MION_VALIDATION_BENCH_CASE = 'OBJECTS.';
+    try {
+      const result = runParseCompetitor({
+        name: 'synthetic',
+        slug: 'synthetic',
+        cases: {
+          'OBJECTS.simple': {
+            // Mutates input in place; cloneWire must isolate samples so every check sees fresh wire data.
+            build: () => (value: unknown) => {
+              if (!value || typeof value !== 'object') throw new Error('not object');
+              const obj = value as Record<string, unknown>;
+              if (typeof obj.id !== 'number' || typeof obj.name !== 'string' || typeof obj.active !== 'boolean') {
+                throw new Error('invalid');
+              }
+              obj.mutatedFlag = true;
+              return obj;
+            },
+            mutates: true,
+          },
+          'OBJECTS.extra_keys': NOT_SUPPORTED,
+          'OBJECTS.nested': () => {
+            throw new Error('builder boom');
+          },
+          'OBJECTS.optional_fields': () => (value: unknown) => value, // accepts invalid -> fail
+          'OBJECTS.record_numbers': NOT_SUPPORTED,
+        },
+      });
+      const byKey = new Map(result.cases.map((entry) => [entry.key, entry.parse]));
+      expect(byKey.get('OBJECTS.simple')?.status).toBe('ok');
+      expect(byKey.get('OBJECTS.extra_keys')?.status).toBe('not-supported');
+      expect(byKey.get('OBJECTS.nested')?.status).toBe('errored');
+      expect(byKey.get('OBJECTS.optional_fields')?.status).toBe('fail');
+      expect(result.summary.parse).toEqual({ok: 1, fail: 1, errored: 1, notSupported: 2});
+    } finally {
+      if (prevNoTiming === undefined) delete process.env.MION_VALIDATION_BENCH_NO_TIMING;
+      else process.env.MION_VALIDATION_BENCH_NO_TIMING = prevNoTiming;
+      if (prevCase === undefined) delete process.env.MION_VALIDATION_BENCH_CASE;
+      else process.env.MION_VALIDATION_BENCH_CASE = prevCase;
+    }
+  });
+
+  it('registers and wires the parse subcommand across devx-registry, miondevx, and bench.mjs', async () => {
+    const {needsEngine, lookup} = (await import(path.join(REPO_ROOT, 'scripts/lib/devx-registry.mjs'))) as {
+      needsEngine: (area: string, args: string[]) => boolean;
+      lookup: (area: string, name: string) => unknown;
+    };
+    expect(lookup('bench', 'parse')).toBeDefined();
+    expect(needsEngine('bench', ['parse', '--quick'])).toBe(true);
+
     const cli = readFileSync(path.join(REPO_ROOT, 'scripts/miondevx.mjs'), 'utf8');
     const bench = readFileSync(path.join(REPO_ROOT, 'scripts/website/bench-data/bench.mjs'), 'utf8');
     expect(cli).toMatch(/BENCH_SUB\s*=\s*new Set\([^)]*'parse'/);
     expect(bench).toContain("case 'parse':");
     expect(bench).toContain('cmdParse(cfg)');
-    expect(bench).toContain('aggregate-parse.mjs');
+    expect(bench).toContain("'aggregate.mjs', '--parse'");
   });
 });

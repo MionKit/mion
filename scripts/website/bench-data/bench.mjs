@@ -147,7 +147,6 @@ function mountArgs(cfg) {
     args.push('-v', `${join(BENCH_DIR, 'transform-wire', base)}:/bench/transform-wire/${base}:ro${mo}`);
   }
   args.push('-v', `${join(BENCH_DIR, 'aggregate.mjs')}:/bench/aggregate.mjs:ro${mo}`);
-  args.push('-v', `${join(BENCH_DIR, 'aggregate-parse.mjs')}:/bench/aggregate-parse.mjs:ro${mo}`);
   args.push('-v', `${join(BENCH_DIR, 'capture-env.mjs')}:/bench/capture-env.mjs:ro${mo}`);
   args.push('-v', `${join(BENCH_DIR, 'tsconfig.base.json')}:/bench/tsconfig.base.json:ro${mo}`);
 
@@ -482,8 +481,12 @@ function cmdParse(cfg) {
   ensurePrereqs(cfg);
   const parseDir = join(RESULTS_DIR, 'parse');
   mkdirSync(parseDir, {recursive: true});
-  if (!process.env.MION_VALIDATION_BENCH_CASE && !onlyCompetitors) clearResultFiles([parseDir], () => true);
   const competitors = competitorList();
+  if (!process.env.MION_VALIDATION_BENCH_CASE) {
+    const matchesTarget = (file) =>
+      !onlyCompetitors || competitors.some((comp) => (comp === 'mion' ? file.startsWith('mion-') : file === `${comp}.json`));
+    clearResultFiles([parseDir], matchesTarget);
+  }
   const {timeMs} = validationPlan();
   const broken = [];
   for (const competitor of competitors) {
@@ -499,8 +502,8 @@ function cmdParse(cfg) {
     note(`MION_VALIDATION_BENCH_CASE='${process.env.MION_VALIDATION_BENCH_CASE}': per-case console output above; parse results JSON left untouched.`);
     return broken;
   }
-  console.log('-------- aggregate-parse --------');
-  const agg = runInContainer(cfg, ['node', 'aggregate-parse.mjs']);
+  console.log('-------- aggregate --parse --------');
+  const agg = runInContainer(cfg, ['node', 'aggregate.mjs', '--parse']);
   publishParseDocdata(cfg);
   if (broken.length > 0) die(brokenLanesMessage(broken));
   if (agg !== 0) die('bench: a parse competitor failed correctness or errored - see output above');

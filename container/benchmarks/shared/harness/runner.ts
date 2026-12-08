@@ -5,7 +5,7 @@
 import {iterateCases} from '../cases/index.ts';
 import {NOT_SUPPORTED, type CaseEntry, type NotSupported, type SampleOverride, type CompetitorModule, type Validator} from './types.ts';
 import {check, benchOps} from './measure.ts';
-import {currentRuntime} from './result.ts';
+import {bumpSummary, currentRuntime, errored, notSupported} from './result.ts';
 import type {CaseResult, MetricResult, MetricSummary, CompetitorResult} from './result.ts';
 
 const NO_TIMING = process.env.MION_VALIDATION_BENCH_NO_TIMING === '1';
@@ -38,9 +38,6 @@ function normalize(entry: CaseEntry | undefined): {validate: (() => Validator) |
   if (typeof entry === 'function') return {validate: entry, errors: null, override: {}};
   return {validate: asFn(entry.build), errors: asFn(entry.buildErrors), override: entry.samples ?? {}};
 }
-
-const notSupported = (): MetricResult => ({status: 'not-supported', validOpsSec: 0, invalidOpsSec: 0, mixedOpsSec: 0, detail: null});
-const errored = (detail: string): MetricResult => ({status: 'errored', validOpsSec: 0, invalidOpsSec: 0, mixedOpsSec: 0, detail});
 
 // Interleave valid + invalid 1:1 so the timed stream alternates accept/reject —
 // the realistic mixed workload where branch prediction can't settle into one path.
@@ -84,13 +81,6 @@ function measureMetric(builder: (() => Validator) | null, shared: {valid: unknow
   };
 }
 
-function bump(sum: MetricSummary, status: string): void {
-  if (status === 'ok') sum.ok++;
-  else if (status === 'fail') sum.fail++;
-  else if (status === 'errored') sum.errored++;
-  else sum.notSupported++;
-}
-
 export function runCompetitor(competitorModule: CompetitorModule): CompetitorResult {
   const cases: CaseResult[] = [];
   const validate: MetricSummary = {ok: 0, fail: 0, errored: 0, notSupported: 0};
@@ -111,8 +101,8 @@ export function runCompetitor(competitorModule: CompetitorModule): CompetitorRes
       });
       const validateSkip = skipped();
       const errorsSkip = skipped();
-      bump(validate, validateSkip.status);
-      bump(validationErrors, errorsSkip.status);
+      bumpSummary(validate, validateSkip.status);
+      bumpSummary(validationErrors, errorsSkip.status);
       cases.push({...base, samplesOverridden: false, validate: validateSkip, validationErrors: errorsSkip});
       continue;
     }
@@ -133,8 +123,8 @@ export function runCompetitor(competitorModule: CompetitorModule): CompetitorRes
 
     const validateRes = measureMetric(norm.validate, shared, sharedErr, norm.override);
     const errorsRes = measureMetric(norm.errors, shared, sharedErr, norm.override);
-    bump(validate, validateRes.status);
-    bump(validationErrors, errorsRes.status);
+    bumpSummary(validate, validateRes.status);
+    bumpSummary(validationErrors, errorsRes.status);
     cases.push({...base, samplesOverridden: overridden, validate: validateRes, validationErrors: errorsRes});
   }
 
