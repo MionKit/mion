@@ -74,10 +74,12 @@ func TestG6_CloneIndexSigSkipsDroppedSiblingProp(t *testing.T) {
 // TestG6_DecodersAndCloneSkipSameSiblingKeys pins the for-in decoders to the clone's skip set so it cannot drift back.
 func TestG6_DecodersAndCloneSkipSameSiblingKeys(t *testing.T) {
 	dump := droppedPropIndexSigObject()
-	for _, fam := range []string{"restoreFromJsonMutate", "compactFromJson"} {
-		out := renderModule(t, dump, fam)
-		if !strings.Contains(out, "siblingNamed_idx = new Set(['p0','p1'])") {
-			t.Errorf("[%s] sibling-names set must include the dropped 'p0' and kept 'p1'; got:\n%s", fam, out)
-		}
+	mutateOut := renderModule(t, dump, "restoreFromJsonMutate")
+	if !strings.Contains(mutateOut, "siblingNamed_idx = new Set(['p0','p1'])") {
+		t.Errorf("[restoreFromJsonMutate] sibling-names set must include the dropped 'p0' and kept 'p1'; got:\n%s", mutateOut)
+	}
+	compactOut := renderModule(t, dump, "compactFromJson")
+	if !strings.Contains(compactOut, "=== 'p0'") || !strings.Contains(compactOut, "=== 'p1'") {
+		t.Errorf("[compactFromJson] non-mutating rebuild loop must skip the dropped 'p0' and kept 'p1'; got:\n%s", compactOut)
 	}
 }

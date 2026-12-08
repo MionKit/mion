@@ -46,6 +46,32 @@ func (JsonSchemaDocEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, expec
 	return RTCode{Code: "return (" + doc.Source + ");", Type: CodeRB}
 }
 
+// WireHooksFor returns the clone encoders' wire decisions over resolve, shared by JSON Schema and wire-type printing.
+func WireHooksFor(resolve func(id string) *reflection.RunType, fixedTuples bool) schemadoc.WireHooks {
+	walker := &Walker{
+		FixedTuples: fixedTuples,
+		derefFn: func(rt *reflection.RunType) *reflection.RunType {
+			if rt == nil || rt.Kind != reflection.KindRef {
+				return rt
+			}
+			if resolve == nil {
+				return nil
+			}
+			return resolve(rt.ID)
+		},
+	}
+	ctx := &EmitContext{walker: walker}
+	return schemadoc.WireHooks{
+		UnionLayout: func(union *reflection.RunType) *schemadoc.UnionWireLayout {
+			return unionWireLayoutFor(union, ctx)
+		},
+		FixedTuples: fixedTuples,
+		AbsentMarker: func(child *reflection.RunType) string {
+			return absentMarkerOf(child, ctx)
+		},
+	}
+}
+
 // unionWireLayoutFor projects buildFlatLayout's structural half into the renderer's view. A pure field mapping: no wire
 // decision is recomputed, so the document's envelope and the encoder's share one source.
 func unionWireLayoutFor(union *reflection.RunType, ctx *EmitContext) *schemadoc.UnionWireLayout {

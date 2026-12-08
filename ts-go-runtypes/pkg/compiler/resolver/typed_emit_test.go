@@ -247,7 +247,7 @@ func TestTypedEmit_CodeSlotMatchesBoth(t *testing.T) {
 		}
 	}
 	for name := range typed {
-		if _, ok := both[name]; !ok && !strings.HasPrefix(name, constants.TypeModuleDir+"/") {
+		if _, ok := both[name]; !ok && !strings.HasPrefix(name, constants.TypeModuleDir+"/") && !strings.HasPrefix(name, constants.WireTypeModuleDir+"/") {
 			t.Errorf("ts mode rendered %q, which both does not", name)
 		}
 	}
@@ -283,11 +283,12 @@ func sortedModuleBodies(modules map[string]string) []string {
 	return bodies
 }
 
-// TestTypedEmit_OneTypeModulePerID: every T_ a typed module names resolves to one type module, printing the data-only
-// projection with children by reference.
+// TestTypedEmit_OneTypeModulePerID: every T_ and W_ a typed module names resolves to one type module, printing the
+// data-only / wire projection with children by reference.
 func TestTypedEmit_OneTypeModulePerID(t *testing.T) {
 	typed := typedEmitModules(t, constants.EmitTS)
 	typeRef := regexp.MustCompile(`\bT_([A-Za-z0-9_-]+)\b`)
+	wireRef := regexp.MustCompile(`\bW_([A-Za-z0-9_-]+)\b`)
 	user := ""
 	for name, module := range typed {
 		for _, match := range typeRef.FindAllStringSubmatch(module, -1) {
@@ -295,7 +296,12 @@ func TestTypedEmit_OneTypeModulePerID(t *testing.T) {
 				t.Errorf("module %q names %s, which has no type module", name, match[0])
 			}
 		}
-		if strings.Contains(module, "/** User */") {
+		for _, match := range wireRef.FindAllStringSubmatch(module, -1) {
+			if _, ok := typed[constants.WireTypeModuleDir+"/"+match[1]]; !ok {
+				t.Errorf("module %q names %s, which has no wire type module", name, match[0])
+			}
+		}
+		if strings.HasPrefix(name, constants.TypeModuleDir+"/") && strings.Contains(module, "/** User */") {
 			user = module
 		}
 	}

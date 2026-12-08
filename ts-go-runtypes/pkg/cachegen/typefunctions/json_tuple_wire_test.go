@@ -74,7 +74,7 @@ func TestTupleWire_EveryFamilyAgreesOnTheMarker(t *testing.T) {
 			if noop {
 				t.Fatalf("%s %s: an optional tuple is never noop", family.name, rootID)
 			}
-			want := "=== " + marker + ")"
+			want := "=== " + marker
 			if family.encode {
 				want = "=== undefined"
 			}
@@ -150,8 +150,8 @@ func TestTupleWire_OffKeepsTheShortTuple(t *testing.T) {
 	wants := map[string]string{
 		"pj":  "function pj_optStr(v){if (v[1] === undefined) {if (v.length > 1) v[1] = null} return v}",
 		"rj":  "function rj_optStr(v){if (Array.isArray(v)) {if (v[1] === null) {v[1] = undefined}} return v}",
-		"rjs": "function rjs_optStr(v){if (Array.isArray(v)) {if (v[1] === null) {v[1] = undefined}} return v}",
-		"cjr": "function cjr_optStr(v){if (Array.isArray(v)) {if (v[1] === null) {v[1] = undefined}} return v}",
+		"rjs": "function rjs_optStr(v){if (Array.isArray(v)) {const t0 = [];if (v.length > 0) {t0.push(v[0]);}if (v.length > 1) {t0.push(v[1] === null ? undefined : v[1]);}for (let i0 = 2; i0 < v.length; i0++) {t0.push(v[i0]);}v = t0;} return v}",
+		"cjr": "function cjr_optStr(v){if (Array.isArray(v)) {const t0 = [];if (v.length > 0) {t0.push(v[0]);}if (v.length > 1) {t0.push(v[1] === null ? undefined : v[1]);}for (let i0 = 2; i0 < v.length; i0++) {t0.push(v[i0]);}v = t0;} return v}",
 	}
 	for _, family := range tupleWireFamilies {
 		body, noop := compileTupleWire(t, family, "optStr", false)

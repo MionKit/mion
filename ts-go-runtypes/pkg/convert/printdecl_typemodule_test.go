@@ -10,6 +10,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 // typeModules prints the named aliases of main.ts and every module they reach, keyed by type id, placeholders as T_<id>.
@@ -126,4 +127,93 @@ func idOfArray(t *testing.T, modules map[string]string, item string) string {
 	}
 	t.Fatalf("no %s[] module in %v", item, modules)
 	return ""
+}
+
+func TestWireTypeModulePrinter_EveryKind(t *testing.T) {
+	const wireSource = `
+export class Box { constructor(public readonly id: number, public opened: Date, private secret: string) {} }
+export interface Payload {
+  readonly id: number;
+  when: Date;
+  link: URL;
+  big: bigint;
+  litBig: 42n;
+  tags: Set<string>;
+  lookup: Map<string, Date>;
+  box: Box;
+  readonly opt?: string;
+}
+export type P = Payload;
+export type Tup = [string, number?, ...boolean[]];
+export type Sym = symbol;
+export type Fn = () => void;
+`
+	prog, session, cwd := setupConvert(t, map[string]string{"main.ts": wireSource})
+	defer session.Close()
+	sourceFile := prog.SourceFile(tspath.ResolvePath(cwd, "main.ts"))
+	typeChecker := session.Checker()
+
+	nodes := map[string]*reflection.RunType{}
+	for _, statement := range sourceFile.Statements.Nodes {
+		if statement.Kind != ast.KindTypeAliasDeclaration {
+			continue
+		}
+		symbol := typeChecker.GetSymbolAtLocation(statement.Name())
+		nodes[statement.Name().Text()] = session.Cache().SerializeTopLevel(checker.Checker_getDeclaredTypeOfSymbol(typeChecker, symbol))
+	}
+
+	spellWire := func(key string) string {
+		id, ok := convert.WireModuleID(key)
+		if !ok {
+			t.Fatalf("unexpected wire placeholder %q", key)
+		}
+		return "W_" + id
+	}
+
+	shortPrinter := convert.NewWireTypeModulePrinter(session.Cache().NodeByID, schemadoc.WireHooks{})
+	payloadText, imports, err := shortPrinter.TypeModuleText(nodes["P"])
+	if err != nil {
+		t.Fatalf("print Payload wire: %v", err)
+	}
+	if len(imports) != 0 {
+		t.Errorf("wire type should have no format imports, got %v", imports)
+	}
+	payloadSpelled := convert.ReplaceDeclRefs(payloadText, spellWire)
+	for _, want := range []string{
+		"big: string",
+		"litBig: '42'",
+		"link: string",
+		"when: string",
+		"tags: string[]",
+		"lookup: [string, string][]",
+		"id: number",
+		"opt?: string",
+	} {
+		if !strings.Contains(payloadSpelled, want) {
+			t.Errorf("Payload wire missing %q:\n%s", want, payloadSpelled)
+		}
+	}
+	if strings.Contains(payloadSpelled, "readonly") {
+		t.Errorf("Payload wire must drop readonly modifiers:\n%s", payloadSpelled)
+	}
+
+	// Fixed tuple wire uses AbsentMarker and nests rest as an array.
+	fixedPrinter := convert.NewWireTypeModulePrinter(session.Cache().NodeByID, schemadoc.WireHooks{
+		FixedTuples:  true,
+		AbsentMarker: func(*reflection.RunType) string { return "null" },
+	})
+	fixedTup, _, err := fixedPrinter.TypeModuleText(nodes["Tup"])
+	if err != nil {
+		t.Fatalf("print fixed tuple wire: %v", err)
+	}
+	if fixedTup != "[string, number | null, boolean[]]" {
+		t.Errorf("fixed tuple wire = %q, want [string, number | null, boolean[]]", fixedTup)
+	}
+
+	// Non-JSON kinds are refused so no W_ module is generated for them.
+	for _, refused := range []string{"Sym", "Fn"} {
+		if _, _, err := shortPrinter.TypeModuleText(nodes[refused]); err == nil {
+			t.Errorf("%s should be refused by wire printer", refused)
+		}
+	}
 }

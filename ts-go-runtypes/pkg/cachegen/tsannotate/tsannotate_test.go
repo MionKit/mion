@@ -30,6 +30,9 @@ func TestFunction(t *testing.T) {
 		{"an empty array is any[]",
 			"function f(o){const keys = []; for (const k in o) keys.push(k); return keys}",
 			"function f(o?: any){const keys: any[] = []; for (const k in o) keys.push(k); return keys}"},
+		{"already-typed wire object local stays untouched",
+			"function f(v: any){const _r: W_abc = {a: v.a}; return _r}",
+			"function f(v: any){const _r: W_abc = {a: v.a}; return _r}"},
 		{"unparsable input comes back unchanged", "function (", "function ("},
 	}
 	for _, c := range cases {

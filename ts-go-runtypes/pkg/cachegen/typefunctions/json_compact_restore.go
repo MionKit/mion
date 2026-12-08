@@ -95,7 +95,7 @@ func (CompactFromJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ C
 			structural := emitObjectCompactFromJson(rt, ctx, v)
 			return wrapRestoreWithClassSerializer(rt, ctx, v, structural)
 		case reflection.SubKindMap, reflection.SubKindSet:
-			return emitNativeIterableRestoreFromJson(rt, ctx, v)
+			return emitNativeIterableRestoreClone(rt, ctx, v)
 		case reflection.SubKindNonSerializable:
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -114,7 +114,7 @@ func (CompactFromJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ C
 		return emitIndexSignatureRestoreFromJson(rt, ctx, v)
 
 	case reflection.KindTuple:
-		return emitTupleRestoreFromJson(rt, ctx, v)
+		return emitTupleRestoreClone(rt, ctx, v)
 
 	case reflection.KindTupleMember:
 		return emitTupleMemberRestoreFromJson(rt, ctx, v)
@@ -137,25 +137,22 @@ func (CompactFromJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ C
 		return emitLiteralRestoreFromJson(rt, ctx, v)
 
 	case reflection.KindArray:
-		if rt.Child == nil {
-			return RTCode{Code: "", Type: CodeS}
-		}
-		return emitElementLoop(rt.Child, ctx, v, "0")
+		return emitArrayRestoreClone(rt, ctx, v)
 	}
 	return RTCode{Code: "", Type: CodeNS}
 }
 
 // emitObjectCompactFromJson is the positional-array object decode: it restores each declared property by position, in
-// the SAME canonical order the encoder used (shared collectCompactDeclaredSlots), then rebuilds the keyed object and
-// REBINDS the accessor to it. An object carrying an index signature arrived keyed, so it restores in place instead.
+// the SAME canonical order the encoder used (shared collectCompactDeclaredSlots), into a fresh keyed object without
+// mutating the input array. An object carrying an index signature arrived keyed, so it rebuilds non-mutating instead.
 func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if isCallableValue(rt, ctx) {
 		return RTCode{Code: "", Type: CodeNS}
 	}
 
-	// Keyed on the wire, so restore in place, mirroring emitObjectCompactForJson's keyed encode for these shapes.
+	// Keyed on the wire, so rebuild non-mutating, mirroring emitObjectCompactForJson's keyed encode for these shapes.
 	if objectHasIndexSignature(rt, ctx) {
-		return emitObjectJsonChildren(rt, ctx, true)
+		return emitObjectRebuildFromJson(rt, ctx, v)
 	}
 
 	slots := collectCompactDeclaredSlots(rt, ctx)
@@ -165,50 +162,26 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 	// rebuilding from `v[0]` of a number or boolean would launder junk into an empty object an all-optional type accepts.
 	restore.WriteString("if (Array.isArray(" + v + ")) {")
 
-	// writeSlot records a kept property's position and key so the rebuild reads the restored slot into the keyed object.
-	type writeSlot struct {
-		pos        int
-		name       string
-		isSafeName bool
-		optional   bool
-	}
-	var writes []writeSlot
-	pos := 0
-	for _, slot := range slots {
+	var reqPrologue strings.Builder
+	var reqEntries []string
+	var optWrites strings.Builder
+	for pos, slot := range slots {
 		accessor := v + "[" + strconv.Itoa(pos) + "]"
-		ctx.SetChildAccessor(accessor)
-		childRT := ctx.CompileChild(slot.childRef, CodeS)
-		ctx.SetChildAccessor("")
-		if childRT.Type == CodeNS {
+		prologue, expr, ok := restoreChildToLocal(slot.childRef, accessor, ctx)
+		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		if slot.optional {
-			// The placeholder maps back to absent BEFORE any child transform, so no constructor ever sees it.
-			restore.WriteString("if (" + accessor + " === " + slot.placeholder + ") {" + accessor + " = undefined}")
-			if childRT.Code != "" {
-				restore.WriteString(" else if (" + accessor + " !== undefined) {" + childRT.Code + "}")
-			}
-		} else if childRT.Code != "" {
-			restore.WriteString(childRT.Code)
-			if !strings.HasSuffix(childRT.Code, "}") && !strings.HasSuffix(childRT.Code, ";") {
-				restore.WriteString(";")
-			}
+			optWrites.WriteString("if (" + accessor + " !== undefined && " + accessor + " !== " + slot.placeholder + ") {" + prologue + propertyAccessor(rVar, slot.name, slot.isSafeName) + " = " + expr + ";}")
+			continue
 		}
-		writes = append(writes, writeSlot{pos: pos, name: slot.name, isSafeName: slot.isSafeName, optional: slot.optional})
-		pos++
+		reqPrologue.WriteString(prologue)
+		reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+expr)
 	}
 
-	restore.WriteString("const " + rVar + " = {};")
-	for _, w := range writes {
-		accessor := v + "[" + strconv.Itoa(w.pos) + "]"
-		target := propertyAccessor(rVar, w.name, w.isSafeName)
-		if w.optional {
-			restore.WriteString("if (" + accessor + " !== undefined) {" + target + " = " + accessor + ";}")
-		} else {
-			restore.WriteString(target + " = " + accessor + ";")
-		}
-	}
-
+	restore.WriteString(reqPrologue.String())
+	restore.WriteString("const " + rVar + " = {" + strings.Join(reqEntries, ",") + "};")
+	restore.WriteString(optWrites.String())
 	restore.WriteString(v + " = " + rVar + ";}")
 	return RTCode{Code: restore.String(), Type: CodeS}
 }

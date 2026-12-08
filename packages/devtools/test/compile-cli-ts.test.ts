@@ -220,7 +220,7 @@ describe.each(['default', 'allModules'])('mion compile --emit-mode ts, --module-
         expect(bothModules.length).toBeGreaterThan(5);
         for (const name of typedModules) {
           const typedModule = fs.readFileSync(path.join(typesDir, name), 'utf8');
-          if (name.startsWith('t/')) {
+          if (name.startsWith('t/') || name.startsWith('w/')) {
             expect(typeModuleViolation(name, typedModule)).toBeNull();
             continue;
           }
@@ -230,7 +230,7 @@ describe.each(['default', 'allModules'])('mion compile --emit-mode ts, --module-
             stripParityViolation(name, typedModule, fs.readFileSync(path.join(base, 'both', 'types', twin), 'utf8'))
           ).toBeNull();
         }
-        expect(typedModules.filter((name) => !name.startsWith('t/')).length).toBe(bothModules.length);
+        expect(typedModules.filter((name) => !name.startsWith('t/') && !name.startsWith('w/')).length).toBe(bothModules.length);
       } finally {
         fs.rmSync(base, {recursive: true, force: true});
       }
