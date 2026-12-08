@@ -181,7 +181,7 @@ func (fileScope *fileScope) extractOne(call *ast.Node) ([]Site, []diagnostics.Di
 			items = append(items, batchItem{node: element, ids: ids})
 		}
 	} else {
-		elementTypes, ok := fileScope.tupleElementTypes(routesArg)
+		elementTypes, ok := fileScope.tupleElementTypes(args[0])
 		if !ok {
 			return nil, []diagnostics.Diagnostic{fileScope.diag(diagnostics.CodeBatchElementNotReadable, args[0], reasonRuntimeList)}
 		}
