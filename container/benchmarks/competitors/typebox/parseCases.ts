@@ -1,4 +1,4 @@
-import {Type} from 'typebox';
+import {Type, type TSchema} from 'typebox';
 import {Compile} from 'typebox/compile';
 import type {ParseCompetitorCases, ParseFn} from '../../shared/harness/parseTypes.ts';
 
@@ -32,9 +32,12 @@ const wireTemporalInstant = () =>
     .Decode((raw) => Temporal.Instant.from(raw))
     .Encode((instant) => instant.toString());
 
-function compileDecode(schema: Parameters<typeof Compile>[0]): ParseFn {
+function compileDecode(schema: TSchema): ParseFn {
   const compiled = Compile(schema);
-  return (value: unknown) => compiled.Decode(value);
+  return (value: unknown) => {
+    if (!compiled.Check(value)) throw new Error('validation failed');
+    return compiled.Decode(value);
+  };
 }
 
 export const parseCases: ParseCompetitorCases = {
@@ -179,10 +182,13 @@ export const parseCases: ParseCompetitorCases = {
     ),
   'UNIONS.discriminated_with_date': () =>
     compileDecode(
-      Type.Union([
-        Type.Object({kind: Type.Literal('created'), id: Type.Number(), at: wireDate()}),
-        Type.Object({kind: Type.Literal('deleted'), id: Type.Number(), reason: Type.String()}),
-      ])
+      Type.Object({
+        at: wireDate(),
+        payload: Type.Union([
+          Type.Object({kind: Type.Literal('created'), id: Type.Number()}),
+          Type.Object({kind: Type.Literal('deleted'), id: Type.Number(), reason: Type.String()}),
+        ]),
+      })
     ),
   'UNIONS.nullable_object': () =>
     compileDecode(Type.Union([Type.Object({id: Type.Number(), name: Type.String()}), Type.Null()])),

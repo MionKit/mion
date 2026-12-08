@@ -151,10 +151,13 @@ export const parseCases: ParseCompetitorCases = {
     ),
   'UNIONS.discriminated_with_date': () =>
     compileParse(
-      z.discriminatedUnion('kind', [
-        z.object({kind: z.literal('created'), id: z.number(), at: wireDate()}),
-        z.object({kind: z.literal('deleted'), id: z.number(), reason: z.string()}),
-      ])
+      z.object({
+        at: wireDate(),
+        payload: z.discriminatedUnion('kind', [
+          z.object({kind: z.literal('created'), id: z.number()}),
+          z.object({kind: z.literal('deleted'), id: z.number(), reason: z.string()}),
+        ]),
+      })
     ),
   'UNIONS.nullable_object': () =>
     compileParse(z.object({id: z.number(), name: z.string()}).nullable()),

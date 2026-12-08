@@ -7,9 +7,12 @@ export type DiscriminatedJsonUnion =
   | {kind: 'number'; value: number; unit?: string}
   | {kind: 'flag'; enabled: boolean};
 
-export type DiscriminatedDateUnion =
-  | {kind: 'created'; id: number; at: Date}
-  | {kind: 'deleted'; id: number; reason: string};
+export interface DiscriminatedDateEvent {
+  at: Date;
+  payload:
+    | {kind: 'created'; id: number}
+    | {kind: 'deleted'; id: number; reason: string};
+}
 
 const ISO = '2026-07-01T12:00:00.000Z';
 
@@ -37,18 +40,24 @@ export const UNIONS = {
   discriminated_with_date: {
     getSamples: () => ({
       valid: [
-        {kind: 'created', id: 1, at: ISO},
-        {kind: 'deleted', id: 2, reason: 'duplicate'},
+        {at: ISO, payload: {kind: 'created', id: 1}},
+        {at: ISO, payload: {kind: 'deleted', id: 2, reason: 'duplicate'}},
       ],
       invalid: [
-        {kind: 'created', id: 1, at: 'not-a-date'},
-        {kind: 'deleted', id: '2', reason: 'duplicate'},
+        {at: 'not-a-date', payload: {kind: 'created', id: 1}},
+        {at: ISO, payload: {kind: 'deleted', id: '2', reason: 'duplicate'}},
       ],
     }),
     verifyDecoded: (decoded: unknown) => {
-      const v = decoded as DiscriminatedDateUnion;
-      if (!v || typeof v !== 'object') return false;
-      return v.kind === 'created' ? v.at instanceof Date && !Number.isNaN(v.at.getTime()) : typeof v.reason === 'string';
+      const event = decoded as DiscriminatedDateEvent;
+      return (
+        event != null &&
+        typeof event === 'object' &&
+        event.at instanceof Date &&
+        !Number.isNaN(event.at.getTime()) &&
+        event.payload != null &&
+        typeof event.payload === 'object'
+      );
     },
   },
   nullable_object: {

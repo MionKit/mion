@@ -11,7 +11,7 @@ import type {
   ParseUserWithDates,
 } from '../../shared/parse-cases/Realworld.ts';
 import type {NestedObject, OptionalObject, SimpleObject} from '../../shared/parse-cases/Objects.ts';
-import type {DiscriminatedDateUnion, DiscriminatedJsonUnion} from '../../shared/parse-cases/Unions.ts';
+import type {DiscriminatedDateEvent, DiscriminatedJsonUnion} from '../../shared/parse-cases/Unions.ts';
 
 interface AccountSignup {
   id: TF.UUIDv4;
@@ -49,7 +49,7 @@ export const parseCloneCases: ParseCompetitorCases = {
   'OBJECTS.record_numbers': () => createParseFn<Record<string, number>>(),
   'UNIONS.primitive_union': () => createParseFn<string | number | boolean>(),
   'UNIONS.discriminated_json': () => createParseFn<DiscriminatedJsonUnion>(),
-  'UNIONS.discriminated_with_date': () => createParseFn<DiscriminatedDateUnion>(),
+  'UNIONS.discriminated_with_date': () => createParseFn<DiscriminatedDateEvent>(),
   'UNIONS.nullable_object': () => createParseFn<{id: number; name: string} | null>(),
   'WIRE_TYPES.date': () => createParseFn<Date>(),
   'WIRE_TYPES.bigint': () => createParseFn<bigint>(),
@@ -76,7 +76,7 @@ export const parseMutateCases: ParseCompetitorCases = {
   'OBJECTS.record_numbers': {build: () => createParseFn<Record<string, number>>(undefined, {strategy: 'mutate'}), mutates: true},
   'UNIONS.primitive_union': {build: () => createParseFn<string | number | boolean>(undefined, {strategy: 'mutate'}), mutates: true},
   'UNIONS.discriminated_json': {build: () => createParseFn<DiscriminatedJsonUnion>(undefined, {strategy: 'mutate'}), mutates: true},
-  'UNIONS.discriminated_with_date': {build: () => createParseFn<DiscriminatedDateUnion>(undefined, {strategy: 'mutate'}), mutates: true},
+  'UNIONS.discriminated_with_date': {build: () => createParseFn<DiscriminatedDateEvent>(undefined, {strategy: 'mutate'}), mutates: true},
   'UNIONS.nullable_object': {build: () => createParseFn<{id: number; name: string} | null>(undefined, {strategy: 'mutate'}), mutates: true},
   'WIRE_TYPES.date': {build: () => createParseFn<Date>(undefined, {strategy: 'mutate'}), mutates: true},
   'WIRE_TYPES.bigint': {build: () => createParseFn<bigint>(undefined, {strategy: 'mutate'}), mutates: true},
@@ -103,7 +103,7 @@ export const restoreValidateCloneCases: ParseCompetitorCases = {
   'OBJECTS.record_numbers': () => twoPass(createRestoreFromJsonFn<Record<string, number>>(), createValidateFn<Record<string, number>>()),
   'UNIONS.primitive_union': () => twoPass(createRestoreFromJsonFn<string | number | boolean>(), createValidateFn<string | number | boolean>()),
   'UNIONS.discriminated_json': () => twoPass(createRestoreFromJsonFn<DiscriminatedJsonUnion>(), createValidateFn<DiscriminatedJsonUnion>()),
-  'UNIONS.discriminated_with_date': () => twoPass(createRestoreFromJsonFn<DiscriminatedDateUnion>(), createValidateFn<DiscriminatedDateUnion>()),
+  'UNIONS.discriminated_with_date': () => twoPass(createRestoreFromJsonFn<DiscriminatedDateEvent>(), createValidateFn<DiscriminatedDateEvent>()),
   'UNIONS.nullable_object': () => twoPass(createRestoreFromJsonFn<{id: number; name: string} | null>(), createValidateFn<{id: number; name: string} | null>()),
   'WIRE_TYPES.date': () => twoPass(createRestoreFromJsonFn<Date>(), createValidateFn<Date>()),
   'WIRE_TYPES.bigint': () => twoPass(createRestoreFromJsonFn<bigint>(), createValidateFn<bigint>()),
@@ -130,7 +130,7 @@ export const restoreValidateMutateCases: ParseCompetitorCases = {
   'OBJECTS.record_numbers': {build: () => twoPass(createRestoreFromJsonFn<Record<string, number>>(undefined, {strategy: 'mutate'}), createValidateFn<Record<string, number>>()), mutates: true},
   'UNIONS.primitive_union': {build: () => twoPass(createRestoreFromJsonFn<string | number | boolean>(undefined, {strategy: 'mutate'}), createValidateFn<string | number | boolean>()), mutates: true},
   'UNIONS.discriminated_json': {build: () => twoPass(createRestoreFromJsonFn<DiscriminatedJsonUnion>(undefined, {strategy: 'mutate'}), createValidateFn<DiscriminatedJsonUnion>()), mutates: true},
-  'UNIONS.discriminated_with_date': {build: () => twoPass(createRestoreFromJsonFn<DiscriminatedDateUnion>(undefined, {strategy: 'mutate'}), createValidateFn<DiscriminatedDateUnion>()), mutates: true},
+  'UNIONS.discriminated_with_date': {build: () => twoPass(createRestoreFromJsonFn<DiscriminatedDateEvent>(undefined, {strategy: 'mutate'}), createValidateFn<DiscriminatedDateEvent>()), mutates: true},
   'UNIONS.nullable_object': {build: () => twoPass(createRestoreFromJsonFn<{id: number; name: string} | null>(undefined, {strategy: 'mutate'}), createValidateFn<{id: number; name: string} | null>()), mutates: true},
   'WIRE_TYPES.date': {build: () => twoPass(createRestoreFromJsonFn<Date>(undefined, {strategy: 'mutate'}), createValidateFn<Date>()), mutates: true},
   'WIRE_TYPES.bigint': {build: () => twoPass(createRestoreFromJsonFn<bigint>(undefined, {strategy: 'mutate'}), createValidateFn<bigint>()), mutates: true},
