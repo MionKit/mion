@@ -129,7 +129,8 @@ pnpm miondevx bench                 # build + validate + throughput for EVERY co
 pnpm miondevx bench --one zod         # the same for a SINGLE competitor (fastest verification loop)
 pnpm miondevx bench typecost        # compile-time: per-competitor TS type-instantiation cost
 pnpm miondevx bench serialization   # mion round-trip serialization bench, IN-CONTAINER
-pnpm miondevx bench --website         # ONE command: ALL website benchmark data (validation + typecost + serialization)
+pnpm miondevx bench parse           # wire-object parse (decode + validate) bench across mion + competitors
+pnpm miondevx bench --website       # ONE command: ALL website benchmark data (validation + parse + typecost + serialization)
 pnpm miondevx bench smoke           # quick: build every competitor's dist (no run)
 pnpm miondevx bench typecheck       # quickest: compile every competitor project (the totality gate; also what CI runs)
 # --- image publishing (maintainer); all delegate to scripts/container/image.mjs ---

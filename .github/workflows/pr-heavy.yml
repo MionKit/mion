@@ -175,6 +175,8 @@ jobs:
       # typia runs too: the prebuilt image bakes its ttsc plugin, so its lane builds in seconds like the others.
       - name: Run the benchmarks
         run: pnpm miondevx bench --quick --only ${{ matrix.competitor }}
+      - name: Run the parse benchmarks
+        run: pnpm miondevx bench parse --quick --only ${{ matrix.competitor }}
       # Claims only this competitor.
       - name: Record this competitor as green
         uses: ./.github/actions/save-lane-green

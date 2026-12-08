@@ -759,9 +759,114 @@ function stampSerializationMeta() {
   return true;
 }
 
+// ── parse bench ──────────────────────────────────────────────────────────────
+// Wire-object parse throughput (valid decode + validate, and invalid fail-fast reject)
+// from container/benchmarks/results/parse/*.json.
+const PARSE_CASES_DIR = path.join(BENCH_DIR, 'shared/parse-cases');
+const PARSE_CASES_REPO_DIR = 'container/benchmarks/shared/parse-cases';
+const PARSE_ORDER = BENCH_COLUMNS.parse;
+const parseOrder = (a, b) => (PARSE_ORDER.indexOf(a) + 1 || 99) - (PARSE_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b);
+
+const PARSE_SOURCE_SPEC = [
+  {col: 'mion (parse · clone)', file: 'mion/parseCases.ts', varName: 'parseCloneCases'},
+  {col: 'mion (parse · mutate)', file: 'mion/parseCases.ts', varName: 'parseMutateCases'},
+  {col: 'mion (restore + validate · clone)', file: 'mion/parseCases.ts', varName: 'restoreValidateCloneCases'},
+  {col: 'mion (restore + validate · mutate)', file: 'mion/parseCases.ts', varName: 'restoreValidateMutateCases'},
+  {col: 'typia', file: 'typia/parseCases.ts', varName: 'parseCases'},
+  {col: 'typebox', file: 'typebox/parseCases.ts', varName: 'parseCases'},
+  {col: 'ajv', file: 'ajv/parseCases.ts', varName: 'parseCases'},
+  {col: 'zod', file: 'zod/parseCases.ts', varName: 'parseCases'},
+];
+
+function readParseResults(dir) {
+  if (!fs.existsSync(dir)) return [];
+  const out = [];
+  for (const file of fs.readdirSync(dir).filter((f) => /^[^.]+\.json$/.test(f))) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+      if (typeof parsed?.competitor === 'string' && Array.isArray(parsed.cases) && parsed.summary) out.push(parsed);
+    } catch {
+      // Ignore unreadable files.
+    }
+  }
+  return out;
+}
+
+export function buildParseBench({resultsDir = path.join(RESULTS_DIR, 'parse'), outRoot = OUT_ROOT, env = ENV} = {}) {
+  const results = readParseResults(resultsDir);
+  if (results.length === 0) {
+    process.stderr.write(`skip parse bench: no results in ${resultsDir} (run \`pnpm miondevx bench parse\` first)\n`);
+    return 0;
+  }
+  const competitors = results.map((r) => r.competitor).sort(parseOrder);
+  assertColumns('parse', competitors);
+  const byComp = byCompetitor(results);
+  const rows = results.reduce((longest, r) => (r.cases.length > longest.length ? r.cases : longest), []);
+
+  const sources = new Map();
+  for (const spec of PARSE_SOURCE_SPEC) {
+    sources.set(spec.col, extractCaseSources(path.join(COMPETITORS_DIR, spec.file), spec.varName));
+  }
+
+  const outDir = path.join(outRoot, 'parse');
+  fs.rmSync(outDir, {recursive: true, force: true});
+  fs.mkdirSync(outDir, {recursive: true});
+
+  const sectionMap = new Map();
+  for (const row of rows) {
+    if (!sectionMap.has(row.group)) {
+      const source = path.posix.join(PARSE_CASES_REPO_DIR, sourceFileIn(PARSE_CASES_DIR, row.group));
+      sectionMap.set(row.group, {key: row.group, label: sectionLabel(row.group), source, cases: []});
+    }
+    const resultsForCase = {};
+    const detailComps = [];
+    for (const comp of competitors) {
+      const c = byComp.get(comp)?.get(row.key);
+      if (c?.parse) {
+        const m = c.parse;
+        resultsForCase[comp] = {
+          parse: {valid: m.validOpsSec, status: m.status},
+          parseInvalid: {valid: m.invalidOpsSec, status: m.status},
+        };
+      }
+      const src = sources.get(comp)?.get(row.key)?.validate;
+      if (src) detailComps.push({name: comp, source: src});
+    }
+    sectionMap.get(row.group).cases.push({key: safeKey(row.key), title: row.name, results: resultsForCase});
+    fs.writeFileSync(path.join(outDir, `${safeKey(row.key)}.json`), JSON.stringify({competitors: detailComps}));
+  }
+
+  const versions = {};
+  if (env?.versions) {
+    for (const comp of competitors) {
+      const lib = comp.startsWith('mion') ? 'mion' : comp;
+      if (env.versions[lib]) versions[comp] = env.versions[lib];
+    }
+  }
+
+  const index = {
+    bench: 'parse',
+    label: 'Parse',
+    unit: 'ops',
+    showInvalid: true,
+    metrics: [
+      {key: 'parse', label: 'Valid input', metricLabel: 'Valid wire object decoded and validated (ops/sec, higher is better)'},
+      {key: 'parseInvalid', label: 'Invalid input', metricLabel: 'Invalid wire input rejected fail-fast (ops/sec, higher is better)'},
+    ],
+    competitors,
+    versions,
+    meta: env ? {generatedAt: env.generatedAt, os: env.os, cpu: env.cpu, cores: env.cores, node: env.node} : undefined,
+    sections: [...sectionMap.values()],
+  };
+  fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(index));
+  return rows.length;
+}
+
 if (process.argv[1] && process.argv[1].endsWith('gen-docs.mjs')) {
   const v = buildValidationBench();
   process.stdout.write(`validation bench: ${v} cases → container/website/site-layers/mion-io/public/bench-data/validation/\n`);
+  const p = buildParseBench();
+  process.stdout.write(`parse bench: ${p} cases → container/website/site-layers/mion-io/public/bench-data/parse/\n`);
   const t = buildTypecostBench();
   process.stdout.write(`typecost bench: ${t} cases → container/website/site-layers/mion-io/public/bench-data/typecost/\n`);
   const c = buildCompiletimeBench();

@@ -147,6 +147,7 @@ function mountArgs(cfg) {
     args.push('-v', `${join(BENCH_DIR, 'transform-wire', base)}:/bench/transform-wire/${base}:ro${mo}`);
   }
   args.push('-v', `${join(BENCH_DIR, 'aggregate.mjs')}:/bench/aggregate.mjs:ro${mo}`);
+  args.push('-v', `${join(BENCH_DIR, 'aggregate-parse.mjs')}:/bench/aggregate-parse.mjs:ro${mo}`);
   args.push('-v', `${join(BENCH_DIR, 'capture-env.mjs')}:/bench/capture-env.mjs:ro${mo}`);
   args.push('-v', `${join(BENCH_DIR, 'tsconfig.base.json')}:/bench/tsconfig.base.json:ro${mo}`);
 
@@ -468,8 +469,47 @@ function cmdSerialization(cfg) {
   if (code !== 0) die('bench: serialization bench FAILED - see output above. container/website/site-layers/mion-io/public/bench-data/serialization{,-formats}/ is now missing or half-written; re-run before building the site.');
 }
 
+function publishParseDocdata(cfg) {
+  const src = join(RESULTS_DIR, 'parse');
+  if (!existsSync(src)) return;
+  const dest = join(cfg.docdataDir, 'benchmarks', 'parse');
+  mkdirSync(dest, {recursive: true});
+  for (const f of globSync('*.json', {cwd: src})) copyFileSync(join(src, f), join(dest, f));
+  note(`published parse results -> ${dest}`);
+}
+
+function cmdParse(cfg) {
+  ensurePrereqs(cfg);
+  const parseDir = join(RESULTS_DIR, 'parse');
+  mkdirSync(parseDir, {recursive: true});
+  if (!process.env.MION_VALIDATION_BENCH_CASE && !onlyCompetitors) clearResultFiles([parseDir], () => true);
+  const competitors = competitorList();
+  const {timeMs} = validationPlan();
+  const broken = [];
+  for (const competitor of competitors) {
+    if (!buildOne(cfg, competitor)) {
+      broken.push(competitor);
+      continue;
+    }
+    console.log(`-------- parse: ${competitor} --------`);
+    const cmd = `cd competitors/${competitor} && MION_VALIDATION_BENCH_TIME_MS=${timeMs} node dist/parse.mjs`;
+    if (runInContainer(cfg, ['sh', '-c', cmd]) !== 0) broken.push(competitor);
+  }
+  if (process.env.MION_VALIDATION_BENCH_CASE) {
+    note(`MION_VALIDATION_BENCH_CASE='${process.env.MION_VALIDATION_BENCH_CASE}': per-case console output above; parse results JSON left untouched.`);
+    return broken;
+  }
+  console.log('-------- aggregate-parse --------');
+  const agg = runInContainer(cfg, ['node', 'aggregate-parse.mjs']);
+  publishParseDocdata(cfg);
+  if (broken.length > 0) die(brokenLanesMessage(broken));
+  if (agg !== 0) die('bench: a parse competitor failed correctness or errored - see output above');
+  return broken;
+}
+
 function cmdWebsiteBench(cfg) {
   const broken = cmdFullbench(cfg);
+  cmdParse(cfg);
   cmdSerialization(cfg);
   // The compile-time and audit stages are NOT run here (2026-09): no page renders
   // their datasets any more, and both are slow (the compile-time one needs typia's
@@ -633,6 +673,7 @@ function dispatch(cfg, args) {
     case 'bench-one': return (requireEngine(cfg), cmdBenchOne(cfg, rest[0]));
     case 'fullbench': return (requireEngine(cfg), cmdFullbench(cfg));
     case 'serialization': return (requireEngine(cfg), cmdSerialization(cfg));
+    case 'parse': return (requireEngine(cfg), cmdParse(cfg));
     case 'website-bench': return (requireEngine(cfg), cmdWebsiteBench(cfg));
     case 'build': return (requireEngine(cfg), cmdBuild(cfg, rest[0]));
     case 'typecheck': return (requireEngine(cfg), cmdTypecheck(cfg));
@@ -647,7 +688,7 @@ function dispatch(cfg, args) {
     case 'login': return image.cmdLogin({env: benchImageEnv(cfg)});
     case 'push': return image.cmdPush({env: benchImageEnv(cfg)});
     case 'pull': return image.cmdPull({env: benchImageEnv(cfg)});
-    default: die(`bench: unknown command '${cmd}'. Try: prep | build-image | bench | bench-one <name> | fullbench | serialization | website-bench | build [<name>] | typecheck | smoke | audit | engine-check | typecost | compiletime | transform-wire | capture-env | shell | login | push | pull`);
+    default: die(`bench: unknown command '${cmd}'. Try: prep | build-image | bench | bench-one <name> | fullbench | serialization | parse | website-bench | build [<name>] | typecheck | smoke | audit | engine-check | typecost | compiletime | transform-wire | capture-env | shell | login | push | pull`);
   }
 }
 

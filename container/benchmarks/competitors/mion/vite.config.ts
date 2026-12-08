@@ -12,11 +12,14 @@ const binary = process.env.MION_BINARY ?? path.join(here, 'bin', 'mion');
 export default defineConfig({
   plugins: [runtypes({binary, cwd: here, tsconfig: 'tsconfig.json'})],
   build: {
-    ssr: path.join(here, 'main.ts'),
+    ssr: true,
     outDir: 'dist',
     target: 'node22',
     minify: false,
     emptyOutDir: true,
-    rollupOptions: {output: {entryFileNames: 'run.mjs', format: 'esm'}},
+    rollupOptions: {
+      input: {run: path.join(here, 'main.ts'), parse: path.join(here, 'parseMain.ts')},
+      output: {entryFileNames: '[name].mjs', format: 'esm'},
+    },
   },
 });
