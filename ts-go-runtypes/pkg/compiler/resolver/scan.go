@@ -999,15 +999,16 @@ func computeSiteFn(typeChecker *checker.Checker, fnKey string, options validateO
 		// Without this an unknown family is silent: no fnId, and the wrapper's empty slot fails only at runtime.
 		return "", nil, []diagnostics.Diagnostic{unresolvedFnNameDiagnostic(file, call, fnKey)}
 	}
+	// Word options (`strategy`, `sharedValues`) count only the site's value, never a project default.
+	// Runs before validatorFamilyOperation so `strategy` picks the base parse family before unknown-key routing.
+	if selected, swapped := wordOptionOperation(typeChecker, call, lastIndex, argsCount, op); swapped {
+		op = selected
+	}
 	// Both options swap the OPERATION, not a variant: a variant is root-scoped and would miss named nested types.
 	// Downstream is unchanged, so both still take numberMode / rejectCircularRefs.
 	checkUnknowns := extractBoolValidateOption(typeChecker, call, lastIndex, argsCount, "checkUnknowns")
 	checkUnionUnknowns := extractBoolValidateOption(typeChecker, call, lastIndex, argsCount, "checkUnionUnknowns")
 	if selected, swapped := validatorFamilyOperation(op, checkUnknowns, checkUnionUnknowns); swapped {
-		op = selected
-	}
-	// Word options (`strategy`, `sharedValues`) count only the site's value, never a project default.
-	if selected, swapped := wordOptionOperation(typeChecker, call, lastIndex, argsCount, op); swapped {
 		op = selected
 	}
 	var optionNames []string
@@ -1275,6 +1276,7 @@ var wordOptionOperations = map[string]wordOption{
 	"prepareForJsonClone":  {option: "strategy", operations: map[string]string{"mutate": "prepareForJsonMutate", "compact": "compactForJson"}},
 	"restoreFromJsonClone": {option: "strategy", operations: map[string]string{"mutate": "restoreFromJsonMutate", "compact": "compactFromJson"}},
 	"removeUnknownKeys":    {option: "sharedValues", operations: map[string]string{"share": "removeUnknownKeysShared", "refuse": "removeUnknownKeysRefuse"}},
+	"parseClone":           {option: "strategy", operations: map[string]string{"mutate": "parseMutate", "compact": "parseCompact"}},
 }
 
 // wordOptionOperation swaps op for the operation the site's word option selects.
@@ -1306,6 +1308,11 @@ func validatorFamilyOperation(op operations.Operation, checkUnknowns, checkUnion
 		strict, union = "validationErrorsStrict", "validationErrorsUnionKeys"
 	case "parseClone":
 		strict, union = "parseCloneStrict", "parseCloneUnionKeys"
+	case "parseMutate":
+		strict, union = "parseMutateStrict", "parseMutateUnionKeys"
+	case "parseCompact":
+		// Compact plain objects already enforce exact positional length; checkUnknowns/checkUnionUnknowns both route to union-key checks.
+		strict, union = "parseCompactUnionKeys", "parseCompactUnionKeys"
 	default:
 		return op, false
 	}

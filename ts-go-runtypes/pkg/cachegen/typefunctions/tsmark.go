@@ -119,6 +119,8 @@ var familySignatures = map[string]tsSignature{
 	"jsc": sigJsonSchema,
 	"csr": sigClassName,
 	"prs": sigFromJson, "prst": sigFromJson, "pruk": sigFromJson,
+	"prm": sigFromJson, "prmt": sigFromJson, "prmk": sigFromJson,
+	"prc": sigFromJson, "prck": sigFromJson,
 }
 
 func signatureFor(tag string) (tsSignature, bool) {

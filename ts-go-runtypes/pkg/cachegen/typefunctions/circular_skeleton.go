@@ -56,6 +56,10 @@ func BuildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflec
 }
 
 func buildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflection.RunType, wireMode bool) *CircularSkeleton {
+	return buildCircularSkeletonWithMode(root, refTable, wireMode, false)
+}
+
+func buildCircularSkeletonWithMode(root *reflection.RunType, refTable map[string]*reflection.RunType, wireMode, compactWireMode bool) *CircularSkeleton {
 	if root == nil {
 		return nil
 	}
@@ -64,7 +68,7 @@ func buildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflec
 		return nil
 	}
 
-	builder := &circSkeletonBuilder{refTable: refTable, index: map[string]int{}, circular: circularIDs, wireMode: wireMode}
+	builder := &circSkeletonBuilder{refTable: refTable, index: map[string]int{}, circular: circularIDs, wireMode: wireMode, compactWireMode: compactWireMode}
 	// Node 0 is always root; remaining circular nodes are sorted for deterministic indices.
 	builder.index[root.ID] = 0
 	others := make([]string, 0, len(circularIDs))
@@ -95,11 +99,12 @@ func buildCircularSkeleton(root *reflection.RunType, refTable map[string]*reflec
 }
 
 type circSkeletonBuilder struct {
-	refTable map[string]*reflection.RunType
-	index    map[string]int
-	circular map[string]bool
-	reaches  map[string]bool
-	wireMode bool
+	refTable        map[string]*reflection.RunType
+	index           map[string]int
+	circular        map[string]bool
+	reaches         map[string]bool
+	wireMode        bool
+	compactWireMode bool
 }
 
 // computeEdges stops at each circular node (it owns its own edges); onPath is a belt-and-braces DAG guard.
@@ -208,6 +213,10 @@ func (builder *circSkeletonBuilder) eachObjectMember(node *reflection.RunType, v
 		}
 		if member.NotSupported || member.Name == "" || member.Child == nil {
 			continue
+		}
+		if builder.compactWireMode {
+			// Compact wire objects arrive as positional arrays (standalone or merged union); ["a"] covers both without hardcoding slot indices.
+			visit([]circSeg{{kind: "a"}}, member.Child)
 		}
 		visit([]circSeg{{kind: "k", keyName: member.Name}}, member.Child)
 	}

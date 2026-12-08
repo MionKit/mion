@@ -61,6 +61,11 @@ var Families = []FamilySpec{
 	family("parseClone", ParseEmitter{}),
 	family("parseCloneStrict", ParseStrictEmitter{}),
 	family("parseCloneUnionKeys", ParseUnionKeysEmitter{}),
+	family("parseMutate", ParseEmitter{strategy: parseStrategyMutate}),
+	family("parseMutateStrict", ParseStrictEmitter{ParseEmitter{strategy: parseStrategyMutate}}),
+	family("parseMutateUnionKeys", ParseUnionKeysEmitter{ParseEmitter{strategy: parseStrategyMutate}}),
+	family("parseCompact", ParseEmitter{strategy: parseStrategyCompact}),
+	family("parseCompactUnionKeys", ParseUnionKeysEmitter{ParseEmitter{strategy: parseStrategyCompact}}),
 	family("validate", ValidateEmitter{}),
 }
 

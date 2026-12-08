@@ -17,6 +17,11 @@ export const CACHE_MODULES = {
   parseClone: {name: 'parseCloneModule', varPrefix: 'g_prs_', tag: 'prs'},
   parseCloneStrict: {name: 'parseCloneStrictModule', varPrefix: 'g_prst_', tag: 'prst'},
   parseCloneUnionKeys: {name: 'parseCloneUnionKeysModule', varPrefix: 'g_pruk_', tag: 'pruk'},
+  parseCompact: {name: 'parseCompactModule', varPrefix: 'g_prc_', tag: 'prc'},
+  parseCompactUnionKeys: {name: 'parseCompactUnionKeysModule', varPrefix: 'g_prck_', tag: 'prck'},
+  parseMutate: {name: 'parseMutateModule', varPrefix: 'g_prm_', tag: 'prm'},
+  parseMutateStrict: {name: 'parseMutateStrictModule', varPrefix: 'g_prmt_', tag: 'prmt'},
+  parseMutateUnionKeys: {name: 'parseMutateUnionKeysModule', varPrefix: 'g_prmk_', tag: 'prmk'},
   prepareForJsonClone: {name: 'prepareForJsonCloneModule', varPrefix: 'g_pjs_', tag: 'pjs'},
   prepareForJsonMutate: {name: 'prepareForJsonMutateModule', varPrefix: 'g_pj_', tag: 'pj'},
   pureFns: {name: 'pureFnsModule', varPrefix: '', tag: ''},
@@ -58,6 +63,21 @@ export const PARSECLONESTRICT_TAG = 'prst';
 export const PARSECLONEUNIONKEYS_VAR_PREFIX = 'g_pruk_';
 export const PARSECLONEUNIONKEYS_MODULE_NAME = 'parseCloneUnionKeysModule';
 export const PARSECLONEUNIONKEYS_TAG = 'pruk';
+export const PARSECOMPACT_VAR_PREFIX = 'g_prc_';
+export const PARSECOMPACT_MODULE_NAME = 'parseCompactModule';
+export const PARSECOMPACT_TAG = 'prc';
+export const PARSECOMPACTUNIONKEYS_VAR_PREFIX = 'g_prck_';
+export const PARSECOMPACTUNIONKEYS_MODULE_NAME = 'parseCompactUnionKeysModule';
+export const PARSECOMPACTUNIONKEYS_TAG = 'prck';
+export const PARSEMUTATE_VAR_PREFIX = 'g_prm_';
+export const PARSEMUTATE_MODULE_NAME = 'parseMutateModule';
+export const PARSEMUTATE_TAG = 'prm';
+export const PARSEMUTATESTRICT_VAR_PREFIX = 'g_prmt_';
+export const PARSEMUTATESTRICT_MODULE_NAME = 'parseMutateStrictModule';
+export const PARSEMUTATESTRICT_TAG = 'prmt';
+export const PARSEMUTATEUNIONKEYS_VAR_PREFIX = 'g_prmk_';
+export const PARSEMUTATEUNIONKEYS_MODULE_NAME = 'parseMutateUnionKeysModule';
+export const PARSEMUTATEUNIONKEYS_TAG = 'prmk';
 export const PREPAREFORJSONCLONE_VAR_PREFIX = 'g_pjs_';
 export const PREPAREFORJSONCLONE_MODULE_NAME = 'prepareForJsonCloneModule';
 export const PREPAREFORJSONCLONE_TAG = 'pjs';

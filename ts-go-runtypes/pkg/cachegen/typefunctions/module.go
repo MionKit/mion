@@ -494,7 +494,11 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	var circularSkeleton *CircularSkeleton
 	if rejectCircular {
 		_, wireShape := emitter.(interface{ UsesWireCircularSkeleton() })
-		circularSkeleton = buildCircularSkeleton(runType, refTable, wireShape)
+		compactWire := false
+		if cw, ok := emitter.(interface{ UsesCompactWireCircularSkeleton() bool }); ok {
+			compactWire = cw.UsesCompactWireCircularSkeleton()
+		}
+		circularSkeleton = buildCircularSkeletonWithMode(runType, refTable, wireShape, compactWire)
 		walker.RejectCircular = true
 		walker.CircularSkeleton = circularSkeleton
 	}

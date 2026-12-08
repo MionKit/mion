@@ -104,13 +104,23 @@ describe('parse phase 0: plumbing for any & unknown (paired static and reflectio
     expect(parseUnionKeys([1, 2])).toEqual([1, 2]);
   });
 
-  it('routes overrideParse across plain, checkUnknowns, and checkUnionUnknowns variants', () => {
+  it('routes overrideParse across clone, mutate, and compact variants', () => {
     const parsePlain = createParseFn<CustomParsed>();
     const parseStrict = createParseFn<CustomParsed>(undefined, {checkUnknowns: true});
     const parseUnion = createParseFn<CustomParsed>(undefined, {checkUnionUnknowns: true});
+    const parseMutate = createParseFn<CustomParsed>(undefined, {strategy: 'mutate'});
+    const parseMutateStrict = createParseFn<CustomParsed>(undefined, {strategy: 'mutate', checkUnknowns: true});
+    const parseMutateUnion = createParseFn<CustomParsed>(undefined, {strategy: 'mutate', checkUnionUnknowns: true});
+    const parseCompact = createParseFn<CustomParsed>(undefined, {strategy: 'compact'});
+    const parseCompactUnion = createParseFn<CustomParsed>(undefined, {strategy: 'compact', checkUnionUnknowns: true});
     expect(parsePlain(42)).toEqual({raw: '42'});
     expect(parseStrict(true)).toEqual({raw: 'true'});
     expect(parseUnion('ok')).toEqual({raw: 'ok'});
+    expect(parseMutate(7)).toEqual({raw: '7'});
+    expect(parseMutateStrict('s')).toEqual({raw: 's'});
+    expect(parseMutateUnion(false)).toEqual({raw: 'false'});
+    expect(parseCompact(9)).toEqual({raw: '9'});
+    expect(parseCompactUnion('c')).toEqual({raw: 'c'});
   });
 });
 

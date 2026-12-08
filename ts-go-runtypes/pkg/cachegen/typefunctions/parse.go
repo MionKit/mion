@@ -12,8 +12,16 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// ParseEmitter emits fused wire decode + validate bodies (`clone` strategy).
-type ParseEmitter struct{}
+type parseStrategy int
+
+const (
+	parseStrategyClone parseStrategy = iota
+	parseStrategyMutate
+	parseStrategyCompact
+)
+
+// ParseEmitter emits fused wire decode + validate bodies across clone, mutate, and compact strategies.
+type ParseEmitter struct{ strategy parseStrategy }
 
 // ParseStrictEmitter enforces `checkUnknowns: true`.
 type ParseStrictEmitter struct{ ParseEmitter }
@@ -52,6 +60,10 @@ func (ParseEmitter) EmitCircularGuard(fcpAlias, skeletonConst string) string {
 
 func (ParseEmitter) UsesWireCircularSkeleton() {}
 
+func (e ParseEmitter) UsesCompactWireCircularSkeleton() bool {
+	return e.strategy == parseStrategyCompact
+}
+
 func (ParseEmitter) Finalize(raw string) (string, bool) {
 	code := normaliseWhitespace(raw)
 	if code == "" || code == "return v" {
@@ -62,11 +74,15 @@ func (ParseEmitter) Finalize(raw string) (string, bool) {
 
 func (ParseEmitter) ReturnName() string { return "v" }
 
-func (ParseEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
+func (e ParseEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	base := emitParseKindDefault(rt, ctx)
+	base := emitParseKind(rt, ctx, e.strategy)
+	return applyParsePostConstraints(rt, ctx, base)
+}
+
+func applyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
 	if base.Type == CodeS && rt.FormatAnnotation != nil {
 		if emitter, ok := formats.LookupForRunType(rt); ok {
 			if validator, ok := emitter.(formats.ParamValidator); ok {
@@ -179,7 +195,7 @@ func emitParsePropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) st
 	return "for (const " + kVar + " in " + ctx.Vλl + ") {if (!(" + matchExpr + ")) throw utl.invalid('object');}"
 }
 
-func emitParseKindDefault(rt *reflection.RunType, ctx *EmitContext) RTCode {
+func emitParseKind(rt *reflection.RunType, ctx *EmitContext, strategy parseStrategy) RTCode {
 	v := ctx.Vλl
 	switch rt.Kind {
 	case reflection.KindAny, reflection.KindUnknown:
@@ -207,14 +223,14 @@ func emitParseKindDefault(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		return emitBigIntParse(ctx, v)
 
 	case reflection.KindObjectLiteral:
-		return emitObjectParse(rt, ctx, v)
+		return emitObjectParse(rt, ctx, v, strategy)
 
 	case reflection.KindProperty, reflection.KindPropertySignature, reflection.KindIndexSignature:
 		// Consumed inline by emitObjectParse.
 		return RTCode{Code: "", Type: CodeS}
 
 	case reflection.KindClass:
-		return emitClassParse(rt, ctx, v)
+		return emitClassParse(rt, ctx, v, strategy)
 
 	case reflection.KindLiteral:
 		return emitLiteralParse(rt, ctx, v)
@@ -226,17 +242,17 @@ func emitParseKindDefault(rt *reflection.RunType, ctx *EmitContext) RTCode {
 		return emitTemplateLiteralParse(rt, ctx, v)
 
 	case reflection.KindArray:
-		return emitArrayParse(rt, ctx, v)
+		return emitArrayParse(rt, ctx, v, strategy)
 
 	case reflection.KindTuple:
-		return emitTupleParse(rt, ctx, v)
+		return emitTupleParse(rt, ctx, v, strategy)
 
 	case reflection.KindTupleMember:
 		// Consumed inline by emitTupleParse.
 		return RTCode{Code: "", Type: CodeS}
 
 	case reflection.KindUnion:
-		return emitUnionParse(rt, ctx, v)
+		return emitUnionParse(rt, ctx, v, strategy)
 
 	case reflection.KindNever,
 		reflection.KindSymbol, reflection.KindRegexp,
@@ -273,7 +289,7 @@ func emitBigIntParse(ctx *EmitContext, v string) RTCode {
 	}
 }
 
-func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy) RTCode {
 	if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
 		expected := jsquote.Single(info.Builtin)
 		return RTCode{
@@ -303,7 +319,7 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	case reflection.SubKindMap:
 		return emitMapParse(rt, ctx, v)
 	case reflection.SubKindNone:
-		return wrapParseWithClassSerializer(rt, ctx, v, emitObjectParse(rt, ctx, v))
+		return wrapParseWithClassSerializer(rt, ctx, v, emitObjectParse(rt, ctx, v, strategy))
 	case reflection.SubKindNonSerializable:
 		return RTCode{Code: "", Type: CodeNS}
 	default:
@@ -348,7 +364,48 @@ func isSyntheticPatternPropSig(sig *reflection.RunType) bool {
 	return false
 }
 
-func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy) RTCode {
+	if strategy == parseStrategyCompact && !objectHasIndexSignature(rt, ctx) {
+		return emitCompactObjectParse(rt, ctx, v)
+	}
+	return emitKeyedObjectParse(rt, ctx, v, strategy == parseStrategyMutate)
+}
+
+func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	if isCallableValue(rt, ctx) {
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	slots := collectCompactDeclaredSlots(rt, ctx)
+	rVar := ctx.NextLocalVar("r")
+	var body strings.Builder
+	body.WriteString("if (!Array.isArray(" + v + ") || " + v + ".length !== " + strconv.Itoa(len(slots)) + ") throw utl.invalid('object');")
+	body.WriteString("const " + rVar + " = {};")
+	for pos, slot := range slots {
+		accessor := v + "[" + strconv.Itoa(pos) + "]"
+		dst := propertyAccessor(rVar, slot.name, slot.isSafeName)
+		elVar, childRT, ok := compileParseChild(ctx, slot.childRef, "el")
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		if slot.optional {
+			if childRT.Code == "" {
+				body.WriteString("const " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + dst + " = " + elVar + ";}")
+			} else {
+				body.WriteString("let " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + terminated(childRT.Code) + dst + " = " + elVar + ";}")
+			}
+			continue
+		}
+		if childRT.Code == "" {
+			body.WriteString(dst + " = " + accessor + ";")
+		} else {
+			body.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + elVar + ";")
+		}
+	}
+	body.WriteString(v + " = " + rVar + ";")
+	return RTCode{Code: body.String(), Type: CodeS}
+}
+
+func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mutate bool) RTCode {
 	if isCallableValue(rt, ctx) {
 		return RTCode{Code: "", Type: CodeNS}
 	}
@@ -385,7 +442,10 @@ func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 		}
 	}
 
-	rVar := ctx.NextLocalVar("r")
+	rVar := v
+	if !mutate {
+		rVar = ctx.NextLocalVar("r")
+	}
 	var body strings.Builder
 
 	guard := unknownKeysObjectGuard(v)
@@ -393,11 +453,13 @@ func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 		guard += " && Object.prototype.toString.call(" + v + ") === '[object Object]'"
 	}
 	body.WriteString("if (!(" + guard + ")) throw utl.invalid('object');")
-	body.WriteString("const " + rVar + " = {};")
+	if !mutate {
+		body.WriteString("const " + rVar + " = {};")
+	}
 
 	if len(signatures) > 0 {
 		keyVar := ctx.NextLocalVar("k")
-		loop, ok := emitIndexSigParseLoop(signatures, ctx, v, rVar, keyVar, declaredNameSkipCode(collectSiblingNamedKeys(rt, ctx), keyVar))
+		loop, ok := emitIndexSigParseLoop(signatures, ctx, v, rVar, keyVar, declaredNameSkipCode(collectSiblingNamedKeys(rt, ctx), keyVar), mutate)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -412,6 +474,9 @@ func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		if slot.optional {
+			if mutate && childRT.Code == "" {
+				continue
+			}
 			var inner string
 			if childRT.Code == "" {
 				inner = dst + " = " + accessor + ";"
@@ -427,7 +492,9 @@ func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 				expected = "any"
 			}
 			body.WriteString("if (!(" + namedPropertyInTest(slot.name, v) + ")) throw utl.invalid(" + jsquote.Single(expected) + ");")
-			body.WriteString(dst + " = " + accessor + ";")
+			if !mutate {
+				body.WriteString(dst + " = " + accessor + ";")
+			}
 		} else {
 			body.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + elVar + ";")
 		}
@@ -437,11 +504,13 @@ func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 		body.WriteString("if (!(" + strictObjectKeyAssertion(rt, ctx) + ")) throw utl.invalid('never');")
 	}
 
-	body.WriteString(v + " = " + rVar + ";")
+	if !mutate {
+		body.WriteString(v + " = " + rVar + ";")
+	}
 	return RTCode{Code: body.String(), Type: CodeS}
 }
 
-func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v, rVar, keyVar, skipCode string) (string, bool) {
+func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v, rVar, keyVar, skipCode string, mutate bool) (string, bool) {
 	type compiledSig struct {
 		keyRegexVar string
 		elVar       string
@@ -474,6 +543,9 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 	dst := rVar + "[" + keyVar + "]"
 	emitAssign := func(item compiledSig) string {
 		if item.childRT.Code == "" {
+			if mutate {
+				return ""
+			}
 			return dst + " = " + accessor + ";"
 		}
 		return "let " + item.elVar + " = " + accessor + ";" + terminated(item.childRT.Code) + dst + " = " + item.elVar + ";"
@@ -507,7 +579,9 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 		for _, item := range syntheticPatterned {
 			body.WriteString(emitSyntheticArm(item))
 		}
-		body.WriteString(dst + " = " + accessor + ";")
+		if !mutate {
+			body.WriteString(dst + " = " + accessor + ";")
+		}
 	}
 
 	body.WriteString("}")
@@ -525,11 +599,11 @@ func compileParseChild(ctx *EmitContext, child *reflection.RunType, prefix strin
 	return varName, rtCode, rtCode.Type != CodeNS
 }
 
-func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy) RTCode {
 	if rt.Child == nil {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	rVar := ctx.NextLocalVar("r")
+	mutate := strategy == parseStrategyMutate
 	iVar := ctx.NextLocalVar("i")
 	elVar, childRT, ok := compileParseChild(ctx, rt.Child, "el")
 	if !ok {
@@ -537,6 +611,16 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	}
 	var body strings.Builder
 	body.WriteString("if (!Array.isArray(" + v + ")) throw utl.invalid('array');")
+	if mutate {
+		if childRT.Code != "" {
+			body.WriteString("for (let " + iVar + " = 0; " + iVar + " < " + v + ".length; " + iVar + "++) {")
+			body.WriteString("let " + elVar + " = " + v + "[" + iVar + "];")
+			body.WriteString(terminated(childRT.Code))
+			body.WriteString(v + "[" + iVar + "] = " + elVar + ";}")
+		}
+		return RTCode{Code: body.String(), Type: CodeS}
+	}
+	rVar := ctx.NextLocalVar("r")
 	body.WriteString("const " + rVar + " = new Array(" + v + ".length);")
 	body.WriteString("for (let " + iVar + " = 0; " + iVar + " < " + v + ".length; " + iVar + "++) {")
 	if childRT.Code == "" {
@@ -550,17 +634,22 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	return RTCode{Code: body.String(), Type: CodeS}
 }
 
-func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy) RTCode {
+	mutate := strategy == parseStrategyMutate
 	if len(rt.Children) == 0 {
-		return RTCode{
-			Code: "if (!Array.isArray(" + v + ") || " + v + ".length !== 0) throw utl.invalid('tuple');" + v + " = [];",
-			Type: CodeS,
+		code := "if (!Array.isArray(" + v + ") || " + v + ".length !== 0) throw utl.invalid('tuple');"
+		if !mutate {
+			code += v + " = [];"
 		}
+		return RTCode{Code: code, Type: CodeS}
 	}
 	members := tupleMembers(rt, ctx)
 	restIndex := tupleRestIndex(members)
 	reshaped := hasReshapedTupleMember(members, ctx)
-	rVar := ctx.NextLocalVar("r")
+	rVar := v
+	if !mutate {
+		rVar = ctx.NextLocalVar("r")
+	}
 
 	var body strings.Builder
 	var restVar string
@@ -574,8 +663,10 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 		if restIndex >= 0 {
 			restVar = ctx.NextLocalVar("rest")
 			body.WriteString("const " + restVar + " = " + v + "[" + strconv.Itoa(restIndex) + "];")
-			body.WriteString("const " + rVar + " = new Array(" + strconv.Itoa(len(members)-1) + " + " + restVar + ".length);")
-		} else {
+			if !mutate {
+				body.WriteString("const " + rVar + " = new Array(" + strconv.Itoa(len(members)-1) + " + " + restVar + ".length);")
+			}
+		} else if !mutate {
 			body.WriteString("const " + rVar + " = new Array(" + strconv.Itoa(len(members)) + ");")
 		}
 	} else {
@@ -583,23 +674,35 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 		if restIndex < 0 {
 			body.WriteString("if (" + v + ".length > " + strconv.Itoa(len(rt.Children)) + ") throw utl.invalid('tuple');")
 		}
-		body.WriteString("const " + rVar + " = new Array(" + v + ".length);")
+		if !mutate {
+			body.WriteString("const " + rVar + " = new Array(" + v + ".length);")
+		}
 	}
 
 	for _, member := range members {
-		slotCode, ok := emitTupleMemberSlotParse(member, ctx, v, rVar, restVar, reshaped)
+		slotCode, ok := emitTupleMemberSlotParse(member, ctx, v, rVar, restVar, reshaped, mutate)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		body.WriteString(slotCode)
 	}
-	body.WriteString(v + " = " + rVar + ";")
+	if mutate {
+		if reshaped && restIndex >= 0 {
+			iVar := ctx.NextLocalVar("i")
+			body.WriteString(v + ".pop();for (let " + iVar + " = 0; " + iVar + " < " + restVar + ".length; " + iVar + "++) " + v + ".push(" + restVar + "[" + iVar + "]);")
+		}
+	} else {
+		body.WriteString(v + " = " + rVar + ";")
+	}
 	return RTCode{Code: body.String(), Type: CodeS}
 }
 
-func emitTupleMemberSlotParse(member *reflection.RunType, ctx *EmitContext, v, rVar, restVar string, reshaped bool) (string, bool) {
+func emitTupleMemberSlotParse(member *reflection.RunType, ctx *EmitContext, v, rVar, restVar string, reshaped, mutate bool) (string, bool) {
 	idxLit := positionStr(member)
 	if member.Child == nil {
+		if mutate {
+			return "", true
+		}
 		if reshaped {
 			return rVar + "[" + idxLit + "] = " + v + "[" + idxLit + "];", true
 		}
@@ -607,6 +710,9 @@ func emitTupleMemberSlotParse(member *reflection.RunType, ctx *EmitContext, v, r
 	}
 	if resolved := ctx.ResolveRef(member.Child); resolved == nil {
 		check := "if (" + v + "[" + idxLit + "] !== undefined) throw utl.invalid('undefined');"
+		if mutate {
+			return check, true
+		}
 		if reshaped {
 			return check + rVar + "[" + idxLit + "] = undefined;", true
 		}
@@ -618,18 +724,25 @@ func emitTupleMemberSlotParse(member *reflection.RunType, ctx *EmitContext, v, r
 		if !ok {
 			return "", false
 		}
-		start, src, dstIdx := idxLit, v, iVar
+		if mutate && childRT.Code == "" {
+			return "", true
+		}
+		start, src, dst, dstIdx := idxLit, v, rVar, iVar
 		if reshaped {
-			start, src, dstIdx = "0", restVar, idxLit+" + "+iVar
+			if mutate {
+				start, src, dst, dstIdx = "0", restVar, restVar, iVar
+			} else {
+				start, src, dst, dstIdx = "0", restVar, rVar, idxLit+" + "+iVar
+			}
 		}
 		var loop strings.Builder
 		loop.WriteString("for (let " + iVar + " = " + start + "; " + iVar + " < " + src + ".length; " + iVar + "++) {")
 		if childRT.Code == "" {
-			loop.WriteString(rVar + "[" + dstIdx + "] = " + src + "[" + iVar + "];")
+			loop.WriteString(dst + "[" + dstIdx + "] = " + src + "[" + iVar + "];")
 		} else {
 			loop.WriteString("let " + elVar + " = " + src + "[" + iVar + "];")
 			loop.WriteString(terminated(childRT.Code))
-			loop.WriteString(rVar + "[" + dstIdx + "] = " + elVar + ";")
+			loop.WriteString(dst + "[" + dstIdx + "] = " + elVar + ";")
 		}
 		loop.WriteString("}")
 		return loop.String(), true
@@ -646,7 +759,11 @@ func emitTupleMemberSlotParse(member *reflection.RunType, ctx *EmitContext, v, r
 		}
 		var inner string
 		if childRT.Code == "" {
-			inner = "const " + elVar + " = " + v + "[" + idxLit + "];" + rVar + "[" + idxLit + "] = " + elVar + " === " + marker + " ? undefined : " + elVar + ";"
+			if mutate {
+				inner = "if (" + v + "[" + idxLit + "] === " + marker + ") {" + v + "[" + idxLit + "] = undefined;}"
+			} else {
+				inner = "const " + elVar + " = " + v + "[" + idxLit + "];" + rVar + "[" + idxLit + "] = " + elVar + " === " + marker + " ? undefined : " + elVar + ";"
+			}
 		} else {
 			inner = "let " + elVar + " = " + v + "[" + idxLit + "];" +
 				"if (" + elVar + " === " + marker + " || " + elVar + " === undefined) {" + rVar + "[" + idxLit + "] = undefined;} else {" +
@@ -658,6 +775,9 @@ func emitTupleMemberSlotParse(member *reflection.RunType, ctx *EmitContext, v, r
 		return "if (" + idxLit + " < " + v + ".length) {" + inner + "}", true
 	}
 	if childRT.Code == "" {
+		if mutate {
+			return "", true
+		}
 		if reshaped {
 			return rVar + "[" + idxLit + "] = " + v + "[" + idxLit + "];", true
 		}

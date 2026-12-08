@@ -81,6 +81,51 @@
       "rejectCircularRefs": true
     },
     {
+      "name": "parseCompact",
+      "call": "createParseFn<T>(undefined, {strategy: 'compact'})",
+      "tag": "prc",
+      "doc": "Decodes a compact positional wire value and validates it in a single pass, rebuilding keyed objects.",
+      "factory": "createParseFn",
+      "options": "ValidateOptions",
+      "rejectCircularRefs": true
+    },
+    {
+      "name": "parseCompactUnionKeys",
+      "call": "createParseFn<T>(undefined, {strategy: 'compact', checkUnionUnknowns: true})",
+      "tag": "prck",
+      "doc": "Decodes a compact positional wire value and validates it in a single pass, rejecting keys left undeclared by the matched union member.",
+      "factory": "createParseFn",
+      "options": "ValidateOptions",
+      "rejectCircularRefs": true
+    },
+    {
+      "name": "parseMutate",
+      "call": "createParseFn<T>(undefined, {strategy: 'mutate'})",
+      "tag": "prm",
+      "doc": "Decodes a JSON wire value and validates it in a single pass, transforming in place and keeping undeclared properties.",
+      "factory": "createParseFn",
+      "options": "ValidateOptions",
+      "rejectCircularRefs": true
+    },
+    {
+      "name": "parseMutateStrict",
+      "call": "createParseFn<T>(undefined, {strategy: 'mutate', checkUnknowns: true})",
+      "tag": "prmt",
+      "doc": "Decodes a JSON wire value and validates it in a single pass, transforming in place and rejecting undeclared properties.",
+      "factory": "createParseFn",
+      "options": "ValidateOptions",
+      "rejectCircularRefs": true
+    },
+    {
+      "name": "parseMutateUnionKeys",
+      "call": "createParseFn<T>(undefined, {strategy: 'mutate', checkUnionUnknowns: true})",
+      "tag": "prmk",
+      "doc": "Decodes a JSON wire value and validates it in a single pass, transforming in place and rejecting keys left undeclared by the matched union member.",
+      "factory": "createParseFn",
+      "options": "ValidateOptions",
+      "rejectCircularRefs": true
+    },
+    {
       "name": "prepareForJsonClone",
       "call": "createPrepareForJsonFn<T>()",
       "tag": "pjs",

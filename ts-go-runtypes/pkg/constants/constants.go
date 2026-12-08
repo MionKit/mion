@@ -135,6 +135,31 @@ var CacheModules = CacheModuleGroup{
 		VarPrefix: "g_pruk_",
 		Tag:       "pruk",
 	},
+	"parseMutate": {
+		Name:      "parseMutateModule",
+		VarPrefix: "g_prm_",
+		Tag:       "prm",
+	},
+	"parseMutateStrict": {
+		Name:      "parseMutateStrictModule",
+		VarPrefix: "g_prmt_",
+		Tag:       "prmt",
+	},
+	"parseMutateUnionKeys": {
+		Name:      "parseMutateUnionKeysModule",
+		VarPrefix: "g_prmk_",
+		Tag:       "prmk",
+	},
+	"parseCompact": {
+		Name:      "parseCompactModule",
+		VarPrefix: "g_prc_",
+		Tag:       "prc",
+	},
+	"parseCompactUnionKeys": {
+		Name:      "parseCompactUnionKeysModule",
+		VarPrefix: "g_prck_",
+		Tag:       "prck",
+	},
 	"pureFns": {
 		Name:      "pureFnsModule",
 		VarPrefix: "",

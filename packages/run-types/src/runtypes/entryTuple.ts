@@ -522,6 +522,12 @@ export const familyMeta: Record<string, FamilyMeta> = {
   prs: valueShaped('prs', noopIdentity),
   prst: valueShaped('prst', noopIdentity),
   pruk: valueShaped('pruk', noopIdentity),
+  // parseMutate / parseCompact strategies.
+  prm: valueShaped('prm', noopIdentity),
+  prmt: valueShaped('prmt', noopIdentity),
+  prmk: valueShaped('prmk', noopIdentity),
+  prc: valueShaped('prc', noopIdentity),
+  prck: valueShaped('prck', noopIdentity),
 };
 
 // =============================================================================

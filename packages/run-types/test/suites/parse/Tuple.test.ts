@@ -178,4 +178,38 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
     expect(parsed[1]).toBeInstanceOf(Date);
     expect(raw[1]).toBe(iso);
   });
+
+  it('mutates tuples in place in mutate mode and matches oracle (static & reflection)', () => {
+    const iso = '2026-05-06T00:00:00.000Z';
+    const parsePairStatic = createParseFn<FixedPair>(undefined, {strategy: 'mutate'});
+    const pairSample: FixedPair = ['hello', new Date(iso)];
+    const parsePairRefl = createParseFn(pairSample, {strategy: 'mutate'});
+    expect(parsePairStatic).toBe(parsePairRefl);
+
+    const raw: unknown[] = ['hello', iso];
+    const parsed = parsePairStatic(raw);
+    expect(parsed).toBe(raw);
+    expect(parsed[1]).toBeInstanceOf(Date);
+
+    const parseOptRestStatic = createParseFn<OptRestTuple>(undefined, {strategy: 'mutate'});
+    const optRestSample: OptRestTuple = [1, 'a', new Date(iso)];
+    const parseOptRestRefl = createParseFn(optRestSample, {strategy: 'mutate'});
+    const oracleOptRest = createReferenceParse<OptRestTuple>(
+      createRestoreFromJsonFn<OptRestTuple>(undefined, {strategy: 'mutate'}),
+      createValidateFn<OptRestTuple>()
+    );
+    const inputs: unknown[] = fixedTuples
+      ? [
+          [1, 0, []],
+          [1, null, []],
+          [1, 'a', [iso]],
+          [1, 'a', ['bad-date']],
+          [1, 'a', 'not-array'],
+        ]
+      : [[1], [1, null], [1, 'a', iso], [1, 'a', 'bad-date']];
+    for (const input of inputs) {
+      assertParseMatchesOracle(parseOptRestStatic, oracleOptRest, structuredClone(input), {allowInputMutation: true});
+      assertParseMatchesOracle(parseOptRestRefl, oracleOptRest, structuredClone(input), {allowInputMutation: true});
+    }
+  });
 });
