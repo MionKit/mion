@@ -4,8 +4,8 @@ import {getSession} from './session.ts';
 
 const mion = createMionRouter();
 
-export type User = {id: string; name: string};
-export type Order = {id: string; userId: string; totalUSD: number};
+type User = {id: string; name: string};
+type Order = {id: string; userId: string; totalUSD: number};
 
 const routes = {
   // the client sends a trace id with every request, the server echoes it back

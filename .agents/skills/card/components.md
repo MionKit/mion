@@ -58,7 +58,7 @@ props, its limits, how it enters. Add a component → add its entry ([content.md
     mapper into the server.
   - `scene="merge"`: on first request, separate route chains + middleware merge into one cached execution chain
     for that batch id.
-  - Props: `scene`, `code` (1 to 4 lines), `id` (≤ 8 characters), `routes` (names, run order), `mapping`,
+  - Props: `scene`, `code` (1 to 4 lines), `id` (≤ 8 characters), `routes` (2 route names, run order), `mapping`,
     `mapper`, `middleware`.
   - Beats timed by `--cc-at`; `data-cc-at="travel"` rides a packet along an arrow. Phones: one column.
 

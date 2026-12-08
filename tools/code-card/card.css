@@ -600,7 +600,7 @@
   opacity: 0.55;
 }
 
-/* batch compile: the build copies the batch to the server's table, then a call sends only its id */
+/* batch compile: build compiles the plan + mapper, then first request merges routes + middleware once */
 .code-card .cc-bc {
   --cc-wire-w: 130px;
   display: flex;
@@ -660,7 +660,8 @@
   flex-direction: column;
   gap: 14px;
 }
-.code-card .cc-bc-box {
+.code-card .cc-bc-box,
+.code-card .cc-bf-card {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -669,6 +670,10 @@
   border-radius: 10px;
   background: #ffffff0a;
   box-shadow: 0 0 0 1px #ffffff1c;
+}
+.code-card .cc-bf-card {
+  gap: 10px;
+  padding: 14px 16px;
 }
 .code-card .cc-bc-box code {
   color: var(--title);
@@ -694,7 +699,8 @@
   bottom: -13px;
   box-shadow: 0 0 16px var(--accent);
 }
-.code-card .cc-bc-table {
+.code-card .cc-bc-table,
+.code-card .cc-bf-accent {
   gap: 10px;
   background: color-mix(in srgb, var(--accent) 6%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
@@ -714,7 +720,8 @@
 .code-card .cc-bc-entry b {
   justify-self: start;
 }
-.code-card .cc-bc-ok {
+.code-card .cc-bc-ok,
+.code-card .cc-bf-ok {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent),
@@ -727,7 +734,8 @@
 .code-card .cc-bc-ok code b {
   margin-right: 8px;
 }
-.code-card .cc-bc-wire {
+.code-card .cc-bc-wire,
+.code-card .cc-bf-arrow {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -744,14 +752,12 @@
   align-self: stretch;
   height: 2px;
 }
-.code-card .cc-bc-track + .cc-bc-track {
-  margin-top: 26px;
-}
 .code-card .cc-bc-line {
   position: absolute;
   inset: 0;
 }
-.code-card .cc-bc-line::after {
+.code-card .cc-bc-line::after,
+.code-card .cc-bf-line::after {
   content: '';
   position: absolute;
   right: -2px;
@@ -760,34 +766,15 @@
   border-right: 0;
   border-left: 9px solid var(--accent-light);
 }
-.code-card .cc-bc-back .cc-bc-line {
-  background: linear-gradient(270deg, var(--accent), var(--accent-light));
-}
-.code-card .cc-bc-back .cc-bc-line::after {
-  right: auto;
-  left: -2px;
-  border-left: 0;
-  border-right: 9px solid var(--accent-light);
-}
 .code-card .cc-bc-packet {
   position: absolute;
   inset: 0;
   opacity: 0;
 }
-.code-card .cc-bc-back .cc-bc-packet b {
-  right: auto;
-  left: 0;
-}
 /* The line grows from the sender; the packet rides it from --cc-at to --cc-until, then hides. */
-.code-card .cc-loop .cc-bc-back [data-cc-at='grow'] {
-  transform-origin: right center;
-}
 .code-card .cc-loop .cc-bc [data-cc-at='travel'] {
   opacity: clamp(0, min(calc(var(--cc-progress) * 20), calc((1 - var(--cc-progress)) * 20)), 1);
   transform: translateX(calc((var(--cc-progress) - 1) * 100%));
-}
-.code-card .cc-loop .cc-bc-back [data-cc-at='travel'] {
-  transform: translateX(calc((1 - var(--cc-progress)) * 100%));
 }
 .code-card .cc-shiki pre {
   margin: 0;
@@ -816,7 +803,8 @@
   color: var(--text-muted);
 }
 .code-card .cc-bc-chain,
-.code-card .cc-bc-merged {
+.code-card .cc-bc-merged,
+.code-card .cc-bf-exec {
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
@@ -826,7 +814,8 @@
   font-size: 12.5px;
 }
 .code-card .cc-bc-chain em,
-.code-card .cc-bc-merged em {
+.code-card .cc-bc-merged em,
+.code-card .cc-bf-exec em {
   font-style: normal;
   color: var(--text-muted);
   font-size: 13px;
@@ -841,13 +830,19 @@
   background: #ffffff18;
   box-shadow: 0 0 0 1px #ffffff26;
 }
-.code-card .cc-bc-map-pill {
-  padding: 2px 7px;
+.code-card .cc-bc-map-pill,
+.code-card .cc-bf-id,
+.code-card .cc-bf-pill {
+  padding: 2px 8px;
   border-radius: 6px;
-  font: 700 12px 'Card Mono', monospace;
+  font: 700 13px 'Card Mono', monospace;
   white-space: nowrap;
   color: var(--bg-to);
   background: var(--accent-light);
+}
+.code-card .cc-bc-map-pill {
+  padding: 2px 7px;
+  font-size: 12px;
 }
 
 /* batch flow: 4-step story from client composition through server-side chaining */
@@ -861,25 +856,6 @@
   grid-template-columns: minmax(0, 1.08fr) 96px minmax(0, 1fr);
   align-items: center;
   column-gap: 12px;
-}
-.code-card .cc-bf-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px;
-  border-radius: 10px;
-  background: #ffffff0a;
-  box-shadow: 0 0 0 1px #ffffff1c;
-}
-.code-card .cc-bf-accent {
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
-}
-.code-card .cc-bf-ok {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent),
-    0 0 28px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .code-card .cc-bf-head {
   display: flex;
@@ -902,12 +878,7 @@
 }
 .code-card .cc-bf-id {
   margin-left: auto;
-  padding: 2px 8px;
-  border-radius: 6px;
-  font: 700 13px 'Card Mono', monospace;
   font-style: normal;
-  color: var(--bg-to);
-  background: var(--accent-light);
 }
 .code-card .cc-bf-plan {
   display: flex;
@@ -933,9 +904,6 @@
   font-weight: 500;
 }
 .code-card .cc-bf-arrow {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   gap: 8px;
 }
 .code-card .cc-bf-arrow span {
@@ -953,33 +921,8 @@
   background: linear-gradient(90deg, var(--accent), var(--accent-light));
   transform-origin: left center;
 }
-.code-card .cc-bf-line::after {
-  content: '';
-  position: absolute;
-  right: -2px;
-  top: -5px;
-  border: 6px solid transparent;
-  border-right: 0;
-  border-left: 9px solid var(--accent-light);
-}
 .code-card .cc-bf-exec {
-  display: flex;
-  align-items: center;
   gap: 8px;
-  flex-wrap: nowrap;
-}
-.code-card .cc-bf-exec em {
-  font-style: normal;
-  color: var(--text-muted);
-  font-size: 14px;
-}
-.code-card .cc-bf-pill {
-  padding: 2px 8px;
-  border-radius: 6px;
-  font: 700 13px 'Card Mono', monospace;
-  white-space: nowrap;
-  color: var(--bg-to);
-  background: var(--accent-light);
 }
 .code-card .cc-bf-out {
   display: flex;

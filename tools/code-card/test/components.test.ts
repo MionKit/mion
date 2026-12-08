@@ -139,8 +139,8 @@ describe('code card components', () => {
     await expect(scene({scene: 'build', code: ['', ' ']})).rejects.toThrow('the code is empty');
     for (const id of ['123456789', 'b 1', ''])
       await expect(scene({scene: 'build', id}), id).rejects.toThrow('1 to 8 characters, no spaces');
-    for (const routes of [[], ['a', ' ']])
-      await expect(scene({scene: 'build', routes}), String(routes)).rejects.toThrow('needs routes, each with a name');
+    for (const routes of [[], ['a'], ['a', 'b', 'c'], ['a', ' ']])
+      await expect(scene({scene: 'build', routes}), String(routes)).rejects.toThrow('needs 2 route names');
     for (const key of ['mapping', 'mapper', 'middleware'])
       await expect(scene({scene: 'build', [key]: ' '}), key).rejects.toThrow(`needs a ${key}`);
   });
@@ -157,15 +157,18 @@ describe('code card components', () => {
     const flow = (more: Record<string, unknown> = {}) =>
       renderCard(() => frame(() => h(component('CardBatchFlow'), {...props, ...more})));
     const html = await flow();
+    expect([...new Set(sequence(html))]).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     expect(html).toContain('class="shiki tokyo-night"');
     expect(html).toContain('POST /mion-batch?id=b_7Kq2');
     expect(html).toContain('orders.getById → map → users.getById');
     expect(html).toContain('o.userId');
     expect(html).toContain('[[order], [user]]');
     await expect(flow({code: []})).rejects.toThrow('1 to 4 lines, got 0');
+    await expect(flow({code: [' ']})).rejects.toThrow('the code is empty');
     await expect(flow({id: 'too-long-id'})).rejects.toThrow('1 to 8 characters');
     await expect(flow({routes: ['onlyOne']})).rejects.toThrow('needs 2 route names');
-    await expect(flow({mappedValue: ' '})).rejects.toThrow('needs a mappedValue');
+    for (const key of ['mapper', 'mappedValue', 'result'])
+      await expect(flow({[key]: ' '}), key).rejects.toThrow(`needs a ${key}`);
   });
 
   it('CardFrame kind mini: a plain panel, refusing a footer or badge', async () => {

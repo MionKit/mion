@@ -604,7 +604,7 @@
   opacity: 0.55;
 }
 
-/* batch compile: the build copies the batch to the server's table, then a call sends only its id */
+/* batch compile: build compiles the plan + mapper, then first request merges routes + middleware once */
 .code-card .cc-bc {
   --cc-wire-w: calc(130 * var(--u));
   display: flex;
@@ -664,7 +664,8 @@
   flex-direction: column;
   gap: calc(14 * var(--u));
 }
-.code-card .cc-bc-box {
+.code-card .cc-bc-box,
+.code-card .cc-bf-card {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -673,6 +674,10 @@
   border-radius: calc(10 * var(--u));
   background: #ffffff0a;
   box-shadow: 0 0 0 calc(1 * var(--u)) #ffffff1c;
+}
+.code-card .cc-bf-card {
+  gap: calc(10 * var(--u));
+  padding: calc(14 * var(--u)) calc(16 * var(--u));
 }
 .code-card .cc-bc-box code {
   color: var(--title);
@@ -698,7 +703,8 @@
   bottom: calc(-13 * var(--u));
   box-shadow: 0 0 calc(16 * var(--u)) var(--accent);
 }
-.code-card .cc-bc-table {
+.code-card .cc-bc-table,
+.code-card .cc-bf-accent {
   gap: calc(10 * var(--u));
   background: color-mix(in srgb, var(--accent) 6%, transparent);
   box-shadow: 0 0 0 calc(1 * var(--u)) color-mix(in srgb, var(--accent) 35%, transparent);
@@ -718,7 +724,8 @@
 .code-card .cc-bc-entry b {
   justify-self: start;
 }
-.code-card .cc-bc-ok {
+.code-card .cc-bc-ok,
+.code-card .cc-bf-ok {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   box-shadow:
     0 0 0 calc(1 * var(--u)) color-mix(in srgb, var(--accent) 55%, transparent),
@@ -731,7 +738,8 @@
 .code-card .cc-bc-ok code b {
   margin-right: calc(8 * var(--u));
 }
-.code-card .cc-bc-wire {
+.code-card .cc-bc-wire,
+.code-card .cc-bf-arrow {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -748,14 +756,12 @@
   align-self: stretch;
   height: calc(2 * var(--u));
 }
-.code-card .cc-bc-track + .cc-bc-track {
-  margin-top: calc(26 * var(--u));
-}
 .code-card .cc-bc-line {
   position: absolute;
   inset: 0;
 }
-.code-card .cc-bc-line::after {
+.code-card .cc-bc-line::after,
+.code-card .cc-bf-line::after {
   content: '';
   position: absolute;
   right: calc(-2 * var(--u));
@@ -764,34 +770,15 @@
   border-right: 0;
   border-left: calc(9 * var(--u)) solid var(--accent-light);
 }
-.code-card .cc-bc-back .cc-bc-line {
-  background: linear-gradient(270deg, var(--accent), var(--accent-light));
-}
-.code-card .cc-bc-back .cc-bc-line::after {
-  right: auto;
-  left: calc(-2 * var(--u));
-  border-left: 0;
-  border-right: calc(9 * var(--u)) solid var(--accent-light);
-}
 .code-card .cc-bc-packet {
   position: absolute;
   inset: 0;
   opacity: 0;
 }
-.code-card .cc-bc-back .cc-bc-packet b {
-  right: auto;
-  left: 0;
-}
 /* The line grows from the sender; the packet rides it from --cc-at to --cc-until, then hides. */
-.code-card .cc-loop .cc-bc-back [data-cc-at='grow'] {
-  transform-origin: right center;
-}
 .code-card .cc-loop .cc-bc [data-cc-at='travel'] {
   opacity: clamp(0, min(calc(var(--cc-progress) * 20), calc((1 - var(--cc-progress)) * 20)), 1);
   transform: translateX(calc((var(--cc-progress) - 1) * 100%));
-}
-.code-card .cc-loop .cc-bc-back [data-cc-at='travel'] {
-  transform: translateX(calc((1 - var(--cc-progress)) * 100%));
 }
 .code-card .cc-shiki pre {
   margin: 0;
@@ -820,7 +807,8 @@
   color: var(--text-muted);
 }
 .code-card .cc-bc-chain,
-.code-card .cc-bc-merged {
+.code-card .cc-bc-merged,
+.code-card .cc-bf-exec {
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
@@ -830,7 +818,8 @@
   font-size: calc(12.5 * var(--u));
 }
 .code-card .cc-bc-chain em,
-.code-card .cc-bc-merged em {
+.code-card .cc-bc-merged em,
+.code-card .cc-bf-exec em {
   font-style: normal;
   color: var(--text-muted);
   font-size: calc(13 * var(--u));
@@ -845,13 +834,19 @@
   background: #ffffff18;
   box-shadow: 0 0 0 calc(1 * var(--u)) #ffffff26;
 }
-.code-card .cc-bc-map-pill {
-  padding: calc(2 * var(--u)) calc(7 * var(--u));
+.code-card .cc-bc-map-pill,
+.code-card .cc-bf-id,
+.code-card .cc-bf-pill {
+  padding: calc(2 * var(--u)) calc(8 * var(--u));
   border-radius: calc(6 * var(--u));
-  font: 700 calc(12 * var(--u)) 'Card Mono', monospace;
+  font: 700 calc(13 * var(--u)) 'Card Mono', monospace;
   white-space: nowrap;
   color: var(--bg-to);
   background: var(--accent-light);
+}
+.code-card .cc-bc-map-pill {
+  padding: calc(2 * var(--u)) calc(7 * var(--u));
+  font-size: calc(12 * var(--u));
 }
 
 /* batch flow: 4-step story from client composition through server-side chaining */
@@ -865,25 +860,6 @@
   grid-template-columns: minmax(0, 1.08fr) calc(96 * var(--u)) minmax(0, 1fr);
   align-items: center;
   column-gap: calc(12 * var(--u));
-}
-.code-card .cc-bf-card {
-  display: flex;
-  flex-direction: column;
-  gap: calc(10 * var(--u));
-  padding: calc(14 * var(--u)) calc(16 * var(--u));
-  border-radius: calc(10 * var(--u));
-  background: #ffffff0a;
-  box-shadow: 0 0 0 calc(1 * var(--u)) #ffffff1c;
-}
-.code-card .cc-bf-accent {
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-  box-shadow: 0 0 0 calc(1 * var(--u)) color-mix(in srgb, var(--accent) 35%, transparent);
-}
-.code-card .cc-bf-ok {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  box-shadow:
-    0 0 0 calc(1 * var(--u)) color-mix(in srgb, var(--accent) 50%, transparent),
-    0 0 calc(28 * var(--u)) color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .code-card .cc-bf-head {
   display: flex;
@@ -906,12 +882,7 @@
 }
 .code-card .cc-bf-id {
   margin-left: auto;
-  padding: calc(2 * var(--u)) calc(8 * var(--u));
-  border-radius: calc(6 * var(--u));
-  font: 700 calc(13 * var(--u)) 'Card Mono', monospace;
   font-style: normal;
-  color: var(--bg-to);
-  background: var(--accent-light);
 }
 .code-card .cc-bf-plan {
   display: flex;
@@ -937,9 +908,6 @@
   font-weight: 500;
 }
 .code-card .cc-bf-arrow {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   gap: calc(8 * var(--u));
 }
 .code-card .cc-bf-arrow span {
@@ -957,33 +925,8 @@
   background: linear-gradient(90deg, var(--accent), var(--accent-light));
   transform-origin: left center;
 }
-.code-card .cc-bf-line::after {
-  content: '';
-  position: absolute;
-  right: calc(-2 * var(--u));
-  top: calc(-5 * var(--u));
-  border: calc(6 * var(--u)) solid transparent;
-  border-right: 0;
-  border-left: calc(9 * var(--u)) solid var(--accent-light);
-}
 .code-card .cc-bf-exec {
-  display: flex;
-  align-items: center;
   gap: calc(8 * var(--u));
-  flex-wrap: nowrap;
-}
-.code-card .cc-bf-exec em {
-  font-style: normal;
-  color: var(--text-muted);
-  font-size: calc(14 * var(--u));
-}
-.code-card .cc-bf-pill {
-  padding: calc(2 * var(--u)) calc(8 * var(--u));
-  border-radius: calc(6 * var(--u));
-  font: 700 calc(13 * var(--u)) 'Card Mono', monospace;
-  white-space: nowrap;
-  color: var(--bg-to);
-  background: var(--accent-light);
 }
 .code-card .cc-bf-out {
   display: flex;

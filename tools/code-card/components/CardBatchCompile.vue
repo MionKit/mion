@@ -10,8 +10,8 @@ const props = defineProps<{
   code: string[];
   /** The batch id, up to 8 characters. */
   id: string;
-  /** The batch's routes, in run order. */
-  routes: string[];
+  /** The batch's 2 routes, in run order. */
+  routes: [string, string];
   /** Human-readable mapping summary, e.g. `orders → users (arg 0)`. */
   mapping: string;
   /** The inline inputFrom mapper the build copies, one line of code. */
@@ -26,8 +26,8 @@ if (props.code.length < 1 || props.code.length > 4)
   throw new Error(`CardBatchCompile: code holds 1 to 4 lines, got ${props.code.length}`);
 if (!props.code.join('').trim()) throw new Error('CardBatchCompile: the code is empty');
 if (!/^\S{1,8}$/u.test(props.id)) throw new Error(`CardBatchCompile: id "${props.id}" needs 1 to 8 characters, no spaces`);
-if (!props.routes.length || props.routes.some((route) => !route.trim()))
-  throw new Error('CardBatchCompile: needs routes, each with a name');
+if (props.routes.length !== 2 || props.routes.some((route) => !route.trim()))
+  throw new Error('CardBatchCompile: needs 2 route names');
 for (const key of ['mapping', 'mapper', 'middleware'] as const)
   if (!props[key].trim()) throw new Error(`CardBatchCompile: needs a ${key}`);
 
@@ -80,7 +80,7 @@ const [codeHtml, mapperHtml] = await Promise.all([
 
     <div v-else class="cc-bc-row">
       <div class="cc-bc-side">
-        <div v-for="(route, i) in routes" :key="route" class="cc-bc-box" data-cc-at :style="at(0.04 + i * 0.1)">
+        <div v-for="(route, i) in routes" :key="i" class="cc-bc-box" data-cc-at :style="at(0.04 + i * 0.1)">
           <div class="cc-bc-chain">
             <i class="cc-bc-mw">{{ middleware }}</i
             ><em>→</em><code data-check="one-line">{{ route }}</code>
@@ -100,10 +100,10 @@ const [codeHtml, mapperHtml] = await Promise.all([
           <span class="cc-bc-head">one execution chain · {{ id }}</span>
           <div class="cc-bc-merged">
             <i class="cc-bc-mw" data-cc-at :style="at(0.48)">{{ middleware }}</i>
-            <template v-for="(route, i) in routes" :key="route">
+            <template v-for="(route, i) in routes" :key="i">
               <em data-cc-at :style="at(0.54 + i * 0.14)">→</em>
               <code data-check="one-line" data-cc-at :style="at(0.54 + i * 0.14)">{{ route }}</code>
-              <template v-if="i === 0 && routes.length > 1">
+              <template v-if="i === 0">
                 <em data-cc-at :style="at(0.62)">→</em>
                 <b class="cc-bc-map-pill" data-cc-at :style="at(0.62)">map</b>
               </template>
