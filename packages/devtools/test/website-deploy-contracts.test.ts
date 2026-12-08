@@ -1,4 +1,3 @@
-// Critical safety gates for .github/workflows/website-deploy.yml.
 import {describe, it, expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';

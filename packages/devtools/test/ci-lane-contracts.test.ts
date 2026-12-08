@@ -135,8 +135,7 @@ describe('the lane table', () => {
 
   it('gives each lane its own hash unless the two read the same inputs', () => {
     const {hashes} = laneHashes('HEAD');
-    // js, js-fuzz and scriptc run different checks over one input set, each owning its own marker; everything else
-    // must be distinguishable.
+    // js, js-fuzz and scriptc share one input set with separate markers; every other lane must differ.
     expect(hashes.js).toBe(hashes['js-fuzz']);
     expect(hashes.js).toBe(hashes.scriptc);
     const distinct = new Set(

@@ -24,7 +24,6 @@ import {LANES} from '../../../scripts/ci/lanes.mjs';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (rel: string): string => readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 
-/** The lane keys of a `const NAME = {...}` declaration. */
 function laneKeys(source: string, declaration: string): string[] {
   const at = source.indexOf(declaration);
   expect(at, `${declaration} not found`).toBeGreaterThan(-1);
@@ -54,8 +53,7 @@ describe('drizzle-e2e lane wiring', () => {
 });
 
 describe('drizzle-e2e typecheck normalization', () => {
-  // The exact shape that broke it: tsc names the file relative to its cwd, and
-  // names a second path ABSOLUTELY inside the message body.
+  // tsc names the file relative to its cwd, and a second path absolutely inside the message.
   const control = [
     "control/tests/sqlite/durable-objects/index.ts(48,24): error TS7016: Could not find a declaration file for module './drizzle/migrations'. '/drizzle-e2e/control/tests/sqlite/durable-objects/drizzle/migrations.js' implicitly has an 'any' type.",
     "control/tests/sqlite/durable-objects/index.ts(197,44): error TS2304: Cannot find name 'Env'.",

@@ -1,21 +1,5 @@
-// Docs-website colour-scheme + subsite contracts. The website is containerized, so
-// nothing in this repo's CI renders it; these pin the seams by reading the files:
-//
-//   - No site colour in the SHARED tree. The two sites once shared one olive green that
-//     lived in ~20 components as hex fallbacks, rgba() washes and HSL hue constants,
-//     so `ui.colors.primary` alone moved a fraction of a page. Every shared consumer
-//     now reads the subsite's tokens (sites/<id>/theme.css); a literal creeping back
-//     in would silently give one subsite another's colour.
-//   - ONE `brand` palette, filled per subsite: shared.css declares the @theme block as
-//     pure references and each theme.css fills the shades + tokens under its
-//     `[data-site='<id>']` selector (a missing shade falls through to Tailwind's stock
-//     palette, which is exactly the off-brand 950 the old green ramp shipped with).
-//   - The section list (the shared layer's app/utils/subsites.ts) matches the theme files, and
-//     mion's own sections match the content tree and the landing pages.
-//   - The animated title gradient sits on the section h2 titles, never on the card
-//     h3 titles inside them (the inversion this scheme landed with).
-//   - No raw colour in any app/ folder outside the token layer (custom properties in shared.css's
-//     :root, :root.dark, :root.light blocks), so one file shows every colour the shared tree paints.
+// The docs website is containerized so CI does not render it; these static contracts pin its
+// colour tokens, subsite theme files, and section wiring by reading the source files.
 
 import {describe, it, expect} from 'vitest';
 import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs';
@@ -250,8 +234,7 @@ describe('website-theme-tokens', () => {
       for (const shade of SHADES) expect(hex(value(main, `--site-brand-${shade}`) ?? ''), `${site} brand-${shade}`).toBe(true);
       for (const token of COLOUR_TOKENS) expect(hex(value(main, token) ?? ''), `${site} ${token}`).toBe(true);
       for (const token of HUE_TOKENS) expect(value(main, token), `${site} ${token}`).toMatch(/^\d+$/);
-      // A theme never declares the Tailwind names itself: the @theme block in shared.css
-      // owns them, so a stray --color-brand-N here would shadow it for one subsite only.
+      // shared.css's @theme owns --color-brand-*; declaring one here would shadow it for one subsite only.
       expect(css, `${site}: declares --color-brand-*`).not.toMatch(/--color-brand-\d+:/);
       expect(css, `${site}: has a :root or @theme block`).not.toMatch(/^\s*(:root|@theme)\b/m);
     }

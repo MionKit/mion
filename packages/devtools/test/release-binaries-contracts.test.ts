@@ -1,13 +1,5 @@
-// Contract tests for the per-platform resolver binary build.
-//
-// `release binaries` stages the @mionjs/native-compiler-<os>-<arch> packages and the
-// launcher that names them. Two workflows call it with opposite needs: the release
-// gate must build ALL seven (it publishes them and exec-tests the Linux side-arches
-// under QEMU), while the drizzle-e2e lanes install the packed set on the very
-// platform that built it, so there `--host-only` skips six cross-builds that cost
-// ~18 minutes and are never installed. These pin each workflow to its form, the
-// flag to the CLI table that renders the help, and the guard that keeps a
-// host-only set out of a release.
+// Pins release-gate.yml against --host-only, the resolver/uws platform lists, the publish guard
+// against a host-only tarball set, and the release binary cache key.
 import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';

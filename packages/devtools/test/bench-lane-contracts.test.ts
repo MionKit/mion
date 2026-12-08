@@ -1,5 +1,3 @@
-// Contract and runtime tests for benchmark lanes, results readers, and cross-file wiring.
-
 import {describe, it, expect, beforeAll} from 'vitest';
 import {spawnSync} from 'node:child_process';
 import {readFileSync, readdirSync, existsSync, mkdtempSync, writeFileSync} from 'node:fs';
