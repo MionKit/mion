@@ -328,19 +328,19 @@ pnpm run commit                # commitizen — interactive prompt for a conform
 
 ## Dev loop — running the Go binary directly
 
-### `mion serve` (stdio JSON)
+### `mion go-daemon` (stdio JSON)
 
 ```bash
 printf '%s\n%s\n' \
   '{"op":"scanFiles","files":["ts-go-runtypes/pkg/testfixtures/f17_runtype_id.ts"]}' \
   '{"op":"dump"}' \
-  | mion-bin/mion serve --tsconfig ts-go-runtypes/pkg/testfixtures/tsconfig.json \
+  | mion-bin/mion go-daemon --tsconfig ts-go-runtypes/pkg/testfixtures/tsconfig.json \
   > cache.json
 ```
 
 ### Flags reference
 
-`mion-bin/mion serve --help` lists every flag. The common ones:
+`mion-bin/mion go-daemon --help` lists every flag. The common ones:
 
 ```
 --tsconfig PATH               path to project tsconfig.json (default: found like tsc)

@@ -40,7 +40,7 @@ type PluginKey struct {
 // SessionFlags is a group of flags on session-building commands; Register returns what applies them once resolved.
 type SessionFlags struct {
 	Name     string
-	Commands []string // "serve", "compile": where the flags exist
+	Commands []string // "go-daemon", "compile": where the flags exist
 	Register func(fs *flag.FlagSet) func(cfg *SessionConfig)
 	Replace  bool
 }

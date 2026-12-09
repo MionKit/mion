@@ -131,10 +131,10 @@ describe('buildResolverArgs — session config the wire does not carry (output/t
   });
 });
 
-describe('buildResolverArgs — serve subcommand + --sources', () => {
-  it('uses the `serve` subcommand as args[0] and forwards --cwd', () => {
+describe('buildResolverArgs — go-daemon subcommand + --sources', () => {
+  it('uses the `go-daemon` subcommand as args[0] and forwards --cwd', () => {
     const args = buildResolverArgs('/proj', '', {});
-    expect(args[0]).toBe('serve');
+    expect(args[0]).toBe('go-daemon');
     expect(args).toContain('--cwd');
   });
 

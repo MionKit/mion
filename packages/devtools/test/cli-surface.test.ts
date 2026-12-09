@@ -26,7 +26,7 @@ describe.skipIf(!hasBinary)('CLI surface — help golden', () => {
     expect(stderr).toMatchSnapshot();
   });
 
-  for (const cmd of ['serve', 'compile']) {
+  for (const cmd of ['go-daemon', 'compile']) {
     it(`${cmd} --help`, () => {
       // -h / --help print to stderr via fs.Usage; capture both streams.
       const {stdout, stderr} = run([cmd, '-h']);

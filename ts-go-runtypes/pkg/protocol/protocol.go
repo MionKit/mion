@@ -47,7 +47,7 @@ const (
 
 // Request is the union of all query operations (see resolver/dispatch). The wire carries events, the session config:
 // a field is an event (Op, Files, Sources), a payload selector (Include*) or a lane selector (CheckRouterRules,
-// IncludeRtDiagnostics, EmitEdits). Session-constant settings belong in resolver.Options, loaded from a `serve` flag
+// IncludeRtDiagnostics, EmitEdits). Session-constant settings belong in resolver.Options, loaded from a `go-daemon` flag
 // at spawn, so a respawn replays them. IncludeRunTypes / IncludeEntryModules cover this request's Files only;
 // OpDump returns the whole cache.
 type Request struct {

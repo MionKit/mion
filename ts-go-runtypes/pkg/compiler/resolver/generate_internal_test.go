@@ -113,7 +113,7 @@ func TestUnwritableOutDirError(t *testing.T) {
 	}
 }
 
-// TestResolveOutDir_Precedence: Options.GenDir (`serve --gen-dir`) > tsconfig genDir > inferred <srcDir>/.mion.
+// TestResolveOutDir_Precedence: Options.GenDir (`go-daemon --gen-dir`) > tsconfig genDir > inferred <srcDir>/.mion.
 // Relative values anchor under the session cwd; generate and transform both read the root through here.
 func TestResolveOutDir_Precedence(t *testing.T) {
 	cwd := t.TempDir()

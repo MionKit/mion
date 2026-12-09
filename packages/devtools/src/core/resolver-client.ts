@@ -17,11 +17,11 @@ import type {
 import type {ClientRoutes} from './go-generated/runtypes-constants.generated.ts';
 
 export interface ResolverClientOptions {
-  // Spawns `serve --sources stdin` and writes this map as the first stdin line (JSON `{"sources": …}`) before any
+  // Spawns `go-daemon --sources stdin` and writes this map as the first stdin line (JSON `{"sources": …}`) before any
   // request. Keys are paths relative to `cwd`, values TS source. No on-disk tsconfig is needed: the Go side builds
   // an inferred Program whose root files are exactly these keys.
   inlineSources?: Record<string, string>;
-  // Spawns `serve --sources ops`: no startup Program, no handshake, so the client installs state via setSources
+  // Spawns `go-daemon --sources ops`: no startup Program, no handshake, so the client installs state via setSources
   // before scanFiles. The connection survives many setSources / reset cycles, so one child serves a whole vitest file.
   serverMode?: boolean;
   // INTERNAL cache override (tests + direct-binary power users), NOT a public plugin knob: the public RT disk cache
@@ -95,7 +95,7 @@ export interface ResolverClientOptions {
   // the heaviest single wire item. A spawn flag because it mirrors the immutable plugin option `sourcesContent: false`.
   // A pure wire trim: no artifact changes, and transforms are never disk-cached, so it is not a fingerprint input.
   omitSourcesContent?: boolean;
-  // Extension serve flags (MionExtension.serveArgs), appended to the spawn argv; a respawn replays them.
+  // Extension go-daemon flags (MionExtension.serveArgs), appended to the spawn argv; a respawn replays them.
   extraArgs?: string[];
 }
 
@@ -123,6 +123,30 @@ const RESOLVER_FATAL_EXIT_CODE = 1;
 
 // How long close() waits for in-flight requests before releasing the process anyway: a hung child must not wedge teardown.
 const CLOSE_DRAIN_TIMEOUT_MS = 5000;
+
+// Default cap and idle window for live `mion go-daemon` child processes kept by ResolverClient in one Node process.
+const DEFAULT_MAX_DAEMONS = 3;
+const DEFAULT_DAEMON_IDLE_MS = 30_000;
+
+function readNonNegativeIntEnv(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+// Live ResolverClient instances in LRU order (oldest first, most-recently-used last).
+const activeDaemons = new Set<ResolverClient>();
+
+function evictOverflowDaemons(keep: ResolverClient): void {
+  const cap = readNonNegativeIntEnv('MION_MAX_DAEMONS', DEFAULT_MAX_DAEMONS);
+  if (cap === 0 || activeDaemons.size <= cap) return;
+  for (const candidate of activeDaemons) {
+    if (activeDaemons.size <= cap) break;
+    if (candidate === keep) continue;
+    candidate.evictIfIdle();
+  }
+}
 
 // JSON-per-line framing and the in-flight queue, for a spawned child or a pre-spawned launcher's pipes.
 class MessageTransport {
@@ -160,6 +184,10 @@ class MessageTransport {
 
   wireStats(): WireStats {
     return {bytesWritten: this.bytesWritten, bytesRead: this.bytesRead, requests: this.requestCount};
+  }
+
+  isIdle(): boolean {
+    return !this.closed && !this.closing && this.queue.length === 0;
   }
 
   // markClosed is called by external close hooks (a child's 'exit').
@@ -474,9 +502,9 @@ abstract class ResolverClientBase implements ResolverConnection {
 // spawns the child itself) and the lint session's spawn-shim path, which hands the argv to a pre-spawned
 // launcher (see lint/spawn-shim.ts).
 export function buildResolverArgs(cwd: string, tsconfigPath: string, opts: ResolverClientOptions = {}): string[] {
-  // The resolver protocol is the `serve` subcommand; --sources selects where its startup Program comes from
+  // The resolver protocol is the `go-daemon` subcommand; --sources selects where its startup Program comes from
   // (project | stdin | ops). serverMode wins over inlineSources when both are set, matching the Go dispatch order.
-  const args = ['serve', '--cwd', cwd];
+  const args = ['go-daemon', '--cwd', cwd];
   // Forward ONLY an explicitly configured tsconfig: unset, the Go side resolves it exactly as tsc does, searching
   // upward from cwd, so the JS side carries no config logic of its own.
   if (tsconfigPath) {
@@ -511,22 +539,26 @@ export function buildResolverArgs(cwd: string, tsconfigPath: string, opts: Resol
   if (opts.clientRoutes) args.push('--client-routes', opts.clientRoutes);
   if (opts.transformRelative) args.push('--transform-relative');
   if (opts.omitSourcesContent) args.push('--omit-sources-content');
-  // An extension binary's own serve flags; Go's flag package keeps the last value, so a repeat here wins.
+  // An extension binary's own go-daemon flags; Go's flag package keeps the last value, so a repeat here wins.
   if (opts.extraArgs) args.push(...opts.extraArgs);
   return args;
 }
 
 // ResolverClient spawns the mion binary and drives it over its JSON-per-line stdio protocol, keeping the child
-// alive until `close()` so the Program + checker pool are amortised across queries. Three modes, all the `serve`
+// alive until `close()` so the Program + checker pool are amortised across queries. Three modes, all the `go-daemon`
 // subcommand, differing only in --sources:
-//   - default: `serve` (--sources project) against an on-disk tsconfig.
-//   - opts.inlineSources: `serve --sources stdin`, source map written as the handshake line before any request.
-//   - opts.serverMode: `serve --sources ops`, no startup Program; the caller drives the ops over stdin.
+//   - default: `go-daemon` (--sources project) against an on-disk tsconfig.
+//   - opts.inlineSources: `go-daemon --sources stdin`, source map written as the handshake line before any request.
+//   - opts.serverMode: `go-daemon --sources ops`, no startup Program; the caller drives the ops over stdin.
 export class ResolverClient extends ResolverClientBase {
   private child!: ChildProcess;
   protected transport!: MessageTransport;
   // True once the OWNER closed this client: an exit after that is expected and must never trigger a respawn.
   private intentionalClose = false;
+  // True when LRU cap or idle timeout closed the child; the next send() respawns it silently without burning respawnsLeft.
+  private evicted = false;
+  private idleTimer: NodeJS.Timeout | null = null;
+  private detachRequested = false;
   // Lifetime respawn budget: enough for the rare transient child loss (host lifecycle races, external kills)
   // without churning forever on a host where every spawn dies.
   private respawnsLeft = 3;
@@ -552,11 +584,16 @@ export class ResolverClient extends ResolverClientBase {
 
   // Releases the host process from the resolver child: it stops counting toward the event loop's keep-alive set,
   // so the host can exit when ITS OWN work is done while the resolver stays usable until then. The child is not
-  // orphaned, losing the parent closes its stdin and the Go `serve` loop breaks on EOF.
+  // orphaned, losing the parent closes its stdin and the Go `go-daemon` loop breaks on EOF.
   // WRONG for a BUNDLER host: a pending resolver response can be the build's only live handle, so an unref'd
   // child would let the process exit mid-build. This exists for Bun's RUNTIME loader, which keeps one resolver
   // for the whole process and never gets a buildEnd to close it (the `detachResolver` option, runtypes/bun).
   unref(): void {
+    this.detachRequested = true;
+    this.applyUnref();
+  }
+
+  private applyUnref(): void {
     this.child?.unref();
     // The stdio pipes are libuv handles of their own and keep the loop alive, so the child handle is not enough.
     unrefHandle(this.child?.stdin);
@@ -564,8 +601,21 @@ export class ResolverClient extends ResolverClientBase {
     unrefHandle(this.child?.stderr);
   }
 
+  // Closes an idle stateless child so RAM stays bounded; the next send() respawns it transparently.
+  evictIfIdle(): boolean {
+    if (this.intentionalClose || this.evicted || this.opts.serverMode || this.fatalExit) return false;
+    if (!this.transport.isIdle()) return false;
+    this.evicted = true;
+    this.clearIdleTimer();
+    activeDaemons.delete(this);
+    this.transport.close();
+    return true;
+  }
+
   override close(): void {
     this.intentionalClose = true;
+    this.clearIdleTimer();
+    activeDaemons.delete(this);
     super.close();
   }
 
@@ -573,6 +623,8 @@ export class ResolverClient extends ResolverClientBase {
   // one-shot lanes rebuild their Program from the same tsconfig or replayed inline-sources handshake, so a
   // fresh child serves requests identically.
   private spawnChild(): void {
+    this.evicted = false;
+    this.clearIdleTimer();
     const args = buildResolverArgs(this.cwd, this.tsconfigPath, this.opts);
     // cacheDir rides the child's MION_CACHE_DIR env, not a CLI arg, so concurrent spawns with different cache
     // dirs don't collide. A path forces the cache on there, '' forces it off, undefined leaves the env untouched.
@@ -608,36 +660,81 @@ export class ResolverClient extends ResolverClientBase {
     }
     // 'close', not 'exit': it fires after stdio drains, so the tail already holds the last line.
     child.on('close', (code) => {
+      const isCurrent = this.child === child;
+      if (isCurrent) {
+        activeDaemons.delete(this);
+        this.clearIdleTimer();
+      }
       // The child's own verdict: a fresh child would reach the same one.
-      if (code === RESOLVER_FATAL_EXIT_CODE) {
+      if (isCurrent && code === RESOLVER_FATAL_EXIT_CODE) {
         const tail = this.stderrTail.trim();
         this.fatalExit = `${RESOLVER_EXITED} (code ${code})${tail ? `: ${tail}` : ''}`;
       }
-      transport.markClosed(this.fatalExit ?? RESOLVER_EXITED);
+      transport.markClosed(isCurrent ? (this.fatalExit ?? RESOLVER_EXITED) : RESOLVER_EXITED);
     });
+    if (this.detachRequested) this.applyUnref();
+    activeDaemons.delete(this);
+    activeDaemons.add(this);
+    evictOverflowDaemons(this);
+    this.scheduleIdleTimer();
+  }
+
+  private touchDaemon(): void {
+    if (!activeDaemons.has(this)) return;
+    activeDaemons.delete(this);
+    activeDaemons.add(this);
+  }
+
+  private scheduleIdleTimer(): void {
+    this.clearIdleTimer();
+    if (this.intentionalClose || this.evicted || this.opts.serverMode) return;
+    const idleMs = readNonNegativeIntEnv('MION_DAEMON_IDLE_MS', DEFAULT_DAEMON_IDLE_MS);
+    if (idleMs === 0) return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      this.evictIfIdle();
+    }, idleMs);
+    this.idleTimer.unref?.();
+  }
+
+  private clearIdleTimer(): void {
+    if (!this.idleTimer) return;
+    clearTimeout(this.idleTimer);
+    this.idleTimer = null;
   }
 
   // An UNEXPECTED child death is retryable: the one-shot lanes are stateless across spawns, so one respawn plus
   // replay turns a transient loss (host teardown race, external kill) into a stderr warning, not a failed build.
   // serverMode is excluded: its accumulated setSources/reset state lives in the child and cannot be replayed here.
   protected override async send(req: Request): Promise<Response> {
+    if (this.intentionalClose) throw new Error('resolver is closed');
+    if (this.fatalExit) throw new Error(this.fatalExit);
+    this.clearIdleTimer();
+    if (this.evicted) this.spawnChild();
+    else this.touchDaemon();
     const attempt = this.transport;
-    let resp: Response;
     try {
-      resp = await attempt.request(req);
-    } catch (error) {
-      // 'resolver is closed': the transport was already down before this request was written, e.g. the death
-      // happened between two requests.
-      if (this.fatalExit) throw new Error(this.fatalExit);
-      if (!this.canRespawn()) throw error;
-      this.respawnFor(attempt);
-      return this.transport.request(req);
+      let resp: Response;
+      try {
+        resp = await attempt.request(req);
+      } catch (error) {
+        // 'resolver is closed': the transport was already down before this request was written, e.g. the death
+        // happened between two requests.
+        if (this.fatalExit) throw new Error(this.fatalExit);
+        if (!this.canRespawn()) throw error;
+        this.respawnFor(attempt);
+        return await this.transport.request(req);
+      }
+      if (typeof resp.error === 'string' && isTransportLoss(resp.error) && this.canRespawn()) {
+        this.respawnFor(attempt);
+        return await this.transport.request(req);
+      }
+      return resp;
+    } finally {
+      if (!this.intentionalClose && !this.evicted && this.transport.isIdle()) {
+        this.scheduleIdleTimer();
+      }
     }
-    if (typeof resp.error === 'string' && isTransportLoss(resp.error) && this.canRespawn()) {
-      this.respawnFor(attempt);
-      return this.transport.request(req);
-    }
-    return resp;
   }
 
   private canRespawn(): boolean {

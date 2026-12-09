@@ -83,11 +83,11 @@ Flags:
 "
 `;
 
-exports[`CLI surface — help golden > serve --help 1`] = `
-"mion serve — serve the resolver protocol on stdio
+exports[`CLI surface — help golden > go-daemon --help 1`] = `
+"mion go-daemon — run the Go compiler daemon on stdio
 
 Usage:
-    mion serve [--sources project|stdin|ops] [OPTIONS]
+    mion go-daemon [--sources project|stdin|ops] [OPTIONS]
 
 Holds a Program + checker in memory and speaks newline-delimited JSON on stdio
 (the resolver protocol the bundler plugin drives). --sources selects where the
@@ -166,7 +166,7 @@ Usage:
     mion <command> [OPTIONS]
 
 Commands:
-    serve       serve the resolver protocol on stdio (the bundler-plugin path)
+    go-daemon   run the Go compiler daemon on stdio (the bundler-plugin path)
     compile     tsc-like batch compile: emit .js + generated cache modules to disk (--no-emit: diagnostics only)
     convert     rewrite type declarations between the three authoring forms
     drizzle-migrate  move a drizzle schema onto the slim @mionjs/drizzle-orm-* packages

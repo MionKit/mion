@@ -30,6 +30,6 @@
   - Error → `mion/error`.
   - RuntimeError → `mion/runtime-error`.
   - Warning + every lowered error → `mion/warning`. Lowered = a `@mion-downgrade-error` comment, or the
-    tsconfig `downgradeErrors` the `serve --sources ops` checker echoes on `scanFiles`.
+    tsconfig `downgradeErrors` the `go-daemon --sources ops` checker echoes on `scanFiles`.
   - Info → `mion/info`. Off by default, like in the build.
 - Change one finding via directive comments or the tsconfig (build reads both). NEVER in the lint config.
