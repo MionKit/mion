@@ -89,8 +89,12 @@ describe('scriptc benchmark contracts', () => {
     expect(LANES.bench.items['mion-scriptc']).toBeDefined();
   });
 
-  it('builds scriptc and scriptc-parse datasets, passes aggregate, and excludes mion (scriptc) from pr-report drift', async () => {
-    const {buildScriptcBench} = (await import(path.join(REPO_ROOT, 'scripts/website/bench-data/gen-docs.mjs'))) as {
+  it('builds validation, parse, scriptc, and scriptc-parse datasets, passes aggregate, and excludes mion (scriptc) from drift', async () => {
+    const {buildValidationBench, buildParseBench, buildScriptcBench} = (await import(
+      path.join(REPO_ROOT, 'scripts/website/bench-data/gen-docs.mjs')
+    )) as {
+      buildValidationBench: (opts: {resultsDir: string; outRoot: string; env?: Record<string, unknown>}) => number;
+      buildParseBench: (opts: {resultsDir: string; outRoot: string; env?: Record<string, unknown>}) => number;
       buildScriptcBench: (opts: {
         resultsDir: string;
         parseResultsDir: string;
@@ -190,29 +194,38 @@ describe('scriptc benchmark contracts', () => {
       expect(aggParse.status, aggParse.stderr || aggParse.stdout).toBe(0);
       expect(aggParse.stdout).toContain('scriptc:p-cln');
 
-      const count = buildScriptcBench({
-        resultsDir: resultsRoot,
-        parseResultsDir: parseDir,
-        outRoot,
-        env: {
-          generatedAt: '2026-12-09T00:00:00.000Z',
-          os: 'linux',
-          cpu: 'Test CPU',
-          cores: 8,
-          node: 'v26.0.0',
-          versions: {mion: '0.12.0'},
-        },
-      });
-      expect(count).toBe(3);
+      const env = {
+        generatedAt: '2026-12-09T00:00:00.000Z',
+        os: 'linux',
+        cpu: 'Test CPU',
+        cores: 8,
+        node: 'v26.0.0',
+        versions: {mion: '0.12.0'},
+      };
+      expect(buildValidationBench({resultsDir: resultsRoot, outRoot, env})).toBe(2);
+      expect(buildParseBench({resultsDir: parseDir, outRoot, env})).toBe(1);
+      expect(buildScriptcBench({resultsDir: resultsRoot, parseResultsDir: parseDir, outRoot, env})).toBe(3);
+
+      const fullValIndex = JSON.parse(readFileSync(path.join(outRoot, 'validation', 'index.json'), 'utf8'));
+      expect(fullValIndex.competitors).toEqual(['mion (scriptc)', 'mion']);
+      expect(fullValIndex.versions['mion (scriptc)']).toBe('0.12.0');
+      const fullValDetail = JSON.parse(readFileSync(path.join(outRoot, 'validation', 'ATOMIC.string.json'), 'utf8'));
+      expect(fullValDetail.competitors.map((entry: {name: string}) => entry.name)).toEqual(['mion (scriptc)', 'mion']);
+
+      const fullParseIndex = JSON.parse(readFileSync(path.join(outRoot, 'parse', 'index.json'), 'utf8'));
+      expect(fullParseIndex.competitors).toEqual(['mion (scriptc · parse · clone)', 'mion (parse · clone)']);
+      expect(fullParseIndex.versions['mion (scriptc · parse · clone)']).toBe('0.12.0');
+      const fullParseDetail = JSON.parse(readFileSync(path.join(outRoot, 'parse', 'OBJECTS.simple.json'), 'utf8'));
+      expect(fullParseDetail.competitors.map((entry: {name: string}) => entry.name)).toContain('mion (scriptc · parse · clone)');
 
       const valIndex = JSON.parse(readFileSync(path.join(outRoot, 'scriptc', 'index.json'), 'utf8'));
       expect(valIndex.competitors).toEqual(['mion (scriptc)', 'mion (node)']);
-      expect(valIndex.metrics.map((m: {key: string}) => m.key)).toEqual(['validate', 'validationErrors']);
+      expect(valIndex.metrics.map((metric: {key: string}) => metric.key)).toEqual(['validate', 'validationErrors']);
       expect(valIndex.sections[0].cases[0].results['mion (scriptc)'].validate.valid).toBe(9_000_000);
 
       const parseIndex = JSON.parse(readFileSync(path.join(outRoot, 'scriptc-parse', 'index.json'), 'utf8'));
       expect(parseIndex.competitors).toEqual(['mion (scriptc)', 'mion (node)']);
-      expect(parseIndex.metrics.map((m: {key: string}) => m.key)).toEqual(['parse', 'parseInvalid']);
+      expect(parseIndex.metrics.map((metric: {key: string}) => metric.key)).toEqual(['parse', 'parseInvalid']);
       expect(parseIndex.sections[0].cases[0].results['mion (scriptc)'].parse.valid).toBe(8_000_000);
 
       // Drift must only measure non-mion competitors, ignoring mion and mion (scriptc).
@@ -248,23 +261,108 @@ describe('scriptc benchmark contracts', () => {
     }
   });
 
-  it('compiles and runs a filtered native scriptc parse smoke case end to end', async () => {
-    const {buildScriptcParse, runScriptcParse} = (await import(
+  it('routes mion-scriptc as a single scriptc lane in runValidationRounds and accepts --only mion-scriptc', async () => {
+    const bench = (await import(path.join(REPO_ROOT, 'scripts/website/bench-data/bench.mjs'))) as {
+      competitorList: () => string[];
+      setOnlyCompetitors: (list: string) => void;
+      runValidationRounds: (
+        competitors: string[],
+        opts: {
+          runRound: (lane: {competitor: string; runtime: string}, round: number, timeMs: number) => boolean;
+          withBun: boolean;
+          resultsDir: (runtime: string) => string;
+          env: Record<string, string>;
+        }
+      ) => string[];
+    };
+
+    bench.setOnlyCompetitors('mion-scriptc');
+    expect(bench.competitorList()).toEqual(['mion-scriptc']);
+
+    const seen: string[] = [];
+    const tmp = mkdtempSync(path.join(tmpdir(), 'scriptc-rounds-'));
+    try {
+      const broken = bench.runValidationRounds(['mion', 'mion-scriptc'], {
+        withBun: true,
+        resultsDir: () => tmp,
+        env: {
+          MION_VALIDATION_BENCH_ROUNDS: '1',
+          MION_VALIDATION_BENCH_TIME_MS: '10',
+          MION_VALIDATION_BENCH_CASE: 'ATOMIC.string',
+        },
+        runRound: (lane) => {
+          seen.push(`${lane.competitor}:${lane.runtime}`);
+          return true;
+        },
+      });
+      expect(broken).toEqual([]);
+      expect(seen.sort()).toEqual(['mion-scriptc:scriptc', 'mion:bun', 'mion:node']);
+    } finally {
+      rmSync(tmp, {recursive: true, force: true});
+    }
+  });
+
+  it('skips Temporal/CIRCULAR_REFS and strips only top-level cases without touching nested sample keys', async () => {
+    const {scriptcValidationSkipReason, stripSkippedCasesFromFile} = (await import(
       path.join(REPO_ROOT, 'scripts/website/bench-data/scriptc-bench.mjs')
     )) as {
-      buildScriptcParse: (opts?: {caseFilter?: string}) => Promise<unknown>;
+      scriptcValidationSkipReason: (key: string) => string | null;
+      stripSkippedCasesFromFile: (file: string, skippedNames: Set<string>) => void;
+    };
+
+    expect(scriptcValidationSkipReason('DATETIME.date')).toBeNull();
+    expect(scriptcValidationSkipReason('DATETIME.date_minmax')).toBeNull();
+    expect(scriptcValidationSkipReason('DATETIME.instant_min')).toContain('Temporal');
+    expect(scriptcValidationSkipReason('CIRCULAR_REFS.linked_list_cycle')).toContain('Cyclic');
+    expect(scriptcValidationSkipReason('ATOMIC.string')).toBeNull();
+
+    const tmp = mkdtempSync(path.join(tmpdir(), 'scriptc-strip-'));
+    try {
+      const file = path.join(tmp, 'sample.ts');
+      writeFileSync(
+        file,
+        `export const GROUP = {\n  url: { getSamples: () => ({ valid: [{ url: 'https://a.test' }], invalid: [] }) },\n  keep: { getSamples: () => ({ valid: [{ url: 'https://b.test' }], invalid: [] }) },\n} as const;\n`
+      );
+      stripSkippedCasesFromFile(file, new Set(['url']));
+      const out = readFileSync(file, 'utf8');
+      expect(out).not.toContain('https://a.test');
+      expect(out).toContain("keep: { getSamples: () => ({ valid: [{ url: 'https://b.test' }], invalid: [] }) }");
+    } finally {
+      rmSync(tmp, {recursive: true, force: true});
+    }
+  });
+
+  it('compiles and runs filtered native scriptc validation and parse smoke cases end to end', async () => {
+    const {buildScriptcParse, runScriptcParse, buildScriptcValidation, runScriptcValidationRound} = (await import(
+      path.join(REPO_ROOT, 'scripts/website/bench-data/scriptc-bench.mjs')
+    )) as {
+      buildScriptcParse: (caseFilter?: string) => Promise<unknown>;
       runScriptcParse: (opts?: {noTiming?: boolean; caseFilter?: string}) => {
         cases: {key: string; parse: {status: string; detail: string | null}}[];
-        summary: {ok?: number; fail: number; errored: number; parse: {ok: number; fail: number; errored: number}};
+        summary: {fail: number; errored: number; parse: {ok: number; fail: number; errored: number}};
+      };
+      buildScriptcValidation: (caseFilter?: string) => Promise<unknown>;
+      runScriptcValidationRound: (opts?: {noTiming?: boolean; caseFilter?: string}) => {
+        cases: {key: string; validate: {status: string}; validationErrors: {status: string}}[];
+        summary: {fail: number; errored: number};
       };
     };
 
-    await buildScriptcParse({caseFilter: 'OBJECTS.simple'});
-    const res = runScriptcParse({noTiming: true, caseFilter: 'OBJECTS.simple'});
-    expect(res.summary.fail).toBe(0);
-    expect(res.summary.errored).toBe(0);
-    expect(res.cases).toHaveLength(1);
-    expect(res.cases[0]?.key).toBe('OBJECTS.simple');
-    expect(res.cases[0]?.parse.status).toBe('ok');
+    await buildScriptcParse('OBJECTS.simple');
+    const parseRes = runScriptcParse({noTiming: true, caseFilter: 'OBJECTS.simple'});
+    expect(parseRes.summary.fail).toBe(0);
+    expect(parseRes.summary.errored).toBe(0);
+    expect(parseRes.cases).toHaveLength(1);
+    expect(parseRes.cases[0]?.key).toBe('OBJECTS.simple');
+    expect(parseRes.cases[0]?.parse.status).toBe('ok');
+
+    await buildScriptcValidation('ATOMIC.string');
+    const valRes = runScriptcValidationRound({noTiming: true, caseFilter: 'ATOMIC.string'});
+    expect(valRes.summary.fail).toBe(0);
+    expect(valRes.summary.errored).toBe(0);
+    expect(valRes.cases).toHaveLength(1);
+    expect(valRes.cases[0]?.key).toBe('ATOMIC.string');
+    expect(valRes.cases[0]?.validate.status).toBe('ok');
+    expect(valRes.cases[0]?.validationErrors.status).toBe('ok');
   }, 120_000);
 });

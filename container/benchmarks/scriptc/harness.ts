@@ -1,10 +1,10 @@
 // Native scriptc benchmark harness mirroring shared/harness/measure.ts and parseRunner.ts without new Function.
 import {performance} from 'node:perf_hooks';
 
-export type BenchValidator = (value: unknown) => boolean;
-export type BenchParseFn = (value: unknown) => unknown;
+type BenchValidator = (value: unknown) => boolean;
+type BenchParseFn = (value: unknown) => unknown;
 
-export interface BenchMetricResult {
+interface BenchMetricResult {
   status: 'ok' | 'fail' | 'errored' | 'not-supported';
   validOpsSec: number;
   invalidOpsSec: number;
@@ -12,7 +12,7 @@ export interface BenchMetricResult {
   detail: string | null;
 }
 
-export interface BenchConfig {
+interface BenchConfig {
   timeMs: number;
   noTiming: boolean;
   caseFilter: string;
@@ -36,7 +36,7 @@ export function parseBenchConfig(): BenchConfig {
   return {timeMs, noTiming, caseFilter};
 }
 
-export function matchesFilter(key: string, config: BenchConfig): boolean {
+function matchesFilter(key: string, config: BenchConfig): boolean {
   return !config.caseFilter || key.toLowerCase().includes(config.caseFilter);
 }
 
@@ -108,9 +108,11 @@ function measureValidationMetric(
   builder: (() => BenchValidator) | null,
   validSamples: unknown[],
   invalidSamples: unknown[],
+  sampleErr: string | null,
   config: BenchConfig
 ): BenchMetricResult {
   if (builder === null) return notSupportedResult();
+  if (sampleErr !== null) return erroredResult(sampleErr);
   if (validSamples.length === 0 && invalidSamples.length === 0) return notSupportedResult('the case has no samples');
   let validator: BenchValidator;
   try {
@@ -155,9 +157,8 @@ export function runValidationCase(
   } catch (err) {
     sampleErr = `getSamples threw: ${err instanceof Error ? err.message : String(err)}`;
   }
-  const validate = sampleErr !== null ? erroredResult(sampleErr) : measureValidationMetric(build, validSamples, invalidSamples, config);
-  const validationErrors =
-    sampleErr !== null ? erroredResult(sampleErr) : measureValidationMetric(buildErrors, validSamples, invalidSamples, config);
+  const validate = measureValidationMetric(build, validSamples, invalidSamples, sampleErr, config);
+  const validationErrors = measureValidationMetric(buildErrors, validSamples, invalidSamples, sampleErr, config);
   console.log(
     `@@scriptc-bench\t${JSON.stringify({key, suite, group, name, samplesOverridden: false, validate, validationErrors})}`
   );

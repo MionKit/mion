@@ -101,29 +101,29 @@ export interface ToBeChecked {
 
 // ── Cases ────────────────────────────────────────────────────────────────────
 
-const sampleUser = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
-  id: 1,
-  email: 'ann@example.com',
-  name: 'Ann',
-  roles: ['user'],
-  active: true,
-  createdAt: '2024-01-02',
-  ...over,
-});
-
 export const REALWORLD = {
   user: {
-    getSamples: () => ({
-      valid: [sampleUser(), sampleUser({age: 30, roles: ['admin', 'editor']})],
-      invalid: [
-        sampleUser({roles: ['superuser']}),
-        sampleUser({id: '1'}),
-        {email: 'x', name: 'x', roles: [], active: true, createdAt: 'x'},
-        null,
-        'not-an-object', // root type mismatch — a string where an object is expected (fails at root)
-        42, // root type mismatch — a number where an object is expected (fails at root)
-      ],
-    }),
+    getSamples: () => {
+      const ok: User = {
+        id: 1,
+        email: 'ann@example.com',
+        name: 'Ann',
+        roles: ['user'],
+        active: true,
+        createdAt: '2024-01-02',
+      };
+      return {
+        valid: [ok, {...ok, age: 30, roles: ['admin', 'editor']}],
+        invalid: [
+          {...ok, roles: ['superuser']},
+          {...ok, id: '1'},
+          {email: 'x', name: 'x', roles: [], active: true, createdAt: 'x'},
+          null,
+          'not-an-object', // root type mismatch — a string where an object is expected (fails at root)
+          42, // root type mismatch — a number where an object is expected (fails at root)
+        ],
+      };
+    },
   },
   order: {
     getSamples: () => {

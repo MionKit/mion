@@ -46,10 +46,9 @@ const RESULTS_DIR = process.env.MION_VALIDATION_BENCH_RESULTS_DIR ?? path.join(B
 const COMPETITORS_DIR = path.join(BENCH_DIR, 'competitors');
 const OUT_ROOT = path.join(REPO_ROOT, 'container/website/site-layers/mion-io/public/bench-data');
 
-// Stable competitor column order (mirrors aggregate.mjs PREFERRED).
-const PREFERRED = ['mion (scriptc)', 'mion', 'zod', 'typebox', 'ajv', 'typia'];
+// Stable competitor column order (mirrors columns.mjs VALIDATION_COLUMNS).
 const orderBy = (list) => (a, b) => (list.indexOf(a) + 1 || 99) - (list.indexOf(b) + 1 || 99) || a.localeCompare(b);
-const order = orderBy(PREFERRED);
+const order = orderBy(BENCH_COLUMNS.validation);
 
 // Run environment (os / cpu / library versions) captured by container/benchmarks/capture-env.mjs.
 // Optional — absent until a benchmark run (or `bench:capture-env`) writes results/env.json.
@@ -345,10 +344,10 @@ const byCompetitor = (results) => new Map(results.map((r) => [r.competitor, new 
 // Split into TWO benches that mirror the suite pages: `validation` (the data types
 // + realworld DTOs) and `validation-formats` (the format-validation suite). DATETIME
 // lives in BOTH suites, so the split is by the CASE's suite, not by section.
-function buildValidationBench() {
-  const results = readCompetitorResults(RESULTS_DIR);
+export function buildValidationBench({resultsDir = RESULTS_DIR, outRoot = OUT_ROOT, env = ENV} = {}) {
+  const results = readCompetitorResults(resultsDir);
   if (results.length === 0) {
-    process.stderr.write(`skip validation bench: no competitor results in ${RESULTS_DIR} (run \`pnpm miondevx bench\` first)\n`);
+    process.stderr.write(`skip validation bench: no competitor results in ${resultsDir} (run \`pnpm miondevx bench\` first)\n`);
     return 0;
   }
   const competitors = results.map((r) => r.competitor).sort(order);
@@ -364,29 +363,29 @@ function buildValidationBench() {
     sources.set(comp, extractCaseSources(path.join(COMPETITORS_DIR, dirName, 'cases.ts')));
   }
 
-  // Two benches, split by suite. The JSON Schema cases are NOT a third one: they
-  // are the `JSON_SCHEMA` group inside each of these two suites (structural
-  // keywords in validation, value constraints in format-validation), so they
-  // render as one more section per page. They used to be their own bench, which
-  // framed the lane as "who can consume a document" and left every column but
-  // ajv reading not-supported; each competitor now states the same constraint in
-  // its own dialect, which is the question the rest of the table already asks.
-  //
-  // The `strict` suite rides along in the first of them, as its own `STRICT` section.
-  // It used to be a THIRD bench with its own page and a per-runtime column dimension
-  // (each library once per JavaScript engine), which made a table nobody could read.
-  // The per-engine counter it exercised is still pinned, by checkEngineBranch in
-  // scripts/website/bench-data/bench.mjs — a hard failure, not a published column.
   const isFormat = (row) => row.suite === 'format-validation';
-  const core = emitValidationBench('validation', 'Validation', rows.filter((row) => !isFormat(row)), competitors, byComp, sources);
-  const formats = emitValidationBench('validation-formats', 'Validation Formats', rows.filter(isFormat), competitors, byComp, sources);
+  const core = emitValidationBench('validation', 'Validation', rows.filter((row) => !isFormat(row)), competitors, byComp, sources, {outRoot, env});
+  const formats = emitValidationBench('validation-formats', 'Validation Formats', rows.filter(isFormat), competitors, byComp, sources, {outRoot, env});
   return core + formats;
 }
 
+const VALIDATION_METRICS = [
+  {key: 'validate', label: 'Is valid', metricLabel: 'Is valid: a true/false check (ops/sec, higher is better)'},
+  {key: 'validationErrors', label: 'Get errors', metricLabel: 'Get errors: the full list of errors (ops/sec, higher is better)'},
+];
+
 // Both the is-valid and get-errors metrics ship in every bench; the page picks one.
-function emitValidationBench(outName, label, rows, competitors, byComp, sources) {
+function emitValidationBench(
+  outName,
+  label,
+  rows,
+  competitors,
+  byComp,
+  sources,
+  {outRoot = OUT_ROOT, env = ENV, metrics = VALIDATION_METRICS} = {}
+) {
   const sectionMap = new Map(); // group → {key,label,cases[]}
-  const outDir = path.join(OUT_ROOT, outName);
+  const outDir = path.join(outRoot, outName);
   fs.rmSync(outDir, {recursive: true, force: true});
   fs.mkdirSync(outDir, {recursive: true});
 
@@ -417,8 +416,10 @@ function emitValidationBench(outName, label, rows, competitors, byComp, sources)
     fs.writeFileSync(path.join(outDir, `${safeKey(row.key)}.json`), JSON.stringify({competitors: detailComps, samplesCode: samplesCodeFor(row.key)}));
   }
 
-  const versions = ENV?.versions ? {...ENV.versions} : undefined;
-  if (versions?.mion && competitors.includes('mion (scriptc)')) versions['mion (scriptc)'] = versions.mion;
+  const versions = env?.versions ? {...env.versions} : undefined;
+  if (versions?.mion) {
+    for (const comp of competitors) if (comp.startsWith('mion')) versions[comp] = versions.mion;
+  }
 
   const index = {
     bench: outName,
@@ -426,13 +427,10 @@ function emitValidationBench(outName, label, rows, competitors, byComp, sources)
     unit: 'ops',
     showInvalid: true,
     hasSamples: true,
-    metrics: [
-      {key: 'validate', label: 'Is valid', metricLabel: 'Is valid: a true/false check (ops/sec, higher is better)'},
-      {key: 'validationErrors', label: 'Get errors', metricLabel: 'Get errors: the full list of errors (ops/sec, higher is better)'},
-    ],
+    metrics,
     competitors,
     versions,
-    meta: metaBlock(),
+    meta: env ? {generatedAt: env.generatedAt, os: env.os, cpu: env.cpu, cores: env.cores, node: env.node} : undefined,
     sections: [...sectionMap.values()],
   };
   fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(index));
@@ -783,23 +781,13 @@ const PARSE_SOURCE_SPEC = [
   {col: 'zod', file: 'zod/parseCases.ts', varName: 'parseCases'},
 ];
 
-export function buildParseBench({resultsDir = path.join(RESULTS_DIR, 'parse'), outRoot = OUT_ROOT, env = ENV} = {}) {
-  const results = readCompetitorResults(resultsDir);
-  if (results.length === 0) {
-    process.stderr.write(`skip parse bench: no results in ${resultsDir} (run \`pnpm miondevx bench parse\` first)\n`);
-    return 0;
-  }
-  const competitors = results.map((r) => r.competitor).sort(parseOrder);
-  assertColumns('parse', competitors);
-  const byComp = byCompetitor(results);
-  const rows = results.reduce((longest, r) => (r.cases.length > longest.length ? r.cases : longest), []);
+const PARSE_METRICS = [
+  {key: 'parse', label: 'Valid input', metricLabel: 'Valid wire object decoded and validated (ops/sec, higher is better)'},
+  {key: 'parseInvalid', label: 'Invalid input', metricLabel: 'Invalid wire input rejected fail-fast (ops/sec, higher is better)'},
+];
 
-  const sources = new Map();
-  for (const spec of PARSE_SOURCE_SPEC) {
-    sources.set(spec.col, extractCaseSources(path.join(COMPETITORS_DIR, spec.file), spec.varName));
-  }
-
-  const outDir = path.join(outRoot, 'parse');
+function emitParseBench(outName, label, rows, competitors, byComp, sources, {outRoot = OUT_ROOT, env = ENV, metrics = PARSE_METRICS} = {}) {
+  const outDir = path.join(outRoot, outName);
   fs.rmSync(outDir, {recursive: true, force: true});
   fs.mkdirSync(outDir, {recursive: true});
 
@@ -836,14 +824,11 @@ export function buildParseBench({resultsDir = path.join(RESULTS_DIR, 'parse'), o
   }
 
   const index = {
-    bench: 'parse',
-    label: 'Parse',
+    bench: outName,
+    label,
     unit: 'ops',
     showInvalid: true,
-    metrics: [
-      {key: 'parse', label: 'Valid input', metricLabel: 'Valid wire object decoded and validated (ops/sec, higher is better)'},
-      {key: 'parseInvalid', label: 'Invalid input', metricLabel: 'Invalid wire input rejected fail-fast (ops/sec, higher is better)'},
-    ],
+    metrics,
     competitors,
     versions,
     meta: env ? {generatedAt: env.generatedAt, os: env.os, cpu: env.cpu, cores: env.cores, node: env.node} : undefined,
@@ -851,6 +836,23 @@ export function buildParseBench({resultsDir = path.join(RESULTS_DIR, 'parse'), o
   };
   fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(index));
   return rows.length;
+}
+
+export function buildParseBench({resultsDir = path.join(RESULTS_DIR, 'parse'), outRoot = OUT_ROOT, env = ENV} = {}) {
+  const results = readCompetitorResults(resultsDir);
+  if (results.length === 0) {
+    process.stderr.write(`skip parse bench: no results in ${resultsDir} (run \`pnpm miondevx bench parse\` first)\n`);
+    return 0;
+  }
+  const competitors = results.map((r) => r.competitor).sort(parseOrder);
+  assertColumns('parse', competitors);
+  const byComp = byCompetitor(results);
+  const rows = results.reduce((longest, r) => (r.cases.length > longest.length ? r.cases : longest), []);
+  const sources = new Map();
+  for (const spec of PARSE_SOURCE_SPEC) {
+    sources.set(spec.col, extractCaseSources(path.join(COMPETITORS_DIR, spec.file), spec.varName));
+  }
+  return emitParseBench('parse', 'Parse', rows, competitors, byComp, sources, {outRoot, env});
 }
 
 // ── scriptc native-vs-Node summary benches ───────────────────────────────────
@@ -864,8 +866,6 @@ export function buildScriptcBench({
   env = ENV,
 } = {}) {
   const columns = BENCH_COLUMNS.scriptc;
-  const meta = env ? {generatedAt: env.generatedAt, os: env.os, cpu: env.cpu, cores: env.cores, node: env.node} : undefined;
-  const versions = env?.versions?.mion ? {'mion (scriptc)': env.versions.mion, 'mion (node)': env.versions.mion} : undefined;
   let total = 0;
 
   const valResults = readCompetitorResults(resultsDir);
@@ -873,62 +873,25 @@ export function buildScriptcBench({
   const nativeVal = valByComp.get('mion (scriptc)');
   const nodeVal = valByComp.get('mion');
   if (nativeVal && nodeVal) {
-    const valRows = valResults
-      .find((entry) => entry.competitor === 'mion')
-      .cases.filter((row) => row.suite !== 'format-validation');
-    const outDir = path.join(outRoot, 'scriptc');
-    fs.rmSync(outDir, {recursive: true, force: true});
-    fs.mkdirSync(outDir, {recursive: true});
-    const mionSources = extractCaseSources(path.join(COMPETITORS_DIR, 'mion', 'cases.ts'));
-    const sectionMap = new Map();
-    for (const row of valRows) {
-      let group = row.group;
-      if (group === 'DATETIME') {
-        const casePart = row.key.slice(row.group.length + 1);
-        group = /^date($|_)/.test(casePart) ? 'DATE' : 'TEMPORAL';
-      }
-      if (!sectionMap.has(group)) {
-        sectionMap.set(group, {key: group, label: sectionLabel(group), source: caseSource(row.suite, row.group), cases: []});
-      }
-      const resultsForCase = {};
-      for (const [col, lookup] of [
-        ['mion (scriptc)', nativeVal],
-        ['mion (node)', nodeVal],
-      ]) {
-        const entry = lookup.get(row.key);
-        const metricResult = {};
-        if (entry?.validate) metricResult.validate = toMetric(entry.validate);
-        if (entry?.validationErrors) metricResult.validationErrors = toMetric(entry.validationErrors);
-        if (Object.keys(metricResult).length > 0) resultsForCase[col] = metricResult;
-      }
-      sectionMap.get(group).cases.push({key: safeKey(row.key), title: row.name, results: resultsForCase});
-      const caseSources = mionSources.get(row.key);
-      const detailComps = caseSources
-        ? [
-            {name: 'mion (scriptc)', sources: caseSources},
-            {name: 'mion (node)', sources: caseSources},
-          ]
-        : [];
-      fs.writeFileSync(path.join(outDir, `${safeKey(row.key)}.json`), JSON.stringify({competitors: detailComps, samplesCode: samplesCodeFor(row.key)}));
-    }
     assertColumns('scriptc', columns);
-    const index = {
-      bench: 'scriptc',
-      label: 'Native with scriptc (Validation)',
-      unit: 'ops',
-      showInvalid: true,
-      hasSamples: true,
+    const valRows = valResults.find((entry) => entry.competitor === 'mion').cases.filter((row) => row.suite !== 'format-validation');
+    const mionSources = extractCaseSources(path.join(COMPETITORS_DIR, 'mion', 'cases.ts'));
+    const byComp = new Map([
+      ['mion (scriptc)', nativeVal],
+      ['mion (node)', nodeVal],
+    ]);
+    const sources = new Map([
+      ['mion (scriptc)', mionSources],
+      ['mion (node)', mionSources],
+    ]);
+    total += emitValidationBench('scriptc', 'Native with scriptc (Validation)', valRows, columns, byComp, sources, {
+      outRoot,
+      env,
       metrics: [
         {key: 'validate', label: 'Is valid', metricLabel: 'Is valid: native binary vs Node (ops/sec, higher is better)'},
         {key: 'validationErrors', label: 'Get errors', metricLabel: 'Get errors: native binary vs Node (ops/sec, higher is better)'},
       ],
-      competitors: columns,
-      versions,
-      meta,
-      sections: [...sectionMap.values()],
-    };
-    fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(index));
-    total += valRows.length;
+    });
   }
 
   const parseResults = readCompetitorResults(parseResultsDir);
@@ -936,57 +899,25 @@ export function buildScriptcBench({
   const nativeParse = parseByComp.get('mion (scriptc · parse · clone)');
   const nodeParse = parseByComp.get('mion (parse · clone)');
   if (nativeParse && nodeParse) {
-    const parseRows = parseResults.find((entry) => entry.competitor === 'mion (parse · clone)').cases;
-    const outDir = path.join(outRoot, 'scriptc-parse');
-    fs.rmSync(outDir, {recursive: true, force: true});
-    fs.mkdirSync(outDir, {recursive: true});
-    const parseSources = extractCaseSources(path.join(COMPETITORS_DIR, 'mion/parseCases.ts'), 'parseCloneCases');
-    const sectionMap = new Map();
-    for (const row of parseRows) {
-      if (!sectionMap.has(row.group)) {
-        const source = path.posix.join(PARSE_CASES_REPO_DIR, sourceFileIn(PARSE_CASES_DIR, row.group));
-        sectionMap.set(row.group, {key: row.group, label: sectionLabel(row.group), source, cases: []});
-      }
-      const resultsForCase = {};
-      for (const [col, lookup] of [
-        ['mion (scriptc)', nativeParse],
-        ['mion (node)', nodeParse],
-      ]) {
-        const entry = lookup.get(row.key);
-        if (entry?.parse) {
-          resultsForCase[col] = {
-            parse: {valid: entry.parse.validOpsSec, status: entry.parse.status},
-            parseInvalid: {valid: entry.parse.invalidOpsSec, status: entry.parse.status},
-          };
-        }
-      }
-      sectionMap.get(row.group).cases.push({key: safeKey(row.key), title: row.name, results: resultsForCase});
-      const src = parseSources.get(row.key)?.validate;
-      const detailComps = src
-        ? [
-            {name: 'mion (scriptc)', source: src},
-            {name: 'mion (node)', source: src},
-          ]
-        : [];
-      fs.writeFileSync(path.join(outDir, `${safeKey(row.key)}.json`), JSON.stringify({competitors: detailComps}));
-    }
     assertColumns('scriptc-parse', columns);
-    const index = {
-      bench: 'scriptc-parse',
-      label: 'Native with scriptc (Parse)',
-      unit: 'ops',
-      showInvalid: true,
+    const parseRows = parseResults.find((entry) => entry.competitor === 'mion (parse · clone)').cases;
+    const parseSources = extractCaseSources(path.join(COMPETITORS_DIR, 'mion/parseCases.ts'), 'parseCloneCases');
+    const byComp = new Map([
+      ['mion (scriptc)', nativeParse],
+      ['mion (node)', nodeParse],
+    ]);
+    const sources = new Map([
+      ['mion (scriptc)', parseSources],
+      ['mion (node)', parseSources],
+    ]);
+    total += emitParseBench('scriptc-parse', 'Native with scriptc (Parse)', parseRows, columns, byComp, sources, {
+      outRoot,
+      env,
       metrics: [
         {key: 'parse', label: 'Valid input', metricLabel: 'Valid wire object decoded and validated, clone mode (ops/sec, higher is better)'},
         {key: 'parseInvalid', label: 'Invalid input', metricLabel: 'Invalid wire input rejected fail-fast, clone mode (ops/sec, higher is better)'},
       ],
-      competitors: columns,
-      versions,
-      meta,
-      sections: [...sectionMap.values()],
-    };
-    fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(index));
-    total += parseRows.length;
+    });
   }
 
   return total;

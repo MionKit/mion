@@ -623,7 +623,7 @@ const TYPECHECK_SCRIPT = [
 function cmdTypecheck(cfg) {
   ensurePrereqs(cfg);
   let failures = 0;
-  for (const competitor of competitorList().filter((c) => COMPETITORS.includes(c))) {
+  for (const competitor of competitorList().filter((name) => COMPETITORS.includes(name))) {
     console.log(`-------- typecheck: ${competitor} --------`);
     // Check every competitor before failing, so one drifted map does not hide the rest.
     if (runInContainer(cfg, ['sh', '-c', `cd competitors/${competitor} && ${TYPECHECK_SCRIPT}`]) !== 0) {
@@ -674,7 +674,7 @@ function cmdSmoke(cfg) {
 function cmdAudit(cfg) {
   ensurePrereqs(cfg);
   clearResults((f) => f.endsWith('.alignment.json'));
-  for (const competitor of competitorList().filter((c) => COMPETITORS.includes(c))) {
+  for (const competitor of competitorList().filter((name) => COMPETITORS.includes(name))) {
     console.log(`-------- audit: ${competitor} --------`);
     if (runInContainer(cfg, ['sh', '-c', `cd competitors/${competitor} && pnpm run build && MION_AUDIT_ALIGNMENT=1 node dist/run.mjs`]) !== 0) console.log(`==> audit '${competitor}' FAILED (build or run) - see output above`);
   }
