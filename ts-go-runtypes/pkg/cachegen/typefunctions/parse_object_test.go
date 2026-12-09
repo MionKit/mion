@@ -478,4 +478,34 @@ func TestParseEmitter_SinglePassTypedObjectLiteral(t *testing.T) {
 	if strings.Contains(mutTS, "T_objTyped") {
 		t.Errorf("prm must not annotate in-place mutate with T_objTyped:\n%s", mutTS)
 	}
+
+	// Readonly optional properties fall back to untyped `const r0 = {}` so optional writes still type-check.
+	roObj := &reflection.RunType{
+		ID:   "objRoOpt",
+		Kind: reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{
+			{ID: "pName", Kind: reflection.KindPropertySignature, Name: "name", IsSafeName: true, Child: strRT},
+			{ID: "pAge", Kind: reflection.KindPropertySignature, Name: "age", IsSafeName: true, Optional: true, Readonly: true, Child: numRT},
+		},
+	}
+	for _, tc := range []struct {
+		tag     string
+		emitter Emitter
+	}{
+		{"prs", ParseEmitter{strategy: parseStrategyClone}},
+		{"prc", ParseEmitter{strategy: parseStrategyCompact}},
+	} {
+		walker := NewWalker(roObj, tc.tag+"_"+roObj.ID, tc.emitter)
+		walker.FamilyTag = tc.tag
+		walker.Typed = true
+		walker.RefTable = map[string]*reflection.RunType{"str": strRT, "num": numRT, "objRoOpt": roObj}
+		inner, noop, unsupported := walker.Compile()
+		if unsupported || noop {
+			t.Fatalf("%s roObj: unexpected unsupported=%v noop=%v", tc.tag, unsupported, noop)
+		}
+		tsOut := TsText(inner)
+		if strings.Contains(tsOut, "T_objRoOpt") || !strings.Contains(tsOut, "const r0 = {};") {
+			t.Errorf("%s roObj must fall back to untyped r0 = {}:\n%s", tc.tag, tsOut)
+		}
+	}
 }

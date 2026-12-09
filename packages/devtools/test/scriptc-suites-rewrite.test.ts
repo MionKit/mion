@@ -53,4 +53,24 @@ export const cases = {
     const unknown = `const c = {a: {title: 'A', scriptc: {skip: 'later'}}};`;
     expect(() => rewriteSuiteSource('s.ts', unknown, specifierFor)).toThrow("unknown skip 'later'");
   });
+
+  it('cuts standalone it(...) tests listed in noCompileTests and respects keepTitle', () => {
+    const standalone = `import {describe, it} from 'vitest';
+describe('s', () => {
+  it('keep me', () => {});
+  it('cut one', () => {});
+  it('cut two', () => {});
+});
+`;
+    const cut = rewriteSuiteSource('standalone.test.ts', standalone, specifierFor, undefined, ['cut one', 'cut two']);
+    expect(cut.output).toContain("it('keep me'");
+    expect(cut.output).not.toContain("it('cut one'");
+    expect(cut.output).not.toContain("it('cut two'");
+    expect(cut.noCompile).toEqual(['=cut one', '=cut two']);
+
+    const kept = rewriteSuiteSource('standalone.test.ts', standalone, specifierFor, 'cut one', ['cut one', 'cut two']);
+    expect(kept.output).toContain("it('cut one'");
+    expect(kept.output).not.toContain("it('cut two'");
+    expect(kept.noCompile).toEqual(['=cut two']);
+  });
 });

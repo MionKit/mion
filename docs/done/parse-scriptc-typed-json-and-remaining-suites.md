@@ -23,9 +23,9 @@ but four `scriptc` gaps remained until `W_<id>` wire-type modules and JSON-seria
 
 ## What shipped
 
-1. **Fail-fast typed `JSON.parse(s) as W_<id>` in `json_composite.go`**:
+1. **Typed `JSON.parse(s) as W_<id>` with `TypeError` fallback in `json_composite.go`**:
    - For `clone` `jsonParse*` (`jpCL`, `jpCLS`, `jpCLU`), emits
-     `let w: unknown;try{w=JSON.parse(s) as W_<id>;}catch(e){if(e instanceof TypeError)throw utl.invalid(e.message);throw e;}return pFn(w);`
+     `let w: unknown;try{w=JSON.parse(s) as W_<id>;}catch(e){if(!(e instanceof TypeError))throw e;w=JSON.parse(s);}return pFn(w);`
      with only `: unknown` and ` as W_<id>` inside `tsAnnIf(typed, ...)` for byte-identical stripped JS parity.
    - Skips `as W_<id>` when the primitive throws, when `runType.Overrides["parseClone"] != ""`, or when `runType` is `void` / `undefined`.
    - Keeps `mutate` and `compact` `jsonParse*` on plain `return pFn(JSON.parse(s));`.
@@ -36,7 +36,7 @@ but four `scriptc` gaps remained until `W_<id>` wire-type modules and JSON-seria
    - Fixed `tsannotate.go` to annotate recursive arrow/function expressions with `: any` return types so `noImplicitAny` / `SC0001` passes.
    - Hoisted `stack` and `safe` locals in `packages/run-types/src/runtypes/circular-pure-fns.ts` (`findCycle`) and regenerated builtin pure-fn IDs so `tsannotate` emits `: any[]` instead of leaving `never[]` inside an `any`-typed object literal in `scriptc`.
 3. **Wired all 14 `parse/` suites into `scripts/core/scriptc-suites.mjs`**:
-   - Added `createReferenceParse` scriptc return-type `TypeError` (`/ ^expected /`) handling, `expectThrowsTypeError`, and `encodeToWire` in `packages/run-types/test/suites/parse/oracle.ts`.
+   - Added `createReferenceParse` scriptc return-type `TypeError` (`/^expected /`) handling, `expectThrowsTypeError`, and `encodeToWire` in `packages/run-types/test/suites/parse/oracle.ts`.
    - Added `NO_COMPILE_TESTS` support for standalone `it(...)` tests, full `describe > it` matching in `NO_RUN_TESTS` / `nativeRunner.ts`, and `--suite <group>/` prefix support in `scripts/core/scriptc-suites.mjs`.
    - Pinned genuine `scriptc 0.5.1` limits only (`10` `noCompile`: 1 branded `URL` `SC2008`, 9 `Temporal` `SC2020`; `28` `noRun`: `Record<string, T>` segfaults, mutually-recursive / `Set<Self>` / `Map<..., Self>` boundary stack overflows, per-call closure wrapper identity on non-primitive return types, and class/`Date`/mutate layout conversion on return boundaries). All 139 remaining tests pass natively.
 

@@ -116,16 +116,7 @@ describe('createJsonParseFn: errors (SyntaxError, decode throw, validation error
     expect(urlErr instanceof TypeError).toBe(true);
 
     const parseUnion = createJsonParseFn<Date | string>();
-    let unionErr: unknown;
-    try {
-      parseUnion('[99,"2026-01-01T00:00:00.000Z"]');
-      expect.unreachable('expected invalid union index error');
-    } catch (err) {
-      unionErr = err;
-    }
-    expect(unionErr instanceof Error).toBe(true);
-    // Node reaches pFn and throws invalid union index; scriptc rejects 99 via W_<id> as a parse validation error.
-    expect(/invalid union index/.test((unionErr as Error).message) || isParseValidationError(unionErr)).toBe(true);
+    expect(() => parseUnion('[99,"2026-01-01T00:00:00.000Z"]')).toThrow(/invalid union index/);
   });
 
   it('throws rt-parse-validation-error on schema mismatch (static and reflection)', () => {
