@@ -473,13 +473,12 @@ func TestParseEmitter_SinglePassTypedObjectLiteral(t *testing.T) {
 		}
 	}
 
-	// Mutate stays in-place and untyped (no T_<id> local).
 	mutTS := TsText(compileTyped(ParseEmitter{strategy: parseStrategyMutate}, "prm", true))
 	if strings.Contains(mutTS, "T_objTyped") {
 		t.Errorf("prm must not annotate in-place mutate with T_objTyped:\n%s", mutTS)
 	}
 
-	// Readonly optional properties fall back to untyped `const r0 = {}` so optional writes still type-check.
+	// Readonly optional writes fail to type-check against T_<id>.
 	roObj := &reflection.RunType{
 		ID:   "objRoOpt",
 		Kind: reflection.KindObjectLiteral,

@@ -134,7 +134,7 @@ export const findCycle = registerPureFnFactory(function () {
 
   return function findCycle(value: unknown, skeleton: CircularSkeleton): CircularPath | null {
     if (value === null || typeof value !== 'object' || !skeleton) return null;
-    // Own locals for the arrays: typed output reads `st` as `any`, and bare `[]` inside an `any` literal stays `never[]` in scriptc.
+    // Typed output reads `st` as `any`; bare `[]` in an `any` literal stays `never[]` in scriptc.
     const path: CircularPath = [];
     const stack: unknown[] = [];
     const safe: Set<unknown>[] = [];

@@ -123,7 +123,6 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 				t.Errorf("%s ts body missing %q:\n%s", tc.tag, want, tsBody)
 			}
 		}
-		// Code slot (index 2) in emitMode ts must match emitMode both byte-for-byte.
 		bothEntry := compositeEntryFor(t, tc.tag, constants.EmitBoth, runType, nil)
 		if tsEntry.Args[2] != bothEntry.Args[2] {
 			t.Errorf("%s code slot differs between ts and both:\nts:   %s\nboth: %s", tc.tag, tsEntry.Args[2], bothEntry.Args[2])
@@ -159,14 +158,13 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 }
 
 func TestJsonComposite_JsonParseClone_SkipsWireCastWhenUnsafe(t *testing.T) {
-	// overrideParse<T> accepts arbitrary wire shapes, so W_<id> must not be cast before pFn.
+	// overrideParse<T> accepts arbitrary wire shapes.
 	overridden := &reflection.RunType{ID: "ov1", Kind: reflection.KindObjectLiteral, Overrides: map[string]string{"parseClone": "cfn_1"}}
 	tsOverridden := compositeEntryFor(t, "jpCL", constants.EmitTS, overridden, nil).ArgsText()
 	if strings.Contains(tsOverridden, "as W_ov1") {
 		t.Errorf("overridden jpCL must skip wire cast:\n%s", tsOverridden)
 	}
 
-	// Always-throw parseClone primitive skips W_<id> cast.
 	primKey := operations.PlainHash("parseClone") + "_th1"
 	rendered := entrymodules.Graph{}
 	rendered.Add(&entrymodules.Entry{Key: primKey, Kind: entrymodules.KindTypeFn, FamilyTag: "prs", Throw: &diskcache.CachedDiagnostic{}})
@@ -175,7 +173,7 @@ func TestJsonComposite_JsonParseClone_SkipsWireCastWhenUnsafe(t *testing.T) {
 		t.Errorf("throwing jpCL must skip wire cast:\n%s", tsThrows)
 	}
 
-	// void and undefined have no JSON wire shape, so jpCL skips W_<id> cast.
+	// void and undefined have no JSON wire shape.
 	for _, rt := range []*reflection.RunType{
 		{ID: "vd1", Kind: reflection.KindVoid},
 		{ID: "un1", Kind: reflection.KindUndefined},

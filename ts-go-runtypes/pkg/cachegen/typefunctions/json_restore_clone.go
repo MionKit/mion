@@ -132,7 +132,6 @@ func canTypeRestoreObject(rt *reflection.RunType, ctx *EmitContext) bool {
 	return true
 }
 
-// restoreObjectTypeAnn types r as T_<id> when an object literal plus optional-prop writes type-check against it.
 func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 	if !canTypeRestoreObject(rt, ctx) {
 		return ""

@@ -84,7 +84,7 @@ func annotate(text string, node *ast.Node) []insertion {
 	return nil
 }
 
-// recursiveFnReturnAnnotation inserts `: any` before `=>` or `{` so recursive bindings satisfy noImplicitAny / SC0001.
+// recursiveFnReturnAnnotation satisfies noImplicitAny / SC0001 on recursive bindings.
 func recursiveFnReturnAnnotation(node *ast.Node, before int) []insertion {
 	if node.Type() != nil || node.Parent == nil || node.Parent.Kind != ast.KindVariableDeclaration {
 		return nil
