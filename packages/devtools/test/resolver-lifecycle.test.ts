@@ -34,10 +34,13 @@ function inlineClient(): ResolverClient {
   });
 }
 
-// Both marker sites must have resolved — the drained/retried response is the
+// Both marker sites must have resolved to the same type hash — the drained/retried response is the
 // REAL scan result, not a partial.
-function expectBothShapesScanned(sites: Array<{file?: string}>): void {
-  expect(sites.filter((site) => site.file === 'user.ts').length).toBe(2);
+function expectBothShapesScanned(sites: Array<{file?: string; id?: string}>): void {
+  const userSites = sites.filter((site) => site.file === 'user.ts');
+  expect(userSites.length).toBe(2);
+  expect(userSites[0]!.id).toBeTruthy();
+  expect(userSites[0]!.id).toBe(userSites[1]!.id);
 }
 
 describe('resolver lifecycle: drain on close', () => {
@@ -330,6 +333,62 @@ describe('resolver lifecycle: LRU daemon cap and idle timeout', () => {
       expectBothShapesScanned((await server.scanFiles(['user.ts'])).sites);
     } finally {
       for (const client of clients) client.close();
+    }
+  });
+
+  register('repeated eviction and respawn cycles (>3) do not consume respawnsLeft or warn', async () => {
+    process.env.MION_MAX_DAEMONS = '1';
+    process.env.MION_DAEMON_IDLE_MS = '0';
+    const warnings: string[] = [];
+    const originalError = console.error;
+    console.error = (...args: unknown[]) => warnings.push(args.join(' '));
+    const first = inlineClient();
+    const second = inlineClient();
+    try {
+      // Four full eviction+respawn cycles on `first` exceeds the crash respawn budget (3).
+      for (let cycle = 0; cycle < 4; cycle++) {
+        expectBothShapesScanned((await first.scanFiles(['user.ts'])).sites);
+        const firstPid = first.pid!;
+        expectBothShapesScanned((await second.scanFiles(['user.ts'])).sites);
+        expect(await waitForPidExit(firstPid)).toBe(true);
+      }
+      expectBothShapesScanned((await first.scanFiles(['user.ts'])).sites);
+      expect(warnings.filter((line) => line.includes('respawned'))).toEqual([]);
+    } finally {
+      console.error = originalError;
+      first.close();
+      second.close();
+    }
+  });
+
+  register('MION_MAX_DAEMONS=0 disables the cap and keeps more than the default 3 daemons alive', async () => {
+    process.env.MION_MAX_DAEMONS = '0';
+    process.env.MION_DAEMON_IDLE_MS = '0';
+    const clients = [inlineClient(), inlineClient(), inlineClient(), inlineClient()];
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      for (const client of clients) {
+        expect(isProcessAlive(client.pid!)).toBe(true);
+      }
+    } finally {
+      for (const client of clients) client.close();
+    }
+  });
+
+  register('invalid MION_MAX_DAEMONS values fall back to the default cap of 3', async () => {
+    process.env.MION_DAEMON_IDLE_MS = '0';
+    for (const invalid of ['-1', 'abc', '1.5']) {
+      process.env.MION_MAX_DAEMONS = invalid;
+      const clients = [inlineClient(), inlineClient(), inlineClient(), inlineClient()];
+      try {
+        // Default cap is 3, so the 4th spawn evicts the oldest (clients[0]).
+        expect(await waitForPidExit(clients[0]!.pid!)).toBe(true);
+        expect(isProcessAlive(clients[1]!.pid!)).toBe(true);
+        expect(isProcessAlive(clients[2]!.pid!)).toBe(true);
+        expect(isProcessAlive(clients[3]!.pid!)).toBe(true);
+      } finally {
+        for (const client of clients) client.close();
+      }
     }
   });
 });

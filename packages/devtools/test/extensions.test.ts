@@ -107,7 +107,7 @@ describe('ResolverConnection.request / capabilities', () => {
     }
   });
 
-  it('appends extension serve flags last', () => {
+  it('appends extension go-daemon flags last', () => {
     const args = buildResolverArgs('/cwd', '', {genDir: '/gen', extraArgs: ['--x-flag', 'v']});
     expect(args.slice(-2)).toEqual(['--x-flag', 'v']);
   });
@@ -266,8 +266,8 @@ describe('MionExtension hooks', () => {
       let buildContext: MionExtensionContext | undefined;
       const probe: MionExtension = {
         name: 'probe',
-        serveArgs: () => {
-          calls.push('serveArgs');
+        daemonArgs: () => {
+          calls.push('daemonArgs');
           return [];
         },
         async buildStart(ctx) {
@@ -292,7 +292,7 @@ describe('MionExtension hooks', () => {
       };
       try {
         await plugin.buildStart?.call(ctx);
-        expect(calls).toEqual(['serveArgs', 'buildStart:true']);
+        expect(calls).toEqual(['daemonArgs', 'buildStart:true']);
         expect(buildContext?.command).toBe('build');
         // No host command (no configResolved): the bundler counts as a build.
         expect(buildContext?.bundlerCommand).toBe('build');

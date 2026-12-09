@@ -207,7 +207,7 @@ export interface PluginOptions {
 export interface MionExtension {
   name: string;
   /** Appended to the resolver's spawn argv; a respawn replays them. **/
-  serveArgs?(): string[];
+  daemonArgs?(): string[];
   /** After the whole-program generate of a build start. **/
   buildStart?(ctx: MionExtensionContext): void | Promise<void>;
   /** After the regenerate that follows a file change; files are absolute paths. **/
@@ -302,7 +302,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
   // The lane question for RuntimeErrors (see PluginOptions.devServer): halting everywhere but here.
   const isDevServer = (): boolean => options.devServer ?? (viteCommand === 'serve' && viteMode !== 'test');
   const extensions: MionExtension[] = options.extensions ?? [];
-  const extensionArgs = extensions.flatMap((extension) => extension.serveArgs?.() ?? []);
+  const extensionArgs = extensions.flatMap((extension) => extension.daemonArgs?.() ?? []);
   // Once per spawned resolver, so the binary's own codes render.
   let advertised: Promise<void> | undefined;
   function registerAdvertised(): Promise<void> {
