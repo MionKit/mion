@@ -265,14 +265,9 @@ export function map<K, V, const P extends FormattedMapParamsValueFirst>(
   params: CompTimeArgs<ExactParams<P, FormattedMapParamsValueFirst>>,
   id?: InjectRunTypeId<FormattedMapFrom<Map<K, V>, P>>
 ): RunType<FormattedMapFrom<Map<K, V>, P>>;
-export function map(
-  keySchema: RunType,
-  valueSchema: RunType,
-  arg3?: FormattedMapParamsValueFirst | InjectRunTypeId<unknown>,
-  arg4?: InjectRunTypeId<unknown>
-): RunType {
+export function map(keySchema: RunType, valueSchema: RunType, arg3?: unknown, arg4?: unknown): RunType {
   const base = {type: 'map', index: keySchema, child: valueSchema};
-  if (isFormatParams(arg3)) return builderResult(arg4, base);
+  if (isFormatParams(arg3)) return builderResult(arg4 as InjectRunTypeId<unknown> | undefined, base);
   return builderResult(arg3 as InjectRunTypeId<unknown> | undefined, base);
 }
 
@@ -283,13 +278,9 @@ export function set<V, const P extends FormattedCollectionParamsValueFirst>(
   params: CompTimeArgs<ExactParams<P, FormattedCollectionParamsValueFirst>>,
   id?: InjectRunTypeId<FormattedSetFrom<Set<V>, P>>
 ): RunType<FormattedSetFrom<Set<V>, P>>;
-export function set(
-  valueSchema: RunType,
-  arg2?: FormattedCollectionParamsValueFirst | InjectRunTypeId<unknown>,
-  arg3?: InjectRunTypeId<unknown>
-): RunType {
+export function set(valueSchema: RunType, arg2?: unknown, arg3?: unknown): RunType {
   const base = {type: 'set', child: valueSchema};
-  if (isFormatParams(arg2)) return builderResult(arg3, base);
+  if (isFormatParams(arg2)) return builderResult(arg3 as InjectRunTypeId<unknown> | undefined, base);
   return builderResult(arg2 as InjectRunTypeId<unknown> | undefined, base);
 }
 

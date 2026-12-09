@@ -128,6 +128,7 @@ export const STRUCTURAL_FORMAT = {
 
   set_bounds: {
     title: 'FormattedSet minItems / maxItems',
+    scriptc: {skip: 'no-compile', reason: 'scriptc does not compile branded Set/Map intersections (SC2009)', version: '0.5.1'},
     description:
       'The collection count bounds on a Set, read off `.size`: a Set is an array on the wire, so it takes the same bag an array does.',
     validateNotes: ['Value-first twin: RT.set(TF.string(), {minItems: 1, maxItems: 2}).'],
@@ -174,6 +175,7 @@ export const STRUCTURAL_FORMAT = {
 
   set_unique: {
     title: 'FormattedSet uniqueItems',
+    scriptc: {skip: 'no-compile', reason: 'scriptc does not compile branded Set/Map intersections (SC2009)', version: '0.5.1'},
     description:
       'Deep JSON equality over the members: a Set of objects may hold two structurally equal members, the keyword rejects that.',
     validateNotes: ['Value-first twin: RT.set(RT.object({id: TF.number()}), {uniqueItems: true}).'],
@@ -216,6 +218,7 @@ export const STRUCTURAL_FORMAT = {
 
   set_contains: {
     title: 'FormattedSet contains',
+    scriptc: {skip: 'no-compile', reason: 'scriptc does not compile branded Set/Map intersections (SC2009)', version: '0.5.1'},
     description: 'At least one member matches the contains type; the check walks the Set with for…of.',
     validateNotes: ['Value-first twin: RT.set(RT.unknown(), {contains: TF.number()}).'],
     validate: () => createValidateFn<NumberSomewhere>(),
@@ -261,6 +264,7 @@ export const STRUCTURAL_FORMAT = {
 
   map_bounds: {
     title: 'FormattedMap minItems / maxItems',
+    scriptc: {skip: 'no-compile', reason: 'scriptc does not compile branded Set/Map intersections (SC2009)', version: '0.5.1'},
     description: 'The array count bounds on a Map (an array of pairs on the wire), read off `.size`.',
     validateNotes: ['Value-first twin: RT.map(TF.string(), TF.number(), {minItems: 1, maxItems: 2}).'],
     validate: () => createValidateFn<SmallMap>(),
@@ -320,6 +324,7 @@ export const STRUCTURAL_FORMAT = {
 
   map_unique: {
     title: 'FormattedMap uniqueItems',
+    scriptc: {skip: 'no-compile', reason: 'scriptc does not compile branded Set/Map intersections (SC2009)', version: '0.5.1'},
     description:
       'Deep JSON equality over the `[key, value]` pairs: a Map dedupes keys by identity, so two object keys equal by content are two entries, and the keyword rejects that when their values match too.',
     validateNotes: [
@@ -381,6 +386,7 @@ export const STRUCTURAL_FORMAT = {
 
   map_contains: {
     title: 'FormattedMap contains',
+    scriptc: {skip: 'no-compile', reason: 'scriptc does not compile branded Set/Map intersections (SC2009)', version: '0.5.1'},
     description:
       "At least one entry matches the contains type. A Map's entry is its `[key, value]` pair, so the contains child is a TUPLE and `unknown` in a slot skips that half.",
     validateNotes: [
@@ -439,6 +445,7 @@ export const STRUCTURAL_FORMAT = {
 
   map_contains_value: {
     title: 'FormattedMap contains with maxContains',
+    scriptc: {skip: 'no-compile', reason: 'scriptc does not compile branded Set/Map intersections (SC2009)', version: '0.5.1'},
     description:
       'The contains tuple can pin the VALUE half instead: `[unknown, 100]` with `maxContains: 1` asks for exactly one perfect score.',
     validateNotes: [
@@ -681,7 +688,7 @@ export const STRUCTURAL_FORMAT = {
       return deserializeGetValidationErrors(v);
     },
     mockTypeReflect: () => {
-      const v: AnyOf<[BranchA, BranchB]> = {a: 'x'};
+      const v = {a: 'x'} as AnyOf<[BranchA, BranchB]>;
       return createMockDataFn(v);
     },
     validateDataOnly: () => createValidateFn<DataOnly<AnyOf<[BranchA, BranchB]>>>(),
