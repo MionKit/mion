@@ -58,13 +58,13 @@ How to run and add JS + Go checks. Read before adding, running or reporting test
 - Covered suites: the `SUITES` list in that script, each with its expected skip counts. New suite → add it there and
   to the `include` of `packages/run-types/vitest.ts-emit.config.ts`, or add it to `JS_ONLY_FILES` with a one-line reason
   if it tests JS-only mechanics. A full run fails if any test file under `test/suites/` is neither covered nor listed.
-- `id-integrity/{dataonly,validators,serializers}` piggyback onto the existing validation / serialization binaries during
-  a full run (zero extra LLVM builds) and fall back to table batches when run standalone with `--suite`.
+- `id-integrity/{dataonly,validators,serializers}` piggyback onto existing validation / serialization binaries during
+  full runs (zero extra LLVM builds) and fall back to table batches when run standalone with `--suite`.
 - A case scriptc cannot handle gets `scriptc: {skip, forms?, reason, version}` (`ScriptcSkip`,
   `test/suites/validation/types.ts`). Prefer `no-run` (built, reported skipped) over `no-compile` (left out of the
   build). `forms` limits a `no-run` to some forms. Then update the suite's counts.
-- `--suite <name>` accepts a single suite, a prefix ending in `/`, or a comma-separated list; `--keep` keeps the copied
-  tree in `test/scriptc-suites/` (gitignored). Each run prints one consolidated summary with skip counts grouped by reason.
+- `--suite <name>` accepts a single suite, a prefix ending in `/`, or a comma-separated list; `--keep` keeps
+  `test/scriptc-suites/` (gitignored). Each run prints one consolidated summary with skip counts grouped by reason.
 - `--recheck-flags` (after a scriptc upgrade) lists the flags no longer needed: each `no-run` test that passes when
   run anyway, each `no-compile` case that builds when copied back in alone (slow: one compile and build per case).
   A crash stops the binary: the `no-run` tests after it are listed as not rechecked.
