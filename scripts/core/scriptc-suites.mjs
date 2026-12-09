@@ -260,11 +260,7 @@ export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = und
     const replacement = specifierFor(literal.text);
     if (replacement !== undefined) edits.push({start: literal.getStart() + 1, end: literal.getEnd() - 1, text: replacement});
   }
-  const isSerialization =
-    fileName.includes(`${path.sep}serialization${path.sep}`) ||
-    fileName.includes('/serialization/') ||
-    fileName.includes(`${path.sep}format-serialization${path.sep}`) ||
-    fileName.includes('/format-serialization/');
+  const isSerialization = /[\\/](?:format-)?serialization[\\/]/.test(fileName);
   const visit = (node) => {
     if (ts.isModuleDeclaration(node) && ts.isStringLiteral(node.name) && node.name.text === 'vitest') {
       edits.push({start: node.getFullStart(), end: node.getEnd(), text: ''});
@@ -347,14 +343,17 @@ function compileCopies(stdout = 'inherit') {
 }
 
 /** Lists flags a newer scriptc no longer needs: a `no-run` test that passes, a `no-compile` case that builds alone. */
-function recheckFlags(suites, flagsBySuite, noRunBySuite) {
+function recheckFlags(suites, tasks, flagsBySuite, noRunBySuite) {
   const stale = [];
   const unchecked = [];
   for (const suite of suites) {
-    const binary = path.join(BIN_DIR, suite.name.replaceAll('/', '-'));
-    if (!existsSync(binary)) continue;
-    const run = spawnSync(binary, ['--run-skipped'], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
-    const native = parseNativeResults(run.stdout ?? '');
+    const binaries = tasks.filter((task) => task.suite === suite && existsSync(task.binary)).map((task) => task.binary);
+    if (binaries.length === 0) continue;
+    const native = new Map();
+    for (const binary of binaries) {
+      const run = spawnSync(binary, ['--run-skipped'], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
+      for (const [name, status] of parseNativeResults(run.stdout ?? '')) native.set(name, status);
+    }
     for (const name of noRunBySuite.get(suite.name)) {
       if (native.get(name) === 'pass') stale.push(`no-run: ${name}`);
       // A crash ends the binary: the tests after it report nothing.
@@ -471,16 +470,13 @@ function shardEntries(suite) {
   const dir = path.dirname(dataFile);
   const tasks = [];
   for (let shard = 0; shard < cuts.length - 1; shard++) {
-    const keep = new Set(caseProps.slice(cuts[shard], cuts[shard + 1]));
-    const edits = [];
-    for (const prop of caseProps) {
-      if (keep.has(prop)) continue;
-      const end = dataText[prop.getEnd()] === ',' ? prop.getEnd() + 1 : prop.getEnd();
-      edits.push({start: prop.getFullStart(), end, text: ''});
-    }
     let shardData = dataText;
-    for (const edit of edits.sort((a, b) => b.start - a.start))
-      shardData = shardData.slice(0, edit.start) + edit.text + shardData.slice(edit.end);
+    for (let i = caseProps.length - 1; i >= 0; i--) {
+      if (i >= cuts[shard] && i < cuts[shard + 1]) continue;
+      const prop = caseProps[i];
+      const end = dataText[prop.getEnd()] === ',' ? prop.getEnd() + 1 : prop.getEnd();
+      shardData = shardData.slice(0, prop.getFullStart()) + shardData.slice(end);
+    }
     const shardDataName = `${base}.__shard${shard}.ts`;
     writeFileSync(path.join(dir, shardDataName), shardData);
     const shardEntry = path.join(dir, `${base}.__shard${shard}.test.ts`);
@@ -571,7 +567,7 @@ async function main() {
         console.error(`scriptc-suites: ${suite.name} differs between node and the binary:\n  ${problems.join('\n  ')}`);
       }
     }
-    if (recheck) recheckFlags(suites, flagsBySuite, noRunBySuite);
+    if (recheck) recheckFlags(suites, tasks, flagsBySuite, noRunBySuite);
   } catch (error) {
     failed = true;
     if (!(error && typeof error === 'object' && 'status' in error)) console.error(String(error?.message ?? error));
