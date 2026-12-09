@@ -6,7 +6,7 @@ const {routes, middlewares} = initClient<MyApi>({
   baseURL: 'http://localhost:3000',
 });
 
-// runs once per batch, so the whole batch shares one trace id
+// one trace id for the whole batch
 middlewares.trace.onRequest((trace) =>
   trace(new HeadersSubset({'X-Trace-Id': crypto.randomUUID()}))
 );
@@ -16,12 +16,9 @@ const [[user, userError, response], [order, orderError]] = await batch([
   routes.orders.getById('ORDER-1'),
 ]).call();
 
-// one response for the whole batch
 if (isRpcError(response.auth))
   console.log('Auth failed:', response.auth.publicMessage);
 if (response.trace) console.log('Trace:', response.trace);
-if (response['@thrownErrors'])
-  console.log('Request failed:', response['@thrownErrors'][0].publicMessage);
 
 if (!userError) console.log('User:', user?.name);
 if (!orderError) console.log('Order:', order?.id);

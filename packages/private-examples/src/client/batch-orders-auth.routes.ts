@@ -8,12 +8,12 @@ type User = {id: string; name: string};
 type Order = {id: string; userId: string; totalUSD: number};
 
 const routes = {
-  // the client sends a trace id with every request, the server echoes it back
+  // echoes the request trace id
   trace: mion.headersMiddleware(
     (ctx, {headers}: HeadersSubset<'X-Trace-Id'>): string =>
       headers['X-Trace-Id']
   ),
-  // runs before every route; a returned FatalError ends the request and stays typed
+  // runs once before the batch; a returned FatalError stops it
   auth: mion.middleware((ctx): void | FatalError<'not-authorized'> => {
     if (!getSession(ctx.request.headers.get('cookie')))
       return new FatalError({

@@ -16,7 +16,3 @@ else if (user) console.log('User:', user.name);
 
 if (orderError) console.log('Order error:', orderError.publicMessage);
 else if (order) console.log('Order total:', order.totalUSD);
-
-// both slots are empty when the error happened outside the routes
-if (response['@thrownErrors'])
-  console.log('Batch failed:', response['@thrownErrors'][0].publicMessage);
