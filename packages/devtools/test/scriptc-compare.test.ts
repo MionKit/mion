@@ -1,7 +1,6 @@
 // The compare step of the scriptc suites lane (scripts/lib/scriptc-compare.mjs): every way a native run can disagree
 // with node is planted once and must be reported, and a clean run reports nothing.
 import {describe, expect, it} from 'vitest';
-// @ts-expect-error untyped .mjs
 import {
   compareSuite,
   findCoverageProblems,
@@ -10,6 +9,7 @@ import {
   parseVitestResults,
   summarize,
   summarizeRun,
+  // @ts-expect-error untyped .mjs
 } from '../../../scripts/lib/scriptc-compare.mjs';
 
 const node = new Map([

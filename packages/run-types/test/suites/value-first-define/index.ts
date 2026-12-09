@@ -13,6 +13,7 @@ import {
 } from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import {deserializeValidate} from '../../util/deserializeRTFunctions.ts';
+import type {ScriptcSkip} from '../validation/types.ts';
 import '@mionjs/run-types/formats';
 
 /** validate validator field shape, widened to the plain boolean-returning call
@@ -29,6 +30,7 @@ type AnyValidateFn = (value: unknown) => boolean;
  *  shared adapter helpers. **/
 export interface ValueFirstCase {
   title: string;
+  scriptc?: ScriptcSkip;
   validate: () => AnyValidateFn;
   validateReflect: () => AnyValidateFn;
   deserializeValidate: () => AnyValidateFn;
