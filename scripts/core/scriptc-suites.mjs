@@ -37,10 +37,10 @@ const ts = createRequire(import.meta.url)('typescript');
 const SUITES = [
   {name: 'validation/Atomic', noCompile: 0, noRun: 82},
   {name: 'validation/Array', noCompile: 0, noRun: 72},
-  {name: 'validation/Object', noCompile: 0, noRun: 164},
+  {name: 'validation/Object', noCompile: 0, noRun: 162},
   {name: 'validation/Tuple', noCompile: 0, noRun: 48},
   {name: 'validation/Circular', noCompile: 0, noRun: 28},
-  {name: 'validation/Union', noCompile: 0, noRun: 86},
+  {name: 'validation/Union', noCompile: 0, noRun: 84},
   {name: 'validation/Utility', noCompile: 0, noRun: 80},
   {name: 'validation/TypeMappings', noCompile: 0, noRun: 12},
   {name: 'validation/TemplateLiteral', noCompile: 0, noRun: 28},

@@ -62,7 +62,7 @@ describe('RegExp is not data', () => {
   it('a mock carries a RegExp only with nonDataTypes on', () => {
     const plain = createMockDataFn<Rule>()() as Partial<Rule>;
     expect(plain.match).toBeUndefined();
-    const nonData = createMockDataFn<Rule>(undefined, {mock: {nonDataTypes: true}})();
+    const nonData = createMockDataFn<Rule>(undefined, {mock: {nonDataTypes: true}})() as Rule;
     expect(nonData.match).toBeInstanceOf(RegExp);
   });
 });
