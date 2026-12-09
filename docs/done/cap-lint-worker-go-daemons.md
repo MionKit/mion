@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-09
 ---
 
@@ -46,3 +46,12 @@ change needed.
   under `oxlint` on Linux).
 - Unit/integration tests cover lint-worker daemon eviction and recovery.
 - Go tests, JS tests, `pnpm run lint`, and CI are green.
+
+## Plan (approved 2026-12-09)
+
+1. Turn `packages/devtools/src/lint/spawn-shim.ts` into a reusable pre-forked supervisor with a FIFO stdin line protocol (`start`/`stop`), per-child stdout forwarding, and `started`/`exit`/`error` control lines so replacement `mion go-daemon` processes can be forked under `oxlint` on Linux after eviction.
+2. Export `readMaxDaemons()` and `readDaemonIdleMs()` from `packages/devtools/src/core/resolver-client.ts` so `lint-worker.ts` shares the exact `MION_MAX_DAEMONS` / `MION_DAEMON_IDLE_MS` parsing while keeping `ResolverClient`'s `serverMode` exemption intact.
+3. Update `packages/devtools/src/lint/lint-worker.ts`, `session-protocol.ts`, and `session.ts` to enforce `MION_DAEMON_IDLE_MS` idle eviction (on both `spawn-shim` and `MION_LINT_PRESPAWN=0` paths) and cross-worker `MION_MAX_DAEMONS` LRU eviction via an unref'd `BroadcastChannel`, with transparent daemon recovery on the next linted file.
+4. Update `packages/devtools/src/lint/AGENTS.md` and `scripts/lib/env.mjs` descriptions.
+5. Add `packages/devtools/test/eslint/daemon-lifecycle.test.ts` covering idle eviction, cross-worker LRU cap, `MION_MAX_DAEMONS=0`, both prespawn and `MION_LINT_PRESPAWN=0` paths, and real `mion` binary recovery.
+

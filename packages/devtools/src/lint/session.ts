@@ -9,11 +9,13 @@
 import {createHash} from 'node:crypto';
 import {existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {MessageChannel, receiveMessageOnPort, Worker, type MessagePort} from 'node:worker_threads';
+import {BroadcastChannel, MessageChannel, receiveMessageOnPort, Worker, type MessagePort} from 'node:worker_threads';
 import {registerCatalogEntries} from '../core/diagnosticCatalog.ts';
 import type {Capabilities, Diagnostic} from '../core/protocol.ts';
 import {
+  LINT_DAEMON_CHANNEL,
   WAKE_INDEX,
+  type LintDaemonPoolMessage,
   type LintSessionOptions,
   type LintWorkerCapabilitiesRequest,
   type LintWorkerRequest,
@@ -156,13 +158,20 @@ export class LintSession {
   private ensureWorker(): MessagePort {
     if (this.requestPort) return this.requestPort;
     const {port1, port2} = new MessageChannel();
-    this.worker = new Worker(resolveWorkerURL(), {
+    const worker = new Worker(resolveWorkerURL(), {
       name: 'runtypes-lint-resolver',
       workerData: {port: port2, signal: this.signal},
       transferList: [port2],
     });
+    const workerId = worker.threadId;
+    worker.once('exit', () => {
+      const channel = new BroadcastChannel(LINT_DAEMON_CHANNEL);
+      channel.postMessage({type: 'closed', id: workerId} satisfies LintDaemonPoolMessage);
+      channel.close();
+    });
     // The worker must never keep the host alive; on host exit its resolver child reads EOF and exits too.
-    this.worker.unref();
+    worker.unref();
+    this.worker = worker;
     this.requestPort = port1;
     return port1;
   }

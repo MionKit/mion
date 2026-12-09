@@ -87,3 +87,11 @@ export const LINT_RESOLVER_OPTIONS = {
   singleThreaded: true,
   clientRoutes: 'fetch',
 } as const satisfies ResolverClientOptions;
+
+// Cross-worker coordination channel enforcing MION_MAX_DAEMONS across LintSession worker threads in one Node process.
+export const LINT_DAEMON_CHANNEL = 'mion:lint-daemons';
+
+export type LintDaemonPoolMessage =
+  | {type: 'hello'; id: number}
+  | {type: 'state'; id: number; ts: number; idle: boolean}
+  | {type: 'closed'; id: number};
