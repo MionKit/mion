@@ -91,7 +91,7 @@ export interface PluginOptions {
   jsonMaxBytes?: boolean;
   // Full-length tuple wire scriptc's typed parse reads; off by default, part of every type id. Canonical home: tsconfig.
   fixedTuples?: boolean;
-  // Compile target preset: 'js' (default) or 'scriptc' (enables emitMode 'ts', fixedTuples, and native guardrails).
+  // Compile preset: 'js' (default) or 'scriptc' (emitMode 'ts', fixedTuples, native guardrails).
   target?: 'js' | 'scriptc';
   // Which packages may declare the marker types, so a library can ship the brands itself instead of
   // depending on mion just for types. Canonical home is the tsconfig `markers` key.

@@ -126,7 +126,7 @@ func mergeBuildOptions(flags buildFlags, plugin tsRuntypesPlugin, absCwd string)
 		out.fixedTuples = *plugin.FixedTuples
 	}
 
-	// scriptc preset fills unset emitMode and fixedTuples; explicit conflicts are caught by validateTargetConfig.
+	// Explicit conflicts are caught by validateTargetConfig.
 	if constants.Target(out.target).IsScriptc() {
 		if !flags.set["emit-mode"] && strings.TrimSpace(plugin.EmitMode) == "" {
 			out.emitMode = string(constants.EmitTS)
@@ -172,7 +172,6 @@ func mergeBuildOptions(flags buildFlags, plugin tsRuntypesPlugin, absCwd string)
 	return out
 }
 
-// validateTargetConfig checks that target is valid and does not conflict with explicit emitMode or fixedTuples.
 func validateTargetConfig(merged buildOptions) error {
 	target := constants.Target(merged.target)
 	if !target.Valid() {

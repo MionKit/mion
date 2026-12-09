@@ -64,7 +64,7 @@ export interface ResolverClientOptions {
   jsonMaxBytes?: boolean;
   // Forwarded as --fixed-tuples / --fixed-tuples=false, so an explicit false wins over a tsconfig `fixedTuples: true`.
   fixedTuples?: boolean;
-  // Forwarded as --target: compile target preset ('js' default | 'scriptc' native preset + guardrails).
+  // Forwarded as --target ('js' default | 'scriptc').
   target?: 'js' | 'scriptc';
   // Extra packages allowed to declare the marker types, forwarded as --marker-packages at spawn. Session config, not
   // a per-request field: the resolver folds it in once when the Program is built, so it must ride the replayed argv.

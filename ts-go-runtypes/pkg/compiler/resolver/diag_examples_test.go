@@ -70,8 +70,7 @@ func TestDiagExamples_TriggerTheirCode(t *testing.T) {
 	}
 }
 
-// exampleOptionsFor enables fixedTuples for all examples (marker-tuple-rest-not-last needs it) and TargetScriptc only
-// for marker-scriptc-* codes (other examples intentionally use `any` or `strategy: 'mutate'`).
+// marker-tuple-rest-not-last needs fixedTuples; other examples use any or mutate, so TargetScriptc is scoped.
 func exampleOptionsFor(code string) func(*program.Options, *resolver.Options) {
 	return func(_ *program.Options, resolverOpts *resolver.Options) {
 		resolverOpts.FixedTuples = true

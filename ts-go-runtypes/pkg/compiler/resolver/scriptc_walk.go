@@ -8,7 +8,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/textpos"
 )
 
-// findScriptcAnyOrUnknown returns the first `any` or `unknown` reachable under typeArgument (root included).
 func (state scanState) findScriptcAnyOrUnknown(typeArgument *checker.Type) (kind, location string, found bool) {
 	if typeArgument == nil || state.scanChecker == nil {
 		return "", "", false
@@ -47,7 +46,6 @@ func anyOrUnknownKind(tsType *checker.Type) (string, bool) {
 	return "", false
 }
 
-// scriptcAnyOrUnknownDiag fires only under target `scriptc`, refusing `any` and `unknown` in user data types.
 func (state scanState) scriptcAnyOrUnknownDiag(file string, sourceFile *ast.SourceFile, call *ast.Node, typeArgument *checker.Type) (diagnostics.Diagnostic, bool) {
 	if !state.sess.opts.Target.IsScriptc() || sourceFile == nil {
 		return diagnostics.Diagnostic{}, false
@@ -59,7 +57,6 @@ func (state scanState) scriptcAnyOrUnknownDiag(file string, sourceFile *ast.Sour
 	return diagnostics.New(diagnostics.CodeMarkerScriptcAnyOrUnknown, textpos.NodeSite(file, sourceFile, call), kind, location), true
 }
 
-// isMutateOperation reports whether an operation + strategy pair uses the in-place `mutate` strategy.
 func isMutateOperation(op operations.Operation, strategy string) bool {
 	if op.Axis == operations.AxisJsonStrategy {
 		return strategy == "mutate"

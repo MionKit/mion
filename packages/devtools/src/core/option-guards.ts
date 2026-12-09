@@ -21,7 +21,6 @@ export const assertValidModuleMode = (moduleMode: unknown): void => assertOneOf(
 export const assertValidClientRoutes = (routes: unknown): void => assertOneOf('client routes', CLIENT_ROUTES, routes);
 export const assertValidTarget = (target: unknown): void => assertOneOf('target', TARGETS, target);
 
-/** Fail fast when target 'scriptc' conflicts with an explicit emitMode or fixedTuples. **/
 export function assertValidTargetOptions(target: unknown, emitMode: unknown, fixedTuples: unknown): void {
   assertValidTarget(target);
   if (target !== 'scriptc') return;
