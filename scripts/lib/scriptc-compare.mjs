@@ -96,8 +96,6 @@ export function findCoverageProblems({diskFiles, coveredFiles, jsOnlyEntries}) {
 /** Aggregates per-suite totals and reason-grouped skip counts for the end-of-run summary. */
 export function summarizeRun({entries, jsOnlyCount}) {
   let suites = 0;
-  let features = 0;
-  let fixedTuples = 0;
   let total = 0;
   let passed = 0;
   let skipped = 0;
@@ -105,9 +103,7 @@ export function summarizeRun({entries, jsOnlyCount}) {
   const noRunByReason = new Map();
   const noCompileByReason = new Map();
   for (const entry of entries) {
-    if (entry.kind === 'fixed-tuples') fixedTuples++;
-    else if (entry.kind === 'feature') features++;
-    else suites++;
+    suites++;
     total += entry.totals.total;
     passed += entry.totals.passed;
     skipped += entry.totals.skipped;
@@ -122,8 +118,6 @@ export function summarizeRun({entries, jsOnlyCount}) {
   const sortReasons = (map) => [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return {
     suites,
-    features,
-    fixedTuples,
     jsOnly: jsOnlyCount,
     total,
     passed,
@@ -137,9 +131,7 @@ export function summarizeRun({entries, jsOnlyCount}) {
 /** Formats the end-of-run summary lines. */
 export function formatRunSummary(summary) {
   const lines = [
-    `-> summary: ${summary.suites} suites, ${summary.features} feature files` +
-      (summary.fixedTuples ? `, ${summary.fixedTuples} fixed-tuples files` : '') +
-      `, ${summary.jsOnly} JS-only files`,
+    `-> summary: ${summary.suites} suites, ${summary.jsOnly} JS-only files`,
     `   tests: ${summary.total} total, ${summary.passed} passed in the binary, ${summary.skipped} no-run, ${summary.leftOut} no-compile`,
   ];
   if (summary.noRunByReason.length) {

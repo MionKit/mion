@@ -1,22 +1,13 @@
 // Stands in for vitest when `pnpm miondevx core scriptc-suites` builds a suite as a scriptc binary: vitest cannot
 // run inside the binary, node:test and node:assert can. Each test prints one `@@scriptc-test` line the lane reads.
-import {
-  after as nodeAfter,
-  afterEach as nodeAfterEach,
-  before as nodeBefore,
-  beforeEach as nodeBeforeEach,
-  describe as nodeDescribe,
-  it as nodeIt,
-} from 'node:test';
+import {describe as nodeDescribe, it as nodeIt} from 'node:test';
 import assert from 'node:assert';
 
 // Filled in by the lane in its copy of this file: the test-name endings and per-suite test-name prefixes flagged `no-run`.
 const NO_RUN_FORMS: string[] = [];
 const NO_RUN_PREFIXES: [string, string[]][] = [];
-const FIXED_TUPLES = false;
 
 const RESULT_PREFIX = '@@scriptc-test';
-const NO_VALUE = '__mionNoValue__';
 const runSkipped = process.argv.includes('--run-skipped');
 const suiteArgIndex = process.argv.indexOf('--suite');
 const activeSuiteArg = suiteArgIndex !== -1 ? process.argv[suiteArgIndex + 1] : undefined;
@@ -57,22 +48,6 @@ export function describe(name: string, body: () => void): void {
   });
 }
 
-export function beforeAll(body: () => void | Promise<void>): void {
-  nodeBefore(body);
-}
-
-export function afterAll(body: () => void | Promise<void>): void {
-  nodeAfter(body);
-}
-
-export function beforeEach(body: () => void | Promise<void>): void {
-  nodeBeforeEach(body);
-}
-
-export function afterEach(body: () => void | Promise<void>): void {
-  nodeAfterEach(body);
-}
-
 export function it(name: string, body: () => void): void {
   const fullName = describeNames.concat([name]).join(' > ');
   if (isNoRun(name, fullName) && !runSkipped) {
@@ -92,11 +67,6 @@ export function it(name: string, body: () => void): void {
   });
 }
 
-it.skip = (name: string, body: () => void): void => {
-  report('skip', describeNames.concat([name]).join(' > '));
-  nodeIt(name, {skip: true}, body);
-};
-
 // A test skipped by its condition reports `skip`, as vitest does.
 it.skipIf =
   (condition: unknown) =>
@@ -106,37 +76,6 @@ it.skipIf =
     nodeIt(name, {skip: true}, body);
   };
 it.runIf = (condition: unknown) => it.skipIf(!condition);
-
-function formatEachTitle(template: string, row: unknown): string {
-  const args = Array.isArray(row) ? row : [row];
-  let index = 0;
-  return template.replace(/%[sdifoOj]/g, (specifier) => {
-    if (index >= args.length) return specifier;
-    const value = args[index++];
-    if (specifier === '%j' || specifier === '%o' || specifier === '%O') return show(value);
-    if (specifier === '%d' || specifier === '%i' || specifier === '%f') return String(Number(value));
-    return String(value);
-  });
-}
-
-it.each =
-  <Row extends readonly unknown[]>(rows: readonly Row[]) =>
-  (titleTemplate: string, body: (...args: Row) => void): void => {
-    for (const row of rows) {
-      const title = formatEachTitle(titleTemplate, row);
-      it(title, () => {
-        if (Array.isArray(row)) (body as unknown as (...args: unknown[]) => void)(...row);
-        else (body as unknown as (arg: unknown) => void)(row);
-      });
-    }
-  };
-
-export const test = it;
-
-export function inject(key: string): unknown {
-  if (key === 'fixedTuples') return FIXED_TUPLES ? true : undefined;
-  return undefined;
-}
 
 function withMessage(message: string | undefined, detail: string): string {
   return message === undefined ? detail : message + ': ' + detail;
@@ -173,71 +112,31 @@ function errorMatches(error: unknown, expected: unknown): boolean {
   return false;
 }
 
-interface AsymmetricMatcher {
-  __mionAsymmetric: 'objectContaining' | 'arrayContaining' | 'stringContaining' | 'any';
-  expected: unknown;
+interface ArrayContainingMatcher {
+  __mionArrayContaining: unknown[];
 }
 
-function isAsymmetric(value: unknown): value is AsymmetricMatcher {
-  return value !== null && typeof value === 'object' && typeof (value as Record<string, unknown>).__mionAsymmetric === 'string';
+function isArrayContaining(value: unknown): value is ArrayContainingMatcher {
+  return value !== null && typeof value === 'object' && Array.isArray((value as Record<string, unknown>).__mionArrayContaining);
 }
 
-function matchesAsymmetric(actual: unknown, matcher: AsymmetricMatcher): boolean {
-  if (matcher.__mionAsymmetric === 'objectContaining') return matchesObject(actual, matcher.expected);
-  if (matcher.__mionAsymmetric === 'arrayContaining') {
-    if (!Array.isArray(actual) || !Array.isArray(matcher.expected)) return false;
-    for (const item of matcher.expected) {
-      if (!actual.some((candidate) => isDeepEqual(candidate, item, false))) return false;
-    }
-    return true;
-  }
-  if (matcher.__mionAsymmetric === 'stringContaining') {
-    return typeof actual === 'string' && actual.includes(String(matcher.expected));
-  }
-  if (matcher.__mionAsymmetric === 'any') {
-    const ctor = matcher.expected;
-    const ctorName = typeof ctor === 'function' ? (ctor as {name?: string}).name : undefined;
-    if (ctorName === 'String') return typeof actual === 'string' || actual instanceof String;
-    if (ctorName === 'Number') return typeof actual === 'number' || actual instanceof Number;
-    if (ctorName === 'Boolean') return typeof actual === 'boolean' || actual instanceof Boolean;
-    if (ctorName === 'BigInt') return typeof actual === 'bigint';
-    if (ctorName === 'Function') return typeof actual === 'function';
-    if (ctorName === 'Object') return actual !== null && typeof actual === 'object';
-    if (ctorName === 'Array') return Array.isArray(actual);
-    if (typeof ctor === 'function') return actual instanceof (ctor as new (...args: unknown[]) => unknown);
-    return false;
-  }
-  return false;
-}
-
-function matchesObject(actual: unknown, expected: unknown): boolean {
-  if (isAsymmetric(expected)) return matchesAsymmetric(actual, expected);
-  if (actual === null || expected === null || typeof actual !== 'object' || typeof expected !== 'object') {
-    return isDeepEqual(actual, expected, false);
-  }
-  if (Array.isArray(expected)) {
-    if (!Array.isArray(actual) || actual.length !== expected.length) return false;
-    for (let i = 0; i < expected.length; i++) if (!matchesObject(actual[i], expected[i])) return false;
-    return true;
-  }
-  const actualRec = actual as Record<string, unknown>;
-  const expectedRec = expected as Record<string, unknown>;
-  for (const key of Object.keys(expectedRec)) {
-    if (!(key in actualRec)) return false;
-    if (!matchesObject(actualRec[key], expectedRec[key])) return false;
+function matchesArrayContaining(actual: unknown, expected: unknown[]): boolean {
+  if (!Array.isArray(actual)) return false;
+  for (const item of expected) {
+    if (!actual.some((candidate) => isDeepEqual(candidate, item))) return false;
   }
   return true;
 }
 
-function isDeepEqual(actual: unknown, expected: unknown, strict = false): boolean {
-  if (isAsymmetric(expected)) return matchesAsymmetric(actual, expected);
-  if (isAsymmetric(actual)) return matchesAsymmetric(expected, actual);
+function isDeepEqual(actual: unknown, expected: unknown): boolean {
+  if (isArrayContaining(expected)) return matchesArrayContaining(actual, expected.__mionArrayContaining);
+  if (isArrayContaining(actual)) return matchesArrayContaining(expected, actual.__mionArrayContaining);
   if (Object.is(actual, expected)) return true;
   if (actual instanceof Date && expected instanceof Date) return Object.is(actual.getTime(), expected.getTime());
   if (actual instanceof Date || expected instanceof Date) return false;
   if (Array.isArray(actual) && Array.isArray(expected)) {
     if (actual.length !== expected.length) return false;
-    for (let i = 0; i < actual.length; i++) if (!isDeepEqual(actual[i], expected[i], strict)) return false;
+    for (let i = 0; i < actual.length; i++) if (!isDeepEqual(actual[i], expected[i])) return false;
     return true;
   }
   if (actual instanceof Map && expected instanceof Map) {
@@ -249,7 +148,7 @@ function isDeepEqual(actual: unknown, expected: unknown, strict = false): boolea
     for (const [k, v] of actual.entries()) {
       let found = false;
       for (let i = 0; i < expectedEntries.length; i++) {
-        if (!matched[i] && isDeepEqual(k, expectedEntries[i][0], strict) && isDeepEqual(v, expectedEntries[i][1], strict)) {
+        if (!matched[i] && isDeepEqual(k, expectedEntries[i][0]) && isDeepEqual(v, expectedEntries[i][1])) {
           matched[i] = true;
           found = true;
           break;
@@ -268,7 +167,7 @@ function isDeepEqual(actual: unknown, expected: unknown, strict = false): boolea
     for (const v of actual.values()) {
       let found = false;
       for (let i = 0; i < expectedValues.length; i++) {
-        if (!matched[i] && isDeepEqual(v, expectedValues[i], strict)) {
+        if (!matched[i] && isDeepEqual(v, expectedValues[i])) {
           matched[i] = true;
           found = true;
           break;
@@ -286,24 +185,14 @@ function isDeepEqual(actual: unknown, expected: unknown, strict = false): boolea
     !Array.isArray(actual) &&
     !Array.isArray(expected)
   ) {
-    const aKeys = Object.keys(actual);
-    const bKeys = Object.keys(expected);
     const aRec = actual as Record<string, unknown>;
     const bRec = expected as Record<string, unknown>;
-    if (!strict) {
-      const aDefined = aKeys.filter((key) => aRec[key] !== undefined);
-      const bDefined = bKeys.filter((key) => bRec[key] !== undefined);
-      if (aDefined.length !== bDefined.length) return false;
-      for (const key of aDefined) {
-        if (!Object.prototype.hasOwnProperty.call(bRec, key)) return false;
-        if (!isDeepEqual(aRec[key], bRec[key], false)) return false;
-      }
-      return true;
-    }
-    if (aKeys.length !== bKeys.length) return false;
-    for (const key of aKeys) {
+    const aDefined = Object.keys(actual).filter((key) => aRec[key] !== undefined);
+    const bDefined = Object.keys(expected).filter((key) => bRec[key] !== undefined);
+    if (aDefined.length !== bDefined.length) return false;
+    for (const key of aDefined) {
       if (!Object.prototype.hasOwnProperty.call(bRec, key)) return false;
-      if (!isDeepEqual(aRec[key], bRec[key], true)) return false;
+      if (!isDeepEqual(aRec[key], bRec[key])) return false;
     }
     return true;
   }
@@ -315,74 +204,27 @@ function isDeepEqual(actual: unknown, expected: unknown, strict = false): boolea
   }
 }
 
-function hasProperty(actual: unknown, keyPath: string | (string | number)[], hasValue: boolean, expectedValue: unknown): boolean {
-  const parts = Array.isArray(keyPath) ? keyPath.map(String) : keyPath.split('.');
-  let current: unknown = actual;
-  for (const part of parts) {
-    if (current === null || current === undefined || (typeof current !== 'object' && typeof current !== 'function')) return false;
-    const rec = current as Record<string, unknown>;
-    if (!(part in rec)) return false;
-    current = rec[part];
-  }
-  return hasValue ? isDeepEqual(current, expectedValue, false) : true;
-}
-
-function containsEqual(actual: unknown, expected: unknown): boolean {
-  if (!Array.isArray(actual)) return false;
-  return actual.some((item) => isDeepEqual(item, expected, false));
-}
-
-function isCloseTo(actual: unknown, expected: number, precision = 2): boolean {
-  if (typeof actual !== 'number') return false;
-  return Math.abs(actual - expected) < Math.pow(10, -precision) / 2;
-}
-
-/** The matchers the covered suites use, same meaning as vitest's. */
-export interface NativeMatchers {
+export interface NegatedMatchers {
   toBe(expected: unknown): void;
   toEqual(expected: unknown): void;
-  toStrictEqual(expected: unknown): void;
-  toMatchObject(expected: Record<string, unknown>): void;
   toThrow(expected?: unknown): void;
   toBeDefined(): void;
   toBeUndefined(): void;
-  toBeTruthy(): void;
-  toBeFalsy(): void;
+  toBeNull(): void;
+}
+
+/** The matchers the covered suites use, same meaning as vitest's. */
+export interface NativeMatchers extends NegatedMatchers {
   toBeGreaterThan(expected: number | bigint): void;
   toBeGreaterThanOrEqual(expected: number | bigint): void;
   toBeLessThan(expected: number | bigint): void;
   toBeLessThanOrEqual(expected: number | bigint): void;
-  toBeCloseTo(expected: number, precision?: number): void;
   toHaveLength(expected: number): void;
   toBeInstanceOf(expected: unknown): void;
   toBeTypeOf(expected: string): void;
-  toBeNull(): void;
   toMatch(expected: string | RegExp): void;
   toContain(expected: unknown): void;
-  toContainEqual(expected: unknown): void;
-  toHaveProperty(keyPath: string | (string | number)[], value?: unknown): void;
   not: NegatedMatchers;
-}
-
-export interface NegatedMatchers {
-  toBe(expected: unknown): void;
-  toEqual(expected: unknown): void;
-  toStrictEqual(expected: unknown): void;
-  toMatchObject(expected: Record<string, unknown>): void;
-  toThrow(expected?: unknown): void;
-  toBeDefined(): void;
-  toBeUndefined(): void;
-  toBeNull(): void;
-  toBeTruthy(): void;
-  toBeFalsy(): void;
-  toBeInstanceOf(expected: unknown): void;
-  toBeTypeOf(expected: string): void;
-  toHaveLength(expected: number): void;
-  toMatch(expected: string | RegExp): void;
-  toContain(expected: unknown): void;
-  toContainEqual(expected: unknown): void;
-  toHaveProperty(keyPath: string | (string | number)[], value?: unknown): void;
-  toBeCloseTo(expected: number, precision?: number): void;
 }
 
 export function expect(actual: unknown, message?: string): NativeMatchers {
@@ -396,12 +238,7 @@ export function expect(actual: unknown, message?: string): NativeMatchers {
     typeof actual === 'string' ? actual.includes(expected as string) : (actual as unknown[]).includes(expected);
   return {
     toBe: (expected) => check(Object.is(actual, expected), 'expected ' + show(actual) + ' to be ' + show(expected)),
-    toEqual: (expected) =>
-      check(isDeepEqual(actual, expected, false), 'expected ' + show(actual) + ' to equal ' + show(expected)),
-    toStrictEqual: (expected) =>
-      check(isDeepEqual(actual, expected, true), 'expected ' + show(actual) + ' to strictly equal ' + show(expected)),
-    toMatchObject: (expected) =>
-      check(matchesObject(actual, expected), 'expected ' + show(actual) + ' to match object ' + show(expected)),
+    toEqual: (expected) => check(isDeepEqual(actual, expected), 'expected ' + show(actual) + ' to equal ' + show(expected)),
     toThrow: (expected) => {
       const result = throws(actual);
       check(result.threw, 'expected the function to throw');
@@ -410,29 +247,19 @@ export function expect(actual: unknown, message?: string): NativeMatchers {
     toBeDefined: () => check(actual !== undefined, 'expected a defined value'),
     toBeUndefined: () => check(actual === undefined, 'expected undefined, got ' + show(actual)),
     toBeNull: () => check(actual === null, 'expected null, got ' + show(actual)),
-    toBeTruthy: () => check(Boolean(actual), 'expected ' + show(actual) + ' to be truthy'),
-    toBeFalsy: () => check(!actual, 'expected ' + show(actual) + ' to be falsy'),
     toBeGreaterThan: (expected) => compare(expected, () => (actual as number | bigint) > expected, 'greater than'),
     toBeGreaterThanOrEqual: (expected) => compare(expected, () => (actual as number | bigint) >= expected, 'at least'),
     toBeLessThan: (expected) => compare(expected, () => (actual as number | bigint) < expected, 'less than'),
     toBeLessThanOrEqual: (expected) => compare(expected, () => (actual as number | bigint) <= expected, 'at most'),
-    toBeCloseTo: (expected, precision) =>
-      check(isCloseTo(actual, expected, precision), 'expected ' + show(actual) + ' to be close to ' + show(expected)),
     toHaveLength: (expected) => check(lengthOf(actual) === expected, 'expected length ' + String(expected)),
     toBeInstanceOf: (expected) =>
       check(actual instanceof (expected as new (...args: unknown[]) => unknown), 'expected an instance'),
     toBeTypeOf: (expected) => check(typeof actual === expected, 'expected typeof ' + expected),
     toMatch: (expected) => check(matchesText(actual, expected), 'expected ' + show(actual) + ' to match'),
     toContain: (expected) => check(contains(expected), 'expected ' + show(actual) + ' to contain ' + show(expected)),
-    toContainEqual: (expected) =>
-      check(containsEqual(actual, expected), 'expected ' + show(actual) + ' to contain equal ' + show(expected)),
-    toHaveProperty: (keyPath, value = NO_VALUE) =>
-      check(hasProperty(actual, keyPath, value !== NO_VALUE, value), 'expected property ' + show(keyPath)),
     not: {
       toBe: (expected) => check(!Object.is(actual, expected), 'expected a value other than ' + show(expected)),
-      toEqual: (expected) => check(!isDeepEqual(actual, expected, false), 'expected values to differ'),
-      toStrictEqual: (expected) => check(!isDeepEqual(actual, expected, true), 'expected values to strictly differ'),
-      toMatchObject: (expected) => check(!matchesObject(actual, expected), 'expected ' + show(actual) + ' not to match object'),
+      toEqual: (expected) => check(!isDeepEqual(actual, expected), 'expected values to differ'),
       toThrow: (expected) => {
         const result = throws(actual);
         check(!result.threw || !errorMatches(result.error, expected), 'expected the function not to throw');
@@ -440,20 +267,6 @@ export function expect(actual: unknown, message?: string): NativeMatchers {
       toBeDefined: () => check(actual === undefined, 'expected undefined, got ' + show(actual)),
       toBeUndefined: () => check(actual !== undefined, 'expected a defined value'),
       toBeNull: () => check(actual !== null, 'expected a non-null value'),
-      toBeTruthy: () => check(!actual, 'expected ' + show(actual) + ' not to be truthy'),
-      toBeFalsy: () => check(Boolean(actual), 'expected ' + show(actual) + ' not to be falsy'),
-      toBeInstanceOf: (expected) =>
-        check(!(actual instanceof (expected as new (...args: unknown[]) => unknown)), 'expected not to be an instance'),
-      toBeTypeOf: (expected) => check(typeof actual !== expected, 'expected typeof not to be ' + expected),
-      toHaveLength: (expected) => check(lengthOf(actual) !== expected, 'expected length not to be ' + String(expected)),
-      toMatch: (expected) => check(!matchesText(actual, expected), 'expected ' + show(actual) + ' not to match'),
-      toContain: (expected) => check(!contains(expected), 'expected ' + show(actual) + ' not to contain ' + show(expected)),
-      toContainEqual: (expected) =>
-        check(!containsEqual(actual, expected), 'expected ' + show(actual) + ' not to contain equal ' + show(expected)),
-      toHaveProperty: (keyPath, value = NO_VALUE) =>
-        check(!hasProperty(actual, keyPath, value !== NO_VALUE, value), 'expected not to have property ' + show(keyPath)),
-      toBeCloseTo: (expected, precision) =>
-        check(!isCloseTo(actual, expected, precision), 'expected ' + show(actual) + ' not to be close to ' + show(expected)),
     },
   };
 }
@@ -461,22 +274,7 @@ export function expect(actual: unknown, message?: string): NativeMatchers {
 expect.unreachable = (message?: string): never => {
   throw new assert.AssertionError({message: message ?? 'expected code to be unreachable'});
 };
-expect.objectContaining = (expected: Record<string, unknown>): AsymmetricMatcher => ({
-  __mionAsymmetric: 'objectContaining',
-  expected,
-});
-expect.arrayContaining = (expected: unknown[]): AsymmetricMatcher => ({
-  __mionAsymmetric: 'arrayContaining',
-  expected,
-});
-expect.stringContaining = (expected: string): AsymmetricMatcher => ({
-  __mionAsymmetric: 'stringContaining',
-  expected,
-});
-expect.any = (expected: unknown): AsymmetricMatcher => ({
-  __mionAsymmetric: 'any',
-  expected,
-});
+expect.arrayContaining = (expected: unknown[]): ArrayContainingMatcher => ({__mionArrayContaining: expected});
 
 function lengthOf(actual: unknown): number {
   if (typeof actual === 'string') return actual.length;

@@ -144,41 +144,31 @@ describe('scriptc compare', () => {
     const summary = summarizeRun({
       entries: [
         {
-          kind: 'suite',
           totals: {total: 10, passed: 7, skipped: 2, leftOut: 1},
           noRunReasons: new Map([['new Function', 2]]),
           noCompileReasons: new Map([['Temporal', 1]]),
         },
         {
-          kind: 'feature',
           totals: {total: 5, passed: 4, skipped: 1, leftOut: 0},
           noRunReasons: new Map([['new Function', 1]]),
-          noCompileReasons: new Map(),
-        },
-        {
-          kind: 'fixed-tuples',
-          totals: {total: 3, passed: 3, skipped: 0, leftOut: 0},
-          noRunReasons: new Map(),
           noCompileReasons: new Map(),
         },
       ],
       jsOnlyCount: 4,
     });
     expect(summary).toEqual({
-      suites: 1,
-      features: 1,
-      fixedTuples: 1,
+      suites: 2,
       jsOnly: 4,
-      total: 18,
-      passed: 14,
+      total: 15,
+      passed: 11,
       skipped: 3,
       leftOut: 1,
       noRunByReason: [['new Function', 3]],
       noCompileByReason: [['Temporal', 1]],
     });
     const text = formatRunSummary(summary);
-    expect(text).toContain('1 suites, 1 feature files, 1 fixed-tuples files, 4 JS-only files');
-    expect(text).toContain('18 total, 14 passed in the binary, 3 no-run, 1 no-compile');
+    expect(text).toContain('2 suites, 4 JS-only files');
+    expect(text).toContain('15 total, 11 passed in the binary, 3 no-run, 1 no-compile');
     expect(text).toContain('3\tnew Function');
     expect(text).toContain('1\tTemporal');
   });

@@ -503,12 +503,15 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	var entryParts []string
 	anyTransform := false
 	for i, innerType := range innerTypes {
-		if innerType == nil {
-			continue
-		}
 		accessor := entryVar
 		if isMap {
 			accessor = entryVar + "[" + strconv.Itoa(i) + "]"
+		}
+		if innerType == nil {
+			if isMap {
+				entryParts = append(entryParts, accessor)
+			}
+			continue
 		}
 		expr, ok := emitter.elementExpr(innerType, accessor, where[i%len(where)], ctx)
 		if !ok {
@@ -523,15 +526,15 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 		return RTCode{Code: "new " + ctor + "(" + v + ")", Type: CodeE}
 	}
 	outVar := ctx.NextLocalVar("_c")
-	var b strings.Builder
-	b.WriteString("const " + outVar + " = new " + ctor + "();")
+	var builder strings.Builder
+	builder.WriteString("const " + outVar + " = new " + ctor + "();")
 	if isMap {
-		b.WriteString("for (const " + entryVar + " of " + v + ") " + outVar + ".set(" + entryParts[0] + "," + entryParts[1] + ");")
+		builder.WriteString("for (const " + entryVar + " of " + v + ") " + outVar + ".set(" + entryParts[0] + "," + entryParts[1] + ");")
 	} else {
-		b.WriteString("for (const " + entryVar + " of " + v + ") " + outVar + ".add(" + entryParts[0] + ");")
+		builder.WriteString("for (const " + entryVar + " of " + v + ") " + outVar + ".add(" + entryParts[0] + ");")
 	}
-	b.WriteString("return " + outVar + ";")
-	return RTCode{Code: b.String(), Type: CodeRB}
+	builder.WriteString("return " + outVar + ";")
+	return RTCode{Code: builder.String(), Type: CodeRB}
 }
 
 // isNoopForRemoveUnknownKeys must mirror the Emit arms, or the noop fastpath shares a mutable position.
