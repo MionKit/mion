@@ -7,11 +7,10 @@ import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
 import {registerMockingFunction} from './mockRegistry.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
-import type {BigIntParams} from '../formats/bigintFormats.ts';
 
 const mockBigIntFormat = (annotation: FormatAnnotation, random: MockRandom = nativeMockRandom): unknown => {
   if (annotation.name !== 'bigintFormat') return undefined;
-  return mockBigIntParams((annotation.params ?? {}) as BigIntParams, random);
+  return mockBigIntParams(annotation.params ?? {}, random);
 };
 
 registerMockingFunction(RunTypeKind.bigint, mockBigIntFormat);
@@ -21,7 +20,7 @@ const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 
 // mockBigIntParams returns a bigint satisfying every constraint; random generation runs in the safe-integer
 // Number range (the documented limitation), then converts back to bigint.
-function mockBigIntParams(params: BigIntParams, random: MockRandom): bigint {
+function mockBigIntParams(params: Record<string, unknown>, random: MockRandom): bigint {
   let min = params.min !== undefined ? toBig(params.min) : -99999n;
   let max = params.max !== undefined ? toBig(params.max) : 99999n;
 
