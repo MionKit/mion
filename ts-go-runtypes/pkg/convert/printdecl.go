@@ -502,8 +502,8 @@ func TypeModuleKey(typeID string) string { return "t:" + typeID }
 // TypeModuleID reads a placeholder key back to its node id, false for any other key.
 func TypeModuleID(key string) (string, bool) { return strings.CutPrefix(key, "t:") }
 
-// WireModuleKey is the placeholder key a wire-type printer gives a referenced child node.
-func WireModuleKey(typeID string) string { return "w:" + typeID }
+// wireModuleKey is the placeholder key a wire-type printer gives a referenced child node.
+func wireModuleKey(typeID string) string { return "w:" + typeID }
 
 // WireModuleID reads a wire placeholder key back to its node id, false for any other key.
 func WireModuleID(key string) (string, bool) { return strings.CutPrefix(key, "w:") }
@@ -525,7 +525,7 @@ func NewTypeModulePrinter(resolve func(id string) *reflection.RunType) *DeclPrin
 }
 
 // NewWireTypeModulePrinter prints the clone JSON wire projection of a node with every reference-worthy child a
-// WireModuleKey placeholder, using the encoders' own wire rules via hooks.
+// wireModuleKey placeholder, using the encoders' own wire rules via hooks.
 func NewWireTypeModulePrinter(resolve func(id string) *reflection.RunType, hooks schemadoc.WireHooks) *DeclPrinter {
 	printer := NewDeclPrinter(resolve)
 	printer.flags = flagsReferenceChildren | flagsDataOnly | flagsJsonWire | flagsSortMembers

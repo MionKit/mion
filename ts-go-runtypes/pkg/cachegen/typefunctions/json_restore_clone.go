@@ -334,39 +334,30 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 		idxLit := plan.pos
 		if plan.rest {
 			iVar := ctx.NextLocalVar("i")
+			src, start := v, idxLit
 			if ctx.FixedTuples() {
-				src := v + "[" + idxLit + "]"
-				body.WriteString("for (let " + iVar + " = 0; " + iVar + " < " + src + ".length; " + iVar + "++) {")
-				if plan.childCode == "" {
-					body.WriteString(outVar + ".push(" + src + "[" + iVar + "]);}")
-				} else {
-					body.WriteString("let " + plan.localVar + " = " + src + "[" + iVar + "];" + terminated(plan.childCode) + outVar + ".push(" + plan.localVar + ");}")
-				}
+				src, start = v+"["+idxLit+"]", "0"
+			}
+			body.WriteString("for (let " + iVar + " = " + start + "; " + iVar + " < " + src + ".length; " + iVar + "++) {")
+			if plan.childCode == "" {
+				body.WriteString(outVar + ".push(" + src + "[" + iVar + "]);}")
 			} else {
-				body.WriteString("for (let " + iVar + " = " + idxLit + "; " + iVar + " < " + v + ".length; " + iVar + "++) {")
-				if plan.childCode == "" {
-					body.WriteString(outVar + ".push(" + v + "[" + iVar + "]);}")
-				} else {
-					body.WriteString("let " + plan.localVar + " = " + v + "[" + iVar + "];" + terminated(plan.childCode) + outVar + ".push(" + plan.localVar + ");}")
-				}
+				body.WriteString("let " + plan.localVar + " = " + src + "[" + iVar + "];" + terminated(plan.childCode) + outVar + ".push(" + plan.localVar + ");}")
 			}
 			continue
 		}
 		accessor := v + "[" + idxLit + "]"
 		if plan.optional {
-			if ctx.FixedTuples() {
-				if plan.childCode == "" {
-					body.WriteString(outVar + ".push(" + accessor + " === " + plan.marker + " ? undefined : " + accessor + ");")
-				} else {
-					body.WriteString("if (" + accessor + " === " + plan.marker + ") {" + outVar + ".push(undefined);} else {let " + plan.localVar + " = " + accessor + ";if (" + plan.localVar + " !== undefined) {" + terminated(plan.childCode) + "}" + outVar + ".push(" + plan.localVar + ");}")
-				}
-			} else {
+			if !ctx.FixedTuples() {
 				body.WriteString("if (" + v + ".length > " + idxLit + ") {")
-				if plan.childCode == "" {
-					body.WriteString(outVar + ".push(" + accessor + " === " + plan.marker + " ? undefined : " + accessor + ");}")
-				} else {
-					body.WriteString("if (" + accessor + " === " + plan.marker + ") {" + outVar + ".push(undefined);} else {let " + plan.localVar + " = " + accessor + ";if (" + plan.localVar + " !== undefined) {" + terminated(plan.childCode) + "}" + outVar + ".push(" + plan.localVar + ");}}")
-				}
+			}
+			if plan.childCode == "" {
+				body.WriteString(outVar + ".push(" + accessor + " === " + plan.marker + " ? undefined : " + accessor + ");")
+			} else {
+				body.WriteString("if (" + accessor + " === " + plan.marker + ") {" + outVar + ".push(undefined);} else {let " + plan.localVar + " = " + accessor + ";if (" + plan.localVar + " !== undefined) {" + terminated(plan.childCode) + "}" + outVar + ".push(" + plan.localVar + ");}")
+			}
+			if !ctx.FixedTuples() {
+				body.WriteString("}")
 			}
 			continue
 		}
@@ -527,7 +518,7 @@ func emitMergedPropsRebuild(ctx *EmitContext, v string, layout FlatLayout) (stri
 	rVar := ctx.NextLocalVar("r")
 	var restore strings.Builder
 	restore.WriteString("const " + rVar + " = {};")
-	if err := writeMergedPropsRestoreInto(&restore, ctx, v, rVar, layout); !err {
+	if !writeMergedPropsRestoreInto(&restore, ctx, v, rVar, layout) {
 		return "", false
 	}
 	restore.WriteString(v + " = " + rVar + ";")

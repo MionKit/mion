@@ -356,7 +356,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(v, newObject string, pr
 		builder.WriteString("if (Object.prototype.propertyIsEnumerable.call(" + v + ", " + symbolVar + ")) _r[" + symbolVar + "] = " + symbolExpr + ";")
 		builder.WriteString("}")
 	}
-	writePropAssignments(&builder, props)
+	writePropAssignments(&builder, props, false)
 	builder.WriteString("return _r")
 	return RTCode{Code: builder.String(), Type: CodeRB}
 }

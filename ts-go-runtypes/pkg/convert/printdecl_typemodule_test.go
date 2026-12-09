@@ -217,3 +217,38 @@ export type Fn = () => void;
 		}
 	}
 }
+
+func TestWireTypeModulePrinter_EnvelopedUnion(t *testing.T) {
+	bigNode := &reflection.RunType{ID: "b", Kind: reflection.KindBigInt}
+	numNode := &reflection.RunType{ID: "n", Kind: reflection.KindNumber}
+	strNode := &reflection.RunType{ID: "s", Kind: reflection.KindString}
+	unionNode := &reflection.RunType{
+		ID:       "u",
+		Kind:     reflection.KindUnion,
+		Children: []*reflection.RunType{bigNode, numNode},
+	}
+	hooks := schemadoc.WireHooks{
+		UnionLayout: func(*reflection.RunType) *schemadoc.UnionWireLayout {
+			return &schemadoc.UnionWireLayout{
+				Wraps:            true,
+				HasMergedObjects: true,
+				Atomics: []schemadoc.UnionWireAtomic{
+					{Index: 0, Node: bigNode},
+				},
+				MergedProps: []schemadoc.UnionWireProp{
+					{Name: "tag", IsSafeName: true, Required: true, Candidates: []*reflection.RunType{strNode}},
+					{Name: "val", IsSafeName: true, Required: false, NeedsSubWrap: true, Candidates: []*reflection.RunType{bigNode, numNode}},
+				},
+			}
+		},
+	}
+	printer := convert.NewWireTypeModulePrinter(func(string) *reflection.RunType { return nil }, hooks)
+	text, _, err := printer.TypeModuleText(unionNode)
+	if err != nil {
+		t.Fatalf("print enveloped union wire: %v", err)
+	}
+	want := "[0, string] | [-1, {tag: string; val?: [0, string] | [1, number]}]"
+	if text != want {
+		t.Errorf("enveloped union wire =\n  %s\nwant:\n  %s", text, want)
+	}
+}

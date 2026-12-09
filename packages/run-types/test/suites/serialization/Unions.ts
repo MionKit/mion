@@ -433,7 +433,7 @@ export const UNIONS = {
     },
     getTestData: () => {
       const date = new Date('2000-08-06T02:13:00.000Z');
-      const values: any[] = [
+      const values: unknown[] = [
         new Date(date.getTime()),
         123,
         'hello',

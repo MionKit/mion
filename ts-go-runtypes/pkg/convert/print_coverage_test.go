@@ -7,6 +7,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 // The printers' slot-coverage contract — the print-side twin of
@@ -284,6 +285,8 @@ func TestPrinters_EveryKindHasAnArm(t *testing.T) {
 		printer := convert.NewDeclPrinter(func(string) *reflection.RunType { return nil })
 		text, err := printer.TypeToString(build())
 		moduleText, _, moduleErr := convert.NewTypeModulePrinter(func(string) *reflection.RunType { return nil }).TypeModuleText(build())
+		wireText, _, wireErr := convert.NewWireTypeModulePrinter(func(string) *reflection.RunType { return nil }, schemadoc.WireHooks{}).TypeModuleText(build())
+		wireRefused := refused || kind == reflection.KindSymbol || kind == reflection.KindPromise || kind == reflection.KindRegexp || kind == reflection.KindFunction || kind == reflection.KindParameter
 		switch {
 		case refused && err == nil:
 			t.Errorf("kind %d is marked refused but printed %q", kind, text)
@@ -293,6 +296,8 @@ func TestPrinters_EveryKindHasAnArm(t *testing.T) {
 			t.Errorf("kind %d (%s) does not print: %v", kind, row.arm, err)
 		case refused != (moduleErr != nil):
 			t.Errorf("kind %d (%s): the type-module printer disagrees, printed %q, err %v", kind, row.arm, moduleText, moduleErr)
+		case wireRefused != (wireErr != nil):
+			t.Errorf("kind %d (%s): the wire-type printer disagrees (wireRefused=%v), printed %q, err %v", kind, row.arm, wireRefused, wireText, wireErr)
 		}
 	}
 }
