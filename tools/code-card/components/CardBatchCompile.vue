@@ -1,22 +1,17 @@
 <script setup lang="ts">
-// Two scenes of batch compilation for a CardLoop:
-// `build` compiles the plan + copies the inline mapper into the server;
-// `merge` merges routes + middleware into one cached execution chain on first request (getBatchExecutionChain).
+// CardLoop scenes: build (plan + mapper) and merge (mirrors getBatchExecutionChain).
 import {at, highlightSnippet} from './shared.ts';
 
 const props = defineProps<{
   scene: 'build' | 'merge';
-  /** The client code holding the batch, 1 to 4 lines. */
   code: string[];
-  /** The batch id, up to 8 characters. */
   id: string;
-  /** The batch's 2 routes, in run order. */
   routes: [string, string];
-  /** Human-readable mapping summary, e.g. `orders → users (arg 0)`. */
+  /** Mapping summary, e.g. `orders → users (arg 0)`. */
   mapping: string;
-  /** The inline inputFrom mapper the build copies, one line of code. */
+  /** Single-line inputFrom mapper snippet. */
   mapper: string;
-  /** Shared middleware name deduplicated when the chain merges, e.g. `auth`. */
+  /** Shared middleware name, e.g. `auth`. */
   middleware: string;
 }>();
 
