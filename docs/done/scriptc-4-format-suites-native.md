@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: blocked
+status: done
 created: 2026-12-06
 ---
 
@@ -134,3 +134,23 @@ Not in this step. The format pattern checks already run at build time in node.
 - No expected result changed.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Shipped
+
+Ran against `scriptc` 0.5.1 across all 19 suites (`format-validation`, `format-transform`, `format-serialization`):
+
+- **Runtime & emitter fixes (all emit modes):**
+  - `packages/run-types/src/mocking/mockBigIntFormat.ts`: stopped casting wire string params to `BigIntParams` (`Record<string, unknown>`).
+  - `packages/run-types/src/standard/createStandardSchema.ts`: switched to a non-generic implementation cast to its generic overloads (matching `createValidateFn`) and explicit `RTStandardSchemaV1['~standard']` fields.
+  - `packages/run-types/src/formats/scalars.ts` & `packages/run-types/src/builders/compose.ts`: used `unknown` on implementation signatures of `string`, `number`, `currency`, `bigInt`, `date`, `map`, `set` while preserving public overloads.
+  - `packages/run-types/src/mocking/mockRandom.ts`: used direct `typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'` instead of `(globalThis as ...).crypto`.
+  - `packages/run-types/src/formats/datetime/dateTime-pure-fns.ts`: replaced dynamic `out[key] = ...` with explicit property checks in `relativeNowKey.parseDuration` and regenerated built-in pure-fn ids.
+  - `packages/run-types/src/runtypes/types.ts`: fixed `RunType.extends` from `RunType` to `RunType[]` to match Go `reflection.RunType.Extends`.
+  - `ts-go-runtypes/pkg/cachegen/typefunctions/validationerrors.go`: replaced scratch `[]` IIFE closures in `patternProperties`, `propertyNames`, and `contains` with `er.length` mark/truncate (with Go unit test `TestValidationErrors_StructuralProbesMarkAndTruncate`).
+- **Test fixes:** typed empty `expectedFormatErrors: () => []` in `format-validation/NumberFormat.ts`; prevented union control-flow narrowing in `format-validation/StructuralFormat.ts` (`any_of.mockTypeReflect`).
+- **scriptc 0.5.1 limits pinned:**
+  - `Temporal` cases (`no-compile`): 26 in `format-validation/DateTime` (312 tests), 6 in `format-serialization/DateTime` (36 tests).
+  - Branded `Set` / `Map` (`no-compile`, SC2009): 7 in `format-validation/StructuralFormat` (84 tests).
+  - Branded primitive on class parameter property / registered class (`no-compile`, SC2008): 1 in `format-serialization/Realworld` (6 tests).
+  - Per-binary lowering limit (`>= 4` distinct branded `Date` or tuple-param string formats in return positions, SC2009): worked around in `scripts/core/scriptc-suites.mjs` via `shardBounds` so all 69 `StringFormat` cases and all 6 native `DateTime` cases compile and run natively.
+  - Zero regex mismatches between Node and scriptc.
