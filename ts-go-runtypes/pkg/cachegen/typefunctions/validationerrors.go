@@ -105,12 +105,13 @@ func (e ValidationErrorsEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, 
 				continue
 			}
 			okVar := ctx.NextLocalVar("pok")
-			scratch := ctx.NextLocalVar("per")
+			markVar := ctx.NextLocalVar("em")
+			errArg := ctx.ArgName("εrr")
 			check := "let " + okVar + " = true;for (const " + kVar + " in " + ctx.Vλl + ") {" +
 				"if (!" + reVar + ".test(" + kVar + ")) continue;" +
-				"const " + scratch + " = [];((er,pth)=>{" + childRT.Code + "})(" + scratch + ",[]);" +
-				"if (" + scratch + ".length > 0) " + okVar + " = false;}" +
-				"if (!" + okVar + ") " + formats.FormatErrCall("pth", "er", "object", "patternProperties", "pattern", jsquote.Single(patternProp.Source))
+				"const " + markVar + " = " + errArg + ".length;{" + childRT.Code + "}" +
+				"if (" + errArg + ".length > " + markVar + ") {" + errArg + ".length = " + markVar + ";" + okVar + " = false;}}" +
+				"if (!" + okVar + ") " + formats.FormatErrCall("pth", errArg, "object", "patternProperties", "pattern", jsquote.Single(patternProp.Source))
 			appendCheck(check)
 		}
 		for _, propNames := range rt.PropNames {
@@ -123,11 +124,12 @@ func (e ValidationErrorsEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, 
 			ctx.SetChildAccessor("")
 			if childRT.Type != CodeNS && childRT.Code != "" {
 				okVar := ctx.NextLocalVar("pok")
-				scratch := ctx.NextLocalVar("per")
+				markVar := ctx.NextLocalVar("em")
+				errArg := ctx.ArgName("εrr")
 				check := "let " + okVar + " = true;for (const " + kVar + " in " + ctx.Vλl + ") {" +
-					"const " + scratch + " = [];((er,pth)=>{" + childRT.Code + "})(" + scratch + ",[]);" +
-					"if (" + scratch + ".length > 0) " + okVar + " = false;}" +
-					"if (!" + okVar + ") " + formats.FormatErrCall("pth", "er", "object", "propertyNames", "propertyNames", "true")
+					"const " + markVar + " = " + errArg + ".length;{" + childRT.Code + "}" +
+					"if (" + errArg + ".length > " + markVar + ") {" + errArg + ".length = " + markVar + ";" + okVar + " = false;}}" +
+					"if (!" + okVar + ") " + formats.FormatErrCall("pth", errArg, "object", "propertyNames", "propertyNames", "true")
 				appendCheck(check)
 			}
 		}
@@ -153,10 +155,11 @@ func (e ValidationErrorsEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, 
 				// any/unknown child matches every item.
 				count = "const " + nVar + " = " + loop.countExpr + ";"
 			default:
-				scratch := ctx.NextLocalVar("cer")
+				markVar := ctx.NextLocalVar("em")
+				errArg := ctx.ArgName("εrr")
 				count = "let " + nVar + " = 0;" + loop.head + "{" +
-					"const " + scratch + " = [];((er,pth)=>{" + childRT.Code + "})(" + scratch + ",[]);" +
-					"if (" + scratch + ".length === 0) " + nVar + "++;}"
+					"const " + markVar + " = " + errArg + ".length;{" + childRT.Code + "}" +
+					"if (" + errArg + ".length === " + markVar + ") " + nVar + "++;else " + errArg + ".length = " + markVar + ";}"
 			}
 			check := count +
 				"if (" + nVar + " < " + formats.FormatNumber(containsCheck.Min) + ") " +
