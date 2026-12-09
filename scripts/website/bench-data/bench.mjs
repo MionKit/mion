@@ -178,6 +178,7 @@ function envArgs() {
     if (process.env[name]) args.push('-e', `${name}=${process.env[name]}`);
   };
   pass('MION_VALIDATION_BENCH_NO_TIMING');
+  pass('MION_VALIDATION_BENCH_NO_CACHE');
   pass('MION_VALIDATION_BENCH_TIME_MS');
   pass('MION_VALIDATION_BENCH_CASE');
   pass('MION_VALIDATION_BENCH_DUMP');
