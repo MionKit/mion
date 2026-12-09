@@ -1,9 +1,6 @@
-// The lint session's early fork, started at PLUGIN LOAD while the host process is still small: a host that
-// runs the Rust linter in-process (oxlint) reserves tens of GB of address space once linting starts, after
-// which fork() fails with ENOMEM on Linux, so the resolver can never be spawned lazily. This supervisor stays
-// alive across daemon idle/cap evictions and accepts FIFO newline-delimited control commands on stdin:
-// `{"__mionShim":"start","id":1,"exec":"...","args":[...]}` and `{"__mionShim":"stop"}`. All other lines forward to
-// the active child's stdin, and only the active child's stdout lines forward back to the worker.
+// Pre-forked at plugin load while the host is small: an in-process Rust linter (oxlint) reserves tens of GB
+// of address space, after which fork() fails with ENOMEM on Linux. Stays alive across idle/cap daemon evictions
+// so lint-worker.ts can respawn daemons without re-forking the host.
 
 import {spawn, type ChildProcess} from 'node:child_process';
 import {createInterface} from 'node:readline';

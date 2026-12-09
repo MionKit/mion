@@ -169,7 +169,7 @@ export class LintSession {
       channel.postMessage({type: 'closed', id: workerId} satisfies LintDaemonPoolMessage);
       channel.close();
     });
-    // The worker must never keep the host alive; on host exit its resolver child reads EOF and exits too.
+    // Do not keep the host alive; on exit the child reads EOF and exits.
     worker.unref();
     this.worker = worker;
     this.requestPort = port1;
