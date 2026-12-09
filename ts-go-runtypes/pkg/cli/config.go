@@ -118,10 +118,8 @@ type tsconfigShape struct {
 	} `json:"compilerOptions"`
 }
 
-// ResolveConfigPath is THE config-resolution policy of every CLI lane, called once per lane, exactly tsc's;
-// "" means no config anywhere (inferred defaults). It resolves the PATH only, so go-daemon reports a bad
-// --tsconfig per-op (on setSources) and heals instead of crashing at startup; program.ParseInferredConfig /
-// program.New fail loudly on a missing named path.
+// ResolveConfigPath resolves the tsconfig path only ("" = inferred defaults) so go-daemon heals bad paths per-op.
+// program.ParseInferredConfig and program.New fail loudly when a named path is missing.
 func ResolveConfigPath(absCwd, tsconfigFlag string) string {
 	if trimmed := strings.TrimSpace(tsconfigFlag); trimmed != "" {
 		if filepath.IsAbs(trimmed) {

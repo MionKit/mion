@@ -275,8 +275,7 @@ func resolveCwd(cwdFlag string) string {
 	return absCwd
 }
 
-// ResolveSharedConfig is the ONE config pipeline of every Program-building subcommand (flag > plugin > default).
-// readBuildPlugin is false for the overlay go-daemon modes (--sources stdin|ops), which skip the tsconfig plugin block.
+// ResolveSharedConfig merges flag > plugin > default; readBuildPlugin is false for overlay go-daemon modes (stdin|ops).
 func ResolveSharedConfig(fs *flag.FlagSet, s *SharedFlags, genDirFlag string, readBuildPlugin bool) SessionConfig {
 	absCwd := resolveCwd(s.cwd)
 	tsconfigPath := ResolveConfigPath(absCwd, s.tsconfig)
@@ -437,8 +436,6 @@ default), stdin (a {"sources":{…}} handshake line, one inferred Program), or o
 (no startup Program; the client drives setSources / scanFiles / dump).
 `
 
-// runGoDaemon runs the Go compiler daemon on stdio. The startup Program source is
-// selected by --sources (project | stdin | ops).
 func runGoDaemon(args []string) {
 	fs := flag.NewFlagSet("go-daemon", flag.ExitOnError)
 	s := RegisterSharedFlags("go-daemon", fs)
@@ -462,8 +459,7 @@ func runGoDaemon(args []string) {
 
 	defer startProfiling(s)()
 
-	// Only the on-disk project mode merges the tsconfig plugin block; the
-	// overlay modes (stdin/ops) have no on-disk build options to honor.
+	// Only project mode merges the tsconfig plugin block; overlay modes (stdin/ops) have no on-disk build options.
 	cfg := ResolveSharedConfig(fs, s, "", *sources == "project")
 	// The linter's ops mode takes `downgradeErrors`, so the editor lowers the same codes the build does.
 	if *sources == "ops" {
@@ -482,10 +478,7 @@ func runGoDaemon(args []string) {
 	cfg.Opts.TransformRelative = *transformRelative
 	cfg.Opts.OmitSourcesContent = *omitSourcesContent
 
-	// Stdin decoder built up front because --sources stdin consumes one
-	// handshake line BEFORE constructing the Program, then keeps the same
-	// decoder for the request loop so any bytes buffered past the handshake
-	// aren't lost. Stdout is buffered (flushed once per response).
+	// Share one stdin decoder across the --sources stdin handshake and request loop so buffered bytes are not lost.
 	stdinDec := json.NewDecoder(bufio.NewReader(os.Stdin))
 	stdoutBuf := bufio.NewWriter(os.Stdout)
 	stdoutEnc := json.NewEncoder(stdoutBuf)
@@ -498,8 +491,7 @@ func runGoDaemon(args []string) {
 
 	serveRequests(r.Dispatch, stdinDec, stdoutEnc, stdoutBuf.Flush)
 
-	// Optional file outputs after stdin is drained. Both share one resolver
-	// state so file emissions are consistent with the JSON already sent.
+	// Emit after stdin drains so file outputs match the resolver state already sent over JSON.
 	if *outJSON != "" {
 		dump := protocol.Dump{RunTypes: r.Cache().Dump(), Sites: r.Sites()}
 		if err := writeFile(*outJSON, dump.WriteJSON); err != nil {
@@ -507,8 +499,7 @@ func runGoDaemon(args []string) {
 		}
 	}
 	if *outModules != "" {
-		// Re-dispatch a dump so the modules flow through the same pipeline
-		// (cross-family fixpoint, cascade, stubs) the wire response uses.
+		// Re-dispatch OpDump so modules go through the same fixpoint/cascade/stub pipeline as wire responses.
 		response := r.Dispatch(protocol.Request{Op: protocol.OpDump})
 		if response.Error != "" {
 			Fatal("out-modules: %s", response.Error)
@@ -525,10 +516,6 @@ func runGoDaemon(args []string) {
 	}
 }
 
-// newStdioSession builds the resolver Session for a go-daemon run, keyed on the
-// --sources mode. project builds a Program from the tsconfig's own file list;
-// stdin builds an inferred Program from a one-shot handshake overlay; ops starts
-// with no Program (the client installs one via setSources).
 func newStdioSession(sources string, cfg SessionConfig, stdinDec *json.Decoder) (*resolver.Session, error) {
 	switch sources {
 	case "ops":

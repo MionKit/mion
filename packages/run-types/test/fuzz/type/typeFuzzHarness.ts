@@ -1,22 +1,6 @@
-// Phase 2 harness — turn a generated type into REAL compiled runtime functions
-// by driving the actual resolver → plugin → runtime pipeline, and collect
-// everything the oracles need:
-//
-//   render `.ts` source (named decls + `type T = …` + one call site per family)
-//     → ResolverClient (go-daemon --sources ops) setSources + scanFiles
-//     → entryModules (the per-entry virtual modules the plugin would serve)
-//     → evalEntryModules (execute them into their positional tuples)
-//     → pass each fn tuple as the injected id to the REAL createX factory
-//       (createValidateFn(undefined, undefined, tuple) → initFromTuple links the
-//        whole dependency closure into the live rtUtils).
-//
-// Crucially this is run on the WIDEST type space (typeGen.ts) — classes,
-// functions, symbols, index signatures, native builtins, circular types, etc.
-// Many of those are non-serialisable: the resolver emits Error-severity
-// diagnostics and the factories degrade to `alwaysThrow` (which may throw a
-// CONTROLLED error when wired or called). That is the contract working, not a
-// bug — so the harness records the diagnostics + per-factory wire outcome and
-// lets the runner pick the right oracle tier from them.
+// Compiles generated typeGen.ts types through `go-daemon --sources ops` into real runtime factories for fuzz oracles.
+// Non-serialisable types intentionally emit Error diagnostics and degrade to `alwaysThrow`, so the harness records
+// diagnostics and wire outcomes for the runner to pick the right oracle tier.
 
 import path from 'node:path';
 import {

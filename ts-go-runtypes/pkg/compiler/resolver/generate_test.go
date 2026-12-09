@@ -12,11 +12,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
-// setupGen builds a session PINNED to genDir as its output root (the spawn-time
-// `go-daemon --gen-dir` posture) with files-mode import relativization on — the
-// bundler plugin's configuration. The root is session config rather than a
-// request field, so a test that needs several roots builds several sessions,
-// which is exactly what production does: one spawn, one dir.
+// setupGen mirrors the bundler plugin's `go-daemon --gen-dir` posture: one session per output root.
 func setupGen(t testing.TB, sources map[string]string, genDir string) *resolver.Session {
 	t.Helper()
 	return setupInlineWith(t, sources, func(programOpts *program.Options, resolverOpts *resolver.Options) {

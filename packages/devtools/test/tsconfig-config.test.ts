@@ -1,16 +1,5 @@
-// Build-path proof that the Go binary reads project knobs from the tsconfig
-// mion plugin entry, with tsc-style precedence: a flag forwarded over
-// the wire overrides the tsconfig value, which overrides the binary default.
-//
-// The signal is moduleMode: in 'allSingle' a getRunTypeId site rides the
-// shared runtypes bundle (site.module === RUNTYPES_BUNDLE_BASENAME); in the
-// default layout it rides its own file's data module (a different module). Driving
-// moduleMode ONLY through tsconfig (no moduleMode forwarded) means the bundle
-// routing can ONLY come from the build path having read the tsconfig.
-//
-// Each case is a real default-mode resolver (go-daemon --sources project --tsconfig
-// against an on-disk fixture), NOT the overlay go-daemon modes the other suites use
-// — those carry no tsconfig, so they never exercise this path.
+// Verifies tsconfig plugin precedence (flag > tsconfig > default) using moduleMode bundle routing as the signal.
+// Spawns real `go-daemon --sources project --tsconfig` fixtures because overlay modes skip tsconfig.
 
 import {describe, expect, it} from 'vitest';
 import path from 'node:path';

@@ -45,11 +45,8 @@ const (
 	OpCapabilities = "capabilities"
 )
 
-// Request is the union of all query operations (see resolver/dispatch). The wire carries events, the session config:
-// a field is an event (Op, Files, Sources), a payload selector (Include*) or a lane selector (CheckRouterRules,
-// IncludeRtDiagnostics, EmitEdits). Session-constant settings belong in resolver.Options, loaded from a `go-daemon` flag
-// at spawn, so a respawn replays them. IncludeRunTypes / IncludeEntryModules cover this request's Files only;
-// OpDump returns the whole cache.
+// Request carries per-op events and selectors (see resolver/dispatch); Include* scope to Files, OpDump returns all.
+// Session-constant settings belong in resolver.Options (`go-daemon` spawn flags) so respawns replay them.
 type Request struct {
 	Op              string            `json:"op"`
 	Files           []string          `json:"files,omitempty"`
