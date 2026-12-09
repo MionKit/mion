@@ -1,12 +1,15 @@
 /** Cloning-suite case, shaped like the serialization suite's.
  *  Only primitives and opaque values (functions, handles, `any`) pass through; those cases set `passThrough`. **/
 
+import type {ScriptcSkip} from '../validation/types.ts';
+
 /** Erases `T` once: strictFunctionTypes rejects `RemoveUnknownKeysFn<T>` where the `<unknown>` form is expected. **/
 export type AnyCloneFn = (value: any) => any;
 
 export interface CloningCase {
   title: string;
   description?: string;
+  scriptc?: ScriptcSkip;
 
   /** User-facing notes on non-obvious clone behavior — the cloning
    *  counterpart of `validateNotes` / `serializeNotes`: pass-through

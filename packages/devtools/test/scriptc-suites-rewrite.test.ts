@@ -73,4 +73,32 @@ describe('s', () => {
     expect(kept.output).not.toContain("it('cut two'");
     expect(kept.noCompile).toEqual(['=cut two']);
   });
+
+  it('injects nativeRunner imports for test files using vitest globals without importing vitest', () => {
+    const globalsOnly = `describe('g', () => {
+  beforeEach(() => {});
+  it('works', () => {
+    expect(1).toBe(1);
+  });
+});
+`;
+    const rewritten = rewriteSuiteSource('features/sample.test.ts', globalsOnly, specifierFor);
+    expect(rewritten.output.startsWith("import {beforeEach, describe, expect, it} from '../util/nativeRunner.ts';\n")).toBe(true);
+    // Does not inject when vitest is already imported, or for non-test helper files.
+    const alreadyImported = `import {describe, it} from 'vitest';\ndescribe('a', () => { it('b', () => {}); });\n`;
+    expect(rewriteSuiteSource('features/a.test.ts', alreadyImported, specifierFor).output).not.toContain('beforeEach');
+    expect(rewriteSuiteSource('features/helper.ts', globalsOnly, specifierFor).output).toBe(globalsOnly);
+  });
+
+  it('extracts cloning case flags with exact clone prefix', () => {
+    const cloning = `export const CASES = {
+  a: {title: 'Box', scriptc: {skip: 'no-run', reason: 'class limit', version: '0.5.1'}},
+  b: {title: 'Temp', scriptc: {skip: 'no-compile', reason: 'Temporal', version: '0.5.1'}},
+};
+`;
+    const rewritten = rewriteSuiteSource('suites/cloning/Objects.ts', cloning, specifierFor);
+    expect(rewritten.noRun).toEqual(['=clone - Box']);
+    expect(rewritten.noCompile).toEqual(['=clone - Temp']);
+    expect(rewritten.reasons.get('=clone - Box')).toBe('class limit');
+  });
 });
