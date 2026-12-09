@@ -1,6 +1,3 @@
-// Lint-worker daemon lifecycle tests: MION_DAEMON_IDLE_MS idle eviction, cross-worker MION_MAX_DAEMONS
-// LRU cap via BroadcastChannel, and transparent recovery across both spawn-shim and MION_LINT_PRESPAWN=0.
-
 import {chmodSync, readFileSync} from 'node:fs';
 import {afterAll, afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {LintSession} from '../../src/lint/session.ts';
@@ -139,7 +136,6 @@ describe('lint-worker daemon cap and idle timeout', () => {
         expect(isProcessAlive(firstPid)).toBe(true);
         expect(isProcessAlive(thirdPid)).toBe(true);
 
-        // Second recovers transparently and evicts first (now LRU).
         expect(second.lintFileSync(`${project.dir}/c.ts`, project.read('c.ts'), {binary})).toEqual({diagnostics: []});
         const recoveredPid = readPids().at(-1)!;
         expect(recoveredPid).not.toBe(secondPid);
@@ -231,7 +227,7 @@ describe('lint-worker daemon cap and idle timeout', () => {
         true
       );
 
-      // Wait past MION_DAEMON_IDLE_MS so the Go daemon is evicted.
+      // Wait past MION_DAEMON_IDLE_MS for eviction.
       await new Promise((resolve) => setTimeout(resolve, 400));
 
       const second = session.lintFileSync(`${project.dir}/second.ts`, project.read('second.ts'), options);

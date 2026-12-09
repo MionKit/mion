@@ -88,7 +88,7 @@ export const LINT_RESOLVER_OPTIONS = {
   clientRoutes: 'fetch',
 } as const satisfies ResolverClientOptions;
 
-// Cross-worker coordination channel enforcing MION_MAX_DAEMONS across LintSession worker threads in one Node process.
+// BroadcastChannel enforcing MION_MAX_DAEMONS across LintSession worker threads.
 export const LINT_DAEMON_CHANNEL = 'mion:lint-daemons';
 
 export type LintDaemonPoolMessage =
@@ -96,7 +96,7 @@ export type LintDaemonPoolMessage =
   | {type: 'state'; id: number; ts: number; idle: boolean}
   | {type: 'closed'; id: number};
 
-// Line-prefix framing for spawn-shim.ts control commands/events on the shared stdio pipes.
+// Prefix for spawn-shim.ts control lines on shared stdio.
 export const SHIM_PREFIX = '{"__mionShim":';
 
 export type ShimCommand = {__mionShim: 'start'; id: number; exec: string; args: string[]} | {__mionShim: 'stop'};

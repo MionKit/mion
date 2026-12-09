@@ -1,8 +1,6 @@
-// Worker half of the lint session's sync bridge (session.ts): async resolver work behind the rule thread's Atomics.wait.
-// One resolver connection per run amortises the tsgo Program; spawn-shim.ts is pre-spawned at plugin load, while the
-// host is still small enough to fork, and stays alive to respawn daemons evicted by MION_DAEMON_IDLE_MS or
-// MION_MAX_DAEMONS. Per file, like the unplugin's HMR pivot: setSources with the buffer text, then one scanFiles
-// with checkRouterRules + includeRtDiagnostics returns the build's report plus the lint-only route rules.
+// Worker half of session.ts's sync bridge: runs async resolver work behind the rule thread's Atomics.wait.
+// Reuses one connection to amortise the tsgo Program; pre-spawns spawn-shim.ts at load while the host can
+// still fork, keeping it alive to respawn daemons evicted by MION_DAEMON_IDLE_MS or MION_MAX_DAEMONS.
 
 import {spawn, type ChildProcess} from 'node:child_process';
 import {existsSync} from 'node:fs';
@@ -51,7 +49,7 @@ let busy = false;
 let lastUsed = 0;
 let idleTimer: NodeJS.Timeout | null = null;
 
-// Cross-worker LRU state keyed by worker threadId so MION_MAX_DAEMONS bounds all lint workers in the process.
+// Live daemons by threadId for process-wide MION_MAX_DAEMONS LRU eviction.
 const peers = new Map<number, {ts: number; idle: boolean}>();
 const poolChannel = new BroadcastChannel(LINT_DAEMON_CHANNEL);
 poolChannel.unref();
@@ -135,8 +133,7 @@ poolChannel.onmessage = (event) => {
 };
 poolChannel.postMessage({type: 'hello', id: threadId} satisfies LintDaemonPoolMessage);
 
-// Pre-spawn the supervisor NOW, while forking is still possible; the session awaits the shimReady signal below
-// before the plugin finishes loading. On failure (or opt-out) the direct spawn path serves small hosts.
+// Pre-spawn now while the host can fork (session.ts awaits shimReady); small hosts fall back to direct spawn.
 let shim: ChildProcess | null = null;
 
 function failActiveStream(reason: string, deadShim?: ChildProcess): void {
@@ -167,7 +164,7 @@ if (process.env.MION_LINT_PRESPAWN !== '0') {
     }
     launcher.on('error', () => failActiveStream('spawn failed', launcher));
     launcher.on('exit', () => failActiveStream('resolver exited', launcher));
-    // Unref the child AND its pipes (net.Sockets at runtime) or an idle shim keeps the worker's loop alive.
+    // Pipes are net.Sockets at runtime; unref them too or an idle shim keeps the worker alive.
     launcher.unref();
     (launcher.stdin as unknown as {unref?: () => void}).unref?.();
     (launcher.stdout as unknown as {unref?: () => void}).unref?.();
@@ -187,7 +184,7 @@ function resolveConfiguredBinary(binary: string): string {
   return resolved;
 }
 
-// The connection is long-lived, so the first request's tsconfig and binary fix the options for every later file.
+// First request's tsconfig and binary fix the connection until it is closed or evicted.
 async function ensureConnection(tsconfig: string, binary: string): Promise<ResolverConnection> {
   if (connection) {
     broadcastState(false);
@@ -195,8 +192,8 @@ async function ensureConnection(tsconfig: string, binary: string): Promise<Resol
   }
   capabilitiesSent = false;
   // getExePath honours MION_BIN.
-  // An unset tsconfig is discovered as tsc does, with its FULL options, so lint type-checks like the build.
-  // Single-threaded: one file at a time, and a light child keeps editor/CI hosts under process and memory limits.
+  // Unset tsconfig is discovered like tsc (full options) so lint type-checks like the build.
+  // LINT_RESOLVER_OPTIONS runs single-threaded to keep editor/CI memory and process use low.
   const binaryPath = binary ? resolveConfiguredBinary(binary) : getExePath();
   const args = buildResolverArgs(process.cwd(), tsconfig, LINT_RESOLVER_OPTIONS);
   if (shim?.stdin && shim.stdout && shim.exitCode === null) {
@@ -228,7 +225,7 @@ async function ensureConnection(tsconfig: string, binary: string): Promise<Resol
 const connectionLostPattern = /resolver exited|spawn failed|resolver is closed/;
 
 async function lintOne(request: LintWorkerRequest): Promise<LintWorkerResponse> {
-  // Retry once to recover transient failures; the fallback can also fail.
+  // Retry once on transient failures.
   for (let attempt = 0; ; attempt++) {
     let stage: 'connect' | 'scan' = 'connect';
     let scanned = request.file;
@@ -259,7 +256,7 @@ async function lintOne(request: LintWorkerRequest): Promise<LintWorkerResponse> 
       if (stage === 'scan' && message.includes('source file not in program:')) {
         return /\.(?:[cm]?js|jsx)$/i.test(scanned) ? {seq: request.seq, diagnostics: []} : {seq: request.seq, error: message};
       }
-      // Config failures are deterministic, so keep the connection: setSources reparses the config on the next lint.
+      // Keep connection on config errors: setSources reparses config on the next lint.
       if (message.includes('config-tsconfig-not-loaded')) {
         return {
           seq: request.seq,
