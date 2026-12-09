@@ -104,6 +104,22 @@ const SUITES = [
   {name: 'format-serialization/Currency', noCompile: 0, noRun: 0},
   {name: 'format-serialization/Realworld', noCompile: 6, noRun: 0},
   {name: 'format-serialization/CircularGuard', noCompile: 0, noRun: 0},
+  {name: 'cloning/Atomic', noCompile: 0, noRun: 0},
+  {name: 'cloning/Arrays', noCompile: 0, noRun: 0},
+  {name: 'cloning/Objects', noCompile: 0, noRun: 4},
+  {name: 'cloning/Records', noCompile: 0, noRun: 0},
+  {name: 'cloning/Tuples', noCompile: 1, noRun: 0},
+  {name: 'cloning/CircularRefs', noCompile: 0, noRun: 0},
+  {name: 'cloning/Unions', noCompile: 0, noRun: 0},
+  {name: 'cloning/DateTime', noCompile: 10, noRun: 0},
+  {name: 'cloning/Iterables', noCompile: 1, noRun: 0},
+  {name: 'cloning/UtilityTypes', noCompile: 0, noRun: 0},
+  {name: 'cloning/TemplateLiterals', noCompile: 0, noRun: 0},
+  {name: 'cloning/Functions', noCompile: 0, noRun: 0},
+  {name: 'cloning/ExtraParams', noCompile: 0, noRun: 0},
+  {name: 'cloning/Others', noCompile: 0, noRun: 0},
+  {name: 'cloning/LargeObjects', noCompile: 0, noRun: 1},
+  {name: 'cloning/Realworld', noCompile: 0, noRun: 0},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with

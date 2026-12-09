@@ -1,10 +1,12 @@
 package typefunctions
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
 // TestTsSignature_EveryFamilyHasARow: every emitted family tag types its fn, with one inner arg type per emitter arg, and
@@ -95,5 +97,70 @@ func TestStripWireTypeRef_IgnoresSubstringInCacheKey(t *testing.T) {
 	want := "'E6RW_PJam73s',function E6RW_PJam73s(s: string): T_PJam73s{let w: unknown;w=JSON.parse(s);const x: unknown = w;const y: W_PJam73s2 = w;}"
 	if got := StripWireTypeRef(in, "PJam73s"); got != want {
 		t.Errorf("StripWireTypeRef:\ngot:  %s\nwant: %s", got, want)
+	}
+}
+
+func TestCloneTypeAnn_TypesRemoveUnknownKeysAccumulator(t *testing.T) {
+	rt := &reflection.RunType{ID: "abc1234"}
+	for _, tc := range []struct {
+		tag  string
+		want string
+	}{
+		{"pjs", ": W_abc1234"},
+		{"ruk", ": T_abc1234"},
+		{"ruks", ": T_abc1234"},
+		{"rukr", ": T_abc1234"},
+		{"val", ""},
+	} {
+		ctx := &EmitContext{walker: &Walker{Typed: true, FamilyTag: tc.tag}}
+		got := TsText(cloneTypeAnn(rt, ctx))
+		if got != tc.want {
+			t.Errorf("cloneTypeAnn(%q) = %q, want %q", tc.tag, got, tc.want)
+		}
+		if js := JsText(cloneTypeAnn(rt, ctx)); js != "" {
+			t.Errorf("cloneTypeAnn(%q) leaked into JS: %q", tc.tag, js)
+		}
+	}
+}
+
+func TestRemoveUnknownKeys_NativeIterableUsesForOf(t *testing.T) {
+	dateRT := &reflection.RunType{ID: "d1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	strRT := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
+	mapRT := &reflection.RunType{
+		ID:      "m1",
+		Kind:    reflection.KindClass,
+		SubKind: reflection.SubKindMap,
+		Arguments: []*reflection.RunType{
+			{Child: strRT},
+			{Child: dateRT},
+		},
+	}
+	setRT := &reflection.RunType{
+		ID:      "set1",
+		Kind:    reflection.KindClass,
+		SubKind: reflection.SubKindSet,
+		Arguments: []*reflection.RunType{
+			{Child: dateRT},
+		},
+	}
+	for _, tc := range []struct {
+		name string
+		rt   *reflection.RunType
+		want string
+	}{
+		{"Map", mapRT, ".set("},
+		{"Set", setRT, ".add("},
+	} {
+		w := NewWalker(tc.rt, "ruk_"+tc.rt.ID, RemoveUnknownKeysEmitter{})
+		w.FamilyTag = "ruk"
+		w.Typed = true
+		innerFnDecl, _, _ := w.Compile()
+		got := TsText(innerFnDecl)
+		if !strings.Contains(got, "for (const ") || !strings.Contains(got, tc.want) {
+			t.Errorf("%s: got %q, want for-of loop with %q", tc.name, got, tc.want)
+		}
+		if strings.Contains(got, "Array.from(") {
+			t.Errorf("%s: emitted Array.from in %q", tc.name, got)
+		}
 	}
 }

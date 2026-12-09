@@ -41,12 +41,14 @@ export const DATETIME = {
   },
   url: {
     title: 'URL',
+    scriptc: {skip: 'no-compile', reason: 'URL does not lower (SC2009)', version: '0.5.1'},
     description: 'URLs are mutable (every part has a setter): the clone always re-wraps, a fresh instance with the same href.',
     clone: () => createRemoveUnknownKeysFn<URL>(),
     getTestData: () => ({values: [new URL('https://example.com/a?b=1#c'), new URL('mailto:someone@example.com')]}),
   },
   urlInObject: {
     title: 'URL property',
+    scriptc: {skip: 'no-compile', reason: 'URL does not lower (SC2009)', version: '0.5.1'},
     description: 'A URL inside a rebuilt object is itself re-wrapped: changing `clone.link.pathname` never touches the input.',
     clone: () => createRemoveUnknownKeysFn<{link: URL; note: string}>(),
     getTestData: () => ({
@@ -56,6 +58,7 @@ export const DATETIME = {
   },
   temporalInstant: {
     title: 'Temporal.Instant',
+    scriptc: {skip: 'no-compile', reason: 'Temporal has no scriptc lowering (SC2020)', version: '0.5.1'},
     description: 'Re-materialized via `Temporal.Instant.from(v)` — fresh identity, same exact point on the timeline.',
     cloneNotes:
       'Temporal objects are immutable, so sharing would be safe — but `clone(x) !== x` holds everywhere so identity-based test assertions never surprise.',
@@ -64,6 +67,7 @@ export const DATETIME = {
   },
   temporalZonedDateTime: {
     title: 'Temporal.ZonedDateTime',
+    scriptc: {skip: 'no-compile', reason: 'Temporal has no scriptc lowering (SC2020)', version: '0.5.1'},
     description: 'Re-materialized via `Temporal.ZonedDateTime.from(v)`, time zone and calendar preserved.',
     clone: () => createRemoveUnknownKeysFn<Temporal.ZonedDateTime>(),
     getTestData: () => ({
@@ -75,36 +79,42 @@ export const DATETIME = {
   },
   temporalPlainDate: {
     title: 'Temporal.PlainDate',
+    scriptc: {skip: 'no-compile', reason: 'Temporal has no scriptc lowering (SC2020)', version: '0.5.1'},
     description: 'Re-materialized via `Temporal.PlainDate.from(v)`.',
     clone: () => createRemoveUnknownKeysFn<Temporal.PlainDate>(),
     getTestData: () => ({values: [T.PlainDate.from('2021-05-06'), T.PlainDate.from('1999-01-01')]}),
   },
   temporalPlainDateTime: {
     title: 'Temporal.PlainDateTime',
+    scriptc: {skip: 'no-compile', reason: 'Temporal has no scriptc lowering (SC2020)', version: '0.5.1'},
     description: 'Re-materialized via `Temporal.PlainDateTime.from(v)`.',
     clone: () => createRemoveUnknownKeysFn<Temporal.PlainDateTime>(),
     getTestData: () => ({values: [T.PlainDateTime.from('2021-05-06T07:08:09')]}),
   },
   temporalPlainTime: {
     title: 'Temporal.PlainTime',
+    scriptc: {skip: 'no-compile', reason: 'Temporal has no scriptc lowering (SC2020)', version: '0.5.1'},
     description: 'Re-materialized via `Temporal.PlainTime.from(v)`.',
     clone: () => createRemoveUnknownKeysFn<Temporal.PlainTime>(),
     getTestData: () => ({values: [T.PlainTime.from('07:08:09'), T.PlainTime.from('00:00:00')]}),
   },
   temporalPlainYearMonth: {
     title: 'Temporal.PlainYearMonth',
+    scriptc: {skip: 'no-compile', reason: 'Temporal has no scriptc lowering (SC2020)', version: '0.5.1'},
     description: 'Re-materialized via `Temporal.PlainYearMonth.from(v)`.',
     clone: () => createRemoveUnknownKeysFn<Temporal.PlainYearMonth>(),
     getTestData: () => ({values: [T.PlainYearMonth.from('2021-05')]}),
   },
   temporalPlainMonthDay: {
     title: 'Temporal.PlainMonthDay',
+    scriptc: {skip: 'no-compile', reason: 'Temporal has no scriptc lowering (SC2020)', version: '0.5.1'},
     description: 'Re-materialized via `Temporal.PlainMonthDay.from(v)`.',
     clone: () => createRemoveUnknownKeysFn<Temporal.PlainMonthDay>(),
     getTestData: () => ({values: [T.PlainMonthDay.from('05-06')]}),
   },
   temporalDuration: {
     title: 'Temporal.Duration',
+    scriptc: {skip: 'no-compile', reason: 'Temporal has no scriptc lowering (SC2020)', version: '0.5.1'},
     description: 'Re-materialized via `Temporal.Duration.from(v)`.',
     clone: () => createRemoveUnknownKeysFn<Temporal.Duration>(),
     getTestData: () => ({

@@ -148,6 +148,7 @@ export const OBJECTS = {
   },
   class: {
     title: 'Class',
+    scriptc: {skip: 'no-run', reason: 'Object.create(proto) is refused as a class instance', version: '0.5.1'},
     description:
       'Class instance rebuilds prototype-preservingly — `instanceof` holds and getFullName() still works on the clone — unlike serialization, which decays it to a plain object.',
     clone: () => createRemoveUnknownKeysFn<MySerializableClass>(),
@@ -169,6 +170,7 @@ export const OBJECTS = {
   },
   non_serializable_class: {
     title: 'Non-serializable class',
+    scriptc: {skip: 'no-run', reason: 'Object.create(proto) is refused as a class instance', version: '0.5.1'},
     description:
       '"Non-serializable" only on the wire: the clone rebuilds a real instance on the preserved prototype, keeping the data fields (including the startDate Date) and the working getFullName() method.',
     clone: () => createRemoveUnknownKeysFn<NonSerializableClass>(),
@@ -446,6 +448,7 @@ export const OBJECTS = {
   },
   nested_registered_class: {
     title: 'Object holding a registered class property',
+    scriptc: {skip: 'no-run', reason: 'Object.create(proto) is refused as a class instance', version: '0.5.1'},
     description:
       'A class instance nested as `origin` inside a plain object rebuilds prototype-preservingly in place — the container and the `Vertex` both get fresh identities.',
     clone: () => createRemoveUnknownKeysFn<{name: string; origin: Vertex}>(),
@@ -513,6 +516,7 @@ export const OBJECTS = {
   },
   classInstance: {
     title: 'class instance',
+    scriptc: {skip: 'no-run', reason: 'Object.create(proto) is refused as a class instance', version: '0.5.1'},
     description:
       'A plain class instance rebuilds via `Object.create(Object.getPrototypeOf(v))` + declared-prop assigns: `instanceof` holds, prototype methods work, own extras drop, and the constructor never runs.',
     cloneNotes:

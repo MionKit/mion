@@ -47,6 +47,7 @@ export const ITERABLES = {
   },
   set_void: {
     title: 'Set<void>',
+    scriptc: {skip: 'no-compile', reason: 'Set<void> does not lower (SC2009)', version: '0.5.1'},
     description: 'The `undefined` element passes by value inside the fresh Set.',
     clone: () => createRemoveUnknownKeysFn<Set<void>>(),
     getTestData: () => ({values: [new Set<void>([undefined])]}),
@@ -175,7 +176,7 @@ export const ITERABLES = {
     title: 'Map of atomics',
     description: 'Immutable entries make the constructor copy (`new Map(v)`) a complete deep clone.',
     clone: () => createRemoveUnknownKeysFn<Map<string, number>>(),
-    getTestData: () => ({values: [new Map([['k', 1]]), new Map()]}),
+    getTestData: () => ({values: [new Map([['k', 1]]), new Map<string, number>()]}),
   },
   mapObjectValues: {
     title: 'Map with object values',
@@ -197,7 +198,7 @@ export const ITERABLES = {
     description: 'Shaped items rebuild per element with fresh identities; item extras drop.',
     clone: () => createRemoveUnknownKeysFn<Set<{a: string}>>(),
     getTestData: () => ({
-      values: [new Set([{a: 'x', extra: 'gone'} as {a: string}])],
+      values: [new Set<unknown>([{a: 'x', extra: 'gone'}])],
       expected: [new Set([{a: 'x'}])],
     }),
   },

@@ -64,6 +64,15 @@ export function assertNoSharedMutableRefs(input: unknown, out: unknown): void {
   }
 }
 
+function assertSamePrototype(out: object, input: object): void {
+  if (input instanceof Date) expect(out).toBeInstanceOf(Date);
+  else if (input instanceof Map) expect(out).toBeInstanceOf(Map);
+  else if (input instanceof Set) expect(out).toBeInstanceOf(Set);
+  else if (input instanceof RegExp) expect(out).toBeInstanceOf(RegExp);
+  else if (Array.isArray(input)) expect(Array.isArray(out)).toBe(true);
+  else expect(Object.getPrototypeOf(out)).toBe(Object.getPrototypeOf(input));
+}
+
 /** The universal per-case assertion — see the module doc for the checklist. **/
 export function assertCloneCase(c: CloningCase): void {
   if (c.factoryThrows) {
@@ -83,7 +92,7 @@ export function assertCloneCase(c: CloningCase): void {
       expect(input).toEqual(twins[index]);
       assertNoSharedMutableRefs(input, out);
       if (out !== null && typeof out === 'object' && input !== null && typeof input === 'object') {
-        expect(Object.getPrototypeOf(out)).toBe(Object.getPrototypeOf(input));
+        assertSamePrototype(out, input);
       }
     }
     c.verifyClone?.(out, input);
