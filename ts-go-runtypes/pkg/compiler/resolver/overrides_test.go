@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -460,5 +462,27 @@ export const enc = createJsonEncoderFn<Target>(undefined, {strategy: 'compact'})
 `)
 	if cj := familyEntrySources(resp, "compactForJson"); strings.Contains(cj, "toString") {
 		t.Fatalf("overridden compact encoder must prune cj, got:\n%s", cj)
+	}
+}
+
+func TestOverride_TypedEmitHollowsToEmptyArrow(t *testing.T) {
+	r := setupInlineWith(t, map[string]string{
+		"runtypes.d.ts": overrideDTS,
+		"call.ts": `import {createValidateFn, overrideValidate} from '@mionjs/run-types';
+overrideValidate<string>((v) => typeof v === 'string');
+export const isString = createValidateFn<string>();
+`,
+	}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
+		programOpts.SingleThreaded = true
+		resolverOpts.SingleThreaded = true
+		resolverOpts.EmitMode = "ts"
+	})
+	resp := r.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: []string{"call.ts"}})
+	if resp.Error != "" {
+		t.Fatalf("transform: %s", resp.Error)
+	}
+	out := resp.Transformed["call.ts"].Code
+	if !strings.Contains(out, "(() => {}) as any") {
+		t.Fatalf("expected typed emit override hollow to be (() => {}) as any:\n%s", out)
 	}
 }

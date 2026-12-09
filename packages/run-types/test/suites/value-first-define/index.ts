@@ -430,6 +430,7 @@ export const VALUE_FIRST_SUITE: Record<string, ValueFirstCase> = {
 
   temporal: {
     title: 'temporal — Instant (min bound) + optional PlainDate (max bound)',
+    scriptc: {skip: 'no-compile', reason: 'Temporal has no scriptc lowering (SC2020)', version: '0.5.1'},
     validate: () => createValidateFn<InferType<typeof TemporalModel>>(),
     validateReflect: () => {
       const v = {at: Temporal.Now.instant()} as unknown as InferType<typeof TemporalModel>;
@@ -521,7 +522,7 @@ export const VALUE_FIRST_SUITE: Record<string, ValueFirstCase> = {
     },
     getValidationErrors: () => createGetValidationErrorsFn<InferType<typeof BoundedTags>>(),
     getSamples: () => ({
-      valid: [new Set(), new Set(['a', 'b', 'c'])],
+      valid: [new Set<string>(), new Set(['a', 'b', 'c'])],
       invalid: [new Set(['a', 'b', 'c', 'd']), ['a'], 5],
     }),
   },
@@ -540,8 +541,8 @@ export const VALUE_FIRST_SUITE: Record<string, ValueFirstCase> = {
     },
     getValidationErrors: () => createGetValidationErrorsFn<InferType<typeof NumberSomewhere>>(),
     getSamples: () => ({
-      valid: [new Set([1]), new Set(['a', 2])],
-      invalid: [new Set(), new Set(['a']), [1]],
+      valid: [new Set<string | number>([1]), new Set<string | number>(['a', 2])],
+      invalid: [new Set<string>(), new Set<string>(['a']), [1]],
     }),
   },
 
@@ -560,7 +561,7 @@ export const VALUE_FIRST_SUITE: Record<string, ValueFirstCase> = {
     getValidationErrors: () => createGetValidationErrorsFn<InferType<typeof SmallLookup>>(),
     getSamples: () => ({
       valid: [
-        new Map(),
+        new Map<string, number>(),
         new Map([
           ['a', 1],
           ['b', 2],
@@ -593,7 +594,7 @@ export const VALUE_FIRST_SUITE: Record<string, ValueFirstCase> = {
     getValidationErrors: () => createGetValidationErrorsFn<InferType<typeof UniqueLookup>>(),
     getSamples: () => ({
       valid: [
-        new Map(),
+        new Map<{id: number}, string>(),
         // Same key content, different values: two DIFFERENT pairs.
         new Map([
           [{id: 1}, 'a'],
@@ -632,7 +633,7 @@ export const VALUE_FIRST_SUITE: Record<string, ValueFirstCase> = {
           ['admin', 3],
         ]),
       ],
-      invalid: [new Map(), new Map([['user', 1]]), {admin: 1}, 5],
+      invalid: [new Map<string, number>(), new Map([['user', 1]]), {admin: 1}, 5],
     }),
   },
 

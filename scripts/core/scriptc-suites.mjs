@@ -120,6 +120,21 @@ const SUITES = [
   {name: 'cloning/Others', noCompile: 0, noRun: 0},
   {name: 'cloning/LargeObjects', noCompile: 0, noRun: 1},
   {name: 'cloning/Realworld', noCompile: 0, noRun: 0},
+  {name: 'overrides/overrides', noCompile: 0, noRun: 2},
+  {name: 'id-integrity/dataonly', noCompile: 0, noRun: 0},
+  {name: 'id-integrity/distinctness', noCompile: 0, noRun: 0},
+  {name: 'id-integrity/serializers', noCompile: 0, noRun: 0},
+  {name: 'id-integrity/validators', noCompile: 0, noRun: 0},
+  {name: 'value-first-define/valueFirst', noCompile: 5, noRun: 38},
+  {name: 'mocking/isMultipleOf', noCompile: 0, noRun: 0},
+  {name: 'mocking/mockCreditCard', noCompile: 0, noRun: 1},
+  {name: 'mocking/mockGeneratorNames', noCompile: 1, noRun: 0},
+  {name: 'mocking/mockHook', noCompile: 0, noRun: 0},
+  {name: 'mocking/mockInvalidDistribution', noCompile: 0, noRun: 0},
+  {name: 'mocking/mockInvalid', noCompile: 0, noRun: 0},
+  {name: 'mocking/mockSeed', noCompile: 1, noRun: 0},
+  {name: 'mocking/perElementOptions', noCompile: 0, noRun: 0},
+  {name: 'mocking/respectCollectionKeywords', noCompile: 0, noRun: 0},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
@@ -184,6 +199,11 @@ const NO_RUN_TESTS = {
     '=record-union round-trips through the decoder with an identity decode',
     '=Record<string, Date> | {type, isTypeError} KEEPS the envelope (Date needs a transform)',
   ],
+  'overrides/overrides': [
+    '=JsonValueFns — prepare / restore round-trip the overridden type, clone, mutate and compact',
+    '=JsonValueFns — prepare / restore round-trip the overridden type nested in a parent',
+  ],
+  'mocking/mockCreditCard': ['=the mock generator and the validator read the SAME rules object'],
 };
 
 // Standalone `.test.ts` `it(...)` / `test(...)` tests flagged `no-compile` (scriptc 0.5.1: branded URL SC2008, Temporal SC2020).
@@ -200,6 +220,8 @@ const NO_COMPILE_TESTS = {
     'Temporal.Duration (static & reflection)',
     'formatted Temporal.PlainDate min/max (static & reflection)',
   ],
+  'mocking/mockGeneratorNames': ['GEN, the Go table and the built-ins name the same generators'],
+  'mocking/mockSeed': ['reproduces Temporal values (compared by string — instances are not structurally deep-equal)'],
 };
 
 // Feature test files under `packages/run-types/test/features/`.
@@ -752,10 +774,7 @@ async function main() {
     process.exit(1);
   }
   if (!only) {
-    const diskFiles = [
-      ...walkTestFiles(path.join(TEST_ROOT, 'suites'), 'suites'),
-      ...walkTestFiles(path.join(TEST_ROOT, 'features'), 'features'),
-    ];
+    const diskFiles = walkTestFiles(path.join(TEST_ROOT, 'suites'), 'suites');
     const coveredFiles = [...allDefault, ...allFixedTuples].map(suiteRelPath);
     const coverageProblems = findCoverageProblems({diskFiles, coveredFiles, jsOnlyEntries: JS_ONLY_FILES});
     if (coverageProblems.length > 0) {

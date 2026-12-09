@@ -36,6 +36,10 @@ const entriesOf = (value: unknown): unknown[] => {
 // shapes drawn here carry finite ones.
 const jsonKey = (item: unknown): string => {
   if (item === null || typeof item !== 'object') return `${typeof item}:${String(item)}`;
+  if (item instanceof Date) return `date:${item.toISOString()}`;
+  if (item instanceof RegExp) return `re:${String(item)}`;
+  if (item instanceof Map) return `map:${JSON.stringify([...item].map(([k, v]) => [jsonKey(k), jsonKey(v)]))}`;
+  if (item instanceof Set) return `set:${JSON.stringify([...item].map(jsonKey))}`;
   return JSON.stringify(item, (_key, value) => (typeof value === 'bigint' ? {bigint: value.toString()} : value)) ?? 'undefined';
 };
 const allDistinct = (items: readonly unknown[]): boolean => new Set(items.map(jsonKey)).size === items.length;
@@ -43,16 +47,19 @@ const allDistinct = (items: readonly unknown[]): boolean => new Set(items.map(js
 describe('mock: uniqueItems together with the count bounds', () => {
   // One bag, the three families. Every draw must validate, sit inside the
   // bounds, and hold no two entries equal by value.
-  const cases = [
-    ['array', RT.array(RT.object({id: TF.number()}), {minItems: 3, maxItems: 5, uniqueItems: true})],
-    ['set', RT.set(RT.object({id: TF.number()}), {minItems: 3, maxItems: 5, uniqueItems: true})],
-    ['map', RT.map(RT.object({id: TF.number()}), TF.string(), {minItems: 3, maxItems: 5, uniqueItems: true})],
-  ] as const;
+  const arraySchema = RT.array(RT.object({id: TF.number()}), {minItems: 3, maxItems: 5, uniqueItems: true});
+  const setSchema = RT.set(RT.object({id: TF.number()}), {minItems: 3, maxItems: 5, uniqueItems: true});
+  const mapSchema = RT.map(RT.object({id: TF.number()}), TF.string(), {minItems: 3, maxItems: 5, uniqueItems: true});
+  const cases: ReadonlyArray<[string, () => (v: unknown) => boolean, () => () => unknown]> = [
+    ['array', () => createValidateFn(arraySchema), () => createMockDataFn(arraySchema)],
+    ['set', () => createValidateFn(setSchema), () => createMockDataFn(setSchema)],
+    ['map', () => createValidateFn(mapSchema), () => createMockDataFn(mapSchema)],
+  ];
 
-  for (const [family, schema] of cases) {
+  for (const [family, getValidate, getMock] of cases) {
     it(`${family}: every draw validates, fits 3..5 entries and repeats nothing`, () => {
-      const validate = createValidateFn(schema);
-      const mock = createMockDataFn(schema);
+      const validate = getValidate();
+      const mock = getMock();
       for (let i = 0; i < DRAWS; i++) {
         const value = mock();
         expect(validate(value)).toBe(true);
@@ -126,17 +133,19 @@ type UniqueSet = TF.FormattedSet<Set<{id: number}>, {minItems: 3; maxItems: 5; u
 type UniqueMap = TF.FormattedMap<Map<{id: number}, string>, {minItems: 3; maxItems: 5; uniqueItems: true}>;
 
 describe('mock: the type-first spelling draws the same', () => {
-  const cases = [
-    ['FormattedArray', createValidateFn<UniqueArr>(), createMockDataFn<UniqueArr>()],
-    ['FormattedSet', createValidateFn<UniqueSet>(), createMockDataFn<UniqueSet>()],
-    ['FormattedMap', createValidateFn<UniqueMap>(), createMockDataFn<UniqueMap>()],
-  ] as const;
+  const cases: ReadonlyArray<[string, () => (v: unknown) => boolean, () => () => unknown]> = [
+    ['FormattedArray', () => createValidateFn<UniqueArr>(), () => createMockDataFn<UniqueArr>()],
+    ['FormattedSet', () => createValidateFn<UniqueSet>(), () => createMockDataFn<UniqueSet>()],
+    ['FormattedMap', () => createValidateFn<UniqueMap>(), () => createMockDataFn<UniqueMap>()],
+  ];
 
-  for (const [label, validate, mock] of cases) {
+  for (const [label, getValidate, getMock] of cases) {
     it(`${label}: every draw validates, fits 3..5 entries and repeats nothing`, () => {
+      const validate = getValidate();
+      const mock = getMock();
       for (let i = 0; i < DRAWS; i++) {
         const value = mock();
-        expect(validate(value as never)).toBe(true);
+        expect(validate(value)).toBe(true);
         const entries = entriesOf(value);
         expect(entries.length).toBeGreaterThanOrEqual(3);
         expect(entries.length).toBeLessThanOrEqual(5);
@@ -150,7 +159,7 @@ describe('mock: the type-first spelling draws the same', () => {
   it('the DataOnly projection keeps the keywords', () => {
     const validate = createValidateFn<DataOnly<UniqueSet>>();
     const mock = createMockDataFn<UniqueSet>();
-    for (let i = 0; i < DRAWS; i++) expect(validate(mock() as never)).toBe(true);
+    for (let i = 0; i < DRAWS; i++) expect(validate(mock())).toBe(true);
   });
 });
 
@@ -210,28 +219,33 @@ describe('mock: a contains child whose matcher reads the string value sets', () 
 describe('mock: a contains child read through the shared string acceptor', () => {
   // maxContains 1: a matcher that over-matches lets a filler entry count too, and the draw fails its validator.
   const bounds = {minItems: 2, minContains: 1, maxContains: 1} as const;
-  const cases = {
-    disallowedChars: RT.array(TF.string(), {
-      ...bounds,
-      contains: TF.string({
-        disallowedChars: {val: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', mockSamples: '0123456789'},
-      }),
+  const disallowedChars = RT.array(TF.string(), {
+    ...bounds,
+    contains: TF.string({
+      disallowedChars: {val: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', mockSamples: '0123456789'},
     }),
-    disallowedValues: RT.array(TF.string({allowedValues: {val: ['x', 'y']}}), {
-      ...bounds,
-      contains: TF.string({disallowedValues: {val: ['x'], mockSamples: ['y']}}),
-    }),
-    isRegex: RT.array(TF.string(), {...bounds, contains: TF.regexString()}),
-    contentMediaType: RT.array(TF.string(), {...bounds, contains: TF.string({contentMediaType: 'application/json'})}),
-    astralMinLength: RT.array(TF.string(), {
-      ...bounds,
-      contains: TF.string({allowedChars: {val: '💩'}, minLength: 2, maxLength: 2}),
-    }),
-  };
-  for (const [name, schema] of Object.entries(cases)) {
+  });
+  const disallowedValues = RT.array(TF.string({allowedValues: {val: ['x', 'y']}}), {
+    ...bounds,
+    contains: TF.string({disallowedValues: {val: ['x'], mockSamples: ['y']}}),
+  });
+  const isRegex = RT.array(TF.string(), {...bounds, contains: TF.regexString()});
+  const contentMediaType = RT.array(TF.string(), {...bounds, contains: TF.string({contentMediaType: 'application/json'})});
+  const astralMinLength = RT.array(TF.string(), {
+    ...bounds,
+    contains: TF.string({allowedChars: {val: '💩'}, minLength: 2, maxLength: 2}),
+  });
+  const cases: ReadonlyArray<[string, () => (v: unknown) => boolean, () => () => unknown]> = [
+    ['disallowedChars', () => createValidateFn(disallowedChars), () => createMockDataFn(disallowedChars)],
+    ['disallowedValues', () => createValidateFn(disallowedValues), () => createMockDataFn(disallowedValues)],
+    ['isRegex', () => createValidateFn(isRegex), () => createMockDataFn(isRegex)],
+    ['contentMediaType', () => createValidateFn(contentMediaType), () => createMockDataFn(contentMediaType)],
+    ['astralMinLength', () => createValidateFn(astralMinLength), () => createMockDataFn(astralMinLength)],
+  ];
+  for (const [name, getValidate, getMock] of cases) {
     it(`${name}: every draw validates`, () => {
-      const validate = createValidateFn(schema);
-      const mock = createMockDataFn(schema);
+      const validate = getValidate();
+      const mock = getMock();
       for (let i = 0; i < 100; i++) {
         const value = mock();
         expect(validate(value), JSON.stringify(value)).toBe(true);

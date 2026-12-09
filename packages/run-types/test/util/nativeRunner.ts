@@ -417,7 +417,7 @@ export function expect(actual: unknown, message?: string): NativeMatchers {
     toBeLessThanOrEqual: (expected) => compare(expected, () => (actual as number | bigint) <= expected, 'at most'),
     toBeCloseTo: (expected, precision) =>
       check(isCloseTo(actual, expected, precision), 'expected ' + show(actual) + ' to be close to ' + show(expected)),
-    toHaveLength: (expected) => check((actual as {length: number}).length === expected, 'expected length ' + String(expected)),
+    toHaveLength: (expected) => check(lengthOf(actual) === expected, 'expected length ' + String(expected)),
     toBeInstanceOf: (expected) =>
       check(actual instanceof (expected as new (...args: unknown[]) => unknown), 'expected an instance'),
     toBeTypeOf: (expected) => check(typeof actual === expected, 'expected typeof ' + expected),
@@ -444,8 +444,7 @@ export function expect(actual: unknown, message?: string): NativeMatchers {
       toBeInstanceOf: (expected) =>
         check(!(actual instanceof (expected as new (...args: unknown[]) => unknown)), 'expected not to be an instance'),
       toBeTypeOf: (expected) => check(typeof actual !== expected, 'expected typeof not to be ' + expected),
-      toHaveLength: (expected) =>
-        check((actual as {length: number}).length !== expected, 'expected length not to be ' + String(expected)),
+      toHaveLength: (expected) => check(lengthOf(actual) !== expected, 'expected length not to be ' + String(expected)),
       toMatch: (expected) => check(!matchesText(actual, expected), 'expected ' + show(actual) + ' not to match'),
       toContain: (expected) => check(!contains(expected), 'expected ' + show(actual) + ' not to contain ' + show(expected)),
       toContainEqual: (expected) =>
@@ -477,6 +476,12 @@ expect.any = (expected: unknown): AsymmetricMatcher => ({
   __mionAsymmetric: 'any',
   expected,
 });
+
+function lengthOf(actual: unknown): number {
+  if (typeof actual === 'string') return actual.length;
+  if (Array.isArray(actual)) return actual.length;
+  return (actual as {length: number}).length;
+}
 
 function matchesText(actual: unknown, expected: string | RegExp): boolean {
   const text = String(actual);

@@ -23,7 +23,7 @@ export function registerObjectFnsCase(): void {
   });
 
   it('ObjectFns — removeUnknownKeys override applies under both sharedValues modes', () => {
-    const value = {a: 1} as CesTarget;
+    const value: CesTarget = {__brand: 'cesOverride', a: 1};
     const shared = createRemoveUnknownKeysFn<CesTarget>(undefined, {sharedValues: 'share'})(value) as unknown as {
       cloned?: boolean;
     };

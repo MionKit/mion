@@ -31,6 +31,6 @@ export const CIRCULAR_OVERRIDE: OverrideCase = {
   errorsValue: {label: 'ok', next: null},
   jsonEncoder: () => createJsonEncoderFn<CircularTarget>(),
   jsonDecoder: () => createJsonDecoderFn<CircularTarget>(),
-  jsonValue: {label: 'x', next: null},
-  jsonString: 'OVR' + JSON.stringify({label: 'x', next: null}),
+  jsonValue: {__brand: 'circularOverride', label: 'x', next: null},
+  jsonString: 'OVR' + JSON.stringify({__brand: 'circularOverride', label: 'x', next: null}),
 };

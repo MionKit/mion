@@ -8,7 +8,7 @@ import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 
 const centsNode = (params: Record<string, unknown>) =>
-  ({kind: RunTypeKind.number, formatAnnotation: {name: 'numberFormat', params}}) as unknown as RunType;
+  ({id: '', kind: RunTypeKind.number, formatAnnotation: {name: 'numberFormat', params}}) as unknown as RunType;
 
 describe('isMultipleOf', () => {
   it('accepts decimal multiples a float division gets slightly wrong', () => {
