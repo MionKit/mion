@@ -504,3 +504,80 @@ func TestMergeBuildOptions_FixedTuplesFlagWins(t *testing.T) {
 		t.Errorf("an absent tsconfig key must keep the default (off)")
 	}
 }
+
+func TestMergeBuildOptions_TargetScriptcPreset(t *testing.T) {
+	// From tsconfig: target "scriptc" sets emitMode "ts" and fixedTuples true.
+	got := mergeBuildOptions(baseFlags(), tsRuntypesPlugin{Target: "scriptc"}, "/proj")
+	if got.target != "scriptc" || got.emitMode != "ts" || !got.fixedTuples {
+		t.Fatalf("tsconfig target=scriptc: got target=%q emitMode=%q fixedTuples=%v", got.target, got.emitMode, got.fixedTuples)
+	}
+	if err := validateTargetConfig(got); err != nil {
+		t.Fatalf("tsconfig target=scriptc should validate cleanly, got: %v", err)
+	}
+
+	// From CLI flag: --target scriptc sets emitMode "ts" and fixedTuples true.
+	cliFlags := baseFlags()
+	cliFlags.set["target"] = true
+	cliFlags.target = "scriptc"
+	got = mergeBuildOptions(cliFlags, tsRuntypesPlugin{}, "/proj")
+	if got.target != "scriptc" || got.emitMode != "ts" || !got.fixedTuples {
+		t.Fatalf("flag --target scriptc: got target=%q emitMode=%q fixedTuples=%v", got.target, got.emitMode, got.fixedTuples)
+	}
+	if err := validateTargetConfig(got); err != nil {
+		t.Fatalf("flag --target scriptc should validate cleanly, got: %v", err)
+	}
+
+	// Explicit --target js overrides tsconfig target:"scriptc" and keeps js defaults.
+	overrideFlags := baseFlags()
+	overrideFlags.set["target"] = true
+	overrideFlags.target = "js"
+	got = mergeBuildOptions(overrideFlags, tsRuntypesPlugin{Target: "scriptc"}, "/proj")
+	if got.target != "js" || got.emitMode != "code" || got.fixedTuples {
+		t.Fatalf("--target js override: got target=%q emitMode=%q fixedTuples=%v", got.target, got.emitMode, got.fixedTuples)
+	}
+	if err := validateTargetConfig(got); err != nil {
+		t.Fatalf("--target js override should validate cleanly, got: %v", err)
+	}
+}
+
+func TestValidateTargetConfig_Conflicts(t *testing.T) {
+	// Explicit conflicting --emit-mode code alongside --target scriptc.
+	emitConflict := baseFlags()
+	emitConflict.set["target"] = true
+	emitConflict.target = "scriptc"
+	emitConflict.set["emit-mode"] = true
+	emitConflict.emitMode = "code"
+	if err := validateTargetConfig(mergeBuildOptions(emitConflict, tsRuntypesPlugin{}, "/proj")); err == nil {
+		t.Errorf("expected error for --target scriptc --emit-mode code")
+	}
+
+	// Explicit conflicting tsconfig emitMode:"both" alongside target:"scriptc".
+	if err := validateTargetConfig(mergeBuildOptions(baseFlags(), tsRuntypesPlugin{Target: "scriptc", EmitMode: "both"}, "/proj")); err == nil {
+		t.Errorf("expected error for tsconfig target=scriptc with emitMode=both")
+	}
+
+	// Explicit conflicting --fixed-tuples=false alongside --target scriptc.
+	tupleConflict := baseFlags()
+	tupleConflict.set["target"] = true
+	tupleConflict.target = "scriptc"
+	tupleConflict.set["fixed-tuples"] = true
+	tupleConflict.fixedTuples = false
+	if err := validateTargetConfig(mergeBuildOptions(tupleConflict, tsRuntypesPlugin{}, "/proj")); err == nil {
+		t.Errorf("expected error for --target scriptc --fixed-tuples=false")
+	}
+
+	// Explicit conflicting tsconfig fixedTuples:false alongside target:"scriptc".
+	if err := validateTargetConfig(mergeBuildOptions(baseFlags(), tsRuntypesPlugin{Target: "scriptc", FixedTuples: boolPtr(false)}, "/proj")); err == nil {
+		t.Errorf("expected error for tsconfig target=scriptc with fixedTuples=false")
+	}
+
+	// Explicit matching emitMode:"ts" and fixedTuples:true alongside target:"scriptc" is allowed.
+	if err := validateTargetConfig(mergeBuildOptions(baseFlags(), tsRuntypesPlugin{Target: "scriptc", EmitMode: "ts", FixedTuples: boolPtr(true)}, "/proj")); err != nil {
+		t.Errorf("matching emitMode=ts + fixedTuples=true should succeed, got: %v", err)
+	}
+
+	// Unknown target value fails validation.
+	if err := validateTargetConfig(mergeBuildOptions(baseFlags(), tsRuntypesPlugin{Target: "wasm"}, "/proj")); err == nil {
+		t.Errorf("expected error for unknown target value")
+	}
+}

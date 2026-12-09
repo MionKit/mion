@@ -8,7 +8,7 @@
 // Host hooks (Vue SFC pass, middleware mode, module-graph invalidation) stay in the vite preset, not here.
 
 import {type PluginOptions as TsRuntypesPluginOptions} from './core/unplugin.ts';
-import {assertValidClientRoutes} from './core/option-guards.ts';
+import {assertValidClientRoutes, assertValidTargetOptions} from './core/option-guards.ts';
 import {MODULE_MODE_ALL_SINGLE} from './core/go-generated/runtypes-constants.generated.ts';
 
 /** Options for the mion powered type transformation. */
@@ -60,6 +60,8 @@ export interface MionRunTypesOptions {
    *  in the last slot. It changes every type id, so a client and its server must share it. Also settable in
    *  tsconfig as `fixedTuples`. */
   fixedTuples?: boolean;
+  /** Compile target preset: 'js' (default) or 'scriptc' (enables emitMode 'ts', fixedTuples, and native guardrails). */
+  target?: TsRuntypesPluginOptions['target'];
   /** JS runtime for the pattern-checking sidecar; node and bun are found on PATH, so set this (or
    *  `MION_JS_RUNTIME`) only for another runtime. With no runtime the build fails closed with format-no-js-runtime. */
   jsRuntime?: TsRuntypesPluginOptions['jsRuntime'];
@@ -116,6 +118,7 @@ export function toRunTypesOptions(options: MionPresetOptions = {}): TsRuntypesPl
     );
   }
   assertValidClientRoutes(options.client?.routes);
+  assertValidTargetOptions(rt.target, rt.emitMode, rt.fixedTuples);
   // Project `references` in the tsconfig are fine: the resolver drops them when building its scan program.
   return {
     binary: resolveRtBinary(rt.binary),
@@ -138,6 +141,7 @@ export function toRunTypesOptions(options: MionPresetOptions = {}): TsRuntypesPl
     patternSampleRetries: rt.patternSampleRetries,
     jsonMaxBytes: rt.derivedPayloadLimits,
     fixedTuples: rt.fixedTuples,
+    target: rt.target,
     jsRuntime: rt.jsRuntime,
     extensions: options.extensions,
   };

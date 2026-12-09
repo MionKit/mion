@@ -35,6 +35,7 @@ type tsRuntypesPlugin struct {
 	ModuleMode   string `json:"moduleMode"`
 	EmitMode     string `json:"emitMode"`
 	InlineMode   string `json:"inlineMode"`
+	Target       string `json:"target"`
 
 	// Build-path knobs, merged in buildconfig.go.
 	// No cacheDir key on purpose: the RT disk cache follows tsc's `incremental` / `composite`; MION_CACHE_DIR overrides it.

@@ -108,6 +108,8 @@ type Options struct {
 	JSONMaxBytes bool
 	// FixedTuples emits the full-length tuple wire; it salts every type id, so the two modes never share an id or entry.
 	FixedTuples bool
+	// Target selects the compile target preset (js default | scriptc native guardrails).
+	Target constants.Target
 	// PureFnReportWire populates Response.PureFnSites / BatchSites (whole program on generate, the rescanned files'
 	// delta on scan); off by default, so the normal rewrite pipeline pays nothing.
 	// Report-only, not a disk-fingerprint input; batch-id injection is NOT gated by it.

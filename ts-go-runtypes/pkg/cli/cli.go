@@ -61,6 +61,7 @@ Shared options (same meaning under every command):
     --pure-fn-report-wire / --pure-fn-report-file
     --json-max-bytes=false      emit no compact-JSON maximum on reflection roots (per-route size limits off; default on)
     --fixed-tuples              send every tuple full length, the wire scriptc's typed parse reads (default off)
+    --target MODE       compile target preset: js (default) | scriptc (enables emit-mode ts, fixed-tuples, and native guardrails)
     --pprof-cpu PATH / --pprof-heap PATH
     -h, --help          show help
     --version           print version (binary + pinned tsgo revision) and exit
@@ -130,6 +131,7 @@ type SharedFlags struct {
 	emitMode             string
 	inlineMode           string
 	moduleMode           string
+	target               string
 	jsRuntime            string
 	pureFnReportWire     bool
 	pureFnReportFile     bool
@@ -166,6 +168,8 @@ func RegisterSharedFlags(command string, fs *flag.FlagSet) *SharedFlags {
 		"child-inlining policy: default (unnamed compounds inline, named external) | allInternal")
 	fs.StringVar(&s.moduleMode, "module-mode", constants.ModuleModeDefault,
 		"virtual-module grouping: default | allSingle | allModules")
+	fs.StringVar(&s.target, "target", "",
+		"compile target preset: js (default) | scriptc (enables emit-mode ts, fixed-tuples, and native guardrails)")
 	fs.StringVar(&s.jsRuntime, "js-runtime", "",
 		"JS runtime path the format-pattern checks run on (default: MION_JS_RUNTIME, then node, then bun from PATH; any node-compatible runtime works)")
 	fs.BoolVar(&s.pureFnReportWire, "pure-fn-report-wire", false,
@@ -303,6 +307,7 @@ func ResolveSharedConfig(fs *flag.FlagSet, s *SharedFlags, genDirFlag string, re
 		emitMode:             s.emitMode,
 		inlineMode:           s.inlineMode,
 		moduleMode:           s.moduleMode,
+		target:               s.target,
 		pureFnReportWire:     s.pureFnReportWire,
 		pureFnReportFile:     s.pureFnReportFile,
 		jsonMaxBytes:         s.jsonMaxBytes,
@@ -324,6 +329,10 @@ func ResolveSharedConfig(fs *flag.FlagSet, s *SharedFlags, genDirFlag string, re
 	}
 	if !constants.EmitMode(merged.emitMode).Valid() {
 		fmt.Fprintf(os.Stderr, "mion: invalid emit-mode %q (want code | functions | both | ts)\n", merged.emitMode)
+		os.Exit(2)
+	}
+	if err := validateTargetConfig(merged); err != nil {
+		fmt.Fprintf(os.Stderr, "mion: %v\n", err)
 		os.Exit(2)
 	}
 	if !constants.InlineMode(merged.inlineMode).Valid() {
@@ -392,6 +401,7 @@ func ResolveSharedConfig(fs *flag.FlagSet, s *SharedFlags, genDirFlag string, re
 		PureFnReportFile:     merged.pureFnReportFile,
 		JSONMaxBytes:         merged.jsonMaxBytes,
 		FixedTuples:          merged.fixedTuples,
+		Target:               constants.Target(merged.target),
 		ValidateDefaults:     resolver.ValidateDefaults{NumberMode: merged.numberMode},
 		PatternSampleCount:   merged.patternSampleCount,
 		PatternSampleRetries: merged.patternSampleRetries,

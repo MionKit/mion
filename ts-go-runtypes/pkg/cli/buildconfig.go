@@ -6,8 +6,11 @@
 package cli
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
 // buildFlags carries the raw build-path CLI flag values plus the set of flag
@@ -25,6 +28,7 @@ type buildFlags struct {
 	emitMode             string
 	inlineMode           string
 	moduleMode           string
+	target               string
 	pureFnReportWire     bool
 	pureFnReportFile     bool
 	jsonMaxBytes         bool
@@ -47,6 +51,7 @@ type buildOptions struct {
 	emitMode               string
 	inlineMode             string
 	moduleMode             string
+	target                 string
 	pureFnReportWire       bool
 	pureFnReportFile       bool
 	jsonMaxBytes           bool
@@ -69,6 +74,7 @@ func mergeBuildOptions(flags buildFlags, plugin tsRuntypesPlugin, absCwd string)
 		emitMode:             flags.emitMode,
 		inlineMode:           flags.inlineMode,
 		moduleMode:           flags.moduleMode,
+		target:               strings.TrimSpace(flags.target),
 		pureFnReportWire:     flags.pureFnReportWire,
 		pureFnReportFile:     flags.pureFnReportFile,
 		jsonMaxBytes:         flags.jsonMaxBytes,
@@ -79,6 +85,9 @@ func mergeBuildOptions(flags buildFlags, plugin tsRuntypesPlugin, absCwd string)
 		maxUnknownKeys:       flags.maxUnknownKeys,
 	}
 
+	if !flags.set["target"] && strings.TrimSpace(plugin.Target) != "" {
+		out.target = strings.TrimSpace(plugin.Target)
+	}
 	if !flags.set["emit-mode"] && strings.TrimSpace(plugin.EmitMode) != "" {
 		out.emitMode = strings.TrimSpace(plugin.EmitMode)
 	}
@@ -117,6 +126,16 @@ func mergeBuildOptions(flags buildFlags, plugin tsRuntypesPlugin, absCwd string)
 		out.fixedTuples = *plugin.FixedTuples
 	}
 
+	// scriptc preset fills unset emitMode and fixedTuples; explicit conflicts are caught by validateTargetConfig.
+	if constants.Target(out.target).IsScriptc() {
+		if !flags.set["emit-mode"] && strings.TrimSpace(plugin.EmitMode) == "" {
+			out.emitMode = string(constants.EmitTS)
+		}
+		if !flags.set["fixed-tuples"] && plugin.FixedTuples == nil {
+			out.fixedTuples = true
+		}
+	}
+
 	if !flags.set["number-mode"] && plugin.Validate != nil && strings.TrimSpace(plugin.Validate.NumberMode) != "" {
 		out.numberMode = strings.TrimSpace(plugin.Validate.NumberMode)
 	}
@@ -151,6 +170,23 @@ func mergeBuildOptions(flags buildFlags, plugin tsRuntypesPlugin, absCwd string)
 
 	out.genDir = resolveGenDir(flags, plugin, absCwd)
 	return out
+}
+
+// validateTargetConfig checks that target is valid and does not conflict with explicit emitMode or fixedTuples.
+func validateTargetConfig(merged buildOptions) error {
+	target := constants.Target(merged.target)
+	if !target.Valid() {
+		return fmt.Errorf("invalid target %q (want js | scriptc)", merged.target)
+	}
+	if target.IsScriptc() {
+		if merged.emitMode != string(constants.EmitTS) {
+			return fmt.Errorf("target %q requires emit-mode %q, got %q", constants.TargetScriptc, constants.EmitTS, merged.emitMode)
+		}
+		if !merged.fixedTuples {
+			return fmt.Errorf("target %q requires fixed-tuples to be enabled", constants.TargetScriptc)
+		}
+	}
+	return nil
 }
 
 // mergeMarkerPackages unions the --marker-packages flag (comma-separated) with

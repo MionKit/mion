@@ -64,6 +64,8 @@ export interface ResolverClientOptions {
   jsonMaxBytes?: boolean;
   // Forwarded as --fixed-tuples / --fixed-tuples=false, so an explicit false wins over a tsconfig `fixedTuples: true`.
   fixedTuples?: boolean;
+  // Forwarded as --target: compile target preset ('js' default | 'scriptc' native preset + guardrails).
+  target?: 'js' | 'scriptc';
   // Extra packages allowed to declare the marker types, forwarded as --marker-packages at spawn. Session config, not
   // a per-request field: the resolver folds it in once when the Program is built, so it must ride the replayed argv.
   markerPackages?: string[];
@@ -519,6 +521,7 @@ export function buildResolverArgs(cwd: string, tsconfigPath: string, opts: Resol
   if (opts.maxUnknownKeys !== undefined) args.push('--max-unknown-keys', String(opts.maxUnknownKeys));
   if (opts.jsonMaxBytes === false) args.push('--json-max-bytes=false');
   if (opts.fixedTuples !== undefined) args.push(opts.fixedTuples ? '--fixed-tuples' : '--fixed-tuples=false');
+  if (opts.target) args.push('--target', opts.target);
   if (opts.markerPackages?.length) args.push('--marker-packages', opts.markerPackages.join(','));
   if (opts.markerPackageCheck === false) args.push('--no-marker-package-check');
   // Always pass a JS engine for format-pattern checks; this process's execPath is the zero-config default.

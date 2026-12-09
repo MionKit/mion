@@ -19,6 +19,7 @@ const PLUGIN_OPTION_KEY_TABLE = {
   maxUnknownKeys: true,
   jsonMaxBytes: true,
   fixedTuples: true,
+  target: true,
   markers: true,
   moduleMode: true,
   inlineMode: true,

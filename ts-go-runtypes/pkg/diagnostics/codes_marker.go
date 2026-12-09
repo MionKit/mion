@@ -36,6 +36,12 @@ const (
 	// CodeMarkerTupleRestNotLast refuses a tuple whose rest is not its last element (`[...A[], B]`), unsupported by
 	// design: the wire keeps the rest in the last slot. Args: [0] the tuple as written by the checker.
 	CodeMarkerTupleRestNotLast = "marker-tuple-rest-not-last"
+	// CodeMarkerScriptcMutateStrategy refuses `strategy: 'mutate'` under target `scriptc`: scriptc forbids in-place
+	// wire type mutation on typed structs, so `clone` (the default) or `compact` must be used. Args: [0] factory/fnKey.
+	CodeMarkerScriptcMutateStrategy = "marker-scriptc-mutate-strategy"
+	// CodeMarkerScriptcAnyOrUnknown refuses `any` or `unknown` in user marker types under target `scriptc`: dynamic
+	// types force scriptc off its typed native fast path. Args: [0] kind (`any` or `unknown`), [1] member label.
+	CodeMarkerScriptcAnyOrUnknown = "marker-scriptc-any-or-unknown"
 	// CodeMarkerUntrustedPackage fires on a type named exactly like a marker but declared by a
 	// package the project has not trusted, which the module-of-origin gate rejects. The
 	// brand-property fallback still emits a site, so the call reflects `unknown` instead of the
@@ -176,6 +182,24 @@ const isBoxString = createValidateFn<BoxString>();`,
 export const isScores = createValidateFn<[...string[], number]>();`,
 			NestedExample: `import {createValidateFn} from '@mionjs/run-types';
 export const isRound = createValidateFn<{scores: [boolean, ...string[], number]}>();`,
+		},
+		{Code: CodeMarkerScriptcMutateStrategy, Family: FamilyMarker, Level: LevelError, Scope: ScopeRoot, Title: "strategy 'mutate' is not allowed under target 'scriptc'",
+			Headline: "`strategy: 'mutate'` on `{factory}` is not supported when `target` is `'scriptc'`: use the default `'clone'` strategy (or `'compact'`) instead.",
+			Summary:  "In-place wire transformation (for example turning a `string` field into a `Date` on the same object) is forbidden on typed structs in scriptc and forces slow dynamic fallback or layout copies. Under `target: 'scriptc'`, mion refuses `strategy: 'mutate'` and builds no function for the call. Drop `{strategy: 'mutate'}` to use `'clone'`, or switch to `'compact'`.",
+			Fix: `import {createJsonParseFn} from '@mionjs/run-types';
+export const parseUser = createJsonParseFn<{id: number; createdAt: Date}>();`,
+			Example: `import {createJsonParseFn} from '@mionjs/run-types';
+export const parseUser = createJsonParseFn<{id: number; createdAt: Date}>(undefined, {strategy: 'mutate'});`,
+		},
+		{Code: CodeMarkerScriptcAnyOrUnknown, Family: FamilyMarker, Level: LevelError, Scope: ScopeGraph, Title: "`any` and `unknown` are not allowed in user types under target 'scriptc'",
+			Headline: "Type contains `{kind}` at `{location}`, which is not allowed when `target` is `'scriptc'`: narrow it to a concrete type.",
+			Summary:  "scriptc compiles typed structs and typed JSON calls to fast native code, but any `any` or `unknown` member in a user schema drops that value onto the slow dynamic path. Under `target: 'scriptc'`, mion refuses user types containing `any` or `unknown` at the root or any nested position (including `Record<string, unknown>`) while keeping generated `.mion/` internals typed with `unknown` inputs. Replace `any` / `unknown` with a concrete type or union.",
+			Fix: `import {createValidateFn} from '@mionjs/run-types';
+export const isPayload = createValidateFn<{meta: Record<string, string | number>}>();`,
+			Example: `import {createValidateFn} from '@mionjs/run-types';
+export const isValue = createValidateFn<unknown>();`,
+			NestedExample: `import {createValidateFn} from '@mionjs/run-types';
+export const isPayload = createValidateFn<{meta: Record<string, unknown>}>();`,
 		},
 		{Code: CodeMarkerUnresolvedGenericType, Family: FamilyMarker, Level: LevelError, Scope: ScopeGraph, Title: "Generic type used without its required type arguments: a default-less parameter cannot be resolved",
 			Headline: "Generic type `{type}` is used without its required type argument(s): parameter `{typeParam}` has no default, so the type cannot resolve to an id. See Related for where `{typeParam}` is declared.",

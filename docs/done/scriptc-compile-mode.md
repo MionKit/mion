@@ -70,3 +70,17 @@ a project uses patterns that break native typing or force `scriptc` onto its slo
 - Requesting `strategy: 'mutate'` or `any`/`unknown` in user data types under `scriptc` mode produces a clear
   compile-time diagnostic with tests.
 - Docs are updated and simplified, `pnpm test`, Go tests, `pnpm run lint`, and `pnpm run check-format` are green.
+
+## Plan: target scriptc preset and guardrails (approved 2026-12-09)
+
+- **Option**: `target` (`'js' | 'scriptc'`, default `'js'`), exposed as CLI `--target`, tsconfig `plugins[].target`, and JS plugin option `target` in `@mionjs/devtools`.
+- **Preset + conflicts**:
+  - `target: 'scriptc'` defaults `emitMode` to `'ts'` and `fixedTuples` to `true` (`clone` is already Mion's default strategy).
+  - Explicit conflicting settings alongside `target: 'scriptc'` (explicit `emitMode` other than `'ts'`, or explicit `fixedTuples: false`) fail fast with a clear config error.
+- **Diagnostics** (under `FamilyMarker`, `LevelError`, refusing the site so no code is emitted):
+  - `marker-scriptc-mutate-strategy` (`ScopeRoot`): rejects any call site requesting `strategy: 'mutate'` (or a mutate `fnKey`) when `target == 'scriptc'`.
+  - `marker-scriptc-any-or-unknown` (`ScopeGraph`, with `Example` and `NestedExample`): rejects `any` and `unknown` anywhere in a user marker type (root or nested data positions, including `Record<string, unknown>`), while leaving generated `.mion/` internals untouched. Skipped if an unresolved-import/name/Temporal guard already fired on the site.
+- **`createRestoreFromJsonFn`**: stays allowed under `target: 'scriptc'` for trusted internal JSON (with `clone` / `compact`; `mutate` rejected); docs recommend `createParseFn` / `createJsonParseFn` for untrusted wire data.
+- **Tests**: Go CLI config + conflict tests, Go resolver paired static/reflect tests for both diagnostics + hash equivalence + strict TS / `scriptc` compilation check, `TestDiagExamples_*`, and JS devtools tests. No fuzzing (no cheap oracle / pure config + type-flag checks).
+- **Docs**: update `04.configuration.md` and `03.cli.md`, inspect with `website-browser`, run `docs-simplifier` and `comments-simplifier`, reconcile and `git mv` to `docs/done/`.
+
