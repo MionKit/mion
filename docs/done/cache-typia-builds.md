@@ -9,17 +9,18 @@ created: 2026-12-09
 
 ## Intent
 
-1. `.github/workflows/container-images.yml` builds every image from a cold runner with no BuildKit cache, so any
-   unrelated `website` image edit recompiles `typia`'s Go `@ttsc` plugin from scratch.
+1. `.github/workflows/container-images.yml` already caches BuildKit layers per image and arch via Blacksmith's
+   `useblacksmith/setup-docker-builder@v2` sticky-disk builder (`cache-key: container-images-${{ matrix.target }}-${{ matrix.arch }}`,
+   added in commit `81b78c5d`), so unchanged layers (including `typia`'s Go `@ttsc` plugin warm-up) are already
+   reused across image rebuilds.
 2. Runtime validation benchmarks (`container/benchmarks/competitors/typia/esbuild.config.mjs`) re-run `@ttsc/unplugin`
    and `esbuild` over `cases.ts` / `parseCases.ts` on every run even when neither the benchmark cases nor `typia` /
    `ttsc` versions changed.
 
 ## Direction
 
-- **Workflow BuildKit cache**: Add `type=gha` BuildKit cache (`--cache-from` / `--cache-to`) per image and arch in
-  `.github/workflows/container-images.yml` so unchanged layers (including the `typia` Go plugin warm-up) are reused
-  across image rebuilds.
+- **Workflow BuildKit cache**: Keep the existing per-image/arch Blacksmith sticky-disk builder in
+  `.github/workflows/container-images.yml` untouched (no redundant `type=gha` export needed).
 - **Runtime benchmark bundle cache**: In `container/benchmarks/competitors/typia/esbuild.config.mjs` (or the bench
   runner), hash the typia benchmark inputs (`cases.ts`, `parseCases.ts`, `main.ts`, `parseMain.ts`, `tsconfig.json`,
   `esbuild.config.mjs`, `strip-predicates.mjs`, `shared/`, and installed `typia`/`ttsc` versions) and reuse the built

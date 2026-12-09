@@ -1,6 +1,6 @@
 // Kept apart from esbuild.config.mjs, which imports the bench-only toolchain at load, so a host test can import it.
 import {createHash} from 'node:crypto';
-import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 
 const TYPIA_INPUT_FILES = [
@@ -73,6 +73,10 @@ export function checkTypiaBuildCache(typiaDir, {force = false} = {}) {
   if (readFileSync(hashPath, 'utf8').trim() !== hash) return {hit: false, hash};
   const outputsPresent = DIST_OUTPUTS.every((file) => existsSync(path.join(distDir, file)));
   return {hit: outputsPresent, hash};
+}
+
+export function clearTypiaBuildHash(typiaDir) {
+  rmSync(path.join(typiaDir, 'dist', HASH_FILE), {force: true});
 }
 
 export function writeTypiaBuildHash(typiaDir, hash) {
