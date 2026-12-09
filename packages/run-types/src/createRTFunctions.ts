@@ -349,51 +349,30 @@ const jsonParseFallback: JsonDecoderFn = (s) => JSON.parse(s);
  *  The plugin injects a `[typeId, fnId]` tuple at the trailing marker slot where `fnId` IS the
  *  composite fnHash the backend computed from the comptime-resolved `strategy`, and the runtime
  *  resolves that composite entry directly. The `JSON.stringify` fallback covers the no-plugin case. **/
-export function createJsonEncoderFn<T>(
+export const createJsonEncoderFn = createTypeFnArgsFunction<JsonEncoderFn>(
+  'createJsonEncoderFn',
+  jsonStringifyFallback
+) as unknown as (<T>(
   runType: RunType<T>,
   options?: CompTimeFnArgs<JsonEncoderOptions>,
   id?: InjectTypeFnArgs<T, 'jsonEncoder'>
-): JsonEncoderFn;
-export function createJsonEncoderFn<T>(
-  val?: T,
-  options?: CompTimeFnArgs<JsonEncoderOptions>,
-  id?: InjectTypeFnArgs<T, 'jsonEncoder'>
-): JsonEncoderFn;
-export function createJsonEncoderFn<T>(
-  valOrSchema?: T | RunType<T>,
-  _options?: CompTimeFnArgs<JsonEncoderOptions>,
-  id?: InjectTypeFnArgs<T, 'jsonEncoder'>
-): JsonEncoderFn {
-  // `strategy` + `rejectCircularRefs` are compile-time — the plugin baked both
-  // into `id`'s fnHash, so the runtime just resolves the injected tuple.
-  return resolveTupleEntry<JsonEncoderFn>('createJsonEncoderFn', jsonStringifyFallback, valOrSchema, id);
-}
+) => JsonEncoderFn) &
+  (<T>(val?: T, options?: CompTimeFnArgs<JsonEncoderOptions>, id?: InjectTypeFnArgs<T, 'jsonEncoder'>) => JsonEncoderFn);
 
 /** Returns a JSON decoder for `T`; the default `'clone'` rebuilds the declared shape, dropping undeclared keys. **/
-export function createJsonDecoderFn<T>(
+export const createJsonDecoderFn = createTypeFnArgsFunction<JsonDecoderFn>(
+  'createJsonDecoderFn',
+  jsonParseFallback
+) as unknown as (<T>(
   runType: RunType<T>,
   options?: CompTimeFnArgs<JsonDecoderOptions>,
   id?: InjectTypeFnArgs<T, 'jsonDecoder'>
-): JsonDecoderFn<DataOnly<T>>;
-export function createJsonDecoderFn<T>(
-  val?: T,
-  options?: CompTimeFnArgs<JsonDecoderOptions>,
-  id?: InjectTypeFnArgs<T, 'jsonDecoder'>
-): JsonDecoderFn<DataOnly<T>>;
-export function createJsonDecoderFn<T>(
-  valOrSchema?: T | RunType<T>,
-  options?: CompTimeFnArgs<JsonDecoderOptions>,
-  id?: InjectTypeFnArgs<T, 'jsonDecoder'>
-): JsonDecoderFn<DataOnly<T>> {
-  // A decoded value is reconstructed from JSON, so it only ever holds serialisable data — hence the
-  // `DataOnly<T>` projection (identity on clean DTOs). Runtime is unchanged; this is the boundary.
-  return resolveTupleEntry<JsonDecoderFn<DataOnly<T>>>(
-    'createJsonDecoderFn',
-    jsonParseFallback as JsonDecoderFn<DataOnly<T>>,
-    valOrSchema,
-    id
-  );
-}
+) => JsonDecoderFn<DataOnly<T>>) &
+  (<T>(
+    val?: T,
+    options?: CompTimeFnArgs<JsonDecoderOptions>,
+    id?: InjectTypeFnArgs<T, 'jsonDecoder'>
+  ) => JsonDecoderFn<DataOnly<T>>);
 
 /** Parses a JSON string and validates it against `T` in one pass; default `strategy: 'clone'`. **/
 export const createJsonParseFn = createTypeFnArgsFunction<JsonParseFn>('createJsonParseFn', jsonParseFallback) as unknown as (<T>(
@@ -465,6 +444,6 @@ export type RTFunctionKey = keyof RTFunctionByKey;
  *  A key miss returns `fallback` (identity by default, right for every value-shaped primitive); no tuple throws.
  *  Never applies the circular-reference guard, which stays with the encoder and validator factories. **/
 export function getRTFunction<K extends RTFunctionKey>(injected: unknown, fallback?: RTFunctionByKey[K]): RTFunctionByKey[K] {
-  const identityFn = (fallback ?? ((value: unknown) => value)) as AnyFn;
-  return resolveEntryTupleFn('getRTFunction', identityFn, undefined, injected) as RTFunctionByKey[K];
+  const defaultFn = (fallback ?? identityValueFn) as unknown as RTFunctionByKey[K];
+  return resolveEntryTupleFn('getRTFunction', defaultFn, undefined, injected);
 }
