@@ -25,6 +25,7 @@ const BIN_DIR = path.join(COPY_ROOT, '.bin');
 const BINARY = path.join(REPO_ROOT, 'mion-bin/mion');
 const TSCONFIG = path.join(PACKAGE_ROOT, 'tsconfig.scriptc.json');
 const VITEST_CONFIG = path.join(PACKAGE_ROOT, 'vitest.ts-emit.config.ts');
+const VITEST_FIXED_TUPLES_CONFIG = path.join(PACKAGE_ROOT, 'vitest.fixedTuples.config.ts');
 const RUNNER = path.join(TEST_ROOT, 'util/nativeRunner.ts');
 const SCRIPTC = path.join(REPO_ROOT, 'node_modules/.bin/scriptc');
 const ts = createRequire(import.meta.url)('typescript');
@@ -161,6 +162,134 @@ const SUITES = [
   {name: 'mocking/mockSeed', noCompile: 1, noRun: 0},
   {name: 'mocking/perElementOptions', noCompile: 0, noRun: 0},
   {name: 'mocking/respectCollectionKeywords', noCompile: 0, noRun: 0},
+  {name: 'features/boundAliases', noCompile: 0, noRun: 0},
+  {name: 'features/brand', noCompile: 0, noRun: 2},
+  {name: 'features/builderStandIn', noCompile: 0, noRun: 0},
+  {name: 'features/builtinPatternSamples', noCompile: 0, noRun: 0},
+  {name: 'features/callableBuilder', noCompile: 0, noRun: 0},
+  {name: 'features/checkUnknowns', noCompile: 81, noRun: 0, noCompileReason: 'Object.defineProperty/Object.create in samples (scriptc 0.5.1 SC2020)'},
+  {name: 'features/circular', noCompile: 1, noRun: 7},
+  {name: 'features/classAccessors', noCompile: 100, noRun: 0, noCompileReason: 'auto-accessor fields and class layout conversion (scriptc 0.5.1 SC1090/SC2002)'},
+  {name: 'features/classSerializer', noCompile: 18, noRun: 0, noCompileReason: 'class-to-record layout conversion (scriptc 0.5.1 SC2002)'},
+  {name: 'features/classSerializerGenerics', noCompile: 7, noRun: 0, noCompileReason: 'class constructor/layout conversion (scriptc 0.5.1 SC1090/SC2002)'},
+  {name: 'features/classSerializerNoGraph', noCompile: 4, noRun: 0, noCompileReason: 'class-to-record layout conversion (scriptc 0.5.1 SC2002)'},
+  {name: 'features/classSerializerPrintedClass', noCompile: 4, noRun: 0, noCompileReason: 'cross-class nominal assertion (scriptc 0.5.1 SC1090)'},
+  {name: 'features/classSerializerSubclass', noCompile: 6, noRun: 0, noCompileReason: 'class union layout conversion (scriptc 0.5.1 SC2003)'},
+  {name: 'features/classSerializerUnion', noCompile: 10, noRun: 0, noCompileReason: 'class union layout conversion (scriptc 0.5.1 SC2003)'},
+  {name: 'features/cloneDecodeInsideMapSet', noCompile: 0, noRun: 1},
+  {name: 'features/cloneRestoreShapes', noCompile: 0, noRun: 4},
+  {name: 'features/compactWireForm', noCompile: 0, noRun: 0},
+  {name: 'features/compiledFnDataWire', noCompile: 0, noRun: 1},
+  {name: 'features/composeBuilders', noCompile: 0, noRun: 25},
+  {name: 'features/comptimeargs-spread', noCompile: 0, noRun: 1},
+  {name: 'features/contentFormats', noCompile: 0, noRun: 0},
+  {name: 'features/createStandardSchema', noCompile: 0, noRun: 0},
+  {name: 'features/createValidate', noCompile: 0, noRun: 1},
+  {name: 'features/dataOnlyOptionalMember', noCompile: 0, noRun: 0},
+  {name: 'features/dataonly-union-drop', noCompile: 0, noRun: 0},
+  {name: 'features/datetime-splitchar-lane-disagreement', noCompile: 0, noRun: 0},
+  {name: 'features/decoderSafeMode', noCompile: 0, noRun: 0},
+  {name: 'features/domainAllowedValues', noCompile: 0, noRun: 0},
+  {name: 'features/emailLaneAgreement', noCompile: 0, noRun: 0},
+  {name: 'features/encoderModes', noCompile: 0, noRun: 2},
+  {name: 'features/entryTupleModules', noCompile: 0, noRun: 0},
+  {name: 'features/entryTupleReregister', noCompile: 0, noRun: 1},
+  {name: 'features/entryTupleRunType', noCompile: 0, noRun: 1},
+  {name: 'features/enumBuilder', noCompile: 0, noRun: 1},
+  {name: 'features/errorSubclassWire', noCompile: 6, noRun: 0, noCompileReason: 'class extends Error (scriptc 0.5.1 SC1090)'},
+  {name: 'features/external-module', noCompile: 0, noRun: 2},
+  {name: 'features/familyMetaCoverage', noCompile: 0, noRun: 0},
+  {name: 'features/formatErrorType', noCompile: 0, noRun: 0},
+  {name: 'features/formatLengthOverrides', noCompile: 0, noRun: 0},
+  {name: 'features/formatTransformCallable', noCompile: 2, noRun: 0, noCompileReason: 'callable-to-record layout conversion (scriptc 0.5.1 SC2002)'},
+  {name: 'features/generatedPatternSamples', noCompile: 0, noRun: 0},
+  {name: 'features/getFnHash', noCompile: 0, noRun: 0},
+  {name: 'features/getRTFunctionRecovery', noCompile: 0, noRun: 0},
+  {name: 'features/getRunType', noCompile: 0, noRun: 0},
+  {name: 'features/indexSigNamedSibling', noCompile: 0, noRun: 1},
+  {name: 'features/indexSigUnionDispatch', noCompile: 0, noRun: 0},
+  {name: 'features/injectTypeFnArgs-arity', noCompile: 0, noRun: 0},
+  {name: 'features/issueMapping', noCompile: 0, noRun: 0},
+  {name: 'features/jsOnlyPatterns', noCompile: 0, noRun: 0},
+  {name: 'features/jsonDecodeArrayGuard', noCompile: 0, noRun: 5},
+  {name: 'features/jsonDecodeBadContent', noCompile: 22, noRun: 0, noCompileReason: 'Temporal in payload type (scriptc 0.5.1 SC2020)'},
+  {name: 'features/jsonDecodeWireForm', noCompile: 21, noRun: 0, noCompileReason: 'Temporal and builtin instanceof (scriptc 0.5.1 SC1090/SC2020)'},
+  {name: 'features/jsonMaxBytesOnRow', noCompile: 0, noRun: 1},
+  {name: 'features/jsonRestoreNoMutation', noCompile: 0, noRun: 0},
+  {name: 'features/jsonSchemaClosedness', noCompile: 1, noRun: 0},
+  {name: 'features/jsonSchemaDialectSpec', noCompile: 0, noRun: 0, solo: true},
+  {name: 'features/jsonSchemaDocSuite', noCompile: 297, noRun: 0, noCompileReason: 'branded Date/tuple format in RTStandardSchemaV1 (scriptc 0.5.1 SC2009)'},
+  {name: 'features/jsonSchemaOutput.proto', noCompile: 0, noRun: 0},
+  {name: 'features/jsonSchemaUnionWire', noCompile: 0, noRun: 0},
+  {name: 'features/jsonShapeWire', noCompile: 0, noRun: 0},
+  {name: 'features/jsonValueFactories', noCompile: 0, noRun: 1},
+  {name: 'features/kindConstants', noCompile: 0, noRun: 1},
+  {name: 'features/knowsType', noCompile: 0, noRun: 0},
+  {name: 'features/labeledSlots', noCompile: 0, noRun: 0},
+  {name: 'features/marker-call-position', noCompile: 0, noRun: 0},
+  {name: 'features/mixedRecord', noCompile: 0, noRun: 0},
+  {name: 'features/mockCustomGenerators', noCompile: 1, noRun: 1},
+  {name: 'features/mockFormatTransformDemand', noCompile: 0, noRun: 0},
+  {name: 'features/mockGenerators', noCompile: 0, noRun: 0},
+  {name: 'features/mockNestedCollections', noCompile: 0, noRun: 3},
+  {name: 'features/mockSoundness', noCompile: 0, noRun: 0},
+  {name: 'features/modelTypes', noCompile: 0, noRun: 1},
+  {name: 'features/nativeDateFormat', noCompile: 0, noRun: 0},
+  {name: 'features/nestedMarkerCalls', noCompile: 0, noRun: 1},
+  {name: 'features/nonEnumerableGuard', noCompile: 8, noRun: 0, noCompileReason: 'class extends Error (scriptc 0.5.1 SC1090)'},
+  {name: 'features/numberMultipleOf', noCompile: 0, noRun: 0},
+  {name: 'features/overlappingIndexSignatures', noCompile: 0, noRun: 0},
+  {name: 'features/patternPropsCodecs', noCompile: 0, noRun: 0},
+  {name: 'features/platformTypesNotData', noCompile: 0, noRun: 0},
+  {name: 'features/privateClassFields', noCompile: 9, noRun: 0, noCompileReason: 'typed class field assignment and layout conversion (scriptc 0.5.1)'},
+  {name: 'features/prototypeKeys', noCompile: 1, noRun: 9, solo: true},
+  {name: 'features/pureFn', noCompile: 0, noRun: 0},
+  {name: 'features/recordUnionUnknownKeys', noCompile: 0, noRun: 4},
+  {name: 'features/regexpNotData', noCompile: 0, noRun: 2},
+  {name: 'features/removeUnknownKeysMembers', noCompile: 23, noRun: 0, noCompileReason: 'class symbol index signature and Set<RegExp> (scriptc 0.5.1 SC1090/SC2009)'},
+  {name: 'features/repeatedIndexSignature', noCompile: 0, noRun: 0},
+  {name: 'features/rtUtils', noCompile: 1, noRun: 0},
+  {name: 'features/runtypes', noCompile: 0, noRun: 1},
+  {name: 'features/sameTextLiterals', noCompile: 0, noRun: 0},
+  {name: 'features/serializationNoop', noCompile: 0, noRun: 0},
+  {name: 'features/standardSchemaSuite', noCompile: 298, noRun: 0, noCompileReason: 'branded Date/tuple format in RTStandardSchemaV1 (scriptc 0.5.1 SC2009)'},
+  {name: 'features/symbol-keyed-member-drop', noCompile: 0, noRun: 0},
+  {name: 'features/symbolLiteralWire', noCompile: 0, noRun: 0},
+  {name: 'features/temporal', noCompile: 16, noRun: 0, noCompileReason: 'Temporal (scriptc 0.5.1 SC2020)'},
+  {name: 'features/temporalBuilderParams', noCompile: 2, noRun: 0, noCompileReason: 'Temporal (scriptc 0.5.1 SC2020)'},
+  {name: 'features/temporalFormat', noCompile: 19, noRun: 0, noCompileReason: 'Temporal (scriptc 0.5.1 SC2020)'},
+  {name: 'features/transformIsolation', noCompile: 0, noRun: 0},
+  {name: 'features/transformSpellings', noCompile: 0, noRun: 0},
+  {name: 'features/tupleLabels', noCompile: 0, noRun: 0},
+  {name: 'features/tupleRestNotLastShortWire', noCompile: 0, noRun: 0},
+  {name: 'features/tupleStructuralId', noCompile: 0, noRun: 0},
+  {name: 'features/tupleWireModes', noCompile: 0, noRun: 1},
+  {name: 'features/typeFormats', noCompile: 0, noRun: 1},
+  {name: 'features/unionDecodeAgree', noCompile: 24, noRun: 0, noCompileReason: 'narrowed type assertion at runtime (scriptc 0.5.1)'},
+  {name: 'features/unionEnvelopeIndex', noCompile: 0, noRun: 0},
+  {name: 'features/unionUnknownKeys', noCompile: 0, noRun: 0},
+  {name: 'features/unknownAbsorption', noCompile: 0, noRun: 0},
+  {name: 'features/unknownKeyFamiliesAgree', noCompile: 16, noRun: 0, noCompileReason: 'heterogeneous Object.entries and collection key cast (scriptc 0.5.1 SC1090/SC2020)'},
+  {name: 'features/unknownKeys', noCompile: 3, noRun: 0, solo: true},
+  {name: 'features/unsafePatternOptOut', noCompile: 0, noRun: 0},
+  {name: 'features/unusedBuilderElision', noCompile: 0, noRun: 0},
+  {name: 'features/urlObject', noCompile: 19, noRun: 0, noCompileReason: 'URL/Temporal (scriptc 0.5.1 SC2020)'},
+  {name: 'features/validateOptionsDispatch', noCompile: 0, noRun: 2},
+  {name: 'features/validationErrorPaths', noCompile: 0, noRun: 0},
+  {name: 'features/valueFirstRuntime', noCompile: 0, noRun: 6},
+  {name: 'features/verr-record-array-disagreement', noCompile: 0, noRun: 0},
+  {name: 'features/writtenAnyUnknown', noCompile: 0, noRun: 0},
+];
+
+// Suites compiled with `--fixed-tuples` and compared against vitest.fixedTuples.config.ts.
+const FIXED_TUPLES_SUITES = [
+  {name: 'features/tupleFixedLengthWire', noCompile: 0, noRun: 4},
+  {name: 'features/jsonShapeWire', noCompile: 0, noRun: 0},
+  {name: 'features/tupleWireModes', noCompile: 0, noRun: 1},
+  {name: 'features/jsonSchemaDialectSpec', noCompile: 0, noRun: 0},
+  {name: 'features/jsonDecodeArrayGuard', noCompile: 0, noRun: 5},
+  {name: 'serialization/OptionalUnionEncoding', noCompile: 0, noRun: 0},
+  {name: 'parse/Tuple', noCompile: 0, noRun: 2},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
@@ -229,6 +358,150 @@ const NO_RUN_TESTS = {
     '=JsonValueFns — prepare / restore round-trip the overridden type nested in a parent',
   ],
   'mocking/mockCreditCard': ['=the mock generator and the validator read the SAME rules object'],
+  'features/tupleFixedLengthWire': [
+    '=a long rest decodes without spreading it into one call',
+    '=inside an object, an array and a Map value',
+    '=a root tuple slot that cannot hold null lets a null placeholder through > clone',
+    '=a root tuple slot that cannot hold null lets a null placeholder through > mutate',
+  ],
+  'features/tupleWireModes': ["=mutate: encodes the mode's wire and reads it back"],
+  'features/jsonDecodeArrayGuard': [
+    '=JSON decoders never loop over a non-array length > {"length": 1e9} at \'nums\' is left as it is, and never validates',
+    '=JSON decoders never loop over a non-array length > {"length": 1e9} at \'dates\' is left as it is, and never validates',
+    '=JSON decoders never loop over a non-array length > {"length": 1e9} at \'lookup\' is left as it is, and never validates',
+    '=JSON decoders never loop over a non-array length > {"length": 1e9} at \'bag\' is left as it is, and never validates',
+    '=the compact decoder is guarded too',
+  ],
+  'features/brand': [
+    '=value-first brand tag — runtime > brand is id-neutral: branded twin resolves the SAME cached factory as the unbranded leaf',
+    '=value-first brand tag — runtime > branded value-first converges with the type-first form (one structural id)',
+  ],
+  'features/circular': [
+    '=circular() — recursive schemas without types > object self-ref validates + converges (static & reflect)',
+    '=circular() — recursive schemas without types > array + union self-ref converges',
+    '=circular() — recursive schemas without types > cycle through a record / index-signature converges',
+    '=circular() — recursive schemas without types > cycle through a tuple PROPERTY converges (the case bare tokens broke)',
+    '=circular() — recursive schemas without types > mutual recursion via direct cross-references converges',
+    '=circular() — recursive schemas without types > getValidationErrors via circular() converges',
+    '=circular() — sentinel payloads survive the self-substitution > labeled tuple — beside and carrying the cycle — converges',
+  ],
+  'features/cloneDecodeInsideMapSet': ['=clone drops undeclared keys inside Map values and Set members > mutate keeps the extras, as documented'],
+  'features/cloneRestoreShapes': [
+    '=the clone restore keeps what the type declares > reflection form: the same restore, resolved from a value',
+    '=the clone restore keeps what the type declares > reflection form: the same restore for the Map, resolved from a value',
+    '=the clone restore keeps what the type declares > static form: a registered class comes back through its deserializer',
+    '=the clone restore keeps what the type declares > reflection form: the same restore for the class, resolved from a value',
+  ],
+  'features/compiledFnDataWire': [
+    '=CompiledFnData — the public wire form round-trips > composes a valid function signature, which is what the text is FOR',
+  ],
+  'features/composeBuilders': [
+    '=compose builders — array > validates and converges with the type-first array',
+    '=compose builders — tuple > converges with the type-first tuple (boolean elements)',
+    '=compose builders — tuple with rest > converges with the type-first rest tuple (boolean head + boolean rest)',
+    '=compose builders — union > validates and converges with the type-first union',
+    '=compose builders — intersection > validates the merged object and converges',
+    '=compose builders — record > validates a string-index record and converges',
+    '=compose builders — object (now RunType<T>) > validates via createValidateFn and converges with type-first',
+    '=leaf builders — literal / regexp > literal(value) validates and converges per literal kind',
+    '=compose builders — null member survives composition (InferType carrier) > union keeps the literal(null) arm and converges',
+    '=compose builders — null member survives composition (InferType carrier) > object keeps a null-typed property',
+    '=compose builders — null member survives composition (InferType carrier) > tuple keeps a null slot',
+    '=compose builders — parameters (Parameters<F>) + func tuple-overload > extracts a fixed param tuple and converges (brand-free)',
+    '=compose builders — parameters (Parameters<F>) + func tuple-overload > keeps a trailing-optional param via the func tuple-overload and converges',
+    '=compose builders — parameters (Parameters<F>) + func tuple-overload > treats an omitted params group as no parameters and converges',
+    '=compose builders — record key (string | number | template-literal) > validates a template-literal-keyed record and converges',
+    '=utility builders — convergence with type-first > partial(model) converges with Partial<T>',
+    '=utility builders — convergence with type-first > required(model) converges with Required<T>',
+    '=utility builders — convergence with type-first > pick(model, keys) converges with Pick<T, K>',
+    '=utility builders — convergence with type-first > omit(model, keys) converges with Omit<T, K>',
+    '=utility builders — convergence with type-first > exclude(union, removed) converges with Exclude<U, X>',
+    '=utility builders — convergence with type-first > extract(union, extracted) converges with Extract<U, X>',
+    '=utility builders — convergence with type-first > nonNullable(union) converges with NonNullable<T>',
+    '=utility builders — convergence with type-first > readonly(model) converges with Readonly<T>',
+    '=utility builders — convergence with type-first > returnType(fn) converges with ReturnType<F>',
+    '=utility builders — convergence with type-first > intersection(partial, required(pick)) converges (composite, mirrors intersection_with_required_override)',
+  ],
+  'features/comptimeargs-spread': [
+    '=CompTimeFnArgs spread — option bags > a spread preset selects the JSON strategy (mutate observed)',
+  ],
+  'features/createValidate': ['=createValidateFn<T> — string > repeated calls return the same cached validator instance'],
+  'features/encoderModes': [
+    '=encoder modes — mutate strategy > mutate: mutates input, extras preserved in output',
+    '=encoder modes — round-trip with matching decoder > mutate+mutate round-trips with extras surviving the decode',
+  ],
+  'features/entryTupleReregister': [
+    '=entryTuple / re-registration after a removal > leaves a still-registered closure alone (no re-walk, no reset of the entry)',
+  ],
+  'features/entryTupleRunType': [
+    '=entryTuple / kind-0 per-node runtype registration (allModules) > registers a node graph and patches refs through the per-entry inis',
+  ],
+  'features/enumBuilder': ['=value-first enum builder > both forms ARE the value-union — converge with the equivalent literal union'],
+  'features/external-module': [
+    '=external-module markers > value-first createValidateFn over an imported schema converges with the static form',
+    '=external-module markers > a whole imported const option bag selects the JSON strategy (mutate observed)',
+  ],
+  'features/indexSigNamedSibling': [
+    '=G1 index signature does not corrupt a named sibling property > {p0: number; [k: number]: bigint} keeps p0 a number across every wire',
+  ],
+  'features/jsonMaxBytesOnRow': [
+    '=jsonMaxBytes on the reflection root > (reflect) the value-first form lands on the same root with the same number',
+  ],
+  'features/jsonValueFactories': [
+    '=createPrepareForJsonFn + createRestoreFromJsonFn — the clone pair round-trips > the compact pair round-trips through a positional array',
+  ],
+  'features/kindConstants': [
+    '=RunTypeKind / RunTypeSubKind — public index exports > (reflect) infers from a value and converges on the same node as the static form',
+  ],
+  'features/mockCustomGenerators': ['=custom mock generators > refuse a registration that is not a function'],
+  'features/mockNestedCollections': [
+    '=Set<Map<string, Record<string, string>>> mocks in well under 100 ms',
+    '=Record<string, Set<Map<string, Record<string, string>>>> mocks in well under 100 ms',
+    '=stays deterministic under a seed',
+  ],
+  'features/modelTypes': [
+    '=marker coverage + shared compiled functions > two call sites naming the same derived type share ONE compiled function object',
+  ],
+  'features/nestedMarkerCalls': [
+    '=a marker call nested in another marker call > the nested escape converges with the direct const and the type form',
+  ],
+  'features/prototypeKeys': [
+    '=a declared `prototype` or `constructor` member is ordinary > a REQUIRED member is still required, so a value missing it fails',
+    '=a declared `prototype` or `constructor` member is ordinary > an ABSENT OPTIONAL member is absent, not the inherited Object function',
+    '=the rebuilding encoders and the cloner skip a `__proto__` wire key; the in-place one carries it to a wire the decoders refuse > the rebuilding JSON encoders leave the key out of the wire',
+    '=the rebuilding encoders and the cloner skip a `__proto__` wire key; the in-place one carries it to a wire the decoders refuse > the in-place JSON encoder carries the key through, and the decoder refuses that wire',
+    '=the rebuilding encoders and the cloner skip a `__proto__` wire key; the in-place one carries it to a wire the decoders refuse > the rebuilding encoders leave it out even when the values need no transform',
+    '=the rebuilding encoders and the cloner skip a `__proto__` wire key; the in-place one carries it to a wire the decoders refuse > the exact-shape clone keeps a plain prototype and no inherited admin',
+    '=Map keys and Set members are values, never property names > round-trip through JSON with the three names as Map keys and Set members',
+    '=class deserialization sets the declared properties only, never the keys on the wire > an undeclared key on the body never lands on the instance, whatever the strategy',
+    '=inherited prototype slots are never declared members > a class instance type compiles and validates by its own members only',
+  ],
+  'features/recordUnionUnknownKeys': [
+    '={a: string} | Record<string, number> — no decoder strips and the two-step check says yes',
+    '={a: string} | Record<string, string> — the record can hold the extra key, so keeping it is correct',
+    '={a: string} | {b: number} — the decoder drops the key, so the two-step check sees a clean value',
+    '={a: string} — the plain object baseline',
+  ],
+  'features/regexpNotData': [
+    '=RegExp is not data > the JSON codecs drop the property on every strategy',
+    '=RegExp is not data > a mock carries a RegExp only with nonDataTypes on',
+  ],
+  'features/runtypes': ['=mion > getRunTypeId (reflect) returns the injected id when the transformer is active'],
+  'features/typeFormats': [
+    '=typeFormats — public format-name metadata from the barrel > (reflect) infers the format from a value, matching typeFormats and the static node',
+  ],
+  'features/validateOptionsDispatch': [
+    '=ValidateOptions — different option tuples dispatch to distinct cached factories > the same T with the same options resolves to ONE cached factory',
+    '=ValidateOptions — numberMode selects the base number check > numberMode variants dispatch to distinct cached factories; explicit isFinite collapses to the plain entry',
+  ],
+  'features/valueFirstRuntime': [
+    '=value-first / builders return the live RunType (Tier 2) > string builder returns the RunType for TF.String<P> — static',
+    '=value-first / builders return the live RunType (Tier 2) > string builder returns the RunType for TF.String<P> — reflect',
+    '=value-first / builders return the live RunType (Tier 2) > number builder returns the RunType for TF.Number<P> — static',
+    '=value-first / builders return the live RunType (Tier 2) > number builder returns the RunType for TF.Number<P> — reflect',
+    '=value-first / builders return the live RunType (Tier 2) > object() returns the live composite RunType for the whole model — static',
+    '=value-first / builders return the live RunType (Tier 2) > object() composite RunType converges via reflect form',
+  ],
 };
 
 // Standalone tests cut for scriptc 0.5.1 (branded URL SC2008, Temporal SC2020).
@@ -247,10 +520,34 @@ const NO_COMPILE_TESTS = {
   ],
   'mocking/mockGeneratorNames': ['GEN, the Go table and the built-ins name the same generators'],
   'mocking/mockSeed': ['reproduces Temporal values (compared by string — instances are not structurally deep-equal)'],
+  'features/circular': ['builtin class values inside a cycle converge'],
+  'features/jsonSchemaClosedness': ["the 'compact' wire refuses — positional arrays are not what this document describes"],
+  'features/mockCustomGenerators': ['throw on a value that is not a string'],
+  'features/prototypeKeys': ['a JSON body cannot swap the prototype of a rebuilt instance'],
+  'features/rtUtils': ['derives the body from the live factory when code is absent (functions mode)'],
+  'features/unknownKeys': [
+    'compiles an all-required named child to the key-count compare',
+    'keeps the key scan for a shape with an optional key',
+    'dep-calls the strict child entry from the parent, not the plain one',
+  ],
 };
 
 // JS-only test files that cannot run natively (each entry needs a reason).
-const JS_ONLY_FILES = [];
+const JS_ONLY_FILES = [
+  {file: 'features/classSerializerGenericsWarn.test.ts', reason: 'uses vi.spyOn(console, "warn")'},
+  {file: 'features/countEnumKeys.test.ts', reason: 'monkey-patches Object.keys to count invocations'},
+  {file: 'features/entryTupleLiveFactoryFill.test.ts', reason: 'spies on globalThis.Function and tests new Function fallback'},
+  {file: 'features/entryTuplePureFn.test.ts', reason: 'tests new Function code-string reconstruction of pure fns'},
+  {file: 'features/formatRelativeBounds.test.ts', reason: 'uses vi.useFakeTimers() / vi.setSystemTime()'},
+  {file: 'features/generatedCodeAudit.test.ts', reason: 'audits emitted JS code strings via Function.prototype.toString()'},
+  {file: 'features/jsonSchemaDialectSpecCoverage.test.ts', reason: 'reads spec markdown and test file from repo via node:fs'},
+  {file: 'features/mockFormatSideEffects.test.ts', reason: 'spawns Vite production builds and dynamically imports outputs'},
+  {file: 'features/nativeDateFormatRelative.test.ts', reason: 'uses vi.useFakeTimers() / vi.setSystemTime()'},
+  {file: 'features/precompiledLibraryDedupe.test.ts', reason: 'uses vi.spyOn(console, "warn")'},
+  {file: 'features/publicCompiledFnExports.test.ts', reason: 'tests new Function code reconstruction and Function.prototype.toString()'},
+  {file: 'features/temporalDtsGuard.test.ts', reason: 'reads published dist/**/*.d.ts files from disk via node:fs'},
+  {file: 'features/unsupported-conversion.test.ts', reason: 'spawns mion convert subprocesses over temp files'},
+];
 
 const PACKAGE_JSON = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'));
 const SOURCE_EXPORTS = Object.fromEntries(
@@ -266,7 +563,8 @@ function relativeSpecifier(fromFile, toFile) {
 
 const copyPathOf = (file) => path.join(COPY_ROOT, path.relative(TEST_ROOT, file));
 const isTestFile = (file) => file.startsWith(TEST_ROOT + path.sep) && !file.startsWith(COPY_ROOT + path.sep);
-const suiteRelPath = (suite) => `suites/${suite.name}.test.ts`;
+const suiteRelPath = (suite) =>
+  suite.name.startsWith('features/') ? `${suite.name}.test.ts` : `suites/${suite.name}.test.ts`;
 
 function moduleSpecifiers(sourceFile) {
   const found = [];
@@ -304,14 +602,22 @@ function caseFlag(objectLiteral, mode) {
 }
 
 /** Copies `entry` and every test file it reaches, rewritten for the native build; the `keepTitle` case stays in. */
-function copySuite(entry, flags = {noRun: [], noCompile: [], reasons: new Map()}, copied = new Set(), keepTitle = undefined, noCompileTests = undefined) {
+function copySuite(
+  entry,
+  flags = {noRun: [], noCompile: [], reasons: new Map()},
+  copied = new Set(),
+  keepTitle = undefined,
+  noCompileTests = undefined,
+  suiteScope = undefined
+) {
   if (copied.has(entry)) return flags;
   copied.add(entry);
   const target = copyPathOf(entry);
+  const runnerRel = relativeSpecifier(target, copyPathOf(RUNNER));
   const specifierFor = (specifier) => {
     if (specifier === 'vitest') {
       copySuite(RUNNER, flags, copied, keepTitle);
-      return relativeSpecifier(target, copyPathOf(RUNNER));
+      return runnerRel;
     }
     if (SOURCE_EXPORTS[specifier]) return relativeSpecifier(target, SOURCE_EXPORTS[specifier]);
     if (!specifier.startsWith('.')) return undefined;
@@ -320,7 +626,15 @@ function copySuite(entry, flags = {noRun: [], noCompile: [], reasons: new Map()}
     if (isTestFile(file)) return void copySuite(file, flags, copied, keepTitle);
     return relativeSpecifier(target, file);
   };
-  const rewritten = rewriteSuiteSource(entry, readFileSync(entry, 'utf8'), specifierFor, keepTitle, noCompileTests);
+  if (suiteScope) copySuite(RUNNER, flags, copied, keepTitle);
+  const rewritten = rewriteSuiteSource(
+    entry,
+    readFileSync(entry, 'utf8'),
+    specifierFor,
+    keepTitle,
+    noCompileTests,
+    suiteScope ? {suiteKey: suiteScope, runnerSpec: runnerRel} : undefined
+  );
   flags.noRun.push(...rewritten.noRun);
   flags.noCompile.push(...rewritten.noCompile);
   for (const [prefix, reason] of rewritten.reasons) flags.reasons.set(prefix, reason);
@@ -330,7 +644,14 @@ function copySuite(entry, flags = {noRun: [], noCompile: [], reasons: new Map()}
 }
 
 /** `specifierFor` returns new specifier text or undefined to keep it; `no-compile` cases but `keepTitle` are cut. */
-export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = undefined, noCompileTests = undefined) {
+export function rewriteSuiteSource(
+  fileName,
+  text,
+  specifierFor,
+  keepTitle = undefined,
+  noCompileTests = undefined,
+  suiteScope = undefined
+) {
   const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const edits = [];
   const noRun = [];
@@ -388,6 +709,18 @@ export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = und
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
+  if (suiteScope) {
+    let insertPos = 0;
+    for (const stmt of sourceFile.statements) {
+      if (ts.isImportDeclaration(stmt)) insertPos = stmt.getEnd();
+      else break;
+    }
+    edits.push({
+      start: insertPos,
+      end: insertPos,
+      text: `\nimport {setCurrentSuite as __mionSetSuite} from ${JSON.stringify(suiteScope.runnerSpec)};\n__mionSetSuite(${JSON.stringify(suiteScope.suiteKey)});\n`,
+    });
+  }
   let output = text;
   for (const edit of edits.sort((a, b) => b.start - a.start))
     output = output.slice(0, edit.start) + edit.text + output.slice(edit.end);
@@ -395,7 +728,7 @@ export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = und
 }
 
 // The runner's copy carries the flags: it registers those tests as skipped.
-function writeRunnerFlags(noRunEntries) {
+function writeRunnerFlags(noRunEntries, fixedTuples = false) {
   const runnerCopy = copyPathOf(RUNNER);
   const text = readFileSync(runnerCopy, 'utf8');
   const filled = text
@@ -403,8 +736,13 @@ function writeRunnerFlags(noRunEntries) {
     .replace(
       'const NO_RUN_PREFIXES: [string, string[]][] = [];',
       `const NO_RUN_PREFIXES: [string, string[]][] = ${JSON.stringify(noRunEntries)};`
-    );
-  if (filled.split('const NO_RUN_').length !== 3 || (filled === text && (NO_RUN_FORMS.length || noRunEntries.length)))
+    )
+    .replace('const FIXED_TUPLES = false;', `const FIXED_TUPLES = ${fixedTuples ? 'true' : 'false'};`);
+  if (
+    filled.split('const NO_RUN_').length !== 3 ||
+    !filled.includes(`const FIXED_TUPLES = ${fixedTuples ? 'true' : 'false'};`) ||
+    (filled === text && (NO_RUN_FORMS.length || noRunEntries.length || fixedTuples))
+  )
     throw new Error('scriptc-suites: the flag lists in test/util/nativeRunner.ts moved; update writeRunnerFlags');
   writeFileSync(runnerCopy, filled);
 }
@@ -428,26 +766,41 @@ function ensureScriptc() {
   execFileSync('pnpm', ['rebuild', 'scriptc'], {cwd: REPO_ROOT, stdio: 'inherit'});
 }
 
-function compileCopies(stdout = 'inherit') {
-  console.log('-> mion compile --emit-mode ts');
-  const compileArgs = ['compile', '--tsconfig', TSCONFIG, '--emit-mode', 'ts', '--gen-dir', path.join(OUT_DIR, '.mion')];
+function compileCopies(stdout = 'inherit', fixedTuples = false) {
+  console.log(`-> mion compile --emit-mode ts${fixedTuples ? ' --fixed-tuples' : ''}`);
+  const compileArgs = [
+    'compile',
+    '--tsconfig',
+    TSCONFIG,
+    '--emit-mode',
+    'ts',
+    ...(fixedTuples ? ['--fixed-tuples'] : []),
+    '--gen-dir',
+    path.join(OUT_DIR, '.mion'),
+  ];
   execFileSync(BINARY, [...compileArgs, '--log-style', 'lines'], {cwd: PACKAGE_ROOT, stdio: ['ignore', stdout, 'pipe']});
 }
 
 /** Lists flags a newer scriptc no longer needs: a `no-run` test that passes, a `no-compile` case that builds alone. */
-function recheckFlags(suites, tasks, flagsBySuite, noRunBySuite) {
+function recheckFlags(suites, tasks, flagsBySuite, noRunBySuite, fixedTuples = false) {
   const stale = [];
   const unchecked = [];
   for (const suite of suites) {
+    if (suite.noCompileReason) continue;
     const key = suite.name;
     const binaries = tasks
-      .filter((task) => (task.suite === suite || task.piggyback?.includes(suite)) && existsSync(task.binary))
+      .filter((task) => (task.suite === suite || task.piggyback?.includes(suite) || task.batchSuites?.includes(suite)) && existsSync(task.binary))
       .map((task) => task.binary);
     if (binaries.length === 0) continue;
     const native = new Map();
     for (const binary of binaries) {
       const run = spawnSync(binary, ['--run-skipped', '--suite', key], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
-      for (const [name, status] of parseNativeResults(run.stdout ?? '')) native.set(name, status);
+      for (const line of (run.stdout ?? '').split('\n')) {
+        if (!line.startsWith('@@scriptc-test\t')) continue;
+        const [, status, name, suiteCol] = line.split('\t');
+        if (suiteCol !== undefined && suiteCol !== key) continue;
+        native.set(name, status);
+      }
     }
     for (const name of noRunBySuite.get(key)) {
       if (native.get(name) === 'pass') stale.push(`no-run: ${name}`);
@@ -459,6 +812,22 @@ function recheckFlags(suites, tasks, flagsBySuite, noRunBySuite) {
   for (const suite of suites) {
     const key = suite.name;
     const entry = path.join(TEST_ROOT, suiteRelPath(suite));
+    if (suite.noCompileReason) {
+      console.log(`-> recheck whole-file no-compile: ${key}`);
+      copySuite(entry, undefined, new Set([RUNNER]));
+      try {
+        compileCopies('ignore', fixedTuples);
+      } catch {
+        rmSync(copyPathOf(entry), {force: true});
+        continue;
+      }
+      const binary = path.join(BIN_DIR, 'recheck');
+      const caseEntry = path.join(OUT_DIR, 'test/scriptc-suites', suiteRelPath(suite));
+      const build = spawnSync(SCRIPTC, ['build', caseEntry, '-o', binary], {cwd: OUT_DIR, encoding: 'utf8'});
+      if (build.status === 0) stale.push(`no-compile: ${key} (whole file) builds`);
+      rmSync(copyPathOf(entry), {force: true});
+      continue;
+    }
     const noCompileTests = NO_COMPILE_TESTS[key];
     for (const prefix of flagsBySuite.get(key).noCompile) {
       const title = prefix.startsWith('=clone - ')
@@ -474,7 +843,7 @@ function recheckFlags(suites, tasks, flagsBySuite, noRunBySuite) {
       copySuite(entry, undefined, new Set([RUNNER]), title, noCompileTests);
       // mion compile rejecting the case means the flag is still needed, not that the lane failed.
       try {
-        compileCopies('ignore');
+        compileCopies('ignore', fixedTuples);
       } catch {
         continue;
       }
@@ -486,13 +855,13 @@ function recheckFlags(suites, tasks, flagsBySuite, noRunBySuite) {
     if (flagsBySuite.get(key).noCompile.length) copySuite(entry, undefined, new Set([RUNNER]), undefined, noCompileTests);
   }
   // Back to the generated modules of the restored copies, for `--keep`.
-  if (suites.some((suite) => flagsBySuite.get(suite.name).noCompile.length)) compileCopies('ignore');
+  if (suites.some((suite) => suite.noCompileReason || flagsBySuite.get(suite.name).noCompile.length)) compileCopies('ignore', fixedTuples);
   if (!existsSync(runnerCopy)) throw new Error('scriptc-suites: the recheck lost the runner copy');
   if (unchecked.length) console.log(`-> not rechecked, the binary stopped before them:\n  ${unchecked.join('\n  ')}`);
   console.log(stale.length ? `-> flags no longer needed:\n  ${stale.join('\n  ')}` : '-> no flag found stale');
 }
 
-function nodeResults(suites) {
+function nodeResults(suites, fixedTuples = false) {
   const reportFile = path.join(COPY_ROOT, 'vitest-report.json');
   const files = suites.map((suite) => `test/${suiteRelPath(suite)}`);
   spawnSync(
@@ -502,7 +871,7 @@ function nodeResults(suites) {
       'vitest',
       'run',
       '--config',
-      VITEST_CONFIG,
+      fixedTuples ? VITEST_FIXED_TUPLES_CONFIG : VITEST_CONFIG,
       '--fileParallelism=false',
       '--maxWorkers=1',
       '--reporter=json',
@@ -748,65 +1117,33 @@ function walkTestFiles(dir, prefix = '') {
   return found.sort();
 }
 
-async function main() {
-  const args = process.argv.slice(2);
-  const keep = args.includes('--keep');
-  const recheck = args.includes('--recheck-flags');
-  const only = args.includes('--suite') ? args[args.indexOf('--suite') + 1] : '';
-  const shardArg = args.includes('--shard') ? args[args.indexOf('--shard') + 1] : '';
-  let shard = null;
-  if (args.includes('--shard')) {
-    const match = /^(\d+)\/(\d+)$/.exec(shardArg ?? '');
-    const index = match ? Number(match[1]) : 0;
-    const total = match ? Number(match[2]) : 0;
-    if (!match || index < 1 || total < 1 || index > total) {
-      console.error(`scriptc-suites: --shard needs <index>/<total> (e.g. 1/4), got '${shardArg ?? ''}'.`);
-      process.exit(2);
-    }
-    shard = {index, total};
-  }
-  const allKeys = SUITES.map((suite) => suite.name);
-  const filters = only ? only.split(',').filter(Boolean) : [];
-  if (args.includes('--suite') && (!only || filters.length === 0)) {
-    console.error(`scriptc-suites: --suite needs a name. Try: ${allKeys.slice(0, 10).join(' | ')} ...`);
-    process.exit(2);
-  }
-  const matchesFilter = (key, filter) => (filter.endsWith('/') ? key.startsWith(filter) : key === filter);
-  const unmatchedFilters = filters.filter((filter) => !allKeys.some((key) => matchesFilter(key, filter)));
-  if (unmatchedFilters.length > 0) {
-    console.error(`scriptc-suites: unknown --suite '${unmatchedFilters.join(', ')}'.`);
-    process.exit(2);
-  }
-  const filtered = filters.length === 0 ? SUITES : SUITES.filter((suite) => filters.some((filter) => matchesFilter(suite.name, filter)));
-  const suites = shard ? filtered.filter((_, index) => index % shard.total === shard.index - 1) : filtered;
-  if (!existsSync(BINARY)) {
-    console.error('scriptc-suites: mion-bin/mion is missing — run `pnpm miondevx core build` first.');
-    process.exit(1);
-  }
-  if (!only && (!shard || shard.index === 1)) {
-    const diskFiles = walkTestFiles(path.join(TEST_ROOT, 'suites'), 'suites');
-    const coveredFiles = SUITES.map(suiteRelPath);
-    const coverageProblems = findCoverageProblems({diskFiles, coveredFiles, jsOnlyEntries: JS_ONLY_FILES});
-    if (coverageProblems.length > 0) {
-      console.error(`scriptc-suites: test file coverage check failed:\n  ${coverageProblems.join('\n  ')}`);
-      process.exit(1);
-    }
-  }
+const FEATURE_BATCH_SIZE = 5;
+
+async function runPass({suites, fixedTuples, keep, recheck, noBatch, summaryEntries}) {
   let failed = false;
-  const summaryEntries = [];
+  const label = fixedTuples ? ' [fixed-tuples]' : '';
   try {
-    ensureScriptc();
     rmSync(COPY_ROOT, {recursive: true, force: true});
     const flagsBySuite = new Map();
     const noRunEntries = [];
+    const compiledSuites = suites.filter((suite) => !suite.noCompileReason);
+    const batchableFeatures = noBatch
+      ? []
+      : compiledSuites.filter((suite) => suite.name.startsWith('features/') && !suite.solo && !suite.shardBounds?.length);
+    const batchedKeys = new Set(batchableFeatures.length > 1 ? batchableFeatures.map((suite) => suite.name) : []);
     for (const suite of suites) {
       const key = suite.name;
+      if (suite.noCompileReason) {
+        flagsBySuite.set(key, {noRun: [], noCompile: [], reasons: new Map()});
+        continue;
+      }
       const flags = copySuite(
         path.join(TEST_ROOT, suiteRelPath(suite)),
         undefined,
         undefined,
         undefined,
-        NO_COMPILE_TESTS[key]
+        NO_COMPILE_TESTS[key],
+        batchedKeys.has(key) ? key : undefined
       );
       if (suite.idIntegrity) {
         const mapTitle = (prefix) =>
@@ -839,122 +1176,171 @@ async function main() {
       flagsBySuite.set(key, flags);
       if (flags.noRun.length) noRunEntries.push([key, flags.noRun]);
     }
-    writeRunnerFlags(noRunEntries);
-    compileCopies('inherit');
-    linkPackage();
-    mkdirSync(BIN_DIR, {recursive: true});
     const nativeBySuite = new Map(suites.map((suite) => [suite.name, new Map()]));
     const noRunBySuite = new Map();
-    const suiteKeysInPass = new Set(suites.map((suite) => suite.name));
-    const sourceMetaByKey = new Map();
-    for (const [groups, batches] of Object.entries(ID_INTEGRITY_SHARDS)) {
-      for (const batch of batches) {
-        for (const [suiteName, groupName, fileBase] of batch) {
-          sourceMetaByKey.set(`${suiteName}/${fileBase}`, {groups, suiteName, groupName, fileBase});
+    const tasks = [];
+    if (compiledSuites.length > 0) {
+      writeRunnerFlags(noRunEntries, fixedTuples);
+      compileCopies('inherit', fixedTuples);
+      linkPackage();
+      mkdirSync(BIN_DIR, {recursive: true});
+      const suiteKeysInPass = new Set(compiledSuites.map((suite) => suite.name));
+      const sourceMetaByKey = new Map();
+      for (const [groups, batches] of Object.entries(ID_INTEGRITY_SHARDS)) {
+        for (const batch of batches) {
+          for (const [suiteName, groupName, fileBase] of batch) {
+            sourceMetaByKey.set(`${suiteName}/${fileBase}`, {groups, suiteName, groupName, fileBase});
+          }
         }
       }
-    }
-    const piggybackByGroups = new Map();
-    const piggybackedKeys = new Set();
-    for (const suite of suites) {
-      if (!suite.idIntegrity) continue;
-      const {groups} = suite.idIntegrity;
-      const allSourcesPresent = ID_INTEGRITY_SHARDS[groups].every((batch) =>
-        batch.every(([suiteName, , fileBase]) => suiteKeysInPass.has(`${suiteName}/${fileBase}`))
+      const piggybackByGroups = new Map();
+      const piggybackedKeys = new Set();
+      for (const suite of compiledSuites) {
+        if (!suite.idIntegrity) continue;
+        const {groups} = suite.idIntegrity;
+        const allSourcesPresent = ID_INTEGRITY_SHARDS[groups].every((batch) =>
+          batch.every(([suiteName, , fileBase]) => suiteKeysInPass.has(`${suiteName}/${fileBase}`))
+        );
+        if (!allSourcesPresent) continue;
+        piggybackedKeys.add(suite.name);
+        const list = piggybackByGroups.get(groups) ?? [];
+        list.push(suite);
+        piggybackByGroups.set(groups, list);
+      }
+      for (const suite of compiledSuites) {
+        if (piggybackedKeys.has(suite.name) || batchedKeys.has(suite.name)) continue;
+        tasks.push(...shardEntries(suite));
+      }
+      if (batchedKeys.size > 0) {
+        const outFeatDir = path.join(OUT_DIR, 'test/scriptc-suites/features');
+        for (let i = 0; i < batchableFeatures.length; i += FEATURE_BATCH_SIZE) {
+          const chunk = batchableFeatures.slice(i, i + FEATURE_BATCH_SIZE);
+          const batchIdx = i / FEATURE_BATCH_SIZE;
+          const batchEntry = path.join(outFeatDir, `__batch${batchIdx}.test.ts`);
+          const code = chunk.map((suite) => `import './${path.basename(suiteRelPath(suite))}';`).join('\n') + '\n';
+          writeFileSync(batchEntry, code);
+          tasks.push({
+            suite: chunk[0],
+            batchSuites: chunk,
+            entry: batchEntry,
+            binary: path.join(BIN_DIR, `features-__batch${batchIdx}`),
+          });
+        }
+      }
+      for (const task of tasks) {
+        if (task.batchSuites) continue;
+        const meta = sourceMetaByKey.get(task.suite.name);
+        const piggybacks = meta ? piggybackByGroups.get(meta.groups) : undefined;
+        if (!piggybacks?.length) continue;
+        task.piggyback = piggybacks;
+        const entryText = readFileSync(task.entry, 'utf8');
+        const dataMatch = entryText.match(new RegExp(`from '\\./(${meta.fileBase}(?:\\.__shard\\d+)?\\.ts)'`));
+        const dataName = dataMatch ? dataMatch[1] : `${meta.fileBase}.ts`;
+        const {caseType, caseTypeFile} = idIntegrityCaseType(meta.groups);
+        const assertFns = [...new Set(piggybacks.map((entry) => entry.idIntegrity.assertFn))].join(', ');
+        const blocks = piggybacks
+          .map(
+            (entry) =>
+              `describe(${JSON.stringify(entry.idIntegrity.describe)}, () => {\n` +
+              `${idIntegrityLoopLine(meta.suiteName, meta.groupName, entry.idIntegrity.assertFn, '__idCases')}\n` +
+              `});`
+          )
+          .join('\n');
+        const appendix =
+          `\nimport {${meta.groupName} as __idGroup} from './${dataName}';\n` +
+          `import type {${caseType} as __IdCase} from '${caseTypeFile}';\n` +
+          `import {${assertFns}} from '../../util/idIntegrityAsserts.ts';\n` +
+          `const __idCases: Record<string, __IdCase> = __idGroup;\n` +
+          `${blocks}\n`;
+        writeFileSync(task.entry, entryText + appendix);
+      }
+      const concurrency = availableParallelism();
+      console.log(
+        `-> scriptc build + run${label} (${compiledSuites.length} entries, ${tasks.length} binaries, concurrency ${Math.min(tasks.length, concurrency)})`
       );
-      if (!allSourcesPresent) continue;
-      piggybackedKeys.add(suite.name);
-      const list = piggybackByGroups.get(groups) ?? [];
-      list.push(suite);
-      piggybackByGroups.set(groups, list);
+      await runPool(tasks, concurrency, async ({suite, entry, binary, piggyback, batchSuites}) => {
+        const key = batchSuites ? batchSuites.map((s) => s.name).join(', ') : suite.name;
+        const build = await execAsync(SCRIPTC, ['build', entry, '-o', binary], {
+          cwd: OUT_DIR,
+          encoding: 'utf8',
+          maxBuffer: 64 * 1024 * 1024,
+        });
+        if (build.status !== 0) {
+          console.error(`scriptc-suites: scriptc build failed for ${key}${label}\n${build.stdout}${build.stderr}`);
+          failed = true;
+          return;
+        }
+        const suiteArg = batchSuites
+          ? batchSuites.map((s) => s.name).join(',')
+          : piggyback?.length
+            ? [suite.name, ...piggyback.map((piggybackSuite) => piggybackSuite.name)].join(',')
+            : suite.name;
+        const run = await execAsync(binary, ['--suite', suiteArg], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
+        let hadFail = false;
+        if (batchSuites) {
+          for (const line of run.stdout.split('\n')) {
+            if (!line.startsWith('@@scriptc-test\t')) continue;
+            const [, status, name, suiteCol] = line.split('\t');
+            if (status === 'fail') hadFail = true;
+            const targetMap = nativeBySuite.get(suiteCol);
+            if (targetMap) targetMap.set(name, status);
+          }
+        } else {
+          const merged = nativeBySuite.get(suite.name);
+          for (const [name, status] of parseNativeResults(run.stdout)) {
+            if (status === 'fail') hadFail = true;
+            const target = piggyback?.find((entry) => name.startsWith(entry.idIntegrity.describe + ' > '));
+            if (target) nativeBySuite.get(target.name).set(name, status);
+            else merged.set(name, status);
+          }
+        }
+        if (run.status !== 0 && !hadFail) {
+          console.error(`scriptc-suites: binary exited ${run.status} for ${key}${label}\n${run.stderr}`);
+          failed = true;
+        }
+      });
+      if (failed) throw new Error(`scriptc-suites: build or binary execution failed${label}`);
     }
-    const tasks = suites.flatMap((suite) => (piggybackedKeys.has(suite.name) ? [] : shardEntries(suite)));
-    for (const task of tasks) {
-      const meta = sourceMetaByKey.get(task.suite.name);
-      const piggybacks = meta ? piggybackByGroups.get(meta.groups) : undefined;
-      if (!piggybacks?.length) continue;
-      task.piggyback = piggybacks;
-      const entryText = readFileSync(task.entry, 'utf8');
-      const dataMatch = entryText.match(new RegExp(`from '\\./(${meta.fileBase}(?:\\.__shard\\d+)?\\.ts)'`));
-      const dataName = dataMatch ? dataMatch[1] : `${meta.fileBase}.ts`;
-      const {caseType, caseTypeFile} = idIntegrityCaseType(meta.groups);
-      const assertFns = [...new Set(piggybacks.map((entry) => entry.idIntegrity.assertFn))].join(', ');
-      const blocks = piggybacks
-        .map(
-          (entry) =>
-            `describe(${JSON.stringify(entry.idIntegrity.describe)}, () => {\n` +
-            `${idIntegrityLoopLine(meta.suiteName, meta.groupName, entry.idIntegrity.assertFn, '__idCases')}\n` +
-            `});`
-        )
-        .join('\n');
-      const appendix =
-        `\nimport {${meta.groupName} as __idGroup} from './${dataName}';\n` +
-        `import type {${caseType} as __IdCase} from '${caseTypeFile}';\n` +
-        `import {${assertFns}} from '../../util/idIntegrityAsserts.ts';\n` +
-        `const __idCases: Record<string, __IdCase> = __idGroup;\n` +
-        `${blocks}\n`;
-      writeFileSync(task.entry, entryText + appendix);
-    }
-    const concurrency = availableParallelism();
-    console.log(
-      `-> scriptc build + run (${suites.length} entries, ${tasks.length} binaries, concurrency ${Math.min(tasks.length, concurrency)})`
-    );
-    await runPool(tasks, concurrency, async ({suite, entry, binary, piggyback}) => {
-      const key = suite.name;
-      const build = await execAsync(SCRIPTC, ['build', entry, '-o', binary], {cwd: OUT_DIR, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
-      if (build.status !== 0) {
-        console.error(`scriptc-suites: scriptc build failed for ${key}\n${build.stdout}${build.stderr}`);
-        failed = true;
-        return;
-      }
-      const suiteArg = piggyback?.length ? [key, ...piggyback.map((piggybackSuite) => piggybackSuite.name)].join(',') : key;
-      const run = await execAsync(binary, ['--suite', suiteArg], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
-      const merged = nativeBySuite.get(key);
-      let hadFail = false;
-      for (const [name, status] of parseNativeResults(run.stdout)) {
-        if (status === 'fail') hadFail = true;
-        const target = piggyback?.find((entry) => name.startsWith(entry.idIntegrity.describe + ' > '));
-        if (target) nativeBySuite.get(target.name).set(name, status);
-        else merged.set(name, status);
-      }
-      if (run.status !== 0 && !hadFail) {
-        console.error(`scriptc-suites: binary exited ${run.status} for ${key}\n${run.stderr}`);
-        failed = true;
-      }
-    });
-    if (failed) throw new Error('scriptc-suites: build or binary execution failed');
-    console.log('-> vitest');
-    const nodeByFile = nodeResults(suites);
+    console.log(`-> vitest${label}`);
+    const nodeByFile = nodeResults(suites, fixedTuples);
     for (const suite of suites) {
       const key = suite.name;
       const rel = suiteRelPath(suite);
       const node = parseVitestResults(nodeByFile.get(rel) ?? {testResults: []});
       const native = nativeBySuite.get(key);
       const copied = flagsBySuite.get(key);
-      const deserializeNoRun = [...node.keys()].filter((name) => NO_RUN_FORMS.some((form) => name.endsWith(' — ' + form)));
-      const noRun = new Set([...deserializeNoRun, ...namesFor(node, copied.noRun)]);
-      const unmatched = [...copied.noRun, ...copied.noCompile].filter((prefix) => namesFor(node, [prefix]).size === 0);
+      const deserializeNoRun = suite.noCompileReason
+        ? []
+        : [...node.keys()].filter((name) => NO_RUN_FORMS.some((form) => name.endsWith(' — ' + form)));
+      const noRun = suite.noCompileReason ? new Set() : new Set([...deserializeNoRun, ...namesFor(node, copied.noRun)]);
+      const noCompile = suite.noCompileReason ? new Set(node.keys()) : namesFor(node, copied.noCompile);
+      const unmatched = suite.noCompileReason
+        ? []
+        : [...copied.noRun, ...copied.noCompile].filter((prefix) => namesFor(node, [prefix]).size === 0);
       noRunBySuite.set(key, noRun);
-      const flags = {noRun, noCompile: namesFor(node, copied.noCompile), unmatched, expected: suite};
+      const flags = {noRun, noCompile, unmatched, expected: suite};
       const problems = compareSuite({node, native, flags});
       const totals = summarize({node, native, flags});
-      const noRunReasons = countReasons(node, copied.noRun, copied.reasons, 'scriptc runtime limit');
+      const noRunReasons = suite.noCompileReason
+        ? new Map()
+        : countReasons(node, copied.noRun, copied.reasons, 'scriptc runtime limit');
       if (deserializeNoRun.length) {
         noRunReasons.set('new Function (deserialize form)', (noRunReasons.get('new Function (deserialize form)') ?? 0) + deserializeNoRun.length);
       }
-      const noCompileReasons = countReasons(node, copied.noCompile, copied.reasons, 'scriptc compile limit');
+      const noCompileReasons = suite.noCompileReason
+        ? new Map([[suite.noCompileReason, noCompile.size]])
+        : countReasons(node, copied.noCompile, copied.reasons, 'scriptc compile limit');
       summaryEntries.push({totals, noRunReasons, noCompileReasons});
       console.log(
-        `-> ${key}: ${totals.total} tests, ${totals.passed} passed in the binary, ` +
+        `-> ${key}${label}: ${totals.total} tests, ${totals.passed} passed in the binary, ` +
           `${totals.skipped} skipped at run time (no-run), ${totals.leftOut} left out of the build (no-compile)`
       );
       if (problems.length > 0) {
         failed = true;
-        console.error(`scriptc-suites: ${key} differs between node and the binary:\n  ${problems.join('\n  ')}`);
+        console.error(`scriptc-suites: ${key}${label} differs between node and the binary:\n  ${problems.join('\n  ')}`);
       }
     }
-    if (recheck) recheckFlags(suites, tasks, flagsBySuite, noRunBySuite);
-    console.log(formatRunSummary(summarizeRun({entries: summaryEntries, jsOnlyCount: JS_ONLY_FILES.length})));
+    if (recheck) recheckFlags(suites, tasks, flagsBySuite, noRunBySuite, fixedTuples);
   } catch (error) {
     failed = true;
     if (!(error && typeof error === 'object' && 'status' in error)) console.error(String(error?.message ?? error));
@@ -963,6 +1349,73 @@ async function main() {
     if (keep) console.log(`-> --keep: left ${path.relative(REPO_ROOT, COPY_ROOT)} in place`);
     else rmSync(COPY_ROOT, {recursive: true, force: true});
   }
+  return failed;
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const keep = args.includes('--keep');
+  const recheck = args.includes('--recheck-flags');
+  const noBatch = args.includes('--no-batch');
+  const fixedTuplesOnly = args.includes('--fixed-tuples');
+  const only = args.includes('--suite') ? args[args.indexOf('--suite') + 1] : '';
+  const shardArg = args.includes('--shard') ? args[args.indexOf('--shard') + 1] : '';
+  let shard = null;
+  if (args.includes('--shard')) {
+    const match = /^(\d+)\/(\d+)$/.exec(shardArg ?? '');
+    const index = match ? Number(match[1]) : 0;
+    const total = match ? Number(match[2]) : 0;
+    if (!match || index < 1 || total < 1 || index > total) {
+      console.error(`scriptc-suites: --shard needs <index>/<total> (e.g. 1/4), got '${shardArg ?? ''}'.`);
+      process.exit(2);
+    }
+    shard = {index, total};
+  }
+  const activePool = fixedTuplesOnly ? FIXED_TUPLES_SUITES : SUITES;
+  const allKeys = activePool.map((suite) => suite.name);
+  const filters = only ? only.split(',').filter(Boolean) : [];
+  if (args.includes('--suite') && (!only || filters.length === 0)) {
+    console.error(`scriptc-suites: --suite needs a name. Try: ${allKeys.slice(0, 10).join(' | ')} ...`);
+    process.exit(2);
+  }
+  const matchesFilter = (key, filter) => (filter.endsWith('/') ? key.startsWith(filter) : key === filter);
+  const unmatchedFilters = filters.filter((filter) => !allKeys.some((key) => matchesFilter(key, filter)));
+  if (unmatchedFilters.length > 0) {
+    console.error(`scriptc-suites: unknown --suite '${unmatchedFilters.join(', ')}'.`);
+    process.exit(2);
+  }
+  const filtered =
+    filters.length === 0 ? activePool : activePool.filter((suite) => filters.some((filter) => matchesFilter(suite.name, filter)));
+  const selectedSuites = shard ? filtered.filter((_, index) => index % shard.total === shard.index - 1) : filtered;
+  if (!existsSync(BINARY)) {
+    console.error('scriptc-suites: mion-bin/mion is missing — run `pnpm miondevx core build` first.');
+    process.exit(1);
+  }
+  if (!only && !fixedTuplesOnly && (!shard || shard.index === 1)) {
+    const diskFiles = [
+      ...walkTestFiles(path.join(TEST_ROOT, 'suites'), 'suites'),
+      ...walkTestFiles(path.join(TEST_ROOT, 'features'), 'features'),
+    ].sort();
+    const coveredFiles = [...new Set([...SUITES.map(suiteRelPath), ...FIXED_TUPLES_SUITES.map(suiteRelPath)])];
+    const coverageProblems = findCoverageProblems({diskFiles, coveredFiles, jsOnlyEntries: JS_ONLY_FILES});
+    if (coverageProblems.length > 0) {
+      console.error(`scriptc-suites: test file coverage check failed:\n  ${coverageProblems.join('\n  ')}`);
+      process.exit(1);
+    }
+  }
+  ensureScriptc();
+  const summaryEntries = [];
+  let failed = false;
+  if (fixedTuplesOnly) {
+    failed = await runPass({suites: selectedSuites, fixedTuples: true, keep, recheck, noBatch, summaryEntries});
+  } else {
+    failed = await runPass({suites: selectedSuites, fixedTuples: false, keep: keep && Boolean(only), recheck, noBatch, summaryEntries});
+    if (!only && (!shard || shard.index === 1)) {
+      const fixedFailed = await runPass({suites: FIXED_TUPLES_SUITES, fixedTuples: true, keep, recheck, noBatch, summaryEntries});
+      failed = failed || fixedFailed;
+    }
+  }
+  console.log(formatRunSummary(summarizeRun({entries: summaryEntries, jsOnlyCount: JS_ONLY_FILES.length})));
   if (failed) process.exitCode = 1;
 }
 
