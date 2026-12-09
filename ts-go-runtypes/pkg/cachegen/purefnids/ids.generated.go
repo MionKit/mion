@@ -20,6 +20,7 @@ import "sort"
 const IDPrefix = "_rt:"
 
 const (
+	RelativeNowKey          = "_rt:-3fkAID_79"
 	UniqueArrayItems        = "_rt:-yTRFuK01Y"
 	IsIPV4                  = "_rt:0yJQ37XnmN"
 	IsTimeStringMmss        = "_rt:2xtQHAMu-y"
@@ -40,7 +41,6 @@ const (
 	IsEcmaRegex             = "_rt:Qd_9GJQlOC"
 	IsDateStringMDY         = "_rt:T48n0wyjPx"
 	LuhnSum                 = "_rt:VJiknJ2exR"
-	RelativeNowKey          = "_rt:YRNB-k6FkA"
 	CodePointLength         = "_rt:Z2sc5xQPKB"
 	NewRunTypeErr           = "_rt:_abcB3do2M"
 	IsUUID                  = "_rt:cK87_2eKQW"
