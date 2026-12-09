@@ -424,22 +424,28 @@ export const timeStrToMs = registerPureFnFactory(function () {
 // 'timeOfDay' ignores date components: they are rejected at build time.
 export const relativeNowKey = registerPureFnFactory(function () {
   // Parses the ISO-8601 duration tail.
-  function parseDuration(tail: string): Record<string, number> {
-    const out: Record<string, number> = {years: 0, months: 0, weeks: 0, days: 0, hours: 0, minutes: 0, seconds: 0};
+  function parseDuration(tail: string) {
+    const out = {years: 0, months: 0, weeks: 0, days: 0, hours: 0, minutes: 0, seconds: 0};
     const body = tail.substring(1); // drop leading 'P'
     const tIdx = body.indexOf('T');
     const datePart = tIdx === -1 ? body : body.substring(0, tIdx);
     const timePart = tIdx === -1 ? '' : body.substring(tIdx + 1);
-    const eat = (segment: string, map: Record<string, string>) => {
-      const re = /(\d+)([A-Z])/g;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(segment)) !== null) {
-        const key = map[m[2]];
-        if (key) out[key] = Number(m[1]);
-      }
-    };
-    eat(datePart, {Y: 'years', M: 'months', W: 'weeks', D: 'days'});
-    eat(timePart, {H: 'hours', M: 'minutes', S: 'seconds'});
+    const re = /(\d+)([A-Z])/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(datePart)) !== null) {
+      const val = Number(m[1]);
+      if (m[2] === 'Y') out.years = val;
+      else if (m[2] === 'M') out.months = val;
+      else if (m[2] === 'W') out.weeks = val;
+      else if (m[2] === 'D') out.days = val;
+    }
+    re.lastIndex = 0;
+    while ((m = re.exec(timePart)) !== null) {
+      const val = Number(m[1]);
+      if (m[2] === 'H') out.hours = val;
+      else if (m[2] === 'M') out.minutes = val;
+      else if (m[2] === 'S') out.seconds = val;
+    }
     return out;
   }
   return function _relative_now_key(spec: string, scale: string): () => number {
