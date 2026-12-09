@@ -13,7 +13,7 @@ import {makeExtractors} from '../../../container/benchmarks/_lib/extract-cases.m
 import {stripReturnPredicates} from '../../../container/benchmarks/competitors/typia/strip-predicates.mjs';
 // @ts-expect-error untyped .mjs
 import * as typiaCache from '../../../container/benchmarks/competitors/typia/build-cache.mjs';
-const {checkTypiaBuildCache, computeTypiaBuildHash, writeTypiaBuildHash} = typiaCache;
+const {checkTypiaBuildCache, clearTypiaBuildHash, computeTypiaBuildHash, writeTypiaBuildHash} = typiaCache;
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (relative: string): string => readFileSync(join(REPO_ROOT, relative), 'utf8');
@@ -219,6 +219,9 @@ describe("typia's runtime bundle cache", () => {
       writeFileSync(join(typiaDir, 'dist', 'parse.mjs'), 'export {};\n');
       expect(checkTypiaBuildCache(typiaDir)).toEqual({hit: true, hash: first.hash});
       expect(checkTypiaBuildCache(typiaDir, {force: true})).toEqual({hit: false, hash: first.hash});
+
+      clearTypiaBuildHash(typiaDir);
+      expect(checkTypiaBuildCache(typiaDir)).toEqual({hit: false, hash: first.hash});
     } finally {
       rmSync(root, {recursive: true, force: true});
     }

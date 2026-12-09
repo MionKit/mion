@@ -40,7 +40,7 @@ import ttscEsbuild from '@ttsc/unplugin/esbuild';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {stripReturnPredicates} from './strip-predicates.mjs';
-import {checkTypiaBuildCache, writeTypiaBuildHash} from './build-cache.mjs';
+import {checkTypiaBuildCache, clearTypiaBuildHash, writeTypiaBuildHash} from './build-cache.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -99,6 +99,7 @@ if (isMain) {
   if (cache.hit) {
     console.log(`typia: dist/ up to date (${cache.hash.slice(0, 12)}), skipping build`);
   } else {
+    clearTypiaBuildHash(here);
     const shared = {
       bundle: true,
       format: 'esm',
