@@ -11,7 +11,6 @@ import {entryTupleAt, resolveEntryTupleFn} from '../runtypes/entryTuple.ts';
 import type {RunType} from '../runtypes/types.ts';
 import type {DataOnly} from '../runtypes/dataOnly.ts';
 import type {ValidateFn, GetValidationErrorsFn, ValidateOptions} from '../createRTFunctions.ts';
-import type {FormatErrorsOf} from '../runtypes/formatErrors.ts';
 import type {CompTimeFnArgs, InjectTypeFnArgs} from '../markers.ts';
 import {runTypeErrorsToIssues} from './issueMapping.ts';
 import type {RTValidationIssue} from './issueMapping.ts';
@@ -31,9 +30,12 @@ export type RTValidationResult<Output> = StandardSchemaSuccessResult<Output> | R
 /** ONE object satisfying both spec interfaces: structurally assignable to StandardSchemaV1 and to
  *  StandardJSONSchemaV1, while exposing the structured issue data at the type level. **/
 export interface RTStandardSchemaV1<Input = unknown, Output = Input> {
-  readonly '~standard': Omit<StandardSchemaProps<Input, Output>, 'validate'> & {
+  readonly '~standard': {
+    readonly version: 1;
+    readonly vendor: string;
     readonly validate: (value: unknown) => RTValidationResult<Output> | Promise<RTValidationResult<Output>>;
     readonly jsonSchema: StandardJSONSchemaConverter;
+    readonly types?: StandardSchemaProps<Input, Output>['types'];
   };
 }
 
@@ -41,25 +43,7 @@ export interface RTStandardSchemaV1<Input = unknown, Output = Input> {
 const validateFallback = (() => true) as unknown as ValidateFn;
 const errorsFallback: GetValidationErrorsFn<never> = () => [];
 
-/** Returns a Standard Schema v1 object for `T`, synchronous and `vendor: 'mion'`. On success the input
- *  is narrowed to `DataOnly<T>`, since RunTypes validates the serialisable projection. Accepts either a
- *  value-first `RunType` schema or the type/value reflection form, mirroring `createValidateFn`. **/
-export function createStandardSchema<T>(
-  runType: RunType<T>,
-  options?: CompTimeFnArgs<ValidateOptions>,
-  ids?: InjectTypeFnArgs<T, 'validate', 'validationErrors', 'jsonSchema'>
-): RTStandardSchemaV1<DataOnly<T>>;
-export function createStandardSchema<T>(
-  val?: T,
-  options?: CompTimeFnArgs<ValidateOptions>,
-  ids?: InjectTypeFnArgs<T, 'validate', 'validationErrors', 'jsonSchema'>
-): RTStandardSchemaV1<DataOnly<T>>;
-export function createStandardSchema<T>(
-  valOrSchema?: T | RunType<T>,
-  options?: CompTimeFnArgs<ValidateOptions>,
-  ids?: InjectTypeFnArgs<T, 'validate', 'validationErrors', 'jsonSchema'>
-  // Plain return type here: scriptc cannot compile a call whose implementation returns a conditional type.
-): RTStandardSchemaV1 {
+function createStandardSchemaImpl(valOrSchema?: unknown, _options?: unknown, ids?: unknown): RTStandardSchemaV1 {
   // A value-first schema's runtime `.id` overrides the injected type id, correct even for recursive schemas.
   const runTypeId = isRunTypeValue(valOrSchema) ? valOrSchema.id : undefined;
   // The marker injects the tuples in the Fn-arg order 'validate', 'validationErrors', 'jsonSchema'.
@@ -68,30 +52,39 @@ export function createStandardSchema<T>(
   const jscInjected = entryTupleAt(ids, 2);
   // Resolve each under its own family fnName. The circular-reference guard is compile-time:
   // `{rejectCircularRefs: true}` forked each family's fnHash, so the armed tuples self-guard.
-  const validate = resolveEntryTupleFn<ValidateFn<T>>(
-    'createValidateFn',
-    validateFallback as ValidateFn<T>,
-    runTypeId,
-    valInjected
-  );
-  const getErrors = resolveEntryTupleFn<GetValidationErrorsFn<FormatErrorsOf<T>>>(
+  const validate = resolveEntryTupleFn<ValidateFn>('createValidateFn', validateFallback, runTypeId, valInjected);
+  const getErrors = resolveEntryTupleFn<GetValidationErrorsFn>(
     'createGetValidationErrorsFn',
     errorsFallback,
     runTypeId,
     verrInjected
   );
   const docFn = resolveEntryTupleFn<JsonSchemaDocFn>('createJsonSchemaFn', jsonSchemaDocFallback, runTypeId, jscInjected);
-  const props: RTStandardSchemaV1<DataOnly<T>>['~standard'] = {
+  const props: RTStandardSchemaV1['~standard'] = {
     version: 1,
     vendor: 'mion',
     // One document for both sides (see jsonSchemaDoc.ts).
     jsonSchema: buildJsonSchemaConverter(docFn),
     // Cheap boolean first: zero allocation on the valid path.
-    validate(value: unknown): RTValidationResult<DataOnly<T>> {
-      if (validate(value)) return {value: value as DataOnly<T>};
+    validate(value: unknown): RTValidationResult<unknown> {
+      if (validate(value)) return {value};
       return {issues: runTypeErrorsToIssues(getErrors(value))};
     },
     // `types` is PHANTOM: never assigned at runtime, the declared return type carries it for inference.
   };
   return {'~standard': props};
 }
+
+/** Returns a Standard Schema v1 object for `T`, synchronous and `vendor: 'mion'`. On success the input
+ *  is narrowed to `DataOnly<T>`, since RunTypes validates the serialisable projection. Accepts either a
+ *  value-first `RunType` schema or the type/value reflection form, mirroring `createValidateFn`. **/
+export const createStandardSchema = createStandardSchemaImpl as unknown as (<T>(
+  runType: RunType<T>,
+  options?: CompTimeFnArgs<ValidateOptions>,
+  ids?: InjectTypeFnArgs<T, 'validate', 'validationErrors', 'jsonSchema'>
+) => RTStandardSchemaV1<DataOnly<T>>) &
+  (<T>(
+    val?: T,
+    options?: CompTimeFnArgs<ValidateOptions>,
+    ids?: InjectTypeFnArgs<T, 'validate', 'validationErrors', 'jsonSchema'>
+  ) => RTStandardSchemaV1<DataOnly<T>>);

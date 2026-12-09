@@ -10,7 +10,7 @@ import {builderResult, lastInjectedId, brand, isParamsBag} from '../runtypes/bui
 import type {RunType} from '../runtypes/types.ts';
 import type {InjectRunTypeId, CompTimeArgs} from '../markers.ts';
 import type {LeafType, BrandArg, ExactParams} from '../runtypes/builderTypes.ts';
-import type {GeneratorOrSamplesArg, StringParams, StringParamsValueFirst} from './string/stringFormats.ts';
+import type {GeneratorOrSamplesArg, StringParamsValueFirst} from './string/stringFormats.ts';
 import type {NumberParams, Currency} from './numberFormats.ts';
 import type {BigIntParams} from './bigintFormats.ts';
 import type {NativeDateParams} from './datetime/dateFormats.ts';
@@ -32,11 +32,7 @@ export function string<const P extends StringParamsValueFirst, const B extends s
   brandTag: BrandArg<B>,
   id?: InjectRunTypeId<LeafType<'stringFormat', P, B>>
 ): RunType<LeafType<'stringFormat', P, B>>;
-export function string(
-  formatParamsOrId?: StringParams | InjectRunTypeId<string>,
-  brandOrId?: BrandArg<string> | InjectRunTypeId<string>,
-  id?: InjectRunTypeId<string>
-): RunType<string> {
+export function string(formatParamsOrId?: unknown, brandOrId?: unknown, id?: unknown): RunType<string> {
   const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'string', formatParams});
 }
@@ -52,11 +48,7 @@ export function number<const P extends NumberParams, const B extends string>(
   brandTag: BrandArg<B>,
   id?: InjectRunTypeId<LeafType<'numberFormat', P, B>>
 ): RunType<LeafType<'numberFormat', P, B>>;
-export function number(
-  formatParamsOrId?: NumberParams | InjectRunTypeId<number>,
-  brandOrId?: BrandArg<string> | InjectRunTypeId<number>,
-  id?: InjectRunTypeId<number>
-): RunType<number> {
+export function number(formatParamsOrId?: unknown, brandOrId?: unknown, id?: unknown): RunType<number> {
   const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'number', formatParams});
 }
@@ -72,13 +64,9 @@ export function currency<const P extends NumberParams, const B extends string>(
   brandTag: BrandArg<B>,
   id?: InjectRunTypeId<LeafType<'numberFormat', P & {isCurrency: true}, B>>
 ): RunType<LeafType<'numberFormat', P & {isCurrency: true}, B>>;
-export function currency(
-  formatParamsOrId?: NumberParams | InjectRunTypeId<number>,
-  brandOrId?: BrandArg<string> | InjectRunTypeId<number>,
-  id?: InjectRunTypeId<number>
-): RunType<number> {
+export function currency(formatParamsOrId?: unknown, brandOrId?: unknown, id?: unknown): RunType<number> {
   const formatParams = isParamsBag(formatParamsOrId)
-    ? {...(formatParamsOrId as NumberParams), isCurrency: true}
+    ? {...(formatParamsOrId as Record<string, unknown>), isCurrency: true}
     : {isCurrency: true};
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'number', formatParams});
 }
@@ -94,11 +82,7 @@ export function bigInt<const P extends BigIntParams, const B extends string>(
   brandTag: BrandArg<B>,
   id?: InjectRunTypeId<LeafType<'bigintFormat', P, B>>
 ): RunType<LeafType<'bigintFormat', P, B>>;
-export function bigInt(
-  formatParamsOrId?: BigIntParams | InjectRunTypeId<bigint>,
-  brandOrId?: BrandArg<string> | InjectRunTypeId<bigint>,
-  id?: InjectRunTypeId<bigint>
-): RunType<bigint> {
+export function bigInt(formatParamsOrId?: unknown, brandOrId?: unknown, id?: unknown): RunType<bigint> {
   const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'bigint', formatParams});
 }
@@ -114,11 +98,7 @@ export function date<const P extends NativeDateParams, const B extends string>(
   brandTag: BrandArg<B>,
   id?: InjectRunTypeId<LeafType<'nativeDate', P, B>>
 ): RunType<LeafType<'nativeDate', P, B>>;
-export function date(
-  formatParamsOrId?: NativeDateParams | InjectRunTypeId<Date>,
-  brandOrId?: BrandArg<string> | InjectRunTypeId<Date>,
-  id?: InjectRunTypeId<Date>
-): RunType<Date> {
+export function date(formatParamsOrId?: unknown, brandOrId?: unknown, id?: unknown): RunType<Date> {
   const formatParams = isParamsBag(formatParamsOrId) ? formatParamsOrId : {};
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'date', formatParams});
 }
