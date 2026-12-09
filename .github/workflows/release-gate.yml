@@ -48,11 +48,11 @@ permissions:
 jobs:
   build:
     name: build + full source suite + pack
-    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/bootstrap
       - uses: ./.github/actions/resolver
         with:
@@ -102,22 +102,6 @@ jobs:
         uses: ./.github/actions/cache-playground-wasm
       - name: Build the playground wasm
         run: node container/website/site-layers/mion-io/scripts/build-playground.mjs
-      # ARM64 runners ship no Google Chrome, so securityBrowser.spec.ts needs Playwright's own Chromium.
-      - name: Key Playwright Chromium cache
-        id: pw-ver
-        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright Chromium
-        id: pw-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ steps.pw-ver.outputs.version }}
-      - name: Install Playwright Chromium
-        if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: pnpm exec playwright install --with-deps chromium
-      - name: Install Playwright Chromium OS deps
-        if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: pnpm exec playwright install-deps chromium
       - name: Full JS suite (builds the resolver + dists via pretest; runs fuzz)
         run: pnpm test
       # A spawned resolver that PANICS writes its full stdout+stderr here (the
@@ -169,10 +153,10 @@ jobs:
   # Not in ci.yml: running the converted tree is too slow per PR; ci.yml checks only the refusal count.
   converted-suites:
     name: suite tree in the value forms
-    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/bootstrap
       - uses: ./.github/actions/resolver
       # The command spawns mion-bin/mion and the vitest project reads both
@@ -209,12 +193,12 @@ jobs:
   # same registry.
   pick:
     name: pick soak lanes
-    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       lanes: ${{ steps.pick.outputs.lanes }}
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 26
@@ -231,7 +215,7 @@ jobs:
   fuzz-soak:
     name: fuzz soak · ${{ matrix.lane }}
     needs: pick
-    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     # A soak that overruns is a finding too (a single pathological iteration, not a harness
     # failure), so bound the job rather than letting a wedged lane hold the gate open.
     timeout-minutes: 45
@@ -240,7 +224,7 @@ jobs:
       matrix:
         lane: ${{ fromJSON(needs.pick.outputs.lanes) }}
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/bootstrap
       - uses: ./.github/actions/resolver
         with:
@@ -278,9 +262,9 @@ jobs:
           # CI-guarded host-npx fallback: on-runner verdaccio + the per-OS
           # host-native binary smoke only (the bundler matrix is OS-agnostic and
           # does not repeat per-OS).
-          - {runner: blacksmith-4vcpu-ubuntu-2604, pkg: linux-x64, backend: container}
-          - {runner: blacksmith-6vcpu-macos-15, pkg: darwin-arm64, backend: host-npx}
-          - {runner: blacksmith-4vcpu-windows-2025, pkg: win32-x64, backend: host-npx}
+          - {runner: ubuntu-latest, pkg: linux-x64, backend: container}
+          - {runner: macos-15, pkg: darwin-arm64, backend: host-npx}
+          - {runner: windows-latest, pkg: win32-x64, backend: host-npx}
     runs-on: ${{ matrix.runner }}
     # packages:read lets the container backend (ubuntu) pull the prebuilt shared image.
     permissions:
@@ -333,7 +317,7 @@ jobs:
   binary-exec:
     name: binary-exec linux/${{ matrix.pkg }}
     needs: build
-    runs-on: blacksmith-2vcpu-ubuntu-2604
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
@@ -361,15 +345,13 @@ jobs:
 
   benchmarks:
     name: validation + type-cost benchmarks (podman)
-    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     # CI never builds the shared image; it pulls the prebuilt one (needs packages:read).
     permissions:
       contents: read
       packages: read
     steps:
-      - uses: useblacksmith/checkout@v1
-        with:
-          dissociate: true
+      - uses: actions/checkout@v5
       # Reclaim preinstalled cruft before the image pull + Go build-cache restore.
       - uses: ./.github/actions/free-disk
       - uses: ./.github/actions/bootstrap
@@ -398,7 +380,7 @@ jobs:
 
   website-build:
     name: static docs site build (podman)
-    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     # Prove the static site builds. CI never builds the image; it pulls the
     # prebuilt one. This is a build check only - the real bench-data-baked deploy
     # happens in publish.yml.
@@ -406,9 +388,7 @@ jobs:
       contents: read
       packages: read
     steps:
-      - uses: useblacksmith/checkout@v1
-        with:
-          dissociate: true
+      - uses: actions/checkout@v5
       # Reclaim preinstalled cruft before the image pull + Go build-cache restore.
       - uses: ./.github/actions/free-disk
       # `container-build` runs on the HOST to drive podman and prebuild the playground assets (the resolver

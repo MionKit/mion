@@ -35,12 +35,12 @@ permissions:
 
 jobs:
   wait:
-    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.minutes }}
     outputs:
       lanes: ${{ steps.decide.outputs.lanes }}
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v5
         with:
           # the base comparison in the re-decide
           fetch-depth: 2
@@ -62,5 +62,3 @@ jobs:
         with:
           lanes: ${{ inputs.lanes }}
           supersede: 'false'
-          blacksmith-token: ${{ secrets.BLACKSMITH_API_TOKEN }}
-          blacksmith-org: ${{ vars.BLACKSMITH_ORG || github.repository_owner }}

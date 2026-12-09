@@ -22,11 +22,11 @@ permissions:
 jobs:
   soak:
     name: fuzz soak · nondata
-    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     # 10 minutes of fuzzing plus the build and the soak headroom; an overrun is a finding.
     timeout-minutes: 45
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/bootstrap
       - uses: ./.github/actions/resolver
       - name: Build the resolver + dists

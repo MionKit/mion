@@ -59,10 +59,6 @@ export const REGISTRY = [
   {name: 'GHCR_USER', scope: 'dev', task: '-', desc: 'GHCR login user (cosmetic; the PAT authenticates; default M-jerez)'},
   {name: 'GHCR_REGISTRY', scope: 'dev', task: '-', desc: 'GHCR registry host (default ghcr.io)'},
 
-  // — Blacksmith CI (org-level CLI token + org slug for cache queries/cleanup) —
-  {name: 'BLACKSMITH_API_TOKEN', scope: 'secret', task: 'ci', desc: 'Blacksmith org-level CLI token for cache listing and cleanup in CI (blacksmith org-token create)'},
-  {name: 'BLACKSMITH_ORG', scope: 'dev', task: 'ci', desc: 'Blacksmith GitHub organization slug (default MionKit)'},
-
   // — image source toggles (opt out of the GHCR pull; build/use a local image) —
   {name: 'MION_WEBSITE_USE_LOCAL', scope: 'dev', task: '-', desc: 'Build the shared image locally instead of pulling from GHCR'},
   {name: 'MION_VALIDATION_BENCH_USE_LOCAL', scope: 'dev', task: '-', desc: 'Build the shared image locally for benchmark runs'},

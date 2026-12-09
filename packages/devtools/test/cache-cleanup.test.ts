@@ -61,64 +61,46 @@ describe('cache cleanup — the weekly trim of main', () => {
   it('runs dry by default when started by hand', () => {
     const workflow = readFileSync(join(REPO_ROOT, '.github/workflows/cache-cleanup.yml'), 'utf8');
     expect(workflow).toMatch(/dry-run:\n\s+description: [^\n]+\n\s+type: boolean\n\s+default: true/);
-    expect(workflow).toContain('BLACKSMITH_API_TOKEN');
+    expect(workflow).toContain('actions: write');
   });
 });
 
 describe('cache cleanup — the command', () => {
-  const bsEntry = (key: string, scope: string, day = 1) => ({
-    key,
-    version: `v-${key}`,
-    scope,
-    last_used_at: `2026-09-${String(day).padStart(2, '0')}T00:00:00Z`,
-    size_bytes: 1000,
-  });
-  const listed = {
-    entries: [
-      bsEntry('Linux-X64-gocache-v2-a', PR),
-      bsEntry('mion-go-bins-linux-x64-1', PR),
-      bsEntry('mion-lane-green-js-a', PR),
-    ],
-    pagination: {has_more_pages: false},
-  };
-  const fakeBs = (deleteResult: {status: number; stderr: string}) => {
+  const listed = [cache('Linux-X64-gocache-v2-a', PR), cache('mion-go-bins-linux-x64-1', PR), cache('mion-lane-green-js-a', PR)];
+  const fakeGh = (deleteResult: {status: number; stderr: string}) => {
     const calls: string[][] = [];
-    const bs = (args: string[]) => {
+    const gh = (args: string[]) => {
       calls.push(args);
       if (args[1] === 'list') return {status: 0, stdout: JSON.stringify(listed), stderr: ''};
       return {...deleteResult, stdout: ''};
     };
-    return {
-      bs,
-      calls,
-      deletes: () => calls.filter((args) => args[1] === 'delete').map((args) => args[args.indexOf('--key') + 1]),
-    };
+    return {gh, calls, deletes: () => calls.filter((args) => args[1] === 'delete').map((args) => args[2])};
   };
 
-  it('deletes each doomed cache by key, and never a marker', () => {
-    const fake = fakeBs({status: 0, stderr: ''});
-    main(['--closed-ref', PR, '--repo', 'MionKit/mion'], {bs: fake.bs});
-    expect(fake.calls[0]).toEqual(expect.arrayContaining(['cache', 'list', '--repo', 'MionKit/mion']));
-    expect(fake.deletes()).toEqual(['Linux-X64-gocache-v2-a', 'mion-go-bins-linux-x64-1']);
+  it('deletes each doomed cache by id, and never a marker', () => {
+    const fake = fakeGh({status: 0, stderr: ''});
+    main(['--closed-ref', PR], {gh: fake.gh});
+    expect(fake.calls[0]).toEqual(expect.arrayContaining(['cache', 'list', '--ref', PR]));
+    expect(fake.deletes()).toEqual([`Linux-X64-gocache-v2-a@${PR}`, `mion-go-bins-linux-x64-1@${PR}`]);
   });
 
   it('deletes nothing on a dry run', () => {
-    const fake = fakeBs({status: 0, stderr: ''});
-    main(['--closed-ref', PR, '--dry-run'], {bs: fake.bs});
+    const fake = fakeGh({status: 0, stderr: ''});
+    main(['--closed-ref', PR, '--dry-run'], {gh: fake.gh});
     expect(fake.deletes()).toEqual([]);
   });
 
   it('treats a cache another run already deleted as done', () => {
-    expect(() => main(['--closed-ref', PR], {bs: fakeBs({status: 1, stderr: 'HTTP 404: Not Found'}).bs})).not.toThrow();
+    expect(() => main(['--closed-ref', PR], {gh: fakeGh({status: 1, stderr: 'HTTP 404: Not Found'}).gh})).not.toThrow();
   });
 
   // A read-only token deletes nothing; the job must not go green anyway.
   it('fails when a delete is refused', () => {
-    const fake = fakeBs({status: 1, stderr: 'HTTP 403: Resource not accessible by integration'});
-    expect(() => main(['--closed-ref', PR], {bs: fake.bs})).toThrow(/2 cache\(s\) not deleted/);
+    const fake = fakeGh({status: 1, stderr: 'HTTP 403: Resource not accessible by integration'});
+    expect(() => main(['--closed-ref', PR], {gh: fake.gh})).toThrow(/2 cache\(s\) not deleted/);
   });
 
   it.each([[[]], [['--closed-ref']], [['--closed-ref', '--dry-run']]])('refuses %j', (argv) => {
-    expect(() => main(argv, {bs: fakeBs({status: 0, stderr: ''}).bs})).toThrow(/cache-cleanup:/);
+    expect(() => main(argv, {gh: fakeGh({status: 0, stderr: ''}).gh})).toThrow(/cache-cleanup:/);
   });
 });

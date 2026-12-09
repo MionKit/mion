@@ -28,14 +28,14 @@ jobs:
   fork-notice:
     name: benchmark report · fork pull request
     if: github.event_name == 'pull_request' && github.event.label.name == 'bench-report' && github.event.pull_request.head.repo.fork
-    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     steps:
       - run: echo "::notice::bench-report needs the registry secret and a write token, which a fork pull request does not get. Run it from a branch of this repository."
 
   dispatch:
     name: benchmark report · start on the default branch
     if: github.event_name == 'pull_request' && github.event.label.name == 'bench-report' && !github.event.pull_request.head.repo.fork
-    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     permissions:
       # start the workflow_dispatch run
       actions: write
