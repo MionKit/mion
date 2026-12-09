@@ -60,8 +60,7 @@ function stripKeys(value: unknown, drop: (key: string) => boolean): unknown {
   return value;
 }
 
-// Every case registers its rule ID here; `covers every rule` pins the set
-// EQUAL to what the spec declares, in both directions.
+// Keep the `rule('<id>', ...)` call shape: jsonSchemaDialectSpecCoverage.test.ts scans it against the spec.
 function rule(id: string, title: string, body: () => void): void {
   it(`${id} — ${title}`, body);
 }

@@ -47,10 +47,7 @@ function validateVariantToken(options: FnHashOptions | undefined): string {
   return hit ? suffix : '';
 }
 
-/** Resolve the version-independent fnHash for a function family (+ options).
- *  Throws on an unknown fnKey or an option combination with no matching variant
- *  (e.g. an unknown JSON `strategy`). Accepts any string so a framework can pass
- *  a dynamic key; known keys get autocomplete via FnHashKey. */
+/** Resolves a family's version-independent fnHash; `string & {}` allows dynamic keys while keeping autocomplete. */
 export function getFnHash(fnKey: FnHashKey | (string & {}), options?: FnHashOptions): string {
   const entry = Object.prototype.hasOwnProperty.call(FN_HASHES, fnKey)
     ? (FN_HASHES[fnKey as FnHashKey] as FnHashEntry)
@@ -59,7 +56,7 @@ export function getFnHash(fnKey: FnHashKey | (string & {}), options?: FnHashOpti
   let token = '';
   if (entry.axis === 'validateOptions') token = validateVariantToken(options);
   else if (entry.axis === 'jsonStrategy') token = options?.strategy ?? entry.defaultVariant ?? '';
-  // Mirror of Go's circularCanonicalSuffix: the armed variant's token is the base token plus 'C'.
+  // Mirrors Go's circularCanonicalSuffix.
   if (entry.circularGuarded && options?.rejectCircularRefs) token += 'C';
   const hash = Object.prototype.hasOwnProperty.call(entry.variants, token) ? entry.variants[token] : undefined;
   if (hash === undefined) throw new Error(`getFnHash: fnKey ${JSON.stringify(fnKey)} has no ${JSON.stringify(token)} variant`);

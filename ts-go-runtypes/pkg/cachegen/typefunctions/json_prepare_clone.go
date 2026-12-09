@@ -309,8 +309,7 @@ func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 	}
 }
 
-// hasOptionalConstructorProp reports whether rt declares an optional `constructor` property: TS checks an object
-// literal's inherited `Object.prototype.constructor: Function` against it, rejecting `{other: v.other}: T_<id>`.
+// TS checks inherited Object.prototype.constructor against optional constructor props, rejecting `{...}: T_<id>`.
 func hasOptionalConstructorProp(rt *reflection.RunType, ctx *EmitContext) bool {
 	for _, child := range objectMembers(rt) {
 		resolved := ctx.ResolveRef(child)

@@ -856,12 +856,8 @@ func addFullStop(code string) string {
 	return code + ";"
 }
 
-// createFnInContext registers `const ctxFn<N> = function(<params>){…}` as a context line and returns the
-// call expression for the parent's expression slot. The factory-LOCAL analogue of a dep call: the block
-// becomes a closure created ONCE per factory materialization instead of an IIFE allocated on every call.
-// A CodeS body gets `return ` prepended; a CodeRB body carries its own returns and moves verbatim. params
-// deliberately shadow the enclosing bindings BY NAME so the body text moves unchanged, which is safe because
-// every outer reference in a moved block is read-only and context consts resolve through the closure.
+// Hoists a block to a closure created once per factory instead of a per-call IIFE.
+// Params shadow outer names so body text moves verbatim (outer refs are read-only; context consts close over).
 func (w *Walker) createFnInContext(body string, codeType CodeType, params, args []string) string {
 	name := w.nextLocalVar("ctxFn")
 	prefix := ""

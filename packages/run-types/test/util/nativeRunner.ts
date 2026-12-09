@@ -3,7 +3,7 @@
 import {describe as nodeDescribe, it as nodeIt} from 'node:test';
 import assert from 'node:assert';
 
-// Filled in by the lane in its copy of this file: the test-name endings, per-suite prefixes flagged `no-run`, and mode.
+// Rewritten by the scriptc-suites lane in its copy of this file.
 const NO_RUN_FORMS: string[] = [];
 const NO_RUN_PREFIXES: [string, string[]][] = [];
 const FIXED_TUPLES = false;
@@ -57,7 +57,7 @@ function isNoRun(name: string, fullName: string): boolean {
   return false;
 }
 
-// Functions that call the node:test ones: re-exporting the node:test bindings does not compile.
+// Wrap instead of re-exporting: direct node:test re-exports do not compile.
 export function describe(name: string, body: () => void): void {
   nodeDescribe(name, () => {
     describeNames.push(name);
@@ -140,7 +140,6 @@ it.skip = (name: string, body: () => void): void => {
   nodeIt(name, {skip: true}, body);
 };
 
-// A test skipped by its condition reports `skip`, as vitest does.
 it.skipIf =
   (condition: unknown) =>
   (name: string, body: () => void): void => {
