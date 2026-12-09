@@ -4,8 +4,8 @@ name: prod · deploy website
 # and npm fires no usable webhook to trigger it. Run it AFTER `pnpm miondevx release stage-approve`,
 # from `prod` after a release or from `main` for a docs-only fix; both ship the live site. See SETUP.md.
 # `dry_run` runs the whole build on either ref before anything is live and ships nothing.
-# `reuse_benchmarks` ships the last deploy's benchmark data, skipping an hour of benchmarks. From `main`: docs-only
-# deploys. From `prod` (`stage-approve --reuse-benchmarks`): the release's dry run, same tree only.
+# `reuse_benchmarks` ships the last deploy's benchmark data, skipping the Blacksmith benchmark job entirely.
+# From `main`: docs-only deploys ($0 on GitHub). From `prod` (`stage-approve --reuse-benchmarks`): the release's dry run, same tree only.
 # A real prod deploy attaches bench-data/ to the version's GitHub Release, once: the release-day numbers stay.
 on:
   workflow_dispatch:
@@ -37,34 +37,80 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy-website:
-    name: build + deploy the docs site to Cloudflare Pages
-    # Dedicated 4-core/16 GB ARM64 larger runner (Team plan). GitHub's Linux ARM64 hosted
-    # runners are Cobalt 100 (Neoverse N2) — a modern core, not the old x64 silicon the
-    # standard runners share. The PUBLISHED benchmark numbers are generated in this job
-    # (pnpm miondevx website build -> website-bench): a dedicated VM cuts benchmark VARIANCE vs
-    # the shared 2-core runner, and arm64 matches the Apple-Silicon dev machines +
-    # Graviton/Cobalt prod most consumers actually run on. The pipeline is node/Go with a
-    # multi-arch image (linux/amd64,linux/arm64), so it runs natively on arm64.
+  measure-benchmarks:
+    name: measure published benchmarks (Blacksmith ARM64)
+    if: ${{ !inputs.reuse_benchmarks }}
+    # Dedicated 4-core/12 GB ARM64 runner on Blacksmith (stays within Blacksmith's free $12/mo tier).
+    # Only the published benchmarks run here; the static site build + Cloudflare deploy runs on free ubuntu-latest.
     runs-on: blacksmith-4vcpu-ubuntu-2604-arm
-    environment: production
-    outputs:
-      deployed: ${{ steps.deploy.outcome == 'success' }}
-    # packages:read pulls the prebuilt shared image.
     permissions:
       contents: read
       packages: read
-      # reuse_benchmarks reads the last deploy's artifact.
+    steps:
+      - name: Refuse to deploy from a ref that is not main or prod
+        if: github.ref_name != 'main' && github.ref_name != 'prod'
+        run: |
+          echo "::error::website-deploy targets the LIVE site and runs from 'main' or 'prod' only; got '${{ github.ref_name }}'."
+          exit 1
+      - uses: useblacksmith/checkout@v1
+        with:
+          dissociate: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Verify the deploy target is the live npm release (abort otherwise)
+        if: ${{ !inputs.dry_run }}
+        run: node scripts/miondevx.mjs release verify-live
+      - uses: ./.github/actions/free-disk
+      - uses: ./.github/actions/bootstrap
+      - uses: ./.github/actions/resolver
+        with:
+          toolchain: 'true'
+      - name: podman version
+        run: podman --version
+      - name: Pull the prebuilt shared image (CI never builds it)
+        uses: ./.github/actions/pull-shared-image
+      - name: Pull the prebuilt mion-bench image (CI never builds it)
+        uses: ./.github/actions/pull-shared-image
+        with:
+          remote: ghcr.io/mionkit/mion-bench:latest
+          local-tag: mion-bench:dev
+      - name: Run all website benchmarks
+        run: pnpm miondevx bench website-bench
+      # The tree these numbers were measured on: a prod reuse checks it, and a reuse run carries it along.
+      - name: Record the measured tree in bench-data/
+        run: git rev-parse 'HEAD^{tree}' > container/website/site-layers/mion-io/public/bench-data/tree
+      - name: Upload bench-data artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: website-bench-data
+          path: container/website/site-layers/mion-io/public/bench-data
+          retention-days: 7
+          if-no-files-found: error
+      # REPORT-ONLY until the arm64 numbers are read. Runs after upload so a regression never blocks bench-data.
+      - name: Engine-branch throughput check (counter inversion, node + bun)
+        env:
+          MION_VALIDATION_BENCH_ENGINE_ASSERT: '0'
+        run: pnpm miondevx bench engine-check
+
+  deploy-website:
+    name: build + deploy the docs site to Cloudflare Pages
+    needs: measure-benchmarks
+    if: ${{ !cancelled() && (needs.measure-benchmarks.result == 'success' || needs.measure-benchmarks.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    environment: production
+    outputs:
+      deployed: ${{ steps.deploy.outcome == 'success' }}
+    # packages:read pulls the prebuilt shared image; actions:read fetches the last deploy's artifact on reuse_benchmarks.
+    permissions:
+      contents: read
+      packages: read
       actions: read
     env:
       # The project name is not a secret, so it is a repo variable.
       CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'mion' }}
     steps:
-      # FIRST, and free: the deploy below pins --branch=prod, so whatever ref this runs
-      # from goes LIVE. Only `main` and `prod` are ever meant to; a dispatch from a
-      # feature branch is a mistake, and it used to be a harmless one (it produced a
-      # preview). Now it would publish that branch's docs to the real site, so refuse
-      # it here rather than rely on verify-live, which only checks the VERSION.
       - name: Refuse to deploy from a ref that is not main or prod
         if: github.ref_name != 'main' && github.ref_name != 'prod'
         run: |
@@ -73,15 +119,7 @@ jobs:
       - name: Log the version being deployed (informational)
         if: inputs.version != ''
         run: echo "Deploying docs after v${{ inputs.version }} went live (site builds from the repo, not npm)."
-      - uses: useblacksmith/checkout@v1
-        with:
-          dissociate: true
-      # Deploy guard, FIRST and cheap: the docs site builds from THIS repo, so refuse to
-      # ship it unless the checked-out tree is the version actually LIVE on npm — every
-      # published package in lockstep. A wrong-ref dispatch (main with an unpublished
-      # bump, or prod before `pnpm miondevx release stage-approve`) aborts here in seconds,
-      # before the multi-minute image pull + site build. node-only (miondevx is zero-dep) so it
-      # needs no bootstrap — mirrors publish.yml's pnpm-free `node scripts/miondevx.mjs` step.
+      - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 26
@@ -90,9 +128,14 @@ jobs:
       - name: Verify the deploy target is the live npm release (abort otherwise)
         if: ${{ !inputs.dry_run }}
         run: node scripts/miondevx.mjs release verify-live
-      # reuse_benchmarks, also first and cheap: every deploy (dry runs too) uploads the built site as
-      # `website-output-deploy`, bench-data/ included. Take the newest unexpired one, and fail here
-      # rather than ship empty benchmark pages when none is left.
+      # Fresh benchmark data from measure-benchmarks in this run.
+      - name: Download measured bench-data
+        if: ${{ !inputs.reuse_benchmarks }}
+        uses: actions/download-artifact@v8
+        with:
+          name: website-bench-data
+          path: container/website/site-layers/mion-io/public/bench-data
+      # reuse_benchmarks: take the newest unexpired `website-output-deploy` artifact, bench-data/ included.
       - name: Find the last deploy's benchmark data (reuse_benchmarks)
         id: last-bench
         if: ${{ inputs.reuse_benchmarks }}
@@ -130,62 +173,29 @@ jobs:
           fi
           mkdir -p container/website/site-layers/mion-io/public
           cp -R "$RUNNER_TEMP/last-site/bench-data" container/website/site-layers/mion-io/public/bench-data
-      # Reclaim preinstalled cruft before the image pull + Go build-cache restore.
       - uses: ./.github/actions/free-disk
       - uses: ./.github/actions/bootstrap
+      # Before the resolver: a wasm cache hit means this job never needs Go.
+      - name: Cache the playground wasm
+        id: wasm
+        uses: ./.github/actions/cache-playground-wasm
       - uses: ./.github/actions/resolver
         with:
-          toolchain: 'true'
+          toolchain: ${{ steps.wasm.outputs.hit != 'true' }}
       - name: podman version
         run: podman --version
-      # CI never builds the shared image; pull the prebuilt one (republish from
-      # local if it's stale). the site build then binds our binary + builds the
-      # benchmarks + static site against it.
       - name: Pull the prebuilt shared image (CI never builds it)
         uses: ./.github/actions/pull-shared-image
-      # The rpc benchmark pages are fed by the OTHER benchmark family, which runs in
-      # its own image (a competitor web-framework bump must not be able to disturb
-      # the validation lanes). Same rule: CI pulls it, never builds it.
-      - name: Pull the prebuilt mion-bench image (CI never builds it)
-        if: ${{ !inputs.reuse_benchmarks }}
-        uses: ./.github/actions/pull-shared-image
-        with:
-          remote: ghcr.io/mionkit/mion-bench:latest
-          local-tag: mion-bench:dev
-      # Reuse the playground wasm across deploys when the Go inputs are unchanged.
-      - name: Cache the playground wasm
-        uses: ./.github/actions/cache-playground-wasm
-      # --no-bench builds from the bench-data/ copied in above (it fails loud if that is empty).
-      - name: Build binary + benchmarks + static site
-        run: pnpm miondevx website build ${{ inputs.reuse_benchmarks && '--no-bench' || '' }}
-      # Deploy gate: serve the prerendered artifact and assert it is not hollow. The
-      # bench tables and charts fetch their data client side and degrade to a "not
-      # generated yet" notice when it is missing, so a benchmark stage that dies
-      # mid-run otherwise ships a GREEN build with empty pages (this is how the
-      # serialization pages went out blank). `website build` already ends with this
-      # check; repeating it here keeps the gate explicit and named in the run, and
-      # costs seconds.
+      - name: Build static site from bench-data
+        run: pnpm miondevx website build --no-bench
       - name: Check the built site
         run: pnpm miondevx website check --static
-      # The tree these numbers were measured on: a prod reuse checks it, and a reuse run carries it along.
-      - name: Record the measured tree in bench-data/
-        if: ${{ !inputs.reuse_benchmarks }}
-        run: git rev-parse 'HEAD^{tree}' > container/website/.output/public/bench-data/tree
       - name: Upload static artifact
         uses: actions/upload-artifact@v7
         with:
           name: website-output-deploy
           path: container/website/.output/public
           if-no-files-found: error
-      # `--branch=prod` is what makes this a PRODUCTION deploy from any ref. Cloudflare
-      # Pages decides production-vs-preview from the branch wrangler reports, and with
-      # no flag wrangler reads it from git: a dispatch from `main` would upload every
-      # file, print "Deployment complete!", exit 0 — and serve it at a preview alias
-      # nobody visits, leaving the live site on the previous build. Pinning the Pages
-      # production branch decouples that from the git ref (the step above keeps the ref
-      # list honest). Keep this in sync if the Pages project's production branch moves.
-      # wrangler-action installs wrangler with `pnpm add`, which pnpm refuses at a workspace root, so both
-      # Cloudflare steps run a pinned wrangler through `pnpm dlx` (a temp dir, never the workspace).
       - name: Deploy the site to Cloudflare Pages (mion.io)
         id: deploy
         if: ${{ !inputs.dry_run }}
@@ -193,37 +203,15 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm dlx wrangler@4.134.0 pages deploy container/website/.output/public --project-name="$CLOUDFLARE_PAGES_PROJECT" --branch=prod
-      # Read-only stand-in for the deploy: listing the project's deployments fails
-      # unless the token, the account id and the project name all line up.
       - name: Check the Cloudflare credentials reach the Pages project (dry run)
         if: ${{ inputs.dry_run }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm dlx wrangler@4.134.0 pages deployment list --project-name="$CLOUDFLARE_PAGES_PROJECT"
-      # AFTER the deploy, on purpose. This runner has real capacity (linux-arm64, not a
-      # shared GitHub runner), so it is the one place a throughput regression in the
-      # per-engine key counter is worth failing a job over. Failing here still ships the
-      # docs: the deploy above already happened, so a regression is loud without holding
-      # the site hostage.
-      #
-      # REPORT-ONLY until the arm64 numbers are read. Every measurement behind the
-      # for-in / Object.keys inversion was taken on x64; this runner is arm64 and has
-      # never been measured. Read a few runs of this step's output, confirm the
-      # inversion holds here, then set MION_VALIDATION_BENCH_ENGINE_ASSERT=1 to make it a failure.
-      - name: Engine-branch throughput check (counter inversion, node + bun)
-        # A benchmark too: a docs-only deploy that reused the data has nothing new to measure.
-        if: ${{ !inputs.reuse_benchmarks }}
-        env:
-          # Flip to '1' to make a real inversion FAIL this job (the deploy above has
-          # already shipped, so the site still goes out). Left off until the arm64
-          # numbers from this runner have been read at least once.
-          MION_VALIDATION_BENCH_ENGINE_ASSERT: '0'
-        run: pnpm miondevx bench engine-check
 
   # Own job so only these steps hold a release-writing token, never the build's dependencies.
   # Prod only: main carries unreleased code under the same version.
-  # !cancelled() so a failed engine check after the deploy never skips it.
   attach-bench-data:
     name: attach bench-data/ to the GitHub Release
     needs: deploy-website
