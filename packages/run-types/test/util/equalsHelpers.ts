@@ -122,8 +122,6 @@ export function normalizeForComparison(actual: any, expected: any): {actual: any
   return {actual, expected};
 }
 
-/** Pads `arr` with `undefined` up to `targetLength`. Mirrors
- *  the `normalizeArrayForComparison`. **/
 function normalizeArrayForComparison(arr: any[], targetLength: number): any[] {
   if (arr.length >= targetLength) return arr;
   const out: any[] = arr.slice();
@@ -137,12 +135,7 @@ function compareStableKey(left: unknown, right: unknown): number {
   return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
 }
 
-/** Normalize a Map's entries to a sorted array of normalized
- *  `[key, value]` pairs. Each key/value is run through
- *  `normalizeForComparison` (against itself) so nested non-plain values
- *  (Date, bigint, Temporal, symbol, class instance, nested Map/Set) are
- *  reduced to their comparable form; the result is sorted by a stable JSON
- *  key so membership equality survives insertion-order differences. **/
+/** Sorts normalized entries so Map equality ignores insertion order. **/
 function normalizeMapEntries(map: Map<any, any>): Array<[any, any]> {
   const entries: Array<[any, any]> = [];
   for (const [key, value] of map.entries()) {
@@ -153,9 +146,7 @@ function normalizeMapEntries(map: Map<any, any>): Array<[any, any]> {
   return entries.sort(compareStableKey);
 }
 
-/** Normalize a Set's elements to a sorted array of normalized elements,
- *  applying the same per-element normalization + stable sort as
- *  `normalizeMapEntries`. **/
+/** Sorts normalized elements so Set equality ignores insertion order. **/
 function normalizeSetElements(set: Set<any>): any[] {
   const elements: any[] = [];
   for (const element of set.values()) elements.push(normalizeForComparison(element, element).actual);

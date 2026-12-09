@@ -197,7 +197,6 @@ export type Fn = () => void;
 		t.Errorf("Payload wire must drop readonly modifiers:\n%s", payloadSpelled)
 	}
 
-	// Fixed tuple wire uses AbsentMarker and nests rest as an array.
 	fixedPrinter := convert.NewWireTypeModulePrinter(session.Cache().NodeByID, schemadoc.WireHooks{
 		FixedTuples:  true,
 		AbsentMarker: func(*reflection.RunType) string { return "null" },

@@ -9,8 +9,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// addTypeModules (emitMode ts) adds one value type module (`t/<id>`) and one JSON wire type module (`w/<id>`) per
-// referenced type id, closing over referenced ids. Type-only imports may cycle, so they never join the deps.
+// addTypeModules adds t/<id> and w/<id> modules for referenced ids; type-only imports may cycle, so they skip deps.
 func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, fixedTuples bool) {
 	printer := convert.NewTypeModulePrinter(resolve)
 	wirePrinter := convert.NewWireTypeModulePrinter(resolve, typefunctions.WireHooksFor(resolve, fixedTuples))
@@ -36,7 +35,6 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		return res
 	}
 
-	// allWireReachable checks that rootID and every wire module it references are printable and satisfy check.
 	allWireReachable := func(rootID string, check func(typeID string, wire wireResult) bool) bool {
 		visiting := map[string]bool{}
 		var visit func(typeID string) bool
@@ -108,7 +106,6 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		return typefunctions.WireTypeRef(typeID)
 	}
 
-	// wireEqualsValue reports whether typeID's JSON wire form is identical to its value form across all reachable refs.
 	wireEqualsValue := func(rootID string) bool {
 		return allWireReachable(rootID, func(typeID string, wire wireResult) bool {
 			node := resolve(typeID)

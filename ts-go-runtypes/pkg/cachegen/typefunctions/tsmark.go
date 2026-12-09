@@ -72,7 +72,6 @@ func WireTypeRefsIn(text string) []string {
 	return prefixedRefsIn(text, constants.WireTypeRefPrefix)
 }
 
-// prefixedRefsIn scans text for standalone identifiers starting with prefix and returns their unique suffixes.
 func prefixedRefsIn(text, prefix string) []string {
 	var ids []string
 	for offset := 0; ; {

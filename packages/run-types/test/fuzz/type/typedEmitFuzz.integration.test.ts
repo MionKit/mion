@@ -26,7 +26,7 @@ describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
         report.violations,
         `${report.violations.length} violation(s) over ${report.runs} types (entry seed ${report.seed}):\n${summary}`
       ).toEqual([]);
-      // Anti-vacuity: fail if the loop ran without comparing typed modules or round trips.
+      // Anti-vacuity: fail if nothing was compared.
       expect(report.typedModules).toBeGreaterThan(report.runs);
       expect(report.roundTrips).toBeGreaterThan(0);
     },

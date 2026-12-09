@@ -1664,7 +1664,7 @@ export const LARGE_OBJECTS = {
       c.txId = 'tx-abc';
       c.steps = [1, 2, 3];
       return {
-        // Class instances decode to plain objects (own enumerable props only, no prototype/class identity).
+        // Class instances decode to plain objects (no prototype or class identity).
         values: [a, b, c],
         deserializedValues: [
           {kind: a.kind, alpha: a.alpha, count: a.count, flag: a.flag, when: a.when, total: a.total, tags: a.tags},
