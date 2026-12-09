@@ -95,3 +95,10 @@ export type LintDaemonPoolMessage =
   | {type: 'hello'; id: number}
   | {type: 'state'; id: number; ts: number; idle: boolean}
   | {type: 'closed'; id: number};
+
+// Line-prefix framing for spawn-shim.ts control commands/events on the shared stdio pipes.
+export const SHIM_PREFIX = '{"__mionShim":';
+
+export type ShimCommand = {__mionShim: 'start'; id: number; exec: string; args: string[]} | {__mionShim: 'stop'};
+
+export type ShimEvent = {__mionShim: 'exit'; id: number; code: number} | {__mionShim: 'error'; id: number; message: string};

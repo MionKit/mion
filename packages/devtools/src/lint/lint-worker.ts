@@ -24,22 +24,18 @@ import {
 import {
   LINT_DAEMON_CHANNEL,
   LINT_RESOLVER_OPTIONS,
+  SHIM_PREFIX,
   WAKE_INDEX,
   type LintDaemonPoolMessage,
   type LintWorkerCapabilitiesRequest,
   type LintWorkerData,
   type LintWorkerRequest,
   type LintWorkerResponse,
+  type ShimCommand,
+  type ShimEvent,
 } from './session-protocol.ts';
 import {anchoredIn} from './diagnosticRouting.ts';
 import {vueLintSource} from './vueSfc.ts';
-
-const SHIM_PREFIX = '{"__mionShim":';
-
-type ShimEvent =
-  | {__mionShim: 'started'; pid?: number}
-  | {__mionShim: 'exit'; code: number}
-  | {__mionShim: 'error'; message: string};
 
 const data = workerData as LintWorkerData;
 const requests = data.port;
@@ -48,6 +44,8 @@ const signal = data.signal;
 let connection: ResolverConnection | null = null;
 let activeStream: ResolverStreamClient | null = null;
 let activeStdout: PassThrough | null = null;
+let nextShimId = 0;
+let activeShimId = 0;
 let capabilitiesSent = false;
 let busy = false;
 let lastUsed = 0;
@@ -73,6 +71,7 @@ function clearConnectionState(): void {
   connection = null;
   activeStream = null;
   activeStdout = null;
+  activeShimId = 0;
   if (peers.delete(threadId)) poolChannel.postMessage({type: 'closed', id: threadId} satisfies LintDaemonPoolMessage);
 }
 
@@ -139,6 +138,14 @@ poolChannel.postMessage({type: 'hello', id: threadId} satisfies LintDaemonPoolMe
 // Pre-spawn the supervisor NOW, while forking is still possible; the session awaits the shimReady signal below
 // before the plugin finishes loading. On failure (or opt-out) the direct spawn path serves small hosts.
 let shim: ChildProcess | null = null;
+
+function failActiveStream(reason: string, deadShim?: ChildProcess): void {
+  const stream = activeStream;
+  if (deadShim && shim === deadShim) shim = null;
+  clearConnectionState();
+  stream?.markClosed(reason);
+}
+
 if (process.env.MION_LINT_PRESPAWN !== '0') {
   try {
     const launcher = spawn(process.execPath, [fileURLToPath(new URL('./spawn-shim.js', import.meta.url))], {
@@ -150,32 +157,16 @@ if (process.env.MION_LINT_PRESPAWN !== '0') {
       createInterface({input: launcher.stdout}).on('line', (line) => {
         if (line.startsWith(SHIM_PREFIX)) {
           const event = JSON.parse(line) as ShimEvent;
-          if (event.__mionShim === 'exit') {
-            const stream = activeStream;
-            clearConnectionState();
-            stream?.markClosed('resolver exited');
-          } else if (event.__mionShim === 'error') {
-            const stream = activeStream;
-            clearConnectionState();
-            stream?.markClosed(`spawn failed: ${event.message}`);
-          }
+          if (event.id !== activeShimId) return;
+          if (event.__mionShim === 'exit') failActiveStream('resolver exited');
+          else if (event.__mionShim === 'error') failActiveStream(`spawn failed: ${event.message}`);
           return;
         }
         activeStdout?.write(line + '\n');
       });
     }
-    launcher.on('error', () => {
-      const stream = activeStream;
-      if (shim === launcher) shim = null;
-      clearConnectionState();
-      stream?.markClosed('spawn failed');
-    });
-    launcher.on('exit', () => {
-      const stream = activeStream;
-      if (shim === launcher) shim = null;
-      clearConnectionState();
-      stream?.markClosed('resolver exited');
-    });
+    launcher.on('error', () => failActiveStream('spawn failed', launcher));
+    launcher.on('exit', () => failActiveStream('resolver exited', launcher));
     // Unref the child AND its pipes (net.Sockets at runtime) or an idle shim keeps the worker's loop alive.
     launcher.unref();
     (launcher.stdin as unknown as {unref?: () => void}).unref?.();
@@ -212,13 +203,15 @@ async function ensureConnection(tsconfig: string, binary: string): Promise<Resol
     const launcher = shim;
     const launcherStdin = shim.stdin;
     const stdout = new PassThrough();
+    const id = ++nextShimId;
+    activeShimId = id;
     activeStdout = stdout;
-    launcherStdin.write(JSON.stringify({__mionShim: 'start', exec: binaryPath, args}) + '\n');
+    launcherStdin.write(JSON.stringify({__mionShim: 'start', id, exec: binaryPath, args} satisfies ShimCommand) + '\n');
     const stream = new ResolverStreamClient(launcherStdin, stdout, () => {
       if (activeStdout === stdout) activeStdout = null;
       stdout.end();
       if (launcherStdin.writable && launcher.exitCode === null) {
-        launcherStdin.write(JSON.stringify({__mionShim: 'stop'}) + '\n');
+        launcherStdin.write(JSON.stringify({__mionShim: 'stop'} satisfies ShimCommand) + '\n');
       }
     });
     activeStream = stream;
@@ -235,70 +228,59 @@ async function ensureConnection(tsconfig: string, binary: string): Promise<Resol
 const connectionLostPattern = /resolver exited|spawn failed|resolver is closed/;
 
 async function lintOne(request: LintWorkerRequest): Promise<LintWorkerResponse> {
-  busy = true;
-  clearIdleTimer();
-  try {
-    // Retry once to recover transient failures; the fallback can also fail.
-    for (let attempt = 0; ; attempt++) {
-      let stage: 'connect' | 'scan' = 'connect';
-      let scanned = request.file;
-      try {
-        const resolver = await ensureConnection(request.tsconfig ?? '', request.binary ?? '');
-        stage = 'scan';
-        const vue = request.file.endsWith('.vue') ? vueLintSource(request.file, request.text) : undefined;
-        scanned = vue?.virtualFile ?? request.file;
-        const rel = path.relative(process.cwd(), scanned) || scanned;
-        await resolver.setSources({[rel]: vue?.text ?? request.text});
-        const capabilities = await resolver.capabilities();
-        const ext = Object.fromEntries(capabilities.scanChecks.map((check) => [check.name, true]));
-        const result = await resolver.scanFiles([rel], {
-          checkRouterRules: true,
-          includeRtDiagnostics: true,
-          ext,
-        });
-        // The resolver runs the JS engine for format-* verdicts; the worker must not recheck them.
-        let diagnostics = (result.diagnostics ?? []) as Diagnostic[];
-        if (vue)
-          diagnostics = diagnostics.flatMap((diagnostic) =>
-            anchoredIn(diagnostic, scanned) ? (vue.toVue(diagnostic) ?? []) : [diagnostic]
-          );
-        return {seq: request.seq, diagnostics, downgradeErrors: result.downgradeErrors, ...firstCapabilities(capabilities)};
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        // The import gate can admit JavaScript excluded by allowJs.
-        if (stage === 'scan' && message.includes('source file not in program:')) {
-          return /\.(?:[cm]?js|jsx)$/i.test(scanned) ? {seq: request.seq, diagnostics: []} : {seq: request.seq, error: message};
-        }
-        // Config failures are deterministic, so keep the connection: setSources reparses the config on the next lint.
-        if (message.includes('config-tsconfig-not-loaded')) {
-          return {
-            seq: request.seq,
-            diagnostics: [
-              {
-                code: 'config-tsconfig-not-loaded',
-                family: Family.Marker,
-                severity: Severity.Error,
-                level: Level.Error,
-                args: [message.replace(/^.*config-tsconfig-not-loaded\s*/, '')],
-                site: {filePath: request.file, startLine: 1, startCol: 1},
-              },
-            ],
-          };
-        }
-        closeConnection();
-        if (attempt === 0) {
-          await new Promise((resolve) => setTimeout(resolve, 250));
-          continue;
-        }
-        return {seq: request.seq, error: message, fatal: stage === 'connect' || connectionLostPattern.test(message)};
+  // Retry once to recover transient failures; the fallback can also fail.
+  for (let attempt = 0; ; attempt++) {
+    let stage: 'connect' | 'scan' = 'connect';
+    let scanned = request.file;
+    try {
+      const resolver = await ensureConnection(request.tsconfig ?? '', request.binary ?? '');
+      stage = 'scan';
+      const vue = request.file.endsWith('.vue') ? vueLintSource(request.file, request.text) : undefined;
+      scanned = vue?.virtualFile ?? request.file;
+      const rel = path.relative(process.cwd(), scanned) || scanned;
+      await resolver.setSources({[rel]: vue?.text ?? request.text});
+      const capabilities = await resolver.capabilities();
+      const ext = Object.fromEntries(capabilities.scanChecks.map((check) => [check.name, true]));
+      const result = await resolver.scanFiles([rel], {
+        checkRouterRules: true,
+        includeRtDiagnostics: true,
+        ext,
+      });
+      // The resolver runs the JS engine for format-* verdicts; the worker must not recheck them.
+      let diagnostics = (result.diagnostics ?? []) as Diagnostic[];
+      if (vue)
+        diagnostics = diagnostics.flatMap((diagnostic) =>
+          anchoredIn(diagnostic, scanned) ? (vue.toVue(diagnostic) ?? []) : [diagnostic]
+        );
+      return {seq: request.seq, diagnostics, downgradeErrors: result.downgradeErrors, ...firstCapabilities(capabilities)};
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // The import gate can admit JavaScript excluded by allowJs.
+      if (stage === 'scan' && message.includes('source file not in program:')) {
+        return /\.(?:[cm]?js|jsx)$/i.test(scanned) ? {seq: request.seq, diagnostics: []} : {seq: request.seq, error: message};
       }
-    }
-  } finally {
-    busy = false;
-    if (connection) {
-      broadcastState(true);
-      evictIfOverCap();
-      if (connection) scheduleIdleTimer();
+      // Config failures are deterministic, so keep the connection: setSources reparses the config on the next lint.
+      if (message.includes('config-tsconfig-not-loaded')) {
+        return {
+          seq: request.seq,
+          diagnostics: [
+            {
+              code: 'config-tsconfig-not-loaded',
+              family: Family.Marker,
+              severity: Severity.Error,
+              level: Level.Error,
+              args: [message.replace(/^.*config-tsconfig-not-loaded\s*/, '')],
+              site: {filePath: request.file, startLine: 1, startCol: 1},
+            },
+          ],
+        };
+      }
+      closeConnection();
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        continue;
+      }
+      return {seq: request.seq, error: message, fatal: stage === 'connect' || connectionLostPattern.test(message)};
     }
   }
 }
@@ -311,8 +293,6 @@ function firstCapabilities(capabilities: Capabilities): {capabilities?: Capabili
 }
 
 async function answerCapabilities(request: LintWorkerCapabilitiesRequest): Promise<LintWorkerResponse> {
-  busy = true;
-  clearIdleTimer();
   try {
     const resolver = await ensureConnection(request.tsconfig ?? '', request.binary ?? '');
     const capabilities = await resolver.capabilities();
@@ -322,6 +302,14 @@ async function answerCapabilities(request: LintWorkerCapabilitiesRequest): Promi
     const message = error instanceof Error ? error.message : String(error);
     closeConnection();
     return {seq: request.seq, error: message, fatal: true};
+  }
+}
+
+async function handleRequest(request: LintWorkerRequest | LintWorkerCapabilitiesRequest): Promise<LintWorkerResponse> {
+  busy = true;
+  clearIdleTimer();
+  try {
+    return 'capabilities' in request ? await answerCapabilities(request) : await lintOne(request);
   } finally {
     busy = false;
     if (connection) {
@@ -333,8 +321,7 @@ async function answerCapabilities(request: LintWorkerCapabilitiesRequest): Promi
 }
 
 requests.on('message', (request: LintWorkerRequest | LintWorkerCapabilitiesRequest) => {
-  const answer = 'capabilities' in request ? answerCapabilities(request) : lintOne(request);
-  void answer.then((response) => {
+  void handleRequest(request).then((response) => {
     requests.postMessage(response);
     // Wake the rule thread AFTER the response is queued on the port.
     Atomics.store(signal, WAKE_INDEX, response.seq);
