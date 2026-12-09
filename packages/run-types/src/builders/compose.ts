@@ -249,11 +249,8 @@ export function record(
   return builderResult(arg2 as InjectRunTypeId<unknown> | undefined, base);
 }
 
-/** A `Map` builder; key and value schemas are both validated per entry. A Map's entry is its
- *  `[key, value]` pair, so the trailing collection bag's `contains` takes a TUPLE schema and its
- *  `uniqueItems` compares pairs by value. Two overloads, like `array`: a single signature with an
- *  optional bag was measured and rejected (test/types/builderCost.compile.test.ts) — the bare call
- *  must keep its plain id at its plain type cost. **/
+// Entries are `[K, V]` for `contains` and `uniqueItems`.
+// Split overloads keep bare calls cheap (see test/types/builderCost.compile.test.ts).
 export function map<K, V>(
   keySchema: CompTimeArgs<RunType<K>>,
   valueSchema: CompTimeArgs<RunType<V>>,
@@ -271,7 +268,6 @@ export function map(keySchema: RunType, valueSchema: RunType, arg3?: unknown, ar
   return builderResult(arg3 as InjectRunTypeId<unknown> | undefined, base);
 }
 
-/** A `Set` builder — each member is validated against the value schema; the trailing bag is the collection bag. **/
 export function set<V>(valueSchema: CompTimeArgs<RunType<V>>, id?: InjectRunTypeId<Set<V>>): RunType<Set<V>>;
 export function set<V, const P extends FormattedCollectionParamsValueFirst>(
   valueSchema: CompTimeArgs<RunType<V>>,

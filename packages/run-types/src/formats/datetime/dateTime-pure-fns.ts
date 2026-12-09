@@ -423,7 +423,6 @@ export const timeStrToMs = registerPureFnFactory(function () {
 // Parses a `now` or `now±P…` spec once; the validator hoists the returned fn and calls it per check.
 // 'timeOfDay' ignores date components: they are rejected at build time.
 export const relativeNowKey = registerPureFnFactory(function () {
-  // Parses the ISO-8601 duration tail.
   function parseDuration(tail: string) {
     const out = {years: 0, months: 0, weeks: 0, days: 0, hours: 0, minutes: 0, seconds: 0};
     const body = tail.substring(1); // drop leading 'P'

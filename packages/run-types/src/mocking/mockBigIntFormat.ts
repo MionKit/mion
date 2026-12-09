@@ -18,8 +18,7 @@ registerMockingFunction(RunTypeKind.bigint, mockBigIntFormat);
 const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 
-// mockBigIntParams returns a bigint satisfying every constraint; random generation runs in the safe-integer
-// Number range (the documented limitation), then converts back to bigint.
+// Random generation clamps to the safe-integer Number range (documented limitation).
 function mockBigIntParams(params: Record<string, unknown>, random: MockRandom): bigint {
   let min = params.min !== undefined ? toBig(params.min) : -99999n;
   let max = params.max !== undefined ? toBig(params.max) : 99999n;
@@ -27,7 +26,6 @@ function mockBigIntParams(params: Record<string, unknown>, random: MockRandom): 
   if (params.gt !== undefined) min = toBig(params.gt) + 1n;
   if (params.lt !== undefined) max = toBig(params.lt) - 1n;
 
-  // Clamp to the safe-integer range for Number-based randomness.
   const minNum = Number(min > MIN_SAFE ? min : MIN_SAFE);
   const maxNum = Number(max < MAX_SAFE ? max : MAX_SAFE);
   let result = BigInt(random.int(minNum, maxNum));

@@ -18,10 +18,7 @@ import type {NativeDateParams} from './datetime/dateFormats.ts';
 // Re-exported from the shared builder core so the nominal-brand tag sits beside the builders it tags.
 export {brand};
 
-/** A string field builder. Params are `StringParamsValueFirst`: `pattern` is the inline
- *  `{source, flags?, mockSamples, …}` literal ONLY, never the opaque `FormatPattern` value (whose
- *  source/flags erase to `string`), so the reflected `T` keeps the pattern literals and the
- *  value-first id stays faithful. **/
+/** Rejects opaque `FormatPattern` (source/flags erase to `string`) so reflected `T` and id keep pattern literals. */
 export function string(id?: InjectRunTypeId<string>): RunType<string>;
 export function string<const P extends StringParamsValueFirst>(
   formatParams: CompTimeArgs<ExactParams<P, StringParamsValueFirst> & GeneratorOrSamplesArg<P>>,
@@ -37,7 +34,6 @@ export function string(formatParamsOrId?: unknown, brandOrId?: unknown, id?: unk
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'string', formatParams});
 }
 
-/** A number field builder. **/
 export function number(id?: InjectRunTypeId<number>): RunType<number>;
 export function number<const P extends NumberParams>(
   formatParams: CompTimeArgs<ExactParams<P, NumberParams>>,
@@ -53,7 +49,7 @@ export function number(formatParamsOrId?: unknown, brandOrId?: unknown, id?: unk
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'number', formatParams});
 }
 
-/** `currency()` ≡ `number({isCurrency: true})`, so even the bare call carries the mark; the unit is runtime data. **/
+/** Currency unit is runtime data, not a format param. */
 export function currency(id?: InjectRunTypeId<Currency>): RunType<Currency>;
 export function currency<const P extends NumberParams>(
   formatParams: CompTimeArgs<ExactParams<P, NumberParams>>,
@@ -71,7 +67,6 @@ export function currency(formatParamsOrId?: unknown, brandOrId?: unknown, id?: u
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'number', formatParams});
 }
 
-/** A bigint field builder. **/
 export function bigInt(id?: InjectRunTypeId<bigint>): RunType<bigint>;
 export function bigInt<const P extends BigIntParams>(
   formatParams: CompTimeArgs<ExactParams<P, BigIntParams>>,
@@ -87,7 +82,6 @@ export function bigInt(formatParamsOrId?: unknown, brandOrId?: unknown, id?: unk
   return builderResult(lastInjectedId(formatParamsOrId, brandOrId, id), {type: 'bigint', formatParams});
 }
 
-/** A native-`Date` field builder. **/
 export function date(id?: InjectRunTypeId<Date>): RunType<Date>;
 export function date<const P extends NativeDateParams>(
   formatParams: CompTimeArgs<ExactParams<P, NativeDateParams>>,
