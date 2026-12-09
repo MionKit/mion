@@ -185,7 +185,10 @@ export const AREAS = {
         name: 'scriptc-suites',
         summary: 'build the covered suites as scriptc binaries, run them, compare with node',
         flags: [
-          ['--suite <name>', 'only this suite (validation/Atomic)'],
+          ['--suite <name>', 'only this suite (validation/Atomic, features/brand, or prefix ending in /)'],
+          ['--fixed-tuples', 'run only the --fixed-tuples pass'],
+          ['--no-batch', 'build each feature suite in its own binary'],
+          ['--recheck-flags', 'check whether pinned no-run / no-compile flags are still needed'],
           ['--keep', 'keep the copies, typed output and binaries afterwards'],
         ],
       },

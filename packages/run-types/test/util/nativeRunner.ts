@@ -15,38 +15,10 @@ const activeSuiteArg = suiteArgIndex !== -1 ? process.argv[suiteArgIndex + 1] : 
 const activeSuites = activeSuiteArg !== undefined ? new Set(activeSuiteArg.split(',')) : undefined;
 const describeNames: string[] = [];
 
-interface HookScope {
-  beforeEach: (() => void)[];
-  afterEach: (() => void)[];
-  beforeAll: (() => void)[];
-  afterAll: (() => void)[];
-  beforeAllRan: boolean;
-}
-
-function makeScope(): HookScope {
-  return {beforeEach: [], afterEach: [], beforeAll: [], afterAll: [], beforeAllRan: false};
-}
-
-const hookScopes: HookScope[] = [makeScope()];
-
-function currentScope(): HookScope {
-  return hookScopes[hookScopes.length - 1];
-}
-
-export function beforeEach(fn: () => void): void {
-  currentScope().beforeEach.push(fn);
-}
+const afterEachScopes: (() => void)[][] = [[]];
 
 export function afterEach(fn: () => void): void {
-  currentScope().afterEach.push(fn);
-}
-
-export function beforeAll(fn: () => void): void {
-  currentScope().beforeAll.push(fn);
-}
-
-export function afterAll(fn: () => void): void {
-  currentScope().afterAll.push(fn);
+  afterEachScopes[afterEachScopes.length - 1].push(fn);
 }
 
 let currentSuite: string | undefined = undefined;
@@ -54,8 +26,8 @@ let currentSuite: string | undefined = undefined;
 export function setCurrentSuite(suite: string): void {
   currentSuite = suite;
   describeNames.length = 0;
-  hookScopes.length = 0;
-  hookScopes.push(makeScope());
+  afterEachScopes.length = 0;
+  afterEachScopes.push([]);
 }
 
 function report(status: 'pass' | 'fail' | 'skip', fullName: string, suiteName?: string): void {
@@ -88,42 +60,25 @@ function isNoRun(name: string, fullName: string): boolean {
 // Functions that call the node:test ones: re-exporting the node:test bindings does not compile.
 export function describe(name: string, body: () => void): void {
   nodeDescribe(name, () => {
-    const scope = makeScope();
     describeNames.push(name);
-    hookScopes.push(scope);
+    afterEachScopes.push([]);
     try {
       body();
     } finally {
-      for (const hook of scope.afterAll) hook();
-      hookScopes.pop();
+      afterEachScopes.pop();
       describeNames.pop();
     }
   });
 }
 
-function runTestBody(scopes: HookScope[], body: () => void): void {
-  for (const scope of scopes) {
-    if (!scope.beforeAllRan) {
-      scope.beforeAllRan = true;
-      for (const hook of scope.beforeAll) hook();
-    }
-  }
-  for (const scope of scopes) {
-    for (const hook of scope.beforeEach) hook();
-  }
-  let caught: unknown = undefined;
-  let threw = false;
+function runTestBody(scopes: (() => void)[][], body: () => void): void {
   try {
     body();
-  } catch (error) {
-    caught = error;
-    threw = true;
   } finally {
     for (let i = scopes.length - 1; i >= 0; i--) {
-      for (const hook of scopes[i].afterEach) hook();
+      for (const hook of scopes[i]) hook();
     }
   }
-  if (threw) throw caught;
 }
 
 function formatEachTitle(template: string, args: readonly unknown[], index: number): string {
@@ -167,7 +122,7 @@ export function it(name: string, body: () => void): void {
     nodeIt(name, {skip: true}, body);
     return;
   }
-  const activeScopes = hookScopes.slice();
+  const activeScopes = afterEachScopes.slice();
   nodeIt(name, () => {
     try {
       runTestBody(activeScopes, body);
@@ -199,10 +154,9 @@ it.each =
   (name: string, body: (...args: Row) => void): void => {
     for (let i = 0; i < cases.length; i++) {
       const row = cases[i];
-      const args: readonly unknown[] = Array.isArray(row) ? row : [row];
-      const title = formatEachTitle(name, args, i);
+      const title = formatEachTitle(name, row, i);
       it(title, () => {
-        (body as unknown as (...values: unknown[]) => void)(...args);
+        body(...row);
       });
     }
   };
@@ -272,38 +226,13 @@ function errorMatches(error: unknown, expected: unknown): boolean {
   return false;
 }
 
-interface ArrayContainingMatcher {
-  __mionArrayContaining: unknown[];
+interface AsymmetricMatcher {
+  __mionMatcher: 'array' | 'object' | 'string' | 'any';
+  expected: unknown;
 }
 
-interface ObjectContainingMatcher {
-  __mionObjectContaining: Record<string, unknown>;
-}
-
-interface StringContainingMatcher {
-  __mionStringContaining: string;
-}
-
-interface AnyMatcher {
-  __mionAny: unknown;
-}
-
-function isArrayContaining(value: unknown): value is ArrayContainingMatcher {
-  return value !== null && typeof value === 'object' && Array.isArray((value as Record<string, unknown>).__mionArrayContaining);
-}
-
-function isObjectContaining(value: unknown): value is ObjectContainingMatcher {
-  return value !== null && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, '__mionObjectContaining');
-}
-
-function isStringContaining(value: unknown): value is StringContainingMatcher {
-  return (
-    value !== null && typeof value === 'object' && typeof (value as Record<string, unknown>).__mionStringContaining === 'string'
-  );
-}
-
-function isAnyMatcher(value: unknown): value is AnyMatcher {
-  return value !== null && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, '__mionAny');
+function isAsymmetricMatcher(value: unknown): value is AsymmetricMatcher {
+  return value !== null && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, '__mionMatcher');
 }
 
 function matchesAny(actual: unknown, ctor: unknown): boolean {
@@ -339,38 +268,36 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   );
 }
 
+function matchesSubsetValue(actual: unknown, expected: unknown): boolean {
+  if (isPlainObject(expected) && isPlainObject(actual) && !isAsymmetricMatcher(expected)) {
+    return matchesObjectSubset(actual, expected);
+  }
+  if (Array.isArray(expected) && Array.isArray(actual)) {
+    if (actual.length !== expected.length) return false;
+    for (let i = 0; i < expected.length; i++) {
+      if (!matchesSubsetValue(actual[i], expected[i])) return false;
+    }
+    return true;
+  }
+  return isDeepEqual(actual, expected, false);
+}
+
 function matchesObjectSubset(actual: unknown, expected: Record<string, unknown>): boolean {
   if (actual === null || typeof actual !== 'object') return false;
   const actualRec = actual as Record<string, unknown>;
   for (const key of Object.keys(expected)) {
     if (!(key in actualRec)) return false;
-    const expectedVal = expected[key];
-    const actualVal = actualRec[key];
-    if (isPlainObject(expectedVal) && isPlainObject(actualVal) && matchesAsymmetric(actualVal, expectedVal) === undefined) {
-      if (!matchesObjectSubset(actualVal, expectedVal)) return false;
-    } else if (Array.isArray(expectedVal) && Array.isArray(actualVal)) {
-      if (actualVal.length !== expectedVal.length) return false;
-      for (let i = 0; i < expectedVal.length; i++) {
-        const expItem = expectedVal[i];
-        const actItem = actualVal[i];
-        if (isPlainObject(expItem) && isPlainObject(actItem) && matchesAsymmetric(actItem, expItem) === undefined) {
-          if (!matchesObjectSubset(actItem, expItem)) return false;
-        } else if (!isDeepEqual(actItem, expItem, false)) {
-          return false;
-        }
-      }
-    } else if (!isDeepEqual(actualVal, expectedVal, false)) {
-      return false;
-    }
+    if (!matchesSubsetValue(actualRec[key], expected[key])) return false;
   }
   return true;
 }
 
 function matchesAsymmetric(actual: unknown, matcher: unknown): boolean | undefined {
-  if (isAnyMatcher(matcher)) return matchesAny(actual, matcher.__mionAny);
-  if (isArrayContaining(matcher)) return matchesArrayContaining(actual, matcher.__mionArrayContaining);
-  if (isObjectContaining(matcher)) return matchesObjectSubset(actual, matcher.__mionObjectContaining);
-  if (isStringContaining(matcher)) return typeof actual === 'string' && actual.includes(matcher.__mionStringContaining);
+  if (!isAsymmetricMatcher(matcher)) return undefined;
+  if (matcher.__mionMatcher === 'any') return matchesAny(actual, matcher.expected);
+  if (matcher.__mionMatcher === 'array') return matchesArrayContaining(actual, matcher.expected as unknown[]);
+  if (matcher.__mionMatcher === 'object') return matchesObjectSubset(actual, matcher.expected as Record<string, unknown>);
+  if (matcher.__mionMatcher === 'string') return typeof actual === 'string' && actual.includes(matcher.expected as string);
   return undefined;
 }
 
@@ -382,6 +309,10 @@ function isDeepEqual(actual: unknown, expected: unknown, strict = false): boolea
   if (Object.is(actual, expected)) return true;
   if (actual instanceof Date && expected instanceof Date) return Object.is(actual.getTime(), expected.getTime());
   if (actual instanceof Date || expected instanceof Date) return false;
+  if (actual instanceof RegExp && expected instanceof RegExp) {
+    return actual.source === expected.source && actual.flags === expected.flags;
+  }
+  if (actual instanceof RegExp || expected instanceof RegExp) return false;
   if (Array.isArray(actual) && Array.isArray(expected)) {
     if (actual.length !== expected.length) return false;
     for (let i = 0; i < actual.length; i++) if (!isDeepEqual(actual[i], expected[i], strict)) return false;
@@ -406,6 +337,7 @@ function isDeepEqual(actual: unknown, expected: unknown, strict = false): boolea
     }
     return true;
   }
+  if (actual instanceof Map || expected instanceof Map) return false;
   if (actual instanceof Set && expected instanceof Set) {
     if (actual.size !== expected.size) return false;
     const expectedValues: unknown[] = [];
@@ -425,6 +357,7 @@ function isDeepEqual(actual: unknown, expected: unknown, strict = false): boolea
     }
     return true;
   }
+  if (actual instanceof Set || expected instanceof Set) return false;
   if (
     actual !== null &&
     expected !== null &&
@@ -580,10 +513,10 @@ export function expect(actual: unknown, message?: string): NativeMatchers {
 expect.unreachable = (message?: string): never => {
   throw new assert.AssertionError({message: message ?? 'expected code to be unreachable'});
 };
-expect.arrayContaining = (expected: unknown[]): ArrayContainingMatcher => ({__mionArrayContaining: expected});
-expect.objectContaining = (expected: Record<string, unknown>): ObjectContainingMatcher => ({__mionObjectContaining: expected});
-expect.stringContaining = (expected: string): StringContainingMatcher => ({__mionStringContaining: expected});
-expect.any = (ctor: unknown): AnyMatcher => ({__mionAny: ctor});
+expect.arrayContaining = (expected: unknown[]): AsymmetricMatcher => ({__mionMatcher: 'array', expected});
+expect.objectContaining = (expected: Record<string, unknown>): AsymmetricMatcher => ({__mionMatcher: 'object', expected});
+expect.stringContaining = (expected: string): AsymmetricMatcher => ({__mionMatcher: 'string', expected});
+expect.any = (ctor: unknown): AsymmetricMatcher => ({__mionMatcher: 'any', expected: ctor});
 
 function lengthOf(actual: unknown): number {
   if (typeof actual === 'string') return actual.length;

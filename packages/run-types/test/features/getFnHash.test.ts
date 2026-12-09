@@ -85,7 +85,9 @@ describe('getFnHash — unit (resolves the version-independent fnHash per family
 
   test('throws on an unknown fnKey or a nonexistent variant', () => {
     expect(() => getFnHash('nope')).toThrow(/unknown fnKey/);
+    expect(() => getFnHash('toString')).toThrow(/unknown fnKey/);
     expect(() => getFnHash('jsonEncoder', {strategy: 'bogus'})).toThrow(/no .* variant/);
+    expect(() => getFnHash('jsonEncoder', {strategy: 'toString'})).toThrow(/no .* variant/);
   });
 });
 
