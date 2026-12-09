@@ -230,6 +230,7 @@ const SUITES = [
   {name: 'features/mockNestedCollections', noCompile: 0, noRun: 3},
   {name: 'features/mockSoundness', noCompile: 0, noRun: 0},
   {name: 'features/modelTypes', noCompile: 0, noRun: 1},
+  {name: 'features/narrowedValueFirst', noCompile: 0, noRun: 0},
   {name: 'features/nativeDateFormat', noCompile: 0, noRun: 0},
   {name: 'features/nestedMarkerCalls', noCompile: 0, noRun: 1},
   {name: 'features/nonEnumerableGuard', noCompile: 8, noRun: 0, noCompileReason: 'class extends Error (scriptc 0.5.1 SC1090)'},
