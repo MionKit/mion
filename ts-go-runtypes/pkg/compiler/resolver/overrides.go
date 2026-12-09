@@ -294,9 +294,7 @@ func overrideDiagnostics(raws []rawOverride, baseKeys []string, seed map[string]
 	return diags
 }
 
-// collectOverrideReplacements returns the `null` replacements for every override call's inline pure-fn
-// argument in the requested files, the body now living only in the cfn module. The span map is
-// whole-program, so only spans whose file is in this request are emitted, sorted (file, start).
+// collectOverrideReplacements hollows inline override args (bodies live in cfn modules) for the requested files.
 func (sess *Session) collectOverrideReplacements(files []string) []protocol.Replacement {
 	if len(sess.overrideArgSpansByFile) == 0 {
 		return nil

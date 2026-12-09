@@ -172,9 +172,8 @@ const NO_RUN_FORMS = [
   'getValidationErrors/deserialize-reflect',
 ];
 
-// Standalone `.test.ts` tests flagged `no-run` for genuine scriptc 0.5.1 limits:
-// Record<string, T> segfaults, mutually-recursive / Set<Self> / Map<..., Self> boundary stack overflow,
-// per-call closure wrapper identity on non-primitive return types, class/Date/mutate layout conversion on return boundaries.
+// Standalone tests flagged `no-run` for scriptc 0.5.1 limits: Record<string, T> segfaults, recursive/Set/Map<Self>
+// boundary stack overflow, closure wrapper identity on non-primitives, class/Date/mutate return layout conversion.
 const NO_RUN_TESTS = {
   'parse/CircularGuard': [
     '=static createParseFn<MutualA>(undefined, {rejectCircularRefs: true})',
@@ -232,7 +231,7 @@ const NO_RUN_TESTS = {
   'mocking/mockCreditCard': ['=the mock generator and the validator read the SAME rules object'],
 };
 
-// Standalone `.test.ts` `it(...)` / `test(...)` tests flagged `no-compile` (scriptc 0.5.1: branded URL SC2008, Temporal SC2020).
+// Standalone tests cut for scriptc 0.5.1 (branded URL SC2008, Temporal SC2020).
 const NO_COMPILE_TESTS = {
   'parse/Atomic': ['URL format (static & reflection)'],
   'parse/DateTime': [
@@ -250,7 +249,7 @@ const NO_COMPILE_TESTS = {
   'mocking/mockSeed': ['reproduces Temporal values (compared by string — instances are not structurally deep-equal)'],
 };
 
-// Files testing JS-only mechanics that can never run natively (each with its one-line reason).
+// JS-only test files that cannot run natively (each entry needs a reason).
 const JS_ONLY_FILES = [];
 
 const PACKAGE_JSON = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'));
@@ -564,8 +563,7 @@ async function runPool(items, concurrency, fn) {
   await Promise.all(workers);
 }
 
-// Each entry is a list of [suiteName, groupName, fileBase] specs combined into one shard binary
-// (split along the matching suite's `shardBounds` in SUITES when present).
+// `[suiteName, groupName, fileBase]` batches per shard binary; each further splits on its `SUITES` `shardBounds`.
 const ID_INTEGRITY_SHARDS = {
   validation: [
     [
@@ -674,7 +672,7 @@ function shardDataFile(dataFile, base, shardBounds, suffix) {
   return names;
 }
 
-// Shards a suite along `shardBounds` (or per table batch for `idIntegrity`) to stay under scriptc 0.5.1's per-binary limits.
+// Splits suites to stay under scriptc 0.5.1's per-binary limits.
 function shardEntries(suite) {
   const rel = suiteRelPath(suite);
   const entry = path.join(OUT_DIR, 'test/scriptc-suites', rel);
