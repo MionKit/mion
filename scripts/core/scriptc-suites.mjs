@@ -753,6 +753,18 @@ async function main() {
   const keep = args.includes('--keep');
   const recheck = args.includes('--recheck-flags');
   const only = args.includes('--suite') ? args[args.indexOf('--suite') + 1] : '';
+  const shardArg = args.includes('--shard') ? args[args.indexOf('--shard') + 1] : '';
+  let shard = null;
+  if (args.includes('--shard')) {
+    const match = /^(\d+)\/(\d+)$/.exec(shardArg ?? '');
+    const index = match ? Number(match[1]) : 0;
+    const total = match ? Number(match[2]) : 0;
+    if (!match || index < 1 || total < 1 || index > total) {
+      console.error(`scriptc-suites: --shard needs <index>/<total> (e.g. 1/4), got '${shardArg ?? ''}'.`);
+      process.exit(2);
+    }
+    shard = {index, total};
+  }
   const allKeys = SUITES.map((suite) => suite.name);
   const filters = only ? only.split(',').filter(Boolean) : [];
   if (args.includes('--suite') && (!only || filters.length === 0)) {
@@ -765,12 +777,13 @@ async function main() {
     console.error(`scriptc-suites: unknown --suite '${unmatchedFilters.join(', ')}'.`);
     process.exit(2);
   }
-  const suites = filters.length === 0 ? SUITES : SUITES.filter((suite) => filters.some((filter) => matchesFilter(suite.name, filter)));
+  const filtered = filters.length === 0 ? SUITES : SUITES.filter((suite) => filters.some((filter) => matchesFilter(suite.name, filter)));
+  const suites = shard ? filtered.filter((_, index) => index % shard.total === shard.index - 1) : filtered;
   if (!existsSync(BINARY)) {
     console.error('scriptc-suites: mion-bin/mion is missing — run `pnpm miondevx core build` first.');
     process.exit(1);
   }
-  if (!only) {
+  if (!only && (!shard || shard.index === 1)) {
     const diskFiles = walkTestFiles(path.join(TEST_ROOT, 'suites'), 'suites');
     const coveredFiles = SUITES.map(suiteRelPath);
     const coverageProblems = findCoverageProblems({diskFiles, coveredFiles, jsOnlyEntries: JS_ONLY_FILES});
