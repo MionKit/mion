@@ -231,10 +231,18 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 		t.Errorf("object with optional constructor prop must not annotate _r with T_obj3, got:\n%s", got)
 	}
 
-	w := NewWalker(objRT, "ruk_"+objRT.ID, RemoveUnknownKeysEmitter{})
-	w.Typed = true
-	w.Code = "return " + w.createFnInContext("return [1, v];", CodeRB, []string{"v"}, []string{"v"})
-	ctxCode := w.ContextLines()
+	restoreWalker := NewWalker(withCtor, "rjs_"+withCtor.ID, RestoreFromJsonCloneEmitter{})
+	restoreWalker.FamilyTag = "rjs"
+	restoreWalker.Typed = true
+	restoreDecl, _, _ := restoreWalker.Compile()
+	if got := TsText(restoreDecl); strings.Contains(got, ": T_obj3") {
+		t.Errorf("restore clone with optional constructor prop must not annotate r with T_obj3, got:\n%s", got)
+	}
+
+	ctxWalker := NewWalker(objRT, "ruk_"+objRT.ID, RemoveUnknownKeysEmitter{})
+	ctxWalker.Typed = true
+	ctxWalker.Code = "return " + ctxWalker.createFnInContext("return [1, v];", CodeRB, []string{"v"}, []string{"v"})
+	ctxCode := ctxWalker.ContextLines()
 	if got := TsText(ctxCode); !strings.Contains(got, "function(v): any{") {
 		t.Errorf("typed ctxFn must annotate : any return type, got:\n%s", got)
 	}

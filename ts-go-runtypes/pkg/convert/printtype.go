@@ -749,44 +749,11 @@ func (ctx *printContext) objectMemberTexts(members []*objectMember, indexes []in
 		}
 		texts = append(texts, text)
 	}
-	if ctx.flags&flagsJsonWire != 0 && len(indexes) > 1 {
-		keyTexts := make([]string, len(indexes))
-		valTexts := make([]string, len(indexes))
-		seenVals := make(map[string]bool, len(indexes))
-		var unionVals []string
-		for i, index := range indexes {
-			kt, kd := ctx.typeExpr(index.key)
-			if kd != nil {
-				return nil, kd
-			}
-			vt, vd := ctx.typeExpr(index.value)
-			if vd != nil {
-				return nil, vd
-			}
-			keyTexts[i], valTexts[i] = kt, vt
-			if !seenVals[vt] {
-				seenVals[vt] = true
-				unionVals = append(unionVals, vt)
-			}
-		}
-		widened := strings.Join(unionVals, " | ")
-		for i, index := range indexes {
-			vt := valTexts[i]
-			if index.key.Kind == reflection.KindString {
-				vt = widened
-			}
-			texts = append(texts, fmt.Sprintf("%s[key: %s]: %s", readonlyPrefix(index.readonly), keyTexts[i], vt))
-		}
-		return texts, nil
+	indexTexts, indexDiag := ctx.indexSignatureTexts(indexes)
+	if indexDiag != nil {
+		return nil, indexDiag
 	}
-	for _, index := range indexes {
-		indexText, indexDiag := ctx.indexSignatureText(index)
-		if indexDiag != nil {
-			return nil, indexDiag
-		}
-		texts = append(texts, indexText)
-	}
-	return texts, nil
+	return append(texts, indexTexts...), nil
 }
 
 func (ctx *printContext) objectMemberText(member *objectMember) (string, *Diagnostic) {
@@ -851,17 +818,38 @@ func jsDocTagLine(name string) string {
 	return "\n/** @" + name + " */\n"
 }
 
-// indexSignatureText renders one `[key: K]: V` member; the key's NAME is not in the id, so `key` keeps it stable.
-func (ctx *printContext) indexSignatureText(index indexSignature) (string, *Diagnostic) {
-	keyText, keyDiag := ctx.typeExpr(index.key)
-	if keyDiag != nil {
-		return "", keyDiag
+// indexSignatureTexts renders `[key: K]: V` members; wire mode widens string indexes to the union of all index values.
+func (ctx *printContext) indexSignatureTexts(indexes []indexSignature) ([]string, *Diagnostic) {
+	widenString := ctx.flags&flagsJsonWire != 0 && len(indexes) > 1
+	keyTexts := make([]string, len(indexes))
+	valTexts := make([]string, len(indexes))
+	seenVals := make(map[string]bool, len(indexes))
+	var unionVals []string
+	for i, index := range indexes {
+		keyText, keyDiag := ctx.typeExpr(index.key)
+		if keyDiag != nil {
+			return nil, keyDiag
+		}
+		valueText, valueDiag := ctx.typeExpr(index.value)
+		if valueDiag != nil {
+			return nil, valueDiag
+		}
+		keyTexts[i], valTexts[i] = keyText, valueText
+		if widenString && !seenVals[valueText] {
+			seenVals[valueText] = true
+			unionVals = append(unionVals, valueText)
+		}
 	}
-	valueText, valueDiag := ctx.typeExpr(index.value)
-	if valueDiag != nil {
-		return "", valueDiag
+	widened := strings.Join(unionVals, " | ")
+	out := make([]string, len(indexes))
+	for i, index := range indexes {
+		valueText := valTexts[i]
+		if widenString && index.key.Kind == reflection.KindString {
+			valueText = widened
+		}
+		out[i] = fmt.Sprintf("%s[key: %s]: %s", readonlyPrefix(index.readonly), keyTexts[i], valueText)
 	}
-	return fmt.Sprintf("%s[key: %s]: %s", readonlyPrefix(index.readonly), keyText, valueText), nil
+	return out, nil
 }
 
 // plainStringIndex reports the shape value-first `record(...)` says directly; `Record<>` cannot say `readonly`.
