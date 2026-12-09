@@ -134,8 +134,7 @@ func (e ValidationErrorsEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, 
 			}
 		}
 	}
-	// Contains: count the items whose child verr body pushes ZERO errors and push one canonical error per violated bound.
-	// Gated on the base-kind guard so a non-array value reports only the base error.
+	// Contains check is gated on the base-kind guard so a non-array value reports only the base error.
 	if base.Type == CodeS && rt != nil && len(rt.Contains) > 0 {
 		for _, containsCheck := range rt.Contains {
 			if ctx.ResolveRef(containsCheck.Child) == nil {
@@ -149,7 +148,7 @@ func (e ValidationErrorsEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, 
 			var count string
 			switch {
 			case childRT.Type == CodeNS:
-				// A never-ish child matches nothing — the count is zero.
+				// CodeNS (never-like) child matches nothing.
 				count = "const " + nVar + " = 0;"
 			case childRT.Code == "":
 				// any/unknown child matches every item.

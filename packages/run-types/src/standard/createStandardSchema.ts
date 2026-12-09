@@ -27,8 +27,7 @@ export interface RTValidationFailureResult {
 /** Structurally a Standard Schema Result<Output>, with the richer issues on the failure side. **/
 export type RTValidationResult<Output> = StandardSchemaSuccessResult<Output> | RTValidationFailureResult;
 
-/** ONE object satisfying both spec interfaces: structurally assignable to StandardSchemaV1 and to
- *  StandardJSONSchemaV1, while exposing the structured issue data at the type level. **/
+/** Structurally assignable to StandardSchemaV1 and StandardJSONSchemaV1, with typed RTValidationIssue results. */
 export interface RTStandardSchemaV1<Input = unknown, Output = Input> {
   readonly '~standard': {
     readonly version: 1;
@@ -44,14 +43,13 @@ const validateFallback = (() => true) as unknown as ValidateFn;
 const errorsFallback: GetValidationErrorsFn<never> = () => [];
 
 function createStandardSchemaImpl(valOrSchema?: unknown, _options?: unknown, ids?: unknown): RTStandardSchemaV1 {
-  // A value-first schema's runtime `.id` overrides the injected type id, correct even for recursive schemas.
+  // Value-first runtime `.id` overrides the injected type id (handles recursive schemas).
   const runTypeId = isRunTypeValue(valOrSchema) ? valOrSchema.id : undefined;
-  // The marker injects the tuples in the Fn-arg order 'validate', 'validationErrors', 'jsonSchema'.
+  // Indices match InjectTypeFnArgs order: validate, validationErrors, jsonSchema.
   const valInjected = entryTupleAt(ids, 0);
   const verrInjected = entryTupleAt(ids, 1);
   const jscInjected = entryTupleAt(ids, 2);
-  // Resolve each under its own family fnName. The circular-reference guard is compile-time:
-  // `{rejectCircularRefs: true}` forked each family's fnHash, so the armed tuples self-guard.
+  // Circular-reference guard is compile-time: `{rejectCircularRefs: true}` forks each family's fnHash.
   const validate = resolveEntryTupleFn<ValidateFn>('createValidateFn', validateFallback, runTypeId, valInjected);
   const getErrors = resolveEntryTupleFn<GetValidationErrorsFn>(
     'createGetValidationErrorsFn',
@@ -70,14 +68,12 @@ function createStandardSchemaImpl(valOrSchema?: unknown, _options?: unknown, ids
       if (validate(value)) return {value};
       return {issues: runTypeErrorsToIssues(getErrors(value))};
     },
-    // `types` is PHANTOM: never assigned at runtime, the declared return type carries it for inference.
+    // `types` is phantom: carried only by the return type for inference.
   };
   return {'~standard': props};
 }
 
-/** Returns a Standard Schema v1 object for `T`, synchronous and `vendor: 'mion'`. On success the input
- *  is narrowed to `DataOnly<T>`, since RunTypes validates the serialisable projection. Accepts either a
- *  value-first `RunType` schema or the type/value reflection form, mirroring `createValidateFn`. **/
+/** Sync Standard Schema v1 (mirrors `createValidateFn`); narrows to `DataOnly<T>` (serialisable projection). */
 export const createStandardSchema = createStandardSchemaImpl as unknown as (<T>(
   runType: RunType<T>,
   options?: CompTimeFnArgs<ValidateOptions>,

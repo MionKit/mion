@@ -113,7 +113,7 @@ export class MockRandom {
     return this.next ? SEEDED_NOW_MS : Date.now();
   }
 
-  /** A v4 UUID; seeded ALWAYS builds it from PRNG output, never `crypto`, with the version `4` + variant bits set. **/
+  /** Seeded runs never call `crypto`, keeping output deterministic. */
   uuidV4(): string {
     if (!this.next && typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
       return crypto.randomUUID();

@@ -440,8 +440,7 @@ async function runPool(items, concurrency, fn) {
   await Promise.all(workers);
 }
 
-// Splits a compiled suite's exported case table into disjoint shards along `shardBounds` cut points so
-// scriptc 0.5.1's per-binary branded-type lowering limit does not force working cases to be skipped.
+// Shards a suite along `shardBounds` to stay under scriptc 0.5.1's per-binary branded-type lowering limit.
 function shardEntries(suite) {
   const entry = path.join(OUT_DIR, 'test/scriptc-suites/suites', `${suite.name}.test.ts`);
   const binary = path.join(BIN_DIR, suite.name.replaceAll('/', '-'));

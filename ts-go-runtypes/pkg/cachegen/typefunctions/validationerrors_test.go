@@ -29,10 +29,7 @@ func TestBaseKindGuard_ClassSubKinds(t *testing.T) {
 	}
 }
 
-// TestValidationErrors_StructuralProbesMarkAndTruncate pins that contains,
-// patternProperties, and propertyNames probe child validationErrors by marking
-// and truncating er.length rather than passing an untyped scratch [] into an
-// IIFE (which scriptc copies when converting to RTValidationError[]).
+// TestValidationErrors_StructuralProbesMarkAndTruncate avoids scratch `[]` IIFEs (scriptc copies them to RTValidationError[]).
 func TestValidationErrors_StructuralProbesMarkAndTruncate(t *testing.T) {
 	numNode := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	strNode := &reflection.RunType{ID: "str", Kind: reflection.KindString}
