@@ -295,11 +295,18 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 	return buildSafeObjectClone(rt, props, ctx)
 }
 
-func wireTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
-	if rt == nil || rt.ID == "" || ctx.walker == nil || ctx.walker.FamilyTag != "pjs" {
+func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
+	if rt == nil || rt.ID == "" || ctx.walker == nil {
 		return ""
 	}
-	return ctx.walker.tsAnn(": " + WireTypeRef(rt.ID))
+	switch ctx.walker.FamilyTag {
+	case "pjs":
+		return ctx.walker.tsAnn(": " + WireTypeRef(rt.ID))
+	case "ruk", "ruks", "rukr":
+		return ctx.walker.tsAnn(": " + TypeRef(rt.ID))
+	default:
+		return ""
+	}
 }
 
 // buildSafeIndexSignatureObject copies a key matching no signature untouched, since validation refuses it.
@@ -436,7 +443,7 @@ func buildSafeObjectClone(rt *reflection.RunType, props []safePropEmit, ctx *Emi
 		return RTCode{Code: b.String(), Type: CodeE}
 	}
 	var b strings.Builder
-	b.WriteString("const _r" + wireTypeAnn(rt, ctx) + "={")
+	b.WriteString("const _r" + cloneTypeAnn(rt, ctx) + "={")
 	writeRequiredPropLiteralEntries(&b, props)
 	b.WriteString("};")
 	for _, p := range props {

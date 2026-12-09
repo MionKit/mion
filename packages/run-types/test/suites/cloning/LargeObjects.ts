@@ -303,6 +303,7 @@ export const LARGE_OBJECTS = {
   },
   large_class_union: {
     title: 'Large Class Union',
+    scriptc: {skip: 'no-run', reason: 'Object.create(proto) is refused as a class instance', version: '0.5.1'},
     description:
       'Three-member union of large class instances — classes are object members too, so the clone factory throws unknown-keys-object-union at creation.',
     clone: () => createRemoveUnknownKeysFn<LargeClassUnion>(),

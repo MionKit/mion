@@ -285,7 +285,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 		// No declared property: the exact shape is `{}` whatever v holds, stripping ALL extras.
 		return RTCode{Code: "return {}", Type: CodeRB}
 	}
-	clone := buildSafeObjectClone(nil, props, ctx)
+	clone := buildSafeObjectClone(rt, props, ctx)
 	if clone.Type == CodeRB {
 		// The mixed-optionality accumulator self-returns, so splice it directly as the body.
 		return clone
@@ -522,14 +522,16 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	if !anyTransform || len(entryParts) == 0 {
 		return RTCode{Code: "new " + ctor + "(" + v + ")", Type: CodeE}
 	}
-	perEntry := entryParts[0]
+	outVar := ctx.NextLocalVar("_c")
+	var b strings.Builder
+	b.WriteString("const " + outVar + " = new " + ctor + "();")
 	if isMap {
-		perEntry = "[" + strings.Join(entryParts, ",") + "]"
+		b.WriteString("for (const " + entryVar + " of " + v + ") " + outVar + ".set(" + entryParts[0] + "," + entryParts[1] + ");")
+	} else {
+		b.WriteString("for (const " + entryVar + " of " + v + ") " + outVar + ".add(" + entryParts[0] + ");")
 	}
-	return RTCode{
-		Code: "new " + ctor + "(Array.from(" + v + ", function(" + entryVar + "){return " + perEntry + "}))",
-		Type: CodeE,
-	}
+	b.WriteString("return " + outVar + ";")
+	return RTCode{Code: b.String(), Type: CodeRB}
 }
 
 // isNoopForRemoveUnknownKeys must mirror the Emit arms, or the noop fastpath shares a mutable position.

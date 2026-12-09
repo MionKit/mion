@@ -25,6 +25,7 @@ export const TUPLES = {
   },
   tuple_with_optional: {
     title: 'tuple with optionals',
+    scriptc: {skip: 'no-compile', reason: 'optional tuple elements do not lower (SC2009)', version: '0.5.1'},
     description:
       'Tuple [number, bigint?, boolean?, number?] clones fresh with optional slots kept value-level: present values copy and `undefined` slots stay `undefined` (no JSON `null` placeholder).',
     clone: () => createRemoveUnknownKeysFn<[number, bigint?, boolean?, number?]>(),
