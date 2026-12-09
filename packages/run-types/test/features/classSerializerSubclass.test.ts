@@ -62,7 +62,7 @@ describe('classSerializer / a base class and its subclass declared in one union'
   it('reflect (JSON) — the same through the value-first form', () => {
     registerBase();
     registerSub();
-    const sample: BaseFirst = new BaseErr('x');
+    const sample = new BaseErr('x') as BaseFirst;
     const encode = createJsonEncoderFn(sample);
     const decode = createJsonDecoderFn(sample);
     const sub = decode(encode(auth()) as string) as AuthErr;
@@ -91,7 +91,7 @@ describe('classSerializer / a base class and its subclass declared in one union'
   it('reflect — validation accepts both, and a key neither class declares is unknown at the root and inside the union alike', () => {
     registerBase();
     registerSub();
-    const sample: BaseFirst = new BaseErr('x');
+    const sample = new BaseErr('x') as BaseFirst;
     expect(createValidateFn(sample)(auth())).toBe(true);
     expect(createValidateFn(sample)(new BaseErr('x'))).toBe(true);
     const stray = {type: 'x', scope: 'admin', retryAfter: 30, bogus: 1};

@@ -450,6 +450,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     level: 'error',
     family: 'marker',
   },
+  'marker-narrowed-value': {
+    headline:
+      '`{name}` is narrowed from `{declared}` to `{narrowed}` at this call site: the marker resolves `{narrowed}`, not `{declared}`. Pass `<{declared}>` or `{name} as {declared}` if you want the declared type.',
+    level: 'warning',
+    family: 'marker',
+    slots: ['name', 'declared', 'narrowed'],
+  },
   'marker-scriptc-any-or-unknown': {
     headline:
       "Type contains `{kind}` at `{location}`, which is not allowed when `target` is `'scriptc'`: narrow it to a concrete type.",

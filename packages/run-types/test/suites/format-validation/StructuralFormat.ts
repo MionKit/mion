@@ -670,21 +670,21 @@ export const STRUCTURAL_FORMAT = {
     validate: () => createValidateFn<AnyOf<[BranchA, BranchB]>>(),
     standardSchema: () => createStandardSchema<AnyOf<[BranchA, BranchB]>>(),
     validateReflect: () => {
-      const v: AnyOf<[BranchA, BranchB]> = {a: 'x'};
+      const v = {a: 'x'} as AnyOf<[BranchA, BranchB]>;
       return createValidateFn(v);
     },
     deserializeValidate: () => deserializeValidate<AnyOf<[BranchA, BranchB]>>(),
     deserializeValidateReflect: () => {
-      const v: AnyOf<[BranchA, BranchB]> = {b: 'y'};
+      const v = {b: 'y'} as AnyOf<[BranchA, BranchB]>;
       return deserializeValidate(v);
     },
     getValidationErrorsReflect: () => {
-      const v: AnyOf<[BranchA, BranchB]> = {a: 'x'};
+      const v = {a: 'x'} as AnyOf<[BranchA, BranchB]>;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<AnyOf<[BranchA, BranchB]>>(),
     deserializeGetValidationErrorsReflect: () => {
-      const v: AnyOf<[BranchA, BranchB]> = {a: 'x'};
+      const v = {a: 'x'} as AnyOf<[BranchA, BranchB]>;
       return deserializeGetValidationErrors(v);
     },
     mockTypeReflect: () => {

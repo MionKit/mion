@@ -191,6 +191,15 @@
       "example": null
     },
     {
+      "code": "marker-narrowed-value",
+      "subsystem": "markers",
+      "level": "warning",
+      "headline": "`{name}` is narrowed from `{declared}` to `{narrowed}` at this call site: the marker resolves `{narrowed}`, not `{declared}`. Pass `<{declared}>` or `{name} as {declared}` if you want the declared type.",
+      "summary": "TypeScript narrows a variable's type from its assignment or control flow, so a value-first call like `createValidateFn(v)` infers `T` as the narrowed type at that line. RunTypes follows TypeScript and generates code for the narrowed type. Pass the declared type explicitly with `<Declared>` or `v as Declared` when you want the broader type.",
+      "fix": "type Value = Date | number | string;\nconst isValue = createValidateFn<Value>();\n\n// or keep the value-first form without narrowing\nconst v = 'hello' as Value;\nconst isValueFromVal = createValidateFn(v);",
+      "example": "import {createValidateFn} from '@mionjs/run-types';\ntype Value = Date | number | string;\nconst v: Value = 'hello';\nexport const isValue = createValidateFn(v);"
+    },
+    {
       "code": "marker-scriptc-any-or-unknown",
       "subsystem": "markers",
       "level": "error",

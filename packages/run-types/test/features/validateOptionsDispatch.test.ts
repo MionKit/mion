@@ -189,7 +189,7 @@ describe('ValidateOptions — a union error function agrees with its own validat
   });
 
   it('marker coverage: the value-first call shape agrees the same way', () => {
-    const sample: NumberUnion = {n: 1};
+    const sample = {n: 1} as NumberUnion;
     const validate = createValidateFn(sample, {numberMode: 'typeof'});
     const errors = createGetValidationErrorsFn(sample, {numberMode: 'typeof'});
     expect(validate({n: NaN})).toBe(true);

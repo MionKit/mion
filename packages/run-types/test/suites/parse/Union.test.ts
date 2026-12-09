@@ -528,7 +528,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
   it('union try/catch rethrows non-validation decode errors instead of swallowing them (static & reflection)', () => {
     type UrlOrNumObj = {link: URL} | {b: number};
     const parseStatic = createParseFn<UrlOrNumObj>();
-    const sample: UrlOrNumObj = {b: 1};
+    const sample = {b: 1} as UrlOrNumObj;
     const parseRefl = createParseFn(sample);
 
     expect(parseStatic([-1, {link: 'https://example.com'}])).toEqual({link: new URL('https://example.com')});

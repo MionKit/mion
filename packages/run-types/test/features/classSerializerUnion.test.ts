@@ -50,7 +50,7 @@ describe('classSerializer union / distinct-shape classes (JSON)', () => {
 
   it('reflect — createJsonEncoderFn(value) reconstructs the right member', () => {
     registerShapes();
-    const sample: Shape = new Circle(0);
+    const sample = new Circle(0) as Shape;
     const encode = createJsonEncoderFn(sample);
     const decode = createJsonDecoderFn(sample);
 
@@ -139,7 +139,7 @@ describe('classSerializer union / class + plain object', () => {
 
   it('reflect (JSON) — class instance vs plain object round-trip', () => {
     registerClassSerializer(Coin, {deserialize: (d) => new Coin(d.cents)});
-    const sample: Money = new Coin(0);
+    const sample = new Coin(0) as Money;
     const encode = createJsonEncoderFn(sample);
     const decode = createJsonDecoderFn(sample);
 
@@ -165,7 +165,7 @@ describe('classSerializer union / unregistered members fall back to plain object
   });
 
   it('reflect (JSON) — unregistered class union decodes to plain objects (no throw)', () => {
-    const sample: Shape = new Circle(0);
+    const sample = new Circle(0) as Shape;
     const encode = createJsonEncoderFn(sample);
     const decode = createJsonDecoderFn(sample);
 
@@ -223,7 +223,7 @@ describe('classSerializer union / a base class and its subclass', () => {
 
   it('reflect (JSON) — the subclass reconstructs as itself whichever member is declared first', () => {
     registerErrs();
-    const sample: BaseFirst = new BaseErr('x');
+    const sample = new BaseErr('x') as BaseFirst;
     const encode = createJsonEncoderFn(sample);
     const decode = createJsonDecoderFn(sample);
     const fatal = decode(encode(new FatalErr('gate')) as string) as FatalErr;

@@ -964,14 +964,10 @@ getRunTypeId(v);
 	}
 }
 
-// TestAtomic_EnumNumeric_FormEquivalence_Annotated pins the resolver's
-// reflect-form annotation-honoring behavior. All three forms — annotated
-// reflect (`const v: Color = Color.Red`), unannotated reflect
-// (`const v = Color.Red`), and static `getRunTypeId<Color>()` — must
-// produce the same hash, because the annotation walk inside scanCall reads
-// the declared type when one is present. Regression check: before the
-// annotation walk landed, the annotated-reflect form narrowed to the
-// literal enum member and diverged from the other two.
+// TestAtomic_EnumNumeric_FormEquivalence_Annotated verifies that an annotated enum
+// const (`const v: Color = Color.Red`) resolves to its narrowed member `Color.Red`
+// with marker-narrowed-value, while unannotated `const v = Color.Red` matches
+// `getRunTypeId<Color>()` with no warning.
 func TestAtomic_EnumNumeric_FormEquivalence_Annotated(t *testing.T) {
 	const annotatedReflect = `import {getRunTypeId} from '@mionjs/run-types';
 enum Color { Red = 0, Green = 1, Blue = 2 }
@@ -983,23 +979,133 @@ enum Color { Red = 0, Green = 1, Blue = 2 }
 const v = Color.Red;
 getRunTypeId(v);
 `
-	const staticForm = `import {getRunTypeId} from '@mionjs/run-types';
+	const staticEnum = `import {getRunTypeId} from '@mionjs/run-types';
 enum Color { Red = 0, Green = 1, Blue = 2 }
 getRunTypeId<Color>();
+`
+	const staticMember = `import {getRunTypeId} from '@mionjs/run-types';
+enum Color { Red = 0, Green = 1, Blue = 2 }
+getRunTypeId<Color.Red>();
 `
 	r := setupInline(t, map[string]string{
 		"annotated.ts":   annotatedReflect,
 		"unannotated.ts": unannotatedReflect,
-		"static.ts":      staticForm,
+		"static.ts":      staticEnum,
+		"member.ts":      staticMember,
 	})
-	annotated := resolveFile(t, r, "annotated.ts")
-	unannotated := resolveFile(t, r, "unannotated.ts")
-	static := resolveFile(t, r, "static.ts")
-	if annotated.ID != unannotated.ID {
-		t.Fatalf("annotated vs unannotated reflect diverge: %q vs %q", annotated.ID, unannotated.ID)
+	resp := r.Dispatch(protocol.Request{
+		Op:    protocol.OpScanFiles,
+		Files: []string{"annotated.ts", "unannotated.ts", "static.ts", "member.ts"},
+	})
+	if resp.Error != "" {
+		t.Fatalf("scanFiles: %s", resp.Error)
 	}
-	if annotated.ID != static.ID {
-		t.Fatalf("annotated reflect vs static diverge: %q vs %q", annotated.ID, static.ID)
+	idByFile := map[string]string{}
+	for _, s := range resp.Sites {
+		idByFile[s.File] = s.ID
+	}
+	if idByFile["annotated.ts"] != idByFile["member.ts"] {
+		t.Fatalf("annotated enum const must match narrowed Color.Red: %q vs %q", idByFile["annotated.ts"], idByFile["member.ts"])
+	}
+	if idByFile["unannotated.ts"] != idByFile["static.ts"] {
+		t.Fatalf("unannotated enum const must match Color: %q vs %q", idByFile["unannotated.ts"], idByFile["static.ts"])
+	}
+	var narrowed []diagnostics.Diagnostic
+	for _, d := range resp.Diagnostics {
+		if d.Code == diagnostics.CodeMarkerNarrowedValue {
+			narrowed = append(narrowed, d)
+		}
+	}
+	if len(narrowed) != 1 || narrowed[0].Site.FilePath != "annotated.ts" {
+		t.Fatalf("expected 1 marker-narrowed-value on annotated.ts, got %+v", narrowed)
+	}
+}
+
+// TestResolver_NarrowedValueDiagnostic_Paired pins narrowed value-first resolution and
+// its marker-narrowed-value warning against static form, plus un-narrowed controls
+// (`as U`, reassigned `let`, function parameter).
+func TestResolver_NarrowedValueDiagnostic_Paired(t *testing.T) {
+	const narrowedFile = `import {getRunTypeId} from '@mionjs/run-types';
+type U = Date | number | string;
+const v: U = 'hello';
+export const id = getRunTypeId(v);
+`
+	const staticNarrowedFile = `import {getRunTypeId} from '@mionjs/run-types';
+export const id = getRunTypeId<string>();
+`
+	const staticUnionFile = `import {getRunTypeId} from '@mionjs/run-types';
+type U = Date | number | string;
+export const id = getRunTypeId<U>();
+`
+	const assertedFile = `import {getRunTypeId} from '@mionjs/run-types';
+type U = Date | number | string;
+const v = 'hello' as U;
+export const id = getRunTypeId(v);
+`
+	const letReassignedFile = `import {getRunTypeId} from '@mionjs/run-types';
+type U = Date | number | string;
+declare function pick(): U;
+let v: U = 'hello';
+v = pick();
+export const id = getRunTypeId(v);
+`
+	const paramFile = `import {getRunTypeId} from '@mionjs/run-types';
+type U = Date | number | string;
+export function run(v: U) {
+  return getRunTypeId(v);
+}
+`
+	r := setupInline(t, map[string]string{
+		"narrowed.ts":       narrowedFile,
+		"static_string.ts":  staticNarrowedFile,
+		"static_union.ts":   staticUnionFile,
+		"asserted.ts":       assertedFile,
+		"let_reassigned.ts": letReassignedFile,
+		"param.ts":          paramFile,
+	})
+	resp := r.Dispatch(protocol.Request{
+		Op: protocol.OpScanFiles,
+		Files: []string{
+			"narrowed.ts", "static_string.ts", "static_union.ts",
+			"asserted.ts", "let_reassigned.ts", "param.ts",
+		},
+	})
+	if resp.Error != "" {
+		t.Fatalf("scanFiles: %s", resp.Error)
+	}
+	idByFile := map[string]string{}
+	for _, s := range resp.Sites {
+		idByFile[s.File] = s.ID
+	}
+	if idByFile["narrowed.ts"] != idByFile["static_string.ts"] {
+		t.Fatalf("narrowed const must resolve to string id %q, got %q", idByFile["static_string.ts"], idByFile["narrowed.ts"])
+	}
+	if idByFile["narrowed.ts"] == idByFile["static_union.ts"] {
+		t.Fatalf("narrowed const must not resolve to union id %q", idByFile["static_union.ts"])
+	}
+	for _, control := range []string{"asserted.ts", "let_reassigned.ts", "param.ts"} {
+		if idByFile[control] != idByFile["static_union.ts"] {
+			t.Fatalf("%s must resolve to union id %q, got %q", control, idByFile["static_union.ts"], idByFile[control])
+		}
+	}
+	var narrowedDiags []diagnostics.Diagnostic
+	for _, d := range resp.Diagnostics {
+		if d.Code == diagnostics.CodeMarkerNarrowedValue {
+			narrowedDiags = append(narrowedDiags, d)
+		}
+	}
+	if len(narrowedDiags) != 1 {
+		t.Fatalf("expected exactly 1 marker-narrowed-value diagnostic, got %+v", narrowedDiags)
+	}
+	d := narrowedDiags[0]
+	if d.Site.FilePath != "narrowed.ts" || d.Site.StartLine != 4 {
+		t.Fatalf("expected warning at narrowed.ts:4, got %s:%d:%d", d.Site.FilePath, d.Site.StartLine, d.Site.StartCol)
+	}
+	if d.Severity != diagnostics.SeverityWarning {
+		t.Fatalf("expected Warning severity, got %d", d.Severity)
+	}
+	if len(d.Args) != 3 || d.Args[0] != "v" || d.Args[2] != "string" {
+		t.Fatalf("unexpected diagnostic args: %v", d.Args)
 	}
 }
 

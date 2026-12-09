@@ -626,11 +626,11 @@ export const UTILITY = {
       createValidateFn(RT.exclude(RT.union([RT.literal('name'), RT.literal('age'), RT.literal('createdAt')]), RT.literal('age'))),
     deserializeValidate: () => deserializeValidate<Exclude<'name' | 'age' | 'createdAt', 'age'>>(),
     validateReflect: () => {
-      const v: Exclude<'name' | 'age' | 'createdAt', 'age'> = 'name';
+      const v = 'name' as Exclude<'name' | 'age' | 'createdAt', 'age'>;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: Exclude<'name' | 'age' | 'createdAt', 'age'> = 'name';
+      const v = 'name' as Exclude<'name' | 'age' | 'createdAt', 'age'>;
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<Exclude<'name' | 'age' | 'createdAt', 'age'>>(),
@@ -641,16 +641,16 @@ export const UTILITY = {
       ),
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<Exclude<'name' | 'age' | 'createdAt', 'age'>>(),
     getValidationErrorsReflect: () => {
-      const v: Exclude<'name' | 'age' | 'createdAt', 'age'> = 'name';
+      const v = 'name' as Exclude<'name' | 'age' | 'createdAt', 'age'>;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: Exclude<'name' | 'age' | 'createdAt', 'age'> = 'name';
+      const v = 'name' as Exclude<'name' | 'age' | 'createdAt', 'age'>;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<Exclude<'name' | 'age' | 'createdAt', 'age'>>(),
     mockTypeReflect: () => {
-      const v: Exclude<'name' | 'age' | 'createdAt', 'age'> = 'name';
+      const v = 'name' as Exclude<'name' | 'age' | 'createdAt', 'age'>;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -686,11 +686,11 @@ export const UTILITY = {
       ),
     deserializeValidate: () => deserializeValidate<Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'>>(),
     validateReflect: () => {
-      const v: Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'> = 'name';
+      const v = 'name' as Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'>;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'> = 'name';
+      const v = 'name' as Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'>;
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'>>(),
@@ -706,16 +706,16 @@ export const UTILITY = {
     deserializeGetValidationErrors: () =>
       deserializeGetValidationErrors<Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'>>(),
     getValidationErrorsReflect: () => {
-      const v: Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'> = 'name';
+      const v = 'name' as Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'>;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'> = 'name';
+      const v = 'name' as Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'>;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'>>(),
     mockTypeReflect: () => {
-      const v: Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'> = 'name';
+      const v = 'name' as Extract<'name' | 'age' | 'createdAt', 'name' | 'createdAt'>;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -783,7 +783,7 @@ export const UTILITY = {
         | {kind: 'circle'; radius: number}
         | {kind: 'square'; x: number}
         | {kind: 'triangle'; base: number; height: number};
-      const v: Exclude<Shape, {kind: 'circle'}> = {kind: 'square', x: 5};
+      const v = {kind: 'square', x: 5} as Exclude<Shape, {kind: 'circle'}>;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
@@ -791,7 +791,7 @@ export const UTILITY = {
         | {kind: 'circle'; radius: number}
         | {kind: 'square'; x: number}
         | {kind: 'triangle'; base: number; height: number};
-      const v: Exclude<Shape, {kind: 'circle'}> = {kind: 'square', x: 5};
+      const v = {kind: 'square', x: 5} as Exclude<Shape, {kind: 'circle'}>;
       return deserializeValidate(v);
     },
     getValidationErrors: () => {
@@ -831,7 +831,7 @@ export const UTILITY = {
         | {kind: 'circle'; radius: number}
         | {kind: 'square'; x: number}
         | {kind: 'triangle'; base: number; height: number};
-      const v: Exclude<Shape, {kind: 'circle'}> = {kind: 'square', x: 5};
+      const v = {kind: 'square', x: 5} as Exclude<Shape, {kind: 'circle'}>;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
@@ -839,7 +839,7 @@ export const UTILITY = {
         | {kind: 'circle'; radius: number}
         | {kind: 'square'; x: number}
         | {kind: 'triangle'; base: number; height: number};
-      const v: Exclude<Shape, {kind: 'circle'}> = {kind: 'square', x: 5};
+      const v = {kind: 'square', x: 5} as Exclude<Shape, {kind: 'circle'}>;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => {
@@ -895,11 +895,11 @@ export const UTILITY = {
       createValidateFn(RT.nonNullable(RT.union([TF.string(), TF.number(), RT.literal(null), RT.literal(undefined)]))),
     deserializeValidate: () => deserializeValidate<NonNullable<string | number | null | undefined>>(),
     validateReflect: () => {
-      const v: NonNullable<string | number | null | undefined> = 'hello';
+      const v = 'hello' as NonNullable<string | number | null | undefined>;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: NonNullable<string | number | null | undefined> = 'hello';
+      const v = 'hello' as NonNullable<string | number | null | undefined>;
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<NonNullable<string | number | null | undefined>>(),
@@ -908,11 +908,11 @@ export const UTILITY = {
       createGetValidationErrorsFn(RT.nonNullable(RT.union([TF.string(), TF.number(), RT.literal(null), RT.literal(undefined)]))),
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<NonNullable<string | number | null | undefined>>(),
     getValidationErrorsReflect: () => {
-      const v: NonNullable<string | number | null | undefined> = 'hello';
+      const v = 'hello' as NonNullable<string | number | null | undefined>;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: NonNullable<string | number | null | undefined> = 'hello';
+      const v = 'hello' as NonNullable<string | number | null | undefined>;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<NonNullable<string | number | null | undefined>>(),
@@ -1408,7 +1408,7 @@ export const UTILITY = {
         age: number;
         createdAt: Date;
       }
-      const v: keyof Person = 'name';
+      const v = 'name' as keyof Person;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
@@ -1417,7 +1417,7 @@ export const UTILITY = {
         age: number;
         createdAt: Date;
       }
-      const v: keyof Person = 'name';
+      const v = 'name' as keyof Person;
       return deserializeValidate(v);
     },
     getValidationErrors: () => {
@@ -1452,7 +1452,7 @@ export const UTILITY = {
         age: number;
         createdAt: Date;
       }
-      const v: keyof Person = 'name';
+      const v = 'name' as keyof Person;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
@@ -1461,7 +1461,7 @@ export const UTILITY = {
         age: number;
         createdAt: Date;
       }
-      const v: keyof Person = 'name';
+      const v = 'name' as keyof Person;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => {
@@ -1478,7 +1478,7 @@ export const UTILITY = {
         age: number;
         createdAt: Date;
       }
-      const v: keyof Person = 'name';
+      const v = 'name' as keyof Person;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -1715,12 +1715,12 @@ export const UTILITY = {
     },
     validateReflect: () => {
       type IsString<T> = T extends string ? boolean : number;
-      const v: IsString<'hello'> = true;
+      const v = true as IsString<'hello'>;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
       type IsString<T> = T extends string ? boolean : number;
-      const v: IsString<'hello'> = true;
+      const v = true as IsString<'hello'>;
       return deserializeValidate(v);
     },
     getValidationErrors: () => {
@@ -1738,12 +1738,12 @@ export const UTILITY = {
     },
     getValidationErrorsReflect: () => {
       type IsString<T> = T extends string ? boolean : number;
-      const v: IsString<'hello'> = true;
+      const v = true as IsString<'hello'>;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
       type IsString<T> = T extends string ? boolean : number;
-      const v: IsString<'hello'> = true;
+      const v = true as IsString<'hello'>;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => {
@@ -1752,7 +1752,7 @@ export const UTILITY = {
     },
     mockTypeReflect: () => {
       type IsString<T> = T extends string ? boolean : number;
-      const v: IsString<'hello'> = true;
+      const v = true as IsString<'hello'>;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -2243,12 +2243,12 @@ export const UTILITY = {
     },
     validateReflect: () => {
       type Wrap<T> = T extends any ? {w: T} : never;
-      const v: Wrap<string | number> = {w: 'x'};
+      const v = {w: 'x'} as Wrap<string | number>;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
       type Wrap<T> = T extends any ? {w: T} : never;
-      const v: Wrap<string | number> = {w: 'x'};
+      const v = {w: 'x'} as Wrap<string | number>;
       return deserializeValidate(v);
     },
     getValidationErrors: () => {
@@ -2267,12 +2267,12 @@ export const UTILITY = {
     },
     getValidationErrorsReflect: () => {
       type Wrap<T> = T extends any ? {w: T} : never;
-      const v: Wrap<string | number> = {w: 'x'};
+      const v = {w: 'x'} as Wrap<string | number>;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
       type Wrap<T> = T extends any ? {w: T} : never;
-      const v: Wrap<string | number> = {w: 'x'};
+      const v = {w: 'x'} as Wrap<string | number>;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => {

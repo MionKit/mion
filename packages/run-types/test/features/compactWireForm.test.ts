@@ -134,7 +134,7 @@ describe('compact wire / unions', () => {
 
   // Marker coverage rule: both getRunTypeId call shapes must resolve the union to ONE id and ONE compact codec.
   it('value-first and static shapes produce the same compact wire (reflect + static)', () => {
-    const value: NestedObject = {kind: 'b', f: {x: 1}};
+    const value = {kind: 'b', f: {x: 1}} as NestedObject;
     const reflectEnc = createJsonEncoderFn(value, compact);
     const staticEnc = createJsonEncoderFn<NestedObject>(undefined, compact);
     expect(reflectEnc(value)).toBe(staticEnc(value));

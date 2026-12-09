@@ -79,7 +79,7 @@ describe('class accessors — strict', () => {
   });
 
   it('holds in a union and an array, for validate and errors alike (value shape)', () => {
-    const unionSample: User | {other: string} = new User();
+    const unionSample = new User() as User | {other: string};
     const listSample: User[] = [new User()];
     const isUnion = createValidateFn(unionSample, {checkUnknowns: true});
     const unionErrors = createGetValidationErrorsFn(unionSample, {checkUnknowns: true});
@@ -102,7 +102,7 @@ describe('class accessors — strict', () => {
   });
 
   it('holds with union member keys (value shape)', () => {
-    const sample: {other: string} | User = new User();
+    const sample = new User() as {other: string} | User;
     const isUnion = createValidateFn(sample, {checkUnionUnknowns: true});
     expect(isUnion(new User())).toBe(true);
     expect(isUnion(new UserExtra())).toBe(false);
@@ -198,7 +198,7 @@ describe('class accessors — clone encode', () => {
   });
 
   it('keeps the getter in a union with a record, on clone and compact (value shape)', () => {
-    const sample: Record<string, boolean> | UserInterface = new User();
+    const sample = new User() as Record<string, boolean> | UserInterface;
     const expected = [-1, wire];
     expect(JSON.parse(createJsonEncoderFn(sample)(new User()) as string)).toEqual(expected);
     expect(JSON.parse(createJsonEncoderFn(sample, {strategy: 'compact'})(new User()) as string)).toEqual(expected);
@@ -310,7 +310,7 @@ describe('class accessors — mutate encode', () => {
   });
 
   it('copies every accessor in a union object arm, and a plain arm stays in place (value shape)', () => {
-    const sample: Arm = {kind: 'a', count: 1n};
+    const sample = {kind: 'a', count: 1n} as Arm;
     const encode = createJsonEncoderFn(sample, {strategy: 'mutate'});
     const decode = createJsonDecoderFn(sample, {strategy: 'mutate'});
     const account = new Account();
@@ -357,7 +357,7 @@ describe('class accessors — a getter the data shape strips', () => {
   });
 
   it('is never read in a union object arm (value shape)', () => {
-    const sample: LazyArm = {kind: 'a'};
+    const sample = {kind: 'a'} as LazyArm;
     const encode = createJsonEncoderFn(sample, {strategy: 'mutate'});
     const decode = createJsonDecoderFn(sample, {strategy: 'mutate'});
     expect(decode(encode(new Lazy()) as string)).toEqual(wire);

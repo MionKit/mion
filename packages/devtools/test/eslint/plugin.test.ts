@@ -24,6 +24,13 @@ function load(): {name: string} {
 export const id = getRunTypeId(load());
 `;
 
+const NARROWED_VALUE_TS = `import {getRunTypeId} from '@mionjs/run-types';
+
+type U = Date | number | string;
+const v: U = 'hello';
+export const id = getRunTypeId(v);
+`;
+
 const GENERIC_MARKER_TS = `import {createValidateFn} from '@mionjs/run-types';
 
 export function makeValidator<T>() {
@@ -216,6 +223,7 @@ describe.runIf(hasBinary())(
     const texts: Record<string, string> = {
       'forms.ts': FORMS_TS,
       'bad-form.ts': BAD_FORM_TS,
+      'narrowed-value.ts': NARROWED_VALUE_TS,
       'generic-marker.ts': GENERIC_MARKER_TS,
       'drizzle-generic.ts': DRIZZLE_GENERIC_TS,
       'drizzle-public.ts': `import {createMionRouter} from '@mionjs/router';
@@ -325,6 +333,16 @@ export {sql as convert} from 'drizzle-orm';`,
         expect(reports[0]!.line).toBe(locate(BAD_FORM_TS, 'getRunTypeId(load())').line);
         expect(reportsFor('error', 'bad-form.ts')).toEqual([]);
         expect(reportsFor('runtime-error', 'bad-form.ts')).toEqual([]);
+      });
+
+      it('routes a Warning marker diagnostic (marker-narrowed-value, narrowed value-first identifier) to mion/warning', () => {
+        const reports = reportsFor('warning', 'narrowed-value.ts');
+        expect(reports).toHaveLength(1);
+        expect(reports[0]!.message).toContain('[marker-narrowed-value]');
+        expect(reports[0]!.message).toContain('`v`');
+        expect(reports[0]!.line).toBe(locate(NARROWED_VALUE_TS, 'getRunTypeId(v)').line);
+        expect(reportsFor('error', 'narrowed-value.ts')).toEqual([]);
+        expect(reportsFor('runtime-error', 'narrowed-value.ts')).toEqual([]);
       });
 
       it('routes an Error marker diagnostic (marker-in-generic-function, marker in a generic function) to mion/error', () => {

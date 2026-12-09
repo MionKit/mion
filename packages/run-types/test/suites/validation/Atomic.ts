@@ -134,11 +134,11 @@ export const ATOMIC = {
     validateSchema: () => createValidateFn(RT.boolean()),
     deserializeValidate: () => deserializeValidate<boolean>(),
     validateReflect: () => {
-      const v: boolean = true;
+      const v = true as boolean;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: boolean = true;
+      const v = true as boolean;
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<boolean>(),
@@ -146,16 +146,16 @@ export const ATOMIC = {
     getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.boolean()),
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<boolean>(),
     getValidationErrorsReflect: () => {
-      const v: boolean = true;
+      const v = true as boolean;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: boolean = true;
+      const v = true as boolean;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<boolean>(),
     mockTypeReflect: () => {
-      const v: boolean = true;
+      const v = true as boolean;
       return createMockDataFn(v);
     },
     getSamples: () => ({
@@ -246,11 +246,11 @@ export const ATOMIC = {
       return deserializeValidate<Color>();
     },
     validateReflect: () => {
-      const v: Color = Color.Red;
+      const v = Color.Red;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: Color = Color.Red;
+      const v = Color.Red;
       return deserializeValidate(v);
     },
     getValidationErrors: () => {
@@ -266,18 +266,18 @@ export const ATOMIC = {
       return deserializeGetValidationErrors<Color>();
     },
     getValidationErrorsReflect: () => {
-      const v: Color = Color.Red;
+      const v = Color.Red;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: Color = Color.Red;
+      const v = Color.Red;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => {
       return createMockDataFn<Color>();
     },
     mockTypeReflect: () => {
-      const v: Color = Color.Red;
+      const v = Color.Red;
       return createMockDataFn(v);
     },
     getSamples: () => {

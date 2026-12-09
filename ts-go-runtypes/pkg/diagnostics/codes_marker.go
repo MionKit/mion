@@ -9,6 +9,7 @@ package diagnostics
 // (also marker-temporal-lib-missing and config-lib-missing-base, defined elsewhere).
 const (
 	CodeMarkerFunctionCallArg   = "marker-calls-function-for-type"
+	CodeMarkerNarrowedValue     = "marker-narrowed-value"
 	CodeMarkerFreeTypeParameter = "marker-in-generic-function"
 	// CodeMarkerDuplicateFnKey: LevelInfo, since the scan DEDUPES the repeated key and only the source has a slip.
 	CodeMarkerDuplicateFnKey          = "marker-duplicate-function-family"
@@ -126,6 +127,20 @@ func init() {
 
 // or pass an existing value of that type
 const userTypeId = getRunTypeId(existingUser);`,
+		},
+		{Code: CodeMarkerNarrowedValue, Family: FamilyMarker, Level: LevelWarning, Scope: ScopeNotSource, Title: "Value-first marker call uses a narrowed type instead of the declared type",
+			Headline: "`{name}` is narrowed from `{declared}` to `{narrowed}` at this call site: the marker resolves `{narrowed}`, not `{declared}`. Pass `<{declared}>` or `{name} as {declared}` if you want the declared type.",
+			Summary:  "TypeScript narrows a variable's type from its assignment or control flow, so a value-first call like `createValidateFn(v)` infers `T` as the narrowed type at that line. RunTypes follows TypeScript and generates code for the narrowed type. Pass the declared type explicitly with `<Declared>` or `v as Declared` when you want the broader type.",
+			Fix: `type Value = Date | number | string;
+const isValue = createValidateFn<Value>();
+
+// or keep the value-first form without narrowing
+const v = 'hello' as Value;
+const isValueFromVal = createValidateFn(v);`,
+			Example: `import {createValidateFn} from '@mionjs/run-types';
+type Value = Date | number | string;
+const v: Value = 'hello';
+export const isValue = createValidateFn(v);`,
 		},
 		{Code: CodeMarkerFreeTypeParameter, Family: FamilyMarker, Level: LevelError, Scope: ScopeRoot, Title: "Marker call inside a generic function: type argument is unresolved",
 			Headline: "Marker call is inside a generic function: the type argument is unresolved, so no id can be computed at build time.",
