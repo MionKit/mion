@@ -204,10 +204,10 @@ const SUITES = [
   {name: 'features/formatTransformCallable', noCompile: 2, noRun: 0, noCompileReason: 'callable-to-record layout conversion (scriptc 0.5.1 SC2002)'},
   {name: 'features/generatedPatternSamples', noCompile: 0, noRun: 0},
   {name: 'features/getFnHash', noCompile: 0, noRun: 0},
-  {name: 'features/getRTFunctionRecovery', noCompile: 0, noRun: 0},
-  {name: 'features/getRunType', noCompile: 0, noRun: 0},
+  {name: 'features/getRTFunctionRecovery', noCompile: 0, noRun: 1, solo: true},
+  {name: 'features/getRunType', noCompile: 0, noRun: 5},
   {name: 'features/indexSigNamedSibling', noCompile: 0, noRun: 1},
-  {name: 'features/indexSigUnionDispatch', noCompile: 0, noRun: 0},
+  {name: 'features/indexSigUnionDispatch', noCompile: 0, noRun: 1},
   {name: 'features/injectTypeFnArgs-arity', noCompile: 0, noRun: 0},
   {name: 'features/issueMapping', noCompile: 0, noRun: 0},
   {name: 'features/jsOnlyPatterns', noCompile: 0, noRun: 0},
@@ -225,7 +225,7 @@ const SUITES = [
   {name: 'features/jsonValueFactories', noCompile: 0, noRun: 1},
   {name: 'features/kindConstants', noCompile: 0, noRun: 1},
   {name: 'features/knowsType', noCompile: 0, noRun: 0},
-  {name: 'features/labeledSlots', noCompile: 0, noRun: 0},
+  {name: 'features/labeledSlots', noCompile: 0, noRun: 0, solo: true},
   {name: 'features/marker-call-position', noCompile: 0, noRun: 0},
   {name: 'features/mixedRecord', noCompile: 0, noRun: 0},
   {name: 'features/mockCustomGenerators', noCompile: 1, noRun: 1},
@@ -238,9 +238,9 @@ const SUITES = [
   {name: 'features/nestedMarkerCalls', noCompile: 0, noRun: 1},
   {name: 'features/nonEnumerableGuard', noCompile: 8, noRun: 0, noCompileReason: 'class extends Error (scriptc 0.5.1 SC1090)'},
   {name: 'features/numberMultipleOf', noCompile: 0, noRun: 0},
-  {name: 'features/overlappingIndexSignatures', noCompile: 0, noRun: 0},
+  {name: 'features/overlappingIndexSignatures', noCompile: 0, noRun: 2},
   {name: 'features/patternPropsCodecs', noCompile: 0, noRun: 0},
-  {name: 'features/platformTypesNotData', noCompile: 0, noRun: 0},
+  {name: 'features/platformTypesNotData', noCompile: 0, noRun: 1},
   {name: 'features/privateClassFields', noCompile: 9, noRun: 0, noCompileReason: 'typed class field assignment and layout conversion (scriptc 0.5.1)'},
   {name: 'features/prototypeKeys', noCompile: 1, noRun: 9, solo: true},
   {name: 'features/pureFn', noCompile: 0, noRun: 0},
@@ -248,7 +248,7 @@ const SUITES = [
   {name: 'features/regexpNotData', noCompile: 0, noRun: 2},
   {name: 'features/removeUnknownKeysMembers', noCompile: 23, noRun: 0, noCompileReason: 'class symbol index signature and Set<RegExp> (scriptc 0.5.1 SC1090/SC2009)'},
   {name: 'features/repeatedIndexSignature', noCompile: 0, noRun: 0},
-  {name: 'features/rtUtils', noCompile: 1, noRun: 0},
+  {name: 'features/rtUtils', noCompile: 1, noRun: 5},
   {name: 'features/runtypes', noCompile: 0, noRun: 1},
   {name: 'features/sameTextLiterals', noCompile: 0, noRun: 0},
   {name: 'features/serializationNoop', noCompile: 0, noRun: 0},
@@ -272,7 +272,7 @@ const SUITES = [
   {name: 'features/unknownKeyFamiliesAgree', noCompile: 16, noRun: 0, noCompileReason: 'heterogeneous Object.entries and collection key cast (scriptc 0.5.1 SC1090/SC2020)'},
   {name: 'features/unknownKeys', noCompile: 3, noRun: 0, solo: true},
   {name: 'features/unsafePatternOptOut', noCompile: 0, noRun: 0},
-  {name: 'features/unusedBuilderElision', noCompile: 0, noRun: 0},
+  {name: 'features/unusedBuilderElision', noCompile: 0, noRun: 0, solo: true},
   {name: 'features/urlObject', noCompile: 19, noRun: 0, noCompileReason: 'URL/Temporal (scriptc 0.5.1 SC2020)'},
   {name: 'features/validateOptionsDispatch', noCompile: 0, noRun: 2},
   {name: 'features/validationErrorPaths', noCompile: 0, noRun: 0},
@@ -441,8 +441,21 @@ const NO_RUN_TESTS = {
     '=external-module markers > value-first createValidateFn over an imported schema converges with the static form',
     '=external-module markers > a whole imported const option bag selects the JSON strategy (mutate observed)',
   ],
+  'features/getRTFunctionRecovery': [
+    '=getRTFunction — recover JSON value-level primitives via an InjectTypeFnArgs marker > mutate prepare (pj) round-trips with restore and preserves undeclared keys',
+  ],
+  'features/getRunType': [
+    '=getRunType — reflected RunType node accessor > (reflect) infers T from a value and returns the SAME node as the static form',
+    '=getRunType — reflected RunType node accessor > (schema, value-first) reflects the type the schema MODELS, converging with the type form',
+    '=getRunType — reflected RunType node accessor > (reflect) a recursive type closes the cycle by reference (self-referential graph)',
+    '=getRunType — user wrapper forwarding an injected handle > (static wrapper) resolves the handle to the SAME node as direct getRunType<T>()',
+    '=getRunType — user wrapper forwarding an injected handle > the raw injected handle is NOT a plain string, so getRTUtils().getRunType(handle) misses',
+  ],
   'features/indexSigNamedSibling': [
     '=G1 index signature does not corrupt a named sibling property > {p0: number; [k: number]: bigint} keeps p0 a number across every wire',
+  ],
+  'features/indexSigUnionDispatch': [
+    '=fuzzer regressions — index signatures & union dispatch > union value under a multi-kind index signature round-trips through every JSON strategy',
   ],
   'features/jsonMaxBytesOnRow': [
     '=jsonMaxBytes on the reflection root > (reflect) the value-first form lands on the same root with the same number',
@@ -465,6 +478,13 @@ const NO_RUN_TESTS = {
   'features/nestedMarkerCalls': [
     '=a marker call nested in another marker call > the nested escape converges with the direct const and the type form',
   ],
+  'features/overlappingIndexSignatures': [
+    '=overlapping index signatures with different value types > round-trips number + string index signatures across clone, mutate, and compact',
+    '=overlapping index signatures with different value types > round-trips pattern + string index signatures across clone, mutate, and compact',
+  ],
+  'features/platformTypesNotData': [
+    '=platform types are not data > JSON leaves them out instead of writing their object shape',
+  ],
   'features/prototypeKeys': [
     '=a declared `prototype` or `constructor` member is ordinary > a REQUIRED member is still required, so a value missing it fails',
     '=a declared `prototype` or `constructor` member is ordinary > an ABSENT OPTIONAL member is absent, not the inherited Object function',
@@ -485,6 +505,13 @@ const NO_RUN_TESTS = {
   'features/regexpNotData': [
     '=RegExp is not data > the JSON codecs drop the property on every strategy',
     '=RegExp is not data > a mock carries a RegExp only with nonDataTypes on',
+  ],
+  'features/rtUtils': [
+    '=rtUtils > should load compiled RT functions cache from cache data',
+    '=rtUtils > should not overwrite existing cache entries',
+    '=entryCode (emitMode functions lazy code derivation) > returns the code string verbatim when present (code/both modes)',
+    '=entryCode (emitMode functions lazy code derivation) > memoizes the derived code onto the entry so the slice runs once',
+    '=rtUtils.findRTForType — memoized suffix scan > a positive result is stable across repeat lookups and dies with its entry',
   ],
   'features/runtypes': ['=mion > getRunTypeId (reflect) returns the injected id when the transformer is active'],
   'features/typeFormats': [
