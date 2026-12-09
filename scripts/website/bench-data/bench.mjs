@@ -15,7 +15,7 @@
 // compiletime | transform-wire | capture-env | shell | login | push | pull.
 // A `--quick` flag anywhere maps onto every stage's native fast lever.
 
-import {COMPETITORS} from './columns.mjs';
+import {BENCH_TARGETS, COMPETITORS} from './columns.mjs';
 import {accessSync, constants, copyFileSync, existsSync, globSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {cpus} from 'node:os';
 import {join} from 'node:path';
@@ -56,14 +56,19 @@ function config(env = process.env) {
 // `--only a,b` exists so CI runs just the competitors not yet proven green.
 let onlyCompetitors = null;
 export function competitorList() {
-  return COMPETITORS.filter((competitor) => competitor !== 'typia' || !process.env.MION_VALIDATION_BENCH_NO_TYPIA).filter((competitor) => !onlyCompetitors || onlyCompetitors.includes(competitor));
+  return BENCH_TARGETS.filter((competitor) => competitor !== 'typia' || !process.env.MION_VALIDATION_BENCH_NO_TYPIA).filter((competitor) => !onlyCompetitors || onlyCompetitors.includes(competitor));
 }
 export function setOnlyCompetitors(list) {
   const names = list.split(',').filter(Boolean);
-  const unknown = names.filter((name) => !COMPETITORS.includes(name));
-  if (unknown.length > 0 || names.length === 0) die(`bench: --only takes a comma list of ${COMPETITORS.join(', ')}; got '${list}'`, 2);
+  const unknown = names.filter((name) => !BENCH_TARGETS.includes(name));
+  if (unknown.length > 0 || names.length === 0) die(`bench: --only takes a comma list of ${BENCH_TARGETS.join(', ')}; got '${list}'`, 2);
   onlyCompetitors = names;
 }
+
+const SCRIPTC_BENCH_SCRIPT = join(SCRIPT_DIR, 'scriptc-bench.mjs');
+const isScriptcTarget = (name) => name === 'mion-scriptc';
+const runScriptcBench = (cmd, extraEnv = {}) =>
+  run(process.execPath, [SCRIPTC_BENCH_SCRIPT, cmd], {env: {...process.env, ...extraEnv}});
 
 const requireEngine = (cfg) => {
   if (!which(cfg.engine)) die(`bench: container engine '${cfg.engine}' not found. Install podman (https://podman.io).`);
@@ -213,14 +218,19 @@ function benchBun() {
   return process.env.MION_VALIDATION_BENCH_BUN !== '0';
 }
 
-// Where a given runtime's results land (result.ts: node keeps the canonical path,
+// Where a given runtime's results land (result.ts: node and scriptc keep the canonical path,
 // every other runtime gets a subdir so the published node table is untouched).
-const runtimeResultsDir = (runtime) => (runtime === 'node' ? RESULTS_DIR : join(RESULTS_DIR, runtime));
+const runtimeResultsDir = (runtime) => (runtime === 'node' || runtime === 'scriptc' ? RESULTS_DIR : join(RESULTS_DIR, runtime));
 
 // Built ONCE: every runtime and round runs the same dist/run.mjs, so bun never transpiles TypeScript.
 // That makes this the repo's only check that the emitted bundle is runtime-portable.
 function buildOne(cfg, competitor) {
   console.log(`-------- competitor: ${competitor} --------`);
+  if (isScriptcTarget(competitor)) {
+    if (runScriptcBench('build-validation') === 0) return true;
+    console.log(`==> competitor '${competitor}' DID NOT RUN (scriptc build failed) - no results written, its column will be missing from the tables`);
+    return false;
+  }
   if (runInContainer(cfg, ['sh', '-c', `cd competitors/${competitor} && pnpm run build`]) === 0) return true;
   console.log(`==> competitor '${competitor}' DID NOT RUN (build failed) - no results written, its column will be missing from the tables`);
   return false;
@@ -232,6 +242,9 @@ function runCompetitors(cfg, competitors, withBun = benchBun()) {
   const broken = competitors.filter((competitor) => !buildOne(cfg, competitor));
   const built = competitors.filter((competitor) => !broken.includes(competitor));
   const runRound = (lane, round, timeMs) => {
+    if (lane.runtime === 'scriptc') {
+      return runScriptcBench('run-validation', {MION_VALIDATION_BENCH_ROUND: String(round), MION_VALIDATION_BENCH_TIME_MS: String(timeMs)}) === 0;
+    }
     const cmd = `cd competitors/${lane.competitor} && MION_VALIDATION_BENCH_ROUND=${round} MION_VALIDATION_BENCH_TIME_MS=${timeMs} ${lane.cmd}`;
     return runInContainer(cfg, ['sh', '-c', cmd]) === 0;
   };
@@ -243,10 +256,17 @@ export function runValidationRounds(competitors, {runRound, withBun = benchBun()
   const {rounds, timeMs} = validationPlan(env);
   // An inspection run writes no results file by design: neither the did-it-write signal nor the merge applies.
   const inspecting = Boolean(env.MION_VALIDATION_BENCH_CASE);
-  const runtimes = [['node', 'node dist/run.mjs']];
-  if (withBun) runtimes.push(['bun', `MION_VALIDATION_BENCH_SKIP_GROUPS=${BUN_SKIP_GROUPS} bun dist/run.mjs`]);
+  const jsRuntimes = [['node', 'node dist/run.mjs']];
+  if (withBun) jsRuntimes.push(['bun', `MION_VALIDATION_BENCH_SKIP_GROUPS=${BUN_SKIP_GROUPS} bun dist/run.mjs`]);
   const broken = new Set();
-  const lanes = competitors.flatMap((competitor) => runtimes.map(([runtime, cmd]) => ({competitor, runtime, cmd, label: `competitor '${competitor}' (${runtime})`})));
+  const lanes = competitors.flatMap((competitor) =>
+    (isScriptcTarget(competitor) ? [['scriptc', 'scriptc']] : jsRuntimes).map(([runtime, cmd]) => ({
+      competitor,
+      runtime,
+      cmd,
+      label: `competitor '${competitor}' (${runtime})`,
+    }))
+  );
 
   const stopped = new Set();
   for (const {round, lane} of validationSchedule(lanes, rounds)) {
@@ -485,12 +505,26 @@ function cmdParse(cfg) {
   const competitors = competitorList();
   if (!process.env.MION_VALIDATION_BENCH_CASE) {
     const matchesTarget = (file) =>
-      !onlyCompetitors || competitors.some((comp) => (comp === 'mion' ? file.startsWith('mion-') : file === `${comp}.json`));
+      !onlyCompetitors ||
+      competitors.some((comp) =>
+        comp === 'mion'
+          ? file.startsWith('mion-') && !file.startsWith('mion-scriptc-')
+          : comp === 'mion-scriptc'
+            ? file.startsWith('mion-scriptc-')
+            : file === `${comp}.json`
+      );
     clearResultFiles([parseDir], matchesTarget);
   }
   const {timeMs} = validationPlan();
   const broken = [];
   for (const competitor of competitors) {
+    if (isScriptcTarget(competitor)) {
+      console.log(`-------- parse: ${competitor} --------`);
+      if (runScriptcBench('build-parse') !== 0 || runScriptcBench('run-parse', {MION_VALIDATION_BENCH_TIME_MS: String(timeMs)}) !== 0) {
+        broken.push(competitor);
+      }
+      continue;
+    }
     if (!buildOne(cfg, competitor)) {
       broken.push(competitor);
       continue;
@@ -530,6 +564,10 @@ function cmdWebsiteBench(cfg) {
 function cmdBuild(cfg, name) {
   ensurePrereqs(cfg);
   if (name) {
+    if (isScriptcTarget(name)) {
+      if (runScriptcBench('build-validation') !== 0 || runScriptcBench('build-parse') !== 0) die(`bench: build '${name}' FAILED - see output above`);
+      return;
+    }
     if (runInContainer(cfg, ['sh', '-c', `cd competitors/${name} && pnpm run build && test -d dist`]) !== 0) die(`bench: build '${name}' FAILED - see output above`);
     return;
   }
@@ -538,6 +576,13 @@ function cmdBuild(cfg, name) {
     console.log(`-------- build: ${competitor} --------`);
     // Keep building every competitor so all failures surface, but accumulate and
     // exit non-zero at the end so smoke is a real gate.
+    if (isScriptcTarget(competitor)) {
+      if (runScriptcBench('build-validation') !== 0 || runScriptcBench('build-parse') !== 0) {
+        console.log(`==> build '${competitor}' FAILED`);
+        failures++;
+      }
+      continue;
+    }
     if (runInContainer(cfg, ['sh', '-c', `cd competitors/${competitor} && pnpm run build && test -d dist`]) !== 0) {
       console.log(`==> build '${competitor}' FAILED`);
       failures++;
@@ -578,7 +623,7 @@ const TYPECHECK_SCRIPT = [
 function cmdTypecheck(cfg) {
   ensurePrereqs(cfg);
   let failures = 0;
-  for (const competitor of competitorList()) {
+  for (const competitor of competitorList().filter((c) => COMPETITORS.includes(c))) {
     console.log(`-------- typecheck: ${competitor} --------`);
     // Check every competitor before failing, so one drifted map does not hide the rest.
     if (runInContainer(cfg, ['sh', '-c', `cd competitors/${competitor} && ${TYPECHECK_SCRIPT}`]) !== 0) {
@@ -629,7 +674,7 @@ function cmdSmoke(cfg) {
 function cmdAudit(cfg) {
   ensurePrereqs(cfg);
   clearResults((f) => f.endsWith('.alignment.json'));
-  for (const competitor of competitorList()) {
+  for (const competitor of competitorList().filter((c) => COMPETITORS.includes(c))) {
     console.log(`-------- audit: ${competitor} --------`);
     if (runInContainer(cfg, ['sh', '-c', `cd competitors/${competitor} && pnpm run build && MION_AUDIT_ALIGNMENT=1 node dist/run.mjs`]) !== 0) console.log(`==> audit '${competitor}' FAILED (build or run) - see output above`);
   }

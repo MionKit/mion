@@ -159,6 +159,17 @@ export const LANES = {
     paths: ['container/benchmarks/', ...PACKED],
     items: {
       mion: {paths: ['container/benchmarks/competitors/mion/', 'container/benchmarks/_deps/competitors/mion/', 'packages/', 'version.json', GO_BUILD]},
+      'mion-scriptc': {
+        paths: [
+          'container/benchmarks/scriptc/',
+          'container/benchmarks/competitors/mion/cases.ts',
+          'container/benchmarks/competitors/mion/parseCases.ts',
+          'scripts/website/bench-data/scriptc-bench.mjs',
+          'packages/',
+          'version.json',
+          GO_BUILD,
+        ],
+      },
       ...Object.fromEntries(['zod', 'typebox', 'ajv', 'typia'].map((name) => [name, {paths: [`container/benchmarks/competitors/${name}/`, `container/benchmarks/_deps/competitors/${name}/`]}])),
     },
   },

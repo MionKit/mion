@@ -11,7 +11,7 @@ import path from 'node:path';
 import {readCompetitorResults} from './_lib/read-results.mjs';
 
 const RESULTS_DIR = process.env.MION_VALIDATION_BENCH_RESULTS_DIR ?? path.resolve(process.cwd(), 'results');
-const PREFERRED = ['mion', 'zod', 'typebox', 'ajv', 'typia'];
+const PREFERRED = ['mion (scriptc)', 'mion', 'zod', 'typebox', 'ajv', 'typia'];
 
 const COL = 16;
 const KEYW = 30;
@@ -31,6 +31,7 @@ function cell(c, metric, field) {
 
 const PARSE_MODE = process.argv.includes('--parse');
 const PARSE_PREFERRED = [
+  'mion (scriptc · parse · clone)',
   'mion (parse · clone)',
   'mion (parse · mutate)',
   'mion (restore + validate · clone)',
@@ -43,6 +44,7 @@ const PARSE_PREFERRED = [
 
 const shortHeader = (name) =>
   name
+    .replace('mion (scriptc · parse · clone)', 'scriptc:p-cln')
     .replace('mion (parse · clone)', 'mion:p-clone')
     .replace('mion (parse · mutate)', 'mion:p-mut')
     .replace('mion (restore + validate · clone)', 'mion:rv-cln')

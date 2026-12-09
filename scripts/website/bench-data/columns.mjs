@@ -6,11 +6,18 @@
 // competitor, a typecost form) became an extra, empty column on the validation
 // pages, twice for a library measured in two files.
 
-/** The runtime validators, in column order: the validation, formats and correctness pages. */
+/** The JS runtime validators (each has a container project under competitors/), in column order. */
 export const COMPETITORS = ['mion', 'zod', 'typebox', 'ajv', 'typia'];
+
+/** Every `--only` target `bench.mjs` and `lanes.mjs` can run, including the host-native scriptc lane. */
+export const BENCH_TARGETS = [...COMPETITORS, 'mion-scriptc'];
+
+/** Validation and format-validation chart columns, in display order. */
+export const VALIDATION_COLUMNS = ['mion (scriptc)', ...COMPETITORS];
 
 /** Parse benchmark columns, in display order. */
 export const PARSE_COLUMNS = [
+  'mion (scriptc · parse · clone)',
   'mion (parse · clone)',
   'mion (parse · mutate)',
   'mion (restore + validate · clone)',
@@ -21,12 +28,17 @@ export const PARSE_COLUMNS = [
   'zod',
 ];
 
+/** Dedicated native-vs-Node scriptc summary columns, in display order. */
+export const SCRIPTC_COLUMNS = ['mion (scriptc)', 'mion (node)'];
+
 /** The columns of each dataset (index.json `competitors`), in order. */
 export const BENCH_COLUMNS = {
-  validation: COMPETITORS,
-  'validation-formats': COMPETITORS,
+  validation: VALIDATION_COLUMNS,
+  'validation-formats': VALIDATION_COLUMNS,
   alignment: COMPETITORS,
   parse: PARSE_COLUMNS,
+  scriptc: SCRIPTC_COLUMNS,
+  'scriptc-parse': SCRIPTC_COLUMNS,
   // authoring forms, not libraries (gen-docs TYPECOST_FORMS labels)
   typecost: ['mion (type)', 'mion (builder)', 'typia', 'typebox', 'zod'],
   // build stages, not libraries (gen-docs compiletime TIERS labels)
