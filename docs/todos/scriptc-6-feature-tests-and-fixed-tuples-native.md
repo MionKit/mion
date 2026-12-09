@@ -1,0 +1,61 @@
+---
+type: feature
+spec: guidelines
+status: ready
+created: 2026-12-09
+---
+
+# scriptc step 6: feature tests and fixed-tuples pass run native
+
+## Problem
+
+All 98 files under `packages/run-types/test/suites/` now run natively in `pnpm miondevx core scriptc-suites`.
+What remains in `packages/run-types/test/` are:
+
+1. All 128 feature test files under `packages/run-types/test/features/`.
+2. The `runtypes-fixed-tuples` pass (`packages/run-types/vitest.fixedTuples.config.ts`, built with `--fixed-tuples`).
+3. Extending the lane's uncovered-file coverage check (`findCoverageProblems` in `scripts/core/scriptc-suites.mjs`)
+   from `test/suites/` to also cover `test/features/` so no new feature test file can be forgotten.
+
+The lane infrastructure (`FEATURES`, `FIXED_TUPLES`, `JS_ONLY_FILES`, global Vitest import injection in
+`rewriteSuiteSource`, extended `nativeRunner.ts` matchers/hooks, `FIXED_TUPLES` inject hook, and reason-grouped
+summary) is already wired in `scripts/core/scriptc-suites.mjs`.
+
+## Guidelines
+
+### Mandatory upfront triage pass first
+
+Before fixing individual files, run **one upfront triage sweep** over all 128 `test/features/*.test.ts` files to
+classify every file into three buckets:
+
+1. **JS-only (`JS_ONLY_FILES`)**: files that test JS-only mechanics (`new Function` / code-string inspection,
+   bundler/resolver spawning, repo-file reads, `vi.*` fake timers/spies/stubs, type-only `toEqualTypeOf`, engine
+   comparisons). Mixed files that combine native-capable tests with JS-only tests should be split into two files rather
+   than skipping the whole file.
+2. **Builds and passes**: files that compile and pass natively with zero changes.
+3. **Fails, grouped by root cause**: cluster every remaining failure by its underlying emitter, runtime, runner, or
+   scriptc 0.5.1 limitation, then batch-fix by root cause instead of grinding file by file.
+
+### Rules
+
+- Prefer fixing the emitter or runtime (for every emit mode, with its own test) -> fixing test code -> flagging
+  `no-run` (or `no-compile` only when it cannot build) with the scriptc version and reason.
+- Never change an expected test result.
+- Run `--recheck-flags` at close-out and drop any stale flags.
+- Update `.agents/docs/testing.md` (fixed-tuples pass + `test/features/` coverage gate) and
+  `container/website/content/02.runtypes/01.introduction/04.configuration.md` if any new native build limit surfaces.
+
+## Out of scope
+
+- The router, the client, the platform packages and their tests.
+- Benchmarks and speed work.
+- Publishing a native build of anything.
+- Scriptc fuzz lane (separate future candidate).
+
+## Done when
+
+- Every file under `packages/run-types/test/suites` and `packages/run-types/test/features` is in the lane or on
+  `JS_ONLY_FILES` with a one-line reason, and the lane enforces that.
+- The lane is green in node and in the binary, in CI, including the `--fixed-tuples` pass.
+- Every flagged case names a scriptc limit; no expected result changed.
+- Docs match what the lane proves, with `docs-simplifier` and `comments-simplifier` passes committed.
