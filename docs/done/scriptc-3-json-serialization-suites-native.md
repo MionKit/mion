@@ -105,23 +105,23 @@ Behavior, each from a small program run in node and scriptc:
 
 ### 2. Prepare (clone)
 
-- `sigToJson` (`tf/tsmark.go:102`): the clone prepare takes `T_<id>` and returns `W_<id>` when one exists.
-- The object transform builds the wire object in a single pass with no intermediate object copies: an object
+- `sigToJsonClone` (`tf/tsmark.go`): the clone prepare takes `T_<id>` and returns `W_<id>` when one exists.
+- Fixed-shape object transforms build the wire object in a single pass with no intermediate object copies: an object
   literal for all required members typed as `W_<id>`, then optional members assigned onto that same local
-  (`tf/json_prepare_clone.go:408-433`, and the index-signature and merged-union builders).
-- `tsannotate.variableNeedsAny` (`ts-go-runtypes/pkg/cachegen/tsannotate/tsannotate.go:179`) must not put `any`
-  on a local the emitter already typed.
+  (`tf/json_prepare_clone.go`). Index-signature and merged-union builders omit the `W_<id>` local annotation (scriptc
+  rejects dynamic keyed writes beside named fields).
+- `tsannotate.variableAnnotation` (`ts-go-runtypes/pkg/cachegen/tsannotate/tsannotate.go`) leaves locals the emitter
+  already typed untouched.
 
 ### 3. Restore (clone and compact) builds once, typed, without writing into its input
 
-- `tf/json_restore_clone.go:99-135`: build the target object in a single pass typed as `T_<id>` (object literal
-  for required members with their transformed values, then optional members assigned onto that same local), never
-  mutating the input object and never creating intermediate objects per property. Same non-mutating rule for
-  `tf/json_compact_restore.go:187-192`.
-- Kinds that delegate to the mutate emitter (:72) and change the kind of a member (Date, bigint, Map, Set, tuple
-  slots) must write into the new object too.
-- This changes generated code in every emit mode. The clone family already promises not to touch its input on
-  encode; the suites assert it (`assertCloneCloneRoundTrip`). Add the same assertion for decode.
+- `tf/json_restore_clone.go`: build the target object in a single pass, typed as `T_<id>` for plain fixed-shape
+  objects (skipping the local annotation for index signatures, readonly optional/non-enumerable props, format
+  annotations, `TypeMeta`, and non-public visibility), never mutating the input object and never creating intermediate
+  objects per property. Same non-mutating rule for `tf/json_compact_restore.go`.
+- Kinds that change the kind of a member (Date, bigint, Map, Set, tuple slots) write into the new object too.
+- This changes generated code in every emit mode. Decode non-mutation is tested across clone and compact strategies in
+  `packages/run-types/test/features/jsonRestoreNoMutation.test.ts`.
 
 ### 4. Encoder and decoder use the typed JSON calls
 
@@ -184,12 +184,14 @@ gap later; it is not part of this work.
 
 ## Tests
 
-- Go: the JSON print mode per kind (same table as the wire forms above), the `w/` modules, the typed prepare
-  local, the decoder body with its fallback, the clone and compact restore no longer writing the input.
-- JS: decode leaves its input untouched (clone, compact). Typed output still type-checks under the strictest
-  tsconfig (`packages/devtools/test/compile-cli-ts.test.ts`, encoder and decoder sites are already in it).
-- Decoder in the binary: valid data gives the same value as node; a wrong shape throws `TypeError`; broken JSON
-  throws `SyntaxError` in both.
+- Go: `TestPrinters_EveryKindHasAnArm` + `TestWireTypeModulePrinter_EveryKind` + `TestWireTypeModulePrinter_EnvelopedUnion`
+  (JSON wire print mode across all kinds and enveloped unions), `TestTypedEmit_OneTypeModulePerID` (`W_<id> = T_<id>` alias
+  vs transformed wire shape), `TestTypedEmit_UnprintableWireFallback`, `tsannotate_test.go`, and non-mutating clone/compact
+  restore tests.
+- JS: `packages/run-types/test/features/jsonRestoreNoMutation.test.ts` (clone and compact decode leave input untouched).
+  Typed output type-checks under the strictest tsconfig (`packages/devtools/test/compile-cli-ts.test.ts`).
+- Decoder in the binary (`packages/run-types/test/suites/parse/JsonParse.test.ts`): valid data matches node; a wrong shape
+  throws `TypeError` in scriptc; broken JSON throws `SyntaxError` in both.
 - Strip parity stays green: typed mode minus types equals the `both` output.
 - `pnpm test`, `pnpm run lint`, `pnpm run format` green.
 
@@ -197,15 +199,12 @@ gap later; it is not part of this work.
 
 `container/website/content/02.runtypes/01.introduction/04.configuration.md`, existing section "Typed Output": the
 `w/` type modules (one sentence and one sample line), and that a native build parses and writes JSON with the
-type known.
-
-Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
-this change touched, review its report against the code, and commit it as its own commit.
+type known. "Native Build Limits" updated for the serialization suites.
 
 ## Fuzzing
 
-Candidate: extend the typed-emit fuzz lane (`packages/run-types/test/fuzz/type/typedEmitFuzz.ts`) with a round trip: typed encoder then typed decoder equals the `both` pair for a random type and
-value. Cheap, runs in node, and guards Plan 2 to 4. Read the fuzzy-testing skill first.
+Shipped: extended the typed-emit fuzz lane (`packages/run-types/test/fuzz/type/typedEmitFuzz.ts`) with oracle `TE4`
+(typed clone encoder then typed clone decoder equals the `both` pair on random types and mock values).
 
 ## Out of scope
 
@@ -218,8 +217,8 @@ value. Cheap, runs in node, and guards Plan 2 to 4. Read the fuzzy-testing skill
 - `W_<id>` modules exist for every type the clone encoder can describe, built from the encoders' own rules.
 - Clone and compact restore never write into their input, in every emit mode, with a test.
 - Typed-mode clone encoders and decoders use the typed JSON calls.
-- Every serialization suite is in the lane and green in node and in the binary, flags only for scriptc limits.
-- Decoders keep their promise (no validation, no error return); the only difference in the binary is a
-  `TypeError` on a wrong shape, and the cases that hit it are flagged `no-run`.
+- Every serialization suite is in the lane and green in node and in the binary, with `no-compile`/`no-run` flags only for
+  scriptc 0.5.1 limits (optional tuple elements, `Set<void>`, `URL`, `Temporal`, `Object.defineProperty`, index-signature
+  crashes, nominal class checks, `Int8Array`, mutate/compact nested `Map`/`Set` ownership, and wrong-shape `TypeError`).
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.

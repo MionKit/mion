@@ -290,6 +290,8 @@ func TestTypedEmit_OneTypeModulePerID(t *testing.T) {
 	typeRef := regexp.MustCompile(`\bT_([A-Za-z0-9_-]+)\b`)
 	wireRef := regexp.MustCompile(`\bW_([A-Za-z0-9_-]+)\b`)
 	user := ""
+	addressWire := ""
+	userWire := ""
 	for name, module := range typed {
 		for _, match := range typeRef.FindAllStringSubmatch(module, -1) {
 			if _, ok := typed[constants.TypeModuleDir+"/"+match[1]]; !ok {
@@ -304,12 +306,57 @@ func TestTypedEmit_OneTypeModulePerID(t *testing.T) {
 		if strings.HasPrefix(name, constants.TypeModuleDir+"/") && strings.Contains(module, "/** User */") {
 			user = module
 		}
+		if strings.HasPrefix(name, constants.WireTypeModuleDir+"/") && strings.Contains(module, "/** Address */") {
+			addressWire = module
+		}
+		if strings.HasPrefix(name, constants.WireTypeModuleDir+"/") && strings.Contains(module, "/** User */") {
+			userWire = module
+		}
 	}
 	if user == "" {
 		t.Fatal("no type module for User")
 	}
 	if strings.Contains(user, "greet") || strings.Contains(user, "street") || !strings.Contains(user, "address: T_") {
 		t.Errorf("User should drop its method and reference Address:\n%s", user)
+	}
+	if addressWire == "" || !regexp.MustCompile(`export type W_[A-Za-z0-9_-]+ = T_[A-Za-z0-9_-]+;`).MatchString(addressWire) {
+		t.Errorf("identity wire type Address should alias T_<id>:\n%s", addressWire)
+	}
+	if userWire == "" || !strings.Contains(userWire, "createdAt: string") {
+		t.Errorf("User wire type should transform Date to string:\n%s", userWire)
+	}
+}
+
+// TestTypedEmit_UnprintableWireFallback: an unprintable wire type (RegExp / function) emits no `w/` module and leaves
+// no dangling `W_<id>` reference in any generated module.
+func TestTypedEmit_UnprintableWireFallback(t *testing.T) {
+	const source = `import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';
+// @mion-downgrade-error json-prepare-clone-non-data-root
+export const encRe = createJsonEncoderFn<RegExp>();
+// @mion-downgrade-error json-restore-non-data-root
+export const decRe = createJsonDecoderFn<RegExp>();
+// @mion-downgrade-error json-prepare-clone-function-root
+export const encFn = createJsonEncoderFn<() => void>();
+// @mion-downgrade-error json-restore-function-root
+export const decFn = createJsonDecoderFn<() => void>();
+`
+	session := setupInlineWith(t, map[string]string{"a.ts": source}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
+		programOpts.SingleThreaded = true
+		resolverOpts.SingleThreaded = true
+		resolverOpts.EmitMode = constants.EmitTS
+	})
+	resp := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true})
+	if resp.Error != "" {
+		t.Fatalf("scan: %s", resp.Error)
+	}
+	wireRef := regexp.MustCompile(`\bW_[A-Za-z0-9_-]+\b`)
+	for name, module := range resp.EntryModules {
+		if strings.HasPrefix(name, constants.WireTypeModuleDir+"/") {
+			t.Errorf("unexpected wire module %q for unprintable root:\n%s", name, module)
+		}
+		if match := wireRef.FindString(module); match != "" {
+			t.Errorf("module %q contains dangling wire ref %s:\n%s", name, match, module)
+		}
 	}
 }
 

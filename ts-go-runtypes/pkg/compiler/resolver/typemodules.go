@@ -36,29 +36,36 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		return res
 	}
 
-	var typeQueue, wireQueue []string
-	// wirePrintable reports whether typeID and every wire module it references can be printed.
-	var wirePrintable func(typeID string, visiting map[string]bool) bool
-	wirePrintable = func(typeID string, visiting map[string]bool) bool {
-		if visiting[typeID] {
-			return true
-		}
-		visiting[typeID] = true
-		defer delete(visiting, typeID)
-		wire := printWire(typeID)
-		if !wire.ok {
-			return false
-		}
-		for _, refKey := range convert.DeclRefKeys(wire.text) {
-			if refID, ok := convert.WireModuleID(refKey); ok {
-				if !wirePrintable(refID, visiting) {
-					return false
+	// allWireReachable checks that rootID and every wire module it references are printable and satisfy check.
+	allWireReachable := func(rootID string, check func(typeID string, wire wireResult) bool) bool {
+		visiting := map[string]bool{}
+		var visit func(typeID string) bool
+		visit = func(typeID string) bool {
+			if visiting[typeID] {
+				return true
+			}
+			visiting[typeID] = true
+			defer delete(visiting, typeID)
+			wire := printWire(typeID)
+			if !wire.ok || !check(typeID, wire) {
+				return false
+			}
+			for _, refKey := range convert.DeclRefKeys(wire.text) {
+				if refID, ok := convert.WireModuleID(refKey); ok {
+					if !visit(refID) {
+						return false
+					}
 				}
 			}
+			return true
 		}
-		return true
+		return visit(rootID)
+	}
+	wirePrintable := func(typeID string) bool {
+		return allWireReachable(typeID, func(string, wireResult) bool { return true })
 	}
 
+	var typeQueue, wireQueue []string
 	for _, entry := range graph {
 		if entry.Kind != entrymodules.KindTypeFn {
 			continue
@@ -75,7 +82,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			if resolve(id) == nil {
 				continue
 			}
-			if wirePrintable(id, map[string]bool{}) {
+			if wirePrintable(id) {
 				entry.WireTypeImports = append(entry.WireTypeImports, id)
 				wireQueue = append(wireQueue, id)
 			} else {
@@ -102,37 +109,19 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 	}
 
 	// wireEqualsValue reports whether typeID's JSON wire form is identical to its value form across all reachable refs.
-	var wireEqualsValue func(typeID string, visiting map[string]bool) bool
-	wireEqualsValue = func(typeID string, visiting map[string]bool) bool {
-		if visiting[typeID] {
-			return true
-		}
-		visiting[typeID] = true
-		defer delete(visiting, typeID)
-		wire := printWire(typeID)
-		if !wire.ok {
-			return false
-		}
-		node := resolve(typeID)
-		valText, valFormats, valErr := printer.TypeModuleText(node)
-		if valErr != nil || len(valFormats) > 0 {
-			return false
-		}
-		wireAsValue := convert.ReplaceDeclRefs(wire.text, func(key string) string {
-			refID, _ := convert.WireModuleID(key)
-			return convert.DeclRef(convert.TypeModuleKey(refID))
-		})
-		if wireAsValue != valText {
-			return false
-		}
-		for _, refKey := range convert.DeclRefKeys(wire.text) {
-			if refID, ok := convert.WireModuleID(refKey); ok {
-				if !wireEqualsValue(refID, visiting) {
-					return false
-				}
+	wireEqualsValue := func(rootID string) bool {
+		return allWireReachable(rootID, func(typeID string, wire wireResult) bool {
+			node := resolve(typeID)
+			valText, valFormats, valErr := printer.TypeModuleText(node)
+			if valErr != nil || len(valFormats) > 0 {
+				return false
 			}
-		}
-		return true
+			wireAsValue := convert.ReplaceDeclRefs(wire.text, func(key string) string {
+				refID, _ := convert.WireModuleID(key)
+				return convert.DeclRef(convert.TypeModuleKey(refID))
+			})
+			return wireAsValue == valText
+		})
 	}
 
 	for len(wireQueue) > 0 {
@@ -146,13 +135,9 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		if node == nil {
 			continue
 		}
-		if !wirePrintable(typeID, map[string]bool{}) {
-			// Unprintable wire forms get no `w/` module; their functions keep loose types.
-			continue
-		}
 		wire := printWire(typeID)
 		entry := &entrymodules.Entry{Key: key, Kind: entrymodules.KindTypeDecl, TypeDoc: node.TypeName}
-		if wireEqualsValue(typeID, map[string]bool{}) {
+		if wireEqualsValue(typeID) {
 			entry.TypeImports = []string{typeID}
 			entry.TypeText = typefunctions.TypeRef(typeID)
 			typeQueue = append(typeQueue, typeID)

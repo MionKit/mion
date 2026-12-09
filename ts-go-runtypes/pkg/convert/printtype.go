@@ -83,7 +83,7 @@ func (ctx *printContext) typeExpr(node *reflection.RunType) (string, *Diagnostic
 	}
 	if ctx.flags&flagsReferenceChildren != 0 && len(ctx.walking) > 0 && typeModuleWorthy(node) {
 		if ctx.flags&flagsJsonWire != 0 {
-			return DeclRef(WireModuleKey(node.ID)), nil
+			return DeclRef(wireModuleKey(node.ID)), nil
 		}
 		return DeclRef(TypeModuleKey(node.ID)), nil
 	}

@@ -284,7 +284,7 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 
 	// Skip ALL declared keys, not only kept props: a DROPPED one (`p0: ArrayBuffer`) must not be copied back in (G6).
 	if len(indexSigs) > 0 {
-		return buildSafeIndexSignatureObject(rt, v, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx)
+		return buildSafeIndexSignatureObject(v, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx)
 	}
 
 	if len(props) == 0 {
@@ -295,22 +295,16 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 	return buildSafeObjectClone(rt, props, ctx)
 }
 
-// wireTypeAnn annotates a clone prepare local with its W_<id> wire type when pjs emits typed output for a
-// fixed-shape object (no index signatures, which scriptc rejects for dynamic keyed writes beside named fields).
+// wireTypeAnn annotates a clone prepare local with its W_<id> wire type when pjs emits typed output.
 func wireTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 	if rt == nil || rt.ID == "" || ctx.walker == nil || ctx.walker.FamilyTag != "pjs" {
 		return ""
-	}
-	for _, child := range objectMembers(rt) {
-		if resolved := ctx.ResolveRef(child); resolved != nil && resolved.Kind == reflection.KindIndexSignature {
-			return ""
-		}
 	}
 	return ctx.walker.tsAnn(": " + WireTypeRef(rt.ID))
 }
 
 // buildSafeIndexSignatureObject copies a key matching no signature untouched, since validation refuses it.
-func buildSafeIndexSignatureObject(rt *reflection.RunType, v string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
+func buildSafeIndexSignatureObject(v string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
 	liveSigs := make([]*reflection.RunType, 0, len(indexSigs))
 	for _, sig := range indexSigs {
 		if symbolKeyedIndexSignatureDrop(sig, ctx) {
@@ -334,7 +328,7 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v string, props []saf
 		arms = append(arms, indexArm{keyGuard: keyGuard, valueExpr: expr})
 	}
 	var builder strings.Builder
-	builder.WriteString("const _r" + wireTypeAnn(rt, ctx) + " = {")
+	builder.WriteString("const _r = {")
 	writeRequiredPropLiteralEntries(&builder, props)
 	builder.WriteString("};")
 	if len(arms) > 0 {
@@ -354,7 +348,7 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v string, props []saf
 		}
 		builder.WriteString("}")
 	}
-	writeOptionalPropAssignments(&builder, props)
+	writePropAssignments(&builder, props, true)
 	builder.WriteString("return _r")
 	return RTCode{Code: builder.String(), Type: CodeRB}
 }
@@ -401,21 +395,14 @@ func writeRequiredPropLiteralEntries(builder *strings.Builder, props []safePropE
 	}
 }
 
-func writePropAssignments(builder *strings.Builder, props []safePropEmit) {
+func writePropAssignments(builder *strings.Builder, props []safePropEmit, optionalOnly bool) {
 	for _, prop := range props {
+		if optionalOnly && !prop.optional {
+			continue
+		}
 		if prop.optional {
 			builder.WriteString("if (" + prop.presence() + ") ")
 		}
-		builder.WriteString("_r[" + quoteJS(prop.name) + "] = " + prop.expr + ";")
-	}
-}
-
-func writeOptionalPropAssignments(builder *strings.Builder, props []safePropEmit) {
-	for _, prop := range props {
-		if !prop.optional {
-			continue
-		}
-		builder.WriteString("if (" + prop.presence() + ") ")
 		builder.WriteString("_r[" + quoteJS(prop.name) + "] = " + prop.expr + ";")
 	}
 }

@@ -115,7 +115,7 @@ export const RECORDS = {
       // round-trip restores them as string keys — the headline number-key→string
       // behavior. (`{5: 'five'}` and `{'5': 'five'}` are the same object.)
       const objWithNumericKeys = {0: 'zero', 5: 'five', key1: 'value1'};
-      const values: any[] = [{key1: 'value1', key2: 'value2'}, objWithSymbolKeys, objWithNumericKeys];
+      const values: unknown[] = [{key1: 'value1', key2: 'value2'}, objWithSymbolKeys, objWithNumericKeys];
       return {
         values,
         deserializedValues: [

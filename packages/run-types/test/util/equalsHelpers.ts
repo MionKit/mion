@@ -132,9 +132,9 @@ function normalizeArrayForComparison(arr: any[], targetLength: number): any[] {
 }
 
 function compareStableKey(left: unknown, right: unknown): number {
-  const a = stableKey(left);
-  const b = stableKey(right);
-  return a < b ? -1 : a > b ? 1 : 0;
+  const leftKey = stableKey(left);
+  const rightKey = stableKey(right);
+  return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
 }
 
 /** Normalize a Map's entries to a sorted array of normalized
