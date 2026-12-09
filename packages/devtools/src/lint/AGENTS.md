@@ -36,5 +36,7 @@
 
 ## Daemon lifecycle
 
-- `spawn-shim.ts` is a reusable pre-forked supervisor (FIFO stdin `start`/`stop` commands) so evicted daemons can respawn under `oxlint` on Linux without hitting post-load `fork()` `ENOMEM`.
-- `lint-worker.ts` enforces `MION_DAEMON_IDLE_MS` and coordinates `MION_MAX_DAEMONS` across lint worker threads via `BroadcastChannel` (`LINT_DAEMON_CHANNEL`); evicted daemons recover transparently on the next linted file.
+- `spawn-shim.ts` is a reusable pre-forked supervisor (FIFO stdin `start`/`stop` commands) so evicted daemons can
+  respawn under `oxlint` on Linux without hitting post-load `fork()` `ENOMEM`.
+- `lint-worker.ts` enforces `MION_DAEMON_IDLE_MS` and coordinates `MION_MAX_DAEMONS` across lint worker threads via
+  `BroadcastChannel` (`LINT_DAEMON_CHANNEL`); evicted daemons recover transparently on the next linted file.
