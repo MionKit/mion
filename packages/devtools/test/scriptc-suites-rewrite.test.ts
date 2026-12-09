@@ -85,4 +85,26 @@ describe('s', () => {
     expect(rewritten.noCompile).toEqual(['=clone - Temp']);
     expect(rewritten.reasons.get('=clone - Box')).toBe('class limit');
   });
+
+  it('injects setCurrentSuite after imports when suiteScope is given', () => {
+    const standalone = `import {describe, it} from 'vitest';
+import {x} from '@mionjs/run-types';
+describe('s', () => {
+  it('ok', () => expect(x).toBeDefined());
+});
+`;
+    const scoped = rewriteSuiteSource('features/demo.test.ts', standalone, specifierFor, undefined, [], {
+      runnerSpec: '../util/nativeRunner.ts',
+      suiteKey: 'features/demo',
+    });
+    expect(scoped.output).toBe(`import {describe, it} from '../util/nativeRunner.ts';
+import {x} from '../../src/index.ts';
+import {setCurrentSuite as __mionSetSuite} from "../util/nativeRunner.ts";
+__mionSetSuite("features/demo");
+
+describe('s', () => {
+  it('ok', () => expect(x).toBeDefined());
+});
+`);
+  });
 });
