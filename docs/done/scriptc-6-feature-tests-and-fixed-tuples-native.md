@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-09
 ---
 
@@ -60,3 +60,11 @@ classify every file into three buckets:
 - The lane is green in node and in the binary, in CI, including the `--fixed-tuples` pass.
 - Every flagged case names a scriptc limit; no expected result changed.
 - Docs match what the lane proves, with `docs-simplifier` and `comments-simplifier` passes committed.
+
+## Plan: feature tests and fixed-tuples pass native (approved 2026-12-09)
+
+1. Extend `packages/run-types/test/util/nativeRunner.ts` with hooks (`test`, `beforeAll`, `afterAll`, `beforeEach`, `afterEach`, `it.each`/`test.each`/`describe.each`, `it.skip`), missing matchers (`toStrictEqual`, `toMatchObject`, `toHaveProperty`, `toBeFalsy`, `toBeTruthy`, `toContainEqual`, `toBeCloseTo`, `expect.any`, `expect.objectContaining`, `expect.stringContaining`, `.not.*`), and `inject('fixedTuples')` support.
+2. Extend `scripts/core/scriptc-suites.mjs` to support `features/` entries alongside `suites/`, extend `findCoverageProblems` to walk both `test/suites/` and `test/features/`, add the `--fixed-tuples` pass (built with `mion compile --emit-mode ts --fixed-tuples`, compared against `vitest.fixedTuples.config.ts`), and populate `JS_ONLY_FILES` with one-line reasons (splitting mixed files where native-capable tests can run in the binary).
+3. Run a single batch compile/build/run sweep across all native feature candidates and fixed-tuples suites, group failures by root cause, and batch-fix by root cause (emitter/runtime -> test/runner -> `no-run` / `no-compile` with scriptc 0.5.1 reason).
+4. Run `--recheck-flags`, update unit tests (`packages/devtools/test/scriptc-compare.test.ts`, `packages/devtools/test/scriptc-suites-rewrite.test.ts`), update `.agents/docs/testing.md` and `container/website/content/02.runtypes/01.introduction/04.configuration.md`, run `review-pr` + `docs-simplifier` + `comments-simplifier`, move reconciled spec to `docs/done/`, open PR, and drive CI green.
+

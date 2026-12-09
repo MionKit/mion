@@ -53,21 +53,27 @@ How to run and add JS + Go checks. Read before adding, running or reporting test
 
 - `pnpm miondevx core scriptc-suites` ([scriptc-suites.mjs](../../scripts/core/scriptc-suites.mjs)) builds each covered
   run-types suite from the `emitMode: 'ts'` output into a native binary with scriptc, runs it, and compares test names
-  with the same suite in the `runtypes-ts` vitest project. CI lane `scriptc`. Needs clang. The script fetches scriptc's
-  compiler itself (`pnpm rebuild scriptc`, `ignoreScripts` blocks its install script).
-- Covered suites: the `SUITES` list in that script, each with its expected skip counts. New suite → add it there and
-  to the `include` of `packages/run-types/vitest.ts-emit.config.ts`, or add it to `JS_ONLY_FILES` with a one-line reason
-  if it tests JS-only mechanics. A full run fails if any test file under `test/suites/` is neither covered nor listed.
+  with the same suite in the `runtypes-ts` vitest project, then runs the `--fixed-tuples` pass (`mion compile --emit-mode ts --fixed-tuples`
+  against `vitest.fixedTuples.config.ts`). CI lane `scriptc`. Needs clang. The script fetches scriptc's compiler itself
+  (`pnpm rebuild scriptc`, `ignoreScripts` blocks its install script).
+- Covered suites: `SUITES` and `FIXED_TUPLES_SUITES` in that script, each with expected skip counts. New suite → add it
+  there (and to `include` of `packages/run-types/vitest.ts-emit.config.ts` if needed), or add it to `JS_ONLY_FILES` with
+  a one-line reason if it tests JS-only mechanics. A full run fails if any test file under `test/suites/` or
+  `test/features/` is neither covered nor listed.
 - `id-integrity/{dataonly,validators,serializers}` piggyback onto existing validation / serialization binaries during
-  full runs (zero extra LLVM builds) and fall back to table batches when run standalone with `--suite`.
+  full runs (zero extra LLVM builds) and fall back to table batches when run standalone with `--suite`. Feature suites
+  batch into shared binaries (`--no-batch` disables batching; `solo: true` isolates suites that mutate global cache or
+  hit scriptc batch limits). Suites blocked whole-file by a scriptc compile limit set `noCompileReason` and pin their
+  Vitest test count.
 - A case scriptc cannot handle gets `scriptc: {skip, forms?, reason, version}` (`ScriptcSkip`,
   `test/suites/validation/types.ts`). Prefer `no-run` (built, reported skipped) over `no-compile` (left out of the
   build). `forms` limits a `no-run` to some forms. Then update the suite's counts.
-- `--suite <name>` accepts a single suite, a prefix ending in `/`, or a comma-separated list; `--keep` keeps
-  `test/scriptc-suites/` (gitignored). Each run prints one consolidated summary with skip counts grouped by reason.
+- `--suite <name>` accepts a single suite, a prefix ending in `/`, or a comma-separated list; `--fixed-tuples` runs only
+  the fixed-tuples pass; `--keep` keeps `test/scriptc-suites/` (gitignored). Each run prints one consolidated summary
+  with skip counts grouped by reason.
 - `--recheck-flags` (after a scriptc upgrade) lists the flags no longer needed: each `no-run` test that passes when
-  run anyway, each `no-compile` case that builds when copied back in alone (slow: one compile and build per case).
-  A crash stops the binary: the `no-run` tests after it are listed as not rechecked.
+  run anyway, each `no-compile` case or whole-file `noCompileReason` suite that builds alone (slow: one compile and
+  build per case). A crash stops the binary: the `no-run` tests after it are listed as not rechecked.
 
 ## Typecheck
 
