@@ -134,9 +134,10 @@ func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v 
 	return emitObjectRebuildFromJson(rt, ctx, v)
 }
 
-// restoreObjectGuard limits object rebuilds to plain objects so Date/Map/Set inputs stay untouched for validate.
+// restoreObjectGuard excludes built-in containers so Date/Map/Set/RegExp inputs stay untouched for validate
+// while keeping cross-realm plain objects and objects with an own `constructor` key working.
 func restoreObjectGuard(v string) string {
-	return unknownKeysObjectGuard(v) + " && (" + emitPlainObject(v) + " || Object.getPrototypeOf(" + v + ") === null)"
+	return unknownKeysObjectGuard(v) + " && !(" + v + " instanceof Date) && !(" + v + " instanceof Map) && !(" + v + " instanceof Set) && !(" + v + " instanceof RegExp)"
 }
 
 // emitObjectRebuildFromJson rebuilds v from its declared shape into a fresh T_<id> local, never mutating v.
