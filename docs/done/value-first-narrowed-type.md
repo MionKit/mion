@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-06
 ---
 
@@ -34,29 +34,33 @@ Keep changes minimal.
 1. **Resolver (`ts-go-runtypes/pkg/compiler/resolver/`)**:
    - Locate where value-first marker calls (`InjectRunTypeId<T>` / `InjectTypeFnArgs<T, …>`) resolve an identifier
      argument's type.
-   - Resolve the **location (narrowed) type** so the generated RunType ID matches TypeScript's inferred `T`.
-   - Compare the identifier's declared type vs its location type; when the location type is narrower, emit a new
-     **warning** diagnostic (following the `add-diagnostic` skill) at the argument explaining that the value was
-     narrowed from `<declared>` to `<narrowed>` and to pass `<Declared>` or `v as Declared` if the broader type is
-     intended.
+   - Resolve the **location (narrowed) type** so the generated RunType ID matches TypeScript's inferred `T` (while
+     preserving `locationType` for untrusted-brand fallback, `never`, and enum-flag loss through optional `value?: T`
+     inference).
+   - Compare the identifier's declared type vs its location type; when the location type is narrower, emit
+     `marker-narrowed-value` (`LevelWarning`) at the argument explaining that the value was narrowed from `<declared>`
+     to `<narrowed>` and to pass `<Declared>` or `v as Declared` if the broader type is intended.
 2. **Tests (paired for both `getRunTypeId` call shapes per `ts-go-runtypes/AGENTS.md`)**:
    - Go resolver test: annotated union `const` initialized with one member resolves the narrowed type ID AND emits
-     the new warning diagnostic.
-   - JS test: `createMockDataFn(v)` over that `const` returns only the narrowed member, and `mion compile` / lint
-     emits the warning.
+     `marker-narrowed-value`.
+   - JS test: `createMockDataFn(v)` over that `const` returns only the narrowed member, and compiler scan / lint
+     emits `marker-narrowed-value`.
    - Control cases: a `let` reassigned later, a function parameter (not narrowed), and `const v = 'hello' as U`
      keep today's ID with no warning.
-3. **Update existing validation suite thunks**:
-   - Update value-first thunks in `packages/run-types/test/suites/validation/*.ts` (`validateReflect` /
-     `getValidationErrorsReflect` / `mockTypeReflect`) that relied on the declared union through an annotated `const`
-     to write `const v = x as U` so they keep testing `U` without triggering the narrowing warning.
+3. **Update existing test thunks**:
+   - Update value-first `const` declarations in `packages/run-types/test/suites/validation/*.ts` (plus narrowed
+     union/boolean test fixtures in `test/features/*.ts`, `test/suites/format-validation/StructuralFormat.ts`,
+     `test/suites/parse/*.ts`, and `ts-go-runtypes/pkg/compiler/resolver/typeid_collision_test.go`) that relied on
+     the declared union/boolean/enum through an annotated `const` to use `as U` (or unannotated `Color.Red` for
+     enums) so they keep testing `U` without triggering the narrowing warning.
 4. **Docs**:
-   - Update the value-first section of the RunTypes website docs to state that value-first calls follow TypeScript's
-     narrowed type at the call site (and warn when narrowed from a broader annotation), and run `docs-simplifier`.
+   - Update the value-first section of the RunTypes website docs (`03.validation.md`) to state that value-first calls
+     follow TypeScript's narrowed type at the call site (and warn with `marker-narrowed-value` when narrowed from a
+     broader annotation), and run `docs-simplifier`.
 5. **Verify**:
-   - Rebuild `mion-bin/mion` (and `@mionjs/devtools` if diagnostic catalog regenerated), run Go tests (`-p 1`),
-     single-worker JS tests (`--fileParallelism=false --maxWorkers=1`), `pnpm run lint`, `pnpm run check-format`,
-     `review-pr`, `docs-simplifier`, and `comments-simplifier`.
+   - Rebuild `mion-bin/mion` and `@mionjs/devtools`, run Go tests (`-p 1`), single-worker JS tests
+     (`--fileParallelism=false --maxWorkers=1`), `pnpm run lint`, `pnpm run check-format`, `review-pr`,
+     `docs-simplifier`, and `comments-simplifier`.
 
 ## Done when
 

@@ -52,7 +52,7 @@ describe('parse phase 1: atomic primitives (paired static and reflection)', () =
   });
 
   it('boolean (reflection)', () => {
-    const sample: boolean = true;
+    const sample = true as boolean;
     const parse = createParseFn(sample);
     const oracle = createReferenceParse<boolean>(createRestoreFromJsonFn(sample), createValidateFn(sample));
     for (const input of [true, false, 'false', 0, null]) {

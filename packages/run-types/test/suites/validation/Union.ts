@@ -41,11 +41,11 @@ export const UNION = {
     validateSchema: () => createValidateFn(RT.union([TF.date(), TF.number(), TF.string(), RT.literal(null), TF.bigInt()])),
     deserializeValidate: () => deserializeValidate<Date | number | string | null | bigint>(),
     validateReflect: () => {
-      const v: Date | number | string | null | bigint = 123;
+      const v = 123 as Date | number | string | null | bigint;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: Date | number | string | null | bigint = 123;
+      const v = 123 as Date | number | string | null | bigint;
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<Date | number | string | null | bigint>(),
@@ -54,11 +54,11 @@ export const UNION = {
       createGetValidationErrorsFn(RT.union([TF.date(), TF.number(), TF.string(), RT.literal(null), TF.bigInt()])),
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<Date | number | string | null | bigint>(),
     getValidationErrorsReflect: () => {
-      const v: Date | number | string | null | bigint = 123;
+      const v = 123 as Date | number | string | null | bigint;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: Date | number | string | null | bigint = 123;
+      const v = 123 as Date | number | string | null | bigint;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<Date | number | string | null | bigint>(),
@@ -93,11 +93,11 @@ export const UNION = {
     validateSchema: () => createValidateFn(RT.union([RT.literal('UNO'), RT.literal('DOS'), RT.literal('TRES')])),
     deserializeValidate: () => deserializeValidate<'UNO' | 'DOS' | 'TRES'>(),
     validateReflect: () => {
-      const v: 'UNO' | 'DOS' | 'TRES' = 'UNO';
+      const v = 'UNO' as 'UNO' | 'DOS' | 'TRES';
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: 'UNO' | 'DOS' | 'TRES' = 'UNO';
+      const v = 'UNO' as 'UNO' | 'DOS' | 'TRES';
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<'UNO' | 'DOS' | 'TRES'>(),
@@ -106,16 +106,16 @@ export const UNION = {
       createGetValidationErrorsFn(RT.union([RT.literal('UNO'), RT.literal('DOS'), RT.literal('TRES')])),
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<'UNO' | 'DOS' | 'TRES'>(),
     getValidationErrorsReflect: () => {
-      const v: 'UNO' | 'DOS' | 'TRES' = 'UNO';
+      const v = 'UNO' as 'UNO' | 'DOS' | 'TRES';
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: 'UNO' | 'DOS' | 'TRES' = 'UNO';
+      const v = 'UNO' as 'UNO' | 'DOS' | 'TRES';
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<'UNO' | 'DOS' | 'TRES'>(),
     mockTypeReflect: () => {
-      const v: 'UNO' | 'DOS' | 'TRES' = 'UNO';
+      const v = 'UNO' as 'UNO' | 'DOS' | 'TRES';
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -163,11 +163,11 @@ export const UNION = {
     deserializeValidate: () =>
       deserializeValidate<'a' | 'b' | number | boolean | null | {a: string} | {a: string; b: number} | {c: bigint}>(),
     validateReflect: () => {
-      const v: 'a' | 'b' | number | boolean | null | {a: string} | {a: string; b: number} | {c: bigint} = 'a';
+      const v = 'a' as 'a' | 'b' | number | boolean | null | {a: string} | {a: string; b: number} | {c: bigint};
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: 'a' | 'b' | number | boolean | null | {a: string} | {a: string; b: number} | {c: bigint} = 'a';
+      const v = 'a' as 'a' | 'b' | number | boolean | null | {a: string} | {a: string; b: number} | {c: bigint};
       return deserializeValidate(v);
     },
     getValidationErrors: () =>
@@ -192,11 +192,11 @@ export const UNION = {
     deserializeGetValidationErrors: () =>
       deserializeGetValidationErrors<'a' | 'b' | number | boolean | null | {a: string} | {a: string; b: number} | {c: bigint}>(),
     getValidationErrorsReflect: () => {
-      const v: 'a' | 'b' | number | boolean | null | {a: string} | {a: string; b: number} | {c: bigint} = 'a';
+      const v = 'a' as 'a' | 'b' | number | boolean | null | {a: string} | {a: string; b: number} | {c: bigint};
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: 'a' | 'b' | number | boolean | null | {a: string} | {a: string; b: number} | {c: bigint} = 'a';
+      const v = 'a' as 'a' | 'b' | number | boolean | null | {a: string} | {a: string; b: number} | {c: bigint};
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<'a' | 'b' | number | boolean | null | {a: string} | {a: string; b: number} | {c: bigint}>(),
@@ -231,11 +231,11 @@ export const UNION = {
     validateSchema: () => createValidateFn(RT.union([TF.string(), TF.number()])),
     deserializeValidate: () => deserializeValidate<string | number>(),
     validateReflect: () => {
-      const v: string | number = 'hello';
+      const v = 'hello' as string | number;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: string | number = 'hello';
+      const v = 'hello' as string | number;
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<string | number>(),
@@ -243,11 +243,11 @@ export const UNION = {
     getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.union([TF.string(), TF.number()])),
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<string | number>(),
     getValidationErrorsReflect: () => {
-      const v: string | number = 'hello';
+      const v = 'hello' as string | number;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: string | number = 'hello';
+      const v = 'hello' as string | number;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<string | number>(),
@@ -283,11 +283,11 @@ export const UNION = {
     validateSchema: () => createValidateFn(RT.union([RT.array(TF.string()), RT.array(TF.number()), RT.array(RT.boolean())])),
     deserializeValidate: () => deserializeValidate<string[] | number[] | boolean[]>(),
     validateReflect: () => {
-      const v: string[] | number[] | boolean[] = ['a'];
+      const v = ['a'] as string[] | number[] | boolean[];
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: string[] | number[] | boolean[] = ['a'];
+      const v = ['a'] as string[] | number[] | boolean[];
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<string[] | number[] | boolean[]>(),
@@ -296,11 +296,11 @@ export const UNION = {
       createGetValidationErrorsFn(RT.union([RT.array(TF.string()), RT.array(TF.number()), RT.array(RT.boolean())])),
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<string[] | number[] | boolean[]>(),
     getValidationErrorsReflect: () => {
-      const v: string[] | number[] | boolean[] = ['a'];
+      const v = ['a'] as string[] | number[] | boolean[];
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: string[] | number[] | boolean[] = ['a'];
+      const v = ['a'] as string[] | number[] | boolean[];
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<string[] | number[] | boolean[]>(),
@@ -401,11 +401,11 @@ export const UNION = {
       ),
     deserializeValidate: () => deserializeValidate<{a: string; aa: boolean} | {b: number} | {c: bigint}>(),
     validateReflect: () => {
-      const v: {a: string; aa: boolean} | {b: number} | {c: bigint} = {b: 1};
+      const v = {b: 1} as {a: string; aa: boolean} | {b: number} | {c: bigint};
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: {a: string; aa: boolean} | {b: number} | {c: bigint} = {b: 1};
+      const v = {b: 1} as {a: string; aa: boolean} | {b: number} | {c: bigint};
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<{a: string; aa: boolean} | {b: number} | {c: bigint}>(),
@@ -417,11 +417,11 @@ export const UNION = {
       ),
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<{a: string; aa: boolean} | {b: number} | {c: bigint}>(),
     getValidationErrorsReflect: () => {
-      const v: {a: string; aa: boolean} | {b: number} | {c: bigint} = {b: 1};
+      const v = {b: 1} as {a: string; aa: boolean} | {b: number} | {c: bigint};
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: {a: string; aa: boolean} | {b: number} | {c: bigint} = {b: 1};
+      const v = {b: 1} as {a: string; aa: boolean} | {b: number} | {c: bigint};
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<{a: string; aa: boolean} | {b: number} | {c: bigint}>(),
@@ -464,11 +464,11 @@ export const UNION = {
       ),
     deserializeValidate: () => deserializeValidate<{kind: 'a'; n: number} | {kind: 'b'; s: string}>(),
     validateReflect: () => {
-      const v: {kind: 'a'; n: number} | {kind: 'b'; s: string} = {kind: 'a', n: 1};
+      const v = {kind: 'a', n: 1} as {kind: 'a'; n: number} | {kind: 'b'; s: string};
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: {kind: 'a'; n: number} | {kind: 'b'; s: string} = {kind: 'a', n: 1};
+      const v = {kind: 'a', n: 1} as {kind: 'a'; n: number} | {kind: 'b'; s: string};
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<{kind: 'a'; n: number} | {kind: 'b'; s: string}>(),
@@ -479,11 +479,11 @@ export const UNION = {
       ),
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<{kind: 'a'; n: number} | {kind: 'b'; s: string}>(),
     getValidationErrorsReflect: () => {
-      const v: {kind: 'a'; n: number} | {kind: 'b'; s: string} = {kind: 'a', n: 1};
+      const v = {kind: 'a', n: 1} as {kind: 'a'; n: number} | {kind: 'b'; s: string};
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: {kind: 'a'; n: number} | {kind: 'b'; s: string} = {kind: 'a', n: 1};
+      const v = {kind: 'a', n: 1} as {kind: 'a'; n: number} | {kind: 'b'; s: string};
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<{kind: 'a'; n: number} | {kind: 'b'; s: string}>(),
@@ -556,12 +556,12 @@ export const UNION = {
     },
     validateReflect: () => {
       type UnionC = Date | number | string | {a?: UnionC; b?: string} | UnionC[];
-      const v: UnionC = 'hello';
+      const v = 'hello' as UnionC;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
       type UnionC = Date | number | string | {a?: UnionC; b?: string} | UnionC[];
-      const v: UnionC = 'hello';
+      const v = 'hello' as UnionC;
       return deserializeValidate(v);
     },
     getValidationErrors: () => {
@@ -590,12 +590,12 @@ export const UNION = {
     },
     getValidationErrorsReflect: () => {
       type UnionC = Date | number | string | {a?: UnionC; b?: string} | UnionC[];
-      const v: UnionC = 'hello';
+      const v = 'hello' as UnionC;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
       type UnionC = Date | number | string | {a?: UnionC; b?: string} | UnionC[];
-      const v: UnionC = 'hello';
+      const v = 'hello' as UnionC;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => {
@@ -643,17 +643,17 @@ export const UNION = {
       ),
     deserializeValidate: () => deserializeValidate<{name: string; getName(): string} | {age: number; getAge(): number}>(),
     validateReflect: () => {
-      const v: {name: string; getName(): string} | {age: number; getAge(): number} = {
+      const v = {
         name: 'x',
         getName: () => 'x',
-      };
+      } as {name: string; getName(): string} | {age: number; getAge(): number};
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: {name: string; getName(): string} | {age: number; getAge(): number} = {
+      const v = {
         name: 'x',
         getName: () => 'x',
-      };
+      } as {name: string; getName(): string} | {age: number; getAge(): number};
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<{name: string; getName(): string} | {age: number; getAge(): number}>(),
@@ -669,17 +669,17 @@ export const UNION = {
     deserializeGetValidationErrors: () =>
       deserializeGetValidationErrors<{name: string; getName(): string} | {age: number; getAge(): number}>(),
     getValidationErrorsReflect: () => {
-      const v: {name: string; getName(): string} | {age: number; getAge(): number} = {
+      const v = {
         name: 'x',
         getName: () => 'x',
-      };
+      } as {name: string; getName(): string} | {age: number; getAge(): number};
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: {name: string; getName(): string} | {age: number; getAge(): number} = {
+      const v = {
         name: 'x',
         getName: () => 'x',
-      };
+      } as {name: string; getName(): string} | {age: number; getAge(): number};
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<{name: string; getName(): string} | {age: number; getAge(): number}>(),
@@ -791,11 +791,11 @@ export const UNION = {
       ),
     deserializeValidate: () => deserializeValidate<{a: string; aa: boolean} | {b: number} | {c: bigint; [key: string]: bigint}>(),
     validateReflect: () => {
-      const v: {a: string; aa: boolean} | {b: number} | {c: bigint; [key: string]: bigint} = {b: 123};
+      const v = {b: 123} as {a: string; aa: boolean} | {b: number} | {c: bigint; [key: string]: bigint};
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: {a: string; aa: boolean} | {b: number} | {c: bigint; [key: string]: bigint} = {b: 123};
+      const v = {b: 123} as {a: string; aa: boolean} | {b: number} | {c: bigint; [key: string]: bigint};
       return deserializeValidate(v);
     },
     getValidationErrors: () =>
@@ -813,11 +813,11 @@ export const UNION = {
     deserializeGetValidationErrors: () =>
       deserializeGetValidationErrors<{a: string; aa: boolean} | {b: number} | {c: bigint; [key: string]: bigint}>(),
     getValidationErrorsReflect: () => {
-      const v: {a: string; aa: boolean} | {b: number} | {c: bigint; [key: string]: bigint} = {b: 123};
+      const v = {b: 123} as {a: string; aa: boolean} | {b: number} | {c: bigint; [key: string]: bigint};
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: {a: string; aa: boolean} | {b: number} | {c: bigint; [key: string]: bigint} = {b: 123};
+      const v = {b: 123} as {a: string; aa: boolean} | {b: number} | {c: bigint; [key: string]: bigint};
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<{a: string; aa: boolean} | {b: number} | {c: bigint; [key: string]: bigint}>(),
@@ -872,17 +872,17 @@ export const UNION = {
     deserializeValidate: () =>
       deserializeValidate<{type: 'a'; prop: boolean} | {type: 'b'; prop: number} | {type: 'c'; prop: string}>(),
     validateReflect: () => {
-      const v: {type: 'a'; prop: boolean} | {type: 'b'; prop: number} | {type: 'c'; prop: string} = {
+      const v = {
         type: 'a',
         prop: true,
-      };
+      } as {type: 'a'; prop: boolean} | {type: 'b'; prop: number} | {type: 'c'; prop: string};
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: {type: 'a'; prop: boolean} | {type: 'b'; prop: number} | {type: 'c'; prop: string} = {
+      const v = {
         type: 'a',
         prop: true,
-      };
+      } as {type: 'a'; prop: boolean} | {type: 'b'; prop: number} | {type: 'c'; prop: string};
       return deserializeValidate(v);
     },
     getValidationErrors: () =>
@@ -900,17 +900,17 @@ export const UNION = {
     deserializeGetValidationErrors: () =>
       deserializeGetValidationErrors<{type: 'a'; prop: boolean} | {type: 'b'; prop: number} | {type: 'c'; prop: string}>(),
     getValidationErrorsReflect: () => {
-      const v: {type: 'a'; prop: boolean} | {type: 'b'; prop: number} | {type: 'c'; prop: string} = {
+      const v = {
         type: 'a',
         prop: true,
-      };
+      } as {type: 'a'; prop: boolean} | {type: 'b'; prop: number} | {type: 'c'; prop: string};
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: {type: 'a'; prop: boolean} | {type: 'b'; prop: number} | {type: 'c'; prop: string} = {
+      const v = {
         type: 'a',
         prop: true,
-      };
+      } as {type: 'a'; prop: boolean} | {type: 'b'; prop: number} | {type: 'c'; prop: string};
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<{type: 'a'; prop: boolean} | {type: 'b'; prop: number} | {type: 'c'; prop: string}>(),
@@ -981,19 +981,23 @@ export const UNION = {
     deserializeValidate: () =>
       deserializeValidate<string[] | number[] | boolean[] | {a: string; aa: boolean} | {b: number} | {c: bigint; aa: 'string'}>(),
     validateReflect: () => {
-      const v: string[] | number[] | boolean[] | {a: string; aa: boolean} | {b: number} | {c: bigint; aa: 'string'} = [
-        'a',
-        'b',
-        'c',
-      ];
+      const v = ['a', 'b', 'c'] as
+        | string[]
+        | number[]
+        | boolean[]
+        | {a: string; aa: boolean}
+        | {b: number}
+        | {c: bigint; aa: 'string'};
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: string[] | number[] | boolean[] | {a: string; aa: boolean} | {b: number} | {c: bigint; aa: 'string'} = [
-        'a',
-        'b',
-        'c',
-      ];
+      const v = ['a', 'b', 'c'] as
+        | string[]
+        | number[]
+        | boolean[]
+        | {a: string; aa: boolean}
+        | {b: number}
+        | {c: bigint; aa: 'string'};
       return deserializeValidate(v);
     },
     getValidationErrors: () =>
@@ -1020,19 +1024,23 @@ export const UNION = {
         string[] | number[] | boolean[] | {a: string; aa: boolean} | {b: number} | {c: bigint; aa: 'string'}
       >(),
     getValidationErrorsReflect: () => {
-      const v: string[] | number[] | boolean[] | {a: string; aa: boolean} | {b: number} | {c: bigint; aa: 'string'} = [
-        'a',
-        'b',
-        'c',
-      ];
+      const v = ['a', 'b', 'c'] as
+        | string[]
+        | number[]
+        | boolean[]
+        | {a: string; aa: boolean}
+        | {b: number}
+        | {c: bigint; aa: 'string'};
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: string[] | number[] | boolean[] | {a: string; aa: boolean} | {b: number} | {c: bigint; aa: 'string'} = [
-        'a',
-        'b',
-        'c',
-      ];
+      const v = ['a', 'b', 'c'] as
+        | string[]
+        | number[]
+        | boolean[]
+        | {a: string; aa: boolean}
+        | {b: number}
+        | {c: bigint; aa: 'string'};
       return deserializeGetValidationErrors(v);
     },
     mockType: () =>
@@ -1088,11 +1096,11 @@ export const UNION = {
     validateSchema: () => createValidateFn(RT.union([RT.object({a: RT.boolean()}), RT.object({a: TF.number()})])),
     deserializeValidate: () => deserializeValidate<{a: boolean} | {a: number}>(),
     validateReflect: () => {
-      const v: {a: boolean} | {a: number} = {a: true};
+      const v = {a: true} as {a: boolean} | {a: number};
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: {a: boolean} | {a: number} = {a: true};
+      const v = {a: true} as {a: boolean} | {a: number};
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<{a: boolean} | {a: number}>(),
@@ -1101,11 +1109,11 @@ export const UNION = {
       createGetValidationErrorsFn(RT.union([RT.object({a: RT.boolean()}), RT.object({a: TF.number()})])),
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<{a: boolean} | {a: number}>(),
     getValidationErrorsReflect: () => {
-      const v: {a: boolean} | {a: number} = {a: true};
+      const v = {a: true} as {a: boolean} | {a: number};
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: {a: boolean} | {a: number} = {a: true};
+      const v = {a: true} as {a: boolean} | {a: number};
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<{a: boolean} | {a: number}>(),
@@ -1180,21 +1188,21 @@ export const UNION = {
         | {[key: string]: bigint; b: bigint}
       >(),
     validateReflect: () => {
-      const v:
+      const v = ['a'] as
         | string[]
         | {a: string; aa: boolean}
         | {b: number}
         | {a: string; [key: string]: string}
-        | {[key: string]: bigint; b: bigint} = ['a'];
+        | {[key: string]: bigint; b: bigint};
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v:
+      const v = ['a'] as
         | string[]
         | {a: string; aa: boolean}
         | {b: number}
         | {a: string; [key: string]: string}
-        | {[key: string]: bigint; b: bigint} = ['a'];
+        | {[key: string]: bigint; b: bigint};
       return deserializeValidate(v);
     },
     getValidationErrors: () =>
@@ -1234,21 +1242,21 @@ export const UNION = {
         | {[key: string]: bigint; b: bigint}
       >(),
     getValidationErrorsReflect: () => {
-      const v:
+      const v = ['a'] as
         | string[]
         | {a: string; aa: boolean}
         | {b: number}
         | {a: string; [key: string]: string}
-        | {[key: string]: bigint; b: bigint} = ['a'];
+        | {[key: string]: bigint; b: bigint};
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v:
+      const v = ['a'] as
         | string[]
         | {a: string; aa: boolean}
         | {b: number}
         | {a: string; [key: string]: string}
-        | {[key: string]: bigint; b: bigint} = ['a'];
+        | {[key: string]: bigint; b: bigint};
       return deserializeGetValidationErrors(v);
     },
     mockType: () =>
@@ -1433,7 +1441,7 @@ export const UNION = {
         a: string;
         b: number;
       }
-      const v: SmallObj | LargeObj = {a: 'hello'};
+      const v = {a: 'hello'} as SmallObj | LargeObj;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
@@ -1444,7 +1452,7 @@ export const UNION = {
         a: string;
         b: number;
       }
-      const v: SmallObj | LargeObj = {a: 'hello'};
+      const v = {a: 'hello'} as SmallObj | LargeObj;
       return deserializeValidate(v);
     },
     getValidationErrors: () => {
@@ -1487,7 +1495,7 @@ export const UNION = {
         a: string;
         b: number;
       }
-      const v: SmallObj | LargeObj = {a: 'hello'};
+      const v = {a: 'hello'} as SmallObj | LargeObj;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
@@ -1498,7 +1506,7 @@ export const UNION = {
         a: string;
         b: number;
       }
-      const v: SmallObj | LargeObj = {a: 'hello'};
+      const v = {a: 'hello'} as SmallObj | LargeObj;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => {
@@ -1519,7 +1527,7 @@ export const UNION = {
         a: string;
         b: number;
       }
-      const v: SmallObj | LargeObj = {a: 'hello'};
+      const v = {a: 'hello'} as SmallObj | LargeObj;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -1625,7 +1633,7 @@ export const UNION = {
         y: number;
         z: boolean;
       }
-      const v: Tiny | Medium | Large = {x: 'hello'};
+      const v = {x: 'hello'} as Tiny | Medium | Large;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
@@ -1641,7 +1649,7 @@ export const UNION = {
         y: number;
         z: boolean;
       }
-      const v: Tiny | Medium | Large = {x: 'hello'};
+      const v = {x: 'hello'} as Tiny | Medium | Large;
       return deserializeValidate(v);
     },
     getValidationErrors: () => {
@@ -1710,7 +1718,7 @@ export const UNION = {
         y: number;
         z: boolean;
       }
-      const v: Tiny | Medium | Large = {x: 'hello'};
+      const v = {x: 'hello'} as Tiny | Medium | Large;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
@@ -1726,7 +1734,7 @@ export const UNION = {
         y: number;
         z: boolean;
       }
-      const v: Tiny | Medium | Large = {x: 'hello'};
+      const v = {x: 'hello'} as Tiny | Medium | Large;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => {
@@ -1757,7 +1765,7 @@ export const UNION = {
         y: number;
         z: boolean;
       }
-      const v: Tiny | Medium | Large = {x: 'hello'};
+      const v = {x: 'hello'} as Tiny | Medium | Large;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({
@@ -1850,7 +1858,7 @@ export const UNION = {
       interface Unrelated {
         value: number;
       }
-      const v: Base | Extended | Unrelated = {id: '123'};
+      const v = {id: '123'} as Base | Extended | Unrelated;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
@@ -1864,7 +1872,7 @@ export const UNION = {
       interface Unrelated {
         value: number;
       }
-      const v: Base | Extended | Unrelated = {id: '123'};
+      const v = {id: '123'} as Base | Extended | Unrelated;
       return deserializeValidate(v);
     },
     getValidationErrors: () => {
@@ -1921,7 +1929,7 @@ export const UNION = {
       interface Unrelated {
         value: number;
       }
-      const v: Base | Extended | Unrelated = {id: '123'};
+      const v = {id: '123'} as Base | Extended | Unrelated;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
@@ -1935,7 +1943,7 @@ export const UNION = {
       interface Unrelated {
         value: number;
       }
-      const v: Base | Extended | Unrelated = {id: '123'};
+      const v = {id: '123'} as Base | Extended | Unrelated;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => {

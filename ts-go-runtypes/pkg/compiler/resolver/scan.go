@@ -755,21 +755,28 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 				diags = append(diags, diagnostic)
 			}
 		}
-		// REFLECT-FORM ANNOTATION HONORING: for a const-bound identifier with a written type annotation,
-		// prefer the annotation over the binding's CFA-narrowed apparent type. TypeScript tracks
-		// `const v: T = literal` by its initializer's narrowest type, so the apparent type at the call site
-		// is `typeof literal`, not the declared union/enum; reading the annotation is what makes the
-		// reflect-form hash equal the static-form hash for `const v: T = literal; createValidateFn(v);`.
-		// A non-identifier argument (property access, call, element access) never goes through const-binding
-		// CFA, so it falls through to the apparent-type path.
-		// Skipped for the RUN-TYPE overload: with `const runTypeConst: RunType<T>`, the declared type is
-		// `RunType<T>` while the injection's typeArgument is already the UNWRAPPED `T`, so overriding it
-		// would validate against RunType's own shape and break a recursive run-type bound to an annotated const.
-		if annotated, ok := state.declaredTypeFromIdentifier(argZero); ok && !builders.IsRunType(annotated, state.sess.marker) {
-			typeArgument = annotated
+		// Keep locationType when an untrusted brand left typeArgument nil, when a `never` argument failed to
+		// infer through an optional `value?: T` parameter, or when inference flattened an enum into a plain union.
+		if argZero != nil {
+			locationType := state.scanChecker.GetTypeAtLocation(argZero)
+			if locationType != nil && !builders.IsRunType(locationType, state.sess.marker) {
+				isEnumLoss := locationType.Flags()&checker.TypeFlagsEnumLike != 0 &&
+					typeArgument != nil && typeArgument.Flags()&checker.TypeFlagsEnumLike == 0 &&
+					checker.Checker_isTypeAssignableTo(state.scanChecker, locationType, typeArgument) &&
+					checker.Checker_isTypeAssignableTo(state.scanChecker, typeArgument, locationType)
+				if typeArgument == nil ||
+					(locationType.Flags()&checker.TypeFlagsNever != 0 && typeArgument.Flags()&checker.TypeFlagsUnknown != 0) ||
+					isEnumLoss {
+					typeArgument = locationType
+				}
+			}
+		}
+		// Value-first calls keep TypeScript's narrowed location type `T`; warn when the identifier's type
+		// at the call site is strictly narrower than its declared type so the user is not surprised.
+		if diagnostic, ok := state.markerDiagNarrowedValue(file, argZero); ok {
+			diags = append(diags, diagnostic)
 		}
 	}
-	// Runs after reflect-form annotation honoring so reflect unknown matches static unknown.
 	if !hasDegradedAny {
 		if diagnostic, found := state.scriptcAnyOrUnknownDiag(file, sourceFile, call, typeArgument); found {
 			return pendingCall{}, append(diags, diagnostic), false
@@ -1633,21 +1640,41 @@ func callExpressionName(callNode *ast.Node) string {
 	return "<anonymous>"
 }
 
-// declaredTypeFromIdentifier returns the resolved type of the annotation written on the identifier's const
-// variable declaration, so the reflect form can honor the user's written T over CFA's narrowed apparent type.
-// (nil, false) for a non-Identifier node, a symbol with no annotated const VariableDeclaration, and a `let`/`var`
-// binding, which is re-assignable, so its annotation no longer pins the type at the call site.
-// Annotation ≥ apparent type by construction: TS enforces initializer assignability against the annotation, so
-// honoring it never produces a narrower validator than the apparent-type path.
-func (state scanState) declaredTypeFromIdentifier(node *ast.Node) (*checker.Type, bool) {
-	if node == nil || node.Kind != ast.KindIdentifier {
-		return nil, false
+// markerDiagNarrowedValue emits marker-narrowed-value when a value-first identifier's type at the call site
+// is strictly narrower than its declared type (for example `const v: U = 'hello'` narrowed to `string`).
+func (state scanState) markerDiagNarrowedValue(file string, argZero *ast.Node) (diagnostics.Diagnostic, bool) {
+	if argZero == nil || argZero.Kind != ast.KindIdentifier {
+		return diagnostics.Diagnostic{}, false
 	}
-	typeNode, ok := comptimeargs.ConstTypeAnnotation(state.scanChecker, node)
-	if !ok {
-		return nil, false
+	symbol := comptimeargs.ResolveImportAlias(state.scanChecker, state.scanChecker.GetSymbolAtLocation(argZero))
+	if symbol == nil {
+		return diagnostics.Diagnostic{}, false
 	}
-	return checker.Checker_getTypeFromTypeNode(state.scanChecker, typeNode), true
+	declaredType := state.scanChecker.GetTypeOfSymbol(symbol)
+	if declaredType == nil || builders.IsRunType(declaredType, state.sess.marker) {
+		return diagnostics.Diagnostic{}, false
+	}
+	locationType := state.scanChecker.GetTypeAtLocation(argZero)
+	if locationType == nil {
+		return diagnostics.Diagnostic{}, false
+	}
+	if checker.Checker_isTypeIdenticalTo(state.scanChecker, locationType, declaredType) {
+		return diagnostics.Diagnostic{}, false
+	}
+	if !checker.Checker_isTypeAssignableTo(state.scanChecker, locationType, declaredType) {
+		return diagnostics.Diagnostic{}, false
+	}
+	sourceFile := ast.GetSourceFileOfNode(argZero)
+	if sourceFile == nil {
+		return diagnostics.Diagnostic{}, false
+	}
+	return diagnostics.New(
+		diagnostics.CodeMarkerNarrowedValue,
+		textpos.NodeSite(file, sourceFile, argZero),
+		argZero.Text(),
+		state.scanChecker.TypeToString(declaredType),
+		state.scanChecker.TypeToString(locationType),
+	), true
 }
 
 // injectionPos is the closing `)` (End is one past it), or the end of a paren-less `new X`, which needs noArgList.

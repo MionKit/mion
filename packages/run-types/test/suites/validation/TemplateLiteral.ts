@@ -384,11 +384,11 @@ export const TEMPLATE_LITERAL = {
     validateSchema: () => createValidateFn(RT.templateLiteral([RT.union([RT.literal('a'), RT.literal('b')]), '-', TF.number()])),
     deserializeValidate: () => deserializeValidate<`${'a' | 'b'}-${number}`>(),
     validateReflect: () => {
-      const v: `${'a' | 'b'}-${number}` = 'a-42';
+      const v = 'a-42' as `${'a' | 'b'}-${number}`;
       return createValidateFn(v);
     },
     deserializeValidateReflect: () => {
-      const v: `${'a' | 'b'}-${number}` = 'a-42';
+      const v = 'a-42' as `${'a' | 'b'}-${number}`;
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<`${'a' | 'b'}-${number}`>(),
@@ -397,16 +397,16 @@ export const TEMPLATE_LITERAL = {
       createGetValidationErrorsFn(RT.templateLiteral([RT.union([RT.literal('a'), RT.literal('b')]), '-', TF.number()])),
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<`${'a' | 'b'}-${number}`>(),
     getValidationErrorsReflect: () => {
-      const v: `${'a' | 'b'}-${number}` = 'a-42';
+      const v = 'a-42' as `${'a' | 'b'}-${number}`;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrorsReflect: () => {
-      const v: `${'a' | 'b'}-${number}` = 'a-42';
+      const v = 'a-42' as `${'a' | 'b'}-${number}`;
       return deserializeGetValidationErrors(v);
     },
     mockType: () => createMockDataFn<`${'a' | 'b'}-${number}`>(),
     mockTypeReflect: () => {
-      const v: `${'a' | 'b'}-${number}` = 'a-42';
+      const v = 'a-42' as `${'a' | 'b'}-${number}`;
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({

@@ -343,4 +343,52 @@ export const _ = createValidateFn(makeUser());
       expect(line).toMatch(/^[^(]+\(\d+,\d+\):\s+warning\s+marker-calls-function-for-type:\s+.+$/);
     });
   });
+
+  register('warns with marker-narrowed-value and resolves narrowed type ID (paired with static form)', async () => {
+    const sources = {
+      'narrowed.ts': `import {getRunTypeId} from '@mionjs/run-types';
+type U = Date | number | string;
+const v: U = 'hello';
+export const narrowedId = getRunTypeId(v);
+export const staticNarrowedId = getRunTypeId<string>();
+export const staticUnionId = getRunTypeId<U>();
+`,
+      'controls.ts': `import {getRunTypeId} from '@mionjs/run-types';
+type U = Date | number | string;
+const asserted = 'hello' as U;
+export const assertedId = getRunTypeId(asserted);
+declare function pick(): U;
+let reassigned: U = 'hello';
+reassigned = pick();
+export const reassignedId = getRunTypeId(reassigned);
+export function fromParam(param: U) {
+  return getRunTypeId(param);
+}
+`,
+    };
+    await withInlineSources(sources, async ({client}) => {
+      const response = await client.scanFiles(Object.keys(sources));
+      const narrowedDiags = markerDiagsOf(response).filter((d) => d.code === 'marker-narrowed-value');
+      expect(narrowedDiags).toHaveLength(1);
+      expect(narrowedDiags[0].severity).toBe(Severity.Warning);
+      expect(narrowedDiags[0].level).toBe(Level.Warning);
+      expect(narrowedDiags[0].site.filePath).toBe('narrowed.ts');
+      expect(narrowedDiags[0].args?.[0]).toBe('v');
+      expect(narrowedDiags[0].args?.[2]).toBe('string');
+      const line = formatTscDiagnostic(narrowedDiags[0]);
+      expect(line).toMatch(/^[^(]+\(\d+,\d+\):\s+warning\s+marker-narrowed-value:\s+.+$/);
+
+      const narrowedSites = response.sites.filter((s) => s.file === 'narrowed.ts');
+      expect(narrowedSites).toHaveLength(3);
+      expect(narrowedSites[0].id).toBe(narrowedSites[1].id);
+      expect(narrowedSites[0].id).not.toBe(narrowedSites[2].id);
+
+      const unionId = narrowedSites[2].id;
+      const controlSites = response.sites.filter((s) => s.file === 'controls.ts');
+      expect(controlSites).toHaveLength(3);
+      for (const site of controlSites) {
+        expect(site.id).toBe(unionId);
+      }
+    });
+  });
 });

@@ -55,7 +55,7 @@ describe('parse phase 6: mutate strategy', () => {
     expect(createParseFn<UserObj>(undefined, {strategy: 'mutate', checkUnknowns: true})).toBe(
       createParseFn(sample, {strategy: 'mutate', checkUnknowns: true})
     );
-    const uSample: DiscUnion = {kind: 'a', x: 1, at: new Date(ISO)};
+    const uSample = {kind: 'a', x: 1, at: new Date(ISO)} as DiscUnion;
     expect(createParseFn<DiscUnion>(undefined, {strategy: 'mutate', checkUnionUnknowns: true})).toBe(
       createParseFn(uSample, {strategy: 'mutate', checkUnionUnknowns: true})
     );
@@ -217,7 +217,7 @@ describe('parse phase 6: mutate strategy', () => {
 
     // Arm 1 failing on `val` must not mutate shared `at` before arm 2 runs.
     const parseNonDisc = createParseFn<NonDiscDateUnion>(undefined, {strategy: 'mutate'});
-    const nonDiscSample: NonDiscDateUnion = {at: new Date(ISO), val: 'hi'};
+    const nonDiscSample = {at: new Date(ISO), val: 'hi'} as NonDiscDateUnion;
     const parseNonDiscRefl = createParseFn(nonDiscSample, {strategy: 'mutate'});
     const arm2Wire = [-1, {at: ISO, val: 'hello', extra: 7}];
     const parsedArm2 = parseNonDisc(deepCloneForRoundTrip(arm2Wire)) as Record<string, unknown>;
@@ -299,7 +299,7 @@ describe('parse phase 6: compact strategy', () => {
   it('static and reflection forms resolve to the same function', () => {
     const sample: UserObj = {name: 'Ada', createdAt: new Date(ISO)};
     expect(createParseFn<UserObj>(undefined, {strategy: 'compact'})).toBe(createParseFn(sample, {strategy: 'compact'}));
-    const uSample: DiscUnion = {kind: 'a', x: 1, at: new Date(ISO)};
+    const uSample = {kind: 'a', x: 1, at: new Date(ISO)} as DiscUnion;
     expect(createParseFn<DiscUnion>(undefined, {strategy: 'compact', checkUnionUnknowns: true})).toBe(
       createParseFn(uSample, {strategy: 'compact', checkUnionUnknowns: true})
     );

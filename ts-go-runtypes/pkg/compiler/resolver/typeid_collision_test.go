@@ -120,7 +120,7 @@ func TestTypeIdCollision_ReflectForm(t *testing.T) {
 	assertCollisionReported(t, scanAtHashLength(t, 1, map[string]string{
 		"a.ts": `import {getRunTypeId} from '@mionjs/run-types';
 ` + collidingUnionType() + `
-const value: Big = 'v0';
+const value = 'v0' as Big;
 export const id = getRunTypeId(value);
 `,
 	}))
@@ -169,7 +169,7 @@ func TestTypeIdCollision_FormEquivalenceAtDefaultLength(t *testing.T) {
 		"a.ts": `import {getRunTypeId} from '@mionjs/run-types';
 ` + collidingUnionType() + `
 export const staticForm = getRunTypeId<Big>();
-const value: Big = 'v0';
+const value = 'v0' as Big;
 export const reflectForm = getRunTypeId(value);
 `,
 	})

@@ -199,6 +199,11 @@
     "type",
     "typeParam"
   ],
+  "marker-narrowed-value": [
+    "name",
+    "declared",
+    "narrowed"
+  ],
   "marker-scriptc-any-or-unknown": [
     "kind",
     "location"

@@ -602,21 +602,6 @@ func isWidenedPrimitive(tsType *checker.Type) bool {
 	return false
 }
 
-// ConstTypeAnnotation returns the written type-annotation node of the `const` declaration the
-// identifier resolves to. Exported for the resolver's reflect-form annotation honoring:
-// `const v: T = literal; createValidateFn(v)` reads `T`, not CFA's narrowed apparent type.
-func ConstTypeAnnotation(typeChecker *checker.Checker, identifier *ast.Node) (*ast.Node, bool) {
-	var typeNode *ast.Node
-	eachConstVariableDeclaration(typeChecker, identifier, func(variableDecl *ast.VariableDeclaration) bool {
-		if variableDecl.Type == nil {
-			return true
-		}
-		typeNode = variableDecl.Type
-		return false
-	})
-	return typeNode, typeNode != nil
-}
-
 // forbiddenConstructName returns the marker-comptime-arg-forbidden-construct label for an AST kind. Keep the names short and
 // user-recognisable: they appear in error messages.
 func forbiddenConstructName(kind ast.Kind) string {
