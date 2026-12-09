@@ -339,6 +339,7 @@ export const DATETIME = {
   // ═══════════════════════════ Temporal.Instant ═════════════════════════════
   instant_minmax: {
     title: 'Temporal instant min/max',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description: '`Temporal.Instant` with an inclusive `min`/`max` window whose edges pass; rejects instants outside [min, max].',
     validateNotes: [
       'Inclusive bounds: both the `min` instant (2020-01-01T00:00:00Z) and the `max` instant (2020-12-31T23:59:59Z) pass as exact boundaries.',
@@ -394,6 +395,7 @@ export const DATETIME = {
   },
   instant_gtlt: {
     title: 'Temporal instant gt/lt',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.Instant` with exclusive `gt`/`lt` bounds whose edges are rejected; only strictly-interior instants pass.',
     validateNotes: [
@@ -450,6 +452,7 @@ export const DATETIME = {
   },
   instant_rel: {
     title: 'Temporal instant relative',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.Instant` with a relative inclusive window expressed in hours (`now±PT8760000H`), since Instant only accepts time components.',
     validateNotes: [
@@ -505,6 +508,7 @@ export const DATETIME = {
   // ═══════════════════════════ Temporal.PlainDate ═══════════════════════════
   plainDate_minmax: {
     title: 'Plain date min/max',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description: '`Temporal.PlainDate` with an inclusive `min`/`max` window whose edges pass; rejects dates outside [min, max].',
     validateNotes: [
       'Inclusive bounds: both 2020-01-01 (`min`) and 2020-12-31 (`max`) pass as exact boundaries.',
@@ -557,6 +561,7 @@ export const DATETIME = {
   },
   plainDate_gtlt: {
     title: 'Plain date gt/lt',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.PlainDate` with exclusive `gt`/`lt` bounds where the edges are rejected and the next day inside passes; only strictly-interior dates pass.',
     validateNotes: [
@@ -610,6 +615,7 @@ export const DATETIME = {
   },
   plainDate_min_lt: {
     title: 'Plain date min/lt',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description: '`Temporal.PlainDate` mixing an inclusive lower `min` with an exclusive upper `lt`.',
     validateNotes: [
       'Mixed edges: the lower bound 2020-01-01 (`min`, inclusive) passes, but the upper bound 2020-01-10 (`lt`, exclusive) fails; the day before it (2020-01-09) passes.',
@@ -661,6 +667,7 @@ export const DATETIME = {
   },
   plainDate_gt_max: {
     title: 'Plain date gt/max',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description: '`Temporal.PlainDate` mixing an exclusive lower `gt` with an inclusive upper `max`.',
     validateNotes: [
       'Mixed edges: the lower bound 2020-01-01 (`gt`, exclusive) fails while the day after (2020-01-02) passes; the upper bound 2020-01-10 (`max`, inclusive) passes.',
@@ -712,6 +719,7 @@ export const DATETIME = {
   },
   plainDate_min_only: {
     title: 'Plain date min only',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description: '`Temporal.PlainDate` with an inclusive lower `min` only and an open upper end.',
     validateNotes: [
       'Inclusive `min`: the boundary 2020-01-01 passes, as does any later date (2099-12-31); only 2019-12-31 (below `min`) fails.',
@@ -755,6 +763,7 @@ export const DATETIME = {
   },
   plainDate_max_only: {
     title: 'Plain date max only',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description: '`Temporal.PlainDate` with an inclusive upper `max` only and an open lower end.',
     validateNotes: [
       'Inclusive `max`: the boundary 2020-12-31 passes, as does any earlier date (1900-01-01); only 2021-01-01 (above `max`) fails.',
@@ -798,6 +807,7 @@ export const DATETIME = {
   },
   plainDate_gt_only: {
     title: 'Plain date gt only',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description: '`Temporal.PlainDate` with an exclusive lower `gt` only and an open upper end.',
     validateNotes: [
       'Exclusive `gt`: the next day inside (2020-01-02) passes, but the boundary 2020-01-01 fails and so does the earlier 2019-12-31 — both invalid samples trip `gt`.',
@@ -844,6 +854,7 @@ export const DATETIME = {
   },
   plainDate_lt_only: {
     title: 'Plain date lt only',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description: '`Temporal.PlainDate` with an exclusive upper `lt` only and an open lower end.',
     validateNotes: [
       'Exclusive `lt`: the day before (2020-12-30) passes, but the boundary 2020-12-31 fails and so does the later 2021-06-01 — both invalid samples trip `lt`.',
@@ -890,6 +901,7 @@ export const DATETIME = {
   },
   plainDate_rel_window: {
     title: 'Plain date relative window',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description: '`Temporal.PlainDate` with a relative inclusive window `now-P1000Y`/`now+P1000Y` using year components.',
     validateNotes: [
       'Both bounds are relative durations anchored at validation time (`now` ± 1000 years); a present-day date (2020-06-15) passes.',
@@ -941,6 +953,7 @@ export const DATETIME = {
   },
   plainDate_rel_ymd: {
     title: 'Plain date relative Y/M/D',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.PlainDate` with a relative inclusive lower bound only (`now-P100Y6M15D`) using year/month/day components and an open upper end.',
     validateNotes: [
@@ -985,6 +998,7 @@ export const DATETIME = {
   },
   plainDate_rel_weeks: {
     title: 'Plain date relative weeks',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.PlainDate` with a relative inclusive lower bound only expressed in weeks (`now-P52200W` ≈ 1000 years) and an open upper end.',
     validateNotes: [
@@ -1031,6 +1045,7 @@ export const DATETIME = {
   // ═══════════════════════════ Temporal.PlainTime ═══════════════════════════
   plainTime_minmax: {
     title: 'Plain time min/max',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.PlainTime` with an inclusive `min`/`max` window covering business hours 09:00–17:00 whose edges pass; rejects times outside [min, max].',
     validateNotes: [
@@ -1083,6 +1098,7 @@ export const DATETIME = {
   },
   plainTime_gtlt: {
     title: 'Plain time gt/lt',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.PlainTime` with exclusive `gt`/`lt` bounds whose edges are rejected; only strictly-interior times pass.',
     validateNotes: [
@@ -1137,6 +1153,7 @@ export const DATETIME = {
   // ═══════════════════════════ Temporal.PlainDateTime ═══════════════════════
   plainDateTime_minmax: {
     title: 'Plain date-time min/max',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.PlainDateTime` with an inclusive `min`/`max` window whose edges pass; rejects datetimes outside [min, max].',
     validateNotes: [
@@ -1199,6 +1216,7 @@ export const DATETIME = {
   },
   plainDateTime_gtlt: {
     title: 'Plain date-time gt/lt',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.PlainDateTime` with exclusive `gt`/`lt` bounds whose edges are rejected; only strictly-interior datetimes pass.',
     validateNotes: [
@@ -1261,6 +1279,7 @@ export const DATETIME = {
   },
   plainDateTime_rel: {
     title: 'Plain date-time relative window',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description: '`Temporal.PlainDateTime` with a relative inclusive window `now-P1000Y`/`now+P1000Y` using year components.',
     validateNotes: [
       'Both bounds are relative durations anchored at validation time (`now` ± 1000 years); a present-day datetime (2020-06-15T12:00:00) passes.',
@@ -1313,6 +1332,7 @@ export const DATETIME = {
   },
   plainDateTime_rel_combo: {
     title: 'Plain date-time relative combo',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.PlainDateTime` with a relative inclusive lower bound only (`now-P500YT12H`) mixing year and hour components and an open upper end.',
     validateNotes: [
@@ -1359,6 +1379,7 @@ export const DATETIME = {
   // ═══════════════════════════ Temporal.PlainYearMonth ══════════════════════
   plainYearMonth_minmax: {
     title: 'Plain year-month min/max',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.PlainYearMonth` with an inclusive `min`/`max` window whose edges pass; rejects year-months outside [min, max].',
     validateNotes: [
@@ -1412,6 +1433,7 @@ export const DATETIME = {
   },
   plainYearMonth_gtlt: {
     title: 'Plain year-month gt/lt',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.PlainYearMonth` with exclusive `gt`/`lt` bounds whose edges are rejected; only strictly-interior year-months pass.',
     validateNotes: [
@@ -1465,6 +1487,7 @@ export const DATETIME = {
   },
   plainYearMonth_rel: {
     title: 'Plain year-month relative',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.PlainYearMonth` with a relative inclusive window `now-P1000Y`/`now+P1000Y` using year/month components.',
     validateNotes: [
@@ -1520,6 +1543,7 @@ export const DATETIME = {
   // ═══════════════════════════ Temporal.ZonedDateTime ═══════════════════════
   zonedDateTime_minmax: {
     title: 'Zoned date-time min/max',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.ZonedDateTime` (UTC) with an inclusive `min`/`max` window whose edges pass; rejects instants outside [min, max].',
     validateNotes: [
@@ -1586,6 +1610,7 @@ export const DATETIME = {
   },
   zonedDateTime_gtlt: {
     title: 'Zoned date-time gt/lt',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.ZonedDateTime` (UTC) with exclusive `gt`/`lt` bounds whose edges are rejected; only strictly-interior instants pass.',
     validateNotes: [
@@ -1652,6 +1677,7 @@ export const DATETIME = {
   },
   zonedDateTime_rel: {
     title: 'Zoned date-time relative window',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       '`Temporal.ZonedDateTime` (UTC) with a relative inclusive window `now-P1000Y`/`now+P1000Y` using year components.',
     validateNotes: [

@@ -77,6 +77,9 @@ const SUITES = [
   {name: 'serialization/RecordUnionEncoding', noCompile: 0, noRun: 3},
   {name: 'format-validation/NumberFormat', noCompile: 0, noRun: 48},
   {name: 'format-validation/BigintFormat', noCompile: 0, noRun: 32},
+  // scriptc 0.5.1 hits SC2009 when one binary lowers >=4 distinct branded Date or tuple-param string formats in return positions.
+  {name: 'format-validation/StringFormat', noCompile: 0, noRun: 276, shardBounds: [11, 14, 24, 28, 54, 61]},
+  {name: 'format-validation/DateTime', noCompile: 312, noRun: 128, shardBounds: [3]},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
@@ -242,7 +245,11 @@ export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = und
     const replacement = specifierFor(literal.text);
     if (replacement !== undefined) edits.push({start: literal.getStart() + 1, end: literal.getEnd() - 1, text: replacement});
   }
-  const isSerialization = fileName.includes(`${path.sep}serialization${path.sep}`) || fileName.includes('/serialization/');
+  const isSerialization =
+    fileName.includes(`${path.sep}serialization${path.sep}`) ||
+    fileName.includes('/serialization/') ||
+    fileName.includes(`${path.sep}format-serialization${path.sep}`) ||
+    fileName.includes('/format-serialization/');
   const visit = (node) => {
     if (ts.isModuleDeclaration(node) && ts.isStringLiteral(node.name) && node.name.text === 'vitest') {
       edits.push({start: node.getFullStart(), end: node.getEnd(), text: ''});
@@ -419,6 +426,55 @@ async function runPool(items, concurrency, fn) {
   await Promise.all(workers);
 }
 
+// Splits a compiled suite's exported case table into disjoint shards along `shardBounds` cut points so
+// scriptc 0.5.1's per-binary branded-type lowering limit does not force working cases to be skipped.
+function shardEntries(suite) {
+  const entry = path.join(OUT_DIR, 'test/scriptc-suites/suites', `${suite.name}.test.ts`);
+  const binary = path.join(BIN_DIR, suite.name.replaceAll('/', '-'));
+  if (!suite.shardBounds?.length) return [{suite, entry, binary}];
+  const dataFile = path.join(OUT_DIR, 'test/scriptc-suites/suites', `${suite.name}.ts`);
+  const dataText = readFileSync(dataFile, 'utf8');
+  const testText = readFileSync(entry, 'utf8');
+  const sourceFile = ts.createSourceFile(dataFile, dataText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const caseProps = [];
+  const visit = (node) => {
+    if (ts.isObjectLiteralExpression(node)) {
+      for (const prop of node.properties) {
+        if (!ts.isPropertyAssignment(prop) || !ts.isObjectLiteralExpression(prop.initializer)) continue;
+        const hasTitle = prop.initializer.properties.some(
+          (inner) => ts.isPropertyAssignment(inner) && inner.name.getText() === 'title' && ts.isStringLiteralLike(inner.initializer)
+        );
+        if (hasTitle) caseProps.push(prop);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  const cuts = [0, ...suite.shardBounds.filter((cut) => cut > 0 && cut < caseProps.length), caseProps.length];
+  if (cuts.length <= 2) return [{suite, entry, binary}];
+  const base = path.basename(suite.name);
+  const dir = path.dirname(dataFile);
+  const tasks = [];
+  for (let shard = 0; shard < cuts.length - 1; shard++) {
+    const keep = new Set(caseProps.slice(cuts[shard], cuts[shard + 1]));
+    const edits = [];
+    for (const prop of caseProps) {
+      if (keep.has(prop)) continue;
+      const end = dataText[prop.getEnd()] === ',' ? prop.getEnd() + 1 : prop.getEnd();
+      edits.push({start: prop.getFullStart(), end, text: ''});
+    }
+    let shardData = dataText;
+    for (const edit of edits.sort((a, b) => b.start - a.start))
+      shardData = shardData.slice(0, edit.start) + edit.text + shardData.slice(edit.end);
+    const shardDataName = `${base}.__shard${shard}.ts`;
+    writeFileSync(path.join(dir, shardDataName), shardData);
+    const shardEntry = path.join(dir, `${base}.__shard${shard}.test.ts`);
+    writeFileSync(shardEntry, testText.replaceAll(`./${base}.ts`, `./${shardDataName}`));
+    tasks.push({suite, entry: shardEntry, binary: `${binary}__shard${shard}`});
+  }
+  return tasks;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const keep = args.includes('--keep');
@@ -459,13 +515,12 @@ async function main() {
     compileCopies();
     linkPackage();
     mkdirSync(BIN_DIR, {recursive: true});
-    const nativeBySuite = new Map();
+    const nativeBySuite = new Map(suites.map((suite) => [suite.name, new Map()]));
     const noRunBySuite = new Map();
+    const tasks = suites.flatMap((suite) => shardEntries(suite));
     const concurrency = availableParallelism();
-    console.log(`-> scriptc build + run (${suites.length} suites, concurrency ${Math.min(suites.length, concurrency)})`);
-    await runPool(suites, concurrency, async (suite) => {
-      const entry = path.join(OUT_DIR, 'test/scriptc-suites/suites', `${suite.name}.test.ts`);
-      const binary = path.join(BIN_DIR, suite.name.replaceAll('/', '-'));
+    console.log(`-> scriptc build + run (${suites.length} suites, ${tasks.length} binaries, concurrency ${Math.min(tasks.length, concurrency)})`);
+    await runPool(tasks, concurrency, async ({suite, entry, binary}) => {
       const build = await execAsync(SCRIPTC, ['build', entry, '-o', binary], {cwd: OUT_DIR, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
       if (build.status !== 0) {
         console.error(`scriptc-suites: scriptc build failed for ${suite.name}\n${build.stdout}${build.stderr}`);
@@ -473,7 +528,8 @@ async function main() {
         return;
       }
       const run = await execAsync(binary, [], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
-      nativeBySuite.set(suite.name, parseNativeResults(run.stdout));
+      const merged = nativeBySuite.get(suite.name);
+      for (const [name, status] of parseNativeResults(run.stdout)) merged.set(name, status);
     });
     if (failed) throw new Error('scriptc-suites: build failed');
     console.log('-> vitest (runtypes-ts)');
