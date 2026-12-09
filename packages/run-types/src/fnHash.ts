@@ -52,14 +52,16 @@ function validateVariantToken(options: FnHashOptions | undefined): string {
  *  (e.g. an unknown JSON `strategy`). Accepts any string so a framework can pass
  *  a dynamic key; known keys get autocomplete via FnHashKey. */
 export function getFnHash(fnKey: FnHashKey | (string & {}), options?: FnHashOptions): string {
-  const entry = FN_HASHES[fnKey as FnHashKey] as FnHashEntry | undefined;
+  const entry = Object.prototype.hasOwnProperty.call(FN_HASHES, fnKey)
+    ? (FN_HASHES[fnKey as FnHashKey] as FnHashEntry)
+    : undefined;
   if (!entry) throw new Error(`getFnHash: unknown fnKey ${JSON.stringify(fnKey)}`);
   let token = '';
   if (entry.axis === 'validateOptions') token = validateVariantToken(options);
   else if (entry.axis === 'jsonStrategy') token = options?.strategy ?? entry.defaultVariant ?? '';
   // Mirror of Go's circularCanonicalSuffix: the armed variant's token is the base token plus 'C'.
   if (entry.circularGuarded && options?.rejectCircularRefs) token += 'C';
-  const hash = entry.variants[token];
+  const hash = Object.prototype.hasOwnProperty.call(entry.variants, token) ? entry.variants[token] : undefined;
   if (hash === undefined) throw new Error(`getFnHash: fnKey ${JSON.stringify(fnKey)} has no ${JSON.stringify(token)} variant`);
   return hash;
 }
