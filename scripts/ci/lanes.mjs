@@ -131,7 +131,13 @@ export const LANES = {
   // Format, lint, typecheck, the docs checks and the contract tests all read comments.
   'js-static': {job: 'js lint', hash: 'raw', gate: DEFAULTS, paths: JS_STATIC},
   // The typed output built as native binaries (scripts/core/scriptc-suites.mjs); a comment changes neither half.
-  scriptc: {job: 'scriptc suites', hash: 'tokens', gate: DEFAULTS, paths: JS},
+  scriptc: {
+    job: 'scriptc suites',
+    hash: 'tokens',
+    gate: DEFAULTS,
+    paths: JS,
+    items: {1: {paths: []}, 2: {paths: []}, 3: {paths: []}, 4: {paths: []}},
+  },
   // Both halves build with our packages and Go (the site, and the mion competitor).
   smoke: {
     job: 'container smoke',

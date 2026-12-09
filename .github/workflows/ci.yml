@@ -694,18 +694,13 @@ jobs:
       minutes: 60
 
   scriptc:
-    name: scriptc suites
+    name: scriptc suites (${{ matrix.shard }})
     needs: [lanes, scriptc-wait, go-build]
     if: ${{ !cancelled() && needs.lanes.result == 'success' && (fromJSON(needs.scriptc-wait.outputs.lanes || needs.lanes.outputs.lanes).scriptc.run) && !contains(fromJSON(needs.lanes.outputs.labels), 'skip-defaults') && contains(fromJSON('["success","skipped"]'), needs.go-build.result) }}
-    permissions:
-      contents: read
-      # the watched steps read the newer runs and their lane decisions
-      actions: read
-    env:
-      MION_LANES: ${{ needs.scriptc-wait.outputs.lanes || needs.lanes.outputs.lanes }}
-      # A kept older run's step stops once a newer run re-runs its lane (scripts/ci/supersede.mjs --watch).
-      MION_WATCH: node ${{ github.workspace }}/scripts/ci/supersede.mjs --watch
-      GH_TOKEN: ${{ github.token }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.scriptc-wait.outputs.lanes || needs.lanes.outputs.lanes).scriptc.runItems }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -713,15 +708,25 @@ jobs:
       - uses: ./.github/actions/resolver
       # The suite's node half runs vitest through the devtools plugin, which reads the dists.
       - name: Build the resolver + dists
-        if: fromJSON(env.MION_LANES).scriptc.run
-        run: $MION_WATCH scriptc -- pnpm run check:builds
+        run: pnpm run check:builds
       # ubuntu-latest ships clang, which scriptc links with.
-      - name: Native builds match node
-        if: fromJSON(env.MION_LANES).scriptc.run
-        run: $MION_WATCH scriptc -- pnpm miondevx core scriptc-suites
-      - name: Record the scriptc suites as green
-        if: success() && fromJSON(env.MION_LANES).scriptc.run && !contains(env.MION_TAKEN_OVER, 'scriptc')
+      - name: Native builds match node (shard ${{ matrix.shard }}/4)
+        run: pnpm miondevx core scriptc-suites --shard ${{ matrix.shard }}/4
+      - name: Record the scriptc shard as green
         uses: ./.github/actions/save-lane-green
+        with:
+          lane: scriptc.${{ matrix.shard }}
+          hash: ${{ fromJSON(needs.lanes.outputs.lanes).scriptc.items[matrix.shard].hash }}
+
+  # The lane marker, once every shard that ran passed (the others were proven already).
+  scriptc-green:
+    name: record the scriptc suites as green
+    needs: [lanes, scriptc]
+    if: ${{ !cancelled() && needs.scriptc.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/save-lane-green
         with:
           lane: scriptc
           hash: ${{ fromJSON(needs.lanes.outputs.lanes).scriptc.hash }}

@@ -194,9 +194,9 @@ describe('the lane table', () => {
   });
 
   // A shard item claims no path: every input of its lane feeds every shard, so each shard hashes the whole lane.
-  it('feeds every Go and fuzz shard every input of its lane, and each shard hashes the lane', () => {
+  it('feeds every Go, fuzz and scriptc shard every input of its lane, and each shard hashes the lane', () => {
     const {hashes} = laneHashes('HEAD');
-    for (const lane of ['go', 'js-fuzz']) {
+    for (const lane of ['go', 'js-fuzz', 'scriptc']) {
       const items = Object.keys(LANES[lane].items);
       for (const path of ['ts-go-runtypes/pkg/reflection/kind.go', 'packages/run-types/src/index.ts', 'pnpm-lock.yaml']) {
         expect(
