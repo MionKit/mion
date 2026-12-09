@@ -85,6 +85,9 @@ const SUITES = [
   {name: 'format-validation/Realworld', noCompile: 0, noRun: 8},
   {name: 'format-validation/CircularGuard', noCompile: 0, noRun: 0},
   {name: 'format-validation/CollectionBuilders', noCompile: 0, noRun: 0},
+  {name: 'format-transform/NumberFormat', noCompile: 0, noRun: 0},
+  {name: 'format-transform/BigintFormat', noCompile: 0, noRun: 0},
+  {name: 'format-transform/StringFormat', noCompile: 0, noRun: 0},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
