@@ -62,9 +62,7 @@ export function createMockDataFn<T>(
   return ((callOpts) => {
     const merged = mergeMockOptions(factoryOpts, callOpts as DeepPartial<RunTypeMockOptions> | undefined);
     const mockOpts = merged.mock as MockOptions;
-    // One random source per generation, carried on the options bag so it threads the whole walk (and the deferred
-    // Promise resolver, which closes over `merged`). A fresh seeded instance each call ⇒ the same seed always
-    // reproduces the same value; no seed reuses the stateless native instance.
+    // Stored on `merged` so deferred Promise resolvers share it; fresh per call so a seed repeats the same value.
     mockOpts.random = mockOpts.seed === undefined ? nativeMockRandom : new MockRandom(mockOpts.seed);
     if (mockOpts.invalid) return mockRunTypeInvalid(runType, merged, []) as DataOnly<T>;
     return mockRunType(runType, merged, []) as DataOnly<T>;

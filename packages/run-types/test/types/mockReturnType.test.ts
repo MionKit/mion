@@ -1,5 +1,4 @@
 // Enforced by `typecheck:test` (vitest erases types); the runtime `it` keeps the file in the suite.
-// A plain mock returns `DataOnly<T>`, stripping non-data members and keeping data fields.
 
 import {describe, it, expectTypeOf} from 'vitest';
 import type {MockTypeFn} from '@mionjs/run-types/mocking';
