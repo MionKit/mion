@@ -8,8 +8,8 @@
 // moduleMode ONLY through tsconfig (no moduleMode forwarded) means the bundle
 // routing can ONLY come from the build path having read the tsconfig.
 //
-// Each case is a real default-mode resolver (serve --sources project --tsconfig
-// against an on-disk fixture), NOT the overlay serve modes the other suites use
+// Each case is a real default-mode resolver (go-daemon --sources project --tsconfig
+// against an on-disk fixture), NOT the overlay go-daemon modes the other suites use
 // — those carry no tsconfig, so they never exercise this path.
 
 import {describe, expect, it} from 'vitest';

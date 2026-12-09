@@ -63,7 +63,7 @@ Pattern = TypeScript's own (its node builder + `.d.ts` emitter).
 
 A binary built on mion calls `cli.Main(args, cli.Extension{…})`; `cmd/mion` passes none.
 
-- One table per kind: verbs (`cli.Command`), tsconfig plugin keys, serve/compile flags (`cli.SessionFlags`), ops
+- One table per kind: verbs (`cli.Command`), tsconfig plugin keys, go-daemon/compile flags (`cli.SessionFlags`), ops
   (`resolver.Op`), scan checks, genDir entries, diagnostic codes, areas and families (`diagnostics.Register*`).
 - mion's own rows sit in the SAME tables: one code path. A registered name panics unless the row sets `Replace`;
   `Replace` on an absent name panics too, so the bump that deletes a built-in forces a plain row.

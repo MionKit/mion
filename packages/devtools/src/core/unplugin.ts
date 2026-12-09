@@ -387,7 +387,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
       ...(extensionArgs.length > 0 ? {extraArgs: extensionArgs} : {}),
     });
     advertised = undefined;
-    // The resolver stays usable, and losing the parent closes its stdin so the Go serve loop exits on EOF.
+    // The resolver stays usable, and losing the parent closes its stdin so the Go go-daemon loop exits on EOF.
     if (options.detachResolver) resolver.unref();
   }
 

@@ -216,3 +216,120 @@ describe('resolver lifecycle: plugin refcounts containers', () => {
     expect(closed, 'transform after the last buildEnd must be inert').toBeNull();
   });
 });
+
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function waitForPidExit(pid: number, timeoutMs = 3000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!isProcessAlive(pid)) return true;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return !isProcessAlive(pid);
+}
+
+describe('resolver lifecycle: LRU daemon cap and idle timeout', () => {
+  let savedMaxDaemons: string | undefined;
+  let savedIdleMs: string | undefined;
+
+  beforeEach(() => {
+    savedMaxDaemons = process.env.MION_MAX_DAEMONS;
+    savedIdleMs = process.env.MION_DAEMON_IDLE_MS;
+  });
+
+  afterEach(() => {
+    if (savedMaxDaemons === undefined) delete process.env.MION_MAX_DAEMONS;
+    else process.env.MION_MAX_DAEMONS = savedMaxDaemons;
+    if (savedIdleMs === undefined) delete process.env.MION_DAEMON_IDLE_MS;
+    else process.env.MION_DAEMON_IDLE_MS = savedIdleMs;
+  });
+
+  register(
+    'LRU eviction closes the oldest idle daemon when MION_MAX_DAEMONS is exceeded and respawns it silently on reuse',
+    async () => {
+      process.env.MION_MAX_DAEMONS = '2';
+      process.env.MION_DAEMON_IDLE_MS = '0';
+      const warnings: string[] = [];
+      const originalError = console.error;
+      console.error = (...args: unknown[]) => warnings.push(args.join(' '));
+      const clients: ResolverClient[] = [];
+      try {
+        const first = inlineClient();
+        const second = inlineClient();
+        clients.push(first, second);
+        const firstPid = first.pid!;
+        const secondPid = second.pid!;
+
+        // Touch first so second becomes least-recently-used.
+        expectBothShapesScanned((await first.scanFiles(['user.ts'])).sites);
+
+        // Spawning a third past cap=2 evicts second (LRU), keeping first alive.
+        const third = inlineClient();
+        clients.push(third);
+        expect(await waitForPidExit(secondPid)).toBe(true);
+        expect(isProcessAlive(firstPid)).toBe(true);
+        expect(isProcessAlive(third.pid!)).toBe(true);
+
+        // Reusing evicted second respawns it transparently with a fresh pid and no crash warning.
+        const recovered = await second.scanFiles(['user.ts']);
+        expectBothShapesScanned(recovered.sites);
+        expect(second.pid).toBeDefined();
+        expect(second.pid).not.toBe(secondPid);
+        expect(warnings.filter((line) => line.includes('respawned'))).toEqual([]);
+      } finally {
+        console.error = originalError;
+        for (const client of clients) client.close();
+      }
+    }
+  );
+
+  register('idle timeout closes an idle stateless daemon and respawns it silently on the next request', async () => {
+    process.env.MION_MAX_DAEMONS = '0';
+    process.env.MION_DAEMON_IDLE_MS = '150';
+    const warnings: string[] = [];
+    const originalError = console.error;
+    console.error = (...args: unknown[]) => warnings.push(args.join(' '));
+    const client = inlineClient();
+    try {
+      const initialPid = client.pid!;
+      expectBothShapesScanned((await client.scanFiles(['user.ts'])).sites);
+      expect(await waitForPidExit(initialPid)).toBe(true);
+
+      const afterIdle = await client.scanFiles(['user.ts']);
+      expectBothShapesScanned(afterIdle.sites);
+      expect(client.pid).toBeDefined();
+      expect(client.pid).not.toBe(initialPid);
+      expect(warnings.filter((line) => line.includes('respawned'))).toEqual([]);
+    } finally {
+      console.error = originalError;
+      client.close();
+    }
+  });
+
+  register('serverMode clients are never evicted so their setSources state stays intact', async () => {
+    process.env.MION_MAX_DAEMONS = '1';
+    process.env.MION_DAEMON_IDLE_MS = '100';
+    const server = new ResolverClient(BIN, BARE_CWD, '', {serverMode: true});
+    const clients: ResolverClient[] = [server];
+    try {
+      const serverPid = server.pid!;
+      await server.setSources({...MARKER_PACKAGE_OVERLAY, 'user.ts': USER_SRC});
+
+      // Spawning an extra client past cap=1 and waiting past the idle window must not evict serverMode.
+      const extra = inlineClient();
+      clients.push(extra);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(isProcessAlive(serverPid)).toBe(true);
+      expectBothShapesScanned((await server.scanFiles(['user.ts'])).sites);
+    } finally {
+      for (const client of clients) client.close();
+    }
+  });
+});

@@ -153,7 +153,7 @@ function getClient(): ResolverClient {
   const stash = workerStash();
   if (stash.client) return stash.client;
   if (!hasBinary()) throw new Error(`mion binary not built: ${BIN}`);
-  // serve --sources ops: no startup Program, no handshake. cwd = repo root so
+  // go-daemon --sources ops: no startup Program, no handshake. cwd = repo root so
   // setSources keys like "user.ts" resolve to <repo>/user.ts.
   // emitMode:'both' mirrors the sibling `mion` vitest config —
   // every cache module rendered during the test run carries BOTH the body

@@ -366,7 +366,7 @@ const myAPI = getRunTypeId(routes);
       const request = JSON.stringify({op: 'scanFiles', files: ['router.ts']}) + '\n';
       const out = spawnSync(
         BIN,
-        ['serve', '--cwd', path.resolve(__dirname, '../../..'), '--sources', 'stdin', '--out-modules', tmpDir],
+        ['go-daemon', '--cwd', path.resolve(__dirname, '../../..'), '--sources', 'stdin', '--out-modules', tmpDir],
         {
           input: handshake + request,
         }

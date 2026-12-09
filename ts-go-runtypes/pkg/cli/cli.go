@@ -79,7 +79,7 @@ never collide.
 // vendored tsgo (cmd/tsgo/main.go switches on args[0]). Each handler owns its own flag.FlagSet.
 func init() {
 	for _, command := range []Command{
-		{Name: "serve", Help: "serve       serve the resolver protocol on stdio (the bundler-plugin path)", Run: runServe},
+		{Name: "go-daemon", Help: "go-daemon   run the Go compiler daemon on stdio (the bundler-plugin path)", Run: runGoDaemon},
 		{Name: "compile", Help: "compile     tsc-like batch compile: emit .js + generated cache modules to disk (--no-emit: diagnostics only)", Run: runCompile},
 		{Name: "convert", Help: "convert     rewrite type declarations between the three authoring forms", Run: runConvert},
 		{Name: "drizzle-migrate", Help: "drizzle-migrate  move a drizzle schema onto the slim @mionjs/drizzle-orm-* packages", Run: runDrizzleMigrate},
@@ -276,7 +276,7 @@ func resolveCwd(cwdFlag string) string {
 }
 
 // ResolveSharedConfig is the ONE config pipeline of every Program-building subcommand (flag > plugin > default).
-// readBuildPlugin is false for the overlay serve modes (--sources stdin|ops), which skip the tsconfig plugin block.
+// readBuildPlugin is false for the overlay go-daemon modes (--sources stdin|ops), which skip the tsconfig plugin block.
 func ResolveSharedConfig(fs *flag.FlagSet, s *SharedFlags, genDirFlag string, readBuildPlugin bool) SessionConfig {
 	absCwd := resolveCwd(s.cwd)
 	tsconfigPath := ResolveConfigPath(absCwd, s.tsconfig)
@@ -399,7 +399,7 @@ func ResolveSharedConfig(fs *flag.FlagSet, s *SharedFlags, genDirFlag string, re
 		MaxUnknownKeys:       merged.maxUnknownKeys,
 	}
 	cfg := SessionConfig{AbsCwd: absCwd, TsconfigPath: tsconfigPath, GenDir: merged.genDir, Opts: opts}
-	// The overlay serve modes read no build options, but an extension may still need its own keys.
+	// The overlay go-daemon modes read no build options, but an extension may still need its own keys.
 	cfg.Plugin, _, _ = ReadPlugin(tsconfigPath)
 	for _, apply := range s.sessionFlags {
 		apply(&cfg)
@@ -425,10 +425,10 @@ func PrintUsage(fs *flag.FlagSet, synopsis string) {
 	})
 }
 
-const serveUsage = `mion serve — serve the resolver protocol on stdio
+const goDaemonUsage = `mion go-daemon — run the Go compiler daemon on stdio
 
 Usage:
-    mion serve [--sources project|stdin|ops] [OPTIONS]
+    mion go-daemon [--sources project|stdin|ops] [OPTIONS]
 
 Holds a Program + checker in memory and speaks newline-delimited JSON on stdio
 (the resolver protocol the bundler plugin drives). --sources selects where the
@@ -437,12 +437,11 @@ default), stdin (a {"sources":{…}} handshake line, one inferred Program), or o
 (no startup Program; the client drives setSources / scanFiles / dump).
 `
 
-// runServe serves the resolver protocol on stdio. The startup Program source is
-// selected by --sources (project | stdin | ops), collapsing the former default /
-// --inline-sources-stdin / --inline-server modes into one command.
-func runServe(args []string) {
-	fs := flag.NewFlagSet("serve", flag.ExitOnError)
-	s := RegisterSharedFlags("serve", fs)
+// runGoDaemon runs the Go compiler daemon on stdio. The startup Program source is
+// selected by --sources (project | stdin | ops).
+func runGoDaemon(args []string) {
+	fs := flag.NewFlagSet("go-daemon", flag.ExitOnError)
+	s := RegisterSharedFlags("go-daemon", fs)
 	sources := fs.String("sources", "project", "startup Program source: project | stdin | ops")
 	outJSON := fs.String("out-json", "", "after stdin EOF, write the cache as JSON to PATH")
 	outModules := fs.String("out-modules", "", "after stdin EOF, write per-entry virtual modules to DIR")
@@ -452,13 +451,13 @@ func runServe(args []string) {
 		"transform rewrites injected rtmod: specifiers to paths relative to the output root (files mode); off keeps the virtual specifiers")
 	omitSourcesContent := fs.Bool("omit-sources-content", false,
 		"drop the original source from each 'go'-mode transform source map (the host fills it from its own copy)")
-	fs.Usage = func() { PrintUsage(fs, serveUsage) }
+	fs.Usage = func() { PrintUsage(fs, goDaemonUsage) }
 	_ = fs.Parse(args)
 
 	switch *sources {
 	case "project", "stdin", "ops":
 	default:
-		Fatal("serve: unknown --sources %q (want project | stdin | ops)", *sources)
+		Fatal("go-daemon: unknown --sources %q (want project | stdin | ops)", *sources)
 	}
 
 	defer startProfiling(s)()
@@ -526,7 +525,7 @@ func runServe(args []string) {
 	}
 }
 
-// newStdioSession builds the resolver Session for a serve run, keyed on the
+// newStdioSession builds the resolver Session for a go-daemon run, keyed on the
 // --sources mode. project builds a Program from the tsconfig's own file list;
 // stdin builds an inferred Program from a one-shot handshake overlay; ops starts
 // with no Program (the client installs one via setSources).

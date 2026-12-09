@@ -45,7 +45,7 @@ type Options struct {
 	// ClientRoutes `bundle` turns the apimeta lane on: called routes go under <outDir>/api/, injected at the dispatch
 	// sites, the mode literal at initClient. The zero value skips the lane.
 	ClientRoutes constants.ClientRoutesMode
-	// GenDir is the EXPLICIT output-root override (serve --gen-dir), preferred over TsconfigGenDir.
+	// GenDir is the EXPLICIT output-root override (go-daemon --gen-dir), preferred over TsconfigGenDir.
 	// Session config, never a wire field: every op reads the output root through resolveOutDir.
 	GenDir string
 	// TransformRelative rewrites the injected `rtmod:` specifiers to paths relative to the resolved output root
@@ -344,7 +344,7 @@ func New(prog *program.Program, opts Options) (*Session, error) {
 	return sess, nil
 }
 
-// NewServer builds a Session with no Program: the `serve --sources ops` path installs one later via setSources,
+// NewServer builds a Session with no Program: the `go-daemon --sources ops` path installs one later via setSources,
 // and the cache, created here with a nil checker, is rebound on the first SetProgram.
 func NewServer(opts Options) *Session {
 	return &Session{

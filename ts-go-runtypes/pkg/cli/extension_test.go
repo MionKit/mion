@@ -65,10 +65,10 @@ func TestExtension_VersionLine(t *testing.T) {
 func TestExtension_DuplicateAndReplace(t *testing.T) {
 	withCliTables(t)
 	run := func([]string) {}
-	mustPanic(t, "duplicate registration of command serve", func() { registerCommand(Command{Name: "serve", Run: run}) })
+	mustPanic(t, "duplicate registration of command go-daemon", func() { registerCommand(Command{Name: "go-daemon", Run: run}) })
 	mustPanic(t, "nothing to replace", func() { registerCommand(Command{Name: "xabsent", Run: run, Replace: true}) })
-	registerCommand(Command{Name: "serve", Help: "serve       replaced", Run: run, Replace: true})
-	if row, _ := commandTable.Get("serve"); row.Help != "serve       replaced" || commandTable.Names()[0] != "serve" {
+	registerCommand(Command{Name: "go-daemon", Help: "go-daemon   replaced", Run: run, Replace: true})
+	if row, _ := commandTable.Get("go-daemon"); row.Help != "go-daemon   replaced" || commandTable.Names()[0] != "go-daemon" {
 		t.Fatal("Replace must swap the row in place")
 	}
 

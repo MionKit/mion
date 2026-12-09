@@ -13,7 +13,7 @@ import (
 )
 
 // setupGen builds a session PINNED to genDir as its output root (the spawn-time
-// `serve --gen-dir` posture) with files-mode import relativization on — the
+// `go-daemon --gen-dir` posture) with files-mode import relativization on — the
 // bundler plugin's configuration. The root is session config rather than a
 // request field, so a test that needs several roots builds several sessions,
 // which is exactly what production does: one spawn, one dir.

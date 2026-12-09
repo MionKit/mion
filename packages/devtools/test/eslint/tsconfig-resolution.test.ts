@@ -9,7 +9,7 @@ import {hasBinary, makeFixtureProject, runRule, type FixtureProject} from './fix
 describe('buildResolverArgs — server mode forwards --tsconfig', () => {
   it('emits --tsconfig in server mode (was suppressed before the fix)', () => {
     const args = buildResolverArgs('/proj', 'tsconfig.json', {serverMode: true, singleThreaded: true});
-    expect(args[0]).toBe('serve');
+    expect(args[0]).toBe('go-daemon');
     expect(args).toContain('--sources');
     expect(args[args.indexOf('--sources') + 1]).toBe('ops');
     const idx = args.indexOf('--tsconfig');

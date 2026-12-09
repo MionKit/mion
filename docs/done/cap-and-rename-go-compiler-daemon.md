@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-08
 ---
 
@@ -41,3 +41,11 @@ page names the internal subcommand.
 - Unit test verifies LRU eviction closes older daemons when the cap is exceeded.
 - The Go compiler subcommand is `mion go-daemon` everywhere with no leftover `mion serve` references.
 - Go tests, JS tests, `pnpm run lint`, and CI are green.
+
+## Plan (approved 2026-12-09)
+
+1. Rename `mion serve` to `mion go-daemon` across Go CLI (`ts-go-runtypes/pkg/cli/`), JS client (`packages/devtools/src/core/resolver-client.ts`), tests, CLI snapshot, and internal docs/comments (`SETUP.md`, `docs/FUZZING.md`, `AGENTS.md`) with no alias or fallback.
+2. Add an LRU active-daemon cap (`MION_MAX_DAEMONS`, default `3`, `0` = unlimited) and idle timeout (`MION_DAEMON_IDLE_MS`, default `30000`, `0` = disabled) in `packages/devtools/src/core/resolver-client.ts`. Evict only idle stateless clients (never `serverMode` clients, though they count toward the cap); transparently respawn evicted clients on their next request without logging a crash warning or burning `respawnsLeft`.
+3. Register `MION_MAX_DAEMONS` and `MION_DAEMON_IDLE_MS` in `scripts/lib/env.mjs` and `.env.sample`.
+4. Add unit/integration tests in `packages/devtools/test/resolver-lifecycle.test.ts` covering LRU eviction, transparent respawn (both `getRunTypeId<T>()` and `getRunTypeId(v)`), idle timeout, and `serverMode` protection.
+
