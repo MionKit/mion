@@ -769,7 +769,7 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 			typeArgument = annotated
 		}
 	}
-	// Runs after reflect-form annotation honoring so `const v: unknown = 1; createValidateFn(v)` matches `createValidateFn<unknown>()`.
+	// Runs after reflect-form annotation honoring so reflect unknown matches static unknown.
 	if !hasDegradedAny {
 		if diagnostic, found := state.scriptcAnyOrUnknownDiag(file, sourceFile, call, typeArgument); found {
 			return pendingCall{}, append(diags, diagnostic), false
@@ -1019,8 +1019,7 @@ func unresolvedFnNameDiagnostic(file string, call *ast.Node, fnKey string) diagn
 	return diagnostics.New(diagnostics.CodeMarkerUnresolvedFnName, textpos.NodeSite(file, sourceFile, call), fnKey, suggestion)
 }
 
-// computeSiteFn resolves a createX site's fnId (2nd tuple element) and its cache-entry demand in one registry pass.
-// FnHashFor keeps scanner and emitter on the SAME hash for every axis; an empty (reflection-only) fnKey yields ("", nil, nil, false).
+// FnHashFor keeps scanner and emitter on the same hash per axis; fnId is the 2nd tuple slot.
 func computeSiteFn(typeChecker *checker.Checker, fnKey string, options validateOptions, call *ast.Node, lastIndex, argsCount int, file string, scriptcMode bool) (string, []protocol.SiteDemand, []diagnostics.Diagnostic, bool) {
 	if fnKey == "" {
 		return "", nil, nil, false

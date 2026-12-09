@@ -1,4 +1,3 @@
-// Target 'scriptc' preset: option guards, resolver arg forwarding, and `mion compile --target scriptc` end-to-end checks.
 import {describe, expect, it} from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -96,7 +95,6 @@ export const summary: boolean = isUser(sample) && staticId === reflectId && type
         expect(staticMatch, emittedMain).toBeTruthy();
         expect(reflectMatch, emittedMain).toBeTruthy();
         expect(staticMatch![1]).toBe(reflectMatch![1]);
-        // Generated .mion/ modules and emitted sources pass strict tsc.
         expect(strictestTypeCheck(project, ['dist'])).toBe('');
       } finally {
         fs.rmSync(base, {recursive: true, force: true});

@@ -543,7 +543,7 @@ func (mode EmitMode) Valid() bool {
 	return mode == EmitCode || mode == EmitFunctions || mode == EmitBoth || mode == EmitTS
 }
 
-// Target selects the compile target preset: js (default) or scriptc (emitMode ts, fixedTuples, and native guardrails).
+// Target selects the compile preset: js (default) or scriptc (emitMode ts, fixedTuples, native guardrails).
 type Target string
 
 const (
@@ -551,12 +551,11 @@ const (
 	TargetScriptc Target = "scriptc"
 )
 
-// Valid reports whether target is a known value; empty counts as TargetJS.
+// Valid accepts known targets; empty means TargetJS.
 func (target Target) Valid() bool {
 	return target == "" || target == TargetJS || target == TargetScriptc
 }
 
-// IsScriptc reports whether scriptc compile mode is active.
 func (target Target) IsScriptc() bool { return target == TargetScriptc }
 
 // InlineMode selects the child-inlining policy DefaultIsRTInlined applies to compound nodes; exposed as the

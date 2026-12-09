@@ -70,7 +70,6 @@ interface User { id: number; createdAt: Date }
 				t.Errorf("refused site must emit no injection, got %d site(s)", len(resp.Sites))
 			}
 
-			// Under default JS target, strategy 'mutate' stays allowed.
 			jsResp := scanWithTarget(t, source, constants.TargetJS)
 			if got := diagsWithCode(jsResp.Diagnostics, diagnostics.CodeMarkerScriptcMutateStrategy); len(got) != 0 || len(jsResp.Sites) != 1 {
 				t.Fatalf("target=js must allow mutate: diags=%+v sites=%d", got, len(jsResp.Sites))
@@ -155,7 +154,6 @@ func TestScriptcMode_RejectsAnyAndUnknown_StaticForm(t *testing.T) {
 					diagnostics.CodeMarkerScriptcAnyOrUnknown, resp.Diagnostics, len(resp.Sites))
 			}
 
-			// Default JS target still allows any/unknown.
 			jsResp := scanWithTarget(t, tc.source, constants.TargetJS)
 			if got := diagsWithCode(jsResp.Diagnostics, diagnostics.CodeMarkerScriptcAnyOrUnknown); len(got) != 0 || len(jsResp.Sites) != 1 {
 				t.Fatalf("target=js must allow any/unknown: diags=%+v sites=%d", got, len(jsResp.Sites))
@@ -185,7 +183,6 @@ func TestScriptcMode_RejectsAnyAndUnknown_ReflectForm(t *testing.T) {
 	}
 }
 
-// TestScriptcMode_DegradedAnyDoesNotDoubleReport: an unresolved name reports marker-any-from-unresolved-name, not marker-scriptc-any-or-unknown.
 func TestScriptcMode_DegradedAnyDoesNotDoubleReport(t *testing.T) {
 	source := `import {createValidateFn} from '@mionjs/run-types';
 export const fn = createValidateFn<{value: MissingType}>();`
@@ -198,7 +195,7 @@ export const fn = createValidateFn<{value: MissingType}>();`
 	}
 }
 
-// TestScriptcMode_FormEquivalence pins the Marker test coverage rule: static and reflect forms resolve to the same id under scriptc.
+// Pins the Marker test coverage rule.
 func TestScriptcMode_FormEquivalence(t *testing.T) {
 	staticResp := scanWithTarget(t, `import {getRunTypeId} from '@mionjs/run-types';
 interface User { id: number; name: string }

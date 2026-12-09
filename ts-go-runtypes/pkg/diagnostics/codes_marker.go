@@ -36,11 +36,9 @@ const (
 	// CodeMarkerTupleRestNotLast refuses a tuple whose rest is not its last element (`[...A[], B]`), unsupported by
 	// design: the wire keeps the rest in the last slot. Args: [0] the tuple as written by the checker.
 	CodeMarkerTupleRestNotLast = "marker-tuple-rest-not-last"
-	// CodeMarkerScriptcMutateStrategy refuses `strategy: 'mutate'` under target `scriptc`: scriptc forbids in-place
-	// wire type mutation on typed structs, so `clone` (the default) or `compact` must be used. Args: [0] factory/fnKey.
+	// CodeMarkerScriptcMutateStrategy forbids in-place struct mutation under scriptc. Args: [0] factory/fnKey.
 	CodeMarkerScriptcMutateStrategy = "marker-scriptc-mutate-strategy"
-	// CodeMarkerScriptcAnyOrUnknown refuses `any` or `unknown` in user marker types under target `scriptc`: dynamic
-	// types force scriptc off its typed native fast path. Args: [0] kind (`any` or `unknown`), [1] member label.
+	// CodeMarkerScriptcAnyOrUnknown forbids dynamic types off scriptc's native path. Args: [0] kind, [1] member label.
 	CodeMarkerScriptcAnyOrUnknown = "marker-scriptc-any-or-unknown"
 	// CodeMarkerUntrustedPackage fires on a type named exactly like a marker but declared by a
 	// package the project has not trusted, which the module-of-origin gate rejects. The
