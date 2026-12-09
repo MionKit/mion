@@ -189,6 +189,7 @@ const BUILTIN_CONSTRUCTORS = new Set<string>([
   'URL',
   'Map',
   'Set',
+  'TypeError',
   ...Object.keys(RunTypeSubKind)
     .filter((name) => name.startsWith('temporal'))
     .map((name) => `Temporal.${name.slice('temporal'.length)}`),
