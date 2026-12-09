@@ -16,7 +16,6 @@ export function nextStep(): {'--cc-i': number} {
   return {'--cc-i': sequence ? sequence.next++ : 0};
 }
 
-/** Highlights a short code snippet with the card's Shiki theme for inline boxes. */
 export function highlightSnippet(code: string, lang = 'ts'): Promise<string> {
   return codeToHtml(code, {lang, theme: 'tokyo-night'});
 }

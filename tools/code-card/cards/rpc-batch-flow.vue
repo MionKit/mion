@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// End-to-end flow for batch-input-from.ts: client composes, build compiles, one HTTP request, server chains.
+// Mirrors batch-input-from.ts.
 const flow = {
   code: [
     "const o = routes.orders.getById('O-1');",

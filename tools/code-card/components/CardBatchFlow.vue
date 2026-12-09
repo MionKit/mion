@@ -1,19 +1,14 @@
 <script setup lang="ts">
-// Four-step batch flow: client composes -> build compiles plan -> one HTTP request -> server runs & chains.
 import {highlightSnippet, nextStep} from './shared.ts';
 
 const props = defineProps<{
-  /** Client code composing the batch, 1 to 4 lines. */
   code: string[];
-  /** Batch id, up to 8 characters. */
   id: string;
-  /** Route names in execution order (2 routes). */
   routes: [string, string];
-  /** Inline mapper code copied to the server. */
   mapper: string;
-  /** Label for the value fed from route 1 to route 2, e.g. `o.userId`. */
+  /** Mapped value label, e.g. `o.userId`. */
   mappedValue: string;
-  /** Single combined result expression, e.g. `[[order], [user]]`. */
+  /** Combined result, e.g. `[[order], [user]]`. */
   result: string;
 }>();
 

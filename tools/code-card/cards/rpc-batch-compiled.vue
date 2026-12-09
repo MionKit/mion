@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Matches batch-input-from.ts and getBatchExecutionChain in packages/rpc-router/src/batches.ts. The id is made up.
+// Mirrors batch-input-from.ts and getBatchExecutionChain (packages/rpc-router/src/batches.ts); fake id.
 const batch = {
   code: [
     "const o = routes.orders.getById('O-1');",
