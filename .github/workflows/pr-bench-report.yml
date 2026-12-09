@@ -51,7 +51,7 @@ jobs:
   report:
     name: benchmark report · linux-arm64
     if: github.event_name == 'workflow_dispatch'
-    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
+    runs-on: blacksmith-8vcpu-ubuntu-2604-arm
     timeout-minutes: 120
     # A new run for the same pull request supersedes one still measuring.
     concurrency:

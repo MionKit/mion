@@ -40,9 +40,10 @@ jobs:
   measure-benchmarks:
     name: measure published benchmarks (Blacksmith ARM64)
     if: ${{ !inputs.reuse_benchmarks }}
-    # Dedicated 4-core/12 GB ARM64 runner on Blacksmith (stays within Blacksmith's free $12/mo tier).
+    # Dedicated 8-core/24 GB Gen 2 ARM64 (Ampere-1a) runner on Blacksmith (20 hrs/mo free in Blacksmith's $12 tier;
+    # ~40% faster and 6-11x lower round-to-round variance than Gen 1 4vcpu Neoverse-N1).
     # Only the published benchmarks run here; the static site build + Cloudflare deploy runs on free ubuntu-latest.
-    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
+    runs-on: blacksmith-8vcpu-ubuntu-2604-arm
     permissions:
       contents: read
       packages: read
