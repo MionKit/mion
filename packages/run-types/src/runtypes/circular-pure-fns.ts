@@ -134,9 +134,11 @@ export const findCycle = registerPureFnFactory(function () {
 
   return function findCycle(value: unknown, skeleton: CircularSkeleton): CircularPath | null {
     if (value === null || typeof value !== 'object' || !skeleton) return null;
-    // Own local for the path: typed output reads `st` as `any`, and scriptc cannot call a method on an `any` value.
+    // Own locals for the arrays: typed output reads `st` as `any`, and bare `[]` inside an `any` literal stays `never[]` in scriptc.
     const path: CircularPath = [];
-    const st: CircularWalkState = {c: skeleton.c, e: skeleton.e, stack: [], path, safe: []};
+    const stack: unknown[] = [];
+    const safe: Set<unknown>[] = [];
+    const st: CircularWalkState = {c: skeleton.c, e: skeleton.e, stack, path, safe};
     return dfs(value, 0, st) ? path.slice() : null;
   };
 }, findCycleId);
