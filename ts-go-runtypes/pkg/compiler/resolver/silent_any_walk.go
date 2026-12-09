@@ -73,6 +73,11 @@ func (state scanState) walkTypeMembers(tsType *checker.Type, visited map[*checke
 		}
 		return
 	}
+	if flags&checker.TypeFlagsIntersection != 0 {
+		for _, part := range tsType.Types() {
+			descend(part, nil)
+		}
+	}
 	if flags&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 {
 		return
 	}
