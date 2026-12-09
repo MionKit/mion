@@ -224,7 +224,7 @@ const SUITES = [
   {name: 'features/labeledSlots', noCompile: 0, noRun: 0, solo: true},
   {name: 'features/marker-call-position', noCompile: 0, noRun: 0},
   {name: 'features/mixedRecord', noCompile: 0, noRun: 0, solo: true},
-  {name: 'features/mockCustomGenerators', noCompile: 1, noRun: 1},
+  {name: 'features/mockCustomGenerators', noCompile: 1, noRun: 1, solo: true},
   {name: 'features/mockFormatTransformDemand', noCompile: 0, noRun: 0},
   {name: 'features/mockGenerators', noCompile: 0, noRun: 0},
   {name: 'features/mockNestedCollections', noCompile: 0, noRun: 3},
