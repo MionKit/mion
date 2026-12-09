@@ -423,7 +423,10 @@ export const slugify = registerPureFn((s: string): string => s.toLowerCase());
         const first = await askBroker(handle.socketPath, entry, fs.readFileSync(entry, 'utf8'));
         const before = fs.readFileSync(first.stamp, 'utf8');
 
-        fs.writeFileSync(typedModule, 'export const rows = [2];\n');
+        // Vary size and advance mtime so fast Linux filesystems with coarse timer ticks never match the cached stat.
+        fs.writeFileSync(typedModule, 'export const rows = [1, 2];\n');
+        const nextMtime = new Date(Date.now() + 2_000);
+        fs.utimesSync(typedModule, nextMtime, nextMtime);
         const second = await askBroker(handle.socketPath, entry, fs.readFileSync(entry, 'utf8'));
         expect(second.ok).toBe(true);
         expect(fs.readFileSync(second.stamp, 'utf8')).not.toBe(before);
