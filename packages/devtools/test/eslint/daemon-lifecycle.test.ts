@@ -177,6 +177,37 @@ describe('lint-worker daemon cap and idle timeout', () => {
     }
   });
 
+  it('disposing a LintSession releases its pool slot so remaining workers stay alive', {timeout: 30_000}, async () => {
+    process.env.MION_MAX_DAEMONS = '2';
+    process.env.MION_DAEMON_IDLE_MS = '0';
+    delete process.env.MION_LINT_PRESPAWN;
+
+    const project = makeFixtureProject({'a.ts': 'export const a = 1;'});
+    projects.push(project);
+    const {binary, readPids} = makePidLoggingResolver(project);
+    const first = new LintSession();
+    const second = new LintSession();
+    const third = new LintSession();
+    try {
+      await Promise.all([first.start(), second.start(), third.start()]);
+      expect(first.lintFileSync(`${project.dir}/a.ts`, project.read('a.ts'), {binary})).toEqual({diagnostics: []});
+      const firstPid = readPids().at(-1)!;
+      expect(second.lintFileSync(`${project.dir}/a.ts`, project.read('a.ts'), {binary})).toEqual({diagnostics: []});
+      const secondPid = readPids().at(-1)!;
+
+      first.dispose();
+      expect(await waitForPidExit(firstPid)).toBe(true);
+
+      expect(third.lintFileSync(`${project.dir}/a.ts`, project.read('a.ts'), {binary})).toEqual({diagnostics: []});
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(isProcessAlive(secondPid)).toBe(true);
+    } finally {
+      first.dispose();
+      second.dispose();
+      third.dispose();
+    }
+  });
+
   it.runIf(hasBinary())('real mion binary recovers transparently after idle eviction', {timeout: 60_000}, async () => {
     process.env.MION_MAX_DAEMONS = '2';
     process.env.MION_DAEMON_IDLE_MS = '200';
@@ -196,13 +227,17 @@ describe('lint-worker daemon cap and idle timeout', () => {
     try {
       await session.start();
       const first = session.lintFileSync(`${project.dir}/first.ts`, project.read('first.ts'), options);
-      expect('diagnostics' in first && first.diagnostics.some((d) => d.code === 'validate-symbol-root')).toBe(true);
+      expect('diagnostics' in first && first.diagnostics.some((diagnostic) => diagnostic.code === 'validate-symbol-root')).toBe(
+        true
+      );
 
       // Wait past MION_DAEMON_IDLE_MS so the Go daemon is evicted.
       await new Promise((resolve) => setTimeout(resolve, 400));
 
       const second = session.lintFileSync(`${project.dir}/second.ts`, project.read('second.ts'), options);
-      expect('diagnostics' in second && second.diagnostics.some((d) => d.code === 'validate-symbol-root')).toBe(true);
+      expect('diagnostics' in second && second.diagnostics.some((diagnostic) => diagnostic.code === 'validate-symbol-root')).toBe(
+        true
+      );
     } finally {
       session.dispose();
     }
