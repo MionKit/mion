@@ -88,6 +88,13 @@ const SUITES = [
   {name: 'format-transform/NumberFormat', noCompile: 0, noRun: 0},
   {name: 'format-transform/BigintFormat', noCompile: 0, noRun: 0},
   {name: 'format-transform/StringFormat', noCompile: 0, noRun: 0},
+  {name: 'format-serialization/NumberFormat', noCompile: 0, noRun: 0},
+  {name: 'format-serialization/BigintFormat', noCompile: 0, noRun: 0},
+  {name: 'format-serialization/StringFormat', noCompile: 0, noRun: 0},
+  {name: 'format-serialization/DateTime', noCompile: 36, noRun: 0},
+  {name: 'format-serialization/Currency', noCompile: 0, noRun: 0},
+  {name: 'format-serialization/Realworld', noCompile: 6, noRun: 0},
+  {name: 'format-serialization/CircularGuard', noCompile: 0, noRun: 0},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with

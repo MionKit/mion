@@ -52,6 +52,7 @@ export const DATETIME = {
 
   instant: {
     title: 'TFT.Instant',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       'JSON round-trips of TFT.Instant, a Temporal.Instant branded with an instant range; the bounds constrain validation only, so the Instant serializes exactly like an unbranded one, carrying the toJSON() string in JSON and restoring via Temporal.Instant.from().',
     serializeNotes: [
@@ -85,6 +86,7 @@ export const DATETIME = {
 
   plainDate: {
     title: 'TFT.PlainDate',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       'JSON round-trips of TFT.PlainDate, a Temporal.PlainDate branded with a date range; the bounds constrain validation only, so the PlainDate serializes exactly like an unbranded one, carrying the toJSON() "YYYY-MM-DD" string in JSON and restoring via Temporal.PlainDate.from().',
     serializeNotes: [
@@ -108,6 +110,7 @@ export const DATETIME = {
 
   plainTime: {
     title: 'TFT.PlainTime',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       'JSON round-trips of TFT.PlainTime, a Temporal.PlainTime branded with a time-of-day range; the bounds constrain validation only, so the PlainTime serializes exactly like an unbranded one, carrying the toJSON() "HH:mm:ss" string in JSON and restoring via Temporal.PlainTime.from().',
     serializeNotes: [
@@ -128,6 +131,7 @@ export const DATETIME = {
 
   plainDateTime: {
     title: 'TFT.PlainDateTime',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       'JSON round-trips of TFT.PlainDateTime, a Temporal.PlainDateTime branded with a date-time range; the bounds constrain validation only, so the PlainDateTime serializes exactly like an unbranded one, carrying the toJSON() "YYYY-MM-DDTHH:mm:ss" string in JSON and restoring via Temporal.PlainDateTime.from().',
     serializeNotes: [
@@ -161,6 +165,7 @@ export const DATETIME = {
 
   plainYearMonth: {
     title: 'TFT.PlainYearMonth',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       'JSON round-trips of TFT.PlainYearMonth, a Temporal.PlainYearMonth branded with a year-month range; the bounds constrain validation only, so the PlainYearMonth serializes exactly like an unbranded one, carrying the toJSON() "YYYY-MM" string in JSON and restoring via Temporal.PlainYearMonth.from().',
     serializeNotes: [
@@ -183,6 +188,7 @@ export const DATETIME = {
 
   zonedDateTime: {
     title: 'TFT.ZonedDateTime',
+    scriptc: {skip: 'no-compile', reason: 'no Temporal in scriptc', version: '0.5.1'},
     description:
       'JSON round-trips of TFT.ZonedDateTime, a Temporal.ZonedDateTime branded with a zoned range; the bounds constrain validation only, so the ZonedDateTime serializes exactly like an unbranded one, carrying the toJSON() string with its "[timezone]" annotation in JSON and restoring via Temporal.ZonedDateTime.from().',
     serializeNotes: [
