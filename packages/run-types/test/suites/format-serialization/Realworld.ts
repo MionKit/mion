@@ -187,6 +187,11 @@ export const REALWORLD = {
   // Value-first schema is 'not-supported' (a class is not an `RT.*` model), so id-integrity skips it.
   invoice_currency_and_date: {
     title: 'Class with a currency-format field + Date',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc rejects branded primitive on class parameter property (SC2008) and registered class instances',
+      version: '0.5.1',
+    },
     description:
       'A registered `Invoice` class carrying a `TF.Currency<{integer,min:0,max:65535}>` field and a Date. Reconstruction composes with the format families: the currency field is a plain number on the wire, the Date rides its ISO-string arm, and decode rebuilds a real Invoice.',
     serializeNotes: ['Class serializer keyed by type id. Value-first schema is not-supported (a class is not an `RT.*` model).'],
