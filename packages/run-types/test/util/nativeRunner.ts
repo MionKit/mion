@@ -19,7 +19,8 @@ const RESULT_PREFIX = '@@scriptc-test';
 const NO_VALUE = '__mionNoValue__';
 const runSkipped = process.argv.includes('--run-skipped');
 const suiteArgIndex = process.argv.indexOf('--suite');
-const activeSuite = suiteArgIndex !== -1 ? process.argv[suiteArgIndex + 1] : undefined;
+const activeSuiteArg = suiteArgIndex !== -1 ? process.argv[suiteArgIndex + 1] : undefined;
+const activeSuites = activeSuiteArg !== undefined ? new Set(activeSuiteArg.split(',')) : undefined;
 const describeNames: string[] = [];
 
 function report(status: 'pass' | 'fail' | 'skip', fullName: string): void {
@@ -29,7 +30,7 @@ function report(status: 'pass' | 'fail' | 'skip', fullName: string): void {
 function isNoRun(name: string, fullName: string): boolean {
   for (const form of NO_RUN_FORMS) if (name.endsWith(' — ' + form)) return true;
   for (const [suite, prefixes] of NO_RUN_PREFIXES) {
-    if (activeSuite !== undefined && suite !== activeSuite) continue;
+    if (activeSuites !== undefined && !activeSuites.has(suite)) continue;
     for (const pattern of prefixes) {
       const target = pattern.includes(' > ') ? fullName : name;
       if (pattern.startsWith('=')) {
