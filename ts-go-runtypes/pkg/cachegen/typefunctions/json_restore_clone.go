@@ -49,7 +49,7 @@ func (RestoreFromJsonCloneEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitC
 	return isNoopForRestoreJsonSafe(rt, ctx)
 }
 
-// Emit dispatches every non-mutating restore arm; only leaf transforms that rebind v delegate to RestoreFromJsonEmitter.
+// Emit handles all container restore arms non-mutating; leaf transforms delegate to RestoreFromJsonEmitter.
 func (RestoreFromJsonCloneEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, codeType CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
@@ -88,7 +88,7 @@ func terminated(code string) string {
 	return code + ";"
 }
 
-// restoreChildToLocal compiles childRef into a fresh local variable when non-noop, leaving accessor untouched.
+// restoreChildToLocal compiles non-noop restores into a fresh local so accessor is never mutated.
 func restoreChildToLocal(childRef *reflection.RunType, accessor string, ctx *EmitContext) (prologue string, expr string, ok bool) {
 	tmpVar := ctx.NextLocalVar("p")
 	ctx.SetChildAccessor(tmpVar)
@@ -104,8 +104,7 @@ func restoreChildToLocal(childRef *reflection.RunType, accessor string, ctx *Emi
 	return "let " + tmpVar + " = " + accessor + ";" + terminated(code), tmpVar, true
 }
 
-// restoreObjectTypeAnn annotates a rebuilt object local with T_<id> when the target type accepts single-pass
-// construction and post-literal writes for optional / index properties.
+// restoreObjectTypeAnn types r as T_<id> when an object literal plus optional-prop writes type-check against it.
 func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 	if rt == nil || rt.ID == "" || rt.FormatAnnotation != nil || len(rt.TypeMeta) > 0 || ctx.walker == nil || ctx.walker.FamilyTag != "rjs" {
 		return ""
@@ -128,7 +127,6 @@ func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 	return ctx.walker.tsAnn(": " + TypeRef(rt.ID))
 }
 
-// emitObjectRestoreFromJsonClone rebuilds v into a new object without mutating the input.
 func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if isCallableValue(rt, ctx) {
 		return RTCode{Code: "", Type: CodeNS}
@@ -136,9 +134,7 @@ func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v 
 	return emitObjectRebuildFromJson(rt, ctx, v)
 }
 
-// emitObjectRebuildFromJson rebuilds v from its declared shape in a single pass typed as T_<id>, never mutating v.
-// Required properties are evaluated into locals (when non-noop) and placed directly in the object literal; index
-// signatures and optional properties are written onto that same local afterward.
+// emitObjectRebuildFromJson rebuilds v from its declared shape into a fresh T_<id> local, never mutating v.
 func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	rVar := ctx.NextLocalVar("r")
 	var restore strings.Builder
@@ -185,7 +181,6 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 	return RTCode{Code: restore.String(), Type: CodeS}
 }
 
-// emitArrayRestoreClone restores array elements into a new array, never mutating the input array.
 func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
 		return RTCode{Code: "", Type: CodeS}
@@ -211,7 +206,6 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 	return RTCode{Code: body, Type: CodeS}
 }
 
-// emitNativeIterableRestoreClone rebuilds a Map or Set from its array wire without mutating the input array or entries.
 func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	innerTypes := iterableInnerTypes(rt, ctx)
@@ -265,7 +259,6 @@ func emitNativeIterableRestoreClone(rt *reflection.RunType, ctx *EmitContext, v 
 	return RTCode{Code: body, Type: CodeS}
 }
 
-// emitTupleRestoreClone restores a tuple into a new array without mutating the input array or its nested rest array.
 func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	members := tupleMembers(rt, ctx)
 	if len(members) == 0 {
@@ -361,7 +354,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 			}
 			continue
 		}
-		// Required slot: keep short/wrong-length input untouched when shorter than declared length (for validation).
+		// Leave short inputs short so validation sees the wrong length.
 		if !reshaped {
 			body.WriteString("if (" + v + ".length > " + idxLit + ") {")
 		}
@@ -374,7 +367,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 			body.WriteString("}")
 		}
 	}
-	// Preserve any trailing extra items on a non-reshaped tuple so validation sees the wrong length.
+	// Keep trailing extra items on non-reshaped tuples so validation sees the wrong length.
 	if !reshaped && tupleRestIndex(members) < 0 {
 		iVar := ctx.NextLocalVar("i")
 		body.WriteString("for (let " + iVar + " = " + strconv.Itoa(len(members)) + "; " + iVar + " < " + v + ".length; " + iVar + "++) {" + outVar + ".push(" + v + "[" + iVar + "]);}")
@@ -414,7 +407,6 @@ func declaredNameSkipCode(names []string, keyVar string) string {
 }
 
 // emitIndexSigRebuildLoop copies unmatched keys untouched (validation refuses them); first matching arm wins.
-// Restores into a local variable so v[k] is never mutated in place.
 func emitIndexSigRebuildLoop(signatures []*reflection.RunType, ctx *EmitContext, v, rVar, keyVar, skipCode string) (string, bool) {
 	accessor := v + "[" + keyVar + "]"
 	copyKey := rVar + "[" + keyVar + "] = " + accessor + ";"
@@ -453,10 +445,8 @@ func emitUnionRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 	return emitUnionRestoreFromJsonCloneLayout(rt, ctx, v, buildFlatLayout(rt, ctx))
 }
 
-// emitUnionRestoreFromJsonCloneLayout is the twin of emitUnionPrepareForJsonCloneLayout: compact hands it the widened
-// layout its safe encode already writes with.
-// A member carrying an index signature declares every key from the union's point of view, so the object branch rebuilds
-// an open copy keeping unmatched keys without mutating the input.
+// emitUnionRestoreFromJsonCloneLayout mirrors emitUnionPrepareForJsonCloneLayout; compact passes its widened layout.
+// An index-signature member admits every key, so the object arm keeps unmatched keys.
 func emitUnionRestoreFromJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext, v string, layout FlatLayout) RTCode {
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
 		return RTCode{Code: "", Type: CodeS}
@@ -511,9 +501,7 @@ func emitBareUnionRestoreSafe(ctx *EmitContext, v string, layout FlatLayout, obj
 	return RTCode{Code: prologue + strings.Join(clauses, " else "), Type: CodeS}
 }
 
-// emitMergedPropsRebuild restores each merged prop into a local and writes it onto a fresh object, never mutating v.
-// mergedPropSurvivingGuard is NOT used: it tests a runtime-typed value, and on the wire a Date is a string, so it would
-// drop a legitimately encoded key.
+// Omits mergedPropSurvivingGuard: it checks runtime types, so wire-encoded values like Date strings would be dropped.
 func emitMergedPropsRebuild(ctx *EmitContext, v string, layout FlatLayout) (string, bool) {
 	rVar := ctx.NextLocalVar("r")
 	var restore strings.Builder
@@ -525,8 +513,6 @@ func emitMergedPropsRebuild(ctx *EmitContext, v string, layout FlatLayout) (stri
 	return restore.String(), true
 }
 
-// emitMergedPropsOpenRebuild copies every wire key onto a fresh object (for unions with an index-signature member)
-// before restoring merged declared props onto it, never mutating v.
 func emitMergedPropsOpenRebuild(ctx *EmitContext, v string, layout FlatLayout) (string, bool) {
 	rVar := ctx.NextLocalVar("r")
 	keyVar := ctx.NextLocalVar("k")

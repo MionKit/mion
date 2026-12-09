@@ -512,8 +512,6 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 	return "", unsupportedDiag(node, ctx.decl)
 }
 
-// wireFixedTupleText prints a tuple's fixedTuples wire layout: each optional slot admits its absent marker and a rest
-// slot holds its items as a nested array.
 func (ctx *printContext) wireFixedTupleText(node *reflection.RunType) (string, *Diagnostic) {
 	parts := make([]string, 0, len(node.Children))
 	for _, memberRef := range node.Children {
@@ -539,7 +537,7 @@ func (ctx *printContext) wireFixedTupleText(node *reflection.RunType) (string, *
 	return "[" + strings.Join(parts, ", ") + "]", nil
 }
 
-// wireUnionEnvelopeText prints a flat-union's `[index, value]` wire envelope from the encoder's own layout.
+// wireUnionEnvelopeText prints the encoder's [index, value] flat-union wire envelope.
 func (ctx *printContext) wireUnionEnvelopeText(wire *schemadoc.UnionWireLayout) (string, *Diagnostic) {
 	arms := make([]string, 0, len(wire.Atomics)+1)
 	for _, atomic := range wire.Atomics {

@@ -108,8 +108,7 @@ function moduleSpecifiers(sourceFile) {
   return found;
 }
 
-// `scriptc: {skip: 'no-compile' | 'no-run', forms?, reason, version}` on a case object literal → {title, skip, prefixes}:
-// validation uses `<title> — <form>`, serialization uses `<form> - <title>` (`=` exact / `$` suffix).
+// Extracts scriptc skip flags from a case literal; `=` matches exact test names, `$` matches suffixes.
 function caseFlag(objectLiteral, isSerialization) {
   const property = (owner, name) =>
     owner.properties.find((prop) => ts.isPropertyAssignment(prop) && prop.name.getText() === name)?.initializer;

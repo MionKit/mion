@@ -524,8 +524,7 @@ func NewTypeModulePrinter(resolve func(id string) *reflection.RunType) *DeclPrin
 	return printer
 }
 
-// NewWireTypeModulePrinter prints the clone JSON wire projection of a node with every reference-worthy child a
-// wireModuleKey placeholder, using the encoders' own wire rules via hooks.
+// NewWireTypeModulePrinter prints the clone JSON wire form with wireModuleKey child refs using encoder hooks.
 func NewWireTypeModulePrinter(resolve func(id string) *reflection.RunType, hooks schemadoc.WireHooks) *DeclPrinter {
 	printer := NewDeclPrinter(resolve)
 	printer.flags = flagsReferenceChildren | flagsDataOnly | flagsJsonWire | flagsSortMembers

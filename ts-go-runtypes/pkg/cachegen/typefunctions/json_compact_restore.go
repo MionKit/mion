@@ -142,15 +142,13 @@ func (CompactFromJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ C
 	return RTCode{Code: "", Type: CodeNS}
 }
 
-// emitObjectCompactFromJson is the positional-array object decode: it restores each declared property by position, in
-// the SAME canonical order the encoder used (shared collectCompactDeclaredSlots), into a fresh keyed object without
-// mutating the input array. An object carrying an index signature arrived keyed, so it rebuilds non-mutating instead.
+// emitObjectCompactFromJson decodes positional arrays using the encoder's shared collectCompactDeclaredSlots order.
 func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if isCallableValue(rt, ctx) {
 		return RTCode{Code: "", Type: CodeNS}
 	}
 
-	// Keyed on the wire, so rebuild non-mutating, mirroring emitObjectCompactForJson's keyed encode for these shapes.
+	// Mirrors emitObjectCompactForJson, which keeps index-signature objects keyed on the wire.
 	if objectHasIndexSignature(rt, ctx) {
 		return emitObjectRebuildFromJson(rt, ctx, v)
 	}
@@ -158,8 +156,7 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	rVar := ctx.NextLocalVar("r")
 	var restore strings.Builder
-	// The positional wire of an object is an array; anything else is left untouched for validate to refuse, since
-	// rebuilding from `v[0]` of a number or boolean would launder junk into an empty object an all-optional type accepts.
+	// Leave non-arrays untouched for validate; rebuilding from v[0] would turn primitives into {} for all-optional types.
 	restore.WriteString("if (Array.isArray(" + v + ")) {")
 
 	var reqPrologue strings.Builder

@@ -176,7 +176,6 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		SoftDeps: softDeps}
 }
 
-// primitiveThrows reports whether the rendered primitive entry for (primOp, optionNames, id) is an alwaysThrow entry.
 func primitiveThrows(rendered entrymodules.Graph, primOp string, optionNames []string, id string) bool {
 	entry := rendered[operations.VariantHash(primOp, optionNames)+"_"+id]
 	return entry != nil && entry.Throw != nil
@@ -267,8 +266,8 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 	case "jsonDecoder":
 		switch composite.Strategy {
 		case "clone":
-			// restoreFromJsonClone rebuilds from the declared shape, so undeclared keys are dropped with no strip pass.
-			// Typed parse (`as W_<id>`) uses scriptc's fast path; TypeError falls back to plain parse for wrong shapes.
+			// No strip pass: restoreFromJsonClone drops undeclared keys.
+			// Typed parse uses scriptc's fast path; TypeError falls back to plain parse on wrong shapes.
 			wireCast := ""
 			if hasWire {
 				wireCast = tsAnnIf(typed, " as "+WireTypeRef(id))

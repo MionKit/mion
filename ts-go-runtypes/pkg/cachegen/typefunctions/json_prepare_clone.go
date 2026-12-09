@@ -295,7 +295,6 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 	return buildSafeObjectClone(rt, props, ctx)
 }
 
-// wireTypeAnn annotates a clone prepare local with its W_<id> wire type when pjs emits typed output.
 func wireTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 	if rt == nil || rt.ID == "" || ctx.walker == nil || ctx.walker.FamilyTag != "pjs" {
 		return ""
@@ -921,8 +920,7 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, accessor, discAccessor string,
 	return ctx.CreateFnInContext(strings.Join(arms, " "), CodeRB, params, params), true
 }
 
-// emitNativeIterablePrepareForJsonClone returns a NEW array of Map / Set entries, never mutating v.
-// Uses a `for...of` loop instead of `Array.from(v, ...)` so native scriptc builds compile Map/Set clones cleanly.
+// Uses for...of instead of Array.from so native scriptc builds compile Map/Set clones.
 func emitNativeIterablePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
 	innerTypes := iterableInnerTypes(rt, ctx)

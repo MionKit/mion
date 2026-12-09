@@ -283,8 +283,7 @@ func sortedModuleBodies(modules map[string]string) []string {
 	return bodies
 }
 
-// TestTypedEmit_OneTypeModulePerID: every T_ and W_ a typed module names resolves to one type module, printing the
-// data-only / wire projection with children by reference.
+// TestTypedEmit_OneTypeModulePerID: every T_ and W_ resolves to a type module with children by reference.
 func TestTypedEmit_OneTypeModulePerID(t *testing.T) {
 	typed := typedEmitModules(t, constants.EmitTS)
 	typeRef := regexp.MustCompile(`\bT_([A-Za-z0-9_-]+)\b`)
@@ -327,8 +326,7 @@ func TestTypedEmit_OneTypeModulePerID(t *testing.T) {
 	}
 }
 
-// TestTypedEmit_UnprintableWireFallback: an unprintable wire type (RegExp / function) emits no `w/` module and leaves
-// no dangling `W_<id>` reference in any generated module.
+// TestTypedEmit_UnprintableWireFallback: unprintable wire types emit no w/ module and leave no dangling W_ refs.
 func TestTypedEmit_UnprintableWireFallback(t *testing.T) {
 	const source = `import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';
 // @mion-downgrade-error json-prepare-clone-non-data-root

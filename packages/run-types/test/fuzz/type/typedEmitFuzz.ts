@@ -1,6 +1,5 @@
-// emitMode 'ts' fuzz lane: TE1 checks stripped modules match 'both' (code string included) and t/ + w/ modules strip empty.
-// TE3 type-checks all emitted modules together under the strictest consumer tsconfig.
-// TE4 checks typed clone encode + decode round-trip equality against emitMode 'both' on random mock values.
+// emitMode 'ts' fuzz lane: TE1 checks strip parity with 'both' and empty t/ + w/ modules,
+// TE3 type-checks all emitted modules under strictest tsconfig, TE4 checks clone round-trip parity with 'both'.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -35,7 +34,7 @@ export interface TypedEmitReport {
   crashes: CrashRecord[];
   /** Anti-vacuity count of typed modules TE1 compared. **/
   typedModules: number;
-  /** Anti-vacuity count of clone encode/decode round trips TE4 compared. **/
+  /** Anti-vacuity count of TE4 round trips compared. **/
   roundTrips: number;
 }
 

@@ -148,10 +148,7 @@ func TestCompactForJsonModule_RecordNumberUnionStaysBare(t *testing.T) {
 	if strings.Contains(restore, "const dec") {
 		t.Errorf("compact decode must stay envelope-free too (no index unwrap); got:\n%s", restore)
 	}
-	// Envelope-free is not the same as identity: the record arm ships its prototype-name refusal.
-	// The index-signature member is the carve-out, though: it declares every key from the union's
-	// point of view, so the object member is NOT rebuilt from its declared shape and a key a caller
-	// sent on it rides through, exactly as the unknown-keys families answer clean for this union.
+	// Index-signature carve-out: both arms copy every key and refuse prototype names rather than dropping undeclared keys.
 	if !strings.Contains(restore, "for (const k0 in v)") || !strings.Contains(restore, "for (const k1 in v)") {
 		t.Errorf("both arms must keep every key and refuse prototype names; got:\n%s", restore)
 	}
