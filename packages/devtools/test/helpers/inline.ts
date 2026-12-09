@@ -153,19 +153,11 @@ function getClient(): ResolverClient {
   const stash = workerStash();
   if (stash.client) return stash.client;
   if (!hasBinary()) throw new Error(`mion binary not built: ${BIN}`);
-  // go-daemon --sources ops: no startup Program, no handshake. cwd = repo root so
-  // setSources keys like "user.ts" resolve to <repo>/user.ts.
-  // emitMode:'both' mirrors the sibling `mion` vitest config —
-  // every cache module rendered during the test run carries BOTH the body
-  // string AND the inline `createRTFn` closure so the helper's
-  // diagnostic-style tests can assert against either form. Per-test cases that
-  // need the production default ('code', no inline factory) spin up a one-shot
-  // client with that mode when needed.
+  // BARE_CWD anchors setSources at repo root; emitMode:'both' mirrors mion's vitest config so tests check both forms.
   stash.client = new ResolverClient(BIN, BARE_CWD, '', {serverMode: true, emitMode: 'both'});
   if (!stash.atExitWired) {
     stash.atExitWired = true;
-    // Best-effort cleanup if the worker exits without going through the
-    // setupFiles afterAll hook (uncaught throws, vitest forcing termination).
+    // Best-effort cleanup if the worker exits before setupFiles afterAll runs.
     process.once('exit', () => {
       const s = (globalThis as GlobalWithStash)[STASH_KEY];
       if (s?.client) s.client.close();

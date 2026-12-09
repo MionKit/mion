@@ -34,8 +34,7 @@ function inlineClient(): ResolverClient {
   });
 }
 
-// Both marker sites must have resolved to the same type hash — the drained/retried response is the
-// REAL scan result, not a partial.
+// Proves a drained/retried response is a full scan result, not a partial.
 function expectBothShapesScanned(sites: Array<{file?: string; id?: string}>): void {
   const userSites = sites.filter((site) => site.file === 'user.ts');
   expect(userSites.length).toBe(2);
@@ -273,14 +272,12 @@ describe('resolver lifecycle: LRU daemon cap and idle timeout', () => {
         // Touch first so second becomes least-recently-used.
         expectBothShapesScanned((await first.scanFiles(['user.ts'])).sites);
 
-        // Spawning a third past cap=2 evicts second (LRU), keeping first alive.
         const third = inlineClient();
         clients.push(third);
         expect(await waitForPidExit(secondPid)).toBe(true);
         expect(isProcessAlive(firstPid)).toBe(true);
         expect(isProcessAlive(third.pid!)).toBe(true);
 
-        // Reusing evicted second respawns it transparently with a fresh pid and no crash warning.
         const recovered = await second.scanFiles(['user.ts']);
         expectBothShapesScanned(recovered.sites);
         expect(second.pid).toBeDefined();
@@ -325,7 +322,6 @@ describe('resolver lifecycle: LRU daemon cap and idle timeout', () => {
       const serverPid = server.pid!;
       await server.setSources({...MARKER_PACKAGE_OVERLAY, 'user.ts': USER_SRC});
 
-      // Spawning an extra client past cap=1 and waiting past the idle window must not evict serverMode.
       const extra = inlineClient();
       clients.push(extra);
       await new Promise((resolve) => setTimeout(resolve, 200));
@@ -345,7 +341,6 @@ describe('resolver lifecycle: LRU daemon cap and idle timeout', () => {
     const first = inlineClient();
     const second = inlineClient();
     try {
-      // Four full eviction+respawn cycles on `first` exceeds the crash respawn budget (3).
       for (let cycle = 0; cycle < 4; cycle++) {
         expectBothShapesScanned((await first.scanFiles(['user.ts'])).sites);
         const firstPid = first.pid!;
@@ -381,7 +376,6 @@ describe('resolver lifecycle: LRU daemon cap and idle timeout', () => {
       process.env.MION_MAX_DAEMONS = invalid;
       const clients = [inlineClient(), inlineClient(), inlineClient(), inlineClient()];
       try {
-        // Default cap is 3, so the 4th spawn evicts the oldest (clients[0]).
         expect(await waitForPidExit(clients[0]!.pid!)).toBe(true);
         expect(isProcessAlive(clients[1]!.pid!)).toBe(true);
         expect(isProcessAlive(clients[2]!.pid!)).toBe(true);

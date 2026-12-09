@@ -1,8 +1,5 @@
-// moduleMode wiring: allSingle (per-family bundle modules + named-export
-// imports at call sites) and allModules (per-node runtype modules — the
-// pre-bundle layout). Default-mode shapes are locked by rewrite.test.ts.
-// Each mode spawns its own `go-daemon --sources ops` resolver (the shared per-worker
-// client runs the binary default).
+// Tests non-default moduleMode layouts (allSingle, allModules); default-mode shapes live in rewrite.test.ts.
+// Each mode spawns its own `go-daemon --sources ops` resolver because the shared worker client uses the default.
 
 import {describe, expect, it} from 'vitest';
 import path from 'node:path';
