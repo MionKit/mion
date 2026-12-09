@@ -755,8 +755,7 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 				diags = append(diags, diagnostic)
 			}
 		}
-		// Keep locationType when an untrusted brand left typeArgument nil, when a `never` argument failed to
-		// infer through an optional `value?: T` parameter, or when inference flattened an enum into a plain union.
+		// Use locationType for untrusted brands, `never` in optional `value?: T`, or enums flattened by inference.
 		if argZero != nil {
 			locationType := state.scanChecker.GetTypeAtLocation(argZero)
 			if locationType != nil && !builders.IsRunType(locationType, state.sess.marker) {
@@ -771,8 +770,6 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 				}
 			}
 		}
-		// Value-first calls keep TypeScript's narrowed location type `T`; warn when the identifier's type
-		// at the call site is strictly narrower than its declared type so the user is not surprised.
 		if diagnostic, ok := state.markerDiagNarrowedValue(file, argZero); ok {
 			diags = append(diags, diagnostic)
 		}
@@ -1640,8 +1637,7 @@ func callExpressionName(callNode *ast.Node) string {
 	return "<anonymous>"
 }
 
-// markerDiagNarrowedValue emits marker-narrowed-value when a value-first identifier's type at the call site
-// is strictly narrower than its declared type (for example `const v: U = 'hello'` narrowed to `string`).
+// markerDiagNarrowedValue warns when a value-first identifier is narrowed below its declared type.
 func (state scanState) markerDiagNarrowedValue(file string, argZero *ast.Node) (diagnostics.Diagnostic, bool) {
 	if argZero == nil || argZero.Kind != ast.KindIdentifier {
 		return diagnostics.Diagnostic{}, false
