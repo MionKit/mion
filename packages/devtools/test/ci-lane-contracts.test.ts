@@ -176,10 +176,18 @@ describe('the lane table', () => {
     expect(feeds('drizzle', 'packages/drizzle-orm-sqlite-core/src/columns.ts')).toEqual(['sqlite', 'd1', 'durable']);
     expect(feeds('drizzle', 'container/drizzle-e2e/cloudflare/Containerfile')).toEqual(['d1', 'durable']);
     expect(feeds('drizzle', 'packages/drizzle-orm/src/table.ts')).toEqual(['pg', 'mysql', 'sqlite', 'd1', 'durable']);
-    expect(feeds('bench', 'packages/core/src/errors.ts')).toEqual(['mion']);
-    expect(feeds('bench', 'ts-go-runtypes/pkg/reflection/kind.go')).toEqual(['mion']);
+    expect(feeds('bench', 'packages/core/src/errors.ts')).toEqual(['mion', 'mion-scriptc']);
+    expect(feeds('bench', 'ts-go-runtypes/pkg/reflection/kind.go')).toEqual(['mion', 'mion-scriptc']);
+    expect(feeds('bench', 'container/benchmarks/scriptc/harness.ts')).toEqual(['mion-scriptc']);
     expect(feeds('bench', 'container/benchmarks/competitors/zod/cases.ts')).toEqual(['zod']);
-    expect(feeds('bench', 'container/benchmarks/shared/cases/objects.ts')).toEqual(['mion', 'zod', 'typebox', 'ajv', 'typia']);
+    expect(feeds('bench', 'container/benchmarks/shared/cases/objects.ts')).toEqual([
+      'mion',
+      'mion-scriptc',
+      'zod',
+      'typebox',
+      'ajv',
+      'typia',
+    ]);
     expect(feeds('e2e', 'container/pre-publish-e2e/host-smoke/src/main.ts')).toEqual(['host-smoke']);
     expect(feeds('e2e', 'packages/core/src/errors.ts')).toEqual(['matrix', 'mion', 'host-smoke']);
     expect(feeds('smoke', 'container/benchmarks/competitors/ajv/cases.ts')).toEqual(['bench']);

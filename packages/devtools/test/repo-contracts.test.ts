@@ -1537,11 +1537,11 @@ describe('mion server benchmarks stay wired end to end', () => {
   });
 
   it('every benchmark dataset has one column list, held by the driver, the generator and the gate', async () => {
-    const {BENCH_COLUMNS, COMPETITORS, columnProblems} = (await import(
+    const {BENCH_COLUMNS, VALIDATION_COLUMNS, columnProblems} = (await import(
       join(REPO_ROOT, 'scripts/website/bench-data/columns.mjs')
     )) as {
       BENCH_COLUMNS: Record<string, string[]>;
-      COMPETITORS: string[];
+      VALIDATION_COLUMNS: string[];
       columnProblems: (bench: string, columns: string[], options?: {requireAll?: boolean}) => string[];
     };
     const referenced = new Set<string>();
@@ -1561,12 +1561,12 @@ describe('mion server benchmarks stay wired end to end', () => {
       [...referenced].filter((bench) => !BENCH_COLUMNS[bench]),
       'datasets with no column list'
     ).toEqual([]);
-    expect(columnProblems('validation', COMPETITORS, {requireAll: true})).toEqual([]);
+    expect(columnProblems('validation', VALIDATION_COLUMNS, {requireAll: true})).toEqual([]);
     expect(columnProblems('validation', ['mion', 'zod', 'zod', 'ts-runtypes'])).toEqual([
       "column 'zod' listed twice",
-      "unknown column 'ts-runtypes' (allowed: mion, zod, typebox, ajv, typia)",
+      `unknown column 'ts-runtypes' (allowed: ${VALIDATION_COLUMNS.join(', ')})`,
     ]);
-    expect(columnProblems('validation', ['mion'], {requireAll: true}).length).toBe(COMPETITORS.length - 1);
+    expect(columnProblems('validation', ['mion'], {requireAll: true}).length).toBe(VALIDATION_COLUMNS.length - 1);
     expect(columnProblems('nope', [])).toHaveLength(1);
     const serialization = readFileSync(join(REPO_ROOT, 'scripts/website/bench-data/gen-serialization.mjs'), 'utf8');
     const block = serialization.slice(

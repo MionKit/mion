@@ -101,7 +101,7 @@ export interface ToBeChecked {
 
 // ── Cases ────────────────────────────────────────────────────────────────────
 
-const sampleUser = (over: Partial<User> = {}): User => ({
+const sampleUser = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   id: 1,
   email: 'ann@example.com',
   name: 'Ann',
@@ -116,8 +116,8 @@ export const REALWORLD = {
     getSamples: () => ({
       valid: [sampleUser(), sampleUser({age: 30, roles: ['admin', 'editor']})],
       invalid: [
-        sampleUser({roles: ['superuser'] as never}),
-        sampleUser({id: '1' as never}),
+        sampleUser({roles: ['superuser']}),
+        sampleUser({id: '1'}),
         {email: 'x', name: 'x', roles: [], active: true, createdAt: 'x'},
         null,
         'not-an-object', // root type mismatch — a string where an object is expected (fails at root)

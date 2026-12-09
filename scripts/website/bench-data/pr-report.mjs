@@ -40,9 +40,11 @@ const median = (xs) => {
 };
 const fmtRatio = (r) => (r == null ? '-' : r.toFixed(2));
 
+const isMion = (name) => name === MION || name.startsWith(`${MION} (`);
+
 export function machineDrift(pr, live) {
   const competitors = new Set();
-  for (const entry of live.cases.values()) for (const name of Object.keys(entry.results ?? {})) if (name !== MION) competitors.add(name);
+  for (const entry of live.cases.values()) for (const name of Object.keys(entry.results ?? {})) if (!isMion(name)) competitors.add(name);
   const perCompetitor = [];
   for (const name of competitors) {
     const ratios = [];

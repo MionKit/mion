@@ -116,6 +116,8 @@ jobs:
       # Full windows and every competitor, as the deploy's website-bench measures them.
       - name: Run the validation benchmarks
         run: pnpm miondevx bench
+      - name: Run the parse benchmarks
+        run: pnpm miondevx bench parse
       - name: Record the machine
         run: pnpm miondevx bench capture-env
       - name: Turn the results into the site's bench-data
@@ -134,8 +136,12 @@ jobs:
           path: |
             container/benchmarks/results/*.json
             container/benchmarks/results/bun/*.json
+            container/benchmarks/results/parse/*.json
             container/website/site-layers/mion-io/public/bench-data/validation
             container/website/site-layers/mion-io/public/bench-data/validation-formats
+            container/website/site-layers/mion-io/public/bench-data/parse
+            container/website/site-layers/mion-io/public/bench-data/scriptc
+            container/website/site-layers/mion-io/public/bench-data/scriptc-parse
           if-no-files-found: error
       # One comment per pull request, found by its marker line.
       - name: Post the report on the pull request

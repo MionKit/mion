@@ -45,7 +45,9 @@ refuses to ship a page whose benchmark would render empty.
 | Is Valid Formats                    | `validation-formats`    | `gen-docs.mjs`                                  |
 | Get Errors (+ Formats)              | `validation` / `validation-formats`, `metric="validationErrors"` | `gen-docs.mjs` |
 | Serialization                       | `serialization`         | `gen-serialization.mjs`                         |
+| Parse                               | `parse`                 | `gen-docs.mjs` (from `pnpm miondevx bench parse`) |
 | Type Checking                       | `typecost`              | `gen-docs.mjs` (from `pnpm miondevx bench typecost`) |
+| Native with scriptc                 | `scriptc`, `scriptc-parse` | `gen-docs.mjs` (from `pnpm miondevx bench` + `bench parse`) |
 
 Two pages can share one dataset: the is-valid and get-errors pages read the same
 `validation` index and pin a different `metric`.

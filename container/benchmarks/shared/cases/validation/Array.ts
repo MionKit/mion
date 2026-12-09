@@ -135,7 +135,7 @@ export const ARRAY = {
       "array.spec.ts 'Array circular ref'. Self-referential array — handled via the always-non-inlined KindArray policy plus the isSelf branch in EmitDependencyCall (emits the inner-function-name directly, no .fn).",
     getSamples: () => {
       // type CircularArray = CircularArray[]; const arr: CircularArray = [[[[]]], [[]], []];
-      const arrA: any = [];
+      const arrA: unknown[] = [];
       arrA.push([[[]]], [[]], []);
       return {
         valid: [[], arrA],
