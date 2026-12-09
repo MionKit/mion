@@ -115,9 +115,8 @@ export class MockRandom {
 
   /** A v4 UUID; seeded ALWAYS builds it from PRNG output, never `crypto`, with the version `4` + variant bits set. **/
   uuidV4(): string {
-    if (!this.next) {
-      const globalCrypto = (globalThis as {crypto?: {randomUUID?: () => string}}).crypto;
-      if (globalCrypto?.randomUUID) return globalCrypto.randomUUID();
+    if (!this.next && typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
     }
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
       const rand = (this.float() * 16) | 0;
