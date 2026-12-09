@@ -204,6 +204,8 @@ conformance test. Each run also **publishes** the per-competitor JSON into
 (or `--rounds <n>`). typia runs **by default**, in
 every lane including `--quick`; a typia build that fails FAILS the run like any other
 lane. Set `MION_VALIDATION_BENCH_NO_TYPIA=1` to skip it for a shorter local loop.
+The typia runtime build caches `dist/` by input and `typia`/`ttsc` version hash; set
+`MION_VALIDATION_BENCH_NO_CACHE=1` (or pass `--force` to `esbuild.config.mjs`) to force a rebuild.
 
 ## Type-checking cost (`bench:typecost`)
 

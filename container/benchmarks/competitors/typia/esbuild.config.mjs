@@ -40,6 +40,7 @@ import ttscEsbuild from '@ttsc/unplugin/esbuild';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {stripReturnPredicates} from './strip-predicates.mjs';
+import {checkTypiaBuildCache, writeTypiaBuildHash} from './build-cache.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -93,14 +94,21 @@ export async function buildProbe(entry, project, {transform = true} = {}) {
 // Guarded so importing buildProbe from benchmarks does not trigger a suite build.
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
-  const shared = {
-    bundle: true,
-    format: 'esm',
-    platform: 'node',
-    target: 'node22',
-    minify: false,
-    plugins: [typiaTsgo(path.join(here, 'tsconfig.json'))],
-  };
-  await build({...shared, entryPoints: [path.join(here, 'main.ts')], outfile: path.join(here, 'dist', 'run.mjs')});
-  await build({...shared, entryPoints: [path.join(here, 'parseMain.ts')], outfile: path.join(here, 'dist', 'parse.mjs')});
+  const force = process.argv.includes('--force') || process.env.MION_VALIDATION_BENCH_NO_CACHE === '1';
+  const cache = checkTypiaBuildCache(here, {force});
+  if (cache.hit) {
+    console.log(`typia: dist/ up to date (${cache.hash.slice(0, 12)}), skipping build`);
+  } else {
+    const shared = {
+      bundle: true,
+      format: 'esm',
+      platform: 'node',
+      target: 'node22',
+      minify: false,
+      plugins: [typiaTsgo(path.join(here, 'tsconfig.json'))],
+    };
+    await build({...shared, entryPoints: [path.join(here, 'main.ts')], outfile: path.join(here, 'dist', 'run.mjs')});
+    await build({...shared, entryPoints: [path.join(here, 'parseMain.ts')], outfile: path.join(here, 'dist', 'parse.mjs')});
+    writeTypiaBuildHash(here, cache.hash);
+  }
 }

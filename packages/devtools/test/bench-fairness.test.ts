@@ -1,7 +1,7 @@
 // The benchmark's fairness machinery that runs on the host, from the timing loop to each competitor's settings.
 import {describe, expect, it, vi} from 'vitest';
 import ts from 'typescript';
-import {mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -11,6 +11,9 @@ import {performance} from 'node:perf_hooks';
 import {makeExtractors} from '../../../container/benchmarks/_lib/extract-cases.mjs';
 // @ts-expect-error untyped .mjs
 import {stripReturnPredicates} from '../../../container/benchmarks/competitors/typia/strip-predicates.mjs';
+// @ts-expect-error untyped .mjs
+import * as typiaCache from '../../../container/benchmarks/competitors/typia/build-cache.mjs';
+const {checkTypiaBuildCache, computeTypiaBuildHash, writeTypiaBuildHash} = typiaCache;
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (relative: string): string => readFileSync(join(REPO_ROOT, relative), 'utf8');
@@ -161,5 +164,109 @@ describe('each competitor runs with the settings that make it do mion work', () 
     expect(read('container/website/site-layers/shared/app/components/content/BenchTable.vue')).toContain(
       'aggregateRows(orderedSections.value, index.value.competitors, metricKey, lowerBetterFor(metricKey))'
     );
+  });
+});
+
+describe("typia's runtime bundle cache", () => {
+  const makeFixture = () => {
+    const root = mkdtempSync(join(tmpdir(), 'typia-cache-'));
+    const typiaDir = join(root, 'competitors', 'typia');
+    const sharedDir = join(root, 'shared', 'cases');
+    mkdirSync(typiaDir, {recursive: true});
+    mkdirSync(sharedDir, {recursive: true});
+    for (const file of [
+      'cases.ts',
+      'parseCases.ts',
+      'main.ts',
+      'parseMain.ts',
+      'tsconfig.json',
+      'esbuild.config.mjs',
+      'strip-predicates.mjs',
+      'build-cache.mjs',
+      'package.json',
+    ]) {
+      writeFileSync(join(typiaDir, file), `// ${file}\n`);
+    }
+    writeFileSync(join(root, 'tsconfig.base.json'), '{"compilerOptions":{}}\n');
+    writeFileSync(join(sharedDir, 'sample.ts'), 'export const s = 1;\n');
+    for (const [pkg, version] of [
+      ['typia', '14.0.6'],
+      ['ttsc', '0.30.1'],
+      ['@ttsc/unplugin', '0.30.1'],
+      ['typescript', '7.0.2'],
+      ['esbuild', '0.25.12'],
+    ]) {
+      const pkgDir = join(typiaDir, 'node_modules', ...pkg.split('/'));
+      mkdirSync(pkgDir, {recursive: true});
+      writeFileSync(join(pkgDir, 'package.json'), JSON.stringify({name: pkg, version}));
+    }
+    return {root, typiaDir, sharedDir};
+  };
+
+  it('hits only when dist outputs and hash match, and honors force bypass', () => {
+    const {root, typiaDir} = makeFixture();
+    try {
+      const first = checkTypiaBuildCache(typiaDir);
+      expect(first.hit).toBe(false);
+      expect(first.hash).toBe(computeTypiaBuildHash(typiaDir));
+
+      mkdirSync(join(typiaDir, 'dist'), {recursive: true});
+      writeFileSync(join(typiaDir, 'dist', 'run.mjs'), 'export {};\n');
+      writeTypiaBuildHash(typiaDir, first.hash);
+      // parse.mjs is still missing -> must remain a miss
+      expect(checkTypiaBuildCache(typiaDir).hit).toBe(false);
+
+      writeFileSync(join(typiaDir, 'dist', 'parse.mjs'), 'export {};\n');
+      expect(checkTypiaBuildCache(typiaDir)).toEqual({hit: true, hash: first.hash});
+      expect(checkTypiaBuildCache(typiaDir, {force: true})).toEqual({hit: false, hash: first.hash});
+    } finally {
+      rmSync(root, {recursive: true, force: true});
+    }
+  });
+
+  it('invalidates when inputs, shared files, tsconfig.base.json, or typia/ttsc versions change', () => {
+    const {root, typiaDir, sharedDir} = makeFixture();
+    try {
+      const baseHash = computeTypiaBuildHash(typiaDir);
+      mkdirSync(join(typiaDir, 'dist'), {recursive: true});
+      writeFileSync(join(typiaDir, 'dist', 'run.mjs'), 'export {};\n');
+      writeFileSync(join(typiaDir, 'dist', 'parse.mjs'), 'export {};\n');
+      writeTypiaBuildHash(typiaDir, baseHash);
+      expect(checkTypiaBuildCache(typiaDir).hit).toBe(true);
+
+      const mutations: Array<() => void> = [
+        () => writeFileSync(join(typiaDir, 'cases.ts'), '// changed\n'),
+        () => writeFileSync(join(sharedDir, 'sample.ts'), 'export const s = 2;\n'),
+        () => writeFileSync(join(root, 'tsconfig.base.json'), '{"compilerOptions":{"strict":true}}\n'),
+        () =>
+          writeFileSync(
+            join(typiaDir, 'node_modules', 'typia', 'package.json'),
+            JSON.stringify({name: 'typia', version: '14.0.7'})
+          ),
+        () =>
+          writeFileSync(
+            join(typiaDir, 'node_modules', 'ttsc', 'package.json'),
+            JSON.stringify({name: 'ttsc', version: '0.30.2'})
+          ),
+      ];
+      let prev = baseHash;
+      for (const mutate of mutations) {
+        mutate();
+        const next = checkTypiaBuildCache(typiaDir);
+        expect(next.hit).toBe(false);
+        expect(next.hash).not.toBe(prev);
+        writeTypiaBuildHash(typiaDir, next.hash);
+        expect(checkTypiaBuildCache(typiaDir).hit).toBe(true);
+        prev = next.hash;
+      }
+    } finally {
+      rmSync(root, {recursive: true, force: true});
+    }
+  });
+
+  it('keeps compiletime benchmarks uncached', () => {
+    const compiletime = read('container/benchmarks/compiletime/compiletime.mjs');
+    expect(compiletime).not.toContain('build-cache');
+    expect(compiletime).not.toContain('checkTypiaBuildCache');
   });
 });
