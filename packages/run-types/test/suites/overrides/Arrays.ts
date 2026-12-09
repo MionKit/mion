@@ -31,6 +31,14 @@ export const ARRAY_OVERRIDE: OverrideCase = {
   errorsValue: [{n: 1}],
   jsonEncoder: () => createJsonEncoderFn<ArrayTarget>(),
   jsonDecoder: () => createJsonDecoderFn<ArrayTarget>(),
-  jsonValue: [{n: 1}, {n: 2}],
-  jsonString: 'OVR' + JSON.stringify([{n: 1}, {n: 2}]),
+  jsonValue: [
+    {__brand: 'arrayOverride', n: 1},
+    {__brand: 'arrayOverride', n: 2},
+  ],
+  jsonString:
+    'OVR' +
+    JSON.stringify([
+      {__brand: 'arrayOverride', n: 1},
+      {__brand: 'arrayOverride', n: 2},
+    ]),
 };

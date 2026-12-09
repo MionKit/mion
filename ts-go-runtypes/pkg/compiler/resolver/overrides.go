@@ -321,7 +321,7 @@ func (sess *Session) collectOverrideReplacements(files []string) []protocol.Repl
 		sort.Slice(spans, func(i, j int) bool { return spans[i].start < spans[j].start })
 		replacement := "null"
 		if sess.opts.EmitMode.EmitsTypes() {
-			replacement = "null as any"
+			replacement = "(() => {}) as any"
 		}
 		for _, span := range spans {
 			replacements = append(replacements, protocol.Replacement{

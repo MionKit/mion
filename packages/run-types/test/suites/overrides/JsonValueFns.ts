@@ -12,7 +12,11 @@ import {
 
 type JsonValueTarget = {readonly __brand: 'jsonValueOverride'; id: bigint; when: Date};
 overrideJsonEncoder<JsonValueTarget>((v) => 'OVR' + (v as JsonValueTarget).id.toString());
-overrideJsonDecoder<JsonValueTarget>((s) => ({id: BigInt((s as string).slice(3)), when: new Date(0)}) as never);
+overrideJsonDecoder<JsonValueTarget>((s) => ({
+  __brand: 'jsonValueOverride',
+  id: BigInt((s as string).slice(3)),
+  when: new Date(0),
+}));
 
 type JsonValueParent = {inner: JsonValueTarget};
 

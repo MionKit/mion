@@ -30,6 +30,6 @@ export const INTERFACE_OVERRIDE: OverrideCase = {
   errorsValue: {a: 1, b: 'x'},
   jsonEncoder: () => createJsonEncoderFn<InterfaceTarget>(),
   jsonDecoder: () => createJsonDecoderFn<InterfaceTarget>(),
-  jsonValue: {a: 7},
-  jsonString: 'OVR' + JSON.stringify({a: 7}),
+  jsonValue: {__brand: 'interfaceOverride', a: 7, b: 'x'},
+  jsonString: 'OVR' + JSON.stringify({__brand: 'interfaceOverride', a: 7, b: 'x'}),
 };
