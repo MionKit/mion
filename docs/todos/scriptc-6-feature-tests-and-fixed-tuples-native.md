@@ -17,9 +17,10 @@ What remains in `packages/run-types/test/` are:
 3. Extending the lane's uncovered-file coverage check (`findCoverageProblems` in `scripts/core/scriptc-suites.mjs`)
    from `test/suites/` to also cover `test/features/` so no new feature test file can be forgotten.
 
-The lane infrastructure (`FEATURES`, `FIXED_TUPLES`, `JS_ONLY_FILES`, global Vitest import injection in
-`rewriteSuiteSource`, extended `nativeRunner.ts` matchers/hooks, `FIXED_TUPLES` inject hook, and reason-grouped
-summary) is already wired in `scripts/core/scriptc-suites.mjs`.
+`findCoverageProblems`, `JS_ONLY_FILES`, and the reason-grouped summary (`summarizeRun`, `formatRunSummary`) are
+already wired in `scripts/core/scriptc-suites.mjs`. This task adds the feature-file list, Vitest global import
+injection (for feature tests that rely on `globals: true`), any extra `nativeRunner.ts` hooks/matchers the feature
+tests call, and the `--fixed-tuples` pass.
 
 ## Guidelines
 

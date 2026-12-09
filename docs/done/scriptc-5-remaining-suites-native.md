@@ -22,14 +22,12 @@ follow-up task so this change lands all 98 `test/suites/` files cleanly first.
 
 ### 1. Lane infrastructure (`scripts/core/scriptc-suites.mjs`, `scripts/lib/scriptc-compare.mjs`, `packages/run-types/test/util/nativeRunner.ts`)
 
-- Extended `nativeRunner.ts` with lifecycle hooks (`beforeAll`, `afterAll`, `beforeEach`, `afterEach`), `test` alias,
-  `it.skip`, `it.each`, asymmetric matchers (`objectContaining`, `arrayContaining`, `stringContaining`, `any`),
-  additional matchers (`toStrictEqual`, `toMatchObject`, `toBeTruthy`, `toBeFalsy`, `toHaveProperty`,
-  `toContainEqual`, `toBeCloseTo`, negated twins), `lengthOf` without array-to-object cast, `FIXED_TUPLES` inject
-  hook, and comma-separated `--suite` filtering.
-- Added global Vitest import injection in `rewriteSuiteSource`, `cloning/` case flag prefix extraction, `JS_ONLY_FILES`
-  enforcement (`findCoverageProblems`, covering 100% of `test/suites/`), and consolidated end-of-run summary output
-  grouped by skip reason (`summarizeRun`, `formatRunSummary`).
+- Extended `nativeRunner.ts` with `expect.arrayContaining`, `lengthOf` without array-to-object cast, non-strict
+  `undefined`-key filtering in `isDeepEqual`, `NativeMatchers extends NegatedMatchers`, and comma-separated `--suite`
+  filtering.
+- Added `cloning/` case flag prefix extraction, `JS_ONLY_FILES` coverage enforcement (`findCoverageProblems`, covering
+  100% of `test/suites/`), binary exit-code checks, `--suite` filter validation, and consolidated end-of-run summary
+  output grouped by skip reason (`summarizeRun`, `formatRunSummary`).
 - Added unit tests in `packages/devtools/test/scriptc-compare.test.ts` and
   `packages/devtools/test/scriptc-suites-rewrite.test.ts`.
 

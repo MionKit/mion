@@ -466,7 +466,7 @@ export const enc = createJsonEncoderFn<Target>(undefined, {strategy: 'compact'})
 }
 
 func TestOverride_TypedEmitHollowsToEmptyArrow(t *testing.T) {
-	r := setupInlineWith(t, map[string]string{
+	runner := setupInlineWith(t, map[string]string{
 		"runtypes.d.ts": overrideDTS,
 		"call.ts": `import {createValidateFn, overrideValidate} from '@mionjs/run-types';
 overrideValidate<string>((v) => typeof v === 'string');
@@ -477,7 +477,7 @@ export const isString = createValidateFn<string>();
 		resolverOpts.SingleThreaded = true
 		resolverOpts.EmitMode = "ts"
 	})
-	resp := r.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: []string{"call.ts"}})
+	resp := runner.Dispatch(protocol.Request{Op: protocol.OpTransform, Files: []string{"call.ts"}})
 	if resp.Error != "" {
 		t.Fatalf("transform: %s", resp.Error)
 	}

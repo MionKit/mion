@@ -135,6 +135,15 @@ func TestRemoveUnknownKeys_NativeIterableUsesForOf(t *testing.T) {
 			{Child: dateRT},
 		},
 	}
+	mapNilKeyRT := &reflection.RunType{
+		ID:      "m2",
+		Kind:    reflection.KindClass,
+		SubKind: reflection.SubKindMap,
+		Arguments: []*reflection.RunType{
+			nil,
+			{Child: dateRT},
+		},
+	}
 	setRT := &reflection.RunType{
 		ID:      "set1",
 		Kind:    reflection.KindClass,
@@ -149,12 +158,13 @@ func TestRemoveUnknownKeys_NativeIterableUsesForOf(t *testing.T) {
 		want string
 	}{
 		{"Map", mapRT, ".set("},
+		{"MapNilKey", mapNilKeyRT, ".set(e0[0],"},
 		{"Set", setRT, ".add("},
 	} {
-		w := NewWalker(tc.rt, "ruk_"+tc.rt.ID, RemoveUnknownKeysEmitter{})
-		w.FamilyTag = "ruk"
-		w.Typed = true
-		innerFnDecl, _, _ := w.Compile()
+		walker := NewWalker(tc.rt, "ruk_"+tc.rt.ID, RemoveUnknownKeysEmitter{})
+		walker.FamilyTag = "ruk"
+		walker.Typed = true
+		innerFnDecl, _, _ := walker.Compile()
 		got := TsText(innerFnDecl)
 		if !strings.Contains(got, "for (const ") || !strings.Contains(got, tc.want) {
 			t.Errorf("%s: got %q, want for-of loop with %q", tc.name, got, tc.want)
@@ -162,5 +172,29 @@ func TestRemoveUnknownKeys_NativeIterableUsesForOf(t *testing.T) {
 		if strings.Contains(got, "Array.from(") {
 			t.Errorf("%s: emitted Array.from in %q", tc.name, got)
 		}
+	}
+}
+
+func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
+	strRT := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
+	objRT := &reflection.RunType{
+		ID:   "obj1",
+		Kind: reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{
+			{Kind: reflection.KindPropertySignature, Name: "req", IsSafeName: true, Child: strRT},
+			{Kind: reflection.KindPropertySignature, Name: "opt", IsSafeName: true, Child: strRT, Optional: true},
+		},
+	}
+	walker := NewWalker(objRT, "ruk_"+objRT.ID, RemoveUnknownKeysEmitter{})
+	walker.FamilyTag = "ruk"
+	walker.Typed = true
+	innerFnDecl, _, _ := walker.Compile()
+	tsCode := TsText(innerFnDecl)
+	if !strings.Contains(tsCode, "const _r: T_obj1") {
+		t.Errorf("expected typed accumulator in TS output, got:\n%s", tsCode)
+	}
+	jsCode := JsText(innerFnDecl)
+	if !strings.Contains(jsCode, "const _r={") {
+		t.Errorf("expected untyped accumulator in JS output, got:\n%s", jsCode)
 	}
 }

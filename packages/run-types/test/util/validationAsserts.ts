@@ -190,15 +190,6 @@ export function assertValidateDeserializeReflect(c: AssertableCase): void {
   });
 }
 
-/** Runs all 5 validate variants in one it(), for the value-first-define suite, which is not split per variant. **/
-export function assertValidate(c: AssertableCase): void {
-  assertValidateStatic(c);
-  assertValidateReflect(c);
-  assertValidateDeserializeStatic(c);
-  assertValidateDeserializeReflect(c);
-  assertValidateSchema(c);
-}
-
 /** Schema form: createValidateFn(<value-first builder schema>). Proves the
  *  value-first authoring path resolves a validator that agrees with the
  *  type-first surface on the same samples. **/
