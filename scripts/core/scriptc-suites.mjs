@@ -347,6 +347,10 @@ export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = und
       ? 'serialization'
       : 'validation';
   const visit = (node) => {
+    if (ts.isModuleDeclaration(node) && ts.isStringLiteral(node.name) && node.name.text === 'vitest') {
+      edits.push({start: node.getFullStart(), end: node.getEnd(), text: ''});
+      return;
+    }
     if (
       noCompileSet &&
       ts.isExpressionStatement(node) &&

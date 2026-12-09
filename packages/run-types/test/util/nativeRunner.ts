@@ -77,6 +77,10 @@ it.skipIf =
   };
 it.runIf = (condition: unknown) => it.skipIf(!condition);
 
+export function inject(_key: string): unknown {
+  return undefined;
+}
+
 function withMessage(message: string | undefined, detail: string): string {
   return message === undefined ? detail : message + ': ' + detail;
 }
@@ -208,6 +212,7 @@ export interface NegatedMatchers {
   toBe(expected: unknown): void;
   toEqual(expected: unknown): void;
   toThrow(expected?: unknown): void;
+  toMatch(expected: string | RegExp): void;
   toBeDefined(): void;
   toBeUndefined(): void;
   toBeNull(): void;
@@ -222,7 +227,6 @@ export interface NativeMatchers extends NegatedMatchers {
   toHaveLength(expected: number): void;
   toBeInstanceOf(expected: unknown): void;
   toBeTypeOf(expected: string): void;
-  toMatch(expected: string | RegExp): void;
   toContain(expected: unknown): void;
   not: NegatedMatchers;
 }
@@ -264,6 +268,7 @@ export function expect(actual: unknown, message?: string): NativeMatchers {
         const result = throws(actual);
         check(!result.threw || !errorMatches(result.error, expected), 'expected the function not to throw');
       },
+      toMatch: (expected) => check(!matchesText(actual, expected), 'expected ' + show(actual) + ' not to match'),
       toBeDefined: () => check(actual === undefined, 'expected undefined, got ' + show(actual)),
       toBeUndefined: () => check(actual !== undefined, 'expected a defined value'),
       toBeNull: () => check(actual !== null, 'expected a non-null value'),
