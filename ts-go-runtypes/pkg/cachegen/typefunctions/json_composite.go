@@ -296,12 +296,12 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 			if len(tags) > 0 {
 				if primitive, ok := operations.ByFamilyTag(tags[0]); ok {
 					if strings.HasPrefix(composite.OpName, "jsonParseClone") {
-						// Typed parse uses scriptc's fast path; TypeError converts directly to a parse validation error.
+						// Typed parse uses scriptc's fast path; TypeError falls back to plain parse on wrong shapes.
 						wireCast := ""
 						if hasWire {
 							wireCast = tsAnnIf(typed, " as "+WireTypeRef(id))
 						}
-						body = "let w" + tsAnnIf(typed, ": unknown") + ";try{w=JSON.parse(s)" + wireCast + ";}catch(e){if(e instanceof TypeError)throw utl.invalid(e.message);throw e;}return " + wrap("pFn", primitive.Name, "w") + ";"
+						body = "let w" + tsAnnIf(typed, ": unknown") + ";try{w=JSON.parse(s)" + wireCast + ";}catch(e){if(!(e instanceof TypeError))throw e;w=JSON.parse(s);}return " + wrap("pFn", primitive.Name, "w") + ";"
 					} else {
 						body = "return " + wrap("pFn", primitive.Name, "JSON.parse(s)") + ";"
 					}

@@ -43,8 +43,9 @@ func Function(code string) string {
 		if node == nil {
 			return false
 		}
-		insertions = append(insertions, annotate(wrapped, node)...)
+		// Visit children before parent so a bare-parameter arrow closes `)` before `: any` at the same offset.
 		node.ForEachChild(visit)
+		insertions = append(insertions, annotate(wrapped, node)...)
 		return false
 	}
 	sourceFile.AsNode().ForEachChild(visit)
@@ -75,24 +76,24 @@ func annotate(text string, node *ast.Node) []insertion {
 			out = append(out, insertion{at: scanner.SkipTrivia(text, node.Name().Pos()), text: "_"})
 		}
 		return out
-	case ast.KindArrowFunction, ast.KindFunctionExpression:
-		if node.Type() != nil || node.Parent == nil || node.Parent.Kind != ast.KindVariableDeclaration {
-			return nil
-		}
-		name := node.Parent.Name()
-		if name == nil || name.Kind != ast.KindIdentifier || !reads(node.Body(), name.Text()) {
-			return nil
-		}
-		// Insert `: any` before `=>` (arrow) or `{` (function expression) so recursive bindings satisfy noImplicitAny / SC0001.
-		var before int
-		if node.Kind == ast.KindArrowFunction {
-			before = node.AsArrowFunction().EqualsGreaterThanToken.Pos()
-		} else {
-			before = node.Body().Pos()
-		}
-		return []insertion{{at: before, text: ": any"}}
+	case ast.KindArrowFunction:
+		return recursiveFnReturnAnnotation(node, node.AsArrowFunction().EqualsGreaterThanToken.Pos())
+	case ast.KindFunctionExpression:
+		return recursiveFnReturnAnnotation(node, node.Body().Pos())
 	}
 	return nil
+}
+
+// recursiveFnReturnAnnotation inserts `: any` before `=>` or `{` so recursive bindings satisfy noImplicitAny / SC0001.
+func recursiveFnReturnAnnotation(node *ast.Node, before int) []insertion {
+	if node.Type() != nil || node.Parent == nil || node.Parent.Kind != ast.KindVariableDeclaration {
+		return nil
+	}
+	name := node.Parent.Name()
+	if name == nil || name.Kind != ast.KindIdentifier || !reads(node.Body(), name.Text()) {
+		return nil
+	}
+	return []insertion{{at: before, text: ": any"}}
 }
 
 // parameterInsertions makes a plain parameter optional: the JS no longer says which parameters were.

@@ -106,7 +106,7 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 		primKey := operations.PlainHash(tc.primOp) + "_obj1"
 		for _, want := range []string{
 			"const pFn = utl.getRT('" + primKey + "').fn",
-			"let w;try{w=JSON.parse(s);}catch(e){if(e instanceof TypeError)throw utl.invalid(e.message);throw e;}return pFn(w);",
+			"let w;try{w=JSON.parse(s);}catch(e){if(!(e instanceof TypeError))throw e;w=JSON.parse(s);}return pFn(w);",
 		} {
 			if !strings.Contains(bothBody, want) {
 				t.Errorf("%s both body missing %q:\n%s", tc.tag, want, bothBody)
@@ -117,7 +117,7 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 		tsEntry := compositeEntryFor(t, tc.tag, constants.EmitTS, runType, nil)
 		tsBody := tsEntry.ArgsText()
 		for _, want := range []string{
-			"let w: unknown;try{w=JSON.parse(s) as W_obj1;}catch(e: any){if(e instanceof TypeError)throw utl.invalid(e.message);throw e;}return pFn(w);",
+			"let w: unknown;try{w=JSON.parse(s) as W_obj1;}catch(e: any){if(!(e instanceof TypeError))throw e;w=JSON.parse(s);}return pFn(w);",
 		} {
 			if !strings.Contains(tsBody, want) {
 				t.Errorf("%s ts body missing %q:\n%s", tc.tag, want, tsBody)
@@ -173,6 +173,17 @@ func TestJsonComposite_JsonParseClone_SkipsWireCastWhenUnsafe(t *testing.T) {
 	tsThrows := compositeEntryFor(t, "jpCL", constants.EmitTS, &reflection.RunType{ID: "th1", Kind: reflection.KindNever}, rendered).ArgsText()
 	if strings.Contains(tsThrows, "as W_th1") {
 		t.Errorf("throwing jpCL must skip wire cast:\n%s", tsThrows)
+	}
+
+	// void and undefined have no JSON wire shape, so jpCL skips W_<id> cast.
+	for _, rt := range []*reflection.RunType{
+		{ID: "vd1", Kind: reflection.KindVoid},
+		{ID: "un1", Kind: reflection.KindUndefined},
+	} {
+		tsBody := compositeEntryFor(t, "jpCL", constants.EmitTS, rt, nil).ArgsText()
+		if strings.Contains(tsBody, "as W_"+rt.ID) {
+			t.Errorf("%s jpCL must skip wire cast:\n%s", rt.ID, tsBody)
+		}
 	}
 }
 

@@ -36,6 +36,12 @@ func TestFunction(t *testing.T) {
 		{"recursive arrow gains : any return type",
 			"function(){const canonical = (value) => Array.isArray(value) ? canonical(value[0]) : ''; return canonical}",
 			"function(){const canonical = (value?: any): any => Array.isArray(value) ? canonical(value[0]) : ''; return canonical}"},
+		{"bare-parameter recursive arrow closes parens before : any",
+			"function(){const f = x => f(x); return f}",
+			"function(){const f = (x?: any): any => f(x); return f}"},
+		{"recursive function expression gains : any return type",
+			"function(){const walk = function(v){ return v ? walk(v.next) : null }; return walk}",
+			"function(){const walk = function(v?: any): any{ return v ? walk(v.next) : null }; return walk}"},
 		{"unparsable input comes back unchanged", "function (", "function ("},
 	}
 	for _, c := range cases {
@@ -59,8 +65,8 @@ var bindingKinds = map[ast.Kind]string{
 	ast.KindVariableDeclaration:         "arm: typed any when TS would infer too narrowly, `_` when an unread loop variable",
 	ast.KindBindingElement:              "none: shares its pattern's annotation",
 	ast.KindFunctionDeclaration:         "none: its parameters carry the types",
-	ast.KindFunctionExpression:          "none: its parameters carry the types",
-	ast.KindArrowFunction:               "none: its parameters carry the types",
+	ast.KindFunctionExpression:          "arm: : any return type when recursive",
+	ast.KindArrowFunction:               "arm: : any return type when recursive",
 	ast.KindClassDeclaration:            "none: its members carry the types",
 	ast.KindClassExpression:             "none: its members carry the types",
 	ast.KindMethodDeclaration:           "none: its parameters carry the types",
@@ -81,7 +87,7 @@ const bindingKindsSample = `function(utl, {a, b: [c]}, ...rest){
   try {} catch (e) {}
   for (const item of rest) {}
   function inner(y) { return y }
-  const f = function(z) { return z }, g = (w) => w;
+  const f = function(z) { return z ? f : z }, g = (w) => w ? g : w;
   class K { m = 1; constructor(v) { this.v = v } get n() { return 1 } set n(s) {} method(t) { return t } }
   const C = class {};
   outer: for (const k in o) { break outer }
