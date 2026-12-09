@@ -818,7 +818,6 @@ func jsDocTagLine(name string) string {
 	return "\n/** @" + name + " */\n"
 }
 
-// indexSignatureTexts renders `[key: K]: V` members; wire mode widens string indexes to the union of all index values.
 func (ctx *printContext) indexSignatureTexts(indexes []indexSignature) ([]string, *Diagnostic) {
 	widenString := ctx.flags&flagsJsonWire != 0 && len(indexes) > 1
 	keyTexts := make([]string, len(indexes))

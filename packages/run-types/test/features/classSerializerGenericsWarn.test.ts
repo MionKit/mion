@@ -1,5 +1,3 @@
-// Class-name collision warning test using Vitest spy on console.warn.
-
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
   clearClassSerializers,

@@ -30,11 +30,7 @@ const RUNNER = path.join(TEST_ROOT, 'util/nativeRunner.ts');
 const SCRIPTC = path.join(REPO_ROOT, 'node_modules/.bin/scriptc');
 const ts = createRequire(import.meta.url)('typescript');
 
-// The covered suites, with the flag counts they pin: a new flag, a stale one or one of the wrong kind fails the run.
-// `noRun` counts deserialize-form tests (Atomic: 80 less one `not supported`) plus the forms below.
-// Atomic: 3 `Never` reflect forms. Object: index-signature, class, callable forms.
-// Native: 10 mock forms (the shared bundle reads globalThis.URL).
-// `noCompile`: DateTime's 8 Temporal cases; CircularGuard's re-entrant getter case (no `Object.defineProperty`).
+// Pinned flag counts per suite: a new, stale, or wrong-kind flag fails the run.
 const SUITES = [
   {name: 'validation/Atomic', noCompile: 0, noRun: 82},
   {name: 'validation/Array', noCompile: 0, noRun: 72},
@@ -281,7 +277,6 @@ const SUITES = [
   {name: 'features/writtenAnyUnknown', noCompile: 0, noRun: 0},
 ];
 
-// Suites compiled with `--fixed-tuples` and compared against vitest.fixedTuples.config.ts.
 const FIXED_TUPLES_SUITES = [
   {name: 'features/tupleFixedLengthWire', noCompile: 0, noRun: 4},
   {name: 'features/jsonShapeWire', noCompile: 0, noRun: 0},
@@ -531,7 +526,6 @@ const NO_RUN_TESTS = {
   ],
 };
 
-// Standalone tests cut for scriptc 0.5.1 compile limits (per-suite reasons in NO_COMPILE_REASONS).
 const NO_COMPILE_TESTS = {
   'parse/Atomic': ['URL format (static & reflection)'],
   'parse/DateTime': [
@@ -572,7 +566,6 @@ const NO_COMPILE_REASONS = {
   'features/unknownKeys': 'generated function .toString() inspection (scriptc 0.5.1 SC1090)',
 };
 
-// JS-only test files that cannot run natively (each entry needs a reason).
 const JS_ONLY_FILES = [
   {file: 'features/classSerializerGenericsWarn.test.ts', reason: 'uses vi.spyOn(console, "warn")'},
   {file: 'features/countEnumKeys.test.ts', reason: 'monkey-patches Object.keys to count invocations'},
@@ -766,7 +759,6 @@ export function rewriteSuiteSource(
   return {output, noRun, noCompile, reasons};
 }
 
-// The runner's copy carries the flags: it registers those tests as skipped.
 function writeRunnerFlags(noRunEntries, fixedTuples = false) {
   const runnerCopy = copyPathOf(RUNNER);
   const text = readFileSync(runnerCopy, 'utf8');

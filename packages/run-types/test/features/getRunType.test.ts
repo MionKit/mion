@@ -156,14 +156,10 @@ describe('getRunType — user wrapper forwarding an injected handle', () => {
   });
 
   it('the raw injected handle is NOT a plain string, so getRTUtils().getRunType(handle) misses', () => {
-    // Capture the raw handle WITHOUT forwarding it — the mistake the old guide made.
     const raw = captureHandle<{id: number; name: string}>();
-    // The injected value is the generated entry (an array in the JS emit modes, an object in emitMode ts), not a
-    // hash string.
+    // Injected value is the generated entry (array in JS emit modes, object in ts mode), not a hash string.
     expect(typeof raw).toBe('object');
     expect(raw).not.toBeNull();
-    // Indexing the string-keyed registry with it therefore returns undefined —
-    // the exact symptom the todo tracked. Forwarding (above) is the fix.
     expect(getRTUtils().getRunType(raw as unknown as string)).toBeUndefined();
   });
 });

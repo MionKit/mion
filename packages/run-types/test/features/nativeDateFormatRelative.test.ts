@@ -1,5 +1,3 @@
-// Relative `now±P` Date bounds pinned under Vitest fake timers for deterministic clock checks.
-
 import type * as TF from '@mionjs/run-types/formats';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createValidateFn} from '@mionjs/run-types';

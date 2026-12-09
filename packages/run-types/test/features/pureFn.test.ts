@@ -149,8 +149,7 @@ describe('one pure fn reaches another by its id', () => {
     const compiledB = getRTUtils().getCompiledPureFn(isB);
     expect(compiledA).toBeDefined();
     expect(compiledB).toBeDefined();
-    // Materialise lazily — the cache module leaves fn undefined until a
-    // getPureFn / usePureFn caller forces createPureFn to run.
+    // Cache leaves fn undefined until getPureFn / usePureFn materialises it lazily.
     expect(getRTUtils().getPureFn(isA)).toBeInstanceOf(Function);
     const runB = requirePureFn(isB) as (s: string, p: Params) => boolean;
     expect(runB('ab', {isA: true, isB: true})).toBe(true);
@@ -212,8 +211,7 @@ describe('hollowed registrations', () => {
 
 describe('runtime-id lookups stay untracked', () => {
   it('getPureFnByKey / hasPureFnByKey resolve an id built at runtime', () => {
-    // Built at runtime the way a framework dispatching on a wire id does, NOT a
-    // comptime literal, so the build tracks nothing here.
+    // Assembled at runtime so the build does not track it as a comptime literal.
     const wireId: string = [halve.slice(0, 1), halve.slice(1)].join('');
     expect(getRTUtils().hasPureFnByKey(wireId)).toBe(true);
     const fn = requirePureFnByKey(wireId) as (n: number) => number;

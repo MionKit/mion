@@ -15,9 +15,7 @@ function injectedHash(injected: unknown): string {
   return entryTupleKey(injected).slice(0, FN_HASH_LEN);
 }
 
-// Per-family wrappers returning the raw injected tuple. `_val?: T` exists only so
-// the reflection call shape grab(value) can infer T from the value; it is never
-// read. Mirrors the getRTFunctionRecovery wrapper shape.
+// `_val?: T` lets `grab(value)` infer `T` for the reflection call shape; mirrors getRTFunctionRecovery.
 function grabVal<T>(_val?: T, id?: InjectTypeFnArgs<T, 'validate'>): unknown {
   return id;
 }

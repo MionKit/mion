@@ -344,11 +344,7 @@ export const createFormatTransformFn = createRTFunction<FormatTransformFn<unknow
 const jsonStringifyFallback: JsonEncoderFn = (v) => JSON.stringify(v);
 const jsonParseFallback: JsonDecoderFn = (s) => JSON.parse(s);
 
-/** Returns a JSON encoder for `T`. Default `strategy: 'clone'`; see `JsonValueStrategy` for the
- *  full matrix. Accepts a value-first schema (`createJsonEncoderFn(rt)`) or the value/static form.
- *  The plugin injects a `[typeId, fnId]` tuple at the trailing marker slot where `fnId` IS the
- *  composite fnHash the backend computed from the comptime-resolved `strategy`, and the runtime
- *  resolves that composite entry directly. The `JSON.stringify` fallback covers the no-plugin case. **/
+/** Returns a JSON encoder for `T`; default `strategy: 'clone'` (see `JsonValueStrategy`). **/
 export const createJsonEncoderFn = createTypeFnArgsFunction<JsonEncoderFn>(
   'createJsonEncoderFn',
   jsonStringifyFallback
@@ -440,9 +436,8 @@ export interface RTFunctionByKey {
  *  via `getRTFunction`. **/
 export type RTFunctionKey = keyof RTFunctionByKey;
 
-/** Recovers any family's compiled fn from an injected `InjectTypeFnArgs` tuple, keyed by the fnKey the marker names.
- *  A key miss returns `fallback` (identity by default, right for every value-shaped primitive); no tuple throws.
- *  Never applies the circular-reference guard, which stays with the encoder and validator factories. **/
+/** Recovers a compiled fn from an injected tuple; returns `fallback` (identity) on key miss, throws if no tuple.
+ *  Never applies the circular-reference guard (that stays on encoder and validator factories). **/
 export function getRTFunction<K extends RTFunctionKey>(injected: unknown, fallback?: RTFunctionByKey[K]): RTFunctionByKey[K] {
   const defaultFn = (fallback ?? identityValueFn) as unknown as RTFunctionByKey[K];
   return resolveEntryTupleFn('getRTFunction', defaultFn, undefined, injected);
