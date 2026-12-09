@@ -75,6 +75,7 @@ const SUITES = [
   {name: 'serialization/CircularGuard', noCompile: 1, noRun: 0},
   {name: 'serialization/OptionalUnionEncoding', noCompile: 0, noRun: 0},
   {name: 'serialization/RecordUnionEncoding', noCompile: 0, noRun: 3},
+  {name: 'format-validation/NumberFormat', noCompile: 0, noRun: 48},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with

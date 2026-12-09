@@ -6,7 +6,7 @@
 // deserialize-reflect) + mockType; the getValidationErrors format-payload forms assert
 // the exact format error survives every resolution path.
 import * as TF from '@mionjs/run-types/formats';
-import type {FormatValidationCase} from './types.ts';
+import type {FormatErrorExpectation, FormatValidationCase} from './types.ts';
 import '@mionjs/run-types/formats';
 import {createValidateFn, createGetValidationErrorsFn, createStandardSchema, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
@@ -265,7 +265,8 @@ export const NUMBER_FORMAT = {
     getValidationErrorsSchema: () => createGetValidationErrorsFn(TF.float()),
     mockType: () => createMockDataFn<TF.Float>(),
     getSamples: () => ({valid: [1.5, -0.5, 3.14, 1, 0, -2], invalid: []}),
-    expectedFormatErrors: () => [],
+    // Typed: an untyped `[]` is a `never[]`, which a scriptc build lays out as a number list.
+    expectedFormatErrors: (): Array<FormatErrorExpectation | null> => [],
   },
   number_multipleOf: {
     title: 'Multiple of',
