@@ -121,17 +121,20 @@ describe('getRunType — reflected RunType node accessor', () => {
 // exact same registered node/id as direct reflection. The raw handle is NOT a
 // string, so the old `getRTUtils().getRunType(id)` path missed — that is why
 // forwarding is required.
-describe('getRunType — user wrapper forwarding an injected handle', () => {
-  function reflectType<T>(id?: InjectRunTypeId<T>): RunType<T> {
-    return getRunType<T>(undefined, id);
-  }
-  function idOfType<T>(id?: InjectRunTypeId<T>): string {
-    return getRunTypeId<T>(undefined, id);
-  }
-  function idOfValue<T>(_value: T, id?: InjectRunTypeId<T>): string {
-    return getRunTypeId<T>(undefined, id);
-  }
+function reflectType<T>(id?: InjectRunTypeId<T>): RunType<T> {
+  return getRunType<T>(undefined, id);
+}
+function idOfType<T>(id?: InjectRunTypeId<T>): string {
+  return getRunTypeId<T>(undefined, id);
+}
+function idOfValue<T>(_value: T, id?: InjectRunTypeId<T>): string {
+  return getRunTypeId<T>(undefined, id);
+}
+function captureHandle<T>(id?: InjectRunTypeId<T>): unknown {
+  return id;
+}
 
+describe('getRunType — user wrapper forwarding an injected handle', () => {
   it('(static wrapper) resolves the handle to the SAME node as direct getRunType<T>()', () => {
     const wrapped = reflectType<{id: number; name: string}>();
     const direct = getRunType<{id: number; name: string}>();
@@ -154,11 +157,7 @@ describe('getRunType — user wrapper forwarding an injected handle', () => {
 
   it('the raw injected handle is NOT a plain string, so getRTUtils().getRunType(handle) misses', () => {
     // Capture the raw handle WITHOUT forwarding it — the mistake the old guide made.
-    let raw: unknown;
-    function capture<T>(id?: InjectRunTypeId<T>): void {
-      raw = id;
-    }
-    capture<{id: number; name: string}>();
+    const raw = captureHandle<{id: number; name: string}>();
     // The injected value is the generated entry (an array in the JS emit modes, an object in emitMode ts), not a
     // hash string.
     expect(typeof raw).toBe('object');

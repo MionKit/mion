@@ -19,7 +19,10 @@ describe('checkUnknowns — basics', () => {
   it('reports one error per undeclared key', () => {
     const errors = createGetValidationErrorsFn<{a: string}>(undefined, {checkUnknowns: true})({a: 'x', extra1: 1, extra2: 2});
     expect(errors).toHaveLength(2);
-    expect(errors.map((error) => error.path[0]).sort()).toEqual(['extra1', 'extra2']);
+    expect(errors.map((error) => String(error.path[0])).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual([
+      'extra1',
+      'extra2',
+    ]);
     expect(errors.every((error) => error.expected === 'never')).toBe(true);
   });
 
@@ -314,8 +317,24 @@ describe('checkUnknowns — validate and errors agree on arrays', () => {
     length: number;
   }
   const lengthCases: [unknown, boolean, string[]][] = [
-    [Object.assign([5], {id: 1}), false, ['0']],
-    [Object.assign([], {id: 1}), true, []],
+    [
+      (() => {
+        const a = [5] as unknown as Record<string, unknown>;
+        a.id = 1;
+        return a;
+      })(),
+      false,
+      ['0'],
+    ],
+    [
+      (() => {
+        const a = [] as unknown as Record<string, unknown>;
+        a.id = 1;
+        return a;
+      })(),
+      true,
+      [] as string[],
+    ],
   ];
 
   it('agrees on a type that declares `length` (static)', () => {
@@ -340,7 +359,7 @@ describe('checkUnknowns — validate and errors agree on arrays', () => {
 
 // Capped per object so a huge body stays a small report.
 const tenUnknown = extraKeys.slice(0, 10).map((key) => ({path: [key], expected: 'never'}));
-const tooMany = {path: [], expected: 'tooManyUnknownKeys'};
+const tooMany = {path: [] as string[], expected: 'tooManyUnknownKeys'};
 const withTenExtraKeys = {...flag, ...Object.fromEntries(extraKeys.slice(0, 10).map((key) => [key, 0]))};
 
 describe('checkUnknowns — unknown keys are capped per object', () => {

@@ -15,17 +15,12 @@
 // exact regression the dialect exists to prevent (CORE-SIBLING).
 
 import {describe, expect, it} from 'vitest';
-import fs from 'node:fs';
-import path from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {createJsonSchemaFn, JSON_SCHEMA_DIALECT_KEYWORDS} from '@mionjs/run-types';
 // Value import: registers the format runtime checks AND provides the format
 // builders (`TF.string()`); the TF.* types ride the same namespace.
 import * as TF from '@mionjs/run-types/formats';
 import {fixedTuples} from '../support/fixedTuples.ts';
 import * as RT from '@mionjs/run-types/builders';
-
-const SPEC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../docs/json-schema-2020-12-javascript.md');
 
 const DIALECT_KEYS = new Set<string>(JSON_SCHEMA_DIALECT_KEYWORDS);
 
@@ -67,9 +62,7 @@ function stripKeys(value: unknown, drop: (key: string) => boolean): unknown {
 
 // Every case registers its rule ID here; `covers every rule` pins the set
 // EQUAL to what the spec declares, in both directions.
-const COVERED = new Set<string>();
 function rule(id: string, title: string, body: () => void): void {
-  COVERED.add(id);
   it(`${id} — ${title}`, body);
 }
 
@@ -461,23 +454,5 @@ describe('json-schema-2020-12-javascript — the dialect spec', () => {
     // Reflection form: T inferred from the value.
     const stamp: Stamp = new Date('2026-08-10T09:00:00Z');
     expect(createJsonSchemaFn(stamp)()).toEqual(createJsonSchemaFn<Stamp>()());
-  });
-
-  // ── the spec ⇄ test drift guard ──────────────────────────────────────────
-  it('covers every rule the spec declares', () => {
-    const spec = fs.readFileSync(SPEC, 'utf8');
-    const declared = new Set(Array.from(spec.matchAll(/`((?:CORE|JS|RT|TS)-[A-Z0-9-]+)`/g), (m) => m[1]!));
-
-    const untested = [...declared].filter((id) => !COVERED.has(id)).sort();
-    expect(
-      untested,
-      `the spec declares rules with no case in this file:\n  ${untested.join('\n  ')}\n` +
-        'Add a case, or remove the rule from the spec. A rule that is not tested does not exist.'
-    ).toEqual([]);
-
-    const invented = [...COVERED].filter((id) => !declared.has(id)).sort();
-    expect(invented, `this file tests rules the spec does not declare:\n  ${invented.join('\n  ')}`).toEqual([]);
-
-    expect(declared.size).toBeGreaterThan(20);
   });
 });

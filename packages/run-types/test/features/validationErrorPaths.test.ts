@@ -57,10 +57,10 @@ const badBox = {
   set: new Set([{name: 2, age: 1}]),
 };
 
-function expectOwnPaths(errors: RTValidationError[], callerPath?: unknown[]) {
+function expectOwnPaths(errors: RTValidationError[], callerPath?: RTValidationError['path']) {
   const paths = new Set(errors.map((error) => error.path));
   expect(paths.size).toBe(errors.length);
-  if (callerPath) expect(paths.has(callerPath as RTValidationError['path'])).toBe(false);
+  if (callerPath) expect(paths.has(callerPath)).toBe(false);
 }
 
 describe('getValidationErrors paths', () => {

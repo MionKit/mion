@@ -37,7 +37,7 @@ describe('fuzzer regressions — index signatures & union dispatch', () => {
     const out = decode(encode(value) as string) as {kind: 'm'; v: Map<string, number>};
     expect(out.kind).toBe('m');
     expect(out.v instanceof Map).toBe(true);
-    expect([...out.v.entries()].sort()).toEqual([
+    expect([...out.v.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))).toEqual([
       ['x', 1],
       ['y', 2],
     ]);

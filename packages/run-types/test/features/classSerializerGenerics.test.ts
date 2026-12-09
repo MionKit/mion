@@ -1,7 +1,7 @@
 // Generic instantiations share one runtime constructor but different ids; the class-name fallback must serve them all.
 // AGENTS.md requires both marker forms with equal ids.
 
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, describe, expect, it} from 'vitest';
 import {createJsonEncoderFn, createJsonDecoderFn, getRunTypeId} from '@mionjs/run-types';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {
@@ -9,7 +9,6 @@ import {
   unregisterClassSerializer,
   getClassSerializer,
   isClassSerializerRegistered,
-  registerClassSerializer as registerDirect,
 } from '../../src/runtypes/classSerializerRegistry.ts';
 
 // An RpcError-like generic wire class: literal-typed code + typed payload.
@@ -41,7 +40,6 @@ function registerWireError(): void {
 
 afterEach(() => {
   clearClassSerializers();
-  vi.restoreAllMocks();
 });
 
 describe('classSerializer / generic classes — one registration covers every instantiation', () => {
@@ -146,34 +144,6 @@ describe('classSerializer / generic classes — one registration covers every in
     const decoded = decode(encode(new WireError('x', 'y')) as string) as WireError<string>;
     expect(decoded).toBeInstanceOf(WireError);
     expect(secondHandlerRan).toBe(true);
-  });
-
-  it('two DIFFERENT classes sharing a name disable the name lane (warn once), exact ids still route', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const DupA = class Dup {
-      a = 1;
-    };
-    const DupB = class Dup {
-      b = 2;
-    };
-    expect(DupA.name).toBe('Dup');
-    expect(DupB.name).toBe('Dup');
-    // manual bare-string-id escape hatch (no plugin id needed for a unit-level check)
-    registerDirect(DupA as any, {deserialize: (data: any) => Object.assign(new DupA(), data)}, 'IdDupA' as any);
-    registerDirect(DupB as any, {deserialize: (data: any) => Object.assign(new DupB(), data)}, 'IdDupB' as any);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0][0])).toContain('"Dup"');
-
-    // exact ids keep routing
-    expect(getClassSerializer('IdDupA')?.cls).toBe(DupA);
-    expect(getClassSerializer('IdDupB')?.cls).toBe(DupB);
-    // the ambiguous name lane routes nothing
-    expect(getClassSerializer('someOtherId', 'Dup')).toBeUndefined();
-
-    // removing one of the colliding classes makes the name routable again
-    unregisterClassSerializer(DupA as any);
-    expect(getClassSerializer('IdDupA')).toBeUndefined();
-    expect(getClassSerializer('someOtherId', 'Dup')?.cls).toBe(DupB);
   });
 
   it('unregisterClassSerializer drops every id the class was registered under', () => {

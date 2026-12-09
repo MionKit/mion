@@ -21,6 +21,18 @@ const ID_RE = /^_rt:[A-Za-z0-9_-]{10}$/;
 // The hash half of an id on its own: 10 chars of base64url.
 const ID_HASH_REGEX = /^[A-Za-z0-9_-]{10}$/;
 
+function requirePureFn(id: Parameters<RTUtils['getPureFn']>[0]): unknown {
+  const fn = getRTUtils().getPureFn(id);
+  if (fn === undefined) throw new Error(`missing pure fn ${id}`);
+  return fn;
+}
+
+function requirePureFnByKey(key: string): unknown {
+  const fn = getRTUtils().getPureFnByKey(key);
+  if (fn === undefined) throw new Error(`missing pure fn key ${key}`);
+  return fn;
+}
+
 type StringParams = {isLowercase?: boolean; isNumeric?: boolean};
 type Params = {isA?: boolean; isB?: boolean};
 
@@ -99,7 +111,7 @@ const rawRegister = registerPureFn as unknown as (fn: unknown, id?: string) => s
 describe('a pure fn is identified by its package and body hash', () => {
   it('the factory form returns its id and runs', () => {
     expect(stringPureFn).toMatch(ID_RE);
-    const restored = getRTUtils().getPureFn(stringPureFn) as (s: string, p: StringParams) => boolean;
+    const restored = requirePureFn(stringPureFn) as (s: string, p: StringParams) => boolean;
     expect(restored).toBeInstanceOf(Function);
     expect(restored('a', {isLowercase: true})).toBe(true);
     expect(restored('A', {isLowercase: true})).toBe(false);
@@ -107,7 +119,7 @@ describe('a pure fn is identified by its package and body hash', () => {
 
   it('the direct form returns its id and runs', () => {
     expect(halve).toMatch(ID_RE);
-    const restored = getRTUtils().getPureFn(halve) as (n: number) => number;
+    const restored = requirePureFn(halve) as (n: number) => number;
     expect(restored(84)).toBe(42);
   });
 
@@ -126,7 +138,7 @@ describe('a pure fn is identified by its package and body hash', () => {
     expect(other).not.toBe(first);
     const [, name] = first.split(':');
     expect(name).toMatch(ID_HASH_REGEX);
-    const restored = getRTUtils().getPureFn(first) as (s: string) => string;
+    const restored = requirePureFn(first) as (s: string) => string;
     expect(restored('7')).toBe('007');
   });
 });
@@ -140,7 +152,7 @@ describe('one pure fn reaches another by its id', () => {
     // Materialise lazily — the cache module leaves fn undefined until a
     // getPureFn / usePureFn caller forces createPureFn to run.
     expect(getRTUtils().getPureFn(isA)).toBeInstanceOf(Function);
-    const runB = getRTUtils().getPureFn(isB) as (s: string, p: Params) => boolean;
+    const runB = requirePureFn(isB) as (s: string, p: Params) => boolean;
     expect(runB('ab', {isA: true, isB: true})).toBe(true);
     expect(runB('b', {isA: true, isB: true})).toBe(false);
     expect(compiledB?.pureFnDependencies).toContain(isA);
@@ -151,20 +163,20 @@ describe('one pure fn reaches another by its id', () => {
     expect(trimHelper).toMatch(ID_RE);
     const compiled = getRTUtils().getCompiledPureFn(trimTwice);
     expect(compiled?.pureFnDependencies).toContain(trimHelper);
-    const run = getRTUtils().getPureFn(trimTwice) as (s: string) => string;
+    const run = requirePureFn(trimTwice) as (s: string) => string;
     expect(run('  hi  ')).toBe('hi');
   });
 });
 
 describe('arrow function factories', () => {
   it('registers an arrow factory with a block body', () => {
-    const restored = getRTUtils().getPureFn(arrowWithParens) as (s: string, p: StringParams) => boolean;
+    const restored = requirePureFn(arrowWithParens) as (s: string, p: StringParams) => boolean;
     expect(restored('abc', {isLowercase: true})).toBe(true);
     expect(restored('ABC', {isLowercase: true})).toBe(false);
   });
 
   it('registers an arrow factory with an expression body', () => {
-    const restored = getRTUtils().getPureFn(arrowExpression) as (n: number, p: {multiplier?: number}) => number;
+    const restored = requirePureFn(arrowExpression) as (n: number, p: {multiplier?: number}) => number;
     expect(restored(5, {multiplier: 3})).toBe(15);
     expect(restored(5, {})).toBe(5);
   });
@@ -193,7 +205,7 @@ describe('hollowed registrations', () => {
     expect(rawRegister(null, id)).toBe(id);
     expect(getRTUtils().getCompiledPureFnByKey(id)).toBeUndefined();
     rawRegister(() => 42, id);
-    const fn = getRTUtils().getPureFnByKey(id) as () => number;
+    const fn = requirePureFnByKey(id) as () => number;
     expect(fn()).toBe(42);
   });
 });
@@ -204,7 +216,7 @@ describe('runtime-id lookups stay untracked', () => {
     // comptime literal, so the build tracks nothing here.
     const wireId: string = [halve.slice(0, 1), halve.slice(1)].join('');
     expect(getRTUtils().hasPureFnByKey(wireId)).toBe(true);
-    const fn = getRTUtils().getPureFnByKey(wireId) as (n: number) => number;
+    const fn = requirePureFnByKey(wireId) as (n: number) => number;
     expect(fn(84)).toBe(42);
   });
 

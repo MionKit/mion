@@ -18,22 +18,22 @@ function injectedHash(injected: unknown): string {
 // Per-family wrappers returning the raw injected tuple. `_val?: T` exists only so
 // the reflection call shape grab(value) can infer T from the value; it is never
 // read. Mirrors the getRTFunctionRecovery wrapper shape.
-function grabVal<T>(_val?: T, id?: InjectTypeFnArgs<T, 'validate'>) {
+function grabVal<T>(_val?: T, id?: InjectTypeFnArgs<T, 'validate'>): unknown {
   return id;
 }
-function grabValOpts<T>(_val?: T, _opts?: CompTimeFnArgs<ValidateOptions>, id?: InjectTypeFnArgs<T, 'validate'>) {
+function grabValOpts<T>(_val?: T, _opts?: CompTimeFnArgs<ValidateOptions>, id?: InjectTypeFnArgs<T, 'validate'>): unknown {
   return id;
 }
-function grabVerr<T>(_val?: T, id?: InjectTypeFnArgs<T, 'validationErrors'>) {
+function grabVerr<T>(_val?: T, id?: InjectTypeFnArgs<T, 'validationErrors'>): unknown {
   return id;
 }
-function grabJsonEnc<T>(_val?: T, id?: InjectTypeFnArgs<T, 'jsonEncoder'>) {
+function grabJsonEnc<T>(_val?: T, id?: InjectTypeFnArgs<T, 'jsonEncoder'>): unknown {
   return id;
 }
-function grabJsonDec<T>(_val?: T, id?: InjectTypeFnArgs<T, 'jsonDecoder'>) {
+function grabJsonDec<T>(_val?: T, id?: InjectTypeFnArgs<T, 'jsonDecoder'>): unknown {
   return id;
 }
-function grabPjs<T>(_val?: T, id?: InjectTypeFnArgs<T, 'prepareForJsonClone'>) {
+function grabPjs<T>(_val?: T, id?: InjectTypeFnArgs<T, 'prepareForJsonClone'>): unknown {
   return id;
 }
 
@@ -56,7 +56,14 @@ describe('getFnHash — unit (resolves the version-independent fnHash per family
   });
 
   test('validate variant table holds only the numberMode and circular variants', () => {
-    expect(Object.keys(FN_HASHES.validate.variants).sort()).toEqual(['', 'C', 'NM', 'NMC', 'NT', 'NTC']);
+    expect(Object.keys(FN_HASHES.validate.variants).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual([
+      '',
+      'C',
+      'NM',
+      'NMC',
+      'NT',
+      'NTC',
+    ]);
   });
 
   test('JSON encoder / decoder resolve their strategies (default when omitted)', () => {
@@ -131,8 +138,10 @@ describe('getFnHash — matches the plugin-injected fnHash (table ⟷ live binar
 describe('fnHashLength', () => {
   test('FN_HASH_LEN matches the length of every generated fnHash', () => {
     const lengths = new Set<number>();
-    for (const entry of Object.values(FN_HASHES)) {
-      for (const hash of Object.values(entry.variants)) lengths.add(hash.length);
+    const table = FN_HASHES as Record<string, {variants: Record<string, string>}>;
+    for (const key of Object.keys(table)) {
+      const variants = table[key].variants;
+      for (const variantKey of Object.keys(variants)) lengths.add(variants[variantKey].length);
     }
     expect([...lengths]).toEqual([FN_HASH_LEN]);
   });

@@ -9,7 +9,7 @@ type OptRest = [number, string?, ...Date[]];
 const day = new Date('2026-01-02T00:00:00.000Z');
 const dayJson = '"2026-01-02T00:00:00.000Z"';
 
-const strategies = [
+const strategies: [string, (v: unknown) => string | undefined, (s: string) => unknown][] = [
   [
     'clone',
     createJsonEncoderFn<OptRest>(undefined, {strategy: 'clone'}),
@@ -25,15 +25,15 @@ const strategies = [
     createJsonEncoderFn<OptRest>(undefined, {strategy: 'compact'}),
     createJsonDecoderFn<OptRest>(undefined, {strategy: 'compact'}),
   ],
-] as const;
+];
 
 // [value, short wire, fixedTuples wire, what fixedTuples reads back when not the value]
-const cases: [() => OptRest, string, string, OptRest?][] = [
+const cases: [() => unknown, string, string, unknown][] = [
   // the full length wire reads a missing optional back as an `undefined` item
   [() => [1], '[1]', '[1,0,[]]', [1, undefined]],
-  [() => [1, 'a'], '[1,"a"]', '[1,"a",[]]'],
-  [() => [1, undefined, day], `[1,null,${dayJson}]`, `[1,0,[${dayJson}]]`],
-  [() => [1, 'a', day, day], `[1,"a",${dayJson},${dayJson}]`, `[1,"a",[${dayJson},${dayJson}]]`],
+  [() => [1, 'a'], '[1,"a"]', '[1,"a",[]]', undefined],
+  [() => [1, undefined, day], `[1,null,${dayJson}]`, `[1,0,[${dayJson}]]`, undefined],
+  [() => [1, 'a', day, day], `[1,"a",${dayJson},${dayJson}]`, `[1,"a",[${dayJson},${dayJson}]]`, undefined],
 ];
 
 describe('the tuple JSON follows the build mode', () => {
