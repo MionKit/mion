@@ -228,7 +228,6 @@ describe('scriptc benchmark contracts', () => {
       expect(parseIndex.metrics.map((metric: {key: string}) => metric.key)).toEqual(['parse', 'parseInvalid']);
       expect(parseIndex.sections[0].cases[0].results['mion (scriptc)'].parse.valid).toBe(8_000_000);
 
-      // Drift must only measure non-mion competitors, ignoring mion and mion (scriptc).
       const liveCases = new Map([
         [
           'ATOMIC.string',

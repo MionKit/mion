@@ -218,12 +218,10 @@ function benchBun() {
   return process.env.MION_VALIDATION_BENCH_BUN !== '0';
 }
 
-// Where a given runtime's results land (result.ts: node and scriptc keep the canonical path,
-// every other runtime gets a subdir so the published node table is untouched).
+// Mirrors result.ts: non-node/scriptc runtimes use a subdir so the published node table stays untouched.
 const runtimeResultsDir = (runtime) => (runtime === 'node' || runtime === 'scriptc' ? RESULTS_DIR : join(RESULTS_DIR, runtime));
 
-// Built ONCE: every runtime and round runs the same dist/run.mjs, so bun never transpiles TypeScript.
-// That makes this the repo's only check that the emitted bundle is runtime-portable.
+// Built once so bun runs dist/run.mjs without transpiling TS: the repo's only check of bundle portability.
 function buildOne(cfg, competitor) {
   console.log(`-------- competitor: ${competitor} --------`);
   if (isScriptcTarget(competitor)) {
@@ -574,8 +572,7 @@ function cmdBuild(cfg, name) {
   let failures = 0;
   for (const competitor of competitorList()) {
     console.log(`-------- build: ${competitor} --------`);
-    // Keep building every competitor so all failures surface, but accumulate and
-    // exit non-zero at the end so smoke is a real gate.
+    // Build all targets to surface every failure, then exit non-zero so smoke stays a real gate.
     if (isScriptcTarget(competitor)) {
       if (runScriptcBench('build-validation') !== 0 || runScriptcBench('build-parse') !== 0) {
         console.log(`==> build '${competitor}' FAILED`);
