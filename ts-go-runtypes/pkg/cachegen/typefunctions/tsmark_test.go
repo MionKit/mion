@@ -214,4 +214,31 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	if got := TsText(methodFnDecl); strings.Contains(got, ": T_obj2") {
 		t.Errorf("object with shared method must not annotate _r with T_obj2, got:\n%s", got)
 	}
+
+	withCtor := &reflection.RunType{
+		ID:   "obj3",
+		Kind: reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{
+			{Kind: reflection.KindPropertySignature, Name: "ok", IsSafeName: true, Child: strRT},
+			{Kind: reflection.KindPropertySignature, Name: "constructor", IsSafeName: true, Child: strRT, Optional: true},
+		},
+	}
+	ctorWalker := NewWalker(withCtor, "ruk_"+withCtor.ID, RemoveUnknownKeysEmitter{})
+	ctorWalker.FamilyTag = "ruk"
+	ctorWalker.Typed = true
+	ctorFnDecl, _, _ := ctorWalker.Compile()
+	if got := TsText(ctorFnDecl); strings.Contains(got, ": T_obj3") {
+		t.Errorf("object with optional constructor prop must not annotate _r with T_obj3, got:\n%s", got)
+	}
+
+	w := NewWalker(objRT, "ruk_"+objRT.ID, RemoveUnknownKeysEmitter{})
+	w.Typed = true
+	w.Code = "return " + w.createFnInContext("return [1, v];", CodeRB, []string{"v"}, []string{"v"})
+	ctxCode := w.ContextLines()
+	if got := TsText(ctxCode); !strings.Contains(got, "function(v): any{") {
+		t.Errorf("typed ctxFn must annotate : any return type, got:\n%s", got)
+	}
+	if got := JsText(ctxCode); strings.Contains(got, ": any") {
+		t.Errorf("JS ctxFn must not carry : any annotation, got:\n%s", got)
+	}
 }

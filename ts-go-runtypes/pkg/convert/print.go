@@ -920,6 +920,10 @@ func (ctx *printContext) objectMembers(node *reflection.RunType) ([]*objectMembe
 		jsonWire := ctx.flags&flagsJsonWire != 0
 		// A typeless `private x;` is how a `.d.ts` hides a private member's type; the id reads it as optional `any`.
 		typeless := member.Visibility != nil && *member.Visibility == reflection.VisibilityPrivate && child.Kind == reflection.KindAny
+		modifiers := ""
+		if !dataOnly {
+			modifiers = classModifiers(member)
+		}
 		members = append(members, &objectMember{
 			name: member.Name,
 			key:  key,
@@ -928,9 +932,9 @@ func (ctx *printContext) objectMembers(node *reflection.RunType) ([]*objectMembe
 			readonly:      member.Readonly && !jsonWire,
 			nonEnumerable: member.NonEnumerable && !dataOnly,
 			child:         child,
-			modifiers:     classModifiers(member),
-			// Only a class spells `get` / `set`: a mapped copy can be optional, which an accessor cannot.
-			accessor:    inClass && accessor,
+			modifiers:     modifiers,
+			// Only a class spells `get` / `set`: a mapped copy or DataOnly type module can be optional, which an accessor cannot.
+			accessor:    inClass && accessor && !dataOnly,
 			accessorTag: accessorTag(member, inClass && !typeless, dataOnly),
 			typeless:    typeless,
 		})

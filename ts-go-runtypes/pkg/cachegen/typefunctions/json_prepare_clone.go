@@ -296,7 +296,7 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 }
 
 func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
-	if rt == nil || rt.ID == "" || ctx.walker == nil {
+	if rt == nil || rt.ID == "" || ctx.walker == nil || hasOptionalConstructorProp(rt, ctx) {
 		return ""
 	}
 	switch ctx.walker.FamilyTag {
@@ -307,6 +307,18 @@ func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 	default:
 		return ""
 	}
+}
+
+// hasOptionalConstructorProp reports whether rt declares an optional `constructor` property: TS checks an object
+// literal's inherited `Object.prototype.constructor: Function` against it, rejecting `{other: v.other}: T_<id>`.
+func hasOptionalConstructorProp(rt *reflection.RunType, ctx *EmitContext) bool {
+	for _, child := range objectMembers(rt) {
+		resolved := ctx.ResolveRef(child)
+		if resolved != nil && resolved.Name == "constructor" && (resolved.Optional || resolved.NonEnumerable) {
+			return true
+		}
+	}
+	return false
 }
 
 // buildSafeIndexSignatureObject copies a key matching no signature untouched, since validation refuses it.
