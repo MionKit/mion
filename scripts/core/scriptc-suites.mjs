@@ -31,7 +31,7 @@ const ts = createRequire(import.meta.url)('typescript');
 
 // The covered suites, with the flag counts they pin: a new flag, a stale one or one of the wrong kind fails the run.
 // `noRun` counts deserialize-form tests (Atomic: 80 less one `not supported`) plus the forms below.
-// Atomic: 3 `Never` reflect forms. Union: 2 method-member mock forms. Object: index-signature, class, callable forms.
+// Atomic: 3 `Never` reflect forms. Object: index-signature, class, callable forms.
 // Native: 10 mock forms (the shared bundle reads globalThis.URL).
 // `noCompile`: DateTime's 8 Temporal cases; CircularGuard's re-entrant getter case (no `Object.defineProperty`).
 const SUITES = [
