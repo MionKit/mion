@@ -95,7 +95,7 @@ export interface ResolverClientOptions {
   // the heaviest single wire item. A spawn flag because it mirrors the immutable plugin option `sourcesContent: false`.
   // A pure wire trim: no artifact changes, and transforms are never disk-cached, so it is not a fingerprint input.
   omitSourcesContent?: boolean;
-  // Extension go-daemon flags (MionExtension.serveArgs), appended to the spawn argv; a respawn replays them.
+  // Extension go-daemon flags (MionExtension.daemonArgs), appended to the spawn argv; a respawn replays them.
   extraArgs?: string[];
 }
 
@@ -137,16 +137,6 @@ function readNonNegativeIntEnv(name: string, fallback: number): number {
 
 // Live ResolverClient instances in LRU order (oldest first, most-recently-used last).
 const activeDaemons = new Set<ResolverClient>();
-
-function evictOverflowDaemons(keep: ResolverClient): void {
-  const cap = readNonNegativeIntEnv('MION_MAX_DAEMONS', DEFAULT_MAX_DAEMONS);
-  if (cap === 0 || activeDaemons.size <= cap) return;
-  for (const candidate of activeDaemons) {
-    if (activeDaemons.size <= cap) break;
-    if (candidate === keep) continue;
-    candidate.evictIfIdle();
-  }
-}
 
 // JSON-per-line framing and the in-flight queue, for a spawned child or a pre-spawned launcher's pipes.
 class MessageTransport {
@@ -590,10 +580,6 @@ export class ResolverClient extends ResolverClientBase {
   // for the whole process and never gets a buildEnd to close it (the `detachResolver` option, runtypes/bun).
   unref(): void {
     this.detachRequested = true;
-    this.applyUnref();
-  }
-
-  private applyUnref(): void {
     this.child?.unref();
     // The stdio pipes are libuv handles of their own and keep the loop alive, so the child handle is not enough.
     unrefHandle(this.child?.stdin);
@@ -602,14 +588,23 @@ export class ResolverClient extends ResolverClientBase {
   }
 
   // Closes an idle stateless child so RAM stays bounded; the next send() respawns it transparently.
-  evictIfIdle(): boolean {
-    if (this.intentionalClose || this.evicted || this.opts.serverMode || this.fatalExit) return false;
-    if (!this.transport.isIdle()) return false;
+  private evictIfIdle(): void {
+    if (this.intentionalClose || this.evicted || this.opts.serverMode || this.fatalExit) return;
+    if (!this.transport.isIdle()) return;
     this.evicted = true;
     this.clearIdleTimer();
     activeDaemons.delete(this);
     this.transport.close();
-    return true;
+  }
+
+  private evictOverflowDaemons(): void {
+    const cap = readNonNegativeIntEnv('MION_MAX_DAEMONS', DEFAULT_MAX_DAEMONS);
+    if (cap === 0 || activeDaemons.size <= cap) return;
+    for (const candidate of activeDaemons) {
+      if (activeDaemons.size <= cap) break;
+      if (candidate === this) continue;
+      candidate.evictIfIdle();
+    }
   }
 
   override close(): void {
@@ -623,7 +618,6 @@ export class ResolverClient extends ResolverClientBase {
   // one-shot lanes rebuild their Program from the same tsconfig or replayed inline-sources handshake, so a
   // fresh child serves requests identically.
   private spawnChild(): void {
-    this.evicted = false;
     this.clearIdleTimer();
     const args = buildResolverArgs(this.cwd, this.tsconfigPath, this.opts);
     // cacheDir rides the child's MION_CACHE_DIR env, not a CLI arg, so concurrent spawns with different cache
@@ -650,6 +644,7 @@ export class ResolverClient extends ResolverClientBase {
       child.kill();
     });
     this.transport = transport;
+    this.evicted = false;
     // A spawn failure (missing binary, host limits) raises 'error' with NO 'exit', so drain in-flight requests
     // instead of hanging callers until their timeout.
     child.on('error', (error) => transport.markClosed(`${SPAWN_FAILED_PREFIX}: ${error.message}`));
@@ -666,23 +661,17 @@ export class ResolverClient extends ResolverClientBase {
         this.clearIdleTimer();
       }
       // The child's own verdict: a fresh child would reach the same one.
-      if (isCurrent && code === RESOLVER_FATAL_EXIT_CODE) {
+      if (isCurrent && !this.evicted && !this.intentionalClose && code === RESOLVER_FATAL_EXIT_CODE) {
         const tail = this.stderrTail.trim();
         this.fatalExit = `${RESOLVER_EXITED} (code ${code})${tail ? `: ${tail}` : ''}`;
       }
       transport.markClosed(isCurrent ? (this.fatalExit ?? RESOLVER_EXITED) : RESOLVER_EXITED);
     });
-    if (this.detachRequested) this.applyUnref();
+    if (this.detachRequested) this.unref();
     activeDaemons.delete(this);
     activeDaemons.add(this);
-    evictOverflowDaemons(this);
+    this.evictOverflowDaemons();
     this.scheduleIdleTimer();
-  }
-
-  private touchDaemon(): void {
-    if (!activeDaemons.has(this)) return;
-    activeDaemons.delete(this);
-    activeDaemons.add(this);
   }
 
   private scheduleIdleTimer(): void {
@@ -711,7 +700,10 @@ export class ResolverClient extends ResolverClientBase {
     if (this.fatalExit) throw new Error(this.fatalExit);
     this.clearIdleTimer();
     if (this.evicted) this.spawnChild();
-    else this.touchDaemon();
+    else if (activeDaemons.has(this)) {
+      activeDaemons.delete(this);
+      activeDaemons.add(this);
+    }
     const attempt = this.transport;
     try {
       let resp: Response;
