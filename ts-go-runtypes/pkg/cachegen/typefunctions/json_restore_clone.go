@@ -125,6 +125,9 @@ func canTypeRestoreObject(rt *reflection.RunType, ctx *EmitContext) bool {
 		if (resolved.Kind == reflection.KindProperty || resolved.Kind == reflection.KindPropertySignature) && resolved.Readonly && (resolved.Optional || resolved.NonEnumerable) {
 			return false
 		}
+		if resolved.Name == "constructor" && (resolved.Optional || resolved.NonEnumerable) {
+			return false
+		}
 		if resolved.Visibility != nil && *resolved.Visibility != reflection.VisibilityPublic {
 			return false
 		}

@@ -251,3 +251,60 @@ func TestWireTypeModulePrinter_EnvelopedUnion(t *testing.T) {
 		t.Errorf("enveloped union wire =\n  %s\nwant:\n  %s", text, want)
 	}
 }
+
+func TestTypeModulePrinter_DataOnlyClassAccessorsAndAbstract(t *testing.T) {
+	roots, modules := typeModules(t, `
+abstract class Base {
+  abstract get id(): number;
+  name: string = '';
+  set secret(_v: string) {}
+}
+type T = Base;
+`, "T")
+	got := modules[roots["T"]]
+	if strings.Contains(got, "abstract") || strings.Contains(got, "get ") || strings.Contains(got, "set ") {
+		t.Errorf("DataOnly class type module must not emit abstract/get/set:\n%s", got)
+	}
+	if !strings.Contains(got, "id: number") || !strings.Contains(got, "secret?: string") {
+		t.Errorf("DataOnly class type module missing expected properties:\n%s", got)
+	}
+}
+
+func TestWireTypeModulePrinter_OverlappingIndexSignatures(t *testing.T) {
+	strNode := &reflection.RunType{ID: "s", Kind: reflection.KindString}
+	numNode := &reflection.RunType{ID: "n", Kind: reflection.KindNumber}
+	bigNode := &reflection.RunType{ID: "b", Kind: reflection.KindBigInt}
+	unionNode := &reflection.RunType{ID: "u", Kind: reflection.KindUnion, Children: []*reflection.RunType{bigNode, numNode}}
+	obj := &reflection.RunType{
+		ID:   "ov1",
+		Kind: reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{
+			{Kind: reflection.KindIndexSignature, Index: strNode, Child: unionNode},
+			{Kind: reflection.KindIndexSignature, Index: numNode, Child: bigNode},
+		},
+	}
+	hooks := schemadoc.WireHooks{
+		UnionLayout: func(*reflection.RunType) *schemadoc.UnionWireLayout {
+			return &schemadoc.UnionWireLayout{
+				Wraps: true,
+				Atomics: []schemadoc.UnionWireAtomic{
+					{Index: 0, Node: bigNode},
+					{Index: 1, Node: numNode},
+				},
+			}
+		},
+	}
+	printer := convert.NewWireTypeModulePrinter(func(string) *reflection.RunType { return nil }, hooks)
+	text, _, err := printer.TypeModuleText(obj)
+	if err != nil {
+		t.Fatalf("print overlapping wire index sigs: %v", err)
+	}
+	spelled := convert.ReplaceDeclRefs(text, func(key string) string {
+		id, _ := convert.WireModuleID(key)
+		return "W_" + id
+	})
+	want := "{[key: string]: W_u | string; [key: number]: string}"
+	if spelled != want {
+		t.Errorf("overlapping wire index sigs = %q, want %q", spelled, want)
+	}
+}

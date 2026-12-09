@@ -749,6 +749,36 @@ func (ctx *printContext) objectMemberTexts(members []*objectMember, indexes []in
 		}
 		texts = append(texts, text)
 	}
+	if ctx.flags&flagsJsonWire != 0 && len(indexes) > 1 {
+		keyTexts := make([]string, len(indexes))
+		valTexts := make([]string, len(indexes))
+		seenVals := make(map[string]bool, len(indexes))
+		var unionVals []string
+		for i, index := range indexes {
+			kt, kd := ctx.typeExpr(index.key)
+			if kd != nil {
+				return nil, kd
+			}
+			vt, vd := ctx.typeExpr(index.value)
+			if vd != nil {
+				return nil, vd
+			}
+			keyTexts[i], valTexts[i] = kt, vt
+			if !seenVals[vt] {
+				seenVals[vt] = true
+				unionVals = append(unionVals, vt)
+			}
+		}
+		widened := strings.Join(unionVals, " | ")
+		for i, index := range indexes {
+			vt := valTexts[i]
+			if index.key.Kind == reflection.KindString {
+				vt = widened
+			}
+			texts = append(texts, fmt.Sprintf("%s[key: %s]: %s", readonlyPrefix(index.readonly), keyTexts[i], vt))
+		}
+		return texts, nil
+	}
 	for _, index := range indexes {
 		indexText, indexDiag := ctx.indexSignatureText(index)
 		if indexDiag != nil {

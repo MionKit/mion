@@ -868,7 +868,7 @@ func (w *Walker) createFnInContext(body string, codeType CodeType, params, args 
 	if codeType != CodeRB {
 		prefix = "return "
 	}
-	w.ContextItems.set(name, "const "+name+" = function("+strings.Join(params, ",")+"){"+prefix+body+"}")
+	w.ContextItems.set(name, "const "+name+" = function("+strings.Join(params, ",")+")"+w.tsAnn(": any")+"{"+prefix+body+"}")
 	return name + "(" + strings.Join(args, ",") + ")"
 }
 
