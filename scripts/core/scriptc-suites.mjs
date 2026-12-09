@@ -121,10 +121,37 @@ const SUITES = [
   {name: 'cloning/LargeObjects', noCompile: 0, noRun: 1},
   {name: 'cloning/Realworld', noCompile: 0, noRun: 0},
   {name: 'overrides/overrides', noCompile: 0, noRun: 2},
-  {name: 'id-integrity/dataonly', noCompile: 0, noRun: 0},
+  {
+    name: 'id-integrity/dataonly',
+    noCompile: 41,
+    noRun: 0,
+    idIntegrity: {
+      describe: 'id-integrity / DataOnly — createValidateFn<DataOnly<T>>() validates the same samples as createValidateFn<T>()',
+      assertFn: 'assertDataOnlyEquivalence',
+      groups: 'validation',
+    },
+  },
   {name: 'id-integrity/distinctness', noCompile: 0, noRun: 0},
-  {name: 'id-integrity/serializers', noCompile: 0, noRun: 0},
-  {name: 'id-integrity/validators', noCompile: 0, noRun: 0},
+  {
+    name: 'id-integrity/serializers',
+    noCompile: 19,
+    noRun: 9,
+    idIntegrity: {
+      describe: 'id-integrity / serializers — value-first schema encoder output equals type-first',
+      assertFn: 'assertSerializerIdIntegrity',
+      groups: 'serialization',
+    },
+  },
+  {
+    name: 'id-integrity/validators',
+    noCompile: 41,
+    noRun: 0,
+    idIntegrity: {
+      describe: 'id-integrity / validators — value-first schema ↔ type-first resolve one cached factory',
+      assertFn: 'assertValidatorIdIntegrity',
+      groups: 'validation',
+    },
+  },
   {name: 'value-first-define/valueFirst', noCompile: 5, noRun: 38},
   {name: 'mocking/isMultipleOf', noCompile: 0, noRun: 0},
   {name: 'mocking/mockCreditCard', noCompile: 0, noRun: 1},
@@ -611,15 +638,72 @@ async function runPool(items, concurrency, fn) {
   await Promise.all(workers);
 }
 
-// Shards a suite along `shardBounds` to stay under scriptc 0.5.1's per-binary branded-type lowering limit.
-function shardEntries(suite) {
-  const rel = suiteRelPath(suite);
-  const entry = path.join(OUT_DIR, 'test/scriptc-suites', rel);
-  const binary = path.join(BIN_DIR, suiteKey(suite).replaceAll(/[/:]/g, '-'));
-  if (!suite.shardBounds?.length) return [{suite, entry, binary}];
-  const dataFile = path.join(OUT_DIR, 'test/scriptc-suites', rel.replace(/\.test\.ts$/, '.ts'));
+// Each entry is a list of [suiteName, groupName, fileBase, shardBounds?] specs combined into one shard binary
+// (or split along shardBounds for StringFormat/DateTime which hit scriptc 0.5.1's per-binary SC2009 limit).
+const ID_INTEGRITY_SHARDS = {
+  validation: [
+    [
+      ['validation', 'REALWORLD', 'Realworld'],
+      ['validation', 'ATOMIC', 'Atomic'],
+      ['validation', 'ARRAY', 'Array'],
+      ['validation', 'TUPLE', 'Tuple'],
+    ],
+    [
+      ['validation', 'OBJECT', 'Object'],
+      ['validation', 'UNION', 'Union'],
+    ],
+    [
+      ['validation', 'TEMPLATE_LITERAL', 'TemplateLiteral'],
+      ['validation', 'NATIVE', 'Native'],
+      ['validation', 'CIRCULAR', 'Circular'],
+      ['validation', 'UTILITY', 'Utility'],
+      ['validation', 'TYPE_MAPPINGS', 'TypeMappings'],
+      ['validation', 'DATETIME', 'DateTime'],
+    ],
+    [
+      ['format-validation', 'REALWORLD', 'Realworld'],
+      ['format-validation', 'STRUCTURAL_FORMAT', 'StructuralFormat'],
+      ['format-validation', 'NUMBER_FORMAT', 'NumberFormat'],
+      ['format-validation', 'BIGINT_FORMAT', 'BigintFormat'],
+    ],
+    [['format-validation', 'STRING_FORMAT', 'StringFormat', [11, 14, 24, 28, 54, 61]]],
+    [['format-validation', 'DATETIME', 'DateTime', [3]]],
+  ],
+  serialization: [
+    [
+      ['serialization', 'REALWORLD', 'Realworld'],
+      ['serialization', 'ATOMIC', 'Atomic'],
+      ['serialization', 'ARRAYS', 'Arrays'],
+      ['serialization', 'TUPLES', 'Tuples'],
+      ['serialization', 'FUNCTIONS', 'Functions'],
+    ],
+    [['serialization', 'OBJECTS', 'Objects']],
+    [
+      ['serialization', 'RECORDS', 'Records'],
+      ['serialization', 'UNIONS', 'Unions'],
+      ['serialization', 'UTILITY_TYPES', 'UtilityTypes'],
+    ],
+    [
+      ['serialization', 'ITERABLES', 'Iterables'],
+      ['serialization', 'CIRCULAR_REFS', 'CircularRefs'],
+      ['serialization', 'TEMPLATE_LITERALS', 'TemplateLiterals'],
+      ['serialization', 'OTHERS', 'Others'],
+      ['serialization', 'EXTRA_PARAMS', 'ExtraParams'],
+      ['serialization', 'LARGE_OBJECTS', 'LargeObjects'],
+      ['serialization', 'DATETIME', 'DateTime'],
+    ],
+    [
+      ['format-serialization', 'REALWORLD', 'Realworld'],
+      ['format-serialization', 'STRING_FORMAT', 'StringFormat'],
+      ['format-serialization', 'NUMBER_FORMAT', 'NumberFormat'],
+      ['format-serialization', 'BIGINT_FORMAT', 'BigintFormat'],
+      ['format-serialization', 'DATETIME', 'DateTime'],
+    ],
+  ],
+};
+
+function shardDataFile(dataFile, base, shardBounds, suffix) {
   const dataText = readFileSync(dataFile, 'utf8');
-  const testText = readFileSync(entry, 'utf8');
   const sourceFile = ts.createSourceFile(dataFile, dataText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const caseProps = [];
   const visit = (node) => {
@@ -635,11 +719,10 @@ function shardEntries(suite) {
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
-  const cuts = [0, ...suite.shardBounds.filter((cut) => cut > 0 && cut < caseProps.length), caseProps.length];
-  if (cuts.length <= 2) return [{suite, entry, binary}];
-  const base = path.basename(suite.name);
+  const cuts = [0, ...shardBounds.filter((cut) => cut > 0 && cut < caseProps.length), caseProps.length];
+  if (cuts.length <= 2) return [`${base}.ts`];
   const dir = path.dirname(dataFile);
-  const tasks = [];
+  const names = [];
   for (let shard = 0; shard < cuts.length - 1; shard++) {
     let shardData = dataText;
     for (let i = caseProps.length - 1; i >= 0; i--) {
@@ -648,13 +731,73 @@ function shardEntries(suite) {
       const end = dataText[prop.getEnd()] === ',' ? prop.getEnd() + 1 : prop.getEnd();
       shardData = shardData.slice(0, prop.getFullStart()) + shardData.slice(end);
     }
-    const shardDataName = `${base}.__shard${shard}.ts`;
+    const shardDataName = `${base}.${suffix}${shard}.ts`;
     writeFileSync(path.join(dir, shardDataName), shardData);
+    names.push(shardDataName);
+  }
+  return names;
+}
+
+// Shards a suite along `shardBounds` (or per table batch for `idIntegrity`) to stay under scriptc 0.5.1's per-binary limits.
+function shardEntries(suite) {
+  const rel = suiteRelPath(suite);
+  const entry = path.join(OUT_DIR, 'test/scriptc-suites', rel);
+  const binary = path.join(BIN_DIR, suiteKey(suite).replaceAll(/[/:]/g, '-'));
+  if (suite.idIntegrity) {
+    const {describe: desc, assertFn, groups} = suite.idIntegrity;
+    const outSuitesDir = path.join(OUT_DIR, 'test/scriptc-suites/suites');
+    const idDir = path.dirname(entry);
+    const base = path.basename(suite.name);
+    const tasks = [];
+    let shardIndex = 0;
+    const caseType = groups === 'serialization' ? 'SerializationCase' : 'ValidationCase';
+    const caseTypeFile = groups === 'serialization' ? '../serialization/types.ts' : '../validation/types.ts';
+    const writeShard = (items) => {
+      const shardEntry = path.join(idDir, `${base}.__shard${shardIndex}.test.ts`);
+      const imports = items
+        .map(({suiteName, groupName, dataName}, idx) => `import {${groupName} as G${idx}} from '../${suiteName}/${dataName}';`)
+        .join('\n');
+      const loops = items
+        .map(
+          ({suiteName, groupName}, idx) =>
+            `  const c${idx}: Record<string, ${caseType}> = G${idx};\n` +
+            `  for (const c of Object.values(c${idx})) it(\`${suiteName} / ${groupName} — \${c.title}\`, () => ${assertFn}(c));`
+        )
+        .join('\n');
+      const code =
+        `import {describe, it} from '../../util/nativeRunner.ts';\n` +
+        `${imports}\n` +
+        `import type {${caseType}} from '${caseTypeFile}';\n` +
+        `import {${assertFn}} from '../../util/idIntegrityAsserts.ts';\n` +
+        `describe(${JSON.stringify(desc)}, () => {\n${loops}\n});\n`;
+      writeFileSync(shardEntry, code);
+      tasks.push({suite, entry: shardEntry, binary: `${binary}__shard${shardIndex}`});
+      shardIndex++;
+    };
+    for (const batch of ID_INTEGRITY_SHARDS[groups]) {
+      if (batch.length === 1 && batch[0][3]?.length) {
+        const [suiteName, groupName, fileBase, bounds] = batch[0];
+        const dataFile = path.join(outSuitesDir, suiteName, `${fileBase}.ts`);
+        const dataNames = shardDataFile(dataFile, fileBase, bounds, `__id_${base}_`);
+        for (const dataName of dataNames) writeShard([{suiteName, groupName, dataName}]);
+      } else {
+        writeShard(batch.map(([suiteName, groupName, fileBase]) => ({suiteName, groupName, dataName: `${fileBase}.ts`})));
+      }
+    }
+    return tasks;
+  }
+  if (!suite.shardBounds?.length) return [{suite, entry, binary}];
+  const dataFile = path.join(OUT_DIR, 'test/scriptc-suites', rel.replace(/\.test\.ts$/, '.ts'));
+  const testText = readFileSync(entry, 'utf8');
+  const base = path.basename(suite.name);
+  const dir = path.dirname(dataFile);
+  const dataNames = shardDataFile(dataFile, base, suite.shardBounds, '__shard');
+  if (dataNames.length <= 1) return [{suite, entry, binary}];
+  return dataNames.map((shardDataName, shard) => {
     const shardEntry = path.join(dir, `${base}.__shard${shard}.test.ts`);
     writeFileSync(shardEntry, testText.replaceAll(`./${base}.ts`, `./${shardDataName}`));
-    tasks.push({suite, entry: shardEntry, binary: `${binary}__shard${shard}`});
-  }
-  return tasks;
+    return {suite, entry: shardEntry, binary: `${binary}__shard${shard}`};
+  });
 }
 
 function walkTestFiles(dir, prefix = '') {
@@ -680,6 +823,33 @@ async function runPass({suites, label, vitestConfig, extraCompileArgs, fixedTupl
       undefined,
       NO_COMPILE_TESTS[key]
     );
+    if (suite.idIntegrity) {
+      const mapTitle = (prefix) =>
+        prefix.startsWith('$ - ')
+          ? prefix.slice('$ - '.length)
+          : prefix.endsWith(' — ')
+            ? prefix.slice(0, -' — '.length)
+            : prefix;
+      const mappedNoCompile = [];
+      const mappedNoRun = [];
+      const mappedReasons = new Map();
+      for (const prefix of flags.noCompile) {
+        const pattern = `$ — ${mapTitle(prefix)}`;
+        mappedNoCompile.push(pattern);
+        if (flags.reasons.has(prefix)) mappedReasons.set(pattern, flags.reasons.get(prefix));
+      }
+      if (suite.idIntegrity.groups === 'serialization') {
+        for (const prefix of flags.noRun) {
+          if (!prefix.startsWith('$ - ')) continue;
+          const pattern = `$ — ${mapTitle(prefix)}`;
+          mappedNoRun.push(pattern);
+          if (flags.reasons.has(prefix)) mappedReasons.set(pattern, flags.reasons.get(prefix));
+        }
+      }
+      flags.noCompile = [...new Set(mappedNoCompile)];
+      flags.noRun = [...new Set(mappedNoRun)];
+      flags.reasons = mappedReasons;
+    }
     if (NO_RUN_TESTS[key]) flags.noRun.push(...NO_RUN_TESTS[key]);
     flagsBySuite.set(key, flags);
     if (flags.noRun.length) noRunEntries.push([key, flags.noRun]);
@@ -690,13 +860,63 @@ async function runPass({suites, label, vitestConfig, extraCompileArgs, fixedTupl
   mkdirSync(BIN_DIR, {recursive: true});
   const nativeBySuite = new Map(suites.map((suite) => [suiteKey(suite), new Map()]));
   const noRunBySuite = new Map();
-  const tasks = suites.flatMap((suite) => shardEntries(suite));
+  const suiteKeysInPass = new Set(suites.map(suiteKey));
+  const sourceMetaByKey = new Map();
+  for (const [groups, batches] of Object.entries(ID_INTEGRITY_SHARDS)) {
+    for (const batch of batches) {
+      for (const [suiteName, groupName, fileBase] of batch) {
+        sourceMetaByKey.set(`${suiteName}/${fileBase}`, {groups, suiteName, groupName, fileBase});
+      }
+    }
+  }
+  const piggybackByGroups = new Map();
+  const piggybackedKeys = new Set();
+  for (const suite of suites) {
+    if (!suite.idIntegrity) continue;
+    const {groups} = suite.idIntegrity;
+    const allSourcesPresent = ID_INTEGRITY_SHARDS[groups].every((batch) =>
+      batch.every(([suiteName, , fileBase]) => suiteKeysInPass.has(`${suiteName}/${fileBase}`))
+    );
+    if (!allSourcesPresent) continue;
+    piggybackedKeys.add(suiteKey(suite));
+    const list = piggybackByGroups.get(groups) ?? [];
+    list.push(suite);
+    piggybackByGroups.set(groups, list);
+  }
+  const tasks = suites.flatMap((suite) => (piggybackedKeys.has(suiteKey(suite)) ? [] : shardEntries(suite)));
+  for (const task of tasks) {
+    const meta = sourceMetaByKey.get(suiteKey(task.suite));
+    const piggybacks = meta ? piggybackByGroups.get(meta.groups) : undefined;
+    if (!piggybacks?.length) continue;
+    task.piggyback = piggybacks;
+    const entryText = readFileSync(task.entry, 'utf8');
+    const dataMatch = entryText.match(new RegExp(`from '\\./(${meta.fileBase}(?:\\.__shard\\d+)?\\.ts)'`));
+    const dataName = dataMatch ? dataMatch[1] : `${meta.fileBase}.ts`;
+    const caseType = meta.groups === 'serialization' ? 'SerializationCase' : 'ValidationCase';
+    const caseTypeFile = meta.groups === 'serialization' ? '../serialization/types.ts' : '../validation/types.ts';
+    const assertFns = [...new Set(piggybacks.map((p) => p.idIntegrity.assertFn))].join(', ');
+    const blocks = piggybacks
+      .map(
+        (p) =>
+          `describe(${JSON.stringify(p.idIntegrity.describe)}, () => {\n` +
+          `  for (const c of Object.values(__idCases)) it(\`${meta.suiteName} / ${meta.groupName} — \${c.title}\`, () => ${p.idIntegrity.assertFn}(c));\n` +
+          `});`
+      )
+      .join('\n');
+    const appendix =
+      `\nimport {${meta.groupName} as __idGroup} from './${dataName}';\n` +
+      `import type {${caseType} as __IdCase} from '${caseTypeFile}';\n` +
+      `import {${assertFns}} from '../../util/idIntegrityAsserts.ts';\n` +
+      `const __idCases: Record<string, __IdCase> = __idGroup;\n` +
+      `${blocks}\n`;
+    writeFileSync(task.entry, entryText + appendix);
+  }
   const concurrency = availableParallelism();
   let failed = false;
   console.log(
     `-> scriptc build + run [${label}] (${suites.length} entries, ${tasks.length} binaries, concurrency ${Math.min(tasks.length, concurrency)})`
   );
-  await runPool(tasks, concurrency, async ({suite, entry, binary}) => {
+  await runPool(tasks, concurrency, async ({suite, entry, binary, piggyback}) => {
     const key = suiteKey(suite);
     const build = await execAsync(SCRIPTC, ['build', entry, '-o', binary], {cwd: OUT_DIR, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
     if (build.status !== 0) {
@@ -704,9 +924,14 @@ async function runPass({suites, label, vitestConfig, extraCompileArgs, fixedTupl
       failed = true;
       return;
     }
-    const run = await execAsync(binary, ['--suite', key], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
+    const suiteArg = piggyback?.length ? [key, ...piggyback.map(suiteKey)].join(',') : key;
+    const run = await execAsync(binary, ['--suite', suiteArg], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
     const merged = nativeBySuite.get(key);
-    for (const [name, status] of parseNativeResults(run.stdout)) merged.set(name, status);
+    for (const [name, status] of parseNativeResults(run.stdout)) {
+      const target = piggyback?.find((p) => name.startsWith(p.idIntegrity.describe + ' > '));
+      if (target) nativeBySuite.get(suiteKey(target)).set(name, status);
+      else merged.set(name, status);
+    }
   });
   if (failed) throw new Error(`scriptc-suites: build failed [${label}]`);
   console.log(`-> vitest (${label})`);
@@ -758,10 +983,11 @@ async function main() {
     console.error(`scriptc-suites: --suite needs a name. Try: ${allKeys.slice(0, 10).join(' | ')} ...`);
     process.exit(2);
   }
+  const filters = only ? only.split(',').filter(Boolean) : [];
   const matchesFilter = (entry) => {
+    if (filters.length === 0) return true;
     const key = suiteKey(entry);
-    if (!only) return true;
-    return only.endsWith('/') || only.endsWith(':') ? key.startsWith(only) : key === only;
+    return filters.some((f) => (f.endsWith('/') || f.endsWith(':') ? key.startsWith(f) : key === f));
   };
   const suites = allDefault.filter(matchesFilter);
   const fixedSuites = allFixedTuples.filter(matchesFilter);
