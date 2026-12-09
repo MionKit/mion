@@ -413,13 +413,7 @@ func writePropAssignments(builder *strings.Builder, props []safePropEmit, option
 	}
 }
 
-// buildSafeObjectClone assembles the clone of the declared keys, built purely from the declared
-// type shape (never `{...sourceV}`), which is how this strategy strips undeclared keys for free.
-// All-required props give a CodeE object literal; mixed optionality gives a self-returning CodeRB
-// accumulator, so optional props need no per-prop object spread.
-// The CodeRB block is NOT hoisted here, the caller decides: a caller in statement position splices
-// it, one in expression position (a union member wrapped in `[-1, …]`) hoists it into a context fn.
-// Assumes len(props) > 0; the parent emit gates the empty case.
+// buildSafeObjectClone assumes len(props) > 0; callers splice CodeRB in statement position or hoist it in expressions.
 func buildSafeObjectClone(rt *reflection.RunType, props []safePropEmit, ctx *EmitContext) RTCode {
 	hasOptional := false
 	for _, p := range props {

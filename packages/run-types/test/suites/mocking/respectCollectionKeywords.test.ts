@@ -1,19 +1,6 @@
-// Mock soundness for the COLLECTION keywords in COMBINATION — `uniqueItems`
-// together with the count bounds, and with `contains` / `minContains` /
-// `maxContains` — across all three collection families.
-//
-// Why a separate file rather than more cases in the format-validation matrix:
-// that matrix pins each keyword on its own, one draw per lane. What can only
-// break in combination is the SHAPE of the draw, and that needs many draws. The
-// generator does not reject-sample its way to `maxContains: 1`; it places
-// exactly `minContains` matching entries and then fills with entries the matcher
-// definitively rejects, so the per-entry counts are exact by construction. These
-// tests assert that construction holds over 200 draws, per shape.
-//
-// Distinctness is checked with a LOCAL JSON key rather than the walker's own
-// canonical form, so the assertion is not the code under test. That is sound
-// here only because every drawn object comes from one shape and so has one fixed
-// key order.
+// Separate from the format-validation matrix (which pins one keyword / one draw) to test combined
+// collection keywords across 200 draws. Distinctness uses a local JSON key instead of the walker's
+// canonical form so assertions are independent (sound because each drawn object has fixed key order).
 
 import {describe, it, expect} from 'vitest';
 import {createValidateFn, type DataOnly} from '@mionjs/run-types';
@@ -28,12 +15,7 @@ const entriesOf = (value: unknown): unknown[] => {
   if (value instanceof Set) return [...value];
   return value as unknown[];
 };
-// A PRIMITIVE is keyed by its type and text, an object by its JSON. Both halves
-// are needed for a wide (`unknown`) member: plain `JSON.stringify` has no form
-// for a bigint (it throws) and renders NaN / Infinity / null all as `null`, so a
-// Set legitimately holding several of those looked like a repeat. Nested
-// non-finite numbers would still collide, which is fine because the object
-// shapes drawn here carry finite ones.
+// Plain JSON.stringify throws on bigint and collapses NaN/Infinity/null; nested objects drawn here hold finite numbers.
 const jsonKey = (item: unknown): string => {
   if (item === null || typeof item !== 'object') return `${typeof item}:${String(item)}`;
   if (item instanceof Date) return `date:${item.toISOString()}`;
@@ -45,8 +27,6 @@ const jsonKey = (item: unknown): string => {
 const allDistinct = (items: readonly unknown[]): boolean => new Set(items.map(jsonKey)).size === items.length;
 
 describe('mock: uniqueItems together with the count bounds', () => {
-  // One bag, the three families. Every draw must validate, sit inside the
-  // bounds, and hold no two entries equal by value.
   const arraySchema = RT.array(RT.object({id: TF.number()}), {minItems: 3, maxItems: 5, uniqueItems: true});
   const setSchema = RT.set(RT.object({id: TF.number()}), {minItems: 3, maxItems: 5, uniqueItems: true});
   const mapSchema = RT.map(RT.object({id: TF.number()}), TF.string(), {minItems: 3, maxItems: 5, uniqueItems: true});

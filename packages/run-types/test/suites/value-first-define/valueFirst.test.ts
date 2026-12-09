@@ -1,5 +1,3 @@
-// value-first define — every VALUE_FIRST_SUITE case run through validate (per form) and a light getValidationErrors
-// contract check, each delegating to its shared helper in util/validationAsserts.ts.
 import {describe, it} from 'vitest';
 import {VALUE_FIRST_SUITE} from './index.ts';
 import {

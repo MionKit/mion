@@ -72,7 +72,6 @@ export function summarize({node, native, flags}) {
   return {total: node.size, passed, skipped, leftOut: flags.noCompile.size};
 }
 
-/** Verifies every test file on disk is either covered by the lane or listed as JS-only with a reason. */
 export function findCoverageProblems({diskFiles, coveredFiles, jsOnlyEntries}) {
   const problems = [];
   const diskSet = new Set(diskFiles);
@@ -93,7 +92,6 @@ export function findCoverageProblems({diskFiles, coveredFiles, jsOnlyEntries}) {
   return problems;
 }
 
-/** Aggregates per-suite totals and reason-grouped skip counts for the end-of-run summary. */
 export function summarizeRun({entries, jsOnlyCount}) {
   let suites = 0;
   let total = 0;
@@ -128,7 +126,6 @@ export function summarizeRun({entries, jsOnlyCount}) {
   };
 }
 
-/** Formats the end-of-run summary lines. */
 export function formatRunSummary(summary) {
   const lines = [
     `-> summary: ${summary.suites} suites, ${summary.jsOnly} JS-only files`,
