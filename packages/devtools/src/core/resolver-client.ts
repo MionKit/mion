@@ -131,6 +131,14 @@ function readNonNegativeIntEnv(name: string, fallback: number): number {
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
+export function readMaxDaemons(): number {
+  return readNonNegativeIntEnv('MION_MAX_DAEMONS', DEFAULT_MAX_DAEMONS);
+}
+
+export function readDaemonIdleMs(): number {
+  return readNonNegativeIntEnv('MION_DAEMON_IDLE_MS', DEFAULT_DAEMON_IDLE_MS);
+}
+
 // Live ResolverClient instances in LRU order (oldest first, most-recently-used last).
 const activeDaemons = new Set<ResolverClient>();
 

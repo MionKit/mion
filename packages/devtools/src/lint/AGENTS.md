@@ -33,3 +33,8 @@
     tsconfig `downgradeErrors` the `go-daemon --sources ops` checker echoes on `scanFiles`.
   - Info → `mion/info`. Off by default, like in the build.
 - Change one finding via directive comments or the tsconfig (build reads both). NEVER in the lint config.
+
+## Daemon lifecycle
+
+- `spawn-shim.ts` is a reusable pre-forked supervisor (FIFO stdin `start`/`stop` commands) so evicted daemons can respawn under `oxlint` on Linux without hitting post-load `fork()` `ENOMEM`.
+- `lint-worker.ts` enforces `MION_DAEMON_IDLE_MS` and coordinates `MION_MAX_DAEMONS` across lint worker threads via `BroadcastChannel` (`LINT_DAEMON_CHANNEL`); evicted daemons recover transparently on the next linted file.
