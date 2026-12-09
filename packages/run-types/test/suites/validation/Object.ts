@@ -477,12 +477,6 @@ export const OBJECT = {
 
   interface_with_method: {
     title: 'Method property',
-    scriptc: {
-      skip: 'no-run',
-      forms: ['mockType/static', 'mockType/reflect'],
-      reason: 'the mock leaves the function member `cb` undefined, and the binary checks the returned value against its type',
-      version: '0.5.1',
-    },
     description:
       "Interface with a method, where function-typed properties are skipped from validate so `validate({name:'x'})` passes even without `cb`.",
     validateNotes: [

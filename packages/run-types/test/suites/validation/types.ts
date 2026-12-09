@@ -37,6 +37,11 @@ type ValidateThunk = Thunk<AnyValidateFn>;
 type AnyStandardSchema = StandardSchemaV1<unknown>;
 type StandardSchemaThunk = Thunk<AnyStandardSchema>;
 
+/** Mock factory-field thunk. Widened to `=> unknown` because `DataOnly<T>` is
+ *  checked invariantly across generic instantiations of `MockTypeFn<T>`. **/
+type AnyMockTypeFn = (options?: Parameters<MockTypeFn>[0]) => unknown;
+type MockTypeThunk = Thunk<AnyMockTypeFn>;
+
 /** One atomic-type case in the shared suite.
  *
  *  HARDENING CONTRACT: every testing-function thunk below is REQUIRED — a case
@@ -147,11 +152,11 @@ export interface ValidationCase {
   /** Plugin-rewritten thunk returning the mock generator — STATIC
    *  form. Caller supplies `T` explicitly. The adapter generates N
    *  values (default 20) and asserts each passes `validate<T>()`. */
-  mockType: Thunk<MockTypeFn<unknown>>;
+  mockType: MockTypeThunk;
   /** Plugin-rewritten thunk returning the mock generator — REFLECT
    *  form. `T` inferred from a runtime value's declared type. Write a union value `x as U`:
    *  `const v: U = x` narrows `T` to `x`'s type while the mock makes any `U` member. */
-  mockTypeReflect: Thunk<MockTypeFn<unknown>>;
+  mockTypeReflect: MockTypeThunk;
   /** Adapter expectation for the mock case:
    *  - `'value'` (default) — every generated value must pass `validate<T>()`.
    *  - `'throw'` — calling the mock fn must throw (e.g. `never`).

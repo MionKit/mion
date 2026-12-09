@@ -2,6 +2,7 @@
 // `defaultMockOptions` before walking the runtype graph.
 
 import type {StringParams} from '../formats/string/stringFormats.ts';
+import type {DataOnly} from '../runtypes/dataOnly.ts';
 import type {RunType} from '../runtypes/types.ts';
 import type {MockRandom} from './mockRandom.ts';
 
@@ -123,18 +124,7 @@ export interface MockNodeContext {
 }
 
 /** Call-time options are typed loosely so the return type stays structurally stable across `T`. **/
-export type MockTypeFn<T = unknown> = (options?: DeepPartial<RunTypeMockOptions>) => MockValue<T>;
-
-/** A RegExp or function is not data, so it mocks to `undefined` unless `nonDataTypes` is on, also as an array item. **/
-export type MockValue<T> = T extends NotData
-  ? T | undefined
-  : T extends readonly (infer Item)[]
-    ? [Extract<Item, NotData>] extends [never]
-      ? T
-      : {[K in keyof T]: MockValue<T[K]>}
-    : T;
-
-type NotData = RegExp | ((...args: never[]) => unknown);
+export type MockTypeFn<T = unknown> = (options?: DeepPartial<RunTypeMockOptions>) => DataOnly<T>;
 
 /** Recursive Partial — every object branch becomes optional. **/
 export type DeepPartial<T> = T extends object ? (T extends ReadonlyArray<unknown> ? T : {[K in keyof T]?: DeepPartial<T[K]>}) : T;
