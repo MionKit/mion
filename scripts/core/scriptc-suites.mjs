@@ -220,7 +220,7 @@ const SUITES = [
   {name: 'features/jsonShapeWire', noCompile: 0, noRun: 0},
   {name: 'features/jsonValueFactories', noCompile: 0, noRun: 1, solo: true},
   {name: 'features/kindConstants', noCompile: 0, noRun: 1},
-  {name: 'features/knowsType', noCompile: 0, noRun: 0},
+  {name: 'features/knowsType', noCompile: 0, noRun: 0, solo: true},
   {name: 'features/labeledSlots', noCompile: 0, noRun: 0, solo: true},
   {name: 'features/marker-call-position', noCompile: 0, noRun: 0},
   {name: 'features/mixedRecord', noCompile: 0, noRun: 0, solo: true},
