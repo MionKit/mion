@@ -72,6 +72,39 @@ func WireTypeRefsIn(text string) []string {
 	return prefixedRefsIn(text, constants.WireTypeRefPrefix)
 }
 
+// StripWireTypeRef drops standalone ` as W_<id>` casts and degrades remaining standalone `W_<id>` refs to `unknown`.
+func StripWireTypeRef(text, typeID string) string {
+	wireName := WireTypeRef(typeID)
+	if !strings.Contains(text, wireName) {
+		return text
+	}
+	var out strings.Builder
+	out.Grow(len(text))
+	for offset := 0; offset < len(text); {
+		index := strings.Index(text[offset:], wireName)
+		if index < 0 {
+			out.WriteString(text[offset:])
+			break
+		}
+		start := offset + index
+		end := start + len(wireName)
+		standalone := (start == 0 || !isIdentPart(text[start-1])) && (end == len(text) || !isIdentPart(text[end]))
+		if !standalone {
+			out.WriteString(text[offset:end])
+			offset = end
+			continue
+		}
+		if start-offset >= len(" as ") && text[start-len(" as "):start] == " as " {
+			out.WriteString(text[offset : start-len(" as ")])
+		} else {
+			out.WriteString(text[offset:start])
+			out.WriteString("unknown")
+		}
+		offset = end
+	}
+	return out.String()
+}
+
 func prefixedRefsIn(text, prefix string) []string {
 	var ids []string
 	for offset := 0; ; {
