@@ -1,12 +1,20 @@
 // Builds run-types suites as scriptc native binaries and checks they pass the same tests as node, by test name.
 // Copies live in test/scriptc-suites/ (gitignored, removed unless --keep); `no-run` cases build but report skipped.
 import {execFile, execFileSync, spawnSync} from 'node:child_process';
-import {existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {availableParallelism} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {compareSuite, parseNativeResults, parseVitestResults, summarize} from '../lib/scriptc-compare.mjs';
+import {
+  compareSuite,
+  findCoverageProblems,
+  formatRunSummary,
+  parseNativeResults,
+  parseVitestResults,
+  summarize,
+  summarizeRun,
+} from '../lib/scriptc-compare.mjs';
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 const PACKAGE_ROOT = path.join(REPO_ROOT, 'packages/run-types');
@@ -17,6 +25,7 @@ const BIN_DIR = path.join(COPY_ROOT, '.bin');
 const BINARY = path.join(REPO_ROOT, 'mion-bin/mion');
 const TSCONFIG = path.join(PACKAGE_ROOT, 'tsconfig.scriptc.json');
 const VITEST_CONFIG = path.join(PACKAGE_ROOT, 'vitest.ts-emit.config.ts');
+const FIXED_TUPLES_VITEST_CONFIG = path.join(PACKAGE_ROOT, 'vitest.fixedTuples.config.ts');
 const RUNNER = path.join(TEST_ROOT, 'util/nativeRunner.ts');
 const SCRIPTC = path.join(REPO_ROOT, 'node_modules/.bin/scriptc');
 const ts = createRequire(import.meta.url)('typescript');
@@ -161,7 +170,7 @@ const NO_RUN_TESTS = {
   ],
 };
 
-// Standalone `.test.ts` `it(...)` tests flagged `no-compile` (scriptc 0.5.1: branded URL SC2008, Temporal SC2020).
+// Standalone `.test.ts` `it(...)` / `test(...)` tests flagged `no-compile` (scriptc 0.5.1: branded URL SC2008, Temporal SC2020).
 const NO_COMPILE_TESTS = {
   'parse/Atomic': ['URL format (static & reflection)'],
   'parse/DateTime': [
@@ -177,12 +186,23 @@ const NO_COMPILE_TESTS = {
   ],
 };
 
+// Feature test files under `packages/run-types/test/features/`.
+const FEATURES = [];
+
+// Fixed-tuples pass: built with `mion compile --fixed-tuples --emit-mode ts` and compared against `vitest.fixedTuples.config.ts`.
+const FIXED_TUPLES = [];
+
+// Files testing JS-only mechanics that can never run natively (each with its one-line reason).
+export const JS_ONLY_FILES = [];
+
 const PACKAGE_JSON = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'));
 const SOURCE_EXPORTS = Object.fromEntries(
   Object.entries(PACKAGE_JSON.exports).map(
     ([subpath, conditions]) => [path.posix.join('@mionjs/run-types', subpath), path.join(PACKAGE_ROOT, conditions.source)]
   )
 );
+
+const RUNNER_GLOBALS = new Set(['describe', 'it', 'test', 'expect', 'beforeAll', 'afterAll', 'beforeEach', 'afterEach']);
 
 function relativeSpecifier(fromFile, toFile) {
   const relative = path.relative(path.dirname(fromFile), toFile).split(path.sep).join('/');
@@ -191,6 +211,16 @@ function relativeSpecifier(fromFile, toFile) {
 
 const copyPathOf = (file) => path.join(COPY_ROOT, path.relative(TEST_ROOT, file));
 const isTestFile = (file) => file.startsWith(TEST_ROOT + path.sep) && !file.startsWith(COPY_ROOT + path.sep);
+
+function suiteRelPath(suite) {
+  if (suite.relPath) return suite.relPath;
+  return suite.kind === 'feature' ? `features/${suite.name}.test.ts` : `suites/${suite.name}.test.ts`;
+}
+
+function suiteKey(suite) {
+  if (suite.kind === 'fixed-tuples') return `fixed-tuples:${suite.name}`;
+  return suite.kind === 'feature' ? `features/${suite.name}` : suite.name;
+}
 
 function moduleSpecifiers(sourceFile) {
   const found = [];
@@ -203,8 +233,58 @@ function moduleSpecifiers(sourceFile) {
   return found;
 }
 
+// Collects Vitest global identifiers referenced in value positions that are not imported from 'vitest' or declared at top level.
+function neededRunnerGlobals(sourceFile) {
+  const declared = new Set();
+  for (const stmt of sourceFile.statements) {
+    if (ts.isImportDeclaration(stmt) && stmt.importClause) {
+      if (stmt.importClause.name) declared.add(stmt.importClause.name.text);
+      const bindings = stmt.importClause.namedBindings;
+      if (bindings && ts.isNamedImports(bindings)) {
+        for (const el of bindings.elements) declared.add(el.name.text);
+      } else if (bindings && ts.isNamespaceImport(bindings)) {
+        declared.add(bindings.name.text);
+      }
+    } else if (ts.isFunctionDeclaration(stmt) && stmt.name) {
+      declared.add(stmt.name.text);
+    } else if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        if (ts.isIdentifier(decl.name)) declared.add(decl.name.text);
+      }
+    }
+  }
+  const used = new Set();
+  const isValueReference = (node) => {
+    const parent = node.parent;
+    if (!parent) return false;
+    if (ts.isPropertyAccessExpression(parent) && parent.name === node) return false;
+    if (ts.isPropertyAssignment(parent) && parent.name === node) return false;
+    if (ts.isShorthandPropertyAssignment(parent) && parent.name === node) return false;
+    if (ts.isBindingElement(parent) && (parent.propertyName === node || parent.name === node)) return false;
+    if (ts.isParameter(parent) && parent.name === node) return false;
+    if (ts.isVariableDeclaration(parent) && parent.name === node) return false;
+    if (ts.isFunctionDeclaration(parent) && parent.name === node) return false;
+    if (ts.isMethodDeclaration(parent) && parent.name === node) return false;
+    if (ts.isPropertyDeclaration(parent) && parent.name === node) return false;
+    if (ts.isPropertySignature(parent) && parent.name === node) return false;
+    if (ts.isMethodSignature(parent) && parent.name === node) return false;
+    if (ts.isTypeReferenceNode(parent) && parent.typeName === node) return false;
+    if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || ts.isImportClause(parent)) return false;
+    if (ts.isLabeledStatement(parent) && parent.label === node) return false;
+    return true;
+  };
+  const visit = (node) => {
+    if (ts.isIdentifier(node) && RUNNER_GLOBALS.has(node.text) && !declared.has(node.text) && isValueReference(node)) {
+      used.add(node.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return [...used].sort();
+}
+
 // Extracts scriptc skip flags from a case literal; `=` matches exact test names, `$` matches suffixes.
-function caseFlag(objectLiteral, isSerialization) {
+function caseFlag(objectLiteral, mode) {
   const property = (owner, name) =>
     owner.properties.find((prop) => ts.isPropertyAssignment(prop) && prop.name.getText() === name)?.initializer;
   const flag = property(objectLiteral, 'scriptc');
@@ -212,20 +292,23 @@ function caseFlag(objectLiteral, isSerialization) {
   if (!flag || !ts.isObjectLiteralExpression(flag) || !title || !ts.isStringLiteralLike(title)) return undefined;
   const skip = property(flag, 'skip');
   if (!skip || !ts.isStringLiteralLike(skip)) return undefined;
+  const reasonNode = property(flag, 'reason');
+  const reason = reasonNode && ts.isStringLiteralLike(reasonNode) ? reasonNode.text : 'unspecified';
   const forms = property(flag, 'forms');
   const formNames = forms && ts.isArrayLiteralExpression(forms) ? forms.elements.map((form) => form.getText().slice(1, -1)) : [];
-  const prefixes = isSerialization
-    ? formNames.length
-      ? formNames.map((form) => `=${form} - ${title.text}`)
-      : [`$ - ${title.text}`]
-    : formNames.length
-      ? formNames.map((form) => `${title.text} — ${form}`)
-      : [`${title.text} — `];
-  return {title: title.text, skip: skip.text, prefixes, hasForms: formNames.length > 0};
+  let prefixes;
+  if (mode === 'cloning') {
+    prefixes = [`=clone - ${title.text}`];
+  } else if (mode === 'serialization') {
+    prefixes = formNames.length ? formNames.map((form) => `=${form} - ${title.text}`) : [`$ - ${title.text}`];
+  } else {
+    prefixes = formNames.length ? formNames.map((form) => `${title.text} — ${form}`) : [`${title.text} — `];
+  }
+  return {title: title.text, skip: skip.text, reason, prefixes, hasForms: formNames.length > 0};
 }
 
 /** Copies `entry` and every test file it reaches, rewritten for the native build; the `keepTitle` case stays in. */
-function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = new Set(), keepTitle = undefined, noCompileTests = undefined) {
+function copySuite(entry, flags = {noRun: [], noCompile: [], reasons: new Map()}, copied = new Set(), keepTitle = undefined, noCompileTests = undefined) {
   if (copied.has(entry)) return flags;
   copied.add(entry);
   const target = copyPathOf(entry);
@@ -244,6 +327,7 @@ function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = new Set()
   const rewritten = rewriteSuiteSource(entry, readFileSync(entry, 'utf8'), specifierFor, keepTitle, noCompileTests);
   flags.noRun.push(...rewritten.noRun);
   flags.noCompile.push(...rewritten.noCompile);
+  for (const [prefix, reason] of rewritten.reasons) flags.reasons.set(prefix, reason);
   mkdirSync(path.dirname(target), {recursive: true});
   writeFileSync(target, rewritten.output);
   return flags;
@@ -255,12 +339,19 @@ export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = und
   const edits = [];
   const noRun = [];
   const noCompile = [];
+  const reasons = new Map();
   const noCompileSet = noCompileTests?.length ? new Set(noCompileTests) : undefined;
+  let hasVitestImport = false;
   for (const literal of moduleSpecifiers(sourceFile)) {
+    if (literal.text === 'vitest') hasVitestImport = true;
     const replacement = specifierFor(literal.text);
     if (replacement !== undefined) edits.push({start: literal.getStart() + 1, end: literal.getEnd() - 1, text: replacement});
   }
-  const isSerialization = /[\\/](?:format-)?serialization[\\/]/.test(fileName);
+  const mode = /[\\/]cloning[\\/]/.test(fileName)
+    ? 'cloning'
+    : /[\\/](?:format-)?serialization[\\/]/.test(fileName)
+      ? 'serialization'
+      : 'validation';
   const visit = (node) => {
     if (ts.isModuleDeclaration(node) && ts.isStringLiteral(node.name) && node.name.text === 'vitest') {
       edits.push({start: node.getFullStart(), end: node.getEnd(), text: ''});
@@ -271,13 +362,14 @@ export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = und
       ts.isExpressionStatement(node) &&
       ts.isCallExpression(node.expression) &&
       ts.isIdentifier(node.expression.expression) &&
-      node.expression.expression.text === 'it' &&
+      (node.expression.expression.text === 'it' || node.expression.expression.text === 'test') &&
       node.expression.arguments.length >= 2 &&
       ts.isStringLiteralLike(node.expression.arguments[0])
     ) {
       const title = node.expression.arguments[0].text;
       if (noCompileSet.has(title) && title !== keepTitle) {
         noCompile.push(`=${title}`);
+        reasons.set(`=${title}`, 'standalone no-compile test');
         edits.push({start: node.getFullStart(), end: node.getEnd(), text: ''});
         return;
       }
@@ -285,12 +377,15 @@ export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = und
     if (ts.isObjectLiteralExpression(node)) {
       for (const prop of node.properties) {
         if (!ts.isPropertyAssignment(prop) || !ts.isObjectLiteralExpression(prop.initializer)) continue;
-        const flag = caseFlag(prop.initializer, isSerialization);
+        const flag = caseFlag(prop.initializer, mode);
         if (!flag || flag.title === keepTitle) continue;
-        if (flag.skip === 'no-run') noRun.push(...flag.prefixes);
-        else if (flag.skip === 'no-compile') {
+        if (flag.skip === 'no-run') {
+          noRun.push(...flag.prefixes);
+          for (const prefix of flag.prefixes) reasons.set(prefix, flag.reason);
+        } else if (flag.skip === 'no-compile') {
           if (flag.hasForms) throw new Error(`scriptc-suites: ${fileName}: case "${flag.title}": no-compile removes the whole case, it takes no forms`);
           noCompile.push(...flag.prefixes);
+          for (const prefix of flag.prefixes) reasons.set(prefix, flag.reason);
           const end = text[prop.getEnd()] === ',' ? prop.getEnd() + 1 : prop.getEnd();
           edits.push({start: prop.getFullStart(), end, text: ''});
         } else throw new Error(`scriptc-suites: ${fileName}: case "${flag.title}" has unknown skip '${flag.skip}'`);
@@ -299,14 +394,21 @@ export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = und
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
+  if (!hasVitestImport && /\.(?:test|spec)\.ts$/.test(fileName)) {
+    const globals = neededRunnerGlobals(sourceFile);
+    if (globals.length > 0) {
+      const runnerSpec = specifierFor('vitest');
+      if (runnerSpec) edits.push({start: 0, end: 0, text: `import {${globals.join(', ')}} from '${runnerSpec}';\n`});
+    }
+  }
   let output = text;
   for (const edit of edits.sort((a, b) => b.start - a.start))
     output = output.slice(0, edit.start) + edit.text + output.slice(edit.end);
-  return {output, noRun, noCompile};
+  return {output, noRun, noCompile, reasons};
 }
 
 // The runner's copy carries the flags: it registers those tests as skipped.
-function writeRunnerFlags(noRunEntries) {
+function writeRunnerFlags(noRunEntries, fixedTuples = false) {
   const runnerCopy = copyPathOf(RUNNER);
   const text = readFileSync(runnerCopy, 'utf8');
   const filled = text
@@ -314,7 +416,8 @@ function writeRunnerFlags(noRunEntries) {
     .replace(
       'const NO_RUN_PREFIXES: [string, string[]][] = [];',
       `const NO_RUN_PREFIXES: [string, string[]][] = ${JSON.stringify(noRunEntries)};`
-    );
+    )
+    .replace('const FIXED_TUPLES = false;', `const FIXED_TUPLES = ${fixedTuples ? 'true' : 'false'};`);
   if (filled.split('const NO_RUN_').length !== 3 || (filled === text && (NO_RUN_FORMS.length || noRunEntries.length)))
     throw new Error('scriptc-suites: the flag lists in test/util/nativeRunner.ts moved; update writeRunnerFlags');
   writeFileSync(runnerCopy, filled);
@@ -339,25 +442,26 @@ function ensureScriptc() {
   execFileSync('pnpm', ['rebuild', 'scriptc'], {cwd: REPO_ROOT, stdio: 'inherit'});
 }
 
-function compileCopies(stdout = 'inherit') {
-  console.log('-> mion compile --emit-mode ts');
-  const compileArgs = ['compile', '--tsconfig', TSCONFIG, '--emit-mode', 'ts', '--gen-dir', path.join(OUT_DIR, '.mion')];
+function compileCopies(stdout = 'inherit', extraArgs = []) {
+  console.log(`-> mion compile --emit-mode ts${extraArgs.length ? ' ' + extraArgs.join(' ') : ''}`);
+  const compileArgs = ['compile', '--tsconfig', TSCONFIG, '--emit-mode', 'ts', ...extraArgs, '--gen-dir', path.join(OUT_DIR, '.mion')];
   execFileSync(BINARY, [...compileArgs, '--log-style', 'lines'], {cwd: PACKAGE_ROOT, stdio: ['ignore', stdout, 'pipe']});
 }
 
 /** Lists flags a newer scriptc no longer needs: a `no-run` test that passes, a `no-compile` case that builds alone. */
-function recheckFlags(suites, tasks, flagsBySuite, noRunBySuite) {
+function recheckFlags(suites, tasks, flagsBySuite, noRunBySuite, extraCompileArgs = []) {
   const stale = [];
   const unchecked = [];
   for (const suite of suites) {
+    const key = suiteKey(suite);
     const binaries = tasks.filter((task) => task.suite === suite && existsSync(task.binary)).map((task) => task.binary);
     if (binaries.length === 0) continue;
     const native = new Map();
     for (const binary of binaries) {
-      const run = spawnSync(binary, ['--run-skipped', '--suite', suite.name], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
+      const run = spawnSync(binary, ['--run-skipped', '--suite', key], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
       for (const [name, status] of parseNativeResults(run.stdout ?? '')) native.set(name, status);
     }
-    for (const name of noRunBySuite.get(suite.name)) {
+    for (const name of noRunBySuite.get(key)) {
       if (native.get(name) === 'pass') stale.push(`no-run: ${name}`);
       // A crash ends the binary: the tests after it report nothing.
       else if (!native.has(name)) unchecked.push(`no-run: ${name}`);
@@ -365,42 +469,56 @@ function recheckFlags(suites, tasks, flagsBySuite, noRunBySuite) {
   }
   const runnerCopy = copyPathOf(RUNNER);
   for (const suite of suites) {
-    const entry = path.join(TEST_ROOT, 'suites', `${suite.name}.test.ts`);
-    const noCompileTests = NO_COMPILE_TESTS[suite.name];
-    for (const prefix of flagsBySuite.get(suite.name).noCompile) {
-      const title = prefix.startsWith('=')
-        ? prefix.slice(1)
-        : prefix.startsWith('$ - ')
-          ? prefix.slice('$ - '.length)
-          : prefix.slice(0, -' — '.length);
-      console.log(`-> recheck no-compile: ${suite.name} "${title}"`);
+    const key = suiteKey(suite);
+    const entry = path.join(TEST_ROOT, suiteRelPath(suite));
+    const noCompileTests = NO_COMPILE_TESTS[key];
+    for (const prefix of flagsBySuite.get(key).noCompile) {
+      const title = prefix.startsWith('=clone - ')
+        ? prefix.slice('=clone - '.length)
+        : prefix.startsWith('=')
+          ? prefix.slice(1)
+          : prefix.startsWith('$ - ')
+            ? prefix.slice('$ - '.length)
+            : prefix.slice(0, -' — '.length);
+      console.log(`-> recheck no-compile: ${key} "${title}"`);
       copySuite(entry, undefined, new Set([RUNNER]), title, noCompileTests);
       // mion compile rejecting the case means the flag is still needed, not that the lane failed.
       try {
-        compileCopies('ignore');
+        compileCopies('ignore', extraCompileArgs);
       } catch {
         continue;
       }
       const binary = path.join(BIN_DIR, 'recheck');
-      const caseEntry = path.join(OUT_DIR, 'test/scriptc-suites/suites', `${suite.name}.test.ts`);
+      const caseEntry = path.join(OUT_DIR, 'test/scriptc-suites', suiteRelPath(suite));
       const build = spawnSync(SCRIPTC, ['build', caseEntry, '-o', binary], {cwd: OUT_DIR, encoding: 'utf8'});
-      if (build.status === 0) stale.push(`no-compile: ${suite.name} "${title}" builds`);
+      if (build.status === 0) stale.push(`no-compile: ${key} "${title}" builds`);
     }
-    if (flagsBySuite.get(suite.name).noCompile.length) copySuite(entry, undefined, new Set([RUNNER]), undefined, noCompileTests);
+    if (flagsBySuite.get(key).noCompile.length) copySuite(entry, undefined, new Set([RUNNER]), undefined, noCompileTests);
   }
   // Back to the generated modules of the restored copies, for `--keep`.
-  if (suites.some((suite) => flagsBySuite.get(suite.name).noCompile.length)) compileCopies('ignore');
+  if (suites.some((suite) => flagsBySuite.get(suiteKey(suite)).noCompile.length)) compileCopies('ignore', extraCompileArgs);
   if (!existsSync(runnerCopy)) throw new Error('scriptc-suites: the recheck lost the runner copy');
   if (unchecked.length) console.log(`-> not rechecked, the binary stopped before them:\n  ${unchecked.join('\n  ')}`);
   console.log(stale.length ? `-> flags no longer needed:\n  ${stale.join('\n  ')}` : '-> no flag found stale');
 }
 
-function nodeResults(suites) {
+function nodeResults(suites, vitestConfig = VITEST_CONFIG) {
   const reportFile = path.join(COPY_ROOT, 'vitest-report.json');
-  const files = suites.map((suite) => `test/suites/${suite.name}.test.ts`);
+  const files = suites.map((suite) => `test/${suiteRelPath(suite)}`);
   spawnSync(
     'pnpm',
-    ['exec', 'vitest', 'run', '--config', VITEST_CONFIG, '--reporter=json', `--outputFile=${reportFile}`, ...files],
+    [
+      'exec',
+      'vitest',
+      'run',
+      '--config',
+      vitestConfig,
+      '--fileParallelism=false',
+      '--maxWorkers=1',
+      '--reporter=json',
+      `--outputFile=${reportFile}`,
+      ...files,
+    ],
     {cwd: PACKAGE_ROOT, stdio: ['ignore', 'ignore', 'inherit']}
   );
   if (!existsSync(reportFile)) throw new Error('scriptc-suites: vitest wrote no JSON report');
@@ -424,6 +542,18 @@ function namesFor(node, prefixes) {
   );
 }
 
+function countReasons(node, prefixes, reasonsMap, defaultReason) {
+  const counts = new Map();
+  for (const name of node.keys()) {
+    const leaf = name.split(' > ').at(-1);
+    const matched = prefixes.find((prefix) => matchesPattern(prefix.includes(' > ') ? name : leaf, prefix));
+    if (!matched) continue;
+    const reason = reasonsMap.get(matched) ?? defaultReason;
+    counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  }
+  return counts;
+}
+
 function execAsync(file, args, options) {
   return new Promise((resolve) => {
     execFile(file, args, options, (error, stdout, stderr) => {
@@ -445,10 +575,11 @@ async function runPool(items, concurrency, fn) {
 
 // Shards a suite along `shardBounds` to stay under scriptc 0.5.1's per-binary branded-type lowering limit.
 function shardEntries(suite) {
-  const entry = path.join(OUT_DIR, 'test/scriptc-suites/suites', `${suite.name}.test.ts`);
-  const binary = path.join(BIN_DIR, suite.name.replaceAll('/', '-'));
+  const rel = suiteRelPath(suite);
+  const entry = path.join(OUT_DIR, 'test/scriptc-suites', rel);
+  const binary = path.join(BIN_DIR, suiteKey(suite).replaceAll(/[/:]/g, '-'));
   if (!suite.shardBounds?.length) return [{suite, entry, binary}];
-  const dataFile = path.join(OUT_DIR, 'test/scriptc-suites/suites', `${suite.name}.ts`);
+  const dataFile = path.join(OUT_DIR, 'test/scriptc-suites', rel.replace(/\.test\.ts$/, '.ts'));
   const dataText = readFileSync(dataFile, 'utf8');
   const testText = readFileSync(entry, 'utf8');
   const sourceFile = ts.createSourceFile(dataFile, dataText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -488,88 +619,163 @@ function shardEntries(suite) {
   return tasks;
 }
 
+function walkTestFiles(dir, prefix = '') {
+  const found = [];
+  for (const entry of readdirSync(dir, {withFileTypes: true})) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) found.push(...walkTestFiles(path.join(dir, entry.name), rel));
+    else if (/\.(?:test|spec)\.ts$/.test(entry.name)) found.push(rel);
+  }
+  return found.sort();
+}
+
+async function runPass({suites, label, vitestConfig, extraCompileArgs, fixedTuples, recheck, summaryEntries}) {
+  rmSync(COPY_ROOT, {recursive: true, force: true});
+  const flagsBySuite = new Map();
+  const noRunEntries = [];
+  for (const suite of suites) {
+    const key = suiteKey(suite);
+    const flags = copySuite(
+      path.join(TEST_ROOT, suiteRelPath(suite)),
+      undefined,
+      undefined,
+      undefined,
+      NO_COMPILE_TESTS[key]
+    );
+    if (NO_RUN_TESTS[key]) flags.noRun.push(...NO_RUN_TESTS[key]);
+    flagsBySuite.set(key, flags);
+    if (flags.noRun.length) noRunEntries.push([key, flags.noRun]);
+  }
+  writeRunnerFlags(noRunEntries, fixedTuples);
+  compileCopies('inherit', extraCompileArgs);
+  linkPackage();
+  mkdirSync(BIN_DIR, {recursive: true});
+  const nativeBySuite = new Map(suites.map((suite) => [suiteKey(suite), new Map()]));
+  const noRunBySuite = new Map();
+  const tasks = suites.flatMap((suite) => shardEntries(suite));
+  const concurrency = availableParallelism();
+  let failed = false;
+  console.log(
+    `-> scriptc build + run [${label}] (${suites.length} entries, ${tasks.length} binaries, concurrency ${Math.min(tasks.length, concurrency)})`
+  );
+  await runPool(tasks, concurrency, async ({suite, entry, binary}) => {
+    const key = suiteKey(suite);
+    const build = await execAsync(SCRIPTC, ['build', entry, '-o', binary], {cwd: OUT_DIR, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
+    if (build.status !== 0) {
+      console.error(`scriptc-suites: scriptc build failed for ${key}\n${build.stdout}${build.stderr}`);
+      failed = true;
+      return;
+    }
+    const run = await execAsync(binary, ['--suite', key], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
+    const merged = nativeBySuite.get(key);
+    for (const [name, status] of parseNativeResults(run.stdout)) merged.set(name, status);
+  });
+  if (failed) throw new Error(`scriptc-suites: build failed [${label}]`);
+  console.log(`-> vitest (${label})`);
+  const nodeByFile = nodeResults(suites, vitestConfig);
+  for (const suite of suites) {
+    const key = suiteKey(suite);
+    const rel = suiteRelPath(suite);
+    const node = parseVitestResults(nodeByFile.get(rel) ?? {testResults: []});
+    const native = nativeBySuite.get(key);
+    const copied = flagsBySuite.get(key);
+    const deserializeNoRun = [...node.keys()].filter((name) => NO_RUN_FORMS.some((form) => name.endsWith(' — ' + form)));
+    const noRun = new Set([...deserializeNoRun, ...namesFor(node, copied.noRun)]);
+    const unmatched = [...copied.noRun, ...copied.noCompile].filter((prefix) => namesFor(node, [prefix]).size === 0);
+    noRunBySuite.set(key, noRun);
+    const flags = {noRun, noCompile: namesFor(node, copied.noCompile), unmatched, expected: suite};
+    const problems = compareSuite({node, native, flags});
+    const totals = summarize({node, native, flags});
+    const noRunReasons = countReasons(node, copied.noRun, copied.reasons, 'scriptc runtime limit');
+    if (deserializeNoRun.length) {
+      noRunReasons.set('new Function (deserialize form)', (noRunReasons.get('new Function (deserialize form)') ?? 0) + deserializeNoRun.length);
+    }
+    const noCompileReasons = countReasons(node, copied.noCompile, copied.reasons, 'scriptc compile limit');
+    summaryEntries.push({kind: suite.kind ?? 'suite', totals, noRunReasons, noCompileReasons});
+    console.log(
+      `-> ${key}: ${totals.total} tests, ${totals.passed} passed in the binary, ` +
+        `${totals.skipped} skipped at run time (no-run), ${totals.leftOut} left out of the build (no-compile)`
+    );
+    if (problems.length > 0) {
+      failed = true;
+      console.error(`scriptc-suites: ${key} differs between node and the binary:\n  ${problems.join('\n  ')}`);
+    }
+  }
+  if (recheck) recheckFlags(suites, tasks, flagsBySuite, noRunBySuite, extraCompileArgs);
+  return failed;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const keep = args.includes('--keep');
   const recheck = args.includes('--recheck-flags');
   const only = args.includes('--suite') ? args[args.indexOf('--suite') + 1] : '';
+  const allDefault = [
+    ...SUITES.map((s) => ({...s, kind: 'suite'})),
+    ...FEATURES.map((f) => ({...f, kind: 'feature'})),
+  ];
+  const allFixedTuples = FIXED_TUPLES.map((f) => ({...f, kind: 'fixed-tuples'}));
+  const allKeys = [...allDefault, ...allFixedTuples].map(suiteKey);
   if (args.includes('--suite') && !only) {
-    console.error(`scriptc-suites: --suite needs a name. Try: ${SUITES.map((s) => s.name).join(' | ')}`);
+    console.error(`scriptc-suites: --suite needs a name. Try: ${allKeys.slice(0, 10).join(' | ')} ...`);
     process.exit(2);
   }
-  const suites = only ? SUITES.filter((suite) => (only.endsWith('/') ? suite.name.startsWith(only) : suite.name === only)) : SUITES;
-  if (suites.length === 0) {
-    console.error(`scriptc-suites: unknown --suite '${only}'. Try: ${SUITES.map((s) => s.name).join(' | ')}`);
+  const matchesFilter = (entry) => {
+    const key = suiteKey(entry);
+    if (!only) return true;
+    return only.endsWith('/') || only.endsWith(':') ? key.startsWith(only) : key === only;
+  };
+  const suites = allDefault.filter(matchesFilter);
+  const fixedSuites = allFixedTuples.filter(matchesFilter);
+  if (suites.length === 0 && fixedSuites.length === 0) {
+    console.error(`scriptc-suites: unknown --suite '${only}'.`);
     process.exit(2);
   }
   if (!existsSync(BINARY)) {
     console.error('scriptc-suites: mion-bin/mion is missing — run `pnpm miondevx core build` first.');
     process.exit(1);
   }
+  if (!only) {
+    const diskFiles = [
+      ...walkTestFiles(path.join(TEST_ROOT, 'suites'), 'suites'),
+      ...walkTestFiles(path.join(TEST_ROOT, 'features'), 'features'),
+    ];
+    const coveredFiles = [...allDefault, ...allFixedTuples].map(suiteRelPath);
+    const coverageProblems = findCoverageProblems({diskFiles, coveredFiles, jsOnlyEntries: JS_ONLY_FILES});
+    if (coverageProblems.length > 0) {
+      console.error(`scriptc-suites: test file coverage check failed:\n  ${coverageProblems.join('\n  ')}`);
+      process.exit(1);
+    }
+  }
   let failed = false;
+  const summaryEntries = [];
   try {
     ensureScriptc();
-    rmSync(COPY_ROOT, {recursive: true, force: true});
-    const flagsBySuite = new Map();
-    const noRunEntries = [];
-    for (const suite of suites) {
-      const flags = copySuite(
-        path.join(TEST_ROOT, 'suites', `${suite.name}.test.ts`),
-        undefined,
-        undefined,
-        undefined,
-        NO_COMPILE_TESTS[suite.name]
-      );
-      if (NO_RUN_TESTS[suite.name]) flags.noRun.push(...NO_RUN_TESTS[suite.name]);
-      flagsBySuite.set(suite.name, flags);
-      if (flags.noRun.length) noRunEntries.push([suite.name, flags.noRun]);
+    if (suites.length > 0) {
+      const passFailed = await runPass({
+        suites,
+        label: 'runtypes-ts',
+        vitestConfig: VITEST_CONFIG,
+        extraCompileArgs: [],
+        fixedTuples: false,
+        recheck,
+        summaryEntries,
+      });
+      if (passFailed) failed = true;
     }
-    writeRunnerFlags(noRunEntries);
-    compileCopies();
-    linkPackage();
-    mkdirSync(BIN_DIR, {recursive: true});
-    const nativeBySuite = new Map(suites.map((suite) => [suite.name, new Map()]));
-    const noRunBySuite = new Map();
-    const tasks = suites.flatMap((suite) => shardEntries(suite));
-    const concurrency = availableParallelism();
-    console.log(`-> scriptc build + run (${suites.length} suites, ${tasks.length} binaries, concurrency ${Math.min(tasks.length, concurrency)})`);
-    await runPool(tasks, concurrency, async ({suite, entry, binary}) => {
-      const build = await execAsync(SCRIPTC, ['build', entry, '-o', binary], {cwd: OUT_DIR, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
-      if (build.status !== 0) {
-        console.error(`scriptc-suites: scriptc build failed for ${suite.name}\n${build.stdout}${build.stderr}`);
-        failed = true;
-        return;
-      }
-      const run = await execAsync(binary, ['--suite', suite.name], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
-      const merged = nativeBySuite.get(suite.name);
-      for (const [name, status] of parseNativeResults(run.stdout)) merged.set(name, status);
-    });
-    if (failed) throw new Error('scriptc-suites: build failed');
-    console.log('-> vitest (runtypes-ts)');
-    const nodeByFile = nodeResults(suites);
-    for (const suite of suites) {
-      const node = parseVitestResults(nodeByFile.get(`suites/${suite.name}.test.ts`) ?? {testResults: []});
-      const native = nativeBySuite.get(suite.name);
-      const copied = flagsBySuite.get(suite.name);
-      const noRun = new Set([
-        ...[...node.keys()].filter((name) => NO_RUN_FORMS.some((form) => name.endsWith(' — ' + form))),
-        ...namesFor(node, copied.noRun),
-      ]);
-      const unmatched = [...copied.noRun, ...copied.noCompile].filter((prefix) => namesFor(node, [prefix]).size === 0);
-      noRunBySuite.set(suite.name, noRun);
-      const flags = {noRun, noCompile: namesFor(node, copied.noCompile), unmatched, expected: suite};
-      const problems = compareSuite({node, native, flags});
-      const totals = summarize({node, native, flags});
-      console.log(
-        `-> ${suite.name}: ${totals.total} tests, ${totals.passed} passed in the binary, ` +
-          `${totals.skipped} skipped at run time (no-run), ${totals.leftOut} left out of the build (no-compile)`
-      );
-      if (problems.length > 0) {
-        failed = true;
-        console.error(`scriptc-suites: ${suite.name} differs between node and the binary:\n  ${problems.join('\n  ')}`);
-      }
+    if (fixedSuites.length > 0) {
+      const passFailed = await runPass({
+        suites: fixedSuites,
+        label: 'runtypes-fixed-tuples',
+        vitestConfig: FIXED_TUPLES_VITEST_CONFIG,
+        extraCompileArgs: ['--fixed-tuples'],
+        fixedTuples: true,
+        recheck,
+        summaryEntries,
+      });
+      if (passFailed) failed = true;
     }
-    if (recheck) recheckFlags(suites, tasks, flagsBySuite, noRunBySuite);
+    console.log(formatRunSummary(summarizeRun({entries: summaryEntries, jsOnlyCount: JS_ONLY_FILES.length})));
   } catch (error) {
     failed = true;
     if (!(error && typeof error === 'object' && 'status' in error)) console.error(String(error?.message ?? error));
