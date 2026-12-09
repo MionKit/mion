@@ -1,8 +1,9 @@
 // Builds run-types suites as scriptc native binaries and checks they pass the same tests as node, by test name.
 // Copies live in test/scriptc-suites/ (gitignored, removed unless --keep); `no-run` cases build but report skipped.
-import {execFileSync, spawnSync} from 'node:child_process';
+import {execFile, execFileSync, spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {availableParallelism} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {compareSuite, parseNativeResults, parseVitestResults, summarize} from '../lib/scriptc-compare.mjs';
@@ -252,7 +253,26 @@ function namesFor(node, prefixes) {
   return new Set([...node.keys()].filter((name) => prefixes.some((prefix) => name.split(' > ').at(-1).startsWith(prefix))));
 }
 
-function main() {
+function execAsync(file, args, options) {
+  return new Promise((resolve) => {
+    execFile(file, args, options, (error, stdout, stderr) => {
+      resolve({status: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout: stdout ?? '', stderr: stderr ?? ''});
+    });
+  });
+}
+
+async function runPool(items, concurrency, fn) {
+  let next = 0;
+  const workers = Array.from({length: Math.min(items.length, Math.max(1, concurrency))}, async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      await fn(item);
+    }
+  });
+  await Promise.all(workers);
+}
+
+async function main() {
   const args = process.argv.slice(2);
   const keep = args.includes('--keep');
   const recheck = args.includes('--recheck-flags');
@@ -287,19 +307,20 @@ function main() {
     mkdirSync(BIN_DIR, {recursive: true});
     const nativeBySuite = new Map();
     const noRunBySuite = new Map();
-    for (const suite of suites) {
+    const concurrency = availableParallelism();
+    console.log(`-> scriptc build + run (${suites.length} suites, concurrency ${Math.min(suites.length, concurrency)})`);
+    await runPool(suites, concurrency, async (suite) => {
       const entry = path.join(OUT_DIR, 'test/scriptc-suites/suites', `${suite.name}.test.ts`);
       const binary = path.join(BIN_DIR, suite.name.replaceAll('/', '-'));
-      console.log(`-> scriptc build ${suite.name}`);
-      const build = spawnSync(SCRIPTC, ['build', entry, '-o', binary], {cwd: OUT_DIR, encoding: 'utf8'});
+      const build = await execAsync(SCRIPTC, ['build', entry, '-o', binary], {cwd: OUT_DIR, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
       if (build.status !== 0) {
         console.error(`scriptc-suites: scriptc build failed for ${suite.name}\n${build.stdout}${build.stderr}`);
         failed = true;
-        continue;
+        return;
       }
-      const run = spawnSync(binary, [], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
-      nativeBySuite.set(suite.name, parseNativeResults(run.stdout ?? ''));
-    }
+      const run = await execAsync(binary, [], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
+      nativeBySuite.set(suite.name, parseNativeResults(run.stdout));
+    });
     if (failed) throw new Error('scriptc-suites: build failed');
     console.log('-> vitest (runtypes-ts)');
     const nodeByFile = nodeResults(suites);
@@ -337,4 +358,4 @@ function main() {
   if (failed) process.exitCode = 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

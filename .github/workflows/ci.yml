@@ -512,7 +512,7 @@ jobs:
       MION_LANES: ${{ needs.js-suite-wait.outputs.lanes || needs.lanes.outputs.lanes }}
     outputs:
       scope: ${{ steps.suite.outputs.scope }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
+    runs-on: blacksmith-8vcpu-ubuntu-2604-arm
     steps:
       - uses: useblacksmith/checkout@v1
         with:
