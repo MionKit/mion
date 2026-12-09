@@ -88,7 +88,14 @@ export const summary: boolean = isUser(sample) && staticId === reflectId && type
           {label: 'compile-scriptc-ok'}
         );
         expect(result.status).toBe(0);
-        expect(fs.existsSync(path.join(project, 'dist', 'main.ts'))).toBe(true);
+        const emittedMainPath = path.join(project, 'dist', 'main.ts');
+        expect(fs.existsSync(emittedMainPath)).toBe(true);
+        const emittedMain = fs.readFileSync(emittedMainPath, 'utf8');
+        const staticMatch = /staticId = getRunTypeId<User>\(undefined,\s*(__rt_\w+)\)/.exec(emittedMain);
+        const reflectMatch = /reflectId = getRunTypeId\(sample,\s*(__rt_\w+)\)/.exec(emittedMain);
+        expect(staticMatch, emittedMain).toBeTruthy();
+        expect(reflectMatch, emittedMain).toBeTruthy();
+        expect(staticMatch![1]).toBe(reflectMatch![1]);
         // Generated .mion/ modules and emitted sources pass strict tsc.
         expect(strictestTypeCheck(project, ['dist'])).toBe('');
       } finally {
@@ -99,9 +106,32 @@ export const summary: boolean = isUser(sample) && staticId === reflectId && type
   );
 
   register(
-    'rejects strategy mutate and any/unknown at compile time',
+    'enables fixedTuples automatically (rejects non-trailing tuple rest)',
     () => {
-      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-scriptc-diag-'));
+      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-scriptc-tuples-'));
+      try {
+        const project = writeScriptcProject(
+          base,
+          `import {createValidateFn} from '@mionjs/run-types';
+export const isScores = createValidateFn<[...string[], number]>();
+`
+        );
+        const result = runCli(['compile', '--cwd', project, '--tsconfig', 'tsconfig.json', '--no-emit', '--target', 'scriptc'], {
+          label: 'compile-scriptc-tuples',
+        });
+        expect(result.status).toBe(1);
+        expect(`${result.stdout}\n${result.stderr}`).toContain('marker-tuple-rest-not-last');
+      } finally {
+        fs.rmSync(base, {recursive: true, force: true});
+      }
+    },
+    30_000
+  );
+
+  register(
+    'rejects strategy mutate and any/unknown at compile time (static form)',
+    () => {
+      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-scriptc-diag-static-'));
       try {
         const project = writeScriptcProject(
           base,
@@ -111,7 +141,35 @@ export const isDyn = createValidateFn<{meta: Record<string, unknown>}>();
 `
         );
         const result = runCli(['compile', '--cwd', project, '--tsconfig', 'tsconfig.json', '--no-emit', '--target', 'scriptc'], {
-          label: 'compile-scriptc-diag',
+          label: 'compile-scriptc-diag-static',
+        });
+        expect(result.status).toBe(1);
+        const output = `${result.stdout}\n${result.stderr}`;
+        expect(output).toContain('marker-scriptc-mutate-strategy');
+        expect(output).toContain('marker-scriptc-any-or-unknown');
+      } finally {
+        fs.rmSync(base, {recursive: true, force: true});
+      }
+    },
+    30_000
+  );
+
+  register(
+    'rejects strategy mutate and any/unknown at compile time (reflect form)',
+    () => {
+      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-scriptc-diag-reflect-'));
+      try {
+        const project = writeScriptcProject(
+          base,
+          `import {createJsonParseFn, createValidateFn} from '@mionjs/run-types';
+const sample: {id: number} = {id: 1};
+const dynSample: {meta: Record<string, unknown>} = {meta: {}};
+export const parseMutate = createJsonParseFn(sample, {strategy: 'mutate'});
+export const isDyn = createValidateFn(dynSample);
+`
+        );
+        const result = runCli(['compile', '--cwd', project, '--tsconfig', 'tsconfig.json', '--no-emit', '--target', 'scriptc'], {
+          label: 'compile-scriptc-diag-reflect',
         });
         expect(result.status).toBe(1);
         const output = `${result.stdout}\n${result.stderr}`;

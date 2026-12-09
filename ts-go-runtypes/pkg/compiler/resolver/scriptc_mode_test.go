@@ -144,6 +144,7 @@ func TestScriptcMode_RejectsAnyAndUnknown_StaticForm(t *testing.T) {
 		{"array-unknown", `import {createValidateFn} from '@mionjs/run-types'; export const fn = createValidateFn<unknown[]>();`},
 		{"tuple-any", `import {createValidateFn} from '@mionjs/run-types'; export const fn = createValidateFn<[string, any]>();`},
 		{"union-unknown", `import {createValidateFn} from '@mionjs/run-types'; export const fn = createValidateFn<{v: string | unknown}>();`},
+		{"intersection-map-unknown", `import {createValidateFn} from '@mionjs/run-types'; export const fn = createValidateFn<Map<string, unknown> & {tag: string}>();`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -181,6 +182,19 @@ func TestScriptcMode_RejectsAnyAndUnknown_ReflectForm(t *testing.T) {
 					diagnostics.CodeMarkerScriptcAnyOrUnknown, resp.Diagnostics, len(resp.Sites))
 			}
 		})
+	}
+}
+
+// TestScriptcMode_DegradedAnyDoesNotDoubleReport: an unresolved name reports marker-any-from-unresolved-name, not marker-scriptc-any-or-unknown.
+func TestScriptcMode_DegradedAnyDoesNotDoubleReport(t *testing.T) {
+	source := `import {createValidateFn} from '@mionjs/run-types';
+export const fn = createValidateFn<{value: MissingType}>();`
+	resp := scanWithTarget(t, source, constants.TargetScriptc)
+	if got := diagsWithCode(resp.Diagnostics, diagnostics.CodeMarkerUnresolvedTypeName); len(got) == 0 {
+		t.Fatalf("expected %s for unresolved type name, got %+v", diagnostics.CodeMarkerUnresolvedTypeName, resp.Diagnostics)
+	}
+	if got := diagsWithCode(resp.Diagnostics, diagnostics.CodeMarkerScriptcAnyOrUnknown); len(got) != 0 {
+		t.Fatalf("degraded any must not also fire %s, got %+v", diagnostics.CodeMarkerScriptcAnyOrUnknown, got)
 	}
 }
 
