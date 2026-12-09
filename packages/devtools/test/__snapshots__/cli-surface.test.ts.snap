@@ -78,6 +78,8 @@ Flags:
     	emit the structured build report (pure fns + request batches) ON THE WIRE (Response.pureFnSites / Response.batchSites) on generate/scan
   --single-threaded
     	single-threaded mode (also disables the parallel scan + renders)
+  --target string
+    	compile target preset: js (default) | scriptc (enables emit-mode ts, fixed-tuples, and native guardrails)
   --tsconfig string
     	tsconfig.json path (default: discover upward from --cwd, tsc-style)
 "
@@ -152,6 +154,8 @@ Flags:
     	single-threaded mode (also disables the parallel scan + renders)
   --sources string
     	startup Program source: project | stdin | ops
+  --target string
+    	compile target preset: js (default) | scriptc (enables emit-mode ts, fixed-tuples, and native guardrails)
   --transform-relative
     	transform rewrites injected rtmod: specifiers to paths relative to the output root (files mode); off keeps the virtual specifiers
   --tsconfig string
@@ -192,6 +196,7 @@ Shared options (same meaning under every command):
     --pure-fn-report-wire / --pure-fn-report-file
     --json-max-bytes=false      emit no compact-JSON maximum on reflection roots (per-route size limits off; default on)
     --fixed-tuples              send every tuple full length, the wire scriptc's typed parse reads (default off)
+    --target MODE       compile target preset: js (default) | scriptc (enables emit-mode ts, fixed-tuples, and native guardrails)
     --pprof-cpu PATH / --pprof-heap PATH
     -h, --help          show help
     --version           print version (binary + pinned tsgo revision) and exit
