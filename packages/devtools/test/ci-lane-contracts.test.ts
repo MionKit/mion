@@ -135,15 +135,15 @@ describe('the lane table', () => {
 
   it('gives each lane its own hash unless the two read the same inputs', () => {
     const {hashes} = laneHashes('HEAD');
-    // js, js-fuzz and scriptc share one input set with separate markers; every other lane must differ.
-    expect(hashes.js).toBe(hashes['js-fuzz']);
+    // js and scriptc share one input set with separate markers; every other lane must differ.
     expect(hashes.js).toBe(hashes.scriptc);
+    expect(hashes['js-fuzz']).not.toBe(hashes.js);
     const distinct = new Set(
       Object.entries(hashes)
-        .filter(([name]) => name in LANES && name !== 'js-fuzz' && name !== 'scriptc')
+        .filter(([name]) => name in LANES && name !== 'scriptc')
         .map(([, hash]) => hash)
     );
-    expect(distinct.size).toBe(Object.keys(LANES).length - 2);
+    expect(distinct.size).toBe(Object.keys(LANES).length - 1);
   });
 
   // None of these reaches a binary the other lanes run, so only the lanes that run Go itself re-run.
@@ -254,7 +254,32 @@ describe('the lane table', () => {
       'container/website/site-layers/mion-io/app/playground/index.ts',
       'container/benchmarks/shared/cases/objects.ts',
     ])
-      expect(readersOf(code), code).toEqual(['js-fuzz', 'go-tools', 'js', 'js-static', 'scriptc']);
+      expect(readersOf(code), code).toEqual(['go-tools', 'js', 'js-static', 'scriptc']);
+  });
+
+  it('skips js-fuzz timeboxed on PRs unless fuzz/oracle files changed, and runs it on main', () => {
+    const hashes = {
+      'js-fuzz': 'f-new',
+      'js-fuzz.sweep': 'f-new',
+      'js-fuzz.timeboxed': 'f-new',
+      'js-fuzz.timeboxed#pr': 'o-same',
+    };
+    const baseHashes = {
+      'js-fuzz': 'f-old',
+      'js-fuzz.sweep': 'f-old',
+      'js-fuzz.timeboxed': 'f-old',
+      'js-fuzz.timeboxed#pr': 'o-same',
+    };
+    // PR without oracle/fuzz changes: runs sweep only.
+    expect(decide(['js-fuzz'], {hashes, pr: true, baseHashes})['js-fuzz'].runItems).toEqual(['sweep']);
+    // PR with oracle/fuzz changes: runs both sweep and timeboxed.
+    expect(
+      decide(['js-fuzz'], {hashes: {...hashes, 'js-fuzz.timeboxed#pr': 'o-new'}, pr: true, baseHashes})['js-fuzz'].runItems
+    ).toEqual(['sweep', 'timeboxed']);
+    // Push to main after PR proved sweep: skips sweep and runs timeboxed.
+    expect(decide(['js-fuzz'], {hashes, pr: false, greenKeys: [greenKey('js-fuzz.sweep', 'f-new')]})['js-fuzz'].runItems).toEqual(
+      ['timeboxed']
+    );
   });
 
   it('runs only the unproven items, and skips them all on the lane marker', () => {
