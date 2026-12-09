@@ -12,21 +12,21 @@ created: 2026-12-09
 All 98 files under `packages/run-types/test/suites/` now run natively in `pnpm miondevx core scriptc-suites`.
 What remains in `packages/run-types/test/` are:
 
-1. All 128 feature test files under `packages/run-types/test/features/`.
-2. The `runtypes-fixed-tuples` pass (`packages/run-types/vitest.fixedTuples.config.ts`, built with `--fixed-tuples`).
+1. All 131 feature test files under `packages/run-types/test/features/` (128 original + 3 split JS-only files: 118 covered, 13 `JS_ONLY_FILES`).
+2. The `runtypes-fixed-tuples` pass (`packages/run-types/vitest.fixedTuples.config.ts`, 7 suites built with `--fixed-tuples`).
 3. Extending the lane's uncovered-file coverage check (`findCoverageProblems` in `scripts/core/scriptc-suites.mjs`)
    from `test/suites/` to also cover `test/features/` so no new feature test file can be forgotten.
 
-`findCoverageProblems`, `JS_ONLY_FILES`, and the reason-grouped summary (`summarizeRun`, `formatRunSummary`) are
-already wired in `scripts/core/scriptc-suites.mjs`. This task adds the feature-file list, Vitest global import
-injection (for feature tests that rely on `globals: true`), any extra `nativeRunner.ts` hooks/matchers the feature
-tests call, and the `--fixed-tuples` pass.
+`findCoverageProblems`, `JS_ONLY_FILES`, and the reason-grouped summary (`summarizeRun`, `formatRunSummary`) were
+already wired in `scripts/core/scriptc-suites.mjs`. This task added the feature-file list (with feature batching,
+`solo: true` isolation, `--no-batch`, and whole-file `noCompileReason`), extra `nativeRunner.ts` hooks/matchers, and
+the `--fixed-tuples` pass.
 
 ## Guidelines
 
 ### Mandatory upfront triage pass first
 
-Before fixing individual files, run **one upfront triage sweep** over all 128 `test/features/*.test.ts` files to
+Before fixing individual files, run **one upfront triage sweep** over all `test/features/*.test.ts` files to
 classify every file into three buckets:
 
 1. **JS-only (`JS_ONLY_FILES`)**: files that test JS-only mechanics (`new Function` / code-string inspection,
@@ -61,10 +61,10 @@ classify every file into three buckets:
 - Every flagged case names a scriptc limit; no expected result changed.
 - Docs match what the lane proves, with `docs-simplifier` and `comments-simplifier` passes committed.
 
-## Plan: feature tests and fixed-tuples pass native (approved 2026-12-09)
+## Shipped
 
-1. Extend `packages/run-types/test/util/nativeRunner.ts` with hooks (`test`, `beforeAll`, `afterAll`, `beforeEach`, `afterEach`, `it.each`/`test.each`/`describe.each`, `it.skip`), missing matchers (`toStrictEqual`, `toMatchObject`, `toHaveProperty`, `toBeFalsy`, `toBeTruthy`, `toContainEqual`, `toBeCloseTo`, `expect.any`, `expect.objectContaining`, `expect.stringContaining`, `.not.*`), and `inject('fixedTuples')` support.
-2. Extend `scripts/core/scriptc-suites.mjs` to support `features/` entries alongside `suites/`, extend `findCoverageProblems` to walk both `test/suites/` and `test/features/`, add the `--fixed-tuples` pass (built with `mion compile --emit-mode ts --fixed-tuples`, compared against `vitest.fixedTuples.config.ts`), and populate `JS_ONLY_FILES` with one-line reasons (splitting mixed files where native-capable tests can run in the binary).
-3. Run a single batch compile/build/run sweep across all native feature candidates and fixed-tuples suites, group failures by root cause, and batch-fix by root cause (emitter/runtime -> test/runner -> `no-run` / `no-compile` with scriptc 0.5.1 reason).
-4. Run `--recheck-flags`, update unit tests (`packages/devtools/test/scriptc-compare.test.ts`, `packages/devtools/test/scriptc-suites-rewrite.test.ts`), update `.agents/docs/testing.md` and `container/website/content/02.runtypes/01.introduction/04.configuration.md`, run `review-pr` + `docs-simplifier` + `comments-simplifier`, move reconciled spec to `docs/done/`, open PR, and drive CI green.
+1. Fixed Go typed-TS emitter bugs uncovered by the sweep (`ts-go-runtypes/pkg/convert/print.go` & `printtype.go`, `ts-go-runtypes/pkg/cachegen/typefunctions/walker.go`, `json_prepare_clone.go`, `json_restore_clone.go`) and runtime issues in `packages/run-types/src/createRTFunctions.ts` and `packages/run-types/src/fnHash.ts`, with unit tests.
+2. Extended `packages/run-types/test/util/nativeRunner.ts` with `test`, `afterEach`, `it.each`/`test.each`, `it.skip`, `expectTypeOf`, `setCurrentSuite`, `inject('fixedTuples')`, and matchers (`toStrictEqual`, `toMatchObject`, `toHaveProperty`, `toBeFalsy`, `toBeTruthy`, `toContainEqual`, `toBeCloseTo`, `expect.any`, `expect.objectContaining`, `expect.stringContaining`, `.not.*`).
+3. Split 3 mixed feature files (`classSerializerGenericsWarn.test.ts`, `jsonSchemaDialectSpecCoverage.test.ts`, `nativeDateFormatRelative.test.ts`), extended `scripts/core/scriptc-suites.mjs` to cover all 131 `test/features/` files (118 covered, 13 `JS_ONLY_FILES`) with batching (`--no-batch`, `solo: true`), whole-file `noCompileReason`, `findCoverageProblems` over both `test/suites/` and `test/features/`, and the `--fixed-tuples` pass (7 suites).
+4. Ran `--recheck-flags`, updated `packages/devtools/test/scriptc-suites-rewrite.test.ts`, `scripts/lib/devx-registry.mjs`, `.agents/docs/testing.md`, and `container/website/content/02.runtypes/01.introduction/04.configuration.md`, and completed `review-pr`, `docs-simplifier`, and `comments-simplifier`.
 

@@ -531,7 +531,7 @@ const NO_RUN_TESTS = {
   ],
 };
 
-// Standalone tests cut for scriptc 0.5.1 (branded URL SC2008, Temporal SC2020).
+// Standalone tests cut for scriptc 0.5.1 compile limits (per-suite reasons in NO_COMPILE_REASONS).
 const NO_COMPILE_TESTS = {
   'parse/Atomic': ['URL format (static & reflection)'],
   'parse/DateTime': [
@@ -557,6 +557,19 @@ const NO_COMPILE_TESTS = {
     'keeps the key scan for a shape with an optional key',
     'dep-calls the strict child entry from the parent, not the plain one',
   ],
+};
+
+const NO_COMPILE_REASONS = {
+  'parse/Atomic': 'branded URL format (scriptc 0.5.1 SC2008)',
+  'parse/DateTime': 'Temporal (scriptc 0.5.1 SC2020)',
+  'mocking/mockGeneratorNames': 'reads repo files via node:fs (JS-only test)',
+  'mocking/mockSeed': 'Temporal (scriptc 0.5.1 SC2020)',
+  'features/circular': 'URL/Temporal inside circular type (scriptc 0.5.1 SC2020)',
+  'features/jsonSchemaClosedness': 'tuple rest wire type conversion (scriptc 0.5.1 SC2009)',
+  'features/mockCustomGenerators': 'non-string argument to typed generator (scriptc 0.5.1 SC1090)',
+  'features/prototypeKeys': 'class-to-record layout conversion (scriptc 0.5.1 SC2002)',
+  'features/rtUtils': 'Function.prototype.toString body derivation (scriptc 0.5.1 SC1090)',
+  'features/unknownKeys': 'generated function .toString() inspection (scriptc 0.5.1 SC1090)',
 };
 
 // JS-only test files that cannot run natively (each entry needs a reason).
@@ -711,7 +724,6 @@ export function rewriteSuiteSource(
       const title = node.expression.arguments[0].text;
       if (noCompileSet.has(title) && title !== keepTitle) {
         noCompile.push(`=${title}`);
-        reasons.set(`=${title}`, 'standalone no-compile test');
         edits.push({start: node.getFullStart(), end: node.getEnd(), text: ''});
         return;
       }
@@ -836,6 +848,13 @@ function recheckFlags(suites, tasks, flagsBySuite, noRunBySuite, fixedTuples = f
     }
   }
   const runnerCopy = copyPathOf(RUNNER);
+  if (!existsSync(runnerCopy) && suites.some((suite) => suite.noCompileReason)) {
+    copySuite(RUNNER);
+    writeRunnerFlags([], fixedTuples);
+    compileCopies('ignore', fixedTuples);
+    linkPackage();
+    mkdirSync(BIN_DIR, {recursive: true});
+  }
   for (const suite of suites) {
     const key = suite.name;
     const entry = path.join(TEST_ROOT, suiteRelPath(suite));
@@ -1286,7 +1305,7 @@ async function runPass({suites, fixedTuples, keep, recheck, noBatch, summaryEntr
         `-> scriptc build + run${label} (${compiledSuites.length} entries, ${tasks.length} binaries, concurrency ${Math.min(tasks.length, concurrency)})`
       );
       await runPool(tasks, concurrency, async ({suite, entry, binary, piggyback, batchSuites}) => {
-        const key = batchSuites ? batchSuites.map((s) => s.name).join(', ') : suite.name;
+        const key = batchSuites ? batchSuites.map((batchSuite) => batchSuite.name).join(', ') : suite.name;
         const build = await execAsync(SCRIPTC, ['build', entry, '-o', binary], {
           cwd: OUT_DIR,
           encoding: 'utf8',
@@ -1298,7 +1317,7 @@ async function runPass({suites, fixedTuples, keep, recheck, noBatch, summaryEntr
           return;
         }
         const suiteArg = batchSuites
-          ? batchSuites.map((s) => s.name).join(',')
+          ? batchSuites.map((batchSuite) => batchSuite.name).join(',')
           : piggyback?.length
             ? [suite.name, ...piggyback.map((piggybackSuite) => piggybackSuite.name)].join(',')
             : suite.name;
@@ -1356,7 +1375,7 @@ async function runPass({suites, fixedTuples, keep, recheck, noBatch, summaryEntr
       }
       const noCompileReasons = suite.noCompileReason
         ? new Map([[suite.noCompileReason, noCompile.size]])
-        : countReasons(node, copied.noCompile, copied.reasons, 'scriptc compile limit');
+        : countReasons(node, copied.noCompile, copied.reasons, NO_COMPILE_REASONS[key] ?? 'scriptc compile limit');
       summaryEntries.push({totals, noRunReasons, noCompileReasons});
       console.log(
         `-> ${key}${label}: ${totals.total} tests, ${totals.passed} passed in the binary, ` +

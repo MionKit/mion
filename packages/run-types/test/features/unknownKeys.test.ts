@@ -319,18 +319,18 @@ describe('checkUnknowns — validate and errors agree on arrays', () => {
   const lengthCases: [unknown, boolean, string[]][] = [
     [
       (() => {
-        const a = [5] as unknown as Record<string, unknown>;
-        a.id = 1;
-        return a;
+        const arr = [5] as unknown as Record<string, unknown>;
+        arr.id = 1;
+        return arr;
       })(),
       false,
       ['0'],
     ],
     [
       (() => {
-        const a = [] as unknown as Record<string, unknown>;
-        a.id = 1;
-        return a;
+        const arr = [] as unknown as Record<string, unknown>;
+        arr.id = 1;
+        return arr;
       })(),
       true,
       [] as string[],
