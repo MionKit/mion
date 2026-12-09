@@ -134,11 +134,16 @@ func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v 
 	return emitObjectRebuildFromJson(rt, ctx, v)
 }
 
+// restoreObjectGuard limits object rebuilds to plain objects so Date/Map/Set inputs stay untouched for validate.
+func restoreObjectGuard(v string) string {
+	return unknownKeysObjectGuard(v) + " && (" + emitPlainObject(v) + " || Object.getPrototypeOf(" + v + ") === null)"
+}
+
 // emitObjectRebuildFromJson rebuilds v from its declared shape into a fresh T_<id> local, never mutating v.
 func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	rVar := ctx.NextLocalVar("r")
 	var restore strings.Builder
-	restore.WriteString("if (" + unknownKeysObjectGuard(v) + ") {")
+	restore.WriteString("if (" + restoreObjectGuard(v) + ") {")
 
 	for _, child := range objectMembers(rt) {
 		if signature := ctx.ResolveRef(child); signature != nil && signature.Kind == reflection.KindIndexSignature && signature.Child != nil && !symbolKeyedIndexSignatureDrop(signature, ctx) {
@@ -487,7 +492,7 @@ func emitBareUnionRestoreSafe(ctx *EmitContext, v string, layout FlatLayout, obj
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		if body != "" {
-			guard := unknownKeysObjectGuard(v)
+			guard := restoreObjectGuard(v)
 			if layout.PositionalMerged {
 				guard = "Array.isArray(" + v + ")"
 			}
