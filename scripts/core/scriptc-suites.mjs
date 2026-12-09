@@ -80,6 +80,11 @@ const SUITES = [
   // scriptc 0.5.1 hits SC2009 when one binary lowers >=4 distinct branded Date or tuple-param string formats in return positions.
   {name: 'format-validation/StringFormat', noCompile: 0, noRun: 276, shardBounds: [11, 14, 24, 28, 54, 61]},
   {name: 'format-validation/DateTime', noCompile: 312, noRun: 128, shardBounds: [3]},
+  {name: 'format-validation/StructuralFormat', noCompile: 84, noRun: 56},
+  {name: 'format-validation/Currency', noCompile: 0, noRun: 12},
+  {name: 'format-validation/Realworld', noCompile: 0, noRun: 8},
+  {name: 'format-validation/CircularGuard', noCompile: 0, noRun: 0},
+  {name: 'format-validation/CollectionBuilders', noCompile: 0, noRun: 0},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
