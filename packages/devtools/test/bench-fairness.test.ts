@@ -213,7 +213,6 @@ describe("typia's runtime bundle cache", () => {
       mkdirSync(join(typiaDir, 'dist'), {recursive: true});
       writeFileSync(join(typiaDir, 'dist', 'run.mjs'), 'export {};\n');
       writeTypiaBuildHash(typiaDir, first.hash);
-      // parse.mjs is still missing -> must remain a miss
       expect(checkTypiaBuildCache(typiaDir).hit).toBe(false);
 
       writeFileSync(join(typiaDir, 'dist', 'parse.mjs'), 'export {};\n');
