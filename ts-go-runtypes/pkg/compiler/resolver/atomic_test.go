@@ -964,10 +964,6 @@ getRunTypeId(v);
 	}
 }
 
-// TestAtomic_EnumNumeric_FormEquivalence_Annotated verifies that an annotated enum
-// const (`const v: Color = Color.Red`) resolves to its narrowed member `Color.Red`
-// with marker-narrowed-value, while unannotated `const v = Color.Red` matches
-// `getRunTypeId<Color>()` with no warning.
 func TestAtomic_EnumNumeric_FormEquivalence_Annotated(t *testing.T) {
 	const annotatedReflect = `import {getRunTypeId} from '@mionjs/run-types';
 enum Color { Red = 0, Green = 1, Blue = 2 }
@@ -1021,9 +1017,6 @@ getRunTypeId<Color.Red>();
 	}
 }
 
-// TestResolver_NarrowedValueDiagnostic_Paired pins narrowed value-first resolution and
-// its marker-narrowed-value warning against static form, plus un-narrowed controls
-// (`as U`, reassigned `let`, function parameter).
 func TestResolver_NarrowedValueDiagnostic_Paired(t *testing.T) {
 	const narrowedFile = `import {getRunTypeId} from '@mionjs/run-types';
 type U = Date | number | string;
