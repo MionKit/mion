@@ -8,7 +8,13 @@ type Lead = [...string[], number];
 type Middle = {scores: [boolean, ...string[], number]};
 
 describe('a rest before other tuple items, short wire', () => {
-  const strategies = [
+  const strategies: [
+    string,
+    (v: unknown) => string | undefined,
+    (s: string) => unknown,
+    (v: unknown) => string | undefined,
+    (s: string) => unknown,
+  ][] = [
     [
       'clone',
       createJsonEncoderFn<Lead>(undefined, {strategy: 'clone'}),
@@ -30,7 +36,7 @@ describe('a rest before other tuple items, short wire', () => {
       createJsonEncoderFn<Middle>(undefined, {strategy: 'compact'}),
       createJsonDecoderFn<Middle>(undefined, {strategy: 'compact'}),
     ],
-  ] as const;
+  ];
 
   for (const [strategy, encodeLead, decodeLead, encodeMiddle, decodeMiddle] of strategies) {
     it(`${strategy}: writes the items flat and reads them back`, () => {

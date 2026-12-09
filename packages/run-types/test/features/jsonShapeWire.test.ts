@@ -108,7 +108,7 @@ describe('JSONShape<T> — wire conformance against the real encoder', () => {
     const encode = createJsonEncoderFn<Pair>();
     const missing = parseWire(encode({slots: ['x'], counts: [1], tail: ['t']})) as unknown;
     const missingExpected: JSONShape<Pair> = fixedTuples
-      ? {slots: ['x', 0], counts: [1, null], tail: ['t', []]}
+      ? {slots: ['x', 0], counts: [1, null], tail: ['t', [] as string[]]}
       : {slots: ['x'], counts: [1], tail: ['t']};
     expect(missing).toStrictEqual(missingExpected);
     const filled = parseWire(encode({slots: ['x', undefined], counts: [1, 2], tail: ['t', placed]})) as unknown;

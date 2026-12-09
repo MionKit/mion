@@ -126,7 +126,7 @@ describe('a declared `__proto__` member is dropped, and the rest of the type wor
     ok: number;
     __proto__: string;
   }
-  const value = {ok: 1} as unknown as Wire;
+  const value = {ok: 1};
 
   it('the member is absent from the wire and from the decoded value', () => {
     const encode = createJsonEncoderFn<Wire>(undefined, {strategy: 'clone'});

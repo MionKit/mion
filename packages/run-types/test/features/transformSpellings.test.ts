@@ -58,7 +58,7 @@ describe('transform spellings converge on one id', () => {
     type Bad = TF.Transform<TF.UUIDv4, {lowercase: true}>;
     // @ts-expect-error — stripSeparators belongs to creditCard only
     type BadKey = TF.Transform<TF.Email, {stripSeparators: true}>;
-    const keep: [Bad, BadKey] | undefined = undefined;
-    void keep;
+    const keep = (_x?: [Bad, BadKey]): void => {};
+    keep();
   });
 });

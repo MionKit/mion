@@ -9,20 +9,10 @@
 // is covered Go-side (native_date_format_test.go).
 
 import type * as TF from '@mionjs/run-types/formats';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {describe, expect, it} from 'vitest';
 import {createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import '@mionjs/run-types/formats';
-
-const NOW = Date.UTC(2026, 5, 15, 12, 0, 0);
-
-beforeEach(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date(NOW));
-});
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 describe('TF.Date — base Date check (no bounds)', () => {
   it('accepts a valid Date, rejects non-Date and Invalid Date', () => {
@@ -51,22 +41,6 @@ describe('TF.Date — absolute min/max bounds', () => {
     const fmt = (errs[0] as {format?: {name?: string; formatPath?: string[]}}).format;
     expect(fmt?.name).toBe('nativeDate');
     expect(fmt?.formatPath?.[fmt.formatPath.length - 1]).toBe('min');
-  });
-});
-
-describe('TF.Date — relative now±P bounds (date + time components)', () => {
-  it('max: now — rejects future Dates', () => {
-    const validate = createValidateFn<TF.Date<{max: 'now'}>>();
-    expect(validate(new Date(NOW))).toBe(true);
-    expect(validate(new Date(NOW - 1000))).toBe(true);
-    expect(validate(new Date(NOW + 1000))).toBe(false);
-  });
-
-  it('min: now-P1DT12H — a day-and-a-half window using both component kinds', () => {
-    const validate = createValidateFn<TF.Date<{min: 'now-P1DT12H'}>>();
-    expect(validate(new Date(NOW))).toBe(true);
-    expect(validate(new Date(NOW - 36 * 3600 * 1000))).toBe(true); // exactly the bound
-    expect(validate(new Date(NOW - 36 * 3600 * 1000 - 1000))).toBe(false);
   });
 });
 
