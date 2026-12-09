@@ -1,0 +1,44 @@
+name: exp · bench 4vcpu vs 8vcpu ARM64
+
+# Temporary experiment to compare throughput and round-to-round variance between
+# blacksmith-4vcpu-ubuntu-2604-arm (12 GB) and blacksmith-8vcpu-ubuntu-2604-arm (24 GB).
+# Close and delete branch once results are collected.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  compare:
+    name: bench · ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - blacksmith-4vcpu-ubuntu-2604-arm
+          - blacksmith-8vcpu-ubuntu-2604-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: useblacksmith/checkout@v1
+        with:
+          dissociate: true
+      - name: Hardware specs
+        run: |
+          lscpu | grep -E "Model name|CPU\(s\)|Architecture" || true
+          free -h
+      - uses: ./.github/actions/bootstrap
+      - uses: ./.github/actions/resolver
+      - name: Pull shared benchmark image
+        uses: ./.github/actions/pull-shared-image
+      - name: Run 5 rounds of mion Objects validation benchmark
+        env:
+          MION_VALIDATION_BENCH_ROUNDS: '5'
+          MION_VALIDATION_BENCH_CASE: 'Objects'
+        run: pnpm miondevx bench bench-one mion
+      - name: Run engine-branch throughput check
+        env:
+          MION_VALIDATION_BENCH_ENGINE_ASSERT: '0'
+        run: pnpm miondevx bench engine-check
