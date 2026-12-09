@@ -1,7 +1,7 @@
 // For cache-cleanup.yml. A pull request's caches restore only from that pull request, so once it closes
 // they are dead weight (a Go build cache is ~2 GB), except the lane green markers: read from any ref,
 // a merged pull request's markers let main skip the lanes the merge did not change.
-// Usage: node scripts/ci/cache-cleanup.mjs --closed-ref <ref> | --trim [--repo <owner/name>] [--dry-run]
+// Usage: node scripts/ci/cache-cleanup.mjs --closed-ref <ref> | --trim  [--dry-run]
 import {capture, die, note, reportCliError} from '../lib/proc.mjs';
 
 const MARKER = 'mion-lane-green-';
@@ -21,47 +21,31 @@ export function planDeletions(caches, {closedRef} = {}) {
   return doomed;
 }
 
-const runBlacksmith = (args) => capture('blacksmith', args);
+const runGh = (args) => capture('gh', args);
 
-function listCaches(repo, bs) {
-  const entries = [];
-  for (let page = 1; ; page++) {
-    const listed = bs(['cache', 'list', '--repo', repo, '--per-page', '100', '--page', String(page), '--format', 'json']);
-    if (listed.status !== 0) die(`cache-cleanup: blacksmith cache list failed: ${listed.stderr.trim()}`);
-    const payload = JSON.parse(listed.stdout);
-    for (const entry of payload.entries ?? []) {
-      entries.push({
-        key: entry.key,
-        version: entry.version ?? '',
-        ref: entry.scope ?? '',
-        lastAccessedAt: entry.last_used_at ?? '',
-        sizeInBytes: entry.size_bytes ?? 0,
-      });
-    }
-    if (!payload.pagination?.has_more_pages) break;
-  }
-  return entries;
+function listCaches(ref, gh) {
+  const args = ['cache', 'list', '--limit', '1000', '--json', 'id,key,ref,lastAccessedAt,sizeInBytes'];
+  if (ref) args.push('--ref', ref);
+  const listed = gh(args);
+  if (listed.status !== 0) die(`cache-cleanup: gh cache list failed: ${listed.stderr.trim()}`);
+  return JSON.parse(listed.stdout);
 }
 
-// `bs` is injectable for the tests; it returns capture()'s {status, stdout, stderr}.
-export function main(argv, {bs = runBlacksmith} = {}) {
+// `gh` is injectable for the tests; it returns capture()'s {status, stdout, stderr}.
+export function main(argv, {gh = runGh} = {}) {
   const at = argv.indexOf('--closed-ref');
   const closedRef = at === -1 ? '' : argv[at + 1];
   if (at !== -1 && (!closedRef || closedRef.startsWith('-'))) die('cache-cleanup: --closed-ref needs a ref', 2);
   if (!closedRef && !argv.includes('--trim')) die('cache-cleanup: pass --closed-ref <ref> or --trim', 2);
-  const repoAt = argv.indexOf('--repo');
-  const repo = repoAt !== -1 && argv[repoAt + 1] ? argv[repoAt + 1] : process.env.GITHUB_REPOSITORY || 'MionKit/mion';
   const dryRun = argv.includes('--dry-run');
-  const doomed = planDeletions(listCaches(repo, bs), {closedRef});
+  const doomed = planDeletions(listCaches(closedRef, gh), {closedRef});
   const megabytes = Math.round(doomed.reduce((sum, cache) => sum + (cache.sizeInBytes ?? 0), 0) / 1e6);
   note(`cache-cleanup: ${doomed.length} cache(s), ${megabytes} MB, to delete${dryRun ? ' (dry run)' : ''}`);
   const failed = [];
   for (const cache of doomed) {
     console.log(`  ${cache.key}`);
     if (dryRun) continue;
-    const args = ['cache', 'delete', '--repo', repo, '--key', cache.key, '--scope', cache.ref || 'null', '--yes'];
-    if (cache.version) args.push('--version', cache.version);
-    const deleted = bs(args);
+    const deleted = gh(['cache', 'delete', String(cache.id)]);
     // Another run may have deleted it first; any other failure (a read-only token) must not read as done.
     if (deleted.status !== 0 && !/not found|could not find/i.test(deleted.stderr)) failed.push(`${cache.key}: ${deleted.stderr.trim()}`);
   }

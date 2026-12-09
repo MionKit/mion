@@ -55,7 +55,7 @@ jobs:
   # it has to answer before the labelled jobs can ask.
   lanes:
     name: decide lanes
-    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       # the markers, the older runs' decisions, and cancelling the stale ones
@@ -66,15 +66,13 @@ jobs:
       lanes: ${{ steps.decide.outputs.lanes }}
       labels: ${{ steps.decide.outputs.labels }}
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 2
       - id: decide
         uses: ./.github/actions/ci-lanes
         with:
           lanes: website bench e2e
-          blacksmith-token: ${{ secrets.BLACKSMITH_API_TOKEN }}
-          blacksmith-org: ${{ vars.BLACKSMITH_ORG || github.repository_owner }}
 
   # Lets website wait for an older run's markers instead of repeating its work (scripts/ci/supersede.mjs).
   website-wait:
@@ -86,7 +84,6 @@ jobs:
       # reading the markers and the older run's jobs
       actions: read
     uses: ./.github/workflows/lane-wait.yml
-    secrets: inherit
     with:
       lanes: website
       jobs: build the docs site
@@ -97,16 +94,14 @@ jobs:
     name: build the docs site
     needs: [lanes, website-wait]
     if: ${{ !cancelled() && needs.lanes.result == 'success' && contains(fromJSON(needs.lanes.outputs.labels), 'website') && fromJSON(needs.website-wait.outputs.lanes || needs.lanes.outputs.lanes).website.run }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     # packages:read lets the job token pull the prebuilt shared image.
     permissions:
       contents: read
       packages: read
     steps:
-      - uses: useblacksmith/checkout@v1
-        with:
-          dissociate: true
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/free-disk
       - uses: ./.github/actions/bootstrap
       # Before the resolver: a wasm cache hit means this job never needs Go.
@@ -148,7 +143,6 @@ jobs:
       # reading the markers and the older run's jobs
       actions: read
     uses: ./.github/workflows/lane-wait.yml
-    secrets: inherit
     with:
       lanes: bench
       jobs: validation benchmarks
@@ -159,7 +153,7 @@ jobs:
     name: validation benchmarks · ${{ matrix.competitor }}
     needs: [lanes, bench-wait]
     if: ${{ !cancelled() && needs.lanes.result == 'success' && contains(fromJSON(needs.lanes.outputs.labels), 'bench') && fromJSON(needs.bench-wait.outputs.lanes || needs.lanes.outputs.lanes).bench.run }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     # packages:read lets the job token pull the prebuilt shared image.
     permissions:
@@ -171,9 +165,7 @@ jobs:
         # The unproven lanes.mjs items: a mion change re-runs the mion lane alone.
         competitor: ${{ fromJSON(needs.bench-wait.outputs.lanes || needs.lanes.outputs.lanes).bench.runItems }}
     steps:
-      - uses: useblacksmith/checkout@v1
-        with:
-          dissociate: true
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/free-disk
       - uses: ./.github/actions/bootstrap
       - uses: ./.github/actions/resolver
@@ -197,9 +189,9 @@ jobs:
     name: record the benchmarks as green
     needs: [lanes, bench]
     if: ${{ !cancelled() && needs.bench.result == 'success' }}
-    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/save-lane-green
         with:
           lane: bench
@@ -215,7 +207,6 @@ jobs:
       # reading the markers and the older run's jobs
       actions: read
     uses: ./.github/workflows/lane-wait.yml
-    secrets: inherit
     with:
       lanes: e2e
       jobs: pre-publish e2e
@@ -236,12 +227,12 @@ jobs:
     name: pre-publish e2e · build + pack
     needs: [lanes, e2e-wait]
     if: ${{ !cancelled() && needs.lanes.result == 'success' && contains(fromJSON(needs.lanes.outputs.labels), 'pre-publish-e2e') && fromJSON(needs.e2e-wait.outputs.lanes || needs.lanes.outputs.lanes).e2e.run }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/free-disk
       - uses: ./.github/actions/bootstrap
       # Before the resolver: with the release binary cached, this job never needs Go.
@@ -280,7 +271,7 @@ jobs:
     name: pre-publish e2e · consumer lanes
     needs: [lanes, e2e-wait, pre-publish-build]
     if: ${{ !cancelled() && needs.pre-publish-build.result == 'success' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     env:
       MION_LANES: ${{ needs.e2e-wait.outputs.lanes || needs.lanes.outputs.lanes }}
     timeout-minutes: 90
@@ -289,9 +280,7 @@ jobs:
       contents: read
       packages: read
     steps:
-      - uses: useblacksmith/checkout@v1
-        with:
-          dissociate: true
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/free-disk
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5

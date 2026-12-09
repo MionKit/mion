@@ -228,11 +228,11 @@ jobs:
     name: attach bench-data/ to the GitHub Release
     needs: deploy-website
     if: ${{ !cancelled() && !inputs.dry_run && github.ref_name == 'prod' && needs.deploy-website.outputs.deployed == 'true' }}
-    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
           sparse-checkout: version.json

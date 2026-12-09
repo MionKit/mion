@@ -21,9 +21,9 @@ jobs:
   # publish.yml makes the GitHub Release body.
   version-fresh:
     name: version.json not already on npm
-    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v5
       - name: refuse an already-published version
         shell: bash
         run: |
@@ -54,9 +54,9 @@ jobs:
   # prod: a forced-tree reunification keeps it red (.agents/skills/release-to-prod/SKILL.md).
   main-ancestor:
     name: release head is an ancestor of main
-    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0 # full history so merge-base can walk head down to origin/main

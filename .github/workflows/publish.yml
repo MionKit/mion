@@ -46,9 +46,9 @@ jobs:
   # shallow checkout is enough to count parents.
   merge-shape:
     name: prod advanced by a merge commit
-    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v5
       - name: HEAD must be a merge commit (two parents)
         shell: bash
         run: |
@@ -91,7 +91,7 @@ jobs:
   publish-npm:
     name: stage-publish to npm + tag
     needs: gate
-    runs-on: blacksmith-2vcpu-ubuntu-2604-arm
+    runs-on: ubuntu-latest
     # The GH `release` environment gate is now COMPLEMENTARY: the authoritative
     # human gate is npm's 2FA stage approval (see the header + website-deploy.yml).
     environment: release
@@ -106,7 +106,7 @@ jobs:
       # to re-enable it — no code change.
       MION_NPM_PROVENANCE: ${{ vars.MION_NPM_PROVENANCE }}
     steps:
-      - uses: useblacksmith/checkout@v1
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # tags too, so the idempotent tag step sees an existing tag
       - uses: actions/setup-node@v5
