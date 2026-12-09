@@ -157,6 +157,16 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	hasWire := !primitiveThrows(rendered, "prepareForJsonClone", optionNames, runType.ID) &&
 		!primitiveThrows(rendered, "restoreFromJsonClone", optionNames, runType.ID)
 	isVoid := runType != nil && runType.Kind == reflection.KindVoid
+	if strings.HasPrefix(composite.OpName, "jsonParse") {
+		hasWire = false
+		if strings.HasPrefix(composite.OpName, "jsonParseClone") && runType != nil && !isVoid && runType.Kind != reflection.KindUndefined && runType.Overrides["parseClone"] == "" {
+			if tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]; len(tags) > 0 {
+				if primitive, ok := operations.ByFamilyTag(tags[0]); ok {
+					hasWire = !primitiveThrows(rendered, primitive.Name, optionNames, runType.ID)
+				}
+			}
+		}
+	}
 	contextLines, innerFn := jsonCompositeBody(composite, runType.ID, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, isVoid)
 	factoryDecl, factoryBody := WrapClosure("g_"+entryKey, entryKey, innerFn, contextLines, closureTypes(typed, tag, runType.ID))
 	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, factoryDecl)
@@ -285,7 +295,16 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 			tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]
 			if len(tags) > 0 {
 				if primitive, ok := operations.ByFamilyTag(tags[0]); ok {
-					body = "return " + wrap("pFn", primitive.Name, "JSON.parse(s)") + ";"
+					if strings.HasPrefix(composite.OpName, "jsonParseClone") {
+						// Typed parse uses scriptc's fast path; TypeError converts directly to a parse validation error.
+						wireCast := ""
+						if hasWire {
+							wireCast = tsAnnIf(typed, " as "+WireTypeRef(id))
+						}
+						body = "let w" + tsAnnIf(typed, ": unknown") + ";try{w=JSON.parse(s)" + wireCast + ";}catch(e){if(e instanceof TypeError)throw utl.invalid(e.message);throw e;}return " + wrap("pFn", primitive.Name, "w") + ";"
+					} else {
+						body = "return " + wrap("pFn", primitive.Name, "JSON.parse(s)") + ";"
+					}
 				}
 			}
 			innerFn = "function " + entryKey + "(s" + tsAnnIf(typed, ": string") + ")" + tsAnnIf(typed, ": "+innerResult(tag, id)) + "{" + body + "}"

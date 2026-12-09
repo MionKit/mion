@@ -2,6 +2,7 @@ import {expect} from 'vitest';
 import {
   isParseValidationError,
   PARSE_VALIDATION_ERROR_PREFIX,
+  type DataOnly,
   type ParseFn,
   type RestoreFromJsonFn,
   type ValidateFn,
@@ -10,7 +11,16 @@ import {deepCloneForRoundTrip} from '../../util/equalsHelpers.ts';
 
 export function createReferenceParse<T>(restore: RestoreFromJsonFn<T>, validate: ValidateFn<T>): ParseFn<T> {
   return (input: unknown) => {
-    const restored = restore(deepCloneForRoundTrip(input));
+    let restored: DataOnly<T>;
+    try {
+      restored = restore(deepCloneForRoundTrip(input));
+    } catch (err) {
+      // scriptc enforces restore's typed return boundary on invalid inputs before validate can run.
+      if (err instanceof TypeError && /^expected /.test(err.message)) {
+        throw new Error(PARSE_VALIDATION_ERROR_PREFIX);
+      }
+      throw err;
+    }
     if (!validate(restored)) throw new Error(PARSE_VALIDATION_ERROR_PREFIX);
     return restored;
   };
@@ -54,7 +64,7 @@ export function assertParseMatchesOracle<T>(
 export function expectValidationError<I = unknown>(fn: (v: I) => unknown, input: I, expected?: string): void {
   try {
     fn(input);
-    expect.unreachable(`expected parse validation error (${expected ?? ''}) for ${String(input)}`);
+    expect.unreachable(`expected parse validation error (${expected ?? ''})`);
   } catch (err) {
     expect(err instanceof Error).toBe(true);
     expect(isParseValidationError(err)).toBe(true);
@@ -62,4 +72,20 @@ export function expectValidationError<I = unknown>(fn: (v: I) => unknown, input:
       expect((err as Error).message).toBe(`${PARSE_VALIDATION_ERROR_PREFIX}: ${expected}`);
     }
   }
+}
+
+export function expectThrowsTypeError(fn: () => unknown): void {
+  let caught: unknown;
+  try {
+    fn();
+    expect.unreachable('expected TypeError');
+  } catch (err) {
+    caught = err;
+  }
+  expect(caught instanceof TypeError).toBe(true);
+}
+
+export function encodeToWire(encode: (v: unknown) => string | undefined, value: unknown): unknown {
+  const json = encode(value);
+  return json === undefined ? undefined : JSON.parse(json);
 }

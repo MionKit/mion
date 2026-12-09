@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -78,21 +79,68 @@ func TestJsonComposite_DirectFnBind_CompactDecoder(t *testing.T) {
 	}
 }
 
+func compositeEntryFor(t *testing.T, tag string, mode constants.EmitMode, runType *reflection.RunType, rendered entrymodules.Graph) *entrymodules.Entry {
+	t.Helper()
+	composite, ok := constants.JsonCompositeByTag(tag)
+	if !ok {
+		t.Fatalf("unknown composite tag %q", tag)
+	}
+	entry := collectJsonCompositeEntry(runType, tag, composite, RenderOpts{EmitMode: mode}, rendered, nil, nil, false)
+	if entry == nil {
+		t.Fatalf("no composite entry rendered for %q", tag)
+	}
+	return entry
+}
+
 func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
-	cases := []struct {
+	cloneCases := []struct {
 		tag    string
 		primOp string
 	}{
 		{"jpCL", "parseClone"},
 		{"jpCLS", "parseCloneStrict"},
 		{"jpCLU", "parseCloneUnionKeys"},
+	}
+	for _, tc := range cloneCases {
+		bothBody := compositeBodyFor(t, tc.tag)
+		primKey := operations.PlainHash(tc.primOp) + "_obj1"
+		for _, want := range []string{
+			"const pFn = utl.getRT('" + primKey + "').fn",
+			"let w;try{w=JSON.parse(s);}catch(e){if(e instanceof TypeError)throw utl.invalid(e.message);throw e;}return pFn(w);",
+		} {
+			if !strings.Contains(bothBody, want) {
+				t.Errorf("%s both body missing %q:\n%s", tc.tag, want, bothBody)
+			}
+		}
+
+		runType := &reflection.RunType{ID: "obj1", Kind: reflection.KindObjectLiteral}
+		tsEntry := compositeEntryFor(t, tc.tag, constants.EmitTS, runType, nil)
+		tsBody := tsEntry.ArgsText()
+		for _, want := range []string{
+			"let w: unknown;try{w=JSON.parse(s) as W_obj1;}catch(e: any){if(e instanceof TypeError)throw utl.invalid(e.message);throw e;}return pFn(w);",
+		} {
+			if !strings.Contains(tsBody, want) {
+				t.Errorf("%s ts body missing %q:\n%s", tc.tag, want, tsBody)
+			}
+		}
+		// Code slot (index 2) in emitMode ts must match emitMode both byte-for-byte.
+		bothEntry := compositeEntryFor(t, tc.tag, constants.EmitBoth, runType, nil)
+		if tsEntry.Args[2] != bothEntry.Args[2] {
+			t.Errorf("%s code slot differs between ts and both:\nts:   %s\nboth: %s", tc.tag, tsEntry.Args[2], bothEntry.Args[2])
+		}
+	}
+
+	plainCases := []struct {
+		tag    string
+		primOp string
+	}{
 		{"jpMU", "parseMutate"},
 		{"jpMUS", "parseMutateStrict"},
 		{"jpMUU", "parseMutateUnionKeys"},
 		{"jpCO", "parseCompact"},
 		{"jpCOU", "parseCompactUnionKeys"},
 	}
-	for _, tc := range cases {
+	for _, tc := range plainCases {
 		body := compositeBodyFor(t, tc.tag)
 		primKey := operations.PlainHash(tc.primOp) + "_obj1"
 		for _, want := range []string{
@@ -103,6 +151,28 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 				t.Errorf("%s body missing %q:\n%s", tc.tag, want, body)
 			}
 		}
+		tsBody := compositeEntryFor(t, tc.tag, constants.EmitTS, &reflection.RunType{ID: "obj1", Kind: reflection.KindObjectLiteral}, nil).ArgsText()
+		if strings.Contains(tsBody, "as W_obj1") {
+			t.Errorf("%s ts body must not emit wire cast:\n%s", tc.tag, tsBody)
+		}
+	}
+}
+
+func TestJsonComposite_JsonParseClone_SkipsWireCastWhenUnsafe(t *testing.T) {
+	// overrideParse<T> accepts arbitrary wire shapes, so W_<id> must not be cast before pFn.
+	overridden := &reflection.RunType{ID: "ov1", Kind: reflection.KindObjectLiteral, Overrides: map[string]string{"parseClone": "cfn_1"}}
+	tsOverridden := compositeEntryFor(t, "jpCL", constants.EmitTS, overridden, nil).ArgsText()
+	if strings.Contains(tsOverridden, "as W_ov1") {
+		t.Errorf("overridden jpCL must skip wire cast:\n%s", tsOverridden)
+	}
+
+	// Always-throw parseClone primitive skips W_<id> cast.
+	primKey := operations.PlainHash("parseClone") + "_th1"
+	rendered := entrymodules.Graph{}
+	rendered.Add(&entrymodules.Entry{Key: primKey, Kind: entrymodules.KindTypeFn, FamilyTag: "prs", Throw: &diskcache.CachedDiagnostic{}})
+	tsThrows := compositeEntryFor(t, "jpCL", constants.EmitTS, &reflection.RunType{ID: "th1", Kind: reflection.KindNever}, rendered).ArgsText()
+	if strings.Contains(tsThrows, "as W_th1") {
+		t.Errorf("throwing jpCL must skip wire cast:\n%s", tsThrows)
 	}
 }
 

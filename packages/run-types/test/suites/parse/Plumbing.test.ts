@@ -9,7 +9,7 @@ import {
 } from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
-import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
+import {assertParseMatchesOracle, createReferenceParse, expectThrowsTypeError, expectValidationError} from './oracle.ts';
 
 interface CustomParsed {
   raw: string;
@@ -22,13 +22,13 @@ describe('parse phase 0: rtUtils invalid helpers & exports', () => {
     expect(PARSE_VALIDATION_ERROR_PREFIX).toBe('rt-parse-validation-error');
     const utl = getRTUtils();
     const val = utl.invalid('number');
-    expect(val).toBeInstanceOf(Error);
+    expect(val instanceof Error).toBe(true);
     expect(val.message).toBe(`${PARSE_VALIDATION_ERROR_PREFIX}: number`);
     expect(utl.isInvalid(val)).toBe(true);
     expect(isParseValidationError(val)).toBe(true);
 
     const bareVal = utl.invalid();
-    expect(bareVal).toBeInstanceOf(Error);
+    expect(bareVal instanceof Error).toBe(true);
     expect(bareVal.message).toBe(PARSE_VALIDATION_ERROR_PREFIX);
     expect(utl.isInvalid(bareVal)).toBe(true);
     expect(isParseValidationError(bareVal)).toBe(true);
@@ -189,7 +189,7 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
       dates: ['2026-01-02T00:00:00.000Z'],
       byKey: [['a', '2026-01-02T00:00:00.000Z']],
     };
-    expect(() => oracleNested({...valid, link: 'not-a-url'})).toThrow(TypeError);
+    expectThrowsTypeError(() => oracleNested({...valid, link: 'not-a-url'}));
     expectValidationError(oracleNested, {...valid, dates: ['not-a-date']});
     expectValidationError(oracleNested, {...valid, byKey: [['a', 'not-a-date']]});
     expectValidationError(oracleNested, {...valid, dates: [123]});

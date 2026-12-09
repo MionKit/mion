@@ -384,7 +384,35 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) 
 	rVar := ctx.NextLocalVar("r")
 	var body strings.Builder
 	body.WriteString("if (!Array.isArray(" + v + ") || " + v + ".length !== " + strconv.Itoa(len(slots)) + ") throw utl.invalid('object');")
-	body.WriteString("const " + rVar + " = {};")
+	if !canTypeRestoreObject(rt, ctx) {
+		body.WriteString("const " + rVar + " = {};")
+		for pos, slot := range slots {
+			accessor := v + "[" + strconv.Itoa(pos) + "]"
+			dst := propertyAccessor(rVar, slot.name, slot.isSafeName)
+			elVar, childRT, ok := compileParseChild(ctx, slot.childRef, "el")
+			if !ok {
+				return RTCode{Code: "", Type: CodeNS}
+			}
+			if slot.optional {
+				if childRT.Code == "" {
+					body.WriteString("const " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + dst + " = " + elVar + ";}")
+				} else {
+					body.WriteString("let " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + terminated(childRT.Code) + dst + " = " + elVar + ";}")
+				}
+				continue
+			}
+			if childRT.Code == "" {
+				body.WriteString(dst + " = " + accessor + ";")
+			} else {
+				body.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + elVar + ";")
+			}
+		}
+		body.WriteString(v + " = " + rVar + ";")
+		return RTCode{Code: body.String(), Type: CodeS}
+	}
+	var reqPrologue strings.Builder
+	var reqEntries []string
+	var optWrites strings.Builder
 	for pos, slot := range slots {
 		accessor := v + "[" + strconv.Itoa(pos) + "]"
 		dst := propertyAccessor(rVar, slot.name, slot.isSafeName)
@@ -394,18 +422,22 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) 
 		}
 		if slot.optional {
 			if childRT.Code == "" {
-				body.WriteString("const " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + dst + " = " + elVar + ";}")
+				optWrites.WriteString("const " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + dst + " = " + elVar + ";}")
 			} else {
-				body.WriteString("let " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + terminated(childRT.Code) + dst + " = " + elVar + ";}")
+				optWrites.WriteString("let " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + terminated(childRT.Code) + dst + " = " + elVar + ";}")
 			}
 			continue
 		}
 		if childRT.Code == "" {
-			body.WriteString(dst + " = " + accessor + ";")
+			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+accessor)
 		} else {
-			body.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + elVar + ";")
+			reqPrologue.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code))
+			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+elVar)
 		}
 	}
+	body.WriteString(reqPrologue.String())
+	body.WriteString("const " + rVar + restoreObjectTypeAnn(rt, ctx) + " = {" + strings.Join(reqEntries, ",") + "};")
+	body.WriteString(optWrites.String())
 	body.WriteString(v + " = " + rVar + ";")
 	return RTCode{Code: body.String(), Type: CodeS}
 }
@@ -458,19 +490,66 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 		guard += " && Object.prototype.toString.call(" + v + ") === '[object Object]'"
 	}
 	body.WriteString("if (!(" + guard + ")) throw utl.invalid('object');")
-	if !mutate {
-		body.WriteString("const " + rVar + " = {};")
-	}
 
-	if len(signatures) > 0 {
-		keyVar := ctx.NextLocalVar("k")
-		loop, ok := emitIndexSigParseLoop(signatures, ctx, v, rVar, keyVar, declaredNameSkipCode(collectSiblingNamedKeys(rt, ctx), keyVar), mutate)
-		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
+	if mutate || !canTypeRestoreObject(rt, ctx) {
+		if !mutate {
+			body.WriteString("const " + rVar + " = {};")
 		}
-		body.WriteString(loop)
+		if len(signatures) > 0 {
+			keyVar := ctx.NextLocalVar("k")
+			loop, ok := emitIndexSigParseLoop(signatures, ctx, v, rVar, keyVar, declaredNameSkipCode(collectSiblingNamedKeys(rt, ctx), keyVar), mutate)
+			if !ok {
+				return RTCode{Code: "", Type: CodeNS}
+			}
+			body.WriteString(loop)
+		}
+
+		for _, slot := range slots {
+			accessor := propertyAccessor(v, slot.name, slot.isSafeName)
+			dst := propertyAccessor(rVar, slot.name, slot.isSafeName)
+			elVar, childRT, ok := compileParseChild(ctx, slot.childRef, "el")
+			if !ok {
+				return RTCode{Code: "", Type: CodeNS}
+			}
+			if slot.optional {
+				if mutate && childRT.Code == "" {
+					continue
+				}
+				var inner string
+				if childRT.Code == "" {
+					inner = dst + " = " + accessor + ";"
+				} else {
+					inner = "let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + elVar + ";"
+				}
+				body.WriteString("if (" + namedPropertyPresenceTest(slot.name, v, accessor) + ") {" + inner + "}")
+				continue
+			}
+			if childRT.Code == "" {
+				expected := "unknown"
+				if resolved := ctx.ResolveRef(slot.childRef); resolved != nil && resolved.Kind == reflection.KindAny {
+					expected = "any"
+				}
+				body.WriteString("if (!(" + namedPropertyInTest(slot.name, v) + ")) throw utl.invalid(" + jsquote.Single(expected) + ");")
+				if !mutate {
+					body.WriteString(dst + " = " + accessor + ";")
+				}
+			} else {
+				body.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + elVar + ";")
+			}
+		}
+
+		if emitsUnknownKeyCheck(rt, ctx, nil) {
+			body.WriteString("if (!(" + strictObjectKeyAssertion(rt, ctx) + ")) throw utl.invalid('never');")
+		}
+		if !mutate {
+			body.WriteString(v + " = " + rVar + ";")
+		}
+		return RTCode{Code: body.String(), Type: CodeS}
 	}
 
+	var reqPrologue strings.Builder
+	var reqEntries []string
+	var optWrites strings.Builder
 	for _, slot := range slots {
 		accessor := propertyAccessor(v, slot.name, slot.isSafeName)
 		dst := propertyAccessor(rVar, slot.name, slot.isSafeName)
@@ -479,16 +558,13 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		if slot.optional {
-			if mutate && childRT.Code == "" {
-				continue
-			}
 			var inner string
 			if childRT.Code == "" {
 				inner = dst + " = " + accessor + ";"
 			} else {
 				inner = "let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + elVar + ";"
 			}
-			body.WriteString("if (" + namedPropertyPresenceTest(slot.name, v, accessor) + ") {" + inner + "}")
+			optWrites.WriteString("if (" + namedPropertyPresenceTest(slot.name, v, accessor) + ") {" + inner + "}")
 			continue
 		}
 		if childRT.Code == "" {
@@ -496,22 +572,23 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 			if resolved := ctx.ResolveRef(slot.childRef); resolved != nil && resolved.Kind == reflection.KindAny {
 				expected = "any"
 			}
-			body.WriteString("if (!(" + namedPropertyInTest(slot.name, v) + ")) throw utl.invalid(" + jsquote.Single(expected) + ");")
-			if !mutate {
-				body.WriteString(dst + " = " + accessor + ";")
-			}
+			reqPrologue.WriteString("if (!(" + namedPropertyInTest(slot.name, v) + ")) throw utl.invalid(" + jsquote.Single(expected) + ");")
+			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+accessor)
 		} else {
-			body.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + elVar + ";")
+			reqPrologue.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code))
+			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+elVar)
 		}
 	}
+
+	body.WriteString(reqPrologue.String())
+	body.WriteString("const " + rVar + restoreObjectTypeAnn(rt, ctx) + " = {" + strings.Join(reqEntries, ",") + "};")
+	body.WriteString(optWrites.String())
 
 	if emitsUnknownKeyCheck(rt, ctx, nil) {
 		body.WriteString("if (!(" + strictObjectKeyAssertion(rt, ctx) + ")) throw utl.invalid('never');")
 	}
 
-	if !mutate {
-		body.WriteString(v + " = " + rVar + ";")
-	}
+	body.WriteString(v + " = " + rVar + ";")
 	return RTCode{Code: body.String(), Type: CodeS}
 }
 

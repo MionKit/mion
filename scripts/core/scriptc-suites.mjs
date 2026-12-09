@@ -42,7 +42,20 @@ const SUITES = [
   {name: 'strict-validation/Strict', noCompile: 0, noRun: 0},
   {name: 'validation/CircularGuard', noCompile: 4, noRun: 0},
   {name: 'validation/CircularGuardModes', noCompile: 0, noRun: 0},
+  {name: 'parse/Array', noCompile: 0, noRun: 0},
+  {name: 'parse/Atomic', noCompile: 1, noRun: 0},
+  {name: 'parse/CircularGuard', noCompile: 0, noRun: 5},
+  {name: 'parse/DateTime', noCompile: 9, noRun: 1},
+  {name: 'parse/Iterables', noCompile: 0, noRun: 1},
   {name: 'parse/JsonParse', noCompile: 0, noRun: 0},
+  {name: 'parse/Object', noCompile: 0, noRun: 3},
+  {name: 'parse/Plumbing', noCompile: 0, noRun: 0},
+  {name: 'parse/Records', noCompile: 0, noRun: 6},
+  {name: 'parse/Recursive', noCompile: 0, noRun: 2},
+  {name: 'parse/Strategies', noCompile: 0, noRun: 5},
+  {name: 'parse/TemplateLiteral', noCompile: 0, noRun: 0},
+  {name: 'parse/Tuple', noCompile: 0, noRun: 2},
+  {name: 'parse/Union', noCompile: 0, noRun: 3},
   {name: 'serialization/Atomic', noCompile: 6, noRun: 6},
   {name: 'serialization/Arrays', noCompile: 0, noRun: 0},
   {name: 'serialization/Objects', noCompile: 0, noRun: 10},
@@ -73,12 +86,74 @@ const NO_RUN_FORMS = [
   'getValidationErrors/deserialize-reflect',
 ];
 
-// Standalone `.test.ts` tests flagged `no-run` (scriptc 0.5.1 segfaults on Record<string, T> calls).
+// Standalone `.test.ts` tests flagged `no-run` for genuine scriptc 0.5.1 limits:
+// Record<string, T> segfaults, mutually-recursive / Set<Self> / Map<..., Self> boundary stack overflow,
+// per-call closure wrapper identity on non-primitive return types, class/Date/mutate layout conversion on return boundaries.
 const NO_RUN_TESTS = {
+  'parse/CircularGuard': [
+    '=static createParseFn<MutualA>(undefined, {rejectCircularRefs: true})',
+    '=parse phase 5: {rejectCircularRefs: true} circular reference guard > mutually recursive cycles (static and reflection) > reflection createParseFn(sample, {rejectCircularRefs: true})',
+    '=catches wire Set<SetNode> cycle (static and reflection)',
+    '=catches wire Map<string, MapNode> value cycle (static and reflection)',
+    '=catches wire Map<MapKeyNode, string> key cycle (static and reflection)',
+  ],
+  'parse/DateTime': ['=resolves static and reflection Date forms to the same run-type id and compiled fn'],
+  'parse/Iterables': [
+    '=parse phase 2: Set and Map (paired static and reflection) > resolves static and reflection forms to the same run-type id and compiled fn',
+  ],
+  'parse/Object': [
+    '=parse phase 3: objects, interfaces, and classes (paired static and reflection) > resolves static and reflection forms to the same run-type id and compiled fn',
+    '=all-optional and empty objects reject non-plain objects (static and reflection)',
+    '=classes: DataOnly method/static skipping and custom class serializers (static and reflection)',
+  ],
+  'parse/Records': [
+    '=parse phase 3: records and index signatures (paired static and reflection) > resolves static and reflection forms to the same run-type id and compiled fn',
+    '=Record<string, number> and Record<string, Date> (static)',
+    '=Record<string, number> and Record<string, Date> (reflection)',
+    '=template-literal index signatures and hybrid declared+index interfaces (static and reflection)',
+    '=rejects __proto__ with unsafe property name Error and allows ordinary keys',
+    '=FormattedObject bounds and patternProperties over Records (static and reflection)',
+  ],
+  'parse/Recursive': [
+    '=static createParseFn<MutualA>() matches oracle',
+    '=parse phase 5: recursive and mutually recursive types > mutually recursive MutualA <-> MutualB (static and reflection) > reflection createParseFn(sample) matches oracle',
+  ],
+  'parse/Strategies': [
+    '=mutates objects and nested containers in place while keeping unknown keys (static & reflection)',
+    '=enforces checkUnknowns in mutate mode (static & reflection)',
+    '=mutates arrays, maps, sets, and records in place (static & reflection)',
+    '=handles recursive types and circular-reference guard in mutate mode',
+    '=handles compact discriminated, non-discriminated, enveloped, and index-signature unions + checkUnionUnknowns',
+  ],
+  'parse/Tuple': [
+    '=parse phase 2: tuples (paired static and reflection) > resolves static and reflection forms to the same run-type id and compiled fn',
+    '=mutates tuples in place in mutate mode and matches oracle (static & reflection)',
+  ],
+  'parse/Union': [
+    '=parse phase 4: unions (paired static and reflection) > resolves static and reflection forms to the same run-type id and compiled fn',
+    '=checkUnionUnknowns rejects undeclared keys on matched union members (static)',
+    '=union try/catch rethrows non-validation decode errors instead of swallowing them (static & reflection)',
+  ],
   'serialization/RecordUnionEncoding': [
     '=Record<string, number> | {type, isTypeError} → bare object, never enveloped',
     '=record-union round-trips through the decoder with an identity decode',
     '=Record<string, Date> | {type, isTypeError} KEEPS the envelope (Date needs a transform)',
+  ],
+};
+
+// Standalone `.test.ts` `it(...)` tests flagged `no-compile` (scriptc 0.5.1: branded URL SC2008, Temporal SC2020).
+const NO_COMPILE_TESTS = {
+  'parse/Atomic': ['URL format (static & reflection)'],
+  'parse/DateTime': [
+    'Temporal.Instant (static & reflection)',
+    'Temporal.ZonedDateTime (static & reflection)',
+    'Temporal.PlainDate (static & reflection)',
+    'Temporal.PlainTime (static & reflection)',
+    'Temporal.PlainDateTime (static & reflection)',
+    'Temporal.PlainYearMonth (static & reflection)',
+    'Temporal.PlainMonthDay (static & reflection)',
+    'Temporal.Duration (static & reflection)',
+    'formatted Temporal.PlainDate min/max (static & reflection)',
   ],
 };
 
@@ -130,7 +205,7 @@ function caseFlag(objectLiteral, isSerialization) {
 }
 
 /** Copies `entry` and every test file it reaches, rewritten for the native build; the `keepTitle` case stays in. */
-function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = new Set(), keepTitle = undefined) {
+function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = new Set(), keepTitle = undefined, noCompileTests = undefined) {
   if (copied.has(entry)) return flags;
   copied.add(entry);
   const target = copyPathOf(entry);
@@ -146,7 +221,7 @@ function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = new Set()
     if (isTestFile(file)) return void copySuite(file, flags, copied, keepTitle);
     return relativeSpecifier(target, file);
   };
-  const rewritten = rewriteSuiteSource(entry, readFileSync(entry, 'utf8'), specifierFor, keepTitle);
+  const rewritten = rewriteSuiteSource(entry, readFileSync(entry, 'utf8'), specifierFor, keepTitle, noCompileTests);
   flags.noRun.push(...rewritten.noRun);
   flags.noCompile.push(...rewritten.noCompile);
   mkdirSync(path.dirname(target), {recursive: true});
@@ -155,11 +230,12 @@ function copySuite(entry, flags = {noRun: [], noCompile: []}, copied = new Set()
 }
 
 /** `specifierFor` returns new specifier text or undefined to keep it; `no-compile` cases but `keepTitle` are cut. */
-export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = undefined) {
+export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = undefined, noCompileTests = undefined) {
   const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const edits = [];
   const noRun = [];
   const noCompile = [];
+  const noCompileSet = noCompileTests?.length ? new Set(noCompileTests) : undefined;
   for (const literal of moduleSpecifiers(sourceFile)) {
     const replacement = specifierFor(literal.text);
     if (replacement !== undefined) edits.push({start: literal.getStart() + 1, end: literal.getEnd() - 1, text: replacement});
@@ -169,6 +245,22 @@ export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = und
     if (ts.isModuleDeclaration(node) && ts.isStringLiteral(node.name) && node.name.text === 'vitest') {
       edits.push({start: node.getFullStart(), end: node.getEnd(), text: ''});
       return;
+    }
+    if (
+      noCompileSet &&
+      ts.isExpressionStatement(node) &&
+      ts.isCallExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === 'it' &&
+      node.expression.arguments.length >= 2 &&
+      ts.isStringLiteralLike(node.expression.arguments[0])
+    ) {
+      const title = node.expression.arguments[0].text;
+      if (noCompileSet.has(title) && title !== keepTitle) {
+        noCompile.push(`=${title}`);
+        edits.push({start: node.getFullStart(), end: node.getEnd(), text: ''});
+        return;
+      }
     }
     if (ts.isObjectLiteralExpression(node)) {
       for (const prop of node.properties) {
@@ -248,10 +340,15 @@ function recheckFlags(suites, flagsBySuite, noRunBySuite) {
   const runnerCopy = copyPathOf(RUNNER);
   for (const suite of suites) {
     const entry = path.join(TEST_ROOT, 'suites', `${suite.name}.test.ts`);
+    const noCompileTests = NO_COMPILE_TESTS[suite.name];
     for (const prefix of flagsBySuite.get(suite.name).noCompile) {
-      const title = prefix.startsWith('$ - ') ? prefix.slice('$ - '.length) : prefix.slice(0, -' — '.length);
+      const title = prefix.startsWith('=')
+        ? prefix.slice(1)
+        : prefix.startsWith('$ - ')
+          ? prefix.slice('$ - '.length)
+          : prefix.slice(0, -' — '.length);
       console.log(`-> recheck no-compile: ${suite.name} "${title}"`);
-      copySuite(entry, undefined, new Set([RUNNER]), title);
+      copySuite(entry, undefined, new Set([RUNNER]), title, noCompileTests);
       // mion compile rejecting the case means the flag is still needed, not that the lane failed.
       try {
         compileCopies('ignore');
@@ -263,7 +360,7 @@ function recheckFlags(suites, flagsBySuite, noRunBySuite) {
       const build = spawnSync(SCRIPTC, ['build', caseEntry, '-o', binary], {cwd: OUT_DIR, encoding: 'utf8'});
       if (build.status === 0) stale.push(`no-compile: ${suite.name} "${title}" builds`);
     }
-    if (flagsBySuite.get(suite.name).noCompile.length) copySuite(entry, undefined, new Set([RUNNER]));
+    if (flagsBySuite.get(suite.name).noCompile.length) copySuite(entry, undefined, new Set([RUNNER]), undefined, noCompileTests);
   }
   // Back to the generated modules of the restored copies, for `--keep`.
   if (suites.some((suite) => flagsBySuite.get(suite.name).noCompile.length)) compileCopies('ignore');
@@ -294,7 +391,11 @@ function matchesPattern(leafName, pattern) {
 }
 
 function namesFor(node, prefixes) {
-  return new Set([...node.keys()].filter((name) => prefixes.some((prefix) => matchesPattern(name.split(' > ').at(-1), prefix))));
+  return new Set(
+    [...node.keys()].filter((name) =>
+      prefixes.some((prefix) => matchesPattern(prefix.includes(' > ') ? name : name.split(' > ').at(-1), prefix))
+    )
+  );
 }
 
 function execAsync(file, args, options) {
@@ -325,7 +426,7 @@ async function main() {
     console.error(`scriptc-suites: --suite needs a name. Try: ${SUITES.map((s) => s.name).join(' | ')}`);
     process.exit(2);
   }
-  const suites = only ? SUITES.filter((suite) => suite.name === only) : SUITES;
+  const suites = only ? SUITES.filter((suite) => (only.endsWith('/') ? suite.name.startsWith(only) : suite.name === only)) : SUITES;
   if (suites.length === 0) {
     console.error(`scriptc-suites: unknown --suite '${only}'. Try: ${SUITES.map((s) => s.name).join(' | ')}`);
     process.exit(2);
@@ -341,7 +442,13 @@ async function main() {
     const flagsBySuite = new Map();
     const noRunPrefixes = [];
     for (const suite of suites) {
-      const flags = copySuite(path.join(TEST_ROOT, 'suites', `${suite.name}.test.ts`));
+      const flags = copySuite(
+        path.join(TEST_ROOT, 'suites', `${suite.name}.test.ts`),
+        undefined,
+        undefined,
+        undefined,
+        NO_COMPILE_TESTS[suite.name]
+      );
       if (NO_RUN_TESTS[suite.name]) flags.noRun.push(...NO_RUN_TESTS[suite.name]);
       flagsBySuite.set(suite.name, flags);
       noRunPrefixes.push(...flags.noRun);

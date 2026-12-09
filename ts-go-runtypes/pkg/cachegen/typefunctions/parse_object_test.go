@@ -83,15 +83,12 @@ func TestParseEmitter_Objects(t *testing.T) {
 		for _, want := range []string{
 			"typeof v === 'object' && v !== null && !Array.isArray(v)",
 			"utl.invalid('object')",
-			"const r0 = {};",
 			"typeof el0 !== 'string'",
-			"r0.name = el0;",
+			"if (!('meta' in v)) throw utl.invalid('unknown');",
+			"if (!('tag' in v)) throw utl.invalid('any');",
+			"const r0 = {name:el0,meta:v.meta,tag:v.tag};",
 			"if (v.age !== undefined)",
 			"r0.age = el1;",
-			"if (!('meta' in v)) throw utl.invalid('unknown');",
-			"r0.meta = v.meta;",
-			"if (!('tag' in v)) throw utl.invalid('any');",
-			"r0.tag = v.tag;",
 			"v = r0;",
 		} {
 			if !strings.Contains(code, want) {
@@ -415,7 +412,7 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 			"utl.deserializeClass(",
 			"?.fn(v) ?? true",
 			"utl.invalid('object')",
-			"const r0 = {};",
+			"const r0 = {a:el0};",
 		} {
 			if !strings.Contains(namedCode, want) {
 				t.Errorf("namedClass: want %q in:\n%s", want, namedCode)
@@ -432,4 +429,53 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 		}
 		assertNoErrorOrPathArrays(t, anonCode)
 	})
+}
+
+func TestParseEmitter_SinglePassTypedObjectLiteral(t *testing.T) {
+	strRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	numRT := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	obj := &reflection.RunType{
+		ID:   "objTyped",
+		Kind: reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{
+			{ID: "pName", Kind: reflection.KindPropertySignature, Name: "name", IsSafeName: true, Child: strRT},
+			{ID: "pAge", Kind: reflection.KindPropertySignature, Name: "age", IsSafeName: true, Optional: true, Child: numRT},
+		},
+	}
+
+	compileTyped := func(emitter Emitter, tag string, typed bool) string {
+		walker := NewWalker(obj, tag+"_"+obj.ID, emitter)
+		walker.FamilyTag = tag
+		walker.Typed = typed
+		walker.RefTable = map[string]*reflection.RunType{"str": strRT, "num": numRT, "objTyped": obj}
+		inner, noop, unsupported := walker.Compile()
+		if unsupported || noop {
+			t.Fatalf("%s: unexpected unsupported=%v noop=%v", tag, unsupported, noop)
+		}
+		return inner
+	}
+
+	for _, tc := range []struct {
+		tag     string
+		emitter Emitter
+	}{
+		{"prs", ParseEmitter{strategy: parseStrategyClone}},
+		{"prc", ParseEmitter{strategy: parseStrategyCompact}},
+	} {
+		tsRaw := compileTyped(tc.emitter, tc.tag, true)
+		jsRaw := compileTyped(tc.emitter, tc.tag, false)
+		tsOut := TsText(tsRaw)
+		if !strings.Contains(tsOut, "const r0: T_objTyped = {name:el0};") {
+			t.Errorf("%s ts output missing typed single-pass literal:\n%s", tc.tag, tsOut)
+		}
+		if JsText(tsRaw) != jsRaw {
+			t.Errorf("%s JsText(ts) != js:\nJsText: %s\njs:     %s", tc.tag, JsText(tsRaw), jsRaw)
+		}
+	}
+
+	// Mutate stays in-place and untyped (no T_<id> local).
+	mutTS := TsText(compileTyped(ParseEmitter{strategy: parseStrategyMutate}, "prm", true))
+	if strings.Contains(mutTS, "T_objTyped") {
+		t.Errorf("prm must not annotate in-place mutate with T_objTyped:\n%s", mutTS)
+	}
 }

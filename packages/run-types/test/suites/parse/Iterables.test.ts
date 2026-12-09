@@ -179,7 +179,7 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
       createRestoreFromJsonFn<Map<string, unknown>>(),
       createValidateFn<Map<string, unknown>>()
     );
-    for (const input of [
+    const staticInputs: unknown[] = [
       [],
       [
         ['k', 1],
@@ -189,7 +189,8 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
       ['bad-entry'],
       [['k']],
       [['k', 1, 'extra']],
-    ]) {
+    ];
+    for (const input of staticInputs) {
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
     }
     expectValidationError(parseStatic, [['k']], 'tuple');
@@ -197,7 +198,8 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     const sample: Map<string, unknown> = new Map([['seed', 1]]);
     const parseRefl = createParseFn(sample);
     const oracleRefl = createReferenceParse<Map<string, unknown>>(createRestoreFromJsonFn(sample), createValidateFn(sample));
-    for (const input of [[['k', 'v']], [[123, 'v']], ['bad-entry']]) {
+    const reflInputs: unknown[] = [[['k', 'v']], [[123, 'v']], ['bad-entry']];
+    for (const input of reflInputs) {
       assertParseMatchesOracle(parseRefl, oracleRefl, input);
     }
   });
