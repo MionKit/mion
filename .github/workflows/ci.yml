@@ -376,10 +376,11 @@ jobs:
           hash: ${{ fromJSON(needs.lanes.outputs.lanes)['js-fuzz'].items.timeboxed.hash }}
 
   # The lane marker, once each fuzz job either passed or was skipped because its item was already proven.
+  # On a PR that skipped timeboxed (no fuzz/oracle edits), skip saving the full lane marker so main still runs timeboxed.
   js-fuzz-green:
     name: record the js fuzz as green
     needs: [lanes, js-fuzz-sweep, js-fuzz-timeboxed]
-    if: ${{ !cancelled() && contains(fromJSON('["success","skipped"]'), needs.js-fuzz-sweep.result) && contains(fromJSON('["success","skipped"]'), needs.js-fuzz-timeboxed.result) && (needs.js-fuzz-sweep.result == 'success' || needs.js-fuzz-timeboxed.result == 'success') }}
+    if: ${{ !cancelled() && contains(fromJSON('["success","skipped"]'), needs.js-fuzz-sweep.result) && contains(fromJSON('["success","skipped"]'), needs.js-fuzz-timeboxed.result) && (needs.js-fuzz-sweep.result == 'success' || needs.js-fuzz-timeboxed.result == 'success') && (github.event_name != 'pull_request' || needs.js-fuzz-timeboxed.result == 'success') }}
     runs-on: blacksmith-2vcpu-ubuntu-2604-arm
     steps:
       - uses: useblacksmith/checkout@v1

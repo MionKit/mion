@@ -66,6 +66,26 @@ const JS_STATIC = ['packages/', 'scripts/', 'container/', CODE_DIGEST, 'vitest.c
 // The JS test, fuzz and Go-backed lanes read the same minus the page text, which only js-static's checks read.
 const CONTAINER_CODE = {prefix: 'container/', keep: (path) => !path.startsWith('container/website/content/')};
 const JS = JS_STATIC.map((entry) => (entry === 'container/' ? CONTAINER_CODE : entry));
+// Narrowed inputs for JS fuzzing: only the compiler/runtime packages and fuzz suites it actually exercises.
+const JS_FUZZ = [
+  'packages/run-types/',
+  'packages/devtools/',
+  'packages/bin-compiler/',
+  'packages/private-test-router-fuzz/',
+  'packages/rpc-router/',
+  'packages/core/',
+  'packages/platform-node/',
+  'scripts/miondevx.mjs',
+  'scripts/core/fuzz',
+  'scripts/core/build.mjs',
+  'vitest.config.ts',
+  'version.json',
+  '.github/workflows/ci.yml',
+  ...WORKSPACE,
+];
+// Fuzz tests and oracles: on a PR, time-boxed fuzzing (~6 min) runs only when these change;
+// a push to main always runs time-boxed fuzzing whenever any JS_FUZZ input changes.
+const JS_FUZZ_ORACLES = ['packages/run-types/test/fuzz/', 'packages/private-test-router-fuzz/', 'scripts/core/fuzz'];
 // What a lane that packs and installs the workspace reads. No container/ (those
 // lanes name their own image dir) and no workflow files.
 const PACKED = ['packages/', 'scripts/', 'version.json', ...WORKSPACE];
@@ -95,7 +115,13 @@ export const LANES = {
     items: {1: {paths: []}, 2: {paths: []}, 3: {paths: []}},
   },
   // The count-based sweep and the time-boxed lanes, each on its own runner.
-  'js-fuzz': {job: 'js fuzz', hash: 'tokens', gate: DEFAULTS, paths: JS, items: {sweep: {paths: []}, timeboxed: {paths: []}}},
+  'js-fuzz': {
+    job: 'js fuzz',
+    hash: 'tokens',
+    gate: DEFAULTS,
+    paths: JS_FUZZ,
+    items: {sweep: {paths: []}, timeboxed: {paths: [], prPaths: JS_FUZZ_ORACLES}},
+  },
   // JS checks that need Go (codegen and drizzle-manifest drift, build-gate tests), so the JS jobs never set Go up.
   // Raw: the generators copy comments into what they emit (the diagnostic prose).
   'go-tools': {job: 'go checks · the Go-backed JS checks', hash: 'raw', gate: DEFAULTS, paths: [...JS, 'ts-go-runtypes/']},
@@ -230,7 +256,10 @@ export function laneHashes(ref = 'HEAD', {cwd = REPO_ROOT, entries = treeEntries
   for (const [name, lane] of Object.entries(LANES)) {
     const tokens = lane.hash === 'tokens';
     hashes[name] = hashOf((path) => matches(path, lane.paths), tokens);
-    for (const item of Object.keys(lane.items ?? {})) hashes[itemName(name, item)] = hashOf((path) => itemFeeds(lane, item, path), tokens);
+    for (const [item, spec] of Object.entries(lane.items ?? {})) {
+      hashes[itemName(name, item)] = hashOf((path) => itemFeeds(lane, item, path), tokens);
+      if (spec.prPaths) hashes[`${itemName(name, item)}#pr`] = hashOf((path) => matches(path, spec.prPaths), tokens);
+    }
   }
   return {hashes, unknown, mode: digests.mode};
 }
@@ -294,7 +323,14 @@ export function decide(wanted, {hashes, greenKeys = [], pr = false, baseHashes})
       continue;
     }
     // A lane marker covers every item; otherwise each item answers for itself.
-    const items = Object.fromEntries(itemNames.map((item) => [item, {run: !laneGreen && !provenGreen(itemName(name, item)) && !unchangedFromBase(itemName(name, item)), hash: hashes[itemName(name, item)]}]));
+    // On a PR, an item with `prPaths` skips when its PR-only paths are unchanged from the base.
+    const items = Object.fromEntries(
+      itemNames.map((item) => {
+        const key = itemName(name, item);
+        const prOnlyUnchanged = pr && LANES[name].items[item].prPaths && unchangedFromBase(`${key}#pr`);
+        return [item, {run: !laneGreen && !provenGreen(key) && !unchangedFromBase(key) && !prOnlyUnchanged, hash: hashes[key]}];
+      })
+    );
     const runItems = itemNames.filter((item) => items[item].run);
     const run = runItems.length > 0;
     const reason = !run ? 'these exact inputs already passed' : `not proven green yet: ${runItems.join(', ')}`;
