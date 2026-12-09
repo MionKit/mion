@@ -3,12 +3,14 @@
 import {describe as nodeDescribe, it as nodeIt} from 'node:test';
 import assert from 'node:assert';
 
-// Filled in by the lane in its copy of this file: the test-name endings and the test-name starts flagged `no-run`.
+// Filled in by the lane in its copy of this file: the test-name endings and per-suite test-name prefixes flagged `no-run`.
 const NO_RUN_FORMS: string[] = [];
-const NO_RUN_PREFIXES: string[] = [];
+const NO_RUN_PREFIXES: [string, string[]][] = [];
 
 const RESULT_PREFIX = '@@scriptc-test';
 const runSkipped = process.argv.includes('--run-skipped');
+const suiteArgIndex = process.argv.indexOf('--suite');
+const activeSuite = suiteArgIndex !== -1 ? process.argv[suiteArgIndex + 1] : undefined;
 const describeNames: string[] = [];
 
 function report(status: 'pass' | 'fail' | 'skip', fullName: string): void {
@@ -17,14 +19,17 @@ function report(status: 'pass' | 'fail' | 'skip', fullName: string): void {
 
 function isNoRun(name: string, fullName: string): boolean {
   for (const form of NO_RUN_FORMS) if (name.endsWith(' — ' + form)) return true;
-  for (const pattern of NO_RUN_PREFIXES) {
-    const target = pattern.includes(' > ') ? fullName : name;
-    if (pattern.startsWith('=')) {
-      if (target === pattern.slice(1)) return true;
-    } else if (pattern.startsWith('$')) {
-      if (target.endsWith(pattern.slice(1))) return true;
-    } else if (target.startsWith(pattern)) {
-      return true;
+  for (const [suite, prefixes] of NO_RUN_PREFIXES) {
+    if (activeSuite !== undefined && suite !== activeSuite) continue;
+    for (const pattern of prefixes) {
+      const target = pattern.includes(' > ') ? fullName : name;
+      if (pattern.startsWith('=')) {
+        if (target === pattern.slice(1)) return true;
+      } else if (pattern.startsWith('$')) {
+        if (target.endsWith(pattern.slice(1))) return true;
+      } else if (target.startsWith(pattern)) {
+        return true;
+      }
     }
   }
   return false;

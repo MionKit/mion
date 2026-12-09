@@ -306,13 +306,16 @@ export function rewriteSuiteSource(fileName, text, specifierFor, keepTitle = und
 }
 
 // The runner's copy carries the flags: it registers those tests as skipped.
-function writeRunnerFlags(noRunPrefixes) {
+function writeRunnerFlags(noRunEntries) {
   const runnerCopy = copyPathOf(RUNNER);
   const text = readFileSync(runnerCopy, 'utf8');
   const filled = text
     .replace('const NO_RUN_FORMS: string[] = [];', `const NO_RUN_FORMS: string[] = ${JSON.stringify(NO_RUN_FORMS)};`)
-    .replace('const NO_RUN_PREFIXES: string[] = [];', `const NO_RUN_PREFIXES: string[] = ${JSON.stringify(noRunPrefixes)};`);
-  if (filled.split('const NO_RUN_').length !== 3 || (filled === text && (NO_RUN_FORMS.length || noRunPrefixes.length)))
+    .replace(
+      'const NO_RUN_PREFIXES: [string, string[]][] = [];',
+      `const NO_RUN_PREFIXES: [string, string[]][] = ${JSON.stringify(noRunEntries)};`
+    );
+  if (filled.split('const NO_RUN_').length !== 3 || (filled === text && (NO_RUN_FORMS.length || noRunEntries.length)))
     throw new Error('scriptc-suites: the flag lists in test/util/nativeRunner.ts moved; update writeRunnerFlags');
   writeFileSync(runnerCopy, filled);
 }
@@ -351,7 +354,7 @@ function recheckFlags(suites, tasks, flagsBySuite, noRunBySuite) {
     if (binaries.length === 0) continue;
     const native = new Map();
     for (const binary of binaries) {
-      const run = spawnSync(binary, ['--run-skipped'], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
+      const run = spawnSync(binary, ['--run-skipped', '--suite', suite.name], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
       for (const [name, status] of parseNativeResults(run.stdout ?? '')) native.set(name, status);
     }
     for (const name of noRunBySuite.get(suite.name)) {
@@ -508,7 +511,7 @@ async function main() {
     ensureScriptc();
     rmSync(COPY_ROOT, {recursive: true, force: true});
     const flagsBySuite = new Map();
-    const noRunPrefixes = [];
+    const noRunEntries = [];
     for (const suite of suites) {
       const flags = copySuite(
         path.join(TEST_ROOT, 'suites', `${suite.name}.test.ts`),
@@ -519,9 +522,9 @@ async function main() {
       );
       if (NO_RUN_TESTS[suite.name]) flags.noRun.push(...NO_RUN_TESTS[suite.name]);
       flagsBySuite.set(suite.name, flags);
-      noRunPrefixes.push(...flags.noRun);
+      if (flags.noRun.length) noRunEntries.push([suite.name, flags.noRun]);
     }
-    writeRunnerFlags(noRunPrefixes);
+    writeRunnerFlags(noRunEntries);
     compileCopies();
     linkPackage();
     mkdirSync(BIN_DIR, {recursive: true});
@@ -537,7 +540,7 @@ async function main() {
         failed = true;
         return;
       }
-      const run = await execAsync(binary, [], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
+      const run = await execAsync(binary, ['--suite', suite.name], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
       const merged = nativeBySuite.get(suite.name);
       for (const [name, status] of parseNativeResults(run.stdout)) merged.set(name, status);
     });
