@@ -1,4 +1,4 @@
-// Shared scriptc CLI bootstrap and parallel process helpers for scriptc-suites and scriptc-bench.
+// Shared by scriptc-suites.mjs and scriptc-bench.mjs.
 import {execFile, execFileSync, spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {REPO_ROOT} from './env.mjs';

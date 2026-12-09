@@ -151,7 +151,7 @@ export const LANES = {
   },
   // pr-heavy.yml
   website: {job: 'build the docs site', hash: 'tokens', gate: {label: 'website'}, paths: [WEBSITE_CODE, WEBSITE_CONFIG, ...PACKED]},
-  // One item per competitor: only mion's runs our packages and the binary, so a package change re-runs only mion.
+  // One item per target: only mion and mion-scriptc depend on our packages and binary.
   bench: {
     job: 'validation benchmarks',
     hash: 'tokens',

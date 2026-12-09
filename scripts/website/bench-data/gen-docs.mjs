@@ -46,7 +46,6 @@ const RESULTS_DIR = process.env.MION_VALIDATION_BENCH_RESULTS_DIR ?? path.join(B
 const COMPETITORS_DIR = path.join(BENCH_DIR, 'competitors');
 const OUT_ROOT = path.join(REPO_ROOT, 'container/website/site-layers/mion-io/public/bench-data');
 
-// Stable competitor column order (mirrors columns.mjs VALIDATION_COLUMNS).
 const orderBy = (list) => (a, b) => (list.indexOf(a) + 1 || 99) - (list.indexOf(b) + 1 || 99) || a.localeCompare(b);
 const order = orderBy(BENCH_COLUMNS.validation);
 
@@ -341,9 +340,7 @@ export function readCompetitorResults(dir) {
 const byCompetitor = (results) => new Map(results.map((r) => [r.competitor, new Map(r.cases.map((c) => [c.key, c]))]));
 
 // ── runtime (validation) bench ───────────────────────────────────────────────
-// Split into TWO benches that mirror the suite pages: `validation` (the data types
-// + realworld DTOs) and `validation-formats` (the format-validation suite). DATETIME
-// lives in BOTH suites, so the split is by the CASE's suite, not by section.
+// Split by row.suite, not section: DATETIME lives in both validation and format-validation.
 export function buildValidationBench({resultsDir = RESULTS_DIR, outRoot = OUT_ROOT, env = ENV} = {}) {
   const results = readCompetitorResults(resultsDir);
   if (results.length === 0) {
@@ -356,7 +353,6 @@ export function buildValidationBench({resultsDir = RESULTS_DIR, outRoot = OUT_RO
   // case list = the longest competitor's cases (preserves suite/group/name order).
   const rows = results.reduce((longest, r) => (r.cases.length > longest.length ? r.cases : longest), []);
 
-  // group sources per competitor once
   const sources = new Map();
   for (const comp of competitors) {
     const dirName = comp === 'mion (scriptc)' ? 'mion' : comp;
@@ -856,9 +852,6 @@ export function buildParseBench({resultsDir = path.join(RESULTS_DIR, 'parse'), o
 }
 
 // ── scriptc native-vs-Node summary benches ───────────────────────────────────
-// Two focused datasets comparing `mion (scriptc)` vs `mion (node)` directly:
-//   scriptc       — core validation (`validate`, `validationErrors`)
-//   scriptc-parse — single-pass `parse` (`parse`, `parseInvalid`, clone strategy)
 export function buildScriptcBench({
   resultsDir = RESULTS_DIR,
   parseResultsDir = path.join(RESULTS_DIR, 'parse'),

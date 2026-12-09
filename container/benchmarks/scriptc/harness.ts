@@ -1,4 +1,4 @@
-// Native scriptc benchmark harness mirroring shared/harness/measure.ts and parseRunner.ts without new Function.
+// Mirrors shared/harness/measure.ts and parseRunner.ts without new Function.
 import {performance} from 'node:perf_hooks';
 
 type BenchValidator = (value: unknown) => boolean;

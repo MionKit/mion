@@ -1,4 +1,4 @@
-// Native scriptc benchmark builder and runner for validation (is-valid + get-errors) and parse (clone only).
+// Builds and runs native scriptc validation and parse (clone-only) benchmarks.
 import {spawnSync} from 'node:child_process';
 import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {availableParallelism} from 'node:os';
@@ -21,7 +21,7 @@ const SCRIPTC_VALIDATION_SLUG = 'mion-scriptc';
 const SCRIPTC_PARSE_COMPETITOR = 'mion (scriptc · parse · clone)';
 const SCRIPTC_PARSE_SLUG = 'mion-scriptc-parse-clone';
 
-// Cases skipped under scriptc 0.5.1 (recorded as not-supported in the merged JSON so slowest-participant fairness applies).
+// Recorded as not-supported in merged JSON so slowest-participant fairness applies.
 const SCRIPTC_VALIDATION_SKIPS = new Map([
   ['ATOMIC.symbol', 'Symbol not supported in scriptc 0.5.1'],
   ['NATIVE.map_string_number', 'Map<string, number> -> Map<unknown, unknown> not supported in scriptc 0.5.1 (SC1090)'],
@@ -97,7 +97,7 @@ function parseObjectLiteralProperties(file, varName) {
   return {header, entries};
 }
 
-// Removes skipped top-level case properties from a staged shared-cases file without touching nested sample objects.
+// AST-level removal so nested sample keys with the same name stay untouched.
 export function stripSkippedCasesFromFile(file, skippedNames) {
   if (skippedNames.size === 0) return;
   const src = readFileSync(file, 'utf8');
@@ -303,8 +303,6 @@ function runShards(mode, {timeMs, noTiming, caseFilter}) {
   return {manifest, measured};
 }
 
-// ── Parse benchmark (clone only) ──────────────────────────────────────────────
-
 export async function buildScriptcParse(caseFilter = '') {
   const {scriptcVersion, stageDir, srcDir, outDir, binDir} = prepareStage('parse');
   const parseCasesDir = path.join(srcDir, 'parse-cases');
@@ -393,8 +391,6 @@ export function runScriptcParse({timeMs = 50, noTiming = false, caseFilter = '',
   }
   return result;
 }
-
-// ── Validation benchmark (validate + validationErrors) ────────────────────────
 
 export async function buildScriptcValidation(caseFilter = '') {
   const {scriptcVersion, stageDir, srcDir, outDir, binDir} = prepareStage('validation');
