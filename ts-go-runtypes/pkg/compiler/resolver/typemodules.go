@@ -1,8 +1,6 @@
 package resolver
 
 import (
-	"strings"
-
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
@@ -85,13 +83,8 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 				wireQueue = append(wireQueue, id)
 			} else {
 				// Unprintable wire forms get no `w/` module; their functions keep loose types.
-				wireName := typefunctions.WireTypeRef(id)
 				for i, arg := range entry.Args {
-					if strings.Contains(arg, wireName) {
-						arg = strings.ReplaceAll(arg, " as "+wireName, "")
-						arg = strings.ReplaceAll(arg, wireName, "unknown")
-						entry.Args[i] = arg
-					}
+					entry.Args[i] = typefunctions.StripWireTypeRef(arg, id)
 				}
 			}
 		}
