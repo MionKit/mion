@@ -1,6 +1,6 @@
 // Builds run-types suites as scriptc native binaries and checks they pass the same tests as node, by test name.
 // Copies live in test/scriptc-suites/ (gitignored, removed unless --keep); `no-run` cases build but report skipped.
-import {execFile, execFileSync, spawnSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {availableParallelism} from 'node:os';
@@ -15,6 +15,7 @@ import {
   summarize,
   summarizeRun,
 } from '../lib/scriptc-compare.mjs';
+import {ensureScriptc, execAsync, runPool, SCRIPTC_BIN as SCRIPTC} from '../lib/scriptc.mjs';
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 const PACKAGE_ROOT = path.join(REPO_ROOT, 'packages/run-types');
@@ -27,7 +28,6 @@ const TSCONFIG = path.join(PACKAGE_ROOT, 'tsconfig.scriptc.json');
 const VITEST_CONFIG = path.join(PACKAGE_ROOT, 'vitest.ts-emit.config.ts');
 const VITEST_FIXED_TUPLES_CONFIG = path.join(PACKAGE_ROOT, 'vitest.fixedTuples.config.ts');
 const RUNNER = path.join(TEST_ROOT, 'util/nativeRunner.ts');
-const SCRIPTC = path.join(REPO_ROOT, 'node_modules/.bin/scriptc');
 const ts = createRequire(import.meta.url)('typescript');
 
 // Pinned flag counts per suite: a new, stale, or wrong-kind flag fails the run.
@@ -789,14 +789,6 @@ function linkPackage() {
   symlinkSync('../..', path.join(OUT_DIR, 'node_modules/@mionjs/run-types'));
 }
 
-// pnpm 11's `ignoreScripts` leaves scriptc's native compiler uninstalled; its install step only copies files.
-function ensureScriptc() {
-  const probe = spawnSync(SCRIPTC, ['--version'], {encoding: 'utf8'});
-  if (probe.status === 0) return;
-  console.log('-> scriptc: installing its native compiler (pnpm rebuild scriptc)');
-  execFileSync('pnpm', ['rebuild', 'scriptc'], {cwd: REPO_ROOT, stdio: 'inherit'});
-}
-
 function compileCopies(stdout = 'inherit', fixedTuples = false) {
   console.log(`-> mion compile --emit-mode ts${fixedTuples ? ' --fixed-tuples' : ''}`);
   const compileArgs = [
@@ -949,29 +941,6 @@ function countReasons(node, prefixes, reasonsMap, defaultReason) {
     counts.set(reason, (counts.get(reason) ?? 0) + 1);
   }
   return counts;
-}
-
-function execAsync(file, args, options) {
-  return new Promise((resolve) => {
-    execFile(file, args, options, (error, stdout, stderr) => {
-      resolve({
-        status: error ? (typeof error.code === 'number' ? error.code : 1) : 0,
-        stdout: stdout ?? '',
-        stderr: stderr || error?.message || '',
-      });
-    });
-  });
-}
-
-async function runPool(items, concurrency, fn) {
-  let next = 0;
-  const workers = Array.from({length: Math.min(items.length, Math.max(1, concurrency))}, async () => {
-    while (next < items.length) {
-      const item = items[next++];
-      await fn(item);
-    }
-  });
-  await Promise.all(workers);
 }
 
 // `[suiteName, groupName, fileBase]` batches per shard binary; each further splits on its `SUITES` `shardBounds`.

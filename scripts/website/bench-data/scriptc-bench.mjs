@@ -1,10 +1,11 @@
 // Native scriptc benchmark builder and runner for validation (is-valid + get-errors) and parse (clone only).
-import {execFile, execFileSync, spawnSync} from 'node:child_process';
+import {spawnSync} from 'node:child_process';
 import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {availableParallelism} from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
 import {REPO_ROOT} from '../../lib/env.mjs';
+import {ensureScriptc, execAsync, runPool, SCRIPTC_BIN} from '../../lib/scriptc.mjs';
 import {validationRoundFile} from './validation-rounds.mjs';
 
 const BENCH_DIR = path.join(REPO_ROOT, 'container/benchmarks');
@@ -12,17 +13,16 @@ const RESULTS_DIR = process.env.MION_VALIDATION_BENCH_RESULTS_DIR ?? path.join(B
 const SCRIPTC_DIR = path.join(BENCH_DIR, 'scriptc');
 const DIST_DIR = path.join(SCRIPTC_DIR, 'dist');
 const MION_BIN = path.join(REPO_ROOT, 'mion-bin/mion');
-const SCRIPTC_BIN = path.join(REPO_ROOT, 'node_modules/.bin/scriptc');
 const RUN_TYPES_PKG = path.join(REPO_ROOT, 'packages/run-types');
 const RUN_TYPES_PKG_JSON = JSON.parse(readFileSync(path.join(RUN_TYPES_PKG, 'package.json'), 'utf8'));
 
-export const SCRIPTC_VALIDATION_COMPETITOR = 'mion (scriptc)';
-export const SCRIPTC_VALIDATION_SLUG = 'mion-scriptc';
-export const SCRIPTC_PARSE_COMPETITOR = 'mion (scriptc · parse · clone)';
-export const SCRIPTC_PARSE_SLUG = 'mion-scriptc-parse-clone';
+const SCRIPTC_VALIDATION_COMPETITOR = 'mion (scriptc)';
+const SCRIPTC_VALIDATION_SLUG = 'mion-scriptc';
+const SCRIPTC_PARSE_COMPETITOR = 'mion (scriptc · parse · clone)';
+const SCRIPTC_PARSE_SLUG = 'mion-scriptc-parse-clone';
 
 // Cases skipped under scriptc 0.5.1 (recorded as not-supported in the merged JSON so slowest-participant fairness applies).
-export const SCRIPTC_VALIDATION_SKIPS = new Map([
+const SCRIPTC_VALIDATION_SKIPS = new Map([
   ['ATOMIC.symbol', 'Symbol not supported in scriptc 0.5.1'],
   ['NATIVE.map_string_number', 'Map<string, number> -> Map<unknown, unknown> not supported in scriptc 0.5.1 (SC1090)'],
   ['NATIVE.promise_string', 'Promise in unknown[] not supported in scriptc 0.5.1 (SC2009)'],
@@ -41,46 +41,12 @@ export function scriptcValidationSkipReason(key) {
   return null;
 }
 
-export const SCRIPTC_PARSE_SKIPS = new Map([
+const SCRIPTC_PARSE_SKIPS = new Map([
   ['WIRE_TYPES.temporal_instant', 'Temporal not supported in scriptc 0.5.1'],
   ['WIRE_TYPES.url', 'URL not supported in scriptc 0.5.1'],
 ]);
 
-function execAsync(file, args, options) {
-  return new Promise((resolve) => {
-    execFile(file, args, options, (error, stdout, stderr) => {
-      resolve({
-        status: error ? (typeof error.code === 'number' ? error.code : 1) : 0,
-        stdout: stdout ?? '',
-        stderr: stderr || error?.message || '',
-      });
-    });
-  });
-}
-
-async function runPool(items, concurrency, fn) {
-  let next = 0;
-  const workers = Array.from({length: Math.min(items.length, Math.max(1, concurrency))}, async () => {
-    while (next < items.length) {
-      const item = items[next++];
-      await fn(item);
-    }
-  });
-  await Promise.all(workers);
-}
-
-// pnpm 11's ignoreScripts leaves scriptc's native compiler uninstalled until rebuilt once.
-export function ensureScriptc() {
-  const probe = spawnSync(SCRIPTC_BIN, ['--version'], {encoding: 'utf8'});
-  if (probe.status === 0) return probe.stdout.trim();
-  console.log('-> scriptc: installing its native compiler (pnpm rebuild scriptc)');
-  execFileSync('pnpm', ['rebuild', 'scriptc'], {cwd: REPO_ROOT, stdio: 'inherit'});
-  const retry = spawnSync(SCRIPTC_BIN, ['--version'], {encoding: 'utf8'});
-  if (retry.status !== 0) throw new Error(`scriptc-bench: scriptc unavailable: ${retry.stderr || retry.stdout}`);
-  return retry.stdout.trim();
-}
-
-function linkRunTypesPackage(dir, {selfName = false} = {}) {
+function linkRunTypesPackage(dir, selfName = false) {
   const exportsMap = {};
   for (const [subpath, conditions] of Object.entries(RUN_TYPES_PKG_JSON.exports)) {
     const sourceRel = typeof conditions === 'string' ? conditions : conditions.source;
@@ -131,15 +97,20 @@ function parseObjectLiteralProperties(file, varName) {
   return {header, entries};
 }
 
-// Removes skipped case properties from a staged shared-cases file so scriptc never sees unsupported globals.
-function stripSkippedCasesFromFile(file, skippedNames) {
+// Removes skipped top-level case properties from a staged shared-cases file without touching nested sample objects.
+export function stripSkippedCasesFromFile(file, skippedNames) {
   if (skippedNames.size === 0) return;
   const src = readFileSync(file, 'utf8');
   const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const removals = [];
-  const visit = (node) => {
-    if (ts.isObjectLiteralExpression(node)) {
-      for (const prop of node.properties) {
+  for (const stmt of sf.statements) {
+    if (!ts.isVariableStatement(stmt)) continue;
+    for (const decl of stmt.declarationList.declarations) {
+      if (!decl.initializer) continue;
+      let init = decl.initializer;
+      while (init && (ts.isAsExpression(init) || ts.isSatisfiesExpression(init))) init = init.expression;
+      if (!init || !ts.isObjectLiteralExpression(init)) continue;
+      for (const prop of init.properties) {
         if (!ts.isPropertyAssignment(prop)) continue;
         const name = ts.isStringLiteralLike(prop.name) || ts.isIdentifier(prop.name) ? prop.name.text : null;
         if (name && skippedNames.has(name)) {
@@ -150,9 +121,7 @@ function stripSkippedCasesFromFile(file, skippedNames) {
         }
       }
     }
-    ts.forEachChild(node, visit);
-  };
-  visit(sf);
+  }
   if (removals.length === 0) return;
   removals.sort((a, b) => b[0] - a[0]);
   let out = src;
@@ -160,7 +129,6 @@ function stripSkippedCasesFromFile(file, skippedNames) {
   writeFileSync(file, out);
 }
 
-// Collects all case keys and group/file mappings from shared/cases or shared/parse-cases.
 function collectSharedCaseMeta(casesDir) {
   const meta = [];
   const visit = (dir, suite) => {
@@ -229,7 +197,31 @@ function notSupportedMetric(detail = null) {
   return {status: 'not-supported', validOpsSec: 0, invalidOpsSec: 0, mixedOpsSec: 0, detail};
 }
 
-function writeStagingTsconfig(stageDir, outDir) {
+function prepareStage(mode) {
+  const scriptcVersion = ensureScriptc();
+  const stageDir = path.join(DIST_DIR, mode);
+  const srcDir = path.join(stageDir, 'src');
+  const outDir = path.join(stageDir, '.out');
+  const binDir = path.join(stageDir, '.bin');
+  rmSync(stageDir, {recursive: true, force: true});
+  mkdirSync(srcDir, {recursive: true});
+  cpSync(path.join(SCRIPTC_DIR, 'harness.ts'), path.join(srcDir, 'harness.ts'));
+  return {scriptcVersion, stageDir, srcDir, outDir, binDir};
+}
+
+function stripSkippedCases(casesRoot, sharedMeta, isSkipped) {
+  const skippedByFile = new Map();
+  for (const item of sharedMeta) {
+    if (!isSkipped(item.key)) continue;
+    if (!skippedByFile.has(item.relFile)) skippedByFile.set(item.relFile, new Set());
+    skippedByFile.get(item.relFile).add(item.name);
+  }
+  for (const [relFile, names] of skippedByFile) {
+    stripSkippedCasesFromFile(path.join(casesRoot, relFile), names);
+  }
+}
+
+async function finalizeStage(stageDir, outDir, binDir, shards, manifest) {
   const tsconfig = {
     compilerOptions: {
       target: 'ESNext',
@@ -246,11 +238,8 @@ function writeStagingTsconfig(stageDir, outDir) {
     include: ['src/**/*'],
   };
   writeFileSync(path.join(stageDir, 'tsconfig.json'), JSON.stringify(tsconfig, null, 2));
-}
-
-function compileWithMion(stageDir, outDir) {
   linkRunTypesPackage(stageDir);
-  const res = spawnSync(
+  const compile = spawnSync(
     MION_BIN,
     [
       'compile',
@@ -266,12 +255,10 @@ function compileWithMion(stageDir, outDir) {
     ],
     {cwd: stageDir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024}
   );
-  if (res.status !== 0) {
-    throw new Error(`scriptc-bench: mion compile failed:\n${res.stdout}\n${res.stderr}`);
+  if (compile.status !== 0) {
+    throw new Error(`scriptc-bench: mion compile failed:\n${compile.stdout}\n${compile.stderr}`);
   }
-}
-
-async function buildShards(outDir, binDir, shards) {
+  linkRunTypesPackage(outDir, true);
   mkdirSync(binDir, {recursive: true});
   const concurrency = Math.max(1, Math.min(4, availableParallelism()));
   const failures = [];
@@ -283,47 +270,53 @@ async function buildShards(outDir, binDir, shards) {
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
     });
-    if (build.status !== 0) {
-      failures.push({id: shard.id, output: `${build.stdout}\n${build.stderr}`.trim()});
-    }
+    if (build.status !== 0) failures.push({id: shard.id, output: `${build.stdout}\n${build.stderr}`.trim()});
   });
   if (failures.length > 0) {
-    const summary = failures.map((f) => `--- shard ${f.id} ---\n${f.output}`).join('\n');
+    const summary = failures.map((failure) => `--- shard ${failure.id} ---\n${failure.output}`).join('\n');
     throw new Error(`scriptc-bench: scriptc build failed for ${failures.length} shard(s):\n${summary}`);
   }
+  writeFileSync(path.join(stageDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  return manifest;
+}
+
+function runShards(mode, {timeMs, noTiming, caseFilter}) {
+  const stageDir = path.join(DIST_DIR, mode);
+  const binDir = path.join(stageDir, '.bin');
+  const manifest = JSON.parse(readFileSync(path.join(stageDir, 'manifest.json'), 'utf8'));
+  const args = ['--time-ms', String(timeMs)];
+  if (noTiming) args.push('--no-timing');
+  if (caseFilter) args.push('--case', caseFilter);
+  const measured = new Map();
+  for (const shard of manifest.shards) {
+    const bin = path.join(binDir, shard.id);
+    const run = spawnSync(bin, args, {encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
+    if (run.status !== 0) {
+      throw new Error(`scriptc-bench: ${mode} shard ${shard.id} exited ${run.status}:\n${run.stdout}\n${run.stderr}`);
+    }
+    for (const line of run.stdout.split('\n')) {
+      if (!line.startsWith('@@scriptc-bench\t')) continue;
+      const parsed = JSON.parse(line.slice('@@scriptc-bench\t'.length));
+      measured.set(parsed.key, parsed);
+    }
+  }
+  return {manifest, measured};
 }
 
 // ── Parse benchmark (clone only) ──────────────────────────────────────────────
 
-export async function buildScriptcParse({caseFilter = ''} = {}) {
-  const scriptcVersion = ensureScriptc();
-  const stageDir = path.join(DIST_DIR, 'parse');
-  const srcDir = path.join(stageDir, 'src');
-  const outDir = path.join(stageDir, '.out');
-  const binDir = path.join(stageDir, '.bin');
-  rmSync(stageDir, {recursive: true, force: true});
-  mkdirSync(srcDir, {recursive: true});
-
-  cpSync(path.join(BENCH_DIR, 'shared/parse-cases'), path.join(srcDir, 'parse-cases'), {recursive: true});
+export async function buildScriptcParse(caseFilter = '') {
+  const {scriptcVersion, stageDir, srcDir, outDir, binDir} = prepareStage('parse');
+  const parseCasesDir = path.join(srcDir, 'parse-cases');
+  cpSync(path.join(BENCH_DIR, 'shared/parse-cases'), parseCasesDir, {recursive: true});
   cpSync(path.join(BENCH_DIR, 'shared/cases/types.ts'), path.join(srcDir, 'cases/types.ts'));
   cpSync(path.join(BENCH_DIR, 'shared/cases/realworld/index.ts'), path.join(srcDir, 'cases/realworld/index.ts'));
-  cpSync(path.join(SCRIPTC_DIR, 'harness.ts'), path.join(srcDir, 'harness.ts'));
 
-  const sharedMeta = collectSharedCaseMeta(path.join(srcDir, 'parse-cases'));
-  const skippedByFile = new Map();
-  for (const item of sharedMeta) {
-    if (!SCRIPTC_PARSE_SKIPS.has(item.key)) continue;
-    if (!skippedByFile.has(item.relFile)) skippedByFile.set(item.relFile, new Set());
-    skippedByFile.get(item.relFile).add(item.name);
-  }
-  for (const [relFile, names] of skippedByFile) {
-    stripSkippedCasesFromFile(path.join(srcDir, 'parse-cases', relFile), names);
-  }
+  const sharedMeta = collectSharedCaseMeta(parseCasesDir);
+  stripSkippedCases(parseCasesDir, sharedMeta, (key) => SCRIPTC_PARSE_SKIPS.has(key));
 
   const {header, entries} = parseObjectLiteralProperties(path.join(BENCH_DIR, 'competitors/mion/parseCases.ts'), 'parseCloneCases');
   const entryMap = new Map(entries.map((entry) => [entry.key, entry.text]));
-
-  // Rewrite imports in header for staged src/ directory and drop unused parseTypes import.
   const cleanedHeader = header
     .replaceAll('../../shared/parse-cases/', './parse-cases/')
     .replace(/^import type \{ParseCompetitorCases.*$/gm, '')
@@ -341,12 +334,11 @@ export async function buildScriptcParse({caseFilter = ''} = {}) {
   for (const [group, items] of byGroup) {
     const id = `parse-${group.toLowerCase()}`;
     const entryFile = `${id}.ts`;
-    const relFile = items[0].relFile;
     const lines = [
       `import '@mionjs/run-types/formats';`,
       `import type {SharedParseCase} from './parse-cases/types.ts';`,
       `import {keepSinksAlive, parseBenchConfig, runParseCase} from './harness.ts';`,
-      `import {${group}} from './parse-cases/${relFile}';`,
+      `import {${group}} from './parse-cases/${items[0].relFile}';`,
       cleanedHeader,
       `const config = parseBenchConfig();`,
       `const groupCases: Record<string, SharedParseCase> = ${group};`,
@@ -363,38 +355,15 @@ export async function buildScriptcParse({caseFilter = ''} = {}) {
     shards.push({id, entryFile, group});
   }
 
-  writeStagingTsconfig(stageDir, outDir);
-  compileWithMion(stageDir, outDir);
-  linkRunTypesPackage(outDir, {selfName: true});
-  await buildShards(outDir, binDir, shards);
-
-  const manifest = {scriptcVersion, shards, allCases: sharedMeta.map(({key, group, name}) => ({key, group, name}))};
-  writeFileSync(path.join(stageDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
-  return manifest;
+  return finalizeStage(stageDir, outDir, binDir, shards, {
+    scriptcVersion,
+    shards,
+    allCases: sharedMeta.map(({key, group, name}) => ({key, group, name})),
+  });
 }
 
 export function runScriptcParse({timeMs = 50, noTiming = false, caseFilter = '', resultsDir = path.join(RESULTS_DIR, 'parse')} = {}) {
-  const stageDir = path.join(DIST_DIR, 'parse');
-  const binDir = path.join(stageDir, '.bin');
-  const manifest = JSON.parse(readFileSync(path.join(stageDir, 'manifest.json'), 'utf8'));
-  const args = ['--time-ms', String(timeMs)];
-  if (noTiming) args.push('--no-timing');
-  if (caseFilter) args.push('--case', caseFilter);
-
-  const measured = new Map();
-  for (const shard of manifest.shards) {
-    const bin = path.join(binDir, shard.id);
-    const run = spawnSync(bin, args, {encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
-    if (run.status !== 0) {
-      throw new Error(`scriptc-bench: parse shard ${shard.id} exited ${run.status}:\n${run.stdout}\n${run.stderr}`);
-    }
-    for (const line of run.stdout.split('\n')) {
-      if (!line.startsWith('@@scriptc-bench\t')) continue;
-      const parsed = JSON.parse(line.slice('@@scriptc-bench\t'.length));
-      measured.set(parsed.key, parsed);
-    }
-  }
-
+  const {manifest, measured} = runShards('parse', {timeMs, noTiming, caseFilter});
   const cases = [];
   const summary = {ok: 0, fail: 0, errored: 0, notSupported: 0};
   const filterLower = caseFilter.toLowerCase();
@@ -409,7 +378,6 @@ export function runScriptcParse({timeMs = 50, noTiming = false, caseFilter = '',
     bumpSummary(summary, rec.parse.status);
     cases.push(rec);
   }
-
   const result = {
     competitor: SCRIPTC_PARSE_COMPETITOR,
     slug: SCRIPTC_PARSE_SLUG,
@@ -419,7 +387,6 @@ export function runScriptcParse({timeMs = 50, noTiming = false, caseFilter = '',
     cases,
     summary: {total: cases.length, parse: summary, fail: summary.fail, errored: summary.errored},
   };
-
   if (!caseFilter) {
     mkdirSync(resultsDir, {recursive: true});
     writeFileSync(path.join(resultsDir, `${SCRIPTC_PARSE_SLUG}.json`), JSON.stringify(result, null, 2) + '\n');
@@ -429,24 +396,10 @@ export function runScriptcParse({timeMs = 50, noTiming = false, caseFilter = '',
 
 // ── Validation benchmark (validate + validationErrors) ────────────────────────
 
-// Group-aware shard size: keeps total binaries small while staying under scriptc 0.5.1's SC2009 limit on branded formats.
-function shardSizeForGroup(group) {
-  if (group === 'STRING_FORMAT') return 12;
-  if (group === 'OBJECT') return 16;
-  return 100;
-}
-
-export async function buildScriptcValidation({caseFilter = ''} = {}) {
-  const scriptcVersion = ensureScriptc();
-  const stageDir = path.join(DIST_DIR, 'validation');
-  const srcDir = path.join(stageDir, 'src');
-  const outDir = path.join(stageDir, '.out');
-  const binDir = path.join(stageDir, '.bin');
-  rmSync(stageDir, {recursive: true, force: true});
-  mkdirSync(srcDir, {recursive: true});
-
-  cpSync(path.join(BENCH_DIR, 'shared/cases'), path.join(srcDir, 'cases'), {recursive: true});
-  cpSync(path.join(SCRIPTC_DIR, 'harness.ts'), path.join(srcDir, 'harness.ts'));
+export async function buildScriptcValidation(caseFilter = '') {
+  const {scriptcVersion, stageDir, srcDir, outDir, binDir} = prepareStage('validation');
+  const casesDir = path.join(srcDir, 'cases');
+  cpSync(path.join(BENCH_DIR, 'shared/cases'), casesDir, {recursive: true});
 
   // scriptc 0.5.1 rejects `as never` (SC2001) and huge inferred heterogeneous sample array unions (SC2003/SC2009).
   const normalizeStagedCases = (dir) => {
@@ -462,25 +415,14 @@ export async function buildScriptcValidation({caseFilter = ''} = {}) {
       }
     }
   };
-  normalizeStagedCases(path.join(srcDir, 'cases'));
+  normalizeStagedCases(casesDir);
 
-  const sharedMeta = collectSharedCaseMeta(path.join(srcDir, 'cases'));
-  const skippedByFile = new Map();
-  for (const item of sharedMeta) {
-    if (!scriptcValidationSkipReason(item.key)) continue;
-    if (!skippedByFile.has(item.relFile)) skippedByFile.set(item.relFile, new Set());
-    skippedByFile.get(item.relFile).add(item.name);
-  }
-  for (const [relFile, names] of skippedByFile) {
-    stripSkippedCasesFromFile(path.join(srcDir, 'cases', relFile), names);
-  }
+  const sharedMeta = collectSharedCaseMeta(casesDir);
+  stripSkippedCases(casesDir, sharedMeta, (key) => Boolean(scriptcValidationSkipReason(key)));
 
   const {header, entries} = parseObjectLiteralProperties(path.join(BENCH_DIR, 'competitors/mion/cases.ts'), 'cases');
   const entryMap = new Map(entries.map((entry) => [entry.key, entry.text]));
-
-  const cleanedHeader = header
-    .replace(/^import \{NOT_SUPPORTED.*$/gm, '')
-    .replace(/^import type \* as TFT.*$/gm, '');
+  const cleanedHeader = header.replace(/^import \{NOT_SUPPORTED.*$/gm, '').replace(/^import type \* as TFT.*$/gm, '');
 
   const byFile = new Map();
   for (const item of sharedMeta) {
@@ -495,18 +437,16 @@ export async function buildScriptcValidation({caseFilter = ''} = {}) {
 
   const shards = [];
   for (const [fileKey, items] of byFile) {
-    const chunkSize = shardSizeForGroup(items[0].group);
+    const group = items[0].group;
+    const chunkSize = group === 'STRING_FORMAT' ? 12 : group === 'OBJECT' ? 16 : 100;
     for (let offset = 0; offset < items.length; offset += chunkSize) {
       const slice = items.slice(offset, offset + chunkSize);
-      const partIdx = Math.floor(offset / chunkSize);
-      const id = `val-${fileKey.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase()}-${partIdx}`;
+      const id = `val-${fileKey.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase()}-${Math.floor(offset / chunkSize)}`;
       const entryFile = `${id}.ts`;
-      const relFile = slice[0].relFile;
-      const group = slice[0].group;
       const lines = [
         `import '@mionjs/run-types/formats';`,
         `import {keepSinksAlive, parseBenchConfig, runValidationCase} from './harness.ts';`,
-        `import {${group}} from './cases/${relFile}';`,
+        `import {${group}} from './cases/${slice[0].relFile}';`,
         cleanedHeader,
         `const config = parseBenchConfig();`,
       ];
@@ -522,38 +462,15 @@ export async function buildScriptcValidation({caseFilter = ''} = {}) {
     }
   }
 
-  writeStagingTsconfig(stageDir, outDir);
-  compileWithMion(stageDir, outDir);
-  linkRunTypesPackage(outDir, {selfName: true});
-  await buildShards(outDir, binDir, shards);
-
-  const manifest = {scriptcVersion, shards, allCases: sharedMeta.map(({key, suite, group, name}) => ({key, suite, group, name}))};
-  writeFileSync(path.join(stageDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
-  return manifest;
+  return finalizeStage(stageDir, outDir, binDir, shards, {
+    scriptcVersion,
+    shards,
+    allCases: sharedMeta.map(({key, suite, group, name}) => ({key, suite, group, name})),
+  });
 }
 
 export function runScriptcValidationRound({round, timeMs = 50, noTiming = false, caseFilter = '', resultsDir = RESULTS_DIR} = {}) {
-  const stageDir = path.join(DIST_DIR, 'validation');
-  const binDir = path.join(stageDir, '.bin');
-  const manifest = JSON.parse(readFileSync(path.join(stageDir, 'manifest.json'), 'utf8'));
-  const args = ['--time-ms', String(timeMs)];
-  if (noTiming) args.push('--no-timing');
-  if (caseFilter) args.push('--case', caseFilter);
-
-  const measured = new Map();
-  for (const shard of manifest.shards) {
-    const bin = path.join(binDir, shard.id);
-    const run = spawnSync(bin, args, {encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
-    if (run.status !== 0) {
-      throw new Error(`scriptc-bench: validation shard ${shard.id} exited ${run.status}:\n${run.stdout}\n${run.stderr}`);
-    }
-    for (const line of run.stdout.split('\n')) {
-      if (!line.startsWith('@@scriptc-bench\t')) continue;
-      const parsed = JSON.parse(line.slice('@@scriptc-bench\t'.length));
-      measured.set(parsed.key, parsed);
-    }
-  }
-
+  const {manifest, measured} = runShards('validation', {timeMs, noTiming, caseFilter});
   const cases = [];
   const validateSummary = {ok: 0, fail: 0, errored: 0, notSupported: 0};
   const errorsSummary = {ok: 0, fail: 0, errored: 0, notSupported: 0};
@@ -574,7 +491,6 @@ export function runScriptcValidationRound({round, timeMs = 50, noTiming = false,
     bumpSummary(errorsSummary, rec.validationErrors.status);
     cases.push(rec);
   }
-
   const result = {
     competitor: SCRIPTC_VALIDATION_COMPETITOR,
     generatedAt: new Date().toISOString(),
@@ -590,7 +506,6 @@ export function runScriptcValidationRound({round, timeMs = 50, noTiming = false,
       errored: validateSummary.errored + errorsSummary.errored,
     },
   };
-
   if (!caseFilter) {
     const dest = round ? validationRoundFile(resultsDir, SCRIPTC_VALIDATION_SLUG, round) : path.join(resultsDir, `${SCRIPTC_VALIDATION_SLUG}.json`);
     mkdirSync(path.dirname(dest), {recursive: true});
@@ -605,19 +520,27 @@ if (import.meta.main) {
   const noTiming = process.env.MION_VALIDATION_BENCH_NO_TIMING === '1';
   const caseFilter = process.env.MION_VALIDATION_BENCH_CASE ?? '';
   const round = process.env.MION_VALIDATION_BENCH_ROUND ? Number(process.env.MION_VALIDATION_BENCH_ROUND) : undefined;
+  if (!Number.isFinite(timeMs) || timeMs <= 0) {
+    console.error(`scriptc-bench: MION_VALIDATION_BENCH_TIME_MS must be a positive number; got '${process.env.MION_VALIDATION_BENCH_TIME_MS}'`);
+    process.exit(2);
+  }
+  if (round !== undefined && (!Number.isInteger(round) || round < 1)) {
+    console.error(`scriptc-bench: MION_VALIDATION_BENCH_ROUND must be a positive integer; got '${process.env.MION_VALIDATION_BENCH_ROUND}'`);
+    process.exit(2);
+  }
   try {
     if (cmd === 'build-validation') {
-      await buildScriptcValidation({caseFilter});
+      await buildScriptcValidation(caseFilter);
     } else if (cmd === 'run-validation') {
       const res = runScriptcValidationRound({round, timeMs, noTiming, caseFilter});
       process.exit(res.summary.errored > 0 ? 1 : 0);
     } else if (cmd === 'build-parse') {
-      await buildScriptcParse({caseFilter});
+      await buildScriptcParse(caseFilter);
     } else if (cmd === 'run-parse') {
       const res = runScriptcParse({timeMs, noTiming, caseFilter});
       process.exit(res.summary.errored > 0 ? 1 : 0);
     } else {
-      console.error(`usage: scriptc-bench.mjs <build-validation|run-validation|build-parse|run-parse>`);
+      console.error('usage: scriptc-bench.mjs <build-validation|run-validation|build-parse|run-parse>');
       process.exit(2);
     }
   } catch (err) {

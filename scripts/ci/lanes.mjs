@@ -165,6 +165,7 @@ export const LANES = {
           'container/benchmarks/competitors/mion/cases.ts',
           'container/benchmarks/competitors/mion/parseCases.ts',
           'scripts/website/bench-data/scriptc-bench.mjs',
+          'scripts/lib/scriptc.mjs',
           'packages/',
           'version.json',
           GO_BUILD,
