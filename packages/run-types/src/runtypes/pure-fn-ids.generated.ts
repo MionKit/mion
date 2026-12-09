@@ -12,6 +12,7 @@
  *  built-in is told apart from a consumer's pure fn by this prefix, never by a list. */
 export const RUN_TYPES_PURE_FN_ID_PREFIX = '_rt:';
 
+export const relativeNowKeyId = '_rt:-3fkAID_79';
 export const uniqueArrayItemsId = '_rt:-yTRFuK01Y';
 export const isIPV4Id = '_rt:0yJQ37XnmN';
 export const isTimeString_mmssId = '_rt:2xtQHAMu-y';
@@ -32,7 +33,6 @@ export const matchesCardNetworkId = '_rt:PZzwu-J2YB';
 export const isEcmaRegexId = '_rt:Qd_9GJQlOC';
 export const isDateString_MDYId = '_rt:T48n0wyjPx';
 export const luhnSumId = '_rt:VJiknJ2exR';
-export const relativeNowKeyId = '_rt:YRNB-k6FkA';
 export const codePointLengthId = '_rt:Z2sc5xQPKB';
 export const newRunTypeErrId = '_rt:_abcB3do2M';
 export const isUUIDId = '_rt:cK87_2eKQW';

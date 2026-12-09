@@ -431,20 +431,20 @@ export const relativeNowKey = registerPureFnFactory(function () {
     const datePart = tIdx === -1 ? body : body.substring(0, tIdx);
     const timePart = tIdx === -1 ? '' : body.substring(tIdx + 1);
     const re = /(\d+)([A-Z])/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(datePart)) !== null) {
-      const val = Number(m[1]);
-      if (m[2] === 'Y') out.years = val;
-      else if (m[2] === 'M') out.months = val;
-      else if (m[2] === 'W') out.weeks = val;
-      else if (m[2] === 'D') out.days = val;
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(datePart)) !== null) {
+      const val = Number(match[1]);
+      if (match[2] === 'Y') out.years = val;
+      else if (match[2] === 'M') out.months = val;
+      else if (match[2] === 'W') out.weeks = val;
+      else if (match[2] === 'D') out.days = val;
     }
     re.lastIndex = 0;
-    while ((m = re.exec(timePart)) !== null) {
-      const val = Number(m[1]);
-      if (m[2] === 'H') out.hours = val;
-      else if (m[2] === 'M') out.minutes = val;
-      else if (m[2] === 'S') out.seconds = val;
+    while ((match = re.exec(timePart)) !== null) {
+      const val = Number(match[1]);
+      if (match[2] === 'H') out.hours = val;
+      else if (match[2] === 'M') out.minutes = val;
+      else if (match[2] === 'S') out.seconds = val;
     }
     return out;
   }
