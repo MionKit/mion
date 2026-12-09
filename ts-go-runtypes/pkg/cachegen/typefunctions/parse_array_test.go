@@ -12,6 +12,7 @@ func compileParseGraph(t *testing.T, root *reflection.RunType, types map[string]
 	t.Helper()
 	walker := NewWalker(root, "prs_"+root.ID, ParseEmitter{})
 	walker.RefTable = types
+	walker.FamilyTag = "prs"
 	walker.InnerPrefix = "prs_"
 	walker.FixedTuples = fixedTuples
 	var sink []diagnostics.Diagnostic

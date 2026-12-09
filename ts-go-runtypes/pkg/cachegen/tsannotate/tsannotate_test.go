@@ -33,6 +33,9 @@ func TestFunction(t *testing.T) {
 		{"already-typed wire object local stays untouched",
 			"function f(v: any){const _r: W_abc = {a: v.a}; return _r}",
 			"function f(v: any){const _r: W_abc = {a: v.a}; return _r}"},
+		{"recursive arrow gains : any return type",
+			"function(){const canonical = (value) => Array.isArray(value) ? canonical(value[0]) : ''; return canonical}",
+			"function(){const canonical = (value?: any): any => Array.isArray(value) ? canonical(value[0]) : ''; return canonical}"},
 		{"unparsable input comes back unchanged", "function (", "function ("},
 	}
 	for _, c := range cases {

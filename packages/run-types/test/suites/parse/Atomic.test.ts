@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {createParseFn, createRestoreFromJsonFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
-import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
+import {assertParseMatchesOracle, createReferenceParse, expectThrowsTypeError, expectValidationError} from './oracle.ts';
 
 enum StringRole {
   Admin = 'admin',
@@ -232,7 +232,7 @@ describe('parse phase 1: bigint & URL wire-converted leaves (paired static and r
       assertParseMatchesOracle(parse, oracle, input);
     }
     for (const badStr of ['', 'not-a-url', '://missing']) {
-      expect(() => parse(badStr)).toThrow(TypeError);
+      expectThrowsTypeError(() => parse(badStr));
     }
     expectValidationError(parse, 123, 'URL');
   });
@@ -244,7 +244,7 @@ describe('parse phase 1: bigint & URL wire-converted leaves (paired static and r
     for (const input of ['https://example.com/path', 'not a url', 42, false, null]) {
       assertParseMatchesOracle(parse, oracle, input);
     }
-    expect(() => parse('not a url')).toThrow(TypeError);
+    expectThrowsTypeError(() => parse('not a url'));
     expectValidationError(parse, 42, 'URL');
   });
 });
@@ -425,7 +425,7 @@ describe('parse phase 1: atomic TypeFormat checks (paired static and reflection)
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
       assertParseMatchesOracle(parseReflect, oracleStatic, input);
     }
-    expect(() => parseStatic('not-a-url')).toThrow(TypeError);
+    expectThrowsTypeError(() => parseStatic('not-a-url'));
     expectValidationError(parseStatic, 'https://example.com/too-long-path');
   });
 });

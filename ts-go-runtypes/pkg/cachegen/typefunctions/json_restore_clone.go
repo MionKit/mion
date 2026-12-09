@@ -104,10 +104,15 @@ func restoreChildToLocal(childRef *reflection.RunType, accessor string, ctx *Emi
 	return "let " + tmpVar + " = " + accessor + ";" + terminated(code), tmpVar, true
 }
 
-// restoreObjectTypeAnn types r as T_<id> when an object literal plus optional-prop writes type-check against it.
-func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
-	if rt == nil || rt.ID == "" || rt.FormatAnnotation != nil || len(rt.TypeMeta) > 0 || ctx.walker == nil || ctx.walker.FamilyTag != "rjs" {
-		return ""
+// canTypeRestoreObject reports whether r can be typed as T_<id> in a single-pass object literal plus optional writes.
+func canTypeRestoreObject(rt *reflection.RunType, ctx *EmitContext) bool {
+	if rt == nil || rt.ID == "" || rt.FormatAnnotation != nil || len(rt.TypeMeta) > 0 || ctx.walker == nil {
+		return false
+	}
+	switch ctx.walker.FamilyTag {
+	case "rjs", "prs", "prst", "pruk", "prc", "prck":
+	default:
+		return false
 	}
 	for _, child := range objectMembers(rt) {
 		resolved := ctx.ResolveRef(child)
@@ -115,14 +120,22 @@ func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 			continue
 		}
 		if resolved.Kind == reflection.KindIndexSignature {
-			return ""
+			return false
 		}
 		if (resolved.Kind == reflection.KindProperty || resolved.Kind == reflection.KindPropertySignature) && resolved.Readonly && (resolved.Optional || resolved.NonEnumerable) {
-			return ""
+			return false
 		}
 		if resolved.Visibility != nil && *resolved.Visibility != reflection.VisibilityPublic {
-			return ""
+			return false
 		}
+	}
+	return true
+}
+
+// restoreObjectTypeAnn types r as T_<id> when an object literal plus optional-prop writes type-check against it.
+func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
+	if !canTypeRestoreObject(rt, ctx) {
+		return ""
 	}
 	return ctx.walker.tsAnn(": " + TypeRef(rt.ID))
 }

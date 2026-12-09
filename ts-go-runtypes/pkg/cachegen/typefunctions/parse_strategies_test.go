@@ -11,6 +11,7 @@ func compileParseStrategy(t *testing.T, root *reflection.RunType, refTable map[s
 	t.Helper()
 	walker := NewWalker(root, prefix+root.ID, emitter)
 	walker.RefTable = refTable
+	walker.FamilyTag = strings.TrimSuffix(prefix, "_")
 	walker.InnerPrefix = prefix
 	fn, _, isUnsupported := walker.Compile()
 	if isUnsupported {
@@ -218,11 +219,9 @@ func TestParseCompact_PositionalShapes(t *testing.T) {
 		code := compileParseStrategy(t, obj, nil, ParseEmitter{strategy: parseStrategyCompact}, "prc_")
 		for _, want := range []string{
 			"if (!Array.isArray(v) || v.length !== 3) throw utl.invalid('object');",
-			"const r0 = {};",
 			"v[0]",
-			"r0['name'] = el0;",
 			"v[1]",
-			"r0['at'] = el1;",
+			"const r0 = {'name':el0,'at':el1};",
 			"v[2]",
 			"el2 !== 0 && el2 !== undefined",
 			"r0['note'] = el2;",

@@ -93,7 +93,7 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
       address: {city: 'NYC'},
     };
 
-    for (const input of [
+    const inputs: unknown[] = [
       valid,
       minimal,
       {...minimal, nickname: 'G'},
@@ -108,7 +108,8 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
       undefined,
       [],
       'str',
-    ]) {
+    ];
+    for (const input of inputs) {
       assertParseMatchesOracle(parse, oracle, input);
     }
 
@@ -140,12 +141,13 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     const parse = createParseFn(sample);
     const oracle = createReferenceParse<User>(createRestoreFromJsonFn(sample), createValidateFn(sample));
     const iso = '2026-04-01T00:00:00.000Z';
-    for (const input of [
+    const reflInputs: unknown[] = [
       {id: 3, name: 'Linus', joined: iso, balance: '7', address: {city: 'Helsinki'}, extra: 1},
       {id: 3, name: 'Linus', joined: 'bad', balance: '7', address: {city: 'Helsinki'}},
       {id: 'x', name: 'Linus', joined: iso, balance: '7', address: {city: 'Helsinki'}},
       [],
-    ]) {
+    ];
+    for (const input of reflInputs) {
       assertParseMatchesOracle(parse, oracle, input);
     }
   });
@@ -163,11 +165,13 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     const sampleOpt: OptionalOnly = {};
     const parseOptRefl = createParseFn(sampleOpt);
 
-    for (const input of [{}, {a: 1}, {a: 1, extra: 'x'}, {a: 'bad'}, [], null]) {
+    const optInputs: unknown[] = [{}, {a: 1}, {a: 1, extra: 'x'}, {a: 'bad'}, [], null];
+    for (const input of optInputs) {
       assertParseMatchesOracle(parseOpt, oracleOpt, input);
       assertParseMatchesOracle(parseOptRefl, oracleOpt, input);
     }
-    for (const nonPlain of [new Date(), new Map(), new Set()]) {
+    const nonPlainInputs: unknown[] = [new Date(), new Map(), new Set()];
+    for (const nonPlain of nonPlainInputs) {
       assertParseMatchesOracle(parseOpt, oracleOptBrand, nonPlain);
       assertParseMatchesOracle(parseOptRefl, oracleOptBrand, nonPlain);
       expectValidationError(parseOpt, nonPlain, 'object');
@@ -189,14 +193,16 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     const sample: WithAnyUnknown = {payload: 1, raw: 'a'};
     const parseRefl = createParseFn(sample);
 
-    for (const input of [
+    const anyInputs: unknown[] = [
       {payload: null, raw: undefined},
       {payload: 1, raw: 2, note: 'ok', extra: 'drop'},
-    ]) {
+    ];
+    for (const input of anyInputs) {
       assertParseMatchesOracle(parse, oracle, input);
       assertParseMatchesOracle(parseRefl, oracle, input);
     }
-    for (const missing of [{payload: 1}, {raw: 2}, {}]) {
+    const missingInputs: unknown[] = [{payload: 1}, {raw: 2}, {}];
+    for (const missing of missingInputs) {
       assertParseMatchesOracle(parse, oraclePresence, missing);
       assertParseMatchesOracle(parseRefl, oraclePresence, missing);
     }
@@ -251,8 +257,8 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     });
     try {
       const restored = parsePlain(wire);
-      expect(restored).toBeInstanceOf(Account);
-      expect((restored as Account).label()).toBe('Ada:100');
+      expect(restored instanceof Account).toBe(true);
+      if (restored instanceof Account) expect(restored.label()).toBe('Ada:100');
       assertParseMatchesOracle(parsePlain, oracleAccount, wire);
       assertParseMatchesOracle(parsePlainRefl, oracleAccount, wire);
       expectValidationError(parsePlain, {owner: 'Ada', createdAt: 'bad-date', amount: '100'}, 'date');
@@ -295,7 +301,8 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     const sampleBounded: BoundedObj = {a: 'ok'};
     const parseBoundedRefl = createParseFn(sampleBounded);
 
-    for (const input of [{a: 'ok'}, {a: 'ok', b: 1}, {a: 'ok', b: 1, c: true}, {a: 123}]) {
+    const boundedInputs: unknown[] = [{a: 'ok'}, {a: 'ok', b: 1}, {a: 'ok', b: 1, c: true}, {a: 123}];
+    for (const input of boundedInputs) {
       assertParseMatchesOracle(parseBounded, oracleBounded, input);
       assertParseMatchesOracle(parseBoundedRefl, oracleBounded, input);
     }
@@ -307,13 +314,14 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     const parsePatternRefl = createParseFn(samplePattern);
 
     const iso = '2026-07-01T00:00:00.000Z';
-    for (const input of [
+    const patternInputs: unknown[] = [
       {id: 'x', d_created: iso, n_score: 10, other: 'kept'},
       {id: 'x', d_created: 'bad-date'},
       {id: 'x', d_created: 123},
       {id: 'x', n_score: 'nope'},
       {id: 123, n_score: 1},
-    ]) {
+    ];
+    for (const input of patternInputs) {
       assertParseMatchesOracle(parsePattern, oraclePattern, input);
       assertParseMatchesOracle(parsePatternRefl, oraclePattern, input);
     }
@@ -342,7 +350,8 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     const sampleShort: ShortKeyObj = {ab: 1};
     const parseShortRefl = createParseFn(sampleShort);
 
-    for (const input of [{}, {a: 1, abc: 2}, {abcd: 1}, {a: 'bad'}]) {
+    const shortInputs: unknown[] = [{}, {a: 1, abc: 2}, {abcd: 1}, {a: 'bad'}];
+    for (const input of shortInputs) {
       assertParseMatchesOracle(parseShort, oracleShort, input);
       assertParseMatchesOracle(parseShortRefl, oracleShort, input);
     }

@@ -2,13 +2,13 @@ import {describe, expect, it} from 'vitest';
 import {
   type CircularPath,
   CircularReferenceError,
+  createJsonEncoderFn,
   createParseFn,
-  createPrepareForJsonFn,
   createRestoreFromJsonFn,
   createValidateFn,
   getRunTypeId,
 } from '@mionjs/run-types';
-import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
+import {assertParseMatchesOracle, createReferenceParse, encodeToWire, expectValidationError} from './oracle.ts';
 
 interface LinkedNode {
   name: string;
@@ -57,16 +57,16 @@ function expectCircularError(fn: (v: unknown) => unknown, input: unknown, expect
     fn(input);
     expect.unreachable('expected CircularReferenceError');
   } catch (err) {
-    expect(err).toBeInstanceOf(CircularReferenceError);
+    expect(err instanceof CircularReferenceError).toBe(true);
     expect((err as CircularReferenceError).path).toEqual(expectedPath);
   }
 }
 
 describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', () => {
   it('maintains static vs reflection getRunTypeId hash equivalence', () => {
-    const linkedSample = {} as LinkedNode;
-    const setSample = {} as SetNode;
-    const mapSample = {} as MapNode;
+    const linkedSample = {name: 'seed'} as LinkedNode;
+    const setSample = {id: 0, kids: new Set<SetNode>()} as SetNode;
+    const mapSample = {id: 0, byKey: new Map<string, MapNode>()} as MapNode;
     expect(getRunTypeId<LinkedNode>()).toBe(getRunTypeId(linkedSample));
     expect(getRunTypeId<SetNode>()).toBe(getRunTypeId(setSample));
     expect(getRunTypeId<MapNode>()).toBe(getRunTypeId(mapSample));
@@ -102,7 +102,7 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
     });
 
     it('reflection createParseFn(sample, {rejectCircularRefs: true})', () => {
-      const sample = {} as LinkedNode;
+      const sample = {name: 'seed'} as LinkedNode;
       const parseNode = createParseFn(sample, {rejectCircularRefs: true});
       expectCircularError(parseNode, makeDirectCycle(), ['next']);
       expectCircularError(parseNode, makeDeepCycle(), ['next', 'next', 'next']);
@@ -111,7 +111,7 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
 
     it('strict checkUnknowns + rejectCircularRefs catches cycles and rejects extra keys', () => {
       const parseStrict = createParseFn<LinkedNode>(undefined, {checkUnknowns: true, rejectCircularRefs: true});
-      const sample = {} as LinkedNode;
+      const sample = {name: 'seed'} as LinkedNode;
       const parseStrictRef = createParseFn(sample, {checkUnknowns: true, rejectCircularRefs: true});
       expectCircularError(parseStrict, makeDirectCycle(), ['next']);
       expectCircularError(parseStrictRef, makeDirectCycle(), ['next']);
@@ -142,7 +142,7 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
     });
 
     it('reflection createParseFn(sample, {rejectCircularRefs: true})', () => {
-      const sample = {} as TreeNode;
+      const sample = {label: 'seed', children: []} as TreeNode;
       const parseTree = createParseFn(sample, {rejectCircularRefs: true});
       expectCircularError(parseTree, makeTreeCycle(), ['children', 0]);
       assertParseMatchesOracle(parseTree, treeOracle, makeDiamondDag());
@@ -150,8 +150,6 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
   });
 
   describe('mutually recursive cycles (static and reflection)', () => {
-    const mutualOracle = createReferenceParse(createRestoreFromJsonFn<MutualA>(), createValidateFn<MutualA>());
-
     const makeMutualCycle = () => {
       const nodeA: Record<string, unknown> = {name: 'a'};
       const nodeB: Record<string, unknown> = {count: 1, a: nodeA};
@@ -162,13 +160,15 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
     const acyclic = {name: 'a', b: {count: 1, a: {name: 'leaf'}}};
 
     it('static createParseFn<MutualA>(undefined, {rejectCircularRefs: true})', () => {
+      const mutualOracle = createReferenceParse(createRestoreFromJsonFn<MutualA>(), createValidateFn<MutualA>());
       const parseMutual = createParseFn<MutualA>(undefined, {rejectCircularRefs: true});
       expectCircularError(parseMutual, makeMutualCycle(), ['b', 'a']);
       assertParseMatchesOracle(parseMutual, mutualOracle, acyclic);
     });
 
     it('reflection createParseFn(sample, {rejectCircularRefs: true})', () => {
-      const sample = {} as MutualA;
+      const mutualOracle = createReferenceParse(createRestoreFromJsonFn<MutualA>(), createValidateFn<MutualA>());
+      const sample = {name: 'seed'} as MutualA;
       const parseMutual = createParseFn(sample, {rejectCircularRefs: true});
       expectCircularError(parseMutual, makeMutualCycle(), ['b', 'a']);
       assertParseMatchesOracle(parseMutual, mutualOracle, acyclic);
@@ -227,7 +227,7 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
 
     it('catches wire Set<SetNode> cycle (static and reflection)', () => {
       const parseSet = createParseFn<SetNode>(undefined, {rejectCircularRefs: true});
-      const sample = {} as SetNode;
+      const sample = {id: 0, kids: new Set<SetNode>()} as SetNode;
       const parseSetRef = createParseFn(sample, {rejectCircularRefs: true});
       expectCircularError(parseSet, makeSetCycle(), ['kids', 0]);
       expectCircularError(parseSetRef, makeSetCycle(), ['kids', 0]);
@@ -238,7 +238,7 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
 
     it('catches wire Map<string, MapNode> value cycle (static and reflection)', () => {
       const parseMap = createParseFn<MapNode>(undefined, {rejectCircularRefs: true});
-      const sample = {} as MapNode;
+      const sample = {id: 0, byKey: new Map<string, MapNode>()} as MapNode;
       const parseMapRef = createParseFn(sample, {rejectCircularRefs: true});
       expectCircularError(parseMap, makeMapValueCycle(), ['byKey', 0, 1]);
       expectCircularError(parseMapRef, makeMapValueCycle(), ['byKey', 0, 1]);
@@ -249,7 +249,7 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
 
     it('catches wire Map<MapKeyNode, string> key cycle (static and reflection)', () => {
       const parseMapKey = createParseFn<MapKeyNode>(undefined, {rejectCircularRefs: true});
-      const sample = {} as MapKeyNode;
+      const sample = {id: 0, byNode: new Map<MapKeyNode, string>()} as MapKeyNode;
       const parseMapKeyRef = createParseFn(sample, {rejectCircularRefs: true});
       expectCircularError(parseMapKey, makeMapKeyCycle(), ['byNode', 0, 0]);
       expectCircularError(parseMapKeyRef, makeMapKeyCycle(), ['byNode', 0, 0]);
@@ -266,17 +266,17 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
     };
 
     it('catches cycles and rejects extra member keys (static and reflection)', () => {
-      const prepareUnion = createPrepareForJsonFn<RecursiveUnion>();
+      const encodeUnion = createJsonEncoderFn<RecursiveUnion>();
       const parseUnion = createParseFn<RecursiveUnion>(undefined, {checkUnionUnknowns: true, rejectCircularRefs: true});
       const sample = {kind: 'b', count: 1} as RecursiveUnion;
       const parseUnionRef = createParseFn(sample, {checkUnionUnknowns: true, rejectCircularRefs: true});
       expectCircularError(parseUnion, makeUnionCycle(), ['next']);
       expectCircularError(parseUnionRef, makeUnionCycle(), ['next']);
       const validVal: RecursiveUnion = {kind: 'a', next: {kind: 'b', count: 2}};
-      const validWire = prepareUnion(validVal);
+      const validWire = encodeToWire(encodeUnion, validVal);
       expect(parseUnion(validWire)).toEqual(validVal);
       expect(parseUnionRef(validWire)).toEqual(validVal);
-      const extraKeyWire: unknown = prepareUnion({kind: 'a', next: null});
+      const extraKeyWire: unknown = encodeToWire(encodeUnion, {kind: 'a', next: null});
       if (Array.isArray(extraKeyWire) && extraKeyWire[0] === -1) {
         (extraKeyWire[1] as Record<string, unknown>).count = 1;
       } else {
@@ -298,14 +298,14 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
     };
 
     it('catches enveloped [tag, payload] cycle (static and reflection)', () => {
-      const prepareEnv = createPrepareForJsonFn<EnvelopedNode>();
+      const encodeEnv = createJsonEncoderFn<EnvelopedNode>();
       const parseEnv = createParseFn<EnvelopedNode>(undefined, {rejectCircularRefs: true});
       const sample = new Date() as EnvelopedNode;
       const parseEnvRef = createParseFn(sample, {rejectCircularRefs: true});
       expectCircularError(parseEnv, makeEnvelopedCycle(), [1, 'next']);
       expectCircularError(parseEnvRef, makeEnvelopedCycle(), [1, 'next']);
       const validVal: EnvelopedNode = {kind: 'a', next: new Date('2026-01-01T00:00:00.000Z')};
-      const validWire = prepareEnv(validVal);
+      const validWire = encodeToWire(encodeEnv, validVal);
       expect(parseEnv(validWire)).toEqual(validVal);
       expect(parseEnvRef(validWire)).toEqual(validVal);
     });
@@ -314,7 +314,7 @@ describe('parse phase 5: {rejectCircularRefs: true} circular reference guard', (
   describe('acyclic type with {rejectCircularRefs: true}', () => {
     it('parses normally (static and reflection)', () => {
       const parsePlain = createParseFn<PlainAcyclic>(undefined, {rejectCircularRefs: true});
-      const sample = {} as PlainAcyclic;
+      const sample = {name: 'seed', count: 0} as PlainAcyclic;
       const parsePlainRef = createParseFn(sample, {rejectCircularRefs: true});
       expect(parsePlain({name: 'ok', count: 1})).toEqual({name: 'ok', count: 1});
       expect(parsePlainRef({name: 'ok', count: 2})).toEqual({name: 'ok', count: 2});

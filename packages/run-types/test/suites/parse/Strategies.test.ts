@@ -1,12 +1,12 @@
 import {describe, expect, it} from 'vitest';
 import {
   CircularReferenceError,
+  createJsonEncoderFn,
   createParseFn,
-  createPrepareForJsonFn,
   createRestoreFromJsonFn,
   createValidateFn,
 } from '@mionjs/run-types';
-import {assertParseMatchesOracle, createReferenceParse, expectValidationError} from './oracle.ts';
+import {assertParseMatchesOracle, createReferenceParse, encodeToWire, expectValidationError} from './oracle.ts';
 import {deepCloneForRoundTrip} from '../../util/equalsHelpers.ts';
 
 interface UserObj {
@@ -92,7 +92,7 @@ describe('parse phase 6: mutate strategy', () => {
     expect((result.user as Record<string, unknown>).extraUser).toBe('keep-me');
     expect(result.extraRoot).toBe(99);
     expect((result.user as UserObj).createdAt).toBeInstanceOf(Date);
-    expect(result.link).toBeInstanceOf(URL);
+    expect(result.link instanceof URL).toBe(true);
     expect(result.count).toBe(42n);
 
     const inputs: unknown[] = [
@@ -257,7 +257,7 @@ describe('parse phase 6: mutate strategy', () => {
       assertParseMatchesOracle(parseArrUnionRefl, oracleArrUnion, deepCloneForRoundTrip(input), {allowInputMutation: true});
     }
 
-    const prepEnv = createPrepareForJsonFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'mutate'});
+    const encEnv = createJsonEncoderFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'mutate'});
     const parseEnv = createParseFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'mutate'});
     const envSample = {kind: 'a', payload: new Date(ISO)} as EnvelopedSubWrapUnion;
     const parseEnvRefl = createParseFn(envSample, {strategy: 'mutate'});
@@ -271,7 +271,7 @@ describe('parse phase 6: mutate strategy', () => {
       ['one', 'two'],
     ];
     for (const value of envValues) {
-      const wire = JSON.parse(JSON.stringify(prepEnv(deepCloneForRoundTrip(value) as EnvelopedSubWrapUnion)));
+      const wire = encodeToWire(encEnv, deepCloneForRoundTrip(value));
       assertParseMatchesOracle(parseEnv, oracleEnv, deepCloneForRoundTrip(wire), {allowInputMutation: true});
       assertParseMatchesOracle(parseEnvRefl, oracleEnv, deepCloneForRoundTrip(wire), {allowInputMutation: true});
     }
@@ -306,7 +306,7 @@ describe('parse phase 6: compact strategy', () => {
   });
 
   it('decodes and validates compact positional objects and rejects wrong arity (static & reflection)', () => {
-    const prep = createPrepareForJsonFn<NestedObj>(undefined, {strategy: 'compact'});
+    const enc = createJsonEncoderFn<NestedObj>(undefined, {strategy: 'compact'});
     const parseStatic = createParseFn<NestedObj>(undefined, {strategy: 'compact'});
     const sample: NestedObj = {
       user: {name: 'Ada', createdAt: new Date(ISO)},
@@ -330,7 +330,7 @@ describe('parse phase 6: compact strategy', () => {
       },
     ];
     for (const value of values) {
-      const wire = JSON.parse(JSON.stringify(prep(value)));
+      const wire = encodeToWire(enc, value);
       assertParseMatchesOracle(parseStatic, oracle, wire);
       assertParseMatchesOracle(parseRefl, oracle, wire);
     }
@@ -342,7 +342,7 @@ describe('parse phase 6: compact strategy', () => {
   });
 
   it('handles compact arrays, tuples, maps, sets, and keyed index-signature objects', () => {
-    const prepArr = createPrepareForJsonFn<UserObj[]>(undefined, {strategy: 'compact'});
+    const encArr = createJsonEncoderFn<UserObj[]>(undefined, {strategy: 'compact'});
     const parseArr = createParseFn<UserObj[]>(undefined, {strategy: 'compact'});
     const arrSample: UserObj[] = [{name: 'Ada', createdAt: new Date(ISO)}];
     const parseArrRefl = createParseFn(arrSample, {strategy: 'compact'});
@@ -350,11 +350,11 @@ describe('parse phase 6: compact strategy', () => {
       createRestoreFromJsonFn<UserObj[]>(undefined, {strategy: 'compact'}),
       createValidateFn<UserObj[]>()
     );
-    const arrWire = JSON.parse(JSON.stringify(prepArr(arrSample)));
+    const arrWire = encodeToWire(encArr, arrSample);
     assertParseMatchesOracle(parseArr, oracleArr, arrWire);
     assertParseMatchesOracle(parseArrRefl, oracleArr, arrWire);
 
-    const prepTup = createPrepareForJsonFn<[UserObj, Date]>(undefined, {strategy: 'compact'});
+    const encTup = createJsonEncoderFn<[UserObj, Date]>(undefined, {strategy: 'compact'});
     const parseTup = createParseFn<[UserObj, Date]>(undefined, {strategy: 'compact'});
     const tupSample: [UserObj, Date] = [{name: 'Ada', createdAt: new Date(ISO)}, new Date(ISO)];
     const parseTupRefl = createParseFn(tupSample, {strategy: 'compact'});
@@ -362,12 +362,12 @@ describe('parse phase 6: compact strategy', () => {
       createRestoreFromJsonFn<[UserObj, Date]>(undefined, {strategy: 'compact'}),
       createValidateFn<[UserObj, Date]>()
     );
-    const tupWire = JSON.parse(JSON.stringify(prepTup(tupSample)));
+    const tupWire = encodeToWire(encTup, tupSample);
     assertParseMatchesOracle(parseTup, oracleTup, tupWire);
     assertParseMatchesOracle(parseTupRefl, oracleTup, tupWire);
     assertParseMatchesOracle(parseTup, oracleTup, [['Ada', 'bad-date', 0], ISO]);
 
-    const prepMap = createPrepareForJsonFn<Map<string, UserObj>>(undefined, {strategy: 'compact'});
+    const encMap = createJsonEncoderFn<Map<string, UserObj>>(undefined, {strategy: 'compact'});
     const parseMap = createParseFn<Map<string, UserObj>>(undefined, {strategy: 'compact'});
     const mapSample: Map<string, UserObj> = new Map([['u', {name: 'Ada', createdAt: new Date(ISO)}]]);
     const parseMapRefl = createParseFn(mapSample, {strategy: 'compact'});
@@ -375,24 +375,24 @@ describe('parse phase 6: compact strategy', () => {
       createRestoreFromJsonFn<Map<string, UserObj>>(undefined, {strategy: 'compact'}),
       createValidateFn<Map<string, UserObj>>()
     );
-    const mapWire = JSON.parse(JSON.stringify(prepMap(mapSample)));
+    const mapWire = encodeToWire(encMap, mapSample);
     assertParseMatchesOracle(parseMap, oracleMap, mapWire);
     assertParseMatchesOracle(parseMapRefl, oracleMap, mapWire);
 
-    const prepSet = createPrepareForJsonFn<Set<UserObj>>(undefined, {strategy: 'compact'});
+    const encSet = createJsonEncoderFn<Set<UserObj>>(undefined, {strategy: 'compact'});
     const parseSet = createParseFn<Set<UserObj>>(undefined, {strategy: 'compact'});
-    const setSample: Set<UserObj> = new Set([{name: 'Ada', createdAt: new Date(ISO)}]);
+    const setSample: Set<UserObj> = new Set<UserObj>([{name: 'Ada', createdAt: new Date(ISO)}]);
     const parseSetRefl = createParseFn(setSample, {strategy: 'compact'});
     const oracleSet = createReferenceParse<Set<UserObj>>(
       createRestoreFromJsonFn<Set<UserObj>>(undefined, {strategy: 'compact'}),
       createValidateFn<Set<UserObj>>()
     );
-    const setWire = JSON.parse(JSON.stringify(prepSet(setSample)));
+    const setWire = encodeToWire(encSet, setSample);
     assertParseMatchesOracle(parseSet, oracleSet, setWire);
     assertParseMatchesOracle(parseSetRefl, oracleSet, setWire);
     assertParseMatchesOracle(parseSet, oracleSet, [['Ada', 'bad-date', 0]]);
 
-    const prepRec = createPrepareForJsonFn<HybridRec>(undefined, {strategy: 'compact'});
+    const encRec = createJsonEncoderFn<HybridRec>(undefined, {strategy: 'compact'});
     const parseRec = createParseFn<HybridRec>(undefined, {strategy: 'compact'});
     const recSample: HybridRec = {id: 'h1', d_at: new Date(ISO)};
     const parseRecRefl = createParseFn(recSample, {strategy: 'compact'});
@@ -400,14 +400,14 @@ describe('parse phase 6: compact strategy', () => {
       createRestoreFromJsonFn<HybridRec>(undefined, {strategy: 'compact'}),
       createValidateFn<HybridRec>()
     );
-    const recWire = JSON.parse(JSON.stringify(prepRec(recSample)));
+    const recWire = encodeToWire(encRec, recSample);
     assertParseMatchesOracle(parseRec, oracleRec, recWire);
     assertParseMatchesOracle(parseRecRefl, oracleRec, recWire);
     assertParseMatchesOracle(parseRec, oracleRec, {id: 'h1', rogue: ISO});
   });
 
   it('handles compact discriminated, non-discriminated, enveloped, and index-signature unions + checkUnionUnknowns', () => {
-    const prepDisc = createPrepareForJsonFn<DiscUnion>(undefined, {strategy: 'compact'});
+    const encDisc = createJsonEncoderFn<DiscUnion>(undefined, {strategy: 'compact'});
     const parseDisc = createParseFn<DiscUnion>(undefined, {strategy: 'compact'});
     const parseDiscUnionKeys = createParseFn<DiscUnion>(undefined, {strategy: 'compact', checkUnionUnknowns: true});
     const parseDiscStrict = createParseFn<DiscUnion>(undefined, {strategy: 'compact', checkUnknowns: true});
@@ -428,21 +428,21 @@ describe('parse phase 6: compact strategy', () => {
       {kind: 'b', y: 'hello', note: 'extra'},
     ];
     for (const value of discValues) {
-      const wire = JSON.parse(JSON.stringify(prepDisc(value)));
+      const wire = encodeToWire(encDisc, value);
       assertParseMatchesOracle(parseDisc, oracleDisc, wire);
       assertParseMatchesOracle(parseDiscRefl, oracleDisc, wire);
       assertParseMatchesOracle(parseDiscUnionKeys, oracleDiscUnionKeys, wire);
       assertParseMatchesOracle(parseDiscStrict, oracleDiscUnionKeys, wire);
     }
 
-    const wireWithForeignSlot = JSON.parse(JSON.stringify(prepDisc({kind: 'a', x: 7, at: new Date(ISO)}))) as unknown[];
+    const wireWithForeignSlot = encodeToWire(encDisc, {kind: 'a', x: 7, at: new Date(ISO)}) as unknown[];
     const absentIdx = wireWithForeignSlot.findIndex((el) => el === 0 || el === null);
     expect(absentIdx).toBeGreaterThanOrEqual(0);
     wireWithForeignSlot[absentIdx] = 'foreign-b-value';
     expectValidationError(parseDiscUnionKeys, wireWithForeignSlot, 'union');
     expectValidationError(parseDiscStrict, wireWithForeignSlot, 'union');
 
-    const prepNonDisc = createPrepareForJsonFn<NonDiscCompactUnion>(undefined, {strategy: 'compact'});
+    const encNonDisc = createJsonEncoderFn<NonDiscCompactUnion>(undefined, {strategy: 'compact'});
     const parseNonDisc = createParseFn<NonDiscCompactUnion>(undefined, {strategy: 'compact'});
     const nonDiscSample = {a: 1, at: new Date(ISO)} as NonDiscCompactUnion;
     const parseNonDiscRefl = createParseFn(nonDiscSample, {strategy: 'compact'});
@@ -459,18 +459,18 @@ describe('parse phase 6: compact strategy', () => {
       {a: 1, at: new Date(ISO)},
       {b: 'ok', at: new Date(ISO)},
     ] as NonDiscCompactUnion[]) {
-      const wire = JSON.parse(JSON.stringify(prepNonDisc(value)));
+      const wire = encodeToWire(encNonDisc, value);
       assertParseMatchesOracle(parseNonDisc, oracleNonDisc, wire);
       assertParseMatchesOracle(parseNonDiscRefl, oracleNonDisc, wire);
       assertParseMatchesOracle(parseNonDiscKeys, oracleNonDiscKeys, wire);
     }
-    const nonDiscForeign = JSON.parse(JSON.stringify(prepNonDisc({a: 1, at: new Date(ISO)}))) as unknown[];
+    const nonDiscForeign = encodeToWire(encNonDisc, {a: 1, at: new Date(ISO)}) as unknown[];
     const ndAbsent = nonDiscForeign.findIndex((el) => el === 0 || el === null);
     expect(ndAbsent).toBeGreaterThanOrEqual(0);
     nonDiscForeign[ndAbsent] = 'extra-b';
     expectValidationError(parseNonDiscKeys, nonDiscForeign, 'union');
 
-    const prepEnv = createPrepareForJsonFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'compact'});
+    const encEnv = createJsonEncoderFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'compact'});
     const parseEnv = createParseFn<EnvelopedSubWrapUnion>(undefined, {strategy: 'compact'});
     const envSample = {kind: 'a', payload: new Date(ISO)} as EnvelopedSubWrapUnion;
     const parseEnvRefl = createParseFn(envSample, {strategy: 'compact'});
@@ -483,13 +483,13 @@ describe('parse phase 6: compact strategy', () => {
       {kind: 'b', payload: 'text'},
       ['p', 'q'],
     ] as EnvelopedSubWrapUnion[]) {
-      const wire = JSON.parse(JSON.stringify(prepEnv(value)));
+      const wire = encodeToWire(encEnv, value);
       assertParseMatchesOracle(parseEnv, oracleEnv, wire);
       assertParseMatchesOracle(parseEnvRefl, oracleEnv, wire);
     }
 
     // Index-signature member keeps the top level keyed while nested objects positionalize.
-    const prepMixed = createPrepareForJsonFn<MixedIndexUnion>(undefined, {strategy: 'compact'});
+    const encMixed = createJsonEncoderFn<MixedIndexUnion>(undefined, {strategy: 'compact'});
     const parseMixed = createParseFn<MixedIndexUnion>(undefined, {strategy: 'compact'});
     const mixedSample = {id: 'm1', inner: {n: 5}} as MixedIndexUnion;
     const parseMixedRefl = createParseFn(mixedSample, {strategy: 'compact'});
@@ -501,14 +501,14 @@ describe('parse phase 6: compact strategy', () => {
       {id: 'm1', inner: {n: 5}},
       {a: 1, b: 2},
     ] as MixedIndexUnion[]) {
-      const wire = JSON.parse(JSON.stringify(prepMixed(value)));
+      const wire = encodeToWire(encMixed, value);
       assertParseMatchesOracle(parseMixed, oracleMixed, wire);
       assertParseMatchesOracle(parseMixedRefl, oracleMixed, wire);
     }
   });
 
   it('handles recursive compact types and rejects circular positional arrays', () => {
-    const prep = createPrepareForJsonFn<RecNode>(undefined, {strategy: 'compact'});
+    const enc = createJsonEncoderFn<RecNode>(undefined, {strategy: 'compact'});
     const parseRec = createParseFn<RecNode>(undefined, {strategy: 'compact', rejectCircularRefs: true});
     const sample: RecNode = {val: 1, next: {val: 2}};
     const parseRecRefl = createParseFn(sample, {strategy: 'compact', rejectCircularRefs: true});
@@ -517,7 +517,7 @@ describe('parse phase 6: compact strategy', () => {
       createValidateFn<RecNode>()
     );
 
-    const wire = JSON.parse(JSON.stringify(prep({val: 1, next: {val: 2, next: {val: 3}}})));
+    const wire = encodeToWire(enc, {val: 1, next: {val: 2, next: {val: 3}}});
     assertParseMatchesOracle(parseRec, oracle, wire);
     assertParseMatchesOracle(parseRecRefl, oracle, wire);
 

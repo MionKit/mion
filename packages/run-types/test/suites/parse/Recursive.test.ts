@@ -45,9 +45,9 @@ function buildTreeWire(depth: number, leafOverride?: Record<string, unknown>): R
 
 describe('parse phase 5: recursive and mutually recursive types', () => {
   it('maintains static vs reflection getRunTypeId hash equivalence for recursive types', () => {
-    const linkedSample = {} as LinkedNode;
-    const treeSample = {} as TreeNode;
-    const mutualSample = {} as MutualA;
+    const linkedSample = {value: 0, createdAt: new Date()} as LinkedNode;
+    const treeSample = {id: 'seed' as TF.String<{minLength: 2}>, count: 0n, children: []} as TreeNode;
+    const mutualSample = {tag: 'a', name: 'seed'} as MutualA;
     const jsonSample = null as JsonValue;
 
     expect(getRunTypeId<LinkedNode>()).toBe(getRunTypeId(linkedSample));
@@ -100,7 +100,7 @@ describe('parse phase 5: recursive and mutually recursive types', () => {
     });
 
     it('reflection createParseFn(sample) matches oracle', () => {
-      const sample = {} as LinkedNode;
+      const sample = {value: 0, createdAt: new Date()} as LinkedNode;
       const parseLinked = createParseFn(sample);
       for (const input of [validChain, badTailDate, withExtraKeys, null]) {
         assertParseMatchesOracle(parseLinked, linkedOracle, input);
@@ -109,7 +109,7 @@ describe('parse phase 5: recursive and mutually recursive types', () => {
 
     it('strict checkUnknowns rejects undeclared keys at depth', () => {
       const parseStrict = createParseFn<LinkedNode>(undefined, {checkUnknowns: true});
-      const sample = {} as LinkedNode;
+      const sample = {value: 0, createdAt: new Date()} as LinkedNode;
       const parseStrictRef = createParseFn(sample, {checkUnknowns: true});
       expect(parseStrict(validChain).next?.value).toBe(2);
       expect(parseStrictRef(validChain).next?.value).toBe(2);
@@ -139,7 +139,7 @@ describe('parse phase 5: recursive and mutually recursive types', () => {
     });
 
     it('reflection createParseFn(sample) matches oracle at depth 5', () => {
-      const sample = {} as TreeNode;
+      const sample = {id: 'seed' as TF.String<{minLength: 2}>, count: 0n, children: []} as TreeNode;
       const parseTree = createParseFn(sample);
       for (const input of [validDepth5, wireErrorDepth5, formatErrorDepth5, typeErrorDepth5]) {
         assertParseMatchesOracle(parseTree, treeOracle, input);
@@ -148,7 +148,6 @@ describe('parse phase 5: recursive and mutually recursive types', () => {
   });
 
   describe('mutually recursive MutualA <-> MutualB (static and reflection)', () => {
-    const mutualOracle = createReferenceParse(createRestoreFromJsonFn<MutualA>(), createValidateFn<MutualA>());
     const validMutual = {
       tag: 'a',
       name: 'root',
@@ -186,6 +185,7 @@ describe('parse phase 5: recursive and mutually recursive types', () => {
     };
 
     it('static createParseFn<MutualA>() matches oracle', () => {
+      const mutualOracle = createReferenceParse(createRestoreFromJsonFn<MutualA>(), createValidateFn<MutualA>());
       const parseMutual = createParseFn<MutualA>();
       for (const input of [validMutual, badDeepB, badDeepA, {tag: 'b', amount: 1}]) {
         assertParseMatchesOracle(parseMutual, mutualOracle, input);
@@ -193,7 +193,8 @@ describe('parse phase 5: recursive and mutually recursive types', () => {
     });
 
     it('reflection createParseFn(sample) matches oracle', () => {
-      const sample = {} as MutualA;
+      const mutualOracle = createReferenceParse(createRestoreFromJsonFn<MutualA>(), createValidateFn<MutualA>());
+      const sample = {tag: 'a', name: 'seed'} as MutualA;
       const parseMutual = createParseFn(sample);
       for (const input of [validMutual, badDeepB, badDeepA]) {
         assertParseMatchesOracle(parseMutual, mutualOracle, input);

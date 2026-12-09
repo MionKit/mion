@@ -15,14 +15,15 @@ function report(status: 'pass' | 'fail' | 'skip', fullName: string): void {
   console.log(RESULT_PREFIX + '\t' + status + '\t' + fullName);
 }
 
-function isNoRun(name: string): boolean {
+function isNoRun(name: string, fullName: string): boolean {
   for (const form of NO_RUN_FORMS) if (name.endsWith(' — ' + form)) return true;
   for (const pattern of NO_RUN_PREFIXES) {
+    const target = pattern.includes(' > ') ? fullName : name;
     if (pattern.startsWith('=')) {
-      if (name === pattern.slice(1)) return true;
+      if (target === pattern.slice(1)) return true;
     } else if (pattern.startsWith('$')) {
-      if (name.endsWith(pattern.slice(1))) return true;
-    } else if (name.startsWith(pattern)) {
+      if (target.endsWith(pattern.slice(1))) return true;
+    } else if (target.startsWith(pattern)) {
       return true;
     }
   }
@@ -43,7 +44,7 @@ export function describe(name: string, body: () => void): void {
 
 export function it(name: string, body: () => void): void {
   const fullName = describeNames.concat([name]).join(' > ');
-  if (isNoRun(name) && !runSkipped) {
+  if (isNoRun(name, fullName) && !runSkipped) {
     report('skip', fullName);
     nodeIt(name, {skip: true}, body);
     return;
