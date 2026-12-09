@@ -191,6 +191,24 @@
       "example": null
     },
     {
+      "code": "marker-scriptc-any-or-unknown",
+      "subsystem": "markers",
+      "level": "error",
+      "headline": "Type contains `{kind}` at `{location}`, which is not allowed when `target` is `'scriptc'`: narrow it to a concrete type.",
+      "summary": "scriptc compiles typed structs and typed JSON calls to fast native code, but any `any` or `unknown` member in a user schema drops that value onto the slow dynamic path. Under `target: 'scriptc'`, mion refuses user types containing `any` or `unknown` at the root or any nested position (including `Record<string, unknown>`) while keeping generated `.mion/` internals typed with `unknown` inputs. Replace `any` / `unknown` with a concrete type or union.",
+      "fix": "import {createValidateFn} from '@mionjs/run-types';\nexport const isPayload = createValidateFn<{meta: Record<string, string | number>}>();",
+      "example": "import {createValidateFn} from '@mionjs/run-types';\nexport const isValue = createValidateFn<unknown>();"
+    },
+    {
+      "code": "marker-scriptc-mutate-strategy",
+      "subsystem": "markers",
+      "level": "error",
+      "headline": "`strategy: 'mutate'` on `{factory}` is not supported when `target` is `'scriptc'`: use the default `'clone'` strategy (or `'compact'`) instead.",
+      "summary": "In-place wire transformation (for example turning a `string` field into a `Date` on the same object) is forbidden on typed structs in scriptc and forces slow dynamic fallback or layout copies. Under `target: 'scriptc'`, mion refuses `strategy: 'mutate'` and builds no function for the call. Drop `{strategy: 'mutate'}` to use `'clone'`, or switch to `'compact'`.",
+      "fix": "import {createJsonParseFn} from '@mionjs/run-types';\nexport const parseUser = createJsonParseFn<{id: number; createdAt: Date}>();",
+      "example": "import {createJsonParseFn} from '@mionjs/run-types';\nexport const parseUser = createJsonParseFn<{id: number; createdAt: Date}>(undefined, {strategy: 'mutate'});"
+    },
+    {
       "code": "marker-self-instantiating-generic",
       "subsystem": "markers",
       "level": "error",

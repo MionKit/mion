@@ -199,6 +199,13 @@
     "type",
     "typeParam"
   ],
+  "marker-scriptc-any-or-unknown": [
+    "kind",
+    "location"
+  ],
+  "marker-scriptc-mutate-strategy": [
+    "factory"
+  ],
   "marker-self-instantiating-generic": [
     "type"
   ],

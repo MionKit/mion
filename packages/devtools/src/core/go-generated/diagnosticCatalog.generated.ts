@@ -450,6 +450,20 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     level: 'error',
     family: 'marker',
   },
+  'marker-scriptc-any-or-unknown': {
+    headline:
+      "Type contains `{kind}` at `{location}`, which is not allowed when `target` is `'scriptc'`: narrow it to a concrete type.",
+    level: 'error',
+    family: 'marker',
+    slots: ['kind', 'location'],
+  },
+  'marker-scriptc-mutate-strategy': {
+    headline:
+      "`strategy: 'mutate'` on `{factory}` is not supported when `target` is `'scriptc'`: use the default `'clone'` strategy (or `'compact'`) instead.",
+    level: 'error',
+    family: 'marker',
+    slots: ['factory'],
+  },
   'marker-self-instantiating-generic': {
     headline:
       'Type `{type}` re-instantiates itself with fresh type arguments at every level (a self-instantiating generic), so its structural id never resolves. Reflect a monomorphic shape instead.',

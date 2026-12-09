@@ -686,7 +686,9 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 	}
 	// The probes above see only the root type and the call's own syntax; a member that degraded one object
 	// deeper needs the graph walk (silent_any_walk.go), which reports each such member once.
-	diags = append(diags, state.detectSilentAnyInGraph(file, call, injectionTypeArgument)...)
+	silentAnyDiags := state.detectSilentAnyInGraph(file, call, injectionTypeArgument)
+	diags = append(diags, silentAnyDiags...)
+	hasDegradedAny := len(importDiags) > 0 || len(nameDiags) > 0 || len(temporalDiags) > 0 || len(silentAnyDiags) > 0
 	typeArgument := injectionTypeArgument
 	if marker.IsFreeTypeParameter(typeArgument) {
 		// A call inside a generic wrapper body with the id slot EMPTY: `T` is the wrapper's own free type
@@ -767,6 +769,12 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 			typeArgument = annotated
 		}
 	}
+	// Runs after reflect-form annotation honoring so `const v: unknown = 1; createValidateFn(v)` matches `createValidateFn<unknown>()`.
+	if !hasDegradedAny {
+		if diagnostic, found := state.scriptcAnyOrUnknownDiag(file, sourceFile, call, typeArgument); found {
+			return pendingCall{}, append(diags, diagnostic), false
+		}
+	}
 	options := extractValidateOptions(state.scanChecker, call, lastIndex, optionsArgsCount)
 	// numberMode is the one field merged from the project-wide defaults, the site's own value winning.
 	// isFinite, the default and any unrecognized value, adds no variant name, so plain keys stay stable.
@@ -802,11 +810,15 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 	}
 	var fnIds []string
 	var demand []protocol.SiteDemand
+	scriptcMode := state.sess.opts.Target.IsScriptc()
 	for _, fnKey := range injectionFnKeys {
-		fnId, fnDemand, fnDiags := computeSiteFn(state.scanChecker, fnKey, options, call, lastIndex, optionsArgsCount, file)
+		fnId, fnDemand, fnDiags, refused := computeSiteFn(state.scanChecker, fnKey, options, call, lastIndex, optionsArgsCount, file, scriptcMode)
+		diags = append(diags, fnDiags...)
+		if refused {
+			return pendingCall{}, diags, false
+		}
 		fnIds = append(fnIds, fnId)
 		demand = append(demand, fnDemand...)
-		diags = append(diags, fnDiags...)
 	}
 	// FnId is the scalar single-fn wire, mirroring fnIds[0]; FnIds is set only for a multi-function site, so a
 	// single-fn or reflection site stays byte-stable.
@@ -857,12 +869,16 @@ func (state scanState) analyzeMultiSlotInjection(file string, call *ast.Node, in
 		// an unresolved import.
 		importDiags := state.detectAnyFromUnresolvedImport(file, call, m.typeArg)
 		diags = append(diags, importDiags...)
+		var slotNameDiags []diagnostics.Diagnostic
 		if len(importDiags) > 0 {
 			importFired = true
 		} else if len(nameRefDiags) == 0 && len(temporalDiags) == 0 {
-			diags = append(diags, detectUnresolvedNameSlot(file, call, m.typeArg)...)
+			slotNameDiags = detectUnresolvedNameSlot(file, call, m.typeArg)
+			diags = append(diags, slotNameDiags...)
 		}
-		diags = append(diags, state.detectSilentAnyInGraph(file, call, m.typeArg)...)
+		silentAnyDiags := state.detectSilentAnyInGraph(file, call, m.typeArg)
+		diags = append(diags, silentAnyDiags...)
+		hasDegradedAny := len(importDiags) > 0 || len(nameRefDiags) > 0 || len(slotNameDiags) > 0 || len(temporalDiags) > 0 || len(silentAnyDiags) > 0
 		if marker.IsFreeTypeParameter(m.typeArg) {
 			// A marker slot whose `T` is the enclosing wrapper's own free type parameter, so there is no
 			// concrete id until the wrapper is instantiated. The other slots on this call may still inject.
@@ -892,6 +908,12 @@ func (state scanState) analyzeMultiSlotInjection(file string, call *ast.Node, in
 			diags = append(diags, diagnostic)
 			continue
 		}
+		if !hasDegradedAny {
+			if diagnostic, found := state.scriptcAnyOrUnknownDiag(file, sourceFile, call, m.typeArg); found {
+				diags = append(diags, diagnostic)
+				continue
+			}
+		}
 		fnKeys := m.fnKeys
 		if deduped, firstDup, hadDup := dedupeFnKeys(fnKeys); hadDup {
 			if sourceFile != nil {
@@ -905,11 +927,20 @@ func (state scanState) analyzeMultiSlotInjection(file string, call *ast.Node, in
 		}
 		var fnIds []string
 		var demand []protocol.SiteDemand
+		scriptcMode := state.sess.opts.Target.IsScriptc()
+		slotRefused := false
 		for _, fnKey := range fnKeys {
-			fnId, fnDemand, fnDiags := computeSiteFn(state.scanChecker, fnKey, validateOptions{}, call, m.paramIndex, optionsArgsCountFor(call, compTimeSlots, m.paramIndex, argsCount), file)
+			fnId, fnDemand, fnDiags, refused := computeSiteFn(state.scanChecker, fnKey, validateOptions{}, call, m.paramIndex, optionsArgsCountFor(call, compTimeSlots, m.paramIndex, argsCount), file, scriptcMode)
+			diags = append(diags, fnDiags...)
+			if refused {
+				slotRefused = true
+				break
+			}
 			fnIds = append(fnIds, fnId)
 			demand = append(demand, fnDemand...)
-			diags = append(diags, fnDiags...)
+		}
+		if slotRefused {
+			continue
 		}
 		fnId := ""
 		if len(fnIds) > 0 {
@@ -989,15 +1020,15 @@ func unresolvedFnNameDiagnostic(file string, call *ast.Node, fnKey string) diagn
 }
 
 // computeSiteFn resolves a createX site's fnId (2nd tuple element) and its cache-entry demand in one registry pass.
-// FnHashFor keeps scanner and emitter on the SAME hash for every axis; an empty (reflection-only) fnKey yields ("", nil).
-func computeSiteFn(typeChecker *checker.Checker, fnKey string, options validateOptions, call *ast.Node, lastIndex, argsCount int, file string) (string, []protocol.SiteDemand, []diagnostics.Diagnostic) {
+// FnHashFor keeps scanner and emitter on the SAME hash for every axis; an empty (reflection-only) fnKey yields ("", nil, nil, false).
+func computeSiteFn(typeChecker *checker.Checker, fnKey string, options validateOptions, call *ast.Node, lastIndex, argsCount int, file string, scriptcMode bool) (string, []protocol.SiteDemand, []diagnostics.Diagnostic, bool) {
 	if fnKey == "" {
-		return "", nil, nil
+		return "", nil, nil, false
 	}
 	op, known := operations.ByFnKey(fnKey)
 	if !known {
 		// Without this an unknown family is silent: no fnId, and the wrapper's empty slot fails only at runtime.
-		return "", nil, []diagnostics.Diagnostic{unresolvedFnNameDiagnostic(file, call, fnKey)}
+		return "", nil, []diagnostics.Diagnostic{unresolvedFnNameDiagnostic(file, call, fnKey)}, false
 	}
 	// Word options are site-only, never a project default.
 	// Runs before validatorFamilyOperation so `strategy` picks the base parse family first.
@@ -1019,13 +1050,22 @@ func computeSiteFn(typeChecker *checker.Checker, fnKey string, options validateO
 	case operations.AxisValidateOptions:
 		optionNames = options.Names()
 	}
+	if scriptcMode && isMutateOperation(op, strategy) {
+		label := op.Factory
+		if label == "" {
+			label = op.Name
+		}
+		return "", nil, []diagnostics.Diagnostic{
+			diagnostics.New(diagnostics.CodeMarkerScriptcMutateStrategy, textpos.NodeSite(file, ast.GetSourceFileOfNode(call), call), label),
+		}, true
+	}
 	// The circular guard folds into the fnHash on every axis, so it is read per family, not from one option bag.
 	// Circularity is unknown until commitPending, so an armed acyclic type gets a harmless duplicate entry.
 	rejectCircular := op.CircularGuarded && extractRejectCircularOption(typeChecker, call, lastIndex, argsCount)
 	fnId := operations.FnHashFor(op, optionNames, strategy, rejectCircular)
 	demands := operations.DemandForOp(op, optionNames, strategy, rejectCircular)
 	if len(demands) == 0 {
-		return fnId, nil, nil
+		return fnId, nil, nil, false
 	}
 	out := make([]protocol.SiteDemand, len(demands))
 	for index, demand := range demands {
@@ -1038,7 +1078,7 @@ func computeSiteFn(typeChecker *checker.Checker, fnKey string, options validateO
 			ComposedBy:     demand.ComposedBy,
 		}
 	}
-	return fnId, out, nil
+	return fnId, out, nil, false
 }
 
 // optionsArgumentAt returns the AST node at the compile-time options slot, nil when the call does not fill it.

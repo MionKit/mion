@@ -6,6 +6,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
@@ -36,7 +37,7 @@ func TestDiagExamples_TriggerTheirCode(t *testing.T) {
 	for _, code := range codes {
 		definition := diagnostics.Definitions[code]
 		t.Run(code, func(t *testing.T) {
-			r := setupInlineWith(t, map[string]string{"example.ts": definition.Example}, withFixedTuplesExamples)
+			r := setupInlineWith(t, map[string]string{"example.ts": definition.Example}, exampleOptionsFor(code))
 			resp := r.Dispatch(protocol.Request{
 				Op:                  protocol.OpScanFiles,
 				Files:               []string{"example.ts"},
@@ -69,9 +70,15 @@ func TestDiagExamples_TriggerTheirCode(t *testing.T) {
 	}
 }
 
-// withFixedTuplesExamples: marker-tuple-rest-not-last needs fixedTuples, and no other example depends on the tuple wire.
-func withFixedTuplesExamples(_ *program.Options, resolverOpts *resolver.Options) {
-	resolverOpts.FixedTuples = true
+// exampleOptionsFor enables fixedTuples for all examples (marker-tuple-rest-not-last needs it) and TargetScriptc only
+// for marker-scriptc-* codes (other examples intentionally use `any` or `strategy: 'mutate'`).
+func exampleOptionsFor(code string) func(*program.Options, *resolver.Options) {
+	return func(_ *program.Options, resolverOpts *resolver.Options) {
+		resolverOpts.FixedTuples = true
+		if code == diagnostics.CodeMarkerScriptcMutateStrategy || code == diagnostics.CodeMarkerScriptcAnyOrUnknown {
+			resolverOpts.Target = constants.TargetScriptc
+		}
+	}
 }
 
 func sortedKeys(set map[string]bool) []string {
@@ -105,7 +112,7 @@ func TestDiagExamples_TriggerAtDepth(t *testing.T) {
 	for _, code := range codes {
 		definition := diagnostics.Definitions[code]
 		t.Run(code, func(t *testing.T) {
-			r := setupInlineWith(t, map[string]string{"nested.ts": definition.NestedExample}, withFixedTuplesExamples)
+			r := setupInlineWith(t, map[string]string{"nested.ts": definition.NestedExample}, exampleOptionsFor(code))
 			resp := r.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"nested.ts"}, IncludeEntryModules: true, CheckRouterRules: true})
 			if resp.Error != "" {
 				t.Fatalf("scanFiles: %s\n--- nested example ---\n%s", resp.Error, definition.NestedExample)

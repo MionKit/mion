@@ -9,7 +9,7 @@ import {ResolverClient, type GenerateResult, type ResolverConnection} from './re
 import {applyEdits, sourceHash} from './apply-edits.ts';
 import {Level, type BatchSite, type Diagnostic, type PureFnSite} from './protocol.ts';
 import {PURE_FN_ARTIFACT_DIR, type ClientRoutes, type ModuleMode} from './go-generated/runtypes-constants.generated.ts';
-import {assertValidClientRoutes, assertValidModuleMode} from './option-guards.ts';
+import {assertValidClientRoutes, assertValidModuleMode, assertValidTargetOptions} from './option-guards.ts';
 import {mayHoldDrizzleSchemas, mayHoldMarkerCalls} from './markerImports.ts';
 import {isDowngraded, resolveDowngradeErrors, DOWNGRADE_ALL, type DowngradeSet} from './downgradeErrors.ts';
 import {LEVELS_ALL, resolveGrouped, resolveShowInfo} from './levels.ts';
@@ -91,6 +91,8 @@ export interface PluginOptions {
   jsonMaxBytes?: boolean;
   // Full-length tuple wire scriptc's typed parse reads; off by default, part of every type id. Canonical home: tsconfig.
   fixedTuples?: boolean;
+  // Compile target preset: 'js' (default) or 'scriptc' (enables emitMode 'ts', fixedTuples, and native guardrails).
+  target?: 'js' | 'scriptc';
   // Which packages may declare the marker types, so a library can ship the brands itself instead of
   // depending on mion just for types. Canonical home is the tsconfig `markers` key.
   //   packages     — extra package names. Additive: '@mionjs/run-types' stays accepted, and the list is
@@ -356,6 +358,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
     // Surface a config typo at the host boundary (the binary validates the merged value too).
     assertValidModuleMode(options.moduleMode);
     assertValidClientRoutes(options.clientRoutes);
+    assertValidTargetOptions(options.target, options.emitMode, options.fixedTuples);
     // getExePath throws with a clear message when no platform binary is installed.
     const binaryPath = options.binary ?? getExePath();
     // Only an explicit tsconfig: Go hard errors on a missing or broken one; unset, it searches upward from cwd like tsc.
@@ -373,6 +376,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
       ...(options.maxUnknownKeys !== undefined ? {maxUnknownKeys: options.maxUnknownKeys} : {}),
       ...(options.jsonMaxBytes !== undefined ? {jsonMaxBytes: options.jsonMaxBytes} : {}),
       ...(options.fixedTuples !== undefined ? {fixedTuples: options.fixedTuples} : {}),
+      ...(options.target ? {target: options.target} : {}),
       ...(options.markers?.packages?.length ? {markerPackages: options.markers.packages} : {}),
       ...(options.markers?.checkPackage === false ? {markerPackageCheck: false} : {}),
       ...(options.jsRuntime ? {jsRuntime: options.jsRuntime} : {}),
