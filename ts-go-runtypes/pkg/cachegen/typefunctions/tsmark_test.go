@@ -197,4 +197,21 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	if !strings.Contains(jsCode, "const _r={") {
 		t.Errorf("expected untyped accumulator in JS output, got:\n%s", jsCode)
 	}
+
+	withMethod := &reflection.RunType{
+		ID:   "obj2",
+		Kind: reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{
+			{Kind: reflection.KindPropertySignature, Name: "req", IsSafeName: true, Child: strRT},
+			{Kind: reflection.KindPropertySignature, Name: "opt", IsSafeName: true, Child: strRT, Optional: true},
+			{Kind: reflection.KindMethodSignature, Name: "greet", IsSafeName: true},
+		},
+	}
+	methodWalker := NewWalker(withMethod, "ruk_"+withMethod.ID, RemoveUnknownKeysEmitter{})
+	methodWalker.FamilyTag = "ruk"
+	methodWalker.Typed = true
+	methodFnDecl, _, _ := methodWalker.Compile()
+	if got := TsText(methodFnDecl); strings.Contains(got, ": T_obj2") {
+		t.Errorf("object with shared method must not annotate _r with T_obj2, got:\n%s", got)
+	}
 }

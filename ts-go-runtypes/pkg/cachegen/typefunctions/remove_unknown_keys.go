@@ -187,6 +187,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 	var props []safePropEmit
 	var indexSigs []*reflection.RunType
 	var symbolSig *reflection.RunType
+	hasSharedMethod := false
 	for _, child := range objectMembers(rt) {
 		if resolved := ctx.ResolveRef(child); resolved != nil && resolved.Kind == reflection.KindIndexSignature {
 			indexSigs = append(indexSigs, resolved)
@@ -235,6 +236,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 			if !emitter.shareOrRefuse(SlotFunctionPropDropped, propertyWhere(resolved), resolved, ctx) {
 				return RTCode{Code: "", Type: CodeNS}
 			}
+			hasSharedMethod = true
 			props = append(props, shared)
 			continue
 		}
@@ -285,7 +287,12 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 		// No declared property: the exact shape is `{}` whatever v holds, stripping ALL extras.
 		return RTCode{Code: "return {}", Type: CodeRB}
 	}
-	clone := buildSafeObjectClone(rt, props, ctx)
+	cloneRT := rt
+	if hasSharedMethod {
+		// T_<id> omits method members, so annotating _r with T_<id> triggers TS2353 on the shared method key.
+		cloneRT = nil
+	}
+	clone := buildSafeObjectClone(cloneRT, props, ctx)
 	if clone.Type == CodeRB {
 		// The mixed-optionality accumulator self-returns, so splice it directly as the body.
 		return clone
