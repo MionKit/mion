@@ -369,6 +369,8 @@ func isSyntheticPatternPropSig(sig *reflection.RunType) bool {
 	return false
 }
 
+type parseChildCompiler func(ctx *EmitContext, child *reflection.RunType, prefix string) (string, RTCode, bool)
+
 func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy) RTCode {
 	if strategy == parseStrategyCompact && !objectHasIndexSignature(rt, ctx) {
 		return emitCompactObjectParse(rt, ctx, v)
@@ -377,6 +379,10 @@ func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, strateg
 }
 
 func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	return emitCompactObjectParseWith(rt, ctx, v, compileParseChild)
+}
+
+func emitCompactObjectParseWith(rt *reflection.RunType, ctx *EmitContext, v string, compileChild parseChildCompiler) RTCode {
 	if isCallableValue(rt, ctx) {
 		return RTCode{Code: "", Type: CodeNS}
 	}
@@ -397,7 +403,7 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) 
 	for pos, slot := range slots {
 		accessor := v + "[" + strconv.Itoa(pos) + "]"
 		dst := propertyAccessor(rVar, slot.name, slot.isSafeName)
-		elVar, childRT, ok := compileParseChild(ctx, slot.childRef, "el")
+		elVar, childRT, ok := compileChild(ctx, slot.childRef, "el")
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -434,6 +440,10 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) 
 }
 
 func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mutate bool) RTCode {
+	return emitKeyedObjectParseWith(rt, ctx, v, mutate, compileParseChild)
+}
+
+func emitKeyedObjectParseWith(rt *reflection.RunType, ctx *EmitContext, v string, mutate bool, compileChild parseChildCompiler) RTCode {
 	if isCallableValue(rt, ctx) {
 		return RTCode{Code: "", Type: CodeNS}
 	}
@@ -506,7 +516,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 	for _, slot := range slots {
 		accessor := propertyAccessor(v, slot.name, slot.isSafeName)
 		dst := propertyAccessor(rVar, slot.name, slot.isSafeName)
-		elVar, childRT, ok := compileParseChild(ctx, slot.childRef, "el")
+		elVar, childRT, ok := compileChild(ctx, slot.childRef, "el")
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -654,12 +664,16 @@ func compileParseChild(ctx *EmitContext, child *reflection.RunType, prefix strin
 }
 
 func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy) RTCode {
+	return emitArrayParseWith(rt, ctx, v, strategy, compileParseChild)
+}
+
+func emitArrayParseWith(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
 	if rt.Child == nil {
 		return RTCode{Code: "", Type: CodeNS}
 	}
 	mutate := strategy == parseStrategyMutate
 	iVar := ctx.NextLocalVar("i")
-	elVar, childRT, ok := compileParseChild(ctx, rt.Child, "el")
+	elVar, childRT, ok := compileChild(ctx, rt.Child, "el")
 	if !ok {
 		return RTCode{Code: "", Type: CodeNS}
 	}
@@ -689,6 +703,10 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 }
 
 func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy) RTCode {
+	return emitTupleParseWith(rt, ctx, v, strategy, compileParseChild)
+}
+
+func emitTupleParseWith(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
 	mutate := strategy == parseStrategyMutate
 	if len(rt.Children) == 0 {
 		code := "if (!Array.isArray(" + v + ") || " + v + ".length !== 0) throw utl.invalid('tuple');"
@@ -734,7 +752,7 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 	}
 
 	for _, member := range members {
-		slotCode, ok := emitTupleMemberSlotParse(member, ctx, v, rVar, restVar, reshaped, mutate)
+		slotCode, ok := emitTupleMemberSlotParseWith(member, ctx, v, rVar, restVar, reshaped, mutate, compileChild)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -751,7 +769,7 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 	return RTCode{Code: body.String(), Type: CodeS}
 }
 
-func emitTupleMemberSlotParse(member *reflection.RunType, ctx *EmitContext, v, rVar, restVar string, reshaped, mutate bool) (string, bool) {
+func emitTupleMemberSlotParseWith(member *reflection.RunType, ctx *EmitContext, v, rVar, restVar string, reshaped, mutate bool, compileChild parseChildCompiler) (string, bool) {
 	idxLit := positionStr(member)
 	if member.Child == nil {
 		if mutate {
@@ -774,7 +792,7 @@ func emitTupleMemberSlotParse(member *reflection.RunType, ctx *EmitContext, v, r
 	}
 	if isRestTupleMember(member) {
 		iVar := ctx.NextLocalVar("i")
-		elVar, childRT, ok := compileParseChild(ctx, member.Child, "el")
+		elVar, childRT, ok := compileChild(ctx, member.Child, "el")
 		if !ok {
 			return "", false
 		}
@@ -802,7 +820,7 @@ func emitTupleMemberSlotParse(member *reflection.RunType, ctx *EmitContext, v, r
 		return loop.String(), true
 	}
 
-	elVar, childRT, ok := compileParseChild(ctx, member.Child, "el")
+	elVar, childRT, ok := compileChild(ctx, member.Child, "el")
 	if !ok {
 		return "", false
 	}
@@ -841,10 +859,14 @@ func emitTupleMemberSlotParse(member *reflection.RunType, ctx *EmitContext, v, r
 }
 
 func emitSetParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	return emitSetParseWith(rt, ctx, v, compileParseChild)
+}
+
+func emitSetParseWith(rt *reflection.RunType, ctx *EmitContext, v string, compileChild parseChildCompiler) RTCode {
 	itemType := setItemType(rt, ctx)
 	sVar := ctx.NextLocalVar("s")
 	iVar := ctx.NextLocalVar("i")
-	elVar, childRT, ok := compileParseChild(ctx, itemType, "el")
+	elVar, childRT, ok := compileChild(ctx, itemType, "el")
 	if !ok {
 		return RTCode{Code: "", Type: CodeNS}
 	}
@@ -864,15 +886,19 @@ func emitSetParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 }
 
 func emitMapParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	return emitMapParseWith(rt, ctx, v, compileParseChild)
+}
+
+func emitMapParseWith(rt *reflection.RunType, ctx *EmitContext, v string, compileChild parseChildCompiler) RTCode {
 	keyType, valueType := mapKeyValueTypes(rt, ctx)
 	mVar := ctx.NextLocalVar("m")
 	iVar := ctx.NextLocalVar("i")
 	entryVar := ctx.NextLocalVar("e")
-	kVar, keyRT, ok := compileParseChild(ctx, keyType, "k")
+	kVar, keyRT, ok := compileChild(ctx, keyType, "k")
 	if !ok {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	valVar, valRT, ok := compileParseChild(ctx, valueType, "val")
+	valVar, valRT, ok := compileChild(ctx, valueType, "val")
 	if !ok {
 		return RTCode{Code: "", Type: CodeNS}
 	}
