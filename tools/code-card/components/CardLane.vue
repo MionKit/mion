@@ -16,7 +16,7 @@ const props = withDefaults(
     stopped?: boolean;
     /** What runs to the gate, a few characters. */
     packet?: string;
-    /** Loop state when inside a looping CardLanes: active animates this turn, wait dims, settled stays complete. */
+    /** Loop mode: active animates this turn, wait dims, settled stays complete. */
     state?: 'active' | 'wait' | 'settled';
   }>(),
   {detail: '', note: '', stopped: false, packet: '●', state: undefined}
@@ -36,7 +36,7 @@ if (props.state !== undefined && !gate.loop)
 const loop = Boolean(gate.loop);
 const active = loop && props.state === 'active';
 
-// Beats in play order (one-shot mode only; loop mode uses --cc-at).
+// Beats in play order.
 const head = loop ? undefined : nextStep();
 const stepBeats = loop ? [] : props.steps.map(() => nextStep());
 const run = loop ? undefined : nextStep();
