@@ -182,6 +182,7 @@ var (
 	sigFromJson     = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "%T", loose: true}
 	sigFromWire     = tsSignature{params: "(v: %W)", innerArgs: []string{"%W"}, result: "%T"}
 	sigEncoder      = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "string | undefined"}
+	sigEncoderLoose = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "string | undefined", loose: true}
 	sigDecoder      = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T"}
 	sigDecoderLoose = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T", loose: true}
 	sigJsonSchema   = tsSignature{params: "(v?: unknown)", innerArgs: []string{"any"}, result: "unknown"}
@@ -195,7 +196,7 @@ var familySignatures = map[string]tsSignature{
 	"ruk": sigSameType, "ruks": sigSameType, "rukr": sigSameType, "sck": sigFromJson, "fmt": sigFormat,
 	"pj": sigToJson, "pjs": sigToJsonClone, "cj": sigToJson,
 	"rj": sigFromJson, "rjs": sigFromJson, "cjr": sigFromJson,
-	"jeCL": sigEncoder, "jeMU": sigEncoder, "jeCO": sigEncoder,
+	"jeCL": sigEncoder, "jeMU": sigEncoderLoose, "jeCO": sigEncoderLoose,
 	"jdCL": sigDecoder, "jdMU": sigDecoderLoose, "jdCO": sigDecoderLoose,
 	"jsc": sigJsonSchema,
 	"csr": sigClassName,

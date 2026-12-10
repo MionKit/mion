@@ -98,7 +98,7 @@ const SUITES = [
   {name: 'format-serialization/StringFormat', noCompile: 0, noRun: 0},
   {name: 'format-serialization/DateTime', noCompile: 36, noRun: 0},
   {name: 'format-serialization/Currency', noCompile: 0, noRun: 0},
-  {name: 'format-serialization/Realworld', noCompile: 6, noRun: 0},
+  {name: 'format-serialization/Realworld', noCompile: 18, noRun: 0},
   {name: 'format-serialization/CircularGuard', noCompile: 0, noRun: 0},
   {name: 'cloning/Atomic', noCompile: 0, noRun: 0},
   {name: 'cloning/Arrays', noCompile: 0, noRun: 0},

@@ -732,7 +732,7 @@ func (w *Walker) useLooseInner() bool {
 	}
 	if w.FamilyTag == "pjs" {
 		if w.RootType.Kind == reflection.KindUnion || w.hasReachableNode(func(node *reflection.RunType) bool {
-			return node.Kind == reflection.KindIndexSignature
+			return node.Kind == reflection.KindIndexSignature || isRestTupleMember(node)
 		}) {
 			return true
 		}

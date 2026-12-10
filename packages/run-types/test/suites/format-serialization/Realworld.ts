@@ -18,6 +18,11 @@ export const REALWORLD = {
     description:
       'A DTO whose id is a `TF.UUIDv4` and email a `TF.Email`, both serialising as their plain underlying string so the round-trip is symmetric on every strategy.',
     serializeNotes: 'Format brands are a validation-time constraint only — on the wire they are plain strings.',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc cannot compile TypeFormat brand on record member in JsonEncoderFn<T> (SC2009)',
+      version: '0.5.1',
+    },
     mutateEncoder: () => {
       interface User {
         id: TF.UUIDv4;
@@ -84,6 +89,11 @@ export const REALWORLD = {
       '`placedAt` serialises to an ISO string and restores to a real `Date`.',
       'The uuid / email brands round-trip as plain strings through JSON.',
     ],
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc cannot compile TypeFormat brand on record member in JsonEncoderFn<T> (SC2009)',
+      version: '0.5.1',
+    },
     mutateEncoder: () => {
       interface Order {
         id: TF.UUIDv4;

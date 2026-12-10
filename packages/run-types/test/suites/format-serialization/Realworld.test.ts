@@ -2,6 +2,7 @@
 // value-first schema variants, one it() per pairing (util/serializationAsserts.ts).
 import {describe, it} from 'vitest';
 import {REALWORLD} from './Realworld.ts';
+import type {SerializationCase} from './types.ts';
 import {
   assertMutateMutateRoundTrip,
   assertMutateCloneRoundTrip,
@@ -12,7 +13,7 @@ import {
 } from '../../util/serializationAsserts.ts';
 
 describe('format-serialization / Realworld', () => {
-  for (const c of Object.values(REALWORLD)) {
+  for (const c of Object.values(REALWORLD) as SerializationCase[]) {
     it(`mutate - mutate - ${c.title}`, () => assertMutateMutateRoundTrip(c));
     it(`mutate - clone - ${c.title}`, () => assertMutateCloneRoundTrip(c));
     it(`clone - mutate - ${c.title}`, () => assertCloneMutateRoundTrip(c));
