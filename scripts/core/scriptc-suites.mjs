@@ -249,6 +249,7 @@ const SUITES = [
   {name: 'features/runtypes', noCompile: 0, noRun: 1},
   {name: 'features/sameTextLiterals', noCompile: 0, noRun: 0},
   {name: 'features/scriptcCast', noCompile: 0, noRun: 0},
+  {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0},
   {name: 'features/serializationNoop', noCompile: 0, noRun: 0},
   {name: 'features/standardSchemaSuite', noCompile: 298, noRun: 0, noCompileReason: 'branded Date/tuple format in RTStandardSchemaV1 (scriptc 0.5.1 SC2009)'},
   {name: 'features/symbol-keyed-member-drop', noCompile: 0, noRun: 0},
@@ -289,6 +290,9 @@ const FIXED_TUPLES_SUITES = [
   {name: 'serialization/OptionalUnionEncoding', noCompile: 0, noRun: 0},
   {name: 'parse/Tuple', noCompile: 0, noRun: 2},
 ];
+
+// Suites compiled with `mion compile --target scriptc` and `scriptc build --strict --tier static-only`.
+const STRICT_SCRIPTC_SUITES = [{name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0}];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
 // `new Function`, which builds but throws EvalError in a native binary.
@@ -792,8 +796,10 @@ function linkPackage() {
   symlinkSync('../..', path.join(OUT_DIR, 'node_modules/@mionjs/run-types'));
 }
 
-function compileCopies(stdout = 'inherit', fixedTuples = false) {
-  console.log(`-> mion compile --emit-mode ts${fixedTuples ? ' --fixed-tuples' : ''}`);
+function compileCopies(stdout = 'inherit', fixedTuples = false, strictTarget = false) {
+  console.log(
+    `-> mion compile --emit-mode ts${fixedTuples ? ' --fixed-tuples' : ''}${strictTarget ? ' --target scriptc' : ''}`
+  );
   const compileArgs = [
     'compile',
     '--tsconfig',
@@ -801,6 +807,7 @@ function compileCopies(stdout = 'inherit', fixedTuples = false) {
     '--emit-mode',
     'ts',
     ...(fixedTuples ? ['--fixed-tuples'] : []),
+    ...(strictTarget ? ['--target', 'scriptc'] : []),
     '--gen-dir',
     path.join(OUT_DIR, '.mion'),
   ];
@@ -1129,9 +1136,9 @@ function walkTestFiles(dir, prefix = '') {
 
 const FEATURE_BATCH_SIZE = 5;
 
-async function runPass({suites, fixedTuples, keep, recheck, noBatch, summaryEntries}) {
+async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck, noBatch, summaryEntries}) {
   let failed = false;
-  const label = fixedTuples ? ' [fixed-tuples]' : '';
+  const label = strictTarget ? ' [strict-scriptc]' : fixedTuples ? ' [fixed-tuples]' : '';
   try {
     rmSync(COPY_ROOT, {recursive: true, force: true});
     const flagsBySuite = new Map();
@@ -1191,7 +1198,7 @@ async function runPass({suites, fixedTuples, keep, recheck, noBatch, summaryEntr
     const tasks = [];
     if (compiledSuites.length > 0) {
       writeRunnerFlags(noRunEntries, fixedTuples);
-      compileCopies('inherit', fixedTuples);
+      compileCopies('inherit', fixedTuples, strictTarget);
       linkPackage();
       mkdirSync(BIN_DIR, {recursive: true});
       const suiteKeysInPass = new Set(compiledSuites.map((suite) => suite.name));
@@ -1270,7 +1277,16 @@ async function runPass({suites, fixedTuples, keep, recheck, noBatch, summaryEntr
       );
       await runPool(tasks, concurrency, async ({suite, entry, binary, piggyback, batchSuites}) => {
         const key = batchSuites ? batchSuites.map((batchSuite) => batchSuite.name).join(', ') : suite.name;
-        const build = await execAsync(SCRIPTC, ['build', entry, '-o', binary], {
+        if (strictTarget) {
+          // scriptc attaches synthetic runtime bridges (for nativeRunner's dynamic expect helpers) to entry line 1.
+          const entrySrc = readFileSync(entry, 'utf8');
+          const nl = entrySrc.indexOf('\n');
+          if (nl !== -1 && !entrySrc.slice(0, nl).includes('scriptc-allow')) {
+            writeFileSync(entry, entrySrc.slice(0, nl) + ' // scriptc-allow SC6107' + entrySrc.slice(nl));
+          }
+        }
+        const buildArgs = strictTarget ? ['build', '--strict', '--tier', 'static-only', entry, '-o', binary] : ['build', entry, '-o', binary];
+        const build = await execAsync(SCRIPTC, buildArgs, {
           cwd: OUT_DIR,
           encoding: 'utf8',
           maxBuffer: 64 * 1024 * 1024,
@@ -1368,6 +1384,7 @@ async function main() {
   const recheck = args.includes('--recheck-flags');
   const noBatch = args.includes('--no-batch');
   const fixedTuplesOnly = args.includes('--fixed-tuples');
+  const strictOnly = args.includes('--strict');
   const only = args.includes('--suite') ? args[args.indexOf('--suite') + 1] : '';
   const shardArg = args.includes('--shard') ? args[args.indexOf('--shard') + 1] : '';
   let shard = null;
@@ -1381,7 +1398,7 @@ async function main() {
     }
     shard = {index, total};
   }
-  const activePool = fixedTuplesOnly ? FIXED_TUPLES_SUITES : SUITES;
+  const activePool = strictOnly ? STRICT_SCRIPTC_SUITES : fixedTuplesOnly ? FIXED_TUPLES_SUITES : SUITES;
   const allKeys = activePool.map((suite) => suite.name);
   const filters = only ? only.split(',').filter(Boolean) : [];
   if (args.includes('--suite') && (!only || filters.length === 0)) {
@@ -1401,12 +1418,14 @@ async function main() {
     console.error('scriptc-suites: mion-bin/mion is missing — run `pnpm miondevx core build` first.');
     process.exit(1);
   }
-  if (!only && !fixedTuplesOnly && (!shard || shard.index === 1)) {
+  if (!only && !fixedTuplesOnly && !strictOnly && (!shard || shard.index === 1)) {
     const diskFiles = [
       ...walkTestFiles(path.join(TEST_ROOT, 'suites'), 'suites'),
       ...walkTestFiles(path.join(TEST_ROOT, 'features'), 'features'),
     ].sort();
-    const coveredFiles = [...new Set([...SUITES.map(suiteRelPath), ...FIXED_TUPLES_SUITES.map(suiteRelPath)])];
+    const coveredFiles = [
+      ...new Set([...SUITES.map(suiteRelPath), ...FIXED_TUPLES_SUITES.map(suiteRelPath), ...STRICT_SCRIPTC_SUITES.map(suiteRelPath)]),
+    ];
     const coverageProblems = findCoverageProblems({diskFiles, coveredFiles, jsOnlyEntries: JS_ONLY_FILES});
     if (coverageProblems.length > 0) {
       console.error(`scriptc-suites: test file coverage check failed:\n  ${coverageProblems.join('\n  ')}`);
@@ -1416,13 +1435,24 @@ async function main() {
   ensureScriptc();
   const summaryEntries = [];
   let failed = false;
-  if (fixedTuplesOnly) {
+  if (strictOnly) {
+    failed = await runPass({suites: selectedSuites, fixedTuples: false, strictTarget: true, keep, recheck, noBatch, summaryEntries});
+  } else if (fixedTuplesOnly) {
     failed = await runPass({suites: selectedSuites, fixedTuples: true, keep, recheck, noBatch, summaryEntries});
   } else {
     failed = await runPass({suites: selectedSuites, fixedTuples: false, keep: keep && Boolean(only), recheck, noBatch, summaryEntries});
     if (!only && (!shard || shard.index === 1)) {
-      const fixedFailed = await runPass({suites: FIXED_TUPLES_SUITES, fixedTuples: true, keep, recheck, noBatch, summaryEntries});
-      failed = failed || fixedFailed;
+      const fixedFailed = await runPass({suites: FIXED_TUPLES_SUITES, fixedTuples: true, keep: false, recheck, noBatch, summaryEntries});
+      const strictFailed = await runPass({
+        suites: STRICT_SCRIPTC_SUITES,
+        fixedTuples: false,
+        strictTarget: true,
+        keep,
+        recheck,
+        noBatch,
+        summaryEntries,
+      });
+      failed = failed || fixedFailed || strictFailed;
     }
   }
   console.log(formatRunSummary(summarizeRun({entries: summaryEntries, jsOnlyCount: JS_ONLY_FILES.length})));

@@ -3,9 +3,9 @@ import {performance} from 'node:perf_hooks';
 
 type BenchTypedValidator<T> = (value: T) => boolean;
 type BenchUnknownValidator = (value: unknown) => boolean;
-type BenchParseFn = (value: unknown) => unknown;
-type BenchEncodeFn = (value: unknown) => string | undefined;
-type BenchDecodeFn = (text: string) => unknown;
+type BenchParseFn<In = unknown, Out = unknown> = (value: In) => Out;
+type BenchEncodeFn<V = unknown> = (value: V) => string | undefined;
+type BenchDecodeFn<V = unknown> = (text: string) => V;
 
 interface BenchMetricBase {
   status: 'ok' | 'fail' | 'errored' | 'not-supported';
@@ -32,7 +32,6 @@ interface BenchConfig {
 
 const CALLS_PER_CLOCK_READ = 1000;
 let sinkAccepted = 0;
-let sinkLast: unknown = undefined;
 let sinkTextLen = 0;
 
 export function parseBenchConfig(): BenchConfig {
@@ -248,17 +247,17 @@ export function runTypedValidationCase<T>(
   );
 }
 
-function benchParseOps(fn: BenchParseFn, samples: unknown[], timeMs: number): number {
+function benchParseOps<In, Out>(fn: BenchParseFn<In, Out>, samples: readonly In[], timeMs: number): number {
   const len = samples.length;
   if (len === 0) return 0;
   const reps = Math.max(1, Math.ceil(CALLS_PER_CLOCK_READ / len));
-  let last: unknown = undefined;
+  let ok = 0;
   for (let i = 0; i < 1000; i++) {
     for (let j = 0; j < len; j++) {
       try {
-        last = fn(samples[j]);
+        if (fn(samples[j]) !== undefined) ok++;
       } catch {
-        last = 0;
+        // expected on invalid samples
       }
     }
   }
@@ -268,26 +267,26 @@ function benchParseOps(fn: BenchParseFn, samples: unknown[], timeMs: number): nu
     for (let r = 0; r < reps; r++) {
       for (let j = 0; j < len; j++) {
         try {
-          last = fn(samples[j]);
+          if (fn(samples[j]) !== undefined) ok++;
         } catch {
-          last = 0;
+          // expected on invalid samples
         }
       }
     }
     calls += reps * len;
   }
   const elapsed = performance.now() - start;
-  sinkLast = last;
+  sinkAccepted += ok;
   return calls / (Math.max(elapsed, 1e-6) / 1000);
 }
 
-export function runParseCase(
+export function runParseCase<In, Out>(
   key: string,
   group: string,
   name: string,
-  getSamples: () => {valid: unknown[]; invalid: unknown[]},
-  verifyDecoded: ((decoded: unknown, index: number) => boolean) | undefined,
-  build: (() => BenchParseFn) | null,
+  getSamples: () => {valid: readonly In[]; invalid: readonly In[]},
+  verifyDecoded: ((decoded: Out, index: number) => boolean) | undefined,
+  build: (() => BenchParseFn<In, Out>) | null,
   config: BenchConfig
 ): void {
   if (!matchesFilter(key, config)) return;
@@ -295,7 +294,7 @@ export function runParseCase(
   if (build === null) {
     metric = notSupportedResult();
   } else {
-    let fn: BenchParseFn | null = null;
+    let fn: BenchParseFn<In, Out> | null = null;
     let buildErr: string | null = null;
     try {
       fn = build();
@@ -305,8 +304,8 @@ export function runParseCase(
     if (buildErr !== null || fn === null) {
       metric = erroredResult(buildErr ?? 'builder returned null');
     } else {
-      let validSamples: unknown[] = [];
-      let invalidSamples: unknown[] = [];
+      let validSamples: readonly In[] = [];
+      let invalidSamples: readonly In[] = [];
       let sampleErr: string | null = null;
       try {
         const samples = getSamples();
@@ -381,7 +380,7 @@ function utf8ByteLength(text: string): number {
   return bytes;
 }
 
-function benchEncodeOps<V>(encode: BenchEncodeFn, samples: readonly V[], timeMs: number): number {
+function benchEncodeOps<V>(encode: BenchEncodeFn<V>, samples: readonly V[], timeMs: number): number {
   const len = samples.length;
   if (len === 0) return 0;
   const reps = Math.max(1, Math.ceil(CALLS_PER_CLOCK_READ / len));
@@ -408,34 +407,38 @@ function benchEncodeOps<V>(encode: BenchEncodeFn, samples: readonly V[], timeMs:
   return calls / (Math.max(elapsed, 1e-6) / 1000);
 }
 
-function benchDecodeOps(decode: BenchDecodeFn, wires: readonly string[], timeMs: number): number {
+function benchDecodeOps<V>(decode: BenchDecodeFn<V>, wires: readonly string[], timeMs: number): number {
   const len = wires.length;
   if (len === 0) return 0;
   const reps = Math.max(1, Math.ceil(CALLS_PER_CLOCK_READ / len));
-  let last: unknown = undefined;
+  let ok = 0;
   for (let i = 0; i < 500; i++) {
-    for (let j = 0; j < len; j++) last = decode(wires[j]);
+    for (let j = 0; j < len; j++) {
+      if (decode(wires[j]) !== undefined) ok++;
+    }
   }
   let calls = 0;
   const start = performance.now();
   while (performance.now() - start < timeMs) {
     for (let r = 0; r < reps; r++) {
-      for (let j = 0; j < len; j++) last = decode(wires[j]);
+      for (let j = 0; j < len; j++) {
+        if (decode(wires[j]) !== undefined) ok++;
+      }
     }
     calls += reps * len;
   }
   const elapsed = performance.now() - start;
-  sinkLast = last;
+  sinkAccepted += ok;
   return calls / (Math.max(elapsed, 1e-6) / 1000);
 }
 
-export function runSerializationCase<V>(
+export function runSerializationCase<Enc, Dec>(
   key: string,
   group: string,
   name: string,
-  getValues: () => readonly V[],
-  buildEncode: (() => BenchEncodeFn) | null,
-  buildDecode: (() => BenchDecodeFn) | null,
+  getValues: () => readonly Enc[],
+  buildEncode: (() => BenchEncodeFn<Enc>) | null,
+  buildDecode: (() => BenchDecodeFn<Dec>) | null,
   config: BenchConfig
 ): void {
   if (!matchesFilter(key, config)) return;
@@ -443,8 +446,8 @@ export function runSerializationCase<V>(
   if (buildEncode === null || buildDecode === null) {
     metric = {status: 'not-supported', encOpsSec: 0, decOpsSec: 0, bytes: 0, detail: null};
   } else {
-    let encode: BenchEncodeFn | null = null;
-    let decode: BenchDecodeFn | null = null;
+    let encode: BenchEncodeFn<Enc> | null = null;
+    let decode: BenchDecodeFn<Dec> | null = null;
     let errMsg: string | null = null;
     try {
       encode = buildEncode();
@@ -455,7 +458,7 @@ export function runSerializationCase<V>(
     if (errMsg !== null || encode === null || decode === null) {
       metric = {status: 'errored', encOpsSec: 0, decOpsSec: 0, bytes: 0, detail: errMsg ?? 'builder returned null'};
     } else {
-      let values: readonly V[] = [];
+      let values: readonly Enc[] = [];
       try {
         values = getValues();
       } catch (err) {
@@ -464,7 +467,7 @@ export function runSerializationCase<V>(
       if (errMsg !== null) {
         metric = {status: 'errored', encOpsSec: 0, decOpsSec: 0, bytes: 0, detail: errMsg};
       } else {
-        const survivingValues: V[] = [];
+        const survivingValues: Enc[] = [];
         const wires: string[] = [];
         let lastErr: string | null = null;
         for (let i = 0; i < values.length; i++) {
@@ -499,5 +502,5 @@ export function runSerializationCase<V>(
 }
 
 export function keepSinksAlive(): number {
-  return sinkAccepted + sinkTextLen + (sinkLast !== undefined ? 1 : 0);
+  return sinkAccepted + sinkTextLen;
 }
