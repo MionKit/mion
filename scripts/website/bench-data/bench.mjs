@@ -751,7 +751,7 @@ function dispatch(cfg, args) {
     case 'login': return image.cmdLogin({env: benchImageEnv(cfg)});
     case 'push': return image.cmdPush({env: benchImageEnv(cfg)});
     case 'pull': return image.cmdPull({env: benchImageEnv(cfg)});
-    default: die(`bench: unknown command '${cmd}'. Try: prep | build-image | bench | bench-one <name> | fullbench | serialization | parse | website-bench | build [<name>] | typecheck | smoke | audit | engine-check | typecost | compiletime | transform-wire | capture-env | shell | login | push | pull`);
+    default: die(`bench: unknown command '${cmd}'. Try: prep | build-image | bench | bench-one <name> | fullbench | serialization | parse | typed-validation | website-bench | build [<name>] | typecheck | smoke | audit | engine-check | typecost | compiletime | transform-wire | capture-env | shell | login | push | pull`);
   }
 }
 
