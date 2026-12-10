@@ -74,7 +74,7 @@ native `T` struct.
   - `packages/run-types/src/index.ts`: export `createScriptcCastFn` and `type ScriptcCastFn`.
   - `packages/run-types/src/runtypes/entryTuple.ts`: add `sck` to `familyMeta`.
 - **Codegen + builds:** `pnpm miondevx core codegen all`, `pnpm miondevx core build`, `pnpm --filter @mionjs/devtools run build`.
-- **Tests:** Go `tsmark_test.go` + resolver paired static/reflection tests; JS `packages/run-types/test/features/scriptcCast.test.ts`
+- **Tests:** Go `tsmark_test.go` + `scriptc_mode_test.go` paired static/reflection tests; JS `packages/run-types/test/features/scriptcCast.test.ts`
   (paired static `<T>()`, reflection `(sample)`, `RunType<T>` schema, hash equivalence, valid/invalid cases in Node + `scriptc`);
   register `features/scriptcCast` in `scripts/core/scriptc-suites.mjs`.
 - **Docs:** Update `container/website/content/02.runtypes/02.guide/06.native-scriptc.md` (`Converting Untrusted Input`),

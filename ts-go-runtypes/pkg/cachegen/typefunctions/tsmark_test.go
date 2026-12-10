@@ -186,17 +186,19 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 			{Kind: reflection.KindPropertySignature, Name: "opt", IsSafeName: true, Child: strRT, Optional: true},
 		},
 	}
-	walker := NewWalker(objRT, "ruk_"+objRT.ID, RemoveUnknownKeysEmitter{})
-	walker.FamilyTag = "ruk"
-	walker.Typed = true
-	innerFnDecl, _, _ := walker.Compile()
-	tsCode := TsText(innerFnDecl)
-	if !strings.Contains(tsCode, "const _r: T_obj1") {
-		t.Errorf("expected typed accumulator in TS output, got:\n%s", tsCode)
-	}
-	jsCode := JsText(innerFnDecl)
-	if !strings.Contains(jsCode, "const _r={") {
-		t.Errorf("expected untyped accumulator in JS output, got:\n%s", jsCode)
+	for _, tag := range []string{"ruk", "sck"} {
+		walker := NewWalker(objRT, tag+"_"+objRT.ID, RemoveUnknownKeysEmitter{})
+		walker.FamilyTag = tag
+		walker.Typed = true
+		innerFnDecl, _, _ := walker.Compile()
+		tsCode := TsText(innerFnDecl)
+		if !strings.Contains(tsCode, "const _r: T_obj1") {
+			t.Errorf("%s: expected typed accumulator in TS output, got:\n%s", tag, tsCode)
+		}
+		jsCode := JsText(innerFnDecl)
+		if !strings.Contains(jsCode, "const _r={") {
+			t.Errorf("%s: expected untyped accumulator in JS output, got:\n%s", tag, jsCode)
+		}
 	}
 
 	withMethod := &reflection.RunType{
@@ -252,28 +254,8 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	}
 }
 
-func TestScriptcCast_TypedSignatureAndAccumulator(t *testing.T) {
+func TestScriptcCast_TypedSignature(t *testing.T) {
 	if got := FnType("sck", "obj1"); got != "(v: unknown) => T_obj1" {
 		t.Errorf("FnType(sck, obj1) = %q, want %q", got, "(v: unknown) => T_obj1")
-	}
-	strRT := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
-	objRT := &reflection.RunType{
-		ID:   "obj1",
-		Kind: reflection.KindObjectLiteral,
-		Children: []*reflection.RunType{
-			{Kind: reflection.KindPropertySignature, Name: "req", IsSafeName: true, Child: strRT},
-			{Kind: reflection.KindPropertySignature, Name: "opt", IsSafeName: true, Child: strRT, Optional: true},
-		},
-	}
-	walker := NewWalker(objRT, "sck_"+objRT.ID, RemoveUnknownKeysEmitter{})
-	walker.FamilyTag = "sck"
-	walker.Typed = true
-	innerFnDecl, _, _ := walker.Compile()
-	tsCode := TsText(innerFnDecl)
-	if !strings.Contains(tsCode, "const _r: T_obj1") {
-		t.Errorf("expected typed accumulator in scriptcCast TS output, got:\n%s", tsCode)
-	}
-	if jsCode := JsText(innerFnDecl); !strings.Contains(jsCode, "const _r={") {
-		t.Errorf("expected untyped accumulator in scriptcCast JS output, got:\n%s", jsCode)
 	}
 }
