@@ -36,7 +36,14 @@ const fixedTuplesServers = new Set<string>();
 function failedOnWire(errors: RequestErrors): boolean {
   for (const error of errors.values()) {
     const type = error?.type;
-    if (type === 'serialization-error' || type === 'validation-error' || type === 'parsing-json-request-error') return true;
+    if (
+      type === 'serialization-error' ||
+      type === 'validation-error' ||
+      type === 'parse-error' ||
+      type === 'unexpected-parse-error' ||
+      type === 'parsing-json-request-error'
+    )
+      return true;
   }
   return false;
 }
@@ -59,7 +66,7 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
   // fixed length only matches scriptc's typed parse, which refuses optional and rest items; drop once it takes them
   const noteRefusal = (error: AnyRpcError, rows: SerializableMethodsData | undefined) => {
     if (!sentForm || rows || formSwitched) return;
-    if (error.type !== 'serialization-error' && error.type !== 'validation-error') return;
+    if (error.type !== 'serialization-error' && error.type !== 'validation-error' && error.type !== 'parse-error') return;
     // a fixedTuples server can not read the short form, any other server refuses the full one's `mode`
     if (sentForm === 'short') fixedTuplesServers.add(options.baseURL);
     else fixedTuplesServers.delete(options.baseURL);

@@ -114,6 +114,7 @@ export function getJitFnHashes(jitHash: string, strategy: ParserStrategy): JitFu
     typeErrors: `${JIT_FUNCTION_IDS[row.validationErrors]}_${jitHash}`,
     encode: `${JIT_FUNCTION_IDS[row.encode]}_${jitHash}`,
     decode: `${JIT_FUNCTION_IDS[row.decode]}_${jitHash}`,
+    parse: `${JIT_FUNCTION_IDS[row.parse]}_${jitHash}`,
     // Named for every hash: the entry only exists when a params marker demanded it (the return
     // markers never do), so the deps lane ships it exactly when it is real.
     formatTransform: `${JIT_FUNCTION_IDS.formatTransform}_${jitHash}`,
@@ -136,14 +137,15 @@ export function getJitFunctionsFromHash(jitHash: string, strategy: ParserStrateg
   const typeErrors = utl.getRT(hashes.typeErrors);
   const encode = utl.getRT(hashes.encode);
   const decode = utl.getRT(hashes.decode);
-  if (!isType || !typeErrors || !encode || !decode) {
-    const missing = (['isType', 'typeErrors', 'encode', 'decode'] as const).filter((key) => !utl.getRT(hashes[key]));
+  const parse = utl.getRT(hashes.parse);
+  if (!isType || !typeErrors || !encode || !decode || !parse) {
+    const missing = (['isType', 'typeErrors', 'encode', 'decode', 'parse'] as const).filter((key) => !utl.getRT(hashes[key]));
     throw new Error(`Jit function(s) ${missing.join(', ')} not found for jitHash ${jitHash} (${strategy})`);
   }
   const jitFns = {
     isType,
     typeErrors,
-    json: {strategy, encode, decode},
+    json: {strategy, encode, decode, parse},
   } as JitCompiledFunctions;
   // sanitizeParams: exposed only as a LIVE entry, a noop transform has nothing to apply
   const formatTransformJit = utl.getRT(hashes.formatTransform!);
@@ -181,7 +183,11 @@ export function hasJitFnsForMethod(metadata: MethodWithOptions): boolean {
     if (jitHash === EMPTY_HASH) return true;
     const hashes = getJitFnHashes(jitHash, strategy);
     return (
-      utl.hasRTFn(hashes.isType) && utl.hasRTFn(hashes.typeErrors) && utl.hasRTFn(hashes.encode) && utl.hasRTFn(hashes.decode)
+      utl.hasRTFn(hashes.isType) &&
+      utl.hasRTFn(hashes.typeErrors) &&
+      utl.hasRTFn(hashes.encode) &&
+      utl.hasRTFn(hashes.decode) &&
+      utl.hasRTFn(hashes.parse)
     );
   };
   // Header sets are left out because getHeaderJitFunctionsFromHash returns them empty instead of throwing.
@@ -213,7 +219,12 @@ export function resetRoutesCache() {
 const noopJitFns: JitCompiledFunctions = {
     isType: fakeJitFn(JIT_FUNCTION_IDS.validate),
     typeErrors: fakeJitFn(JIT_FUNCTION_IDS.validationErrors),
-    json: {strategy: 'mutate', encode: fakeJitFn(JIT_FUNCTION_IDS.prepareForJsonMutate), decode: fakeJitFn(JIT_FUNCTION_IDS.restoreFromJsonMutate)},
+    json: {
+      strategy: 'mutate',
+      encode: fakeJitFn(JIT_FUNCTION_IDS.prepareForJsonMutate),
+      decode: fakeJitFn(JIT_FUNCTION_IDS.restoreFromJsonMutate),
+      parse: fakeJitFn(JIT_FUNCTION_IDS.parseMutate),
+    },
 } as any;
 
 /** isNoop stand-in for handlers with no params or a void return. */

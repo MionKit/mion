@@ -20,7 +20,7 @@
  *      does not describe                                        and NO listener fires
  */
 
-import {describe, it, expect} from 'vitest';
+import {describe, it, expect, vi} from 'vitest';
 import {initClient} from './lib/fetchingClient.ts';
 import {batch} from '../src/batch.ts';
 import {
@@ -676,6 +676,105 @@ describe('client error dispatch contract', () => {
         'validation-error',
         'validation-error',
       ]);
+    });
+  });
+
+  describe('server fail-fast parse-error transparency', () => {
+    it('upgrades server parse-error to full ValidationError with typeErrors on route, batch, and middleware listeners', async () => {
+      const {routes, middlewares} = initClient<MyApi>({baseURL, validateParams: false});
+      useAuth(middlewares);
+
+      // Single route call with multiple invalid fields: server fails fast with parse-error,
+      // client re-runs local typeErrors and surfaces full ValidationError transparently.
+      const [result, routeError, response] = await routes.sayHello({name: 1, surname: 2} as any).call();
+      expect(result).toBeUndefined();
+      expect(routeError?.type).toBe('validation-error');
+      expect(routeError?.errorData?.typeErrors).toEqual([
+        {path: [0, 'name'], expected: 'string'},
+        {path: [0, 'surname'], expected: 'string'},
+      ]);
+      expect(response['@thrownErrors']).toBeUndefined();
+
+      // Batch call: server parse-error lands in the failing route's typed error slot with full typeErrors.
+      const [[r1, e1, batchResp], [r2, e2]] = await batch([
+        routes.calculateAge(1990),
+        routes.sayHello({name: 1, surname: 2} as any),
+      ]).call();
+      expect(e1).toBeUndefined();
+      expect(typeof r1).toBe('number');
+      expect(r2).toBeUndefined();
+      expect(e2?.type).toBe('validation-error');
+      expect(e2?.errorData?.typeErrors).toHaveLength(2);
+      expect(batchResp['@thrownErrors']).toBeUndefined();
+
+      // Middleware parse-error: upgraded to ValidationError BEFORE middleware onError listeners fire.
+      const clientNoAuth = initClient<MyApi>({baseURL, validateParams: false});
+      const heard: AnyRpcError[] = [];
+      clientNoAuth.middlewares.auth.onError('validation-error', (err) => void heard.push(err));
+      const [, , noAuthResp] = await clientNoAuth.routes.sayHello(someUser).call();
+      expect(noAuthResp['@thrownErrors']).toBeUndefined();
+      expect((noAuthResp.auth as AnyRpcError)?.type).toBe('validation-error');
+      expect(((noAuthResp.auth as AnyRpcError)?.errorData as ValidationErrorData)?.typeErrors.length).toBeGreaterThan(0);
+      expect(heard).toHaveLength(1);
+      expect(heard[0].type).toBe('validation-error');
+    });
+
+    it('routes server parse-error to @thrownErrors as unexpected-parse-error when local typeErrors finds nothing', async () => {
+      const {routes, middlewares} = initClient<MyApi>({baseURL});
+      useAuth(middlewares);
+      // Warm metadata so local typeErrors runs cleanly against valid params
+      await routes.sayHello(someUser).call();
+
+      const heard: AnyRpcError[] = [];
+      middlewares.auth.onError('validation-error', (err) => void heard.push(err));
+
+      const serverParseError = {
+        'mion@isΣrrθr': true,
+        statusCode: 422,
+        type: 'parse-error',
+        publicMessage: `Invalid params in 'sayHello', validation failed.`,
+      };
+      const [result, routeError, response] = await withServerAnswer({'@thrownErrors': {sayHello: serverParseError}}, {}, () =>
+        routes.sayHello(someUser).call()
+      );
+      expect(result).toBeUndefined();
+      expect(routeError).toBeUndefined();
+      expect(response['@thrownErrors']?.map((e) => e.type)).toEqual(['unexpected-parse-error']);
+      expect(heard).toEqual([]);
+
+      // Same drift case on a middleware id: lands in @thrownErrors, no middleware onError listener fires.
+      const serverAuthParseError = {
+        'mion@isΣrrθr': true,
+        statusCode: 422,
+        type: 'parse-error',
+        publicMessage: `Invalid params in 'auth', validation failed.`,
+      };
+      const [, , authDriftResp] = await withServerAnswer({'@thrownErrors': {auth: serverAuthParseError}}, {}, () =>
+        routes.sayHello(someUser).call()
+      );
+      expect(authDriftResp['@thrownErrors']?.map((e) => e.type)).toEqual(['unexpected-parse-error']);
+      expect(heard).toEqual([]);
+    });
+
+    it('uses return.parse on validateServerResponses: true without running return.decode on valid responses', async () => {
+      const {routes, middlewares} = initClient<MyApi>({baseURL, validateServerResponses: true});
+      useAuth(middlewares);
+      // Warm metadata for flow/getStamp (returns Date + Map + Set)
+      await routes.flow.getStamp(1).call();
+      const method = routesCache.getMethodJitFns('flow/getStamp')!;
+      const parseSpy = vi.spyOn(method.returnJitFns.json.parse, 'fn');
+      const decodeSpy = vi.spyOn(method.returnJitFns.json.decode, 'fn');
+      try {
+        const [stamp, routeError, response] = await routes.flow.getStamp(5).call();
+        expect(routeError).toBeUndefined();
+        expect(response['@thrownErrors']).toBeUndefined();
+        expect(stamp?.when).toBeInstanceOf(Date);
+        expect(parseSpy).toHaveBeenCalledTimes(1);
+        expect(decodeSpy).not.toHaveBeenCalled();
+      } finally {
+        parseSpy.mockRestore();
+        decodeSpy.mockRestore();
+      }
     });
   });
 });

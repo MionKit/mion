@@ -67,10 +67,27 @@ describe('Dispatch routes with format types', () => {
       expect(response.body.createUser).toEqual(validUser);
     });
 
-    it('return format validation error for string too short', async () => {
+    it('fail fast with parse-error by default when format validation fails', async () => {
       const createUser = mion.route((_ctx, user: UserWithFormats): UserWithFormats => user);
       const routes: FormatTestRoutes = {createUser};
       mion.initRoutes(routes);
+
+      const invalidUser = {name: 'A', age: 5, email: 'test@test.com'};
+      const request = getDefaultRequest('createUser', [invalidUser]);
+
+      const response = await dispatchRoute('/createUser', request.body, request.headers, headersFromRecord({}), request, {});
+
+      const error = response.body[MION_ROUTES.thrownErrors]?.createUser;
+      expect(error).toBeDefined();
+      expect(error?.type).toBe('parse-error');
+      expect(error?.errorData).toBeUndefined();
+    });
+
+    it('return format validation error for string too short when parseFailFast is false', async () => {
+      const mionFullErrors = createMionRouter({parseFailFast: false});
+      const createUser = mionFullErrors.route((_ctx, user: UserWithFormats): UserWithFormats => user);
+      const routes: FormatTestRoutes = {createUser};
+      mionFullErrors.initRoutes(routes);
 
       const invalidUser = {name: 'A', age: 25, email: 'test@test.com'}; // name too short
       const request = getDefaultRequest('createUser', [invalidUser]);
@@ -91,10 +108,11 @@ describe('Dispatch routes with format types', () => {
       expect(nameError?.format?.name).toBe('stringFormat');
     });
 
-    it('return format validation error for number out of range', async () => {
-      const createUser = mion.route((_ctx, user: UserWithFormats): UserWithFormats => user);
+    it('return format validation error for number out of range when parseFailFast is false', async () => {
+      const mionFullErrors = createMionRouter({parseFailFast: false});
+      const createUser = mionFullErrors.route((_ctx, user: UserWithFormats): UserWithFormats => user);
       const routes: FormatTestRoutes = {createUser};
-      mion.initRoutes(routes);
+      mionFullErrors.initRoutes(routes);
 
       const invalidUser = {name: 'John', age: 10, email: 'test@test.com'}; // age < 13
       const request = getDefaultRequest('createUser', [invalidUser]);
@@ -111,10 +129,11 @@ describe('Dispatch routes with format types', () => {
       expect(ageError?.format?.name).toBe('numberFormat');
     });
 
-    it('return multiple format validation errors', async () => {
-      const createUser = mion.route((_ctx, user: UserWithFormats): UserWithFormats => user);
+    it('return multiple format validation errors when parseFailFast is false', async () => {
+      const mionFullErrors = createMionRouter({parseFailFast: false});
+      const createUser = mionFullErrors.route((_ctx, user: UserWithFormats): UserWithFormats => user);
       const routes: FormatTestRoutes = {createUser};
-      mion.initRoutes(routes);
+      mionFullErrors.initRoutes(routes);
 
       const invalidUser = {name: 'A', age: 5, email: 'test@test.com'}; // both invalid
       const request = getDefaultRequest('createUser', [invalidUser]);
@@ -158,7 +177,7 @@ describe('Dispatch routes with format types', () => {
       );
       const error = invalidResponse.body[MION_ROUTES.thrownErrors]?.validateName;
       expect(error).toBeDefined();
-      expect(error?.type).toBe('validation-error');
+      expect(error?.type).toBe('parse-error');
     });
   });
 

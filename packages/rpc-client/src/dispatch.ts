@@ -19,12 +19,20 @@ import type {
 } from './types.ts';
 import type {HandlersRegistry, RequestHandlerEntry} from './lib/handlersRegistry.ts';
 import type {RunTypeError} from '@mionjs/core';
-import {RpcError, isRpcError, MION_ROUTES, toBase64Url, BUILD_VERSION_HEADER, ROUTER_ITEM_SEPARATOR_CHAR} from '@mionjs/core';
+import {
+  HandlerType,
+  RpcError,
+  isRpcError,
+  MION_ROUTES,
+  toBase64Url,
+  BUILD_VERSION_HEADER,
+  ROUTER_ITEM_SEPARATOR_CHAR,
+} from '@mionjs/core';
 import {addSubRequest, createCallContext, getRouteIds, getRoutePointers} from './callContext.ts';
 import {noteServerApiVersion, reportApiVersionMismatch, takeApiVersionError} from './lib/apiBuildVersion.ts';
 import {getMethod, hasMethod} from './lib/methods.ts';
 import {getMetadataFetcher, type MetadataCall} from './lib/metadataFetcher.ts';
-import {getResponseError, validateSubRequests} from './lib/validation.ts';
+import {getResponseError, resolveServerParseError, validateSubRequests} from './lib/validation.ts';
 import {sanitizeSubRequests} from './lib/sanitize.ts';
 import {serializeRequestBody, deserializeResponseBody} from './lib/serializer.ts';
 import {MAX_GET_URL_LENGTH, CLIENT_REQUEST_ERROR_ID} from './constants.ts';
@@ -206,13 +214,19 @@ async function makeCall(state: DispatchState, skipOptimistic?: boolean): Promise
       onError(context, signal.reason, 'Request aborted', errors);
       return Promise.reject(errors);
     }
-    const deserialized = await deserializeResponseBody(response, options, metadata && ((body) => metadata.readRows(body)));
+    const validatedIds = options.validateServerResponses ? new Set<string>() : undefined;
+    const deserialized = await deserializeResponseBody(
+      response,
+      options,
+      metadata && ((body) => metadata.readRows(body)),
+      validatedIds
+    );
     if (handlePlatformError(context, deserialized, errors)) return Promise.reject(errors);
     // without the metadata middleware the client cannot check routes one by one, so the whole API is reported
     if (noteServerApiVersion(options.baseURL, response.headers.get(BUILD_VERSION_HEADER)) && !metadata)
       reportApiVersionMismatch(options.baseURL);
     addParamlessMiddlewares(context);
-    resolveSubRequests(context, deserialized, errors);
+    resolveSubRequests(context, deserialized, errors, validatedIds);
     if (errors.size) return Promise.reject(errors);
     return deserialized;
   } catch (error) {
@@ -271,8 +285,13 @@ function addParamlessMiddlewares(context: ClientCallContext): void {
   }
 }
 
-/** A thrown validation error is typed, so it moves to its path */
-function resolveSubRequests(context: ClientCallContext, deserialized: ResponseBody, errors: RequestErrors): void {
+/** A thrown validation error is typed, so it moves to its path; a server fail-fast parse-error is upgraded locally first. */
+function resolveSubRequests(
+  context: ClientCallContext,
+  deserialized: ResponseBody,
+  errors: RequestErrors,
+  validatedIds?: Set<string>
+): void {
   const {response, subRequestList} = context;
   for (const [id, value] of Object.entries(deserialized)) {
     if (id !== MION_ROUTES.thrownErrors) setResponseValue(response, id, value);
@@ -280,12 +299,26 @@ function resolveSubRequests(context: ClientCallContext, deserialized: ResponseBo
   for (const [id, thrownError] of Object.entries(deserialized[MION_ROUTES.thrownErrors] ?? {})) {
     // a response key is untrusted: only an own entry is one of this request's subrequests
     const subRequest = Object.hasOwn(subRequestList, id) ? subRequestList[id] : undefined;
+    const resolvedParse =
+      thrownError.type === 'parse-error' ? resolveServerParseError(context, id, subRequest, thrownError) : undefined;
+    const effectiveError = resolvedParse ? resolvedParse.error : thrownError;
     if (subRequest) {
       subRequest.isResolved = true;
-      subRequest.error = thrownError;
+      subRequest.error = effectiveError;
     }
-    if (thrownError.type === 'validation-error' && setResponseValue(response, id, thrownError)) errors.set(id, thrownError);
-    else setThrownError(context, id, thrownError, errors);
+    const isTypedValidation = thrownError.type === 'validation-error' || !!resolvedParse?.matched;
+    if (isTypedValidation && setResponseValue(response, id, effectiveError)) {
+      errors.set(id, effectiveError);
+      if (!subRequest) {
+        const method = getMethod(id);
+        if (method && method.type !== HandlerType.route) {
+          const synthetic: SubRequest<any> = {pointer: method.pointer, id, isResolved: false, params: []};
+          addSubRequest(context, synthetic);
+          synthetic.isResolved = true;
+          synthetic.error = effectiveError;
+        }
+      }
+    } else setThrownError(context, id, effectiveError, errors);
   }
 
   const checkAnswers = context.options.validateServerResponses;
@@ -303,8 +336,11 @@ function resolveSubRequests(context: ClientCallContext, deserialized: ResponseBo
       errors.set(id, resp);
       return;
     }
+    const alreadyValidated = !headersSubset && !!validatedIds?.has(id);
     const responseError =
-      checkAnswers && (hasResponseValue(response, id) || !mayHaveStopped) ? getResponseError(id, resp) : undefined;
+      checkAnswers && !alreadyValidated && (hasResponseValue(response, id) || !mayHaveStopped)
+        ? getResponseError(id, resp)
+        : undefined;
     if (responseError) {
       methodMeta.error = responseError;
       deleteResponseValue(response, id);

@@ -704,6 +704,7 @@ type parseModeRow struct {
 	validationErrors string
 	encode           string
 	decode           string
+	parse            string
 }
 
 // parseModes mirrors PARSE_MODES in core's constants.ts and the marker slots in packages/rpc-router/src/types/parser.ts.
@@ -711,10 +712,10 @@ type parseModeRow struct {
 // The validator follows the decoder: `clone` and `compact` rebuild the declared shape, so only a union can hide a key.
 // `mutateStrict` has a row like any other; the RETURN wire never reaches it because ReturnParserStrategy leaves it out.
 var parseModes = map[string]parseModeRow{
-	"clone":        {"validateUnionKeys", "validationErrorsUnionKeys", "prepareForJsonClone", "restoreFromJsonClone"},
-	"mutate":       {"validate", "validationErrors", "prepareForJsonMutate", "restoreFromJsonMutate"},
-	"mutateStrict": {"validateStrict", "validationErrorsStrict", "prepareForJsonMutate", "restoreFromJsonMutate"},
-	"compact":      {"validateUnionKeys", "validationErrorsUnionKeys", "compactForJson", "compactFromJson"},
+	"clone":        {"validateUnionKeys", "validationErrorsUnionKeys", "prepareForJsonClone", "restoreFromJsonClone", "parseCloneUnionKeys"},
+	"mutate":       {"validate", "validationErrors", "prepareForJsonMutate", "restoreFromJsonMutate", "parseMutate"},
+	"mutateStrict": {"validateStrict", "validationErrorsStrict", "prepareForJsonMutate", "restoreFromJsonMutate", "parseMutateStrict"},
+	"compact":      {"validateUnionKeys", "validationErrorsUnionKeys", "compactForJson", "compactFromJson", "parseCompactUnionKeys"},
 }
 
 // parseMode returns the row a strategy compiles, falling back to `clone` like parserStrategies' own default.
@@ -728,12 +729,12 @@ func parseMode(strategy string) parseModeRow {
 // paramsMarkerKeys renders a row as the PARAMS marker's slot list. `formatTransform` (sanitizeParams) is
 // params-only: the answer side is written by the handler, never by a caller.
 func (row parseModeRow) paramsMarkerKeys() []string {
-	return []string{row.validate, row.validationErrors, "formatTransform", row.encode, row.decode}
+	return []string{row.validate, row.validationErrors, "formatTransform", row.encode, row.decode, row.parse}
 }
 
 // returnMarkerKeys renders a row as the RETURN marker's slot list.
 func (row parseModeRow) returnMarkerKeys() []string {
-	return []string{row.validate, row.validationErrors, row.encode, row.decode}
+	return []string{row.validate, row.validationErrors, row.encode, row.decode, row.parse}
 }
 
 // renderApiMethodModule renders `api/m/<id>.js`: the method's metadata row plus the marker payload the

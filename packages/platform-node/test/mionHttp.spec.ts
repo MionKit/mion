@@ -8,7 +8,7 @@ import {describe, it, expect, beforeAll, afterAll} from 'vitest';
 import {createMionRouter, resetRouter} from '@mionjs/router';
 import {setNodeHttpOpts, resetNodeHttpOpts, startNodeServer} from '../src/mionHttp.ts';
 import type {CallContext, Route} from '@mionjs/router';
-import {HeadersSubset, MION_ROUTES, StatusCodes, type PublicRpcError, type ValidationErrorData} from '@mionjs/core';
+import {HeadersSubset, MION_ROUTES, StatusCodes, type PublicRpcError} from '@mionjs/core';
 import type {Server} from 'http';
 import {createConnection} from 'net';
 
@@ -135,11 +135,10 @@ describe('node http router', () => {
       const reply = await response.json();
       const headers = Object.fromEntries(response.headers.entries());
 
-      const expectedError: PublicRpcError<'validation-error', ValidationErrorData> = {
+      const expectedError: PublicRpcError<'parse-error'> = {
         'mion@isΣrrθr': true,
         publicMessage: `Invalid params in 'getDate', validation failed.`,
-        type: 'validation-error',
-        errorData: {typeErrors: [{path: [0], expected: 'objectLiteral'}]},
+        type: 'parse-error',
         statusCode: StatusCodes.UNEXPECTED_ERROR,
       };
       expect(reply).toEqual({'@thrownErrors': {getDate: expectedError}});

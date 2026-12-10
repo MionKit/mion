@@ -8,7 +8,7 @@ import {expect, test, beforeAll, afterAll, describe, setDefaultTimeout} from 'bu
 import {createMionRouter, resetRouter, addStartMiddlewares, addEndMiddlewares} from '@mionjs/router';
 import {setBunHttpOpts, resetBunHttpOpts, startBunServer, bunRequestHandler} from '../src/bunHttp.ts';
 import {CallContext} from '@mionjs/router';
-import {MION_ROUTES, PublicRpcError, StatusCodes, type ValidationErrorData} from '@mionjs/core';
+import {MION_ROUTES, PublicRpcError, StatusCodes} from '@mionjs/core';
 import {Server} from 'bun';
 
 type RpcBody = Record<string, unknown> & Record<typeof MION_ROUTES.thrownErrors, Record<string, PublicRpcError<string, unknown>>>;
@@ -100,11 +100,10 @@ describe('bun router should', () => {
     const reply = (await response.json()) as Record<string, unknown>;
     const headers = Object.fromEntries(response.headers.entries());
 
-    const expectedError: PublicRpcError<'validation-error', ValidationErrorData> = {
+    const expectedError: PublicRpcError<'parse-error'> = {
       'mion@isΣrrθr': true,
       publicMessage: `Invalid params in 'getDate', validation failed.`,
-      type: 'validation-error',
-      errorData: {typeErrors: [{path: [0], expected: 'objectLiteral'}]},
+      type: 'parse-error',
       statusCode: StatusCodes.UNEXPECTED_ERROR,
     };
 

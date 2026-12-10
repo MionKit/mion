@@ -39,7 +39,7 @@ describe('a param whose type is a union with a Record member', () => {
     mion.initRoutes({echo});
 
     const {error} = await callRoute('echo', [{a: 'x', evil: 'garbage'}]);
-    expect(error).toMatchObject({type: 'validation-error'});
+    expect(error).toMatchObject({type: 'parse-error'});
     expect(received, 'the handler was never called').toBeUndefined();
   });
 
@@ -49,7 +49,7 @@ describe('a param whose type is a union with a Record member', () => {
     mion.initRoutes({echo});
 
     const {error} = await callRoute('echo', [{a: 'x', evil: 'garbage'}]);
-    expect(error).toMatchObject({type: 'validation-error'});
+    expect(error).toMatchObject({type: 'parse-error'});
   });
 
   it('refuses it on mutateStrict, which keeps every key it was sent', async () => {
@@ -58,7 +58,7 @@ describe('a param whose type is a union with a Record member', () => {
     mion.initRoutes({echo});
 
     const {error} = await callRoute('echo', [{a: 'x', evil: 'garbage'}]);
-    expect(error).toMatchObject({type: 'validation-error'});
+    expect(error).toMatchObject({type: 'parse-error'});
   });
 
   it('mutate is the permissive strategy and hands the key to the handler', async () => {
@@ -99,7 +99,7 @@ describe('a param whose type is a union with a Record member', () => {
     mion.initRoutes({echo});
 
     const {error} = await callRoute('echo', [{zzz: 'garbage'}]);
-    expect(error).toMatchObject({type: 'validation-error'});
+    expect(error).toMatchObject({type: 'parse-error'});
   });
 
   it('CONTROL: a plain object param is stripped before the handler', async () => {

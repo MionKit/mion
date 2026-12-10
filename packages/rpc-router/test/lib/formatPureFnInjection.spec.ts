@@ -40,7 +40,7 @@ describe('format pure fns without a formats value import', () => {
 
   it('rejects a value the format does not match', async () => {
     const response = await dispatchUuid('not-a-uuid');
-    expect(response.body[MION_ROUTES.thrownErrors]?.echoUuid?.type).toBe('validation-error');
+    expect(response.body[MION_ROUTES.thrownErrors]?.echoUuid?.type).toBe('parse-error');
   });
 
   it('accepts a value the format matches', async () => {

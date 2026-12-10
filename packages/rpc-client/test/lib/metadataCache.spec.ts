@@ -54,7 +54,7 @@ function payload(methodId: string, jitHash: string) {
   };
   const hashes = getJitFnHashes(jitHash, DEFAULT_PARSER.params);
   const deps: Record<string, unknown> = {};
-  for (const rtFnHash of [hashes.isType, hashes.typeErrors, hashes.encode, hashes.decode]) {
+  for (const rtFnHash of [hashes.isType, hashes.typeErrors, hashes.encode, hashes.decode, hashes.parse]) {
     deps[rtFnHash] = {code: 'return () => true', typeName: 'x', fnID: 'x', rtFnHash};
   }
   return {methods: {[methodId]: method}, deps, purFnDeps: {}};

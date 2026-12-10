@@ -85,12 +85,14 @@ export const PARSE_MODES = {
     decode: 'restoreFromJsonClone',
     validate: 'validateUnionKeys',
     validationErrors: 'validationErrorsUnionKeys',
+    parse: 'parseCloneUnionKeys',
   },
   mutate: {
     encode: 'prepareForJsonMutate',
     decode: 'restoreFromJsonMutate',
     validate: 'validate',
     validationErrors: 'validationErrors',
+    parse: 'parseMutate',
   },
   mutateStrict: {
     // Same JSON pair as `mutate`; the validator is the whole difference.
@@ -98,12 +100,14 @@ export const PARSE_MODES = {
     decode: 'restoreFromJsonMutate',
     validate: 'validateStrict',
     validationErrors: 'validationErrorsStrict',
+    parse: 'parseMutateStrict',
   },
   compact: {
     encode: 'compactForJson',
     decode: 'compactFromJson',
     validate: 'validateUnionKeys',
     validationErrors: 'validationErrorsUnionKeys',
+    parse: 'parseCompactUnionKeys',
   },
 } as const;
 

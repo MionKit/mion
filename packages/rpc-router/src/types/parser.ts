@@ -82,14 +82,16 @@ export type MarkerSlots<Params, Return, RouteOpts, RouterOpts> = [
     ParamsFn<RouteOpts, RouterOpts, 'validationErrors'>,
     'formatTransform',
     ParamsFn<RouteOpts, RouterOpts, 'encode'>,
-    ParamsFn<RouteOpts, RouterOpts, 'decode'>
+    ParamsFn<RouteOpts, RouterOpts, 'decode'>,
+    ParamsFn<RouteOpts, RouterOpts, 'parse'>
   >,
   returnFns: InjectTypeFnArgs<
     Return,
     ReturnFn<RouteOpts, RouterOpts, 'validate'>,
     ReturnFn<RouteOpts, RouterOpts, 'validationErrors'>,
     ReturnFn<RouteOpts, RouterOpts, 'encode'>,
-    ReturnFn<RouteOpts, RouterOpts, 'decode'>
+    ReturnFn<RouteOpts, RouterOpts, 'decode'>,
+    ReturnFn<RouteOpts, RouterOpts, 'parse'>
   >,
   paramsId: InjectRunTypeId<Params>,
   returnId: InjectRunTypeId<Return>,

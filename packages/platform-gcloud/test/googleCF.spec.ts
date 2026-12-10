@@ -9,7 +9,7 @@ import {describe, it, expect, beforeAll, afterAll} from 'vitest';
 import {createMionRouter, resetRouter, addStartMiddlewares, addEndMiddlewares} from '@mionjs/router';
 import {googleCFHandler, resetGoogleCFOpts, setGoogleCFOpts} from '../src/googleCF.ts';
 import type {CallContext, Route} from '@mionjs/router';
-import {MION_ROUTES, PublicRpcError, StatusCodes, type ValidationErrorData} from '@mionjs/core';
+import {MION_ROUTES, PublicRpcError, StatusCodes} from '@mionjs/core';
 import {Server} from 'http';
 import {getTestServer} from '@google-cloud/functions-framework/testing';
 import * as functions from '@google-cloud/functions-framework';
@@ -161,11 +161,10 @@ describe('serverless router', () => {
       const reply = (await response.json()) as RpcBody;
       const headers = Object.fromEntries(response.headers.entries());
 
-      const expectedError: PublicRpcError<'validation-error', ValidationErrorData> = {
+      const expectedError: PublicRpcError<'parse-error'> = {
         'mion@isΣrrθr': true,
         publicMessage: `Invalid params in 'getDate', validation failed.`,
-        type: 'validation-error',
-        errorData: {typeErrors: [{path: [0], expected: 'objectLiteral'}]},
+        type: 'parse-error',
         statusCode: StatusCodes.UNEXPECTED_ERROR,
       };
       expect(reply[MION_ROUTES.thrownErrors]).toEqual({getDate: expectedError});

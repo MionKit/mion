@@ -91,7 +91,12 @@ export function getSerializableMethod(executable: RemoteMethod): MethodWithOptio
   }
   if (executable.paramsAbsent) newRemoteMethod.paramsAbsent = executable.paramsAbsent;
   if (executable.syncId) newRemoteMethod.syncId = executable.syncId;
-  if (executable.headersParam) newRemoteMethod.headersParam = executable.headersParam;
+  if (executable.headersParam) {
+    newRemoteMethod.headersParam = {
+      headerNames: executable.headersParam.headerNames,
+      jitHash: executable.headersParam.jitHash,
+    };
+  }
   // the client rebuilds a returned HeadersSubset from these names, so they must ride the wire
   if (executable.headersReturn) {
     newRemoteMethod.headersReturn = {
@@ -172,6 +177,12 @@ export function serializeMethodDeps(
         `Method "${method.id}" declares returnJitHash="${returnJitHash}" but no JIT functions are registered under that hash. ` +
           `This usually means a Promise/Function return type was not unwrapped before computing the hash.`
       );
+    }
+  }
+  if (method.headersParam && method.headersParam.jitHash !== EMPTY_HASH) {
+    const headerHashes = getJitFnHashes(method.headersParam.jitHash, 'mutate');
+    for (const key of ['isType', 'typeErrors'] as const) {
+      if (utl.getRT(headerHashes[key])) serializeJitFn(headerHashes[key], deps, purFnDeps);
     }
   }
 }

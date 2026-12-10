@@ -517,7 +517,7 @@ describe('Client Routes should', () => {
     const body = JSON.stringify({[methodsId]: [['ping'], 'bogus']});
     const response = await dispatchRoute('/ping', body, headersFromRecord({}), headersFromRecord({}), {body} as any, {});
     expect(runs).toEqual([]);
-    expect(response.body[MION_ROUTES.thrownErrors]?.[methodsId]?.type).toBe('validation-error');
+    expect(response.body[MION_ROUTES.thrownErrors]?.[methodsId]?.type).toBe('parse-error');
     expect(response.body[methodsId]).toBeUndefined();
   });
 
@@ -666,7 +666,7 @@ describe('the mionFetchMetadata middleware answers on the json framing every cha
     const response = await dispatchRoute('/sayHello', request.body, request.headers, headersFromRecord({}), request, {});
 
     expect(response.hasErrors).toBe(true);
-    expect(response.body[MION_ROUTES.thrownErrors]?.[methodsId]?.type).toBe('validation-error');
+    expect(response.body[MION_ROUTES.thrownErrors]?.[methodsId]?.type).toBe('parse-error');
   });
 
   it('frames as json when mionFetchMetadata is not requested', async () => {

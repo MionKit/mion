@@ -55,7 +55,9 @@ describe('the mion parser strategies', () => {
 
   // Two strategies must never name the same families, or the runtime could not tell which row the build picked.
   it('gives every strategy its own set of families', () => {
-    const sets = Object.values(PARSE_MODES).map((row) => [row.validate, row.encode, row.decode].join('|'));
+    const sets = Object.values(PARSE_MODES).map((row) => [row.validate, row.encode, row.decode, row.parse].join('|'));
     expect(new Set(sets).size).toBe(sets.length);
+    const parseFamilies = Object.values(PARSE_MODES).map((row) => row.parse);
+    expect(new Set(parseFamilies).size).toBe(parseFamilies.length);
   });
 });
