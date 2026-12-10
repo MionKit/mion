@@ -1,0 +1,38 @@
+name: temp · json roundtrip + jsonParse quick bench
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/temp-json-roundtrip-bench.yml'
+      - 'scripts/tmp-json-parse-bench.mjs'
+
+jobs:
+  json-roundtrip-quick:
+    name: json roundtrip + jsonParse quick (blacksmith arm64)
+    runs-on: blacksmith-8vcpu-ubuntu-2604-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: useblacksmith/checkout@v1
+        with:
+          dissociate: true
+      - uses: ./.github/actions/free-disk
+      - uses: ./.github/actions/bootstrap
+      - uses: ./.github/actions/resolver
+      - name: Pull the prebuilt shared image
+        uses: ./.github/actions/pull-shared-image
+      - name: Run serialization (JSON round-trip) quick benchmark
+        run: pnpm miondevx bench serialization --quick
+      - name: Run JSON-string parse vs restore+validate quick benchmark
+        run: node scripts/tmp-json-parse-bench.mjs
+      - name: Upload serialization results
+        uses: actions/upload-artifact@v7
+        with:
+          name: temp-json-roundtrip-results
+          path: |
+            container/benchmarks/results/serialization/*.json
+            container/website/site-layers/mion-io/public/bench-data/serialization
+          if-no-files-found: warn
