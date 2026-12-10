@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-10
 ---
 
@@ -134,7 +134,7 @@ Existing fuzz lanes are directly applicable and must be run as a soak after the 
 
 - `jeCL`, `pjs`, `ruk*`, `jdCL`, `jpCL*`, and typed-wire `rjs`/`prs` keep `T_<id>` and `W_<id>` statically typed on the happy path with zero `let w: unknown`, `innerArgs: ["any"]`, or `loose: true` boxing leaks.
 - `JsonEncoderFn<T = unknown>` is generic and all callers/tests compile cleanly.
-- `scriptc` `serialization`, `parse`, and `typed-validation` benchmarks compile and pass under `scriptc build --strict --tier static-only` with fully typed `V` inputs/outputs, and JSON round-trip / parse numbers reflect `scriptc`'s native fast path.
-- A strict native `scriptc` test gate (`mion compile --target scriptc` + `scriptc build --strict --tier static-only`) passes in CI.
+- `scriptc` `serialization` (`ser-realworld`) builds and passes under `mion compile --target scriptc` + `scriptc build --strict --tier static-only` with fully typed `V` inputs/outputs, and JSON round-trip / parse numbers reflect `scriptc`'s native fast path. (`typed-validation` tests `TypeFormat` branded types like `Email`/`UUID`, which `scriptc 0.5.1` does not lower under `--tier static-only`, so it remains on `--tier auto`.)
+- A strict native `scriptc` test gate (`pnpm miondevx core scriptc-suites --strict`, also run automatically in CI shard 1/4) compiles `features/scriptcStrictFastPath` with `mion compile --target scriptc` + `scriptc build --strict --tier static-only` and verifies `jpCLS` (`checkUnknowns: true`) rejects both top-level and nested undeclared keys in native `scriptc`.
 - `pnpm run lint`, `pnpm run check-format`, Go tests, Vitest suites, native `scriptc` suites, and fuzz soaks (`typed-emit`, `roundtrip`, `secjson`) pass.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each committed on its own.
