@@ -424,12 +424,13 @@ describe('scriptc benchmark contracts', () => {
       const file = path.join(tmp, 'sample.ts');
       writeFileSync(
         file,
-        `export const GROUP = {\n  url: { getSamples: () => ({ valid: [{ url: 'https://a.test' }], invalid: [1, 'bad'] }) },\n  keep: { getSamples: () => ({ valid: [{ url: 'https://b.test' }], invalid: [null, 42] }) },\n  shorthand: { getSamples: () => { const valid = [{ ok: true }]; const invalid = [1, 'x']; return { valid, invalid }; } },\n} as const;\n`
+        `export const GROUP = {\n  url: { getSamples: () => ({ valid: [{ url: 'https://a.test' }], invalid: [1, 'bad'] }) },\n  keep: { getSamples: () => ({ valid: [{ url: 'https://b.test' }], invalid: [null, 42] }) },\n  never: { getSamples: () => ({ valid: [], invalid: [null, 42] }) },\n  shorthand: { getSamples: () => { const valid = [{ ok: true }]; const invalid = [1, 'x']; return { valid, invalid }; } },\n} as const;\n`
       );
       normalizeValidationCaseFile(file);
       const normalized = readFileSync(file, 'utf8');
       expect(normalized).not.toContain('valid: unknown[]');
       expect(normalized).toContain('invalid: __asUnknownArray([null, 42])');
+      expect(normalized).toContain('valid: __asUnknownArray([])');
       expect(normalized).toContain('invalid: __asUnknownArray(invalid)');
       expect(normalized).toContain("valid: [{ url: 'https://b.test' }]");
 

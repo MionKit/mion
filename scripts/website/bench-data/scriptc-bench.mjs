@@ -420,8 +420,9 @@ export function normalizeValidationCaseFile(file) {
       }
       if (!ts.isPropertyAssignment(prop)) continue;
       const name = ts.isIdentifier(prop.name) || ts.isStringLiteralLike(prop.name) ? prop.name.text : null;
-      if (name !== 'invalid') continue;
       const init = prop.initializer;
+      const wrapEmptyValid = name === 'valid' && ts.isArrayLiteralExpression(init) && init.elements.length === 0;
+      if (name !== 'invalid' && !wrapEmptyValid) continue;
       const start = init.getStart(sf);
       const end = init.getEnd();
       replacements.push({start, end, text: `__asUnknownArray(${raw.slice(start, end)})`});
