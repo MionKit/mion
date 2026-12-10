@@ -332,6 +332,7 @@ function guardMappedTarget(target: RemoteMethod): RemoteMethod {
   const guarded = {
     ...target,
     mappedTargetOf: target,
+    hasMappedParams: true,
     // async whatever the target is, so the dispatcher must await this member
     isAsync: true,
     methodCaller: async (context: CallContext, executable: RemoteMethod, ...args: unknown[]) => {
@@ -364,6 +365,7 @@ function createMappingMethod(mapping: BatchMapping, restSlot: number | undefined
     handler: createMappingHandler(mapping, restSlot),
     options: {alwaysRun: false},
     alwaysRun: false,
+    parseFailFast: true,
     // runMappingHandler is async, so this member must be awaited
     isAsync: true,
     methodCaller: runMappingHandler,

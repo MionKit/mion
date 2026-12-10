@@ -20,8 +20,8 @@ import {
   trustedHeadersSubset,
   type AnyRpcError,
 } from '@mionjs/core';
-import {RpcError, FatalError, HandlerType, ValidationError, isNativeError} from '@mionjs/core';
-import {UNSAFE_PROPERTY_NAME_MESSAGE} from '@mionjs/run-types';
+import {RpcError, FatalError, HandlerType, ValidationError, ParseError, isNativeError} from '@mionjs/core';
+import {UNSAFE_PROPERTY_NAME_MESSAGE, isParseValidationError} from '@mionjs/run-types';
 import {markResponseFailed, recordUndeclaredError} from './lib/dispatchError.ts';
 import {createCallContext, createContextFromChain, getRequestBodyType} from './callContext.ts';
 
@@ -229,30 +229,20 @@ function runRawMiddleware(
 
 function runHeadersMiddleware(context: CallContext, executable: HeadersMethod, request: MionRequest) {
   const headerNames = executable.headersParam.headerNames;
-  const params = sanitizeParams(
-    deserializeBodyParamsOrThrow(request, executable as RemoteMethod),
-    request,
-    executable as RemoteMethod
-  );
   const headersMap: Record<string, string> = {};
   headerNames.forEach((name) => {
     const value = request.headers.get(name);
     if (value) headersMap[name] = value;
   });
   const headersSubset = trustedHeadersSubset(headersMap);
-  validateHeaderParamsOrThrow(headersSubset, executable as HeadersMethod);
-  validateParametersOrThrow(params, executable as HeadersMethod);
+  validateHeaderParamsOrThrow(headersSubset, executable);
+  const params = parseBodyParamsOrThrow(request, executable);
 
   return executable.handler(context, headersSubset, ...params);
 }
 
-function runRouteOrMiddleware(context: CallContext, executable: HeadersMethod, request: MionRequest) {
-  const params = sanitizeParams(
-    deserializeBodyParamsOrThrow(request, executable as RemoteMethod),
-    request,
-    executable as RemoteMethod
-  );
-  validateParametersOrThrow(params, executable as RemoteMethod);
+function runRouteOrMiddleware(context: CallContext, executable: RemoteMethod, request: MionRequest) {
+  const params = parseBodyParamsOrThrow(request, executable);
   return executable.handler(context, ...params);
 }
 
@@ -292,43 +282,124 @@ export function getMethodCaller(executable: RemoteMethod) {
 const EMPTY_PARAMS: any[] = [];
 Object.freeze(EMPTY_PARAMS);
 
-function deserializeBodyParamsOrThrow(request: MionRequest, executable: RemoteMethod): any[] {
+function hasActiveSanitizeParams(executable: RemoteMethod): boolean {
+  const formatTransform = executable.paramsJitFns.formatTransform;
+  return !!executable.options.sanitizeParams && !!formatTransform && !formatTransform.isNoop;
+}
+
+function parseBodyParamsOrThrow(request: MionRequest, executable: RemoteMethod): any[] {
   // own key only: an id like `toString` would otherwise read Object.prototype off the parsed body
   const body = request.body;
-  const params = (Object.hasOwn(body, executable.id) ? body[executable.id] : undefined) as any[] | undefined;
-  // EMPTY_PARAMS is frozen and the decoders mutate what they are handed, so decoding the sentinel would
-  // report a raw serialization error where validation should refuse the missing body.
-  if (!params) return EMPTY_PARAMS;
+  const rawParams = Object.hasOwn(body, executable.id) ? body[executable.id] : undefined;
+  if (!rawParams) {
+    if (!executable.paramsCount) return EMPTY_PARAMS;
+    // No wire payload arrived: validate EMPTY_PARAMS as JS args so fixedTuples wire-length checks never reject omitted all-optional handlers
+    validateParametersOrThrow(EMPTY_PARAMS, executable);
+    return EMPTY_PARAMS;
+  }
   // a route without params has no validator, so a spread string would reach the handler as its characters
-  if (!Array.isArray(params))
+  if (!Array.isArray(rawParams))
     throw new FatalError({
       statusCode: StatusCodes.UNEXPECTED_ERROR,
       type: 'serialization-error',
       publicMessage: `Invalid params '${executable.id}', params must be an array.`,
       errorData: {deserializeError: 'params must be an array'},
     });
+  return parseOrValidateParamsArray(rawParams, body, request, executable);
+}
+
+function parseOrValidateParamsArray(
+  params: any[],
+  body: MionRequest['body'],
+  request: MionRequest,
+  executable: RemoteMethod
+): any[] {
+  const activeSanitize = hasActiveSanitizeParams(executable);
+  const {strategy, parse} = executable.paramsJitFns.json;
+  // Split decode -> validate when:
+  // 1) formatTransform must run between decode and validate (sanitizeParams),
+  // 2) batch inputFrom spliced live JS values (Date, Map, ...) into params that wire-only parse would reject, or
+  // 3) parseFailFast is off under mutate/mutateStrict (parseMutate mutates in place before throwing, making fallback unsafe).
+  const needsSplit =
+    activeSanitize ||
+    executable.hasMappedParams ||
+    (!executable.parseFailFast && (strategy === 'mutate' || strategy === 'mutateStrict'));
+  if (needsSplit) {
+    const decoded = decodeBodyParamsOrThrow(body, params, executable);
+    const prepared = activeSanitize ? sanitizeParams(decoded, request, executable) : decoded;
+    validateParametersOrThrow(prepared, executable);
+    return prepared;
+  }
+  if (parse.isNoop) return params;
+  try {
+    const parsed = parse.fn(params);
+    (body as Mutable<MionRequest['body']>)[executable.id] = parsed;
+    return parsed;
+  } catch (err: any) {
+    if (isStackOverflow(err)) throw nestingTooDeep(executable, err);
+    if (isParseValidationError(err)) {
+      if (executable.parseFailFast) throw buildParseError(executable.id, err);
+      // clone/compact never mutate input, so falling back to decode + typeErrors sees untouched wire data
+      const decoded = decodeBodyParamsOrThrow(body, params, executable);
+      const typeErrors = executable.paramsJitFns.typeErrors.fn(decoded);
+      if (typeErrors.length) throw buildValidationError(executable.id, typeErrors);
+      // parse rejected a wire-shape mismatch (e.g. keyed object on a compact route) that decode + typeErrors passes
+      throw buildSerializationError(executable.id, err);
+    }
+    throw buildSerializationError(executable.id, err);
+  }
+}
+
+function decodeBodyParamsOrThrow(body: MionRequest['body'], params: any[], executable: RemoteMethod): any[] {
   const {decode} = executable.paramsJitFns.json;
   if (decode.isNoop) return params;
   try {
     const decoded = decode.fn(params);
     (body as Mutable<MionRequest['body']>)[executable.id] = decoded;
     return decoded;
-  } catch (e: any) {
-    if (isStackOverflow(e)) throw nestingTooDeep(executable, e);
-    // Fixed wire text: the decoder's message quotes internal detail; the original stays on `originalError`.
-    // A refused-key message is safe to pass on: mion's own constant, naming a key the caller sent.
-    const refusedKey = typeof e?.message === 'string' && e.message.startsWith(UNSAFE_PROPERTY_NAME_MESSAGE);
-    const detail = refusedKey ? (e.message as string) : 'Parameters might be of the wrong type.';
-    throw new FatalError({
-      statusCode: StatusCodes.UNEXPECTED_ERROR,
-      type: 'serialization-error',
-      publicMessage: `Invalid params '${executable.id}', can not deserialize. ${detail}`,
-      originalError: e,
-      errorData: {
-        deserializeError: detail,
-      },
-    });
+  } catch (err: any) {
+    if (isStackOverflow(err)) throw nestingTooDeep(executable, err);
+    throw buildSerializationError(executable.id, err);
   }
+}
+
+function buildSerializationError(executableId: string, err: any): FatalError<'serialization-error', {deserializeError: string}> {
+  // Fixed wire text: the decoder's message quotes internal detail; the original stays on `originalError`.
+  // A refused-key message is safe to pass on: mion's own constant, naming a key the caller sent.
+  const refusedKey = typeof err?.message === 'string' && err.message.startsWith(UNSAFE_PROPERTY_NAME_MESSAGE);
+  const detail = refusedKey ? (err.message as string) : 'Parameters might be of the wrong type.';
+  return new FatalError({
+    statusCode: StatusCodes.UNEXPECTED_ERROR,
+    type: 'serialization-error',
+    publicMessage: `Invalid params '${executableId}', can not deserialize. ${detail}`,
+    originalError: err,
+    errorData: {
+      deserializeError: detail,
+    },
+  });
+}
+
+function buildParseError(executableId: string, originalError?: Error): ParseError {
+  return new FatalError({
+    statusCode: StatusCodes.UNEXPECTED_ERROR,
+    type: 'parse-error',
+    publicMessage: `Invalid params in '${executableId}', validation failed.`,
+    originalError,
+  });
+}
+
+function buildValidationError(
+  executableId: string,
+  typeErrors: ReturnType<RemoteMethod['paramsJitFns']['typeErrors']['fn']>
+): ValidationError {
+  return new FatalError({
+    statusCode: StatusCodes.UNEXPECTED_ERROR,
+    type: 'validation-error',
+    publicMessage: `Invalid params in '${executableId}', validation failed.`,
+    errorData: {
+      typeErrors,
+    },
+  });
 }
 
 /** A RangeError out of a compiled function is the engine's stack limit: the request nested deeper
@@ -351,33 +422,19 @@ function validateParametersOrThrow(params: any[], executable: RemoteMethod): voi
   let isValid: boolean;
   try {
     isValid = executable.paramsJitFns.isType.fn(params);
-  } catch (e: any) {
-    if (isStackOverflow(e)) throw nestingTooDeep(executable, e);
-    throw e;
+  } catch (err: any) {
+    if (isStackOverflow(err)) throw nestingTooDeep(executable, err);
+    throw err;
   }
   if (!isValid) {
-    const validationError: ValidationError = new FatalError({
-      statusCode: StatusCodes.UNEXPECTED_ERROR,
-      type: 'validation-error',
-      publicMessage: `Invalid params in '${executable.id}', validation failed.`,
-      errorData: {
-        typeErrors: executable.paramsJitFns.typeErrors.fn(params),
-      },
-    });
-    throw validationError;
+    if (executable.parseFailFast) throw buildParseError(executable.id);
+    throw buildValidationError(executable.id, executable.paramsJitFns.typeErrors.fn(params));
   }
 }
 
 function validateHeaderParamsOrThrow(headers: HeadersSubset<string, string>, executable: HeadersMethod): void {
   if (!executable.headersParam.jitFns.isType.fn(headers)) {
-    const validationError: ValidationError = new FatalError({
-      statusCode: StatusCodes.UNEXPECTED_ERROR,
-      type: 'validation-error',
-      publicMessage: `Invalid params in '${executable.id}', validation failed.`,
-      errorData: {
-        typeErrors: executable.headersParam.jitFns.typeErrors.fn(headers),
-      },
-    });
-    throw validationError;
+    if (executable.parseFailFast) throw buildParseError(executable.id);
+    throw buildValidationError(executable.id, executable.headersParam.jitFns.typeErrors.fn(headers));
   }
 }

@@ -13,6 +13,10 @@ export interface RemoteMethod<H extends AnyHandler = AnyHandler> extends MethodW
   methodCaller: (...args: any[]) => any;
   /** `options.alwaysRun`, flattened for the same reason: the loop reads it once per member. */
   alwaysRun: boolean;
+  /** Resolved server-only fail-fast setting (route/middleware ?? router ?? true), never sent to clients. */
+  parseFailFast: boolean;
+  /** True on batch-guarded copies whose params hold live `inputFrom` values rather than pure JSON wire data. */
+  hasMappedParams?: boolean;
   /** `JSON.stringify(id)`, the method's own key as it is written into the response body. Constant
    *  per method, and the JSON serializer wrote it out again for every member of every request. */
   quotedId: string;
@@ -45,6 +49,8 @@ interface RouteOptionsBase {
   /** Whether this route mutates data (query / mutation set it, route leaves it undefined). */
   isMutation?: boolean | undefined;
   sanitizeParams?: boolean;
+  /** Overrides router `parseFailFast` for this route; server-only, never sent to clients. */
+  parseFailFast?: boolean;
   /** Largest request body in bytes; wins over the number derived from the types and over the router option. */
   maxBodySize?: number;
 }
@@ -55,6 +61,8 @@ interface MiddlewareOptionsBase {
   maxBodySize?: number;
   alwaysRun?: boolean;
   sanitizeParams?: boolean;
+  /** Overrides router `parseFailFast` for this middleware; server-only, never sent to clients. */
+  parseFailFast?: boolean;
 }
 // ####### Route options never inherit the router options #######
 // These types describe what a developer WRITES on one route. They take no router-options type

@@ -38,9 +38,17 @@ function fakeRoute<H extends AnyHandler>(
     'validationErrors',
     'formatTransform',
     'prepareForJsonMutate',
-    'restoreFromJsonMutate'
+    'restoreFromJsonMutate',
+    'parseMutate'
   >,
-  returnFns?: InjectTypeFnArgs<HandlerReturn<H>, 'validate', 'validationErrors', 'prepareForJsonMutate', 'restoreFromJsonMutate'>,
+  returnFns?: InjectTypeFnArgs<
+    HandlerReturn<H>,
+    'validate',
+    'validationErrors',
+    'prepareForJsonMutate',
+    'restoreFromJsonMutate',
+    'parseMutate'
+  >,
   paramsId?: InjectRunTypeId<HandlerParams<H>>,
   returnId?: InjectRunTypeId<HandlerReturn<H>>
 ): {handler: H; rtFns: RtMarkerPayload} {
@@ -56,14 +64,16 @@ function fakeCompactRoute<H extends AnyHandler>(
     'validationErrorsUnionKeys',
     'formatTransform',
     'compactForJson',
-    'compactFromJson'
+    'compactFromJson',
+    'parseCompactUnionKeys'
   >,
   returnFns?: InjectTypeFnArgs<
     HandlerReturn<H>,
     'validateUnionKeys',
     'validationErrorsUnionKeys',
     'compactForJson',
-    'compactFromJson'
+    'compactFromJson',
+    'parseCompactUnionKeys'
   >,
   paramsId?: InjectRunTypeId<HandlerParams<H>>,
   returnId?: InjectRunTypeId<HandlerReturn<H>>
@@ -80,9 +90,17 @@ function fakeCloneRoute<H extends AnyHandler>(
     'validationErrorsUnionKeys',
     'formatTransform',
     'prepareForJsonClone',
-    'restoreFromJsonClone'
+    'restoreFromJsonClone',
+    'parseCloneUnionKeys'
   >,
-  returnFns?: InjectTypeFnArgs<HandlerReturn<H>, 'validate', 'validationErrors', 'prepareForJsonMutate', 'restoreFromJsonMutate'>,
+  returnFns?: InjectTypeFnArgs<
+    HandlerReturn<H>,
+    'validate',
+    'validationErrors',
+    'prepareForJsonMutate',
+    'restoreFromJsonMutate',
+    'parseMutate'
+  >,
   paramsId?: InjectRunTypeId<HandlerParams<H>>,
   returnId?: InjectRunTypeId<HandlerReturn<H>>
 ): {handler: H; rtFns: RtMarkerPayload} {
@@ -103,9 +121,17 @@ function fakeHeadersMiddleware<H extends AnyHeaderHandler>(
     'validationErrors',
     'formatTransform',
     'prepareForJsonMutate',
-    'restoreFromJsonMutate'
+    'restoreFromJsonMutate',
+    'parseMutate'
   >,
-  returnFns?: InjectTypeFnArgs<HandlerReturn<H>, 'validate', 'validationErrors', 'prepareForJsonMutate', 'restoreFromJsonMutate'>,
+  returnFns?: InjectTypeFnArgs<
+    HandlerReturn<H>,
+    'validate',
+    'validationErrors',
+    'prepareForJsonMutate',
+    'restoreFromJsonMutate',
+    'parseMutate'
+  >,
   headersId?: InjectRunTypeId<HeaderHandlerHeaders<H>>,
   paramsId?: InjectRunTypeId<HeaderHandlerParams<H>>,
   returnId?: InjectRunTypeId<HandlerReturn<H>>
@@ -275,6 +301,7 @@ describe('mionAdapter: json strategy per compiled family set', () => {
     const hashes = getJitFnHashes(reflection.returnJitHash, 'compact');
     expect(hashes.encode).toBe(reflection.returnJitFns.json.encode.rtFnHash);
     expect(hashes.decode).toBe(reflection.returnJitFns.json.decode.rtFnHash);
+    expect(hashes.parse).toBe(reflection.returnJitFns.json.parse.rtFnHash);
   });
 
   // An entry tuple's slot 0 is its SHORT family tag; keep them short here, spelling them out would skip the translation.
@@ -282,10 +309,11 @@ describe('mionAdapter: json strategy per compiled family set', () => {
 
   // The adapter is the one place the short family tag and the readable fn key meet, so pin the translation directly.
   it('translates the short family tag a compiled entry carries into the readable fn key', () => {
-    // A `clone` params wire compiles the union-scoped validator pair (vuk / veuk).
-    const fns = buildJitFnsFromMarker([tuple('vuk'), tuple('veuk'), tuple('pjs'), tuple('rjs')], 'x', 'clone');
+    // A `clone` params wire compiles the union-scoped validator pair (vuk / veuk) and union-keys parse (pruk).
+    const fns = buildJitFnsFromMarker([tuple('vuk'), tuple('veuk'), tuple('pjs'), tuple('rjs'), tuple('pruk')], 'x', 'clone');
     expect(fns.isType).toBeDefined();
     expect(fns.typeErrors).toBeDefined();
+    expect(fns.json.parse).toBeDefined();
     // The strategy comes back only once each tag is translated to the key PARSE_MODES names.
     expect(fns.json.strategy).toBe('clone');
   });
@@ -304,8 +332,12 @@ describe('mionAdapter: json strategy per compiled family set', () => {
       /matches 0 parser strategies/
     );
     // the row matched, but its error twin never shipped
-    expect(() => buildJitFnsFromMarker([tuple('val'), tuple('pj'), tuple('rj')], 'x', 'noVerr')).toThrow(
+    expect(() => buildJitFnsFromMarker([tuple('val'), tuple('pj'), tuple('rj'), tuple('prm')], 'x', 'noVerr')).toThrow(
       /needs validationErrors beside validate/
+    );
+    // the row matched, but its parse twin never shipped
+    expect(() => buildJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('pj'), tuple('rj')], 'x', 'noParse')).toThrow(
+      /needs parseMutate beside restoreFromJsonMutate/
     );
     // BOTH validator pairs over the shared mutate JSON pair: two rows match, which is skew just as much as none
     expect(() =>
@@ -316,13 +348,13 @@ describe('mionAdapter: json strategy per compiled family set', () => {
   // `mutate` and `mutateStrict` share an encoder AND a decoder, so only the validate family tells their rows apart.
   // One table serves both wires, so a return payload matches the same row a params one does.
   it('tells mutate from mutateStrict by the validate family', () => {
-    const plain = buildJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('pj'), tuple('rj')], 'x', 'mutate');
+    const plain = buildJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('pj'), tuple('rj'), tuple('prm')], 'x', 'mutate');
     expect(plain.json.strategy).toBe('mutate');
 
-    const strict = buildJitFnsFromMarker([tuple('vst'), tuple('vest'), tuple('pj'), tuple('rj')], 'x', 'strict');
+    const strict = buildJitFnsFromMarker([tuple('vst'), tuple('vest'), tuple('pj'), tuple('rj'), tuple('prmt')], 'x', 'strict');
     expect(strict.json.strategy).toBe('mutateStrict');
 
-    const answer = buildJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('pj'), tuple('rj')], 'x', 'answer');
+    const answer = buildJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('pj'), tuple('rj'), tuple('prm')], 'x', 'answer');
     expect(answer.json.strategy).toBe('mutate');
   });
 });

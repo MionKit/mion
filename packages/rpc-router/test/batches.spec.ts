@@ -1061,7 +1061,7 @@ describe('batches', () => {
       expect(Object.hasOwn(Object.prototype.toString, 0)).toBe(false);
       expect(response.body.valueOf).toEqual({id: 7});
       // the target had no slot, so it failed validation like any route called without its params
-      expect(thrownErrors(response)['toString'].type).toBe('validation-error');
+      expect(thrownErrors(response)['toString'].type).toBe('parse-error');
     });
 
     it('a source named like an Object.prototype member that stored nothing feeds undefined, never the prototype function', async () => {

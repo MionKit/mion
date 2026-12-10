@@ -123,11 +123,12 @@ export type {CompiledFnData, CompiledTypeFn, CompiledFnArgs, InitializedTypeFn};
  *  on 'functions', the one mode where RunTypes omits it; that is what makes the construction sites' assert sound. */
 export type MionTypeFn<Fn extends AnyFn = AnyFn> = InitializedTypeFn<Fn> & Required<Pick<CompiledFnData, 'code'>>;
 
-/** The JSON pair compiled for ONE strategy and ONE direction. */
+/** The JSON functions compiled for ONE strategy and ONE direction. */
 export interface JitJsonFunctions {
   strategy: ParserStrategy;
   encode: MionTypeFn<JsonEncodeFn>;
   decode: MionTypeFn<JsonDecodeFn>;
+  parse: MionTypeFn<JsonParseValueFn>;
 }
 export interface JitCompiledFunctions {
   isType: MionTypeFn<IsTypeFn>;
@@ -144,6 +145,7 @@ export interface JitFunctionsHashes {
   typeErrors: string;
   encode: string;
   decode: string;
+  parse: string;
   formatTransform?: string;
 }
 export type JsonStringifyFn = (value: any) => JSONString;
@@ -152,6 +154,7 @@ export type PrepareForJsonFn = (value: any) => JSONValue;
 /** A compiled JSON encoder of any strategy. */
 export type JsonEncodeFn = (value: any) => JSONValue;
 export type JsonDecodeFn = RestoreFromJsonFn;
+export type JsonParseValueFn = (value: unknown) => any;
 export type TypeErrorsFn = (value: any) => RunTypeError[];
 export type IsTypeFn = (value: any) => boolean;
 /** Format transform function: rewrites the value in place and returns it (identity when noop) */

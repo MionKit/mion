@@ -9,7 +9,7 @@ import {describe, it, expect, beforeAll, afterAll} from 'vitest';
 import {Miniflare} from 'miniflare';
 import {readFileSync} from 'fs';
 import {resolve} from 'path';
-import {MION_ROUTES, StatusCodes, type PublicRpcError, type ValidationErrorData} from '@mionjs/core';
+import {MION_ROUTES, StatusCodes, type PublicRpcError} from '@mionjs/core';
 
 /** All deps inlined + AOT caches. */
 const CLOUDFLARE_BUNDLE_PATH = resolve(__dirname, '../../private-test-server/build/test-server-cloudflare.js');
@@ -101,11 +101,10 @@ describe('cloudflare handler (workerd runtime)', () => {
       const result = await callHandler(mf, '/api/getDate', JSON.stringify(requestData));
       const parsedResponse = JSON.parse(result.body);
 
-      const expectedError: PublicRpcError<'validation-error', ValidationErrorData> = {
+      const expectedError: PublicRpcError<'parse-error'> = {
         'mion@isΣrrθr': true,
         publicMessage: `Invalid params in 'getDate', validation failed.`,
-        type: 'validation-error',
-        errorData: {typeErrors: [{path: [0], expected: 'objectLiteral'}]},
+        type: 'parse-error',
         statusCode: StatusCodes.UNEXPECTED_ERROR,
       };
       expect(parsedResponse[MION_ROUTES.thrownErrors]).toEqual({getDate: expectedError});

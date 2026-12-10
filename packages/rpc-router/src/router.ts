@@ -524,6 +524,7 @@ export function getExecutableFromMiddleware(
     const reflectionData = getHandlerReflection(middleware, middlewareId, routerOptions, middleware.options ?? {}, isHeader);
     assertCompiledParser(middlewareId, parser, reflectionData);
     const middlewareType = isHeader ? HandlerType.headersMiddleware : HandlerType.middleware;
+    const {parseFailFast: optParseFailFast, ...publicMiddlewareOpts} = middleware.options ?? {};
     executable = {
       id: middlewareId,
       type: middlewareType,
@@ -535,11 +536,12 @@ export function getExecutableFromMiddleware(
         ? onDemandCaller(callerForType(middlewareType), getOnEveryCall(middleware))
         : callerForType(middlewareType),
       alwaysRun: !!middleware.options?.alwaysRun,
+      parseFailFast: optParseFailFast ?? routerOptions.parseFailFast,
       quotedId: JSON.stringify(middlewareId),
       ...reflectionData,
-      // added keys first, so mion's own always win
+      // added keys first, so mion's own always win; parseFailFast is stripped so it stays server-only
       options: {
-        ...middleware.options,
+        ...publicMiddlewareOpts,
         alwaysRun: !!middleware.options?.alwaysRun,
         description: middleware.options?.description,
         parser,
@@ -584,6 +586,7 @@ export function getExecutableFromRawMiddleware(
     pointer: middlewarePointer,
     methodCaller: callerForType(HandlerType.rawMiddleware),
     alwaysRun: !!middleware.options?.alwaysRun,
+    parseFailFast: routerOptions.parseFailFast,
     quotedId: JSON.stringify(middlewareId),
     ...reflectionData,
     options: {
@@ -607,6 +610,7 @@ export function getExecutableFromRoute(route: Route, routePointer: string[], nes
     const parser = resolveParser(route.options?.parser, routerOptions.parser, routeId);
     const reflectionData = getHandlerReflection(route, routeId, routerOptions, route.options ?? {}, false);
     assertCompiledParser(routeId, parser, reflectionData);
+    const {parseFailFast: optParseFailFast, ...publicRouteOpts} = route.options ?? {};
     executable = {
       id: routeId,
       type: HandlerType.route,
@@ -615,10 +619,11 @@ export function getExecutableFromRoute(route: Route, routePointer: string[], nes
       pointer: routePointer,
       methodCaller: callerForType(HandlerType.route),
       alwaysRun: false,
+      parseFailFast: optParseFailFast ?? routerOptions.parseFailFast,
       quotedId: JSON.stringify(routeId),
       ...reflectionData,
       options: {
-        ...route.options,
+        ...publicRouteOpts,
         alwaysRun: false,
         description: route.options?.description,
         parser,

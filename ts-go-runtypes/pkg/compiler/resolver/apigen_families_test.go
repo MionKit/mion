@@ -12,7 +12,7 @@ import (
 func TestApiGen_EveryHardcodedFamilyResolves(t *testing.T) {
 	keys := []string{"validate", "validationErrors", "formatTransform"}
 	for _, row := range parseModes {
-		keys = append(keys, row.validate, row.validationErrors, row.encode, row.decode)
+		keys = append(keys, row.validate, row.validationErrors, row.encode, row.decode, row.parse)
 	}
 	for _, fnKey := range keys {
 		op, known := operations.ByFnKey(fnKey)
@@ -30,10 +30,10 @@ func TestApiGen_EveryHardcodedFamilyResolves(t *testing.T) {
 // A disagreement makes strategyFromFamilies match no row on the bundled lane.
 func TestApiGen_ParseModesMatchTheTsTable(t *testing.T) {
 	want := map[string]parseModeRow{
-		"clone":        {"validateUnionKeys", "validationErrorsUnionKeys", "prepareForJsonClone", "restoreFromJsonClone"},
-		"mutate":       {"validate", "validationErrors", "prepareForJsonMutate", "restoreFromJsonMutate"},
-		"mutateStrict": {"validateStrict", "validationErrorsStrict", "prepareForJsonMutate", "restoreFromJsonMutate"},
-		"compact":      {"validateUnionKeys", "validationErrorsUnionKeys", "compactForJson", "compactFromJson"},
+		"clone":        {"validateUnionKeys", "validationErrorsUnionKeys", "prepareForJsonClone", "restoreFromJsonClone", "parseCloneUnionKeys"},
+		"mutate":       {"validate", "validationErrors", "prepareForJsonMutate", "restoreFromJsonMutate", "parseMutate"},
+		"mutateStrict": {"validateStrict", "validationErrorsStrict", "prepareForJsonMutate", "restoreFromJsonMutate", "parseMutateStrict"},
+		"compact":      {"validateUnionKeys", "validationErrorsUnionKeys", "compactForJson", "compactFromJson", "parseCompactUnionKeys"},
 	}
 	if len(parseModes) != len(want) {
 		t.Fatalf("parseModes has %d rows, want %d", len(parseModes), len(want))
@@ -53,7 +53,7 @@ func TestApiGen_ParseModesMatchTheTsTable(t *testing.T) {
 // params slot only: the answer side is written by the handler, never by a caller.
 func TestApiGen_MarkerKeysAreParamsOnlyForFormatTransform(t *testing.T) {
 	row := parseMode("clone")
-	if keys := row.paramsMarkerKeys(); len(keys) != 5 || keys[2] != "formatTransform" {
+	if keys := row.paramsMarkerKeys(); len(keys) != 6 || keys[2] != "formatTransform" {
 		t.Errorf("params marker keys = %v, want the formatTransform slot at index 2", keys)
 	}
 	for _, key := range row.returnMarkerKeys() {

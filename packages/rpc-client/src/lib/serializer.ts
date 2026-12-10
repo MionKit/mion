@@ -6,7 +6,16 @@
  * ######## */
 
 import type {ResponseBody} from '@mionjs/router';
-import {type MethodWithJitFns, RpcError, isRpcError, MION_ROUTES, HandlerType, type AnyRpcError} from '@mionjs/core';
+import {
+  type MethodWithJitFns,
+  RpcError,
+  isRpcError,
+  MION_ROUTES,
+  HandlerType,
+  type AnyRpcError,
+  type ValidationErrorData,
+} from '@mionjs/core';
+import {getRTUtils} from '@mionjs/run-types/runtime';
 import type {CallContext, SubRequest} from '../types.ts';
 import {hasMethod, useMethodFns} from './methods.ts';
 import {hasHeadersSubsetParam} from './headers.ts';
@@ -136,13 +145,14 @@ export function wireFormReplacer(this: unknown, key: string, value: unknown): un
 export async function deserializeResponseBody(
   response: Response,
   options: ClientOptions,
-  takeRaw?: TakeRaw
+  takeRaw?: TakeRaw,
+  validatedIds?: Set<string>
 ): Promise<ResponseBody> {
   let parsedBody: any;
   const contentType = response.headers.get('content-type')?.toLowerCase();
   switch (true) {
     case !!contentType?.includes('application/json'):
-      parsedBody = await deserializeJsonResponseBody(response, takeRaw);
+      parsedBody = await deserializeJsonResponseBody(response, options, takeRaw, validatedIds);
       break;
     default:
       throw new RpcError({
@@ -153,7 +163,12 @@ export async function deserializeResponseBody(
   return parsedBody;
 }
 
-async function deserializeJsonResponseBody(response: Response, takeRaw: TakeRaw | undefined) {
+async function deserializeJsonResponseBody(
+  response: Response,
+  options: ClientOptions,
+  takeRaw: TakeRaw | undefined,
+  validatedIds: Set<string> | undefined
+) {
   try {
     const parsedBody = await response.json();
     const rawEntries = parsedBody && typeof parsedBody === 'object' ? takeRaw?.(parsedBody) : undefined;
@@ -165,8 +180,32 @@ async function deserializeJsonResponseBody(response: Response, takeRaw: TakeRaw 
     Object.entries(parsedBody).forEach(([methodId, returnValue]) => {
       const method = useMethodFns(methodId);
       try {
-        deserializedBody[methodId] = parseHandlerJsonReturnValue(method, returnValue);
+        deserializedBody[methodId] = parseHandlerJsonReturnValue(
+          method,
+          returnValue,
+          options.validateServerResponses,
+          validatedIds
+        );
       } catch (decodeError: any) {
+        if (getRTUtils().isInvalid(decodeError)) {
+          const {decode} = method.returnJitFns.json;
+          let decoded = returnValue;
+          try {
+            if (returnValue && !decode.isNoop) decoded = decode.fn(returnValue as any);
+            const typeErrors = method.returnJitFns.typeErrors.fn(decoded);
+            (thrownErrors ??= {})[methodId] = new RpcError<'response-validation-error', ValidationErrorData>({
+              type: 'response-validation-error',
+              publicMessage: `Invalid response from Route or Middleware '${method.id}', validation failed.`,
+              ...(typeErrors.length ? {errorData: {typeErrors}} : {}),
+            });
+          } catch (err: any) {
+            (thrownErrors ??= {})[methodId] = new RpcError({
+              type: 'response-validation-error',
+              publicMessage: `Could not validate response from Route or Middleware '${method.id}': ${err.message}`,
+            });
+          }
+          return;
+        }
         // an unreadable answer is untyped: thrown, never the method's declared value
         (thrownErrors ??= {})[methodId] = new RpcError({
           type: 'deserialization-error',
@@ -213,12 +252,23 @@ function getParamsWithoutHeadersSubset(params: any[]): any[] {
   return params.slice(1);
 }
 
-function parseHandlerJsonReturnValue(method: MethodWithJitFns, returnValue: any): any {
+function parseHandlerJsonReturnValue(
+  method: MethodWithJitFns,
+  returnValue: any,
+  validateServerResponses: boolean,
+  validatedIds: Set<string> | undefined
+): any {
   if (!method.hasReturnData) return returnValue;
-  const {decode} = method.returnJitFns.json;
-  if (decode.isNoop || !returnValue) return returnValue;
-
   if (returnValue instanceof RpcError) return returnValue;
   if (isRpcError(returnValue)) return new RpcError(returnValue);
+
+  const {strategy, decode, parse} = method.returnJitFns.json;
+  // clone/compact never mutate input, so a parse validation failure can safely fall back to decode + typeErrors
+  if (validateServerResponses && !method.headersReturn && (strategy === 'clone' || strategy === 'compact') && !parse.isNoop) {
+    const parsed = parse.fn(returnValue);
+    validatedIds?.add(method.id);
+    return parsed;
+  }
+  if (decode.isNoop || !returnValue) return returnValue;
   return decode.fn(returnValue);
 }

@@ -17,6 +17,8 @@
 //                same-origin or trusted, and any body is typed JSON (the gate lane, over raw HTTP)
 //   SH-TUPLE     a params tuple runs only in a valid form: a wrong shape is a 4xx and never a handler call (the
 //                tuple lane, in process); with fixedTuples that includes a short or long array and a flat rest
+//   SH-PARSE-PARITY parseFailFast true vs false agree on accept/reject, success output, and error shapes across
+//                clone, mutate, mutateStrict, and compact
 
 import {createConnection} from 'node:net';
 import {fixedTuples} from '../../../../run-types/test/support/fixedTuples.ts';
@@ -54,7 +56,8 @@ export type HttpOracleId =
   | 'SH-TIME'
   | 'SH-PROTO'
   | 'SH-GATE'
-  | 'SH-TUPLE';
+  | 'SH-TUPLE'
+  | 'SH-PARSE-PARITY';
 
 export interface HttpViolation {
   oracle: HttpOracleId;
@@ -134,6 +137,10 @@ export function checkResponse(response: MionResponse, elapsedMs: number): Array<
 type User = {name: string; surname: string; age: number; tags: string[]; joined: Date; address?: {city: string; zip: string}};
 type Tree = {value: number; children: Tree[]};
 type Either = Date | bigint | {kind: 'a'; n: number} | string;
+type ParityPayload = {createdAt: Date; tags: Map<string, number>; name: string; count: number; note?: string};
+
+const formatParity = (ctx: unknown, p: ParityPayload): string =>
+  `${p.createdAt.toISOString()}|${[...p.tags.entries()].map(([k, v]) => `${k}=${v}`).join(',')}|${p.name}|${p.count}|${p.note ?? ''}`;
 
 const gateRuns = {save: 0, read: 0, ping: 0};
 const tupleRuns = {restSum: 0, optionalNote: 0};
@@ -163,6 +170,17 @@ const routes = {
   tuple: {
     restSum: mion.route((ctx, first: number, ...rest: number[]): number => (tupleRuns.restSum++, first + rest.length)),
     optionalNote: mion.route((ctx, id: number, note?: string): string => (tupleRuns.optionalNote++, `${id}${note ?? ''}`)),
+  },
+  // paired routes across all 4 strategies to check parseFailFast true vs false parity
+  parseParity: {
+    cloneFast: mion.route(formatParity, {parser: {params: 'clone'}, parseFailFast: true}),
+    cloneFull: mion.route(formatParity, {parser: {params: 'clone'}, parseFailFast: false}),
+    mutateFast: mion.route(formatParity, {parser: {params: 'mutate'}, parseFailFast: true}),
+    mutateFull: mion.route(formatParity, {parser: {params: 'mutate'}, parseFailFast: false}),
+    mutateStrictFast: mion.route(formatParity, {parser: {params: 'mutateStrict'}, parseFailFast: true}),
+    mutateStrictFull: mion.route(formatParity, {parser: {params: 'mutateStrict'}, parseFailFast: false}),
+    compactFast: mion.route(formatParity, {parser: {params: 'compact'}, parseFailFast: true}),
+    compactFull: mion.route(formatParity, {parser: {params: 'compact'}, parseFailFast: false}),
   },
   // the gate lane counts runs: a route that ran is the observation its oracle checks
   gate: {
@@ -1085,4 +1103,179 @@ export async function runTupleWireFuzz(seed: number, iterations: number): Promis
       });
   }
   return {violations, outcomes};
+}
+
+// ############# parse parity lane: SH-PARSE-PARITY #############
+
+export type ParseParityStrategy = 'clone' | 'mutate' | 'mutateStrict' | 'compact';
+export const PARSE_PARITY_STRATEGIES: readonly ParseParityStrategy[] = ['clone', 'mutate', 'mutateStrict', 'compact'];
+
+const PARITY_ATTACKS = [
+  'valid',
+  'invalid-multi',
+  'invalid-date',
+  'invalid-map',
+  'extra-key',
+  'missing-body',
+  'proto-key',
+  'junk',
+] as const;
+export type ParseParityAttack = (typeof PARITY_ATTACKS)[number];
+export const PARSE_PARITY_ATTACK_NAMES: readonly ParseParityAttack[] = PARITY_ATTACKS;
+
+export interface ParseParityRequest {
+  strategy: ParseParityStrategy;
+  attack: ParseParityAttack;
+  /** Raw JSON string body keyed by placeholder `{ID}` (replaced with each route's id at dispatch). */
+  bodyTemplate: string;
+}
+
+const VALID_PARITY_ISO = '2024-02-02T02:02:02.000Z';
+
+function buildParseParityRequest(rng: Rng): ParseParityRequest {
+  const strategy = rng.pick([...PARSE_PARITY_STRATEGIES]);
+  const attack = rng.pick([...PARITY_ATTACKS]);
+  const withNote = rng.chance(0.5);
+  const compact = strategy === 'compact';
+
+  let rawParams: string | undefined;
+  switch (attack) {
+    case 'valid':
+      rawParams = compact
+        ? JSON.stringify([[VALID_PARITY_ISO, [['k', 7]], 'Ada', 3, withNote ? 'hi' : 0]])
+        : JSON.stringify([
+            {
+              createdAt: VALID_PARITY_ISO,
+              tags: [['k', 7]],
+              name: 'Ada',
+              count: 3,
+              ...(withNote ? {note: 'hi'} : {}),
+            },
+          ]);
+      break;
+    case 'invalid-multi':
+      // Valid earlier Date + Map followed by invalid later fields (specifically stresses mutate/mutateStrict)
+      rawParams = compact
+        ? JSON.stringify([[VALID_PARITY_ISO, [['k', 7]], 123, 'bad', 0]])
+        : JSON.stringify([{createdAt: VALID_PARITY_ISO, tags: [['k', 7]], name: 123, count: 'bad'}]);
+      break;
+    case 'invalid-date':
+      rawParams = compact
+        ? JSON.stringify([['not-a-date', [['k', 7]], 'Ada', 3, 0]])
+        : JSON.stringify([{createdAt: 'not-a-date', tags: [['k', 7]], name: 'Ada', count: 3}]);
+      break;
+    case 'invalid-map':
+      rawParams = compact
+        ? JSON.stringify([[VALID_PARITY_ISO, 'not-entries', 'Ada', 3, 0]])
+        : JSON.stringify([{createdAt: VALID_PARITY_ISO, tags: 'not-entries', name: 'Ada', count: 3}]);
+      break;
+    case 'extra-key':
+      // Keyed object with extra property (stripped by clone, kept by mutate, rejected by mutateStrict & compact)
+      rawParams = JSON.stringify([{createdAt: VALID_PARITY_ISO, tags: [['k', 7]], name: 'Ada', count: 3, extra: 'rogue'}]);
+      break;
+    case 'missing-body':
+      return {strategy, attack, bodyTemplate: '{}'};
+    case 'proto-key':
+      rawParams = `[{"__proto__":{"polluted":1},"createdAt":"${VALID_PARITY_ISO}","tags":[],"name":"Ada","count":1}]`;
+      break;
+    case 'junk':
+      rawParams = JSON.stringify(rng.chance(0.25) ? rng.pick(JUNK_VALUES) : [rng.pick(JUNK_VALUES)]);
+      break;
+  }
+  return {strategy, attack, bodyTemplate: `{"{ID}":${rawParams}}`};
+}
+
+/** SH-PARSE-PARITY: compares a parseFailFast: true response against its parseFailFast: false twin. */
+export function checkParseParity(fastId: string, fullId: string, fast: MionResponse, full: MionResponse): string | null {
+  if (fast.hasErrors !== full.hasErrors)
+    return `accept/reject mismatch: fast.hasErrors=${fast.hasErrors} (status ${fast.statusCode}) vs full.hasErrors=${full.hasErrors} (status ${full.statusCode})`;
+  if (fast.statusCode !== full.statusCode) return `status mismatch: fast=${fast.statusCode} vs full=${full.statusCode}`;
+  if (!fast.hasErrors) {
+    const fastVal = JSON.stringify(fast.body[fastId]);
+    const fullVal = JSON.stringify(full.body[fullId]);
+    return fastVal === fullVal ? null : `success output mismatch: fast=${fastVal} vs full=${fullVal}`;
+  }
+  const fastErr = (fast.body[MION_ROUTES.thrownErrors] as Record<string, Record<string, unknown>> | undefined)?.[fastId];
+  const fullErr = (full.body[MION_ROUTES.thrownErrors] as Record<string, Record<string, unknown>> | undefined)?.[fullId];
+  if (!fastErr || !fullErr) return `missing thrown error entry: fast=${Boolean(fastErr)} full=${Boolean(fullErr)}`;
+  if (fastErr.type === 'validation-error') return `fast mode leaked validation-error instead of parse-error`;
+  if (fullErr.type === 'parse-error') return `full mode returned parse-error instead of validation-error`;
+  if (fastErr.type === 'parse-error') {
+    if (fastErr.errorData !== undefined) return `fast parse-error carried errorData`;
+    if (fullErr.type === 'validation-error') {
+      const typeErrors = (fullErr.errorData as {typeErrors?: unknown} | undefined)?.typeErrors;
+      if (!Array.isArray(typeErrors) || typeErrors.length === 0) return `full validation-error had empty or missing typeErrors`;
+      return null;
+    }
+    // Wire-shape mismatch (e.g. keyed object on compact) where decode+typeErrors finds no post-decode error
+    if (fullErr.type === 'serialization-error') return null;
+    return `fast threw parse-error but full threw unexpected '${String(fullErr.type)}'`;
+  }
+  return fastErr.type === fullErr.type
+    ? null
+    : `non-parse error mismatch: fast='${String(fastErr.type)}' vs full='${String(fullErr.type)}'`;
+}
+
+export interface ParseParityReport {
+  violations: HttpViolation[];
+  outcomes: Record<string, number>;
+  strategies: Record<ParseParityStrategy, number>;
+}
+
+/** Seeded parity loop across all 4 strategies: parseFailFast true vs false must always agree. */
+export async function runParseParityFuzz(seed: number, iterations: number): Promise<ParseParityReport> {
+  await openLane();
+  const violations: HttpViolation[] = [];
+  const outcomes: Record<string, number> = {};
+  const strategies: Record<ParseParityStrategy, number> = {clone: 0, mutate: 0, mutateStrict: 0, compact: 0};
+  const seeds = mulberry32(seed);
+  for (let i = 0; i < iterations; i++) {
+    const stepSeed = Math.floor(seeds() * 0xffffffff);
+    const request = buildParseParityRequest(makeRng(stepSeed));
+    outcomes[request.attack] = (outcomes[request.attack] ?? 0) + 1;
+    strategies[request.strategy]++;
+    const fastId = `parseParity/${request.strategy}Fast`;
+    const fullId = `parseParity/${request.strategy}Full`;
+    const t0 = performance.now();
+    const fastRes = await dispatchAttack({
+      id: fastId,
+      path: `/${fastId}`,
+      body: request.bodyTemplate.replace('{ID}', fastId),
+      headers: {...AUTH_HEADERS},
+    });
+    const t1 = performance.now();
+    const fullRes = await dispatchAttack({
+      id: fullId,
+      path: `/${fullId}`,
+      body: request.bodyTemplate.replace('{ID}', fullId),
+      headers: {...AUTH_HEADERS},
+    });
+    const t2 = performance.now();
+
+    for (const [label, res, ms] of [
+      ['fast', fastRes, t1 - t0],
+      ['full', fullRes, t2 - t1],
+    ] as const) {
+      for (const [oracle, message] of checkResponse(res, ms)) {
+        violations.push({
+          oracle,
+          attack: `parseParity.${request.strategy}.${request.attack}.${label}`,
+          seed: stepSeed,
+          message,
+          input: JSON.stringify(request),
+        });
+      }
+    }
+    const parityMsg = checkParseParity(fastId, fullId, fastRes, fullRes);
+    if (parityMsg) {
+      violations.push({
+        oracle: 'SH-PARSE-PARITY',
+        attack: `parseParity.${request.strategy}.${request.attack}`,
+        seed: stepSeed,
+        message: parityMsg,
+        input: JSON.stringify(request),
+      });
+    }
+  }
+  return {violations, outcomes, strategies};
 }

@@ -120,7 +120,7 @@ describe('security: request body', () => {
     mion.initRoutes({echoBag});
     // The point of carrying the key: what refuses it is the type, like any other key.
     const response = await dispatch('/echoBag', '{"echoBag":[{"constructor":9}]}');
-    expect(thrownErrors(response)['echoBag'].type).toBe('validation-error');
+    expect(thrownErrors(response)['echoBag'].type).toBe('parse-error');
   });
 
   it('a wrong-shaped param is refused by validation, not by a throw out of the decoder', async () => {
@@ -129,7 +129,7 @@ describe('security: request body', () => {
     // else alone, so a null where an object belongs reaches validation intact.
     const response = await dispatch('/echoDated', JSON.stringify({echoDated: [null]}));
     const error = thrownErrors(response)['echoDated'];
-    expect(error.type).toBe('validation-error');
+    expect(error.type).toBe('parse-error');
     for (const phrase of ENGINE_TEXT) expect(JSON.stringify(response.body)).not.toMatch(phrase);
   });
 

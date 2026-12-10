@@ -5,9 +5,16 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-import {HeadersSubset, RpcError} from '@mionjs/core';
+import {HandlerType, HeadersSubset, RpcError, trustedHeadersSubset} from '@mionjs/core';
 import {getMethod, useMethodFns} from './methods.ts';
-import type {JitCompiledFunctions, RunTypeError, ValidationErrorData} from '@mionjs/core';
+import type {
+  AnyRpcError,
+  JitCompiledFunctions,
+  RunTypeError,
+  UnexpectedParseError,
+  ValidationError,
+  ValidationErrorData,
+} from '@mionjs/core';
 import type {CallContext, RequestErrors, SubRequest} from '../types.ts';
 
 export function validateSubRequests(
@@ -44,6 +51,77 @@ export function validateSubRequest(id: string, subRequest: SubRequest<any>, erro
     subRequest.isResolved = true;
   }
   return;
+}
+
+/** Upgrades a server fail-fast `parse-error` into a full `ValidationError` via local `typeErrors`; falls back to `unexpected-parse-error` if local validation finds nothing. */
+export function resolveServerParseError(
+  context: CallContext,
+  id: string,
+  subRequest: SubRequest<any> | undefined,
+  serverError: AnyRpcError
+): {error: ValidationError; matched: true} | {error: UnexpectedParseError; matched: false} {
+  const unexpected = (): {error: UnexpectedParseError; matched: false} => ({
+    matched: false,
+    error: new RpcError({
+      type: 'unexpected-parse-error',
+      statusCode: serverError.statusCode,
+      publicMessage: `Server rejected params for '${id}' with a parse error that local validation did not reproduce.`,
+    }),
+  });
+  // Mapped batch params hold null placeholders locally, so client validation cannot judge server-computed values
+  if (subRequest?.mappings && subRequest.mappings.length > 0) return unexpected();
+  const methodMeta = getMethod(id);
+  if (!methodMeta) return unexpected();
+  let method;
+  try {
+    method = useMethodFns(id);
+  } catch {
+    return unexpected();
+  }
+  const typeErrors: RunTypeError[] = [];
+  try {
+    const isHeaders = method.type === HandlerType.headersMiddleware && !!method.headersParam;
+    if (
+      isHeaders &&
+      method.headersParam?.jitFns.isType &&
+      !method.headersParam.jitFns.isType.isNoop &&
+      method.headersParam.jitFns.typeErrors
+    ) {
+      const first = subRequest?.params?.[0];
+      const headersSubset =
+        first instanceof HeadersSubset
+          ? first
+          : first && typeof first === 'object' && 'headers' in first && typeof (first as {headers?: unknown}).headers === 'object'
+            ? trustedHeadersSubset((first as {headers: Record<string, string>}).headers)
+            : trustedHeadersSubset({});
+      typeErrors.push(...method.headersParam.jitFns.typeErrors.fn(headersSubset));
+    }
+    if (method.paramsCount && !method.paramsJitFns.isType.isNoop) {
+      const rawBodyParams = isHeaders ? (subRequest?.params?.slice(1) ?? []) : (subRequest?.params ?? []);
+      const formatTransform = method.paramsJitFns.formatTransform;
+      let checkedParams = rawBodyParams;
+      if (method.options?.sanitizeParams && context.options.sanitizeParams && formatTransform && !formatTransform.isNoop) {
+        try {
+          checkedParams = formatTransform.fn(rawBodyParams.slice()) as any[];
+        } catch {
+          checkedParams = rawBodyParams;
+        }
+      }
+      typeErrors.push(...method.paramsJitFns.typeErrors.fn(checkedParams));
+    }
+  } catch {
+    return unexpected();
+  }
+  if (!typeErrors.length) return unexpected();
+  return {
+    matched: true,
+    error: new RpcError<'validation-error', ValidationErrorData>({
+      type: 'validation-error',
+      statusCode: serverError.statusCode,
+      publicMessage: serverError.publicMessage,
+      errorData: {typeErrors},
+    }),
+  };
 }
 
 /** An answer the return type does not describe; undefined when it matches or the method returns nothing. */

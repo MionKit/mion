@@ -135,7 +135,7 @@ describe('route & middlewares init functions', () => {
       wrongRequest,
       {}
     );
-    expect(wrongResponse.body['@thrownErrors']?.auth).toEqual(expect.objectContaining({type: 'validation-error'}));
+    expect(wrongResponse.body['@thrownErrors']?.auth).toEqual(expect.objectContaining({type: 'parse-error'}));
     expect(wrongResponse.headers.get('Authorization')).toEqual(undefined);
   });
 });

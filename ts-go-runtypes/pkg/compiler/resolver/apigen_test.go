@@ -468,7 +468,7 @@ func TestApiGen_ClientManifestListsTheBundledMethods(t *testing.T) {
 	}
 	// clone both ways: the prepare writes the declared shape and the restore rebuilds it, so both wires take the
 	// union-scoped validator; only `formatTransform` stays params-only. Families are named by MARKER token.
-	if got := strings.Join(getById.Families, ","); got != "validateUnionKeys,validationErrorsUnionKeys,formatTransform,prepareForJsonClone,restoreFromJsonClone,validateUnionKeys,validationErrorsUnionKeys,prepareForJsonClone,restoreFromJsonClone" {
+	if got := strings.Join(getById.Families, ","); got != "validateUnionKeys,validationErrorsUnionKeys,formatTransform,prepareForJsonClone,restoreFromJsonClone,parseCloneUnionKeys,validateUnionKeys,validationErrorsUnionKeys,prepareForJsonClone,restoreFromJsonClone,parseCloneUnionKeys" {
 		t.Errorf("getById families: %s", got)
 	}
 	if getById.Options["alwaysRun"] != false || getById.Options["cors"] != false {

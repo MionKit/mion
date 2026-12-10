@@ -49,6 +49,10 @@ export const MION_FN_KEYS = [
   'restoreFromJsonMutate',
   'restoreFromJsonClone',
   'compactFromJson',
+  'parseCloneUnionKeys',
+  'parseMutate',
+  'parseMutateStrict',
+  'parseCompactUnionKeys',
 ] as const satisfies readonly FnHashKey[];
 
 /** An entry carries the SHORT family tag (tuple slot 0, or `familyTag` in emitMode ts), a marker the readable key.
@@ -226,10 +230,17 @@ export function buildJitFnsFromMarker(injected: unknown, typeId: string, label: 
         `needs ${row.validationErrors} beside ${row.validate}). ` +
         `Rebuild with a matching @mionjs/devtools + RunTypes version.`
     );
+  if (fns[row.parse] === undefined)
+    throw new Error(
+      `RunTypes: incomplete compiled-fn payload for '${label}' (got ${injected.length} entries; ${strategy} ` +
+        `needs ${row.parse} beside ${row.decode}). ` +
+        `Rebuild with a matching @mionjs/devtools + RunTypes version.`
+    );
   const isType = getRTFunction<'validate'>(fns[row.validate], alwaysTrue);
   const typeErrors = getRTFunction<'validationErrors'>(fns[row.validationErrors], noErrors);
   const encode = getRTFunction<'prepareForJsonMutate'>(fns[row.encode], identity as JsonEncodeFn);
   const decode = getRTFunction<'restoreFromJsonMutate'>(fns[row.decode], identity as never);
+  const parse = getRTFunction<'parseClone'>(fns[row.parse], identity as never);
   // formatTransform (sanitizeParams) follows the same rule: a real, non-noop entry or nothing
   if (fns.formatTransform !== undefined) getRTFunction<'formatTransform'>(fns.formatTransform);
   // getRTFunction initialized the injected tuples, so the full entries are now
@@ -244,6 +255,7 @@ export function buildJitFnsFromMarker(injected: unknown, typeId: string, label: 
       strategy,
       encode: resolveFn(encode as AnyFn, row.encode, label, hashes.encode),
       decode: resolveFn(decode as AnyFn, row.decode, label, hashes.decode),
+      parse: resolveFn(parse as AnyFn, row.parse, label, hashes.parse),
     },
     ...(formatTransformEntry && !formatTransformEntry.isNoop ? {formatTransform: formatTransformEntry} : {}),
   } as JitCompiledFunctions;

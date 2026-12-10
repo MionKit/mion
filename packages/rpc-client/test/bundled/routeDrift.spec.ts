@@ -198,7 +198,8 @@ describe('a client built against routes the server has since changed', () => {
       middlewares.secured.token.onRequest((token) => token('t'));
       const result = await routes.secured.data().call();
       expect(result[2].mionSyncRoutes).toBeUndefined();
-      expect(result[2].secured?.token).toMatchObject({type: 'validation-error'});
+      // Server fails fast with parse-error and client's stale bundled type finds no local error -> unexpected-parse-error
+      expect(result[2]['@thrownErrors']?.[0]?.type).toBe('unexpected-parse-error');
       expect(handlerCalls['secured/data']).toBe(before);
     });
 

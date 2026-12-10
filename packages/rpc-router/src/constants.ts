@@ -22,6 +22,7 @@ export const DEFAULT_ROUTE_OPTIONS = {
   responseHeaders: {},
   apiVersionCheck: true,
   getAllRemoteMethodsMaxNumber: 100,
+  parseFailFast: true,
 } as Readonly<RouterOptions>;
 
 export const MAX_ROUTE_NESTING = 10;

@@ -5,7 +5,7 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-import {describe, it, expect, beforeEach} from 'vitest';
+import {describe, it, expect, beforeEach, vi} from 'vitest';
 import {createMionRouter, resetRouter, getRouteExecutable, getMiddlewareExecutable} from '../src/router.ts';
 import {dispatchRoute} from '../src/dispatch.ts';
 import type {Email, Transform} from '@mionjs/run-types/formats';
@@ -219,7 +219,7 @@ describe('Dispatch routes', () => {
       expect(checks).toBe(1);
       const response = await call({});
       // the request map is wrapped unchecked, so the error is the headers middleware's own, never the constructor's
-      expect((response.body[MION_ROUTES.thrownErrors]?.auth as AnyRpcError)?.type).toBe('validation-error');
+      expect((response.body[MION_ROUTES.thrownErrors]?.auth as AnyRpcError)?.type).toBe('parse-error');
       expect(checks).toBe(2);
     });
 
@@ -252,7 +252,7 @@ describe('Dispatch routes', () => {
 
       const response = await dispatchRoute('/changeUserName', request.body, request.headers, headersFromRecord({}), request, {});
       expect(runs).toBe(0);
-      expect(response.body[MION_ROUTES.thrownErrors]?.auth?.type).toBe('validation-error');
+      expect(response.body[MION_ROUTES.thrownErrors]?.auth?.type).toBe('parse-error');
     });
 
     it('if there are no params input field can be omitted', async () => {
@@ -292,9 +292,8 @@ describe('Dispatch routes', () => {
       expect(failResponse.body[MION_ROUTES.thrownErrors]?.oneRequired).toEqual({
         'mion@isΣrrθr': true,
         statusCode: StatusCodes.UNEXPECTED_ERROR,
-        type: 'validation-error',
+        type: 'parse-error',
         publicMessage: `Invalid params in 'oneRequired', validation failed.`,
-        errorData: expect.anything(),
       });
     });
 
@@ -416,9 +415,8 @@ describe('Dispatch routes', () => {
       expect(error).toEqual({
         'mion@isΣrrθr': true,
         statusCode: StatusCodes.UNEXPECTED_ERROR,
-        type: 'validation-error',
+        type: 'parse-error',
         publicMessage: `Invalid params in 'auth', validation failed.`,
-        errorData: expect.anything(),
       });
     });
 
@@ -472,9 +470,8 @@ describe('Dispatch routes', () => {
       expect(error).toEqual({
         'mion@isΣrrθr': true,
         statusCode: StatusCodes.UNEXPECTED_ERROR,
-        type: 'validation-error',
+        type: 'parse-error',
         publicMessage: `Invalid params in 'changeUserName', validation failed.`,
-        errorData: {typeErrors: [{expected: 'objectLiteral', path: [0]}]},
       });
     });
 
@@ -485,15 +482,11 @@ describe('Dispatch routes', () => {
 
       const response = await dispatchRoute('/getSameDate', request.body, request.headers, headersFromRecord({}), request, {});
       const error = response.body[MION_ROUTES.thrownErrors]?.['getSameDate'];
-      // The decoder converts only the wire form it was given and leaves anything else
-      // alone, so a missing param is refused by validation with its own path rather
-      // than by a raw throw out of the compiled function. Same status either way.
       expect(error).toMatchObject({
         statusCode: StatusCodes.UNEXPECTED_ERROR,
         'mion@isΣrrθr': true,
-        type: 'validation-error',
+        type: 'parse-error',
         publicMessage: `Invalid params in 'getSameDate', validation failed.`,
-        errorData: {typeErrors: [{path: [0], expected: 'objectLiteral'}]},
       });
     });
 
@@ -503,8 +496,8 @@ describe('Dispatch routes', () => {
       const tagged = mion.route((ctx, id: number, note?: string, ...tags: string[]): string => `${id}:${note}:${tags}`);
       mion.initRoutes({changeUserName, tagged});
       const cases: Array<[string, unknown[], string]> = [
-        ['changeUserName', [], 'validation-error'],
-        ['changeUserName', [{name: 'a', surname: 'b'}, 1], 'validation-error'],
+        ['changeUserName', [], 'parse-error'],
+        ['changeUserName', [{name: 'a', surname: 'b'}, 1], 'parse-error'],
       ];
       if (fixedTuples) cases.push(['tagged', [1], 'serialization-error'], ['tagged', [1, 'a', 'b', 'c'], 'serialization-error']);
       for (const [id, params, type] of cases) {
@@ -566,7 +559,7 @@ describe('Dispatch routes', () => {
       const response = await dispatchRoute('/getWhen', request.body, request.headers, headersFromRecord({}), request, {});
       const error = response.body[MION_ROUTES.thrownErrors]?.getWhen;
       expect(error).toMatchObject({
-        type: 'validation-error',
+        type: 'parse-error',
         publicMessage: `Invalid params in 'getWhen', validation failed.`,
       });
     });
@@ -583,14 +576,13 @@ describe('Dispatch routes', () => {
       expect(error).toEqual({
         'mion@isΣrrθr': true,
         statusCode: StatusCodes.UNEXPECTED_ERROR,
-        type: 'validation-error',
+        type: 'parse-error',
         publicMessage: `Invalid params in 'changeUserName', validation failed.`,
-        errorData: {typeErrors: [{expected: 'string', path: [0, 'name']}]},
       });
     });
 
     it('return an error if method validation fails, empty type', async () => {
-      mion.initRoutes({changeUserName});
+      createMionRouter({parseFailFast: false}).initRoutes({changeUserName});
 
       const request = getDefaultRequest('changeUserName', [{}]);
 
@@ -649,12 +641,12 @@ describe('Dispatch routes', () => {
       expect(response.body[id]).toEqual({name: 'LOREM', surname: 'Tungsten'});
     });
 
-    it('handle parsedBody with Date objects correctly', async () => {
+    it('handle parsedBody with ISO Date strings correctly', async () => {
       mion.initRoutes({getSameDate});
 
       const id = 'getSameDate';
       const testDate = new Date('2022-04-22T00:17:00.000Z');
-      const jsBody = {[id]: [{date: testDate}]};
+      const jsBody = {[id]: [{date: testDate.toISOString()}]};
       const rawBody = jsBody;
 
       const response = await dispatchRoute(
@@ -697,7 +689,7 @@ describe('Dispatch routes', () => {
       // Validation errors are unexpected errors (not part of return type union)
       expect(response.body[MION_ROUTES.thrownErrors]?.changeUserName).toMatchObject({
         'mion@isΣrrθr': true,
-        type: 'validation-error',
+        type: 'parse-error',
       });
     });
   });
@@ -832,13 +824,13 @@ describe('undeclared params keys, per parser strategy', () => {
     const request = getDefaultRequest('rejectsExtras', [{name: 'Leo', surname: 'Tungsten', extra: 'value'}]);
     const response = await dispatchRoute('/rejectsExtras', request.body, request.headers, headersFromRecord({}), request, {});
     expect(response.body[MION_ROUTES.thrownErrors]?.rejectsExtras).toMatchObject({
-      type: 'validation-error',
+      type: 'parse-error',
       publicMessage: `Invalid params in 'rejectsExtras', validation failed.`,
     });
   });
 
   it('mutateStrict answers a body with too many unknown keys with a validation error, never a crash', async () => {
-    mion.initRoutes({rejectsExtras});
+    createMionRouter({parseFailFast: false}).initRoutes({rejectsExtras});
 
     const extras = Object.fromEntries(Array.from({length: 50}, (_, i) => [`extra${i}`, i]));
     const request = getDefaultRequest('rejectsExtras', [{name: 'Leo', surname: 'Tungsten', ...extras}]);
@@ -881,7 +873,7 @@ describe('undeclared params keys, per parser strategy', () => {
       strictReq,
       {}
     );
-    expect(strictRes.body[MION_ROUTES.thrownErrors]?.rejectsExtras).toMatchObject({type: 'validation-error'});
+    expect(strictRes.body[MION_ROUTES.thrownErrors]?.rejectsExtras).toMatchObject({type: 'parse-error'});
 
     const looseReq = getDefaultRequest('keepsExtras', payload);
     const looseRes = await dispatchRoute('/keepsExtras', looseReq.body, looseReq.headers, headersFromRecord({}), looseReq, {});
@@ -969,7 +961,7 @@ describe('sanitizeParams', () => {
     createMionRouter({}).initRoutes({echoEmail});
     // the padded value fails the email pattern, so validation rejects it untouched
     const padded = await dispatchJson('echoEmail', [RAW]);
-    expect(padded.body[MION_ROUTES.thrownErrors]?.echoEmail).toMatchObject({type: 'validation-error'});
+    expect(padded.body[MION_ROUTES.thrownErrors]?.echoEmail).toMatchObject({type: 'parse-error'});
     // a well-formed mixed-case value passes validation and is NOT lowercased
     const mixed = await dispatchJson('echoEmail', ['John@Example.COM']);
     expect(mixed.hasErrors).toBeFalsy();
@@ -998,11 +990,11 @@ describe('sanitizeParams', () => {
     expect(response.body.echoEmail).toBe(CLEAN);
   });
 
-  it('wrong-shaped input is a validation error, never a crash inside the transform', async () => {
+  it('wrong-shaped input is a parse error by default, never a crash inside the transform', async () => {
     createMionRouter({sanitizeParams: true}).initRoutes({echoEmail});
     const response = await dispatchJson('echoEmail', [42]);
     expect(response.body[MION_ROUTES.thrownErrors]?.echoEmail).toMatchObject({
-      type: 'validation-error',
+      type: 'parse-error',
       publicMessage: `Invalid params in 'echoEmail', validation failed.`,
     });
   });
@@ -1045,7 +1037,7 @@ describe('sanitizeParams', () => {
     expect(clean.body.echoStrict).toBe(CLEAN);
 
     const extra = await dispatchJson('echoStrict', [{email: RAW, evil: 'garbage'}]);
-    expect(extra.body[MION_ROUTES.thrownErrors]?.echoStrict).toMatchObject({type: 'validation-error'});
+    expect(extra.body[MION_ROUTES.thrownErrors]?.echoStrict).toMatchObject({type: 'parse-error'});
   });
 
   it('never touches the return value', async () => {
@@ -1189,5 +1181,207 @@ describe('a thrown error with data', () => {
     const response = await dispatchRoute('/boom', body, headersFromRecord({}), headersFromRecord({}), {body}, {});
     const thrown = response.body[MION_ROUTES.thrownErrors] as Record<string, AnyRpcError>;
     expect(thrown.boom).toMatchObject({type: 'boom', errorData});
+  });
+});
+
+describe('parseFailFast', () => {
+  type RichPayload = {
+    createdAt: Date;
+    tags: Map<string, number>;
+    name: string;
+    count: number;
+  };
+  type CleanEmail = Transform<Email, {trim: true; lowercase: true}>;
+
+  const dispatchJson = (path: string, body: Record<string, unknown>, headers: Record<string, string> = {}) => {
+    const raw = JSON.stringify(body);
+    return dispatchRoute(path, raw, headersFromRecord(headers), headersFromRecord({}), {body: raw}, {});
+  };
+
+  beforeEach(() => resetRouter());
+
+  it('defaults to true: returns parse-error with no errorData and never runs typeErrors', async () => {
+    const r = createMionRouter();
+    r.initRoutes({
+      save: r.route((ctx, payload: RichPayload): string => payload.name),
+    });
+    const exec = getRouteExecutable('save')!;
+    const typeErrorsSpy = vi.spyOn(exec.paramsJitFns.typeErrors, 'fn');
+
+    const response = await dispatchJson('/save', {
+      save: [{createdAt: 'not-a-date', tags: [['a', 1]], name: 42, count: 'bad'}],
+    });
+    const thrown = response.body[MION_ROUTES.thrownErrors]?.save;
+    expect(thrown).toMatchObject({
+      type: 'parse-error',
+      statusCode: StatusCodes.UNEXPECTED_ERROR,
+    });
+    expect(thrown?.errorData).toBeUndefined();
+    expect(typeErrorsSpy).not.toHaveBeenCalled();
+    typeErrorsSpy.mockRestore();
+  });
+
+  it('supports router-wide parseFailFast: false and per-route / per-middleware overrides both ways', async () => {
+    const failFastRouter = createMionRouter({parseFailFast: true});
+    const authFull = failFastRouter.headersMiddleware((ctx, h: HeadersSubset<'Authorization'>): void => undefined, {
+      parseFailFast: false,
+    });
+    const fullRoute = failFastRouter.route((ctx, a: string, b: number): string => `${a}:${b}`, {parseFailFast: false});
+    const fastRoute = failFastRouter.route((ctx, a: string, b: number): string => `${a}:${b}`);
+    failFastRouter.initRoutes({authFull, fullRoute, fastRoute});
+
+    const missingHeader = await dispatchJson('/fastRoute', {fastRoute: ['ok', 1]});
+    expect(missingHeader.body[MION_ROUTES.thrownErrors]?.authFull).toMatchObject({
+      type: 'validation-error',
+      errorData: {typeErrors: expect.any(Array)},
+    });
+
+    const fullErr = await dispatchJson('/fullRoute', {fullRoute: [1, 'bad']}, {Authorization: 'ok'});
+    expect(fullErr.body[MION_ROUTES.thrownErrors]?.fullRoute).toMatchObject({
+      type: 'validation-error',
+      errorData: {
+        typeErrors: [
+          {path: [0], expected: 'string'},
+          {path: [1], expected: 'number'},
+        ],
+      },
+    });
+
+    const fastErr = await dispatchJson('/fastRoute', {fastRoute: [1, 'bad']}, {Authorization: 'ok'});
+    expect(fastErr.body[MION_ROUTES.thrownErrors]?.fastRoute?.type).toBe('parse-error');
+    expect(fastErr.body[MION_ROUTES.thrownErrors]?.fastRoute?.errorData).toBeUndefined();
+
+    resetRouter();
+    const fullRouter = createMionRouter({parseFailFast: false});
+    const overrideFast = fullRouter.route((ctx, a: string, b: number): string => `${a}:${b}`, {parseFailFast: true});
+    const inheritFull = fullRouter.route((ctx, a: string, b: number): string => `${a}:${b}`);
+    fullRouter.initRoutes({overrideFast, inheritFull});
+
+    const overErr = await dispatchJson('/overrideFast', {overrideFast: [1, 'bad']});
+    expect(overErr.body[MION_ROUTES.thrownErrors]?.overrideFast?.type).toBe('parse-error');
+    const inhErr = await dispatchJson('/inheritFull', {inheritFull: [1, 'bad']});
+    expect(inhErr.body[MION_ROUTES.thrownErrors]?.inheritFull).toMatchObject({
+      type: 'validation-error',
+      errorData: {typeErrors: expect.arrayContaining([{path: [0], expected: 'string'}])},
+    });
+  });
+
+  it('keeps server-only parseFailFast off serialized client metadata', () => {
+    const r = createMionRouter({parseFailFast: false});
+    r.initRoutes({
+      echo: r.route((ctx, x: string): string => x, {parseFailFast: true}),
+    });
+    const exec = getRouteExecutable('echo')!;
+    expect(exec.parseFailFast).toBe(true);
+    expect('parseFailFast' in exec.options).toBe(false);
+  });
+
+  it('all four parser strategies: valid params succeed and invalid multi-field params match parseFailFast true vs false', async () => {
+    const iso = '2024-02-02T02:02:02.000Z';
+    const formatPayload = (ctx: CallContext, p: RichPayload): string =>
+      `${p.createdAt.toISOString()}|${p.tags.get('k')}|${p.name}|${p.count}`;
+
+    const cases = [
+      {
+        name: 'clone',
+        makeRoute: (r: ReturnType<typeof createMionRouter>) => r.route(formatPayload, {parser: {params: 'clone'}}),
+        validWire: [{createdAt: iso, tags: [['k', 7]], name: 'Ada', count: 3}],
+        invalidWire: [{createdAt: iso, tags: [['k', 7]], name: 123, count: 'bad'}],
+      },
+      {
+        name: 'mutate',
+        makeRoute: (r: ReturnType<typeof createMionRouter>) => r.route(formatPayload, {parser: {params: 'mutate'}}),
+        validWire: [{createdAt: iso, tags: [['k', 7]], name: 'Ada', count: 3}],
+        invalidWire: [{createdAt: iso, tags: [['k', 7]], name: 123, count: 'bad'}],
+      },
+      {
+        name: 'mutateStrict',
+        makeRoute: (r: ReturnType<typeof createMionRouter>) => r.route(formatPayload, {parser: {params: 'mutateStrict'}}),
+        validWire: [{createdAt: iso, tags: [['k', 7]], name: 'Ada', count: 3}],
+        invalidWire: [{createdAt: iso, tags: [['k', 7]], name: 123, count: 'bad'}],
+      },
+      {
+        name: 'compact',
+        makeRoute: (r: ReturnType<typeof createMionRouter>) => r.route(formatPayload, {parser: {params: 'compact'}}),
+        validWire: [[iso, [['k', 7]], 'Ada', 3]],
+        invalidWire: [[iso, [['k', 7]], 123, 'bad']],
+      },
+    ];
+
+    for (const c of cases) {
+      resetRouter();
+      const fastRouter = createMionRouter({parseFailFast: true});
+      fastRouter.initRoutes({save: c.makeRoute(fastRouter)});
+
+      const okFast = await dispatchJson('/save', {save: c.validWire});
+      expect(okFast.hasErrors, c.name).toBeFalsy();
+      expect(okFast.body.save, c.name).toBe(`${iso}|7|Ada|3`);
+
+      const errFast = await dispatchJson('/save', {save: c.invalidWire});
+      expect(errFast.body[MION_ROUTES.thrownErrors]?.save?.type, c.name).toBe('parse-error');
+      expect(errFast.body[MION_ROUTES.thrownErrors]?.save?.errorData, c.name).toBeUndefined();
+
+      resetRouter();
+      const fullRouter = createMionRouter({parseFailFast: false});
+      fullRouter.initRoutes({save: c.makeRoute(fullRouter)});
+
+      const okFull = await dispatchJson('/save', {save: c.validWire});
+      expect(okFull.hasErrors, c.name).toBeFalsy();
+      expect(okFull.body.save, c.name).toBe(`${iso}|7|Ada|3`);
+
+      const errFull = await dispatchJson('/save', {save: c.invalidWire});
+      const thrownFull = errFull.body[MION_ROUTES.thrownErrors]?.save;
+      expect(thrownFull?.type, c.name).toBe('validation-error');
+      const typeErrors = (thrownFull?.errorData as ValidationErrorData | undefined)?.typeErrors ?? [];
+      expect(typeErrors.length, c.name).toBeGreaterThanOrEqual(2);
+      expect(typeErrors, c.name).toEqual(
+        expect.arrayContaining([expect.objectContaining({path: [0, 'name']}), expect.objectContaining({path: [0, 'count']})])
+      );
+    }
+  });
+
+  it('compact rejects a keyed object under both parseFailFast modes without emitting empty typeErrors', async () => {
+    type PlainUser = {name: string; age: number};
+    const keyedPlain = [{name: 'Ada', age: 36}];
+    for (const parseFailFast of [true, false]) {
+      resetRouter();
+      const r = createMionRouter({parseFailFast});
+      r.initRoutes({
+        save: r.route((ctx, u: PlainUser): string => u.name, {parser: {params: 'compact'}}),
+      });
+      const res = await dispatchJson('/save', {save: keyedPlain});
+      const thrown = res.body[MION_ROUTES.thrownErrors]?.save;
+      expect(thrown).toBeDefined();
+      expect(thrown?.type).toBe(parseFailFast ? 'parse-error' : 'serialization-error');
+    }
+  });
+
+  it('sanitizeParams respects parseFailFast true and false on invalid input', async () => {
+    const fastRouter = createMionRouter({sanitizeParams: true, parseFailFast: true});
+    fastRouter.initRoutes({echo: fastRouter.route((ctx, email: CleanEmail): string => email)});
+    const fastRes = await dispatchJson('/echo', {echo: ['not-an-email']});
+    expect(fastRes.body[MION_ROUTES.thrownErrors]?.echo?.type).toBe('parse-error');
+
+    resetRouter();
+    const fullRouter = createMionRouter({sanitizeParams: true, parseFailFast: false});
+    fullRouter.initRoutes({echo: fullRouter.route((ctx, email: CleanEmail): string => email)});
+    const fullRes = await dispatchJson('/echo', {echo: ['not-an-email']});
+    expect(fullRes.body[MION_ROUTES.thrownErrors]?.echo).toMatchObject({
+      type: 'validation-error',
+      errorData: {typeErrors: expect.arrayContaining([expect.objectContaining({path: [0]})])},
+    });
+  });
+
+  it('maps refused __proto__ keys to serialization-error under both parseFailFast modes', async () => {
+    for (const parseFailFast of [true, false]) {
+      resetRouter();
+      const r = createMionRouter({parseFailFast});
+      r.initRoutes({
+        echo: r.route((ctx, bag: Record<string, string>): Record<string, string> => bag, {parser: {params: 'clone'}}),
+      });
+      const raw = '{"echo":[{"__proto__":"bad"}]}';
+      const res = await dispatchRoute('/echo', raw, headersFromRecord({}), headersFromRecord({}), {body: raw}, {});
+      expect(res.body[MION_ROUTES.thrownErrors]?.echo?.type).toBe('serialization-error');
+    }
   });
 });

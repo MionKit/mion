@@ -76,14 +76,11 @@ describe('mion API mounted in-process (middleware mode)', () => {
       body: JSON.stringify({sayHello: [{name: 42}]}),
     });
 
-    // the validation error is part of the route's declared union, so it rides the same tagged
-    // slot the client reads it from — proof the compiled validator ran, not just any 4xx
+    // default parseFailFast: true fails fast with a typed parse-error — proof the compiled parser ran
     expect(response.status).toBe(422);
-    const body = (await response.json()) as {'@thrownErrors': {sayHello: {errorData: {typeErrors: unknown[]}}}};
-    expect(body['@thrownErrors'].sayHello.errorData.typeErrors).toEqual([
-      {expected: 'string', path: [0, 'name']},
-      {expected: 'string', path: [0, 'surname']},
-    ]);
+    const body = (await response.json()) as {'@thrownErrors': {sayHello: {type: string; errorData?: unknown}}};
+    expect(body['@thrownErrors'].sayHello.type).toBe('parse-error');
+    expect(body['@thrownErrors'].sayHello.errorData).toBeUndefined();
   });
 
   it('leaves everything outside the API to vite', async () => {

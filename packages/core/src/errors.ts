@@ -27,6 +27,12 @@ export interface ValidationErrorData {
 /** Raised when route or middleware parameters fail validation; included in the client error unions so it stays typed. */
 export type ValidationError = RpcError<'validation-error', ValidationErrorData>;
 
+/** Raised by the server when fail-fast `parse` rejects params without collecting per-field errors. */
+export type ParseError = RpcError<'parse-error'>;
+
+/** Raised in client `@thrownErrors` when the server returned `parse-error` that local validation could not reproduce. */
+export type UnexpectedParseError = RpcError<'unexpected-parse-error'>;
+
 let options: CoreRouterOptions = {...DEFAULT_CORE_OPTIONS};
 
 export function setErrorOptions(opts: CoreRouterOptions) {

@@ -8,7 +8,7 @@ import {describe, it, expect, beforeAll, afterAll} from 'vitest';
 import {createMionRouter, resetRouter, setHostOwnsSocket} from '@mionjs/router';
 import {setUwsHttpOpts, resetUwsHttpOpts, startUwsServer, type UwsServer} from '../src/uwsHttp.ts';
 import type {CallContext, Route} from '@mionjs/router';
-import {MION_ROUTES, StatusCodes, type PublicRpcError, type ValidationErrorData} from '@mionjs/core';
+import {MION_ROUTES, StatusCodes, type PublicRpcError} from '@mionjs/core';
 
 type RpcBody = Record<string, unknown> & Record<typeof MION_ROUTES.thrownErrors, Record<string, PublicRpcError<string, unknown>>>;
 
@@ -95,11 +95,10 @@ describe('uws http router', () => {
       const reply = await response.json();
       const headers = Object.fromEntries(response.headers.entries());
 
-      const expectedError: PublicRpcError<'validation-error', ValidationErrorData> = {
+      const expectedError: PublicRpcError<'parse-error'> = {
         'mion@isΣrrθr': true,
         publicMessage: `Invalid params in 'getDate', validation failed.`,
-        type: 'validation-error',
-        errorData: {typeErrors: [{path: [0], expected: 'objectLiteral'}]},
+        type: 'parse-error',
         statusCode: StatusCodes.UNEXPECTED_ERROR,
       };
       expect(reply).toEqual({'@thrownErrors': {getDate: expectedError}});

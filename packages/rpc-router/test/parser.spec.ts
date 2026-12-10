@@ -220,7 +220,7 @@ describe('parser strategies at the router level', () => {
       const response = await dispatchJson('compactRoute', [pet(), 'hi']);
       expect(response.hasErrors).toBe(true);
       const errors = response.body[MION_ROUTES.thrownErrors] as Record<string, {type: string}>;
-      expect(errors.compactRoute.type).toMatch(/serialization-error|validation-error/);
+      expect(errors.compactRoute.type).toMatch(/serialization-error|validation-error|parse-error/);
     });
 
     it('clone builds a fresh JSON-safe value and leaves the handler object untouched', async () => {

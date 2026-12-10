@@ -16,6 +16,10 @@ import {
   runTupleWireFuzz,
   checkTuple,
   TUPLE_ATTACK_NAMES,
+  runParseParityFuzz,
+  checkParseParity,
+  PARSE_PARITY_STRATEGIES,
+  PARSE_PARITY_ATTACK_NAMES,
 } from './httpFuzzRunner.ts';
 import {soakTestTimeout, pathologyReport} from '../../../../run-types/test/fuzz/core/soakBudget.ts';
 import {entrySeed} from '../../../../run-types/test/fuzz/core/fuzzPolicy.ts';
@@ -121,6 +125,57 @@ describe('fuzz / security / http — hostile requests never crash, hang, leak or
     const headOnRead = {...plain, route: 'read', method: 'HEAD', contentType: undefined} as const;
     expect(checkGate(headOnRead, false)).toBe('the route was refused although its methods and content type allow it');
     expect(checkGate({...plain, route: 'save', method: 'POST', origin: 'https://app.example.com'}, true)).toBeNull();
+  });
+
+  it('parseFailFast true and false agree on accept/reject, output, and error shapes across all 4 strategies', async () => {
+    const report = await runParseParityFuzz(entrySeed('sechttp'), 200);
+    if (report.violations.length > 0)
+      throw new Error(`${report.violations.length} SH-PARSE-PARITY violation(s):\n${renderHttpViolations(report.violations)}`);
+    // every strategy and attack kind ran, or a clean run would prove nothing
+    for (const strategy of PARSE_PARITY_STRATEGIES) expect(report.strategies[strategy], strategy).toBeGreaterThan(10);
+    expect(Object.keys(report.outcomes).sort()).toEqual([...PARSE_PARITY_ATTACK_NAMES].sort());
+  }, 120_000);
+
+  it('SH-PARSE-PARITY fires on forged observations for every broken invariant', () => {
+    const okRes = (id: string, val: unknown) => ({statusCode: 200, hasErrors: false, body: {[id]: val}}) as any;
+    const errRes = (id: string, err: Record<string, unknown>, statusCode = 422) =>
+      ({statusCode, hasErrors: true, body: {'@thrownErrors': {[id]: err}}}) as any;
+
+    expect(checkParseParity('f', 'u', okRes('f', 'a'), okRes('u', 'a'))).toBeNull();
+    expect(checkParseParity('f', 'u', okRes('f', 'a'), okRes('u', 'b'))).toContain('success output mismatch');
+    expect(checkParseParity('f', 'u', okRes('f', 'a'), errRes('u', {type: 'validation-error'}))).toContain(
+      'accept/reject mismatch'
+    );
+    expect(
+      checkParseParity('f', 'u', errRes('f', {type: 'validation-error'}), errRes('u', {type: 'validation-error'}))
+    ).toContain('leaked validation-error');
+    expect(checkParseParity('f', 'u', errRes('f', {type: 'parse-error'}), errRes('u', {type: 'parse-error'}))).toContain(
+      'full mode returned parse-error'
+    );
+    expect(
+      checkParseParity(
+        'f',
+        'u',
+        errRes('f', {type: 'parse-error', errorData: {x: 1}}),
+        errRes('u', {type: 'validation-error', errorData: {typeErrors: [{path: [0], expected: 'string'}]}})
+      )
+    ).toContain('carried errorData');
+    expect(
+      checkParseParity(
+        'f',
+        'u',
+        errRes('f', {type: 'parse-error'}),
+        errRes('u', {type: 'validation-error', errorData: {typeErrors: []}})
+      )
+    ).toContain('empty or missing typeErrors');
+    expect(
+      checkParseParity(
+        'f',
+        'u',
+        errRes('f', {type: 'parse-error'}),
+        errRes('u', {type: 'validation-error', errorData: {typeErrors: [{path: [0], expected: 'string'}]}})
+      )
+    ).toBeNull();
   });
 
   const soakMs = Number(process.env.MION_FUZZ_SECHTTP_SOAK_MS ?? 0);

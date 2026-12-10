@@ -1153,9 +1153,9 @@ describe('client', () => {
       }
     });
 
-    // A keyed object is not the compact wire form, yet the server's decoder reads it and validation
-    // holds: the optimistic bet pays off on an entity sent to a route the client has never seen.
-    it('an object payload goes optimistic on a compact route: ONE round trip, keyed on the wire', async () => {
+    // A keyed object is not the compact positional wire form: parseCompact refuses it on the first
+    // optimistic round trip so the client resends in compact tuple form once the row arrives.
+    it('an object payload on a compact route is refused when keyed and retried in positional form', async () => {
       const {routes, middlewares} = initClient<MyApi>({baseURL});
       middlewares.auth.onRequest((auth) => auth(authHeaders));
       const fetchSpy = vi.spyOn(globalThis, 'fetch');
@@ -1164,9 +1164,10 @@ describe('client', () => {
         expect(error).toBeUndefined();
         expect(text).toBe('User: Ada, Age: 36');
         const requests = requestsOf(fetchSpy);
-        expect(requests).toHaveLength(1);
+        expect(requests).toHaveLength(2);
         expect(requests[0].body['compact/processSimpleUser']).toEqual([{name: 'Ada', age: 36}]);
         expect(requests[0].body['mionFetchMetadata']).toBeDefined();
+        expect(requests[1].body['compact/processSimpleUser']).toEqual([['Ada', 36]]);
       } finally {
         fetchSpy.mockRestore();
       }

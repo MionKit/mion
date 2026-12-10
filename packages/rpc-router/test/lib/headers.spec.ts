@@ -142,9 +142,8 @@ describe('Request and Response Headers', () => {
       expect(error).toEqual({
         'mion@isΣrrθr': true,
         statusCode: StatusCodes.UNEXPECTED_ERROR,
-        type: 'validation-error',
+        type: 'parse-error',
         publicMessage: `Invalid params in 'auth', validation failed.`,
-        errorData: expect.anything(),
       });
     });
 
@@ -421,9 +420,8 @@ describe('Request and Response Headers', () => {
       expect(error).toEqual({
         'mion@isΣrrθr': true,
         statusCode: StatusCodes.UNEXPECTED_ERROR,
-        type: 'validation-error',
+        type: 'parse-error',
         publicMessage: `Invalid params in 'auth', validation failed.`,
-        errorData: expect.anything(),
       });
     });
   });

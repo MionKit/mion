@@ -314,6 +314,6 @@ describe('createMionRouter lifecycle', () => {
       {},
       {}
     );
-    expect(wrong.body['@thrownErrors']?.auth).toEqual(expect.objectContaining({type: 'validation-error'}));
+    expect(wrong.body['@thrownErrors']?.auth).toEqual(expect.objectContaining({type: 'parse-error'}));
   });
 });
