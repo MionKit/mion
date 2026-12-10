@@ -227,7 +227,15 @@ describe('parse benchmark contracts', () => {
             },
             mutates: true,
           },
-          'OBJECTS.extra_keys': NOT_SUPPORTED,
+          'OBJECTS.extra_keys': () => (value: unknown) => {
+            if (!value || typeof value !== 'object') throw new Error('not object');
+            const obj = value as Record<string, unknown>;
+            if (typeof obj.id !== 'number' || typeof obj.name !== 'string' || typeof obj.active !== 'boolean') {
+              throw new Error('invalid');
+            }
+            obj.leaked = true;
+            return obj;
+          },
           'OBJECTS.nested': () => {
             throw new Error('builder boom');
           },
@@ -237,13 +245,58 @@ describe('parse benchmark contracts', () => {
       });
       const byKey = new Map(result.cases.map((entry) => [entry.key, entry.parse]));
       expect(byKey.get('OBJECTS.simple')?.status).toBe('ok');
-      expect(byKey.get('OBJECTS.extra_keys')?.status).toBe('not-supported');
+      expect(byKey.get('OBJECTS.extra_keys')?.status).toBe('fail');
+      expect(byKey.get('OBJECTS.extra_keys')?.detail).toContain('mutated input despite mutates: false');
       expect(byKey.get('OBJECTS.nested')?.status).toBe('errored');
       expect(byKey.get('OBJECTS.optional_fields')?.status).toBe('fail');
-      expect(result.summary.parse).toEqual({ok: 1, fail: 1, errored: 1, notSupported: 2});
+      expect(result.summary.parse).toEqual({ok: 1, fail: 2, errored: 1, notSupported: 1});
     } finally {
       if (prevNoTiming === undefined) delete process.env.MION_VALIDATION_BENCH_NO_TIMING;
       else process.env.MION_VALIDATION_BENCH_NO_TIMING = prevNoTiming;
+      if (prevCase === undefined) delete process.env.MION_VALIDATION_BENCH_CASE;
+      else process.env.MION_VALIDATION_BENCH_CASE = prevCase;
+    }
+  });
+
+  it('times both mutating and non-mutating parsers through the unified pool loop', async () => {
+    const {runParseCompetitor} = (await import(path.join(REPO_ROOT, 'container/benchmarks/shared/harness/parseRunner.ts'))) as {
+      runParseCompetitor: (mod: {name: string; slug: string; cases: Record<string, unknown>}) => {
+        cases: {key: string; parse: {status: string; validOpsSec: number; invalidOpsSec: number}}[];
+      };
+    };
+
+    const prevNoTiming = process.env.MION_VALIDATION_BENCH_NO_TIMING;
+    const prevTimeMs = process.env.MION_VALIDATION_BENCH_TIME_MS;
+    const prevCase = process.env.MION_VALIDATION_BENCH_CASE;
+    delete process.env.MION_VALIDATION_BENCH_NO_TIMING;
+    process.env.MION_VALIDATION_BENCH_TIME_MS = '5';
+    process.env.MION_VALIDATION_BENCH_CASE = 'OBJECTS.simple';
+    try {
+      const parseValid = (value: unknown) => {
+        if (!value || typeof value !== 'object') throw new Error('not object');
+        const obj = value as Record<string, unknown>;
+        if (typeof obj.id !== 'number' || typeof obj.name !== 'string' || typeof obj.active !== 'boolean') {
+          throw new Error('invalid');
+        }
+        return {id: obj.id, name: obj.name, active: obj.active};
+      };
+      const cloneResult = runParseCompetitor({name: 'c', slug: 'c', cases: {'OBJECTS.simple': () => parseValid}});
+      const mutateResult = runParseCompetitor({
+        name: 'm',
+        slug: 'm',
+        cases: {'OBJECTS.simple': {build: () => parseValid, mutates: true}},
+      });
+      expect(cloneResult.cases[0]?.parse.status).toBe('ok');
+      expect(cloneResult.cases[0]?.parse.validOpsSec).toBeGreaterThan(0);
+      expect(cloneResult.cases[0]?.parse.invalidOpsSec).toBeGreaterThan(0);
+      expect(mutateResult.cases[0]?.parse.status).toBe('ok');
+      expect(mutateResult.cases[0]?.parse.validOpsSec).toBeGreaterThan(0);
+      expect(mutateResult.cases[0]?.parse.invalidOpsSec).toBeGreaterThan(0);
+    } finally {
+      if (prevNoTiming === undefined) delete process.env.MION_VALIDATION_BENCH_NO_TIMING;
+      else process.env.MION_VALIDATION_BENCH_NO_TIMING = prevNoTiming;
+      if (prevTimeMs === undefined) delete process.env.MION_VALIDATION_BENCH_TIME_MS;
+      else process.env.MION_VALIDATION_BENCH_TIME_MS = prevTimeMs;
       if (prevCase === undefined) delete process.env.MION_VALIDATION_BENCH_CASE;
       else process.env.MION_VALIDATION_BENCH_CASE = prevCase;
     }
