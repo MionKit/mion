@@ -2,13 +2,12 @@ package typefunctions
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -38,37 +37,14 @@ func hasAnyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext) bool {
 	return found
 }
 
-func hasParseGroupingBlockerInSubtree(rt *reflection.RunType, ctx *EmitContext) bool {
-	if rt == nil {
-		return true
-	}
-	var refTable map[string]*reflection.RunType
-	if ctx != nil && ctx.walker != nil {
-		refTable = ctx.walker.RefTable
-	}
-	tag := parseFamilyTag(ctx)
-	blocked := false
-	reflection.WalkGraph(rt, refTable, func(node *reflection.RunType) reflection.WalkAction {
-		if node.NotSupported || node.IsCircular || overrideHashForTag(node, tag) != "" || len(node.PatternProps) > 0 {
-			blocked = true
-			return reflection.WalkStop
-		}
-		if node.Kind == reflection.KindClass && node.SubKind == reflection.SubKindNone && userClassName(node) != "" {
-			blocked = true
-			return reflection.WalkStop
-		}
-		return reflection.WalkContinue
-	})
-	return blocked
-}
-
 // baseShapeKey computes a canonical key for rt ignoring FormatAnnotation, Contains, and PropNames
 // while preserving exact structural shape, property optionality, and wire types.
-func baseShapeKey(rt *reflection.RunType, ctx *EmitContext) (string, bool) {
-	return baseShapeKeyWalk(rt, ctx, map[*reflection.RunType]bool{})
+// In compact mode, non-root objects decode positionally so slot order is preserved in the key.
+func baseShapeKey(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool) (string, bool) {
+	return baseShapeKeyWalk(rt, ctx, compactMode, isRoot, map[*reflection.RunType]bool{})
 }
 
-func baseShapeKeyWalk(rt *reflection.RunType, ctx *EmitContext, visited map[*reflection.RunType]bool) (string, bool) {
+func baseShapeKeyWalk(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[*reflection.RunType]bool) (string, bool) {
 	if rt == nil {
 		return "", false
 	}
@@ -121,13 +97,13 @@ func baseShapeKeyWalk(rt *reflection.RunType, ctx *EmitContext, visited map[*ref
 	case reflection.KindEnum:
 		return baseShapeKeyEnum(rt)
 	case reflection.KindClass:
-		return baseShapeKeyClass(rt, ctx, visited)
+		return baseShapeKeyClass(rt, ctx, compactMode, isRoot, visited)
 	case reflection.KindObjectLiteral:
-		return baseShapeKeyObject(rt, ctx, visited)
+		return baseShapeKeyObject(rt, ctx, compactMode, isRoot, visited)
 	case reflection.KindArray:
-		return baseShapeKeyArray(rt, ctx, visited)
+		return baseShapeKeyArray(rt, ctx, compactMode, visited)
 	case reflection.KindTuple:
-		return baseShapeKeyTuple(rt, ctx, visited)
+		return baseShapeKeyTuple(rt, ctx, compactMode, visited)
 	case reflection.KindUnion:
 		return baseShapeKeyUnion(rt, ctx)
 	case reflection.KindNever,
@@ -195,7 +171,7 @@ func baseShapeKeyEnum(rt *reflection.RunType) (string, bool) {
 	return "enum(" + strings.Join(parts, ",") + ")", true
 }
 
-func baseShapeKeyClass(rt *reflection.RunType, ctx *EmitContext, visited map[*reflection.RunType]bool) (string, bool) {
+func baseShapeKeyClass(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[*reflection.RunType]bool) (string, bool) {
 	if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
 		return "temporal:" + info.Builtin, true
 	}
@@ -205,18 +181,18 @@ func baseShapeKeyClass(rt *reflection.RunType, ctx *EmitContext, visited map[*re
 	case reflection.SubKindUrl:
 		return "url", true
 	case reflection.SubKindSet:
-		itemKey, ok := baseShapeKeyWalk(setItemType(rt, ctx), ctx, visited)
+		itemKey, ok := baseShapeKeyWalk(setItemType(rt, ctx), ctx, compactMode, false, visited)
 		if !ok {
 			return "", false
 		}
 		return "set(" + itemKey + ")", true
 	case reflection.SubKindMap:
 		keyType, valType := mapKeyValueTypes(rt, ctx)
-		keyKey, ok := baseShapeKeyWalk(keyType, ctx, visited)
+		keyKey, ok := baseShapeKeyWalk(keyType, ctx, compactMode, false, visited)
 		if !ok {
 			return "", false
 		}
-		valKey, ok := baseShapeKeyWalk(valType, ctx, visited)
+		valKey, ok := baseShapeKeyWalk(valType, ctx, compactMode, false, visited)
 		if !ok {
 			return "", false
 		}
@@ -225,20 +201,20 @@ func baseShapeKeyClass(rt *reflection.RunType, ctx *EmitContext, visited map[*re
 		if userClassName(rt) != "" {
 			return "", false
 		}
-		return baseShapeKeyObject(rt, ctx, visited)
+		return baseShapeKeyObject(rt, ctx, compactMode, isRoot, visited)
 	default:
 		return "", false
 	}
 }
 
-func baseShapeKeyObject(rt *reflection.RunType, ctx *EmitContext, visited map[*reflection.RunType]bool) (string, bool) {
+func baseShapeKeyObject(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[*reflection.RunType]bool) (string, bool) {
 	if isCallableValue(rt, ctx) || len(rt.PatternProps) > 0 || objectHasIndexSignature(rt, ctx) {
 		return "", false
 	}
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	parts := make([]string, 0, len(slots))
 	for _, slot := range slots {
-		childKey, ok := baseShapeKeyWalk(slot.childRef, ctx, visited)
+		childKey, ok := baseShapeKeyWalk(slot.childRef, ctx, compactMode, false, visited)
 		if !ok {
 			return "", false
 		}
@@ -251,22 +227,24 @@ func baseShapeKeyObject(rt *reflection.RunType, ctx *EmitContext, visited map[*r
 		}
 		parts = append(parts, strconv.Quote(slot.name)+":"+opt+":"+childKey)
 	}
-	sort.Strings(parts)
+	if !compactMode || isRoot {
+		sort.Strings(parts)
+	}
 	return "obj{" + strings.Join(parts, ",") + "}", true
 }
 
-func baseShapeKeyArray(rt *reflection.RunType, ctx *EmitContext, visited map[*reflection.RunType]bool) (string, bool) {
+func baseShapeKeyArray(rt *reflection.RunType, ctx *EmitContext, compactMode bool, visited map[*reflection.RunType]bool) (string, bool) {
 	if rt.Child == nil {
 		return "", false
 	}
-	childKey, ok := baseShapeKeyWalk(rt.Child, ctx, visited)
+	childKey, ok := baseShapeKeyWalk(rt.Child, ctx, compactMode, false, visited)
 	if !ok {
 		return "", false
 	}
 	return "arr(" + childKey + ")", true
 }
 
-func baseShapeKeyTuple(rt *reflection.RunType, ctx *EmitContext, visited map[*reflection.RunType]bool) (string, bool) {
+func baseShapeKeyTuple(rt *reflection.RunType, ctx *EmitContext, compactMode bool, visited map[*reflection.RunType]bool) (string, bool) {
 	members := tupleMembers(rt, ctx)
 	parts := make([]string, 0, len(members))
 	for _, member := range members {
@@ -283,7 +261,7 @@ func baseShapeKeyTuple(rt *reflection.RunType, ctx *EmitContext, visited map[*re
 				childKey = "undef"
 			} else {
 				var ok bool
-				childKey, ok = baseShapeKeyWalk(member.Child, ctx, visited)
+				childKey, ok = baseShapeKeyWalk(member.Child, ctx, compactMode, false, visited)
 				if !ok {
 					return "", false
 				}
@@ -295,7 +273,24 @@ func baseShapeKeyTuple(rt *reflection.RunType, ctx *EmitContext, visited map[*re
 }
 
 func baseShapeKeyUnion(rt *reflection.RunType, ctx *EmitContext) (string, bool) {
-	if rt.ID == "" || hasAnyParsePostConstraints(rt, ctx) || hasParseGroupingBlockerInSubtree(rt, ctx) {
+	if rt.ID == "" {
+		return "", false
+	}
+	var refTable map[string]*reflection.RunType
+	if ctx != nil && ctx.walker != nil {
+		refTable = ctx.walker.RefTable
+	}
+	tag := parseFamilyTag(ctx)
+	blocked := false
+	reflection.WalkGraph(rt, refTable, func(node *reflection.RunType) reflection.WalkAction {
+		if hasParsePostConstraints(node) || node.NotSupported || node.IsCircular || overrideHashForTag(node, tag) != "" ||
+			(node.Kind == reflection.KindClass && node.SubKind == reflection.SubKindNone && userClassName(node) != "") {
+			blocked = true
+			return reflection.WalkStop
+		}
+		return reflection.WalkContinue
+	})
+	if blocked {
 		return "", false
 	}
 	return "union:" + rt.ID, true
@@ -311,56 +306,20 @@ func compileParseBaseChild(strategy parseStrategy) parseChildCompiler {
 			return compileParseChild(ctx, child, prefix)
 		}
 		varName := ctx.NextLocalVar(prefix)
-		savedV := ctx.Vλl
-		ctx.Vλl = varName
-		rtCode := emitBaseParse(resolved, ctx, varName, strategy, false)
-		ctx.Vλl = savedV
+		rtCode := emitParseBase(resolved, ctx, varName, strategy)
 		return varName, rtCode, rtCode.Type != CodeNS
 	}
 }
 
-func emitBaseParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy, unionObjectRoot bool) RTCode {
+func emitParseBase(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	childCompiler := compileParseBaseChild(strategy)
-	switch rt.Kind {
-	case reflection.KindObjectLiteral:
-		if unionObjectRoot && strategy == parseStrategyCompact {
-			return emitKeyedObjectParseWith(rt, ctx, v, false, childCompiler)
-		}
-		if strategy == parseStrategyCompact && !objectHasIndexSignature(rt, ctx) {
-			return emitCompactObjectParseWith(rt, ctx, v, childCompiler)
-		}
-		return emitKeyedObjectParseWith(rt, ctx, v, strategy == parseStrategyMutate, childCompiler)
-	case reflection.KindClass:
-		switch rt.SubKind {
-		case reflection.SubKindSet:
-			return emitSetParseWith(rt, ctx, v, childCompiler)
-		case reflection.SubKindMap:
-			return emitMapParseWith(rt, ctx, v, childCompiler)
-		case reflection.SubKindNone:
-			if unionObjectRoot && strategy == parseStrategyCompact {
-				return emitKeyedObjectParseWith(rt, ctx, v, false, childCompiler)
-			}
-			if strategy == parseStrategyCompact && !objectHasIndexSignature(rt, ctx) {
-				return emitCompactObjectParseWith(rt, ctx, v, childCompiler)
-			}
-			return emitKeyedObjectParseWith(rt, ctx, v, strategy == parseStrategyMutate, childCompiler)
-		default:
-			return emitClassParse(rt, ctx, v, strategy)
-		}
-	case reflection.KindArray:
-		return emitArrayParseWith(rt, ctx, v, strategy, childCompiler)
-	case reflection.KindTuple:
-		return emitTupleParseWith(rt, ctx, v, strategy, childCompiler)
-	default:
-		savedV := ctx.Vλl
-		ctx.Vλl = v
-		code := emitParseKind(rt, ctx, strategy)
-		ctx.Vλl = savedV
-		return code
-	}
+	savedV := ctx.Vλl
+	ctx.Vλl = v
+	code := emitParseKind(rt, ctx, strategy, compileParseBaseChild(strategy))
+	ctx.Vλl = savedV
+	return code
 }
 
 func emitPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targetExpr string) (string, bool) {
@@ -375,22 +334,11 @@ func emitPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targe
 	}
 
 	var parts []string
-	if rt.FormatAnnotation != nil {
-		if emitter, ok := formats.LookupForRunType(rt); ok {
-			if validator, ok := emitter.(formats.ParamValidator); ok {
-				for _, msg := range validator.ValidateParams(rt.FormatAnnotation) {
-					ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
-				}
-			}
-			if valCheck := emitter.EmitValidateCheck(rt.FormatAnnotation, targetExpr, ctx); valCheck != "" {
-				parts = append(parts, "("+valCheck+")")
-			}
-		}
+	if valCheck := emitFormatValidateCheck(rt, ctx, targetExpr); valCheck != "" {
+		parts = append(parts, "("+valCheck+")")
 	}
 	if len(rt.Contains) > 0 {
-		for _, msg := range containsContradictions(rt) {
-			ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
-		}
+		emitContainsContradictions(rt, ctx)
 		for _, containsCheck := range rt.Contains {
 			parts = append(parts, "("+emitParseContainsPredicate(ctx, rt, containsCheck, targetExpr)+")")
 		}
@@ -600,10 +548,7 @@ func hoistBoolPredicateFn(ctx *EmitContext, paramName, body, targetExpr string) 
 }
 
 func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, containsCheck *reflection.ContainsCheck, targetExpr string) string {
-	resolved := ctx.ResolveRef(containsCheck.Child)
-	if resolved == nil {
-		panic("parse: unresolvable contains child — dropping it would silently weaken validation")
-	}
+	resolved := resolveParseContainsChild(ctx, containsCheck)
 	boundsOK := func(countExpr string) string {
 		cond := countExpr + " >= " + formats.FormatNumber(containsCheck.Min)
 		if containsCheck.Max >= 0 {
@@ -634,10 +579,7 @@ func emitParseContainsPredicate(ctx *EmitContext, rt *reflection.RunType, contai
 }
 
 func emitParsePropNamesPredicate(ctx *EmitContext, propNames *reflection.RunType, targetExpr string) string {
-	resolved := ctx.ResolveRef(propNames)
-	if resolved == nil {
-		panic("parse: unresolvable propertyNames child — dropping it would silently weaken validation")
-	}
+	resolved := resolveParsePropNamesChild(ctx, propNames)
 	kVar := ctx.NextLocalVar("pk")
 	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, kVar)
 	if noop {
@@ -671,74 +613,179 @@ func emitGroupedPostConstraintPred(members []*reflection.RunType, ctx *EmitConte
 	return strings.Join(preds, " || "), false, true
 }
 
-// directBaseWireGuard returns a pure boolean wire-type check for JSON-natural scalar base shapes,
-// allowing grouped scalar format arms to avoid try/catch even inside mixed unions.
-func directBaseWireGuard(rt *reflection.RunType, ctx *EmitContext, v string) (string, bool) {
+// directBaseWireGuard returns a pure boolean wire-type check for JSON-natural scalar base shapes
+// and whether the kind has a disjoint typeof domain from other scalar kinds.
+func directBaseWireGuard(rt *reflection.RunType, ctx *EmitContext, v string) (guard string, ok bool, scalarDisjoint bool) {
 	if rt == nil {
-		return "", false
+		return "", false, false
 	}
 	switch rt.Kind {
 	case reflection.KindString:
-		return "typeof " + v + " === 'string'", true
+		return "typeof " + v + " === 'string'", true, true
 	case reflection.KindBoolean:
-		return "typeof " + v + " === 'boolean'", true
+		return "typeof " + v + " === 'boolean'", true, true
 	case reflection.KindNull:
-		return v + " === null", true
+		return v + " === null", true, true
 	case reflection.KindNumber:
-		switch ctx.NumberMode() {
-		case constants.NumberModeTypeof:
-			return "typeof " + v + " === 'number'", true
-		case constants.NumberModeNotNaN:
-			return "typeof " + v + " === 'number' && !Number.isNaN(" + v + ")", true
-		default:
-			return "typeof " + v + " === 'number' && Number.isFinite(" + v + ")", true
-		}
+		return numberBaseCheck(ctx.NumberMode(), v), true, true
 	case reflection.KindLiteral:
-		if lit, ok := plainLiteralJS(rt); ok {
-			return v + " === " + lit, true
+		if lit, litOK := plainLiteralJS(rt); litOK {
+			return v + " === " + lit, true, false
 		}
-		return "", false
+		return "", false, false
 	case reflection.KindEnum:
 		if len(rt.Values) == 0 {
-			return "", false
+			return "", false, false
 		}
 		parts := make([]string, 0, len(rt.Values))
 		for _, item := range rt.Values {
 			lit, err := jsLiteralFromAny(item)
 			if err != nil {
-				return "", false
+				return "", false, false
 			}
 			parts = append(parts, v+" === "+lit)
 		}
-		return "(" + strings.Join(parts, " || ") + ")", true
+		return "(" + strings.Join(parts, " || ") + ")", true, false
 	case reflection.KindTemplateLiteral:
-		regex, ok := buildTemplateLiteralRegex(rt)
-		if !ok {
-			return "typeof " + v + " === 'string'", true
+		regex, regexOK := buildTemplateLiteralRegex(rt)
+		if !regexOK {
+			return "typeof " + v + " === 'string'", true, false
 		}
 		reVar := ctx.NextLocalVar("reTL")
 		if !ctx.HasContextItem(reVar) {
 			ctx.SetContextItem(reVar, "const "+reVar+" = new RegExp("+quoteJSDouble(regex)+")")
 		}
-		return "typeof " + v + " === 'string' && " + reVar + ".test(" + v + ")", true
+		return "typeof " + v + " === 'string' && " + reVar + ".test(" + v + ")", true, false
+	case reflection.KindNever,
+		reflection.KindAny,
+		reflection.KindUnknown,
+		reflection.KindVoid,
+		reflection.KindObject,
+		reflection.KindBigInt,
+		reflection.KindSymbol,
+		reflection.KindUndefined,
+		reflection.KindRegexp,
+		reflection.KindClass,
+		reflection.KindObjectLiteral,
+		reflection.KindArray,
+		reflection.KindTuple,
+		reflection.KindProperty,
+		reflection.KindMethod,
+		reflection.KindFunction,
+		reflection.KindParameter,
+		reflection.KindPromise,
+		reflection.KindTypeParameter,
+		reflection.KindUnion,
+		reflection.KindIntersection,
+		reflection.KindTupleMember,
+		reflection.KindEnumMember,
+		reflection.KindRest,
+		reflection.KindIndexSignature,
+		reflection.KindPropertySignature,
+		reflection.KindMethodSignature,
+		reflection.KindInfer,
+		reflection.KindRef,
+		reflection.KindCallSignature:
+		return "", false, false
+	default:
+		return "", false, false
 	}
-	return "", false
 }
 
-func isScalarDisjointKind(kind reflection.ReflectionKind) bool {
-	switch kind {
-	case reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindNull:
-		return true
-	default:
-		return false
+func emitGroupedTryBlock(
+	ctx *EmitContext,
+	v, srcVar string,
+	rep *reflection.RunType,
+	groupRTs []*reflection.RunType,
+	strategy parseStrategy,
+	unionObjectRoot bool,
+	checkMemberKeys bool,
+	guard string,
+	label string,
+	hasMoreArms bool,
+) (string, bool) {
+	compileBase := func(varName string, baseStrategy parseStrategy) RTCode {
+		if unionObjectRoot && baseStrategy == parseStrategyCompact {
+			return emitKeyedObjectParse(rep, ctx, varName, false, compileParseBaseChild(baseStrategy))
+		}
+		return emitParseBase(rep, ctx, varName, baseStrategy)
 	}
+
+	probeMutate := strategy == parseStrategyMutate && hasMoreArms && canMutateInPlace(rep)
+	if probeMutate {
+		probeVar := ctx.NextLocalVar("pr")
+		probeRT := compileBase(probeVar, parseStrategyClone)
+		if probeRT.Type == CodeNS {
+			return "", false
+		}
+		pred, unconstrained, predOK := emitGroupedPostConstraintPred(groupRTs, ctx, probeVar)
+		if !predOK {
+			return "", false
+		}
+		elVar := ctx.NextLocalVar("el")
+		mutateRT := compileBase(elVar, parseStrategyMutate)
+		if mutateRT.Type == CodeNS {
+			return "", false
+		}
+		var inner strings.Builder
+		inner.WriteString("let " + probeVar + " = " + srcVar + ";")
+		inner.WriteString(terminated(probeRT.Code))
+		if checkMemberKeys {
+			inner.WriteString(emitParseUnionMemberKeyCheck(rep, "", ctx, srcVar, probeVar))
+		}
+		if !unconstrained {
+			inner.WriteString("if (!(" + pred + ")) throw utl.invalid('union');")
+		}
+		inner.WriteString("let " + elVar + " = " + srcVar + ";")
+		inner.WriteString(terminated(mutateRT.Code))
+		inner.WriteString(v + " = " + elVar + "; break " + label + ";")
+
+		errVar := ctx.NextLocalVar("e")
+		block := "try {" + inner.String() + "} catch (" + errVar + ") {if (!utl.isInvalid(" + errVar + ")) throw " + errVar + ";}"
+		if guard != "" {
+			return "if (" + guard + ") {" + block + "}", true
+		}
+		return block, true
+	}
+
+	elVar := ctx.NextLocalVar("el")
+	baseRT := compileBase(elVar, strategy)
+	if baseRT.Type == CodeNS {
+		return "", false
+	}
+	pred, unconstrained, predOK := emitGroupedPostConstraintPred(groupRTs, ctx, elVar)
+	if !predOK {
+		return "", false
+	}
+
+	var inner strings.Builder
+	inner.WriteString("let " + elVar + " = " + srcVar + ";")
+	inner.WriteString(terminated(baseRT.Code))
+	if checkMemberKeys {
+		inner.WriteString(emitParseUnionMemberKeyCheck(rep, "", ctx, srcVar, elVar))
+	}
+	if !unconstrained {
+		inner.WriteString("if (!(" + pred + ")) throw utl.invalid('union');")
+	}
+	inner.WriteString(v + " = " + elVar + "; break " + label + ";")
+
+	block := inner.String()
+	if hasMoreArms {
+		errVar := ctx.NextLocalVar("e")
+		block = "try {" + block + "} catch (" + errVar + ") {if (!utl.isInvalid(" + errVar + ")) throw " + errVar + ";}"
+	}
+	if guard != "" {
+		return "if (" + guard + ") {" + block + "}", true
+	}
+	return block, true
 }
 
 func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v string, members []FlatAtomic, hasObjectMembers bool, checkMemberKeys bool, label string, strategy parseStrategy) (string, bool) {
+	compactMode := strategy == parseStrategyCompact
 	keys := make([]string, len(members))
 	groupable := make([]bool, len(members))
 	for i, member := range members {
-		keys[i], groupable[i] = baseShapeKey(member.Resolved, ctx)
+		keys[i], groupable[i] = baseShapeKey(member.Resolved, ctx, compactMode, false)
 	}
 
 	consumed := make([]bool, len(members))
@@ -749,18 +796,21 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v string, members []FlatAt
 			continue
 		}
 		member := members[i]
+		baseGuard, hasBaseGuard, scalarDisjoint := directBaseWireGuard(member.Resolved, ctx, v)
 
 		// Collect a shared-shape group starting at i.
 		var groupIdxs []int
 		if groupable[i] {
 			groupIdxs = append(groupIdxs, i)
-			if isScalarDisjointKind(member.Resolved.Kind) {
-				// Scalar primitives have disjoint typeof domains unless an intervening arm accepts any/unknown.
+			if scalarDisjoint {
+				// Scalar primitives have disjoint typeof domains unless an intervening arm accepts any/unknown
+				// or is a non-groupable arm of the same scalar kind (e.g. overrideParse).
 				for j := i + 1; j < len(members); j++ {
 					if consumed[j] {
 						continue
 					}
-					if members[j].Resolved != nil && (members[j].Resolved.Kind == reflection.KindAny || members[j].Resolved.Kind == reflection.KindUnknown) {
+					other := members[j].Resolved
+					if other != nil && (other.Kind == reflection.KindAny || other.Kind == reflection.KindUnknown || (!groupable[j] && other.Kind == member.Resolved.Kind)) {
 						break
 					}
 					if groupable[j] && keys[j] == keys[i] {
@@ -784,7 +834,7 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v string, members []FlatAt
 				groupRTs[idx] = members[memberIdx].Resolved
 			}
 			// Fast path for scalar base shapes: pure boolean wire guard + combined disjunction, zero try/catch.
-			if baseGuard, ok := directBaseWireGuard(member.Resolved, ctx, v); ok {
+			if hasBaseGuard {
 				pred, unconstrained, predOK := emitGroupedPostConstraintPred(groupRTs, ctx, v)
 				if predOK {
 					for _, memberIdx := range groupIdxs {
@@ -803,44 +853,18 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v string, members []FlatAt
 			remainingArms := hasObjectMembers
 			if !remainingArms {
 				for j := i + 1; j < len(members); j++ {
-					if !consumed[j] && !containsInt(groupIdxs, j) {
+					if !consumed[j] && !slices.Contains(groupIdxs, j) {
 						remainingArms = true
 						break
 					}
 				}
 			}
-			baseStrategy := strategy
-			if strategy == parseStrategyMutate && remainingArms {
-				baseStrategy = parseStrategyClone
-			}
-			elVar := ctx.NextLocalVar("el")
-			baseRT := emitBaseParse(member.Resolved, ctx, elVar, baseStrategy, false)
-			if baseRT.Type != CodeNS {
-				pred, unconstrained, predOK := emitGroupedPostConstraintPred(groupRTs, ctx, elVar)
-				if predOK {
-					for _, memberIdx := range groupIdxs {
-						consumed[memberIdx] = true
-					}
-					var inner strings.Builder
-					inner.WriteString("let " + elVar + " = " + v + ";")
-					inner.WriteString(terminated(baseRT.Code))
-					if !unconstrained {
-						inner.WriteString("if (!(" + pred + ")) throw utl.invalid('union');")
-					}
-					inner.WriteString(v + " = " + elVar + "; break " + label + ";")
-
-					block := inner.String()
-					if remainingArms {
-						errVar := ctx.NextLocalVar("e")
-						block = "try {" + block + "} catch (" + errVar + ") {if (!utl.isInvalid(" + errVar + ")) throw " + errVar + ";}"
-					}
-					if wireGuard := atomicWirePreGuard(member.Resolved, v); wireGuard != "" {
-						arms.WriteString("if (" + wireGuard + ") {" + block + "}")
-					} else {
-						arms.WriteString(block)
-					}
-					continue
+			if block, ok := emitGroupedTryBlock(ctx, v, v, member.Resolved, groupRTs, strategy, false, false, atomicWirePreGuard(member.Resolved, v), label, remainingArms); ok {
+				for _, memberIdx := range groupIdxs {
+					consumed[memberIdx] = true
 				}
+				arms.WriteString(block)
+				continue
 			}
 		}
 
@@ -884,13 +908,14 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v string, members []FlatAt
 	return arms.String(), true
 }
 
-func emitGroupedObjectMemberArms(ctx *EmitContext, v, srcVar string, members []FlatObject, subSlots []parseSubWrapSlot, checkMemberKeys bool, label string, strategy parseStrategy) (string, bool) {
+func emitTryObjectMemberArms(ctx *EmitContext, v, srcVar string, members []FlatObject, subSlots []parseSubWrapSlot, checkMemberKeys bool, label string, strategy parseStrategy) (string, bool) {
+	compactMode := strategy == parseStrategyCompact
 	keys := make([]string, len(members))
 	groupable := make([]bool, len(members))
 	subChecks := make([]string, len(members))
 	for i, member := range members {
 		subChecks[i] = memberSubWrapCheck(member.Resolved, subSlots, ctx)
-		key, ok := baseShapeKey(member.Resolved, ctx)
+		key, ok := baseShapeKey(member.Resolved, ctx, compactMode, true)
 		if ok {
 			if subChecks[i] != "" {
 				key = fmt.Sprintf("%s|sub:%s", key, subChecks[i])
@@ -911,54 +936,22 @@ func emitGroupedObjectMemberArms(ctx *EmitContext, v, srcVar string, members []F
 		}
 
 		if end-i >= 2 {
-			hasMoreArms := end < len(members)
-			baseStrategy := strategy
-			if strategy == parseStrategyMutate && hasMoreArms {
-				// Avoid mutating srcVar in place when a later arm may still need to inspect it.
-				baseStrategy = parseStrategyClone
-			}
 			rep := members[i].Resolved
-			elVar := ctx.NextLocalVar("el")
-			baseRT := emitBaseParse(rep, ctx, elVar, baseStrategy, true)
-			if baseRT.Type != CodeNS {
-				groupRTs := make([]*reflection.RunType, end-i)
-				for k := i; k < end; k++ {
-					groupRTs[k-i] = members[k].Resolved
-				}
-				pred, unconstrained, predOK := emitGroupedPostConstraintPred(groupRTs, ctx, elVar)
-				if predOK {
-					var guards []string
-					if subChecks[i] != "" {
-						guards = append(guards, subChecks[i])
-					}
-					if gate := looseCheckGate(rep, ctx, srcVar); gate != "" {
-						guards = append(guards, gate)
-					}
-
-					var inner strings.Builder
-					inner.WriteString("let " + elVar + " = " + srcVar + ";")
-					inner.WriteString(terminated(baseRT.Code))
-					if checkMemberKeys {
-						inner.WriteString(emitParseUnionMemberKeyCheck(rep, "", ctx, srcVar, elVar))
-					}
-					if !unconstrained {
-						inner.WriteString("if (!(" + pred + ")) throw utl.invalid('union');")
-					}
-					inner.WriteString(v + " = " + elVar + "; break " + label + ";")
-
-					block := inner.String()
-					if hasMoreArms {
-						errVar := ctx.NextLocalVar("e")
-						block = "try {" + block + "} catch (" + errVar + ") {if (!utl.isInvalid(" + errVar + ")) throw " + errVar + ";}"
-					}
-					if len(guards) > 0 {
-						body.WriteString("if (" + strings.Join(guards, " && ") + ") {" + block + "}")
-					} else {
-						body.WriteString(block)
-					}
-					i = end
-					continue
-				}
+			groupRTs := make([]*reflection.RunType, end-i)
+			for k := i; k < end; k++ {
+				groupRTs[k-i] = members[k].Resolved
+			}
+			var guards []string
+			if subChecks[i] != "" {
+				guards = append(guards, subChecks[i])
+			}
+			if gate := looseCheckGate(rep, ctx, srcVar); gate != "" {
+				guards = append(guards, gate)
+			}
+			if block, ok := emitGroupedTryBlock(ctx, v, srcVar, rep, groupRTs, strategy, true, checkMemberKeys, strings.Join(guards, " && "), label, end < len(members)); ok {
+				body.WriteString(block)
+				i = end
+				continue
 			}
 		}
 
@@ -985,13 +978,4 @@ func emitGroupedObjectMemberArms(ctx *EmitContext, v, srcVar string, members []F
 		i++
 	}
 	return body.String(), true
-}
-
-func containsInt(slice []int, target int) bool {
-	for _, v := range slice {
-		if v == target {
-			return true
-		}
-	}
-	return false
 }

@@ -28,9 +28,9 @@ cloning run once, followed by a single disjunction over the format checks (`if (
 ## Direction
 
 - Inspect `ts-go-runtypes/pkg/cachegen/typefunctions/parse_union.go` (and `parse.go` / `formats/`).
-- Define a canonical **base-shape key** (stripping `FormatAnnotation` / `Contains` / `PatternProps` / `PropNames`
+- Define a canonical **base-shape key** (stripping `FormatAnnotation` / `Contains` / `PropNames`
   post-constraints while preserving exact structural shape, property names, optionality, base wire types, and
-  exclusions for `overrideParse` or class serializers).
+  exclusions for `overrideParse`, `PatternProps`, or class serializers).
 - When two or more arms in an undiscriminated union share the same base-shape key:
   1. Emit the base-type validation, wire transforms, and single-pass clone (preserving `T_<id>` typing in
      `emitMode: 'ts'`) once.

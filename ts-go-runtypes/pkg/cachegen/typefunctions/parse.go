@@ -76,27 +76,56 @@ func (emitter ParseEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ Cod
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	base := emitParseKind(rt, ctx, emitter.strategy)
+	base := emitParseKind(rt, ctx, emitter.strategy, compileParseChild)
 	return applyParsePostConstraints(rt, ctx, base)
+}
+
+func emitFormatValidateCheck(rt *reflection.RunType, ctx *EmitContext, targetExpr string) string {
+	if rt.FormatAnnotation == nil {
+		return ""
+	}
+	emitter, ok := formats.LookupForRunType(rt)
+	if !ok {
+		return ""
+	}
+	if validator, ok := emitter.(formats.ParamValidator); ok {
+		for _, msg := range validator.ValidateParams(rt.FormatAnnotation) {
+			ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
+		}
+	}
+	return emitter.EmitValidateCheck(rt.FormatAnnotation, targetExpr, ctx)
+}
+
+func emitContainsContradictions(rt *reflection.RunType, ctx *EmitContext) {
+	for _, msg := range containsContradictions(rt) {
+		ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
+	}
+}
+
+func resolveParseContainsChild(ctx *EmitContext, containsCheck *reflection.ContainsCheck) *reflection.RunType {
+	resolved := ctx.ResolveRef(containsCheck.Child)
+	if resolved == nil {
+		panic("parse: unresolvable contains child — dropping it would silently weaken validation")
+	}
+	return resolved
+}
+
+func resolveParsePropNamesChild(ctx *EmitContext, propNames *reflection.RunType) *reflection.RunType {
+	resolved := ctx.ResolveRef(propNames)
+	if resolved == nil {
+		panic("parse: unresolvable propertyNames child — dropping it would silently weaken validation")
+	}
+	return resolved
 }
 
 func applyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
 	if base.Type == CodeS && rt.FormatAnnotation != nil {
-		if emitter, ok := formats.LookupForRunType(rt); ok {
-			if validator, ok := emitter.(formats.ParamValidator); ok {
-				for _, msg := range validator.ValidateParams(rt.FormatAnnotation) {
-					ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
-				}
-			}
-			if valCheck := emitter.EmitValidateCheck(rt.FormatAnnotation, ctx.Vλl, ctx); valCheck != "" {
-				base.Code = terminated(base.Code) + "if (!(" + valCheck + ")) throw utl.invalid(" + jsquote.Single(rt.FormatAnnotation.Name) + ");"
-			}
+		if valCheck := emitFormatValidateCheck(rt, ctx, ctx.Vλl); valCheck != "" {
+			base.Code = terminated(base.Code) + "if (!(" + valCheck + ")) throw utl.invalid(" + jsquote.Single(rt.FormatAnnotation.Name) + ");"
 		}
 	}
 	if base.Type == CodeS && len(rt.Contains) > 0 {
-		for _, msg := range containsContradictions(rt) {
-			ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
-		}
+		emitContainsContradictions(rt, ctx)
 		for _, containsCheck := range rt.Contains {
 			base.Code = terminated(base.Code) + emitParseContainsCheck(ctx, rt, containsCheck)
 		}
@@ -134,10 +163,7 @@ func parseValidateMatchExpr(ctx *EmitContext, resolved *reflection.RunType, item
 }
 
 func emitParseContainsCheck(ctx *EmitContext, rt *reflection.RunType, containsCheck *reflection.ContainsCheck) string {
-	resolved := ctx.ResolveRef(containsCheck.Child)
-	if resolved == nil {
-		panic("parse: unresolvable contains child — dropping it would silently weaken validation")
-	}
+	resolved := resolveParseContainsChild(ctx, containsCheck)
 	loop := containsLoop(ctx, rt)
 	boundsFail := func(countExpr string) string {
 		cond := countExpr + " < " + formats.FormatNumber(containsCheck.Min)
@@ -178,10 +204,7 @@ func emitParsePatternPropCheck(ctx *EmitContext, patternProp *reflection.Pattern
 }
 
 func emitParsePropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) string {
-	resolved := ctx.ResolveRef(propNames)
-	if resolved == nil {
-		panic("parse: unresolvable propertyNames child — dropping it would silently weaken validation")
-	}
+	resolved := resolveParsePropNamesChild(ctx, propNames)
 	kVar := ctx.NextLocalVar("pk")
 	matchExpr, noop, supported := parseValidateMatchExpr(ctx, resolved, kVar)
 	if noop {
@@ -193,7 +216,7 @@ func emitParsePropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) st
 	return "for (const " + kVar + " in " + ctx.Vλl + ") {if (!(" + matchExpr + ")) throw utl.invalid('object');}"
 }
 
-func emitParseKind(rt *reflection.RunType, ctx *EmitContext, strategy parseStrategy) RTCode {
+func emitParseKind(rt *reflection.RunType, ctx *EmitContext, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
 	v := ctx.Vλl
 	switch rt.Kind {
 	case reflection.KindAny, reflection.KindUnknown:
@@ -221,14 +244,14 @@ func emitParseKind(rt *reflection.RunType, ctx *EmitContext, strategy parseStrat
 		return emitBigIntParse(ctx, v)
 
 	case reflection.KindObjectLiteral:
-		return emitObjectParse(rt, ctx, v, strategy)
+		return emitObjectParse(rt, ctx, v, strategy, compileChild)
 
 	case reflection.KindProperty, reflection.KindPropertySignature, reflection.KindIndexSignature:
 		// Consumed inline by emitObjectParse.
 		return RTCode{Code: "", Type: CodeS}
 
 	case reflection.KindClass:
-		return emitClassParse(rt, ctx, v, strategy)
+		return emitClassParse(rt, ctx, v, strategy, compileChild)
 
 	case reflection.KindLiteral:
 		return emitLiteralParse(rt, ctx, v)
@@ -240,10 +263,10 @@ func emitParseKind(rt *reflection.RunType, ctx *EmitContext, strategy parseStrat
 		return emitTemplateLiteralParse(rt, ctx, v)
 
 	case reflection.KindArray:
-		return emitArrayParse(rt, ctx, v, strategy)
+		return emitArrayParse(rt, ctx, v, strategy, compileChild)
 
 	case reflection.KindTuple:
-		return emitTupleParse(rt, ctx, v, strategy)
+		return emitTupleParse(rt, ctx, v, strategy, compileChild)
 
 	case reflection.KindTupleMember:
 		// Consumed inline by emitTupleParse.
@@ -294,7 +317,7 @@ func emitBigIntParse(ctx *EmitContext, v string) RTCode {
 	}
 }
 
-func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy) RTCode {
+func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
 	if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
 		expected := jsquote.Single(info.Builtin)
 		return RTCode{
@@ -320,11 +343,11 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 			Type: CodeS,
 		}
 	case reflection.SubKindSet:
-		return emitSetParse(rt, ctx, v)
+		return emitSetParse(rt, ctx, v, compileChild)
 	case reflection.SubKindMap:
-		return emitMapParse(rt, ctx, v)
+		return emitMapParse(rt, ctx, v, compileChild)
 	case reflection.SubKindNone:
-		return wrapParseWithClassSerializer(rt, ctx, v, emitObjectParse(rt, ctx, v, strategy))
+		return wrapParseWithClassSerializer(rt, ctx, v, emitObjectParse(rt, ctx, v, strategy, compileChild))
 	case reflection.SubKindNonSerializable:
 		return RTCode{Code: "", Type: CodeNS}
 	default:
@@ -371,18 +394,14 @@ func isSyntheticPatternPropSig(sig *reflection.RunType) bool {
 
 type parseChildCompiler func(ctx *EmitContext, child *reflection.RunType, prefix string) (string, RTCode, bool)
 
-func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy) RTCode {
+func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
 	if strategy == parseStrategyCompact && !objectHasIndexSignature(rt, ctx) {
-		return emitCompactObjectParse(rt, ctx, v)
+		return emitCompactObjectParse(rt, ctx, v, compileChild)
 	}
-	return emitKeyedObjectParse(rt, ctx, v, strategy == parseStrategyMutate)
+	return emitKeyedObjectParse(rt, ctx, v, strategy == parseStrategyMutate, compileChild)
 }
 
-func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return emitCompactObjectParseWith(rt, ctx, v, compileParseChild)
-}
-
-func emitCompactObjectParseWith(rt *reflection.RunType, ctx *EmitContext, v string, compileChild parseChildCompiler) RTCode {
+func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, compileChild parseChildCompiler) RTCode {
 	if isCallableValue(rt, ctx) {
 		return RTCode{Code: "", Type: CodeNS}
 	}
@@ -439,11 +458,7 @@ func emitCompactObjectParseWith(rt *reflection.RunType, ctx *EmitContext, v stri
 	return RTCode{Code: body.String(), Type: CodeS}
 }
 
-func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mutate bool) RTCode {
-	return emitKeyedObjectParseWith(rt, ctx, v, mutate, compileParseChild)
-}
-
-func emitKeyedObjectParseWith(rt *reflection.RunType, ctx *EmitContext, v string, mutate bool, compileChild parseChildCompiler) RTCode {
+func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mutate bool, compileChild parseChildCompiler) RTCode {
 	if isCallableValue(rt, ctx) {
 		return RTCode{Code: "", Type: CodeNS}
 	}
@@ -663,11 +678,7 @@ func compileParseChild(ctx *EmitContext, child *reflection.RunType, prefix strin
 	return varName, rtCode, rtCode.Type != CodeNS
 }
 
-func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy) RTCode {
-	return emitArrayParseWith(rt, ctx, v, strategy, compileParseChild)
-}
-
-func emitArrayParseWith(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
+func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
 	if rt.Child == nil {
 		return RTCode{Code: "", Type: CodeNS}
 	}
@@ -702,11 +713,7 @@ func emitArrayParseWith(rt *reflection.RunType, ctx *EmitContext, v string, stra
 	return RTCode{Code: body.String(), Type: CodeS}
 }
 
-func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy) RTCode {
-	return emitTupleParseWith(rt, ctx, v, strategy, compileParseChild)
-}
-
-func emitTupleParseWith(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
+func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
 	mutate := strategy == parseStrategyMutate
 	if len(rt.Children) == 0 {
 		code := "if (!Array.isArray(" + v + ") || " + v + ".length !== 0) throw utl.invalid('tuple');"
@@ -858,11 +865,7 @@ func emitTupleMemberSlotParseWith(member *reflection.RunType, ctx *EmitContext, 
 	return "let " + elVar + " = " + v + "[" + idxLit + "];" + terminated(childRT.Code) + rVar + "[" + idxLit + "] = " + elVar + ";", true
 }
 
-func emitSetParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return emitSetParseWith(rt, ctx, v, compileParseChild)
-}
-
-func emitSetParseWith(rt *reflection.RunType, ctx *EmitContext, v string, compileChild parseChildCompiler) RTCode {
+func emitSetParse(rt *reflection.RunType, ctx *EmitContext, v string, compileChild parseChildCompiler) RTCode {
 	itemType := setItemType(rt, ctx)
 	sVar := ctx.NextLocalVar("s")
 	iVar := ctx.NextLocalVar("i")
@@ -885,11 +888,7 @@ func emitSetParseWith(rt *reflection.RunType, ctx *EmitContext, v string, compil
 	return RTCode{Code: body.String(), Type: CodeS}
 }
 
-func emitMapParse(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return emitMapParseWith(rt, ctx, v, compileParseChild)
-}
-
-func emitMapParseWith(rt *reflection.RunType, ctx *EmitContext, v string, compileChild parseChildCompiler) RTCode {
+func emitMapParse(rt *reflection.RunType, ctx *EmitContext, v string, compileChild parseChildCompiler) RTCode {
 	keyType, valueType := mapKeyValueTypes(rt, ctx)
 	mVar := ctx.NextLocalVar("m")
 	iVar := ctx.NextLocalVar("i")

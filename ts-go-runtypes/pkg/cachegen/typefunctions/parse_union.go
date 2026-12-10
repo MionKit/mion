@@ -39,7 +39,7 @@ func compileUnionObjectMemberParse(ctx *EmitContext, member FlatObject, prefix s
 	varName := ctx.NextLocalVar(prefix)
 	savedV := ctx.Vλl
 	ctx.Vλl = varName
-	base := emitKeyedObjectParse(member.Resolved, ctx, varName, false)
+	base := emitKeyedObjectParse(member.Resolved, ctx, varName, false, compileParseChild)
 	rtCode := applyParsePostConstraints(member.Resolved, ctx, base)
 	ctx.Vλl = savedV
 	return varName, rtCode, rtCode.Type != CodeNS
@@ -369,10 +369,6 @@ func emitParseUnionTryArm(ctx *EmitContext, v, srcVar, elVar, childCode string, 
 	return block.String()
 }
 
-func emitTryObjectMemberArms(ctx *EmitContext, v, srcVar string, members []FlatObject, subSlots []parseSubWrapSlot, checkMemberKeys bool, label string, strategy parseStrategy) (string, bool) {
-	return emitGroupedObjectMemberArms(ctx, v, srcVar, members, subSlots, checkMemberKeys, label, strategy)
-}
-
 func emitTryObjectMembersParse(ctx *EmitContext, v, srcVar string, members []FlatObject, subSlots []parseSubWrapSlot, checkMemberKeys bool, strategy parseStrategy) (string, bool) {
 	label := ctx.NextLocalVar("u")
 	arms, ok := emitTryObjectMemberArms(ctx, v, srcVar, members, subSlots, checkMemberKeys, label, strategy)
@@ -448,40 +444,17 @@ func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext, v string) (s
 	if rt == nil || hasParsePostConstraints(rt) {
 		return "", false
 	}
-	switch rt.Kind {
-	case reflection.KindAny, reflection.KindUnknown:
+	if rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown {
 		return "", true
-	case reflection.KindString:
-		return "typeof " + v + " === 'string'", true
-	case reflection.KindBoolean:
-		return "typeof " + v + " === 'boolean'", true
-	case reflection.KindNull:
-		return v + " === null", true
-	case reflection.KindNumber:
-		if ctx.NumberMode() == constants.NumberModeTypeof {
-			return "typeof " + v + " === 'number'", true
-		}
-		return "", false
-	case reflection.KindLiteral:
-		if lit, ok := plainLiteralJS(rt); ok {
-			return v + " === " + lit, true
-		}
-		return "", false
-	case reflection.KindEnum:
-		if len(rt.Values) == 0 {
-			return "", false
-		}
-		parts := make([]string, 0, len(rt.Values))
-		for _, item := range rt.Values {
-			lit, err := jsLiteralFromAny(item)
-			if err != nil {
-				return "", false
-			}
-			parts = append(parts, v+" === "+lit)
-		}
-		return strings.Join(parts, " || "), true
 	}
-	return "", false
+	if rt.Kind == reflection.KindNumber && ctx.NumberMode() != constants.NumberModeTypeof {
+		return "", false
+	}
+	if rt.Kind == reflection.KindTemplateLiteral {
+		return "", false
+	}
+	guard, ok, _ := directBaseWireGuard(rt, ctx, v)
+	return guard, ok
 }
 
 // Cheap wire-type pre-filter so non-matching values skip try/catch.

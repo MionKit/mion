@@ -26,6 +26,12 @@ type SharedNumFmtUnion = TF.Number<{lt: 10}> | TF.Number<{gt: 20}>;
 type SharedObjFmtUnion = {age: TF.Number<{lt: 10}>} | {age: TF.Number<{gt: 20}>};
 type SharedEnvelopedObjFmtUnion = {joined: Date; age: TF.Number<{lt: 10}>} | {joined: Date; age: TF.Number<{gt: 20}>};
 type SharedMixedObjFmtUnion = {age: TF.Number<{lt: 10}>} | {age: TF.Number<{gt: 20}>} | {label: string};
+type SharedArrFmtUnion = TF.Number<{lt: 10}>[] | TF.Number<{gt: 20}>[];
+type SharedTupFmtUnion = [TF.Number<{lt: 10}>, TF.String<{minLength: 3}>?] | [TF.Number<{gt: 20}>, TF.String<{maxLength: 2}>?];
+type SharedContainsUnion =
+  | TF.FormattedArray<number[], {contains: TF.Number<{lt: 10}>}>
+  | TF.FormattedArray<number[], {contains: TF.Number<{gt: 20}>}>;
+type SharedUnconstrainedObjUnion = {age: TF.Number<{gt: 20}>} | {age: number};
 
 interface DiscA {
   kind: 'a';
@@ -596,6 +602,56 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     }
     expect(parseMixed({age: 'bad', label: 'ok'})).toEqual({label: 'ok'});
     expect(parseMixed({age: 15, label: 'ok'})).toEqual({label: 'ok'});
+
+    const parseMixedMutate = createParseFn<SharedMixedObjFmtUnion>(undefined, {strategy: 'mutate'});
+    const oracleMixedMutate = createReferenceParse<SharedMixedObjFmtUnion>(
+      createRestoreFromJsonFn<SharedMixedObjFmtUnion>(undefined, {strategy: 'mutate'}),
+      createValidateFn<SharedMixedObjFmtUnion>()
+    );
+    const mutateInputs: unknown[] = [{age: 5, extra: 7}, {age: 15, label: 'ok', extra: 9}, {age: 15}];
+    for (const input of mutateInputs) {
+      assertParseMatchesOracle(parseMixedMutate, oracleMixedMutate, input, {allowInputMutation: true});
+    }
+
+    const parseArr = createParseFn<SharedArrFmtUnion>();
+    const oracleArr = createReferenceParse<SharedArrFmtUnion>(
+      createRestoreFromJsonFn<SharedArrFmtUnion>(),
+      createValidateFn<SharedArrFmtUnion>()
+    );
+    const arrInputs: unknown[] = [[1, 2], [25, 30], [5, 25], [15], 'bad', null];
+    for (const input of arrInputs) {
+      assertParseMatchesOracle(parseArr, oracleArr, input);
+    }
+
+    const parseTup = createParseFn<SharedTupFmtUnion>();
+    const oracleTup = createReferenceParse<SharedTupFmtUnion>(
+      createRestoreFromJsonFn<SharedTupFmtUnion>(),
+      createValidateFn<SharedTupFmtUnion>()
+    );
+    const tupInputs: unknown[] = [[5], [5, 'abcd'], [5, 'a'], [25], [25, 'ab'], [25, 'abcd'], [15, 'ab'], 'bad'];
+    for (const input of tupInputs) {
+      assertParseMatchesOracle(parseTup, oracleTup, input);
+    }
+
+    const parseContains = createParseFn<SharedContainsUnion>();
+    const oracleContains = createReferenceParse<SharedContainsUnion>(
+      createRestoreFromJsonFn<SharedContainsUnion>(),
+      createValidateFn<SharedContainsUnion>()
+    );
+    const containsInputs: unknown[] = [[15, 5], [15, 25], [15, 16], [], 'bad'];
+    for (const input of containsInputs) {
+      assertParseMatchesOracle(parseContains, oracleContains, input);
+    }
+
+    const parseUnc = createParseFn<SharedUnconstrainedObjUnion>();
+    const oracleUnc = createReferenceParse<SharedUnconstrainedObjUnion>(
+      createRestoreFromJsonFn<SharedUnconstrainedObjUnion>(),
+      createValidateFn<SharedUnconstrainedObjUnion>()
+    );
+    const uncInputs: unknown[] = [{age: 5}, {age: 25}, {age: 'bad'}, {}];
+    for (const input of uncInputs) {
+      assertParseMatchesOracle(parseUnc, oracleUnc, input);
+    }
   });
 
   it('shared-shape grouped format unions match oracle (reflection)', () => {
@@ -615,6 +671,24 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
       assertParseMatchesOracle(parseObj, oracleObj, input);
     }
 
+    const sampleEnv = {
+      joined: new Date('2026-01-01T00:00:00.000Z'),
+      age: 5 as TF.Number<{lt: 10}>,
+    } as SharedEnvelopedObjFmtUnion;
+    const encEnv = createJsonEncoderFn(sampleEnv);
+    const parseEnv = createParseFn(sampleEnv);
+    const oracleEnv = createReferenceParse<SharedEnvelopedObjFmtUnion>(
+      createRestoreFromJsonFn(sampleEnv),
+      createValidateFn(sampleEnv)
+    );
+    for (const val of [
+      {joined: new Date('2026-01-01T00:00:00.000Z'), age: 5 as TF.Number<{lt: 10}>},
+      {joined: new Date('2026-06-01T00:00:00.000Z'), age: 25 as TF.Number<{gt: 20}>},
+    ] as SharedEnvelopedObjFmtUnion[]) {
+      assertParseMatchesOracle(parseEnv, oracleEnv, encodeToWire(encEnv, val));
+    }
+    assertParseMatchesOracle(parseEnv, oracleEnv, [-1, {joined: '2026-01-01T00:00:00.000Z', age: 15}]);
+
     const sampleMixed = {label: 'ok'} as SharedMixedObjFmtUnion;
     const parseMixed = createParseFn(sampleMixed);
     const oracleMixed = createReferenceParse<SharedMixedObjFmtUnion>(
@@ -626,5 +700,56 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
       assertParseMatchesOracle(parseMixed, oracleMixed, input);
     }
     expect(parseMixed({age: 'bad', label: 'ok'})).toEqual({label: 'ok'});
+
+    const parseMixedMutate = createParseFn(sampleMixed, {strategy: 'mutate'});
+    const oracleMixedMutate = createReferenceParse<SharedMixedObjFmtUnion>(
+      createRestoreFromJsonFn(sampleMixed, {strategy: 'mutate'}),
+      createValidateFn(sampleMixed)
+    );
+    const mutateReflInputs: unknown[] = [
+      {age: 5, extra: 7},
+      {age: 15, label: 'ok', extra: 9},
+    ];
+    for (const input of mutateReflInputs) {
+      assertParseMatchesOracle(parseMixedMutate, oracleMixedMutate, input, {allowInputMutation: true});
+    }
+
+    const sampleArr = [25] as SharedArrFmtUnion;
+    const parseArr = createParseFn(sampleArr);
+    const oracleArr = createReferenceParse<SharedArrFmtUnion>(createRestoreFromJsonFn(sampleArr), createValidateFn(sampleArr));
+    const arrReflInputs: unknown[] = [[1, 2], [25, 30], [5, 25], [15]];
+    for (const input of arrReflInputs) {
+      assertParseMatchesOracle(parseArr, oracleArr, input);
+    }
+
+    const sampleTup = [5, 'abcd'] as SharedTupFmtUnion;
+    const parseTup = createParseFn(sampleTup);
+    const oracleTup = createReferenceParse<SharedTupFmtUnion>(createRestoreFromJsonFn(sampleTup), createValidateFn(sampleTup));
+    const tupReflInputs: unknown[] = [[5], [5, 'abcd'], [5, 'a'], [25, 'ab'], [25, 'abcd']];
+    for (const input of tupReflInputs) {
+      assertParseMatchesOracle(parseTup, oracleTup, input);
+    }
+
+    const sampleContains = [15, 5] as SharedContainsUnion;
+    const parseContains = createParseFn(sampleContains);
+    const oracleContains = createReferenceParse<SharedContainsUnion>(
+      createRestoreFromJsonFn(sampleContains),
+      createValidateFn(sampleContains)
+    );
+    const containsReflInputs: unknown[] = [[15, 5], [15, 25], [15, 16], []];
+    for (const input of containsReflInputs) {
+      assertParseMatchesOracle(parseContains, oracleContains, input);
+    }
+
+    const sampleUnc = {age: 5} as SharedUnconstrainedObjUnion;
+    const parseUnc = createParseFn(sampleUnc);
+    const oracleUnc = createReferenceParse<SharedUnconstrainedObjUnion>(
+      createRestoreFromJsonFn(sampleUnc),
+      createValidateFn(sampleUnc)
+    );
+    const uncReflInputs: unknown[] = [{age: 5}, {age: 25}, {age: 'bad'}];
+    for (const input of uncReflInputs) {
+      assertParseMatchesOracle(parseUnc, oracleUnc, input);
+    }
   });
 });

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -550,7 +551,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if strings.Contains(code, "try {") {
 			t.Errorf("grouped number format union must not emit try/catch:\n%s", code)
 		}
-		if strings.Count(code, "typeof v === 'number' && Number.isFinite(v)") != 1 {
+		if strings.Count(code, "if (Number.isFinite(v))") != 1 {
 			t.Errorf("want single finite number guard:\n%s", code)
 		}
 		for _, want := range []string{"v > 18", "v > 21", " || ", "utl.invalid('union')"} {
@@ -675,13 +676,16 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		}
 	})
 
-	t.Run("parseMutate uses clone mode for group when more arms follow", func(t *testing.T) {
+	t.Run("parseMutate probes on clone then mutates srcVar in place when more arms follow", func(t *testing.T) {
 		code, unsupported := compileParseWithEmitter(t, uObjMixed, types, ParseEmitter{strategy: parseStrategyMutate})
 		if unsupported {
 			t.Fatal("expected supported")
 		}
 		if !strings.Contains(code, "const r0 = {};") {
-			t.Errorf("mixed mutate group must clone instead of mutating srcVar in place:\n%s", code)
+			t.Errorf("mixed mutate group must probe on a clone first:\n%s", code)
+		}
+		if !strings.Contains(code, "let el1 = v;") || !strings.Contains(code, "el1.age = ") {
+			t.Errorf("mixed mutate group must mutate srcVar in place once probe passes:\n%s", code)
 		}
 	})
 
@@ -695,6 +699,198 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		}
 		if strings.Count(code, "Number.isFinite(") != 1 {
 			t.Errorf("want single base number check in compact mode:\n%s", code)
+		}
+	})
+
+	t.Run("parseCompact does not group nested objects with different property slot order", func(t *testing.T) {
+		propX18 := makeProp("pX18", "x", "gt18", false)
+		propX21 := makeProp("pX21", "x", "gt21", false)
+		propYStr := makeProp("pYStr", "y", "str", false)
+		innerXY := &reflection.RunType{ID: "innerXY", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pX18"), makeRef("pYStr")}}
+		innerYX := &reflection.RunType{ID: "innerYX", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pYStr"), makeRef("pX21")}}
+		propInA := makeProp("pInA", "inner", "innerXY", false)
+		propInB := makeProp("pInB", "inner", "innerYX", false)
+		wrapA := &reflection.RunType{ID: "wrapA", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pInA")}}
+		wrapB := &reflection.RunType{ID: "wrapB", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pInB")}}
+		uCompactOrder := &reflection.RunType{ID: "uCompactOrder", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("wrapA"), makeRef("wrapB")}}
+		localTypes := map[string]*reflection.RunType{
+			"str": strRT, "gt18": gt18RT, "gt21": gt21RT,
+			"pX18": propX18, "pX21": propX21, "pYStr": propYStr,
+			"innerXY": innerXY, "innerYX": innerYX,
+			"pInA": propInA, "pInB": propInB, "wrapA": wrapA, "wrapB": wrapB, "uCompactOrder": uCompactOrder,
+		}
+		code, unsupported := compileParseWithEmitter(t, uCompactOrder, localTypes, ParseEmitter{strategy: parseStrategyCompact})
+		if unsupported {
+			t.Fatal("expected supported")
+		}
+		if strings.Count(code, "try {") < 2 {
+			t.Errorf("compact nested objects with differing slot order must not be grouped:\n%s", code)
+		}
+	})
+
+	t.Run("non-contiguous scalar grouping stops on unknown or same-kind overrideParse", func(t *testing.T) {
+		unknownRT := &reflection.RunType{ID: "unk", Kind: reflection.KindUnknown}
+		uWithUnknown := &reflection.RunType{ID: "uWithUnk", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("email"), makeRef("unk"), makeRef("uuid")}}
+		overrideStr := &reflection.RunType{ID: "ovStr", Kind: reflection.KindString, Overrides: map[string]string{"parseClone": "ov_hash"}}
+		uWithOverride := &reflection.RunType{ID: "uWithOv", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("email"), makeRef("ovStr"), makeRef("uuid")}}
+		localTypes := map[string]*reflection.RunType{
+			"email": emailRT, "uuid": uuidRT, "unk": unknownRT, "ovStr": overrideStr,
+			"uWithUnk": uWithUnknown, "uWithOv": uWithOverride,
+		}
+
+		unkCode, unsupported := compileParseWithEmitter(t, uWithUnknown, localTypes, ParseEmitter{})
+		if unsupported {
+			t.Fatal("uWithUnknown: expected supported")
+		}
+		if strings.Contains(unkCode, " || ") {
+			t.Errorf("unknown between email and uuid must stop scalar grouping:\n%s", unkCode)
+		}
+
+		ovCode, unsupported := compileParseWithEmitter(t, uWithOverride, localTypes, ParseEmitter{})
+		if unsupported {
+			t.Fatal("uWithOverride: expected supported")
+		}
+		if strings.Contains(ovCode, " || ") {
+			t.Errorf("same-kind overrideParse between email and uuid must stop scalar grouping:\n%s", ovCode)
+		}
+	})
+
+	t.Run("non-scalar atomic grouping covers Array, Tuple, Set, and Map", func(t *testing.T) {
+		arr18 := &reflection.RunType{ID: "arr18", Kind: reflection.KindArray, Child: makeRef("gt18")}
+		arr21 := &reflection.RunType{ID: "arr21", Kind: reflection.KindArray, Child: makeRef("gt21")}
+		uArr := &reflection.RunType{ID: "uArr", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("arr18"), makeRef("arr21")}}
+
+		pos0, pos1, pos2 := 0, 1, 2
+		tupReq18 := &reflection.RunType{ID: "tr18", Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("gt18")}
+		tupOptEmail := &reflection.RunType{ID: "toEm", Kind: reflection.KindTupleMember, Position: &pos1, Optional: true, Child: makeRef("email")}
+		tupRestArr18 := &reflection.RunType{ID: "trest18", Kind: reflection.KindTupleMember, Position: &pos2, Flags: []string{"rest"}, Child: makeRef("gt18")}
+		tupReq21 := &reflection.RunType{ID: "tr21", Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("gt21")}
+		tupOptUuid := &reflection.RunType{ID: "toUu", Kind: reflection.KindTupleMember, Position: &pos1, Optional: true, Child: makeRef("uuid")}
+		tupRestArr21 := &reflection.RunType{ID: "trest21", Kind: reflection.KindTupleMember, Position: &pos2, Flags: []string{"rest"}, Child: makeRef("gt21")}
+		tupA := &reflection.RunType{ID: "tupA", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("tr18"), makeRef("toEm"), makeRef("trest18")}}
+		tupB := &reflection.RunType{ID: "tupB", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("tr21"), makeRef("toUu"), makeRef("trest21")}}
+		uTup := &reflection.RunType{ID: "uTup", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("tupA"), makeRef("tupB")}}
+
+		set18 := &reflection.RunType{ID: "set18", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Arguments: []*reflection.RunType{{ID: "tpS", Kind: reflection.KindTypeParameter, Child: makeRef("gt18")}}}
+		map18 := &reflection.RunType{ID: "map18", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, Arguments: []*reflection.RunType{
+			{ID: "tpMK", Kind: reflection.KindTypeParameter, Child: makeRef("email")},
+			{ID: "tpMV", Kind: reflection.KindTypeParameter, Child: makeRef("gt18")},
+		}}
+		pSet18 := makeProp("pSet18", "s", "set18", false)
+		pMap18 := makeProp("pMap18", "m", "map18", false)
+		objCollA := &reflection.RunType{ID: "objCollA", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pSet18"), makeRef("pMap18"), makeRef("pAge18")}}
+		objCollB := &reflection.RunType{ID: "objCollB", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pSet18"), makeRef("pMap18"), makeRef("pAge21")}}
+		uColl := &reflection.RunType{ID: "uColl", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("objCollA"), makeRef("objCollB")}}
+
+		localTypes := map[string]*reflection.RunType{
+			"gt18": gt18RT, "gt21": gt21RT, "email": emailRT, "uuid": uuidRT,
+			"pAge18": pAge18, "pAge21": pAge21,
+			"arr18": arr18, "arr21": arr21, "uArr": uArr,
+			"tr18": tupReq18, "toEm": tupOptEmail, "trest18": tupRestArr18,
+			"tr21": tupReq21, "toUu": tupOptUuid, "trest21": tupRestArr21,
+			"tupA": tupA, "tupB": tupB, "uTup": uTup,
+			"set18": set18, "map18": map18,
+			"pSet18": pSet18, "pMap18": pMap18,
+			"objCollA": objCollA, "objCollB": objCollB, "uColl": uColl,
+		}
+
+		for _, tc := range []struct {
+			name string
+			root *reflection.RunType
+		}{
+			{"array", uArr},
+			{"tuple", uTup},
+			{"set+map object", uColl},
+		} {
+			code, unsupported := compileParseWithEmitter(t, tc.root, localTypes, ParseEmitter{})
+			if unsupported {
+				t.Fatalf("%s: expected supported", tc.name)
+			}
+			if strings.Contains(code, "try {") {
+				t.Errorf("%s: solo shared-shape group must not emit try/catch:\n%s", tc.name, code)
+			}
+			if !strings.Contains(code, " || ") {
+				t.Errorf("%s: want combined disjunction predicate:\n%s", tc.name, code)
+			}
+		}
+	})
+
+	t.Run("Contains and PropNames group cleanly without try/catch", func(t *testing.T) {
+		arrContainsA := &reflection.RunType{
+			ID: "arrCA", Kind: reflection.KindArray, Child: makeRef("num"),
+			SchemaChecks: reflection.SchemaChecks{Contains: []*reflection.ContainsCheck{{Child: makeRef("gt18"), Min: 1, Max: -1}}},
+		}
+		arrContainsB := &reflection.RunType{
+			ID: "arrCB", Kind: reflection.KindArray, Child: makeRef("num"),
+			SchemaChecks: reflection.SchemaChecks{Contains: []*reflection.ContainsCheck{{Child: makeRef("gt21"), Min: 2, Max: 4}}},
+		}
+		uContains := &reflection.RunType{ID: "uContains", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("arrCA"), makeRef("arrCB")}}
+
+		pPlain := makeProp("pPlain", "a", "str", false)
+		objPNA := &reflection.RunType{ID: "objPNA", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pPlain")}, SchemaChecks: reflection.SchemaChecks{PropNames: []*reflection.RunType{makeRef("email")}}}
+		objPNB := &reflection.RunType{ID: "objPNB", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pPlain")}, SchemaChecks: reflection.SchemaChecks{PropNames: []*reflection.RunType{makeRef("uuid")}}}
+		uPropNames := &reflection.RunType{ID: "uPropNames", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("objPNA"), makeRef("objPNB")}}
+
+		localTypes := map[string]*reflection.RunType{
+			"str": strRT, "num": numRT, "gt18": gt18RT, "gt21": gt21RT, "email": emailRT, "uuid": uuidRT,
+			"arrCA": arrContainsA, "arrCB": arrContainsB, "uContains": uContains,
+			"pPlain": pPlain, "objPNA": objPNA, "objPNB": objPNB, "uPropNames": uPropNames,
+		}
+
+		cCode, unsupported := compileParseWithEmitter(t, uContains, localTypes, ParseEmitter{})
+		if unsupported || strings.Contains(cCode, "try {") || !strings.Contains(cCode, " || ") {
+			t.Errorf("Contains group want no try/catch and combined disjunction:\n%s", cCode)
+		}
+		pnCode, unsupported := compileParseWithEmitter(t, uPropNames, localTypes, ParseEmitter{})
+		if unsupported || strings.Contains(pnCode, "try {") || !strings.Contains(pnCode, " || ") {
+			t.Errorf("PropNames group want no try/catch and combined disjunction:\n%s", pnCode)
+		}
+	})
+
+	t.Run("unconstrained arm mixed with constrained arm omits predicate check", func(t *testing.T) {
+		uScalarUnconstrained := &reflection.RunType{ID: "uScUnc", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("email"), makeRef("str")}}
+		pAgePlain := makeProp("pAgePlain", "age", "num", false)
+		objAgePlain := &reflection.RunType{ID: "objAgePlain", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pAgePlain")}}
+		uObjUnconstrained := &reflection.RunType{ID: "uObjUnc", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("objAge18"), makeRef("objAgePlain")}}
+		localTypes := map[string]*reflection.RunType{
+			"str": strRT, "num": numRT, "email": emailRT, "gt18": gt18RT,
+			"pAge18": pAge18, "objAge18": objAge18, "pAgePlain": pAgePlain, "objAgePlain": objAgePlain,
+			"uScUnc": uScalarUnconstrained, "uObjUnc": uObjUnconstrained,
+		}
+
+		scCode, unsupported := compileParseWithEmitter(t, uScalarUnconstrained, localTypes, ParseEmitter{})
+		if unsupported || strings.Contains(scCode, "try {") || strings.Contains(scCode, " || ") {
+			t.Errorf("unconstrained scalar group must collapse to base guard only:\n%s", scCode)
+		}
+		objCode, unsupported := compileParseWithEmitter(t, uObjUnconstrained, localTypes, ParseEmitter{})
+		if unsupported || strings.Contains(objCode, "try {") || strings.Contains(objCode, "> 18") {
+			t.Errorf("unconstrained object group must omit redundant format check:\n%s", objCode)
+		}
+	})
+
+	t.Run("invalid format params inside grouped arm still emit CodeFMTInvalidParams", func(t *testing.T) {
+		badNum := &reflection.RunType{
+			ID: "badNum", Kind: reflection.KindNumber,
+			FormatAnnotation: &reflection.FormatAnnotation{Name: "numberFormat", Params: map[string]any{"integer": true, "multipleOf": 0.5}},
+		}
+		uBad := &reflection.RunType{ID: "uBad", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("gt18"), makeRef("badNum")}}
+		localTypes := map[string]*reflection.RunType{"gt18": gt18RT, "badNum": badNum, "uBad": uBad}
+
+		walker := NewWalker(uBad, "prs_uBad", ParseEmitter{})
+		walker.RefTable = localTypes
+		walker.InnerPrefix = "prs_"
+		var sink []diagnostics.Diagnostic
+		walker.DiagSink = &sink
+		walker.Compile()
+		found := false
+		for _, finding := range walker.findings {
+			if finding.Code == diagnostics.CodeFMTInvalidParams {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("expected CodeFMTInvalidParams diagnostic for invalid params in grouped arm, got %v", walker.findings)
 		}
 	})
 
@@ -719,6 +915,8 @@ func TestBaseShapeKeyAndPostConstraint_EveryKindHasARow(t *testing.T) {
 		rt             *reflection.RunType
 		wantGroupable  bool
 		wantPredAccept bool
+		wantWireGuard  bool
+		wantDisjoint   bool
 	}
 	cases := map[reflection.ReflectionKind]kindExpect{
 		reflection.KindNever:             {rt: &reflection.RunType{ID: "k", Kind: reflection.KindNever}, wantGroupable: false, wantPredAccept: false},
@@ -726,16 +924,16 @@ func TestBaseShapeKeyAndPostConstraint_EveryKindHasARow(t *testing.T) {
 		reflection.KindUnknown:           {rt: &reflection.RunType{ID: "k", Kind: reflection.KindUnknown}, wantGroupable: true, wantPredAccept: true},
 		reflection.KindVoid:              {rt: &reflection.RunType{ID: "k", Kind: reflection.KindVoid}, wantGroupable: true, wantPredAccept: true},
 		reflection.KindObject:            {rt: &reflection.RunType{ID: "k", Kind: reflection.KindObject}, wantGroupable: true, wantPredAccept: true},
-		reflection.KindString:            {rt: &reflection.RunType{ID: "k", Kind: reflection.KindString}, wantGroupable: true, wantPredAccept: true},
-		reflection.KindNumber:            {rt: &reflection.RunType{ID: "k", Kind: reflection.KindNumber}, wantGroupable: true, wantPredAccept: true},
-		reflection.KindBoolean:           {rt: &reflection.RunType{ID: "k", Kind: reflection.KindBoolean}, wantGroupable: true, wantPredAccept: true},
+		reflection.KindString:            {rt: &reflection.RunType{ID: "k", Kind: reflection.KindString}, wantGroupable: true, wantPredAccept: true, wantWireGuard: true, wantDisjoint: true},
+		reflection.KindNumber:            {rt: &reflection.RunType{ID: "k", Kind: reflection.KindNumber}, wantGroupable: true, wantPredAccept: true, wantWireGuard: true, wantDisjoint: true},
+		reflection.KindBoolean:           {rt: &reflection.RunType{ID: "k", Kind: reflection.KindBoolean}, wantGroupable: true, wantPredAccept: true, wantWireGuard: true, wantDisjoint: true},
 		reflection.KindSymbol:            {rt: &reflection.RunType{ID: "k", Kind: reflection.KindSymbol}, wantGroupable: false, wantPredAccept: false},
 		reflection.KindBigInt:            {rt: &reflection.RunType{ID: "k", Kind: reflection.KindBigInt}, wantGroupable: true, wantPredAccept: true},
-		reflection.KindNull:              {rt: &reflection.RunType{ID: "k", Kind: reflection.KindNull}, wantGroupable: true, wantPredAccept: true},
+		reflection.KindNull:              {rt: &reflection.RunType{ID: "k", Kind: reflection.KindNull}, wantGroupable: true, wantPredAccept: true, wantWireGuard: true, wantDisjoint: true},
 		reflection.KindUndefined:         {rt: &reflection.RunType{ID: "k", Kind: reflection.KindUndefined}, wantGroupable: true, wantPredAccept: true},
 		reflection.KindRegexp:            {rt: &reflection.RunType{ID: "k", Kind: reflection.KindRegexp}, wantGroupable: false, wantPredAccept: false},
-		reflection.KindLiteral:           {rt: &reflection.RunType{ID: "k", Kind: reflection.KindLiteral, Literal: "x"}, wantGroupable: true, wantPredAccept: true},
-		reflection.KindTemplateLiteral:   {rt: &reflection.RunType{ID: "k", Kind: reflection.KindTemplateLiteral}, wantGroupable: true, wantPredAccept: true},
+		reflection.KindLiteral:           {rt: &reflection.RunType{ID: "k", Kind: reflection.KindLiteral, Literal: "x"}, wantGroupable: true, wantPredAccept: true, wantWireGuard: true},
+		reflection.KindTemplateLiteral:   {rt: &reflection.RunType{ID: "k", Kind: reflection.KindTemplateLiteral}, wantGroupable: true, wantPredAccept: true, wantWireGuard: true},
 		reflection.KindProperty:          {rt: propA, wantGroupable: false, wantPredAccept: false},
 		reflection.KindMethod:            {rt: &reflection.RunType{ID: "k", Kind: reflection.KindMethod}, wantGroupable: false, wantPredAccept: false},
 		reflection.KindFunction:          {rt: &reflection.RunType{ID: "k", Kind: reflection.KindFunction}, wantGroupable: false, wantPredAccept: false},
@@ -743,7 +941,7 @@ func TestBaseShapeKeyAndPostConstraint_EveryKindHasARow(t *testing.T) {
 		reflection.KindPromise:           {rt: &reflection.RunType{ID: "k", Kind: reflection.KindPromise, Child: makeRef("str")}, wantGroupable: false, wantPredAccept: false},
 		reflection.KindClass:             {rt: &reflection.RunType{ID: "k", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}, wantGroupable: true, wantPredAccept: true},
 		reflection.KindTypeParameter:     {rt: &reflection.RunType{ID: "k", Kind: reflection.KindTypeParameter}, wantGroupable: false, wantPredAccept: false},
-		reflection.KindEnum:              {rt: &reflection.RunType{ID: "k", Kind: reflection.KindEnum, Values: []any{"a", "b"}}, wantGroupable: true, wantPredAccept: true},
+		reflection.KindEnum:              {rt: &reflection.RunType{ID: "k", Kind: reflection.KindEnum, Values: []any{"a", "b"}}, wantGroupable: true, wantPredAccept: true, wantWireGuard: true},
 		reflection.KindUnion:             {rt: &reflection.RunType{ID: "u", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str")}}, wantGroupable: true, wantPredAccept: true},
 		reflection.KindIntersection:      {rt: &reflection.RunType{ID: "k", Kind: reflection.KindIntersection}, wantGroupable: false, wantPredAccept: false},
 		reflection.KindArray:             {rt: &reflection.RunType{ID: "k", Kind: reflection.KindArray, Child: makeRef("str")}, wantGroupable: true, wantPredAccept: true},
@@ -769,13 +967,17 @@ func TestBaseShapeKeyAndPostConstraint_EveryKindHasARow(t *testing.T) {
 			t.Errorf("ReflectionKind(%d) missing from TestBaseShapeKeyAndPostConstraint_EveryKindHasARow", kind)
 			continue
 		}
-		_, gotGroupable := baseShapeKey(tc.rt, ctx)
+		_, gotGroupable := baseShapeKey(tc.rt, ctx, false, false)
 		if gotGroupable != tc.wantGroupable {
 			t.Errorf("kind %d: baseShapeKey ok=%v, want %v", kind, gotGroupable, tc.wantGroupable)
 		}
 		_, gotPredAccept := emitPostConstraintPredicate(tc.rt, ctx, "v")
 		if gotPredAccept != tc.wantPredAccept {
 			t.Errorf("kind %d: emitPostConstraintPredicate ok=%v, want %v", kind, gotPredAccept, tc.wantPredAccept)
+		}
+		_, gotWireGuard, gotDisjoint := directBaseWireGuard(tc.rt, ctx, "v")
+		if gotWireGuard != tc.wantWireGuard || gotDisjoint != tc.wantDisjoint {
+			t.Errorf("kind %d: directBaseWireGuard ok=%v disjoint=%v, want ok=%v disjoint=%v", kind, gotWireGuard, gotDisjoint, tc.wantWireGuard, tc.wantDisjoint)
 		}
 	}
 }
