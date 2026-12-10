@@ -10,9 +10,11 @@ type Middle = {scores: [boolean, ...string[], number]};
 describe('a rest before other tuple items, short wire', () => {
   const strategies: [
     string,
-    (v: unknown) => string | undefined,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (v: any) => string | undefined,
     (s: string) => unknown,
-    (v: unknown) => string | undefined,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (v: any) => string | undefined,
     (s: string) => unknown,
   ][] = [
     [

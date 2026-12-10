@@ -20,9 +20,9 @@ export interface SerializationCase {
   serializeNotes?: string | string[];
 
   /** One thunk per strategy, named for it; only `mutateEncoder` + `mutateDecoder` keeps undeclared keys. **/
-  cloneEncoder: () => JsonEncoderFn;
-  mutateEncoder: () => JsonEncoderFn;
-  compactEncoder: () => JsonEncoderFn;
+  cloneEncoder: () => JsonEncoderFn<any>;
+  mutateEncoder: () => JsonEncoderFn<any>;
+  compactEncoder: () => JsonEncoderFn<any>;
 
   /** `cloneDecoder` drops undeclared keys; `mutateDecoder` passes them through untouched. **/
   cloneDecoder: () => JsonDecoderFn;
@@ -94,7 +94,7 @@ export interface SerializationCase {
   /** Value-first variants (`createJsonEncoderFn(rt)`), the JSON pair on the default clone strategy. Each thunk builds
    *  its `RT.*` model inline BY DESIGN, staying self-contained for benchmarks, code extraction and doc-gen.
    *  REQUIRED: a thunk, or `'not-supported'` when no `RT.*` builder can express it (say why in `serializeNotes`). **/
-  schemaEncoder: SchemaThunk<JsonEncoderFn>;
+  schemaEncoder: SchemaThunk<JsonEncoderFn<any>>;
   schemaDecoder: SchemaThunk<JsonDecoderFn>;
 
   /** Native scriptc build/run skip metadata (only for real scriptc limits). **/

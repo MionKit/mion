@@ -130,7 +130,7 @@ describe('a declared `__proto__` member is dropped, and the rest of the type wor
 
   it('the member is absent from the wire and from the decoded value', () => {
     const encode = createJsonEncoderFn<Wire>(undefined, {strategy: 'clone'});
-    const text = encode({...value}) as string;
+    const text = encode({...value} as unknown as Wire) as string;
     expect(Object.keys(JSON.parse(text))).toEqual(['ok']);
     const out = createJsonDecoderFn<Wire>()(text) as Record<string, unknown>;
     expect(out).toEqual({ok: 1});
@@ -198,7 +198,7 @@ describe('a declared `prototype` or `constructor` member is ordinary', () => {
     // Checked by round trip, because `compact` writes a positional array where
     // an absent optional is a null placeholder rather than a missing key.
     for (const strategy of ['clone', 'mutate', 'compact'] as const) {
-      const text = optionalEncoders[strategy]({ok: 1}) as string;
+      const text = optionalEncoders[strategy]({ok: 1} as unknown as Optionals) as string;
       expect(text, strategy).not.toContain('function');
       expect(decoders[strategy](text), strategy).toEqual({ok: 1});
     }

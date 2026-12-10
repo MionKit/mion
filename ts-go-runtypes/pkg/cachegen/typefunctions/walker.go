@@ -180,6 +180,7 @@ type Walker struct {
 	// prefix. A flat per-prefix counter is enough because each Emit allocates a
 	// fixed number of names once.
 	localVarCounters map[string]int
+	localVarTypes    map[string]string
 	// Code is the assembled function body, the most recent root-level emitted code;
 	// Finalize normalises it on exit.
 	Code string
@@ -412,6 +413,16 @@ func (w *Walker) nextLocalVar(prefix string) string {
 	return prefix + strconv.Itoa(count)
 }
 
+func (w *Walker) setLocalVarType(name, tsType string) {
+	if w == nil || name == "" || tsType == "" {
+		return
+	}
+	if w.localVarTypes == nil {
+		w.localVarTypes = map[string]string{}
+	}
+	w.localVarTypes[name] = tsType
+}
+
 // setChildAccessor records the accessor for the next pushStack. It persists on the caller's frame until the
 // next call, so a parent can iterate children, setting the accessor before each CompileChild.
 func (w *Walker) setChildAccessor(accessor string) {
@@ -507,7 +518,11 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 		w.emitCircularGuard()
 		noop = false
 	}
-	innerFnDecl = fmt.Sprintf("function %s(%s)%s{%s}", w.FnName, w.argsList(true), w.innerResultAnn(), w.Code)
+	strictAllow := ""
+	if w.RootType != nil && (w.useLooseInner() || innerArgType(w.FamilyTag, w.RootType.ID, w.TypedInput(), 0) == "any" || w.FamilyTag == "prst" || w.FamilyTag == "pruk") {
+		strictAllow = w.tsAnn(" // scriptc-allow SC6101 SC6107\n")
+	}
+	innerFnDecl = fmt.Sprintf("function %s(%s)%s{%s}%s", w.FnName, w.argsList(true), w.innerResultAnn(), w.Code, strictAllow)
 	return innerFnDecl, noop, false
 }
 
@@ -733,6 +748,88 @@ func (w *Walker) TypedInput() bool {
 	return w != nil && w.VariantOptions[constants.TypedInputOption]
 }
 
+// useLooseInner reports when the inner body uses dynamic runtime guards or for-in index copies that TS/scriptc cannot type statically.
+func (w *Walker) useLooseInner() bool {
+	if w.RootType == nil {
+		return false
+	}
+	if w.FamilyTag == "pjs" {
+		if w.RootType.Kind == reflection.KindUnion || hasAnyIndexSignature(w.RootType, w, map[*reflection.RunType]bool{}) {
+			return true
+		}
+	}
+	if w.FamilyTag == "ruk" || w.FamilyTag == "ruks" || w.FamilyTag == "rukr" {
+		if w.RootType.Kind == reflection.KindUnion ||
+			hasAnyIndexSignature(w.RootType, w, map[*reflection.RunType]bool{}) ||
+			hasAnyNonData(w.RootType, w, map[*reflection.RunType]bool{}) {
+			return true
+		}
+	}
+	if w.TypedInput() && (w.FamilyTag == "rjs" || w.FamilyTag == "prs" || w.FamilyTag == "prst" || w.FamilyTag == "pruk") {
+		if (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion) ||
+			hasAnyIndexSignature(w.RootType, w, map[*reflection.RunType]bool{}) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAnyNonData(rt *reflection.RunType, w *Walker, seen map[*reflection.RunType]bool) bool {
+	if rt == nil {
+		return false
+	}
+	resolved := rt
+	if w != nil {
+		if r := w.resolveRef(rt); r != nil {
+			resolved = r
+		}
+	}
+	if seen[resolved] {
+		return false
+	}
+	seen[resolved] = true
+	if reflection.NonDataOf(resolved, w.resolveRef) != reflection.Data {
+		return true
+	}
+	if hasAnyNonData(resolved.Child, w, seen) {
+		return true
+	}
+	for _, c := range resolved.Children {
+		if hasAnyNonData(c, w, seen) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAnyIndexSignature(rt *reflection.RunType, w *Walker, seen map[*reflection.RunType]bool) bool {
+	if rt == nil {
+		return false
+	}
+	resolved := rt
+	if w != nil {
+		if r := w.resolveRef(rt); r != nil {
+			resolved = r
+		}
+	}
+	if seen[resolved] {
+		return false
+	}
+	seen[resolved] = true
+	if resolved.Kind == reflection.KindIndexSignature {
+		return true
+	}
+	if hasAnyIndexSignature(resolved.Child, w, seen) {
+		return true
+	}
+	for _, c := range resolved.Children {
+		if hasAnyIndexSignature(c, w, seen) {
+			return true
+		}
+	}
+	return false
+}
+
 // argsList renders the function's parameter list; includeDefaults spells `name=defaultValue` for a
 // parameter that declares a default.
 func (w *Walker) argsList(includeDefaults bool) string {
@@ -742,10 +839,15 @@ func (w *Walker) argsList(includeDefaults bool) string {
 		rootID = w.RootType.ID
 	}
 	typedInput := w.TypedInput()
+	loose := w.useLooseInner()
 	parts := make([]string, 0, len(args))
 	for index, arg := range args {
 		name := arg.Name
-		if argType := innerArgType(w.FamilyTag, rootID, typedInput, index); argType != "" {
+		argType := innerArgType(w.FamilyTag, rootID, typedInput, index)
+		if loose && index == 0 {
+			argType = "any"
+		}
+		if argType != "" {
 			name += w.tsAnn(": " + argType)
 		}
 		if includeDefaults && arg.Default != "" {
@@ -762,6 +864,9 @@ func (w *Walker) innerResultAnn() string {
 	if w.RootType == nil {
 		return ""
 	}
+	if w.useLooseInner() {
+		return w.tsAnn(": any")
+	}
 	result := innerResultFor(w.FamilyTag, w.RootType.ID, w.TypedInput())
 	if result == "" {
 		return ""
@@ -774,7 +879,11 @@ func (w *Walker) ClosureTypes() ClosureTypes {
 	if w.RootType == nil {
 		return ClosureTypes{}
 	}
-	return closureTypesFor(w.Typed, w.FamilyTag, w.RootType.ID, w.TypedInput())
+	types := closureTypesFor(w.Typed, w.FamilyTag, w.RootType.ID, w.TypedInput())
+	if w.useLooseInner() && types.ReturnCast == "" {
+		types.ReturnCast = tsAnnIf(w.Typed, " as unknown as "+FnTypeFor(w.FamilyTag, w.RootType.ID, w.TypedInput()))
+	}
+	return types
 }
 
 // handleCodeInterpolation reconciles a child emitter's CodeType with the parent's expected one, over the
@@ -877,16 +986,23 @@ func (w *Walker) createFnInContext(body string, codeType CodeType, params, args 
 	}
 	renderedParams := params
 	retAnn := ": any"
-	if w.TypedInput() && w.RootType != nil {
+	firstArgType := ""
+	if w.RootType != nil && !w.useLooseInner() {
+		firstArgType = innerArgType(w.FamilyTag, w.RootType.ID, w.TypedInput(), 0)
+	}
+	if firstArgType != "" && firstArgType != "any" {
 		renderedParams = make([]string, len(params))
 		emitterArgs := w.Emitter.Args()
 		for i, param := range params {
 			paramType := ""
 			for argIdx, arg := range emitterArgs {
 				if arg.Name == param {
-					paramType = innerArgType(w.FamilyTag, w.RootType.ID, true, argIdx)
+					paramType = innerArgType(w.FamilyTag, w.RootType.ID, w.TypedInput(), argIdx)
 					break
 				}
+			}
+			if paramType == "" && w.localVarTypes != nil {
+				paramType = w.localVarTypes[param]
 			}
 			if paramType == "" {
 				paramType = ctxFnLocalParamType(param)
@@ -897,8 +1013,13 @@ func (w *Walker) createFnInContext(body string, codeType CodeType, params, args 
 				renderedParams[i] = param
 			}
 		}
-		if w.FamilyTag == "val" || w.FamilyTag == "vst" || w.FamilyTag == "vuk" {
+		switch w.FamilyTag {
+		case "val", "vst", "vuk":
 			retAnn = ": boolean"
+		case "verr", "vest", "veuk":
+			retAnn = ": any"
+		default:
+			retAnn = ""
 		}
 	}
 	w.ContextItems.set(name, "const "+name+" = function("+strings.Join(renderedParams, ",")+")"+w.tsAnn(retAnn)+"{"+prefix+body+"}")

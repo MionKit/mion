@@ -8,7 +8,7 @@
 import type {CompiledPureFunction, PureFunction as PureFn, PureFunctionFactory as PureFnFactory} from './types.ts';
 import type {RTUtils} from './rtUtils.ts';
 import {getRTUtils} from './rtUtils.ts';
-import {initFromTuple, isEntryTuple, type EntryTuple} from './entryTuple.ts';
+import {initFromTuple, isEntryTuple} from './entryTuple.ts';
 import type {
   InjectPureFnId,
   PureFunction as PureFunctionMarker,
@@ -48,7 +48,7 @@ function registerCore(caller: string, arg: unknown, id: string | undefined, wrap
     );
   }
   if (isEntryTuple(arg)) {
-    initFromTuple(arg as EntryTuple);
+    initFromTuple(arg);
     const registered = getRTUtils().getCompiledPureFnByKey(id);
     if (registered) return id as PureFnId;
     // An entry tuple that doesn't register its own id is an emitter bug, louder here than a lookup miss much later.
@@ -88,8 +88,10 @@ function registerCore(caller: string, arg: unknown, id: string | undefined, wrap
 export function registerPureFnFactory<F extends (rtUtils: RTUtils) => PureFn, ID extends string = string>(
   createPureFn: PureFunctionFactoryMarker<F> | null,
   id?: InjectPureFnId<F> & ID
-): PureFnId<ID> {
-  return registerCore('registerPureFnFactory', createPureFn, id, false) as PureFnId<ID>;
+): PureFnId<ID>;
+// oxfmt-ignore
+export function registerPureFnFactory(createPureFn: unknown, id?: unknown): PureFnId { // scriptc-allow SC6107
+  return registerCore('registerPureFnFactory', createPureFn, id as string | undefined, false);
 }
 
 /** DIRECT registration: `fn` is the pure function ITSELF and the compiler wraps it into `() => fn`. */
@@ -97,6 +99,8 @@ export function registerPureFnFactory<F extends (rtUtils: RTUtils) => PureFn, ID
 export function registerPureFn<F extends PureFn, ID extends string = string>(
   fn: PureFunctionMarker<F> | null,
   id?: InjectPureFnId<F> & ID
-): PureFnId<ID> {
-  return registerCore('registerPureFn', fn, id, true) as PureFnId<ID>;
+): PureFnId<ID>;
+// oxfmt-ignore
+export function registerPureFn(fn: unknown, id?: unknown): PureFnId { // scriptc-allow SC6107
+  return registerCore('registerPureFn', fn, id as string | undefined, true);
 }

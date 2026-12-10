@@ -85,7 +85,7 @@ export function expectThrowsTypeError(fn: () => unknown): void {
   expect(caught instanceof TypeError).toBe(true);
 }
 
-export function encodeToWire(encode: (v: unknown) => string | undefined, value: unknown): unknown {
+export function encodeToWire<T>(encode: (v: T) => string | undefined, value: T): unknown {
   const json = encode(value);
   return json === undefined ? undefined : JSON.parse(json);
 }

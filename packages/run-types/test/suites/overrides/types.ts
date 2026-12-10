@@ -24,7 +24,7 @@ export interface OverrideCase {
   errorsValue: unknown;
 
   /** jsonEncoder — encodes `jsonValue` to the hand-tuned `jsonString`. */
-  jsonEncoder: () => JsonEncoderFn;
+  jsonEncoder: () => JsonEncoderFn<any>;
   /** jsonDecoder — the inverse: decodes `jsonString` back to `jsonValue`. */
   jsonDecoder: () => JsonDecoderFn;
   jsonValue: unknown;

@@ -131,3 +131,16 @@ func TestAnnotate_EveryBindingKindHasARow(t *testing.T) {
 		}
 	}
 }
+
+func TestFunctionAllowDynamic(t *testing.T) {
+	got := FunctionAllowDynamic("function(utl: RTUtils){ return function _f(obj){ return obj } }")
+	want := "function(_utl: RTUtils){ return function _f(obj?: any){ // scriptc-allow SC6101 SC6107\n return obj } }"
+	if got != want {
+		t.Errorf("FunctionAllowDynamic:\n got: %q\nwant: %q", got, want)
+	}
+	// Pre-annotated parameters stay untouched with no scriptc-allow comment.
+	typed := FunctionAllowDynamic("function(x: number){ return x + 1 }")
+	if typed != "function(x: number){ return x + 1 }" {
+		t.Errorf("FunctionAllowDynamic on typed fn = %q", typed)
+	}
+}

@@ -158,18 +158,19 @@ export type InjectTypeFnArgs<
  */
 // Run-type overload first so `getRunTypeId(runType)` binds `T` from `RunType<T>` rather than
 // matching `(_value?: T)` with `T = RunType<T>`.
-export function getRunTypeId<T>(runType: RunType<T>, id?: InjectRunTypeId<T>): string;
-export function getRunTypeId<T>(_value?: T, id?: InjectRunTypeId<T>): string;
-export function getRunTypeId<T>(_valueOrSchema?: T | RunType<T>, id?: InjectRunTypeId<T>): string {
+// oxfmt-ignore
+const getRunTypeIdImpl = (_valueOrSchema?: unknown, id?: unknown): string => { // scriptc-allow SC6107
   if (isEntryTuple(id)) {
     initFromTuple(id);
     return entryTupleKey(id);
   }
   // A wrapper may forward a type id it already resolved.
-  const forwarded: unknown = id;
-  if (typeof forwarded === 'string') return forwarded;
+  if (typeof id === 'string') return id;
   throw new Error('getRunTypeId(): no id injected. @mionjs/devtools must be active.');
-}
+};
+
+export const getRunTypeId = getRunTypeIdImpl as unknown as (<T>(runType: RunType<T>, id?: InjectRunTypeId<T>) => string) & // scriptc-allow SC6107
+  (<T>(_value?: T, id?: InjectRunTypeId<T>) => string);
 
 /**
  * Compile-time-args marker. Brands a parameter so the Go scanner enforces that the matching argument

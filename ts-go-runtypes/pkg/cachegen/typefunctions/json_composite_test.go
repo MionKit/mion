@@ -37,13 +37,18 @@ func compositeBodyFor(t *testing.T, tag string) string {
 func TestJsonComposite_DirectFnBind_DecoderClone(t *testing.T) {
 	body := compositeBodyFor(t, "jdCL")
 	rjsKey := operations.PlainHash("restoreFromJsonClone") + "_obj1"
+	rjsTypedKey := operations.VariantHash("restoreFromJsonClone", []string{constants.TypedInputOption}) + "_obj1"
 	for _, want := range []string{
+		"const rjsTypedFn = utl.getRT('" + rjsTypedKey + "').fn",
 		"const rjsFn = utl.getRT('" + rjsKey + "').fn",
-		"try{w=JSON.parse(s);}catch(e){if(!(e instanceof TypeError))throw e;w=JSON.parse(s);}return rjsFn(w);",
+		"try{return rjsTypedFn(JSON.parse(s));}catch(e){if(!(e instanceof TypeError))throw e;return rjsFn(JSON.parse(s));}",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("jdCL body missing %q:\n%s", want, body)
 		}
+	}
+	if strings.Contains(body, "let w") {
+		t.Errorf("jdCL body must not box through let w:\n%s", body)
 	}
 	if strings.Contains(body, "e ? e.fn") || strings.Contains(body, "(function(") {
 		t.Errorf("jdCL body must carry no guarded resolver IIFE or inline fallback:\n%s", body)
@@ -104,9 +109,11 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 	for _, tc := range cloneCases {
 		bothBody := compositeBodyFor(t, tc.tag)
 		primKey := operations.PlainHash(tc.primOp) + "_obj1"
+		primTypedKey := operations.VariantHash(tc.primOp, []string{constants.TypedInputOption}) + "_obj1"
 		for _, want := range []string{
+			"const pTypedFn = utl.getRT('" + primTypedKey + "').fn",
 			"const pFn = utl.getRT('" + primKey + "').fn",
-			"let w;try{w=JSON.parse(s);}catch(e){if(!(e instanceof TypeError))throw e;w=JSON.parse(s);}return pFn(w);",
+			"try{return pTypedFn(JSON.parse(s));}catch(e){if(!(e instanceof TypeError))throw e;return pFn(JSON.parse(s));}",
 		} {
 			if !strings.Contains(bothBody, want) {
 				t.Errorf("%s both body missing %q:\n%s", tc.tag, want, bothBody)
@@ -117,11 +124,15 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 		tsEntry := compositeEntryFor(t, tc.tag, constants.EmitTS, runType, nil)
 		tsBody := tsEntry.ArgsText()
 		for _, want := range []string{
-			"let w: unknown;try{w=JSON.parse(s) as W_obj1;}catch(e: any){if(!(e instanceof TypeError))throw e;w=JSON.parse(s);}return pFn(w);",
+			"const pTypedFn = utl.getRT<(v: W_obj1) => T_obj1>('" + primTypedKey + "')!.fn",
+			"try{return pTypedFn(JSON.parse(s) as W_obj1);}catch(e: any){if(!(e instanceof TypeError))throw e;return pFn(JSON.parse(s));}",
 		} {
 			if !strings.Contains(tsBody, want) {
 				t.Errorf("%s ts body missing %q:\n%s", tc.tag, want, tsBody)
 			}
+		}
+		if strings.Contains(tsBody, "let w") {
+			t.Errorf("%s ts body must not box through let w:\n%s", tc.tag, tsBody)
 		}
 		bothEntry := compositeEntryFor(t, tc.tag, constants.EmitBoth, runType, nil)
 		if tsEntry.Args[2] != bothEntry.Args[2] {

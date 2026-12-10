@@ -130,7 +130,7 @@ func (CompactForJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ Co
 		return RTCode{Code: "", Type: CodeS}
 
 	case reflection.KindLiteral:
-		return emitLiteralPrepareForJsonClone(rt, v)
+		return emitLiteralPrepareForJsonClone(rt, ctx, v)
 
 	case reflection.KindArray:
 		return emitArrayPrepareForJsonClone(rt, ctx, v)

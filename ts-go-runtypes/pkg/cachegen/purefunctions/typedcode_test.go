@@ -10,13 +10,13 @@ import (
 func TestCreatePureFnTS_TypesEveryImplicitAny(t *testing.T) {
 	cases := []struct{ code, want string }{
 		{"return function _err(pth, er, expected, accessPath = []) {er.push({expected, path: pth});};",
-			"function(_utl?: any){return function _err(pth?: any, er?: any, expected?: any, _accessPath: any = []) {er.push({expected, path: pth});};}"},
+			"function(_utl?: any){ // scriptc-allow SC6101 SC6107\nreturn function _err(pth?: any, er?: any, expected?: any, _accessPath: any = []) { // scriptc-allow SC6101 SC6107\ner.push({expected, path: pth});};}"},
 		{"return (v) => v.map(x => x + 1).filter(async y => y);",
-			"function(_utl?: any){return (v?: any) => v.map((x?: any) => x + 1).filter(async (y?: any) => y);}"},
+			"function(_utl?: any){ // scriptc-allow SC6101 SC6107\nreturn (v?: any) => v.map((x?: any) => x + 1).filter(async (y?: any) => y);}"},
 		{"const out = {a: 1}; let last; const list = []; for (const k in out) last = k; try {} catch (err) {} return [list, last];",
-			"function(_utl?: any){const out: any = {a: 1}; let last: any; const list: any[] = []; for (const k in out) last = k; try {} catch (err: any) {} return [list, last];}"},
+			"function(_utl?: any){ // scriptc-allow SC6101 SC6107\nconst out: any = {a: 1}; let last: any; const list: any[] = []; for (const k in out) last = k; try {} catch (err: any) {} return [list, last];}"},
 		{"return ({a, b}, ...more) => a + b + more.length + utl.x;",
-			"function(utl?: any){return ({a, b}: any, ...more: any) => a + b + more.length + utl.x;}"},
+			"function(utl?: any){ // scriptc-allow SC6101 SC6107\nreturn ({a, b}: any, ...more: any) => a + b + more.length + utl.x;}"},
 	}
 	for _, c := range cases {
 		if got := createPureFnTS(c.code, []string{"utl"}); got != c.want {
@@ -25,7 +25,7 @@ func TestCreatePureFnTS_TypesEveryImplicitAny(t *testing.T) {
 	}
 }
 
-var annotations = regexp.MustCompile(`\??: any|\b_`)
+var annotations = regexp.MustCompile(` // scriptc-allow [^\n]*\n|\??: any|\b_`)
 
 // TestCreatePureFnTS_KeepsTheShippedCode: the typed factory differs from the JS one only by insertions.
 func TestCreatePureFnTS_KeepsTheShippedCode(t *testing.T) {

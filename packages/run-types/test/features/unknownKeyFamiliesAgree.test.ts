@@ -45,7 +45,7 @@ interface Row {
     /** Held back unbuilt: a refusing row throws at factory creation, not on the call. **/
     makeRemoveUnknownKeys: () => (value: never) => unknown;
     cloneJsonDecoder: JsonDecoderFn;
-    cloneEncoder: JsonEncoderFn;
+    cloneEncoder: JsonEncoderFn<any>;
   };
 }
 

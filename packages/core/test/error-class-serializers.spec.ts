@@ -90,7 +90,7 @@ describe('mion error classes round-trip through mion decoders', () => {
     // TypedError/RpcError declare message/name as optional + @nonEnumerable and set them
     // non-enumerable at runtime, so RunTypes' enumerability guard drops them from the
     // serialized envelope (mion exposes `publicMessage`, not the internal `message`).
-    const encode = createJsonEncoderFn<RpcError<string>>();
+    const encode = createJsonEncoderFn<RpcError<string, {x: number}>>();
     const wire = encode(
       new RpcError({publicMessage: 'safe', message: 'internal-secret', type: 'e', errorData: {x: 1}, id: 'id9'})
     )!;

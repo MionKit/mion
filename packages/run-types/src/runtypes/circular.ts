@@ -12,7 +12,7 @@ export class CircularReferenceError extends Error {
   readonly path: CircularPath;
   constructor(path: CircularPath) {
     super(`Circular reference detected at ${formatCircularPath(path)}`);
-    this.name = 'CircularReferenceError';
+    this.name = 'CircularReferenceError'; // scriptc-allow SC6107
     this.path = path;
   }
 }

@@ -57,6 +57,16 @@ func DemandForOp(op Operation, optionNames []string, strategy string, rejectCirc
 					FnHash:        FnHashFor(primitive, optionNames, "", false),
 					ComposedBy:    op.Name,
 				})
+				if primitive.SupportsTypedWire() {
+					typedOpts := append(append([]string(nil), optionNames...), constants.TypedInputOption)
+					demands = append(demands, Demand{
+						FamilyTag:     tag,
+						VariantSuffix: constants.ValidateVariantSuffix(typedOpts),
+						Options:       typedOpts,
+						FnHash:        FnHashFor(primitive, typedOpts, "", false),
+						ComposedBy:    op.Name,
+					})
+				}
 			}
 			return demands
 		}
@@ -91,6 +101,16 @@ func DemandForOp(op Operation, optionNames []string, strategy string, rejectCirc
 				FnHash:     FnHashFor(primitive, nil, "", false),
 				ComposedBy: op.Name,
 			})
+			if primitive.SupportsTypedWire() {
+				typedOpts := []string{constants.TypedInputOption}
+				demands = append(demands, Demand{
+					FamilyTag:     tag,
+					VariantSuffix: constants.ValidateVariantSuffix(typedOpts),
+					Options:       typedOpts,
+					FnHash:        FnHashFor(primitive, typedOpts, "", false),
+					ComposedBy:    op.Name,
+				})
+			}
 		}
 		return demands
 	default:

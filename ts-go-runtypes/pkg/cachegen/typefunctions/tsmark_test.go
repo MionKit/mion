@@ -71,8 +71,24 @@ func TestKeyLookupType(t *testing.T) {
 	}
 	encoder, _ := operations.ByName("jsonEncoder")
 	clone := operations.FnHashFor(encoder, nil, "clone", false) + "_abc1234"
-	if got := KeyLookupType(clone); got != "(v: any, ...rest: any[]) => string | undefined" {
+	if got := KeyLookupType(clone); got != "(v: T_abc1234) => string | undefined" {
 		t.Errorf("KeyLookupType(jeCL) = %q", got)
+	}
+	pjs := operations.PlainHash("prepareForJsonClone") + "_abc1234"
+	if got := KeyLookupType(pjs); got != "(v: T_abc1234) => W_abc1234" {
+		t.Errorf("KeyLookupType(pjs) = %q", got)
+	}
+	ruk := operations.PlainHash("removeUnknownKeys") + "_abc1234"
+	if got := KeyLookupType(ruk); got != "(v: T_abc1234) => T_abc1234" {
+		t.Errorf("KeyLookupType(ruk) = %q", got)
+	}
+	rjsTyped := operations.VariantHash("restoreFromJsonClone", []string{constants.TypedInputOption}) + "_abc1234"
+	if got := KeyLookupType(rjsTyped); got != "(v: W_abc1234) => T_abc1234" {
+		t.Errorf("KeyLookupType(rjs typed-wire) = %q", got)
+	}
+	prsTyped := operations.VariantHash("parseClone", []string{constants.TypedInputOption}) + "_abc1234"
+	if got := KeyLookupType(prsTyped); got != "(v: W_abc1234) => T_abc1234" {
+		t.Errorf("KeyLookupType(prs typed-wire) = %q", got)
 	}
 	if got := KeyLookupType("@acme/app:x"); got != "" {
 		t.Errorf("a pure-fn key typed as %q", got)
@@ -214,7 +230,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	methodWalker.FamilyTag = "ruk"
 	methodWalker.Typed = true
 	methodFnDecl, _, _ := methodWalker.Compile()
-	if got := TsText(methodFnDecl); strings.Contains(got, ": T_obj2") {
+	if got := TsText(methodFnDecl); strings.Contains(got, "_r: T_obj2") {
 		t.Errorf("object with shared method must not annotate _r with T_obj2, got:\n%s", got)
 	}
 
@@ -267,7 +283,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	ctorWalker.FamilyTag = "ruk"
 	ctorWalker.Typed = true
 	ctorFnDecl, _, _ := ctorWalker.Compile()
-	if got := TsText(ctorFnDecl); strings.Contains(got, ": T_obj3") {
+	if got := TsText(ctorFnDecl); strings.Contains(got, "_r: T_obj3") {
 		t.Errorf("object with optional constructor prop must not annotate _r with T_obj3, got:\n%s", got)
 	}
 

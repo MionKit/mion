@@ -7,7 +7,7 @@ import (
 
 // createPureFnTS types the shipped JS: the author's annotations name their own types, which need user-module imports.
 func createPureFnTS(code string, paramNames []string) string {
-	return tsannotate.Function(createPureFnJS(code, paramNames))
+	return tsannotate.FunctionAllowDynamic(createPureFnJS(code, paramNames))
 }
 
 // ambientNames are the free names a typed module must declare for code's `typeof` checks; none outside emitMode ts.

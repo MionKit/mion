@@ -30,6 +30,9 @@ func (RestoreFromJsonCloneEmitter) IsRTInlined(ctx *InlineContext) bool {
 
 // EmitDependencyCall captures the child's return into the accessor so a rebuilt object propagates.
 func (RestoreFromJsonCloneEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+	if ctx.TypedInput() {
+		return ctx.emitDepCall(childID, ctx.Vλl, "")
+	}
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
 }
 
@@ -53,6 +56,9 @@ func (RestoreFromJsonCloneEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitC
 func (RestoreFromJsonCloneEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, codeType CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeS}
+	}
+	if ctx.TypedInput() {
+		return emitTypedWireRestore(rt, ctx, ctx.Vλl)
 	}
 	v := ctx.Vλl
 	switch rt.Kind {
@@ -220,7 +226,7 @@ func emitArrayRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 	arrVar := ctx.NextLocalVar("a")
 	idxVar := ctx.NextLocalVar("i")
 	body := "if (Array.isArray(" + v + ")) {" +
-		"const " + arrVar + " = new Array(" + v + ".length);" +
+		"const " + arrVar + ctx.walker.tsAnn(": unknown[]") + " = new Array(" + v + ".length);" +
 		"for (let " + idxVar + " = 0; " + idxVar + " < " + v + ".length; " + idxVar + "++) {" +
 		"let " + elemVar + " = " + v + "[" + idxVar + "];" + terminated(code) + arrVar + "[" + idxVar + "] = " + elemVar + ";}" +
 		v + " = " + arrVar + ";}"

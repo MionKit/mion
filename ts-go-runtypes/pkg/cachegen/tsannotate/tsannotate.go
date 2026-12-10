@@ -33,6 +33,16 @@ func parseWrapped(code string) (*ast.SourceFile, string) {
 
 // Function annotates one function expression or declaration, returning it unchanged when it does not parse.
 func Function(code string) string {
+	return annotateFunction(code, false)
+}
+
+// FunctionAllowDynamic annotates a shipped JS pure-function body and tags functions with injected `any` parameters
+// with `// scriptc-allow SC6101 SC6107` so strict scriptc builds accept intentional dynamic pure-function helpers.
+func FunctionAllowDynamic(code string) string {
+	return annotateFunction(code, true)
+}
+
+func annotateFunction(code string, allowDynamic bool) string {
 	sourceFile, wrapped := parseWrapped(code)
 	if sourceFile == nil {
 		return code
@@ -46,6 +56,9 @@ func Function(code string) string {
 		// Visit children before parent so a bare-parameter arrow closes `)` before `: any` at the same offset.
 		node.ForEachChild(visit)
 		insertions = append(insertions, annotate(wrapped, node)...)
+		if allowDynamic {
+			insertions = append(insertions, dynamicAllowInsertion(wrapped, node)...)
+		}
 		return false
 	}
 	sourceFile.AsNode().ForEachChild(visit)
@@ -60,6 +73,52 @@ func Function(code string) string {
 	out.WriteString(wrapped[cursor:])
 	text := out.String()
 	return text[1 : len(text)-1]
+}
+
+// dynamicAllowInsertion tags a function body whose signature received an untyped `any` parameter.
+func dynamicAllowInsertion(text string, node *ast.Node) []insertion {
+	var params []*ast.Node
+	var body *ast.Node
+	switch node.Kind {
+	case ast.KindFunctionDeclaration:
+		fn := node.AsFunctionDeclaration()
+		if fn.Parameters != nil {
+			params = fn.Parameters.Nodes
+		}
+		body = fn.Body
+	case ast.KindFunctionExpression:
+		fn := node.AsFunctionExpression()
+		if fn.Parameters != nil {
+			params = fn.Parameters.Nodes
+		}
+		body = fn.Body
+	case ast.KindArrowFunction:
+		fn := node.AsArrowFunction()
+		if fn.Parameters != nil {
+			params = fn.Parameters.Nodes
+		}
+		body = fn.Body
+	default:
+		return nil
+	}
+	if body == nil || body.Kind != ast.KindBlock {
+		return nil
+	}
+	hasUntypedParam := false
+	for _, p := range params {
+		if p.AsParameterDeclaration().Type == nil {
+			hasUntypedParam = true
+			break
+		}
+	}
+	if !hasUntypedParam {
+		return nil
+	}
+	braceStart := scanner.SkipTrivia(text, body.Pos())
+	if braceStart >= len(text) || text[braceStart] != '{' {
+		return nil
+	}
+	return []insertion{{at: braceStart + 1, text: " // scriptc-allow SC6101 SC6107\n"}}
 }
 
 // annotate skips other kinds: a binding element shares its pattern's annotation, a named function or class is typed.

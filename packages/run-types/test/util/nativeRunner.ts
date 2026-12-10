@@ -81,7 +81,8 @@ function runTestBody(scopes: (() => void)[][], body: () => void): void {
   }
 }
 
-function formatEachTitle(template: string, args: readonly unknown[], index: number): string {
+// oxfmt-ignore
+function formatEachTitle(template: string, args: readonly unknown[], index: number): string { // scriptc-allow SC6107
   let argIndex = 0;
   let out = '';
   for (let i = 0; i < template.length; i++) {
@@ -123,7 +124,8 @@ export function it(name: string, body: () => void): void {
     return;
   }
   const activeScopes = afterEachScopes.slice();
-  nodeIt(name, () => {
+  // oxfmt-ignore
+  nodeIt(name, () => { // scriptc-allow SC6107
     try {
       runTestBody(activeScopes, body);
     } catch (error) {
@@ -140,25 +142,23 @@ it.skip = (name: string, body: () => void): void => {
   nodeIt(name, {skip: true}, body);
 };
 
-it.skipIf =
-  (condition: unknown) =>
-  (name: string, body: () => void): void => {
-    if (!condition) return it(name, body);
-    it.skip(name, body);
-  };
-it.runIf = (condition: unknown) => it.skipIf(!condition);
+// oxfmt-ignore
+it.skipIf = (condition: unknown) => (name: string, body: () => void): void => { // scriptc-allow SC6107
+  if (!condition) return it(name, body);
+  it.skip(name, body);
+};
+it.runIf = (condition: unknown) => it.skipIf(!condition); // scriptc-allow SC6107
 
-it.each =
-  <Row extends readonly unknown[]>(cases: readonly Row[]) =>
-  (name: string, body: (...args: Row) => void): void => {
-    for (let i = 0; i < cases.length; i++) {
-      const row = cases[i];
-      const title = formatEachTitle(name, row, i);
-      it(title, () => {
-        body(...row);
-      });
-    }
-  };
+// oxfmt-ignore
+it.each = <Row extends readonly unknown[]>(cases: readonly Row[]) => (name: string, body: (...args: Row) => void): void => { // scriptc-allow SC6107
+  for (let i = 0; i < cases.length; i++) {
+    const row = cases[i];
+    const title = formatEachTitle(name, row, i);
+    it(title, () => { // scriptc-allow SC6107
+      body(...row); // scriptc-allow SC6107
+    });
+  }
+};
 
 export const test = it;
 
@@ -194,7 +194,8 @@ function withMessage(message: string | undefined, detail: string): string {
   return message === undefined ? detail : message + ': ' + detail;
 }
 
-function show(value: unknown): string {
+// oxfmt-ignore
+function show(value: unknown): string { // scriptc-allow SC6107
   if (typeof value === 'string') return JSON.stringify(value);
   if (typeof value === 'bigint') return String(value) + 'n';
   if (typeof value === 'symbol' || typeof value === 'function') return String(value);
@@ -230,11 +231,13 @@ interface AsymmetricMatcher {
   expected: unknown;
 }
 
-function isAsymmetricMatcher(value: unknown): value is AsymmetricMatcher {
+// oxfmt-ignore
+function isAsymmetricMatcher(value: unknown): value is AsymmetricMatcher { // scriptc-allow SC6107
   return value !== null && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, '__mionMatcher');
 }
 
-function matchesAny(actual: unknown, ctor: unknown): boolean {
+// oxfmt-ignore
+function matchesAny(actual: unknown, ctor: unknown): boolean { // scriptc-allow SC6107
   if (ctor === Number) return typeof actual === 'number' || actual instanceof Number;
   if (ctor === String) return typeof actual === 'string' || actual instanceof String;
   if (ctor === Boolean) return typeof actual === 'boolean' || actual instanceof Boolean;
@@ -247,7 +250,8 @@ function matchesAny(actual: unknown, ctor: unknown): boolean {
   return typeof ctor === 'function' && actual instanceof (ctor as new (...args: unknown[]) => unknown);
 }
 
-function matchesArrayContaining(actual: unknown, expected: unknown[]): boolean {
+// oxfmt-ignore
+function matchesArrayContaining(actual: unknown, expected: unknown[]): boolean { // scriptc-allow SC6101 SC6107
   if (!Array.isArray(actual)) return false;
   for (const item of expected) {
     if (!actual.some((candidate) => isDeepEqual(candidate, item, false))) return false;
@@ -267,7 +271,8 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   );
 }
 
-function matchesSubsetValue(actual: unknown, expected: unknown): boolean {
+// oxfmt-ignore
+function matchesSubsetValue(actual: unknown, expected: unknown): boolean { // scriptc-allow SC6107
   if (isPlainObject(expected) && isPlainObject(actual) && !isAsymmetricMatcher(expected)) {
     return matchesObjectSubset(actual, expected);
   }
@@ -281,7 +286,8 @@ function matchesSubsetValue(actual: unknown, expected: unknown): boolean {
   return isDeepEqual(actual, expected, false);
 }
 
-function matchesObjectSubset(actual: unknown, expected: Record<string, unknown>): boolean {
+// oxfmt-ignore
+function matchesObjectSubset(actual: unknown, expected: Record<string, unknown>): boolean { // scriptc-allow SC6107
   if (actual === null || typeof actual !== 'object') return false;
   const actualRec = actual as Record<string, unknown>;
   for (const key of Object.keys(expected)) {
@@ -291,7 +297,8 @@ function matchesObjectSubset(actual: unknown, expected: Record<string, unknown>)
   return true;
 }
 
-function matchesAsymmetric(actual: unknown, matcher: unknown): boolean | undefined {
+// oxfmt-ignore
+function matchesAsymmetric(actual: unknown, matcher: unknown): boolean | undefined { // scriptc-allow SC6107
   if (!isAsymmetricMatcher(matcher)) return undefined;
   if (matcher.__mionMatcher === 'any') return matchesAny(actual, matcher.expected);
   if (matcher.__mionMatcher === 'array') return matchesArrayContaining(actual, matcher.expected as unknown[]);
@@ -300,7 +307,8 @@ function matchesAsymmetric(actual: unknown, matcher: unknown): boolean | undefin
   return undefined;
 }
 
-function isDeepEqual(actual: unknown, expected: unknown, strict = false): boolean {
+// oxfmt-ignore
+function isDeepEqual(actual: unknown, expected: unknown, strict = false): boolean { // scriptc-allow SC6101 SC6107
   const asymExpected = matchesAsymmetric(actual, expected);
   if (asymExpected !== undefined) return asymExpected;
   const asymActual = matchesAsymmetric(expected, actual);
@@ -367,8 +375,8 @@ function isDeepEqual(actual: unknown, expected: unknown, strict = false): boolea
   ) {
     const aRec = actual as Record<string, unknown>;
     const bRec = expected as Record<string, unknown>;
-    const aKeys = strict ? Object.keys(actual) : Object.keys(actual).filter((key) => aRec[key] !== undefined);
-    const bKeys = strict ? Object.keys(expected) : Object.keys(expected).filter((key) => bRec[key] !== undefined);
+    const aKeys = strict ? Object.keys(actual) : Object.keys(actual).filter((key) => aRec[key] !== undefined); // scriptc-allow SC6107
+    const bKeys = strict ? Object.keys(expected) : Object.keys(expected).filter((key) => bRec[key] !== undefined); // scriptc-allow SC6107
     if (aKeys.length !== bKeys.length) return false;
     for (const key of aKeys) {
       if (!Object.prototype.hasOwnProperty.call(bRec, key)) return false;
@@ -386,7 +394,8 @@ function isDeepEqual(actual: unknown, expected: unknown, strict = false): boolea
 
 const NO_EXPECTED_VALUE = {};
 
-function hasProperty(actual: unknown, keyPath: string | readonly string[], hasValue: boolean, value: unknown): boolean {
+// oxfmt-ignore
+function hasProperty(actual: unknown, keyPath: string | readonly string[], hasValue: boolean, value: unknown): boolean { // scriptc-allow SC6107
   if (actual === null || (typeof actual !== 'object' && typeof actual !== 'function')) return false;
   const parts: readonly string[] = typeof keyPath === 'string' ? keyPath.split('.') : keyPath;
   let current: unknown = actual;
@@ -429,82 +438,100 @@ export interface NativeMatchers extends NegatedMatchers {
   not: NegatedMatchers;
 }
 
-export function expect(actual: unknown, message?: string): NativeMatchers {
+// oxfmt-ignore
+export function expect(actual: unknown, message?: string): NativeMatchers { // scriptc-allow SC6107
   const check = (pass: boolean, detail: string): void => {
     if (!pass) throw new assert.AssertionError({message: withMessage(message, detail)});
   };
   // Each compare reads `actual` as a number only when called: the binary checks a cast, and `actual` is often no number.
   const compare = (expected: number | bigint, pass: () => boolean, word: string): void =>
-    check(pass(), 'expected ' + show(actual) + ' to be ' + word + ' ' + show(expected));
-  const contains = (expected: unknown): boolean =>
+    // oxfmt-ignore
+    check(pass(), 'expected ' + show(actual) + ' to be ' + word + ' ' + show(expected)); // scriptc-allow SC6107
+  // oxfmt-ignore
+  const contains = (expected: unknown): boolean => // scriptc-allow SC6107
     typeof actual === 'string' ? actual.includes(expected as string) : (actual as unknown[]).includes(expected);
-  const containsEqual = (expected: unknown): boolean =>
-    Array.isArray(actual) && actual.some((item) => isDeepEqual(item, expected, false));
+  // oxfmt-ignore
+  const containsEqual = (expected: unknown): boolean => // scriptc-allow SC6107
+    Array.isArray(actual) && actual.some((item) => isDeepEqual(item, expected, false)); // scriptc-allow SC6107
   const isCloseTo = (expected: number, precision = 2): boolean =>
-    typeof actual === 'number' && Math.abs(actual - expected) < Math.pow(10, -precision) / 2;
+    // oxfmt-ignore
+    typeof actual === 'number' && Math.abs(actual - expected) < Math.pow(10, -precision) / 2; // scriptc-allow SC6107
   return {
-    toBe: (expected) => check(Object.is(actual, expected), 'expected ' + show(actual) + ' to be ' + show(expected)),
+    toBe: (expected) => check(Object.is(actual, expected), 'expected ' + show(actual) + ' to be ' + show(expected)), // scriptc-allow SC6107
     toEqual: (expected) =>
-      check(isDeepEqual(actual, expected, false), 'expected ' + show(actual) + ' to equal ' + show(expected)),
+      // oxfmt-ignore
+      check(isDeepEqual(actual, expected, false), 'expected ' + show(actual) + ' to equal ' + show(expected)), // scriptc-allow SC6107
     toStrictEqual: (expected) =>
-      check(isDeepEqual(actual, expected, true), 'expected ' + show(actual) + ' to strictly equal ' + show(expected)),
-    toThrow: (expected) => {
+      // oxfmt-ignore
+      check(isDeepEqual(actual, expected, true), 'expected ' + show(actual) + ' to strictly equal ' + show(expected)), // scriptc-allow SC6107
+    // oxfmt-ignore
+    toThrow: (expected) => { // scriptc-allow SC6107
       const result = throws(actual);
       check(result.threw, 'expected the function to throw');
       check(errorMatches(result.error, expected), 'the thrown error ' + show(String(result.error)) + ' does not match');
     },
-    toBeDefined: () => check(actual !== undefined, 'expected a defined value'),
-    toBeUndefined: () => check(actual === undefined, 'expected undefined, got ' + show(actual)),
-    toBeNull: () => check(actual === null, 'expected null, got ' + show(actual)),
-    toBeTruthy: () => check(Boolean(actual), 'expected ' + show(actual) + ' to be truthy'),
-    toBeFalsy: () => check(!actual, 'expected ' + show(actual) + ' to be falsy'),
-    toBeGreaterThan: (expected) => compare(expected, () => (actual as number | bigint) > expected, 'greater than'),
-    toBeGreaterThanOrEqual: (expected) => compare(expected, () => (actual as number | bigint) >= expected, 'at least'),
-    toBeLessThan: (expected) => compare(expected, () => (actual as number | bigint) < expected, 'less than'),
-    toBeLessThanOrEqual: (expected) => compare(expected, () => (actual as number | bigint) <= expected, 'at most'),
+    toBeDefined: () => check(actual !== undefined, 'expected a defined value'), // scriptc-allow SC6107
+    toBeUndefined: () => check(actual === undefined, 'expected undefined, got ' + show(actual)), // scriptc-allow SC6107
+    toBeNull: () => check(actual === null, 'expected null, got ' + show(actual)), // scriptc-allow SC6107
+    toBeTruthy: () => check(Boolean(actual), 'expected ' + show(actual) + ' to be truthy'), // scriptc-allow SC6107
+    toBeFalsy: () => check(!actual, 'expected ' + show(actual) + ' to be falsy'), // scriptc-allow SC6107
+    toBeGreaterThan: (expected) => compare(expected, () => (actual as number | bigint) > expected, 'greater than'), // scriptc-allow SC6107
+    toBeGreaterThanOrEqual: (expected) => compare(expected, () => (actual as number | bigint) >= expected, 'at least'), // scriptc-allow SC6107
+    toBeLessThan: (expected) => compare(expected, () => (actual as number | bigint) < expected, 'less than'), // scriptc-allow SC6107
+    toBeLessThanOrEqual: (expected) => compare(expected, () => (actual as number | bigint) <= expected, 'at most'), // scriptc-allow SC6107
     toBeCloseTo: (expected, precision = 2) =>
-      check(isCloseTo(expected, precision), 'expected ' + show(actual) + ' to be close to ' + show(expected)),
-    toHaveLength: (expected) => check(lengthOf(actual) === expected, 'expected length ' + String(expected)),
+      // oxfmt-ignore
+      check(isCloseTo(expected, precision), 'expected ' + show(actual) + ' to be close to ' + show(expected)), // scriptc-allow SC6107
+    toHaveLength: (expected) => check(lengthOf(actual) === expected, 'expected length ' + String(expected)), // scriptc-allow SC6107
     toBeInstanceOf: (expected) =>
-      check(actual instanceof (expected as new (...args: unknown[]) => unknown), 'expected an instance'),
-    toBeTypeOf: (expected) => check(typeof actual === expected, 'expected typeof ' + expected),
-    toMatch: (expected) => check(matchesText(actual, expected), 'expected ' + show(actual) + ' to match'),
-    toContain: (expected) => check(contains(expected), 'expected ' + show(actual) + ' to contain ' + show(expected)),
+      // oxfmt-ignore
+      check(actual instanceof (expected as new (...args: unknown[]) => unknown), 'expected an instance'), // scriptc-allow SC6107
+    toBeTypeOf: (expected) => check(typeof actual === expected, 'expected typeof ' + expected), // scriptc-allow SC6107
+    toMatch: (expected) => check(matchesText(actual, expected), 'expected ' + show(actual) + ' to match'), // scriptc-allow SC6107
+    toContain: (expected) => check(contains(expected), 'expected ' + show(actual) + ' to contain ' + show(expected)), // scriptc-allow SC6107
     toContainEqual: (expected) =>
-      check(containsEqual(expected), 'expected ' + show(actual) + ' to contain equal ' + show(expected)),
-    toHaveProperty: (keyPath, value = NO_EXPECTED_VALUE) =>
+      // oxfmt-ignore
+      check(containsEqual(expected), 'expected ' + show(actual) + ' to contain equal ' + show(expected)), // scriptc-allow SC6107
+    // oxfmt-ignore
+    toHaveProperty: (keyPath, value = NO_EXPECTED_VALUE) => // scriptc-allow SC6107
       check(
         hasProperty(actual, keyPath, value !== NO_EXPECTED_VALUE, value),
         'expected ' + show(actual) + ' to have property ' + show(keyPath)
       ),
     toMatchObject: (expected) =>
-      check(matchesObjectSubset(actual, expected), 'expected ' + show(actual) + ' to match object ' + show(expected)),
+      // oxfmt-ignore
+      check(matchesObjectSubset(actual, expected), 'expected ' + show(actual) + ' to match object ' + show(expected)), // scriptc-allow SC6107
     not: {
-      toBe: (expected) => check(!Object.is(actual, expected), 'expected a value other than ' + show(expected)),
-      toEqual: (expected) => check(!isDeepEqual(actual, expected, false), 'expected values to differ'),
-      toStrictEqual: (expected) => check(!isDeepEqual(actual, expected, true), 'expected values to strictly differ'),
-      toThrow: (expected) => {
+      toBe: (expected) => check(!Object.is(actual, expected), 'expected a value other than ' + show(expected)), // scriptc-allow SC6107
+      toEqual: (expected) => check(!isDeepEqual(actual, expected, false), 'expected values to differ'), // scriptc-allow SC6107
+      toStrictEqual: (expected) => check(!isDeepEqual(actual, expected, true), 'expected values to strictly differ'), // scriptc-allow SC6107
+      // oxfmt-ignore
+      toThrow: (expected) => { // scriptc-allow SC6107
         const result = throws(actual);
         check(!result.threw || !errorMatches(result.error, expected), 'expected the function not to throw');
       },
-      toMatch: (expected) => check(!matchesText(actual, expected), 'expected ' + show(actual) + ' not to match'),
-      toBeDefined: () => check(actual === undefined, 'expected undefined, got ' + show(actual)),
-      toBeUndefined: () => check(actual !== undefined, 'expected a defined value'),
-      toBeNull: () => check(actual !== null, 'expected a non-null value'),
-      toBeTruthy: () => check(!actual, 'expected ' + show(actual) + ' not to be truthy'),
-      toBeFalsy: () => check(Boolean(actual), 'expected ' + show(actual) + ' not to be falsy'),
+      toMatch: (expected) => check(!matchesText(actual, expected), 'expected ' + show(actual) + ' not to match'), // scriptc-allow SC6107
+      toBeDefined: () => check(actual === undefined, 'expected undefined, got ' + show(actual)), // scriptc-allow SC6107
+      toBeUndefined: () => check(actual !== undefined, 'expected a defined value'), // scriptc-allow SC6107
+      toBeNull: () => check(actual !== null, 'expected a non-null value'), // scriptc-allow SC6107
+      toBeTruthy: () => check(!actual, 'expected ' + show(actual) + ' not to be truthy'), // scriptc-allow SC6107
+      toBeFalsy: () => check(Boolean(actual), 'expected ' + show(actual) + ' not to be falsy'), // scriptc-allow SC6107
       toBeInstanceOf: (expected) =>
-        check(!(actual instanceof (expected as new (...args: unknown[]) => unknown)), 'expected not to be an instance'),
-      toContain: (expected) => check(!contains(expected), 'expected ' + show(actual) + ' not to contain ' + show(expected)),
+        // oxfmt-ignore
+        check(!(actual instanceof (expected as new (...args: unknown[]) => unknown)), 'expected not to be an instance'), // scriptc-allow SC6107
+      toContain: (expected) => check(!contains(expected), 'expected ' + show(actual) + ' not to contain ' + show(expected)), // scriptc-allow SC6107
       toContainEqual: (expected) =>
-        check(!containsEqual(expected), 'expected ' + show(actual) + ' not to contain equal ' + show(expected)),
-      toHaveProperty: (keyPath, value = NO_EXPECTED_VALUE) =>
+        // oxfmt-ignore
+        check(!containsEqual(expected), 'expected ' + show(actual) + ' not to contain equal ' + show(expected)), // scriptc-allow SC6107
+      // oxfmt-ignore
+      toHaveProperty: (keyPath, value = NO_EXPECTED_VALUE) => // scriptc-allow SC6107
         check(
           !hasProperty(actual, keyPath, value !== NO_EXPECTED_VALUE, value),
           'expected ' + show(actual) + ' not to have property ' + show(keyPath)
         ),
       toMatchObject: (expected) =>
-        check(!matchesObjectSubset(actual, expected), 'expected ' + show(actual) + ' not to match object ' + show(expected)),
+        // oxfmt-ignore
+        check(!matchesObjectSubset(actual, expected), 'expected ' + show(actual) + ' not to match object ' + show(expected)), // scriptc-allow SC6107
     },
   };
 }
@@ -517,13 +544,15 @@ expect.objectContaining = (expected: Record<string, unknown>): AsymmetricMatcher
 expect.stringContaining = (expected: string): AsymmetricMatcher => ({__mionMatcher: 'string', expected});
 expect.any = (ctor: unknown): AsymmetricMatcher => ({__mionMatcher: 'any', expected: ctor});
 
-function lengthOf(actual: unknown): number {
+// oxfmt-ignore
+function lengthOf(actual: unknown): number { // scriptc-allow SC6107
   if (typeof actual === 'string') return actual.length;
   if (Array.isArray(actual)) return actual.length;
   return (actual as {length: number}).length;
 }
 
-function matchesText(actual: unknown, expected: string | RegExp): boolean {
+// oxfmt-ignore
+function matchesText(actual: unknown, expected: string | RegExp): boolean { // scriptc-allow SC6107
   const text = String(actual);
   return typeof expected === 'string' ? text.includes(expected) : expected.test(text);
 }

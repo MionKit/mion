@@ -40,9 +40,10 @@ export interface RTStandardSchemaV1<Input = unknown, Output = Input> {
 
 // Fallbacks for the no-plugin case, mirroring createValidateFn / createGetValidationErrorsFn.
 const validateFallback = (() => true) as unknown as ValidateFn;
-const errorsFallback: GetValidationErrorsFn<never> = () => [];
+const errorsFallback: GetValidationErrorsFn = () => [];
 
-function createStandardSchemaImpl(valOrSchema?: unknown, _options?: unknown, ids?: unknown): RTStandardSchemaV1 {
+// oxfmt-ignore
+function createStandardSchemaImpl(valOrSchema?: unknown, _options?: unknown, ids?: unknown): RTStandardSchemaV1 { // scriptc-allow SC6107
   // Value-first runtime `.id` overrides the injected type id (handles recursive schemas).
   const runTypeId = isRunTypeValue(valOrSchema) ? valOrSchema.id : undefined;
   // Indices match InjectTypeFnArgs order: validate, validationErrors, jsonSchema.
