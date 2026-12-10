@@ -14,7 +14,7 @@
 // family's compiled signature for T, the SAME signature the emitter uses internally (e.g. the
 // validation-errors override receives `(value, path, errors)`).
 
-import {isEntryTuple, initFromTuple, type EntryTuple} from './runtypes/entryTuple.ts';
+import {isEntryTuple, initFromTuple} from './runtypes/entryTuple.ts';
 import type {InjectTypeFnArgs, PureFunction} from './markers.ts';
 import type {DataOnly} from './runtypes/dataOnly.ts';
 import type {
@@ -35,7 +35,7 @@ import type {
  *  rather than throws. */
 function overrideImpl(_pureFn: unknown, id?: unknown): void {
   if (isEntryTuple(id)) {
-    initFromTuple(id as EntryTuple);
+    initFromTuple(id);
     return;
   }
   if (typeof console !== 'undefined') {
@@ -70,7 +70,7 @@ export const overrideFormatTransform = overrideImpl as unknown as <T>(
 ) => void;
 
 export const overrideJsonEncoder = overrideImpl as unknown as <T>(
-  fn: PureFunction<JsonEncoderFn>,
+  fn: PureFunction<JsonEncoderFn<T>>,
   id?: InjectTypeFnArgs<T, 'jsonEncoder'>
 ) => void;
 

@@ -5,12 +5,12 @@ import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn, createValidateFn} from '@mionjs/run-types';
 import type {JsonDecoderFn, JsonEncoderFn} from '@mionjs/run-types';
 
-type Codec = {strategy: string; encode: JsonEncoderFn; decode: JsonDecoderFn<unknown>};
+type Codec = {strategy: string; encode: JsonEncoderFn<any>; decode: JsonDecoderFn<unknown>};
 
 function codecs(
-  clone: [JsonEncoderFn, JsonDecoderFn<unknown>],
-  mutate: [JsonEncoderFn, JsonDecoderFn<unknown>],
-  compact: [JsonEncoderFn, JsonDecoderFn<unknown>]
+  clone: [JsonEncoderFn<any>, JsonDecoderFn<unknown>],
+  mutate: [JsonEncoderFn<any>, JsonDecoderFn<unknown>],
+  compact: [JsonEncoderFn<any>, JsonDecoderFn<unknown>]
 ): Codec[] {
   return [
     {strategy: 'clone', encode: clone[0], decode: clone[1]},
@@ -200,7 +200,7 @@ describe('a tuple nested in other shapes', () => {
   const keyed = `{"pair":[1,0],"tail":[2,["a"]],"list":[[3,[]],[4,["b","c"]]],"byKey":[["k",[5,0,["${day}"]]]]}`;
 
   it('inside an object, an array and a Map value', () => {
-    const keyedCodecs: [JsonEncoderFn, JsonDecoderFn<unknown>][] = [
+    const keyedCodecs: [JsonEncoderFn<any>, JsonDecoderFn<unknown>][] = [
       [createJsonEncoderFn<Holder>(undefined, {strategy: 'clone'}), createJsonDecoderFn<Holder>(undefined, {strategy: 'clone'})],
       [
         createJsonEncoderFn<Holder>(undefined, {strategy: 'mutate'}),

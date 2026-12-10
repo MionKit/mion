@@ -120,8 +120,24 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	}
 	isLive := func(primOp string) bool { return primitiveIsLive(rendered, primOp, optionNames, runType.ID) }
 
+	typed := opts.EmitMode.EmitsTypes()
+	isVoid := runType != nil && runType.Kind == reflection.KindVoid
+	hasWire := runType != nil && !isVoid && runType.Kind != reflection.KindUndefined &&
+		!primitiveThrows(rendered, "prepareForJsonClone", optionNames, runType.ID) &&
+		!primitiveThrows(rendered, "restoreFromJsonClone", optionNames, runType.ID)
+	if strings.HasPrefix(composite.OpName, "jsonParse") {
+		hasWire = false
+		if strings.HasPrefix(composite.OpName, "jsonParseClone") && runType != nil && !isVoid && runType.Kind != reflection.KindUndefined && runType.Overrides["parseClone"] == "" {
+			if tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]; len(tags) > 0 {
+				if primitive, ok := operations.ByFamilyTag(tags[0]); ok {
+					hasWire = !primitiveThrows(rendered, primitive.Name, optionNames, runType.ID)
+				}
+			}
+		}
+	}
+
 	// SoftDeps because demand renders every primitive and getRT materializes; verified by AssertCompositeSoftDeps.
-	deps := jsonCompositeDeps(composite, runType.ID, optionNames, isLive)
+	deps := jsonCompositeDeps(composite, runType.ID, optionNames, isLive, hasWire)
 	wrapRoot := rootNeedsDataOnlyWrap(runType) && composite.OpName == "jsonEncoder"
 	guarded := circularSkeleton != nil
 
@@ -153,20 +169,6 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		softDeps = append(append([]string(nil), deps...), purefnids.FindCycle)
 	}
 
-	typed := opts.EmitMode.EmitsTypes()
-	hasWire := !primitiveThrows(rendered, "prepareForJsonClone", optionNames, runType.ID) &&
-		!primitiveThrows(rendered, "restoreFromJsonClone", optionNames, runType.ID)
-	isVoid := runType != nil && runType.Kind == reflection.KindVoid
-	if strings.HasPrefix(composite.OpName, "jsonParse") {
-		hasWire = false
-		if strings.HasPrefix(composite.OpName, "jsonParseClone") && runType != nil && !isVoid && runType.Kind != reflection.KindUndefined && runType.Overrides["parseClone"] == "" {
-			if tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]; len(tags) > 0 {
-				if primitive, ok := operations.ByFamilyTag(tags[0]); ok {
-					hasWire = !primitiveThrows(rendered, primitive.Name, optionNames, runType.ID)
-				}
-			}
-		}
-	}
 	contextLines, innerFn := jsonCompositeBody(composite, runType.ID, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, isVoid)
 	factoryDecl, factoryBody := WrapClosure("g_"+entryKey, entryKey, innerFn, contextLines, closureTypes(typed, tag, runType.ID))
 	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, factoryDecl)
@@ -194,10 +196,17 @@ func primitiveThrows(rendered entrymodules.Graph, primOp string, optionNames []s
 // circularGuardFnAlias is the local the armed guard binds findCycle to inside an emitted body.
 const circularGuardFnAlias = "fc"
 
+func typedWireOptions(optionNames []string) []string {
+	out := make([]string, len(optionNames)+1)
+	copy(out, optionNames)
+	out[len(optionNames)] = constants.TypedInputOption
+	return out
+}
+
 // jsonCompositeDeps returns the live primitive keys imported by the composite module; elided noops leave no edge.
-func jsonCompositeDeps(composite constants.JsonComposite, id string, optionNames []string, isLive func(primOp string) bool) []string {
+func jsonCompositeDeps(composite constants.JsonComposite, id string, optionNames []string, isLive func(primOp string) bool, hasWire bool) []string {
 	tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]
-	deps := make([]string, 0, len(tags))
+	deps := make([]string, 0, len(tags)*2)
 	for _, tag := range tags {
 		primitive, ok := operations.ByFamilyTag(tag)
 		if !ok {
@@ -207,6 +216,9 @@ func jsonCompositeDeps(composite constants.JsonComposite, id string, optionNames
 			continue
 		}
 		deps = append(deps, operations.VariantHash(primitive.Name, optionNames)+"_"+id)
+		if hasWire && primitive.SupportsTypedWire() {
+			deps = append(deps, operations.VariantHash(primitive.Name, typedWireOptions(optionNames))+"_"+id)
+		}
 	}
 	return deps
 }
@@ -230,13 +242,16 @@ func rootNeedsDataOnlyWrap(runType *reflection.RunType) bool {
 func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool, hasWire bool, isVoid bool) (contextLines string, innerFn string) {
 	// Direct .fn read never needs a fallback: getRT materializes and noops pre-set their fn in entryTuple.ts.
 	var ctx []string
-	resolve := func(name, primOp string) {
-		key := operations.VariantHash(primOp, optionNames) + "_" + id
+	resolveWith := func(name, primOp string, opts []string) {
+		key := operations.VariantHash(primOp, opts) + "_" + id
 		lookupType := KeyLookupType(key)
-		if (!hasWire && primOp == "prepareForJsonClone") || isVoid {
+		if !hasWire && primOp == "prepareForJsonClone" {
 			lookupType = "(v: any, ...rest: any[]) => unknown"
 		}
 		ctx = append(ctx, "const "+name+" = utl.getRT"+tsAnnIf(typed, "<"+lookupType+">")+"("+quoteJS(key)+")"+tsAnnIf(typed, "!")+".fn")
+	}
+	resolve := func(name, primOp string) {
+		resolveWith(name, primOp, optionNames)
 	}
 	wrap := func(name, primOp, expr string) string {
 		if !isLive(primOp) {
@@ -272,17 +287,25 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 				"const "+circularGuardContextKey+" = "+circularSkeletonJS)
 			body = "const cyR=" + circularGuardFnAlias + "(v," + circularGuardContextKey + ");if(cyR)throw utl.circularError(cyR);" + body
 		}
-		innerFn = "function " + entryKey + "(v" + tsAnnIf(typed, ": any") + ")" + tsAnnIf(typed, ": "+innerResult(tag, id)) + "{" + body + "}"
+		paramType := innerArgType(tag, id, false, 0)
+		innerFn = "function " + entryKey + "(v" + tsAnnIf(typed, ": "+paramType) + ")" + tsAnnIf(typed, ": "+innerResult(tag, id)) + "{" + body + "}"
 	case "jsonDecoder":
 		switch composite.Strategy {
 		case "clone":
 			// No strip pass: restoreFromJsonClone drops undeclared keys.
 			// Typed parse uses scriptc's fast path; TypeError falls back to plain parse on wrong shapes.
-			wireCast := ""
 			if hasWire {
-				wireCast = tsAnnIf(typed, " as "+WireTypeRef(id))
+				wireCast := tsAnnIf(typed, " as "+WireTypeRef(id))
+				if isLive("restoreFromJsonClone") {
+					resolveWith("rjsTypedFn", "restoreFromJsonClone", typedWireOptions(optionNames))
+					resolve("rjsFn", "restoreFromJsonClone")
+					body = "try{return rjsTypedFn(JSON.parse(s)" + wireCast + ");}catch(e){if(!(e instanceof TypeError))throw e;return rjsFn(JSON.parse(s));}"
+				} else {
+					body = "try{return JSON.parse(s)" + wireCast + ";}catch(e){if(!(e instanceof TypeError))throw e;return JSON.parse(s);}"
+				}
+			} else {
+				body = "return " + wrap("rjsFn", "restoreFromJsonClone", "JSON.parse(s)") + ";"
 			}
-			body = "let w" + tsAnnIf(typed, ": unknown") + ";try{w=JSON.parse(s)" + wireCast + ";}catch(e){if(!(e instanceof TypeError))throw e;w=JSON.parse(s);}return " + wrap("rjsFn", "restoreFromJsonClone", "w") + ";"
 		case "mutate":
 			body = "return " + wrap("rjFn", "restoreFromJsonMutate", "JSON.parse(s)") + ";"
 		case "compact":
@@ -297,11 +320,18 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 				if primitive, ok := operations.ByFamilyTag(tags[0]); ok {
 					if strings.HasPrefix(composite.OpName, "jsonParseClone") {
 						// Typed parse uses scriptc's fast path; TypeError falls back to plain parse on wrong shapes.
-						wireCast := ""
 						if hasWire {
-							wireCast = tsAnnIf(typed, " as "+WireTypeRef(id))
+							wireCast := tsAnnIf(typed, " as "+WireTypeRef(id))
+							if isLive(primitive.Name) {
+								resolveWith("pTypedFn", primitive.Name, typedWireOptions(optionNames))
+								resolve("pFn", primitive.Name)
+								body = "try{return pTypedFn(JSON.parse(s)" + wireCast + ");}catch(e){if(!(e instanceof TypeError))throw e;return pFn(JSON.parse(s));}"
+							} else {
+								body = "try{return JSON.parse(s)" + wireCast + ";}catch(e){if(!(e instanceof TypeError))throw e;return JSON.parse(s);}"
+							}
+						} else {
+							body = "return " + wrap("pFn", primitive.Name, "JSON.parse(s)") + ";"
 						}
-						body = "let w" + tsAnnIf(typed, ": unknown") + ";try{w=JSON.parse(s)" + wireCast + ";}catch(e){if(!(e instanceof TypeError))throw e;w=JSON.parse(s);}return " + wrap("pFn", primitive.Name, "w") + ";"
 					} else {
 						body = "return " + wrap("pFn", primitive.Name, "JSON.parse(s)") + ";"
 					}

@@ -288,7 +288,7 @@ async function fuzzOne(client: ResolverClient, project: ConvertProject, seed: nu
       push({oracle: 'E3-behavior', seed, title, message: `validate accepted a corrupted value: ${safeRender(corrupt.value)}`});
     }
     // Codec BEHAVIOR is covered by E1's byte equality; this is a no-throw smoke.
-    encT(valid);
+    encT(valid as never);
     state.strongRuns++;
   } catch (err) {
     push({oracle: 'E3-behavior', seed, title, message: `wiring/probing threw: ${errMsg(err)}`});

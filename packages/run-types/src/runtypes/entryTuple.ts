@@ -26,7 +26,7 @@ export const FN_HASH_LEN = 4;
 
 /** Lazy dependency thunk (slot 1): the entry's DIRECT dependency entries, never itself; lazy so module-level
  *  import cycles never hit TDZ. Dep-less entries carry undefined in the slot instead. **/
-export type EntryDepsThunk = () => readonly InjectedEntry[];
+export type EntryDepsThunk = () => readonly unknown[];
 
 /** Runtype footer initializer (slot 2): patches the entry's ref slots once the whole closure is registered. **/
 export type RunTypeIni = (rtu: RTUtils) => void;
@@ -258,7 +258,7 @@ export type EntryTuple = RunTypeTuple | RunTypeBundleTuple | RunTypeFacadeTuple 
 // Entry objects: emitMode 'ts' writes each record by member name, so a native compiler gets one layout per kind.
 // =============================================================================
 
-export type EntryObjectDeps = () => readonly EntryObject[];
+export type EntryObjectDeps = () => readonly unknown[];
 
 export interface RunTypeRowEntry extends Pick<RunTypeRowRecord, 'id' | 'kind'>, Partial<Omit<RunTypeRowRecord, 'id' | 'kind'>> {}
 
@@ -352,7 +352,8 @@ void _pinMissingHead;
 
 // Runtime twin of TupleFrom: trimmed slots land as explicit undefined.
 // Keys typed string: a native compiler has no lowering for `.length` on a `(keyof R)[]`.
-function tupleToRecord<R extends object>(keys: readonly string[], tuple: readonly unknown[]): R {
+// oxfmt-ignore
+function tupleToRecord<R extends object>(keys: readonly string[], tuple: readonly unknown[]): R { // scriptc-allow SC6107
   const record: Record<string, unknown> = {};
   for (let index = 0; index < keys.length; index++) record[keys[index]] = tuple[index];
   return record as R;
@@ -373,23 +374,27 @@ interface EntryMembers {
 const asMembers = (entry: unknown): EntryMembers => entry as EntryMembers;
 const asSlots = (entry: unknown): readonly unknown[] => entry as readonly unknown[];
 
-function entryKindOf(entry: unknown): unknown {
+// oxfmt-ignore
+function entryKindOf(entry: unknown): unknown { // scriptc-allow SC6107
   if (Array.isArray(entry)) return asSlots(entry)[SLOT_KIND];
   const members = asMembers(entry);
   return members.familyTag !== undefined ? members.familyTag : members.entryKind;
 }
 
-function entryDeps(entry: unknown): EntryDepsThunk | undefined {
+// oxfmt-ignore
+function entryDeps(entry: unknown): EntryDepsThunk | undefined { // scriptc-allow SC6107
   const deps: unknown = Array.isArray(entry) ? asSlots(entry)[SLOT_DEPS] : asMembers(entry).deps;
   return deps as EntryDepsThunk | undefined;
 }
 
-function entryIni(entry: unknown): RunTypeIni | undefined {
+// oxfmt-ignore
+function entryIni(entry: unknown): RunTypeIni | undefined { // scriptc-allow SC6107
   const ini: unknown = Array.isArray(entry) ? asSlots(entry)[2] : asMembers(entry).ini;
   return ini as RunTypeIni | undefined;
 }
 
-function isEntryObject(value: unknown): boolean {
+// oxfmt-ignore
+function isEntryObject(value: unknown): boolean { // scriptc-allow SC6107
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const members = asMembers(value);
   const deps = members.deps;
@@ -400,7 +405,8 @@ function isEntryObject(value: unknown): boolean {
 }
 
 /** Tells an injected entry from a value-first schema, a string id or undefined; a dep-less tuple's key decides. **/
-export function isEntryTuple(value: unknown): value is InjectedEntry {
+// oxfmt-ignore
+export function isEntryTuple(value: unknown): value is InjectedEntry { // scriptc-allow SC6107
   if (isMissingTuple(value)) return true;
   if (!Array.isArray(value)) return isEntryObject(value);
   const slots = asSlots(value);
@@ -410,7 +416,8 @@ export function isEntryTuple(value: unknown): value is InjectedEntry {
 }
 
 /** The cache key an entry registers under. **/
-export function entryTupleKey(entry: unknown): string {
+// oxfmt-ignore
+export function entryTupleKey(entry: unknown): string { // scriptc-allow SC6107
   if (Array.isArray(entry)) return asSlots(entry)[SLOT_KEY] as string;
   const members = asMembers(entry);
   const key: unknown =
@@ -420,36 +427,48 @@ export function entryTupleKey(entry: unknown): string {
 
 /** True for the KindMissing stub the Go side emits for dropped entries; stubs register nothing and consumers
  *  degrade to their family identity fallback. **/
-export function isMissingTuple(value: unknown): boolean {
+// oxfmt-ignore
+export function isMissingTuple(value: unknown): boolean { // scriptc-allow SC6107
   if (Array.isArray(value)) return asSlots(value)[SLOT_KIND] === KIND_MISSING;
   return typeof value === 'object' && value !== null && asMembers(value).entryKind === KIND_MISSING;
 }
 
-function bundleRows(entry: unknown): readonly unknown[] {
+// oxfmt-ignore
+function bundleRows(entry: unknown): readonly unknown[] { // scriptc-allow SC6107
   const rows: unknown = Array.isArray(entry) ? asSlots(entry)[SLOT_ROWS] : (entry as RunTypeBundleEntry).rows;
   return (rows ?? []) as readonly unknown[];
 }
 
-function bundleRels(entry: unknown): readonly unknown[] {
+// oxfmt-ignore
+function bundleRels(entry: unknown): readonly unknown[] { // scriptc-allow SC6107
   const rels: unknown = Array.isArray(entry) ? asSlots(entry)[SLOT_RELS] : (entry as RunTypeBundleEntry).rels;
   return (rels ?? []) as readonly unknown[];
 }
 
-function rowRecord(row: unknown): RunTypeRowRecord {
-  return Array.isArray(row) ? tupleToRecord<RunTypeRowRecord>(RUN_TYPE_FIELD_KEYS, asSlots(row)) : (row as RunTypeRowRecord);
+const RUN_TYPE_FIELD_KEY_LIST: readonly string[] = [...RUN_TYPE_FIELD_KEYS]; // scriptc-allow SC6001
+const RUN_TYPE_TUPLE_KEY_LIST: readonly string[] = [...RUN_TYPE_TUPLE_KEYS]; // scriptc-allow SC6001
+const FN_TYPE_TUPLE_KEY_LIST: readonly string[] = [...FN_TYPE_TUPLE_KEYS]; // scriptc-allow SC6001
+const PURE_FN_TUPLE_KEY_LIST: readonly string[] = [...PURE_FN_TUPLE_KEYS]; // scriptc-allow SC6001
+
+// oxfmt-ignore
+function rowRecord(row: unknown): RunTypeRowRecord { // scriptc-allow SC6107
+  return Array.isArray(row) ? tupleToRecord<RunTypeRowRecord>(RUN_TYPE_FIELD_KEY_LIST, asSlots(row)) : (row as RunTypeRowRecord);
 }
 
-function rowId(row: unknown): string {
+// oxfmt-ignore
+function rowId(row: unknown): string { // scriptc-allow SC6107
   const id: unknown = Array.isArray(row) ? asSlots(row)[0] : (row as RunTypeRowEntry).id;
   return id as string;
 }
 
-function relAt(relRow: unknown, slot: number): unknown {
+// oxfmt-ignore
+function relAt(relRow: unknown, slot: number): unknown { // scriptc-allow SC6107
   if (Array.isArray(relRow)) return asSlots(relRow)[slot];
   return (relRow as Record<string, unknown>)[RUN_TYPE_REL_KEYS[slot]];
 }
 
-function recordOf<R extends object>(keys: readonly string[], entry: unknown): R {
+// oxfmt-ignore
+function recordOf<R extends object>(keys: readonly string[], entry: unknown): R { // scriptc-allow SC6107
   return Array.isArray(entry) ? tupleToRecord<R>(keys, asSlots(entry)) : (entry as R);
 }
 
@@ -466,9 +485,9 @@ interface FamilyMeta {
 
 const noopTrue = () => true;
 const noopIdentity = (v: unknown) => v;
-const noopErrors = (_v: unknown, _pth: unknown, er: unknown) => er || [];
+const noopErrors = (_v: unknown, _pth: unknown, er: unknown) => er || []; // scriptc-allow SC6107
 const noopStringify = (v: unknown) => JSON.stringify(v);
-const noopParse = (s: unknown) => JSON.parse(s as string);
+const noopParse = (s: unknown) => JSON.parse(s as string); // scriptc-allow SC6107
 
 const valueArgs = () => ({vλl: 'v'}) as CompiledFnArgs;
 const valueDefaults = (): CompiledFnArgs => ({vλl: ''});
@@ -477,7 +496,7 @@ const errorDefaults = (): CompiledFnArgs => ({vλl: '', pλth: '[]', εrr: '[]'}
 
 const valueShaped = (fnID: string, noop: AnyFn): FamilyMeta => ({fnID, args: valueArgs, defaultParamValues: valueDefaults, noop});
 
-const errorShaped = (fnID: string): FamilyMeta => ({fnID, args: errorArgs, defaultParamValues: errorDefaults, noop: noopErrors});
+const errorShaped = (fnID: string): FamilyMeta => ({fnID, args: errorArgs, defaultParamValues: errorDefaults, noop: noopErrors}); // scriptc-allow SC6107
 
 // Keyed by the tuple's slot-0 family tag. The seven JSON-composite tags borrow the metadata of their host family
 // (Go: constants.JsonCompositeHostTags) EXCEPT the noop fn: a composite's identity is native JSON, so a noop
@@ -485,7 +504,7 @@ const errorShaped = (fnID: string): FamilyMeta => ({fnID, args: errorArgs, defau
 // silently return the raw value / unparsed string.
 // Exported for the coverage test only: a missing tag silently falls back to identity, so a validator answers true.
 export const familyMeta: Record<string, FamilyMeta> = {
-  val: valueShaped('val', noopTrue),
+  val: valueShaped('val', noopTrue), // scriptc-allow SC6107
   verr: errorShaped('verr'),
   // The fused validators behind `{checkUnknowns: true}` — same shapes and noops as their plain twins (a noop
   // entry is an any/unknown root, which declares no keys, so nothing can be undeclared in it either).
@@ -494,7 +513,7 @@ export const familyMeta: Record<string, FamilyMeta> = {
   // The union-scoped validators behind `{checkUnionUnknowns: true}` — same shapes and noops again.
   vuk: valueShaped('vuk', noopTrue),
   veuk: errorShaped('veuk'),
-  pj: valueShaped('pj', noopIdentity),
+  pj: valueShaped('pj', noopIdentity), // scriptc-allow SC6107
   rj: valueShaped('rj', noopIdentity),
   pjs: valueShaped('pjs', noopIdentity),
   // compact strategy: cj builds the positional array, cjr rebuilds the keyed object.
@@ -511,9 +530,9 @@ export const familyMeta: Record<string, FamilyMeta> = {
   csr: valueShaped('csr', noopIdentity),
   fmt: valueShaped('fmt', noopIdentity),
   // jsonSchema documents: the fn RETURNS the document (its `v` arg is unused); a noop would say "any value".
-  jsc: valueShaped('jsc', () => ({})),
+  jsc: valueShaped('jsc', () => ({})), // scriptc-allow SC6107
   // JSON composites: encoder tags host on pj metadata, decoder tags on rj, but their noop is native JSON.
-  jeCL: valueShaped('pj', noopStringify),
+  jeCL: valueShaped('pj', noopStringify), // scriptc-allow SC6107
   jeMU: valueShaped('pj', noopStringify),
   jeCO: valueShaped('pj', noopStringify),
   jdCL: valueShaped('rj', noopParse),
@@ -551,7 +570,8 @@ export const familyMeta: Record<string, FamilyMeta> = {
 const processedKeys = new Set<string>();
 
 /** Registers `root`'s dependency closure, children first, then runs each new entry's ini. Idempotent per key. **/
-export function initFromTuple(root: unknown): void {
+// oxfmt-ignore
+export function initFromTuple(root: unknown): void { // scriptc-allow SC6107
   if (isMissingTuple(root)) return;
   if (!isEntryTuple(root)) return;
   const utils = getRTUtils();
@@ -567,14 +587,16 @@ export function initFromTuple(root: unknown): void {
 
 // Runs in phase 2, after every row is registered, so a relation target always resolves; index refs have no TDZ.
 // A `rels` shorter than `rows` means the tail rows are leaves.
-function wireBundleRelations(utils: RTUtils, bundle: unknown): void {
+// oxfmt-ignore
+function wireBundleRelations(utils: RTUtils, bundle: unknown): void { // scriptc-allow SC6107
   const rows = bundleRows(bundle);
   const rels = bundleRels(bundle);
   const added = addedRows.get(bundle as object);
   if (rels.length === 0 || !added) return;
   const byIndex = rows.map((row) => utils.getRunType(rowId(row)));
   const resolve = (rel: unknown): unknown =>
-    typeof rel === 'number' ? byIndex[rel] : typeof rel === 'string' ? utils.getRunType(rel) : rel;
+    // oxfmt-ignore
+    typeof rel === 'number' ? byIndex[rel] : typeof rel === 'string' ? utils.getRunType(rel) : rel; // scriptc-allow SC6107
   // Only the rows this module registered: a row another module already wired may be in use.
   for (const i of added) {
     const relRow = rels[i];
@@ -592,7 +614,8 @@ function wireBundleRelations(utils: RTUtils, bundle: unknown): void {
 
 // Post-order, so deps register before their dependents; `visiting` ends cycles.
 // processedKeys skips subtrees an earlier root registered, while the registry still holds them.
-function collectClosure(entry: unknown, utils: RTUtils, fresh: unknown[], visiting: Set<string>): void {
+// oxfmt-ignore
+function collectClosure(entry: unknown, utils: RTUtils, fresh: unknown[], visiting: Set<string>): void { // scriptc-allow SC6107
   if (!isEntryTuple(entry) || isMissingTuple(entry)) return;
   const key = entryTupleKey(entry);
   if (visiting.has(key)) return;
@@ -613,7 +636,8 @@ const CREATE_RT_FN_SLOT = FN_TYPE_TUPLE_KEYS.indexOf('createRTFn');
 const CREATE_PURE_FN_SLOT = PURE_FN_TUPLE_KEYS.indexOf('createPureFn');
 
 // First registration wins: a later live factory fills a code-only copy, for hosts without `new Function`.
-function fillLiveFactory(utils: RTUtils, entry: unknown, key: string): boolean {
+// oxfmt-ignore
+function fillLiveFactory(utils: RTUtils, entry: unknown, key: string): boolean { // scriptc-allow SC6107
   const kind = entryKindOf(entry);
   if (typeof kind === 'string') {
     const createRTFn: unknown = Array.isArray(entry) ? asSlots(entry)[CREATE_RT_FN_SLOT] : (entry as FnTypeEntry).createRTFn;
@@ -632,7 +656,8 @@ function fillLiveFactory(utils: RTUtils, entry: unknown, key: string): boolean {
 
 // Keeps the cross-call prune from hiding an entry a removal dropped; facades and missing stubs register nothing.
 // A bundle counts by its FIRST row: a removal drops rows wholesale, and checking all would cost O(rows) per call.
-function isStillRegistered(utils: RTUtils, entry: unknown): boolean {
+// oxfmt-ignore
+function isStillRegistered(utils: RTUtils, entry: unknown): boolean { // scriptc-allow SC6107
   const kind = entryKindOf(entry);
   const key = entryTupleKey(entry);
   if (typeof kind === 'string') return utils.hasRTFn(key);
@@ -646,19 +671,21 @@ function isStillRegistered(utils: RTUtils, entry: unknown): boolean {
 }
 
 /** True when the entry was newly added, which queues it for phase 2. **/
-function registerTuple(utils: RTUtils, entry: unknown): boolean {
+// oxfmt-ignore
+function registerTuple(utils: RTUtils, entry: unknown): boolean { // scriptc-allow SC6107
   const kind = entryKindOf(entry);
-  if (typeof kind === 'string') return registerTypeFnTuple(utils, recordOf<FnTypeRecord>(FN_TYPE_TUPLE_KEYS, entry));
+  if (typeof kind === 'string') return registerTypeFnTuple(utils, recordOf<FnTypeRecord>(FN_TYPE_TUPLE_KEY_LIST, entry));
   if (kind === KIND_RUN_TYPE_BUNDLE) return registerRunTypeBundle(utils, entry);
-  if (kind === KIND_RUN_TYPE) return registerRunTypeTuple(utils, recordOf<RunTypeRecord>(RUN_TYPE_TUPLE_KEYS, entry));
-  if (kind === KIND_PURE_FN) return registerPureFnTuple(utils, recordOf<PureFnRecord>(PURE_FN_TUPLE_KEYS, entry));
+  if (kind === KIND_RUN_TYPE) return registerRunTypeTuple(utils, recordOf<RunTypeRecord>(RUN_TYPE_TUPLE_KEY_LIST, entry));
+  if (kind === KIND_PURE_FN) return registerPureFnTuple(utils, recordOf<PureFnRecord>(PURE_FN_TUPLE_KEY_LIST, entry));
   // A facade registers nothing: its data arrived through its bundle dep.
   return false;
 }
 
 // Ref slots start undefined until an ini patches them (the bundle footer, or the per-node ini under allModules).
 // Fields copied by name: a native compiler cannot spread a record read through an index signature.
-function runTypeEntryFromRecord(record: RunTypeRowRecord): RunType {
+// oxfmt-ignore
+function runTypeEntryFromRecord(record: RunTypeRowRecord): RunType { // scriptc-allow SC6107
   const runType = {
     child: undefined,
     index: undefined,
@@ -684,7 +711,7 @@ function runTypeEntryFromRecord(record: RunTypeRowRecord): RunType {
 // A per-node module (allModules). Re-registration is skipped so a footer-patched entry is never reset.
 function registerRunTypeTuple(utils: RTUtils, record: RunTypeRecord): boolean {
   if (utils.hasRunType(record.id)) return false;
-  utils.addRunType(record.id, runTypeEntryFromRecord(record));
+  utils.addRunType(record.id, runTypeEntryFromRecord(record)); // scriptc-allow SC6001
   return true;
 }
 
@@ -694,10 +721,12 @@ const addedRows = new WeakMap<object, number[]>();
 // registerRunTypeBundle skips a row already registered, so a footer-patched entry in use is never reset.
 // The combined ini re-running over it is safe: footer assignments are deterministic constants.
 // A root's size limit rides only the module reflecting it as a root, so it is copied onto a row registered without one.
-function registerRunTypeBundle(utils: RTUtils, bundle: unknown): boolean {
+// oxfmt-ignore
+function registerRunTypeBundle(utils: RTUtils, bundle: unknown): boolean { // scriptc-allow SC6107
   const rows = bundleRows(bundle);
   const added: number[] = [];
-  rows.forEach((row, index) => {
+  // oxfmt-ignore
+  rows.forEach((row, index) => { // scriptc-allow SC6107
     const record = rowRecord(row);
     const existing = utils.getRunType(record.id);
     if (!existing) {
@@ -730,7 +759,7 @@ function registerTypeFnTuple(utils: RTUtils, record: FnTypeRecord): boolean {
     pureFnDependencies: record.pureFnDependencies,
     createRTFn:
       record.alwaysThrowMessage !== undefined
-        ? (utils.alwaysThrowFactory(record.alwaysThrowMessage) as CompiledTypeFn['createRTFn'])
+        ? (utils.alwaysThrowFactory(record.alwaysThrowMessage) as CompiledTypeFn['createRTFn']) // scriptc-allow SC6107
         : record.createRTFn,
     fn: isNoop ? (meta.noop as CompiledTypeFn['fn']) : undefined,
     alwaysThrowMessage: record.alwaysThrowMessage,
@@ -761,13 +790,15 @@ function registerPureFnTuple(utils: RTUtils, record: PureFnRecord): boolean {
 // =============================================================================
 
 /** A multi-family `InjectTypeFnArgs` slot holds one entry per family, in the order the names are written. **/
-export function entryTupleAt(injected: unknown, index: number): unknown {
+// oxfmt-ignore
+export function entryTupleAt(injected: unknown, index: number): unknown { // scriptc-allow SC6107
   const entries = injected as readonly unknown[] | undefined;
   return entries ? entries[index] : undefined;
 }
 
 /** `runTypeId` is a value-first schema's runtime `.id`: it replaces the injected type id, keeping the key's fnHash. */
-export function resolveEntryTupleFn<F extends AnyFn>(
+// oxfmt-ignore
+export function resolveEntryTupleFn<F extends AnyFn>( // scriptc-allow SC6107
   fnName: string,
   identityFn: F,
   runTypeId: string | undefined,

@@ -176,7 +176,7 @@ export type RestoreFromJsonFn<T = unknown> = (value: unknown) => DataOnly<T>;
 
 /** Stringifier returned by `createJsonEncoderFn<T>()`. Returns the JSON string,
  *  OR `undefined` for top-level `undefined` inputs (matches `JSON.stringify`). **/
-export type JsonEncoderFn = (value: unknown) => string | undefined;
+export type JsonEncoderFn<T = unknown> = (value: T) => string | undefined;
 
 /** Parse function returned by `createJsonDecoderFn<T>()`. **/
 export type JsonDecoderFn<T = unknown> = (serialized: string) => T;
@@ -219,7 +219,8 @@ export interface ParseOptions extends Omit<ValidateOptions, 'typedInput'> {
  *  build time). Slot 0 (`val`) may be a value-first schema whose runtime `.id` overrides the
  *  injected typeId (correct even for recursive schemas); the family fnHash still comes from the
  *  injected tuple's key. **/
-function resolveTupleEntry<F extends AnyFn>(fnName: string, identityFn: F, val: unknown, args: unknown): F {
+// oxfmt-ignore
+function resolveTupleEntry<F extends AnyFn>(fnName: string, identityFn: F, val: unknown, args: unknown): F { // scriptc-allow SC6107
   const runTypeId = isRunTypeValue(val) ? val.id : undefined;
   return resolveEntryTupleFn(fnName, identityFn, runTypeId, args);
 }
@@ -232,12 +233,12 @@ function createTypeFnArgsFunction<F extends AnyFn>(
   fnName: string,
   identityFn: F
 ): (val?: unknown, options?: unknown, args?: unknown) => F {
-  return (val, _options, args) => resolveTupleEntry(fnName, identityFn, val, args);
+  return (val, _options, args) => resolveTupleEntry(fnName, identityFn, val, args); // scriptc-allow SC6107
 }
 
 /** Option-less family: the entry tuple sits at slot 1; a value-first schema at slot 0 overrides its typeId. **/
 function createRTFunction<F extends AnyFn>(fnName: string, identityFn: F): (val?: unknown, args?: unknown) => F {
-  return (val, args) => resolveTupleEntry(fnName, identityFn, val, args);
+  return (val, args) => resolveTupleEntry(fnName, identityFn, val, args); // scriptc-allow SC6107
 }
 
 // =============================================================================
@@ -249,7 +250,7 @@ function createRTFunction<F extends AnyFn>(fnName: string, identityFn: F): (val?
 // =============================================================================
 
 const identityValueFn = (v: unknown) => v;
-const getValidationErrorsIdentity: GetValidationErrorsFn<never> = () => [];
+const getValidationErrorsIdentity: GetValidationErrorsFn = () => [];
 
 // Two overloads, run-type form FIRST: TS resolves intersected call signatures top-to-bottom, and a
 // `RunType<T>` arg must be tried before the `val?: T` reflection form, which would otherwise absorb
@@ -258,7 +259,7 @@ const getValidationErrorsIdentity: GetValidationErrorsFn<never> = () => [];
 // read and no ref-tracing. Both overloads share the runtime impl (slot0 ignored, options @slot1,
 // injected id @slot2).
 /** Returns a validator for `T`; `{typedInput: true}` validates RunTypes metadata only on already-typed `T`. **/
-export const createValidateFn = createTypeFnArgsFunction<ValidateFn>(
+export const createValidateFn = createTypeFnArgsFunction<ValidateFn>( // scriptc-allow SC6107
   'createValidateFn',
   // Cast via `unknown`: `ValidateFn` is a type guard, so TS rejects a direct cast from a boolean fn.
   (() => true) as unknown as ValidateFn
@@ -276,7 +277,7 @@ export const createValidateFn = createTypeFnArgsFunction<ValidateFn>(
   (<T>(val?: T, options?: CompTimeFnArgs<ValidateOptions>, id?: InjectTypeFnArgs<T, 'validate'>) => ValidateFn<T>);
 
 /** Returns an error validator for `T`; `{typedInput: true}` validates RunTypes metadata only on already-typed `T`. **/
-export const createGetValidationErrorsFn = createTypeFnArgsFunction<GetValidationErrorsFn>(
+export const createGetValidationErrorsFn = createTypeFnArgsFunction<GetValidationErrorsFn>( // scriptc-allow SC6107
   'createGetValidationErrorsFn',
   getValidationErrorsIdentity
 ) as unknown as (<T>(
@@ -304,7 +305,7 @@ export const createGetValidationErrorsFn = createTypeFnArgsFunction<GetValidatio
 
 /** Returns a new value with only the declared keys (Dates, Maps, Sets, prototypes kept); never mutates the input.
  *  `options` is read by the scanner to pick the family, never at runtime. **/
-export const createRemoveUnknownKeysFn = createTypeFnArgsFunction<RemoveUnknownKeysFn>(
+export const createRemoveUnknownKeysFn = createTypeFnArgsFunction<RemoveUnknownKeysFn>( // scriptc-allow SC6107
   'createRemoveUnknownKeysFn',
   identityValueFn
 ) as unknown as (<T>(
@@ -319,7 +320,8 @@ export const createRemoveUnknownKeysFn = createTypeFnArgsFunction<RemoveUnknownK
   ) => RemoveUnknownKeysFn<T>);
 
 /** Clones to native T in scriptc (TypeError on bad shape, no TF.* checks); Node strips keys without type checks. **/
-export const createScriptcCastFn = createRTFunction<ScriptcCastFn>('createScriptcCastFn', identityValueFn) as unknown as (<T>(
+// oxfmt-ignore
+export const createScriptcCastFn = createRTFunction<ScriptcCastFn>('createScriptcCastFn', identityValueFn) as unknown as (<T>( // scriptc-allow SC6107
   runType: RunType<T>,
   id?: InjectTypeFnArgs<T, 'scriptcCast'>
 ) => ScriptcCastFn<T>) &
@@ -335,7 +337,7 @@ export const createScriptcCastFn = createRTFunction<ScriptcCastFn>('createScript
 /** Typed value in, JSON-safe value out (bigint to string, Date preserved, Map/Set to arrays).
  *  Pair it with `createRestoreFromJsonFn<T>()` on the SAME strategy; the caller owns the
  *  `JSON.stringify`, so one stringify can cover many values. **/
-export const createPrepareForJsonFn = createTypeFnArgsFunction<PrepareForJsonFn>(
+export const createPrepareForJsonFn = createTypeFnArgsFunction<PrepareForJsonFn>( // scriptc-allow SC6107
   'createPrepareForJsonFn',
   identityValueFn
 ) as unknown as (<T>(
@@ -350,7 +352,7 @@ export const createPrepareForJsonFn = createTypeFnArgsFunction<PrepareForJsonFn>
   ) => PrepareForJsonFn<T>);
 
 /** `JSON.parse` output in, typed value out; it does NOT check the value, so validate untrusted data. **/
-export const createRestoreFromJsonFn = createTypeFnArgsFunction<RestoreFromJsonFn>(
+export const createRestoreFromJsonFn = createTypeFnArgsFunction<RestoreFromJsonFn>( // scriptc-allow SC6107
   'createRestoreFromJsonFn',
   identityValueFn
 ) as unknown as (<T>(
@@ -365,7 +367,8 @@ export const createRestoreFromJsonFn = createTypeFnArgsFunction<RestoreFromJsonF
   ) => RestoreFromJsonFn<T>);
 
 /** Decodes and validates in one pass; throws a parse validation or `restoreFromJson` decode error. **/
-export const createParseFn = createTypeFnArgsFunction<ParseFn>('createParseFn', identityValueFn) as unknown as (<T>(
+// oxfmt-ignore
+export const createParseFn = createTypeFnArgsFunction<ParseFn>('createParseFn', identityValueFn) as unknown as (<T>( // scriptc-allow SC6107
   runType: RunType<T>,
   options?: CompTimeFnArgs<ParseOptions>,
   id?: InjectTypeFnArgs<T, 'parseClone'>
@@ -374,7 +377,7 @@ export const createParseFn = createTypeFnArgsFunction<ParseFn>('createParseFn', 
 
 // createFormatTransformFn returns a `(value) => transformedValue` for `T`. Identity
 // fallback covers both noop-format types and the no-plugin case.
-export const createFormatTransformFn = createRTFunction<FormatTransformFn<unknown>>(
+export const createFormatTransformFn = createRTFunction<FormatTransformFn<unknown>>( // scriptc-allow SC6107
   'createFormatTransformFn',
   identityValueFn
 ) as unknown as (<T>(runType: RunType<T>, id?: InjectTypeFnArgs<T, 'formatTransform'>) => FormatTransformFn<T>) &
@@ -388,18 +391,18 @@ const jsonStringifyFallback: JsonEncoderFn = (v) => JSON.stringify(v);
 const jsonParseFallback: JsonDecoderFn = (s) => JSON.parse(s);
 
 /** Returns a JSON encoder for `T`; default `strategy: 'clone'` (see `JsonValueStrategy`). **/
-export const createJsonEncoderFn = createTypeFnArgsFunction<JsonEncoderFn>(
+export const createJsonEncoderFn = createTypeFnArgsFunction<JsonEncoderFn>( // scriptc-allow SC6107
   'createJsonEncoderFn',
   jsonStringifyFallback
 ) as unknown as (<T>(
   runType: RunType<T>,
   options?: CompTimeFnArgs<JsonEncoderOptions>,
   id?: InjectTypeFnArgs<T, 'jsonEncoder'>
-) => JsonEncoderFn) &
-  (<T>(val?: T, options?: CompTimeFnArgs<JsonEncoderOptions>, id?: InjectTypeFnArgs<T, 'jsonEncoder'>) => JsonEncoderFn);
+) => JsonEncoderFn<T>) &
+  (<T>(val?: T, options?: CompTimeFnArgs<JsonEncoderOptions>, id?: InjectTypeFnArgs<T, 'jsonEncoder'>) => JsonEncoderFn<T>);
 
 /** Returns a JSON decoder for `T`; the default `'clone'` rebuilds the declared shape, dropping undeclared keys. **/
-export const createJsonDecoderFn = createTypeFnArgsFunction<JsonDecoderFn>(
+export const createJsonDecoderFn = createTypeFnArgsFunction<JsonDecoderFn>( // scriptc-allow SC6107
   'createJsonDecoderFn',
   jsonParseFallback
 ) as unknown as (<T>(
@@ -414,7 +417,8 @@ export const createJsonDecoderFn = createTypeFnArgsFunction<JsonDecoderFn>(
   ) => JsonDecoderFn<DataOnly<T>>);
 
 /** Parses a JSON string and validates it against `T` in one pass; default `strategy: 'clone'`. **/
-export const createJsonParseFn = createTypeFnArgsFunction<JsonParseFn>('createJsonParseFn', jsonParseFallback) as unknown as (<T>(
+// oxfmt-ignore
+export const createJsonParseFn = createTypeFnArgsFunction<JsonParseFn>('createJsonParseFn', jsonParseFallback) as unknown as (<T>( // scriptc-allow SC6107
   runType: RunType<T>,
   options?: CompTimeFnArgs<ParseOptions>,
   id?: InjectTypeFnArgs<T, 'jsonParseClone'>

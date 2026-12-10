@@ -9,7 +9,8 @@ type OptRest = [number, string?, ...Date[]];
 const day = new Date('2026-01-02T00:00:00.000Z');
 const dayJson = '"2026-01-02T00:00:00.000Z"';
 
-const strategies: [string, (v: unknown) => string | undefined, (s: string) => unknown][] = [
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const strategies: [string, (v: any) => string | undefined, (s: string) => unknown][] = [
   [
     'clone',
     createJsonEncoderFn<OptRest>(undefined, {strategy: 'clone'}),

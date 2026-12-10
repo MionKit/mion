@@ -61,6 +61,7 @@ const MOCK_SAMPLES = /"mockSamples":\s*\[(?:\s*"(?:[^"\\]|\\.)*"\s*,?)*\s*\]/g;
 function normalize(code: string): string {
   // The `_` prefix goes before whitespace does, while a space still separates `const _x` into two tokens.
   return code
+    .replace(/\/\/\s*scriptc-allow[^\n]*/g, '')
     .replace(MOCK_SAMPLES, '"mockSamples":[]')
     .replace(/(?<![\w$])_([A-Za-z$])/g, '$1')
     .replace(/\s+/g, '')

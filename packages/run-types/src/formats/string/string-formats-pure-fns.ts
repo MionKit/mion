@@ -321,7 +321,7 @@ export const satisfiesBidi = registerPureFnFactory(function () {
     // A right-to-left LETTER is what makes the whole name a Bidi domain; a
     // digit or sign that merely lives in an RTL script does not.
     const isRtlLetter = (char: string) => rtlRegexp.test(char) && letterRegexp.test(char);
-    if (!labels.some((label) => [...label].some(isRtlLetter))) return true;
+    if (!labels.some((label) => [...label].some(isRtlLetter))) return true; // scriptc-allow SC6107
     for (const label of labels) {
       const chars = [...label];
       if (!letterRegexp.test(chars[0])) return false;

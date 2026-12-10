@@ -195,7 +195,9 @@ export interface CompiledTypeFn<Fn extends AnyFn = AnyFn> extends CompiledFnData
 }
 
 /** After `materializeRTFn`; `createRTFn` stays optional, since a noop entry has none. */
-export type InitializedTypeFn<Fn extends AnyFn = AnyFn> = CompiledTypeFn<Fn> & Required<Pick<CompiledTypeFn<Fn>, 'fn'>>;
+export interface InitializedTypeFn<Fn extends AnyFn = AnyFn> extends CompiledTypeFn<Fn> {
+  fn: Fn;
+}
 
 // ############################# RT CACHES ###################################
 

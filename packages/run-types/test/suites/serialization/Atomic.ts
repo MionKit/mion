@@ -363,12 +363,15 @@ export const ATOMIC = {
   never: {
     title: 'never',
     description: 'never type cannot be JSON-encoded or decoded — invoking the factory throws.',
-    // @mion-downgrade-error json-prepare-never-root
-    mutateEncoder: () => createJsonEncoderFn<never>(undefined, {strategy: 'mutate'}),
-    // @mion-downgrade-error json-prepare-clone-never-root
-    cloneEncoder: () => createJsonEncoderFn<never>(undefined, {strategy: 'clone'}),
-    // @mion-downgrade-error json-prepare-clone-never-root
-    compactEncoder: () => createJsonEncoderFn<never>(undefined, {strategy: 'compact'}),
+    mutateEncoder: () =>
+      // @mion-downgrade-error json-prepare-never-root
+      createJsonEncoderFn<never>(undefined, {strategy: 'mutate'}) as unknown as (v: unknown) => string | undefined,
+    cloneEncoder: () =>
+      // @mion-downgrade-error json-prepare-clone-never-root
+      createJsonEncoderFn<never>(undefined, {strategy: 'clone'}) as unknown as (v: unknown) => string | undefined,
+    compactEncoder: () =>
+      // @mion-downgrade-error json-prepare-clone-never-root
+      createJsonEncoderFn<never>(undefined, {strategy: 'compact'}) as unknown as (v: unknown) => string | undefined,
     // @mion-downgrade-error json-restore-never-root
     cloneDecoder: () => createJsonDecoderFn<never>(),
     // @mion-downgrade-error json-restore-never-root
@@ -376,8 +379,9 @@ export const ATOMIC = {
     // @mion-downgrade-error json-restore-never-root
     compactDecoder: () => createJsonDecoderFn<never>(undefined, {strategy: 'compact'}),
     // never resolves the same alwaysThrow factory via the value-first path.
-    // @mion-downgrade-error json-prepare-clone-never-root
-    schemaEncoder: () => createJsonEncoderFn(RT.never()),
+    schemaEncoder: () =>
+      // @mion-downgrade-error json-prepare-clone-never-root
+      createJsonEncoderFn(RT.never()) as unknown as (v: unknown) => string | undefined,
     // @mion-downgrade-error json-restore-never-root
     schemaDecoder: () => createJsonDecoderFn(RT.never()),
     // The 2020-12 boolean `false` schema denotes never — same alwaysThrow factory.

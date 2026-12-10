@@ -31,7 +31,8 @@ declare const Bun: unknown;
 
 export const getUnknownKeysFromArray = registerPureFnFactory(function () {
   // Stops one key past `max`, so a huge body stays cheap and the extra key tells the caller more were cut.
-  return function _getUnknownKeysFromArray(obj: Record<StrNumber, any>, keys: StrNumber[], max: number): StrNumber[] {
+  // oxfmt-ignore
+  return function _getUnknownKeysFromArray(obj: Record<StrNumber, any>, keys: StrNumber[], max: number): StrNumber[] { // scriptc-allow SC6107
     const unknownKeys: StrNumber[] = [];
     for (const prop in obj) {
       let found = false;
@@ -61,7 +62,8 @@ export const countEnumKeys = registerPureFnFactory(function () {
   // Together both branches answer identically for EVERY input, and the per-call guard measured free on JSC.
   if (typeof Bun !== 'undefined' && Object.keys(Object.prototype).length === 0) {
     const objectProto = Object.prototype;
-    return function _countEnumKeys(obj: Record<StrNumber, any>): number {
+    // oxfmt-ignore
+    return function _countEnumKeys(obj: Record<StrNumber, any>): number { // scriptc-allow SC6107
       const proto = obj != null ? Object.getPrototypeOf(obj) : undefined;
       if (proto === objectProto || proto === null) return Object.keys(obj).length;
       let count = 0;
@@ -70,7 +72,8 @@ export const countEnumKeys = registerPureFnFactory(function () {
       return count;
     };
   }
-  return function _countEnumKeys(obj: Record<StrNumber, any>): number {
+  // oxfmt-ignore
+  return function _countEnumKeys(obj: Record<StrNumber, any>): number { // scriptc-allow SC6107
     let count = 0;
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     for (const _key in obj) count++;
@@ -79,7 +82,8 @@ export const countEnumKeys = registerPureFnFactory(function () {
 }, countEnumKeysId);
 
 export const hasUnknownKeysFromArray = registerPureFnFactory(function () {
-  return function _hasUnknownKeysFromArray(obj: Record<StrNumber, any>, keys: StrNumber[]): boolean {
+  // oxfmt-ignore
+  return function _hasUnknownKeysFromArray(obj: Record<StrNumber, any>, keys: StrNumber[]): boolean { // scriptc-allow SC6107
     for (const prop in obj) {
       let found = false;
       for (let j = 0; j < keys.length; j++) {
@@ -105,7 +109,8 @@ export const canonicalJson = registerPureFnFactory(function () {
   // The runtime twin the mock walker uses is `canonicalJson` in mocking/structuralFormat.ts; the two MUST agree or mocks drift from validators.
   // A primitive's key carries its `typeof` prefix, so the string '{}' and the value {} are different entries.
   // Recursion rides a factory-LOCAL const: a factory body is inlined without its lexical environment, so self-naming reads as an outer capture (purefn-reads-outer-variable).
-  const canonical = (value: any): string => {
+  // oxfmt-ignore
+  const canonical = (value: any): string => { // scriptc-allow SC6107
     if (value === null || typeof value !== 'object') {
       return typeof value === 'string' ? JSON.stringify(value) : typeof value + ':' + String(value);
     }
@@ -114,12 +119,13 @@ export const canonicalJson = registerPureFnFactory(function () {
       '{' +
       Object.keys(value)
         .sort()
-        .map((key) => JSON.stringify(key) + ':' + canonical(value[key]))
+        .map((key) => JSON.stringify(key) + ':' + canonical(value[key])) // scriptc-allow SC6107
         .join(',') +
       '}'
     );
   };
-  return function _canonicalJson(value: any): string {
+  // oxfmt-ignore
+  return function _canonicalJson(value: any): string { // scriptc-allow SC6107
     return canonical(value);
   };
 }, canonicalJsonId);
@@ -129,10 +135,11 @@ export const uniqueArrayItems = registerPureFnFactory(function (utl: RTUtils) {
   // An array compares its ITEMS, and nothing in it is unique by construction.
   // Primitives key a Set directly, since SameValueZero is exactly the partition the canonical form produces, so they build no strings at all.
   // The two sets stay SEPARATE so a raw string cannot collide with an object's canonical form.
-  return function _uniqueArrayItems(arr: readonly any[]): boolean {
+  // oxfmt-ignore
+  return function _uniqueArrayItems(arr: readonly unknown[]): boolean { // scriptc-allow SC6107
     const len = arr.length;
     if (len < 2) return true;
-    const primitives = new Set<any>();
+    const primitives = new Set<unknown>();
     let objects: Set<string> | null = null;
     for (let i = 0; i < len; i++) {
       const item = arr[i];
@@ -172,7 +179,8 @@ export const uniqueMapEntries = registerPureFnFactory(function (utl: RTUtils) {
   // A Map compares its ENTRIES, the `[key, value]` PAIRS that are its wire form.
   // A primitive key is unique by construction, so its whole pair is too and is skipped: `Map<string, BigObject>` canonicalises nothing.
   // An object key may repeat by content, so its pair is canonicalised whole: two content-equal keys with DIFFERENT values pass.
-  return function _uniqueMapEntries(map: ReadonlyMap<any, any>): boolean {
+  // oxfmt-ignore
+  return function _uniqueMapEntries(map: ReadonlyMap<unknown, unknown>): boolean { // scriptc-allow SC6107
     let objects: Set<string> | null = null;
     for (const [key, value] of map) {
       if (key === null || typeof key !== 'object') continue;

@@ -55,7 +55,8 @@ export function runTypeErrorsToIssues<Format extends TypeFormatError>(
   options?: IssueMappingOptions
 ): RTValidationIssue<Format>[] {
   const render = options?.message ?? defaultMessage;
-  return errs.map((err) => ({
+  // oxfmt-ignore
+  return errs.map((err) => ({ // scriptc-allow SC6001
     message: render(err),
     path: err.path,
     expected: err.expected,

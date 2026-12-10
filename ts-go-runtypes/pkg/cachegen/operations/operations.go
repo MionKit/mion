@@ -63,6 +63,15 @@ func (op Operation) SupportsTypedInput() bool {
 	return false
 }
 
+// SupportsTypedWire is true for clone JSON decode/parse primitives that render an internal (W -> T) variant for jsonDecoder/jsonParseClone.
+func (op Operation) SupportsTypedWire() bool {
+	switch op.FamilyTag {
+	case "rjs", "prs", "prst", "pruk":
+		return true
+	}
+	return false
+}
+
 // registry is the complete operation set: the createX-backed operations plus the JSON value-level primitives the composites and
 // cross-family edges reference. Order is not load-bearing.
 var registry = []Operation{

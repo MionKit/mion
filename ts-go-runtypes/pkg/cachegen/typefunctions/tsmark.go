@@ -175,33 +175,36 @@ var (
 		innerArgs: []string{"%T", "RTValidationErrorPathSegment[]", "RTValidationError[]"},
 		result:    "RTValidationError[]",
 	}
-	sigSameType    = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "%T", loose: true}
-	sigToJson      = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "unknown"}
-	sigToJsonClone = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "%W", loose: true}
-	sigFromJson    = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "%T", loose: true}
-	sigEncoder     = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "string | undefined"}
-	sigDecoder     = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T", loose: true}
-	sigJsonSchema  = tsSignature{params: "(v?: unknown)", innerArgs: []string{"any"}, result: "unknown"}
-	sigClassName   = tsSignature{params: "(v?: unknown)", innerArgs: []string{"any"}, result: "string | null"}
+	sigSameType     = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "%T"}
+	sigFormat       = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "%T", loose: true}
+	sigToJson       = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "unknown"}
+	sigToJsonClone  = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "%W"}
+	sigFromJson     = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "%T", loose: true}
+	sigFromWire     = tsSignature{params: "(v: %W)", innerArgs: []string{"%W"}, result: "%T"}
+	sigEncoder      = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "string | undefined"}
+	sigDecoder      = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T"}
+	sigDecoderLoose = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T", loose: true}
+	sigJsonSchema   = tsSignature{params: "(v?: unknown)", innerArgs: []string{"any"}, result: "unknown"}
+	sigClassName    = tsSignature{params: "(v?: unknown)", innerArgs: []string{"any"}, result: "string | null"}
 )
 
 // familySignatures maps every emitted family tag to its signature; TestTsSignature_EveryFamilyHasARow pins the coverage.
 var familySignatures = map[string]tsSignature{
 	"val": sigValidate, "vst": sigValidate, "vuk": sigValidate,
 	"verr": sigErrors, "vest": sigErrors, "veuk": sigErrors,
-	"ruk": sigSameType, "ruks": sigSameType, "rukr": sigSameType, "sck": sigFromJson, "fmt": sigSameType,
+	"ruk": sigSameType, "ruks": sigSameType, "rukr": sigSameType, "sck": sigFromJson, "fmt": sigFormat,
 	"pj": sigToJson, "pjs": sigToJsonClone, "cj": sigToJson,
 	"rj": sigFromJson, "rjs": sigFromJson, "cjr": sigFromJson,
 	"jeCL": sigEncoder, "jeMU": sigEncoder, "jeCO": sigEncoder,
-	"jdCL": sigDecoder, "jdMU": sigDecoder, "jdCO": sigDecoder,
+	"jdCL": sigDecoder, "jdMU": sigDecoderLoose, "jdCO": sigDecoderLoose,
 	"jsc": sigJsonSchema,
 	"csr": sigClassName,
 	"prs": sigFromJson, "prst": sigFromJson, "pruk": sigFromJson,
 	"prm": sigFromJson, "prmt": sigFromJson, "prmk": sigFromJson,
 	"prc": sigFromJson, "prck": sigFromJson,
 	"jpCL": sigDecoder, "jpCLS": sigDecoder, "jpCLU": sigDecoder,
-	"jpMU": sigDecoder, "jpMUS": sigDecoder, "jpMUU": sigDecoder,
-	"jpCO": sigDecoder, "jpCOU": sigDecoder,
+	"jpMU": sigDecoderLoose, "jpMUS": sigDecoderLoose, "jpMUU": sigDecoderLoose,
+	"jpCO": sigDecoderLoose, "jpCOU": sigDecoderLoose,
 }
 
 func signatureFor(tag string) (tsSignature, bool) {
@@ -216,6 +219,8 @@ func signatureForVariant(tag string, typedInput bool) (tsSignature, bool) {
 			return sigValidateTyped, true
 		case "verr", "vest", "veuk":
 			return sigErrorsTyped, true
+		case "rjs", "prs", "prst", "pruk":
+			return sigFromWire, true
 		}
 	}
 	return signatureFor(tag)
@@ -306,7 +311,7 @@ func keyFamily(key string) (tag, typeID string, typedInput bool) {
 	return tag, key[operations.FnHashLen+1:], slices.Contains(variant.Options, constants.TypedInputOption)
 }
 
-// KeyLookupType keeps typedInput inputs typed so scriptc stays on its flat-struct path.
+// KeyLookupType keeps typed-input and clone-codec lookups typed so scriptc stays on its flat-struct path.
 // validationErrors leaves rest untyped so `pth`/`er` pass as live refs.
 func KeyLookupType(key string) string {
 	tag, typeID, typedInput := keyFamily(key)
@@ -319,6 +324,12 @@ func KeyLookupType(key string) string {
 			return "(v: " + TypeRef(typeID) + ", ...rest: any[]) => " + withType(sig.result, typeID)
 		}
 		return withType(sig.params+" => "+sig.result, typeID)
+	}
+	switch tag {
+	case "pjs", "ruk", "ruks", "rukr", "jeCL":
+		return withType(sig.params+" => "+sig.result, typeID)
+	case "rjs", "rj", "cjr", "prs", "prst", "pruk", "prm", "prmt", "prmk", "prc", "prck", "sck":
+		return "(v: unknown) => " + withType(sig.result, typeID)
 	}
 	return "(v: any, ...rest: any[]) => " + withType(sig.result, typeID)
 }

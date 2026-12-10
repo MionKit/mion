@@ -361,10 +361,11 @@ export const decFn = createJsonDecoderFn<() => void>();
 // TestTypedEmit_NoDeadBindingsAndLooseCast: found by the typed-emit fuzz lane. A Map check that never reads its key
 // (a `never` key) binds no key local, and a transform family casts its any-typed inner fn to the precise fn type.
 func TestTypedEmit_NoDeadBindingsAndLooseCast(t *testing.T) {
-	const source = `import {createValidateFn, createGetValidationErrorsFn, createRemoveUnknownKeysFn} from '@mionjs/run-types';
+	const source = `import {createValidateFn, createGetValidationErrorsFn, createRemoveUnknownKeysFn, createParseFn} from '@mionjs/run-types';
 export const isNeverMap = createValidateFn<Map<never, string>>();
 export const neverMapErrors = createGetValidationErrorsFn<Map<never, string>>();
 export const strip = createRemoveUnknownKeysFn<{a: number}>();
+export const parse = createParseFn<{a: number}>();
 `
 	session := setupInlineWith(t, map[string]string{"a.ts": source}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
 		programOpts.SingleThreaded = true
@@ -382,7 +383,10 @@ export const strip = createRemoveUnknownKeysFn<{a: number}>();
 	if !regexp.MustCompile(`const val\d+ = `).MatchString(all) {
 		t.Errorf("the string value is read, so its local stays:\n%s", all)
 	}
-	if !strings.Contains(all, " as unknown as (v: T_") {
+	if !strings.Contains(all, " as unknown as (v: unknown) => T_") {
 		t.Errorf("no loose family factory casts its inner fn:\n%s", all)
+	}
+	if strings.Contains(all, " as unknown as (v: T_") {
+		t.Errorf("typed ruk family must not emit loose cast:\n%s", all)
 	}
 }

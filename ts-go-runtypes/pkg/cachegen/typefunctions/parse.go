@@ -51,6 +51,9 @@ func (ParseEmitter) IsNoopType(rt *reflection.RunType, ctx *EmitContext) bool {
 }
 
 func (ParseEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
+	if ctx.TypedInput() {
+		return ctx.emitDepCall(childID, ctx.Vλl, "")
+	}
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
 }
 
@@ -75,6 +78,9 @@ func (ParseEmitter) ReturnName() string { return "v" }
 func (emitter ParseEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Code: "", Type: CodeNS}
+	}
+	if ctx.TypedInput() && emitter.strategy == parseStrategyClone {
+		return emitTypedWireParse(rt, ctx, emitter.strategy)
 	}
 	base := emitParseKind(rt, ctx, emitter.strategy, compileParseChild)
 	return applyParsePostConstraints(rt, ctx, base)
@@ -700,7 +706,7 @@ func emitArrayParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 		return RTCode{Code: body.String(), Type: CodeS}
 	}
 	rVar := ctx.NextLocalVar("r")
-	body.WriteString("const " + rVar + " = new Array(" + v + ".length);")
+	body.WriteString("const " + rVar + ctx.walker.tsAnn(": unknown[]") + " = new Array(" + v + ".length);")
 	body.WriteString("for (let " + iVar + " = 0; " + iVar + " < " + v + ".length; " + iVar + "++) {")
 	if childRT.Code == "" {
 		body.WriteString(rVar + "[" + iVar + "] = " + v + "[" + iVar + "];")
@@ -743,10 +749,10 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 			restVar = ctx.NextLocalVar("rest")
 			body.WriteString("const " + restVar + " = " + v + "[" + strconv.Itoa(restIndex) + "];")
 			if !mutate {
-				body.WriteString("const " + rVar + " = new Array(" + strconv.Itoa(len(members)-1) + " + " + restVar + ".length);")
+				body.WriteString("const " + rVar + ctx.walker.tsAnn(": unknown[]") + " = new Array(" + strconv.Itoa(len(members)-1) + " + " + restVar + ".length);")
 			}
 		} else if !mutate {
-			body.WriteString("const " + rVar + " = new Array(" + strconv.Itoa(len(members)) + ");")
+			body.WriteString("const " + rVar + ctx.walker.tsAnn(": unknown[]") + " = new Array(" + strconv.Itoa(len(members)) + ");")
 		}
 	} else {
 		body.WriteString("if (!Array.isArray(" + v + ")) throw utl.invalid('tuple');")
@@ -754,7 +760,7 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 			body.WriteString("if (" + v + ".length > " + strconv.Itoa(len(rt.Children)) + ") throw utl.invalid('tuple');")
 		}
 		if !mutate {
-			body.WriteString("const " + rVar + " = new Array(" + v + ".length);")
+			body.WriteString("const " + rVar + ctx.walker.tsAnn(": unknown[]") + " = new Array(" + v + ".length);")
 		}
 	}
 

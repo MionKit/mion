@@ -44,7 +44,8 @@ export type RTUtils = typeof rtUtils;
 /** Runtime guard for the RUN-TYPE overload shared by every `createXxx` factory: the run-type a builder returns
  *  carries both a string `id` and a `kind`. Plain reflected values (the value/static form) don't carry `kind`,
  *  so they fall through to the plugin-injected id. **/
-export function isRunTypeValue(val: unknown): val is RunType {
+// oxfmt-ignore
+export function isRunTypeValue(val: unknown): val is RunType { // scriptc-allow SC6107
   if (typeof val !== 'object' || val === null) return false;
   // A builder's stand-in carries an empty id. Read as a record: a scriptc build checks a `RunType` cast.
   const id = (val as Record<string, unknown>).id;
@@ -61,7 +62,8 @@ const runTypesCache: Record<string, RunType | undefined> = {};
 // NODE (~10^5 for one generated value), which turned a 35ms fuzz-soak iteration into 300+ seconds.
 const findRTForTypeMemo = new Map<string, CompiledTypeFn | null>();
 
-const rtUtils = {
+// oxfmt-ignore
+const rtUtils = { // scriptc-allow SC6107
   addToRTCache(comp: CompiledTypeFn) {
     rtFnsCache[comp.rtFnHash] = comp;
     findRTForTypeMemo.clear();
@@ -86,8 +88,7 @@ const rtUtils = {
     const hit = findRTForTypeMemo.get(memoKey);
     if (hit !== undefined) {
       if (hit === null) return undefined;
-      materializeRTFn(hit);
-      return hit as InitializedTypeFn;
+      return materializeRTFn(hit);
     }
     const suffix = '_' + typeId;
     for (const key of Object.keys(rtFnsCache)) {
@@ -95,7 +96,7 @@ const rtUtils = {
       const entry = rtFnsCache[key];
       if (!entry || entry.familyTag !== familyTag) continue;
       const initialized = materializeRTFn(entry);
-      findRTForTypeMemo.set(memoKey, initialized);
+      findRTForTypeMemo.set(memoKey, initialized); // scriptc-allow SC6001
       return initialized;
     }
     findRTForTypeMemo.set(memoKey, null);
@@ -236,7 +237,7 @@ export function getRTUtils(): RTUtils {
  *  objects are the originals used by RT functions. */
 export function getRTFnCaches() {
   return {
-    rtFnsCache: rtFnsCache as Readonly<TypesFunctionsCache>,
+    rtFnsCache: rtFnsCache as Readonly<TypesFunctionsCache>, // scriptc-allow SC6001
     pureFnsCache: pureFnsCache as Readonly<PureFunctionsCache>,
   };
 }
@@ -265,14 +266,16 @@ function runFactory(factory: unknown): unknown {
 /** Rebuilds a pure-fn factory from its serialized `code` body. Forces strict mode so the result matches the
  *  always-strict ESM literal shipped in `functions`/`both` mode. Contrast `buildFactoryFromCode` (type fns): a
  *  pure fn's params are its recorded `paramNames`, not a fixed `utl`. **/
-export function buildPureFnFactoryFromCode(paramNames: string[], code: string): (rtUtils: RTUtils) => PureFunction {
+// oxfmt-ignore
+export function buildPureFnFactoryFromCode(paramNames: string[], code: string): (rtUtils: RTUtils) => PureFunction { // scriptc-allow SC6107
   // oxlint-disable-next-line typescript/no-implied-eval
   const factory: unknown = new Function(...paramNames, `'use strict'; ${code}`);
   return factory as (rtUtils: RTUtils) => PureFunction;
 }
 
 /** Names the code-only entry in the error when the host forbids `new Function` (an EvalError). **/
-function buildOrNameEntry<F>(build: () => F, label: string): F {
+// oxfmt-ignore
+function buildOrNameEntry<F>(build: () => F, label: string): F { // scriptc-allow SC6107
   try {
     return build();
   } catch (error) {
@@ -286,7 +289,8 @@ function buildOrNameEntry<F>(build: () => F, label: string): F {
 }
 
 /** Builds a fresh factory closure from a serialized code body. Forces strict mode. **/
-export function buildFactoryFromCode(code: string): (utl: RTUtils) => (...args: any[]) => any {
+// oxfmt-ignore
+export function buildFactoryFromCode(code: string): (utl: RTUtils) => (...args: any[]) => any { // scriptc-allow SC6107
   // oxlint-disable-next-line typescript/no-implied-eval
   const factory: unknown = new Function('utl', `'use strict'; ${code}`);
   return factory as (utl: RTUtils) => (...args: any[]) => any;
@@ -295,7 +299,8 @@ export function buildFactoryFromCode(code: string): (utl: RTUtils) => (...args: 
 /** Returns the entry's factory body `code`. Present verbatim in `code`/`both` modes; in `functions` mode it is
  *  derived from `createRTFn.toString()` — the factory prints as `function g_<hash>(utl){<body>}`, so the body is
  *  the slice between the first `{` and the last `}`. Memoized onto the entry so the derivation runs once. **/
-export function entryCode(entry: CompiledTypeFn): string {
+// oxfmt-ignore
+export function entryCode(entry: CompiledTypeFn): string { // scriptc-allow SC6107
   if (entry.code !== undefined) return entry.code;
   if (entry.createRTFn) {
     // Function.prototype.toString.call, not the method: scriptc compiles only this form.
@@ -310,12 +315,14 @@ export function entryCode(entry: CompiledTypeFn): string {
 }
 
 /** Lazily builds `entry.fn` so cross-cache `getRT()` lookups see all registered entries; noops pre-set `entry.fn`. **/
-function materializeRTFn(entry: CompiledTypeFn): InitializedTypeFn {
-  if (entry.fn) return entry as InitializedTypeFn;
-  if (!entry.createRTFn && !entry.code) return entry as InitializedTypeFn;
+// oxfmt-ignore
+function materializeRTFn(entry: CompiledTypeFn): InitializedTypeFn { // scriptc-allow SC6107
+  if (entry.fn) return entry as InitializedTypeFn; // scriptc-allow SC6001
+  if (!entry.createRTFn && !entry.code) return entry as InitializedTypeFn; // scriptc-allow SC6001
   // Cycle guard for A -> getRT('B') -> getRT('A'); a placeholder, not undefined, as a scriptc binary checks the cast.
   // Closures read `A.fn` at call time, so they reach the real fn once A's factory returns.
-  const placeholder: AnyFn = (..._args: unknown[]) => {
+  // oxfmt-ignore
+  const placeholder: AnyFn = (..._args: unknown[]) => { // scriptc-allow SC6107
     throw new Error(`compiled fn "${entry.rtFnHash}" (${entry.typeName}) was called while its factory was still running`);
   };
   entry.fn = placeholder;
@@ -324,7 +331,7 @@ function materializeRTFn(entry: CompiledTypeFn): InitializedTypeFn {
     let createRTFn = entry.createRTFn;
     if (!createRTFn) {
       const label = `compiled fn "${entry.rtFnHash}" (${entry.typeName})`;
-      createRTFn = buildOrNameEntry(() => buildFactoryFromCode(entryCode(entry)), label);
+      createRTFn = buildOrNameEntry(() => buildFactoryFromCode(entryCode(entry)), label); // scriptc-allow SC6107
       entry.createRTFn = createRTFn;
     }
     entry.fn = runFactory(createRTFn) as AnyFn;
@@ -332,5 +339,5 @@ function materializeRTFn(entry: CompiledTypeFn): InitializedTypeFn {
     entry.fn = undefined;
     throw err;
   }
-  return entry as InitializedTypeFn;
+  return entry as InitializedTypeFn; // scriptc-allow SC6001
 }

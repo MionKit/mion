@@ -50,10 +50,12 @@ export interface FuzzTarget {
   clone?: (value: never) => unknown;
   /** `rjs` via a marker wrapper, since it has no createX factory; O26 needs an undeclared key GONE, not blanked. **/
   restoreFromJsonClone?: (value: unknown) => unknown;
-  jsonEncode?: (value: unknown) => string | undefined;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  jsonEncode?: (value: any) => string | undefined;
   jsonDecode?: (serialized: string) => unknown;
   /** The compact-strategy JSON codec, O12's second opinion on the clone wire. **/
-  compactEncode?: (value: unknown) => string | undefined;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  compactEncode?: (value: any) => string | undefined;
   compactDecode?: (serialized: string) => unknown;
 }
 

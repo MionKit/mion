@@ -48,6 +48,9 @@ func canonicalAxisKey(op Operation, optionNames []string, strategy string) strin
 		}
 		return op.Name + "|" + strategy
 	default:
+		if len(optionNames) > 0 {
+			return op.Name + "|" + constants.ValidateVariantSuffix(optionNames)
+		}
 		return op.Name
 	}
 }
@@ -141,12 +144,21 @@ func AllFnVariants() []FnVariant {
 				for _, subset := range ValidateOptionSubsets(op) {
 					add(op, subset, "", rejectCircular)
 				}
+				if op.SupportsTypedWire() {
+					for _, subset := range ValidateOptionSubsets(op) {
+						typedSubset := append(append([]string(nil), subset...), constants.TypedInputOption)
+						add(op, typedSubset, "", rejectCircular)
+					}
+				}
 			case AxisJsonStrategy:
 				for _, strategy := range op.Strategies {
 					add(op, nil, strategy, rejectCircular)
 				}
 			default:
 				add(op, nil, "", rejectCircular)
+				if op.SupportsTypedWire() {
+					add(op, []string{constants.TypedInputOption}, "", rejectCircular)
+				}
 			}
 		}
 	}

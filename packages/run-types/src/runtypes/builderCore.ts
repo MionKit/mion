@@ -17,7 +17,8 @@ export const RUN_TYPE_LIKE_KEYS: readonly string[] = ['kind', 'type', '__rtType'
 
 /** Resolves the live RunType node for an injected id: the exact node the type compiler produces for the builder's return type. **/
 // With no id (nested inside a composer, which the scanner reflects whole) or before the cache module has loaded, the `carrier` is returned instead.
-export function builderResult<T>(id: InjectRunTypeId<T> | string | undefined, carrier: unknown): RunType<T> {
+// oxfmt-ignore
+export function builderResult<T>(id: InjectRunTypeId<T> | string | undefined, carrier: unknown): RunType<T> { // scriptc-allow SC6107
   // The plugin injects the runtype's entry: registering it brings in the type graph, children included, and yields the id.
   // A bare string id keeps working for callers that pre-resolved it.
   let resolvedId: string | undefined = typeof id === 'string' ? id : undefined;
@@ -27,13 +28,13 @@ export function builderResult<T>(id: InjectRunTypeId<T> | string | undefined, ca
   }
   if (resolvedId !== undefined) {
     const runType = getRTUtils().getRunType(resolvedId);
-    if (runType) return runType as RunType<T>;
+    if (runType) return runType as RunType<T>; // scriptc-allow SC6001
   }
   // An empty `id` is the one member `RunType` requires: a scriptc build checks the cast.
   // The carrier rides under its own key: an object builder's property names can clash with RunType's.
   const members = carrier as Record<string, unknown>;
   const standIn: Record<string, unknown> = {id: '', carrier};
-  for (const key of RUN_TYPE_LIKE_KEYS) if (key in members) standIn[key] = members[key];
+  for (const key of RUN_TYPE_LIKE_KEYS) if (key in members) standIn[key] = members[key]; // scriptc-allow SC6107
   return standIn as unknown as RunType<T>;
 }
 
@@ -68,5 +69,5 @@ export function lastInjectedId(...args: unknown[]): string | undefined {
 // The only param is the injected `InjectRunTypeId<T>` brand, so the scanner reflects `T` and the value-first id matches the type-first alias.
 // `tag` is the Go format name, carried only on the fallback carrier.
 export function presetBuilder<T>(tag: string): (id?: InjectRunTypeId<T>) => RunType<T> {
-  return (id?: InjectRunTypeId<T>) => builderResult(id, {type: tag, formatParams: {}});
+  return (id?: InjectRunTypeId<T>) => builderResult(id, {type: tag, formatParams: {}}); // scriptc-allow SC6107
 }

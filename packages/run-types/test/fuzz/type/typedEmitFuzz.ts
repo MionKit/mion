@@ -161,7 +161,7 @@ async function fuzzOneType(
   for (let i = 0; i < samples.length; i++) {
     const sample = samples[i];
     const bothWire = callSafe(() => bothEncode(sample));
-    const typedWire = callSafe(() => typedEncode(sample));
+    const typedWire = callSafe(() => typedEncode(sample as never));
     if (bothWire.ok !== typedWire.ok || (bothWire.ok && typedWire.ok && bothWire.value !== typedWire.value)) {
       out.push({
         oracle: 'TE4',

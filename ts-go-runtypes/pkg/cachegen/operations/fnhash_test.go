@@ -18,7 +18,8 @@ import (
 // +24: 8 jsonParse* composites (3 numberModes each, not CircularGuarded).
 // +1: scriptcCast (sck).
 // +36: typedInput on the 6 validator ops (val, verr, vst, vest, vuk, veuk × 3 numberModes × 2 circularGuard).
-const expectedCanonicalKeyCount = 19 + 9 + 1 + 1 + 12 + 12 + 1 + 2 + 18 + 30 + 24 + 1 + 36 // +1: the jsonSchema (jsc) document operation; +1: the classSerializerReg (csr) name card
+// +19: typed-wire variants for clone JSON decode/parse (rjs + prs/prst/pruk × 3 numberModes × 2 circularGuard).
+const expectedCanonicalKeyCount = 19 + 9 + 1 + 1 + 12 + 12 + 1 + 2 + 18 + 30 + 24 + 1 + 36 + 19 // +1: the jsonSchema (jsc) document operation; +1: the classSerializerReg (csr) name card
 
 func TestFnHashCollisionFree(t *testing.T) {
 	// Runs at init too, but assert here so the failure is a test, not a panic.

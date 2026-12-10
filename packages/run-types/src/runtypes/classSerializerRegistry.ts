@@ -196,7 +196,8 @@ export function registerClassSerializer<T>(
  *  covers the rest, unless two different classes share the name, which disables it). Undefined when neither lane
  *  matches, so the factory uses the structural fallback. Bodies emitted before the name lane existed pass no
  *  className and keep the exact-id behavior. */
-export function getClassSerializer(typeId: string, className?: string): ClassSerializerEntry | undefined {
+// oxfmt-ignore
+export function getClassSerializer(typeId: string, className?: string): ClassSerializerEntry | undefined { // scriptc-allow SC6107
   const exact = classSerializers.get(typeId);
   if (exact) return exact;
   if (!className) return undefined;
@@ -215,13 +216,14 @@ export function isClassSerializerRegistered(cls: AnyClass): boolean {
  *  registered `deserialize`; otherwise auto-instantiates a zero-arg class and sets those declared properties.
  *  The rebuild is driven by the type, never by the keys on the wire, so an undeclared key (an own `__proto__`
  *  included) never touches the instance. Surfaces data-class-constructor-failed when the bare `new cls()` throws. */
-export function deserializeClass<T>(entry: ClassSerializerEntry<T>, data: DataOnly<T>, keys: readonly string[]): T {
+// oxfmt-ignore
+export function deserializeClass<T>(entry: ClassSerializerEntry<T>, data: DataOnly<T>, keys: readonly string[]): T { // scriptc-allow SC6107
   if (entry.deserialize) return entry.deserialize(data);
   let instance: object;
   try {
-    instance = new entry.cls() as object;
+    instance = new entry.cls() as object; // scriptc-allow SC6107
   } catch (err) {
-    const original = err instanceof Error ? err.message : String(err);
+    const original = err instanceof Error ? err.message : String(err); // scriptc-allow SC6107
     const name = entry.cls.name || '<anonymous>';
     throw new Error(
       `[data-class-constructor-failed] Cannot reconstruct class "${name}": the automatic \`new ${name}()\` failed, ` +
@@ -235,7 +237,7 @@ export function deserializeClass<T>(entry: ClassSerializerEntry<T>, data: DataOn
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     const value = source[key];
-    if (value !== undefined) target[key] = value;
+    if (value !== undefined) target[key] = value; // scriptc-allow SC6107
   }
   return instance as T;
 }

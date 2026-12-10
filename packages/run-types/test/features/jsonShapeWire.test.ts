@@ -120,7 +120,7 @@ describe('JSONShape<T> — wire conformance against the real encoder', () => {
 
   test('an absent optional property stays absent on the wire', () => {
     const encode = createJsonEncoderFn<Order>();
-    const wire = parseWire(encode({id: 'o3', total: 1n, placed, pattern: /a/})) as Record<string, unknown>;
+    const wire = parseWire(encode({id: 'o3', total: 1n, placed, pattern: /a/} as unknown as Order)) as Record<string, unknown>;
     expect('note' in wire).toBe(false);
   });
 });

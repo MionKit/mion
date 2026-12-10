@@ -15,7 +15,7 @@ import {CircularReferenceError, type GetValidationErrorsFn} from '@mionjs/run-ty
 import type {ScriptcSkip} from '../suites/validation/types.ts';
 
 type AnyValidateFn = (value: unknown) => boolean;
-type AnyJsonEncoderFn = (value: unknown) => string | undefined;
+type AnyJsonEncoderFn = (value: any) => string | undefined;
 
 /** One circular-guard case for the validate / getValidationErrors families. */
 export interface CircularGuardValidationCase {

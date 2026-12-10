@@ -31,7 +31,7 @@ export const JSON_SCHEMA_DIALECT_KEYWORDS = [
   'tsMeta',
 ] as const;
 
-const DIALECT_KEY_SET = new Set<string>(JSON_SCHEMA_DIALECT_KEYWORDS);
+const DIALECT_KEY_SET = new Set<string>(JSON_SCHEMA_DIALECT_KEYWORDS); // scriptc-allow SC6001
 
 function assertTarget(options?: StandardJSONSchemaOptions): void {
   const target = options?.target;
@@ -40,7 +40,8 @@ function assertTarget(options?: StandardJSONSchemaOptions): void {
   }
 }
 
-function isPortable(options?: StandardJSONSchemaOptions): boolean {
+// oxfmt-ignore
+function isPortable(options?: StandardJSONSchemaOptions): boolean { // scriptc-allow SC6107
   return options?.libraryOptions?.portable === true;
 }
 
@@ -48,7 +49,8 @@ function isPortable(options?: StandardJSONSchemaOptions): boolean {
 const ENCODER_STRATEGIES = new Set<JsonEncoderStrategy>(['clone', 'mutate', 'compact']);
 
 /** `'compact'` throws: its wire is positional arrays, which this keyed document does not describe. **/
-function encoderStrategyOf(options?: StandardJSONSchemaOptions): JsonEncoderStrategy | undefined {
+// oxfmt-ignore
+function encoderStrategyOf(options?: StandardJSONSchemaOptions): JsonEncoderStrategy | undefined { // scriptc-allow SC6107
   const raw = options?.libraryOptions?.encoderStrategy;
   if (raw === undefined) return undefined;
   if (!ENCODER_STRATEGIES.has(raw as JsonEncoderStrategy)) {
@@ -70,7 +72,8 @@ const VALUE_POSITION_KEYS = new Set(['const', 'enum', 'default', 'examples', 'rt
 /** Deep-stamps `additionalProperties: false` onto every KEYED object node. Records (whose
  *  `additionalProperties` carries the index schema) and the bare `object` keyword are left alone:
  *  closing a node with no `properties` would read as "no keys at all". **/
-export function closeDeclaredObjects(value: unknown): unknown {
+// oxfmt-ignore
+export function closeDeclaredObjects(value: unknown): unknown { // scriptc-allow SC6107
   if (Array.isArray(value)) return value.map(closeDeclaredObjects);
   if (value === null || typeof value !== 'object') return value;
   const node = value as Record<string, unknown>;
@@ -92,7 +95,8 @@ export function closeDeclaredObjects(value: unknown): unknown {
 
 /** Deep-strips the dialect keywords, returning plain 2020-12. A `tsMeta` node collapses to its stripped
  *  base (the metadata halves are annotation-only), and a node left empty reads as `{}`, any value. **/
-export function stripDialect(value: unknown): unknown {
+// oxfmt-ignore
+export function stripDialect(value: unknown): unknown { // scriptc-allow SC6107
   if (Array.isArray(value)) return value.map(stripDialect);
   if (value === null || typeof value !== 'object') return value;
   const node = value as Record<string, unknown>;

@@ -140,7 +140,7 @@ describe('every union decode answers the same', () => {
     it(`deletes an undeclared key planted on the wire: ${name}`, () => {
       const fns = row.fns();
       for (const [encKey, decKey] of PAIRS) {
-        const wire = JSON.parse(fns[encKey](structuredClone(row.value)) as string);
+        const wire = JSON.parse(fns[encKey](structuredClone(row.value) as never) as string);
         if (!plantIntoWire(wire)) {
           // compact turns a nested object POSITIONAL, so that wire carries no keys at all and an
           // undeclared one cannot be expressed on it. Assert that rather than skipping quietly: a
@@ -155,22 +155,22 @@ describe('every union decode answers the same', () => {
     it(`drops an undeclared key on encode: ${name}`, () => {
       const fns = row.fns();
       for (const encKey of ['cloneEncoder', 'compactEncoder'] as const) {
-        const clean = fns[encKey](structuredClone(row.value)) as string;
-        expect(JSON.parse(fns[encKey](structuredClone(row.wide)) as string), encKey).toStrictEqual(JSON.parse(clean));
+        const clean = fns[encKey](structuredClone(row.value) as never) as string;
+        expect(JSON.parse(fns[encKey](structuredClone(row.wide) as never) as string), encKey).toStrictEqual(JSON.parse(clean));
       }
     });
 
     it(`round-trips its own wire: ${name}`, () => {
       const fns = row.fns();
       for (const [encKey, decKey] of PAIRS) {
-        const wire = fns[encKey](structuredClone(row.value)) as string;
+        const wire = fns[encKey](structuredClone(row.value) as never) as string;
         expect(fns[decKey](wire), `${encKey} -> ${decKey}`).toStrictEqual(row.clean);
       }
     });
 
     it(`the mutate decode keeps the key, which is its contract: ${name}`, () => {
       const fns = row.fns();
-      const wire = JSON.parse(fns.cloneEncoder(structuredClone(row.wide)) as string);
+      const wire = JSON.parse(fns.cloneEncoder(structuredClone(row.wide) as never) as string);
       // The clone encoder already dropped it, so plant straight onto the wire to give mutate
       // something to keep.
       plantIntoWire(wire);
