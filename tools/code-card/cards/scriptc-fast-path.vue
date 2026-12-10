@@ -20,7 +20,7 @@ const stages = [
     title: '2 · JSON.parse(s) as W_<id> builds a typed wire struct',
     label: 'Typed wire parse',
     expr: 'w = JSON.parse(s) as W_OMOvTMe',
-    file: '.mion/types/jpCL_OMOvTMe.ts',
+    file: '.mion/types/Nz4X_OMOvTMe.ts',
     code: [
       'let w: unknown;',
       'try { w = JSON.parse(s) as W_OMOvTMe; }',
@@ -35,7 +35,7 @@ const stages = [
     title: '3 · Single-pass const r0: T_<id> = { ... } builds the struct',
     label: 'Typed object clone',
     expr: 'const r0: T_OMOvTMe = {id, name, createdAt}',
-    file: '.mion/types/prs_OMOvTMe.ts',
+    file: '.mion/types/JzPz_OMOvTMe.ts',
     code: [
       'const r0: T_OMOvTMe = {',
       '  id: v.id,',
@@ -50,7 +50,7 @@ const stages = [
     title: '4 · Typed JSON.stringify(w) on W_<id> keeps the fast path',
     label: 'Typed wire stringify',
     expr: 'JSON.stringify(w) // w: W_OMOvTMe',
-    file: '.mion/types/jeCL_OMOvTMe.ts',
+    file: '.mion/types/tx9T_OMOvTMe.ts',
     code: [
       'const w: W_OMOvTMe = {',
       '  id: v.id, name: v.name,',
@@ -60,9 +60,9 @@ const stages = [
     ],
     note: 'Zero dynamic any fallback on the happy path',
   },
-];
+] as const;
 
-const scenes = [{step: 0}, {step: 1}, {step: 2}, {step: 3}];
+const scenes = [{step: 0}, {step: 1}, {step: 2}, {step: 3}] as const;
 </script>
 
 <template>

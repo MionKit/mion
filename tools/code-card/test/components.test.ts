@@ -223,10 +223,10 @@ describe('code card components', () => {
       code: [`const x${i} = ${i};`],
       note: `Note ${i + 1}`,
     }));
-    const renderStep = (step: number, overrideStages = stages) =>
+    const renderStep = (step: number, overrideStages: unknown[] = stages) =>
       renderCard(() => h(component('CardScriptcFastPath'), {step, stages: overrideStages}));
     const s1 = await renderStep(1);
-    expect(s1).toContain('<b class="cc-sfp-now" data-check="one-line">2 · Step</b>');
+    expect(s1).toContain('<b class="cc-step-now" data-check="one-line">2 · Step</b>');
     expect(s1).toContain('Title 2');
     expect(s1).toContain('class="shiki tokyo-night"');
     expect(s1).toContain('Note 2');
@@ -234,43 +234,42 @@ describe('code card components', () => {
     await expect(renderStep(4)).rejects.toThrow('not a stage index');
     await expect(renderStep(0, stages.slice(0, 3))).rejects.toThrow('needs 4 stages');
     await expect(renderStep(0, [{...stages[0], code: [' ']}, ...stages.slice(1)])).rejects.toThrow('1 to 5 non-empty lines');
+    await expect(renderStep(0, [{...stages[0], code: ['1', '2', '3', '4', '5', '6']}, ...stages.slice(1)])).rejects.toThrow(
+      '1 to 5 non-empty lines'
+    );
+    for (const key of ['pill', 'title', 'label', 'expr', 'file', 'note'])
+      await expect(renderStep(0, [{...stages[0], [key]: ' '}, ...stages.slice(1)]), key).rejects.toThrow(`needs a ${key}`);
   });
 
-  it('CardJitWall: two scenes in a CardLoop, animating JIT first then RunTypes with step titles', async () => {
-    const props = {
-      gate: 'AOT compiler',
-      outcome: 'In the binary',
-      stepTitles: ['JIT hits the wall', 'RunTypes compiles native'] as [string, string],
-      jit: {
-        label: 'JIT',
-        detail: 'runtime',
-        steps: [{label: 'eval', value: 'new Function()'}],
-        packet: '"…"',
-        result: 'not compiled',
-        note: 'slow path',
-      },
-      runTypes: {
-        label: 'RunTypes',
-        detail: 'build time',
-        steps: [{label: 'type', value: 'type User'}],
-        packet: 'isUser',
-        result: 'native code',
-        note: 'compiled',
-      },
-    };
-    const renderScene = (more: Record<string, unknown>) =>
-      renderCard(() => h(component('CardJitWall'), {...props, ...more}));
-    const jitHtml = await renderScene({scene: 'jit'});
-    expect(jitHtml).toContain('<b class="cc-jw-now">1 · JIT validators</b>');
-    expect(jitHtml).toContain('JIT hits the wall');
-    expect(jitHtml).toContain('cc-jw-wait');
-    const rtHtml = await renderScene({scene: 'runtypes'});
-    expect(rtHtml).toContain('<b class="cc-jw-now">2 · RunTypes</b>');
-    expect(rtHtml).toContain('RunTypes compiles native');
-    expect(rtHtml).toContain('cc-jw-settled');
-    await expect(renderScene({scene: 'other'})).rejects.toThrow('scene is jit or runtypes');
-    await expect(renderScene({scene: 'jit', gate: ' '})).rejects.toThrow('needs a name');
-    await expect(renderScene({scene: 'jit', stepTitles: ['Only one']})).rejects.toThrow('needs 2 step titles');
+  it('CardLanes + CardLane loop mode: step header, active/wait/settled states, and loop prop validation', async () => {
+    const steps = [{label: 'type', value: 'type User'}];
+    const loopLanes = (lanesProps: Record<string, unknown>, ...children: ReturnType<typeof h>[]) =>
+      renderCard(() =>
+        frame(() =>
+          h(
+            component('CardLanes'),
+            {gate: 'AOT compiler', outcome: 'In the binary', steps: ['1 · JIT', '2 · RunTypes'], activeStep: 0, stepTitle: 'JIT hits the wall', ...lanesProps},
+            () => children
+          )
+        )
+      );
+    const lane = (props: Record<string, unknown>) => h(component('CardLane'), {label: 'L', steps, result: 'R', ...props});
+    const turn0 = await loopLanes({}, lane({stopped: true, state: 'active'}), lane({state: 'wait'}));
+    expect(turn0).toContain('<b class="cc-step-now">1 · JIT</b>');
+    expect(turn0).toContain('JIT hits the wall');
+    expect(turn0).toContain('cc-lane-wait');
+    expect(turn0).toContain('data-cc-at="travel"');
+    const turn1 = await loopLanes({activeStep: 1, stepTitle: 'RunTypes compiles'}, lane({stopped: true, state: 'settled'}), lane({state: 'active'}));
+    expect(turn1).toContain('<b class="cc-step-done">1 · JIT</b>');
+    expect(turn1).toContain('<b class="cc-step-now">2 · RunTypes</b>');
+    expect(turn1).toContain('cc-lane-settled');
+    await expect(loopLanes({steps: ['Only one']})).rejects.toThrow('at least 2 non-empty labels');
+    await expect(loopLanes({activeStep: 2})).rejects.toThrow('not a step index');
+    await expect(loopLanes({stepTitle: ' '})).rejects.toThrow('needs a stepTitle');
+    await expect(loopLanes({}, lane({label: ' '}))).rejects.toThrow('needs a label and a result');
+    await expect(renderCard(() => h(component('CardLanes'), {gate: 'AOT'}, () => lane({state: 'active'})))).rejects.toThrow(
+      'only used inside a looping CardLanes'
+    );
   });
 });
 

@@ -607,7 +607,9 @@
   flex-direction: column;
   gap: 16px;
 }
-.code-card .cc-bc-steps {
+.code-card .cc-bc-steps,
+.code-card .cc-sfp-steps,
+.code-card .cc-lanes-steps {
   display: flex;
   align-items: baseline;
   gap: 12px;
@@ -617,23 +619,46 @@
   white-space: nowrap;
   color: var(--text-muted);
 }
-.code-card .cc-bc-steps b {
+.code-card .cc-sfp-steps,
+.code-card .cc-lanes-steps {
+  gap: 10px;
+  margin-bottom: 0;
+  font-size: 16px;
+}
+.code-card .cc-bc-steps b,
+.code-card .cc-sfp-steps b,
+.code-card .cc-lanes-steps b {
   padding: 5px 12px;
   border-radius: 8px;
   box-shadow: 0 0 0 1px #ffffff1c;
 }
-.code-card .cc-bc-steps b.cc-bc-now {
+.code-card .cc-bc-steps b.cc-bc-now,
+.code-card .cc-sfp-steps b.cc-step-now,
+.code-card .cc-lanes-steps b.cc-step-now {
   color: var(--bg-to);
   background: var(--accent-light);
   box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 60%, transparent);
 }
-.code-card .cc-bc-steps i {
+.code-card .cc-sfp-steps b.cc-step-done,
+.code-card .cc-lanes-steps b.cc-step-done {
+  color: var(--title);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.code-card .cc-bc-steps i,
+.code-card .cc-sfp-steps i,
+.code-card .cc-lanes-steps i {
   font-style: normal;
 }
-.code-card .cc-bc-steps span {
+.code-card .cc-bc-steps span,
+.code-card .cc-lanes-steps span {
   margin-left: 8px;
   font-size: 16px;
   font-weight: 500;
+}
+.code-card .cc-lanes-steps span {
+  font-weight: 600;
+  color: var(--title);
 }
 .code-card .cc-bc-cols,
 .code-card .cc-bc-row {
@@ -770,11 +795,6 @@
   position: absolute;
   inset: 0;
   opacity: 0;
-}
-/* The line grows from the sender; the packet rides it from --cc-at to --cc-until, then hides. */
-.code-card .cc-loop .cc-bc [data-cc-at='travel'] {
-  opacity: clamp(0, min(calc(var(--cc-progress) * 20), calc((1 - var(--cc-progress)) * 20)), 1);
-  transform: translateX(calc((var(--cc-progress) - 1) * 100%));
 }
 .code-card .cc-shiki pre {
   margin: 0;
@@ -953,44 +973,6 @@
   flex-direction: column;
   gap: 16px;
 }
-.code-card .cc-sfp-steps,
-.code-card .cc-jw-steps {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  font-size: 16px;
-  font-weight: 700;
-  white-space: nowrap;
-  color: var(--text-muted);
-}
-.code-card .cc-sfp-steps b,
-.code-card .cc-jw-steps b {
-  padding: 5px 12px;
-  border-radius: 8px;
-  box-shadow: 0 0 0 1px #ffffff1c;
-}
-.code-card .cc-sfp-steps b.cc-sfp-now,
-.code-card .cc-jw-steps b.cc-jw-now {
-  color: var(--bg-to);
-  background: var(--accent-light);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 60%, transparent);
-}
-.code-card .cc-sfp-steps b.cc-sfp-done,
-.code-card .cc-jw-steps b.cc-jw-done {
-  color: var(--title);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
-}
-.code-card .cc-sfp-steps i,
-.code-card .cc-jw-steps i {
-  font-style: normal;
-}
-.code-card .cc-jw-steps span {
-  margin-left: 8px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--title);
-}
 .code-card .cc-sfp-title {
   color: var(--title);
   font-size: 19px;
@@ -1105,21 +1087,17 @@
   margin-right: 8px;
 }
 
-/* jit wall: two-step loop reusing the lanes layout */
-.code-card .cc-jw {
+/* lanes loop mode: wrapper gap and per-lane wait/settled dimming */
+.code-card .cc-lanes-wrap {
   display: flex;
   flex-direction: column;
   gap: 18px;
 }
-.code-card .cc-jw-wait {
+.code-card .cc-lane-wait {
   opacity: 0.24;
 }
-.code-card .cc-jw-settled .cc-lane-name {
+.code-card .cc-lane-settled .cc-lane-name {
   opacity: 0.72;
-}
-.code-card .cc-loop .cc-jw [data-cc-at='travel'] {
-  opacity: clamp(0, min(calc(var(--cc-progress) * 20), calc((1 - var(--cc-progress)) * 20)), 1);
-  transform: translateX(calc((var(--cc-progress) - 1) * 100%));
 }
 
 /* mini: a plain panel for a ~350px slot, in the site's panel colours when it has them */
@@ -1182,6 +1160,11 @@
   opacity: 1;
   transform: scaleX(var(--cc-progress));
   transform-origin: left center;
+}
+/* The packet rides a growing track from --cc-at to --cc-until, then hides. */
+.code-card .cc-loop [data-cc-at='travel'] {
+  opacity: clamp(0, min(calc(var(--cc-progress) * 20), calc((1 - var(--cc-progress)) * 20)), 1);
+  transform: translateX(calc((var(--cc-progress) - 1) * 100%));
 }
 .code-card.cc-armed .cc-loop {
   animation-name: cc-loop;
@@ -1474,11 +1457,9 @@
     flex-wrap: wrap;
     row-gap: 8px;
   }
-  .code-card .cc-jw-steps span {
-    display: none;
-  }
   .code-card .cc-bc-cols,
   .code-card .cc-bc-steps span,
+  .code-card .cc-lanes-steps span,
   .code-card .cc-bc-track,
   .code-card .cc-bf-line {
     display: none;
