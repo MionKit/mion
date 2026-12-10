@@ -72,7 +72,7 @@ func WireTypeRefsIn(text string) []string {
 	return prefixedRefsIn(text, constants.WireTypeRefPrefix)
 }
 
-// StripWireTypeRef drops standalone ` as W_<id>` casts and degrades remaining standalone `W_<id>` refs to `unknown`.
+// StripWireTypeRef drops standalone ` as W_<id>` casts and degrades remaining standalone `W_<id>` refs to `unknown` (or `any` on object-literal accumulators).
 func StripWireTypeRef(text, typeID string) string {
 	wireName := WireTypeRef(typeID)
 	if !strings.Contains(text, wireName) {
@@ -96,6 +96,10 @@ func StripWireTypeRef(text, typeID string) string {
 		}
 		if start-offset >= len(" as ") && text[start-len(" as "):start] == " as " {
 			out.WriteString(text[offset : start-len(" as ")])
+		} else if strings.HasPrefix(strings.TrimLeft(text[end:], " "), "={") {
+			// Object-literal accumulators receive keyed optional writes (`_r["k"]=...`), which fail on `unknown`.
+			out.WriteString(text[offset:start])
+			out.WriteString("any")
 		} else {
 			out.WriteString(text[offset:start])
 			out.WriteString("unknown")

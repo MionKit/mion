@@ -296,7 +296,7 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 }
 
 func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
-	if rt == nil || rt.ID == "" || ctx.walker == nil || hasOptionalConstructorProp(rt, ctx) {
+	if rt == nil || rt.ID == "" || ctx.walker == nil || !canTypeCloneAccumulator(rt, ctx) {
 		return ""
 	}
 	switch ctx.walker.FamilyTag {
@@ -309,15 +309,21 @@ func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 	}
 }
 
-// TS checks inherited Object.prototype.constructor against optional constructor props, rejecting `{...}: T_<id>`.
-func hasOptionalConstructorProp(rt *reflection.RunType, ctx *EmitContext) bool {
+// Optional/non-enumerable readonly props fail TS2540 on `_r[k]=...`, and optional constructor props clash with Object.prototype.constructor.
+func canTypeCloneAccumulator(rt *reflection.RunType, ctx *EmitContext) bool {
 	for _, child := range objectMembers(rt) {
 		resolved := ctx.ResolveRef(child)
-		if resolved != nil && resolved.Name == "constructor" && (resolved.Optional || resolved.NonEnumerable) {
-			return true
+		if resolved == nil {
+			continue
+		}
+		if (resolved.Kind == reflection.KindProperty || resolved.Kind == reflection.KindPropertySignature) && resolved.Readonly && (resolved.Optional || resolved.NonEnumerable) {
+			return false
+		}
+		if resolved.Name == "constructor" && (resolved.Optional || resolved.NonEnumerable) {
+			return false
 		}
 	}
-	return false
+	return true
 }
 
 // buildSafeIndexSignatureObject copies a key matching no signature untouched, since validation refuses it.
