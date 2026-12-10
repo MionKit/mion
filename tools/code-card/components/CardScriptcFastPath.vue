@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Four-step scriptc fast-path scene for CardLoop: shows each pipeline stage and its generated TS.
+// CardLoop scene.
 import {at, highlightSnippet} from './shared.ts';
 
 type FastPathStage = {

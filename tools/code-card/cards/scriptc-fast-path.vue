@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// Illustrates the generated scriptc fast path from typed JSON.parse to single-pass clone and typed JSON.stringify.
 const stages = [
   {
     pill: '1 · JSON string',

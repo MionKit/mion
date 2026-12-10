@@ -1,6 +1,6 @@
 {
   "drizzle-type-cost": {
-    "hash": "00008fafb8439467b57c05d0391108bdef00cfcd793ebcef079edd5a7bbe13cb",
+    "hash": "98931c807e821527f2be7d28969198a4fc1843f471e9e2fc01cb9747ec511b33",
     "sources": [
       "tools/code-card/card.css",
       "tools/code-card/cards/drizzle-type-cost.vue",
@@ -43,7 +43,7 @@
     }
   },
   "jit-wall": {
-    "hash": "019996a553f26f991f9a8eb67e836cd38e9e0f982724a2b30fb37e0ff43f584b",
+    "hash": "b6f83e3abe71f802859a826c58de37eb975647b0d60dc2f565bbcffefd5a5287",
     "sources": [
       "tools/code-card/card.css",
       "tools/code-card/cards/jit-wall.vue",
@@ -86,7 +86,7 @@
     }
   },
   "rpc-batch-compiled": {
-    "hash": "859c55dd4cf2210c6e7e46aea7d649c067c5b0a901fa2bc45fb2ece1f959a453",
+    "hash": "4212562153c38e77ecd73019d9d2850f8ad4a927c99271ead66103b501b1044a",
     "sources": [
       "tools/code-card/card.css",
       "tools/code-card/cards/rpc-batch-compiled.vue",
@@ -129,7 +129,7 @@
     }
   },
   "rpc-batch-flow": {
-    "hash": "1beda46d6727b5ac3f824efac23782ab46d2efee9eee8813aa102c613712c190",
+    "hash": "69c36741988f178a1b71002420fb3f27d581cbad4ea4a7d5db31b8978dc936fb",
     "sources": [
       "tools/code-card/card.css",
       "tools/code-card/cards/rpc-batch-flow.vue",
@@ -172,7 +172,7 @@
     }
   },
   "rpc-client-validation": {
-    "hash": "572303f655bf156a57f7410cc135a1cd46de0cc40b94181f3a78fc1c370ccc6b",
+    "hash": "d021ff1ccbeb0b7512c716e68fc5d6311e506f01f1a0e19fd353bf33f7f4ec6a",
     "sources": [
       "tools/code-card/card.css",
       "tools/code-card/cards/rpc-client-validation.vue",
@@ -215,7 +215,7 @@
     }
   },
   "rpc-json-round-trip": {
-    "hash": "821692c9b1f489c39d3fd707fd44f2419ee671a8633a04dd2b7663aa968b364c",
+    "hash": "65f75513f8cb435a15643718351256a3167ac1240dcea4265b0cde2f4e4ddd9a",
     "sources": [
       "tools/code-card/card.css",
       "tools/code-card/cards/rpc-json-round-trip.vue",
@@ -258,7 +258,7 @@
     }
   },
   "scriptc-fast-path": {
-    "hash": "5f78d6df7dbafd5e89f7e2212e9217484a961432b93ac923e29a1d831dde7d21",
+    "hash": "08316b931a0a7cae5cd1ec4cb589fb236057375a7a864efe6170f43e113e1cc3",
     "sources": [
       "tools/code-card/card.css",
       "tools/code-card/cards/scriptc-fast-path.vue",

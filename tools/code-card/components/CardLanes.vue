@@ -7,7 +7,7 @@ const props = withDefaults(
   defineProps<{
     gate: string;
     outcome?: string;
-    /** Optional step pills for a CardLoop scene; enables loop timing on child CardLane items. */
+    /** Step pills for CardLoop; switches child CardLanes to loop timing. */
     steps?: readonly string[];
     activeStep?: number;
     stepTitle?: string;
