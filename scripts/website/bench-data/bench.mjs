@@ -492,10 +492,7 @@ function cmdSerialization(cfg) {
     const out = process.env.MION_VALIDATION_BENCH_SERIALIZATION_OUT || join(REPO_ROOT, 'container/website/site-layers/mion-io/public/bench-data');
     mkdirSync(out, {recursive: true});
     note(`serialization bench (in-container, native Temporal) -> ${out}`);
-    // MUST be checked: gen-serialization.mjs WIPES its output dir before writing, so a
-    // failed run leaves the serialization datasets deleted or half-written. Swallowing
-    // this code let cmdWebsiteBench carry on and ship a green site whose two
-    // serialization pages rendered "Benchmark data not generated yet".
+    // Do not swallow failure: gen-serialization.mjs wipes its output dir first, so a failed run ships empty pages.
     const code = run(cfg.engine, serializationRunArgs(cfg, out), {stdio: ['ignore', 'inherit', 'inherit']});
     if (code !== 0) die('bench: serialization bench FAILED - see output above. container/website/site-layers/mion-io/public/bench-data/serialization{,-formats}/ is now missing or half-written; re-run before building the site.');
   }

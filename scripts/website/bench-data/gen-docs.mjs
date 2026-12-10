@@ -59,7 +59,6 @@ const ENV = (() => {
   }
 })();
 
-// The shared meta block emitted onto each index (typecost also surfaces the TS version).
 function metaBlock(withTypescript = false, env = ENV) {
   if (!env) return undefined;
   const meta = {generatedAt: env.generatedAt, os: env.os, cpu: env.cpu, cores: env.cores, node: env.node};
@@ -748,7 +747,6 @@ function buildCompiletimeBench() {
   return cases.length;
 }
 
-// Merges native scriptc clone serialization results into serialization/index.json and stamps run meta.
 export function mergeScriptcSerialization({
   resultsDir = path.join(RESULTS_DIR, 'serialization'),
   outRoot = OUT_ROOT,

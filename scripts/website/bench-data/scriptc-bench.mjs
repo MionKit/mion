@@ -1,4 +1,3 @@
-// Builds and runs native scriptc validation and parse (clone-only) benchmarks.
 import {spawnSync} from 'node:child_process';
 import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {availableParallelism} from 'node:os';
@@ -24,7 +23,6 @@ const SCRIPTC_PARSE_SLUG = 'mion-scriptc-parse-clone';
 const SCRIPTC_SERIALIZATION_COMPETITOR = 'scriptc (clone)';
 const SCRIPTC_SERIALIZATION_SLUG = 'mion-scriptc-clone';
 
-// Reads the ordered group-to-file list from packages/run-types/test/suites/serialization/index.ts.
 export function readSerializationGroups() {
   const src = readFileSync(path.join(SERIALIZATION_SUITE_DIR, 'index.ts'), 'utf8');
   const imports = new Map([...src.matchAll(/import \{(\w+)\} from '\.\/([^']+)';/g)].map(([, group, file]) => [group, file]));
@@ -405,7 +403,7 @@ export function runScriptcParse({timeMs = 50, noTiming = false, caseFilter = '',
   return result;
 }
 
-// Wraps only `invalid` arrays in `__asUnknownArray(...)` so `valid` samples stay typed structs instead of dynamic `any`.
+// Leave `valid` unwrapped so valid samples stay typed structs instead of dynamic `any`.
 export function normalizeValidationCaseFile(file) {
   const raw = readFileSync(file, 'utf8').replaceAll('as never', 'as any');
   const sf = ts.createSourceFile(file, raw, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -592,7 +590,6 @@ const UNUSED_SERIALIZATION_THUNKS = new Set([
   'schemaDecoder',
 ]);
 
-// Single AST pass: collects case metadata, respects scriptc.forms, strips skipped cases and non-clone thunks.
 function stageSerializationGroupFile(srcFile, destFile, group, filterLower) {
   const src = readFileSync(srcFile, 'utf8').replaceAll('as never', 'as any');
   const sf = ts.createSourceFile(srcFile, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
