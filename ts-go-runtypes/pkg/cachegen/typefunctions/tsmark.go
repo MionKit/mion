@@ -179,7 +179,7 @@ var (
 var familySignatures = map[string]tsSignature{
 	"val": sigValidate, "vst": sigValidate, "vuk": sigValidate,
 	"verr": sigErrors, "vest": sigErrors, "veuk": sigErrors,
-	"ruk": sigSameType, "ruks": sigSameType, "rukr": sigSameType, "fmt": sigSameType,
+	"ruk": sigSameType, "ruks": sigSameType, "rukr": sigSameType, "sck": sigFromJson, "fmt": sigSameType,
 	"pj": sigToJson, "pjs": sigToJsonClone, "cj": sigToJson,
 	"rj": sigFromJson, "rjs": sigFromJson, "cjr": sigFromJson,
 	"jeCL": sigEncoder, "jeMU": sigEncoder, "jeCO": sigEncoder,

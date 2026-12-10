@@ -302,7 +302,7 @@ func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 	switch ctx.walker.FamilyTag {
 	case "pjs":
 		return ctx.walker.tsAnn(": " + WireTypeRef(rt.ID))
-	case "ruk", "ruks", "rukr":
+	case "ruk", "ruks", "rukr", "sck":
 		return ctx.walker.tsAnn(": " + TypeRef(rt.ID))
 	default:
 		return ""
