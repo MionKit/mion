@@ -244,6 +244,15 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 		if got := TsText(nonDataDecl); strings.Contains(got, ": T_"+propCase.id) {
 			t.Errorf("object with non-data prop (%s) must not annotate _r with T_%s, got:\n%s", propCase.id, propCase.id, got)
 		}
+		if propCase.id == "objRo" {
+			pjsWalker := NewWalker(withNonData, "pjs_"+withNonData.ID, PrepareForJsonCloneEmitter{})
+			pjsWalker.FamilyTag = "pjs"
+			pjsWalker.Typed = true
+			pjsDecl, _, _ := pjsWalker.Compile()
+			if got := TsText(pjsDecl); !strings.Contains(got, ": W_objRo") {
+				t.Errorf("pjs object with optional readonly prop must keep : W_objRo (W_ strips readonly), got:\n%s", got)
+			}
+		}
 	}
 
 	withCtor := &reflection.RunType{

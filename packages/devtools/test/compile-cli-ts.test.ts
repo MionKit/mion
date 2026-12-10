@@ -73,6 +73,7 @@ const isShape = createValidateFn<Shape>();
 const isTree = createValidateFn<TreeNode>();
 const isName = createValidateFn<TF.String<{minLength: 3}>>();
 const encodeUser = createJsonEncoderFn<User>();
+const encodeHolder = createJsonEncoderFn<NonDataHolder>();
 const decodeUser = createJsonDecoderFn<User>();
 const stripUser = createRemoveUnknownKeysFn<User>();
 const stripHolder = createRemoveUnknownKeysFn<NonDataHolder>();
@@ -99,7 +100,7 @@ const user: User = {
 };
 const holderTag = Symbol('tag');
 const holderDone = () => undefined;
-const holder: NonDataHolder = {id: 1, onDone: holderDone, tag: holderTag};
+const holder: NonDataHolder = {id: 1, locked: 'ok', onDone: holderDone, tag: holderTag};
 const cleanHolder = stripHolder({...holder, extra: 1} as NonDataHolder);
 const cleanHolderShared = stripHolderShared({...holder, extra: 1} as NonDataHolder);
 const decoded = decodeUser(encodeUser(user) ?? '');
@@ -116,6 +117,7 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   tree: isTree({value: 'a', children: [{value: 'b', children: []}]}),
   name: [isName('ann'), isName('an')],
   roundTrip: decoded.createdAt instanceof Date && decoded.big === 10n && decoded.lookup.get('home')?.zip === 2,
+  holderEncoded: encodeHolder(holder) === '{"id":1,"locked":"ok"}',
   stripped: Object.keys(stripUser({...user, extra: 1} as User)).includes('extra'),
   holderStripped: !('extra' in cleanHolder) && cleanHolder.onDone === holderDone && cleanHolder.tag === holderTag,
   holderSharedStripped: !('extra' in cleanHolderShared) && cleanHolderShared.onDone === holderDone && cleanHolderShared.tag === holderTag,
@@ -236,6 +238,7 @@ describe.each(['default', 'allModules'])('mion compile --emit-mode ts, --module-
           tree: true,
           name: [true, false],
           roundTrip: true,
+          holderEncoded: true,
           stripped: false,
           holderStripped: true,
           holderSharedStripped: true,
