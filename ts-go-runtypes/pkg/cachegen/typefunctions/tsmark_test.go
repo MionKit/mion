@@ -257,7 +257,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 		nonDataWalker.FamilyTag = "ruk"
 		nonDataWalker.Typed = true
 		nonDataDecl, _, _ := nonDataWalker.Compile()
-		if got := TsText(nonDataDecl); strings.Contains(got, ": T_"+propCase.id) {
+		if got := TsText(nonDataDecl); strings.Contains(got, "_r: T_"+propCase.id) {
 			t.Errorf("object with non-data prop (%s) must not annotate _r with T_%s, got:\n%s", propCase.id, propCase.id, got)
 		}
 		if propCase.id == "objRo" {
