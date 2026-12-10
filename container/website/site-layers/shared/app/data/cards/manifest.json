@@ -1,6 +1,6 @@
 {
   "drizzle-type-cost": {
-    "hash": "60ed5c294db5f38cb31759a3bac086e1a4226f7cccfcda426eb11cfa9902a7d1",
+    "hash": "7751bccc2eefae823b1d96c786b7d806fd5208be5baed56b2c5f0da9303681c7",
     "sources": [
       "tools/code-card/card.css",
       "tools/code-card/cards/drizzle-type-cost.vue",
@@ -13,10 +13,12 @@
       "tools/code-card/components/CardFact.vue",
       "tools/code-card/components/CardFacts.vue",
       "tools/code-card/components/CardFrame.vue",
+      "tools/code-card/components/CardJitWall.vue",
       "tools/code-card/components/CardLane.vue",
       "tools/code-card/components/CardLanes.vue",
       "tools/code-card/components/CardLoop.vue",
       "tools/code-card/components/CardRoundTrip.vue",
+      "tools/code-card/components/CardScriptcFastPath.vue",
       "tools/code-card/components/CardTile.vue",
       "tools/code-card/components/CardTiles.vue",
       "tools/code-card/components/CardValidationCall.vue",
@@ -31,7 +33,7 @@
       "tools/code-card/src/render.ts"
     ],
     "outputs": {
-      "container/website/site-layers/shared/app/assets/css/code-card.css": "22b79273f9cea3cb70990c2b6767628cbc0d34bc10194822e1e69efed2333fc8",
+      "container/website/site-layers/shared/app/assets/css/code-card.css": "a97419f4c2075566d18410963b1ff1308ee1f41ced0fcd154caed821aa549fe3",
       "container/website/site-layers/shared/app/data/cards/drizzle-type-cost.html": "2d8e96124625e513af0687fb09ad47c9194ba64e64cad913ddb6f4e6e6bbb716",
       "container/website/site-layers/shared/app/utils/codeCardPlayer.ts": "f6c7cea91fe7903fb04a665de546435bd778754f0d20d8b1dca7aec03d546d54",
       "container/website/site-layers/shared/public/fonts/code-card/OFL-Inter.txt": "3d57bd74f335cfa2ba261be3ef9ef5aa5380059695f2481418b6f355e0f68a8d",
@@ -42,7 +44,7 @@
     }
   },
   "jit-wall": {
-    "hash": "86916d5ab6b37be22bd2621bb3982fae765cfdcfd5702e543b7d4efc380bab81",
+    "hash": "3a58ddd2c247976f2174abc25065ed146482519f5a9a05f6d95e6c48e0869fdf",
     "sources": [
       "tools/code-card/card.css",
       "tools/code-card/cards/jit-wall.vue",
@@ -55,10 +57,12 @@
       "tools/code-card/components/CardFact.vue",
       "tools/code-card/components/CardFacts.vue",
       "tools/code-card/components/CardFrame.vue",
+      "tools/code-card/components/CardJitWall.vue",
       "tools/code-card/components/CardLane.vue",
       "tools/code-card/components/CardLanes.vue",
       "tools/code-card/components/CardLoop.vue",
       "tools/code-card/components/CardRoundTrip.vue",
+      "tools/code-card/components/CardScriptcFastPath.vue",
       "tools/code-card/components/CardTile.vue",
       "tools/code-card/components/CardTiles.vue",
       "tools/code-card/components/CardValidationCall.vue",
@@ -73,8 +77,8 @@
       "tools/code-card/src/render.ts"
     ],
     "outputs": {
-      "container/website/site-layers/shared/app/assets/css/code-card.css": "22b79273f9cea3cb70990c2b6767628cbc0d34bc10194822e1e69efed2333fc8",
-      "container/website/site-layers/shared/app/data/cards/jit-wall.html": "38b5a9b50e9bc7d04399447ab0e6286a6cf6c41afdbff327ac6203d90cc314df",
+      "container/website/site-layers/shared/app/assets/css/code-card.css": "a97419f4c2075566d18410963b1ff1308ee1f41ced0fcd154caed821aa549fe3",
+      "container/website/site-layers/shared/app/data/cards/jit-wall.html": "5d350521a77aa901263d172fba95d64e4c31b2143cb4538c63fbead63b44597d",
       "container/website/site-layers/shared/app/utils/codeCardPlayer.ts": "f6c7cea91fe7903fb04a665de546435bd778754f0d20d8b1dca7aec03d546d54",
       "container/website/site-layers/shared/public/fonts/code-card/OFL-Inter.txt": "3d57bd74f335cfa2ba261be3ef9ef5aa5380059695f2481418b6f355e0f68a8d",
       "container/website/site-layers/shared/public/fonts/code-card/OFL-JetBrainsMono.txt": "56d328b31753cf0e41cfc1b86f91b93d27c041b9fd5f5ae2b2736ca9a7a61246",
@@ -84,7 +88,7 @@
     }
   },
   "rpc-batch-compiled": {
-    "hash": "159499546ffcdd9c5c1e3497fe7ba7145692b5a7fe1255f9a4f8fb36ea0950bb",
+    "hash": "64b909c2c44bb62ee15a97af75219cf9352538592979cd5acecb614cb6b9b8be",
     "sources": [
       "tools/code-card/card.css",
       "tools/code-card/cards/rpc-batch-compiled.vue",
@@ -97,10 +101,12 @@
       "tools/code-card/components/CardFact.vue",
       "tools/code-card/components/CardFacts.vue",
       "tools/code-card/components/CardFrame.vue",
+      "tools/code-card/components/CardJitWall.vue",
       "tools/code-card/components/CardLane.vue",
       "tools/code-card/components/CardLanes.vue",
       "tools/code-card/components/CardLoop.vue",
       "tools/code-card/components/CardRoundTrip.vue",
+      "tools/code-card/components/CardScriptcFastPath.vue",
       "tools/code-card/components/CardTile.vue",
       "tools/code-card/components/CardTiles.vue",
       "tools/code-card/components/CardValidationCall.vue",
@@ -115,7 +121,7 @@
       "tools/code-card/src/render.ts"
     ],
     "outputs": {
-      "container/website/site-layers/shared/app/assets/css/code-card.css": "22b79273f9cea3cb70990c2b6767628cbc0d34bc10194822e1e69efed2333fc8",
+      "container/website/site-layers/shared/app/assets/css/code-card.css": "a97419f4c2075566d18410963b1ff1308ee1f41ced0fcd154caed821aa549fe3",
       "container/website/site-layers/shared/app/data/cards/rpc-batch-compiled.html": "926a4d841fe03322722a5b23d2588bd0dad05e06e56aab8df42c3922fb4e700a",
       "container/website/site-layers/shared/app/utils/codeCardPlayer.ts": "f6c7cea91fe7903fb04a665de546435bd778754f0d20d8b1dca7aec03d546d54",
       "container/website/site-layers/shared/public/fonts/code-card/OFL-Inter.txt": "3d57bd74f335cfa2ba261be3ef9ef5aa5380059695f2481418b6f355e0f68a8d",
@@ -126,7 +132,7 @@
     }
   },
   "rpc-batch-flow": {
-    "hash": "b8e42ac4794124a57cdc2015f03f37791d3d954a8e2c1492006b58f3f8b63ee6",
+    "hash": "00cbc7e908a743f337de4eb6363a3c4de53d2b694b8638c3270933ba5a58e7d9",
     "sources": [
       "tools/code-card/card.css",
       "tools/code-card/cards/rpc-batch-flow.vue",
@@ -139,10 +145,12 @@
       "tools/code-card/components/CardFact.vue",
       "tools/code-card/components/CardFacts.vue",
       "tools/code-card/components/CardFrame.vue",
+      "tools/code-card/components/CardJitWall.vue",
       "tools/code-card/components/CardLane.vue",
       "tools/code-card/components/CardLanes.vue",
       "tools/code-card/components/CardLoop.vue",
       "tools/code-card/components/CardRoundTrip.vue",
+      "tools/code-card/components/CardScriptcFastPath.vue",
       "tools/code-card/components/CardTile.vue",
       "tools/code-card/components/CardTiles.vue",
       "tools/code-card/components/CardValidationCall.vue",
@@ -157,7 +165,7 @@
       "tools/code-card/src/render.ts"
     ],
     "outputs": {
-      "container/website/site-layers/shared/app/assets/css/code-card.css": "22b79273f9cea3cb70990c2b6767628cbc0d34bc10194822e1e69efed2333fc8",
+      "container/website/site-layers/shared/app/assets/css/code-card.css": "a97419f4c2075566d18410963b1ff1308ee1f41ced0fcd154caed821aa549fe3",
       "container/website/site-layers/shared/app/data/cards/rpc-batch-flow.html": "6da72537d4cce32c30f71a3cca0f94d13906bf00e712ee9976fd3852e29ec0ea",
       "container/website/site-layers/shared/app/utils/codeCardPlayer.ts": "f6c7cea91fe7903fb04a665de546435bd778754f0d20d8b1dca7aec03d546d54",
       "container/website/site-layers/shared/public/fonts/code-card/OFL-Inter.txt": "3d57bd74f335cfa2ba261be3ef9ef5aa5380059695f2481418b6f355e0f68a8d",
@@ -168,7 +176,7 @@
     }
   },
   "rpc-client-validation": {
-    "hash": "fc21ee9b29c373c550112a07c3c36bc8ed2aca00d4d5fc1672c425462e30ef51",
+    "hash": "bf42f4c4d8c6fa568f462d44e2f806a96ea6ed14beceb3769c30d020e2f4cd82",
     "sources": [
       "tools/code-card/card.css",
       "tools/code-card/cards/rpc-client-validation.vue",
@@ -181,10 +189,12 @@
       "tools/code-card/components/CardFact.vue",
       "tools/code-card/components/CardFacts.vue",
       "tools/code-card/components/CardFrame.vue",
+      "tools/code-card/components/CardJitWall.vue",
       "tools/code-card/components/CardLane.vue",
       "tools/code-card/components/CardLanes.vue",
       "tools/code-card/components/CardLoop.vue",
       "tools/code-card/components/CardRoundTrip.vue",
+      "tools/code-card/components/CardScriptcFastPath.vue",
       "tools/code-card/components/CardTile.vue",
       "tools/code-card/components/CardTiles.vue",
       "tools/code-card/components/CardValidationCall.vue",
@@ -199,7 +209,7 @@
       "tools/code-card/src/render.ts"
     ],
     "outputs": {
-      "container/website/site-layers/shared/app/assets/css/code-card.css": "22b79273f9cea3cb70990c2b6767628cbc0d34bc10194822e1e69efed2333fc8",
+      "container/website/site-layers/shared/app/assets/css/code-card.css": "a97419f4c2075566d18410963b1ff1308ee1f41ced0fcd154caed821aa549fe3",
       "container/website/site-layers/shared/app/data/cards/rpc-client-validation.html": "9976a4ff231567d418a0274bb171a9d28c3b7a68fa4e9a637cdd0eddc7a745b1",
       "container/website/site-layers/shared/app/utils/codeCardPlayer.ts": "f6c7cea91fe7903fb04a665de546435bd778754f0d20d8b1dca7aec03d546d54",
       "container/website/site-layers/shared/public/fonts/code-card/OFL-Inter.txt": "3d57bd74f335cfa2ba261be3ef9ef5aa5380059695f2481418b6f355e0f68a8d",
@@ -210,7 +220,7 @@
     }
   },
   "rpc-json-round-trip": {
-    "hash": "5e1060324e325e9c6b98331965952fb4bbf2ef71a09a40da7810e4823321c782",
+    "hash": "49980d601881f49315d4f2e5c69e5d9436d361f5ba181c5f9ed09556d956bc37",
     "sources": [
       "tools/code-card/card.css",
       "tools/code-card/cards/rpc-json-round-trip.vue",
@@ -223,10 +233,12 @@
       "tools/code-card/components/CardFact.vue",
       "tools/code-card/components/CardFacts.vue",
       "tools/code-card/components/CardFrame.vue",
+      "tools/code-card/components/CardJitWall.vue",
       "tools/code-card/components/CardLane.vue",
       "tools/code-card/components/CardLanes.vue",
       "tools/code-card/components/CardLoop.vue",
       "tools/code-card/components/CardRoundTrip.vue",
+      "tools/code-card/components/CardScriptcFastPath.vue",
       "tools/code-card/components/CardTile.vue",
       "tools/code-card/components/CardTiles.vue",
       "tools/code-card/components/CardValidationCall.vue",
@@ -241,8 +253,52 @@
       "tools/code-card/src/render.ts"
     ],
     "outputs": {
-      "container/website/site-layers/shared/app/assets/css/code-card.css": "22b79273f9cea3cb70990c2b6767628cbc0d34bc10194822e1e69efed2333fc8",
+      "container/website/site-layers/shared/app/assets/css/code-card.css": "a97419f4c2075566d18410963b1ff1308ee1f41ced0fcd154caed821aa549fe3",
       "container/website/site-layers/shared/app/data/cards/rpc-json-round-trip.html": "8a0535cfcf8d311b2df00f20a65b248b5bd0c6b37de5af9bec08477fd2373089",
+      "container/website/site-layers/shared/app/utils/codeCardPlayer.ts": "f6c7cea91fe7903fb04a665de546435bd778754f0d20d8b1dca7aec03d546d54",
+      "container/website/site-layers/shared/public/fonts/code-card/OFL-Inter.txt": "3d57bd74f335cfa2ba261be3ef9ef5aa5380059695f2481418b6f355e0f68a8d",
+      "container/website/site-layers/shared/public/fonts/code-card/OFL-JetBrainsMono.txt": "56d328b31753cf0e41cfc1b86f91b93d27c041b9fd5f5ae2b2736ca9a7a61246",
+      "container/website/site-layers/shared/public/fonts/code-card/inter.woff2": "55e87799a0d9f5af9a405a018ffb0c74785ce3a728007f14cd1a1ae366f6327e",
+      "container/website/site-layers/shared/public/fonts/code-card/jetbrains-mono-italic.woff2": "600f7335d784d2e853a6c3590d27ce8730e3ce6662fa9a3fedcea4cd16ad0cb9",
+      "container/website/site-layers/shared/public/fonts/code-card/jetbrains-mono.woff2": "c048f748f24d7a5c8b8b31694ac565474958d5861f80479ef8984da665c747c1"
+    }
+  },
+  "scriptc-fast-path": {
+    "hash": "e31dd6a25bee4a97bf71e9cfa2e0e3550526443514949b72dc7a2e54f6195fc7",
+    "sources": [
+      "tools/code-card/card.css",
+      "tools/code-card/cards/scriptc-fast-path.vue",
+      "tools/code-card/components/CardBar.vue",
+      "tools/code-card/components/CardBars.vue",
+      "tools/code-card/components/CardBatchCompile.vue",
+      "tools/code-card/components/CardBatchFlow.vue",
+      "tools/code-card/components/CardCode.vue",
+      "tools/code-card/components/CardDiff.vue",
+      "tools/code-card/components/CardFact.vue",
+      "tools/code-card/components/CardFacts.vue",
+      "tools/code-card/components/CardFrame.vue",
+      "tools/code-card/components/CardJitWall.vue",
+      "tools/code-card/components/CardLane.vue",
+      "tools/code-card/components/CardLanes.vue",
+      "tools/code-card/components/CardLoop.vue",
+      "tools/code-card/components/CardRoundTrip.vue",
+      "tools/code-card/components/CardScriptcFastPath.vue",
+      "tools/code-card/components/CardTile.vue",
+      "tools/code-card/components/CardTiles.vue",
+      "tools/code-card/components/CardValidationCall.vue",
+      "tools/code-card/components/CardWindow.vue",
+      "tools/code-card/components/shared.ts",
+      "tools/code-card/fonts/OFL-Inter.txt",
+      "tools/code-card/fonts/OFL-JetBrainsMono.txt",
+      "tools/code-card/fonts/inter.woff2",
+      "tools/code-card/fonts/jetbrains-mono-italic.woff2",
+      "tools/code-card/fonts/jetbrains-mono.woff2",
+      "tools/code-card/player.ts",
+      "tools/code-card/src/render.ts"
+    ],
+    "outputs": {
+      "container/website/site-layers/shared/app/assets/css/code-card.css": "a97419f4c2075566d18410963b1ff1308ee1f41ced0fcd154caed821aa549fe3",
+      "container/website/site-layers/shared/app/data/cards/scriptc-fast-path.html": "82d8b3044a0ecdc500d2d9a648da5522f13f48f1aef6b7cf294f5f395dc4f934",
       "container/website/site-layers/shared/app/utils/codeCardPlayer.ts": "f6c7cea91fe7903fb04a665de546435bd778754f0d20d8b1dca7aec03d546d54",
       "container/website/site-layers/shared/public/fonts/code-card/OFL-Inter.txt": "3d57bd74f335cfa2ba261be3ef9ef5aa5380059695f2481418b6f355e0f68a8d",
       "container/website/site-layers/shared/public/fonts/code-card/OFL-JetBrainsMono.txt": "56d328b31753cf0e41cfc1b86f91b93d27c041b9fd5f5ae2b2736ca9a7a61246",

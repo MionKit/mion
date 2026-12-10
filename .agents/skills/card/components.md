@@ -69,5 +69,19 @@ props, its limits, how it enters. Add a component → add its entry ([content.md
     `result`.
   - Enters step by step with `nextStep()`; phones stack into one column.
 
+- **`CardScriptcFastPath`**: four-step `scriptc` fast-path pipeline for a `CardLoop` of four items.
+  - Shows four advancing step pills, an active step title, the four pipeline nodes, Shiki-highlighted generated TS
+    for the active step, and a summary note.
+  - Props: `step` (`0` to `3`), `stages` (4 objects with `pill`, `title`, `label`, `expr`, `file`, `code` of 1 to 5
+    lines, `note`).
+  - Beats timed by `--cc-at`. Phones stack into one column.
+
+- **`CardJitWall`**: two-step `CardLoop` scene contrasting JIT runtime codegen against RunTypes build-time codegen.
+  - A `1 · JIT validators → 2 · RunTypes` header shows the active step title; `scene="jit"` animates the JIT lane
+    hitting the wall while RunTypes waits, and `scene="runtypes"` keeps JIT settled while RunTypes compiles through.
+  - Props: `scene` (`jit` or `runtypes`), `gate`, `outcome`, `stepTitles` (2 strings), `jit`, `runTypes` (each with
+    `label`, `detail`, `steps` of 1 to 3 `{label, value}`, `packet` ≤ 8 characters, `result`, `note`).
+  - Beats timed by `--cc-at`; `data-cc-at="travel"` rides the packet to the wall.
+
 Entrance order = render order. `CardFrame`'s `step` is the gap between two elements, `speed` one entrance.
 Bars: say in the subtitle what before and after are, or name them in `CardBars`.
