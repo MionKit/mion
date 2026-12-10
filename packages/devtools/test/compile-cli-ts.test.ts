@@ -47,6 +47,13 @@ export interface User {
 }
 export type Shape = {kind: 'circle'; r: number} | {kind: 'square'; side: number};
 export interface TreeNode {value: string; children: TreeNode[]}
+export interface NonDataHolder {
+  id: number;
+  note?: string;
+  onDone: () => void;
+  pending?: Promise<string>;
+  tag?: symbol;
+}
 `;
 
 const MAIN_TS = `import {
@@ -55,7 +62,7 @@ const MAIN_TS = `import {
 } from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {registerPureFn, getRTUtils} from '@mionjs/run-types/runtime';
-import {Account, type User, type Shape, type TreeNode} from './models.ts';
+import {Account, type User, type Shape, type TreeNode, type NonDataHolder} from './models.ts';
 declare const process: {stdout: {write(text: string): void}};
 
 const isUser = createValidateFn<User>();
@@ -67,6 +74,8 @@ const isName = createValidateFn<TF.String<{minLength: 3}>>();
 const encodeUser = createJsonEncoderFn<User>();
 const decodeUser = createJsonDecoderFn<User>();
 const stripUser = createRemoveUnknownKeysFn<User>();
+const stripHolder = createRemoveUnknownKeysFn<NonDataHolder>();
+const stripHolderShared = createRemoveUnknownKeysFn<NonDataHolder>(undefined, {sharedValues: 'share'});
 const shout = registerPureFn((text: string) => text.toUpperCase());
 const staticId = getRunTypeId<TreeNode>();
 const sample: TreeNode = {value: 'a', children: []};
@@ -87,6 +96,11 @@ const user: User = {
   id: 1, name: 'ann', createdAt: new Date(0), address: {street: 's', zip: 1}, roles: ['admin'], meta: {a: 1},
   lookup: new Map([['home', {street: 'h', zip: 2}]]), big: 10n, account: new Account(7, new Date(1)), greet: () => 'hi',
 };
+const holderTag = Symbol('tag');
+const holderDone = () => undefined;
+const holder: NonDataHolder = {id: 1, onDone: holderDone, tag: holderTag};
+const cleanHolder = stripHolder({...holder, extra: 1} as NonDataHolder);
+const cleanHolderShared = stripHolderShared({...holder, extra: 1} as NonDataHolder);
 const decoded = decodeUser(encodeUser(user) ?? '');
 process.stdout.write('<<RT>>' + JSON.stringify({
   valid: isUser(user),
@@ -102,6 +116,8 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   name: [isName('ann'), isName('an')],
   roundTrip: decoded.createdAt instanceof Date && decoded.big === 10n && decoded.lookup.get('home')?.zip === 2,
   stripped: Object.keys(stripUser({...user, extra: 1} as User)).includes('extra'),
+  holderStripped: !('extra' in cleanHolder) && cleanHolder.onDone === holderDone && cleanHolder.tag === holderTag,
+  holderSharedStripped: !('extra' in cleanHolderShared) && cleanHolderShared.onDone === holderDone && cleanHolderShared.tag === holderTag,
   shout: getRTUtils().getPureFnByKey(shout)!('hi'),
   sameId: staticId === reflectedId,
   standard: [
@@ -220,6 +236,8 @@ describe.each(['default', 'allModules'])('mion compile --emit-mode ts, --module-
           name: [true, false],
           roundTrip: true,
           stripped: false,
+          holderStripped: true,
+          holderSharedStripped: true,
           shout: 'HI',
           sameId: true,
           standard: [true, true],
