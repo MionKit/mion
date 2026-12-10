@@ -272,7 +272,7 @@ const SUITES = [
   {name: 'features/unsafePatternOptOut', noCompile: 0, noRun: 0},
   {name: 'features/unusedBuilderElision', noCompile: 0, noRun: 0, solo: true},
   {name: 'features/urlObject', noCompile: 19, noRun: 0, noCompileReason: 'URL/Temporal (scriptc 0.5.1 SC2020)'},
-  {name: 'features/validateOptionsDispatch', noCompile: 0, noRun: 2},
+  {name: 'features/validateOptionsDispatch', noCompile: 0, noRun: 2, solo: true},
   {name: 'features/validationErrorPaths', noCompile: 0, noRun: 0},
   {name: 'features/valueFirstRuntime', noCompile: 0, noRun: 6},
   {name: 'features/verr-record-array-disagreement', noCompile: 0, noRun: 0},
