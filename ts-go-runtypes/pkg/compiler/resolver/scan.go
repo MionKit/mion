@@ -1052,6 +1052,15 @@ func computeSiteFn(typeChecker *checker.Checker, fnKey string, options validateO
 		strategy = extractStringOption(typeChecker, call, lastIndex, argsCount, "strategy")
 	case operations.AxisValidateOptions:
 		optionNames = options.Names()
+		if !op.SupportsTypedInput() && len(optionNames) > 0 {
+			filtered := make([]string, 0, len(optionNames))
+			for _, name := range optionNames {
+				if name != constants.TypedInputOption {
+					filtered = append(filtered, name)
+				}
+			}
+			optionNames = filtered
+		}
 	}
 	if scriptcMode && isMutateOperation(op, strategy) {
 		label := op.Factory

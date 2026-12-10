@@ -19,6 +19,8 @@ export interface FnHashOptions {
    *  'isFinite' (default) / 'typeof' / 'notNaN'. The two non-default values ride
    *  as canonical option names (numberTypeof / numberNotNaN) in the variant token. */
   numberMode?: string;
+  /** Selects the typed-input validator variant (`(value: T) => ...`) for metadata-only checks. */
+  typedInput?: boolean;
   strategy?: string;
   /** Adds the 'C' fnHash token on CircularGuarded families (validate / validationErrors / jsonEncoder) only. */
   rejectCircularRefs?: boolean;
@@ -39,7 +41,7 @@ function validateVariantToken(options: FnHashOptions | undefined): string {
   let suffix = 'N';
   let hit = false;
   for (const [name, letter] of VALIDATE_OPTION_LETTERS) {
-    if (name === numberModeName) {
+    if (name === numberModeName || (name === 'typedInput' && options.typedInput === true)) {
       suffix += letter;
       hit = true;
     }

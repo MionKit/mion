@@ -303,7 +303,7 @@ func (ctx *EmitContext) emitDepCall(childID, argsExpr, assignTo string) string {
 func (ctx *EmitContext) emitPathTrackedDepCall(childID string) string {
 	pthArg := ctx.ArgName("pλth")
 	errArg := ctx.ArgName("εrr")
-	callCode := ctx.emitDepCall(childID, ctx.Vλl+","+pthArg+","+errArg, "")
+	callCode := ctx.emitDepCall(childID, ctx.depValExpr(ctx.Vλl)+","+pthArg+","+errArg, "")
 	pathLit := ctx.AccessPathLiteral("")
 	pathLen := ctx.AccessPathLength("")
 	if pathLen == 0 {
@@ -442,6 +442,29 @@ func (ctx *EmitContext) JSEngine() jsengine.Engine {
 // FixedTuples reports the full-length tuple wire scriptc's typed parse reads; off emits the short form.
 func (ctx *EmitContext) FixedTuples() bool {
 	return ctx.walker != nil && ctx.walker.FixedTuples
+}
+
+// TypedInput reports whether this walk compiles a `{typedInput: true}` validator.
+func (ctx *EmitContext) TypedInput() bool {
+	return ctx.walker != nil && ctx.walker.TypedInput()
+}
+
+// depValExpr returns v for a child dep call; under typedInput, an in-bounds indexed element (`arr[i]`) gets a TS-only
+// non-null assertion so noUncheckedIndexedAccess accepts passing it to `(v: T_elem) => ...`.
+func (ctx *EmitContext) depValExpr(v string) string {
+	if ctx.TypedInput() && strings.HasSuffix(v, "]") {
+		return v + ctx.walker.tsAnn("!")
+	}
+	return v
+}
+
+// formatValExpr returns the value expression for a format check; under typedInput, a branded string (`string & Brand`)
+// is cast `as string` so scriptc lowers `.length` natively instead of failing with SC2020 on the intersection type.
+func (ctx *EmitContext) formatValExpr(rt *reflection.RunType) string {
+	if ctx.TypedInput() && rt != nil && rt.Kind == reflection.KindString && rt.FormatAnnotation != nil {
+		return "(" + ctx.Vλl + ctx.walker.tsAnn(" as string") + ")"
+	}
+	return ctx.Vλl
 }
 
 // MaxUnknownKeys is the per-object cap on unknown-key errors, the default when no knob reached this walker.

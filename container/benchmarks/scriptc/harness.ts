@@ -1,7 +1,8 @@
 // Mirrors shared/harness/measure.ts and parseRunner.ts without new Function.
 import {performance} from 'node:perf_hooks';
 
-type BenchValidator = (value: unknown) => boolean;
+type BenchTypedValidator<T> = (value: T) => boolean;
+type BenchUnknownValidator = (value: unknown) => boolean;
 type BenchParseFn = (value: unknown) => unknown;
 type BenchEncodeFn = (value: unknown) => string | undefined;
 type BenchDecodeFn = (text: string) => unknown;
@@ -60,7 +61,7 @@ function erroredResult(detail: string): BenchMetricResult {
   return {status: 'errored', validOpsSec: 0, invalidOpsSec: 0, mixedOpsSec: 0, detail};
 }
 
-function checkValidator<V>(validator: BenchValidator, samples: readonly V[], want: boolean): number {
+function checkTypedValidator<T>(validator: BenchTypedValidator<T>, samples: readonly T[], want: boolean): number {
   for (let i = 0; i < samples.length; i++) {
     let result = false;
     try {
@@ -73,8 +74,21 @@ function checkValidator<V>(validator: BenchValidator, samples: readonly V[], wan
   return -1;
 }
 
-function interleave<V>(valid: readonly V[], invalid: readonly unknown[]): unknown[] {
-  const out: unknown[] = [];
+function checkUnknownValidator<T>(validator: BenchUnknownValidator, samples: readonly T[], want: boolean): number {
+  for (let i = 0; i < samples.length; i++) {
+    let result = false;
+    try {
+      result = validator(samples[i]) === true;
+    } catch {
+      result = false;
+    }
+    if (result !== want) return i;
+  }
+  return -1;
+}
+
+function interleaveTyped<T>(valid: readonly T[], invalid: readonly T[]): T[] {
+  const out: T[] = [];
   const max = valid.length > invalid.length ? valid.length : invalid.length;
   for (let i = 0; i < max; i++) {
     if (i < valid.length) out.push(valid[i]);
@@ -83,18 +97,14 @@ function interleave<V>(valid: readonly V[], invalid: readonly unknown[]): unknow
   return out;
 }
 
-function benchOps<V>(validator: BenchValidator, samples: readonly V[], timeMs: number): number {
+function benchTypedOps<T>(validator: BenchTypedValidator<T>, samples: readonly T[], timeMs: number): number {
   const len = samples.length;
   if (len === 0) return 0;
   const reps = Math.max(1, Math.ceil(CALLS_PER_CLOCK_READ / len));
   let accepted = 0;
   for (let i = 0; i < 1000; i++) {
     for (let j = 0; j < len; j++) {
-      try {
-        if (validator(samples[j]) === true) accepted++;
-      } catch {
-        // thrown validator counts as rejected
-      }
+      if (validator(samples[j]) === true) accepted++;
     }
   }
   let calls = 0;
@@ -102,11 +112,7 @@ function benchOps<V>(validator: BenchValidator, samples: readonly V[], timeMs: n
   while (performance.now() - start < timeMs) {
     for (let r = 0; r < reps; r++) {
       for (let j = 0; j < len; j++) {
-        try {
-          if (validator(samples[j]) === true) accepted++;
-        } catch {
-          // thrown validator counts as rejected
-        }
+        if (validator(samples[j]) === true) accepted++;
       }
     }
     calls += reps * len;
@@ -116,51 +122,109 @@ function benchOps<V>(validator: BenchValidator, samples: readonly V[], timeMs: n
   return calls / (Math.max(elapsed, 1e-6) / 1000);
 }
 
-function measureValidationMetric<V>(
-  builder: (() => BenchValidator) | null,
-  validSamples: readonly V[],
-  invalidSamples: readonly unknown[],
+function benchUnknownOps<T>(validator: BenchUnknownValidator, samples: readonly T[], timeMs: number): number {
+  const len = samples.length;
+  if (len === 0) return 0;
+  const reps = Math.max(1, Math.ceil(CALLS_PER_CLOCK_READ / len));
+  let accepted = 0;
+  for (let i = 0; i < 1000; i++) {
+    for (let j = 0; j < len; j++) {
+      if (validator(samples[j]) === true) accepted++;
+    }
+  }
+  let calls = 0;
+  const start = performance.now();
+  while (performance.now() - start < timeMs) {
+    for (let r = 0; r < reps; r++) {
+      for (let j = 0; j < len; j++) {
+        if (validator(samples[j]) === true) accepted++;
+      }
+    }
+    calls += reps * len;
+  }
+  const elapsed = performance.now() - start;
+  sinkAccepted += accepted;
+  return calls / (Math.max(elapsed, 1e-6) / 1000);
+}
+
+function measureTypedMetric<T>(
+  builder: (() => BenchTypedValidator<T>) | null,
+  validSamples: readonly T[],
+  invalidSamples: readonly T[],
   sampleErr: string | null,
   config: BenchConfig
 ): BenchMetricResult {
   if (builder === null) return notSupportedResult();
   if (sampleErr !== null) return erroredResult(sampleErr);
   if (validSamples.length === 0 && invalidSamples.length === 0) return notSupportedResult('the case has no samples');
-  let validator: BenchValidator;
+  let validator: BenchTypedValidator<T>;
   try {
     validator = builder();
   } catch (err) {
     return erroredResult(err instanceof Error ? err.message : String(err));
   }
-  const badValid = checkValidator(validator, validSamples, true);
+  const badValid = checkTypedValidator(validator, validSamples, true);
   if (badValid >= 0) return {status: 'fail', validOpsSec: 0, invalidOpsSec: 0, mixedOpsSec: 0, detail: `valid[${badValid}] rejected`};
-  const badInvalid = checkValidator(validator, invalidSamples, false);
+  const badInvalid = checkTypedValidator(validator, invalidSamples, false);
   if (badInvalid >= 0) {
     return {status: 'fail', validOpsSec: 0, invalidOpsSec: 0, mixedOpsSec: 0, detail: `invalid[${badInvalid}] accepted`};
   }
-  const mixedSamples = validSamples.length > 0 && invalidSamples.length > 0 ? interleave(validSamples, invalidSamples) : [];
+  const mixedSamples = validSamples.length > 0 && invalidSamples.length > 0 ? interleaveTyped(validSamples, invalidSamples) : [];
   return {
     status: 'ok',
-    validOpsSec: config.noTiming ? 0 : benchOps(validator, validSamples, config.timeMs),
-    invalidOpsSec: config.noTiming ? 0 : benchOps(validator, invalidSamples, config.timeMs),
-    mixedOpsSec: config.noTiming || mixedSamples.length === 0 ? 0 : benchOps(validator, mixedSamples, config.timeMs),
+    validOpsSec: config.noTiming ? 0 : benchTypedOps(validator, validSamples, config.timeMs),
+    invalidOpsSec: config.noTiming ? 0 : benchTypedOps(validator, invalidSamples, config.timeMs),
+    mixedOpsSec: config.noTiming || mixedSamples.length === 0 ? 0 : benchTypedOps(validator, mixedSamples, config.timeMs),
     detail: null,
   };
 }
 
-export function runValidationCase<V>(
+function measureUnknownMetric<T>(
+  builder: (() => BenchUnknownValidator) | null,
+  validSamples: readonly T[],
+  invalidSamples: readonly T[],
+  sampleErr: string | null,
+  config: BenchConfig
+): BenchMetricResult {
+  if (builder === null) return notSupportedResult();
+  if (sampleErr !== null) return erroredResult(sampleErr);
+  if (validSamples.length === 0 && invalidSamples.length === 0) return notSupportedResult('the case has no samples');
+  let validator: BenchUnknownValidator;
+  try {
+    validator = builder();
+  } catch (err) {
+    return erroredResult(err instanceof Error ? err.message : String(err));
+  }
+  const badValid = checkUnknownValidator(validator, validSamples, true);
+  if (badValid >= 0) return {status: 'fail', validOpsSec: 0, invalidOpsSec: 0, mixedOpsSec: 0, detail: `valid[${badValid}] rejected`};
+  const badInvalid = checkUnknownValidator(validator, invalidSamples, false);
+  if (badInvalid >= 0) {
+    return {status: 'fail', validOpsSec: 0, invalidOpsSec: 0, mixedOpsSec: 0, detail: `invalid[${badInvalid}] accepted`};
+  }
+  const mixedSamples = validSamples.length > 0 && invalidSamples.length > 0 ? interleaveTyped(validSamples, invalidSamples) : [];
+  return {
+    status: 'ok',
+    validOpsSec: config.noTiming ? 0 : benchUnknownOps(validator, validSamples, config.timeMs),
+    invalidOpsSec: config.noTiming ? 0 : benchUnknownOps(validator, invalidSamples, config.timeMs),
+    mixedOpsSec: config.noTiming || mixedSamples.length === 0 ? 0 : benchUnknownOps(validator, mixedSamples, config.timeMs),
+    detail: null,
+  };
+}
+
+export function runTypedValidationCase<T>(
   key: string,
-  suite: string,
   group: string,
   name: string,
-  getSamples: () => {valid: readonly V[]; invalid: readonly unknown[]},
-  build: (() => BenchValidator) | null,
-  buildErrors: (() => BenchValidator) | null,
+  getSamples: () => {valid: readonly T[]; invalid: readonly T[]},
+  buildTyped: () => BenchTypedValidator<T>,
+  buildTypedErrors: () => BenchTypedValidator<T>,
+  buildUnknown: () => BenchUnknownValidator,
+  buildUnknownErrors: () => BenchUnknownValidator,
   config: BenchConfig
 ): void {
   if (!matchesFilter(key, config)) return;
-  let validSamples: readonly V[] = [];
-  let invalidSamples: readonly unknown[] = [];
+  let validSamples: readonly T[] = [];
+  let invalidSamples: readonly T[] = [];
   let sampleErr: string | null = null;
   try {
     const samples = getSamples();
@@ -169,10 +233,18 @@ export function runValidationCase<V>(
   } catch (err) {
     sampleErr = `getSamples threw: ${err instanceof Error ? err.message : String(err)}`;
   }
-  const validate = measureValidationMetric(build, validSamples, invalidSamples, sampleErr, config);
-  const validationErrors = measureValidationMetric(buildErrors, validSamples, invalidSamples, sampleErr, config);
+  const typedValidate = measureTypedMetric(buildTyped, validSamples, invalidSamples, sampleErr, config);
+  const typedErrors = measureTypedMetric(buildTypedErrors, validSamples, invalidSamples, sampleErr, config);
+  const unknownValidate = measureUnknownMetric(buildUnknown, validSamples, invalidSamples, sampleErr, config);
+  const unknownErrors = measureUnknownMetric(buildUnknownErrors, validSamples, invalidSamples, sampleErr, config);
   console.log(
-    `@@scriptc-bench\t${JSON.stringify({key, suite, group, name, samplesOverridden: false, validate, validationErrors})}`
+    `@@scriptc-bench\t${JSON.stringify({
+      key,
+      group,
+      name,
+      typed: {validate: typedValidate, validationErrors: typedErrors},
+      unknown: {validate: unknownValidate, validationErrors: unknownErrors},
+    })}`
   );
 }
 

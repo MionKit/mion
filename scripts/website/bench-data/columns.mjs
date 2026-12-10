@@ -12,7 +12,14 @@ export const COMPETITORS = ['mion', 'zod', 'typebox', 'ajv', 'typia'];
 /** Valid `--only` targets for `bench.mjs` and `lanes.mjs`. */
 export const BENCH_TARGETS = [...COMPETITORS, 'mion-scriptc'];
 
-export const VALIDATION_COLUMNS = ['mion (scriptc)', ...COMPETITORS];
+export const VALIDATION_COLUMNS = [...COMPETITORS];
+
+export const TYPED_VALIDATION_COLUMNS = [
+  'mion (scriptc, typedInput)',
+  'mion (scriptc, unknown)',
+  'mion (node, typedInput)',
+  'mion (node, unknown)',
+];
 
 export const PARSE_COLUMNS = [
   'mion (scriptc · parse · clone)',
@@ -34,9 +41,9 @@ export const NODE_SERIALIZATION_COLUMNS = ['clone', 'mutate', 'compact', 'native
 export const BENCH_COLUMNS = {
   validation: VALIDATION_COLUMNS,
   'validation-formats': VALIDATION_COLUMNS,
+  'typed-validation': TYPED_VALIDATION_COLUMNS,
   alignment: COMPETITORS,
   parse: PARSE_COLUMNS,
-  scriptc: SCRIPTC_COLUMNS,
   'scriptc-parse': SCRIPTC_COLUMNS,
   'scriptc-serialization': SCRIPTC_COLUMNS,
   // authoring forms, not libraries (gen-docs TYPECOST_FORMS labels)

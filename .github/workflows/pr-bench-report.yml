@@ -116,6 +116,8 @@ jobs:
       # Full windows and every competitor, as the deploy's website-bench measures them.
       - name: Run the validation benchmarks
         run: pnpm miondevx bench
+      - name: Run the typed-input validation benchmarks
+        run: pnpm miondevx bench typed-validation
       - name: Run the parse benchmarks
         run: pnpm miondevx bench parse
       - name: Run the serialization benchmarks

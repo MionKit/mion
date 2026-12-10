@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -727,14 +728,24 @@ func (w *Walker) getStackVλl() string {
 	return parent.Vλl
 }
 
+// TypedInput reports whether this walk compiles a `{typedInput: true}` validator.
+func (w *Walker) TypedInput() bool {
+	return w != nil && w.VariantOptions[constants.TypedInputOption]
+}
+
 // argsList renders the function's parameter list; includeDefaults spells `name=defaultValue` for a
 // parameter that declares a default.
 func (w *Walker) argsList(includeDefaults bool) string {
 	args := w.Emitter.Args()
+	rootID := ""
+	if w.RootType != nil {
+		rootID = w.RootType.ID
+	}
+	typedInput := w.TypedInput()
 	parts := make([]string, 0, len(args))
 	for index, arg := range args {
 		name := arg.Name
-		if argType := innerArgType(w.FamilyTag, index); argType != "" {
+		if argType := innerArgType(w.FamilyTag, rootID, typedInput, index); argType != "" {
 			name += w.tsAnn(": " + argType)
 		}
 		if includeDefaults && arg.Default != "" {
@@ -751,7 +762,7 @@ func (w *Walker) innerResultAnn() string {
 	if w.RootType == nil {
 		return ""
 	}
-	result := innerResult(w.FamilyTag, w.RootType.ID)
+	result := innerResultFor(w.FamilyTag, w.RootType.ID, w.TypedInput())
 	if result == "" {
 		return ""
 	}
@@ -763,7 +774,7 @@ func (w *Walker) ClosureTypes() ClosureTypes {
 	if w.RootType == nil {
 		return ClosureTypes{}
 	}
-	return closureTypes(w.Typed, w.FamilyTag, w.RootType.ID)
+	return closureTypesFor(w.Typed, w.FamilyTag, w.RootType.ID, w.TypedInput())
 }
 
 // handleCodeInterpolation reconciles a child emitter's CodeType with the parent's expected one, over the
@@ -864,8 +875,50 @@ func (w *Walker) createFnInContext(body string, codeType CodeType, params, args 
 	if codeType != CodeRB {
 		prefix = "return "
 	}
-	w.ContextItems.set(name, "const "+name+" = function("+strings.Join(params, ",")+")"+w.tsAnn(": any")+"{"+prefix+body+"}")
+	renderedParams := params
+	retAnn := ": any"
+	if w.TypedInput() && w.RootType != nil {
+		renderedParams = make([]string, len(params))
+		emitterArgs := w.Emitter.Args()
+		for i, param := range params {
+			paramType := ""
+			for argIdx, arg := range emitterArgs {
+				if arg.Name == param {
+					paramType = innerArgType(w.FamilyTag, w.RootType.ID, true, argIdx)
+					break
+				}
+			}
+			if paramType == "" {
+				paramType = ctxFnLocalParamType(param)
+			}
+			if paramType != "" {
+				renderedParams[i] = param + w.tsAnn(": "+paramType)
+			} else {
+				renderedParams[i] = param
+			}
+		}
+		if w.FamilyTag == "val" || w.FamilyTag == "vst" || w.FamilyTag == "vuk" {
+			retAnn = ": boolean"
+		}
+	}
+	w.ContextItems.set(name, "const "+name+" = function("+strings.Join(renderedParams, ",")+")"+w.tsAnn(retAnn)+"{"+prefix+body+"}")
 	return name + "(" + strings.Join(args, ",") + ")"
+}
+
+// ctxFnLocalParamType infers the TS type of a walker-allocated local variable captured by a typedInput ctxFn.
+func ctxFnLocalParamType(name string) string {
+	split := len(name)
+	for split > 0 && name[split-1] >= '0' && name[split-1] <= '9' {
+		split--
+	}
+	switch name[:split] {
+	case "i", "ci":
+		return "number"
+	case "k", "pk":
+		return "string"
+	default:
+		return ""
+	}
 }
 
 // wrapAsCtxFn hoists an inline child's statement/return-block into a context function and returns the call

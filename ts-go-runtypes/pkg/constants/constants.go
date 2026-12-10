@@ -267,6 +267,8 @@ const (
 const (
 	numberModeTypeofName = "numberTypeof"
 	numberModeNotNaNName = "numberNotNaN"
+	// TypedInputOption selects typed-input validator signatures (`(v: T) => ...`) for metadata-only checks on already-typed values.
+	TypedInputOption = "typedInput"
 )
 
 // ValidateOptions is the ordered registry of supported `ValidateOptions` keys. Order is load-bearing: the variant
@@ -283,6 +285,7 @@ const (
 var ValidateOptions = []ValidateOption{
 	{Name: numberModeTypeofName, Letter: "T", Group: NumberModeOption},
 	{Name: numberModeNotNaNName, Letter: "M", Group: NumberModeOption},
+	{Name: TypedInputOption, Letter: "I"},
 }
 
 // OptionSubsets returns the power set of table's names, minus any subset holding two entries of one Group.

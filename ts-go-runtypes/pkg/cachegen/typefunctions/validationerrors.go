@@ -62,7 +62,7 @@ func (e ValidationErrorsEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, 
 	// `pth` is the runtime path argument this validator receives; format errors push relative to it.
 	if base.Type == CodeS && rt != nil && rt.FormatAnnotation != nil {
 		if emitter, ok := formats.LookupForRunType(rt); ok {
-			check := emitter.EmitValidationErrorsCheck(rt.FormatAnnotation, ctx.Vλl, "pth", "er", ctx)
+			check := emitter.EmitValidationErrorsCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), "pth", "er", ctx)
 			if check != "" {
 				check = wrapFormatCheckPath(ctx, check)
 				guard := baseKindGuard(rt, ctx.Vλl, ctx.NumberMode())
@@ -449,7 +449,7 @@ func (ValidationErrorsEmitter) EmitDependencyCall(rt *reflection.RunType, childI
 		if pathLit := ctx.AccessPathLiteral(""); pathLit != "" {
 			ownPath = pthArg + ".concat(" + pathLit + ")"
 		}
-		return ctx.emitDepCall(childID, ctx.Vλl+","+ownPath+","+ctx.ArgName("εrr"), "")
+		return ctx.emitDepCall(childID, ctx.depValExpr(ctx.Vλl)+","+ownPath+","+ctx.ArgName("εrr"), "")
 	}
 	return ctx.emitPathTrackedDepCall(childID)
 }

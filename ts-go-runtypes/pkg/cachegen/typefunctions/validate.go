@@ -129,7 +129,7 @@ func (e ValidateEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, expected
 					ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
 				}
 			}
-			check := emitter.EmitValidateCheck(rt.FormatAnnotation, ctx.Vλl, ctx)
+			check := emitter.EmitValidateCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), ctx)
 			if check != "" {
 				if base.Type != CodeE {
 					base = ctx.AsExpression(base)
@@ -702,6 +702,12 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 	children := dataOnlyUnionMembers(rt, ctx)
 	// The validateUnionKeys families only; see validate_union_keys.go for why the splice lands here and not on the object arm.
 	checkMemberKeys := ctx.ChecksUnionMemberKeys() && unionChecksMemberKeys(children, ctx)
+	// Under typedInput, a union with multiple non-nullish members cannot narrow `v` to each arm's properties or child dep.
+	castUnionAccessor := ctx.TypedInput() && unionNeedsAnyCast(children, ctx)
+	if castUnionAccessor {
+		ctx.SetChildAccessor("(" + v + ctx.walker.tsAnn(" as any") + ")")
+		defer ctx.SetChildAccessor("")
+	}
 	var simpleChecks []string
 	var objectChecks []string
 	for _, child := range children {
@@ -747,6 +753,24 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 		return RTCode{Code: "false", Type: CodeE}
 	}
 	return RTCode{Code: "(" + strings.Join(parts, " || ") + ")", Type: CodeE}
+}
+
+// unionNeedsAnyCast reports whether a typedInput union needs `(v as any)` for member checks: true when 2+ non-nullish
+// members include any structural or named member that TypeScript cannot narrow across union arms.
+func unionNeedsAnyCast(children []*reflection.RunType, ctx *EmitContext) bool {
+	nonNullish := 0
+	hasComplex := false
+	for _, child := range children {
+		resolved := ctx.ResolveRef(child)
+		if resolved == nil || resolved.Kind == reflection.KindNull || resolved.Kind == reflection.KindUndefined {
+			continue
+		}
+		nonNullish++
+		if isObjectLikeKind(resolved.Kind) || resolved.Kind == reflection.KindArray || resolved.Kind == reflection.KindTuple || resolved.Kind == reflection.KindClass || resolved.Name != "" {
+			hasComplex = true
+		}
+	}
+	return nonNullish > 1 && hasComplex
 }
 
 // emitMapValidate handles `Map<K, V>` (KindClass + SubKindMap): it reaches through the serializer's KindParameter wrappers
@@ -1237,7 +1261,7 @@ func emitIndexSignaturesValidate(parent *reflection.RunType, sigs []*reflection.
 // EmitDependencyCall returns the call into a pre-rendered child RT entry and registers its `const <hash> = utl.getRT('<hash>')`
 // context-item line, once per hash. A self-recursive call drops the `.fn` indirection and calls the inner function directly.
 func (ValidateEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
-	return ctx.emitDepCall(childID, ctx.Vλl, "")
+	return ctx.emitDepCall(childID, ctx.depValExpr(ctx.Vλl), "")
 }
 
 // emitLiteral branches on the runtime shape of rt.Literal as the Go serializer encodes it (pkg/cachegen/runtype/serialize.go):

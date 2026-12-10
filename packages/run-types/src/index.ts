@@ -94,9 +94,12 @@ export {
   // the first arg is a distinct overload from the type/value reflection form — both reflect `T`.
   createValidateFn,
   type ValidateFn,
+  type TypedValidateFn,
   type ValidateOptions,
+  type TypedValidateOptions,
   createGetValidationErrorsFn,
   type GetValidationErrorsFn,
+  type TypedGetValidationErrorsFn,
   type RTValidationError,
   type TypeFormatError,
   type RTValidationErrorPathSegment,

@@ -198,18 +198,33 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 		return slices.Concat(rendered.deps, rendered.elided), true
 	}
 
-	// Strip the inner prefix so refTable resolves the child; variants are root-scoped, so every child renders plain.
+	type queuedChild struct {
+		id            string
+		variantSuffix string
+		options       []string
+	}
 	queued := make(map[string]bool)
-	var childQueue []string
-	enqueueChildren := func(deps []string) {
+	var childQueue []queuedChild
+	enqueueChildren := func(deps []string, parentSuffix string, parentOptions []string) {
+		prefix := innerPrefix
+		childSuffix := ""
+		var childOptions []string
+		if slices.Contains(parentOptions, constants.TypedInputOption) {
+			prefix = variantKey(settings, parentSuffix, parentOptions, "", false)
+			childSuffix = parentSuffix
+			childOptions = parentOptions
+		}
 		for _, dep := range deps {
-			childHash := strings.TrimPrefix(dep, innerPrefix)
-			key := "\x00" + childHash
-			if childHash == dep || queued[key] {
+			childHash := strings.TrimPrefix(dep, prefix)
+			if childHash == dep {
+				continue
+			}
+			key := childSuffix + "\x00" + childHash
+			if queued[key] {
 				continue
 			}
 			queued[key] = true
-			childQueue = append(childQueue, childHash)
+			childQueue = append(childQueue, queuedChild{id: childHash, variantSuffix: childSuffix, options: childOptions})
 		}
 	}
 
@@ -241,7 +256,7 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 					continue
 				}
 				if deps, ok := renderEntry(root, demanded.VariantSuffix, demanded.Options, demanded.RejectCircular); ok {
-					enqueueChildren(deps)
+					enqueueChildren(deps, demanded.VariantSuffix, demanded.Options)
 				}
 			}
 		}
@@ -264,18 +279,18 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 				continue
 			}
 			if deps, ok := renderEntry(root, extra.VariantSuffix, extra.Options, false); ok {
-				enqueueChildren(deps)
+				enqueueChildren(deps, extra.VariantSuffix, extra.Options)
 			}
 		}
 		for len(childQueue) > 0 {
-			childHash := childQueue[len(childQueue)-1]
+			item := childQueue[len(childQueue)-1]
 			childQueue = childQueue[:len(childQueue)-1]
-			child := refTable[childHash]
+			child := refTable[item.id]
 			if child == nil {
 				continue
 			}
-			if deps, ok := renderEntry(child, "", nil, false); ok {
-				enqueueChildren(deps)
+			if deps, ok := renderEntry(child, item.variantSuffix, item.options, false); ok {
+				enqueueChildren(deps, item.variantSuffix, item.options)
 			}
 		}
 	} else {
@@ -482,7 +497,11 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	walker.RefTable = refTable
 	walker.facts = opts.Facts
 	// InnerPrefix namespaces child cache keys consistently with the tuple's key slot (innerName below).
+	// typedInput propagates to same-family children so nested named structs stay on scriptc's flat-struct path.
 	walker.InnerPrefix = innerPrefix
+	if slices.Contains(variantOptions, constants.TypedInputOption) {
+		walker.InnerPrefix = variantKey(settings, variantSuffix, variantOptions, "", false)
+	}
 	walker.OverrideOpKey = overrideOpKeyForTag(settings.Tag)
 	if len(variantOptions) > 0 {
 		walker.VariantOptions = make(map[string]bool, len(variantOptions))

@@ -159,10 +159,16 @@ type tsSignature struct {
 }
 
 var (
-	sigValidate = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "v is %T"}
-	sigErrors   = tsSignature{
+	sigValidate      = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "v is %T"}
+	sigValidateTyped = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "boolean"}
+	sigErrors        = tsSignature{
 		params:    "(v: unknown, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[])",
 		innerArgs: []string{"any", "RTValidationErrorPathSegment[]", "RTValidationError[]"},
+		result:    "RTValidationError[]",
+	}
+	sigErrorsTyped = tsSignature{
+		params:    "(v: %T, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[])",
+		innerArgs: []string{"%T", "RTValidationErrorPathSegment[]", "RTValidationError[]"},
 		result:    "RTValidationError[]",
 	}
 	sigSameType    = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "%T", loose: true}
@@ -199,6 +205,18 @@ func signatureFor(tag string) (tsSignature, bool) {
 	return sig, ok
 }
 
+func signatureForVariant(tag string, typedInput bool) (tsSignature, bool) {
+	if typedInput {
+		switch tag {
+		case "val", "vst", "vuk":
+			return sigValidateTyped, true
+		case "verr", "vest", "veuk":
+			return sigErrorsTyped, true
+		}
+	}
+	return signatureFor(tag)
+}
+
 func withType(text, typeID string) string {
 	text = strings.ReplaceAll(text, "%T", TypeRef(typeID))
 	return strings.ReplaceAll(text, "%W", WireTypeRef(typeID))
@@ -206,7 +224,12 @@ func withType(text, typeID string) string {
 
 // FnType is the outer fn type of family tag over typeID, empty for an unknown tag.
 func FnType(tag, typeID string) string {
-	sig, ok := signatureFor(tag)
+	return FnTypeFor(tag, typeID, false)
+}
+
+// FnTypeFor is FnType parameterized by whether the validator uses typedInput.
+func FnTypeFor(tag, typeID string, typedInput bool) string {
+	sig, ok := signatureForVariant(tag, typedInput)
 	if !ok {
 		return ""
 	}
@@ -214,17 +237,21 @@ func FnType(tag, typeID string) string {
 }
 
 // innerArgType types the inner declaration's argument at index, empty past the signature's list.
-func innerArgType(tag string, index int) string {
-	sig, ok := signatureFor(tag)
+func innerArgType(tag, typeID string, typedInput bool, index int) string {
+	sig, ok := signatureForVariant(tag, typedInput)
 	if !ok || index >= len(sig.innerArgs) {
 		return ""
 	}
-	return sig.innerArgs[index]
+	return withType(sig.innerArgs[index], typeID)
 }
 
 // innerResult is the inner declaration's return type over typeID, empty for an unknown tag.
 func innerResult(tag, typeID string) string {
-	sig, ok := signatureFor(tag)
+	return innerResultFor(tag, typeID, false)
+}
+
+func innerResultFor(tag, typeID string, typedInput bool) string {
+	sig, ok := signatureForVariant(tag, typedInput)
 	if !ok {
 		return ""
 	}
@@ -236,54 +263,64 @@ func innerResult(tag, typeID string) string {
 
 // closureTypes is the factory's typed `utl` parameter, return type and inner-fn cast for family tag over typeID.
 func closureTypes(typed bool, tag, typeID string) ClosureTypes {
+	return closureTypesFor(typed, tag, typeID, false)
+}
+
+func closureTypesFor(typed bool, tag, typeID string, typedInput bool) ClosureTypes {
 	types := ClosureTypes{Utl: tsAnnIf(typed, ": RTUtils")}
-	if fnType := FnType(tag, typeID); fnType != "" {
+	if fnType := FnTypeFor(tag, typeID, typedInput); fnType != "" {
 		types.Result = tsAnnIf(typed, ": "+fnType)
-		types.ReturnCast = tsAnnIf(typed, returnCast(tag, typeID))
+		types.ReturnCast = tsAnnIf(typed, returnCast(tag, typeID, typedInput))
 	}
 	return types
 }
 
 // returnCast is the TS-only cast a loose family's factory applies to the inner fn it returns, empty otherwise.
-func returnCast(tag, typeID string) string {
-	if sig, ok := signatureFor(tag); ok && sig.loose {
-		return " as unknown as " + FnType(tag, typeID)
+func returnCast(tag, typeID string, typedInput bool) string {
+	if sig, ok := signatureForVariant(tag, typedInput); ok && sig.loose {
+		return " as unknown as " + FnTypeFor(tag, typeID, typedInput)
 	}
 	return ""
 }
 
-// keyFamily reads a `<fnHash>_<typeId>` cache key back to its family tag and type id, empty for any other key.
-func keyFamily(key string) (tag, typeID string) {
+// keyFamily reads a `<fnHash>_<typeId>` cache key back to its family tag, type id, and whether it uses typedInput.
+func keyFamily(key string) (tag, typeID string, typedInput bool) {
 	if len(key) <= operations.FnHashLen+1 || key[operations.FnHashLen] != '_' {
-		return "", ""
+		return "", "", false
 	}
 	variant, ok := operations.VariantForFnHash(key[:operations.FnHashLen])
 	if !ok {
-		return "", ""
+		return "", "", false
 	}
 	tag = variant.Op.FamilyTag
 	if tag == "" {
 		tag, _ = constants.JsonCompositeTag(variant.Op.Name, variant.Strategy)
 	}
 	if _, known := signatureFor(tag); !known {
-		return "", ""
+		return "", "", false
 	}
-	return tag, key[operations.FnHashLen+1:]
+	return tag, key[operations.FnHashLen+1:], slices.Contains(variant.Options, constants.TypedInputOption)
 }
 
-// KeyLookupType types a dependency lookup: the family's result over `any` inputs, the only values a generated body holds,
-// which a `never` input type would refuse.
+// KeyLookupType types a dependency lookup: typedInput validator entries keep their typed `(v: T_<id>)` input so
+// scriptc stays on the flat-struct path; validationErrors keeps `...rest: any[]` so `pth`/`er` pass as live refs.
 func KeyLookupType(key string) string {
-	tag, typeID := keyFamily(key)
-	sig, ok := signatureFor(tag)
+	tag, typeID, typedInput := keyFamily(key)
+	sig, ok := signatureForVariant(tag, typedInput)
 	if !ok {
 		return ""
+	}
+	if typedInput {
+		if tag == "verr" || tag == "vest" || tag == "veuk" {
+			return "(v: " + TypeRef(typeID) + ", ...rest: any[]) => " + withType(sig.result, typeID)
+		}
+		return withType(sig.params+" => "+sig.result, typeID)
 	}
 	return "(v: any, ...rest: any[]) => " + withType(sig.result, typeID)
 }
 
 // KeyTypeID is the runtype id a `<fnHash>_<typeId>` cache key names, empty for any other key.
 func KeyTypeID(key string) string {
-	_, typeID := keyFamily(key)
+	_, typeID, _ := keyFamily(key)
 	return typeID
 }
