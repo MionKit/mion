@@ -49,6 +49,7 @@ export type Shape = {kind: 'circle'; r: number} | {kind: 'square'; side: number}
 export interface TreeNode {value: string; children: TreeNode[]}
 export interface NonDataHolder {
   id: number;
+  readonly locked?: string;
   note?: string;
   onDone: () => void;
   pending?: Promise<string>;
