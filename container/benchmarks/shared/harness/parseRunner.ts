@@ -65,11 +65,7 @@ function normalize(entry: ParseCaseEntry | undefined): {build: (() => ParseFn) |
   return {build: entry.build, mutates: entry.mutates};
 }
 
-/**
- * Times both mutating and non-mutating parsers over the same fixed pool size so cache footprint and
- * loop overhead stay identical across strategies. Mutating parsers get a freshly cloned pool off the
- * clock before each batch when any sample is an object.
- */
+/** Shared fixed-size pool loop keeps cache footprint and loop overhead identical across strategies. */
 function benchParse(fn: ParseFn, samples: unknown[], timeMs: number, mutates: boolean): number {
   if (samples.length === 0) return 0;
   const make = new Function(
