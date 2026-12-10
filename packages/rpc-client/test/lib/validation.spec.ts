@@ -9,9 +9,10 @@ import {describe, it, expect, afterEach} from 'vitest';
 import {initClient} from './fetchingClient.ts';
 import type {TestServerApi} from '@mionjs/test-server';
 import {TEST_SERVER_BASE_URL} from '../../globalSetup.ts';
-import {HeadersSubset, trustedHeadersSubset, type MethodWithOptsAndJitFns} from '@mionjs/core';
-import {getResponseError} from '../../src/lib/validation.ts';
+import {HandlerType, HeadersSubset, RpcError, trustedHeadersSubset, type MethodWithOptsAndJitFns} from '@mionjs/core';
+import {getResponseError, resolveServerParseError} from '../../src/lib/validation.ts';
 import {resetBundledMethods, setBundledMethod} from '../../src/lib/methods.ts';
+import type {CallContext} from '../../src/types.ts';
 
 // R17 — the client's local pre-validation on a `mutateStrict` route: the strategy rides the methods metadata, so the
 // client rebuilds the SAME validator the server compiled. `clone` and `compact` would rebuild the params from the
@@ -92,5 +93,84 @@ describe('getResponseError', () => {
       setHeadersMethod();
       expect(getResponseError('tagged', undefined)).toBeUndefined();
     });
+  });
+});
+
+describe('resolveServerParseError', () => {
+  afterEach(() => resetBundledMethods());
+
+  const serverParseError = new RpcError({type: 'parse-error', statusCode: 422, publicMessage: 'parse failed'});
+  const makeContext = (headers?: HeadersInit): CallContext =>
+    ({options: {fetchOptions: headers ? {headers} : {}}}) as unknown as CallContext;
+
+  const registerHeadersWithBody = () => {
+    const method = {
+      id: 'authWithBody',
+      type: HandlerType.headersMiddleware,
+      paramsCount: 1,
+      headersParam: {
+        headerNames: ['Authorization'],
+        jitHash: '',
+        jitFns: {
+          isType: {
+            isNoop: false,
+            fn: (subset: HeadersSubset<'Authorization'>) => typeof subset.headers.Authorization === 'string',
+          },
+          typeErrors: {
+            isNoop: false,
+            fn: (subset: HeadersSubset<'Authorization'>) =>
+              typeof subset.headers.Authorization === 'string' ? [] : [{path: ['Authorization'], expected: 'string'}],
+          },
+        },
+      },
+      paramsJitFns: {
+        isType: {isNoop: false, fn: (params: unknown[]) => typeof params[0] === 'number'},
+        typeErrors: {
+          isNoop: false,
+          fn: (params: unknown[]) => (typeof params[0] === 'number' ? [] : [{path: [0], expected: 'number'}]),
+        },
+      },
+    };
+    setBundledMethod('authWithBody', method as unknown as MethodWithOptsAndJitFns);
+  };
+
+  it('validates both headers and body params on a headersMiddleware with body params', () => {
+    registerHeadersWithBody();
+    const resolved = resolveServerParseError(
+      makeContext(),
+      'authWithBody',
+      {
+        id: 'authWithBody',
+        pointer: ['authWithBody'],
+        isResolved: false,
+        params: [new HeadersSubset({Authorization: 'ok'}), 'bad'],
+      },
+      serverParseError
+    );
+    expect(resolved.type).toBe('validation-error');
+    expect((resolved.errorData as {typeErrors: unknown[]})?.typeErrors).toEqual([{path: [0], expected: 'number'}]);
+  });
+
+  it('treats null headers on a plain first param as missing headers without throwing', () => {
+    registerHeadersWithBody();
+    const resolved = resolveServerParseError(
+      makeContext(),
+      'authWithBody',
+      {id: 'authWithBody', pointer: ['authWithBody'], isResolved: false, params: [{headers: null}, 42]},
+      serverParseError
+    );
+    expect(resolved.type).toBe('validation-error');
+    expect((resolved.errorData as {typeErrors: unknown[]})?.typeErrors).toEqual([{path: ['Authorization'], expected: 'string'}]);
+  });
+
+  it('merges fetchOptions.headers case-insensitively so satisfied headers detect server drift as unexpected-parse-error', () => {
+    registerHeadersWithBody();
+    const resolved = resolveServerParseError(
+      makeContext({authorization: 'Bearer ok'}),
+      'authWithBody',
+      {id: 'authWithBody', pointer: ['authWithBody'], isResolved: false, params: [undefined, 42]},
+      serverParseError
+    );
+    expect(resolved.type).toBe('unexpected-parse-error');
   });
 });

@@ -145,6 +145,23 @@ describe('Public Methods should', () => {
     expect(api.plain.headersReturn).toBeUndefined();
   });
 
+  it('strip jitFns from headersParam and include its isType and typeErrors hashes in serialized deps', async () => {
+    const auth = mion.headersMiddleware((ctx, headers: HeadersSubset<'Authorization'>): void => {
+      if (!headers.headers.Authorization) throw new Error('missing');
+    });
+    const api = mion.initRoutes({auth, plain: route1});
+
+    expect(api.auth.headersParam).toEqual({headerNames: ['Authorization'], jitHash: expect.any(String)});
+    expect(Object.keys(api.auth.headersParam as object).sort()).toEqual(['headerNames', 'jitHash']);
+    expect(JSON.parse(JSON.stringify(api.auth)).headersParam).toEqual(api.auth.headersParam);
+
+    const hashes = getJitFnHashes(api.auth.headersParam!.jitHash, 'mutate');
+    const deps: Record<string, CompiledFnData> = {};
+    serializeMethodDeps(api.auth as unknown as MethodWithOptions, deps, {});
+    expect(deps[hashes.isType]).toBeDefined();
+    expect(deps[hashes.typeErrors]).toBeDefined();
+  });
+
   it('be able to convert serialized handler types to json, deserialize and use them for validation', async () => {
     const testR = {
       addMilliseconds: mion.route((ctx, ms: number, date: Date): number => date.setMilliseconds(date.getMilliseconds() + ms)),

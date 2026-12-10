@@ -1082,5 +1082,54 @@ describe('batches', () => {
       expect(response.hasErrors).toBe(false);
       expect(response.body.kindTarget).toBe('undefined');
     });
+
+    it('inputFrom passes live Date, Map, and bigint values into mapped targets under both parseFailFast modes', async () => {
+      for (const parseFailFast of [true, false]) {
+        resetRouter();
+        const router = createMionRouter({parseFailFast});
+        const produce = router.route((ctx): {when: Date; counts: Map<string, number>; big: bigint} => ({
+          when: new Date('2024-02-02T02:02:02.000Z'),
+          counts: new Map([['hits', 3]]),
+          big: 9007199254740993n,
+        }));
+        const consume = router.route(
+          (ctx, when: Date, counts: Map<string, number>, big: bigint): string =>
+            `${when.toISOString()}|${counts.get('hits')}|${big.toString()}`
+        );
+        const badSource = router.route((ctx): {bad: number} => ({bad: 42}));
+        const expectDate = router.route((ctx, when: Date): string => when.toISOString());
+        router.initRoutes({produce, consume, badSource, expectDate});
+
+        registerMapper(`${MAPPER}liveWhen`, 'return (value) => value.when;');
+        registerMapper(`${MAPPER}liveCounts`, 'return (value) => value.counts;');
+        registerMapper(`${MAPPER}liveBig`, 'return (value) => value.big;');
+        registerMapper(`${MAPPER}badDate`, 'return (value) => value.bad;');
+        registerBatches({
+          liveMapped: {
+            routes: ['produce', 'consume'],
+            mappings: [
+              {fromId: 'produce', toId: 'consume', mapperKey: `${MAPPER}liveWhen`, paramIndex: 0},
+              {fromId: 'produce', toId: 'consume', mapperKey: `${MAPPER}liveCounts`, paramIndex: 1},
+              {fromId: 'produce', toId: 'consume', mapperKey: `${MAPPER}liveBig`, paramIndex: 2},
+            ],
+          },
+          badMapped: {
+            routes: ['badSource', 'expectDate'],
+            mappings: [{fromId: 'badSource', toId: 'expectDate', mapperKey: `${MAPPER}badDate`, paramIndex: 0}],
+          },
+        });
+
+        const okResponse = await dispatchBatch(getDefaultRequest({produce: [], consume: [null, null, null]}), 'id=liveMapped');
+        expect(okResponse.hasErrors).toBe(false);
+        expect(okResponse.body.consume).toBe('2024-02-02T02:02:02.000Z|3|9007199254740993');
+
+        const badResponse = await dispatchBatch(getDefaultRequest({badSource: [], expectDate: [null]}), 'id=badMapped');
+        const thrown = thrownErrors(badResponse).expectDate;
+        expect(thrown?.type).toBe(parseFailFast ? 'parse-error' : 'validation-error');
+        if (!parseFailFast) {
+          expect((thrown?.errorData as {typeErrors?: unknown[]} | undefined)?.typeErrors?.length).toBeGreaterThan(0);
+        }
+      }
+    });
   });
 });

@@ -16,7 +16,7 @@ export interface RemoteMethod<H extends AnyHandler = AnyHandler> extends MethodW
   /** Resolved server-only fail-fast setting (route/middleware ?? router ?? true), never sent to clients. */
   parseFailFast: boolean;
   /** True on batch-guarded copies whose params hold live `inputFrom` values rather than pure JSON wire data. */
-  hasMappedParams?: boolean;
+  hasMappedParams?: true;
   /** `JSON.stringify(id)`, the method's own key as it is written into the response body. Constant
    *  per method, and the JSON serializer wrote it out again for every member of every request. */
   quotedId: string;

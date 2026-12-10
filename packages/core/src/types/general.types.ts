@@ -5,7 +5,7 @@
  * The software is provided "as is", without warranty of any kind.
  * ############### */
 
-import type {RTValidationError, DataOnly as RtDataOnly} from '@mionjs/run-types';
+import type {ParseFn, RTValidationError, DataOnly as RtDataOnly} from '@mionjs/run-types';
 import {SerializablePureFunction} from './pureFunctions.types.ts';
 import type {RpcError} from '../errors.ts';
 
@@ -128,7 +128,7 @@ export interface JitJsonFunctions {
   strategy: ParserStrategy;
   encode: MionTypeFn<JsonEncodeFn>;
   decode: MionTypeFn<JsonDecodeFn>;
-  parse: MionTypeFn<JsonParseValueFn>;
+  parse: MionTypeFn<ParseFn<any>>;
 }
 export interface JitCompiledFunctions {
   isType: MionTypeFn<IsTypeFn>;
@@ -154,7 +154,6 @@ export type PrepareForJsonFn = (value: any) => JSONValue;
 /** A compiled JSON encoder of any strategy. */
 export type JsonEncodeFn = (value: any) => JSONValue;
 export type JsonDecodeFn = RestoreFromJsonFn;
-export type JsonParseValueFn = (value: unknown) => any;
 export type TypeErrorsFn = (value: any) => RunTypeError[];
 export type IsTypeFn = (value: any) => boolean;
 /** Format transform function: rewrites the value in place and returns it (identity when noop) */

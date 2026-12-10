@@ -83,7 +83,7 @@ export async function dispatchCall(
       resetAttempt(state);
       continue;
     }
-    const hooks = await runMiddlewareResponses(state, getMiddlewareSubRequests(context), errors, retriedBy);
+    const hooks = await runMiddlewareResponses(state, getMiddlewareSubRequests(context, errors), errors, retriedBy);
     if (!hooks.retryIds.length) return buildResult(state, hooks.errors);
     hooks.retryIds.forEach((id) => retriedBy.add(id));
     resetForMiddlewareRetry(state);
@@ -299,31 +299,21 @@ function resolveSubRequests(
   for (const [id, thrownError] of Object.entries(deserialized[MION_ROUTES.thrownErrors] ?? {})) {
     // a response key is untrusted: only an own entry is one of this request's subrequests
     const subRequest = Object.hasOwn(subRequestList, id) ? subRequestList[id] : undefined;
-    const resolvedParse =
-      thrownError.type === 'parse-error' ? resolveServerParseError(context, id, subRequest, thrownError) : undefined;
-    const effectiveError = resolvedParse ? resolvedParse.error : thrownError;
+    const effectiveError =
+      thrownError.type === 'parse-error' ? resolveServerParseError(context, id, subRequest, thrownError) : thrownError;
     if (subRequest) {
       subRequest.isResolved = true;
       subRequest.error = effectiveError;
     }
-    const isTypedValidation = thrownError.type === 'validation-error' || !!resolvedParse?.matched;
-    if (isTypedValidation && setResponseValue(response, id, effectiveError)) {
+    if (effectiveError.type === 'validation-error' && setResponseValue(response, id, effectiveError)) {
       errors.set(id, effectiveError);
-      if (!subRequest) {
-        const method = getMethod(id);
-        if (method && method.type !== HandlerType.route) {
-          const synthetic: SubRequest<any> = {pointer: method.pointer, id, isResolved: false, params: []};
-          addSubRequest(context, synthetic);
-          synthetic.isResolved = true;
-          synthetic.error = effectiveError;
-        }
-      }
     } else setThrownError(context, id, effectiveError, errors);
   }
 
   const checkAnswers = context.options.validateServerResponses;
-  // the halting brand never travels, so after any error an absent member may never have run
-  const mayHaveStopped = checkAnswers && (errors.size > 0 || Object.values(deserialized).some((value) => isRpcError(value)));
+  // the halting brand never travels, so after any server error an absent member may never have run
+  const hasServerError = [...errors.values()].some((err) => err.type !== 'response-validation-error');
+  const mayHaveStopped = checkAnswers && (hasServerError || Object.values(deserialized).some((value) => isRpcError(value)));
   Object.entries(subRequestList).forEach(([id, methodMeta]) => {
     if (errors.has(id)) return;
     // a headers answer proves the member ran, so it is checked like a body one
@@ -553,13 +543,23 @@ function buildFetchOptions(
 
 // ############# RESULT #############
 
-function getMiddlewareSubRequests(context: ClientCallContext): MiddlewareSubRequest<any>[] {
+function getMiddlewareSubRequests(context: ClientCallContext, errors: RequestErrors | undefined): MiddlewareSubRequest<any>[] {
   const routeIds = new Set<string>();
   if (context.route) routeIds.add(context.route.id);
   if (context.batchSubRequests) context.batchSubRequests.forEach((sr) => routeIds.add(sr.id));
-  return Object.entries(context.subRequestList)
+  const middlewares: MiddlewareSubRequest<any>[] = Object.entries(context.subRequestList)
     .filter(([id]) => !routeIds.has(id))
     .map(([, subRequest]) => subRequest as MiddlewareSubRequest<any>);
+  if (errors) {
+    for (const [id, error] of errors) {
+      if (routeIds.has(id) || Object.hasOwn(context.subRequestList, id) || context.thrownErrorIds.has(id)) continue;
+      const method = getMethod(id);
+      if (method && method.type !== HandlerType.route) {
+        middlewares.push({pointer: method.pointer, id, isResolved: true, params: [], error});
+      }
+    }
+  }
+  return middlewares;
 }
 
 interface MiddlewareResponsesOutcome {

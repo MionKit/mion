@@ -36,8 +36,8 @@ import {
   getRouterFatalErrorResponse,
 } from '@mionjs/router';
 import type {MionResponse} from '@mionjs/router';
-import {HeadersSubset, MION_BATCH_PATH, MION_ROUTES, SerializerModes, toBase64Url} from '@mionjs/core';
-import type {SerializerCode} from '@mionjs/core';
+import {HeadersSubset, MION_BATCH_PATH, MION_ROUTES, PARSER_STRATEGIES, SerializerModes, toBase64Url} from '@mionjs/core';
+import type {ParserStrategy, SerializerCode} from '@mionjs/core';
 import {setNodeHttpOpts, startNodeServer, resetNodeHttpOpts} from '@mionjs/platform-node';
 import {mionSecurity} from '@mionjs/router/middlewares';
 import {compactTestRoutes} from '@mionjs/test-server';
@@ -139,8 +139,8 @@ type Tree = {value: number; children: Tree[]};
 type Either = Date | bigint | {kind: 'a'; n: number} | string;
 type ParityPayload = {createdAt: Date; tags: Map<string, number>; name: string; count: number; note?: string};
 
-const formatParity = (ctx: unknown, p: ParityPayload): string =>
-  `${p.createdAt.toISOString()}|${[...p.tags.entries()].map(([k, v]) => `${k}=${v}`).join(',')}|${p.name}|${p.count}|${p.note ?? ''}`;
+const formatParity = (ctx: unknown, payload: ParityPayload): string =>
+  `${payload.createdAt.toISOString()}|${[...payload.tags.entries()].map(([k, v]) => `${k}=${v}`).join(',')}|${payload.name}|${payload.count}|${payload.note ?? ''}`;
 
 const gateRuns = {save: 0, read: 0, ping: 0};
 const tupleRuns = {restSum: 0, optionalNote: 0};
@@ -1107,10 +1107,7 @@ export async function runTupleWireFuzz(seed: number, iterations: number): Promis
 
 // ############# parse parity lane: SH-PARSE-PARITY #############
 
-export type ParseParityStrategy = 'clone' | 'mutate' | 'mutateStrict' | 'compact';
-export const PARSE_PARITY_STRATEGIES: readonly ParseParityStrategy[] = ['clone', 'mutate', 'mutateStrict', 'compact'];
-
-const PARITY_ATTACKS = [
+export const PARSE_PARITY_ATTACK_NAMES = [
   'valid',
   'invalid-multi',
   'invalid-date',
@@ -1120,11 +1117,10 @@ const PARITY_ATTACKS = [
   'proto-key',
   'junk',
 ] as const;
-export type ParseParityAttack = (typeof PARITY_ATTACKS)[number];
-export const PARSE_PARITY_ATTACK_NAMES: readonly ParseParityAttack[] = PARITY_ATTACKS;
+type ParseParityAttack = (typeof PARSE_PARITY_ATTACK_NAMES)[number];
 
-export interface ParseParityRequest {
-  strategy: ParseParityStrategy;
+interface ParseParityRequest {
+  strategy: ParserStrategy;
   attack: ParseParityAttack;
   /** Raw JSON string body keyed by placeholder `{ID}` (replaced with each route's id at dispatch). */
   bodyTemplate: string;
@@ -1133,41 +1129,29 @@ export interface ParseParityRequest {
 const VALID_PARITY_ISO = '2024-02-02T02:02:02.000Z';
 
 function buildParseParityRequest(rng: Rng): ParseParityRequest {
-  const strategy = rng.pick([...PARSE_PARITY_STRATEGIES]);
-  const attack = rng.pick([...PARITY_ATTACKS]);
+  const strategy = rng.pick([...PARSER_STRATEGIES]);
+  const attack = rng.pick([...PARSE_PARITY_ATTACK_NAMES]);
   const withNote = rng.chance(0.5);
   const compact = strategy === 'compact';
+  const wire = (createdAt: unknown, tags: unknown, name: unknown, count: unknown, note?: string) =>
+    JSON.stringify(
+      compact ? [[createdAt, tags, name, count, note ?? 0]] : [{createdAt, tags, name, count, ...(note ? {note} : {})}]
+    );
 
   let rawParams: string | undefined;
   switch (attack) {
     case 'valid':
-      rawParams = compact
-        ? JSON.stringify([[VALID_PARITY_ISO, [['k', 7]], 'Ada', 3, withNote ? 'hi' : 0]])
-        : JSON.stringify([
-            {
-              createdAt: VALID_PARITY_ISO,
-              tags: [['k', 7]],
-              name: 'Ada',
-              count: 3,
-              ...(withNote ? {note: 'hi'} : {}),
-            },
-          ]);
+      rawParams = wire(VALID_PARITY_ISO, [['k', 7]], 'Ada', 3, withNote ? 'hi' : undefined);
       break;
     case 'invalid-multi':
       // Valid earlier Date + Map followed by invalid later fields (specifically stresses mutate/mutateStrict)
-      rawParams = compact
-        ? JSON.stringify([[VALID_PARITY_ISO, [['k', 7]], 123, 'bad', 0]])
-        : JSON.stringify([{createdAt: VALID_PARITY_ISO, tags: [['k', 7]], name: 123, count: 'bad'}]);
+      rawParams = wire(VALID_PARITY_ISO, [['k', 7]], 123, 'bad');
       break;
     case 'invalid-date':
-      rawParams = compact
-        ? JSON.stringify([['not-a-date', [['k', 7]], 'Ada', 3, 0]])
-        : JSON.stringify([{createdAt: 'not-a-date', tags: [['k', 7]], name: 'Ada', count: 3}]);
+      rawParams = wire('not-a-date', [['k', 7]], 'Ada', 3);
       break;
     case 'invalid-map':
-      rawParams = compact
-        ? JSON.stringify([[VALID_PARITY_ISO, 'not-entries', 'Ada', 3, 0]])
-        : JSON.stringify([{createdAt: VALID_PARITY_ISO, tags: 'not-entries', name: 'Ada', count: 3}]);
+      rawParams = wire(VALID_PARITY_ISO, 'not-entries', 'Ada', 3);
       break;
     case 'extra-key':
       // Keyed object with extra property (stripped by clone, kept by mutate, rejected by mutateStrict & compact)
@@ -1216,18 +1200,18 @@ export function checkParseParity(fastId: string, fullId: string, fast: MionRespo
     : `non-parse error mismatch: fast='${String(fastErr.type)}' vs full='${String(fullErr.type)}'`;
 }
 
-export interface ParseParityReport {
+interface ParseParityReport {
   violations: HttpViolation[];
-  outcomes: Record<string, number>;
-  strategies: Record<ParseParityStrategy, number>;
+  outcomes: Partial<Record<ParseParityAttack, number>>;
+  strategies: Record<ParserStrategy, number>;
 }
 
 /** Seeded parity loop across all 4 strategies: parseFailFast true vs false must always agree. */
 export async function runParseParityFuzz(seed: number, iterations: number): Promise<ParseParityReport> {
   await openLane();
   const violations: HttpViolation[] = [];
-  const outcomes: Record<string, number> = {};
-  const strategies: Record<ParseParityStrategy, number> = {clone: 0, mutate: 0, mutateStrict: 0, compact: 0};
+  const outcomes: Partial<Record<ParseParityAttack, number>> = {};
+  const strategies: Record<ParserStrategy, number> = {clone: 0, mutate: 0, mutateStrict: 0, compact: 0};
   const seeds = mulberry32(seed);
   for (let i = 0; i < iterations; i++) {
     const stepSeed = Math.floor(seeds() * 0xffffffff);
