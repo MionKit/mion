@@ -24,25 +24,15 @@ const SCRIPTC_PARSE_SLUG = 'mion-scriptc-parse-clone';
 const SCRIPTC_SERIALIZATION_COMPETITOR = 'scriptc (clone)';
 const SCRIPTC_SERIALIZATION_SLUG = 'mion-scriptc-clone';
 
-// Ordered groups in packages/run-types/test/suites/serialization/index.ts.
-const SERIALIZATION_GROUPS = [
-  {group: 'REALWORLD', file: 'Realworld.ts'},
-  {group: 'ATOMIC', file: 'Atomic.ts'},
-  {group: 'ARRAYS', file: 'Arrays.ts'},
-  {group: 'OBJECTS', file: 'Objects.ts'},
-  {group: 'RECORDS', file: 'Records.ts'},
-  {group: 'TUPLES', file: 'Tuples.ts'},
-  {group: 'FUNCTIONS', file: 'Functions.ts'},
-  {group: 'UTILITY_TYPES', file: 'UtilityTypes.ts'},
-  {group: 'UNIONS', file: 'Unions.ts'},
-  {group: 'ITERABLES', file: 'Iterables.ts'},
-  {group: 'CIRCULAR_REFS', file: 'CircularRefs.ts'},
-  {group: 'TEMPLATE_LITERALS', file: 'TemplateLiterals.ts'},
-  {group: 'OTHERS', file: 'Others.ts'},
-  {group: 'EXTRA_PARAMS', file: 'ExtraParams.ts'},
-  {group: 'LARGE_OBJECTS', file: 'LargeObjects.ts'},
-  {group: 'DATETIME', file: 'DateTime.ts'},
-];
+// Reads the ordered group-to-file list from packages/run-types/test/suites/serialization/index.ts.
+export function readSerializationGroups() {
+  const src = readFileSync(path.join(SERIALIZATION_SUITE_DIR, 'index.ts'), 'utf8');
+  const imports = new Map([...src.matchAll(/import \{(\w+)\} from '\.\/([^']+)';/g)].map(([, group, file]) => [group, file]));
+  const spec = src.match(/export const SERIALIZATION_SPEC = \{([\s\S]*?)\}/)?.[1] ?? '';
+  return [...spec.matchAll(/\b([A-Z_]+)\b/g)]
+    .map(([, group]) => ({group, file: imports.get(group)}))
+    .filter((entry) => Boolean(entry.file));
+}
 
 // Recorded as not-supported in merged JSON so slowest-participant fairness applies.
 const SCRIPTC_VALIDATION_SKIPS = new Map([
@@ -426,6 +416,10 @@ export function normalizeValidationCaseFile(file) {
     while (target && ts.isParenthesizedExpression(target)) target = target.expression;
     if (!target || !ts.isObjectLiteralExpression(target)) return;
     for (const prop of target.properties) {
+      if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === 'invalid') {
+        replacements.push({start: prop.getStart(sf), end: prop.getEnd(), text: 'invalid: __asUnknownArray(invalid)'});
+        continue;
+      }
       if (!ts.isPropertyAssignment(prop)) continue;
       const name = ts.isIdentifier(prop.name) || ts.isStringLiteralLike(prop.name) ? prop.name.text : null;
       if (name !== 'invalid') continue;
@@ -598,10 +592,20 @@ const UNUSED_SERIALIZATION_THUNKS = new Set([
   'schemaDecoder',
 ]);
 
-function readSerializationGroupMeta(file, group) {
-  const src = readFileSync(file, 'utf8');
-  const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const cases = [];
+// Single AST pass: collects case metadata, respects scriptc.forms, strips skipped cases and non-clone thunks.
+function stageSerializationGroupFile(srcFile, destFile, group, filterLower) {
+  const src = readFileSync(srcFile, 'utf8').replaceAll('as never', 'as any');
+  const sf = ts.createSourceFile(srcFile, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const allCases = [];
+  const active = [];
+  const removals = [];
+  const removeProp = (prop) => {
+    let end = prop.getEnd();
+    while (end < src.length && (src[end] === ' ' || src[end] === '\t')) end++;
+    if (src[end] === ',') end++;
+    removals.push([prop.getFullStart(), end]);
+  };
+
   for (const stmt of sf.statements) {
     if (!ts.isVariableStatement(stmt)) continue;
     for (const decl of stmt.declarationList.declarations) {
@@ -614,12 +618,16 @@ function readSerializationGroupMeta(file, group) {
         const name = ts.isStringLiteralLike(prop.name) || ts.isIdentifier(prop.name) ? prop.name.text : null;
         if (!name) continue;
         let factoryThrows = false;
+        let skipKind = null;
         let skipReason = null;
+        let skipForms = null;
         let hasStringifyData = false;
+        const unusedMembers = [];
         for (const member of prop.initializer.properties) {
           if (!ts.isPropertyAssignment(member) && !ts.isMethodDeclaration(member)) continue;
           const mname = ts.isIdentifier(member.name) || ts.isStringLiteralLike(member.name) ? member.name.text : null;
-          if (mname === 'factoryThrows' && ts.isPropertyAssignment(member)) {
+          if (mname && UNUSED_SERIALIZATION_THUNKS.has(mname)) unusedMembers.push(member);
+          else if (mname === 'factoryThrows' && ts.isPropertyAssignment(member)) {
             factoryThrows = member.initializer.kind === ts.SyntaxKind.TrueKeyword;
           } else if (mname === 'getTestDataForStringify') {
             hasStringifyData = true;
@@ -627,56 +635,40 @@ function readSerializationGroupMeta(file, group) {
             for (const sp of member.initializer.properties) {
               if (!ts.isPropertyAssignment(sp)) continue;
               const sname = ts.isIdentifier(sp.name) || ts.isStringLiteralLike(sp.name) ? sp.name.text : null;
-              if (sname === 'reason' && ts.isStringLiteralLike(sp.initializer)) skipReason = sp.initializer.text;
-              else if (sname === 'skip' && !skipReason && ts.isStringLiteralLike(sp.initializer)) skipReason = `scriptc ${sp.initializer.text}`;
+              if (sname === 'skip' && ts.isStringLiteralLike(sp.initializer)) skipKind = sp.initializer.text;
+              else if (sname === 'reason' && ts.isStringLiteralLike(sp.initializer)) skipReason = sp.initializer.text;
+              else if (sname === 'forms' && ts.isArrayLiteralExpression(sp.initializer)) {
+                skipForms = sp.initializer.elements.filter(ts.isStringLiteralLike).map((el) => el.text);
+              }
             }
           }
         }
-        cases.push({key: `${group}.${name}`, group, name, factoryThrows, skipReason, hasStringifyData});
-      }
-    }
-  }
-  return cases;
-}
-
-// Strips skipped cases and non-clone thunks so scriptc compiles only cloneEncoder + cloneDecoder.
-function prepareSerializationGroupFile(file, group, skippedNames) {
-  const src = readFileSync(file, 'utf8').replaceAll('as never', 'as any');
-  const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const removals = [];
-  const removeProp = (prop) => {
-    let end = prop.getEnd();
-    while (end < src.length && (src[end] === ' ' || src[end] === '\t')) end++;
-    if (src[end] === ',') end++;
-    removals.push([prop.getFullStart(), end]);
-  };
-  for (const stmt of sf.statements) {
-    if (!ts.isVariableStatement(stmt)) continue;
-    for (const decl of stmt.declarationList.declarations) {
-      if (!ts.isIdentifier(decl.name) || decl.name.text !== group || !decl.initializer) continue;
-      let init = decl.initializer;
-      while (init && (ts.isAsExpression(init) || ts.isSatisfiesExpression(init))) init = init.expression;
-      if (!init || !ts.isObjectLiteralExpression(init)) continue;
-      for (const prop of init.properties) {
-        if (!ts.isPropertyAssignment(prop) || !ts.isObjectLiteralExpression(prop.initializer)) continue;
-        const name = ts.isStringLiteralLike(prop.name) || ts.isIdentifier(prop.name) ? prop.name.text : null;
-        if (!name) continue;
-        if (skippedNames.has(name)) {
+        if (factoryThrows) {
           removeProp(prop);
           continue;
         }
-        for (const member of prop.initializer.properties) {
-          if (!ts.isPropertyAssignment(member) && !ts.isMethodDeclaration(member)) continue;
-          const mname = ts.isIdentifier(member.name) || ts.isStringLiteralLike(member.name) ? member.name.text : null;
-          if (mname && UNUSED_SERIALIZATION_THUNKS.has(mname)) removeProp(member);
+        const appliesToClone =
+          skipKind !== null && (skipKind !== 'no-run' || skipForms === null || skipForms.includes('clone - clone'));
+        const effectiveSkipReason = appliesToClone ? (skipReason ?? `scriptc ${skipKind}`) : null;
+        const key = `${group}.${name}`;
+        allCases.push({key, group, name, skipReason: effectiveSkipReason});
+        if (effectiveSkipReason || (filterLower && !key.toLowerCase().includes(filterLower))) {
+          removeProp(prop);
+          continue;
         }
+        for (const member of unusedMembers) removeProp(member);
+        active.push({key, group, name, hasStringifyData});
       }
     }
   }
-  removals.sort((a, b) => b[0] - a[0]);
-  let out = src;
-  for (const [start, end] of removals) out = out.slice(0, start) + out.slice(end);
-  writeFileSync(file, out);
+
+  if (active.length > 0) {
+    removals.sort((a, b) => b[0] - a[0]);
+    let out = src;
+    for (const [start, end] of removals) out = out.slice(0, start) + out.slice(end);
+    writeFileSync(destFile, out);
+  }
+  return {allCases, active};
 }
 
 export async function buildScriptcSerialization(caseFilter = '') {
@@ -684,68 +676,25 @@ export async function buildScriptcSerialization(caseFilter = '') {
   const suiteDir = path.join(srcDir, 'serialization');
   mkdirSync(suiteDir, {recursive: true});
 
-  writeFileSync(
-    path.join(suiteDir, 'types.ts'),
-    [
-      `import type {JsonDecoderFn, JsonEncoderFn} from '@mionjs/run-types';`,
-      `export interface ScriptcSkip { skip: 'no-compile' | 'no-run'; reason: string; version: string; }`,
-      `export type SchemaThunk<F> = (() => F) | 'not-supported';`,
-      `export interface SerializationCase {`,
-      `  title: string;`,
-      `  description?: string;`,
-      `  serializeNotes?: string | string[];`,
-      `  cloneEncoder: () => JsonEncoderFn;`,
-      `  mutateEncoder?: () => JsonEncoderFn;`,
-      `  compactEncoder?: () => JsonEncoderFn;`,
-      `  cloneDecoder: () => JsonDecoderFn;`,
-      `  mutateDecoder?: () => JsonDecoderFn;`,
-      `  compactDecoder?: () => JsonDecoderFn;`,
-      `  getTestData: () => {values: readonly unknown[]; deserializedValues?: readonly unknown[]};`,
-      `  getTestDataForStringify?: () => {values: readonly unknown[]; deserializedValues?: readonly unknown[]};`,
-      `  roundTripBestEffort?: boolean;`,
-      `  idDivergent?: boolean;`,
-      `  factoryThrows?: boolean;`,
-      `  jsonStringifyThrows?: boolean;`,
-      `  schemaEncoder?: SchemaThunk<JsonEncoderFn>;`,
-      `  schemaDecoder?: SchemaThunk<JsonDecoderFn>;`,
-      `  scriptc?: ScriptcSkip;`,
-      `}`,
-      ``,
-    ].join('\n')
-  );
+  const patchedTypes = readFileSync(path.join(SERIALIZATION_SUITE_DIR, 'types.ts'), 'utf8')
+    .replace(
+      /import type \{ScriptcSkip\} from [^;]+;/,
+      `export interface ScriptcSkip { skip: 'no-compile' | 'no-run'; reason: string; version: string; forms?: readonly string[]; }`
+    )
+    .replace(/\b((?:mutate|compact|schema)(?:Encoder|Decoder)):/g, '$1?:')
+    .replaceAll('unknown[]', 'readonly unknown[]');
+  writeFileSync(path.join(suiteDir, 'types.ts'), patchedTypes);
 
   const allCases = [];
   const shards = [];
   const filterLower = caseFilter.toLowerCase();
 
-  for (const {group, file} of SERIALIZATION_GROUPS) {
+  for (const {group, file} of readSerializationGroups()) {
     const srcFile = path.join(SERIALIZATION_SUITE_DIR, file);
     const destFile = path.join(suiteDir, file);
-    cpSync(srcFile, destFile);
-    const meta = readSerializationGroupMeta(destFile, group);
-    const skippedNames = new Set();
-    const active = [];
-    for (const item of meta) {
-      if (item.factoryThrows) {
-        skippedNames.add(item.name);
-        continue;
-      }
-      allCases.push({key: item.key, group: item.group, name: item.name, skipReason: item.skipReason});
-      if (item.skipReason) {
-        skippedNames.add(item.name);
-        continue;
-      }
-      if (filterLower && !item.key.toLowerCase().includes(filterLower)) {
-        skippedNames.add(item.name);
-        continue;
-      }
-      active.push(item);
-    }
-    if (active.length === 0) {
-      rmSync(destFile, {force: true});
-      continue;
-    }
-    prepareSerializationGroupFile(destFile, group, skippedNames);
+    const {allCases: groupCases, active} = stageSerializationGroupFile(srcFile, destFile, group, filterLower);
+    allCases.push(...groupCases);
+    if (active.length === 0) continue;
     const id = `ser-${group.toLowerCase()}`;
     const entryFile = `${id}.ts`;
     const lines = [

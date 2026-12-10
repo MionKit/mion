@@ -271,6 +271,18 @@ describe('scriptc benchmark contracts', () => {
       expect(buildValidationBench({resultsDir: resultsRoot, outRoot, env})).toBe(2);
       expect(buildParseBench({resultsDir: parseDir, outRoot, env})).toBe(1);
       expect(mergeScriptcSerialization({resultsDir: serResultsDir, outRoot, env})).toBe(true);
+      expect(mergeScriptcSerialization({resultsDir: serResultsDir, outRoot, env})).toBe(true);
+      expect(mergeScriptcSerialization({resultsDir: serResultsDir, outRoot: path.join(tmp, 'empty-out'), env})).toBe(false);
+      const nodeOnlyOut = path.join(tmp, 'node-only-out');
+      mkdirSync(path.join(nodeOnlyOut, 'serialization'), {recursive: true});
+      writeFileSync(
+        path.join(nodeOnlyOut, 'serialization', 'index.json'),
+        JSON.stringify({bench: 'serialization', competitors: ['clone', 'mutate', 'compact', 'native JSON'], sections: []})
+      );
+      expect(mergeScriptcSerialization({resultsDir: path.join(tmp, 'no-scriptc'), outRoot: nodeOnlyOut, env})).toBe(true);
+      const nodeOnlyIndex = JSON.parse(readFileSync(path.join(nodeOnlyOut, 'serialization', 'index.json'), 'utf8'));
+      expect(nodeOnlyIndex.meta.node).toBe('v26.0.0');
+      expect(nodeOnlyIndex.competitors).toEqual(['clone', 'mutate', 'compact', 'native JSON']);
       expect(
         buildScriptcBench({
           resultsDir: resultsRoot,
@@ -297,7 +309,7 @@ describe('scriptc benchmark contracts', () => {
       expect(mergedSerIndex.competitors).toEqual(['scriptc (clone)', 'clone', 'mutate', 'compact', 'native JSON']);
       expect(mergedSerIndex.sections[0].cases[0].results['scriptc (clone)'].encdec.valid).toBe(4_000_000);
       const mergedSerDetail = JSON.parse(readFileSync(path.join(outRoot, 'serialization', 'REALWORLD.user.json'), 'utf8'));
-      expect(mergedSerDetail.competitors[0].name).toBe('scriptc (clone)');
+      expect(mergedSerDetail.competitors.map((entry: {name: string}) => entry.name)).toEqual(['scriptc (clone)', 'clone']);
 
       const valIndex = JSON.parse(readFileSync(path.join(outRoot, 'scriptc', 'index.json'), 'utf8'));
       expect(valIndex.competitors).toEqual(['mion (scriptc)', 'mion (node)']);
@@ -387,14 +399,19 @@ describe('scriptc benchmark contracts', () => {
     }
   });
 
-  it('keeps valid samples typed while wrapping invalid samples as unknown[], and strips only top-level skipped cases', async () => {
-    const {normalizeValidationCaseFile, scriptcValidationSkipReason, stripSkippedCasesFromFile} = (await import(
-      path.join(REPO_ROOT, 'scripts/website/bench-data/scriptc-bench.mjs')
-    )) as {
-      normalizeValidationCaseFile: (file: string) => void;
-      scriptcValidationSkipReason: (key: string) => string | null;
-      stripSkippedCasesFromFile: (file: string, skippedNames: Set<string>) => void;
-    };
+  it('keeps valid samples typed while wrapping invalid samples as unknown[], reads serialization groups, and strips skipped cases', async () => {
+    const {normalizeValidationCaseFile, readSerializationGroups, scriptcValidationSkipReason, stripSkippedCasesFromFile} =
+      (await import(path.join(REPO_ROOT, 'scripts/website/bench-data/scriptc-bench.mjs'))) as {
+        normalizeValidationCaseFile: (file: string) => void;
+        readSerializationGroups: () => {group: string; file: string}[];
+        scriptcValidationSkipReason: (key: string) => string | null;
+        stripSkippedCasesFromFile: (file: string, skippedNames: Set<string>) => void;
+      };
+
+    const serGroups = readSerializationGroups();
+    expect(serGroups.length).toBeGreaterThanOrEqual(16);
+    expect(serGroups[0]).toEqual({group: 'REALWORLD', file: 'Realworld.ts'});
+    expect(serGroups[serGroups.length - 1]).toEqual({group: 'DATETIME', file: 'DateTime.ts'});
 
     expect(scriptcValidationSkipReason('DATETIME.date')).toBeNull();
     expect(scriptcValidationSkipReason('DATETIME.date_minmax')).toBeNull();
@@ -407,12 +424,13 @@ describe('scriptc benchmark contracts', () => {
       const file = path.join(tmp, 'sample.ts');
       writeFileSync(
         file,
-        `export const GROUP = {\n  url: { getSamples: () => ({ valid: [{ url: 'https://a.test' }], invalid: [1, 'bad'] }) },\n  keep: { getSamples: () => ({ valid: [{ url: 'https://b.test' }], invalid: [null, 42] }) },\n} as const;\n`
+        `export const GROUP = {\n  url: { getSamples: () => ({ valid: [{ url: 'https://a.test' }], invalid: [1, 'bad'] }) },\n  keep: { getSamples: () => ({ valid: [{ url: 'https://b.test' }], invalid: [null, 42] }) },\n  shorthand: { getSamples: () => { const valid = [{ ok: true }]; const invalid = [1, 'x']; return { valid, invalid }; } },\n} as const;\n`
       );
       normalizeValidationCaseFile(file);
       const normalized = readFileSync(file, 'utf8');
       expect(normalized).not.toContain('valid: unknown[]');
       expect(normalized).toContain('invalid: __asUnknownArray([null, 42])');
+      expect(normalized).toContain('invalid: __asUnknownArray(invalid)');
       expect(normalized).toContain("valid: [{ url: 'https://b.test' }]");
 
       stripSkippedCasesFromFile(file, new Set(['url']));

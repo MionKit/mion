@@ -6,20 +6,21 @@ type BenchParseFn = (value: unknown) => unknown;
 type BenchEncodeFn = (value: unknown) => string | undefined;
 type BenchDecodeFn = (text: string) => unknown;
 
-interface BenchMetricResult {
+interface BenchMetricBase {
   status: 'ok' | 'fail' | 'errored' | 'not-supported';
-  validOpsSec: number;
-  invalidOpsSec: number;
-  mixedOpsSec: number;
   detail: string | null;
 }
 
-interface BenchSerializationMetricResult {
-  status: 'ok' | 'fail' | 'errored' | 'not-supported';
+interface BenchMetricResult extends BenchMetricBase {
+  validOpsSec: number;
+  invalidOpsSec: number;
+  mixedOpsSec: number;
+}
+
+interface BenchSerializationMetricResult extends BenchMetricBase {
   encOpsSec: number;
   decOpsSec: number;
   bytes: number;
-  detail: string | null;
 }
 
 interface BenchConfig {
@@ -296,8 +297,13 @@ function utf8ByteLength(text: string): number {
     if (code < 0x80) bytes += 1;
     else if (code < 0x800) bytes += 2;
     else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
-      bytes += 4;
-      i++;
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i++;
+      } else {
+        bytes += 3;
+      }
     } else bytes += 3;
   }
   return bytes;
@@ -375,7 +381,7 @@ export function runSerializationCase<V>(
       errMsg = err instanceof Error ? err.message : String(err);
     }
     if (errMsg !== null || encode === null || decode === null) {
-      metric = {status: 'not-supported', encOpsSec: 0, decOpsSec: 0, bytes: 0, detail: errMsg};
+      metric = {status: 'errored', encOpsSec: 0, decOpsSec: 0, bytes: 0, detail: errMsg ?? 'builder returned null'};
     } else {
       let values: readonly V[] = [];
       try {
@@ -388,6 +394,7 @@ export function runSerializationCase<V>(
       } else {
         const survivingValues: V[] = [];
         const wires: string[] = [];
+        let lastErr: string | null = null;
         for (let i = 0; i < values.length; i++) {
           try {
             const wire = encode(values[i]);
@@ -395,12 +402,15 @@ export function runSerializationCase<V>(
             decode(wire);
             survivingValues.push(values[i]);
             wires.push(wire);
-          } catch {
-            // Best-effort cases can skip individual samples that throw, matching gen-serialization.mjs.
+          } catch (err) {
+            if (lastErr === null) lastErr = err instanceof Error ? err.message : String(err);
           }
         }
         if (survivingValues.length === 0) {
-          metric = {status: 'not-supported', encOpsSec: 0, decOpsSec: 0, bytes: 0, detail: 'no surviving samples'};
+          metric =
+            lastErr !== null
+              ? {status: 'errored', encOpsSec: 0, decOpsSec: 0, bytes: 0, detail: lastErr}
+              : {status: 'not-supported', encOpsSec: 0, decOpsSec: 0, bytes: 0, detail: 'no surviving samples'};
         } else {
           metric = {
             status: 'ok',
