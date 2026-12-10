@@ -13,7 +13,7 @@ const isFlagTypeofNumbers = createValidateFn<Flag>(undefined, {
   numberMode: 'typeof',
 });
 
-// checks RunTypes metadata only on an already-typed Account: (value: Account) => boolean
+// checks formats and bounds on a typed Account
 const hasValidAccountMeta = createValidateFn<Account>(undefined, {
   typedInput: true,
 });

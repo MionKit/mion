@@ -21,7 +21,7 @@ const wire = encodeUser(user);
 
 // start-scriptc-boundary
 const castUser = createScriptcCastFn<User>();
-// checks RunTypes metadata (TF.Email) without boxing the native User struct
+// checks TF.Email while keeping the native User struct
 const hasValidUserMeta = createValidateFn<User>(undefined, {typedInput: true});
 
 function handle(raw: unknown): string {
