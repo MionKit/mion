@@ -30,8 +30,6 @@ export const SCRIPTC_COLUMNS = ['mion (scriptc)', 'mion (node)'];
 
 export const NODE_SERIALIZATION_COLUMNS = ['clone', 'mutate', 'compact', 'native JSON'];
 
-export const SERIALIZATION_COLUMNS = ['scriptc (clone)', ...NODE_SERIALIZATION_COLUMNS];
-
 /** The columns of each dataset (index.json `competitors`), in order. */
 export const BENCH_COLUMNS = {
   validation: VALIDATION_COLUMNS,
@@ -46,7 +44,7 @@ export const BENCH_COLUMNS = {
   // build stages, not libraries (gen-docs compiletime TIERS labels)
   compiletime: ['tsgo compile', 'full runtypes', 'typecheck+full runtypes', 'transform cost'],
   // round-trips, not libraries (gen-serialization ROUNDTRIPS + scriptc clone merge)
-  serialization: SERIALIZATION_COLUMNS,
+  serialization: ['scriptc (clone)', ...NODE_SERIALIZATION_COLUMNS],
 };
 
 /** What is wrong with `columns` for `bench`: names outside the list, a name listed

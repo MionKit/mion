@@ -471,13 +471,13 @@ export function serializationRunArgs(cfg, out) {
   ];
 }
 
-function publishSerializationDocdata(cfg) {
-  const src = join(RESULTS_DIR, 'serialization');
+function publishSubdirDocdata(cfg, subdir) {
+  const src = join(RESULTS_DIR, subdir);
   if (!existsSync(src)) return;
-  const dest = join(cfg.docdataDir, 'benchmarks', 'serialization');
+  const dest = join(cfg.docdataDir, 'benchmarks', subdir);
   mkdirSync(dest, {recursive: true});
   for (const f of globSync('*.json', {cwd: src})) copyFileSync(join(src, f), join(dest, f));
-  note(`published serialization results -> ${dest}`);
+  note(`published ${subdir} results -> ${dest}`);
 }
 
 function cmdSerialization(cfg) {
@@ -506,17 +506,8 @@ function cmdSerialization(cfg) {
     if (runScriptcBench('build-serialization') !== 0 || runScriptcBench('run-serialization', {MION_VALIDATION_BENCH_TIME_MS: String(timeMs)}) !== 0) {
       die('bench: scriptc serialization bench FAILED - see output above.');
     }
-    if (!process.env.MION_VALIDATION_BENCH_CASE) publishSerializationDocdata(cfg);
+    if (!process.env.MION_VALIDATION_BENCH_CASE) publishSubdirDocdata(cfg, 'serialization');
   }
-}
-
-function publishParseDocdata(cfg) {
-  const src = join(RESULTS_DIR, 'parse');
-  if (!existsSync(src)) return;
-  const dest = join(cfg.docdataDir, 'benchmarks', 'parse');
-  mkdirSync(dest, {recursive: true});
-  for (const f of globSync('*.json', {cwd: src})) copyFileSync(join(src, f), join(dest, f));
-  note(`published parse results -> ${dest}`);
 }
 
 function cmdParse(cfg) {
@@ -560,7 +551,7 @@ function cmdParse(cfg) {
   }
   console.log('-------- aggregate --parse --------');
   const agg = runInContainer(cfg, ['node', 'aggregate.mjs', '--parse']);
-  publishParseDocdata(cfg);
+  publishSubdirDocdata(cfg, 'parse');
   if (broken.length > 0) die(brokenLanesMessage(broken));
   if (agg !== 0) die('bench: a parse competitor failed correctness or errored - see output above');
   return broken;

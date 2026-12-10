@@ -60,10 +60,10 @@ const ENV = (() => {
 })();
 
 // The shared meta block emitted onto each index (typecost also surfaces the TS version).
-function metaBlock(withTypescript = false) {
-  if (!ENV) return undefined;
-  const meta = {generatedAt: ENV.generatedAt, os: ENV.os, cpu: ENV.cpu, cores: ENV.cores, node: ENV.node};
-  if (withTypescript && ENV.typescript) meta.typescript = ENV.typescript;
+function metaBlock(withTypescript = false, env = ENV) {
+  if (!env) return undefined;
+  const meta = {generatedAt: env.generatedAt, os: env.os, cpu: env.cpu, cores: env.cores, node: env.node};
+  if (withTypescript && env.typescript) meta.typescript = env.typescript;
   return meta;
 }
 
@@ -797,7 +797,7 @@ export function mergeScriptcSerialization({
     changed = true;
   }
 
-  const meta = env ? {generatedAt: env.generatedAt, os: env.os, cpu: env.cpu, cores: env.cores, node: env.node} : undefined;
+  const meta = metaBlock(false, env);
   if (meta) {
     index.meta = meta;
     changed = true;
@@ -1012,7 +1012,7 @@ export function buildScriptcBench({
       bandwidthsMbps: serIndex.bandwidthsMbps,
       defaultBandwidthMbps: serIndex.defaultBandwidthMbps,
       metrics: serIndex.metrics,
-      meta: env ? {generatedAt: env.generatedAt, os: env.os, cpu: env.cpu, cores: env.cores, node: env.node} : serIndex.meta,
+      meta: metaBlock(false, env) ?? serIndex.meta,
       sections,
     };
     fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(index));
