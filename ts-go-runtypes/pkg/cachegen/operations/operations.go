@@ -54,7 +54,7 @@ type Operation struct {
 	VerdictFrom string
 }
 
-// SupportsTypedInput reports whether the operation accepts `{typedInput: true}` (validators only, never wire parsers).
+// SupportsTypedInput is true for validators only, never wire parsers.
 func (op Operation) SupportsTypedInput() bool {
 	switch op.FamilyTag {
 	case "val", "vst", "vuk", "verr", "vest", "veuk":

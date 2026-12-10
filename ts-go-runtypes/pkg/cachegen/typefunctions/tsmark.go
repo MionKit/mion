@@ -283,7 +283,7 @@ func returnCast(tag, typeID string, typedInput bool) string {
 	return ""
 }
 
-// keyFamily reads a `<fnHash>_<typeId>` cache key back to its family tag, type id, and whether it uses typedInput.
+// keyFamily decodes a `<fnHash>_<typeId>` cache key, empty for any other key.
 func keyFamily(key string) (tag, typeID string, typedInput bool) {
 	if len(key) <= operations.FnHashLen+1 || key[operations.FnHashLen] != '_' {
 		return "", "", false
@@ -302,8 +302,8 @@ func keyFamily(key string) (tag, typeID string, typedInput bool) {
 	return tag, key[operations.FnHashLen+1:], slices.Contains(variant.Options, constants.TypedInputOption)
 }
 
-// KeyLookupType types a dependency lookup: typedInput validator entries keep their typed `(v: T_<id>)` input so
-// scriptc stays on the flat-struct path; validationErrors keeps `...rest: any[]` so `pth`/`er` pass as live refs.
+// KeyLookupType keeps typedInput inputs typed so scriptc stays on its flat-struct path.
+// validationErrors leaves rest untyped so `pth`/`er` pass as live refs.
 func KeyLookupType(key string) string {
 	tag, typeID, typedInput := keyFamily(key)
 	sig, ok := signatureForVariant(tag, typedInput)

@@ -449,8 +449,7 @@ func (ctx *EmitContext) TypedInput() bool {
 	return ctx.walker != nil && ctx.walker.TypedInput()
 }
 
-// depValExpr returns v for a child dep call; under typedInput, an in-bounds indexed element (`arr[i]`) gets a TS-only
-// non-null assertion so noUncheckedIndexedAccess accepts passing it to `(v: T_elem) => ...`.
+// depValExpr asserts indexed elements non-null under typedInput for noUncheckedIndexedAccess.
 func (ctx *EmitContext) depValExpr(v string) string {
 	if ctx.TypedInput() && strings.HasSuffix(v, "]") {
 		return v + ctx.walker.tsAnn("!")
@@ -458,8 +457,7 @@ func (ctx *EmitContext) depValExpr(v string) string {
 	return v
 }
 
-// formatValExpr returns the value expression for a format check; under typedInput, a branded string (`string & Brand`)
-// is cast `as string` so scriptc lowers `.length` natively instead of failing with SC2020 on the intersection type.
+// formatValExpr casts branded strings `as string` under typedInput so scriptc lowers `.length` without SC2020.
 func (ctx *EmitContext) formatValExpr(rt *reflection.RunType) string {
 	if ctx.TypedInput() && rt != nil && rt.Kind == reflection.KindString && rt.FormatAnnotation != nil {
 		return "(" + ctx.Vλl + ctx.walker.tsAnn(" as string") + ")"

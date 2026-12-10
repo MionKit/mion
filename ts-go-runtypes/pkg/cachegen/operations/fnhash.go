@@ -95,7 +95,7 @@ type FnVariant struct {
 	FnHash         string
 }
 
-// ValidateOptionSubsets returns the valid ValidateOptions subsets for op, excluding typedInput on non-validator ops.
+// ValidateOptionSubsets returns op's valid ValidateOptions subsets.
 func ValidateOptionSubsets(op Operation) [][]string {
 	subsets := constants.OptionSubsets(constants.ValidateOptions)
 	if op.SupportsTypedInput() {

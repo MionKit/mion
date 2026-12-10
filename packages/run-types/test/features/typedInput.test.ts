@@ -1,4 +1,3 @@
-// Runtime and type-level coverage for `{typedInput: true}` on `createValidateFn` and `createGetValidationErrorsFn`.
 import {describe, it, expect} from 'vitest';
 import {
   createValidateFn,

@@ -57,19 +57,18 @@ export interface ValidateOptions {
    *  `'typeof'` accepts them (as ajv / typia / JSON Schema do), `'notNaN'` rejects only `NaN`.
    *  COMPILE-TIME: forks the fnHash; the `validate.numberMode` plugin / tsconfig option sets the project default, a per-call value overrides it. **/
   numberMode?: 'isFinite' | 'typeof' | 'notNaN';
-  /** Intended to validate RunTypes metadata only (`TF.*` formats and runtime invariants) on values already typed as `T`,
-   *  not untyped external input. Narrows the returned validator to `(value: T) => ...` so `scriptc` stays on its flat-struct path.
+  /** Validates metadata (`TF.*`) on typed `T`, not untyped input, so `scriptc` stays on its flat-struct path.
    *  COMPILE-TIME: forks the fnHash. **/
   typedInput?: boolean;
 }
 
-/** `ValidateOptions` with `typedInput: true` fixed at the type level so overloads return a `T`-typed validator. **/
+/** Selects the `T`-typed validator overload. **/
 export type TypedValidateOptions = ValidateOptions & {typedInput: true};
 
 /** Non-data members are excluded (AGENTS.md validate contract); unknown defaults keep untyped cache guards boolean-shaped. **/
 export type ValidateFn<T = unknown> = (value: unknown) => value is DataOnly<T>;
 
-/** Validator returned by `createValidateFn<T>(..., {typedInput: true})`: validates RunTypes metadata on already-typed `T`. **/
+/** Metadata-only validator for already-typed `T`. **/
 export type TypedValidateFn<T = unknown> = (value: T) => boolean;
 
 /** Path segment for a Map / Set entry. `key` is the entry's iteration index: a Map/Set entry has no
@@ -131,7 +130,7 @@ export type GetValidationErrorsFn<Format extends TypeFormatError = TypeFormatErr
   errors?: RTValidationError[]
 ) => RTValidationError<Format>[];
 
-/** Validator returned by `createGetValidationErrorsFn<T>(..., {typedInput: true})`: validates RunTypes metadata on already-typed `T`. **/
+/** Metadata-only error validator for already-typed `T`. **/
 export type TypedGetValidationErrorsFn<T = unknown, Format extends TypeFormatError = TypeFormatError> = (
   value: T,
   path?: RTValidationErrorPathSegment[],
@@ -258,11 +257,10 @@ const getValidationErrorsIdentity: GetValidationErrorsFn<never> = () => [];
 // — `T` comes off `rt: RunType<T>` and is reflected through the trailing marker, with no `runType.id`
 // read and no ref-tracing. Both overloads share the runtime impl (slot0 ignored, options @slot1,
 // injected id @slot2).
-/** Returns a validator for `T`. With `{typedInput: true}`, intended to validate RunTypes metadata only on already-typed `T` values (`(value: T) => boolean`). **/
+/** Returns a validator for `T`; `{typedInput: true}` validates RunTypes metadata only on already-typed `T`. **/
 export const createValidateFn = createTypeFnArgsFunction<ValidateFn>(
   'createValidateFn',
-  // Cast through `unknown` because `ValidateFn` is a type guard: a direct cast of a boolean fn is
-  // rejected, the two do not structurally overlap.
+  // Cast via `unknown`: `ValidateFn` is a type guard, so TS rejects a direct cast from a boolean fn.
   (() => true) as unknown as ValidateFn
 ) as unknown as (<T>(
   runType: RunType<T>,
@@ -277,7 +275,7 @@ export const createValidateFn = createTypeFnArgsFunction<ValidateFn>(
   (<T>(runType: RunType<T>, options?: CompTimeFnArgs<ValidateOptions>, id?: InjectTypeFnArgs<T, 'validate'>) => ValidateFn<T>) &
   (<T>(val?: T, options?: CompTimeFnArgs<ValidateOptions>, id?: InjectTypeFnArgs<T, 'validate'>) => ValidateFn<T>);
 
-/** Returns a detailed error validator for `T`. With `{typedInput: true}`, intended to validate RunTypes metadata only on already-typed `T` values (`(value: T) => RTValidationError[]`). **/
+/** Returns an error validator for `T`; `{typedInput: true}` validates RunTypes metadata only on already-typed `T`. **/
 export const createGetValidationErrorsFn = createTypeFnArgsFunction<GetValidationErrorsFn>(
   'createGetValidationErrorsFn',
   getValidationErrorsIdentity

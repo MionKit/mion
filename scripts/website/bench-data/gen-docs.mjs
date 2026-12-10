@@ -898,7 +898,6 @@ export function buildParseBench({resultsDir = path.join(RESULTS_DIR, 'parse'), o
   return emitParseBench('parse', 'Parse', rows, competitors, byComp, sources, {outRoot, env});
 }
 
-// ── dedicated typed-input validation bench (scriptc vs Node, typedInput vs unknown) ──
 export function buildTypedValidationBench({
   resultsDir = path.join(RESULTS_DIR, 'typed-validation'),
   outRoot = OUT_ROOT,
