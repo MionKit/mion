@@ -702,7 +702,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 	children := dataOnlyUnionMembers(rt, ctx)
 	// The validateUnionKeys families only; see validate_union_keys.go for why the splice lands here and not on the object arm.
 	checkMemberKeys := ctx.ChecksUnionMemberKeys() && unionChecksMemberKeys(children, ctx)
-	// Under typedInput, a union with multiple non-nullish members cannot narrow `v` to each arm's properties or child dep.
+	// Multi-member typedInput unions cannot narrow `v` to each arm's properties or child dep.
 	castUnionAccessor := ctx.TypedInput() && unionNeedsAnyCast(children, ctx)
 	if castUnionAccessor {
 		ctx.SetChildAccessor("(" + v + ctx.walker.tsAnn(" as any") + ")")
@@ -755,8 +755,7 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 	return RTCode{Code: "(" + strings.Join(parts, " || ") + ")", Type: CodeE}
 }
 
-// unionNeedsAnyCast reports whether a typedInput union needs `(v as any)` for member checks: true when 2+ non-nullish
-// members include any structural or named member that TypeScript cannot narrow across union arms.
+// unionNeedsAnyCast is true when TS cannot narrow union arms under typedInput.
 func unionNeedsAnyCast(children []*reflection.RunType, ctx *EmitContext) bool {
 	nonNullish := 0
 	hasComplex := false

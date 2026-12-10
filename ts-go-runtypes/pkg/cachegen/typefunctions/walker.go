@@ -905,7 +905,7 @@ func (w *Walker) createFnInContext(body string, codeType CodeType, params, args 
 	return name + "(" + strings.Join(args, ",") + ")"
 }
 
-// ctxFnLocalParamType infers the TS type of a walker-allocated local variable captured by a typedInput ctxFn.
+// ctxFnLocalParamType types a walker-allocated local captured by a typedInput ctxFn.
 func ctxFnLocalParamType(name string) string {
 	split := len(name)
 	for split > 0 && name[split-1] >= '0' && name[split-1] <= '9' {

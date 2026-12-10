@@ -267,7 +267,7 @@ const (
 const (
 	numberModeTypeofName = "numberTypeof"
 	numberModeNotNaNName = "numberNotNaN"
-	// TypedInputOption selects typed-input validator signatures (`(v: T) => ...`) for metadata-only checks on already-typed values.
+	// TypedInputOption selects typed-input validators (`(v: T) => ...`) for metadata-only checks.
 	TypedInputOption = "typedInput"
 )
 

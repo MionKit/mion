@@ -51,7 +51,6 @@ describe('getFnHash — unit (resolves the version-independent fnHash per family
     // numberMode composes with the circular fork (base token + 'C').
     expect(getFnHash('validate', {rejectCircularRefs: true})).toBe('VpZY');
     expect(getFnHash('validate', {numberMode: 'typeof', rejectCircularRefs: true})).toBe('Tq25');
-    // typedInput forks to the 'NI' variant and composes with numberMode + circular.
     expect(getFnHash('validate', {typedInput: true})).toBe(FN_HASHES.validate.variants.NI);
     expect(getFnHash('validate', {typedInput: true})).not.toBe(getFnHash('validate'));
     expect(getFnHash('validate', {numberMode: 'typeof', typedInput: true})).toBe(FN_HASHES.validate.variants.NTI);
