@@ -36,8 +36,7 @@ func Function(code string) string {
 	return annotateFunction(code, false)
 }
 
-// FunctionAllowDynamic annotates a shipped JS pure-function body and tags functions with injected `any` parameters
-// with `// scriptc-allow SC6101 SC6107` so strict scriptc builds accept intentional dynamic pure-function helpers.
+// FunctionAllowDynamic is Function plus scriptc-allow tags on dynamic pure-function bodies for strict builds.
 func FunctionAllowDynamic(code string) string {
 	return annotateFunction(code, true)
 }
@@ -72,7 +71,6 @@ func annotateFunction(code string, allowDynamic bool) string {
 	return text[1 : len(text)-1]
 }
 
-// dynamicAllowBlockInsertion tags a function body whose signature received an untyped `any` parameter.
 func dynamicAllowBlockInsertion(text string, body *ast.Node, params []*ast.Node) []insertion {
 	if body == nil || body.Kind != ast.KindBlock {
 		return nil

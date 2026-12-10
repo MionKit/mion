@@ -17,8 +17,7 @@ func newTypedWireTestWalker(rt *reflection.RunType, familyTag string, emitter Em
 	return walker
 }
 
-// TestTypedWire_KindCoverage verifies every ReflectionKind has an explicit disposition in both
-// emitTypedWireRestore and emitTypedWireParseKind.
+// TestTypedWire_KindCoverage pins every ReflectionKind in emitTypedWireRestore and emitTypedWireParseKind.
 func TestTypedWire_KindCoverage(t *testing.T) {
 	allKinds := []reflection.ReflectionKind{reflection.KindRef}
 	for kind := reflection.KindNever; kind <= reflection.KindCallSignature; kind++ {

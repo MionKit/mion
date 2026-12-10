@@ -63,7 +63,7 @@ func (op Operation) SupportsTypedInput() bool {
 	return false
 }
 
-// SupportsTypedWire is true for clone JSON decode/parse primitives that render an internal (W -> T) variant for jsonDecoder/jsonParseClone.
+// SupportsTypedWire reports whether op renders an internal (W -> T) variant for jsonDecoder/jsonParseClone.
 func (op Operation) SupportsTypedWire() bool {
 	switch op.FamilyTag {
 	case "rjs", "prs", "prst", "pruk":

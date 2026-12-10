@@ -153,7 +153,6 @@ describe('scriptc strict typed fast path', () => {
 
   it('createJsonDecoderFn handles wrong-shape payloads via catch fallback', () => {
     const decode = createJsonDecoderFn<PlainUser>();
-    // Valid JSON with an extra key drops the undeclared key.
     const decoded = decode('{"id":7,"name":"Grace","nested":{"role":"admin","level":3,"drop":1},"topDrop":2}');
     expect(decoded).toStrictEqual(samplePlainUser);
     expect(JSON.stringify(decoded)).toBe('{"id":7,"name":"Grace","nested":{"role":"admin","level":3}}');
