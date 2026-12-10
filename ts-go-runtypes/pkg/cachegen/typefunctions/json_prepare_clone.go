@@ -354,7 +354,7 @@ func buildSafeIndexSignatureObject(v string, props []safePropEmit, skipNames []s
 	ordered := orderIndexSignatures(liveSigs, ctx)
 	arms := make([]indexArm, 0, len(ordered))
 	keyVar := ctx.NextLocalVar("k")
-	dynIndex := ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as any)") + "[" + keyVar + "]"
+	dynIndex := v + "[" + keyVar + "]"
 	for _, sig := range ordered {
 		keyGuard := indexSignatureKeyGuard(sig, ctx, keyVar)
 		expr, ok := safeChildExpr(sig.Child, dynIndex, ctx)
@@ -798,18 +798,24 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 	prologue, arms := layout.atomicEncodeDispatch(v, ctx)
 	exprByIndex := make(map[int]string, len(layout.AtomicMembers))
 	for _, m := range layout.AtomicMembers {
-		memberV := v
-		if m.Resolved != nil && m.Resolved.ID != "" && ctx.walker != nil && !ctx.walker.useLooseInner() {
-			memberV = ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as "+TypeRef(m.Resolved.ID)+")")
-		}
-		memberExpr, ok := safeChildExpr(m.Ref, memberV, ctx)
-		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
+		var memberExpr string
+		if m.Resolved != nil && m.Resolved.Kind == reflection.KindNull {
+			memberExpr = "null"
+		} else {
+			memberV := v
+			if m.Resolved != nil && m.Resolved.ID != "" && m.Resolved.Kind != reflection.KindUndefined && ctx.walker != nil && ctx.walker.FamilyTag == "pjs" && !ctx.walker.useLooseInner() {
+				memberV = ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as "+TypeRef(m.Resolved.ID)+")")
+			}
+			var ok bool
+			memberExpr, ok = safeChildExpr(m.Ref, memberV, ctx)
+			if !ok {
+				return RTCode{Code: "", Type: CodeNS}
+			}
 		}
 		resultExpr := memberExpr
 		if layout.AtomicNeedsTuple {
 			cast := ""
-			if rt != nil && rt.ID != "" && ctx.walker != nil && !ctx.walker.useLooseInner() {
+			if rt != nil && rt.ID != "" && ctx.walker != nil && ctx.walker.FamilyTag == "pjs" && !ctx.walker.useLooseInner() {
 				cast = ctx.walker.tsAnn(" as " + WireTypeRef(rt.ID))
 			}
 			resultExpr = "[" + strconv.Itoa(m.OriginalIndex) + "," + memberExpr + "]" + cast
@@ -889,7 +895,11 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 		// stripped object and decodes as identity.
 		result := objLit
 		if layout.AtomicNeedsTuple {
-			result = "[-1, " + objLit + "]"
+			cast := ""
+			if rt != nil && rt.ID != "" && ctx.walker != nil && ctx.walker.FamilyTag == "pjs" && !ctx.walker.useLooseInner() {
+				cast = ctx.walker.tsAnn(" as " + WireTypeRef(rt.ID))
+			}
+			result = "[-1, " + objLit + "]" + cast
 		}
 		clauses = append(clauses, "if ("+guard+") return "+result+";")
 	}

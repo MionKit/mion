@@ -720,7 +720,7 @@ export async function buildScriptcSerialization(caseFilter = '') {
       // Legacy suite fixtures use widened array literals; cast once outside the timed loop while keeping REALWORLD uncast.
       const valuesExpr = isStrictShard
         ? `${group}[${JSON.stringify(item.name)}].${dataProp}().values`
-        : `${group}[${JSON.stringify(item.name)}].${dataProp}().values as never`;
+        : `${group}[${JSON.stringify(item.name)}].${dataProp}().values as any`;
       const isVoidCase = !isStrictShard && (item.name === 'void' || item.name === 'undefined');
       const encExpr = isVoidCase
         ? `() => ${group}[${JSON.stringify(item.name)}].cloneEncoder() as (v: unknown) => string | undefined`

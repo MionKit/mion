@@ -245,7 +245,9 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 	resolveWith := func(name, primOp string, opts []string) {
 		key := operations.VariantHash(primOp, opts) + "_" + id
 		lookupType := KeyLookupType(key)
-		if !hasWire && primOp == "prepareForJsonClone" {
+		if isVoid {
+			lookupType = "(v: any, ...rest: any[]) => any"
+		} else if !hasWire && primOp == "prepareForJsonClone" {
 			lookupType = "(v: any, ...rest: any[]) => unknown"
 		}
 		ctx = append(ctx, "const "+name+" = utl.getRT"+tsAnnIf(typed, "<"+lookupType+">")+"("+quoteJS(key)+")"+tsAnnIf(typed, "!")+".fn")
@@ -301,6 +303,9 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 			body = "const cyR=" + circularGuardFnAlias + "(v," + circularGuardContextKey + ");if(cyR)throw utl.circularError(cyR);" + body
 		}
 		paramType := innerArgType(tag, id, false, 0)
+		if circularSkeletonJS != "" {
+			paramType = "any"
+		}
 		innerFn = "function " + entryKey + "(v" + tsAnnIf(typed, ": "+paramType) + ")" + tsAnnIf(typed, ": "+innerResult(tag, id)) + "{" + body + "}"
 	case "jsonDecoder":
 		switch composite.Strategy {
