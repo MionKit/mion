@@ -233,7 +233,7 @@ describe('parse benchmark contracts', () => {
             if (typeof obj.id !== 'number' || typeof obj.name !== 'string' || typeof obj.active !== 'boolean') {
               throw new Error('invalid');
             }
-            // Replaces a primitive with a Date (same JSON.stringify shape if ISO string) to guard wireEqual.
+            // Date shares JSON.stringify shape with an ISO string; guards wireEqual.
             obj.name = new Date('2026-07-01T12:00:00.000Z');
             return obj;
           },
