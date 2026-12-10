@@ -5,7 +5,7 @@ import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn} from '@mionjs/run-types';
 
 interface Item {
-  n: number;
+  count: number;
 }
 interface Holder {
   items: Set<Item>;
@@ -16,9 +16,9 @@ interface Holder {
 type Loose = Item & {extra?: string; __proto__?: unknown};
 
 const wire = JSON.stringify({
-  items: [{n: 1, extra: 'x', __proto__: {admin: true}}],
-  lookup: [['k', {n: 2, extra: 'y'}]],
-  nested: [['k', [{n: 3, extra: 'z'}]]],
+  items: [{count: 1, extra: 'x', __proto__: {admin: true}}],
+  lookup: [['k', {count: 2, extra: 'y'}]],
+  nested: [['k', [{count: 3, extra: 'z'}]]],
 });
 
 describe('clone drops undeclared keys inside Map values and Set members', () => {
@@ -26,11 +26,11 @@ describe('clone drops undeclared keys inside Map values and Set members', () => 
     const decode = createJsonDecoderFn<Holder>(undefined, {strategy: 'clone'});
     const out = decode(wire);
     const [item] = [...out.items] as Loose[];
-    expect(item).toStrictEqual({n: 1});
+    expect(item).toStrictEqual({count: 1});
     expect(Object.getPrototypeOf(item)).toBe(Object.prototype);
     expect(Object.hasOwn(item, '__proto__')).toBe(false);
-    expect(out.lookup.get('k')).toStrictEqual({n: 2});
-    expect([...out.nested.get('k')!][0]).toStrictEqual({n: 3});
+    expect(out.lookup.get('k')).toStrictEqual({count: 2});
+    expect([...out.nested.get('k')!][0]).toStrictEqual({count: 3});
     expect(({} as {admin?: boolean}).admin).toBeUndefined();
   });
 
