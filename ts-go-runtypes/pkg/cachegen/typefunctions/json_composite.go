@@ -268,6 +268,19 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 		return expr
 	}
 
+	typedParseBody := func(typedVar, looseVar, primOp string) string {
+		if !hasWire {
+			return "return " + wrap(looseVar, primOp, "JSON.parse(s)") + ";"
+		}
+		wireCast := tsAnnIf(typed, " as "+WireTypeRef(id))
+		if isLive(primOp) {
+			resolveWith(typedVar, primOp, typedWireOptions(optionNames))
+			resolve(looseVar, primOp)
+			return "try{return " + typedVar + "(JSON.parse(s)" + wireCast + ");}catch(e){if(!(e instanceof TypeError))throw e;return " + looseVar + "(JSON.parse(s));}"
+		}
+		return "try{return JSON.parse(s)" + wireCast + ";}catch(e){if(!(e instanceof TypeError))throw e;return JSON.parse(s);}"
+	}
+
 	var body string
 	switch composite.OpName {
 	case "jsonEncoder":
@@ -293,19 +306,7 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 		switch composite.Strategy {
 		case "clone":
 			// No strip pass: restoreFromJsonClone drops undeclared keys.
-			// Typed parse uses scriptc's fast path; TypeError falls back to plain parse on wrong shapes.
-			if hasWire {
-				wireCast := tsAnnIf(typed, " as "+WireTypeRef(id))
-				if isLive("restoreFromJsonClone") {
-					resolveWith("rjsTypedFn", "restoreFromJsonClone", typedWireOptions(optionNames))
-					resolve("rjsFn", "restoreFromJsonClone")
-					body = "try{return rjsTypedFn(JSON.parse(s)" + wireCast + ");}catch(e){if(!(e instanceof TypeError))throw e;return rjsFn(JSON.parse(s));}"
-				} else {
-					body = "try{return JSON.parse(s)" + wireCast + ";}catch(e){if(!(e instanceof TypeError))throw e;return JSON.parse(s);}"
-				}
-			} else {
-				body = "return " + wrap("rjsFn", "restoreFromJsonClone", "JSON.parse(s)") + ";"
-			}
+			body = typedParseBody("rjsTypedFn", "rjsFn", "restoreFromJsonClone")
 		case "mutate":
 			body = "return " + wrap("rjFn", "restoreFromJsonMutate", "JSON.parse(s)") + ";"
 		case "compact":
@@ -319,19 +320,7 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 			if len(tags) > 0 {
 				if primitive, ok := operations.ByFamilyTag(tags[0]); ok {
 					if strings.HasPrefix(composite.OpName, "jsonParseClone") {
-						// Typed parse uses scriptc's fast path; TypeError falls back to plain parse on wrong shapes.
-						if hasWire {
-							wireCast := tsAnnIf(typed, " as "+WireTypeRef(id))
-							if isLive(primitive.Name) {
-								resolveWith("pTypedFn", primitive.Name, typedWireOptions(optionNames))
-								resolve("pFn", primitive.Name)
-								body = "try{return pTypedFn(JSON.parse(s)" + wireCast + ");}catch(e){if(!(e instanceof TypeError))throw e;return pFn(JSON.parse(s));}"
-							} else {
-								body = "try{return JSON.parse(s)" + wireCast + ";}catch(e){if(!(e instanceof TypeError))throw e;return JSON.parse(s);}"
-							}
-						} else {
-							body = "return " + wrap("pFn", primitive.Name, "JSON.parse(s)") + ";"
-						}
+						body = typedParseBody("pTypedFn", "pFn", primitive.Name)
 					} else {
 						body = "return " + wrap("pFn", primitive.Name, "JSON.parse(s)") + ";"
 					}

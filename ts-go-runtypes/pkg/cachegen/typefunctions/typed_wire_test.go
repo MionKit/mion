@@ -1,0 +1,328 @@
+package typefunctions
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+)
+
+func newTypedWireTestWalker(rt *reflection.RunType, familyTag string, emitter Emitter, refTable map[string]*reflection.RunType) *Walker {
+	walker := NewWalker(rt, familyTag+"_"+rt.ID, emitter)
+	walker.Typed = true
+	walker.FamilyTag = familyTag
+	walker.RefTable = refTable
+	walker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
+	return walker
+}
+
+// TestTypedWire_KindCoverage verifies every ReflectionKind has an explicit disposition in both
+// emitTypedWireRestore and emitTypedWireParseKind.
+func TestTypedWire_KindCoverage(t *testing.T) {
+	allKinds := []reflection.ReflectionKind{reflection.KindRef}
+	for kind := reflection.KindNever; kind <= reflection.KindCallSignature; kind++ {
+		allKinds = append(allKinds, kind)
+	}
+
+	restoreExpected := map[reflection.ReflectionKind]CodeType{
+		reflection.KindRef:               CodeNS,
+		reflection.KindNever:             CodeNS,
+		reflection.KindAny:               CodeS,
+		reflection.KindUnknown:           CodeS,
+		reflection.KindVoid:              CodeE,
+		reflection.KindObject:            CodeS,
+		reflection.KindString:            CodeS,
+		reflection.KindNumber:            CodeS,
+		reflection.KindBoolean:           CodeS,
+		reflection.KindSymbol:            CodeNS,
+		reflection.KindBigInt:            CodeRB,
+		reflection.KindNull:              CodeS,
+		reflection.KindUndefined:         CodeE,
+		reflection.KindRegexp:            CodeNS,
+		reflection.KindLiteral:           CodeS,
+		reflection.KindTemplateLiteral:   CodeS,
+		reflection.KindProperty:          CodeS,
+		reflection.KindMethod:            CodeNS,
+		reflection.KindFunction:          CodeNS,
+		reflection.KindParameter:         CodeNS,
+		reflection.KindPromise:           CodeNS,
+		reflection.KindClass:             CodeRB,
+		reflection.KindTypeParameter:     CodeNS,
+		reflection.KindEnum:              CodeS,
+		reflection.KindUnion:             CodeS,
+		reflection.KindIntersection:      CodeS,
+		reflection.KindArray:             CodeS,
+		reflection.KindTuple:             CodeS,
+		reflection.KindTupleMember:       CodeS,
+		reflection.KindEnumMember:        CodeNS,
+		reflection.KindRest:              CodeNS,
+		reflection.KindObjectLiteral:     CodeRB,
+		reflection.KindIndexSignature:    CodeNS,
+		reflection.KindPropertySignature: CodeS,
+		reflection.KindMethodSignature:   CodeNS,
+		reflection.KindInfer:             CodeNS,
+		reflection.KindCallSignature:     CodeNS,
+	}
+
+	parseExpectedOK := map[reflection.ReflectionKind]bool{
+		reflection.KindRef:               false,
+		reflection.KindNever:             false,
+		reflection.KindAny:               true,
+		reflection.KindUnknown:           true,
+		reflection.KindVoid:              true,
+		reflection.KindObject:            true,
+		reflection.KindString:            true,
+		reflection.KindNumber:            true,
+		reflection.KindBoolean:           true,
+		reflection.KindSymbol:            false,
+		reflection.KindBigInt:            true,
+		reflection.KindNull:              true,
+		reflection.KindUndefined:         true,
+		reflection.KindRegexp:            false,
+		reflection.KindLiteral:           true,
+		reflection.KindTemplateLiteral:   true,
+		reflection.KindProperty:          true,
+		reflection.KindMethod:            false,
+		reflection.KindFunction:          false,
+		reflection.KindParameter:         false,
+		reflection.KindPromise:           false,
+		reflection.KindClass:             true,
+		reflection.KindTypeParameter:     false,
+		reflection.KindEnum:              true,
+		reflection.KindUnion:             true,
+		reflection.KindIntersection:      true,
+		reflection.KindArray:             true,
+		reflection.KindTuple:             true,
+		reflection.KindTupleMember:       true,
+		reflection.KindEnumMember:        false,
+		reflection.KindRest:              false,
+		reflection.KindObjectLiteral:     true,
+		reflection.KindIndexSignature:    true,
+		reflection.KindPropertySignature: true,
+		reflection.KindMethodSignature:   false,
+		reflection.KindInfer:             false,
+		reflection.KindCallSignature:     false,
+	}
+
+	strRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	refs := map[string]*reflection.RunType{"str": strRT}
+	sampleFor := func(kind reflection.ReflectionKind) *reflection.RunType {
+		rt := &reflection.RunType{ID: "sample", Kind: kind}
+		switch kind {
+		case reflection.KindLiteral:
+			rt.Literal = "ok"
+		case reflection.KindTemplateLiteral:
+			rt.Children = []*reflection.RunType{{Kind: reflection.KindLiteral, Literal: "x"}}
+		case reflection.KindEnum:
+			rt.Children = []*reflection.RunType{{Kind: reflection.KindEnumMember, Name: "A", Literal: "a"}}
+		case reflection.KindArray:
+			rt.Child = makeRef("str")
+		case reflection.KindTuple:
+			rt.Children = []*reflection.RunType{{Kind: reflection.KindTupleMember, Child: makeRef("str")}}
+		case reflection.KindUnion:
+			rt.Children = []*reflection.RunType{makeRef("str")}
+		}
+		return rt
+	}
+
+	for _, kind := range allKinds {
+		wantRestore, okRestore := restoreExpected[kind]
+		if !okRestore {
+			t.Fatalf("missing restoreExpected row for kind %v", kind)
+		}
+		wantParse, okParse := parseExpectedOK[kind]
+		if !okParse {
+			t.Fatalf("missing parseExpectedOK row for kind %v", kind)
+		}
+
+		rt := sampleFor(kind)
+		restoreWalker := newTypedWireTestWalker(rt, "rjs", RestoreFromJsonCloneEmitter{}, refs)
+		restoreWalker.pushStack(rt)
+		restoreCtx := restoreWalker.getEmitContext("v")
+		gotRestore := emitTypedWireRestore(rt, restoreCtx, "v")
+		if gotRestore.Type != wantRestore {
+			t.Errorf("emitTypedWireRestore(%v): got Type=%v (code=%q), want %v", kind, gotRestore.Type, gotRestore.Code, wantRestore)
+		}
+
+		parseWalker := newTypedWireTestWalker(rt, "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
+		parseWalker.pushStack(rt)
+		parseCtx := parseWalker.getEmitContext("v")
+		_, _, gotParseOK := emitTypedWireParseKind(rt, parseCtx, "v")
+		if gotParseOK != wantParse {
+			t.Errorf("emitTypedWireParseKind(%v): got ok=%v, want %v", kind, gotParseOK, wantParse)
+		}
+	}
+}
+
+func TestTypedWire_RestoreUndefinedReturnsUndefined(t *testing.T) {
+	rt := &reflection.RunType{ID: "undef", Kind: reflection.KindUndefined}
+	walker := newTypedWireTestWalker(rt, "rjs", RestoreFromJsonCloneEmitter{}, nil)
+	ctx := walker.getEmitContext("v")
+	got := emitTypedWireRestore(rt, ctx, "v")
+	if got.Type != CodeE || got.Code != "undefined" {
+		t.Fatalf("KindUndefined restore: got (%v, %q), want (CodeE, \"undefined\")", got.Type, got.Code)
+	}
+}
+
+func TestTypedWire_ParseFallbackClearsTypedInputForTupleUnionClass(t *testing.T) {
+	dateRT := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	strRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	restTuple := &reflection.RunType{
+		ID:   "rtup",
+		Kind: reflection.KindTuple,
+		Children: []*reflection.RunType{
+			{Kind: reflection.KindTupleMember, Child: makeRef("str")},
+			{Kind: reflection.KindTupleMember, Child: makeRef("dat"), Flags: []string{"rest"}},
+		},
+	}
+	nonScalarUnion := &reflection.RunType{
+		ID:       "uni",
+		Kind:     reflection.KindUnion,
+		Children: []*reflection.RunType{makeRef("dat"), makeRef("str")},
+	}
+	userClass := &reflection.RunType{
+		ID:       "cls",
+		Kind:     reflection.KindClass,
+		TypeName: "Event",
+		ClassRef: &reflection.ClassRef{Name: "Event"},
+		Children: []*reflection.RunType{
+			{Kind: reflection.KindProperty, Name: "at", IsSafeName: true, Child: makeRef("dat")},
+		},
+	}
+	refs := map[string]*reflection.RunType{
+		"dat":  dateRT,
+		"str":  strRT,
+		"rtup": restTuple,
+		"uni":  nonScalarUnion,
+		"cls":  userClass,
+	}
+
+	for _, tc := range []struct {
+		name string
+		rt   *reflection.RunType
+	}{
+		{"restTuple", restTuple},
+		{"nonScalarUnion", nonScalarUnion},
+		{"userClass", userClass},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			walker := newTypedWireTestWalker(tc.rt, "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
+			code, _, _ := walker.Compile()
+			if !strings.Contains(code, "= prs_dat.fn(") && !strings.Contains(code, "= new Date(") {
+				t.Errorf("%s: fallback dropped child assignment; got:\n%s", tc.name, code)
+			}
+			if !walker.TypedInput() {
+				t.Errorf("%s: TypedInputOption was not restored after fallback", tc.name)
+			}
+		})
+	}
+}
+
+func TestTypedWire_ParseInvalidLabelsMatchParseGo(t *testing.T) {
+	strRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	refs := map[string]*reflection.RunType{"str": strRT}
+	cases := []struct {
+		name string
+		rt   *reflection.RunType
+		want []string
+	}{
+		{
+			name: "bigintLiteral",
+			rt:   &reflection.RunType{ID: "lbig", Kind: reflection.KindLiteral, Literal: "42", Flags: []string{"bigint"}},
+			want: []string{"utl.invalid('literal')"},
+		},
+		{
+			name: "set",
+			rt:   &reflection.RunType{ID: "set", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Children: []*reflection.RunType{makeRef("str")}},
+			want: []string{"utl.invalid('set')"},
+		},
+		{
+			name: "map",
+			rt:   &reflection.RunType{ID: "map", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, Children: []*reflection.RunType{makeRef("str"), makeRef("str")}},
+			want: []string{"utl.invalid('map')", "utl.invalid('tuple')"},
+		},
+		{
+			name: "url",
+			rt:   &reflection.RunType{ID: "url", Kind: reflection.KindClass, SubKind: reflection.SubKindUrl},
+			want: []string{"utl.invalid('URL')", "new URL("},
+		},
+		{
+			name: "format",
+			rt:   &reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat", Params: map[string]any{"minLength": float64(3)}}},
+			want: []string{"utl.invalid('stringFormat')"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			walker := newTypedWireTestWalker(tc.rt, "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
+			code, _, _ := walker.Compile()
+			for _, sub := range tc.want {
+				if !strings.Contains(code, sub) {
+					t.Errorf("%s: expected %q in:\n%s", tc.name, sub, code)
+				}
+			}
+		})
+	}
+}
+
+func TestWalker_UseLooseInner(t *testing.T) {
+	strRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	unionRT := &reflection.RunType{ID: "uni", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str")}}
+	indexedObj := &reflection.RunType{
+		ID:       "idx",
+		Kind:     reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{{Kind: reflection.KindIndexSignature, Child: makeRef("str")}},
+	}
+	nonDataObj := &reflection.RunType{
+		ID:   "nd",
+		Kind: reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{
+			{Kind: reflection.KindProperty, Name: "fn", IsSafeName: true, Child: &reflection.RunType{ID: "fn", Kind: reflection.KindFunction}},
+		},
+	}
+	plainObj := &reflection.RunType{
+		ID:       "plain",
+		Kind:     reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{{Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: makeRef("str")}},
+	}
+	refs := map[string]*reflection.RunType{
+		"str":   strRT,
+		"uni":   unionRT,
+		"idx":   indexedObj,
+		"nd":    nonDataObj,
+		"plain": plainObj,
+	}
+
+	cases := []struct {
+		name       string
+		rt         *reflection.RunType
+		tag        string
+		typedInput bool
+		want       bool
+	}{
+		{"pjs/plain", plainObj, "pjs", false, false},
+		{"pjs/union", unionRT, "pjs", false, true},
+		{"pjs/indexed", indexedObj, "pjs", false, true},
+		{"ruk/plain", plainObj, "ruk", false, false},
+		{"ruk/nonData", nonDataObj, "ruk", false, true},
+		{"ruk/indexed", indexedObj, "ruk", false, true},
+		{"rjs/typed/plain", plainObj, "rjs", true, false},
+		{"rjs/typed/union", unionRT, "rjs", true, true},
+		{"prs/typed/plain", plainObj, "prs", true, false},
+		{"prs/typed/indexed", indexedObj, "prs", true, true},
+	}
+	for _, tc := range cases {
+		w := &Walker{
+			RootType:  tc.rt,
+			FamilyTag: tc.tag,
+			RefTable:  refs,
+		}
+		if tc.typedInput {
+			w.VariantOptions = map[string]bool{constants.TypedInputOption: true}
+		}
+		if got := w.useLooseInner(); got != tc.want {
+			t.Errorf("%s: useLooseInner() = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

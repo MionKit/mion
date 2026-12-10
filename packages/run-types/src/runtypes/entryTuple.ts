@@ -258,20 +258,18 @@ export type EntryTuple = RunTypeTuple | RunTypeBundleTuple | RunTypeFacadeTuple 
 // Entry objects: emitMode 'ts' writes each record by member name, so a native compiler gets one layout per kind.
 // =============================================================================
 
-export type EntryObjectDeps = () => readonly unknown[];
-
 export interface RunTypeRowEntry extends Pick<RunTypeRowRecord, 'id' | 'kind'>, Partial<Omit<RunTypeRowRecord, 'id' | 'kind'>> {}
 
 export type RunTypeRelEntry = Partial<Record<(typeof RUN_TYPE_REL_KEYS)[number], RunTypeRel | readonly RunTypeRel[]>>;
 
 /** A per-node runtype module (allModules). **/
 export interface RunTypeEntry extends RunTypeRowEntry, Pick<RunTypeRecord, 'entryKind'> {
-  deps?: EntryObjectDeps;
+  deps?: EntryDepsThunk;
   ini?: RunTypeIni;
 }
 
 export interface RunTypeBundleEntry extends Pick<RunTypeBundleRecord, 'entryKind' | 'key'> {
-  deps?: EntryObjectDeps;
+  deps?: EntryDepsThunk;
   ini?: RunTypeIni;
   rows: readonly RunTypeRowEntry[];
   rels: readonly (RunTypeRelEntry | undefined)[];
@@ -279,21 +277,21 @@ export interface RunTypeBundleEntry extends Pick<RunTypeBundleRecord, 'entryKind
 
 /** A per-root facade module. **/
 export interface RunTypeFacadeEntry extends Pick<RunTypeFacadeRecord, 'entryKind' | 'key'> {
-  deps?: EntryObjectDeps;
+  deps?: EntryDepsThunk;
 }
 
 export interface FnTypeEntry
   extends
     Pick<FnTypeRecord, 'familyTag' | 'rtFnHash' | 'typeName'>,
     Partial<Pick<FnTypeRecord, (typeof FN_TYPE_TRIMMED_KEYS)[number]>> {
-  deps?: EntryObjectDeps;
+  deps?: EntryDepsThunk;
 }
 
 export interface PureFnEntry
   extends
     Pick<PureFnRecord, 'entryKind' | 'key' | 'paramNames' | 'pureFnDependencies'>,
     Partial<Pick<PureFnRecord, 'code' | 'createPureFn'>> {
-  deps?: EntryObjectDeps;
+  deps?: EntryDepsThunk;
 }
 
 export type MissingEntry = Pick<MissingRecord, 'entryKind' | 'key'>;

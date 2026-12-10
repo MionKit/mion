@@ -9,7 +9,7 @@
 import {entryTupleKey, initFromTuple, isEntryTuple} from './runtypes/entryTuple.ts';
 import type {RunType} from './runtypes/types.ts';
 import type {
-  EntryObjectDeps,
+  EntryDepsThunk,
   FnTypeEntry,
   MissingEntry,
   PureFnEntry,
@@ -27,7 +27,7 @@ import type {
 export interface RunTypeIdEntry {
   entryKind: RunTypeEntry['entryKind'] | RunTypeFacadeEntry['entryKind'] | MissingEntry['entryKind'];
   key?: string;
-  deps?: EntryObjectDeps;
+  deps?: EntryDepsThunk;
   ini?: RunTypeIni;
   id?: string;
   kind?: unknown;

@@ -111,7 +111,7 @@ func TestAnnotate_EveryBindingKindHasARow(t *testing.T) {
 				t.Errorf("declaration kind %v has no row in bindingKinds", node.Kind)
 			}
 			seen[node.Kind] = true
-			if len(annotate(wrapped, node)) > 0 {
+			if len(annotate(wrapped, node, false)) > 0 {
 				armed[node.Kind] = true
 				if row[:4] != "arm:" {
 					t.Errorf("kind %v: annotate inserts, its row says %q", node.Kind, row)
