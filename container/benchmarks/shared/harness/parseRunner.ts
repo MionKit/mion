@@ -15,8 +15,8 @@ import {
   type MetricSummary,
 } from './result.ts';
 
-const CALLS_PER_CLOCK_READ = 1000;
-const MUTATE_POOL_CAP = 20_000;
+const POOL_SIZE = 1024;
+const MAX_CLONE_WALL_MULTIPLIER = 12;
 const sink = {last: undefined as unknown};
 let loopId = 0;
 
@@ -38,42 +38,22 @@ function cloneWire(value: unknown): unknown {
   return out;
 }
 
+function snapshotWire(value: unknown): string {
+  return JSON.stringify(value, (_k, v) => (typeof v === 'bigint' ? `${v}n` : v));
+}
+
 function normalize(entry: ParseCaseEntry | undefined): {build: (() => ParseFn) | null; mutates: boolean} {
   if (entry === NOT_SUPPORTED || entry === undefined) return {build: null, mutates: false};
   if (typeof entry === 'function') return {build: entry, mutates: false};
   return {build: entry.build, mutates: entry.mutates};
 }
 
-/** Compiles a fresh loop per call so V8 feedback never goes megamorphic across cases. */
-function benchParseNonMutating(fn: ParseFn, samples: unknown[], timeMs: number): number {
-  if (samples.length === 0) return 0;
-  const make = new Function(
-    'performance',
-    'sink',
-    'timeMs',
-    'callsPerRead',
-    `const run = function (fn, sample) { try { return fn(sample); } catch { return 0; } };
-return function benchParse(fn, samples) {
-  const reps = Math.max(1, Math.ceil(callsPerRead / samples.length));
-  let last;
-  for (let i = 0; i < 1000; i++) for (let j = 0; j < samples.length; j++) last = run(fn, samples[j]);
-  let calls = 0;
-  const start = performance.now();
-  while (performance.now() - start < timeMs) {
-    for (let r = 0; r < reps; r++) for (let j = 0; j < samples.length; j++) last = run(fn, samples[j]);
-    calls += reps * samples.length;
-  }
-  const elapsed = performance.now() - start;
-  sink.last = last;
-  return calls / (Math.max(elapsed, 1e-6) / 1000);
-};
-//parse-loop ${loopId++}`
-  ) as (perf: typeof performance, out: typeof sink, timeMs: number, callsPerRead: number) => (fn: ParseFn, samples: unknown[]) => number;
-  return make(performance, sink, timeMs, CALLS_PER_CLOCK_READ)(fn, samples);
-}
-
-/** Clones wire pools off the clock so in-place mutation never corrupts later calls. */
-function benchParseMutating(fn: ParseFn, samples: unknown[], timeMs: number): number {
+/**
+ * Times both mutating and non-mutating parsers over the same fixed pool size so cache footprint and
+ * loop overhead stay identical across strategies. Mutating parsers get a freshly cloned pool off the
+ * clock before each batch when any sample is an object.
+ */
+function benchParse(fn: ParseFn, samples: unknown[], timeMs: number, mutates: boolean): number {
   if (samples.length === 0) return 0;
   const make = new Function(
     'performance',
@@ -88,30 +68,34 @@ function benchParseMutating(fn: ParseFn, samples: unknown[], timeMs: number): nu
   sink.last = last;
   return elapsed;
 };
-//parse-mutate-loop ${loopId++}`
+//parse-pool-loop ${loopId++}`
   ) as (perf: typeof performance, out: typeof sink) => (fn: ParseFn, pool: unknown[]) => number;
   const timePool = make(performance, sink);
 
-  const makePool = (count: number): unknown[] => {
-    const pool = new Array<unknown>(count);
-    for (let i = 0; i < count; i++) pool[i] = cloneWire(samples[i % samples.length]);
+  const needsFreshPool = mutates && samples.some((sample) => sample !== null && typeof sample === 'object');
+  const makePool = (): unknown[] => {
+    const pool = new Array<unknown>(POOL_SIZE);
+    for (let i = 0; i < POOL_SIZE; i++) pool[i] = cloneWire(samples[i % samples.length]);
     return pool;
   };
 
-  let batch = Math.min(MUTATE_POOL_CAP, Math.max(200, samples.length * 100));
-  let warmed = 0;
-  while (warmed < Math.min(20, timeMs)) {
-    const elapsed = timePool(fn, makePool(batch));
-    warmed += elapsed;
-    if (elapsed < 4 && batch < MUTATE_POOL_CAP) {
-      batch = Math.min(MUTATE_POOL_CAP, Math.ceil(batch * Math.min(5, 4 / Math.max(elapsed, 0.05))));
-    }
+  let pool = makePool();
+  const warmupTargetMs = Math.min(15, timeMs);
+  const warmupWallStart = performance.now();
+  let warmedMs = 0;
+  let warmupBatches = 0;
+  while (warmupBatches < 2 || (warmedMs < warmupTargetMs && warmupBatches < 64 && performance.now() - warmupWallStart < 100)) {
+    if (needsFreshPool && warmupBatches > 0) pool = makePool();
+    warmedMs += timePool(fn, pool);
+    warmupBatches++;
   }
 
   let totalCalls = 0;
   let totalMs = 0;
-  while (totalMs < timeMs) {
-    const pool = makePool(batch);
+  const wallStart = performance.now();
+  const maxWallMs = Math.max(250, timeMs * MAX_CLONE_WALL_MULTIPLIER);
+  while (totalMs < timeMs && (totalCalls === 0 || performance.now() - wallStart < maxWallMs)) {
+    if (needsFreshPool) pool = makePool();
     totalMs += timePool(fn, pool);
     totalCalls += pool.length;
   }
@@ -157,7 +141,13 @@ export function runParseCompetitor(mod: ParseCompetitorModule): ParseCompetitorR
           let bad: string | null = null;
           for (let i = 0; i < samples.valid.length; i++) {
             try {
-              const out = fn(cloneWire(samples.valid[i]));
+              const input = cloneWire(samples.valid[i]);
+              const before = norm.mutates ? null : snapshotWire(input);
+              const out = fn(input);
+              if (before !== null && snapshotWire(input) !== before) {
+                bad = `valid[${i}] mutated input despite mutates: false`;
+                break;
+              }
               if (iterated.case.verifyDecoded && !iterated.case.verifyDecoded(out, i)) {
                 bad = `valid[${i}] decoded value failed verifyDecoded`;
                 break;
@@ -170,14 +160,20 @@ export function runParseCompetitor(mod: ParseCompetitorModule): ParseCompetitorR
           if (bad === null) {
             for (let i = 0; i < samples.invalid.length; i++) {
               let accepted = false;
+              const input = cloneWire(samples.invalid[i]);
+              const before = norm.mutates ? null : snapshotWire(input);
               try {
-                fn(cloneWire(samples.invalid[i]));
+                fn(input);
                 accepted = true;
               } catch {
                 // Expected rejection.
               }
               if (accepted) {
                 bad = `invalid[${i}] was accepted instead of throwing`;
+                break;
+              }
+              if (before !== null && snapshotWire(input) !== before) {
+                bad = `invalid[${i}] mutated input despite mutates: false`;
                 break;
               }
             }
@@ -188,8 +184,8 @@ export function runParseCompetitor(mod: ParseCompetitorModule): ParseCompetitorR
           } else {
             metric = {
               status: 'ok',
-              validOpsSec: noTiming ? 0 : norm.mutates ? benchParseMutating(fn, samples.valid, timeMs) : benchParseNonMutating(fn, samples.valid, timeMs),
-              invalidOpsSec: noTiming ? 0 : norm.mutates ? benchParseMutating(fn, samples.invalid, timeMs) : benchParseNonMutating(fn, samples.invalid, timeMs),
+              validOpsSec: noTiming ? 0 : benchParse(fn, samples.valid, timeMs, norm.mutates),
+              invalidOpsSec: noTiming ? 0 : benchParse(fn, samples.invalid, timeMs, norm.mutates),
               mixedOpsSec: 0,
               detail: null,
             };
