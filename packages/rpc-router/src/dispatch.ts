@@ -246,23 +246,6 @@ function runRouteOrMiddleware(context: CallContext, executable: RemoteMethod, re
   return executable.handler(context, ...params);
 }
 
-/** Applies the rewrites the params types declare under a format's `transform` key (trim / case /
- *  replace / stripSeparators) in place, after decode and BEFORE validation. Params only: headers and
- *  return values are never sanitized. A transform over wrong-shaped input can throw (`.trim()` on a
- *  number): the raw params fall through so validation reports the real error instead of a 500. */
-function sanitizeParams(params: any[], request: MionRequest, executable: RemoteMethod): any[] {
-  if (!executable.options.sanitizeParams) return params;
-  const formatTransform = executable.paramsJitFns.formatTransform;
-  if (!formatTransform || formatTransform.isNoop) return params;
-  try {
-    const sanitized = formatTransform.fn(params) as any[];
-    (request.body as Mutable<MionRequest['body']>)[executable.id] = sanitized;
-    return sanitized;
-  } catch {
-    return params;
-  }
-}
-
 /** The caller for a method kind. Read ONCE, when the method is registered, so the dispatch loop
  *  reads a field instead of branching on the method type on every request. */
 export function callerForType(type: RemoteMethod['type']): (...args: any[]) => any {
@@ -282,11 +265,6 @@ export function getMethodCaller(executable: RemoteMethod) {
 const EMPTY_PARAMS: any[] = [];
 Object.freeze(EMPTY_PARAMS);
 
-function hasActiveSanitizeParams(executable: RemoteMethod): boolean {
-  const formatTransform = executable.paramsJitFns.formatTransform;
-  return !!executable.options.sanitizeParams && !!formatTransform && !formatTransform.isNoop;
-}
-
 function parseBodyParamsOrThrow(request: MionRequest, executable: RemoteMethod): any[] {
   // own key only: an id like `toString` would otherwise read Object.prototype off the parsed body
   const body = request.body;
@@ -305,16 +283,8 @@ function parseBodyParamsOrThrow(request: MionRequest, executable: RemoteMethod):
       publicMessage: `Invalid params '${executable.id}', params must be an array.`,
       errorData: {deserializeError: 'params must be an array'},
     });
-  return parseOrValidateParamsArray(rawParams, body, request, executable);
-}
-
-function parseOrValidateParamsArray(
-  params: any[],
-  body: MionRequest['body'],
-  request: MionRequest,
-  executable: RemoteMethod
-): any[] {
-  const activeSanitize = hasActiveSanitizeParams(executable);
+  const formatTransform = executable.options.sanitizeParams ? executable.paramsJitFns.formatTransform : undefined;
+  const activeSanitize = !!formatTransform && !formatTransform.isNoop;
   const {strategy, parse} = executable.paramsJitFns.json;
   // Split decode -> validate when:
   // 1) formatTransform must run between decode and validate (sanitizeParams),
@@ -325,14 +295,22 @@ function parseOrValidateParamsArray(
     executable.hasMappedParams ||
     (!executable.parseFailFast && (strategy === 'mutate' || strategy === 'mutateStrict'));
   if (needsSplit) {
-    const decoded = decodeBodyParamsOrThrow(body, params, executable);
-    const prepared = activeSanitize ? sanitizeParams(decoded, request, executable) : decoded;
+    let prepared = decodeBodyParamsOrThrow(body, rawParams, executable);
+    if (activeSanitize) {
+      // A transform over wrong-shaped input can throw (e.g. `.trim()` on a number); fall through so validation reports the real error.
+      try {
+        prepared = formatTransform.fn(prepared) as any[];
+        (body as Mutable<MionRequest['body']>)[executable.id] = prepared;
+      } catch {
+        // validation reports the real error
+      }
+    }
     validateParametersOrThrow(prepared, executable);
     return prepared;
   }
-  if (parse.isNoop) return params;
+  if (parse.isNoop) return rawParams;
   try {
-    const parsed = parse.fn(params);
+    const parsed = parse.fn(rawParams);
     (body as Mutable<MionRequest['body']>)[executable.id] = parsed;
     return parsed;
   } catch (err: any) {
@@ -340,7 +318,7 @@ function parseOrValidateParamsArray(
     if (isParseValidationError(err)) {
       if (executable.parseFailFast) throw buildParseError(executable.id, err);
       // clone/compact never mutate input, so falling back to decode + typeErrors sees untouched wire data
-      const decoded = decodeBodyParamsOrThrow(body, params, executable);
+      const decoded = decodeBodyParamsOrThrow(body, rawParams, executable);
       const typeErrors = executable.paramsJitFns.typeErrors.fn(decoded);
       if (typeErrors.length) throw buildValidationError(executable.id, typeErrors);
       // parse rejected a wire-shape mismatch (e.g. keyed object on a compact route) that decode + typeErrors passes

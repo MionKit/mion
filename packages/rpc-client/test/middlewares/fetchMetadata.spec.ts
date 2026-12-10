@@ -238,6 +238,21 @@ describe('the rows a call carries', () => {
       expect(await later.call.shouldResend(new Map([[METADATA, refused('validation-error')]]))).toBe(true);
       expect(ask(later)).toEqual([['sayHello']]);
     });
+
+    it('a server refusing with parse-error flips between short and full forms', async () => {
+      const url = 'http://parse-error-form.test';
+      const first = startCall(url);
+      expect(ask(first)).toEqual([['sayHello']]);
+      first.call.readRows(thrown('parse-error'));
+      expect(await first.call.shouldResend(new Map([[METADATA, refused('parse-error')]]))).toBe(true);
+      expect(ask(first)).toEqual([['sayHello'], 0]);
+
+      const second = startCall(url);
+      expect(ask(second)).toEqual([['sayHello'], 0]);
+      second.call.readRows(thrown('parse-error'));
+      expect(await second.call.shouldResend(new Map([[METADATA, refused('parse-error')]]))).toBe(true);
+      expect(ask(second)).toEqual([['sayHello']]);
+    });
   });
 
   it('a refusal is never a reason to send again', async () => {

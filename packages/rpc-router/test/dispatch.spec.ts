@@ -1201,9 +1201,9 @@ describe('parseFailFast', () => {
   beforeEach(() => resetRouter());
 
   it('defaults to true: returns parse-error with no errorData and never runs typeErrors', async () => {
-    const r = createMionRouter();
-    r.initRoutes({
-      save: r.route((ctx, payload: RichPayload): string => payload.name),
+    const router = createMionRouter();
+    router.initRoutes({
+      save: router.route((ctx, payload: RichPayload): string => payload.name),
     });
     const exec = getRouteExecutable('save')!;
     const typeErrorsSpy = vi.spyOn(exec.paramsJitFns.typeErrors, 'fn');
@@ -1223,11 +1223,13 @@ describe('parseFailFast', () => {
 
   it('supports router-wide parseFailFast: false and per-route / per-middleware overrides both ways', async () => {
     const failFastRouter = createMionRouter({parseFailFast: true});
-    const authFull = failFastRouter.headersMiddleware((ctx, h: HeadersSubset<'Authorization'>): void => undefined, {
+    const authFull = failFastRouter.headersMiddleware((ctx, headers: HeadersSubset<'Authorization'>): void => undefined, {
       parseFailFast: false,
     });
-    const fullRoute = failFastRouter.route((ctx, a: string, b: number): string => `${a}:${b}`, {parseFailFast: false});
-    const fastRoute = failFastRouter.route((ctx, a: string, b: number): string => `${a}:${b}`);
+    const fullRoute = failFastRouter.route((ctx, label: string, count: number): string => `${label}:${count}`, {
+      parseFailFast: false,
+    });
+    const fastRoute = failFastRouter.route((ctx, label: string, count: number): string => `${label}:${count}`);
     failFastRouter.initRoutes({authFull, fullRoute, fastRoute});
 
     const missingHeader = await dispatchJson('/fastRoute', {fastRoute: ['ok', 1]});
@@ -1253,8 +1255,10 @@ describe('parseFailFast', () => {
 
     resetRouter();
     const fullRouter = createMionRouter({parseFailFast: false});
-    const overrideFast = fullRouter.route((ctx, a: string, b: number): string => `${a}:${b}`, {parseFailFast: true});
-    const inheritFull = fullRouter.route((ctx, a: string, b: number): string => `${a}:${b}`);
+    const overrideFast = fullRouter.route((ctx, label: string, count: number): string => `${label}:${count}`, {
+      parseFailFast: true,
+    });
+    const inheritFull = fullRouter.route((ctx, label: string, count: number): string => `${label}:${count}`);
     fullRouter.initRoutes({overrideFast, inheritFull});
 
     const overErr = await dispatchJson('/overrideFast', {overrideFast: [1, 'bad']});
@@ -1267,9 +1271,9 @@ describe('parseFailFast', () => {
   });
 
   it('keeps server-only parseFailFast off serialized client metadata', () => {
-    const r = createMionRouter({parseFailFast: false});
-    r.initRoutes({
-      echo: r.route((ctx, x: string): string => x, {parseFailFast: true}),
+    const router = createMionRouter({parseFailFast: false});
+    router.initRoutes({
+      echo: router.route((ctx, value: string): string => value, {parseFailFast: true}),
     });
     const exec = getRouteExecutable('echo')!;
     expect(exec.parseFailFast).toBe(true);
@@ -1278,63 +1282,64 @@ describe('parseFailFast', () => {
 
   it('all four parser strategies: valid params succeed and invalid multi-field params match parseFailFast true vs false', async () => {
     const iso = '2024-02-02T02:02:02.000Z';
-    const formatPayload = (ctx: CallContext, p: RichPayload): string =>
-      `${p.createdAt.toISOString()}|${p.tags.get('k')}|${p.name}|${p.count}`;
+    const formatPayload = (ctx: CallContext, payload: RichPayload): string =>
+      `${payload.createdAt.toISOString()}|${payload.tags.get('k')}|${payload.name}|${payload.count}`;
 
     const cases = [
       {
         name: 'clone',
-        makeRoute: (r: ReturnType<typeof createMionRouter>) => r.route(formatPayload, {parser: {params: 'clone'}}),
+        makeRoute: (router: ReturnType<typeof createMionRouter>) => router.route(formatPayload, {parser: {params: 'clone'}}),
         validWire: [{createdAt: iso, tags: [['k', 7]], name: 'Ada', count: 3}],
         invalidWire: [{createdAt: iso, tags: [['k', 7]], name: 123, count: 'bad'}],
       },
       {
         name: 'mutate',
-        makeRoute: (r: ReturnType<typeof createMionRouter>) => r.route(formatPayload, {parser: {params: 'mutate'}}),
+        makeRoute: (router: ReturnType<typeof createMionRouter>) => router.route(formatPayload, {parser: {params: 'mutate'}}),
         validWire: [{createdAt: iso, tags: [['k', 7]], name: 'Ada', count: 3}],
         invalidWire: [{createdAt: iso, tags: [['k', 7]], name: 123, count: 'bad'}],
       },
       {
         name: 'mutateStrict',
-        makeRoute: (r: ReturnType<typeof createMionRouter>) => r.route(formatPayload, {parser: {params: 'mutateStrict'}}),
+        makeRoute: (router: ReturnType<typeof createMionRouter>) =>
+          router.route(formatPayload, {parser: {params: 'mutateStrict'}}),
         validWire: [{createdAt: iso, tags: [['k', 7]], name: 'Ada', count: 3}],
         invalidWire: [{createdAt: iso, tags: [['k', 7]], name: 123, count: 'bad'}],
       },
       {
         name: 'compact',
-        makeRoute: (r: ReturnType<typeof createMionRouter>) => r.route(formatPayload, {parser: {params: 'compact'}}),
+        makeRoute: (router: ReturnType<typeof createMionRouter>) => router.route(formatPayload, {parser: {params: 'compact'}}),
         validWire: [[iso, [['k', 7]], 'Ada', 3]],
         invalidWire: [[iso, [['k', 7]], 123, 'bad']],
       },
     ];
 
-    for (const c of cases) {
+    for (const testCase of cases) {
       resetRouter();
       const fastRouter = createMionRouter({parseFailFast: true});
-      fastRouter.initRoutes({save: c.makeRoute(fastRouter)});
+      fastRouter.initRoutes({save: testCase.makeRoute(fastRouter)});
 
-      const okFast = await dispatchJson('/save', {save: c.validWire});
-      expect(okFast.hasErrors, c.name).toBeFalsy();
-      expect(okFast.body.save, c.name).toBe(`${iso}|7|Ada|3`);
+      const okFast = await dispatchJson('/save', {save: testCase.validWire});
+      expect(okFast.hasErrors, testCase.name).toBeFalsy();
+      expect(okFast.body.save, testCase.name).toBe(`${iso}|7|Ada|3`);
 
-      const errFast = await dispatchJson('/save', {save: c.invalidWire});
-      expect(errFast.body[MION_ROUTES.thrownErrors]?.save?.type, c.name).toBe('parse-error');
-      expect(errFast.body[MION_ROUTES.thrownErrors]?.save?.errorData, c.name).toBeUndefined();
+      const errFast = await dispatchJson('/save', {save: testCase.invalidWire});
+      expect(errFast.body[MION_ROUTES.thrownErrors]?.save?.type, testCase.name).toBe('parse-error');
+      expect(errFast.body[MION_ROUTES.thrownErrors]?.save?.errorData, testCase.name).toBeUndefined();
 
       resetRouter();
       const fullRouter = createMionRouter({parseFailFast: false});
-      fullRouter.initRoutes({save: c.makeRoute(fullRouter)});
+      fullRouter.initRoutes({save: testCase.makeRoute(fullRouter)});
 
-      const okFull = await dispatchJson('/save', {save: c.validWire});
-      expect(okFull.hasErrors, c.name).toBeFalsy();
-      expect(okFull.body.save, c.name).toBe(`${iso}|7|Ada|3`);
+      const okFull = await dispatchJson('/save', {save: testCase.validWire});
+      expect(okFull.hasErrors, testCase.name).toBeFalsy();
+      expect(okFull.body.save, testCase.name).toBe(`${iso}|7|Ada|3`);
 
-      const errFull = await dispatchJson('/save', {save: c.invalidWire});
+      const errFull = await dispatchJson('/save', {save: testCase.invalidWire});
       const thrownFull = errFull.body[MION_ROUTES.thrownErrors]?.save;
-      expect(thrownFull?.type, c.name).toBe('validation-error');
+      expect(thrownFull?.type, testCase.name).toBe('validation-error');
       const typeErrors = (thrownFull?.errorData as ValidationErrorData | undefined)?.typeErrors ?? [];
-      expect(typeErrors.length, c.name).toBeGreaterThanOrEqual(2);
-      expect(typeErrors, c.name).toEqual(
+      expect(typeErrors.length, testCase.name).toBeGreaterThanOrEqual(2);
+      expect(typeErrors, testCase.name).toEqual(
         expect.arrayContaining([expect.objectContaining({path: [0, 'name']}), expect.objectContaining({path: [0, 'count']})])
       );
     }
@@ -1345,9 +1350,9 @@ describe('parseFailFast', () => {
     const keyedPlain = [{name: 'Ada', age: 36}];
     for (const parseFailFast of [true, false]) {
       resetRouter();
-      const r = createMionRouter({parseFailFast});
-      r.initRoutes({
-        save: r.route((ctx, u: PlainUser): string => u.name, {parser: {params: 'compact'}}),
+      const router = createMionRouter({parseFailFast});
+      router.initRoutes({
+        save: router.route((ctx, user: PlainUser): string => user.name, {parser: {params: 'compact'}}),
       });
       const res = await dispatchJson('/save', {save: keyedPlain});
       const thrown = res.body[MION_ROUTES.thrownErrors]?.save;
@@ -1375,13 +1380,30 @@ describe('parseFailFast', () => {
   it('maps refused __proto__ keys to serialization-error under both parseFailFast modes', async () => {
     for (const parseFailFast of [true, false]) {
       resetRouter();
-      const r = createMionRouter({parseFailFast});
-      r.initRoutes({
-        echo: r.route((ctx, bag: Record<string, string>): Record<string, string> => bag, {parser: {params: 'clone'}}),
+      const router = createMionRouter({parseFailFast});
+      router.initRoutes({
+        echo: router.route((ctx, bag: Record<string, string>): Record<string, string> => bag, {parser: {params: 'clone'}}),
       });
       const raw = '{"echo":[{"__proto__":"bad"}]}';
       const res = await dispatchRoute('/echo', raw, headersFromRecord({}), headersFromRecord({}), {body: raw}, {});
       expect(res.body[MION_ROUTES.thrownErrors]?.echo?.type).toBe('serialization-error');
     }
+  });
+
+  it('rejects live Date instances in parsedBody because parse expects JSON wire values', async () => {
+    const router = createMionRouter();
+    router.initRoutes({
+      echoDate: router.route((ctx, when: Date): string => when.toISOString()),
+    });
+    const parsedBody = {echoDate: [new Date('2024-02-02T02:02:02.000Z')]};
+    const res = await dispatchRoute(
+      '/echoDate',
+      parsedBody,
+      headersFromRecord({}),
+      headersFromRecord({}),
+      {body: parsedBody},
+      {}
+    );
+    expect(res.body[MION_ROUTES.thrownErrors]?.echoDate?.type).toBe('parse-error');
   });
 });

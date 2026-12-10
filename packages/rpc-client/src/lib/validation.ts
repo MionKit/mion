@@ -6,7 +6,9 @@
  * ######## */
 
 import {HandlerType, HeadersSubset, RpcError, trustedHeadersSubset} from '@mionjs/core';
+import {headersToRecord} from './headers.ts';
 import {getMethod, useMethodFns} from './methods.ts';
+import {isSanitizedParams} from './sanitize.ts';
 import type {
   AnyRpcError,
   JitCompiledFunctions,
@@ -59,27 +61,18 @@ export function resolveServerParseError(
   id: string,
   subRequest: SubRequest<any> | undefined,
   serverError: AnyRpcError
-): {error: ValidationError; matched: true} | {error: UnexpectedParseError; matched: false} {
-  const unexpected = (): {error: UnexpectedParseError; matched: false} => ({
-    matched: false,
-    error: new RpcError({
+): ValidationError | UnexpectedParseError {
+  const unexpected = (): UnexpectedParseError =>
+    new RpcError({
       type: 'unexpected-parse-error',
       statusCode: serverError.statusCode,
       publicMessage: `Server rejected params for '${id}' with a parse error that local validation did not reproduce.`,
-    }),
-  });
+    });
   // Mapped batch params hold null placeholders locally, so client validation cannot judge server-computed values
   if (subRequest?.mappings && subRequest.mappings.length > 0) return unexpected();
-  const methodMeta = getMethod(id);
-  if (!methodMeta) return unexpected();
-  let method;
-  try {
-    method = useMethodFns(id);
-  } catch {
-    return unexpected();
-  }
   const typeErrors: RunTypeError[] = [];
   try {
+    const method = useMethodFns(id);
     const isHeaders = method.type === HandlerType.headersMiddleware && !!method.headersParam;
     if (
       isHeaders &&
@@ -88,21 +81,40 @@ export function resolveServerParseError(
       method.headersParam.jitFns.typeErrors
     ) {
       const first = subRequest?.params?.[0];
-      const headersSubset =
+      const firstHeaders =
         first instanceof HeadersSubset
-          ? first
-          : first && typeof first === 'object' && 'headers' in first && typeof (first as {headers?: unknown}).headers === 'object'
-            ? trustedHeadersSubset((first as {headers: Record<string, string>}).headers)
-            : trustedHeadersSubset({});
-      typeErrors.push(...method.headersParam.jitFns.typeErrors.fn(headersSubset));
+          ? (first.headers as Record<string, string>)
+          : first &&
+              typeof first === 'object' &&
+              'headers' in first &&
+              (first as {headers?: unknown}).headers !== null &&
+              typeof (first as {headers?: unknown}).headers === 'object'
+            ? (first as {headers: Record<string, string>}).headers
+            : undefined;
+      const mergedHeaders = {...headersToRecord(context.options.fetchOptions?.headers), ...firstHeaders};
+      const lowerHeaders: Record<string, string> = {};
+      for (const [key, value] of Object.entries(mergedHeaders)) lowerHeaders[key.toLowerCase()] = value;
+      const headersMap: Record<string, string> = {};
+      for (const name of method.headersParam.headerNames) {
+        const value = lowerHeaders[name.toLowerCase()];
+        if (value !== undefined && value !== null && value !== '') headersMap[name] = value;
+      }
+      typeErrors.push(...method.headersParam.jitFns.typeErrors.fn(trustedHeadersSubset(headersMap)));
     }
     if (method.paramsCount && !method.paramsJitFns.isType.isNoop) {
       const rawBodyParams = isHeaders ? (subRequest?.params?.slice(1) ?? []) : (subRequest?.params ?? []);
       const formatTransform = method.paramsJitFns.formatTransform;
+      const alreadySanitized = !!subRequest?.params && isSanitizedParams(subRequest.params);
       let checkedParams = rawBodyParams;
-      if (method.options?.sanitizeParams && context.options.sanitizeParams && formatTransform && !formatTransform.isNoop) {
+      if (method.options?.sanitizeParams && !alreadySanitized && formatTransform && !formatTransform.isNoop) {
+        let cloned: any[];
         try {
-          checkedParams = formatTransform.fn(rawBodyParams.slice()) as any[];
+          cloned = structuredClone(rawBodyParams);
+        } catch {
+          cloned = rawBodyParams.slice();
+        }
+        try {
+          checkedParams = formatTransform.fn(cloned) as any[];
         } catch {
           checkedParams = rawBodyParams;
         }
@@ -113,15 +125,12 @@ export function resolveServerParseError(
     return unexpected();
   }
   if (!typeErrors.length) return unexpected();
-  return {
-    matched: true,
-    error: new RpcError<'validation-error', ValidationErrorData>({
-      type: 'validation-error',
-      statusCode: serverError.statusCode,
-      publicMessage: serverError.publicMessage,
-      errorData: {typeErrors},
-    }),
-  };
+  return new RpcError<'validation-error', ValidationErrorData>({
+    type: 'validation-error',
+    statusCode: serverError.statusCode,
+    publicMessage: serverError.publicMessage,
+    errorData: {typeErrors},
+  });
 }
 
 /** An answer the return type does not describe; undefined when it matches or the method returns nothing. */

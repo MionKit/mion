@@ -20,7 +20,7 @@ The implementer will design the exact option/family shape and plan the details. 
 - `ts-go-runtypes/pkg/cachegen/typefunctions/parse.go` (`ParseEmitter`, `emitFormatValidateCheck` at line 83): fused decode + validate emitter; string format transforms would run on each string leaf after the wire `typeof v === 'string'` check and before the format constraint check.
 - `ts-go-runtypes/pkg/cachegen/typefunctions/formattransform.go` (`nodeFormatTransform` at line 94) and `ts-go-runtypes/pkg/cachegen/typefunctions/formats/transform.go`: shared `FormatTransformer.EmitFormatTransform` helpers already emit the inline JS rewrite expressions.
 - `ts-go-runtypes/pkg/cachegen/operations/operations.go` and `packages/run-types/src/createRTFunctions.ts:185-196, 334-340, 383-389`: `ParseOptions`, `createParseFn`, and `createJsonParseFn` (decide whether transform support is a `ParseOptions` flag, e.g. `transform?: boolean` / `sanitize?: boolean`, and whether it uses a variant axis or dedicated family keys).
-- `packages/rpc-router/src/dispatch.ts:249-274`: once `parse` supports transforms, remove the separate `decode` -> `formatTransform` -> `validate` fallback for `sanitizeParams: true` routes so they run single-pass `parse` too.
+- `packages/rpc-router/src/dispatch.ts:286-310`: once `parse` supports transforms, remove the separate `decode` -> `formatTransform` -> `validate` fallback for `sanitizeParams: true` routes so they run single-pass `parse` too.
 - Watch out for:
   - Non-string inputs must fail with `utl.invalid(...)` (never crash calling `.trim()` on a number).
   - `clone` vs `mutate` vs `compact` semantics (including union arms: a failed union probe must not mutate the input before trying the next arm).

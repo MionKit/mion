@@ -22,7 +22,7 @@
 
 import {describe, it, expect, vi} from 'vitest';
 import {initClient} from './lib/fetchingClient.ts';
-import {batch} from '../src/batch.ts';
+import {batch, inputFrom} from '../src/batch.ts';
 import {
   isRpcError,
   isFatalError,
@@ -739,7 +739,7 @@ describe('client error dispatch contract', () => {
       );
       expect(result).toBeUndefined();
       expect(routeError).toBeUndefined();
-      expect(response['@thrownErrors']?.map((e) => e.type)).toEqual(['unexpected-parse-error']);
+      expect(response['@thrownErrors']?.map((err) => err.type)).toEqual(['unexpected-parse-error']);
       expect(heard).toEqual([]);
 
       // Same drift case on a middleware id: lands in @thrownErrors, no middleware onError listener fires.
@@ -752,29 +752,160 @@ describe('client error dispatch contract', () => {
       const [, , authDriftResp] = await withServerAnswer({'@thrownErrors': {auth: serverAuthParseError}}, {}, () =>
         routes.sayHello(someUser).call()
       );
-      expect(authDriftResp['@thrownErrors']?.map((e) => e.type)).toEqual(['unexpected-parse-error']);
+      expect(authDriftResp['@thrownErrors']?.map((err) => err.type)).toEqual(['unexpected-parse-error']);
       expect(heard).toEqual([]);
     });
 
-    it('uses return.parse on validateServerResponses: true without running return.decode on valid responses', async () => {
+    it('handles cold-cache optimistic headersMiddleware parse-error without breaking metadata resend', async () => {
+      for (const id of Object.keys(routesCache.getCache())) routesCache.removeMetadata(id);
+      const clientNoAuth = initClient<MyApi>({baseURL, validateParams: false});
+      const heard: AnyRpcError[] = [];
+      clientNoAuth.middlewares.auth.onError('validation-error', (err) => void heard.push(err));
+
+      const [, , response] = await clientNoAuth.routes.sayHello(someUser).call();
+      expect(response['@thrownErrors']).toBeUndefined();
+      expect((response.auth as AnyRpcError)?.type).toBe('validation-error');
+      expect(((response.auth as AnyRpcError)?.errorData as ValidationErrorData)?.typeErrors.length).toBeGreaterThan(0);
+      expect(heard).toHaveLength(1);
+      expect(heard[0].type).toBe('validation-error');
+    });
+
+    it('routes mapped batch target parse-error to @thrownErrors as unexpected-parse-error', async () => {
+      const {routes, middlewares} = initClient<MyApi>({baseURL});
+      useAuth(middlewares);
+      // Warm metadata for batch members
+      await routes.getCustomerById(1).call();
+      await routes.getPreferencesById(101).call();
+
+      const serverParseError = {
+        'mion@isΣrrθr': true,
+        statusCode: 422,
+        type: 'parse-error',
+        publicMessage: `Invalid params in 'getPreferencesById', validation failed.`,
+      };
+      const customerReq = routes.getCustomerById(1);
+      const prefReq = routes.getPreferencesById(inputFrom(customerReq, (customer) => customer!.preferenceId).asArg());
+      const [[, , response], [prefVal, prefErr]] = await withServerAnswer(
+        {getCustomerById: {id: 1, name: 'Test', preferenceId: 101}, '@thrownErrors': {getPreferencesById: serverParseError}},
+        {},
+        () => batch([customerReq, prefReq]).call()
+      );
+      expect(prefVal).toBeUndefined();
+      expect(prefErr).toBeUndefined();
+      expect(response['@thrownErrors']?.map((err) => err.type)).toEqual(['unexpected-parse-error']);
+    });
+
+    it('upgrades sanitizeParams parse-error without mutating caller params or double-sanitizing', async () => {
+      // Case 1: client sanitizeParams: false — server still sanitizes, so client runs formatTransform on a copy
+      const noSanitizeClient = initClient<MyApi>({baseURL, sanitizeParams: false, validateParams: false});
+      useAuth(noSanitizeClient.middlewares);
+      const rawReq = noSanitizeClient.routes.sanitizeEmail(' NOT-AN-EMAIL ');
+      const [, noSanitizeErr, noSanitizeResp] = await rawReq.call();
+      expect(noSanitizeResp['@thrownErrors']).toBeUndefined();
+      expect(noSanitizeErr?.type).toBe('validation-error');
+      expect(noSanitizeErr?.errorData?.typeErrors.length).toBeGreaterThan(0);
+      expect(rawReq.params[0]).toBe(' NOT-AN-EMAIL ');
+
+      // Case 2: client sanitizeParams: true, validateParams: false — already sanitized before send, never runs twice
+      const sanitizeClient = initClient<MyApi>({baseURL, sanitizeParams: true, validateParams: false});
+      useAuth(sanitizeClient.middlewares);
+      const method = routesCache.getMethodJitFns('sanitizeEmail')!;
+      const transformSpy = vi.spyOn(method.paramsJitFns.formatTransform!, 'fn');
+      try {
+        const [, sanitizeErr, sanitizeResp] = await sanitizeClient.routes.sanitizeEmail(' STILL-BAD ').call();
+        expect(sanitizeResp['@thrownErrors']).toBeUndefined();
+        expect(sanitizeErr?.type).toBe('validation-error');
+        expect(transformSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        transformSpy.mockRestore();
+      }
+    });
+
+    it('uses return.parse on validateServerResponses: true for clone and compact, and decode+getResponseError for mutate', async () => {
       const {routes, middlewares} = initClient<MyApi>({baseURL, validateServerResponses: true});
       useAuth(middlewares);
-      // Warm metadata for flow/getStamp (returns Date + Map + Set)
+
+      // 1. clone return: valid uses return.parse and skips return.decode
       await routes.flow.getStamp(1).call();
-      const method = routesCache.getMethodJitFns('flow/getStamp')!;
-      const parseSpy = vi.spyOn(method.returnJitFns.json.parse, 'fn');
-      const decodeSpy = vi.spyOn(method.returnJitFns.json.decode, 'fn');
+      const cloneMethod = routesCache.getMethodJitFns('flow/getStamp')!;
+      const cloneParseSpy = vi.spyOn(cloneMethod.returnJitFns.json.parse, 'fn');
+      const cloneDecodeSpy = vi.spyOn(cloneMethod.returnJitFns.json.decode, 'fn');
       try {
         const [stamp, routeError, response] = await routes.flow.getStamp(5).call();
         expect(routeError).toBeUndefined();
         expect(response['@thrownErrors']).toBeUndefined();
         expect(stamp?.when).toBeInstanceOf(Date);
-        expect(parseSpy).toHaveBeenCalledTimes(1);
-        expect(decodeSpy).not.toHaveBeenCalled();
+        expect(cloneParseSpy).toHaveBeenCalledTimes(1);
+        expect(cloneDecodeSpy).not.toHaveBeenCalled();
       } finally {
-        parseSpy.mockRestore();
-        decodeSpy.mockRestore();
+        cloneParseSpy.mockRestore();
+        cloneDecodeSpy.mockRestore();
       }
+
+      // 2. compact return: valid uses return.parse; invalid reports typeErrors; keyed mismatch omits empty errorData
+      await routes.compact.getSimpleUser('Ada', 30).call();
+      const compactMethod = routesCache.getMethodJitFns('compact/getSimpleUser')!;
+      const compactParseSpy = vi.spyOn(compactMethod.returnJitFns.json.parse, 'fn');
+      const compactDecodeSpy = vi.spyOn(compactMethod.returnJitFns.json.decode, 'fn');
+      try {
+        const [user, compactErr, compactResp] = await routes.compact.getSimpleUser('Ada', 30).call();
+        expect(compactErr).toBeUndefined();
+        expect(compactResp['@thrownErrors']).toBeUndefined();
+        expect(user).toEqual({name: 'Ada', age: 30});
+        expect(compactParseSpy).toHaveBeenCalledTimes(1);
+        expect(compactDecodeSpy).not.toHaveBeenCalled();
+      } finally {
+        compactParseSpy.mockRestore();
+        compactDecodeSpy.mockRestore();
+      }
+
+      const [, , badCompactResp] = await withServerAnswer({'compact/getSimpleUser': ['Ada', 'not-a-number']}, {}, () =>
+        routes.compact.getSimpleUser('Ada', 30).call()
+      );
+      expect(badCompactResp['@thrownErrors']).toHaveLength(1);
+      expect(badCompactResp['@thrownErrors']?.[0]?.type).toBe('response-validation-error');
+      expect((badCompactResp['@thrownErrors']?.[0]?.errorData as ValidationErrorData)?.typeErrors.length).toBeGreaterThan(0);
+
+      const [, , keyedCompactResp] = await withServerAnswer({'compact/getSimpleUser': {name: 'Ada', age: 30}}, {}, () =>
+        routes.compact.getSimpleUser('Ada', 30).call()
+      );
+      expect(keyedCompactResp['@thrownErrors']).toHaveLength(1);
+      expect(keyedCompactResp['@thrownErrors']?.[0]?.type).toBe('response-validation-error');
+      expect(keyedCompactResp['@thrownErrors']?.[0]?.errorData).toBeUndefined();
+
+      // 3. mutate return: skips return.parse, uses decode + getResponseError on both valid and invalid responses
+      await routes.compact.mixed({name: 'Ada', age: 30}).call();
+      const mutateMethod = routesCache.getMethodJitFns('compact/mixed')!;
+      const mutateParseSpy = vi.spyOn(mutateMethod.returnJitFns.json.parse, 'fn');
+      try {
+        const [mixedUser, mixedErr, mixedResp] = await routes.compact.mixed({name: 'Ada', age: 30}).call();
+        expect(mixedErr).toBeUndefined();
+        expect(mixedResp['@thrownErrors']).toBeUndefined();
+        expect(mixedUser).toEqual({name: 'Ada', age: 31});
+        expect(mutateParseSpy).not.toHaveBeenCalled();
+
+        const [, , badMutateResp] = await withServerAnswer({'compact/mixed': {name: 'Ada', age: 'bad'}}, {}, () =>
+          routes.compact.mixed({name: 'Ada', age: 30}).call()
+        );
+        expect(badMutateResp['@thrownErrors']).toHaveLength(1);
+        expect(badMutateResp['@thrownErrors']?.[0]?.type).toBe('response-validation-error');
+        expect((badMutateResp['@thrownErrors']?.[0]?.errorData as ValidationErrorData)?.typeErrors.length).toBeGreaterThan(0);
+        expect(mutateParseSpy).not.toHaveBeenCalled();
+      } finally {
+        mutateParseSpy.mockRestore();
+      }
+    });
+
+    it('still flags a missing route answer when a middleware fails client-side return.parse validation', async () => {
+      const {routes, middlewares} = initClient<MyApi>({baseURL, validateServerResponses: true});
+      useAuth(middlewares);
+      middlewares.wrongAnswers.wrongMiddleware.onRequest((mw) => mw('trigger'));
+
+      const [result, routeError, response] = await routes.wrongAnswers.missingAnswer().call();
+      expect(result).toBeUndefined();
+      expect(routeError).toBeUndefined();
+      const types = response['@thrownErrors']?.map((err) => err.type);
+      expect(types).toEqual(['response-validation-error', 'response-validation-error']);
     });
   });
 });

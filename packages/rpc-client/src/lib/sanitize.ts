@@ -12,6 +12,10 @@ import type {CallContext} from '../types.ts';
 // A retry sanitizes the same params again, and a first-match `replace` must not run twice on them.
 const sanitizedParams = new WeakSet<any[]>();
 
+export function isSanitizedParams(params: any[]): boolean {
+  return sanitizedParams.has(params);
+}
+
 /** Runs before validation and serialization, so the client sends what the server sees; never throws, validation reports bad input */
 export function sanitizeSubRequests(subRequestIds: string[], context: CallContext): void {
   if (!context.options.sanitizeParams) return;

@@ -4,6 +4,7 @@
 
 import {describe, it, expect} from 'vitest';
 import {createServer, type AddressInfo, type Socket} from 'net';
+import {PARSER_STRATEGIES} from '@mionjs/core';
 import {
   runHttpFuzz,
   runHttpFuzzForDuration,
@@ -18,7 +19,6 @@ import {
   TUPLE_ATTACK_NAMES,
   runParseParityFuzz,
   checkParseParity,
-  PARSE_PARITY_STRATEGIES,
   PARSE_PARITY_ATTACK_NAMES,
 } from './httpFuzzRunner.ts';
 import {soakTestTimeout, pathologyReport} from '../../../../run-types/test/fuzz/core/soakBudget.ts';
@@ -132,7 +132,7 @@ describe('fuzz / security / http — hostile requests never crash, hang, leak or
     if (report.violations.length > 0)
       throw new Error(`${report.violations.length} SH-PARSE-PARITY violation(s):\n${renderHttpViolations(report.violations)}`);
     // every strategy and attack kind ran, or a clean run would prove nothing
-    for (const strategy of PARSE_PARITY_STRATEGIES) expect(report.strategies[strategy], strategy).toBeGreaterThan(10);
+    for (const strategy of PARSER_STRATEGIES) expect(report.strategies[strategy], strategy).toBeGreaterThan(10);
     expect(Object.keys(report.outcomes).sort()).toEqual([...PARSE_PARITY_ATTACK_NAMES].sort());
   }, 120_000);
 

@@ -328,10 +328,9 @@ function insertMappingMethods(entry: BatchEntry, middleMethods: RemoteMethod[]):
 
 /** A copy, never a mutation: the route's own RemoteMethod is shared with every plain call to that route. */
 function guardMappedTarget(target: RemoteMethod): RemoteMethod {
-  if ((target as GuardedTarget).mappedTargetOf) return target;
-  const guarded = {
+  if (target.hasMappedParams) return target;
+  return {
     ...target,
-    mappedTargetOf: target,
     hasMappedParams: true,
     // async whatever the target is, so the dispatcher must await this member
     isAsync: true,
@@ -340,11 +339,8 @@ function guardMappedTarget(target: RemoteMethod): RemoteMethod {
       // the shared method carries its caller from registration, same as the dispatcher reads
       return getMethodCaller(target)(context, executable, ...args);
     },
-  } as GuardedTarget;
-  return guarded;
+  };
 }
-
-type GuardedTarget = RemoteMethod & {mappedTargetOf?: RemoteMethod};
 
 /** restSlot: the target's JSON slot holding its rest arguments as one array, when it has one. */
 function createMappingMethod(mapping: BatchMapping, restSlot: number | undefined): RemoteMethod {
