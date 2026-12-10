@@ -131,7 +131,6 @@ describe('Request and Response Headers', () => {
         getUser: mion.route((ctx): string => 'user'),
       });
 
-      // No Authorization header provided
       const request = getDefaultRequest('getUser', []);
 
       const response = await dispatchRoute('/getUser', request.body, request.headers, headersFromRecord({}), request, {});
@@ -407,7 +406,6 @@ describe('Request and Response Headers', () => {
         getUser: mion.route((ctx): string => 'user'),
       });
 
-      // Only provide Authorization header, missing X-User-Id
       const request = getDefaultRequest('getUser', [], {
         Authorization: 'bearer-token-123',
       });

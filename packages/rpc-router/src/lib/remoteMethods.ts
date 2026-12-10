@@ -154,7 +154,6 @@ export function serializeMethodDeps(
   purFnDeps: PureFnsDataCache
 ) {
   const {paramsJitHash, returnJitHash} = method;
-  // an empty hash means no params, or a void return
   const utl = getRTUtils();
   const parser = method.options.parser ?? DEFAULT_PARSER;
   if (paramsJitHash !== EMPTY_HASH) {

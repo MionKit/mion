@@ -539,7 +539,7 @@ export function getExecutableFromMiddleware(
       parseFailFast: optParseFailFast ?? routerOptions.parseFailFast,
       quotedId: JSON.stringify(middlewareId),
       ...reflectionData,
-      // added keys first, so mion's own always win; parseFailFast is stripped so it stays server-only
+      // Added keys first so mion's win; parseFailFast stays server-only.
       options: {
         ...publicMiddlewareOpts,
         alwaysRun: !!middleware.options?.alwaysRun,
@@ -548,8 +548,7 @@ export function getExecutableFromMiddleware(
         sanitizeParams: middleware.options?.sanitizeParams ?? routerOptions.sanitizeParams,
       },
     };
-    // a middleware's maxBodySize is its OWN contribution to every chain it sits in, never resolved;
-    // written only when set, so the metadata a client receives carries no `undefined` key
+    // Middleware maxBodySize is its own unresolved contribution; omit when unset so client metadata has no undefined key.
     if (middleware.options?.maxBodySize !== undefined) executable.options.maxBodySize = middleware.options.maxBodySize;
   }
 

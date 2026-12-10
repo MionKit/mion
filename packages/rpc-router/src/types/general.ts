@@ -38,7 +38,7 @@ export interface RouterOptions<Req = any, SharedData extends Record<string, any>
   /** Applies the rewrites the params types declare under a format's `transform` key, after decode and
    *  before validation. Params only, never headers or return values. Default off, overridable per-route. */
   sanitizeParams?: boolean;
-  /** Fail fast on invalid params with `parse-error` instead of collecting full `validation-error` lists. Server-only, default true. */
+  /** Fail fast with `parse-error` instead of collecting full `validation-error` lists (server-only, default true). */
   parseFailFast: boolean;
   /** Used to return public data structure when adding routes */
   getPublicRoutesData: boolean;

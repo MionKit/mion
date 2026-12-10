@@ -466,8 +466,7 @@ func TestApiGen_ClientManifestListsTheBundledMethods(t *testing.T) {
 	if got := strings.Join(getById.MiddlewareIds, ","); got != "auth,users/audit" {
 		t.Errorf("getById chain: %s", got)
 	}
-	// clone both ways: the prepare writes the declared shape and the restore rebuilds it, so both wires take the
-	// union-scoped validator; only `formatTransform` stays params-only. Families are named by MARKER token.
+	// Both wires are clone (union-scoped); only formatTransform is params-only, and families use marker tokens.
 	if got := strings.Join(getById.Families, ","); got != "validateUnionKeys,validationErrorsUnionKeys,formatTransform,prepareForJsonClone,restoreFromJsonClone,parseCloneUnionKeys,validateUnionKeys,validationErrorsUnionKeys,prepareForJsonClone,restoreFromJsonClone,parseCloneUnionKeys" {
 		t.Errorf("getById families: %s", got)
 	}

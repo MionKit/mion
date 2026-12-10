@@ -118,7 +118,7 @@ describe('serverless router', () => {
       };
       expect(parsedResponse[MION_ROUTES.thrownErrors]).toEqual({getDate: expectedError});
       expect(headers['content-type']).toEqual('application/json; charset=utf-8');
-      // expect(headers['content-length']).toEqual('180'); // AWS manages content-length automatically
+      // AWS manages content-length automatically.
       expect(headers['server']).toEqual('mionjs');
     });
 

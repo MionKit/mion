@@ -55,7 +55,7 @@ export function validateSubRequest(id: string, subRequest: SubRequest<any>, erro
   return;
 }
 
-/** Upgrades a server fail-fast `parse-error` into a full `ValidationError` via local `typeErrors`; falls back to `unexpected-parse-error` if local validation finds nothing. */
+/** Rebuilds `ValidationError` from a server fail-fast `parse-error`, or `unexpected-parse-error` on drift. */
 export function resolveServerParseError(
   context: CallContext,
   id: string,

@@ -707,10 +707,8 @@ type parseModeRow struct {
 	parse            string
 }
 
-// parseModes mirrors PARSE_MODES in core's constants.ts and the marker slots in packages/rpc-router/src/types/parser.ts.
-// All three must name the same families or strategyFromFamilies matches no row on the bundled lane.
-// The validator follows the decoder: `clone` and `compact` rebuild the declared shape, so only a union can hide a key.
-// `mutateStrict` has a row like any other; the RETURN wire never reaches it because ReturnParserStrategy leaves it out.
+// parseModes mirrors PARSE_MODES (core/constants.ts) and router/types/parser.ts; drift breaks strategyFromFamilies.
+// clone/compact rebuild declared shapes (union-only key checks); ReturnParserStrategy keeps mutateStrict off returns.
 var parseModes = map[string]parseModeRow{
 	"clone":        {"validateUnionKeys", "validationErrorsUnionKeys", "prepareForJsonClone", "restoreFromJsonClone", "parseCloneUnionKeys"},
 	"mutate":       {"validate", "validationErrors", "prepareForJsonMutate", "restoreFromJsonMutate", "parseMutate"},
@@ -726,13 +724,11 @@ func parseMode(strategy string) parseModeRow {
 	return parseModes["clone"]
 }
 
-// paramsMarkerKeys renders a row as the PARAMS marker's slot list. `formatTransform` (sanitizeParams) is
-// params-only: the answer side is written by the handler, never by a caller.
+// paramsMarkerKeys includes formatTransform (sanitizeParams), which is params-only because handlers write returns.
 func (row parseModeRow) paramsMarkerKeys() []string {
 	return []string{row.validate, row.validationErrors, "formatTransform", row.encode, row.decode, row.parse}
 }
 
-// returnMarkerKeys renders a row as the RETURN marker's slot list.
 func (row parseModeRow) returnMarkerKeys() []string {
 	return []string{row.validate, row.validationErrors, row.encode, row.decode, row.parse}
 }

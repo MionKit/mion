@@ -76,7 +76,7 @@ describe('mion API mounted in-process (middleware mode)', () => {
       body: JSON.stringify({sayHello: [{name: 42}]}),
     });
 
-    // default parseFailFast: true fails fast with a typed parse-error — proof the compiled parser ran
+    // Typed parse-error proves the compiled parser ran, not just any 4xx.
     expect(response.status).toBe(422);
     const body = (await response.json()) as {'@thrownErrors': {sayHello: {type: string; errorData?: unknown}}};
     expect(body['@thrownErrors'].sayHello.type).toBe('parse-error');

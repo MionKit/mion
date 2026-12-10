@@ -95,8 +95,7 @@ export type MarkerSlots<Params, Return, RouteOpts, RouterOpts> = [
   >,
   paramsId: InjectRunTypeId<Params>,
   returnId: InjectRunTypeId<Return>,
-  // Types plus each direction's wire format: all a safe call depends on.
-  // Written out, never an alias: the build walks an alias's arguments, and router options can hold any type.
+  // Inline (never an alias): the build walks alias args, and router options can hold any type.
   syncId: InjectRunTypeId<
     [Params, Return, WireFormat<ParamsStrategy<RouteOpts, RouterOpts>>, WireFormat<ReturnStrategy<RouteOpts, RouterOpts>>]
   >,

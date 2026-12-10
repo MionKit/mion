@@ -98,11 +98,9 @@ describe('Dispatch routes with format types', () => {
       expect(error).toBeDefined();
       expect(error?.type).toBe('validation-error');
       expect(error?.errorData).toBeDefined();
-      // errorData contains typeErrors array
       const errorData = error?.errorData as ValidationErrorData;
       const typeErrors: RunTypeError[] = errorData?.typeErrors || [];
       expect(typeErrors.length).toBeGreaterThan(0);
-      // Should have format error info
       const nameError = typeErrors.find((e: RunTypeError) => e.path.includes('name'));
       expect(nameError).toBeDefined();
       expect(nameError?.format?.name).toBe('stringFormat');
@@ -153,7 +151,6 @@ describe('Dispatch routes with format types', () => {
       const routes: ValidateNameRoutes = {validateName};
       mion.initRoutes(routes);
 
-      // Valid name
       const validRequest = getDefaultRequest('validateName', ['John']);
       const validResponse = await dispatchRoute(
         '/validateName',
@@ -165,7 +162,6 @@ describe('Dispatch routes with format types', () => {
       );
       expect(validResponse.body.validateName).toBe('Name: John');
 
-      // Invalid name (too short)
       const invalidRequest = getDefaultRequest('validateName', ['A']);
       const invalidResponse = await dispatchRoute(
         '/validateName',

@@ -17,8 +17,7 @@
 //                same-origin or trusted, and any body is typed JSON (the gate lane, over raw HTTP)
 //   SH-TUPLE     a params tuple runs only in a valid form: a wrong shape is a 4xx and never a handler call (the
 //                tuple lane, in process); with fixedTuples that includes a short or long array and a flat rest
-//   SH-PARSE-PARITY parseFailFast true vs false agree on accept/reject, success output, and error shapes across
-//                clone, mutate, mutateStrict, and compact
+//   SH-PARSE-PARITY parseFailFast true vs false agree on accept/reject, output, and error shapes across all 4 strategies
 
 import {createConnection} from 'node:net';
 import {fixedTuples} from '../../../../run-types/test/support/fixedTuples.ts';
@@ -171,7 +170,6 @@ const routes = {
     restSum: mion.route((ctx, first: number, ...rest: number[]): number => (tupleRuns.restSum++, first + rest.length)),
     optionalNote: mion.route((ctx, id: number, note?: string): string => (tupleRuns.optionalNote++, `${id}${note ?? ''}`)),
   },
-  // paired routes across all 4 strategies to check parseFailFast true vs false parity
   parseParity: {
     cloneFast: mion.route(formatParity, {parser: {params: 'clone'}, parseFailFast: true}),
     cloneFull: mion.route(formatParity, {parser: {params: 'clone'}, parseFailFast: false}),
@@ -1122,7 +1120,7 @@ type ParseParityAttack = (typeof PARSE_PARITY_ATTACK_NAMES)[number];
 interface ParseParityRequest {
   strategy: ParserStrategy;
   attack: ParseParityAttack;
-  /** Raw JSON string body keyed by placeholder `{ID}` (replaced with each route's id at dispatch). */
+  /** JSON body using `{ID}` for the route id. */
   bodyTemplate: string;
 }
 
@@ -1144,7 +1142,7 @@ function buildParseParityRequest(rng: Rng): ParseParityRequest {
       rawParams = wire(VALID_PARITY_ISO, [['k', 7]], 'Ada', 3, withNote ? 'hi' : undefined);
       break;
     case 'invalid-multi':
-      // Valid earlier Date + Map followed by invalid later fields (specifically stresses mutate/mutateStrict)
+      // Stresses mutate/mutateStrict partial mutation before failing on later fields.
       rawParams = wire(VALID_PARITY_ISO, [['k', 7]], 123, 'bad');
       break;
     case 'invalid-date':
@@ -1154,7 +1152,7 @@ function buildParseParityRequest(rng: Rng): ParseParityRequest {
       rawParams = wire(VALID_PARITY_ISO, 'not-entries', 'Ada', 3);
       break;
     case 'extra-key':
-      // Keyed object with extra property (stripped by clone, kept by mutate, rejected by mutateStrict & compact)
+      // Stripped by clone, kept by mutate, rejected by mutateStrict and compact.
       rawParams = JSON.stringify([{createdAt: VALID_PARITY_ISO, tags: [['k', 7]], name: 'Ada', count: 3, extra: 'rogue'}]);
       break;
     case 'missing-body':
@@ -1169,7 +1167,6 @@ function buildParseParityRequest(rng: Rng): ParseParityRequest {
   return {strategy, attack, bodyTemplate: `{"{ID}":${rawParams}}`};
 }
 
-/** SH-PARSE-PARITY: compares a parseFailFast: true response against its parseFailFast: false twin. */
 export function checkParseParity(fastId: string, fullId: string, fast: MionResponse, full: MionResponse): string | null {
   if (fast.hasErrors !== full.hasErrors)
     return `accept/reject mismatch: fast.hasErrors=${fast.hasErrors} (status ${fast.statusCode}) vs full.hasErrors=${full.hasErrors} (status ${full.statusCode})`;
@@ -1191,7 +1188,7 @@ export function checkParseParity(fastId: string, fullId: string, fast: MionRespo
       if (!Array.isArray(typeErrors) || typeErrors.length === 0) return `full validation-error had empty or missing typeErrors`;
       return null;
     }
-    // Wire-shape mismatch (e.g. keyed object on compact) where decode+typeErrors finds no post-decode error
+    // Wire-shape mismatch (e.g. keyed object on compact) where decode+typeErrors finds no error.
     if (fullErr.type === 'serialization-error') return null;
     return `fast threw parse-error but full threw unexpected '${String(fullErr.type)}'`;
   }
@@ -1206,7 +1203,6 @@ interface ParseParityReport {
   strategies: Record<ParserStrategy, number>;
 }
 
-/** Seeded parity loop across all 4 strategies: parseFailFast true vs false must always agree. */
 export async function runParseParityFuzz(seed: number, iterations: number): Promise<ParseParityReport> {
   await openLane();
   const violations: HttpViolation[] = [];

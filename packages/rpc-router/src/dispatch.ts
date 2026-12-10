@@ -271,7 +271,7 @@ function parseBodyParamsOrThrow(request: MionRequest, executable: RemoteMethod):
   const rawParams = Object.hasOwn(body, executable.id) ? body[executable.id] : undefined;
   if (!rawParams) {
     if (!executable.paramsCount) return EMPTY_PARAMS;
-    // No wire payload arrived: validate EMPTY_PARAMS as JS args so fixedTuples wire-length checks never reject omitted all-optional handlers
+    // Validate EMPTY_PARAMS as JS args so fixedTuples wire-length checks never reject omitted all-optional handlers.
     validateParametersOrThrow(EMPTY_PARAMS, executable);
     return EMPTY_PARAMS;
   }
@@ -286,10 +286,8 @@ function parseBodyParamsOrThrow(request: MionRequest, executable: RemoteMethod):
   const formatTransform = executable.options.sanitizeParams ? executable.paramsJitFns.formatTransform : undefined;
   const activeSanitize = !!formatTransform && !formatTransform.isNoop;
   const {strategy, parse} = executable.paramsJitFns.json;
-  // Split decode -> validate when:
-  // 1) formatTransform must run between decode and validate (sanitizeParams),
-  // 2) batch inputFrom spliced live JS values (Date, Map, ...) into params that wire-only parse would reject, or
-  // 3) parseFailFast is off under mutate/mutateStrict (parseMutate mutates in place before throwing, making fallback unsafe).
+  // Split decode+validate: formatTransform runs mid-pipeline; mapped params hold live JS values wire-only parse rejects.
+  // Under mutate/mutateStrict with parseFailFast off, parse mutates in place before throwing so fallback is unsafe.
   const needsSplit =
     activeSanitize ||
     executable.hasMappedParams ||
@@ -297,7 +295,7 @@ function parseBodyParamsOrThrow(request: MionRequest, executable: RemoteMethod):
   if (needsSplit) {
     let prepared = decodeBodyParamsOrThrow(body, rawParams, executable);
     if (activeSanitize) {
-      // A transform over wrong-shaped input can throw (e.g. `.trim()` on a number); fall through so validation reports the real error.
+      // Transforms can throw on wrong-shaped input (e.g. .trim() on a number).
       try {
         prepared = formatTransform.fn(prepared) as any[];
         (body as Mutable<MionRequest['body']>)[executable.id] = prepared;
@@ -317,11 +315,11 @@ function parseBodyParamsOrThrow(request: MionRequest, executable: RemoteMethod):
     if (isStackOverflow(err)) throw nestingTooDeep(executable, err);
     if (isParseValidationError(err)) {
       if (executable.parseFailFast) throw buildParseError(executable.id, err);
-      // clone/compact never mutate input, so falling back to decode + typeErrors sees untouched wire data
+      // clone/compact never mutate input, so decode + typeErrors sees untouched wire data.
       const decoded = decodeBodyParamsOrThrow(body, rawParams, executable);
       const typeErrors = executable.paramsJitFns.typeErrors.fn(decoded);
       if (typeErrors.length) throw buildValidationError(executable.id, typeErrors);
-      // parse rejected a wire-shape mismatch (e.g. keyed object on a compact route) that decode + typeErrors passes
+      // Wire-shape mismatch (e.g. keyed object on compact) that decode + typeErrors passes.
       throw buildSerializationError(executable.id, err);
     }
     throw buildSerializationError(executable.id, err);
@@ -342,8 +340,8 @@ function decodeBodyParamsOrThrow(body: MionRequest['body'], params: any[], execu
 }
 
 function buildSerializationError(executableId: string, err: any): FatalError<'serialization-error', {deserializeError: string}> {
-  // Fixed wire text: the decoder's message quotes internal detail; the original stays on `originalError`.
-  // A refused-key message is safe to pass on: mion's own constant, naming a key the caller sent.
+  // Fixed wire text avoids leaking decoder internals (original stays on originalError).
+  // Refused-key messages are mion's own constant naming a caller-sent key, so safe to expose.
   const refusedKey = typeof err?.message === 'string' && err.message.startsWith(UNSAFE_PROPERTY_NAME_MESSAGE);
   const detail = refusedKey ? (err.message as string) : 'Parameters might be of the wrong type.';
   return new FatalError({

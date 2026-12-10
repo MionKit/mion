@@ -285,7 +285,7 @@ function addParamlessMiddlewares(context: ClientCallContext): void {
   }
 }
 
-/** A thrown validation error is typed, so it moves to its path; a server fail-fast parse-error is upgraded locally first. */
+/** Validation errors are typed, so they move to their path rather than `@thrownErrors`. */
 function resolveSubRequests(
   context: ClientCallContext,
   deserialized: ResponseBody,

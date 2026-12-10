@@ -95,7 +95,6 @@ export const PARSE_MODES = {
     parse: 'parseMutate',
   },
   mutateStrict: {
-    // Same JSON pair as `mutate`; the validator is the whole difference.
     encode: 'prepareForJsonMutate',
     decode: 'restoreFromJsonMutate',
     validate: 'validateStrict',

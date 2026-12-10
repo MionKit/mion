@@ -683,10 +683,8 @@ describe('Dispatch routes', () => {
         {headers: headersFromRecord({}), body: ''},
         {}
       );
-      // When rawBody is empty and parsedBody is undefined, parseRequestBody returns early
-      // leaving request.body as empty object, then route fails validation (correct behavior)
+      // Empty rawBody leaves request.body empty, so the route fails validation rather than JSON parsing.
       expect(response.hasErrors).toBeTruthy();
-      // Validation errors are unexpected errors (not part of return type union)
       expect(response.body[MION_ROUTES.thrownErrors]?.changeUserName).toMatchObject({
         'mion@isΣrrθr': true,
         type: 'parse-error',
@@ -962,7 +960,6 @@ describe('sanitizeParams', () => {
     // the padded value fails the email pattern, so validation rejects it untouched
     const padded = await dispatchJson('echoEmail', [RAW]);
     expect(padded.body[MION_ROUTES.thrownErrors]?.echoEmail).toMatchObject({type: 'parse-error'});
-    // a well-formed mixed-case value passes validation and is NOT lowercased
     const mixed = await dispatchJson('echoEmail', ['John@Example.COM']);
     expect(mixed.hasErrors).toBeFalsy();
     expect(mixed.body.echoEmail).toBe('John@Example.COM');
