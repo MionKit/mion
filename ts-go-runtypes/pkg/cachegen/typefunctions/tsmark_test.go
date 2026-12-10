@@ -218,6 +218,33 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 		t.Errorf("object with shared method must not annotate _r with T_obj2, got:\n%s", got)
 	}
 
+	fnRT := &reflection.RunType{ID: "fn1", Kind: reflection.KindFunction}
+	symRT := &reflection.RunType{ID: "sym1", Kind: reflection.KindSymbol}
+	for _, propCase := range []struct {
+		id   string
+		prop *reflection.RunType
+	}{
+		{"objFn", &reflection.RunType{Kind: reflection.KindPropertySignature, Name: "cb", IsSafeName: true, Child: fnRT}},
+		{"objSym", &reflection.RunType{Kind: reflection.KindPropertySignature, Name: "tag", IsSafeName: true, Child: symRT, Optional: true}},
+	} {
+		withNonData := &reflection.RunType{
+			ID:   propCase.id,
+			Kind: reflection.KindObjectLiteral,
+			Children: []*reflection.RunType{
+				{Kind: reflection.KindPropertySignature, Name: "req", IsSafeName: true, Child: strRT},
+				{Kind: reflection.KindPropertySignature, Name: "opt", IsSafeName: true, Child: strRT, Optional: true},
+				propCase.prop,
+			},
+		}
+		nonDataWalker := NewWalker(withNonData, "ruk_"+withNonData.ID, RemoveUnknownKeysEmitter{})
+		nonDataWalker.FamilyTag = "ruk"
+		nonDataWalker.Typed = true
+		nonDataDecl, _, _ := nonDataWalker.Compile()
+		if got := TsText(nonDataDecl); strings.Contains(got, ": T_"+propCase.id) {
+			t.Errorf("object with non-data prop (%s) must not annotate _r with T_%s, got:\n%s", propCase.id, propCase.id, got)
+		}
+	}
+
 	withCtor := &reflection.RunType{
 		ID:   "obj3",
 		Kind: reflection.KindObjectLiteral,

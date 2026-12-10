@@ -187,7 +187,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 	var props []safePropEmit
 	var indexSigs []*reflection.RunType
 	var symbolSig *reflection.RunType
-	hasSharedMethod := false
+	hasOmittedProp := false
 	for _, child := range objectMembers(rt) {
 		if resolved := ctx.ResolveRef(child); resolved != nil && resolved.Kind == reflection.KindIndexSignature {
 			indexSigs = append(indexSigs, resolved)
@@ -236,7 +236,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 			if !emitter.shareOrRefuse(SlotFunctionPropDropped, propertyWhere(resolved), resolved, ctx) {
 				return RTCode{Code: "", Type: CodeNS}
 			}
-			hasSharedMethod = true
+			hasOmittedProp = true
 			props = append(props, shared)
 			continue
 		}
@@ -254,8 +254,12 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 			if !emitter.shareOrRefuse(slot, propertyWhere(resolved), resolved, ctx) {
 				return RTCode{Code: "", Type: CodeNS}
 			}
+			hasOmittedProp = true
 			props = append(props, shared)
 			continue
+		}
+		if isStrippedUnionMember(propResolved, ctx) {
+			hasOmittedProp = true
 		}
 		expr, ok := safeChildExpr(resolved.Child, accessor, ctx)
 		if !ok {
@@ -288,8 +292,8 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 		return RTCode{Code: "return {}", Type: CodeRB}
 	}
 	cloneRT := rt
-	if hasSharedMethod {
-		// T_<id> omits method members, so annotating _r with T_<id> triggers TS2353 on the shared method key.
+	if hasOmittedProp {
+		// T_<id> omits methods and non-data properties, so annotating _r with T_<id> triggers TS2353/TS7053.
 		cloneRT = nil
 	}
 	clone := buildSafeObjectClone(cloneRT, props, ctx)
