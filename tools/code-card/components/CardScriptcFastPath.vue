@@ -2,19 +2,19 @@
 // Four-step scriptc fast-path scene for CardLoop: shows each pipeline stage and its generated TS.
 import {at, highlightSnippet} from './shared.ts';
 
-export type FastPathStage = {
+type FastPathStage = {
   pill: string;
   title: string;
   label: string;
   expr: string;
   file: string;
-  code: string[];
+  code: readonly string[];
   note: string;
 };
 
 const props = defineProps<{
-  step: number;
-  stages: FastPathStage[];
+  step: 0 | 1 | 2 | 3;
+  stages: readonly [FastPathStage, FastPathStage, FastPathStage, FastPathStage];
 }>();
 
 if (props.stages.length !== 4)
@@ -39,7 +39,7 @@ const codeHtml = await highlightSnippet(active.code.join('\n'));
     <div class="cc-sfp-steps">
       <template v-for="(stage, i) in stages" :key="i">
         <i v-if="i > 0">→</i>
-        <b :class="{'cc-sfp-now': i === step, 'cc-sfp-done': i < step}" data-check="one-line">{{ stage.pill }}</b>
+        <b :class="{'cc-step-now': i === step, 'cc-step-done': i < step}" data-check="one-line">{{ stage.pill }}</b>
       </template>
     </div>
 

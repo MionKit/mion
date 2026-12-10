@@ -38,5 +38,5 @@ export const isTileValue = (value: string) => [...value].length > 0 && [...value
 export const at = (start: number, until?: number) => ({'--cc-at': start, ...(until === undefined ? {} : {'--cc-until': until})});
 
 /** What a CardLanes provides its lanes. */
-export type Gate = {name: string; step: {'--cc-i': number}};
+export type Gate = {name: string; step: {'--cc-i': number}; loop?: boolean};
 export const GATE_KEY = Symbol('code-card-gate');

@@ -26,10 +26,13 @@ props, its limits, how it enters. Add a component → add its entry ([content.md
   - Props: `added`, `removed` (whole numbers), `label`. Enters: rises, then the squares fade in.
 
 - **`CardLanes`** + **`CardLane`**: lanes that run to one shared wall (a compiler, a check): each passes or bounces.
-  - Props: `CardLanes` `gate` (wall name), `outcome` (header over the results); `CardLane` `label`, `detail`,
-    `steps` (`[{label, value}]`, value = one line of code), `result`, `note`, `stopped`, `packet` (≤ 8 characters).
+  - Props: `CardLanes` `gate` (wall name), `outcome` (header over the results), optional loop header `steps` (2+
+    labels), `activeStep` (index), `stepTitle`; `CardLane` `label`, `detail`, `steps` (`[{label, value}]`, value =
+    one line of code), `result`, `note`, `stopped`, `packet` (≤ 8 characters), optional `state` (`active` / `wait` /
+    `settled`, inside a looping `CardLanes` in a `CardLoop`).
   - Limits: 1 to 3 steps per lane. Enters: wall, then per lane its name, steps pop, a packet runs to the wall,
-    passes (olive) or bounces (red ✕, lane shakes and greys out), then the result pops.
+    passes (olive) or bounces (red ✕, lane shakes and greys out), then the result pops. In loop mode, `--cc-at`
+    drives the `active` lane while `wait` dims and `settled` stays complete.
   - `step` ≈ `0.8s` leaves time to read.
 
 - **`CardLoop`**: shows its items one at a time, in place, looping forever (a mini card's content).
@@ -75,13 +78,6 @@ props, its limits, how it enters. Add a component → add its entry ([content.md
   - Props: `step` (`0` to `3`), `stages` (4 objects with `pill`, `title`, `label`, `expr`, `file`, `code` of 1 to 5
     lines, `note`).
   - Beats timed by `--cc-at`. Phones stack into one column.
-
-- **`CardJitWall`**: two-step `CardLoop` scene contrasting JIT runtime codegen against RunTypes build-time codegen.
-  - A `1 · JIT validators → 2 · RunTypes` header shows the active step title; `scene="jit"` animates the JIT lane
-    hitting the wall while RunTypes waits, and `scene="runtypes"` keeps JIT settled while RunTypes compiles through.
-  - Props: `scene` (`jit` or `runtypes`), `gate`, `outcome`, `stepTitles` (2 strings), `jit`, `runTypes` (each with
-    `label`, `detail`, `steps` of 1 to 3 `{label, value}`, `packet` ≤ 8 characters, `result`, `note`).
-  - Beats timed by `--cc-at`; `data-cc-at="travel"` rides the packet to the wall.
 
 Entrance order = render order. `CardFrame`'s `step` is the gap between two elements, `speed` one entrance.
 Bars: say in the subtitle what before and after are, or name them in `CardBars`.
