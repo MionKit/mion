@@ -5,14 +5,14 @@ import {
   ValidationError,
 } from '@mionjs/core';
 
-// Default server error (parseFailFast: true)
+// default server error (parseFailFast: true)
 const parseError: ParseError = new RpcError({
   statusCode: 422,
   type: 'parse-error',
   publicMessage: "Invalid params in 'createUser', validation failed.",
 });
 
-// Full error list (parseFailFast: false on the server, or always on the mion client)
+// parseFailFast: false on the server, or always on the client
 const validationError: ValidationError = new RpcError({
   statusCode: 422,
   type: 'validation-error',
