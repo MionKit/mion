@@ -54,6 +54,15 @@ type Operation struct {
 	VerdictFrom string
 }
 
+// SupportsTypedInput reports whether the operation accepts `{typedInput: true}` (validators only, never wire parsers).
+func (op Operation) SupportsTypedInput() bool {
+	switch op.FamilyTag {
+	case "val", "vst", "vuk", "verr", "vest", "veuk":
+		return true
+	}
+	return false
+}
+
 // registry is the complete operation set: the createX-backed operations plus the JSON value-level primitives the composites and
 // cross-family edges reference. Order is not load-bearing.
 var registry = []Operation{

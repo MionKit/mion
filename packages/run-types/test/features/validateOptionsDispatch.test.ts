@@ -34,6 +34,13 @@ describe('ValidateOptions — different option tuples dispatch to distinct cache
       createValidateFn<number[]>(undefined, {numberMode: 'notNaN'})
     );
   });
+
+  it('`typedInput: true` dispatches to a distinct cached factory from default validate', () => {
+    expect(createValidateFn<number[]>()).not.toBe(createValidateFn<number[]>(undefined, {typedInput: true}));
+    expect(createValidateFn<number[]>(undefined, {typedInput: true})).toBe(
+      createValidateFn<number[]>(undefined, {typedInput: true})
+    );
+  });
 });
 
 describe('ValidateOptions — schema-form ⇄ marker-form convergence', () => {

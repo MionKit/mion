@@ -174,7 +174,11 @@ jobs:
       # --quick: a PR needs correct answers, which catch a competitor broken by a rename, not publishable numbers.
       # typia runs too: the prebuilt image bakes its ttsc plugin, so its lane builds in seconds like the others.
       - name: Run the benchmarks
+        if: matrix.competitor != 'mion-scriptc'
         run: pnpm miondevx bench --quick --only ${{ matrix.competitor }}
+      - name: Run the typed-input validation benchmarks
+        if: matrix.competitor == 'mion-scriptc'
+        run: pnpm miondevx bench typed-validation --quick
       - name: Run the parse benchmarks
         run: pnpm miondevx bench parse --quick --only ${{ matrix.competitor }}
       - name: Run the serialization benchmarks

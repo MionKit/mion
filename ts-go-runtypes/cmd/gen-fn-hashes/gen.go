@@ -109,7 +109,7 @@ func collectEntries() []fnHashEntry {
 		for _, rejectCircular := range circularForks {
 			switch op.Axis {
 			case operations.AxisValidateOptions:
-				for _, subset := range constants.OptionSubsets(constants.ValidateOptions) {
+				for _, subset := range operations.ValidateOptionSubsets(op) {
 					addVariant(constants.ValidateVariantSuffix(subset), rejectCircular, operations.FnHashFor(op, subset, "", rejectCircular))
 				}
 			case operations.AxisJsonStrategy:

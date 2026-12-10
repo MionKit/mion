@@ -187,6 +187,10 @@ const SHARED_CASES_REPO_DIR = 'container/benchmarks/shared/cases';
 // One dir per suite ('validation', 'format-validation', 'realworld', 'strict'), which
 // is what every result row names, so the file is resolved rather than guessed.
 function caseSource(suite, group) {
+  if (suite === 'typed-validation') {
+    const dir = path.join(BENCH_DIR, 'shared/typed-validation-cases');
+    return path.posix.join('container/benchmarks/shared/typed-validation-cases', sourceFileIn(dir, group));
+  }
   return path.posix.join(SHARED_CASES_REPO_DIR, suite, sourceFileIn(path.join(SHARED_CASES_DIR, suite), group));
 }
 
@@ -354,8 +358,7 @@ export function buildValidationBench({resultsDir = RESULTS_DIR, outRoot = OUT_RO
 
   const sources = new Map();
   for (const comp of competitors) {
-    const dirName = comp === 'mion (scriptc)' ? 'mion' : comp;
-    sources.set(comp, extractCaseSources(path.join(COMPETITORS_DIR, dirName, 'cases.ts')));
+    sources.set(comp, extractCaseSources(path.join(COMPETITORS_DIR, comp, 'cases.ts')));
   }
 
   const isFormat = (row) => row.suite === 'format-validation';
@@ -895,42 +898,43 @@ export function buildParseBench({resultsDir = path.join(RESULTS_DIR, 'parse'), o
   return emitParseBench('parse', 'Parse', rows, competitors, byComp, sources, {outRoot, env});
 }
 
+// ── dedicated typed-input validation bench (scriptc vs Node, typedInput vs unknown) ──
+export function buildTypedValidationBench({
+  resultsDir = path.join(RESULTS_DIR, 'typed-validation'),
+  outRoot = OUT_ROOT,
+  env = ENV,
+} = {}) {
+  const results = readCompetitorResults(resultsDir);
+  if (results.length === 0) {
+    process.stderr.write(`skip typed-validation bench: no results in ${resultsDir} (run \`pnpm miondevx bench typed-validation\` first)\n`);
+    return 0;
+  }
+  const columns = BENCH_COLUMNS['typed-validation'];
+  const order = (a, b) => columns.indexOf(a) - columns.indexOf(b);
+  const competitors = results.map((r) => r.competitor).sort(order);
+  assertColumns('typed-validation', competitors);
+  const byComp = byCompetitor(results);
+  const rows = results.reduce((longest, r) => (r.cases.length > longest.length ? r.cases : longest), []);
+  const sources = new Map();
+  return emitValidationBench('typed-validation', 'Typed-Input Validation', rows, competitors, byComp, sources, {
+    outRoot,
+    env,
+    metrics: [
+      {key: 'validate', label: 'Is valid', metricLabel: 'Is valid on typed T structs (ops/sec, higher is better)'},
+      {key: 'validationErrors', label: 'Get errors', metricLabel: 'Get errors on typed T structs (ops/sec, higher is better)'},
+    ],
+  });
+}
+
 // ── scriptc native-vs-Node summary benches ───────────────────────────────────
 export function buildScriptcBench({
-  resultsDir = RESULTS_DIR,
   parseResultsDir = path.join(RESULTS_DIR, 'parse'),
   serializationResultsDir = path.join(RESULTS_DIR, 'serialization'),
   outRoot = OUT_ROOT,
   env = ENV,
 } = {}) {
-  const columns = BENCH_COLUMNS.scriptc;
+  const columns = BENCH_COLUMNS['scriptc-parse'];
   let total = 0;
-
-  const valResults = readCompetitorResults(resultsDir);
-  const valByComp = byCompetitor(valResults);
-  const nativeVal = valByComp.get('mion (scriptc)');
-  const nodeVal = valByComp.get('mion');
-  if (nativeVal && nodeVal) {
-    assertColumns('scriptc', columns);
-    const valRows = valResults.find((entry) => entry.competitor === 'mion').cases.filter((row) => row.suite !== 'format-validation');
-    const mionSources = extractCaseSources(path.join(COMPETITORS_DIR, 'mion', 'cases.ts'));
-    const byComp = new Map([
-      ['mion (scriptc)', nativeVal],
-      ['mion (node)', nodeVal],
-    ]);
-    const sources = new Map([
-      ['mion (scriptc)', mionSources],
-      ['mion (node)', mionSources],
-    ]);
-    total += emitValidationBench('scriptc', 'Native with scriptc (Validation)', valRows, columns, byComp, sources, {
-      outRoot,
-      env,
-      metrics: [
-        {key: 'validate', label: 'Is valid', metricLabel: 'Is valid: native binary vs Node (ops/sec, higher is better)'},
-        {key: 'validationErrors', label: 'Get errors', metricLabel: 'Get errors: native binary vs Node (ops/sec, higher is better)'},
-      ],
-    });
-  }
 
   const parseResults = readCompetitorResults(parseResultsDir);
   const parseByComp = byCompetitor(parseResults);
@@ -1026,8 +1030,10 @@ if (process.argv[1] && process.argv[1].endsWith('gen-docs.mjs')) {
   process.stdout.write(`parse bench: ${p} cases → container/website/site-layers/mion-io/public/bench-data/parse/\n`);
   const mergeNote = mergeScriptcSerialization() ? 'merged + stamped' : 'skipped (no serialization/index.json yet)';
   process.stdout.write(`serialization bench: ${mergeNote} → container/website/site-layers/mion-io/public/bench-data/serialization/index.json\n`);
+  const tv = buildTypedValidationBench();
+  process.stdout.write(`typed-validation bench: ${tv} cases → container/website/site-layers/mion-io/public/bench-data/typed-validation/\n`);
   const s = buildScriptcBench();
-  process.stdout.write(`scriptc bench: ${s} cases → container/website/site-layers/mion-io/public/bench-data/scriptc{,-parse,-serialization}/\n`);
+  process.stdout.write(`scriptc bench: ${s} cases → container/website/site-layers/mion-io/public/bench-data/scriptc-{parse,serialization}/\n`);
   const t = buildTypecostBench();
   process.stdout.write(`typecost bench: ${t} cases → container/website/site-layers/mion-io/public/bench-data/typecost/\n`);
   const c = buildCompiletimeBench();

@@ -259,3 +259,30 @@ func TestScriptcCast_TypedSignature(t *testing.T) {
 		t.Errorf("FnType(sck, obj1) = %q, want %q", got, "(v: unknown) => T_obj1")
 	}
 }
+
+func TestTypedInput_SignaturesAndCtxFn(t *testing.T) {
+	if got := FnTypeFor("val", "obj1", true); got != "(v: T_obj1) => boolean" {
+		t.Errorf("FnTypeFor(val, true) = %q", got)
+	}
+	if got := FnTypeFor("verr", "obj1", true); got != "(v: T_obj1, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[]" {
+		t.Errorf("FnTypeFor(verr, true) = %q", got)
+	}
+	valOp, _ := operations.ByName("validate")
+	typedKey := operations.FnHashFor(valOp, []string{constants.TypedInputOption}, "", false) + "_obj1"
+	if got := KeyLookupType(typedKey); got != "(v: T_obj1) => boolean" {
+		t.Errorf("KeyLookupType(typedInput validate) = %q", got)
+	}
+	objRT := &reflection.RunType{ID: "obj1", Kind: reflection.KindObjectLiteral}
+	ctxWalker := NewWalker(objRT, typedKey, ValidateEmitter{})
+	ctxWalker.FamilyTag = "val"
+	ctxWalker.Typed = true
+	ctxWalker.VariantOptions = map[string]bool{constants.TypedInputOption: true}
+	ctxWalker.Code = "return " + ctxWalker.createFnInContext("return true;", CodeRB, []string{"v", "i0"}, []string{"v", "i0"})
+	ctxCode := ctxWalker.ContextLines()
+	if got := TsText(ctxCode); !strings.Contains(got, "function(v: T_obj1,i0: number): boolean{") {
+		t.Errorf("typedInput ctxFn must type v and i0, got:\n%s", got)
+	}
+	if got := JsText(ctxCode); strings.Contains(got, "T_obj1") || strings.Contains(got, ": number") {
+		t.Errorf("JS ctxFn must strip types, got:\n%s", got)
+	}
+}

@@ -5,7 +5,6 @@ import path from 'node:path';
 import ts from 'typescript';
 import {REPO_ROOT} from '../../lib/env.mjs';
 import {ensureScriptc, execAsync, runPool, SCRIPTC_BIN} from '../../lib/scriptc.mjs';
-import {validationRoundFile} from './validation-rounds.mjs';
 
 const BENCH_DIR = path.join(REPO_ROOT, 'container/benchmarks');
 const RESULTS_DIR = process.env.MION_VALIDATION_BENCH_RESULTS_DIR ?? path.join(BENCH_DIR, 'results');
@@ -16,12 +15,19 @@ const RUN_TYPES_PKG = path.join(REPO_ROOT, 'packages/run-types');
 const RUN_TYPES_PKG_JSON = JSON.parse(readFileSync(path.join(RUN_TYPES_PKG, 'package.json'), 'utf8'));
 const SERIALIZATION_SUITE_DIR = path.join(RUN_TYPES_PKG, 'test/suites/serialization');
 
-const SCRIPTC_VALIDATION_COMPETITOR = 'mion (scriptc)';
-const SCRIPTC_VALIDATION_SLUG = 'mion-scriptc';
 const SCRIPTC_PARSE_COMPETITOR = 'mion (scriptc · parse · clone)';
 const SCRIPTC_PARSE_SLUG = 'mion-scriptc-parse-clone';
 const SCRIPTC_SERIALIZATION_COMPETITOR = 'scriptc (clone)';
 const SCRIPTC_SERIALIZATION_SLUG = 'mion-scriptc-clone';
+
+const TYPED_VALIDATION_CASES = [
+  {name: 'user_profile', type: 'UserProfile'},
+  {name: 'nested_order', type: 'Order'},
+  {name: 'api_request', type: 'ApiRequest'},
+  {name: 'payment', type: 'Payment'},
+  {name: 'batch_payload', type: 'BatchPayload'},
+  {name: 'telemetry', type: 'Telemetry'},
+];
 
 export function readSerializationGroups() {
   const src = readFileSync(path.join(SERIALIZATION_SUITE_DIR, 'index.ts'), 'utf8');
@@ -30,26 +36,6 @@ export function readSerializationGroups() {
   return [...spec.matchAll(/\b([A-Z_]+)\b/g)]
     .map(([, group]) => ({group, file: imports.get(group)}))
     .filter((entry) => Boolean(entry.file));
-}
-
-// Recorded as not-supported in merged JSON so slowest-participant fairness applies.
-const SCRIPTC_VALIDATION_SKIPS = new Map([
-  ['ATOMIC.symbol', 'Symbol not supported in scriptc 0.5.1'],
-  ['NATIVE.map_string_number', 'Map<string, number> -> Map<unknown, unknown> not supported in scriptc 0.5.1 (SC1090)'],
-  ['NATIVE.promise_string', 'Promise in unknown[] not supported in scriptc 0.5.1 (SC2009)'],
-  ['NATIVE.awaited_promise', 'Promise.resolve in sample array not supported in scriptc 0.5.1 (SC2009)'],
-  ['TUPLE.full_mion_tuple', 'Heterogeneous 6-element tuple sample array union not supported in scriptc 0.5.1 (SC2003)'],
-  ['TUPLE.tuple_multiple_trailing_optionals', 'Heterogeneous optional tuple sample array union not supported in scriptc 0.5.1 (SC2003)'],
-  ['UNION.circular_union', 'Self-referential heterogeneous union sample array not supported in scriptc 0.5.1 (SC2009)'],
-  ['OBJECT.rpc_error_class', 'Function-local generic class not supported in scriptc 0.5.1 (SC1090)'],
-]);
-
-export function scriptcValidationSkipReason(key) {
-  const direct = SCRIPTC_VALIDATION_SKIPS.get(key);
-  if (direct) return direct;
-  if (key.startsWith('DATETIME.') && !/^DATETIME\.date($|_)/.test(key)) return 'Temporal not supported in scriptc 0.5.1';
-  if (key.startsWith('CIRCULAR_REFS.')) return 'Cyclic sample construction via `any` mutation not supported in scriptc 0.5.1 (SC1090)';
-  return null;
 }
 
 const SCRIPTC_PARSE_SKIPS = new Map([
@@ -403,168 +389,83 @@ export function runScriptcParse({timeMs = 50, noTiming = false, caseFilter = '',
   return result;
 }
 
-// Leave `valid` unwrapped so valid samples stay typed structs instead of dynamic `any`.
-export function normalizeValidationCaseFile(file) {
-  const raw = readFileSync(file, 'utf8').replaceAll('as never', 'as any');
-  const sf = ts.createSourceFile(file, raw, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const replacements = [];
+export async function buildTypedValidation(caseFilter = '') {
+  const {scriptcVersion, stageDir, srcDir, outDir, binDir} = prepareStage('typed-validation');
+  const casesDir = path.join(srcDir, 'typed-validation-cases');
+  cpSync(path.join(BENCH_DIR, 'shared/typed-validation-cases'), casesDir, {recursive: true});
 
-  const wrapInvalidInReturn = (expr) => {
-    let target = expr;
-    while (target && ts.isParenthesizedExpression(target)) target = target.expression;
-    if (!target || !ts.isObjectLiteralExpression(target)) return;
-    for (const prop of target.properties) {
-      if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === 'invalid') {
-        replacements.push({start: prop.getStart(sf), end: prop.getEnd(), text: 'invalid: __asUnknownArray(invalid)'});
-        continue;
-      }
-      if (!ts.isPropertyAssignment(prop)) continue;
-      const name = ts.isIdentifier(prop.name) || ts.isStringLiteralLike(prop.name) ? prop.name.text : null;
-      const init = prop.initializer;
-      const wrapEmptyValid = name === 'valid' && ts.isArrayLiteralExpression(init) && init.elements.length === 0;
-      if (name !== 'invalid' && !wrapEmptyValid) continue;
-      const start = init.getStart(sf);
-      const end = init.getEnd();
-      replacements.push({start, end, text: `__asUnknownArray(${raw.slice(start, end)})`});
-    }
-  };
-
-  const visit = (node) => {
-    if (ts.isPropertyAssignment(node) || ts.isMethodDeclaration(node)) {
-      const name = ts.isIdentifier(node.name) || ts.isStringLiteralLike(node.name) ? node.name.text : null;
-      if (name === 'getSamples') {
-        const fn = ts.isPropertyAssignment(node) ? node.initializer : node;
-        if (fn && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn) || ts.isMethodDeclaration(fn)) && fn.body) {
-          if (ts.isBlock(fn.body)) {
-            for (const stmt of fn.body.statements) {
-              if (ts.isReturnStatement(stmt) && stmt.expression) wrapInvalidInReturn(stmt.expression);
-            }
-          } else {
-            wrapInvalidInReturn(fn.body);
-          }
-        }
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sf);
-
-  if (replacements.length === 0) {
-    if (raw !== readFileSync(file, 'utf8')) writeFileSync(file, raw);
-    return;
-  }
-  replacements.sort((a, b) => b.start - a.start);
-  let out = raw;
-  for (const rep of replacements) out = out.slice(0, rep.start) + rep.text + out.slice(rep.end);
-  out = `function __asUnknownArray(items: unknown[]): unknown[] {\n  return items;\n}\n${out}`;
-  writeFileSync(file, out);
-}
-
-export async function buildScriptcValidation(caseFilter = '') {
-  const {scriptcVersion, stageDir, srcDir, outDir, binDir} = prepareStage('validation');
-  const casesDir = path.join(srcDir, 'cases');
-  cpSync(path.join(BENCH_DIR, 'shared/cases'), casesDir, {recursive: true});
-
-  const typesFile = path.join(casesDir, 'types.ts');
-  if (existsSync(typesFile)) {
-    writeFileSync(
-      typesFile,
-      readFileSync(typesFile, 'utf8').replace(
-        'getSamples: () => {valid: unknown[]; invalid: unknown[]};',
-        'getSamples: () => {valid: readonly unknown[]; invalid: readonly unknown[]};'
-      )
+  const active = TYPED_VALIDATION_CASES.filter(
+    (entry) => !caseFilter || `TYPED_VALIDATION.${entry.name}`.toLowerCase().includes(caseFilter.toLowerCase())
+  );
+  const typeImports = [...new Set(active.map((entry) => `type ${entry.type}`))].join(', ');
+  const entryFile = 'typed-validation.ts';
+  const lines = [
+    `import '@mionjs/run-types/formats';`,
+    `import {createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';`,
+    `import {keepSinksAlive, parseBenchConfig, runTypedValidationCase} from './harness.ts';`,
+    `import {TYPED_VALIDATION${typeImports ? `, ${typeImports}` : ''}} from './typed-validation-cases/index.ts';`,
+    `const config = parseBenchConfig();`,
+  ];
+  for (const item of active) {
+    const key = `TYPED_VALIDATION.${item.name}`;
+    lines.push(
+      `runTypedValidationCase<${item.type}>(${JSON.stringify(key)}, 'TYPED_VALIDATION', ${JSON.stringify(item.name)}, () => TYPED_VALIDATION[${JSON.stringify(item.name)}].getSamples(), () => createValidateFn<${item.type}>(undefined, {typedInput: true}), () => { const fn = createGetValidationErrorsFn<${item.type}>(undefined, {typedInput: true}); return (v: ${item.type}) => fn(v).length === 0; }, () => createValidateFn<${item.type}>(), () => { const fn = createGetValidationErrorsFn<${item.type}>(); return (v: unknown) => fn(v).length === 0; }, config);`
     );
   }
-
-  const normalizeStagedCases = (dir) => {
-    for (const entry of readdirSync(dir, {withFileTypes: true})) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) normalizeStagedCases(full);
-      else if (entry.name.endsWith('.ts') && entry.name !== 'types.ts') normalizeValidationCaseFile(full);
-    }
-  };
-  normalizeStagedCases(casesDir);
-
-  const sharedMeta = collectSharedCaseMeta(casesDir);
-  stripSkippedCases(casesDir, sharedMeta, (key) => Boolean(scriptcValidationSkipReason(key)));
-
-  const {header, entries} = parseObjectLiteralProperties(path.join(BENCH_DIR, 'competitors/mion/cases.ts'), 'cases');
-  const entryMap = new Map(entries.map((entry) => [entry.key, entry.text]));
-  const cleanedHeader = header.replace(/^import \{NOT_SUPPORTED.*$/gm, '').replace(/^import type \* as TFT.*$/gm, '');
-
-  const byFile = new Map();
-  for (const item of sharedMeta) {
-    if (scriptcValidationSkipReason(item.key)) continue;
-    if (caseFilter && !item.key.toLowerCase().includes(caseFilter.toLowerCase())) continue;
-    const expr = entryMap.get(item.key);
-    if (!expr || expr === 'NOT_SUPPORTED') continue;
-    const fileKey = `${item.suite}/${item.group}`;
-    if (!byFile.has(fileKey)) byFile.set(fileKey, []);
-    byFile.get(fileKey).push(item);
-  }
-
-  const shards = [];
-  for (const [fileKey, items] of byFile) {
-    const group = items[0].group;
-    const chunkSize = group === 'STRING_FORMAT' ? 12 : group === 'OBJECT' ? 16 : 100;
-    for (let offset = 0; offset < items.length; offset += chunkSize) {
-      const slice = items.slice(offset, offset + chunkSize);
-      const id = `val-${fileKey.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase()}-${Math.floor(offset / chunkSize)}`;
-      const entryFile = `${id}.ts`;
-      const lines = [
-        `import '@mionjs/run-types/formats';`,
-        `import {keepSinksAlive, parseBenchConfig, runValidationCase} from './harness.ts';`,
-        `import {${group}} from './cases/${slice[0].relFile}';`,
-        cleanedHeader,
-        `const config = parseBenchConfig();`,
-      ];
-      for (const item of slice) {
-        const parts = parseEntryParts(entryMap.get(item.key));
-        lines.push(
-          `runValidationCase(${JSON.stringify(item.key)}, ${JSON.stringify(item.suite)}, ${JSON.stringify(item.group)}, ${JSON.stringify(item.name)}, () => ${group}[${JSON.stringify(item.name)}].getSamples(), ${parts.build ?? 'null'}, ${parts.buildErrors ?? 'null'}, config);`
-        );
-      }
-      lines.push(`if (keepSinksAlive() < 0) console.log('');`);
-      writeFileSync(path.join(srcDir, entryFile), lines.join('\n') + '\n');
-      shards.push({id, entryFile, fileKey});
-    }
-  }
+  lines.push(`if (keepSinksAlive() < 0) console.log('');`);
+  writeFileSync(path.join(srcDir, entryFile), lines.join('\n') + '\n');
+  const shards = [{id: 'typed-validation', entryFile, group: 'TYPED_VALIDATION'}];
 
   return finalizeStage(stageDir, outDir, binDir, shards, {
     scriptcVersion,
     shards,
-    allCases: sharedMeta.map(({key, suite, group, name}) => ({key, suite, group, name})),
+    allCases: TYPED_VALIDATION_CASES.map(({name}) => ({
+      key: `TYPED_VALIDATION.${name}`,
+      suite: 'typed-validation',
+      group: 'TYPED_VALIDATION',
+      name,
+    })),
   });
 }
 
-export function runScriptcValidationRound({round, timeMs = 50, noTiming = false, caseFilter = '', resultsDir = RESULTS_DIR} = {}) {
-  const {manifest, measured} = runShards('validation', {timeMs, noTiming, caseFilter});
+function parseTypedValidationOutput(stdout) {
+  const measured = new Map();
+  for (const line of stdout.split('\n')) {
+    if (!line.startsWith('@@scriptc-bench\t')) continue;
+    const parsed = JSON.parse(line.slice('@@scriptc-bench\t'.length));
+    measured.set(parsed.key, parsed);
+  }
+  return measured;
+}
+
+function buildTypedValidationResult({competitor, slug, runtime, envNode, manifest, measured, mode, timeMs, noTiming, caseFilter}) {
   const cases = [];
   const validateSummary = {ok: 0, fail: 0, errored: 0, notSupported: 0};
   const errorsSummary = {ok: 0, fail: 0, errored: 0, notSupported: 0};
   const filterLower = caseFilter.toLowerCase();
   for (const item of manifest.allCases) {
     if (filterLower && !item.key.toLowerCase().includes(filterLower)) continue;
-    const reason = scriptcValidationSkipReason(item.key);
-    const rec = measured.get(item.key) ?? {
+    const rec = measured.get(item.key);
+    const metrics = rec?.[mode] ?? {validate: notSupportedMetric(), validationErrors: notSupportedMetric()};
+    bumpSummary(validateSummary, metrics.validate.status);
+    bumpSummary(errorsSummary, metrics.validationErrors.status);
+    cases.push({
       key: item.key,
       suite: item.suite,
       group: item.group,
       name: item.name,
       samplesOverridden: false,
-      validate: notSupportedMetric(reason),
-      validationErrors: notSupportedMetric(reason),
-    };
-    bumpSummary(validateSummary, rec.validate.status);
-    bumpSummary(errorsSummary, rec.validationErrors.status);
-    cases.push(rec);
+      validate: metrics.validate,
+      validationErrors: metrics.validationErrors,
+    });
   }
-  const result = {
-    competitor: SCRIPTC_VALIDATION_COMPETITOR,
+  return {
+    competitor,
+    slug,
     generatedAt: new Date().toISOString(),
-    runtime: 'scriptc',
+    runtime,
     skippedGroups: [],
-    env: {node: `scriptc ${manifest.scriptcVersion}`, timeMs, noTiming, ...(round ? {round} : {})},
+    env: {node: envNode, timeMs, noTiming},
     cases,
     summary: {
       total: cases.length,
@@ -574,12 +475,107 @@ export function runScriptcValidationRound({round, timeMs = 50, noTiming = false,
       errored: validateSummary.errored + errorsSummary.errored,
     },
   };
-  if (!caseFilter) {
-    const dest = round ? validationRoundFile(resultsDir, SCRIPTC_VALIDATION_SLUG, round) : path.join(resultsDir, `${SCRIPTC_VALIDATION_SLUG}.json`);
-    mkdirSync(path.dirname(dest), {recursive: true});
-    writeFileSync(dest, JSON.stringify(result, null, 2) + '\n');
+}
+
+export function runTypedValidation({
+  timeMs = 50,
+  noTiming = false,
+  caseFilter = '',
+  resultsDir = path.join(RESULTS_DIR, 'typed-validation'),
+} = {}) {
+  const stageDir = path.join(DIST_DIR, 'typed-validation');
+  const outDir = path.join(stageDir, '.out');
+  const binDir = path.join(stageDir, '.bin');
+  const manifest = JSON.parse(readFileSync(path.join(stageDir, 'manifest.json'), 'utf8'));
+  const args = ['--time-ms', String(timeMs)];
+  if (noTiming) args.push('--no-timing');
+  if (caseFilter) args.push('--case', caseFilter);
+
+  const shard = manifest.shards[0];
+  const scriptcRun = spawnSync(path.join(binDir, shard.id), args, {encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
+  if (scriptcRun.status !== 0) {
+    throw new Error(`scriptc-bench: typed-validation scriptc exited ${scriptcRun.status}:\n${scriptcRun.stdout}\n${scriptcRun.stderr}`);
   }
-  return result;
+  const scriptcMeasured = parseTypedValidationOutput(scriptcRun.stdout);
+
+  const nodeDir = path.join(stageDir, '.out-node');
+  rmSync(nodeDir, {recursive: true, force: true});
+  cpSync(outDir, nodeDir, {recursive: true, verbatimSymlinks: true});
+  const distLink = path.join(nodeDir, 'run-types-dist');
+  if (!existsSync(distLink)) symlinkSync(path.join(RUN_TYPES_PKG, 'dist'), distLink);
+  const nodeExports = {};
+  for (const [subpath, conditions] of Object.entries(RUN_TYPES_PKG_JSON.exports)) {
+    const distRel = typeof conditions === 'string' ? conditions : conditions.default;
+    if (distRel) nodeExports[subpath] = distRel.replace(/^\.\/dist\//, './run-types-dist/');
+  }
+  writeFileSync(path.join(nodeDir, 'package.json'), JSON.stringify({name: RUN_TYPES_PKG_JSON.name, type: 'module', exports: nodeExports}, null, 2));
+
+  const nodeEntry = path.join(nodeDir, 'src', shard.entryFile);
+  const nodeRun = spawnSync(process.execPath, [nodeEntry, ...args], {cwd: nodeDir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
+  if (nodeRun.status !== 0) {
+    throw new Error(`scriptc-bench: typed-validation node exited ${nodeRun.status}:\n${nodeRun.stdout}\n${nodeRun.stderr}`);
+  }
+  const nodeMeasured = parseTypedValidationOutput(nodeRun.stdout);
+
+  const results = [
+    buildTypedValidationResult({
+      competitor: 'mion (scriptc, typedInput)',
+      slug: 'mion-scriptc-typed-input',
+      runtime: 'scriptc',
+      envNode: `scriptc ${manifest.scriptcVersion}`,
+      manifest,
+      measured: scriptcMeasured,
+      mode: 'typed',
+      timeMs,
+      noTiming,
+      caseFilter,
+    }),
+    buildTypedValidationResult({
+      competitor: 'mion (scriptc, unknown)',
+      slug: 'mion-scriptc-unknown',
+      runtime: 'scriptc',
+      envNode: `scriptc ${manifest.scriptcVersion}`,
+      manifest,
+      measured: scriptcMeasured,
+      mode: 'unknown',
+      timeMs,
+      noTiming,
+      caseFilter,
+    }),
+    buildTypedValidationResult({
+      competitor: 'mion (node, typedInput)',
+      slug: 'mion-node-typed-input',
+      runtime: 'node',
+      envNode: process.version,
+      manifest,
+      measured: nodeMeasured,
+      mode: 'typed',
+      timeMs,
+      noTiming,
+      caseFilter,
+    }),
+    buildTypedValidationResult({
+      competitor: 'mion (node, unknown)',
+      slug: 'mion-node-unknown',
+      runtime: 'node',
+      envNode: process.version,
+      manifest,
+      measured: nodeMeasured,
+      mode: 'unknown',
+      timeMs,
+      noTiming,
+      caseFilter,
+    }),
+  ];
+
+  if (!caseFilter) {
+    mkdirSync(resultsDir, {recursive: true});
+    for (const result of results) {
+      writeFileSync(path.join(resultsDir, `${result.slug}.json`), JSON.stringify(result, null, 2) + '\n');
+    }
+  }
+  const errored = results.reduce((sum, r) => sum + r.summary.errored + r.summary.fail, 0);
+  return {results, errored};
 }
 
 const UNUSED_SERIALIZATION_THUNKS = new Set([
@@ -771,11 +767,11 @@ if (import.meta.main) {
     process.exit(2);
   }
   try {
-    if (cmd === 'build-validation') {
-      await buildScriptcValidation(caseFilter);
-    } else if (cmd === 'run-validation') {
-      const res = runScriptcValidationRound({round, timeMs, noTiming, caseFilter});
-      process.exit(res.summary.errored > 0 ? 1 : 0);
+    if (cmd === 'build-typed-validation') {
+      await buildTypedValidation(caseFilter);
+    } else if (cmd === 'run-typed-validation') {
+      const res = runTypedValidation({timeMs, noTiming, caseFilter});
+      process.exit(res.errored > 0 ? 1 : 0);
     } else if (cmd === 'build-parse') {
       await buildScriptcParse(caseFilter);
     } else if (cmd === 'run-parse') {
@@ -787,7 +783,7 @@ if (import.meta.main) {
       const res = runScriptcSerialization({timeMs, noTiming, caseFilter});
       process.exit(res.summary.errored > 0 ? 1 : 0);
     } else {
-      console.error('usage: scriptc-bench.mjs <build-validation|run-validation|build-parse|run-parse|build-serialization|run-serialization>');
+      console.error('usage: scriptc-bench.mjs <build-typed-validation|run-typed-validation|build-parse|run-parse|build-serialization|run-serialization>');
       process.exit(2);
     }
   } catch (err) {

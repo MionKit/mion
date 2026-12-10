@@ -95,6 +95,28 @@ type FnVariant struct {
 	FnHash         string
 }
 
+// ValidateOptionSubsets returns the valid ValidateOptions subsets for op, excluding typedInput on non-validator ops.
+func ValidateOptionSubsets(op Operation) [][]string {
+	subsets := constants.OptionSubsets(constants.ValidateOptions)
+	if op.SupportsTypedInput() {
+		return subsets
+	}
+	out := make([][]string, 0, len(subsets))
+	for _, subset := range subsets {
+		hasTypedInput := false
+		for _, name := range subset {
+			if name == constants.TypedInputOption {
+				hasTypedInput = true
+				break
+			}
+		}
+		if !hasTypedInput {
+			out = append(out, subset)
+		}
+	}
+	return out
+}
+
 // AllFnVariants enumerates every (operation, call-site args) combination the registry can produce, each CircularGuarded op twice.
 // Both the collision guard and the fnHash reverse map read this one enumeration, so they can never drift.
 func AllFnVariants() []FnVariant {
@@ -116,7 +138,7 @@ func AllFnVariants() []FnVariant {
 		for _, rejectCircular := range circularVariants {
 			switch op.Axis {
 			case AxisValidateOptions:
-				for _, subset := range constants.OptionSubsets(constants.ValidateOptions) {
+				for _, subset := range ValidateOptionSubsets(op) {
 					add(op, subset, "", rejectCircular)
 				}
 			case AxisJsonStrategy:

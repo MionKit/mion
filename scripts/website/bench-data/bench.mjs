@@ -218,17 +218,12 @@ function benchBun() {
   return process.env.MION_VALIDATION_BENCH_BUN !== '0';
 }
 
-// Mirrors result.ts: non-node/scriptc runtimes use a subdir so the published node table stays untouched.
-const runtimeResultsDir = (runtime) => (runtime === 'node' || runtime === 'scriptc' ? RESULTS_DIR : join(RESULTS_DIR, runtime));
+// Mirrors result.ts: non-node runtimes use a subdir so the published node table stays untouched.
+const runtimeResultsDir = (runtime) => (runtime === 'node' ? RESULTS_DIR : join(RESULTS_DIR, runtime));
 
 // Built once so bun runs dist/run.mjs without transpiling TS: the repo's only check of bundle portability.
 function buildOne(cfg, competitor) {
   console.log(`-------- competitor: ${competitor} --------`);
-  if (isScriptcTarget(competitor)) {
-    if (runScriptcBench('build-validation') === 0) return true;
-    console.log(`==> competitor '${competitor}' DID NOT RUN (scriptc build failed) - no results written, its column will be missing from the tables`);
-    return false;
-  }
   if (runInContainer(cfg, ['sh', '-c', `cd competitors/${competitor} && pnpm run build`]) === 0) return true;
   console.log(`==> competitor '${competitor}' DID NOT RUN (build failed) - no results written, its column will be missing from the tables`);
   return false;
@@ -237,12 +232,10 @@ function buildOne(cfg, competitor) {
 // Failures get distinct messages, needing opposite reactions: no round result = startup broke, the lane stops.
 // A non-zero exit WITH one = errored cases, still merged. A `fail` exits 0 (see shared/harness/result.ts).
 function runCompetitors(cfg, competitors, withBun = benchBun()) {
-  const broken = competitors.filter((competitor) => !buildOne(cfg, competitor));
-  const built = competitors.filter((competitor) => !broken.includes(competitor));
+  const jsCompetitors = competitors.filter((competitor) => !isScriptcTarget(competitor));
+  const broken = jsCompetitors.filter((competitor) => !buildOne(cfg, competitor));
+  const built = jsCompetitors.filter((competitor) => !broken.includes(competitor));
   const runRound = (lane, round, timeMs) => {
-    if (lane.runtime === 'scriptc') {
-      return runScriptcBench('run-validation', {MION_VALIDATION_BENCH_ROUND: String(round), MION_VALIDATION_BENCH_TIME_MS: String(timeMs)}) === 0;
-    }
     const cmd = `cd competitors/${lane.competitor} && MION_VALIDATION_BENCH_ROUND=${round} MION_VALIDATION_BENCH_TIME_MS=${timeMs} ${lane.cmd}`;
     return runInContainer(cfg, ['sh', '-c', cmd]) === 0;
   };
@@ -258,7 +251,7 @@ export function runValidationRounds(competitors, {runRound, withBun = benchBun()
   if (withBun) jsRuntimes.push(['bun', `MION_VALIDATION_BENCH_SKIP_GROUPS=${BUN_SKIP_GROUPS} bun dist/run.mjs`]);
   const broken = new Set();
   const lanes = competitors.flatMap((competitor) =>
-    (isScriptcTarget(competitor) ? [['scriptc', 'scriptc']] : jsRuntimes).map(([runtime, cmd]) => ({
+    jsRuntimes.map(([runtime, cmd]) => ({
       competitor,
       runtime,
       cmd,
@@ -554,8 +547,20 @@ function cmdParse(cfg) {
   return broken;
 }
 
+function cmdTypedValidation(cfg) {
+  ensureArtifacts('all');
+  const timeMs = process.env.MION_VALIDATION_BENCH_TIME_MS ?? '50';
+  console.log('-------- typed-validation (scriptc + node) --------');
+  if (runScriptcBench('build-typed-validation') !== 0) die('bench: typed-validation build failed');
+  if (runScriptcBench('run-typed-validation', {MION_VALIDATION_BENCH_TIME_MS: String(timeMs)}) !== 0) {
+    die('bench: typed-validation run failed');
+  }
+  if (!process.env.MION_VALIDATION_BENCH_CASE) publishSubdirDocdata(cfg, 'typed-validation');
+}
+
 function cmdWebsiteBench(cfg) {
   const broken = cmdFullbench(cfg);
+  cmdTypedValidation(cfg);
   cmdParse(cfg);
   cmdSerialization(cfg);
   // compiletime and audit are omitted (slow, no page renders them); run via bench compiletime / bench audit.
@@ -574,7 +579,11 @@ function cmdBuild(cfg, name) {
   ensurePrereqs(cfg);
   if (name) {
     if (isScriptcTarget(name)) {
-      if (runScriptcBench('build-validation') !== 0 || runScriptcBench('build-parse') !== 0 || runScriptcBench('build-serialization') !== 0) {
+      if (
+        runScriptcBench('build-typed-validation') !== 0 ||
+        runScriptcBench('build-parse') !== 0 ||
+        runScriptcBench('build-serialization') !== 0
+      ) {
         die(`bench: build '${name}' FAILED - see output above`);
       }
       return;
@@ -587,7 +596,11 @@ function cmdBuild(cfg, name) {
     console.log(`-------- build: ${competitor} --------`);
     // Build all targets to surface every failure, then exit non-zero so smoke stays a real gate.
     if (isScriptcTarget(competitor)) {
-      if (runScriptcBench('build-validation') !== 0 || runScriptcBench('build-parse') !== 0 || runScriptcBench('build-serialization') !== 0) {
+      if (
+        runScriptcBench('build-typed-validation') !== 0 ||
+        runScriptcBench('build-parse') !== 0 ||
+        runScriptcBench('build-serialization') !== 0
+      ) {
         console.log(`==> build '${competitor}' FAILED`);
         failures++;
       }
@@ -722,6 +735,7 @@ function dispatch(cfg, args) {
     case 'bench-one': return (requireEngine(cfg), cmdBenchOne(cfg, rest[0]));
     case 'fullbench': return (requireEngine(cfg), cmdFullbench(cfg));
     case 'serialization': return (requireEngine(cfg), cmdSerialization(cfg));
+    case 'typed-validation': return cmdTypedValidation(cfg);
     case 'parse': return (requireEngine(cfg), cmdParse(cfg));
     case 'website-bench': return (requireEngine(cfg), cmdWebsiteBench(cfg));
     case 'build': return (requireEngine(cfg), cmdBuild(cfg, rest[0]));

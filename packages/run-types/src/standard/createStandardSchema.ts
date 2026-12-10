@@ -76,11 +76,11 @@ function createStandardSchemaImpl(valOrSchema?: unknown, _options?: unknown, ids
 /** Sync Standard Schema v1 (mirrors `createValidateFn`); narrows to `DataOnly<T>` (serialisable projection). */
 export const createStandardSchema = createStandardSchemaImpl as unknown as (<T>(
   runType: RunType<T>,
-  options?: CompTimeFnArgs<ValidateOptions>,
+  options?: CompTimeFnArgs<Omit<ValidateOptions, 'typedInput'>>,
   ids?: InjectTypeFnArgs<T, 'validate', 'validationErrors', 'jsonSchema'>
 ) => RTStandardSchemaV1<DataOnly<T>>) &
   (<T>(
     val?: T,
-    options?: CompTimeFnArgs<ValidateOptions>,
+    options?: CompTimeFnArgs<Omit<ValidateOptions, 'typedInput'>>,
     ids?: InjectTypeFnArgs<T, 'validate', 'validationErrors', 'jsonSchema'>
   ) => RTStandardSchemaV1<DataOnly<T>>);

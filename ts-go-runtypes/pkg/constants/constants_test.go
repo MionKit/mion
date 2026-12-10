@@ -25,9 +25,9 @@ func TestOptionSubsetsTakeOneValuePerGroup(t *testing.T) {
 }
 
 func TestOptionSubsetsDropOnlyImpossibleCombinations(t *testing.T) {
-	// T and M are the two non-default numberMode values, so plain, T and M are the only 3 subsets.
-	if got := len(OptionSubsets(ValidateOptions)); got != 3 {
-		t.Errorf("ValidateOptions subsets = %d, want 3", got)
+	// T and M are the two non-default numberMode values (3 choices), crossed with typedInput I (2 choices) = 6 subsets.
+	if got := len(OptionSubsets(ValidateOptions)); got != 6 {
+		t.Errorf("ValidateOptions subsets = %d, want 6", got)
 	}
 	for _, subset := range OptionSubsets(ValidateOptions) {
 		if suffix := ValidateVariantSuffix(subset); strings.Contains(suffix, "T") && strings.Contains(suffix, "M") {

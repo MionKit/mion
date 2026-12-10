@@ -78,6 +78,11 @@ function twoFns<T>(_value?: T, fns?: InjectTypeFnArgs<T, 'validate', 'validation
 }
 const twoFnsSlot = twoFns<Shape>();
 
+const isTypedUser = createValidateFn<User>(undefined, {typedInput: true});
+const typedUserErrors = createGetValidationErrorsFn<User>(undefined, {typedInput: true});
+const isTypedShape = createValidateFn<Shape>(undefined, {typedInput: true});
+const isTypedTree = createValidateFn<TreeNode>(undefined, {typedInput: true});
+
 const user: User = {
   id: 1, name: 'ann', createdAt: new Date(0), address: {street: 's', zip: 1}, roles: ['admin'], meta: {a: 1},
   lookup: new Map([['home', {street: 'h', zip: 2}]]), big: 10n, account: new Account(7, new Date(1)), greet: () => 'hi',
@@ -88,6 +93,10 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   invalid: isUser({...user, id: 'x'}),
   strictRejectsExtra: strictUser({...user, extra: true}),
   errors: userErrors({...user, id: 'x'}),
+  typedValid: isTypedUser(user),
+  typedErrors: typedUserErrors(user).length,
+  typedShape: isTypedShape({kind: 'circle', r: 1}),
+  typedTree: isTypedTree({value: 'a', children: [{value: 'b', children: []}]}),
   shapes: [isShape({kind: 'circle', r: 1}), isShape({kind: 'square', r: 1})],
   tree: isTree({value: 'a', children: [{value: 'b', children: []}]}),
   name: [isName('ann'), isName('an')],
@@ -202,6 +211,10 @@ describe.each(['default', 'allModules'])('mion compile --emit-mode ts, --module-
           invalid: false,
           strictRejectsExtra: false,
           errors: [{expected: 'number', path: ['id']}],
+          typedValid: true,
+          typedErrors: 0,
+          typedShape: true,
+          typedTree: true,
           shapes: [true, false],
           tree: true,
           name: [true, false],
