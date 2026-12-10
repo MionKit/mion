@@ -68,5 +68,6 @@ Separate from internal agents. The user must be able to inspect and steer the ne
 - Claude may expose `subscribe_pr_activity`: use it when available.
 - Antigravity may use `create_trigger` (`resume_current_conversation: true`) for delayed CI rechecks.
 - Codex may expose monitoring or automation tools: use only within the user's authorized scope.
-- Otherwise `gh pr checks` or connector checks with bounded polling. Fix failures, verify the latest commit.
+- Otherwise `gh pr checks <n> --watch --fail-fast` (always pass `--fail-fast` so it exits on the first failure
+  instead of stalling on slow shards). Fix failures immediately, verify the latest commit.
 - Report missing authentication or monitoring tools. Never report CI green without checking it.

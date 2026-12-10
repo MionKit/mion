@@ -17,8 +17,9 @@ parent wakes up and replies via `send_message`. Its reply is the approval.
 1. **Plan.** Return the plan as your final turn text and stop. Changes asked → apply, return the updated plan.
 2. **Approved** → run the skill's remaining steps to the end (build, tests, `review-pr` via fresh subagents,
    `docs-simplifier` + `comments-simplifier` subagents).
-3. **PR + CI.** Open the PR with the CI labels it needs (`.agents/docs/pr-ready.md`). Drive CI green, checking
-   `gh pr checks` after each push. Rebase on `origin/main`, never merge it in.
+3. **PR + CI.** Open the PR with the CI labels it needs (`.agents/docs/pr-ready.md`). Drive CI green, watching
+   with `gh pr checks <n> --watch --fail-fast` after each push (never plain `--watch` without `--fail-fast`).
+   Rebase on `origin/main`, never merge it in.
 4. **Green** → return to the parent: PR link, checks, test result, deviations from the todo, decisions you took,
    and the time log. Fix what the parent asks, report again with the log updated.
 5. **Asked to rebase** → rebase on `origin/main`, push `--force-with-lease`, drive CI green, report.

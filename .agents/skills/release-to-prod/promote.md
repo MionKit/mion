@@ -42,7 +42,7 @@ gh pr create --base prod --head release/vX.Y.Z --title "release: vX.Y.Z" --body-
 
 ### Red job → fix forward on main
 
-- Watch: `gh pr checks <n>` (poll or `--watch`).
+- Watch: `gh pr checks <n> --watch --fail-fast` (never plain `--watch` without `--fail-fast`).
 - Red job → read logs (`gh run view --job <id> --log`), diagnose.
 - **Fix forward on `main`**: normal PR (branch off main → fix → review → rebase-merge).
 - That PR also refreshes the homepage numbers it moves, before the re-cut: `website test-counts` always,
