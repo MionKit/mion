@@ -37,9 +37,7 @@ func hasAnyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext) bool {
 	return found
 }
 
-// baseShapeKey computes a canonical key for rt ignoring FormatAnnotation, Contains, and PropNames
-// while preserving exact structural shape, property optionality, and wire types.
-// In compact mode, non-root objects decode positionally so slot order is preserved in the key.
+// Wire-shape key without format, contains, or propNames; compact non-root objects keep positional slot order.
 func baseShapeKey(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool) (string, bool) {
 	return baseShapeKeyWalk(rt, ctx, compactMode, isRoot, map[*reflection.RunType]bool{})
 }
@@ -613,8 +611,7 @@ func emitGroupedPostConstraintPred(members []*reflection.RunType, ctx *EmitConte
 	return strings.Join(preds, " || "), false, true
 }
 
-// directBaseWireGuard returns a pure boolean wire-type check for JSON-natural scalar base shapes
-// and whether the kind has a disjoint typeof domain from other scalar kinds.
+// Pure wire-type guard for JSON-natural scalars; scalarDisjoint marks kinds with disjoint typeof domains.
 func directBaseWireGuard(rt *reflection.RunType, ctx *EmitContext, v string) (guard string, ok bool, scalarDisjoint bool) {
 	if rt == nil {
 		return "", false, false
@@ -798,13 +795,11 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v string, members []FlatAt
 		member := members[i]
 		baseGuard, hasBaseGuard, scalarDisjoint := directBaseWireGuard(member.Resolved, ctx, v)
 
-		// Collect a shared-shape group starting at i.
 		var groupIdxs []int
 		if groupable[i] {
 			groupIdxs = append(groupIdxs, i)
 			if scalarDisjoint {
-				// Scalar primitives have disjoint typeof domains unless an intervening arm accepts any/unknown
-				// or is a non-groupable arm of the same scalar kind (e.g. overrideParse).
+				// Disjoint typeof domains allow skipping other arms until one can intercept the same value (e.g. overrideParse).
 				for j := i + 1; j < len(members); j++ {
 					if consumed[j] {
 						continue
@@ -833,7 +828,6 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v string, members []FlatAt
 			for idx, memberIdx := range groupIdxs {
 				groupRTs[idx] = members[memberIdx].Resolved
 			}
-			// Fast path for scalar base shapes: pure boolean wire guard + combined disjunction, zero try/catch.
 			if hasBaseGuard {
 				pred, unconstrained, predOK := emitGroupedPostConstraintPred(groupRTs, ctx, v)
 				if predOK {
@@ -849,7 +843,6 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v string, members []FlatAt
 				}
 			}
 
-			// Non-scalar atomic group (e.g. arrays, tuples): run base parse once + combined predicate.
 			remainingArms := hasObjectMembers
 			if !remainingArms {
 				for j := i + 1; j < len(members); j++ {
@@ -868,7 +861,6 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v string, members []FlatAt
 			}
 		}
 
-		// Ungrouped single atomic arm: existing path.
 		consumed[i] = true
 		directGuard, canSkipTry := directWireMatchGuard(member.Resolved, ctx, v)
 		if canSkipTry {
@@ -927,7 +919,7 @@ func emitTryObjectMemberArms(ctx *EmitContext, v, srcVar string, members []FlatO
 
 	var body strings.Builder
 	for i := 0; i < len(members); {
-		// Group contiguous runs sharing the same base-shape key to preserve arm-selection order.
+		// Contiguous runs only, to preserve arm-selection order.
 		end := i + 1
 		if groupable[i] {
 			for end < len(members) && groupable[end] && keys[end] == keys[i] {
@@ -955,7 +947,6 @@ func emitTryObjectMemberArms(ctx *EmitContext, v, srcVar string, members []FlatO
 			}
 		}
 
-		// Ungrouped single object arm: existing path.
 		member := members[i]
 		elVar, childRT, ok := compileUnionObjectMemberParse(ctx, member, "el", strategy)
 		if !ok {
