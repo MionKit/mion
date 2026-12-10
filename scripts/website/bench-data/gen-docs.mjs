@@ -188,8 +188,8 @@ const SHARED_CASES_REPO_DIR = 'container/benchmarks/shared/cases';
 // is what every result row names, so the file is resolved rather than guessed.
 function caseSource(suite, group) {
   if (suite === 'typed-validation') {
-    const dir = path.join(BENCH_DIR, 'shared/typed-validation-cases');
-    return path.posix.join('container/benchmarks/shared/typed-validation-cases', sourceFileIn(dir, group));
+    const dir = path.join(BENCH_DIR, 'scriptc/typed-validation-cases');
+    return path.posix.join('container/benchmarks/scriptc/typed-validation-cases', sourceFileIn(dir, group));
   }
   return path.posix.join(SHARED_CASES_REPO_DIR, suite, sourceFileIn(path.join(SHARED_CASES_DIR, suite), group));
 }

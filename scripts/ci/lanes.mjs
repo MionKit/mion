@@ -162,7 +162,6 @@ export const LANES = {
       'mion-scriptc': {
         paths: [
           'container/benchmarks/scriptc/',
-          'container/benchmarks/shared/typed-validation-cases/',
           'container/benchmarks/competitors/mion/parseCases.ts',
           'scripts/website/bench-data/scriptc-bench.mjs',
           'scripts/lib/scriptc.mjs',

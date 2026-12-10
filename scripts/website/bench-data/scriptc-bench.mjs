@@ -392,7 +392,7 @@ export function runScriptcParse({timeMs = 50, noTiming = false, caseFilter = '',
 export async function buildTypedValidation(caseFilter = '') {
   const {scriptcVersion, stageDir, srcDir, outDir, binDir} = prepareStage('typed-validation');
   const casesDir = path.join(srcDir, 'typed-validation-cases');
-  cpSync(path.join(BENCH_DIR, 'shared/typed-validation-cases'), casesDir, {recursive: true});
+  cpSync(path.join(BENCH_DIR, 'scriptc/typed-validation-cases'), casesDir, {recursive: true});
 
   const active = TYPED_VALIDATION_CASES.filter(
     (entry) => !caseFilter || `TYPED_VALIDATION.${entry.name}`.toLowerCase().includes(caseFilter.toLowerCase())
