@@ -233,7 +233,8 @@ describe('parse benchmark contracts', () => {
             if (typeof obj.id !== 'number' || typeof obj.name !== 'string' || typeof obj.active !== 'boolean') {
               throw new Error('invalid');
             }
-            obj.leaked = true;
+            // Replaces a primitive with a Date (same JSON.stringify shape if ISO string) to guard wireEqual.
+            obj.name = new Date('2026-07-01T12:00:00.000Z');
             return obj;
           },
           'OBJECTS.nested': () => {
@@ -246,10 +247,33 @@ describe('parse benchmark contracts', () => {
       const byKey = new Map(result.cases.map((entry) => [entry.key, entry.parse]));
       expect(byKey.get('OBJECTS.simple')?.status).toBe('ok');
       expect(byKey.get('OBJECTS.extra_keys')?.status).toBe('fail');
-      expect(byKey.get('OBJECTS.extra_keys')?.detail).toContain('mutated input despite mutates: false');
+      expect(byKey.get('OBJECTS.extra_keys')?.detail).toContain('valid[0] mutated input despite mutates: false');
       expect(byKey.get('OBJECTS.nested')?.status).toBe('errored');
       expect(byKey.get('OBJECTS.optional_fields')?.status).toBe('fail');
+      expect(byKey.get('OBJECTS.record_numbers')?.status).toBe('not-supported');
       expect(result.summary.parse).toEqual({ok: 1, fail: 2, errored: 1, notSupported: 1});
+
+      const invalidMutResult = runParseCompetitor({
+        name: 'invalid-mut',
+        slug: 'invalid-mut',
+        cases: {
+          'OBJECTS.record_numbers': () => (value: unknown) => {
+            if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('not object');
+            const obj = value as Record<string, unknown>;
+            for (const v of Object.values(obj)) {
+              if (typeof v !== 'number') {
+                obj.mutatedBeforeThrow = undefined;
+                throw new Error('invalid value');
+              }
+            }
+            return {...obj};
+          },
+        },
+      });
+      const invRec = invalidMutResult.cases.find((entry) => entry.key === 'OBJECTS.record_numbers')?.parse;
+      expect(invRec?.status).toBe('fail');
+      expect(invRec?.detail).toContain('invalid[');
+      expect(invRec?.detail).toContain('mutated input despite mutates: false');
     } finally {
       if (prevNoTiming === undefined) delete process.env.MION_VALIDATION_BENCH_NO_TIMING;
       else process.env.MION_VALIDATION_BENCH_NO_TIMING = prevNoTiming;
@@ -258,7 +282,7 @@ describe('parse benchmark contracts', () => {
     }
   });
 
-  it('times both mutating and non-mutating parsers through the unified pool loop', async () => {
+  it('times both mutating and non-mutating parsers through the unified pool loop with fresh pools', async () => {
     const {runParseCompetitor} = (await import(path.join(REPO_ROOT, 'container/benchmarks/shared/harness/parseRunner.ts'))) as {
       runParseCompetitor: (mod: {name: string; slug: string; cases: Record<string, unknown>}) => {
         cases: {key: string; parse: {status: string; validOpsSec: number; invalidOpsSec: number}}[];
@@ -272,7 +296,7 @@ describe('parse benchmark contracts', () => {
     process.env.MION_VALIDATION_BENCH_TIME_MS = '5';
     process.env.MION_VALIDATION_BENCH_CASE = 'OBJECTS.simple';
     try {
-      const parseValid = (value: unknown) => {
+      const parseClone = (value: unknown) => {
         if (!value || typeof value !== 'object') throw new Error('not object');
         const obj = value as Record<string, unknown>;
         if (typeof obj.id !== 'number' || typeof obj.name !== 'string' || typeof obj.active !== 'boolean') {
@@ -280,11 +304,22 @@ describe('parse benchmark contracts', () => {
         }
         return {id: obj.id, name: obj.name, active: obj.active};
       };
-      const cloneResult = runParseCompetitor({name: 'c', slug: 'c', cases: {'OBJECTS.simple': () => parseValid}});
+      let sawAlreadyMutated = false;
+      const parseMutate = (value: unknown) => {
+        if (!value || typeof value !== 'object') throw new Error('not object');
+        const obj = value as Record<string, unknown>;
+        if (obj.__seen === true) sawAlreadyMutated = true;
+        obj.__seen = true;
+        if (typeof obj.id !== 'number' || typeof obj.name !== 'string' || typeof obj.active !== 'boolean') {
+          throw new Error('invalid');
+        }
+        return obj;
+      };
+      const cloneResult = runParseCompetitor({name: 'c', slug: 'c', cases: {'OBJECTS.simple': () => parseClone}});
       const mutateResult = runParseCompetitor({
         name: 'm',
         slug: 'm',
-        cases: {'OBJECTS.simple': {build: () => parseValid, mutates: true}},
+        cases: {'OBJECTS.simple': {build: () => parseMutate, mutates: true}},
       });
       expect(cloneResult.cases[0]?.parse.status).toBe('ok');
       expect(cloneResult.cases[0]?.parse.validOpsSec).toBeGreaterThan(0);
@@ -292,6 +327,7 @@ describe('parse benchmark contracts', () => {
       expect(mutateResult.cases[0]?.parse.status).toBe('ok');
       expect(mutateResult.cases[0]?.parse.validOpsSec).toBeGreaterThan(0);
       expect(mutateResult.cases[0]?.parse.invalidOpsSec).toBeGreaterThan(0);
+      expect(sawAlreadyMutated).toBe(false);
     } finally {
       if (prevNoTiming === undefined) delete process.env.MION_VALIDATION_BENCH_NO_TIMING;
       else process.env.MION_VALIDATION_BENCH_NO_TIMING = prevNoTiming;
