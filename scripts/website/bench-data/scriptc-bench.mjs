@@ -152,7 +152,13 @@ function collectSharedCaseMeta(casesDir) {
             if (!ts.isPropertyAssignment(prop) || !ts.isObjectLiteralExpression(prop.initializer)) continue;
             const name = ts.isStringLiteralLike(prop.name) || ts.isIdentifier(prop.name) ? prop.name.text : null;
             if (!name) continue;
-            meta.push({key: `${group}.${name}`, suite, group, name, relFile});
+            const hasVerifyDecoded = prop.initializer.properties.some(
+              (p) =>
+                (ts.isPropertyAssignment(p) || ts.isMethodDeclaration(p)) &&
+                (ts.isIdentifier(p.name) || ts.isStringLiteralLike(p.name)) &&
+                p.name.text === 'verifyDecoded'
+            );
+            meta.push({key: `${group}.${name}`, suite, group, name, relFile, hasVerifyDecoded});
           }
         }
       }
@@ -218,7 +224,7 @@ function stripSkippedCases(casesRoot, sharedMeta, isSkipped) {
   }
 }
 
-async function finalizeStage(stageDir, outDir, binDir, shards, manifest) {
+async function finalizeStage(stageDir, outDir, binDir, shards, manifest, {targetScriptc = false} = {}) {
   const tsconfig = {
     compilerOptions: {
       target: 'ESNext',
@@ -245,6 +251,7 @@ async function finalizeStage(stageDir, outDir, binDir, shards, manifest) {
       '--emit-mode',
       'ts',
       '--fixed-tuples',
+      ...(targetScriptc ? ['--target', 'scriptc'] : []),
       '--gen-dir',
       path.join(outDir, '.mion'),
       '--log-style',
@@ -262,7 +269,10 @@ async function finalizeStage(stageDir, outDir, binDir, shards, manifest) {
   await runPool(shards, concurrency, async (shard) => {
     const entry = path.join(outDir, 'src', shard.entryFile);
     const bin = path.join(binDir, shard.id);
-    const build = await execAsync(SCRIPTC_BIN, ['build', entry, '-o', bin], {
+    const buildArgs = shard.strict
+      ? ['build', '--strict', '--tier', 'static-only', entry, '-o', bin]
+      : ['build', entry, '-o', bin];
+    const build = await execAsync(SCRIPTC_BIN, buildArgs, {
       cwd: outDir,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
@@ -331,18 +341,17 @@ export async function buildScriptcParse(caseFilter = '') {
     const entryFile = `${id}.ts`;
     const lines = [
       `import '@mionjs/run-types/formats';`,
-      `import type {SharedParseCase} from './parse-cases/types.ts';`,
       `import {keepSinksAlive, parseBenchConfig, runParseCase} from './harness.ts';`,
       `import {${group}} from './parse-cases/${items[0].relFile}';`,
       cleanedHeader,
       `const config = parseBenchConfig();`,
-      `const groupCases: Record<string, SharedParseCase> = ${group};`,
     ];
     for (const item of items) {
       const expr = entryMap.get(item.key);
       if (!expr || expr === 'NOT_SUPPORTED') continue;
+      const verifyExpr = item.hasVerifyDecoded ? `${group}[${JSON.stringify(item.name)}].verifyDecoded` : 'undefined';
       lines.push(
-        `runParseCase(${JSON.stringify(item.key)}, ${JSON.stringify(item.group)}, ${JSON.stringify(item.name)}, () => groupCases[${JSON.stringify(item.name)}].getSamples(), groupCases[${JSON.stringify(item.name)}].verifyDecoded, ${expr}, config);`
+        `runParseCase(${JSON.stringify(item.key)}, ${JSON.stringify(item.group)}, ${JSON.stringify(item.name)}, () => ${group}[${JSON.stringify(item.name)}].getSamples(), ${verifyExpr}, ${expr}, config);`
       );
     }
     lines.push(`if (keepSinksAlive() < 0) console.log('');`);
@@ -660,6 +669,13 @@ function stageSerializationGroupFile(srcFile, destFile, group, filterLower) {
     removals.sort((a, b) => b[0] - a[0]);
     let out = src;
     for (const [start, end] of removals) out = out.slice(0, start) + out.slice(end);
+    if (group === 'REALWORLD') {
+      // Cold startup object-property arrows (called once before timing) emit fn.adapt thunks in scriptc 0.5.1.
+      out = out.replace(
+        /^(\s*(?:cloneEncoder|cloneDecoder|getTestData):\s*\(\)\s*=>.*)$/gm,
+        '$1 // scriptc-allow SC6107'
+      );
+    }
     writeFileSync(destFile, out);
   }
   return {allCases, active};
@@ -691,6 +707,7 @@ export async function buildScriptcSerialization(caseFilter = '') {
     if (active.length === 0) continue;
     const id = `ser-${group.toLowerCase()}`;
     const entryFile = `${id}.ts`;
+    const isStrictShard = group === 'REALWORLD';
     const lines = [
       `import '@mionjs/run-types/formats';`,
       `import {keepSinksAlive, parseBenchConfig, runSerializationCase} from './harness.ts';`,
@@ -699,20 +716,38 @@ export async function buildScriptcSerialization(caseFilter = '') {
     ];
     for (const item of active) {
       const dataProp = item.hasStringifyData ? 'getTestDataForStringify' : 'getTestData';
+      // Legacy suite fixtures use widened array literals; cast once outside the timed loop while keeping REALWORLD uncast.
+      const valuesExpr = isStrictShard
+        ? `${group}[${JSON.stringify(item.name)}].${dataProp}().values`
+        : `${group}[${JSON.stringify(item.name)}].${dataProp}().values as never`;
+      const isVoidCase = !isStrictShard && (item.name === 'void' || item.name === 'undefined');
+      const encExpr = isVoidCase
+        ? `() => ${group}[${JSON.stringify(item.name)}].cloneEncoder() as (v: unknown) => string | undefined`
+        : `() => ${group}[${JSON.stringify(item.name)}].cloneEncoder()`;
+      const decExpr = isVoidCase
+        ? `() => ${group}[${JSON.stringify(item.name)}].cloneDecoder() as (s: string) => unknown`
+        : `() => ${group}[${JSON.stringify(item.name)}].cloneDecoder()`;
       lines.push(
-        `runSerializationCase(${JSON.stringify(item.key)}, ${JSON.stringify(item.group)}, ${JSON.stringify(item.name)}, () => ${group}[${JSON.stringify(item.name)}].${dataProp}().values, ${group}[${JSON.stringify(item.name)}].cloneEncoder, ${group}[${JSON.stringify(item.name)}].cloneDecoder, config);`
+        `runSerializationCase(${JSON.stringify(item.key)}, ${JSON.stringify(item.group)}, ${JSON.stringify(item.name)}, () => ${valuesExpr}, ${encExpr}, ${decExpr}, config);`
       );
     }
     lines.push(`if (keepSinksAlive() < 0) console.log('');`);
     writeFileSync(path.join(srcDir, entryFile), lines.join('\n') + '\n');
-    shards.push({id, entryFile, group});
+    shards.push({id, entryFile, group, strict: isStrictShard});
   }
 
-  return finalizeStage(stageDir, outDir, binDir, shards, {
-    scriptcVersion,
+  return finalizeStage(
+    stageDir,
+    outDir,
+    binDir,
     shards,
-    allCases,
-  });
+    {
+      scriptcVersion,
+      shards,
+      allCases,
+    },
+    {targetScriptc: shards.length > 0 && shards.every((s) => s.strict)}
+  );
 }
 
 export function runScriptcSerialization({

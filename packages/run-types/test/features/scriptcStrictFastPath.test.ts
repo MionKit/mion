@@ -1,0 +1,181 @@
+import {describe, expect, it} from 'vitest';
+import {
+  createJsonDecoderFn,
+  createJsonEncoderFn,
+  createJsonParseFn,
+  createRemoveUnknownKeysFn,
+  createScriptcCastFn,
+  createValidateFn,
+  getRunTypeId,
+  type JsonEncoderFn,
+} from '@mionjs/run-types';
+
+interface Address {
+  street: string;
+  city: string;
+  zip: string;
+}
+
+interface LineItem {
+  sku: string;
+  qty: number;
+  price: number;
+}
+
+interface Order {
+  id: number;
+  customer: {id: string; name: string; active: boolean};
+  items: LineItem[];
+  shipping: Address;
+  tags: [string, number];
+  status: 'pending' | 'paid' | 'shipped';
+  note?: string;
+  createdAt: Date;
+  totalCents: bigint;
+  labels: Set<string>;
+  counts: Map<string, number>;
+}
+
+const sampleOrder: Order = {
+  id: 42,
+  customer: {id: 'c-1', name: 'Ada', active: true},
+  items: [
+    {sku: 'A1', qty: 2, price: 9.5},
+    {sku: 'B2', qty: 1, price: 4.25},
+  ],
+  shipping: {street: '1 Main', city: 'Paris', zip: '75001'},
+  tags: ['vip', 7],
+  status: 'paid',
+  note: 'leave at door',
+  createdAt: new Date('2026-05-01T12:00:00.000Z'),
+  totalCents: 2325n,
+  labels: new Set(['priority', 'gift']),
+  counts: new Map([
+    ['A1', 2],
+    ['B2', 1],
+  ]),
+};
+
+interface PlainUser {
+  id: number;
+  name: string;
+  nested: {role: 'admin' | 'member'; level: number};
+}
+
+const samplePlainUser: PlainUser = {
+  id: 7,
+  name: 'Grace',
+  nested: {role: 'admin', level: 3},
+};
+
+describe('scriptc strict typed fast path', () => {
+  it('generic JsonEncoderFn<T> infers T on both static <T>() and reflection (val) forms', () => {
+    const encStatic: JsonEncoderFn<PlainUser> = createJsonEncoderFn<PlainUser>();
+    const encReflect: JsonEncoderFn<PlainUser> = createJsonEncoderFn(samplePlainUser);
+    expect(getRunTypeId<PlainUser>()).toBe(getRunTypeId(samplePlainUser));
+    expect(encStatic(samplePlainUser)).toBe(encReflect(samplePlainUser));
+  });
+
+  // oxfmt-ignore
+  it('static <T>() JSON encode/decode round-trips nested objects, arrays, tuples, Date, bigint, Map, Set', () => { // scriptc-allow SC6107
+    const encode = createJsonEncoderFn<Order>();
+    const decode = createJsonDecoderFn<Order>();
+    const json = encode(sampleOrder);
+    expect(typeof json).toBe('string');
+    const decoded = decode(json!);
+    expect(decoded.id).toBe(42);
+    expect(decoded.customer).toStrictEqual({id: 'c-1', name: 'Ada', active: true});
+    expect(decoded.items).toStrictEqual(sampleOrder.items);
+    expect(decoded.shipping).toStrictEqual(sampleOrder.shipping);
+    expect(decoded.tags).toStrictEqual(['vip', 7]);
+    expect(decoded.status).toBe('paid');
+    expect(decoded.note).toBe('leave at door');
+    expect(decoded.createdAt instanceof Date).toBe(true);
+    expect(decoded.createdAt.getTime()).toBe(sampleOrder.createdAt.getTime());
+    expect(decoded.totalCents).toBe(2325n);
+    expect(decoded.labels instanceof Set).toBe(true);
+    expect(decoded.labels.size).toBe(2);
+    expect(decoded.labels.has('priority')).toBe(true);
+    expect(decoded.labels.has('gift')).toBe(true);
+    expect(decoded.counts instanceof Map).toBe(true);
+    expect(decoded.counts.size).toBe(2);
+    expect(decoded.counts.get('A1')).toBe(2);
+    expect(decoded.counts.get('B2')).toBe(1);
+  });
+
+  it('reflection (val) JSON encode/decode matches static <T>()', () => {
+    const encode = createJsonEncoderFn(sampleOrder);
+    const decode = createJsonDecoderFn(sampleOrder);
+    const json = encode(sampleOrder);
+    expect(typeof json).toBe('string');
+    const decoded = decode(json!);
+    expect(decoded.id).toBe(42);
+    expect(decoded.createdAt.getTime()).toBe(sampleOrder.createdAt.getTime());
+    expect(decoded.totalCents).toBe(2325n);
+  });
+
+  it('createJsonParseFn<T>() and createJsonParseFn(val) validate and decode valid JSON and reject wrong shapes', () => {
+    const parseStatic = createJsonParseFn<Order>();
+    const parseReflect = createJsonParseFn(sampleOrder);
+    const encode = createJsonEncoderFn<Order>();
+    const json = encode(sampleOrder)!;
+
+    const a = parseStatic(json);
+    const b = parseReflect(json);
+    expect(a.id).toBe(42);
+    expect(b.id).toBe(42);
+    expect(a.totalCents).toBe(2325n);
+    expect(b.createdAt.getTime()).toBe(sampleOrder.createdAt.getTime());
+
+    // Wrong-shape payloads exercise the TypeError catch fallback in scriptc and must throw on both Node and scriptc.
+    expect(() => parseStatic('{"id":"not-a-number"}')).toThrow();
+    expect(() => parseReflect('{"id":"not-a-number"}')).toThrow();
+    expect(() => parseStatic('null')).toThrow();
+    expect(() => parseStatic('[1,2,3]')).toThrow();
+  });
+
+  it('createJsonParseFn with checkUnknowns: true rejects top-level and nested undeclared keys', () => {
+    const parseStrictStatic = createJsonParseFn<PlainUser>(undefined, {checkUnknowns: true});
+    const parseStrictReflect = createJsonParseFn(samplePlainUser, {checkUnknowns: true});
+
+    const validJson = '{"id":7,"name":"Grace","nested":{"role":"admin","level":3}}';
+    expect(parseStrictStatic(validJson)).toStrictEqual(samplePlainUser);
+    expect(parseStrictReflect(validJson)).toStrictEqual(samplePlainUser);
+
+    const extraTop = '{"id":7,"name":"Grace","nested":{"role":"admin","level":3},"extra":1}';
+    expect(() => parseStrictStatic(extraTop)).toThrow();
+    expect(() => parseStrictReflect(extraTop)).toThrow();
+
+    const extraNested = '{"id":7,"name":"Grace","nested":{"role":"admin","level":3,"sneaky":true}}';
+    expect(() => parseStrictStatic(extraNested)).toThrow();
+    expect(() => parseStrictReflect(extraNested)).toThrow();
+  });
+
+  it('createJsonDecoderFn handles wrong-shape payloads via catch fallback', () => {
+    const decode = createJsonDecoderFn<PlainUser>();
+    // Valid JSON with an extra key drops the undeclared key.
+    const decoded = decode('{"id":7,"name":"Grace","nested":{"role":"admin","level":3,"drop":1},"topDrop":2}');
+    expect(decoded).toStrictEqual(samplePlainUser);
+    expect(JSON.stringify(decoded)).toBe('{"id":7,"name":"Grace","nested":{"role":"admin","level":3}}');
+  });
+
+  it('createValidateFn({typedInput: true}) and createRemoveUnknownKeysFn work on typed values', () => {
+    const validateStatic = createValidateFn<PlainUser>(undefined, {typedInput: true});
+    const validateReflect = createValidateFn(samplePlainUser, {typedInput: true});
+    expect(validateStatic(samplePlainUser)).toBe(true);
+    expect(validateReflect(samplePlainUser)).toBe(true);
+
+    const cleanStatic = createRemoveUnknownKeysFn<PlainUser>();
+    const cleanReflect = createRemoveUnknownKeysFn(samplePlainUser);
+    expect(cleanStatic(samplePlainUser)).toStrictEqual(samplePlainUser);
+    expect(cleanReflect(samplePlainUser)).toStrictEqual(samplePlainUser);
+  });
+
+  it('createScriptcCastFn works on static <T>() and reflection (val) forms', () => {
+    const castStatic = createScriptcCastFn<PlainUser>();
+    const castReflect = createScriptcCastFn(samplePlainUser);
+    const raw: unknown = JSON.parse('{"id":7,"name":"Grace","nested":{"role":"admin","level":3,"x":1},"y":2}');
+    expect(castStatic(raw)).toStrictEqual(samplePlainUser);
+    expect(castReflect(raw)).toStrictEqual(samplePlainUser);
+  });
+});
