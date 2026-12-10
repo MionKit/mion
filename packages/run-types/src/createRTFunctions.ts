@@ -130,7 +130,7 @@ export interface RemoveUnknownKeysOptions {
   sharedValues?: 'share' | 'refuse';
 }
 
-/** Clones an unknown value into a native T struct in scriptc, throwing TypeError on wrong shapes (structural only, no TF.* format checks). In Node it strips unknown keys without validating property types. **/
+/** Clones to native T in scriptc (TypeError on bad shape, no TF.* checks); Node strips keys without type checks. **/
 export type ScriptcCastFn<T = unknown> = (value: unknown) => T;
 
 /** Reduces a type to the plain runtime value the format transform operates on: TypeFormat brands
@@ -285,7 +285,7 @@ export const createRemoveUnknownKeysFn = createTypeFnArgsFunction<RemoveUnknownK
     id?: InjectTypeFnArgs<T, 'removeUnknownKeys'>
   ) => RemoveUnknownKeysFn<T>);
 
-/** Clones an unknown value into a native T struct in scriptc, throwing TypeError on wrong shapes (structural only, no TF.* format checks). In Node it strips unknown keys without checking property types. **/
+/** Clones to native T in scriptc (TypeError on bad shape, no TF.* checks); Node strips keys without type checks. **/
 export const createScriptcCastFn = createRTFunction<ScriptcCastFn>('createScriptcCastFn', identityValueFn) as unknown as (<T>(
   runType: RunType<T>,
   id?: InjectTypeFnArgs<T, 'scriptcCast'>

@@ -16,7 +16,7 @@ import (
 // +18: prs, prst, pruk (6 keys each: 3 numberModes × 2 circularGuard).
 // +30: prm, prmt, prmk, prc, prck (6 keys each: 3 numberModes × 2 circularGuard).
 // +24: 8 jsonParse* composites (3 numberModes each, not CircularGuarded).
-// +1: scriptcCast (sck), unknown-input struct clone over removeUnknownKeys for scriptc.
+// +1: scriptcCast (sck).
 const expectedCanonicalKeyCount = 19 + 9 + 1 + 1 + 12 + 12 + 1 + 2 + 18 + 30 + 24 + 1 // +1: the jsonSchema (jsc) document operation; +1: the classSerializerReg (csr) name card
 
 func TestFnHashCollisionFree(t *testing.T) {
