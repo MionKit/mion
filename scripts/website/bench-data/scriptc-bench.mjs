@@ -153,10 +153,10 @@ function collectSharedCaseMeta(casesDir) {
             const name = ts.isStringLiteralLike(prop.name) || ts.isIdentifier(prop.name) ? prop.name.text : null;
             if (!name) continue;
             const hasVerifyDecoded = prop.initializer.properties.some(
-              (p) =>
-                (ts.isPropertyAssignment(p) || ts.isMethodDeclaration(p)) &&
-                (ts.isIdentifier(p.name) || ts.isStringLiteralLike(p.name)) &&
-                p.name.text === 'verifyDecoded'
+              (member) =>
+                (ts.isPropertyAssignment(member) || ts.isMethodDeclaration(member)) &&
+                (ts.isIdentifier(member.name) || ts.isStringLiteralLike(member.name)) &&
+                member.name.text === 'verifyDecoded'
             );
             meta.push({key: `${group}.${name}`, suite, group, name, relFile, hasVerifyDecoded});
           }
@@ -224,7 +224,8 @@ function stripSkippedCases(casesRoot, sharedMeta, isSkipped) {
   }
 }
 
-async function finalizeStage(stageDir, outDir, binDir, shards, manifest, {targetScriptc = false} = {}) {
+async function finalizeStage(stageDir, outDir, binDir, shards, manifest) {
+  const targetScriptc = shards.length > 0 && shards.every((shard) => shard.strict);
   const tsconfig = {
     compilerOptions: {
       target: 'ESNext',
@@ -736,18 +737,11 @@ export async function buildScriptcSerialization(caseFilter = '') {
     shards.push({id, entryFile, group, strict: isStrictShard});
   }
 
-  return finalizeStage(
-    stageDir,
-    outDir,
-    binDir,
+  return finalizeStage(stageDir, outDir, binDir, shards, {
+    scriptcVersion,
     shards,
-    {
-      scriptcVersion,
-      shards,
-      allCases,
-    },
-    {targetScriptc: shards.length > 0 && shards.every((s) => s.strict)}
-  );
+    allCases,
+  });
 }
 
 export function runScriptcSerialization({

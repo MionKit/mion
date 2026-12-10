@@ -178,4 +178,45 @@ describe('scriptc strict typed fast path', () => {
     expect(castStatic(raw)).toStrictEqual(samplePlainUser);
     expect(castReflect(raw)).toStrictEqual(samplePlainUser);
   });
+
+  it('typed-wire decode and parse handle undefined slots, non-scalar unions, bigint literals, and URL', () => {
+    interface WithUndefined {
+      label: string;
+      u: undefined;
+    }
+    const sampleUndef: WithUndefined = {label: 'ok', u: undefined};
+    const decUndefStatic = createJsonDecoderFn<WithUndefined>();
+    const decUndefReflect = createJsonDecoderFn(sampleUndef);
+    expect(decUndefStatic('{"label":"ok","u":null}')).toStrictEqual(sampleUndef);
+    expect(decUndefReflect('{"label":"ok","u":null}')).toStrictEqual(sampleUndef);
+
+    type DateOrString = Date | string;
+    const sampleDateUnion = new Date('2026-03-03T00:00:00.000Z') as DateOrString;
+    const encUnion = createJsonEncoderFn<DateOrString>();
+    const parseUnionStatic = createJsonParseFn<DateOrString>();
+    const parseUnionReflect = createJsonParseFn(sampleDateUnion);
+    const unionWire = encUnion(sampleDateUnion)!;
+    const parsedUnionA = parseUnionStatic(unionWire);
+    const parsedUnionB = parseUnionReflect(unionWire);
+    expect(parsedUnionA instanceof Date).toBe(true);
+    expect((parsedUnionA as Date).getTime()).toBe((sampleDateUnion as Date).getTime());
+    expect(parsedUnionB instanceof Date).toBe(true);
+
+    interface WithBigIntLitAndUrl {
+      version: 42n;
+      homepage: URL;
+    }
+    const sampleExtras: WithBigIntLitAndUrl = {version: 42n, homepage: new URL('https://mion.io/docs')};
+    const encExtras = createJsonEncoderFn<WithBigIntLitAndUrl>();
+    const parseExtrasStatic = createJsonParseFn<WithBigIntLitAndUrl>();
+    const parseExtrasReflect = createJsonParseFn(sampleExtras);
+    const extrasWire = encExtras(sampleExtras)!;
+    const parsedExtrasA = parseExtrasStatic(extrasWire);
+    const parsedExtrasB = parseExtrasReflect(extrasWire);
+    expect(parsedExtrasA.version).toBe(42n);
+    expect(parsedExtrasA.homepage.href).toBe('https://mion.io/docs');
+    expect(parsedExtrasB.version).toBe(42n);
+    expect(parsedExtrasB.homepage.href).toBe('https://mion.io/docs');
+    expect(() => parseExtrasStatic('{"version":"99","homepage":"https://mion.io/docs"}')).toThrow();
+  });
 });

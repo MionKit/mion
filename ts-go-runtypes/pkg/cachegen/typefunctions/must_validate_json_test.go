@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -151,12 +153,45 @@ func TestMustValidateJson_FlagsEveryTransformingKind(t *testing.T) {
 	}
 }
 
+func renderTypedWireModule(t *testing.T, dump protocol.Dump, opName string) string {
+	t.Helper()
+	root := dump.RunTypes[len(dump.RunTypes)-1]
+	op, ok := operations.ByName(opName)
+	if !ok {
+		t.Fatalf("unknown operation %q", opName)
+	}
+	opts := []string{constants.TypedInputOption}
+	dump.Sites = []protocol.Site{{
+		File: "test.ts",
+		ID:   root.ID,
+		Demand: []protocol.SiteDemand{{
+			FamilyTag:     op.FamilyTag,
+			VariantSuffix: constants.ValidateVariantSuffix(opts),
+			Options:       opts,
+		}},
+	}}
+	return joinEntries(t, FamilyByKey(opName).Collect(dump, RenderOpts{EmitMode: "ts"}, nil))
+}
+
+var typedWireDecodeFamilies = []string{
+	"restoreFromJsonClone",
+	"parseClone",
+	"parseCloneStrict",
+	"parseCloneUnionKeys",
+}
+
 func TestMustValidateJson_EveryFlaggedArmIsGuarded(t *testing.T) {
 	for id, dump := range flaggedDumps() {
 		for _, fam := range jsonDecodeFamilies {
 			body := renderModule(t, dump, fam)
 			if bad := unguardedCalls(body); len(bad) > 0 {
 				t.Errorf("[%s %s] a transform runs on an unchecked wire value: %v\n%s", fam, id, bad, body)
+			}
+		}
+		for _, fam := range typedWireDecodeFamilies {
+			body := renderTypedWireModule(t, dump, fam)
+			if bad := unguardedCalls(body); len(bad) > 0 {
+				t.Errorf("[%s+typedInput %s] a transform runs on an unchecked wire value: %v\n%s", fam, id, bad, body)
 			}
 		}
 	}
@@ -178,6 +213,13 @@ func TestMustValidateJson_ATransformOnlyAppearsUnderAFlaggedKind(t *testing.T) {
 			if n := countCalls(body); n > 0 {
 				root := dump.RunTypes[len(dump.RunTypes)-1]
 				t.Errorf("[%s %s] renders %d wire transform(s) but MustValidateJson does not flag it:\n%s", fam, root.ID, n, body)
+			}
+		}
+		for _, fam := range typedWireDecodeFamilies {
+			body := renderTypedWireModule(t, dump, fam)
+			if n := countCalls(body); n > 0 {
+				root := dump.RunTypes[len(dump.RunTypes)-1]
+				t.Errorf("[%s+typedInput %s] renders %d wire transform(s) but MustValidateJson does not flag it:\n%s", fam, root.ID, n, body)
 			}
 		}
 	}

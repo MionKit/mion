@@ -133,6 +133,21 @@ describe('createJsonParseFn: errors (SyntaxError, decode throw, validation error
       expect(isParseValidationError(err)).toBe(true);
     }
   });
+
+  it('restores Date elements inside variadic rest tuples (static and reflection)', () => {
+    type RestDateTuple = [string, ...Date[]];
+    const sample: RestDateTuple = ['start', new Date('2026-01-01T00:00:00.000Z'), new Date('2026-02-02T00:00:00.000Z')];
+    const encode = createJsonEncoderFn<RestDateTuple>();
+    const parseStatic = createJsonParseFn<RestDateTuple>();
+    const parseReflect = createJsonParseFn(sample);
+    const wire = encode(sample)!;
+    const a = parseStatic(wire);
+    const b = parseReflect(wire);
+    expect(a[0]).toBe('start');
+    expect(a[1] instanceof Date).toBe(true);
+    expect((a[1] as Date).getTime()).toBe((sample[1] as Date).getTime());
+    expect(b[2] instanceof Date).toBe(true);
+  });
 });
 
 describe('createJsonParseFn: strategies, unknown-key options, and overrides', () => {

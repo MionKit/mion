@@ -219,8 +219,9 @@ type Walker struct {
 	// wins, and AbsorbUnsupported clears the slot so a sibling can latch its own.
 	UnsupportedLeaf *reflection.RunType
 	// Typed renders TS annotations as tsMark spans (emitMode ts); FamilyTag picks the signature they spell.
-	Typed     bool
-	FamilyTag string
+	Typed             bool
+	FamilyTag         string
+	usedLooseFallback bool
 
 	// DiagSink receives what EmitDiagnostic records. Nil when the caller wants no
 	// diagnostics, as in unit tests with no provenance threading. The renderer sets
@@ -519,7 +520,7 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 		noop = false
 	}
 	strictAllow := ""
-	if w.RootType != nil && (w.useLooseInner() || innerArgType(w.FamilyTag, w.RootType.ID, w.TypedInput(), 0) == "any" || w.FamilyTag == "prst" || w.FamilyTag == "pruk") {
+	if w.RootType != nil && (w.useLooseInner() || w.usedLooseFallback || innerArgType(w.FamilyTag, w.RootType.ID, w.TypedInput(), 0) == "any" || w.FamilyTag == "prst" || w.FamilyTag == "pruk") {
 		strictAllow = w.tsAnn(" // scriptc-allow SC6101 SC6107\n")
 	}
 	innerFnDecl = fmt.Sprintf("function %s(%s)%s{%s}%s", w.FnName, w.argsList(true), w.innerResultAnn(), w.Code, strictAllow)
@@ -618,8 +619,14 @@ func (w *Walker) resolveRef(rt *reflection.RunType) *reflection.RunType {
 // `childIsNoop` is passed false here because the child hasn't been compiled yet on this path. The renderer's
 // dangling-dep cascade in module.go drops any parent whose recorded deps have no emitted factory, so the
 // over-recording can't break anything at runtime.
-func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode {
+func (w *Walker) shouldDependOnChild(rt *reflection.RunType) (shouldDepend, overrideChild bool) {
 	w.inlineCtx.RT = rt
+	overrideChild = len(w.Stack) > 1 && w.OverrideOpKey != "" && rt.Overrides[w.OverrideOpKey] != ""
+	shouldDepend = overrideChild || ((!w.Emitter.IsRTInlined(&w.inlineCtx) || w.inlineWouldCycle(rt.ID)) && len(w.Stack) > 1)
+	return shouldDepend, overrideChild
+}
+
+func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode {
 	// inlineWouldCycle is the walker's own cycle breaker: a node already on the
 	// walk stack must go external whatever the predicate says, or the inline
 	// expansion recurses forever. Needed because IsCircular marks only the
@@ -631,8 +638,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 	// override would never run. That forces the dep path AND skips the noop
 	// short-circuits below. A root frame is never redirected here, because
 	// renderEntry substitutes an overridden root's entry upstream.
-	overrideChild := len(w.Stack) > 1 && w.OverrideOpKey != "" && rt.Overrides[w.OverrideOpKey] != ""
-	shouldDepend := overrideChild || ((!w.Emitter.IsRTInlined(&w.inlineCtx) || w.inlineWouldCycle(rt.ID)) && len(w.Stack) > 1)
+	shouldDepend, overrideChild := w.shouldDependOnChild(rt)
 	if shouldDepend {
 		// A child kind this emitter doesn't support gets no factory, and a dep
 		// call on a missing one would cascade-remove the parent at the
@@ -754,80 +760,39 @@ func (w *Walker) useLooseInner() bool {
 		return false
 	}
 	if w.FamilyTag == "pjs" {
-		if w.RootType.Kind == reflection.KindUnion || hasAnyIndexSignature(w.RootType, w, map[*reflection.RunType]bool{}) {
+		if w.RootType.Kind == reflection.KindUnion || w.hasReachableNode(func(node *reflection.RunType) bool {
+			return node.Kind == reflection.KindIndexSignature
+		}) {
 			return true
 		}
 	}
 	if w.FamilyTag == "ruk" || w.FamilyTag == "ruks" || w.FamilyTag == "rukr" {
-		if w.RootType.Kind == reflection.KindUnion ||
-			hasAnyIndexSignature(w.RootType, w, map[*reflection.RunType]bool{}) ||
-			hasAnyNonData(w.RootType, w, map[*reflection.RunType]bool{}) {
+		if w.RootType.Kind == reflection.KindUnion || w.hasReachableNode(func(node *reflection.RunType) bool {
+			return node.Kind == reflection.KindIndexSignature || reflection.NonDataOf(node, w.resolveRef) != reflection.Data
+		}) {
 			return true
 		}
 	}
 	if w.TypedInput() && (w.FamilyTag == "rjs" || w.FamilyTag == "prs" || w.FamilyTag == "prst" || w.FamilyTag == "pruk") {
-		if (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion) ||
-			hasAnyIndexSignature(w.RootType, w, map[*reflection.RunType]bool{}) {
+		if (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion) || w.hasReachableNode(func(node *reflection.RunType) bool {
+			return node.Kind == reflection.KindIndexSignature
+		}) {
 			return true
 		}
 	}
 	return false
 }
 
-func hasAnyNonData(rt *reflection.RunType, w *Walker, seen map[*reflection.RunType]bool) bool {
-	if rt == nil {
-		return false
-	}
-	resolved := rt
-	if w != nil {
-		if r := w.resolveRef(rt); r != nil {
-			resolved = r
+func (w *Walker) hasReachableNode(match func(*reflection.RunType) bool) bool {
+	found := false
+	reflection.WalkGraph(w.RootType, w.RefTable, func(node *reflection.RunType) reflection.WalkAction {
+		if match(node) {
+			found = true
+			return reflection.WalkStop
 		}
-	}
-	if seen[resolved] {
-		return false
-	}
-	seen[resolved] = true
-	if reflection.NonDataOf(resolved, w.resolveRef) != reflection.Data {
-		return true
-	}
-	if hasAnyNonData(resolved.Child, w, seen) {
-		return true
-	}
-	for _, c := range resolved.Children {
-		if hasAnyNonData(c, w, seen) {
-			return true
-		}
-	}
-	return false
-}
-
-func hasAnyIndexSignature(rt *reflection.RunType, w *Walker, seen map[*reflection.RunType]bool) bool {
-	if rt == nil {
-		return false
-	}
-	resolved := rt
-	if w != nil {
-		if r := w.resolveRef(rt); r != nil {
-			resolved = r
-		}
-	}
-	if seen[resolved] {
-		return false
-	}
-	seen[resolved] = true
-	if resolved.Kind == reflection.KindIndexSignature {
-		return true
-	}
-	if hasAnyIndexSignature(resolved.Child, w, seen) {
-		return true
-	}
-	for _, c := range resolved.Children {
-		if hasAnyIndexSignature(c, w, seen) {
-			return true
-		}
-	}
-	return false
+		return reflection.WalkContinue
+	})
+	return found
 }
 
 // argsList renders the function's parameter list; includeDefaults spells `name=defaultValue` for a
