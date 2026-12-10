@@ -11,7 +11,7 @@ type User = {id: number; name: string; createdAt: Date};
 const parseUser = createJsonParseFn<User>();
 const encodeUser = createJsonEncoderFn<User>();
 
-// Parses the JSON string and builds a native User struct in one pass.
+// builds a native User struct in one pass
 const user = parseUser(
   '{"id":1,"name":"Ada","createdAt":"2026-05-01T12:00:00.000Z"}'
 );
@@ -24,7 +24,7 @@ const removeUnknownKeys = createRemoveUnknownKeysFn<User>();
 
 function handle(raw: unknown): string {
   if (isUser(raw)) {
-    // Converts the validated value to a fast native struct in scriptc (clean clone in JS).
+    // converts raw to a native User struct in scriptc
     const cleanUser = removeUnknownKeys(raw);
     return `Hello, ${cleanUser.name}`;
   }
