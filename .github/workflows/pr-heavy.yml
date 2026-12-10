@@ -177,6 +177,9 @@ jobs:
         run: pnpm miondevx bench --quick --only ${{ matrix.competitor }}
       - name: Run the parse benchmarks
         run: pnpm miondevx bench parse --quick --only ${{ matrix.competitor }}
+      - name: Run the serialization benchmarks
+        if: matrix.competitor == 'mion-scriptc'
+        run: pnpm miondevx bench serialization --quick --only mion-scriptc
       # Claims only this competitor.
       - name: Record this competitor as green
         uses: ./.github/actions/save-lane-green

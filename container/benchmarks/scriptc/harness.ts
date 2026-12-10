@@ -3,12 +3,22 @@ import {performance} from 'node:perf_hooks';
 
 type BenchValidator = (value: unknown) => boolean;
 type BenchParseFn = (value: unknown) => unknown;
+type BenchEncodeFn = (value: unknown) => string | undefined;
+type BenchDecodeFn = (text: string) => unknown;
 
 interface BenchMetricResult {
   status: 'ok' | 'fail' | 'errored' | 'not-supported';
   validOpsSec: number;
   invalidOpsSec: number;
   mixedOpsSec: number;
+  detail: string | null;
+}
+
+interface BenchSerializationMetricResult {
+  status: 'ok' | 'fail' | 'errored' | 'not-supported';
+  encOpsSec: number;
+  decOpsSec: number;
+  bytes: number;
   detail: string | null;
 }
 
@@ -21,6 +31,7 @@ interface BenchConfig {
 const CALLS_PER_CLOCK_READ = 1000;
 let sinkAccepted = 0;
 let sinkLast: unknown = undefined;
+let sinkTextLen = 0;
 
 export function parseBenchConfig(): BenchConfig {
   let timeMs = 50;
@@ -48,7 +59,7 @@ function erroredResult(detail: string): BenchMetricResult {
   return {status: 'errored', validOpsSec: 0, invalidOpsSec: 0, mixedOpsSec: 0, detail};
 }
 
-function checkValidator(validator: BenchValidator, samples: unknown[], want: boolean): number {
+function checkValidator<V>(validator: BenchValidator, samples: readonly V[], want: boolean): number {
   for (let i = 0; i < samples.length; i++) {
     let result = false;
     try {
@@ -61,7 +72,7 @@ function checkValidator(validator: BenchValidator, samples: unknown[], want: boo
   return -1;
 }
 
-function interleave(valid: unknown[], invalid: unknown[]): unknown[] {
+function interleave<V>(valid: readonly V[], invalid: readonly unknown[]): unknown[] {
   const out: unknown[] = [];
   const max = valid.length > invalid.length ? valid.length : invalid.length;
   for (let i = 0; i < max; i++) {
@@ -71,7 +82,7 @@ function interleave(valid: unknown[], invalid: unknown[]): unknown[] {
   return out;
 }
 
-function benchOps(validator: BenchValidator, samples: unknown[], timeMs: number): number {
+function benchOps<V>(validator: BenchValidator, samples: readonly V[], timeMs: number): number {
   const len = samples.length;
   if (len === 0) return 0;
   const reps = Math.max(1, Math.ceil(CALLS_PER_CLOCK_READ / len));
@@ -104,10 +115,10 @@ function benchOps(validator: BenchValidator, samples: unknown[], timeMs: number)
   return calls / (Math.max(elapsed, 1e-6) / 1000);
 }
 
-function measureValidationMetric(
+function measureValidationMetric<V>(
   builder: (() => BenchValidator) | null,
-  validSamples: unknown[],
-  invalidSamples: unknown[],
+  validSamples: readonly V[],
+  invalidSamples: readonly unknown[],
   sampleErr: string | null,
   config: BenchConfig
 ): BenchMetricResult {
@@ -136,19 +147,19 @@ function measureValidationMetric(
   };
 }
 
-export function runValidationCase(
+export function runValidationCase<V>(
   key: string,
   suite: string,
   group: string,
   name: string,
-  getSamples: () => {valid: unknown[]; invalid: unknown[]},
+  getSamples: () => {valid: readonly V[]; invalid: readonly unknown[]},
   build: (() => BenchValidator) | null,
   buildErrors: (() => BenchValidator) | null,
   config: BenchConfig
 ): void {
   if (!matchesFilter(key, config)) return;
-  let validSamples: unknown[] = [];
-  let invalidSamples: unknown[] = [];
+  let validSamples: readonly V[] = [];
+  let invalidSamples: readonly unknown[] = [];
   let sampleErr: string | null = null;
   try {
     const samples = getSamples();
@@ -278,6 +289,133 @@ export function runParseCase(
   console.log(`@@scriptc-bench\t${JSON.stringify({key, group, name, parse: metric})}`);
 }
 
+function utf8ByteLength(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      bytes += 4;
+      i++;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+function benchEncodeOps<V>(encode: BenchEncodeFn, samples: readonly V[], timeMs: number): number {
+  const len = samples.length;
+  if (len === 0) return 0;
+  const reps = Math.max(1, Math.ceil(CALLS_PER_CLOCK_READ / len));
+  let totalLen = 0;
+  for (let i = 0; i < 500; i++) {
+    for (let j = 0; j < len; j++) {
+      const wire = encode(samples[j]);
+      if (wire !== undefined) totalLen += wire.length;
+    }
+  }
+  let calls = 0;
+  const start = performance.now();
+  while (performance.now() - start < timeMs) {
+    for (let r = 0; r < reps; r++) {
+      for (let j = 0; j < len; j++) {
+        const wire = encode(samples[j]);
+        if (wire !== undefined) totalLen += wire.length;
+      }
+    }
+    calls += reps * len;
+  }
+  const elapsed = performance.now() - start;
+  sinkTextLen += totalLen;
+  return calls / (Math.max(elapsed, 1e-6) / 1000);
+}
+
+function benchDecodeOps(decode: BenchDecodeFn, wires: readonly string[], timeMs: number): number {
+  const len = wires.length;
+  if (len === 0) return 0;
+  const reps = Math.max(1, Math.ceil(CALLS_PER_CLOCK_READ / len));
+  let last: unknown = undefined;
+  for (let i = 0; i < 500; i++) {
+    for (let j = 0; j < len; j++) last = decode(wires[j]);
+  }
+  let calls = 0;
+  const start = performance.now();
+  while (performance.now() - start < timeMs) {
+    for (let r = 0; r < reps; r++) {
+      for (let j = 0; j < len; j++) last = decode(wires[j]);
+    }
+    calls += reps * len;
+  }
+  const elapsed = performance.now() - start;
+  sinkLast = last;
+  return calls / (Math.max(elapsed, 1e-6) / 1000);
+}
+
+export function runSerializationCase<V>(
+  key: string,
+  group: string,
+  name: string,
+  getValues: () => readonly V[],
+  buildEncode: (() => BenchEncodeFn) | null,
+  buildDecode: (() => BenchDecodeFn) | null,
+  config: BenchConfig
+): void {
+  if (!matchesFilter(key, config)) return;
+  let metric: BenchSerializationMetricResult;
+  if (buildEncode === null || buildDecode === null) {
+    metric = {status: 'not-supported', encOpsSec: 0, decOpsSec: 0, bytes: 0, detail: null};
+  } else {
+    let encode: BenchEncodeFn | null = null;
+    let decode: BenchDecodeFn | null = null;
+    let errMsg: string | null = null;
+    try {
+      encode = buildEncode();
+      decode = buildDecode();
+    } catch (err) {
+      errMsg = err instanceof Error ? err.message : String(err);
+    }
+    if (errMsg !== null || encode === null || decode === null) {
+      metric = {status: 'not-supported', encOpsSec: 0, decOpsSec: 0, bytes: 0, detail: errMsg};
+    } else {
+      let values: readonly V[] = [];
+      try {
+        values = getValues();
+      } catch (err) {
+        errMsg = `getValues threw: ${err instanceof Error ? err.message : String(err)}`;
+      }
+      if (errMsg !== null) {
+        metric = {status: 'errored', encOpsSec: 0, decOpsSec: 0, bytes: 0, detail: errMsg};
+      } else {
+        const survivingValues: V[] = [];
+        const wires: string[] = [];
+        for (let i = 0; i < values.length; i++) {
+          try {
+            const wire = encode(values[i]);
+            if (typeof wire !== 'string') continue;
+            decode(wire);
+            survivingValues.push(values[i]);
+            wires.push(wire);
+          } catch {
+            // Best-effort cases can skip individual samples that throw, matching gen-serialization.mjs.
+          }
+        }
+        if (survivingValues.length === 0) {
+          metric = {status: 'not-supported', encOpsSec: 0, decOpsSec: 0, bytes: 0, detail: 'no surviving samples'};
+        } else {
+          metric = {
+            status: 'ok',
+            encOpsSec: config.noTiming ? 0 : benchEncodeOps(encode, survivingValues, config.timeMs),
+            decOpsSec: config.noTiming ? 0 : benchDecodeOps(decode, wires, config.timeMs),
+            bytes: utf8ByteLength(wires[0]),
+            detail: null,
+          };
+        }
+      }
+    }
+  }
+  console.log(`@@scriptc-bench\t${JSON.stringify({key, group, name, serialization: metric})}`);
+}
+
 export function keepSinksAlive(): number {
-  return sinkAccepted + (sinkLast !== undefined ? 1 : 0);
+  return sinkAccepted + sinkTextLen + (sinkLast !== undefined ? 1 : 0);
 }

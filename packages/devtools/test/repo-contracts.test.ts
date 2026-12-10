@@ -1537,10 +1537,11 @@ describe('mion server benchmarks stay wired end to end', () => {
   });
 
   it('every benchmark dataset has one column list, held by the driver, the generator and the gate', async () => {
-    const {BENCH_COLUMNS, VALIDATION_COLUMNS, columnProblems} = (await import(
+    const {BENCH_COLUMNS, NODE_SERIALIZATION_COLUMNS, VALIDATION_COLUMNS, columnProblems} = (await import(
       join(REPO_ROOT, 'scripts/website/bench-data/columns.mjs')
     )) as {
       BENCH_COLUMNS: Record<string, string[]>;
+      NODE_SERIALIZATION_COLUMNS: string[];
       VALIDATION_COLUMNS: string[];
       columnProblems: (bench: string, columns: string[], options?: {requireAll?: boolean}) => string[];
     };
@@ -1573,7 +1574,8 @@ describe('mion server benchmarks stay wired end to end', () => {
       serialization.indexOf('const ROUNDTRIPS'),
       serialization.indexOf('];', serialization.indexOf('const ROUNDTRIPS'))
     );
-    expect([...block.matchAll(/key: '([^']+)'/g)].map((match) => match[1])).toEqual(BENCH_COLUMNS.serialization);
+    expect([...block.matchAll(/key: '([^']+)'/g)].map((match) => match[1])).toEqual(NODE_SERIALIZATION_COLUMNS);
+    expect(BENCH_COLUMNS.serialization).toEqual(['scriptc (clone)', ...NODE_SERIALIZATION_COLUMNS]);
   });
 });
 

@@ -15,11 +15,34 @@ const DIST_DIR = path.join(SCRIPTC_DIR, 'dist');
 const MION_BIN = path.join(REPO_ROOT, 'mion-bin/mion');
 const RUN_TYPES_PKG = path.join(REPO_ROOT, 'packages/run-types');
 const RUN_TYPES_PKG_JSON = JSON.parse(readFileSync(path.join(RUN_TYPES_PKG, 'package.json'), 'utf8'));
+const SERIALIZATION_SUITE_DIR = path.join(RUN_TYPES_PKG, 'test/suites/serialization');
 
 const SCRIPTC_VALIDATION_COMPETITOR = 'mion (scriptc)';
 const SCRIPTC_VALIDATION_SLUG = 'mion-scriptc';
 const SCRIPTC_PARSE_COMPETITOR = 'mion (scriptc · parse · clone)';
 const SCRIPTC_PARSE_SLUG = 'mion-scriptc-parse-clone';
+const SCRIPTC_SERIALIZATION_COMPETITOR = 'scriptc (clone)';
+const SCRIPTC_SERIALIZATION_SLUG = 'mion-scriptc-clone';
+
+// Ordered groups in packages/run-types/test/suites/serialization/index.ts.
+const SERIALIZATION_GROUPS = [
+  {group: 'REALWORLD', file: 'Realworld.ts'},
+  {group: 'ATOMIC', file: 'Atomic.ts'},
+  {group: 'ARRAYS', file: 'Arrays.ts'},
+  {group: 'OBJECTS', file: 'Objects.ts'},
+  {group: 'RECORDS', file: 'Records.ts'},
+  {group: 'TUPLES', file: 'Tuples.ts'},
+  {group: 'FUNCTIONS', file: 'Functions.ts'},
+  {group: 'UTILITY_TYPES', file: 'UtilityTypes.ts'},
+  {group: 'UNIONS', file: 'Unions.ts'},
+  {group: 'ITERABLES', file: 'Iterables.ts'},
+  {group: 'CIRCULAR_REFS', file: 'CircularRefs.ts'},
+  {group: 'TEMPLATE_LITERALS', file: 'TemplateLiterals.ts'},
+  {group: 'OTHERS', file: 'Others.ts'},
+  {group: 'EXTRA_PARAMS', file: 'ExtraParams.ts'},
+  {group: 'LARGE_OBJECTS', file: 'LargeObjects.ts'},
+  {group: 'DATETIME', file: 'DateTime.ts'},
+];
 
 // Recorded as not-supported in merged JSON so slowest-participant fairness applies.
 const SCRIPTC_VALIDATION_SKIPS = new Map([
@@ -392,23 +415,79 @@ export function runScriptcParse({timeMs = 50, noTiming = false, caseFilter = '',
   return result;
 }
 
+// Wraps only `invalid` arrays in `__asUnknownArray(...)` so `valid` samples stay typed structs instead of dynamic `any`.
+export function normalizeValidationCaseFile(file) {
+  const raw = readFileSync(file, 'utf8').replaceAll('as never', 'as any');
+  const sf = ts.createSourceFile(file, raw, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const replacements = [];
+
+  const wrapInvalidInReturn = (expr) => {
+    let target = expr;
+    while (target && ts.isParenthesizedExpression(target)) target = target.expression;
+    if (!target || !ts.isObjectLiteralExpression(target)) return;
+    for (const prop of target.properties) {
+      if (!ts.isPropertyAssignment(prop)) continue;
+      const name = ts.isIdentifier(prop.name) || ts.isStringLiteralLike(prop.name) ? prop.name.text : null;
+      if (name !== 'invalid') continue;
+      const init = prop.initializer;
+      const start = init.getStart(sf);
+      const end = init.getEnd();
+      replacements.push({start, end, text: `__asUnknownArray(${raw.slice(start, end)})`});
+    }
+  };
+
+  const visit = (node) => {
+    if (ts.isPropertyAssignment(node) || ts.isMethodDeclaration(node)) {
+      const name = ts.isIdentifier(node.name) || ts.isStringLiteralLike(node.name) ? node.name.text : null;
+      if (name === 'getSamples') {
+        const fn = ts.isPropertyAssignment(node) ? node.initializer : node;
+        if (fn && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn) || ts.isMethodDeclaration(fn)) && fn.body) {
+          if (ts.isBlock(fn.body)) {
+            for (const stmt of fn.body.statements) {
+              if (ts.isReturnStatement(stmt) && stmt.expression) wrapInvalidInReturn(stmt.expression);
+            }
+          } else {
+            wrapInvalidInReturn(fn.body);
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+
+  if (replacements.length === 0) {
+    if (raw !== readFileSync(file, 'utf8')) writeFileSync(file, raw);
+    return;
+  }
+  replacements.sort((a, b) => b.start - a.start);
+  let out = raw;
+  for (const rep of replacements) out = out.slice(0, rep.start) + rep.text + out.slice(rep.end);
+  out = `function __asUnknownArray(items: unknown[]): unknown[] {\n  return items;\n}\n${out}`;
+  writeFileSync(file, out);
+}
+
 export async function buildScriptcValidation(caseFilter = '') {
   const {scriptcVersion, stageDir, srcDir, outDir, binDir} = prepareStage('validation');
   const casesDir = path.join(srcDir, 'cases');
   cpSync(path.join(BENCH_DIR, 'shared/cases'), casesDir, {recursive: true});
 
-  // scriptc 0.5.1 rejects `as never` (SC2001) and huge inferred heterogeneous sample array unions (SC2003/SC2009).
+  const typesFile = path.join(casesDir, 'types.ts');
+  if (existsSync(typesFile)) {
+    writeFileSync(
+      typesFile,
+      readFileSync(typesFile, 'utf8').replace(
+        'getSamples: () => {valid: unknown[]; invalid: unknown[]};',
+        'getSamples: () => {valid: readonly unknown[]; invalid: readonly unknown[]};'
+      )
+    );
+  }
+
   const normalizeStagedCases = (dir) => {
     for (const entry of readdirSync(dir, {withFileTypes: true})) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) normalizeStagedCases(full);
-      else if (entry.name.endsWith('.ts') && entry.name !== 'types.ts') {
-        const text = readFileSync(full, 'utf8');
-        const next = text
-          .replaceAll('as never', 'as any')
-          .replaceAll('getSamples: () =>', 'getSamples: (): {valid: unknown[]; invalid: unknown[]} =>');
-        if (next !== text) writeFileSync(full, next);
-      }
+      else if (entry.name.endsWith('.ts') && entry.name !== 'types.ts') normalizeValidationCaseFile(full);
     }
   };
   normalizeStagedCases(casesDir);
@@ -510,6 +589,226 @@ export function runScriptcValidationRound({round, timeMs = 50, noTiming = false,
   return result;
 }
 
+const UNUSED_SERIALIZATION_THUNKS = new Set([
+  'mutateEncoder',
+  'mutateDecoder',
+  'compactEncoder',
+  'compactDecoder',
+  'schemaEncoder',
+  'schemaDecoder',
+]);
+
+function readSerializationGroupMeta(file, group) {
+  const src = readFileSync(file, 'utf8');
+  const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const cases = [];
+  for (const stmt of sf.statements) {
+    if (!ts.isVariableStatement(stmt)) continue;
+    for (const decl of stmt.declarationList.declarations) {
+      if (!ts.isIdentifier(decl.name) || decl.name.text !== group || !decl.initializer) continue;
+      let init = decl.initializer;
+      while (init && (ts.isAsExpression(init) || ts.isSatisfiesExpression(init))) init = init.expression;
+      if (!init || !ts.isObjectLiteralExpression(init)) continue;
+      for (const prop of init.properties) {
+        if (!ts.isPropertyAssignment(prop) || !ts.isObjectLiteralExpression(prop.initializer)) continue;
+        const name = ts.isStringLiteralLike(prop.name) || ts.isIdentifier(prop.name) ? prop.name.text : null;
+        if (!name) continue;
+        let factoryThrows = false;
+        let skipReason = null;
+        let hasStringifyData = false;
+        for (const member of prop.initializer.properties) {
+          if (!ts.isPropertyAssignment(member) && !ts.isMethodDeclaration(member)) continue;
+          const mname = ts.isIdentifier(member.name) || ts.isStringLiteralLike(member.name) ? member.name.text : null;
+          if (mname === 'factoryThrows' && ts.isPropertyAssignment(member)) {
+            factoryThrows = member.initializer.kind === ts.SyntaxKind.TrueKeyword;
+          } else if (mname === 'getTestDataForStringify') {
+            hasStringifyData = true;
+          } else if (mname === 'scriptc' && ts.isPropertyAssignment(member) && ts.isObjectLiteralExpression(member.initializer)) {
+            for (const sp of member.initializer.properties) {
+              if (!ts.isPropertyAssignment(sp)) continue;
+              const sname = ts.isIdentifier(sp.name) || ts.isStringLiteralLike(sp.name) ? sp.name.text : null;
+              if (sname === 'reason' && ts.isStringLiteralLike(sp.initializer)) skipReason = sp.initializer.text;
+              else if (sname === 'skip' && !skipReason && ts.isStringLiteralLike(sp.initializer)) skipReason = `scriptc ${sp.initializer.text}`;
+            }
+          }
+        }
+        cases.push({key: `${group}.${name}`, group, name, factoryThrows, skipReason, hasStringifyData});
+      }
+    }
+  }
+  return cases;
+}
+
+// Strips skipped cases and non-clone thunks so scriptc compiles only cloneEncoder + cloneDecoder.
+function prepareSerializationGroupFile(file, group, skippedNames) {
+  const src = readFileSync(file, 'utf8').replaceAll('as never', 'as any');
+  const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const removals = [];
+  const removeProp = (prop) => {
+    let end = prop.getEnd();
+    while (end < src.length && (src[end] === ' ' || src[end] === '\t')) end++;
+    if (src[end] === ',') end++;
+    removals.push([prop.getFullStart(), end]);
+  };
+  for (const stmt of sf.statements) {
+    if (!ts.isVariableStatement(stmt)) continue;
+    for (const decl of stmt.declarationList.declarations) {
+      if (!ts.isIdentifier(decl.name) || decl.name.text !== group || !decl.initializer) continue;
+      let init = decl.initializer;
+      while (init && (ts.isAsExpression(init) || ts.isSatisfiesExpression(init))) init = init.expression;
+      if (!init || !ts.isObjectLiteralExpression(init)) continue;
+      for (const prop of init.properties) {
+        if (!ts.isPropertyAssignment(prop) || !ts.isObjectLiteralExpression(prop.initializer)) continue;
+        const name = ts.isStringLiteralLike(prop.name) || ts.isIdentifier(prop.name) ? prop.name.text : null;
+        if (!name) continue;
+        if (skippedNames.has(name)) {
+          removeProp(prop);
+          continue;
+        }
+        for (const member of prop.initializer.properties) {
+          if (!ts.isPropertyAssignment(member) && !ts.isMethodDeclaration(member)) continue;
+          const mname = ts.isIdentifier(member.name) || ts.isStringLiteralLike(member.name) ? member.name.text : null;
+          if (mname && UNUSED_SERIALIZATION_THUNKS.has(mname)) removeProp(member);
+        }
+      }
+    }
+  }
+  removals.sort((a, b) => b[0] - a[0]);
+  let out = src;
+  for (const [start, end] of removals) out = out.slice(0, start) + out.slice(end);
+  writeFileSync(file, out);
+}
+
+export async function buildScriptcSerialization(caseFilter = '') {
+  const {scriptcVersion, stageDir, srcDir, outDir, binDir} = prepareStage('serialization');
+  const suiteDir = path.join(srcDir, 'serialization');
+  mkdirSync(suiteDir, {recursive: true});
+
+  writeFileSync(
+    path.join(suiteDir, 'types.ts'),
+    [
+      `import type {JsonDecoderFn, JsonEncoderFn} from '@mionjs/run-types';`,
+      `export interface ScriptcSkip { skip: 'no-compile' | 'no-run'; reason: string; version: string; }`,
+      `export type SchemaThunk<F> = (() => F) | 'not-supported';`,
+      `export interface SerializationCase {`,
+      `  title: string;`,
+      `  description?: string;`,
+      `  serializeNotes?: string | string[];`,
+      `  cloneEncoder: () => JsonEncoderFn;`,
+      `  mutateEncoder?: () => JsonEncoderFn;`,
+      `  compactEncoder?: () => JsonEncoderFn;`,
+      `  cloneDecoder: () => JsonDecoderFn;`,
+      `  mutateDecoder?: () => JsonDecoderFn;`,
+      `  compactDecoder?: () => JsonDecoderFn;`,
+      `  getTestData: () => {values: readonly unknown[]; deserializedValues?: readonly unknown[]};`,
+      `  getTestDataForStringify?: () => {values: readonly unknown[]; deserializedValues?: readonly unknown[]};`,
+      `  roundTripBestEffort?: boolean;`,
+      `  idDivergent?: boolean;`,
+      `  factoryThrows?: boolean;`,
+      `  jsonStringifyThrows?: boolean;`,
+      `  schemaEncoder?: SchemaThunk<JsonEncoderFn>;`,
+      `  schemaDecoder?: SchemaThunk<JsonDecoderFn>;`,
+      `  scriptc?: ScriptcSkip;`,
+      `}`,
+      ``,
+    ].join('\n')
+  );
+
+  const allCases = [];
+  const shards = [];
+  const filterLower = caseFilter.toLowerCase();
+
+  for (const {group, file} of SERIALIZATION_GROUPS) {
+    const srcFile = path.join(SERIALIZATION_SUITE_DIR, file);
+    const destFile = path.join(suiteDir, file);
+    cpSync(srcFile, destFile);
+    const meta = readSerializationGroupMeta(destFile, group);
+    const skippedNames = new Set();
+    const active = [];
+    for (const item of meta) {
+      if (item.factoryThrows) {
+        skippedNames.add(item.name);
+        continue;
+      }
+      allCases.push({key: item.key, group: item.group, name: item.name, skipReason: item.skipReason});
+      if (item.skipReason) {
+        skippedNames.add(item.name);
+        continue;
+      }
+      if (filterLower && !item.key.toLowerCase().includes(filterLower)) {
+        skippedNames.add(item.name);
+        continue;
+      }
+      active.push(item);
+    }
+    if (active.length === 0) {
+      rmSync(destFile, {force: true});
+      continue;
+    }
+    prepareSerializationGroupFile(destFile, group, skippedNames);
+    const id = `ser-${group.toLowerCase()}`;
+    const entryFile = `${id}.ts`;
+    const lines = [
+      `import '@mionjs/run-types/formats';`,
+      `import {keepSinksAlive, parseBenchConfig, runSerializationCase} from './harness.ts';`,
+      `import {${group}} from './serialization/${file}';`,
+      `const config = parseBenchConfig();`,
+    ];
+    for (const item of active) {
+      const dataProp = item.hasStringifyData ? 'getTestDataForStringify' : 'getTestData';
+      lines.push(
+        `runSerializationCase(${JSON.stringify(item.key)}, ${JSON.stringify(item.group)}, ${JSON.stringify(item.name)}, () => ${group}[${JSON.stringify(item.name)}].${dataProp}().values, ${group}[${JSON.stringify(item.name)}].cloneEncoder, ${group}[${JSON.stringify(item.name)}].cloneDecoder, config);`
+      );
+    }
+    lines.push(`if (keepSinksAlive() < 0) console.log('');`);
+    writeFileSync(path.join(srcDir, entryFile), lines.join('\n') + '\n');
+    shards.push({id, entryFile, group});
+  }
+
+  return finalizeStage(stageDir, outDir, binDir, shards, {
+    scriptcVersion,
+    shards,
+    allCases,
+  });
+}
+
+export function runScriptcSerialization({
+  timeMs = 50,
+  noTiming = false,
+  caseFilter = '',
+  resultsDir = path.join(RESULTS_DIR, 'serialization'),
+} = {}) {
+  const {manifest, measured} = runShards('serialization', {timeMs, noTiming, caseFilter});
+  const cases = [];
+  const summary = {ok: 0, fail: 0, errored: 0, notSupported: 0};
+  const filterLower = caseFilter.toLowerCase();
+  for (const item of manifest.allCases) {
+    if (filterLower && !item.key.toLowerCase().includes(filterLower)) continue;
+    const rec = measured.get(item.key) ?? {
+      key: item.key,
+      group: item.group,
+      name: item.name,
+      serialization: {status: 'not-supported', encOpsSec: 0, decOpsSec: 0, bytes: 0, detail: item.skipReason ?? null},
+    };
+    bumpSummary(summary, rec.serialization.status);
+    cases.push(rec);
+  }
+  const result = {
+    competitor: SCRIPTC_SERIALIZATION_COMPETITOR,
+    slug: SCRIPTC_SERIALIZATION_SLUG,
+    generatedAt: new Date().toISOString(),
+    runtime: 'scriptc',
+    env: {node: `scriptc ${manifest.scriptcVersion}`, timeMs, noTiming},
+    cases,
+    summary: {total: cases.length, serialization: summary, fail: summary.fail, errored: summary.errored},
+  };
+  if (!caseFilter) {
+    mkdirSync(resultsDir, {recursive: true});
+    writeFileSync(path.join(resultsDir, `${SCRIPTC_SERIALIZATION_SLUG}.json`), JSON.stringify(result, null, 2) + '\n');
+  }
+  return result;
+}
+
 if (import.meta.main) {
   const cmd = process.argv[2];
   const timeMs = Number(process.env.MION_VALIDATION_BENCH_TIME_MS ?? 50);
@@ -535,8 +834,13 @@ if (import.meta.main) {
     } else if (cmd === 'run-parse') {
       const res = runScriptcParse({timeMs, noTiming, caseFilter});
       process.exit(res.summary.errored > 0 ? 1 : 0);
+    } else if (cmd === 'build-serialization') {
+      await buildScriptcSerialization(caseFilter);
+    } else if (cmd === 'run-serialization') {
+      const res = runScriptcSerialization({timeMs, noTiming, caseFilter});
+      process.exit(res.summary.errored > 0 ? 1 : 0);
     } else {
-      console.error('usage: scriptc-bench.mjs <build-validation|run-validation|build-parse|run-parse>');
+      console.error('usage: scriptc-bench.mjs <build-validation|run-validation|build-parse|run-parse|build-serialization|run-serialization>');
       process.exit(2);
     }
   } catch (err) {

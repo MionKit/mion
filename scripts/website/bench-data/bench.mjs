@@ -471,20 +471,43 @@ export function serializationRunArgs(cfg, out) {
   ];
 }
 
+function publishSerializationDocdata(cfg) {
+  const src = join(RESULTS_DIR, 'serialization');
+  if (!existsSync(src)) return;
+  const dest = join(cfg.docdataDir, 'benchmarks', 'serialization');
+  mkdirSync(dest, {recursive: true});
+  for (const f of globSync('*.json', {cwd: src})) copyFileSync(join(src, f), join(dest, f));
+  note(`published serialization results -> ${dest}`);
+}
+
 function cmdSerialization(cfg) {
   ensurePrereqs(cfg);
-  if (!isExec(LINUX_EXTRACT_BIN)) die(`bench: missing ${LINUX_EXTRACT_BIN} - run 'pnpm miondevx bench prep' first.`);
-  if (!existsSync(join(MARKER_PKG, 'dist/index.js'))) die("bench: missing marker dist - run 'pnpm miondevx bench prep' first.");
-  if (!existsSync(join(PLUGIN_PKG, 'dist/index.js'))) die("bench: missing plugin dist - run 'pnpm miondevx bench prep' first.");
-  const out = process.env.MION_VALIDATION_BENCH_SERIALIZATION_OUT || join(REPO_ROOT, 'container/website/site-layers/mion-io/public/bench-data');
-  mkdirSync(out, {recursive: true});
-  note(`serialization bench (in-container, native Temporal) -> ${out}`);
-  // MUST be checked: gen-serialization.mjs WIPES its output dir before writing, so a
-  // failed run leaves the serialization datasets deleted or half-written. Swallowing
-  // this code let cmdWebsiteBench carry on and ship a green site whose two
-  // serialization pages rendered "Benchmark data not generated yet".
-  const code = run(cfg.engine, serializationRunArgs(cfg, out), {stdio: ['ignore', 'inherit', 'inherit']});
-  if (code !== 0) die('bench: serialization bench FAILED - see output above. container/website/site-layers/mion-io/public/bench-data/serialization{,-formats}/ is now missing or half-written; re-run before building the site.');
+  const runNode = !onlyCompetitors || onlyCompetitors.includes('mion');
+  const runScriptc = !onlyCompetitors || onlyCompetitors.includes('mion-scriptc');
+
+  if (runNode) {
+    if (!isExec(LINUX_EXTRACT_BIN)) die(`bench: missing ${LINUX_EXTRACT_BIN} - run 'pnpm miondevx bench prep' first.`);
+    if (!existsSync(join(MARKER_PKG, 'dist/index.js'))) die("bench: missing marker dist - run 'pnpm miondevx bench prep' first.");
+    if (!existsSync(join(PLUGIN_PKG, 'dist/index.js'))) die("bench: missing plugin dist - run 'pnpm miondevx bench prep' first.");
+    const out = process.env.MION_VALIDATION_BENCH_SERIALIZATION_OUT || join(REPO_ROOT, 'container/website/site-layers/mion-io/public/bench-data');
+    mkdirSync(out, {recursive: true});
+    note(`serialization bench (in-container, native Temporal) -> ${out}`);
+    // MUST be checked: gen-serialization.mjs WIPES its output dir before writing, so a
+    // failed run leaves the serialization datasets deleted or half-written. Swallowing
+    // this code let cmdWebsiteBench carry on and ship a green site whose two
+    // serialization pages rendered "Benchmark data not generated yet".
+    const code = run(cfg.engine, serializationRunArgs(cfg, out), {stdio: ['ignore', 'inherit', 'inherit']});
+    if (code !== 0) die('bench: serialization bench FAILED - see output above. container/website/site-layers/mion-io/public/bench-data/serialization{,-formats}/ is now missing or half-written; re-run before building the site.');
+  }
+
+  if (runScriptc) {
+    const {timeMs} = validationPlan();
+    console.log('-------- serialization: mion-scriptc --------');
+    if (runScriptcBench('build-serialization') !== 0 || runScriptcBench('run-serialization', {MION_VALIDATION_BENCH_TIME_MS: String(timeMs)}) !== 0) {
+      die('bench: scriptc serialization bench FAILED - see output above.');
+    }
+    if (!process.env.MION_VALIDATION_BENCH_CASE) publishSerializationDocdata(cfg);
+  }
 }
 
 function publishParseDocdata(cfg) {
@@ -563,7 +586,9 @@ function cmdBuild(cfg, name) {
   ensurePrereqs(cfg);
   if (name) {
     if (isScriptcTarget(name)) {
-      if (runScriptcBench('build-validation') !== 0 || runScriptcBench('build-parse') !== 0) die(`bench: build '${name}' FAILED - see output above`);
+      if (runScriptcBench('build-validation') !== 0 || runScriptcBench('build-parse') !== 0 || runScriptcBench('build-serialization') !== 0) {
+        die(`bench: build '${name}' FAILED - see output above`);
+      }
       return;
     }
     if (runInContainer(cfg, ['sh', '-c', `cd competitors/${name} && pnpm run build && test -d dist`]) !== 0) die(`bench: build '${name}' FAILED - see output above`);
@@ -574,7 +599,7 @@ function cmdBuild(cfg, name) {
     console.log(`-------- build: ${competitor} --------`);
     // Build all targets to surface every failure, then exit non-zero so smoke stays a real gate.
     if (isScriptcTarget(competitor)) {
-      if (runScriptcBench('build-validation') !== 0 || runScriptcBench('build-parse') !== 0) {
+      if (runScriptcBench('build-validation') !== 0 || runScriptcBench('build-parse') !== 0 || runScriptcBench('build-serialization') !== 0) {
         console.log(`==> build '${competitor}' FAILED`);
         failures++;
       }
