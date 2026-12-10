@@ -95,6 +95,7 @@ export const FN_HASHES = {
   removeUnknownKeysShared: {axis: 'none', variants: {'': 'LMn9'}},
   restoreFromJsonClone: {axis: 'none', variants: {'': 'Ky89'}},
   restoreFromJsonMutate: {axis: 'none', variants: {'': 'w8ie'}},
+  scriptcCast: {axis: 'none', variants: {'': 'GXjh'}},
   validate: {
     axis: 'validateOptions',
     circularGuarded: true,
@@ -154,6 +155,7 @@ export const FAMILY_TAG_TO_FN_KEY = {
   ruk: 'removeUnknownKeys',
   rukr: 'removeUnknownKeysRefuse',
   ruks: 'removeUnknownKeysShared',
+  sck: 'scriptcCast',
   val: 'validate',
   verr: 'validationErrors',
   vest: 'validationErrorsStrict',

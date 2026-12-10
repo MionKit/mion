@@ -1,8 +1,7 @@
 import {
   createJsonEncoderFn,
   createJsonParseFn,
-  createRemoveUnknownKeysFn,
-  createValidateFn,
+  createScriptcCastFn,
 } from '@mionjs/run-types';
 
 // start-scriptc-app
@@ -19,16 +18,12 @@ const wire = encodeUser(user);
 // end-scriptc-app
 
 // start-scriptc-boundary
-const isUser = createValidateFn<User>();
-const removeUnknownKeys = createRemoveUnknownKeysFn<User>();
+const castUser = createScriptcCastFn<User>();
 
 function handle(raw: unknown): string {
-  if (isUser(raw)) {
-    // converts raw to a native User struct in scriptc
-    const cleanUser = removeUnknownKeys(raw);
-    return `Hello, ${cleanUser.name}`;
-  }
-  throw new Error('Invalid user');
+  // builds a native User struct in scriptc and throws TypeError on wrong shapes
+  const cleanUser = castUser(raw);
+  return `Hello, ${cleanUser.name}`;
 }
 // end-scriptc-boundary
 

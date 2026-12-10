@@ -248,6 +248,7 @@ const SUITES = [
   {name: 'features/rtUtils', noCompile: 1, noRun: 5, solo: true},
   {name: 'features/runtypes', noCompile: 0, noRun: 1},
   {name: 'features/sameTextLiterals', noCompile: 0, noRun: 0},
+  {name: 'features/scriptcCast', noCompile: 0, noRun: 0},
   {name: 'features/serializationNoop', noCompile: 0, noRun: 0},
   {name: 'features/standardSchemaSuite', noCompile: 298, noRun: 0, noCompileReason: 'branded Date/tuple format in RTStandardSchemaV1 (scriptc 0.5.1 SC2009)'},
   {name: 'features/symbol-keyed-member-drop', noCompile: 0, noRun: 0},

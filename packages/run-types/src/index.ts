@@ -104,6 +104,8 @@ export {
   createRemoveUnknownKeysFn,
   type RemoveUnknownKeysFn,
   type RemoveUnknownKeysOptions,
+  createScriptcCastFn,
+  type ScriptcCastFn,
   createFormatTransformFn,
   type FormatTransformFn,
   createJsonEncoderFn,

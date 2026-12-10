@@ -31,6 +31,7 @@ export const CACHE_MODULES = {
   restoreFromJsonClone: {name: 'restoreFromJsonCloneModule', varPrefix: 'g_rjs_', tag: 'rjs'},
   restoreFromJsonMutate: {name: 'restoreFromJsonMutateModule', varPrefix: 'g_rj_', tag: 'rj'},
   runTypes: {name: 'runTypesModule', varPrefix: 't_', tag: 't'},
+  scriptcCast: {name: 'scriptcCastModule', varPrefix: 'g_sck_', tag: 'sck'},
   validate: {name: 'validateModule', varPrefix: 'g_val_', tag: 'val'},
   validateStrict: {name: 'validateStrictModule', varPrefix: 'g_vst_', tag: 'vst'},
   validateUnionKeys: {name: 'validateUnionKeysModule', varPrefix: 'g_vuk_', tag: 'vuk'},
@@ -105,6 +106,9 @@ export const RESTOREFROMJSONMUTATE_TAG = 'rj';
 export const RUNTYPES_VAR_PREFIX = 't_';
 export const RUNTYPES_MODULE_NAME = 'runTypesModule';
 export const RUNTYPES_TAG = 't';
+export const SCRIPTCCAST_VAR_PREFIX = 'g_sck_';
+export const SCRIPTCCAST_MODULE_NAME = 'scriptcCastModule';
+export const SCRIPTCCAST_TAG = 'sck';
 export const VALIDATE_VAR_PREFIX = 'g_val_';
 export const VALIDATE_MODULE_NAME = 'validateModule';
 export const VALIDATE_TAG = 'val';

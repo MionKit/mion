@@ -110,6 +110,7 @@ func TestCloneTypeAnn_TypesRemoveUnknownKeysAccumulator(t *testing.T) {
 		{"ruk", ": T_abc1234"},
 		{"ruks", ": T_abc1234"},
 		{"rukr", ": T_abc1234"},
+		{"sck", ": T_abc1234"},
 		{"val", ""},
 	} {
 		ctx := &EmitContext{walker: &Walker{Typed: true, FamilyTag: tc.tag}}
@@ -248,5 +249,31 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	}
 	if got := JsText(ctxCode); strings.Contains(got, ": any") {
 		t.Errorf("JS ctxFn must not carry : any annotation, got:\n%s", got)
+	}
+}
+
+func TestScriptcCast_TypedSignatureAndAccumulator(t *testing.T) {
+	if got := FnType("sck", "obj1"); got != "(v: unknown) => T_obj1" {
+		t.Errorf("FnType(sck, obj1) = %q, want %q", got, "(v: unknown) => T_obj1")
+	}
+	strRT := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
+	objRT := &reflection.RunType{
+		ID:   "obj1",
+		Kind: reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{
+			{Kind: reflection.KindPropertySignature, Name: "req", IsSafeName: true, Child: strRT},
+			{Kind: reflection.KindPropertySignature, Name: "opt", IsSafeName: true, Child: strRT, Optional: true},
+		},
+	}
+	walker := NewWalker(objRT, "sck_"+objRT.ID, RemoveUnknownKeysEmitter{})
+	walker.FamilyTag = "sck"
+	walker.Typed = true
+	innerFnDecl, _, _ := walker.Compile()
+	tsCode := TsText(innerFnDecl)
+	if !strings.Contains(tsCode, "const _r: T_obj1") {
+		t.Errorf("expected typed accumulator in scriptcCast TS output, got:\n%s", tsCode)
+	}
+	if jsCode := JsText(innerFnDecl); !strings.Contains(jsCode, "const _r={") {
+		t.Errorf("expected untyped accumulator in scriptcCast JS output, got:\n%s", jsCode)
 	}
 }
