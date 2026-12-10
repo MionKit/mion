@@ -1,7 +1,7 @@
 ---
 type: chore
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-09
 ---
 
@@ -66,3 +66,19 @@ cloning run once, followed by a single disjunction over the format checks (`if (
 - `parseFuzz`, `parse/Union`, `compile-cli-ts`, `scriptc-suites`, Go tests, `pnpm run lint`, and
   `pnpm run check-format` are green.
 - `comments-simplifier` pass committed on touched source files.
+
+## Plan: shared-shape grouping in `parse` unions (approved 2026-12-10)
+
+1. Add `ts-go-runtypes/pkg/cachegen/typefunctions/parse_union_group.go`:
+   - `baseShapeKey(rt, ctx)` visitor with one `switch rt.Kind` covering every `reflection.ReflectionKind`: strips `FormatAnnotation`, `Contains`, and `PropNames` while preserving exact structural shape, property names, optionality, non-enumerability, literals/enums/template literals, and base wire types; excludes `overrideParse`, named user classes, `PatternProps`, real index signatures, callable objects, circular nodes, and non-data/unsupported kinds.
+   - `emitBaseParse` emitting base validation, wire decoding, and single-pass cloning once (preserving `restoreObjectTypeAnn` `: T_<id>` in `emitMode: 'ts'` and byte-identical `JsText` strip parity); delegates post-constraint-free children to `compileParseChild`, and runs clone mode in `parseStrategyMutate` when more arms follow so a failed group never mutates `srcVar`.
+   - `emitPostConstraintPredicate(rt, ctx, targetExpr)` visitor with one `switch rt.Kind` covering every `reflection.ReflectionKind`: emits per-arm boolean post-constraint expressions (including nested objects/optional presence guards, arrays, tuples, sets, maps, `FormatAnnotation`, `Contains`, `PropNames`) while preserving `ParamValidator` and `containsContradictions` diagnostics.
+2. Integrate grouping into `ts-go-runtypes/pkg/cachegen/typefunctions/parse_union.go`:
+   - Non-enveloped atomic groups: group same-base-shape scalar arms across disjoint primitives (stopping at `any`/`unknown`) with direct base guard + combined disjunction and zero `try/catch`; group contiguous non-scalar atomic runs similarly.
+   - Object groups (`emitTryObjectMemberArms`): group contiguous runs sharing the same base-shape key (including `memberSubWrapCheck` when `subSlots` is non-empty); solo groups emit zero `try/catch`, mixed unions wrap the group in one `try/catch`.
+3. Tests:
+   - Go tests in `parse_union_test.go` + every-`ReflectionKind` coverage tests for `baseShapeKey` and `emitPostConstraintPredicate`.
+   - Paired static + reflection tests in `packages/run-types/test/suites/parse/Union.test.ts`.
+   - Run Go tests (`-p 1`), rebuild `mion`, run `parse/Union`, `parseFuzz`, `compile-cli-ts`, `scriptc-suites --suite parse/Union`, `pnpm run lint`, `pnpm run check-format`.
+4. Finish: reconcile spec and `git mv` to `docs/done/`, run `review-pr` + `comments-simplifier`, open PR with CI labels, drive CI green.
+

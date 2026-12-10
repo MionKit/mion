@@ -370,28 +370,7 @@ func emitParseUnionTryArm(ctx *EmitContext, v, srcVar, elVar, childCode string, 
 }
 
 func emitTryObjectMemberArms(ctx *EmitContext, v, srcVar string, members []FlatObject, subSlots []parseSubWrapSlot, checkMemberKeys bool, label string, strategy parseStrategy) (string, bool) {
-	var body strings.Builder
-	for i, member := range members {
-		elVar, childRT, ok := compileUnionObjectMemberParse(ctx, member, "el", strategy)
-		if !ok {
-			return "", false
-		}
-		var guards []string
-		if subCheck := memberSubWrapCheck(member.Resolved, subSlots, ctx); subCheck != "" {
-			guards = append(guards, subCheck)
-		}
-		if gate := looseCheckGate(member.Resolved, ctx, srcVar); gate != "" {
-			guards = append(guards, gate)
-		}
-		probeMutate := strategy == parseStrategyMutate && i < len(members)-1
-		tryBlock := emitParseUnionTryArm(ctx, v, srcVar, elVar, childRT.Code, member.Resolved, "", checkMemberKeys, label, probeMutate)
-		if len(guards) > 0 {
-			body.WriteString("if (" + strings.Join(guards, " && ") + ") {" + tryBlock + "}")
-		} else {
-			body.WriteString(tryBlock)
-		}
-	}
-	return body.String(), true
+	return emitGroupedObjectMemberArms(ctx, v, srcVar, members, subSlots, checkMemberKeys, label, strategy)
 }
 
 func emitTryObjectMembersParse(ctx *EmitContext, v, srcVar string, members []FlatObject, subSlots []parseSubWrapSlot, checkMemberKeys bool, strategy parseStrategy) (string, bool) {
@@ -421,33 +400,11 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, c
 	label := ctx.NextLocalVar("u")
 	var arms strings.Builder
 
-	for i, member := range layout.AtomicMembers {
-		directGuard, canSkipTry := directWireMatchGuard(member.Resolved, ctx, v)
-		if canSkipTry {
-			if directGuard == "" {
-				arms.WriteString("break " + label + ";")
-			} else {
-				arms.WriteString("if (" + directGuard + ") break " + label + ";")
-			}
-			continue
-		}
-		elVar, childRT, ok := compileParseChild(ctx, member.Ref, "el")
-		if !ok {
-			return RTCode{Code: "", Type: CodeNS}
-		}
-		if childRT.Code == "" {
-			arms.WriteString("break " + label + ";")
-			continue
-		}
-		hasMoreArms := i < len(layout.AtomicMembers)-1 || len(layout.ObjectMembers) > 0
-		probeMutate := strategy == parseStrategyMutate && hasMoreArms && canMutateInPlace(member.Resolved)
-		tryBlock := emitParseUnionTryArm(ctx, v, v, elVar, childRT.Code, member.Resolved, member.ClassName, checkMemberKeys, label, probeMutate)
-		if wireGuard := atomicWirePreGuard(member.Resolved, v); wireGuard != "" {
-			arms.WriteString("if (" + wireGuard + ") {" + tryBlock + "}")
-		} else {
-			arms.WriteString(tryBlock)
-		}
+	atomicArms, ok := emitGroupedNonEnvelopedAtomics(ctx, v, layout.AtomicMembers, len(layout.ObjectMembers) > 0, checkMemberKeys, label, strategy)
+	if !ok {
+		return RTCode{Code: "", Type: CodeNS}
 	}
+	arms.WriteString(atomicArms)
 
 	if len(layout.ObjectMembers) > 0 {
 		srcVar := v
