@@ -748,16 +748,62 @@ function buildCompiletimeBench() {
   return cases.length;
 }
 
-// gen-serialization.mjs runs in a container without results/env.json, so its page would lack the "measured on" banner.
-// cmd_website_bench runs that stage first, so its index.json already exists here to stamp.
-function stampSerializationMeta() {
-  const meta = metaBlock();
-  const indexFile = path.join(OUT_ROOT, 'serialization', 'index.json');
-  if (!meta || !fs.existsSync(indexFile)) return false;
+// Merges native scriptc clone serialization results into serialization/index.json and stamps run meta.
+export function mergeScriptcSerialization({
+  resultsDir = path.join(RESULTS_DIR, 'serialization'),
+  outRoot = OUT_ROOT,
+  env = ENV,
+} = {}) {
+  const serDir = path.join(outRoot, 'serialization');
+  const indexFile = path.join(serDir, 'index.json');
+  if (!fs.existsSync(indexFile)) return false;
   const index = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
-  index.meta = meta;
-  fs.writeFileSync(indexFile, JSON.stringify(index));
-  return true;
+  const scriptcFile = path.join(resultsDir, 'mion-scriptc-clone.json');
+  let changed = false;
+
+  if (fs.existsSync(scriptcFile)) {
+    const scriptcData = JSON.parse(fs.readFileSync(scriptcFile, 'utf8'));
+    const byKey = new Map(scriptcData.cases.map((entry) => [safeKey(entry.key), entry.serialization]));
+    const col = 'scriptc (clone)';
+    if (!index.competitors.includes(col)) index.competitors = [col, ...index.competitors];
+    assertColumns('serialization', index.competitors);
+    index.columnNotes = {
+      ...(index.columnNotes ?? {}),
+      [col]: {text: 'Native scriptc binary on the clone strategy.', detail: 'encode cloneEncoder · decode cloneDecoder'},
+    };
+    for (const section of index.sections) {
+      for (const row of section.cases) {
+        const m = byKey.get(row.key);
+        if (m && m.status === 'ok') {
+          row.results[col] = {
+            encdec: {valid: m.encOpsSec, invalid: m.decOpsSec, status: 'ok'},
+            payload: {valid: m.bytes ?? 0, status: 'ok'},
+          };
+        }
+        const detailFile = path.join(serDir, `${row.key}.json`);
+        if (fs.existsSync(detailFile)) {
+          const detail = JSON.parse(fs.readFileSync(detailFile, 'utf8'));
+          const comps = detail.competitors ?? [];
+          if (!comps.some((entry) => entry.name === col)) {
+            const cloneEntry = comps.find((entry) => entry.name === 'clone');
+            if (cloneEntry) {
+              detail.competitors = [{name: col, source: cloneEntry.source}, ...comps];
+              fs.writeFileSync(detailFile, JSON.stringify(detail));
+            }
+          }
+        }
+      }
+    }
+    changed = true;
+  }
+
+  const meta = env ? {generatedAt: env.generatedAt, os: env.os, cpu: env.cpu, cores: env.cores, node: env.node} : undefined;
+  if (meta) {
+    index.meta = meta;
+    changed = true;
+  }
+  if (changed) fs.writeFileSync(indexFile, JSON.stringify(index));
+  return changed;
 }
 
 // ── parse bench ──────────────────────────────────────────────────────────────
@@ -855,6 +901,7 @@ export function buildParseBench({resultsDir = path.join(RESULTS_DIR, 'parse'), o
 export function buildScriptcBench({
   resultsDir = RESULTS_DIR,
   parseResultsDir = path.join(RESULTS_DIR, 'parse'),
+  serializationResultsDir = path.join(RESULTS_DIR, 'serialization'),
   outRoot = OUT_ROOT,
   env = ENV,
 } = {}) {
@@ -913,6 +960,64 @@ export function buildScriptcBench({
     });
   }
 
+  const serIndexFile = path.join(outRoot, 'serialization', 'index.json');
+  const scriptcSerFile = path.join(serializationResultsDir, 'mion-scriptc-clone.json');
+  if (fs.existsSync(serIndexFile) && fs.existsSync(scriptcSerFile)) {
+    assertColumns('scriptc-serialization', columns);
+    const serIndex = JSON.parse(fs.readFileSync(serIndexFile, 'utf8'));
+    const scriptcSer = JSON.parse(fs.readFileSync(scriptcSerFile, 'utf8'));
+    const byKey = new Map(scriptcSer.cases.map((entry) => [safeKey(entry.key), entry.serialization]));
+    const outDir = path.join(outRoot, 'scriptc-serialization');
+    fs.rmSync(outDir, {recursive: true, force: true});
+    fs.mkdirSync(outDir, {recursive: true});
+
+    const sections = [];
+    for (const section of serIndex.sections) {
+      const cases = [];
+      for (const row of section.cases) {
+        const nodeClone = row.results?.clone;
+        if (!nodeClone) continue;
+        const results = {'mion (node)': nodeClone};
+        const nativeMetric = byKey.get(row.key);
+        if (nativeMetric && nativeMetric.status === 'ok') {
+          results['mion (scriptc)'] = {
+            encdec: {valid: nativeMetric.encOpsSec, invalid: nativeMetric.decOpsSec, status: 'ok'},
+            payload: {valid: nativeMetric.bytes ?? 0, status: 'ok'},
+          };
+        }
+        cases.push({key: row.key, title: row.title, jsonSafe: row.jsonSafe, results});
+        const srcDetailFile = path.join(outRoot, 'serialization', `${row.key}.json`);
+        let cloneSource = '';
+        if (fs.existsSync(srcDetailFile)) {
+          const detail = JSON.parse(fs.readFileSync(srcDetailFile, 'utf8'));
+          cloneSource = (detail.competitors ?? []).find((entry) => entry.name === 'clone')?.source ?? '';
+        }
+        const detailComps = cloneSource
+          ? [
+              {name: 'mion (scriptc)', source: cloneSource},
+              {name: 'mion (node)', source: cloneSource},
+            ]
+          : [];
+        fs.writeFileSync(path.join(outDir, `${row.key}.json`), JSON.stringify({competitors: detailComps}));
+        total += 1;
+      }
+      if (cases.length > 0) sections.push({key: section.key, label: section.label, source: section.source, cases});
+    }
+
+    const index = {
+      bench: 'scriptc-serialization',
+      label: 'Native with scriptc (JSON Round Trip)',
+      showStrategy: false,
+      competitors: columns,
+      bandwidthsMbps: serIndex.bandwidthsMbps,
+      defaultBandwidthMbps: serIndex.defaultBandwidthMbps,
+      metrics: serIndex.metrics,
+      meta: env ? {generatedAt: env.generatedAt, os: env.os, cpu: env.cpu, cores: env.cores, node: env.node} : serIndex.meta,
+      sections,
+    };
+    fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(index));
+  }
+
   return total;
 }
 
@@ -921,14 +1026,14 @@ if (process.argv[1] && process.argv[1].endsWith('gen-docs.mjs')) {
   process.stdout.write(`validation bench: ${v} cases → container/website/site-layers/mion-io/public/bench-data/validation/\n`);
   const p = buildParseBench();
   process.stdout.write(`parse bench: ${p} cases → container/website/site-layers/mion-io/public/bench-data/parse/\n`);
+  const mergeNote = mergeScriptcSerialization() ? 'merged + stamped' : 'skipped (no serialization/index.json yet)';
+  process.stdout.write(`serialization bench: ${mergeNote} → container/website/site-layers/mion-io/public/bench-data/serialization/index.json\n`);
   const s = buildScriptcBench();
-  process.stdout.write(`scriptc bench: ${s} cases → container/website/site-layers/mion-io/public/bench-data/scriptc{,-parse}/\n`);
+  process.stdout.write(`scriptc bench: ${s} cases → container/website/site-layers/mion-io/public/bench-data/scriptc{,-parse,-serialization}/\n`);
   const t = buildTypecostBench();
   process.stdout.write(`typecost bench: ${t} cases → container/website/site-layers/mion-io/public/bench-data/typecost/\n`);
   const c = buildCompiletimeBench();
   process.stdout.write(`compiletime bench: ${c} cases → container/website/site-layers/mion-io/public/bench-data/compiletime/\n`);
   const a = buildAlignmentBench();
   process.stdout.write(`alignment bench: ${a} cases → container/website/site-layers/mion-io/public/bench-data/alignment/\n`);
-  const stampNote = stampSerializationMeta() ? 'stamped' : 'skipped (no env.json or index.json yet)';
-  process.stdout.write(`serialization meta: ${stampNote} → container/website/site-layers/mion-io/public/bench-data/serialization/index.json\n`);
 }

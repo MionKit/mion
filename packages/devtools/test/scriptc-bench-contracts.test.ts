@@ -82,22 +82,27 @@ describe('scriptc benchmark contracts', () => {
     expect(VALIDATION_COLUMNS[0]).toBe('mion (scriptc)');
     expect(PARSE_COLUMNS[0]).toBe('mion (scriptc · parse · clone)');
     expect(PARSE_COLUMNS).not.toContain('mion (scriptc · parse · mutate)');
+    expect(BENCH_COLUMNS.serialization[0]).toBe('scriptc (clone)');
     expect(BENCH_COLUMNS.scriptc).toEqual(SCRIPTC_COLUMNS);
     expect(BENCH_COLUMNS['scriptc-parse']).toEqual(SCRIPTC_COLUMNS);
+    expect(BENCH_COLUMNS['scriptc-serialization']).toEqual(SCRIPTC_COLUMNS);
     expect(columnProblems('scriptc', SCRIPTC_COLUMNS, {requireAll: true})).toEqual([]);
     expect(columnProblems('scriptc-parse', SCRIPTC_COLUMNS, {requireAll: true})).toEqual([]);
+    expect(columnProblems('scriptc-serialization', SCRIPTC_COLUMNS, {requireAll: true})).toEqual([]);
     expect(LANES.bench.items['mion-scriptc']).toBeDefined();
   });
 
-  it('builds validation, parse, scriptc, and scriptc-parse datasets, passes aggregate, and excludes mion (scriptc) from drift', async () => {
-    const {buildValidationBench, buildParseBench, buildScriptcBench} = (await import(
+  it('builds validation, parse, serialization merge, and scriptc summary datasets, passes aggregate, and excludes mion (scriptc) from drift', async () => {
+    const {buildValidationBench, buildParseBench, mergeScriptcSerialization, buildScriptcBench} = (await import(
       path.join(REPO_ROOT, 'scripts/website/bench-data/gen-docs.mjs')
     )) as {
       buildValidationBench: (opts: {resultsDir: string; outRoot: string; env?: Record<string, unknown>}) => number;
       buildParseBench: (opts: {resultsDir: string; outRoot: string; env?: Record<string, unknown>}) => number;
+      mergeScriptcSerialization: (opts: {resultsDir: string; outRoot: string; env?: Record<string, unknown>}) => boolean;
       buildScriptcBench: (opts: {
         resultsDir: string;
         parseResultsDir: string;
+        serializationResultsDir: string;
         outRoot: string;
         env?: Record<string, unknown>;
       }) => number;
@@ -110,8 +115,12 @@ describe('scriptc benchmark contracts', () => {
     try {
       const resultsRoot = path.join(tmp, 'results');
       const parseDir = path.join(resultsRoot, 'parse');
+      const serResultsDir = path.join(resultsRoot, 'serialization');
       const outRoot = path.join(tmp, 'out');
+      const serOutDir = path.join(outRoot, 'serialization');
       mkdirSync(parseDir, {recursive: true});
+      mkdirSync(serResultsDir, {recursive: true});
+      mkdirSync(serOutDir, {recursive: true});
 
       writeFileSync(
         path.join(resultsRoot, 'mion-scriptc.json'),
@@ -179,6 +188,63 @@ describe('scriptc benchmark contracts', () => {
           ])
         )
       );
+      writeFileSync(
+        path.join(serOutDir, 'index.json'),
+        JSON.stringify({
+          bench: 'serialization',
+          label: 'Serialization',
+          showStrategy: false,
+          competitors: ['clone', 'mutate', 'compact', 'native JSON'],
+          columnNotes: {clone: {text: 'Default.', detail: 'encode cloneEncoder · decode cloneDecoder'}},
+          bandwidthsMbps: [10, 100, 1000],
+          defaultBandwidthMbps: 100,
+          metrics: [
+            {key: 'roundtrip', label: 'Round-trip throughput', unit: 'ops', derived: 'roundtrip'},
+            {key: 'encdec', label: 'Encode / Decode throughput', unit: 'ops'},
+            {key: 'payload', label: 'Payload size', unit: 'bytes', lowerBetter: true},
+          ],
+          sections: [
+            {
+              key: 'REALWORLD',
+              label: 'Realworld',
+              source: 'packages/run-types/test/suites/serialization/Realworld.ts',
+              cases: [
+                {
+                  key: 'REALWORLD.user',
+                  title: 'User',
+                  jsonSafe: true,
+                  results: {
+                    clone: {encdec: {valid: 1_000_000, invalid: 900_000, status: 'ok'}, payload: {valid: 120, status: 'ok'}},
+                  },
+                },
+              ],
+            },
+          ],
+        })
+      );
+      writeFileSync(
+        path.join(serOutDir, 'REALWORLD.user.json'),
+        JSON.stringify({competitors: [{name: 'clone', source: 'createJsonEncoderFn<User>()'}]})
+      );
+      writeFileSync(
+        path.join(serResultsDir, 'mion-scriptc-clone.json'),
+        JSON.stringify({
+          competitor: 'scriptc (clone)',
+          slug: 'mion-scriptc-clone',
+          generatedAt: '2026-12-09T00:00:00.000Z',
+          runtime: 'scriptc',
+          env: {node: 'scriptc 0.5.1', timeMs: 50, noTiming: false},
+          cases: [
+            {
+              key: 'REALWORLD.user',
+              group: 'REALWORLD',
+              name: 'user',
+              serialization: {status: 'ok', encOpsSec: 4_000_000, decOpsSec: 3_500_000, bytes: 120, detail: null},
+            },
+          ],
+          summary: {total: 1, serialization: {ok: 1, fail: 0, errored: 0, notSupported: 0}, fail: 0, errored: 0},
+        })
+      );
 
       const aggVal = spawnSync('node', [path.join(REPO_ROOT, 'container/benchmarks/aggregate.mjs')], {
         env: {...process.env, MION_VALIDATION_BENCH_RESULTS_DIR: resultsRoot},
@@ -204,7 +270,16 @@ describe('scriptc benchmark contracts', () => {
       };
       expect(buildValidationBench({resultsDir: resultsRoot, outRoot, env})).toBe(2);
       expect(buildParseBench({resultsDir: parseDir, outRoot, env})).toBe(1);
-      expect(buildScriptcBench({resultsDir: resultsRoot, parseResultsDir: parseDir, outRoot, env})).toBe(3);
+      expect(mergeScriptcSerialization({resultsDir: serResultsDir, outRoot, env})).toBe(true);
+      expect(
+        buildScriptcBench({
+          resultsDir: resultsRoot,
+          parseResultsDir: parseDir,
+          serializationResultsDir: serResultsDir,
+          outRoot,
+          env,
+        })
+      ).toBe(4);
 
       const fullValIndex = JSON.parse(readFileSync(path.join(outRoot, 'validation', 'index.json'), 'utf8'));
       expect(fullValIndex.competitors).toEqual(['mion (scriptc)', 'mion']);
@@ -218,6 +293,12 @@ describe('scriptc benchmark contracts', () => {
       const fullParseDetail = JSON.parse(readFileSync(path.join(outRoot, 'parse', 'OBJECTS.simple.json'), 'utf8'));
       expect(fullParseDetail.competitors.map((entry: {name: string}) => entry.name)).toContain('mion (scriptc · parse · clone)');
 
+      const mergedSerIndex = JSON.parse(readFileSync(path.join(outRoot, 'serialization', 'index.json'), 'utf8'));
+      expect(mergedSerIndex.competitors).toEqual(['scriptc (clone)', 'clone', 'mutate', 'compact', 'native JSON']);
+      expect(mergedSerIndex.sections[0].cases[0].results['scriptc (clone)'].encdec.valid).toBe(4_000_000);
+      const mergedSerDetail = JSON.parse(readFileSync(path.join(outRoot, 'serialization', 'REALWORLD.user.json'), 'utf8'));
+      expect(mergedSerDetail.competitors[0].name).toBe('scriptc (clone)');
+
       const valIndex = JSON.parse(readFileSync(path.join(outRoot, 'scriptc', 'index.json'), 'utf8'));
       expect(valIndex.competitors).toEqual(['mion (scriptc)', 'mion (node)']);
       expect(valIndex.metrics.map((metric: {key: string}) => metric.key)).toEqual(['validate', 'validationErrors']);
@@ -227,6 +308,11 @@ describe('scriptc benchmark contracts', () => {
       expect(parseIndex.competitors).toEqual(['mion (scriptc)', 'mion (node)']);
       expect(parseIndex.metrics.map((metric: {key: string}) => metric.key)).toEqual(['parse', 'parseInvalid']);
       expect(parseIndex.sections[0].cases[0].results['mion (scriptc)'].parse.valid).toBe(8_000_000);
+
+      const serIndex = JSON.parse(readFileSync(path.join(outRoot, 'scriptc-serialization', 'index.json'), 'utf8'));
+      expect(serIndex.competitors).toEqual(['mion (scriptc)', 'mion (node)']);
+      expect(serIndex.sections[0].cases[0].results['mion (scriptc)'].encdec.valid).toBe(4_000_000);
+      expect(serIndex.sections[0].cases[0].results['mion (node)'].encdec.valid).toBe(1_000_000);
 
       const liveCases = new Map([
         [
@@ -301,10 +387,11 @@ describe('scriptc benchmark contracts', () => {
     }
   });
 
-  it('skips Temporal/CIRCULAR_REFS and strips only top-level cases without touching nested sample keys', async () => {
-    const {scriptcValidationSkipReason, stripSkippedCasesFromFile} = (await import(
+  it('keeps valid samples typed while wrapping invalid samples as unknown[], and strips only top-level skipped cases', async () => {
+    const {normalizeValidationCaseFile, scriptcValidationSkipReason, stripSkippedCasesFromFile} = (await import(
       path.join(REPO_ROOT, 'scripts/website/bench-data/scriptc-bench.mjs')
     )) as {
+      normalizeValidationCaseFile: (file: string) => void;
       scriptcValidationSkipReason: (key: string) => string | null;
       stripSkippedCasesFromFile: (file: string, skippedNames: Set<string>) => void;
     };
@@ -320,21 +407,32 @@ describe('scriptc benchmark contracts', () => {
       const file = path.join(tmp, 'sample.ts');
       writeFileSync(
         file,
-        `export const GROUP = {\n  url: { getSamples: () => ({ valid: [{ url: 'https://a.test' }], invalid: [] }) },\n  keep: { getSamples: () => ({ valid: [{ url: 'https://b.test' }], invalid: [] }) },\n} as const;\n`
+        `export const GROUP = {\n  url: { getSamples: () => ({ valid: [{ url: 'https://a.test' }], invalid: [1, 'bad'] }) },\n  keep: { getSamples: () => ({ valid: [{ url: 'https://b.test' }], invalid: [null, 42] }) },\n} as const;\n`
       );
+      normalizeValidationCaseFile(file);
+      const normalized = readFileSync(file, 'utf8');
+      expect(normalized).not.toContain('valid: unknown[]');
+      expect(normalized).toContain('invalid: __asUnknownArray([null, 42])');
+      expect(normalized).toContain("valid: [{ url: 'https://b.test' }]");
+
       stripSkippedCasesFromFile(file, new Set(['url']));
       const out = readFileSync(file, 'utf8');
       expect(out).not.toContain('https://a.test');
-      expect(out).toContain("keep: { getSamples: () => ({ valid: [{ url: 'https://b.test' }], invalid: [] }) }");
+      expect(out).toContain("valid: [{ url: 'https://b.test' }]");
     } finally {
       rmSync(tmp, {recursive: true, force: true});
     }
   });
 
-  it('compiles and runs filtered native scriptc validation and parse smoke cases end to end', async () => {
-    const {buildScriptcParse, runScriptcParse, buildScriptcValidation, runScriptcValidationRound} = (await import(
-      path.join(REPO_ROOT, 'scripts/website/bench-data/scriptc-bench.mjs')
-    )) as {
+  it('compiles and runs filtered native scriptc validation, parse, and serialization smoke cases end to end', async () => {
+    const {
+      buildScriptcParse,
+      runScriptcParse,
+      buildScriptcValidation,
+      runScriptcValidationRound,
+      buildScriptcSerialization,
+      runScriptcSerialization,
+    } = (await import(path.join(REPO_ROOT, 'scripts/website/bench-data/scriptc-bench.mjs'))) as {
       buildScriptcParse: (caseFilter?: string) => Promise<unknown>;
       runScriptcParse: (opts?: {noTiming?: boolean; caseFilter?: string}) => {
         cases: {key: string; parse: {status: string; detail: string | null}}[];
@@ -343,6 +441,11 @@ describe('scriptc benchmark contracts', () => {
       buildScriptcValidation: (caseFilter?: string) => Promise<unknown>;
       runScriptcValidationRound: (opts?: {noTiming?: boolean; caseFilter?: string}) => {
         cases: {key: string; validate: {status: string}; validationErrors: {status: string}}[];
+        summary: {fail: number; errored: number};
+      };
+      buildScriptcSerialization: (caseFilter?: string) => Promise<unknown>;
+      runScriptcSerialization: (opts?: {noTiming?: boolean; caseFilter?: string}) => {
+        cases: {key: string; serialization: {status: string; bytes: number; detail: string | null}}[];
         summary: {fail: number; errored: number};
       };
     };
@@ -355,13 +458,22 @@ describe('scriptc benchmark contracts', () => {
     expect(parseRes.cases[0]?.key).toBe('OBJECTS.simple');
     expect(parseRes.cases[0]?.parse.status).toBe('ok');
 
-    await buildScriptcValidation('ATOMIC.string');
-    const valRes = runScriptcValidationRound({noTiming: true, caseFilter: 'ATOMIC.string'});
+    await buildScriptcValidation('REALWORLD.user');
+    const valRes = runScriptcValidationRound({noTiming: true, caseFilter: 'REALWORLD.user'});
     expect(valRes.summary.fail).toBe(0);
     expect(valRes.summary.errored).toBe(0);
     expect(valRes.cases).toHaveLength(1);
-    expect(valRes.cases[0]?.key).toBe('ATOMIC.string');
+    expect(valRes.cases[0]?.key).toBe('REALWORLD.user');
     expect(valRes.cases[0]?.validate.status).toBe('ok');
     expect(valRes.cases[0]?.validationErrors.status).toBe('ok');
+
+    await buildScriptcSerialization('REALWORLD.user');
+    const serRes = runScriptcSerialization({noTiming: true, caseFilter: 'REALWORLD.user'});
+    expect(serRes.summary.fail).toBe(0);
+    expect(serRes.summary.errored).toBe(0);
+    expect(serRes.cases).toHaveLength(1);
+    expect(serRes.cases[0]?.key).toBe('REALWORLD.user');
+    expect(serRes.cases[0]?.serialization.status).toBe('ok');
+    expect(serRes.cases[0]?.serialization.bytes).toBeGreaterThan(0);
   }, 120_000);
 });

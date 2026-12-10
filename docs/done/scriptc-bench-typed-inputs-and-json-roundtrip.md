@@ -53,3 +53,19 @@ Make the `scriptc` benchmark suite accurately measure real-world `scriptc` perfo
   `08.scriptc.md`.
 - `bench` and `website` CI lanes, contract tests, lint, format, and `docs-simplifier` / `comments-simplifier` passes
   are green.
+
+## Plan: Typed inputs and JSON round-trip lane (approved 2026-12-10)
+
+1. **Typed validation inputs**:
+   - In `scripts/website/bench-data/scriptc-bench.mjs`, replace the blanket `getSamples: (): {valid: unknown[]; invalid: unknown[]} =>` rewrite with an AST transform that annotates only `invalid` as `unknown[]`, keeping `valid` strongly typed with concrete struct types.
+   - In `container/benchmarks/scriptc/harness.ts`, make `runValidationCase` and `measureValidationMetric` generic over the valid sample element type so `valid` stays typed up to the validator call while `invalid` and interleaved `mixed` stay `unknown[]`.
+2. **JSON round-trip (`serialization`) lane for `scriptc` (`clone` only)**:
+   - In `container/benchmarks/scriptc/harness.ts`, add `runSerializationCase` (surviving-sample probe, UTF-8 byte length, timed encode and pre-encoded decode ops/sec, `--no-timing`, `@@scriptc-bench` output).
+   - In `scripts/website/bench-data/scriptc-bench.mjs`, add `buildScriptcSerialization` / `runScriptcSerialization` and CLI commands `build-serialization` / `run-serialization`, staging `packages/run-types/test/suites/serialization/`, stripping `factoryThrows` and `scriptc.skip` cases, compiling with `mion compile --emit-mode ts --fixed-tuples` + `scriptc build`, and writing `container/benchmarks/results/serialization/mion-scriptc-clone.json`.
+   - In `scripts/website/bench-data/columns.mjs`, add `'scriptc (clone)'` first in `BENCH_COLUMNS.serialization` and add `'scriptc-serialization': SCRIPTC_COLUMNS`.
+   - In `scripts/website/bench-data/gen-docs.mjs`, merge `mion-scriptc-clone.json` into `public/bench-data/serialization/` and emit `public/bench-data/scriptc-serialization/` (`mion (scriptc)` vs `mion (node)`).
+   - Wire into `scripts/website/bench-data/bench.mjs` (`cmdSerialization`, `cmdBuild`), `.github/workflows/pr-heavy.yml` (`mion-scriptc` bench item), and `.github/workflows/pr-bench-report.yml`.
+3. **Tests and docs**:
+   - Update `packages/devtools/test/scriptc-bench-contracts.test.ts` and `packages/devtools/test/repo-contracts.test.ts`.
+   - Update `container/website/content/03.benchmarks/03.runtypes/05.json-round-trip.md` and `08.scriptc.md`.
+
