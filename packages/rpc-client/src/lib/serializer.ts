@@ -263,7 +263,7 @@ function parseHandlerJsonReturnValue(
   if (isRpcError(returnValue)) return new RpcError(returnValue);
 
   const {strategy, decode, parse} = method.returnJitFns.json;
-  // clone/compact never mutate input, so a parse validation failure can safely fall back to decode + typeErrors
+  // clone/compact never mutate input, so parse failure can safely fall back to decode + typeErrors.
   if (validateServerResponses && !method.headersReturn && (strategy === 'clone' || strategy === 'compact') && !parse.isNoop) {
     const parsed = parse.fn(returnValue);
     validatedIds?.add(method.id);

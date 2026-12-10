@@ -115,15 +115,13 @@ export function getJitFnHashes(jitHash: string, strategy: ParserStrategy): JitFu
     encode: `${JIT_FUNCTION_IDS[row.encode]}_${jitHash}`,
     decode: `${JIT_FUNCTION_IDS[row.decode]}_${jitHash}`,
     parse: `${JIT_FUNCTION_IDS[row.parse]}_${jitHash}`,
-    // Named for every hash: the entry only exists when a params marker demanded it (the return
-    // markers never do), so the deps lane ships it exactly when it is real.
+    // Always named; return markers never emit it, so the deps lane ships it only when a params marker did.
     formatTransform: `${JIT_FUNCTION_IDS.formatTransform}_${jitHash}`,
   };
 }
 
 /** Rebuilds a type's fn set from the mion cache (the client metadata lane), cached per strategy and hash. */
 export function getJitFunctionsFromHash(jitHash: string, strategy: ParserStrategy): JitCompiledFunctions {
-  // no JIT functions were generated for this type (no params, or a void return)
   if (jitHash === EMPTY_HASH) return noopJitFns;
 
   const cacheKey = `${strategy}:${jitHash}`;
@@ -147,7 +145,6 @@ export function getJitFunctionsFromHash(jitHash: string, strategy: ParserStrateg
     typeErrors,
     json: {strategy, encode, decode, parse},
   } as JitCompiledFunctions;
-  // sanitizeParams: exposed only as a LIVE entry, a noop transform has nothing to apply
   const formatTransformJit = utl.getRT(hashes.formatTransform!);
   if (formatTransformJit && !formatTransformJit.isNoop)
     jitFns.formatTransform = formatTransformJit as JitCompiledFunctions['formatTransform'];
@@ -213,8 +210,7 @@ export function resetRoutesCache() {
   for (const k in methodsCache) delete methodsCache[k];
 }
 
-// Noop fns for handlers with no params or void return; the json pair reads as `mutate`, which frames
-// as a plain json value and never encodes anything.
+// Strategy is `mutate` so plain JSON passes through untouched.
 // prettier-ignore
 const noopJitFns: JitCompiledFunctions = {
     isType: fakeJitFn(JIT_FUNCTION_IDS.validate),

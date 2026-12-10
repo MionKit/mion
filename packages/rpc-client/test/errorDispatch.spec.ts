@@ -684,8 +684,6 @@ describe('client error dispatch contract', () => {
       const {routes, middlewares} = initClient<MyApi>({baseURL, validateParams: false});
       useAuth(middlewares);
 
-      // Single route call with multiple invalid fields: server fails fast with parse-error,
-      // client re-runs local typeErrors and surfaces full ValidationError transparently.
       const [result, routeError, response] = await routes.sayHello({name: 1, surname: 2} as any).call();
       expect(result).toBeUndefined();
       expect(routeError?.type).toBe('validation-error');
@@ -695,7 +693,6 @@ describe('client error dispatch contract', () => {
       ]);
       expect(response['@thrownErrors']).toBeUndefined();
 
-      // Batch call: server parse-error lands in the failing route's typed error slot with full typeErrors.
       const [[r1, e1, batchResp], [r2, e2]] = await batch([
         routes.calculateAge(1990),
         routes.sayHello({name: 1, surname: 2} as any),
@@ -707,7 +704,6 @@ describe('client error dispatch contract', () => {
       expect(e2?.errorData?.typeErrors).toHaveLength(2);
       expect(batchResp['@thrownErrors']).toBeUndefined();
 
-      // Middleware parse-error: upgraded to ValidationError BEFORE middleware onError listeners fire.
       const clientNoAuth = initClient<MyApi>({baseURL, validateParams: false});
       const heard: AnyRpcError[] = [];
       clientNoAuth.middlewares.auth.onError('validation-error', (err) => void heard.push(err));
@@ -722,7 +718,7 @@ describe('client error dispatch contract', () => {
     it('routes server parse-error to @thrownErrors as unexpected-parse-error when local typeErrors finds nothing', async () => {
       const {routes, middlewares} = initClient<MyApi>({baseURL});
       useAuth(middlewares);
-      // Warm metadata so local typeErrors runs cleanly against valid params
+      // Warm metadata so local typeErrors can run.
       await routes.sayHello(someUser).call();
 
       const heard: AnyRpcError[] = [];
@@ -742,7 +738,6 @@ describe('client error dispatch contract', () => {
       expect(response['@thrownErrors']?.map((err) => err.type)).toEqual(['unexpected-parse-error']);
       expect(heard).toEqual([]);
 
-      // Same drift case on a middleware id: lands in @thrownErrors, no middleware onError listener fires.
       const serverAuthParseError = {
         'mion@isΣrrθr': true,
         statusCode: 422,
@@ -796,7 +791,7 @@ describe('client error dispatch contract', () => {
     });
 
     it('upgrades sanitizeParams parse-error without mutating caller params or double-sanitizing', async () => {
-      // Case 1: client sanitizeParams: false — server still sanitizes, so client runs formatTransform on a copy
+      // Server sanitizes even when client sanitizeParams is false, so replay transforms a copy.
       const noSanitizeClient = initClient<MyApi>({baseURL, sanitizeParams: false, validateParams: false});
       useAuth(noSanitizeClient.middlewares);
       const rawReq = noSanitizeClient.routes.sanitizeEmail(' NOT-AN-EMAIL ');
@@ -806,7 +801,6 @@ describe('client error dispatch contract', () => {
       expect(noSanitizeErr?.errorData?.typeErrors.length).toBeGreaterThan(0);
       expect(rawReq.params[0]).toBe(' NOT-AN-EMAIL ');
 
-      // Case 2: client sanitizeParams: true, validateParams: false — already sanitized before send, never runs twice
       const sanitizeClient = initClient<MyApi>({baseURL, sanitizeParams: true, validateParams: false});
       useAuth(sanitizeClient.middlewares);
       const method = routesCache.getMethodJitFns('sanitizeEmail')!;
@@ -825,7 +819,6 @@ describe('client error dispatch contract', () => {
       const {routes, middlewares} = initClient<MyApi>({baseURL, validateServerResponses: true});
       useAuth(middlewares);
 
-      // 1. clone return: valid uses return.parse and skips return.decode
       await routes.flow.getStamp(1).call();
       const cloneMethod = routesCache.getMethodJitFns('flow/getStamp')!;
       const cloneParseSpy = vi.spyOn(cloneMethod.returnJitFns.json.parse, 'fn');
@@ -842,7 +835,6 @@ describe('client error dispatch contract', () => {
         cloneDecodeSpy.mockRestore();
       }
 
-      // 2. compact return: valid uses return.parse; invalid reports typeErrors; keyed mismatch omits empty errorData
       await routes.compact.getSimpleUser('Ada', 30).call();
       const compactMethod = routesCache.getMethodJitFns('compact/getSimpleUser')!;
       const compactParseSpy = vi.spyOn(compactMethod.returnJitFns.json.parse, 'fn');
@@ -873,7 +865,6 @@ describe('client error dispatch contract', () => {
       expect(keyedCompactResp['@thrownErrors']?.[0]?.type).toBe('response-validation-error');
       expect(keyedCompactResp['@thrownErrors']?.[0]?.errorData).toBeUndefined();
 
-      // 3. mutate return: skips return.parse, uses decode + getResponseError on both valid and invalid responses
       await routes.compact.mixed({name: 'Ada', age: 30}).call();
       const mutateMethod = routesCache.getMethodJitFns('compact/mixed')!;
       const mutateParseSpy = vi.spyOn(mutateMethod.returnJitFns.json.parse, 'fn');

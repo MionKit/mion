@@ -1153,8 +1153,7 @@ describe('client', () => {
       }
     });
 
-    // A keyed object is not the compact positional wire form: parseCompact refuses it on the first
-    // optimistic round trip so the client resends in compact tuple form once the row arrives.
+    // parseCompact refuses keyed objects on the optimistic first trip, so the client retries once metadata arrives.
     it('an object payload on a compact route is refused when keyed and retried in positional form', async () => {
       const {routes, middlewares} = initClient<MyApi>({baseURL});
       middlewares.auth.onRequest((auth) => auth(authHeaders));

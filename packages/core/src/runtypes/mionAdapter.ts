@@ -212,8 +212,7 @@ function strategyFromFamilies(fns: Partial<Record<FnHashKey, unknown>>, label: s
   return matched[0];
 }
 
-/** Builds mion JitCompiledFunctions from one injected marker payload: the validators and ONE json
- *  pair. Throws when the marker was never injected. */
+/** Builds JitCompiledFunctions from one injected marker payload. */
 export function buildJitFnsFromMarker(injected: unknown, typeId: string, label: string): JitCompiledFunctions {
   if (!isInjectedFnsArray(injected))
     throw new Error(
@@ -221,7 +220,7 @@ export function buildJitFnsFromMarker(injected: unknown, typeId: string, label: 
         `The @mionjs/devtools vite plugin (via @mionjs/devtools mionVitePlugin) must be active at build time.`
     );
   const fns = byFnKey(injected);
-  // Fail closed: a short payload means plugin/marker version skew, and a fallback would silently skip validation and the JSON round trip.
+  // Fail closed on short payloads: version skew would otherwise silently skip validation and JSON codecs.
   const strategy = strategyFromFamilies(fns, label);
   const row: ParseModeRow = PARSE_MODES[strategy];
   if (fns[row.validationErrors] === undefined)
@@ -241,10 +240,8 @@ export function buildJitFnsFromMarker(injected: unknown, typeId: string, label: 
   const encode = getRTFunction<'prepareForJsonMutate'>(fns[row.encode], identity as JsonEncodeFn);
   const decode = getRTFunction<'restoreFromJsonMutate'>(fns[row.decode], identity as never);
   const parse = getRTFunction<'parseClone'>(fns[row.parse], identity as never);
-  // formatTransform (sanitizeParams) follows the same rule: a real, non-noop entry or nothing
   if (fns.formatTransform !== undefined) getRTFunction<'formatTransform'>(fns.formatTransform);
-  // getRTFunction initialized the injected tuples, so the full entries are now
-  // resolvable from the mion cache under `<fnHashPrefix>_<typeId>`.
+  // getRTFunction above registered the tuples in the RT cache, so getJitFnHashes resolves them.
   const hashes: JitFunctionsHashes = getJitFnHashes(typeId, strategy);
   const utl = getRTUtils();
   const formatTransformEntry = hashes.formatTransform ? utl.getRT(hashes.formatTransform) : undefined;

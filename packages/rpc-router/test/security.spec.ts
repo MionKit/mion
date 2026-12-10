@@ -125,8 +125,7 @@ describe('security: request body', () => {
 
   it('a wrong-shaped param is refused by validation, not by a throw out of the decoder', async () => {
     mion.initRoutes({echoDated});
-    // The decoder converts only the wire form it was written for and leaves anything
-    // else alone, so a null where an object belongs reaches validation intact.
+    // A null where an object belongs must yield a typed parse-error, never an engine throw.
     const response = await dispatch('/echoDated', JSON.stringify({echoDated: [null]}));
     const error = thrownErrors(response)['echoDated'];
     expect(error.type).toBe('parse-error');

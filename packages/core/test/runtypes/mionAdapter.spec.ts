@@ -309,7 +309,6 @@ describe('mionAdapter: json strategy per compiled family set', () => {
 
   // The adapter is the one place the short family tag and the readable fn key meet, so pin the translation directly.
   it('translates the short family tag a compiled entry carries into the readable fn key', () => {
-    // A `clone` params wire compiles the union-scoped validator pair (vuk / veuk) and union-keys parse (pruk).
     const fns = buildJitFnsFromMarker([tuple('vuk'), tuple('veuk'), tuple('pjs'), tuple('rjs'), tuple('pruk')], 'x', 'clone');
     expect(fns.isType).toBeDefined();
     expect(fns.typeErrors).toBeDefined();
@@ -321,32 +320,27 @@ describe('mionAdapter: json strategy per compiled family set', () => {
   // Anything but exactly ONE matching PARSE_MODES row is build skew; the whole row catches a foreign decoder.
   it('fails closed unless the payload matches exactly one parsing row', () => {
     const okValidators = [tuple('vuk'), tuple('veuk')];
-    // no encoder at all
     expect(() => buildJitFnsFromMarker([...okValidators, tuple('rj')], 'x', 'noEncode')).toThrow(/matches 0 parser strategies/);
-    // a clone validator with a compact JSON pair: no row names that combination
     expect(() => buildJitFnsFromMarker([...okValidators, tuple('cj'), tuple('rj')], 'x', 'mismatch')).toThrow(
       /matches 0 parser strategies/
     );
-    // the clone JSON pair under the plain validator: clone compiles the union-scoped one, so no row names it
+    // clone requires the union-scoped validator, not plain validate.
     expect(() => buildJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('pjs'), tuple('rjs')], 'x', 'wrongValidator')).toThrow(
       /matches 0 parser strategies/
     );
-    // the row matched, but its error twin never shipped
     expect(() => buildJitFnsFromMarker([tuple('val'), tuple('pj'), tuple('rj'), tuple('prm')], 'x', 'noVerr')).toThrow(
       /needs validationErrors beside validate/
     );
-    // the row matched, but its parse twin never shipped
     expect(() => buildJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('pj'), tuple('rj')], 'x', 'noParse')).toThrow(
       /needs parseMutate beside restoreFromJsonMutate/
     );
-    // BOTH validator pairs over the shared mutate JSON pair: two rows match, which is skew just as much as none
+    // Two matching rows is skew just as much as none.
     expect(() =>
       buildJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('vst'), tuple('vest'), tuple('pj'), tuple('rj')], 'x', 'twoRows')
     ).toThrow(/matches 2 parser strategies.*matched \[mutate, mutateStrict\]/);
   });
 
-  // `mutate` and `mutateStrict` share an encoder AND a decoder, so only the validate family tells their rows apart.
-  // One table serves both wires, so a return payload matches the same row a params one does.
+  // mutate and mutateStrict share encode/decode; validate distinguishes them, and both wires share one table.
   it('tells mutate from mutateStrict by the validate family', () => {
     const plain = buildJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('pj'), tuple('rj'), tuple('prm')], 'x', 'mutate');
     expect(plain.json.strategy).toBe('mutate');
