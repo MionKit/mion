@@ -38,8 +38,25 @@ function cloneWire(value: unknown): unknown {
   return out;
 }
 
-function snapshotWire(value: unknown): string {
-  return JSON.stringify(value, (_k, v) => (typeof v === 'bigint' ? `${v}n` : v));
+function wireEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!wireEqual(a[i], b[i])) return false;
+    return true;
+  }
+  const recA = a as Record<string, unknown>;
+  const recB = b as Record<string, unknown>;
+  const keysA = Object.keys(recA);
+  const keysB = Object.keys(recB);
+  if (keysA.length !== keysB.length) return false;
+  for (let i = 0; i < keysA.length; i++) {
+    const key = keysA[i]!;
+    if (!Object.hasOwn(recB, key) || !wireEqual(recA[key], recB[key])) return false;
+  }
+  return true;
 }
 
 function normalize(entry: ParseCaseEntry | undefined): {build: (() => ParseFn) | null; mutates: boolean} {
@@ -142,9 +159,8 @@ export function runParseCompetitor(mod: ParseCompetitorModule): ParseCompetitorR
           for (let i = 0; i < samples.valid.length; i++) {
             try {
               const input = cloneWire(samples.valid[i]);
-              const before = norm.mutates ? null : snapshotWire(input);
               const out = fn(input);
-              if (before !== null && snapshotWire(input) !== before) {
+              if (!norm.mutates && !wireEqual(input, samples.valid[i])) {
                 bad = `valid[${i}] mutated input despite mutates: false`;
                 break;
               }
@@ -161,7 +177,6 @@ export function runParseCompetitor(mod: ParseCompetitorModule): ParseCompetitorR
             for (let i = 0; i < samples.invalid.length; i++) {
               let accepted = false;
               const input = cloneWire(samples.invalid[i]);
-              const before = norm.mutates ? null : snapshotWire(input);
               try {
                 fn(input);
                 accepted = true;
@@ -172,7 +187,7 @@ export function runParseCompetitor(mod: ParseCompetitorModule): ParseCompetitorR
                 bad = `invalid[${i}] was accepted instead of throwing`;
                 break;
               }
-              if (before !== null && snapshotWire(input) !== before) {
+              if (!norm.mutates && !wireEqual(input, samples.invalid[i])) {
                 bad = `invalid[${i}] mutated input despite mutates: false`;
                 break;
               }
