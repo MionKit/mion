@@ -607,18 +607,8 @@ func (w *Walker) resolveRef(rt *reflection.RunType) *reflection.RunType {
 	return w.RefTable[rt.ID]
 }
 
-// dispatch decides between inline emission and a dependency call: a dep call happens only when BOTH the
-// predicate says the node is NOT inline-cheap AND the walker is past depth 1, so the root always inlines and
-// the top-level factory has a body. The child's compile is deferred to its own top-level render pass.
-//
-// dispatch heads a THREE-tier ladder: tier 1 is the external dep call below, tier 2 the inline splice, tier
-// 3 an inlined child whose CodeS/CodeRB block lands in an expression slot and hoists into a factory-local
-// context function (see wrapAsCtxFn). Tier 3 lives one level up in handleCodeInterpolation because it needs
-// the POST-emit CodeType, which only exists after Emit returns.
-//
-// `childIsNoop` is passed false here because the child hasn't been compiled yet on this path. The renderer's
-// dangling-dep cascade in module.go drops any parent whose recorded deps have no emitted factory, so the
-// over-recording can't break anything at runtime.
+// shouldDependOnChild keeps root inline so the factory has a body, and forces cycles and overrides external.
+// inlineWouldCycle catches unflagged wrapper cycles (e.g. U | undefined); root overrides redirect in renderEntry.
 func (w *Walker) shouldDependOnChild(rt *reflection.RunType) (shouldDepend, overrideChild bool) {
 	w.inlineCtx.RT = rt
 	overrideChild = len(w.Stack) > 1 && w.OverrideOpKey != "" && rt.Overrides[w.OverrideOpKey] != ""
@@ -627,24 +617,9 @@ func (w *Walker) shouldDependOnChild(rt *reflection.RunType) (shouldDepend, over
 }
 
 func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode {
-	// inlineWouldCycle is the walker's own cycle breaker: a node already on the
-	// walk stack must go external whatever the predicate says, or the inline
-	// expansion recurses forever. Needed because IsCircular marks only the
-	// serializer's RE-ENTRY node, so an anonymous wrapper union (`U | undefined`
-	// from an optional `a?: U`) participates in the cycle UNFLAGGED. Default mode
-	// makes every compound external anyway; allInternal needs the explicit guard.
-	// An overridden child MUST go external so the parent references its
-	// cfn-redirect entry: inlining would splice the structural body and the
-	// override would never run. That forces the dep path AND skips the noop
-	// short-circuits below. A root frame is never redirected here, because
-	// renderEntry substitutes an overridden root's entry upstream.
 	shouldDepend, overrideChild := w.shouldDependOnChild(rt)
 	if shouldDepend {
-		// A child kind this emitter doesn't support gets no factory, and a dep
-		// call on a missing one would cascade-remove the parent at the
-		// dangling-dep stage. Treat it as an inline noop so the parent composes
-		// around it, matching the "skip the slot, let identity restore the
-		// original" semantic the JS side already uses for a missing entry.
+		// Unsupported children have no factory; returning noop avoids dangling-dep cascade-removal of the parent.
 		if !w.Emitter.Supports(rt) {
 			return RTCode{Code: "", Type: expectedCType}
 		}
@@ -664,16 +639,12 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 				}
 			}
 		}
-		// Namespaced childID, matching the factory registration key the JS-side
-		// cache stores the entry under. InnerPrefix is empty for hand-constructed
-		// unit-test walkers, where childID stays bare.
+		// InnerPrefix namespaces childID to match JS cache keys (empty in unit-test walkers).
 		childID := w.InnerPrefix + rt.ID
 		emitCtx := w.getEmitContext(w.Vλl)
 		callCode := w.Emitter.EmitDependencyCall(rt, childID, emitCtx)
 		w.putEmitContext(emitCtx)
-		// A child the noop gate proved identity never reaches this line; for an
-		// emitter with no predicate the compiled noop bit isn't known at dispatch
-		// time, so false is passed and the dep IS recorded.
+		// Child isn't compiled yet so pass false; module.go's dangling-dep cascade drops missing factories.
 		w.UpdateDependencies(childID, false)
 		return RTCode{Code: callCode, Type: CodeE}
 	}
@@ -754,7 +725,7 @@ func (w *Walker) TypedInput() bool {
 	return w != nil && w.VariantOptions[constants.TypedInputOption]
 }
 
-// useLooseInner reports when the inner body uses dynamic runtime guards or for-in index copies that TS/scriptc cannot type statically.
+// useLooseInner is true when the inner body uses dynamic guards or for-in copies TS/scriptc cannot type statically.
 func (w *Walker) useLooseInner() bool {
 	if w.RootType == nil {
 		return false

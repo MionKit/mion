@@ -9,7 +9,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// typedTargetAnn annotates a typed-wire output local with `: T_<id>` when safe for strict TS.
 func typedTargetAnn(rt *reflection.RunType, ctx *EmitContext) string {
 	if rt == nil || rt.ID == "" || ctx.walker == nil {
 		return ""
@@ -17,7 +16,6 @@ func typedTargetAnn(rt *reflection.RunType, ctx *EmitContext) string {
 	return ctx.walker.tsAnn(": " + TypeRef(rt.ID))
 }
 
-// bindWireLocal registers varName's wire type on the walker and returns an optional ` as W_<id>` cast.
 func bindWireLocal(ref *reflection.RunType, varName string, ctx *EmitContext) string {
 	resolved := ctx.ResolveRef(ref)
 	if resolved == nil || resolved.ID == "" || ctx.walker == nil {
@@ -27,8 +25,7 @@ func bindWireLocal(ref *reflection.RunType, varName string, ctx *EmitContext) st
 	return ctx.walker.tsAnn(" as " + WireTypeRef(resolved.ID))
 }
 
-// emitTypedWireLooseFallback runs a legacy CodeS mutating emitter on a temporary `u: any = v` local
-// while clearing TypedInputOption and routing walker/stack Vλl to u so child dep calls assign back to u.
+// emitTypedWireLooseFallback routes walker/stack Vλl to a temporary any local so child dep calls assign back to u.
 func emitTypedWireLooseFallback(v string, ctx *EmitContext, emit func(tmp string) RTCode) (string, string, bool) {
 	uVar := ctx.NextLocalVar("u")
 	prevCtx := ctx.Vλl
@@ -330,7 +327,6 @@ func compileTypedWireParseChild(ctx *EmitContext, child *reflection.RunType, acc
 	if resolved == nil {
 		return "", accessor, true
 	}
-	// External (non-inlined) children dispatch via CompileChild -> childKey.fn(accessor).
 	if ctx.walker != nil {
 		shouldDepend, _ := ctx.walker.shouldDependOnChild(resolved)
 		if shouldDepend || (ctx.walker.RootType != nil && resolved.ID != "" && resolved.ID == ctx.walker.RootType.ID) {
