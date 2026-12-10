@@ -123,7 +123,7 @@ this change touched, review its report against the code, and commit it as its ow
    - Add JS + `scriptc` feature tests (`packages/run-types/test/features/typedInput.test.ts` registered in `scriptc-suites.mjs`), `getFnHash` / `validateOptionsDispatch` tests, and `compile-cli-ts.test.ts` strict TS + strip-parity checks.
 4. **Benchmarks**:
    - Remove `mion-scriptc` from the normal `unknown`-input `validate` and `getValidationErrors` benchmarks (`columns.mjs`, `scriptc-bench.mjs`, `bench.mjs`, `gen-docs.mjs`, CI workflows, `lanes.mjs`, contract tests).
-   - Add a dedicated typed-input validation benchmark (`container/benchmarks/shared/typed-validation-cases/` + scriptc & node runners + `gen-docs.mjs` dataset `scriptc-typed-validation`) measuring both `validate` and `getValidationErrors` across all 4 competitors: `mion (scriptc, typedInput)`, `mion (scriptc, unknown)`, `mion (node, typedInput)`, `mion (node, unknown)`.
+   - Add a dedicated typed-input validation benchmark (`container/benchmarks/scriptc/typed-validation-cases/` + scriptc & node runners + `gen-docs.mjs` dataset `scriptc-typed-validation`) measuring both `validate` and `getValidationErrors` across all 4 competitors: `mion (scriptc, typedInput)`, `mion (scriptc, unknown)`, `mion (node, typedInput)`, `mion (node, unknown)`.
 5. **Docs, simplification & shipping**:
    - Update JSDoc, `03.validation.md`, `06.native-scriptc.md`, `08.scriptc.md`, new `09.typed-validation.md`, private examples, and DLA/LLM docs.
    - Run full tests, lint, format, move spec to `docs/done/`, run `review-pr`, `docs-simplifier`, and `comments-simplifier`, open PR with CI labels, and drive CI to green.
