@@ -92,6 +92,7 @@ var corpusFamilies = []corpusFamily{
 	{"removeUnknownKeys", "createRemoveUnknownKeysFn", ""},
 	{"removeUnknownKeysShare", "createRemoveUnknownKeysFn", "{sharedValues: 'share'}"},
 	{"removeUnknownKeysRefuse", "createRemoveUnknownKeysFn", "{sharedValues: 'refuse'}"},
+	{"scriptcCast", "createScriptcCastFn", ""},
 	{"formatTransform", "createFormatTransformFn", ""},
 }
 
@@ -119,7 +120,7 @@ func withCorpusSources(sources map[string]string) map[string]string {
 	return sources
 }
 
-const corpusImports = `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn, createRemoveUnknownKeysFn, createFormatTransformFn} from '@mionjs/run-types';
+const corpusImports = `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn, createRemoveUnknownKeysFn, createScriptcCastFn, createFormatTransformFn} from '@mionjs/run-types';
 import type {Callable, CallableWithProp, Tagged, uniq} from './shared.ts';
 import {Counter, WithMethod} from './shared.ts';
 `
@@ -131,7 +132,7 @@ func corpusQuietAllowed(trigger corpusTrigger, family corpusFamily) bool {
 	if family.name == "formatTransform" {
 		return true
 	}
-	return family.factory == "createRemoveUnknownKeysFn" && (trigger.name == "symbol" || trigger.name == "symbolArray" || trigger.name == "uniqueSymbol")
+	return (family.factory == "createRemoveUnknownKeysFn" || family.factory == "createScriptcCastFn") && (trigger.name == "symbol" || trigger.name == "symbolArray" || trigger.name == "uniqueSymbol")
 }
 
 // Non-data triggers: every family either drops them with a note or throws with a code, never says nothing.
