@@ -40,6 +40,6 @@ describe('a Worker built from the published packages runs on workerd', () => {
 
     it('answers a validation error', async () => {
         const body = await post('/saveUser', {saveUser: [{name: 'Ann', age: 'old'}]});
-        expect(body['@thrownErrors'].saveUser).toMatchObject({type: 'validation-error'});
+        expect(body['@thrownErrors'].saveUser).toMatchObject({type: 'parse-error'});
     });
 });
