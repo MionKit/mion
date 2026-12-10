@@ -947,6 +947,181 @@
   white-space: nowrap;
 }
 
+/* scriptc fast path: 4-step pipeline + generated TS panel */
+.code-card .cc-sfp {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.code-card .cc-sfp-steps,
+.code-card .cc-jw-steps {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.code-card .cc-sfp-steps b,
+.code-card .cc-jw-steps b {
+  padding: 5px 12px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #ffffff1c;
+}
+.code-card .cc-sfp-steps b.cc-sfp-now,
+.code-card .cc-jw-steps b.cc-jw-now {
+  color: var(--bg-to);
+  background: var(--accent-light);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.code-card .cc-sfp-steps b.cc-sfp-done,
+.code-card .cc-jw-steps b.cc-jw-done {
+  color: var(--title);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.code-card .cc-sfp-steps i,
+.code-card .cc-jw-steps i {
+  font-style: normal;
+}
+.code-card .cc-jw-steps span {
+  margin-left: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--title);
+}
+.code-card .cc-sfp-title {
+  color: var(--title);
+  font-size: 19px;
+  font-weight: 700;
+}
+.code-card .cc-sfp-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: 18px;
+  align-items: stretch;
+}
+.code-card .cc-sfp-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.code-card .cc-sfp-node {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #ffffff08;
+  box-shadow: 0 0 0 1px #ffffff18;
+}
+.code-card .cc-sfp-node-wait {
+  opacity: 0.38;
+}
+.code-card .cc-sfp-node-done {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent);
+}
+.code-card .cc-sfp-node-now {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent),
+    0 0 24px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.code-card .cc-sfp-node-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+.code-card .cc-sfp-node-head b {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font: 800 12px 'Card Mono', monospace;
+  color: var(--title);
+  background: #ffffff1a;
+}
+.code-card .cc-sfp-node-now .cc-sfp-node-head b,
+.code-card .cc-sfp-node-done .cc-sfp-node-head b {
+  color: var(--bg-to);
+  background: var(--accent-light);
+}
+.code-card .cc-sfp-node-now .cc-sfp-node-head span {
+  color: var(--accent-light);
+}
+.code-card .cc-sfp-node code {
+  color: var(--title);
+  font: 500 14.5px 'Card Mono', monospace;
+  white-space: nowrap;
+  font-variant-ligatures: none;
+}
+.code-card .cc-sfp-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+.code-card .cc-sfp-code {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #0000002e;
+  box-shadow: 0 0 0 1px #ffffff1c;
+}
+.code-card .cc-sfp-file {
+  color: var(--file-name);
+  font: 600 13px 'Card Mono', monospace;
+  white-space: nowrap;
+}
+.code-card .cc-sfp-note {
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.code-card .cc-sfp-note.cc-sfp-ok {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent),
+    0 0 28px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.code-card .cc-sfp-note code {
+  color: var(--accent-light);
+  font: 700 14.5px 'Card Mono', monospace;
+  white-space: nowrap;
+}
+.code-card .cc-sfp-note code b {
+  margin-right: 8px;
+}
+
+/* jit wall: two-step loop reusing the lanes layout */
+.code-card .cc-jw {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.code-card .cc-jw-wait {
+  opacity: 0.24;
+}
+.code-card .cc-jw-settled .cc-lane-name {
+  opacity: 0.72;
+}
+.code-card .cc-loop .cc-jw [data-cc-at='travel'] {
+  opacity: clamp(0, min(calc(var(--cc-progress) * 20), calc((1 - var(--cc-progress)) * 20)), 1);
+  transform: translateX(calc((var(--cc-progress) - 1) * 100%));
+}
+
 /* mini: a plain panel for a ~350px slot, in the site's panel colours when it has them */
 .code-card.cc-kind-mini {
   --mini-bg: var(--mion-panel-bg, var(--code-bg));
@@ -1288,11 +1463,19 @@
   .code-card .cc-gate-pass {
     right: 0;
   }
-  /* Batch compile + batch flow: one column, arrows shrink to labels with a down arrow. */
+  /* Batch compile + batch flow + scriptc fast path: one column on phones. */
   .code-card .cc-bc-row,
-  .code-card .cc-bf-row {
+  .code-card .cc-bf-row,
+  .code-card .cc-sfp-grid {
     grid-template-columns: 1fr;
     row-gap: 12px;
+  }
+  .code-card .cc-sfp-steps {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .code-card .cc-jw-steps span {
+    display: none;
   }
   .code-card .cc-bc-cols,
   .code-card .cc-bc-steps span,

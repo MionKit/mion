@@ -1,7 +1,7 @@
 ---
 type: docs
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-09
 ---
 
@@ -89,3 +89,12 @@ link straight to the new page.
   then RunTypes section, with a title on each step).
 - `04.configuration.md` and `03.cli.md` link cleanly to the new page with no broken links.
 - `docs-simplifier` pass committed, `website` CI lane, `pnpm run lint`, and `pnpm run check-format` are green.
+
+## Plan: scriptc guide page, fast-path card, and /runtypes home page update (approved 2026-12-10)
+
+- **New guide page + example**: `container/website/content/02.runtypes/02.guide/06.native-scriptc.md` + `packages/private-examples/src/guide/native-scriptc.ts`, covering usage (`--target scriptc` / `target: 'scriptc'` + `scriptc build`), typed `.mion/types/` output (`t/T_<id>`, `w/W_<id>`, `fixedTuples: true`), how RunTypes guarantees the `scriptc` fast path (typed `JSON.stringify`, typed `JSON.parse(s) as W_<id>` with `TypeError` fallback, single-pass `const r0: T_<id> = { ... }` in `clone`, compile-time guardrails `marker-scriptc-mutate-strategy` and `marker-scriptc-any-or-unknown`, why `createParseFn` / `createJsonParseFn` is recommended), and the consolidated `scriptc 0.5.1` gotchas/limits.
+- **Animated `scriptc-fast-path` card**: `tools/code-card/components/CardScriptcFastPath.vue` + `tools/code-card/cards/scriptc-fast-path.vue` (4-step `CardLoop` updating a step title as each stage advances), shot + exported via `pnpm miondevx card`, embedded on `06.native-scriptc.md`.
+- **`/runtypes` home page + animated `jit-wall` card**: update `01.about-mion-runtypes.md` to make `scriptc` the first-class citizen linking to `/runtypes/guide/native-scriptc`, noting Porffor/Perry/Bun as expected-easy but untested; update `tools/code-card/cards/jit-wall.vue` with a 2-step `CardLoop` component (`CardJitWall.vue`) animating JIT first then RunTypes with a title for each step, re-shot + re-exported.
+- **Cross-links**: trim `04.configuration.md` (`Building with scriptc` / `Native Build Limits`) to a concise summary linking to `/runtypes/guide/native-scriptc`, and update links in `03.cli.md` and `08.scriptc.md`.
+- **Tests & verification**: `pnpm miondevx card test` (including new component tests), single-worker Vitest (`website-links`, `repo-contracts`), `pnpm run lint`, `pnpm run check-format`, `pnpm run check:tree`, `review-pr`, `docs-simplifier` + `comments-simplifier`, `git mv` to `docs/done/`, PR with `website` label + green CI.
+
