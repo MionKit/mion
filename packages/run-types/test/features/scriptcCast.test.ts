@@ -95,8 +95,8 @@ describe('createScriptcCastFn', () => {
 
   it('handles primitive types', () => {
     const toStr = createScriptcCastFn<string>();
-    const s = 'hello';
-    const toStrRefl = createScriptcCastFn(s);
+    const sampleStr = 'hello';
+    const toStrRefl = createScriptcCastFn(sampleStr);
     expect(toStr('ok' as unknown)).toBe('ok');
     expect(toStrRefl('ok' as unknown)).toBe('ok');
   });
@@ -135,6 +135,30 @@ describe('createScriptcCastFn', () => {
     } else {
       const out = toUser(badOpt);
       expect(out.id).toBe(1);
+    }
+  });
+
+  it('enforces nested object and array element types on all-required shapes in scriptc', () => {
+    const toProfile = createScriptcCastFn<Profile>();
+    const createdAt = new Date('2026-05-01T12:00:00.000Z');
+    const badNestedUser: unknown = {user: {id: 'bad', name: 'Ada'}, tags: ['a'], createdAt};
+    const badArrayElem: unknown = {user: {id: 1, name: 'Ada'}, tags: [123], createdAt};
+    if (isScriptcBinary) {
+      expectThrowsTypeError(() => toProfile(badNestedUser));
+      expectThrowsTypeError(() => toProfile(badArrayElem));
+    } else {
+      expect(toProfile(badNestedUser).tags).toStrictEqual(['a']);
+      expect(toProfile(badArrayElem).user.id).toBe(1);
+    }
+  });
+
+  it('enforces object shape when given a primitive in scriptc', () => {
+    const toUser = createScriptcCastFn<User>();
+    const primitiveInput: unknown = 42;
+    if (isScriptcBinary) {
+      expectThrowsTypeError(() => toUser(primitiveInput));
+    } else {
+      expect(toUser(primitiveInput)).toStrictEqual({id: undefined, name: undefined});
     }
   });
 
