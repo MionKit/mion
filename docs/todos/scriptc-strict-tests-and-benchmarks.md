@@ -33,6 +33,11 @@ generated code, not on the tests.
   builds each shard; `container/benchmarks/scriptc/harness.ts` runs the cases (`runSerializationCase`, typed
   validation, parse, JSON round trip). `--target scriptc` is passed only when every shard of a suite is strict
   (`targetScriptc = shards.every(shard => shard.strict)`), so never in practice.
+- Factory families still outside the strict suite add findings from their generated code alone (scriptc 0.5.1,
+  measured in `features/scriptcStrictFastPath` with `PlainUser`, both call shapes, inline calls static):
+  `createGetValidationErrorsFn` +2 SC6107; `createPrepareForJsonFn`, `createRestoreFromJsonFn`, `createParseFn`,
+  `createFormatTransformFn` +1 each; all five together +2. `createJsonParseFn` on a new type (default options) +1.
+  `features/inlineFactoryCalls` covers these families' inline calls on the plain build until they go strict.
 
 ## Direction
 
