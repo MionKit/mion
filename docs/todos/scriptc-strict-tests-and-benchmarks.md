@@ -45,10 +45,24 @@ The implementer plans the details. User direction: fix general causes first, the
    the default for every suite, including `FIXED_TUPLES_SUITES`; `STRICT_SCRIPTC_SUITES` goes away. Only a suite
    that really tests `unknown` / `any` input stays non-strict, with a pinned reason and count like the existing
    `noCompile` / `noRun` pins.
-3. **Typed inputs everywhere.** Tests and benchmarks use `typedInput: true` validators. A test that feeds a value
-   not matching the type (bad input, wrong shape) passes it through ONE documented cast helper (e.g. in
-   `packages/run-types/test/util/`) that explicitly casts to the target type, never ad hoc `as any` /
-   `as unknown as T`. Today there are about 200 such casts across 67 run-types test files; heaviest:
+3. **Typed inputs in the scriptc lane.** Under scriptc, validate / getErrors suites compile their validators with
+   `typedInput: true`: the input is typed `T`, which keeps validation of matching values on the fast path and
+   makes passing a value that does not match the type impossible. `typedInput` is not only a type annotation: it
+   checks `TF.*` formats and bounds and skips the structure checks (`createRTFunctions.ts`, `typedInput` doc;
+   validation guide options table), so a `typedInput` validator returns `true` for a wrong-shaped value in Node.
+   Hence:
+   - Node lane: keeps the plain validators, so rejecting wrong shapes from `unknown` input stays tested. Do NOT
+     switch every mode to `typedInput`.
+   - scriptc lane: cases that check formats / bounds on values of the right shape run with `typedInput`. Cases
+     that feed a wrong-shaped value to test structural rejection cannot apply (scriptc rejects the value at the
+     type level, a cast is a checked claim that throws, and `typedInput` would not check structure anyway): they
+     are skipped for scriptc under ONE shared pinned reason, and structural rejection under scriptc is covered by
+     parse tests instead (`createJsonParseFn<T>()` / `createParseFn<T>()` check the shape through the typed wire).
+     Decide the split by a property of the case (e.g. the suites' valid / invalid sample lists), not by hand per
+     test.
+   - Other suites that feed a value not matching the type pass it through ONE documented cast helper (e.g. in
+     `packages/run-types/test/util/`) that explicitly casts to the target type, never ad hoc `as any` /
+     `as unknown as T`. Today there are about 200 such casts across 67 run-types test files; heaviest:
    `test/suites/value-first-define/index.ts` (38), `test/types/structural.test.ts` (29),
    `test/types/typesafety.test.ts` (10), `test/features/countEnumKeys.test.ts` (8),
    `test/util/deserializeRTFunctions.ts` (6). Example: the fixedTuples null placeholder test calls its encoder
