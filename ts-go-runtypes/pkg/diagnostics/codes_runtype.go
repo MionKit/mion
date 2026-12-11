@@ -318,9 +318,9 @@ export const removePetKeys = createRemoveUnknownKeysFn<Pet>();`,
 	})
 
 	// LevelWarning: the function still runs and returns the right value, only typed `unknown`, so scriptc runs it slower.
-	Register(Definition{Code: CodeWireTypeUnprintable, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeNotSource, Title: "A JSON function's wire type cannot be printed",
+	Register(Definition{Code: CodeWireTypeUnprintable, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "A JSON function's wire type cannot be printed",
 		Headline: "Internal error: the JSON form of type `{type}` cannot be written as a TypeScript type, so its JSON functions are typed `unknown` and run slower under scriptc; please file an issue.",
-		Summary:  "Under the scriptc target every JSON function gets a precise type for its JSON form, so scriptc compiles it to fast typed code. mion could not write that type for this one, so it falls back to `unknown` and scriptc reports the slower code. This is a bug in mion, not in your code: report it with the type and the call site named in the warning.",
+		Summary:  "Under the scriptc target every JSON function gets a precise type for its JSON form, so scriptc compiles it to fast typed code. mion could not write that type for this one, so it falls back to `unknown` and scriptc reports the slower code. This is a bug in mion, not in your code: report it with the type named in the warning.",
 	})
 
 	// Child-position drops are LevelInfo: leaving out what is not data is the documented contract.

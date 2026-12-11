@@ -8,21 +8,12 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// typeModuleOpts carries the session knobs addTypeModules reads.
-type typeModuleOpts struct {
-	fixedTuples bool
-	// scriptc prints a never-encodable node's wire as `null` and reports, instead of loosening, a wire type that still fails.
-	scriptc bool
-	// provenance (RenderOpts.ProvenanceSites) anchors that report at the sites demanding the entry.
-	provenance map[string][]diagnostics.Site
-	diagSink   *[]diagnostics.Diagnostic
-}
-
 // addTypeModules adds t/<id> and w/<id> modules for referenced ids; type-only imports may cycle, so they skip deps.
-func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, opts typeModuleOpts) {
+// Under scriptc a never-encodable node's wire prints `null`, and a wire type that still fails is reported.
+func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, opts typefunctions.RenderOpts) {
 	printer := convert.NewTypeModulePrinter(resolve)
-	wirePrinter := convert.NewWireTypeModulePrinter(resolve, typefunctions.WireHooksFor(resolve, opts.fixedTuples))
-	if opts.scriptc {
+	wirePrinter := convert.NewWireTypeModulePrinter(resolve, typefunctions.WireHooksFor(resolve, opts.FixedTuples))
+	if opts.Scriptc {
 		wirePrinter.NonDataAsNull()
 	}
 
@@ -97,8 +88,8 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 				wireQueue = append(wireQueue, id)
 			} else {
 				// Unprintable wire forms get no `w/` module; their functions keep loose types.
-				if opts.scriptc {
-					reportUnprintableWire(entry, id, resolve(id), opts)
+				if opts.Scriptc {
+					reportUnprintableWire(id, resolve(id), opts.DiagSink)
 				}
 				for i, arg := range entry.Args {
 					entry.Args[i] = typefunctions.StripWireTypeRef(arg, id)
@@ -190,18 +181,15 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 	}
 }
 
-// reportUnprintableWire warns at the sites demanding entry: under scriptc every wire type prints, so a miss is a bug.
-func reportUnprintableWire(entry *entrymodules.Entry, wireID string, node *reflection.RunType, opts typeModuleOpts) {
-	if opts.diagSink == nil {
+// reportUnprintableWire warns that a wire type did not print: under scriptc every one does, so a miss is a bug. It names
+// the type only: the entry's provenance sites include calls whose function never runs it.
+func reportUnprintableWire(wireID string, node *reflection.RunType, diagSink *[]diagnostics.Diagnostic) {
+	if diagSink == nil {
 		return
 	}
 	typeName := wireID
 	if node.TypeName != "" {
 		typeName = node.TypeName
 	}
-	site := diagnostics.Site{}
-	if sites := opts.provenance[typefunctions.ProvenanceKey(typefunctions.KeyTypeID(entry.Key), entry.FamilyTag)]; len(sites) > 0 {
-		site = sites[0]
-	}
-	*opts.diagSink = append(*opts.diagSink, diagnostics.New(diagnostics.CodeWireTypeUnprintable, site, typeName))
+	*diagSink = append(*diagSink, diagnostics.New(diagnostics.CodeWireTypeUnprintable, diagnostics.Site{}, typeName))
 }
