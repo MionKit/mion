@@ -56,17 +56,22 @@ export function stripTypeScript(code: string): string {
 
 const MOCK_SAMPLES = /"mockSamples":\s*\[(?:\s*"(?:[^"\\]|\\.)*"\s*,?)*\s*\]/g;
 
-// Differences by design, none of them logic: `.ts` file names, an unused parameter's `_`, a typed lone arrow parameter.
+// Differences by design, none of them logic: `.ts` file names, an unused parameter's `_`, a typed lone arrow parameter,
+// the parens a stripped `(v as T)` cast leaves around a bare identifier.
 // Plus one build difference: a sample-less pattern's generated mockSamples pool re-rolls every build.
 function normalize(code: string): string {
   // The `_` prefix goes before whitespace does, while a space still separates `const _x` into two tokens.
-  return code
-    .replace(/\/\/\s*scriptc-allow[^\n]*/g, '')
-    .replace(MOCK_SAMPLES, '"mockSamples":[]')
-    .replace(/(?<![\w$])_([A-Za-z$])/g, '$1')
-    .replace(/\s+/g, '')
-    .replace(/\.ts'/g, ".js'")
-    .replace(/\(([A-Za-z_$][\w$]*)\)=>/g, '$1=>');
+  return (
+    code
+      .replace(/\/\/\s*scriptc-allow[^\n]*/g, '')
+      .replace(MOCK_SAMPLES, '"mockSamples":[]')
+      .replace(/(?<![\w$])_([A-Za-z$])/g, '$1')
+      // Before the whitespace pass, so `return (v).k` stays apart from a call `f(v).k`.
+      .replace(/(?<![\w$)\]])\(\s*([A-Za-z_$][\w$]*)\s*\)(?=[.[])/g, '$1')
+      .replace(/\s+/g, '')
+      .replace(/\.ts'/g, ".js'")
+      .replace(/\(([A-Za-z_$][\w$]*)\)=>/g, '$1=>')
+  );
 }
 
 // Holes and `undefined` are dropped so a tuple and an object of one entry match; code strings stay byte for byte.

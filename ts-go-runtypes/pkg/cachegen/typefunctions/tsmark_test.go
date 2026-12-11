@@ -109,8 +109,8 @@ func TestTypeRefsIn_IgnoresARefInsideACacheKey(t *testing.T) {
 }
 
 func TestStripWireTypeRef_IgnoresSubstringInCacheKey(t *testing.T) {
-	in := "'E6RW_PJam73s',function E6RW_PJam73s(s: string): T_PJam73s{let w: unknown;w=JSON.parse(s) as W_PJam73s;const x: W_PJam73s = w;const _r: W_PJam73s={a:1};const y: W_PJam73s2 = w;}"
-	want := "'E6RW_PJam73s',function E6RW_PJam73s(s: string): T_PJam73s{let w: unknown;w=JSON.parse(s);const x: unknown = w;const _r: any={a:1};const y: W_PJam73s2 = w;}"
+	in := "'E6RW_PJam73s',function E6RW_PJam73s(s: string): T_PJam73s{let w: unknown;w=JSON.parse(s) as W_PJam73s;const x: W_PJam73s = w;const _r: W_PJam73s={a:1};const a0: W_PJam73s = [];const y: W_PJam73s2 = w;}"
+	want := "'E6RW_PJam73s',function E6RW_PJam73s(s: string): T_PJam73s{let w: unknown;w=JSON.parse(s);const x: unknown = w;const _r: any={a:1};const a0: any = [];const y: W_PJam73s2 = w;}"
 	if got := StripWireTypeRef(in, "PJam73s"); got != want {
 		t.Errorf("StripWireTypeRef:\ngot:  %s\nwant: %s", got, want)
 	}
