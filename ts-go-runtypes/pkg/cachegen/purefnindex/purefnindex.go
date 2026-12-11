@@ -134,6 +134,8 @@ type PackageIndex struct {
 	// Problems and Conflicts are what reading the artifacts turned up: the index on first touch, each module when demanded.
 	Problems  []ArtifactProblem
 	Conflicts []ArtifactConflict
+	// UntypedSrc is why the shipped `src` could not type the rows, which are then served untyped; empty otherwise.
+	UntypedSrc string
 	// listed maps an id to the artifact directories listing it, in walk order; the first serves the module.
 	listed map[string][]string
 	// indexOf is the index file an id was first read from, named by the conflict a second index raises.
@@ -150,7 +152,9 @@ type PackageIndex struct {
 	rowFile map[string]string
 	// typedCode is each row's typed body from the index, when its build wrote one.
 	typedCode map[string]string
-	store     *Store
+	// sourceTypedCode is each id's typed body from the shipped sources, nil until first needed.
+	sourceTypedCode map[string]string
+	store           *Store
 }
 
 // Built reports whether the package ships a pure fn the build can serve; with none, its registrations exist only at runtime.
@@ -360,7 +364,7 @@ func (idx *PackageIndex) Row(id string) (purefunctions.Entry, bool) {
 			continue
 		}
 		entry.BindingName = idx.nameOf(id)
-		entry.TypedCode = idx.typedCode[id]
+		entry.TypedCode = idx.typedCodeOf(id)
 		if keptFile == "" {
 			kept, keptFile, keptText = entry, file, content
 			continue
@@ -376,6 +380,40 @@ func (idx *PackageIndex) Row(id string) (purefunctions.Entry, bool) {
 	idx.rows[id] = kept
 	idx.modules[id] = keptText
 	return kept, true
+}
+
+// typedCodeOf is the id's typed body: the index's, else in a typed session the shipped src's. An id hashes its body,
+// so a src that differs from the artifact names other ids and types none of these.
+func (idx *PackageIndex) typedCodeOf(id string) string {
+	if typed, ok := idx.typedCode[id]; ok {
+		return typed
+	}
+	if !idx.store.host.Cache.Typed() {
+		return ""
+	}
+	if idx.sourceTypedCode == nil {
+		idx.sourceTypedCode = idx.typedFromSource()
+	}
+	return idx.sourceTypedCode[id]
+}
+
+// typedFromSource types the package's shipped `src`; none shipped leaves its bodies loose, an extract error too
+// but recorded in UntypedSrc.
+func (idx *PackageIndex) typedFromSource() map[string]string {
+	typed := map[string]string{}
+	files := ScanRegistrations(idx.Root, idx.store.fs)
+	if len(files) == 0 {
+		return typed
+	}
+	entries, _, err := idx.store.extract(idx.Root, files)
+	if err != nil {
+		idx.UntypedSrc = err.Error()
+		return typed
+	}
+	for _, entry := range entries {
+		typed[entry.Key()] = entry.TypedCode
+	}
+	return typed
 }
 
 // walk visits root and every directory under it, skipping a nested node_modules (another package) and hidden
@@ -736,6 +774,14 @@ type Result struct {
 	Unresolved []string
 	Problems   []ArtifactProblem
 	Conflicts  []ArtifactConflict
+	// UntypedSrc is each package whose shipped `src` could not type its served rows.
+	UntypedSrc []UntypedSrc
+}
+
+// UntypedSrc is a package whose rows are served untyped because typing its shipped `src` failed.
+type UntypedSrc struct {
+	Package string
+	Reason  string
 }
 
 // Closure serves every demanded id plus its transitive deps, each resolved from the root of the package whose
@@ -794,11 +840,15 @@ func (store *Store) Closure(demands []Demand) Result {
 	for _, idx := range visited {
 		result.Problems = append(result.Problems, idx.Problems...)
 		result.Conflicts = append(result.Conflicts, idx.Conflicts...)
+		if idx.UntypedSrc != "" {
+			result.UntypedSrc = append(result.UntypedSrc, UntypedSrc{Package: idx.Name, Reason: idx.UntypedSrc})
+		}
 	}
 	sort.Slice(result.Entries, func(i, j int) bool { return result.Entries[i].Key() < result.Entries[j].Key() })
 	sort.Strings(result.Unresolved)
 	sort.Slice(result.Missing, func(i, j int) bool { return result.Missing[i].ID < result.Missing[j].ID })
 	sort.Slice(result.Problems, func(i, j int) bool { return result.Problems[i].File < result.Problems[j].File })
 	sort.Slice(result.Conflicts, func(i, j int) bool { return result.Conflicts[i].ID < result.Conflicts[j].ID })
+	sort.Slice(result.UntypedSrc, func(i, j int) bool { return result.UntypedSrc[i].Package < result.UntypedSrc[j].Package })
 	return result
 }

@@ -39,6 +39,9 @@ const (
 	// LevelWarning: the package may then look unbuilt (purefn-package-not-built) or lack an id (purefn-not-registered); this names
 	// the cause.
 	CodePureFnArtifactUnreadable = "purefn-artifact-unreadable"
+	// CodePureFnSrcUntyped: a typed build could not type an installed package's pure fns from its shipped `src`.
+	// LevelWarning: the rows are still served, only without their types.
+	CodePureFnSrcUntyped = "purefn-src-untyped"
 	// CodePureFnArtifactConflict: two `mion-pure-fns/` of one installed package give an id a
 	// different body or name. LevelError: an id is one body, so serving either would silently pick
 	// one build over the other.
@@ -133,6 +136,12 @@ const myFn = registerPureFnFactory((utl) => (input) => utl.usePureFn(slugify)(in
 			// harness cannot stage.
 			Headline: "`{file}` could not be read as part of a pure-fn artifact: {reason}.",
 			Summary:  "A mion build writes a package's compiled pure functions to `mion-pure-fns/` next to its output: an `index.json` plus one module per function. This file was skipped: the index is not an index or has a format this compiler does not know, or a module it lists is missing or holds nothing for its id. The package may then seem to ship no pure functions, or miss one. Update mion to the version that wrote the directory, or rebuild the package with your version.",
+		},
+		{Code: CodePureFnSrcUntyped, Family: FamilyPureFn, Level: LevelWarning, Scope: ScopeNotSource, Title: "Pure fns of an installed package served untyped",
+			// No Example: it needs an installed package whose shipped `src` fails to compile in a typed build, which the
+			// harness cannot stage.
+			Headline: "Pure fns of `{package}` are served untyped: its shipped sources could not be typed: {reason}.",
+			Summary:  "A typed build (`--emit-mode ts`) takes the types of an installed package's pure functions from its compiled pure functions or, when those carry none, from the TypeScript sources the package ships. Those sources could not be compiled, so its pure functions are still served, without their types. Reinstall the package, or rebuild it with mion in `--emit-mode ts`.",
 		},
 		{Code: CodePureFnArtifactConflict, Family: FamilyPureFn, Level: LevelError, Scope: ScopeNotSource, Title: "Two pure-fn artifact directories of one package disagree on an id",
 			Headline: "Pure fn `{fn}` differs between `{first}` and `{second}`.",

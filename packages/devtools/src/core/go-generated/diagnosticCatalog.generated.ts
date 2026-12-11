@@ -648,6 +648,12 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'purefn',
     slots: ['name'],
   },
+  'purefn-src-untyped': {
+    headline: 'Pure fns of `{package}` are served untyped: its shipped sources could not be typed: {reason}.',
+    level: 'warning',
+    family: 'purefn',
+    slots: ['package', 'reason'],
+  },
   'purefn-too-many-copied-types': {
     headline: 'Pure fn `{fn}` copies {count} types into its typed module, more than {limit}: {names}.',
     level: 'runtimeError',
