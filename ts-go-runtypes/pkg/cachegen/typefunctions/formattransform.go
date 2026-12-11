@@ -58,7 +58,8 @@ func (FormatTransformEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ C
 	v := ctx.Vλl
 	switch rt.Kind {
 	case reflection.KindString:
-		if expr := nodeFormatTransform(rt, v); expr != "" {
+		// scriptc has no lowering for string methods on a branded type, so read the member as a plain string.
+		if expr := nodeFormatTransform(rt, ctx.walker.tsAnn("(")+v+ctx.walker.tsAnn(" as string)")); expr != "" {
 			// A transform returns a plain string; cast it back to the member's branded type.
 			return RTCode{Code: v + " = " + ctx.walker.tsAnn("(") + expr + ctx.walker.tsAnn(") as "+TypeRef(rt.ID)), Type: CodeE}
 		}
