@@ -127,6 +127,20 @@ Measured at `72e2319` (all 224 entries of `scripts/core/scriptc-suites.mjs` plus
 
 Recorded while implementing, with `scriptc 0.5.1`.
 
+### Shipped differently from the plan
+
+- Flags `--scriptc-entry FILE`, `--scriptc-out PATH`, `--scriptc PATH`; tsconfig keys `scriptcEntry`, `scriptcOut`
+  (tsconfig-only: a bundler never runs scriptc). The scriptc call lives in `pkg/scriptcbuild`.
+- Four codes, not one: a finding in user code, in a generated module, in the runtime (internal), and a crash without
+  an envelope (`pkg/diagnostics/codes_scriptc.go`). scriptc's hint follows as `scriptc hint: ...`.
+- A grouped scriptc finding ("N functions ...") is split into one finding per listed function, each at its own
+  location; the functions scriptc does not name are counted on the first one.
+- A call that roots several entries (`createJsonParseFn` roots its parse entry too) is reported once, at the outer one.
+- `isMutateOperation` became `Operation.Mutates`. No mutate hint: the mutate check stops the compile first.
+- The pin check is shared by the strict suite and the strict bench shard (`scripts/lib/scriptc.mjs`).
+- The runtime is read as untyped JavaScript when installed from npm; the strict build is clean only with its source
+  linked as the scripts do. Tracked in `docs/todos/scriptc-runtime-builds-typed.md`.
+
 ### Step 5: both mion checks stay
 
 Each was switched off and its case built strict through `mion compile --scriptc-entry`:
