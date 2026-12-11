@@ -91,8 +91,8 @@ func (g *sourceTypeGen) Class(_ *typeprint.Walk, n *reflection.RunType) (string,
 	return withErr(g.ctx.classSpelling(n))
 }
 
-func (g *sourceTypeGen) shape(n *reflection.RunType) (objectShape, *Diagnostic) {
-	return g.ctx.collectShape(n, nil, false, g.ctx.memberKey)
+func (g *sourceTypeGen) shape(n *reflection.RunType) (typeprint.Shape, error) {
+	return typeprint.CollectShape(g.ctx.walk, n, nil, false, typeprint.MemberKey)
 }
 
 func (g *sourceTypeGen) ObjectLiteral(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
@@ -100,19 +100,19 @@ func (g *sourceTypeGen) ObjectLiteral(_ *typeprint.Walk, n *reflection.RunType) 
 }
 
 func (g *sourceTypeGen) Property(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.typedPropertyText(w, n, g.ctx.memberKey)
+	return g.ctx.typedPropertyText(w, n, typeprint.MemberKey)
 }
 
 func (g *sourceTypeGen) PropertySignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.typedPropertyText(w, n, g.ctx.memberKey)
+	return g.ctx.typedPropertyText(w, n, typeprint.MemberKey)
 }
 
 func (g *sourceTypeGen) Method(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.methodText(w, n, g.ctx.memberKey)
+	return g.ctx.methodText(w, n, typeprint.MemberKey)
 }
 
 func (g *sourceTypeGen) MethodSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.methodText(w, n, g.ctx.memberKey)
+	return g.ctx.methodText(w, n, typeprint.MemberKey)
 }
 
 func (g *sourceTypeGen) CallSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
@@ -120,15 +120,15 @@ func (g *sourceTypeGen) CallSignature(w *typeprint.Walk, n *reflection.RunType) 
 }
 
 func (g *sourceTypeGen) IndexSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.indexSignatureText(w, n, n.Readonly)
+	return typeprint.IndexSignatureText(w, n, n.Readonly)
 }
 
-func (g *sourceTypeGen) Tuple(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.tupleText(n, n.Readonly)
+func (g *sourceTypeGen) Tuple(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return typeprint.TupleText(w, n, n.Readonly)
 }
 
 func (g *sourceTypeGen) TupleMember(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.tupleMemberText(w, n)
+	return typeprint.TupleMemberText(w, n)
 }
 
 func (g *sourceTypeGen) Function(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
@@ -139,8 +139,8 @@ func (g *sourceTypeGen) Parameter(w *typeprint.Walk, n *reflection.RunType) (str
 	return g.ctx.parameterText(w, n)
 }
 
-func (g *sourceTypeGen) Union(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.unionText(n, nil)
+func (g *sourceTypeGen) Union(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return typeprint.UnionText(w, n, nil)
 }
 
 // Reference names a node the conversion set declares.

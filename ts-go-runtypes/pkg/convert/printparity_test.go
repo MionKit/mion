@@ -103,17 +103,14 @@ func recordNodePrints(resolve func(id string) *reflection.RunType, ids []string,
 	declPrinter := convert.NewDeclPrinter(resolve)
 	typePrinter := convert.NewTypeModulePrinter(resolve)
 	type wireVariant struct {
-		name    string
-		printer *convert.DeclPrinter
+		name string
+		gen  *typefunctions.CloneWireTypeGen
 	}
 	var wires []wireVariant
 	for _, fixedTuples := range []bool{false, true} {
 		for _, scriptc := range []bool{false, true} {
-			printer := convert.NewWireTypeModulePrinter(resolve, typefunctions.WireHooksFor(resolve, fixedTuples))
-			if scriptc {
-				printer.NonDataAsNull()
-			}
-			wires = append(wires, wireVariant{name: fmt.Sprintf("W ft=%v sc=%v", fixedTuples, scriptc), printer: printer})
+			gen := typefunctions.NewCloneWireTypeGen(resolve, typefunctions.RenderOpts{FixedTuples: fixedTuples, Scriptc: scriptc})
+			wires = append(wires, wireVariant{name: fmt.Sprintf("W ft=%v sc=%v", fixedTuples, scriptc), gen: gen})
 		}
 	}
 	moduleText := func(printer *convert.DeclPrinter, node *reflection.RunType) string {
@@ -137,7 +134,14 @@ func recordNodePrints(resolve func(id string) *reflection.RunType, ids []string,
 		fmt.Fprintf(out, "decl: %s\n", declText)
 		fmt.Fprintf(out, "T: %s\n", moduleText(typePrinter, node))
 		for _, wire := range wires {
-			fmt.Fprintf(out, "%s: %s\n", wire.name, moduleText(wire.printer, node))
+			wireText, wireErr := wire.gen.Text(node)
+			if wireErr != nil {
+				wireText = "error: " + wireErr.Error()
+			} else {
+				// A wire type needs no format import.
+				wireText += " | imports "
+			}
+			fmt.Fprintf(out, "%s: %s\n", wire.name, wireText)
 		}
 	}
 	out.WriteString("=== decls\n")

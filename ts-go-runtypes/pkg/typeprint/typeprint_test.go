@@ -196,15 +196,15 @@ func TestTupleMembers(t *testing.T) {
 	}
 }
 
-func TestMembers_DropsStatics(t *testing.T) {
+func TestCollectShape_DropsStatics(t *testing.T) {
 	w := NewWalk(namingGen{}, nil, "")
-	members, ok := Members(w, &reflection.RunType{Kind: reflection.KindClass, Children: []*reflection.RunType{
-		{Kind: reflection.KindProperty, Name: "kept"}, {Kind: reflection.KindMethod, Name: "dropped", IsStatic: true}}})
-	if !ok || len(members) != 1 || members[0].Name != "kept" {
-		t.Errorf("Members = %v, %v", members, ok)
+	shape, err := CollectShape(w, &reflection.RunType{Kind: reflection.KindClass, Children: []*reflection.RunType{
+		{Kind: reflection.KindProperty, Name: "kept", IsSafeName: true, Child: &reflection.RunType{Kind: reflection.KindString}}, {Kind: reflection.KindMethod, Name: "dropped", IsStatic: true}}}, nil, false, MemberKey)
+	if err != nil || len(shape.Members) != 1 || shape.Members[0].Name != "kept" {
+		t.Errorf("CollectShape = %+v, %v", shape.Members, err)
 	}
 	dangling := NewWalk(namingGen{}, func(string) *reflection.RunType { return nil }, "")
-	if _, ok := Members(dangling, &reflection.RunType{Children: []*reflection.RunType{{Kind: reflection.KindRef, ID: "gone"}}}); ok {
+	if _, err := CollectShape(dangling, &reflection.RunType{Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{{Kind: reflection.KindRef, ID: "gone"}}}, nil, false, MemberKey); err == nil {
 		t.Error("a dangling member was kept")
 	}
 }

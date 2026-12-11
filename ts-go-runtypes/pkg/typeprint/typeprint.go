@@ -224,3 +224,8 @@ func (w *Walk) inMember(container *reflection.RunType, index int) (restore func(
 	w.container, w.memberAt = container, index
 	return func() { w.container, w.memberAt = outerContainer, outerIndex }
 }
+
+// AnonymousCycle refuses a cycle through no named type: only a name closes one.
+func AnonymousCycle() error {
+	return Refuse("cycle through an unnamed type has no conversion spelling (name the cycling type and convert it too)")
+}

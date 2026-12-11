@@ -88,7 +88,7 @@ func (g *declGen) Promise(_ *typeprint.Walk, n *reflection.RunType) (string, err
 	return g.ctx.promiseText(n)
 }
 
-func (g *declGen) Class(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (g *declGen) Class(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	if typeprint.IsUserClass(n) {
 		// Its body prints in its own context, so a class closes its own cycles by name.
 		return withErr(g.ctx.declarations.classRef(n))
@@ -97,16 +97,16 @@ func (g *declGen) Class(_ *typeprint.Walk, n *reflection.RunType) (string, error
 		return text, err
 	}
 	if n.ClassRef != nil && n.SubKind == reflection.SubKindNonSerializable {
-		return withErr(g.ctx.typeArgumentsText(g.ctx.declarations.builtinRef(n), n))
+		return typeprint.TypeArgumentsText(w, g.ctx.declarations.builtinRef(n), n)
 	}
 	return withErr(g.ctx.classSpelling(n))
 }
 
 // shape keeps every member, @nonEnumerable and accessor copies tagged, symbol keys spelled.
-func (g *declGen) shape(n *reflection.RunType) (objectShape, *Diagnostic) {
-	shape, diag := g.ctx.collectShape(n, nil, true, g.ctx.declMemberKey)
-	shape.sortMembers()
-	return shape, diag
+func (g *declGen) shape(n *reflection.RunType) (typeprint.Shape, error) {
+	shape, err := typeprint.CollectShape(g.ctx.walk, n, nil, true, g.ctx.declMemberKey)
+	shape.SortMembers()
+	return shape, err
 }
 
 func (g *declGen) ObjectLiteral(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
@@ -134,15 +134,15 @@ func (g *declGen) CallSignature(w *typeprint.Walk, n *reflection.RunType) (strin
 }
 
 func (g *declGen) IndexSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.indexSignatureText(w, n, n.Readonly)
+	return typeprint.IndexSignatureText(w, n, n.Readonly)
 }
 
-func (g *declGen) Tuple(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.tupleText(n, n.Readonly)
+func (g *declGen) Tuple(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return typeprint.TupleText(w, n, n.Readonly)
 }
 
 func (g *declGen) TupleMember(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.tupleMemberText(w, n)
+	return typeprint.TupleMemberText(w, n)
 }
 
 func (g *declGen) Function(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
@@ -153,8 +153,8 @@ func (g *declGen) Parameter(w *typeprint.Walk, n *reflection.RunType) (string, e
 	return g.ctx.parameterText(w, n)
 }
 
-func (g *declGen) Union(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.unionText(n, nil)
+func (g *declGen) Union(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return typeprint.UnionText(w, n, nil)
 }
 
 // Reference names a recursive shape by its declared alias.

@@ -8,9 +8,9 @@ import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/microsoft/typescript-go/shim/tspath"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
@@ -130,7 +130,8 @@ func idOfArray(t *testing.T, modules map[string]string, item string) string {
 	return ""
 }
 
-func TestWireTypeModulePrinter_EveryKind(t *testing.T) {
+// The wire type of reflected source: the hand-built nodes of typefunctions/json_wire_type_test.go, from a real program.
+func TestCloneWireTypeGen_ReflectedSource(t *testing.T) {
 	const wireSource = `
 export class Box { constructor(public readonly id: number, public opened: Date, private secret: string) {} }
 export interface Payload {
@@ -171,13 +172,10 @@ export type Fn = () => void;
 		return "W_" + id
 	}
 
-	shortPrinter := convert.NewWireTypeModulePrinter(session.Cache().NodeByID, schemadoc.WireHooks{})
-	payloadText, imports, err := shortPrinter.TypeModuleText(nodes["P"])
+	shortPrinter := typefunctions.NewCloneWireTypeGen(session.Cache().NodeByID, typefunctions.RenderOpts{})
+	payloadText, err := shortPrinter.Text(nodes["P"])
 	if err != nil {
 		t.Fatalf("print Payload wire: %v", err)
-	}
-	if len(imports) != 0 {
-		t.Errorf("wire type should have no format imports, got %v", imports)
 	}
 	payloadSpelled := typeprint.ReplaceDeclRefs(payloadText, spellWire)
 	for _, want := range []string{
@@ -198,11 +196,8 @@ export type Fn = () => void;
 		t.Errorf("Payload wire must drop readonly modifiers:\n%s", payloadSpelled)
 	}
 
-	fixedPrinter := convert.NewWireTypeModulePrinter(session.Cache().NodeByID, schemadoc.WireHooks{
-		FixedTuples:  true,
-		AbsentMarker: func(*reflection.RunType) string { return "null" },
-	})
-	fixedTup, _, err := fixedPrinter.TypeModuleText(nodes["Tup"])
+	fixedPrinter := typefunctions.NewCloneWireTypeGen(session.Cache().NodeByID, typefunctions.RenderOpts{FixedTuples: true})
+	fixedTup, err := fixedPrinter.Text(nodes["Tup"])
 	if err != nil {
 		t.Fatalf("print fixed tuple wire: %v", err)
 	}
@@ -212,44 +207,9 @@ export type Fn = () => void;
 
 	// Non-JSON kinds are refused so no W_ module is generated for them.
 	for _, refused := range []string{"Sym", "Fn"} {
-		if _, _, err := shortPrinter.TypeModuleText(nodes[refused]); err == nil {
+		if _, err := shortPrinter.Text(nodes[refused]); err == nil {
 			t.Errorf("%s should be refused by wire printer", refused)
 		}
-	}
-}
-
-func TestWireTypeModulePrinter_EnvelopedUnion(t *testing.T) {
-	bigNode := &reflection.RunType{ID: "b", Kind: reflection.KindBigInt}
-	numNode := &reflection.RunType{ID: "n", Kind: reflection.KindNumber}
-	strNode := &reflection.RunType{ID: "s", Kind: reflection.KindString}
-	unionNode := &reflection.RunType{
-		ID:       "u",
-		Kind:     reflection.KindUnion,
-		Children: []*reflection.RunType{bigNode, numNode},
-	}
-	hooks := schemadoc.WireHooks{
-		UnionLayout: func(*reflection.RunType) *schemadoc.UnionWireLayout {
-			return &schemadoc.UnionWireLayout{
-				Wraps:            true,
-				HasMergedObjects: true,
-				Atomics: []schemadoc.UnionWireAtomic{
-					{Index: 0, Node: bigNode},
-				},
-				MergedProps: []schemadoc.UnionWireProp{
-					{Name: "tag", IsSafeName: true, Required: true, Candidates: []*reflection.RunType{strNode}},
-					{Name: "val", IsSafeName: true, Required: false, NeedsSubWrap: true, Candidates: []*reflection.RunType{bigNode, numNode}},
-				},
-			}
-		},
-	}
-	printer := convert.NewWireTypeModulePrinter(func(string) *reflection.RunType { return nil }, hooks)
-	text, _, err := printer.TypeModuleText(unionNode)
-	if err != nil {
-		t.Fatalf("print enveloped union wire: %v", err)
-	}
-	want := "[0, string] | [-1, {tag: string; val?: [0, string] | [1, number]}]"
-	if text != want {
-		t.Errorf("enveloped union wire =\n  %s\nwant:\n  %s", text, want)
 	}
 }
 
@@ -268,44 +228,5 @@ type T = Base;
 	}
 	if !strings.Contains(got, "id: number") || !strings.Contains(got, "secret?: string") {
 		t.Errorf("DataOnly class type module missing expected properties:\n%s", got)
-	}
-}
-
-func TestWireTypeModulePrinter_OverlappingIndexSignatures(t *testing.T) {
-	strNode := &reflection.RunType{ID: "s", Kind: reflection.KindString}
-	numNode := &reflection.RunType{ID: "n", Kind: reflection.KindNumber}
-	bigNode := &reflection.RunType{ID: "b", Kind: reflection.KindBigInt}
-	unionNode := &reflection.RunType{ID: "u", Kind: reflection.KindUnion, Children: []*reflection.RunType{bigNode, numNode}}
-	obj := &reflection.RunType{
-		ID:   "ov1",
-		Kind: reflection.KindObjectLiteral,
-		Children: []*reflection.RunType{
-			{Kind: reflection.KindIndexSignature, Index: strNode, Child: unionNode},
-			{Kind: reflection.KindIndexSignature, Index: numNode, Child: bigNode},
-		},
-	}
-	hooks := schemadoc.WireHooks{
-		UnionLayout: func(*reflection.RunType) *schemadoc.UnionWireLayout {
-			return &schemadoc.UnionWireLayout{
-				Wraps: true,
-				Atomics: []schemadoc.UnionWireAtomic{
-					{Index: 0, Node: bigNode},
-					{Index: 1, Node: numNode},
-				},
-			}
-		},
-	}
-	printer := convert.NewWireTypeModulePrinter(func(string) *reflection.RunType { return nil }, hooks)
-	text, _, err := printer.TypeModuleText(obj)
-	if err != nil {
-		t.Fatalf("print overlapping wire index sigs: %v", err)
-	}
-	spelled := typeprint.ReplaceDeclRefs(text, func(key string) string {
-		id, _ := typeprint.WireModuleID(key)
-		return "W_" + id
-	})
-	want := "{[key: string]: W_u | string; [key: number]: string}"
-	if spelled != want {
-		t.Errorf("overlapping wire index sigs = %q, want %q", spelled, want)
 	}
 }

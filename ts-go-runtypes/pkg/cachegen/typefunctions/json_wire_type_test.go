@@ -1,0 +1,266 @@
+package typefunctions
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
+)
+
+// wireTypeText prints rootID's wire type over nodes, each `w:<id>` placeholder spelled W_<id>.
+func wireTypeText(t *testing.T, nodes []*reflection.RunType, rootID string, opts RenderOpts) (string, error) {
+	t.Helper()
+	refTable := make(map[string]*reflection.RunType, len(nodes))
+	for _, node := range nodes {
+		refTable[node.ID] = node
+	}
+	text, err := NewCloneWireTypeGen(func(id string) *reflection.RunType { return refTable[id] }, opts).Text(refTable[rootID])
+	return typeprint.ReplaceDeclRefs(text, func(key string) string {
+		id, ok := typeprint.WireModuleID(key)
+		if !ok {
+			t.Fatalf("unexpected wire placeholder %q", key)
+		}
+		return "W_" + id
+	}), err
+}
+
+func wireProp(id, name string, child string, readonly, optional bool) *reflection.RunType {
+	return &reflection.RunType{ID: id, Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true,
+		Readonly: readonly, Optional: optional, Child: makeRef(child)}
+}
+
+func wireArgument(id, child string) *reflection.RunType {
+	return &reflection.RunType{ID: id, Kind: reflection.KindParameter, Child: makeRef(child)}
+}
+
+func TestCloneWireTypeGen_EveryKind(t *testing.T) {
+	nodes := []*reflection.RunType{
+		{ID: "num", Kind: reflection.KindNumber},
+		{ID: "str", Kind: reflection.KindString},
+		{ID: "big", Kind: reflection.KindBigInt},
+		{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate, ClassRef: &reflection.ClassRef{Builtin: "Date"}},
+		{ID: "url", Kind: reflection.KindClass, SubKind: reflection.SubKindUrl, ClassRef: &reflection.ClassRef{Builtin: "URL"}},
+		{ID: "lbig", Kind: reflection.KindLiteral, Literal: "42", Flags: []string{"bigint"}},
+		wireArgument("setItem", "str"),
+		{ID: "set", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, ClassRef: &reflection.ClassRef{Builtin: "Set"},
+			Arguments: []*reflection.RunType{makeRef("setItem")}},
+		wireArgument("mapKey", "str"), wireArgument("mapValue", "date"),
+		{ID: "map", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, ClassRef: &reflection.ClassRef{Builtin: "Map"},
+			Arguments: []*reflection.RunType{makeRef("mapKey"), makeRef("mapValue")}},
+		{ID: "boxId", Kind: reflection.KindProperty, Name: "id", IsSafeName: true, Readonly: true, Child: makeRef("num")},
+		{ID: "box", Kind: reflection.KindClass, TypeName: "Box", ClassRef: &reflection.ClassRef{Name: "Box"},
+			Children: []*reflection.RunType{makeRef("boxId")}},
+		wireProp("pId", "id", "num", true, false), wireProp("pWhen", "when", "date", false, false),
+		wireProp("pLink", "link", "url", false, false), wireProp("pBig", "big", "big", false, false),
+		wireProp("pLitBig", "litBig", "lbig", false, false), wireProp("pTags", "tags", "set", false, false),
+		wireProp("pLookup", "lookup", "map", false, false), wireProp("pBox", "box", "box", false, false),
+		wireProp("pOpt", "opt", "str", true, true),
+		{ID: "payload", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+			makeRef("pId"), makeRef("pWhen"), makeRef("pLink"), makeRef("pBig"), makeRef("pLitBig"),
+			makeRef("pTags"), makeRef("pLookup"), makeRef("pBox"), makeRef("pOpt")}},
+		{ID: "sym", Kind: reflection.KindSymbol},
+		{ID: "fn", Kind: reflection.KindFunction},
+	}
+	got, err := wireTypeText(t, nodes, "payload", RenderOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "{big: string; box: W_box; id: number; link: string; litBig: '42'; lookup: [string, string][]; opt?: string; tags: string[]; when: string}"
+	if got != want {
+		t.Errorf("payload wire =\n  %s\nwant\n  %s", got, want)
+	}
+	if got, _ := wireTypeText(t, nodes, "box", RenderOpts{}); got != "{id: number}" {
+		t.Errorf("a class instance travels as its data members without readonly, got %q", got)
+	}
+	for _, refused := range []string{"sym", "fn"} {
+		if text, err := wireTypeText(t, nodes, refused, RenderOpts{}); err == nil {
+			t.Errorf("%s has no JSON form and printed %q", refused, text)
+		}
+		if text, err := wireTypeText(t, nodes, refused, RenderOpts{Scriptc: true}); err != nil || text != "null" {
+			t.Errorf("under scriptc %s prints null, got %q, %v", refused, text, err)
+		}
+	}
+}
+
+// The wire type reads the clone encoder's own decisions: a fixed slot's absent marker is absentMarkerOf's, and a
+// wrapped union's arm indexes are buildFlatLayout's.
+func TestCloneWireTypeGen_ReadsTheEncoderLayout(t *testing.T) {
+	refTable := tupleWireTypes()
+	var tupleNodes []*reflection.RunType
+	for _, node := range refTable {
+		tupleNodes = append(tupleNodes, node)
+	}
+	ctx := &EmitContext{walker: &Walker{RefTable: refTable}}
+	for _, probe := range []struct{ rootID, free, fixed string }{
+		{"optStr", "[number, string?]", "[number, string | " + absentMarkerOf(refTable["m1strOpt"].Child, ctx) + "]"},
+		{"optNum", "[string, number?]", "[string, number | " + absentMarkerOf(refTable["m1numOpt"].Child, ctx) + "]"},
+		{"rest", "[number, ...string[]]", "[number, string[]]"},
+		{"restBig", "[number, ...string[]]", "[number, string[]]"},
+		{"fixed", "[number, string]", "[number, string]"},
+	} {
+		free, err := wireTypeText(t, tupleNodes, probe.rootID, RenderOpts{})
+		if err != nil || free != probe.free {
+			t.Errorf("%s free = %q, %v; want %q", probe.rootID, free, err, probe.free)
+		}
+		fixed, err := wireTypeText(t, tupleNodes, probe.rootID, RenderOpts{FixedTuples: true})
+		if err != nil || fixed != probe.fixed {
+			t.Errorf("%s fixed = %q, %v; want %q", probe.rootID, fixed, err, probe.fixed)
+		}
+	}
+
+	big := &reflection.RunType{ID: "big", Kind: reflection.KindBigInt}
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	tagA := &reflection.RunType{ID: "tagA", Kind: reflection.KindProperty, Name: "tag", IsSafeName: true, Child: makeRef("str")}
+	valA := &reflection.RunType{ID: "valA", Kind: reflection.KindProperty, Name: "val", IsSafeName: true, Child: makeRef("big")}
+	tagB := &reflection.RunType{ID: "tagB", Kind: reflection.KindProperty, Name: "tag", IsSafeName: true, Child: makeRef("str")}
+	valB := &reflection.RunType{ID: "valB", Kind: reflection.KindProperty, Name: "val", IsSafeName: true, Optional: true, Child: makeRef("num")}
+	objA := &reflection.RunType{ID: "objA", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("tagA"), makeRef("valA")}}
+	objB := &reflection.RunType{ID: "objB", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("tagB"), makeRef("valB")}}
+	union := &reflection.RunType{ID: "uni", Kind: reflection.KindUnion,
+		Children:          []*reflection.RunType{makeRef("big"), makeRef("objA"), makeRef("objB")},
+		SafeUnionChildren: []*reflection.RunType{makeRef("big"), makeRef("objA"), makeRef("objB")}}
+	unionNodes := []*reflection.RunType{big, num, str, tagA, valA, tagB, valB, objA, objB, union}
+	layout := buildFlatLayout(union, layoutCtx(t, unionNodes))
+	if !layout.AtomicNeedsTuple || len(layout.AtomicMembers) != 1 || len(layout.MergedProps) != 2 {
+		t.Fatalf("fixture no longer wraps as expected: %+v", layout)
+	}
+	val := layout.MergedProps[1]
+	want := fmt.Sprintf("[%d, string] | [-1, {tag: string; val?: [0, string] | [1, number]}]", layout.AtomicMembers[0].OriginalIndex)
+	if val.Name != "val" || !val.NeedsSubWrap || val.Required {
+		t.Fatalf("fixture's merged val prop changed: %+v", val)
+	}
+	if got, err := wireTypeText(t, unionNodes, "uni", RenderOpts{}); err != nil || got != want {
+		t.Errorf("wrapped union wire = %q, %v; want %q", got, err, want)
+	}
+}
+
+func TestCloneWireTypeGen_OverlappingIndexSignatures(t *testing.T) {
+	nodes := []*reflection.RunType{
+		{ID: "str", Kind: reflection.KindString},
+		{ID: "num", Kind: reflection.KindNumber},
+		{ID: "big", Kind: reflection.KindBigInt},
+		{ID: "u", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("big"), makeRef("num")}},
+		{ID: "ov1", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+			{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("u")},
+			{Kind: reflection.KindIndexSignature, Index: makeRef("num"), Child: makeRef("big")},
+		}},
+	}
+	got, err := wireTypeText(t, nodes, "ov1", RenderOpts{})
+	if want := "{[key: string]: W_u | string; [key: number]: string}"; err != nil || got != want {
+		t.Errorf("overlapping wire index signatures = %q, %v; want %q", got, err, want)
+	}
+}
+
+// Each kind prints, has no JSON form (refused, `null` under scriptc), or never reaches a printer.
+func TestCloneWireTypeGen_PrintsOrRefusesEachKind(t *testing.T) {
+	str := func() *reflection.RunType { return &reflection.RunType{ID: "str", Kind: reflection.KindString} }
+	object := func(memberKind reflection.ReflectionKind) func() *reflection.RunType {
+		return func() *reflection.RunType {
+			member := &reflection.RunType{ID: "member", Kind: memberKind, Name: "value", IsSafeName: true}
+			if memberKind == reflection.KindProperty || memberKind == reflection.KindPropertySignature {
+				member.Child = str()
+			}
+			return &reflection.RunType{ID: "object", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{member}}
+		}
+	}
+	tuple := func() *reflection.RunType {
+		return &reflection.RunType{ID: "tuple", Kind: reflection.KindTuple,
+			Children: []*reflection.RunType{{ID: "slot", Kind: reflection.KindTupleMember, Child: str()}}}
+	}
+	const prints, nonData, refused = "prints", "nonData", "refused"
+	rows := map[reflection.ReflectionKind]struct {
+		want  string
+		build func() *reflection.RunType
+	}{
+		reflection.KindNever: {prints, nil}, reflection.KindAny: {prints, nil}, reflection.KindUnknown: {prints, nil},
+		reflection.KindVoid: {prints, nil}, reflection.KindObject: {prints, nil}, reflection.KindString: {prints, nil},
+		reflection.KindNumber: {prints, nil}, reflection.KindBoolean: {prints, nil}, reflection.KindBigInt: {prints, nil},
+		reflection.KindNull: {prints, nil}, reflection.KindUndefined: {prints, nil},
+		reflection.KindSymbol: {nonData, nil}, reflection.KindRegexp: {nonData, nil}, reflection.KindFunction: {nonData, nil},
+		reflection.KindLiteral: {prints, func() *reflection.RunType {
+			return &reflection.RunType{ID: "lit", Kind: reflection.KindLiteral, Literal: "a"}
+		}},
+		reflection.KindTemplateLiteral: {prints, func() *reflection.RunType {
+			return &reflection.RunType{ID: "tpl", Kind: reflection.KindTemplateLiteral,
+				Literal: map[string]any{"templateLiteral": map[string]any{"texts": []any{"a"}, "placeholders": []any{}}}}
+		}},
+		reflection.KindPromise: {nonData, func() *reflection.RunType {
+			return &reflection.RunType{ID: "promise", Kind: reflection.KindPromise, Child: str()}
+		}},
+		reflection.KindClass: {prints, func() *reflection.RunType {
+			return &reflection.RunType{ID: "class", Kind: reflection.KindClass, TypeName: "Box", ClassRef: &reflection.ClassRef{Name: "Box"}}
+		}},
+		reflection.KindEnum: {prints, func() *reflection.RunType {
+			return &reflection.RunType{ID: "enum", Kind: reflection.KindEnum, TypeName: "Color", EnumVal: map[string]any{"Red": "red"}}
+		}},
+		reflection.KindUnion: {prints, func() *reflection.RunType {
+			return &reflection.RunType{ID: "union", Kind: reflection.KindUnion,
+				Children: []*reflection.RunType{str(), {ID: "num", Kind: reflection.KindNumber}}}
+		}},
+		reflection.KindArray: {prints, func() *reflection.RunType {
+			return &reflection.RunType{ID: "array", Kind: reflection.KindArray, Child: str()}
+		}},
+		reflection.KindObjectLiteral:     {prints, object(reflection.KindProperty)},
+		reflection.KindProperty:          {prints, object(reflection.KindProperty)},
+		reflection.KindPropertySignature: {prints, object(reflection.KindPropertySignature)},
+		reflection.KindMethod:            {prints, object(reflection.KindMethod)},
+		reflection.KindMethodSignature:   {prints, object(reflection.KindMethodSignature)},
+		reflection.KindCallSignature:     {prints, object(reflection.KindCallSignature)},
+		reflection.KindIndexSignature: {prints, func() *reflection.RunType {
+			return &reflection.RunType{ID: "indexed", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+				{ID: "index", Kind: reflection.KindIndexSignature, Index: str(), Child: str()}}}
+		}},
+		reflection.KindTuple:       {prints, tuple},
+		reflection.KindTupleMember: {prints, tuple},
+		reflection.KindParameter: {nonData, func() *reflection.RunType {
+			return &reflection.RunType{ID: "fn", Kind: reflection.KindFunction,
+				Parameters: []*reflection.RunType{{ID: "param", Kind: reflection.KindParameter, Name: "value", Child: str()}}}
+		}},
+		reflection.KindIntersection: {refused, nil}, reflection.KindEnumMember: {refused, nil}, reflection.KindRest: {refused, nil},
+	}
+	for kind := reflection.KindNever; kind < 256; kind++ {
+		if reflection.FamilyOf(kind) == reflection.FamilyUnknown {
+			continue
+		}
+		row, ok := rows[kind]
+		if !ok {
+			t.Errorf("kind %d has no row: say whether the wire type prints it, has no JSON form, or never sees it", kind)
+			continue
+		}
+		build := row.build
+		if build == nil {
+			build = func() *reflection.RunType { return &reflection.RunType{ID: "bare", Kind: kind} }
+		}
+		resolve := func(string) *reflection.RunType { return nil }
+		text, err := NewCloneWireTypeGen(resolve, RenderOpts{}).Text(build())
+		nullText, nullErr := NewCloneWireTypeGen(resolve, RenderOpts{Scriptc: true}).Text(build())
+		switch row.want {
+		case prints:
+			if err != nil || nullErr != nil {
+				t.Errorf("kind %d should print, got %v / %v", kind, err, nullErr)
+			}
+		case nonData:
+			if err == nil || nullErr != nil || !strings.Contains(nullText, "null") {
+				t.Errorf("kind %d has no JSON form: want refused, then null under scriptc; got %q, %v / %q, %v", kind, text, err, nullText, nullErr)
+			}
+		case refused:
+			if err == nil || nullErr == nil {
+				t.Errorf("kind %d never reaches a printer, yet printed %q / %q", kind, text, nullText)
+			}
+		}
+	}
+}
+
+// An embedded generator would answer a kind the wire never chose, so the wire generator spells all of them.
+func TestCloneWireTypeGen_EmbedsNothing(t *testing.T) {
+	typ := reflect.TypeOf(CloneWireTypeGen{})
+	for i := range typ.NumField() {
+		if typ.Field(i).Anonymous {
+			t.Errorf("CloneWireTypeGen embeds %s", typ.Field(i).Type)
+		}
+	}
+}

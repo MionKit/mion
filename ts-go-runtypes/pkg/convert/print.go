@@ -17,7 +17,6 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
@@ -56,7 +55,6 @@ type printContext struct {
 	flags printFlags
 	// declarations collects the declarations the flagged arms print, as TypeScript's symbol tracker would.
 	declarations *DeclPrinter
-	wireHooks    schemadoc.WireHooks
 }
 
 // startWalk opens the context's type walk over resolve, rooted at rootID, with the generator its flags pick.
@@ -82,17 +80,12 @@ const (
 	flagsReferenceChildren
 	// flagsDataOnly prints the DataOnly<T> projection: no methods, symbols, never, non-public members or opaque values.
 	flagsDataOnly
-	// flagsJsonWire prints the JSON wire form that the clone encoder writes.
-	flagsJsonWire
-	// flagsWireNonDataNull prints, in the wire form, a node no JSON encoder can write as `null` instead of refusing it.
-	flagsWireNonDataNull
 )
 
 // anonymousCycleDiag reports a cycle passing through neither the printed declaration's root nor a
 // referenceable declaration, which no spelling closes: `self()` binds the root only.
 func (ctx *printContext) anonymousCycleDiag() *Diagnostic {
-	return &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
-		Message: "cycle through an unnamed type has no conversion spelling (name the cycling type and convert it too)"}
+	return ctx.diagOf(typeprint.AnonymousCycle())
 }
 
 // declRef resolves a node against the run's declaration table: a self back-edge prints the target's
@@ -542,7 +535,7 @@ func unsupportedFormatDiag(name string, decl *declaration) *Diagnostic {
 		Message: fmt.Sprintf("format family %q is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", name)}
 }
 
-// unionArms visits a union node's arms, and nothing otherwise. Both eager walks below share it: a
+// unionArms visits a union node's arms, and nothing otherwise. The eager walk below needs it: a
 // conditional or alias resolution distributes over a union at once, so an arm never hides a
 // self-reference.
 func (ctx *printContext) unionArms(node *reflection.RunType, visit func(arm *reflection.RunType)) {
@@ -678,41 +671,8 @@ func (ctx *printContext) classSpelling(node *reflection.RunType) (string, *Diagn
 		}
 		name = liveName
 	}
-	return ctx.typeArgumentsText(name, node)
-}
-
-// typeArgumentsText appends a class node's type arguments to its name.
-func (ctx *printContext) typeArgumentsText(name string, node *reflection.RunType) (string, *Diagnostic) {
-	if len(node.Arguments) == 0 {
-		return name, nil
-	}
-	var argumentTexts []string
-	for _, argumentRef := range node.Arguments {
-		argument := ctx.walk.Deref(argumentRef)
-		argumentText, argumentDiag := ctx.typeExpr(argument)
-		if argumentDiag != nil {
-			return "", argumentDiag
-		}
-		argumentTexts = append(argumentTexts, argumentText)
-	}
-	return fmt.Sprintf("%s<%s>", name, strings.Join(argumentTexts, ", ")), nil
-}
-
-// nativeArguments derefs the KindParameter wrappers a Map / Set node carries in Arguments, in order.
-func (ctx *printContext) nativeArguments(node *reflection.RunType) []*reflection.RunType {
-	var out []*reflection.RunType
-	for _, argumentRef := range node.Arguments {
-		argument := ctx.walk.Deref(argumentRef)
-		if argument == nil {
-			return nil
-		}
-		child := ctx.walk.Deref(argument.Child)
-		if child == nil {
-			return nil
-		}
-		out = append(out, child)
-	}
-	return out
+	text, err := typeprint.TypeArgumentsText(ctx.walk, name, node)
+	return text, ctx.diagOf(err)
 }
 
 // objectMember is one printable member: its key spelling, quoted when not a safe identifier, plus
@@ -734,108 +694,16 @@ type objectMember struct {
 	typeless    bool
 }
 
-// indexSignature is one `[key: K]: V` member: its node, dereferenced key and value.
-type indexSignature struct {
-	node     *reflection.RunType
-	key      *reflection.RunType
-	value    *reflection.RunType
-	readonly bool
-}
-
-// objectShape is an object's admitted members in print order: properties, method and call
-// signatures (which the type target prints and builders escapes as a whole object), then every
-// index signature. A shape only the TYPE form can spell is returned rather than refused, the
-// builders target escaping it.
-type objectShape struct {
-	members []*reflection.RunType
-	indexes []indexSignature
-	// widenIndexes: a JSON object's string key reads every index's value, so the string index prints their union.
-	widenIndexes bool
-}
-
 // outputGen is an output's generator plus its rule admitting an object's members before any prints.
 type outputGen interface {
 	typeprint.Generator
-	shape(n *reflection.RunType) (objectShape, *Diagnostic)
-}
-
-// memberKeyFunc spells a member's key.
-type memberKeyFunc func(member *reflection.RunType) (string, *Diagnostic)
-
-// collectShape admits n's members: statics and dropped members skip, and a member no printed form
-// spells refuses before any member prints. guardsSpelled: the output tags or drops @nonEnumerable
-// members and accessor copies.
-func (ctx *printContext) collectShape(n *reflection.RunType, drop func(member *reflection.RunType) bool, guardsSpelled bool, key memberKeyFunc) (objectShape, *Diagnostic) {
-	var shape objectShape
-	inClass := n.Kind == reflection.KindClass
-	for _, memberRef := range n.Children {
-		member := ctx.walk.Deref(memberRef)
-		if member == nil {
-			return objectShape{}, unsupportedDiag(n, ctx.decl)
-		}
-		if member.IsStatic {
-			// Only a declared class has statics, and the id leaves them out.
-			continue
-		}
-		if drop != nil && drop(member) {
-			continue
-		}
-		if member.Kind == reflection.KindIndexSignature {
-			indexKey := ctx.walk.Deref(member.Index)
-			indexValue := ctx.walk.Deref(member.Child)
-			if indexKey == nil || indexValue == nil {
-				return objectShape{}, unsupportedDiag(n, ctx.decl)
-			}
-			// A non-string key, several signatures and named members beside an index all SPELL fine
-			// as a type; only the value-first form lacks a word for them, and it escapes (see
-			// indexShape).
-			shape.indexes = append(shape.indexes, indexSignature{node: member, key: indexKey, value: indexValue, readonly: member.Readonly})
-			continue
-		}
-		if member.NonEnumerable && !guardsSpelled {
-			// The @nonEnumerable JSDoc marker folds into the id but has no printed spelling, and
-			// dropping it would move the id, so the declaration refuses.
-			return objectShape{}, &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
-				Message: fmt.Sprintf("member %q is marked @nonEnumerable, which has no conversion spelling yet", member.Name)}
-		}
-		if _, keyDiag := key(member); keyDiag != nil && member.Kind != reflection.KindCallSignature {
-			return objectShape{}, keyDiag
-		}
-		switch member.Kind {
-		case reflection.KindCallSignature, reflection.KindMethodSignature, reflection.KindMethod:
-		case reflection.KindPropertySignature, reflection.KindProperty:
-			if typeprint.HasFlag(member, reflection.FlagAccessor) && !inClass && !guardsSpelled {
-				// Same reason as @nonEnumerable: a copy of a class accessor folds into the id with no builder spelling.
-				return objectShape{}, &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
-					Message: fmt.Sprintf("member %q is a class getter or setter, which has no conversion spelling yet", member.Name)}
-			}
-			if ctx.walk.Deref(member.Child) == nil {
-				return objectShape{}, unsupportedDiag(n, ctx.decl)
-			}
-		default:
-			return objectShape{}, &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
-				Message: fmt.Sprintf("object member %q (%s) is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", member.Name, kindLabel(member.Kind))}
-		}
-		shape.members = append(shape.members, member)
-	}
-	return shape, nil
-}
-
-// sortMembers orders members by name: merged declarations list them in the order the compiler bound the files, which varies.
-func (shape *objectShape) sortMembers() {
-	name := func(member *reflection.RunType) string {
-		if member.Kind == reflection.KindCallSignature {
-			return ""
-		}
-		return member.Name
-	}
-	sort.SliceStable(shape.members, func(i, j int) bool { return name(shape.members[i]) < name(shape.members[j]) })
+	shape(n *reflection.RunType) (typeprint.Shape, error)
 }
 
 // typedMember is a property as written: modifiers, accessors and guard tags kept.
 func (ctx *printContext) typedMember(inClass bool, member *reflection.RunType, key string) *objectMember {
 	child := ctx.walk.Deref(member.Child)
-	typeless := isTypeless(member, child)
+	typeless := typeprint.IsTypeless(member, child)
 	return &objectMember{
 		key:           key,
 		optional:      member.Optional,
@@ -850,18 +718,6 @@ func (ctx *printContext) typedMember(inClass bool, member *reflection.RunType, k
 	}
 }
 
-// dataMember is a property's DataOnly<T> projection; the wire may omit a guarded member, so it is optional.
-func (ctx *printContext) dataMember(member *reflection.RunType, key string, readonly bool) *objectMember {
-	child := ctx.walk.Deref(member.Child)
-	return &objectMember{
-		key:      key,
-		optional: member.Optional || member.NonEnumerable,
-		readonly: readonly,
-		child:    child,
-		typeless: isTypeless(member, child),
-	}
-}
-
 // signatureMember is a method member, printed with its signature.
 func signatureMember(member *reflection.RunType, key string) *objectMember {
 	return &objectMember{
@@ -873,11 +729,6 @@ func signatureMember(member *reflection.RunType, key string) *objectMember {
 		modifiers:     classModifiers(member),
 		field:         typeprint.HasFlag(member, reflection.FlagField),
 	}
-}
-
-// isTypeless: a typeless `private x;` is how a `.d.ts` hides a private member's type; the id reads it as optional `any`.
-func isTypeless(member, child *reflection.RunType) bool {
-	return member.Visibility != nil && *member.Visibility == reflection.VisibilityPrivate && child.Kind == reflection.KindAny
 }
 
 // classModifiers spells a class member's visibility and abstract modifiers; other members have neither.
@@ -904,26 +755,14 @@ func (ctx *printContext) returnText(signature *reflection.RunType) (string, *Dia
 	return ctx.typeExpr(signature.Return)
 }
 
-// memberKey spells a member's key: an identifier or a quoted string; a symbol key refuses.
-func (ctx *printContext) memberKey(member *reflection.RunType) (string, *Diagnostic) {
-	if reflection.IsSymbolKeyedName(member.Name) {
-		return "", &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
-			Message: fmt.Sprintf("symbol-keyed member %q is not convertible yet", member.Name)}
-	}
-	if member.IsSafeName {
-		return member.Name, nil
-	}
-	return quoteSingle(member.Name), nil
-}
-
-// declMemberKey is memberKey, a symbol key spelled as its declared unique symbol.
-func (ctx *printContext) declMemberKey(member *reflection.RunType) (string, *Diagnostic) {
+// declMemberKey is typeprint.MemberKey, a symbol key spelled as its declared unique symbol.
+func (ctx *printContext) declMemberKey(member *reflection.RunType) (string, error) {
 	if reflection.IsSymbolKeyedName(member.Name) {
 		if spelled, ok := ctx.declarations.uniqueSymbolKey(member.Name); ok {
 			return "[" + spelled + "]", nil
 		}
 	}
-	return ctx.memberKey(member)
+	return typeprint.MemberKey(member)
 }
 
 // hasSignatureMembers reports whether any member is a method/call signature.
@@ -956,38 +795,4 @@ func accessorTag(member *reflection.RunType, spelled, dataOnly bool) string {
 func unsupportedDiag(node *reflection.RunType, decl *declaration) *Diagnostic {
 	return &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(decl),
 		Message: fmt.Sprintf("%s is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", kindLabel(node.Kind))}
-}
-
-// isNonDataMember reports a member DataOnly<T> drops: a method or call signature, a symbol key, a non-public member, or a
-// value with no data form.
-func (ctx *printContext) isNonDataMember(member *reflection.RunType) bool {
-	switch member.Kind {
-	case reflection.KindCallSignature, reflection.KindMethodSignature, reflection.KindMethod:
-		return true
-	}
-	if reflection.IsSymbolKeyedName(member.Name) || member.Name == "__proto__" {
-		return true
-	}
-	if member.Visibility != nil && *member.Visibility != reflection.VisibilityPublic {
-		return true
-	}
-	if member.Kind == reflection.KindIndexSignature {
-		return false
-	}
-	return reflection.NonDataOf(ctx.walk.Deref(member.Child), ctx.walk.Deref) != reflection.Data
-}
-
-// isNonWireMember is isNonDataMember plus the index signatures JSON never writes: a symbol key or a value with no data form.
-func (ctx *printContext) isNonWireMember(member *reflection.RunType) bool {
-	switch {
-	case ctx.isNonDataMember(member):
-		return true
-	case member.Kind != reflection.KindIndexSignature:
-		return false
-	}
-	indexKey := ctx.walk.Deref(member.Index)
-	if indexKey != nil && indexKey.Kind == reflection.KindSymbol {
-		return true
-	}
-	return reflection.NonDataOf(ctx.walk.Deref(member.Child), ctx.walk.Deref) != reflection.Data
 }
