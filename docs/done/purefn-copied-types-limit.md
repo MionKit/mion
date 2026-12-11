@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-11
 ---
 
@@ -43,8 +43,8 @@ uses it, and the user never sees it. Built-ins top out at 6 copies (`matchesCard
 - Go, resolver: js emit (nameless or named package) neither reports nor ships `typedCode`; ts does both; dev scan
   and build agree. Both stand-down comments work under ts and are not reported unused under js.
 - No catalog Example: it needs 21 types and a typed build, which the example scan does not run.
-- JS: one vite plugin / compile test that a pure fn over the limit fails `mion compile --emit-mode ts` with the
-  code, and builds once stood down with `@mion-downgrade-error`.
+- JS (`compile-cli-ts.test.ts`): a pure fn over the limit fails `mion compile --emit-mode ts` with the code,
+  builds under `--emit-mode both`, and builds once stood down with either comment.
 
 ## Docs
 
