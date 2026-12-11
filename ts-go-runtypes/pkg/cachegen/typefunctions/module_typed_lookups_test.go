@@ -79,7 +79,7 @@ func TestRenderTypedDepLookups_NestedContainers(t *testing.T) {
 			}
 		}
 		refTable := refTableOf(dump.RunTypes...)
-		entry := collectJsonCompositeEntry(rootRT, tag, composite, RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}, entrymodules.Graph{}, refTable, nil, false)
+		entry := collectJsonCompositeEntry(rootRT, tag, composite, RenderOpts{EmitMode: constants.EmitTS, Scriptc: true, FixedTuples: true}, entrymodules.Graph{}, refTable, nil, false)
 		assertTypedLookups(t, tag, entry.ArgsText())
 	}
 }
@@ -147,7 +147,7 @@ var typedWireLookup = regexp.MustCompile(`utl\.getRT<\(v: W_(\w+)\) => T_(\w+)>\
 func TestRenderPlainWireReader_DelegatesToTypedSibling(t *testing.T) {
 	for _, family := range []string{"restoreFromJsonClone", "parseClone"} {
 		t.Run(family, func(t *testing.T) {
-			opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}
+			opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true, FixedTuples: true}
 			rendered := joinEntries(t, FamilyByKey(family).Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "root"}}))
 			if !strings.Contains(rendered, "(v: unknown): T_root{let w: W_root;try{w = v as W_root;}") {
 				t.Errorf("plain entry must keep (v: unknown) and cast once into W_root:\n%s", rendered)
@@ -173,6 +173,37 @@ func TestRenderPlainWireReader_DelegatesToTypedSibling(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestRenderSpreadTuple_SkipsTypedWire: scriptc 0.5.1's typed `JSON.parse` / `v as W_<id>` never check a spread
+// tuple, so a wire reaching one is read untyped: no cast in the clone decoder, no delegate in the plain reader.
+// With fixed tuples the rest is one array slot, which scriptc checks, so the typed read stays (tests above).
+func TestRenderSpreadTuple_SkipsTypedWire(t *testing.T) {
+	dump := nestedContainersDump()
+	var rootRT *reflection.RunType
+	for _, node := range dump.RunTypes {
+		if node.ID == "root" {
+			rootRT = node
+		}
+	}
+	opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}
+	composite, _ := constants.JsonCompositeByTag("jdCL")
+	decoder := collectJsonCompositeEntry(rootRT, "jdCL", composite, opts, entrymodules.Graph{}, refTableOf(dump.RunTypes...), nil, false).ArgsText()
+	if strings.Contains(decoder, "as W_root") {
+		t.Errorf("a spread tuple wire must skip the typed JSON.parse:\n%s", decoder)
+	}
+	if !strings.Contains(decoder, "catch(e){throw utl.atPath(e,\\'$\\');}") {
+		t.Errorf("the untyped read still turns a shape TypeError into the parse error:\n%s", decoder)
+	}
+	for _, family := range []string{"restoreFromJsonClone", "parseClone"} {
+		rendered := joinEntries(t, FamilyByKey(family).Collect(dump, opts, []ExtraRoot{{ID: "root"}}))
+		if strings.Contains(rendered, "v as W_root") {
+			t.Errorf("%s must not delegate a spread tuple wire to its typed sibling:\n%s", family, rendered)
+		}
+		if strings.Contains(rendered, ": T_root = {") {
+			t.Errorf("%s must build a spread tuple wire's object untyped:\n%s", family, rendered)
+		}
 	}
 }
 

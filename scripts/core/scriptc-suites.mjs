@@ -209,7 +209,7 @@ const SUITES = [
   {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0},
   {name: 'features/issueMapping', noCompile: 0, noRun: 0},
   {name: 'features/jsOnlyPatterns', noCompile: 0, noRun: 0},
-  {name: 'features/jsonDecodeArrayGuard', noCompile: 0, noRun: 5},
+  {name: 'features/jsonDecodeArrayGuard', noCompile: 0, noRun: 1},
   {name: 'features/jsonDecodeBadContent', noCompile: 22, noRun: 0, noCompileReason: 'Temporal in payload type (scriptc 0.5.1 SC2020)'},
   {name: 'features/jsonDecodeWireForm', noCompile: 21, noRun: 0, noCompileReason: 'Temporal and builtin instanceof (scriptc 0.5.1 SC1090/SC2020)'},
   {name: 'features/jsonMaxBytesOnRow', noCompile: 0, noRun: 1},
@@ -288,7 +288,7 @@ const FIXED_TUPLES_SUITES = [
   {name: 'features/jsonShapeWire', noCompile: 0, noRun: 0},
   {name: 'features/tupleWireModes', noCompile: 0, noRun: 1},
   {name: 'features/jsonSchemaDialectSpec', noCompile: 0, noRun: 0},
-  {name: 'features/jsonDecodeArrayGuard', noCompile: 0, noRun: 5},
+  {name: 'features/jsonDecodeArrayGuard', noCompile: 0, noRun: 1},
   {name: 'serialization/OptionalUnionEncoding', noCompile: 0, noRun: 0},
   {name: 'parse/Tuple', noCompile: 0, noRun: 2},
 ];
@@ -377,10 +377,6 @@ const NO_RUN_TESTS = {
   'features/compactWireForm': ['=a record member keeps the keyed form: object values wrap, atomic values stay bare'],
   'features/tupleWireModes': ["=mutate: encodes the mode's wire and reads it back"],
   'features/jsonDecodeArrayGuard': [
-    '=JSON decoders never loop over a non-array length > {"length": 1e9} at \'nums\' is left as it is, and never validates',
-    '=JSON decoders never loop over a non-array length > {"length": 1e9} at \'dates\' is left as it is, and never validates',
-    '=JSON decoders never loop over a non-array length > {"length": 1e9} at \'lookup\' is left as it is, and never validates',
-    '=JSON decoders never loop over a non-array length > {"length": 1e9} at \'bag\' is left as it is, and never validates',
     '=the compact decoder is guarded too',
   ],
   'features/brand': [

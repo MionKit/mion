@@ -14,6 +14,8 @@ const scriptcTexts = [
   {raw: 'expected number at $.l[1], got string', expected: 'number', path: '$.l[1]', got: 'string'},
   {raw: 'expected object at $, got array', expected: 'object', path: '$', got: 'array'},
   {raw: 'expected number at $.a, got undefined', expected: 'number', path: '$.a', got: 'undefined'},
+  {raw: 'expected map<string,date> at $.lookup, got object', expected: 'map', path: '$.lookup', got: 'object'},
+  {raw: 'expected set<bigint> at $.bag, got object', expected: 'set', path: '$.bag', got: 'object'},
 ];
 
 describe('scriptc shape TypeError to the parse error', () => {

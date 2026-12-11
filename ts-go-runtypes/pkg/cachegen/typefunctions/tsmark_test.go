@@ -134,6 +134,9 @@ func TestKeyLookupType(t *testing.T) {
 func TestTsSignature_InScopeRowsAreNotLoose(t *testing.T) {
 	stillLoose := map[string]bool{"rj": true, "cjr": true, "prm": true, "prmt": true, "prmk": true, "prc": true, "prck": true,
 		"jeMU": true, "jeCO": true, "jdMU": true, "jdCO": true, "jpMU": true, "jpMUS": true, "jpMUU": true, "jpCO": true, "jpCOU": true,
+		// The plain wire-side readers' own body can't prove T (a template literal check narrows to string only);
+		// under scriptc it is replaced by a typed delegate wherever the I sibling is live (typed_delegate.go).
+		"rjs": true, "prs": true, "prst": true, "pruk": true,
 		// A schema literal typed as the recursive JsonSchemaDoc union throws in scriptc.
 		"jsc": true}
 	for tag, sig := range familySignatures {

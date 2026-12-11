@@ -42,18 +42,25 @@ describe('JSON decoders never loop over a non-array length', () => {
   const validate = createValidateFn<WithArrays>();
 
   // The clone decoder reads through the typed wire: it refuses a non-array it must restore, as a parse error.
-  const cloneRefuses = (field: keyof WithArrays): boolean => ['dates', 'lookup', 'bag'].includes(field);
+  // The spread `rest` tuple (no fixedTuples) makes it read untyped instead, like mutate.
+  // A native binary checks the whole value, so there every decoder may refuse any field.
+  const cloneRefuses = (field: keyof WithArrays): boolean => fixedTuples && ['dates', 'lookup', 'bag'].includes(field);
 
   // A restore loop over the bomb would hang or fill the heap.
   for (const field of ['nums', 'dates', 'rest', 'lookup', 'bag'] as const) {
     it(`{"length": 1e9} at '${field}' is left as it is or refused, and never validates`, () => {
       const text = bombAt(field);
       for (const decode of [clone, mutate]) {
-        if (decode === clone && cloneRefuses(field)) {
-          expect(() => decode(text)).toThrow(`rt-parse-validation-error: expected array at $.${field}, got object`);
+        let value: Record<string, unknown>;
+        try {
+          value = decode(text) as Record<string, unknown>;
+        } catch (err) {
+          expect((err as Error).message).toMatch(
+            new RegExp(`^rt-parse-validation-error: expected \\w+ at \\$\\.${field}, got object$`)
+          );
           continue;
         }
-        const value = decode(text) as Record<string, unknown>;
+        expect(decode === clone && cloneRefuses(field), `the clone decoder must refuse '${field}'`).toBe(false);
         expect(value[field]).toStrictEqual({length: 1e9});
         expect(validate(value)).toBe(false);
       }

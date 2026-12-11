@@ -5,11 +5,11 @@ status: ready
 created: 2026-12-11
 ---
 
-# scriptc 0.5.1: report three compiler bugs upstream
+# scriptc 0.5.1: report four compiler bugs upstream
 
 ## Why
 
-All three forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
+All four forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
 `node_modules/.bin/scriptc build x.ts -o x`, run `./x`, compare with `node x.ts`. File each as a scriptc issue with
 the repro, then drop the matching mion workaround once a scriptc release fixes it.
 
@@ -83,3 +83,25 @@ mion workaround:
 
 - The `jsc` row in `tsmark.go` is loose: the schema body returns `any` and the factory casts it to
   `() => JsonSchemaDoc`. Guarded by the native `features/jsonSchemaUnionWire` suite.
+
+## 4. A typed `JSON.parse` or cast never checks a spread tuple
+
+`JSON.parse(s) as W` checks every other slot's shape and throws a `TypeError` on a mismatch. A tuple with a rest
+member is accepted as is: an object, or items of the wrong kind. Code that reads it later fails far from the cause
+(`expected Date at $, got number` in mion's clone decoder).
+
+```ts
+type W = {rest: [string, ...number[]]};
+const w = JSON.parse('{"rest":{"length":3}}') as W; // binary: no TypeError
+console.log(Array.isArray(w.rest as unknown)); // binary: false
+const v = JSON.parse('{"rest":["a","b"]}') as W; // binary: no TypeError
+console.log(typeof (v.rest[1] as unknown)); // binary: string, in a slot typed number
+```
+
+Expected: a `TypeError` like every other slot (`expected array at $.rest, got object`).
+
+mion workaround:
+
+- `reachesSpreadTuple` in `json_composite.go` and `typed_delegate.go`: without fixed tuples, a wire that reaches a
+  spread tuple is read untyped (no `as W_<id>`). Guarded by `TestRenderSpreadTuple_SkipsTypedWire` and the native
+  `features/jsonDecodeArrayGuard` suite (`rest` case).

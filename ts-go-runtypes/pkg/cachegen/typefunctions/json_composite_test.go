@@ -176,6 +176,17 @@ func TestJsonComposite_JsonParseClone_NoopPrimitiveIsNativeNoop(t *testing.T) {
 	}
 }
 
+// A loose root's result cast checks the shape under scriptc: the composite turns its TypeError into the parse error.
+func TestJsonComposite_LooseRootReadTurnsShapeErrorIntoParseError(t *testing.T) {
+	rt := &reflection.RunType{ID: "lr1", Kind: reflection.KindObjectLiteral}
+	for _, tag := range []string{"jdMU", "jdCO", "jpMU"} {
+		body := compositeEntryFor(t, tag, constants.EmitTS, rt, nil).ArgsText()
+		if !strings.Contains(body, `(JSON.parse(s));}catch(e){throw utl.atPath(e,\'$\');}`) {
+			t.Errorf("%s must read its loose root through atPath:\n%s", tag, body)
+		}
+	}
+}
+
 func TestJsonComposite_JsonParseClone_SkipsWireCastWhenUnsafe(t *testing.T) {
 	// overrideParse<T> accepts arbitrary wire shapes.
 	overridden := &reflection.RunType{ID: "ov1", Kind: reflection.KindObjectLiteral, Overrides: map[string]string{"parseClone": "cfn_1"}}
