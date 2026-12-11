@@ -12,6 +12,19 @@ Line pointers are as of `119f77a`. An open PR (scriptc wire types: `flagsWireNon
 `resolver/typemodules.go`. If it merged, re-check every pointer first and fold its flag into the clone wire generator
 (step 6).
 
+**Depends on** PR #735 (typed pure-function modules for native scriptc builds): start only after it merges. It
+touches no printer file (`convert/`, `printFlags`, `T_` / `W_` spellings are unchanged) and adds no printer flag. Keep
+what it adds:
+
+- Pure-function modules (`<genDir>/types/pf/**`) are NOT printed from run types: `purefunctions/typedtext.go`
+  copies the author's TS text, so do not route them through a new generator.
+- `entrymodules.RuntimeTypeNames()` (from `runtimeTypeModules`) is the one list of run-types type names a typed
+  module may import, shared by the typed module header and `typedtext.go`. A generator that changes that header keeps
+  the list in one place.
+- Pinned by `purefunctions/typedtext_test.go`, `TestMarker_BuiltinsShipTheirTypes` (`purefnindex_test.go`) and
+  `packages/run-types/test/features/typedPureFnModules.integration.test.ts` (every typed module passes the strictest
+  type check). They must pass unchanged.
+
 ## Problem
 
 Every printed TypeScript type comes out of one walk: `typeExprCore` (`ts-go-runtypes/pkg/convert/printtype.go:167-513`),
