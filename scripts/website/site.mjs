@@ -147,15 +147,18 @@ function warnUnbuiltPackages(cfg) {
       warn(`${pkg.name}: no package.json under ${pkg.dir} - its hover cards will render errors.`);
       continue;
     }
-    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-    const root = manifest.exports?.['.'];
-    // A `types` object holds conditions: `default` is what the hover cards' TypeScript reads.
-    const rootTypes = typeof root?.types === 'object' ? root.types.default : root?.types;
-    const types = typeof root === 'string' ? root : (rootTypes ?? manifest.types);
+    const types = rootTypesEntry(JSON.parse(readFileSync(manifestPath, 'utf8')));
     if (typeof types !== 'string' || !existsSync(join(cfg.repoContext, pkg.dir, types))) {
       warn(`${pkg.name}: no built types under ${pkg.dir} - build it first, or its hover cards will render errors.`);
     }
   }
+}
+
+// The root declaration file a manifest points TypeScript at. A `types` object holds conditions: `default` is plain TS's.
+export function rootTypesEntry(manifest) {
+  const root = manifest.exports?.['.'];
+  const rootTypes = typeof root?.types === 'object' ? root.types.default : root?.types;
+  return typeof root === 'string' ? root : (rootTypes ?? manifest.types);
 }
 
 // build-playground.mjs is staleness-gated and needs no Go while the wasm stamp matches, so always run it.
