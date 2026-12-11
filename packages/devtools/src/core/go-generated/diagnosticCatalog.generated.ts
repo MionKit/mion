@@ -209,6 +209,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'marker',
     slots: ['scriptcCode', 'module', 'message', 'hint'],
   },
+  'internal-wire-type-unprintable': {
+    headline:
+      'Internal error: the JSON form of type `{type}` cannot be written as a TypeScript type, so its JSON functions are typed `unknown` and run slower under scriptc; please file an issue.',
+    level: 'warning',
+    family: 'runtype',
+    slots: ['type'],
+  },
   'json-prepare-clone-function-property-dropped': {
     headline:
       'Property `{property}` is a function: the JSON encoder does not handle function values, so this property is silently not encoded.',

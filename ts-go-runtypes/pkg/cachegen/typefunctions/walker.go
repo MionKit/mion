@@ -202,6 +202,8 @@ type Walker struct {
 	MaxUnknownKeys int
 	// FixedTuples mirrors RenderOpts.FixedTuples, read through EmitContext.FixedTuples.
 	FixedTuples bool
+	// Scriptc mirrors RenderOpts.Scriptc, read through EmitContext.Scriptc.
+	Scriptc bool
 	// CrossFamilyDeps records the cross-family RT lookups this function reaches via
 	// registerRTLookup: childIDs whose family-tag prefix differs from this walker's
 	// own InnerPrefix, as when a serializer body references a validator entry to

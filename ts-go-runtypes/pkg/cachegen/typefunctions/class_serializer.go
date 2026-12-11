@@ -43,6 +43,15 @@ func userClassName(rt *reflection.RunType) string {
 	return name
 }
 
+// registryClassName is userClassName where the class-serializer registry is consulted, "" under scriptc: there
+// `registerClassSerializer` does not compile, so every class encodes and decodes structurally, fully typed.
+func registryClassName(rt *reflection.RunType, ctx *EmitContext) string {
+	if ctx.Scriptc() {
+		return ""
+	}
+	return userClassName(rt)
+}
+
 // classSerializerLookup returns the local name holding the custom serializer for typeID plus the inline
 // refresh statement. Both lookup literals come from the build, never from runtime `cls.name`, so the
 // pairing is minification-stable; same-name collisions degrade to exact-id-only in the registry (see
@@ -73,7 +82,7 @@ func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 	if structural.Type == CodeNS {
 		return structural
 	}
-	className := userClassName(rt)
+	className := registryClassName(rt, ctx)
 	if className == "" {
 		return structural
 	}
@@ -96,7 +105,7 @@ func wrapSafeWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v str
 	if structural.Type == CodeNS {
 		return structural
 	}
-	className := userClassName(rt)
+	className := registryClassName(rt, ctx)
 	if className == "" {
 		return structural
 	}
@@ -128,7 +137,7 @@ func wrapRestoreWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 	if structural.Type == CodeNS {
 		return structural
 	}
-	className := userClassName(rt)
+	className := registryClassName(rt, ctx)
 	if className == "" {
 		return structural
 	}

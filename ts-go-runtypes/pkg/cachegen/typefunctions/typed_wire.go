@@ -185,7 +185,7 @@ func emitTypedWireRestore(rt *reflection.RunType, ctx *EmitContext, v string) RT
 }
 
 func emitTypedWireClassObjectRestore(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	if userClassName(rt) == "" {
+	if registryClassName(rt, ctx) == "" {
 		return emitTypedWireObjectRestore(rt, ctx, v)
 	}
 	return emitTypedWireRestoreFallback(v, ctx, func(tmp string) RTCode {
@@ -646,7 +646,7 @@ func emitTypedWireClassParse(rt *reflection.RunType, ctx *EmitContext, v string)
 	case reflection.SubKindMap:
 		return emitTypedWireMapParse(rt, ctx, v)
 	case reflection.SubKindNone:
-		if userClassName(rt) != "" {
+		if registryClassName(rt, ctx) != "" {
 			return emitTypedWireLooseFallback(v, ctx, func(tmp string) RTCode {
 				return wrapParseWithClassSerializer(rt, ctx, tmp, emitObjectParse(rt, ctx, tmp, parseStrategyClone, compileParseChild))
 			})

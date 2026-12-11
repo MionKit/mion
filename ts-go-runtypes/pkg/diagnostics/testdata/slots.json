@@ -98,6 +98,9 @@
     "message",
     "hint"
   ],
+  "internal-wire-type-unprintable": [
+    "type"
+  ],
   "json-prepare-clone-function-property-dropped": [
     "property"
   ],

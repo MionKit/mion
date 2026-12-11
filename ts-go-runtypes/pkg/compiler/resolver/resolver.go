@@ -285,6 +285,7 @@ func newRTStore(opts Options, incremental bool) *diskcache.Store {
 		MaxUnknownKeys:       opts.MaxUnknownKeys,
 		JSONMaxBytes:         opts.JSONMaxBytes,
 		FixedTuples:          opts.FixedTuples,
+		Target:               string(opts.Target),
 	})
 	return diskcache.New(baseDir, fp)
 }

@@ -64,6 +64,8 @@ type RenderOpts struct {
 	MaxUnknownKeys int
 	// FixedTuples mirrors the resolver knob: the fixed-length tuple wire, read through EmitContext.FixedTuples.
 	FixedTuples bool
+	// Scriptc mirrors the scriptc target: user classes encode and decode structurally, read through EmitContext.Scriptc.
+	Scriptc bool
 	// ProvenanceSites maps an entry (ProvenanceKey) to the sites whose TYPE reaches it, as throw messages and pure-fn deps name.
 	ProvenanceSites map[string][]diagnostics.Site
 	// RootedSites keeps the sites that NAME the id, the only ones a walk reports at; ReportReachedFindings covers the rest.
@@ -602,6 +604,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	walker.PatternGenFailures = opts.PatternGenFailures
 	walker.MaxUnknownKeys = opts.MaxUnknownKeys
 	walker.FixedTuples = opts.FixedTuples
+	walker.Scriptc = opts.Scriptc
 	provenanceKey := ProvenanceKey(runType.ID, settings.Tag)
 	if opts.ProvenanceSites != nil {
 		walker.rootProvenance = opts.ProvenanceSites[provenanceKey]
