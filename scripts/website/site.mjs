@@ -149,7 +149,9 @@ function warnUnbuiltPackages(cfg) {
     }
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
     const root = manifest.exports?.['.'];
-    const types = typeof root === 'string' ? root : (root?.types ?? manifest.types);
+    // A `types` object holds conditions: `default` is what the hover cards' TypeScript reads.
+    const rootTypes = typeof root?.types === 'object' ? root.types.default : root?.types;
+    const types = typeof root === 'string' ? root : (rootTypes ?? manifest.types);
     if (typeof types !== 'string' || !existsSync(join(cfg.repoContext, pkg.dir, types))) {
       warn(`${pkg.name}: no built types under ${pkg.dir} - build it first, or its hover cards will render errors.`);
     }
