@@ -202,6 +202,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'marker',
     slots: ['scriptcCode', 'message', 'hint'],
   },
+  'internal-scriptc-unreached-generated-error': {
+    headline:
+      'Internal error: scriptc {scriptcCode} in the generated module `{module}`, which no call of yours reaches: {message}{hint}',
+    level: 'error',
+    family: 'marker',
+    slots: ['scriptcCode', 'module', 'message', 'hint'],
+  },
   'json-prepare-clone-function-property-dropped': {
     headline:
       'Property `{property}` is a function: the JSON encoder does not handle function values, so this property is silently not encoded.',

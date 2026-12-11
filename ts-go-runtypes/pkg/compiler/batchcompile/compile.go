@@ -112,6 +112,7 @@ func Run(opts Options) (*Result, error) {
 	// the dir the emit step uses. TransformRelative stays false so pass 1 keeps the virtual rtmod: specifiers.
 	resolverOpts := opts.ResolverOpts
 	resolverOpts.GenDir = genDir
+	resolverOpts.RecordGeneratedModules = resolverOpts.Target.IsScriptc()
 
 	var overrides *core.CompilerOptions
 	if opts.DeclarationsOnly {

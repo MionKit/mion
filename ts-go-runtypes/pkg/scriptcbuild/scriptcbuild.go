@@ -95,15 +95,15 @@ func Run(binary, entry, out, cwd string) (Result, error) {
 		}
 		status = exitErr.ExitCode()
 	}
-	envelope, ok := ParseEnvelope(stdout.Bytes())
+	envelope, ok := parseEnvelope(stdout.Bytes())
 	if !ok {
 		return Result{Status: status, Output: strings.TrimSpace(stderr.String() + "\n" + stdout.String())}, nil
 	}
 	return Result{Envelope: envelope, Status: status}, nil
 }
 
-// ParseEnvelope reads stdout as the diagnostics envelope; false for anything else.
-func ParseEnvelope(stdout []byte) (*Envelope, bool) {
+// parseEnvelope reads stdout as the diagnostics envelope; false for anything else.
+func parseEnvelope(stdout []byte) (*Envelope, bool) {
 	var envelope Envelope
 	if err := json.Unmarshal(bytes.TrimSpace(stdout), &envelope); err != nil {
 		return nil, false

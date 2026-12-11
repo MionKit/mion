@@ -92,6 +92,12 @@
     "message",
     "hint"
   ],
+  "internal-scriptc-unreached-generated-error": [
+    "scriptcCode",
+    "module",
+    "message",
+    "hint"
+  ],
   "json-prepare-clone-function-property-dropped": [
     "property"
   ],

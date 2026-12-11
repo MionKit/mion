@@ -36,6 +36,11 @@ func writeFile(t *testing.T, path, content string) {
 // compileScriptc compiles src/index.ts under target scriptc with the real `@mionjs/run-types` installed.
 func compileScriptc(t *testing.T, index string) (string, *batchcompile.Result) {
 	t.Helper()
+	return compileScriptcIn(t, index, constants.ModuleModeDefault)
+}
+
+func compileScriptcIn(t *testing.T, index, moduleMode string) (string, *batchcompile.Result) {
+	t.Helper()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "tsconfig.json"), testTsconfig)
 	marker, err := testfixtures.RealMarkerPackage()
@@ -53,7 +58,7 @@ func compileScriptc(t *testing.T, index string) (string, *batchcompile.Result) {
 		ResolverOpts: resolver.Options{
 			Cwd:         dir,
 			EmitMode:    constants.EmitTS,
-			ModuleMode:  constants.ModuleModeDefault,
+			ModuleMode:  moduleMode,
 			InlineMode:  constants.InlineModeDefault,
 			CacheDir:    filepath.Join(dir, ".cache"),
 			Target:      constants.TargetScriptc,
@@ -155,10 +160,13 @@ func assertValidatorFindingAtCall(t *testing.T, source, callNeedle string) {
 	if diag.Site.FilePath != filepath.Join(dir, "src", "index.ts") || diag.Site.StartLine != lineOf(t, source, callNeedle) {
 		t.Errorf("want the finding at the %q call, got %+v", callNeedle, diag.Site)
 	}
-	for _, want := range []string{"createValidateFn", "this call's type", "{typedInput: true}", "scriptc hint: add types."} {
+	for _, want := range []string{"createValidateFn", "this call's type", "{typedInput: true}"} {
 		if !strings.Contains(text(diag), want) {
 			t.Errorf("message lacks %q: %q", want, text(diag))
 		}
+	}
+	if strings.Contains(text(diag), "add types") {
+		t.Errorf("scriptc's hint asks for edits to generated code, it must be dropped: %q", text(diag))
 	}
 }
 
@@ -173,6 +181,30 @@ const sample: User = {id: 1, name: 'a'};
 export const isUser = createValidateFn(sample);
 `
 	assertValidatorFindingAtCall(t, source, "createValidateFn(sample)")
+}
+
+// TestReport_BothFormsReachOneEntry: the static and the reflection call build the same validator entry.
+func TestReport_BothFormsReachOneEntry(t *testing.T) {
+	reflection := `import {createValidateFn} from '@mionjs/run-types';
+interface User { id: number; name: string }
+const sample: User = {id: 1, name: 'a'};
+export const isUser = createValidateFn(sample);
+`
+	reachedKey := func(source string) string {
+		_, result := compileScriptc(t, source)
+		for _, entries := range result.GeneratedModules {
+			for _, entry := range entries {
+				if entry.FamilyTag == "val" && len(entry.Reached) > 0 {
+					return entry.Key
+				}
+			}
+		}
+		t.Fatalf("no reached val entry in %v", result.GeneratedModules)
+		return ""
+	}
+	if static, reflected := reachedKey(userSource), reachedKey(reflection); static != reflected {
+		t.Errorf("static form reaches %s, reflection form %s", static, reflected)
+	}
 }
 
 func TestReport_TypedInputValidatorGetsNoHint(t *testing.T) {
@@ -243,15 +275,62 @@ func TestReport_RuntimeFileIsInternal(t *testing.T) {
 	}
 }
 
-func TestReport_KeepsScriptcSeverity(t *testing.T) {
+func TestReport_OnlyErrorsReported(t *testing.T) {
 	dir, result := compileScriptc(t, userSource)
 	entry := emittedEntry(t, dir, result)
 	diags := Report(envelopeOf(
 		Finding{Code: "SC6001", Severity: "warning", Message: "w", File: entry, Line: 1, Column: 1},
 		Finding{Code: "SC6001", Severity: "note", Message: "n", File: entry, Line: 1, Column: 1},
 	), NewLocator(entry, result))
-	if len(diags) != 2 || diags[0].Level != diagnostics.LevelWarning || diags[1].Level != diagnostics.LevelInfo {
-		t.Errorf("want a warning then an info, got %v", diags)
+	if len(diags) != 0 {
+		t.Errorf("scriptc's warnings and notes never fail its build, want none, got %v", diags)
+	}
+}
+
+const bundledSource = `import {createValidateFn} from '@mionjs/run-types';
+import {registerPureFnFactory} from '@mionjs/run-types/runtime';
+interface User { id: number; name: string }
+interface Item { n: number }
+export const isUser = createValidateFn<User>();
+export const isItem = createValidateFn<Item>();
+export const doubler = registerPureFnFactory(function (utl) {
+  return function double(x: number): number { return x * 2; };
+});
+`
+
+// TestReport_BundledModules: under allSingle one module holds every entry of a family, and pf every pure function.
+func TestReport_BundledModules(t *testing.T) {
+	dir, result := compileScriptcIn(t, bundledSource, constants.ModuleModeAllSingle)
+	entry := emittedEntry(t, dir, result)
+	types := filepath.Join(dir, "dist", ".mion", "types")
+	val := filepath.Join(types, "fns", "val.ts")
+	raw, err := os.ReadFile(val)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var itemLine int
+	for _, entries := range result.GeneratedModules {
+		for _, generated := range entries {
+			if generated.FamilyTag == "val" && generated.TypeName == "Item" {
+				itemLine = lineOf(t, string(raw), "rtFnHash:'"+generated.Key+"'")
+			}
+		}
+	}
+	if itemLine < 2 {
+		t.Fatalf("want the Item validator inside %s, got line %d", val, itemLine)
+	}
+	diags := Report(envelopeOf(
+		Finding{Code: "SC6107", Severity: "error", Message: "dynamic", File: val, Line: itemLine, Column: 1},
+		Finding{Code: "SC6107", Severity: "error", Message: "dynamic", File: filepath.Join(types, "pf.ts"), Line: 2, Column: 1},
+	), NewLocator(entry, result))
+	if len(diags) != 2 {
+		t.Fatalf("want 2 diagnostics, got %v", diags)
+	}
+	if diags[0].Code != diagnostics.CodeScriptcGeneratedCodeError || diags[0].Site.StartLine != lineOf(t, bundledSource, "createValidateFn<Item>()") {
+		t.Errorf("the Item validator's finding must land at its call: %s %+v", diags[0].Code, diags[0].Site)
+	}
+	if diags[1].Code != diagnostics.CodeScriptcUnreachedGeneratedError || !strings.Contains(text(diags[1]), "`pf`") {
+		t.Errorf("a pure function no call reaches is mion's bug: %s %q", diags[1].Code, text(diags[1]))
 	}
 }
 
@@ -268,11 +347,11 @@ func TestParseEnvelope(t *testing.T) {
 		"other schema":  `{"schema": "scriptc-coverage", "schemaVersion": 1}`,
 		"newer version": `{"schema": "scriptc-diagnostics", "schemaVersion": 2}`,
 	} {
-		if _, ok := ParseEnvelope([]byte(input)); ok {
+		if _, ok := parseEnvelope([]byte(input)); ok {
 			t.Errorf("%s: must not parse as an envelope", name)
 		}
 	}
-	envelope, ok := ParseEnvelope([]byte(`{"schema": "scriptc-diagnostics", "schemaVersion": 1, "diagnostics": [{"code": "SC6107", "file": "/a.ts", "line": 2}]}`))
+	envelope, ok := parseEnvelope([]byte(`{"schema": "scriptc-diagnostics", "schemaVersion": 1, "diagnostics": [{"code": "SC6107", "file": "/a.ts", "line": 2}]}`))
 	if !ok || len(envelope.Diagnostics) != 1 || envelope.Diagnostics[0].Line != 2 {
 		t.Errorf("valid envelope: %+v %v", envelope, ok)
 	}

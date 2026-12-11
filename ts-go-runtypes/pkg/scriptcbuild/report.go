@@ -34,13 +34,17 @@ func NewLocator(entry string, result *batchcompile.Result) Locator {
 	return Locator{EntryDir: filepath.Dir(entry), TypesDir: filepath.Join(result.GenDir, "types"), Emitted: result.EmittedSources, Generated: result.GeneratedModules}
 }
 
-// Report turns a scriptc run into mion diagnostics: each finding at the code the user wrote, or one crash error.
+// Report turns a scriptc run into mion diagnostics: each error finding at the code the user wrote, or one crash error.
+// scriptc's warnings and notes never fail its build, so they are not reported: every scriptc code is an error.
 func Report(result Result, locator Locator) []diagnostics.Diagnostic {
 	if result.Envelope == nil {
 		return []diagnostics.Diagnostic{diagnostics.New(diagnostics.CodeScriptcBuildCrashed, diagnostics.Site{}, strconv.Itoa(result.Status), result.Output)}
 	}
 	var out []diagnostics.Diagnostic
 	for _, finding := range result.Envelope.Diagnostics {
+		if finding.Severity != "error" {
+			continue
+		}
 		for _, located := range locator.listedFindings(finding) {
 			out = append(out, locator.report(located)...)
 		}
@@ -90,23 +94,27 @@ func (locator Locator) listedFindings(finding Finding) []Finding {
 
 func (locator Locator) report(finding Finding) []diagnostics.Diagnostic {
 	file := filepath.Clean(finding.File)
+	if !strings.HasSuffix(finding.Message, ".") {
+		finding.Message += "."
+	}
 	hint := ""
 	if finding.Hint != "" {
 		hint = " scriptc hint: " + finding.Hint + "."
 	}
 	if emitted, ok := locator.Emitted[file]; ok {
-		return []diagnostics.Diagnostic{withSeverity(diagnostics.New(diagnostics.CodeScriptcBuildError, emittedSite(emitted, finding), finding.Code, finding.Message, hint), finding)}
+		return []diagnostics.Diagnostic{diagnostics.New(diagnostics.CodeScriptcBuildError, emittedSite(emitted, finding), finding.Code, finding.Message, hint)}
 	}
+	site := findingSite(file, finding)
 	if module, ok := locator.moduleName(file); ok {
 		if diags := locator.reportGenerated(file, module, finding); len(diags) > 0 {
 			return diags
 		}
+		return []diagnostics.Diagnostic{diagnostics.New(diagnostics.CodeScriptcUnreachedGeneratedError, site, finding.Code, module, finding.Message, hint)}
 	}
-	site := findingSite(file, finding)
 	if isMionRuntimeFile(file) {
-		return []diagnostics.Diagnostic{withSeverity(diagnostics.New(diagnostics.CodeScriptcRuntimeError, site, finding.Code, finding.Message, hint), finding)}
+		return []diagnostics.Diagnostic{diagnostics.New(diagnostics.CodeScriptcRuntimeError, site, finding.Code, finding.Message, hint)}
 	}
-	return []diagnostics.Diagnostic{withSeverity(diagnostics.New(diagnostics.CodeScriptcBuildError, site, finding.Code, finding.Message, hint), finding)}
+	return []diagnostics.Diagnostic{diagnostics.New(diagnostics.CodeScriptcBuildError, site, finding.Code, finding.Message, hint)}
 }
 
 // emittedSite moves the finding through the rewrite map back to the source file.
@@ -140,17 +148,15 @@ func (locator Locator) reportGenerated(file, module string, finding Finding) []d
 			continue
 		}
 		seen[reached.Site] = true
+		// scriptc's own hint (add types, an allow comment) asks for edits to a file the next compile rewrites.
 		hint := rootHint(finding.Code, reached.RootKey)
-		if finding.Hint != "" {
-			hint = " scriptc hint: " + finding.Hint + "." + hint
-		}
-		diag := diagnostics.New(diagnostics.CodeScriptcGeneratedCodeError, reached.Site, finding.Code, functionLabel(entry), typeLabel(entry, reached), finding.Message, hint)
-		out = append(out, withSeverity(diag, finding))
+		out = append(out, diagnostics.New(diagnostics.CodeScriptcGeneratedCodeError, reached.Site, finding.Code, functionLabel(entry), typeLabel(entry, reached), finding.Message, hint))
 	}
 	return out
 }
 
-// entryAt picks the entry whose factory precedes the finding's line; a module of one entry needs no reading.
+// entryAt picks the entry whose export precedes the finding's line; a module of one entry needs no reading.
+// Each entry starts its own `export const __rt_` line naming its key: `rtFnHash:'<key>'`, or `key:'<key>'` for a pure function.
 func entryAt(file string, line int, entries []resolver.GeneratedEntry) (resolver.GeneratedEntry, bool) {
 	if len(entries) <= 1 {
 		if len(entries) == 0 {
@@ -164,11 +170,15 @@ func entryAt(file string, line int, entries []resolver.GeneratedEntry) (resolver
 	}
 	lines := strings.Split(string(text), "\n")
 	for index := min(line, len(lines)) - 1; index >= 0; index-- {
+		if !strings.HasPrefix(lines[index], "export const __rt_") {
+			continue
+		}
 		for _, entry := range entries {
-			if strings.Contains(lines[index], "g_"+entry.Key) {
+			if strings.Contains(lines[index], "rtFnHash:'"+entry.Key+"'") || strings.Contains(lines[index], "key:'"+entry.Key+"'") {
 				return entry, true
 			}
 		}
+		return resolver.GeneratedEntry{}, false
 	}
 	return resolver.GeneratedEntry{}, false
 }
@@ -235,18 +245,6 @@ func rootTypeID(key string) string {
 
 func findingSite(file string, finding Finding) diagnostics.Site {
 	return diagnostics.Site{FilePath: file, StartLine: finding.Line, StartCol: finding.Column, EndLine: finding.EndLine, EndCol: finding.EndColumn}
-}
-
-// withSeverity keeps scriptc's own level: a warning stays a warning, a note never halts.
-func withSeverity(diag diagnostics.Diagnostic, finding Finding) diagnostics.Diagnostic {
-	switch finding.Severity {
-	case "error":
-	case "warning":
-		diag.Level, diag.Severity = diagnostics.LevelWarning, diagnostics.SeverityWarning
-	default:
-		diag.Level, diag.Severity = diagnostics.LevelInfo, diagnostics.SeverityInfo
-	}
-	return diag
 }
 
 // isMionRuntimeFile reports a file of an installed `@mionjs/*` package, by the name in its nearest package.json.

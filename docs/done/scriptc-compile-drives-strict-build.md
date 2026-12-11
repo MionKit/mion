@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-11
 ---
 
@@ -131,8 +131,16 @@ Recorded while implementing, with `scriptc 0.5.1`.
 
 - Flags `--scriptc-entry FILE`, `--scriptc-out PATH`, `--scriptc PATH`; tsconfig keys `scriptcEntry`, `scriptcOut`
   (tsconfig-only: a bundler never runs scriptc). The scriptc call lives in `pkg/scriptcbuild`.
-- Four codes, not one: a finding in user code, in a generated module, in the runtime (internal), and a crash without
-  an envelope (`pkg/diagnostics/codes_scriptc.go`). scriptc's hint follows as `scriptc hint: ...`.
+- Five codes, not one (`pkg/diagnostics/codes_scriptc.go`): a finding in user code, in a generated module at its
+  calls, in the runtime (internal), in generated code no call reaches (internal), and a crash without an envelope.
+  Only scriptc's errors are reported, all at error level: its warnings never fail its build. scriptc's hint follows a
+  user-code finding as `scriptc hint: ...`; a generated-code finding carries mion's hint only (scriptc's asks for
+  edits to a file the next compile rewrites).
+- The module → entries table is kept only for `mion compile` (`resolver.Options.RecordGeneratedModules`), not on
+  every scan of a `target: 'scriptc'` project. A bundled module (`allSingle`) is matched entry by entry on its
+  `export const __rt_` lines.
+- `typefunctions.EntryTypeID` wraps the unexported `entryTypeID` instead of renaming it, to keep this change out of
+  `json_composite.go` (another change works there).
 - A grouped scriptc finding ("N functions ...") is split into one finding per listed function, each at its own
   location; the functions scriptc does not name are counted on the first one.
 - A call that roots several entries (`createJsonParseFn` roots its parse entry too) is reported once, at the outer one.

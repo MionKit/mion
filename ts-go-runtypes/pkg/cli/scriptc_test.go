@@ -64,8 +64,10 @@ func scriptcProject(t *testing.T, fakeStdout string) string {
 	}
 	writeTestFile(t, filepath.Join(dir, "src", "index.ts"), "import {createValidateFn} from '@mionjs/run-types';\nconst count: number = 1;\nexport const isCount = createValidateFn<number>();\nexport {count};\n")
 	writeTestFile(t, filepath.Join(dir, "fake-stdout.txt"), fakeStdout)
-	// The fake prints its recorded output with the emitted entry (scriptc's 7th argument) in place of ENTRY.
-	writeTestFile(t, filepath.Join(dir, "fake-scriptc"), "#!/bin/sh\necho \"$@\" > \"$(dirname \"$0\")/fake-args.txt\"\nsed \"s|ENTRY|$7|g\" \"$(dirname \"$0\")/fake-stdout.txt\"\nexit 1\n")
+	// The fake prints its recorded output with the emitted entry (scriptc's 7th argument) in place of ENTRY, and the
+	// generated validator module (fnHash Eq2V) in place of VALIDATOR.
+	writeTestFile(t, filepath.Join(dir, "fake-scriptc"), "#!/bin/sh\nhere=\"$(dirname \"$0\")\"\necho \"$@\" > \"$here/fake-args.txt\"\n"+
+		"validator=\"$(find \"$here\" -path '*/types/Eq2V_*.ts' | head -1)\"\nsed -e \"s|ENTRY|$7|g\" -e \"s|VALIDATOR|$validator|g\" \"$here/fake-stdout.txt\"\nexit 1\n")
 	if err := os.Chmod(filepath.Join(dir, "fake-scriptc"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +112,7 @@ func TestCompile_ScriptcFindingReportedAtSource(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("a scriptc error must exit 1, got %d:\n%s", code, output)
 	}
-	want := filepath.Join(dir, "src", "index.ts") + "(2,7): error scriptc-build-error: scriptc SC6001: a conversion copies scriptc hint: keep the value at its own type."
+	want := filepath.Join(dir, "src", "index.ts") + "(2,7): error scriptc-build-error: scriptc SC6001: a conversion copies. scriptc hint: keep the value at its own type."
 	if !strings.Contains(output, want) {
 		t.Errorf("want %q in:\n%s", want, output)
 	}
@@ -121,6 +123,22 @@ func TestCompile_ScriptcFindingReportedAtSource(t *testing.T) {
 	wantArgs := "build --strict --tier static-only --print diagnostics " + filepath.Join(dir, "dist", "index.ts") + " -o " + filepath.Join(dir, "app")
 	if strings.TrimSpace(string(args)) != wantArgs {
 		t.Errorf("scriptc args = %q, want %q", strings.TrimSpace(string(args)), wantArgs)
+	}
+}
+
+const generatedEnvelope = `{"schema": "scriptc-diagnostics", "schemaVersion": 1, "success": false, "phase": "compile", "diagnostics": [
+  {"code": "SC6107", "severity": "error", "message": "1 function compiles to the dynamic tier", "hint": "add types", "file": "VALIDATOR", "line": 1, "column": 1}
+]}`
+
+func TestCompile_ScriptcGeneratedFindingReportedAtCall(t *testing.T) {
+	if compileInChild() {
+		return
+	}
+	dir := scriptcProject(t, generatedEnvelope)
+	code, output := runCompileChild(t, "TestCompile_ScriptcGeneratedFindingReportedAtCall", dir)
+	want := filepath.Join(dir, "src", "index.ts") + "(3,49): error scriptc-generated-code-error: scriptc SC6107 in the `createValidateFn` code mion generated for this call's type, which this call runs: 1 function compiles to the dynamic tier. This validator takes `unknown` input"
+	if code != 1 || !strings.Contains(output, want) || !strings.Contains(output, "{typedInput: true}") {
+		t.Errorf("want exit 1 and %q with the typedInput hint, got %d:\n%s", want, code, output)
 	}
 }
 
