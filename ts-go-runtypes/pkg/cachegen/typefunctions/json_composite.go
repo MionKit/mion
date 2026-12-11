@@ -128,23 +128,16 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	if hasWire && composite.OpName == "jsonEncoder" && (hasReachableIndexSignature(runType, refTable) || (opts.FixedTuples && runType.Kind == reflection.KindTuple)) {
 		hasWire = false
 	}
-	if strings.HasPrefix(composite.OpName, "jsonParse") {
-		hasWire = false
-		if strings.HasPrefix(composite.OpName, "jsonParseClone") && runType != nil && !isVoid && runType.Kind != reflection.KindUndefined && runType.Overrides["parseClone"] == "" {
-			if tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]; len(tags) > 0 {
-				if primitive, ok := operations.ByFamilyTag(tags[0]); ok {
-					hasWire = !primitiveThrows(rendered, primitive.Name, optionNames, runType.ID)
-				}
-			}
-		}
-	}
-
 	// A root whose primitive always throws (a non-data root) types its lookup `=> never`, not a wire it never writes.
 	throwRoot := false
 	if tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]; len(tags) > 0 {
 		if primitive, ok := operations.ByFamilyTag(tags[0]); ok {
 			throwRoot = primitiveThrows(rendered, primitive.Name, optionNames, runType.ID)
 		}
+	}
+	if strings.HasPrefix(composite.OpName, "jsonParse") {
+		hasWire = strings.HasPrefix(composite.OpName, "jsonParseClone") && runType != nil && !isVoid &&
+			runType.Kind != reflection.KindUndefined && runType.Overrides["parseClone"] == "" && !throwRoot
 	}
 
 	// SoftDeps because demand renders every primitive and getRT materializes; verified by AssertCompositeSoftDeps.
