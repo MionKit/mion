@@ -863,7 +863,7 @@ var runtimeTypeModules = []struct {
 	names  []string
 }{
 	{marker.DefaultModule, []string{"RTValidationError", "RTValidationErrorPathSegment"}},
-	{marker.DefaultModule + "/runtime", []string{"FnTypeEntry", "MissingEntry", "PureFnEntry", "PureFnId", "RTUtils", "RunTypeBundleEntry",
+	{marker.DefaultModule + "/runtime", []string{"FnTypeEntry", "JsonSchemaDoc", "MissingEntry", "PureFnEntry", "PureFnId", "RTUtils", "RunTypeBundleEntry",
 		"RunTypeEntry", "RunTypeFacadeEntry"}},
 }
 

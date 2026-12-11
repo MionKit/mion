@@ -11,6 +11,12 @@ import type {JsonEncoderStrategy} from '../createRTFunctions.ts';
 
 export type JsonSchemaDocFn = () => Record<string, unknown>;
 
+/** A JSON value inside a schema document, as the compiled `jsonSchema` entry spells it. **/
+export type JsonSchemaValue = string | number | boolean | null | JsonSchemaValue[] | {[key: string]: JsonSchemaValue};
+
+/** The document a compiled `jsonSchema` entry returns. **/
+export type JsonSchemaDoc = {[key: string]: JsonSchemaValue};
+
 /** The one target this library emits; other dialects throw. **/
 export const JSON_SCHEMA_TARGET = 'draft-2020-12';
 
