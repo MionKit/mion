@@ -304,6 +304,12 @@
   "purefn-reads-outer-variable": [
     "name"
   ],
+  "purefn-too-many-copied-types": [
+    "fn",
+    "count",
+    "limit",
+    "names"
+  ],
   "rpc-batch-argument-out-of-range": [
     "index",
     "route",

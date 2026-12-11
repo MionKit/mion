@@ -2,10 +2,12 @@ package purefunctions
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/comptimeargs"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -494,12 +496,17 @@ func (ctx *resolveCtx) buildPureFnEntry(sourceFile *ast.SourceFile, call *ast.No
 	if wrap {
 		form = "direct"
 	}
+	typedCode, copied := typedPureFnCode(ctx.typeChecker, ctx.markerOpts.FS, sourceFile, fnNode, wrap, typedLowerings(lowerings))
+	if len(copied) > diagnostics.MaxCopiedTypes && !purefnids.Has(id) {
+		diags = append(diags, diagnostics.New(diagnostics.CodePureFnTooManyCopiedTypes, siteFromNode(sourceFile, call),
+			siteName(call), strconv.Itoa(len(copied)), strconv.Itoa(diagnostics.MaxCopiedTypes), copiedTypesList(copied)))
+	}
 	entry := &Entry{
 		ID:                 id,
 		BindingName:        bindingNameOf(call),
 		ParamNames:         paramNames,
 		Code:               code,
-		TypedCode:          typedPureFnCode(ctx.typeChecker, ctx.markerOpts.FS, sourceFile, fnNode, wrap, typedLowerings(lowerings)),
+		TypedCode:          typedCode,
 		PureFnDependencies: pureFnDependencies,
 		FactoryArgStart:    fnArg.Pos(),
 		FactoryArgEnd:      fnArg.End(),
@@ -509,6 +516,15 @@ func (ctx *resolveCtx) buildPureFnEntry(sourceFile *ast.SourceFile, call *ast.No
 		callPos:            call.Pos(),
 	}
 	return entry, diags
+}
+
+// copiedTypesList names the first copied types, then how many more.
+func copiedTypesList(copied []string) string {
+	const shown = 5
+	if len(copied) <= shown {
+		return strings.Join(copied, ", ")
+	}
+	return strings.Join(copied[:shown], ", ") + " and " + strconv.Itoa(len(copied)-shown) + " more"
 }
 
 // siteName is for diagnostics raised before the body hash exists; never id-shaped, or it would pass for a real id.

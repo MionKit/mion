@@ -29,6 +29,8 @@ type typeCopier struct {
 	names  map[*ast.Symbol]string
 	taken  map[string]bool
 	copies []string
+	// copied lists each copied symbol's local name, in copy order.
+	copied []string
 }
 
 func newTypeCopier(typeChecker *checker.Checker, fs vfspkg.FS, root *ast.Node) *typeCopier {
@@ -80,29 +82,30 @@ func typedLowerings(lowerings []textRange) []textRange {
 }
 
 // typedPureFnCode is pureFnCode with the types kept; empty when there is no checker to resolve them with.
-func typedPureFnCode(typeChecker *checker.Checker, fs vfspkg.FS, sourceFile *ast.SourceFile, fnNode *ast.Node, wrap bool, lowerings []textRange) string {
+// copied names each type copied in, the count purefn-too-many-copied-types checks.
+func typedPureFnCode(typeChecker *checker.Checker, fs vfspkg.FS, sourceFile *ast.SourceFile, fnNode *ast.Node, wrap bool, lowerings []textRange) (text string, copied []string) {
 	if typeChecker == nil {
-		return ""
+		return "", nil
 	}
 	node, isBlock := fnNode, false
 	if !wrap {
 		node = fnNode.Body()
 		if node == nil {
-			return ""
+			return "", nil
 		}
 		isBlock = node.Kind == ast.KindBlock
 	}
 	copier := newTypeCopier(typeChecker, fs, node)
-	text := copier.render(sourceFile, node, lowerings)
+	text = copier.render(sourceFile, node, lowerings)
 	if isBlock {
 		text = trimOuterBraces(text)
 	} else {
 		text = "return " + strings.TrimSpace(text) + ";"
 	}
 	if len(copier.copies) == 0 {
-		return text
+		return text, nil
 	}
-	return strings.Join(copier.copies, "\n") + "\n" + text
+	return strings.Join(copier.copies, "\n") + "\n" + text, copier.copied
 }
 
 // TypedStripsToCode reports whether typedCode, types stripped, is code: the id hashes one, scriptc compiles the other.
@@ -311,6 +314,7 @@ func (copier *typeCopier) localName(symbol *ast.Symbol, root *ast.Node) (string,
 	}
 	copier.taken[name] = true
 	copier.names[symbol] = name
+	copier.copied = append(copier.copied, name)
 	for _, declaration := range symbol.Declarations {
 		// Rendered first: it appends the copies it depends on.
 		copy := copier.renderDeclaration(declaration, name)

@@ -44,6 +44,8 @@ Read before adding a diagnostic code or picking its Level.
   - Exception: `rpc-batch-*` codes are `LevelRuntimeError`. `batch()` without its id is a documented, typed runtime
     answer (`batch-missing-id`), the same one a client built without the plugin gets, not a broken call: the rest of
     the app and its single route calls run. Lowering one keeps a build going while a batch is being written.
+  - Exception: `purefn-too-many-copied-types` is `LevelRuntimeError` though the code works: over 20 types copied
+    into one typed pure-fn module. A build fails so the size gets seen; dev keeps running.
 - Read the emit path, not the intent. Answer question 1 from what the code does.
   - Pure-fn family was documented as fatal as a block and mostly is not.
   - Only `purefn-destructured-param` withholds output; a purity violation compiles + ships the offending body.

@@ -1,10 +1,12 @@
 package purefunctions
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 )
 
 func typedEntry(t *testing.T, files map[string]string, name string) Entry {
@@ -413,4 +415,46 @@ func TestTypedCode_EveryReservedKindHasARow(t *testing.T) {
 			t.Errorf("%s is reserved, but it names no type", name)
 		}
 	}
+}
+
+// copiedTypesFixture is a pure fn whose parameter names T1, which names T2, ... up to Tn: n copies.
+func copiedTypesFixture(n int) map[string]string {
+	var types strings.Builder
+	for i := 1; i <= n; i++ {
+		next := "string"
+		if i < n {
+			next = "T" + strconv.Itoa(i+1)
+		}
+		types.WriteString("export interface T" + strconv.Itoa(i) + " { next: " + next + "; }\n")
+	}
+	return map[string]string{
+		"types.ts": types.String(),
+		"a.ts": `
+import {registerPureFnFactory} from '@mionjs/run-types/runtime';
+import type {T1} from './types.ts';
+export const walk = registerPureFnFactory(function () {
+  type Local = {a: string};
+  return function _walk(value: T1, local: Local): boolean {
+    return value !== undefined && local.a !== '';
+  };
+});`,
+	}
+}
+
+// A chain of copies counts every link; past the limit the registration reports with the count and the first names.
+func TestTypedCode_TooManyCopiedTypesReports(t *testing.T) {
+	_, diags := extractFromOverlay(t, copiedTypesFixture(diagnostics.MaxCopiedTypes+1))
+	if len(diags) != 1 || diags[0].Code != diagnostics.CodePureFnTooManyCopiedTypes {
+		t.Fatalf("want one %s, got %+v", diagnostics.CodePureFnTooManyCopiedTypes, diags)
+	}
+	want := []string{"walk", "21", "20", "T1, T2, T3, T4, T5 and 16 more"}
+	if strings.Join(diags[0].Args, "|") != strings.Join(want, "|") {
+		t.Errorf("args = %q, want %q", diags[0].Args, want)
+	}
+}
+
+// Exactly the limit, plus a type the body declares itself, does not report.
+func TestTypedCode_CopiedTypesAtTheLimitDoNotReport(t *testing.T) {
+	entry := typedEntry(t, copiedTypesFixture(diagnostics.MaxCopiedTypes), "walk")
+	wantTyped(t, entry, "interface T20 { next: string; }", "type Local = {a: string};")
 }
