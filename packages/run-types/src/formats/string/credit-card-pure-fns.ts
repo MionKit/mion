@@ -130,7 +130,7 @@ export const isCreditCard = registerPureFnFactory(function (utl: RTUtils) {
         continue;
       }
       if (expectDigit) return 'format';
-      if (separators === undefined || separators.indexOf(value[i]) === -1) return 'format';
+      if (separators === undefined || separators.indexOf(value[i]!) === -1) return 'format';
       expectDigit = true;
     }
     if (expectDigit) return 'format';
@@ -215,7 +215,7 @@ export const matchesCardNetwork = registerPureFnFactory(function (utl: RTUtils) 
     if (separators !== undefined) {
       digits = '';
       for (let i = 0; i < value.length; i++) {
-        if (separators.indexOf(value[i]) === -1) digits += value[i];
+        if (separators.indexOf(value[i]!) === -1) digits += value[i];
       }
     }
     for (const network of networks) {

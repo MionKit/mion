@@ -75,7 +75,7 @@ export const isDateString_YMD = registerPureFnFactory(function (utl: RTUtils) {
   const isDate = utl.getPureFn(isDateString) as IsDateStringFn;
   return function _is_ymd(value: string): boolean {
     const parts = value.split('-');
-    return parts.length === 3 && isDate(parts[0], parts[1], parts[2]);
+    return parts.length === 3 && isDate(parts[0]!, parts[1]!, parts[2]!);
   };
 }, isDateString_YMDId);
 
@@ -83,7 +83,7 @@ export const isDateString_DMY = registerPureFnFactory(function (utl: RTUtils) {
   const isDate = utl.getPureFn(isDateString) as IsDateStringFn;
   return function _is_dmy(value: string): boolean {
     const parts = value.split('-');
-    return parts.length === 3 && isDate(parts[2], parts[1], parts[0]);
+    return parts.length === 3 && isDate(parts[2]!, parts[1]!, parts[0]!);
   };
 }, isDateString_DMYId);
 
@@ -91,7 +91,7 @@ export const isDateString_MDY = registerPureFnFactory(function (utl: RTUtils) {
   const isDate = utl.getPureFn(isDateString) as IsDateStringFn;
   return function _is_mdy(value: string): boolean {
     const parts = value.split('-');
-    return parts.length === 3 && isDate(parts[2], parts[0], parts[1]);
+    return parts.length === 3 && isDate(parts[2]!, parts[0]!, parts[1]!);
   };
 }, isDateString_MDYId);
 
@@ -99,7 +99,7 @@ export const isDateString_YM = registerPureFnFactory(function (utl: RTUtils) {
   const isDate = utl.getPureFn(isDateString) as IsDateStringFn;
   return function _is_ym(value: string): boolean {
     const parts = value.split('-');
-    return parts.length === 2 && isDate(parts[0], parts[1]);
+    return parts.length === 2 && isDate(parts[0]!, parts[1]!);
   };
 }, isDateString_YMId);
 
@@ -107,7 +107,7 @@ export const isDateString_MD = registerPureFnFactory(function (utl: RTUtils) {
   const isDate = utl.getPureFn(isDateString) as IsDateStringFn;
   return function _is_md(value: string): boolean {
     const parts = value.split('-');
-    return parts.length === 2 && isDate(undefined, parts[0], parts[1]);
+    return parts.length === 2 && isDate(undefined, parts[0]!, parts[1]!);
   };
 }, isDateString_MDId);
 
@@ -115,7 +115,7 @@ export const isDateString_DM = registerPureFnFactory(function (utl: RTUtils) {
   const isDate = utl.getPureFn(isDateString) as IsDateStringFn;
   return function _is_dm(value: string): boolean {
     const parts = value.split('-');
-    return parts.length === 2 && isDate(undefined, parts[1], parts[0]);
+    return parts.length === 2 && isDate(undefined, parts[1]!, parts[0]!);
   };
 }, isDateString_DMId);
 
@@ -203,7 +203,7 @@ export const isTimeZone = registerPureFnFactory(function (utl: RTUtils) {
   return function _is_tz(timeZone: string): boolean {
     if (timeZone === 'Z' || timeZone === 'z') return true;
     const parts = timeZone.split(':');
-    return parts.length === 2 && isH(parts[0]) && isM(parts[1]);
+    return parts.length === 2 && isH(parts[0]!) && isM(parts[1]!);
   };
 }, isTimeZoneId);
 

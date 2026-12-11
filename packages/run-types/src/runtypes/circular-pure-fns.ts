@@ -42,7 +42,7 @@ export const findCycle = registerPureFnFactory(function () {
   // Follow one edge path from `val`, branching at iteration segments, then descend into the reached value as tracked node `toNode`.
   const nav = (val: unknown, segs: unknown[][], si: number, toNode: number, st: CircularWalkState): boolean => {
     if (si === segs.length) return dfs(val, toNode, st);
-    const seg = segs[si];
+    const seg = segs[si]!;
     const kind = seg[0];
     if (kind === 'k') {
       const child = val === null || typeof val !== 'object' ? undefined : (val as any)[seg[1] as any];
@@ -116,9 +116,9 @@ export const findCycle = registerPureFnFactory(function () {
       if (st.stack.indexOf(val) !== -1) return true;
       st.stack.push(val);
     }
-    const outgoing = st.e[node];
+    const outgoing = st.e[node]!;
     for (let i = 0; i < outgoing.length; i++) {
-      if (nav(val, outgoing[i].p, 0, outgoing[i].t, st)) return true;
+      if (nav(val, outgoing[i]!.p, 0, outgoing[i]!.t, st)) return true;
     }
     // LIFO: this frame pushed `val` on entry, so pop removes exactly it.
     if (isTracked) st.stack.pop();
