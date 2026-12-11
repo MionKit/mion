@@ -67,8 +67,8 @@ var printerDispositionByField = map[string]string{
 
 	// Recursed slots.
 	"Child":        "printed: array element / promise payload / member value, recursed",
-	"Index":        "printed: index-signature keys via objectMembers (record/tsIndexes spellings)",
-	"IndexT":       "printed: index-signature values via objectMembers",
+	"Index":        "printed: index-signature keys via typeprint.CollectShape (record/tsIndexes spellings)",
+	"IndexT":       "printed: index-signature values via typeprint.CollectShape",
 	"Return":       "printed: function return, recursed",
 	"Parameters":   "printed: parameter list, recursed (parameterListText / funcSlotForm / functionSchemaText)",
 	"Children":     "printed: members / tuple slots / union arms, recursed",
@@ -80,7 +80,7 @@ var printerDispositionByField = map[string]string{
 	"FormatAnnotation": "printed: leafFormat → TF brands / TypeFormat / TFT / rtFormat + rtFormatParams wire",
 
 	// Refusals — no printed spelling exists, so carrying nodes report convert-unsupported-kind.
-	"NonEnumerable": "refused: objectMembers — @nonEnumerable has no conversion spelling yet",
+	"NonEnumerable": "refused: typeprint.CollectShape — @nonEnumerable has no conversion spelling yet",
 	"DefaultVal":    "refused: parameterListText — a parameter default has no conversion spelling yet (escapes re-enter it and refuse too)",
 
 	// Carried by the live name a reference prints.
@@ -117,10 +117,10 @@ var printerDispositionByField = map[string]string{
 // declarationDispositionByField overrides the base table for the declaration printer, checked against the type id.
 // `notInID:` marks a field it leaves out because the id does (assertDeclIDs, the api-types Check).
 var declarationDispositionByField = map[string]string{
-	"NonEnumerable": "printed: the `/** @nonEnumerable */` tag (flagsNonEnumerableTag)",
+	"NonEnumerable": "printed: the `/** @nonEnumerable */` tag (declGen)",
 	"Visibility":    "printed: classModifiers spells private / protected; a typeless private member prints `private x`",
 	"IsAbstract":    "printed: classModifiers and the `abstract class` head",
-	"IsStatic":      "notInID: objectMembers leaves static members out, as the class id does",
+	"IsStatic":      "notInID: typeprint.CollectShape leaves static members out, as the class id does",
 	"EnumVal":       "printed: expandEnumDecl prints every member and its value",
 	"Values":        "printed: the same values expandEnumDecl prints from EnumVal",
 	"ClassRef":      "printed: expandClassDecl's class name; a platform class spells through builtinRef",
@@ -184,68 +184,69 @@ func TestPrintersCoverRunType(t *testing.T) {
 	check("declaration", runType, declaration, canonicalCompared, withNotInID, legalDeclared)
 }
 
-// printerKindArms names each kind's printer arm and the smallest node reaching it; a nil build is a bare node.
-var printerKindArms = map[reflection.ReflectionKind]struct {
-	arm   string
-	build func() *reflection.RunType
+// printerKinds holds each kind's smallest node, a nil build a bare one, and why the printers refuse it, empty when
+// they print it.
+var printerKinds = map[reflection.ReflectionKind]struct {
+	refusal string
+	build   func() *reflection.RunType
 }{
-	reflection.KindNever:     {"type switch", nil},
-	reflection.KindAny:       {"type switch", nil},
-	reflection.KindUnknown:   {"type switch", nil},
-	reflection.KindVoid:      {"type switch", nil},
-	reflection.KindObject:    {"type switch", nil},
-	reflection.KindString:    {"type switch", nil},
-	reflection.KindNumber:    {"type switch", nil},
-	reflection.KindBoolean:   {"type switch", nil},
-	reflection.KindSymbol:    {"type switch", nil},
-	reflection.KindBigInt:    {"type switch", nil},
-	reflection.KindNull:      {"type switch", nil},
-	reflection.KindUndefined: {"type switch", nil},
-	reflection.KindRegexp:    {"type switch", nil},
-	reflection.KindFunction:  {"type switch", nil},
-	reflection.KindLiteral: {"type switch", func() *reflection.RunType {
+	reflection.KindNever:     {"", nil},
+	reflection.KindAny:       {"", nil},
+	reflection.KindUnknown:   {"", nil},
+	reflection.KindVoid:      {"", nil},
+	reflection.KindObject:    {"", nil},
+	reflection.KindString:    {"", nil},
+	reflection.KindNumber:    {"", nil},
+	reflection.KindBoolean:   {"", nil},
+	reflection.KindSymbol:    {"", nil},
+	reflection.KindBigInt:    {"", nil},
+	reflection.KindNull:      {"", nil},
+	reflection.KindUndefined: {"", nil},
+	reflection.KindRegexp:    {"", nil},
+	reflection.KindFunction:  {"", nil},
+	reflection.KindLiteral: {"", func() *reflection.RunType {
 		return &reflection.RunType{ID: "lit", Kind: reflection.KindLiteral, Literal: "a"}
 	}},
-	reflection.KindTemplateLiteral: {"type switch", func() *reflection.RunType {
+	reflection.KindTemplateLiteral: {"", func() *reflection.RunType {
 		return &reflection.RunType{ID: "tpl", Kind: reflection.KindTemplateLiteral,
 			Literal: map[string]any{"templateLiteral": map[string]any{"texts": []any{"a"}, "placeholders": []any{}}}}
 	}},
-	reflection.KindPromise: {"type switch", func() *reflection.RunType {
+	reflection.KindPromise: {"", func() *reflection.RunType {
 		return &reflection.RunType{ID: "promise", Kind: reflection.KindPromise, Child: kindArmString()}
 	}},
-	reflection.KindClass: {"type switch", func() *reflection.RunType {
+	reflection.KindClass: {"", func() *reflection.RunType {
 		return &reflection.RunType{ID: "class", Kind: reflection.KindClass, TypeName: "Box", ClassRef: &reflection.ClassRef{Name: "Box"}}
 	}},
-	reflection.KindEnum: {"type switch", func() *reflection.RunType {
+	reflection.KindEnum: {"", func() *reflection.RunType {
 		return &reflection.RunType{ID: "enum", Kind: reflection.KindEnum, TypeName: "Color", EnumVal: map[string]any{"Red": "red"}}
 	}},
-	reflection.KindUnion: {"type switch", func() *reflection.RunType {
+	reflection.KindUnion: {"", func() *reflection.RunType {
 		return &reflection.RunType{ID: "union", Kind: reflection.KindUnion,
 			Children: []*reflection.RunType{kindArmString(), {ID: "num", Kind: reflection.KindNumber}}}
 	}},
-	reflection.KindArray: {"type switch", func() *reflection.RunType {
+	reflection.KindArray: {"", func() *reflection.RunType {
 		return &reflection.RunType{ID: "array", Kind: reflection.KindArray, Child: kindArmString()}
 	}},
-	reflection.KindObjectLiteral: {"type switch", func() *reflection.RunType { return kindArmObject(reflection.KindProperty) }},
-	reflection.KindTuple:         {"type switch", func() *reflection.RunType { return kindArmTuple() }},
-	reflection.KindTupleMember:   {"tuple members (tupleMembers)", func() *reflection.RunType { return kindArmTuple() }},
-	reflection.KindParameter: {"parameter list (parameterListText)", func() *reflection.RunType {
+	reflection.KindObjectLiteral: {"", func() *reflection.RunType { return kindArmObject(reflection.KindProperty) }},
+	reflection.KindTuple:         {"", func() *reflection.RunType { return kindArmTuple() }},
+	reflection.KindTupleMember:   {"", func() *reflection.RunType { return kindArmTuple() }},
+	reflection.KindParameter: {"", func() *reflection.RunType {
 		return &reflection.RunType{ID: "fn", Kind: reflection.KindFunction,
 			Parameters: []*reflection.RunType{{ID: "param", Kind: reflection.KindParameter, Name: "value", Child: kindArmString()}}}
 	}},
-	reflection.KindProperty:          {"member printer (objectMembers)", func() *reflection.RunType { return kindArmObject(reflection.KindProperty) }},
-	reflection.KindPropertySignature: {"member printer (objectMembers)", func() *reflection.RunType { return kindArmObject(reflection.KindPropertySignature) }},
-	reflection.KindMethod:            {"member printer (objectMembers)", func() *reflection.RunType { return kindArmObject(reflection.KindMethod) }},
-	reflection.KindMethodSignature:   {"member printer (objectMembers)", func() *reflection.RunType { return kindArmObject(reflection.KindMethodSignature) }},
-	reflection.KindCallSignature:     {"member printer (objectMembers)", func() *reflection.RunType { return kindArmObject(reflection.KindCallSignature) }},
-	reflection.KindIndexSignature: {"member printer (objectMembers)", func() *reflection.RunType {
+	reflection.KindProperty:          {"", func() *reflection.RunType { return kindArmObject(reflection.KindProperty) }},
+	reflection.KindPropertySignature: {"", func() *reflection.RunType { return kindArmObject(reflection.KindPropertySignature) }},
+	reflection.KindMethod:            {"", func() *reflection.RunType { return kindArmObject(reflection.KindMethod) }},
+	reflection.KindMethodSignature:   {"", func() *reflection.RunType { return kindArmObject(reflection.KindMethodSignature) }},
+	reflection.KindCallSignature:     {"", func() *reflection.RunType { return kindArmObject(reflection.KindCallSignature) }},
+	reflection.KindIndexSignature: {"", func() *reflection.RunType {
 		return &reflection.RunType{ID: "indexed", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
 			{ID: "index", Kind: reflection.KindIndexSignature, Index: kindArmString(), Child: kindArmString()}}}
 	}},
 	// Refused: the serializer never hands these to a printer.
-	reflection.KindIntersection: {"refused: the serializer collapses every intersection", nil},
-	reflection.KindEnumMember:   {"refused: a member reference is an enum node with an enumMember flag", nil},
-	reflection.KindRest:         {"refused: a rest element is a tuple member or parameter flagged rest", nil},
+	reflection.KindIntersection: {"the serializer collapses every intersection", nil},
+	reflection.KindEnumMember:   {"a member reference is an enum node with an enumMember flag", nil},
+	reflection.KindRest:         {"a rest element is a tuple member or parameter flagged rest", nil},
 }
 
 func kindArmString() *reflection.RunType {
@@ -265,18 +266,19 @@ func kindArmTuple() *reflection.RunType {
 		Children: []*reflection.RunType{{ID: "slot", Kind: reflection.KindTupleMember, Child: kindArmString()}}}
 }
 
-// TestPrinters_EveryKindHasAnArm: every kind prints through a named arm, or is refused with a convert-* diagnostic.
-func TestPrinters_EveryKindHasAnArm(t *testing.T) {
+// TestPrinters_PrintOrRefuseEachKind: the api-types and type-module printers print each kind, or both refuse it with
+// the unsupported-kind diagnostic.
+func TestPrinters_PrintOrRefuseEachKind(t *testing.T) {
 	for kind := reflection.KindNever; kind < 256; kind++ {
 		if reflection.FamilyOf(kind) == reflection.FamilyUnknown {
 			continue
 		}
-		row, ok := printerKindArms[kind]
+		row, ok := printerKinds[kind]
 		if !ok {
-			t.Errorf("kind %d has no row in printerKindArms: say which printer arm spells it, or refuse it", kind)
+			t.Errorf("kind %d has no row in printerKinds: build its smallest node, or say why the printers refuse it", kind)
 			continue
 		}
-		refused := strings.HasPrefix(row.arm, "refused:")
+		refused := row.refusal != ""
 		build := row.build
 		if build == nil {
 			build = func() *reflection.RunType { return &reflection.RunType{ID: "bare", Kind: kind} }
@@ -290,9 +292,9 @@ func TestPrinters_EveryKindHasAnArm(t *testing.T) {
 		case refused && !strings.Contains(err.Error(), "is not convertible yet"):
 			t.Errorf("kind %d is refused with %q, not the unsupported-kind diagnostic", kind, err)
 		case !refused && err != nil:
-			t.Errorf("kind %d (%s) does not print: %v", kind, row.arm, err)
+			t.Errorf("kind %d does not print: %v", kind, err)
 		case refused != (moduleErr != nil):
-			t.Errorf("kind %d (%s): the type-module printer disagrees, printed %q, err %v", kind, row.arm, moduleText, moduleErr)
+			t.Errorf("kind %d: the type-module printer disagrees, printed %q, err %v", kind, moduleText, moduleErr)
 		}
 	}
 }

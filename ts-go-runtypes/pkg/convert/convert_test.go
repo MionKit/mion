@@ -18,7 +18,6 @@ import (
 // same shape the resolver's own inline tests use.
 func setupConvert(t testing.TB, sources map[string]string) (*program.Program, *resolver.Session, string) {
 	t.Helper()
-	recordPrintParity(t, sources)
 	cwd := tspath.NormalizePath(t.TempDir())
 	overlay := map[string]string{}
 	markerFiles, markerErr := testfixtures.RealMarkerPackage()

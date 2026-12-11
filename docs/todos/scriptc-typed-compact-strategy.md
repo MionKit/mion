@@ -41,9 +41,10 @@ scriptc.
   (`union_flat_compact.go`: `buildCompactFlatLayout` `:68`, `compactPositionalNeedsEnvelope` `:90`). Everything that
   is not an object reuses the clone wire (Date as string, Map as entries, ...). `--target scriptc` forces
   `fixedTuples: true`, so tuples are full length.
-- The clone wire printer: `jsonWire` arms of `typeExprCore` in `ts-go-runtypes/pkg/convert/printtype.go`, driven by
-  `schemadoc.WireHooks` (`schemadoc/render.go:75-82`: `UnionLayout`, `FixedTuples`, `AbsentMarker`) so the printed
-  type and the encoder cannot disagree. `W_<id>` modules are queued in
+- The clone wire printer: `CloneWireTypeGen` (`ts-go-runtypes/pkg/cachegen/typefunctions/json_wire_type.go`), a
+  `typeprint.Generator` that calls the encoder's own `buildFlatLayout` and `absentMarkerOf`, so the printed type and
+  the encoder cannot disagree. Its data members print through the shared `typeprint` shape functions
+  (`pkg/typeprint/shape.go`, `composites.go`), the same ones the `T_<id>` modules use. `W_<id>` modules are queued in
   `ts-go-runtypes/pkg/compiler/resolver/typemodules.go` (`WireTypeRefsIn`, `wireEqualsValue` aliasing,
   `entrymodules.WireTypeDeclKey`).
 - scriptc 0.5.1: a parameter typed `any` / `unknown` puts the function on the dynamic tier;
@@ -52,12 +53,9 @@ scriptc.
 
 ## Depends on
 
-Blocked until the TS type printer is split into one type generator per wire form: a Go interface with one method
-per reflection kind (a missing kind is a compile error), one implementation per output (`T_<id>` data type,
-`W_<id>` clone wire), each wire generator living next to its encoder and calling the encoder's own layout
-functions instead of `schemadoc.WireHooks` and the `flagsJsonWire` mode. Once that lands, Plan step 1 below is the
-compact wire generator on that interface, next to `json_compact.go`, reading `collectCompactDeclaredSlots`,
-`absentMarkerOf` and `buildCompactFlatLayout` directly: no `flagsCompactWire` mode and no new hooks.
+The TS type printer is split into one `typeprint.Generator` per output: one method per reflection kind (a missing
+kind fails the build), each wire generator next to its encoder and calling the encoder's own layout functions.
+Plan step 1 below is the compact wire generator on that interface, modelled on `CloneWireTypeGen`.
 
 ## Plan
 
@@ -69,12 +67,11 @@ compact wire generator on that interface, next to `json_compact.go`, reading `co
    `// scriptc-allow` → go on. Any case fails because scriptc cannot type a fixed-size tuple (or its absent markers,
    or the trailing rest array) → STOP: do not implement the rest, report the failing case with the scriptc error
    text to the owner, who keeps typed compact only if fixed-size tuples are fully supported.
-1. **Compact wire printer.** A `flagsCompactWire` print mode beside `flagsJsonWire`, with `WireHooks` gaining a
-   compact object layout hook fed by `collectCompactDeclaredSlots` (and the absent marker per optional slot) and a
-   compact union layout hook fed by `buildCompactFlatLayout` / the envelope, so the printed type and the encoder
-   share one decision, as the clone wire does. Object → fixed tuple `[A, B | <marker>, C]`; everything else as the
-   clone wire. A Go test renders the printed type and the encoder's output shape from the same hooks for each
-   arm.
+1. **Compact wire printer.** `CompactWireTypeGen` beside `json_compact.go`, a `typeprint.Generator` like
+   `CloneWireTypeGen`. Its `ObjectLiteral` and `Class` methods read `collectCompactDeclaredSlots` and
+   `absentMarkerOf` (object → fixed tuple `[A, B | <marker>, C]`), its `Union` method `buildCompactFlatLayout` /
+   `compactPositionalNeedsEnvelope`, so the printed type and the encoder share one decision; every other kind prints
+   as the clone wire. A Go test checks the printed type against the encoder's layout for each kind.
 2. **`C_<id>` modules.** `CompactTypeRef` / `CompactTypeRefsIn` in `tsmark.go` (`C_<id>`), an
    `entrymodules.CompactTypeDeclKey`, modules under `<genDir>/types/c/C_<id>.ts`, queued in `typemodules.go` like
    `w/`; when the compact text equals the clone wire text (no object reachable) the module aliases `W_<id>`, the

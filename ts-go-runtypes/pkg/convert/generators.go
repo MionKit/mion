@@ -8,16 +8,12 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
-// generator picks the output's generator from the context's flags.
-func (ctx *printContext) generator() outputGen {
-	switch {
-	case ctx.flags&flagsDataOnly != 0:
-		return &dataOnlyGen{ctx: ctx}
-	case ctx.flags&flagsDeclareNamedTypes != 0:
-		return &declGen{ctx: ctx}
-	}
-	return &sourceTypeGen{ctx: ctx}
-}
+// newGen builds a context's output generator: each printer passes its own.
+type newGen func(ctx *printContext) outputGen
+
+func newSourceTypeGen(ctx *printContext) outputGen { return &sourceTypeGen{ctx: ctx} }
+func newDeclGen(ctx *printContext) outputGen       { return &declGen{ctx: ctx} }
+func newDataOnlyGen(ctx *printContext) outputGen   { return &dataOnlyGen{ctx: ctx} }
 
 // sourceTypeGen prints the `mion convert` type target and the builders escape text.
 type sourceTypeGen struct{ ctx *printContext }
