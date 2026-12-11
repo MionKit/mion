@@ -18,6 +18,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
 // printedDecl is one declaration's replacement text plus the imports it uses.
@@ -29,19 +30,18 @@ type printedDecl struct {
 // printContext carries one declaration's printing state, including the import needs the walk
 // accumulates.
 type printContext struct {
-	names   *nameTable
-	opts    Options
-	decl    *declaration
-	resolve func(id string) *reflection.RunType
-	needs   importNeeds
+	names *nameTable
+	opts  Options
+	decl  *declaration
+	needs importNeeds
+	// walk is the type walk's state: graph, root id, cycle path. The builders printer shares its path.
+	walk *typeprint.Walk
 	// Set-wide reference state: the run's declaration table, this file's import bindings and
-	// in-scope names, the root node's id (self back-edges close on it) and, for the type target
-	// only, the declaration's own name.
+	// in-scope names and, for the type target only, the declaration's own name.
 	set         *Set
 	bindings    *fileBindings
 	inScope     map[string]bool
 	currentFile string
-	rootID      string
 	selfName    string
 	// usedSelf records that a self back-edge printed, so the builders target wraps the whole
 	// expression in `RT.circular(…)`.
@@ -50,19 +50,17 @@ type printContext struct {
 	// one class a type-form declaration recovers from through printLazyPair. Call sites and the type
 	// target keep refusing.
 	escapeCycle bool
-	// innerCycle records a cycle closing BELOW the root, typically an inlined partner that also
-	// cycles to itself. `RT.self()` binds the root only, so no value spelling closes that inner
-	// knot; like escapeCycle a type-form declaration recovers through the LAZY PAIR, whose real name
-	// closes it, while call sites and const-form input keep refusing.
-	innerCycle bool
-	// walking guards the recursive printers: a node already on the path is a back-edge, closing as a
-	// self-reference at the root's id and reporting convert-unsupported-kind anywhere else.
-	walking map[string]bool
 	// flags turn on the printing a mode needs, as TypeScript's node builder flags do.
 	flags printFlags
 	// declarations collects the declarations the flagged arms print, as TypeScript's symbol tracker would.
 	declarations *DeclPrinter
 	wireHooks    schemadoc.WireHooks
+}
+
+// startWalk opens the context's type walk over resolve, rooted at rootID, with the generator its flags pick.
+func (ctx *printContext) startWalk(resolve func(id string) *reflection.RunType, rootID string) *printContext {
+	ctx.walk = typeprint.NewWalk(ctx.generator(), resolve, rootID)
+	return ctx
 }
 
 // printFlags are the printing modes beyond `mion convert`'s; a DeclPrinter sets every one.
@@ -87,23 +85,6 @@ const (
 	flagsWireNonDataNull
 )
 
-// enter marks a node as on-path and returns the unmark func; the second result is false when the
-// node was already on the path.
-func (ctx *printContext) enter(node *reflection.RunType) (func(), bool) {
-	if node == nil || node.ID == "" {
-		return func() {}, true
-	}
-	if ctx.walking == nil {
-		ctx.walking = map[string]bool{}
-	}
-	if ctx.walking[node.ID] {
-		ctx.innerCycle = true
-		return nil, false
-	}
-	ctx.walking[node.ID] = true
-	return func() { delete(ctx.walking, node.ID) }, true
-}
-
 // anonymousCycleDiag reports a cycle passing through neither the printed declaration's root nor a
 // referenceable declaration, which no spelling closes: `self()` binds the root only.
 func (ctx *printContext) anonymousCycleDiag() *Diagnostic {
@@ -118,8 +99,8 @@ func (ctx *printContext) declRef(node *reflection.RunType, target Target) (strin
 	if node == nil || node.ID == "" || ctx.set == nil {
 		return "", nil, false
 	}
-	if node.ID == ctx.rootID {
-		if len(ctx.walking) == 0 {
+	if node.ID == ctx.walk.RootID {
+		if ctx.walk.Depth() == 0 {
 			// The declaration's own root, unless another declaration with the same structural id
 			// already names this exact type, which makes the whole declaration an alias of it.
 			if entry, exists := ctx.set.Table[node.ID]; exists && entry.TypeName != "" && entry.TypeName != declLabel(ctx.decl) {
@@ -145,10 +126,10 @@ func (ctx *printContext) declRef(node *reflection.RunType, target Target) (strin
 		return "", nil, false
 	}
 	entry, exists := ctx.set.Table[node.ID]
-	if !exists || entry.TypeName == "" || !referenceWorthy(node) {
+	if !exists || entry.TypeName == "" || !typeprint.ReferenceWorthy(node) {
 		return "", nil, false
 	}
-	if ctx.reaches(node.ID, ctx.rootID) {
+	if ctx.reaches(node.ID, ctx.walk.RootID) {
 		// The referenced declaration cycles back here.
 		if target != TargetType {
 			// A name reference would make the printed const's type self-referential, which TS
@@ -204,19 +185,6 @@ func (ctx *printContext) refSpelling(entry RefTarget, target Target) (string, *D
 	return "", nil, false
 }
 
-// referenceWorthy gates name references to the kinds users author as named declarations. Atoms,
-// literals and format brands always inline, or an aliased `string` would upgrade every
-// structurally-equal string in the set to a name reference.
-func referenceWorthy(node *reflection.RunType) bool {
-	switch node.Kind {
-	case reflection.KindObjectLiteral, reflection.KindTuple, reflection.KindUnion,
-		reflection.KindArray, reflection.KindFunction, reflection.KindTemplateLiteral,
-		reflection.KindEnum, reflection.KindClass, reflection.KindPromise:
-		return true
-	}
-	return false
-}
-
 // reaches reports whether targetID is reachable from fromID, the cycle test behind
 // reference-vs-inline decisions.
 func (ctx *printContext) reaches(fromID, targetID string) bool {
@@ -254,7 +222,7 @@ func (ctx *printContext) reaches(fromID, targetID string) bool {
 		if id == targetID {
 			return true
 		}
-		node := ctx.resolve(id)
+		node := ctx.walk.Resolve(id)
 		if node == nil {
 			continue
 		}
@@ -263,20 +231,12 @@ func (ctx *printContext) reaches(fromID, targetID string) bool {
 	return found
 }
 
-// deref follows a `{kind:-1, id}` ref sentinel to its canonical node.
-func (ctx *printContext) deref(node *reflection.RunType) *reflection.RunType {
-	if node != nil && node.Kind == reflection.KindRef && ctx.resolve != nil {
-		return ctx.resolve(node.ID)
-	}
-	return node
-}
-
 // printDecl renders the replacement statements for one resolved declaration in the target form.
 func printDecl(resolved *resolvedDecl, opts Options, names *nameTable, fileCtx *fileContext) (*printedDecl, *Diagnostic) {
 	decl := resolved.Decl
-	ctx := &printContext{names: names, opts: opts, decl: decl, resolve: resolved.Resolve,
+	ctx := (&printContext{names: names, opts: opts, decl: decl,
 		set: fileCtx.set, bindings: fileCtx.bindings, inScope: fileCtx.inScope,
-		currentFile: fileCtx.path, rootID: resolved.Node.ID}
+		currentFile: fileCtx.path}).startWalk(resolved.Resolve, resolved.Node.ID)
 	exportPrefix := ""
 	if decl.Exported {
 		exportPrefix = "export "
@@ -311,7 +271,7 @@ func printDecl(resolved *resolvedDecl, opts Options, names *nameTable, fileCtx *
 	case TargetBuilders:
 		builderExpr, diag := ctx.builderExpr(resolved.Node)
 		if diag != nil {
-			if (ctx.escapeCycle || ctx.innerCycle) && decl.Form == TargetType && decl.Name != "" {
+			if (ctx.escapeCycle || ctx.walk.InnerCycle) && decl.Form == TargetType && decl.Name != "" {
 				// Embedded type text needed to close a cycle, or an inlined partner cycles to ITSELF,
 				// and no value spelling exists: `RT.self()` cannot appear inside type text and an
 				// `InferType<typeof constRT>` chain is EAGER. The LAZY PAIR keeps the declaration
@@ -346,9 +306,9 @@ func printDecl(resolved *resolvedDecl, opts Options, names *nameTable, fileCtx *
 // target collapses the pair.
 func printLazyPair(resolved *resolvedDecl, opts Options, names *nameTable, fileCtx *fileContext) (*printedDecl, *Diagnostic) {
 	decl := resolved.Decl
-	ctx := &printContext{names: names, opts: opts, decl: decl, resolve: resolved.Resolve,
+	ctx := (&printContext{names: names, opts: opts, decl: decl,
 		set: fileCtx.set, bindings: fileCtx.bindings, inScope: fileCtx.inScope,
-		currentFile: fileCtx.path, rootID: resolved.Node.ID, selfName: decl.Name}
+		currentFile: fileCtx.path, selfName: decl.Name}).startWalk(resolved.Resolve, resolved.Node.ID)
 	typeExpr, diag := ctx.typeExpr(resolved.Node)
 	if diag != nil {
 		return nil, diag
@@ -565,8 +525,8 @@ func (ctx *printContext) closedParts(node *reflection.RunType, params map[string
 // self name: embedding the root's own structure is fine, while the empty selfName turns a nested
 // back-edge, which would spell the declaration's alias inside its own initializer, into a refusal.
 func (ctx *printContext) escapeTypeText(node *reflection.RunType) (string, *Diagnostic) {
-	sub := &printContext{names: ctx.names, opts: ctx.opts, decl: ctx.decl, resolve: ctx.resolve,
-		set: ctx.set, bindings: ctx.bindings, inScope: ctx.inScope, currentFile: ctx.currentFile, rootID: ctx.rootID}
+	sub := (&printContext{names: ctx.names, opts: ctx.opts, decl: ctx.decl,
+		set: ctx.set, bindings: ctx.bindings, inScope: ctx.inScope, currentFile: ctx.currentFile}).startWalk(ctx.walk.Resolve, ctx.walk.RootID)
 	text, diag := sub.typeExpr(node)
 	ctx.needs.merge(sub.needs)
 	ctx.escapeCycle = ctx.escapeCycle || sub.escapeCycle
@@ -579,72 +539,6 @@ func unsupportedFormatDiag(name string, decl *declaration) *Diagnostic {
 		Message: fmt.Sprintf("format family %q is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", name)}
 }
 
-// tupleShape is a tuple node partitioned into the three builder positions, in validated order:
-// required slots, then optionals, then one rest tail. `labeled` is true only when EVERY slot is
-// labeled, as the TS grammar demands, so a partially labeled shape stays unprintable.
-type tupleShape struct {
-	required       []*reflection.RunType
-	optional       []*reflection.RunType
-	rest           *reflection.RunType
-	requiredLabels []string
-	optionalLabels []string
-	restLabel      string
-	labeled        bool
-}
-
-// tupleMembers partitions a tuple node's members, answering false for a layout the printers cannot
-// express, such as interleaved optionals.
-func (ctx *printContext) tupleMembers(node *reflection.RunType) (*tupleShape, bool) {
-	shape := &tupleShape{}
-	memberCount, labelCount := 0, 0
-	for _, memberRef := range node.Children {
-		member := ctx.deref(memberRef)
-		if member == nil {
-			return nil, false
-		}
-		inner := ctx.deref(member.Child)
-		if inner == nil {
-			return nil, false
-		}
-		memberCount++
-		if member.Name != "" {
-			labelCount++
-		}
-		isRest := false
-		for _, flag := range member.Flags {
-			if flag == "rest" {
-				isRest = true
-			}
-		}
-		switch {
-		case isRest:
-			if shape.rest != nil {
-				return nil, false
-			}
-			shape.rest = inner
-			shape.restLabel = member.Name
-		case member.Optional:
-			if shape.rest != nil {
-				return nil, false
-			}
-			shape.optional = append(shape.optional, inner)
-			shape.optionalLabels = append(shape.optionalLabels, member.Name)
-		default:
-			if len(shape.optional) > 0 || shape.rest != nil {
-				return nil, false
-			}
-			shape.required = append(shape.required, inner)
-			shape.requiredLabels = append(shape.requiredLabels, member.Name)
-		}
-	}
-	shape.labeled = memberCount > 0 && labelCount == memberCount
-	if labelCount > 0 && labelCount != memberCount {
-		// Partially labeled has no printable spelling on either target.
-		return nil, false
-	}
-	return shape, true
-}
-
 // unionArms visits a union node's arms, and nothing otherwise. Both eager walks below share it: a
 // conditional or alias resolution distributes over a union at once, so an arm never hides a
 // self-reference.
@@ -653,7 +547,7 @@ func (ctx *printContext) unionArms(node *reflection.RunType, visit func(arm *ref
 		return
 	}
 	for _, armRef := range node.Children {
-		if arm := ctx.deref(armRef); arm != nil {
+		if arm := ctx.walk.Deref(armRef); arm != nil {
 			visit(arm)
 		}
 	}
@@ -686,11 +580,11 @@ func (ctx *printContext) selfLandsInEagerTupleSlot(root *reflection.RunType) boo
 	seen := map[string]bool{}
 	var walk func(node *reflection.RunType, crossedTuple bool) bool
 	walk = func(node *reflection.RunType, crossedTuple bool) bool {
-		node = ctx.deref(node)
+		node = ctx.walk.Deref(node)
 		if node == nil {
 			return false
 		}
-		if node.ID == ctx.rootID && crossedTuple {
+		if node.ID == ctx.walk.RootID && crossedTuple {
 			return true
 		}
 		// A node first reached WITHOUT a tuple slot must stay walkable once one has been crossed, so
@@ -712,13 +606,13 @@ func (ctx *printContext) selfLandsInEagerTupleSlot(root *reflection.RunType) boo
 		if found || node.Kind != reflection.KindTuple {
 			return found
 		}
-		shape, ok := ctx.tupleMembers(node)
+		shape, ok := typeprint.TupleMembers(ctx.walk, node)
 		if !ok {
 			return false
 		}
-		slots := append(append([]*reflection.RunType{}, shape.required...), shape.optional...)
-		if shape.rest != nil {
-			slots = append(slots, shape.rest)
+		slots := append(append([]*reflection.RunType{}, shape.Required...), shape.Optional...)
+		if shape.Rest != nil {
+			slots = append(slots, shape.Rest)
 		}
 		for _, slot := range slots {
 			if walk(slot, true) {
@@ -791,7 +685,7 @@ func (ctx *printContext) typeArgumentsText(name string, node *reflection.RunType
 	}
 	var argumentTexts []string
 	for _, argumentRef := range node.Arguments {
-		argument := ctx.deref(argumentRef)
+		argument := ctx.walk.Deref(argumentRef)
 		argumentText, argumentDiag := ctx.typeExpr(argument)
 		if argumentDiag != nil {
 			return "", argumentDiag
@@ -805,11 +699,11 @@ func (ctx *printContext) typeArgumentsText(name string, node *reflection.RunType
 func (ctx *printContext) nativeArguments(node *reflection.RunType) []*reflection.RunType {
 	var out []*reflection.RunType
 	for _, argumentRef := range node.Arguments {
-		argument := ctx.deref(argumentRef)
+		argument := ctx.walk.Deref(argumentRef)
 		if argument == nil {
 			return nil
 		}
-		child := ctx.deref(argument.Child)
+		child := ctx.walk.Deref(argument.Child)
 		if child == nil {
 			return nil
 		}
@@ -854,7 +748,7 @@ func (ctx *printContext) objectMembers(node *reflection.RunType) ([]*objectMembe
 	var indexes []indexSignature
 	inClass := node.Kind == reflection.KindClass
 	for _, memberRef := range node.Children {
-		member := ctx.deref(memberRef)
+		member := ctx.walk.Deref(memberRef)
 		if member == nil {
 			return nil, nil, unsupportedDiag(node, ctx.decl)
 		}
@@ -866,8 +760,8 @@ func (ctx *printContext) objectMembers(node *reflection.RunType) ([]*objectMembe
 			continue
 		}
 		if member.Kind == reflection.KindIndexSignature {
-			indexKey := ctx.deref(member.Index)
-			indexValue := ctx.deref(member.Child)
+			indexKey := ctx.walk.Deref(member.Index)
+			indexValue := ctx.walk.Deref(member.Child)
 			if indexKey == nil || indexValue == nil {
 				return nil, nil, unsupportedDiag(node, ctx.decl)
 			}
@@ -887,7 +781,7 @@ func (ctx *printContext) objectMembers(node *reflection.RunType) ([]*objectMembe
 		if keyDiag != nil && member.Kind != reflection.KindCallSignature {
 			return nil, nil, keyDiag
 		}
-		accessor := hasFlag(member, reflection.FlagAccessor)
+		accessor := typeprint.HasFlag(member, reflection.FlagAccessor)
 		switch member.Kind {
 		case reflection.KindCallSignature:
 			members = append(members, &objectMember{signatureNode: member, callSignature: true})
@@ -901,7 +795,7 @@ func (ctx *printContext) objectMembers(node *reflection.RunType) ([]*objectMembe
 				nonEnumerable: member.NonEnumerable,
 				signatureNode: member,
 				modifiers:     classModifiers(member),
-				field:         hasFlag(member, reflection.FlagField),
+				field:         typeprint.HasFlag(member, reflection.FlagField),
 			})
 			continue
 		case reflection.KindPropertySignature, reflection.KindProperty:
@@ -914,7 +808,7 @@ func (ctx *printContext) objectMembers(node *reflection.RunType) ([]*objectMembe
 			return nil, nil, &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
 				Message: fmt.Sprintf("object member %q (%s) is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", member.Name, kindLabel(member.Kind))}
 		}
-		child := ctx.deref(member.Child)
+		child := ctx.walk.Deref(member.Child)
 		if child == nil {
 			return nil, nil, unsupportedDiag(node, ctx.decl)
 		}
@@ -1002,9 +896,9 @@ func hasSignatureMembers(members []*objectMember) bool {
 // accessorTag names the tag keeping a member's id: a copy outside a class, a typeless member, a setter of another type.
 // spelled: the member prints `get` / `set`.
 func accessorTag(member *reflection.RunType, spelled, dataOnly bool) string {
-	noSetter := hasFlag(member, reflection.FlagAccessorNoSetter)
+	noSetter := typeprint.HasFlag(member, reflection.FlagAccessorNoSetter)
 	switch {
-	case dataOnly || !hasFlag(member, reflection.FlagAccessor):
+	case dataOnly || !typeprint.HasFlag(member, reflection.FlagAccessor):
 		return ""
 	case spelled && (!noSetter || member.Readonly || member.Optional):
 		return ""
@@ -1012,16 +906,6 @@ func accessorTag(member *reflection.RunType, spelled, dataOnly bool) string {
 		return reflection.FlagAccessorNoSetter
 	}
 	return reflection.FlagAccessor
-}
-
-// hasFlag reports whether the node carries the given free-form flag marker.
-func hasFlag(node *reflection.RunType, flag string) bool {
-	for _, candidate := range node.Flags {
-		if candidate == flag {
-			return true
-		}
-	}
-	return false
 }
 
 // unsupportedDiag reports a kind outside the current printer coverage.
@@ -1045,13 +929,13 @@ func (ctx *printContext) isNonDataMember(member *reflection.RunType) bool {
 	}
 	if member.Kind == reflection.KindIndexSignature {
 		if ctx.flags&flagsJsonWire != 0 {
-			indexKey := ctx.deref(member.Index)
+			indexKey := ctx.walk.Deref(member.Index)
 			if indexKey != nil && indexKey.Kind == reflection.KindSymbol {
 				return true
 			}
-			return reflection.NonDataOf(ctx.deref(member.Child), ctx.deref) != reflection.Data
+			return reflection.NonDataOf(ctx.walk.Deref(member.Child), ctx.walk.Deref) != reflection.Data
 		}
 		return false
 	}
-	return reflection.NonDataOf(ctx.deref(member.Child), ctx.deref) != reflection.Data
+	return reflection.NonDataOf(ctx.walk.Deref(member.Child), ctx.walk.Deref) != reflection.Data
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
 // printDecls prints each named declaration of main.ts through the declaration printer into one standalone file.
@@ -61,10 +62,10 @@ func printDeclsIn(t *testing.T, sources map[string]string, names ...string) stri
 	}
 	lines := printer.FormatImports()
 	for _, entry := range placed {
-		lines = append(lines, convert.ReplaceDeclRefs(entry.Statement, spell))
+		lines = append(lines, typeprint.ReplaceDeclRefs(entry.Statement, spell))
 	}
 	for _, name := range names {
-		lines = append(lines, "export type "+name+" = "+convert.ReplaceDeclRefs(exprs[name], spell)+";")
+		lines = append(lines, "export type "+name+" = "+typeprint.ReplaceDeclRefs(exprs[name], spell)+";")
 	}
 	return strings.Join(lines, "\n") + "\n"
 }

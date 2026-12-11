@@ -14,6 +14,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
 // DeclKind names what a PrintedDecl declares.
@@ -89,47 +90,8 @@ func NewDeclPrinter(resolve func(id string) *reflection.RunType) *DeclPrinter {
 	}
 }
 
-const declRefMark = "\x00"
-
 // printedDeclLabel labels declaration printing diagnostics, which name no source declaration.
 var printedDeclLabel = &declaration{Name: "printed declaration"}
-
-// DeclRef is the placeholder printed text holds for the declaration under key.
-func DeclRef(key string) string { return declRefMark + key + declRefMark }
-
-// ReplaceDeclRefs spells every placeholder in text with spell.
-func ReplaceDeclRefs(text string, spell func(key string) string) string {
-	var out strings.Builder
-	for {
-		start := strings.Index(text, declRefMark)
-		if start < 0 {
-			out.WriteString(text)
-			return out.String()
-		}
-		end := strings.Index(text[start+1:], declRefMark)
-		if end < 0 {
-			out.WriteString(text)
-			return out.String()
-		}
-		out.WriteString(text[:start])
-		out.WriteString(spell(text[start+1 : start+1+end]))
-		text = text[start+1+end+1:]
-	}
-}
-
-// DeclRefKeys lists the placeholder keys text holds, in order of first use.
-func DeclRefKeys(text string) []string {
-	var keys []string
-	seen := map[string]bool{}
-	ReplaceDeclRefs(text, func(key string) string {
-		if !seen[key] {
-			seen[key] = true
-			keys = append(keys, key)
-		}
-		return ""
-	})
-	return keys
-}
 
 // Decl returns the declaration a placeholder key names.
 func (printer *DeclPrinter) Decl(key string) *PrintedDecl { return printer.decls[key] }
@@ -171,7 +133,7 @@ func (printer *DeclPrinter) TypeToString(node *reflection.RunType) (string, erro
 	ctx := printer.context(node.ID)
 	if isRecursiveShape(node) {
 		// A recursive shape is its alias, so every use of it shares one declaration.
-		ctx.rootID = ""
+		ctx.walk.RootID = ""
 	}
 	text, diag := ctx.typeExpr(node)
 	printer.needs.merge(ctx.needs)
@@ -182,8 +144,8 @@ func (printer *DeclPrinter) TypeToString(node *reflection.RunType) (string, erro
 }
 
 func (printer *DeclPrinter) context(rootID string) *printContext {
-	return &printContext{names: printer.names, opts: Options{Target: TargetType}, decl: printedDeclLabel,
-		resolve: printer.resolve, rootID: rootID, declarations: printer, flags: printer.flags, wireHooks: printer.wireHooks}
+	return (&printContext{names: printer.names, opts: Options{Target: TargetType}, decl: printedDeclLabel,
+		declarations: printer, flags: printer.flags, wireHooks: printer.wireHooks}).startWalk(printer.resolve, rootID)
 }
 
 func (printer *DeclPrinter) deref(node *reflection.RunType) *reflection.RunType {
@@ -195,11 +157,7 @@ func (printer *DeclPrinter) deref(node *reflection.RunType) *reflection.RunType 
 
 // isRecursiveShape: a back-edged shape prints once as a named alias; a class or enum closes its cycle by its name.
 func isRecursiveShape(node *reflection.RunType) bool {
-	return node.IsCircular && !isUserClass(node) && node.Kind != reflection.KindEnum
-}
-
-func isUserClass(node *reflection.RunType) bool {
-	return node.Kind == reflection.KindClass && node.ClassRef != nil && node.ClassRef.Builtin == "" && node.ClassRef.Name != ""
+	return node.IsCircular && !typeprint.IsUserClass(node) && node.Kind != reflection.KindEnum
 }
 
 // claim returns base, or base suffixed, so two declarations of one kind never share a key name.
@@ -230,7 +188,7 @@ func (printer *DeclPrinter) fail(key string, diag *Diagnostic) *Diagnostic {
 
 // aliasRef spells a reference to a recursive shape, declaring its alias on first use.
 func (printer *DeclPrinter) aliasRef(ctx *printContext, node *reflection.RunType) (string, *Diagnostic, bool) {
-	if !isRecursiveShape(node) || (node.ID == ctx.rootID && len(ctx.walking) == 0) {
+	if !isRecursiveShape(node) || (node.ID == ctx.walk.RootID && ctx.walk.Depth() == 0) {
 		return "", nil, false
 	}
 	key := "a:" + node.ID
@@ -242,7 +200,7 @@ func (printer *DeclPrinter) aliasRef(ctx *printContext, node *reflection.RunType
 			return "", diag, true
 		}
 	}
-	return DeclRef(key), nil, true
+	return typeprint.DeclRef(key), nil, true
 }
 
 // serializeTypeAlias declares a recursive shape as a named alias.
@@ -274,7 +232,7 @@ func (printer *DeclPrinter) classRef(node *reflection.RunType) (string, *Diagnos
 			return "", diag
 		}
 	}
-	return DeclRef(key), nil
+	return typeprint.DeclRef(key), nil
 }
 
 // expandClassDecl declares a user class with its instance members.
@@ -311,7 +269,7 @@ func (printer *DeclPrinter) builtinRef(node *reflection.RunType) string {
 	if _, done := printer.decls[key]; !done {
 		printer.add(&PrintedDecl{Key: key, Kind: DeclBuiltin, Name: node.ClassRef.Builtin, NodeID: node.ID})
 	}
-	return DeclRef(key)
+	return typeprint.DeclRef(key)
 }
 
 // enumRef spells an enum, declaring it on first use: its name and members make its id.
@@ -325,7 +283,7 @@ func (printer *DeclPrinter) enumRef(node *reflection.RunType) (string, *Diagnost
 			return "", diag
 		}
 	}
-	return DeclRef(key), nil
+	return typeprint.DeclRef(key), nil
 }
 
 // expandEnumDecl declares an enum with its members, sorted by name.
@@ -381,7 +339,7 @@ func (printer *DeclPrinter) uniqueSymbolKey(memberName string) (string, bool) {
 	if _, done := printer.decls[key]; !done {
 		printer.add(&PrintedDecl{Key: key, Kind: DeclUniqueSymbol, Name: name})
 	}
-	return DeclRef(key), true
+	return typeprint.DeclRef(key), true
 }
 
 // uniqueSymbolText spells a unique symbol type as `typeof` its key; a .d.ts symbol's description is its declared name.
@@ -397,7 +355,7 @@ func (ctx *printContext) uniqueSymbolText(node *reflection.RunType) (string, *Di
 // classBody mirrors TypeScript's typeElementsToClassElements; as in the id, inherited members flatten in, statics drop.
 func (ctx *printContext) classBody(node *reflection.RunType) (string, *Diagnostic) {
 	var parts []string
-	if hasFlag(node, reflection.FlagPrivateFields) {
+	if typeprint.HasFlag(node, reflection.FlagPrivateFields) {
 		parts = append(parts, "#private")
 	}
 	members, indexes, diag := ctx.objectMembers(node)
@@ -494,26 +452,6 @@ func MakeUniqueName(base string, taken func(name string) bool) string {
 		name = base + "$" + strconv.Itoa(index)
 	}
 	return name
-}
-
-// TypeModuleKey is the placeholder key a type-module printer gives a referenced child node.
-func TypeModuleKey(typeID string) string { return "t:" + typeID }
-
-// TypeModuleID reads a placeholder key back to its node id, false for any other key.
-func TypeModuleID(key string) (string, bool) { return strings.CutPrefix(key, "t:") }
-
-// wireModuleKey is the placeholder key a wire-type printer gives a referenced child node.
-func wireModuleKey(typeID string) string { return "w:" + typeID }
-
-// WireModuleID reads a wire placeholder key back to its node id, false for any other key.
-func WireModuleID(key string) (string, bool) { return strings.CutPrefix(key, "w:") }
-
-// typeModuleWorthy: a node printed in its own type module, the kinds users name; platform classes and atoms inline.
-func typeModuleWorthy(node *reflection.RunType) bool {
-	if node.Kind == reflection.KindClass {
-		return isUserClass(node)
-	}
-	return referenceWorthy(node)
 }
 
 // NewTypeModulePrinter prints the DataOnly<T> projection of a node with every reference-worthy child a

@@ -8,18 +8,19 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
 // builderExpr renders the value-first builder spelling of a node.
 func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnostic) {
-	node = ctx.deref(node)
+	node = ctx.walk.Deref(node)
 	if node == nil {
 		return "", unsupportedDiag(&reflection.RunType{Kind: reflection.KindRef}, ctx.decl)
 	}
 	if refText, refDiag, isRef := ctx.declRef(node, TargetBuilders); isRef {
 		return refText, refDiag
 	}
-	leave, entered := ctx.enter(node)
+	leave, entered := ctx.walk.Enter(node)
 	if !entered {
 		return "", ctx.anonymousCycleDiag()
 	}
@@ -274,18 +275,18 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 		}
 		return rt(fmt.Sprintf("object({%s}%s)", strings.Join(parts, ", "), bagText))
 	case reflection.KindTuple:
-		shape, ok := ctx.tupleMembers(node)
+		shape, ok := typeprint.TupleMembers(ctx.walk, node)
 		if !ok {
 			return "", unsupportedDiag(node, ctx.decl)
 		}
 		// A `never` rest is uninhabited, so TypeScript folds `[T, ...never[]]` into a shape the
 		// rebuilt `rest: RT.never()` does not resolve back to: the group spelling is NOT id-exact
 		// here, while the type-argument escape is.
-		if shape.rest != nil && shape.rest.Kind == reflection.KindNever {
+		if shape.Rest != nil && shape.Rest.Kind == reflection.KindNever {
 			return ctx.builderEscape(node)
 		}
 		// `Readonly<>` over the labels carrier intersection is no longer a tuple, so only the escape keeps it.
-		if node.Readonly && shape.labeled {
+		if node.Readonly && shape.Labeled {
 			return ctx.builderEscape(node)
 		}
 		// Every tuple prints the GROUP form and only the groups it has, since naming them is what
@@ -299,7 +300,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 				if diag != nil {
 					return "", diag
 				}
-				if shape.labeled {
+				if shape.Labeled {
 					memberText = fmt.Sprintf("%s.slot(%s, %s)", ctx.names.RT, quoteSingle(labels[i]), memberText)
 				}
 				parts = append(parts, memberText)
@@ -307,27 +308,27 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 			return "[" + strings.Join(parts, ", ") + "]", nil
 		}
 		var groups []string
-		if len(shape.required) > 0 {
-			requiredText, diag := renderList(shape.required, shape.requiredLabels)
+		if len(shape.Required) > 0 {
+			requiredText, diag := renderList(shape.Required, shape.RequiredLabels)
 			if diag != nil {
 				return "", diag
 			}
 			groups = append(groups, "required: "+requiredText)
 		}
-		if len(shape.optional) > 0 {
-			optionalText, optDiag := renderList(shape.optional, shape.optionalLabels)
+		if len(shape.Optional) > 0 {
+			optionalText, optDiag := renderList(shape.Optional, shape.OptionalLabels)
 			if optDiag != nil {
 				return "", optDiag
 			}
 			groups = append(groups, "optional: "+optionalText)
 		}
-		if shape.rest != nil {
-			restText, restDiag := ctx.builderExpr(shape.rest)
+		if shape.Rest != nil {
+			restText, restDiag := ctx.builderExpr(shape.Rest)
 			if restDiag != nil {
 				return "", restDiag
 			}
-			if shape.labeled {
-				restText = fmt.Sprintf("%s.slot(%s, %s)", ctx.names.RT, quoteSingle(shape.restLabel), restText)
+			if shape.Labeled {
+				restText = fmt.Sprintf("%s.slot(%s, %s)", ctx.names.RT, quoteSingle(shape.RestLabel), restText)
 			}
 			groups = append(groups, "rest: "+restText)
 		}
@@ -356,9 +357,9 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 func (ctx *printContext) funcSlotForm(node *reflection.RunType) (string, bool, *Diagnostic) {
 	var slotParts []string
 	for _, paramRef := range node.Parameters {
-		param := ctx.deref(paramRef)
-		if param == nil || param.Name == "" || param.Optional || hasFlag(param, "rest") ||
-			param.DefaultVal != nil || hasFlag(param, "nonLiteralDefault") {
+		param := ctx.walk.Deref(paramRef)
+		if param == nil || param.Name == "" || param.Optional || typeprint.HasFlag(param, "rest") ||
+			param.DefaultVal != nil || typeprint.HasFlag(param, "nonLiteralDefault") {
 			return "", false, nil
 		}
 		childText, childDiag := ctx.builderExpr(param.Child)
@@ -367,7 +368,7 @@ func (ctx *printContext) funcSlotForm(node *reflection.RunType) (string, bool, *
 		}
 		slotParts = append(slotParts, fmt.Sprintf("%s.slot(%s, %s)", ctx.names.RT, quoteSingle(param.Name), childText))
 	}
-	returnNode := ctx.deref(node.Return)
+	returnNode := ctx.walk.Deref(node.Return)
 	ctx.needs.useRT = true
 	if len(slotParts) == 0 {
 		// An omitted `params` group spells `() => R` exactly, so an empty list never prints.

@@ -69,6 +69,9 @@ type Diagnostic struct {
 	Message  string   `json:"message"`
 }
 
+// Error lets a diagnostic travel through the type walk as its error.
+func (diag *Diagnostic) Error() string { return diag.Message }
+
 // Options selects the conversion target for a run.
 type Options struct {
 	Target Target

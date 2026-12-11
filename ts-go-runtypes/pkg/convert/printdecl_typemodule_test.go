@@ -11,6 +11,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
 // typeModules prints the named aliases of main.ts and every module they reach, keyed by type id, placeholders as T_<id>.
@@ -22,7 +23,7 @@ func typeModules(t *testing.T, source string, names ...string) (roots map[string
 	typeChecker := session.Checker()
 	printer := convert.NewTypeModulePrinter(session.Cache().NodeByID)
 	spell := func(key string) string {
-		id, ok := convert.TypeModuleID(key)
+		id, ok := typeprint.TypeModuleID(key)
 		if !ok {
 			t.Fatalf("unexpected placeholder %q", key)
 		}
@@ -49,9 +50,9 @@ func typeModules(t *testing.T, source string, names ...string) (roots map[string
 		if err != nil {
 			t.Fatalf("print %s: %v", node.ID, err)
 		}
-		modules[node.ID] = convert.ReplaceDeclRefs(text, spell)
-		for _, key := range convert.DeclRefKeys(text) {
-			id, _ := convert.TypeModuleID(key)
+		modules[node.ID] = typeprint.ReplaceDeclRefs(text, spell)
+		for _, key := range typeprint.DeclRefKeys(text) {
+			id, _ := typeprint.TypeModuleID(key)
 			queue = append(queue, session.Cache().NodeByID(id))
 		}
 	}
@@ -163,7 +164,7 @@ export type Fn = () => void;
 	}
 
 	spellWire := func(key string) string {
-		id, ok := convert.WireModuleID(key)
+		id, ok := typeprint.WireModuleID(key)
 		if !ok {
 			t.Fatalf("unexpected wire placeholder %q", key)
 		}
@@ -178,7 +179,7 @@ export type Fn = () => void;
 	if len(imports) != 0 {
 		t.Errorf("wire type should have no format imports, got %v", imports)
 	}
-	payloadSpelled := convert.ReplaceDeclRefs(payloadText, spellWire)
+	payloadSpelled := typeprint.ReplaceDeclRefs(payloadText, spellWire)
 	for _, want := range []string{
 		"big: string",
 		"litBig: '42'",
@@ -299,8 +300,8 @@ func TestWireTypeModulePrinter_OverlappingIndexSignatures(t *testing.T) {
 	if err != nil {
 		t.Fatalf("print overlapping wire index sigs: %v", err)
 	}
-	spelled := convert.ReplaceDeclRefs(text, func(key string) string {
-		id, _ := convert.WireModuleID(key)
+	spelled := typeprint.ReplaceDeclRefs(text, func(key string) string {
+		id, _ := typeprint.WireModuleID(key)
 		return "W_" + id
 	})
 	want := "{[key: string]: W_u | string; [key: number]: string}"

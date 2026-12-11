@@ -279,6 +279,9 @@ func parseConsts(filename, typeName, prefix string) ([]kindEntry, error) {
 			}
 
 			for _, name := range valueSpec.Names {
+				if name.Name == kindCountName {
+					continue
+				}
 				result = append(result, kindEntry{
 					GoName: name.Name,
 					JsName: goNameToJsName(name.Name, prefix),
@@ -289,6 +292,9 @@ func parseConsts(filename, typeName, prefix string) ([]kindEntry, error) {
 	}
 	return result, nil
 }
+
+// kindCountName is the count sentinel closing the kind block, not a kind the TS mirror spells.
+const kindCountName = "NumKinds"
 
 // evalIntExpr handles the subset of constant expressions our protocol
 // consts actually use: integer literals and unary minus. Anything else
