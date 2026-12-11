@@ -1,9 +1,11 @@
 package typefunctions
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -33,6 +35,48 @@ func nestedContainersDump() protocol.Dump {
 	return protocol.Dump{RunTypes: nodes}
 }
 
+var depLookupType = regexp.MustCompile(`utl\.getRT<(.*?)>\('`)
+var untypedWord = regexp.MustCompile(`\b(any|unknown)\b`)
+
+// TestRenderTypedDepLookups_NestedContainers: under target scriptc every nested dep lookup names T_<id> / W_<id>, never any / unknown.
+func TestRenderTypedDepLookups_NestedContainers(t *testing.T) {
+	typedInput := []string{constants.TypedInputOption}
+	for _, tc := range []struct {
+		family  string
+		options []string
+	}{
+		{"prepareForJsonClone", nil},
+		{"restoreFromJsonClone", typedInput},
+		{"parseClone", typedInput},
+		{"removeUnknownKeys", nil},
+		{"validate", typedInput},
+		{"validationErrors", typedInput},
+	} {
+		t.Run(tc.family, func(t *testing.T) {
+			root := ExtraRoot{ID: "root"}
+			if tc.options != nil {
+				root = ExtraRoot{ID: "root", VariantSuffix: constants.ValidateVariantSuffix(tc.options), Options: tc.options}
+			}
+			opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}
+			rendered := joinEntries(t, FamilyByKey(tc.family).Collect(nestedContainersDump(), opts, []ExtraRoot{root}))
+			assertTypedLookups(t, tc.family, rendered)
+		})
+	}
+	for _, tag := range []string{"jeCL", "jdCL"} {
+		composite, _ := constants.JsonCompositeByTag(tag)
+		dump := nestedContainersDump()
+		var rootRT *reflection.RunType
+		for _, node := range dump.RunTypes {
+			if node.ID == "root" {
+				rootRT = node
+			}
+		}
+		refTable := refTableOf(dump.RunTypes...)
+		entry := collectJsonCompositeEntry(rootRT, tag, composite, RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}, entrymodules.Graph{}, refTable, nil, false)
+		assertTypedLookups(t, tag, entry.ArgsText())
+	}
+}
+
 // TestRenderFormatTransform_CastsBrandedWrites: a typed format body writes a transformed string back as its branded type.
 func TestRenderFormatTransform_CastsBrandedWrites(t *testing.T) {
 	opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}
@@ -43,5 +87,22 @@ func TestRenderFormatTransform_CastsBrandedWrites(t *testing.T) {
 	}
 	if strings.Contains(rendered, "as unknown as") || strings.Contains(rendered, "v: any") {
 		t.Errorf("format body must be typed:\n%s", rendered)
+	}
+}
+
+func assertTypedLookups(t *testing.T, family, rendered string) {
+	t.Helper()
+	lookups := depLookupType.FindAllStringSubmatch(rendered, -1)
+	if len(lookups) == 0 {
+		t.Fatalf("%s rendered no typed dep lookup:\n%s", family, rendered)
+	}
+	for _, lookup := range lookups {
+		// The decoder's loose fallback entry keeps its unknown input until that fallback goes.
+		if family == "jdCL" && strings.HasPrefix(lookup[1], "(v: unknown) => T_") {
+			continue
+		}
+		if untypedWord.MatchString(lookup[1]) || !strings.Contains(lookup[1], "T_") {
+			t.Errorf("%s dep lookup is not typed: %s", family, lookup[0])
+		}
 	}
 }
