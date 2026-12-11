@@ -142,3 +142,17 @@ func (g *sourceTypeGen) Parameter(w *typeprint.Walk, n *reflection.RunType) (str
 func (g *sourceTypeGen) Union(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
 	return g.ctx.unionText(n, nil)
 }
+
+// Reference names a node the conversion set declares.
+func (g *sourceTypeGen) Reference(_ *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
+	text, diag, isRef := g.ctx.declRef(n, TargetType)
+	return text, isRef, errOf(diag)
+}
+
+func (g *sourceTypeGen) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
+	return "", g.ctx.anonymousCycleDiag()
+}
+
+func (g *sourceTypeGen) Meta(_ *typeprint.Walk, n *reflection.RunType, base string) (string, error) {
+	return g.ctx.metaText(n, base)
+}
