@@ -44,6 +44,15 @@ The implementer plans the details. Two steps, in order:
    comes from what `serialize` returns (today `W_<id>` of a class is its data shape). The class arms are in
    `ts-go-runtypes/pkg/cachegen/typefunctions/class_serializer.go` (`registryClassName` gates the registry off
    under scriptc), `parse.go`, `typed_wire.go`, `noop_types.go`, `union_flat_layout.go` (`atomicEncodeDispatch`).
+   Cover every registration shape:
+   - No handler (auto `new cls()` for a zero-arg class) or `deserialize` only: the wire type is the data
+     projection, and `deserialize` is called through a typed entry.
+   - A typed `serialize`: read its return type at the marker site (the checker sees the object literal passed,
+     not just the declared `unknown`). This is a scanner change.
+   - A `serialize` typed `unknown` / `any`, or a handler the checker cannot read: print `unknown` and let the
+     scriptc build report it.
+   Once registration works, delete the `marker-scriptc-class-serializer-ignored` warning
+   (`class_serializer_reg.go`), its catalog row and its example.
 
 Two runtime-library dynamic-tier findings show up under `--strict` once a class sits in a union decoder
 (`createJsonDecoderFn<Plain | {z: number}>()`), before and after the scriptc registry skip:
@@ -68,6 +77,8 @@ this change touched, review its report against the code, and commit it as its ow
 
 - The repro builds with `--strict --tier static-only`, and the strict suite (`features/scriptcStrictFastPath`)
   round-trips a registered class and a class inside a union on both `getRunTypeId` call shapes.
-- Go tests pin the typed registry lookup under scriptc and the serialize-derived wire type.
+- Go tests, paired over both `getRunTypeId` call shapes, pin the typed registry lookup under scriptc, the
+  marker-site `serialize` read, a no-handler and a `deserialize`-only registration, and a `serialize` typed
+  `unknown` (prints `unknown`).
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.

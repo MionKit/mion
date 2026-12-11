@@ -73,20 +73,28 @@ Differences from the plan below:
    scriptc 0.5.1 has no array form for `never` (SC2009), and union restore bodies pass `any` into a `never` param.
 2. **Non-data roots**: the lookup type and decoder / parse result are `never`, the encoder keeps
    `string | undefined` as its result and takes `v: T_<id>`. The always-throw body is unchanged.
-3. **Void / undefined roots**: the encoder takes `v: T_<id>` (its wire prints `undefined`). Decoders are
-   untouched: the `[null]` wrap reads through the restore primitive, whose loose `unknown` input is the separate
-   dep-lookup work.
+3. **Void / undefined roots**: the encoder takes `v: T_<id>` (its wire prints `undefined`). The decoder keeps
+   the `!hasWire` parse body, and its restore lookup drops the `any` override for the plain
+   `(v: unknown) => T_<id>`. That is the final form, not a remainder: the payload is the `[null]` envelope, not
+   `W_<id>`, so `unknown` is the honest input type, and it builds under `--strict --tier static-only`.
 4. **Classes under scriptc skip the serializer registry entirely**: every class encodes, decodes and parses
    through its structural path, fully typed (`registryClassName` in `class_serializer.go`, plus the union
    dispatch in `union_flat_layout.go`). `registerClassSerializer` itself does not compile under scriptc strict
    (SC2009 on the `DataOnly<T>` parameter of `deserialize`), so the registered-class steps moved to a new todo,
-   together with the typed registry and the `serialize`-derived wire type. The union wire layout stays
-   target-independent. The disk cache fingerprint now includes the target (v16), since the class bodies differ.
-5. **The internal error is a warning** (`internal-wire-type-unprintable`, LevelWarning): the build still
-   succeeds with the old `unknown` fallback, and the warning sits at the type's first call site.
-6. **Found and filed in this PR**: a property whose union has no data arm (`{x: ArrayBufferLike}`) keeps the
-   property with value type `never`, unlike `DataOnly<T>`, so its scriptc decoder fails to compile. Older than
-   this change; filed as its own todo.
+   together with the typed registry and the `serialize`-derived wire type. Fixing SC2009 here means reshaping the
+   public `ClassSerializerHandler<T>` type, a public API change; the split was approved for that reason. A
+   `registerClassSerializer` call under scriptc now warns (`marker-scriptc-class-serializer-ignored`) instead of
+   being silently ignored. The union wire layout stays target-independent. The disk cache fingerprint (v16) keys on
+   a `Scriptc` flag, since the class bodies differ.
+5. **The internal error is a graph-scope warning** (`internal-wire-type-unprintable`, LevelWarning): the build
+   still succeeds with the old `unknown` fallback. It names the type and carries no call site, since the type's
+   call sites include calls that never reach the wire printer.
+6. **Found and fixed in this PR**: a property whose union has no data member (`{x: ArrayBufferLike}`) kept the
+   property with value type `never`, unlike `DataOnly<T>`, so its scriptc decoder failed to compile.
+   `reflection.NonDataOf` now classes such a union as non-data, so the property leaves the wire like any other
+   non-data property.
+7. **Tests**: the void and non-data root checks live in the resolver tests (`scriptc_mode_test.go`, static and
+   value forms), not `json_composite_test.go`: they assert the inner functions and lookups, not the factory type.
 
 ## Plan
 
@@ -168,7 +176,8 @@ this change touched, review its report against the code, and commit it as its ow
 
 - Under `target: 'scriptc'` `StripWireTypeRef` is never reached; every JSON function's type has a `W_<id>` or an
   always-throw `never` signature, except a class `serialize` handler typed `unknown` (left for scriptc to report)
-  and a `parseClone` override. `hasWire` cases 1 and 2 no longer occur under scriptc.
+  and a `parseClone` override. `hasWire` case 2 no longer occurs under scriptc; case 1 decoders read the `[null]`
+  envelope as `unknown` (What shipped, item 3).
 - `StripWireTypeRef` still serves `--target js --emit-mode ts`, pinned by a test.
 - Go tests pin each group, marker-site reads over both call shapes; CI green.
 - The re-measured result is recorded in this spec.
