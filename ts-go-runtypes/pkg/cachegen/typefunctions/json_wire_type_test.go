@@ -264,3 +264,60 @@ func TestCloneWireTypeGen_EmbedsNothing(t *testing.T) {
 		}
 	}
 }
+
+// Union shapes of the layout tests: a union the encoder wraps prints its envelope, one it writes raw prints its arms.
+func TestCloneWireTypeGen_UnionShapesFollowTheLayout(t *testing.T) {
+	prop := func(id, name, child string, optional bool) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindProperty, Name: name, IsSafeName: true, Optional: optional, Child: makeRef(child)}
+	}
+	object := func(id string, members ...string) *reflection.RunType {
+		children := make([]*reflection.RunType, len(members))
+		for i, member := range members {
+			children[i] = makeRef(member)
+		}
+		return &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: children}
+	}
+	union := func(arms ...string) *reflection.RunType {
+		refs := make([]*reflection.RunType, len(arms))
+		safe := make([]*reflection.RunType, len(arms))
+		for i, arm := range arms {
+			refs[i], safe[i] = makeRef(arm), makeRef(arm)
+		}
+		return &reflection.RunType{ID: "uni", Kind: reflection.KindUnion, Children: refs, SafeUnionChildren: safe}
+	}
+	atoms := []*reflection.RunType{
+		{ID: "str", Kind: reflection.KindString}, {ID: "num", Kind: reflection.KindNumber},
+		{ID: "bln", Kind: reflection.KindBoolean}, {ID: "big", Kind: reflection.KindBigInt},
+		{ID: "fn", Kind: reflection.KindFunction},
+	}
+	for _, shape := range []struct {
+		name  string
+		nodes []*reflection.RunType
+		wraps bool
+		want  string
+	}{
+		{"atomic only", []*reflection.RunType{union("str", "num", "bln")}, false, "boolean | number | string"},
+		{"atom and plain object", []*reflection.RunType{prop("pa", "a", "num", false), object("obj", "pa"), union("str", "obj")},
+			false, "W_obj | string"},
+		{"candidates needing a sub-wrap", []*reflection.RunType{
+			prop("paS", "a", "str", false), prop("paB", "a", "big", false), object("obS", "paS"), object("obB", "paB"),
+			union("obS", "obB")}, true, "[-1, {a: [0, string] | [1, string]}]"},
+		{"optional on one member", []*reflection.RunType{
+			prop("pa", "a", "big", false), prop("pbOpt", "b", "big", true), prop("pb", "b", "big", false),
+			object("obA", "pa", "pbOpt"), object("obB", "pb"), union("obA", "obB")}, true, "[-1, {a?: string; b?: string}]"},
+		{"method sibling strips a candidate", []*reflection.RunType{
+			prop("f0o", "f0", "str", true),
+			{ID: "f0m", Kind: reflection.KindMethodSignature, Name: "f0", IsSafeName: true},
+			prop("f1o", "f1", "big", true), prop("f1f", "f1", "fn", false),
+			object("obA", "f0o", "f1o"), object("obB", "f0m", "f1f"), union("obA", "obB")}, true, "[-1, {f0?: string; f1?: string}]"},
+	} {
+		nodes := append(append([]*reflection.RunType{}, atoms...), shape.nodes...)
+		layout := buildFlatLayout(nodes[len(nodes)-1], layoutCtx(t, nodes))
+		if layout.AtomicNeedsTuple != shape.wraps {
+			t.Errorf("%s: the encoder wraps = %v, the fixture says %v", shape.name, layout.AtomicNeedsTuple, shape.wraps)
+		}
+		if got, err := wireTypeText(t, nodes, "uni", RenderOpts{}); err != nil || got != shape.want {
+			t.Errorf("%s: wire = %q, %v; want %q", shape.name, got, err, shape.want)
+		}
+	}
+}

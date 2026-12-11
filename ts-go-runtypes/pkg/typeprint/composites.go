@@ -159,7 +159,7 @@ func UnionText(w *Walk, n *reflection.RunType, dropArm func(w *Walk, arm *reflec
 		}
 		// An arrow type as a union arm must parenthesize or it is a parse error; a metadata
 		// intersection is fine under `|`.
-		if arm != nil && arm.Kind == reflection.KindFunction && !IsIdentifierText(armText) {
+		if arm != nil && arm.Kind == reflection.KindFunction && !isIdentifierText(armText) {
 			armText = "(" + armText + ")"
 		}
 		parts = append(parts, armText)

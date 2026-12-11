@@ -693,7 +693,7 @@ func (ctx *printContext) typedMember(inClass bool, member *reflection.RunType, k
 		modifiers:     classModifiers(member),
 		// Only a class spells `get` / `set`: a mapped copy can be optional, which an accessor cannot.
 		accessor:    inClass && typeprint.HasFlag(member, reflection.FlagAccessor),
-		accessorTag: accessorTag(member, inClass && !typeless, false),
+		accessorTag: accessorTag(member, inClass && !typeless),
 		typeless:    typeless,
 	}
 }
@@ -758,10 +758,10 @@ func hasSignatureMembers(members []*reflection.RunType) bool {
 
 // accessorTag names the tag keeping a member's id: a copy outside a class, a typeless member, a setter of another type.
 // spelled: the member prints `get` / `set`.
-func accessorTag(member *reflection.RunType, spelled, dataOnly bool) string {
+func accessorTag(member *reflection.RunType, spelled bool) string {
 	noSetter := typeprint.HasFlag(member, reflection.FlagAccessorNoSetter)
 	switch {
-	case dataOnly || !typeprint.HasFlag(member, reflection.FlagAccessor):
+	case !typeprint.HasFlag(member, reflection.FlagAccessor):
 		return ""
 	case spelled && (!noSetter || member.Readonly || member.Optional):
 		return ""
@@ -774,5 +774,5 @@ func accessorTag(member *reflection.RunType, spelled, dataOnly bool) string {
 // unsupportedDiag reports a kind outside the current printer coverage.
 func unsupportedDiag(node *reflection.RunType, decl *declaration) *Diagnostic {
 	return &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(decl),
-		Message: fmt.Sprintf("%s is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", kindLabel(node.Kind))}
+		Message: typeprint.Unsupported(node).Error()}
 }

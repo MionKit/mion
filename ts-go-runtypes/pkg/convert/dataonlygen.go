@@ -152,7 +152,7 @@ func (g *dataOnlyGen) Union(w *typeprint.Walk, n *reflection.RunType) (string, e
 
 // Reference points a nested module-worthy node at its own `T_<id>` module.
 func (g *dataOnlyGen) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
-	return moduleRef(w, n, typeprint.TypeModuleKey)
+	return typeprint.ModuleRef(w, n, typeprint.TypeModuleKey)
 }
 
 func (g *dataOnlyGen) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {

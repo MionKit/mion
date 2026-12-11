@@ -68,11 +68,3 @@ func (ctx *printContext) metaText(node *reflection.RunType, base string) (string
 	}
 	return strings.Join(parts, " & "), nil
 }
-
-// moduleRef points a nested module-worthy node at its own module through key; the root prints in place.
-func moduleRef(w *typeprint.Walk, node *reflection.RunType, key func(id string) string) (string, bool, error) {
-	if w.Depth() > 0 && typeprint.ModuleWorthy(node) {
-		return typeprint.DeclRef(key(node.ID)), true, nil
-	}
-	return "", false, nil
-}

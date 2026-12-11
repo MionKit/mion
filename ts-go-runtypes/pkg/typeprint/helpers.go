@@ -76,6 +76,14 @@ func IsUserClass(n *reflection.RunType) bool {
 	return n.Kind == reflection.KindClass && n.ClassRef != nil && n.ClassRef.Builtin == "" && n.ClassRef.Name != ""
 }
 
+// ModuleRef points a nested module-worthy node at its own module through key; the root prints in place.
+func ModuleRef(w *Walk, n *reflection.RunType, key func(id string) string) (string, bool, error) {
+	if w.Depth() > 0 && ModuleWorthy(n) {
+		return DeclRef(key(n.ID)), true, nil
+	}
+	return "", false, nil
+}
+
 // ModuleWorthy: a node printed in its own type module, the kinds users name; platform classes and atoms inline.
 func ModuleWorthy(n *reflection.RunType) bool {
 	if n.Kind == reflection.KindClass {
@@ -101,14 +109,14 @@ func typeSuffixNeedsParens(n *reflection.RunType) bool {
 // WrapForSuffix parenthesizes text that would misparse under a following suffix, unless it printed
 // as a plain name.
 func WrapForSuffix(n *reflection.RunType, text string) string {
-	if !typeSuffixNeedsParens(n) || IsIdentifierText(text) {
+	if !typeSuffixNeedsParens(n) || isIdentifierText(text) {
 		return text
 	}
 	return "(" + text + ")"
 }
 
-// IsIdentifierText reports a bare (possibly qualified) identifier spelling.
-func IsIdentifierText(text string) bool {
+// isIdentifierText reports a bare (possibly qualified) identifier spelling.
+func isIdentifierText(text string) bool {
 	if text == "" {
 		return false
 	}
@@ -138,8 +146,8 @@ func HasFlag(n *reflection.RunType, flag string) bool {
 	return false
 }
 
-// TemplateLiteralText reconstructs the backtick spelling from the reflected texts and spans.
-func TemplateLiteralText(n *reflection.RunType) (string, bool) {
+// templateLiteralText reconstructs the backtick spelling from the reflected texts and spans.
+func templateLiteralText(n *reflection.RunType) (string, bool) {
 	payload, ok := n.Literal.(map[string]any)
 	if !ok {
 		return "", false
