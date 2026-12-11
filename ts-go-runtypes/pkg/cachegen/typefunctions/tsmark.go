@@ -263,7 +263,7 @@ func innerArgType(tag, typeID string, typedInput bool, index int) string {
 	return withType(sig.innerArgs[index], typeID)
 }
 
-// paramAnnotation spells a parameter's annotation; a `?` prefix on argType marks the parameter optional.
+// paramAnnotation turns a `?` prefix on argType into an optional parameter.
 func paramAnnotation(argType string) string {
 	if optional, ok := strings.CutPrefix(argType, "?"); ok {
 		return "?: " + optional

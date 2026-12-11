@@ -59,7 +59,7 @@ func (FormatTransformEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ C
 	switch rt.Kind {
 	case reflection.KindString:
 		if expr := nodeFormatTransform(rt, v); expr != "" {
-			// A transform returns a plain string, which the typed body writes back as the member's branded type.
+			// A transform returns a plain string; cast it back to the member's branded type.
 			return RTCode{Code: v + " = " + ctx.walker.tsAnn("(") + expr + ctx.walker.tsAnn(") as "+TypeRef(rt.ID)), Type: CodeE}
 		}
 		return RTCode{Code: "", Type: CodeS}
