@@ -5,11 +5,11 @@ status: ready
 created: 2026-12-11
 ---
 
-# scriptc 0.5.1: report two compiler bugs upstream
+# scriptc 0.5.1: report three compiler bugs upstream
 
 ## Why
 
-Both bugs forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
+All three forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
 `node_modules/.bin/scriptc build x.ts -o x`, run `./x`, compare with `node x.ts`. File each as a scriptc issue with
 the repro, then drop the matching mion workaround once a scriptc release fixes it.
 
@@ -60,3 +60,26 @@ mion workarounds:
   once scriptc is fixed, so the nested typed test covers this case again.
 - Typed format transforms read a branded member as `(v.x as string)` in
   `ts-go-runtypes/pkg/cachegen/typefunctions/formattransform.go`.
+
+## 3. An object literal typed as a recursive JSON union throws at run time
+
+Node runs this fine. The binary builds and then throws.
+
+```ts
+type V = string | number | boolean | null | V[] | {[key: string]: V};
+type Doc = {[key: string]: V};
+function make(): Doc {
+  return {p: {at: {anyOf: [{prefixItems: [{x: 0}, {y: 's'}]}]}}};
+}
+console.log(JSON.stringify(make()));
+// binary: Uncaught TypeError: a '{ [key: string]: (...)[] | boolean | number | null | ... | string }' value is not
+// representable in the target union (a value narrowed or asserted past it still held it)
+```
+
+The same literal returned from a function typed `any`, then assigned to `Doc`, works. So does the same shape with
+other key names (`{p: {a: {b: [{c: [{x: 0}, {y: 's'}]}]}}}`).
+
+mion workaround:
+
+- The `jsc` row in `tsmark.go` is loose: the schema body returns `any` and the factory casts it to
+  `() => JsonSchemaDoc`. Guarded by the native `features/jsonSchemaUnionWire` suite.

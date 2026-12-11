@@ -148,7 +148,8 @@ this change touched, review its report against the code, and commit it as its ow
   and casts back to its branded type (`v.a = ((v.a as string).toLowerCase()) as T_<id>`; scriptc 0.5.1 has no lowering for
   string methods on a brand carrying a tuple param) and a loop element is asserted non-null (`v[i]!`). `jsc` is
   `() => JsonSchemaDoc`, with `JsonSchemaDoc` exported from `@mionjs/run-types/runtime` and its
-  inner fn taking `_v?: undefined` (the walker's arg slot). `csr` is `(v: T_<id>) => string | null`. The
+  inner fn taking `_v?: undefined` (the walker's arg slot) and returning `any`: scriptc throws building the schema
+  literal as the recursive `JsonSchemaDoc` union, so the factory casts the body (native `jsonSchemaUnionWire`). `csr` is `(v: T_<id>) => string | null`. The
   `sigFromJson` change for `rjs` / `prs*` waits with the wire-side step above. A `fmt` body that reaches a readonly
   property, array or tuple keeps `v: any`: it writes members back in place, which TS refuses there.
 - Strict suite: the new nested case covers typed-input validate, prepareForJson, the encoder, removeUnknownKeys and
