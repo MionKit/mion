@@ -73,6 +73,9 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
 # just the changing @mionjs/* + @mionjs/* on top from verdaccio.
 #
 # Placed after the /e2e install so a mion-only bump never re-runs the heavier one.
+#
+# clang: scriptc (baked below) links the mion-scriptc lane's native binary with it.
+RUN apt-get update && apt-get install -y --no-install-recommends clang && rm -rf /var/lib/apt/lists/*
 WORKDIR /e2e-mion
 COPY _deps-mion/package.json _deps-mion/pnpm-workspace.yaml _deps-mion/.npmrc ./
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \

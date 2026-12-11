@@ -94,6 +94,8 @@ test('@acme/api-types: types only, the marker, the manifest and the pure fns, an
   }
   const javascript = entries.filter((entry) => entry.endsWith('.js') && !entry.startsWith('package/mion-pure-fns/'));
   assert.deepEqual(javascript, [], 'no server JavaScript');
+  const sources = entries.filter((entry) => /\.[cm]?ts$/.test(entry) && !/\.d\.[cm]?ts$/.test(entry));
+  assert.deepEqual(sources, [], 'no TypeScript source, only declarations');
   assert.ok(!entries.includes('package/audit.d.ts') && !entries.includes('package/internal.d.ts'), 'files only server-only code uses stay out');
   const dts = execFileSync('tar', ['-xzOf', TYPES_TARBALL, 'package/index.d.ts'], {encoding: 'utf8'});
   for (const serverOnly of ['serverRaw', 'serverAudit', 'AuditLog', 'RawSecret', 'startServer']) {
