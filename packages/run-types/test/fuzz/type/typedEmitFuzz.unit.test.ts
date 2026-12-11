@@ -58,16 +58,18 @@ describe('typed-emit lane rules', () => {
     const body = (b: string) => `{return ${b}}return Eq2V_a}}`;
     const typed = TYPED.replace(
       body('v === 1'),
-      body("((v as any).f as any).k === 1&&typeof(v.f as any).k==='number'&&(v.slice(3) as any[]).length>0")
+      body(
+        "((v as any).f as any).k === 1&&typeof(v.f as any).k==='number'&&(v.slice(3) as any[]).length>0&&[(v.f as any)].length>0"
+      )
     );
     const both = BOTH.replace(
       'function Eq2V_a(v){return v === 1}return Eq2V_a}',
-      "function Eq2V_a(v){return v.f.k === 1&&typeof v.f.k==='number'&&v.slice(3).length>0}return Eq2V_a}"
+      "function Eq2V_a(v){return v.f.k === 1&&typeof v.f.k==='number'&&v.slice(3).length>0&&[v.f].length>0}return Eq2V_a}"
     );
     expect(stripParityViolation('Eq2V_a', typed, both)).toBeNull();
     const call = TYPED.replace(
       body('v === 1'),
-      body("f(v.f).k === 1&&typeof(v.f as any).k==='number'&&(v.slice(3) as any[]).length>0")
+      body("f(v.f).k === 1&&typeof(v.f as any).k==='number'&&(v.slice(3) as any[]).length>0&&[(v.f as any)].length>0")
     );
     expect(stripParityViolation('Eq2V_a', call, both)).toMatch(/differs/);
   });
