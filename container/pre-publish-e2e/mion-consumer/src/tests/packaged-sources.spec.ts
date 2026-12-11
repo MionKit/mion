@@ -104,11 +104,11 @@ describe('published tarballs ship type definitions, never sources', () => {
                     return;
                 }
                 expect((manifest as {scriptc?: unknown}).scriptc, `${name} marks its sources for scriptc`).toEqual({source: true});
-                const outside = sources.filter((file) => !file.startsWith(resolve(root, 'src') + '/'));
+                const outside = sources.filter((file) => !file.startsWith('src/'));
                 expect(outside, `${name} ships TypeScript outside src/`).toEqual([]);
                 const targets = collectCondition(manifest.exports, 'scriptc');
                 expect(targets.length, `${name}: no scriptc condition`).toBeGreaterThan(0);
-                for (const target of targets) expect(sources, `${target} is not shipped`).toContain(resolve(root, target));
+                for (const target of targets) expect(sources, `${target} is not shipped`).toContain(target.replace(/^\.\//, ''));
             });
 
             it('does not ship spec, test or tsc build-info files', () => {
