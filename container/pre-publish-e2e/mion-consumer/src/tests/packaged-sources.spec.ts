@@ -7,7 +7,7 @@
 
 import {describe, it, expect} from 'vitest';
 import {execFileSync} from 'node:child_process';
-import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs';
+import {existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -65,6 +65,9 @@ function collectCondition(exportsField: unknown, condition: string, out: string[
     return out;
 }
 
+/** Ships each src .ts beside its dist .js for scriptc (`"scriptc": {"source": true}`), declarations under dist/types. */
+const scriptcSourcePackages = new Set(['@mionjs/run-types']);
+
 describe('published tarballs ship type definitions, never sources', () => {
     for (const name of publicPackages) {
         describe(name, () => {
@@ -92,6 +95,21 @@ describe('published tarballs ship type definitions, never sources', () => {
             it('ships no declaration maps, which would have nothing to point at', () => {
                 const maps = walk(root).filter((file) => file.endsWith('.d.ts.map'));
                 expect(maps, `${name}: dangling declaration maps: ${maps.join(', ')}`).toEqual([]);
+            });
+
+            it('ships TypeScript only beside its JavaScript, for scriptc, and never beside a declaration', () => {
+                const files = walk(root);
+                const sources = files.filter((file) => /\.[cm]?ts$/.test(file) && !/\.d\.[cm]?ts$/.test(file));
+                if (!scriptcSourcePackages.has(name)) {
+                    expect(sources, `${name} ships TypeScript sources`).toEqual([]);
+                    return;
+                }
+                expect((manifest as {scriptc?: unknown}).scriptc, `${name} marks its sources for scriptc`).toEqual({source: true});
+                expect(sources.length, `${name}: no TypeScript shipped for scriptc`).toBeGreaterThan(0);
+                for (const source of sources) {
+                    expect(files, `${source} has no JavaScript beside it`).toContain(source.replace(/\.ts$/, '.js'));
+                    expect(files, `${source} has a declaration beside it`).not.toContain(source.replace(/\.ts$/, '.d.ts'));
+                }
             });
 
             it('does not ship spec, test or tsc build-info files', () => {
@@ -129,4 +147,54 @@ describe('a CommonJS consumer require()s every package', () => {
         const tsc = requireFromConsumer.resolve('typescript/bin/tsc');
         execFileSync(process.execPath, [tsc, '-p', resolve(consumerRoot, 'src/cjs-consumer/tsconfig.json')], {stdio: 'pipe'});
     });
+});
+
+// A shipped .ts reached from a .d.ts (`./x.js` resolves to x.ts first) would be type-checked under the client's own flags.
+const strictFlags = {
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+    target: 'ES2023',
+    types: [],
+    exactOptionalPropertyTypes: true,
+    noUncheckedIndexedAccess: true,
+    noPropertyAccessFromIndexSignature: true,
+    noImplicitOverride: true,
+    noUnusedLocals: true,
+    verbatimModuleSyntax: true,
+};
+
+function publicSubpaths(name: string): string[] {
+    const exportsField = readManifest(name).exports as Record<string, unknown>;
+    return Object.keys(exportsField)
+        .filter((subpath) => !optionalPeerSubpaths.has(subpath) && !subpath.includes('*'))
+        .map((subpath) => (subpath === '.' ? name : `${name}/${subpath.slice(2)}`));
+}
+
+describe('a strict plain-TS client reads declarations only, never a shipped .ts', () => {
+    for (const resolution of ['NodeNext', 'Bundler'] as const) {
+        it(`moduleResolution ${resolution}`, () => {
+            const dir = resolve(consumerRoot, `.strict-client-${resolution.toLowerCase()}`);
+            rmSync(dir, {recursive: true, force: true});
+            mkdirSync(dir);
+            try {
+                const ids = publicPackages.flatMap(publicSubpaths);
+                const imports = ids.map((id, i) => `import type * as m${i} from '${id}';\nexport type T${i} = typeof m${i};`);
+                writeFileSync(resolve(dir, 'package.json'), JSON.stringify({type: 'module'}));
+                writeFileSync(resolve(dir, 'index.ts'), `${imports.join('\n')}\n`);
+                const module = resolution === 'NodeNext' ? 'NodeNext' : 'ESNext';
+                const compilerOptions = {...strictFlags, module, moduleResolution: resolution};
+                writeFileSync(resolve(dir, 'tsconfig.json'), JSON.stringify({compilerOptions, files: ['index.ts']}));
+                const tsc = requireFromConsumer.resolve('typescript/bin/tsc');
+                const listed = execFileSync(process.execPath, [tsc, '-p', dir, '--listFilesOnly'], {encoding: 'utf8'}).split('\n');
+                const mionFiles = listed.filter((file) => file.includes('/node_modules/@mionjs/'));
+                expect(mionFiles.length, 'the client reads the mion declarations').toBeGreaterThan(0);
+                const sources = mionFiles.filter((file) => /\.[cm]?ts$/.test(file) && !/\.d\.[cm]?ts$/.test(file));
+                expect(sources, 'a declaration resolved to a shipped .ts').toEqual([]);
+                execFileSync(process.execPath, [tsc, '-p', dir], {stdio: 'pipe'});
+            } finally {
+                rmSync(dir, {recursive: true, force: true});
+            }
+        });
+    }
 });

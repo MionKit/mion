@@ -12,6 +12,8 @@ packages: []
 allowBuilds:
   esbuild: true
   workerd: false
+  # Its install script fetches the native compiler for the host (the mion-scriptc lane).
+  scriptc: true
 
 # Refuse to resolve package versions younger than 30 days (defeats
 # fast-spreading malicious releases). Applies on fresh resolve. The packages
@@ -20,6 +22,9 @@ allowBuilds:
 minimumReleaseAge: 43200
 minimumReleaseAgeExclude:
   - '@mionjs/*'
+  # Pinned to the root's scriptc, which the root pnpm-workspace.yaml exempts for the same reason.
+  - 'scriptc'
+  - '@scriptc/*'
 
 # Block exotic transitive sources; direct deps may declare any source.
 blockExoticSubdeps: true
