@@ -213,6 +213,7 @@ export const id = getRunTypeId(user);`, constants.TargetScriptc)
 		t.Errorf("static id %q != reflect id %q under target=scriptc", staticResp.Sites[0].ID, reflectResp.Sites[0].ID)
 	}
 }
+
 const scriptcWireHeader = `import {createJsonEncoderFn, createJsonDecoderFn, createJsonParseFn} from '@mionjs/run-types';
 export class Plain { a = 1; b = 'x'; }
 `
