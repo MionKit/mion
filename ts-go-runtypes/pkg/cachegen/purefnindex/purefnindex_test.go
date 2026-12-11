@@ -1010,6 +1010,9 @@ func TestMarker_BuiltinsShipTheirTypes(t *testing.T) {
 			t.Errorf("%s (%s) ships no typed code: rebuild the dist (pnpm run check:builds)", row.BindingName, id)
 			continue
 		}
+		if !purefunctions.TypedStripsToCode(row.Code, row.TypedCode) {
+			t.Errorf("%s (%s): typed code does not strip to its code:\n%s\n---\n%s", row.BindingName, id, row.TypedCode, row.Code)
+		}
 		module := purefunctions.CollectEntries([]purefunctions.Entry{row}, constants.EmitTS)[id].Args[4]
 		if found := untyped.FindString(strings.ReplaceAll(module, "'any'", "")); found != "" && !dynamicByDesign[row.BindingName] {
 			t.Errorf("%s (%s) is typed %q:\n%s", row.BindingName, id, found, module)
