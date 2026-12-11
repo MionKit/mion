@@ -298,6 +298,7 @@ const FIXED_TUPLES_SUITES = [
 const STRICT_SCRIPTC_SUITES = [
   // 2 of the SC6107s are its format and checkUnknowns validators: generated code fetches pure fns untyped (`utl.getPureFn`).
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 2, SC6107: 29}},
+  {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 6, SC6101: 3, SC6107: 168}},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
@@ -1161,7 +1162,8 @@ async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck
     const flagsBySuite = new Map();
     const noRunEntries = [];
     const compiledSuites = suites.filter((suite) => !suite.noCompileReason);
-    const batchableFeatures = noBatch
+    // Strict pins are per suite, so a strict build never shares a binary.
+    const batchableFeatures = noBatch || strictTarget
       ? []
       : compiledSuites.filter((suite) => suite.name.startsWith('features/') && !suite.solo && !suite.shardBounds?.length);
     const batchedKeys = new Set(batchableFeatures.length > 1 ? batchableFeatures.map((suite) => suite.name) : []);
