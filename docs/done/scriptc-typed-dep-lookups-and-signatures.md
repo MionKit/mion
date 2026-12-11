@@ -144,8 +144,9 @@ this change touched, review its report against the code, and commit it as its ow
 - Step 2 NOT shipped (deviation): a circular clone encoder keeps `v: any`. Its cycle guard compares object
   identity, and a scriptc conversion into a typed root copies the object, so the native `CircularGuard` suite missed
   cycles through a Map or Set.
-- Step 3: `fmt` uses the same-type signature (not loose); a format write-back casts to the member's branded type
-  (`v.a = (v.a.toLowerCase()) as T_<id>`) and a loop element is asserted non-null (`v[i]!`). `jsc` is
+- Step 3: `fmt` uses the same-type signature (not loose); a format write-back reads the member as a plain string
+  and casts back to its branded type (`v.a = ((v.a as string).toLowerCase()) as T_<id>`; scriptc 0.5.1 has no lowering for
+  string methods on a brand carrying a tuple param) and a loop element is asserted non-null (`v[i]!`). `jsc` is
   `() => JsonSchemaDoc`, with `JsonSchemaDoc` exported from `@mionjs/run-types/runtime` and its
   inner fn taking `_v?: undefined` (the walker's arg slot). `csr` is `(v: T_<id>) => string | null`. The
   `sigFromJson` change for `rjs` / `prs*` waits with the wire-side step above. A `fmt` body that reaches a readonly
@@ -154,7 +155,11 @@ this change touched, review its report against the code, and commit it as its ow
   format. Left out, each still dynamic for a reason outside this change: typed-input validation errors (they call
   the untyped `getPureFn` error helper), removeUnknownKeys and the decoders over a Map (the `useLooseInner` path and
   the loose decode fallback), the JSON schema fn (the hand-written `createJsonSchemaFn` glue copies its injected
-  args, SC6001). The strict pin stays at `{SC6101: 4, SC6107: 27}`.
+  args, SC6001). The strict pin stays at `{SC6101: 4, SC6107: 27}`. Its array member uses
+  `TF.String<{transform: {lowercase: true}}>`, not `TF.Lowercase`: a `mockSamples` tuple in an array item's brand
+  breaks `.length` on the array property (SC2020, a scriptc bug, pre-existing in typed-input validators). Both
+  scriptc bugs (this one and the silent array copy behind the error collector deviation) are filed with repros as a
+  todo, and listed under the docs page's Compiler Limits.
 
 The long typed-emit soak (10 min, 526 types) was not clean: 56 `tsc` errors in generated bodies over 11 type seeds.
 The same seeds give the same 56 on `main`, so none come from this change; they are filed as their own todo.
@@ -177,5 +182,5 @@ The casts left belong to out-of-scope paths: `useLooseInner` bodies (`pjs`, `ruk
 the loose `sigFromJson` rows, the compact and mutate rows, and override redirects.
 
 This is not the step 4 run (forced strict build over the 224 entries plus bench shards, `--explain-dynamic`). The
-table counts the typed text that decides the tier (lookup types and casts) over a larger corpus instead. The per-family dynamic-tier counts were not re-taken; the strict suite pin
-above is the dynamic-tier check that did run.
+table counts the typed text that decides the tier (lookup types and casts) over a larger corpus instead. The
+per-family dynamic-tier counts were not re-taken; the strict suite pin above is the dynamic-tier check that did run.
