@@ -106,6 +106,62 @@ console.log(isUser(user), encodeUser(user));
 	}
 }
 
+// assertShippedPackageBuilds builds source against a copy of `@mionjs/run-types` as its tarball ships it, with no link to
+// the repo's source: scriptc must compile the `.ts` beside each dist `.js` (`"scriptc": {"source": true}`) and stay clean.
+func assertShippedPackageBuilds(t *testing.T, source, wantOutput string) {
+	t.Helper()
+	binary := realScriptc(t)
+	dir, result := compileScriptc(t, source)
+	shipped, err := testfixtures.ShippedMarkerPackage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel, content := range shipped {
+		writeFile(t, filepath.Join(dir, filepath.FromSlash(rel)), content)
+	}
+	entry := emittedEntry(t, dir, result)
+	app := filepath.Join(dir, "app")
+	run, err := Run(binary, entry, app, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Envelope == nil {
+		t.Fatalf("scriptc printed no envelope (exit %d): %s", run.Status, run.Output)
+	}
+	for _, diag := range Report(run, NewLocator(entry, result)) {
+		if diag.Level == diagnostics.LevelError {
+			t.Errorf("the shipped package must build without errors, got %s: %s", diag.Code, text(diag))
+		}
+	}
+	output, err := exec.Command(app).CombinedOutput()
+	if err != nil {
+		t.Fatalf("the native binary must run: %v %s", err, output)
+	}
+	if got := strings.TrimSpace(string(output)); got != wantOutput {
+		t.Errorf("binary printed %q, want %q", got, wantOutput)
+	}
+}
+
+func TestBuild_ShippedPackageBuilds_StaticForm(t *testing.T) {
+	assertShippedPackageBuilds(t, `import {createJsonEncoderFn, createValidateFn} from '@mionjs/run-types';
+interface User { id: number; name: string }
+const encodeUser = createJsonEncoderFn<User>();
+const isUser = createValidateFn<User>(undefined, {typedInput: true});
+const user: User = {id: 1, name: 'Ada'};
+console.log(isUser(user), encodeUser(user));
+`, `true {"id":1,"name":"Ada"}`)
+}
+
+func TestBuild_ShippedPackageBuilds_ReflectionForm(t *testing.T) {
+	assertShippedPackageBuilds(t, `import {createJsonEncoderFn, createValidateFn} from '@mionjs/run-types';
+interface User { id: number; name: string }
+const user: User = {id: 1, name: 'Ada'};
+const encodeUser = createJsonEncoderFn(user);
+const isUser = createValidateFn(user, {typedInput: true});
+console.log(isUser(user), encodeUser(user));
+`, `true {"id":1,"name":"Ada"}`)
+}
+
 // assertPlainValidatorFails expects the plain validator's dynamic-tier error at its call, with the typedInput hint.
 func assertPlainValidatorFails(t *testing.T, source, callNeedle string) {
 	t.Helper()
