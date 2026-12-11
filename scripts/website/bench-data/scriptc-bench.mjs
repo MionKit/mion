@@ -4,7 +4,7 @@ import {availableParallelism} from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
 import {REPO_ROOT} from '../../lib/env.mjs';
-import {ensureScriptc, execAsync, runPool, SCRIPTC_BIN} from '../../lib/scriptc.mjs';
+import {ensureScriptc, execAsync, runPool, SCRIPTC_BIN, strictPinProblem} from '../../lib/scriptc.mjs';
 
 const BENCH_DIR = path.join(REPO_ROOT, 'container/benchmarks');
 const RESULTS_DIR = process.env.MION_VALIDATION_BENCH_RESULTS_DIR ?? path.join(BENCH_DIR, 'results');
@@ -224,7 +224,7 @@ function stripSkippedCases(casesRoot, sharedMeta, isSkipped) {
   }
 }
 
-async function finalizeStage(stageDir, outDir, binDir, shards, manifest) {
+async function finalizeStage(stageDir, outDir, binDir, shards, manifest, caseFilter = '') {
   const targetScriptc = shards.length > 0 && shards.every((shard) => shard.strict);
   const tsconfig = {
     compilerOptions: {
@@ -270,14 +270,20 @@ async function finalizeStage(stageDir, outDir, binDir, shards, manifest) {
   await runPool(shards, concurrency, async (shard) => {
     const entry = path.join(outDir, 'src', shard.entryFile);
     const bin = path.join(binDir, shard.id);
-    const buildArgs = shard.strict
-      ? ['build', '--strict', '--tier', 'static-only', entry, '-o', bin]
-      : ['build', entry, '-o', bin];
-    const build = await execAsync(SCRIPTC_BIN, buildArgs, {
-      cwd: outDir,
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    });
+    const options = {cwd: outDir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024};
+    if (shard.strict) {
+      const strictArgs = ['build', '--strict', '--tier', 'static-only', '--print', 'diagnostics', entry, '-o', bin];
+      const strict = await execAsync(SCRIPTC_BIN, strictArgs, options);
+      const problem = strictPinProblem(shard.strictDiagnostics ?? {}, strict, caseFilter !== '');
+      if (problem) {
+        failures.push({id: shard.id, output: problem});
+        return;
+      }
+      if (strict.status === 0) return;
+      // Pinned findings only: the default build runs those functions on scriptc's dynamic tier.
+      console.log(`-> ${shard.id}: strict build fails within its pin, built without --strict`);
+    }
+    const build = await execAsync(SCRIPTC_BIN, ['build', entry, '-o', bin], options);
     if (build.status !== 0) failures.push({id: shard.id, output: `${build.stdout}\n${build.stderr}`.trim()});
   });
   if (failures.length > 0) {
@@ -726,14 +732,23 @@ export async function buildScriptcSerialization(caseFilter = '') {
     }
     lines.push(`if (keepSinksAlive() < 0) console.log('');`);
     writeFileSync(path.join(srcDir, entryFile), lines.join('\n') + '\n');
-    shards.push({id, entryFile, group, strict: isStrictShard});
+    // Strict findings of the full REALWORLD shard: generated JSON decoders take `v: any`.
+    const strictDiagnostics = isStrictShard ? {SC6101: 2, SC6107: 9} : undefined;
+    shards.push({id, entryFile, group, strict: isStrictShard, strictDiagnostics});
   }
 
-  return finalizeStage(stageDir, outDir, binDir, shards, {
-    scriptcVersion,
+  return finalizeStage(
+    stageDir,
+    outDir,
+    binDir,
     shards,
-    allCases,
-  });
+    {
+      scriptcVersion,
+      shards,
+      allCases,
+    },
+    caseFilter
+  );
 }
 
 export function runScriptcSerialization({

@@ -189,6 +189,9 @@ JavaScript (SC6107 on 104 functions, SC6101 on 16). Filed as its own todo in thi
 runtime had one error, fixed with a hand-written allow (`classSerializerRegistry.ts:239`).
 
 The strict suite `features/scriptcStrictFastPath` is pinned at `strictDiagnostics: {SC6101: 4, SC6107: 27}`.
+The one strict bench shard, `ser-realworld` in `scriptc-bench.mjs`, is pinned the same way at `{SC6101: 2, SC6107: 9}`
+(its JSON decoders take `v: any`). Within its pin it builds without `--strict` so the benchmark still runs: those
+functions ran on the dynamic tier under the old allow comments too. The pin check moved to `scripts/lib/scriptc.mjs`.
 
 ## Tests
 
