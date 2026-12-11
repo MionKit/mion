@@ -143,63 +143,6 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 			return "never", nil
 		}
 		return strings.Join(sortArms(parts), " | "), nil
-	case reflection.KindTuple:
-		if _, ok := typeprint.TupleMembers(ctx.walk, node); !ok {
-			return "", unsupportedDiag(node, ctx.decl)
-		}
-		if jsonWire && ctx.wireHooks.FixedTuples {
-			return ctx.wireFixedTupleText(node)
-		}
-		var parts []string
-		appendMember := func(memberRef *reflection.RunType) *Diagnostic {
-			member := ctx.walk.Deref(memberRef)
-			inner := ctx.walk.Deref(member.Child)
-			innerText, diag := ctx.typeExpr(inner)
-			if diag != nil {
-				return diag
-			}
-			label := ""
-			if member.Name != "" {
-				label = member.Name
-			}
-			isRest := false
-			for _, flag := range member.Flags {
-				if flag == "rest" {
-					isRest = true
-				}
-			}
-			// Unions, metadata intersections and arrows bind looser than the `?` suffix and the rest
-			// `[]`, so they parenthesize to keep their meaning.
-			if isRest || member.Optional {
-				innerText = typeprint.WrapForSuffix(inner, innerText)
-			}
-			switch {
-			case isRest && label != "":
-				parts = append(parts, fmt.Sprintf("...%s: %s[]", label, innerText))
-			case isRest:
-				parts = append(parts, fmt.Sprintf("...%s[]", innerText))
-			case member.Optional && label != "":
-				parts = append(parts, fmt.Sprintf("%s?: %s", label, innerText))
-			case member.Optional:
-				parts = append(parts, innerText+"?")
-			case label != "":
-				parts = append(parts, fmt.Sprintf("%s: %s", label, innerText))
-			default:
-				parts = append(parts, innerText)
-			}
-			return nil
-		}
-		for _, memberRef := range node.Children {
-			if diag := appendMember(memberRef); diag != nil {
-				return "", diag
-			}
-		}
-		return typeprint.ReadonlyPrefix(node.Readonly && !jsonWire) + "[" + strings.Join(parts, ", ") + "]", nil
-	case reflection.KindFunction:
-		if jsonWire {
-			return ctx.wireNonData(node)
-		}
-		return ctx.functionTypeText(node)
 	}
 	return "", unsupportedDiag(node, ctx.decl)
 }
@@ -212,29 +155,24 @@ func (ctx *printContext) wireNonData(node *reflection.RunType) (string, *Diagnos
 	return "", unsupportedDiag(node, ctx.decl)
 }
 
-func (ctx *printContext) wireFixedTupleText(node *reflection.RunType) (string, *Diagnostic) {
-	parts := make([]string, 0, len(node.Children))
-	for _, memberRef := range node.Children {
-		member := ctx.walk.Deref(memberRef)
-		inner := ctx.walk.Deref(member.Child)
-		innerText, diag := ctx.typeExpr(inner)
-		if diag != nil {
-			return "", diag
-		}
-		switch {
-		case typeprint.HasFlag(member, "rest"):
-			parts = append(parts, typeprint.WrapForSuffix(inner, innerText)+"[]")
-		case member.Optional:
-			marker := "null"
-			if ctx.wireHooks.AbsentMarker != nil {
-				marker = ctx.wireHooks.AbsentMarker(inner)
-			}
-			parts = append(parts, innerText+" | "+marker)
-		default:
-			parts = append(parts, innerText)
-		}
+// fixedTupleMemberText prints tuple member n at its fixed wire slot: an absent optional is its marker, a rest the item array.
+func (ctx *printContext) fixedTupleMemberText(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	inner := w.Deref(n.Child)
+	innerText, err := typeprint.Print(w, inner)
+	if err != nil {
+		return "", err
 	}
-	return "[" + strings.Join(parts, ", ") + "]", nil
+	switch {
+	case typeprint.HasFlag(n, "rest"):
+		return typeprint.WrapForSuffix(inner, innerText) + "[]", nil
+	case n.Optional:
+		marker := "null"
+		if ctx.wireHooks.AbsentMarker != nil {
+			marker = ctx.wireHooks.AbsentMarker(inner)
+		}
+		return innerText + " | " + marker, nil
+	}
+	return innerText, nil
 }
 
 // wireUnionEnvelopeText prints the encoder's [index, value] flat-union wire envelope.
@@ -308,7 +246,7 @@ func (ctx *printContext) functionTypeText(node *reflection.RunType) (string, *Di
 	return fmt.Sprintf("(%s) => %s", paramsText, returnText), nil
 }
 
-// parameterListText renders a signature-bearing node's parameter list.
+// parameterListText renders a signature-bearing node's parameter list, each parameter through the generator.
 func (ctx *printContext) parameterListText(node *reflection.RunType) (string, *Diagnostic) {
 	var parts []string
 	for index, paramRef := range node.Parameters {
@@ -316,37 +254,90 @@ func (ctx *printContext) parameterListText(node *reflection.RunType) (string, *D
 		if param == nil {
 			return "", unsupportedDiag(node, ctx.decl)
 		}
-		if param.DefaultVal != nil || typeprint.HasFlag(param, "nonLiteralDefault") {
-			// A parameter default carries reflection information no printed form spells, so it
-			// refuses rather than drops it.
-			return "", &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
-				Message: fmt.Sprintf("parameter %q carries a default value, which has no conversion spelling yet", param.Name)}
+		text, err := typeprint.PrintMember(ctx.walk, node, index, param)
+		if err != nil {
+			return "", ctx.diagOf(err)
 		}
-		innerText, innerDiag := ctx.typeExpr(param.Child)
-		if innerDiag != nil {
-			return "", innerDiag
-		}
-		name := param.Name
-		if name == "" {
-			name = fmt.Sprintf("arg%d", index)
-		}
-		isRest := false
-		for _, flag := range param.Flags {
-			if flag == "rest" {
-				isRest = true
-			}
-		}
-		switch {
-		case isRest:
-			// A rest parameter's child IS the array type.
-			parts = append(parts, fmt.Sprintf("...%s: %s", name, innerText))
-		case param.Optional:
-			parts = append(parts, fmt.Sprintf("%s?: %s", name, innerText))
-		default:
-			parts = append(parts, fmt.Sprintf("%s: %s", name, innerText))
-		}
+		parts = append(parts, text)
 	}
 	return strings.Join(parts, ", "), nil
+}
+
+// parameterText prints parameter n, the walk's member index naming an unnamed one.
+func (ctx *printContext) parameterText(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	if w.Container() == nil {
+		return "", typeprint.Unsupported(n)
+	}
+	if n.DefaultVal != nil || typeprint.HasFlag(n, "nonLiteralDefault") {
+		// A parameter default carries reflection information no printed form spells, so it
+		// refuses rather than drops it.
+		return "", &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
+			Message: fmt.Sprintf("parameter %q carries a default value, which has no conversion spelling yet", n.Name)}
+	}
+	innerText, err := typeprint.Print(w, n.Child)
+	if err != nil {
+		return "", err
+	}
+	name := n.Name
+	if name == "" {
+		name = fmt.Sprintf("arg%d", w.MemberIndex())
+	}
+	switch {
+	case typeprint.HasFlag(n, "rest"):
+		// A rest parameter's child IS the array type.
+		return fmt.Sprintf("...%s: %s", name, innerText), nil
+	case n.Optional:
+		return fmt.Sprintf("%s?: %s", name, innerText), nil
+	}
+	return fmt.Sprintf("%s: %s", name, innerText), nil
+}
+
+// tupleText prints `[A, B?, ...C[]]`, each member through the generator.
+func (ctx *printContext) tupleText(n *reflection.RunType, readonly bool) (string, error) {
+	if _, ok := typeprint.TupleMembers(ctx.walk, n); !ok {
+		return "", unsupportedDiag(n, ctx.decl)
+	}
+	parts := make([]string, 0, len(n.Children))
+	for index, memberRef := range n.Children {
+		text, err := typeprint.PrintMember(ctx.walk, n, index, ctx.walk.Deref(memberRef))
+		if err != nil {
+			return "", err
+		}
+		parts = append(parts, text)
+	}
+	return typeprint.ReadonlyPrefix(readonly) + "[" + strings.Join(parts, ", ") + "]", nil
+}
+
+// tupleMemberText prints tuple member n: optional, rest and label kept.
+func (ctx *printContext) tupleMemberText(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	if w.Container() == nil {
+		return "", typeprint.Unsupported(n)
+	}
+	inner := w.Deref(n.Child)
+	innerText, err := typeprint.Print(w, inner)
+	if err != nil {
+		return "", err
+	}
+	isRest := typeprint.HasFlag(n, "rest")
+	// Unions, metadata intersections and arrows bind looser than the `?` suffix and the rest
+	// `[]`, so they parenthesize to keep their meaning.
+	if isRest || n.Optional {
+		innerText = typeprint.WrapForSuffix(inner, innerText)
+	}
+	label := n.Name
+	switch {
+	case isRest && label != "":
+		return fmt.Sprintf("...%s: %s[]", label, innerText), nil
+	case isRest:
+		return fmt.Sprintf("...%s[]", innerText), nil
+	case n.Optional && label != "":
+		return fmt.Sprintf("%s?: %s", label, innerText), nil
+	case n.Optional:
+		return innerText + "?", nil
+	case label != "":
+		return fmt.Sprintf("%s: %s", label, innerText), nil
+	}
+	return innerText, nil
 }
 
 // objectText spells an object literal node: `Record<string, V>` for a lone plain string index, else

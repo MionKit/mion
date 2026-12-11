@@ -128,3 +128,19 @@ func (g *dataOnlyGen) CallSignature(_ *typeprint.Walk, n *reflection.RunType) (s
 func (g *dataOnlyGen) IndexSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	return g.ctx.indexSignatureText(w, n, n.Readonly)
 }
+
+func (g *dataOnlyGen) Tuple(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.tupleText(n, n.Readonly)
+}
+
+func (g *dataOnlyGen) TupleMember(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.tupleMemberText(w, n)
+}
+
+func (g *dataOnlyGen) Function(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return withErr(g.ctx.functionTypeText(n))
+}
+
+func (g *dataOnlyGen) Parameter(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.parameterText(w, n)
+}
