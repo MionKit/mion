@@ -64,7 +64,7 @@ func CollectShape(w *Walk, n *reflection.RunType, drop func(member *reflection.R
 		if member.NonEnumerable && !guardsSpelled {
 			// The @nonEnumerable JSDoc marker folds into the id but has no printed spelling, and
 			// dropping it would move the id, so the declaration refuses.
-			return Shape{}, Refuse("member %q is marked @nonEnumerable, which has no conversion spelling yet", member.Name)
+			return Shape{}, refuse("member %q is marked @nonEnumerable, which has no conversion spelling yet", member.Name)
 		}
 		if _, err := key(member); err != nil && member.Kind != reflection.KindCallSignature {
 			return Shape{}, err
@@ -74,13 +74,13 @@ func CollectShape(w *Walk, n *reflection.RunType, drop func(member *reflection.R
 		case reflection.KindPropertySignature, reflection.KindProperty:
 			if HasFlag(member, reflection.FlagAccessor) && !inClass && !guardsSpelled {
 				// Same reason as @nonEnumerable: a copy of a class accessor folds into the id with no builder spelling.
-				return Shape{}, Refuse("member %q is a class getter or setter, which has no conversion spelling yet", member.Name)
+				return Shape{}, refuse("member %q is a class getter or setter, which has no conversion spelling yet", member.Name)
 			}
 			if w.Deref(member.Child) == nil {
 				return Shape{}, Unsupported(n)
 			}
 		default:
-			return Shape{}, Refuse("object member %q (%s) is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", member.Name, schemadoc.KindLabel(member.Kind))
+			return Shape{}, refuse("object member %q (%s) is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", member.Name, schemadoc.KindLabel(member.Kind))
 		}
 		shape.Members = append(shape.Members, member)
 	}
@@ -106,7 +106,7 @@ func (shape Shape) PlainStringIndex() bool {
 // MemberKey spells a member's key: an identifier or a quoted string; a symbol key refuses.
 func MemberKey(member *reflection.RunType) (string, error) {
 	if reflection.IsSymbolKeyedName(member.Name) {
-		return "", Refuse("symbol-keyed member %q is not convertible yet", member.Name)
+		return "", refuse("symbol-keyed member %q is not convertible yet", member.Name)
 	}
 	if member.IsSafeName {
 		return member.Name, nil
@@ -148,7 +148,7 @@ func ObjectText(w *Walk, n *reflection.RunType, shapeOf ShapeFunc) (string, erro
 	case len(shape.Indexes) > 0 && !shape.PlainStringIndex():
 		// The object-literal form spells a non-string key, several signatures and an index beside
 		// named members alike, and is what the builders escape embeds as its type text.
-	case len(shape.Indexes) > 0 && RecordAliasWouldCycle(w, shape.Indexes[0].Value, shapeOf):
+	case len(shape.Indexes) > 0 && recordAliasWouldCycle(w, shape.Indexes[0].Value, shapeOf):
 		// `Record<>` is a mapped ALIAS whose argument resolves while the declaration does, so a
 		// value reaching back here is TS2456; the literal spelling defers and is legal.
 	case len(shape.Indexes) > 0:
@@ -158,17 +158,17 @@ func ObjectText(w *Walk, n *reflection.RunType, shapeOf ShapeFunc) (string, erro
 		}
 		return fmt.Sprintf("Record<string, %s>", valueText), nil
 	}
-	return ObjectLiteralText(w, n, shape)
+	return objectLiteralText(w, n, shape)
 }
 
-// RecordAliasWouldCycle reports whether printing an index signature as the mapped alias
+// recordAliasWouldCycle reports whether printing an index signature as the mapped alias
 // `Record<string, V>` would make the declaration circularly reference itself (TS2456).
 //
 // TypeScript resolves an alias body eagerly through its own union arms and through another alias's
 // type ARGUMENTS, so `type Idx = Record<string, Idx>` is rejected while every deferred position is
 // fine. The index-signature literal defers like an ordinary member and is always legal, so it is
 // printed whenever the alias spelling would not compile.
-func RecordAliasWouldCycle(w *Walk, value *reflection.RunType, shapeOf ShapeFunc) bool {
+func recordAliasWouldCycle(w *Walk, value *reflection.RunType, shapeOf ShapeFunc) bool {
 	seen := map[string]bool{}
 	var walk func(node *reflection.RunType) bool
 	walk = func(node *reflection.RunType) bool {
@@ -205,9 +205,9 @@ func RecordAliasWouldCycle(w *Walk, value *reflection.RunType, shapeOf ShapeFunc
 	return walk(value)
 }
 
-// ObjectLiteralText renders a shape as a TypeScript object literal: its named members, then one
+// objectLiteralText renders a shape as a TypeScript object literal: its named members, then one
 // `[key: K]: V` clause per index signature.
-func ObjectLiteralText(w *Walk, container *reflection.RunType, shape Shape) (string, error) {
+func objectLiteralText(w *Walk, container *reflection.RunType, shape Shape) (string, error) {
 	texts, err := MemberTexts(w, container, shape)
 	if err != nil {
 		return "", err
@@ -328,5 +328,5 @@ func ClassDataText(w *Walk, n *reflection.RunType, shapeOf ShapeFunc) (string, e
 	if err != nil {
 		return "", err
 	}
-	return ObjectLiteralText(w, n, shape)
+	return objectLiteralText(w, n, shape)
 }

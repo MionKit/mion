@@ -20,7 +20,7 @@ func LiteralText(n *reflection.RunType) (string, error) {
 
 // TemplateLiteral spells a template literal node in backticks.
 func TemplateLiteral(n *reflection.RunType) (string, error) {
-	text, ok := TemplateLiteralText(n)
+	text, ok := templateLiteralText(n)
 	if !ok {
 		return "", Unsupported(n)
 	}

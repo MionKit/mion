@@ -72,7 +72,7 @@ var printerDispositionByField = map[string]string{
 	"Return":       "printed: function return, recursed",
 	"Parameters":   "printed: parameter list, recursed (parameterListText / funcSlotForm / functionSchemaText)",
 	"Children":     "printed: members / tuple slots / union arms, recursed",
-	"Arguments":    "printed: Map/Set/Promise type arguments via nativeArguments",
+	"Arguments":    "printed: Map/Set/Promise type arguments via typeprint.NativeArguments",
 	"TypeMeta":     "printed: the `base & {…}` intersection (type target), tsMeta (schema), type-argument escape (builders)",
 	"SchemaChecks": "printed: classified per check field below",
 
@@ -266,8 +266,8 @@ func kindArmTuple() *reflection.RunType {
 		Children: []*reflection.RunType{{ID: "slot", Kind: reflection.KindTupleMember, Child: kindArmString()}}}
 }
 
-// TestPrinters_PrintOrRefuseEachKind: the api-types and type-module printers print each kind, or both refuse it with
-// the unsupported-kind diagnostic.
+// TestPrinters_PrintOrRefuseEachKind: the convert type, api-types and type-module printers print each kind, or all
+// refuse it with the unsupported-kind diagnostic.
 func TestPrinters_PrintOrRefuseEachKind(t *testing.T) {
 	for kind := reflection.KindNever; kind < 256; kind++ {
 		if reflection.FamilyOf(kind) == reflection.FamilyUnknown {
@@ -286,6 +286,7 @@ func TestPrinters_PrintOrRefuseEachKind(t *testing.T) {
 		printer := convert.NewDeclPrinter(func(string) *reflection.RunType { return nil })
 		text, err := printer.TypeToString(build())
 		moduleText, _, moduleErr := convert.NewTypeModulePrinter(func(string) *reflection.RunType { return nil }).TypeModuleText(build())
+		sourceText, sourceErr := convert.SourceTypeText(build())
 		switch {
 		case refused && err == nil:
 			t.Errorf("kind %d is marked refused but printed %q", kind, text)
@@ -295,6 +296,8 @@ func TestPrinters_PrintOrRefuseEachKind(t *testing.T) {
 			t.Errorf("kind %d does not print: %v", kind, err)
 		case refused != (moduleErr != nil):
 			t.Errorf("kind %d: the type-module printer disagrees, printed %q, err %v", kind, moduleText, moduleErr)
+		case refused != (sourceErr != nil):
+			t.Errorf("kind %d: the convert type printer disagrees, printed %q, err %v", kind, sourceText, sourceErr)
 		}
 	}
 }

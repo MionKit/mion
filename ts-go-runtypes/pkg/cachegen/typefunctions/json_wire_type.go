@@ -54,10 +54,7 @@ func (g *CloneWireTypeGen) Text(node *reflection.RunType) (string, error) {
 
 // Reference points a nested module-worthy node at its own `W_<id>` module.
 func (g *CloneWireTypeGen) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
-	if w.Depth() > 0 && typeprint.ModuleWorthy(n) {
-		return typeprint.DeclRef(typeprint.WireModuleKey(n.ID)), true, nil
-	}
-	return "", false, nil
+	return typeprint.ModuleRef(w, n, typeprint.WireModuleKey)
 }
 
 func (g *CloneWireTypeGen) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
@@ -233,12 +230,10 @@ func unionEnvelopeText(w *typeprint.Walk, layout FlatLayout) (string, error) {
 }
 
 // mergedPropText prints a merged property's candidates, each in its `[subIndex, value]` wrap when the encoder wraps.
+// buildFlatLayout opens a merged property only with a resolved candidate, so there is always one.
 func mergedPropText(w *typeprint.Walk, prop FlatMergedProp) (string, error) {
 	var arms []string
 	for subIndex, candidate := range prop.Candidates {
-		if candidate.Resolved == nil {
-			continue
-		}
 		candText, err := typeprint.Print(w, candidate.Resolved)
 		if err != nil {
 			return "", err
@@ -248,9 +243,6 @@ func mergedPropText(w *typeprint.Walk, prop FlatMergedProp) (string, error) {
 		} else {
 			arms = append(arms, candText)
 		}
-	}
-	if len(arms) == 0 {
-		return "unknown", nil
 	}
 	return strings.Join(arms, " | "), nil
 }

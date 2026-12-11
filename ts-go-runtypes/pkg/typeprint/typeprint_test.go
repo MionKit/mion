@@ -52,7 +52,7 @@ func TestDispatch_EveryKindReachesItsNamedMethod(t *testing.T) {
 	}
 	w := NewWalk(namingGen{}, nil, "")
 	for kind, name := range names {
-		text, err := Dispatch(w, &reflection.RunType{Kind: reflection.ReflectionKind(kind)})
+		text, err := dispatch(w, &reflection.RunType{Kind: reflection.ReflectionKind(kind)})
 		var refusal *Refusal
 		switch {
 		case refusedKinds[reflection.ReflectionKind(kind)]:
@@ -167,11 +167,11 @@ func TestTemplateLiteralText(t *testing.T) {
 		"texts":        []any{"a`", "-", "\r"},
 		"placeholders": []any{map[string]any{"kind": float64(reflection.KindString)}, map[string]any{"kind": float64(reflection.KindLiteral), "literal": true}},
 	}}}
-	text, ok := TemplateLiteralText(node)
+	text, ok := templateLiteralText(node)
 	if !ok || text != "`a\\`${string}-${true}\\r`" {
-		t.Errorf("TemplateLiteralText = %q, %v", text, ok)
+		t.Errorf("templateLiteralText = %q, %v", text, ok)
 	}
-	if _, ok := TemplateLiteralText(&reflection.RunType{Kind: reflection.KindTemplateLiteral}); ok {
+	if _, ok := templateLiteralText(&reflection.RunType{Kind: reflection.KindTemplateLiteral}); ok {
 		t.Error("a payload-less template literal printed")
 	}
 }
@@ -318,4 +318,20 @@ func (gen memberGen) Property(w *Walk, n *reflection.RunType) (string, error) {
 		return Print(w, n.Child)
 	}
 	return "", nil
+}
+
+func TestModuleRef_NestedModuleWorthyNodesOnly(t *testing.T) {
+	w := NewWalk(namingGen{}, nil, "")
+	object := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral}
+	if _, isRef, _ := ModuleRef(w, object, TypeModuleKey); isRef {
+		t.Error("the root prints in place")
+	}
+	leave, _ := w.Enter(&reflection.RunType{ID: "outer", Kind: reflection.KindArray})
+	defer leave()
+	if text, isRef, err := ModuleRef(w, object, WireModuleKey); !isRef || err != nil || text != DeclRef("w:obj") {
+		t.Errorf("a nested object = %q, %v, %v; want its own module", text, isRef, err)
+	}
+	if _, isRef, _ := ModuleRef(w, &reflection.RunType{ID: "str", Kind: reflection.KindString}, TypeModuleKey); isRef {
+		t.Error("an atom prints inline")
+	}
 }

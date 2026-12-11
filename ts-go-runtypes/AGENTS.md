@@ -22,8 +22,9 @@ Pattern = TypeScript's own (its node builder + `.d.ts` emitter).
   `transformTypeReference`, `expandClassDecl`.
 - Never re-test the same kinds in helpers around it. Models: `typeprint.Print` (pkg/typeprint),
   `visitTypeUse` (compiler/apitypes/outside.go).
-- An output = its own `typeprint.Generator`, one method per kind. Never a mode flag checked inside an arm,
+- An output = its own `typeprint.Generator`, one method per kind. Never a flag picking another output inside an arm,
   never an embedded generator, never a second dispatch before the switch, never a nil-field check.
+  A render option the generator shares with its encoder (fixed tuples, scriptc) stays a field of it.
 - Always visit children + descendants: `RunType` → `reflection.WalkGraph` / `EachRefSlot`, syntax → `ForEachChild`.
 - Never a hand-picked `range node.Children` for a whole-type question: [walk rule](pkg/reflection/AGENTS.md).
 - Coverage test per walk: loops every kind, fails on a kind with no row (its arm, refused, or only walked through).

@@ -269,12 +269,17 @@ Deviations from the plan:
 - The data-shape helpers both `T_` and `W_` print through (`CollectShape`, `ObjectText`, `MemberTexts`,
   `DataPropertyText`, `ClassDataText`, `TupleText`, `UnionText`) live in `typeprint` (`shape.go`, `composites.go`),
   so the `W_ == T_` alias check keeps working. `CollectShape` replaces the planned raw `Members`.
+- `recordAliasWouldCycle` moved into `typeprint` (`shape.go`) with the object text that asks it, instead of
+  staying in `convert`. `structuralParts` stayed in `convert`: the builders printer shares it and it returns
+  `convert` diagnostics.
 - The wire generator is `typefunctions.CloneWireTypeGen` (exported: the resolver builds it). The scriptc PR had
   merged: its `flagsWireNonDataNull` became the generator's `nonDataNull`, set from `RenderOpts.Scriptc`.
 - The wire flags and `NewWireTypeModulePrinter` went in step 8, as nothing read them once the generator moved.
 - `printFlags` became a generator constructor each printer passes to `startWalk`. The kind half of
   `TestPrinters_EveryKindHasAnArm` became `TestPrinters_PrintOrRefuseEachKind`; the wire twin is
   `TestCloneWireTypeGen_PrintsOrRefusesEachKind`.
+- `TestPrinters_PrintOrRefuseEachKind` checks the `mion convert` type generator too, through a test-only
+  `SourceTypeText` (`convert/export_test.go`).
 - Wire tests built on fake `WireHooks` were replaced by tests over the real `buildFlatLayout` and `absentMarkerOf`
   (`typefunctions/json_wire_type_test.go`).
 

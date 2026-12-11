@@ -56,47 +56,48 @@ type Generator interface {
 
 type arm func(Generator, *Walk, *reflection.RunType) (string, error)
 
-// arms is the dispatch table, one entry per kind. Kinds the serializer never hands a printer refuse.
+// arms is the dispatch table, positional in kind order, so a missing entry shortens it and fails the length pins.
+// Kinds the serializer never hands a printer refuse.
 var arms = [...]arm{
-	reflection.KindNever:             Generator.Never,
-	reflection.KindAny:               Generator.Any,
-	reflection.KindUnknown:           Generator.Unknown,
-	reflection.KindVoid:              Generator.Void,
-	reflection.KindObject:            Generator.Object,
-	reflection.KindString:            Generator.String,
-	reflection.KindNumber:            Generator.Number,
-	reflection.KindBoolean:           Generator.Boolean,
-	reflection.KindSymbol:            Generator.Symbol,
-	reflection.KindBigInt:            Generator.BigInt,
-	reflection.KindNull:              Generator.Null,
-	reflection.KindUndefined:         Generator.Undefined,
-	reflection.KindRegexp:            Generator.Regexp,
-	reflection.KindLiteral:           Generator.Literal,
-	reflection.KindTemplateLiteral:   Generator.TemplateLiteral,
-	reflection.KindProperty:          Generator.Property,
-	reflection.KindMethod:            Generator.Method,
-	reflection.KindFunction:          Generator.Function,
-	reflection.KindParameter:         Generator.Parameter,
-	reflection.KindPromise:           Generator.Promise,
-	reflection.KindClass:             Generator.Class,
-	reflection.KindTypeParameter:     refuseKind,
-	reflection.KindEnum:              Generator.Enum,
-	reflection.KindUnion:             Generator.Union,
-	reflection.KindIntersection:      refuseKind,
-	reflection.KindArray:             Generator.Array,
-	reflection.KindTuple:             Generator.Tuple,
-	reflection.KindTupleMember:       Generator.TupleMember,
-	reflection.KindEnumMember:        refuseKind,
-	reflection.KindRest:              refuseKind,
-	reflection.KindObjectLiteral:     Generator.ObjectLiteral,
-	reflection.KindIndexSignature:    Generator.IndexSignature,
-	reflection.KindPropertySignature: Generator.PropertySignature,
-	reflection.KindMethodSignature:   Generator.MethodSignature,
-	reflection.KindInfer:             refuseKind,
-	reflection.KindCallSignature:     Generator.CallSignature,
+	Generator.Never,             // KindNever
+	Generator.Any,               // KindAny
+	Generator.Unknown,           // KindUnknown
+	Generator.Void,              // KindVoid
+	Generator.Object,            // KindObject
+	Generator.String,            // KindString
+	Generator.Number,            // KindNumber
+	Generator.Boolean,           // KindBoolean
+	Generator.Symbol,            // KindSymbol
+	Generator.BigInt,            // KindBigInt
+	Generator.Null,              // KindNull
+	Generator.Undefined,         // KindUndefined
+	Generator.Regexp,            // KindRegexp
+	Generator.Literal,           // KindLiteral
+	Generator.TemplateLiteral,   // KindTemplateLiteral
+	Generator.Property,          // KindProperty
+	Generator.Method,            // KindMethod
+	Generator.Function,          // KindFunction
+	Generator.Parameter,         // KindParameter
+	Generator.Promise,           // KindPromise
+	Generator.Class,             // KindClass
+	refuseKind,                  // KindTypeParameter
+	Generator.Enum,              // KindEnum
+	Generator.Union,             // KindUnion
+	refuseKind,                  // KindIntersection
+	Generator.Array,             // KindArray
+	Generator.Tuple,             // KindTuple
+	Generator.TupleMember,       // KindTupleMember
+	refuseKind,                  // KindEnumMember
+	refuseKind,                  // KindRest
+	Generator.ObjectLiteral,     // KindObjectLiteral
+	Generator.IndexSignature,    // KindIndexSignature
+	Generator.PropertySignature, // KindPropertySignature
+	Generator.MethodSignature,   // KindMethodSignature
+	refuseKind,                  // KindInfer
+	Generator.CallSignature,     // KindCallSignature
 }
 
-// A kind added to reflection without a table entry, or an entry past the last kind, fails to build.
+// A kind added to reflection without a table entry, a dropped entry, or an extra one fails to build.
 var (
 	_ [len(arms) - int(reflection.NumKinds)]struct{}
 	_ [int(reflection.NumKinds) - len(arms)]struct{}
@@ -113,14 +114,14 @@ type Refusal struct{ Message string }
 
 func (refusal *Refusal) Error() string { return refusal.Message }
 
-// Refuse builds a refusal with a formatted message.
-func Refuse(format string, args ...any) error {
+// refuse builds a refusal with a formatted message.
+func refuse(format string, args ...any) error {
 	return &Refusal{Message: fmt.Sprintf(format, args...)}
 }
 
 // Unsupported refuses a kind outside an output's coverage.
 func Unsupported(n *reflection.RunType) error {
-	return Refuse("%s is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", schemadoc.KindLabel(n.Kind))
+	return refuse("%s is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", schemadoc.KindLabel(n.Kind))
 }
 
 // Walk is one print's state: the graph, the generator and the path guarding cycles.
@@ -201,11 +202,11 @@ func printCore(w *Walk, n *reflection.RunType) (string, error) {
 	if text, isFormat, err := w.Gen.Format(w, n); isFormat || err != nil {
 		return text, err
 	}
-	return Dispatch(w, n)
+	return dispatch(w, n)
 }
 
-// Dispatch calls the generator's method for n's kind.
-func Dispatch(w *Walk, n *reflection.RunType) (string, error) {
+// dispatch calls the generator's method for n's kind.
+func dispatch(w *Walk, n *reflection.RunType) (string, error) {
 	if n.Kind < 0 || int(n.Kind) >= len(arms) {
 		return "", Unsupported(n)
 	}
@@ -215,7 +216,7 @@ func Dispatch(w *Walk, n *reflection.RunType) (string, error) {
 // PrintMember dispatches member, the index-th member of container, with Container and MemberIndex naming them.
 func PrintMember(w *Walk, container *reflection.RunType, index int, member *reflection.RunType) (string, error) {
 	defer w.inMember(container, index)()
-	return Dispatch(w, member)
+	return dispatch(w, member)
 }
 
 // inMember names the container and member index until the returned restore runs.
@@ -227,5 +228,5 @@ func (w *Walk) inMember(container *reflection.RunType, index int) (restore func(
 
 // AnonymousCycle refuses a cycle through no named type: only a name closes one.
 func AnonymousCycle() error {
-	return Refuse("cycle through an unnamed type has no conversion spelling (name the cycling type and convert it too)")
+	return refuse("cycle through an unnamed type has no conversion spelling (name the cycling type and convert it too)")
 }

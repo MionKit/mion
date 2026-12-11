@@ -35,16 +35,10 @@ func paramValueText(value any, bigintValues bool) (string, bool) {
 
 func sortArms(arms []string) []string { return schemadoc.SortArms(arms) }
 
-func spanKind(raw any) (reflection.ReflectionKind, bool) { return schemadoc.SpanKind(raw) }
-
 func isRegExpNode(node *reflection.RunType) bool { return schemadoc.IsRegExpNode(node) }
 
 func literalValueText(node *reflection.RunType) (string, bool) {
 	return schemadoc.LiteralValueText(node)
 }
 
-func formatNumberLiteral(value float64) (string, bool) { return schemadoc.FormatNumberLiteral(value) }
-
 func quoteSingle(value string) string { return schemadoc.QuoteSingle(value) }
-
-func kindLabel(kind reflection.ReflectionKind) string { return schemadoc.KindLabel(kind) }
