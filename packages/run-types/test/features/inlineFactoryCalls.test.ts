@@ -20,7 +20,6 @@ const sampleAccount: Account = {id: 3, name: 'Lin', createdAt: new Date('2026-04
 // Built outside the cases: an object literal passed as `unknown` is a dynamic object under scriptc.
 const badAccount: unknown = {...sampleAccount, id: 'x'};
 
-// Each factory result is called inline, on both getRunTypeId call shapes: `createX<T>()(v)` and `createX(val)(v)`.
 // The strict lane pins this file: one case per factory, so a dynamic inline call adds one finding.
 describe('inline factory calls', () => {
   it('createGetValidationErrorsFn', () => {
