@@ -266,7 +266,7 @@ func TestTypedEmit_FactoryCarriesFamilySignatures(t *testing.T) {
 		"(v: any,pth: RTValidationErrorPathSegment[]=[],er: RTValidationError[]=[]): RTValidationError[]",
 		"(utl: RTUtils): (v: T_",
 		"(utl: RTUtils): (s: string) => T_",
-		"utl.getRT<(v: any, ...rest: any[]) => v is T_",
+		"utl.getRT<(v: unknown) => v is T_",
 		"')!",
 	} {
 		if !strings.Contains(all, want) {
