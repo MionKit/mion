@@ -1,0 +1,59 @@
+---
+type: chore
+spec: guidelines
+status: ready
+created: 2026-12-11
+---
+
+# scriptc 0.5.1: report two compiler bugs upstream
+
+## Why
+
+Both bugs forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
+`node_modules/.bin/scriptc build x.ts -o x`, run `./x`, compare with `node x.ts`. File each as a scriptc issue with
+the repro, then drop the matching mion workaround once a scriptc release fixes it.
+
+## 1. A typed array passed to an untyped function is silently copied
+
+A typed function value read from an `any` holder runs behind a checked wrapper. The wrapper copies typed array
+arguments, so the callee's writes never reach the caller's array. `--strict` reports only SC6107 (dynamic tier);
+there is no SC6001 (copying conversion) or SC6007 at the call.
+
+```ts
+const holder: any = {fn: (list: any) => { list.push(1); }};
+const typed = holder as {fn: (list: number[]) => void};
+const list: number[] = [];
+typed.fn(list);
+console.log(list.length); // node: 1, scriptc binary: 0
+```
+
+Expected: the binary prints 1, or the build reports the copy (SC6001 at least, an error under `--strict`).
+
+mion workarounds:
+
+- `errorCollectorTags` in `ts-go-runtypes/pkg/cachegen/typefunctions/tsmark.go`: validation error lookups (`verr`,
+  `vest`, `veuk`) pass `pth` / `er` untyped. Guarded by the native `overrides` and `features/validationErrorPaths`
+  suites and the typed-validation bench's `nested_order` case.
+- Circular JSON encoders keep an `any` root in `json_composite.go`: a copied root breaks the identity cycle guard.
+  Guarded by the native `serialization/CircularGuard` suite.
+
+## 2. No lowering for members of a string branded with a tuple parameter
+
+A string intersected with an object whose (optional) property holds a tuple loses its stdlib lowering. Arrays of
+objects holding such a string lose `.length` when read through a property chain. mion's generated `T_<id>` types
+spell a preset like `TF.Lowercase` as `TF.String<{mockSamples: [...]; ...}>`, so they hit this.
+
+```ts
+type L = string & {__p?: ['a']};
+function low(v: {h: L}): string { return v.h.toLowerCase(); } // SC2020: 'L.toLowerCase' has no scriptc lowering
+function count(v: {m: {h: L}[]}): number { return v.m.length; } // SC2020: '{ h: L; }[].length' has no lowering
+console.log(low({h: 'AB' as L}), count({m: []}));
+```
+
+The same code compiles when the tuple becomes an object (`{__p?: {s: 1}}`), when the array is a local
+(`const m = v.m; m.length`), or when it is a top-level parameter (`function count(m: {h: L}[])`).
+
+mion workarounds:
+
+- Typed format transforms read a branded member as `(v.x as string)` in
+  `ts-go-runtypes/pkg/cachegen/typefunctions/formattransform.go`.
