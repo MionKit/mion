@@ -4,6 +4,8 @@ import {
   createJsonEncoderFn,
   createJsonParseFn,
   createRemoveUnknownKeysFn,
+  createFormatTransformFn,
+  createPrepareForJsonFn,
   createValidateFn,
   getRunTypeId,
   type JsonEncoderFn,
@@ -66,6 +68,33 @@ const samplePlainUser: PlainUser = {
   id: 7,
   name: 'Grace',
   nested: {role: 'admin', level: 3},
+};
+
+interface Member {
+  handle: TF.Lowercase;
+  score: number;
+}
+
+interface Team {
+  lead: Member;
+  members: Member[];
+  byHandle: Map<string, Member>;
+}
+
+interface Roster {
+  lead: Member;
+  members: Member[];
+}
+
+const sampleRoster: Roster = {lead: {handle: 'ada', score: 9}, members: [{handle: 'grace', score: 7}]};
+
+const sampleTeam: Team = {
+  lead: {handle: 'ada', score: 9},
+  members: [
+    {handle: 'grace', score: 7},
+    {handle: 'linus', score: 5},
+  ],
+  byHandle: new Map([['ada', {handle: 'ada', score: 9}]]),
 };
 
 describe('scriptc strict typed fast path', () => {
@@ -248,5 +277,33 @@ describe('scriptc strict typed fast path', () => {
     const extra = JSON.parse('{"id":7,"name":"Grace","nested":{"role":"admin","level":3},"extra":1}') as PlainUser;
     expect(validateStatic(extra)).toBe(false);
     expect(validateReflect(extra)).toBe(false);
+  });
+
+  // Map stays out of remove-unknown-keys and the decoders here: both still take their loose any-typed path for it.
+  it('nested object, array and Map of objects run typed through every family on static <T>() and reflection (val) forms', () => {
+    const validateStatic = createValidateFn<Team>(undefined, {typedInput: true});
+    const validateReflect = createValidateFn(sampleTeam, {typedInput: true});
+    expect(validateStatic(sampleTeam)).toBe(true);
+    expect(validateReflect(sampleTeam)).toBe(true);
+
+    const wireStatic = createPrepareForJsonFn<Team>();
+    const wireReflect = createPrepareForJsonFn(sampleTeam);
+    expect(JSON.stringify(wireStatic(sampleTeam))).toBe(JSON.stringify(wireReflect(sampleTeam)));
+
+    const encodeStatic = createJsonEncoderFn<Team>();
+    const encodeReflect = createJsonEncoderFn(sampleTeam);
+    expect(encodeStatic(sampleTeam)).toBe(encodeReflect(sampleTeam));
+
+    const cleanStatic = createRemoveUnknownKeysFn<Roster>();
+    const cleanReflect = createRemoveUnknownKeysFn(sampleRoster);
+    expect(cleanStatic(sampleRoster)).toStrictEqual(sampleRoster);
+    expect(cleanReflect(sampleRoster)).toStrictEqual(sampleRoster);
+
+    const formatStatic = createFormatTransformFn<Roster>();
+    const formatReflect = createFormatTransformFn(sampleRoster);
+    expect(formatStatic({lead: {handle: 'ADA', score: 9}, members: [{handle: 'Grace', score: 7}]}).lead.handle).toBe('ada');
+    expect(formatReflect({lead: {handle: 'Ada', score: 9}, members: [{handle: 'GRACE', score: 7}]}).members[0]!.handle).toBe(
+      'grace'
+    );
   });
 });
