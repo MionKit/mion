@@ -17,8 +17,7 @@ type IndexSignature struct {
 	Readonly bool
 }
 
-// Shape is an object's admitted members in print order: properties, method and call signatures, then
-// every index signature.
+// Shape is an object's admitted members, then its index signatures, in print order.
 type Shape struct {
 	Members []*reflection.RunType
 	Indexes []IndexSignature
@@ -56,8 +55,7 @@ func CollectShape(w *Walk, n *reflection.RunType, drop func(member *reflection.R
 			if indexKey == nil || indexValue == nil {
 				return Shape{}, Unsupported(n)
 			}
-			// A non-string key, several signatures and named members beside an index all SPELL fine
-			// as a type; only the value-first builders form lacks a word for them, and it escapes.
+			// Every index spells as a type; only the builders form lacks a word for some, and it escapes.
 			shape.Indexes = append(shape.Indexes, IndexSignature{Node: member, Key: indexKey, Value: indexValue, Readonly: member.Readonly})
 			continue
 		}
@@ -114,8 +112,7 @@ func MemberKey(member *reflection.RunType) (string, error) {
 	return schemadoc.QuoteSingle(member.Name), nil
 }
 
-// IsNonDataMember reports a member DataOnly<T> drops: a method or call signature, a symbol key, a non-public member, or a
-// value with no data form.
+// IsNonDataMember reports a member DataOnly<T> drops.
 func IsNonDataMember(w *Walk, member *reflection.RunType) bool {
 	switch member.Kind {
 	case reflection.KindCallSignature, reflection.KindMethodSignature, reflection.KindMethod:
@@ -146,11 +143,9 @@ func ObjectText(w *Walk, n *reflection.RunType, shapeOf ShapeFunc) (string, erro
 	}
 	switch {
 	case len(shape.Indexes) > 0 && !shape.PlainStringIndex():
-		// The object-literal form spells a non-string key, several signatures and an index beside
-		// named members alike, and is what the builders escape embeds as its type text.
+		// The object-literal form spells any index, and is what the builders escape embeds as its type text.
 	case len(shape.Indexes) > 0 && recordAliasWouldCycle(w, shape.Indexes[0].Value, shapeOf):
-		// `Record<>` is a mapped ALIAS whose argument resolves while the declaration does, so a
-		// value reaching back here is TS2456; the literal spelling defers and is legal.
+		// `Record<>`'s argument resolves with the declaration, so a value reaching back is TS2456; the literal defers.
 	case len(shape.Indexes) > 0:
 		valueText, err := Print(w, shape.Indexes[0].Value)
 		if err != nil {
@@ -161,13 +156,8 @@ func ObjectText(w *Walk, n *reflection.RunType, shapeOf ShapeFunc) (string, erro
 	return objectLiteralText(w, n, shape)
 }
 
-// recordAliasWouldCycle reports whether printing an index signature as the mapped alias
-// `Record<string, V>` would make the declaration circularly reference itself (TS2456).
-//
-// TypeScript resolves an alias body eagerly through its own union arms and through another alias's
-// type ARGUMENTS, so `type Idx = Record<string, Idx>` is rejected while every deferred position is
-// fine. The index-signature literal defers like an ordinary member and is always legal, so it is
-// printed whenever the alias spelling would not compile.
+// recordAliasWouldCycle reports whether `Record<string, V>` would make the declaration reference itself (TS2456).
+// TypeScript resolves union arms and alias type arguments eagerly: `type Idx = Record<string, Idx>` is rejected.
 func recordAliasWouldCycle(w *Walk, value *reflection.RunType, shapeOf ShapeFunc) bool {
 	seen := map[string]bool{}
 	var walk func(node *reflection.RunType) bool
@@ -194,8 +184,7 @@ func recordAliasWouldCycle(w *Walk, value *reflection.RunType, shapeOf ShapeFunc
 		if node.Kind != reflection.KindObjectLiteral {
 			return false
 		}
-		// A nested record's VALUE is another `Record<>` type argument and stays eager; every other
-		// object member defers.
+		// A nested record's value is another `Record<>` type argument and stays eager; every other member defers.
 		shape, err := shapeOf(node)
 		if err != nil || !shape.PlainStringIndex() {
 			return false
@@ -205,8 +194,7 @@ func recordAliasWouldCycle(w *Walk, value *reflection.RunType, shapeOf ShapeFunc
 	return walk(value)
 }
 
-// objectLiteralText renders a shape as a TypeScript object literal: its named members, then one
-// `[key: K]: V` clause per index signature.
+// objectLiteralText renders a shape as a TypeScript object literal.
 func objectLiteralText(w *Walk, container *reflection.RunType, shape Shape) (string, error) {
 	texts, err := MemberTexts(w, container, shape)
 	if err != nil {
@@ -215,8 +203,7 @@ func objectLiteralText(w *Walk, container *reflection.RunType, shape Shape) (str
 	return "{" + strings.Join(texts, "; ") + "}", nil
 }
 
-// MemberTexts prints each member, then each index signature, through the generator, for an object
-// literal or a class body.
+// MemberTexts prints each member, then each index signature, for an object literal or a class body.
 func MemberTexts(w *Walk, container *reflection.RunType, shape Shape) ([]string, error) {
 	texts := make([]string, 0, len(shape.Members)+len(shape.Indexes))
 	for i, member := range shape.Members {
@@ -292,8 +279,7 @@ func IndexSignatureText(w *Walk, n *reflection.RunType, readonly bool) (string, 
 	return fmt.Sprintf("%s[key: %s]: %s", ReadonlyPrefix(readonly), keyText, valueText), nil
 }
 
-// DataPropertyText prints property n's DataOnly<T> projection, a member of the walk's container: the
-// wire may omit a guarded member, so it is optional. A typeless `private x;` prints its key alone.
+// DataPropertyText prints property n's DataOnly<T> projection; the wire may omit a guarded member, so it is optional.
 func DataPropertyText(w *Walk, n *reflection.RunType, readonly bool) (string, error) {
 	if w.Container() == nil {
 		return "", Unsupported(n)

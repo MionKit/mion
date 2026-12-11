@@ -184,8 +184,7 @@ func TestPrintersCoverRunType(t *testing.T) {
 	check("declaration", runType, declaration, canonicalCompared, withNotInID, legalDeclared)
 }
 
-// printerKinds holds each kind's smallest node, a nil build a bare one, and why the printers refuse it, empty when
-// they print it.
+// printerKinds holds each kind's smallest node (nil: a bare one) and why the printers refuse it, empty when they print.
 var printerKinds = map[reflection.ReflectionKind]struct {
 	refusal string
 	build   func() *reflection.RunType
@@ -266,8 +265,7 @@ func kindArmTuple() *reflection.RunType {
 		Children: []*reflection.RunType{{ID: "slot", Kind: reflection.KindTupleMember, Child: kindArmString()}}}
 }
 
-// TestPrinters_PrintOrRefuseEachKind: the convert type, api-types and type-module printers print each kind, or all
-// refuse it with the unsupported-kind diagnostic.
+// TestPrinters_PrintOrRefuseEachKind: all three printers print each kind, or all refuse it as unsupported.
 func TestPrinters_PrintOrRefuseEachKind(t *testing.T) {
 	for kind := reflection.KindNever; kind < 256; kind++ {
 		if reflection.FamilyOf(kind) == reflection.FamilyUnknown {

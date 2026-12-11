@@ -85,8 +85,7 @@ func TestCloneWireTypeGen_EveryKind(t *testing.T) {
 	}
 }
 
-// The wire type reads the clone encoder's own decisions: a fixed slot's absent marker is absentMarkerOf's, and a
-// wrapped union's arm indexes are buildFlatLayout's.
+// The wire type takes absent markers from absentMarkerOf and union arm indexes from buildFlatLayout, never a copy.
 func TestCloneWireTypeGen_ReadsTheEncoderLayout(t *testing.T) {
 	refTable := tupleWireTypes()
 	var tupleNodes []*reflection.RunType

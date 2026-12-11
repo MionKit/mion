@@ -9,15 +9,13 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
-// CloneWireTypeGen prints the `W_<id>` modules: the JSON the clone encoder writes. Flat-union envelopes, fixed tuple
-// slots and absent markers come from the encoder's own layout calls, so the type and the encoder read one decision.
-// Its data members print through the same typeprint functions as the `T_<id>` modules, so an unchanged shape prints
-// the same text and the module stays an alias of its `T_`.
+// CloneWireTypeGen prints the `W_<id>` modules from the clone encoder's own layout calls, so both read one decision.
+// Data members print as in `T_<id>`, so an unchanged shape prints the same text and stays an alias of its `T_`.
 type CloneWireTypeGen struct {
 	resolve func(id string) *reflection.RunType
 	emit    *EmitContext
-	// nonDataNull spells a node no JSON encoder can write as `null`: the encoder always throws, so `null` holds no
-	// value, and scriptc has no array form for `never`.
+	// nonDataNull spells a node JSON cannot write as `null`: its encoder always throws, so `null` never holds a value,
+	// and scriptc cannot spell `never`.
 	nonDataNull bool
 }
 
@@ -154,8 +152,7 @@ func (g *CloneWireTypeGen) Promise(_ *typeprint.Walk, n *reflection.RunType) (st
 	return g.nonData(n)
 }
 
-// Class prints what the clone encoder writes: ISO strings for dates, URLs and temporals, entry arrays for maps, item
-// arrays for sets.
+// Class prints what the clone encoder writes: ISO strings for dates, URLs and temporals.
 func (g *CloneWireTypeGen) Class(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	if typeprint.IsUserClass(n) {
 		return typeprint.ClassDataText(w, n, g.shape(w))
@@ -193,8 +190,7 @@ func (g *CloneWireTypeGen) Union(w *typeprint.Walk, n *reflection.RunType) (stri
 	return typeprint.UnionText(w, n, typeprint.IsNonDataArm)
 }
 
-// unionEnvelopeText prints a wrapped flat layout: `[index, atomic]` arms, then one `[-1, {…}]` arm for the merged
-// object members.
+// unionEnvelopeText prints a flat layout the encoder wraps, object members merged under index -1.
 func unionEnvelopeText(w *typeprint.Walk, layout FlatLayout) (string, error) {
 	arms := make([]string, 0, len(layout.AtomicMembers)+1)
 	for _, atomic := range layout.AtomicMembers {
@@ -229,8 +225,7 @@ func unionEnvelopeText(w *typeprint.Walk, layout FlatLayout) (string, error) {
 	return strings.Join(arms, " | "), nil
 }
 
-// mergedPropText prints a merged property's candidates, each in its `[subIndex, value]` wrap when the encoder wraps.
-// buildFlatLayout opens a merged property only with a resolved candidate, so there is always one.
+// mergedPropText always has a candidate: buildFlatLayout opens a merged property only with a resolved one.
 func mergedPropText(w *typeprint.Walk, prop FlatMergedProp) (string, error) {
 	var arms []string
 	for subIndex, candidate := range prop.Candidates {
@@ -266,8 +261,7 @@ func (g *CloneWireTypeGen) shape(w *typeprint.Walk) typeprint.ShapeFunc {
 	}
 }
 
-// isNonWireMember is a DataOnly<T> drop plus the index signatures JSON never writes: a symbol key or a value with no
-// data form.
+// isNonWireMember is a DataOnly<T> drop plus the index signatures JSON never writes.
 func isNonWireMember(w *typeprint.Walk, member *reflection.RunType) bool {
 	switch {
 	case typeprint.IsNonDataMember(w, member):
@@ -312,8 +306,7 @@ func (g *CloneWireTypeGen) Tuple(w *typeprint.Walk, n *reflection.RunType) (stri
 	return typeprint.TupleText(w, n, false)
 }
 
-// TupleMember prints a fixed slot when the encoder writes fixed-length tuples: an absent optional is its marker, a
-// rest the item array.
+// TupleMember mirrors the encoder's fixed-length tuples: an optional slot may hold the absent marker.
 func (g *CloneWireTypeGen) TupleMember(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	if !g.emit.FixedTuples() || w.Container() == nil {
 		return typeprint.TupleMemberText(w, n)

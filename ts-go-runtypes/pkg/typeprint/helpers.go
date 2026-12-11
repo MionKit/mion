@@ -58,9 +58,7 @@ func WireModuleKey(typeID string) string { return "w:" + typeID }
 // WireModuleID reads a wire placeholder key back to its node id, false for any other key.
 func WireModuleID(key string) (string, bool) { return strings.CutPrefix(key, "w:") }
 
-// ReferenceWorthy gates name references to the kinds users author as named declarations. Atoms,
-// literals and format brands always inline, or an aliased `string` would upgrade every
-// structurally-equal string in the set to a name reference.
+// ReferenceWorthy: atoms inline, or an aliased `string` would make every structurally-equal string a name reference.
 func ReferenceWorthy(n *reflection.RunType) bool {
 	switch n.Kind {
 	case reflection.KindObjectLiteral, reflection.KindTuple, reflection.KindUnion,
@@ -106,8 +104,7 @@ func typeSuffixNeedsParens(n *reflection.RunType) bool {
 	return n.Kind == reflection.KindUnion || n.Kind == reflection.KindFunction
 }
 
-// WrapForSuffix parenthesizes text that would misparse under a following suffix, unless it printed
-// as a plain name.
+// WrapForSuffix parenthesizes text that would misparse under a following suffix, unless it printed as a plain name.
 func WrapForSuffix(n *reflection.RunType, text string) string {
 	if !typeSuffixNeedsParens(n) || isIdentifierText(text) {
 		return text
@@ -221,16 +218,13 @@ func templateSpanText(span map[string]any) (string, bool) {
 	return "", false
 }
 
-// escapeTemplateText escapes a literal segment for a backtick template. A raw CR must be escaped:
-// the TS scanner normalizes CR / CRLF to LF in cooked template text, silently changing the literal.
+// escapeTemplateText escapes a raw CR too: the TS scanner normalizes CR / CRLF to LF in cooked template text.
 func escapeTemplateText(text string) string {
 	replacer := strings.NewReplacer("\\", "\\\\", "`", "\\`", "${", "\\${", "\r", "\\r")
 	return replacer.Replace(text)
 }
 
-// TupleShape is a tuple node partitioned into the three builder positions, in validated order:
-// required slots, then optionals, then one rest tail. `Labeled` is true only when EVERY slot is
-// labeled, as the TS grammar demands, so a partially labeled shape stays unprintable.
+// TupleShape is a tuple in builder positions; Labeled only when every slot is labeled, as the TS grammar demands.
 type TupleShape struct {
 	Required       []*reflection.RunType
 	Optional       []*reflection.RunType
@@ -241,8 +235,7 @@ type TupleShape struct {
 	Labeled        bool
 }
 
-// TupleMembers partitions a tuple node's members, answering false for a layout no printer can
-// express, such as interleaved optionals.
+// TupleMembers answers false for a layout no printer can express, such as interleaved optionals.
 func TupleMembers(w *Walk, n *reflection.RunType) (*TupleShape, bool) {
 	shape := &TupleShape{}
 	memberCount, labelCount := 0, 0

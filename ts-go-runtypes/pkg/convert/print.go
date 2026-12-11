@@ -26,30 +26,25 @@ type printedDecl struct {
 	needs importNeeds
 }
 
-// printContext carries one declaration's printing state, including the import needs the walk
-// accumulates.
+// printContext carries one declaration's printing state, including the import needs the walk accumulates.
 type printContext struct {
 	names *nameTable
 	opts  Options
 	decl  *declaration
 	needs importNeeds
-	// walk is the type walk's state: graph, root id, cycle path. The builders printer shares its path.
+	// walk holds graph, root id and cycle path; the builders printer shares its path.
 	walk *typeprint.Walk
 	// gen is the walk's generator, which also admits an object's members.
 	gen outputGen
-	// Set-wide reference state: the run's declaration table, this file's import bindings and
-	// in-scope names and, for the type target only, the declaration's own name.
+	// Set-wide reference state; selfName, the declaration's own name, is set for the type target only.
 	set         *Set
 	bindings    *fileBindings
 	inScope     map[string]bool
 	currentFile string
 	selfName    string
-	// usedSelf records that a self back-edge printed, so the builders target wraps the whole
-	// expression in `RT.circular(…)`.
+	// usedSelf makes the builders target wrap the whole expression in `RT.circular(…)`.
 	usedSelf bool
-	// escapeCycle records a refusal fired because embedded type text needed to close a cycle, the
-	// one class a type-form declaration recovers from through printLazyPair. Call sites and the type
-	// target keep refusing.
+	// escapeCycle marks a cycle refused in embedded type text: only a type-form declaration recovers, via printLazyPair.
 	escapeCycle bool
 	// declarations collects the declarations the api-types generator prints, as TypeScript's symbol tracker would.
 	declarations *DeclPrinter
@@ -77,8 +72,7 @@ func (ctx *printContext) declRef(node *reflection.RunType, target Target) (strin
 	}
 	if node.ID == ctx.walk.RootID {
 		if ctx.walk.Depth() == 0 {
-			// The declaration's own root, unless another declaration with the same structural id
-			// already names this exact type, which makes the whole declaration an alias of it.
+			// Another declaration already naming this structural id makes the whole declaration its alias.
 			if entry, exists := ctx.set.Table[node.ID]; exists && entry.TypeName != "" && entry.TypeName != declLabel(ctx.decl) {
 				return ctx.refSpelling(entry, target)
 			}
@@ -87,8 +81,7 @@ func (ctx *printContext) declRef(node *reflection.RunType, target Target) (strin
 		switch target {
 		case TargetType:
 			if ctx.selfName == "" {
-				// A self back-edge inside an embedded type expression would spell the declaration's
-				// own alias inside its own const initializer, which is circular in TS.
+				// This would spell the declaration's alias inside its own const initializer, circular in TS.
 				ctx.escapeCycle = true
 				return "", &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
 					Message: "self-referential type inside an embedded type expression is not convertible"}, true
@@ -108,21 +101,17 @@ func (ctx *printContext) declRef(node *reflection.RunType, target Target) (strin
 	if ctx.reaches(node.ID, ctx.walk.RootID) {
 		// The referenced declaration cycles back here.
 		if target != TargetType {
-			// A name reference would make the printed const's type self-referential, which TS
-			// rejects, so the partner inlines and the cycle closes at the root.
+			// A name reference would make the const's type self-referential, which TS rejects; the partner inlines.
 			return "", nil, false
 		}
 		if ctx.selfName == "" && ctx.opts.Target == TargetBuilders {
-			// In embedded type text of a BUILDERS conversion the referenced name resolves through
-			// `InferType<typeof partnerRT>` and the partner's const joins this cycle. Those
-			// aliases are EAGER, so TypeScript collapses the knot to `any` and the printed code
-			// type-erases the schema; no spelling closes a cycle inside embedded text, so refuse.
+			// Builders' embedded type text resolves the name through the eager `InferType<typeof partnerRT>`,
+			// so TypeScript collapses the knot to `any` and the printed code type-erases the schema.
 			ctx.escapeCycle = true
 			return "", &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
 				Message: fmt.Sprintf("self-referential type inside an embedded type expression is not convertible (the reference to %s cycles back through this declaration)", entry.TypeName)}, true
 		}
-		// The pure type target keeps the name: its output leaves every declaration a REAL type and
-		// real type references resolve lazily, so the cycle stays legal TS.
+		// The type target keeps the name: every declaration stays a real type, whose references resolve lazily.
 	}
 	return ctx.refSpelling(entry, target)
 }
@@ -248,10 +237,8 @@ func printDecl(resolved *resolvedDecl, opts Options, names *nameTable, fileCtx *
 		builderExpr, diag := ctx.builderExpr(resolved.Node)
 		if diag != nil {
 			if (ctx.escapeCycle || ctx.walk.InnerCycle) && decl.Form == TargetType && decl.Name != "" {
-				// Embedded type text needed to close a cycle, or an inlined partner cycles to ITSELF,
-				// and no value spelling exists: `RT.self()` cannot appear inside type text and an
-				// `InferType<typeof constRT>` chain is EAGER. The LAZY PAIR keeps the declaration
-				// a REAL type, whose name resolves lazily, plus a `getRunType<Name>()` handle.
+				// No value spelling closes it: `RT.self()` cannot sit in type text and `InferType<typeof constRT>` is eager.
+				// The lazy pair keeps a real type, whose name resolves lazily, plus a `getRunType<Name>()` handle.
 				return printLazyPair(resolved, opts, names, fileCtx)
 			}
 			return nil, diag
@@ -515,9 +502,7 @@ func unsupportedFormatDiag(name string, decl *declaration) *Diagnostic {
 		Message: fmt.Sprintf("format family %q is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", name)}
 }
 
-// unionArms visits a union node's arms, and nothing otherwise. The eager walk below needs it: a
-// conditional or alias resolution distributes over a union at once, so an arm never hides a
-// self-reference.
+// unionArms visits a union's arms only: resolution distributes over a union, so an arm never hides a self-reference.
 func (ctx *printContext) unionArms(node *reflection.RunType, visit func(arm *reflection.RunType)) {
 	if node.Kind != reflection.KindUnion {
 		return
@@ -563,8 +548,7 @@ func (ctx *printContext) selfLandsInEagerTupleSlot(root *reflection.RunType) boo
 		if node.ID == ctx.walk.RootID && crossedTuple {
 			return true
 		}
-		// A node first reached WITHOUT a tuple slot must stay walkable once one has been crossed, so
-		// the visited key carries the flag.
+		// The key carries the flag: a node first reached outside a tuple slot must stay walkable inside one.
 		key := node.ID
 		if crossedTuple {
 			key += "!"
@@ -698,7 +682,6 @@ func (ctx *printContext) typedMember(inClass bool, member *reflection.RunType, k
 	}
 }
 
-// signatureMember is a method member, printed with its signature.
 func signatureMember(member *reflection.RunType, key string) *objectMember {
 	return &objectMember{
 		key:           key,
@@ -745,7 +728,6 @@ func (ctx *printContext) declMemberKey(member *reflection.RunType) (string, erro
 	return typeprint.MemberKey(member)
 }
 
-// hasSignatureMembers reports whether any member is a method/call signature.
 func hasSignatureMembers(members []*reflection.RunType) bool {
 	for _, member := range members {
 		switch member.Kind {

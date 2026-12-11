@@ -19,7 +19,6 @@ func (ctx *printContext) typedArrayText(n *reflection.RunType) (string, error) {
 	return withErr(ctx.collectionSpelling(n, text, "FormattedArray"))
 }
 
-// promiseText prints `Promise<T>`.
 func (ctx *printContext) promiseText(n *reflection.RunType) (string, error) {
 	text, err := typeprint.Print(ctx.walk, n.Child)
 	if err != nil {
@@ -51,8 +50,7 @@ func (ctx *printContext) nativeClassText(n *reflection.RunType) (text string, ok
 		return text, true, err
 	}
 	if info, ok := reflection.TemporalInfoBySubKind(n.SubKind); ok {
-		// The registry's Builtin is the qualified global spelling, in scope whenever the lib is
-		// loaded, which the convert-temporal-lib-missing guard already established.
+		// Builtin is the qualified global name; the convert-temporal-lib-missing guard already ensured its lib loads.
 		return info.Builtin, true, nil
 	}
 	if isRegExpNode(n) {

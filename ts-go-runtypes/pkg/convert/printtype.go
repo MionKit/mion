@@ -1,8 +1,7 @@
 package convert
 
-// printtype.go holds the TYPE-FIRST text pieces the output generators share: a reflection RunType
-// node to plain TypeScript type text. `typeExpr` is the entry, walking through typeprint.Print. The
-// builders target renders its embedded escape text through it too (print.go's escapeTypeText).
+// printtype.go holds the type-first text pieces the output generators share, entered through `typeExpr`.
+// The builders target renders its embedded escape text through it too (print.go's escapeTypeText).
 
 import (
 	"fmt"
@@ -105,8 +104,7 @@ func (ctx *printContext) parameterText(w *typeprint.Walk, n *reflection.RunType)
 		return "", typeprint.Unsupported(n)
 	}
 	if n.DefaultVal != nil || typeprint.HasFlag(n, "nonLiteralDefault") {
-		// A parameter default carries reflection information no printed form spells, so it
-		// refuses rather than drops it.
+		// No printed form spells a parameter default's reflection data, so refuse rather than drop it.
 		return "", &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
 			Message: fmt.Sprintf("parameter %q carries a default value, which has no conversion spelling yet", n.Name)}
 	}
