@@ -19,7 +19,7 @@ registry at runtime.
 
 Under `mion compile --target scriptc` several generators give up on static types for whole shapes and emit the
 body over an `any` value instead. scriptc puts those functions on its dynamic tier (runtime-typed objects, slower),
-and a generated `// scriptc-allow SC6101 SC6107` hides it from the strict build.
+and the strict build `mion compile` runs reports it.
 
 Two mechanisms do it, both in `ts-go-runtypes/pkg/cachegen/typefunctions/`:
 
@@ -31,11 +31,10 @@ Two mechanisms do it, both in `ts-go-runtypes/pkg/cachegen/typefunctions/`:
   - typed-input `rjs` / `prs` / `prst` / `pruk` (restore / parse from `W_<id>`): `rjs` union root, a root carrying
     `TypeMeta` (branded primitive), any reachable index signature, rest tuple member or unsafe optional name.
 - `emitTypedWireLooseFallback` (`typed_wire.go:63-105`) binds `let u: any = v` and runs the untyped emitter over
-  `u`, setting `Walker.usedLooseFallback`. Call sites: restore of tuples (`typed_wire.go:175-178`), unions
+  `u`. Call sites: restore of tuples (`typed_wire.go:175-178`), unions
   (`:180-183`), plain-class objects (`:190-197`), objects with a live index signature (`:208-211`); parse of
   tuples that are not plain fixed slots (`:556`), unions without scalar guards (`:621`), user classes (`:653`),
   objects with a live index signature (`:674`).
-- `Walker.Compile` (`walker.go:523`) also always tags `prst` and `pruk` with the allow comment.
 - The `jsonEncoder` composite drops its wire type for a type that reaches an index signature or is a root tuple
   with `fixedTuples` (`hasWire = false` at `json_composite.go:128-130`); its entry then reads `prepareForJsonClone`
   through `(v: any, ...rest: any[]) => unknown` (`:264-268`) and takes `v: any` (`:320-323`). These are the 84
@@ -97,9 +96,7 @@ call sites as it goes.
    `jsonEncoder` exception from `hasWire` (`json_composite.go:128-130`) so the encoder reads a typed `pjs` and takes
    `v: T_<id>`. The other `hasWire` cases (void roots, throwing primitives, `parseClone` overrides) are not this
    work: leave their branches alone.
-9. **Delete** `useLooseInner`, `emitTypedWireLooseFallback`, `emitTypedWireRestoreFallback`,
-   `Walker.usedLooseFallback`, and the `prst` / `pruk` special case in `Walker.Compile`. If the allow-comment
-   emission still exists, leave it for its other callers; removing it is separate work.
+9. **Delete** `useLooseInner`, `emitTypedWireLooseFallback` and `emitTypedWireRestoreFallback`.
 10. **Re-measure** (forced strict run, nothing committed): no `let u: any`, no `any` inner in `pjs`, `ruk*`,
    `jeCL`, typed-input `rjs` / `prs*`. Record the counts here before moving the spec to `docs/done/`.
 
@@ -133,13 +130,12 @@ this change touched, review its report against the code, and commit it as its ow
 
 ## Out of scope
 
-- Typed dep lookups and family signatures, the compact strategy, the
-  wrong-shape JSON error, and removing the generated `scriptc-allow` comments: separate work.
+- Typed dep lookups and family signatures, the compact strategy and the wrong-shape JSON error: separate work.
 - Plain unknown-input validators: untyped input by contract.
 
 ## Done when
 
-- `useLooseInner`, `emitTypedWireLooseFallback` and `usedLooseFallback` are gone; every former case is typed or a
+- `useLooseInner` and `emitTypedWireLooseFallback` are gone; every former case is typed or a
   compile error, pinned by Go tests.
 - `scriptcStrictFastPath` has a case per shape and no new scriptc error; CI green; typed-emit fuzz lane clean at
   a long soak.
