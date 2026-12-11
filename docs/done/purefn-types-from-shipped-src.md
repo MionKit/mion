@@ -72,8 +72,8 @@ No page: the typed output just gets more precise. Record the behaviour in the do
   (`Host.Cache.Typed()`), the typed body from one typed extraction over the package's shipped `src`
   (`typedFromSource`, memoised per package index). A package shipping no `src` and a non-ts session stay loose.
 - An id hashes its body, so a `src` that differs from the artifact names other ids and types none of the served ones.
-- An extract error leaves the bodies loose and is reported as a new warning, `purefn-src-untyped` (package + side
-  program error), not `purefn-artifact-unreadable` as planned: that code says the artifact could not be read, while
+- An extract error leaves the bodies loose and is reported as a new runtime error, `purefn-src-untyped` (package +
+  side program error; untyped rows can fail the typed module's type check), not `purefn-artifact-unreadable` as planned: that code says the artifact could not be read, while
   here it read fine and its rows are served. Pinned in `purefnindex` and by a resolver internal test.
 - Found while prototyping: `SetProgram` bound the index to the previous Program's per-file memo before resetting it; it now
   binds after the reset.
