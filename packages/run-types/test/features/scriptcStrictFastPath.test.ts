@@ -8,6 +8,7 @@ import {
   getRunTypeId,
   type JsonEncoderFn,
 } from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
 
 interface Address {
   street: string;
@@ -219,5 +220,33 @@ describe('scriptc strict typed fast path', () => {
     const encBufferedReflect = createJsonEncoderFn(buffered);
     expect(encBufferedStatic(buffered)).toBe('{"y":5}');
     expect(encBufferedReflect(buffered)).toBe('{"y":5}');
+  });
+
+  it('typed-input validators run format pure fns (UUID, date string) on both static <T>() and reflection (val) forms', () => {
+    interface Ticket {
+      id: TF.UUIDv4;
+      day: TF.StringDate<{format: 'YYYY-MM-DD'}>;
+    }
+    const sampleTicket: Ticket = {id: '3b241101-e2bb-4255-8caf-4136c566a962', day: '2026-02-28'};
+    const validateStatic = createValidateFn<Ticket>(undefined, {typedInput: true});
+    const validateReflect = createValidateFn(sampleTicket, {typedInput: true});
+    expect(validateStatic(sampleTicket)).toBe(true);
+    expect(validateReflect(sampleTicket)).toBe(true);
+    const badId = {...sampleTicket, id: '3b241101-e2bb-1255-8caf-4136c566a962'};
+    const badDay = {...sampleTicket, day: '2026-02-30'};
+    for (const bad of [badId, badDay]) {
+      expect(validateStatic(bad)).toBe(false);
+      expect(validateReflect(bad)).toBe(false);
+    }
+  });
+
+  it('createValidateFn({typedInput: true, checkUnknowns: true}) accepts declared keys and rejects extra ones', () => {
+    const validateStatic = createValidateFn<PlainUser>(undefined, {typedInput: true, checkUnknowns: true});
+    const validateReflect = createValidateFn(samplePlainUser, {typedInput: true, checkUnknowns: true});
+    expect(validateStatic(samplePlainUser)).toBe(true);
+    expect(validateReflect(samplePlainUser)).toBe(true);
+    const extra = JSON.parse('{"id":7,"name":"Grace","nested":{"role":"admin","level":3},"extra":1}') as PlainUser;
+    expect(validateStatic(extra)).toBe(false);
+    expect(validateReflect(extra)).toBe(false);
   });
 });
