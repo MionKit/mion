@@ -32,4 +32,4 @@ export type {
   RunTypeBundleEntry,
   RunTypeFacadeEntry,
 } from '../runtypes/entryTuple.ts';
-export type {JsonSchemaDoc, JsonSchemaValue} from '../standard/jsonSchemaDoc.ts';
+export type {JsonSchemaDoc} from '../standard/jsonSchemaDoc.ts';
