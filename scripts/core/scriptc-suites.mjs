@@ -174,7 +174,7 @@ const SUITES = [
   {name: 'features/classSerializerUnion', noCompile: 10, noRun: 0, noCompileReason: 'class union layout conversion (scriptc 0.5.1 SC2003)'},
   {name: 'features/cloneDecodeInsideMapSet', noCompile: 0, noRun: 1},
   {name: 'features/cloneRestoreShapes', noCompile: 0, noRun: 4},
-  {name: 'features/compactWireForm', noCompile: 0, noRun: 0},
+  {name: 'features/compactWireForm', noCompile: 0, noRun: 1},
   {name: 'features/compiledFnDataWire', noCompile: 0, noRun: 1},
   {name: 'features/composeBuilders', noCompile: 0, noRun: 25},
   {name: 'features/comptimeargs-spread', noCompile: 0, noRun: 1},
@@ -373,6 +373,7 @@ const NO_RUN_TESTS = {
     '=a root tuple slot that cannot hold null lets a null placeholder through > clone',
     '=a root tuple slot that cannot hold null lets a null placeholder through > mutate',
   ],
+  'features/compactWireForm': ['=a record member keeps the keyed form: object values wrap, atomic values stay bare'],
   'features/tupleWireModes': ["=mutate: encodes the mode's wire and reads it back"],
   'features/jsonDecodeArrayGuard': [
     '=JSON decoders never loop over a non-array length > {"length": 1e9} at \'nums\' is left as it is, and never validates',
