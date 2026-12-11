@@ -34,8 +34,7 @@ func NewLocator(entry string, result *batchcompile.Result) Locator {
 	return Locator{EntryDir: filepath.Dir(entry), TypesDir: filepath.Join(result.GenDir, "types"), Emitted: result.EmittedSources, Generated: result.GeneratedModules}
 }
 
-// Report turns a scriptc run into mion diagnostics: each error finding at the code the user wrote, or one crash error.
-// scriptc's warnings and notes never fail its build, so they are not reported: every scriptc code is an error.
+// Report places scriptc errors at the code the user wrote; its warnings and notes never fail the build, so they drop.
 func Report(result Result, locator Locator) []diagnostics.Diagnostic {
 	if result.Envelope == nil {
 		return []diagnostics.Diagnostic{diagnostics.New(diagnostics.CodeScriptcBuildCrashed, diagnostics.Site{}, strconv.Itoa(result.Status), result.Output)}
@@ -58,8 +57,7 @@ var listedLine = regexp.MustCompile(`^\s+(\S+) \((.+):(\d+)\): (.*)$`)
 // moreLine closes a grouped message that names only some of its functions.
 var moreLine = regexp.MustCompile(`^\s+and (\d+) more$`)
 
-// listedFindings splits a grouped finding into one per function its message names, each at that function's location:
-// scriptc reports same-code findings once, with a header line and up to five functions. Any other finding stays whole.
+// listedFindings splits a grouped finding per function: scriptc lists same-code findings under one header, up to five.
 func (locator Locator) listedFindings(finding Finding) []Finding {
 	lines := strings.Split(finding.Message, "\n")
 	header := strings.TrimSuffix(lines[0], ":")
@@ -155,8 +153,7 @@ func (locator Locator) reportGenerated(file, module string, finding Finding) []d
 	return out
 }
 
-// entryAt picks the entry whose export precedes the finding's line; a module of one entry needs no reading.
-// Each entry starts its own `export const __rt_` line naming its key: `rtFnHash:'<key>'`, or `key:'<key>'` for a pure function.
+// entryAt picks the entry whose `export const __rt_` line precedes the finding; a pure function names it `key:'<key>'`.
 func entryAt(file string, line int, entries []resolver.GeneratedEntry) (resolver.GeneratedEntry, bool) {
 	if len(entries) <= 1 {
 		if len(entries) == 0 {

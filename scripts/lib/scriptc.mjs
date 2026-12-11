@@ -39,8 +39,7 @@ export function ensureScriptc() {
   return retry.stdout.trim();
 }
 
-// Compares a `scriptc build --strict --print diagnostics` result with a pin of error findings per scriptc code. A
-// grouped finding names its function count first ("27 functions compile to ..."); a finding without one counts as 1.
+// `build` is a `scriptc build --strict --print diagnostics` run; a grouped finding counts its functions ("27 functions").
 // `partial` (a filtered build) only fails above the pin.
 export function strictPinProblem(pin, build, partial = false) {
   let envelope;

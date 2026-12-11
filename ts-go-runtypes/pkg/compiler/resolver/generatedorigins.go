@@ -15,8 +15,7 @@ type GeneratedEntry struct {
 	Reached   []typefunctions.ReachingSite
 }
 
-// GeneratedModules maps each module the last generate wrote (its name under types/, no extension) to its entries.
-// Recorded only with Options.RecordGeneratedModules.
+// GeneratedModules maps each module the last generate wrote (types/ name, no extension) to its entries, if recorded.
 func (sess *Session) GeneratedModules() map[string][]GeneratedEntry {
 	return sess.generatedModules
 }

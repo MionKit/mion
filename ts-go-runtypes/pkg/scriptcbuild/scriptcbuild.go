@@ -41,8 +41,7 @@ const (
 	envelopeVersion = 1
 )
 
-// FindBinary resolves the scriptc executable: the flag when given, else node_modules/.bin/scriptc searched upward
-// from cwd, then PATH.
+// FindBinary resolves the scriptc executable: the flag, else node_modules/.bin/scriptc upward from cwd, else PATH.
 func FindBinary(cwd, flagValue string) (string, error) {
 	if flagValue != "" {
 		path := flagValue

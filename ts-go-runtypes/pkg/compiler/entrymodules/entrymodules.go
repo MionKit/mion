@@ -335,8 +335,7 @@ func RenderGrouped(graph Graph, grouping Grouping, typed bool) (map[string]strin
 	return out, nil
 }
 
-// bundleOf is the bundle an entry renders into, "" for its own module: an entry naming its Module always renders
-// there, the grouping places the rest.
+// bundleOf is the bundle an entry renders into, "" for its own module.
 func bundleOf(entry *Entry, grouping Grouping) string {
 	if entry.Module == "" && grouping != nil {
 		return grouping(entry)

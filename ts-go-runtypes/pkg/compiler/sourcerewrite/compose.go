@@ -25,8 +25,7 @@ func OriginalPositions(mappings string) [][2]int {
 	return positions
 }
 
-// OriginalPosition moves a 0-based (line, column) of the rewritten text back to the source as written; false when
-// it falls in text the rewrite injected.
+// OriginalPosition maps a 0-based rewritten (line, column) back to the source; false inside text the rewrite injected.
 func OriginalPosition(rewriteMap *protocol.SourceMap, line, column int) (int, int, bool) {
 	if rewriteMap == nil {
 		return line, column, true
