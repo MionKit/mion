@@ -650,7 +650,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'purefn-src-untyped': {
     headline: 'Pure fns of `{package}` are served untyped: its shipped sources could not be typed: {reason}.',
-    level: 'warning',
+    level: 'runtimeError',
     family: 'purefn',
     slots: ['package', 'reason'],
   },

@@ -1116,9 +1116,9 @@
     {
       "code": "purefn-src-untyped",
       "subsystem": "pure-functions",
-      "level": "warning",
+      "level": "runtimeError",
       "headline": "Pure fns of `{package}` are served untyped: its shipped sources could not be typed: {reason}.",
-      "summary": "A typed build (`--emit-mode ts`) takes the types of an installed package's pure functions from its compiled pure functions or, when those carry none, from the TypeScript sources the package ships. Those sources could not be compiled, so its pure functions are still served, without their types. Reinstall the package, or rebuild it with mion in `--emit-mode ts`.",
+      "summary": "A typed build (`--emit-mode ts`) takes the types of an installed package's pure functions from its compiled pure functions or, when those carry none, from the TypeScript sources the package ships. Those sources could not be compiled, so its pure functions are served without their types, and the typed modules they land in can fail to type check (a native build compiles them strict). Reinstall the package, or rebuild it with mion in `--emit-mode ts`.",
       "fix": null,
       "example": null
     },

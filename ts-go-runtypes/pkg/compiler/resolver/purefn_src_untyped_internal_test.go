@@ -30,8 +30,8 @@ func (fs *srcOnceFS) ReadFile(path string) (string, bool) {
 	return fs.FS.ReadFile(path)
 }
 
-// A ts build whose installed package's src cannot be typed warns purefn-src-untyped, never purefn-artifact-unreadable.
-func TestServePackagePureFns_UntypedSrcWarns(t *testing.T) {
+// A ts build whose installed package's src cannot be typed fails with purefn-src-untyped, never purefn-artifact-unreadable.
+func TestServePackagePureFns_UntypedSrcFails(t *testing.T) {
 	cwd := tspath.NormalizePath(t.TempDir())
 	file := tspath.ResolvePath(cwd, "a.ts")
 	overlay := map[string]string{file: `import {createValidateFn} from '@mionjs/run-types';
@@ -69,5 +69,8 @@ export const v = createValidateFn<TypeFormat<string, 'uuid', {version: '4'}>>();
 	}
 	if args := resp.Diagnostics[0].Args; len(args) != 2 || args[0] != "@mionjs/run-types" || !strings.Contains(args[1], "missing from the installed package") {
 		t.Errorf("purefn-src-untyped must name the package and the side program's error, got %v", args)
+	}
+	if resp.Diagnostics[0].Severity != diagnostics.SeverityError {
+		t.Errorf("untyped rows break a typed module: an error, got %d", resp.Diagnostics[0].Severity)
 	}
 }
