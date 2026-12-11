@@ -40,15 +40,14 @@ func TestJsonComposite_DirectFnBind_DecoderClone(t *testing.T) {
 	rjsTypedKey := operations.VariantHash("restoreFromJsonClone", []string{constants.TypedInputOption}) + "_obj1"
 	for _, want := range []string{
 		"const rjsTypedFn = utl.getRT('" + rjsTypedKey + "').fn",
-		"const rjsFn = utl.getRT('" + rjsKey + "').fn",
-		"try{return rjsTypedFn(JSON.parse(s));}catch(e){if(!(e instanceof TypeError))throw e;return rjsFn(JSON.parse(s));}",
+		"let w;try{w = JSON.parse(s);}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return rjsTypedFn(w);",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("jdCL body missing %q:\n%s", want, body)
 		}
 	}
-	if strings.Contains(body, "let w") {
-		t.Errorf("jdCL body must not box through let w:\n%s", body)
+	if strings.Contains(body, rjsKey) || strings.Contains(body, "rjsFn") {
+		t.Errorf("jdCL body must not bind the untyped restore fallback:\n%s", body)
 	}
 	if strings.Contains(body, "e ? e.fn") || strings.Contains(body, "(function(") {
 		t.Errorf("jdCL body must carry no guarded resolver IIFE or inline fallback:\n%s", body)
@@ -112,8 +111,7 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 		primTypedKey := operations.VariantHash(tc.primOp, []string{constants.TypedInputOption}) + "_obj1"
 		for _, want := range []string{
 			"const pTypedFn = utl.getRT('" + primTypedKey + "').fn",
-			"const pFn = utl.getRT('" + primKey + "').fn",
-			"try{return pTypedFn(JSON.parse(s));}catch(e){if(!(e instanceof TypeError))throw e;return pFn(JSON.parse(s));}",
+			"let w;try{w = JSON.parse(s);}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return pTypedFn(w);",
 		} {
 			if !strings.Contains(bothBody, want) {
 				t.Errorf("%s both body missing %q:\n%s", tc.tag, want, bothBody)
@@ -125,14 +123,14 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 		tsBody := tsEntry.ArgsText()
 		for _, want := range []string{
 			"const pTypedFn = utl.getRT<(v: W_obj1) => T_obj1>('" + primTypedKey + "')!.fn",
-			"try{return pTypedFn(JSON.parse(s) as W_obj1);}catch(e: any){if(!(e instanceof TypeError))throw e;return pFn(JSON.parse(s));}",
+			"let w: W_obj1;try{w = JSON.parse(s) as W_obj1;}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return pTypedFn(w);",
 		} {
 			if !strings.Contains(tsBody, want) {
 				t.Errorf("%s ts body missing %q:\n%s", tc.tag, want, tsBody)
 			}
 		}
-		if strings.Contains(tsBody, "let w") {
-			t.Errorf("%s ts body must not box through let w:\n%s", tc.tag, tsBody)
+		if strings.Contains(bothBody, primKey) || strings.Contains(tsBody, ": any") {
+			t.Errorf("%s body must not bind the untyped parse fallback or annotate any:\n%s", tc.tag, tsBody)
 		}
 		bothEntry := compositeEntryFor(t, tc.tag, constants.EmitBoth, runType, nil)
 		if tsEntry.Args[2] != bothEntry.Args[2] {
@@ -165,6 +163,16 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 		if strings.Contains(tsBody, "as W_obj1") {
 			t.Errorf("%s ts body must not emit wire cast:\n%s", tc.tag, tsBody)
 		}
+	}
+}
+
+// A noop parse primitive leaves the composite as the native-JSON noop: no conversion, no fallback.
+func TestJsonComposite_JsonParseClone_NoopPrimitiveIsNativeNoop(t *testing.T) {
+	rendered := entrymodules.Graph{}
+	rendered.Add(&entrymodules.Entry{Key: operations.PlainHash("parseClone") + "_id1", Kind: entrymodules.KindTypeFn, FamilyTag: "prs", IsNoop: true})
+	entry := compositeEntryFor(t, "jpCL", constants.EmitTS, &reflection.RunType{ID: "id1", Kind: reflection.KindObjectLiteral}, rendered)
+	if !entry.IsNoop || strings.Contains(entry.ArgsText(), "JSON.parse") {
+		t.Errorf("jpCL over a noop primitive must be the native noop:\n%s", entry.ArgsText())
 	}
 }
 

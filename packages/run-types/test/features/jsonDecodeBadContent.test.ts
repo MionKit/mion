@@ -1,10 +1,10 @@
-// Pins the decoder contract for a WELL-SHAPED wire value with bad content: a wrong shape is left for validate to
-// refuse (jsonDecodeWireForm.test.ts pins the arms), bad content (`"12x"` for a bigint) throws or yields a value
-// validate refuses, and nesting past the engine stack makes validate throw RangeError promptly. The plain decoders
-// carry no try/catch on purpose (the hot path).
+// Pins the decoder contract for a WELL-SHAPED wire value with bad content: bad content (`"12x"` for a bigint) throws
+// or yields a value validate refuses, and nesting past the engine stack makes validate throw RangeError promptly.
+// The clone decoder reads through the typed wire, so a value its wire type refuses throws a parse error there;
+// the mutate decoder leaves it for validate (jsonDecodeWireForm.test.ts pins the arms).
 
 import {describe, expect, it} from 'vitest';
-import {createJsonDecoderFn, createJsonEncoderFn, createValidateFn} from '@mionjs/run-types';
+import {createJsonDecoderFn, createJsonEncoderFn, createValidateFn, isParseValidationError} from '@mionjs/run-types';
 
 interface Wire {
   big: bigint;
@@ -40,15 +40,15 @@ const decoders = {
   mutate: createJsonDecoderFn<Wire>(undefined, {strategy: 'mutate'}),
 };
 
-// [field, bad content, what a plain decoder does with it]
-const cases: Array<[keyof Wire, unknown, 'throws' | 'validate-refuses']> = [
+// [field, bad content, what a plain decoder does with it]; 'clone-refuses': a parse error from clone, validate's from mutate
+const cases: Array<[keyof Wire, unknown, 'throws' | 'validate-refuses' | 'clone-refuses']> = [
   // BigInt('') is 0n, ' 42 ' and '0x1f' parse, '1e3' throws: only the decimal string converts, never a JSON number.
-  ['big', '12x', 'validate-refuses'],
-  ['big', 1.5, 'validate-refuses'],
-  ['big', '', 'validate-refuses'],
-  ['big', ' 42 ', 'validate-refuses'],
-  ['big', '0x1f', 'validate-refuses'],
-  ['big', '1e3', 'validate-refuses'],
+  ['big', '12x', 'clone-refuses'],
+  ['big', 1.5, 'clone-refuses'],
+  ['big', '', 'clone-refuses'],
+  ['big', ' 42 ', 'clone-refuses'],
+  ['big', '0x1f', 'clone-refuses'],
+  ['big', '1e3', 'clone-refuses'],
   ['when', 'garbage', 'validate-refuses'],
   ['when', '', 'validate-refuses'],
   ['instant', 'nope', 'throws'],
@@ -57,7 +57,7 @@ const cases: Array<[keyof Wire, unknown, 'throws' | 'validate-refuses']> = [
   ['day', '2024-02-30', 'throws'],
   ['tags', [1, 2], 'validate-refuses'],
   ['lookup', [['k', 'v']], 'validate-refuses'],
-  ['lookup', [[1]], 'validate-refuses'],
+  ['lookup', [[1]], 'clone-refuses'],
   ['either', [dateIndex, 'garbage'], 'validate-refuses'],
   ['either', [otherIndex, 'garbage'], 'validate-refuses'],
   ['either', null, 'throws'],
@@ -78,10 +78,12 @@ describe('a well-shaped wire value with bad content', () => {
         let threw = false;
         try {
           value = decode(JSON.stringify(body()));
-        } catch {
+        } catch (err) {
           threw = true;
+          if (outcome === 'clone-refuses')
+            expect(isParseValidationError(err), `${name} decoder should throw a parse error`).toBe(true);
         }
-        if (outcome === 'throws') {
+        if (outcome === 'throws' || (outcome === 'clone-refuses' && name === 'clone')) {
           expect(threw, `${name} decoder should throw`).toBe(true);
           continue;
         }

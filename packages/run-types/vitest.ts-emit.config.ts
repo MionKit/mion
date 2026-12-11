@@ -57,6 +57,7 @@ export default defineConfig({
       'test/suites/parse/TemplateLiteral.test.ts',
       'test/suites/parse/Tuple.test.ts',
       'test/suites/parse/Union.test.ts',
+      'test/suites/parse/WrongShape.test.ts',
       'test/suites/serialization/**/*.test.ts',
       'test/suites/format-validation/**/*.test.ts',
       'test/suites/format-transform/**/*.test.ts',

@@ -224,7 +224,7 @@ func emitTupleRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v string
 		refused += " || !Array.isArray(" + v + "[" + strconv.Itoa(restIndex) + "])"
 		parts = append(parts, unfoldTupleRest(v, ctx))
 	}
-	check := "if (" + refused + ") throw new Error(" + tupleWireErrorVar(ctx) + ");"
+	check := "if (" + refused + ") " + throwInvalidAt("tuple", v)
 	return RTCode{Code: "if (Array.isArray(" + v + ")) {" + check + strings.Join(parts, ";") + "}", Type: CodeS}
 }
 
@@ -237,15 +237,6 @@ func allGuarded(parts []string, guard string) bool {
 		}
 	}
 	return true
-}
-
-// tupleWireErrorVar registers the tuple decode message once per emit pass.
-func tupleWireErrorVar(ctx *EmitContext) string {
-	name := "tupWireErr"
-	if !ctx.HasContextItem(name) {
-		ctx.SetContextItem(name, "const "+name+" = '[mion] Can not json decode tuple: not its fixed-length wire form'")
-	}
-	return name
 }
 
 // unfoldTupleRest puts the last slot's rest items back in its place. A loop, not `push(...items)`: spreading a long

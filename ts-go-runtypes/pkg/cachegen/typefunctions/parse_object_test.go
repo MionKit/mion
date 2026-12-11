@@ -82,10 +82,10 @@ func TestParseEmitter_Objects(t *testing.T) {
 		}
 		for _, want := range []string{
 			"typeof v === 'object' && v !== null && !Array.isArray(v)",
-			"utl.invalid('object')",
+			"utl.invalid('object',",
 			"typeof el0 !== 'string'",
-			"if (!('meta' in v)) throw utl.invalid('unknown');",
-			"if (!('tag' in v)) throw utl.invalid('any');",
+			"if (!('meta' in v)) throw utl.invalid('unknown',",
+			"if (!('tag' in v)) throw utl.invalid('any',",
 			"const r0 = {name:el0,meta:v.meta,tag:v.tag};",
 			"if (v.age !== undefined)",
 			"r0.age = el1;",
@@ -95,7 +95,7 @@ func TestParseEmitter_Objects(t *testing.T) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
 		}
-		if strings.Contains(code, "utl.invalid('never')") {
+		if strings.Contains(code, "utl.invalid('never',") {
 			t.Errorf("non-strict parse must not emit unknown-key throw:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
@@ -148,10 +148,10 @@ func TestParseEmitter_Objects(t *testing.T) {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
 		code := strings.Join(append(walker.ContextItems.liveIn(inner), inner), "\n")
-		if !strings.Contains(code, "utl.invalid('never')") {
+		if !strings.Contains(code, "utl.invalid('never',") {
 			t.Errorf("want strict unknown-key throw in:\n%s", code)
 		}
-		strictPos := strings.Index(code, "utl.invalid('never')")
+		strictPos := strings.Index(code, "utl.invalid('never',")
 		rebindPos := strings.Index(code, "v = r0;")
 		if strictPos < 0 || rebindPos < 0 || strictPos > rebindPos {
 			t.Errorf("strict check must run before v = r0 rebind:\n%s", code)
@@ -249,7 +249,7 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 			`if (k0 === 'id') continue;`,
 			"reIdx0.test(k0)",
 			"new Date(el0)",
-			"throw utl.invalid('never');",
+			"throw utl.invalid('never',",
 			"r0.id = el1;",
 		} {
 			if !strings.Contains(code, want) {
@@ -274,7 +274,7 @@ func TestParseEmitter_RecordsAndIndexSignatures(t *testing.T) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
 		}
-		if strings.Contains(code, "utl.invalid('never')") {
+		if strings.Contains(code, "utl.invalid('never',") {
 			t.Errorf("combined index signature must fall back to unpatterned signature, not reject:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
@@ -363,7 +363,7 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 		if unsupported || noop {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
-		if !strings.Contains(code, "utl.invalid('formattedObject')") {
+		if !strings.Contains(code, "utl.invalid('formattedObject',") {
 			t.Errorf("want formattedObject utl.invalid in:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
@@ -379,13 +379,13 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 			"new Date(el0)",
 			"r0[k0] = v[k0];",
 			unsafeKeyThrow("k0"),
-			"utl.invalid('object')",
+			"utl.invalid('object',",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
 		}
-		if strings.Contains(code, "utl.invalid('never')") {
+		if strings.Contains(code, "utl.invalid('never',") {
 			t.Errorf("patternProperties must not reject unrelated keys:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
@@ -396,7 +396,7 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 		if unsupported || noop {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
-		if !strings.Contains(code, "utl.invalid('object')") {
+		if !strings.Contains(code, "utl.invalid('object',") {
 			t.Errorf("want propertyNames utl.invalid in:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
@@ -411,7 +411,7 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 			"utl.getClassSerializer(",
 			"utl.deserializeClass(",
 			"?.fn(v) ?? true",
-			"utl.invalid('object')",
+			"utl.invalid('object',",
 			"const r0 = {a:el0};",
 		} {
 			if !strings.Contains(namedCode, want) {
@@ -503,7 +503,7 @@ func TestParseEmitter_SinglePassTypedObjectLiteral(t *testing.T) {
 			t.Fatalf("%s roObj: unexpected unsupported=%v noop=%v", tc.tag, unsupported, noop)
 		}
 		tsOut := TsText(inner)
-		if strings.Contains(tsOut, "T_objRoOpt") || !strings.Contains(tsOut, "const r0 = {};") {
+		if strings.Contains(tsOut, "r0: T_objRoOpt") || !strings.Contains(tsOut, "const r0 = {};") {
 			t.Errorf("%s roObj must fall back to untyped r0 = {}:\n%s", tc.tag, tsOut)
 		}
 	}

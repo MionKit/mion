@@ -21,7 +21,7 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
     }
     expectValidationError(parseStatic, [1], 'tuple');
-    expectValidationError(parseStatic, {length: 0}, 'tuple');
+    expectValidationError(parseStatic, {length: 0}, 'array');
 
     const sample: [] = [];
     const parseRefl = createParseFn(sample);
@@ -89,7 +89,7 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
 
     if (fixedTuples) {
       expect(parseStatic(['a', null, 0])).toEqual(['a', undefined, undefined]);
-      expect(() => parseStatic(['a'])).toThrow('[mion] Can not json decode tuple: not its fixed-length wire form');
+      expect(() => parseStatic(['a'])).toThrow('rt-parse-validation-error: expected tuple at $, got array');
     } else {
       expect(parseStatic(['a'])).toEqual(['a']);
       expect(parseStatic(['a', null])).toEqual(['a', undefined]);
@@ -131,10 +131,8 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
 
     if (fixedTuples) {
       expect(parseStatic([1, 0, [iso]])).toEqual([1, undefined, new Date(iso)]);
-      expect(() => parseStatic([1, 0, 'not-rest-array'])).toThrow(
-        '[mion] Can not json decode tuple: not its fixed-length wire form'
-      );
-      expect(() => parseStatic([1])).toThrow('[mion] Can not json decode tuple: not its fixed-length wire form');
+      expect(() => parseStatic([1, 0, 'not-rest-array'])).toThrow('rt-parse-validation-error: expected tuple at $, got array');
+      expect(() => parseStatic([1])).toThrow('rt-parse-validation-error: expected tuple at $, got array');
     } else {
       expect(parseStatic([1, null, iso])).toEqual([1, undefined, new Date(iso)]);
     }

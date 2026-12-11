@@ -25,20 +25,9 @@ func flatUnionEncodeErrorVar(ctx *EmitContext) string {
 	return name
 }
 
-// flatUnionDecodeErrorVar is the JSON decode message; the throw site appends
-// the received index (see unionDecodeThrow) so the report names what arrived.
-func flatUnionDecodeErrorVar(ctx *EmitContext) string {
-	name := "fuDecErr"
-	if !ctx.HasContextItem(name) {
-		ctx.SetContextItem(name, "const "+name+" = '[mion] Can not json decode union: invalid union index '")
-	}
-	return name
-}
-
-// unionDecodeThrow is the cold-branch throw of a union decoder; the message and the index that matched no
-// member are concatenated only when the throw fires.
-func unionDecodeThrow(errVar, indexVar string) string {
-	return " else { throw new Error(" + errVar + " + " + indexVar + ") }"
+// unionDecodeThrow is the cold-branch parse error of a union envelope: the slot that matched no member and its kind.
+func unionDecodeThrow(accessor string) string {
+	return " else {" + throwInvalidAt("union", accessor) + "}"
 }
 
 // discCandidateGuard returns the JS boolean that selects `cand` by the union discriminant value.
@@ -351,11 +340,10 @@ func emitEnvelopedUnionRestore(ctx *EmitContext, v string, layout FlatLayout, ob
 	if len(arms) == 0 {
 		return RTCode{Code: "", Type: CodeS}
 	}
-	errVar := flatUnionDecodeErrorVar(ctx)
-	inner := strings.Join(arms, "") + unionDecodeThrow(errVar, decVar)
+	inner := strings.Join(arms, "") + unionDecodeThrow(decVar)
 	body := "if (Array.isArray(" + v + ") && " + v + ".length === 2) {" +
 		"const " + decVar + " = " + v + "[0]; " + v + " = " + v + "[1];" + inner + "}" +
-		unionDecodeThrow(errVar, v)
+		unionDecodeThrow(v)
 	return RTCode{Code: body, Type: CodeS}
 }
 
@@ -400,7 +388,7 @@ func emitMergedPropRestore(mp FlatMergedProp, accessor string, ctx *EmitContext)
 	}
 	body := "if (Array.isArray(" + accessor + ") && " + accessor + ".length === 2 && typeof " + accessor + "[0] === 'number') {" +
 		"const " + subDecVar + " = " + accessor + "[0]; " + accessor + " = " + accessor + "[1];" +
-		strings.Join(arms, "") + unionDecodeThrow(flatUnionDecodeErrorVar(ctx), subDecVar) +
+		strings.Join(arms, "") + unionDecodeThrow(subDecVar) +
 		"}"
 	return body, true
 }

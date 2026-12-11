@@ -51,6 +51,15 @@ func TestFunction(t *testing.T) {
 	}
 }
 
+// An emitted catch body narrows its binding (`e instanceof TypeError`), so scriptc keeps it on the static tier.
+func TestEmittedFunction_CatchBindingStaysUnknown(t *testing.T) {
+	code := "function g(utl){let x; try {} catch (e) {if (!(e instanceof TypeError)) throw e;} return [x, utl]}"
+	want := "function g(utl?: any){let x: any; try {} catch (e) {if (!(e instanceof TypeError)) throw e;} return [x, utl]}"
+	if got := EmittedFunction(code); got != want {
+		t.Errorf("EmittedFunction:\n got %s\nwant %s", got, want)
+	}
+}
+
 func TestTypeofOnlyNames(t *testing.T) {
 	got := TypeofOnlyNames("function(){if (typeof Bun !== 'undefined' && typeof Deno === 'object') return Deno.version}")
 	if len(got) != 1 || got[0] != "Bun" {
@@ -111,7 +120,7 @@ func TestAnnotate_EveryBindingKindHasARow(t *testing.T) {
 				t.Errorf("declaration kind %v has no row in bindingKinds", node.Kind)
 			}
 			seen[node.Kind] = true
-			if len(annotate(wrapped, node, false)) > 0 {
+			if len(annotate(wrapped, node, annotateUntyped)) > 0 {
 				armed[node.Kind] = true
 				if row[:4] != "arm:" {
 					t.Errorf("kind %v: annotate inserts, its row says %q", node.Kind, row)

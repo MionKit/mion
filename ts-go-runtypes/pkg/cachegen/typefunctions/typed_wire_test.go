@@ -229,27 +229,27 @@ func TestTypedWire_ParseInvalidLabelsMatchParseGo(t *testing.T) {
 		{
 			name: "bigintLiteral",
 			rt:   &reflection.RunType{ID: "lbig", Kind: reflection.KindLiteral, Literal: "42", Flags: []string{"bigint"}},
-			want: []string{"utl.invalid('literal')"},
+			want: []string{"utl.invalid('literal',"},
 		},
 		{
 			name: "set",
 			rt:   &reflection.RunType{ID: "set", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Children: []*reflection.RunType{makeRef("str")}},
-			want: []string{"utl.invalid('set')"},
+			want: []string{"utl.invalid('array','$',utl.kindOf(v))"},
 		},
 		{
 			name: "map",
 			rt:   &reflection.RunType{ID: "map", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, Children: []*reflection.RunType{makeRef("str"), makeRef("str")}},
-			want: []string{"utl.invalid('map')", "utl.invalid('tuple')"},
+			want: []string{"utl.invalid('array','$',utl.kindOf(v))", "utl.invalid('array','$['+i0+']',utl.kindOf(me0))", "utl.invalid('tuple','$['+i0+']',utl.kindOf(me0))"},
 		},
 		{
 			name: "url",
 			rt:   &reflection.RunType{ID: "url", Kind: reflection.KindClass, SubKind: reflection.SubKindUrl},
-			want: []string{"utl.invalid('URL')", "new URL("},
+			want: []string{"if (typeof v !== 'string') throw utl.invalid('string','$',utl.kindOf(v));", "new URL("},
 		},
 		{
 			name: "format",
 			rt:   &reflection.RunType{ID: "fmt", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat", Params: map[string]any{"minLength": float64(3)}}},
-			want: []string{"utl.invalid('stringFormat')"},
+			want: []string{"utl.invalid('stringFormat',"},
 		},
 	}
 	for _, tc := range cases {

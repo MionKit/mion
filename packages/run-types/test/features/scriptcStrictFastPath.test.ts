@@ -8,9 +8,12 @@ import {
   createPrepareForJsonFn,
   createValidateFn,
   getRunTypeId,
+  isParseValidationError,
+  PARSE_VALIDATION_ERROR_PREFIX,
   type JsonEncoderFn,
 } from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
+import {shapeSample, wrongShapeCases, type Shape} from '../suites/parse/wrongShapeCases.ts';
 
 interface Address {
   street: string;
@@ -306,6 +309,28 @@ describe('scriptc strict typed fast path', () => {
     expect(formatReflect({lead: {handle: 'Ada', score: 9}, members: [{handle: 'GRACE', score: 7}]}).members[0]!.handle).toBe(
       'grace'
     );
+  });
+
+  it('wrong-shape JSON throws the parse error with the same expected, path and got as Node on static <T>() and reflection (val) forms', () => {
+    const parseStatic = createJsonParseFn<Shape>();
+    const parseReflect = createJsonParseFn(shapeSample);
+    const decodeStatic = createJsonDecoderFn<Shape>();
+    for (const testCase of wrongShapeCases) {
+      for (const run of [parseStatic, parseReflect, decodeStatic]) {
+        let err: unknown = undefined;
+        try {
+          run(testCase.json);
+        } catch (e) {
+          err = e;
+        }
+        // A Node decoder checks only what it converts; native checks the whole wire, so it always throws.
+        if (err === undefined && run === decodeStatic && !testCase.nodeDecoderThrows) continue;
+        expect(isParseValidationError(err)).toBe(true);
+        expect((err as Error).message).toBe(
+          `${PARSE_VALIDATION_ERROR_PREFIX}: expected ${testCase.expected} at ${testCase.path}, got ${testCase.got}`
+        );
+      }
+    }
   });
 
   // One case per factory: scriptc counts a dynamic call once per function.

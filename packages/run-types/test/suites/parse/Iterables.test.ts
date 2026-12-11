@@ -28,11 +28,11 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     for (const input of [[], [isoA, isoB], ['not-a-date'], [42], null, undefined, {length: 1e9}]) {
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
     }
-    expectValidationError(parseStatic, new Set(), 'set');
-    expectValidationError(parseStatic, {length: 1e9}, 'set');
-    expectValidationError(parseStatic, null, 'set');
+    expectValidationError(parseStatic, new Set(), 'array');
+    expectValidationError(parseStatic, {length: 1e9}, 'array');
+    expectValidationError(parseStatic, null, 'array');
     expectValidationError(parseStatic, ['not-a-date'], 'date');
-    expectValidationError(parseStatic, [42], 'date');
+    expectValidationError(parseStatic, [42], 'string');
 
     const sample: Set<Date> = new Set([new Date(isoA)]);
     const parseRefl = createParseFn(sample);
@@ -97,9 +97,9 @@ describe('parse phase 2: Set and Map (paired static and reflection)', () => {
     ]) {
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
     }
-    expectValidationError(parseStatic, new Map(), 'map');
-    expectValidationError(parseStatic, {length: 1e9}, 'map');
-    expectValidationError(parseStatic, ['not-entry'], 'tuple');
+    expectValidationError(parseStatic, new Map(), 'array');
+    expectValidationError(parseStatic, {length: 1e9}, 'array');
+    expectValidationError(parseStatic, ['not-entry'], 'array');
     expectValidationError(parseStatic, [['1']], 'tuple');
     expectValidationError(parseStatic, [['1', iso, 'extra']], 'tuple');
     expectValidationError(parseStatic, [['bad-big', iso]], 'bigint');

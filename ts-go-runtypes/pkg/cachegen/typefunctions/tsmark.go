@@ -183,10 +183,12 @@ var (
 		innerArgs: []string{"%T", "RTValidationErrorPathSegment[]", "RTValidationError[]"},
 		result:    "RTValidationError[]",
 	}
-	sigSameType     = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "%T"}
-	sigToJson       = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "unknown"}
-	sigToJsonClone  = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "%W"}
-	sigFromJson     = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "%T", loose: true}
+	sigSameType    = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "%T"}
+	sigToJson      = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "unknown"}
+	sigToJsonClone = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "%W"}
+	sigFromJson    = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "%T", loose: true}
+	// A wire-side reader's any-typed body meets %T: under scriptc it delegates to its typed sibling (typed_delegate.go).
+	sigFromJsonWire = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "%T"}
 	sigFromWire     = tsSignature{params: "(v: %W)", innerArgs: []string{"%W"}, result: "%T"}
 	sigEncoder      = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "string | undefined"}
 	sigEncoderLoose = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "string | undefined", loose: true}
@@ -204,12 +206,12 @@ var familySignatures = map[string]tsSignature{
 	"verr": sigErrors, "vest": sigErrors, "veuk": sigErrors,
 	"ruk": sigSameType, "ruks": sigSameType, "rukr": sigSameType, "fmt": sigSameType,
 	"pj": sigToJson, "pjs": sigToJsonClone, "cj": sigToJson,
-	"rj": sigFromJson, "rjs": sigFromJson, "cjr": sigFromJson,
+	"rj": sigFromJson, "rjs": sigFromJsonWire, "cjr": sigFromJson,
 	"jeCL": sigEncoder, "jeMU": sigEncoderLoose, "jeCO": sigEncoderLoose,
 	"jdCL": sigDecoder, "jdMU": sigDecoderLoose, "jdCO": sigDecoderLoose,
 	"jsc": sigJsonSchema,
 	"csr": sigClassName,
-	"prs": sigFromJson, "prst": sigFromJson, "pruk": sigFromJson,
+	"prs": sigFromJsonWire, "prst": sigFromJsonWire, "pruk": sigFromJsonWire,
 	"prm": sigFromJson, "prmt": sigFromJson, "prmk": sigFromJson,
 	"prc": sigFromJson, "prck": sigFromJson,
 	"jpCL": sigDecoder, "jpCLS": sigDecoder, "jpCLU": sigDecoder,

@@ -24,7 +24,7 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
       assertParseMatchesOracle(parseReflect, oracleStatic, input);
     }
     expectValidationError(parseStatic, 'not-a-date', 'date');
-    expectValidationError(parseStatic, 1700000000000, 'date');
+    expectValidationError(parseStatic, 1700000000000, 'string');
   });
 
   it('formatted Date min/max (static & reflection)', () => {
@@ -65,7 +65,7 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
     }
     expect(() => parseStatic('not-an-instant')).toThrow(RangeError);
     expect(() => parseReflect('not-an-instant')).toThrow(RangeError);
-    expectValidationError(parseStatic, 123, 'Temporal.Instant');
+    expectValidationError(parseStatic, 123, 'string');
   });
 
   it('Temporal.ZonedDateTime (static & reflection)', () => {

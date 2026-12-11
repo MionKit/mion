@@ -1,5 +1,6 @@
 // Pins that the JSON restore arms rebuild a value ONLY from its wire form: the engine coerces (`new Date(null)` is
-// the epoch, `BigInt(true)` is 1n, `new Set(null)` an empty set), so anything else is left for validate to refuse.
+// the epoch, `BigInt(true)` is 1n, `new Set(null)` an empty set), so anything else is refused: by the clone decoder's
+// typed wire as a parse error, or left for validate.
 // Seed-free repros of the secjson fuzz lane (wrong-type matrix, `date.nan`).
 
 import {describe, expect, it} from 'vitest';
@@ -68,8 +69,13 @@ describe('JSON restore arms rebuild only from the wire form', () => {
   }
 
   for (const [strategy, decode] of Object.entries(decodeBig)) {
-    it(`${strategy}: a bigint restores from "5" but a JSON number fails validation`, () => {
+    it(`${strategy}: a bigint restores from "5" but a JSON number is refused`, () => {
       expect(decode('"5"')).toBe(5n);
+      // the clone decoder reads through the typed wire, which refuses the number itself
+      if (strategy === 'clone') {
+        expect(() => decode('5')).toThrow('rt-parse-validation-error: expected string at $, got number');
+        return;
+      }
       expect(validateBig(decode('5'))).toBe(false);
       expect(validateBig(decode('9007199254740993'))).toBe(false);
     });

@@ -69,7 +69,7 @@ func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
 			"typeof v === 'string'",
 			"typeof v === 'number'",
 			"Number.isFinite(",
-			"utl.invalid('union')",
+			"utl.invalid('union',",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -85,7 +85,7 @@ func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected literal union to be supported")
 		}
-		for _, want := range []string{"v === 'a'", "v === 'b'", "utl.invalid('union')"} {
+		for _, want := range []string{"v === 'a'", "v === 'b'", "utl.invalid('union',"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -102,9 +102,9 @@ func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
 		}
 		for _, want := range []string{
 			"typeof v === 'string'",
-			"utl.invalid('stringFormat')",
+			"utl.invalid('stringFormat',",
 			"utl.isInvalid(",
-			"utl.invalid('union')",
+			"utl.invalid('union',",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -121,7 +121,7 @@ func TestParseEmitter_NonEnvelopedUnions(t *testing.T) {
 			"switch (v.kind)",
 			"case 'a':",
 			"case 'b':",
-			"default: throw utl.invalid('union')",
+			"default: throw utl.invalid('union',",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -190,12 +190,11 @@ func TestParseEmitter_EnvelopedUnions(t *testing.T) {
 			t.Fatal("expected Date | bigint union to be supported")
 		}
 		for _, want := range []string{
-			"const fuDecErr = '[mion] Can not json decode union: invalid union index '",
-			"if (!Array.isArray(v) || v.length !== 2) throw new Error(fuDecErr + v);",
+			"if (!Array.isArray(v) || v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));",
 			"switch (",
 			"case 0:",
 			"case 1:",
-			"default: throw new Error(fuDecErr + idx0);",
+			"default: throw utl.invalid('union','$[0]',utl.kindOf(idx0));",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -208,7 +207,7 @@ func TestParseEmitter_EnvelopedUnions(t *testing.T) {
 		if unsupported {
 			t.Fatal("expected string | undefined union to be supported")
 		}
-		for _, want := range []string{"if (!Array.isArray(v) || v.length !== 2) throw new Error(fuDecErr + v);", "case 0:", "case 1:"} {
+		for _, want := range []string{"if (!Array.isArray(v) || v.length !== 2) throw utl.invalid('union','$',utl.kindOf(v));", "case 0:", "case 1:"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -222,10 +221,10 @@ func TestParseEmitter_EnvelopedUnions(t *testing.T) {
 		}
 		for _, want := range []string{
 			"case -1:",
-			"utl.invalid('object')",
+			"utl.invalid('object',",
 			"case 0:",
 			"case 2:",
-			"default: throw new Error(fuDecErr + idx0);",
+			"default: throw utl.invalid('union','$[0]',utl.kindOf(idx0));",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -311,7 +310,7 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 			if unsupported {
 				t.Fatalf("%s: expected supported", rt.ID)
 			}
-			if !strings.Contains(code, "utl.invalid('union')") {
+			if !strings.Contains(code, "utl.invalid('union',") {
 				t.Errorf("%s: want union utl.invalid for unknown member keys in:\n%s", rt.ID, code)
 			}
 			if !strings.Contains(code, "hUKFA") || !strings.Contains(code, "cntEK") {
@@ -365,7 +364,7 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
 		}
-		if strings.Contains(code, "default: throw utl.invalid('union');") {
+		if strings.Contains(code, "default: throw utl.invalid('union',") {
 			t.Errorf("mixed atomic + discriminated switch should fall through to outer block instead of emitting default:\n%s", code)
 		}
 	})
@@ -419,7 +418,7 @@ func TestParseEmitter_CheckUnionUnknownsAndStripping(t *testing.T) {
 			"case -1:",
 			"case 0:",
 			".serialize)",
-			"utl.invalid('union')",
+			"utl.invalid('union',",
 			"hUKFA",
 		} {
 			if !strings.Contains(code, want) {
@@ -538,7 +537,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if strings.Count(code, "typeof v === 'string'") != 1 {
 			t.Errorf("want single typeof string guard:\n%s", code)
 		}
-		if !strings.Contains(code, " || ") || !strings.Contains(code, "utl.invalid('union')") {
+		if !strings.Contains(code, " || ") || !strings.Contains(code, "utl.invalid('union',") {
 			t.Errorf("want combined format disjunction and union error:\n%s", code)
 		}
 	})
@@ -554,7 +553,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if strings.Count(code, "if (Number.isFinite(v))") != 1 {
 			t.Errorf("want single finite number guard:\n%s", code)
 		}
-		for _, want := range []string{"v > 18", "v > 21", " || ", "utl.invalid('union')"} {
+		for _, want := range []string{"v > 18", "v > 21", " || ", "utl.invalid('union',"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -588,7 +587,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if strings.Count(code, "{age:") != 1 {
 			t.Errorf("want single object clone:\n%s", code)
 		}
-		for _, want := range []string{".age > 18", ".age > 21", " || ", "utl.invalid('union')"} {
+		for _, want := range []string{".age > 18", ".age > 21", " || ", "utl.invalid('union',"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
 			}
@@ -663,7 +662,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		if unsupported {
 			t.Fatal("strict: expected supported")
 		}
-		if strings.Contains(strictCode, "try {") || !strings.Contains(strictCode, "utl.invalid('never')") {
+		if strings.Contains(strictCode, "try {") || !strings.Contains(strictCode, "utl.invalid('never',") {
 			t.Errorf("strict grouped union want single unknown-key check and no try/catch:\n%s", strictCode)
 		}
 

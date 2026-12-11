@@ -1,12 +1,13 @@
 // emitMode 'ts' fuzz lane: TE1 checks strip parity with 'both' and empty t/ + w/ modules,
-// TE3 type-checks all emitted modules under strictest tsconfig, TE4 checks clone round-trip parity with 'both'.
+// TE3 type-checks all emitted modules under strictest tsconfig, TE4 checks clone round-trip parity with 'both',
+// TE5 checks createJsonParseFn on wire with one spot of the wrong kind (wrongShapeOracle.ts).
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
-import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
-import {withSeededRandom} from '../core/seededRng.ts';
+import {createJsonDecoderFn, createJsonEncoderFn, createJsonParseFn} from '@mionjs/run-types';
+import {mulberry32, withSeededRandom} from '../core/seededRng.ts';
 import {runFuzzLoop} from '../core/runLoop.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
 import {genType, DEFAULT_GEN_OPTIONS, type GenOptions} from '../core/typeGen.ts';
@@ -18,10 +19,11 @@ import {
   strictestTypeCheck,
   typeModuleViolation,
 } from '../../../../devtools/test/helpers/typedEmit.ts';
+import {mutateWireKind, wrongShapeViolation} from './wrongShapeOracle.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 
 export interface TypedEmitViolation {
-  oracle: 'TE1' | 'TE3' | 'TE4';
+  oracle: 'TE1' | 'TE3' | 'TE4' | 'TE5';
   seed: number;
   target: string;
   message: string;
@@ -36,6 +38,8 @@ export interface TypedEmitReport {
   typedModules: number;
   /** Anti-vacuity count of TE4 round trips compared. **/
   roundTrips: number;
+  /** Anti-vacuity count of TE5 wrong-shape wires parsed. **/
+  wrongShapes: number;
 }
 
 export interface TypedEmitOptions {
@@ -60,7 +64,7 @@ function onDisk(name: string, source: string): string {
 export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<TypedEmitReport> {
   const gen: GenOptions = {...DEFAULT_GEN_OPTIONS, ...options.gen};
   const violations: TypedEmitViolation[] = [];
-  const counts = {typedModules: 0, roundTrips: 0};
+  const counts = {typedModules: 0, roundTrips: 0, wrongShapes: 0};
   const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-typed-emit-'));
   const scope = path.join(runDir, 'node_modules', '@mionjs');
   fs.mkdirSync(scope, {recursive: true});
@@ -107,7 +111,7 @@ async function fuzzOneType(
   gen: GenOptions,
   runDir: string,
   out: TypedEmitViolation[],
-  counts: {typedModules: number; roundTrips: number}
+  counts: {typedModules: number; roundTrips: number; wrongShapes: number}
 ): Promise<void> {
   const generated = withSeededRandom(seed, () => genType(gen));
   const compiled = await compileType(bothClient, generated);
@@ -149,6 +153,11 @@ async function fuzzOneType(
   }
   const typedEncode = createJsonEncoderFn(undefined, undefined, encTuple as never);
   const typedDecode = createJsonDecoderFn(undefined, undefined, decTuple as never);
+  const parseKey = compiled.fnCacheKeys.jsonParseClone;
+  const parseTuple = parseKey ? typedTuples[parseKey] : undefined;
+  const bothParse = compiled.wired.jsonParseClone;
+  const typedParse = parseTuple ? createJsonParseFn(undefined, undefined, parseTuple as never) : undefined;
+  const mutationRng = mulberry32(seed ^ 0x5e7a);
 
   const samples: unknown[] = [];
   for (let i = 0; i < SAMPLES_PER_TYPE; i++) {
@@ -185,5 +194,18 @@ async function fuzzOneType(
       continue;
     }
     counts.roundTrips++;
+    const mutated = bothParse && typedParse ? mutateWireKind(wire, mutationRng) : null;
+    if (!mutated || !bothParse || !typedParse) continue;
+    const bothViolation = wrongShapeViolation(bothParse, mutated.wire, mutated.path);
+    const typedViolation = wrongShapeViolation(typedParse, mutated.wire, mutated.path);
+    const bothParsed = callSafe(() => bothParse(mutated.wire));
+    const typedParsed = callSafe(() => typedParse(mutated.wire));
+    const same = bothParsed.ok ? typedParsed.ok : !typedParsed.ok && typedParsed.error === bothParsed.error;
+    const disagree = same
+      ? null
+      : `ts and both disagree: both=${JSON.stringify(bothParsed)} vs ts=${JSON.stringify(typedParsed)}`;
+    const violation = bothViolation ?? typedViolation ?? disagree;
+    if (violation) out.push({oracle: 'TE5', seed, target: `${compiled.title}[${i}] at ${mutated.path}`, message: violation});
+    counts.wrongShapes++;
   }
 }

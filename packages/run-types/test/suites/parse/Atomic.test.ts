@@ -201,7 +201,7 @@ describe('parse phase 1: bigint & URL wire-converted leaves (paired static and r
       assertParseMatchesOracle(parse, oracle, input);
     }
     expectValidationError(parse, 'abc', 'bigint');
-    expectValidationError(parse, 42n, 'bigint');
+    expectValidationError(parse, 42n, 'string');
   });
 
   it('bigint (reflection)', () => {
@@ -212,7 +212,7 @@ describe('parse phase 1: bigint & URL wire-converted leaves (paired static and r
       assertParseMatchesOracle(parse, oracle, input);
     }
     expectValidationError(parse, 'abc', 'bigint');
-    expectValidationError(parse, 42n, 'bigint');
+    expectValidationError(parse, 42n, 'string');
   });
 
   it('URL (static)', () => {
@@ -234,7 +234,7 @@ describe('parse phase 1: bigint & URL wire-converted leaves (paired static and r
     for (const badStr of ['', 'not-a-url', '://missing']) {
       expectThrowsTypeError(() => parse(badStr));
     }
-    expectValidationError(parse, 123, 'URL');
+    expectValidationError(parse, 123, 'string');
   });
 
   it('URL (reflection)', () => {
@@ -245,7 +245,7 @@ describe('parse phase 1: bigint & URL wire-converted leaves (paired static and r
       assertParseMatchesOracle(parse, oracle, input);
     }
     expectThrowsTypeError(() => parse('not a url'));
-    expectValidationError(parse, 42, 'URL');
+    expectValidationError(parse, 42, 'string');
   });
 });
 

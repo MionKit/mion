@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {stripParityViolation, strictestTypeCheck, typeModuleViolation} from '../../../../devtools/test/helpers/typedEmit.ts';
+import {mutateWireKind, wrongShapeViolation} from './wrongShapeOracle.ts';
 
 const BOTH = `import {__rt_Eq2V_b} from './Eq2V_b.js';
 export const __rt_Eq2V_a=['val',()=>[__rt_Eq2V_b],,'Eq2V_a','A','function Eq2V_a(v){return v === 1}return Eq2V_a',,,,function g_Eq2V_a(utl){function Eq2V_a(v){return v === 1}return Eq2V_a}];
@@ -90,5 +91,28 @@ describe('typed-emit lane rules', () => {
     } finally {
       fs.rmSync(dir, {recursive: true, force: true});
     }
+  });
+});
+
+describe('TE5 wrong-shape rule', () => {
+  const sequence = (values: number[]) => () => values.shift() ?? 0;
+  const failWith = (err: unknown) => () => {
+    throw err;
+  };
+
+  it('changes one spot to another JSON kind and names its path', () => {
+    expect(mutateWireKind('{"a":[1,"b"]}', sequence([0.99]))).toEqual({wire: '{"a":[1,1]}', path: '$.a[1]'});
+    expect(mutateWireKind('{"a":1}', sequence([0]))).toEqual({wire: '"x"', path: '$'});
+  });
+
+  const parseErrorAt = (path: string) => new Error(`rt-parse-validation-error: expected number at ${path}, got string`);
+
+  it('holds on a return or a parse error at or above the spot, and fires on anything else', () => {
+    expect(wrongShapeViolation(() => 1, '1', '$.a')).toBeNull();
+    expect(wrongShapeViolation(failWith(parseErrorAt('$.a')), '', '$.a[0]')).toBeNull();
+    expect(wrongShapeViolation(failWith(parseErrorAt('$')), '', '$.a')).toBeNull();
+    expect(wrongShapeViolation(failWith(new TypeError('x is not iterable')), '', '$.a')).toMatch(/non parse error/);
+    expect(wrongShapeViolation(failWith(parseErrorAt('$.b')), '', '$.a')).toMatch(/not at or above/);
+    expect(wrongShapeViolation(failWith(parseErrorAt('$.a')), '', '$.ab')).toMatch(/not at or above/);
   });
 });

@@ -102,7 +102,7 @@ describe('createJsonParseFn: errors (SyntaxError, decode throw, validation error
     expect(err2 instanceof SyntaxError).toBe(true);
   });
 
-  it('propagates decode throws (unsafe key, invalid URL, invalid union index)', () => {
+  it('propagates decode throws (unsafe key, invalid URL) and reports a bad union index as a parse error', () => {
     const parseRecord = createJsonParseFn<Record<string, number>>();
     expect(() => parseRecord('{"__proto__":1}')).toThrow(UNSAFE_PROPERTY_NAME_MESSAGE);
 
@@ -116,7 +116,9 @@ describe('createJsonParseFn: errors (SyntaxError, decode throw, validation error
     expect(urlErr instanceof TypeError).toBe(true);
 
     const parseUnion = createJsonParseFn<Date | string>();
-    expect(() => parseUnion('[99,"2026-01-01T00:00:00.000Z"]')).toThrow(/invalid union index/);
+    expect(() => parseUnion('[99,"2026-01-01T00:00:00.000Z"]')).toThrow(
+      'rt-parse-validation-error: expected union at $[0], got number'
+    );
   });
 
   it('throws rt-parse-validation-error on schema mismatch (static and reflection)', () => {
@@ -229,7 +231,7 @@ describe('createJsonDecoderFn: valid data, broken JSON, and wrong shape', () => 
     expect(err instanceof SyntaxError).toBe(true);
   });
 
-  it('throws TypeError on wrong shape when typed parse is enforced (or returns unvalidated in JS)', () => {
+  it('throws the parse error on a wrong shape native checks (Node returns a member it never converts)', () => {
     const dec = createJsonDecoderFn<Event>();
     let threw = false;
     let err: unknown;
@@ -240,6 +242,9 @@ describe('createJsonDecoderFn: valid data, broken JSON, and wrong shape', () => 
       threw = true;
       err = e;
     }
-    if (threw) expect(err instanceof TypeError).toBe(true);
+    if (threw) {
+      expect(isParseValidationError(err)).toBe(true);
+      expect((err as Error).message).toContain(' at $.id, got ');
+    }
   });
 });

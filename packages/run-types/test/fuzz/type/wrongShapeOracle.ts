@@ -1,0 +1,61 @@
+// TE5 wrong-shape rule: a JSON parser given valid wire with one spot turned into another JSON kind either returns or
+// throws the parse error at that spot or one of its parents, never another error.
+
+import {isParseValidationError} from '@mionjs/run-types';
+
+type Segment = string | number;
+
+/** The parse error's path spelling: `$`, `.key`, `[i]`. **/
+export function jsonPath(segments: Segment[]): string {
+  return '$' + segments.map((s) => (typeof s === 'number' ? `[${s}]` : `.${s}`)).join('');
+}
+
+function collectSpots(value: unknown, at: Segment[], out: Segment[][]): void {
+  out.push(at);
+  if (Array.isArray(value)) value.forEach((item, i) => collectSpots(item, [...at, i], out));
+  else if (value !== null && typeof value === 'object')
+    for (const [key, item] of Object.entries(value)) collectSpots(item, [...at, key], out);
+}
+
+function otherKind(value: unknown): unknown {
+  if (typeof value === 'string' || Array.isArray(value)) return 1;
+  return 'x';
+}
+
+/** Turns one spot of a JSON document, picked by `rng`, into a value of another JSON kind. **/
+export function mutateWireKind(wire: string, rng: () => number): {wire: string; path: string} | null {
+  const root: unknown = JSON.parse(wire);
+  const spots: Segment[][] = [];
+  collectSpots(root, [], spots);
+  const spot = spots[Math.floor(rng() * spots.length)];
+  if (!spot) return null;
+  if (spot.length === 0) return {wire: JSON.stringify(otherKind(root)), path: '$'};
+  let parent = root as Record<Segment, unknown>;
+  for (const segment of spot.slice(0, -1)) parent = parent[segment] as Record<Segment, unknown>;
+  const last = spot[spot.length - 1]!;
+  parent[last] = otherKind(parent[last]);
+  return {wire: JSON.stringify(root), path: jsonPath(spot)};
+}
+
+// The path in `rt-parse-validation-error: expected <type> at <path>, got <kind>`.
+const ERROR_PATH = / at (\$.*?)(?:, got [a-z]+)?$/;
+
+function isAtOrAbove(errorPath: string, mutatedPath: string): boolean {
+  if (errorPath === mutatedPath) return true;
+  if (!mutatedPath.startsWith(errorPath)) return false;
+  const next = mutatedPath[errorPath.length];
+  return next === '.' || next === '[';
+}
+
+/** Null when `parse(wire)` returned or threw the parse error at or above `mutatedPath`. **/
+export function wrongShapeViolation(parse: (wire: string) => unknown, wire: string, mutatedPath: string): string | null {
+  try {
+    parse(wire);
+    return null;
+  } catch (err) {
+    if (!isParseValidationError(err)) return `threw a non parse error: ${err instanceof Error ? err.message : String(err)}`;
+    const errorPath = ERROR_PATH.exec(err.message)?.[1] ?? '$';
+    if (!isAtOrAbove(errorPath, mutatedPath)) return `error path ${errorPath} is not at or above ${mutatedPath}: ${err.message}`;
+    return null;
+  }
+}

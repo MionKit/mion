@@ -22,7 +22,7 @@ describe('parse phase 1: template literals (paired static and reflection)', () =
       assertParseMatchesOracle(parseStatic, oracle, input);
       assertParseMatchesOracle(parseReflect, oracle, input);
     }
-    expectValidationError(parseStatic, 42, 'templateLiteral');
+    expectValidationError(parseStatic, 42, 'string');
     expectValidationError(parseStatic, 'user_abc', 'templateLiteral');
   });
 

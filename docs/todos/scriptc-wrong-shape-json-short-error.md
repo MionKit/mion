@@ -79,8 +79,9 @@ switch, so it cannot change generated code; this change makes the parse function
    - `utl.kindOf(v)` returns exactly scriptc's `got` words (`Array.isArray` → `array`, `null` → `null`).
 2. **Error shape (both runtimes).** `rtUtils.invalid` gains the location and the actual kind:
    `invalid(expected?: string, path?: string, got?: string)`, message
-   `rt-parse-validation-error: expected <expected> at <path>, got <got>` (missing parts left out), and the three
-   values as readonly fields on the error so callers need not parse the message. `isParseValidationError` stays a
+   `rt-parse-validation-error: expected <expected> at <path>, got <got>` (missing parts left out). It stays the existing plain `Error`
+   tagged by its prefix: no new error class and no extra fields (owner decision during implementation, so the
+   router's fail-fast `parse-error` keeps reusing the one parse error). `isParseValidationError` stays a
    prefix check, so the router's `parseFailFast` handling and `rpc-client`'s `isInvalid` keep working
    (`packages/rpc-client/src/lib/serializer.ts:190`). Paths use scriptc's spelling: `$`, `.key`, `[index]`,
    `["unsafe key"]`; a Map / Set entry uses `[index]` like `RTPathSegment`.
@@ -146,7 +147,7 @@ switch, so it cannot change generated code; this change makes the parse function
   `(v: unknown)`, and `TestTsSignature_InScopeRowsAreNotLoose` drops the wire-side tags from its still-loose list.
 - Go, `typed_wire_test.go`: parse throw sites carry `got` and a path for an object, array, Map, Set, tuple and union.
 - JS (`packages/run-types/test/suites/parse/`, next to `JsonParse.test.ts` and its `oracle.ts`):
-  per wrong-shape case, `isParseValidationError(err)`, `err.expected`, `err.path`, `err.got` and the message;
+  per wrong-shape case, `isParseValidationError(err)` and the full message;
   a decoder fed a wrong shape it touches throws the parse error (the Node behaviour change), and an invalid `URL`
   string still throws the `URL` error, not a shape error.
 - scriptc: `packages/run-types/test/features/scriptcStrictFastPath.test.ts` grows the same cases, built with

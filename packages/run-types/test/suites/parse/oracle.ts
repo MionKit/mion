@@ -68,9 +68,10 @@ export function expectValidationError<I = unknown>(fn: (v: I) => unknown, input:
   } catch (err) {
     expect(err instanceof Error).toBe(true);
     expect(isParseValidationError(err)).toBe(true);
-    if (expected !== undefined) {
-      expect((err as Error).message).toBe(`${PARSE_VALIDATION_ERROR_PREFIX}: ${expected}`);
-    }
+    if (expected === undefined) return;
+    const head = `${PARSE_VALIDATION_ERROR_PREFIX}: expected ${expected}`;
+    const message = (err as Error).message;
+    expect(message === head || message.startsWith(`${head} at `) || message.startsWith(`${head}, got `), message).toBe(true);
   }
 }
 

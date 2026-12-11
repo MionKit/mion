@@ -59,7 +59,7 @@ describe('fuzzer regressions — index signatures & union dispatch', () => {
   // A `[k: string | number | symbol]: U` key is split into one index signature
   // per kind. Each used to emit its own `for…in` sweep, so the JSON codec
   // processed every dynamic key twice — double-wrapping a union value on encode
-  // and reading an already-decoded value on decode ("invalid union index"). The
+  // and reading an already-decoded value on decode (a bad union index). The
   // codec now emits one sweep per distinct index value type.
   test('union value under a multi-kind index signature round-trips through every JSON strategy', () => {
     type T = {[k: string]: bigint | number | string};

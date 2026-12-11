@@ -160,46 +160,6 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 
 	graph := make(entrymodules.Graph, len(dump.RunTypes))
 
-	// renderEntry is idempotent via graph dedup; an unsupported child's CodeNS drops the factory (see codetype.go).
-	renderEntry := func(runType *reflection.RunType, suffix string, options []string, rejectCircular bool) ([]string, bool) {
-		if runType == nil || !emitter.Supports(runType) {
-			return nil, false
-		}
-		entryID := variantKey(settings, suffix, options, runType.ID, rejectCircular)
-		if existing, exists := graph[entryID]; exists {
-			return existing.Deps, true
-		}
-		// Option variants and the armed variant change behaviour an override can't express, so emit structurally.
-		if !rejectCircular && suffix == "" {
-			if cfnID := overrideHashForTag(runType, settings.Tag); cfnID != "" {
-				graph.Add(buildRedirectEntry(entryID, settings.Tag, runType, cfnID, opts))
-				return nil, true // a redirect has no same-family child deps
-			}
-		}
-		rendered := renderEntryWithDeps(runType, settings, emitter, innerPrefix, refTable, opts, suffix, options, rejectCircular)
-		if rendered.args == nil {
-			return nil, false
-		}
-		entry := &entrymodules.Entry{
-			Key:       entryID,
-			Kind:      entrymodules.KindTypeFn,
-			FamilyTag: settings.Tag,
-			Args:      holeifyArgs(rendered.args),
-			// Same-family deps are hard: the body calls them unconditionally, so absence cascades.
-			// Cross-family and pure-fn deps are soft (`?.fn(…) ?? true`, or registered first); SoftDeps still imports and binds them.
-			Deps:     append([]string(nil), rendered.deps...),
-			SoftDeps: append(append([]string(nil), rendered.crossFamilyDeps...), rendered.pureFnDeps...),
-			FnArgs:   rendered.args,
-			IsNoop:   rendered.isNoop,
-		}
-		entry.Throw = rendered.throws
-		entry.Findings = rendered.findings
-		entry.Elided = rendered.elided
-		graph.Add(entry)
-		// An elided child is rendered for its findings only; pruning drops it from the output again.
-		return slices.Concat(rendered.deps, rendered.elided), true
-	}
-
 	type queuedChild struct {
 		id            string
 		variantSuffix string
@@ -228,6 +188,70 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 			queued[key] = true
 			childQueue = append(childQueue, queuedChild{id: childHash, variantSuffix: childSuffix, options: childOptions})
 		}
+	}
+
+	// A plain wire-side entry under scriptc delegates to its live I sibling, rendered first; a noop or throwing
+	// sibling leaves the plain body, which keeps working where the typed one cannot.
+	renderTypedDelegateEntry := func(runType *reflection.RunType, suffix string, options []string, rejectCircular bool,
+		renderEntry func(*reflection.RunType, string, []string, bool) ([]string, bool), enqueue func([]string, string, []string)) (entryRender, bool) {
+		typedOptions, ok := typedDelegateOptions(settings, options, opts)
+		if !ok {
+			return entryRender{}, false
+		}
+		typedSuffix := constants.ValidateVariantSuffix(typedOptions)
+		typedDeps, ok := renderEntry(runType, typedSuffix, typedOptions, rejectCircular)
+		typedKey := variantKey(settings, typedSuffix, typedOptions, runType.ID, rejectCircular)
+		if typedEntry := graph[typedKey]; !ok || typedEntry == nil || typedEntry.Throw != nil || typedEntry.IsNoop {
+			return entryRender{}, false
+		}
+		enqueue(typedDeps, typedSuffix, typedOptions)
+		innerName := variantKey(settings, suffix, options, runType.ID, rejectCircular)
+		factoryName := variantFactoryName(settings, suffix, options, runType.ID, rejectCircular)
+		return renderTypedDelegate(runType, settings, opts, innerName, factoryName, typedKey), true
+	}
+
+	// renderEntry is idempotent via graph dedup; an unsupported child's CodeNS drops the factory (see codetype.go).
+	var renderEntry func(runType *reflection.RunType, suffix string, options []string, rejectCircular bool) ([]string, bool)
+	renderEntry = func(runType *reflection.RunType, suffix string, options []string, rejectCircular bool) ([]string, bool) {
+		if runType == nil || !emitter.Supports(runType) {
+			return nil, false
+		}
+		entryID := variantKey(settings, suffix, options, runType.ID, rejectCircular)
+		if existing, exists := graph[entryID]; exists {
+			return existing.Deps, true
+		}
+		// Option variants and the armed variant change behaviour an override can't express, so emit structurally.
+		if !rejectCircular && suffix == "" {
+			if cfnID := overrideHashForTag(runType, settings.Tag); cfnID != "" {
+				graph.Add(buildRedirectEntry(entryID, settings.Tag, runType, cfnID, opts))
+				return nil, true // a redirect has no same-family child deps
+			}
+		}
+		rendered, delegated := renderTypedDelegateEntry(runType, suffix, options, rejectCircular, renderEntry, enqueueChildren)
+		if !delegated {
+			rendered = renderEntryWithDeps(runType, settings, emitter, innerPrefix, refTable, opts, suffix, options, rejectCircular)
+		}
+		if rendered.args == nil {
+			return nil, false
+		}
+		entry := &entrymodules.Entry{
+			Key:       entryID,
+			Kind:      entrymodules.KindTypeFn,
+			FamilyTag: settings.Tag,
+			Args:      holeifyArgs(rendered.args),
+			// Same-family deps are hard: the body calls them unconditionally, so absence cascades.
+			// Cross-family and pure-fn deps are soft (`?.fn(…) ?? true`, or registered first); SoftDeps still imports and binds them.
+			Deps:     append([]string(nil), rendered.deps...),
+			SoftDeps: append(append([]string(nil), rendered.crossFamilyDeps...), rendered.pureFnDeps...),
+			FnArgs:   rendered.args,
+			IsNoop:   rendered.isNoop,
+		}
+		entry.Throw = rendered.throws
+		entry.Findings = rendered.findings
+		entry.Elided = rendered.elided
+		graph.Add(entry)
+		// An elided child is rendered for its findings only; pruning drops it from the output again.
+		return slices.Concat(rendered.deps, rendered.elided), true
 	}
 
 	if len(dump.Sites) > 0 || len(extraRoots) > 0 {
@@ -1137,7 +1161,7 @@ func fnSlots(mode constants.EmitMode, factoryBody, factoryDecl string) (codeArg,
 	}
 	createRTFnArg = "u"
 	if mode.EmitsTypes() {
-		createRTFnArg = tsannotate.Function(TsText(factoryDecl))
+		createRTFnArg = tsannotate.EmittedFunction(TsText(factoryDecl))
 	} else if mode.EmitsFactory() {
 		createRTFnArg = JsText(factoryDecl)
 	}

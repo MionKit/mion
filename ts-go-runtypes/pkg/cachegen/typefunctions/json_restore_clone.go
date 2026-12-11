@@ -351,7 +351,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 		if restIndex := tupleRestIndex(members); restIndex >= 0 {
 			refused += " || !Array.isArray(" + v + "[" + strconv.Itoa(restIndex) + "])"
 		}
-		body.WriteString("if (" + refused + ") throw new Error(" + tupleWireErrorVar(ctx) + ");")
+		body.WriteString("if (" + refused + ") " + throwInvalidAt("tuple", v))
 	}
 	body.WriteString("const " + outVar + " = [];")
 	for _, plan := range plans {

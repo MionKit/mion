@@ -29,6 +29,7 @@ describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
       // Anti-vacuity: fail if nothing was compared.
       expect(report.typedModules).toBeGreaterThan(report.runs);
       expect(report.roundTrips).toBeGreaterThan(0);
+      expect(report.wrongShapes).toBeGreaterThan(0);
     },
     soakMs > 0 ? soakTestTimeout(soakMs) : 300_000
   );

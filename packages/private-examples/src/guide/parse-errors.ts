@@ -18,6 +18,7 @@ function readUser(json: string): User | null {
   } catch (err) {
     // collect per-field errors only when validation fails
     if (isParseValidationError(err)) {
+      console.error(err.message); // rt-parse-validation-error: expected number at $.id, got string
       const details = userErrors(restoreUser(JSON.parse(json)));
       console.error(details);
       return null;

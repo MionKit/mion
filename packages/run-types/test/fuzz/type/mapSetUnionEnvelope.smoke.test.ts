@@ -4,7 +4,7 @@
 // envelope (for decode disambiguation). The Map/Set clone-encode fast-path
 // (`Array.from(v)`) used `isJsonCompatible`, which reported the union as
 // "needs no transform" and skipped the envelope on encode — while the decoder
-// still unwrapped it, desyncing the round-trip ("invalid union index" / a
+// still unwrapped it, desyncing the round-trip (a bad union index / a
 // dropped value). `isJsonCompatible` now reports a union with object members as
 // NON-compatible (it envelopes), so the Map/Set value is transformed per-entry.
 //
@@ -58,7 +58,7 @@ describe('Map/Set value-type containing a union of object members', () => {
           expect(compiled.resolverError, compiled.resolverError).toBeUndefined();
           expect(compiled.evalError, compiled.evalError).toBeUndefined();
           const {jsonEncode, jsonDecode} = compiled.wired;
-          // JSON wire must round-trip (used to throw "invalid union index").
+          // JSON wire must round-trip (used to throw on a bad union index).
           expect(jsonDecode!(jsonEncode!(value())!)).toEqual(expected());
         })
         .finally(() => client.close());
