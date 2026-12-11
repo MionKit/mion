@@ -279,19 +279,3 @@ func TupleMembers(w *Walk, n *reflection.RunType) (*TupleShape, bool) {
 	}
 	return shape, true
 }
-
-// Members derefs an object or class node's members, statics dropped as the id drops them; nil on a dangling one.
-func Members(w *Walk, n *reflection.RunType) ([]*reflection.RunType, bool) {
-	members := make([]*reflection.RunType, 0, len(n.Children))
-	for _, memberRef := range n.Children {
-		member := w.Deref(memberRef)
-		if member == nil {
-			return nil, false
-		}
-		if member.IsStatic {
-			continue
-		}
-		members = append(members, member)
-	}
-	return members, true
-}

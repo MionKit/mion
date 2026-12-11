@@ -12,10 +12,7 @@ import (
 // addTypeModules adds t/<id> and w/<id> modules for referenced ids; type-only imports may cycle, so they skip deps.
 func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, opts typefunctions.RenderOpts) {
 	printer := convert.NewTypeModulePrinter(resolve)
-	wirePrinter := convert.NewWireTypeModulePrinter(resolve, typefunctions.WireHooksFor(resolve, opts.FixedTuples))
-	if opts.Scriptc {
-		wirePrinter.NonDataAsNull()
-	}
+	wireGen := typefunctions.NewCloneWireTypeGen(resolve, opts)
 
 	// wireResult caches each node's printed wire text so wireEqualsValue and emission share one print.
 	type wireResult struct {
@@ -32,7 +29,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			wireCache[typeID] = wireResult{}
 			return wireResult{}
 		}
-		text, _, err := wirePrinter.TypeModuleText(node)
+		text, err := wireGen.Text(node)
 		res := wireResult{text: text, ok: err == nil}
 		wireCache[typeID] = res
 		return res

@@ -9,7 +9,7 @@ import (
 
 // An embedded generator would answer a kind its output never chose, so each output spells all of them.
 func TestGenerators_EmbedNothing(t *testing.T) {
-	for _, gen := range []typeprint.Generator{&sourceTypeGen{}, &declGen{}, &dataOnlyGen{}, &cloneWireGen{}} {
+	for _, gen := range []typeprint.Generator{&sourceTypeGen{}, &declGen{}, &dataOnlyGen{}} {
 		typ := reflect.TypeOf(gen).Elem()
 		for i := range typ.NumField() {
 			if typ.Field(i).Anonymous {

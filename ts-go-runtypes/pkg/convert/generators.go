@@ -11,8 +11,6 @@ import (
 // generator picks the output's generator from the context's flags.
 func (ctx *printContext) generator() outputGen {
 	switch {
-	case ctx.flags&flagsJsonWire != 0:
-		return &cloneWireGen{ctx: ctx}
 	case ctx.flags&flagsDataOnly != 0:
 		return &dataOnlyGen{ctx: ctx}
 	case ctx.flags&flagsDeclareNamedTypes != 0:
@@ -29,9 +27,6 @@ type declGen struct{ ctx *printContext }
 
 // dataOnlyGen prints the DataOnly<T> projection of the `T_<id>` modules.
 type dataOnlyGen struct{ ctx *printContext }
-
-// cloneWireGen prints the clone JSON wire form of the `W_<id>` modules.
-type cloneWireGen struct{ ctx *printContext }
 
 // diagOf turns a walk error into the context's diagnostic.
 func (ctx *printContext) diagOf(err error) *Diagnostic {

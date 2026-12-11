@@ -13,7 +13,6 @@ import (
 
 	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
@@ -74,8 +73,7 @@ type DeclPrinter struct {
 	usedName map[string]int
 	needs    importNeeds
 	// flags are the printing modes every context gets.
-	flags     printFlags
-	wireHooks schemadoc.WireHooks
+	flags printFlags
 }
 
 // NewDeclPrinter prints over the graph resolve serves (runtype.Cache.NodeByID).
@@ -145,7 +143,7 @@ func (printer *DeclPrinter) TypeToString(node *reflection.RunType) (string, erro
 
 func (printer *DeclPrinter) context(rootID string) *printContext {
 	return (&printContext{names: printer.names, opts: Options{Target: TargetType}, decl: printedDeclLabel,
-		declarations: printer, flags: printer.flags, wireHooks: printer.wireHooks}).startWalk(printer.resolve, rootID)
+		declarations: printer, flags: printer.flags}).startWalk(printer.resolve, rootID)
 }
 
 func (printer *DeclPrinter) deref(node *reflection.RunType) *reflection.RunType {
@@ -344,13 +342,13 @@ func (ctx *printContext) classBody(node *reflection.RunType) (string, *Diagnosti
 	if typeprint.HasFlag(node, reflection.FlagPrivateFields) {
 		parts = append(parts, "#private")
 	}
-	shape, diag := ctx.gen.shape(node)
-	if diag != nil {
-		return "", diag
+	shape, err := ctx.gen.shape(node)
+	if err != nil {
+		return "", ctx.diagOf(err)
 	}
-	texts, diag := ctx.objectMemberTexts(node, shape)
-	if diag != nil {
-		return "", diag
+	texts, err := typeprint.MemberTexts(ctx.walk, node, shape)
+	if err != nil {
+		return "", ctx.diagOf(err)
 	}
 	parts = append(parts, texts...)
 	if len(parts) == 0 {
@@ -446,19 +444,6 @@ func NewTypeModulePrinter(resolve func(id string) *reflection.RunType) *DeclPrin
 	printer := NewDeclPrinter(resolve)
 	printer.flags = flagsReferenceChildren | flagsDataOnly | flagsSortMembers
 	return printer
-}
-
-// NewWireTypeModulePrinter prints the clone JSON wire form with wireModuleKey child refs using encoder hooks.
-func NewWireTypeModulePrinter(resolve func(id string) *reflection.RunType, hooks schemadoc.WireHooks) *DeclPrinter {
-	printer := NewDeclPrinter(resolve)
-	printer.flags = flagsReferenceChildren | flagsDataOnly | flagsJsonWire | flagsSortMembers
-	printer.wireHooks = hooks
-	return printer
-}
-
-// NonDataAsNull makes the wire printer spell a node no JSON encoder can write as `null` (scriptc target).
-func (printer *DeclPrinter) NonDataAsNull() {
-	printer.flags |= flagsWireNonDataNull
 }
 
 // TypeModuleText prints node's type expression plus the format import lines that text alone needs.

@@ -83,9 +83,9 @@ func (g *dataOnlyGen) Promise(_ *typeprint.Walk, n *reflection.RunType) (string,
 	return g.ctx.promiseText(n)
 }
 
-func (g *dataOnlyGen) Class(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+func (g *dataOnlyGen) Class(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	if typeprint.IsUserClass(n) {
-		return g.ctx.classDataText(n)
+		return typeprint.ClassDataText(w, n, g.shape)
 	}
 	if text, ok, err := g.ctx.nativeClassText(n); ok {
 		return text, err
@@ -94,10 +94,11 @@ func (g *dataOnlyGen) Class(_ *typeprint.Walk, n *reflection.RunType) (string, e
 }
 
 // shape keeps the public data members, guarded ones optional.
-func (g *dataOnlyGen) shape(n *reflection.RunType) (objectShape, *Diagnostic) {
-	shape, diag := g.ctx.collectShape(n, g.ctx.isNonDataMember, true, g.ctx.memberKey)
-	shape.sortMembers()
-	return shape, diag
+func (g *dataOnlyGen) shape(n *reflection.RunType) (typeprint.Shape, error) {
+	drop := func(member *reflection.RunType) bool { return typeprint.IsNonDataMember(g.ctx.walk, member) }
+	shape, err := typeprint.CollectShape(g.ctx.walk, n, drop, true, typeprint.MemberKey)
+	shape.SortMembers()
+	return shape, err
 }
 
 func (g *dataOnlyGen) ObjectLiteral(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
@@ -105,11 +106,11 @@ func (g *dataOnlyGen) ObjectLiteral(_ *typeprint.Walk, n *reflection.RunType) (s
 }
 
 func (g *dataOnlyGen) Property(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.dataPropertyText(w, n, n.Readonly)
+	return typeprint.DataPropertyText(w, n, n.Readonly)
 }
 
 func (g *dataOnlyGen) PropertySignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.dataPropertyText(w, n, n.Readonly)
+	return typeprint.DataPropertyText(w, n, n.Readonly)
 }
 
 // Method: a data shape drops its methods, and a method printed as a type refuses.
@@ -126,15 +127,15 @@ func (g *dataOnlyGen) CallSignature(_ *typeprint.Walk, n *reflection.RunType) (s
 }
 
 func (g *dataOnlyGen) IndexSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.indexSignatureText(w, n, n.Readonly)
+	return typeprint.IndexSignatureText(w, n, n.Readonly)
 }
 
-func (g *dataOnlyGen) Tuple(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.tupleText(n, n.Readonly)
+func (g *dataOnlyGen) Tuple(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return typeprint.TupleText(w, n, n.Readonly)
 }
 
 func (g *dataOnlyGen) TupleMember(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.tupleMemberText(w, n)
+	return typeprint.TupleMemberText(w, n)
 }
 
 func (g *dataOnlyGen) Function(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
@@ -145,8 +146,8 @@ func (g *dataOnlyGen) Parameter(w *typeprint.Walk, n *reflection.RunType) (strin
 	return g.ctx.parameterText(w, n)
 }
 
-func (g *dataOnlyGen) Union(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.ctx.unionText(n, g.ctx.isNonDataArm)
+func (g *dataOnlyGen) Union(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return typeprint.UnionText(w, n, typeprint.IsNonDataArm)
 }
 
 // Reference points a nested module-worthy node at its own `T_<id>` module.

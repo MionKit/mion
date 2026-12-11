@@ -135,7 +135,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 		case reflection.SubKindUrl:
 			return tf("url()")
 		case reflection.SubKindMap:
-			arguments := ctx.nativeArguments(node)
+			arguments := typeprint.NativeArguments(ctx.walk, node)
 			if len(arguments) != 2 {
 				return "", unsupportedDiag(node, ctx.decl)
 			}
@@ -149,7 +149,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 			}
 			return ctx.collectionBuilder(node, "map", keyText+", "+valueText)
 		case reflection.SubKindSet:
-			arguments := ctx.nativeArguments(node)
+			arguments := typeprint.NativeArguments(ctx.walk, node)
 			if len(arguments) != 1 {
 				return "", unsupportedDiag(node, ctx.decl)
 			}
@@ -201,11 +201,11 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 		}
 		return rt(fmt.Sprintf("union([%s])", strings.Join(sortArms(arms), ", ")))
 	case reflection.KindObjectLiteral:
-		shape, diag := ctx.gen.shape(node)
-		if diag != nil {
-			return "", diag
+		shape, err := ctx.gen.shape(node)
+		if err != nil {
+			return "", ctx.diagOf(err)
 		}
-		members, indexes := shape.members, shape.indexes
+		members, indexes := shape.Members, shape.Indexes
 		if hasSignatureMembers(members) {
 			// A callable or method-bearing shape has no builder spelling carrying the member kinds,
 			// so the whole object escapes.
@@ -229,11 +229,11 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 			if keyDiag != nil {
 				return "", keyDiag
 			}
-			if !keyed || indexes[0].readonly && bagText != "" {
+			if !keyed || indexes[0].Readonly && bagText != "" {
 				// One `record` holds one value type and readonly mark; `Readonly<>` over a branded record is not the written shape.
 				return ctx.builderEscape(node)
 			}
-			valueText, valueDiag := ctx.builderExpr(indexes[0].value)
+			valueText, valueDiag := ctx.builderExpr(indexes[0].Value)
 			if valueDiag != nil {
 				return "", valueDiag
 			}
@@ -245,7 +245,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 			default:
 				recordText = fmt.Sprintf("%s.record(%s, %s%s)", ctx.names.RT, keyText, valueText, bagText)
 			}
-			recordText = ctx.readonlyBuilder(indexes[0].readonly, recordText)
+			recordText = ctx.readonlyBuilder(indexes[0].Readonly, recordText)
 			if len(members) == 0 {
 				ctx.needs.useRT = true
 				return recordText, nil
@@ -253,9 +253,9 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 		}
 		var parts []string
 		for _, member := range members {
-			key, keyDiag := ctx.memberKey(member)
-			if keyDiag != nil {
-				return "", keyDiag
+			key, err := typeprint.MemberKey(member)
+			if err != nil {
+				return "", ctx.diagOf(err)
 			}
 			innerText, innerDiag := ctx.builderExpr(ctx.walk.Deref(member.Child))
 			if innerDiag != nil {
@@ -408,18 +408,18 @@ func (ctx *printContext) builderEscape(node *reflection.RunType) (string, *Diagn
 // is record's implicit default, a single key's builder otherwise, and a union when a shape carries
 // several signatures. keyed is false when the signatures carry DIFFERENT value types or readonly
 // marks, which one `record` cannot say.
-func (ctx *printContext) recordKeyText(indexes []indexSignature) (string, *Diagnostic, bool) {
+func (ctx *printContext) recordKeyText(indexes []typeprint.IndexSignature) (string, *Diagnostic, bool) {
 	for _, index := range indexes[1:] {
-		if index.value.ID != indexes[0].value.ID || index.readonly != indexes[0].readonly {
+		if index.Value.ID != indexes[0].Value.ID || index.Readonly != indexes[0].Readonly {
 			return "", nil, false
 		}
 	}
-	if len(indexes) == 1 && indexes[0].key.Kind == reflection.KindString {
+	if len(indexes) == 1 && indexes[0].Key.Kind == reflection.KindString {
 		return "", nil, true
 	}
 	keyTexts := make([]string, 0, len(indexes))
 	for _, index := range indexes {
-		keyText, keyDiag := ctx.builderExpr(index.key)
+		keyText, keyDiag := ctx.builderExpr(index.Key)
 		if keyDiag != nil {
 			return "", keyDiag, false
 		}
