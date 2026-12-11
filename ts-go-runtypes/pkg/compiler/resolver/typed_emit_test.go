@@ -390,3 +390,28 @@ export const parse = createParseFn<{a: number}>();
 		t.Errorf("typed ruk family must not emit loose cast:\n%s", all)
 	}
 }
+
+// TestTypedEmit_RemoveUnknownKeysOverTransformFormatStaysTyped: a format's brand params (its `never` brand name, the
+// transform object) are not value nodes, so they must not push removeUnknownKeys onto the loose any-typed body.
+func TestTypedEmit_RemoveUnknownKeysOverTransformFormatStaysTyped(t *testing.T) {
+	const source = `import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
+export const strip = createRemoveUnknownKeysFn<{h: TF.String<{transform: {lowercase: true; trim: true}}>; s: number}>();
+`
+	session := setupInlineWith(t, map[string]string{"a.ts": source}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
+		programOpts.SingleThreaded = true
+		resolverOpts.SingleThreaded = true
+		resolverOpts.EmitMode = constants.EmitTS
+	})
+	resp := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true})
+	if resp.Error != "" {
+		t.Fatalf("scan: %s", resp.Error)
+	}
+	all := strings.Join(sortedModuleBodies(resp.EntryModules), "\n")
+	if !strings.Contains(all, "familyTag:'ruk'") {
+		t.Fatalf("no removeUnknownKeys entry:\n%s", all)
+	}
+	if !regexp.MustCompile(`function C85b_\w+\(v: T_\w+\): T_\w+\{`).MatchString(all) || strings.Contains(all, " as unknown as (v: T_") {
+		t.Errorf("removeUnknownKeys over a transform format must stay typed:\n%s", all)
+	}
+}
