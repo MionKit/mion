@@ -1118,8 +1118,8 @@
       "subsystem": "pure-functions",
       "level": "runtimeError",
       "headline": "Pure fn `{fn}` copies {count} types into its typed module, more than {limit}: {names}.",
-      "summary": "A typed build (`--emit-mode ts`, which a native build uses) copies every type a pure function names, and every type those name, into the function's module. A large model or a package type can pull in hundreds, copied again for each pure function. Type the parameters with a small local type holding only the fields the function reads.",
-      "fix": "interface UserName {\n  name: string;\n}\nconst greet = registerPureFnFactory((utl) => (user: UserName): string => 'hi ' + user.name);",
+      "summary": "A typed build (`--emit-mode ts`, which a native build uses) copies every type a pure function names into its module, and every type those name. A large model or a package type can pull in hundreds, copied again for each pure function. Type the parameters with a small local type holding only the fields the function reads.",
+      "fix": "interface UserName {\n  name: string;\n}\nconst greet = registerPureFn((user: UserName): string => 'hi ' + user.name);",
       "example": null
     },
     {
