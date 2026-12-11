@@ -132,8 +132,11 @@ this change touched, review its report against the code, and commit it as its ow
 
 - Step 1 as planned, with one change: plain unknown-input validators (`val`, `vst`, `vuk`, `verr`, `vest`, `veuk`)
   look up `(v: unknown) => v is T_<id>` / `(v: unknown, pth?, er?) => RTValidationError[]`, their own contract,
-  instead of `(v: any, ...rest: any[])`. Typed-input `verr` / `vest` / `veuk` take `pth?` / `er?` typed: the strict
-  build reported no SC6001 / SC6007, so the arrays stay live refs. The mutate and compact rows keep the old text.
+  instead of `(v: any, ...rest: any[])`. Typed-input `verr` / `vest` / `veuk` look up `(v: T_<id>, ...rest: any[])`
+  (deviation): when a child's `T_<id>` has no native layout (a format member such as `TF.Email`), scriptc calls it
+  through a checked wrapper that copies typed `pth` / `er`, so the child's errors never reached the caller (the
+  typed-validation bench's `nested_order` caught it; the native test lane did not reproduce it). The mutate and
+  compact rows keep the old text.
 - Step 1, wire side, NOT shipped (deviation, approved): the plain `rjs` / `prs` / `prst` / `pruk` entries are also
   the decoders' wrong-shape fallback. Typing their nested deps would make a nested wrong shape throw scriptc's
   `TypeError` inside the fallback instead of the validation error. Their nested deps keep `(v: unknown)` until the
