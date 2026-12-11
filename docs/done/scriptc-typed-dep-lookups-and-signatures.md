@@ -127,3 +127,41 @@ this change touched, review its report against the code, and commit it as its ow
   long soak.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## What shipped
+
+- Step 1 as planned, with one change: plain unknown-input validators (`val`, `vst`, `vuk`, `verr`, `vest`, `veuk`)
+  look up `(v: unknown) => v is T_<id>` / `(v: unknown, pth?, er?) => RTValidationError[]`, their own contract,
+  instead of `(v: any, ...rest: any[])`. Typed-input `verr` / `vest` / `veuk` take `pth?` / `er?` typed: the strict
+  build reported no SC6001 / SC6007, so the arrays stay live refs. The mutate and compact rows keep the old text.
+- Step 1, wire side, NOT shipped (deviation, approved): the plain `rjs` / `prs` / `prst` / `pruk` entries are also
+  the decoders' wrong-shape fallback. Typing their nested deps would make a nested wrong shape throw scriptc's
+  `TypeError` inside the fallback instead of the validation error. Their nested deps keep `(v: unknown)` until the
+  wrong-shape JSON todo removes that fallback; that todo now carries this step (InnerPrefix taken from the `I`
+  variant when the root has a wire type) and its test.
+- Step 2 as planned: a circular clone encoder takes `v: T_<id>`.
+- Step 3: `fmt` uses the same-type signature (not loose); a format write-back casts to the member's branded type
+  (`v.a = (v.a.toLowerCase()) as T_<id>`) and a loop element is asserted non-null (`v[i]!`). `jsc` is
+  `() => JsonSchemaDoc`, with `JsonSchemaDoc` / `JsonSchemaValue` exported from `@mionjs/run-types/runtime` and its
+  inner fn taking `_v?: undefined` (the walker's arg slot). `csr` is `(v: T_<id>) => string | null`. The
+  `sigFromJson` change for `rjs` / `prs*` waits with the wire-side step above.
+- Strict suite: the new nested case covers typed-input validate, prepareForJson, the encoder, removeUnknownKeys and
+  format. Left out, each still dynamic for a reason outside this change: typed-input validation errors (they call
+  the untyped `getPureFn` error helper), removeUnknownKeys and the decoders over a Map (the `useLooseInner` path and
+  the loose decode fallback), the JSON schema fn (the hand-written `createJsonSchemaFn` glue copies its injected
+  args, SC6001). The strict pin stays at `{SC6101: 4, SC6107: 27}`.
+
+Re-measured at the branch head with `mion compile --target scriptc --emit-mode ts` over the whole
+`packages/run-types` program (5,426 generated modules), counted by the child family a lookup names:
+
+| What | Before | After |
+| --- | --- | --- |
+| `(v: any, ...)` lookups of in-scope families (`val*`, `verr*`, `fmt`) | 500 | 0 |
+| `(v: unknown)` lookups of plain unknown-input validators (by contract) | 0 | 498 |
+| `(v: any, ...)` lookups of `pjs` (the composite's wire-less override, out of scope) | 65 | 65 |
+| `(v: unknown)` lookups of plain `rjs` / `prs*` (wrong-shape fallback, deferred) | 432 | 432 |
+| `as unknown as` casts in `fmt` | 33 | 1 (an override redirect through `usePureFn`) |
+| `as unknown as` casts, all families | 1,645 | 1,613 |
+
+The casts left belong to out-of-scope paths: `useLooseInner` bodies (`pjs`, `ruk*`, typed-input `rjs` / `prs*`),
+the loose `sigFromJson` rows, the compact and mutate rows, and override redirects.
