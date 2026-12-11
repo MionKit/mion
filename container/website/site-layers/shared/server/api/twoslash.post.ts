@@ -136,7 +136,9 @@ function typesEntry(pkgDir: string): string | undefined {
   if (!existsSync(manifestPath)) return undefined
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf-8'))
   const root = manifest.exports?.['.']
-  const declared: unknown = typeof root === 'string' ? root : (root?.types ?? manifest.types)
+  // A `types` object holds conditions: `default` is what a plain TypeScript consumer reads (`scriptc` is the native build's).
+  const types = typeof root?.types === 'object' ? root.types.default : root?.types
+  const declared: unknown = typeof root === 'string' ? root : (types ?? manifest.types)
   if (typeof declared !== 'string' || !declared.endsWith('.d.ts')) return undefined
   return resolve(pkgDir, declared)
 }
