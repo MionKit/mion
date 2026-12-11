@@ -201,10 +201,11 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 		}
 		return rt(fmt.Sprintf("union([%s])", strings.Join(sortArms(arms), ", ")))
 	case reflection.KindObjectLiteral:
-		members, indexes, diag := ctx.objectMembers(node)
+		shape, diag := ctx.gen.shape(node)
 		if diag != nil {
 			return "", diag
 		}
+		members, indexes := shape.members, shape.indexes
 		if hasSignatureMembers(members) {
 			// A callable or method-bearing shape has no builder spelling carrying the member kinds,
 			// so the whole object escapes.
@@ -252,19 +253,23 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 		}
 		var parts []string
 		for _, member := range members {
-			innerText, innerDiag := ctx.builderExpr(member.child)
+			key, keyDiag := ctx.memberKey(member)
+			if keyDiag != nil {
+				return "", keyDiag
+			}
+			innerText, innerDiag := ctx.builderExpr(ctx.walk.Deref(member.Child))
 			if innerDiag != nil {
 				return "", innerDiag
 			}
 			switch {
-			case member.optional && member.readonly:
+			case member.Optional && member.Readonly:
 				innerText = fmt.Sprintf("%s.propMod({optional: true, readonly: true}, %s)", ctx.names.RT, innerText)
-			case member.readonly:
+			case member.Readonly:
 				innerText = fmt.Sprintf("%s.propMod({readonly: true}, %s)", ctx.names.RT, innerText)
-			case member.optional:
+			case member.Optional:
 				innerText = fmt.Sprintf("%s.optional(%s)", ctx.names.RT, innerText)
 			}
-			parts = append(parts, fmt.Sprintf("%s: %s", member.key, innerText))
+			parts = append(parts, fmt.Sprintf("%s: %s", key, innerText))
 		}
 		if recordText != "" {
 			// `object(...)` cannot carry an index and `record(...)` cannot carry named members, but

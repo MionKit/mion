@@ -62,11 +62,11 @@ func (ctx *printContext) recordAliasWouldCycle(value *reflection.RunType) bool {
 		}
 		// A nested record's VALUE is another `Record<>` type argument and stays eager; every other
 		// object member defers.
-		members, indexes, diag := ctx.objectMembers(node)
-		if diag != nil || len(indexes) != 1 || !plainStringIndex(members, indexes) {
+		shape, diag := ctx.gen.shape(node)
+		if diag != nil || !plainStringIndex(shape) {
 			return false
 		}
-		return walk(indexes[0].value)
+		return walk(shape.indexes[0].value)
 	}
 	return walk(value)
 }
@@ -143,53 +143,6 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 			return "never", nil
 		}
 		return strings.Join(sortArms(parts), " | "), nil
-	case reflection.KindObjectLiteral:
-		members, indexes, diag := ctx.objectMembers(node)
-		if diag != nil {
-			return "", diag
-		}
-		var baseText string
-		if len(indexes) > 0 && !plainStringIndex(members, indexes) {
-			// The object-literal form spells a non-string key, several signatures and an index beside
-			// named members alike, and is what the builders escape embeds as its type text.
-			literalText, literalDiag := ctx.objectLiteralText(members, indexes)
-			if literalDiag != nil {
-				return "", literalDiag
-			}
-			baseText = literalText
-		} else if len(indexes) > 0 && ctx.recordAliasWouldCycle(indexes[0].value) {
-			// `Record<>` is a mapped ALIAS whose argument resolves while the declaration does, so a
-			// value reaching back here is TS2456; the literal spelling defers and is legal.
-			literalText, literalDiag := ctx.objectLiteralText(members, indexes)
-			if literalDiag != nil {
-				return "", literalDiag
-			}
-			baseText = literalText
-		} else if len(indexes) > 0 {
-			valueText, valueDiag := ctx.typeExpr(indexes[0].value)
-			if valueDiag != nil {
-				return "", valueDiag
-			}
-			baseText = fmt.Sprintf("Record<string, %s>", valueText)
-		} else {
-			literalText, literalDiag := ctx.objectLiteralText(members, nil)
-			if literalDiag != nil {
-				return "", literalDiag
-			}
-			baseText = literalText
-		}
-		if !jsonWire && hasStructuralPayload(node) {
-			if !structuralParamsPubliclySpellable(node.FormatAnnotation) {
-				return ctx.rawStructuralBrandType(node, baseText)
-			}
-			parts, partsDiag := ctx.structuralParts(node, structuralAnnotationParams(node), ctx.typeExpr, TargetType)
-			if partsDiag != nil {
-				return "", partsDiag
-			}
-			ctx.needs.useTF = true
-			return fmt.Sprintf("%s.FormattedObject<%s, {%s}>", ctx.names.TF, baseText, strings.Join(parts, ", ")), nil
-		}
-		return baseText, nil
 	case reflection.KindTuple:
 		if _, ok := typeprint.TupleMembers(ctx.walk, node); !ok {
 			return "", unsupportedDiag(node, ctx.decl)
@@ -396,32 +349,137 @@ func (ctx *printContext) parameterListText(node *reflection.RunType) (string, *D
 	return strings.Join(parts, ", "), nil
 }
 
+// objectText spells an object literal node: `Record<string, V>` for a lone plain string index, else
+// the object literal.
+func (ctx *printContext) objectText(n *reflection.RunType) (string, error) {
+	shape, diag := ctx.gen.shape(n)
+	if diag != nil {
+		return "", diag
+	}
+	switch {
+	case len(shape.indexes) > 0 && !plainStringIndex(shape):
+		// The object-literal form spells a non-string key, several signatures and an index beside
+		// named members alike, and is what the builders escape embeds as its type text.
+	case len(shape.indexes) > 0 && ctx.recordAliasWouldCycle(shape.indexes[0].value):
+		// `Record<>` is a mapped ALIAS whose argument resolves while the declaration does, so a
+		// value reaching back here is TS2456; the literal spelling defers and is legal.
+	case len(shape.indexes) > 0:
+		valueText, err := typeprint.Print(ctx.walk, shape.indexes[0].value)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("Record<string, %s>", valueText), nil
+	}
+	return withErr(ctx.objectLiteralText(n, shape))
+}
+
+// typedObjectText is objectText in the FormattedObject wrapper when the object carries a structural payload.
+func (ctx *printContext) typedObjectText(n *reflection.RunType) (string, error) {
+	text, err := ctx.objectText(n)
+	if err != nil {
+		return "", err
+	}
+	return withErr(ctx.collectionSpelling(n, text, "FormattedObject"))
+}
+
 // objectLiteralText renders an object shape as a TypeScript object literal: its named members, then
 // one `[key: K]: V` clause per index signature. The type target prints it directly, and the builders
 // escape embeds it when its own form has no word for the shape.
-func (ctx *printContext) objectLiteralText(members []*objectMember, indexes []indexSignature) (string, *Diagnostic) {
-	texts, diag := ctx.objectMemberTexts(members, indexes)
+func (ctx *printContext) objectLiteralText(container *reflection.RunType, shape objectShape) (string, *Diagnostic) {
+	texts, diag := ctx.objectMemberTexts(container, shape)
 	if diag != nil {
 		return "", diag
 	}
 	return "{" + strings.Join(texts, "; ") + "}", nil
 }
 
-// objectMemberTexts prints each member, then each index signature, for an object literal or a class body.
-func (ctx *printContext) objectMemberTexts(members []*objectMember, indexes []indexSignature) ([]string, *Diagnostic) {
-	texts := make([]string, 0, len(members)+len(indexes))
-	for _, member := range members {
-		text, diag := ctx.objectMemberText(member)
-		if diag != nil {
-			return nil, diag
+// objectMemberTexts prints each member, then each index signature, through the generator, for an
+// object literal or a class body.
+func (ctx *printContext) objectMemberTexts(container *reflection.RunType, shape objectShape) ([]string, *Diagnostic) {
+	texts := make([]string, 0, len(shape.members)+len(shape.indexes))
+	for i, member := range shape.members {
+		text, err := typeprint.PrintMember(ctx.walk, container, i, member)
+		if err != nil {
+			return nil, ctx.diagOf(err)
 		}
 		texts = append(texts, text)
 	}
-	indexTexts, indexDiag := ctx.indexSignatureTexts(indexes)
-	if indexDiag != nil {
-		return nil, indexDiag
+	if shape.widenIndexes && len(shape.indexes) > 1 {
+		indexTexts, diag := ctx.widenedIndexTexts(shape.indexes)
+		if diag != nil {
+			return nil, diag
+		}
+		return append(texts, indexTexts...), nil
 	}
-	return append(texts, indexTexts...), nil
+	for i, index := range shape.indexes {
+		text, err := typeprint.PrintMember(ctx.walk, container, len(shape.members)+i, index.node)
+		if err != nil {
+			return nil, ctx.diagOf(err)
+		}
+		texts = append(texts, text)
+	}
+	return texts, nil
+}
+
+// typedPropertyText prints property n as written, a member of the walk's container.
+func (ctx *printContext) typedPropertyText(w *typeprint.Walk, n *reflection.RunType, key memberKeyFunc) (string, error) {
+	container := w.Container()
+	if container == nil {
+		return "", typeprint.Unsupported(n)
+	}
+	keyText, diag := key(n)
+	if diag != nil {
+		return "", diag
+	}
+	return withErr(ctx.objectMemberText(ctx.typedMember(container.Kind == reflection.KindClass, n, keyText)))
+}
+
+// dataPropertyText prints property n's DataOnly<T> projection, a member of the walk's container.
+func (ctx *printContext) dataPropertyText(w *typeprint.Walk, n *reflection.RunType, readonly bool) (string, error) {
+	if w.Container() == nil {
+		return "", typeprint.Unsupported(n)
+	}
+	keyText, diag := ctx.memberKey(n)
+	if diag != nil {
+		return "", diag
+	}
+	return withErr(ctx.objectMemberText(ctx.dataMember(n, keyText, readonly)))
+}
+
+// methodText prints method n with its signature, a member of the walk's container.
+func (ctx *printContext) methodText(w *typeprint.Walk, n *reflection.RunType, key memberKeyFunc) (string, error) {
+	if w.Container() == nil {
+		return "", typeprint.Unsupported(n)
+	}
+	keyText, diag := key(n)
+	if diag != nil {
+		return "", diag
+	}
+	return withErr(ctx.objectMemberText(signatureMember(n, keyText)))
+}
+
+// callSignatureText prints call signature n, a member of the walk's container.
+func (ctx *printContext) callSignatureText(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	if w.Container() == nil {
+		return "", typeprint.Unsupported(n)
+	}
+	return withErr(ctx.objectMemberText(&objectMember{signatureNode: n, callSignature: true}))
+}
+
+// indexSignatureText prints index signature n as `[key: K]: V`, a member of the walk's container.
+func (ctx *printContext) indexSignatureText(w *typeprint.Walk, n *reflection.RunType, readonly bool) (string, error) {
+	if w.Container() == nil {
+		return "", typeprint.Unsupported(n)
+	}
+	keyText, err := typeprint.Print(w, n.Index)
+	if err != nil {
+		return "", err
+	}
+	valueText, err := typeprint.Print(w, n.Child)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s[key: %s]: %s", typeprint.ReadonlyPrefix(readonly), keyText, valueText), nil
 }
 
 func (ctx *printContext) objectMemberText(member *objectMember) (string, *Diagnostic) {
@@ -486,8 +544,8 @@ func jsDocTagLine(name string) string {
 	return "\n/** @" + name + " */\n"
 }
 
-func (ctx *printContext) indexSignatureTexts(indexes []indexSignature) ([]string, *Diagnostic) {
-	widenString := ctx.flags&flagsJsonWire != 0 && len(indexes) > 1
+// widenedIndexTexts prints several index signatures, the string one's value the union of every index's value.
+func (ctx *printContext) widenedIndexTexts(indexes []indexSignature) ([]string, *Diagnostic) {
 	keyTexts := make([]string, len(indexes))
 	valTexts := make([]string, len(indexes))
 	seenVals := make(map[string]bool, len(indexes))
@@ -502,7 +560,7 @@ func (ctx *printContext) indexSignatureTexts(indexes []indexSignature) ([]string
 			return nil, valueDiag
 		}
 		keyTexts[i], valTexts[i] = keyText, valueText
-		if widenString && !seenVals[valueText] {
+		if !seenVals[valueText] {
 			seenVals[valueText] = true
 			unionVals = append(unionVals, valueText)
 		}
@@ -511,7 +569,7 @@ func (ctx *printContext) indexSignatureTexts(indexes []indexSignature) ([]string
 	out := make([]string, len(indexes))
 	for i, index := range indexes {
 		valueText := valTexts[i]
-		if widenString && index.key.Kind == reflection.KindString {
+		if index.key.Kind == reflection.KindString {
 			valueText = widened
 		}
 		out[i] = fmt.Sprintf("%s[key: %s]: %s", typeprint.ReadonlyPrefix(index.readonly), keyTexts[i], valueText)
@@ -520,8 +578,8 @@ func (ctx *printContext) indexSignatureTexts(indexes []indexSignature) ([]string
 }
 
 // plainStringIndex reports the shape value-first `record(...)` says directly; `Record<>` cannot say `readonly`.
-func plainStringIndex(members []*objectMember, indexes []indexSignature) bool {
-	return len(indexes) == 1 && len(members) == 0 && indexes[0].key.Kind == reflection.KindString && !indexes[0].readonly
+func plainStringIndex(shape objectShape) bool {
+	return len(shape.indexes) == 1 && len(shape.members) == 0 && shape.indexes[0].key.Kind == reflection.KindString && !shape.indexes[0].readonly
 }
 
 // collectionSpelling wraps a Map / Set spelling in its structural wrapper when the node carries the

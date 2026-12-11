@@ -135,3 +135,43 @@ func (g *cloneWireGen) Class(_ *typeprint.Walk, n *reflection.RunType) (string, 
 	}
 	return withErr(g.ctx.classSpelling(n))
 }
+
+// shape keeps what the clone encoder writes; JSON has no readonly, and a string key reads every index's value.
+func (g *cloneWireGen) shape(n *reflection.RunType) (objectShape, *Diagnostic) {
+	shape, diag := g.ctx.collectShape(n, g.ctx.isNonWireMember, true, g.ctx.memberKey)
+	shape.sortMembers()
+	for i := range shape.indexes {
+		shape.indexes[i].readonly = false
+	}
+	shape.widenIndexes = true
+	return shape, diag
+}
+
+func (g *cloneWireGen) ObjectLiteral(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.objectText(n)
+}
+
+func (g *cloneWireGen) Property(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.dataPropertyText(w, n, false)
+}
+
+func (g *cloneWireGen) PropertySignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.dataPropertyText(w, n, false)
+}
+
+// Method: a data shape drops its methods, and a method printed as a type refuses.
+func (g *cloneWireGen) Method(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return "", typeprint.Unsupported(n)
+}
+
+func (g *cloneWireGen) MethodSignature(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return "", typeprint.Unsupported(n)
+}
+
+func (g *cloneWireGen) CallSignature(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return "", typeprint.Unsupported(n)
+}
+
+func (g *cloneWireGen) IndexSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.indexSignatureText(w, n, false)
+}

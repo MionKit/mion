@@ -92,3 +92,39 @@ func (g *dataOnlyGen) Class(_ *typeprint.Walk, n *reflection.RunType) (string, e
 	}
 	return withErr(g.ctx.classSpelling(n))
 }
+
+// shape keeps the public data members, guarded ones optional.
+func (g *dataOnlyGen) shape(n *reflection.RunType) (objectShape, *Diagnostic) {
+	shape, diag := g.ctx.collectShape(n, g.ctx.isNonDataMember, true, g.ctx.memberKey)
+	shape.sortMembers()
+	return shape, diag
+}
+
+func (g *dataOnlyGen) ObjectLiteral(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.typedObjectText(n)
+}
+
+func (g *dataOnlyGen) Property(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.dataPropertyText(w, n, n.Readonly)
+}
+
+func (g *dataOnlyGen) PropertySignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.dataPropertyText(w, n, n.Readonly)
+}
+
+// Method: a data shape drops its methods, and a method printed as a type refuses.
+func (g *dataOnlyGen) Method(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return "", typeprint.Unsupported(n)
+}
+
+func (g *dataOnlyGen) MethodSignature(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return "", typeprint.Unsupported(n)
+}
+
+func (g *dataOnlyGen) CallSignature(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return "", typeprint.Unsupported(n)
+}
+
+func (g *dataOnlyGen) IndexSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.indexSignatureText(w, n, n.Readonly)
+}

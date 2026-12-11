@@ -36,6 +36,8 @@ type printContext struct {
 	needs importNeeds
 	// walk is the type walk's state: graph, root id, cycle path. The builders printer shares its path.
 	walk *typeprint.Walk
+	// gen is the walk's generator, which also admits an object's members.
+	gen outputGen
 	// Set-wide reference state: the run's declaration table, this file's import bindings and
 	// in-scope names and, for the type target only, the declaration's own name.
 	set         *Set
@@ -59,7 +61,8 @@ type printContext struct {
 
 // startWalk opens the context's type walk over resolve, rooted at rootID, with the generator its flags pick.
 func (ctx *printContext) startWalk(resolve func(id string) *reflection.RunType, rootID string) *printContext {
-	ctx.walk = typeprint.NewWalk(ctx.generator(), resolve, rootID)
+	ctx.gen = ctx.generator()
+	ctx.walk = typeprint.NewWalk(ctx.gen, resolve, rootID)
 	return ctx
 }
 
@@ -715,7 +718,6 @@ func (ctx *printContext) nativeArguments(node *reflection.RunType) []*reflection
 // objectMember is one printable member: its key spelling, quoted when not a safe identifier, plus
 // the dereferenced value node, or the signature-bearing node for a method / call signature.
 type objectMember struct {
-	name          string
 	key           string
 	optional      bool
 	readonly      bool
@@ -732,114 +734,150 @@ type objectMember struct {
 	typeless    bool
 }
 
-// indexSignature is one `[key: K]: V` member.
+// indexSignature is one `[key: K]: V` member: its node, dereferenced key and value.
 type indexSignature struct {
+	node     *reflection.RunType
 	key      *reflection.RunType
 	value    *reflection.RunType
 	readonly bool
 }
 
-// objectMembers collects an object shape's members: properties, method and call signatures (which
-// the type target prints and builders escapes as a whole object), plus every index signature. A
-// shape only the TYPE form can spell is returned rather than refused, the builders target escaping
-// it.
-func (ctx *printContext) objectMembers(node *reflection.RunType) ([]*objectMember, []indexSignature, *Diagnostic) {
-	var members []*objectMember
-	var indexes []indexSignature
-	inClass := node.Kind == reflection.KindClass
-	for _, memberRef := range node.Children {
+// objectShape is an object's admitted members in print order: properties, method and call
+// signatures (which the type target prints and builders escapes as a whole object), then every
+// index signature. A shape only the TYPE form can spell is returned rather than refused, the
+// builders target escaping it.
+type objectShape struct {
+	members []*reflection.RunType
+	indexes []indexSignature
+	// widenIndexes: a JSON object's string key reads every index's value, so the string index prints their union.
+	widenIndexes bool
+}
+
+// outputGen is an output's generator plus its rule admitting an object's members before any prints.
+type outputGen interface {
+	typeprint.Generator
+	shape(n *reflection.RunType) (objectShape, *Diagnostic)
+}
+
+// memberKeyFunc spells a member's key.
+type memberKeyFunc func(member *reflection.RunType) (string, *Diagnostic)
+
+// collectShape admits n's members: statics and dropped members skip, and a member no printed form
+// spells refuses before any member prints. guardsSpelled: the output tags or drops @nonEnumerable
+// members and accessor copies.
+func (ctx *printContext) collectShape(n *reflection.RunType, drop func(member *reflection.RunType) bool, guardsSpelled bool, key memberKeyFunc) (objectShape, *Diagnostic) {
+	var shape objectShape
+	inClass := n.Kind == reflection.KindClass
+	for _, memberRef := range n.Children {
 		member := ctx.walk.Deref(memberRef)
 		if member == nil {
-			return nil, nil, unsupportedDiag(node, ctx.decl)
+			return objectShape{}, unsupportedDiag(n, ctx.decl)
 		}
 		if member.IsStatic {
 			// Only a declared class has statics, and the id leaves them out.
 			continue
 		}
-		if ctx.flags&flagsDataOnly != 0 && ctx.isNonDataMember(member) {
+		if drop != nil && drop(member) {
 			continue
 		}
 		if member.Kind == reflection.KindIndexSignature {
 			indexKey := ctx.walk.Deref(member.Index)
 			indexValue := ctx.walk.Deref(member.Child)
 			if indexKey == nil || indexValue == nil {
-				return nil, nil, unsupportedDiag(node, ctx.decl)
+				return objectShape{}, unsupportedDiag(n, ctx.decl)
 			}
 			// A non-string key, several signatures and named members beside an index all SPELL fine
 			// as a type; only the value-first form lacks a word for them, and it escapes (see
 			// indexShape).
-			indexes = append(indexes, indexSignature{key: indexKey, value: indexValue, readonly: member.Readonly && ctx.flags&flagsJsonWire == 0})
+			shape.indexes = append(shape.indexes, indexSignature{node: member, key: indexKey, value: indexValue, readonly: member.Readonly})
 			continue
 		}
-		if member.NonEnumerable && ctx.flags&(flagsNonEnumerableTag|flagsDataOnly) == 0 {
+		if member.NonEnumerable && !guardsSpelled {
 			// The @nonEnumerable JSDoc marker folds into the id but has no printed spelling, and
 			// dropping it would move the id, so the declaration refuses.
-			return nil, nil, &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
+			return objectShape{}, &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
 				Message: fmt.Sprintf("member %q is marked @nonEnumerable, which has no conversion spelling yet", member.Name)}
 		}
-		key, keyDiag := ctx.memberKey(member)
-		if keyDiag != nil && member.Kind != reflection.KindCallSignature {
-			return nil, nil, keyDiag
+		if _, keyDiag := key(member); keyDiag != nil && member.Kind != reflection.KindCallSignature {
+			return objectShape{}, keyDiag
 		}
-		accessor := typeprint.HasFlag(member, reflection.FlagAccessor)
 		switch member.Kind {
-		case reflection.KindCallSignature:
-			members = append(members, &objectMember{signatureNode: member, callSignature: true})
-			continue
-		case reflection.KindMethodSignature, reflection.KindMethod:
-			members = append(members, &objectMember{
-				name:          member.Name,
-				key:           key,
-				optional:      member.Optional,
-				readonly:      member.Readonly,
-				nonEnumerable: member.NonEnumerable,
-				signatureNode: member,
-				modifiers:     classModifiers(member),
-				field:         typeprint.HasFlag(member, reflection.FlagField),
-			})
-			continue
+		case reflection.KindCallSignature, reflection.KindMethodSignature, reflection.KindMethod:
 		case reflection.KindPropertySignature, reflection.KindProperty:
-			if accessor && !inClass && ctx.flags&(flagsNonEnumerableTag|flagsDataOnly) == 0 {
+			if typeprint.HasFlag(member, reflection.FlagAccessor) && !inClass && !guardsSpelled {
 				// Same reason as @nonEnumerable: a copy of a class accessor folds into the id with no builder spelling.
-				return nil, nil, &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
+				return objectShape{}, &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
 					Message: fmt.Sprintf("member %q is a class getter or setter, which has no conversion spelling yet", member.Name)}
 			}
+			if ctx.walk.Deref(member.Child) == nil {
+				return objectShape{}, unsupportedDiag(n, ctx.decl)
+			}
 		default:
-			return nil, nil, &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
+			return objectShape{}, &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
 				Message: fmt.Sprintf("object member %q (%s) is not convertible yet (see https://mion.io/runtypes/devtools/source-conversion)", member.Name, kindLabel(member.Kind))}
 		}
-		child := ctx.walk.Deref(member.Child)
-		if child == nil {
-			return nil, nil, unsupportedDiag(node, ctx.decl)
-		}
-		dataOnly := ctx.flags&flagsDataOnly != 0
-		jsonWire := ctx.flags&flagsJsonWire != 0
-		// A typeless `private x;` is how a `.d.ts` hides a private member's type; the id reads it as optional `any`.
-		typeless := member.Visibility != nil && *member.Visibility == reflection.VisibilityPrivate && child.Kind == reflection.KindAny
-		modifiers := ""
-		if !dataOnly {
-			modifiers = classModifiers(member)
-		}
-		members = append(members, &objectMember{
-			name: member.Name,
-			key:  key,
-			// The wire may omit a guarded member, so its data projection is optional.
-			optional:      member.Optional || (dataOnly && member.NonEnumerable),
-			readonly:      member.Readonly && !jsonWire,
-			nonEnumerable: member.NonEnumerable && !dataOnly,
-			child:         child,
-			modifiers:     modifiers,
-			// Only a class spells `get` / `set`: a mapped copy or DataOnly type module can be optional, which an accessor cannot.
-			accessor:    inClass && accessor && !dataOnly,
-			accessorTag: accessorTag(member, inClass && !typeless, dataOnly),
-			typeless:    typeless,
-		})
+		shape.members = append(shape.members, member)
 	}
-	if ctx.flags&flagsSortMembers != 0 {
-		// Merged declarations list their members in the order the compiler bound the files, which varies.
-		sort.SliceStable(members, func(i, j int) bool { return members[i].name < members[j].name })
+	return shape, nil
+}
+
+// sortMembers orders members by name: merged declarations list them in the order the compiler bound the files, which varies.
+func (shape *objectShape) sortMembers() {
+	name := func(member *reflection.RunType) string {
+		if member.Kind == reflection.KindCallSignature {
+			return ""
+		}
+		return member.Name
 	}
-	return members, indexes, nil
+	sort.SliceStable(shape.members, func(i, j int) bool { return name(shape.members[i]) < name(shape.members[j]) })
+}
+
+// typedMember is a property as written: modifiers, accessors and guard tags kept.
+func (ctx *printContext) typedMember(inClass bool, member *reflection.RunType, key string) *objectMember {
+	child := ctx.walk.Deref(member.Child)
+	typeless := isTypeless(member, child)
+	return &objectMember{
+		key:           key,
+		optional:      member.Optional,
+		readonly:      member.Readonly,
+		nonEnumerable: member.NonEnumerable,
+		child:         child,
+		modifiers:     classModifiers(member),
+		// Only a class spells `get` / `set`: a mapped copy can be optional, which an accessor cannot.
+		accessor:    inClass && typeprint.HasFlag(member, reflection.FlagAccessor),
+		accessorTag: accessorTag(member, inClass && !typeless, false),
+		typeless:    typeless,
+	}
+}
+
+// dataMember is a property's DataOnly<T> projection; the wire may omit a guarded member, so it is optional.
+func (ctx *printContext) dataMember(member *reflection.RunType, key string, readonly bool) *objectMember {
+	child := ctx.walk.Deref(member.Child)
+	return &objectMember{
+		key:      key,
+		optional: member.Optional || member.NonEnumerable,
+		readonly: readonly,
+		child:    child,
+		typeless: isTypeless(member, child),
+	}
+}
+
+// signatureMember is a method member, printed with its signature.
+func signatureMember(member *reflection.RunType, key string) *objectMember {
+	return &objectMember{
+		key:           key,
+		optional:      member.Optional,
+		readonly:      member.Readonly,
+		nonEnumerable: member.NonEnumerable,
+		signatureNode: member,
+		modifiers:     classModifiers(member),
+		field:         typeprint.HasFlag(member, reflection.FlagField),
+	}
+}
+
+// isTypeless: a typeless `private x;` is how a `.d.ts` hides a private member's type; the id reads it as optional `any`.
+func isTypeless(member, child *reflection.RunType) bool {
+	return member.Visibility != nil && *member.Visibility == reflection.VisibilityPrivate && child.Kind == reflection.KindAny
 }
 
 // classModifiers spells a class member's visibility and abstract modifiers; other members have neither.
@@ -866,14 +904,9 @@ func (ctx *printContext) returnText(signature *reflection.RunType) (string, *Dia
 	return ctx.typeExpr(signature.Return)
 }
 
-// memberKey spells a member's key: an identifier, a quoted string or, when declaring unique symbols, a symbol.
+// memberKey spells a member's key: an identifier or a quoted string; a symbol key refuses.
 func (ctx *printContext) memberKey(member *reflection.RunType) (string, *Diagnostic) {
 	if reflection.IsSymbolKeyedName(member.Name) {
-		if ctx.flags&flagsDeclareUniqueSymbols != 0 {
-			if spelled, ok := ctx.declarations.uniqueSymbolKey(member.Name); ok {
-				return "[" + spelled + "]", nil
-			}
-		}
 		return "", &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
 			Message: fmt.Sprintf("symbol-keyed member %q is not convertible yet", member.Name)}
 	}
@@ -883,10 +916,21 @@ func (ctx *printContext) memberKey(member *reflection.RunType) (string, *Diagnos
 	return quoteSingle(member.Name), nil
 }
 
+// declMemberKey is memberKey, a symbol key spelled as its declared unique symbol.
+func (ctx *printContext) declMemberKey(member *reflection.RunType) (string, *Diagnostic) {
+	if reflection.IsSymbolKeyedName(member.Name) {
+		if spelled, ok := ctx.declarations.uniqueSymbolKey(member.Name); ok {
+			return "[" + spelled + "]", nil
+		}
+	}
+	return ctx.memberKey(member)
+}
+
 // hasSignatureMembers reports whether any member is a method/call signature.
-func hasSignatureMembers(members []*objectMember) bool {
+func hasSignatureMembers(members []*reflection.RunType) bool {
 	for _, member := range members {
-		if member.signatureNode != nil {
+		switch member.Kind {
+		case reflection.KindCallSignature, reflection.KindMethodSignature, reflection.KindMethod:
 			return true
 		}
 	}
@@ -928,14 +972,22 @@ func (ctx *printContext) isNonDataMember(member *reflection.RunType) bool {
 		return true
 	}
 	if member.Kind == reflection.KindIndexSignature {
-		if ctx.flags&flagsJsonWire != 0 {
-			indexKey := ctx.walk.Deref(member.Index)
-			if indexKey != nil && indexKey.Kind == reflection.KindSymbol {
-				return true
-			}
-			return reflection.NonDataOf(ctx.walk.Deref(member.Child), ctx.walk.Deref) != reflection.Data
-		}
 		return false
+	}
+	return reflection.NonDataOf(ctx.walk.Deref(member.Child), ctx.walk.Deref) != reflection.Data
+}
+
+// isNonWireMember is isNonDataMember plus the index signatures JSON never writes: a symbol key or a value with no data form.
+func (ctx *printContext) isNonWireMember(member *reflection.RunType) bool {
+	switch {
+	case ctx.isNonDataMember(member):
+		return true
+	case member.Kind != reflection.KindIndexSignature:
+		return false
+	}
+	indexKey := ctx.walk.Deref(member.Index)
+	if indexKey != nil && indexKey.Kind == reflection.KindSymbol {
+		return true
 	}
 	return reflection.NonDataOf(ctx.walk.Deref(member.Child), ctx.walk.Deref) != reflection.Data
 }

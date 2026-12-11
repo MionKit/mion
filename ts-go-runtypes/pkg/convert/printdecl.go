@@ -344,11 +344,11 @@ func (ctx *printContext) classBody(node *reflection.RunType) (string, *Diagnosti
 	if typeprint.HasFlag(node, reflection.FlagPrivateFields) {
 		parts = append(parts, "#private")
 	}
-	members, indexes, diag := ctx.objectMembers(node)
+	shape, diag := ctx.gen.shape(node)
 	if diag != nil {
 		return "", diag
 	}
-	texts, diag := ctx.objectMemberTexts(members, indexes)
+	texts, diag := ctx.objectMemberTexts(node, shape)
 	if diag != nil {
 		return "", diag
 	}

@@ -90,3 +90,35 @@ func (g *sourceTypeGen) Class(_ *typeprint.Walk, n *reflection.RunType) (string,
 	}
 	return withErr(g.ctx.classSpelling(n))
 }
+
+func (g *sourceTypeGen) shape(n *reflection.RunType) (objectShape, *Diagnostic) {
+	return g.ctx.collectShape(n, nil, false, g.ctx.memberKey)
+}
+
+func (g *sourceTypeGen) ObjectLiteral(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.typedObjectText(n)
+}
+
+func (g *sourceTypeGen) Property(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.typedPropertyText(w, n, g.ctx.memberKey)
+}
+
+func (g *sourceTypeGen) PropertySignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.typedPropertyText(w, n, g.ctx.memberKey)
+}
+
+func (g *sourceTypeGen) Method(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.methodText(w, n, g.ctx.memberKey)
+}
+
+func (g *sourceTypeGen) MethodSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.methodText(w, n, g.ctx.memberKey)
+}
+
+func (g *sourceTypeGen) CallSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.callSignatureText(w, n)
+}
+
+func (g *sourceTypeGen) IndexSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.indexSignatureText(w, n, n.Readonly)
+}
