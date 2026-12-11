@@ -57,21 +57,26 @@ export function stripTypeScript(code: string): string {
 const MOCK_SAMPLES = /"mockSamples":\s*\[(?:\s*"(?:[^"\\]|\\.)*"\s*,?)*\s*\]/g;
 
 // Differences by design, none of them logic: `.ts` file names, an unused parameter's `_`, a typed lone arrow parameter,
-// the parens a stripped `(v as T)` cast leaves around a bare identifier.
+// the parens a stripped `(v as T)` cast leaves around a bare identifier or member path (`(e0.f2).k`, `typeof(v).k`).
 // Plus one build difference: a sample-less pattern's generated mockSamples pool re-rolls every build.
 function normalize(code: string): string {
-  // The `_` prefix goes before whitespace does, while a space still separates `const _x` into two tokens.
-  return (
-    code
-      .replace(/\/\/\s*scriptc-allow[^\n]*/g, '')
-      .replace(MOCK_SAMPLES, '"mockSamples":[]')
-      .replace(/(?<![\w$])_([A-Za-z$])/g, '$1')
-      // Before the whitespace pass, so `return (v).k` stays apart from a call `f(v).k`.
-      .replace(/(?<![\w$)\]])\(\s*([A-Za-z_$][\w$]*)\s*\)(?=[.[])/g, '$1')
-      .replace(/\s+/g, '')
-      .replace(/\.ts'/g, ".js'")
-      .replace(/\(([A-Za-z_$][\w$]*)\)=>/g, '$1=>')
-  );
+  // Cast parens and the `_` prefix go before whitespace does: a space still separates `return (v).k` from a call
+  // `f(v).k`, and `const _x` into two tokens.
+  return dropCastParens(code)
+    .replace(/\/\/\s*scriptc-allow[^\n]*/g, '')
+    .replace(MOCK_SAMPLES, '"mockSamples":[]')
+    .replace(/(?<![\w$])_([A-Za-z$])/g, '$1')
+    .replace(/\s+/g, '')
+    .replace(/\.ts'/g, ".js'")
+    .replace(/\(([A-Za-z_$][\w$]*)\)=>/g, '$1=>');
+}
+
+const CAST_PARENS = /(?:(?<![\w$)\]])|(?<=\btypeof))\(\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\[\d+\])*)\s*\)(?=[.[])/g;
+
+// Repeats until stable: nested casts `((e0 as any).f2 as any).k` peel one layer per pass.
+function dropCastParens(code: string): string {
+  for (let next = code.replace(CAST_PARENS, '$1'); next !== code; next = code.replace(CAST_PARENS, '$1')) code = next;
+  return code;
 }
 
 // Holes and `undefined` are dropped so a tuple and an object of one entry match; code strings stay byte for byte.
