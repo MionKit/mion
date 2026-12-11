@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn, createJsonParseFn} from '@mionjs/run-types';
 
-// Types whose scriptc wire type is new: an unregistered class, a void root, a property whose union has no data member.
+// Round trips of types whose scriptc wire type is new; the strict scriptc suite checks the void and no-data encoders.
 describe('JSON round trips with a printed wire type', () => {
   it('an unregistered class decodes and parses on static <T>() and reflection (val) forms', () => {
     class Point {
