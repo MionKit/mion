@@ -307,4 +307,32 @@ describe('scriptc strict typed fast path', () => {
       'grace'
     );
   });
+
+  // Inline calls on both call shapes, one case per factory: scriptc counts a dynamic call once per function.
+  // Reuses types and options the cases above already build, so the strict pin measures the call, not new generated code.
+  it('inline createJsonEncoderFn<T>()(v) and createJsonEncoderFn(val)(v)', () => {
+    expect(createJsonEncoderFn<PlainUser>()(samplePlainUser)).toBe(createJsonEncoderFn(samplePlainUser)(samplePlainUser));
+  });
+
+  it('inline createJsonDecoderFn<T>()(json) and createJsonDecoderFn(val)(json)', () => {
+    const json = '{"id":7,"name":"Grace","nested":{"role":"admin","level":3}}';
+    expect(createJsonDecoderFn<PlainUser>()(json)).toStrictEqual(samplePlainUser);
+    expect(createJsonDecoderFn(samplePlainUser)(json)).toStrictEqual(samplePlainUser);
+  });
+
+  it('inline createJsonParseFn<T>()(json) and createJsonParseFn(val)(json)', () => {
+    const json = createJsonEncoderFn<Order>()(sampleOrder)!;
+    expect(createJsonParseFn<Order>()(json).id).toBe(42);
+    expect(createJsonParseFn(sampleOrder)(json).totalCents).toBe(2325n);
+  });
+
+  it('inline createValidateFn<T>(undefined, {typedInput: true})(v) and createValidateFn(val, {typedInput: true})(v)', () => {
+    expect(createValidateFn<PlainUser>(undefined, {typedInput: true})(samplePlainUser)).toBe(true);
+    expect(createValidateFn(samplePlainUser, {typedInput: true})(samplePlainUser)).toBe(true);
+  });
+
+  it('inline createRemoveUnknownKeysFn<T>()(v) and createRemoveUnknownKeysFn(val)(v)', () => {
+    expect(createRemoveUnknownKeysFn<PlainUser>()(samplePlainUser)).toStrictEqual(samplePlainUser);
+    expect(createRemoveUnknownKeysFn(samplePlainUser)(samplePlainUser)).toStrictEqual(samplePlainUser);
+  });
 });
