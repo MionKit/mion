@@ -1,7 +1,6 @@
 package scriptcbuild
 
 import (
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,52 +28,18 @@ func realScriptc(t *testing.T) string {
 	return binary
 }
 
-// linkRuntimeSource points `@mionjs/run-types` at the repo's TypeScript source the way the scriptc suites do: scriptc
-// compiles an installed dist as untyped JavaScript and resolves a package's TypeScript only as the project's own name.
-func linkRuntimeSource(t *testing.T, dir string) {
-	t.Helper()
-	if err := testfixtures.DeclareInputs("packages/run-types/package.json", "packages/run-types/src"); err != nil {
-		t.Fatal(err)
-	}
-	pkg := filepath.Join(testfixtures.RepoRoot(), "packages", "run-types")
-	raw, err := os.ReadFile(filepath.Join(pkg, "package.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var manifest struct {
-		Exports map[string]struct {
-			Source string `json:"source"`
-		} `json:"exports"`
-	}
-	if err := json.Unmarshal(raw, &manifest); err != nil {
-		t.Fatal(err)
-	}
-	exports := map[string]string{}
-	for subpath, conditions := range manifest.Exports {
-		exports[subpath] = "./runtime-src/" + strings.TrimPrefix(conditions.Source, "./src/")
-	}
-	linked, err := json.Marshal(map[string]any{"name": "@mionjs/run-types", "type": "module", "exports": exports})
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, filepath.Join(dir, "package.json"), string(linked))
-	installed := filepath.Join(dir, "node_modules", "@mionjs", "run-types")
-	if err := os.RemoveAll(installed); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join("..", ".."), installed); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join(pkg, "src"), filepath.Join(dir, "runtime-src")); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// buildStrict compiles source under target scriptc, then builds it with the real scriptc and reports.
+// buildStrict compiles source under target scriptc, then builds it with the real scriptc against `@mionjs/run-types`
+// as its tarball ships it, so scriptc compiles the `.ts` beside each dist `.js`.
 func buildStrict(t *testing.T, binary, source string) (string, []diagnostics.Diagnostic) {
 	t.Helper()
 	dir, result := compileScriptc(t, source)
-	linkRuntimeSource(t, dir)
+	shipped, err := testfixtures.ShippedMarkerPackage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel, content := range shipped {
+		writeFile(t, filepath.Join(dir, filepath.FromSlash(rel)), content)
+	}
 	entry := emittedEntry(t, dir, result)
 	run, err := Run(binary, entry, filepath.Join(dir, "app"), dir)
 	if err != nil {
@@ -86,53 +51,16 @@ func buildStrict(t *testing.T, binary, source string) (string, []diagnostics.Dia
 	return dir, Report(run, NewLocator(entry, result))
 }
 
-func TestBuild_TypedProjectBuilds(t *testing.T) {
-	binary := realScriptc(t)
-	source := `import {createJsonEncoderFn, createValidateFn} from '@mionjs/run-types';
-interface User { id: number; name: string }
-const encodeUser = createJsonEncoderFn<User>();
-const isUser = createValidateFn<User>(undefined, {typedInput: true});
-const user: User = {id: 1, name: 'Ada'};
-console.log(isUser(user), encodeUser(user));
-`
-	dir, diags := buildStrict(t, binary, source)
-	for _, diag := range diags {
-		if diag.Level == diagnostics.LevelError {
-			t.Errorf("a typed project must build without errors, got: %s", text(diag))
-		}
-	}
-	if _, err := os.Stat(filepath.Join(dir, "app")); err != nil {
-		t.Errorf("the native binary must be written: %v", err)
-	}
-}
-
-// assertShippedPackageBuilds builds source against `@mionjs/run-types` as its tarball ships it, not the repo's source,
-// so scriptc must compile the `.ts` beside each dist `.js` and report no error.
+// assertShippedPackageBuilds builds source strict, expects no error, then runs the binary.
 func assertShippedPackageBuilds(t *testing.T, source, wantOutput string) {
 	t.Helper()
-	binary := realScriptc(t)
-	dir, result := compileScriptc(t, source)
-	shipped, err := testfixtures.ShippedMarkerPackage()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for rel, content := range shipped {
-		writeFile(t, filepath.Join(dir, filepath.FromSlash(rel)), content)
-	}
-	entry := emittedEntry(t, dir, result)
-	app := filepath.Join(dir, "app")
-	run, err := Run(binary, entry, app, dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if run.Envelope == nil {
-		t.Fatalf("scriptc printed no envelope (exit %d): %s", run.Status, run.Output)
-	}
-	for _, diag := range Report(run, NewLocator(entry, result)) {
+	dir, diags := buildStrict(t, realScriptc(t), source)
+	for _, diag := range diags {
 		if diag.Level == diagnostics.LevelError {
 			t.Errorf("the shipped package must build without errors, got %s: %s", diag.Code, text(diag))
 		}
 	}
+	app := filepath.Join(dir, "app")
 	output, err := exec.Command(app).CombinedOutput()
 	if err != nil {
 		t.Fatalf("the native binary must run: %v %s", err, output)
