@@ -135,8 +135,14 @@ before growing it; the grown suite pins `{SC6101: 2, SC6107: 29}`. The 2 added f
   `typedCode`, so a consumer's typed modules get the built-ins' types too.
 - The factory's first parameter is typed `RTUtils`; a lowered dependency id is branded `as PureFnId`.
 - `tsannotate.TypedFunction` only adds `_` to unused names in the typed text; it never re-annotates.
-- An untyped parameter whose checker type is `any` gets an explicit `any` (`?: any` when plain), so the typed module
-  type-checks; a contextually typed callback keeps its inferred types.
+- An untyped parameter gets an explicit `: any` (also a destructured or rest one), so the typed module
+  type-checks; a parameter with a default keeps its inferred type. A callback typed by its call site keeps its
+  inferred types, unless the factory returns it: the returned pure fn is typed by the registration call, which is
+  not shipped. An outer type parameter or a type from an ambient `declare module` prints as `any`.
+- Every built-in typed module passes the strictest tsconfig (`noUncheckedIndexedAccess`): 14 built-ins got a `!`
+  on indexed reads known to exist (stripped from the JS, so ids did not move). Pinned by
+  `typedPureFnModules.integration.test.ts`; `TestMarker_BuiltinsShipTheirTypes` also checks each typed text strips
+  back to its code.
 - No typefunctions test for a step 3 shape: the emitted checks did not change.
 - `TF.FormattedArray` (`uniqueItems`) does not compile under the strict build (SC2009, branded array member), so the
   strict suite has no unique-items case; the docs list it under Compiler Limits.
