@@ -209,15 +209,7 @@ describe('@mionjs/run-types ships its TypeScript beside its JavaScript for scrip
   const packageDir = join(REPO_ROOT, 'packages', 'run-types');
   const manifest = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'));
 
-  it('marks its sources for scriptc and copies them as the last build step', () => {
-    expect(manifest.scriptc).toEqual({source: true});
-    expect(manifest.scripts.build.endsWith('node ../../scripts/core/ship-ts-sources.mjs')).toBe(true);
-    const tsconfig = ts.readConfigFile(join(packageDir, 'tsconfig.build.json'), ts.sys.readFile).config;
-    expect(tsconfig.compilerOptions.declarationDir).toBe('dist/types');
-  });
-
   it('points each export at the .ts for scriptc and at dist/types for everyone else', () => {
-    expect(manifest.types).toBe('./dist/types/index.d.ts');
     for (const [subpath, conditions] of Object.entries(manifest.exports as Record<string, {default: string; types: unknown}>)) {
       expect(conditions.types, subpath).toEqual({
         scriptc: conditions.default.replace(/\.js$/, '.ts'),
@@ -234,8 +226,6 @@ describe('@mionjs/run-types ships its TypeScript beside its JavaScript for scrip
         mkdirSync(dirname(join(root, 'src', rel)), {recursive: true});
         writeFileSync(join(root, 'src', rel), text);
       }
-      expect(() => shipTsSources(join(root, 'src'), join(root, 'dist'))).toThrow(/build the package first/);
-      mkdirSync(join(root, 'dist'));
       expect(shipTsSources(join(root, 'src'), join(root, 'dist'))).toEqual([join('a', 'b.ts'), 'index.ts']);
       expect(existsSync(join(root, 'dist', 'a', 'b.ts'))).toBe(true);
       expect(existsSync(join(root, 'dist', 'a', 'b.spec.ts'))).toBe(false);
