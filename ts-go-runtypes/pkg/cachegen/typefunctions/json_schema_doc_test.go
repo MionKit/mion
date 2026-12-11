@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -164,6 +165,16 @@ func TestJsonSchemaDoc_ObjectUnionRendersTheMergedArm(t *testing.T) {
 	} {
 		if !strings.Contains(entry, fragment) {
 			t.Errorf("object-union document missing %q, got:\n%s", fragment, entry)
+		}
+	}
+}
+
+// TestJsc_TypedFactorySignature: in emitMode ts the schema fn takes no argument and returns JsonSchemaDoc.
+func TestJsc_TypedFactorySignature(t *testing.T) {
+	got := joinEntries(t, FamilyByKey("jsonSchema").Collect(jsonSchemaDump(), RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}, nil))
+	for _, want := range []string{"RTUtils): () => JsonSchemaDoc", "(_v?: undefined): JsonSchemaDoc"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("typed jsc entry lacks %q:\n%s", want, got)
 		}
 	}
 }

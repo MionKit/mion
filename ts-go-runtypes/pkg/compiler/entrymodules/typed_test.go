@@ -83,3 +83,17 @@ func TestTypeImports_NeverCascadeNorStub(t *testing.T) {
 		t.Errorf("a type import got a stub: %v", graph)
 	}
 }
+
+// TestRenderGrouped_SchemaFnImportsJsonSchemaDoc: a typed jsc module imports the JsonSchemaDoc its factory names.
+func TestRenderGrouped_SchemaFnImportsJsonSchemaDoc(t *testing.T) {
+	graph := Graph{}
+	factory := "function g_wxyz_doc(utl: RTUtils): () => JsonSchemaDoc{return (v?: undefined): JsonSchemaDoc => ({})}"
+	graph.Add(&Entry{Key: "wxyz_doc", Kind: KindTypeFn, FamilyTag: "jsc", Args: []string{"'wxyz_doc'", "'Doc'", "", "", "", "", factory}})
+	out, err := RenderGrouped(graph, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "import type {FnTypeEntry, JsonSchemaDoc, RTUtils} from '@mionjs/run-types/runtime';"; !strings.Contains(out["wxyz_doc"], want) {
+		t.Errorf("the typed jsc module lacks %q:\n%s", want, out["wxyz_doc"])
+	}
+}
