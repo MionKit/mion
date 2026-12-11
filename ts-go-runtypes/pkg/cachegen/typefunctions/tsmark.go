@@ -334,6 +334,9 @@ var looseLookupTags = map[string]bool{
 	"jpMU": true, "jpMUS": true, "jpMUU": true, "jpCO": true, "jpCOU": true,
 }
 
+// typedErrorTags collect errors into caller-owned arrays, which a typed-input lookup passes untyped.
+var typedErrorTags = map[string]bool{"verr": true, "vest": true, "veuk": true}
+
 // KeyLookupType types a dep lookup with the child's own signature so scriptc keeps nested deps on its static tier.
 func KeyLookupType(key string) string {
 	tag, typeID, typedInput := keyFamily(key)
@@ -343,6 +346,11 @@ func KeyLookupType(key string) string {
 	}
 	if looseLookupTags[tag] {
 		return "(v: any, ...rest: any[]) => " + withType(sig.result, typeID)
+	}
+	// A typed error collector's T_<id> may not lower natively; scriptc then copies typed `pth` / `er` into the call and the
+	// child's errors never reach the caller's list.
+	if typedInput && typedErrorTags[tag] {
+		return withType("(v: %T, ...rest: any[]) => "+sig.result, typeID)
 	}
 	return withType(sig.params+" => "+sig.result, typeID)
 }

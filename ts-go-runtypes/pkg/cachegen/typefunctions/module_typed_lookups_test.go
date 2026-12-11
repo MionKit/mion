@@ -42,6 +42,7 @@ func nestedContainersDump() protocol.Dump {
 }
 
 var depLookupType = regexp.MustCompile(`utl\.getRT<(.*?)>\('`)
+var typedErrorLookup = regexp.MustCompile(`^\(v: T_\w+, \.\.\.rest: any\[\]\) => RTValidationError\[\]$`)
 var untypedWord = regexp.MustCompile(`\b(any|unknown)\b`)
 
 // TestRenderTypedDepLookups_NestedContainers: under scriptc every nested dep lookup names a T_<id>, never any / unknown.
@@ -130,6 +131,10 @@ func assertTypedLookups(t *testing.T, family, rendered string) {
 	for _, lookup := range lookups {
 		// The decoder's loose fallback entry keeps its unknown input until that fallback goes.
 		if family == "jdCL" && strings.HasPrefix(lookup[1], "(v: unknown) => T_") {
+			continue
+		}
+		// A typed error collector passes the caller's error arrays untyped (see typedErrorTags).
+		if family == "validationErrors" && typedErrorLookup.MatchString(lookup[1]) {
 			continue
 		}
 		if untypedWord.MatchString(lookup[1]) || !strings.Contains(lookup[1], "T_") {

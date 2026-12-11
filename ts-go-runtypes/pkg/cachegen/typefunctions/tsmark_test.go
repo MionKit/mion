@@ -77,7 +77,7 @@ func TestKeyLookupType(t *testing.T) {
 		"val":    "(v: unknown) => v is T_abc1234",
 		"val|I":  "(v: T_abc1234) => boolean",
 		"verr":   "(v: unknown, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[]",
-		"verr|I": "(v: T_abc1234, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[]",
+		"verr|I": "(v: T_abc1234, ...rest: any[]) => RTValidationError[]",
 		"pjs":    "(v: T_abc1234) => W_abc1234",
 		"ruk":    "(v: T_abc1234) => T_abc1234",
 		"fmt":    "(v: T_abc1234) => T_abc1234",
@@ -107,7 +107,7 @@ func TestKeyLookupType(t *testing.T) {
 				t.Errorf("KeyLookupType(%s) = %q, want %q", name, got, want)
 			}
 		}
-		if looseLookupTags[tag] {
+		if looseLookupTags[tag] || (typedInput && typedErrorTags[tag]) {
 			continue
 		}
 		if want := FnTypeFor(tag, typeID, typedInput); got != want {
