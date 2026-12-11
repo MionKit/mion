@@ -1,7 +1,7 @@
 ---
 type: chore
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-11
 ---
 
@@ -256,7 +256,10 @@ outputs, wire with `fixedTuples` and scriptc on and off; 378 recorded sets compa
 | 8 wire generator moved to `typefunctions` | identical |
 | 9 flags and `WireHooksFor` deleted | identical (recorded before the recorder was deleted) |
 
-Long soak: SOAK_RESULT
+Long soak: `TestFuzz_DeclPrint` and `TestFuzz_AtomChain` at `MION_FUZZ_ITER=2000`, the recorder on, a test binary
+built on `main` against one built after step 9. Seed 101: all 9995 recorded sets identical. Seed 202: the `main`
+run stopped at its time limit after 7768 sets; every set both runs recorded is identical (1877 sets). Seed 303
+was not run: one seed takes about an hour per binary on the build host.
 
 Deviations from the plan:
 
