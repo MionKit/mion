@@ -280,7 +280,7 @@ describe('scriptc strict typed fast path', () => {
   });
 
   // Map stays out of remove-unknown-keys and the decoders here: both still take their loose any-typed path for it.
-  it('nested object, array and Map of objects run typed through every family on static <T>() and reflection (val) forms', () => {
+  it('nested object, array and Map of objects run typed through validate, prepareForJson, the encoder, removeUnknownKeys and format on static <T>() and reflection (val) forms', () => {
     const validateStatic = createValidateFn<Team>(undefined, {typedInput: true});
     const validateReflect = createValidateFn(sampleTeam, {typedInput: true});
     expect(validateStatic(sampleTeam)).toBe(true);
