@@ -1,0 +1,103 @@
+name: tmp · mion rpc bench before/after #723 (parse)
+
+# TEMPORARY: measures the mion HTTP/RPC server lanes before and after PR #723
+# (adopt RunTypes parse in mion RPC). Delete this file once the numbers are read.
+# before = 7c3b6a2 (main just before #723), after = 9787405 (#723 merged).
+# http-node runs in both jobs as a control lane: the two jobs land on different
+# machines, so read the mion deltas against the control's delta.
+
+on:
+  push:
+    branches: [claude/festive-goodall-pcz44n]
+    paths: [.github/workflows/tmp-rpc-parse-bench.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: mion rpc bench · ${{ matrix.label }}
+    runs-on: blacksmith-8vcpu-ubuntu-2604-arm
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: before
+            sha: 7c3b6a2e4818017c4f11245f8a0ea279ee979696
+          - label: after
+            sha: 97874051a6bcaab2ffc3e591d5853db883223754
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: useblacksmith/checkout@v1
+        with:
+          ref: ${{ matrix.sha }}
+          dissociate: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: ./.github/actions/free-disk
+      - uses: ./.github/actions/bootstrap
+      - uses: ./.github/actions/resolver
+        with:
+          toolchain: 'true'
+      - name: Pull the prebuilt shared image
+        uses: ./.github/actions/pull-shared-image
+      - name: Pull the prebuilt mion-bench image
+        uses: ./.github/actions/pull-shared-image
+        with:
+          remote: ghcr.io/mionkit/mion-bench:latest
+          local-tag: mion-bench:dev
+      - name: Suites (hello-world, light, heavy) · mion lanes + http-node control
+        run: |
+          set -e
+          for app in mion mion.uws mion.bun mion.compact http-node; do
+            pnpm miondevx bench servers one "$app"
+          done
+      - name: Payload-size sweep · mion + mion.uws + http-node control
+        run: |
+          set -e
+          for app in mion mion.uws http-node; do
+            pnpm miondevx bench servers sweep "$app"
+          done
+      - name: Summary
+        if: always()
+        run: |
+          { echo "## ${{ matrix.label }} (${{ matrix.sha }})"; echo '```'; node container/mion-bench/aggregate.mjs; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: rpc-bench-${{ matrix.label }}
+          path: container/mion-bench/results
+          if-no-files-found: error
+
+  compare:
+    name: compare before/after
+    needs: bench
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 97874051a6bcaab2ffc3e591d5853db883223754
+          sparse-checkout: container/mion-bench
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: rpc-bench-before
+          path: ${{ runner.temp }}/before
+      - uses: actions/download-artifact@v8
+        with:
+          name: rpc-bench-after
+          path: ${{ runner.temp }}/after
+      - name: Compare
+        run: |
+          node container/mion-bench/aggregate.mjs --compare "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" | tee "$RUNNER_TEMP/compare.txt"
+          { echo '## mion rpc · before vs after #723'; echo '```'; cat "$RUNNER_TEMP/compare.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
