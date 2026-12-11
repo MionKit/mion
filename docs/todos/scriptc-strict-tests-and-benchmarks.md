@@ -37,7 +37,8 @@ generated code, not on the tests.
   measured in `features/scriptcStrictFastPath` with `PlainUser`, both call shapes, inline calls static):
   `createGetValidationErrorsFn` +2 SC6107; `createPrepareForJsonFn`, `createRestoreFromJsonFn`, `createParseFn`,
   `createFormatTransformFn` +1 each; all five together +2. `createJsonParseFn` on a new type (default options) +1.
-  `features/inlineFactoryCalls` covers these families' inline calls on the plain build until they go strict.
+  `features/inlineFactoryCalls` holds these families' inline calls under its own strict pin, until it can join
+  `features/scriptcStrictFastPath` at a clean count.
 
 ## Direction
 

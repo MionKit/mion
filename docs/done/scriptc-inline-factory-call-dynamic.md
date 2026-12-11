@@ -89,13 +89,17 @@ Users should not have to know this. Every public factory should give a static ca
 - `features/scriptcStrictFastPath`: one case per covered factory (JSON encode / decode / parse, typed-input
   validate, remove unknown keys) with inline calls on both call shapes. Pin unchanged `{SC6101: 2, SC6107: 29}`;
   without the fix the same file gives 34. Lower than 29 was never possible: no earlier finding came from a call.
-- Deviation, approved: the other families (validation errors, prepare / restore, parse, format transform, mock)
-  have their generated code findings in the strict build, so their inline calls live in the new
-  `features/inlineFactoryCalls` suite (Node + plain scriptc lane), and the measured counts went into
-  `docs/todos/scriptc-strict-tests-and-benchmarks.md`. Measured with all families in the strict file: no dynamic
-  call left at any inline call.
+- The other families (validation errors, prepare / restore, parse, format transform, mock) have their own strict
+  suite, `features/inlineFactoryCalls`, one case per factory, pinned `{SC6001: 6, SC6101: 3, SC6107: 168}` (most
+  from their generated code); without the fix it gives 175 SC6107. A separate file keeps the generated-code findings
+  of those families out of the `scriptcStrictFastPath` pin. Their measured counts went into
+  `docs/todos/scriptc-strict-tests-and-benchmarks.md`.
+- The strict lane no longer batches feature suites into one binary: its pins are per suite.
 
 ## Report to scriptc
+
+Not filed from here: the scriptc repository is outside this session's reach. Handed to the orchestrating session,
+which files it with the other scriptc repros.
 
 scriptc 0.5.1, `scriptc build --strict --tier static-only repro.ts`: SC6107 on `run` (dynCall at the inline call), plus the cast's adapter, flagged in every variant.
 Change the `run` body to `const enc = mk<number>(); console.log(enc(1));`, or the cast to an interface
