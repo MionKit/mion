@@ -775,9 +775,17 @@ func (w *Walker) hasReachableNode(match func(*reflection.RunType) bool) bool {
 			found = true
 			return reflection.WalkStop
 		}
+		// A format primitive's TypeMeta holds its brand params (a `never` brand name, a transform object), not value nodes.
+		if node.FormatAnnotation != nil && isPrimitiveFormatKind(node.Kind) {
+			return reflection.WalkSkipChildren
+		}
 		return reflection.WalkContinue
 	})
 	return found
+}
+
+func isPrimitiveFormatKind(kind reflection.ReflectionKind) bool {
+	return kind == reflection.KindString || kind == reflection.KindNumber || kind == reflection.KindBigInt || kind == reflection.KindBoolean
 }
 
 // argsList renders the function's parameter list; includeDefaults spells `name=defaultValue` for a
