@@ -34,6 +34,10 @@ Built-in pure fns (the package side):
 - The dist `.js` of the built-in pure fns ships hollowed (`scripts/core/hollow-builtin-purefns.mjs`). A
   consumer, which sees only the `.d.ts`, gets the bodies from the `mion-pure-fns/` artifact
   (`ts-go-runtypes/pkg/cachegen/purefnindex/`). The shipped `src` is not hollowed.
+- Pure-fn types: typed text is built only under emit mode `ts`, so a package built in js mode (run-types included)
+  ships a `mion-pure-fns/index.json` without `typedCode`. A `ts` consumer build types each served pure fn from
+  the package's shipped `src` instead (`purefnindex` `typedCodeOf`: one typed side program per package, kept only
+  when the typed body strips to the served one). A package shipping no `src` serves its pure fns loosely typed.
 
 `mion api-types` (`ts-go-runtypes/pkg/compiler/apitypes/`), which builds the types-only package a client installs:
 
@@ -60,6 +64,8 @@ it, changes it, or must stay:
 - How the resolver would pick the source: the `scriptc` condition (or a mion-owned one), and what happens
   to packages that ship no `src` (every `@mionjs` package but run-types today).
 - What shipping `src` in more packages costs: tarball size, and the hollowed-bundle saving.
+- Pure fns: whether the shipped `src` could replace the artifact as the source of a package's rows, not only of
+  their types, and what reading it costs a `ts` build per package.
 - Output: a findings doc (per item: what source changes, what can go, what must stay) and a recommendation.
   Follow-up work becomes its own specs.
 
