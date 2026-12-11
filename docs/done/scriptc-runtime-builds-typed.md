@@ -61,7 +61,7 @@ Probed with a real copy of the package in `node_modules/@mionjs/run-types` (no l
 | `"scriptc": {"source": true}` with `.ts` in `src/`, not beside the `.js` | fails: SC6101 + SC6107, the JS is still read |
 
 The `scriptc` condition exists in 0.5.1 (`packages/compiler/src/frontend/scriptc-condition.ts` in the binary, shipped
-in 0.4.13). Why route 1 gives SC2013 was not found; recheck it with the next scriptc release before closing it.
+in 0.4.13).
 
 Facts that bear on the layout:
 
@@ -108,8 +108,9 @@ and others), because `./x.js` in a `.d.ts` resolves to `x.ts` first. Probed layo
    `"scriptc": {"source": true}` included: now `exports` / `imports` only, like `scripts/lib/publish-manifest.mjs`.
 3. Other `@mionjs` packages: unchanged. The scriptc lane's flat typed app reaches `@mionjs/run-types` only.
 4. `mion api-types`: no change. The mion packages stay peers, nothing is copied from them.
-5. In-repo source links kept (`scriptc-suites.mjs`, `scriptc-bench.mjs` `linkPackage()`, Go `linkRuntimeSource`):
-   they compile the repo's `src` and tests in one program before any dist exists.
+5. In-repo source links kept in `scriptc-suites.mjs` and `scriptc-bench.mjs` `linkPackage()`: they compile the repo's
+   `src` and tests together, no rebuild between edits. Go `linkRuntimeSource` removed: every Go scriptc build now
+   installs the shipped layout.
 6. Runtime warnings kept, each line already carrying a hand-written `scriptc-allow`: SC6001 (`rtUtils.ts:99,240,320,
    321,342`, `entryTuple.ts:446-449,711`, `jsonSchemaDoc.ts:34`, `issueMapping.ts:59`), SC6014 (`rtUtils.ts:99,320`,
    `entryTuple.ts:711`), SC6107 (`deserializeClass`, `classSerializerRegistry.ts:220`). They are one-time setup
@@ -131,7 +132,8 @@ and others), because `./x.js` in a `.d.ts` resolves to `x.ts` first. Probed layo
   `testfixtures.ShippedMarkerPackage()` (the dist as the tarball ships it, no source link) and run the binary.
   `realmarker_test.go` pins the manifest strip and the shipped layout. The `go suite` CI job now runs
   `pnpm rebuild scriptc`, so these tests run in CI instead of skipping.
-- `repo-contracts.test.ts`: the manifest shape, `declarationDir`, the build's last step, `ship-ts-sources.mjs` itself.
+- `repo-contracts.test.ts`: the exports shape, `ship-ts-sources.mjs` itself (copies only, a rerun changes nothing),
+  and no build output in `packages/run-types/src`.
 
 ## Docs
 
