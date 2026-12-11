@@ -178,7 +178,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
       assertParseMatchesOracle(parseOpt, oracleOpt, encodeToWire(encOpt, val));
     }
     assertParseMatchesOracle(parseOpt, oracleOpt, 'bare-string');
-    expect(() => parseOpt('bare-string')).toThrow('[mion] Can not json decode union: invalid union index bare-string');
+    expect(() => parseOpt('bare-string')).toThrow('rt-parse-validation-error: expected union at $, got string');
 
     const encBoth = createJsonEncoderFn<NullableOptionalUnion>();
     const parseBoth = createParseFn<NullableOptionalUnion>();
@@ -294,7 +294,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     }
     const dateIdx = (encodeToWire(enc, new Date('2026-06-01T12:00:00.000Z')) as [number, unknown])[0];
     const bigintIdx = (encodeToWire(enc, 1n) as [number, unknown])[0];
-    expect(() => parse([99, 'x'])).toThrow('[mion] Can not json decode union: invalid union index 99');
+    expect(() => parse([99, 'x'])).toThrow('rt-parse-validation-error: expected union at $[0], got number');
     expectValidationError(parse, [-1, null], 'object');
     expectValidationError(parse, [dateIdx, 'not-a-date'], 'date');
     expectValidationError(parse, [bigintIdx, 'not-a-bigint'], 'bigint');
@@ -334,7 +334,7 @@ describe('parse phase 4: unions (paired static and reflection)', () => {
     assertParseMatchesOracle(parse, oracle, [-1, {kind: 'date', data: [1 - dateSubIdx, '42']}]);
     expectValidationError(parse, [-1, {kind: 'date', data: '2026-01-01T00:00:00.000Z'}], 'union');
     expect(() => parse([-1, {kind: 'date', data: [5, '2026-01-01T00:00:00.000Z']}])).toThrow(
-      '[mion] Can not json decode union: invalid union index 5'
+      'rt-parse-validation-error: expected union at $[1].data[0], got number'
     );
     expectValidationError(parse, [-1, {kind: 'date', data: [1 - dateSubIdx, '42']}], 'union');
     expectValidationError(parse, [-1, {kind: 'date', data: [dateSubIdx, 'not-a-date']}], 'date');

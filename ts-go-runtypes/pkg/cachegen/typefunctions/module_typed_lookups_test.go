@@ -129,10 +129,6 @@ func assertTypedLookups(t *testing.T, family, rendered string) {
 		t.Fatalf("%s rendered no typed dep lookup:\n%s", family, rendered)
 	}
 	for _, lookup := range lookups {
-		// The decoder's loose fallback entry keeps its unknown input until that fallback goes.
-		if family == "jdCL" && strings.HasPrefix(lookup[1], "(v: unknown) => T_") {
-			continue
-		}
 		// An error collector passes the caller's error arrays untyped (see errorCollectorTags).
 		if family == "validationErrors" && typedErrorLookup.MatchString(lookup[1]) {
 			continue
@@ -140,5 +136,51 @@ func assertTypedLookups(t *testing.T, family, rendered string) {
 		if untypedWord.MatchString(lookup[1]) || !strings.Contains(lookup[1], "T_") {
 			t.Errorf("%s dep lookup is not typed: %s", family, lookup[0])
 		}
+	}
+}
+
+var plainWireLookup = regexp.MustCompile(`utl\.getRT<\(v: unknown\) => T_\w+>\('`)
+var typedWireLookup = regexp.MustCompile(`utl\.getRT<\(v: W_(\w+)\) => T_(\w+)>\('`)
+
+// TestRenderPlainWireReader_DelegatesToTypedSibling: under scriptc a plain rjs / prs entry over nested containers
+// keeps `(v: unknown)`, casts once into its I sibling, and every nested lookup names an I child `(v: W_<id>) => T_<id>`.
+func TestRenderPlainWireReader_DelegatesToTypedSibling(t *testing.T) {
+	for _, family := range []string{"restoreFromJsonClone", "parseClone"} {
+		t.Run(family, func(t *testing.T) {
+			opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}
+			rendered := joinEntries(t, FamilyByKey(family).Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "root"}}))
+			if !strings.Contains(rendered, "(v: unknown): T_root{let w: W_root;try{w = v as W_root;}") {
+				t.Errorf("plain entry must keep (v: unknown) and cast once into W_root:\n%s", rendered)
+			}
+			plainStart := strings.Index(rendered, "(v: unknown) => T_root{")
+			if plainStart < 0 || strings.Contains(rendered[plainStart:], "as unknown as") {
+				t.Errorf("the plain entry needs no return cast:\n%s", rendered)
+			}
+			if plainWireLookup.MatchString(rendered) {
+				t.Errorf("no lookup may name a plain (v: unknown) child:\n%s", rendered)
+			}
+			lookups := typedWireLookup.FindAllStringSubmatch(rendered, -1)
+			children := map[string]bool{}
+			for _, lookup := range lookups {
+				if lookup[1] != lookup[2] {
+					t.Errorf("lookup pairs W_%s with T_%s", lookup[1], lookup[2])
+				}
+				children[lookup[1]] = true
+			}
+			for _, want := range []string{"root", "map", "set"} {
+				if !children[want] {
+					t.Errorf("missing a typed lookup of %s (got %v):\n%s", want, children, rendered)
+				}
+			}
+		})
+	}
+}
+
+// TestRenderPlainWireReader_KeepsBodyOffScriptc: the delegate is scriptc only; the Node build keeps the plain body.
+func TestRenderPlainWireReader_KeepsBodyOffScriptc(t *testing.T) {
+	opts := RenderOpts{EmitMode: constants.EmitTS}
+	rendered := joinEntries(t, FamilyByKey("parseClone").Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "root"}}))
+	if strings.Contains(rendered, "as W_root") || typedWireLookup.MatchString(rendered) {
+		t.Errorf("a Node build must not delegate to the typed sibling:\n%s", rendered)
 	}
 }

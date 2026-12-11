@@ -23,7 +23,9 @@ describe('parse phase 0: rtUtils invalid helpers & exports', () => {
     const utl = getRTUtils();
     const val = utl.invalid('number');
     expect(val instanceof Error).toBe(true);
-    expect(val.message).toBe(`${PARSE_VALIDATION_ERROR_PREFIX}: number`);
+    expect(val.message).toBe(`${PARSE_VALIDATION_ERROR_PREFIX}: expected number`);
+    const located = utl.invalid('number', '$.a[0]', 'string');
+    expect(located.message).toBe(`${PARSE_VALIDATION_ERROR_PREFIX}: expected number at $.a[0], got string`);
     expect(utl.isInvalid(val)).toBe(true);
     expect(isParseValidationError(val)).toBe(true);
 

@@ -26,17 +26,13 @@ import {
   classSerializerEpoch as classSerializerEpochImpl,
 } from './classSerializerRegistry.ts';
 import {CircularReferenceError} from './circular.ts';
+import {atPath, invalidShape, isParseValidationError, kindOf, parseError} from './parseError.ts';
+import type {JsonKind} from './parseError.ts';
 import type {CircularPath} from './circular.ts';
 import type {ClassSerializerEntry} from './classSerializerRegistry.ts';
 import type {DataOnly} from './dataOnly.ts';
 import type {CompTimeArgs} from '../markers.ts';
 import type {PureFnId} from './pureFn.ts';
-
-export const PARSE_VALIDATION_ERROR_PREFIX = 'rt-parse-validation-error';
-
-export function isParseValidationError(err: unknown): err is Error {
-  return err instanceof Error && err.message.startsWith(PARSE_VALIDATION_ERROR_PREFIX);
-}
 
 /** Shape of rtUtils. Must be defined as a type — `typeof rtUtils` breaks reflection. */
 export type RTUtils = typeof rtUtils;
@@ -204,8 +200,17 @@ const rtUtils = { // scriptc-allow SC6107
   circularError(path: CircularPath): CircularReferenceError {
     return new CircularReferenceError(path);
   },
-  invalid(expected?: string): Error {
-    return new Error(expected ? `${PARSE_VALIDATION_ERROR_PREFIX}: ${expected}` : PARSE_VALIDATION_ERROR_PREFIX);
+  invalid(expected?: string, path?: string, got?: string): Error {
+    return parseError(expected, path, got);
+  },
+  invalidShape(err: unknown): Error {
+    return invalidShape(err);
+  },
+  atPath(err: unknown, parentPath: string | undefined): unknown {
+    return atPath(err, parentPath);
+  },
+  kindOf(v: unknown): JsonKind {
+    return kindOf(v);
   },
   isInvalid(err: unknown): err is Error {
     return isParseValidationError(err);

@@ -1,7 +1,7 @@
 // Pins the one decode-time refusal the validator can never make: the union
 // envelope's index. Validation runs on the decoded value, after the
 // `[index, value]` envelope is gone, so an index that matches no member is
-// refused by the decoder itself, and the message names what arrived.
+// refused by the decoder itself, with a parse error naming the index slot and its kind.
 
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
@@ -20,17 +20,17 @@ describe('union envelope index', () => {
     expect(decode(encode({when: 5n}) as string).when).toBe(5n);
   });
 
-  for (const [index, rendered] of [
-    [7, '7'],
-    [-1, '-1'],
-    [1.5, '1.5'],
-    ['0', '0'],
-    [true, 'true'],
+  for (const [index, got] of [
+    [7, 'number'],
+    [-1, 'number'],
+    [1.5, 'number'],
+    ['0', 'string'],
+    [true, 'boolean'],
     [null, 'null'],
   ] as const) {
-    it(`index ${JSON.stringify(index)} is refused by the decoder, naming it`, () => {
+    it(`index ${JSON.stringify(index)} is refused by the decoder at the index slot`, () => {
       const text = JSON.stringify({when: [index, '1']});
-      expect(() => decode(text)).toThrow(`[mion] Can not json decode union: invalid union index ${rendered}`);
+      expect(() => decode(text)).toThrow(`rt-parse-validation-error: expected union at $.when[0], got ${got}`);
     });
   }
 });

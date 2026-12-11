@@ -513,6 +513,7 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 	}
 	finalCode, noop := w.Emitter.Finalize(w.Code)
 	w.Code = finalCode
+	w.resolveParsePaths()
 	// The guard runs a restricted walk of the value against the baked skeleton and
 	// applies the family's reaction (return false / push a `circular` error /
 	// throw) before the real body, so the finalized body is never an identity noop.
@@ -522,6 +523,18 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 	}
 	innerFnDecl = fmt.Sprintf("function %s(%s)%s{%s}", w.FnName, w.argsList(true), w.innerResultAnn(), w.Code)
 	return innerFnDecl, noop, false
+}
+
+// resolveParsePaths fills the parse throw paths in the body and its context fns, which share its local names.
+func (w *Walker) resolveParsePaths() {
+	sources := append([]string{w.Code}, w.ContextItems.ordered()...)
+	rootArg := w.Emitter.Args()[0].Name
+	w.Code, _ = resolveParsePaths(w.Code, rootArg, sources)
+	reads := map[string][]string{}
+	for _, key := range w.ContextItems.keys {
+		w.ContextItems.values[key], reads[key] = resolveParsePaths(w.ContextItems.values[key], rootArg, sources)
+	}
+	w.Code = passPathReads(w.Code, w.ContextItems.values, w.ContextItems.keys, reads, sources)
 }
 
 // CircularGuardReactor emits the walker cycle guard; JSON composites inline theirs in json_composite.go.
@@ -640,9 +653,14 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 		childID := w.InnerPrefix + rt.ID
 		emitCtx := w.getEmitContext(w.Vλl)
 		callCode := w.Emitter.EmitDependencyCall(rt, childID, emitCtx)
-		w.putEmitContext(emitCtx)
 		// Child isn't compiled yet so pass false; module.go's dangling-dep cascade drops missing factories.
 		w.UpdateDependencies(childID, false)
+		if pather, ok := w.Emitter.(depCallPather); ok && pather.prefixesDepPath(emitCtx) {
+			wrapped := wrapDepCallPath(emitCtx, callCode, emitCtx.TypedInput())
+			w.putEmitContext(emitCtx)
+			return wrapped
+		}
+		w.putEmitContext(emitCtx)
 		return RTCode{Code: callCode, Type: CodeE}
 	}
 	emitCtx := w.getEmitContext(w.Vλl)

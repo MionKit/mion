@@ -731,7 +731,7 @@ func emitGroupedTryBlock(
 			inner.WriteString(emitParseUnionMemberKeyCheck(rep, "", ctx, srcVar, probeVar))
 		}
 		if !unconstrained {
-			inner.WriteString("if (!(" + pred + ")) throw utl.invalid('union');")
+			inner.WriteString("if (!(" + pred + ")) " + throwInvalidAt("union", v))
 		}
 		inner.WriteString("let " + elVar + " = " + srcVar + ";")
 		inner.WriteString(terminated(mutateRT.Code))
@@ -762,7 +762,7 @@ func emitGroupedTryBlock(
 		inner.WriteString(emitParseUnionMemberKeyCheck(rep, "", ctx, srcVar, elVar))
 	}
 	if !unconstrained {
-		inner.WriteString("if (!(" + pred + ")) throw utl.invalid('union');")
+		inner.WriteString("if (!(" + pred + ")) " + throwInvalidAt("union", v))
 	}
 	inner.WriteString(v + " = " + elVar + "; break " + label + ";")
 

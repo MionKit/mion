@@ -239,7 +239,7 @@ describe('decoders convert only the exact wire form', () => {
   for (const text of refused) {
     it(`${text} is refused`, () => {
       for (const {strategy, decode} of rest) {
-        expect(() => decode(text), strategy).toThrow('[mion] Can not json decode tuple');
+        expect(() => decode(text), strategy).toThrow('rt-parse-validation-error: expected tuple at $, got array');
       }
     });
   }
@@ -262,7 +262,7 @@ describe('decoders convert only the exact wire form', () => {
       ['compact', createJsonDecoderFn<Holder>(undefined, {strategy: 'compact'}), '[[1]]', '[[1,"a"]]'],
     ];
     for (const [strategy, decode, short, good] of decoders) {
-      expect(() => decode(short), strategy).toThrow('[mion] Can not json decode tuple');
+      expect(() => decode(short), strategy).toThrow(/^rt-parse-validation-error: expected tuple at \$(\.pair|\[0\]), got array$/);
       expect(decode(good), strategy).toStrictEqual({pair: [1, 'a']});
     }
   });

@@ -70,11 +70,18 @@ describe('URL JSON round trip', () => {
     expect(decoded.link.href).toBe(home.href);
   });
 
-  it('leaves a non-string wire value in place for validate to refuse', () => {
-    const decode = createJsonDecoderFn<Link>();
+  it('refuses a non-string wire value: a parse error from clone, left for validate by mutate', () => {
+    const clone = createJsonDecoderFn<Link>();
+    const mutate = createJsonDecoderFn<Link>(undefined, {strategy: 'mutate'});
     const validate = createValidateFn<Link>();
-    for (const wire of [42, null, {href: home.href}]) {
-      const decoded = decode(JSON.stringify({title: 'x', link: wire})) as unknown as {link: unknown};
+    for (const [wire, got] of [
+      [42, 'number'],
+      [null, 'null'],
+      [{href: home.href}, 'object'],
+    ] as const) {
+      const text = JSON.stringify({title: 'x', link: wire});
+      expect(() => clone(text)).toThrow(`rt-parse-validation-error: expected string at $.link, got ${got}`);
+      const decoded = mutate(text) as unknown as {link: unknown};
       expect(decoded.link).toEqual(wire);
       expect(validate(decoded)).toBe(false);
     }

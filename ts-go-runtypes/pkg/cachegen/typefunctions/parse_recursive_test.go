@@ -47,7 +47,10 @@ func TestParseEmitter_DirectDependencyCall_SelfRecursive(t *testing.T) {
 	if !strings.Contains(code, "= prs_node(") {
 		t.Errorf("expected direct self-call `= prs_node(...)`, got:\n%s", code)
 	}
-	for _, forbidden := range []string{"try", "catch", "pth", "er.push", "er["} {
+	if !strings.Contains(code, "utl.atPath(") || !strings.Contains(code, "'$.next'") {
+		t.Errorf("expected the self-call to prefix its error with `$.next` through utl.atPath, got:\n%s", code)
+	}
+	for _, forbidden := range []string{"pth", "er.push", "er["} {
 		if strings.Contains(code, forbidden) {
 			t.Errorf("self-recursive parse body must not contain %q:\n%s", forbidden, code)
 		}
@@ -98,7 +101,7 @@ func TestParseEmitter_DirectDependencyCall_MutualRecursion(t *testing.T) {
 	if !slices.Contains(walkerA.RTDependencies, "prs_nodeB") {
 		t.Errorf("expected prs_nodeB in NodeA RTDependencies, got %v", walkerA.RTDependencies)
 	}
-	for _, forbidden := range []string{"try", "catch", "pth", "er.push", "er["} {
+	for _, forbidden := range []string{"pth", "er.push", "er["} {
 		if strings.Contains(codeA, forbidden) {
 			t.Errorf("NodeA parse body must not contain %q:\n%s", forbidden, codeA)
 		}

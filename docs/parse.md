@@ -5,7 +5,7 @@
 Build a new generated function family, `parse`, that fuses **wire decoding** (`restoreFromJson`) and **validation** (`validate`) into a single pass.
 
 Why now:
-- **Speed**: one walk over the data with **zero error arrays, zero path arrays, and zero `try/catch` unwind overhead**. Callers needing full per-field error lists with paths check `isParseValidationError(err)` and run `getValidationErrors(restoreFromJson(raw))` on the cold path (same two-tier pattern as `validate` -> `getValidationErrors`).
+- **Speed**: one walk over the data with **zero error arrays and zero path arrays**; a throw site's path is a string literal, built only when it throws. Callers needing full per-field error lists with paths check `isParseValidationError(err)` and run `getValidationErrors(restoreFromJson(raw))` on the cold path (same two-tier pattern as `validate` -> `getValidationErrors`).
 - **Exact parity**: `parse` matches `restoreFromJson` + `validate` 1-to-1, only failing fast on the first mismatch.
 
 ---
@@ -16,10 +16,10 @@ Why now:
 - **Before**: validate the JSON wire type (`typeof`, `Array.isArray`, plain object check, union `[idx, val]` envelope, bigint regex) before calling any constructor or reading `.length` / properties.
 - **After**: validate the restored value and any rules (`Date` `isNaN`, `numberMode`, literals, enums, `TypeFormat`, `templateLiteral`, `contains`, `patternProperties`, `propertyNames`, `checkUnknowns`, `checkUnionUnknowns`).
 
-### Rule 2: Exact parity with `restoreFromJson` + `validate` (fail fast, no path, no error array)
+### Rule 2: Exact parity with `restoreFromJson` + `validate` (fail fast, no error array)
 1. **Deserialization throws (identical to `restoreFromJson`)**:
-   - Invalid union envelope or out-of-range union index: throws `Error('[mion] Can not json decode union: invalid union index ' + idx)`.
-   - `fixedTuples` wrong length or non-array rest slot: throws `Error('[mion] Can not json decode tuple: ...')`.
+   - Invalid union envelope or out-of-range union index: throws the parse error `expected union` at the envelope (or its `[0]` index slot).
+   - `fixedTuples` wrong length or non-array rest slot: throws the parse error `expected tuple`.
    - Unsafe object key (`__proto__`, `constructor`, `prototype`): throws `Error('[mion] Unsafe property name: ' + key)`.
    - Invalid `URL` string: throws native `TypeError` from `new URL(v)`.
    - Invalid `Temporal.*` string: throws native `RangeError` / `TypeError` from `Temporal.X.from(v)`.
@@ -32,7 +32,9 @@ Why now:
    - Invalid `Date` (`Number.isNaN(d.getTime())`) or non-digit `bigint` string.
    - `numberMode` failure (`NaN` / `Infinity` when `isFinite`), template-literal regex mismatch.
    - Any `TypeFormat`, `contains`, `patternProperties`, `propertyNames`, or unknown-key check (`checkUnknowns` / `checkUnionUnknowns`).
-   - Throws `utl.invalid(expected)` immediately: a plain `Error` prefixed with `'rt-parse-validation-error'` (no path array, no `errors[]` array, no extra Error subclass).
+   - Throws `utl.invalid(expected, path, got)` immediately: a plain `Error` whose message starts with `'rt-parse-validation-error'`, e.g. `expected number at $.id, got string` (no `errors[]` array).
+   - The path uses scriptc's spelling (`$`, `.key`, `[i]`). A nested dep call prefixes its child's path: `try{...}catch(e){throw utl.atPath(e,'$.child');}`.
+   - Under scriptc the typed `JSON.parse(s) as W` throws a `TypeError` with the same three parts; `utl.invalidShape` turns it into the same error.
    - Callers needing detailed `RTValidationError[]` with paths check `isParseValidationError(err)` (or `'rt-parse-validation-error'` prefix) and run `getValidationErrors(restoreFromJson(raw))` on the cold failure path.
 
 ### Rule 3: Zero-allocation happy path & tiny generated code
@@ -40,7 +42,7 @@ Why now:
   - No `{ok, value}` wrapper object.
   - No `er = []` error array allocated anywhere in `parse`.
   - No `pth = []` path array allocated anywhere in `parse`.
-  - No `try/catch` unwind wrappers around child calls: `r.child = prs_child(v.child)`.
+  - A child call sits in a `try/catch` that only prefixes the path on a throw: no cost on valid input.
 
 ### Rule 4: All options from `restoreFromJson`, `validate`, and `getValidationErrors`
 - `ParseOptions` combines `RestoreFromJsonOptions` + `ValidateOptions`:

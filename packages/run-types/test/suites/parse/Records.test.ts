@@ -54,7 +54,7 @@ describe('parse phase 3: records and index signatures (paired static and reflect
       assertParseMatchesOracle(parseDates, oracleDates, input);
     }
     expectValidationError(parseDates, {start: 'not-a-date'}, 'date');
-    expectValidationError(parseDates, {start: 42}, 'date');
+    expectValidationError(parseDates, {start: 42}, 'string');
   });
 
   it('Record<string, number> and Record<string, Date> (reflection)', () => {

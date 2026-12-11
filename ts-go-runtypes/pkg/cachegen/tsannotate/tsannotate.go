@@ -31,17 +31,33 @@ func parseWrapped(code string) (*ast.SourceFile, string) {
 	return sourceFile, wrapped
 }
 
+// annotation picks what goes in: every implicit any, or only the unused-name `_` prefixes for author-typed code.
+type annotation int
+
+const (
+	// annotateUntyped types an author's untyped JS: a catch binding is `any`, as the author wrote no narrowing.
+	annotateUntyped annotation = iota
+	// annotateEmitted types mion's own emitted code: every catch body narrows, so its binding stays `unknown`.
+	annotateEmitted
+	annotateTyped
+)
+
 // Function annotates one function expression or declaration, returning it unchanged when it does not parse.
 func Function(code string) string {
-	return function(code, false)
+	return function(code, annotateUntyped)
+}
+
+// EmittedFunction is Function over mion's emitted factories, whose catch bindings stay `unknown`.
+func EmittedFunction(code string) string {
+	return function(code, annotateEmitted)
 }
 
 // TypedFunction is Function over author-typed TypeScript: the types already check, so only the unused-name `_` prefixes go in.
 func TypedFunction(code string) string {
-	return function(code, true)
+	return function(code, annotateTyped)
 }
 
-func function(code string, typed bool) string {
+func function(code string, mode annotation) string {
 	sourceFile, wrapped := parseWrapped(code)
 	if sourceFile == nil {
 		return code
@@ -54,7 +70,7 @@ func function(code string, typed bool) string {
 		}
 		// Visit children before parent so a bare-parameter arrow closes `)` before `: any` at the same offset.
 		node.ForEachChild(visit)
-		insertions = append(insertions, annotate(wrapped, node, typed)...)
+		insertions = append(insertions, annotate(wrapped, node, mode)...)
 		return false
 	}
 	sourceFile.AsNode().ForEachChild(visit)
@@ -72,13 +88,14 @@ func function(code string, typed bool) string {
 }
 
 // annotate skips other kinds: a binding element shares its pattern's annotation, a named function or class is typed.
-func annotate(text string, node *ast.Node, typed bool) []insertion {
+func annotate(text string, node *ast.Node, mode annotation) []insertion {
+	typed := mode == annotateTyped
 	switch node.Kind {
 	case ast.KindParameter:
 		return parameterInsertions(text, node, typed)
 	case ast.KindVariableDeclaration:
 		var out []insertion
-		if annotation := variableAnnotation(node); annotation != "" && !typed {
+		if annotation := variableAnnotation(node, mode); annotation != "" && !typed {
 			out = append(out, insertion{at: node.Name().End(), text: annotation})
 		}
 		if unusedLoopVariable(node) {
@@ -208,12 +225,16 @@ func isBareArrowParameter(text string, node *ast.Node) bool {
 
 // variableAnnotation returns "" or the annotation for a declaration TypeScript types too narrowly or as implicit any.
 // An object literal counts, as code may write to it by key; a for-in / for-of head cannot take an annotation.
-func variableAnnotation(node *ast.Node) string {
+func variableAnnotation(node *ast.Node, mode annotation) string {
 	declaration := node.AsVariableDeclaration()
 	if declaration.Type != nil || ast.IsBindingPattern(declaration.Name()) {
 		return ""
 	}
+	// An emitted catch binding stays `unknown`: an `any` one would put scriptc on its dynamic tier.
 	if node.Parent != nil && node.Parent.Kind == ast.KindCatchClause {
+		if mode == annotateEmitted {
+			return ""
+		}
 		return ": any"
 	}
 	if node.Parent != nil && node.Parent.Parent != nil {

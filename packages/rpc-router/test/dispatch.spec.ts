@@ -255,6 +255,27 @@ describe('Dispatch routes', () => {
       expect(response.body[MION_ROUTES.thrownErrors]?.auth?.type).toBe('parse-error');
     });
 
+    it('wrong-shaped params fail fast with a parse-error that keeps expected, path and got private', async () => {
+      mion.initRoutes({changeUserName});
+      const body = JSON.stringify({changeUserName: [{name: 'Leo', surname: 7}]});
+      const response = await dispatchRoute('/changeUserName', body, headersFromRecord({}), headersFromRecord({}), {}, {});
+      expect(response.body[MION_ROUTES.thrownErrors]?.changeUserName).toEqual({
+        'mion@isΣrrθr': true,
+        statusCode: StatusCodes.UNEXPECTED_ERROR,
+        type: 'parse-error',
+        publicMessage: `Invalid params in 'changeUserName', validation failed.`,
+      });
+      // the parser error dispatch keeps as originalError, never sent to the client
+      const {parse} = getRouteExecutable('changeUserName')!.paramsJitFns.json;
+      let parseErr: unknown;
+      try {
+        parse.fn([{name: 'Leo', surname: 7}]);
+      } catch (err) {
+        parseErr = err;
+      }
+      expect((parseErr as Error).message).toBe('rt-parse-validation-error: expected string at $[0].surname, got number');
+    });
+
     it('if there are no params input field can be omitted', async () => {
       mion.initRoutes({sayHello: mion.route((): string => 'hello')});
 

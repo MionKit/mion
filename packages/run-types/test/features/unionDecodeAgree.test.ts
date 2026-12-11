@@ -10,7 +10,7 @@
 // One row per union shape, every encode and decode function on the same value.
 
 import {describe, expect, it} from 'vitest';
-import {createJsonDecoderFn, createJsonEncoderFn, type InjectTypeFnArgs} from '../../src/index.ts';
+import {createJsonDecoderFn, createJsonEncoderFn, isParseValidationError, type InjectTypeFnArgs} from '../../src/index.ts';
 import {getRTFunction} from '../../src/runtime/index.ts';
 
 // mion's `clone` strategy decodes with `rjs`, which has no createX factory: it is recovered through
@@ -196,18 +196,18 @@ describe('every union decode answers the same', () => {
     expect(createJsonDecoderFn<IndexSignatureMember>(undefined, {strategy: 'compact'})(wire), 'compact').toStrictEqual(wide);
   });
 
-  // Every attempt must throw a plain Error carrying the SAME message. The message itself is not
+  // Every attempt must throw the parse error carrying the SAME message. The message itself is not
   // pinned, only that they agree, so rewording it stays a one-line change.
   function expectSameRefusal(attempts: Record<string, () => unknown>): void {
     const thrown = Object.entries(attempts).map(([name, run]) => {
       try {
         run();
-        return {name, ctor: 'DID NOT THROW', message: ''};
+        return {name, isParseError: false, message: 'DID NOT THROW'};
       } catch (err) {
-        return {name, ctor: (err as object).constructor.name, message: (err as Error).message};
+        return {name, isParseError: isParseValidationError(err), message: (err as Error).message};
       }
     });
-    for (const entry of thrown) expect(entry.ctor, `${entry.name} must throw`).toBe('Error');
+    for (const entry of thrown) expect(entry.isParseError, `${entry.name} must throw: ${entry.message}`).toBe(true);
     const first = thrown[0];
     for (const entry of thrown) expect(entry.message, `${entry.name} vs ${first.name}`).toBe(first.message);
   }

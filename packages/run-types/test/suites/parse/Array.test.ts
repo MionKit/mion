@@ -43,7 +43,7 @@ describe('parse phase 2: arrays (paired static and reflection)', () => {
       assertParseMatchesOracle(parseDates, oracleDates, input);
     }
     expectValidationError(parseDates, [['not-a-date']], 'date');
-    expectValidationError(parseDates, [[123]], 'date');
+    expectValidationError(parseDates, [[123]], 'string');
     expectValidationError(parseDates, ['not-inner-array'], 'array');
 
     const parseBigs = createParseFn<bigint[]>();
@@ -52,7 +52,7 @@ describe('parse phase 2: arrays (paired static and reflection)', () => {
       assertParseMatchesOracle(parseBigs, oracleBigs, input);
     }
     expectValidationError(parseBigs, ['12.3'], 'bigint');
-    expectValidationError(parseBigs, [10], 'bigint');
+    expectValidationError(parseBigs, [10], 'string');
   });
 
   it('nested Date[][] and bigint[] (reflection)', () => {

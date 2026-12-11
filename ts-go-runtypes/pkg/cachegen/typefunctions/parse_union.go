@@ -45,12 +45,12 @@ func compileUnionObjectMemberParse(ctx *EmitContext, member FlatObject, prefix s
 	return varName, rtCode, rtCode.Type != CodeNS
 }
 
-func emitSubWrapUnwrap(ctx *EmitContext, slot parseSubWrapSlot, errVar, srcExpr, dst, presentExpr string) string {
+func emitSubWrapUnwrap(ctx *EmitContext, slot parseSubWrapSlot, srcExpr, dst, presentExpr string) string {
 	swVar := ctx.NextLocalVar("sw")
 	maxIdx := strconv.Itoa(len(slot.mp.Candidates))
 	unwrap := "const " + swVar + " = " + srcExpr + ";" +
 		"if (Array.isArray(" + swVar + ") && " + swVar + ".length === 2 && typeof " + swVar + "[0] === 'number') {" +
-		"if (!Number.isInteger(" + swVar + "[0]) || " + swVar + "[0] < 0 || " + swVar + "[0] >= " + maxIdx + ") throw new Error(" + errVar + " + " + swVar + "[0]);" +
+		"if (!Number.isInteger(" + swVar + "[0]) || " + swVar + "[0] < 0 || " + swVar + "[0] >= " + maxIdx + ") " + throwInvalidAt("union", swVar+"[0]") +
 		slot.subVar + " = " + swVar + "[0];" +
 		dst + " = " + swVar + "[1];} else {" + slot.subVar + " = -2;}"
 	if slot.mp.Required {
@@ -90,10 +90,6 @@ func emitUnpackPositionalMerged(ctx *EmitContext, objVar string, layout FlatLayo
 			subByName[slot.mp.Name] = slot
 		}
 	}
-	errVar := ""
-	if len(subSlots) > 0 {
-		errVar = flatUnionDecodeErrorVar(ctx)
-	}
 	var body strings.Builder
 	body.WriteString("const " + srcVar + " = {};")
 	for i, mp := range layout.MergedProps {
@@ -101,7 +97,7 @@ func emitUnpackPositionalMerged(ctx *EmitContext, objVar string, layout FlatLayo
 		dst := propertyAccessor(srcVar, mp.Name, mp.IsSafeName)
 		present := slotExpr + " !== undefined && " + slotExpr + " !== " + mp.Placeholder
 		if slot, hasSub := subByName[mp.Name]; hasSub {
-			body.WriteString(emitSubWrapUnwrap(ctx, slot, errVar, slotExpr, dst, present))
+			body.WriteString(emitSubWrapUnwrap(ctx, slot, slotExpr, dst, present))
 			continue
 		}
 		if mp.Required {
@@ -129,16 +125,15 @@ func emitParseUnionMemberKeyCheck(resolved *reflection.RunType, className string
 	if className != "" {
 		csVar, decl := classSerializerLookup(ctx, resolved.ID, className)
 		assertionParsed := unionMemberKeyAssertionOn(resolved, ctx, parsedVar)
-		return decl + ";if (" + csVar + " && " + csVar + ".serialize) {if (!(" + assertionParsed + ")) throw utl.invalid('union');} else {if (!(" + assertionSrc + ")) throw utl.invalid('union');}"
+		return decl + ";if (" + csVar + " && " + csVar + ".serialize) {if (!(" + assertionParsed + ")) " + throwInvalidAt("union", srcVar) + "} else {if (!(" + assertionSrc + ")) " + throwInvalidAt("union", srcVar) + "}"
 	}
-	return "if (!(" + assertionSrc + ")) throw utl.invalid('union');"
+	return "if (!(" + assertionSrc + ")) " + throwInvalidAt("union", srcVar)
 }
 
 func emitEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, checkMemberKeys bool, strategy parseStrategy) RTCode {
-	errVar := flatUnionDecodeErrorVar(ctx)
 	idxVar := ctx.NextLocalVar("idx")
 	var body strings.Builder
-	body.WriteString("if (!Array.isArray(" + v + ") || " + v + ".length !== 2) throw new Error(" + errVar + " + " + v + ");")
+	body.WriteString("if (!Array.isArray(" + v + ") || " + v + ".length !== 2) " + throwInvalidAt("union", v))
 	body.WriteString("const " + idxVar + " = " + v + "[0];")
 	body.WriteString("switch (" + idxVar + ") {")
 
@@ -175,7 +170,7 @@ func emitEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, chec
 		body.WriteString(" break;}")
 	}
 
-	body.WriteString("default: throw new Error(" + errVar + " + " + idxVar + ");}")
+	body.WriteString("default: " + throwInvalidAt("union", idxVar) + "}")
 	return RTCode{Code: body.String(), Type: CodeS}
 }
 
@@ -188,17 +183,16 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 	var subSlots []parseSubWrapSlot
 
 	if layout.PositionalMerged {
-		body.WriteString("if (!Array.isArray(" + objVar + ") || " + objVar + ".length !== " + strconv.Itoa(len(layout.MergedProps)) + ") throw utl.invalid('object');")
+		body.WriteString("if (!Array.isArray(" + objVar + ") || " + objVar + ".length !== " + strconv.Itoa(len(layout.MergedProps)) + ") " + throwInvalidAt("object", objVar))
 		unpackCode, unpackedVar, slots := emitUnpackPositionalMerged(ctx, objVar, layout, true)
 		body.WriteString(unpackCode)
 		srcVar = unpackedVar
 		subSlots = slots
 	} else {
-		body.WriteString("if (!(" + unknownKeysObjectGuard(objVar) + ")) throw utl.invalid('object');")
+		body.WriteString("if (!(" + unknownKeysObjectGuard(objVar) + ")) " + throwInvalidAt("object", objVar))
 		srcVar = objVar
 		subSlots = collectParseSubWrapSlots(ctx, layout)
 		if len(subSlots) > 0 {
-			errVar := flatUnionDecodeErrorVar(ctx)
 			if strategy != parseStrategyMutate {
 				// Avoid mutating the caller's v[1] while unwrapping.
 				srcVar = ctx.NextLocalVar("src")
@@ -207,7 +201,7 @@ func emitEnvelopedUnionObjectArm(ctx *EmitContext, v string, layout FlatLayout, 
 			for _, slot := range subSlots {
 				accessor := propertyAccessor(objVar, slot.mp.Name, slot.mp.IsSafeName)
 				dst := propertyAccessor(srcVar, slot.mp.Name, slot.mp.IsSafeName)
-				body.WriteString(emitSubWrapUnwrap(ctx, slot, errVar, accessor, dst, namedPropertyPresenceTest(slot.mp.Name, objVar, accessor)))
+				body.WriteString(emitSubWrapUnwrap(ctx, slot, accessor, dst, namedPropertyPresenceTest(slot.mp.Name, objVar, accessor)))
 			}
 		}
 	}
@@ -293,7 +287,7 @@ func emitDiscriminatedObjectMembersParse(ctx *EmitContext, v, srcVar string, lay
 		}
 		body.WriteString("case " + layout.DiscValues[i] + ": {")
 		if subCheck := memberSubWrapCheck(member.Resolved, subSlots, ctx); subCheck != "" {
-			body.WriteString("if (!(" + subCheck + ")) throw utl.invalid('union');")
+			body.WriteString("if (!(" + subCheck + ")) " + throwInvalidAt("union", v))
 		}
 		body.WriteString("let " + elVar + " = " + srcVar + ";")
 		body.WriteString(terminated(childRT.Code))
@@ -308,7 +302,7 @@ func emitDiscriminatedObjectMembersParse(ctx *EmitContext, v, srcVar string, lay
 		}
 	}
 	if breakLabel == "" {
-		body.WriteString("default: throw utl.invalid('union');")
+		body.WriteString("default: " + throwInvalidAt("union", v))
 	}
 	body.WriteString("}")
 	return body.String(), true
@@ -375,16 +369,16 @@ func emitTryObjectMembersParse(ctx *EmitContext, v, srcVar string, members []Fla
 	if !ok {
 		return "", false
 	}
-	return label + ": {" + arms + "throw utl.invalid('union');}", true
+	return label + ": {" + arms + throwInvalidAt("union", v) + "}", true
 }
 
 func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, checkMemberKeys bool, strategy parseStrategy) RTCode {
 	if len(layout.AtomicMembers) == 0 && layout.HasDiscriminant {
-		srcVar, guard := v, "if (!("+unknownKeysObjectGuard(v)+")) throw utl.invalid('union');"
+		srcVar, guard := v, "if (!("+unknownKeysObjectGuard(v)+")) "+throwInvalidAt("union", v)
 		if layout.PositionalMerged {
 			unpackCode, unpacked, _ := emitUnpackPositionalMerged(ctx, v, layout, false)
 			srcVar = unpacked
-			guard = "if (!Array.isArray(" + v + ") || " + v + ".length !== " + strconv.Itoa(len(layout.MergedProps)) + ") throw utl.invalid('union');" + unpackCode
+			guard = "if (!Array.isArray(" + v + ") || " + v + ".length !== " + strconv.Itoa(len(layout.MergedProps)) + ") " + throwInvalidAt("union", v) + unpackCode
 		}
 		discCode, ok := emitDiscriminatedObjectMembersParse(ctx, v, srcVar, layout, nil, checkMemberKeys, "", strategy)
 		if !ok {
@@ -431,7 +425,7 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, c
 	var body strings.Builder
 	body.WriteString(label + ": {")
 	body.WriteString(arms.String())
-	body.WriteString("throw utl.invalid('union');}")
+	body.WriteString(throwInvalidAt("union", v) + "}")
 	return RTCode{Code: body.String(), Type: CodeS}
 }
 

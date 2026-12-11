@@ -295,17 +295,16 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 		return expr
 	}
 
-	typedParseBody := func(typedVar, looseVar, primOp string) string {
+	// Only the conversion sits in the try: a TypeError the typed body raises itself (`new URL`) stays its own error.
+	typedParseBody := func(typedVar, untypedVar, primOp string) string {
 		if !hasWire {
-			return "return " + wrap(looseVar, primOp, "JSON.parse(s)") + ";"
+			return "return " + wrap(untypedVar, primOp, "JSON.parse(s)") + ";"
 		}
-		wireCast := tsAnnIf(typed, " as "+WireTypeRef(id))
-		if isLive(primOp) {
-			resolveWith(typedVar, primOp, typedWireOptions(optionNames))
-			resolve(looseVar, primOp)
-			return "try{return " + typedVar + "(JSON.parse(s)" + wireCast + ");}catch(e){if(!(e instanceof TypeError))throw e;return " + looseVar + "(JSON.parse(s));}"
-		}
-		return "try{return JSON.parse(s)" + wireCast + ";}catch(e){if(!(e instanceof TypeError))throw e;return JSON.parse(s);}"
+		wireType := WireTypeRef(id)
+		parsed := "let w" + tsAnnIf(typed, ": "+wireType) + ";try{w = JSON.parse(s)" + tsAnnIf(typed, " as "+wireType) + ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}"
+		// A noop primitive leaves no deps, so the composite is already the native-JSON noop and never gets here.
+		resolveWith(typedVar, primOp, typedWireOptions(optionNames))
+		return parsed + "return " + typedVar + "(w);"
 	}
 
 	var body string
