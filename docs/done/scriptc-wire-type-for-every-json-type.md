@@ -95,11 +95,12 @@ Differences from the plan below:
    non-data property.
 7. **Tests**: the void and non-data root checks live in the resolver tests (`scriptc_mode_test.go`, static and
    value forms), not `json_composite_test.go`: they assert the inner functions and lookups, not the factory type.
-8. **The strict suite gained no case**: calling a class or void encoder through the public `JsonEncoderFn<T>` type
-   is a dynamic call under `--strict` (one SC6107 each), though the generated modules compile static. The round
-   trips live in `test/features/wireRoundTrip.test.ts`; the class serializer todo moves them into the strict suite.
-   The suite's pin stays where it was. A void root's primitive lookups return `undefined`, since scriptc refuses to
-   read a `void` call result (SC1090).
+8. **The strict suite gained only encoders**: the void root and the no-data union property encode there, with the
+   pin unchanged. Their decoders and parsers still carry the loose `v: any` fallback, and a class still reaches a
+   dynamic runtime-library path, so the unregistered-class, void and no-data union round trips live in
+   `test/features/wireRoundTrip.test.ts` until those are typed. A void root's primitive lookups return `undefined`,
+   since scriptc refuses to read a `void` call result (SC1090). Calling a factory's result inline
+   (`createJsonEncoderFn<T>()(v)`) is a dynamic call for any type: filed as its own todo.
 
 ## Plan
 

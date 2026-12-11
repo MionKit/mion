@@ -64,11 +64,9 @@ Two runtime-library dynamic-tier findings show up under `--strict` once a class 
 
 Fix both here: the strict suite then covers a class in a union.
 
-Calling the returned function is itself dynamic under `--strict`: `createJsonEncoderFn<Point>()(point)` and
-`createJsonEncoderFn<void>()(undefined)` each add one SC6107 (`dynCall` at the call site) through the public
-`JsonEncoderFn<T>` / `DataOnly<T>` types, while the generated encoder modules compile static. Make those calls
-static too, then move the unregistered-class and void round trips from `test/features/wireRoundTrip.test.ts` into
-the strict suite.
+A lone class reaches the first finding too: encoding an unregistered `Point` in the strict suite adds one SC6107
+(`class.branchPropertiesOrEmpty:Point`). Once both are fixed, move the unregistered-class round trip from
+`test/features/wireRoundTrip.test.ts` into the strict suite.
 
 ## Docs
 
@@ -82,8 +80,8 @@ this change touched, review its report against the code, and commit it as its ow
 ## Done when
 
 - The repro builds with `--strict --tier static-only`, and the strict suite (`features/scriptcStrictFastPath`)
-  round-trips a registered class, an unregistered class, a void root and a class inside a union on both
-  `getRunTypeId` call shapes, with no pin raised.
+  round-trips a registered class, an unregistered class and a class inside a union on both `getRunTypeId` call
+  shapes, with no pin raised.
 - Go tests, paired over both `getRunTypeId` call shapes, pin the typed registry lookup under scriptc, the
   marker-site `serialize` read, a no-handler and a `deserialize`-only registration, and a `serialize` typed
   `unknown` (prints `unknown`).
