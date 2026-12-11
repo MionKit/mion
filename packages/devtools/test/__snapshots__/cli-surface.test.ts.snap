@@ -4,7 +4,7 @@ exports[`CLI surface — help golden > compile --help 1`] = `
 "mion compile — tsc-like batch compile
 
 Usage:
-    mion compile [--gen-dir DIR] [--no-emit] [OPTIONS]
+    mion compile [--gen-dir DIR] [--no-emit] [--scriptc-entry FILE [--scriptc-out PATH] [--scriptc PATH]] [OPTIONS]
 
 Transforms every marker file, emits .js via tsgo with source maps composed back
 to the ORIGINAL source, and writes the generated cache modules to disk. Emits to
@@ -22,6 +22,14 @@ and builds nothing (tsc --listFilesOnly-style, roots only).
 --emit-mode ts writes TypeScript instead: every source under the project root,
 call sites rewritten, to the outDir, importing typed .ts cache modules, for a
 TypeScript-to-native compiler to build.
+
+--scriptc-entry FILE (target scriptc; also the tsconfig "scriptcEntry" plugin
+key) then builds the emitted FILE into a native binary with
+scriptc build --strict --tier static-only, to --scriptc-out PATH (tsconfig
+"scriptcOut"; default scriptc's own). Each scriptc error is reported at the code
+you wrote: a generated function's at every call that runs it. --scriptc PATH
+names the scriptc binary (default node_modules/.bin/scriptc searched upward
+from --cwd, then PATH).
 
 Flags:
   --client-routes string
@@ -76,6 +84,12 @@ Flags:
     	also write the whole-program reports as JSON to <genDir>/types/pure-fns-report.json and <genDir>/types/batches-report.json
   --pure-fn-report-wire
     	emit the structured build report (pure fns + request batches) ON THE WIRE (Response.pureFnSites / Response.batchSites) on generate/scan
+  --scriptc string
+    	the scriptc binary (default node_modules/.bin/scriptc searched upward from --cwd, then PATH)
+  --scriptc-entry string
+    	target scriptc: the source file to build into a native binary with scriptc build --strict --tier static-only (also the tsconfig "scriptcEntry" plugin key, flag overrides it)
+  --scriptc-out string
+    	the native binary's path (default scriptc's own; also the tsconfig "scriptcOut" plugin key, flag overrides it)
   --single-threaded
     	single-threaded mode (also disables the parallel scan + renders)
   --target string
