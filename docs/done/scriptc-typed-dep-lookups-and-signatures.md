@@ -157,11 +157,14 @@ this change touched, review its report against the code, and commit it as its ow
   format. Left out, each still dynamic for a reason outside this change: typed-input validation errors (they call
   the untyped `getPureFn` error helper), removeUnknownKeys and the decoders over a Map (the `useLooseInner` path and
   the loose decode fallback), the JSON schema fn (the hand-written `createJsonSchemaFn` glue copies its injected
-  args, SC6001). The strict pin stays at `{SC6101: 4, SC6107: 27}`. Its array member uses `TF.String<{maxLength: 40;
-  transform: {lowercase: true}}>`, not `TF.Lowercase`: a `mockSamples` tuple in an array item's brand breaks
-  `.length` on the array property (SC2020, a scriptc bug, pre-existing in typed-input validators). This one, the silent
-  array copy behind the error collector deviation and the `jsc` union throw are filed with repros as one scriptc
-  todo; the first two are also listed under the docs page's Compiler Limits.
+  args, SC6001). The strict pin stays at `main`'s `{SC6101: 2, SC6107: 29}`. Its array member uses
+  `TF.String<{transform: {lowercase: true; trim: true}}>`, not `TF.Lowercase`: a `mockSamples` tuple in an array
+  item's brand breaks `.length` on the array property (SC2020, a scriptc bug, pre-existing in typed-input
+  validators). This one, the silent array copy behind the error collector deviation and the `jsc` union throw are
+  filed with repros as one scriptc todo; the first two are also listed under the docs page's Compiler Limits.
+  removeUnknownKeys over that member first ran loose: the walker's reachability check descended into the format's
+  brand params (its `never` brand name) and took them for a `never` value. It now skips a primitive format's type
+  metadata.
 
 The long typed-emit soak (10 min, 526 types) was not clean: 56 `tsc` errors in generated bodies over 11 type seeds.
 The same seeds give the same 56 on `main`, so none come from this change; they are filed as their own todo.
