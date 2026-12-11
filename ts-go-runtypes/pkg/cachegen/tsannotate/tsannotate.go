@@ -33,6 +33,15 @@ func parseWrapped(code string) (*ast.SourceFile, string) {
 
 // Function annotates one function expression or declaration, returning it unchanged when it does not parse.
 func Function(code string) string {
+	return function(code, false)
+}
+
+// TypedFunction is Function over author-typed TypeScript: the types already check, so only the unused-name `_` prefixes go in.
+func TypedFunction(code string) string {
+	return function(code, true)
+}
+
+func function(code string, typed bool) string {
 	sourceFile, wrapped := parseWrapped(code)
 	if sourceFile == nil {
 		return code
@@ -45,7 +54,7 @@ func Function(code string) string {
 		}
 		// Visit children before parent so a bare-parameter arrow closes `)` before `: any` at the same offset.
 		node.ForEachChild(visit)
-		insertions = append(insertions, annotate(wrapped, node)...)
+		insertions = append(insertions, annotate(wrapped, node, typed)...)
 		return false
 	}
 	sourceFile.AsNode().ForEachChild(visit)
@@ -63,13 +72,13 @@ func Function(code string) string {
 }
 
 // annotate skips other kinds: a binding element shares its pattern's annotation, a named function or class is typed.
-func annotate(text string, node *ast.Node) []insertion {
+func annotate(text string, node *ast.Node, typed bool) []insertion {
 	switch node.Kind {
 	case ast.KindParameter:
-		return parameterInsertions(text, node)
+		return parameterInsertions(text, node, typed)
 	case ast.KindVariableDeclaration:
 		var out []insertion
-		if annotation := variableAnnotation(node); annotation != "" {
+		if annotation := variableAnnotation(node); annotation != "" && !typed {
 			out = append(out, insertion{at: node.Name().End(), text: annotation})
 		}
 		if unusedLoopVariable(node) {
@@ -77,8 +86,14 @@ func annotate(text string, node *ast.Node) []insertion {
 		}
 		return out
 	case ast.KindArrowFunction:
+		if typed {
+			return nil
+		}
 		return recursiveFnReturnAnnotation(node, node.AsArrowFunction().EqualsGreaterThanToken.Pos())
 	case ast.KindFunctionExpression:
+		if typed {
+			return nil
+		}
 		return recursiveFnReturnAnnotation(node, node.Body().Pos())
 	}
 	return nil
@@ -97,7 +112,7 @@ func recursiveFnReturnAnnotation(node *ast.Node, before int) []insertion {
 }
 
 // parameterInsertions makes a plain parameter optional: the JS no longer says which parameters were.
-func parameterInsertions(text string, node *ast.Node) []insertion {
+func parameterInsertions(text string, node *ast.Node, typed bool) []insertion {
 	param := node.AsParameterDeclaration()
 	name := param.Name()
 	start := scanner.SkipTrivia(text, name.Pos())
@@ -111,7 +126,7 @@ func parameterInsertions(text string, node *ast.Node) []insertion {
 			}
 		}
 	}
-	if param.Type != nil {
+	if param.Type != nil || typed {
 		return out
 	}
 	annotation := "?: any"

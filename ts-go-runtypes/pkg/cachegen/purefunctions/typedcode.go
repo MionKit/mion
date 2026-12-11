@@ -5,9 +5,17 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
-// createPureFnTS types the shipped JS: the author's annotations name their own types, which need user-module imports.
-func createPureFnTS(code string, paramNames []string) string {
-	return tsannotate.Function(createPureFnJS(code, paramNames))
+// createPureFnTS ships the author's typed text when there is one, the factory's first parameter being RTUtils by contract.
+// The author's types already check (an implicit any is typed `any` in typedtext.go), so only `_` prefixes go in.
+func createPureFnTS(code, typedCode string, paramNames []string) string {
+	if typedCode == "" {
+		return tsannotate.Function(createPureFnJS(code, paramNames))
+	}
+	params := append([]string(nil), paramNames...)
+	if len(params) > 0 {
+		params[0] += ": RTUtils"
+	}
+	return tsannotate.TypedFunction(createPureFnJS(typedCode, params))
 }
 
 // ambientNames are the free names a typed module must declare for code's `typeof` checks; none outside emitMode ts.

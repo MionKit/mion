@@ -45,6 +45,8 @@ type ArtifactIndexRow struct {
 	ID          string `json:"id"`
 	BindingName string `json:"bindingName,omitempty"`
 	File        string `json:"file,omitempty"`
+	// TypedCode is the body with its author's types kept, so a consumer's typed modules ship them; the module is JS.
+	TypedCode string `json:"typedCode,omitempty"`
 }
 
 // ErrArtifactNewerFormat marks an index written by a newer compiler.
@@ -58,7 +60,7 @@ func RenderArtifactIndex(packageName, packageRoot string, entries []purefunction
 	}
 	rows := make([]ArtifactIndexRow, 0, len(entries))
 	for _, entry := range entries {
-		rows = append(rows, ArtifactIndexRow{ID: entry.ID, BindingName: entry.BindingName, File: RelativeToRoot(packageRoot, entry.FilePath)})
+		rows = append(rows, ArtifactIndexRow{ID: entry.ID, BindingName: entry.BindingName, File: RelativeToRoot(packageRoot, entry.FilePath), TypedCode: entry.TypedCode})
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	index := ArtifactIndex{Format: ArtifactFormat, Package: packageName, PureFns: rows}

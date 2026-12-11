@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -988,4 +989,30 @@ func runTypesRoot() (string, error) {
 		return "", err
 	}
 	return filepath.Abs(filepath.Join(testfixtures.RepoRoot(), "packages", "run-types"))
+}
+
+// Every built-in ships its author's types; only the helpers that walk any value keep `any` / `unknown`, by design.
+func TestMarker_BuiltinsShipTheirTypes(t *testing.T) {
+	root, err := runTypesRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := NewStore(osvfs.FS())
+	idx := store.Package(tspath.NormalizePath(root))
+	if idx.Err != nil {
+		t.Fatal(idx.Err)
+	}
+	dynamicByDesign := map[string]bool{"canonicalJson": true, "uniqueArrayItems": true, "uniqueSetMembers": true, "uniqueMapEntries": true, "findCycle": true}
+	untyped := regexp.MustCompile(`\bany\b|\bunknown\b`)
+	for _, id := range idx.IDs() {
+		row, _ := idx.Row(id)
+		if row.TypedCode == "" {
+			t.Errorf("%s (%s) ships no typed code: rebuild the dist (pnpm run check:builds)", row.BindingName, id)
+			continue
+		}
+		module := purefunctions.CollectEntries([]purefunctions.Entry{row}, constants.EmitTS)[id].Args[4]
+		if found := untyped.FindString(strings.ReplaceAll(module, "'any'", "")); found != "" && !dynamicByDesign[row.BindingName] {
+			t.Errorf("%s (%s) is typed %q:\n%s", row.BindingName, id, found, module)
+		}
+	}
 }

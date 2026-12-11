@@ -145,7 +145,9 @@ type PackageIndex struct {
 	byName map[string][]string
 	// rowFile is each row's source file relative to Root, when known.
 	rowFile map[string]string
-	store   *Store
+	// typedCode is each row's typed body from the index, when its build wrote one.
+	typedCode map[string]string
+	store     *Store
 }
 
 // Built reports whether the package ships a pure fn the build can serve; with none, its registrations exist only at runtime.
@@ -175,7 +177,7 @@ func (store *Store) Package(root string) *PackageIndex {
 	if idx, ok := store.packages[root]; ok {
 		return idx
 	}
-	idx := &PackageIndex{Root: root, listed: map[string][]string{}, indexOf: map[string]string{}, rows: map[string]purefunctions.Entry{}, unreadable: map[string]bool{}, modules: map[string]string{}, byName: map[string][]string{}, rowFile: map[string]string{}, store: store}
+	idx := &PackageIndex{Root: root, listed: map[string][]string{}, indexOf: map[string]string{}, rows: map[string]purefunctions.Entry{}, unreadable: map[string]bool{}, modules: map[string]string{}, byName: map[string][]string{}, rowFile: map[string]string{}, typedCode: map[string]string{}, store: store}
 	// Registered before the read, so a package whose sources import its own binding finds the index under construction.
 	store.packages[root] = idx
 	if store.fs == nil {
@@ -294,6 +296,9 @@ func (idx *PackageIndex) addIndex(dir, file string, index ArtifactIndex) {
 			if row.File != "" {
 				idx.rowFile[row.ID] = row.File
 			}
+			if row.TypedCode != "" {
+				idx.typedCode[row.ID] = row.TypedCode
+			}
 		}
 		idx.listed[row.ID] = append(idx.listed[row.ID], dir)
 	}
@@ -352,6 +357,7 @@ func (idx *PackageIndex) Row(id string) (purefunctions.Entry, bool) {
 			continue
 		}
 		entry.BindingName = idx.nameOf(id)
+		entry.TypedCode = idx.typedCode[id]
 		if keptFile == "" {
 			kept, keptFile, keptText = entry, file, content
 			continue
@@ -547,6 +553,7 @@ func served(entry purefunctions.Entry) purefunctions.Entry {
 		BindingName:        entry.BindingName,
 		ParamNames:         emptyToNil(entry.ParamNames),
 		Code:               entry.Code,
+		TypedCode:          entry.TypedCode,
 		PureFnDependencies: emptyToNil(entry.PureFnDependencies),
 	}
 }

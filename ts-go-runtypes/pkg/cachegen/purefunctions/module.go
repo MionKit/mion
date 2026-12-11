@@ -33,7 +33,7 @@ func CollectEntries(entries []Entry, emitMode constants.EmitMode) entrymodules.G
 		}
 		createPureFnArg := ""
 		if emitMode.EmitsTypes() {
-			createPureFnArg = createPureFnTS(entry.Code, entry.ParamNames)
+			createPureFnArg = createPureFnTS(entry.Code, entry.TypedCode, entry.ParamNames)
 		} else if emitMode.EmitsFactory() {
 			createPureFnArg = createPureFnJS(entry.Code, entry.ParamNames)
 		}

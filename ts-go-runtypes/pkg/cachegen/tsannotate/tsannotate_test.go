@@ -111,7 +111,7 @@ func TestAnnotate_EveryBindingKindHasARow(t *testing.T) {
 				t.Errorf("declaration kind %v has no row in bindingKinds", node.Kind)
 			}
 			seen[node.Kind] = true
-			if len(annotate(wrapped, node)) > 0 {
+			if len(annotate(wrapped, node, false)) > 0 {
 				armed[node.Kind] = true
 				if row[:4] != "arm:" {
 					t.Errorf("kind %v: annotate inserts, its row says %q", node.Kind, row)
@@ -129,5 +129,14 @@ func TestAnnotate_EveryBindingKindHasARow(t *testing.T) {
 		if row[:4] == "arm:" && !armed[kind] {
 			t.Errorf("kind %v: its row says arm, annotate never inserts", kind)
 		}
+	}
+}
+
+// TypedFunction trusts the author's types: only the unused-name `_` prefixes go in.
+func TestTypedFunction_OnlyPrefixesUnusedNames(t *testing.T) {
+	code := "function(utl: RTUtils, extra){const list = []; let last; for (const k in {a: 1}) last = 1; return list.map((x) => x + last);}"
+	want := "function(_utl: RTUtils, _extra){const list = []; let last; for (const _k in {a: 1}) last = 1; return list.map((x) => x + last);}"
+	if got := TypedFunction(code); got != want {
+		t.Errorf("TypedFunction\n got %s\nwant %s", got, want)
 	}
 }
