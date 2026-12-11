@@ -328,27 +328,23 @@ func keyFamily(key string) (tag, typeID string, typedInput bool) {
 	return tag, key[operations.FnHashLen+1:], slices.Contains(variant.Options, constants.TypedInputOption)
 }
 
-// KeyLookupType keeps typed-input and clone-codec lookups typed so scriptc stays on its flat-struct path.
-// validationErrors leaves rest untyped so `pth`/`er` pass as live refs.
+// looseLookupTags are the mutate and compact families, whose dep lookups stay untyped until their own wire work lands.
+var looseLookupTags = map[string]bool{
+	"pj": true, "cj": true, "jeMU": true, "jeCO": true, "jdMU": true, "jdCO": true,
+	"jpMU": true, "jpMUS": true, "jpMUU": true, "jpCO": true, "jpCOU": true,
+}
+
+// KeyLookupType types a dep lookup with the child's own signature so scriptc keeps nested deps on its static tier.
 func KeyLookupType(key string) string {
 	tag, typeID, typedInput := keyFamily(key)
 	sig, ok := signatureForVariant(tag, typedInput)
 	if !ok {
 		return ""
 	}
-	if typedInput {
-		if tag == "verr" || tag == "vest" || tag == "veuk" {
-			return "(v: " + TypeRef(typeID) + ", ...rest: any[]) => " + withType(sig.result, typeID)
-		}
-		return withType(sig.params+" => "+sig.result, typeID)
+	if looseLookupTags[tag] {
+		return "(v: any, ...rest: any[]) => " + withType(sig.result, typeID)
 	}
-	switch tag {
-	case "pjs", "ruk", "ruks", "rukr", "jeCL":
-		return withType(sig.params+" => "+sig.result, typeID)
-	case "rjs", "rj", "cjr", "prs", "prst", "pruk", "prm", "prmt", "prmk", "prc", "prck":
-		return "(v: unknown) => " + withType(sig.result, typeID)
-	}
-	return "(v: any, ...rest: any[]) => " + withType(sig.result, typeID)
+	return withType(sig.params+" => "+sig.result, typeID)
 }
 
 // KeyTypeID is the runtype id a `<fnHash>_<typeId>` cache key names, empty for any other key.

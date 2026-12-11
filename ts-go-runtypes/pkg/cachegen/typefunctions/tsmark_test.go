@@ -64,31 +64,66 @@ func TestTsMarks_QuotedLiteralNeverHoldsAMark(t *testing.T) {
 	}
 }
 
+// unknownInputTags take `unknown` by contract when not typed-input: validators and the wire-side readers.
+var unknownInputTags = map[string]bool{
+	"val": true, "vst": true, "vuk": true, "verr": true, "vest": true, "veuk": true,
+	"rjs": true, "prs": true, "prst": true, "pruk": true,
+	"rj": true, "cjr": true, "prm": true, "prmt": true, "prmk": true, "prc": true, "prck": true,
+}
+
+// TestKeyLookupType: every in-scope family's dep lookup is the child's own signature, never `any` or `...rest`.
 func TestKeyLookupType(t *testing.T) {
-	validate := operations.PlainHash("validate") + "_abc1234"
-	if got := KeyLookupType(validate); got != "(v: any, ...rest: any[]) => v is T_abc1234" {
-		t.Errorf("KeyLookupType(validate) = %q", got)
+	expected := map[string]string{
+		"val":    "(v: unknown) => v is T_abc1234",
+		"val|I":  "(v: T_abc1234) => boolean",
+		"verr":   "(v: unknown, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[]",
+		"verr|I": "(v: T_abc1234, pth?: RTValidationErrorPathSegment[], er?: RTValidationError[]) => RTValidationError[]",
+		"pjs":    "(v: T_abc1234) => W_abc1234",
+		"ruk":    "(v: T_abc1234) => T_abc1234",
+		"fmt":    "(v: T_abc1234) => T_abc1234",
+		"jeCL":   "(v: T_abc1234) => string | undefined",
+		"jdCL":   "(s: string) => T_abc1234",
+		"rjs":    "(v: unknown) => T_abc1234",
+		"rjs|I":  "(v: W_abc1234) => T_abc1234",
+		"prs|I":  "(v: W_abc1234) => T_abc1234",
+		"csr":    "(v: T_abc1234) => string | null",
+		"jsc":    "() => JsonSchemaDoc",
+		"cj":     "(v: any, ...rest: any[]) => unknown",
 	}
-	encoder, _ := operations.ByName("jsonEncoder")
-	clone := operations.FnHashFor(encoder, nil, "clone", false) + "_abc1234"
-	if got := KeyLookupType(clone); got != "(v: T_abc1234) => string | undefined" {
-		t.Errorf("KeyLookupType(jeCL) = %q", got)
+	seen := map[string]bool{}
+	for _, variant := range operations.AllFnVariants() {
+		tag, typeID, typedInput := keyFamily(variant.FnHash + "_abc1234")
+		if tag == "" {
+			continue
+		}
+		got := KeyLookupType(variant.FnHash + "_abc1234")
+		name := tag
+		if typedInput {
+			name += "|I"
+		}
+		if want, ok := expected[name]; ok {
+			seen[name] = true
+			if got != want {
+				t.Errorf("KeyLookupType(%s) = %q, want %q", name, got, want)
+			}
+		}
+		if looseLookupTags[tag] {
+			continue
+		}
+		if want := FnTypeFor(tag, typeID, typedInput); got != want {
+			t.Errorf("KeyLookupType(%s) = %q, not its own signature %q", name, got, want)
+		}
+		if strings.Contains(got, "any") || strings.Contains(got, "...rest") {
+			t.Errorf("KeyLookupType(%s) = %q is untyped", name, got)
+		}
+		if strings.Contains(got, "unknown") && (typedInput || !unknownInputTags[tag]) {
+			t.Errorf("KeyLookupType(%s) = %q takes unknown outside the unknown-input contract", name, got)
+		}
 	}
-	pjs := operations.PlainHash("prepareForJsonClone") + "_abc1234"
-	if got := KeyLookupType(pjs); got != "(v: T_abc1234) => W_abc1234" {
-		t.Errorf("KeyLookupType(pjs) = %q", got)
-	}
-	ruk := operations.PlainHash("removeUnknownKeys") + "_abc1234"
-	if got := KeyLookupType(ruk); got != "(v: T_abc1234) => T_abc1234" {
-		t.Errorf("KeyLookupType(ruk) = %q", got)
-	}
-	rjsTyped := operations.VariantHash("restoreFromJsonClone", []string{constants.TypedInputOption}) + "_abc1234"
-	if got := KeyLookupType(rjsTyped); got != "(v: W_abc1234) => T_abc1234" {
-		t.Errorf("KeyLookupType(rjs typed-wire) = %q", got)
-	}
-	prsTyped := operations.VariantHash("parseClone", []string{constants.TypedInputOption}) + "_abc1234"
-	if got := KeyLookupType(prsTyped); got != "(v: W_abc1234) => T_abc1234" {
-		t.Errorf("KeyLookupType(prs typed-wire) = %q", got)
+	for name := range expected {
+		if !seen[name] {
+			t.Errorf("no registry variant decodes to %s", name)
+		}
 	}
 	if got := KeyLookupType("@acme/app:x"); got != "" {
 		t.Errorf("a pure-fn key typed as %q", got)
