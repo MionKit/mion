@@ -147,7 +147,7 @@ type PackageIndex struct {
 	rowFile map[string]string
 	// typedCode is each row's typed body from the index, when its build wrote one.
 	typedCode map[string]string
-	// sourceTypedCode is each id's typed body from a typed pass over the shipped sources, nil until first needed.
+	// sourceTypedCode is each id's typed body from the shipped sources, nil until first needed.
 	sourceTypedCode map[string]string
 	store           *Store
 }
@@ -377,8 +377,7 @@ func (idx *PackageIndex) Row(id string) (purefunctions.Entry, bool) {
 	return kept, true
 }
 
-// typedCodeOf is the id's typed body: the index's, else in a typed session the shipped sources', kept only when it
-// strips to the served body (sources and artifact from different builds disagree).
+// typedCodeOf drops a source-typed body that does not strip to the served one: sources and artifact may differ in build.
 func (idx *PackageIndex) typedCodeOf(id, code string) string {
 	if typed, ok := idx.typedCode[id]; ok {
 		return typed
@@ -396,8 +395,7 @@ func (idx *PackageIndex) typedCodeOf(id, code string) string {
 	return typed
 }
 
-// typedFromSource runs the typed pass over a package's shipped `src` once; a package shipping none, or failing to
-// open, gets an empty map and serves its loose bodies.
+// typedFromSource types a package's shipped `src`; none shipped or an extract error leaves its bodies loose.
 func (store *Store) typedFromSource(root string) map[string]string {
 	typed := map[string]string{}
 	files := ScanRegistrations(root, store.fs)

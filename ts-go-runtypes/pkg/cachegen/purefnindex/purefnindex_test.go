@@ -1019,8 +1019,7 @@ func TestMarker_BuiltinsTypedText(t *testing.T) {
 	}
 }
 
-// run-types as it ships: an index without typedCode, its `src` beside. A typed session types every built-in from
-// that source; an untyped one serves them loose.
+// Shipped run-types: index without typedCode, `src` beside it; only a typed session types the built-ins from that src.
 func TestShippedSources_TypeBuiltinsInATypedSession(t *testing.T) {
 	shipped, err := testfixtures.ShippedMarkerPackage()
 	if err != nil {
