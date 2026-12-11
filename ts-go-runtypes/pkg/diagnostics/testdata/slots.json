@@ -304,6 +304,10 @@
   "purefn-reads-outer-variable": [
     "name"
   ],
+  "purefn-src-untyped": [
+    "package",
+    "reason"
+  ],
   "purefn-too-many-copied-types": [
     "fn",
     "count",

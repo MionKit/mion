@@ -316,3 +316,29 @@ describe('purefn-too-many-copied-types', () => {
     }
   });
 });
+
+// run-types ships an index without typed bodies and its `src`: a ts build types the built-ins it serves from that src.
+describe('built-in pure fns in a ts build', () => {
+  register('are typed from the src run-types ships', () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-shipped-src-'));
+    try {
+      const mainTs = `import {createValidateFn} from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
+export const isId = createValidateFn<TF.UUIDv4>();
+`;
+      const project = writeProject(base, {'main.ts': mainTs});
+      const genDir = path.join(project, '.mion');
+      const result = runCli(
+        ['compile', '--cwd', project, '--tsconfig', 'tsconfig.json', '--gen-dir', genDir, '--emit-mode', 'ts'],
+        {
+          label: 'compile-shipped-src',
+        }
+      );
+      expect(result.status, result.report).toBe(0);
+      const modules = filesUnder(genDir, '.ts').map((name) => fs.readFileSync(path.join(genDir, name), 'utf8'));
+      expect(modules.some((text) => text.includes('_isUUID(value: string, params: UUIDParams): boolean'))).toBe(true);
+    } finally {
+      fs.rmSync(base, {recursive: true, force: true});
+    }
+  });
+});

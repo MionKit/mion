@@ -55,6 +55,9 @@ func (sess *Session) servePackagePureFns(graph entrymodules.Graph, diagSink *[]d
 	for _, problem := range result.Problems {
 		appendDiag(diagnostics.CodePureFnArtifactUnreadable, problem.File, problem.Reason)
 	}
+	for _, untyped := range result.UntypedSrc {
+		appendDiag(diagnostics.CodePureFnSrcUntyped, untyped.Package, untyped.Reason)
+	}
 	for _, conflict := range result.Conflicts {
 		appendDiag(diagnostics.CodePureFnArtifactConflict, conflict.ID, conflict.Files[0], conflict.Files[1])
 	}

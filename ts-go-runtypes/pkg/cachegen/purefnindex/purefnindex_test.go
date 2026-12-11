@@ -1018,3 +1018,133 @@ func TestMarker_BuiltinsTypedText(t *testing.T) {
 		}
 	}
 }
+
+// shippedRunTypes overlays run-types as it ships, edit rewriting a src file's text; root is the package root.
+func shippedRunTypes(t *testing.T, edit func(rel, content string) string) (overlay map[string]string, root string) {
+	t.Helper()
+	shipped, err := testfixtures.ShippedMarkerPackage()
+	if err != nil {
+		t.Fatalf("shipped marker package unavailable: %v", err)
+	}
+	cwd := tspath.NormalizePath(t.TempDir())
+	overlay = map[string]string{}
+	for rel, content := range shipped {
+		overlay[tspath.ResolvePath(cwd, rel)] = edit(rel, content)
+	}
+	return overlay, tspath.ResolvePath(cwd, strings.TrimSuffix(testfixtures.MarkerPackagePrefix, "/"))
+}
+
+// typedRows serves every id of the shipped package, returning which came typed and the reads under its src.
+func typedRows(t *testing.T, overlay map[string]string, root string, typed bool) (map[string]bool, int) {
+	t.Helper()
+	fs := &recordingFS{FS: program.NewOverlayFS(osvfs.FS(), overlay)}
+	store := NewStore(fs)
+	store.Bind(fs, Host{SingleThreaded: true, Cache: purefunctions.NewFileCache(typed)})
+	idx := store.Package(root)
+	if idx.Err != nil || idx.FromSource || len(idx.IDs()) == 0 || len(idx.typedCode) != 0 {
+		t.Fatalf("want an artifact index without typedCode, got err=%v fromSource=%v ids=%d typed=%d", idx.Err, idx.FromSource, len(idx.IDs()), len(idx.typedCode))
+	}
+	srcReads := func() int {
+		count := 0
+		for _, read := range fs.reads {
+			if strings.HasPrefix(read, root+"/src/") {
+				count++
+			}
+		}
+		return count
+	}
+	byName := map[string]bool{}
+	afterFirst := -1
+	for _, id := range idx.IDs() {
+		row, found := idx.Row(id)
+		if !found {
+			t.Fatalf("%s not served", id)
+		}
+		byName[row.BindingName] = row.TypedCode != ""
+		if afterFirst < 0 {
+			afterFirst = srcReads()
+		}
+	}
+	if reads := srcReads(); reads != afterFirst {
+		t.Errorf("the shipped src was read again after the first row: %d reads, then %d", afterFirst, reads)
+	}
+	return byName, srcReads()
+}
+
+// Shipped run-types: index without typedCode, `src` beside it; only a typed session types the built-ins from that src.
+func TestShippedSources_TypeBuiltinsInATypedSession(t *testing.T) {
+	overlay, root := shippedRunTypes(t, func(_, content string) string { return content })
+	typedByName, _ := typedRows(t, overlay, root, true)
+	for name, typed := range typedByName {
+		if !typed {
+			t.Errorf("typed session: %s has no typed code", name)
+		}
+	}
+	looseByName, reads := typedRows(t, overlay, root, false)
+	if reads != 0 {
+		t.Errorf("an untyped session read the shipped src %d times", reads)
+	}
+	for name, typed := range looseByName {
+		if typed {
+			t.Errorf("untyped session: %s has typed code", name)
+		}
+	}
+}
+
+// A src body that differs from the artifact's (another build) hashes to another id: that row stays loose.
+func TestShippedSources_ADifferentBodyStaysLoose(t *testing.T) {
+	overlay, root := shippedRunTypes(t, func(rel, content string) string {
+		if strings.HasSuffix(rel, "string-formats-pure-fns.ts") {
+			return strings.Replace(content, "value.length !== 36", "value.length !== 37", 1)
+		}
+		return content
+	})
+	typedByName, _ := typedRows(t, overlay, root, true)
+	if typedByName["isUUID"] {
+		t.Error("isUUID's src body differs from the artifact, it must stay loose")
+	}
+	if !typedByName["isIPV4"] {
+		t.Error("isIPV4 is unchanged, it must stay typed")
+	}
+}
+
+// onceSrcFS serves each shipped src file to its first read only (the registration scan), so the side program misses it.
+type onceSrcFS struct {
+	vfspkg.FS
+	src  string
+	read map[string]bool
+}
+
+func (fs *onceSrcFS) ReadFile(path string) (string, bool) {
+	if strings.HasPrefix(path, fs.src) {
+		if fs.read[path] {
+			return "", false
+		}
+		fs.read[path] = true
+	}
+	return fs.FS.ReadFile(path)
+}
+
+// A src the side program cannot type is recorded once, never as an artifact problem; every row is served, loose.
+func TestShippedSources_AnExtractErrorIsReportedAndRowsStayLoose(t *testing.T) {
+	overlay, root := shippedRunTypes(t, func(_, content string) string { return content })
+	fs := &onceSrcFS{FS: program.NewOverlayFS(osvfs.FS(), overlay), src: root + "/src/", read: map[string]bool{}}
+	store := NewStore(fs)
+	store.Bind(fs, Host{SingleThreaded: true, Cache: purefunctions.NewFileCache(true)})
+	idx := store.Package(root)
+	if idx.Err != nil || len(idx.IDs()) == 0 || len(idx.Problems) != 0 {
+		t.Fatalf("want a clean artifact index, got err=%v ids=%d problems=%+v", idx.Err, len(idx.IDs()), idx.Problems)
+	}
+	for _, id := range idx.IDs() {
+		row, found := idx.Row(id)
+		if !found {
+			t.Fatalf("%s not served", id)
+		}
+		if row.TypedCode != "" {
+			t.Errorf("%s typed although its src could not be", row.BindingName)
+		}
+	}
+	if len(idx.Problems) != 0 || !strings.Contains(idx.UntypedSrc, "missing from the installed package") {
+		t.Errorf("want the side program's error as UntypedSrc and no artifact problem, got %q %+v", idx.UntypedSrc, idx.Problems)
+	}
+}
