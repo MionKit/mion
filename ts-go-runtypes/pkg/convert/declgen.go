@@ -79,3 +79,25 @@ func (g *declGen) Enum(_ *typeprint.Walk, n *reflection.RunType) (string, error)
 	text, diag := g.ctx.declarations.enumRef(n)
 	return text, errOf(diag)
 }
+
+func (g *declGen) Array(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.typedArrayText(n)
+}
+
+func (g *declGen) Promise(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.promiseText(n)
+}
+
+func (g *declGen) Class(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	if typeprint.IsUserClass(n) {
+		// Its body prints in its own context, so a class closes its own cycles by name.
+		return withErr(g.ctx.declarations.classRef(n))
+	}
+	if text, ok, err := g.ctx.nativeClassText(n); ok {
+		return text, err
+	}
+	if n.ClassRef != nil && n.SubKind == reflection.SubKindNonSerializable {
+		return withErr(g.ctx.typeArgumentsText(g.ctx.declarations.builtinRef(n), n))
+	}
+	return withErr(g.ctx.classSpelling(n))
+}

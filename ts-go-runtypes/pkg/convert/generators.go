@@ -170,17 +170,9 @@ func (g legacyGen) Parameter(_ *typeprint.Walk, n *reflection.RunType) (string, 
 	return g.core(n)
 }
 
-func (g legacyGen) Promise(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.core(n)
-}
-
-func (g legacyGen) Class(_ *typeprint.Walk, n *reflection.RunType) (string, error) { return g.core(n) }
-
 func (g legacyGen) Enum(_ *typeprint.Walk, n *reflection.RunType) (string, error) { return g.core(n) }
 
 func (g legacyGen) Union(_ *typeprint.Walk, n *reflection.RunType) (string, error) { return g.core(n) }
-
-func (g legacyGen) Array(_ *typeprint.Walk, n *reflection.RunType) (string, error) { return g.core(n) }
 
 func (g legacyGen) Tuple(_ *typeprint.Walk, n *reflection.RunType) (string, error) { return g.core(n) }
 

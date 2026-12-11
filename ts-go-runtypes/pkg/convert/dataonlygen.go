@@ -74,3 +74,21 @@ func (g *dataOnlyGen) TemplateLiteral(_ *typeprint.Walk, n *reflection.RunType) 
 func (g *dataOnlyGen) Enum(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
 	return typeprint.EnumValues(n)
 }
+
+func (g *dataOnlyGen) Array(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.typedArrayText(n)
+}
+
+func (g *dataOnlyGen) Promise(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.promiseText(n)
+}
+
+func (g *dataOnlyGen) Class(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	if typeprint.IsUserClass(n) {
+		return g.ctx.classDataText(n)
+	}
+	if text, ok, err := g.ctx.nativeClassText(n); ok {
+		return text, err
+	}
+	return withErr(g.ctx.classSpelling(n))
+}

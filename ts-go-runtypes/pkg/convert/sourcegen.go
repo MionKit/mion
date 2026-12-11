@@ -75,3 +75,18 @@ func (g *sourceTypeGen) Enum(_ *typeprint.Walk, n *reflection.RunType) (string, 
 	text, diag := g.ctx.enumSpelling(n)
 	return text, errOf(diag)
 }
+
+func (g *sourceTypeGen) Array(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.typedArrayText(n)
+}
+
+func (g *sourceTypeGen) Promise(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.promiseText(n)
+}
+
+func (g *sourceTypeGen) Class(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	if text, ok, err := g.ctx.nativeClassText(n); ok {
+		return text, err
+	}
+	return withErr(g.ctx.classSpelling(n))
+}
