@@ -295,7 +295,8 @@ const FIXED_TUPLES_SUITES = [
 // strictDiagnostics pins scriptc's findings in generated code per code; while any remain the build fails, run skipped.
 // Typing the generator lowers the pin to `{}`: a clean build that runs.
 const STRICT_SCRIPTC_SUITES = [
-  {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 4, SC6107: 27}},
+  // 2 of the SC6107s are its format and checkUnknowns validators: generated code fetches pure fns untyped (`utl.getPureFn`).
+  {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 2, SC6107: 29}},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
