@@ -43,8 +43,7 @@ func userClassName(rt *reflection.RunType) string {
 	return name
 }
 
-// registryClassName is userClassName where the class-serializer registry is consulted, "" under scriptc: there
-// `registerClassSerializer` does not compile, so every class encodes and decodes structurally, fully typed.
+// registryClassName is "" under scriptc: `registerClassSerializer` does not compile there, so classes go structural.
 func registryClassName(rt *reflection.RunType, ctx *EmitContext) string {
 	if ctx.Scriptc() {
 		return ""

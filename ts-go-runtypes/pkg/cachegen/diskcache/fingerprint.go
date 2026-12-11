@@ -32,7 +32,7 @@ type FingerprintInputs struct {
 	JSONMaxBytes bool
 	// FixedTuples switches the tuple wire every json body emits.
 	FixedTuples bool
-	// Scriptc is the scriptc compile preset: it drops the class-serializer registry branch from every class body.
+	// Scriptc drops the class-serializer registry branch from every class body.
 	Scriptc bool
 }
 

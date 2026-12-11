@@ -300,8 +300,7 @@ func assertScriptcWire(t *testing.T, resp protocol.Response) {
 	}
 }
 
-// TestScriptcWire_NoDataUnionProperty_StaticForm: a property whose union has no data member is dropped, as
-// DataOnly<T> drops it, so the decoder never writes a `never` field.
+// TestScriptcWire_NoDataUnionProperty_StaticForm: a no-data union property drops as in DataOnly<T>, no `never` field.
 func TestScriptcWire_NoDataUnionProperty_StaticForm(t *testing.T) {
 	assertNoDataUnionPropertyDropped(t, scanWithTarget(t, `import {createJsonDecoderFn} from '@mionjs/run-types';
 export const decBuffers = createJsonDecoderFn<{x: ArrayBufferLike; y: number}>();

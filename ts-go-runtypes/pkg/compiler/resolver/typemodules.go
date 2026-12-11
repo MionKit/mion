@@ -9,7 +9,6 @@ import (
 )
 
 // addTypeModules adds t/<id> and w/<id> modules for referenced ids; type-only imports may cycle, so they skip deps.
-// Under scriptc a never-encodable node's wire prints `null`, and a wire type that still fails is reported.
 func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, opts typefunctions.RenderOpts) {
 	printer := convert.NewTypeModulePrinter(resolve)
 	wirePrinter := convert.NewWireTypeModulePrinter(resolve, typefunctions.WireHooksFor(resolve, opts.FixedTuples))
@@ -181,8 +180,8 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 	}
 }
 
-// reportUnprintableWire warns that a wire type did not print: under scriptc every one does, so a miss is a bug. It names
-// the type only: the entry's provenance sites include calls whose function never runs it.
+// reportUnprintableWire reports a bug: scriptc prints every wire type.
+// It names no site: the entry's provenance includes calls whose function never runs it.
 func reportUnprintableWire(wireID string, node *reflection.RunType, diagSink *[]diagnostics.Diagnostic) {
 	if diagSink == nil {
 		return

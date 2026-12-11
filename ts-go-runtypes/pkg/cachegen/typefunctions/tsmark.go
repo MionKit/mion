@@ -76,9 +76,8 @@ func WireTypeRefsIn(text string) []string {
 // innerParamAnn matches text ending in an inner function's parameter annotation, `function f(v: ` or `function f(v: X, e0?: `.
 var innerParamAnn = regexp.MustCompile(`function\s+[\w$]+\((?:[\w$]+\??:\s*[^():,]+,\s*)*[\w$]+\??:\s*$`)
 
-// StripWireTypeRef serves the js target only (scriptc prints every wire type): it drops standalone ` as W_<id>` casts
-// and degrades remaining standalone `W_<id>` refs to `unknown` (or `any` on object-literal accumulators and inner
-// function parameters).
+// StripWireTypeRef degrades standalone `W_<id>` refs to `unknown` (`any` on object-literal accumulators and inner
+// function parameters) and drops ` as W_<id>` casts; under scriptc only an unprintable-wire bug reaches it.
 func StripWireTypeRef(text, typeID string) string {
 	wireName := WireTypeRef(typeID)
 	if !strings.Contains(text, wireName) {

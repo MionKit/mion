@@ -91,8 +91,7 @@ describe('DataOnly collapse-to-never / empty still throws', () => {
     expect(() => createJsonEncoderFn<Set<symbol>>()).toThrow();
   });
 
-  // An all-stripped union at a NESTED, EXTERNALIZED property drops like any other never-valued property
-  // (DataOnly drops it). Guards the gate-elision bug that once wrote it as `{"x":{},"y":1}`.
+  // Dropped as DataOnly drops any never-valued property; the gate-elision bug once wrote it as `{"x":{},"y":1}`.
   test('all-stripped union at a nested externalized property is dropped, never written as {}', () => {
     const value = {x: new ArrayBuffer(4), y: 1} as HasNativeUnion;
     const encodeMutate = createJsonEncoderFn<HasNativeUnion>(undefined, {strategy: 'mutate'});
