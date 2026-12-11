@@ -10,6 +10,8 @@
     "inlineSources": true,
     "incremental": true,
     "outDir": "dist",
+    // Apart from the .ts copied beside each .js: a .d.ts import of ./x.js would otherwise resolve to x.ts.
+    "declarationDir": "dist/types",
     "rootDir": "src",
     // No ambient @types in the published declarations: a consumer supplies its own.
     "types": []

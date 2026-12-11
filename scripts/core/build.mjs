@@ -74,7 +74,8 @@ const PLUGIN_PKG_DIR = join(REPO_ROOT, 'packages/devtools');
 // Marker dist sentinels — the .d.ts files whose absence in a "fresh" dist is a
 // strong signal that declaration emit was interrupted. markers.d.ts in particular
 // is the file the Go marker scanner needs to resolve InjectRunTypeId.
-const MARKER_SENTINELS = [join(MARKER_PKG_DIR, 'dist/index.d.ts'), join(MARKER_PKG_DIR, 'dist/markers.d.ts'), join(MARKER_PKG_DIR, 'dist/createRTFunctions.d.ts')];
+// dist/index.ts: the shipped TypeScript copy (ship-ts-sources.mjs), the build's last step.
+const MARKER_SENTINELS = [join(MARKER_PKG_DIR, 'dist/types/index.d.ts'), join(MARKER_PKG_DIR, 'dist/types/markers.d.ts'), join(MARKER_PKG_DIR, 'dist/types/createRTFunctions.d.ts'), join(MARKER_PKG_DIR, 'dist/index.ts')];
 // One sentinel per surface the merged package now emits: the shared root, the
 // mion vite preset, and the lint plugin the root eslint config loads through node.
 const PLUGIN_SENTINELS = [

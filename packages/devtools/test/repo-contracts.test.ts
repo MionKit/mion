@@ -27,6 +27,8 @@ import {sampleKeys, sampleMirrorDrift} from '../../../scripts/env/check.mjs';
 import {REGISTRY} from '../../../scripts/lib/env.mjs';
 // @ts-expect-error — a plain .mjs script, no types
 import {releaseNotes} from '../../../scripts/release/release-notes.mjs';
+// @ts-expect-error — a plain .mjs script, no types
+import {shipTsSources} from '../../../scripts/core/ship-ts-sources.mjs';
 // @ts-expect-error — a plain .mjs repo script, no types.
 import {CARD_MANIFEST, CARDS_EXPORT_DIR, hashSources, staleCards} from '../../../scripts/lib/card-manifest.mjs';
 // @ts-expect-error — a plain .mjs repo script, no types.
@@ -199,6 +201,54 @@ describe('@mionjs/run-types publishes the artifact its built-in pure fns are ser
       const [owner, hash] = row.id.split(':');
       expect(existsSync(join(packageDir, 'dist', 'mion-pure-fns', ...owner.split('/'), `${hash}.js`))).toBe(true);
     }
+  });
+});
+
+// scriptc reads an installed dist as untyped JavaScript; with `"scriptc": {"source": true}` it compiles the `.ts` beside
+// each `.js`. Declarations sit in dist/types, so a plain-TS consumer never resolves a `.d.ts` import to a shipped `.ts`.
+describe('@mionjs/run-types ships its TypeScript beside its JavaScript for scriptc', () => {
+  const packageDir = join(REPO_ROOT, 'packages', 'run-types');
+  const manifest = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'));
+
+  it('marks its sources for scriptc and copies them as the last build step', () => {
+    expect(manifest.scriptc).toEqual({source: true});
+    expect(manifest.scripts.build.endsWith('node ../../scripts/core/ship-ts-sources.mjs')).toBe(true);
+    const tsconfig = ts.readConfigFile(join(packageDir, 'tsconfig.build.json'), ts.sys.readFile).config;
+    expect(tsconfig.compilerOptions.declarationDir).toBe('dist/types');
+  });
+
+  it('points each export at the .ts for scriptc and at dist/types for everyone else', () => {
+    expect(manifest.types).toBe('./dist/types/index.d.ts');
+    for (const [subpath, conditions] of Object.entries(manifest.exports as Record<string, {default: string; types: unknown}>)) {
+      expect(conditions.types, subpath).toEqual({
+        scriptc: conditions.default.replace(/\.js$/, '.ts'),
+        default: conditions.default.replace(/^\.\/dist\//, './dist/types/').replace(/\.js$/, '.d.ts'),
+      });
+    }
+  });
+
+  it('copies every source .ts beside dist, never a spec, test or declaration', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ship-ts-'));
+    try {
+      const files = {'index.ts': '', 'a/b.ts': '', 'a/b.spec.ts': '', 'a/c.test.ts': '', 'a/d.d.ts': '', 'README.md': ''};
+      for (const [rel, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(root, 'src', rel)), {recursive: true});
+        writeFileSync(join(root, 'src', rel), text);
+      }
+      expect(() => shipTsSources(join(root, 'src'), join(root, 'dist'))).toThrow(/build the package first/);
+      mkdirSync(join(root, 'dist'));
+      expect(shipTsSources(join(root, 'src'), join(root, 'dist'))).toEqual([join('a', 'b.ts'), 'index.ts']);
+      expect(existsSync(join(root, 'dist', 'a', 'b.ts'))).toBe(true);
+      expect(existsSync(join(root, 'dist', 'a', 'b.spec.ts'))).toBe(false);
+    } finally {
+      rmSync(root, {recursive: true, force: true});
+    }
+  });
+
+  it('the pre-publish e2e scriptc lane builds with the scriptc the repo pins', () => {
+    const root = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'));
+    const e2e = JSON.parse(readFileSync(join(REPO_ROOT, 'container/pre-publish-e2e/_deps-mion/package.json'), 'utf8'));
+    expect(e2e.dependencies.scriptc).toBe(root.devDependencies.scriptc);
   });
 });
 
@@ -853,7 +903,8 @@ describe('twoslash VFS mounts the packages the examples import', () => {
   // Mirrors typesEntry() in twoslash.post.ts, but relative to the package dir.
   function declaredTypes(manifest: Record<string, any>, subpath: string): string | undefined {
     const entry = manifest.exports?.[subpath];
-    const declared = typeof entry === 'string' ? entry : (entry?.types ?? (subpath === '.' ? manifest.types : undefined));
+    const types = typeof entry?.types === 'object' ? entry.types.default : entry?.types;
+    const declared = typeof entry === 'string' ? entry : (types ?? (subpath === '.' ? manifest.types : undefined));
     return typeof declared === 'string' && declared.endsWith('.d.ts') ? posix.normalize(declared) : undefined;
   }
 

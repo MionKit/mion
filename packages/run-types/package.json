@@ -17,38 +17,59 @@
     ],
     "license": "MIT",
     "module": "./dist/index.js",
-    "types": "./dist/index.d.ts",
+    "types": "./dist/types/index.d.ts",
     "exports": {
         ".": {
             "source": "./src/index.ts",
-            "types": "./dist/index.d.ts",
+            "types": {
+                "scriptc": "./dist/index.ts",
+                "default": "./dist/types/index.d.ts"
+            },
             "default": "./dist/index.js"
         },
         "./formats": {
             "source": "./src/formats/index.ts",
-            "types": "./dist/formats/index.d.ts",
+            "types": {
+                "scriptc": "./dist/formats/index.ts",
+                "default": "./dist/types/formats/index.d.ts"
+            },
             "default": "./dist/formats/index.js"
         },
         "./formats/temporal": {
             "source": "./src/formats/datetime/temporalFormats.ts",
-            "types": "./dist/formats/datetime/temporalFormats.d.ts",
+            "types": {
+                "scriptc": "./dist/formats/datetime/temporalFormats.ts",
+                "default": "./dist/types/formats/datetime/temporalFormats.d.ts"
+            },
             "default": "./dist/formats/datetime/temporalFormats.js"
         },
         "./mocking": {
             "source": "./src/mocking/index.ts",
-            "types": "./dist/mocking/index.d.ts",
+            "types": {
+                "scriptc": "./dist/mocking/index.ts",
+                "default": "./dist/types/mocking/index.d.ts"
+            },
             "default": "./dist/mocking/index.js"
         },
         "./runtime": {
             "source": "./src/runtime/index.ts",
-            "types": "./dist/runtime/index.d.ts",
+            "types": {
+                "scriptc": "./dist/runtime/index.ts",
+                "default": "./dist/types/runtime/index.d.ts"
+            },
             "default": "./dist/runtime/index.js"
         },
         "./builders": {
             "source": "./src/builders/index.ts",
-            "types": "./dist/builders/index.d.ts",
+            "types": {
+                "scriptc": "./dist/builders/index.ts",
+                "default": "./dist/types/builders/index.d.ts"
+            },
             "default": "./dist/builders/index.js"
         }
+    },
+    "scriptc": {
+        "source": true
     },
     "files": [
         "dist",
@@ -69,7 +90,7 @@
         "directory": "packages/run-types"
     },
     "scripts": {
-        "build": "mion compile --tsconfig tsconfig.build.json --gen-dir .mion-build && node ../../scripts/core/hollow-builtin-purefns.mjs",
+        "build": "mion compile --tsconfig tsconfig.build.json --gen-dir .mion-build && node ../../scripts/core/hollow-builtin-purefns.mjs && node ../../scripts/core/ship-ts-sources.mjs",
         "typecheck:test": "tsc -p tsconfig.json --noEmit",
         "pretest": "node ../../scripts/miondevx.mjs core build --trust-stamp",
         "test": "vitest run",
