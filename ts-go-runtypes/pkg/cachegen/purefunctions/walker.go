@@ -528,12 +528,9 @@ func (ctx *resolveCtx) buildPureFnEntry(sourceFile *ast.SourceFile, call *ast.No
 	return entry, diags
 }
 
-// copiedTypesList names the first copied types, then how many more.
+// copiedTypesList names the first copied types, then how many more; only called over the limit, so past shown.
 func copiedTypesList(copied []string) string {
 	const shown = 5
-	if len(copied) <= shown {
-		return strings.Join(copied, ", ")
-	}
 	return strings.Join(copied[:shown], ", ") + " and " + strconv.Itoa(len(copied)-shown) + " more"
 }
 

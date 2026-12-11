@@ -131,7 +131,7 @@ process.stdout.write('<<RT>>' + JSON.stringify({
 }) + '<<RT>>');
 `;
 
-function writeProject(base: string): string {
+function writeProject(base: string, sources: Record<string, string> = {'models.ts': MODELS_TS, 'main.ts': MAIN_TS}): string {
   const project = path.join(base, 'app');
   fs.mkdirSync(path.join(project, 'src'), {recursive: true});
   fs.writeFileSync(path.join(project, 'package.json'), JSON.stringify({name: '@acme/typed-app', private: true, type: 'module'}));
@@ -139,8 +139,7 @@ function writeProject(base: string): string {
   const scope = path.join(project, 'node_modules', '@mionjs');
   fs.mkdirSync(scope, {recursive: true});
   fs.symlinkSync(path.resolve(__dirname, '../../run-types'), path.join(scope, 'run-types'), 'dir');
-  fs.writeFileSync(path.join(project, 'src', 'models.ts'), MODELS_TS);
-  fs.writeFileSync(path.join(project, 'src', 'main.ts'), MAIN_TS);
+  for (const [name, source] of Object.entries(sources)) fs.writeFileSync(path.join(project, 'src', name), source);
   return project;
 }
 
@@ -272,4 +271,48 @@ describe.each(['default', 'allModules'])('mion compile --emit-mode ts, --module-
     },
     180_000
   );
+});
+
+// T1 names T2 ... names T21: one pure fn copying 21 types, over the limit of 20.
+const CHAIN_TS = Array.from(
+  {length: 21},
+  (_, i) => `export interface T${i + 1} { next: ${i < 20 ? `T${i + 2}` : 'string'}; }`
+).join('\n');
+
+function compileChain(emitMode: string, comment = ''): ReturnType<typeof runCli> {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-copied-types-'));
+  try {
+    const mainTs = `import {registerPureFn} from '@mionjs/run-types/runtime';
+import type {T1} from './chain.ts';
+${comment}
+export const walk = registerPureFn((value: T1): boolean => value !== undefined);
+`;
+    const project = writeProject(base, {'chain.ts': CHAIN_TS, 'main.ts': mainTs});
+    const args = ['compile', '--cwd', project, '--tsconfig', 'tsconfig.json', '--gen-dir', path.join(project, '.mion')];
+    return runCli([...args, '--emit-mode', emitMode], {label: 'compile-copied-types'});
+  } finally {
+    fs.rmSync(base, {recursive: true, force: true});
+  }
+}
+
+describe('purefn-too-many-copied-types', () => {
+  register('fails the ts build, naming the count and the first types', () => {
+    const {status, stdout, stderr} = compileChain('ts');
+    const output = `${stdout}${stderr}`;
+    expect(status, output).not.toBe(0);
+    expect(output).toContain('purefn-too-many-copied-types');
+    expect(output).toContain('T1, T2, T3, T4, T5 and 16 more');
+  });
+
+  register('a js build copies no type, so it builds', () => {
+    const result = compileChain('both');
+    expect(result.status, result.report).toBe(0);
+  });
+
+  register('builds with @mion-expect-error or @mion-downgrade-error above the registration', () => {
+    for (const directive of ['@mion-expect-error', '@mion-downgrade-error']) {
+      const result = compileChain('ts', `// ${directive} purefn-too-many-copied-types`);
+      expect(result.status, `${directive}\n${result.report}`).toBe(0);
+    }
+  });
 });
