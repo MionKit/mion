@@ -173,7 +173,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		softDeps = append(append([]string(nil), deps...), purefnids.FindCycle)
 	}
 
-	contextLines, innerFn := jsonCompositeBody(composite, runType.ID, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, throwRoot)
+	contextLines, innerFn := jsonCompositeBody(composite, runType.ID, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, throwRoot, isVoid)
 	factoryDecl, factoryBody := WrapClosure("g_"+entryKey, entryKey, innerFn, contextLines, closureTypes(typed, tag, runType.ID))
 	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, factoryDecl)
 	args := []string{
@@ -255,7 +255,7 @@ func hasReachableIndexSignature(root *reflection.RunType, refTable map[string]*r
 }
 
 // jsonCompositeBody names the inner fn after entryKey for stack traces and elides identity primitives.
-func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool, hasWire bool, throwRoot bool) (contextLines string, innerFn string) {
+func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool, hasWire bool, throwRoot bool, voidRoot bool) (contextLines string, innerFn string) {
 	// Direct .fn read never needs a fallback: getRT materializes and noops pre-set their fn in entryTuple.ts.
 	var ctx []string
 	sig, _ := signatureFor(tag)
@@ -269,6 +269,9 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 		lookupType := KeyLookupType(key)
 		if typedThrow {
 			lookupType = lookupType[:strings.LastIndex(lookupType, " => ")] + " => never"
+		} else if voidRoot {
+			// scriptc refuses to read a void-typed call's result; a void root's primitives return undefined.
+			lookupType = lookupType[:strings.LastIndex(lookupType, " => ")] + " => undefined"
 		} else if !hasWire && primOp == "prepareForJsonClone" && !wrapRoot {
 			lookupType = "(v: any, ...rest: any[]) => unknown"
 		}

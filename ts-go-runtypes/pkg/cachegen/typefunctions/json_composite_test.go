@@ -263,3 +263,16 @@ func TestAssertCompositeSoftDeps_MissingPrimitiveFails(t *testing.T) {
 		t.Fatalf("KindMissing stub dep must diag, got %+v", sink)
 	}
 }
+
+// scriptc refuses to read a void-typed call's result, so a void root's primitive lookups return `undefined`.
+func TestJsonComposite_VoidRootLookupReturnsUndefined(t *testing.T) {
+	root := &reflection.RunType{ID: "vd2", Kind: reflection.KindVoid}
+	for tag, primOp := range map[string]string{"jdMU": "restoreFromJsonMutate", "jdCO": "compactFromJson", "jdCL": "restoreFromJsonClone"} {
+		rendered := entrymodules.Graph{}
+		rendered.Add(&entrymodules.Entry{Key: operations.PlainHash(primOp) + "_vd2", Kind: entrymodules.KindTypeFn})
+		tsBody := compositeEntryFor(t, tag, constants.EmitTS, root, rendered).ArgsText()
+		if !strings.Contains(tsBody, ") => undefined>(") || strings.Contains(tsBody, "=> T_vd2>(") {
+			t.Errorf("%s void root lookup must return undefined:\n%s", tag, tsBody)
+		}
+	}
+}
