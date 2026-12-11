@@ -1529,6 +1529,16 @@
       "summary": "scriptc refused code inside a `@mionjs/*` package, not in your project. This is a bug in mion: report it with the scriptc code and the file named in the error.",
       "fix": null,
       "example": null
+    },
+    {
+      "code": "internal-scriptc-unreached-generated-error",
+      "subsystem": "internal",
+      "level": "error",
+      "internal": true,
+      "headline": "Internal error: scriptc {scriptcCode} in the generated module `{module}`, which no call of yours reaches: {message}{hint}",
+      "summary": "scriptc refused code in a module under the generated `types/` folder, and mion found no marker call that runs it, so it cannot point at your code. This is a bug in mion: report it with the scriptc code and the module named in the error.",
+      "fix": null,
+      "example": null
     }
   ]
 }

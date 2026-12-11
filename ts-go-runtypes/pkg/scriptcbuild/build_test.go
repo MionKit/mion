@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures"
 )
 
 // realScriptc is the repo's installed scriptc, or a skip when this host has none that runs.
@@ -32,20 +33,10 @@ func realScriptc(t *testing.T) string {
 // compiles an installed dist as untyped JavaScript and resolves a package's TypeScript only as the project's own name.
 func linkRuntimeSource(t *testing.T, dir string) {
 	t.Helper()
-	cwd, err := os.Getwd()
-	if err != nil {
+	if err := testfixtures.DeclareInputs("packages/run-types/package.json", "packages/run-types/src"); err != nil {
 		t.Fatal(err)
 	}
-	pkg := ""
-	for current := cwd; filepath.Dir(current) != current; current = filepath.Dir(current) {
-		if _, err := os.Stat(filepath.Join(current, "packages", "run-types", "src", "index.ts")); err == nil {
-			pkg = filepath.Join(current, "packages", "run-types")
-			break
-		}
-	}
-	if pkg == "" {
-		t.Fatalf("packages/run-types not found above %s", cwd)
-	}
+	pkg := filepath.Join(testfixtures.RepoRoot(), "packages", "run-types")
 	raw, err := os.ReadFile(filepath.Join(pkg, "package.json"))
 	if err != nil {
 		t.Fatal(err)

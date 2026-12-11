@@ -2,8 +2,8 @@ package diagnostics
 
 // Native build codes (scriptc-*): `mion compile --target scriptc` with an entry runs `scriptc build --strict --tier
 // static-only` and reports each scriptc finding through one of these, at the code the user wrote. They are scriptc's
-// own errors moved to a source location, never a second check: a finding scriptc reports as a warning keeps that level.
-// Args carry scriptc's code, message and hint as it printed them; `{hint}` is empty or starts with a space: scriptc's hint, then mion's.
+// own errors moved to a source location, never a second check. scriptc's warnings never fail its build and are not reported.
+// Args carry scriptc's code and message as it printed them; `{hint}` is empty or starts with a space.
 const (
 	// CodeScriptcBuildError is a scriptc finding in a project source file.
 	CodeScriptcBuildError = "scriptc-build-error"
@@ -13,6 +13,8 @@ const (
 	CodeScriptcBuildCrashed = "scriptc-build-crashed"
 	// CodeScriptcRuntimeError is a scriptc finding inside a `@mionjs/*` runtime file: a mion bug.
 	CodeScriptcRuntimeError = "internal-scriptc-runtime-error"
+	// CodeScriptcUnreachedGeneratedError is a scriptc finding in generated code no marker call reaches: a mion bug.
+	CodeScriptcUnreachedGeneratedError = "internal-scriptc-unreached-generated-error"
 )
 
 func init() {
@@ -56,5 +58,14 @@ export const isUser = createValidateFn<{id: number; name: string}>({typedInput: 
 		Title:    "scriptc cannot build a mion runtime file",
 		Headline: "Internal error: scriptc {scriptcCode} in mion's runtime file: {message}{hint}",
 		Summary:  "scriptc refused code inside a `@mionjs/*` package, not in your project. This is a bug in mion: report it with the scriptc code and the file named in the error.",
+	})
+	Register(Definition{
+		Code:     CodeScriptcUnreachedGeneratedError,
+		Family:   FamilyMarker,
+		Level:    LevelError,
+		Scope:    ScopeNotSource,
+		Title:    "scriptc cannot build generated code that no call reaches",
+		Headline: "Internal error: scriptc {scriptcCode} in the generated module `{module}`, which no call of yours reaches: {message}{hint}",
+		Summary:  "scriptc refused code in a module under the generated `types/` folder, and mion found no marker call that runs it, so it cannot point at your code. This is a bug in mion: report it with the scriptc code and the module named in the error.",
 	})
 }

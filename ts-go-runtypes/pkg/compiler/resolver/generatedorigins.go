@@ -16,13 +16,13 @@ type GeneratedEntry struct {
 }
 
 // GeneratedModules maps each module the last generate wrote (its name under types/, no extension) to its entries.
-// Recorded under target scriptc only: `mion compile` reads it to report a scriptc finding at the calls that demanded the code.
+// Recorded only with Options.RecordGeneratedModules.
 func (sess *Session) GeneratedModules() map[string][]GeneratedEntry {
 	return sess.generatedModules
 }
 
 func (sess *Session) recordGeneratedModules(graph entrymodules.Graph, rtOpts typefunctions.RenderOpts) {
-	if !sess.opts.Target.IsScriptc() {
+	if !sess.opts.RecordGeneratedModules {
 		return
 	}
 	reached := typefunctions.ReachingSites(graph, rtOpts.RootedSites)
