@@ -147,7 +147,9 @@ type PackageIndex struct {
 	rowFile map[string]string
 	// typedCode is each row's typed body from the index, when its build wrote one.
 	typedCode map[string]string
-	store     *Store
+	// sourceTypedCode is each id's typed body from a typed pass over the shipped sources, nil until first needed.
+	sourceTypedCode map[string]string
+	store           *Store
 }
 
 // Built reports whether the package ships a pure fn the build can serve; with none, its registrations exist only at runtime.
@@ -357,7 +359,7 @@ func (idx *PackageIndex) Row(id string) (purefunctions.Entry, bool) {
 			continue
 		}
 		entry.BindingName = idx.nameOf(id)
-		entry.TypedCode = idx.typedCode[id]
+		entry.TypedCode = idx.typedCodeOf(id, entry.Code)
 		if keptFile == "" {
 			kept, keptFile, keptText = entry, file, content
 			continue
@@ -373,6 +375,45 @@ func (idx *PackageIndex) Row(id string) (purefunctions.Entry, bool) {
 	idx.rows[id] = kept
 	idx.modules[id] = keptText
 	return kept, true
+}
+
+// typedCodeOf is the id's typed body: the index's, else in a typed session the shipped sources', kept only when it
+// strips to the served body (sources and artifact from different builds disagree).
+func (idx *PackageIndex) typedCodeOf(id, code string) string {
+	if typed, ok := idx.typedCode[id]; ok {
+		return typed
+	}
+	if !idx.store.host.Cache.Typed() {
+		return ""
+	}
+	if idx.sourceTypedCode == nil {
+		idx.sourceTypedCode = idx.store.typedFromSource(idx.Root)
+	}
+	typed := idx.sourceTypedCode[id]
+	if typed == "" || !purefunctions.TypedStripsToCode(code, typed) {
+		return ""
+	}
+	return typed
+}
+
+// typedFromSource runs the typed pass over a package's shipped `src` once; a package shipping none, or failing to
+// open, gets an empty map and serves its loose bodies.
+func (store *Store) typedFromSource(root string) map[string]string {
+	typed := map[string]string{}
+	files := ScanRegistrations(root, store.fs)
+	if len(files) == 0 {
+		return typed
+	}
+	entries, _, err := store.extract(root, files)
+	if err != nil {
+		return typed
+	}
+	for _, entry := range entries {
+		if entry.TypedCode != "" {
+			typed[entry.Key()] = entry.TypedCode
+		}
+	}
+	return typed
 }
 
 // walk visits root and every directory under it, skipping a nested node_modules (another package) and hidden

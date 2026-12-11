@@ -1018,3 +1018,35 @@ func TestMarker_BuiltinsTypedText(t *testing.T) {
 		}
 	}
 }
+
+// run-types as it ships: an index without typedCode, its `src` beside. A typed session types every built-in from
+// that source; an untyped one serves them loose.
+func TestShippedSources_TypeBuiltinsInATypedSession(t *testing.T) {
+	shipped, err := testfixtures.ShippedMarkerPackage()
+	if err != nil {
+		t.Fatalf("shipped marker package unavailable: %v", err)
+	}
+	cwd := tspath.NormalizePath(t.TempDir())
+	overlay := map[string]string{}
+	for rel, content := range shipped {
+		overlay[tspath.ResolvePath(cwd, rel)] = content
+	}
+	root := tspath.ResolvePath(cwd, strings.TrimSuffix(testfixtures.MarkerPackagePrefix, "/"))
+	for _, typed := range []bool{true, false} {
+		store := storeOver(overlay)
+		store.Bind(store.fs, Host{SingleThreaded: true, Cache: purefunctions.NewFileCache(typed)})
+		idx := store.Package(root)
+		if idx.Err != nil || idx.FromSource || len(idx.IDs()) == 0 {
+			t.Fatalf("typed=%v: want the artifact index, got err=%v fromSource=%v ids=%d", typed, idx.Err, idx.FromSource, len(idx.IDs()))
+		}
+		for _, id := range idx.IDs() {
+			row, found := idx.Row(id)
+			if !found {
+				t.Fatalf("typed=%v: %s not served", typed, id)
+			}
+			if got := row.TypedCode != ""; got != typed {
+				t.Errorf("typed=%v: %s (%s) has typed code %v:\n%s", typed, row.BindingName, id, got, row.TypedCode)
+			}
+		}
+	}
+}
