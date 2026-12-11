@@ -278,5 +278,5 @@ Deviations from the plan:
 - Wire tests built on fake `WireHooks` were replaced by tests over the real `buildFlatLayout` and `absentMarkerOf`
   (`typefunctions/json_wire_type_test.go`).
 
-Finding, filed in this PR: a static class member's type id differs between runs (the recorder skipped static nodes
-to stay deterministic).
+Finding, filed in this PR as `docs/todos/static-member-id-unstable.md`: a static class member's type id differs
+between runs (the recorder skipped static nodes to stay deterministic).
