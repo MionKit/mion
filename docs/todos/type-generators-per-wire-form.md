@@ -236,3 +236,47 @@ values) and record the seeds and count in this spec. Any mismatch is a step-0 ru
 - `ts-go-runtypes/AGENTS.md` describes the new rule.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Outcome
+
+Built on `claude/type-generators-per-wire-form`, one commit per step.
+
+Differential result per step (temporary recorder over every `setupConvert` source in `convert` tests, all four
+outputs, wire with `fixedTuples` and scriptc on and off; 378 recorded sets compared against the step-0 baseline):
+
+| Step | Result |
+| --- | --- |
+| 1 typeprint package | identical |
+| 2 atoms, literals, template literals, enums, format brands | identical |
+| 3 arrays, promises, native classes | identical |
+| 4 objects, class bodies, members | identical |
+| 5 tuples, functions, their members | identical |
+| 6 unions; the flagged kind switch removed | identical |
+| 7 Reference, BackEdge, Meta per generator | identical |
+| 8 wire generator moved to `typefunctions` | identical |
+| 9 flags and `WireHooksFor` deleted | identical (recorded before the recorder was deleted) |
+
+Long soak: SOAK_RESULT
+
+Deviations from the plan:
+
+- The differential test is a recorder (env `MION_PRINT_PARITY`) in `convert`, diffed against a baseline recorded on
+  `main`, not a frozen copy in `compiler/resolver`: same oracle, no copy of the old printer to keep compiling.
+- `Format` moved with the atoms (step 2), not step 7: a kind leaving the flagged switch would have skipped it.
+- `typeprint.Print` clears the member container, so a member kind reached as a type still refuses. Container rules
+  (admit, sort, wire readonly drop, index widening) live in each generator's `shape` method.
+- `typeExpr` stays as a two-line adapter turning a `typeprint` refusal into a `convert` diagnostic.
+- The data-shape helpers both `T_` and `W_` print through (`CollectShape`, `ObjectText`, `MemberTexts`,
+  `DataPropertyText`, `ClassDataText`, `TupleText`, `UnionText`) live in `typeprint` (`shape.go`, `composites.go`),
+  so the `W_ == T_` alias check keeps working. `CollectShape` replaces the planned raw `Members`.
+- The wire generator is `typefunctions.CloneWireTypeGen` (exported: the resolver builds it). The scriptc PR had
+  merged: its `flagsWireNonDataNull` became the generator's `nonDataNull`, set from `RenderOpts.Scriptc`.
+- The wire flags and `NewWireTypeModulePrinter` went in step 8, as nothing read them once the generator moved.
+- `printFlags` became a generator constructor each printer passes to `startWalk`. The kind half of
+  `TestPrinters_EveryKindHasAnArm` became `TestPrinters_PrintOrRefuseEachKind`; the wire twin is
+  `TestCloneWireTypeGen_PrintsOrRefusesEachKind`.
+- Wire tests built on fake `WireHooks` were replaced by tests over the real `buildFlatLayout` and `absentMarkerOf`
+  (`typefunctions/json_wire_type_test.go`).
+
+Finding, filed in this PR: a static class member's type id differs between runs (the recorder skipped static nodes
+to stay deterministic).
