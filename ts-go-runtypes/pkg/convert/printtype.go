@@ -77,93 +77,45 @@ func (ctx *printContext) typeExpr(node *reflection.RunType) (string, *Diagnostic
 	return text, ctx.diagOf(err)
 }
 
+// formatBrand spells a leaf format annotation as its brand type.
+func (ctx *printContext) formatBrand(node *reflection.RunType) (string, bool, error) {
+	annotation := node.FormatAnnotation
+	if annotation == nil || isStructuralAnnotation(annotation) {
+		return "", false, nil
+	}
+	family, params, known := leafFormat(annotation)
+	if !known {
+		return "", true, unsupportedFormatDiag(annotation.Name, ctx.decl)
+	}
+	if family.Exact {
+		exactText, ok := ctx.exactBrandType(annotation, family)
+		if !ok {
+			return "", true, unsupportedFormatDiag(annotation.Name, ctx.decl)
+		}
+		return exactText, true, nil
+	}
+	if family.Temporal {
+		brandText, ok := ctx.temporalBrandText(annotation, family)
+		if !ok {
+			return "", true, unsupportedFormatDiag(annotation.Name, ctx.decl)
+		}
+		return brandText, true, nil
+	}
+	ctx.needs.useTF = true
+	if len(params) == 0 {
+		return fmt.Sprintf("%s.%s", ctx.names.TF, family.TypeAlias), true, nil
+	}
+	paramsText, ok := printFormatParams(params, family.BigintParams)
+	if !ok {
+		return "", true, unsupportedFormatDiag(annotation.Name, ctx.decl)
+	}
+	return fmt.Sprintf("%s.%s<%s>", ctx.names.TF, family.TypeAlias, paramsText), true, nil
+}
+
 // typeExprCore is the kind dispatch behind typeExpr, without the reference / cycle / meta layer.
 func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagnostic) {
 	jsonWire := ctx.flags&flagsJsonWire != 0
-	if !jsonWire {
-		if annotation := node.FormatAnnotation; annotation != nil && !isStructuralAnnotation(annotation) {
-			family, params, known := leafFormat(annotation)
-			if !known {
-				return "", unsupportedFormatDiag(annotation.Name, ctx.decl)
-			}
-			if family.Exact {
-				exactText, ok := ctx.exactBrandType(annotation, family)
-				if !ok {
-					return "", unsupportedFormatDiag(annotation.Name, ctx.decl)
-				}
-				return exactText, nil
-			}
-			if family.Temporal {
-				brandText, ok := ctx.temporalBrandText(annotation, family)
-				if !ok {
-					return "", unsupportedFormatDiag(annotation.Name, ctx.decl)
-				}
-				return brandText, nil
-			}
-			ctx.needs.useTF = true
-			if len(params) == 0 {
-				return fmt.Sprintf("%s.%s", ctx.names.TF, family.TypeAlias), nil
-			}
-			paramsText, ok := printFormatParams(params, family.BigintParams)
-			if !ok {
-				return "", unsupportedFormatDiag(annotation.Name, ctx.decl)
-			}
-			return fmt.Sprintf("%s.%s<%s>", ctx.names.TF, family.TypeAlias, paramsText), nil
-		}
-	}
 	switch node.Kind {
-	case reflection.KindString:
-		return "string", nil
-	case reflection.KindNumber:
-		return "number", nil
-	case reflection.KindBoolean:
-		return "boolean", nil
-	case reflection.KindBigInt:
-		if jsonWire {
-			return "string", nil
-		}
-		return "bigint", nil
-	case reflection.KindSymbol:
-		if jsonWire {
-			return ctx.wireNonData(node)
-		}
-		return "symbol", nil
-	case reflection.KindNull:
-		return "null", nil
-	case reflection.KindUndefined:
-		return "undefined", nil
-	case reflection.KindVoid:
-		if jsonWire {
-			return "undefined", nil
-		}
-		return "void", nil
-	case reflection.KindAny:
-		return "any", nil
-	case reflection.KindUnknown:
-		return "unknown", nil
-	case reflection.KindNever:
-		return "never", nil
-	case reflection.KindLiteral:
-		if jsonWire {
-			if typeprint.HasFlag(node, "symbol") {
-				return ctx.wireNonData(node)
-			}
-			if typeprint.HasFlag(node, "bigint") {
-				digits, ok := node.Literal.(string)
-				if !ok {
-					return "", unsupportedDiag(node, ctx.decl)
-				}
-				return quoteSingle(strings.TrimSuffix(digits, "n")), nil
-			}
-		}
-		if ctx.flags&flagsDeclareUniqueSymbols != 0 && typeprint.HasFlag(node, "symbol") {
-			return ctx.uniqueSymbolText(node)
-		}
-		literalText, ok := literalValueText(node)
-		if !ok {
-			return "", unsupportedDiag(node, ctx.decl)
-		}
-		return literalText, nil
 	case reflection.KindArray:
 		childNode := ctx.walk.Deref(node.Child)
 		childText, diag := ctx.typeExpr(childNode)
@@ -270,19 +222,6 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 			return ctx.typeArgumentsText(ctx.declarations.builtinRef(node), node)
 		}
 		return ctx.classSpelling(node)
-	case reflection.KindRegexp:
-		if jsonWire {
-			return ctx.wireNonData(node)
-		}
-		return "RegExp", nil
-	case reflection.KindEnum:
-		if ctx.flags&flagsDataOnly != 0 {
-			return enumValuesText(node)
-		}
-		if ctx.flags&flagsDeclareNamedTypes != 0 {
-			return ctx.declarations.enumRef(node)
-		}
-		return ctx.enumSpelling(node)
 	case reflection.KindUnion:
 		if jsonWire && ctx.wireHooks.UnionLayout != nil {
 			if wire := ctx.wireHooks.UnionLayout(node); wire != nil && wire.Wraps {
@@ -414,14 +353,6 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 			return ctx.wireNonData(node)
 		}
 		return ctx.functionTypeText(node)
-	case reflection.KindTemplateLiteral:
-		templateText, ok := typeprint.TemplateLiteralText(node)
-		if !ok {
-			return "", unsupportedDiag(node, ctx.decl)
-		}
-		return templateText, nil
-	case reflection.KindObject:
-		return "object", nil
 	}
 	return "", unsupportedDiag(node, ctx.decl)
 }

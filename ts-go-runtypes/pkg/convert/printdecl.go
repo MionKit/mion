@@ -295,7 +295,7 @@ func (printer *DeclPrinter) expandEnumDecl(key string, node *reflection.RunType)
 	sort.Strings(names)
 	parts := make([]string, 0, len(names))
 	for _, name := range names {
-		valueText, ok := enumValueText(node.EnumVal[name])
+		valueText, ok := typeprint.EnumValueText(node.EnumVal[name])
 		if !ok {
 			return unsupportedDiag(node, printedDeclLabel)
 		}
@@ -307,20 +307,6 @@ func (printer *DeclPrinter) expandEnumDecl(key string, node *reflection.RunType)
 	}
 	printer.add(&PrintedDecl{Key: key, Kind: DeclEnum, Name: node.TypeName, NodeID: node.ID, Body: "{ " + strings.Join(parts, ", ") + " }"})
 	return nil
-}
-
-func enumValueText(value any) (string, bool) {
-	switch typed := value.(type) {
-	case string:
-		return quoteSingle(typed), true
-	case int64:
-		return strconv.FormatInt(typed, 10), true
-	case int:
-		return strconv.Itoa(typed), true
-	case float64:
-		return formatNumberLiteral(typed)
-	}
-	return "", false
 }
 
 // uniqueSymbolKey spells a symbol member key: the platform's own reads `Symbol.<name>` (typeid.StableMemberName).
@@ -487,29 +473,4 @@ func (printer *DeclPrinter) TypeModuleText(node *reflection.RunType) (text strin
 		return "", nil, fmt.Errorf("%s", diag.Message)
 	}
 	return text, ctx.needs.formatImportLines(), nil
-}
-
-// enumValuesText spells an enum's data projection, the union of its member values.
-func enumValuesText(node *reflection.RunType) (string, *Diagnostic) {
-	names := make([]string, 0, len(node.EnumVal))
-	for name := range node.EnumVal {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	seen := map[string]bool{}
-	var parts []string
-	for _, name := range names {
-		valueText, ok := enumValueText(node.EnumVal[name])
-		if !ok {
-			return "", unsupportedDiag(node, printedDeclLabel)
-		}
-		if !seen[valueText] {
-			seen[valueText] = true
-			parts = append(parts, valueText)
-		}
-	}
-	if len(parts) == 0 {
-		return "never", nil
-	}
-	return strings.Join(parts, " | "), nil
 }
