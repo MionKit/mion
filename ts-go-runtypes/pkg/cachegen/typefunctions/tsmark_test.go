@@ -387,3 +387,34 @@ func TestFixedTuplesNullPlaceholder_LooseRestAndEncoder(t *testing.T) {
 		t.Errorf("fixedTuples root tuple jeCL must use loose boundary for null placeholders, got:\n%s", body)
 	}
 }
+
+func TestTypedWireParse_BreaksNonRootObjectCycle(t *testing.T) {
+	innerObj := &reflection.RunType{ID: "cyc1", Kind: reflection.KindObjectLiteral}
+	selfProp := &reflection.RunType{
+		Kind:     reflection.KindProperty,
+		Name:     "next",
+		Optional: true,
+		Child:    makeRef("cyc1"),
+	}
+	innerObj.Children = []*reflection.RunType{selfProp}
+	rootObj := &reflection.RunType{
+		ID:   "wrap1",
+		Kind: reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{
+			{Kind: reflection.KindProperty, Name: "node", Child: makeRef("cyc1")},
+		},
+	}
+	refTable := map[string]*reflection.RunType{"cyc1": innerObj, "wrap1": rootObj}
+
+	prsOp, _ := operations.ByName("parseClone")
+	key := operations.FnHashFor(prsOp, []string{constants.TypedInputOption}, "", false) + "_wrap1"
+	w := NewWalker(rootObj, key, ParseEmitter{})
+	w.RefTable = refTable
+	w.FamilyTag = "prs"
+	w.Typed = true
+	w.VariantOptions = map[string]bool{constants.TypedInputOption: true}
+	w.Compile()
+	if w.Code == "" {
+		t.Fatal("expected non-empty compiled code for wrapper around cyclic object")
+	}
+}

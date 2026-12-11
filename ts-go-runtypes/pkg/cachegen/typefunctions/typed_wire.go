@@ -328,11 +328,16 @@ func compileTypedWireParseChild(ctx *EmitContext, child *reflection.RunType, acc
 		return "", accessor, true
 	}
 	if ctx.walker != nil {
+		ctx.walker.pushStack(resolved)
 		shouldDepend, _ := ctx.walker.shouldDependOnChild(resolved)
 		if shouldDepend || (ctx.walker.RootType != nil && resolved.ID != "" && resolved.ID == ctx.walker.RootType.ID) {
+			ctx.walker.popStack(RTCode{})
 			expr, ok := safeChildExpr(child, accessor, ctx)
 			return "", expr, ok
 		}
+		prologue, expr, ok := emitTypedWireParseExpr(resolved, ctx, accessor)
+		ctx.walker.popStack(RTCode{})
+		return prologue, expr, ok
 	}
 	return emitTypedWireParseExpr(resolved, ctx, accessor)
 }
