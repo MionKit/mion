@@ -57,6 +57,11 @@ export const TEMPLATE_LITERALS = {
       'Record whose index-signature key is a template literal `` `api/${string}` `` with `number` values round-trips as a plain key/value object through JSON, including the empty-object case.',
     serializeNotes:
       'The template-literal key constrains which property names are valid but is not encoded separately — entries serialize as ordinary string-keyed members.',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc cannot compile template-literal index signature in JsonEncoderFn<T> (SC2009)',
+      version: '0.5.1',
+    },
     mutateEncoder: () => createJsonEncoderFn<{[key: `api/${string}`]: number}>(undefined, {strategy: 'mutate'}),
     cloneEncoder: () => createJsonEncoderFn<{[key: `api/${string}`]: number}>(undefined, {strategy: 'clone'}),
     compactEncoder: () => createJsonEncoderFn<{[key: `api/${string}`]: number}>(undefined, {strategy: 'compact'}),
@@ -71,6 +76,11 @@ export const TEMPLATE_LITERALS = {
     title: 'Index key with named sibling',
     description:
       'Object combining a template-literal-keyed index signature (`` `api/${string}` `` → `string | number`) with a sibling named `meta: string` resolves to an intersection of the keyed record and an object carrying the named prop, round-tripping as a plain object through JSON.',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc cannot compile template-literal index signature in JsonEncoderFn<T> (SC2009)',
+      version: '0.5.1',
+    },
     mutateEncoder: () =>
       createJsonEncoderFn<{meta: string; [key: `api/${string}`]: string | number}>(undefined, {strategy: 'mutate'}),
     cloneEncoder: () =>

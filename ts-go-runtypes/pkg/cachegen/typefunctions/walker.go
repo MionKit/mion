@@ -730,23 +730,35 @@ func (w *Walker) useLooseInner() bool {
 	if w.RootType == nil {
 		return false
 	}
+	isUnsafeOptionalProp := func(node *reflection.RunType) bool {
+		if (node.Kind != reflection.KindProperty && node.Kind != reflection.KindPropertySignature) || (!node.Optional && !node.NonEnumerable) {
+			return false
+		}
+		return !node.IsSafeName
+	}
 	if w.FamilyTag == "pjs" {
-		if w.RootType.Kind == reflection.KindUnion || w.hasReachableNode(func(node *reflection.RunType) bool {
-			return node.Kind == reflection.KindIndexSignature || isRestTupleMember(node)
+		if w.RootType.Kind == reflection.KindUnion || (w.FixedTuples && w.RootType.Kind == reflection.KindTuple) || w.hasReachableNode(func(node *reflection.RunType) bool {
+			return node.Kind == reflection.KindIndexSignature || isRestTupleMember(node) || isUnsafeOptionalProp(node)
 		}) {
 			return true
 		}
 	}
 	if w.FamilyTag == "ruk" || w.FamilyTag == "ruks" || w.FamilyTag == "rukr" {
 		if w.RootType.Kind == reflection.KindUnion || w.hasReachableNode(func(node *reflection.RunType) bool {
-			return node.Kind == reflection.KindIndexSignature || reflection.NonDataOf(node, w.resolveRef) != reflection.Data
+			return node.Kind == reflection.KindIndexSignature ||
+				node.Kind == reflection.KindTuple ||
+				node.SubKind == reflection.SubKindMap ||
+				node.SubKind == reflection.SubKindSet ||
+				node.Kind == reflection.KindClass ||
+				((node.Kind == reflection.KindProperty || node.Kind == reflection.KindPropertySignature) && (node.Optional || node.NonEnumerable)) ||
+				reflection.NonDataOf(node, w.resolveRef) != reflection.Data
 		}) {
 			return true
 		}
 	}
 	if w.TypedInput() && (w.FamilyTag == "rjs" || w.FamilyTag == "prs" || w.FamilyTag == "prst" || w.FamilyTag == "pruk") {
 		if (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion) || w.hasReachableNode(func(node *reflection.RunType) bool {
-			return node.Kind == reflection.KindIndexSignature
+			return node.Kind == reflection.KindIndexSignature || isRestTupleMember(node) || isUnsafeOptionalProp(node)
 		}) {
 			return true
 		}

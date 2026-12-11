@@ -717,20 +717,12 @@ export async function buildScriptcSerialization(caseFilter = '') {
     ];
     for (const item of active) {
       const dataProp = item.hasStringifyData ? 'getTestDataForStringify' : 'getTestData';
-      // Legacy suite fixtures use widened array literals; cast once outside the timed loop while keeping REALWORLD uncast.
-      const valuesExpr = isStrictShard
-        ? `${group}[${JSON.stringify(item.name)}].${dataProp}().values`
-        : `${group}[${JSON.stringify(item.name)}].${dataProp}().values as any`;
-      const isVoidCase = !isStrictShard && (item.name === 'void' || item.name === 'undefined');
-      const encExpr = isVoidCase
-        ? `() => ${group}[${JSON.stringify(item.name)}].cloneEncoder() as (v: unknown) => string | undefined`
-        : `() => ${group}[${JSON.stringify(item.name)}].cloneEncoder()`;
-      const decExpr = isVoidCase
-        ? `() => ${group}[${JSON.stringify(item.name)}].cloneDecoder() as (s: string) => unknown`
-        : `() => ${group}[${JSON.stringify(item.name)}].cloneDecoder()`;
-      lines.push(
-        `runSerializationCase(${JSON.stringify(item.key)}, ${JSON.stringify(item.group)}, ${JSON.stringify(item.name)}, () => ${valuesExpr}, ${encExpr}, ${decExpr}, config);`
-      );
+      const entry = `${group}[${JSON.stringify(item.name)}]`;
+      // REALWORLD stays strictly typed end-to-end; legacy suite fixtures widen/have extra props so box them as <unknown>.
+      const call = isStrictShard
+        ? `runSerializationCase(${JSON.stringify(item.key)}, ${JSON.stringify(item.group)}, ${JSON.stringify(item.name)}, () => ${entry}.${dataProp}().values, () => ${entry}.cloneEncoder(), () => ${entry}.cloneDecoder(), config);`
+        : `runSerializationCase<unknown, unknown>(${JSON.stringify(item.key)}, ${JSON.stringify(item.group)}, ${JSON.stringify(item.name)}, () => ${entry}.${dataProp}().values, () => ${entry}.cloneEncoder() as any, () => ${entry}.cloneDecoder() as any, config);`;
+      lines.push(call);
     }
     lines.push(`if (keepSinksAlive() < 0) console.log('');`);
     writeFileSync(path.join(srcDir, entryFile), lines.join('\n') + '\n');

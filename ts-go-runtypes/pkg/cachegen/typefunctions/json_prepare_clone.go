@@ -300,18 +300,35 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 }
 
 func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
-	if rt == nil || rt.ID == "" || ctx.walker == nil || ctx.walker.useLooseInner() || hasOptionalConstructorProp(rt, ctx) {
+	if rt == nil || rt.ID == "" || ctx.walker == nil {
 		return ""
 	}
 	switch ctx.walker.FamilyTag {
 	case "pjs":
 		return ctx.walker.tsAnn(": " + WireTypeRef(rt.ID))
 	case "ruk", "ruks", "rukr", "sck":
-		// Optional/non-enumerable readonly props fail TS2540 on `_r[k]=...`; W_<id> drops readonly so pjs keeps its annotation.
+		// Optional/non-enumerable readonly props fail TS2540 on `_r.k=...`; W_<id> drops readonly so pjs keeps its annotation.
 		if hasOptionalReadonlyProp(rt, ctx) {
 			return ""
 		}
 		return ctx.walker.tsAnn(": " + TypeRef(rt.ID))
+	default:
+		return ""
+	}
+}
+
+func cloneObjectInitCast(rt *reflection.RunType, ctx *EmitContext) string {
+	if rt == nil || rt.ID == "" || ctx.walker == nil || !hasOptionalConstructorProp(rt, ctx) {
+		return ""
+	}
+	switch ctx.walker.FamilyTag {
+	case "pjs":
+		return ctx.walker.tsAnn(" as unknown as " + WireTypeRef(rt.ID))
+	case "ruk", "ruks", "rukr", "sck":
+		if hasOptionalReadonlyProp(rt, ctx) {
+			return ""
+		}
+		return ctx.walker.tsAnn(" as unknown as " + TypeRef(rt.ID))
 	default:
 		return ""
 	}
@@ -469,16 +486,16 @@ func buildSafeObjectClone(rt *reflection.RunType, props []safePropEmit, ctx *Emi
 	var b strings.Builder
 	b.WriteString("const _r" + cloneTypeAnn(rt, ctx) + "={")
 	writeRequiredPropLiteralEntries(&b, props)
-	b.WriteString("};")
+	b.WriteString("}" + cloneObjectInitCast(rt, ctx) + ";")
 	for _, p := range props {
 		if !p.optional {
 			continue
 		}
 		b.WriteString("if (")
 		b.WriteString(p.presence())
-		b.WriteString(") _r[")
-		b.WriteString(quoteJS(p.name))
-		b.WriteString("]=")
+		b.WriteString(") ")
+		b.WriteString(propertyAccessor("_r", p.name, p.isSafeName))
+		b.WriteString("=")
 		b.WriteString(p.expr)
 		b.WriteString(";")
 	}
@@ -641,7 +658,7 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		if root && expr != accessor && passesNullPlaceholder(member.Child, ctx) {
-			expr = "(" + accessor + " === null ? null" + ctx.walker.tsAnn(" as never") + " : " + expr + ")"
+			expr = "(" + accessor + " === null ? null : " + expr + ")"
 		}
 		if member.Optional {
 			expr = "(" + accessor + " === undefined ? " + absentMarkerOf(member.Child, ctx) + " : " + expr + ")"
@@ -671,7 +688,7 @@ func emitShortTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext,
 				return RTCode{Code: "", Type: CodeNS}
 			}
 			if skipNull && expr != elemVar {
-				expr = elemVar + " === null ? null" + ctx.walker.tsAnn(" as never") + " : " + expr
+				expr = elemVar + " === null ? null : " + expr
 			}
 			elemAnn := ""
 			sliceCast := ""
@@ -688,7 +705,7 @@ func emitShortTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext,
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		if skipNull && expr != accessor {
-			expr = "(" + accessor + " === null ? null" + ctx.walker.tsAnn(" as never") + " : " + expr + ")"
+			expr = "(" + accessor + " === null ? null : " + expr + ")"
 		}
 		if member.Optional {
 			hasOptional = true
@@ -738,7 +755,7 @@ func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, 
 		return slice, true
 	}
 	if skipNull {
-		expr = elemVar + " === null ? null" + ctx.walker.tsAnn(" as never") + " : " + expr
+		expr = elemVar + " === null ? null : " + expr
 	}
 	return slice + ".map(function(" + elemVar + elemAnn + "){return " + expr + "})", true
 }

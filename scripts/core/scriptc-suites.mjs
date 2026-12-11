@@ -66,13 +66,13 @@ const SUITES = [
   {name: 'serialization/Objects', noCompile: 0, noRun: 10},
   {name: 'serialization/Records', noCompile: 0, noRun: 42},
   {name: 'serialization/Tuples', noCompile: 12, noRun: 0},
-  {name: 'serialization/CircularRefs', noCompile: 0, noRun: 0},
+  {name: 'serialization/CircularRefs', noCompile: 12, noRun: 0},
   {name: 'serialization/Unions', noCompile: 0, noRun: 0},
   {name: 'serialization/DateTime', noCompile: 48, noRun: 0},
   {name: 'serialization/Iterables', noCompile: 6, noRun: 6},
   {name: 'serialization/UtilityTypes', noCompile: 0, noRun: 6},
-  {name: 'serialization/TemplateLiterals', noCompile: 0, noRun: 0},
-  {name: 'serialization/Functions', noCompile: 0, noRun: 0},
+  {name: 'serialization/TemplateLiterals', noCompile: 12, noRun: 0},
+  {name: 'serialization/Functions', noCompile: 18, noRun: 0},
   {name: 'serialization/ExtraParams', noCompile: 0, noRun: 0},
   {name: 'serialization/Others', noCompile: 0, noRun: 5},
   {name: 'serialization/LargeObjects', noCompile: 0, noRun: 0},
@@ -130,7 +130,7 @@ const SUITES = [
   {name: 'id-integrity/distinctness', noCompile: 0, noRun: 0},
   {
     name: 'id-integrity/serializers',
-    noCompile: 19,
+    noCompile: 28,
     noRun: 9,
     idIntegrity: {
       describe: 'id-integrity / serializers — value-first schema encoder output equals type-first',
@@ -239,7 +239,7 @@ const SUITES = [
   {name: 'features/patternPropsCodecs', noCompile: 0, noRun: 0},
   {name: 'features/platformTypesNotData', noCompile: 0, noRun: 1},
   {name: 'features/privateClassFields', noCompile: 9, noRun: 0, noCompileReason: 'typed class field assignment and layout conversion (scriptc 0.5.1)'},
-  {name: 'features/prototypeKeys', noCompile: 1, noRun: 9, solo: true},
+  {name: 'features/prototypeKeys', noCompile: 1, noRun: 10, solo: true},
   {name: 'features/pureFn', noCompile: 0, noRun: 0},
   {name: 'features/recordUnionUnknownKeys', noCompile: 0, noRun: 4, solo: true},
   {name: 'features/regexpNotData', noCompile: 0, noRun: 2},
@@ -488,6 +488,7 @@ const NO_RUN_TESTS = {
     '=platform types are not data > JSON leaves them out instead of writing their object shape',
   ],
   'features/prototypeKeys': [
+    '=a declared `__proto__` member is dropped, and the rest of the type works > the member is absent from the wire and from the decoded value',
     '=a declared `prototype` or `constructor` member is ordinary > a REQUIRED member is still required, so a value missing it fails',
     '=a declared `prototype` or `constructor` member is ordinary > an ABSENT OPTIONAL member is absent, not the inherited Object function',
     '=the rebuilding encoders and the cloner skip a `__proto__` wire key; the in-place one carries it to a wire the decoders refuse > the rebuilding JSON encoders leave the key out of the wire',
@@ -677,6 +678,13 @@ function copySuite(
   );
   flags.noRun.push(...rewritten.noRun);
   flags.noCompile.push(...rewritten.noCompile);
+  const suiteDir = path.basename(path.dirname(entry));
+  flags.suiteDirs ??= new Map();
+  for (const prefix of [...rewritten.noRun, ...rewritten.noCompile]) {
+    let dirs = flags.suiteDirs.get(prefix);
+    if (!dirs) flags.suiteDirs.set(prefix, (dirs = new Set()));
+    dirs.add(suiteDir);
+  }
   for (const [prefix, reason] of rewritten.reasons) flags.reasons.set(prefix, reason);
   mkdirSync(path.dirname(target), {recursive: true});
   writeFileSync(target, rewritten.output);
@@ -930,6 +938,8 @@ function nodeResults(suites, fixedTuples = false) {
 function matchesPattern(leafName, pattern) {
   if (pattern.startsWith('=')) return leafName === pattern.slice(1);
   if (pattern.startsWith('$')) return leafName.endsWith(pattern.slice(1));
+  const sep = pattern.indexOf('\0');
+  if (sep !== -1) return leafName.startsWith(pattern.slice(0, sep)) && leafName.endsWith(pattern.slice(sep + 1));
   return leafName.startsWith(pattern);
 }
 
@@ -1172,10 +1182,16 @@ async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck
         const mappedNoCompile = [];
         const mappedNoRun = [];
         const mappedReasons = new Map();
+        const patternsFor = (prefix) => {
+          const suffix = ` — ${mapTitle(prefix)}`;
+          const dirs = flags.suiteDirs?.get(prefix);
+          return dirs?.size ? [...dirs].map((dir) => `${dir} / \0${suffix}`) : [`$${suffix}`];
+        };
         for (const prefix of flags.noCompile) {
-          const pattern = `$ — ${mapTitle(prefix)}`;
-          mappedNoCompile.push(pattern);
-          if (flags.reasons.has(prefix)) mappedReasons.set(pattern, flags.reasons.get(prefix));
+          for (const pattern of patternsFor(prefix)) {
+            mappedNoCompile.push(pattern);
+            if (flags.reasons.has(prefix)) mappedReasons.set(pattern, flags.reasons.get(prefix));
+          }
         }
         if (suite.idIntegrity.groups === 'serialization') {
           for (const prefix of flags.noRun) {

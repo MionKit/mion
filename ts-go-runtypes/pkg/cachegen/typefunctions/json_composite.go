@@ -125,6 +125,9 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	hasWire := runType != nil && !isVoid && runType.Kind != reflection.KindUndefined &&
 		!primitiveThrows(rendered, "prepareForJsonClone", optionNames, runType.ID) &&
 		!primitiveThrows(rendered, "restoreFromJsonClone", optionNames, runType.ID)
+	if hasWire && composite.OpName == "jsonEncoder" && hasReachableIndexSignature(runType, refTable) {
+		hasWire = false
+	}
 	if strings.HasPrefix(composite.OpName, "jsonParse") {
 		hasWire = false
 		if strings.HasPrefix(composite.OpName, "jsonParseClone") && runType != nil && !isVoid && runType.Kind != reflection.KindUndefined && runType.Overrides["parseClone"] == "" {
@@ -236,6 +239,18 @@ func rootNeedsDataOnlyWrap(runType *reflection.RunType) bool {
 		return true
 	}
 	return false
+}
+
+func hasReachableIndexSignature(root *reflection.RunType, refTable map[string]*reflection.RunType) bool {
+	found := false
+	reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
+		if node.Kind == reflection.KindIndexSignature {
+			found = true
+			return reflection.WalkStop
+		}
+		return reflection.WalkContinue
+	})
+	return found
 }
 
 // jsonCompositeBody names the inner fn after entryKey for stack traces and elides identity primitives.

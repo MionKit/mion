@@ -204,7 +204,7 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 	}
 	var body strings.Builder
 	body.WriteString("if (" + restoreObjectGuard(v) + ") {")
-	body.WriteString("const " + rVar + restoreObjectTypeAnn(rt, ctx) + " = {" + strings.Join(reqEntries, ",") + "};")
+	body.WriteString("const " + rVar + restoreObjectTypeAnn(rt, ctx) + " = {" + strings.Join(reqEntries, ",") + "}" + restoreObjectInitCast(rt, ctx) + ";")
 	body.WriteString(optWrites.String())
 	body.WriteString("return " + rVar + ";}")
 	body.WriteString("throw new TypeError();")
@@ -697,7 +697,7 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 	}
 
 	body.WriteString(reqPrologue.String())
-	body.WriteString("const " + rVar + restoreObjectTypeAnn(rt, ctx) + " = {" + strings.Join(reqEntries, ",") + "};")
+	body.WriteString("const " + rVar + restoreObjectTypeAnn(rt, ctx) + " = {" + strings.Join(reqEntries, ",") + "}" + restoreObjectInitCast(rt, ctx) + ";")
 	body.WriteString(optWrites.String())
 
 	if emitsUnknownKeyCheck(rt, ctx, nil) {
