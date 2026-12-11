@@ -130,19 +130,20 @@ this change touched, review its report against the code, and commit it as its ow
 
 ## What shipped
 
-- Step 1 as planned, with one change: plain unknown-input validators (`val`, `vst`, `vuk`, `verr`, `vest`, `veuk`)
-  look up `(v: unknown) => v is T_<id>` / `(v: unknown, pth?, er?) => RTValidationError[]`, their own contract,
-  instead of `(v: any, ...rest: any[])`. Typed-input `verr` / `vest` / `veuk` look up `(v: T_<id>, ...rest: any[])`
-  (deviation): when a child's `T_<id>` has no native layout (a format member such as `TF.Email`), scriptc calls it
-  through a checked wrapper that copies typed `pth` / `er`, so the child's errors never reached the caller (the
-  typed-validation bench's `nested_order` caught it; the native test lane did not reproduce it). The mutate and
-  compact rows keep the old text.
+- Step 1 as planned, with two changes. Plain unknown-input validators (`val`, `vst`, `vuk`) look up
+  `(v: unknown) => v is T_<id>`, their own contract. The error collectors (`verr`, `vest`, `veuk`) look up
+  `(v: unknown, ...rest: any[])` plain and `(v: T_<id>, ...rest: any[])` typed-input (deviation): a child scriptc
+  cannot lower natively (a format member such as `TF.Email`, an override) runs behind a checked wrapper that copies
+  typed `pth` / `er`, so the child's errors never reached the caller. The typed-validation bench's `nested_order` and
+  the native `overrides` suite caught it. The mutate and compact rows keep the old text.
 - Step 1, wire side, NOT shipped (deviation, approved): the plain `rjs` / `prs` / `prst` / `pruk` entries are also
   the decoders' wrong-shape fallback. Typing their nested deps would make a nested wrong shape throw scriptc's
   `TypeError` inside the fallback instead of the validation error. Their nested deps keep `(v: unknown)` until the
   wrong-shape JSON todo removes that fallback; that todo now carries this step (InnerPrefix taken from the `I`
   variant when the root has a wire type) and its test.
-- Step 2 as planned: a circular clone encoder takes `v: T_<id>`.
+- Step 2 NOT shipped (deviation): a circular clone encoder keeps `v: any`. Its cycle guard compares object
+  identity, and a scriptc conversion into a typed root copies the object, so the native `CircularGuard` suite missed
+  cycles through a Map or Set.
 - Step 3: `fmt` uses the same-type signature (not loose); a format write-back casts to the member's branded type
   (`v.a = (v.a.toLowerCase()) as T_<id>`) and a loop element is asserted non-null (`v[i]!`). `jsc` is
   `() => JsonSchemaDoc`, with `JsonSchemaDoc` exported from `@mionjs/run-types/runtime` and its
@@ -159,7 +160,9 @@ The long typed-emit soak (10 min, 526 types) was not clean: 56 `tsc` errors in g
 The same seeds give the same 56 on `main`, so none come from this change; they are filed as their own todo.
 
 Re-measured at the branch head with `mion compile --target scriptc --emit-mode ts` over the whole
-`packages/run-types` program (5,426 generated modules), counted by the child family a lookup names:
+`packages/run-types` program (5,426 generated modules), counted by the child family a lookup names. Taken before
+the error collector and circular encoder changes above, which put `...rest: any[]` back on `verr*` lookups and
+`v: any` back on circular encoders:
 
 | What | Before | After |
 | --- | --- | --- |
