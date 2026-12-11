@@ -1,0 +1,135 @@
+---
+type: feature
+spec: full-plan
+status: ready
+created: 2026-12-11
+---
+
+# scriptc: the `compact` JSON strategy statically typed end to end
+
+## Problem
+
+`strategy: 'compact'` writes every object as a positional array of its declared properties (no key names on the
+wire). It is allowed under `target: 'scriptc'`, but there is no printed type for its wire shape: the clone wire
+type `W_<id>` describes keyed objects, so it does not fit. Every compact function is therefore typed loosely:
+
+- family signatures `sigToJson` (`cj`, inner `any`, result `unknown`), `sigFromJson` (`cjr`, `prc`, `prck`, input
+  `unknown`, `loose`), `sigEncoderLoose` (`jeCO`), `sigDecoderLoose` (`jdCO`, `jpCO`, `jpCOU`) in
+  `ts-go-runtypes/pkg/cachegen/typefunctions/tsmark.go:186-197`, with the factory cast `as unknown as`
+  (`returnCast`, `tsmark.go:296-303`);
+- dep lookups `(v: any, ...rest: any[])` / `(v: unknown)` (`KeyLookupType`, `tsmark.go:323-343`);
+- composites read `JSON.parse(s)` untyped (`json_composite.go:331-333`, `jsonParse*` non-clone branch at
+  `:345`).
+
+Measured at `72e2319` (all 224 entries of `scripts/core/scriptc-suites.mjs` plus the 17 bench shards of
+`scripts/website/bench-data/scriptc-bench.mjs`, `--target scriptc`, about 4,100 unique generated modules):
+765 compact modules; inner `any` in `cj` 182 and `jeCO` 170 modules; on scriptc's dynamic tier (runtime-typed
+objects, slower): `cjr` 415, `cj` 268, `jeCO` 147 functions in the suites. Each passes the strict build only via a
+generated `// scriptc-allow SC6101 SC6107`.
+
+The owner decided compact must be typed fully (a compact wire printer and `C_<id>` modules), not refused under
+scriptc.
+
+### Background the implementer needs
+
+- Compact families: `cj` encode (`json_compact.go`), `cjr` decode (`json_compact_restore.go`), `prc` / `prck`
+  parse (`parseCompact*`, `operations.go:137-138`), composites `jeCO`, `jdCO`, `jpCO`, `jpCOU`
+  (`constants.go:185-200`).
+- Wire shape: object `{a, b?: string, c}` in canonical order → `[v.a, (v.b === undefined ? <marker> : v.b), v.c]`
+  (`json_compact.go:10-16`, `collectCompactDeclaredSlots` `:173`); the marker is `firstFreeAbsentMarker`
+  (`absent_marker.go:137`, `0`, `null` or `false`). Unions use the compact flat layout or an envelope
+  (`union_flat_compact.go`: `buildCompactFlatLayout` `:68`, `compactPositionalNeedsEnvelope` `:90`). Everything that
+  is not an object reuses the clone wire (Date as string, Map as entries, ...). `--target scriptc` forces
+  `fixedTuples: true`, so tuples are full length.
+- The clone wire printer: `jsonWire` arms of `typeExprCore` in `ts-go-runtypes/pkg/convert/printtype.go`, driven by
+  `schemadoc.WireHooks` (`schemadoc/render.go:75-82`: `UnionLayout`, `FixedTuples`, `AbsentMarker`) so the printed
+  type and the encoder cannot disagree. `W_<id>` modules are queued in
+  `ts-go-runtypes/pkg/compiler/resolver/typemodules.go` (`WireTypeRefsIn`, `wireEqualsValue` aliasing,
+  `entrymodules.WireTypeDeclKey`).
+- scriptc 0.5.1: a parameter typed `any` / `unknown` puts the function on the dynamic tier;
+  `scriptc build --strict --tier static-only` makes that a build error (SC6107 / SC6101). `JSON.parse(s) as T`
+  is a checked conversion (throws `TypeError` on a shape mismatch).
+
+## Plan
+
+1. **Compact wire printer.** A `flagsCompactWire` print mode beside `flagsJsonWire`, with `WireHooks` gaining a
+   compact object layout hook fed by `collectCompactDeclaredSlots` (and the absent marker per optional slot) and a
+   compact union layout hook fed by `buildCompactFlatLayout` / the envelope, so the printed type and the encoder
+   share one decision, as the clone wire does. Object → fixed tuple `[A, B | <marker>, C]`; everything else as the
+   clone wire. A Go test renders the printed type and the encoder's output shape from the same hooks for each
+   arm.
+2. **`C_<id>` modules.** `CompactTypeRef` / `CompactTypeRefsIn` in `tsmark.go` (`C_<id>`), an
+   `entrymodules.CompactTypeDeclKey`, modules under `<genDir>/types/c/C_<id>.ts`, queued in `typemodules.go` like
+   `w/`; when the compact text equals the clone wire text (no object reachable) the module aliases `W_<id>`, the
+   same trick as `wireEqualsValue`. A type the compact printer cannot print is an internal error diagnostic, never
+   an untyped fallback.
+3. **Signatures** (`tsmark.go`): `cj` `(v: T_<id>) => C_<id>`; `cjr`, `prc`, `prck` typed-input variant
+   `(v: C_<id>) => T_<id>` (the plain variant keeps `(v: unknown)` at its entry only, as the clone side does);
+   `jeCO` `(v: T_<id>) => string | undefined`; `jdCO`, `jpCO`, `jpCOU` `(s: string) => T_<id>`. No `loose` row, no
+   `returnCast`, typed dep lookups for every compact key.
+4. **Typed bodies.** `json_compact.go` builds the positional tuple as a typed literal (`const r: C_<id> = [...]`);
+   `json_compact_restore.go` and the compact parse emitters read positional typed locals and rebuild a typed
+   `T_<id>` literal (the single-literal build the clone restore uses, `emitTypedWireObjectRestore`); union arms
+   narrow per the layout. Model them on the clone typed-wire emitters in `typed_wire.go`. Every throw site in the
+   new compact restore / parse bodies (wrong slot kind, missing slot, unknown union tag) throws the same parse
+   error the clone side throws at that time: `utl.invalid(...)` with whatever fields it carries (expected, path,
+   got when present), the same words, and a path that names the source object's property, not the tuple index,
+   so the error reads the same whatever strategy is used.
+5. **Composites.** `jsonCompositeBody` (`json_composite.go:257`): `jdCO` / `jpCO` / `jpCOU` start with
+   `JSON.parse(s) as C_<id>` into the typed-input `cjr` / `prc` / `prck`, with the same wrong-shape handling the
+   clone decoders and parsers have at the time (today a `TypeError` catch with a loose fallback; reuse
+   `typedParseBody`, do not fork it). `jeCO` calls the typed `cj`.
+6. **Re-measure** (forced strict run, nothing committed): no `any` / `unknown` / `as unknown as` in compact
+   modules except plain unknown-input entries; compact functions off the dynamic tier. Record it here before moving
+   the spec to `docs/done/`.
+
+## Tests
+
+- Go: printer test per arm (object with optional slots, nested object in array / Map / Set, flat union, envelope
+  union, tuple) pinning `C_<id>` text against the encoder's layout; `typemodules` test for the `c/` module and
+  the `W_<id>` alias; signature table test (`tsmark_test.go`) for every compact tag; rendered-module test: no
+  `any` in `cj`, `cjr`, `prc`, `jeCO`, `jdCO`, `jpCO` modules under `target: 'scriptc'`.
+- JS: a wrong-shaped compact input throws the same error fields as the clone parser for the same type.
+- JS: existing compact tests (`packages/run-types/test/features/compactWireForm.test.ts`, `encoderModes.test.ts`,
+  `jsonValueFactories.test.ts`) stay green on Node.
+- scriptc: `packages/run-types/test/features/scriptcStrictFastPath.test.ts` grows compact round trips (nested
+  object, optional slot, union, Map of objects). Whether that suite builds strict depends on how far the rest of
+  the scriptc work has landed: this change must add no scriptc error to it (compare the diagnostics before and
+  after; if the suite pins an expected failure list, it shrinks or stays the same).
+- Fuzz: the typed-emit fuzz lane (`packages/run-types/test/fuzz/type/typedEmitFuzz.ts`) gains the compact
+  strategy; oracle: compact round trip equals clone round trip for the same value. Soak it long.
+
+## Docs
+
+`container/website/content/02.runtypes/02.guide/06.native-scriptc.md`:
+
+- Existing section "Generated Typed Output": a `<genDir>/types/c/C_<id>.ts` row (compact wire shape).
+- Existing section "Native Fast Path": compact runs typed too.
+- Existing section "Compiler Limits": re-check the "`compact` decoders on nested `Map`/`Set` of objects" limit
+  and drop or update it.
+
+`container/website/content/02.runtypes/02.guide/04.json-round-trip.md`, existing sections "JSON Strategies" and
+"Typing the JSON Output": say compact's JSON shape has its own printed type, if the page lists the printed types.
+
+Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
+this change touched, review its report against the code, and commit it as its own commit.
+
+## Fuzzing
+
+Yes, see Tests: compact-vs-clone round-trip oracle in the typed-emit fuzz lane.
+
+## Out of scope
+
+- Mutate strategy (refused under `target: 'scriptc'`).
+- Clone-side typing (dep lookups, wire types, inner fallbacks) and the wrong-shape error: separate work; this
+  change reuses whatever the clone side has.
+
+## Done when
+
+- Compact has a printed wire type (`C_<id>` or the `W_<id>` alias) and every compact function is typed against it:
+  no `any` / `unknown` parameter except a plain entry's own input, no `as unknown as`, pinned by Go tests.
+- `scriptcStrictFastPath` has compact cases and no new scriptc error; Node compact suites green; fuzz lane clean at a
+  long soak; CI green.
+- The re-measured result is recorded in this spec.
+- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
+  each committed on its own.
