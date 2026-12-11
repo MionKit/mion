@@ -277,7 +277,7 @@ func TestJsonComposite_VoidRootLookupReturnsUndefined(t *testing.T) {
 	}
 }
 
-// TestJsonComposite_CircularEncoderTakesTypedRoot: the armed cycle guard reads the root as T_<id>, so the encoder takes it typed.
+// TestJsonComposite_CircularEncoderTakesTypedRoot: an encoder with an armed cycle guard still takes its root as T_<id>.
 func TestJsonComposite_CircularEncoderTakesTypedRoot(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	pName := &reflection.RunType{ID: "pName", Kind: reflection.KindProperty, Name: "name", IsSafeName: true, Child: makeRef("str")}

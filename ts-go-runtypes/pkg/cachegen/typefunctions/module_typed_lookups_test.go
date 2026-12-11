@@ -44,7 +44,7 @@ func nestedContainersDump() protocol.Dump {
 var depLookupType = regexp.MustCompile(`utl\.getRT<(.*?)>\('`)
 var untypedWord = regexp.MustCompile(`\b(any|unknown)\b`)
 
-// TestRenderTypedDepLookups_NestedContainers: under target scriptc every nested dep lookup names T_<id> / W_<id>, never any / unknown.
+// TestRenderTypedDepLookups_NestedContainers: under scriptc every nested dep lookup names a T_<id>, never any / unknown.
 func TestRenderTypedDepLookups_NestedContainers(t *testing.T) {
 	typedInput := []string{constants.TypedInputOption}
 	for _, tc := range []struct {
@@ -83,7 +83,7 @@ func TestRenderTypedDepLookups_NestedContainers(t *testing.T) {
 	}
 }
 
-// TestRenderFormatTransform_CastsBrandedWrites: a typed format body writes a transformed string back as its branded type.
+// TestRenderFormatTransform_CastsBrandedWrites: a typed format body casts each transformed string to its branded type.
 func TestRenderFormatTransform_CastsBrandedWrites(t *testing.T) {
 	opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}
 	rendered := joinEntries(t, FamilyByKey("formatTransform").Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "inner"}}))
