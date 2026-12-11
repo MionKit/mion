@@ -209,4 +209,15 @@ describe('scriptc strict typed fast path', () => {
     expect(parsedExtrasB.homepage.href).toBe('https://mion.io/docs');
     expect(() => parseExtrasStatic('{"version":"99","homepage":"https://mion.io/docs"}')).toThrow();
   });
+  it('a void root and a no-data union property encode on static <T>() and reflection (val) forms', () => {
+    const encVoid = createJsonEncoderFn<void>();
+    expect(encVoid(undefined)).toBe('[null]');
+
+    type Buffered = {x: ArrayBufferLike; y: number};
+    const buffered: Buffered = {x: new ArrayBuffer(2), y: 5};
+    const encBufferedStatic = createJsonEncoderFn<Buffered>();
+    const encBufferedReflect = createJsonEncoderFn(buffered);
+    expect(encBufferedStatic(buffered)).toBe('{"y":5}');
+    expect(encBufferedReflect(buffered)).toBe('{"y":5}');
+  });
 });
