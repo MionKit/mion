@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: ready
+status: blocked
 created: 2026-12-11
 ---
 
@@ -50,8 +50,25 @@ scriptc.
   `scriptc build --strict --tier static-only` makes that a build error (SC6107 / SC6101). `JSON.parse(s) as T`
   is a checked conversion (throws `TypeError` on a shape mismatch).
 
+## Depends on
+
+Blocked until the TS type printer is split into one type generator per wire form: a Go interface with one method
+per reflection kind (a missing kind is a compile error), one implementation per output (`T_<id>` data type,
+`W_<id>` clone wire), each wire generator living next to its encoder and calling the encoder's own layout
+functions instead of `schemadoc.WireHooks` and the `flagsJsonWire` mode. Once that lands, Plan step 1 below is the
+compact wire generator on that interface, next to `json_compact.go`, reading `collectCompactDeclaredSlots`,
+`absentMarkerOf` and `buildCompactFlatLayout` directly: no `flagsCompactWire` mode and no new hooks.
+
 ## Plan
 
+0. **Check scriptc types the fixed-tuple compact wire, before anything else.** Hand-write (no generator change) the
+   compact wire type with `fixedTuples` on: every object a full-length tuple, each optional slot `T | <absent marker>`,
+   a rest slot as one trailing array, unions per the compact flat layout or envelope. Cover nested objects, optional
+   slots, a union of objects and atoms, and `Map` / `Set` of objects. Write a tiny typed encode / decode pair per
+   case and run `scriptc build --strict --tier static-only` on it. Every case builds with no error and no
+   `// scriptc-allow` → go on. Any case fails because scriptc cannot type a fixed-size tuple (or its absent markers,
+   or the trailing rest array) → STOP: do not implement the rest, report the failing case with the scriptc error
+   text to the owner, who keeps typed compact only if fixed-size tuples are fully supported.
 1. **Compact wire printer.** A `flagsCompactWire` print mode beside `flagsJsonWire`, with `WireHooks` gaining a
    compact object layout hook fed by `collectCompactDeclaredSlots` (and the absent marker per optional slot) and a
    compact union layout hook fed by `buildCompactFlatLayout` / the envelope, so the printed type and the encoder
