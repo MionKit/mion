@@ -31,7 +31,8 @@ const JS_ONLY = new Set([
   'devServer',
 ]);
 // tsconfig-only: `name` identifies the plugin in the `plugins` array, not a project option.
-const GO_ONLY = new Set(['name']);
+// scriptcEntry/scriptcOut drive the scriptc build `mion compile` runs; a bundler never runs scriptc.
+const GO_ONLY = new Set(['name', 'scriptcEntry', 'scriptcOut']);
 
 describe('PluginOptions <-> tsRuntypesPlugin project-option parity', () => {
   const js = new Set<string>(PLUGIN_OPTION_KEYS as readonly string[]);
