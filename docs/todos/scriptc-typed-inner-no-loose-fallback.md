@@ -114,6 +114,8 @@ call sites as it goes.
   encoder, decoder and parser, plus `createRemoveUnknownKeysFn`). Whether that suite builds strict depends on how
   far the rest of the scriptc work has landed: this change must add no scriptc error to it (compare the
   diagnostics before and after; if the suite pins an expected failure list, it shrinks or stays the same).
+- Once the loose fallback is gone, move the `Point`, `undefined` and `ArrayBufferLike` decode and parse round trips
+  from `packages/run-types/test/features/wireRoundTrip.test.ts` into `features/scriptcStrictFastPath`.
 - Typed-emit fuzz lane (`packages/run-types/test/fuzz/type/typedEmitFuzz.unit.test.ts`) clean at a long soak; its
   generator should reach unions, tuples with optional / rest members and unsafe names (extend it if it does not).
 
