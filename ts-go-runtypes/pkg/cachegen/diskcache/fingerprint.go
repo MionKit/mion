@@ -32,8 +32,8 @@ type FingerprintInputs struct {
 	JSONMaxBytes bool
 	// FixedTuples switches the tuple wire every json body emits.
 	FixedTuples bool
-	// Target is the compile preset: scriptc drops the class-serializer registry branch from every class body.
-	Target string
+	// Scriptc is the scriptc compile preset: it drops the class-serializer registry branch from every class body.
+	Scriptc bool
 }
 
 // Fingerprint hashes inputs into a stable 12-hex-char prefix, the per-build-options cache directory: short enough to keep paths
@@ -54,7 +54,7 @@ type FingerprintInputs struct {
 // v13 dropped the binary size-estimate inputs with the binary families.
 // v14 added MaxUnknownKeys.
 // v15 added FixedTuples.
-// v16 added Target.
+// v16 added Scriptc.
 func Fingerprint(inputs FingerprintInputs) string {
 	var sb strings.Builder
 	sb.WriteString("v16\n")
@@ -78,7 +78,7 @@ func Fingerprint(inputs FingerprintInputs) string {
 	sb.WriteByte('\n')
 	sb.WriteString(strconv.FormatBool(inputs.FixedTuples))
 	sb.WriteByte('\n')
-	sb.WriteString(inputs.Target)
+	sb.WriteString(strconv.FormatBool(inputs.Scriptc))
 	sb.WriteByte('\n')
 	sum := sha256.Sum256([]byte(sb.String()))
 	return hex.EncodeToString(sum[:])[:12]
