@@ -111,7 +111,7 @@ export const LANES = {
     job: 'go suite',
     hash: 'tokens',
     gate: DEFAULTS,
-    paths: ['scripts/ci/go-shard.mjs', 'scripts/core/ship-ts-sources.mjs', 'version.json', 'packages/run-types/', 'packages/drizzle-orm', 'packages/private-drizzle-example-app/', 'packages/rpc-router/', 'packages/core/', 'packages/platform-node/', 'packages/devtools/src/core/go-generated/', ...GO_TREE],
+    paths: ['scripts/ci/go-shard.mjs', 'version.json', 'packages/run-types/', 'packages/drizzle-orm', 'packages/private-drizzle-example-app/', 'packages/rpc-router/', 'packages/core/', 'packages/platform-node/', 'packages/devtools/src/core/go-generated/', ...GO_TREE],
     items: {1: {paths: []}, 2: {paths: []}, 3: {paths: []}},
   },
   // The count-based sweep and the time-boxed lanes, each on its own runner.

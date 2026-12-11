@@ -431,7 +431,7 @@ describe('website-example-paths', async () => {
 describe('website-site-config', () => {
   it('finds the root declaration file of a conditional or plain types entry', () => {
     const runTypes = JSON.parse(read('packages/run-types/package.json'));
-    expect(rootTypesEntry(runTypes)).toBe('./dist/types/index.d.ts');
+    expect(rootTypesEntry(runTypes)).toBe('./dist/index.d.ts');
     expect(rootTypesEntry({exports: {'.': {types: './dist/index.d.ts'}}})).toBe('./dist/index.d.ts');
     expect(rootTypesEntry({types: './index.d.ts'})).toBe('./index.d.ts');
   });

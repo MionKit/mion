@@ -27,8 +27,6 @@ import {sampleKeys, sampleMirrorDrift} from '../../../scripts/env/check.mjs';
 import {REGISTRY} from '../../../scripts/lib/env.mjs';
 // @ts-expect-error — a plain .mjs script, no types
 import {releaseNotes} from '../../../scripts/release/release-notes.mjs';
-// @ts-expect-error — a plain .mjs script, no types
-import {shipTsSources} from '../../../scripts/core/ship-ts-sources.mjs';
 // @ts-expect-error — a plain .mjs repo script, no types.
 import {CARD_MANIFEST, CARDS_EXPORT_DIR, hashSources, staleCards} from '../../../scripts/lib/card-manifest.mjs';
 // @ts-expect-error — a plain .mjs repo script, no types.
@@ -75,7 +73,7 @@ const THIN_README_MAX_LINES = 45;
 // Every publishable workspace package, by manifest: non-private with a name.
 function publishableManifests(): {
   dir: string;
-  manifest: {name: string; files?: string[]; exports?: unknown; imports?: unknown};
+  manifest: {name: string; files?: string[]; exports?: unknown; imports?: unknown; scriptc?: {source?: unknown}};
 }[] {
   const packagesDir = join(REPO_ROOT, 'packages');
   return readdirSync(packagesDir)
@@ -106,10 +104,13 @@ describe('published packages ship no sources', () => {
   for (const {manifest} of publishableManifests()) {
     const files = (manifest.files ?? []) as string[];
 
-    it(`${manifest.name} lists no source entry in "files"`, () => {
+    // `"scriptc": {"source": true}` ships its TypeScript for scriptc, never a spec or test.
+    const scriptcSource = manifest.scriptc?.source === true;
+    it(`${manifest.name} lists no source entry in "files"${scriptcSource ? ' but its src TypeScript for scriptc' : ''}`, () => {
       expect(files).not.toContain('src');
       expect(files).not.toContain('index.ts');
-      expect(files.filter((entry) => entry.startsWith('!src'))).toEqual([]);
+      const srcEntries = files.filter((entry) => /^!?src/.test(entry));
+      expect(srcEntries).toEqual(scriptcSource ? ['src/**/*.ts', '!src/**/*.spec.ts', '!src/**/*.test.ts'] : []);
     });
 
     // A .d.ts.map names ../src/*.ts and embeds none of its own, so without src it resolves to nothing.
@@ -204,37 +205,19 @@ describe('@mionjs/run-types publishes the artifact its built-in pure fns are ser
   });
 });
 
-// scriptc reads a dist .js as untyped; dist/types keeps a plain-TS `.d.ts` import from resolving to a shipped `.ts`.
-describe('@mionjs/run-types ships its TypeScript beside its JavaScript for scriptc', () => {
+// scriptc reads a dist .js as untyped, so it gets the src .ts; plain TS keeps the dist .d.ts.
+describe('@mionjs/run-types points scriptc at its TypeScript source', () => {
   const packageDir = join(REPO_ROOT, 'packages', 'run-types');
   const manifest = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'));
 
-  it('points each export at the .ts for scriptc and at dist/types for everyone else', () => {
-    for (const [subpath, conditions] of Object.entries(manifest.exports as Record<string, {default: string; types: unknown}>)) {
+  it('points each export, runtime and types, at the src .ts for scriptc and at the dist for everyone else', () => {
+    type Conditions = {source: string; scriptc: string; types: unknown; default: string};
+    for (const [subpath, conditions] of Object.entries(manifest.exports as Record<string, Conditions>)) {
+      expect(conditions.scriptc, subpath).toBe(conditions.source);
       expect(conditions.types, subpath).toEqual({
-        scriptc: conditions.default.replace(/\.js$/, '.ts'),
-        default: conditions.default.replace(/^\.\/dist\//, './dist/types/').replace(/\.js$/, '.d.ts'),
+        scriptc: conditions.source,
+        default: conditions.default.replace(/\.js$/, '.d.ts'),
       });
-    }
-  });
-
-  it('copies every source .ts beside dist, never a spec, test or declaration, and leaves src as it was on a rerun', () => {
-    const root = mkdtempSync(join(tmpdir(), 'ship-ts-'));
-    try {
-      const files = {'index.ts': '', 'a/b.ts': '', 'a/b.spec.ts': '', 'a/c.test.ts': '', 'a/d.d.ts': '', 'README.md': ''};
-      for (const [rel, text] of Object.entries(files)) {
-        mkdirSync(dirname(join(root, 'src', rel)), {recursive: true});
-        writeFileSync(join(root, 'src', rel), text);
-      }
-      expect(shipTsSources(join(root, 'src'), join(root, 'dist'))).toEqual([join('a', 'b.ts'), 'index.ts']);
-      expect(existsSync(join(root, 'dist', 'a', 'b.ts'))).toBe(true);
-      expect(existsSync(join(root, 'dist', 'a', 'b.spec.ts'))).toBe(false);
-      const srcBefore = readdirSync(join(root, 'src'), {recursive: true}).sort();
-      expect(shipTsSources(join(root, 'src'), join(root, 'dist'))).toEqual([join('a', 'b.ts'), 'index.ts']);
-      expect(readdirSync(join(root, 'src'), {recursive: true}).sort()).toEqual(srcBefore);
-      expect(readdirSync(join(root, 'dist'), {recursive: true}).sort()).toEqual(['a', join('a', 'b.ts'), 'index.ts']);
-    } finally {
-      rmSync(root, {recursive: true, force: true});
     }
   });
 
