@@ -41,8 +41,7 @@ const (
 	CodeMarkerScriptcMutateStrategy = "marker-scriptc-mutate-strategy"
 	// CodeMarkerScriptcAnyOrUnknown forbids dynamic types off scriptc's native path. Args: [0] kind, [1] member label.
 	CodeMarkerScriptcAnyOrUnknown = "marker-scriptc-any-or-unknown"
-	// CodeMarkerScriptcClassSerializerIgnored: under scriptc the generated JSON functions never read the class
-	// serializer registry, so a registerClassSerializer handler has no effect there. Args: [0] class name.
+	// CodeMarkerScriptcClassSerializerIgnored: scriptc never reads the class serializer registry. Args: [0] class name.
 	CodeMarkerScriptcClassSerializerIgnored = "marker-scriptc-class-serializer-ignored"
 	// CodeMarkerUntrustedPackage fires on a type named exactly like a marker but declared by a
 	// package the project has not trusted, which the module-of-origin gate rejects. The

@@ -50,8 +50,7 @@ func NonDataOf(runType *RunType, resolve func(*RunType) *RunType) NonData {
 	return Data
 }
 
-// unionNonData: a union with no data member projects to `never`, so it is non-data as a whole. It takes its members'
-// class when they share one, else NonDataOpaque.
+// unionNonData: a union with no data member projects to `never`, so it is non-data as a whole.
 func unionNonData(runType *RunType, resolve func(*RunType) *RunType) NonData {
 	result := Data
 	for _, member := range runType.Children {

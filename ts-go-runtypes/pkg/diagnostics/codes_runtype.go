@@ -34,8 +34,7 @@ const (
 // in the graph. Always an internal invariant breach, never a user error.
 const CodeCompositeMissingPrimitive = "internal-json-primitive-missing"
 
-// CodeWireTypeUnprintable: under the scriptc target a JSON function names a wire type the printer refuses; an internal bug.
-// Args: [type].
+// CodeWireTypeUnprintable: a scriptc JSON function names a wire type the printer refuses; internal bug. Args: [type].
 const CodeWireTypeUnprintable = "internal-wire-type-unprintable"
 
 // CodeUnsupportedLeafNoCode: alwaysThrow code for an uncompilable kind with no root code; an internal bug. Args: [kindLabel].

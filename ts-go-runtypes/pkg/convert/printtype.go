@@ -512,8 +512,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 	return "", unsupportedDiag(node, ctx.decl)
 }
 
-// wireNonData spells a node no JSON encoder can write: `null` under flagsWireNonDataNull, else refused. Its encoder
-// always throws, so no value ever fills the slot; `null` because scriptc has no array representation for `never`.
+// wireNonData: the encoder always throws, so `null` holds no value; scriptc has no array form for `never`.
 func (ctx *printContext) wireNonData(node *reflection.RunType) (string, *Diagnostic) {
 	if ctx.flags&flagsWireNonDataNull != 0 {
 		return "null", nil

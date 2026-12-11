@@ -102,8 +102,7 @@ func TestMergedProp_CleanSiblingHasNoDrop(t *testing.T) {
 	}
 }
 
-// A property whose union has no data member is dropped; JSON.stringify would write its buffer as `{}`, so the mutate
-// encoder must `delete` it from the live object.
+// JSON.stringify would write an all-non-data union's buffer as `{}`, so mutate must `delete` the property.
 func TestPrepareForJsonModule_AllNonDataUnionPropertyIsDeleted(t *testing.T) {
 	arrayBuffer := &reflection.RunType{ID: "abf", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable}
 	sharedBuffer := &reflection.RunType{ID: "sbf", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable}
