@@ -1,0 +1,325 @@
+package purefunctions
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/checker"
+	"github.com/microsoft/typescript-go/shim/scanner"
+	vfspkg "github.com/microsoft/typescript-go/shim/vfs"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/comptimeargs"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
+)
+
+// publicRunTypesNames are the run-types types a typed module imports by name (entrymodules' runtimeTypeModules).
+var publicRunTypesNames = map[string]bool{
+	"RTValidationError": true, "RTValidationErrorPathSegment": true, "FnTypeEntry": true, "MissingEntry": true,
+	"PureFnEntry": true, "PureFnId": true, "RTUtils": true, "RunTypeBundleEntry": true, "RunTypeEntry": true,
+	"RunTypeFacadeEntry": true,
+}
+
+// typeCopier renders a pure fn's body with its types kept: a module-level alias or interface the body names is
+// copied in as a body-local declaration, so the text needs no import and survives the `mion-pure-fns/` artifact.
+type typeCopier struct {
+	typeChecker *checker.Checker
+	fs          vfspkg.FS
+	// names maps a copied declaration's symbol to its local name; order is the copy order, dependencies first.
+	names  map[*ast.Symbol]string
+	taken  map[string]bool
+	copies []string
+}
+
+func newTypeCopier(typeChecker *checker.Checker, fs vfspkg.FS, root *ast.Node) *typeCopier {
+	copier := &typeCopier{typeChecker: typeChecker, fs: fs, names: map[*ast.Symbol]string{}, taken: map[string]bool{}}
+	for name := range publicRunTypesNames {
+		copier.taken[name] = true
+	}
+	// A name the body declares itself stays the body's.
+	var collect ast.Visitor
+	collect = func(node *ast.Node) bool {
+		if name := node.Name(); name != nil && name.Kind == ast.KindIdentifier && isDeclarationKind(node.Kind) {
+			copier.taken[name.Text()] = true
+		}
+		node.ForEachChild(collect)
+		return false
+	}
+	root.ForEachChild(collect)
+	return copier
+}
+
+func isDeclarationKind(kind ast.Kind) bool {
+	switch kind {
+	case ast.KindTypeAliasDeclaration, ast.KindInterfaceDeclaration, ast.KindClassDeclaration, ast.KindEnumDeclaration:
+		return true
+	}
+	return false
+}
+
+// typedLowerings brand each lowered dep id, which getPureFn's parameter type asks for.
+func typedLowerings(lowerings []textRange) []textRange {
+	out := make([]textRange, len(lowerings))
+	for i, lowering := range lowerings {
+		out[i] = lowering
+		out[i].Text = lowering.Text + " as PureFnId"
+	}
+	return out
+}
+
+// typedPureFnCode is pureFnCode with the types kept; empty when there is no checker to resolve them with.
+func typedPureFnCode(typeChecker *checker.Checker, fs vfspkg.FS, sourceFile *ast.SourceFile, fnNode *ast.Node, wrap bool, lowerings []textRange) string {
+	if typeChecker == nil {
+		return ""
+	}
+	node, isBlock := fnNode, false
+	if !wrap {
+		node = fnNode.Body()
+		if node == nil {
+			return ""
+		}
+		isBlock = node.Kind == ast.KindBlock
+	}
+	copier := newTypeCopier(typeChecker, fs, node)
+	text := copier.render(sourceFile, node, lowerings)
+	if isBlock {
+		text = trimOuterBraces(text)
+	} else {
+		text = "return " + strings.TrimSpace(text) + ";"
+	}
+	if len(copier.copies) == 0 {
+		return text
+	}
+	return strings.Join(copier.copies, "\n") + "\n" + text
+}
+
+// render returns node's text, comments dropped, extra ranges applied and every type name it holds resolved.
+func (copier *typeCopier) render(sourceFile *ast.SourceFile, node *ast.Node, extra []textRange) string {
+	ranges := append([]textRange(nil), extra...)
+	copier.visitTypeNames(sourceFile, node, node, &ranges)
+	appendCommentRanges(sourceFile, node, &ranges)
+	return spliceRanges(sourceFile.Text()[node.Pos():node.End()], ranges, node.Pos())
+}
+
+// visitTypeNames finds the type names a rendered span holds: the one walk is ForEachChild, a few kinds have an arm.
+func (copier *typeCopier) visitTypeNames(sourceFile *ast.SourceFile, root, node *ast.Node, ranges *[]textRange) {
+	switch node.Kind {
+	case ast.KindTypeReference:
+		copier.transformTypeReference(sourceFile, root, node, node.AsTypeReferenceNode().TypeName, ranges)
+	case ast.KindExpressionWithTypeArguments:
+		if ast.IsHeritageClause(node.Parent) {
+			copier.transformTypeReference(sourceFile, root, node, node.AsExpressionWithTypeArguments().Expression, ranges)
+		}
+	case ast.KindTypeQuery:
+		copier.transformTypeQuery(sourceFile, root, node, ranges)
+	case ast.KindImportType:
+		copier.transformImportType(sourceFile, root, node, ranges)
+	case ast.KindParameter:
+		copier.transformParameter(node, ranges)
+	}
+	node.ForEachChild(func(child *ast.Node) bool {
+		copier.visitTypeNames(sourceFile, root, child, ranges)
+		return false
+	})
+}
+
+// transformTypeReference keeps a local or global name, copies a module alias or interface, and types anything else `any`.
+func (copier *typeCopier) transformTypeReference(sourceFile *ast.SourceFile, root, reference, typeName *ast.Node, ranges *[]textRange) {
+	symbol := comptimeargs.ResolveImportAlias(copier.typeChecker, copier.typeChecker.GetSymbolAtLocation(typeName))
+	nameStart := scanner.SkipTrivia(sourceFile.Text(), typeName.Pos())
+	written := sourceFile.Text()[nameStart:typeName.End()]
+	name, keep := copier.localName(symbol, root)
+	switch {
+	case keep:
+		return
+	case name != "":
+		if name != written {
+			*ranges = append(*ranges, textRange{Start: nameStart, End: typeName.End(), Text: name})
+		}
+	default:
+		*ranges = append(*ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), reference.Pos()), End: reference.End(), Text: "any"})
+	}
+}
+
+// transformImportType names `import('./x').T` by its copy: the specifier is relative to a file the module is not in.
+func (copier *typeCopier) transformImportType(sourceFile *ast.SourceFile, root, importType *ast.Node, ranges *[]textRange) {
+	start := scanner.SkipTrivia(sourceFile.Text(), importType.Pos())
+	data := importType.AsImportTypeNode()
+	if !data.IsTypeOf && data.Qualifier != nil {
+		symbol := comptimeargs.ResolveImportAlias(copier.typeChecker, copier.typeChecker.GetSymbolAtLocation(data.Qualifier))
+		if name, keep := copier.localName(symbol, root); name != "" && !keep {
+			*ranges = append(*ranges, textRange{Start: start, End: data.Qualifier.End(), Text: name})
+			return
+		}
+	}
+	*ranges = append(*ranges, textRange{Start: start, End: importType.End(), Text: "any"})
+}
+
+// transformParameter writes the `any` an untyped, uncontextual parameter has: the module may check under noImplicitAny.
+func (copier *typeCopier) transformParameter(param *ast.Node, ranges *[]textRange) {
+	decl := param.AsParameterDeclaration()
+	if decl.Type != nil || param.Parent == nil || param.Parent.Kind == ast.KindSetAccessor {
+		return
+	}
+	if copier.typeChecker.GetTypeAtLocation(param).Flags()&checker.TypeFlagsAny == 0 {
+		return
+	}
+	annotation := ": any"
+	if decl.QuestionToken == nil && decl.Initializer == nil && decl.DotDotDotToken == nil && !ast.IsBindingPattern(decl.Name()) {
+		annotation = "?: any"
+	}
+	at := decl.Name().End()
+	if decl.QuestionToken != nil {
+		at = decl.QuestionToken.End()
+		annotation = ": any"
+	}
+	if isBareArrowParameter(param) {
+		start := scanner.SkipTrivia(ast.GetSourceFileOfNode(param).Text(), param.Pos())
+		*ranges = append(*ranges, textRange{Start: start, End: start, Text: "("}, textRange{Start: at, End: at, Text: annotation + ")"})
+		return
+	}
+	*ranges = append(*ranges, textRange{Start: at, End: at, Text: annotation})
+}
+
+// isBareArrowParameter is `x => …`, which takes an annotation only once parenthesised.
+func isBareArrowParameter(param *ast.Node) bool {
+	arrow := param.Parent
+	if arrow.Kind != ast.KindArrowFunction {
+		return false
+	}
+	text := ast.GetSourceFileOfNode(param).Text()
+	return !strings.Contains(text[arrow.Pos():param.Pos()], "(") && !strings.Contains(text[param.End():arrow.AsArrowFunction().EqualsGreaterThanToken.Pos()], ")")
+}
+
+// transformTypeQuery keeps `typeof x` for an x the span or the platform declares, else prints x's type when it names
+// nothing (an `as const` list), else `any`.
+func (copier *typeCopier) transformTypeQuery(sourceFile *ast.SourceFile, root, query *ast.Node, ranges *[]textRange) {
+	exprName := query.AsTypeQueryNode().ExprName
+	symbol := copier.typeChecker.GetSymbolAtLocation(exprName)
+	if symbol != nil && (declaredInside(symbol, root) || isGlobalSymbol(symbol)) {
+		return
+	}
+	text := "any"
+	if printed := copier.typeChecker.TypeToStringEx(copier.typeChecker.GetTypeAtLocation(query), nil, checker.TypeFormatFlagsNoTruncation, nil); namesNothing(printed) {
+		text = printed
+		if query.Parent.Kind != ast.KindParenthesizedType {
+			text = "(" + printed + ")"
+		}
+	}
+	*ranges = append(*ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), query.Pos()), End: query.End(), Text: text})
+}
+
+var (
+	quotedRE     = regexp.MustCompile(`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`)
+	identifierRE = regexp.MustCompile(`[A-Za-z_$][A-Za-z0-9_$]*`)
+	typeKeywords = map[string]bool{
+		"readonly": true, "string": true, "number": true, "boolean": true, "bigint": true, "symbol": true, "true": true,
+		"false": true, "null": true, "undefined": true, "unknown": true, "never": true, "object": true, "void": true,
+	}
+)
+
+// namesNothing: a printed type built from keywords and literals only, valid in any module.
+func namesNothing(printed string) bool {
+	if printed == "" || printed == "any" || strings.Contains(printed, "...") {
+		return false
+	}
+	for _, word := range identifierRE.FindAllString(quotedRE.ReplaceAllString(printed, `""`), -1) {
+		if !typeKeywords[word] {
+			return false
+		}
+	}
+	return true
+}
+
+// localName answers keep for a name valid as written; else the name of its body-local copy, empty when none can exist.
+func (copier *typeCopier) localName(symbol *ast.Symbol, root *ast.Node) (string, bool) {
+	if symbol == nil || symbol.Flags&ast.SymbolFlagsTypeParameter != 0 || declaredInside(symbol, root) || isGlobalSymbol(symbol) {
+		return "", true
+	}
+	if publicRunTypesNames[symbol.Name] && len(symbol.Declarations) > 0 && marker.DeclaringModuleOfNode(symbol.Declarations[0], copier.fs) == marker.DefaultModule {
+		return symbol.Name, false
+	}
+	if name, ok := copier.names[symbol]; ok {
+		return name, false
+	}
+	if !copyable(symbol) {
+		return "", false
+	}
+	name := symbol.Name
+	for i := 1; copier.taken[name]; i++ {
+		name = symbol.Name + "_" + strconv.Itoa(i)
+	}
+	copier.taken[name] = true
+	// Named before rendering, so a self-referencing declaration reads its own copy.
+	copier.names[symbol] = name
+	for _, declaration := range symbol.Declarations {
+		copier.copies = append(copier.copies, copier.renderDeclaration(declaration, name))
+	}
+	return name, false
+}
+
+// renderDeclaration copies one alias or interface declaration under name, without its export / declare modifiers.
+func (copier *typeCopier) renderDeclaration(declaration *ast.Node, name string) string {
+	sourceFile := ast.GetSourceFileOfNode(declaration)
+	var ranges []textRange
+	if modifiers := declaration.Modifiers(); modifiers != nil {
+		for _, modifier := range modifiers.Nodes {
+			ranges = append(ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), modifier.Pos()), End: modifier.End()})
+		}
+	}
+	nameNode := declaration.Name()
+	if nameNode.Text() != name {
+		ranges = append(ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), nameNode.Pos()), End: nameNode.End(), Text: name})
+	}
+	return strings.TrimSpace(copier.render(sourceFile, declaration, ranges))
+}
+
+// copyable: every declaration is a type alias or interface at the top level of a module, so its text stands alone.
+func copyable(symbol *ast.Symbol) bool {
+	if len(symbol.Declarations) == 0 {
+		return false
+	}
+	for _, declaration := range symbol.Declarations {
+		if declaration.Kind != ast.KindTypeAliasDeclaration && declaration.Kind != ast.KindInterfaceDeclaration {
+			return false
+		}
+		if declaration.Parent == nil || declaration.Parent.Kind != ast.KindSourceFile {
+			return false
+		}
+	}
+	return true
+}
+
+func declaredInside(symbol *ast.Symbol, root *ast.Node) bool {
+	rootFile := ast.GetSourceFileOfNode(root)
+	for _, declaration := range symbol.Declarations {
+		if ast.GetSourceFileOfNode(declaration) == rootFile && declaration.Pos() >= root.Pos() && declaration.End() <= root.End() {
+			return true
+		}
+	}
+	return false
+}
+
+// isGlobalSymbol: declared by the bundled lib or in a global scope, so the generated module sees it by name too.
+func isGlobalSymbol(symbol *ast.Symbol) bool {
+	for _, declaration := range symbol.Declarations {
+		sourceFile := ast.GetSourceFileOfNode(declaration)
+		if sourceFile == nil {
+			continue
+		}
+		if typeid.IsBundledLibFile(sourceFile.FileName()) || !ast.IsExternalModule(sourceFile) || insideGlobalAugmentation(declaration) {
+			return true
+		}
+	}
+	return false
+}
+
+func insideGlobalAugmentation(declaration *ast.Node) bool {
+	for node := declaration.Parent; node != nil; node = node.Parent {
+		if ast.IsGlobalScopeAugmentation(node) {
+			return true
+		}
+	}
+	return false
+}

@@ -24,6 +24,8 @@ type Entry struct {
 	BindingName string
 	ParamNames  []string
 	Code        string
+	// TypedCode is Code with the author's types kept (typedtext.go), what a typed module ships; empty without a checker.
+	TypedCode string
 	// PureFnDependencies is the sorted, deduped list of pure-fn ids this factory reaches
 	// through its tracked `utl` lookups, absent when it has no first parameter to identify
 	// utl through.
@@ -497,6 +499,7 @@ func (ctx *resolveCtx) buildPureFnEntry(sourceFile *ast.SourceFile, call *ast.No
 		BindingName:        bindingNameOf(call),
 		ParamNames:         paramNames,
 		Code:               code,
+		TypedCode:          typedPureFnCode(ctx.typeChecker, ctx.markerOpts.FS, sourceFile, fnNode, wrap, typedLowerings(lowerings)),
 		PureFnDependencies: pureFnDependencies,
 		FactoryArgStart:    fnArg.Pos(),
 		FactoryArgEnd:      fnArg.End(),
