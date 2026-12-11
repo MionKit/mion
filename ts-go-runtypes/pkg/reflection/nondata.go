@@ -44,8 +44,31 @@ func NonDataOf(runType *RunType, resolve func(*RunType) *RunType) NonData {
 		if hasCallSignature(runType, resolve) {
 			return NonDataFunction
 		}
+	case KindUnion:
+		return unionNonData(runType, resolve)
 	}
 	return Data
+}
+
+// unionNonData: a union with no data member projects to `never`, so it is non-data as a whole. It takes its members'
+// class when they share one, else NonDataOpaque.
+func unionNonData(runType *RunType, resolve func(*RunType) *RunType) NonData {
+	result := Data
+	for _, member := range runType.Children {
+		if member != nil && member.Kind == KindRef && resolve != nil {
+			member = resolve(member)
+		}
+		memberClass := NonDataOf(member, resolve)
+		switch {
+		case member == nil || memberClass == Data:
+			return Data
+		case result == Data:
+			result = memberClass
+		case result != memberClass:
+			result = NonDataOpaque
+		}
+	}
+	return result
 }
 
 func hasCallSignature(runType *RunType, resolve func(*RunType) *RunType) bool {

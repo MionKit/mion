@@ -253,7 +253,7 @@ func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMo
 		// A stripped value drops with empty code, as in strippedPropertyDrop, except one JSON.stringify would serialize
 		// (a Promise, a typed array): prepare (mutate) must `delete` it from the live object, and that is real code.
 		if isStrippedUnionMember(resolved, ctx) {
-			if mode == noopModePrepare && jsonStringifyLeaks(resolved) {
+			if mode == noopModePrepare && jsonStringifyLeaks(resolved, ctx.ResolveRef) {
 				return false
 			}
 			return true

@@ -239,13 +239,20 @@ func indexSigValueID(rt *reflection.RunType, ctx *EmitContext) string {
 
 // jsonStringifyLeaks: `JSON.stringify` writes a dropped Promise or non-serializable native as a plain object.
 // Mutate stringifies the live object, so it must `delete` these to match the clone / direct data-only projection.
-func jsonStringifyLeaks(resolved *reflection.RunType) bool {
+func jsonStringifyLeaks(resolved *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
 	if resolved == nil {
 		return false
 	}
 	switch resolved.Kind {
 	case reflection.KindPromise:
 		return true
+	case reflection.KindUnion:
+		// A stripped union is all non-data: one leaking member is enough to need the delete.
+		for _, member := range resolved.Children {
+			if jsonStringifyLeaks(resolve(member), resolve) {
+				return true
+			}
+		}
 	case reflection.KindClass:
 		return resolved.SubKind == reflection.SubKindNonSerializable
 	}
@@ -264,7 +271,7 @@ func emitPropertyPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v stri
 		// Directly DataOnly-stripped value — drop the slot, matching `DataOnly<{a: symbol}>` = `{}`.
 		// `JSON.stringify` drops symbol / function / undefined natively but SERIALIZES a Promise /
 		// typed array / ArrayBuffer as a plain object, so those must be `delete`d instead.
-		if jsonStringifyLeaks(resolved) {
+		if jsonStringifyLeaks(resolved, ctx.ResolveRef) {
 			return RTCode{Code: "delete " + propertyAccessor(v, rt.Name, rt.IsSafeName), Type: CodeS}
 		}
 		return RTCode{Code: "", Type: CodeS}
