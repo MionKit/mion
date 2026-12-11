@@ -328,7 +328,7 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 			body = "const cyR=" + circularGuardFnAlias + "(v," + circularGuardContextKey + ");if(cyR)throw utl.circularError(cyR);" + body
 		}
 		paramType := innerArgType(tag, id, false, 0)
-		if circularSkeletonJS != "" || (!hasWire && !wrapRoot && !typedThrow) {
+		if !hasWire && !wrapRoot && !typedThrow {
 			paramType = "any"
 		}
 		innerFn = "function " + entryKey + "(v" + tsAnnIf(typed, ": "+paramType) + ")" + tsAnnIf(typed, ": "+innerResult(tag, id)) + "{" + body + "}"
