@@ -116,6 +116,14 @@ func TestStripWireTypeRef_IgnoresSubstringInCacheKey(t *testing.T) {
 	}
 }
 
+func TestStripWireTypeRef_InnerParamGoesAny(t *testing.T) {
+	in := "createRTFn:function g(utl: RTUtils): (v: W_ab12) => T_ab12{function AwEh_ab12(v: W_ab12): T_ab12{const el0 = v.p0;}function f2(x: T_ab12, e0?: W_ab12){}return AwEh_ab12 as unknown as (v: W_ab12) => T_ab12}"
+	want := "createRTFn:function g(utl: RTUtils): (v: unknown) => T_ab12{function AwEh_ab12(v: any): T_ab12{const el0 = v.p0;}function f2(x: T_ab12, e0?: any){}return AwEh_ab12 as unknown as (v: unknown) => T_ab12}"
+	if got := StripWireTypeRef(in, "ab12"); got != want {
+		t.Errorf("StripWireTypeRef:\ngot:  %s\nwant: %s", got, want)
+	}
+}
+
 func TestCloneTypeAnn_TypesRemoveUnknownKeysAccumulator(t *testing.T) {
 	rt := &reflection.RunType{ID: "abc1234"}
 	for _, tc := range []struct {

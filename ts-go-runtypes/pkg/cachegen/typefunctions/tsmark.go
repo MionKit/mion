@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -72,7 +73,11 @@ func WireTypeRefsIn(text string) []string {
 	return prefixedRefsIn(text, constants.WireTypeRefPrefix)
 }
 
-// StripWireTypeRef drops standalone ` as W_<id>` casts and degrades remaining standalone `W_<id>` refs to `unknown` (or `any` on object-literal accumulators).
+// innerParamAnn matches text ending in an inner function's parameter annotation, `function f(v: ` or `function f(v: X, e0?: `.
+var innerParamAnn = regexp.MustCompile(`function\s+[\w$]+\((?:[\w$]+\??:\s*[^():,]+,\s*)*[\w$]+\??:\s*$`)
+
+// StripWireTypeRef drops standalone ` as W_<id>` casts and degrades remaining standalone `W_<id>` refs to `unknown`
+// (or `any` on object-literal accumulators and inner function parameters).
 func StripWireTypeRef(text, typeID string) string {
 	wireName := WireTypeRef(typeID)
 	if !strings.Contains(text, wireName) {
@@ -97,8 +102,10 @@ func StripWireTypeRef(text, typeID string) string {
 		rest := strings.TrimLeft(text[end:], " ")
 		if start-offset >= len(" as ") && text[start-len(" as "):start] == " as " {
 			out.WriteString(text[offset : start-len(" as ")])
-		} else if strings.HasPrefix(rest, "=") && (strings.HasPrefix(strings.TrimLeft(rest[1:], " "), "{") || strings.HasPrefix(strings.TrimLeft(rest[1:], " "), "[")) {
-			// Object/array accumulators receive keyed optional writes or `.push(...)`, which fail on `unknown`.
+		} else if (strings.HasPrefix(rest, "=") && (strings.HasPrefix(strings.TrimLeft(rest[1:], " "), "{") || strings.HasPrefix(strings.TrimLeft(rest[1:], " "), "["))) ||
+			innerParamAnn.MatchString(text[max(offset, start-200):start]) {
+			// Object/array accumulators receive keyed optional writes or `.push(...)`, and an inner body reads its input's
+			// keys after an `object` guard: both fail on `unknown`.
 			out.WriteString(text[offset:start])
 			out.WriteString("any")
 		} else {
