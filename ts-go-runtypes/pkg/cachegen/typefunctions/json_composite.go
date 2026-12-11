@@ -328,7 +328,7 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 			body = "const cyR=" + circularGuardFnAlias + "(v," + circularGuardContextKey + ");if(cyR)throw utl.circularError(cyR);" + body
 		}
 		paramType := innerArgType(tag, id, false, 0)
-		// The cycle guard compares object identity, which a scriptc conversion into a typed root would copy away.
+		// Loose root: a typed root is copied, breaking the identity cycle guard (guard: serialization/CircularGuard).
 		if circularSkeletonJS != "" || (!hasWire && !wrapRoot && !typedThrow) {
 			paramType = "any"
 		}
