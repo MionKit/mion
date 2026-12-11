@@ -32,6 +32,10 @@ var (
 	markerSrcOnce  sync.Once
 	markerSrcFiles map[string]string
 	markerSrcErr   error
+
+	shippedOnce  sync.Once
+	shippedFiles map[string]string
+	shippedErr   error
 )
 
 // artifactDirSegment picks the pure-fn artifact files out of the dist walk.
@@ -40,11 +44,27 @@ const artifactDirSegment = string(filepath.Separator) + constants.PureFnArtifact
 // RealMarkerPackage returns the real `@mionjs/run-types` under MarkerPackagePrefix as its tarball installs it.
 // Overlay it under a test cwd WITHOUT program roots; errors when the dist is unbuilt.
 func RealMarkerPackage() (map[string]string, error) {
-	markerOnce.Do(func() { markerFiles, markerErr = readMarkerPackage() })
+	// The rest of the dist is the package's own runtime, which a consumer's build never reads.
+	markerOnce.Do(func() {
+		markerFiles, markerErr = readMarkerPackage(func(path string) bool {
+			return strings.HasSuffix(path, ".d.ts") || strings.Contains(path, artifactDirSegment)
+		})
+	})
 	return markerFiles, markerErr
 }
 
-func readMarkerPackage() (map[string]string, error) {
+// ShippedMarkerPackage is RealMarkerPackage with the runtime too: every dist file the tarball ships but the source maps.
+// A scriptc build reads it: the `.js` and the `.ts` copied beside it.
+func ShippedMarkerPackage() (map[string]string, error) {
+	shippedOnce.Do(func() {
+		shippedFiles, shippedErr = readMarkerPackage(func(path string) bool {
+			return !strings.HasSuffix(path, ".map") && !strings.HasSuffix(path, ".tsbuildinfo")
+		})
+	})
+	return shippedFiles, shippedErr
+}
+
+func readMarkerPackage(keep func(path string) bool) (map[string]string, error) {
 	pkgRoot := Repo("packages/run-types")
 	files := map[string]string{}
 	packageJSON, err := os.ReadFile(filepath.Join(pkgRoot, "package.json"))
@@ -61,8 +81,7 @@ func readMarkerPackage() (map[string]string, error) {
 		if err != nil {
 			return err
 		}
-		// The rest of the dist is the package's own runtime, which a consumer's build never reads.
-		if entry.IsDir() || !(strings.HasSuffix(path, ".d.ts") || strings.Contains(path, artifactDirSegment)) {
+		if entry.IsDir() || !keep(path) {
 			return nil
 		}
 		rel, relErr := filepath.Rel(distRoot, path)
@@ -85,13 +104,18 @@ func readMarkerPackage() (map[string]string, error) {
 	return files, nil
 }
 
-// withoutSourceCondition is scripts/lib/publish-manifest.mjs's twin: every `source` condition dropped, at any depth.
+// withoutSourceCondition is scripts/lib/publish-manifest.mjs's twin: `source` dropped from `exports` and `imports` only.
 func withoutSourceCondition(manifest []byte) (string, error) {
-	var decoded any
+	var decoded map[string]any
 	if err := json.Unmarshal(manifest, &decoded); err != nil {
 		return "", err
 	}
-	stripped, err := json.Marshal(dropSourceKeys(decoded))
+	for _, key := range []string{"exports", "imports"} {
+		if value, ok := decoded[key]; ok {
+			decoded[key] = dropSourceKeys(value)
+		}
+	}
+	stripped, err := json.Marshal(decoded)
 	if err != nil {
 		return "", err
 	}
