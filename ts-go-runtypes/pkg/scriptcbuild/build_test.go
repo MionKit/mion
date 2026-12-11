@@ -106,8 +106,8 @@ console.log(isUser(user), encodeUser(user));
 	}
 }
 
-// assertShippedPackageBuilds builds source against a copy of `@mionjs/run-types` as its tarball ships it, with no link to
-// the repo's source: scriptc must compile the `.ts` beside each dist `.js` (`"scriptc": {"source": true}`) and stay clean.
+// assertShippedPackageBuilds builds source against `@mionjs/run-types` as its tarball ships it, not the repo's source,
+// so scriptc must compile the `.ts` beside each dist `.js` and report no error.
 func assertShippedPackageBuilds(t *testing.T, source, wantOutput string) {
 	t.Helper()
 	binary := realScriptc(t)

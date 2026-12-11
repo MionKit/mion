@@ -265,8 +265,8 @@ jobs:
       # The Go tests read packages/run-types/dist (testfixtures.RealMarkerPackage + the fixture tsconfigs' paths).
       - name: Build the resolver + dists (the marker dist the Go suite reads)
         run: pnpm run check:builds
-      # Installs scriptc's native compiler (about a second: the install already fetched it), so scriptcbuild's gated
-      # strict-build tests run instead of skipping. ubuntu-latest ships clang, which scriptc links with.
+      # Else scriptcbuild's gated strict-build tests skip. About a second: the install already fetched it.
+      # ubuntu-latest ships clang, which scriptc links with.
       - name: Install scriptc's native compiler
         run: pnpm rebuild scriptc
       # MION_FUZZ_ITER is the convert and apitypes lanes' quick budget, pinned by fuzz-lane-contracts.test.ts.
