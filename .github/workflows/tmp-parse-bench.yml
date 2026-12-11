@@ -1,0 +1,49 @@
+name: tmp · json round-trip (parse) bench vs competitors
+
+# TEMPORARY: `miondevx bench parse` (JSON.parse + restore + validate) on the Blacksmith ARM runner,
+# mion parse vs mion restore+validate vs ajv/typebox/typia/zod. Delete once the numbers are read.
+
+on:
+  push:
+    branches: [claude/festive-goodall-pcz44n]
+    paths: [.github/workflows/tmp-parse-bench.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parse:
+    name: parse bench · linux-arm64
+    runs-on: blacksmith-8vcpu-ubuntu-2604-arm
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: useblacksmith/checkout@v1
+        with:
+          ref: 97874051a6bcaab2ffc3e591d5853db883223754
+          dissociate: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: ./.github/actions/free-disk
+      - uses: ./.github/actions/bootstrap
+      - uses: ./.github/actions/resolver
+      - name: Pull the prebuilt shared image
+        uses: ./.github/actions/pull-shared-image
+      - name: Run the parse benchmarks
+        run: pnpm miondevx bench parse 2>&1 | tee "$RUNNER_TEMP/parse.log"
+      - name: Summary
+        if: always()
+        run: |
+          { echo '## parse bench (aggregate)'; echo '```'; sed -n '/-------- aggregate --parse --------/,$p' "$RUNNER_TEMP/parse.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: parse-bench
+          path: |
+            container/benchmarks/results/parse/*.json
+            ${{ runner.temp }}/parse.log
