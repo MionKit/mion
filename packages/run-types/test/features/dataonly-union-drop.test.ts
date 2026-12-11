@@ -91,31 +91,16 @@ describe('DataOnly collapse-to-never / empty still throws', () => {
     expect(() => createJsonEncoderFn<Set<symbol>>()).toThrow();
   });
 
-  // Regression: an all-stripped union at a NESTED, EXTERNALIZED position.
-  // The union's noop predicate (unionJsonNoop) once reported the all-stripped
-  // union as identity, so the walker's dispatch gate elided the `x` transform;
-  // with no live primitive left, the whole encoder collapsed to the JSON
-  // composite noop short-form and the runtime substituted native
-  // JSON.stringify — silently emitting `{"x":{},"y":1}` instead of throwing.
-  // Every strategy must reach the union's alwaysThrow (never round-trip a
-  // non-serializable native as `{}`). Root-position collapse is covered above;
-  // this pins the nested + externalized (named-union) path the gate walks.
-  test('all-stripped union at a nested externalized property still throws (gate-elision regression)', () => {
-    const buf = new ArrayBuffer(4);
-    expect(() => {
-      // @mion-downgrade-error json-prepare-non-data-root validate-non-data-root
-      const encode = createJsonEncoderFn<HasNativeUnion>(undefined, {strategy: 'mutate'});
-      return encode({x: buf, y: 1} as HasNativeUnion);
-    }).toThrow();
-    expect(() => {
-      // @mion-downgrade-error json-prepare-clone-non-data-root validate-non-data-root
-      const encode = createJsonEncoderFn<HasNativeUnion>(); // clone (default)
-      return encode({x: buf, y: 1} as HasNativeUnion);
-    }).toThrow();
-    expect(() => {
-      // @mion-downgrade-error json-prepare-clone-non-data-root validate-non-data-root
-      const encode = createJsonEncoderFn<HasNativeUnion>(undefined, {strategy: 'compact'});
-      return encode({x: buf, y: 1} as HasNativeUnion);
-    }).toThrow();
+  // An all-stripped union at a NESTED, EXTERNALIZED property drops like any other never-valued property
+  // (DataOnly drops it). Guards the gate-elision bug that once wrote it as `{"x":{},"y":1}`.
+  test('all-stripped union at a nested externalized property is dropped, never written as {}', () => {
+    const value = {x: new ArrayBuffer(4), y: 1} as HasNativeUnion;
+    const encodeMutate = createJsonEncoderFn<HasNativeUnion>(undefined, {strategy: 'mutate'});
+    const encodeClone = createJsonEncoderFn<HasNativeUnion>();
+    const encodeCompact = createJsonEncoderFn<HasNativeUnion>(undefined, {strategy: 'compact'});
+    expect(encodeMutate({...value})).toBe('{"y":1}');
+    expect(encodeClone(value)).toBe('{"y":1}');
+    expect(encodeCompact(value)).not.toContain('{}');
+    expect(createJsonDecoderFn<HasNativeUnion>()(encodeClone(value)!)).toEqual({y: 1});
   });
 });

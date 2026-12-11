@@ -326,7 +326,7 @@ func TestAdoptedFinding_RemoveUnknownKeysDoesNotAdopt(t *testing.T) {
 
 // A JSON union runs validate to pick its member, so validate's throw fires first: report it even beside a same-kind own one.
 const nativeUnionSite = `type NativeUnion = ArrayBuffer | SharedArrayBuffer;
-interface HasNativeUnion { x: NativeUnion; y: number }
+interface HasNativeUnion { x: NativeUnion[]; y: number }
 `
 
 func TestNestedThrow_ForeignThrowOfSameKindIsReported_Static(t *testing.T) {

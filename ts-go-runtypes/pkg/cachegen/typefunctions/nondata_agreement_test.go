@@ -67,6 +67,13 @@ var shapeRoots = map[string]func() []*reflection.RunType{
 	"typed array": func() []*reflection.RunType {
 		return []*reflection.RunType{{ID: "root", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable, TypeName: "Uint8Array"}}
 	},
+	"union with no data member": func() []*reflection.RunType {
+		return []*reflection.RunType{
+			{ID: "buf", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable, TypeName: "ArrayBuffer"},
+			{ID: "shared", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable, TypeName: "SharedArrayBuffer"},
+			{ID: "root", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("buf"), makeRef("shared")}},
+		}
+	},
 	"Date": func() []*reflection.RunType {
 		return []*reflection.RunType{{ID: "root", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}}
 	},

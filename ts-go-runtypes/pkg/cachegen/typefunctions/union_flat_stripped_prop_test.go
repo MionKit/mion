@@ -101,3 +101,20 @@ func TestMergedProp_CleanSiblingHasNoDrop(t *testing.T) {
 		t.Errorf("a clean (no stripped sibling) union must NOT emit a `delete v.f2` drop; got:\n%s", out)
 	}
 }
+
+// A property whose union has no data member is dropped; JSON.stringify would write its buffer as `{}`, so the mutate
+// encoder must `delete` it from the live object.
+func TestPrepareForJsonModule_AllNonDataUnionPropertyIsDeleted(t *testing.T) {
+	arrayBuffer := &reflection.RunType{ID: "abf", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable}
+	sharedBuffer := &reflection.RunType{ID: "sbf", Kind: reflection.KindClass, SubKind: reflection.SubKindNonSerializable}
+	union := &reflection.RunType{ID: "nun", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("abf"), makeRef("sbf")}}
+	propX := &reflection.RunType{ID: "px", Kind: reflection.KindProperty, Name: "x", IsSafeName: true, Child: makeRef("nun")}
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	propY := &reflection.RunType{ID: "py", Kind: reflection.KindProperty, Name: "y", IsSafeName: true, Child: makeRef("num")}
+	obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("px"), makeRef("py")}}
+	dump := protocol.Dump{RunTypes: []*reflection.RunType{arrayBuffer, sharedBuffer, union, propX, num, propY, obj}}
+	out := renderModule(t, dump, "prepareForJsonMutate")
+	if !strings.Contains(out, "delete v.x") {
+		t.Errorf("expected `delete v.x` for an all-non-data union property; got:\n%s", out)
+	}
+}
