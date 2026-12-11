@@ -44,7 +44,6 @@ func copiedTypesReported(response protocol.Response) bool {
 	return false
 }
 
-// copiedTypesSession opens sources under emitMode with a fresh gen dir.
 func copiedTypesSession(t *testing.T, sources map[string]string, emitMode constants.EmitMode) *resolver.Session {
 	t.Helper()
 	genDir := t.TempDir()

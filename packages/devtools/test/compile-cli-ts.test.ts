@@ -273,7 +273,7 @@ describe.each(['default', 'allModules'])('mion compile --emit-mode ts, --module-
   );
 });
 
-// T1 names T2 ... names T21: one pure fn copying 21 types, over the limit of 20.
+// One pure fn copying 21 types, over the limit of 20.
 const CHAIN_TS = Array.from(
   {length: 21},
   (_, i) => `export interface T${i + 1} { next: ${i < 20 ? `T${i + 2}` : 'string'}; }`

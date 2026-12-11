@@ -43,8 +43,7 @@ const (
 	// different body or name. LevelError: an id is one body, so serving either would silently pick
 	// one build over the other.
 	CodePureFnArtifactConflict = "purefn-artifact-conflict"
-	// CodePureFnTooManyCopiedTypes: a typed module copies more than MaxCopiedTypes types for one pure fn.
-	// LevelRuntimeError by choice, the code works: a build fails so the size is seen, dev keeps running.
+	// CodePureFnTooManyCopiedTypes is a RuntimeError as the code works: a build fails so the size is seen, dev runs on.
 	CodePureFnTooManyCopiedTypes = "purefn-too-many-copied-types"
 )
 
