@@ -1,6 +1,7 @@
 package convert
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -94,4 +95,43 @@ func (g *cloneWireGen) nonData(n *reflection.RunType) (string, error) {
 		return "null", nil
 	}
 	return "", typeprint.Unsupported(n)
+}
+
+func (g *cloneWireGen) Array(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.arrayText(n)
+}
+
+func (g *cloneWireGen) Promise(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.nonData(n)
+}
+
+// Class prints what the clone encoder writes: ISO strings for dates, URLs and temporals, entry arrays
+// for maps, item arrays for sets.
+func (g *cloneWireGen) Class(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	if typeprint.IsUserClass(n) {
+		return g.ctx.classDataText(n)
+	}
+	switch n.SubKind {
+	case reflection.SubKindDate, reflection.SubKindUrl:
+		return "string", nil
+	case reflection.SubKindMap:
+		keyText, valueText, err := g.ctx.mapEntryTexts(n)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("[%s, %s][]", keyText, valueText), nil
+	case reflection.SubKindSet:
+		itemText, err := g.ctx.setItemText(n, true)
+		if err != nil {
+			return "", err
+		}
+		return itemText + "[]", nil
+	}
+	if _, ok := reflection.TemporalInfoBySubKind(n.SubKind); ok {
+		return "string", nil
+	}
+	if isRegExpNode(n) || n.SubKind == reflection.SubKindNonSerializable {
+		return g.nonData(n)
+	}
+	return withErr(g.ctx.classSpelling(n))
 }
