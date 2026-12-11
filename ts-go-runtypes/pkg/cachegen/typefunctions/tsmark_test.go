@@ -95,6 +95,19 @@ func TestKeyLookupType(t *testing.T) {
 	}
 }
 
+// TestTsSignature_InScopeRowsAreNotLoose: only the mutate and compact rows still cast their any-typed body.
+func TestTsSignature_InScopeRowsAreNotLoose(t *testing.T) {
+	stillLoose := map[string]bool{"rj": true, "cjr": true, "prm": true, "prmt": true, "prmk": true, "prc": true, "prck": true,
+		"jeMU": true, "jeCO": true, "jdMU": true, "jdCO": true, "jpMU": true, "jpMUS": true, "jpMUU": true, "jpCO": true, "jpCOU": true,
+		// The plain wire-side readers stay loose while they back the decoders' wrong-shape fallback.
+		"rjs": true, "prs": true, "prst": true, "pruk": true}
+	for tag, sig := range familySignatures {
+		if sig.loose && !stillLoose[tag] {
+			t.Errorf("in-scope family %q is still loose", tag)
+		}
+	}
+}
+
 // TestTypeRefsIn_IgnoresARefInsideACacheKey: found by the typed-emit fuzz lane, a noop encoder `tx9T_<id>` spells
 // `T_<id>` inside its own key and imported a type it never used (noUnusedLocals).
 func TestTypeRefsIn_IgnoresARefInsideACacheKey(t *testing.T) {

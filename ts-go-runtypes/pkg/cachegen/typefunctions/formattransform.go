@@ -59,7 +59,8 @@ func (FormatTransformEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ C
 	switch rt.Kind {
 	case reflection.KindString:
 		if expr := nodeFormatTransform(rt, v); expr != "" {
-			return RTCode{Code: v + " = " + expr, Type: CodeE}
+			// A transform returns a plain string, which the typed body writes back as the member's branded type.
+			return RTCode{Code: v + " = " + ctx.walker.tsAnn("(") + expr + ctx.walker.tsAnn(") as "+TypeRef(rt.ID)), Type: CodeE}
 		}
 		return RTCode{Code: "", Type: CodeS}
 
@@ -164,7 +165,7 @@ func emitArrayFormat(rt *reflection.RunType, ctx *EmitContext, v string) RTCode 
 		return RTCode{Code: "", Type: CodeS}
 	}
 	iVar := ctx.NextLocalVar("i")
-	ctx.SetChildAccessor(v + "[" + iVar + "]")
+	ctx.SetChildAccessor(indexedElement(v, iVar, ctx))
 	childRT := ctx.CompileChild(rt.Child, CodeS)
 	ctx.SetChildAccessor("")
 	if childRT.Code == "" {
@@ -199,7 +200,7 @@ func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v string) R
 	}
 	if isRestTupleMember(rt) {
 		iVar := ctx.NextLocalVar("i")
-		ctx.SetChildAccessor(v + "[" + iVar + "]")
+		ctx.SetChildAccessor(indexedElement(v, iVar, ctx))
 		childRT := ctx.CompileChild(rt.Child, CodeS)
 		ctx.SetChildAccessor("")
 		if childRT.Code == "" {
@@ -225,6 +226,11 @@ func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v string) R
 // captures the return. Self-recursive calls drop `.fn`.
 func (FormatTransformEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) string {
 	return ctx.emitDepCall(childID, ctx.Vλl, ctx.Vλl)
+}
+
+// indexedElement is the loop element accessor, asserted non-null in typed output for noUncheckedIndexedAccess.
+func indexedElement(v, iVar string, ctx *EmitContext) string {
+	return v + "[" + iVar + "]" + ctx.walker.tsAnn("!")
 }
 
 // Finalize collapses an identity body to `return v` + isNoop, so the renderer emits the short-form noop init

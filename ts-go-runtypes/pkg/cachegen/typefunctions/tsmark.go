@@ -184,7 +184,6 @@ var (
 		result:    "RTValidationError[]",
 	}
 	sigSameType     = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "%T"}
-	sigFormat       = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "%T", loose: true}
 	sigToJson       = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "unknown"}
 	sigToJsonClone  = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "%W"}
 	sigFromJson     = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "%T", loose: true}
@@ -193,15 +192,16 @@ var (
 	sigEncoderLoose = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "string | undefined", loose: true}
 	sigDecoder      = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T"}
 	sigDecoderLoose = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T", loose: true}
-	sigJsonSchema   = tsSignature{params: "(v?: unknown)", innerArgs: []string{"any"}, result: "unknown"}
-	sigClassName    = tsSignature{params: "(v?: unknown)", innerArgs: []string{"any"}, result: "string | null"}
+	// The schema fn ignores its walker arg slot: an optional `undefined` keeps it off scriptc's dynamic tier.
+	sigJsonSchema = tsSignature{params: "()", innerArgs: []string{"?undefined"}, result: "JsonSchemaDoc"}
+	sigClassName  = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "string | null"}
 )
 
 // familySignatures maps every emitted family tag to its signature; TestTsSignature_EveryFamilyHasARow pins the coverage.
 var familySignatures = map[string]tsSignature{
 	"val": sigValidate, "vst": sigValidate, "vuk": sigValidate,
 	"verr": sigErrors, "vest": sigErrors, "veuk": sigErrors,
-	"ruk": sigSameType, "ruks": sigSameType, "rukr": sigSameType, "fmt": sigFormat,
+	"ruk": sigSameType, "ruks": sigSameType, "rukr": sigSameType, "fmt": sigSameType,
 	"pj": sigToJson, "pjs": sigToJsonClone, "cj": sigToJson,
 	"rj": sigFromJson, "rjs": sigFromJson, "cjr": sigFromJson,
 	"jeCL": sigEncoder, "jeMU": sigEncoderLoose, "jeCO": sigEncoderLoose,
@@ -261,6 +261,14 @@ func innerArgType(tag, typeID string, typedInput bool, index int) string {
 		return ""
 	}
 	return withType(sig.innerArgs[index], typeID)
+}
+
+// paramAnnotation spells a parameter's annotation; a `?` prefix on argType marks the parameter optional.
+func paramAnnotation(argType string) string {
+	if optional, ok := strings.CutPrefix(argType, "?"); ok {
+		return "?: " + optional
+	}
+	return ": " + argType
 }
 
 // innerResult is the inner declaration's return type over typeID, empty for an unknown tag.

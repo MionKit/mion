@@ -794,7 +794,7 @@ func (w *Walker) argsList(includeDefaults bool) string {
 			argType = "any"
 		}
 		if argType != "" {
-			name += w.tsAnn(": " + argType)
+			name += w.tsAnn(paramAnnotation(argType))
 		}
 		if includeDefaults && arg.Default != "" {
 			parts = append(parts, name+"="+arg.Default)
@@ -954,7 +954,7 @@ func (w *Walker) createFnInContext(body string, codeType CodeType, params, args 
 				paramType = ctxFnLocalParamType(param)
 			}
 			if paramType != "" {
-				renderedParams[i] = param + w.tsAnn(": "+paramType)
+				renderedParams[i] = param + w.tsAnn(paramAnnotation(paramType))
 			} else {
 				renderedParams[i] = param
 			}
