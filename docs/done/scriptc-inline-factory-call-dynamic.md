@@ -95,6 +95,10 @@ Users should not have to know this. Every public factory should give a static ca
   of those families out of the `scriptcStrictFastPath` pin. Their measured counts went into
   `docs/todos/scriptc-strict-tests-and-benchmarks.md`.
 - The strict lane no longer batches feature suites into one binary: its pins are per suite.
+- Static calls let scriptc check argument and return types, so two fixtures that lied about their types failed
+  natively: the `overrides` object-family cases (overrides returning `{cloned: true} as never`) now pass real values.
+  And one `compactWireForm` case hit scriptc's known `Record<string, T>` segfault (second repro below): it is
+  flagged no-run beside the other record cases.
 
 ## Report to scriptc
 
@@ -118,6 +122,22 @@ const fallback: Fn<unknown> = (_v) => 'x';
 const mk = factory<Fn<unknown>>('enc', fallback) as unknown as <T>(val?: T) => Fn<T>;
 function run(): void {
   console.log(mk<number>()(1));
+}
+run();
+```
+
+Second crash, met once the factory calls went static: a native `Record<string, {a: number}> | {kind: 'x'}` value
+passed to an `unknown` parameter segfaults (scriptc 0.5.1, plain `scriptc build`). Without the `| {kind: 'x'}` arm it
+prints `{"x":{"a":1}}`.
+
+```ts
+type RecordOfObjects = Record<string, {a: number}> | {kind: 'x'};
+function show(v: unknown): string {
+  return JSON.stringify(v);
+}
+function run(): void {
+  const v: RecordOfObjects = {x: {a: 1}};
+  console.log(show(v));
 }
 run();
 ```
