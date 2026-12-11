@@ -83,29 +83,35 @@ Facts that bear on the layout:
 
 ## Plan (as built)
 
-Route 2 needed one change the probe above did not show: with the `.ts` beside the `.d.ts`, a plain-TS consumer
-(NodeNext, `skipLibCheck`, strict flags of its own) loaded 44 shipped `.ts` files and failed with 98 errors (TS5097
-and others), because `./x.js` in a `.d.ts` resolves to `x.ts` first. Probed layouts, `scriptc 0.5.1`:
+The owner chose the src route over copying the `.ts` into `dist`. A first build copied each `src` `.ts` beside its
+`dist` `.js` and moved declarations to `dist/types` (a `.d.ts` beside a shipped `.ts` lets `./x.js` resolve to `x.ts`,
+98 errors in a strict plain-TS client). Probing why the src routes above failed found both causes in scriptc's
+resolution (`packages/compiler/src/frontend/` in `mionkit/scriptc`), and a src layout that passes:
 
-| Layout | Strict build | Strict plain-TS client |
+- No flag → SC2013. A package without `"scriptc": {"source": true}` compiles from its JavaScript only
+  (`npm-static.ts` `npmStaticIneligibleReason`): the runtime entry resolves "js-only", the `scriptc` condition answers
+  a `.ts`, so no JS entry resolves.
+- Flag, but `types` → `dist/*.d.ts` → SC1090 + SC2013. Mixed resolution: "in a world that matches types, a types
+  entry leads the scriptc branch" (`scriptc-condition.ts`), so the checker binds `createJsonEncoderFn` to the bodiless
+  `.d.ts` ("a binding form with no lowering") and the `src` implementation never joins the program.
+- Flag, and both runtime and types point scriptc at `src` → passes; the dist `.js` is never read.
+
+| Layout (`scriptc 0.5.1`, packed package) | Strict build | Strict plain-TS client |
 | --- | --- | --- |
-| `.js` + `.ts` + `.d.ts` in `dist`, flag | passes | 98 errors |
-| `.ts` in `src/` (not beside `.js`), nested `scriptc` types condition, flag | SC1090 | clean |
-| `.d.ts` in `dist/types`, no nested condition | SC8005 (read as a Node island) | clean |
-| `.d.ts` in `dist/types`, nested condition, no flag | SC1010 | clean |
-| **`.d.ts` in `dist/types`, nested condition, flag** | **passes** | **clean** |
+| flag, `"scriptc": "./src/x.ts"`, `types` plain `.d.ts` | SC2013 + SC1090 x2 | clean |
+| no flag, `scriptc` in runtime and `types` | SC2013 | clean |
+| **flag, `scriptc` in runtime and `types`** | **passes, binary prints `true {"id":1,"name":"Ada"}`** | **clean** |
 
-1. `@mionjs/run-types`: `tsconfig.build.json` `declarationDir: "dist/types"` (`mion compile` refuses a declaration
-   dir outside `outDir`, `config-output-outside-out-dir`). `package.json` gets `"scriptc": {"source": true}`, top
-   `types` → `./dist/types/index.d.ts`, and each export
-   `{"source", "types": {"scriptc": "./dist/x.ts", "default": "./dist/types/x.d.ts"}, "default": "./dist/x.js"}`.
-   The build's last step, `scripts/core/ship-ts-sources.mjs`, copies `src/**/*.ts` (no spec, test or `.d.ts`) beside
-   the `.js`. The copies stay un-hollowed: scriptc builds the full built-in pure-fn bodies, as the in-repo scriptc
-   suites do from `src`.
-2. Everything that read `dist/*.d.ts`: the marker dist sentinels (`scripts/core/build.mjs`), the fixture tsconfig
-   `paths` (Go testfixtures, private-examples, typecost bench). The twoslash VFS and `scripts/website/site.mjs` read
-   a `types` object's `default`. Go `testfixtures.withoutSourceCondition` dropped every `source` key at any depth,
-   `"scriptc": {"source": true}` included: now `exports` / `imports` only, like `scripts/lib/publish-manifest.mjs`.
+1. `@mionjs/run-types`: `dist` stays as built (`.js` + `.d.ts` side by side). `package.json` gets
+   `"scriptc": {"source": true}`, `files` adds `src/**/*.ts` minus specs and tests, and each export
+   `{"source", "scriptc": "./src/x.ts", "types": {"scriptc": "./src/x.ts", "default": "./dist/x.d.ts"},
+   "default": "./dist/x.js"}`. The shipped `src` is un-hollowed: scriptc builds the full built-in pure-fn bodies, as
+   the in-repo scriptc suites do. The `.d.ts` stay: pointing plain TS at the shipped `src` instead fails a strict
+   NodeNext client with 98 errors in 37 files (TS5097 on the `.ts` import paths, TS4111, TS2412, ... from its own
+   flags), since `skipLibCheck` does not skip a `.ts`. The Go resolver and `mion api-types` read the `.d.ts` too.
+2. The twoslash VFS and `scripts/website/site.mjs` (`rootTypesEntry`) read a `types` object's `default`. Go
+   `testfixtures.withoutSourceCondition` dropped every `source` key at any depth, `"scriptc": {"source": true}`
+   included: now `exports` / `imports` only, like `scripts/lib/publish-manifest.mjs`.
 3. Other `@mionjs` packages: unchanged. The scriptc lane's flat typed app reaches `@mionjs/run-types` only.
 4. `mion api-types`: no change. The mion packages stay peers, nothing is copied from them.
 5. In-repo source links kept in `scriptc-suites.mjs` and `scriptc-bench.mjs` `linkPackage()`: they compile the repo's
@@ -115,6 +121,8 @@ and others), because `./x.js` in a `.d.ts` resolves to `x.ts` first. Probed layo
    321,342`, `entryTuple.ts:446-449,711`, `jsonSchemaDoc.ts:34`, `issueMapping.ts:59`), SC6014 (`rtUtils.ts:99,320`,
    `entryTuple.ts:711`), SC6107 (`deserializeClass`, `classSerializerRegistry.ts:220`). They are one-time setup
    copies and the class rebuild boundary; warnings never fail the strict build.
+7. The `tsrt-e2e` image (clang + scriptc) has deps hash `3ed55ee0fb475158`. `container-images.yml` pushes `:latest`,
+   so the owner pushes it after merge; until then CI rebuilds it on the hash drift.
 
 ## Tests (as built)
 
@@ -125,14 +133,14 @@ and others), because `./x.js` in a `.d.ts` resolves to `x.ts` first. Probed layo
   checked by `repo-contracts.test.ts`) and clang (Containerfile).
 - `mion-consumer` `packaged-sources.spec.ts`: a strict plain-TS client (NodeNext and Bundler,
   `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, ...) importing every public
-  subpath lists no shipped `.ts` and type-checks clean; only `@mionjs/run-types` ships `.ts`, each beside its `.js`
-  and never beside a `.d.ts`.
+  subpath lists no shipped `.ts` and type-checks clean; only `@mionjs/run-types` ships `.ts`, all under `src/`, and
+  each `scriptc` condition names a shipped file.
 - `mion-api-types`: the types tarball carries no `.ts` source.
 - Go, gated on a real scriptc: `TestBuild_ShippedPackageBuilds_StaticForm` / `_ReflectionForm` build against
-  `testfixtures.ShippedMarkerPackage()` (the dist as the tarball ships it, no source link) and run the binary.
-  `realmarker_test.go` pins the manifest strip and the shipped layout. The `go suite` CI job now runs
-  `pnpm rebuild scriptc`, so these tests run in CI instead of skipping.
-- `repo-contracts.test.ts`: the exports shape, `ship-ts-sources.mjs` itself (copies only, a rerun changes nothing),
+  `testfixtures.ShippedMarkerPackage()` (dist + `src` as the tarball ships them, no source link) and run the binary;
+  without the flag they fail. `realmarker_test.go` pins the manifest strip and the shipped layout. The `go suite` CI
+  job now runs `pnpm rebuild scriptc`, so these tests run in CI instead of skipping.
+- `repo-contracts.test.ts`: the exports shape, `files` ships `src` TypeScript only for a `scriptc` source package,
   and no build output in `packages/run-types/src`.
 
 ## Docs
