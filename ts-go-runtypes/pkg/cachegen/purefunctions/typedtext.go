@@ -18,7 +18,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 )
 
-// publicRunTypesNames are the run-types types a typed module imports by name.
 var publicRunTypesNames = entrymodules.RuntimeTypeNames()
 
 // typeCopier renders a pure fn's body with its types kept: a module-level alias or interface the body names is
@@ -26,7 +25,7 @@ var publicRunTypesNames = entrymodules.RuntimeTypeNames()
 type typeCopier struct {
 	typeChecker *checker.Checker
 	fs          vfspkg.FS
-	// names maps a copied declaration's symbol to its local name; order is the copy order, dependencies first.
+	// names maps a copied symbol to its local name; copies holds dependencies first.
 	names  map[*ast.Symbol]string
 	taken  map[string]bool
 	copies []string

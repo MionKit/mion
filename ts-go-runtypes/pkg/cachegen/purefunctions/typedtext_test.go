@@ -211,7 +211,7 @@ export const same = registerPureFnFactory(function <T>() {
 	wantTyped(t, entry, "_same<U>(a: any, b: U)")
 }
 
-// A type from \`declare module "x"\` in a script file needs an import, so it cannot be kept as written.
+// A type from `declare module "x"` in a script file needs an import, so it cannot be kept as written.
 func TestTypedCode_AmbientModuleTypeIsNotGlobal(t *testing.T) {
 	entry := typedEntry(t, map[string]string{
 		"url.d.ts": "declare module 'legacy-url' {\n  interface UrlObject {\n    href: string;\n  }\n}\n",
