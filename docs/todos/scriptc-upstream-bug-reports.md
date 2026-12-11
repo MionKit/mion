@@ -55,5 +55,8 @@ The same code compiles when the tuple becomes an object (`{__p?: {s: 1}}`), when
 
 mion workarounds:
 
+- `Member.handle` in `packages/run-types/test/features/scriptcStrictFastPath.test.ts` is a
+  `TF.String<{transform: {lowercase: true}}>`. Restore it to `TF.Lowercase` (array member with a `mockSamples` tuple)
+  once scriptc is fixed, so the nested typed test covers this case again.
 - Typed format transforms read a branded member as `(v.x as string)` in
   `ts-go-runtypes/pkg/cachegen/typefunctions/formattransform.go`.
