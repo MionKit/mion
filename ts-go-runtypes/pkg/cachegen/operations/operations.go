@@ -54,7 +54,7 @@ type Operation struct {
 	VerdictFrom string
 }
 
-// Mutates reports an operation that transforms its value in place: a JSON composite under strategy 'mutate' or a mutate primitive.
+// Mutates reports an operation that transforms its value in place.
 func (op Operation) Mutates(strategy string) bool {
 	if op.Axis == AxisJsonStrategy {
 		return strategy == "mutate"

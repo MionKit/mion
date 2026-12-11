@@ -108,8 +108,8 @@ type Options struct {
 	JSONMaxBytes bool
 	// FixedTuples emits the full-length tuple wire; it salts every type id, so the two modes never share an id or entry.
 	FixedTuples bool
-	// RecordGeneratedModules keeps the module → entries table (GeneratedModules) that `mion compile` reads to place a
-	// scriptc finding at its calls; batchcompile sets it under target scriptc. Session config, not a fingerprint input.
+	// RecordGeneratedModules keeps GeneratedModules, which `mion compile` reads to place a scriptc finding at its calls.
+	// Session config, not a fingerprint input.
 	RecordGeneratedModules bool
 	// Target selects the compile preset (js default | scriptc).
 	Target constants.Target

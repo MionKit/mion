@@ -85,8 +85,7 @@ type Result struct {
 	GeneratedModules map[string][]resolver.GeneratedEntry
 }
 
-// EmittedSource is the project file an emitted .ts was written from; Map (rewritten → original) is nil when the
-// file had no rewrite and its lines are the source's own.
+// EmittedSource is the project file an emitted .ts came from; a nil Map (rewritten → original) means no rewrite.
 type EmittedSource struct {
 	Source string
 	Map    *protocol.SourceMap

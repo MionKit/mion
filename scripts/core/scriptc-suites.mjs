@@ -291,8 +291,8 @@ const FIXED_TUPLES_SUITES = [
 ];
 
 // Suites compiled with `mion compile --target scriptc` and `scriptc build --strict --tier static-only`.
-// strictDiagnostics pins the functions scriptc still reports in generated code, counted by scriptc code; while any
-// remain the build fails and the run is skipped. Typing the generator lowers the pin to `{}`: a clean build that runs.
+// strictDiagnostics pins scriptc's findings in generated code per code; while any remain the build fails, run skipped.
+// Typing the generator lowers the pin to `{}`: a clean build that runs.
 const STRICT_SCRIPTC_SUITES = [
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 4, SC6107: 27}},
 ];

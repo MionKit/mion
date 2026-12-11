@@ -1,9 +1,8 @@
 package diagnostics
 
-// Native build codes (scriptc-*): `mion compile --target scriptc` with an entry runs `scriptc build --strict --tier
-// static-only` and reports each scriptc finding through one of these, at the code the user wrote. They are scriptc's
-// own errors moved to a source location, never a second check. scriptc's warnings never fail its build and are not reported.
-// Args carry scriptc's code and message as it printed them; `{hint}` is empty or starts with a space.
+// scriptc's own errors from `mion compile --target scriptc`, moved to the code the user wrote: never a second check.
+// scriptc's warnings never fail its build and are not reported.
+// Args carry scriptc's code and message (a grouped message split per function); `{hint}` is empty or starts with a space.
 const (
 	// CodeScriptcBuildError is a scriptc finding in a project source file.
 	CodeScriptcBuildError = "scriptc-build-error"
