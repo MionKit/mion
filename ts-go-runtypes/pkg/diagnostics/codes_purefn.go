@@ -138,8 +138,7 @@ const myFn = registerPureFnFactory((utl) => (input) => utl.usePureFn(slugify)(in
 			Summary:  "A mion build writes a package's compiled pure functions to `mion-pure-fns/` next to its output: an `index.json` plus one module per function. This file was skipped: the index is not an index or has a format this compiler does not know, or a module it lists is missing or holds nothing for its id. The package may then seem to ship no pure functions, or miss one. Update mion to the version that wrote the directory, or rebuild the package with your version.",
 		},
 		{Code: CodePureFnSrcUntyped, Family: FamilyPureFn, Level: LevelWarning, Scope: ScopeNotSource, Title: "Pure fns of an installed package served untyped",
-			// No Example: it needs an installed package whose shipped `src` fails to compile in a typed build, which the
-			// harness cannot stage.
+			// No Example: the harness cannot stage an installed package whose `src` fails to compile in a typed build.
 			Headline: "Pure fns of `{package}` are served untyped: its shipped sources could not be typed: {reason}.",
 			Summary:  "A typed build (`--emit-mode ts`) takes the types of an installed package's pure functions from its compiled pure functions or, when those carry none, from the TypeScript sources the package ships. Those sources could not be compiled, so its pure functions are still served, without their types. Reinstall the package, or rebuild it with mion in `--emit-mode ts`.",
 		},

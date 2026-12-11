@@ -75,9 +75,7 @@ type TypeFormat<Base, Name extends string, Params> = Base & {
 export const v = createValidateFn<TypeFormat<string, 'uuid', {version: '4'}>>();
 `
 
-// TestBuiltinDelivery_FormatValidatorServesRtFormats — a uuid-format validator
-// reaches @mionjs/run-types/src/formats/string/string-formats-pure-fns#isUUID; the format built-in must be served from the table
-// the same way, with no diagnostics.
+// TestBuiltinDelivery_FormatValidatorServesRtFormats — a format built-in is served from the table like a core one.
 func TestBuiltinDelivery_FormatValidatorServesRtFormats(t *testing.T) {
 	r := setupInline(t, map[string]string{"a.ts": uuidValidatorSrc})
 	resp := r.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true})

@@ -382,8 +382,7 @@ func (idx *PackageIndex) Row(id string) (purefunctions.Entry, bool) {
 	return kept, true
 }
 
-// typedCodeOf is the id's typed body: the index's, else in a typed session the shipped src's. An id hashes its body,
-// so a src that differs from the artifact names other ids and types none of these.
+// typedCodeOf falls back to the shipped src in a typed session; an id hashes its body, so a differing src types none.
 func (idx *PackageIndex) typedCodeOf(id string) string {
 	if typed, ok := idx.typedCode[id]; ok {
 		return typed
@@ -397,8 +396,6 @@ func (idx *PackageIndex) typedCodeOf(id string) string {
 	return idx.sourceTypedCode[id]
 }
 
-// typedFromSource types the package's shipped `src`; none shipped leaves its bodies loose, an extract error too
-// but recorded in UntypedSrc.
 func (idx *PackageIndex) typedFromSource() map[string]string {
 	typed := map[string]string{}
 	files := ScanRegistrations(idx.Root, idx.store.fs)

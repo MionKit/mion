@@ -1019,7 +1019,7 @@ func TestMarker_BuiltinsTypedText(t *testing.T) {
 	}
 }
 
-// shippedRunTypes overlays run-types as it ships, edit rewriting a src file's text; root is the package root.
+// shippedRunTypes overlays run-types as it ships, each file's text passed through edit.
 func shippedRunTypes(t *testing.T, edit func(rel, content string) string) (overlay map[string]string, root string) {
 	t.Helper()
 	shipped, err := testfixtures.ShippedMarkerPackage()
