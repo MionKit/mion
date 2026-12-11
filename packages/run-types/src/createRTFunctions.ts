@@ -240,23 +240,14 @@ function createRTFunction<F extends AnyFn>(fnName: string, identityFn: F): (val?
 
 // =============================================================================
 // Standard family wrappers.
-//
-// The trailing `as unknown as Create...Fn` cast restores the generic <T>
-// signature the Go-side marker scanner reads to identify call sites. <T>
-// only exists at the type-checker layer and is erased before execution.
-// Each signature set is an interface, not a function type: scriptc calls an inline
-// `createX<T>()(v)` statically only through an interface.
+// The `as unknown as Create...Fn` cast restores the generic <T> the Go marker scanner reads at call sites.
+// Interfaces, not function types: scriptc calls an inline `createX<T>()(v)` statically only through an interface.
 // =============================================================================
 
 const identityValueFn = (v: unknown) => v;
 const getValidationErrorsIdentity: GetValidationErrorsFn = () => [];
 
-// Two overloads, run-type form FIRST: TS tries overloaded call signatures top-to-bottom, and a
-// `RunType<T>` arg must be tried before the `val?: T` reflection form, which would otherwise absorb
-// it as `T = RunType<…>`. In the run-type form `createValidateFn(rt)` the call IS the injection site
-// — `T` comes off `rt: RunType<T>` and is reflected through the trailing marker, with no `runType.id`
-// read and no ref-tracing. Both overloads share the runtime impl (slot0 ignored, options @slot1,
-// injected id @slot2).
+// `RunType<T>` signatures first: TS tries overloads in order, and `val?: T` would take a RunType as `T = RunType<…>`.
 interface CreateValidateFn {
   <T>(
     runType: RunType<T>,
@@ -305,8 +296,6 @@ export const createGetValidationErrorsFn = createTypeFnArgsFunction<GetValidatio
   'createGetValidationErrorsFn',
   getValidationErrorsIdentity
 ) as unknown as CreateGetValidationErrorsFn;
-
-// Leaf families take no options: a slot would let callers pass values the Go emitter silently ignores.
 
 interface CreateRemoveUnknownKeysFn {
   <T>(
@@ -383,8 +372,7 @@ interface CreateFormatTransformFn {
   <T>(runType: RunType<T>, id?: InjectTypeFnArgs<T, 'formatTransform'>): FormatTransformFn<T>;
   <T>(val?: T, id?: InjectTypeFnArgs<T, 'formatTransform'>): FormatTransformFn<T>;
 }
-// createFormatTransformFn returns a `(value) => transformedValue` for `T`. Identity
-// fallback covers both noop-format types and the no-plugin case.
+// Identity fallback covers both noop-format types and the no-plugin case.
 export const createFormatTransformFn = createRTFunction<FormatTransformFn<unknown>>( // scriptc-allow SC6107
   'createFormatTransformFn',
   identityValueFn

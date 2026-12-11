@@ -308,8 +308,8 @@ describe('scriptc strict typed fast path', () => {
     );
   });
 
-  // Inline calls on both call shapes, one case per factory: scriptc counts a dynamic call once per function.
-  // Reuses types and options the cases above already build, so the strict pin measures the call, not new generated code.
+  // One case per factory: scriptc counts a dynamic call once per function.
+  // Reuses types and options from the cases above, so the strict pin measures the call, not new generated code.
   it('inline createJsonEncoderFn<T>()(v) and createJsonEncoderFn(val)(v)', () => {
     expect(createJsonEncoderFn<PlainUser>()(samplePlainUser)).toBe(createJsonEncoderFn(samplePlainUser)(samplePlainUser));
   });
