@@ -11,7 +11,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// nestedContainersDump is `{obj: Inner; arr: Inner[]; map: Map<string, Inner>; set: Set<Inner>}` with `Inner = {name: Lowercase}`.
+// nestedContainersDump is `{obj: Inner; arr: Inner[]; map: Map<string, Inner>; set: Set<Inner>; tup: [string, ...Lowercase[]]}`
+// with `Inner = {name: Lowercase}`.
 func nestedContainersDump() protocol.Dump {
 	position0, position1 := 0, 1
 	nodes := []*reflection.RunType{
@@ -30,7 +31,12 @@ func nestedContainersDump() protocol.Dump {
 		{ID: "pArr", Kind: reflection.KindPropertySignature, Name: "arr", IsSafeName: true, Child: makeRef("arr")},
 		{ID: "pMap", Kind: reflection.KindPropertySignature, Name: "map", IsSafeName: true, Child: makeRef("map")},
 		{ID: "pSet", Kind: reflection.KindPropertySignature, Name: "set", IsSafeName: true, Child: makeRef("set")},
-		{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pObj"), makeRef("pArr"), makeRef("pMap"), makeRef("pSet")}},
+		{ID: "tm0", Kind: reflection.KindTupleMember, Position: &position0, Child: makeRef("str")},
+		{ID: "tmRest", Kind: reflection.KindTupleMember, Position: &position1, Flags: []string{"rest"}, Child: makeRef("lower")},
+		{ID: "tup", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("tm0"), makeRef("tmRest")}},
+		{ID: "pTup", Kind: reflection.KindPropertySignature, Name: "tup", IsSafeName: true, Child: makeRef("tup")},
+		{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pObj"), makeRef("pArr"), makeRef("pMap"), makeRef("pSet"),
+			makeRef("pTup")}},
 	}
 	return protocol.Dump{RunTypes: nodes}
 }
@@ -82,11 +88,36 @@ func TestRenderFormatTransform_CastsBrandedWrites(t *testing.T) {
 	opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}
 	rendered := joinEntries(t, FamilyByKey("formatTransform").Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "inner"}}))
 	rendered += joinEntries(t, FamilyByKey("formatTransform").Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "root"}}))
-	if !strings.Contains(rendered, "v.name = (v.name.toLowerCase()) as T_lower") || !strings.Contains(rendered, "v.arr[i0]!.name = (v.arr[i0]!.name.toLowerCase()) as T_lower") {
+	if !strings.Contains(rendered, "v.name = (v.name.toLowerCase()) as T_lower") || !strings.Contains(rendered, "v.arr[i0]!.name = (v.arr[i0]!.name.toLowerCase()) as T_lower") ||
+		!strings.Contains(rendered, "v.tup[i1]! = (v.tup[i1]!.toLowerCase()) as T_lower") {
 		t.Errorf("format write-back must cast to T_lower:\n%s", rendered)
 	}
 	if strings.Contains(rendered, "as unknown as") || strings.Contains(rendered, "v: any") {
 		t.Errorf("format body must be typed:\n%s", rendered)
+	}
+}
+
+// TestRenderFormatTransform_ReadonlyStaysLoose: TS refuses a write to a readonly member or array, so that body keeps `v: any`.
+func TestRenderFormatTransform_ReadonlyStaysLoose(t *testing.T) {
+	lower := &reflection.RunType{ID: "lower", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat",
+		Params: map[string]any{"transform": map[string]any{"lowercase": true}}}}
+	opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}
+	for _, tc := range []struct {
+		name  string
+		nodes []*reflection.RunType
+	}{
+		{"readonly property", []*reflection.RunType{lower,
+			{ID: "p", Kind: reflection.KindPropertySignature, Name: "name", IsSafeName: true, Readonly: true, Child: makeRef("lower")},
+			{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("p")}}}},
+		{"readonly array", []*reflection.RunType{lower,
+			{ID: "arr", Kind: reflection.KindArray, Readonly: true, Child: makeRef("lower")},
+			{ID: "p", Kind: reflection.KindPropertySignature, Name: "tags", IsSafeName: true, Child: makeRef("arr")},
+			{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("p")}}}},
+	} {
+		rendered := joinEntries(t, FamilyByKey("formatTransform").Collect(protocol.Dump{RunTypes: tc.nodes}, opts, []ExtraRoot{{ID: "root"}}))
+		if !strings.Contains(rendered, "(v: any): any") {
+			t.Errorf("%s: format body must stay loose:\n%s", tc.name, rendered)
+		}
 	}
 }
 
