@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-11
 ---
 
@@ -81,47 +81,64 @@ Facts that bear on the layout:
   `.mion/vendor/`, a manifest, peer dependencies on the mion packages. It ships no JavaScript entry, so scriptc does
   not read it, but it reaches the mion packages' `.d.ts` and must keep working with the new layout.
 
-## Plan
+## Plan (as built)
 
-1. **Route 2 for `@mionjs/run-types`** (recommended: the only layout that builds today). The package build copies
-   each `src/**/*.ts` beside its `dist/**/*.js` (a step after `mion compile` in the `build` script, before or after
-   the hollow step, per the check above), `files` includes them, and `package.json` gets
-   `"scriptc": {"source": true}`. Node keeps loading the `.js`; bundlers keep the `default` / `import` entries.
-2. **`.d.ts` stays**: keep `types` → `dist/*.d.ts` (a `types` → `.ts` mapping would make every plain-TS consumer
-   type-check mion's sources under its own flags). Verify, not assume: the consumer lanes (Tests) type-check a
-   plain-TS client with strict flags of its own; if the `.ts` beside each `.d.ts` leaks into that check (the lookup
-   order above), ship the `.ts` under a separate folder only route 2 can still find, or bring route 1 back once
-   scriptc resolves it.
-3. **Other `@mionjs` packages** a native app imports: the same three changes, one package at a time, only for
-   packages whose runtime a scriptc build reaches (start with the ones the `mion-consumer` scriptc app imports).
-4. **`mion api-types`**: build the types package from the new layout and check it ships no `.ts` source and still
-   resolves the mion packages' `.d.ts` only (`apitypes` tests, plus the consumer lane below).
-5. Drop the source link from the in-repo builds where the shipped layout now does the job:
-   `scripts/core/scriptc-suites.mjs` and `scripts/website/bench-data/scriptc-bench.mjs` `linkPackage()`, and
-   `linkRuntimeSource` in `scriptcbuild/build_test.go`, each only if it is no longer needed for in-repo sources.
-6. Clear the runtime warnings listed above where a typed rewrite is small; a needed dynamic boundary gets a
-   hand-written `// scriptc-allow <code>` with the reason in the line's comment.
+Route 2 needed one change the probe above did not show: with the `.ts` beside the `.d.ts`, a plain-TS consumer
+(NodeNext, `skipLibCheck`, strict flags of its own) loaded 44 shipped `.ts` files and failed with 98 errors (TS5097
+and others), because `./x.js` in a `.d.ts` resolves to `x.ts` first. Probed layouts, `scriptc 0.5.1`:
 
-## Tests
+| Layout | Strict build | Strict plain-TS client |
+| --- | --- | --- |
+| `.js` + `.ts` + `.d.ts` in `dist`, flag | passes | 98 errors |
+| `.ts` in `src/` (not beside `.js`), nested `scriptc` types condition, flag | SC1090 | clean |
+| `.d.ts` in `dist/types`, no nested condition | SC8005 (read as a Node island) | clean |
+| `.d.ts` in `dist/types`, nested condition, no flag | SC1010 | clean |
+| **`.d.ts` in `dist/types`, nested condition, flag** | **passes** | **clean** |
 
-- Pre-publish e2e, a scriptc consumer lane (`container/pre-publish-e2e/`, registered in `scripts/ci/lanes.mjs`): it
-  installs the packed `@mionjs/*` packages from the throwaway registry, runs `mion compile --target scriptc
-  --scriptc-entry ...` on a flat typed app, expects a clean strict build, and runs the binary. The lane's image needs
-  scriptc and clang.
-- The same lanes check the `.d.ts` choice: a plain-TS client with strict flags of its own type-checks against the
-  packed packages without reading any shipped `.ts`.
-- `mion-api-types` lane: the types package built from the new layout installs and type-checks in its client as today.
-- Go, gated on a real scriptc (skip with a reason when absent, like `scriptcbuild/build_test.go`): a project with a
-  real copy of the packed package (no source link) builds a flat typed program with no
-  `internal-scriptc-runtime-error`; both `getRunTypeId` call shapes as paired tests.
-- If the runtime warnings are cleared: the same tests assert no warning either.
+1. `@mionjs/run-types`: `tsconfig.build.json` `declarationDir: "dist/types"` (`mion compile` refuses a declaration
+   dir outside `outDir`, `config-output-outside-out-dir`). `package.json` gets `"scriptc": {"source": true}`, top
+   `types` → `./dist/types/index.d.ts`, and each export
+   `{"source", "types": {"scriptc": "./dist/x.ts", "default": "./dist/types/x.d.ts"}, "default": "./dist/x.js"}`.
+   The build's last step, `scripts/core/ship-ts-sources.mjs`, copies `src/**/*.ts` (no spec, test or `.d.ts`) beside
+   the `.js`. The copies stay un-hollowed: scriptc builds the full built-in pure-fn bodies, as the in-repo scriptc
+   suites do from `src`.
+2. Everything that read `dist/*.d.ts`: the marker dist sentinels (`scripts/core/build.mjs`), the fixture tsconfig
+   `paths` (Go testfixtures, private-examples, typecost bench). The twoslash VFS and `scripts/website/site.mjs` read
+   a `types` object's `default`. Go `testfixtures.withoutSourceCondition` dropped every `source` key at any depth,
+   `"scriptc": {"source": true}` included: now `exports` / `imports` only, like `scripts/lib/publish-manifest.mjs`.
+3. Other `@mionjs` packages: unchanged. The scriptc lane's flat typed app reaches `@mionjs/run-types` only.
+4. `mion api-types`: no change. The mion packages stay peers, nothing is copied from them.
+5. In-repo source links kept (`scriptc-suites.mjs`, `scriptc-bench.mjs` `linkPackage()`, Go `linkRuntimeSource`):
+   they compile the repo's `src` and tests in one program before any dist exists.
+6. Runtime warnings kept, each line already carrying a hand-written `scriptc-allow`: SC6001 (`rtUtils.ts:99,240,320,
+   321,342`, `entryTuple.ts:446-449,711`, `jsonSchemaDoc.ts:34`, `issueMapping.ts:59`), SC6014 (`rtUtils.ts:99,320`,
+   `entryTuple.ts:711`), SC6107 (`deserializeClass`, `classSerializerRegistry.ts:220`). They are one-time setup
+   copies and the class rebuild boundary; warnings never fail the strict build.
+
+## Tests (as built)
+
+- Pre-publish e2e, `container/pre-publish-e2e/mion-scriptc/` (run in the mion container lane by
+  `scripts/release/e2e.mjs`, paths in `scripts/ci/lanes.mjs`): a flat typed app built with `npx mion compile --target
+  scriptc --scriptc-entry src/index.ts` against the packed packages; asserts no `internal-scriptc-runtime-error`, exit
+  0, and the binary prints `true {"id":1,"name":"Ada"}`. The image bakes scriptc (`_deps-mion`, the root's pin,
+  checked by `repo-contracts.test.ts`) and clang (Containerfile).
+- `mion-consumer` `packaged-sources.spec.ts`: a strict plain-TS client (NodeNext and Bundler,
+  `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, ...) importing every public
+  subpath lists no shipped `.ts` and type-checks clean; only `@mionjs/run-types` ships `.ts`, each beside its `.js`
+  and never beside a `.d.ts`.
+- `mion-api-types`: the types tarball carries no `.ts` source.
+- Go, gated on a real scriptc: `TestBuild_ShippedPackageBuilds_StaticForm` / `_ReflectionForm` build against
+  `testfixtures.ShippedMarkerPackage()` (the dist as the tarball ships it, no source link) and run the binary.
+  `realmarker_test.go` pins the manifest strip and the shipped layout. The `go suite` CI job now runs
+  `pnpm rebuild scriptc`, so these tests run in CI instead of skipping.
+- `repo-contracts.test.ts`: the manifest shape, `declarationDir`, the build's last step, `ship-ts-sources.mjs` itself.
 
 ## Docs
 
-- `container/website/content/02.runtypes/02.guide/06.native-scriptc.md`, section "Compiler Limits": drop the
-  runtime bullet from the warning, and the runtime mention in the warning under "Building a Native Binary".
-- `container/website/content/01.rpc/07.devtools/04.api-types.md`: only if the types package changes.
-- `container/website/content/01.rpc/07.devtools/03.cli.md`: none unless a new flag appears.
+- `container/website/content/02.runtypes/02.guide/06.native-scriptc.md`: the runtime bullet dropped from
+  "Compiler Limits", the runtime mention dropped from the warning under "Building a Native Binary", and a note that
+  the installed runtime compiles as typed code with nothing to set up.
+- `04.api-types.md`, `03.cli.md`: unchanged (types package and flags unchanged).
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example
 this change touched, review its report against the code, and commit it as its own commit.
