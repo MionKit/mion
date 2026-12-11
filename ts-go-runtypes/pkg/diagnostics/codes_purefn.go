@@ -142,11 +142,11 @@ const myFn = registerPureFnFactory((utl) => (input) => utl.usePureFn(slugify)(in
 		{Code: CodePureFnTooManyCopiedTypes, Family: FamilyPureFn, Level: LevelRuntimeError, Scope: ScopeNotSource, Raised: RaisedTypedEmit, Title: "Pure fn copies too many types into its typed module",
 			// No Example: it needs more than 20 copied types and a typed build, which the example scan does not run.
 			Headline: "Pure fn `{fn}` copies {count} types into its typed module, more than {limit}: {names}.",
-			Summary:  "A typed build (`--emit-mode ts`, which a native build uses) copies every type a pure function names, and every type those name, into the function's module. A large model or a package type can pull in hundreds, copied again for each pure function. Type the parameters with a small local type holding only the fields the function reads.",
+			Summary:  "A typed build (`--emit-mode ts`, which a native build uses) copies every type a pure function names into its module, and every type those name. A large model or a package type can pull in hundreds, copied again for each pure function. Type the parameters with a small local type holding only the fields the function reads.",
 			Fix: `interface UserName {
   name: string;
 }
-const greet = registerPureFnFactory((utl) => (user: UserName): string => 'hi ' + user.name);`,
+const greet = registerPureFn((user: UserName): string => 'hi ' + user.name);`,
 		},
 	} {
 		Register(definition)
