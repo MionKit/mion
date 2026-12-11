@@ -14,10 +14,9 @@ Generated validators and formats call shared helper functions, "pure functions",
 compiler extracts each body and ships it in a pure-function module. Under `mion compile --target scriptc` that
 module is typed by `createPureFnTS` (`ts-go-runtypes/pkg/cachegen/purefunctions/typedcode.go:9`), which starts
 from the JS-stripped body (`Entry.Code`, `purefunctions/walker.go:16-26`) and re-annotates it with
-`tsannotate.FunctionAllowDynamic` (`ts-go-runtypes/pkg/cachegen/tsannotate/tsannotate.go:40`): every
-parameter without a type becomes `: any`, and a function with such a parameter gets
-`// scriptc-allow SC6101 SC6107` (`dynamicAllowBlockInsertion`, `tsannotate.go:74-93`). So the author's types are
-lost and the helper runs on scriptc's dynamic tier (runtime-typed objects, slower).
+`tsannotate.Function` (`ts-go-runtypes/pkg/cachegen/tsannotate/tsannotate.go:35`): every parameter without a type
+becomes `: any`. So the author's types are lost, the helper runs on scriptc's dynamic tier (runtime-typed objects,
+slower), and the strict build `mion compile` runs reports it.
 
 Several built-ins are also untyped on purpose, written for any object:
 
@@ -66,10 +65,8 @@ tier in the suites and 43 in the bench. With the allow comments stripped, the st
    it structurally from the checker (`{version: string}`), never `any`. The typed text goes through the same comment
    stripping as the JS body (`purefunctions/comments.go`), and the id hash keeps reading the JS body (`CodeHash(code)`,
    `purefunctions/walker.go:483`) so pure-function ids do not change. A parameter the author left untyped keeps `: any`;
-   the scriptc build reports it at the user's registration. Whether `createPureFnTS` still calls
-   `tsannotate.FunctionAllowDynamic` or already calls `tsannotate.Function` when this lands (the generated allow
-   comments are being removed by separate work), the typed text must not pass through the re-annotation of parameters it
-   already typed.
+   the scriptc build reports it at the user's registration. The typed text must not pass through `tsannotate.Function`'s
+   re-annotation of parameters it already typed.
 3. **Generic object helpers under `target: 'scriptc'`.** For each `any`-by-design helper, decide by a strict-build
    probe and record the decision here:
    - Key counting / unknown-key checks on a value typed `T_<id>` or `W_<id>`: the struct cannot hold undeclared
@@ -110,8 +107,6 @@ this change touched, review its report against the code, and commit it as its ow
 
 ## Out of scope
 
-- Deleting `FunctionAllowDynamic` and the other generated allow comments: separate work, which may land before or
-  after this one.
 - Hand-written `// scriptc-allow` comments in `packages/run-types/src` runtime glue outside the pure functions.
 
 ## Done when
