@@ -192,8 +192,9 @@ var (
 	sigEncoderLoose = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "string | undefined", loose: true}
 	sigDecoder      = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T"}
 	sigDecoderLoose = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T", loose: true}
-	// The schema fn ignores its walker arg slot: an optional `undefined` keeps it off scriptc's dynamic tier.
-	sigJsonSchema = tsSignature{params: "()", innerArgs: []string{"?undefined"}, result: "JsonSchemaDoc"}
+	// The schema fn ignores its walker arg slot: an optional `undefined` keeps it off scriptc's dynamic tier. Loose:
+	// scriptc throws building the literal as the recursive JsonSchemaDoc union (features/jsonSchemaUnionWire).
+	sigJsonSchema = tsSignature{params: "()", innerArgs: []string{"?undefined"}, result: "JsonSchemaDoc", loose: true}
 	sigClassName  = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "string | null"}
 )
 
