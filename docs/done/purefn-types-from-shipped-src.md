@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-11
 ---
 
@@ -65,3 +65,17 @@ No page: the typed output just gets more precise. Record the behaviour in the do
 - A consumer `ts` build types run-types' built-ins from its shipped `src`; js builds never read it.
 - The `SetProgram` binding order is fixed and pinned.
 - Go tests, `pnpm test`, CI green; the simplify-comments pass ran on every touched source file, committed alone.
+
+## As built
+
+- `purefnindex` `typedCodeOf`: a served row takes the index's `typedCode`; failing that, in a typed session
+  (`Host.Cache.Typed()`), the typed body from one typed extraction over the package's shipped `src`
+  (`typedFromSource`, memoised per package index). A package shipping no `src` and a non-ts session stay loose.
+- An id hashes its body, so a `src` that differs from the artifact names other ids and types none of the served ones.
+- An extract error leaves the bodies loose and is reported as a new warning, `purefn-src-untyped` (package + side
+  program error), not `purefn-artifact-unreadable` as planned: that code says the artifact could not be read, while
+  here it read fine and its rows are served. Pinned in `purefnindex` and by a resolver internal test.
+- Found while prototyping: `SetProgram` bound the index to the previous Program's per-file memo before resetting it; it now
+  binds after the reset.
+- Not done: building the typed program per demanded file instead of per package. One program per package per `ts`
+  session, only when a served row lacks typed text, is the cost accepted here.
