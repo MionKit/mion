@@ -7,19 +7,19 @@ import (
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
+	"github.com/microsoft/typescript-go/shim/core"
+	"github.com/microsoft/typescript-go/shim/parser"
 	"github.com/microsoft/typescript-go/shim/scanner"
+	"github.com/microsoft/typescript-go/shim/tspath"
 	vfspkg "github.com/microsoft/typescript-go/shim/vfs"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/comptimeargs"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 )
 
-// publicRunTypesNames are the run-types types a typed module imports by name (entrymodules' runtimeTypeModules).
-var publicRunTypesNames = map[string]bool{
-	"RTValidationError": true, "RTValidationErrorPathSegment": true, "FnTypeEntry": true, "MissingEntry": true,
-	"PureFnEntry": true, "PureFnId": true, "RTUtils": true, "RunTypeBundleEntry": true, "RunTypeEntry": true,
-	"RunTypeFacadeEntry": true,
-}
+// publicRunTypesNames are the run-types types a typed module imports by name.
+var publicRunTypesNames = entrymodules.RuntimeTypeNames()
 
 // typeCopier renders a pure fn's body with its types kept: a module-level alias or interface the body names is
 // copied in as a body-local declaration, so the text needs no import and survives the `mion-pure-fns/` artifact.
@@ -37,12 +37,10 @@ func newTypeCopier(typeChecker *checker.Checker, fs vfspkg.FS, root *ast.Node) *
 	for name := range publicRunTypesNames {
 		copier.taken[name] = true
 	}
-	// A name the body declares itself stays the body's.
+	// A type name the body declares or keeps as written stays the body's: no copy may shadow it.
 	var collect ast.Visitor
 	collect = func(node *ast.Node) bool {
-		if name := node.Name(); name != nil && name.Kind == ast.KindIdentifier && isDeclarationKind(node.Kind) {
-			copier.taken[name.Text()] = true
-		}
+		copier.reserveTypeName(root, node)
 		node.ForEachChild(collect)
 		return false
 	}
@@ -50,12 +48,26 @@ func newTypeCopier(typeChecker *checker.Checker, fs vfspkg.FS, root *ast.Node) *
 	return copier
 }
 
-func isDeclarationKind(kind ast.Kind) bool {
-	switch kind {
-	case ast.KindTypeAliasDeclaration, ast.KindInterfaceDeclaration, ast.KindClassDeclaration, ast.KindEnumDeclaration:
+// reserveTypeName is the collect walk's one switch: it reports whether node's kind has an arm.
+func (copier *typeCopier) reserveTypeName(root, node *ast.Node) bool {
+	switch node.Kind {
+	case ast.KindTypeAliasDeclaration, ast.KindInterfaceDeclaration, ast.KindClassDeclaration, ast.KindEnumDeclaration, ast.KindTypeParameter:
+		if name := node.Name(); name != nil && name.Kind == ast.KindIdentifier {
+			copier.taken[name.Text()] = true
+		}
+		return true
+	case ast.KindTypeReference:
+		typeName := node.AsTypeReferenceNode().TypeName
+		if typeName.Kind == ast.KindIdentifier && copier.keeps(copier.symbolOf(typeName), root) {
+			copier.taken[typeName.Text()] = true
+		}
 		return true
 	}
 	return false
+}
+
+func (copier *typeCopier) symbolOf(typeName *ast.Node) *ast.Symbol {
+	return comptimeargs.ResolveImportAlias(copier.typeChecker, copier.typeChecker.GetSymbolAtLocation(typeName))
 }
 
 // typedLowerings brand each lowered dep id, which getPureFn's parameter type asks for.
@@ -94,6 +106,17 @@ func typedPureFnCode(typeChecker *checker.Checker, fs vfspkg.FS, sourceFile *ast
 	return strings.Join(copier.copies, "\n") + "\n" + text
 }
 
+// TypedStripsToCode reports whether typedCode, types stripped, is code: the id hashes one, scriptc compiles the other.
+func TypedStripsToCode(code, typedCode string) bool {
+	const path = "/typed.ts"
+	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: path, Path: tspath.Path(path)}, "function f(){"+typedCode+"}", core.ScriptKindTS)
+	if len(sourceFile.Diagnostics()) > 0 || len(sourceFile.Statements.Nodes) != 1 {
+		return false
+	}
+	stripped := stripTypesFromBlock(sourceFile, sourceFile.Statements.Nodes[0].Body(), nil)
+	return strings.Join(strings.Fields(stripped), "") == strings.Join(strings.Fields(code), "")
+}
+
 // render returns node's text, comments dropped, extra ranges applied and every type name it holds resolved.
 func (copier *typeCopier) render(sourceFile *ast.SourceFile, node *ast.Node, extra []textRange) string {
 	ranges := append([]textRange(nil), extra...)
@@ -102,21 +125,10 @@ func (copier *typeCopier) render(sourceFile *ast.SourceFile, node *ast.Node, ext
 	return spliceRanges(sourceFile.Text()[node.Pos():node.End()], ranges, node.Pos())
 }
 
-// visitTypeNames finds the type names a rendered span holds: the one walk is ForEachChild, a few kinds have an arm.
+// visitTypeNames finds the type names a rendered span holds; a node an arm replaced whole keeps no child range.
 func (copier *typeCopier) visitTypeNames(sourceFile *ast.SourceFile, root, node *ast.Node, ranges *[]textRange) {
-	switch node.Kind {
-	case ast.KindTypeReference:
-		copier.transformTypeReference(sourceFile, root, node, node.AsTypeReferenceNode().TypeName, ranges)
-	case ast.KindExpressionWithTypeArguments:
-		if ast.IsHeritageClause(node.Parent) {
-			copier.transformTypeReference(sourceFile, root, node, node.AsExpressionWithTypeArguments().Expression, ranges)
-		}
-	case ast.KindTypeQuery:
-		copier.transformTypeQuery(sourceFile, root, node, ranges)
-	case ast.KindImportType:
-		copier.transformImportType(sourceFile, root, node, ranges)
-	case ast.KindParameter:
-		copier.transformParameter(node, ranges)
+	if _, replaced := copier.transformTypeName(sourceFile, root, node, ranges); replaced {
+		return
 	}
 	node.ForEachChild(func(child *ast.Node) bool {
 		copier.visitTypeNames(sourceFile, root, child, ranges)
@@ -124,62 +136,106 @@ func (copier *typeCopier) visitTypeNames(sourceFile *ast.SourceFile, root, node 
 	})
 }
 
+// transformTypeName is the walk's one switch: visited says an arm answered, replaced that it rewrote the whole node.
+func (copier *typeCopier) transformTypeName(sourceFile *ast.SourceFile, root, node *ast.Node, ranges *[]textRange) (visited, replaced bool) {
+	switch node.Kind {
+	case ast.KindTypeReference:
+		return true, copier.transformTypeReference(sourceFile, root, node, node.AsTypeReferenceNode().TypeName, ranges)
+	case ast.KindExpressionWithTypeArguments:
+		if !ast.IsHeritageClause(node.Parent) {
+			return false, false
+		}
+		return true, copier.transformTypeReference(sourceFile, root, node, node.AsExpressionWithTypeArguments().Expression, ranges)
+	case ast.KindTypeQuery:
+		return true, copier.transformTypeQuery(sourceFile, root, node, ranges)
+	case ast.KindImportType:
+		return true, copier.transformImportType(sourceFile, root, node, ranges)
+	case ast.KindParameter:
+		copier.transformParameter(root, node, ranges)
+		return true, false
+	}
+	return false, false
+}
+
 // transformTypeReference keeps a local or global name, copies a module alias or interface, and types anything else `any`.
-func (copier *typeCopier) transformTypeReference(sourceFile *ast.SourceFile, root, reference, typeName *ast.Node, ranges *[]textRange) {
-	symbol := comptimeargs.ResolveImportAlias(copier.typeChecker, copier.typeChecker.GetSymbolAtLocation(typeName))
+func (copier *typeCopier) transformTypeReference(sourceFile *ast.SourceFile, root, reference, typeName *ast.Node, ranges *[]textRange) bool {
+	symbol := copier.symbolOf(typeName)
 	nameStart := scanner.SkipTrivia(sourceFile.Text(), typeName.Pos())
 	written := sourceFile.Text()[nameStart:typeName.End()]
 	name, keep := copier.localName(symbol, root)
 	switch {
 	case keep:
-		return
+		copier.taken[written] = true
 	case name != "":
 		if name != written {
 			*ranges = append(*ranges, textRange{Start: nameStart, End: typeName.End(), Text: name})
 		}
 	default:
 		*ranges = append(*ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), reference.Pos()), End: reference.End(), Text: "any"})
+		return true
 	}
+	return false
 }
 
 // transformImportType names `import('./x').T` by its copy: the specifier is relative to a file the module is not in.
-func (copier *typeCopier) transformImportType(sourceFile *ast.SourceFile, root, importType *ast.Node, ranges *[]textRange) {
+func (copier *typeCopier) transformImportType(sourceFile *ast.SourceFile, root, importType *ast.Node, ranges *[]textRange) bool {
 	start := scanner.SkipTrivia(sourceFile.Text(), importType.Pos())
 	data := importType.AsImportTypeNode()
 	if !data.IsTypeOf && data.Qualifier != nil {
-		symbol := comptimeargs.ResolveImportAlias(copier.typeChecker, copier.typeChecker.GetSymbolAtLocation(data.Qualifier))
-		if name, keep := copier.localName(symbol, root); name != "" && !keep {
+		if name, keep := copier.localName(copier.symbolOf(data.Qualifier), root); name != "" && !keep {
 			*ranges = append(*ranges, textRange{Start: start, End: data.Qualifier.End(), Text: name})
-			return
+			return false
 		}
 	}
 	*ranges = append(*ranges, textRange{Start: start, End: importType.End(), Text: "any"})
+	return true
 }
 
-// transformParameter writes the `any` an untyped, uncontextual parameter has: the module may check under noImplicitAny.
-func (copier *typeCopier) transformParameter(param *ast.Node, ranges *[]textRange) {
+// transformParameter writes the `any` an untyped parameter has where nothing types it: the module checks under noImplicitAny.
+func (copier *typeCopier) transformParameter(root, param *ast.Node, ranges *[]textRange) {
 	decl := param.AsParameterDeclaration()
 	if decl.Type != nil || param.Parent == nil || param.Parent.Kind == ast.KindSetAccessor {
 		return
 	}
-	if copier.typeChecker.GetTypeAtLocation(param).Flags()&checker.TypeFlagsAny == 0 {
+	// A default value types it; so does a context, `arr.map((x) => …)`.
+	if decl.Initializer != nil || copier.contextuallyTyped(root, param.Parent) {
 		return
-	}
-	annotation := ": any"
-	if decl.QuestionToken == nil && decl.Initializer == nil && decl.DotDotDotToken == nil && !ast.IsBindingPattern(decl.Name()) {
-		annotation = "?: any"
 	}
 	at := decl.Name().End()
 	if decl.QuestionToken != nil {
 		at = decl.QuestionToken.End()
-		annotation = ": any"
 	}
 	if isBareArrowParameter(param) {
 		start := scanner.SkipTrivia(ast.GetSourceFileOfNode(param).Text(), param.Pos())
-		*ranges = append(*ranges, textRange{Start: start, End: start, Text: "("}, textRange{Start: at, End: at, Text: annotation + ")"})
+		*ranges = append(*ranges, textRange{Start: start, End: start, Text: "("}, textRange{Start: at, End: at, Text: ": any)"})
 		return
 	}
-	*ranges = append(*ranges, textRange{Start: at, End: at, Text: annotation})
+	*ranges = append(*ranges, textRange{Start: at, End: at, Text: ": any"})
+}
+
+// contextuallyTyped: a function expression typed by where it is written, inside the span; the registration call
+// that types the pure fn itself is not shipped.
+func (copier *typeCopier) contextuallyTyped(root, fn *ast.Node) bool {
+	if fn.Kind != ast.KindFunctionExpression && fn.Kind != ast.KindArrowFunction || fn == root || returnedBy(root, fn) {
+		return false
+	}
+	return checker.Checker_getContextualType(copier.typeChecker, fn, checker.ContextFlagsNone) != nil
+}
+
+// returnedBy: fn is what the factory body root returns.
+func returnedBy(root, fn *ast.Node) bool {
+	node := fn
+	for node.Parent != nil && node.Parent.Kind == ast.KindParenthesizedExpression {
+		node = node.Parent
+	}
+	if node == root {
+		return true
+	}
+	if node.Parent == nil || node.Parent.Kind != ast.KindReturnStatement {
+		return false
+	}
+	owner := ast.GetContainingFunction(node.Parent)
+	return owner != nil && owner.Body() == root
 }
 
 // isBareArrowParameter is `x => …`, which takes an annotation only once parenthesised.
@@ -194,11 +250,11 @@ func isBareArrowParameter(param *ast.Node) bool {
 
 // transformTypeQuery keeps `typeof x` for an x the span or the platform declares, else prints x's type when it names
 // nothing (an `as const` list), else `any`.
-func (copier *typeCopier) transformTypeQuery(sourceFile *ast.SourceFile, root, query *ast.Node, ranges *[]textRange) {
+func (copier *typeCopier) transformTypeQuery(sourceFile *ast.SourceFile, root, query *ast.Node, ranges *[]textRange) bool {
 	exprName := query.AsTypeQueryNode().ExprName
 	symbol := copier.typeChecker.GetSymbolAtLocation(exprName)
 	if symbol != nil && (declaredInside(symbol, root) || isGlobalSymbol(symbol)) {
-		return
+		return false
 	}
 	text := "any"
 	if printed := copier.typeChecker.TypeToStringEx(copier.typeChecker.GetTypeAtLocation(query), nil, checker.TypeFormatFlagsNoTruncation, nil); namesNothing(printed) {
@@ -208,6 +264,7 @@ func (copier *typeCopier) transformTypeQuery(sourceFile *ast.SourceFile, root, q
 		}
 	}
 	*ranges = append(*ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), query.Pos()), End: query.End(), Text: text})
+	return true
 }
 
 var (
@@ -233,15 +290,18 @@ func namesNothing(printed string) bool {
 }
 
 // localName answers keep for a name valid as written; else the name of its body-local copy, empty when none can exist.
+// A copy's own name comes first, so a self-referencing declaration reads its copy, not a same-named body type.
 func (copier *typeCopier) localName(symbol *ast.Symbol, root *ast.Node) (string, bool) {
-	if symbol == nil || symbol.Flags&ast.SymbolFlagsTypeParameter != 0 || declaredInside(symbol, root) || isGlobalSymbol(symbol) {
+	if symbol != nil {
+		if name, ok := copier.names[symbol]; ok {
+			return name, false
+		}
+	}
+	if copier.keeps(symbol, root) {
 		return "", true
 	}
 	if publicRunTypesNames[symbol.Name] && len(symbol.Declarations) > 0 && marker.DeclaringModuleOfNode(symbol.Declarations[0], copier.fs) == marker.DefaultModule {
 		return symbol.Name, false
-	}
-	if name, ok := copier.names[symbol]; ok {
-		return name, false
 	}
 	if !copyable(symbol) {
 		return "", false
@@ -251,12 +311,21 @@ func (copier *typeCopier) localName(symbol *ast.Symbol, root *ast.Node) (string,
 		name = symbol.Name + "_" + strconv.Itoa(i)
 	}
 	copier.taken[name] = true
-	// Named before rendering, so a self-referencing declaration reads its own copy.
 	copier.names[symbol] = name
 	for _, declaration := range symbol.Declarations {
-		copier.copies = append(copier.copies, copier.renderDeclaration(declaration, name))
+		// Rendered first: it appends the copies it depends on.
+		copy := copier.renderDeclaration(declaration, name)
+		copier.copies = append(copier.copies, copy)
 	}
 	return name, false
+}
+
+// keeps: a name valid as written; an outer type parameter is not, the factory is emitted without it.
+func (copier *typeCopier) keeps(symbol *ast.Symbol, root *ast.Node) bool {
+	if symbol == nil || declaredInside(symbol, root) {
+		return true
+	}
+	return symbol.Flags&ast.SymbolFlagsTypeParameter == 0 && isGlobalSymbol(symbol)
 }
 
 // renderDeclaration copies one alias or interface declaration under name, without its export / declare modifiers.
@@ -308,16 +377,18 @@ func isGlobalSymbol(symbol *ast.Symbol) bool {
 		if sourceFile == nil {
 			continue
 		}
-		if typeid.IsBundledLibFile(sourceFile.FileName()) || !ast.IsExternalModule(sourceFile) || insideGlobalAugmentation(declaration) {
+		if typeid.IsBundledLibFile(sourceFile.FileName()) || typeid.InsideGlobalAugmentation(declaration) ||
+			(!ast.IsExternalModule(sourceFile) && !insideAmbientModule(declaration)) {
 			return true
 		}
 	}
 	return false
 }
 
-func insideGlobalAugmentation(declaration *ast.Node) bool {
+// insideAmbientModule: in `declare module "x"`, which a script file may hold, so the name needs an import.
+func insideAmbientModule(declaration *ast.Node) bool {
 	for node := declaration.Parent; node != nil; node = node.Parent {
-		if ast.IsGlobalScopeAugmentation(node) {
+		if node.Kind == ast.KindModuleDeclaration && node.Name() != nil && ast.IsStringLiteral(node.Name()) {
 			return true
 		}
 	}

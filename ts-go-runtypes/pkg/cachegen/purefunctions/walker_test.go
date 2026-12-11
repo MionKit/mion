@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
@@ -57,6 +58,17 @@ func extractFromOverlay(t *testing.T, files map[string]string) ([]Entry, []Diagn
 // options the extractor runs under (a test wiring a PureFnBindings resolver).
 func extractFromOverlayWith(t *testing.T, files map[string]string, mutate func(*marker.Options)) ([]Entry, []Diagnostic) {
 	t.Helper()
+	prog, typeChecker, abs := overlayProgram(t, files)
+	markerOpts := marker.WithDefaults(marker.Options{FS: prog.FS})
+	if mutate != nil {
+		mutate(&markerOpts)
+	}
+	return ExtractFromProgramCached(typeChecker, markerOpts, prog, abs, nil)
+}
+
+// overlayProgram builds the fixture program extractFromOverlay runs over; abs keeps the caller's file order.
+func overlayProgram(t *testing.T, files map[string]string) (*program.Program, *checker.Checker, []string) {
+	t.Helper()
 	cwd := tspath.NormalizePath(t.TempDir())
 	// A package.json at the root gives every fixture file a stable id: the id
 	// rule names the package a file belongs to, and a test that asserts one
@@ -90,11 +102,7 @@ func extractFromOverlayWith(t *testing.T, files map[string]string, mutate func(*
 			releaseLease()
 		}
 	})
-	markerOpts := marker.WithDefaults(marker.Options{FS: prog.FS})
-	if mutate != nil {
-		mutate(&markerOpts)
-	}
-	return ExtractFromProgramCached(typeChecker, markerOpts, prog, abs, nil)
+	return prog, typeChecker, abs
 }
 
 func TestExtract_HappyPath_FunctionExpression(t *testing.T) {

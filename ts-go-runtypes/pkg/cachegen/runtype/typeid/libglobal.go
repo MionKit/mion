@@ -77,7 +77,7 @@ func isPlatformDeclaration(declaration *ast.Node, environment Environment) bool 
 	if environment == nil || !sourceFile.IsDeclarationFile || !environment(sourceFile) {
 		return false
 	}
-	return !ast.IsExternalModule(sourceFile) || insideGlobalAugmentation(declaration)
+	return !ast.IsExternalModule(sourceFile) || InsideGlobalAugmentation(declaration)
 }
 
 // IsBundledLibFile is true only for the bundled tsgo lib, not a package file merely named like a default lib.
@@ -85,7 +85,8 @@ func IsBundledLibFile(fileName string) bool {
 	return IsDefaultLibFileName(fileName) && strings.HasPrefix(tspath.NormalizePath(fileName), bundledLibPrefix)
 }
 
-func insideGlobalAugmentation(declaration *ast.Node) bool {
+// InsideGlobalAugmentation: declared in a `declare global` block.
+func InsideGlobalAugmentation(declaration *ast.Node) bool {
 	for node := declaration.Parent; node != nil; node = node.Parent {
 		if ast.IsGlobalScopeAugmentation(node) {
 			return true

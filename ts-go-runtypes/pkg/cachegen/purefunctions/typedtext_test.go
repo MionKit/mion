@@ -3,6 +3,8 @@ package purefunctions
 import (
 	"strings"
 	"testing"
+
+	"github.com/microsoft/typescript-go/shim/ast"
 )
 
 func typedEntry(t *testing.T, files map[string]string, name string) Entry {
@@ -102,7 +104,7 @@ export const push = registerPureFnFactory(function () {
 	)
 }
 
-// An untyped parameter is `any` unless its context types it, as the author's checker sees it.
+// An untyped parameter is `any` unless its context types it, as the author's checker sees it; a required one stays required.
 func TestTypedCode_UntypedParameters(t *testing.T) {
 	entry := typedEntry(t, map[string]string{"a.ts": `
 import {registerPureFnFactory} from '@mionjs/run-types/runtime';
@@ -112,7 +114,7 @@ export const loose = registerPureFnFactory(function () {
     return list.map((item) => item + value).some(item => item.length > 0);
   };
 });`}, "loose")
-	wantTyped(t, entry, "_loose(value?: any, list: string[])", "map((item) => item + value)", "some(item => item.length")
+	wantTyped(t, entry, "_loose(value: any, list: string[])", "map((item) => item + value)", "some(item => item.length")
 }
 
 // The factory's first parameter is RTUtils by contract; lowered dep ids are branded for getPureFn.
@@ -140,26 +142,275 @@ export const unused = registerPureFnFactory(function (utl: RTUtils) {
 	}
 }
 
-// Every syntax kind that names a type has an arm: one fixture per kind, each resolved or typed `any`.
-func TestTypedCode_EveryTypeNameKindHasAnArm(t *testing.T) {
+// Untyped rest and destructured parameters are implicit any too; one with an initializer keeps its inferred type.
+func TestTypedCode_UntypedRestAndDestructuredParameters(t *testing.T) {
+	entry := typedEntry(t, map[string]string{"a.ts": `
+import {registerPureFnFactory} from '@mionjs/run-types/runtime';
+export const spread = registerPureFnFactory(function () {
+  // @ts-ignore: implicit anys on purpose
+  return function _spread({a, b}, count = 1, ...more) {
+    return [a, b, count, more.length].map((value) => value);
+  };
+});`}, "spread")
+	wantTyped(t, entry, "_spread({a, b}: any, count = 1, ...more: any)", "map((value) => value)")
+}
+
+// A reference typed `any` whole keeps no range from its type arguments, and copies none of them.
+func TestTypedCode_ReplacedReferenceDropsItsArguments(t *testing.T) {
 	entry := typedEntry(t, map[string]string{
-		"shapes.ts": "export interface Base {\n  id: number;\n}\nexport type Pair<V> = [V, V];\n",
+		"shapes.ts": "export class Box<V> { value?: V; }\nexport interface Other {\n  id: number;\n}\n",
 		"a.ts": `
 import {registerPureFnFactory} from '@mionjs/run-types/runtime';
-import type {Base} from './shapes.ts';
-export const kinds = registerPureFnFactory(function () {
-  interface Child extends Base {
-    name: string;
-  }
-  return function _kinds(child: Child, pair: import('./shapes.ts').Pair<string>, at: typeof import('./shapes.ts'), point: typeof Math, loose): number {
-    return child.id + pair.length + (at ? 1 : 0) + point.PI + (loose ? 1 : 0);
-  };
+import type {Box, Other} from './shapes.ts';
+export const unbox = registerPureFnFactory(function () {
+  return function _unbox(box: Box<Other>, fn: Box<(a: Other) => void>): boolean { return box !== undefined && fn !== undefined; };
 });`,
-	}, "kinds")
-	wantTyped(t, entry,
-		"interface Base {\n  id: number;\n}",        // KindExpressionWithTypeArguments, in a heritage clause
-		"child: Child, pair: Pair<string>, at: any", // KindTypeReference, KindImportType (both shapes)
-		"point: typeof Math, loose?: any",           // KindTypeQuery of a global, KindParameter
-		"type Pair<V> = [V, V];",
-	)
+	}, "unbox")
+	wantTyped(t, entry, "_unbox(box: any, fn: any): boolean")
+	if strings.Contains(entry.TypedCode, "Other") {
+		t.Errorf("a replaced reference still copies its arguments:\n%s", entry.TypedCode)
+	}
+}
+
+// A renamed copy reads its own new name, also inside its own body.
+func TestTypedCode_RenamedRecursiveCopy(t *testing.T) {
+	entry := typedEntry(t, map[string]string{
+		"tree.ts": "export interface Tree {\n  children: Tree[];\n}\n",
+		"a.ts": `
+import {registerPureFnFactory} from '@mionjs/run-types/runtime';
+import type {Tree as Node} from './tree.ts';
+export const size = registerPureFnFactory(function () {
+  type Tree = boolean;
+  return function _size(node: Node, deep: Tree): number { return deep ? node.children.length : 0; };
+});`,
+	}, "size")
+	wantTyped(t, entry, "interface Tree_1 {\n  children: Tree_1[];\n}", "_size(node: Tree_1, deep: Tree)")
+}
+
+// A copy never shadows a type parameter or a global the span keeps.
+func TestTypedCode_CopiesNeverShadowKeptNames(t *testing.T) {
+	entry := typedEntry(t, map[string]string{
+		"names.ts": "export type Key = string;\nexport type Map = {size: number};\n",
+		"a.ts": `
+import {registerPureFnFactory} from '@mionjs/run-types/runtime';
+import type {Key as K2, Map as AppMap} from './names.ts';
+export const pick = registerPureFnFactory(function () {
+  return function _pick<Key>(key: Key, other: K2, app: AppMap, real: Map<string, number>): number { return real.size + app.size + String(key).length + other.length; };
+});`,
+	}, "pick")
+	wantTyped(t, entry, "type Key_1 = string;", "type Map_1 = {size: number};", "key: Key, other: Key_1, app: Map_1, real: Map<string, number>")
+}
+
+// A generic factory's type parameter is gone from the emitted factory, so a use of it is `any`.
+func TestTypedCode_OuterTypeParameterIsAny(t *testing.T) {
+	entry := typedEntry(t, map[string]string{"a.ts": `
+import {registerPureFnFactory} from '@mionjs/run-types/runtime';
+export const same = registerPureFnFactory(function <T>() {
+  return function _same<U>(a: T, b: U): boolean { return (a as unknown) === b; };
+});`}, "same")
+	wantTyped(t, entry, "_same<U>(a: any, b: U)")
+}
+
+// A type from \`declare module "x"\` in a script file needs an import, so it cannot be kept as written.
+func TestTypedCode_AmbientModuleTypeIsNotGlobal(t *testing.T) {
+	entry := typedEntry(t, map[string]string{
+		"url.d.ts": "declare module 'legacy-url' {\n  interface UrlObject {\n    href: string;\n  }\n}\n",
+		"a.ts": `
+import {registerPureFnFactory} from '@mionjs/run-types/runtime';
+import type {UrlObject} from 'legacy-url';
+export const href = registerPureFnFactory(function () {
+  return function _href(url: UrlObject): string { return url.href; };
+});`,
+	}, "href")
+	wantTyped(t, entry, "_href(url: any): string")
+}
+
+// The typed text runs the same body the id hashes: strip its types and it is Code.
+func TestTypedCode_StripsToCode(t *testing.T) {
+	entries, _ := extractFromOverlay(t, map[string]string{
+		"shapes.ts": "export class Box<V> { value?: V; }\nexport type Key = string | number;\nexport interface Limits {\n  keys: Key[];\n}\n",
+		"a.ts": `
+import {registerPureFnFactory, type RTUtils} from '@mionjs/run-types/runtime';
+import type {Box, Limits} from './shapes.ts';
+export const base = registerPureFnFactory(function () {
+  // @ts-ignore: implicit anys on purpose
+  return function _base({a}, box: Box<Limits>, limits: Limits, ...rest): number { return a + limits.keys.length + rest.length + (box ? 1 : 0); };
+});
+export const twice = registerPureFnFactory(function (utl: RTUtils) {
+  const baseFn = utl.getPureFn(base) as (v: number) => number;
+  return (value: number): number => 2 * baseFn(value as number)!;
+});`,
+	})
+	for _, entry := range entries {
+		if entry.TypedCode == "" || !TypedStripsToCode(entry.Code, entry.TypedCode) {
+			t.Errorf("%s: typed code does not strip to its code:\n%s\n---\n%s", entry.BindingName, entry.TypedCode, entry.Code)
+		}
+	}
+}
+
+// typeNameKinds: what visitTypeNames does with each type syntax kind; `arm:` rows are answered by transformTypeName.
+var typeNameKinds = map[ast.Kind]string{
+	ast.KindTypeReference:               "arm: transformTypeReference",
+	ast.KindExpressionWithTypeArguments: "arm: transformTypeReference, in a heritage clause",
+	ast.KindImportType:                  "arm: transformImportType",
+	ast.KindTypeQuery:                   "arm: transformTypeQuery",
+	ast.KindParameter:                   "arm: transformParameter",
+	ast.KindIndexedAccessType:           "walked",
+	ast.KindParenthesizedType:           "walked",
+	ast.KindTypePredicate:               "walked",
+	ast.KindFunctionType:                "walked",
+	ast.KindConstructorType:             "walked",
+	ast.KindTypeLiteral:                 "walked",
+	ast.KindArrayType:                   "walked",
+	ast.KindTupleType:                   "walked",
+	ast.KindOptionalType:                "walked",
+	ast.KindRestType:                    "walked",
+	ast.KindUnionType:                   "walked",
+	ast.KindIntersectionType:            "walked",
+	ast.KindConditionalType:             "walked",
+	ast.KindInferType:                   "walked",
+	ast.KindThisType:                    "walked: valid as written",
+	ast.KindTypeOperator:                "walked",
+	ast.KindMappedType:                  "walked",
+	ast.KindLiteralType:                 "walked",
+	ast.KindNamedTupleMember:            "walked",
+	ast.KindTemplateLiteralType:         "walked",
+	ast.KindTemplateLiteralTypeSpan:     "walked",
+}
+
+const typeNameKindsSample = `export class Base { a = ''; }
+const value = {a: ''};
+export function sample(p: string) {
+  class Derived extends Base {}
+  type Sample = {
+    ref: Base; query: typeof value; imported: import('./sample.ts').Base;
+    fn: (x: string) => void; ctor: new () => Base; literal: { a: string }; array: string[];
+    tuple: [string, number?, ...boolean[]]; named: [first: string];
+    union: string | number; both: { a: string } & { b: string };
+    conditional: Base extends Array<infer U> ? U : never; paren: (string); op: keyof Base;
+    indexed: Base['a']; mapped: { [K in 'a']: K }; lit: 'x'; tpl: ` + "`a${string}`" + `;
+  };
+  function guard(x: unknown): x is Base { return x instanceof Base; }
+  interface Self { me(): this }
+  return [Derived, guard, p] as unknown as Sample | Self;
+}
+`
+
+// sampleCopier parses source as sample.ts and returns a copier rooted at its one exported function.
+func sampleCopier(t *testing.T, source string) (*typeCopier, *ast.SourceFile, *ast.Node) {
+	t.Helper()
+	prog, typeChecker, abs := overlayProgram(t, map[string]string{"sample.ts": source})
+	sourceFile := prog.SourceFile(abs[0])
+	var root *ast.Node
+	for _, statement := range sourceFile.Statements.Nodes {
+		if statement.Kind == ast.KindFunctionDeclaration {
+			root = statement
+		}
+	}
+	return newTypeCopier(typeChecker, prog.FS, root), sourceFile, root
+}
+
+// TestTypedCode_EveryTypeNameKindHasARow: transformTypeName answers exactly the `arm:` rows.
+func TestTypedCode_EveryTypeNameKindHasARow(t *testing.T) {
+	kinds := []ast.Kind{ast.KindExpressionWithTypeArguments, ast.KindParameter}
+	for kind := ast.KindFirstTypeNode; kind <= ast.KindLastTypeNode; kind++ {
+		kinds = append(kinds, kind)
+	}
+	for _, kind := range kinds {
+		if _, ok := typeNameKinds[kind]; !ok {
+			t.Errorf("syntax kind %v has no row in typeNameKinds: say which arm answers it, or that it is walked", kind)
+		}
+	}
+	copier, sourceFile, root := sampleCopier(t, typeNameKindsSample)
+	seen := map[ast.Kind]bool{}
+	var walk func(node *ast.Node) bool
+	walk = func(node *ast.Node) bool {
+		if row, ok := typeNameKinds[node.Kind]; ok {
+			seen[node.Kind] = true
+			var ranges []textRange
+			if visited, _ := copier.transformTypeName(sourceFile, root, node, &ranges); visited != strings.HasPrefix(row, "arm:") {
+				t.Errorf("syntax kind %v: transformTypeName says %v, its row says %q", node.Kind, visited, row)
+			}
+		}
+		node.ForEachChild(walk)
+		return false
+	}
+	walk(root)
+	for kind := range typeNameKinds {
+		if !seen[kind] {
+			t.Errorf("syntax kind %v has a row but typeNameKindsSample never writes one", kind)
+		}
+	}
+}
+
+// reservedKinds: what newTypeCopier's collect walk does with each named declaration and a type reference.
+var reservedKinds = map[ast.Kind]string{
+	ast.KindTypeAliasDeclaration: "arm: a type name",
+	ast.KindInterfaceDeclaration: "arm: a type name",
+	ast.KindClassDeclaration:     "arm: a type name",
+	ast.KindEnumDeclaration:      "arm: a type name",
+	ast.KindTypeParameter:        "arm: a type name",
+	ast.KindTypeReference:        "arm: a kept name, global or local",
+	ast.KindFunctionDeclaration:  "not a type name",
+	ast.KindVariableDeclaration:  "not a type name",
+	ast.KindParameter:            "not a type name",
+	ast.KindPropertyDeclaration:  "not a type name",
+	ast.KindPropertySignature:    "not a type name",
+	ast.KindMethodDeclaration:    "not a type name",
+	ast.KindGetAccessor:          "not a type name",
+	ast.KindSetAccessor:          "not a type name",
+	ast.KindEnumMember:           "not a type name",
+	ast.KindBindingElement:       "not a type name",
+	ast.KindPropertyAssignment:   "not a type name",
+	ast.KindFunctionExpression:   "not a type name",
+	ast.KindClassExpression:      "not a type name: a class expression's name is local to it",
+}
+
+const reservedKindsSample = `export function sample<TParam>() {
+  type TAlias = string; interface TIface { a: TAlias } class TClass { prop = 1; method() {} get acc() { return 1; } set acc(v: number) {} }
+  enum TEnum { Member }
+  const {bound} = {bound: 1}; const named = function fnExpr(arg: Map<string, TParam>) { return arg; };
+  const klass = class TExpr {};
+  function inner(): TIface { return {a: ''}; }
+  return [TClass, TEnum, bound, named, klass, inner] as unknown as TIface;
+}
+`
+
+// TestTypedCode_EveryReservedKindHasARow: collect reserves exactly the `arm:` rows, and an arm row's name is taken.
+func TestTypedCode_EveryReservedKindHasARow(t *testing.T) {
+	copier, _, root := sampleCopier(t, reservedKindsSample)
+	seen := map[ast.Kind]bool{}
+	var walk func(node *ast.Node) bool
+	walk = func(node *ast.Node) bool {
+		name := node.Name()
+		named := ast.IsDeclarationNode(node) && name != nil && name.Kind == ast.KindIdentifier
+		row, ok := reservedKinds[node.Kind]
+		switch {
+		case !ok && named:
+			t.Errorf("declaration kind %v has no row in reservedKinds: say whether it names a type", node.Kind)
+		case ok:
+			seen[node.Kind] = true
+			if arm := copier.reserveTypeName(root, node); arm != strings.HasPrefix(row, "arm:") {
+				t.Errorf("kind %v: reserveTypeName says %v, its row says %q", node.Kind, arm, row)
+			}
+		}
+		node.ForEachChild(walk)
+		return false
+	}
+	walk(root)
+	for kind := range reservedKinds {
+		if !seen[kind] {
+			t.Errorf("kind %v has a row but reservedKindsSample never writes one", kind)
+		}
+	}
+	for _, name := range []string{"TParam", "TAlias", "TIface", "TClass", "TEnum", "Map"} {
+		if !copier.taken[name] {
+			t.Errorf("%s is not reserved", name)
+		}
+	}
+	for _, name := range []string{"bound", "named", "inner", "TExpr", "fnExpr"} {
+		if copier.taken[name] {
+			t.Errorf("%s is reserved, but it names no type", name)
+		}
+	}
 }

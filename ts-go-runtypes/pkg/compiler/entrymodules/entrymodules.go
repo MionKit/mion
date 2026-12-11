@@ -867,6 +867,17 @@ var runtimeTypeModules = []struct {
 		"RunTypeEntry", "RunTypeFacadeEntry"}},
 }
 
+// RuntimeTypeNames is every run-types type a typed module imports by name.
+func RuntimeTypeNames() map[string]bool {
+	names := map[string]bool{}
+	for _, module := range runtimeTypeModules {
+		for _, name := range module.names {
+			names[name] = true
+		}
+	}
+	return names
+}
+
 var identifierRE = regexp.MustCompile(`[A-Za-z_$][A-Za-z0-9_$]*`)
 
 // withTypedHeader prepends the type-only imports of the run-types types source names, plus extra lines, in emitMode ts.
