@@ -94,10 +94,11 @@ func StripWireTypeRef(text, typeID string) string {
 			offset = end
 			continue
 		}
+		rest := strings.TrimLeft(text[end:], " ")
 		if start-offset >= len(" as ") && text[start-len(" as "):start] == " as " {
 			out.WriteString(text[offset : start-len(" as ")])
-		} else if strings.HasPrefix(strings.TrimLeft(text[end:], " "), "={") {
-			// Object-literal accumulators receive keyed optional writes (`_r["k"]=...`), which fail on `unknown`.
+		} else if strings.HasPrefix(rest, "=") && (strings.HasPrefix(strings.TrimLeft(rest[1:], " "), "{") || strings.HasPrefix(strings.TrimLeft(rest[1:], " "), "[")) {
+			// Object/array accumulators receive keyed optional writes or `.push(...)`, which fail on `unknown`.
 			out.WriteString(text[offset:start])
 			out.WriteString("any")
 		} else {

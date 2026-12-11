@@ -43,6 +43,17 @@ describe('typed-emit lane rules', () => {
     expect(stripParityViolation('rt/x', pool(['a@b.cd']).replace('{2,}', '{3,}'), both)).toMatch(/differs/);
   });
 
+  it('TE1 ignores the parens a stripped cast leaves on a bare identifier, never a call argument', () => {
+    const typed = TYPED.replace('{return v === 1}return Eq2V_a}}', '{return (v as any).k === 1}return Eq2V_a}}');
+    const both = BOTH.replace(
+      'function Eq2V_a(v){return v === 1}return Eq2V_a}',
+      'function Eq2V_a(v){return v.k === 1}return Eq2V_a}'
+    );
+    expect(stripParityViolation('Eq2V_a', typed, both)).toBeNull();
+    const call = TYPED.replace('{return v === 1}return Eq2V_a}}', '{return f(v).k === 1}return Eq2V_a}}');
+    expect(stripParityViolation('Eq2V_a', call, both)).toMatch(/differs/);
+  });
+
   it('TE1 holds on a type module and fires on one that would run code', () => {
     expect(typeModuleViolation('t/a', "import type {T_b} from './b.ts';\n/** A */\nexport type T_a = {b: T_b};\n")).toBeNull();
     expect(typeModuleViolation('t/a', 'export type T_a = string;\nexport const leaked = 1;\n')).toMatch(/runtime code/);
