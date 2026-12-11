@@ -100,6 +100,9 @@ func (store *Store) Bind(fs vfspkg.FS, host Host) {
 	store.host = host
 }
 
+// Bound is the host the store extracts through.
+func (store *Store) Bound() Host { return store.host }
+
 // ArtifactProblem is an artifact file the index could not use (a bad or newer index, a listed module missing or
 // without its tuple); reported, since a skipped artifact makes a package look unbuilt or lacking an id.
 type ArtifactProblem struct {
@@ -359,7 +362,7 @@ func (idx *PackageIndex) Row(id string) (purefunctions.Entry, bool) {
 			continue
 		}
 		entry.BindingName = idx.nameOf(id)
-		entry.TypedCode = idx.typedCodeOf(id, entry.Code)
+		entry.TypedCode = idx.typedCodeOf(id)
 		if keptFile == "" {
 			kept, keptFile, keptText = entry, file, content
 			continue
@@ -377,8 +380,9 @@ func (idx *PackageIndex) Row(id string) (purefunctions.Entry, bool) {
 	return kept, true
 }
 
-// typedCodeOf drops a source-typed body that does not strip to the served one: sources and artifact may differ in build.
-func (idx *PackageIndex) typedCodeOf(id, code string) string {
+// typedCodeOf is the id's typed body: the index's, else in a typed session the shipped src's. An id hashes its body,
+// so a src that differs from the artifact names other ids and types none of these.
+func (idx *PackageIndex) typedCodeOf(id string) string {
 	if typed, ok := idx.typedCode[id]; ok {
 		return typed
 	}
@@ -386,24 +390,22 @@ func (idx *PackageIndex) typedCodeOf(id, code string) string {
 		return ""
 	}
 	if idx.sourceTypedCode == nil {
-		idx.sourceTypedCode = idx.store.typedFromSource(idx.Root)
+		idx.sourceTypedCode = idx.typedFromSource()
 	}
-	typed := idx.sourceTypedCode[id]
-	if typed == "" || !purefunctions.TypedStripsToCode(code, typed) {
-		return ""
-	}
-	return typed
+	return idx.sourceTypedCode[id]
 }
 
-// typedFromSource types a package's shipped `src`; none shipped or an extract error leaves its bodies loose.
-func (store *Store) typedFromSource(root string) map[string]string {
+// typedFromSource types the package's shipped `src`; none shipped leaves its bodies loose, an extract error too
+// but reported.
+func (idx *PackageIndex) typedFromSource() map[string]string {
 	typed := map[string]string{}
-	files := ScanRegistrations(root, store.fs)
+	files := ScanRegistrations(idx.Root, idx.store.fs)
 	if len(files) == 0 {
 		return typed
 	}
-	entries, _, err := store.extract(root, files)
+	entries, _, err := idx.store.extract(idx.Root, files)
 	if err != nil {
+		idx.Problems = append(idx.Problems, ArtifactProblem{Package: idx.Name, File: idx.Root, Reason: "typing from the shipped src: " + err.Error()})
 		return typed
 	}
 	for _, entry := range entries {

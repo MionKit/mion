@@ -36,8 +36,9 @@ Built-in pure fns (the package side):
   (`ts-go-runtypes/pkg/cachegen/purefnindex/`). The shipped `src` is not hollowed.
 - Pure-fn types: typed text is built only under emit mode `ts`, so a package built in js mode (run-types included)
   ships a `mion-pure-fns/index.json` without `typedCode`. A `ts` consumer build types each served pure fn from
-  the package's shipped `src` instead (`purefnindex` `typedCodeOf`: one typed side program per package, kept only
-  when the typed body strips to the served one). A package shipping no `src` serves its pure fns loosely typed.
+  the package's shipped `src` instead (`purefnindex` `typedCodeOf`: one typed side program per package; a `src`
+  body differing from the artifact hashes to another id). A package shipping no `src` serves its pure fns loosely
+  typed.
 
 `mion api-types` (`ts-go-runtypes/pkg/compiler/apitypes/`), which builds the types-only package a client installs:
 

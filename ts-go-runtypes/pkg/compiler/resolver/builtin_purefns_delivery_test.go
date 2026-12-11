@@ -66,18 +66,20 @@ export const e = createGetValidationErrorsFn<{a: string; b: number}>();
 	}
 }
 
-// TestBuiltinDelivery_FormatValidatorServesRtFormats — a uuid-format validator
-// reaches @mionjs/run-types/src/formats/string/string-formats-pure-fns#isUUID; the format built-in must be served from the table
-// the same way, with no diagnostics.
-func TestBuiltinDelivery_FormatValidatorServesRtFormats(t *testing.T) {
-	code := `import {createValidateFn} from '@mionjs/run-types';
+// uuidValidatorSrc is a uuid-format validator, which reaches the isUUID built-in.
+const uuidValidatorSrc = `import {createValidateFn} from '@mionjs/run-types';
 type TypeFormat<Base, Name extends string, Params> = Base & {
   readonly __rtFormatName?: Name;
   readonly __rtFormatParams?: Params;
 };
 export const v = createValidateFn<TypeFormat<string, 'uuid', {version: '4'}>>();
 `
-	r := setupInline(t, map[string]string{"a.ts": code})
+
+// TestBuiltinDelivery_FormatValidatorServesRtFormats — a uuid-format validator
+// reaches @mionjs/run-types/src/formats/string/string-formats-pure-fns#isUUID; the format built-in must be served from the table
+// the same way, with no diagnostics.
+func TestBuiltinDelivery_FormatValidatorServesRtFormats(t *testing.T) {
+	r := setupInline(t, map[string]string{"a.ts": uuidValidatorSrc})
 	resp := r.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true})
 	if resp.Error != "" {
 		t.Fatalf("scan: %s", resp.Error)
@@ -199,4 +201,47 @@ func TestBuiltinDelivery_MarkerWithNothingToServeFails(t *testing.T) {
 		}
 	}
 	t.Fatalf("expected purefn-package-not-built for a marker package with nothing to serve, got %+v", resp.Diagnostics)
+}
+
+// isUUIDModule is the isUUID module the uuid validator's scan serves; shipped installs run-types with its `src`.
+func isUUIDModule(t *testing.T, emitMode constants.EmitMode, shipped bool) string {
+	t.Helper()
+	session := setupInlineWith(t, map[string]string{"a.ts": uuidValidatorSrc}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
+		programOpts.SingleThreaded = true
+		resolverOpts.SingleThreaded = true
+		resolverOpts.EmitMode = emitMode
+		if !shipped {
+			return
+		}
+		files, err := testfixtures.ShippedMarkerPackage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rel, content := range files {
+			programOpts.Overlay[tspath.ResolvePath(programOpts.Cwd, rel)] = content
+		}
+	})
+	resp := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true})
+	if resp.Error != "" || len(resp.Diagnostics) != 0 {
+		t.Fatalf("scan: %s %+v", resp.Error, resp.Diagnostics)
+	}
+	module, ok := resp.EntryModules[entrymodules.ModuleName(purefnids.IsUUID, entrymodules.KindPureFn)]
+	if !ok {
+		t.Fatalf("isUUID not served: %v", keys(resp.EntryModules))
+	}
+	return module
+}
+
+// A ts build types a built-in from the `src` run-types ships; a js build, or no `src`, serves it loose.
+func TestBuiltinDelivery_TsBuildTypesFromShippedSources(t *testing.T) {
+	const typed = "_isUUID(value: string, params: UUIDParams): boolean"
+	if module := isUUIDModule(t, constants.EmitTS, true); !strings.Contains(module, typed) {
+		t.Errorf("ts, shipped src: want %q in\n%s", typed, module)
+	}
+	if module := isUUIDModule(t, constants.EmitTS, false); strings.Contains(module, "UUIDParams") {
+		t.Errorf("ts, no src: the module must not be typed:\n%s", module)
+	}
+	if module := isUUIDModule(t, constants.EmitCode, true); strings.Contains(module, "UUIDParams") {
+		t.Errorf("js, shipped src: the module must not be typed:\n%s", module)
+	}
 }
