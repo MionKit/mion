@@ -156,3 +156,17 @@ func (g *declGen) Parameter(w *typeprint.Walk, n *reflection.RunType) (string, e
 func (g *declGen) Union(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
 	return g.ctx.unionText(n, nil)
 }
+
+// Reference names a recursive shape by its declared alias.
+func (g *declGen) Reference(_ *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
+	text, diag, isAlias := g.ctx.declarations.aliasRef(g.ctx, n)
+	return text, isAlias, errOf(diag)
+}
+
+func (g *declGen) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
+	return "", g.ctx.anonymousCycleDiag()
+}
+
+func (g *declGen) Meta(_ *typeprint.Walk, n *reflection.RunType, base string) (string, error) {
+	return g.ctx.metaText(n, base)
+}

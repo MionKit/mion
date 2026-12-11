@@ -207,3 +207,17 @@ func (g *cloneWireGen) Union(_ *typeprint.Walk, n *reflection.RunType) (string, 
 	}
 	return g.ctx.unionText(n, g.ctx.isNonDataArm)
 }
+
+// Reference points a nested module-worthy node at its own `W_<id>` module.
+func (g *cloneWireGen) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
+	return moduleRef(w, n, typeprint.WireModuleKey)
+}
+
+func (g *cloneWireGen) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
+	return "", g.ctx.anonymousCycleDiag()
+}
+
+// Meta: user metadata is a type-level brand, and the encoder writes the base alone.
+func (g *cloneWireGen) Meta(_ *typeprint.Walk, _ *reflection.RunType, base string) (string, error) {
+	return base, nil
+}

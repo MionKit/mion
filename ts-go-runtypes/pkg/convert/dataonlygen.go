@@ -148,3 +148,16 @@ func (g *dataOnlyGen) Parameter(w *typeprint.Walk, n *reflection.RunType) (strin
 func (g *dataOnlyGen) Union(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
 	return g.ctx.unionText(n, g.ctx.isNonDataArm)
 }
+
+// Reference points a nested module-worthy node at its own `T_<id>` module.
+func (g *dataOnlyGen) Reference(w *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
+	return moduleRef(w, n, typeprint.TypeModuleKey)
+}
+
+func (g *dataOnlyGen) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
+	return "", g.ctx.anonymousCycleDiag()
+}
+
+func (g *dataOnlyGen) Meta(_ *typeprint.Walk, n *reflection.RunType, base string) (string, error) {
+	return g.ctx.metaText(n, base)
+}

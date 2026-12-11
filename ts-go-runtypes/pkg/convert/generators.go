@@ -10,32 +10,28 @@ import (
 
 // generator picks the output's generator from the context's flags.
 func (ctx *printContext) generator() outputGen {
-	legacy := legacyGen{ctx: ctx}
 	switch {
 	case ctx.flags&flagsJsonWire != 0:
-		return &cloneWireGen{legacy}
+		return &cloneWireGen{ctx: ctx}
 	case ctx.flags&flagsDataOnly != 0:
-		return &dataOnlyGen{legacy}
+		return &dataOnlyGen{ctx: ctx}
 	case ctx.flags&flagsDeclareNamedTypes != 0:
-		return &declGen{legacy}
+		return &declGen{ctx: ctx}
 	}
-	return &sourceTypeGen{legacy}
+	return &sourceTypeGen{ctx: ctx}
 }
 
 // sourceTypeGen prints the `mion convert` type target and the builders escape text.
-type sourceTypeGen struct{ legacyGen }
+type sourceTypeGen struct{ ctx *printContext }
 
 // declGen prints api-types declarations.
-type declGen struct{ legacyGen }
+type declGen struct{ ctx *printContext }
 
 // dataOnlyGen prints the DataOnly<T> projection of the `T_<id>` modules.
-type dataOnlyGen struct{ legacyGen }
+type dataOnlyGen struct{ ctx *printContext }
 
 // cloneWireGen prints the clone JSON wire form of the `W_<id>` modules.
-type cloneWireGen struct{ legacyGen }
-
-// legacyGen routes every kind through the flagged switch while the outputs move to their own generators.
-type legacyGen struct{ ctx *printContext }
+type cloneWireGen struct{ ctx *printContext }
 
 // diagOf turns a walk error into the context's diagnostic.
 func (ctx *printContext) diagOf(err error) *Diagnostic {
@@ -57,42 +53,13 @@ func errOf(diag *Diagnostic) error {
 	return diag
 }
 
-func (g legacyGen) Reference(w *typeprint.Walk, node *reflection.RunType) (string, bool, error) {
-	ctx := g.ctx
-	if refText, refDiag, isRef := ctx.declRef(node, TargetType); isRef {
-		return refText, true, errOf(refDiag)
-	}
-	if ctx.flags&flagsReferenceChildren != 0 && w.Depth() > 0 && typeprint.ModuleWorthy(node) {
-		if ctx.flags&flagsJsonWire != 0 {
-			return typeprint.DeclRef(typeprint.WireModuleKey(node.ID)), true, nil
-		}
-		return typeprint.DeclRef(typeprint.TypeModuleKey(node.ID)), true, nil
-	}
-	if ctx.flags&flagsDeclareNamedTypes != 0 {
-		if aliasText, aliasDiag, isAlias := ctx.declarations.aliasRef(ctx, node); isAlias {
-			return aliasText, true, errOf(aliasDiag)
-		}
-	}
-	return "", false, nil
-}
-
-func (g legacyGen) BackEdge(_ *typeprint.Walk, _ *reflection.RunType) (string, error) {
-	return "", g.ctx.anonymousCycleDiag()
-}
-
-func (g legacyGen) Format(_ *typeprint.Walk, _ *reflection.RunType) (string, bool, error) {
-	return "", false, nil
-}
-
-func (g legacyGen) Meta(_ *typeprint.Walk, node *reflection.RunType, base string) (string, error) {
-	ctx := g.ctx
-	if len(node.TypeMeta) == 0 || ctx.flags&flagsJsonWire != 0 {
+// metaText restores the collapsed `base & {…}` intersection TypeMeta holds: the open user-metadata
+// objects. Re-resolving collapses it back. A union base binds looser than `&`, and an arrow base
+// would swallow the intersection into its return type.
+func (ctx *printContext) metaText(node *reflection.RunType, base string) (string, error) {
+	if len(node.TypeMeta) == 0 {
 		return base, nil
 	}
-	// TypeMeta holds the open user-metadata objects a collapsed `base & {…}` intersection carried.
-	// The type target restores the intersection spelling, and re-resolving collapses it back.
-	// A union base binds looser than `&`, and an arrow base would swallow the intersection into its
-	// return type.
 	if node.Kind == reflection.KindUnion || node.Kind == reflection.KindFunction {
 		base = "(" + base + ")"
 	}
@@ -102,11 +69,19 @@ func (g legacyGen) Meta(_ *typeprint.Walk, node *reflection.RunType, base string
 		if meta == nil {
 			return "", unsupportedDiag(node, ctx.decl)
 		}
-		metaText, metaDiag := ctx.typeExpr(meta)
-		if metaDiag != nil {
-			return "", metaDiag
+		metaText, err := typeprint.Print(ctx.walk, meta)
+		if err != nil {
+			return "", err
 		}
 		parts = append(parts, metaText)
 	}
 	return strings.Join(parts, " & "), nil
+}
+
+// moduleRef points a nested module-worthy node at its own module through key; the root prints in place.
+func moduleRef(w *typeprint.Walk, node *reflection.RunType, key func(id string) string) (string, bool, error) {
+	if w.Depth() > 0 && typeprint.ModuleWorthy(node) {
+		return typeprint.DeclRef(key(node.ID)), true, nil
+	}
+	return "", false, nil
 }
