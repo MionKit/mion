@@ -6,6 +6,13 @@ name: container-images · push multi-arch images to GHCR
 # and DEPS_HASH computation come from scripts/container/image.mjs.
 
 on:
+  # On main, rebuild whatever image's DEPS_HASH inputs changed; the plan job skips images GHCR already matches.
+  push:
+    branches: [main]
+    paths:
+      - 'container/**'
+      - 'scripts/container/**'
+      - '.github/workflows/container-images.yml'
   workflow_dispatch:
     inputs:
       image:
