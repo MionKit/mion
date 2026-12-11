@@ -753,7 +753,7 @@ func TestMarker_BothLanesAgreeOnIds(t *testing.T) {
 	defer release()
 	markerOpts := marker.WithDefaults(marker.Options{FS: prog.FS, Cwd: prog.Cwd})
 	viaSession := NewStore(prog.FS)
-	viaSession.Bind(prog.FS, Host{Program: prog, Checker: typeChecker, MarkerOpts: markerOpts, Cache: purefunctions.NewFileCache(), SingleThreaded: true})
+	viaSession.Bind(prog.FS, Host{Program: prog, Checker: typeChecker, MarkerOpts: markerOpts, Cache: purefunctions.NewFileCache(false), SingleThreaded: true})
 	own := NewStore(prog.FS)
 	own.Bind(prog.FS, Host{SingleThreaded: true})
 	ids := func(store *Store) []string {
@@ -991,31 +991,31 @@ func runTypesRoot() (string, error) {
 	return filepath.Abs(filepath.Join(testfixtures.RepoRoot(), "packages", "run-types"))
 }
 
-// Every built-in ships its author's types; only the helpers that walk any value keep `any` / `unknown`, by design.
-func TestMarker_BuiltinsShipTheirTypes(t *testing.T) {
+// A typed pass over the built-ins' sources gives every one its author's types, without reporting; only the helpers
+// that walk any value keep `any` / `unknown`, by design.
+func TestMarker_BuiltinsTypedText(t *testing.T) {
 	root, err := runTypesRoot()
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := NewStore(osvfs.FS())
-	idx := store.Package(tspath.NormalizePath(root))
-	if idx.Err != nil {
-		t.Fatal(idx.Err)
+	root = tspath.NormalizePath(root)
+	entries, diags, err := ExtractSources(root, ScanRegistrations(root, osvfs.FS()), SideProgram{SingleThreaded: true, Typed: true})
+	if err != nil || len(diags) != 0 || len(entries) == 0 {
+		t.Fatalf("extract: err=%v diags=%+v entries=%d", err, diags, len(entries))
 	}
 	dynamicByDesign := map[string]bool{"canonicalJson": true, "uniqueArrayItems": true, "uniqueSetMembers": true, "uniqueMapEntries": true, "findCycle": true}
 	untyped := regexp.MustCompile(`\bany\b|\bunknown\b`)
-	for _, id := range idx.IDs() {
-		row, _ := idx.Row(id)
-		if row.TypedCode == "" {
-			t.Errorf("%s (%s) ships no typed code: rebuild the dist (pnpm run check:builds)", row.BindingName, id)
+	for _, entry := range entries {
+		if entry.TypedCode == "" {
+			t.Errorf("%s (%s) has no typed code", entry.BindingName, entry.ID)
 			continue
 		}
-		if !purefunctions.TypedStripsToCode(row.Code, row.TypedCode) {
-			t.Errorf("%s (%s): typed code does not strip to its code:\n%s\n---\n%s", row.BindingName, id, row.TypedCode, row.Code)
+		if !purefunctions.TypedStripsToCode(entry.Code, entry.TypedCode) {
+			t.Errorf("%s (%s): typed code does not strip to its code:\n%s\n---\n%s", entry.BindingName, entry.ID, entry.TypedCode, entry.Code)
 		}
-		module := purefunctions.CollectEntries([]purefunctions.Entry{row}, constants.EmitTS)[id].Args[4]
-		if found := untyped.FindString(strings.ReplaceAll(module, "'any'", "")); found != "" && !dynamicByDesign[row.BindingName] {
-			t.Errorf("%s (%s) is typed %q:\n%s", row.BindingName, id, found, module)
+		module := purefunctions.CollectEntries([]purefunctions.Entry{entry}, constants.EmitTS)[entry.ID].Args[4]
+		if found := untyped.FindString(strings.ReplaceAll(module, "'any'", "")); found != "" && !dynamicByDesign[entry.BindingName] {
+			t.Errorf("%s (%s) is typed %q:\n%s", entry.BindingName, entry.ID, found, module)
 		}
 	}
 }

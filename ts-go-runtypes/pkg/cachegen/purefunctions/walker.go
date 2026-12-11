@@ -26,7 +26,7 @@ type Entry struct {
 	BindingName string
 	ParamNames  []string
 	Code        string
-	// TypedCode is Code with the author's types kept (typedtext.go), what a typed module ships; empty without a checker.
+	// TypedCode is Code with the author's types kept (typedtext.go), what a typed module ships; empty unless the cache is typed.
 	TypedCode string
 	// PureFnDependencies is the sorted, deduped list of pure-fn ids this factory reaches
 	// through its tracked `utl` lookups, absent when it has no first parameter to identify
@@ -76,6 +76,7 @@ type FileCache struct {
 	entries map[string][]Entry
 	diags   map[string][]diagnostics.Diagnostic
 	ctx     *resolveCtx
+	typed   bool
 }
 
 // resolver returns the Program-wide resolve context, built on first use. It must be shared: an id
@@ -83,17 +84,22 @@ type FileCache struct {
 // every file resolves against one. A nil cache gets a throwaway context, correct but not reused.
 func (cache *FileCache) resolver(typeChecker *checker.Checker, markerOpts marker.Options) *resolveCtx {
 	if cache == nil {
-		return newResolveCtx(typeChecker, markerOpts)
+		return newResolveCtx(typeChecker, markerOpts, false)
 	}
 	if cache.ctx == nil {
-		cache.ctx = newResolveCtx(typeChecker, markerOpts)
+		cache.ctx = newResolveCtx(typeChecker, markerOpts, cache.typed)
 	}
 	return cache.ctx
 }
 
-// NewFileCache returns an empty per-Program extraction memo.
-func NewFileCache() *FileCache {
-	return &FileCache{entries: map[string][]Entry{}, diags: map[string][]diagnostics.Diagnostic{}}
+// NewFileCache returns an empty per-Program extraction memo; typed (emit mode ts) also builds each entry's TypedCode.
+func NewFileCache(typed bool) *FileCache {
+	return &FileCache{entries: map[string][]Entry{}, diags: map[string][]diagnostics.Diagnostic{}, typed: typed}
+}
+
+// Typed reports whether the cache builds TypedCode; a nil cache does not.
+func (cache *FileCache) Typed() bool {
+	return cache != nil && cache.typed
 }
 
 func (cache *FileCache) get(filePath string) ([]Entry, []diagnostics.Diagnostic, bool) {
@@ -496,7 +502,11 @@ func (ctx *resolveCtx) buildPureFnEntry(sourceFile *ast.SourceFile, call *ast.No
 	if wrap {
 		form = "direct"
 	}
-	typedCode, copied := typedPureFnCode(ctx.typeChecker, ctx.markerOpts.FS, sourceFile, fnNode, wrap, typedLowerings(lowerings))
+	var typedCode string
+	var copied []string
+	if ctx.typed {
+		typedCode, copied = typedPureFnCode(ctx.typeChecker, ctx.markerOpts.FS, sourceFile, fnNode, wrap, typedLowerings(lowerings))
+	}
 	if len(copied) > diagnostics.MaxCopiedTypes && !purefnids.Has(id) {
 		diags = append(diags, diagnostics.New(diagnostics.CodePureFnTooManyCopiedTypes, siteFromNode(sourceFile, call),
 			siteName(call), strconv.Itoa(len(copied)), strconv.Itoa(diagnostics.MaxCopiedTypes), copiedTypesList(copied)))

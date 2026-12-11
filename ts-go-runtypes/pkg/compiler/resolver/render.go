@@ -270,24 +270,7 @@ func (sess *Session) collectProgramPureFns(metrics *protocol.Metrics) (entrymodu
 	// OpDump / OpGenerate too, not just OpScanFiles. Without it generate() emits a redirect
 	// whose module is missing and the runtime throws "Pure function not found" at the first createX.
 	kept = append(kept, sess.overrideEntries...)
-	return purefunctions.CollectEntries(kept, sess.opts.EmitMode), sess.keepPureFnDiags(diags)
-}
-
-// keepPureFnDiags drops purefn-too-many-copied-types where no typed text ships: no typed modules, no pure-fn artifact.
-func (sess *Session) keepPureFnDiags(diags []diagnostics.Diagnostic) []diagnostics.Diagnostic {
-	if sess.opts.EmitMode.EmitsTypes() {
-		return diags
-	}
-	if ownPackage, _ := sess.ownPackage(); ownPackage != "" {
-		return diags
-	}
-	kept := diags[:0:0]
-	for _, diag := range diags {
-		if diag.Code != diagnostics.CodePureFnTooManyCopiedTypes {
-			kept = append(kept, diag)
-		}
-	}
-	return kept
+	return purefunctions.CollectEntries(kept, sess.opts.EmitMode), diags
 }
 
 // collectPureFnReport builds the whole-program pure-fn build report only when Options.PureFnReportWire is

@@ -21,7 +21,7 @@ import (
 // fnNode must be a KindArrowFunction or KindFunctionExpression; run
 // comptimeargs.CheckLiteralFunction (purefn-not-inline) first, this walker does not check the outer kind.
 func CheckPurity(typeChecker *checker.Checker, markerOpts marker.Options, sourceFile *ast.SourceFile, fnNode *ast.Node) []diagnostics.Diagnostic {
-	_, _, exempt, _ := newResolveCtx(typeChecker, markerOpts).extractDeps(sourceFile, fnNode, utlParamName(fnNode))
+	_, _, exempt, _ := newResolveCtx(typeChecker, markerOpts, false).extractDeps(sourceFile, fnNode, utlParamName(fnNode))
 	return checkPurity(sourceFile, fnNode, exempt)
 }
 

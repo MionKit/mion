@@ -63,7 +63,7 @@ func extractFromOverlayWith(t *testing.T, files map[string]string, mutate func(*
 	if mutate != nil {
 		mutate(&markerOpts)
 	}
-	return ExtractFromProgramCached(typeChecker, markerOpts, prog, abs, nil)
+	return ExtractFromProgramCached(typeChecker, markerOpts, prog, abs, NewFileCache(true))
 }
 
 // overlayProgram builds the fixture program extractFromOverlay runs over; abs keeps the caller's file order.

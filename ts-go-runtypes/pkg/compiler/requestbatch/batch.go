@@ -324,7 +324,7 @@ func newFileScope(typeChecker *checker.Checker, markerOpts marker.Options, sourc
 		markerOpts:      marker.WithDefaults(markerOpts),
 		sourceFile:      sourceFile,
 		assignedSymbols: map[*ast.SourceFile]map[*ast.Symbol][]*ast.Node{},
-		pureFns:         purefunctions.NewFileCache(),
+		pureFns:         purefunctions.NewFileCache(false),
 	}
 }
 

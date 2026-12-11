@@ -139,10 +139,10 @@ const myFn = registerPureFnFactory((utl) => (input) => utl.usePureFn(slugify)(in
 			Headline: "Pure fn `{fn}` differs between `{first}` and `{second}`.",
 			Summary:  "Two `mion-pure-fns/` directories of the same installed package give this id a different body or name, so one is stale or comes from another build. One id must mean one body under one name, so the build stops rather than pick one. Rebuild the package so every output directory has the same `mion-pure-fns/`, or delete the stale copy.",
 		},
-		{Code: CodePureFnTooManyCopiedTypes, Family: FamilyPureFn, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "Pure fn copies too many types into its typed module",
+		{Code: CodePureFnTooManyCopiedTypes, Family: FamilyPureFn, Level: LevelRuntimeError, Scope: ScopeNotSource, Raised: RaisedTypedEmit, Title: "Pure fn copies too many types into its typed module",
 			// No Example: it needs more than 20 copied types and a typed build, which the example scan does not run.
 			Headline: "Pure fn `{fn}` copies {count} types into its typed module, more than {limit}: {names}.",
-			Summary:  "A typed build (`--emit-mode ts`, a native build, a package's `mion-pure-fns/`) copies every type a pure function names, and every type those name, into the function's module. A large model or a package type can pull in hundreds, copied again for each pure function. Type the parameters with a small local type holding only the fields the function reads.",
+			Summary:  "A typed build (`--emit-mode ts`, which a native build uses) copies every type a pure function names, and every type those name, into the function's module. A large model or a package type can pull in hundreds, copied again for each pure function. Type the parameters with a small local type holding only the fields the function reads.",
 			Fix: `interface UserName {
   name: string;
 }

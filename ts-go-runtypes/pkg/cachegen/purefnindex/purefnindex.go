@@ -491,7 +491,7 @@ func (store *Store) extract(root string, files []string) ([]purefunctions.Entry,
 		entries, diags := purefunctions.ExtractFromProgramCached(store.host.Checker, store.host.MarkerOpts, store.host.Program, files, store.host.Cache)
 		return entries, diags, nil
 	}
-	return ExtractSources(root, files, SideProgram{FS: store.fs, SingleThreaded: store.host.SingleThreaded, Bindings: store})
+	return ExtractSources(root, files, SideProgram{FS: store.fs, SingleThreaded: store.host.SingleThreaded, Bindings: store, Typed: store.host.Cache.Typed()})
 }
 
 // SideProgram is what opening a package's own sources needs when no session
@@ -504,6 +504,8 @@ type SideProgram struct {
 	// a source-shipped library importing a built one lowers its ids the way its
 	// own build would.
 	Bindings marker.PureFnBindingResolver
+	// Typed builds each entry's TypedCode, for a session writing typed modules.
+	Typed bool
 }
 
 // ExtractSources opens a package's sources in a Program of their own, rooted at
@@ -525,7 +527,7 @@ func ExtractSources(root string, files []string, opts SideProgram) ([]purefuncti
 	typeChecker, release := prog.TS.GetTypeChecker(context.Background())
 	defer release()
 	markerOpts := marker.WithDefaults(marker.Options{FS: prog.FS, Cwd: prog.Cwd, PureFnBindings: opts.Bindings})
-	entries, diags := purefunctions.ExtractFromProgramCached(typeChecker, markerOpts, prog, files, purefunctions.NewFileCache())
+	entries, diags := purefunctions.ExtractFromProgramCached(typeChecker, markerOpts, prog, files, purefunctions.NewFileCache(opts.Typed))
 	return entries, diags, nil
 }
 

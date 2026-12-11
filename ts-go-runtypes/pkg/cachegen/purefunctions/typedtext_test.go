@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 )
 
@@ -457,4 +458,16 @@ func TestTypedCode_TooManyCopiedTypesReports(t *testing.T) {
 func TestTypedCode_CopiedTypesAtTheLimitDoNotReport(t *testing.T) {
 	entry := typedEntry(t, copiedTypesFixture(diagnostics.MaxCopiedTypes), "walk")
 	wantTyped(t, entry, "interface T20 { next: string; }", "type Local = {a: string};")
+}
+
+// An untyped cache (emit mode other than ts) builds no typed text, so nothing is copied and nothing reports.
+func TestTypedCode_UntypedCacheSkipsTypes(t *testing.T) {
+	prog, typeChecker, abs := overlayProgram(t, copiedTypesFixture(diagnostics.MaxCopiedTypes+1))
+	entries, diags := ExtractFromProgramCached(typeChecker, marker.WithDefaults(marker.Options{FS: prog.FS}), prog, abs, NewFileCache(false))
+	if len(diags) != 0 {
+		t.Fatalf("unexpected diagnostics: %+v", diags)
+	}
+	if entry := entryNamed(t, entries, "walk"); entry.TypedCode != "" {
+		t.Errorf("untyped cache built typed code:\n%s", entry.TypedCode)
+	}
 }
