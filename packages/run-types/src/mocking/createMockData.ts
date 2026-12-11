@@ -54,18 +54,18 @@ function createMockDataFnImpl<T>(
   }) as MockTypeFn<T>;
 }
 
+// An interface, not a function type: scriptc calls an inline `createMockDataFn<T>()()` statically only through one.
+interface CreateMockDataFn {
+  <T>(runType: RunType<T>, options?: CompTimeHints<RunTypeMockOptions<T>>, id?: InjectRunTypeId<T>): MockTypeFn<T>;
+  <T>(val?: T, options?: CompTimeHints<RunTypeMockOptions<T>>, id?: InjectRunTypeId<T>): MockTypeFn<T>;
+}
+
 /** Returns a mock-value generator for `T`; each call produces a fresh value that passes `validate<T>`.
  *  Options merge: call < factory < defaults. Takes a value-first schema (`createMockDataFn(rt)`) or the value/static form.
  *  Throws if the Vite plugin isn't active (no `id` injected).
  *  The build READS a literal `mock.seed` from the `CompTimeHints` slot (reproducible pattern mockSample pools) but never
  *  validates it, so a dynamic options bag stays legal and simply keeps the build-time knobs invisible. **/
-export const createMockDataFn: (<T>(
-  runType: RunType<T>,
-  options?: CompTimeHints<RunTypeMockOptions<T>>,
-  id?: InjectRunTypeId<T>
-) => MockTypeFn<T>) &
-  (<T>(val?: T, options?: CompTimeHints<RunTypeMockOptions<T>>, id?: InjectRunTypeId<T>) => MockTypeFn<T>) =
-  createMockDataFnImpl as never;
+export const createMockDataFn: CreateMockDataFn = createMockDataFnImpl as never;
 
 /** Shallow merge of the `mock` slot, so nested pool arrays are replaced when supplied, never merged.
  *  A `hook` seeds `hookCursor` from its `root`. **/

@@ -205,6 +205,7 @@ const SUITES = [
   {name: 'features/indexSigNamedSibling', noCompile: 0, noRun: 1},
   {name: 'features/indexSigUnionDispatch', noCompile: 0, noRun: 1},
   {name: 'features/injectTypeFnArgs-arity', noCompile: 0, noRun: 0},
+  {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0},
   {name: 'features/issueMapping', noCompile: 0, noRun: 0},
   {name: 'features/jsOnlyPatterns', noCompile: 0, noRun: 0},
   {name: 'features/jsonDecodeArrayGuard', noCompile: 0, noRun: 5},

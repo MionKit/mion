@@ -241,80 +241,91 @@ function createRTFunction<F extends AnyFn>(fnName: string, identityFn: F): (val?
 // =============================================================================
 // Standard family wrappers.
 //
-// The trailing `as unknown as <T>(...) => Fn` cast restores the generic <T>
+// The trailing `as unknown as Create...Fn` cast restores the generic <T>
 // signature the Go-side marker scanner reads to identify call sites. <T>
 // only exists at the type-checker layer and is erased before execution.
+// Each signature set is an interface, not a function type: scriptc calls an inline
+// `createX<T>()(v)` statically only through an interface.
 // =============================================================================
 
 const identityValueFn = (v: unknown) => v;
 const getValidationErrorsIdentity: GetValidationErrorsFn = () => [];
 
-// Two overloads, run-type form FIRST: TS resolves intersected call signatures top-to-bottom, and a
+// Two overloads, run-type form FIRST: TS tries overloaded call signatures top-to-bottom, and a
 // `RunType<T>` arg must be tried before the `val?: T` reflection form, which would otherwise absorb
 // it as `T = RunType<…>`. In the run-type form `createValidateFn(rt)` the call IS the injection site
 // — `T` comes off `rt: RunType<T>` and is reflected through the trailing marker, with no `runType.id`
 // read and no ref-tracing. Both overloads share the runtime impl (slot0 ignored, options @slot1,
 // injected id @slot2).
+interface CreateValidateFn {
+  <T>(
+    runType: RunType<T>,
+    options: CompTimeFnArgs<TypedValidateOptions>,
+    id?: InjectTypeFnArgs<T, 'validate'>
+  ): TypedValidateFn<T>;
+  <T>(
+    val: T | undefined,
+    options: CompTimeFnArgs<TypedValidateOptions>,
+    id?: InjectTypeFnArgs<T, 'validate'>
+  ): TypedValidateFn<T>;
+  <T>(runType: RunType<T>, options?: CompTimeFnArgs<ValidateOptions>, id?: InjectTypeFnArgs<T, 'validate'>): ValidateFn<T>;
+  <T>(val?: T, options?: CompTimeFnArgs<ValidateOptions>, id?: InjectTypeFnArgs<T, 'validate'>): ValidateFn<T>;
+}
 /** Returns a validator for `T`; `{typedInput: true}` validates RunTypes metadata only on already-typed `T`. **/
 export const createValidateFn = createTypeFnArgsFunction<ValidateFn>( // scriptc-allow SC6107
   'createValidateFn',
   // Cast via `unknown`: `ValidateFn` is a type guard, so TS rejects a direct cast from a boolean fn.
   (() => true) as unknown as ValidateFn
-) as unknown as (<T>(
-  runType: RunType<T>,
-  options: CompTimeFnArgs<TypedValidateOptions>,
-  id?: InjectTypeFnArgs<T, 'validate'>
-) => TypedValidateFn<T>) &
-  (<T>(
+) as unknown as CreateValidateFn;
+
+interface CreateGetValidationErrorsFn {
+  <T>(
+    runType: RunType<T>,
+    options: CompTimeFnArgs<TypedValidateOptions>,
+    id?: InjectTypeFnArgs<T, 'validationErrors'>
+  ): TypedGetValidationErrorsFn<T, FormatErrorsOf<T>>;
+  <T>(
     val: T | undefined,
     options: CompTimeFnArgs<TypedValidateOptions>,
-    id?: InjectTypeFnArgs<T, 'validate'>
-  ) => TypedValidateFn<T>) &
-  (<T>(runType: RunType<T>, options?: CompTimeFnArgs<ValidateOptions>, id?: InjectTypeFnArgs<T, 'validate'>) => ValidateFn<T>) &
-  (<T>(val?: T, options?: CompTimeFnArgs<ValidateOptions>, id?: InjectTypeFnArgs<T, 'validate'>) => ValidateFn<T>);
-
+    id?: InjectTypeFnArgs<T, 'validationErrors'>
+  ): TypedGetValidationErrorsFn<T, FormatErrorsOf<T>>;
+  <T>(
+    runType: RunType<T>,
+    options?: CompTimeFnArgs<ValidateOptions>,
+    id?: InjectTypeFnArgs<T, 'validationErrors'>
+  ): GetValidationErrorsFn<FormatErrorsOf<T>>;
+  <T>(
+    val?: T,
+    options?: CompTimeFnArgs<ValidateOptions>,
+    id?: InjectTypeFnArgs<T, 'validationErrors'>
+  ): GetValidationErrorsFn<FormatErrorsOf<T>>;
+}
 /** Returns an error validator for `T`; `{typedInput: true}` validates RunTypes metadata only on already-typed `T`. **/
 export const createGetValidationErrorsFn = createTypeFnArgsFunction<GetValidationErrorsFn>( // scriptc-allow SC6107
   'createGetValidationErrorsFn',
   getValidationErrorsIdentity
-) as unknown as (<T>(
-  runType: RunType<T>,
-  options: CompTimeFnArgs<TypedValidateOptions>,
-  id?: InjectTypeFnArgs<T, 'validationErrors'>
-) => TypedGetValidationErrorsFn<T, FormatErrorsOf<T>>) &
-  (<T>(
-    val: T | undefined,
-    options: CompTimeFnArgs<TypedValidateOptions>,
-    id?: InjectTypeFnArgs<T, 'validationErrors'>
-  ) => TypedGetValidationErrorsFn<T, FormatErrorsOf<T>>) &
-  (<T>(
-    runType: RunType<T>,
-    options?: CompTimeFnArgs<ValidateOptions>,
-    id?: InjectTypeFnArgs<T, 'validationErrors'>
-  ) => GetValidationErrorsFn<FormatErrorsOf<T>>) &
-  (<T>(
-    val?: T,
-    options?: CompTimeFnArgs<ValidateOptions>,
-    id?: InjectTypeFnArgs<T, 'validationErrors'>
-  ) => GetValidationErrorsFn<FormatErrorsOf<T>>);
+) as unknown as CreateGetValidationErrorsFn;
 
 // Leaf families take no options: a slot would let callers pass values the Go emitter silently ignores.
 
+interface CreateRemoveUnknownKeysFn {
+  <T>(
+    runType: RunType<T>,
+    options?: CompTimeFnArgs<RemoveUnknownKeysOptions>,
+    id?: InjectTypeFnArgs<T, 'removeUnknownKeys'>
+  ): RemoveUnknownKeysFn<T>;
+  <T>(
+    val?: T,
+    options?: CompTimeFnArgs<RemoveUnknownKeysOptions>,
+    id?: InjectTypeFnArgs<T, 'removeUnknownKeys'>
+  ): RemoveUnknownKeysFn<T>;
+}
 /** Returns a new value with only the declared keys (Dates, Maps, Sets, prototypes kept); never mutates the input.
  *  `options` is read by the scanner to pick the family, never at runtime. **/
 export const createRemoveUnknownKeysFn = createTypeFnArgsFunction<RemoveUnknownKeysFn>( // scriptc-allow SC6107
   'createRemoveUnknownKeysFn',
   identityValueFn
-) as unknown as (<T>(
-  runType: RunType<T>,
-  options?: CompTimeFnArgs<RemoveUnknownKeysOptions>,
-  id?: InjectTypeFnArgs<T, 'removeUnknownKeys'>
-) => RemoveUnknownKeysFn<T>) &
-  (<T>(
-    val?: T,
-    options?: CompTimeFnArgs<RemoveUnknownKeysOptions>,
-    id?: InjectTypeFnArgs<T, 'removeUnknownKeys'>
-  ) => RemoveUnknownKeysFn<T>);
+) as unknown as CreateRemoveUnknownKeysFn;
 
 // =============================================================================
 // The VALUE-level JSON transforms, no string step: for a framework that parses ONE envelope per
@@ -323,54 +334,61 @@ export const createRemoveUnknownKeysFn = createTypeFnArgsFunction<RemoveUnknownK
 // envelope is a JSON-document concern the caller's own envelope replaces.
 // =============================================================================
 
+interface CreatePrepareForJsonFn {
+  <T>(
+    runType: RunType<T>,
+    options?: CompTimeFnArgs<PrepareForJsonOptions>,
+    id?: InjectTypeFnArgs<T, 'prepareForJsonClone'>
+  ): PrepareForJsonFn<T>;
+  <T>(
+    val?: T,
+    options?: CompTimeFnArgs<PrepareForJsonOptions>,
+    id?: InjectTypeFnArgs<T, 'prepareForJsonClone'>
+  ): PrepareForJsonFn<T>;
+}
 /** Typed value in, JSON-safe value out (bigint to string, Date preserved, Map/Set to arrays).
  *  Pair it with `createRestoreFromJsonFn<T>()` on the SAME strategy; the caller owns the
  *  `JSON.stringify`, so one stringify can cover many values. **/
 export const createPrepareForJsonFn = createTypeFnArgsFunction<PrepareForJsonFn>( // scriptc-allow SC6107
   'createPrepareForJsonFn',
   identityValueFn
-) as unknown as (<T>(
-  runType: RunType<T>,
-  options?: CompTimeFnArgs<PrepareForJsonOptions>,
-  id?: InjectTypeFnArgs<T, 'prepareForJsonClone'>
-) => PrepareForJsonFn<T>) &
-  (<T>(
-    val?: T,
-    options?: CompTimeFnArgs<PrepareForJsonOptions>,
-    id?: InjectTypeFnArgs<T, 'prepareForJsonClone'>
-  ) => PrepareForJsonFn<T>);
+) as unknown as CreatePrepareForJsonFn;
 
+interface CreateRestoreFromJsonFn {
+  <T>(
+    runType: RunType<T>,
+    options?: CompTimeFnArgs<RestoreFromJsonOptions>,
+    id?: InjectTypeFnArgs<T, 'restoreFromJsonClone'>
+  ): RestoreFromJsonFn<T>;
+  <T>(
+    val?: T,
+    options?: CompTimeFnArgs<RestoreFromJsonOptions>,
+    id?: InjectTypeFnArgs<T, 'restoreFromJsonClone'>
+  ): RestoreFromJsonFn<T>;
+}
 /** `JSON.parse` output in, typed value out; it does NOT check the value, so validate untrusted data. **/
 export const createRestoreFromJsonFn = createTypeFnArgsFunction<RestoreFromJsonFn>( // scriptc-allow SC6107
   'createRestoreFromJsonFn',
   identityValueFn
-) as unknown as (<T>(
-  runType: RunType<T>,
-  options?: CompTimeFnArgs<RestoreFromJsonOptions>,
-  id?: InjectTypeFnArgs<T, 'restoreFromJsonClone'>
-) => RestoreFromJsonFn<T>) &
-  (<T>(
-    val?: T,
-    options?: CompTimeFnArgs<RestoreFromJsonOptions>,
-    id?: InjectTypeFnArgs<T, 'restoreFromJsonClone'>
-  ) => RestoreFromJsonFn<T>);
+) as unknown as CreateRestoreFromJsonFn;
 
+interface CreateParseFn {
+  <T>(runType: RunType<T>, options?: CompTimeFnArgs<ParseOptions>, id?: InjectTypeFnArgs<T, 'parseClone'>): ParseFn<T>;
+  <T>(val?: T, options?: CompTimeFnArgs<ParseOptions>, id?: InjectTypeFnArgs<T, 'parseClone'>): ParseFn<T>;
+}
 /** Decodes and validates in one pass; throws a parse validation or `restoreFromJson` decode error. **/
-// oxfmt-ignore
-export const createParseFn = createTypeFnArgsFunction<ParseFn>('createParseFn', identityValueFn) as unknown as (<T>( // scriptc-allow SC6107
-  runType: RunType<T>,
-  options?: CompTimeFnArgs<ParseOptions>,
-  id?: InjectTypeFnArgs<T, 'parseClone'>
-) => ParseFn<T>) &
-  (<T>(val?: T, options?: CompTimeFnArgs<ParseOptions>, id?: InjectTypeFnArgs<T, 'parseClone'>) => ParseFn<T>);
+export const createParseFn = createTypeFnArgsFunction<ParseFn>('createParseFn', identityValueFn) as unknown as CreateParseFn; // scriptc-allow SC6107
 
+interface CreateFormatTransformFn {
+  <T>(runType: RunType<T>, id?: InjectTypeFnArgs<T, 'formatTransform'>): FormatTransformFn<T>;
+  <T>(val?: T, id?: InjectTypeFnArgs<T, 'formatTransform'>): FormatTransformFn<T>;
+}
 // createFormatTransformFn returns a `(value) => transformedValue` for `T`. Identity
 // fallback covers both noop-format types and the no-plugin case.
 export const createFormatTransformFn = createRTFunction<FormatTransformFn<unknown>>( // scriptc-allow SC6107
   'createFormatTransformFn',
   identityValueFn
-) as unknown as (<T>(runType: RunType<T>, id?: InjectTypeFnArgs<T, 'formatTransform'>) => FormatTransformFn<T>) &
-  (<T>(val?: T, id?: InjectTypeFnArgs<T, 'formatTransform'>) => FormatTransformFn<T>);
+) as unknown as CreateFormatTransformFn;
 
 // =============================================================================
 // JSON encode / decode: Go emits one composite entry per (typeId, strategy), so nothing branches on strategy at runtime.
@@ -379,40 +397,43 @@ export const createFormatTransformFn = createRTFunction<FormatTransformFn<unknow
 const jsonStringifyFallback: JsonEncoderFn = (v) => JSON.stringify(v);
 const jsonParseFallback: JsonDecoderFn = (s) => JSON.parse(s);
 
+interface CreateJsonEncoderFn {
+  <T>(
+    runType: RunType<T>,
+    options?: CompTimeFnArgs<JsonEncoderOptions>,
+    id?: InjectTypeFnArgs<T, 'jsonEncoder'>
+  ): JsonEncoderFn<T>;
+  <T>(val?: T, options?: CompTimeFnArgs<JsonEncoderOptions>, id?: InjectTypeFnArgs<T, 'jsonEncoder'>): JsonEncoderFn<T>;
+}
 /** Returns a JSON encoder for `T`; default `strategy: 'clone'` (see `JsonValueStrategy`). **/
 export const createJsonEncoderFn = createTypeFnArgsFunction<JsonEncoderFn>( // scriptc-allow SC6107
   'createJsonEncoderFn',
   jsonStringifyFallback
-) as unknown as (<T>(
-  runType: RunType<T>,
-  options?: CompTimeFnArgs<JsonEncoderOptions>,
-  id?: InjectTypeFnArgs<T, 'jsonEncoder'>
-) => JsonEncoderFn<T>) &
-  (<T>(val?: T, options?: CompTimeFnArgs<JsonEncoderOptions>, id?: InjectTypeFnArgs<T, 'jsonEncoder'>) => JsonEncoderFn<T>);
+) as unknown as CreateJsonEncoderFn;
 
+interface CreateJsonDecoderFn {
+  <T>(
+    runType: RunType<T>,
+    options?: CompTimeFnArgs<JsonDecoderOptions>,
+    id?: InjectTypeFnArgs<T, 'jsonDecoder'>
+  ): JsonDecoderFn<DataOnly<T>>;
+  <T>(val?: T, options?: CompTimeFnArgs<JsonDecoderOptions>, id?: InjectTypeFnArgs<T, 'jsonDecoder'>): JsonDecoderFn<DataOnly<T>>;
+}
 /** Returns a JSON decoder for `T`; the default `'clone'` rebuilds the declared shape, dropping undeclared keys. **/
 export const createJsonDecoderFn = createTypeFnArgsFunction<JsonDecoderFn>( // scriptc-allow SC6107
   'createJsonDecoderFn',
   jsonParseFallback
-) as unknown as (<T>(
-  runType: RunType<T>,
-  options?: CompTimeFnArgs<JsonDecoderOptions>,
-  id?: InjectTypeFnArgs<T, 'jsonDecoder'>
-) => JsonDecoderFn<DataOnly<T>>) &
-  (<T>(
-    val?: T,
-    options?: CompTimeFnArgs<JsonDecoderOptions>,
-    id?: InjectTypeFnArgs<T, 'jsonDecoder'>
-  ) => JsonDecoderFn<DataOnly<T>>);
+) as unknown as CreateJsonDecoderFn;
 
+interface CreateJsonParseFn {
+  <T>(runType: RunType<T>, options?: CompTimeFnArgs<ParseOptions>, id?: InjectTypeFnArgs<T, 'jsonParseClone'>): JsonParseFn<T>;
+  <T>(val?: T, options?: CompTimeFnArgs<ParseOptions>, id?: InjectTypeFnArgs<T, 'jsonParseClone'>): JsonParseFn<T>;
+}
 /** Parses a JSON string and validates it against `T` in one pass; default `strategy: 'clone'`. **/
-// oxfmt-ignore
-export const createJsonParseFn = createTypeFnArgsFunction<JsonParseFn>('createJsonParseFn', jsonParseFallback) as unknown as (<T>( // scriptc-allow SC6107
-  runType: RunType<T>,
-  options?: CompTimeFnArgs<ParseOptions>,
-  id?: InjectTypeFnArgs<T, 'jsonParseClone'>
-) => JsonParseFn<T>) &
-  (<T>(val?: T, options?: CompTimeFnArgs<ParseOptions>, id?: InjectTypeFnArgs<T, 'jsonParseClone'>) => JsonParseFn<T>);
+export const createJsonParseFn = createTypeFnArgsFunction<JsonParseFn>( // scriptc-allow SC6107
+  'createJsonParseFn',
+  jsonParseFallback
+) as unknown as CreateJsonParseFn;
 
 // =============================================================================
 // getRTFunction — recover ANY family's compiled fn from an injected marker tuple
