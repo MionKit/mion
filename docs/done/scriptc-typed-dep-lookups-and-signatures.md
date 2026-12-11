@@ -142,14 +142,18 @@ this change touched, review its report against the code, and commit it as its ow
 - Step 2 as planned: a circular clone encoder takes `v: T_<id>`.
 - Step 3: `fmt` uses the same-type signature (not loose); a format write-back casts to the member's branded type
   (`v.a = (v.a.toLowerCase()) as T_<id>`) and a loop element is asserted non-null (`v[i]!`). `jsc` is
-  `() => JsonSchemaDoc`, with `JsonSchemaDoc` / `JsonSchemaValue` exported from `@mionjs/run-types/runtime` and its
+  `() => JsonSchemaDoc`, with `JsonSchemaDoc` exported from `@mionjs/run-types/runtime` and its
   inner fn taking `_v?: undefined` (the walker's arg slot). `csr` is `(v: T_<id>) => string | null`. The
-  `sigFromJson` change for `rjs` / `prs*` waits with the wire-side step above.
+  `sigFromJson` change for `rjs` / `prs*` waits with the wire-side step above. A `fmt` body that reaches a readonly
+  property, array or tuple keeps `v: any`: it writes members back in place, which TS refuses there.
 - Strict suite: the new nested case covers typed-input validate, prepareForJson, the encoder, removeUnknownKeys and
   format. Left out, each still dynamic for a reason outside this change: typed-input validation errors (they call
   the untyped `getPureFn` error helper), removeUnknownKeys and the decoders over a Map (the `useLooseInner` path and
   the loose decode fallback), the JSON schema fn (the hand-written `createJsonSchemaFn` glue copies its injected
   args, SC6001). The strict pin stays at `{SC6101: 4, SC6107: 27}`.
+
+The long typed-emit soak (10 min, 526 types) was not clean: 56 `tsc` errors in generated bodies over 11 type seeds.
+The same seeds give the same 56 on `main`, so none come from this change; they are filed as their own todo.
 
 Re-measured at the branch head with `mion compile --target scriptc --emit-mode ts` over the whole
 `packages/run-types` program (5,426 generated modules), counted by the child family a lookup names:
@@ -165,3 +169,7 @@ Re-measured at the branch head with `mion compile --target scriptc --emit-mode t
 
 The casts left belong to out-of-scope paths: `useLooseInner` bodies (`pjs`, `ruk*`, typed-input `rjs` / `prs*`),
 the loose `sigFromJson` rows, the compact and mutate rows, and override redirects.
+
+This is not the step 4 run (forced strict build over the 224 entries plus bench shards, `--explain-dynamic`). The
+table counts the typed text that decides the tier (lookup types and casts) over a larger corpus instead. The per-family dynamic-tier counts were not re-taken; the strict suite pin
+above is the dynamic-tier check that did run.
