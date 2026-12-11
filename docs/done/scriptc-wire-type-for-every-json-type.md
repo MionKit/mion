@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-11
 ---
 
@@ -56,6 +56,37 @@ types mion does not print.
   scanner knows at compile time every class that gets a handler, and the handler's static type.
 - `wireEqualsValue` (`typemodules.go:102-115`) skips the `w/` module when the wire text equals the value text,
   aliasing `W_<id>` to `T_<id>`.
+
+## What shipped
+
+Measured before the change (all run-types suites and features plus the 17 bench shards, `--target scriptc`, a
+debug print at the `StripWireTypeRef` call site): 7 type ids reached it, none of them roots. All were
+non-serializable built-ins nested in a container: `Int8Array`, `SharedArrayBuffer`, `ArrayBuffer`, the
+`ArrayBufferLike` union, an object holding a native union, `[Int8Array]`, `Int8Array[]`. The root non-data entries
+(`symbol`, `RegExp`, functions...) already printed no `W_<id>`, but their JSON functions took `v: any`. The bench
+shards reached it 0 times. After: 0 of 420 files (7,041 cache modules) emit the new warning.
+
+Differences from the plan below:
+
+1. **A value no JSON encoder can write prints `null` in the wire type** (`flagsWireNonDataNull`, scriptc only),
+   so `Int8Array[]` is `null[]`. Its encoder always throws, so no value fills the slot. `never` was tried first:
+   scriptc 0.5.1 has no array form for `never` (SC2009), and union restore bodies pass `any` into a `never` param.
+2. **Non-data roots**: the lookup type and decoder / parse result are `never`, the encoder keeps
+   `string | undefined` as its result and takes `v: T_<id>`. The always-throw body is unchanged.
+3. **Void / undefined roots**: the encoder takes `v: T_<id>` (its wire prints `undefined`). Decoders are
+   untouched: the `[null]` wrap reads through the restore primitive, whose loose `unknown` input is the separate
+   dep-lookup work.
+4. **Classes under scriptc skip the serializer registry entirely**: every class encodes, decodes and parses
+   through its structural path, fully typed (`registryClassName` in `class_serializer.go`, plus the union
+   dispatch in `union_flat_layout.go`). `registerClassSerializer` itself does not compile under scriptc strict
+   (SC2009 on the `DataOnly<T>` parameter of `deserialize`), so the registered-class steps moved to a new todo,
+   together with the typed registry and the `serialize`-derived wire type. The union wire layout stays
+   target-independent. The disk cache fingerprint now includes the target (v16), since the class bodies differ.
+5. **The internal error is a warning** (`internal-wire-type-unprintable`, LevelWarning): the build still
+   succeeds with the old `unknown` fallback, and the warning sits at the type's first call site.
+6. **Found and filed in this PR**: a property whose union has no data arm (`{x: ArrayBufferLike}`) keeps the
+   property with value type `never`, unlike `DataOnly<T>`, so its scriptc decoder fails to compile. Older than
+   this change; filed as its own todo.
 
 ## Plan
 
