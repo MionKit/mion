@@ -51,36 +51,16 @@ type printContext struct {
 	// one class a type-form declaration recovers from through printLazyPair. Call sites and the type
 	// target keep refusing.
 	escapeCycle bool
-	// flags turn on the printing a mode needs, as TypeScript's node builder flags do.
-	flags printFlags
-	// declarations collects the declarations the flagged arms print, as TypeScript's symbol tracker would.
+	// declarations collects the declarations the api-types generator prints, as TypeScript's symbol tracker would.
 	declarations *DeclPrinter
 }
 
-// startWalk opens the context's type walk over resolve, rooted at rootID, with the generator its flags pick.
-func (ctx *printContext) startWalk(resolve func(id string) *reflection.RunType, rootID string) *printContext {
-	ctx.gen = ctx.generator()
+// startWalk opens the context's type walk over resolve, rooted at rootID, printing through gen's output.
+func (ctx *printContext) startWalk(gen newGen, resolve func(id string) *reflection.RunType, rootID string) *printContext {
+	ctx.gen = gen(ctx)
 	ctx.walk = typeprint.NewWalk(ctx.gen, resolve, rootID)
 	return ctx
 }
-
-// printFlags are the printing modes beyond `mion convert`'s; a DeclPrinter sets every one.
-type printFlags uint32
-
-const (
-	// flagsDeclareNamedTypes prints classes, enums, platform classes and recursive shapes as declarations.
-	flagsDeclareNamedTypes printFlags = 1 << iota
-	// flagsDeclareUniqueSymbols prints a symbol key as `[name]` with a declared unique symbol.
-	flagsDeclareUniqueSymbols
-	// flagsNonEnumerableTag prints @nonEnumerable, and an accessor outside a class, as a JSDoc tag instead of refusing the member.
-	flagsNonEnumerableTag
-	// flagsSortMembers prints members sorted by name, since merged declarations bind in file order.
-	flagsSortMembers
-	// flagsReferenceChildren prints every reference-worthy node below the root as a `t:<id>` placeholder.
-	flagsReferenceChildren
-	// flagsDataOnly prints the DataOnly<T> projection: no methods, symbols, never, non-public members or opaque values.
-	flagsDataOnly
-)
 
 // anonymousCycleDiag reports a cycle passing through neither the printed declaration's root nor a
 // referenceable declaration, which no spelling closes: `self()` binds the root only.
@@ -232,7 +212,7 @@ func printDecl(resolved *resolvedDecl, opts Options, names *nameTable, fileCtx *
 	decl := resolved.Decl
 	ctx := (&printContext{names: names, opts: opts, decl: decl,
 		set: fileCtx.set, bindings: fileCtx.bindings, inScope: fileCtx.inScope,
-		currentFile: fileCtx.path}).startWalk(resolved.Resolve, resolved.Node.ID)
+		currentFile: fileCtx.path}).startWalk(newSourceTypeGen, resolved.Resolve, resolved.Node.ID)
 	exportPrefix := ""
 	if decl.Exported {
 		exportPrefix = "export "
@@ -304,7 +284,7 @@ func printLazyPair(resolved *resolvedDecl, opts Options, names *nameTable, fileC
 	decl := resolved.Decl
 	ctx := (&printContext{names: names, opts: opts, decl: decl,
 		set: fileCtx.set, bindings: fileCtx.bindings, inScope: fileCtx.inScope,
-		currentFile: fileCtx.path, selfName: decl.Name}).startWalk(resolved.Resolve, resolved.Node.ID)
+		currentFile: fileCtx.path, selfName: decl.Name}).startWalk(newSourceTypeGen, resolved.Resolve, resolved.Node.ID)
 	typeExpr, diag := ctx.typeExpr(resolved.Node)
 	if diag != nil {
 		return nil, diag
@@ -522,7 +502,7 @@ func (ctx *printContext) closedParts(node *reflection.RunType, params map[string
 // back-edge, which would spell the declaration's alias inside its own initializer, into a refusal.
 func (ctx *printContext) escapeTypeText(node *reflection.RunType) (string, *Diagnostic) {
 	sub := (&printContext{names: ctx.names, opts: ctx.opts, decl: ctx.decl,
-		set: ctx.set, bindings: ctx.bindings, inScope: ctx.inScope, currentFile: ctx.currentFile}).startWalk(ctx.walk.Resolve, ctx.walk.RootID)
+		set: ctx.set, bindings: ctx.bindings, inScope: ctx.inScope, currentFile: ctx.currentFile}).startWalk(newSourceTypeGen, ctx.walk.Resolve, ctx.walk.RootID)
 	text, diag := sub.typeExpr(node)
 	ctx.needs.merge(sub.needs)
 	ctx.escapeCycle = ctx.escapeCycle || sub.escapeCycle

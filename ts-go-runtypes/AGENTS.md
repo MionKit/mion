@@ -20,17 +20,17 @@ Pattern = TypeScript's own (its node builder + `.d.ts` emitter).
 
 - One switch per walk, one arm per kind. Each kind → own fn, named TS-style:
   `transformTypeReference`, `expandClassDecl`.
-- Never re-test the same kinds in helpers around it. Models: `typeExprCore` (convert/printtype.go),
+- Never re-test the same kinds in helpers around it. Models: `typeprint.Print` (pkg/typeprint),
   `visitTypeUse` (compiler/apitypes/outside.go).
-- A mode = a flag checked inside an arm. Never a second dispatch before the switch, never a nil-field check.
-  Model: `printFlags` (convert/print.go), TypeScript's `nodebuilder.Flags`.
+- An output = its own `typeprint.Generator`, one method per kind. Never a mode flag checked inside an arm,
+  never an embedded generator, never a second dispatch before the switch, never a nil-field check.
 - Always visit children + descendants: `RunType` → `reflection.WalkGraph` / `EachRefSlot`, syntax → `ForEachChild`.
 - Never a hand-picked `range node.Children` for a whole-type question: [walk rule](pkg/reflection/AGENTS.md).
 - Coverage test per walk: loops every kind, fails on a kind with no row (its arm, refused, or only walked through).
   It also checks each row against the real code.
-- Copy one: `TestPrinters_EveryKindHasAnArm` + `TestPrintersCoverRunType` (convert),
-  `TestOutside_EveryTypeNodeKindHasARow` (apitypes), `TestNonDataAgreement_EveryKindHasARow` (typefunctions),
-  `TestEachRefSlot_CoversEveryChildSlot` (reflection).
+- Copy one: `TestPrinters_PrintOrRefuseEachKind` + `TestPrintersCoverRunType` (convert),
+  `TestCloneWireTypeGen_PrintsOrRefusesEachKind` + `TestNonDataAgreement_EveryKindHasARow` (typefunctions),
+  `TestOutside_EveryTypeNodeKindHasARow` (apitypes), `TestEachRefSlot_CoversEveryChildSlot` (reflection).
 - Break one row on purpose, watch the test fail, then trust it.
 
 ## Directory map

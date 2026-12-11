@@ -37,23 +37,6 @@ func (JsonSchemaDocEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, expec
 	return RTCode{Code: "return (" + doc.Source + ");", Type: CodeRB}
 }
 
-// WireHooksFor returns the clone encoders' wire decisions over resolve, shared by JSON Schema and wire-type printing.
-func WireHooksFor(resolve func(id string) *reflection.RunType, fixedTuples bool) schemadoc.WireHooks {
-	walker := &Walker{
-		FixedTuples: fixedTuples,
-		derefFn: func(rt *reflection.RunType) *reflection.RunType {
-			if rt == nil || rt.Kind != reflection.KindRef {
-				return rt
-			}
-			if resolve == nil {
-				return nil
-			}
-			return resolve(rt.ID)
-		},
-	}
-	return wireHooksForContext(&EmitContext{walker: walker})
-}
-
 func wireHooksForContext(ctx *EmitContext) schemadoc.WireHooks {
 	return schemadoc.WireHooks{
 		UnionLayout: func(union *reflection.RunType) *schemadoc.UnionWireLayout {

@@ -72,8 +72,8 @@ type DeclPrinter struct {
 	failed   map[string]*Diagnostic
 	usedName map[string]int
 	needs    importNeeds
-	// flags are the printing modes every context gets.
-	flags printFlags
+	// gen builds every context's output generator.
+	gen newGen
 }
 
 // NewDeclPrinter prints over the graph resolve serves (runtype.Cache.NodeByID).
@@ -84,7 +84,7 @@ func NewDeclPrinter(resolve func(id string) *reflection.RunType) *DeclPrinter {
 		decls:    map[string]*PrintedDecl{},
 		failed:   map[string]*Diagnostic{},
 		usedName: map[string]int{},
-		flags:    flagsDeclareNamedTypes | flagsDeclareUniqueSymbols | flagsNonEnumerableTag | flagsSortMembers,
+		gen:      newDeclGen,
 	}
 }
 
@@ -143,7 +143,7 @@ func (printer *DeclPrinter) TypeToString(node *reflection.RunType) (string, erro
 
 func (printer *DeclPrinter) context(rootID string) *printContext {
 	return (&printContext{names: printer.names, opts: Options{Target: TargetType}, decl: printedDeclLabel,
-		declarations: printer, flags: printer.flags}).startWalk(printer.resolve, rootID)
+		declarations: printer}).startWalk(printer.gen, printer.resolve, rootID)
 }
 
 func (printer *DeclPrinter) deref(node *reflection.RunType) *reflection.RunType {
@@ -442,7 +442,7 @@ func MakeUniqueName(base string, taken func(name string) bool) string {
 // TypeModuleKey placeholder, so each type id prints once, in its own module.
 func NewTypeModulePrinter(resolve func(id string) *reflection.RunType) *DeclPrinter {
 	printer := NewDeclPrinter(resolve)
-	printer.flags = flagsReferenceChildren | flagsDataOnly | flagsSortMembers
+	printer.gen = newDataOnlyGen
 	return printer
 }
 
