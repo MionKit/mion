@@ -89,8 +89,8 @@ func TestRenderFormatTransform_CastsBrandedWrites(t *testing.T) {
 	opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}
 	rendered := joinEntries(t, FamilyByKey("formatTransform").Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "inner"}}))
 	rendered += joinEntries(t, FamilyByKey("formatTransform").Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "root"}}))
-	if !strings.Contains(rendered, "v.name = (v.name.toLowerCase()) as T_lower") || !strings.Contains(rendered, "v.arr[i0]!.name = (v.arr[i0]!.name.toLowerCase()) as T_lower") ||
-		!strings.Contains(rendered, "v.tup[i1]! = (v.tup[i1]!.toLowerCase()) as T_lower") {
+	if !strings.Contains(rendered, "v.name = ((v.name as string).toLowerCase()) as T_lower") || !strings.Contains(rendered, "v.arr[i0]!.name = ((v.arr[i0]!.name as string).toLowerCase()) as T_lower") ||
+		!strings.Contains(rendered, "v.tup[i1]! = ((v.tup[i1]! as string).toLowerCase()) as T_lower") {
 		t.Errorf("format write-back must cast to T_lower:\n%s", rendered)
 	}
 	if strings.Contains(rendered, "as unknown as") || strings.Contains(rendered, "v: any") {
