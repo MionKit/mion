@@ -1,4 +1,4 @@
-// The published @mionjs/run-types builds as typed code: scriptc compiles the .ts it ships beside each dist .js.
+// The published @mionjs/run-types builds as typed code: scriptc compiles the src .ts its scriptc conditions point at.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';

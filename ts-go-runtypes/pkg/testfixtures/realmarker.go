@@ -48,22 +48,24 @@ func RealMarkerPackage() (map[string]string, error) {
 	markerOnce.Do(func() {
 		markerFiles, markerErr = readMarkerPackage(func(path string) bool {
 			return strings.HasSuffix(path, ".d.ts") || strings.Contains(path, artifactDirSegment)
-		})
+		}, false)
 	})
 	return markerFiles, markerErr
 }
 
-// ShippedMarkerPackage is RealMarkerPackage plus the runtime a scriptc build reads: each `.js` and the `.ts` beside it.
+// ShippedMarkerPackage is the whole tarball a scriptc build reads: the dist with its `.js`, and the `src` `.ts`
+// the `scriptc` conditions point at.
 func ShippedMarkerPackage() (map[string]string, error) {
 	shippedOnce.Do(func() {
 		shippedFiles, shippedErr = readMarkerPackage(func(path string) bool {
 			return !strings.HasSuffix(path, ".map") && !strings.HasSuffix(path, ".tsbuildinfo")
-		})
+		}, true)
 	})
 	return shippedFiles, shippedErr
 }
 
-func readMarkerPackage(keep func(path string) bool) (map[string]string, error) {
+// readMarkerPackage reads the manifest, the dist files keep picks and, withSource, every shipped `src` `.ts`.
+func readMarkerPackage(keep func(path string) bool, withSource bool) (map[string]string, error) {
 	pkgRoot := Repo("packages/run-types")
 	files := map[string]string{}
 	packageJSON, err := os.ReadFile(filepath.Join(pkgRoot, "package.json"))
@@ -76,14 +78,34 @@ func readMarkerPackage(keep func(path string) bool) (map[string]string, error) {
 	}
 	files[MarkerPackagePrefix+"package.json"] = published
 	distRoot := filepath.Join(pkgRoot, "dist")
-	walkErr := filepath.WalkDir(distRoot, func(path string, entry fs.DirEntry, err error) error {
+	walkErr := readTree(files, pkgRoot, "dist", keep)
+	if walkErr != nil {
+		return nil, fmt.Errorf("testfixtures: reading the marker dist under %s (unbuilt? run `pnpm run check:builds`): %w", distRoot, walkErr)
+	}
+	if withSource {
+		if err := readTree(files, pkgRoot, "src", func(path string) bool {
+			return strings.HasSuffix(path, ".ts") && !strings.HasSuffix(path, ".spec.ts") && !strings.HasSuffix(path, ".test.ts")
+		}); err != nil {
+			return nil, fmt.Errorf("testfixtures: reading the marker src: %w", err)
+		}
+	}
+	if len(files) < 2 {
+		return nil, fmt.Errorf("testfixtures: no .d.ts files under %s — build the marker dist with `pnpm run check:builds`", distRoot)
+	}
+	return files, nil
+}
+
+// readTree adds each file under pkgRoot/dir that keep picks, keyed `<MarkerPackagePrefix><dir>/<path>`.
+func readTree(files map[string]string, pkgRoot, dir string, keep func(path string) bool) error {
+	root := filepath.Join(pkgRoot, dir)
+	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if entry.IsDir() || !keep(path) {
 			return nil
 		}
-		rel, relErr := filepath.Rel(distRoot, path)
+		rel, relErr := filepath.Rel(root, path)
 		if relErr != nil {
 			return relErr
 		}
@@ -91,16 +113,9 @@ func readMarkerPackage(keep func(path string) bool) (map[string]string, error) {
 		if readErr != nil {
 			return readErr
 		}
-		files[MarkerPackagePrefix+"dist/"+filepath.ToSlash(rel)] = string(content)
+		files[MarkerPackagePrefix+dir+"/"+filepath.ToSlash(rel)] = string(content)
 		return nil
 	})
-	if walkErr != nil {
-		return nil, fmt.Errorf("testfixtures: reading the marker dist under %s (unbuilt? run `pnpm run check:builds`): %w", distRoot, walkErr)
-	}
-	if len(files) < 2 {
-		return nil, fmt.Errorf("testfixtures: no .d.ts files under %s — build the marker dist with `pnpm run check:builds`", distRoot)
-	}
-	return files, nil
 }
 
 // withoutSourceCondition is scripts/lib/publish-manifest.mjs's twin: `source` dropped from `exports` and `imports` only.

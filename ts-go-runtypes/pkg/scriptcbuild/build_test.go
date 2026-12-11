@@ -29,7 +29,7 @@ func realScriptc(t *testing.T) string {
 }
 
 // buildStrict compiles source under target scriptc, then builds it with the real scriptc against `@mionjs/run-types`
-// as its tarball ships it, so scriptc compiles the `.ts` beside each dist `.js`.
+// as its tarball ships it, so scriptc compiles the `src` `.ts` its `scriptc` conditions point at.
 func buildStrict(t *testing.T, binary, source string) (string, []diagnostics.Diagnostic) {
 	t.Helper()
 	dir, result := compileScriptc(t, source)

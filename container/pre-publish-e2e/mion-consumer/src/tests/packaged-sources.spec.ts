@@ -65,7 +65,7 @@ function collectCondition(exportsField: unknown, condition: string, out: string[
     return out;
 }
 
-/** Ships each src .ts beside its dist .js for scriptc, declarations under dist/types. */
+/** Ships its src .ts for scriptc, which its `scriptc` conditions point at. */
 const scriptcSourcePackages = new Set(['@mionjs/run-types']);
 
 describe('published tarballs ship type definitions, never sources', () => {
@@ -80,8 +80,8 @@ describe('published tarballs ship type definitions, never sources', () => {
                 expect(sourcePaths, `${name} still declares "source": ${sourcePaths.join(', ')}`).toEqual([]);
             });
 
-            it('carries no src directory', () => {
-                expect(existsSync(resolve(root, 'src')), `${name}: the tarball still ships src/`).toBe(false);
+            it('carries no src directory, unless it ships its TypeScript for scriptc', () => {
+                expect(existsSync(resolve(root, 'src')), `${name}: src/ shipped or missing`).toBe(scriptcSourcePackages.has(name));
             });
 
             it('ships declarations in the output dir', () => {
@@ -97,19 +97,18 @@ describe('published tarballs ship type definitions, never sources', () => {
                 expect(maps, `${name}: dangling declaration maps: ${maps.join(', ')}`).toEqual([]);
             });
 
-            it('ships TypeScript only beside its JavaScript, for scriptc, and never beside a declaration', () => {
-                const files = walk(root);
-                const sources = files.filter((file) => /\.[cm]?ts$/.test(file) && !/\.d\.[cm]?ts$/.test(file));
+            it('ships TypeScript only under src, for scriptc, each export pointing scriptc at a shipped file', () => {
+                const sources = walk(root).filter((file) => /\.[cm]?ts$/.test(file) && !/\.d\.[cm]?ts$/.test(file));
                 if (!scriptcSourcePackages.has(name)) {
                     expect(sources, `${name} ships TypeScript sources`).toEqual([]);
                     return;
                 }
                 expect((manifest as {scriptc?: unknown}).scriptc, `${name} marks its sources for scriptc`).toEqual({source: true});
-                expect(sources.length, `${name}: no TypeScript shipped for scriptc`).toBeGreaterThan(0);
-                for (const source of sources) {
-                    expect(files, `${source} has no JavaScript beside it`).toContain(source.replace(/\.ts$/, '.js'));
-                    expect(files, `${source} has a declaration beside it`).not.toContain(source.replace(/\.ts$/, '.d.ts'));
-                }
+                const outside = sources.filter((file) => !file.startsWith(resolve(root, 'src') + '/'));
+                expect(outside, `${name} ships TypeScript outside src/`).toEqual([]);
+                const targets = collectCondition(manifest.exports, 'scriptc');
+                expect(targets.length, `${name}: no scriptc condition`).toBeGreaterThan(0);
+                for (const target of targets) expect(sources, `${target} is not shipped`).toContain(resolve(root, target));
             });
 
             it('does not ship spec, test or tsc build-info files', () => {
