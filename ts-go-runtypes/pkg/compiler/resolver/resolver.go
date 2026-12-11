@@ -398,12 +398,13 @@ func (sess *Session) SetProgram(prog *program.Program) error {
 	sess.marker.PureFnBindings = sess.pureFnIndex
 	sess.checker = typeChecker
 	sess.releaseLease = releaseLease
-	sess.bindPureFnIndex()
 	sess.cache.Rebind(typeChecker)
 	sess.cache.SetMarkerOptions(sess.marker)
 	sess.cache.SetEnvironment(prog.EnvironmentFile)
 	sess.sites = sess.sites[:0]
 	sess.resetProgramMemos()
+	// After the reset: the index extracts through the new Program's memo, not the one just dropped.
+	sess.bindPureFnIndex()
 	sess.unresolvedSpecifiersMutex.Lock()
 	sess.unresolvedSpecifiersByFile = nil
 	sess.unresolvedSpecifiersMutex.Unlock()

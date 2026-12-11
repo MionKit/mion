@@ -100,6 +100,9 @@ func (store *Store) Bind(fs vfspkg.FS, host Host) {
 	store.host = host
 }
 
+// Bound is the host the store extracts through.
+func (store *Store) Bound() Host { return store.host }
+
 // ArtifactProblem is an artifact file the index could not use (a bad or newer index, a listed module missing or
 // without its tuple); reported, since a skipped artifact makes a package look unbuilt or lacking an id.
 type ArtifactProblem struct {
