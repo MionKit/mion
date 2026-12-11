@@ -72,7 +72,7 @@ const samplePlainUser: PlainUser = {
 
 // Not TF.Lowercase: its mockSamples tuple breaks `.length` on Member[] properties in scriptc 0.5.1 (SC2020).
 interface Member {
-  handle: TF.String<{transform: {lowercase: true}}>;
+  handle: TF.String<{maxLength: 40; transform: {lowercase: true}}>;
   score: number;
 }
 
