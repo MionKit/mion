@@ -156,20 +156,6 @@ func (g legacyGen) TemplateLiteral(_ *typeprint.Walk, n *reflection.RunType) (st
 	return g.core(n)
 }
 
-func (g legacyGen) Function(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.core(n)
-}
-
-func (g legacyGen) Parameter(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.core(n)
-}
-
 func (g legacyGen) Enum(_ *typeprint.Walk, n *reflection.RunType) (string, error) { return g.core(n) }
 
 func (g legacyGen) Union(_ *typeprint.Walk, n *reflection.RunType) (string, error) { return g.core(n) }
-
-func (g legacyGen) Tuple(_ *typeprint.Walk, n *reflection.RunType) (string, error) { return g.core(n) }
-
-func (g legacyGen) TupleMember(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.core(n)
-}

@@ -136,3 +136,19 @@ func (g *declGen) CallSignature(w *typeprint.Walk, n *reflection.RunType) (strin
 func (g *declGen) IndexSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	return g.ctx.indexSignatureText(w, n, n.Readonly)
 }
+
+func (g *declGen) Tuple(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.tupleText(n, n.Readonly)
+}
+
+func (g *declGen) TupleMember(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.tupleMemberText(w, n)
+}
+
+func (g *declGen) Function(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return withErr(g.ctx.functionTypeText(n))
+}
+
+func (g *declGen) Parameter(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.parameterText(w, n)
+}

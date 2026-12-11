@@ -175,3 +175,25 @@ func (g *cloneWireGen) CallSignature(_ *typeprint.Walk, n *reflection.RunType) (
 func (g *cloneWireGen) IndexSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	return g.ctx.indexSignatureText(w, n, false)
 }
+
+// Tuple: JSON has no readonly.
+func (g *cloneWireGen) Tuple(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.tupleText(n, false)
+}
+
+// TupleMember prints a fixed slot when the encoder writes fixed-length tuples.
+func (g *cloneWireGen) TupleMember(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	if g.ctx.wireHooks.FixedTuples && w.Container() != nil {
+		return g.ctx.fixedTupleMemberText(w, n)
+	}
+	return g.ctx.tupleMemberText(w, n)
+}
+
+func (g *cloneWireGen) Function(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.nonData(n)
+}
+
+// Parameter: the wire prints no function, so a parameter refuses.
+func (g *cloneWireGen) Parameter(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return "", typeprint.Unsupported(n)
+}
