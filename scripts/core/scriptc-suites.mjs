@@ -15,7 +15,7 @@ import {
   summarize,
   summarizeRun,
 } from '../lib/scriptc-compare.mjs';
-import {ensureScriptc, execAsync, runPool, SCRIPTC_BIN as SCRIPTC} from '../lib/scriptc.mjs';
+import {ensureScriptc, execAsync, runPool, SCRIPTC_BIN as SCRIPTC, strictPinProblem} from '../lib/scriptc.mjs';
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 const PACKAGE_ROOT = path.join(REPO_ROOT, 'packages/run-types');
@@ -1149,34 +1149,6 @@ function walkTestFiles(dir, prefix = '') {
 
 const FEATURE_BATCH_SIZE = 5;
 
-// Compares a strict build's scriptc findings with the suite's strictDiagnostics pin. A grouped finding names its
-// function count first ("27 functions compile to ..."); a finding without one counts as 1.
-function strictPinProblem(suite, build) {
-  let envelope;
-  try {
-    envelope = JSON.parse(build.stdout);
-  } catch {
-    return `scriptc build printed no diagnostics envelope (exit ${build.status})\n${build.stdout}${build.stderr}`;
-  }
-  const counts = {};
-  for (const finding of envelope.diagnostics ?? []) {
-    if (finding.severity !== 'error') continue;
-    const functions = Number(/^(\d+) functions? /.exec(finding.message)?.[1] ?? 1);
-    counts[finding.code] = (counts[finding.code] ?? 0) + functions;
-  }
-  const pin = suite.strictDiagnostics ?? {};
-  const codes = [...new Set([...Object.keys(pin), ...Object.keys(counts)])].sort();
-  const above = codes.filter((code) => (counts[code] ?? 0) > (pin[code] ?? 0));
-  const below = codes.filter((code) => (counts[code] ?? 0) < (pin[code] ?? 0));
-  const found = JSON.stringify(counts);
-  if (above.length) {
-    const details = (envelope.diagnostics ?? []).map((finding) => `${finding.code} ${finding.file}:${finding.line}: ${finding.message}`);
-    return `strict build reports more than its strictDiagnostics pin (${above.join(', ')}): found ${found}\n${details.join('\n')}`;
-  }
-  if (below.length) return `strict build reports fewer findings than its pin (${below.join(', ')}): lower strictDiagnostics to ${found}`;
-  return undefined;
-}
-
 async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck, noBatch, summaryEntries}) {
   let failed = false;
   const label = strictTarget ? ' [strict-scriptc]' : fixedTuples ? ' [fixed-tuples]' : '';
@@ -1342,7 +1314,7 @@ async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck
           maxBuffer: 64 * 1024 * 1024,
         });
         if (strictTarget) {
-          const problem = strictPinProblem(suite, build);
+          const problem = strictPinProblem(suite.strictDiagnostics ?? {}, build);
           if (problem) {
             console.error(`scriptc-suites: ${key}${label}: ${problem}`);
             failed = true;

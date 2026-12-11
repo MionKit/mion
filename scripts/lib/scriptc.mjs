@@ -38,3 +38,31 @@ export function ensureScriptc() {
   if (retry.status !== 0) throw new Error(`scriptc unavailable: ${retry.stderr || retry.stdout}`);
   return retry.stdout.trim();
 }
+
+// Compares a `scriptc build --strict --print diagnostics` result with a pin of error findings per scriptc code. A
+// grouped finding names its function count first ("27 functions compile to ..."); a finding without one counts as 1.
+// `partial` (a filtered build) only fails above the pin.
+export function strictPinProblem(pin, build, partial = false) {
+  let envelope;
+  try {
+    envelope = JSON.parse(build.stdout);
+  } catch {
+    return `scriptc build printed no diagnostics envelope (exit ${build.status})\n${build.stdout}${build.stderr}`;
+  }
+  const counts = {};
+  for (const finding of envelope.diagnostics ?? []) {
+    if (finding.severity !== 'error') continue;
+    const functions = Number(/^(\d+) functions? /.exec(finding.message)?.[1] ?? 1);
+    counts[finding.code] = (counts[finding.code] ?? 0) + functions;
+  }
+  const codes = [...new Set([...Object.keys(pin), ...Object.keys(counts)])].sort();
+  const above = codes.filter((code) => (counts[code] ?? 0) > (pin[code] ?? 0));
+  const below = codes.filter((code) => (counts[code] ?? 0) < (pin[code] ?? 0));
+  const found = JSON.stringify(counts);
+  if (above.length) {
+    const details = (envelope.diagnostics ?? []).map((finding) => `${finding.code} ${finding.file}:${finding.line}: ${finding.message}`);
+    return `strict build reports more than its pin (${above.join(', ')}): found ${found}\n${details.join('\n')}`;
+  }
+  if (below.length && !partial) return `strict build reports fewer findings than its pin (${below.join(', ')}): lower the pin to ${found}`;
+  return undefined;
+}
