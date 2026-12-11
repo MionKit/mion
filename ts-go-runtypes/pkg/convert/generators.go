@@ -9,7 +9,7 @@ import (
 )
 
 // generator picks the output's generator from the context's flags.
-func (ctx *printContext) generator() typeprint.Generator {
+func (ctx *printContext) generator() outputGen {
 	legacy := legacyGen{ctx: ctx}
 	switch {
 	case ctx.flags&flagsJsonWire != 0:
@@ -156,12 +156,6 @@ func (g legacyGen) TemplateLiteral(_ *typeprint.Walk, n *reflection.RunType) (st
 	return g.core(n)
 }
 
-func (g legacyGen) Property(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.core(n)
-}
-
-func (g legacyGen) Method(_ *typeprint.Walk, n *reflection.RunType) (string, error) { return g.core(n) }
-
 func (g legacyGen) Function(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
 	return g.core(n)
 }
@@ -177,25 +171,5 @@ func (g legacyGen) Union(_ *typeprint.Walk, n *reflection.RunType) (string, erro
 func (g legacyGen) Tuple(_ *typeprint.Walk, n *reflection.RunType) (string, error) { return g.core(n) }
 
 func (g legacyGen) TupleMember(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.core(n)
-}
-
-func (g legacyGen) ObjectLiteral(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.core(n)
-}
-
-func (g legacyGen) IndexSignature(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.core(n)
-}
-
-func (g legacyGen) PropertySignature(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.core(n)
-}
-
-func (g legacyGen) MethodSignature(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
-	return g.core(n)
-}
-
-func (g legacyGen) CallSignature(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
 	return g.core(n)
 }

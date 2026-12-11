@@ -104,9 +104,9 @@ func (ctx *printContext) nativeClassText(n *reflection.RunType) (text string, ok
 
 // classDataText prints a user class instance's data projection: its public data members, structurally.
 func (ctx *printContext) classDataText(n *reflection.RunType) (string, error) {
-	members, indexes, diag := ctx.objectMembers(n)
+	shape, diag := ctx.gen.shape(n)
 	if diag != nil {
 		return "", diag
 	}
-	return withErr(ctx.objectLiteralText(members, indexes))
+	return withErr(ctx.objectLiteralText(n, shape))
 }

@@ -111,6 +111,22 @@ func TestPrintMember_NamesContainerAndIndex(t *testing.T) {
 	}
 }
 
+func TestPrint_TypeIsNoMember(t *testing.T) {
+	var seen []string
+	w := NewWalk(memberGen{seen: &seen}, nil, "")
+	typed := &reflection.RunType{ID: "typed", Kind: reflection.KindProperty, Name: "typed"}
+	member := &reflection.RunType{Kind: reflection.KindProperty, Name: "member", Child: typed}
+	if _, err := PrintMember(w, &reflection.RunType{ID: "outer"}, 1, member); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(seen, ","); got != "outer/1/member,-/typed" {
+		t.Errorf("members saw %s", got)
+	}
+	if w.Container() != nil {
+		t.Error("Print left a container set")
+	}
+}
+
 func TestDeclRefs_RoundTrip(t *testing.T) {
 	text := "{a: " + DeclRef(TypeModuleKey("x1")) + "; b: " + DeclRef(WireModuleKey("y2")) + "; c: " + DeclRef(TypeModuleKey("x1")) + "}"
 	if keys := strings.Join(DeclRefKeys(text), ","); keys != "t:x1,w:y2" {
@@ -293,6 +309,13 @@ type memberGen struct {
 }
 
 func (gen memberGen) Property(w *Walk, n *reflection.RunType) (string, error) {
+	if w.Container() == nil {
+		*gen.seen = append(*gen.seen, "-/"+n.Name)
+		return "", nil
+	}
 	*gen.seen = append(*gen.seen, w.Container().ID+"/"+string(rune('0'+w.MemberIndex()))+"/"+n.Name)
+	if n.Child != nil {
+		return Print(w, n.Child)
+	}
 	return "", nil
 }

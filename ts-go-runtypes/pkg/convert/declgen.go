@@ -101,3 +101,38 @@ func (g *declGen) Class(_ *typeprint.Walk, n *reflection.RunType) (string, error
 	}
 	return withErr(g.ctx.classSpelling(n))
 }
+
+// shape keeps every member, @nonEnumerable and accessor copies tagged, symbol keys spelled.
+func (g *declGen) shape(n *reflection.RunType) (objectShape, *Diagnostic) {
+	shape, diag := g.ctx.collectShape(n, nil, true, g.ctx.declMemberKey)
+	shape.sortMembers()
+	return shape, diag
+}
+
+func (g *declGen) ObjectLiteral(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.typedObjectText(n)
+}
+
+func (g *declGen) Property(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.typedPropertyText(w, n, g.ctx.declMemberKey)
+}
+
+func (g *declGen) PropertySignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.typedPropertyText(w, n, g.ctx.declMemberKey)
+}
+
+func (g *declGen) Method(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.methodText(w, n, g.ctx.declMemberKey)
+}
+
+func (g *declGen) MethodSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.methodText(w, n, g.ctx.declMemberKey)
+}
+
+func (g *declGen) CallSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.callSignatureText(w, n)
+}
+
+func (g *declGen) IndexSignature(w *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.indexSignatureText(w, n, n.Readonly)
+}

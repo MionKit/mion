@@ -179,6 +179,8 @@ func Print(w *Walk, n *reflection.RunType) (string, error) {
 	if n == nil {
 		return "", Unsupported(&reflection.RunType{Kind: reflection.KindRef})
 	}
+	// A type is never its container's member, so a member kind reached here refuses as before.
+	defer w.inMember(nil, 0)()
 	if text, isRef, err := w.Gen.Reference(w, n); isRef || err != nil {
 		return text, err
 	}
@@ -212,8 +214,13 @@ func Dispatch(w *Walk, n *reflection.RunType) (string, error) {
 
 // PrintMember dispatches member, the index-th member of container, with Container and MemberIndex naming them.
 func PrintMember(w *Walk, container *reflection.RunType, index int, member *reflection.RunType) (string, error) {
+	defer w.inMember(container, index)()
+	return Dispatch(w, member)
+}
+
+// inMember names the container and member index until the returned restore runs.
+func (w *Walk) inMember(container *reflection.RunType, index int) (restore func()) {
 	outerContainer, outerIndex := w.container, w.memberAt
 	w.container, w.memberAt = container, index
-	defer func() { w.container, w.memberAt = outerContainer, outerIndex }()
-	return Dispatch(w, member)
+	return func() { w.container, w.memberAt = outerContainer, outerIndex }
 }
