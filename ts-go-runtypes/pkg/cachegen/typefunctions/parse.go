@@ -457,7 +457,7 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, 
 	}
 	if singlePass {
 		body.WriteString(reqPrologue.String())
-		body.WriteString("const " + rVar + restoreObjectTypeAnn(rt, ctx) + " = {" + strings.Join(reqEntries, ",") + "};")
+		body.WriteString("const " + rVar + restoreObjectTypeAnn(rt, ctx) + " = {" + strings.Join(reqEntries, ",") + "}" + restoreObjectInitCast(rt, ctx) + ";")
 		body.WriteString(optWrites.String())
 	}
 	body.WriteString(v + " = " + rVar + ";")
@@ -581,7 +581,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 
 	if singlePass {
 		body.WriteString(reqPrologue.String())
-		body.WriteString("const " + rVar + restoreObjectTypeAnn(rt, ctx) + " = {" + strings.Join(reqEntries, ",") + "};")
+		body.WriteString("const " + rVar + restoreObjectTypeAnn(rt, ctx) + " = {" + strings.Join(reqEntries, ",") + "}" + restoreObjectInitCast(rt, ctx) + ";")
 		body.WriteString(optWrites.String())
 	}
 

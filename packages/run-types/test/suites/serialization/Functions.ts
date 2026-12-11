@@ -64,6 +64,11 @@ export const FUNCTIONS = {
       'Parameters<fn> resolves to the tuple [Date, boolean?] where the Date slot encodes to an ISO string and restores to a Date and the trailing optional boolean may be absent.',
     serializeNotes:
       'The Date slot serializes to an ISO string on the JSON wire and is rebuilt to a Date on decode; samples cover the optional boolean both present and absent.',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc cannot compile optional tuple element in JsonEncoderFn<T> (SC2009)',
+      version: '0.5.1',
+    },
     mutateEncoder: () => {
       function fnOptionalParams(a: Date, b?: boolean): bigint {
         void a;
@@ -189,6 +194,11 @@ export const FUNCTIONS = {
       'Parameters<fn> resolves to [number, boolean, ...Date[]] with two fixed slots and a trailing Date rest segment, where each rest Date encodes to an ISO string and restores to a Date and the rest segment may be empty.',
     serializeNotes:
       'Rest Date elements serialize to ISO strings on the JSON wire and rebuild to Dates on decode; samples cover the rest segment populated and empty.',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc cannot compile rest tuple element in JsonEncoderFn<T> (SC2009)',
+      version: '0.5.1',
+    },
     mutateEncoder: () => {
       function fnRestParams(a: number, b: boolean, ...rest: Date[]): Date {
         void rest;
@@ -375,6 +385,11 @@ export const FUNCTIONS = {
     title: 'Rest only parameters',
     description:
       'Parameters<fn> resolves to [...number[]] with no fixed slots, just a number rest segment that round-trips as a plain number array through JSON, including the empty case.',
+    scriptc: {
+      skip: 'no-compile',
+      reason: 'scriptc cannot compile rest tuple element in JsonEncoderFn<T> (SC2009)',
+      version: '0.5.1',
+    },
     mutateEncoder: () => {
       function fnOnlyRestParams(...rest: number[]): Date {
         void rest;

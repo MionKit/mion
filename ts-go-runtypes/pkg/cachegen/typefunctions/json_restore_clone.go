@@ -131,9 +131,6 @@ func canTypeRestoreObject(rt *reflection.RunType, ctx *EmitContext) bool {
 		if (resolved.Kind == reflection.KindProperty || resolved.Kind == reflection.KindPropertySignature) && resolved.Readonly && (resolved.Optional || resolved.NonEnumerable) {
 			return false
 		}
-		if resolved.Name == "constructor" && (resolved.Optional || resolved.NonEnumerable) {
-			return false
-		}
 		if resolved.Visibility != nil && *resolved.Visibility != reflection.VisibilityPublic {
 			return false
 		}
@@ -146,6 +143,13 @@ func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 		return ""
 	}
 	return ctx.walker.tsAnn(": " + TypeRef(rt.ID))
+}
+
+func restoreObjectInitCast(rt *reflection.RunType, ctx *EmitContext) string {
+	if !canTypeRestoreObject(rt, ctx) || !hasOptionalConstructorProp(rt, ctx) {
+		return ""
+	}
+	return ctx.walker.tsAnn(" as unknown as " + TypeRef(rt.ID))
 }
 
 func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
@@ -192,7 +196,7 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 	}
 
 	restore.WriteString(reqPrologue.String())
-	restore.WriteString("const " + rVar + restoreObjectTypeAnn(rt, ctx) + " = {" + strings.Join(reqEntries, ",") + "};")
+	restore.WriteString("const " + rVar + restoreObjectTypeAnn(rt, ctx) + " = {" + strings.Join(reqEntries, ",") + "}" + restoreObjectInitCast(rt, ctx) + ";")
 
 	if signatures := liveIndexSignatures(rt, ctx); len(signatures) > 0 {
 		keyVar := ctx.NextLocalVar("k")

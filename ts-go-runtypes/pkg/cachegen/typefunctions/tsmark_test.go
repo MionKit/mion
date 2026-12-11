@@ -283,16 +283,16 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	ctorWalker.FamilyTag = "ruk"
 	ctorWalker.Typed = true
 	ctorFnDecl, _, _ := ctorWalker.Compile()
-	if got := TsText(ctorFnDecl); strings.Contains(got, "_r: T_obj3") {
-		t.Errorf("object with optional constructor prop must not annotate _r with T_obj3, got:\n%s", got)
+	if got := TsText(ctorFnDecl); !strings.Contains(got, "_r: T_obj3={ok:v.ok} as unknown as T_obj3") {
+		t.Errorf("object with optional constructor prop must type _r with init cast, got:\n%s", got)
 	}
 
 	restoreWalker := NewWalker(withCtor, "rjs_"+withCtor.ID, RestoreFromJsonCloneEmitter{})
 	restoreWalker.FamilyTag = "rjs"
 	restoreWalker.Typed = true
 	restoreDecl, _, _ := restoreWalker.Compile()
-	if got := TsText(restoreDecl); strings.Contains(got, ": T_obj3") {
-		t.Errorf("restore clone with optional constructor prop must not annotate r with T_obj3, got:\n%s", got)
+	if got := TsText(restoreDecl); !strings.Contains(got, ": T_obj3 = {ok:v.ok} as unknown as T_obj3") {
+		t.Errorf("restore clone with optional constructor prop must type r with init cast, got:\n%s", got)
 	}
 
 	ctxWalker := NewWalker(objRT, "ruk_"+objRT.ID, RemoveUnknownKeysEmitter{})
