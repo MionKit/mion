@@ -691,12 +691,16 @@ func emitShortTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext,
 				expr = elemVar + " === null ? null : " + expr
 			}
 			elemAnn := ""
-			sliceCast := ""
-			if resolvedElem := ctx.ResolveRef(member.Child); resolvedElem != nil && resolvedElem.ID != "" && ctx.walker != nil {
-				elemAnn = ctx.walker.tsAnn(": " + TypeRef(resolvedElem.ID))
-				sliceCast = ctx.walker.tsAnn(" as " + TypeRef(resolvedElem.ID) + "[]")
+			sliceExpr := v + ".slice(" + positionStr(member) + ")"
+			if ctx.walker != nil {
+				if skipNull {
+					elemAnn = ctx.walker.tsAnn(": any")
+				} else if resolvedElem := ctx.ResolveRef(member.Child); resolvedElem != nil && resolvedElem.ID != "" {
+					elemAnn = ctx.walker.tsAnn(": " + TypeRef(resolvedElem.ID))
+					sliceExpr = ctx.walker.tsAnn("(") + sliceExpr + ctx.walker.tsAnn(" as "+TypeRef(resolvedElem.ID)+"[]") + ctx.walker.tsAnn(")")
+				}
 			}
-			restPart = "..." + ctx.walker.tsAnn("(") + v + ".slice(" + positionStr(member) + ")" + sliceCast + ctx.walker.tsAnn(")") + ".map(function(" + elemVar + elemAnn + "){return " + expr + "})"
+			restPart = "..." + sliceExpr + ".map(function(" + elemVar + elemAnn + "){return " + expr + "})"
 			break
 		}
 		accessor := v + "[" + positionStr(member) + "]"
@@ -740,12 +744,15 @@ func trimTupleFn(ctx *EmitContext) string {
 // restSlicePrepareForJsonClone copies the rest items into their own array, mapped when the element needs work.
 func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, v string, skipNull bool) (string, bool) {
 	elemAnn := ""
-	sliceCast := ""
-	if resolvedElem := ctx.ResolveRef(member.Child); resolvedElem != nil && resolvedElem.ID != "" && ctx.walker != nil {
-		elemAnn = ctx.walker.tsAnn(": " + TypeRef(resolvedElem.ID))
-		sliceCast = ctx.walker.tsAnn(" as " + TypeRef(resolvedElem.ID) + "[]")
+	slice := v + ".slice(" + positionStr(member) + ")"
+	if ctx.walker != nil {
+		if skipNull {
+			elemAnn = ctx.walker.tsAnn(": any")
+		} else if resolvedElem := ctx.ResolveRef(member.Child); resolvedElem != nil && resolvedElem.ID != "" {
+			elemAnn = ctx.walker.tsAnn(": " + TypeRef(resolvedElem.ID))
+			slice = ctx.walker.tsAnn("(") + slice + ctx.walker.tsAnn(" as "+TypeRef(resolvedElem.ID)+"[]") + ctx.walker.tsAnn(")")
+		}
 	}
-	slice := ctx.walker.tsAnn("(") + v + ".slice(" + positionStr(member) + ")" + sliceCast + ctx.walker.tsAnn(")")
 	elemVar := ctx.NextLocalVar("e")
 	expr, ok := safeChildExpr(member.Child, elemVar, ctx)
 	if !ok {
