@@ -120,6 +120,10 @@ func canTypeRestoreObject(rt *reflection.RunType, ctx *EmitContext) bool {
 	default:
 		return false
 	}
+	// Read untyped (reachesSpreadTuple): a typed literal would check each `any` field with no field in the path.
+	if !ctx.FixedTuples() && reachesSpreadTuple(rt, ctx.walker.RefTable) {
+		return false
+	}
 	for _, child := range objectMembers(rt) {
 		resolved := ctx.ResolveRef(child)
 		if resolved == nil {

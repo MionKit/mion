@@ -9,9 +9,13 @@ import (
 )
 
 // typedDelegateOptions are the typed-input (I) sibling's options for a plain wire-side entry under scriptc,
-// false when the entry keeps its own body: another target, another family, or already the I variant.
-func typedDelegateOptions(settings constants.CacheModuleSettings, options []string, opts RenderOpts) ([]string, bool) {
+// false when the entry keeps its own body: another target, another family, already the I variant, or a spread
+// tuple scriptc's `v as W_<id>` would not check (see reachesSpreadTuple).
+func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*reflection.RunType, settings constants.CacheModuleSettings, options []string, opts RenderOpts) ([]string, bool) {
 	if !opts.Scriptc || slices.Contains(options, constants.TypedInputOption) {
+		return nil, false
+	}
+	if !opts.FixedTuples && reachesSpreadTuple(runType, refTable) {
 		return nil, false
 	}
 	op, ok := operations.ByFamilyTag(settings.Tag)
@@ -32,8 +36,10 @@ func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheMo
 	body := "let w" + ann(": "+wire) + ";" +
 		"try{w = v" + ann(" as "+wire) + ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}" +
 		"return tf(w);"
-	innerFn := "function " + innerName + "(v" + ann(": unknown") + ")" + ann(": "+innerResultFor(settings.Tag, runType.ID, false)) + "{" + body + "}"
-	createRTFn, factoryBody := WrapClosure(factoryName, innerName, innerFn, contextLines, closureTypesFor(typed, settings.Tag, runType.ID, false))
+	// The typed sibling returns T_<id>, so unlike the loose plain body this one needs no `any` result or cast.
+	innerFn := "function " + innerName + "(v" + ann(": unknown") + ")" + ann(": "+TypeRef(runType.ID)) + "{" + body + "}"
+	closure := ClosureTypes{Utl: ann(": RTUtils"), Result: ann(": (v: unknown) => " + TypeRef(runType.ID))}
+	createRTFn, factoryBody := WrapClosure(factoryName, innerName, innerFn, contextLines, closure)
 	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, createRTFn)
 	deps := []string{typedKey}
 	args := []string{

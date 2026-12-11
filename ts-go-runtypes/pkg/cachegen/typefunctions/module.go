@@ -194,7 +194,7 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 	// sibling leaves the plain body, which keeps working where the typed one cannot.
 	renderTypedDelegateEntry := func(runType *reflection.RunType, suffix string, options []string, rejectCircular bool,
 		renderEntry func(*reflection.RunType, string, []string, bool) ([]string, bool), enqueue func([]string, string, []string)) (entryRender, bool) {
-		typedOptions, ok := typedDelegateOptions(settings, options, opts)
+		typedOptions, ok := typedDelegateOptions(runType, refTable, settings, options, opts)
 		if !ok {
 			return entryRender{}, false
 		}

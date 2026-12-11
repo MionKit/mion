@@ -39,6 +39,8 @@ export function kindOf(v: unknown): JsonKind {
 // scriptc 0.5.1's TypeError text from a typed `JSON.parse(s) as W`; parseFailureFromScriptc pins it against real output.
 const SCRIPTC_SHAPE_ERROR = /^expected (.+?) at (\$.*), got ([a-z]+)$/;
 const FIXED_LENGTH_ARRAY = /^array of length \d+$/;
+// A loose root's checked cast names the decoded type, so a Map or Set slot reads `map<K,V>` / `set<T>`.
+const COLLECTION = /^(map|set)<.*>$/;
 // The parse error's own message split back into expected / path / got, each optional.
 const OWN_MESSAGE = /^rt-parse-validation-error(?:: (?:expected (.+?))?(?: ?at (\$.*?))?(?:,? ?got ([a-z]+))?)?$/;
 
@@ -53,6 +55,8 @@ export function invalidShape(err: unknown): Error {
 // scriptc names an optional slot `T | undefined` and a union `a | b`; the Node parser says `T` and `union`.
 function nodeExpectedWord(expected: string): string {
   if (FIXED_LENGTH_ARRAY.test(expected)) return 'tuple';
+  const collection = COLLECTION.exec(expected);
+  if (collection) return collection[1]!;
   const members = expected.split(' | ').filter((member) => member !== 'undefined');
   if (members.length === 0) return 'undefined';
   if (members.length === 1) return members[0]!;

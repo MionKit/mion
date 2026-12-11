@@ -139,6 +139,10 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		hasWire = strings.HasPrefix(composite.OpName, "jsonParseClone") && runType != nil && !isVoid &&
 			runType.Kind != reflection.KindUndefined && runType.Overrides["parseClone"] == "" && !throwRoot
 	}
+	// scriptc 0.5.1's typed `JSON.parse` never checks a spread tuple, so such a wire is read untyped instead.
+	if hasWire && composite.OpName != "jsonEncoder" && !opts.FixedTuples && reachesSpreadTuple(runType, refTable) {
+		hasWire = false
+	}
 
 	// SoftDeps because demand renders every primitive and getRT materializes; verified by AssertCompositeSoftDeps.
 	deps := jsonCompositeDeps(composite, runType.ID, optionNames, isLive, hasWire)
@@ -242,6 +246,19 @@ func rootNeedsDataOnlyWrap(runType *reflection.RunType) bool {
 	return false
 }
 
+// reachesSpreadTuple reports a tuple with a rest member anywhere in root's graph: its JSON is spread, not fixed.
+func reachesSpreadTuple(root *reflection.RunType, refTable map[string]*reflection.RunType) bool {
+	found := false
+	reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
+		if isRestTupleMember(node) {
+			found = true
+			return reflection.WalkStop
+		}
+		return reflection.WalkContinue
+	})
+	return found
+}
+
 func hasReachableIndexSignature(root *reflection.RunType, refTable map[string]*reflection.RunType) bool {
 	found := false
 	reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
@@ -295,10 +312,18 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 		return expr
 	}
 
+	// A loose root's result is cast to T_<id>; under scriptc that cast checks the shape and throws its own TypeError,
+	// which atPath turns into the parse error. Anything else passes through unchanged.
+	looseRead := func(name, primOp string) string {
+		if !isLive(primOp) {
+			return "return JSON.parse(s);"
+		}
+		return "try{return " + wrap(name, primOp, "JSON.parse(s)") + ";}catch(e){throw utl.atPath(e,'$');}"
+	}
 	// Only the conversion sits in the try: a TypeError the typed body raises itself (`new URL`) stays its own error.
 	typedParseBody := func(typedVar, untypedVar, primOp string) string {
 		if !hasWire {
-			return "return " + wrap(untypedVar, primOp, "JSON.parse(s)") + ";"
+			return looseRead(untypedVar, primOp)
 		}
 		wireType := WireTypeRef(id)
 		parsed := "let w" + tsAnnIf(typed, ": "+wireType) + ";try{w = JSON.parse(s)" + tsAnnIf(typed, " as "+wireType) + ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}"
@@ -338,10 +363,10 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 			// No strip pass: restoreFromJsonClone drops undeclared keys.
 			body = typedParseBody("rjsTypedFn", "rjsFn", "restoreFromJsonClone")
 		case "mutate":
-			body = "return " + wrap("rjFn", "restoreFromJsonMutate", "JSON.parse(s)") + ";"
+			body = looseRead("rjFn", "restoreFromJsonMutate")
 		case "compact":
 			// Inverse of compactForJson: rebuild the keyed object from the positional array JSON.parse produced.
-			body = "return " + wrap("cjrFn", "compactFromJson", "JSON.parse(s)") + ";"
+			body = looseRead("cjrFn", "compactFromJson")
 		}
 		innerFn = "function " + entryKey + "(s" + tsAnnIf(typed, ": string") + ")" + tsAnnIf(typed, ": "+decodeResult) + "{" + body + "}"
 	default:
@@ -352,7 +377,7 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 					if strings.HasPrefix(composite.OpName, "jsonParseClone") {
 						body = typedParseBody("pTypedFn", "pFn", primitive.Name)
 					} else {
-						body = "return " + wrap("pFn", primitive.Name, "JSON.parse(s)") + ";"
+						body = looseRead("pFn", primitive.Name)
 					}
 				}
 			}
