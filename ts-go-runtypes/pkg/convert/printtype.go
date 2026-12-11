@@ -211,7 +211,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		return "bigint", nil
 	case reflection.KindSymbol:
 		if jsonWire {
-			return "", unsupportedDiag(node, ctx.decl)
+			return ctx.wireNonData(node)
 		}
 		return "symbol", nil
 	case reflection.KindNull:
@@ -232,7 +232,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 	case reflection.KindLiteral:
 		if jsonWire {
 			if hasFlag(node, "symbol") {
-				return "", unsupportedDiag(node, ctx.decl)
+				return ctx.wireNonData(node)
 			}
 			if hasFlag(node, "bigint") {
 				digits, ok := node.Literal.(string)
@@ -272,7 +272,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		return arrayText, nil
 	case reflection.KindPromise:
 		if jsonWire {
-			return "", unsupportedDiag(node, ctx.decl)
+			return ctx.wireNonData(node)
 		}
 		childText, diag := ctx.typeExpr(node.Child)
 		if diag != nil {
@@ -345,12 +345,12 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		}
 		if isRegExpNode(node) {
 			if jsonWire {
-				return "", unsupportedDiag(node, ctx.decl)
+				return ctx.wireNonData(node)
 			}
 			return "RegExp", nil
 		}
 		if jsonWire && node.SubKind == reflection.SubKindNonSerializable {
-			return "", unsupportedDiag(node, ctx.decl)
+			return ctx.wireNonData(node)
 		}
 		if ctx.flags&flagsDeclareNamedTypes != 0 && node.ClassRef != nil && node.SubKind == reflection.SubKindNonSerializable {
 			return ctx.typeArgumentsText(ctx.declarations.builtinRef(node), node)
@@ -358,7 +358,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		return ctx.classSpelling(node)
 	case reflection.KindRegexp:
 		if jsonWire {
-			return "", unsupportedDiag(node, ctx.decl)
+			return ctx.wireNonData(node)
 		}
 		return "RegExp", nil
 	case reflection.KindEnum:
@@ -497,7 +497,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		return readonlyPrefix(node.Readonly && !jsonWire) + "[" + strings.Join(parts, ", ") + "]", nil
 	case reflection.KindFunction:
 		if jsonWire {
-			return "", unsupportedDiag(node, ctx.decl)
+			return ctx.wireNonData(node)
 		}
 		return ctx.functionTypeText(node)
 	case reflection.KindTemplateLiteral:
@@ -508,6 +508,15 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		return templateText, nil
 	case reflection.KindObject:
 		return "object", nil
+	}
+	return "", unsupportedDiag(node, ctx.decl)
+}
+
+// wireNonData spells a node no JSON encoder can write: `null` under flagsWireNonDataNull, else refused. Its encoder
+// always throws, so no value ever fills the slot; `null` because scriptc has no array representation for `never`.
+func (ctx *printContext) wireNonData(node *reflection.RunType) (string, *Diagnostic) {
+	if ctx.flags&flagsWireNonDataNull != 0 {
+		return "null", nil
 	}
 	return "", unsupportedDiag(node, ctx.decl)
 }

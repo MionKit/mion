@@ -4,13 +4,27 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
+// typeModuleOpts carries the session knobs addTypeModules reads.
+type typeModuleOpts struct {
+	fixedTuples bool
+	// scriptc prints a never-encodable node's wire as `null` and reports, instead of loosening, a wire type that still fails.
+	scriptc bool
+	// provenance (RenderOpts.ProvenanceSites) anchors that report at the sites demanding the entry.
+	provenance map[string][]diagnostics.Site
+	diagSink   *[]diagnostics.Diagnostic
+}
+
 // addTypeModules adds t/<id> and w/<id> modules for referenced ids; type-only imports may cycle, so they skip deps.
-func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, fixedTuples bool) {
+func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflection.RunType, opts typeModuleOpts) {
 	printer := convert.NewTypeModulePrinter(resolve)
-	wirePrinter := convert.NewWireTypeModulePrinter(resolve, typefunctions.WireHooksFor(resolve, fixedTuples))
+	wirePrinter := convert.NewWireTypeModulePrinter(resolve, typefunctions.WireHooksFor(resolve, opts.fixedTuples))
+	if opts.scriptc {
+		wirePrinter.NonDataAsNull()
+	}
 
 	// wireResult caches each node's printed wire text so wireEqualsValue and emission share one print.
 	type wireResult struct {
@@ -83,6 +97,9 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 				wireQueue = append(wireQueue, id)
 			} else {
 				// Unprintable wire forms get no `w/` module; their functions keep loose types.
+				if opts.scriptc {
+					reportUnprintableWire(entry, id, resolve(id), opts)
+				}
 				for i, arg := range entry.Args {
 					entry.Args[i] = typefunctions.StripWireTypeRef(arg, id)
 				}
@@ -171,4 +188,20 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		entry.TypeText = convert.ReplaceDeclRefs(text, spellValue)
 		entry.FormatImports = formatImports
 	}
+}
+
+// reportUnprintableWire warns at the sites demanding entry: under scriptc every wire type prints, so a miss is a bug.
+func reportUnprintableWire(entry *entrymodules.Entry, wireID string, node *reflection.RunType, opts typeModuleOpts) {
+	if opts.diagSink == nil {
+		return
+	}
+	typeName := wireID
+	if node.TypeName != "" {
+		typeName = node.TypeName
+	}
+	site := diagnostics.Site{}
+	if sites := opts.provenance[typefunctions.ProvenanceKey(typefunctions.KeyTypeID(entry.Key), entry.FamilyTag)]; len(sites) > 0 {
+		site = sites[0]
+	}
+	*opts.diagSink = append(*opts.diagSink, diagnostics.New(diagnostics.CodeWireTypeUnprintable, site, typeName))
 }

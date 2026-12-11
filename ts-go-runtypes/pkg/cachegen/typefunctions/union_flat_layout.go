@@ -233,7 +233,7 @@ type atomicDispatchArm struct {
 // arms every flat JSON encoder shares. The order is what makes class reconstruction sound:
 //
 //  1. Class members by EXACT constructor: precise even for two same-shape classes, independent of member
-//     order (the checker's, not the source's), and skipped when the class is unregistered.
+//     order (the checker's, not the source's), and skipped when the class is unregistered or under scriptc.
 //  2. Non-class atomic members by their structural guard.
 //  3. Class members by their STRUCTURAL guard, the fallback for an unregistered class, a subclass instance
 //     or a plain object of that shape (two same-shape classes fall to the first, harmless: a structural
@@ -247,7 +247,7 @@ func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prolo
 	var decls []string
 	seenDecl := make(map[string]bool)
 	for _, m := range layout.AtomicMembers {
-		if m.ClassName == "" {
+		if m.ClassName == "" || ctx.Scriptc() {
 			continue
 		}
 		// Key the lookup by the member's TYPE ID (the registry key) in a distinct `cix_` var, so it never

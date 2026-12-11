@@ -366,7 +366,7 @@ func wrapParseWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v st
 	if structural.Type == CodeNS {
 		return structural
 	}
-	className := userClassName(rt)
+	className := registryClassName(rt, ctx)
 	if className == "" {
 		return structural
 	}

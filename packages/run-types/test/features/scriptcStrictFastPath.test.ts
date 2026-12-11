@@ -209,4 +209,25 @@ describe('scriptc strict typed fast path', () => {
     expect(parsedExtrasB.homepage.href).toBe('https://mion.io/docs');
     expect(() => parseExtrasStatic('{"version":"99","homepage":"https://mion.io/docs"}')).toThrow();
   });
+
+  it('an unregistered class and a void root round-trip on static <T>() and reflection (val) forms', () => {
+    class Point {
+      x = 0;
+      y = 0;
+    }
+    const point = new Point();
+    point.x = 3;
+    point.y = 4;
+    const encStatic = createJsonEncoderFn<Point>();
+    const decStatic = createJsonDecoderFn<Point>();
+    const parseReflect = createJsonParseFn(point);
+    const pointJson = encStatic(point)!;
+    expect(decStatic(pointJson)).toMatchObject({x: 3, y: 4});
+    expect(parseReflect(pointJson)).toMatchObject({x: 3, y: 4});
+    expect(() => parseReflect('{"x":"3","y":4}')).toThrow();
+
+    const encVoid = createJsonEncoderFn<void>();
+    const decUndefined = createJsonDecoderFn<undefined>();
+    expect(decUndefined(encVoid(undefined) ?? 'null')).toBe(undefined);
+  });
 });

@@ -34,6 +34,10 @@ const (
 // in the graph. Always an internal invariant breach, never a user error.
 const CodeCompositeMissingPrimitive = "internal-json-primitive-missing"
 
+// CodeWireTypeUnprintable: under the scriptc target a JSON function names a wire type the printer refuses; an internal bug.
+// Args: [type].
+const CodeWireTypeUnprintable = "internal-wire-type-unprintable"
+
 // CodeUnsupportedLeafNoCode: alwaysThrow code for an uncompilable kind with no root code; an internal bug. Args: [kindLabel].
 const CodeUnsupportedLeafNoCode = "internal-kind-not-compilable"
 
@@ -311,6 +315,12 @@ export const removePetKeys = createRemoveUnknownKeysFn<Pet>();`,
 	Register(Definition{Code: CodeUnsupportedLeafNoCode, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeGraph, Title: "A type function cannot compile a kind that has no diagnostic code",
 		Headline: "Internal error: type `{type}` cannot be compiled here and has no diagnostic, so the function always throws; please file an issue.",
 		Summary:  "The code mion generated for your type meets a kind of value it cannot handle and has no message for, so the function always throws. This is a bug in mion, not in your code: report it with the type and the call site named in the error.",
+	})
+
+	// LevelWarning: the function still runs and returns the right value, only typed `unknown`, so scriptc runs it slower.
+	Register(Definition{Code: CodeWireTypeUnprintable, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeNotSource, Title: "A JSON function's wire type cannot be printed",
+		Headline: "Internal error: the JSON form of type `{type}` cannot be written as a TypeScript type, so its JSON functions are typed `unknown` and run slower under scriptc; please file an issue.",
+		Summary:  "Under the scriptc target every JSON function gets a precise type for its JSON form, so scriptc compiles it to fast typed code. mion could not write that type for this one, so it falls back to `unknown` and scriptc reports the slower code. This is a bug in mion, not in your code: report it with the type and the call site named in the warning.",
 	})
 
 	// Child-position drops are LevelInfo: leaving out what is not data is the documented contract.

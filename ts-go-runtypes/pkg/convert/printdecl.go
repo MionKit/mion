@@ -532,6 +532,12 @@ func NewWireTypeModulePrinter(resolve func(id string) *reflection.RunType, hooks
 	return printer
 }
 
+// NonDataAsNull makes the wire printer spell a node no JSON encoder can write as `null` (scriptc target), and returns it.
+func (printer *DeclPrinter) NonDataAsNull() *DeclPrinter {
+	printer.flags |= flagsWireNonDataNull
+	return printer
+}
+
 // TypeModuleText prints node's type expression plus the format import lines that text alone needs.
 func (printer *DeclPrinter) TypeModuleText(node *reflection.RunType) (text string, imports []string, err error) {
 	node = printer.deref(node)

@@ -217,6 +217,9 @@ func TestFingerprint_OptionIsolation(t *testing.T) {
 	if ft := Fingerprint(FingerprintInputs{HashLength: 7, EmitMode: "code", FixedTuples: true}); ft == a {
 		t.Errorf("fixedTuples change should move fingerprint: both %q", a)
 	}
+	if tg := Fingerprint(FingerprintInputs{HashLength: 7, EmitMode: "code", Target: "scriptc"}); tg == a {
+		t.Errorf("target change should move fingerprint: both %q", a)
+	}
 	if d := Fingerprint(FingerprintInputs{HashLength: 7, EmitMode: "code"}); d != a {
 		t.Errorf("identical inputs should produce identical fingerprint: %q vs %q", a, d)
 	}

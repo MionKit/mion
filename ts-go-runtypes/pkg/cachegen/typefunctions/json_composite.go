@@ -139,6 +139,14 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		}
 	}
 
+	// A root whose primitive always throws (a non-data root) types its lookup `=> never`, not a wire it never writes.
+	throwRoot := false
+	if tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]; len(tags) > 0 {
+		if primitive, ok := operations.ByFamilyTag(tags[0]); ok {
+			throwRoot = primitiveThrows(rendered, primitive.Name, optionNames, runType.ID)
+		}
+	}
+
 	// SoftDeps because demand renders every primitive and getRT materializes; verified by AssertCompositeSoftDeps.
 	deps := jsonCompositeDeps(composite, runType.ID, optionNames, isLive, hasWire)
 	wrapRoot := rootNeedsDataOnlyWrap(runType) && composite.OpName == "jsonEncoder"
@@ -172,7 +180,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		softDeps = append(append([]string(nil), deps...), purefnids.FindCycle)
 	}
 
-	contextLines, innerFn := jsonCompositeBody(composite, runType.ID, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, isVoid)
+	contextLines, innerFn := jsonCompositeBody(composite, runType.ID, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, throwRoot)
 	factoryDecl, factoryBody := WrapClosure("g_"+entryKey, entryKey, innerFn, contextLines, closureTypes(typed, tag, runType.ID))
 	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, factoryDecl)
 	args := []string{
@@ -254,15 +262,21 @@ func hasReachableIndexSignature(root *reflection.RunType, refTable map[string]*r
 }
 
 // jsonCompositeBody names the inner fn after entryKey for stack traces and elides identity primitives.
-func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool, hasWire bool, isVoid bool) (contextLines string, innerFn string) {
+func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool, hasWire bool, throwRoot bool) (contextLines string, innerFn string) {
 	// Direct .fn read never needs a fallback: getRT materializes and noops pre-set their fn in entryTuple.ts.
 	var ctx []string
+	sig, _ := signatureFor(tag)
+	typedThrow := throwRoot && !sig.loose
+	decodeResult := innerResult(tag, id)
+	if typedThrow {
+		decodeResult = "never"
+	}
 	resolveWith := func(name, primOp string, opts []string) {
 		key := operations.VariantHash(primOp, opts) + "_" + id
 		lookupType := KeyLookupType(key)
-		if isVoid {
-			lookupType = "(v: any, ...rest: any[]) => any"
-		} else if !hasWire && primOp == "prepareForJsonClone" {
+		if typedThrow {
+			lookupType = lookupType[:strings.LastIndex(lookupType, " => ")] + " => never"
+		} else if !hasWire && primOp == "prepareForJsonClone" && !wrapRoot {
 			lookupType = "(v: any, ...rest: any[]) => unknown"
 		}
 		ctx = append(ctx, "const "+name+" = utl.getRT"+tsAnnIf(typed, "<"+lookupType+">")+"("+quoteJS(key)+")"+tsAnnIf(typed, "!")+".fn")
@@ -318,7 +332,7 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 			body = "const cyR=" + circularGuardFnAlias + "(v," + circularGuardContextKey + ");if(cyR)throw utl.circularError(cyR);" + body
 		}
 		paramType := innerArgType(tag, id, false, 0)
-		if circularSkeletonJS != "" || !hasWire {
+		if circularSkeletonJS != "" || (!hasWire && !wrapRoot && !typedThrow) {
 			paramType = "any"
 		}
 		innerFn = "function " + entryKey + "(v" + tsAnnIf(typed, ": "+paramType) + ")" + tsAnnIf(typed, ": "+innerResult(tag, id)) + "{" + body + "}"
@@ -333,7 +347,7 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 			// Inverse of compactForJson: rebuild the keyed object from the positional array JSON.parse produced.
 			body = "return " + wrap("cjrFn", "compactFromJson", "JSON.parse(s)") + ";"
 		}
-		innerFn = "function " + entryKey + "(s" + tsAnnIf(typed, ": string") + ")" + tsAnnIf(typed, ": "+innerResult(tag, id)) + "{" + body + "}"
+		innerFn = "function " + entryKey + "(s" + tsAnnIf(typed, ": string") + ")" + tsAnnIf(typed, ": "+decodeResult) + "{" + body + "}"
 	default:
 		if strings.HasPrefix(composite.OpName, "jsonParse") {
 			tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]
@@ -346,7 +360,7 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 					}
 				}
 			}
-			innerFn = "function " + entryKey + "(s" + tsAnnIf(typed, ": string") + ")" + tsAnnIf(typed, ": "+innerResult(tag, id)) + "{" + body + "}"
+			innerFn = "function " + entryKey + "(s" + tsAnnIf(typed, ": string") + ")" + tsAnnIf(typed, ": "+decodeResult) + "{" + body + "}"
 		}
 	}
 	return strings.Join(ctx, ";\n"), innerFn

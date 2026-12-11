@@ -83,6 +83,8 @@ const (
 	flagsDataOnly
 	// flagsJsonWire prints the JSON wire form that the clone encoder writes.
 	flagsJsonWire
+	// flagsWireNonDataNull prints, in the wire form, a node no JSON encoder can write as `null` instead of refusing it.
+	flagsWireNonDataNull
 )
 
 // enter marks a node as on-path and returns the unmark func; the second result is false when the

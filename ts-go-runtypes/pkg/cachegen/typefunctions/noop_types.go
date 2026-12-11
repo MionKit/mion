@@ -286,9 +286,9 @@ func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMo
 			// Iterable ↔ array-of-entries transforms on both halves.
 			return false
 		case reflection.SubKindNone:
-			// A named user class always emits the runtime class-serializer registry branch, never identity; an
-			// anonymous one falls through to the structural object emit.
-			if userClassName(rt) != "" {
+			// A named user class emits the runtime class-serializer registry branch, never identity; an anonymous one,
+			// or any class under scriptc, falls through to the structural object emit.
+			if registryClassName(rt, ctx) != "" {
 				return false
 			}
 			return jsonNoopObjectChildren(objectMembers(rt), ctx, mode, visited)

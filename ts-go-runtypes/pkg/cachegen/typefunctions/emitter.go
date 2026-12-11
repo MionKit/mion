@@ -439,6 +439,11 @@ func (ctx *EmitContext) JSEngine() jsengine.Engine {
 	return ctx.walker.JSEngine
 }
 
+// Scriptc reports the scriptc target, where no class-serializer registry is consulted.
+func (ctx *EmitContext) Scriptc() bool {
+	return ctx.walker != nil && ctx.walker.Scriptc
+}
+
 // FixedTuples reports the full-length tuple wire scriptc's typed parse reads; off emits the short form.
 func (ctx *EmitContext) FixedTuples() bool {
 	return ctx.walker != nil && ctx.walker.FixedTuples
