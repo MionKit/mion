@@ -53,8 +53,7 @@ func RealMarkerPackage() (map[string]string, error) {
 	return markerFiles, markerErr
 }
 
-// ShippedMarkerPackage is RealMarkerPackage with the runtime too: every dist file the tarball ships but the source maps.
-// A scriptc build reads it: the `.js` and the `.ts` copied beside it.
+// ShippedMarkerPackage is RealMarkerPackage plus the runtime a scriptc build reads: each `.js` and the `.ts` beside it.
 func ShippedMarkerPackage() (map[string]string, error) {
 	shippedOnce.Do(func() {
 		shippedFiles, shippedErr = readMarkerPackage(func(path string) bool {

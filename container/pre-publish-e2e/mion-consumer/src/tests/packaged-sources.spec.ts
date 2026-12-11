@@ -65,7 +65,7 @@ function collectCondition(exportsField: unknown, condition: string, out: string[
     return out;
 }
 
-/** Ships each src .ts beside its dist .js for scriptc (`"scriptc": {"source": true}`), declarations under dist/types. */
+/** Ships each src .ts beside its dist .js for scriptc, declarations under dist/types. */
 const scriptcSourcePackages = new Set(['@mionjs/run-types']);
 
 describe('published tarballs ship type definitions, never sources', () => {

@@ -1,6 +1,5 @@
-// Post-build: copies each src/**/*.ts beside its dist .js. A package.json `"scriptc": {"source": true}` makes scriptc
-// compile that TypeScript instead of the shipped JavaScript, which it reads as untyped. Declarations sit in dist/types/,
-// so no `.d.ts` import resolves to a copied `.ts`. The copies stay un-hollowed: scriptc builds the full bodies.
+// Post-build: with `"scriptc": {"source": true}` scriptc compiles the src .ts copied beside each .js, not the untyped JS.
+// Declarations sit in dist/types/, so no `.d.ts` import resolves to a copy. Unhollowed: scriptc builds full bodies.
 
 import {cpSync, existsSync, readdirSync} from 'node:fs';
 import {join, relative} from 'node:path';

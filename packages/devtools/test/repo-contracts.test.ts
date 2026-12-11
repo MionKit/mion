@@ -204,8 +204,7 @@ describe('@mionjs/run-types publishes the artifact its built-in pure fns are ser
   });
 });
 
-// scriptc reads an installed dist as untyped JavaScript; with `"scriptc": {"source": true}` it compiles the `.ts` beside
-// each `.js`. Declarations sit in dist/types, so a plain-TS consumer never resolves a `.d.ts` import to a shipped `.ts`.
+// scriptc reads a dist .js as untyped; dist/types keeps a plain-TS `.d.ts` import from resolving to a shipped `.ts`.
 describe('@mionjs/run-types ships its TypeScript beside its JavaScript for scriptc', () => {
   const packageDir = join(REPO_ROOT, 'packages', 'run-types');
   const manifest = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'));
