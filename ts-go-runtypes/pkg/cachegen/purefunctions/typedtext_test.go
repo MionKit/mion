@@ -418,7 +418,7 @@ func TestTypedCode_EveryReservedKindHasARow(t *testing.T) {
 	}
 }
 
-// copiedTypesFixture is a pure fn whose parameter names T1, which names T2, ... up to Tn: n copies.
+// copiedTypesFixture's pure fn copies n types, T1 through Tn.
 func copiedTypesFixture(n int) map[string]string {
 	var types strings.Builder
 	for i := 1; i <= n; i++ {
@@ -442,7 +442,7 @@ export const walk = registerPureFnFactory(function () {
 	}
 }
 
-// A chain of copies counts every link; past the limit the registration reports with the count and the first names.
+// A chain of copies counts every link.
 func TestTypedCode_TooManyCopiedTypesReports(t *testing.T) {
 	_, diags := extractFromOverlay(t, copiedTypesFixture(diagnostics.MaxCopiedTypes+1))
 	if len(diags) != 1 || diags[0].Code != diagnostics.CodePureFnTooManyCopiedTypes {
@@ -460,7 +460,7 @@ func TestTypedCode_CopiedTypesAtTheLimitDoNotReport(t *testing.T) {
 	wantTyped(t, entry, "interface T20 { next: string; }", "type Local = {a: string};")
 }
 
-// An untyped cache (emit mode other than ts) builds no typed text, so nothing is copied and nothing reports.
+// An untyped cache (emit mode other than ts) copies nothing, so nothing reports.
 func TestTypedCode_UntypedCacheSkipsTypes(t *testing.T) {
 	prog, typeChecker, abs := overlayProgram(t, copiedTypesFixture(diagnostics.MaxCopiedTypes+1))
 	entries, diags := ExtractFromProgramCached(typeChecker, marker.WithDefaults(marker.Options{FS: prog.FS}), prog, abs, NewFileCache(false))

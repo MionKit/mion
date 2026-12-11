@@ -26,7 +26,7 @@ type Entry struct {
 	BindingName string
 	ParamNames  []string
 	Code        string
-	// TypedCode is Code with the author's types kept (typedtext.go), what a typed module ships; empty unless the cache is typed.
+	// TypedCode is Code with the author's types kept (typedtext.go), for typed modules; empty unless the cache is typed.
 	TypedCode string
 	// PureFnDependencies is the sorted, deduped list of pure-fn ids this factory reaches
 	// through its tracked `utl` lookups, absent when it has no first parameter to identify
@@ -97,7 +97,7 @@ func NewFileCache(typed bool) *FileCache {
 	return &FileCache{entries: map[string][]Entry{}, diags: map[string][]diagnostics.Diagnostic{}, typed: typed}
 }
 
-// Typed reports whether the cache builds TypedCode; a nil cache does not.
+// Typed reports whether the cache builds TypedCode.
 func (cache *FileCache) Typed() bool {
 	return cache != nil && cache.typed
 }
@@ -528,7 +528,7 @@ func (ctx *resolveCtx) buildPureFnEntry(sourceFile *ast.SourceFile, call *ast.No
 	return entry, diags
 }
 
-// copiedTypesList names the first copied types, then how many more; only called over the limit, so past shown.
+// copiedTypesList is only called over the limit, so copied is longer than shown.
 func copiedTypesList(copied []string) string {
 	const shown = 5
 	return strings.Join(copied[:shown], ", ") + " and " + strconv.Itoa(len(copied)-shown) + " more"

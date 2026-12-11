@@ -81,8 +81,7 @@ func typedLowerings(lowerings []textRange) []textRange {
 	return out
 }
 
-// typedPureFnCode is pureFnCode with the types kept; empty when there is no checker to resolve them with.
-// copied names each type copied in, the count purefn-too-many-copied-types checks.
+// typedPureFnCode is pureFnCode with the types kept, empty without a checker; copied feeds purefn-too-many-copied-types.
 func typedPureFnCode(typeChecker *checker.Checker, fs vfspkg.FS, sourceFile *ast.SourceFile, fnNode *ast.Node, wrap bool, lowerings []textRange) (text string, copied []string) {
 	if typeChecker == nil {
 		return "", nil

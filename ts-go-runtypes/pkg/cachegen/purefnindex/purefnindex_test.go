@@ -991,8 +991,7 @@ func runTypesRoot() (string, error) {
 	return filepath.Abs(filepath.Join(testfixtures.RepoRoot(), "packages", "run-types"))
 }
 
-// A typed pass over the built-ins' sources gives every one its author's types, without reporting; only the helpers
-// that walk any value keep `any` / `unknown`, by design.
+// Every built-in gets its author's types without reporting; only the helpers that walk any value keep `any` / `unknown`.
 func TestMarker_BuiltinsTypedText(t *testing.T) {
 	root, err := runTypesRoot()
 	if err != nil {

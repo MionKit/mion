@@ -270,9 +270,7 @@ func assertGitIgnoredButPacked(t *testing.T, dir string) {
 	}
 }
 
-// TestPureFnArtifact_TsModeShipsTheBothArtifact: found by review, emitMode ts wrote typed pure-fn text into the
-// artifact's `.js` files. The artifact is JS in every mode, so ts ships the same modules as both; only its index
-// carries typedCode, typed text existing under emit mode ts alone.
+// TestPureFnArtifact_TsModeShipsTheBothArtifact: artifact modules are JS in every mode; ts once wrote typed text there.
 func TestPureFnArtifact_TsModeShipsTheBothArtifact(t *testing.T) {
 	artifact := func(mode constants.EmitMode) map[string]string {
 		sources := map[string]string{"package.json": `{"name":"@acme/app"}`, "src/text.ts": artifactSources}
