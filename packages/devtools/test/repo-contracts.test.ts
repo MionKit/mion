@@ -226,7 +226,7 @@ describe('@mionjs/run-types ships its TypeScript beside its JavaScript for scrip
     }
   });
 
-  it('copies every source .ts beside dist, never a spec, test or declaration', () => {
+  it('copies every source .ts beside dist, never a spec, test or declaration, and leaves src as it was on a rerun', () => {
     const root = mkdtempSync(join(tmpdir(), 'ship-ts-'));
     try {
       const files = {'index.ts': '', 'a/b.ts': '', 'a/b.spec.ts': '', 'a/c.test.ts': '', 'a/d.d.ts': '', 'README.md': ''};
@@ -239,9 +239,21 @@ describe('@mionjs/run-types ships its TypeScript beside its JavaScript for scrip
       expect(shipTsSources(join(root, 'src'), join(root, 'dist'))).toEqual([join('a', 'b.ts'), 'index.ts']);
       expect(existsSync(join(root, 'dist', 'a', 'b.ts'))).toBe(true);
       expect(existsSync(join(root, 'dist', 'a', 'b.spec.ts'))).toBe(false);
+      const srcBefore = readdirSync(join(root, 'src'), {recursive: true}).sort();
+      expect(shipTsSources(join(root, 'src'), join(root, 'dist'))).toEqual([join('a', 'b.ts'), 'index.ts']);
+      expect(readdirSync(join(root, 'src'), {recursive: true}).sort()).toEqual(srcBefore);
+      expect(readdirSync(join(root, 'dist'), {recursive: true}).sort()).toEqual(['a', join('a', 'b.ts'), 'index.ts']);
     } finally {
       rmSync(root, {recursive: true, force: true});
     }
+  });
+
+  it('the build writes nothing into src: no .js, .d.ts, map or build info', () => {
+    const src = join(REPO_ROOT, 'packages/run-types/src');
+    const output = readdirSync(src, {recursive: true}).filter((rel) =>
+      /\.(c|m)?js$|\.d\.ts$|\.map$|\.tsbuildinfo$/.test(String(rel))
+    );
+    expect(output).toEqual([]);
   });
 
   it('the pre-publish e2e scriptc lane builds with the scriptc the repo pins', () => {
