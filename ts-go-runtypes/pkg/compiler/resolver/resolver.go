@@ -337,7 +337,7 @@ func New(prog *program.Program, opts Options) (*Session, error) {
 		opts:                    opts,
 		pureFnKeys:              map[string]bool{},
 		scannedFiles:            map[string]struct{}{},
-		pureFnFileCache:         purefunctions.NewFileCache(),
+		pureFnFileCache:         purefunctions.NewFileCache(opts.EmitMode.EmitsTypes()),
 		pureFnIndex:             pureFnIndex,
 		batchFileCache:          requestbatch.NewFileCache(),
 		apiFileCache:            apimeta.NewFileCache(),
@@ -362,7 +362,7 @@ func NewServer(opts Options) *Session {
 		opts:                    opts,
 		pureFnKeys:              map[string]bool{},
 		scannedFiles:            map[string]struct{}{},
-		pureFnFileCache:         purefunctions.NewFileCache(),
+		pureFnFileCache:         purefunctions.NewFileCache(opts.EmitMode.EmitsTypes()),
 		batchFileCache:          requestbatch.NewFileCache(),
 		apiFileCache:            apimeta.NewFileCache(),
 		apiInitFileCache:        apimeta.NewInitFileCache(),
@@ -456,7 +456,7 @@ func (sess *Session) Reset() {
 // resetProgramMemos drops every memo tied to the Program, the one list both SetProgram and Reset clear.
 func (sess *Session) resetProgramMemos() {
 	sess.scannedFiles = map[string]struct{}{}
-	sess.pureFnFileCache = purefunctions.NewFileCache()
+	sess.pureFnFileCache = purefunctions.NewFileCache(sess.opts.EmitMode.EmitsTypes())
 	sess.batchFileCache = requestbatch.NewFileCache()
 	sess.routerInitFileCache = routerinit.NewFileCache()
 	sess.apiFileCache = apimeta.NewFileCache()

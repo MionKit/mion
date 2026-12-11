@@ -18,6 +18,8 @@ type resolveCtx struct {
 	markerOpts  marker.Options
 	resolved    map[*ast.Node]resolvedEntry
 	inProgress  map[*ast.Node]bool
+	// typed computes TypedCode and its copied types, only for a session that writes typed modules.
+	typed bool
 }
 
 // resolvedEntry memoises what one registration produced, diagnostics included,
@@ -28,8 +30,9 @@ type resolvedEntry struct {
 	diags []diagnostics.Diagnostic
 }
 
-func newResolveCtx(typeChecker *checker.Checker, markerOpts marker.Options) *resolveCtx {
+func newResolveCtx(typeChecker *checker.Checker, markerOpts marker.Options, typed bool) *resolveCtx {
 	return &resolveCtx{
+		typed:       typed,
 		typeChecker: typeChecker,
 		markerOpts:  marker.WithDefaults(markerOpts),
 		resolved:    map[*ast.Node]resolvedEntry{},

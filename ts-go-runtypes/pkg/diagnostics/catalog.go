@@ -257,6 +257,8 @@ const (
 	RaisedWholeProgram Raised = 1 << iota
 	// RaisedBundledRoutes: a per-file scan raises it only with the bundled-routes lane on (the linter runs with it off).
 	RaisedBundledRoutes
+	// RaisedTypedEmit: only a session writing typed modules (emitMode ts) raises it.
+	RaisedTypedEmit
 )
 
 // Definitions holds every registered code, keyed by Code; the codes_*.go files fill it from init()

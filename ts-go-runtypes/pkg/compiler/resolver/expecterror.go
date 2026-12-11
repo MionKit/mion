@@ -46,11 +46,15 @@ func (sess *Session) directiveScope(request protocol.Request) diagnostics.PassSc
 		diagnostics.FamilyMarker:  true,
 		diagnostics.FamilyDrizzle: true,
 	}
+	var typedLacks diagnostics.Raised
+	if !sess.opts.EmitMode.EmitsTypes() {
+		typedLacks = diagnostics.RaisedTypedEmit
+	}
 	switch request.Op {
 	case protocol.OpGenerate:
 		// Generate renders every entry.
 		families[diagnostics.FamilyRunType] = true
-		return diagnostics.PassScope{Reports: true, Families: families}
+		return diagnostics.PassScope{Reports: true, Families: families, Lacks: typedLacks}
 	case protocol.OpScanFiles:
 		// A plain rewrite scan raises no RunType diagnostics.
 		if request.IncludeEntryModules || request.IncludeRtDiagnostics {
@@ -65,7 +69,7 @@ func (sess *Session) directiveScope(request protocol.Request) diagnostics.PassSc
 		for _, file := range request.Files {
 			files[sess.absPath(file)] = true
 		}
-		lacks := diagnostics.RaisedWholeProgram
+		lacks := diagnostics.RaisedWholeProgram | typedLacks
 		if !sess.apiLaneOn() {
 			lacks |= diagnostics.RaisedBundledRoutes
 		}

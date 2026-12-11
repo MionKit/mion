@@ -271,7 +271,8 @@ func assertGitIgnoredButPacked(t *testing.T, dir string) {
 }
 
 // TestPureFnArtifact_TsModeShipsTheBothArtifact: found by review, emitMode ts wrote typed pure-fn text into the
-// artifact's `.js` files. The artifact is JS in every mode, so ts ships exactly what both ships.
+// artifact's `.js` files. The artifact is JS in every mode, so ts ships the same modules as both; only its index
+// carries typedCode, typed text existing under emit mode ts alone.
 func TestPureFnArtifact_TsModeShipsTheBothArtifact(t *testing.T) {
 	artifact := func(mode constants.EmitMode) map[string]string {
 		sources := map[string]string{"package.json": `{"name":"@acme/app"}`, "src/text.ts": artifactSources}
@@ -289,7 +290,12 @@ func TestPureFnArtifact_TsModeShipsTheBothArtifact(t *testing.T) {
 		return gen.PureFnArtifact
 	}
 	both, typed := artifact(constants.EmitBoth), artifact(constants.EmitTS)
-	if len(both) < 3 || !reflect.DeepEqual(typed, both) {
-		t.Errorf("emitMode ts artifact differs from both:\n ts:   %q\n both: %q", typed, both)
+	if !strings.Contains(typed["index.json"], `"typedCode"`) || strings.Contains(both["index.json"], `"typedCode"`) {
+		t.Errorf("typedCode must ship under ts only:\n ts:   %s\n both: %s", typed["index.json"], both["index.json"])
+	}
+	delete(both, "index.json")
+	delete(typed, "index.json")
+	if len(both) < 2 || !reflect.DeepEqual(typed, both) {
+		t.Errorf("emitMode ts artifact modules differ from both:\n ts:   %q\n both: %q", typed, both)
 	}
 }
