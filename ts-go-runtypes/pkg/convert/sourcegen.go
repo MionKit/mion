@@ -138,3 +138,7 @@ func (g *sourceTypeGen) Function(_ *typeprint.Walk, n *reflection.RunType) (stri
 func (g *sourceTypeGen) Parameter(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	return g.ctx.parameterText(w, n)
 }
+
+func (g *sourceTypeGen) Union(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.unionText(n, nil)
+}

@@ -1,9 +1,8 @@
 package convert
 
-// printtype.go is the TYPE-FIRST printer: a reflection RunType node to plain TypeScript type text.
-// `typeExpr` is the entry, holding the reference / self checks, the cycle guard and the metadata
-// intersection, and `typeExprCore` the kind dispatch. The builders target renders its embedded
-// escape text through this printer too (print.go's escapeTypeText).
+// printtype.go holds the TYPE-FIRST text pieces the output generators share: a reflection RunType
+// node to plain TypeScript type text. `typeExpr` is the entry, walking through typeprint.Print. The
+// builders target renders its embedded escape text through it too (print.go's escapeTypeText).
 
 import (
 	"fmt"
@@ -112,41 +111,6 @@ func (ctx *printContext) formatBrand(node *reflection.RunType) (string, bool, er
 	return fmt.Sprintf("%s.%s<%s>", ctx.names.TF, family.TypeAlias, paramsText), true, nil
 }
 
-// typeExprCore is the kind dispatch behind typeExpr, without the reference / cycle / meta layer.
-func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagnostic) {
-	jsonWire := ctx.flags&flagsJsonWire != 0
-	switch node.Kind {
-	case reflection.KindUnion:
-		if jsonWire && ctx.wireHooks.UnionLayout != nil {
-			if wire := ctx.wireHooks.UnionLayout(node); wire != nil && wire.Wraps {
-				return ctx.wireUnionEnvelopeText(wire)
-			}
-		}
-		var parts []string
-		for _, armRef := range node.Children {
-			armNode := ctx.walk.Deref(armRef)
-			if ctx.flags&flagsDataOnly != 0 && reflection.NonDataOf(armNode, ctx.walk.Deref) != reflection.Data {
-				continue
-			}
-			armText, diag := ctx.typeExpr(armNode)
-			if diag != nil {
-				return "", diag
-			}
-			// An arrow type as a union arm must parenthesize or it is a parse error; a metadata
-			// intersection is fine under `|`.
-			if armNode != nil && armNode.Kind == reflection.KindFunction && !typeprint.IsIdentifierText(armText) {
-				armText = "(" + armText + ")"
-			}
-			parts = append(parts, armText)
-		}
-		if len(parts) == 0 {
-			return "never", nil
-		}
-		return strings.Join(sortArms(parts), " | "), nil
-	}
-	return "", unsupportedDiag(node, ctx.decl)
-}
-
 // wireNonData: the encoder always throws, so `null` holds no value; scriptc has no array form for `never`.
 func (ctx *printContext) wireNonData(node *reflection.RunType) (string, *Diagnostic) {
 	if ctx.flags&flagsWireNonDataNull != 0 {
@@ -173,6 +137,36 @@ func (ctx *printContext) fixedTupleMemberText(w *typeprint.Walk, n *reflection.R
 		return innerText + " | " + marker, nil
 	}
 	return innerText, nil
+}
+
+// unionText prints `A | B`, arms sorted, the arms dropArm names left out; no arm left is `never`.
+func (ctx *printContext) unionText(n *reflection.RunType, dropArm func(arm *reflection.RunType) bool) (string, error) {
+	var parts []string
+	for _, armRef := range n.Children {
+		armNode := ctx.walk.Deref(armRef)
+		if dropArm != nil && dropArm(armNode) {
+			continue
+		}
+		armText, err := typeprint.Print(ctx.walk, armNode)
+		if err != nil {
+			return "", err
+		}
+		// An arrow type as a union arm must parenthesize or it is a parse error; a metadata
+		// intersection is fine under `|`.
+		if armNode != nil && armNode.Kind == reflection.KindFunction && !typeprint.IsIdentifierText(armText) {
+			armText = "(" + armText + ")"
+		}
+		parts = append(parts, armText)
+	}
+	if len(parts) == 0 {
+		return "never", nil
+	}
+	return strings.Join(sortArms(parts), " | "), nil
+}
+
+// isNonDataArm reports a union arm DataOnly<T> drops.
+func (ctx *printContext) isNonDataArm(arm *reflection.RunType) bool {
+	return reflection.NonDataOf(arm, ctx.walk.Deref) != reflection.Data
 }
 
 // wireUnionEnvelopeText prints the encoder's [index, value] flat-union wire envelope.

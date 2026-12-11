@@ -152,3 +152,7 @@ func (g *declGen) Function(_ *typeprint.Walk, n *reflection.RunType) (string, er
 func (g *declGen) Parameter(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	return g.ctx.parameterText(w, n)
 }
+
+func (g *declGen) Union(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.unionText(n, nil)
+}

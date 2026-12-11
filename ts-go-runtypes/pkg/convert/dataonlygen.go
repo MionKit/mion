@@ -144,3 +144,7 @@ func (g *dataOnlyGen) Function(_ *typeprint.Walk, n *reflection.RunType) (string
 func (g *dataOnlyGen) Parameter(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	return g.ctx.parameterText(w, n)
 }
+
+func (g *dataOnlyGen) Union(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	return g.ctx.unionText(n, g.ctx.isNonDataArm)
+}

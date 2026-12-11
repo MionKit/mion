@@ -197,3 +197,13 @@ func (g *cloneWireGen) Function(_ *typeprint.Walk, n *reflection.RunType) (strin
 func (g *cloneWireGen) Parameter(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
 	return "", typeprint.Unsupported(n)
 }
+
+// Union prints the encoder's [index, value] envelope for a union it wraps, else the data arms.
+func (g *cloneWireGen) Union(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	if g.ctx.wireHooks.UnionLayout != nil {
+		if wire := g.ctx.wireHooks.UnionLayout(n); wire != nil && wire.Wraps {
+			return withErr(g.ctx.wireUnionEnvelopeText(wire))
+		}
+	}
+	return g.ctx.unionText(n, g.ctx.isNonDataArm)
+}
