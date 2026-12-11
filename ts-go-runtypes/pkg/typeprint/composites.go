@@ -124,8 +124,7 @@ func TupleMemberText(w *Walk, n *reflection.RunType) (string, error) {
 		return "", err
 	}
 	isRest := HasFlag(n, "rest")
-	// Unions, metadata intersections and arrows bind looser than the `?` suffix and the rest
-	// `[]`, so they parenthesize to keep their meaning.
+	// Unions, metadata intersections and arrows bind looser than the `?` suffix and the rest `[]`.
 	if isRest || n.Optional {
 		innerText = WrapForSuffix(inner, innerText)
 	}
@@ -157,8 +156,7 @@ func UnionText(w *Walk, n *reflection.RunType, dropArm func(w *Walk, arm *reflec
 		if err != nil {
 			return "", err
 		}
-		// An arrow type as a union arm must parenthesize or it is a parse error; a metadata
-		// intersection is fine under `|`.
+		// A bare arrow arm is a parse error; a metadata intersection is fine under `|`.
 		if arm != nil && arm.Kind == reflection.KindFunction && !isIdentifierText(armText) {
 			armText = "(" + armText + ")"
 		}

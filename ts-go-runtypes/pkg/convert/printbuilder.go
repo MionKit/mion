@@ -26,8 +26,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 	}
 	defer leave()
 	if len(node.TypeMeta) > 0 {
-		// A user-metadata intersection has no value-first spelling; the type-argument escape
-		// carries it exactly.
+		// A user-metadata intersection has no value-first spelling; the type-argument escape carries it exactly.
 		return ctx.builderEscape(node)
 	}
 	rt := func(call string) (string, *Diagnostic) {
@@ -110,8 +109,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 			if node.Readonly {
 				return ctx.builderEscape(node)
 			}
-			// Params outside the public bag surface escape whole: the generic bag would resolve a
-			// different brand and move the id.
+			// Params outside the public bag escape: the generic bag would resolve a different brand and move the id.
 			if !structuralParamsPubliclySpellable(node.FormatAnnotation) {
 				return ctx.builderEscape(node)
 			}
@@ -160,8 +158,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 			return ctx.collectionBuilder(node, "set", itemText)
 		}
 		if info, ok := reflection.TemporalInfoBySubKind(node.SubKind); ok {
-			// The no-params temporal builders return the UNBRANDED base instance type, so the id
-			// converges with the type-first form by construction.
+			// The no-params temporal builders return the unbranded base type, so the id matches the type-first form.
 			ctx.needs.useTFT = true
 			return ctx.names.TFT + "." + lowerFirst(info.Name) + "()", nil
 		}
@@ -169,8 +166,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 			return rt("regexp()")
 		}
 		if len(node.Arguments) == 0 {
-			// The plain instance type rides the ctor-value builder; a generic instantiation has no
-			// ctor-only spelling and escapes instead.
+			// A generic instantiation has no ctor-only spelling, so only the plain instance type takes classType.
 			spelling, diag := ctx.classSpelling(node)
 			if diag != nil {
 				return "", diag
@@ -181,9 +177,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 	case reflection.KindRegexp:
 		return rt("regexp()")
 	case reflection.KindEnum:
-		// NOT `RT.enum(Color)`: that builder carries the VALUE union `E[keyof E]`, which is
-		// assignment-equivalent but a different reflected graph, so the id-exact spelling is the
-		// type-argument one.
+		// Not `RT.enum(Color)`: its value union `E[keyof E]` is assignable but a different reflected graph.
 		name, diag := ctx.enumSpelling(node)
 		if diag != nil {
 			return "", diag
@@ -207,8 +201,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 		}
 		members, indexes := shape.Members, shape.Indexes
 		if hasSignatureMembers(members) {
-			// A callable or method-bearing shape has no builder spelling carrying the member kinds,
-			// so the whole object escapes.
+			// No builder spelling carries the member kinds of a callable or method-bearing shape.
 			return ctx.builderEscape(node)
 		}
 		bagText := ""
@@ -237,8 +230,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 			if valueDiag != nil {
 				return "", valueDiag
 			}
-			// The structural bag rides the record half, being the object-level payload, and the lone
-			// string key is `record`'s own default.
+			// The structural bag is the object-level payload, so it rides the record half.
 			switch {
 			case keyText == "":
 				recordText = fmt.Sprintf("%s.record(%s%s)", ctx.names.RT, valueText, bagText)
@@ -272,9 +264,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 			parts = append(parts, fmt.Sprintf("%s: %s", key, innerText))
 		}
 		if recordText != "" {
-			// `object(...)` cannot carry an index and `record(...)` cannot carry named members, but
-			// their INTERSECTION is the shape: TypeScript resolves the mixed literal to
-			// `Record<K, V> & {…}`, so the id is identical.
+			// TypeScript resolves a mixed literal to `Record<K, V> & {…}`, so the intersection keeps the id.
 			ctx.needs.useRT = true
 			return rt(fmt.Sprintf("intersection(%s, %s.object({%s}))", recordText, ctx.names.RT, strings.Join(parts, ", ")))
 		}
@@ -284,9 +274,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 		if !ok {
 			return "", unsupportedDiag(node, ctx.decl)
 		}
-		// A `never` rest is uninhabited, so TypeScript folds `[T, ...never[]]` into a shape the
-		// rebuilt `rest: RT.never()` does not resolve back to: the group spelling is NOT id-exact
-		// here, while the type-argument escape is.
+		// TypeScript folds the uninhabited `[T, ...never[]]` into a shape `rest: RT.never()` does not resolve back to.
 		if shape.Rest != nil && shape.Rest.Kind == reflection.KindNever {
 			return ctx.builderEscape(node)
 		}
@@ -294,10 +282,8 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 		if node.Readonly && shape.Labeled {
 			return ctx.builderEscape(node)
 		}
-		// Every tuple prints the GROUP form and only the groups it has, since naming them is what
-		// keeps the definition unambiguous where a bare list reads as if it might accept
-		// optionals. A labeled tuple wraps each element in `RT.slot(…)` and an unlabeled one
-		// prints the element alone; labels are id data, so the two spellings never mix.
+		// Always the group form: a bare list reads as if it might accept optionals.
+		// Labels are id data, so a labeled tuple slots every element and an unlabeled one none.
 		renderList := func(members []*reflection.RunType, labels []string) (string, *Diagnostic) {
 			var parts []string
 			for i, member := range members {
@@ -339,9 +325,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 		}
 		return ctx.readonlyBuilder(node.Readonly, fmt.Sprintf("%s.tuple({%s})", ctx.names.RT, strings.Join(groups, ", "))), nil
 	case reflection.KindFunction:
-		// All-required named parameters print the slot form, which converges with the written
-		// signature because parameter names fold into the id. An optional, rest or defaulted
-		// parameter has no id-exact value-first spelling and takes the escape.
+		// Parameter names fold into the id, so only the all-required named slot form matches the written signature.
 		if slotForm, printable, diag := ctx.funcSlotForm(node); diag != nil {
 			return "", diag
 		} else if printable {
@@ -349,8 +333,7 @@ func (ctx *printContext) builderExpr(node *reflection.RunType) (string, *Diagnos
 		}
 		return ctx.builderEscape(node)
 	case reflection.KindTemplateLiteral, reflection.KindObject:
-		// No value-first spelling carries these exactly, RT.templateLiteral defaulting its part
-		// grouping, so the type-argument escape does.
+		// No value-first spelling carries these exactly: RT.templateLiteral defaults its part grouping.
 		return ctx.builderEscape(node)
 	}
 	return "", unsupportedDiag(node, ctx.decl)
@@ -404,10 +387,8 @@ func (ctx *printContext) builderEscape(node *reflection.RunType) (string, *Diagn
 	return fmt.Sprintf("%s<%s>()", ctx.names.GetRunType, escapeText), nil
 }
 
-// recordKeyText spells the KEY argument of `record(key, value)`: "" for the lone string key, which
-// is record's implicit default, a single key's builder otherwise, and a union when a shape carries
-// several signatures. keyed is false when the signatures carry DIFFERENT value types or readonly
-// marks, which one `record` cannot say.
+// recordKeyText answers "" for the lone string key, `record`'s default, else a key or a key union; keyed is false
+// when the signatures differ in value type or readonly, which one `record` cannot say.
 func (ctx *printContext) recordKeyText(indexes []typeprint.IndexSignature) (string, *Diagnostic, bool) {
 	for _, index := range indexes[1:] {
 		if index.Value.ID != indexes[0].Value.ID || index.Readonly != indexes[0].Readonly {

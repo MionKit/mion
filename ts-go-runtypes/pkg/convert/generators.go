@@ -44,9 +44,8 @@ func errOf(diag *Diagnostic) error {
 	return diag
 }
 
-// metaText restores the collapsed `base & {…}` intersection TypeMeta holds: the open user-metadata
-// objects. Re-resolving collapses it back. A union base binds looser than `&`, and an arrow base
-// would swallow the intersection into its return type.
+// metaText restores the `base & {…}` user-metadata intersection TypeMeta collapsed; re-resolving collapses it back.
+// A union base binds looser than `&`, and an arrow base would swallow the intersection into its return type.
 func (ctx *printContext) metaText(node *reflection.RunType, base string) (string, error) {
 	if len(node.TypeMeta) == 0 {
 		return base, nil

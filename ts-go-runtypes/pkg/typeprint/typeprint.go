@@ -1,6 +1,5 @@
-// Package typeprint prints a reflection RunType graph as TypeScript type text. Each output form (the `mion convert`
-// type target, api-types declarations, the `T_<id>` data modules, the `W_<id>` wire modules) is one Generator with a
-// method per kind; Print is the one walk every output shares.
+// Package typeprint prints a RunType graph as TypeScript type text: each output form is one Generator with a method
+// per kind, and Print is the one walk they all share.
 package typeprint
 
 import (
@@ -56,8 +55,7 @@ type Generator interface {
 
 type arm func(Generator, *Walk, *reflection.RunType) (string, error)
 
-// arms is the dispatch table, positional in kind order, so a missing entry shortens it and fails the length pins.
-// Kinds the serializer never hands a printer refuse.
+// arms is positional in kind order, so a missing entry shortens it and fails the length pins below.
 var arms = [...]arm{
 	Generator.Never,             // KindNever
 	Generator.Any,               // KindAny
@@ -103,8 +101,7 @@ var (
 	_ [int(reflection.NumKinds) - len(arms)]struct{}
 )
 
-// refuseKind answers the kinds the serializer collapses: an intersection, an enum member reference, a rest element,
-// a type parameter, an infer.
+// refuseKind answers the kinds the serializer collapses before a printer sees them.
 func refuseKind(_ Generator, _ *Walk, n *reflection.RunType) (string, error) {
 	return "", Unsupported(n)
 }
@@ -114,7 +111,6 @@ type Refusal struct{ Message string }
 
 func (refusal *Refusal) Error() string { return refusal.Message }
 
-// refuse builds a refusal with a formatted message.
 func refuse(format string, args ...any) error {
 	return &Refusal{Message: fmt.Sprintf(format, args...)}
 }
@@ -180,7 +176,7 @@ func Print(w *Walk, n *reflection.RunType) (string, error) {
 	if n == nil {
 		return "", Unsupported(&reflection.RunType{Kind: reflection.KindRef})
 	}
-	// A type is never its container's member, so a member kind reached here refuses as before.
+	// A type is never its container's member, so a member kind reached here refuses.
 	defer w.inMember(nil, 0)()
 	if text, isRef, err := w.Gen.Reference(w, n); isRef || err != nil {
 		return text, err
