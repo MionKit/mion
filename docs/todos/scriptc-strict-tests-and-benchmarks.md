@@ -61,6 +61,12 @@ The implementer plans the details. User direction: fix general causes first, the
      (scriptc checks the claim and may throw `TypeError` instead of the validator returning `false`); if it throws,
      the case expects that on native, decided once in the helper / runner, not per test.
    - The same helper replaces the other suites' ad hoc casts.
+   - Under scriptc a cast to `any` (and the checked conversion back to a typed param) is a runtime operation
+     (boxing / a checked claim), not free as on Node. Do it ONCE per value, when the suite or bench builds its
+     fixtures (setup / module scope), never inside the measured call or a per-call thunk: the helper returns the
+     already-converted value and the test or bench loop passes that same value on every call. Applies to every
+     non-mutating function under test (validate, getValidationErrors, encoders, formatters...). Benchmarks must
+     measure the function, not the cast.
 4. **Benchmarks.** Every shard builds with `--target scriptc` + `--strict --tier static-only`. In
    `stageSerializationGroupFile` / `buildScriptcSerialization` (`scriptc-bench.mjs`) drop the
    `replaceAll('as never', 'as any')` rewrite, the `runSerializationCase<unknown, unknown>(…, () => … as any, …)`
