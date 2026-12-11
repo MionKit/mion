@@ -648,6 +648,12 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'purefn',
     slots: ['name'],
   },
+  'purefn-too-many-copied-types': {
+    headline: 'Pure fn `{fn}` copies {count} types into its typed module, more than {limit}: {names}.',
+    level: 'runtimeError',
+    family: 'purefn',
+    slots: ['fn', 'count', 'limit', 'names'],
+  },
   'purefn-uses-await': {
     headline: '`async`/`await` is not allowed inside a pure-fn factory body.',
     level: 'runtimeError',

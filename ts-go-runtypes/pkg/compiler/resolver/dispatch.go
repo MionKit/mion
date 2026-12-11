@@ -1049,7 +1049,7 @@ func (sess *Session) extractPureFnsForScan(files []string) (entries []purefuncti
 		userRaw = append(userRaw, entry)
 	}
 	replacements = purefunctions.Replacements(userRaw, sess.opts.ModuleMode == constants.ModuleModeAllSingle)
-	return entries, diagnostics, replacements, changed
+	return entries, sess.keepPureFnDiags(diagnostics), replacements, changed
 }
 
 // extractBatchesForScan runs the request-batch extractor over one request's files and returns the sites, their
