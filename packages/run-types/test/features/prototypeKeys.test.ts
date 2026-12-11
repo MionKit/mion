@@ -28,6 +28,9 @@ import {
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 
 const message = (key: string) => `[mion] Unsafe property name: ${key}`;
+// A native binary checks the whole wire first, so a `__proto__` value of the wrong kind is a parse error there.
+const refusesProto =
+  /^(\[mion\] Unsafe property name: __proto__|rt-parse-validation-error: expected \w+ at \$(\[\d+\])*\.__proto__, got object)$/;
 
 type Bag = Record<string, unknown>;
 type Counts = Record<string, number>;
@@ -52,7 +55,7 @@ describe('a `__proto__` wire key is refused by the decoders', () => {
 
   it(`the JSON decoders that walk the keys throw '${message('__proto__')}'`, () => {
     for (const [name, decode] of Object.entries(decoders)) {
-      expect(() => decode(wire), name).toThrow(message('__proto__'));
+      expect(() => decode(wire), name).toThrow(refusesProto);
     }
   });
 
@@ -304,7 +307,7 @@ describe('Map keys and Set members are values, never property names', () => {
   it('a Record inside a Map value still refuses `__proto__` and carries the other two', () => {
     type Nested = Map<string, Record<string, Date>>;
     const decode = createJsonDecoderFn<Nested>();
-    expect(() => decode('[["k",{"__proto__":{"admin":true}}]]')).toThrow(message('__proto__'));
+    expect(() => decode('[["k",{"__proto__":{"admin":true}}]]')).toThrow(refusesProto);
     expect(decode('[["k",{"constructor":"2024-01-01T00:00:00.000Z"}]]').get('k')?.constructor).toBeInstanceOf(Date);
   });
 });
