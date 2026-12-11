@@ -1,0 +1,81 @@
+name: tmp · rpc dispatch micro-bench before/after #723 (parse)
+
+# TEMPORARY: packages/rpc-router/src/routes/dispatch.bench.ts (dispatchRoute without the socket:
+# param decode + parse + handler + serialize) before and after PR #723. Delete once read.
+# Both commits run in ONE job on the same machine, twice each, interleaved, so the deltas are
+# not machine-to-machine noise. `control` in the output is unrelated to dispatch: check it first.
+
+on:
+  push:
+    branches: [claude/festive-goodall-pcz44n]
+    paths: [.github/workflows/tmp-rpc-dispatch-bench.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dispatch:
+    name: dispatch micro-bench · before vs after
+    runs-on: blacksmith-8vcpu-ubuntu-2604-arm
+    timeout-minutes: 90
+    env:
+      BEFORE: 7c3b6a2e4818017c4f11245f8a0ea279ee979696
+      AFTER: 97874051a6bcaab2ffc3e591d5853db883223754
+    steps:
+      - uses: useblacksmith/checkout@v1
+        with:
+          ref: 97874051a6bcaab2ffc3e591d5853db883223754
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: ./.github/actions/bootstrap
+      - uses: ./.github/actions/resolver
+      - name: Run before/after interleaved (before, after, before, after)
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/out"
+          for pass in 1 2; do
+            for label in before after; do
+              sha=$([ "$label" = before ] && echo "$BEFORE" || echo "$AFTER")
+              git checkout -q "$sha" -- packages/
+              pnpm --filter '@mionjs/*' --filter '!@mionjs/test-server' run build > /dev/null
+              echo "::group::$label pass $pass ($sha)"
+              pnpm exec vitest bench --run --project router dispatch \
+                --outputJson "$RUNNER_TEMP/out/$label-$pass.json" 2>&1 | tee "$RUNNER_TEMP/out/$label-$pass.txt"
+              echo "::endgroup::"
+            done
+          done
+          git checkout -q "$AFTER" -- packages/
+      - name: Summary table
+        if: always()
+        run: |
+          node - "$RUNNER_TEMP/out" >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          const fs = require('fs'), path = require('path');
+          const dir = process.argv[2];
+          const hz = {}; // name -> label -> [hz]
+          for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+            const label = f.split('-')[0];
+            const data = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+            for (const file of data.files) for (const g of file.groups) for (const b of g.benchmarks) {
+              const key = `${g.fullName.split(' > ').slice(1).join(' > ')} > ${b.name}`;
+              ((hz[key] ??= {})[label] ??= []).push(b.hz);
+            }
+          }
+          const avg = (a) => (a && a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
+          const fmt = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '-');
+          console.log('## rpc dispatch micro-bench · ops/s, mean of 2 passes\n');
+          console.log('| case | before | after | Δ |\n|---|---:|---:|---:|');
+          for (const [key, v] of Object.entries(hz)) {
+            const b = avg(v.before), a = avg(v.after);
+            const d = Number.isFinite(a) && Number.isFinite(b) ? `${a >= b ? '+' : ''}${(((a - b) / b) * 100).toFixed(1)}%` : '-';
+            console.log(`| ${key} | ${fmt(b)} | ${fmt(a)} | ${d} |`);
+          }
+          EOF
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: rpc-dispatch-bench
+          path: ${{ runner.temp }}/out
