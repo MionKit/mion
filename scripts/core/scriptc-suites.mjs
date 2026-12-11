@@ -277,6 +277,7 @@ const SUITES = [
   {name: 'features/validationErrorPaths', noCompile: 0, noRun: 0},
   {name: 'features/valueFirstRuntime', noCompile: 0, noRun: 6},
   {name: 'features/verr-record-array-disagreement', noCompile: 0, noRun: 0},
+  {name: 'features/wireRoundTrip', noCompile: 0, noRun: 0},
   {name: 'features/writtenAnyUnknown', noCompile: 0, noRun: 0},
 ];
 
