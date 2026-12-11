@@ -134,7 +134,6 @@ func TestCloneTypeAnn_TypesRemoveUnknownKeysAccumulator(t *testing.T) {
 		{"ruk", ": T_abc1234"},
 		{"ruks", ": T_abc1234"},
 		{"rukr", ": T_abc1234"},
-		{"sck", ": T_abc1234"},
 		{"val", ""},
 	} {
 		ctx := &EmitContext{walker: &Walker{Typed: true, FamilyTag: tc.tag}}
@@ -210,7 +209,7 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 			{Kind: reflection.KindPropertySignature, Name: "opt", IsSafeName: true, Child: strRT, Optional: true},
 		},
 	}
-	for _, tag := range []string{"ruk", "sck"} {
+	for _, tag := range []string{"ruk"} {
 		walker := NewWalker(objRT, tag+"_"+objRT.ID, RemoveUnknownKeysEmitter{})
 		walker.FamilyTag = tag
 		walker.Typed = true
@@ -312,12 +311,6 @@ func TestRemoveUnknownKeys_TypedObjectAccumulator(t *testing.T) {
 	}
 	if got := JsText(ctxCode); strings.Contains(got, ": any") {
 		t.Errorf("JS ctxFn must not carry : any annotation, got:\n%s", got)
-	}
-}
-
-func TestScriptcCast_TypedSignature(t *testing.T) {
-	if got := FnType("sck", "obj1"); got != "(v: unknown) => T_obj1" {
-		t.Errorf("FnType(sck, obj1) = %q, want %q", got, "(v: unknown) => T_obj1")
 	}
 }
 

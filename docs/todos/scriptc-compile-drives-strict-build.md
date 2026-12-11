@@ -123,6 +123,73 @@ Measured at `72e2319` (all 224 entries of `scripts/core/scriptc-suites.mjs` plus
    through the new mion-driven build and record in this spec the scriptc errors now reported, counted by scriptc
    code and generated family, before moving it to `docs/done/`. That table is the generator work's checklist.
 
+## Results
+
+Recorded while implementing, with `scriptc 0.5.1`.
+
+### Step 5: both mion checks stay
+
+Each was switched off and its case built strict through `mion compile --scriptc-entry`:
+
+- `marker-scriptc-any-or-unknown`: a type with `meta: unknown` and `extra: any`, encoded with `createJsonEncoderFn`
+  and checked with a `{typedInput: true}` validator. scriptc reports nothing for the members (the boxed value
+  compiles statically) and the binary prints the right output. scriptc cannot see the case, so the check stays.
+- `marker-scriptc-mutate-strategy`: `createPrepareForJsonFn` and `createRestoreFromJsonFn` with `strategy: 'mutate'`.
+  scriptc reports the restore (SC6107, `v` is `any`) but builds the prepare clean, and the binary then throws
+  `TypeError: expected string at $.at, got Date`: the generated code silently does not do its work. The check stays.
+  Since it stops the compile first, the reporter carries no mutate hint.
+
+### Step 6: what the strict build reports
+
+Run: every entry of `scripts/core/scriptc-suites.mjs` (223 suites over all 26 family tags, `--no-batch`) except
+`features/tupleRestNotLastShortWire` (its tuples fail `marker-tuple-rest-not-last` under `fixedTuples`), compiled
+with `--target scriptc` with both checks above switched off, each built with `scriptc build --strict --tier
+static-only --print diagnostics`: 191 builds (sharded suites share one), all failing in phase `compile`. The 17 bench
+shards were not run: they stage the same suite fixtures.
+
+Functions reported, by scriptc code (a grouped finding counts its functions):
+
+| Code | Functions | What |
+| --- | --- | --- |
+| SC6107 | 3,746 | dynamic-tier functions (`v` is `any`, untyped values) |
+| SC2009 | 567 | values of a type scriptc cannot compile (`EntryTuple` in 120 builds, `RunType<Recursive<…>>` 22, `ClassSerializerHandler<T> \| undefined` 17, a branded `TypeFormat` member such as `email: Email` 8) |
+| SC6001 | 533 | conversions that copy |
+| SC2004 | 234 | uses inheriting a blocker on their declaration |
+| SC6101 | 178 | likely-hot functions on untyped values |
+| SC2001 | 84 | `DataOnly<T>` values (71 builds) |
+| SC2008 | 51 | branded collection formats (`FormattedArrayFrom`, `FormattedSetFrom`) |
+| SC2006 | 46 | index signatures outside the supported shape (`EmailAddress<{}>`, mixed records) |
+| SC2020 | 21 | `Object.values` has no lowering |
+| SC2011 | 19 | `any` with no native representation |
+| SC1090 | 5 | generated parse code |
+
+scriptc names at most five functions per grouped finding, so 3,382 of the SC6107 functions and 62 of the SC6101
+ones are counted but not named. The named ones, by where they live:
+
+| Family / file | SC6107 | SC6101 | Other |
+| --- | --- | --- | --- |
+| runtime (`packages/run-types/src`) | 90 | 20 | SC6001 77, SC2009 38 |
+| test harness | 86 | 11 | most SC2xxx |
+| `validate` (`val`) | 78 | 22 | |
+| `removeUnknownKeys` | 20 | 21 | |
+| pure functions | 16 | 8 | SC2009 13 |
+| `restoreFromJsonClone` | 10 | 8 | |
+| `prepareForJsonMutate` / `restoreFromJsonMutate` | 9 / 8 | 0 / 1 | |
+| `jsonSchema` | 8 | | |
+| `jsonEncoder` | 7 | | |
+| `validationErrors` | 7 | 5 | |
+| `compactForJson` / `compactFromJson` | 6 / 5 | 5 / 4 | |
+| `prepareForJsonClone` | 6 | 8 | |
+| `parseClone` (+ `parseCloneUnionKeys`) | 3 | 1 | SC2004 10, SC2011 5, SC1090 5 |
+| `validateStrict` / `validateUnionKeys` | 1 / 0 | 1 / 1 | |
+| `formatTransform` | | | SC2009 5 |
+
+The mion-driven build of a real project adds the installed runtime: scriptc reads `@mionjs/run-types` as untyped
+JavaScript (SC6107 on 104 functions, SC6101 on 16). Filed as its own todo in this PR. From TypeScript source the
+runtime had one error, fixed with a hand-written allow (`classSerializerRegistry.ts:239`).
+
+The strict suite `features/scriptcStrictFastPath` is pinned at `strictDiagnostics: {SC6101: 4, SC6107: 27}`.
+
 ## Tests
 
 - Go, `ts-go-runtypes/pkg/cli`: flag and tsconfig key parsing, merge, validation (entry without the scriptc

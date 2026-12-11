@@ -1062,7 +1062,7 @@ func computeSiteFn(typeChecker *checker.Checker, fnKey string, options validateO
 			optionNames = filtered
 		}
 	}
-	if scriptcMode && isMutateOperation(op, strategy) {
+	if scriptcMode && op.Mutates(strategy) {
 		label := op.Factory
 		if label == "" {
 			label = op.Name

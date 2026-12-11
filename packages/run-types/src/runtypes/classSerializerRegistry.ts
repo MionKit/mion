@@ -236,7 +236,7 @@ export function deserializeClass<T>(entry: ClassSerializerEntry<T>, data: DataOn
   const target = instance as Record<string, unknown>;
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
-    const value = source[key];
+    const value = source[key]; // scriptc-allow SC6107
     if (value !== undefined) target[key] = value; // scriptc-allow SC6107
   }
   return instance as T;

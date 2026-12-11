@@ -79,6 +79,17 @@ type Result struct {
 	// PureFnArtifact is the package's `mion-pure-fns/` content, path inside the directory to text.
 	PureFnArtifact map[string]string
 	GenDir         string
+	// EmittedSources (emitMode ts) maps each written .ts to the source it came from, for moving a position back.
+	EmittedSources map[string]EmittedSource
+	// GeneratedModules is the resolver's module → entries table (target scriptc only, resolver.Session.GeneratedModules).
+	GeneratedModules map[string][]resolver.GeneratedEntry
+}
+
+// EmittedSource is the project file an emitted .ts was written from; Map (rewritten → original) is nil when the
+// file had no rewrite and its lines are the source's own.
+type EmittedSource struct {
+	Source string
+	Map    *protocol.SourceMap
 }
 
 // Run executes the compile. See the package doc for the two-pass model.
@@ -167,6 +178,7 @@ func Run(opts Options) (*Result, error) {
 		genDir = gen.OutDir
 	}
 	result.GenDir, result.PureFnArtifact = genDir, gen.PureFnArtifact
+	result.GeneratedModules = r1.GeneratedModules()
 	// The value splices and the private-to-protected pass apply as in a full emit.
 	if opts.DeclarationsOnly {
 		capture := newEmitCapture()
@@ -207,7 +219,7 @@ func Run(opts Options) (*Result, error) {
 	}
 
 	if resolverOpts.EmitMode.EmitsTypes() {
-		return writeTypeScriptTree(result, p1, cwd, genDir, tsOutDir, tsSrcDir, rewrittenByAbs, resolverOpts.EmitMode, gen.PureFnArtifact)
+		return writeTypeScriptTree(result, p1, cwd, genDir, tsOutDir, tsSrcDir, rewrittenByAbs, mapAByAbs, resolverOpts.EmitMode, gen.PureFnArtifact)
 	}
 
 	// ── Pass 2: overlaid program, emit, relativize + compose ──────────────────

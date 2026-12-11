@@ -30,6 +30,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/scriptcbuild"
 )
 
 // usageHeader and usageFooter frame the command rows in the top-level help (renderUsage).
@@ -132,6 +133,8 @@ type SharedFlags struct {
 	inlineMode           string
 	moduleMode           string
 	target               string
+	scriptcEntry         string
+	scriptcOut           string
 	jsRuntime            string
 	pureFnReportWire     bool
 	pureFnReportFile     bool
@@ -257,6 +260,9 @@ type SessionConfig struct {
 	AbsCwd       string
 	TsconfigPath string
 	GenDir       string // compile's cache-module output root (merged flag > plugin > default)
+	// ScriptcEntry / ScriptcOut are compile's native build (absolute, merged flag > plugin); empty entry builds none.
+	ScriptcEntry string
+	ScriptcOut   string
 	Opts         resolver.Options
 	// Plugin is the raw `mion` entry of the tsconfig plugins (nil when none), so an extension reads its own keys.
 	Plugin map[string]json.RawMessage
@@ -308,6 +314,8 @@ func ResolveSharedConfig(fs *flag.FlagSet, s *SharedFlags, genDirFlag string, re
 		inlineMode:           s.inlineMode,
 		moduleMode:           s.moduleMode,
 		target:               s.target,
+		scriptcEntry:         s.scriptcEntry,
+		scriptcOut:           s.scriptcOut,
 		pureFnReportWire:     s.pureFnReportWire,
 		pureFnReportFile:     s.pureFnReportFile,
 		jsonMaxBytes:         s.jsonMaxBytes,
@@ -407,7 +415,8 @@ func ResolveSharedConfig(fs *flag.FlagSet, s *SharedFlags, genDirFlag string, re
 		PatternSampleRetries: merged.patternSampleRetries,
 		MaxUnknownKeys:       merged.maxUnknownKeys,
 	}
-	cfg := SessionConfig{AbsCwd: absCwd, TsconfigPath: tsconfigPath, GenDir: merged.genDir, Opts: opts}
+	cfg := SessionConfig{AbsCwd: absCwd, TsconfigPath: tsconfigPath, GenDir: merged.genDir, Opts: opts,
+		ScriptcEntry: merged.scriptcEntry, ScriptcOut: merged.scriptcOut}
 	// The overlay go-daemon modes read no build options, but an extension may still need its own keys.
 	cfg.Plugin, _, _ = ReadPlugin(tsconfigPath)
 	for _, apply := range s.sessionFlags {
@@ -592,7 +601,7 @@ func newStdioSession(sources string, cfg SessionConfig, stdinDec *json.Decoder) 
 const compileUsage = `mion compile — tsc-like batch compile
 
 Usage:
-    mion compile [--gen-dir DIR] [--no-emit] [OPTIONS]
+    mion compile [--gen-dir DIR] [--no-emit] [--scriptc-entry FILE [--scriptc-out PATH] [--scriptc PATH]] [OPTIONS]
 
 Transforms every marker file, emits .js via tsgo with source maps composed back
 to the ORIGINAL source, and writes the generated cache modules to disk. Emits to
@@ -610,6 +619,14 @@ and builds nothing (tsc --listFilesOnly-style, roots only).
 --emit-mode ts writes TypeScript instead: every source under the project root,
 call sites rewritten, to the outDir, importing typed .ts cache modules, for a
 TypeScript-to-native compiler to build.
+
+--scriptc-entry FILE (target scriptc; also the tsconfig "scriptcEntry" plugin
+key) then builds the emitted FILE into a native binary with
+scriptc build --strict --tier static-only, to --scriptc-out PATH (tsconfig
+"scriptcOut"; default scriptc's own). Each scriptc error is reported at the code
+you wrote: a generated function's at every call that runs it. --scriptc PATH
+names the scriptc binary (default node_modules/.bin/scriptc searched upward
+from --cwd, then PATH).
 `
 
 // runCompile is the tsc-like batch build: it runs the two-pass transform, tsgo emit and map composition itself.
@@ -623,6 +640,11 @@ func runCompile(args []string) {
 	listFilesOnly := fs.Bool("list-files-only", false,
 		"print the tsconfig's root files, one absolute path per line, and build nothing")
 	logStyle := registerLogStyleFlag(fs)
+	fs.StringVar(&s.scriptcEntry, "scriptc-entry", "",
+		"target scriptc: the source file to build into a native binary with scriptc build --strict --tier static-only (also the tsconfig \"scriptcEntry\" plugin key, flag overrides it)")
+	fs.StringVar(&s.scriptcOut, "scriptc-out", "",
+		"the native binary's path (default scriptc's own; also the tsconfig \"scriptcOut\" plugin key, flag overrides it)")
+	scriptcBinary := fs.String("scriptc", "", "the scriptc binary (default node_modules/.bin/scriptc searched upward from --cwd, then PATH)")
 	fs.Usage = func() { PrintUsage(fs, compileUsage) }
 	_ = fs.Parse(args)
 
@@ -639,6 +661,14 @@ func runCompile(args []string) {
 		return
 	}
 	grouped := resolveLogStyle("compile", *logStyle, cfg)
+	scriptcPath := ""
+	if cfg.ScriptcEntry != "" && !*noEmit {
+		found, err := scriptcbuild.FindBinary(cfg.AbsCwd, *scriptcBinary)
+		if err != nil {
+			Fatal("compile: %v", err)
+		}
+		scriptcPath = found
+	}
 
 	compileResult, compileErr := batchcompile.Run(batchcompile.Options{
 		Cwd:          cfg.AbsCwd,
@@ -651,6 +681,9 @@ func runCompile(args []string) {
 	if compileErr != nil {
 		Fatal("compile: %v", compileErr)
 	}
+	if _, errorCount := shownBuildDiagnostics("compile", cfg, compileResult); scriptcPath != "" && errorCount == 0 {
+		compileResult.Diagnostics = append(compileResult.Diagnostics, buildNative(cfg, scriptcPath, compileResult)...)
+	}
 	errorCount := printBuildDiagnostics("compile", cfg, compileResult, grouped)
 	if *noEmit {
 		fmt.Fprintf(os.Stderr, "mion: checked %d file(s), wrote nothing (--no-emit)\n", compileResult.CheckedFiles)
@@ -661,6 +694,24 @@ func runCompile(args []string) {
 	if errorCount > 0 {
 		exitAfterProfiling(1)
 	}
+}
+
+// buildNative runs the strict scriptc build of the emitted entry and returns its findings as mion diagnostics.
+func buildNative(cfg SessionConfig, scriptcPath string, compileResult *batchcompile.Result) []diagnostics.Diagnostic {
+	entry := ""
+	for emitted, source := range compileResult.EmittedSources {
+		if source.Source == cfg.ScriptcEntry {
+			entry = emitted
+		}
+	}
+	if entry == "" {
+		Fatal("compile: scriptc-entry %s is not a project source this compile emitted", cfg.ScriptcEntry)
+	}
+	result, err := scriptcbuild.Run(scriptcPath, entry, cfg.ScriptcOut, cfg.AbsCwd)
+	if err != nil {
+		Fatal("compile: %v", err)
+	}
+	return scriptcbuild.Report(result, scriptcbuild.NewLocator(entry, compileResult))
 }
 
 // listRootFiles writes the tsconfig's root file names, the list a build tool turns into its entries.
@@ -697,15 +748,7 @@ func resolveLogStyle(command, flagValue string, cfg SessionConfig) bool {
 
 // printBuildDiagnostics prints a compile run's diagnostics the way a bundler build does and returns the error count.
 func printBuildDiagnostics(command string, cfg SessionConfig, compileResult *batchcompile.Result, grouped bool) int {
-	// Same tsconfig `downgradeErrors` as a bundler build, so the CLI grows no flag of its own.
-	downgrade, downgradeErr := diagnostics.ResolveDowngrade(cfg.Opts.TsconfigDowngradeErrors)
-	if downgradeErr != nil {
-		Fatal(command+": %v", downgradeErr)
-	}
-	showInfo, levelsErr := diagnostics.ResolveLevels(cfg.Opts.TsconfigLevels)
-	if levelsErr != nil {
-		Fatal(command+": %v", levelsErr)
-	}
+	shown, errorCount := shownBuildDiagnostics(command, cfg, compileResult)
 	var entries []diagnostics.GroupedEntry
 	// TypeScript errors fail the build as in tsc; downgradeErrors and levels never apply to them.
 	if grouped {
@@ -715,6 +758,37 @@ func printBuildDiagnostics(command string, cfg SessionConfig, compileResult *bat
 			fmt.Fprintln(os.Stderr, line)
 		}
 	}
+	for _, finding := range shown {
+		if grouped {
+			entries = append(entries, diagnostics.EntryOf(finding.diagnostic, finding.downgraded))
+		} else {
+			fmt.Fprintln(os.Stderr, diagnostics.Format(finding.diagnostic, finding.downgraded))
+		}
+	}
+	if len(entries) > 0 {
+		fmt.Fprintln(os.Stderr, diagnostics.FormatGrouped(entries, cfg.AbsCwd))
+	}
+	return errorCount
+}
+
+// shownDiagnostic is a finding the build prints, with whether downgradeErrors or a comment stood it down.
+type shownDiagnostic struct {
+	diagnostic diagnostics.Diagnostic
+	downgraded bool
+}
+
+// shownBuildDiagnostics applies levels and downgradeErrors and counts what halts the build, TypeScript's errors included.
+func shownBuildDiagnostics(command string, cfg SessionConfig, compileResult *batchcompile.Result) ([]shownDiagnostic, int) {
+	// Same tsconfig `downgradeErrors` as a bundler build, so the CLI grows no flag of its own.
+	downgrade, downgradeErr := diagnostics.ResolveDowngrade(cfg.Opts.TsconfigDowngradeErrors)
+	if downgradeErr != nil {
+		Fatal(command+": %v", downgradeErr)
+	}
+	showInfo, levelsErr := diagnostics.ResolveLevels(cfg.Opts.TsconfigLevels)
+	if levelsErr != nil {
+		Fatal(command+": %v", levelsErr)
+	}
+	var shown []shownDiagnostic
 	errorCount := compileResult.TypeErrorCount
 	// Each whole-program op runs the `@mion-expect-error` unused check, so without Dedupe it reports once per pass.
 	for _, d := range diagnostics.Dedupe(compileResult.Diagnostics) {
@@ -723,19 +797,12 @@ func printBuildDiagnostics(command string, cfg SessionConfig, compileResult *bat
 		}
 		// The note keeps a downgraded error from reading as a plain warning; d.Downgraded is the `@mion-downgrade-error` comment.
 		downgraded := d.Downgraded || downgrade.Downgraded(d)
-		if grouped {
-			entries = append(entries, diagnostics.EntryOf(d, downgraded))
-		} else {
-			fmt.Fprintln(os.Stderr, diagnostics.Format(d, downgraded))
-		}
+		shown = append(shown, shownDiagnostic{diagnostic: d, downgraded: downgraded})
 		if !downgraded && d.Severity == diagnostics.SeverityError {
 			errorCount++
 		}
 	}
-	if len(entries) > 0 {
-		fmt.Fprintln(os.Stderr, diagnostics.FormatGrouped(entries, cfg.AbsCwd))
-	}
-	return errorCount
+	return shown, errorCount
 }
 
 // serveRequests drains the request stream, dispatching each and encoding the

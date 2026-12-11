@@ -54,6 +54,20 @@ type Operation struct {
 	VerdictFrom string
 }
 
+// Mutates reports an operation that transforms its value in place: a JSON composite under strategy 'mutate' or a mutate primitive.
+func (op Operation) Mutates(strategy string) bool {
+	if op.Axis == AxisJsonStrategy {
+		return strategy == "mutate"
+	}
+	switch op.Name {
+	case "prepareForJsonMutate", "restoreFromJsonMutate",
+		"parseMutate", "parseMutateStrict", "parseMutateUnionKeys",
+		"jsonParseMutate", "jsonParseMutateStrict", "jsonParseMutateUnionKeys":
+		return true
+	}
+	return false
+}
+
 // SupportsTypedInput is true for validators only, never wire parsers.
 func (op Operation) SupportsTypedInput() bool {
 	switch op.FamilyTag {
@@ -95,7 +109,6 @@ var registry = []Operation{
 	// `sharedValues` families, like the fused validators; resolver/scan.go wordOptionOperation swaps them in.
 	{Name: "removeUnknownKeysShared", Doc: "Copies a value keeping only the declared properties, sharing a function or a value it cannot copy with the input, as asked.", Factory: "createRemoveUnknownKeysFn", FamilyTag: "ruks", Axis: AxisNone, Public: true, FnKey: "removeUnknownKeysShared", CallOptions: "{sharedValues: 'share'}"},
 	{Name: "removeUnknownKeysRefuse", Doc: "Copies a value keeping only the declared properties, and refuses a type holding a function or a value it cannot copy.", Factory: "createRemoveUnknownKeysFn", FamilyTag: "rukr", Axis: AxisNone, Public: true, FnKey: "removeUnknownKeysRefuse", CallOptions: "{sharedValues: 'refuse'}"},
-	{Name: "scriptcCast", Doc: "Clones an unknown value into a typed T struct in scriptc, throwing TypeError on wrong shapes and stripping unknown keys.", Factory: "createScriptcCastFn", FamilyTag: "sck", Axis: AxisNone, Public: true, FnKey: "scriptcCast"},
 	{Name: "formatTransform", Doc: "Applies the type's format rules to a value, for example trimming a string or clamping a number.", Factory: "createFormatTransformFn", FamilyTag: "fmt", Axis: AxisNone, Public: true, FnKey: "formatTransform"},
 	// jsonSchema renders the document at build time (schemadoc.RenderDocument); the entry's fn just returns it.
 	{Name: "jsonSchema", Doc: "Returns the JSON Schema document describing the type.", Factory: "createJsonSchemaFn", FamilyTag: "jsc", Axis: AxisNone, Public: true, FnKey: "jsonSchema"},

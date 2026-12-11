@@ -14,6 +14,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
 // typeScriptTreeDirs resolves emitMode ts's outDir and the root it mirrors, refusing before anything is generated.
@@ -37,8 +38,9 @@ func typeScriptTreeDirs(p1 *program.Program, cwd string) (outDir, srcDir string,
 
 // writeTypeScriptTree lands the rewritten sources on disk as TypeScript: a TS-to-native compiler has no plugin hook.
 func writeTypeScriptTree(result *Result, p1 *program.Program, cwd, genDir, outDir, srcDir string, rewrittenByAbs map[string]string,
-	mode constants.EmitMode, pureFnArtifact map[string]string) (*Result, error) {
+	mapAByAbs map[string]*protocol.SourceMap, mode constants.EmitMode, pureFnArtifact map[string]string) (*Result, error) {
 	written := make([]string, 0)
+	result.EmittedSources = make(map[string]EmittedSource)
 	for _, sourceFile := range p1.TS.SourceFiles() {
 		if sourceFile == nil || !isProjectSource(p1.TS, sourceFile, genDir) {
 			continue
@@ -68,6 +70,7 @@ func writeTypeScriptTree(result *Result, p1 *program.Program, cwd, genDir, outDi
 			return nil, fmt.Errorf("compile: write %s: %w", outPath, err)
 		}
 		written = append(written, outPath)
+		result.EmittedSources[outPath] = EmittedSource{Source: abs, Map: mapAByAbs[abs]}
 	}
 	sort.Strings(written)
 	result.EmittedFiles = written

@@ -219,9 +219,8 @@ type Walker struct {
 	// wins, and AbsorbUnsupported clears the slot so a sibling can latch its own.
 	UnsupportedLeaf *reflection.RunType
 	// Typed renders TS annotations as tsMark spans (emitMode ts); FamilyTag picks the signature they spell.
-	Typed             bool
-	FamilyTag         string
-	usedLooseFallback bool
+	Typed     bool
+	FamilyTag string
 
 	// DiagSink receives what EmitDiagnostic records. Nil when the caller wants no
 	// diagnostics, as in unit tests with no provenance threading. The renderer sets
@@ -519,11 +518,7 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 		w.emitCircularGuard()
 		noop = false
 	}
-	strictAllow := ""
-	if w.RootType != nil && (w.useLooseInner() || w.usedLooseFallback || innerArgType(w.FamilyTag, w.RootType.ID, w.TypedInput(), 0) == "any" || w.FamilyTag == "prst" || w.FamilyTag == "pruk") {
-		strictAllow = w.tsAnn(" // scriptc-allow SC6101 SC6107\n")
-	}
-	innerFnDecl = fmt.Sprintf("function %s(%s)%s{%s}%s", w.FnName, w.argsList(true), w.innerResultAnn(), w.Code, strictAllow)
+	innerFnDecl = fmt.Sprintf("function %s(%s)%s{%s}", w.FnName, w.argsList(true), w.innerResultAnn(), w.Code)
 	return innerFnDecl, noop, false
 }
 

@@ -231,13 +231,6 @@
       "factory": "createRestoreFromJsonFn"
     },
     {
-      "name": "scriptcCast",
-      "call": "createScriptcCastFn<T>()",
-      "tag": "sck",
-      "doc": "Clones an unknown value into a typed T struct in scriptc, throwing TypeError on wrong shapes and stripping unknown keys.",
-      "factory": "createScriptcCastFn"
-    },
-    {
       "name": "validate",
       "call": "createValidateFn<T>()",
       "tag": "val",

@@ -36,7 +36,6 @@ export const JIT_FUNCTION_IDS = {
   removeUnknownKeysShared: 'LMn9',
   restoreFromJsonClone: 'Ky89',
   restoreFromJsonMutate: 'w8ie',
-  scriptcCast: 'GXjh',
   validate: 'Eq2V',
   validateStrict: 'fZHy',
   validateUnionKeys: 'Xhuv',

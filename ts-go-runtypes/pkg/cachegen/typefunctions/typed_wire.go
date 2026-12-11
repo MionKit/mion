@@ -98,9 +98,6 @@ func emitTypedWireLooseFallback(v string, ctx *EmitContext, emit func(tmp string
 	if code == "" {
 		return "", v, true
 	}
-	if ctx.walker != nil {
-		ctx.walker.usedLooseFallback = true
-	}
 	return "let " + uVar + ctx.walker.tsAnn(": any") + " = " + v + ";" + terminated(code), uVar, true
 }
 

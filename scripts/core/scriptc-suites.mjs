@@ -248,7 +248,6 @@ const SUITES = [
   {name: 'features/rtUtils', noCompile: 1, noRun: 5, solo: true},
   {name: 'features/runtypes', noCompile: 0, noRun: 1},
   {name: 'features/sameTextLiterals', noCompile: 0, noRun: 0},
-  {name: 'features/scriptcCast', noCompile: 0, noRun: 0},
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0},
   {name: 'features/serializationNoop', noCompile: 0, noRun: 0},
   {name: 'features/standardSchemaSuite', noCompile: 298, noRun: 0, noCompileReason: 'branded Date/tuple format in RTStandardSchemaV1 (scriptc 0.5.1 SC2009)'},
@@ -292,7 +291,11 @@ const FIXED_TUPLES_SUITES = [
 ];
 
 // Suites compiled with `mion compile --target scriptc` and `scriptc build --strict --tier static-only`.
-const STRICT_SCRIPTC_SUITES = [{name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0}];
+// strictDiagnostics pins the functions scriptc still reports in generated code, counted by scriptc code; while any
+// remain the build fails and the run is skipped. Typing the generator lowers the pin to `{}`: a clean build that runs.
+const STRICT_SCRIPTC_SUITES = [
+  {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6101: 4, SC6107: 27}},
+];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
 // `new Function`, which builds but throws EvalError in a native binary.
@@ -1146,6 +1149,34 @@ function walkTestFiles(dir, prefix = '') {
 
 const FEATURE_BATCH_SIZE = 5;
 
+// Compares a strict build's scriptc findings with the suite's strictDiagnostics pin. A grouped finding names its
+// function count first ("27 functions compile to ..."); a finding without one counts as 1.
+function strictPinProblem(suite, build) {
+  let envelope;
+  try {
+    envelope = JSON.parse(build.stdout);
+  } catch {
+    return `scriptc build printed no diagnostics envelope (exit ${build.status})\n${build.stdout}${build.stderr}`;
+  }
+  const counts = {};
+  for (const finding of envelope.diagnostics ?? []) {
+    if (finding.severity !== 'error') continue;
+    const functions = Number(/^(\d+) functions? /.exec(finding.message)?.[1] ?? 1);
+    counts[finding.code] = (counts[finding.code] ?? 0) + functions;
+  }
+  const pin = suite.strictDiagnostics ?? {};
+  const codes = [...new Set([...Object.keys(pin), ...Object.keys(counts)])].sort();
+  const above = codes.filter((code) => (counts[code] ?? 0) > (pin[code] ?? 0));
+  const below = codes.filter((code) => (counts[code] ?? 0) < (pin[code] ?? 0));
+  const found = JSON.stringify(counts);
+  if (above.length) {
+    const details = (envelope.diagnostics ?? []).map((finding) => `${finding.code} ${finding.file}:${finding.line}: ${finding.message}`);
+    return `strict build reports more than its strictDiagnostics pin (${above.join(', ')}): found ${found}\n${details.join('\n')}`;
+  }
+  if (below.length) return `strict build reports fewer findings than its pin (${below.join(', ')}): lower strictDiagnostics to ${found}`;
+  return undefined;
+}
+
 async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck, noBatch, summaryEntries}) {
   let failed = false;
   const label = strictTarget ? ' [strict-scriptc]' : fixedTuples ? ' [fixed-tuples]' : '';
@@ -1210,6 +1241,7 @@ async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck
       if (flags.noRun.length) noRunEntries.push([key, flags.noRun]);
     }
     const nativeBySuite = new Map(suites.map((suite) => [suite.name, new Map()]));
+    const skippedStrictRuns = new Set();
     const noRunBySuite = new Map();
     const tasks = [];
     if (compiledSuites.length > 0) {
@@ -1301,12 +1333,27 @@ async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck
             writeFileSync(entry, entrySrc.slice(0, nl) + ' // scriptc-allow SC6107' + entrySrc.slice(nl));
           }
         }
-        const buildArgs = strictTarget ? ['build', '--strict', '--tier', 'static-only', entry, '-o', binary] : ['build', entry, '-o', binary];
+        const buildArgs = strictTarget
+          ? ['build', '--strict', '--tier', 'static-only', '--print', 'diagnostics', entry, '-o', binary]
+          : ['build', entry, '-o', binary];
         const build = await execAsync(SCRIPTC, buildArgs, {
           cwd: OUT_DIR,
           encoding: 'utf8',
           maxBuffer: 64 * 1024 * 1024,
         });
+        if (strictTarget) {
+          const problem = strictPinProblem(suite, build);
+          if (problem) {
+            console.error(`scriptc-suites: ${key}${label}: ${problem}`);
+            failed = true;
+            return;
+          }
+          if (build.status !== 0) {
+            skippedStrictRuns.add(suite.name);
+            console.log(`-> ${key}${label}: strict build fails within its pin, run skipped`);
+            return;
+          }
+        }
         if (build.status !== 0) {
           console.error(`scriptc-suites: scriptc build failed for ${key}${label}\n${build.stdout}${build.stderr}`);
           failed = true;
@@ -1347,6 +1394,7 @@ async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck
     const nodeByFile = nodeResults(suites, fixedTuples);
     for (const suite of suites) {
       const key = suite.name;
+      if (skippedStrictRuns.has(key)) continue;
       const rel = suiteRelPath(suite);
       const node = parseVitestResults(nodeByFile.get(rel) ?? {testResults: []});
       const native = nativeBySuite.get(key);

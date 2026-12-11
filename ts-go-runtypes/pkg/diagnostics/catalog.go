@@ -264,7 +264,7 @@ const (
 var Definitions = map[string]Definition{}
 
 // areas are the code-name prefixes, each a section of the All Diagnostics page; RegisterArea adds one.
-var areas = []string{"drizzle", "config", "marker", "comment", "validate", "validation-errors", "json-prepare", "json-restore", "data", "unknown-keys", "format", "purefn", "override", "rpc-handler", "rpc-batch", "rpc-client", "internal"}
+var areas = []string{"drizzle", "config", "marker", "comment", "validate", "validation-errors", "json-prepare", "json-restore", "data", "unknown-keys", "format", "purefn", "override", "rpc-handler", "rpc-batch", "rpc-client", "scriptc", "internal"}
 
 // slugRE is a kebab-case name that starts with an area prefix; built from areas, rebuilt by RegisterArea.
 var slugRE = buildSlugRE()

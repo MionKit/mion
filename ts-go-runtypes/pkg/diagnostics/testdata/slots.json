@@ -87,6 +87,11 @@
   "internal-kind-not-compilable": [
     "type"
   ],
+  "internal-scriptc-runtime-error": [
+    "scriptcCode",
+    "message",
+    "hint"
+  ],
   "json-prepare-clone-function-property-dropped": [
     "property"
   ],
@@ -377,6 +382,22 @@
   ],
   "rpc-handler-throws": [
     "handler"
+  ],
+  "scriptc-build-crashed": [
+    "status",
+    "output"
+  ],
+  "scriptc-build-error": [
+    "scriptcCode",
+    "message",
+    "hint"
+  ],
+  "scriptc-generated-code-error": [
+    "scriptcCode",
+    "function",
+    "type",
+    "message",
+    "hint"
   ],
   "unknown-keys-function-shared": [
     "target"

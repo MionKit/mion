@@ -146,9 +146,6 @@ export interface RemoveUnknownKeysOptions {
   sharedValues?: 'share' | 'refuse';
 }
 
-/** Clones to native T in scriptc (TypeError on bad shape, no TF.* checks); Node strips keys without type checks. **/
-export type ScriptcCastFn<T = unknown> = (value: unknown) => T;
-
 /** Reduces a type to the plain runtime value the format transform operates on: TypeFormat brands
  *  collapse to their base (string formats → `string`), nested objects / arrays recurse. The brand is
  *  erased at runtime, so callers pass and receive plain data — `createFormatTransformFn<Lowercase>()`
@@ -319,14 +316,6 @@ export const createRemoveUnknownKeysFn = createTypeFnArgsFunction<RemoveUnknownK
     id?: InjectTypeFnArgs<T, 'removeUnknownKeys'>
   ) => RemoveUnknownKeysFn<T>);
 
-/** Clones to native T in scriptc (TypeError on bad shape, no TF.* checks); Node strips keys without type checks. **/
-// oxfmt-ignore
-export const createScriptcCastFn = createRTFunction<ScriptcCastFn>('createScriptcCastFn', identityValueFn) as unknown as (<T>( // scriptc-allow SC6107
-  runType: RunType<T>,
-  id?: InjectTypeFnArgs<T, 'scriptcCast'>
-) => ScriptcCastFn<T>) &
-  (<T>(val?: T, id?: InjectTypeFnArgs<T, 'scriptcCast'>) => ScriptcCastFn<T>);
-
 // =============================================================================
 // The VALUE-level JSON transforms, no string step: for a framework that parses ONE envelope per
 // request and transforms many values inside it. Root `undefined` / `void` never throw (prepare
@@ -447,7 +436,6 @@ export interface RTFunctionByKey {
   // The `sharedValues` twins: same call shape.
   removeUnknownKeysShared: RemoveUnknownKeysFn;
   removeUnknownKeysRefuse: RemoveUnknownKeysFn;
-  scriptcCast: ScriptcCastFn;
   // Format transform.
   formatTransform: FormatTransformFn<unknown>;
   // JSON string I/O.

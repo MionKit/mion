@@ -171,6 +171,8 @@ type Session struct {
 	ownPackageName string
 	ownPackageRoot string
 	ownPackageDone bool
+	// generatedModules is the last generate's module → entries table under target scriptc (GeneratedModules).
+	generatedModules map[string][]GeneratedEntry
 	// batchFileCache is the `batch([...])` twin of pureFnFileCache, memoised for the current Program and dropped with it.
 	batchFileCache *requestbatch.FileCache
 	// routerInitFileCache memoises per-file `createMionRouter` detection: the modules the batch import is appended to.

@@ -105,11 +105,6 @@ var CacheModules = CacheModuleGroup{
 		VarPrefix: "g_rukr_",
 		Tag:       "rukr",
 	},
-	"scriptcCast": {
-		Name:      "scriptcCastModule",
-		VarPrefix: "g_sck_",
-		Tag:       "sck",
-	},
 	"formatTransform": {
 		Name:      "formatTransformModule",
 		VarPrefix: "g_fmt_",

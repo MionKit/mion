@@ -4,7 +4,6 @@ import {
   createJsonEncoderFn,
   createJsonParseFn,
   createRemoveUnknownKeysFn,
-  createScriptcCastFn,
   createValidateFn,
   getRunTypeId,
   type JsonEncoderFn,
@@ -168,14 +167,6 @@ describe('scriptc strict typed fast path', () => {
     const cleanReflect = createRemoveUnknownKeysFn(samplePlainUser);
     expect(cleanStatic(samplePlainUser)).toStrictEqual(samplePlainUser);
     expect(cleanReflect(samplePlainUser)).toStrictEqual(samplePlainUser);
-  });
-
-  it('createScriptcCastFn works on static <T>() and reflection (val) forms', () => {
-    const castStatic = createScriptcCastFn<PlainUser>();
-    const castReflect = createScriptcCastFn(samplePlainUser);
-    const raw: unknown = JSON.parse('{"id":7,"name":"Grace","nested":{"role":"admin","level":3,"x":1},"y":2}');
-    expect(castStatic(raw)).toStrictEqual(samplePlainUser);
-    expect(castReflect(raw)).toStrictEqual(samplePlainUser);
   });
 
   it('typed-wire decode and parse handle undefined slots, non-scalar unions, bigint literals, and URL', () => {

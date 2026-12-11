@@ -3,7 +3,6 @@ package resolver
 import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/textpos"
 )
@@ -55,17 +54,4 @@ func (state scanState) scriptcAnyOrUnknownDiag(file string, sourceFile *ast.Sour
 		return diagnostics.Diagnostic{}, false
 	}
 	return diagnostics.New(diagnostics.CodeMarkerScriptcAnyOrUnknown, textpos.NodeSite(file, sourceFile, call), kind, location), true
-}
-
-func isMutateOperation(op operations.Operation, strategy string) bool {
-	if op.Axis == operations.AxisJsonStrategy {
-		return strategy == "mutate"
-	}
-	switch op.Name {
-	case "prepareForJsonMutate", "restoreFromJsonMutate",
-		"parseMutate", "parseMutateStrict", "parseMutateUnionKeys",
-		"jsonParseMutate", "jsonParseMutateStrict", "jsonParseMutateUnionKeys":
-		return true
-	}
-	return false
 }

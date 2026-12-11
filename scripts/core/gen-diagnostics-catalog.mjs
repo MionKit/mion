@@ -95,6 +95,12 @@ const SUBSYSTEMS = [
     prefixes: ['rpc-client-'],
   },
   {
+    key: 'scriptc',
+    label: 'Native builds',
+    description: 'From the scriptc build `mion compile --target scriptc` runs, mapped back to your code.',
+    prefixes: ['scriptc-'],
+  },
+  {
     key: 'internal',
     label: 'Internal errors',
     description: 'A bug in the build itself. Please file an issue.',

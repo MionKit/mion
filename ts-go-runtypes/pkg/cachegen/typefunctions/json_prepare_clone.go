@@ -306,7 +306,7 @@ func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 	switch ctx.walker.FamilyTag {
 	case "pjs":
 		return ctx.walker.tsAnn(": " + WireTypeRef(rt.ID))
-	case "ruk", "ruks", "rukr", "sck":
+	case "ruk", "ruks", "rukr":
 		// Optional/non-enumerable readonly props fail TS2540 on `_r.k=...`; W_<id> drops readonly so pjs keeps its annotation.
 		if hasOptionalReadonlyProp(rt, ctx) {
 			return ""
@@ -324,7 +324,7 @@ func cloneObjectInitCast(rt *reflection.RunType, ctx *EmitContext) string {
 	switch ctx.walker.FamilyTag {
 	case "pjs":
 		return ctx.walker.tsAnn(" as unknown as " + WireTypeRef(rt.ID))
-	case "ruk", "ruks", "rukr", "sck":
+	case "ruk", "ruks", "rukr":
 		if hasOptionalReadonlyProp(rt, ctx) {
 			return ""
 		}

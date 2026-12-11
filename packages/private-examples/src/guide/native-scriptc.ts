@@ -1,7 +1,6 @@
 import {
   createJsonEncoderFn,
   createJsonParseFn,
-  createScriptcCastFn,
   createValidateFn,
 } from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
@@ -20,13 +19,12 @@ const wire = encodeUser(user);
 // end-scriptc-app
 
 // start-scriptc-boundary
-const castUser = createScriptcCastFn<User>();
 // checks TF.Email while keeping the native User struct
 const hasValidUserMeta = createValidateFn<User>(undefined, {typedInput: true});
 
-function handle(raw: unknown): string {
-  // builds a native User struct in scriptc and throws TypeError on wrong shapes
-  const cleanUser = castUser(raw);
+function handle(json: string): string {
+  // builds a native User struct in scriptc and throws on wrong shapes
+  const cleanUser = parseUser(json);
   if (!hasValidUserMeta(cleanUser)) throw new Error('Invalid email');
   return `Hello, ${cleanUser.name}`;
 }

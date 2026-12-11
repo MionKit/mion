@@ -358,12 +358,87 @@ func ReportReachedFindings(graph entrymodules.Graph, opts RenderOpts) {
 	}
 }
 
+// ReachingSite is a marker call site whose function reaches an entry, with the key of the entry that call demanded.
+type ReachingSite struct {
+	Site    diagnostics.Site
+	RootKey string
+}
+
+// ReachingSites maps every entry key to the call sites whose function reaches it. One call can root an entry and
+// the entry it calls (`createJsonParseFn` roots the JSON parse and the parse it runs): the site goes to the outer one.
+func ReachingSites(graph entrymodules.Graph, rooted map[string][]diagnostics.Site) map[string][]ReachingSite {
+	rootKeys := make([]string, 0, len(graph))
+	for key, entry := range graph {
+		if entry.Kind == entrymodules.KindTypeFn && len(rooted[entryProvenanceKey(entry)]) > 0 {
+			rootKeys = append(rootKeys, key)
+		}
+	}
+	sort.Strings(rootKeys)
+	reach := make(map[string][]string, len(rootKeys))
+	for _, rootKey := range rootKeys {
+		reach[rootKey] = reachableKeys(graph, rootKey)
+	}
+	out := make(map[string][]ReachingSite, len(graph))
+	for _, rootKey := range rootKeys {
+		for _, site := range rooted[entryProvenanceKey(graph[rootKey])] {
+			if calledByOuterRoot(graph, rooted, reach, rootKey, site) {
+				continue
+			}
+			for _, key := range reach[rootKey] {
+				out[key] = append(out[key], ReachingSite{Site: site, RootKey: rootKey})
+			}
+		}
+	}
+	return out
+}
+
+// reachableKeys is rootKey plus every entry it reaches through Deps, SoftDeps and Elided.
+func reachableKeys(graph entrymodules.Graph, rootKey string) []string {
+	visited := map[string]bool{rootKey: true}
+	order := []string{}
+	stack := []string{rootKey}
+	for len(stack) > 0 {
+		current := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		order = append(order, current)
+		entry, ok := graph[current]
+		if !ok {
+			continue
+		}
+		for _, dep := range slices.Concat(entry.Deps, entry.SoftDeps, entry.Elided) {
+			if !visited[dep] {
+				visited[dep] = true
+				stack = append(stack, dep)
+			}
+		}
+	}
+	return order
+}
+
+// calledByOuterRoot reports another root at the same site that reaches rootKey without rootKey reaching it back.
+func calledByOuterRoot(graph entrymodules.Graph, rooted map[string][]diagnostics.Site, reach map[string][]string, rootKey string, site diagnostics.Site) bool {
+	for outerKey, outerReach := range reach {
+		if outerKey == rootKey || !slices.Contains(outerReach, rootKey) || slices.Contains(reach[rootKey], outerKey) {
+			continue
+		}
+		if slices.Contains(rooted[entryProvenanceKey(graph[outerKey])], site) {
+			return true
+		}
+	}
+	return false
+}
+
 // entryTypeID strips the `<fnHash>_` prefix off a type-fn entry key, if it has one.
 func entryTypeID(entry *entrymodules.Entry) string {
 	if _, typeID, ok := splitNamespacedHash(entry.Key); ok {
 		return typeID
 	}
 	return entry.Key
+}
+
+// EntryTypeID is entryTypeID for a caller outside the package.
+func EntryTypeID(entry *entrymodules.Entry) string {
+	return entryTypeID(entry)
 }
 
 func entryProvenanceKey(entry *entrymodules.Entry) string {
