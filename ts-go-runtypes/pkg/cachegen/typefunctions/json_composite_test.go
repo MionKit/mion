@@ -277,8 +277,9 @@ func TestJsonComposite_VoidRootLookupReturnsUndefined(t *testing.T) {
 	}
 }
 
-// TestJsonComposite_CircularEncoderTakesTypedRoot: an encoder with an armed cycle guard still takes its root as T_<id>.
-func TestJsonComposite_CircularEncoderTakesTypedRoot(t *testing.T) {
+// TestJsonComposite_CircularEncoderTakesLooseRoot: an armed cycle guard keeps the encoder's root untyped, so scriptc
+// passes the caller's object itself and the identity check still sees the cycle.
+func TestJsonComposite_CircularEncoderTakesLooseRoot(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	pName := &reflection.RunType{ID: "pName", Kind: reflection.KindProperty, Name: "name", IsSafeName: true, Child: makeRef("str")}
 	pNext := &reflection.RunType{ID: "pNext", Kind: reflection.KindProperty, Name: "next", IsSafeName: true, Optional: true, Child: makeRef("node")}
@@ -286,7 +287,7 @@ func TestJsonComposite_CircularEncoderTakesTypedRoot(t *testing.T) {
 	composite, _ := constants.JsonCompositeByTag("jeCL")
 	entry := collectJsonCompositeEntry(node, "jeCL", composite, RenderOpts{EmitMode: constants.EmitTS}, entrymodules.Graph{}, refTableOf(str, pName, pNext, node), nil, true)
 	body := entry.ArgsText()
-	if !strings.Contains(body, "(v: T_node): string | undefined{const cyR=") {
-		t.Errorf("circular encoder must take v: T_node:\n%s", body)
+	if !strings.Contains(body, "(v: any): string | undefined{const cyR=") {
+		t.Errorf("circular encoder must take v: any:\n%s", body)
 	}
 }
