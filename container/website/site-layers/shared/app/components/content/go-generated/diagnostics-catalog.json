@@ -1114,6 +1114,15 @@
       "example": null
     },
     {
+      "code": "purefn-too-many-copied-types",
+      "subsystem": "pure-functions",
+      "level": "runtimeError",
+      "headline": "Pure fn `{fn}` copies {count} types into its typed module, more than {limit}: {names}.",
+      "summary": "A typed build (`--emit-mode ts`, a native build, a package's `mion-pure-fns/`) copies every type a pure function names, and every type those name, into the function's module. A large model or a package type can pull in hundreds, copied again for each pure function. Type the parameters with a small local type holding only the fields the function reads.",
+      "fix": "interface UserName {\n  name: string;\n}\nconst greet = registerPureFnFactory((utl) => (user: UserName): string => 'hi ' + user.name);",
+      "example": null
+    },
+    {
       "code": "purefn-uses-await",
       "subsystem": "pure-functions",
       "level": "runtimeError",
