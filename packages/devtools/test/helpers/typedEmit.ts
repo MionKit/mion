@@ -63,7 +63,6 @@ function normalize(code: string): string {
   // Cast parens and the `_` prefix go before whitespace does: a space still separates `return (v).k` from a call
   // `f(v).k`, and `const _x` into two tokens.
   return dropCastParens(code)
-    .replace(/\/\/\s*scriptc-allow[^\n]*/g, '')
     .replace(MOCK_SAMPLES, '"mockSamples":[]')
     .replace(/(?<![\w$])_([A-Za-z$])/g, '$1')
     .replace(/\s+/g, '')

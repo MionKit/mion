@@ -111,7 +111,7 @@ func TestAnnotate_EveryBindingKindHasARow(t *testing.T) {
 				t.Errorf("declaration kind %v has no row in bindingKinds", node.Kind)
 			}
 			seen[node.Kind] = true
-			if len(annotate(wrapped, node, false)) > 0 {
+			if len(annotate(wrapped, node)) > 0 {
 				armed[node.Kind] = true
 				if row[:4] != "arm:" {
 					t.Errorf("kind %v: annotate inserts, its row says %q", node.Kind, row)
@@ -129,18 +129,5 @@ func TestAnnotate_EveryBindingKindHasARow(t *testing.T) {
 		if row[:4] == "arm:" && !armed[kind] {
 			t.Errorf("kind %v: its row says arm, annotate never inserts", kind)
 		}
-	}
-}
-
-func TestFunctionAllowDynamic(t *testing.T) {
-	got := FunctionAllowDynamic("function(utl: RTUtils){ return function _f(obj){ return obj } }")
-	want := "function(_utl: RTUtils){ return function _f(obj?: any){ // scriptc-allow SC6101 SC6107\n return obj } }"
-	if got != want {
-		t.Errorf("FunctionAllowDynamic:\n got: %q\nwant: %q", got, want)
-	}
-	// Pre-annotated parameters stay untouched with no scriptc-allow comment.
-	typed := FunctionAllowDynamic("function(x: number){ return x + 1 }")
-	if typed != "function(x: number){ return x + 1 }" {
-		t.Errorf("FunctionAllowDynamic on typed fn = %q", typed)
 	}
 }

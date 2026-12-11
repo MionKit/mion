@@ -43,7 +43,6 @@ var Families = []FamilySpec{
 	family("removeUnknownKeys", RemoveUnknownKeysEmitter{shared: sharedValuesWarn}),
 	family("removeUnknownKeysShared", RemoveUnknownKeysEmitter{shared: sharedValuesShare}),
 	family("removeUnknownKeysRefuse", RemoveUnknownKeysEmitter{shared: sharedValuesRefuse}),
-	family("scriptcCast", RemoveUnknownKeysEmitter{shared: sharedValuesWarn}),
 	// The value-transform family behind createFormatTransformFn<T>.
 	family("formatTransform", FormatTransformEmitter{}),
 	// The per-type JSON Schema document (json_schema_doc.go): renders inline at the root, no cross-entry deps.

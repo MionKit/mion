@@ -33,15 +33,6 @@ func parseWrapped(code string) (*ast.SourceFile, string) {
 
 // Function annotates one function expression or declaration, returning it unchanged when it does not parse.
 func Function(code string) string {
-	return annotateFunction(code, false)
-}
-
-// FunctionAllowDynamic is Function plus scriptc-allow tags on dynamic pure-function bodies for strict builds.
-func FunctionAllowDynamic(code string) string {
-	return annotateFunction(code, true)
-}
-
-func annotateFunction(code string, allowDynamic bool) string {
 	sourceFile, wrapped := parseWrapped(code)
 	if sourceFile == nil {
 		return code
@@ -54,7 +45,7 @@ func annotateFunction(code string, allowDynamic bool) string {
 		}
 		// Visit children before parent so a bare-parameter arrow closes `)` before `: any` at the same offset.
 		node.ForEachChild(visit)
-		insertions = append(insertions, annotate(wrapped, node, allowDynamic)...)
+		insertions = append(insertions, annotate(wrapped, node)...)
 		return false
 	}
 	sourceFile.AsNode().ForEachChild(visit)
@@ -71,29 +62,8 @@ func annotateFunction(code string, allowDynamic bool) string {
 	return text[1 : len(text)-1]
 }
 
-func dynamicAllowBlockInsertion(text string, body *ast.Node, params []*ast.Node) []insertion {
-	if body == nil || body.Kind != ast.KindBlock {
-		return nil
-	}
-	hasUntypedParam := false
-	for _, param := range params {
-		if param.AsParameterDeclaration().Type == nil {
-			hasUntypedParam = true
-			break
-		}
-	}
-	if !hasUntypedParam {
-		return nil
-	}
-	braceStart := scanner.SkipTrivia(text, body.Pos())
-	if braceStart >= len(text) || text[braceStart] != '{' {
-		return nil
-	}
-	return []insertion{{at: braceStart + 1, text: " // scriptc-allow SC6101 SC6107\n"}}
-}
-
 // annotate skips other kinds: a binding element shares its pattern's annotation, a named function or class is typed.
-func annotate(text string, node *ast.Node, allowDynamic bool) []insertion {
+func annotate(text string, node *ast.Node) []insertion {
 	switch node.Kind {
 	case ast.KindParameter:
 		return parameterInsertions(text, node)
@@ -106,38 +76,10 @@ func annotate(text string, node *ast.Node, allowDynamic bool) []insertion {
 			out = append(out, insertion{at: scanner.SkipTrivia(text, node.Name().Pos()), text: "_"})
 		}
 		return out
-	case ast.KindFunctionDeclaration:
-		if !allowDynamic {
-			return nil
-		}
-		fn := node.AsFunctionDeclaration()
-		var params []*ast.Node
-		if fn.Parameters != nil {
-			params = fn.Parameters.Nodes
-		}
-		return dynamicAllowBlockInsertion(text, fn.Body, params)
 	case ast.KindArrowFunction:
-		fn := node.AsArrowFunction()
-		out := recursiveFnReturnAnnotation(node, fn.EqualsGreaterThanToken.Pos())
-		if allowDynamic {
-			var params []*ast.Node
-			if fn.Parameters != nil {
-				params = fn.Parameters.Nodes
-			}
-			out = append(out, dynamicAllowBlockInsertion(text, fn.Body, params)...)
-		}
-		return out
+		return recursiveFnReturnAnnotation(node, node.AsArrowFunction().EqualsGreaterThanToken.Pos())
 	case ast.KindFunctionExpression:
-		fn := node.AsFunctionExpression()
-		out := recursiveFnReturnAnnotation(node, node.Body().Pos())
-		if allowDynamic {
-			var params []*ast.Node
-			if fn.Parameters != nil {
-				params = fn.Parameters.Nodes
-			}
-			out = append(out, dynamicAllowBlockInsertion(text, fn.Body, params)...)
-		}
-		return out
+		return recursiveFnReturnAnnotation(node, node.Body().Pos())
 	}
 	return nil
 }

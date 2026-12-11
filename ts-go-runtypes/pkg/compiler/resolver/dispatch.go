@@ -139,6 +139,7 @@ func (sess *Session) collectEntryModules(dump protocol.Dump, homes *runtype.RowH
 		addTypeModules(graph, sess.cache.NodeByID, sess.opts.FixedTuples)
 	}
 	modules, err := entrymodules.RenderGrouped(graph, sess.moduleGrouping(), sess.opts.EmitMode.EmitsTypes())
+	sess.recordGeneratedModules(graph, rtOpts)
 	if metrics != nil {
 		metrics.RenderMs["entryModules"] = elapsedMs(renderStart)
 	}

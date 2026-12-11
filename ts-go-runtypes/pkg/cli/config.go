@@ -36,6 +36,10 @@ type tsRuntypesPlugin struct {
 	EmitMode     string `json:"emitMode"`
 	InlineMode   string `json:"inlineMode"`
 	Target       string `json:"target"`
+	// ScriptcEntry is the source file `mion compile` builds into a native binary with scriptc (target scriptc only);
+	// ScriptcOut is that binary's path, scriptc's own default when absent.
+	ScriptcEntry string `json:"scriptcEntry"`
+	ScriptcOut   string `json:"scriptcOut"`
 
 	// Build-path knobs, merged in buildconfig.go.
 	// No cacheDir key on purpose: the RT disk cache follows tsc's `incremental` / `composite`; MION_CACHE_DIR overrides it.

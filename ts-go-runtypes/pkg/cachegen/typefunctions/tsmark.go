@@ -201,7 +201,7 @@ var (
 var familySignatures = map[string]tsSignature{
 	"val": sigValidate, "vst": sigValidate, "vuk": sigValidate,
 	"verr": sigErrors, "vest": sigErrors, "veuk": sigErrors,
-	"ruk": sigSameType, "ruks": sigSameType, "rukr": sigSameType, "sck": sigFromJson, "fmt": sigFormat,
+	"ruk": sigSameType, "ruks": sigSameType, "rukr": sigSameType, "fmt": sigFormat,
 	"pj": sigToJson, "pjs": sigToJsonClone, "cj": sigToJson,
 	"rj": sigFromJson, "rjs": sigFromJson, "cjr": sigFromJson,
 	"jeCL": sigEncoder, "jeMU": sigEncoderLoose, "jeCO": sigEncoderLoose,
@@ -337,7 +337,7 @@ func KeyLookupType(key string) string {
 	switch tag {
 	case "pjs", "ruk", "ruks", "rukr", "jeCL":
 		return withType(sig.params+" => "+sig.result, typeID)
-	case "rjs", "rj", "cjr", "prs", "prst", "pruk", "prm", "prmt", "prmk", "prc", "prck", "sck":
+	case "rjs", "rj", "cjr", "prs", "prst", "pruk", "prm", "prmt", "prmk", "prc", "prck":
 		return "(v: unknown) => " + withType(sig.result, typeID)
 	}
 	return "(v: any, ...rest: any[]) => " + withType(sig.result, typeID)

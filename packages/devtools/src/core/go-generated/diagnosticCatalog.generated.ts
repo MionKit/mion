@@ -196,6 +196,12 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['type'],
   },
+  'internal-scriptc-runtime-error': {
+    headline: "Internal error: scriptc {scriptcCode} in mion's runtime file: {message}{hint}",
+    level: 'error',
+    family: 'marker',
+    slots: ['scriptcCode', 'message', 'hint'],
+  },
   'json-prepare-clone-function-property-dropped': {
     headline:
       'Property `{property}` is a function: the JSON encoder does not handle function values, so this property is silently not encoded.',
@@ -852,6 +858,24 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     level: 'runtimeError',
     family: 'mionroute',
     slots: ['handler'],
+  },
+  'scriptc-build-crashed': {
+    headline: '`scriptc build` stopped without printing its diagnostics (exit code {status}): {output}',
+    level: 'error',
+    family: 'marker',
+    slots: ['status', 'output'],
+  },
+  'scriptc-build-error': {
+    headline: 'scriptc {scriptcCode}: {message}{hint}',
+    level: 'error',
+    family: 'marker',
+    slots: ['scriptcCode', 'message', 'hint'],
+  },
+  'scriptc-generated-code-error': {
+    headline: 'scriptc {scriptcCode} in the `{function}` code mion generated for {type}, which this call runs: {message}{hint}',
+    level: 'error',
+    family: 'marker',
+    slots: ['scriptcCode', 'function', 'type', 'message', 'hint'],
   },
   'unknown-keys-function-shared': {
     headline: 'The function in {target} cannot be copied: the copy shares it with the input.',

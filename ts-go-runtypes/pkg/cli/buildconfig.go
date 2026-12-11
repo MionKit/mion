@@ -29,6 +29,8 @@ type buildFlags struct {
 	inlineMode           string
 	moduleMode           string
 	target               string
+	scriptcEntry         string
+	scriptcOut           string
 	pureFnReportWire     bool
 	pureFnReportFile     bool
 	jsonMaxBytes         bool
@@ -52,6 +54,8 @@ type buildOptions struct {
 	inlineMode             string
 	moduleMode             string
 	target                 string
+	scriptcEntry           string
+	scriptcOut             string
 	pureFnReportWire       bool
 	pureFnReportFile       bool
 	jsonMaxBytes           bool
@@ -169,7 +173,21 @@ func mergeBuildOptions(flags buildFlags, plugin tsRuntypesPlugin, absCwd string)
 	}
 
 	out.genDir = resolveGenDir(flags, plugin, absCwd)
+	out.scriptcEntry = resolvePathOption(flags.set["scriptc-entry"], flags.scriptcEntry, plugin.ScriptcEntry, absCwd)
+	out.scriptcOut = resolvePathOption(flags.set["scriptc-out"], flags.scriptcOut, plugin.ScriptcOut, absCwd)
 	return out
+}
+
+// resolvePathOption picks the flag over the tsconfig key and anchors a relative path at absCwd; empty stays empty.
+func resolvePathOption(flagSet bool, flagValue, pluginValue, absCwd string) string {
+	value := strings.TrimSpace(pluginValue)
+	if flagSet {
+		value = strings.TrimSpace(flagValue)
+	}
+	if value == "" || filepath.IsAbs(value) {
+		return value
+	}
+	return filepath.Join(absCwd, value)
 }
 
 func validateTargetConfig(merged buildOptions) error {
@@ -184,6 +202,12 @@ func validateTargetConfig(merged buildOptions) error {
 		if !merged.fixedTuples {
 			return fmt.Errorf("target %q requires fixed-tuples to be enabled", constants.TargetScriptc)
 		}
+	}
+	if merged.scriptcEntry != "" && !target.IsScriptc() {
+		return fmt.Errorf("scriptc-entry builds a native binary, which needs target %q, got %q", constants.TargetScriptc, merged.target)
+	}
+	if merged.scriptcOut != "" && merged.scriptcEntry == "" {
+		return fmt.Errorf("scriptc-out names the native binary, which needs a scriptc-entry to build")
 	}
 	return nil
 }

@@ -4,8 +4,8 @@ import "testing"
 
 // TestFamilies_RegistryRoundTrip keeps validate LAST: families render in order, so CrossFamilyValRoots hit the entry memo.
 func TestFamilies_RegistryRoundTrip(t *testing.T) {
-	if len(Families) != 27 {
-		t.Fatalf("expected 27 type-walking families, got %d", len(Families))
+	if len(Families) != 26 {
+		t.Fatalf("expected 26 type-walking families, got %d", len(Families))
 	}
 	for _, spec := range Families {
 		if spec.Settings.Tag == "" {

@@ -67,6 +67,11 @@
       "description": "From a client build that ships the routes it calls, or that imports the API type as a value."
     },
     {
+      "key": "scriptc",
+      "label": "Native builds",
+      "description": "From the scriptc build `mion compile --target scriptc` runs, mapped back to your code."
+    },
+    {
       "key": "internal",
       "label": "Internal errors",
       "description": "A bug in the build itself. Please file an issue."
@@ -1469,6 +1474,33 @@
       "example": null
     },
     {
+      "code": "scriptc-build-crashed",
+      "subsystem": "scriptc",
+      "level": "error",
+      "headline": "`scriptc build` stopped without printing its diagnostics (exit code {status}): {output}",
+      "summary": "mion asks scriptc for its findings as JSON (`--print diagnostics`). scriptc printed something else, so it crashed or is an older version without that output. The text above is what scriptc printed. Check the installed version (`scriptc --version`) against the one your mion release pins.",
+      "fix": null,
+      "example": null
+    },
+    {
+      "code": "scriptc-build-error",
+      "subsystem": "scriptc",
+      "level": "error",
+      "headline": "scriptc {scriptcCode}: {message}{hint}",
+      "summary": "`mion compile --target scriptc` builds the native binary with `scriptc build --strict --tier static-only`, which refuses code that would run on scriptc's slower dynamic tier (values typed `any` or `unknown`, untyped functions), conversions that copy, and constructs scriptc cannot compile. This finding is in your own code: give the values a concrete type, or follow scriptc's hint.",
+      "fix": "const user = JSON.parse(text) as User;\nconsole.log(user.name);",
+      "example": null
+    },
+    {
+      "code": "scriptc-generated-code-error",
+      "subsystem": "scriptc",
+      "level": "error",
+      "headline": "scriptc {scriptcCode} in the `{function}` code mion generated for {type}, which this call runs: {message}{hint}",
+      "summary": "scriptc found this in a module under the generated `types/` folder, and the error is reported at every call whose function runs that module. A function taking `unknown` input runs on scriptc's dynamic tier: validate a value you already typed with `{typedInput: true}`, and read JSON with `createJsonParseFn<T>()` or `createJsonDecoderFn<T>()`, which parse straight into the typed shape. Other findings in generated code are gaps in mion's typed output.",
+      "fix": "import {createJsonParseFn, createValidateFn} from '@mionjs/run-types';\nexport const parseUser = createJsonParseFn<{id: number; name: string}>();\nexport const isUser = createValidateFn<{id: number; name: string}>({typedInput: true});",
+      "example": null
+    },
+    {
       "code": "internal-json-primitive-missing",
       "subsystem": "internal",
       "level": "runtimeError",
@@ -1485,6 +1517,16 @@
       "internal": true,
       "headline": "Internal error: type `{type}` cannot be compiled here and has no diagnostic, so the function always throws; please file an issue.",
       "summary": "The code mion generated for your type meets a kind of value it cannot handle and has no message for, so the function always throws. This is a bug in mion, not in your code: report it with the type and the call site named in the error.",
+      "fix": null,
+      "example": null
+    },
+    {
+      "code": "internal-scriptc-runtime-error",
+      "subsystem": "internal",
+      "level": "error",
+      "internal": true,
+      "headline": "Internal error: scriptc {scriptcCode} in mion's runtime file: {message}{hint}",
+      "summary": "scriptc refused code inside a `@mionjs/*` package, not in your project. This is a bug in mion: report it with the scriptc code and the file named in the error.",
       "fix": null,
       "example": null
     }

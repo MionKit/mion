@@ -3,7 +3,6 @@ package resolver_test
 import (
 	"testing"
 
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -210,45 +209,5 @@ export const id = getRunTypeId(user);`, constants.TargetScriptc)
 	}
 	if staticResp.Sites[0].ID != reflectResp.Sites[0].ID {
 		t.Errorf("static id %q != reflect id %q under target=scriptc", staticResp.Sites[0].ID, reflectResp.Sites[0].ID)
-	}
-}
-
-func scanScriptcCastSite(t *testing.T, body string) protocol.Site {
-	t.Helper()
-	source := "import {createScriptcCastFn} from '@mionjs/run-types';\n" +
-		"export interface User { id: number; name: string; active?: boolean }\n" + body + "\n"
-	resp := scanWithTarget(t, source, constants.TargetScriptc)
-	if len(resp.Sites) != 1 {
-		t.Fatalf("expected 1 site, got %d", len(resp.Sites))
-	}
-	return resp.Sites[0]
-}
-
-func TestScriptcCast_Static(t *testing.T) {
-	site := scanScriptcCastSite(t, `export const toUser = createScriptcCastFn<User>();`)
-	if site.FnId != operations.PlainHash("scriptcCast") {
-		t.Errorf("FnId = %q, want %q", site.FnId, operations.PlainHash("scriptcCast"))
-	}
-	assertHashID(t, site.ID)
-}
-
-func TestScriptcCast_Reflection(t *testing.T) {
-	site := scanScriptcCastSite(t, `const sample: User = {id: 1, name: 'Ada'};
-export const toUser = createScriptcCastFn(sample);`)
-	if site.FnId != operations.PlainHash("scriptcCast") {
-		t.Errorf("FnId = %q, want %q", site.FnId, operations.PlainHash("scriptcCast"))
-	}
-	assertHashID(t, site.ID)
-}
-
-func TestScriptcCast_FormEquivalence(t *testing.T) {
-	staticSite := scanScriptcCastSite(t, `export const toUser = createScriptcCastFn<User>();`)
-	valueSite := scanScriptcCastSite(t, `const sample: User = {id: 1, name: 'Ada'};
-export const toUser = createScriptcCastFn(sample);`)
-	if staticSite.ID != valueSite.ID {
-		t.Errorf("static ID %q != reflection ID %q", staticSite.ID, valueSite.ID)
-	}
-	if staticSite.FnId != valueSite.FnId {
-		t.Errorf("static FnId %q != reflection FnId %q", staticSite.FnId, valueSite.FnId)
 	}
 }

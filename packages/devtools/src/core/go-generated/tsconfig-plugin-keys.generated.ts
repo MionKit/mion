@@ -26,6 +26,8 @@ export const TSCONFIG_PLUGIN_KEYS = [
   'patternSampleCount',
   'patternSampleRetries',
   'pureFnReport',
+  'scriptcEntry',
+  'scriptcOut',
   'singleThreaded',
   'target',
   'validate',

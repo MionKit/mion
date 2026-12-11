@@ -2,7 +2,6 @@ import {
   createValidateFn,
   createGetValidationErrorsFn,
   createRemoveUnknownKeysFn,
-  createScriptcCastFn,
   createFormatTransformFn,
   createJsonEncoderFn,
   createJsonDecoderFn,
@@ -34,7 +33,6 @@ const userErrorsUnionKeys = createGetValidationErrorsFn<User>(undefined, {
 });
 
 const removeUserExtras = createRemoveUnknownKeysFn<User>();
-const castUser = createScriptcCastFn<User>();
 const cleanUser = createFormatTransformFn<User>();
 
 // JSON as a string
@@ -77,7 +75,6 @@ export {
   compactUser,
   uncompactUser,
   removeUserExtras,
-  castUser,
   cleanUser,
   encodeUser,
   decodeUser,

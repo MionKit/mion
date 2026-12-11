@@ -523,7 +523,6 @@ export const familyMeta: Record<string, FamilyMeta> = {
   // removeUnknownKeys under `sharedValues: 'share'` / `'refuse'`: same shape and noop.
   ruks: valueShaped('ruks', noopIdentity),
   rukr: valueShaped('rukr', noopIdentity),
-  sck: valueShaped('sck', noopIdentity),
   // Name card: its typeName slot carries the build-time class name registerClassSerializer's name lane keys on.
   csr: valueShaped('csr', noopIdentity),
   fmt: valueShaped('fmt', noopIdentity),

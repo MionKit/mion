@@ -28,8 +28,7 @@ generated code, not on the tests.
   into build errors; `--tier static-only` keeps constructs with no static lowering as build errors.
 - `typedInput: true` is an existing compile option: validators (`createValidateFn`, `createGetValidationErrorsFn`
   and friends) take `T` instead of `unknown` and keep native structs. Plain validators take `unknown` and box.
-- `createScriptcCastFn<T>()` converts an `unknown` value to `T` for scriptc; `createJsonParseFn<T>()` /
-  `createParseFn<T>()` are the typed entry for JSON / wire input.
+- `createJsonParseFn<T>()` / `createParseFn<T>()` are the typed entry for JSON / wire input.
 - Bench pipeline: `scripts/website/bench-data/scriptc-bench.mjs` stages suite fixtures into shard entry files and
   builds each shard; `container/benchmarks/scriptc/harness.ts` runs the cases (`runSerializationCase`, typed
   validation, parse, JSON round trip). `--target scriptc` is passed only when every shard of a suite is strict

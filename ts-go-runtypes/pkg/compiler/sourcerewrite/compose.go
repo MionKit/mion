@@ -25,6 +25,19 @@ func OriginalPositions(mappings string) [][2]int {
 	return positions
 }
 
+// OriginalPosition moves a 0-based (line, column) of the rewritten text back to the source as written; false when
+// it falls in text the rewrite injected.
+func OriginalPosition(rewriteMap *protocol.SourceMap, line, column int) (int, int, bool) {
+	if rewriteMap == nil {
+		return line, column, true
+	}
+	origin, ok := lookupOriginal(decodeMappings(rewriteMap.Mappings), line, column)
+	if !ok {
+		return 0, 0, false
+	}
+	return origin.srcLine, origin.srcCol + column - origin.genCol, true
+}
+
 // segment is one decoded source-map segment in ABSOLUTE coordinates; the wire form is delta-encoded.
 // fields is how many of the five slots are present: 1 (generated column only, no origin), 4, or 5.
 type segment struct {

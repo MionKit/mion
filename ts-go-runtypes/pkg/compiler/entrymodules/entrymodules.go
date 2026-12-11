@@ -302,12 +302,7 @@ func RenderGrouped(graph Graph, grouping Grouping, typed bool) (map[string]strin
 	groupOf := make(map[string]string, len(graph))
 	bundles := make(map[string][]string)
 	for _, key := range keys {
-		// An entry naming its Module always renders there; the grouping places the rest.
-		bundle := graph[key].Module
-		if bundle == "" && grouping != nil {
-			bundle = grouping(graph[key])
-		}
-		if bundle != "" {
+		if bundle := bundleOf(graph[key], grouping); bundle != "" {
 			groupOf[key] = bundle
 			bundles[bundle] = append(bundles[bundle], key)
 		}
@@ -338,6 +333,23 @@ func RenderGrouped(graph Graph, grouping Grouping, typed bool) (map[string]strin
 		out[name] = source
 	}
 	return out, nil
+}
+
+// bundleOf is the bundle an entry renders into, "" for its own module: an entry naming its Module always renders
+// there, the grouping places the rest.
+func bundleOf(entry *Entry, grouping Grouping) string {
+	if entry.Module == "" && grouping != nil {
+		return grouping(entry)
+	}
+	return entry.Module
+}
+
+// ModuleOf is the module name RenderGrouped writes an entry into.
+func ModuleOf(entry *Entry, grouping Grouping) string {
+	if bundle := bundleOf(entry, grouping); bundle != "" {
+		return bundle
+	}
+	return ModuleName(entry.Key, entry.Kind)
 }
 
 // levels is each key's dependency level (leaves 0, SCC members sharing one), the sort key of every
