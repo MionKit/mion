@@ -41,6 +41,9 @@ const (
 	CodeMarkerScriptcMutateStrategy = "marker-scriptc-mutate-strategy"
 	// CodeMarkerScriptcAnyOrUnknown forbids dynamic types off scriptc's native path. Args: [0] kind, [1] member label.
 	CodeMarkerScriptcAnyOrUnknown = "marker-scriptc-any-or-unknown"
+	// CodeMarkerScriptcClassSerializerIgnored: under scriptc the generated JSON functions never read the class
+	// serializer registry, so a registerClassSerializer handler has no effect there. Args: [0] class name.
+	CodeMarkerScriptcClassSerializerIgnored = "marker-scriptc-class-serializer-ignored"
 	// CodeMarkerUntrustedPackage fires on a type named exactly like a marker but declared by a
 	// package the project has not trusted, which the module-of-origin gate rejects. The
 	// brand-property fallback still emits a site, so the call reflects `unknown` instead of the
@@ -213,6 +216,13 @@ export const isPayload = createValidateFn<{meta: Record<string, string | number>
 export const isValue = createValidateFn<unknown>();`,
 			NestedExample: `import {createValidateFn} from '@mionjs/run-types';
 export const isPayload = createValidateFn<{meta: Record<string, unknown>}>();`,
+		},
+		{Code: CodeMarkerScriptcClassSerializerIgnored, Family: FamilyMarker, Level: LevelWarning, Scope: ScopeRoot, Title: "registerClassSerializer has no effect under target 'scriptc'",
+			Headline: "`registerClassSerializer({class})` has no effect when `target` is `'scriptc'`: generated JSON functions treat `{class}` as a plain data object and never call its handler.",
+			Summary:  "Under `target: 'scriptc'` every class encodes, decodes and parses as its data fields, fully typed, because the handler types do not compile to native code yet. A decoded value is a plain object with the class's data fields, not an instance. Remove the registration for the scriptc build, or build that code for the `js` target.",
+			Example: `import {registerClassSerializer} from '@mionjs/run-types/runtime';
+export class Point { x = 0; y = 0; }
+registerClassSerializer(Point);`,
 		},
 		{Code: CodeMarkerUnresolvedGenericType, Family: FamilyMarker, Level: LevelError, Scope: ScopeGraph, Title: "Generic type used without its required type arguments: a default-less parameter cannot be resolved",
 			Headline: "Generic type `{type}` is used without its required type argument(s): parameter `{typeParam}` has no default, so the type cannot resolve to an id. See Related for where `{typeParam}` is declared.",

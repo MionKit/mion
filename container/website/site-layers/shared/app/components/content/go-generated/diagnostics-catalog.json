@@ -214,6 +214,15 @@
       "example": "import {createValidateFn} from '@mionjs/run-types';\nexport const isValue = createValidateFn<unknown>();"
     },
     {
+      "code": "marker-scriptc-class-serializer-ignored",
+      "subsystem": "markers",
+      "level": "warning",
+      "headline": "`registerClassSerializer({class})` has no effect when `target` is `'scriptc'`: generated JSON functions treat `{class}` as a plain data object and never call its handler.",
+      "summary": "Under `target: 'scriptc'` every class encodes, decodes and parses as its data fields, fully typed, because the handler types do not compile to native code yet. A decoded value is a plain object with the class's data fields, not an instance. Remove the registration for the scriptc build, or build that code for the `js` target.",
+      "fix": null,
+      "example": "import {registerClassSerializer} from '@mionjs/run-types/runtime';\nexport class Point { x = 0; y = 0; }\nregisterClassSerializer(Point);"
+    },
+    {
       "code": "marker-scriptc-mutate-strategy",
       "subsystem": "markers",
       "level": "error",
@@ -1546,7 +1555,7 @@
       "level": "warning",
       "internal": true,
       "headline": "Internal error: the JSON form of type `{type}` cannot be written as a TypeScript type, so its JSON functions are typed `unknown` and run slower under scriptc; please file an issue.",
-      "summary": "Under the scriptc target every JSON function gets a precise type for its JSON form, so scriptc compiles it to fast typed code. mion could not write that type for this one, so it falls back to `unknown` and scriptc reports the slower code. This is a bug in mion, not in your code: report it with the type and the call site named in the warning.",
+      "summary": "Under the scriptc target every JSON function gets a precise type for its JSON form, so scriptc compiles it to fast typed code. mion could not write that type for this one, so it falls back to `unknown` and scriptc reports the slower code. This is a bug in mion, not in your code: report it with the type named in the warning.",
       "fix": null,
       "example": null
     }
