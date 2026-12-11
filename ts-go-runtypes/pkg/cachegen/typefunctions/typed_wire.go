@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -21,8 +22,42 @@ func bindWireLocal(ref *reflection.RunType, varName string, ctx *EmitContext) st
 	if resolved == nil || resolved.ID == "" || ctx.walker == nil {
 		return ""
 	}
-	ctx.walker.setLocalVarType(varName, WireTypeRef(resolved.ID))
-	return ctx.walker.tsAnn(" as " + WireTypeRef(resolved.ID))
+	typeRef := WireTypeRef(resolved.ID)
+	if isBrandedPrimitive(resolved) {
+		typeRef = TypeRef(resolved.ID)
+	}
+	ctx.walker.setLocalVarType(varName, typeRef)
+	return ctx.walker.tsAnn(" as " + typeRef)
+}
+
+// isBrandedPrimitive is a collapsed `string & {brand}`: its wire form is the bare primitive, not its T_<id>.
+func isBrandedPrimitive(rt *reflection.RunType) bool {
+	return rt != nil && rt.ID != "" && len(rt.TypeMeta) > 0
+}
+
+func innerTypeAt(types []*reflection.RunType, index int) *reflection.RunType {
+	if index < len(types) {
+		return types[index]
+	}
+	return nil
+}
+
+var plainPath = regexp.MustCompile(`^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\[[^\[\]]*\])*$`)
+
+// brandValue casts a branded primitive child's value to its T_<id> in TS, where it lands in a typed slot.
+func brandValue(ref *reflection.RunType, expr string, ctx *EmitContext) string {
+	if ctx.walker == nil || ref == nil {
+		return expr
+	}
+	resolved := ctx.ResolveRef(ref)
+	if !isBrandedPrimitive(resolved) {
+		return expr
+	}
+	cast := " as " + TypeRef(resolved.ID)
+	if plainPath.MatchString(expr) {
+		return expr + ctx.walker.tsAnn(cast)
+	}
+	return ctx.walker.tsAnn("(") + expr + ctx.walker.tsAnn(cast+")")
 }
 
 // emitTypedWireLooseFallback routes walker/stack Vλl to a temporary any local so child dep calls assign back to u.
@@ -190,9 +225,9 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 			}
 			dst := propertyAccessor(rVar, slot.name, slot.isSafeName)
 			if isInheritedPropertyName(slot.name) {
-				optWrites.WriteString("if (" + propertyIsEnumerableGuard(v, slot.name) + ") {const " + elVar + " = " + accessor + ";if (" + elVar + " !== undefined) {" + dst + " = " + expr + ";}}")
+				optWrites.WriteString("if (" + propertyIsEnumerableGuard(v, slot.name) + ") {const " + elVar + " = " + accessor + ";if (" + elVar + " !== undefined) {" + dst + " = " + brandValue(slot.childRef, expr, ctx) + ";}}")
 			} else {
-				optWrites.WriteString("{const " + elVar + " = " + accessor + ";if (" + elVar + " !== undefined) {" + dst + " = " + expr + ";}}")
+				optWrites.WriteString("{const " + elVar + " = " + accessor + ";if (" + elVar + " !== undefined) {" + dst + " = " + brandValue(slot.childRef, expr, ctx) + ";}}")
 			}
 			continue
 		}
@@ -200,7 +235,7 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+expr)
+		reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, expr, ctx))
 	}
 	var body strings.Builder
 	body.WriteString("if (" + restoreObjectGuard(v) + ") {")
@@ -233,7 +268,7 @@ func emitTypedWireArrayRestore(rt *reflection.RunType, ctx *EmitContext, v strin
 	body := "if (Array.isArray(" + v + ")) {" +
 		"const " + arrVar + typedTargetAnn(rt, ctx) + " = new Array(" + v + ".length);" +
 		"for (let " + idxVar + " = 0; " + idxVar + " < " + v + ".length; " + idxVar + "++) {" +
-		bindElem + arrVar + "[" + idxVar + "] = " + expr + ";}" +
+		bindElem + arrVar + "[" + idxVar + "] = " + brandValue(rt.Child, expr, ctx) + ";}" +
 		"return " + arrVar + ";}" +
 		"throw new TypeError();"
 	return RTCode{Code: body, Type: CodeRB}
@@ -268,7 +303,7 @@ func emitTypedWireNativeIterableRestore(rt *reflection.RunType, ctx *EmitContext
 			"for (let " + indexVar + " = 0; " + indexVar + " < " + v + ".length; " + indexVar + "++) {" +
 			"const " + entryVar + " = " + v + "[" + indexVar + "]" + ctx.walker.tsAnn("!") + ";" +
 			"if (!Array.isArray(" + entryVar + ") || " + entryVar + ".length !== 2) {" + okVar + " = false; break;}" +
-			mapVar + ".set(" + keyExpr + "," + valExpr + ");}" +
+			mapVar + ".set(" + brandValue(innerTypeAt(innerTypes, 0), keyExpr, ctx) + "," + brandValue(innerTypeAt(innerTypes, 1), valExpr, ctx) + ");}" +
 			"if (" + okVar + ") return " + mapVar + ";}" +
 			"throw new TypeError();"
 		return RTCode{Code: body, Type: CodeRB}
@@ -295,7 +330,7 @@ func emitTypedWireNativeIterableRestore(rt *reflection.RunType, ctx *EmitContext
 	body := "if (Array.isArray(" + v + ")) {" +
 		"const " + setVar + typedTargetAnn(rt, ctx) + " = new Set();" +
 		"for (let " + indexVar + " = 0; " + indexVar + " < " + v + ".length; " + indexVar + "++) {" +
-		bindItem + setVar + ".add(" + itemExpr + ");}" +
+		bindItem + setVar + ".add(" + brandValue(innerTypeAt(innerTypes, 0), itemExpr, ctx) + ");}" +
 		"return " + setVar + ";}" +
 		"throw new TypeError();"
 	return RTCode{Code: body, Type: CodeRB}
@@ -679,9 +714,9 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 				return "", "", false
 			}
 			if isInheritedPropertyName(slot.name) {
-				optWrites.WriteString("if (" + propertyIsEnumerableGuard(v, slot.name) + ") {const " + elVar + " = " + accessor + ";if (" + elVar + " !== undefined) {" + childPrologue + dst + " = " + childExpr + ";}}")
+				optWrites.WriteString("if (" + propertyIsEnumerableGuard(v, slot.name) + ") {const " + elVar + " = " + accessor + ";if (" + elVar + " !== undefined) {" + childPrologue + dst + " = " + brandValue(slot.childRef, childExpr, ctx) + ";}}")
 			} else {
-				optWrites.WriteString("{const " + elVar + " = " + accessor + ";if (" + elVar + " !== undefined) {" + childPrologue + dst + " = " + childExpr + ";}}")
+				optWrites.WriteString("{const " + elVar + " = " + accessor + ";if (" + elVar + " !== undefined) {" + childPrologue + dst + " = " + brandValue(slot.childRef, childExpr, ctx) + ";}}")
 			}
 			continue
 		}
@@ -698,7 +733,7 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 		} else {
 			reqPrologue.WriteString(childPrologue)
 		}
-		reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+childExpr)
+		reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, childExpr, ctx))
 	}
 
 	body.WriteString(reqPrologue.String())
@@ -737,7 +772,7 @@ func emitTypedWireArrayParse(rt *reflection.RunType, ctx *EmitContext, v string)
 			body.WriteString("const " + elVar + " = " + v + "[" + iVar + "]" + elemCast + ";")
 		}
 		body.WriteString(childPrologue)
-		body.WriteString(arrVar + "[" + iVar + "] = " + childExpr + ";}")
+		body.WriteString(arrVar + "[" + iVar + "] = " + brandValue(rt.Child, childExpr, ctx) + ";}")
 	}
 	return body.String(), arrVar, true
 }
@@ -767,7 +802,7 @@ func emitTypedWireSetParse(rt *reflection.RunType, ctx *EmitContext, v string) (
 		body.WriteString("const " + elVar + " = " + v + "[" + iVar + "]" + elemCast + ";")
 	}
 	body.WriteString(childPrologue)
-	body.WriteString(setVar + ".add(" + childExpr + ");}")
+	body.WriteString(setVar + ".add(" + brandValue(innerTypeAt(innerTypes, 0), childExpr, ctx) + ");}")
 	return body.String(), setVar, true
 }
 
@@ -811,6 +846,6 @@ func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v string) (
 		body.WriteString("const " + valVar + " = " + entryVar + "[1];")
 	}
 	body.WriteString(valPrologue)
-	body.WriteString(mapVar + ".set(" + keyExpr + "," + valExpr + ");}")
+	body.WriteString(mapVar + ".set(" + brandValue(innerTypeAt(innerTypes, 0), keyExpr, ctx) + "," + brandValue(innerTypeAt(innerTypes, 1), valExpr, ctx) + ");}")
 	return body.String(), mapVar, true
 }

@@ -285,6 +285,7 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		Kind:     reflection.KindObjectLiteral,
 		Children: []*reflection.RunType{{Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: makeRef("str")}},
 	}
+	brandRT := &reflection.RunType{ID: "brand", Kind: reflection.KindString, TypeMeta: []*reflection.RunType{{Kind: reflection.KindObjectLiteral}}}
 	refs := map[string]*reflection.RunType{
 		"str":   strRT,
 		"uni":   unionRT,
@@ -310,6 +311,7 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		{"rjs/typed/union", unionRT, "rjs", true, true},
 		{"prs/typed/plain", plainObj, "prs", true, false},
 		{"prs/typed/indexed", indexedObj, "prs", true, true},
+		{"prst/typed/branded", brandRT, "prst", true, true},
 	}
 	for _, tc := range cases {
 		w := &Walker{
@@ -322,6 +324,31 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		}
 		if got := w.useLooseInner(); got != tc.want {
 			t.Errorf("%s: useLooseInner() = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A branded primitive's wire form is its bare primitive: a typed slot gets a TS-only cast to T_<id>, JS stays as is.
+func TestTypedWire_BrandedPrimitiveChildCastsToItsType(t *testing.T) {
+	brandRT := &reflection.RunType{ID: "brand", Kind: reflection.KindString, TypeMeta: []*reflection.RunType{{Kind: reflection.KindObjectLiteral}}}
+	arrRT := &reflection.RunType{ID: "arr", Kind: reflection.KindArray, Child: makeRef("brand")}
+	objRT := &reflection.RunType{
+		ID:   "obj",
+		Kind: reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{
+			{Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: makeRef("brand")},
+			{Kind: reflection.KindProperty, Name: "b", IsSafeName: true, Optional: true, Child: makeRef("brand")},
+		},
+	}
+	refs := map[string]*reflection.RunType{"brand": brandRT, "arr": arrRT, "obj": objRT}
+	for _, rt := range []*reflection.RunType{arrRT, objRT} {
+		walker := newTypedWireTestWalker(rt, "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
+		code, _, _ := walker.Compile()
+		if ts := TsText(code); !strings.Contains(ts, " as T_brand") {
+			t.Errorf("%s: expected a cast to T_brand in:\n%s", rt.ID, ts)
+		}
+		if js := JsText(code); strings.Contains(js, "T_brand") {
+			t.Errorf("%s: the cast leaked into JS:\n%s", rt.ID, js)
 		}
 	}
 }
