@@ -1,6 +1,8 @@
 package resolver_test
 
 import (
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
@@ -209,5 +211,118 @@ export const id = getRunTypeId(user);`, constants.TargetScriptc)
 	}
 	if staticResp.Sites[0].ID != reflectResp.Sites[0].ID {
 		t.Errorf("static id %q != reflect id %q under target=scriptc", staticResp.Sites[0].ID, reflectResp.Sites[0].ID)
+	}
+}
+const scriptcWireHeader = `import {createJsonEncoderFn, createJsonDecoderFn, createJsonParseFn} from '@mionjs/run-types';
+export class Plain { a = 1; b = 'x'; }
+`
+
+// TestScriptcWire_StaticForm: under scriptc every JSON function has a wire type or a `never` signature.
+func TestScriptcWire_StaticForm(t *testing.T) {
+	assertScriptcWire(t, scanWithTarget(t, scriptcWireStatic, constants.TargetScriptc))
+}
+
+const scriptcWireStatic = scriptcWireHeader + `export const encPlain = createJsonEncoderFn<Plain>();
+export const decPlain = createJsonDecoderFn<Plain>();
+export const parsePlain = createJsonParseFn<Plain>();
+export const encUnion = createJsonEncoderFn<Plain | {z: number}>();
+export const encVoid = createJsonEncoderFn<void>();
+export const decUndefined = createJsonDecoderFn<undefined>();
+export const encBytes = () => createJsonEncoderFn<Int8Array[]>();
+export const encRe = () => createJsonEncoderFn<RegExp>();
+export const decRe = () => createJsonDecoderFn<RegExp>();
+export const parseRe = () => createJsonParseFn<RegExp>();
+`
+
+// TestScriptcWire_ValueForm: the value forms reach the same entries as TestScriptcWire_StaticForm.
+func TestScriptcWire_ValueForm(t *testing.T) {
+	resp := scanWithTarget(t, scriptcWireHeader+`const plain = new Plain();
+const either = {z: 1} as Plain | {z: number};
+const nothing: void = undefined;
+const none: undefined = undefined;
+const bytes: Int8Array[] = [];
+const re = /x/;
+export const encPlain = createJsonEncoderFn(plain);
+export const decPlain = createJsonDecoderFn(plain);
+export const parsePlain = createJsonParseFn(plain);
+export const encUnion = createJsonEncoderFn(either);
+export const encVoid = createJsonEncoderFn(nothing);
+export const decUndefined = createJsonDecoderFn(none);
+export const encBytes = () => createJsonEncoderFn(bytes);
+export const encRe = () => createJsonEncoderFn(re);
+export const decRe = () => createJsonDecoderFn(re);
+export const parseRe = () => createJsonParseFn(re);
+`, constants.TargetScriptc)
+	assertScriptcWire(t, resp)
+	static := scanWithTarget(t, scriptcWireStatic, constants.TargetScriptc)
+	if got, want := sortedEntryNames(resp.EntryModules), sortedEntryNames(static.EntryModules); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("value forms should reach the static forms' entries:\nvalue:  %v\nstatic: %v", got, want)
+	}
+}
+
+func assertScriptcWire(t *testing.T, resp protocol.Response) {
+	t.Helper()
+	modules := resp.EntryModules
+	wireRef := regexp.MustCompile(`\bW_([A-Za-z0-9_-]+)\b`)
+	for name, module := range modules {
+		for _, match := range wireRef.FindAllStringSubmatch(module, -1) {
+			if _, ok := modules[constants.WireTypeModuleDir+"/"+match[1]]; !ok {
+				t.Errorf("module %q names %s, which has no wire type module", name, match[0])
+			}
+		}
+		if strings.Contains(module, "getClassSerializer") {
+			t.Errorf("module %q reads the class serializer registry under scriptc:\n%s", name, module)
+		}
+		if strings.Contains(module, "function "+name+"(v: any)") && strings.Contains(module, "familyTag:'jeCL'") {
+			t.Errorf("encoder %q should take its value type, not any:\n%s", name, module)
+		}
+		if strings.Contains(module, "(v: W_") && strings.Contains(module, "scriptc-allow") {
+			t.Errorf("typed wire function %q should need no scriptc-allow:\n%s", name, module)
+		}
+	}
+	all := strings.Join(sortedModuleBodies(modules), "\n")
+	for _, want := range []string{
+		"= null;",                        // Int8Array: no encoder writes it
+		"= null[];",                      // Int8Array[]
+		") => never>(",                   // a RegExp root's lookup
+		"(s: string): never{",            // a RegExp root's decoder and parse
+		"rjsTypedFn(JSON.parse(s) as W_", // the class decoder parses into its wire type
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("no module contains %q", want)
+		}
+	}
+	if strings.Contains(all, "getRT<(v: any, ...rest: any[]) => any>") {
+		t.Errorf("a void or non-data root should not look its primitive up as any:\n%s", all)
+	}
+	if found := diagsWithCode(resp.Diagnostics, diagnostics.CodeWireTypeUnprintable); len(found) != 0 {
+		t.Errorf("every wire type should print under scriptc: %+v", found)
+	}
+}
+
+// TestScriptcWire_NoDataUnionProperty_StaticForm: a property whose union has no data member is dropped, as
+// DataOnly<T> drops it, so the decoder never writes a `never` field.
+func TestScriptcWire_NoDataUnionProperty_StaticForm(t *testing.T) {
+	assertNoDataUnionPropertyDropped(t, scanWithTarget(t, `import {createJsonDecoderFn} from '@mionjs/run-types';
+export const decBuffers = createJsonDecoderFn<{x: ArrayBufferLike; y: number}>();
+`, constants.TargetScriptc))
+}
+
+// TestScriptcWire_NoDataUnionProperty_ValueForm: the value form drops the property the same way.
+func TestScriptcWire_NoDataUnionProperty_ValueForm(t *testing.T) {
+	assertNoDataUnionPropertyDropped(t, scanWithTarget(t, `import {createJsonDecoderFn} from '@mionjs/run-types';
+const holder: {x: ArrayBufferLike; y: number} = {x: new ArrayBuffer(1), y: 1};
+export const decBuffers = createJsonDecoderFn(holder);
+`, constants.TargetScriptc))
+}
+
+func assertNoDataUnionPropertyDropped(t *testing.T, resp protocol.Response) {
+	t.Helper()
+	all := strings.Join(sortedModuleBodies(resp.EntryModules), "\n")
+	if !strings.Contains(all, "= {y: number};") {
+		t.Errorf("the value type should drop x:\n%s", all)
+	}
+	if strings.Contains(all, "v.x") || strings.Contains(all, "= never;") {
+		t.Errorf("no function should read x or type a value never:\n%s", all)
 	}
 }
