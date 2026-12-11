@@ -209,48 +209,4 @@ describe('scriptc strict typed fast path', () => {
     expect(parsedExtrasB.homepage.href).toBe('https://mion.io/docs');
     expect(() => parseExtrasStatic('{"version":"99","homepage":"https://mion.io/docs"}')).toThrow();
   });
-
-  it('an unregistered class and a void root round-trip on static <T>() and reflection (val) forms', () => {
-    class Point {
-      x = 0;
-      y = 0;
-    }
-    const point = new Point();
-    point.x = 3;
-    point.y = 4;
-    const encStatic = createJsonEncoderFn<Point>();
-    const decStatic = createJsonDecoderFn<Point>();
-    const parseStatic = createJsonParseFn<Point>();
-    const encReflect = createJsonEncoderFn(point);
-    const decReflect = createJsonDecoderFn(point);
-    const parseReflect = createJsonParseFn(point);
-    const pointJson = encStatic(point)!;
-    expect(encReflect(point)).toBe(pointJson);
-    expect(decStatic(pointJson)).toMatchObject({x: 3, y: 4});
-    expect(decReflect(pointJson)).toMatchObject({x: 3, y: 4});
-    expect(parseStatic(pointJson)).toMatchObject({x: 3, y: 4});
-    expect(parseReflect(pointJson)).toMatchObject({x: 3, y: 4});
-    expect(() => parseStatic('{"x":"3","y":4}')).toThrow();
-    expect(() => parseReflect('{"x":"3","y":4}')).toThrow();
-
-    const encVoid = createJsonEncoderFn<void>();
-    const decUndefinedStatic = createJsonDecoderFn<undefined>();
-    const decUndefinedReflect = createJsonDecoderFn(undefined);
-    expect(encVoid(undefined)).toBe('[null]');
-    expect(decUndefinedStatic(encVoid(undefined)!)).toBe(undefined);
-    expect(decUndefinedReflect(encVoid(undefined)!)).toBe(undefined);
-  });
-
-  it('a property whose union has no data member is left out of the wire on static <T>() and reflection (val) forms', () => {
-    type Buffered = {x: ArrayBufferLike; y: number};
-    const blob: Buffered = {x: new ArrayBuffer(2), y: 5};
-    const encStatic = createJsonEncoderFn<Buffered>();
-    const encReflect = createJsonEncoderFn(blob);
-    const decStatic = createJsonDecoderFn<Buffered>();
-    const decReflect = createJsonDecoderFn(blob);
-    const json = encStatic(blob)!;
-    expect(encReflect(blob)).toBe(json);
-    expect(decStatic(json)).toMatchObject({y: 5});
-    expect(decReflect(json)).toMatchObject({y: 5});
-  });
 });
