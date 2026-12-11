@@ -133,7 +133,7 @@ func assertTypedLookups(t *testing.T, family, rendered string) {
 		if family == "jdCL" && strings.HasPrefix(lookup[1], "(v: unknown) => T_") {
 			continue
 		}
-		// A typed error collector passes the caller's error arrays untyped (see typedErrorTags).
+		// An error collector passes the caller's error arrays untyped (see errorCollectorTags).
 		if family == "validationErrors" && typedErrorLookup.MatchString(lookup[1]) {
 			continue
 		}
