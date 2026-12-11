@@ -123,14 +123,27 @@ switch, so it cannot change generated code; this change makes the parse function
 6. **Same error on Node and native**: for each wrong-shape case the error is a parse validation error with the
    same `expected`, `path` and `got` on both runtimes. Where scriptc reports an inner path Node cannot see
    (a decoder that never touched the field), the spec of the case says so and the test pins both values.
-7. **Re-measure** (forced strict run, nothing committed): no `catch(e: any)` and no loose `rjsFn` / `pFn` dep in
-   any clone decoder / parser module. Record it here before moving the spec to `docs/done/`.
+7. **Typed nested deps for the plain wire-side entries.** Once step 3 removes the loose fallback, a plain `rjs` /
+   `prs` / `prst` / `pruk` entry is no longer a wrong-shape fallback, so under `target: 'scriptc'` its nested deps
+   take the typed-input (`I`) variant of each child, typed `(v: W_<id>) => T_<id>`: in `renderEntryWithDeps`
+   (`module.go`, where a typed-input root already sets it), set `walker.InnerPrefix` to
+   `variantKey(settings, ..., [typedInput], "", false)` when `opts.Scriptc` and the root has a wire type. The entry
+   itself keeps `(v: unknown)`. The `sigFromJson` rows for `rjs` / `prs` / `prst` / `pruk` then drop `loose`: the
+   plain entry casts once, `v as W_<id>`, into the typed body (one dynamic fn per entry, not per node), and
+   `returnCast` goes for them. The `scriptcStrictFastPath` strict pin goes down by the plain `prs` / `rjs` children
+   (the `JzPz_*` / `Ky89_*` entries at `1d2e3eb`).
+8. **Re-measure** (forced strict run, nothing committed): no `catch(e: any)` and no loose `rjsFn` / `pFn` dep in
+   any clone decoder / parser module, and no `(v: unknown)` lookup of a nested plain wire-side child. Record it
+   here before moving the spec to `docs/done/`.
 
 ## Tests
 
 - Go, `json_composite_test.go`: the decoder and the three clone parsers emit the step 3 body, live and identity
   forms, no loose lookup, no `: any`.
 - Go, `tsannotate_test.go`: a catch binding stays unannotated.
+- Go, a module render test under `target: 'scriptc'` for a plain `rjs` / `prs` entry over a nested object, array,
+  Map and Set: every nested `utl.getRT<…>` names the `I` child key and `(v: W_<id>) => T_<id>`, the entry keeps
+  `(v: unknown)`, and `TestTsSignature_InScopeRowsAreNotLoose` drops the wire-side tags from its still-loose list.
 - Go, `typed_wire_test.go`: parse throw sites carry `got` and a path for an object, array, Map, Set, tuple and union.
 - JS (`packages/run-types/test/suites/parse/`, next to `JsonParse.test.ts` and its `oracle.ts`):
   per wrong-shape case, `isParseValidationError(err)`, `err.expected`, `err.path`, `err.got` and the message;
