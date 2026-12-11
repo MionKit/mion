@@ -125,7 +125,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	hasWire := runType != nil && !isVoid && runType.Kind != reflection.KindUndefined &&
 		!primitiveThrows(rendered, "prepareForJsonClone", optionNames, runType.ID) &&
 		!primitiveThrows(rendered, "restoreFromJsonClone", optionNames, runType.ID)
-	if hasWire && composite.OpName == "jsonEncoder" && hasReachableIndexSignature(runType, refTable) {
+	if hasWire && composite.OpName == "jsonEncoder" && (hasReachableIndexSignature(runType, refTable) || (opts.FixedTuples && runType.Kind == reflection.KindTuple)) {
 		hasWire = false
 	}
 	if strings.HasPrefix(composite.OpName, "jsonParse") {
@@ -318,7 +318,7 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 			body = "const cyR=" + circularGuardFnAlias + "(v," + circularGuardContextKey + ");if(cyR)throw utl.circularError(cyR);" + body
 		}
 		paramType := innerArgType(tag, id, false, 0)
-		if circularSkeletonJS != "" {
+		if circularSkeletonJS != "" || !hasWire {
 			paramType = "any"
 		}
 		innerFn = "function " + entryKey + "(v" + tsAnnIf(typed, ": "+paramType) + ")" + tsAnnIf(typed, ": "+innerResult(tag, id)) + "{" + body + "}"

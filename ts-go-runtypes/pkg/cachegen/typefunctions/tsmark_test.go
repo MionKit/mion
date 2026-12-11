@@ -339,3 +339,51 @@ func TestTypedInput_SignaturesAndCtxFn(t *testing.T) {
 		t.Errorf("JS ctxFn must strip types, got:\n%s", got)
 	}
 }
+
+func TestFixedTuplesNullPlaceholder_LooseRestAndEncoder(t *testing.T) {
+	pos1 := 1
+	dateRT := &reflection.RunType{ID: "dt1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	restMember := &reflection.RunType{Kind: reflection.KindTupleMember, Position: &pos1, Flags: []string{"rest"}, Child: dateRT}
+	tupleRT := &reflection.RunType{ID: "tup1", Kind: reflection.KindTuple, Children: []*reflection.RunType{restMember}}
+	refTable := map[string]*reflection.RunType{"dt1": dateRT, "tup1": tupleRT}
+
+	walker := NewWalker(tupleRT, "pjs_tup1", PrepareForJsonCloneEmitter{})
+	walker.RefTable = refTable
+	walker.FamilyTag = "pjs"
+	walker.Typed = true
+	walker.FixedTuples = true
+	walker.pushStack(tupleRT)
+	ctx := &EmitContext{walker: walker}
+
+	looseRest, ok := restSlicePrepareForJsonClone(restMember, ctx, "v", true)
+	if !ok {
+		t.Fatal("restSlicePrepareForJsonClone(skipNull=true) returned ok=false")
+	}
+	if got := TsText(looseRest); strings.Contains(got, "T_dt1") || !strings.Contains(got, ": any") {
+		t.Errorf("skipNull=true must keep rest element loose, got:\n%s", got)
+	}
+	typedRest, ok := restSlicePrepareForJsonClone(restMember, ctx, "v", false)
+	if !ok {
+		t.Fatal("restSlicePrepareForJsonClone(skipNull=false) returned ok=false")
+	}
+	if got := TsText(typedRest); !strings.Contains(got, "as T_dt1[]") || !strings.Contains(got, ": T_dt1") {
+		t.Errorf("skipNull=false must keep rest element typed, got:\n%s", got)
+	}
+
+	comp, ok := constants.JsonCompositeByTag("jeCL")
+	if !ok {
+		t.Fatal("missing jeCL composite")
+	}
+	entry := collectJsonCompositeEntry(tupleRT, "jeCL", comp, RenderOpts{
+		EmitMode:    constants.EmitTS,
+		FixedTuples: true,
+		RefTable:    refTable,
+	}, nil, refTable, nil, false)
+	if entry == nil || len(entry.Args) < 7 {
+		t.Fatalf("expected non-noop jeCL entry, got %+v", entry)
+	}
+	body := entry.Args[6]
+	if strings.Contains(body, "W_tup1") || !strings.Contains(body, "(v: any): string | undefined") {
+		t.Errorf("fixedTuples root tuple jeCL must use loose boundary for null placeholders, got:\n%s", body)
+	}
+}
