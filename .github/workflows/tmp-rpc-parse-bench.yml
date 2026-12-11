@@ -1,10 +1,10 @@
 name: tmp · mion rpc bench before/after #723 (parse)
 
-# TEMPORARY: measures the mion HTTP/RPC server lanes before and after PR #723
-# (adopt RunTypes parse in mion RPC). Delete this file once the numbers are read.
-# before = 7c3b6a2 (main just before #723), after = 9787405 (#723 merged).
-# http-node runs in both jobs as a control lane: the two jobs land on different
-# machines, so read the mion deltas against the control's delta.
+# TEMPORARY: mion HTTP/RPC server lanes before and after PR #723 (RunTypes parse in mion RPC).
+# Delete this file once the numbers are read.
+# ONE job, ONE machine: the commits alternate (before, after, before, after, ...), each pass a full
+# checkout + rebuild (Go resolver, @mionjs dists, mion app). The bench harness and lockfile are identical
+# in both commits. http-node is a same-machine drift control: it should not move between commits.
 
 on:
   push:
@@ -17,25 +17,25 @@ permissions:
 
 jobs:
   bench:
-    name: mion rpc bench · ${{ matrix.label }}
+    name: mion rpc bench · before vs after, same machine
     runs-on: blacksmith-8vcpu-ubuntu-2604-arm
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - label: before
-            sha: 7c3b6a2e4818017c4f11245f8a0ea279ee979696
-          - label: after
-            sha: 97874051a6bcaab2ffc3e591d5853db883223754
+    timeout-minutes: 150
     permissions:
       contents: read
       packages: read
+    env:
+      BEFORE: 7c3b6a2e4818017c4f11245f8a0ea279ee979696
+      AFTER: 97874051a6bcaab2ffc3e591d5853db883223754
+      PASSES: '3'
+      APPS: 'mion mion.uws http-node'
+      # per pass: 2 rounds x 10 s per lane, so 6 rounds of 10 s per lane per commit
+      MION_BENCH_ROUNDS: '2'
+      MION_BENCH_DURATION: '10'
     steps:
       - uses: useblacksmith/checkout@v1
         with:
-          ref: ${{ matrix.sha }}
-          dissociate: true
+          ref: 97874051a6bcaab2ffc3e591d5853db883223754
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: 26
@@ -52,52 +52,67 @@ jobs:
         with:
           remote: ghcr.io/mionkit/mion-bench:latest
           local-tag: mion-bench:dev
-      - name: Suites (hello-world, light, heavy) · mion lanes + http-node control
+      - name: Interleaved passes
         run: |
           set -e
-          for app in mion mion.uws mion.bun mion.compact http-node; do
-            pnpm miondevx bench servers one "$app"
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          for pass in $(seq 1 "$PASSES"); do
+            for label in before after; do
+              sha=$([ "$label" = before ] && echo "$BEFORE" || echo "$AFTER")
+              echo "::group::pass $pass · $label ($sha)"
+              git checkout -q -f "$sha"
+              git rev-parse HEAD
+              for app in $APPS; do
+                pnpm miondevx bench servers one "$app"
+              done
+              dest="$out/$label/pass$pass"
+              mkdir -p "$dest"
+              cp -r container/mion-bench/results/. "$dest/"
+              echo "::endgroup::"
+            done
           done
-      - name: Payload-size sweep · mion + mion.uws + http-node control
-        run: |
-          set -e
-          for app in mion mion.uws http-node; do
-            pnpm miondevx bench servers sweep "$app"
-          done
-      - name: Summary
+          git checkout -q -f "$AFTER"
+      - name: Combine (every round of every pass, per commit)
         if: always()
         run: |
-          { echo "## ${{ matrix.label }} (${{ matrix.sha }})"; echo '```'; node container/mion-bench/aggregate.mjs; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          node - "$RUNNER_TEMP/out" > "$RUNNER_TEMP/summary.md" <<'EOF'
+          const fs = require('fs'), path = require('path');
+          const root = process.argv[2];
+          const data = {}; // lane -> app -> label -> {req:[], lat:[]}
+          for (const label of ['before', 'after']) {
+            const ldir = path.join(root, label);
+            if (!fs.existsSync(ldir)) continue;
+            for (const pass of fs.readdirSync(ldir)) {
+              for (const lane of fs.readdirSync(path.join(ldir, pass))) {
+                const dir = path.join(ldir, pass, lane);
+                if (!fs.statSync(dir).isDirectory()) continue;
+                for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.json') && !/-r\d+\.json$/.test(f))) {
+                  const rec = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+                  if (!rec.rounds) continue;
+                  const slot = (((data[lane] ??= {})[rec.app] ??= {})[label] ??= {req: [], lat: [], passes: []});
+                  for (const r of rec.rounds) { slot.req.push(r.requests); if (r.latency != null) slot.lat.push(r.latency); }
+                  slot.passes.push(Math.round(rec.requests.mean));
+                }
+              }
+            }
+          }
+          const median = (a) => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+          const fmt = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '-');
+          const pct = (a, b) => (Number.isFinite(a) && Number.isFinite(b) && b ? `${a >= b ? '+' : ''}${(((a - b) / b) * 100).toFixed(1)}%` : '-');
+          console.log('## mion rpc servers · before vs after #723, same machine, interleaved\n');
+          console.log('req/s = median of all rounds (passes x rounds) per commit; per-pass medians in brackets.\n');
+          console.log('| lane | app | before | after | Δ req/s | before per pass | after per pass |');
+          console.log('|---|---|---:|---:|---:|---|---|');
+          for (const lane of Object.keys(data).sort()) for (const app of Object.keys(data[lane]).sort()) {
+            const {before = {req: [], passes: []}, after = {req: [], passes: []}} = data[lane][app];
+            const b = median(before.req), a = median(after.req);
+            console.log(`| ${lane} | ${app} | ${fmt(b)} | ${fmt(a)} | ${pct(a, b)} | ${before.passes.map(fmt).join(' / ')} | ${after.passes.map(fmt).join(' / ')} |`);
+          }
+          EOF
+          cat "$RUNNER_TEMP/summary.md" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: rpc-bench-${{ matrix.label }}
-          path: container/mion-bench/results
-          if-no-files-found: error
-
-  compare:
-    name: compare before/after
-    needs: bench
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: 97874051a6bcaab2ffc3e591d5853db883223754
-          sparse-checkout: container/mion-bench
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 26
-          package-manager-cache: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: rpc-bench-before
-          path: ${{ runner.temp }}/before
-      - uses: actions/download-artifact@v8
-        with:
-          name: rpc-bench-after
-          path: ${{ runner.temp }}/after
-      - name: Compare
-        run: |
-          node container/mion-bench/aggregate.mjs --compare "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" | tee "$RUNNER_TEMP/compare.txt"
-          { echo '## mion rpc · before vs after #723'; echo '```'; cat "$RUNNER_TEMP/compare.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          name: rpc-bench-interleaved
+          path: ${{ runner.temp }}/out
