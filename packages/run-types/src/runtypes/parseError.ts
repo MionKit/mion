@@ -63,8 +63,9 @@ function nodeExpectedWord(expected: string): string {
 export function atPath(err: unknown, parentPath: string | undefined): unknown {
   let parseErr: Error;
   if (isParseValidationError(err)) parseErr = err;
-  // Under scriptc a nested typed read throws the raw shape TypeError; other TypeErrors (e.g. `new URL`) pass through.
-  else if (err instanceof TypeError && SCRIPTC_SHAPE_ERROR.test(err.message)) parseErr = invalidShape(err);
+  // Under scriptc a nested typed read throws the raw shape TypeError; other errors (e.g. `new URL`) pass through.
+  // `instanceof Error`, not `TypeError`: scriptc types the plain Error check, the subclass one goes dynamic.
+  else if (err instanceof Error && SCRIPTC_SHAPE_ERROR.test(err.message)) parseErr = invalidShape(err);
   else return err;
   const match = OWN_MESSAGE.exec(parseErr.message);
   if (!match) return parseErr;
