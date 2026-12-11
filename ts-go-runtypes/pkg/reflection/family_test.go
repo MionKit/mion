@@ -26,8 +26,12 @@ func declaredKinds(t *testing.T) []ReflectionKind {
 		if len(first.Names) == 0 || first.Names[0].Name != "KindNever" {
 			continue
 		}
-		kinds := make([]ReflectionKind, len(block.Specs))
-		for i := range block.Specs {
+		last := block.Specs[len(block.Specs)-1].(*ast.ValueSpec)
+		if last.Names[0].Name != "NumKinds" {
+			t.Fatalf("NumKinds must close the kind block, found %s last", last.Names[0].Name)
+		}
+		kinds := make([]ReflectionKind, len(block.Specs)-1)
+		for i := range kinds {
 			kinds[i] = KindNever + ReflectionKind(i)
 		}
 		return kinds

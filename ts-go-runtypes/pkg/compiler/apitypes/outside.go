@@ -20,6 +20,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/tsimports"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
 // outsideDir holds the printed declarations, one file per package.
@@ -361,7 +362,7 @@ func (trimmer *trimmer) replaceUse(file *fileInfo, use *ast.Node, typeUse typeUs
 		return keep(err.Error())
 	}
 	key := ""
-	if decl := trimmer.outside.printer.Decl(strings.Trim(text, "\x00")); decl != nil && text == convert.DeclRef(decl.Key) && decl.Kind.HasHome() {
+	if decl := trimmer.outside.printer.Decl(strings.Trim(text, "\x00")); decl != nil && text == typeprint.DeclRef(decl.Key) && decl.Kind.HasHome() {
 		// A use that is one named declaration points at it rather than at an alias of it.
 		key = decl.Key
 	} else {
@@ -376,7 +377,7 @@ func (trimmer *trimmer) replaceUse(file *fileInfo, use *ast.Node, typeUse typeUs
 	}
 	// The range starts with the use's leading trivia, as a read's node does, so nothing inside it counts as read.
 	tokenStart := scanner.GetTokenPosOfNode(use, file.source, false)
-	file.holes = append(file.holes, textRange{start: use.Pos(), end: use.End(), text: file.text[use.Pos():tokenStart] + convert.DeclRef(key)})
+	file.holes = append(file.holes, textRange{start: use.Pos(), end: use.End(), text: file.text[use.Pos():tokenStart] + typeprint.DeclRef(key)})
 	return true
 }
 
@@ -495,7 +496,7 @@ func (state *outsideState) reachedKeys(trimmer *trimmer, visit func(key string))
 	var queue []string
 	for _, file := range trimmer.sortedFiles() {
 		for _, hole := range file.holes {
-			for _, key := range convert.DeclRefKeys(hole.text) {
+			for _, key := range typeprint.DeclRefKeys(hole.text) {
 				queue = append(queue, strings.TrimPrefix(key, heritageMark))
 			}
 		}
@@ -513,7 +514,7 @@ func (state *outsideState) reachedKeys(trimmer *trimmer, visit func(key string))
 			continue
 		}
 		if decl := state.decl(key); decl != nil {
-			queue = append(queue, convert.DeclRefKeys(decl.Body)...)
+			queue = append(queue, typeprint.DeclRefKeys(decl.Body)...)
 		}
 	}
 }
@@ -590,7 +591,7 @@ func (trimmer *trimmer) renderOutside(files map[string]string) error {
 	for _, home := range homes {
 		decls := byHome[home]
 		for _, decl := range decls {
-			for _, key := range convert.DeclRefKeys(decl.Body) {
+			for _, key := range typeprint.DeclRefKeys(decl.Body) {
 				if referenced := state.decl(key); referenced != nil && referenced.Kind == convert.DeclUniqueSymbol {
 					decls = append(decls, referenced)
 				}
@@ -648,7 +649,7 @@ func (trimmer *trimmer) renderOutside(files map[string]string) error {
 	}
 	for path, text := range files {
 		bindings, imports := trimmer.heritageBindings(path, text, spellings, homeOf)
-		text = convert.ReplaceDeclRefs(text, spellFrom(path, bindings))
+		text = typeprint.ReplaceDeclRefs(text, spellFrom(path, bindings))
 		files[path] = insertImports(text, imports)
 	}
 	for _, home := range homes {
@@ -656,7 +657,7 @@ func (trimmer *trimmer) renderOutside(files map[string]string) error {
 		var lines []string
 		lines = append(lines, state.printer.FormatImports()...)
 		for _, entry := range statements[home] {
-			lines = append(lines, convert.ReplaceDeclRefs(entry.Statement, spellFrom(path, nil)))
+			lines = append(lines, typeprint.ReplaceDeclRefs(entry.Statement, spellFrom(path, nil)))
 		}
 		files[path] = strings.Join(lines, "\n") + "\nexport {};\n"
 	}
@@ -667,7 +668,7 @@ func (trimmer *trimmer) renderOutside(files map[string]string) error {
 func (trimmer *trimmer) heritageBindings(path, text string, spellings map[string]map[string]string, homeOf map[string]string) (map[string]string, []string) {
 	bindings := map[string]string{}
 	var imports []string
-	for _, key := range convert.DeclRefKeys(text) {
+	for _, key := range typeprint.DeclRefKeys(text) {
 		if !strings.HasPrefix(key, heritageMark) {
 			continue
 		}

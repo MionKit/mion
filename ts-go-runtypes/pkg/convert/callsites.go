@@ -284,9 +284,9 @@ func printCallSite(
 	fileCtx *fileContext,
 	resolve func(id string) *reflection.RunType,
 ) (*printedDecl, *Diagnostic) {
-	ctx := &printContext{names: names, opts: opts, decl: &declaration{Name: site.label}, resolve: resolve,
+	ctx := (&printContext{names: names, opts: opts, decl: &declaration{Name: site.label},
 		set: fileCtx.set, bindings: fileCtx.bindings, inScope: site.inScope,
-		currentFile: fileCtx.path, rootID: site.node.ID}
+		currentFile: fileCtx.path}).startWalk(resolve, site.node.ID)
 	switch opts.Target {
 	case TargetType:
 		// A call has no name to close a cycle on, so a recursive type refuses here (selfName stays

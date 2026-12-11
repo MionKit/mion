@@ -7,12 +7,12 @@ package convert
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
 // temporalBrandText renders a temporal annotation's TFT brand spelling; a paramless one is the bare
@@ -40,11 +40,11 @@ func (ctx *printContext) recordAliasWouldCycle(value *reflection.RunType) bool {
 	seen := map[string]bool{}
 	var walk func(node *reflection.RunType) bool
 	walk = func(node *reflection.RunType) bool {
-		node = ctx.deref(node)
+		node = ctx.walk.Deref(node)
 		if node == nil {
 			return false
 		}
-		if node.ID == ctx.rootID {
+		if node.ID == ctx.walk.RootID {
 			return true
 		}
 		if seen[node.ID] {
@@ -71,96 +71,10 @@ func (ctx *printContext) recordAliasWouldCycle(value *reflection.RunType) bool {
 	return walk(value)
 }
 
-// typeExpr renders a node's type-first spelling: reference and self checks, the cycle guard, then
-// the user-metadata intersection around the core kind spelling.
+// typeExpr renders a node's type-first spelling through the context's generator.
 func (ctx *printContext) typeExpr(node *reflection.RunType) (string, *Diagnostic) {
-	node = ctx.deref(node)
-	if node == nil {
-		return "", unsupportedDiag(&reflection.RunType{Kind: reflection.KindRef}, ctx.decl)
-	}
-	if refText, refDiag, isRef := ctx.declRef(node, TargetType); isRef {
-		return refText, refDiag
-	}
-	if ctx.flags&flagsReferenceChildren != 0 && len(ctx.walking) > 0 && typeModuleWorthy(node) {
-		if ctx.flags&flagsJsonWire != 0 {
-			return DeclRef(wireModuleKey(node.ID)), nil
-		}
-		return DeclRef(TypeModuleKey(node.ID)), nil
-	}
-	if ctx.flags&flagsDeclareNamedTypes != 0 {
-		if aliasText, aliasDiag, isAlias := ctx.declarations.aliasRef(ctx, node); isAlias {
-			return aliasText, aliasDiag
-		}
-	}
-	leave, entered := ctx.enter(node)
-	if !entered {
-		return "", ctx.anonymousCycleDiag()
-	}
-	defer leave()
-	if len(node.TypeMeta) == 0 || ctx.flags&flagsJsonWire != 0 {
-		return ctx.typeExprCore(node)
-	}
-	// TypeMeta holds the open user-metadata objects a collapsed `base & {…}` intersection carried.
-	// The type target restores the intersection spelling, and re-resolving collapses it back.
-	baseText, baseDiag := ctx.typeExprCore(node)
-	if baseDiag != nil {
-		return "", baseDiag
-	}
-	// A union base binds looser than `&`, and an arrow base would swallow the intersection into its
-	// return type.
-	if node.Kind == reflection.KindUnion || node.Kind == reflection.KindFunction {
-		baseText = "(" + baseText + ")"
-	}
-	parts := []string{baseText}
-	for _, metaRef := range node.TypeMeta {
-		meta := ctx.deref(metaRef)
-		if meta == nil {
-			return "", unsupportedDiag(node, ctx.decl)
-		}
-		metaText, metaDiag := ctx.typeExpr(meta)
-		if metaDiag != nil {
-			return "", metaDiag
-		}
-		parts = append(parts, metaText)
-	}
-	return strings.Join(parts, " & "), nil
-}
-
-// typeSuffixNeedsParens marks spellings binding looser than a postfix `[]` / `?`.
-func typeSuffixNeedsParens(node *reflection.RunType) bool {
-	if node == nil {
-		return false
-	}
-	if node.Readonly && (node.Kind == reflection.KindArray || node.Kind == reflection.KindTuple) {
-		return true
-	}
-	if len(node.TypeMeta) > 0 {
-		return true
-	}
-	return node.Kind == reflection.KindUnion || node.Kind == reflection.KindFunction
-}
-
-// wrapForSuffix parenthesizes text that would misparse under a following suffix, unless it printed
-// as a plain name.
-func wrapForSuffix(node *reflection.RunType, text string) string {
-	if !typeSuffixNeedsParens(node) || isIdentifierText(text) {
-		return text
-	}
-	return "(" + text + ")"
-}
-
-// isIdentifierText reports a bare (possibly qualified) identifier spelling.
-func isIdentifierText(text string) bool {
-	if text == "" {
-		return false
-	}
-	for _, char := range text {
-		if !(char == '.' || char == '_' || char == '$' ||
-			(char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') || (char >= '0' && char <= '9')) {
-			return false
-		}
-	}
-	return true
+	text, err := typeprint.Print(ctx.walk, node)
+	return text, ctx.diagOf(err)
 }
 
 // typeExprCore is the kind dispatch behind typeExpr, without the reference / cycle / meta layer.
@@ -231,10 +145,10 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		return "never", nil
 	case reflection.KindLiteral:
 		if jsonWire {
-			if hasFlag(node, "symbol") {
+			if typeprint.HasFlag(node, "symbol") {
 				return ctx.wireNonData(node)
 			}
-			if hasFlag(node, "bigint") {
+			if typeprint.HasFlag(node, "bigint") {
 				digits, ok := node.Literal.(string)
 				if !ok {
 					return "", unsupportedDiag(node, ctx.decl)
@@ -242,7 +156,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 				return quoteSingle(strings.TrimSuffix(digits, "n")), nil
 			}
 		}
-		if ctx.flags&flagsDeclareUniqueSymbols != 0 && hasFlag(node, "symbol") {
+		if ctx.flags&flagsDeclareUniqueSymbols != 0 && typeprint.HasFlag(node, "symbol") {
 			return ctx.uniqueSymbolText(node)
 		}
 		literalText, ok := literalValueText(node)
@@ -251,13 +165,13 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		}
 		return literalText, nil
 	case reflection.KindArray:
-		childNode := ctx.deref(node.Child)
+		childNode := ctx.walk.Deref(node.Child)
 		childText, diag := ctx.typeExpr(childNode)
 		if diag != nil {
 			return "", diag
 		}
-		childText = wrapForSuffix(childNode, childText)
-		arrayText := readonlyPrefix(node.Readonly) + childText + "[]"
+		childText = typeprint.WrapForSuffix(childNode, childText)
+		arrayText := typeprint.ReadonlyPrefix(node.Readonly) + childText + "[]"
 		if !jsonWire && hasStructuralPayload(node) {
 			if !structuralParamsPubliclySpellable(node.FormatAnnotation) {
 				return ctx.rawStructuralBrandType(node, arrayText)
@@ -280,7 +194,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		}
 		return fmt.Sprintf("Promise<%s>", childText), nil
 	case reflection.KindClass:
-		if ctx.flags&flagsDataOnly != 0 && isUserClass(node) {
+		if ctx.flags&flagsDataOnly != 0 && typeprint.IsUserClass(node) {
 			// A class instance's data projection is its public data members, structurally.
 			members, indexes, diag := ctx.objectMembers(node)
 			if diag != nil {
@@ -288,7 +202,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 			}
 			return ctx.objectLiteralText(members, indexes)
 		}
-		if ctx.flags&flagsDeclareNamedTypes != 0 && isUserClass(node) {
+		if ctx.flags&flagsDeclareNamedTypes != 0 && typeprint.IsUserClass(node) {
 			// Its body prints in its own context, so a class closes its own cycles by name.
 			return ctx.declarations.classRef(node)
 		}
@@ -325,13 +239,13 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 			if len(arguments) != 1 {
 				return "", unsupportedDiag(node, ctx.decl)
 			}
-			itemNode := ctx.deref(arguments[0])
+			itemNode := ctx.walk.Deref(arguments[0])
 			itemText, itemDiag := ctx.typeExpr(itemNode)
 			if itemDiag != nil {
 				return "", itemDiag
 			}
 			if jsonWire {
-				return wrapForSuffix(itemNode, itemText) + "[]", nil
+				return typeprint.WrapForSuffix(itemNode, itemText) + "[]", nil
 			}
 			return ctx.collectionSpelling(node, fmt.Sprintf("Set<%s>", itemText), "FormattedSet")
 		}
@@ -377,8 +291,8 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		}
 		var parts []string
 		for _, armRef := range node.Children {
-			armNode := ctx.deref(armRef)
-			if ctx.flags&flagsDataOnly != 0 && reflection.NonDataOf(armNode, ctx.deref) != reflection.Data {
+			armNode := ctx.walk.Deref(armRef)
+			if ctx.flags&flagsDataOnly != 0 && reflection.NonDataOf(armNode, ctx.walk.Deref) != reflection.Data {
 				continue
 			}
 			armText, diag := ctx.typeExpr(armNode)
@@ -387,7 +301,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 			}
 			// An arrow type as a union arm must parenthesize or it is a parse error; a metadata
 			// intersection is fine under `|`.
-			if armNode != nil && armNode.Kind == reflection.KindFunction && !isIdentifierText(armText) {
+			if armNode != nil && armNode.Kind == reflection.KindFunction && !typeprint.IsIdentifierText(armText) {
 				armText = "(" + armText + ")"
 			}
 			parts = append(parts, armText)
@@ -444,7 +358,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		}
 		return baseText, nil
 	case reflection.KindTuple:
-		if _, ok := ctx.tupleMembers(node); !ok {
+		if _, ok := typeprint.TupleMembers(ctx.walk, node); !ok {
 			return "", unsupportedDiag(node, ctx.decl)
 		}
 		if jsonWire && ctx.wireHooks.FixedTuples {
@@ -452,8 +366,8 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 		}
 		var parts []string
 		appendMember := func(memberRef *reflection.RunType) *Diagnostic {
-			member := ctx.deref(memberRef)
-			inner := ctx.deref(member.Child)
+			member := ctx.walk.Deref(memberRef)
+			inner := ctx.walk.Deref(member.Child)
 			innerText, diag := ctx.typeExpr(inner)
 			if diag != nil {
 				return diag
@@ -471,7 +385,7 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 			// Unions, metadata intersections and arrows bind looser than the `?` suffix and the rest
 			// `[]`, so they parenthesize to keep their meaning.
 			if isRest || member.Optional {
-				innerText = wrapForSuffix(inner, innerText)
+				innerText = typeprint.WrapForSuffix(inner, innerText)
 			}
 			switch {
 			case isRest && label != "":
@@ -494,14 +408,14 @@ func (ctx *printContext) typeExprCore(node *reflection.RunType) (string, *Diagno
 				return "", diag
 			}
 		}
-		return readonlyPrefix(node.Readonly && !jsonWire) + "[" + strings.Join(parts, ", ") + "]", nil
+		return typeprint.ReadonlyPrefix(node.Readonly && !jsonWire) + "[" + strings.Join(parts, ", ") + "]", nil
 	case reflection.KindFunction:
 		if jsonWire {
 			return ctx.wireNonData(node)
 		}
 		return ctx.functionTypeText(node)
 	case reflection.KindTemplateLiteral:
-		templateText, ok := ctx.templateLiteralText(node)
+		templateText, ok := typeprint.TemplateLiteralText(node)
 		if !ok {
 			return "", unsupportedDiag(node, ctx.decl)
 		}
@@ -523,15 +437,15 @@ func (ctx *printContext) wireNonData(node *reflection.RunType) (string, *Diagnos
 func (ctx *printContext) wireFixedTupleText(node *reflection.RunType) (string, *Diagnostic) {
 	parts := make([]string, 0, len(node.Children))
 	for _, memberRef := range node.Children {
-		member := ctx.deref(memberRef)
-		inner := ctx.deref(member.Child)
+		member := ctx.walk.Deref(memberRef)
+		inner := ctx.walk.Deref(member.Child)
 		innerText, diag := ctx.typeExpr(inner)
 		if diag != nil {
 			return "", diag
 		}
 		switch {
-		case hasFlag(member, "rest"):
-			parts = append(parts, wrapForSuffix(inner, innerText)+"[]")
+		case typeprint.HasFlag(member, "rest"):
+			parts = append(parts, typeprint.WrapForSuffix(inner, innerText)+"[]")
 		case member.Optional:
 			marker := "null"
 			if ctx.wireHooks.AbsentMarker != nil {
@@ -620,11 +534,11 @@ func (ctx *printContext) functionTypeText(node *reflection.RunType) (string, *Di
 func (ctx *printContext) parameterListText(node *reflection.RunType) (string, *Diagnostic) {
 	var parts []string
 	for index, paramRef := range node.Parameters {
-		param := ctx.deref(paramRef)
+		param := ctx.walk.Deref(paramRef)
 		if param == nil {
 			return "", unsupportedDiag(node, ctx.decl)
 		}
-		if param.DefaultVal != nil || hasFlag(param, "nonLiteralDefault") {
+		if param.DefaultVal != nil || typeprint.HasFlag(param, "nonLiteralDefault") {
 			// A parameter default carries reflection information no printed form spells, so it
 			// refuses rather than drops it.
 			return "", &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
@@ -655,85 +569,6 @@ func (ctx *printContext) parameterListText(node *reflection.RunType) (string, *D
 		}
 	}
 	return strings.Join(parts, ", "), nil
-}
-
-// templateLiteralText reconstructs the backtick spelling from the reflected texts and spans.
-func (ctx *printContext) templateLiteralText(node *reflection.RunType) (string, bool) {
-	payload, ok := node.Literal.(map[string]any)
-	if !ok {
-		return "", false
-	}
-	inner, ok := payload["templateLiteral"].(map[string]any)
-	if !ok {
-		return "", false
-	}
-	texts, textsOK := inner["texts"].([]any)
-	placeholders, placeholdersOK := inner["placeholders"].([]any)
-	if !textsOK || !placeholdersOK || len(texts) != len(placeholders)+1 {
-		return "", false
-	}
-	var out strings.Builder
-	out.WriteByte('`')
-	for index, placeholder := range placeholders {
-		text, textOK := texts[index].(string)
-		if !textOK {
-			return "", false
-		}
-		out.WriteString(escapeTemplateText(text))
-		span, spanOK := placeholder.(map[string]any)
-		if !spanOK {
-			return "", false
-		}
-		spanText, spanTextOK := templateSpanText(span)
-		if !spanTextOK {
-			return "", false
-		}
-		out.WriteString("${" + spanText + "}")
-	}
-	lastText, lastOK := texts[len(texts)-1].(string)
-	if !lastOK {
-		return "", false
-	}
-	out.WriteString(escapeTemplateText(lastText))
-	out.WriteByte('`')
-	return out.String(), true
-}
-
-// templateSpanText spells one placeholder span (an atomic kind or a literal).
-func templateSpanText(span map[string]any) (string, bool) {
-	kind, ok := spanKind(span["kind"])
-	if !ok {
-		return "", false
-	}
-	switch kind {
-	case reflection.KindString:
-		return "string", true
-	case reflection.KindNumber:
-		return "number", true
-	case reflection.KindBigInt:
-		return "bigint", true
-	case reflection.KindAny:
-		return "any", true
-	case reflection.KindUnknown:
-		return "unknown", true
-	case reflection.KindLiteral:
-		switch literal := span["literal"].(type) {
-		case string:
-			return quoteSingle(literal), true
-		case float64:
-			return formatNumberLiteral(literal)
-		case bool:
-			return strconv.FormatBool(literal), true
-		}
-	}
-	return "", false
-}
-
-// escapeTemplateText escapes a literal segment for a backtick template. A raw CR must be escaped:
-// the TS scanner normalizes CR / CRLF to LF in cooked template text, silently changing the literal.
-func escapeTemplateText(text string) string {
-	replacer := strings.NewReplacer("\\", "\\\\", "`", "\\`", "${", "\\${", "\r", "\\r")
-	return replacer.Replace(text)
 }
 
 // objectLiteralText renders an object shape as a TypeScript object literal: its named members, then
@@ -771,7 +606,7 @@ func (ctx *printContext) objectMemberText(member *objectMember) (string, *Diagno
 		optionalMark = "?"
 	}
 	if member.typeless {
-		return prefix + readonlyPrefix(member.readonly) + member.key, nil
+		return prefix + typeprint.ReadonlyPrefix(member.readonly) + member.key, nil
 	}
 	if member.signatureNode != nil {
 		// Keep signature syntax: a property-typed arrow is a different member kind, and id.
@@ -788,7 +623,7 @@ func (ctx *printContext) objectMemberText(member *objectMember) (string, *Diagno
 			return fmt.Sprintf("(%s): %s", paramsText, returnText), nil
 		case member.readonly || member.field:
 			// Method syntax cannot spell `readonly` and a function field is a property; the arrow form reflects back identically.
-			return fmt.Sprintf("%s%s%s%s: (%s) => %s", prefix, readonlyPrefix(member.readonly), member.key, optionalMark, paramsText, returnText), nil
+			return fmt.Sprintf("%s%s%s%s: (%s) => %s", prefix, typeprint.ReadonlyPrefix(member.readonly), member.key, optionalMark, paramsText, returnText), nil
 		}
 		return fmt.Sprintf("%s%s%s(%s): %s", prefix, member.key, optionalMark, paramsText, returnText), nil
 	}
@@ -808,7 +643,7 @@ func (ctx *printContext) objectMemberText(member *objectMember) (string, *Diagno
 		}
 		return text, nil
 	}
-	return fmt.Sprintf("%s%s%s%s: %s", prefix, readonlyPrefix(member.readonly), member.key, optionalMark, innerText), nil
+	return fmt.Sprintf("%s%s%s%s: %s", prefix, typeprint.ReadonlyPrefix(member.readonly), member.key, optionalMark, innerText), nil
 }
 
 // nonEnumerableTag keeps a guarded member's id (own line, or the parser drops it); only declaration printing reaches it.
@@ -854,7 +689,7 @@ func (ctx *printContext) indexSignatureTexts(indexes []indexSignature) ([]string
 		if widenString && index.key.Kind == reflection.KindString {
 			valueText = widened
 		}
-		out[i] = fmt.Sprintf("%s[key: %s]: %s", readonlyPrefix(index.readonly), keyTexts[i], valueText)
+		out[i] = fmt.Sprintf("%s[key: %s]: %s", typeprint.ReadonlyPrefix(index.readonly), keyTexts[i], valueText)
 	}
 	return out, nil
 }
@@ -880,11 +715,4 @@ func (ctx *printContext) collectionSpelling(node *reflection.RunType, baseText, 
 	}
 	ctx.needs.useTF = true
 	return fmt.Sprintf("%s.%s<%s, {%s}>", ctx.names.TF, wrapper, baseText, strings.Join(parts, ", ")), nil
-}
-
-func readonlyPrefix(readonly bool) string {
-	if readonly {
-		return "readonly "
-	}
-	return ""
 }

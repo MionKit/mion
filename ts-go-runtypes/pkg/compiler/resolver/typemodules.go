@@ -6,6 +6,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
 // addTypeModules adds t/<id> and w/<id> modules for referenced ids; type-only imports may cycle, so they skip deps.
@@ -50,8 +51,8 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			if !wire.ok || !check(typeID, wire) {
 				return false
 			}
-			for _, refKey := range convert.DeclRefKeys(wire.text) {
-				if refID, ok := convert.WireModuleID(refKey); ok {
+			for _, refKey := range typeprint.DeclRefKeys(wire.text) {
+				if refID, ok := typeprint.WireModuleID(refKey); ok {
 					if !visit(refID) {
 						return false
 					}
@@ -98,11 +99,11 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 	}
 
 	spellValue := func(key string) string {
-		typeID, _ := convert.TypeModuleID(key)
+		typeID, _ := typeprint.TypeModuleID(key)
 		return typefunctions.TypeRef(typeID)
 	}
 	spellWire := func(key string) string {
-		typeID, _ := convert.WireModuleID(key)
+		typeID, _ := typeprint.WireModuleID(key)
 		return typefunctions.WireTypeRef(typeID)
 	}
 
@@ -113,9 +114,9 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			if valErr != nil || len(valFormats) > 0 {
 				return false
 			}
-			wireAsValue := convert.ReplaceDeclRefs(wire.text, func(key string) string {
-				refID, _ := convert.WireModuleID(key)
-				return convert.DeclRef(convert.TypeModuleKey(refID))
+			wireAsValue := typeprint.ReplaceDeclRefs(wire.text, func(key string) string {
+				refID, _ := typeprint.WireModuleID(key)
+				return typeprint.DeclRef(typeprint.TypeModuleKey(refID))
 			})
 			return wireAsValue == valText
 		})
@@ -139,13 +140,13 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			entry.TypeText = typefunctions.TypeRef(typeID)
 			typeQueue = append(typeQueue, typeID)
 		} else {
-			for _, refKey := range convert.DeclRefKeys(wire.text) {
-				if refID, ok := convert.WireModuleID(refKey); ok {
+			for _, refKey := range typeprint.DeclRefKeys(wire.text) {
+				if refID, ok := typeprint.WireModuleID(refKey); ok {
 					entry.WireTypeImports = append(entry.WireTypeImports, refID)
 					wireQueue = append(wireQueue, refID)
 				}
 			}
-			entry.TypeText = convert.ReplaceDeclRefs(wire.text, spellWire)
+			entry.TypeText = typeprint.ReplaceDeclRefs(wire.text, spellWire)
 		}
 		graph.Add(entry)
 	}
@@ -169,13 +170,13 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			// A type the printer cannot spell degrades to unknown: the factory still type-checks, only less precisely.
 			continue
 		}
-		for _, refKey := range convert.DeclRefKeys(text) {
-			if refID, ok := convert.TypeModuleID(refKey); ok {
+		for _, refKey := range typeprint.DeclRefKeys(text) {
+			if refID, ok := typeprint.TypeModuleID(refKey); ok {
 				entry.TypeImports = append(entry.TypeImports, refID)
 				typeQueue = append(typeQueue, refID)
 			}
 		}
-		entry.TypeText = convert.ReplaceDeclRefs(text, spellValue)
+		entry.TypeText = typeprint.ReplaceDeclRefs(text, spellValue)
 		entry.FormatImports = formatImports
 	}
 }

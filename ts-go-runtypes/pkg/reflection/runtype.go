@@ -49,6 +49,8 @@ const (
 	KindMethodSignature
 	KindInfer
 	KindCallSignature
+	// NumKinds counts the kinds above; it stays last so every appended kind moves it.
+	NumKinds
 )
 
 // KindRef is the sentinel for "this slot points at type id <hash>"; not a kind, -1 is reserved for refs.
