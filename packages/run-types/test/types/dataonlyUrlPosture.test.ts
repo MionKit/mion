@@ -8,7 +8,7 @@ import {resolve, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DIST = resolve(HERE, '../../dist');
+const DIST = resolve(HERE, '../../dist/types');
 const TYPE_ROOTS = resolve(HERE, '../../../../node_modules/@types');
 
 const PRELUDE = `import type {DataOnly, JSONShape} from '@mionjs/run-types';

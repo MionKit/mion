@@ -28,7 +28,7 @@ import {resolve, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DIST_INDEX = resolve(HERE, '../../dist/index.d.ts');
+const DIST_INDEX = resolve(HERE, '../../dist/types/index.d.ts');
 const TEMPORAL_AMBIENT = resolve(HERE, '../../../../ts-go-runtypes/pkg/testfixtures/temporal.d.ts');
 
 // The probes assert with Expect<Equal<…>> so a correct projection compiles
