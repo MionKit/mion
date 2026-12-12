@@ -28,6 +28,12 @@ seeds gave the same 56 on `main` and on the typed dep lookups branch: none come 
 5. `ruk`: `Type 'any[]' is not assignable to type 'T_<id>'` (seed 2617989465).
 6. `pjs` strip parity (TE1, seed 816231472): the ts emit wraps `(v[k0]).kind` where `both` emits `v[k0].kind`, so
    the stripped module differs from the `both` twin.
+7. Clone decoder typed literal: `TS2339 Property 'm0_0' does not exist on type 'object'` (seed 1346312334). The
+   object guard narrows `el0` to `object`, then `const r0: T_<id> = {m0_0:el0.m0_0}` reads it.
+8. Hoisted ctx fn: `TS18046 'el0' is of type 'unknown'` (seed 811108967), the class 3 error on an outer local passed
+   in as `el0: unknown`.
+
+A later 10 minute soak at the same entry seed (941 types) found classes 7 and 8; both fail the same on `main`.
 
 ## Replay
 
@@ -53,6 +59,8 @@ cd packages/run-types && pnpm exec vitest run test/fuzz/type/<throwaway>.integra
 | 4 | 2822485226, 3927834291 |
 | 5 | 2617989465 |
 | 6 | 816231472 |
+| 7 | 1346312334 |
+| 8 | 811108967 |
 
 Each one-seed run takes about 15 s. A first step worth taking: give the lane a one-type-seed replay switch so this
 needs no copy.
