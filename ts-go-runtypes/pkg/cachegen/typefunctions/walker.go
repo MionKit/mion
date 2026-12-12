@@ -655,7 +655,7 @@ func (w *Walker) dispatch(rt *reflection.RunType, expectedCType CodeType) RTCode
 		callCode := w.Emitter.EmitDependencyCall(rt, childID, emitCtx)
 		// Child isn't compiled yet so pass false; module.go's dangling-dep cascade drops missing factories.
 		w.UpdateDependencies(childID, false)
-		if pather, ok := w.Emitter.(depCallPather); ok && pather.prefixesDepPath(emitCtx) {
+		if _, ok := w.Emitter.(depCallPather); ok {
 			wrapped := wrapDepCallPath(emitCtx, callCode, emitCtx.TypedInput())
 			w.putEmitContext(emitCtx)
 			return wrapped
