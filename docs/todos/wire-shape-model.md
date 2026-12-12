@@ -23,6 +23,9 @@ Recent bugs were the wire type and the encoder/decoder disagreeing:
 
 - A root `undefined` / `void` is typed `W = undefined` while its wire is `[null]`; scriptc checks the cast natively
   and the decoder rejects valid JSON (root undefined wire type todo).
+  Patched narrowly: `typedDelegateOptions` (`typed_delegate.go`) skips the typed delegate for a root `undefined` /
+  `void` restore. The `[null]` wrap still lives in the JSON composite, outside `W_<id>`, so the restore's real input is
+  the wrapped wire; the model should own that envelope and drop the special case.
 - A batch `null` placeholder in a required root tuple slot: the encoder passes it, the typed `[bigint]` wire refused
   it, fixed by typing only those slots `null | T` / `null | W` (`placeholderRefs`, `json_shared.go`).
 - Optional tuple slots: the absent marker (`absent_marker.go`, `firstFreeAbsentMarker`: `0`, then `null`, then
