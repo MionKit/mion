@@ -5,11 +5,11 @@ status: ready
 created: 2026-12-11
 ---
 
-# scriptc 0.5.1: report eleven compiler bugs upstream
+# scriptc 0.5.1: report twelve compiler bugs upstream
 
 ## Why
 
-All eleven forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
+All twelve forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
 `node_modules/.bin/scriptc build x.ts -o x`, run `./x`, compare with `node x.ts`. File each as a scriptc issue with
 the repro, then drop the matching mion workaround once a scriptc release fixes it.
 
@@ -236,3 +236,26 @@ mion workaround:
 
 - `Walker.useLooseInner` (`hasMixedIndexSigObject`) keeps every JSON and unknown-keys function that reaches such
   an object untyped, so it runs on the dynamic tier instead of failing the build.
+
+## 12. A data type upcast from a subtype with a function field cannot be stringified
+
+Once a value of a subtype with an optional function field is stored as its function-free base type, the base type's
+layout gains a function slot. Any `JSON.stringify` of that base type then fails the build, even a fresh literal.
+
+```ts
+interface Data {id: string; note?: string}
+interface WithFn extends Data {make?: () => unknown}
+const list: Data[] = [{id: 'x', make: () => 1} as WithFn];
+const plain: Data = {id: list[0]!.id};
+console.log(JSON.stringify(plain)); // node: {"id":"x"}
+// error SC3001: the LLVM backend does not support this construct yet (jsonStringify:func): JSON.stringify
+// reaching a value of type func()=>dyn
+```
+
+Expected: the build passes and prints `{"id":"x"}`. `(JSON.stringify as (x: unknown) => string)(plain)` builds.
+
+mion workaround:
+
+- `jsonCompositeBody` in `ts-go-runtypes/pkg/cachegen/typefunctions/json_composite.go`: JSON encoders call
+  `JSON.stringify` through a TS-only `(x: unknown) => string` cast. Guarded by the native
+  `features/compiledFnDataWire` suite, which encodes `CompiledFnData` built from `CompiledTypeFn` entries.
