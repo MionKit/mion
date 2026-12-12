@@ -1,7 +1,7 @@
 ---
 type: chore
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-12
 ---
 
@@ -225,7 +225,10 @@ Code comments at each site name the registry id, not a bug number.
 
 - Scope `all` joins `scriptc` and `typed`: spread-tuple-parse-unchecked, template-keyed-record and
   mixed-index-signature-write shape plain JS today, so they apply to every build.
-- `BuildsNative()` is a target feature, not a workaround: no registry entry.
+- `BuildsNative()` is a target feature, not a workaround: no registry entry. It replaces the planned
+  `ReportsUnprintableWire()` and `RecordsGeneratedModules()`, which were the same question.
+- #8 (date-method-on-element) has no Go site: the `!` noUncheckedIndexedAccess needs already avoids the bug, so no
+  `NonNullIndexedDates()`.
 - `ForPlainFunctions()` renders the bundled client mirror: plain JS factories that keep the target's workarounds,
   so the mirror speaks the build's wire. Owner direction: the wire must not depend on the target (wire-shape model).
   After it, `ForPlainFunctions()` shrinks to emit-only capabilities. `shapesWire` marks the one workaround that
@@ -239,8 +242,9 @@ Code comments at each site name the registry id, not a bug number.
   fixed tuples). Kept behind its capability, since the wire-shape model may decouple fixed tuples.
 - The short-tuple encoder's null skip needed fixed tuples on a path that never has them: removed.
 - `resolver.NewServer` keeps no error return: options come validated, so it uses `target.MustNew`.
-- Fixed-flip tests cover every Go-side capability but the two static signature tables above: emit rows for
-  walker workarounds, render rows for composite, delegate and class lookups. The registry test proves every
+- Fixed-flip tests cover every emit-side capability but the two static signature tables above: emit rows for
+  walker workarounds, render rows for composite, delegate and class lookups. The two resolver guardrails
+  (`RefusesDynamicRoots()`, `RefusesMutateStrategy()`) are design limits with their own marker tests. The registry test proves every
   capability closes when fixed, and the AST test proves only the target readers read the target.
 - `KeyCountFastPath()` shipped inverted as `SkipsKeyCountFastPath()`: every capability reads true when the
   workaround is on, so `WithFixed` turns them all off the same way.
