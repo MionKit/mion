@@ -35,10 +35,16 @@ func typedSoakModules(t *testing.T, types string) string {
 
 func typedModulesOf(t *testing.T, source string) string {
 	t.Helper()
+	return typedModulesWith(t, source, false)
+}
+
+func typedModulesWith(t *testing.T, source string, fixedTuples bool) string {
+	t.Helper()
 	session := setupInlineWith(t, map[string]string{"a.ts": source}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
 		programOpts.SingleThreaded = true
 		resolverOpts.SingleThreaded = true
 		resolverOpts.EmitMode = constants.EmitTS
+		resolverOpts.FixedTuples = fixedTuples
 	})
 	resp := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true})
 	if resp.Error != "" {
@@ -65,6 +71,24 @@ export type T = Map<string, {m: Branded; s: Set<void>}>;
 	}
 }
 
+// TestTypedEmitSoak_BrandedOptionalMemberCast: an optional branded member is written into the typed result as its T_<id>.
+func TestTypedEmitSoak_BrandedOptionalMemberCast(t *testing.T) {
+	rendered := typedSoakModules(t, `export type Branded = number & {brand: string};
+export type T = Map<string, {m?: Branded; s: Set<void>}>;
+`)
+	casts := 0
+	for _, typed := range strings.Split(rendered, "createRTFn:")[1:] {
+		typed, _, _ = strings.Cut(typed, "\n")
+		if write := regexp.MustCompile(`\.m = [\w$.\[\]]+;`).FindString(typed); write != "" {
+			t.Errorf("optional branded member written without its cast: %s", write)
+		}
+		casts += len(regexp.MustCompile(`\.m = [\w$.\[\]]+ as T_\w+;`).FindAllString(typed, -1))
+	}
+	if casts == 0 {
+		t.Fatalf("no optional branded member write rendered:\n%s", rendered)
+	}
+}
+
 // TestTypedEmitSoak_UnprintableWireCtxFnParamsAny: a ctx fn over a wire type that cannot print takes `any`, like its root.
 func TestTypedEmitSoak_UnprintableWireCtxFnParamsAny(t *testing.T) {
 	for name, types := range map[string]string{
@@ -86,13 +110,17 @@ func TestTypedEmitSoak_UnprintableWireCtxFnParamsAny(t *testing.T) {
 // TestTypedEmitSoak_OptionalMemberCtxFnStaysTyped: a ctx fn hoisted under an optional member's guard keeps its typed
 // param and reads the member with `!`, since the caller's narrowing does not reach it.
 func TestTypedEmitSoak_OptionalMemberCtxFnStaysTyped(t *testing.T) {
-	for name, tc := range map[string]struct{ types, read string }{
-		"property":     {"export type T = {a: boolean; m?: {x: string; d: Date; o?: null}};\n", "{x:v.m!.x,d:v.m!.d.toISOString()}"},
-		"tuple member": {"export type T = [k0?: {p0?: Set<undefined>[]}];\n", "if (v[0]!.p0 !== undefined)"},
+	for name, tc := range map[string]struct {
+		types, read string
+		fixedTuples bool
+	}{
+		"property":           {types: "export type T = {a: boolean; m?: {x: string; d: Date; o?: null}};\n", read: "{x:v.m!.x,d:v.m!.d.toISOString()}"},
+		"tuple member":       {types: "export type T = [k0?: {p0?: Set<undefined>[]}];\n", read: "if (v[0]!.p0 !== undefined)"},
+		"fixed tuple member": {types: "export type T = [k0?: {p0?: Set<undefined>[]}];\n", read: "if (v[0]!.p0 !== undefined)", fixedTuples: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			rendered := typedSoakModules(t, tc.types)
-			ctxFn := regexp.MustCompile(`const ctxFn\d+ = function\(v: T_\w+\)\{[^\n]*`).FindString(rendered)
+			rendered := typedModulesWith(t, soakFactories+tc.types, tc.fixedTuples)
+			ctxFn := regexp.MustCompile(`const ctxFn\d+ = function\(v: [^{]+\)\{[^\n]*`).FindString(rendered)
 			if ctxFn == "" {
 				t.Fatalf("no typed ctx fn rendered:\n%s", rendered)
 			}
@@ -118,5 +146,25 @@ func TestTypedEmitSoak_RestTupleCopyIsCast(t *testing.T) {
 	rendered := typedModulesOf(t, removeUnknownKeysFactory+"export type T = {a: string; p: [k0: Date, ...k1: URL[]]};\n")
 	if !regexp.MustCompile(`p:\[[^\n]*\.map\(function\(e\d+: T_\w+\)\{return new URL\(e\d+\.href\)\}\)\] as T_\w+`).MatchString(rendered) {
 		t.Errorf("the copied rest tuple must be cast to its T_<id>:\n%s", rendered)
+	}
+}
+
+// TestTypedEmitSoak_DecodePathsPastInPlaceUnwraps: the JSON decoder unwraps the union envelope and a merged prop's
+// sub-wrap into the same locals, yet each throw names its wire path.
+func TestTypedEmitSoak_DecodePathsPastInPlaceUnwraps(t *testing.T) {
+	rendered := typedModulesOf(t, `import {createJsonDecoderFn} from '@mionjs/run-types';
+export const decode = createJsonDecoderFn<T>();
+export type T = {k: 'a'; f: Date | number} | {k: 'b'; f: string} | Date;
+`)
+	for _, want := range []string{
+		`'number','$[0]',utl.kindOf(dec0))`,
+		`utl.invalid('union','$',utl.kindOf(u0))`,
+		`utl.invalid('union','$[1].f[0]',utl.kindOf(sub0))`,
+		`utl.invalid('union','$[1].f[1]',utl.kindOf(p1))`,
+		`'number','$[1].f[1][0]',utl.kindOf(dec1))`,
+	} {
+		if !strings.Contains(rendered, want) {
+			t.Errorf("missing %s in:\n%s", want, rendered)
+		}
 	}
 }
