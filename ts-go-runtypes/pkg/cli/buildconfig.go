@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
 // buildFlags carries the raw build-path CLI flag values plus the set of flag
@@ -191,19 +192,11 @@ func resolvePathOption(flagSet bool, flagValue, pluginValue, absCwd string) stri
 }
 
 func validateTargetConfig(merged buildOptions) error {
-	target := constants.Target(merged.target)
-	if !target.Valid() {
-		return fmt.Errorf("invalid target %q (want js | scriptc)", merged.target)
+	compileTarget := constants.Target(merged.target)
+	if _, err := target.New(compileTarget, constants.EmitMode(merged.emitMode), merged.fixedTuples); err != nil {
+		return err
 	}
-	if target.IsScriptc() {
-		if merged.emitMode != string(constants.EmitTS) {
-			return fmt.Errorf("target %q requires emit-mode %q, got %q", constants.TargetScriptc, constants.EmitTS, merged.emitMode)
-		}
-		if !merged.fixedTuples {
-			return fmt.Errorf("target %q requires fixed-tuples to be enabled", constants.TargetScriptc)
-		}
-	}
-	if merged.scriptcEntry != "" && !target.IsScriptc() {
+	if merged.scriptcEntry != "" && !compileTarget.IsScriptc() {
 		return fmt.Errorf("scriptc-entry builds a native binary, which needs target %q, got %q", constants.TargetScriptc, merged.target)
 	}
 	if merged.scriptcOut != "" && merged.scriptcEntry == "" {

@@ -1,0 +1,74 @@
+package target
+
+// One method per registry entry with a capability; each reads its entry, so marking it fixed turns it off.
+
+// StaticClassHandlers: class arms call the typed h/<id> handler and read no runtime registry.
+func (profile Profile) StaticClassHandlers() bool { return profile.active("static-class-handlers") }
+
+// DataOnlyValues: a value holds only its type's data members, so stray keys and non-data members never reach it.
+func (profile Profile) DataOnlyValues() bool { return profile.active("data-only-values") }
+
+// TypedUnionArms: unions encode and decode member by member, each through its own type.
+func (profile Profile) TypedUnionArms() bool { return profile.active("typed-union-arms") }
+
+// TypedDecodeDelegates: a plain wire-side decoder delegates to its typed-input sibling.
+func (profile Profile) TypedDecodeDelegates() bool { return profile.active("typed-decode-delegates") }
+
+// SkipsKeyCountFastPath: strict key checks scan the keys instead of comparing a key count.
+func (profile Profile) SkipsKeyCountFastPath() bool {
+	return profile.active("slow-constructor-compare")
+}
+
+// TypedUniqueItems: typed-input validators check uniqueItems inline instead of through the pure fns.
+func (profile Profile) TypedUniqueItems() bool { return profile.active("typed-unique-items") }
+
+// RefusesDynamicRoots: a marker site whose type is or holds any / unknown is refused.
+func (profile Profile) RefusesDynamicRoots() bool { return profile.active("dynamic-roots") }
+
+// RefusesMutateStrategy: a marker site asking for a mutate strategy is refused.
+func (profile Profile) RefusesMutateStrategy() bool { return profile.active("mutate-typed-structs") }
+
+// UntypedErrorCollectors: validation error lookups pass their path and error list untyped.
+func (profile Profile) UntypedErrorCollectors() bool {
+	return profile.active("typed-array-copied-into-untyped-call")
+}
+
+// CastsBrandedStringReads: a branded string member is read `as string`.
+func (profile Profile) CastsBrandedStringReads() bool {
+	return profile.active("tuple-branded-string-members")
+}
+
+// LooseJsonSchemaBuilder: the JSON schema fn returns any, cast to its doc type by the factory.
+func (profile Profile) LooseJsonSchemaBuilder() bool {
+	return profile.active("recursive-json-union-literal")
+}
+
+// UntypedSpreadTupleDecode: a short-tuple wire reaching a spread tuple is decoded untyped.
+func (profile Profile) UntypedSpreadTupleDecode() bool {
+	return profile.active("spread-tuple-parse-unchecked")
+}
+
+// LooseTemplateKeyedRecords: JSON and unknown-keys fns reaching a template-keyed record stay untyped.
+func (profile Profile) LooseTemplateKeyedRecords() bool {
+	return profile.active("template-keyed-record")
+}
+
+// LooseMixedIndexSignatures: JSON and unknown-keys fns reaching a mixed index signature stay untyped.
+func (profile Profile) LooseMixedIndexSignatures() bool {
+	return profile.active("mixed-index-signature-write")
+}
+
+// CastsStringify: encoders of types an optional function member flowed into call JSON.stringify through an unknown cast.
+func (profile Profile) CastsStringify() bool {
+	return profile.active("stringify-function-tainted-data")
+}
+
+// UntypedOptionalRestTuples: a tuple with an optional or rest element is decoded untyped.
+func (profile Profile) UntypedOptionalRestTuples() bool {
+	return profile.active("optional-rest-tuple-value")
+}
+
+// CopiesTypedCollectionsToUnknown: a typed Set or Map passed to an unknown-typed helper is copied first.
+func (profile Profile) CopiesTypedCollectionsToUnknown() bool {
+	return profile.active("typed-set-as-unknown")
+}

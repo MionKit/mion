@@ -1,0 +1,161 @@
+[
+  {
+    "id": "static-class-handlers",
+    "capability": "StaticClassHandlers",
+    "scope": "scriptc",
+    "why": "A runtime class registry is untyped: a registered class calls its typed h/<id> handler instead, and registerClassSerializer calls are rewritten to typed register fns.",
+    "sites": ["packages/run-types/src/runtypes/classSerializerRegistry.ts"]
+  },
+  {
+    "id": "data-only-values",
+    "capability": "DataOnlyValues",
+    "scope": "scriptc",
+    "why": "A typed T_<id> holds only its data members: non-data members and keys no signature admits are dropped or refused, and a non-data wire prints null (scriptc cannot spell never)."
+  },
+  {
+    "id": "typed-union-arms",
+    "capability": "TypedUnionArms",
+    "scope": "scriptc",
+    "why": "An any view of a union runs on the dynamic tier: unions encode and decode member by member, each through its own type, and an undiscriminated object union is reported."
+  },
+  {
+    "id": "typed-decode-delegates",
+    "capability": "TypedDecodeDelegates",
+    "scope": "scriptc",
+    "why": "A plain wire-side decoder delegates to its typed-input sibling through one checked cast, so its body stays on the static tier."
+  },
+  {
+    "id": "slow-constructor-compare",
+    "capability": "SkipsKeyCountFastPath",
+    "scope": "scriptc",
+    "why": "scriptc compares v.constructor dynamically, which is slower natively than the key scan the key-count fast path skips."
+  },
+  {
+    "id": "typed-unique-items",
+    "capability": "TypedUniqueItems",
+    "scope": "scriptc",
+    "why": "The uniqueItems pure fns take unknown items and run dynamic: typed-input validators check uniqueness inline, typed per item."
+  },
+  {
+    "id": "dynamic-roots",
+    "capability": "RefusesDynamicRoots",
+    "scope": "scriptc",
+    "why": "An any or unknown marker type puts the generated code on the dynamic tier, so the site is refused."
+  },
+  {
+    "id": "mutate-typed-structs",
+    "capability": "RefusesMutateStrategy",
+    "scope": "scriptc",
+    "why": "A mutate strategy transforms a typed struct in place into its wire form, which scriptc forbids, so the site is refused."
+  },
+  {
+    "id": "typed-array-copied-into-untyped-call",
+    "bug": 1,
+    "capability": "UntypedErrorCollectors",
+    "scope": "typed",
+    "why": "A typed array passed to a function scriptc runs untyped is silently copied, so the callee's writes never reach the caller."
+  },
+  {
+    "id": "tuple-branded-string-members",
+    "bug": 2,
+    "capability": "CastsBrandedStringReads",
+    "scope": "typed",
+    "why": "A string branded with a tuple parameter has no lowering for its members, nor arrays holding it for .length (SC2020).",
+    "sites": ["packages/run-types/test/features/scriptcStrictFastPath.test.ts"]
+  },
+  {
+    "id": "recursive-json-union-literal",
+    "bug": 3,
+    "capability": "LooseJsonSchemaBuilder",
+    "scope": "typed",
+    "why": "An object literal typed as a recursive JSON union throws at run time."
+  },
+  {
+    "id": "spread-tuple-parse-unchecked",
+    "bug": 4,
+    "capability": "UntypedSpreadTupleDecode",
+    "scope": "all",
+    "why": "A typed JSON.parse or cast never checks a spread tuple, so a wire reaching one is read untyped."
+  },
+  {
+    "id": "generic-mapped-type-in-generic-body",
+    "bug": 5,
+    "scope": "scriptc",
+    "why": "A mapped type over a generic parameter does not compile inside the generic body under --strict.",
+    "sites": ["packages/run-types/src/runtypes/classSerializerRegistry.ts"]
+  },
+  {
+    "id": "branded-collection-intersection",
+    "bug": 6,
+    "scope": "scriptc",
+    "why": "An array, Set or Map intersected with a brand does not compile (SC2008), so the scriptc import condition drops the brand.",
+    "sites": [
+      "packages/run-types/package.json",
+      "packages/run-types/src/formats/collectionBrand.scriptc.ts"
+    ],
+    "guide": "scriptc's type check ignores the params of `TF.FormattedArray`, `TF.FormattedSet` and `TF.FormattedMap`: two with different params are the same type there."
+  },
+  {
+    "id": "recursive-union-set-map-arm",
+    "bug": 7,
+    "scope": "scriptc",
+    "why": "A recursive union with a Set or Map arm does not compile (SC2009). Nothing works around it yet."
+  },
+  {
+    "id": "date-method-on-element",
+    "bug": 8,
+    "scope": "typed",
+    "why": "A Date method called on an array element has no lowering; the `!` typed-input validators add for noUncheckedIndexedAccess already avoids it."
+  },
+  {
+    "id": "typed-set-recursive-union-from-untyped",
+    "bug": 9,
+    "scope": "scriptc",
+    "why": "A typed Set of a recursive union, passed from untyped code, throws, so the uniqueItems and canonical JSON pure fns take unknown.",
+    "sites": ["packages/run-types/src/runtypes/pure-fns-utils.ts"]
+  },
+  {
+    "id": "template-keyed-record",
+    "bug": 10,
+    "capability": "LooseTemplateKeyedRecords",
+    "scope": "all",
+    "why": "A record keyed by a template literal does not compile under --strict (SC2006), so its JSON and unknown-keys fns stay untyped."
+  },
+  {
+    "id": "mixed-index-signature-write",
+    "bug": 11,
+    "capability": "LooseMixedIndexSignatures",
+    "scope": "all",
+    "why": "A keyed write into an object whose declared fields differ from its index signature does not compile (SC1090), so its JSON and unknown-keys fns stay untyped."
+  },
+  {
+    "id": "stringify-function-tainted-data",
+    "bug": 12,
+    "capability": "CastsStringify",
+    "scope": "typed",
+    "why": "A data type an optional function member flowed into cannot be JSON.stringify'd (SC3001), so encoders of such types call it through an unknown cast."
+  },
+  {
+    "id": "optional-rest-tuple-value",
+    "bug": 13,
+    "capability": "UntypedOptionalRestTuples",
+    "scope": "typed",
+    "why": "A tuple type with an optional or rest element cannot hold a value (SC2001), so a decoded one stays untyped.",
+    "sites": [
+      "packages/rpc-router/src/middlewares/fetchMetadata.ts",
+      "packages/rpc-client/src/middlewares/fetchMetadata.ts"
+    ]
+  },
+  {
+    "id": "typed-set-as-unknown",
+    "bug": 14,
+    "capability": "CopiesTypedCollectionsToUnknown",
+    "scope": "scriptc",
+    "why": "A typed Set or Map cannot be passed where ReadonlySet<unknown> or ReadonlyMap<unknown, unknown> is expected (SC1090), so the uniqueItems helper gets an unknown copy.",
+    "pins": [
+      "scripts/core/scriptc-suites.mjs:features/uniqueItemsDeepCollections",
+      "scripts/core/scriptc-suites.mjs:features/uniqueItemsFallback"
+    ],
+    "guide": "`uniqueItems` on a `Set` or `Map` does not build with the Node target."
+  }
+]
