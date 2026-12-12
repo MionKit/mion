@@ -31,6 +31,16 @@ with the bundled lane alone (`cd packages/rpc-client && pnpm exec vitest run -c 
   or a process-wide cache. One lane's inline-vs-hoisted choice leaks into the other.
 - Fix the leak so the compiled code does not depend on which lanes run beside it.
 
+## More evidence (2026-12-12)
+
+- Still fails on `main` at 24ac6fe: 3 of 3 full `pnpm test` runs. The diff is the same: the lane server's
+  `Xhuv_vIhEiGQ` declares `const ctxFn0 = function(…){…}` in its body (the hoisted prologue of disk cache format v7,
+  `Walker.createFnInContext`), and the bundle's copy declares `Xhuv_yW5Zu0X` in its place.
+- Suspect the Go disk cache: a body cached by one program (with its `ctxFn` prologue) is reused by another program
+  that emits that block as its own type function, or the reverse. Look for a body-shaping input missing from the cache
+  key, and fix the key, not the test.
+- Test: a Go test that builds the same type in both contexts from one cache dir and expects the same body.
+
 ## Done when
 
 - `pnpm exec vitest run --project 'client*'` and `pnpm test` pass, the bundled lane alone still passes.
