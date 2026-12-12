@@ -312,7 +312,12 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		{Kind: reflection.KindTupleMember, Child: makeRef("num")},
 		{Kind: reflection.KindTupleMember, Flags: []string{"rest"}, Child: makeRef("str")},
 	}}
+	overlapping := &reflection.RunType{ID: "ovl", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("str")},
+		{Kind: reflection.KindIndexSignature, Index: makeRef("num"), Child: makeRef("num")},
+	}}
 	refs := map[string]*reflection.RunType{
+		"ovl":   overlapping,
 		"spr":   spreadTuple,
 		"num":   numRT,
 		"mix":   mixedObj,
@@ -349,6 +354,7 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		{"pjs/mixedIndexSig", mixedObj, "pjs", false, true, false},
 		{"prs/typed/mixedIndexSig", mixedObj, "prs", true, true, false},
 		{"pjs/sameIndexSig", sameObj, "pjs", false, false, false},
+		{"rjs/typed/overlappingIndexSigs", overlapping, "rjs", true, true, false},
 		{"pjs/spreadTuple", spreadTuple, "pjs", false, true, false},
 		{"pjs/spreadTuple/fixed", spreadTuple, "pjs", false, false, true},
 		{"prs/typed/spreadTuple", spreadTuple, "prs", true, true, false},
@@ -749,6 +755,39 @@ func TestTypedWire_RukDropsFunctionMemberUnderScriptc(t *testing.T) {
 		code, _, _ := walker.Compile()
 		if got := strings.Contains(JsText(code), "f:v.f"); got == scriptc {
 			t.Errorf("scriptc=%v: shares f = %v, want %v:\n%s", scriptc, got, !scriptc, JsText(code))
+		}
+	}
+}
+
+// A mixed or template-keyed index signature runs loose: its keyed writes go into an untyped target, never a W_/T_ one.
+func TestTypedWire_LooseIndexSigBuildsUntypedTarget(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	tpl := &reflection.RunType{ID: "tpl", Kind: reflection.KindTemplateLiteral}
+	mixed := &reflection.RunType{ID: "mix", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
+		{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("num")},
+	}}
+	templated := &reflection.RunType{ID: "tk", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindIndexSignature, Index: makeRef("tpl"), Child: makeRef("num")},
+	}}
+	refs := map[string]*reflection.RunType{"str": str, "num": num, "tpl": tpl, "mix": mixed, "tk": templated}
+	for _, rt := range []*reflection.RunType{mixed, templated} {
+		for _, tc := range []struct {
+			tag     string
+			emitter Emitter
+		}{{"pjs", PrepareForJsonCloneEmitter{}}, {"rjs", RestoreFromJsonCloneEmitter{}}} {
+			walker := newTypedWireTestWalker(rt, tc.tag, tc.emitter, refs)
+			walker.FixedTuples = true
+			walker.Scriptc = true
+			if tc.tag == "pjs" {
+				walker.VariantOptions = nil
+			}
+			code, _, _ := walker.Compile()
+			ts := TsText(walker.ContextLines() + code)
+			if strings.Contains(ts, "const _r: ") || strings.Contains(ts, "const r0: ") {
+				t.Errorf("%s/%s: keyed-write target is typed:\n%s", tc.tag, rt.ID, ts)
+			}
 		}
 	}
 }

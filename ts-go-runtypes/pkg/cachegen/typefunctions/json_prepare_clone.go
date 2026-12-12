@@ -380,9 +380,13 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v string, props []saf
 		arms = append(arms, indexArm{keyGuard: keyGuard, key: indexKey(sig, ctx, keyVar), valueExpr: expr})
 	}
 	var builder strings.Builder
-	builder.WriteString("const _r" + cloneTypeAnn(rt, ctx) + " = {")
+	ann, initCast := cloneTypeAnn(rt, ctx), cloneObjectInitCast(rt, ctx)
+	if untypedIndexTarget(rt, ctx.ResolveRef) {
+		ann, initCast = "", ""
+	}
+	builder.WriteString("const _r" + ann + " = {")
 	writeRequiredPropLiteralEntries(&builder, props)
-	builder.WriteString("}" + cloneObjectInitCast(rt, ctx) + ";")
+	builder.WriteString("}" + initCast + ";")
 	if len(arms) > 0 {
 		writeIndexWalkOpen(&builder, v, keyVar, skipNames)
 		copyRaw := true

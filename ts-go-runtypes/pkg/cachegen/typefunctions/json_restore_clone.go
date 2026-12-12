@@ -152,7 +152,7 @@ func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 }
 
 func restoreShapeTypeAnn(rt *reflection.RunType, ctx *EmitContext, records bool) string {
-	if !canTypeRestoreShape(rt, ctx, records) {
+	if !canTypeRestoreShape(rt, ctx, records) || untypedIndexTarget(rt, ctx.ResolveRef) {
 		return ""
 	}
 	return ctx.walker.tsAnn(": " + restoreObjectTypeRef(rt, ctx))
