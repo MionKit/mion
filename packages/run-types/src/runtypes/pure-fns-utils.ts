@@ -112,6 +112,7 @@ export const canonicalJson = registerPureFnFactory(function () {
   // JSON equality as a string key: numbers by mathematical value (0 and -0 collide), objects by unordered key set, arrays by order.
   // The runtime twin the mock walker uses is `canonicalJson` in mocking/structuralFormat.ts; the two MUST agree or mocks drift from validators.
   // A primitive's key carries its `typeof` prefix, so the string '{}' and the value {} are different entries.
+  // A Date, Map or Set keys as its JSON wire form (ISO string, entries array), since it has no own keys to compare.
   // Recursion rides a factory-LOCAL const: a factory body is inlined without its lexical environment, so self-naming reads as an outer capture (purefn-reads-outer-variable).
   // Walks any JSON value, so it stays on scriptc's dynamic tier.
   // oxfmt-ignore
@@ -120,6 +121,8 @@ export const canonicalJson = registerPureFnFactory(function () {
       return typeof value === 'string' ? JSON.stringify(value) : typeof value + ':' + String(value);
     }
     if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+    if (value instanceof Date) return canonical(value.toJSON());
+    if (value instanceof Map || value instanceof Set) return canonical(Array.from(value));
     return (
       '{' +
       Object.keys(value)
