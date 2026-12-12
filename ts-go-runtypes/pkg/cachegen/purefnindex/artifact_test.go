@@ -2,6 +2,7 @@ package purefnindex
 
 import (
 	"bytes"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -134,5 +135,43 @@ func TestRelativeToRoot_KeepsAPathOutsideTheRootAbsolute(t *testing.T) {
 	}
 	if got := RelativeToRoot("/app", "/application/a.ts"); got != "/application/a.ts" {
 		t.Fatalf("a sibling sharing the prefix: got %q", got)
+	}
+}
+
+func TestArtifactSignature_ShipsOnlyPublicImports(t *testing.T) {
+	// Two types of one source file reach two public entries; a third reaches the same entry as the first.
+	public := &entrymodules.TypedPureFn{Sig: "(a: T$a.Opts, b: T$b.Mode, c: T$c.Id) => string", Imports: []entrymodules.TypeImport{
+		{Alias: "T$a", Spec: "rtsrc:/abs/pkg/src/opts.ts", Public: "@acme/x/opts"},
+		{Alias: "T$b", Spec: "rtsrc:/abs/pkg/src/opts.ts", Public: "@acme/x"},
+		{Alias: "T$c", Spec: "rtsrc:/abs/pkg/src/id.ts", Public: "@acme/x/opts"},
+	}}
+	opts, root := purefunctions.TypeAlias("@acme/x/opts"), purefunctions.TypeAlias("@acme/x")
+	sig, imports := artifactSignature("@acme/x", public)
+	wantImports := []ArtifactTypeImport{{Alias: opts, Spec: "@acme/x/opts"}, {Alias: root, Spec: "@acme/x"}}
+	if want := "(a: " + opts + ".Opts, b: " + root + ".Mode, c: " + opts + ".Id) => string"; sig != want || !reflect.DeepEqual(imports, wantImports) {
+		t.Fatalf("public signature: sig=%q imports=%+v", sig, imports)
+	}
+	if strings.Contains(sig, "/abs/") || strings.Contains(fmt.Sprint(imports), "/abs/") {
+		t.Fatal("a shipped row names a path")
+	}
+	row := ArtifactIndexRow{Sig: sig, TypeImports: imports}
+	if back := row.signature(); back == nil || back.Sig != sig || back.Imports[0].Spec != "@acme/x/opts" || back.Imports[0].Public != "@acme/x/opts" {
+		t.Fatalf("read back: %+v", back)
+	}
+	runTypes := &entrymodules.TypedPureFn{Sig: "(a: T$r.RunType) => string", Imports: []entrymodules.TypeImport{{Alias: "T$r", Public: "@mionjs/run-types"}}}
+	if sig, _ := artifactSignature("@acme/x", runTypes); sig == "" {
+		t.Fatal("a run-types type must ship")
+	}
+	for name, imports := range map[string][]entrymodules.TypeImport{
+		"no public entry":    {{Alias: "T$y", Spec: "rtsrc:/abs/pkg/src/y.ts"}},
+		"another package":    {{Alias: "T$y", Spec: "@other/y", Public: "@other/y"}},
+		"a prefix lookalike": {{Alias: "T$y", Spec: "@acme/xy", Public: "@acme/xy"}},
+	} {
+		if sig, imports := artifactSignature("@acme/x", &entrymodules.TypedPureFn{Sig: "(a: T$y.Y) => string", Imports: imports}); sig != "" || imports != nil {
+			t.Errorf("%s must ship untyped: sig=%q imports=%+v", name, sig, imports)
+		}
+	}
+	if (ArtifactIndexRow{}).signature() != nil {
+		t.Fatal("a row with no sig has no signature")
 	}
 }

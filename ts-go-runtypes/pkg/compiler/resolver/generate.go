@@ -115,7 +115,7 @@ func generateToDisk(outDir string, modules map[string]string, ext string) ([]str
 	// The on-disk files must resolve natively in any bundler; the wire sources keep the virtual specifiers.
 	onDisk := make(map[string]string, len(modules))
 	for basename, source := range modules {
-		onDisk[basename] = relativizeModuleImports(basename, source, ext)
+		onDisk[basename] = relativizeTypeSources(filepath.Join(typesDir, filepath.FromSlash(basename)), relativizeModuleImports(basename, source, ext))
 	}
 	if _, err := materializeModules(typesDir, onDisk, ext); err != nil {
 		return nil, unwritableOutDirError(typesDir, err)

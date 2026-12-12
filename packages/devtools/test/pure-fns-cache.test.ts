@@ -197,7 +197,7 @@ export const trim = registerPureFn((s: string): string => s.trim());
 import {trim} from './dep.ts';
 export const trimTwice = registerPureFnFactory(function (utl: RTUtils) {
   const once = utl.getPureFn(trim);
-  return function _f(s: string) { return once(once(s)); };
+  return function _f(s: string): string { return once(once(s)); };
 });
 `,
     };
@@ -304,13 +304,13 @@ export const cpf = registerPureFnFactory(factory);
       'collide.ts': `import {registerPureFnFactory} from '@mionjs/run-types/runtime';
 {
   const collideFn = registerPureFnFactory(function () {
-    return function v1() { return 1; };
+    return function v1(): number { return 1; };
   });
   void collideFn;
 }
 {
   const collideFn = registerPureFnFactory(function () {
-    return function v2() { return 2; };
+    return function v2(): number { return 2; };
   });
   void collideFn;
 }

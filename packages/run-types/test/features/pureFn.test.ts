@@ -33,8 +33,8 @@ function requirePureFnByKey(key: string): unknown {
   return fn;
 }
 
-type StringParams = {isLowercase?: boolean; isNumeric?: boolean};
-type Params = {isA?: boolean; isB?: boolean};
+export type StringParams = {isLowercase?: boolean; isNumeric?: boolean};
+export type Params = {isA?: boolean; isB?: boolean};
 
 // FACTORY form: the argument is a factory, emitted as-is, so its one-time setup
 // (the regexp below) runs once.

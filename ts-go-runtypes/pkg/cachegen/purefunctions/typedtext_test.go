@@ -10,11 +10,15 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 )
 
+// typedEntry extracts the registration bound to name; the copier's tests type the body, so the signature rule's
+// own codes (signature_test.go) are left out.
 func typedEntry(t *testing.T, files map[string]string, name string) Entry {
 	t.Helper()
 	entries, diags := extractFromOverlay(t, files)
-	if len(diags) != 0 {
-		t.Fatalf("unexpected diagnostics: %+v", diags)
+	for _, diag := range diags {
+		if diag.Code != diagnostics.CodePureFnUntypedSignature && diag.Code != diagnostics.CodePureFnSignatureTypeNotExported {
+			t.Fatalf("unexpected diagnostics: %+v", diags)
+		}
 	}
 	return entryNamed(t, entries, name)
 }
@@ -435,7 +439,8 @@ import {registerPureFnFactory} from '@mionjs/run-types/runtime';
 import type {T1} from './types.ts';
 export const walk = registerPureFnFactory(function () {
   type Local = {a: string};
-  return function _walk(value: T1, local: Local): boolean {
+  return function _walk(value: T1): boolean {
+    const local: Local = {a: ''};
     return value !== undefined && local.a !== '';
   };
 });`,

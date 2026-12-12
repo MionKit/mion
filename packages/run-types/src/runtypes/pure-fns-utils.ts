@@ -31,9 +31,10 @@ declare const Bun: unknown;
 
 export const getUnknownKeysFromArray = registerPureFnFactory(function () {
   // Stops one key past `max`, so a huge body stays cheap and the extra key tells the caller more were cut.
+  // `keys` is `string[]`, the generated key lists' type: scriptc passes them with no copy.
   // Reads keys a struct type cannot declare, so it stays on scriptc's dynamic tier whatever the parameter type.
   // oxfmt-ignore
-  return function _getUnknownKeysFromArray(obj: object, keys: StrNumber[], max: number): StrNumber[] { // scriptc-allow SC6107
+  return function _getUnknownKeysFromArray(obj: object, keys: string[], max: number): (string | number)[] { // scriptc-allow SC6107
     const unknownKeys: StrNumber[] = [];
     for (const prop in obj) {
       let found = false;
@@ -86,7 +87,7 @@ export const countEnumKeys = registerPureFnFactory(function () {
 export const hasUnknownKeysFromArray = registerPureFnFactory(function () {
   // Dynamic tier by design, as _getUnknownKeysFromArray.
   // oxfmt-ignore
-  return function _hasUnknownKeysFromArray(obj: object, keys: StrNumber[]): boolean { // scriptc-allow SC6107
+  return function _hasUnknownKeysFromArray(obj: object, keys: string[]): boolean { // scriptc-allow SC6107
     for (const prop in obj) {
       let found = false;
       for (let j = 0; j < keys.length; j++) {

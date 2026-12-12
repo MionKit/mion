@@ -104,13 +104,13 @@ const LEGACY_DTS = `import type {PureFnId} from '@mionjs/run-types/runtime';
 export declare const padId: PureFnId<'${PAD_ID}'>;
 `;
 
-// Annotation-free, so the plugin's rewritten output runs as plain ESM (the compile lane adds the typed marker pair).
+// The plugin's rewritten output runs as a .mts file, Node stripping its types (the compile lane adds the typed marker pair).
 // Lowering leaves the imports unused, so a TypeScript emit drops them: the served bodies are all the program has.
 const consumerBody = (titleId: string): string => `import {registerPureFnFactory, getRTUtils} from '@mionjs/run-types/runtime';
 import {isoDay} from '@acme/dates';
 
 export const stamp = registerPureFnFactory(function (utl) {
-  return function _stamp(label, day) { return utl.getPureFn(isoDay)(label, day); };
+  return function _stamp(label: string, day: string): string { return utl.getPureFn(isoDay)(label, day); };
 });
 
 export const report = () => {
@@ -131,7 +131,7 @@ export const report = () => {
 const legacyMain = `import {registerPureFnFactory} from '@mionjs/run-types/runtime';
 import {padId} from '@acme/legacy';
 export const pad = registerPureFnFactory(function (utl) {
-  return function _pad(n) { return utl.getPureFn(padId)(n); };
+  return function _pad(n: number): string { return utl.getPureFn(padId)(n); };
 });
 `;
 const viteMain = (titleId: string): string =>
@@ -365,8 +365,8 @@ describe('pure fns served across packages: dist lane, src lane, and the unbuilt 
 
     expectOwnArtifact(app, '@acme/app-vite');
 
-    fs.writeFileSync(path.join(app, 'main.mjs'), code);
-    expectReport(runNode(path.join(app, 'main.mjs'), app));
+    fs.writeFileSync(path.join(app, 'main.mts'), code);
+    expectReport(runNode(path.join(app, 'main.mts'), app));
   });
 
   register('app-compile: `mion compile` serves the same bodies and the program runs', () => {

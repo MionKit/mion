@@ -654,6 +654,12 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'purefn',
     slots: ['name'],
   },
+  'purefn-signature-type-not-exported': {
+    headline: 'Type `{type}` in the signature of pure fn `{fn}` cannot be imported: {reason}.',
+    level: 'error',
+    family: 'purefn',
+    slots: ['type', 'fn', 'reason'],
+  },
   'purefn-src-untyped': {
     headline: 'Pure fns of `{package}` are served untyped: its shipped sources could not be typed: {reason}.',
     level: 'runtimeError',
@@ -665,6 +671,12 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     level: 'runtimeError',
     family: 'purefn',
     slots: ['fn', 'count', 'limit', 'names'],
+  },
+  'purefn-untyped-signature': {
+    headline: 'Pure fn `{fn}` needs written parameter and return types: {reason}.',
+    level: 'error',
+    family: 'purefn',
+    slots: ['fn', 'reason'],
   },
   'purefn-uses-await': {
     headline: '`async`/`await` is not allowed inside a pure-fn factory body.',

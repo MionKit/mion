@@ -7,6 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/core"
+	"github.com/microsoft/typescript-go/shim/parser"
+	"github.com/microsoft/typescript-go/shim/scanner"
+	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
@@ -214,6 +219,13 @@ func compareExport(t *testing.T, name, bothModule, typedModule string) {
 // modulePrelude is a module's text before its export, minus what emitMode ts adds there (type-only imports, `declare
 // const` lines, the typed ini parameters).
 func modulePrelude(text string) string {
+	// A pure fn's same-name fn type is a typed-only declaration.
+	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: "/prelude.ts", Path: tspath.Path("/prelude.ts")}, text, core.ScriptKindTS)
+	for i := len(sourceFile.Statements.Nodes) - 1; i >= 0; i-- {
+		if statement := sourceFile.Statements.Nodes[i]; statement.Kind == ast.KindTypeAliasDeclaration {
+			text = text[:scanner.SkipTrivia(text, statement.Pos())] + strings.TrimPrefix(text[statement.End():], "\n")
+		}
+	}
 	var lines []string
 	for _, line := range strings.SplitAfter(text, "\n") {
 		if !strings.HasPrefix(line, "import type ") && !strings.HasPrefix(line, "declare const ") {

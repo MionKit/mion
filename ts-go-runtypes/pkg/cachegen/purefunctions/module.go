@@ -32,8 +32,10 @@ func CollectEntries(entries []Entry, emitMode constants.EmitMode) entrymodules.G
 			codeArg = jsquote.Single(entry.Code)
 		}
 		createPureFnArg := ""
+		var typedPureFn *entrymodules.TypedPureFn
 		if emitMode.EmitsTypes() {
 			createPureFnArg = createPureFnTS(entry.Code, entry.TypedCode, entry.ParamNames)
+			typedPureFn = entry.Signature
 		} else if emitMode.EmitsFactory() {
 			createPureFnArg = createPureFnJS(entry.Code, entry.ParamNames)
 		}
@@ -48,11 +50,12 @@ func CollectEntries(entries []Entry, emitMode constants.EmitMode) entrymodules.G
 		// instead of cascading — its real registration happens at its own
 		// registerPureFnFactory call site when the defining module loads.
 		graph.Add(&entrymodules.Entry{
-			Key:      entry.Key(),
-			Kind:     entrymodules.KindPureFn,
-			Args:     args,
-			SoftDeps: append([]string(nil), entry.PureFnDependencies...),
-			Ambient:  ambientNames(entry.Code, emitMode),
+			Key:         entry.Key(),
+			Kind:        entrymodules.KindPureFn,
+			Args:        args,
+			SoftDeps:    append([]string(nil), entry.PureFnDependencies...),
+			Ambient:     ambientNames(entry.Code, emitMode),
+			TypedPureFn: typedPureFn,
 		})
 	}
 	return graph

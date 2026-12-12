@@ -46,6 +46,8 @@ Read before adding a diagnostic code or picking its Level.
     the app and its single route calls run. Lowering one keeps a build going while a batch is being written.
   - Exception: `purefn-too-many-copied-types` is `LevelRuntimeError` though the code works: over 20 types copied
     into one typed pure-fn module. A build fails so the size gets seen; dev keeps running.
+  - Exception: `purefn-untyped-signature` + `purefn-signature-type-not-exported` are `LevelError` though the entry
+    still ships, untyped. The owner rule: every pure fn has a written, importable signature, on every target.
 - Read the emit path, not the intent. Answer question 1 from what the code does.
   - Pure-fn family was documented as fatal as a block and mostly is not.
   - Only `purefn-destructured-param` withholds output; a purity violation compiles + ships the offending body.

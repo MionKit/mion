@@ -1123,6 +1123,15 @@
       "example": null
     },
     {
+      "code": "purefn-signature-type-not-exported",
+      "subsystem": "pure-functions",
+      "level": "error",
+      "headline": "Type `{type}` in the signature of pure fn `{fn}` cannot be imported: {reason}.",
+      "summary": "Generated code imports the types a pure function's parameters and return value name, so each must be exported from the top level of its module, and a type from another package must be exported by one of the entries its package.json `exports` lists. Export the type, or move it out of the function to the top of the module and export it there.",
+      "fix": "export interface TrimOptions {\n  max: number;\n}\nexport const trimTo = registerPureFn((value: string, options: TrimOptions): string => value.slice(0, options.max));",
+      "example": null
+    },
+    {
       "code": "purefn-src-untyped",
       "subsystem": "pure-functions",
       "level": "runtimeError",
@@ -1137,7 +1146,16 @@
       "level": "runtimeError",
       "headline": "Pure fn `{fn}` copies {count} types into its typed module, more than {limit}: {names}.",
       "summary": "A typed build (`--emit-mode ts`, which a native build uses) copies every type a pure function names into its module, and every type those name. A large model or a package type can pull in hundreds, copied again for each pure function. Type the parameters with a small local type holding only the fields the function reads.",
-      "fix": "interface UserName {\n  name: string;\n}\nconst greet = registerPureFn((user: UserName): string => 'hi ' + user.name);",
+      "fix": "export interface UserName {\n  name: string;\n}\nconst greet = registerPureFn((user: UserName): string => 'hi ' + user.name);",
+      "example": null
+    },
+    {
+      "code": "purefn-untyped-signature",
+      "subsystem": "pure-functions",
+      "level": "error",
+      "headline": "Pure fn `{fn}` needs written parameter and return types: {reason}.",
+      "summary": "Generated code calls a pure function through the type written on it, so `registerPureFn` and `registerPureFnFactory` need a type on every parameter and on the return value of the function they register (for a factory: the function it returns). The type is never inferred. The override functions and batch mappers are exempt: their type comes from the function they are passed to.",
+      "fix": "export const trimTo = registerPureFn((value: string, max: number): string => value.slice(0, max));",
       "example": null
     },
     {

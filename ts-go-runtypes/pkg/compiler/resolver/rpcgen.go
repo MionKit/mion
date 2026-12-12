@@ -147,7 +147,7 @@ func generateRpc(outDir string, collection rpcCollection, emitMode constants.Emi
 	}
 	files := make(map[string]string, len(rendered)+1)
 	for basename, source := range rendered {
-		files[basename] = relativizeModuleImports(basename, source, moduleExt(emitMode))
+		files[basename] = relativizeTypeSources(filepath.Join(rpcDir, filepath.FromSlash(basename)), relativizeModuleImports(basename, source, moduleExt(emitMode)))
 	}
 	files[batchesModuleBasename] = renderBatchesModule(collection.sites, collection.entries, moduleExt(emitMode))
 	if err := os.MkdirAll(rpcDir, 0o755); err != nil {

@@ -141,7 +141,7 @@ func TestExtract_HappyPath_ArrowFunction(t *testing.T) {
 		"a.ts": `
 import {registerPureFnFactory} from '@mionjs/run-types/runtime';
 export const arrowFn = registerPureFnFactory((jUtils) => {
-  return function _fn(x: number) {
+  return function _fn(x: number): number {
     return x;
   };
 });`,
@@ -177,7 +177,7 @@ func TestExtract_NameUnwrapsThroughSatisfies(t *testing.T) {
 	entries, diags := extractFromOverlay(t, map[string]string{
 		"a.ts": `
 import {registerPureFnFactory} from '@mionjs/run-types/runtime';
-export const wrapped = (registerPureFnFactory(function () { return function () { return 1; }; }) as string);`,
+export const wrapped = (registerPureFnFactory(function () { return function (): number { return 1; }; }) as string);`,
 	})
 	if len(diags) != 0 {
 		t.Fatalf("unexpected diagnostics: %+v", diags)
@@ -247,7 +247,7 @@ func TestExtract_NonLiteralID_RidesThrough(t *testing.T) {
 		"a.ts": `
 import {registerPureFnFactory} from '@mionjs/run-types/runtime';
 declare const dynamicId: string;
-export const fn = registerPureFnFactory(function () { return function () {}; }, dynamicId);`,
+export const fn = registerPureFnFactory(function () { return function (): void {}; }, dynamicId);`,
 	})
 	if len(entries) != 1 || entries[0].BindingName != "fn" {
 		t.Fatalf("expected the entry under its own id, got %+v", entries)
@@ -298,10 +298,10 @@ func TestExtract_SameBodyTwiceIsOneEntry(t *testing.T) {
 		"a.ts": `
 import {registerPureFnFactory} from '@mionjs/run-types/runtime';
 var first = registerPureFnFactory(function () {
-  return function _fn() { return 1; };
+  return function _fn(): number { return 1; };
 });
 var second = registerPureFnFactory(function () {
-  return function _fn() { return 1; };
+  return function _fn(): number { return 1; };
 });`,
 	})
 	if len(entries) != 1 {
@@ -319,10 +319,10 @@ func TestExtract_DifferentBodiesGetDifferentIDs(t *testing.T) {
 		"a.ts": `
 import {registerPureFnFactory} from '@mionjs/run-types/runtime';
 var asJSONString = registerPureFnFactory(function () {
-  return function v1() { return 1; };
+  return function v1(): number { return 1; };
 });
 var asJSONString = registerPureFnFactory(function () {
-  return function v2() { return 2; };
+  return function v2(): number { return 2; };
 });`,
 	})
 	if len(entries) != 2 {
@@ -369,7 +369,7 @@ func TestExtract_RenamedImport(t *testing.T) {
 	entries, diags := extractFromOverlay(t, map[string]string{
 		"a.ts": `
 import {registerPureFnFactory as regPF} from '@mionjs/run-types/runtime';
-export const doubled = regPF(() => (n: number) => n * 2);`,
+export const doubled = regPF(() => (n: number): number => n * 2);`,
 	})
 	if len(diags) != 0 {
 		t.Fatalf("unexpected diagnostics: %+v", diags)

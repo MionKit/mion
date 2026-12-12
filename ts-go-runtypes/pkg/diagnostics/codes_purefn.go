@@ -46,6 +46,12 @@ const (
 	// different body or name. LevelError: an id is one body, so serving either would silently pick
 	// one build over the other.
 	CodePureFnArtifactConflict = "purefn-artifact-conflict"
+	// CodePureFnUntypedSignature: a registerPureFn / registerPureFnFactory fn misses a parameter or return type. LevelError:
+	// a typed caller fetches the fn by that written signature, so there is no type to give it.
+	CodePureFnUntypedSignature = "purefn-untyped-signature"
+	// CodePureFnSignatureTypeNotExported: a type the signature names cannot be imported by the generated module.
+	// LevelError, as purefn-untyped-signature.
+	CodePureFnSignatureTypeNotExported = "purefn-signature-type-not-exported"
 	// CodePureFnTooManyCopiedTypes is a RuntimeError as the code works: a build fails so the size is seen, dev runs on.
 	CodePureFnTooManyCopiedTypes = "purefn-too-many-copied-types"
 )
@@ -146,11 +152,25 @@ const myFn = registerPureFnFactory((utl) => (input) => utl.usePureFn(slugify)(in
 			Headline: "Pure fn `{fn}` differs between `{first}` and `{second}`.",
 			Summary:  "Two `mion-pure-fns/` directories of the same installed package give this id a different body or name, so one is stale or comes from another build. One id must mean one body under one name, so the build stops rather than pick one. Rebuild the package so every output directory has the same `mion-pure-fns/`, or delete the stale copy.",
 		},
+		{Code: CodePureFnUntypedSignature, Family: FamilyPureFn, Level: LevelError, Scope: ScopeNotSource, Title: "Pure function without written parameter and return types",
+			Headline: "Pure fn `{fn}` needs written parameter and return types: {reason}.",
+			Summary:  "Generated code calls a pure function through the type written on it, so `registerPureFn` and `registerPureFnFactory` need a type on every parameter and on the return value of the function they register (for a factory: the function it returns). The type is never inferred. The override functions and batch mappers are exempt: their type comes from the function they are passed to.",
+			Fix:      `export const trimTo = registerPureFn((value: string, max: number): string => value.slice(0, max));`,
+			// No Example: the example scan does not extract pure fns, so neither signature code fires there.
+		},
+		{Code: CodePureFnSignatureTypeNotExported, Family: FamilyPureFn, Level: LevelError, Scope: ScopeNotSource, Title: "Pure function signature names a type that is not exported",
+			Headline: "Type `{type}` in the signature of pure fn `{fn}` cannot be imported: {reason}.",
+			Summary:  "Generated code imports the types a pure function's parameters and return value name, so each must be exported from the top level of its module, and a type from another package must be exported by one of the entries its package.json `exports` lists. Export the type, or move it out of the function to the top of the module and export it there.",
+			Fix: `export interface TrimOptions {
+  max: number;
+}
+export const trimTo = registerPureFn((value: string, options: TrimOptions): string => value.slice(0, options.max));`,
+		},
 		{Code: CodePureFnTooManyCopiedTypes, Family: FamilyPureFn, Level: LevelRuntimeError, Scope: ScopeNotSource, Raised: RaisedTypedEmit, Title: "Pure fn copies too many types into its typed module",
 			// No Example: it needs more than 20 copied types and a typed build, which the example scan does not run.
 			Headline: "Pure fn `{fn}` copies {count} types into its typed module, more than {limit}: {names}.",
 			Summary:  "A typed build (`--emit-mode ts`, which a native build uses) copies every type a pure function names into its module, and every type those name. A large model or a package type can pull in hundreds, copied again for each pure function. Type the parameters with a small local type holding only the fields the function reads.",
-			Fix: `interface UserName {
+			Fix: `export interface UserName {
   name: string;
 }
 const greet = registerPureFn((user: UserName): string => 'hi ' + user.name);`,

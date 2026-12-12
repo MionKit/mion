@@ -1041,8 +1041,13 @@ func typedRows(t *testing.T, overlay map[string]string, root string, typed bool)
 	store := NewStore(fs)
 	store.Bind(fs, Host{SingleThreaded: true, Cache: purefunctions.NewFileCache(typed)})
 	idx := store.Package(root)
-	if idx.Err != nil || idx.FromSource || len(idx.IDs()) == 0 || len(idx.typedCode) != 0 {
-		t.Fatalf("want an artifact index without typedCode, got err=%v fromSource=%v ids=%d typed=%d", idx.Err, idx.FromSource, len(idx.IDs()), len(idx.typedCode))
+	if idx.Err != nil || idx.FromSource || len(idx.IDs()) == 0 {
+		t.Fatalf("want an artifact index, got err=%v fromSource=%v ids=%d", idx.Err, idx.FromSource, len(idx.IDs()))
+	}
+	for id, row := range idx.typedCode {
+		if row.code != "" || row.signature == nil {
+			t.Fatalf("want every shipped row signed and without typedCode, %s has code=%v signature=%v", id, row.code != "", row.signature != nil)
+		}
 	}
 	srcReads := func() int {
 		count := 0
@@ -1061,6 +1066,9 @@ func typedRows(t *testing.T, overlay map[string]string, root string, typed bool)
 			t.Fatalf("%s not served", id)
 		}
 		byName[row.BindingName] = row.TypedCode != ""
+		if row.Signature == nil {
+			t.Errorf("%s lost its shipped signature", row.BindingName)
+		}
 		if afterFirst < 0 {
 			afterFirst = srcReads()
 		}

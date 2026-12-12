@@ -414,7 +414,7 @@ export declare const slugify: PureFnId<string>;`,
 import {registerPureFnFactory} from '@mionjs/run-types/runtime';
 import {slugify} from '@acme/text';
 export const titleOf = registerPureFnFactory(function (utl) {
-  return function _f(s: string) { return utl.getPureFn(slugify)(s); };
+  return function _f(s: string): unknown { return utl.getPureFn(slugify)(s); };
 });`,
 	}
 	const slugifyID = "@acme/text:slug00000000000"

@@ -9,6 +9,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/comptimeargs"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
@@ -28,6 +29,8 @@ type Entry struct {
 	Code        string
 	// TypedCode is Code with the author's types kept (typedtext.go), for typed modules; empty unless the cache is typed.
 	TypedCode string
+	// Signature is the registered fn's written type, nil when it has none; typed callers fetch the fn by it.
+	Signature *entrymodules.TypedPureFn
 	// PureFnDependencies is the sorted, deduped list of pure-fn ids this factory reaches
 	// through its tracked `utl` lookups, absent when it has no first parameter to identify
 	// utl through.
@@ -77,6 +80,7 @@ type FileCache struct {
 	diags   map[string][]diagnostics.Diagnostic
 	ctx     *resolveCtx
 	typed   bool
+	served  bool
 }
 
 // resolver returns the Program-wide resolve context, built on first use. It must be shared: an id
@@ -88,6 +92,7 @@ func (cache *FileCache) resolver(typeChecker *checker.Checker, markerOpts marker
 	}
 	if cache.ctx == nil {
 		cache.ctx = newResolveCtx(typeChecker, markerOpts, cache.typed)
+		cache.ctx.served = cache.served
 	}
 	return cache.ctx
 }
@@ -95,6 +100,12 @@ func (cache *FileCache) resolver(typeChecker *checker.Checker, markerOpts marker
 // NewFileCache returns an empty per-Program extraction memo; typed (emit mode ts) also builds each entry's TypedCode.
 func NewFileCache(typed bool) *FileCache {
 	return &FileCache{entries: map[string][]Entry{}, diags: map[string][]diagnostics.Diagnostic{}, typed: typed}
+}
+
+// Served marks the cache as extracting an installed package's sources, whose types a consumer imports by package.
+func (cache *FileCache) Served() *FileCache {
+	cache.served = true
+	return cache
 }
 
 // Typed reports whether the cache builds TypedCode.
@@ -511,8 +522,13 @@ func (ctx *resolveCtx) buildPureFnEntry(sourceFile *ast.SourceFile, call *ast.No
 		diags = append(diags, diagnostics.New(diagnostics.CodePureFnTooManyCopiedTypes, siteFromNode(sourceFile, call),
 			siteName(call), strconv.Itoa(len(copied)), strconv.Itoa(diagnostics.MaxCopiedTypes), copiedTypesList(copied)))
 	}
+	signature, failure := ctx.signatureOf(fnNode, wrap)
+	if failure != nil && ctx.requiresSignature(call) {
+		diags = append(diags, signatureDiagnostic(call, failure))
+	}
 	entry := &Entry{
 		ID:                 id,
+		Signature:          signature,
 		BindingName:        bindingNameOf(call),
 		ParamNames:         paramNames,
 		Code:               code,

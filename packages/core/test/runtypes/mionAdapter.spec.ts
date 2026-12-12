@@ -363,7 +363,7 @@ describe('direct mion cache resolution', () => {
   });
 
   it('resolves a pure fn registered through RunTypes', () => {
-    const adapterSpecFn = registerPureFnFactory(() => () => 42);
+    const adapterSpecFn = registerPureFnFactory(() => (): number => 42);
     expect(resolveCompiledPureFn(adapterSpecFn)).toBeTruthy();
   });
 });

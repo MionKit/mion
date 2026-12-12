@@ -14,6 +14,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
@@ -47,6 +48,59 @@ type ArtifactIndexRow struct {
 	File        string `json:"file,omitempty"`
 	// TypedCode is the body with its author's types kept, so a consumer's typed modules ship them; the module is JS.
 	TypedCode string `json:"typedCode,omitempty"`
+	// Sig is the registered fn's written type, its named types read through TypeImports' aliases.
+	Sig         string               `json:"sig,omitempty"`
+	TypeImports []ArtifactTypeImport `json:"typeImports,omitempty"`
+}
+
+// ArtifactTypeImport is `import type * as <alias> from '<spec>'`, spec a public entry of a package.
+type ArtifactTypeImport struct {
+	Alias string `json:"alias"`
+	Spec  string `json:"spec"`
+}
+
+// artifactSignature is the row form of signature, with one import per public entry. It is empty when one of its
+// types is not in packageName or run-types: a consumer imports only those for sure.
+func artifactSignature(packageName string, signature *entrymodules.TypedPureFn) (string, []ArtifactTypeImport) {
+	if signature == nil {
+		return "", nil
+	}
+	sig := signature.Sig
+	var imports []ArtifactTypeImport
+	shipped := map[string]bool{}
+	for _, typeImport := range signature.Imports {
+		if !consumerReaches(packageName, typeImport.Public) {
+			return "", nil
+		}
+		alias := purefunctions.TypeAlias(typeImport.Public)
+		sig = strings.ReplaceAll(sig, typeImport.Alias+".", alias+".")
+		if !shipped[alias] {
+			shipped[alias] = true
+			imports = append(imports, ArtifactTypeImport{Alias: alias, Spec: typeImport.Public})
+		}
+	}
+	return sig, imports
+}
+
+func consumerReaches(packageName, public string) bool {
+	for _, name := range []string{packageName, marker.DefaultModule} {
+		if name != "" && (public == name || strings.HasPrefix(public, name+"/")) {
+			return true
+		}
+	}
+	return false
+}
+
+// signature reads the row's signature back, nil when the row has none.
+func (row ArtifactIndexRow) signature() *entrymodules.TypedPureFn {
+	if row.Sig == "" {
+		return nil
+	}
+	signature := &entrymodules.TypedPureFn{Sig: row.Sig}
+	for _, typeImport := range row.TypeImports {
+		signature.Imports = append(signature.Imports, entrymodules.TypeImport{Alias: typeImport.Alias, Spec: typeImport.Spec, Public: typeImport.Spec})
+	}
+	return signature
 }
 
 // ErrArtifactNewerFormat marks an index written by a newer compiler.
@@ -60,7 +114,8 @@ func RenderArtifactIndex(packageName, packageRoot string, entries []purefunction
 	}
 	rows := make([]ArtifactIndexRow, 0, len(entries))
 	for _, entry := range entries {
-		rows = append(rows, ArtifactIndexRow{ID: entry.ID, BindingName: entry.BindingName, File: RelativeToRoot(packageRoot, entry.FilePath), TypedCode: entry.TypedCode})
+		sig, typeImports := artifactSignature(packageName, entry.Signature)
+		rows = append(rows, ArtifactIndexRow{ID: entry.ID, BindingName: entry.BindingName, File: RelativeToRoot(packageRoot, entry.FilePath), TypedCode: entry.TypedCode, Sig: sig, TypeImports: typeImports})
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	index := ArtifactIndex{Format: ArtifactFormat, Package: packageName, PureFns: rows}

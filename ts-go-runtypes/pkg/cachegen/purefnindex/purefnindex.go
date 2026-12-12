@@ -26,6 +26,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/apitypes/apitypesmeta"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -150,10 +151,10 @@ type PackageIndex struct {
 	byName map[string][]string
 	// rowFile is each row's source file relative to Root, when known.
 	rowFile map[string]string
-	// typedCode is each row's typed body from the index, when its build wrote one.
-	typedCode map[string]string
-	// sourceTypedCode is each id's typed body from the shipped sources, nil until first needed.
-	sourceTypedCode map[string]string
+	// typedCode is each row's typed body and signature from the index, when its build wrote one.
+	typedCode map[string]typedRow
+	// sourceTypedCode is each id's typed body and signature from the shipped sources, nil until first needed.
+	sourceTypedCode map[string]typedRow
 	store           *Store
 }
 
@@ -184,7 +185,7 @@ func (store *Store) Package(root string) *PackageIndex {
 	if idx, ok := store.packages[root]; ok {
 		return idx
 	}
-	idx := &PackageIndex{Root: root, listed: map[string][]string{}, indexOf: map[string]string{}, rows: map[string]purefunctions.Entry{}, unreadable: map[string]bool{}, modules: map[string]string{}, byName: map[string][]string{}, rowFile: map[string]string{}, typedCode: map[string]string{}, store: store}
+	idx := &PackageIndex{Root: root, listed: map[string][]string{}, indexOf: map[string]string{}, rows: map[string]purefunctions.Entry{}, unreadable: map[string]bool{}, modules: map[string]string{}, byName: map[string][]string{}, rowFile: map[string]string{}, typedCode: map[string]typedRow{}, store: store}
 	// Registered before the read, so a package whose sources import its own binding finds the index under construction.
 	store.packages[root] = idx
 	if store.fs == nil {
@@ -303,8 +304,8 @@ func (idx *PackageIndex) addIndex(dir, file string, index ArtifactIndex) {
 			if row.File != "" {
 				idx.rowFile[row.ID] = row.File
 			}
-			if row.TypedCode != "" {
-				idx.typedCode[row.ID] = row.TypedCode
+			if row.TypedCode != "" || row.Sig != "" {
+				idx.typedCode[row.ID] = typedRow{code: row.TypedCode, signature: row.signature()}
 			}
 		}
 		idx.listed[row.ID] = append(idx.listed[row.ID], dir)
@@ -364,7 +365,8 @@ func (idx *PackageIndex) Row(id string) (purefunctions.Entry, bool) {
 			continue
 		}
 		entry.BindingName = idx.nameOf(id)
-		entry.TypedCode = idx.typedCodeOf(id)
+		typed := idx.typedCodeOf(id)
+		entry.TypedCode, entry.Signature = typed.code, typed.signature
 		if keptFile == "" {
 			kept, keptFile, keptText = entry, file, content
 			continue
@@ -382,22 +384,31 @@ func (idx *PackageIndex) Row(id string) (purefunctions.Entry, bool) {
 	return kept, true
 }
 
+// typedRow is a row's typed body and its fn's signature, nil when it has none.
+type typedRow struct {
+	code      string
+	signature *entrymodules.TypedPureFn
+}
+
 // typedCodeOf falls back to the shipped src in a typed session; an id hashes its body, so a differing src types none.
-func (idx *PackageIndex) typedCodeOf(id string) string {
-	if typed, ok := idx.typedCode[id]; ok {
-		return typed
-	}
-	if !idx.store.host.Cache.Typed() {
-		return ""
+func (idx *PackageIndex) typedCodeOf(id string) typedRow {
+	indexed := idx.typedCode[id]
+	if indexed.code != "" || !idx.store.host.Cache.Typed() {
+		return indexed
 	}
 	if idx.sourceTypedCode == nil {
 		idx.sourceTypedCode = idx.typedFromSource()
 	}
-	return idx.sourceTypedCode[id]
+	// A row with only its signature still takes its typed body from src.
+	fromSource := idx.sourceTypedCode[id]
+	if indexed.signature != nil {
+		fromSource.signature = indexed.signature
+	}
+	return fromSource
 }
 
-func (idx *PackageIndex) typedFromSource() map[string]string {
-	typed := map[string]string{}
+func (idx *PackageIndex) typedFromSource() map[string]typedRow {
+	typed := map[string]typedRow{}
 	files := ScanRegistrations(idx.Root, idx.store.fs)
 	if len(files) == 0 {
 		return typed
@@ -408,7 +419,7 @@ func (idx *PackageIndex) typedFromSource() map[string]string {
 		return typed
 	}
 	for _, entry := range entries {
-		typed[entry.Key()] = entry.TypedCode
+		typed[entry.Key()] = typedRow{code: entry.TypedCode, signature: entry.Signature}
 	}
 	return typed
 }
@@ -565,7 +576,7 @@ func ExtractSources(root string, files []string, opts SideProgram) ([]purefuncti
 	typeChecker, release := prog.TS.GetTypeChecker(context.Background())
 	defer release()
 	markerOpts := marker.WithDefaults(marker.Options{FS: prog.FS, Cwd: prog.Cwd, PureFnBindings: opts.Bindings})
-	entries, diags := purefunctions.ExtractFromProgramCached(typeChecker, markerOpts, prog, files, purefunctions.NewFileCache(opts.Typed))
+	entries, diags := purefunctions.ExtractFromProgramCached(typeChecker, markerOpts, prog, files, purefunctions.NewFileCache(opts.Typed).Served())
 	return entries, diags, nil
 }
 
@@ -594,6 +605,7 @@ func served(entry purefunctions.Entry) purefunctions.Entry {
 		ParamNames:         emptyToNil(entry.ParamNames),
 		Code:               entry.Code,
 		TypedCode:          entry.TypedCode,
+		Signature:          entry.Signature,
 		PureFnDependencies: emptyToNil(entry.PureFnDependencies),
 	}
 }

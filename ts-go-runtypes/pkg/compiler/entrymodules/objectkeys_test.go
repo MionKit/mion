@@ -95,7 +95,7 @@ func TestEntryExport_ObjectPerKind(t *testing.T) {
 		{"type fn", &Entry{Key: "h_abc", Kind: KindTypeFn, FamilyTag: "val", Args: []string{"'h_abc'", "'X'", "'code'", "", "['d']"}},
 			"()=>[__rt_d]", "", "export const N: FnTypeEntry={familyTag:'val',deps:()=>[__rt_d],rtFnHash:'h_abc',typeName:'X',code:'code',rtDependencies:['d']};\n"},
 		{"pure fn", &Entry{Key: "ns:f", Kind: KindPureFn, Args: []string{"'ns:f'", "['a']", "'return a'", "[]"}}, "", "",
-			"export const N: PureFnEntry={entryKind:2,key:'ns:f',paramNames:['a'],code:'return a',pureFnDependencies:[]};\n"},
+			"export type N = (...args: any[]) => any;\nexport const N: PureFnEntry={entryKind:2,key:'ns:f',paramNames:['a'],code:'return a',pureFnDependencies:[]};\n"},
 		{"bundle", &Entry{Key: "rts_x", Kind: KindRunTypeBundle, Args: []string{"'rts_x'"},
 			Rows: [][]string{{"'a'", "3"}, nil}, Rels: [][]string{{"", "['a']"}, nil}}, "", "ini0",
 			"export const N: RunTypeBundleEntry={entryKind:4,ini:ini0,key:'rts_x',rows:[{id:'a',kind:3},\n{}],rels:[{children:['a']},\nundefined]};\n"},
@@ -116,5 +116,44 @@ func TestEntryExport_ObjectPerKind(t *testing.T) {
 	}
 	if _, err := entryExport(&Entry{Key: "ns:f", Kind: KindPureFn, Args: make([]string, len(PureFnKeys)+1)}, "N", "", "", true); err == nil {
 		t.Error("a slot past the last member name rendered")
+	}
+}
+
+// typedPureFnEntry is a pure fn whose signature names alias.P, imported from spec.
+func typedPureFnEntry(key, alias, spec string) *Entry {
+	return &Entry{Key: key, Kind: KindPureFn, Args: []string{"'" + key + "'", "[]", "'return 1'", "[]"},
+		TypedPureFn: &TypedPureFn{Sig: "(p: " + alias + ".P) => number", Imports: []TypeImport{{Alias: alias, Spec: spec}}}}
+}
+
+// One allSingle module imports each signature's module once, under one alias per specifier, so two pure fns naming
+// the same type name from different modules never clash. Every pure fn, a missing one too, exports a same-name fn type.
+func TestRenderGrouped_PureFnTypeImports(t *testing.T) {
+	graph := Graph{}
+	for _, entry := range []*Entry{
+		typedPureFnEntry("_rt:a", "T$a", "@acme/p"),
+		typedPureFnEntry("_rt:b", "T$a", "@acme/p"),
+		typedPureFnEntry("_rt:c", "T$c", "rtsrc://src/p.ts"),
+		{Key: "_rt:g", Kind: KindPureFn, Args: []string{"'_rt:g'", "[]", "'return 1'", "[]"}},
+		{Key: "_rt:gone", Kind: KindMissing},
+	} {
+		graph.Add(entry)
+	}
+	modules, err := RenderGrouped(graph, func(*Entry) string { return "pf" }, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	module := modules["pf"]
+	if strings.Count(module, "import type * as T$a from '@acme/p';\n") != 1 || strings.Count(module, "import type * as T$c from 'rtsrc://src/p.ts';\n") != 1 {
+		t.Errorf("type imports:\n%s", module)
+	}
+	for key, sig := range map[string]string{"_rt:a": "(p: T$a.P) => number", "_rt:c": "(p: T$c.P) => number", "_rt:g": untypedPureFn, "_rt:gone": untypedPureFn} {
+		name := ExportName(graph[key])
+		if !strings.Contains(module, "export type "+name+" = "+sig+";\nexport const "+name+": ") {
+			t.Errorf("%s: no `export type %s = %s`\n%s", key, name, sig, module)
+		}
+	}
+	untyped, err := RenderGrouped(graph, func(*Entry) string { return "pf" }, false)
+	if err != nil || strings.Contains(untyped["pf"], "import type") || strings.Contains(untyped["pf"], "export type") {
+		t.Errorf("a JS module names types:\n%s", untyped["pf"])
 	}
 }

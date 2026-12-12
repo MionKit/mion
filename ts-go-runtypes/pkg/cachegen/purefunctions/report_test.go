@@ -68,9 +68,9 @@ import {registerPureFnFactory, registerPureFn} from '@mionjs/run-types/runtime';
 import {registerAcmePureFn, registerAcmeFactory, mapAcmeFrom} from '@acme/toolkit';
 
 // factory form, primitive registrar
-export const mul = registerPureFnFactory((utl) => function _mul(x: number, y: number) { return x * y; });
+export const mul = registerPureFnFactory((utl) => function _mul(x: number, y: number): number { return x * y; });
 // direct form, primitive registrar
-export const neg = registerPureFn(function _neg(x: number) { return -x; });
+export const neg = registerPureFn(function _neg(x: number): number { return -x; });
 // factory form through a framework wrapper (@acme/toolkit)
 export const wrapped = registerAcmeFactory((utl) => function _w(s: string) { return s; });
 // direct form through a framework wrapper (@acme/toolkit)

@@ -5,6 +5,7 @@ import (
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -352,9 +353,14 @@ func (ctx *EmitContext) UsePureFn(id string) string {
 	ctx.AddPureFnDependency(id)
 	alias := pureFnAliasFor(id)
 	if !ctx.HasContextItem(alias) {
-		ctx.SetContextItem(alias, "const "+alias+" = utl.getPureFn('"+id+"'"+ctx.walker.tsAnn(" as PureFnId")+")"+ctx.walker.tsAnn("!"))
+		ctx.SetContextItem(alias, "const "+alias+" = "+pureFnFetch(ctx.walker != nil && ctx.walker.Typed, id)+ctx.walker.tsAnn("!"))
 	}
 	return alias
+}
+
+// pureFnFetch types the fetch in emitMode ts with the imported entry's same-name type, so scriptc compiles it statically.
+func pureFnFetch(typed bool, id string) string {
+	return "utl.getPureFn" + tsAnnIf(typed, "<"+entrymodules.PureFnBinding(id)+">") + "(" + quoteJS(id) + tsAnnIf(typed, " as PureFnId") + ")"
 }
 
 // DiagSlot identifies a RT-throw / silent-skip site by its semantic shape rather than its per-family code,

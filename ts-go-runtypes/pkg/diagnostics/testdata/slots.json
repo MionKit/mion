@@ -309,6 +309,11 @@
   "purefn-reads-outer-variable": [
     "name"
   ],
+  "purefn-signature-type-not-exported": [
+    "type",
+    "fn",
+    "reason"
+  ],
   "purefn-src-untyped": [
     "package",
     "reason"
@@ -318,6 +323,10 @@
     "count",
     "limit",
     "names"
+  ],
+  "purefn-untyped-signature": [
+    "fn",
+    "reason"
   ],
   "rpc-batch-argument-out-of-range": [
     "index",
