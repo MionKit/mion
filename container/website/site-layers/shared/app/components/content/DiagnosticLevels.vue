@@ -12,6 +12,11 @@ const levels = [
     text: "The build is not stopped during dev mode but code will generate an error at runtime. Production build will fail so you don't ship runtime errors.",
   },
   {
+    key: 'dev',
+    label: 'DevError',
+    text: 'A mion rule or setting refuses how you wrote this, but the code is still built so you can keep working. Handled exactly like a RuntimeError: dev mode keeps running, a production build fails.',
+  },
+  {
     key: 'warning',
     label: 'Warning',
     text: 'Worth knowing, nothing is broken, but the result may surprise you: a clone that shares a value with the original, a tag that does nothing. It never stops anything.',
@@ -36,15 +41,9 @@ const levels = [
 <style scoped>
 .diag-levels {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
   gap: 0.9rem;
   margin: 1rem 0 1.5rem;
-}
-
-@media (max-width: 1200px) {
-  .diag-levels {
-    grid-template-columns: repeat(2, 1fr);
-  }
 }
 
 @media (max-width: 900px) {
