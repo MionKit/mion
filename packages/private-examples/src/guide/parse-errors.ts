@@ -16,7 +16,7 @@ function readUser(json: string): User | null {
   try {
     return parseUser(json);
   } catch (err) {
-    // collect per-field errors only when validation fails
+    // collect per-field errors only on failure, so valid input pays no error-collection cost
     if (isParseValidationError(err)) {
       console.error(err.message); // rt-parse-validation-error: expected number at $.id, got string
       const details = userErrors(restoreUser(JSON.parse(json)));
