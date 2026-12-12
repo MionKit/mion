@@ -501,8 +501,8 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		// A rest only fills once every optional is present, so the input length still bounds the copy.
 		return RTCode{Code: asTypeOf(rt, literal+".slice(0, "+v+".length)", ctx), Type: CodeE}
 	}
-	if hasNever {
-		// A loose body reads an `any` slot TS refuses to put in a `never` member.
+	if hasNever || restPart != "" {
+		// TS reads a spread literal with no contextual type as an array, and refuses a loose `any` in a `never` member.
 		return RTCode{Code: asTypeOf(rt, literal, ctx), Type: CodeE}
 	}
 	return RTCode{Code: literal, Type: CodeE}

@@ -111,3 +111,12 @@ func TestTypedEmitSoak_NeverTupleMemberCopyIsCast(t *testing.T) {
 		t.Errorf("the copied tuple must be cast to its T_<id>:\n%s", rendered)
 	}
 }
+
+// TestTypedEmitSoak_RestTupleCopyIsCast: a copied tuple with a rest spread has no contextual type inside an object
+// literal, where TS reads it as an array, so it is cast to its T_<id>.
+func TestTypedEmitSoak_RestTupleCopyIsCast(t *testing.T) {
+	rendered := typedModulesOf(t, removeUnknownKeysFactory+"export type T = {a: string; p: [k0: Date, ...k1: URL[]]};\n")
+	if !regexp.MustCompile(`p:\[[^\n]*\.map\(function\(e\d+: T_\w+\)\{return new URL\(e\d+\.href\)\}\)\] as T_\w+`).MatchString(rendered) {
+		t.Errorf("the copied rest tuple must be cast to its T_<id>:\n%s", rendered)
+	}
+}
