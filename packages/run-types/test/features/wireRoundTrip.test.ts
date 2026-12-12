@@ -1,29 +1,8 @@
 import {describe, expect, it} from 'vitest';
-import {createJsonDecoderFn, createJsonEncoderFn, createJsonParseFn} from '@mionjs/run-types';
+import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 
 // Round trips of types whose scriptc wire type is new; the strict scriptc suite checks the void and no-data encoders.
 describe('JSON round trips with a printed wire type', () => {
-  it('an unregistered class decodes and parses on static <T>() and reflection (val) forms', () => {
-    class Point {
-      x = 0;
-      y = 0;
-    }
-    const point = new Point();
-    point.x = 3;
-    point.y = 4;
-    const pointJson = createJsonEncoderFn<Point>()(point)!;
-    expect(pointJson).toBe('{"x":3,"y":4}');
-    expect(createJsonEncoderFn(point)(point)).toBe(pointJson);
-    expect(createJsonDecoderFn<Point>()(pointJson)).toMatchObject({x: 3, y: 4});
-    expect(createJsonDecoderFn(point)(pointJson)).toMatchObject({x: 3, y: 4});
-    const parseStatic = createJsonParseFn<Point>();
-    const parseReflect = createJsonParseFn(point);
-    expect(parseStatic(pointJson)).toMatchObject({x: 3, y: 4});
-    expect(parseReflect(pointJson)).toMatchObject({x: 3, y: 4});
-    expect(() => parseStatic('{"x":"3","y":4}')).toThrow();
-    expect(() => parseReflect('{"x":"3","y":4}')).toThrow();
-  });
-
   it('a void root decodes as undefined on static <T>() and reflection (val) forms', () => {
     const json = createJsonEncoderFn<void>()(undefined)!;
     expect(json).toBe('[null]');

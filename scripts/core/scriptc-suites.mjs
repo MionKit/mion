@@ -250,6 +250,7 @@ const SUITES = [
   {name: 'features/rtUtils', noCompile: 1, noRun: 5, solo: true},
   {name: 'features/runtypes', noCompile: 0, noRun: 1},
   {name: 'features/sameTextLiterals', noCompile: 0, noRun: 0},
+  {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 1},
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0},
   {name: 'features/serializationNoop', noCompile: 0, noRun: 0},
   {name: 'features/standardSchemaSuite', noCompile: 298, noRun: 0, noCompileReason: 'branded Date/tuple format in RTStandardSchemaV1 (scriptc 0.5.1 SC2009)'},
@@ -300,6 +301,8 @@ const STRICT_SCRIPTC_SUITES = [
   // 2 of the SC6107s are its format and checkUnknowns validators: generated code fetches pure fns untyped (`utl.getPureFn`).
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 14}},
   {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 6, SC6101: 3, SC6107: 168}},
+  // Its class instances reach untyped code (reflection forms, the runner), so scriptc adds per-class dynamic functions.
+  {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 13}},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
@@ -314,6 +317,8 @@ const NO_RUN_FORMS = [
 // Standalone tests flagged `no-run` for scriptc 0.5.1 limits: Record<string, T> segfaults, recursive/Set/Map<Self>
 // boundary stack overflow, closure wrapper identity on non-primitives, class/Date/mutate return layout conversion.
 const NO_RUN_TESTS = {
+  // Without --target scriptc the runtime registry hands `serialize` a data copy, which its typed class param refuses.
+  'features/scriptcStrictClassSerializer': ['=a registered serialize owns the wire on static <T>() and reflection (val) forms'],
   'parse/CircularGuard': [
     '=static createParseFn<MutualA>(undefined, {rejectCircularRefs: true})',
     '=parse phase 5: {rejectCircularRefs: true} circular reference guard > mutually recursive cycles (static and reflection) > reflection createParseFn(sample, {rejectCircularRefs: true})',

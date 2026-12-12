@@ -36,13 +36,13 @@ export type DeserializeClassFn<C> = (deserialized: DataOnly<C>) => C;
 
 /** Custom (de)serializer pair for one user-defined class. Both halves are optional; the overloads on
  *  `registerClassSerializer` make `deserialize` mandatory for a class whose constructor takes args. */
-export interface ClassSerializerHandler<T> {
-  /** Omit to serialize structurally, like any interface. When provided, the user owns the wire shape (on the
+export interface ClassSerializerHandler<T, W = DataOnly<T>> {
+  /** Omit to serialize structurally, like any interface. When provided, the user owns the wire shape `W` (on the
    *  JSON path, keep it to the declared object properties). */
-  serialize?: (instance: T) => unknown;
+  serialize?: (instance: T) => W;
   /** Optional for a zero-arg class (default: `new cls()` with the declared properties set from `data`).
-   *  Receives the data-only projection a structural decode produced and returns a real instance. */
-  deserialize?: (data: DataOnly<T>) => T;
+   *  Receives what `serialize` returned, or the data-only projection a structural decode produced, and returns a real instance. */
+  deserialize?: (data: W) => T;
 }
 
 /** A stored registry entry; emitted factory bodies read `.serialize` / `.deserialize` / `.cls` off it. */
@@ -145,15 +145,15 @@ function indexByName(name: string, entry: ClassSerializerEntry): void {
 }
 
 // Zero-arg constructor: everything optional.
-export function registerClassSerializer<T>(
+export function registerClassSerializer<T, W = DataOnly<T>>(
   cls: SerializableClass<T>,
-  handler?: ClassSerializerHandler<T>,
+  handler?: ClassSerializerHandler<T, W>,
   id?: InjectTypeFnArgs<T, 'classSerializerReg'> | string
 ): void;
 // Non-empty constructor: `deserialize` is REQUIRED (auto `new cls()` is unavailable).
-export function registerClassSerializer<T>(
+export function registerClassSerializer<T, W = DataOnly<T>>(
   cls: AnyClass<T>,
-  handler: ClassSerializerHandler<T> & {deserialize: (data: DataOnly<T>) => T},
+  handler: ClassSerializerHandler<T, W> & {deserialize: (data: W) => T},
   id?: InjectTypeFnArgs<T, 'classSerializerReg'> | string
 ): void;
 /** Register a custom (de)serializer for a user-defined class. Pass the class itself, no type argument needed:

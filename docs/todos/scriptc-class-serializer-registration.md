@@ -87,3 +87,34 @@ this change touched, review its report against the code, and commit it as its ow
   `unknown` (prints `unknown`).
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Plan (approved 2026-12-12)
+
+1. Registration compiles: `registerClassSerializer` keeps its two typed overloads over an untyped implementation
+   body. Under `--target scriptc` the resolver rewrites each call to `__rtcsReg_<id>(Cls, handler, id)`, imported
+   from a generated `h/<id>` module, so that body never runs in a native binary. Off scriptc nothing changes.
+2. Typed registry: the `h/<id>` module stores the handler in typed module slots and exports `__rtcs_<id>` with
+   `.ser` / `.des`. The class arms decide at build time: not registered stays structural; registered without
+   `serialize` decodes the data shape then calls `deserialize` (or `new Cls()` plus the declared properties);
+   registered with `serialize` writes `W_<id>`, the run type of what `serialize` returns, read from the handler
+   at the call site (`unknown` when it is `unknown`, `any` or unreadable).
+3. The generated module names the class with `import type` only (no runtime import, no cycle). A class it cannot
+   import (not exported, declared in a function, generic) fails with `marker-scriptc-class-not-importable` under
+   scriptc; off scriptc nothing changes. `marker-scriptc-class-serializer-ignored` is deleted.
+4. Both rewrite modes (go, edits) produce the same file; off scriptc output stays byte-identical.
+
+## What shipped
+
+- As planned, plus the handler type takes the wire type: `ClassSerializerHandler<T, W = DataOnly<T>>`, so
+  `deserialize` receives what `serialize` returned instead of `DataOnly<T>`.
+- The strict suite cases live in their own suite, `features/scriptcStrictClassSerializer`, pinned at
+  `SC6107: 13`; `scriptcStrictFastPath` stays at its old pin. The 13 are not class-arm code: per-type loose
+  fallback functions every new type pays, and the per-class branches scriptc adds program-wide once a class
+  instance reaches untyped code (the reflection-form factories and the test runner's checks).
+- The non-strict lane (no `--target scriptc`, runtime registry) does not run the `serialize` case: the runtime
+  registry hands `serialize` a data copy, which the typed class parameter refuses.
+- Public decoders return `DataOnly<T>`, so under scriptc they return a data copy of the rebuilt instance:
+  `instanceof` is `false`. The handler still runs. Documented in the scriptc page limits.
+- `relAt` in `entryTuple.ts` takes a line-level `scriptc-allow SC6107` for the per-class read branch.
+- The SC2009 cause (a mapped type over a generic parameter in a generic body) is repro 4 in
+  `scriptc-upstream-bug-reports.md`.
