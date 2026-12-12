@@ -46,10 +46,11 @@ decoder's `v as W_RKq6VvI` natively, throws a `TypeError`, and the decoder repor
 - Lane: `scripts/core/scriptc-suites.mjs`, a strict build that fails within its pin is rebuilt with plain
   `scriptc build` and run, instead of skipping the run. `NO_RUN_TESTS` for `scriptcStrictClassSerializer` applies to the
   plain pass only.
-- New `features/scriptcTargetWire` test: full `toEqual({y: 5})` decode of the Buffered no-data union and the root
-  `undefined` / `void` decodes, both call shapes; in `SUITES` and in the strict lane with `plainBuild: true`
-  (`--target scriptc`, built without `--strict`, no pin).
-- Tests: Go unit test (undefined + void roots skip the delegate, an object root keeps it); the scriptc suites lane.
+- New `features/scriptcTargetWire` test: full `toEqual({y: 5})` round trip of the Buffered no-data union and the
+  root `void` decode, both call shapes (root `undefined` stays in `scriptcStrictFastPath`, now run natively); in
+  `SUITES` and in the strict lane with `plainBuild: true` (`--target scriptc`, built without `--strict`, no pin).
+- Tests: Go unit test (undefined + void roots skip the delegate, parse keeps it; the object root is pinned by
+  `TestRenderPlainWireReader_DelegatesToTypedSibling`); the scriptc suites lane.
 - Docs: none for the generator bug, the guide's limits never listed it.
 
 ## Shipped
