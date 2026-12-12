@@ -33,8 +33,8 @@ promises), owner decision:
   `[number, SharedArrayBuffer]`), the compiler reports it at the dev-error level (runtime-error until the dev-error todo lands; the build
   reports it, the dev keeps working), and the generated function explicitly throws.
 
-Never `LevelError`: the dev keeps working. These are dev-errors (owner definition in
-`docs/todos/dev-error-diagnostic-level.md`: the fix is a change to the code the user wrote). `DataOnly<T>` must give the same result: today it
+Never `LevelError`: the dev keeps working. These are dev-errors (owner definition, in
+`ts-go-runtypes/pkg/diagnostics/AGENTS.md`: the fix is a change to the code the user wrote). `DataOnly<T>` must give the same result: today it
 keeps `b: never[]` / `Set<never>` / a `never` tuple slot for such properties, so it changes too.
 
 ## Why (evidence)
