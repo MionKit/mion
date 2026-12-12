@@ -83,7 +83,6 @@ type EmitContext struct {
 	formatNode *reflection.RunType
 }
 
-// emitFormat runs a format emitter's check with formatNode set to rt.
 func (ctx *EmitContext) emitFormat(rt *reflection.RunType, emit func() string) string {
 	ctx.formatNode = rt
 	defer func() { ctx.formatNode = nil }()

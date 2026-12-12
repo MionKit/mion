@@ -3,7 +3,7 @@
 import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
 
 // 2020-12 JSON equality: numbers by mathematical value (0 and -0 collide), objects by unordered key set, arrays by order.
-// A Date, Map or Set keys as its JSON wire form. Twin of the Go uniqueItemsCheck IIFE; the two MUST agree or mocks drift from validators.
+// Twin of the Go uniqueItemsCheck IIFE; the two MUST agree or mocks drift from validators.
 export function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') {
     return typeof value === 'string' ? JSON.stringify(value) : typeof value + ':' + String(value);
@@ -39,8 +39,7 @@ export function isStructuralFormat(annotation: FormatAnnotation | undefined): bo
   }
 }
 
-// An array's items, a Set's members and a Map's `[key, value]` pairs are the same entry list to these
-// keywords. A Set or Map is walked in place: an array copy of its members would make scriptc refuse to adopt them into a typed Set.
+// Sets and Maps are walked in place: an array copy of their members makes scriptc refuse to adopt them into a typed Set.
 function countAccepted(count: number, params: Record<string, unknown>): boolean {
   if (typeof params.minItems === 'number' && count < params.minItems) return false;
   if (typeof params.maxItems === 'number' && count > params.maxItems) return false;
@@ -57,7 +56,7 @@ function setHasDuplicates(set: ReadonlySet<unknown>): boolean {
   return false;
 }
 
-// A Map's entries are its `[key, value]` pairs, so `uniqueItems` compares pairs by value (key built as canonicalJson of the pair).
+// Keys each pair as canonicalJson([key, value]) would, so a Map's `uniqueItems` compares whole pairs.
 function mapHasDuplicates(map: ReadonlyMap<unknown, unknown>): boolean {
   const seen = new Set<string>();
   for (const [entryKey, entryValue] of map) {

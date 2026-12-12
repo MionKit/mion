@@ -59,8 +59,7 @@ type EmitContext interface {
 	NextLocalVar(prefix string) string
 }
 
-// TypedUniqueItems is an OPTIONAL EmitContext capability: under target scriptc, the formatted collection's uniqueItems
-// check as typed code over its item type, or "" to keep the shared pure fn.
+// TypedUniqueItems is an OPTIONAL EmitContext capability: the scriptc typed uniqueItems check, or "" to keep the pure fn.
 type TypedUniqueItems interface {
 	TypedUniqueItemsCheck(vλl string) string
 }

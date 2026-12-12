@@ -190,8 +190,7 @@ func TestUniqueKeyGen_KeysOrRefusesEachKind(t *testing.T) {
 	}
 }
 
-// TestTypedInput_DateInArrayAssertsTheElement: scriptc 0.5.1 cannot lower `v[i].getTime()` on a Date[] element (SC2020),
-// while `v[i]!.getTime()` compiles, so typed validators assert the indexed element.
+// TestTypedInput_DateInArrayAssertsTheElement: scriptc 0.5.1 lowers `v[i]!.getTime()` on a Date[] element, not `v[i].getTime()` (SC2020).
 func TestTypedInput_DateInArrayAssertsTheElement(t *testing.T) {
 	options := []string{constants.TypedInputOption}
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{

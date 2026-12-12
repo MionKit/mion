@@ -137,8 +137,7 @@ function assertionsStructuralBrandKeys() {
 
 // ── A plain TypeScript build keeps the collection brand ──
 //
-// Only scriptc reads the unbranded collection view (`#collection-brand` through its `scriptc` condition). Every other
-// build must still carry the brand, or the resolver silently drops the format's checks.
+// Only scriptc reads the unbranded `#collection-brand`; any other build losing the brand silently loses the format's checks.
 type AddsBrandKeys<T, Base> = [Exclude<keyof T, keyof Base>] extends [never] ? false : true;
 
 function assertionsCollectionsKeepTheirBrand(): void {

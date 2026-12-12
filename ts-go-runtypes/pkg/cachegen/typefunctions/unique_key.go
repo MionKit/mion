@@ -7,9 +7,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// Under target scriptc, `uniqueItems` checks the collection with typed code built from its item type instead of the
-// `unknown`-typed pure fn, so scriptc compiles it statically. The key partitions values exactly as canonicalJson
-// does for a value of the declared type: a typed value holds its declared keys only.
+// Under scriptc, uniqueItems runs typed code from the item type, not the `unknown`-typed pure fn, so it compiles statically.
+// The key partitions values exactly as canonicalJson does, since a typed value holds its declared keys only.
 
 // TypedUniqueItemsCheck is the scriptc form of the formatted collection's uniqueItems check; "" keeps the pure fn.
 func (ctx *EmitContext) TypedUniqueItemsCheck(vλl string) string {
@@ -252,8 +251,7 @@ func (gen *uniqueKeyGen) keyObject(rt *reflection.RunType, value string) (string
 	return joinKeyParts("{", parts, "}"), true
 }
 
-// keyClass keys a Date by its time, a Set or Map by its entries in order, as their JSON forms do; any other class
-// keeps the pure fn.
+// keyClass keys a Date by time, a Set or Map by entries in order, as their JSON does; other classes keep the pure fn.
 func (gen *uniqueKeyGen) keyClass(rt *reflection.RunType, value string) (string, bool) {
 	switch rt.SubKind {
 	case reflection.SubKindDate:

@@ -1,2 +1,2 @@
-// The brand an array, Set or Map format carries; scriptc resolves collectionBrand.scriptc.ts through `#collection-brand`.
+// scriptc resolves collectionBrand.scriptc.ts instead, through the `#collection-brand` scriptc condition.
 export type CollectionBrand<Brand> = Brand;
