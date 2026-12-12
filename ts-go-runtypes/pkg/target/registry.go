@@ -26,6 +26,8 @@ type Workaround struct {
 	// Capability is the Profile method the workaround drives; empty when only non-Go code works around it.
 	Capability string `json:"capability"`
 	Scope      Scope  `json:"scope"`
+	// ShapesWire marks a workaround that changes what goes on the wire, not only how the code is typed.
+	ShapesWire bool `json:"shapesWire"`
 	// Fixed turns the workaround off everywhere once a scriptc release fixes the bug.
 	Fixed bool `json:"fixed"`
 	// Issue is the upstream issue url once filed.

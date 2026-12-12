@@ -430,7 +430,7 @@ func (sess *Session) renderApiBundle(bundle *apiBundle, files map[string]string)
 	var renderDiags []diagnostics.Diagnostic
 	renderOpts := sess.rtRenderOpts(&renderDiags, nil, nil)
 	renderOpts.EmitMode = constants.EmitFunctions
-	renderOpts.Profile = renderOpts.Profile.Untyped()
+	renderOpts.Profile = renderOpts.Profile.ForPlainFunctions()
 	renderOpts.Store = nil
 	pureFnEntries, _, _ := sess.extractProgramPureFns(nil)
 	pureFnGraph := purefunctions.CollectEntries(sess.userPureFnEntries(pureFnEntries), constants.EmitFunctions)

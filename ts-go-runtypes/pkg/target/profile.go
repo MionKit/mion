@@ -44,8 +44,9 @@ func MustNew(compileTarget constants.Target, emitMode constants.EmitMode, fixedT
 	return profile
 }
 
-// Untyped is this profile for a render that writes plain JS (the bundled client mirror), keeping its target.
-func (profile Profile) Untyped() Profile {
+// ForPlainFunctions is this profile for a render that writes plain JS factories (the bundled client mirror): it keeps
+// the target's workarounds, so the mirror speaks the same wire as the build that made it.
+func (profile Profile) ForPlainFunctions() Profile {
 	profile.typed = false
 	return profile
 }
