@@ -597,6 +597,7 @@ const JS_ONLY_FILES = [
   {file: 'features/generatedCodeAudit.test.ts', reason: 'audits emitted JS code strings via Function.prototype.toString()'},
   {file: 'features/jsonSchemaDialectSpecCoverage.test.ts', reason: 'reads spec markdown and test file from repo via node:fs'},
   {file: 'features/mockFormatSideEffects.test.ts', reason: 'spawns Vite production builds and dynamically imports outputs'},
+  {file: 'features/mockPromiseTimer.test.ts', reason: 'natively a mock of never is a never-returning stub'},
   {file: 'features/nativeDateFormatRelative.test.ts', reason: 'uses vi.useFakeTimers() / vi.setSystemTime()'},
   {file: 'features/parseFailureFromScriptc.test.ts', reason: 'reads the pinned scriptc version from the root package.json via node:fs'},
   {file: 'features/precompiledLibraryDedupe.test.ts', reason: 'uses vi.spyOn(console, "warn")'},

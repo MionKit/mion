@@ -560,8 +560,13 @@ function mockKindSwitch(runType: RunType, options: RunTypeMockOptions, stack: Ru
       const resolveInner = () => (child ? mockRunType(child, options, stack) : undefined);
       return new Promise((resolve, reject) => {
         const finish = () => {
-          if (mOps.promiseReject) reject(mOps.promiseReject);
-          else resolve(resolveInner());
+          if (mOps.promiseReject) return reject(mOps.promiseReject);
+          // On a timer a throw escapes uncaught: it rejects instead.
+          try {
+            resolve(resolveInner());
+          } catch (error) {
+            reject(error);
+          }
         };
         if (timeOut > 0) setTimeout(finish, timeOut);
         else finish();
