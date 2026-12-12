@@ -357,3 +357,27 @@ func TestJsonComposite_VoidRootEncoderStringifiesWithoutCast(t *testing.T) {
 		t.Errorf("void root encoder must stringify its wrap directly:\n%s", tsBody)
 	}
 }
+
+// A string-keyed record encodes through its typed wire; a template-keyed one has no W_<id> and stays loose.
+func TestJsonComposite_RecordEncoderTypes(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	dat := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	tpl := &reflection.RunType{ID: "tpl", Kind: reflection.KindTemplateLiteral}
+	cases := []struct{ index, param, lookup string }{
+		{"str", "(v: T_recstr): string | undefined{", "getRT<(v: T_recstr) => W_recstr>("},
+		{"tpl", "(v: any): string | undefined{", "getRT<(v: any, ...rest: any[]) => unknown>("},
+	}
+	composite, _ := constants.JsonCompositeByTag("jeCL")
+	for _, tc := range cases {
+		record := &reflection.RunType{ID: "rec" + tc.index, Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+			{Kind: reflection.KindIndexSignature, Index: makeRef(tc.index), Child: makeRef("dat")},
+		}}
+		rendered := entrymodules.Graph{}
+		rendered.Add(&entrymodules.Entry{Key: operations.PlainHash("prepareForJsonClone") + "_" + record.ID, Kind: entrymodules.KindTypeFn})
+		opts := RenderOpts{EmitMode: constants.EmitTS}
+		body := collectJsonCompositeEntry(record, "jeCL", composite, opts, rendered, refTableOf(str, dat, tpl, record), nil, false).ArgsText()
+		if !strings.Contains(body, tc.param) || !strings.Contains(body, tc.lookup) {
+			t.Errorf("%s record: want %q and %q:\n%s", tc.index, tc.param, tc.lookup, body)
+		}
+	}
+}
