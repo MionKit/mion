@@ -14,7 +14,7 @@ const levels = [
   {
     key: 'dev',
     label: 'DevError',
-    text: 'You wrote something mion does not allow. The code is still built so you keep working, but the refused part throws or uses defaults. Dev mode keeps running; a production build fails.',
+    text: 'You wrote something mion does not allow. The code is still built, but the refused part throws or uses defaults. Dev mode keeps running; a production build fails.',
   },
   {
     key: 'warning',
