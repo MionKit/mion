@@ -196,10 +196,10 @@ func safeChildExpr(childRef *reflection.RunType, accessor string, ctx *EmitConte
 	return childRT.Code, true
 }
 
-// safeOptionalChildExpr clones an optional member the caller already checked: a hoisted ctx fn loses that
+// safeMemberExpr clones a member; an optional one the caller already checked, but a hoisted ctx fn loses that
 // narrowing, so its TS accessor carries `!`.
-func safeOptionalChildExpr(childRef *reflection.RunType, accessor string, ctx *EmitContext) (string, bool) {
-	if ctx.walker == nil {
+func safeMemberExpr(childRef *reflection.RunType, accessor string, optional bool, ctx *EmitContext) (string, bool) {
+	if !optional || ctx.walker == nil {
 		return safeChildExpr(childRef, accessor, ctx)
 	}
 	narrowed := accessor + ctx.walker.tsAnn("!")
@@ -281,11 +281,7 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 			continue
 		}
 		accessor := propertyAccessor(v, resolved.Name, resolved.IsSafeName)
-		childExpr := safeChildExpr
-		if resolved.Optional {
-			childExpr = safeOptionalChildExpr
-		}
-		expr, ok := childExpr(resolved.Child, accessor, ctx)
+		expr, ok := safeMemberExpr(resolved.Child, accessor, resolved.Optional, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -675,11 +671,7 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 			continue
 		}
 		accessor := v + "[" + positionStr(member) + "]"
-		childExpr := safeChildExpr
-		if member.Optional {
-			childExpr = safeOptionalChildExpr
-		}
-		expr, ok := childExpr(member.Child, accessor, ctx)
+		expr, ok := safeMemberExpr(member.Child, accessor, member.Optional, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -733,11 +725,7 @@ func emitShortTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext,
 			break
 		}
 		accessor := v + "[" + positionStr(member) + "]"
-		childExpr := safeChildExpr
-		if member.Optional {
-			childExpr = safeOptionalChildExpr
-		}
-		expr, ok := childExpr(member.Child, accessor, ctx)
+		expr, ok := safeMemberExpr(member.Child, accessor, member.Optional, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
