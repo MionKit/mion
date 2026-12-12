@@ -15,8 +15,12 @@ promises), owner decision:
 - Any member that can be skipped is skipped when its value cannot be serialized: a property, an index signature
   value, a union arm. "Cannot be serialized" includes a value that only contains non-data in a position that cannot
   be skipped: `{b: SharedArrayBuffer[]}`, `{b: [number, SharedArrayBuffer]}`, `{b: Map<string, () => void>}` all drop
-  `b`; `{b: {c: Set<SharedArrayBuffer>}}` drops `c` and keeps `b: {}`. Skipped members are left out of the wire type
+  `b`. Skipped members are left out of the wire type
   `W_<id>` entirely, never written as `null` or anything else.
+- An object, record or class whose every member was skipped this way is itself non-data (a type the user wrote with
+  no members, `{}`, is not): as a member it is skipped too, at the root it is a root error. So
+  `{b: {c: Set<SharedArrayBuffer>}}` and `Record<string, SharedArrayBuffer>` at the root are runtime errors, and
+  `{a: number; b: {c: Set<SharedArrayBuffer>}}` drops `b`.
 - Only when nothing is left to skip, the root itself (`SharedArrayBuffer`, `SharedArrayBuffer[]`, `Set<…>`,
   `[number, SharedArrayBuffer]`), the compiler reports it at the runtime-error level, as today (the build reports
   it, the dev keeps working), and the generated function explicitly throws.
@@ -32,11 +36,12 @@ Checked with a scriptc compile of `createJsonEncoderFn<...>()` (same diagnostics
   (info). Matches `DataOnly`.
 - Root `SharedArrayBuffer`, `SharedArrayBuffer[]`, `Set<…>`, `Map<string, …>`, `[number, SharedArrayBuffer]`,
   `[number, SharedArrayBuffer?]`: `*-non-data-root` at runtime-error level. Correct.
-- Wrong today: `{b: SharedArrayBuffer[]}`, `{b: {c: Set<SharedArrayBuffer>}}`, `{b: Map<string, () => void>}` fail the
-  whole call (`*-non-data-root` / `*-function-root`) instead of dropping the member. `DataOnly` agrees with the
-  emitter here (`never[]`, `Set<never>`), so both change.
-- Wrong today: `Record<string, SharedArrayBuffer>` errors in the emitter; it must drop the index signature (`{}`), as
-  `DataOnly` already does. `isNonWireMember` (`json_wire_type.go`) only drops a function-valued or symbol-keyed index
+- Wrong today, worse than it looks: `{a: number; b: SharedArrayBuffer[]}` and `Record<string, SharedArrayBuffer>`
+  neither skip nor fail. The outer encoder is emitted normally and maps `b` / every record value through the
+  `SharedArrayBuffer` sub-function, which is an always-throw module; its `json-prepare-clone-non-data-root` diagnostic
+  is about that sub-module (it names `NonSerializableClass`, not the user's type). So the call works when `b` is
+  empty or the record has no keys and throws otherwise: data-dependent. `DataOnly` keeps `b: never[]` / `Set<never>`,
+  so both change. `isNonWireMember` (`json_wire_type.go`) only drops a function-valued or symbol-keyed index
   signature.
 - The always-throw functions are typed differently per target: under scriptc `CloneWireTypeGen.nonData` prints the
   non-data node as `null` (`nonDataNull: opts.Scriptc`); in the typed TS output of other targets the wire does not
