@@ -3,6 +3,7 @@ package typefunctions
 import (
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -587,4 +588,29 @@ func memberPropDecl(rt *reflection.RunType, name string, ctx *EmitContext) (decl
 		return true, !prop.Optional
 	}
 	return false, false
+}
+
+// reportUndiscriminatedScriptcUnion warns that scriptc keeps the union's JSON functions untyped: several object
+// members and no discriminant leave a merged record no member type describes.
+func (layout FlatLayout) reportUndiscriminatedScriptcUnion(rt *reflection.RunType, ctx *EmitContext) {
+	if !ctx.Scriptc() || len(layout.ObjectMembers) < 2 || layout.HasDiscriminant {
+		return
+	}
+	ctx.EmitDiagnostic(diagnostics.CodeScriptcUnionNotDiscriminated, unionLabel(rt, layout))
+}
+
+// unionLabel is the union's name, or its object members' names joined.
+func unionLabel(rt *reflection.RunType, layout FlatLayout) string {
+	if rt.TypeName != "" {
+		return rt.TypeName
+	}
+	names := make([]string, 0, len(layout.ObjectMembers))
+	for _, member := range layout.ObjectMembers {
+		name := member.Resolved.TypeName
+		if name == "" {
+			name = "{…}"
+		}
+		names = append(names, name)
+	}
+	return strings.Join(names, " | ")
 }

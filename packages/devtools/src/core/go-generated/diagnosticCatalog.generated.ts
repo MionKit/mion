@@ -928,6 +928,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'marker',
     slots: ['scriptcCode', 'function', 'type', 'message', 'hint'],
   },
+  'scriptc-union-not-discriminated': {
+    headline:
+      "The objects in union `{type}` share no literal field that tells them apart, so its JSON functions run on scriptc's slower dynamic tier: add one, such as `kind: 'a'`.",
+    level: 'warning',
+    family: 'runtype',
+    slots: ['type'],
+  },
   'unknown-keys-function-shared': {
     headline: 'The function in {target} cannot be copied: the copy shares it with the input.',
     level: 'warning',

@@ -435,6 +435,9 @@
     "message",
     "hint"
   ],
+  "scriptc-union-not-discriminated": [
+    "type"
+  ],
   "unknown-keys-function-shared": [
     "target"
   ],

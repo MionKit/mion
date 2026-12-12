@@ -299,7 +299,19 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		Children: []*reflection.RunType{{Kind: reflection.KindPropertySignature, Name: "a-b", Optional: true, Child: makeRef("str")}},
 	}
 	brandRT := &reflection.RunType{ID: "brand", Kind: reflection.KindString, TypeMeta: []*reflection.RunType{{Kind: reflection.KindObjectLiteral}}}
+	numRT := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	mixedObj := &reflection.RunType{ID: "mix", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: makeRef("num")},
+		{Kind: reflection.KindIndexSignature, Child: makeRef("str")},
+	}}
+	sameObj := &reflection.RunType{ID: "same", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: makeRef("str")},
+		{Kind: reflection.KindIndexSignature, Child: makeRef("str")},
+	}}
 	refs := map[string]*reflection.RunType{
+		"num":   numRT,
+		"mix":   mixedObj,
+		"same":  sameObj,
 		"str":   strRT,
 		"uni":   unionRT,
 		"idx":   indexedObj,
@@ -328,6 +340,9 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		{"pjs/quotedOptional", quotedOptional, "pjs", false, false},
 		{"rjs/typed/quotedOptional", quotedOptional, "rjs", true, false},
 		{"prst/typed/branded", brandRT, "prst", true, false},
+		{"pjs/mixedIndexSig", mixedObj, "pjs", false, true},
+		{"prs/typed/mixedIndexSig", mixedObj, "prs", true, true},
+		{"pjs/sameIndexSig", sameObj, "pjs", false, false},
 	}
 	for _, tc := range cases {
 		w := &Walker{
@@ -648,6 +663,60 @@ func TestTypedWire_UnionEncodeStaysTyped(t *testing.T) {
 			}
 			if js := JsText(code); !strings.Contains(js, tc.wantJS) || strings.Contains(js, "T_") {
 				t.Errorf("expected %q and no T_ in JS:\n%s", tc.wantJS, js)
+			}
+		})
+	}
+}
+
+// Under scriptc a typed-input union decodes member by member: the tuple wire narrows on its index, the merged
+// record is guarded before its discriminant is read, and a non-validating restore reads required props with `!`.
+func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
+	prop := func(name, ref string, optional bool) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional, Child: makeRef(ref)}
+	}
+	refs := map[string]*reflection.RunType{
+		"str": {ID: "str", Kind: reflection.KindString},
+		"num": {ID: "num", Kind: reflection.KindNumber},
+		"dat": {ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+		"la":  {ID: "la", Kind: reflection.KindLiteral, Literal: "a"},
+		"lb":  {ID: "lb", Kind: reflection.KindLiteral, Literal: "b"},
+	}
+	refs["ma"] = &reflection.RunType{ID: "ma", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("k", "la", false), prop("x", "dat", false)}}
+	refs["mb"] = &reflection.RunType{ID: "mb", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("k", "lb", false), prop("n", "num", false)}}
+	refs["ud"] = &reflection.RunType{ID: "ud", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("ma"), makeRef("mb")}}
+	for _, tc := range []struct {
+		tag     string
+		emitter Emitter
+		want    []string
+	}{
+		{"prs", ParseEmitter{strategy: parseStrategyClone}, []string{
+			"let ur0: T_ud;ul0: {if (!Array.isArray(v))",
+			"if (v[0] === -1) {const obj0 = v[1];if (!(typeof obj0 === 'object'",
+			"if (obj0.k === 'a') {",
+			"ur0 = r0; break ul0;}",
+		}},
+		{"rjs", RestoreFromJsonCloneEmitter{}, []string{
+			"if (v[0] === -1) {const obj0 = v[1];",
+			"if (v[0] === 0) {const el0 = v[1];return el0;}",
+			"const el1 = obj0.k!;const el2 = obj0.x!;const r0: T_ma = {k:el1,x:ctxFn0(v,el2)}",
+		}},
+	} {
+		t.Run(tc.tag, func(t *testing.T) {
+			walker := newTypedWireTestWalker(refs["ud"], tc.tag, tc.emitter, refs)
+			walker.Scriptc = true
+			if walker.useLooseInner() {
+				t.Fatal("a discriminated union went loose")
+			}
+			code, _, _ := walker.Compile()
+			code = walker.ContextLines() + code
+			ts := TsText(code)
+			for _, want := range tc.want {
+				if !strings.Contains(ts, want) {
+					t.Errorf("expected %q in TS:\n%s", want, ts)
+				}
+			}
+			if strings.Contains(ts, ": any") {
+				t.Errorf("unexpected any in TS:\n%s", ts)
 			}
 		})
 	}

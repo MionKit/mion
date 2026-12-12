@@ -326,3 +326,37 @@ func assertNoDataUnionPropertyDropped(t *testing.T, resp protocol.Response) {
 		t.Errorf("no function should read x or type a value never:\n%s", all)
 	}
 }
+
+// A union of objects with no discriminant warns under scriptc only, in both call shapes; a discriminant silences it.
+func TestScriptcMode_UndiscriminatedUnionWarns(t *testing.T) {
+	const decl = `import {createJsonEncoderFn, createJsonParseFn} from '@mionjs/run-types';
+type Plain = {r: number; at: Date} | {side: number; at: Date};
+type Tagged = {kind: 'c'; r: number; at: Date} | {kind: 's'; side: number; at: Date};
+`
+	cases := []struct {
+		name, call string
+		warns      bool
+	}{
+		{"static", `export const fn = createJsonEncoderFn<Plain>();`, true},
+		{"value", `declare const v: Plain; export const fn = createJsonParseFn(v);`, true},
+		{"static-nested", `export const fn = createJsonParseFn<{shape: Plain}>();`, true},
+		{"static-discriminated", `export const fn = createJsonEncoderFn<Tagged>();`, false},
+		{"value-discriminated", `declare const v: Tagged; export const fn = createJsonEncoderFn(v);`, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := scanWithTarget(t, decl+tc.call, constants.TargetScriptc)
+			found := diagsWithCode(resp.Diagnostics, diagnostics.CodeScriptcUnionNotDiscriminated)
+			if tc.warns && (len(found) != 1 || found[0].Level != diagnostics.LevelWarning || len(resp.Sites) != 1) {
+				t.Fatalf("expected 1 LevelWarning %s and 1 site, got diags=%+v sites=%d", diagnostics.CodeScriptcUnionNotDiscriminated, resp.Diagnostics, len(resp.Sites))
+			}
+			if !tc.warns && len(found) != 0 {
+				t.Fatalf("a discriminated union warned: %+v", found)
+			}
+			jsResp := scanWithTarget(t, decl+tc.call, constants.TargetJS)
+			if got := diagsWithCode(jsResp.Diagnostics, diagnostics.CodeScriptcUnionNotDiscriminated); len(got) != 0 {
+				t.Fatalf("target=js warned: %+v", got)
+			}
+		})
+	}
+}

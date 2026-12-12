@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -275,6 +276,40 @@ func rawKeyCopy(dst, src, keyVar string, ctx *EmitContext) string {
 
 // hasTemplateKeyedIndexSig: TS indexes a template-literal-keyed record by its own key type only, which a for-in string
 // is not. scriptc compiles no such record, so its codecs stay loose.
+// hasMixedIndexSigObject reports an object whose declared property has another type than its index signature's value:
+// scriptc refuses a keyed write into it ({a: string; [k: string]: string | number}), so its copies stay loose.
+func hasMixedIndexSigObject(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
+	if node.Kind != reflection.KindObjectLiteral && node.Kind != reflection.KindClass {
+		return false
+	}
+	var sigValues, propValues []string
+	for _, ref := range node.Children {
+		child := resolve(ref)
+		if child == nil || child.IsStatic || child.Child == nil {
+			continue
+		}
+		value := resolve(child.Child)
+		if value == nil {
+			continue
+		}
+		switch child.Kind {
+		case reflection.KindIndexSignature:
+			sigValues = append(sigValues, value.ID)
+		case reflection.KindProperty, reflection.KindPropertySignature:
+			propValues = append(propValues, value.ID)
+		}
+	}
+	if len(sigValues) == 0 {
+		return false
+	}
+	for _, prop := range propValues {
+		if !slices.Contains(sigValues, prop) {
+			return true
+		}
+	}
+	return false
+}
+
 func hasTemplateKeyedIndexSig(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
 	if node.Kind != reflection.KindIndexSignature || node.Index == nil {
 		return false

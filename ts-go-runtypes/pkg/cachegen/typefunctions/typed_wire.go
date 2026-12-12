@@ -199,6 +199,9 @@ func emitTypedWireRestore(rt *reflection.RunType, ctx *EmitContext, v string) RT
 		return emitTypedWireTupleRestore(rt, ctx, v)
 
 	case reflection.KindUnion:
+		if layout, ok := typedWireUnionLayout(rt, ctx); ok {
+			return emitTypedWireUnionRestoreArms(ctx, v, layout)
+		}
 		return emitTypedWireRestoreFallback(v, ctx, func(tmp string) RTCode {
 			return emitUnionRestoreFromJsonClone(rt, ctx, tmp)
 		})
@@ -240,7 +243,7 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 	rVar := ctx.NextLocalVar("r")
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	var reqEntries []string
-	var optWrites strings.Builder
+	var optWrites, reqBinds strings.Builder
 	for _, slot := range slots {
 		accessor := propertyAccessor(v, slot.name, slot.isSafeName)
 		if slot.optional {
@@ -258,7 +261,14 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 			}
 			continue
 		}
-		expr, ok := safeChildExpr(slot.childRef, accessor, ctx)
+		read := accessor
+		if ctx.walker != nil && ctx.walker.mergedViews[v] {
+			// A hoisted child fn takes the read as a param: a typed local gives it the prop's own wire type.
+			read = ctx.NextLocalVar("el")
+			bindWireLocal(slot.childRef, read, ctx)
+			reqBinds.WriteString("const " + read + " = " + requiredReadAccessor(v, accessor, ctx) + ";")
+		}
+		expr, ok := safeChildExpr(slot.childRef, read, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -266,6 +276,7 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 	}
 	var body strings.Builder
 	body.WriteString("if (" + restoreObjectGuard(v) + ") {")
+	body.WriteString(reqBinds.String())
 	body.WriteString("const " + rVar + restoreShapeTypeAnn(rt, ctx, true) + " = {" + strings.Join(reqEntries, ",") + "}" + restoreShapeInitCast(rt, ctx, true) + ";")
 	if len(signatures) > 0 {
 		keyVar := ctx.NextLocalVar("k")
@@ -790,6 +801,9 @@ func emitTypedWireUnionParse(rt *reflection.RunType, ctx *EmitContext, v string)
 		body.WriteString(throwInvalidAt("union", v) + "}")
 		return body.String(), v, true
 	}
+	if layout, ok := typedWireUnionLayout(rt, ctx); ok {
+		return emitTypedWireUnionParseArms(rt, ctx, v, layout)
+	}
 	return emitTypedWireLooseFallback(v, ctx, func(tmp string) RTCode {
 		return emitUnionParse(rt, ctx, tmp, parseStrategyClone)
 	})
@@ -914,11 +928,12 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 			}
 			continue
 		}
-		childPrologue, childExpr, ok := compileTypedWireParseChild(ctx, slot.childRef, accessor)
+		read := requiredReadAccessor(v, accessor, ctx)
+		childPrologue, childExpr, ok := compileTypedWireParseChild(ctx, slot.childRef, read)
 		if !ok {
 			return "", "", false
 		}
-		if childPrologue == "" && childExpr == accessor {
+		if childPrologue == "" && childExpr == read {
 			expected := "unknown"
 			if resolved := ctx.ResolveRef(slot.childRef); resolved != nil && resolved.Kind == reflection.KindAny {
 				expected = "any"

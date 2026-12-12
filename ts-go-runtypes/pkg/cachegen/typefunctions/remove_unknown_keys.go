@@ -501,11 +501,16 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 		if m.Resolved == nil {
 			continue
 		}
-		expr, ok := emitter.elementExpr(m.Ref, v, "union member `"+strippedMemberLabel(m.Resolved, ctx)+"`", ctx)
+		read := v
+		if ctx.Scriptc() {
+			// A guarded member reads through its own type: the validator lookup's `?.` does not narrow.
+			read = castTS(m.Resolved, "", v, ctx)
+		}
+		expr, ok := emitter.elementExpr(m.Ref, read, "union member `"+strippedMemberLabel(m.Resolved, ctx)+"`", ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		if expr == v {
+		if expr == read {
 			// An immutable or shared member is covered by the `return v` tail.
 			continue
 		}

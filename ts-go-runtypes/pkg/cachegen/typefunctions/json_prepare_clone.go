@@ -883,6 +883,7 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 				clauses = append(clauses, "if ("+objectGuard(v, layout.memberDiscTest(v, i))+") return "+objLit+";")
 			}
 		} else {
+			layout.reportUndiscriminatedScriptcUnion(rt, ctx)
 			vObj := v
 			if len(layout.ObjectMembers) > 1 && ctx.walker != nil {
 				vObj = ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as any)")
