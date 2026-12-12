@@ -252,6 +252,7 @@ const SUITES = [
   {name: 'features/sameTextLiterals', noCompile: 0, noRun: 0},
   {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 1},
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0},
+  {name: 'features/scriptcTargetWire', noCompile: 0, noRun: 0},
   {name: 'features/serializationNoop', noCompile: 0, noRun: 0},
   {name: 'features/standardSchemaSuite', noCompile: 298, noRun: 0, noCompileReason: 'branded Date/tuple format in RTStandardSchemaV1 (scriptc 0.5.1 SC2009)'},
   {name: 'features/symbol-keyed-member-drop', noCompile: 0, noRun: 0},
@@ -297,8 +298,9 @@ const FIXED_TUPLES_SUITES = [
 ];
 
 // Suites compiled with `mion compile --target scriptc` and `scriptc build --strict --tier static-only`.
-// strictDiagnostics pins scriptc's findings in generated code per code; while any remain the build fails, run skipped.
-// Typing the generator lowers the pin to `{}`: a clean build that runs.
+// strictDiagnostics pins scriptc's findings in generated code per code; while any remain the strict build fails, and
+// the same output is rebuilt with plain `scriptc build` and run. Typing the generator lowers the pin to `{}`.
+// plainBuild: true skips the strict build: `--target scriptc` output built plain and run, no pin.
 const STRICT_SCRIPTC_SUITES = [
   // Its SC6107s are the shared checkUnknowns key scan (for-in over `object`) and the native runner.
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
@@ -310,6 +312,8 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
   // Index signature items keep the shared uniqueItems helpers, on the dynamic tier by design.
   {name: 'features/uniqueItemsFallback', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 13}},
+  // Its whole-value expects box, so a strict pin would grow with each case.
+  {name: 'features/scriptcTargetWire', noCompile: 0, noRun: 0, plainBuild: true},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
@@ -321,7 +325,7 @@ const NO_RUN_FORMS = [
   'getValidationErrors/deserialize-reflect',
 ];
 
-// Standalone tests flagged `no-run` for scriptc 0.5.1 limits: Record<string, T> segfaults, recursive/Set/Map<Self>
+// Standalone tests flagged `no-run` in the plain passes for scriptc 0.5.1 limits: Record<string, T> segfaults, recursive/Set/Map<Self>
 // boundary stack overflow, closure wrapper identity on non-primitives, class/Date/mutate return layout conversion.
 const NO_RUN_TESTS = {
   // Without --target scriptc the runtime registry hands `serialize` a data copy, which its typed class param refuses.
@@ -1227,12 +1231,11 @@ async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck
         flags.noRun = [...new Set(mappedNoRun)];
         flags.reasons = mappedReasons;
       }
-      if (NO_RUN_TESTS[key]) flags.noRun.push(...NO_RUN_TESTS[key]);
+      if (NO_RUN_TESTS[key] && !strictTarget) flags.noRun.push(...NO_RUN_TESTS[key]);
       flagsBySuite.set(key, flags);
       if (flags.noRun.length) noRunEntries.push([key, flags.noRun]);
     }
     const nativeBySuite = new Map(suites.map((suite) => [suite.name, new Map()]));
-    const skippedStrictRuns = new Set();
     const noRunBySuite = new Map();
     const tasks = [];
     if (compiledSuites.length > 0) {
@@ -1324,15 +1327,11 @@ async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck
             writeFileSync(entry, entrySrc.slice(0, nl) + ' // scriptc-allow SC6107' + entrySrc.slice(nl));
           }
         }
-        const buildArgs = strictTarget
-          ? ['build', '--strict', '--tier', 'static-only', '--print', 'diagnostics', entry, '-o', binary]
-          : ['build', entry, '-o', binary];
-        const build = await execAsync(SCRIPTC, buildArgs, {
-          cwd: OUT_DIR,
-          encoding: 'utf8',
-          maxBuffer: 64 * 1024 * 1024,
-        });
-        if (strictTarget) {
+        const scriptcBuild = (args) =>
+          execAsync(SCRIPTC, [...args, entry, '-o', binary], {cwd: OUT_DIR, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024});
+        let build;
+        if (strictTarget && !suite.plainBuild) {
+          build = await scriptcBuild(['build', '--strict', '--tier', 'static-only', '--print', 'diagnostics']);
           const problem = strictPinProblem(suite.strictDiagnostics ?? {}, build);
           if (problem) {
             console.error(`scriptc-suites: ${key}${label}: ${problem}`);
@@ -1340,10 +1339,11 @@ async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck
             return;
           }
           if (build.status !== 0) {
-            skippedStrictRuns.add(suite.name);
-            console.log(`-> ${key}${label}: strict build fails within its pin, run skipped`);
-            return;
+            console.log(`-> ${key}${label}: strict build fails within its pin, running a plain build of the same output`);
+            build = await scriptcBuild(['build']);
           }
+        } else {
+          build = await scriptcBuild(['build']);
         }
         if (build.status !== 0) {
           console.error(`scriptc-suites: scriptc build failed for ${key}${label}\n${build.stdout}${build.stderr}`);
@@ -1385,7 +1385,6 @@ async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck
     const nodeByFile = nodeResults(suites, fixedTuples);
     for (const suite of suites) {
       const key = suite.name;
-      if (skippedStrictRuns.has(key)) continue;
       const rel = suiteRelPath(suite);
       const node = parseVitestResults(nodeByFile.get(rel) ?? {testResults: []});
       const native = nativeBySuite.get(key);
