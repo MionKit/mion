@@ -36,3 +36,18 @@ decoder's `v as W_RKq6VvI` natively, throws a `TypeError`, and the decoder repor
 
 - The case passes in a native binary built from `--target scriptc` output.
 - Strict suites' binaries run in CI, so a native failure there no longer hides behind the strict pin.
+
+## Plan: root undefined restore + strict-lane runs (approved 2026-12-12)
+
+- Cause: under scriptc the plain restore entry of a root `undefined` / `void` delegates to its typed sibling with
+  `w = v as W_<id>`; the decoder passes it the `[null]` envelope, so the checked cast throws. Fix in
+  `typed_delegate.go` `typedDelegateOptions`: no typed delegate for a root `undefined` / `void` restore (`rjs`), which
+  ignores its input. Plain JS output unchanged. Parse ops keep the delegate: they validate their input.
+- Lane: `scripts/core/scriptc-suites.mjs`, a strict build that fails within its pin is rebuilt with plain
+  `scriptc build` and run, instead of skipping the run. `NO_RUN_TESTS` for `scriptcStrictClassSerializer` applies to the
+  plain pass only.
+- New `features/scriptcTargetWire` test: full `toEqual({y: 5})` decode of the Buffered no-data union and the root
+  `undefined` / `void` decodes, both call shapes; in `SUITES` and in the strict lane with `plainBuild: true`
+  (`--target scriptc`, built without `--strict`, no pin).
+- Tests: Go unit test (undefined + void roots skip the delegate, an object root keeps it); the scriptc suites lane.
+- Docs: none, the guide's limits never listed this generator bug.

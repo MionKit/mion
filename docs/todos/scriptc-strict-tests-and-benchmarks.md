@@ -50,6 +50,8 @@ The implementer plans the details. User direction: fix general causes first, the
    the default for every suite, including `FIXED_TUPLES_SUITES`; `STRICT_SCRIPTC_SUITES` goes away. Only a suite
    that really tests `unknown` / `any` input stays non-strict, with a pinned reason and count like the existing
    `noCompile` / `noRun` pins.
+   A strict build that fails within its pin already rebuilds the same `--target scriptc` output without `--strict` and
+   runs it; keep that for every suite, so a native failure never hides behind a pin.
 3. **Typed inputs everywhere.** Validate / getErrors suites compile their validators with `typedInput: true` in
    every mode (Node and scriptc). For validators `typedInput` only changes the accepted input type (`T` instead of
    `unknown`, plus TS-only `!` / `as` annotations, `emitter.go` `depValExpr` / `formatValExpr`, `validate.go`
