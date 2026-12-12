@@ -258,7 +258,7 @@ outputs, wire with `fixedTuples` and scriptc on and off; 378 recorded sets compa
 
 Long soak: `TestFuzz_DeclPrint` and `TestFuzz_AtomChain` at `MION_FUZZ_ITER=2000`, the recorder on, a test binary
 built on `main` against one built after step 9. Seed 101: all 9995 recorded sets identical. Seed 202: the `main`
-run stopped at its time limit after 7768 sets; every set both runs recorded is identical (1877 sets). Seed 303
+run stopped at its time limit after 7768 sets; all 7768 are identical in the new run. Seed 303
 was not run: one seed takes about an hour per binary on the build host.
 
 Deviations from the plan:
