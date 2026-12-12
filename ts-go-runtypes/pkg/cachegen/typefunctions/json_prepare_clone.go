@@ -987,23 +987,23 @@ func memberArmAccumulator(v string, layout FlatLayout, props []safePropEmit, uni
 	if layout.AtomicNeedsTuple {
 		record = "Extract<" + wire + ", [-1, unknown]>[1]"
 	}
-	var b strings.Builder
-	b.WriteString("const _o" + ctx.walker.tsAnn(": "+record) + "={")
-	writeRequiredPropLiteralEntries(&b, props)
-	b.WriteString("};")
-	for _, p := range props {
-		if !p.optional {
+	var builder strings.Builder
+	builder.WriteString("const _o" + ctx.walker.tsAnn(": "+record) + "={")
+	writeRequiredPropLiteralEntries(&builder, props)
+	builder.WriteString("};")
+	for _, prop := range props {
+		if !prop.optional {
 			continue
 		}
-		b.WriteString("if (" + p.presence() + ") " + propertyAccessor("_o", p.name, p.isSafeName) + "=" + p.expr + ";")
+		builder.WriteString("if (" + prop.presence() + ") " + propertyAccessor("_o", prop.name, prop.isSafeName) + "=" + prop.expr + ";")
 	}
 	if layout.AtomicNeedsTuple {
-		b.WriteString("const _r" + ctx.walker.tsAnn(": "+wire) + "=[-1, _o];return _r;")
+		builder.WriteString("const _r" + ctx.walker.tsAnn(": "+wire) + "=[-1, _o];return _r;")
 	} else {
-		b.WriteString("return _o;")
+		builder.WriteString("return _o;")
 	}
 	params := ctx.CtxFnParams(v)
-	return ctx.CreateFnInContext(b.String(), CodeRB, params, params)
+	return ctx.CreateFnInContext(builder.String(), CodeRB, params, params)
 }
 
 // emitMergedObjectOpenClone keeps every key as the decoders do: a carve-out union's index signature declares them all.

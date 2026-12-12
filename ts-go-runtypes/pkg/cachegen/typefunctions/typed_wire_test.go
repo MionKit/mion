@@ -648,12 +648,12 @@ func TestTypedWire_UnionEncodeStaysTyped(t *testing.T) {
 	refs["pa"] = obj("pa", prop("d", "dat", false))
 	refs["pb"] = obj("pb", prop("d", "dat", false), prop("n", "num", false))
 	union := func(id string, members ...string) *reflection.RunType {
-		u := &reflection.RunType{ID: id, Kind: reflection.KindUnion}
+		union := &reflection.RunType{ID: id, Kind: reflection.KindUnion}
 		for _, m := range members {
-			u.Children = append(u.Children, makeRef(m))
+			union.Children = append(union.Children, makeRef(m))
 		}
-		refs[id] = u
-		return u
+		refs[id] = union
+		return union
 	}
 	disc, single, plain := union("ud", "ma", "mb"), union("us", "str", "pa"), union("un", "pa", "pb")
 	for _, tc := range []struct {
