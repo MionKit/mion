@@ -175,6 +175,10 @@ Deviations from the plan:
   member flows into, so plain data types keep main's encode speed. Plain JS is byte-identical.
 - A typed `[bigint]` encoder root refuses a `null` placeholder natively. Two `fixedTuples` tests that pass one need
   no-run marks: `tupleFixedLengthWire` no-run 4 to 5, `tupleWireModes` no-run 1 to 2 (pending owner approval).
+- Under scriptc a typed record decoder throws on a wire key no index signature admits. Plain JS copies it for
+  validation to refuse; the typed record has no slot for it, and dropping it would let validation pass.
+- The typed-emit fuzz no longer skips a type over a `removeUnknownKeys` refusal: its round trip calls none. Without
+  this the scriptc lane compared nothing at the package's fixed seed.
 
 Plain JS changes:
 
@@ -182,3 +186,5 @@ Plain JS changes:
 - `createRemoveUnknownKeysFn` on a tuple with an optional item then a rest no longer pads a short tuple. Before:
   `createRemoveUnknownKeysFn<[Date, number?, ...Date[]]>()([day])` returned `[day, undefined]`. After: `[day]`.
   Pinned by the cloning `tuple_optional_and_rest` suite case.
+- A mocked promise whose inner mock throws (`Promise<never>`) now rejects. Before, the throw escaped its timer
+  uncaught and the promise never settled. Found by the widened fuzz, pinned in `mockPromiseTimer.test.ts`.
