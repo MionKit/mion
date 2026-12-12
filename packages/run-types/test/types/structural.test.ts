@@ -19,6 +19,7 @@ describe('structural brand keys — type-only assertions', () => {
     expect(typeof assertionsRecoveredTypesCarryNoMetadata).toBe('function');
     expect(typeof assertionsCarriedKeyIsExhaustive).toBe('function');
     expect(typeof assertionsMapContainsTakesAPair).toBe('function');
+    expect(typeof assertionsCollectionsKeepTheirBrand).toBe('function');
   });
 });
 
@@ -132,6 +133,24 @@ function assertionsStructuralBrandKeys() {
   void tagCount;
   void wrapperKeys;
   void bareKeyof;
+}
+
+// ── A plain TypeScript build keeps the collection brand ──
+//
+// Only scriptc reads the unbranded collection view (`#collection-brand` through its `scriptc` condition). Every other
+// build must still carry the brand, or the resolver silently drops the format's checks.
+type AddsBrandKeys<T, Base> = [Exclude<keyof T, keyof Base>] extends [never] ? false : true;
+
+function assertionsCollectionsKeepTheirBrand(): void {
+  const array: true = null as unknown as AddsBrandKeys<TF.FormattedArray<number[], {uniqueItems: true}>, number[]>;
+  const set: true = null as unknown as AddsBrandKeys<TF.FormattedSet<Set<number>, {uniqueItems: true}>, Set<number>>;
+  const map: true = null as unknown as AddsBrandKeys<
+    TF.FormattedMap<Map<string, number>, {uniqueItems: true}>,
+    Map<string, number>
+  >;
+  void array;
+  void set;
+  void map;
 }
 
 declare function keysOf<T extends object>(o: T): Extract<keyof T, string>[];
