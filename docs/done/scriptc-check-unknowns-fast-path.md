@@ -59,3 +59,5 @@ this change touched, review its report against the code, and commit it as its ow
 - Tests: resolver tests under the scriptc target, both marker shapes, for validate and validation errors.
 - Pins: lower every strict pin that drops; any rise stops for the owner.
 - Docs: Compiler Limits drops the `checkUnknowns` line, gains the constructor-compare gotcha.
+- Shipped as planned. The full strict pass lowered only `scriptcStrictFastPath` (SC6107 11 -> 6), no pin rose.
+  Its native run surfaced an unrelated failure (a root `undefined` decoder), filed as its own todo in this PR.
