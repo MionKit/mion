@@ -14,8 +14,7 @@ import (
 // resolver.go only declares Options.Target and hands it to target.New.
 var targetReaders = []string{"pkg/target/", "pkg/constants/", "pkg/cli/", "pkg/compiler/resolver/resolver.go"}
 
-// readsTarget names how node reads the compile target: a constants.Target* name, Target.IsScriptc, or a
-// "scriptc" literal compared or switched on.
+// readsTarget names how node reads the compile target; a "scriptc" literal counts only when compared or switched on.
 func readsTarget(node ast.Node) string {
 	switch node := node.(type) {
 	case *ast.SelectorExpr:
