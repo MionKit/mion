@@ -56,20 +56,19 @@ unexpectedly. The docs say so.
 - Every former runtime-error code is classified per the approved table; behaviour unchanged.
 - simplify-docs and simplify-comments passes, each its own commit.
 
-## Plan: dev-error level (approved 2026-12-12)
+## Plan: dev-error level (approved 2026-12-12, updated to what shipped)
 
 - Go: `LevelDevError Level = 5` (appended), severity `error`, label `devError`. `Level.KeepsOutput()` (RuntimeError or
   DevError) drives `Downgradeable`, `Suppressible` and `downgradeErrors`, so behaviour is unchanged.
 - JS: `Level.DevError = 5`, `keepsOutput(level)` in the halt rule, dev reporter and downgrade; lint rule `mion/dev-error`
   (default `error`); generated catalog union gets `devError`.
-- Rule: a usage a mion rule or flag refuses, with code still produced, is a DevError, even when that function may throw.
-  RuntimeError = broken output nothing refused (always-throw roots, a type that became `any`, a missing registration).
-- Codes moved (21, owner approved): drizzle-mixed-types, format-no-js-runtime, format-pattern-timeout,
-  format-pattern-unsafe, format-sample-conflict, format-sample-mismatch, format-sample-out-of-bounds,
-  format-sample-generation-failed, format-generator-invalid, purefn-forbidden-construct, purefn-uses-dynamic-import,
-  purefn-uses-yield, purefn-src-untyped, purefn-too-many-copied-types, rpc-client-imports-server-value,
-  rpc-client-types-not-built-by-mion, rpc-handler-throws, rpc-handler-returns-non-rpc-error,
-  rpc-handler-missing-param-type, rpc-handler-missing-return-type, unknown-keys-shared-value-refused.
+- Deciding question (owner approved): is the fix a change to the code you wrote at the reported site? Yes = DevError
+  (a usage rule, a type mion cannot handle or a flag refuses it; code is still emitted). No = RuntimeError (setup,
+  config, a dependency, a version or a mion bug). Turning either down is at your own risk.
+- Codes moved: 63 RuntimeError codes became DevError (every `*-root` code, the purefn, format, comptime, batch and
+  rpc-handler usage codes, drizzle-mixed-types, unknown-keys refusals, override-duplicate). 20 stay RuntimeError
+  (lib/tsconfig setup, unresolved imports, untrusted packages, missing registrations, client set-up and version checks,
+  batch id collision, internal bugs). The catalog test pins one code per group.
 - Config: breaking, no alias. Lint config or disable comments naming `mion/runtime-error` no longer cover the moved
   codes; they report under `mion/dev-error`. `downgradeErrors` and the directive comments name codes, so they keep working.
 - Docs: error-levels page (DevError column + one example each), both lint pages, level cards and catalog badges.

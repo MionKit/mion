@@ -23,7 +23,7 @@ describe.each(dialects)('$name slim schema isolation', (dialect) => {
   ])('rejects a heavy dependency beside authored tables: %s', async (dependency) => {
     const diagnostics = await scan({'schema.ts': tables(dialect) + '\n' + dependency}, 'schema.ts');
     expect(diagnostics.filter((d) => d.code === SCHEMA_CODE)).toHaveLength(1);
-    expect(diagnostics.find((d) => d.code === SCHEMA_CODE)).toMatchObject({level: 2, severity: 1});
+    expect(diagnostics.find((d) => d.code === SCHEMA_CODE)).toMatchObject({level: 5, severity: 1});
   });
   it('allows companion conversion/query files that consume existing schemas', async () => {
     const diagnostics = await scan({'schema.ts': tables(dialect), 'db.ts': database(dialect)}, 'db.ts');
