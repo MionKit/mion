@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 
-// Decodes the scriptc lane builds from `--target scriptc` output without --strict, so whole-value expects add no pin.
+// The scriptc lane builds this file from `--target scriptc` output without --strict, so whole-value expects add no pin.
 describe('scriptc target wire decode', () => {
   // The root undefined decode runs natively in scriptcStrictFastPath; void is here, its result unread (SC1090).
   it('a root void decodes from its [null] envelope on static <T>() and reflection (val) forms', () => {
