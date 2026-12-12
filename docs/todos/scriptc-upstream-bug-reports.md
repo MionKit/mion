@@ -288,3 +288,27 @@ mion workaround:
 - `ts-go-runtypes/pkg/cachegen/typefunctions/typed_wire.go`: a decoded tuple with an optional or rest element is
   never cast to its `T_<id>`; it stays untyped. Guarded by `TestTypedWire_OptionalRestTupleDecodesUntyped`.
 - Once scriptc fixes this, cast the decoded tuple to `T_<id>` like any other tuple.
+
+## 14. A typed `Set` or `Map` cannot be passed where `ReadonlySet<unknown>` is expected
+
+```ts
+function count(s: ReadonlySet<unknown>): number { return s.size; }
+console.log(count(new Set<number>([1, 2]))); // node: 2
+// error SC1090: 'Set<number>' values where 'Set<unknown>' is expected is not supported yet
+```
+
+Same for a `Map` passed where `ReadonlyMap<unknown, unknown>` is expected. An array works: `number[]` into
+`unknown[]` passes a live view of the same array. A `Set<unknown>` slot has another memory layout than `Set<number>`,
+so scriptc could only pass a copy, which differs from Node once the callee keeps the set or the caller changes it.
+The fix is a live view of a typed `Set` / `Map` in a dynamic slot, as arrays have.
+
+Workaround: cross through `unknown`, which builds and runs: `count(set as unknown as ReadonlySet<unknown>)`.
+
+mion workaround:
+
+- `ts-go-runtypes/pkg/cachegen/typefunctions/unique_key.go`: under `--target scriptc` the shared helper takes an
+  `unknown` copy of a typed `Set` or `Map`. The Node-target native lane keeps the no-compile pins of
+  `features/uniqueItemsDeepCollections` and `features/uniqueItemsFallback` in `scripts/core/scriptc-suites.mjs`.
+- Once scriptc fixes this, drop those pins and the website line "On a `Set` or `Map` it builds only with
+  `target: 'scriptc'`".
+
