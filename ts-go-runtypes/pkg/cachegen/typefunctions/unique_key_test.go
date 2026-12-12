@@ -26,10 +26,29 @@ func itemObjectNodes() []*reflection.RunType {
 	}
 }
 
+// renderUnique renders the `{typedInput: true}` variant, the only one the typed check serves.
 func renderUnique(t *testing.T, family string, scriptc bool, dump protocol.Dump) string {
 	t.Helper()
+	return renderUniqueWith(t, family, scriptc, dump, []string{constants.TypedInputOption})
+}
+
+func renderUniqueWith(t *testing.T, family string, scriptc bool, dump protocol.Dump, options []string) string {
+	t.Helper()
 	opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: scriptc}
-	return joinEntries(t, FamilyByKey(family).Collect(dump, opts, []ExtraRoot{{ID: "root"}}))
+	root := ExtraRoot{ID: "root", VariantSuffix: constants.ValidateVariantSuffix(options), Options: options}
+	return joinEntries(t, FamilyByKey(family).Collect(dump, opts, []ExtraRoot{root}))
+}
+
+// TestTypedUniqueItems_UntypedInputKeepsThePureFn: an untyped input can hold invalid items or undeclared keys,
+// which the typed key would throw on or ignore, so a plain validator keeps the pure fn under scriptc too.
+func TestTypedUniqueItems_UntypedInputKeepsThePureFn(t *testing.T) {
+	dump := uniqueItemDump(&reflection.RunType{ID: "root", Kind: reflection.KindArray, Child: makeRef("item"), FormatAnnotation: uniqueAnnotation}, itemObjectNodes()...)
+	for _, family := range []string{"validate", "validationErrors"} {
+		rendered := renderUniqueWith(t, family, true, dump, nil)
+		if strings.Contains(rendered, "new Set(") || !strings.Contains(rendered, purefnids.UniqueArrayItems) {
+			t.Errorf("%s: an untyped input must call the pure fn:\n%s", family, rendered)
+		}
+	}
 }
 
 // TestTypedUniqueItems_ArrayOfObjects: under scriptc the check keys each item by its declared fields, typed.
@@ -100,6 +119,30 @@ func TestTypedUniqueItems_UnkeyableItemKeepsThePureFn(t *testing.T) {
 	}
 }
 
+// TestTypedUniqueItems_UnkeyableSetAndMapCopyForThePureFn: a Set or Map the key walk refuses reaches the pure fn as an
+// `unknown` copy, since scriptc refuses a typed Set or Map where `ReadonlySet<unknown>` is expected (SC1090).
+func TestTypedUniqueItems_UnkeyableSetAndMapCopyForThePureFn(t *testing.T) {
+	unknownItem := &reflection.RunType{ID: "unk", Kind: reflection.KindUnknown}
+	setAnnotation := &reflection.FormatAnnotation{Name: "formattedSet", Params: map[string]any{"uniqueItems": true}}
+	mapAnnotation := &reflection.FormatAnnotation{Name: "formattedMap", Params: map[string]any{"uniqueItems": true}}
+	for _, tc := range []struct {
+		name, pureFn, want string
+		dump               protocol.Dump
+	}{
+		{"set", purefnids.UniqueSetMembers, "((src: T_root) => {const copy = new Set<unknown>();for (const member of src) copy.add(member);return copy;})(v)",
+			uniqueItemDump(setOf("unk", setAnnotation), unknownItem)},
+		{"map", purefnids.UniqueMapEntries, "((src: T_root) => {const copy = new Map<unknown, unknown>();for (const [key, value] of src) copy.set(key, value);return copy;})(v)",
+			uniqueItemDump(mapOf("unk", "unk", mapAnnotation), unknownItem)},
+	} {
+		if rendered := renderUnique(t, "validate", true, tc.dump); !strings.Contains(rendered, tc.want) || !strings.Contains(rendered, tc.pureFn) {
+			t.Errorf("%s: want the pure fn called with %q in:\n%s", tc.name, tc.want, rendered)
+		}
+		if rendered := renderUnique(t, "validate", false, tc.dump); strings.Contains(rendered, "const copy") {
+			t.Errorf("%s: off scriptc the pure fn takes the collection itself:\n%s", tc.name, rendered)
+		}
+	}
+}
+
 func setOf(memberID string, annotation *reflection.FormatAnnotation) *reflection.RunType {
 	return &reflection.RunType{ID: "root", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, FormatAnnotation: annotation,
 		Arguments: []*reflection.RunType{{ID: "setItem", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Child: makeRef(memberID)}}}
@@ -122,45 +165,47 @@ func TestUniqueKeyGen_KeysOrRefusesEachKind(t *testing.T) {
 		}
 	}
 	const keys, constant, refused = "keys", "constant", "refused"
+	const atomic = true
 	rows := map[reflection.ReflectionKind]struct {
-		want  string
-		build func() *reflection.RunType
+		want   string
+		atomic bool
+		build  func() *reflection.RunType
 	}{
-		reflection.KindString: {keys, nil}, reflection.KindNumber: {keys, nil}, reflection.KindBoolean: {keys, nil},
-		reflection.KindBigInt:          {keys, nil},
-		reflection.KindTemplateLiteral: {keys, nil},
-		reflection.KindLiteral:         {constant, nil}, reflection.KindNull: {constant, nil}, reflection.KindUndefined: {constant, nil},
-		reflection.KindVoid: {constant, nil},
-		reflection.KindEnum: {keys, nil},
-		reflection.KindUnion: {keys, func() *reflection.RunType {
+		reflection.KindString: {keys, atomic, nil}, reflection.KindNumber: {keys, atomic, nil}, reflection.KindBoolean: {keys, atomic, nil},
+		reflection.KindBigInt:          {keys, atomic, nil},
+		reflection.KindTemplateLiteral: {keys, atomic, nil},
+		reflection.KindLiteral:         {constant, atomic, nil}, reflection.KindNull: {constant, atomic, nil},
+		reflection.KindUndefined: {constant, atomic, nil}, reflection.KindVoid: {constant, atomic, nil},
+		reflection.KindEnum: {keys, atomic, nil},
+		reflection.KindUnion: {keys, atomic, func() *reflection.RunType {
 			return &reflection.RunType{ID: "union", Kind: reflection.KindUnion, Children: []*reflection.RunType{str(), {ID: "num", Kind: reflection.KindNumber}}}
 		}},
-		reflection.KindArray: {keys, func() *reflection.RunType {
+		reflection.KindArray: {keys, false, func() *reflection.RunType {
 			return &reflection.RunType{ID: "array", Kind: reflection.KindArray, Child: str()}
 		}},
-		reflection.KindTuple: {keys, func() *reflection.RunType {
+		reflection.KindTuple: {keys, false, func() *reflection.RunType {
 			return &reflection.RunType{ID: "tuple", Kind: reflection.KindTuple, Children: []*reflection.RunType{{ID: "slot", Kind: reflection.KindTupleMember, Child: str()}}}
 		}},
-		reflection.KindTupleMember:       {keys, nil},
-		reflection.KindObjectLiteral:     {keys, object(reflection.KindPropertySignature)},
-		reflection.KindProperty:          {keys, object(reflection.KindProperty)},
-		reflection.KindPropertySignature: {keys, object(reflection.KindPropertySignature)},
-		reflection.KindMethod:            {constant, object(reflection.KindMethod)},
-		reflection.KindMethodSignature:   {constant, object(reflection.KindMethodSignature)},
-		reflection.KindCallSignature:     {constant, object(reflection.KindCallSignature)},
-		reflection.KindFunction:          {constant, object(reflection.KindFunction)},
-		reflection.KindIndexSignature: {refused, func() *reflection.RunType {
+		reflection.KindTupleMember:       {keys, false, nil},
+		reflection.KindObjectLiteral:     {keys, false, object(reflection.KindPropertySignature)},
+		reflection.KindProperty:          {keys, false, object(reflection.KindProperty)},
+		reflection.KindPropertySignature: {keys, false, object(reflection.KindPropertySignature)},
+		reflection.KindMethod:            {constant, false, object(reflection.KindMethod)},
+		reflection.KindMethodSignature:   {constant, false, object(reflection.KindMethodSignature)},
+		reflection.KindCallSignature:     {constant, false, object(reflection.KindCallSignature)},
+		reflection.KindFunction:          {constant, false, object(reflection.KindFunction)},
+		reflection.KindIndexSignature: {refused, false, func() *reflection.RunType {
 			return &reflection.RunType{ID: "indexed", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
 				{ID: "index", Kind: reflection.KindIndexSignature, Index: str(), Child: str()}}}
 		}},
-		reflection.KindClass: {keys, func() *reflection.RunType {
+		reflection.KindClass: {keys, false, func() *reflection.RunType {
 			return &reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
 		}},
-		reflection.KindNever: {refused, nil}, reflection.KindAny: {refused, nil}, reflection.KindUnknown: {refused, nil},
-		reflection.KindObject: {refused, nil}, reflection.KindSymbol: {refused, nil}, reflection.KindRegexp: {refused, nil},
-		reflection.KindParameter: {refused, nil}, reflection.KindPromise: {refused, nil}, reflection.KindTypeParameter: {refused, nil},
-		reflection.KindIntersection: {refused, nil}, reflection.KindEnumMember: {refused, nil}, reflection.KindRest: {refused, nil},
-		reflection.KindInfer: {refused, nil},
+		reflection.KindNever: {refused, false, nil}, reflection.KindAny: {refused, false, nil}, reflection.KindUnknown: {refused, false, nil},
+		reflection.KindObject: {refused, false, nil}, reflection.KindSymbol: {refused, false, nil}, reflection.KindRegexp: {refused, false, nil},
+		reflection.KindParameter: {refused, false, nil}, reflection.KindPromise: {refused, false, nil}, reflection.KindTypeParameter: {refused, false, nil},
+		reflection.KindIntersection: {refused, false, nil}, reflection.KindEnumMember: {refused, false, nil}, reflection.KindRest: {refused, false, nil},
+		reflection.KindInfer: {refused, false, nil},
 	}
 	for kind := reflection.KindNever; kind < reflection.NumKinds; kind++ {
 		row, ok := rows[kind]
@@ -181,11 +226,11 @@ func TestUniqueKeyGen_KeysOrRefusesEachKind(t *testing.T) {
 		switch {
 		case !ok:
 			got = refused
-		case key == "":
+		case key.expr == "":
 			got = constant
 		}
-		if got != row.want {
-			t.Errorf("kind %d: want %s, got %s (%q)", kind, row.want, got, key)
+		if got != row.want || (ok && key.atomic != row.atomic) {
+			t.Errorf("kind %d: want %s (atomic %v), got %s (atomic %v, %q)", kind, row.want, row.atomic, got, key.atomic, key.expr)
 		}
 	}
 }
@@ -224,8 +269,8 @@ func TestUniqueKeyGen_SetAndMapKeyTheirEntries(t *testing.T) {
 		{counts, "'[' + Array.from(x, ([uk1, uv0]: [T_str, T_num]) => '[' + JSON.stringify(uk1) + ',' + String(uv0) + ']').join(',') + ']'"},
 	} {
 		key, ok := gen.key(tc.rt, "x")
-		if !ok || TsText(key) != tc.want {
-			t.Errorf("%s: want %q, got %q (ok %v)", tc.rt.ID, tc.want, TsText(key), ok)
+		if !ok || TsText(key.expr) != tc.want {
+			t.Errorf("%s: want %q, got %q (ok %v)", tc.rt.ID, tc.want, TsText(key.expr), ok)
 		}
 	}
 }

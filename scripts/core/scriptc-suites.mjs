@@ -262,6 +262,7 @@ const SUITES = [
   {name: 'features/transformIsolation', noCompile: 0, noRun: 0},
   {name: 'features/uniqueItemsDeepCollections', noCompile: 2, noRun: 0, noCompileReason: 'typed Set/Map into the shared Set<unknown> helper (scriptc 0.5.1 SC1090); --target scriptc types it per item'},
   {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0},
+  {name: 'features/uniqueItemsFallback', noCompile: 3, noRun: 0, noCompileReason: 'typed Set/Map into the shared Set<unknown> helper (scriptc 0.5.1 SC1090); --target scriptc hands it a copy'},
   {name: 'features/transformSpellings', noCompile: 0, noRun: 0},
   {name: 'features/tupleLabels', noCompile: 0, noRun: 0},
   {name: 'features/tupleRestNotLastShortWire', noCompile: 0, noRun: 0},
@@ -308,6 +309,8 @@ const STRICT_SCRIPTC_SUITES = [
   // Their SC6107s are the native runner and the shared runtime's error class; every validator is typed.
   {name: 'features/uniqueItemsDeepCollections', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
   {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
+  // Index signature items keep the shared uniqueItems helpers, on the dynamic tier by design.
+  {name: 'features/uniqueItemsFallback', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 13}},
 ];
 
 // Forms flagged `no-run` on every case (scriptc 0.5.1): they rebuild a function from its code string with
