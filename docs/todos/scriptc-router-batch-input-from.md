@@ -27,6 +27,7 @@ In a batch with `inputFrom`, the client sends a `null` placeholder in the JSON r
 Direction for a `scriptc` RPC router (the implementer plans the full details once `scriptc` is implemented in `@mionjs/router`):
 
 - Treat `inputFrom`-mapped parameter slots as optional (or nullable placeholder) in the batch target's wire JSON input type.
+- Under `scriptc` a typed encoder rejects a `null` placeholder in a root tuple slot that cannot hold `null`, so the batch `inputFrom` design must not route placeholders through it.
 - Decode only the unmapped JSON arguments with wire `parse`, and splice the live mapped values from the source handler directly into the typed handler arguments afterwards (never passing live handler return values back through a wire JSON parser).
 
 ## Docs
