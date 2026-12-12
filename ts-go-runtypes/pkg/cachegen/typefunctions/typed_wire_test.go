@@ -738,22 +738,25 @@ func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 	}
 }
 
-// scriptc's data-only T_<id> has no function member, so its ruk copy drops one that plain JS shares by reference.
-func TestTypedWire_RukDropsFunctionMemberUnderScriptc(t *testing.T) {
+// scriptc's data-only T_<id> has no function or symbol member, so its ruk copy drops one plain JS shares by reference.
+func TestTypedWire_RukDropsNonDataMemberUnderScriptc(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	fn := &reflection.RunType{ID: "fn", Kind: reflection.KindFunction}
 	root := &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
 		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
 		{Kind: reflection.KindPropertySignature, Name: "f", IsSafeName: true, Child: makeRef("fn")},
+		{Kind: reflection.KindPropertySignature, Name: "s", IsSafeName: true, Child: makeRef("sym")},
 	}}
-	refs := map[string]*reflection.RunType{"str": str, "fn": fn, "root": root}
+	refs := map[string]*reflection.RunType{"str": str, "fn": fn, "sym": {ID: "sym", Kind: reflection.KindSymbol}, "root": root}
 	for _, scriptc := range []bool{false, true} {
 		walker := newTypedWireTestWalker(root, "ruk", RemoveUnknownKeysEmitter{}, refs)
 		walker.Scriptc = scriptc
 		walker.VariantOptions = nil
 		code, _, _ := walker.Compile()
-		if got := strings.Contains(JsText(code), "f:v.f"); got == scriptc {
-			t.Errorf("scriptc=%v: shares f = %v, want %v:\n%s", scriptc, got, !scriptc, JsText(code))
+		for _, share := range []string{"f:v.f", "s:v.s"} {
+			if got := strings.Contains(JsText(code), share); got == scriptc {
+				t.Errorf("scriptc=%v: %s = %v, want %v:\n%s", scriptc, share, got, !scriptc, JsText(code))
+			}
 		}
 	}
 }

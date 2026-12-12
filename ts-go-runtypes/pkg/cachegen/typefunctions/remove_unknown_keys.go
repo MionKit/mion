@@ -271,6 +271,10 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 		}
 		if isStrippedUnionMember(propResolved, ctx) {
 			hasOmittedProp = true
+			if ctx.Scriptc() {
+				// scriptc's data-only T_<id> has no such member (`{a: symbol}`), so the copy leaves it out.
+				continue
+			}
 		}
 		childAccessor := accessor
 		if resolved.Optional && ctx.walker != nil {
