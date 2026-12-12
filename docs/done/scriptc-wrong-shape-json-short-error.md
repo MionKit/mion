@@ -124,6 +124,11 @@ switch, so it cannot change generated code; this change makes the parse function
    - **Behaviour change on Node, name it in the PR:** today a Node decoder that hits one of those `TypeError`s
      falls back to the loose `rjsFn` and returns whatever it builds; after this change it throws the parse
      validation error. Pin the old result in a test first, then change it to the new error in the same commit.
+   - A fixed-tuples wire of the wrong length keeps its own `[mion] Can not json decode tuple: not its fixed-length
+     wire form` error on Node: it is not a parse error, so the router answers `serialization-error` and a client
+     that sent before it had the fixed-length metadata resends. A native binary's checked read cannot tell that
+     wire from a wrong tuple and throws the parse error (`expected tuple at $, got array`); the router does not
+     build under scriptc yet.
 6. **Same error on Node and native**: for each wrong-shape case the error is a parse validation error with the
    same `expected`, `path` and `got` on both runtimes. Where scriptc reports an inner path Node cannot see
    (a decoder that never touched the field), the spec of the case says so and the test pins both values.

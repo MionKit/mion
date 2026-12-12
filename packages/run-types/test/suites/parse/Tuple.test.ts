@@ -7,6 +7,11 @@ type FixedPair = [string, Date];
 type OptTuple = [string, number?, string?];
 type OptRestTuple = [number, string?, ...Date[]];
 
+// Not a parse error on Node, so the router asks the client to resend. A native binary's checked JSON read cannot tell
+// a short wire from a wrong tuple, so it throws the parse error.
+const WRONG_WIRE =
+  /^(\[mion\] Can not json decode tuple: not its fixed-length wire form|rt-parse-validation-error: expected (tuple|array) at \$(\[\d+\])?, got \w+)$/;
+
 describe('parse phase 2: tuples (paired static and reflection)', () => {
   it('resolves static and reflection forms to the same run-type id and compiled fn', () => {
     const sample: FixedPair = ['a', new Date('2026-01-01T00:00:00.000Z')];
@@ -89,7 +94,7 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
 
     if (fixedTuples) {
       expect(parseStatic(['a', null, 0])).toEqual(['a', undefined, undefined]);
-      expect(() => parseStatic(['a'])).toThrow('rt-parse-validation-error: expected tuple at $, got array');
+      expect(() => parseStatic(['a'])).toThrow(WRONG_WIRE);
     } else {
       expect(parseStatic(['a'])).toEqual(['a']);
       expect(parseStatic(['a', null])).toEqual(['a', undefined]);
@@ -131,8 +136,8 @@ describe('parse phase 2: tuples (paired static and reflection)', () => {
 
     if (fixedTuples) {
       expect(parseStatic([1, 0, [iso]])).toEqual([1, undefined, new Date(iso)]);
-      expect(() => parseStatic([1, 0, 'not-rest-array'])).toThrow('rt-parse-validation-error: expected tuple at $, got array');
-      expect(() => parseStatic([1])).toThrow('rt-parse-validation-error: expected tuple at $, got array');
+      expect(() => parseStatic([1, 0, 'not-rest-array'])).toThrow(WRONG_WIRE);
+      expect(() => parseStatic([1])).toThrow(WRONG_WIRE);
     } else {
       expect(parseStatic([1, null, iso])).toEqual([1, undefined, new Date(iso)]);
     }

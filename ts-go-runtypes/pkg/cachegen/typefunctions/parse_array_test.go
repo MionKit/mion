@@ -324,7 +324,8 @@ func TestParseEmitter_Tuples(t *testing.T) {
 		}
 		for _, want := range []string{
 			"if (!Array.isArray(v)) throw utl.invalid('array',",
-			"if (v.length !== 3 || !Array.isArray(v[2])) throw utl.invalid('tuple','$',utl.kindOf(v));",
+			"if (v.length !== 3 || !Array.isArray(v[2])) throw new Error(tupWireErr);",
+			"const tupWireErr = '[mion] Can not json decode tuple:",
 			"=== 0 ||",
 			"new Array(2 + rest0.length)",
 			"r0[2 + i0]",

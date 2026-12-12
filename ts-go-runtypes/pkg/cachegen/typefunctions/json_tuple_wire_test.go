@@ -98,9 +98,9 @@ func TestTupleWire_RestIsOneSlot(t *testing.T) {
 		"pj":  "v[1] = v.splice(1)",
 		"pjs": "return [v[0],v.slice(1)]",
 		"cj":  "return [v[0],v.slice(1)]",
-		"rj":  "if (Array.isArray(v)) {if (v.length !== 2 || !Array.isArray(v[1])) throw utl.invalid('tuple','$',utl.kindOf(v));const t",
-		"rjs": "if (Array.isArray(v)) {if (v.length !== 2 || !Array.isArray(v[1])) throw utl.invalid('tuple','$',utl.kindOf(v));const t",
-		"cjr": "if (Array.isArray(v)) {if (v.length !== 2 || !Array.isArray(v[1])) throw utl.invalid('tuple','$',utl.kindOf(v));const t",
+		"rj":  "if (Array.isArray(v)) {if (v.length !== 2 || !Array.isArray(v[1])) throw new Error(tupWireErr);const t",
+		"rjs": "if (Array.isArray(v)) {if (v.length !== 2 || !Array.isArray(v[1])) throw new Error(tupWireErr);const t",
+		"cjr": "if (Array.isArray(v)) {if (v.length !== 2 || !Array.isArray(v[1])) throw new Error(tupWireErr);const t",
 	}
 	for _, family := range tupleWireFamilies {
 		body, noop := compileTupleWire(t, family, "rest", true)
