@@ -327,7 +327,7 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		{"prs/typed/indexed", indexedObj, "prs", true, false},
 		{"pjs/quotedOptional", quotedOptional, "pjs", false, false},
 		{"rjs/typed/quotedOptional", quotedOptional, "rjs", true, false},
-		{"prst/typed/branded", brandRT, "prst", true, true},
+		{"prst/typed/branded", brandRT, "prst", true, false},
 	}
 	for _, tc := range cases {
 		w := &Walker{
@@ -522,6 +522,36 @@ func TestTypedWire_RukMapAndOptionalStayTyped(t *testing.T) {
 			}
 			if strings.Contains(ts, ": any") || strings.Contains(ts, "?: any") {
 				t.Errorf("ruk body fell back to any:\n%s", ts)
+			}
+		})
+	}
+}
+
+// A branded primitive root decodes to its T_<id> in TS only, never through the loose any body.
+func TestTypedWire_BrandedRootStaysTyped(t *testing.T) {
+	meta := []*reflection.RunType{{Kind: reflection.KindObjectLiteral}}
+	strBrand := &reflection.RunType{ID: "sb", Kind: reflection.KindString, TypeMeta: meta}
+	bigBrand := &reflection.RunType{ID: "bb", Kind: reflection.KindBigInt, TypeMeta: meta}
+	refs := map[string]*reflection.RunType{"sb": strBrand, "bb": bigBrand}
+	for _, tc := range []struct {
+		tag     string
+		emitter Emitter
+		rt      *reflection.RunType
+		ts, js  string
+	}{
+		{"prs", ParseEmitter{strategy: parseStrategyClone}, strBrand, "return v as T_sb;}", "return v;}"},
+		{"rjs", RestoreFromJsonCloneEmitter{}, bigBrand, " as T_bb", "BigInt("},
+	} {
+		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {
+			walker := newTypedWireTestWalker(tc.rt, tc.tag, tc.emitter, refs)
+			code, _, _ := walker.Compile()
+			code = walker.ContextLines() + code
+			ts, js := TsText(code), JsText(code)
+			if !strings.Contains(ts, tc.ts) || strings.Contains(ts, ": any") {
+				t.Errorf("expected %q and no any in TS:\n%s", tc.ts, ts)
+			}
+			if !strings.Contains(js, tc.js) || strings.Contains(js, "T_") {
+				t.Errorf("expected %q and no T_ in JS:\n%s", tc.js, js)
 			}
 		})
 	}

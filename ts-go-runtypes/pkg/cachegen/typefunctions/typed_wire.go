@@ -153,7 +153,11 @@ func emitTypedWireRestore(rt *reflection.RunType, ctx *EmitContext, v string) RT
 
 	case reflection.KindBigInt:
 		re := bigintWireRegexVar(ctx)
-		return RTCode{Code: "if (typeof " + v + " !== 'string') " + throwInvalidAt("string", v) + "if (" + re + ".test(" + v + ")) return BigInt(" + v + ");" + throwInvalidAt("bigint", v), Type: CodeRB}
+		cast := ""
+		if isBrandedPrimitive(rt) {
+			cast = ctx.walker.tsAnn(" as " + TypeRef(rt.ID))
+		}
+		return RTCode{Code: "if (typeof " + v + " !== 'string') " + throwInvalidAt("string", v) + "if (" + re + ".test(" + v + ")) return BigInt(" + v + ")" + cast + ";" + throwInvalidAt("bigint", v), Type: CodeRB}
 
 	case reflection.KindLiteral:
 		switch literalFlavour(rt) {
@@ -381,6 +385,10 @@ func emitTypedWireParse(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	}
 	if prologue == "" {
 		return RTCode{Code: expr, Type: CodeE}
+	}
+	// A branded primitive's guarded wire value is still bare: name it T_<id> in TS only.
+	if isBrandedPrimitive(rt) {
+		expr += ctx.walker.tsAnn(" as " + TypeRef(rt.ID))
 	}
 	return RTCode{Code: prologue + "return " + expr + ";", Type: CodeRB}
 }
