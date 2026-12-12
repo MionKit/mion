@@ -10,7 +10,7 @@ import (
 )
 
 // A RegExp is not data: a pattern is code the receiver would run. Every family, validate included, treats it like a
-// function: dropped at a property with the `-non-data-property-dropped` Info, an alwaysThrow factory at a root.
+// function: dropped at a property with the `-non-data-property-dropped` Warning, an alwaysThrow factory at a root.
 
 func mkRegexp() *reflection.RunType {
 	return &reflection.RunType{ID: "re", Kind: reflection.KindRegexp}
@@ -39,8 +39,8 @@ func TestRegexp_PropertyDropsLikeAFunction(t *testing.T) {
 			t.Errorf("[%s] expected drop warning %s; sink=%+v", fam, nonSerPropDropCodes[fam], sink)
 			continue
 		}
-		if got.Severity != diagnostics.SeverityInfo {
-			t.Errorf("[%s] %s severity = %v, want Info", fam, nonSerPropDropCodes[fam], got.Severity)
+		if got.Severity != diagnostics.SeverityWarning {
+			t.Errorf("[%s] %s severity = %v, want Warning", fam, nonSerPropDropCodes[fam], got.Severity)
 		}
 	}
 }

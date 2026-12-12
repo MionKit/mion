@@ -18,7 +18,7 @@ var symbolKeyedDropCodes = map[string]string{
 	"restoreFromJsonClone":  diagnostics.CodeRJSymbolKeyedDropped,
 }
 
-// Every serde family drops a symbol-keyed property with its `-symbol-key-dropped` Info, and nothing reads tsgo's `\xFE@tag` as a string key.
+// Every serde family drops a symbol-keyed property with its `-symbol-key-dropped` Warning, and nothing reads tsgo's `\xFE@tag` as a string key.
 func TestSymbolKeyedProperty_DropsInEveryFamily(t *testing.T) {
 	for _, fam := range allSerdeFamilies {
 		value := &reflection.RunType{ID: "s", Kind: reflection.KindString}
@@ -35,8 +35,8 @@ func TestSymbolKeyedProperty_DropsInEveryFamily(t *testing.T) {
 			t.Errorf("[%s] expected %s; sink=%+v", fam, symbolKeyedDropCodes[fam], sink)
 			continue
 		}
-		if got.Severity != diagnostics.SeverityInfo {
-			t.Errorf("[%s] %s severity = %v, want Info", fam, got.Code, got.Severity)
+		if got.Severity != diagnostics.SeverityWarning {
+			t.Errorf("[%s] %s severity = %v, want Warning", fam, got.Code, got.Severity)
 		}
 		if len(got.Args) == 0 || got.Args[0] != "[tag]" {
 			t.Errorf("[%s] %s must name the key as written, got %v", fam, got.Code, got.Args)
@@ -56,7 +56,7 @@ func TestSymbolKeyedProperty_StrictCountsStringKeysOnly(t *testing.T) {
 	}
 }
 
-// A union arm's symbol key is dropped with the `-symbol-key-dropped` Info, never merged in as the string key `\xFE@tag`.
+// A union arm's symbol key is dropped with the `-symbol-key-dropped` Warning, never merged in as the string key `\xFE@tag`.
 func TestSymbolKeyedProperty_UnionArmDropped(t *testing.T) {
 	for _, fam := range []string{"validate", "prepareForJsonMutate", "prepareForJsonClone", "restoreFromJsonMutate", "restoreFromJsonClone"} {
 		date := mkDate()
