@@ -220,3 +220,24 @@ Wire-shape model: FixedTuples stays a flag it owns; every scriptc-only wire choi
 Owner answers: repros move to `ts-go-runtypes/pkg/target/testdata/scriptc-bugs/` and the bug list keeps only the filing task;
 typed-scoped workarounds apply to every typed build; bug-caused rows move from Compiler Limits to "Waiting on scriptc Fixes".
 Code comments at each site name the registry id, not a bug number.
+
+## Decisions while building
+
+- Scope `all` joins `scriptc` and `typed`: spread-tuple-parse-unchecked, template-keyed-record and
+  mixed-index-signature-write shape plain JS today, so they apply to every build.
+- `BuildsNative()` is a target feature, not a workaround: no registry entry.
+- `ForPlainFunctions()` renders the bundled client mirror: plain JS factories that keep the target's workarounds,
+  so the mirror speaks the build's wire. Owner direction: the wire must not depend on the target (wire-shape model).
+  After it, `ForPlainFunctions()` shrinks to emit-only capabilities. `shapesWire` marks the one workaround that
+  changes the wire today: data-only-values.
+- Static signature tables (error collectors, JSON schema fn) read typed-scope capabilities once from a
+  package-level typed profile. Known limit: `WithFixed` cannot flip them per render. The typed code builder should
+  carry the profile so that package-level profile goes away.
+- `untypedSpreadWire` and `looseIndexSig` pair a capability with its shape check.
+- Plain-JS byte identity keeps `(v)` brackets on a branded string read with typed input; only ` as string` is gated.
+- typed_delegate.go's spread-tuple check is unreachable today (typed-decode-delegates needs scriptc, which needs
+  fixed tuples). Kept behind its capability, since the wire-shape model may decouple fixed tuples.
+- The short-tuple encoder's null skip needed fixed tuples on a path that never has them: removed.
+- `resolver.NewServer` keeps no error return: options come validated, so it uses `target.MustNew`.
+- Fixed-flip tests cover four workarounds at emit level; the registry test proves every capability closes when
+  fixed, and the AST test proves no emitter reads the target around them.
