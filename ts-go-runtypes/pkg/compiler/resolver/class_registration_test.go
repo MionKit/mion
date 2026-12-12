@@ -18,11 +18,20 @@ import {createJsonDecoderFn, createJsonEncoderFn, getRunTypeId} from '@mionjs/ru
 // scanFilesWithTarget scans entry.ts of a multi-file program under target.
 func scanFilesWithTarget(t *testing.T, sources map[string]string, target constants.Target) protocol.Response {
 	t.Helper()
+	return scanFilesWith(t, sources, target, nil)
+}
+
+// scanFilesWith is scanFilesWithTarget with extra resolver options.
+func scanFilesWith(t *testing.T, sources map[string]string, target constants.Target, extra func(*resolver.Options)) protocol.Response {
+	t.Helper()
 	session := setupInlineWith(t, sources, func(_ *program.Options, opts *resolver.Options) {
 		opts.Target = target
 		if target.IsScriptc() {
 			opts.EmitMode = constants.EmitTS
 			opts.FixedTuples = true
+		}
+		if extra != nil {
+			extra(opts)
 		}
 	})
 	resp := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"entry.ts"}, IncludeEntryModules: true})
@@ -32,13 +41,19 @@ func scanFilesWithTarget(t *testing.T, sources map[string]string, target constan
 	return resp
 }
 
-// classRegistration returns the one registration site of resp.
+// classRegistration returns the registration of the one registration site of resp.
 func classRegistration(t *testing.T, resp protocol.Response) protocol.ClassRegistration {
 	t.Helper()
-	var found []protocol.ClassRegistration
+	return *classRegSite(t, resp).ClassReg
+}
+
+// classRegSite returns the one registration site of resp.
+func classRegSite(t *testing.T, resp protocol.Response) protocol.Site {
+	t.Helper()
+	var found []protocol.Site
 	for _, site := range resp.Sites {
 		if site.ClassReg != nil {
-			found = append(found, *site.ClassReg)
+			found = append(found, site)
 		}
 	}
 	if len(found) != 1 {
@@ -145,7 +160,7 @@ func TestScriptcClassReg_NoHandler_Static(t *testing.T) {
 	if reg.HasSerialize || reg.HasDeserialize {
 		t.Errorf("want no handler, got %+v", reg)
 	}
-	assertContains(t, classModule(t, resp, "h/"), "cls: new () => T_", "new cls()", ".x = data.x", ".y = data.y")
+	assertContains(t, classModule(t, resp, "h/"), "cls: new () => T_", "new cls()", "if (data.x !== undefined) instance.x = data.x;", "if (data.y !== undefined) instance.y = data.y;")
 }
 
 func TestScriptcClassReg_NoHandler_Reflect(t *testing.T) {
@@ -164,7 +179,8 @@ func assertSerializeRegistration(t *testing.T, resp protocol.Response) {
 	if !reg.HasSerialize || !reg.HasDeserialize || reg.SerializeID == "" {
 		t.Fatalf("want serialize + deserialize with a typed serialize return, got %+v", reg)
 	}
-	assertContains(t, classModule(t, resp, "w/"), "W_"+reg.SerializeID)
+	// w/ also holds the serialize return's own module, so read the class's by its exact key.
+	assertContains(t, resp.EntryModules["w/"+classRegSite(t, resp).ID], "= W_"+reg.SerializeID)
 	assertContains(t, classModule(t, resp, "h/"), "serialize: (v: T_", "ser(v: T_")
 	assertContains(t, familyModule(t, resp, "pjs"), ".ser(v)")
 	assertContains(t, familyModule(t, resp, "rjs"), ".des(v)")
@@ -204,9 +220,19 @@ func TestScriptcClassReg_SerializeUnknown_Reflect(t *testing.T) {
 	assertContains(t, classModule(t, resp, "w/"), "= unknown")
 }
 
-// Off scriptc a registration keeps the runtime registry: no rewrite, no handler module, no diagnostic.
-func TestScriptcClassReg_OffScriptcUnchanged(t *testing.T) {
-	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + pointDeserialize + "export const dec = createJsonDecoderFn<Point>();\nconst point = new Point();\nexport const id = getRunTypeId(point);\n"}, constants.TargetJS)
+// staticUse / reflectUse are the two getRunTypeId call shapes over a class, per the Marker test coverage rule.
+func staticUse(class string) string {
+	return "export const id = getRunTypeId<" + class + ">();\n"
+}
+
+func reflectUse(class string) string {
+	return "const instance = new " + class + "();\nexport const id = getRunTypeId(instance);\n"
+}
+
+// assertOffScriptcUnchanged: off scriptc a registration keeps the runtime registry: no rewrite, no handler module, no diagnostic.
+func assertOffScriptcUnchanged(t *testing.T, use string) {
+	t.Helper()
+	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + pointDeserialize + "export const dec = createJsonDecoderFn<Point>();\n" + use}, constants.TargetJS)
 	for key := range resp.EntryModules {
 		if strings.HasPrefix(key, "h/") {
 			t.Errorf("unexpected handler module %s", key)
@@ -222,23 +248,58 @@ func TestScriptcClassReg_OffScriptcUnchanged(t *testing.T) {
 	}
 }
 
-func TestScriptcClassReg_ClassFromAnotherModule(t *testing.T) {
-	resp := scanFilesWithTarget(t, map[string]string{
+func TestScriptcClassReg_OffScriptcUnchanged_Static(t *testing.T) {
+	assertOffScriptcUnchanged(t, staticUse("Point"))
+}
+
+func TestScriptcClassReg_OffScriptcUnchanged_Reflect(t *testing.T) {
+	assertOffScriptcUnchanged(t, reflectUse("Point"))
+}
+
+// barrelSources registers a Point that entry.ts imports through a barrel module.
+func barrelSources(use string) map[string]string {
+	return map[string]string{
 		"geo/point.ts": "export class Point { x = 0; y = 0; }\n",
 		"geo/index.ts": "export {Point} from './point.ts';\n",
-		"entry.ts":     classRegImports + "import {Point} from './geo/index.ts';\nregisterClassSerializer(Point);\nexport const id = getRunTypeId<Point>();\nconst point = new Point();\nexport const id2 = getRunTypeId(point);\n",
-	}, constants.TargetScriptc)
+		"entry.ts":     classRegImports + "import {Point} from './geo/index.ts';\nregisterClassSerializer(Point);\n" + use,
+	}
+}
+
+func assertBarrelImport(t *testing.T, use string) {
+	t.Helper()
+	resp := scanFilesWithTarget(t, barrelSources(use), constants.TargetScriptc)
 	reg := classRegistration(t, resp)
 	if reg.ImportProblem != "" || reg.ImportName != "Point" || !strings.HasSuffix(reg.ImportFrom, "geo/index.ts") {
 		t.Fatalf("want Point imported through the barrel, got %+v", reg)
 	}
+	// Relative to the gen root's types/t/ directory, with no outDir copy to point at.
+	plain := scanFilesWith(t, barrelSources(use), constants.TargetScriptc, func(opts *resolver.Options) {
+		opts.GenDir = "gen"
+	})
+	assertContains(t, classModule(t, plain, "t/"), "import type {Point as C_", "from '../../../geo/index.ts'")
+	// With an outDir copy (mion compile --emit-mode ts) the import points at the copy.
+	copied := scanFilesWith(t, barrelSources(use), constants.TargetScriptc, func(opts *resolver.Options) {
+		opts.GenDir = "gen"
+		opts.SourceTreeSrc = opts.Cwd
+		opts.SourceTreeOut = opts.Cwd + "/out"
+	})
+	assertContains(t, classModule(t, copied, "t/"), "from '../../../out/geo/index.ts'")
 }
 
-func TestScriptcClassReg_ClassFromPackage(t *testing.T) {
+func TestScriptcClassReg_ClassFromAnotherModule_Static(t *testing.T) {
+	assertBarrelImport(t, staticUse("Point"))
+}
+
+func TestScriptcClassReg_ClassFromAnotherModule_Reflect(t *testing.T) {
+	assertBarrelImport(t, reflectUse("Point"))
+}
+
+func assertPackageImport(t *testing.T, use string) {
+	t.Helper()
 	resp := scanFilesWithTarget(t, map[string]string{
 		"node_modules/@acme/geo/package.json": `{"name": "@acme/geo", "version": "1.0.0", "types": "index.d.ts"}`,
 		"node_modules/@acme/geo/index.d.ts":   "export declare class Point { x: number; y: number; }\n",
-		"entry.ts":                            classRegImports + "import {Point} from '@acme/geo';\nregisterClassSerializer(Point);\nexport const id = getRunTypeId<Point>();\nconst point = new Point();\nexport const id2 = getRunTypeId(point);\n",
+		"entry.ts":                            classRegImports + "import {Point} from '@acme/geo';\nregisterClassSerializer(Point);\n" + use,
 	}, constants.TargetScriptc)
 	reg := classRegistration(t, resp)
 	if reg.ImportProblem != "" || reg.ImportFrom != "@acme/geo" || reg.ImportName != "Point" {
@@ -247,10 +308,19 @@ func TestScriptcClassReg_ClassFromPackage(t *testing.T) {
 	assertContains(t, classModule(t, resp, "t/"), "import type {Point as C_", "from '@acme/geo'")
 }
 
-func TestScriptcClassReg_DefaultExport(t *testing.T) {
+func TestScriptcClassReg_ClassFromPackage_Static(t *testing.T) {
+	assertPackageImport(t, staticUse("Point"))
+}
+
+func TestScriptcClassReg_ClassFromPackage_Reflect(t *testing.T) {
+	assertPackageImport(t, reflectUse("Point"))
+}
+
+func assertDefaultExport(t *testing.T, use string) {
+	t.Helper()
 	resp := scanFilesWithTarget(t, map[string]string{
 		"point.ts": "export default class Point { x = 0; y = 0; }\n",
-		"entry.ts": classRegImports + "import Point from './point.ts';\nregisterClassSerializer(Point);\nexport const id = getRunTypeId<Point>();\nconst point = new Point();\nexport const id2 = getRunTypeId(point);\n",
+		"entry.ts": classRegImports + "import Point from './point.ts';\nregisterClassSerializer(Point);\n" + use,
 	}, constants.TargetScriptc)
 	if reg := classRegistration(t, resp); reg.ImportProblem != "" || reg.ImportName != "default" {
 		t.Fatalf("want a default import, got %+v", reg)
@@ -258,30 +328,218 @@ func TestScriptcClassReg_DefaultExport(t *testing.T) {
 	assertContains(t, classModule(t, resp, "t/"), "import type C_")
 }
 
-func TestScriptcClassReg_NotImportable(t *testing.T) {
-	cases := []struct {
-		name   string
-		source string
-		reason string
-	}{
-		{"not exported", "class Point { x = 0; y = 0; }\nregisterClassSerializer(Point);\nexport const id = getRunTypeId<Point>();\n", "not exported"},
-		{"inside a function", "export function setup() { class Point { x = 0; y = 0; } registerClassSerializer(Point); const point = new Point(); return getRunTypeId(point); }\n", "inside a function"},
-		{"generic", "export class Box<T> { value?: T; }\nregisterClassSerializer<Box<string>>(Box);\nexport const id = getRunTypeId<Box<string>>();\n", "generic"},
+func TestScriptcClassReg_DefaultExport_Static(t *testing.T) {
+	assertDefaultExport(t, staticUse("Point"))
+}
+
+func TestScriptcClassReg_DefaultExport_Reflect(t *testing.T) {
+	assertDefaultExport(t, reflectUse("Point"))
+}
+
+// assertNotImportable checks the scriptc error and its reason, the dropped site, and that target js reports nothing.
+func assertNotImportable(t *testing.T, source, reason string) {
+	t.Helper()
+	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + source}, constants.TargetScriptc)
+	found := diagsWithCode(resp.Diagnostics, diagnostics.CodeMarkerScriptcClassNotImportable)
+	if len(found) != 1 || found[0].Level != diagnostics.LevelError {
+		t.Fatalf("want 1 error %s, got %+v", diagnostics.CodeMarkerScriptcClassNotImportable, resp.Diagnostics)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + tc.source}, constants.TargetScriptc)
-			found := diagsWithCode(resp.Diagnostics, diagnostics.CodeMarkerScriptcClassNotImportable)
-			if len(found) != 1 || found[0].Level != diagnostics.LevelError {
-				t.Fatalf("want 1 error %s, got %+v", diagnostics.CodeMarkerScriptcClassNotImportable, resp.Diagnostics)
-			}
-			if len(found[0].Args) != 2 || !strings.Contains(found[0].Args[1], tc.reason) {
-				t.Errorf("reason %v does not say %q", found[0].Args, tc.reason)
-			}
-			jsResp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + tc.source}, constants.TargetJS)
-			if got := diagsWithCode(jsResp.Diagnostics, diagnostics.CodeMarkerScriptcClassNotImportable); len(got) != 0 {
-				t.Errorf("target js must not report it: %+v", got)
-			}
-		})
+	if len(found[0].Args) != 2 || !strings.Contains(found[0].Args[1], reason) {
+		t.Errorf("reason %v does not say %q", found[0].Args, reason)
 	}
+	for _, site := range resp.Sites {
+		if site.ClassReg != nil {
+			t.Errorf("a registration that cannot be named must not commit a site: %+v", site)
+		}
+	}
+	jsResp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + source}, constants.TargetJS)
+	if got := diagsWithCode(jsResp.Diagnostics, diagnostics.CodeMarkerScriptcClassNotImportable); len(got) != 0 {
+		t.Errorf("target js must not report it: %+v", got)
+	}
+}
+
+const pointNotExported = "class Point { x = 0; y = 0; }\nregisterClassSerializer(Point);\n"
+
+func TestScriptcClassReg_NotExported_Static(t *testing.T) {
+	assertNotImportable(t, pointNotExported+staticUse("Point"), "not exported")
+}
+
+func TestScriptcClassReg_NotExported_Reflect(t *testing.T) {
+	assertNotImportable(t, pointNotExported+reflectUse("Point"), "not exported")
+}
+
+func TestScriptcClassReg_InsideFunction_Static(t *testing.T) {
+	assertNotImportable(t, "export function setup() { class Point { x = 0; y = 0; } registerClassSerializer(Point); return getRunTypeId<Point>(); }\n", "inside a function")
+}
+
+func TestScriptcClassReg_InsideFunction_Reflect(t *testing.T) {
+	assertNotImportable(t, "export function setup() { class Point { x = 0; y = 0; } registerClassSerializer(Point); const point = new Point(); return getRunTypeId(point); }\n", "inside a function")
+}
+
+const boxGeneric = "export class Box<T> { value?: T; }\nregisterClassSerializer<Box<string>>(Box);\n"
+
+func TestScriptcClassReg_Generic_Static(t *testing.T) {
+	assertNotImportable(t, boxGeneric+staticUse("Box<string>"), "generic")
+}
+
+func TestScriptcClassReg_Generic_Reflect(t *testing.T) {
+	assertNotImportable(t, boxGeneric+"const box = new Box<string>();\nexport const id = getRunTypeId(box);\n", "generic")
+}
+
+// A class expression binds a value only, so an `import type` of it cannot name the instance type.
+const pointConstClass = "export const Point = class { x = 0; y = 0; };\nregisterClassSerializer(Point);\n"
+
+func TestScriptcClassReg_ConstClass_Static(t *testing.T) {
+	assertNotImportable(t, pointConstClass+staticUse("InstanceType<typeof Point>"), "class statement")
+}
+
+func TestScriptcClassReg_ConstClass_Reflect(t *testing.T) {
+	assertNotImportable(t, pointConstClass+reflectUse("Point"), "class statement")
+}
+
+// Written type arguments go with the callee: the typed register fn is not generic.
+const pointTypeArgs = "export class Point { x = 0; y = 0; }\nregisterClassSerializer<Point>(Point);\n"
+
+func assertTypeArgsRewritten(t *testing.T, use string) {
+	t.Helper()
+	source := classRegImports + pointTypeArgs + use
+	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": source}, constants.TargetScriptc)
+	for _, replacement := range resp.Replacements {
+		if strings.HasPrefix(replacement.Text, "__rtcsReg_") {
+			if got := source[replacement.Start:replacement.End]; got != "registerClassSerializer<Point>" {
+				t.Fatalf("rewrite covers %q, want the callee and its type arguments", got)
+			}
+			return
+		}
+	}
+	t.Fatalf("registration not rewritten: %+v", resp.Replacements)
+}
+
+func TestScriptcClassReg_TypeArguments_Static(t *testing.T) {
+	assertTypeArgsRewritten(t, staticUse("Point"))
+}
+
+func TestScriptcClassReg_TypeArguments_Reflect(t *testing.T) {
+	assertTypeArgsRewritten(t, reflectUse("Point"))
+}
+
+// A serialize without a deserialize writes a wire only a deserialize can read back: des throws, naming why.
+const tagSerializeOnly = "export class Tag { name = ''; }\nregisterClassSerializer(Tag, {serialize: (tag: Tag) => tag.name});\n"
+
+func assertCannotRebuild(t *testing.T, source, reason string) {
+	t.Helper()
+	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + source}, constants.TargetScriptc)
+	handler := classModule(t, resp, "h/")
+	assertContains(t, handler, "cannot be rebuilt without one: "+reason, "_cls: abstract new")
+	if strings.Contains(handler, "new cls()") {
+		t.Errorf("must not rebuild with new cls():\n%s", handler)
+	}
+}
+
+func TestScriptcClassReg_SerializeOnly_Static(t *testing.T) {
+	assertCannotRebuild(t, tagSerializeOnly+staticUse("Tag"), "its serialize writes a custom wire")
+	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + tagSerializeOnly + staticUse("Tag")}, constants.TargetScriptc)
+	assertContains(t, classModule(t, resp, "h/"), "handler: {serialize: (v: T_")
+}
+
+func TestScriptcClassReg_SerializeOnly_Reflect(t *testing.T) {
+	assertCannotRebuild(t, tagSerializeOnly+reflectUse("Tag"), "its serialize writes a custom wire")
+}
+
+// Typed code cannot write a readonly or non-public property on `new cls()`.
+const pointReadonly = "export class Point { readonly x: number = 0; y = 0; }\nregisterClassSerializer(Point);\n"
+
+func TestScriptcClassReg_ReadonlyProperty_Static(t *testing.T) {
+	assertCannotRebuild(t, pointReadonly+staticUse("Point"), "its property x is readonly or not public")
+}
+
+func TestScriptcClassReg_ReadonlyProperty_Reflect(t *testing.T) {
+	assertCannotRebuild(t, pointReadonly+reflectUse("Point"), "its property x is readonly or not public")
+}
+
+// A handler typed with optional halves: deserialize counts as absent, serialize stays, optional.
+const pointOptionalHalves = `import type {ClassSerializerHandler} from '@mionjs/run-types/runtime';
+export class Point { x = 0; y = 0; }
+const handler: ClassSerializerHandler<Point> = {deserialize: (data) => Object.assign(new Point(), data)};
+registerClassSerializer(Point, handler);
+`
+
+func assertOptionalHalves(t *testing.T, use string) {
+	t.Helper()
+	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + pointOptionalHalves + use}, constants.TargetScriptc)
+	reg := classRegistration(t, resp)
+	if !reg.HasSerialize || !reg.SerializeOptional || reg.HasDeserialize {
+		t.Fatalf("want an optional serialize and no declared deserialize, got %+v", reg)
+	}
+	assertContains(t, classModule(t, resp, "h/"), "serialize?: (v: T_", "deserialize?: (data: W_", "ran without the serialize its handler type declares")
+}
+
+func TestScriptcClassReg_OptionalHalves_Static(t *testing.T) {
+	assertOptionalHalves(t, staticUse("Point"))
+}
+
+func TestScriptcClassReg_OptionalHalves_Reflect(t *testing.T) {
+	assertOptionalHalves(t, reflectUse("Point"))
+}
+
+// A second registration with another handler shape is reported and left on the runtime registry; the same shape twice is fine.
+func assertRegistrationsDiffer(t *testing.T, use string) {
+	t.Helper()
+	differ := "export class Point { x = 0; y = 0; }\nregisterClassSerializer(Point);\nregisterClassSerializer(Point, {deserialize: (data) => Object.assign(new Point(), data)});\n"
+	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + differ + use}, constants.TargetScriptc)
+	found := diagsWithCode(resp.Diagnostics, diagnostics.CodeMarkerScriptcClassRegistrationsDiffer)
+	if len(found) != 1 || found[0].Level != diagnostics.LevelRuntimeError || found[0].Site.StartLine != 5 {
+		t.Fatalf("want 1 runtime error on line 5, got %+v", resp.Diagnostics)
+	}
+	if !strings.Contains(found[0].Args[1], "entry.ts:4") {
+		t.Errorf("want the first registration's place, got %v", found[0].Args)
+	}
+	if got := countRegRewrites(resp); got != 1 {
+		t.Errorf("want only the first registration rewritten, got %d", got)
+	}
+	same := "export class Point { x = 0; y = 0; }\nregisterClassSerializer(Point);\nregisterClassSerializer(Point);\n"
+	resp = scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + same + use}, constants.TargetScriptc)
+	if got := diagsWithCode(resp.Diagnostics, diagnostics.CodeMarkerScriptcClassRegistrationsDiffer); len(got) != 0 {
+		t.Errorf("same shape twice must not report: %+v", got)
+	}
+	if got := countRegRewrites(resp); got != 2 {
+		t.Errorf("want both registrations rewritten, got %d", got)
+	}
+}
+
+func countRegRewrites(resp protocol.Response) int {
+	count := 0
+	for _, replacement := range resp.Replacements {
+		if strings.HasPrefix(replacement.Text, "__rtcsReg_") {
+			count++
+		}
+	}
+	return count
+}
+
+func TestScriptcClassReg_RegistrationsDiffer_Static(t *testing.T) {
+	assertRegistrationsDiffer(t, staticUse("Point"))
+}
+
+func TestScriptcClassReg_RegistrationsDiffer_Reflect(t *testing.T) {
+	assertRegistrationsDiffer(t, reflectUse("Point"))
+}
+
+// A deserialize returning `Object.assign(new Point(), data)` widens the inferred T; the registration still keys on Point.
+const pointAssignDeserialize = "export class Point { x = 0; y = 0; }\nregisterClassSerializer(Point, {deserialize: (data) => Object.assign(new Point(), data)});\n"
+
+func assertKeyedOnClass(t *testing.T, use string) {
+	t.Helper()
+	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + pointAssignDeserialize + use}, constants.TargetScriptc)
+	if regID, markerID := classRegSite(t, resp).ID, resp.Sites[len(resp.Sites)-1].ID; regID != markerID {
+		t.Fatalf("registration keyed on %q, want Point's id %q", regID, markerID)
+	}
+}
+
+func TestScriptcClassReg_KeyedOnClass_Static(t *testing.T) {
+	assertKeyedOnClass(t, staticUse("Point"))
+}
+
+func TestScriptcClassReg_KeyedOnClass_Reflect(t *testing.T) {
+	assertKeyedOnClass(t, reflectUse("Point"))
 }

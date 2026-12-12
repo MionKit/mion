@@ -860,26 +860,12 @@ func slotObjects(keys []string, rows [][]string, empty string) (string, error) {
 
 // typeImportLines imports each named value and wire type module type-only, deduped and sorted.
 func typeImportLines(graph Graph, typeIDs []string, wireTypeIDs []string, typed bool) string {
-	if !typed || (len(typeIDs) == 0 && len(wireTypeIDs) == 0) {
+	if !typed {
 		return ""
 	}
 	var lines strings.Builder
-	write := func(ids []string, keyOf func(string) string) {
-		if len(ids) == 0 {
-			return
-		}
-		sorted := slices.Clone(ids)
-		sort.Strings(sorted)
-		for _, typeID := range slices.Compact(sorted) {
-			key := keyOf(typeID)
-			if graph[key] == nil {
-				continue
-			}
-			lines.WriteString("import type {" + ExportName(graph[key]) + "} from " + jsquote.Single(ImportSpecifier(key)) + ";\n")
-		}
-	}
-	write(typeIDs, TypeDeclKey)
-	write(wireTypeIDs, WireTypeDeclKey)
+	writeImportLines(&lines, graph, typeIDs, TypeDeclKey, "import type ")
+	writeImportLines(&lines, graph, wireTypeIDs, WireTypeDeclKey, "import type ")
 	return lines.String()
 }
 
@@ -889,20 +875,22 @@ func classImportLines(graph Graph, dataIDs []string, handlerIDs []string, typed 
 		return ""
 	}
 	var lines strings.Builder
-	write := func(ids []string, keyOf func(string) string, clause string) {
-		sorted := slices.Clone(ids)
-		sort.Strings(sorted)
-		for _, typeID := range slices.Compact(sorted) {
-			key := keyOf(typeID)
-			if graph[key] == nil {
-				continue
-			}
-			lines.WriteString(clause + "{" + ExportName(graph[key]) + "} from " + jsquote.Single(ImportSpecifier(key)) + ";\n")
-		}
-	}
-	write(dataIDs, ClassDataDeclKey, "import type ")
-	write(handlerIDs, ClassHandlerDeclKey, "import ")
+	writeImportLines(&lines, graph, dataIDs, ClassDataDeclKey, "import type ")
+	writeImportLines(&lines, graph, handlerIDs, ClassHandlerDeclKey, "import ")
 	return lines.String()
+}
+
+// writeImportLines writes one `<clause>{name} from` line per distinct id whose keyOf module is in graph, sorted.
+func writeImportLines(lines *strings.Builder, graph Graph, ids []string, keyOf func(string) string, clause string) {
+	sorted := slices.Clone(ids)
+	sort.Strings(sorted)
+	for _, typeID := range slices.Compact(sorted) {
+		key := keyOf(typeID)
+		if graph[key] == nil {
+			continue
+		}
+		lines.WriteString(clause + "{" + ExportName(graph[key]) + "} from " + jsquote.Single(ImportSpecifier(key)) + ";\n")
+	}
 }
 
 // runtimeTypeModules lists, per module, the run-types types generated text may name.

@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -15,7 +16,8 @@ import (
 //	export const __rtcs_<id> = {ser(v: T): W, des(data): T}     // what the codecs call
 //
 // `des` takes the restored data `D_<id>`, or the raw wire `W_<id>` when the handler declares `serialize`. Without a
-// `deserialize`, register builds one from `new cls()` plus the class's writable declared properties.
+// `deserialize`, register builds one from `new cls()` plus the class's writable declared properties, unless the
+// class cannot be rebuilt that way: then `des` throws, naming why.
 func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *reflection.RunType, registration ClassRegistration) string {
 	typeID := node.ID
 	valueType, wireType := TypeRef(typeID), WireTypeRef(typeID)
@@ -29,46 +31,72 @@ func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *r
 	if className == "" {
 		className = typeID
 	}
+	keys, rebuildProblem := classRebuildKeys(node, resolve)
+	if registration.HasSerialize {
+		rebuildProblem = "its serialize writes a custom wire that only a deserialize can read back"
+	}
 	var body strings.Builder
 	if registration.HasSerialize {
 		body.WriteString("let ser_" + typeID + ": (" + serializeFn + ") | undefined = undefined;\n")
 	}
 	body.WriteString("let des_" + typeID + ": (" + deserializeFn + ") | undefined = undefined;\n")
 
-	handlerParam := "handler?: {deserialize?: " + deserializeFn + "}"
-	clsParam := "cls: new () => " + valueType
-	if registration.HasDeserialize {
-		// deserialize builds the instance, so the class may take constructor arguments.
-		clsParam = "_cls: abstract new (...args: never[]) => " + valueType
-		handlerParam = "handler: {deserialize: " + deserializeFn + "}"
+	clsParam := "_cls: abstract new (...args: never[]) => " + valueType
+	if !registration.HasDeserialize && rebuildProblem == "" {
+		clsParam = "cls: new () => " + valueType
 	}
+	var handlerFields []string
 	if registration.HasSerialize {
-		handlerParam = strings.Replace(handlerParam, "{", "{serialize: "+serializeFn+"; ", 1)
+		serializeField := "serialize: "
+		if registration.SerializeOptional {
+			serializeField = "serialize?: "
+		}
+		handlerFields = append(handlerFields, serializeField+serializeFn)
+	}
+	if registration.HasDeserialize {
+		handlerFields = append(handlerFields, "deserialize: "+deserializeFn)
+	} else {
+		handlerFields = append(handlerFields, "deserialize?: "+deserializeFn)
+	}
+	handlerParam := "handler: {" + strings.Join(handlerFields, "; ") + "}"
+	if !registration.HasSerialize && !registration.HasDeserialize {
+		handlerParam = "handler?: {" + strings.Join(handlerFields, "; ") + "}"
 	}
 	body.WriteString("export function " + ClassRegisterRef(typeID) + "(" + clsParam + ", " + handlerParam + ", _id?: FnTypeEntry | string): void {\n")
 	if registration.HasSerialize {
 		body.WriteString("  ser_" + typeID + " = handler.serialize;\n")
 	}
-	if registration.HasDeserialize {
+	switch {
+	case registration.HasDeserialize:
 		body.WriteString("  des_" + typeID + " = handler.deserialize;\n")
-	} else {
+	case rebuildProblem != "":
+		body.WriteString("  des_" + typeID + " = handler?.deserialize;\n")
+	default:
 		body.WriteString("  const deserialize = handler?.deserialize;\n")
 		body.WriteString("  des_" + typeID + " = deserialize ? deserialize : (data: " + input + "): " + valueType + " => {\n")
 		body.WriteString("    const instance = new cls();\n")
-		for _, key := range writableClassKeys(node, resolve) {
+		for _, key := range keys {
 			safe := reflection.IsSafeName(key)
-			body.WriteString("    " + propertyAccessor("instance", key, safe) + " = " + propertyAccessor("data", key, safe) + ";\n")
+			// Like the runtime rebuild: an absent value keeps the class's own default.
+			body.WriteString("    if (" + propertyAccessor("data", key, safe) + " !== undefined) " + propertyAccessor("instance", key, safe) + " = " + propertyAccessor("data", key, safe) + ";\n")
 		}
 		body.WriteString("    return instance;\n  };\n")
 	}
 	body.WriteString("}\n")
 
 	notRegistered := quoteJS("registerClassSerializer(" + className + ") has not run, so its JSON functions cannot build a " + className)
+	if rebuildProblem != "" && !registration.HasDeserialize {
+		notRegistered = quoteJS("registerClassSerializer(" + className + ") has no deserialize, and under target scriptc a " + className + " cannot be rebuilt without one: " + rebuildProblem)
+	}
 	body.WriteString("export const " + ClassHandlerRef(typeID) + " = {\n")
 	if registration.HasSerialize {
+		noSerialize := notRegistered
+		if registration.SerializeOptional {
+			noSerialize = quoteJS("registerClassSerializer(" + className + ") ran without the serialize its handler type declares; under target scriptc pass one or drop it from the type")
+		}
 		body.WriteString("  ser(v: " + valueType + "): " + wireType + " {\n")
 		body.WriteString("    const serialize = ser_" + typeID + ";\n")
-		body.WriteString("    if (!serialize) throw new Error(" + notRegistered + ");\n")
+		body.WriteString("    if (!serialize) throw new Error(" + noSerialize + ");\n")
 		body.WriteString("    return serialize(v);\n  },\n")
 	}
 	body.WriteString("  des(data: " + input + "): " + valueType + " {\n")
@@ -83,8 +111,9 @@ func ClassRegisterRef(typeID string) string {
 	return constants.ClassRegisterRefPrefix + typeID
 }
 
-// writableClassKeys lists the declared data properties `new cls()` gets from the restored data, setter-less accessors left out.
-func writableClassKeys(node *reflection.RunType, resolve func(id string) *reflection.RunType) []string {
+// classRebuildKeys lists the declared data properties `new cls()` gets from the restored data, setter-less accessors
+// left out. problem is set when typed code cannot write one of them (readonly or not public).
+func classRebuildKeys(node *reflection.RunType, resolve func(id string) *reflection.RunType) (keys []string, problem string) {
 	ctx := &EmitContext{walker: &Walker{derefFn: func(rt *reflection.RunType) *reflection.RunType {
 		if rt == nil || rt.Kind != reflection.KindRef {
 			return rt
@@ -92,20 +121,15 @@ func writableClassKeys(node *reflection.RunType, resolve func(id string) *reflec
 		return resolve(rt.ID)
 	}}}
 	names, _ := collectObjectChildNames(node, ctx)
+	keys = writableKeyNames(node, ctx, dedupSortStrings(names))
 	for _, child := range objectMembers(node) {
-		if member := ctx.ResolveRef(child); hasNoSetter(member) {
-			names = removeString(names, member.Name)
+		member := ctx.ResolveRef(child)
+		if member == nil || !slices.Contains(keys, member.Name) {
+			continue
+		}
+		if member.Readonly || (member.Visibility != nil && *member.Visibility != reflection.VisibilityPublic) {
+			return keys, "its property " + member.Name + " is readonly or not public, so typed code cannot set it"
 		}
 	}
-	return dedupSortStrings(names)
-}
-
-func removeString(names []string, name string) []string {
-	out := names[:0]
-	for _, candidate := range names {
-		if candidate != name {
-			out = append(out, candidate)
-		}
-	}
-	return out
+	return keys, ""
 }

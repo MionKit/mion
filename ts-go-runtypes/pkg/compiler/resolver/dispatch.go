@@ -631,7 +631,9 @@ func (sess *Session) opScanFiles(request protocol.Request, metrics *protocol.Met
 	combinedDiagnostics = append(combinedDiagnostics, sess.checkApiTypeImports(request.Files)...)
 	combinedDiagnostics = append(combinedDiagnostics, sess.checkDrizzleFiles(request.Files)...)
 	allReplacements := append(append(append(append([]protocol.Replacement(nil), pureFnReplacements...), batchReplacements...), apiReplacements...), sess.collectOverrideReplacements(request.Files)...)
-	allReplacements = append(allReplacements, sess.classRegReplacements(sites)...)
+	classRegReplacements, classRegDiagnostics := sess.classRegReplacements(sites)
+	allReplacements = append(allReplacements, classRegReplacements...)
+	combinedDiagnostics = append(combinedDiagnostics, classRegDiagnostics...)
 	response := protocol.Response{
 		Sites:         sess.stampSiteModules(sites),
 		Replacements:  allReplacements,
@@ -889,7 +891,8 @@ func (sess *Session) opTransform(request protocol.Request, metrics *protocol.Met
 	sess.noteOwnBatches(transformBatchSites)
 	_, apiDiagnostics, apiReplacements := sess.extractApiSitesForScan(request.Files)
 	allReplacements := append(append(append(append([]protocol.Replacement(nil), pureFnReplacements...), batchReplacements...), apiReplacements...), sess.collectOverrideReplacements(request.Files)...)
-	allReplacements = append(allReplacements, sess.classRegReplacements(sites)...)
+	classRegReplacements, classRegDiagnostics := sess.classRegReplacements(sites)
+	allReplacements = append(allReplacements, classRegReplacements...)
 	allReplacements = append(allReplacements, sess.routerInitReplacements(request.Files)...)
 	sites = sess.stampSiteModules(sites)
 	addedRunTypes := len(sess.cache.Added(before)) > 0
@@ -955,6 +958,7 @@ func (sess *Session) opTransform(request protocol.Request, metrics *protocol.Met
 	combinedDiagnostics := append(append(append(append(append([]diagnostics.Diagnostic{}, pureFnDiagnostics...), batchDiagnostics...), apiDiagnostics...), markerDiagnostics...), sess.diagnosticsInFiles(sess.overrideDiagnostics, request.Files)...)
 	combinedDiagnostics = sess.appendLibSelectionDiagnostic(combinedDiagnostics, request.Files)
 	combinedDiagnostics = append(combinedDiagnostics, sess.checkDrizzleFiles(request.Files)...)
+	combinedDiagnostics = append(combinedDiagnostics, classRegDiagnostics...)
 	response := protocol.Response{
 		Transformed:   transformed,
 		Sites:         sites,

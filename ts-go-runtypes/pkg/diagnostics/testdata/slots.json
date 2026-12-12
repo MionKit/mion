@@ -226,6 +226,10 @@
     "class",
     "reason"
   ],
+  "marker-scriptc-class-registrations-differ": [
+    "class",
+    "first"
+  ],
   "marker-scriptc-mutate-strategy": [
     "factory"
   ],

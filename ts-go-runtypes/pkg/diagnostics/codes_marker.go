@@ -44,6 +44,10 @@ const (
 	// CodeMarkerScriptcClassNotImportable: generated code cannot name a registered class under scriptc. Args: [0] class
 	// as written, [1] why.
 	CodeMarkerScriptcClassNotImportable = "marker-scriptc-class-not-importable"
+	// CodeMarkerScriptcClassRegistrationsDiffer: a class registered twice under scriptc with different handler halves; the
+	// later call stays on the runtime registry, which the typed codecs never read. Args: [0] class as written, [1] where
+	// the first registration is.
+	CodeMarkerScriptcClassRegistrationsDiffer = "marker-scriptc-class-registrations-differ"
 	// CodeMarkerUntrustedPackage fires on a type named exactly like a marker but declared by a
 	// package the project has not trusted, which the module-of-origin gate rejects. The
 	// brand-property fallback still emits a site, so the call reflects `unknown` instead of the
@@ -217,7 +221,7 @@ export const isValue = createValidateFn<unknown>();`,
 			NestedExample: `import {createValidateFn} from '@mionjs/run-types';
 export const isPayload = createValidateFn<{meta: Record<string, unknown>}>();`,
 		},
-		{Code: CodeMarkerScriptcClassNotImportable, Family: FamilyMarker, Level: LevelError, Scope: ScopeRoot, Title: "registerClassSerializer needs an importable class under target 'scriptc'",
+		{Code: CodeMarkerScriptcClassNotImportable, Family: FamilyMarker, Level: LevelError, Scope: ScopeNotSource, Title: "registerClassSerializer needs an importable class under target 'scriptc'",
 			Headline: "`registerClassSerializer({class})` cannot be compiled when `target` is `'scriptc'`: {reason}.",
 			Summary:  "Under `target: 'scriptc'` the generated JSON functions call the registered handler through typed code, and that code imports the class type from its module. So the class must be a non-generic class declared at the top level of its module and exported from it, or imported from a package. Export the class, move it out of the function that declares it, or register a non-generic subclass.",
 			Fix: `import {registerClassSerializer} from '@mionjs/run-types/runtime';
@@ -226,6 +230,17 @@ registerClassSerializer(Point);`,
 			Example: `import {registerClassSerializer} from '@mionjs/run-types/runtime';
 class Point { x = 0; y = 0; }
 registerClassSerializer(Point);`,
+		},
+		{Code: CodeMarkerScriptcClassRegistrationsDiffer, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "A class is registered twice with different handlers under target 'scriptc'",
+			Headline: "`registerClassSerializer({class})` passes different handler halves than the first registration of the class ({first}), so it is ignored when `target` is `'scriptc'`.",
+			Summary:  "Under `target: 'scriptc'` a class gets one typed handler, shaped by its first registration: which of `serialize` and `deserialize` it has, and what `serialize` returns. A later call with another shape is not compiled into it, so its handler never runs in the native binary. Register each class once, or give every registration the same halves.",
+			Fix: `import {registerClassSerializer} from '@mionjs/run-types/runtime';
+export class Point { x = 0; y = 0; }
+registerClassSerializer(Point, {deserialize: (data) => Object.assign(new Point(), data)});`,
+			Example: `import {registerClassSerializer} from '@mionjs/run-types/runtime';
+export class Point { x = 0; y = 0; }
+registerClassSerializer(Point);
+registerClassSerializer(Point, {deserialize: (data) => Object.assign(new Point(), data)});`,
 		},
 		{Code: CodeMarkerUnresolvedGenericType, Family: FamilyMarker, Level: LevelError, Scope: ScopeGraph, Title: "Generic type used without its required type arguments: a default-less parameter cannot be resolved",
 			Headline: "Generic type `{type}` is used without its required type argument(s): parameter `{typeParam}` has no default, so the type cannot resolve to an id. See Related for where `{typeParam}` is declared.",
