@@ -82,7 +82,7 @@ const (
 // CompTimeArgs-marker codes (marker-comptime-arg-*), raised when a CompTimeArgs<T>-branded parameter receives an
 // argument the scanner cannot evaluate at build time.
 //
-// All four are LevelRuntimeError: the typeId is injected and the entry ships, but the option readers
+// All four are LevelDevError: the typeId is injected and the entry ships, but the option readers
 // fall back to their DEFAULTS, so what ships is compiled under options the author did not write.
 const (
 	CodeCompTimeArgsNonLiteral         = "marker-comptime-arg-not-literal"
@@ -95,7 +95,7 @@ const (
 // anything but an inline arrow / function expression; purity violations themselves report as
 // the purity codes in codes_purefn.go.
 //
-// LevelRuntimeError: the typeId entry ships, but the pure-fn walker bails, so the generated
+// LevelDevError: the typeId entry ships, but the pure-fn walker bails, so the generated
 // `utl.getPureFn(key)` names a module that was never written and throws when called.
 const (
 	CodePureFunctionNotLiteral     = "purefn-not-inline"
@@ -230,7 +230,7 @@ registerClassSerializer(Point);`,
 class Point { x = 0; y = 0; }
 registerClassSerializer(Point);`,
 		},
-		{Code: CodeMarkerScriptcClassRegistrationsDiffer, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "A class is registered twice with different handlers under target 'scriptc'",
+		{Code: CodeMarkerScriptcClassRegistrationsDiffer, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Title: "A class is registered twice with different handlers under target 'scriptc'",
 			Headline: "`registerClassSerializer({class})` passes different handler halves than the first registration of the class ({first}), so it is ignored when `target` is `'scriptc'`.",
 			Summary:  "Under `target: 'scriptc'` a class gets one typed handler, shaped by its first registration: which of `serialize` and `deserialize` it has, and what `serialize` returns. A later call with another shape is not compiled into it, so its handler never runs in the native binary. Register each class once, or give every registration the same halves.",
 			Fix: `import {registerClassSerializer} from '@mionjs/run-types/runtime';
@@ -300,7 +300,7 @@ export const lenRoute = route((ctx: unknown, name: string) => name.length);`,
 			Summary:  "Two types got the same short id, so the build cannot tell them apart and stops. Raise `hashLength` (the exact id length) by one in your tsconfig plugin entry or on the build plugin; each extra character gives 62 times more ids. The error names both types, the length to use, and the call that took the id first.",
 			Fix:      `{"compilerOptions": {"plugins": [{"name": "mion", "hashLength": 8}]}}`,
 		},
-		{Code: CodeCompTimeArgsNonLiteral, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "CompTimeArgs<T> argument must be a literal at the call site or const-bound to a literal",
+		{Code: CodeCompTimeArgsNonLiteral, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Title: "CompTimeArgs<T> argument must be a literal at the call site or const-bound to a literal",
 			Headline: "`CompTimeArgs<T>` argument must be a literal at the call site, or a `const` whose initializer is itself entirely literal (a same-module or imported `const` both work).",
 			Summary:  "The build reads a `CompTimeArgs<T>` argument from your source, so it must be a literal or a `const` whose value is all literals, declared in the same file or imported, or a namespace import's member (`GEN.lastName`). Function calls, other property access, ternaries and `let` or `var` variables cannot be read, and an object `const` needs `as const` (marker-comptime-arg-widened-const). If the value is only known at runtime, use the untracked version of the function: `getPureFnByKey`, `hasPureFnByKey` and `getCompiledPureFnByKey` instead of `getPureFn`, `hasPureFn` and `getCompiledPureFn`.",
 			Fix: `const isUser = createValidateFn<User>(undefined, {mode: 'unsafe'});
@@ -309,28 +309,28 @@ export const lenRoute = route((ctx: unknown, name: string) => name.length);`,
 const opts = {mode: 'unsafe'} as const;
 const isUserToo = createValidateFn<User>(undefined, opts);`,
 		},
-		{Code: CodeCompTimeArgsDepthExceeded, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "CompTimeArgs<T> literal nesting exceeds depth cap (16), refactor to flatten",
+		{Code: CodeCompTimeArgsDepthExceeded, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Title: "CompTimeArgs<T> literal nesting exceeds depth cap (16), refactor to flatten",
 			Headline: "`CompTimeArgs<T>` literal nesting exceeds the depth cap (16), refactor to flatten.",
 			Summary:  "A `CompTimeArgs<T>` literal can nest at most 16 levels deep. Flatten it, or split it into several smaller `CompTimeArgs<T>` arguments.",
 		},
-		{Code: CodeCompTimeArgsForbiddenConstruct, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "CompTimeArgs<T> literal contains a forbidden construct (computed property, function call, ternary, template substitution, or a non-mergeable spread)",
+		{Code: CodeCompTimeArgsForbiddenConstruct, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Title: "CompTimeArgs<T> literal contains a forbidden construct (computed property, function call, ternary, template substitution, or a non-mergeable spread)",
 			Headline: "`CompTimeArgs<T>` literal contains a forbidden construct ({construct}). Only literals and nested literals are allowed.",
 			Summary:  "Every part of a `CompTimeArgs<T>` literal must be a string, number, bigint, boolean, `null`, `undefined`, regex, arrow function, object or array literal, a `const` that points to one, or a namespace import's member (`GEN.lastName`, an exported `const`). Computed property names, function calls, ternaries and template strings with `${}` are rejected. A spread works only on a `const` (or imported) object literal inside an object, or an array literal inside an array. If the value is only known at runtime, use the untracked version of the function: `getPureFnByKey`, `hasPureFnByKey` and `getCompiledPureFnByKey` instead of `getPureFn`, `hasPureFn` and `getCompiledPureFn`.",
 			Fix: `const base = {strict: true} as const;
 const options = {...base, mode: 'unsafe'} as const;`,
 		},
-		{Code: CodeCompTimeArgsWidenedConst, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "CompTimeArgs<T> const argument has a widened (non-literal) member, declare the const `as const` so its values stay literal",
+		{Code: CodeCompTimeArgsWidenedConst, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Title: "CompTimeArgs<T> const argument has a widened (non-literal) member, declare the const `as const` so its values stay literal",
 			Headline: "`CompTimeArgs<T>` value comes from a `const` with a widened (non-literal) member ({member}); declare the const `as const`.",
 			Summary:  "A `const` passed as a `CompTimeArgs` or `CompTimeFnArgs` argument (a whole options object, or a builder child) must keep literal types. Without `as const`, `{strategy: 'mutate'}` widens to `{strategy: string}`, and TypeScript can pick one function variant while the build injects another. Add `as const` to the declaration.",
 			Fix: `const preset = {strategy: 'mutate'} as const;
 createJsonEncoderFn(undefined, preset);`,
 		},
-		{Code: CodePureFunctionNotLiteral, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "PureFunction<F> argument must be an inline arrow or function expression",
+		{Code: CodePureFunctionNotLiteral, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Title: "PureFunction<F> argument must be an inline arrow or function expression",
 			Headline: "`PureFunction<F>` argument must be an INLINE arrow or function expression.",
 			Summary:  "Write the `PureFunction<F>` function inline at the call, as an arrow or function expression. A named function, even a private `const f = ...` or `function f() {}`, is rejected: the build compiles the body ahead of time, and the compiled copy must be the only one that can run. An imported or exported function is reported as purefn-imported-or-exported.",
 			Fix:      "registerValidator((v: unknown) => typeof v === 'string');",
 		},
-		{Code: CodePureFunctionExternalHandle, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "PureFunction<F> literal must not be imported or exported, bind it to an inline or module-private function so only the compiled copy can run",
+		{Code: CodePureFunctionExternalHandle, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Title: "PureFunction<F> literal must not be imported or exported, bind it to an inline or module-private function so only the compiled copy can run",
 			Headline: "`PureFunction<F>` literal must not be imported or exported: the compiled copy must be the only one that can run.",
 			Summary:  "A `PureFunction<F>` function cannot be imported from or exported to another module. The build compiles the body, and if the original stayed reachable, a caller could run it and get different behaviour from the compiled copy. Write the function inline at the call (a named function is not allowed either, see purefn-not-inline).",
 			Fix:      "registerValidator((v: unknown) => typeof v === 'string');",

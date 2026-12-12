@@ -5,7 +5,7 @@ package diagnostics
 // The family is NOT fatal as a block: the levels below are what the emitter actually does. A purity
 // violation compiles the offending body and ships it (walker.go emits the purity codes without
 // withholding the entry), and a missing dep ships a file that throws on the call. Broken OUTPUT
-// rather than absent output is LevelRuntimeError: it still fails a build by default, but a consumer
+// rather than absent output is LevelDevError for a refused body (LevelRuntimeError for a missing dep): it still fails a build by default, but a consumer
 // may stand it down, because the body was going to ship either way.
 const (
 	// CodeDestructuredParam: buildPureFnEntry returns no entry, so no module is written and the call
@@ -50,7 +50,7 @@ const (
 	CodePureFnUntypedSignature = "purefn-untyped-signature"
 	// CodePureFnSignatureTypeNotExported is LevelError for the same reason as CodePureFnUntypedSignature.
 	CodePureFnSignatureTypeNotExported = "purefn-signature-type-not-exported"
-	// CodePureFnTooManyCopiedTypes is a RuntimeError as the code works: a build fails so the size is seen, dev runs on.
+	// CodePureFnTooManyCopiedTypes is a DevError as the code works: a build fails so the size is seen, dev runs on.
 	CodePureFnTooManyCopiedTypes = "purefn-too-many-copied-types"
 )
 
@@ -72,14 +72,14 @@ func init() {
 			Summary:  "A pure function's id depends on the ids of the pure functions it calls, so two that call each other can never get an id, and at runtime they would call each other forever. Break the cycle: copy the shared part into both, or move it into a third pure function that calls neither.",
 		},
 
-		{Code: CodePurityThis, Family: FamilyPureFn, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "Pure-fn body references this",
+		{Code: CodePurityThis, Family: FamilyPureFn, Level: LevelDevError, Scope: ScopeNotSource, Title: "Pure-fn body references this",
 			Headline: "`this` is not allowed inside a pure-fn factory body; pure functions can't depend on a calling context.",
 			Summary:  "A pure function is built on its own at build time, so there is no `this` to bind. Pass the value in as a parameter, or move the function out of the class or object method that owns `this`.",
 			Fix: `const myFn = registerPureFnFactory((utl) => (self, input) => {
   return self.field + input;
 });`,
 		},
-		{Code: CodePurityAwait, Family: FamilyPureFn, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "Pure-fn body contains await",
+		{Code: CodePurityAwait, Family: FamilyPureFn, Level: LevelDevError, Scope: ScopeNotSource, Title: "Pure-fn body contains await",
 			Headline: "`async`/`await` is not allowed inside a pure-fn factory body.",
 			Summary:  "A pure function must run synchronously so the build can call it at compile time, and `async` returns a Promise that only resolves at runtime. Make the factory synchronous and do the async work in the caller.",
 			Fix: `const myFn = registerPureFnFactory((utl) => {
@@ -101,7 +101,7 @@ func init() {
 			Headline: "`{construct}` is not allowed inside a pure-fn factory body.",
 			Summary:  "Globals such as `eval`, `Function`, `fetch`, `XMLHttpRequest`, `require`, `process`, `globalThis`, `window` and `document` are blocked in a pure function. They run arbitrary code or depend on an environment the build cannot reproduce. Remove the reference, or pass the value you need in as a parameter.",
 		},
-		{Code: CodePurityClosure, Family: FamilyPureFn, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "Pure-fn body closes over outer binding",
+		{Code: CodePurityClosure, Family: FamilyPureFn, Level: LevelDevError, Scope: ScopeNotSource, Title: "Pure-fn body closes over outer binding",
 			Headline: "`{name}` is captured from outer scope inside a pure-fn factory; pure functions can't reach outside their own body.",
 			Summary:  "The build copies a factory's body without the scope around it, so a variable from outside becomes `undefined` at runtime. Pass it in as a parameter, write its value inside the body if it is a constant, or call another pure function through `utl.getPureFn` and its id.",
 			Fix: `import {slugify} from './slug';
@@ -119,7 +119,7 @@ const toSlug = registerPureFnFactory((utl) => (value) => utl.getPureFn(slugify)(
 			Fix: `import {registerPureFnFactory} from '@mionjs/run-types/runtime';
 export const newRunTypeErr = registerPureFnFactory((utl) => (message) => new Error(message));`,
 		},
-		{Code: CodePurityDepNotLiteral, Family: FamilyPureFn, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "Pure-fn dep arg not a literal",
+		{Code: CodePurityDepNotLiteral, Family: FamilyPureFn, Level: LevelDevError, Scope: ScopeNotSource, Title: "Pure-fn dep arg not a literal",
 			Headline: "`{namespace}.{fn}` dependency argument must be a pure-fn id.",
 			Summary:  "`utl.usePureFn` and `utl.getPureFn` need a fixed id, so the build can check that the pure function is registered and write the id into the output. Pass the value a registration returned, imported from a file in this build, or a string literal.",
 			Fix: `import {slugify} from './slug';

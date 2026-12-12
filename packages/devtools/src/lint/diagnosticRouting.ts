@@ -29,13 +29,13 @@ export const RULE_SPECS: readonly RuleSpec[] = [
     name: 'runtime-error',
     default: 'error',
     description:
-      'Every mion RuntimeError: the build produced code that throws or no longer checks what you asked for. Every build stops on it; a dev server prints it and keeps running. A comment or `downgradeErrors` can lower it to a warning',
+      'Every mion RuntimeError: your code is fine, but setup, config, a dependency, a version or a mion bug breaks the built code. Every build stops on it; a dev server prints it and keeps running. A comment or `downgradeErrors` can lower it to a warning, at your own risk',
   },
   {
     name: 'dev-error',
     default: 'error',
     description:
-      'Every mion DevError: a mion rule or setting refuses this usage, but the build still produced code so you can keep working. Every build stops on it; a dev server prints it and keeps running. A comment or `downgradeErrors` can lower it to a warning',
+      'Every mion DevError: you wrote something mion does not allow; the code is still built so you keep working, but the refused part throws or uses defaults. Every build stops on it; a dev server prints it and keeps running. A comment or `downgradeErrors` can lower it to a warning, at your own risk',
   },
   {
     name: 'warning',

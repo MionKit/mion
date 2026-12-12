@@ -137,7 +137,7 @@ describe.runIf(ready)('eslint end to end (configs.recommended from the built plu
     const symbolLine = WIDGET_VUE.split('\n').findIndex((line) => line.includes('createValidateFn<symbol>')) + 1;
     expect((await lint()).get('Widget.vue')).toEqual([
       expect.objectContaining({
-        ruleId: 'mion/runtime-error',
+        ruleId: 'mion/dev-error',
         line: symbolLine,
         message: expect.stringMatching(/^\[validate-symbol-root\]/),
       }),

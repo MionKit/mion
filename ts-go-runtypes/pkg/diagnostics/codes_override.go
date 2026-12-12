@@ -4,9 +4,9 @@ package diagnostics
 // the purity codes), so the only override-specific build error is a DUPLICATE: exactly one override per
 // (type, function), because which of two wins would be order-dependent.
 //
-// Both override errors are LevelRuntimeError, each shipping real output that is wrong: override-duplicate keeps the
-// FIRST override and nulls both call sites, so one override silently does not apply, and override-function-not-built's
-// redirect body loads a module that is not in the graph and throws on the first call.
+// Both ship real output that is wrong. override-duplicate (LevelDevError, two overrides written) keeps the FIRST
+// override and nulls both call sites, so one override silently does not apply. override-function-not-built
+// (LevelRuntimeError, a mion bug) loads a module that is not in the graph and throws on the first call.
 const (
 	CodeDuplicateOverride = "override-duplicate"
 	// CodeOverrideMissingCfn is a build-time tripwire for an emitter bug: a cfn redirect references
@@ -21,7 +21,7 @@ func init() {
 	Register(Definition{
 		Code:     CodeDuplicateOverride,
 		Family:   FamilyMarker,
-		Level:    LevelRuntimeError,
+		Level:    LevelDevError,
 		Scope:    ScopeNotSource,
 		Title:    "Duplicate overrideX<T>: one override per (type, function)",
 		Headline: "Duplicate override for `{key}`: there can be exactly one override per (type, function).",

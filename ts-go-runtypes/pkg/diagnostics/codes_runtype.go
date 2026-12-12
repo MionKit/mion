@@ -83,7 +83,7 @@ const (
 )
 
 // Format family: TypeFormat (pattern / mockSample) build-time checks. Every one is
-// LevelRuntimeError, because EmitDiagnostic does not change what the emitter writes and the entry
+// LevelDevError, a format setting refused, because EmitDiagnostic does not change what the emitter writes and the entry
 // always renders: what ships is a validator that was never verified (format-no-js-runtime, format-pattern-timeout), built from
 // contradictory params (format-invalid-params) or hangable by a crafted input (format-pattern-unsafe), or a mock function that
 // cannot produce a valid value (format-sample-mismatch, format-sample-out-of-bounds, format-sample-generation-failed, format-sample-conflict).
@@ -168,10 +168,10 @@ const (
 )
 
 func init() {
-	// LevelRuntimeError, not LevelError: the entry renders as an alwaysThrow factory that throws when called.
+	// LevelDevError, not LevelError: a type mion cannot handle, and the entry renders as an alwaysThrow factory.
 	// ScopeRoot: the same trigger inside a property is a child-position drop (the `-dropped` codes).
 	for _, definition := range []Definition{
-		{Code: CodeVLNonSerializableRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodeVLNonSerializableRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be validated: the generated function will always fail.",
 			Summary:  "Your type is a built-in class with no JSON form, such as `URLSearchParams`, `Intl.DateTimeFormat`, `WeakMap`, `Promise`, `RegExp`, `Buffer` or a typed array like `Uint8Array`. Only `Date`, `Map`, `Set`, `URL` and the Temporal types are supported. Validate plain data instead, or convert the value first (`params.toString()`, `Array.from(bytes)`).",
 			Fix: `const bytes = Array.from(myUint8Array);
@@ -179,14 +179,14 @@ const isData = createValidateFn<number[]>();`,
 			Example: `import {createValidateFn} from '@mionjs/run-types';
 export const isData = createValidateFn<Uint8Array>();`,
 		},
-		{Code: CodeVLSymbolRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodeVLSymbolRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be validated: the generated function will always fail.",
 			Summary:  "Your type is a `symbol`, or one named symbol such as `typeof mySymbol`. A symbol's identity is lost when it crosses a network, a worker or a process. Use a string union instead.",
 			Fix:      `type Status = 'pending' | 'active' | 'done';`,
 			Example: `import {createValidateFn} from '@mionjs/run-types';
 export const isData = createValidateFn<symbol>();`,
 		},
-		{Code: CodeVLFunctionRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodeVLFunctionRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be validated: the generated function will always fail.",
 			Summary:  "Your type is a function, a method, or an interface with a call signature. A function is code, not data. Validate what it takes or returns instead.",
 			Fix: `const isArgs = createValidateFn<Parameters<typeof handler>>();
@@ -194,7 +194,7 @@ const isResult = createValidateFn<Awaited<ReturnType<typeof handler>>>();`,
 			Example: `import {createValidateFn} from '@mionjs/run-types';
 export const isData = createValidateFn<() => void>();`,
 		},
-		{Code: CodeVENonSerializableRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodeVENonSerializableRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be validated: the generated function will always fail.",
 			Summary:  "Same as `validate-non-data-root`, for `createGetValidationErrorsFn`. Your type is a built-in class with no JSON form, such as `URLSearchParams`, `Intl.DateTimeFormat`, `WeakMap`, `Promise`, `RegExp`, `Buffer` or a typed array like `Uint8Array`. Only `Date`, `Map`, `Set`, `URL` and the Temporal types are supported. Check plain data instead, or convert the value first (`params.toString()`, `Array.from(bytes)`).",
 			Fix: `const bytes = Array.from(myUint8Array);
@@ -202,14 +202,14 @@ const errorsOf = createGetValidationErrorsFn<number[]>();`,
 			Example: `import {createGetValidationErrorsFn} from '@mionjs/run-types';
 export const errorsOf = createGetValidationErrorsFn<Uint8Array>();`,
 		},
-		{Code: CodeVESymbolRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodeVESymbolRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be validated: the generated function will always fail.",
 			Summary:  "Same as `validate-symbol-root`, for `createGetValidationErrorsFn`. Your type is a `symbol`, or one named symbol such as `typeof mySymbol`, and each symbol's identity is lost when it crosses a network, a worker or a process. Use a string union instead.",
 			Fix:      "type Status = 'pending' | 'active' | 'done';",
 			Example: `import {createGetValidationErrorsFn} from '@mionjs/run-types';
 export const errorsOf = createGetValidationErrorsFn<symbol>();`,
 		},
-		{Code: CodeVEFunctionRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodeVEFunctionRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be validated: the generated function will always fail.",
 			Summary:  "Same as `validate-function-root`, for `createGetValidationErrorsFn`. Your type is a function, a method, or an interface with a call signature, which is code, not data. Check what it takes or returns instead.",
 			Fix: `const argsErrors = createGetValidationErrorsFn<Parameters<typeof handler>>();
@@ -217,82 +217,82 @@ const resultErrors = createGetValidationErrorsFn<Awaited<ReturnType<typeof handl
 			Example: `import {createGetValidationErrorsFn} from '@mionjs/run-types';
 export const errorsOf = createGetValidationErrorsFn<() => void>();`,
 		},
-		{Code: CodePJNeverRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodePJNeverRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
 			Summary:  "Your type resolves to `never`, so no value can ever match it and there is nothing to encode. Use a concrete type that matches your data, or `unknown` if you accept any value and check it before use. A `never` property inside an object is dropped instead (json-prepare-non-data-property-dropped).",
 			Fix: `type Tag = 'pending' | 'active' | 'done';
 // or, to accept any value:
 type AnyTag = unknown; // check it before use`,
 		},
-		{Code: CodePJNonSerializableRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodePJNonSerializableRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
 			Summary:  "Standard library classes have no JSON form, except `Date`, `Map`, `Set`, `URL` and the Temporal types. When your type is `URLSearchParams`, `Intl.DateTimeFormat`, `WeakMap`, `Promise`, `RegExp`, a typed array or `Buffer` (or an array of them), there is nothing to encode. Convert the value to plain data, like a string for a `URLSearchParams` or a number array for a typed array. Inside an object, such a property is dropped instead (json-prepare-non-data-property-dropped).",
 			Fix: `const query: string = yourParams.toString(); // not a URLSearchParams
 const bytes: number[] = Array.from(yourBuffer); // not a typed array`,
 		},
-		{Code: CodePJFunctionRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodePJFunctionRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
 			Summary:  "A function has no JSON form, so there is nothing to encode. Use the data the function returns. A method or function property inside an object is dropped instead (json-prepare-method-dropped, or json-prepare-function-property-dropped when optional or in a union member).",
 			Fix: `interface User {
   name: string; // not getName: () => string
 }`,
 		},
-		{Code: CodePJSymbolRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodePJSymbolRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
 			Summary:  "A `symbol`'s identity is lost in JSON, so it cannot be encoded. Use a string instead, often a union of string literals. A symbol property inside an object is dropped instead (json-prepare-non-data-property-dropped).",
 			Fix:      "type Status = 'pending' | 'active' | 'done'; // not symbol",
 		},
-		{Code: CodePJSNeverRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodePJSNeverRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
 			Summary:  "Your type resolves to `never`, so no value can ever match it and there is nothing to encode. Use a concrete type that matches your data, or `unknown` if you accept any value and check it before use. A `never` property inside an object is dropped instead (json-prepare-clone-non-data-property-dropped).",
 			Fix: `type Tag = 'pending' | 'active' | 'done';
 // or, to accept any value:
 type AnyTag = unknown; // check it before use`,
 		},
-		{Code: CodePJSNonSerializableRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodePJSNonSerializableRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
 			Summary:  "Standard library classes have no JSON form, except `Date`, `Map`, `Set`, `URL` and the Temporal types. When your type is `URLSearchParams`, `Intl.DateTimeFormat`, `WeakMap`, `Promise`, `RegExp`, a typed array or `Buffer` (or an array of them), there is nothing to encode. Convert the value to plain data, like a string for a `URLSearchParams` or a number array for a typed array. Inside an object, such a property is dropped instead (json-prepare-clone-non-data-property-dropped).",
 			Fix: `const query: string = yourParams.toString(); // not a URLSearchParams
 const bytes: number[] = Array.from(yourBuffer); // not a typed array`,
 		},
-		{Code: CodePJSFunctionRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodePJSFunctionRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
 			Summary:  "A function has no JSON form, so there is nothing to encode. Use the data the function returns. A method or function property inside an object is dropped instead (json-prepare-clone-method-dropped, or json-prepare-clone-function-property-dropped when optional or in a union member).",
 			Fix: `interface User {
   name: string; // not getName: () => string
 }`,
 		},
-		{Code: CodePJSSymbolRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodePJSSymbolRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
 			Summary:  "A `symbol`'s identity is lost in JSON, so it cannot be encoded. Use a string instead, often a union of string literals. A symbol property inside an object is dropped instead (json-prepare-clone-non-data-property-dropped).",
 			Fix:      "type Status = 'pending' | 'active' | 'done'; // not symbol",
 		},
-		{Code: CodeRJNeverRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodeRJNeverRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be decoded from JSON: the generated function will always fail.",
 			Summary:  "Your type resolves to `never`, so no value can ever match it and there is nothing to decode. Use a concrete type that matches your data, or `unknown` if you accept any value and check it before use. A `never` property inside an object is dropped instead (json-restore-non-data-property-dropped).",
 			Fix: `type Tag = 'pending' | 'active' | 'done';
 // or, to accept any value:
 type AnyTag = unknown; // check it before use`,
 		},
-		{Code: CodeRJNonSerializableRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodeRJNonSerializableRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be decoded from JSON: the generated function will always fail.",
 			Summary:  "Standard library classes have no JSON form, except `Date`, `Map`, `Set`, `URL` and the Temporal types. When your type is `URLSearchParams`, `Intl.DateTimeFormat`, `WeakMap`, `Promise`, `RegExp`, a typed array or `Buffer` (or an array of them), there is nothing to decode. Convert the value to plain data, like a string for a `URLSearchParams` or a number array for a typed array. Inside an object, such a property is dropped instead (json-restore-non-data-property-dropped).",
 			Fix: `const query: string = yourParams.toString(); // not a URLSearchParams
 const bytes: number[] = Array.from(yourBuffer); // not a typed array`,
 		},
-		{Code: CodeRJFunctionRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodeRJFunctionRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be decoded from JSON: the generated function will always fail.",
 			Summary:  "A function has no JSON form, so there is nothing to decode. Use the data the function returns. A method or function property inside an object is dropped instead (json-restore-method-dropped, or json-restore-function-property-dropped when optional or in a union member).",
 			Fix: `interface User {
   name: string; // not getName: () => string
 }`,
 		},
-		{Code: CodeRJSymbolRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodeRJSymbolRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "Type `{type}` can never be decoded from JSON: the generated function will always fail.",
 			Summary:  "A `symbol`'s identity is lost in JSON, so it cannot be decoded. Use a string instead, often a union of string literals. A symbol property inside an object is dropped instead (json-restore-non-data-property-dropped).",
 			Fix:      "type Status = 'pending' | 'active' | 'done'; // not symbol",
 		},
-		{Code: CodeRUKUnionRoot, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeRoot, Title: "RunType root-position error",
+		{Code: CodeRUKUnionRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "`removeUnknownKeys` does not support unions with object members: the emitter cannot know which declared shape to rebuild at runtime.",
 			Summary:  "`removeUnknownKeys` rebuilds a value from its declared shape, and for a union of objects it cannot tell which member the value matches, so the function throws rather than keep unknown keys. Narrow the value first and use one `createRemoveUnknownKeysFn<Member>()` per member, or turn the union into one object with optional properties.",
 			Fix: `const removeCatKeys = createRemoveUnknownKeysFn<Cat>();
@@ -587,7 +587,7 @@ export const removePageKeys = createRemoveUnknownKeysFn<Page>();`,
 
 	// The removeUnknownKeys refusals keep one code at any depth: a nested trigger makes the whole function throw too.
 	for _, definition := range []Definition{
-		{Code: CodeRUKSymbolKeyedMember, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeGraph, Title: "removeUnknownKeys refuses a member it cannot copy",
+		{Code: CodeRUKSymbolKeyedMember, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "removeUnknownKeys refuses a member it cannot copy",
 			Headline: "Symbol-keyed {target} cannot be copied: the generated code cannot name your symbol, so the function always throws.",
 			Summary:  "The copy is typed as your type, so it must have the symbol-keyed property too. The generated code cannot name a symbol from your code, and copying every symbol on the input would keep undeclared ones, so the function always throws. Use a string key, or a `[key: symbol]: V` index signature, whose keys are all copied. Symbol-keyed class methods are fine: they stay on the prototype.",
 			Fix:      "interface Item { id: string; tag: string }",
@@ -600,7 +600,7 @@ const tag = Symbol('tag');
 interface Order { item: { id: string; [tag]: string } }
 export const removeOrderKeys = createRemoveUnknownKeysFn<Order>();`,
 		},
-		{Code: CodeRUKPrivateFields, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeGraph, Title: "removeUnknownKeys refuses a member it cannot copy",
+		{Code: CodeRUKPrivateFields, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "removeUnknownKeys refuses a member it cannot copy",
 			Headline: "The {target} has `#private` fields, which only its constructor can create: a copy would break its methods, so the function always throws.",
 			Summary:  "A class copy keeps the input's prototype but never runs the constructor, and only the constructor can create `#private` fields. A method reading one would throw on the copy, so the function always throws instead. Use TypeScript `private` instead of `#`, or register `overrideRemoveUnknownKeys<T>()` to build the copy yourself.",
 			Fix:      `class Counter { private count = 0; }`,
@@ -664,7 +664,7 @@ export const isAnything = createValidateFn<unknown>();`,
 		Summary:  "A `mockSample` does not match its `pattern` (checked with the same regex your validator uses), so mock data built from it would fail validation. Change the sample or the pattern so they agree.",
 		Fix:      "type Slug = String<{pattern: {source: '^[a-z]+$'; mockSamples: ['abc', 'xyz']}}>;",
 	})
-	Register(Definition{Code: CodeFMTInvalidParams, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeGraph, Title: "invalid type-format params",
+	Register(Definition{Code: CodeFMTInvalidParams, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "invalid type-format params",
 		Headline: "Invalid type-format params: {reason}",
 		Summary:  "A format's settings break one of its rules, so its validator would be wrong or would throw. The message names the rule, for example `length` used with `minLength` or `maxLength`, `maxLength` below `minLength`, more than 100 `allowedValues`, or a `pattern` that is not a valid JavaScript regex. A string format takes only one of `pattern`, `allowedChars`, `disallowedChars`, `allowedValues` or `disallowedValues`, and `disallowedChars` or `disallowedValues` need `mockSamples` or a `generator`. Change the settings the message names.",
 	})
@@ -700,7 +700,7 @@ type B = String<{maxLength: 5; mockSamples: ['aaa']}>; // same samples
 // only if the check is wrong:
 type Safe = String<{pattern: {source: '...'; unsafePattern: true}}>;`,
 	})
-	Register(Definition{Code: CodeFMTPatternUnreadable, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeGraph, Title: "format pattern is a value the build cannot read",
+	Register(Definition{Code: CodeFMTPatternUnreadable, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "format pattern is a value the build cannot read",
 		Headline: "TypeFormat pattern `{pattern}` is a value the build cannot read, so the validator would not check it.",
 		Summary:  "The build reads a `pattern` from its type. A RegExp value, or a const typed as plain `FormatPattern`, keeps no source in its type, and a `.d.ts` keeps only the type. The validator would then not check the pattern at all. Use a `registerFormatPattern` const without a type annotation, or write the source as a literal.",
 		Fix: `const sku = registerFormatPattern({source: '^[A-Z]{3}-[0-9]{4}$'});

@@ -47,7 +47,7 @@ Read before adding a diagnostic code or picking its Level.
 - Question 1 is per-SITE, not per-build. Only `config-tsconfig-not-loaded` stops a whole run.
   - Every other fatal code leaves ONE thing unbuilt; the rest of the build proceeds.
   - Still "no output" for that thing → standing it down is meaningless: not halting buys a call that throws anyway.
-  - Exception: `rpc-batch-*` codes are `LevelRuntimeError`. `batch()` without its id is a documented, typed runtime
+  - Exception: a dropped `rpc-batch-*` site still has output. `batch()` without its id is a documented, typed runtime
     answer (`batch-missing-id`), the same one a client built without the plugin gets, not a broken call: the rest of
     the app and its single route calls run. Lowering one keeps a build going while a batch is being written.
   - `purefn-too-many-copied-types` is `LevelDevError`: over 20 types copied into one typed pure-fn module.
