@@ -298,9 +298,9 @@ const FIXED_TUPLES_SUITES = [
 ];
 
 // Suites compiled with `mion compile --target scriptc` and `scriptc build --strict --tier static-only`.
-// strictDiagnostics pins scriptc's findings in generated code per code; while any remain the strict build fails, and
-// the same output is rebuilt with plain `scriptc build` and run. Typing the generator lowers the pin to `{}`.
-// plainBuild: true skips the strict build: `--target scriptc` output built plain and run, no pin.
+// strictDiagnostics pins scriptc's generated-code findings per code; typing the generator lowers it to `{}`.
+// While any finding remains the strict build fails, so a plain `scriptc build` of the same output runs instead.
+// plainBuild: true skips the strict build and its pin.
 const STRICT_SCRIPTC_SUITES = [
   // Its SC6107s are the shared checkUnknowns key scan (for-in over `object`) and the native runner.
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
@@ -325,7 +325,7 @@ const NO_RUN_FORMS = [
   'getValidationErrors/deserialize-reflect',
 ];
 
-// Standalone tests flagged `no-run` in the plain passes for scriptc 0.5.1 limits: Record<string, T> segfaults, recursive/Set/Map<Self>
+// Standalone tests flagged `no-run` in plain passes for scriptc 0.5.1 limits: Record<string, T> segfaults, recursive/Set/Map<Self>
 // boundary stack overflow, closure wrapper identity on non-primitives, class/Date/mutate return layout conversion.
 const NO_RUN_TESTS = {
   // Without --target scriptc the runtime registry hands `serialize` a data copy, which its typed class param refuses.
