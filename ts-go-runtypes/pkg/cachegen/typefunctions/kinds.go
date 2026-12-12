@@ -274,10 +274,9 @@ func rawKeyCopy(dst, src, keyVar string, ctx *EmitContext) string {
 	return view(dst) + "[" + keyVar + "] = " + view(src) + "[" + keyVar + "];"
 }
 
-// hasTemplateKeyedIndexSig: TS indexes a template-literal-keyed record by its own key type only, which a for-in string
-// is not. scriptc compiles no such record, so its codecs stay loose.
-// hasMixedIndexSigObject reports an object whose declared property has another type than its index signature's value:
-// scriptc refuses a keyed write into it ({a: string; [k: string]: string | number}), so its copies stay loose.
+// hasMixedIndexSigObject reports an object whose declared property or second index signature has another value type
+// than its index signature ({a: string; [k: string]: string | number}): its keyed reads and writes do not type
+// statically, so its copies stay loose.
 func hasMixedIndexSigObject(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
 	if node.Kind != reflection.KindObjectLiteral && node.Kind != reflection.KindClass {
 		return false
@@ -302,6 +301,9 @@ func hasMixedIndexSigObject(node *reflection.RunType, resolve func(*reflection.R
 	if len(sigValues) == 0 {
 		return false
 	}
+	if slices.ContainsFunc(sigValues, func(id string) bool { return id != sigValues[0] }) {
+		return true
+	}
 	for _, prop := range propValues {
 		if !slices.Contains(sigValues, prop) {
 			return true
@@ -310,10 +312,27 @@ func hasMixedIndexSigObject(node *reflection.RunType, resolve func(*reflection.R
 	return false
 }
 
+// hasTemplateKeyedIndexSig: TS indexes a template-literal-keyed record by its own key type only, which a for-in string
+// is not. scriptc compiles no such record, so its codecs stay loose.
 func hasTemplateKeyedIndexSig(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
 	if node.Kind != reflection.KindIndexSignature || node.Index == nil {
 		return false
 	}
 	index := resolve(node.Index)
 	return index != nil && index.Kind == reflection.KindTemplateLiteral
+}
+
+// untypedIndexTarget: an object whose keyed writes scriptc refuses (a mixed or template-keyed index signature) is built
+// into an untyped target, its walk being loose.
+func untypedIndexTarget(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
+	if node == nil {
+		return false
+	}
+	if hasMixedIndexSigObject(node, resolve) {
+		return true
+	}
+	return slices.ContainsFunc(node.Children, func(ref *reflection.RunType) bool {
+		child := resolve(ref)
+		return child != nil && hasTemplateKeyedIndexSig(child, resolve)
+	})
 }
