@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	// Registers the format emitters, so a formatted type keeps its checks in these builds.
+	_ "github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats/all"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures"
 )
@@ -88,6 +90,38 @@ const encodeUser = createJsonEncoderFn(user);
 const isUser = createValidateFn(user, {typedInput: true});
 console.log(isUser(user), encodeUser(user));
 `, `true {"id":1,"name":"Ada"}`)
+}
+
+// uniqueItemsPrelude declares uniqueItems arrays, Sets and Maps whose items are objects, so the typed key check runs.
+const uniqueItemsPrelude = `import {createValidateFn} from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
+interface Item { id: number; note?: string; at: Date; tags: string[] }
+type Items = TF.FormattedArray<Item[], {uniqueItems: true}>;
+type Members = TF.FormattedSet<Set<{id: number}>, {uniqueItems: true}>;
+type Pairs = TF.FormattedMap<Map<{id: number}, string>, {uniqueItems: true}>;
+const a: Item = {id: 1, at: new Date(1), tags: ['x']};
+const b: Item = {id: 1, at: new Date(1), tags: ['x']};
+const c: Item = {id: 1, at: new Date(2), tags: ['x']};
+const items: Items = [a, b];
+const members: Members = new Set([{id: 1}, {id: 1}]);
+const pairs: Pairs = new Map([[{id: 1}, 'a'], [{id: 2}, 'b']]);
+`
+
+const uniqueItemsRun = `console.log(isItems([a, b]), isItems([a, c]), isMembers(members), isMembers(new Set([{id: 1}, {id: 2}])), isPairs(pairs));
+`
+
+func TestBuild_UniqueItemsCompileStatically_StaticForm(t *testing.T) {
+	assertShippedPackageBuilds(t, uniqueItemsPrelude+`const isItems = createValidateFn<Items>(undefined, {typedInput: true});
+const isMembers = createValidateFn<Members>(undefined, {typedInput: true});
+const isPairs = createValidateFn<Pairs>(undefined, {typedInput: true});
+`+uniqueItemsRun, `false true false true true`)
+}
+
+func TestBuild_UniqueItemsCompileStatically_ReflectionForm(t *testing.T) {
+	assertShippedPackageBuilds(t, uniqueItemsPrelude+`const isItems = createValidateFn(items, {typedInput: true});
+const isMembers = createValidateFn(members, {typedInput: true});
+const isPairs = createValidateFn(pairs, {typedInput: true});
+`+uniqueItemsRun, `false true false true true`)
 }
 
 // assertPlainValidatorFails expects the plain validator's dynamic-tier error at its call, with the typedInput hint.

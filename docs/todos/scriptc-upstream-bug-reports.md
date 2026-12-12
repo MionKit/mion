@@ -5,11 +5,11 @@ status: ready
 created: 2026-12-11
 ---
 
-# scriptc 0.5.1: report five compiler bugs upstream
+# scriptc 0.5.1: report nine compiler bugs upstream
 
 ## Why
 
-All five forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
+All nine forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
 `node_modules/.bin/scriptc build x.ts -o x`, run `./x`, compare with `node x.ts`. File each as a scriptc issue with
 the repro, then drop the matching mion workaround once a scriptc release fixes it.
 
@@ -134,3 +134,65 @@ mion workaround:
 - `registerClassSerializer` in `packages/run-types/src/runtypes/classSerializerRegistry.ts` has an untyped
   implementation body. Under `--target scriptc` the build rewrites each call to a typed generated register function,
   so that body never runs in a native binary.
+
+## 6. An array, `Set` or `Map` intersected with a brand does not compile
+
+A collection intersected with an object of optional symbol-keyed members fails SC2008, and every function taking it
+fails SC2009. `// scriptc-allow SC2009` does not help. A branded `string` compiles, and so does a brand on the element.
+
+```ts
+declare const brand: unique symbol;
+type Unique = number[] & {readonly [brand]?: {uniqueItems: true}};
+// scriptc-allow SC2009
+function count(list: Unique): number { return list.length; } // SC2008: this intersection resolves to no runtime shape
+console.log(count([1, 2]));
+```
+
+mion workaround:
+
+- `#collection-brand` in `packages/run-types/package.json`: its `scriptc` condition gives `TF.FormattedArray`,
+  `TF.FormattedSet` and `TF.FormattedMap` no brand, so only scriptc sees the bare collection. Guarded by
+  `TestBuild_UniqueItemsCompileStatically_*` in `ts-go-runtypes/pkg/scriptcbuild/build_test.go` and the
+  brand assertions in `packages/run-types/test/types/structural.test.ts`.
+
+## 7. A recursive union with a `Set` or `Map` arm does not compile
+
+```ts
+type V = string | number | Set<V> | Map<string, V> | V[];
+function size(v: V): number { return Array.isArray(v) ? v.length : 0; } // SC2009
+console.log(size([1, 'a']));
+```
+
+The same union without the `Set` and `Map` arms compiles.
+
+## 8. A `Date` method called on an array element has no lowering
+
+```ts
+function first(v: Date[]): number { return v[0].getTime(); } // SC2020: 'Date' ... has no scriptc lowering yet
+console.log(first([new Date(1)]));
+```
+
+`v[0]!.getTime()`, `(v[0] as Date).getTime()` and a typed local or parameter all compile.
+
+mion workaround:
+
+- `depValExpr` in `ts-go-runtypes/pkg/cachegen/typefunctions/emitter.go` adds the `!` to the `Date` checks of
+  `{typedInput: true}` validators. Guarded by `TestTypedInput_DateInArrayAssertsTheElement`.
+
+## 9. A typed `Set` of a recursive union, passed from untyped code, throws
+
+```ts
+type Item = string | number | {readonly [key: string]: Item};
+function count(items: ReadonlySet<Item>): number { return items.size; }
+const holder: any = {count};
+console.log(holder.count(new Set([1, 'a'])));
+// binary: Uncaught TypeError: expected set<union:...> at $[0], got Set   (node: 2)
+```
+
+`ReadonlySet<string | number>` works. An array of objects holding such a `Set` throws the same way.
+
+mion workaround:
+
+- The `uniqueItems` and canonical JSON pure functions in `packages/run-types/src/runtypes/pure-fns-utils.ts`
+  take `unknown`: pure functions are always called from untyped code. Under `target: 'scriptc'` the generated
+  `uniqueItems` check is typed per item type instead, so it only reaches them for untyped items.

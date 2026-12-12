@@ -129,7 +129,7 @@ func (e ValidateEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, expected
 					ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
 				}
 			}
-			check := emitter.EmitValidateCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), ctx)
+			check := ctx.emitFormat(rt, func() string { return emitter.EmitValidateCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), ctx) })
 			if check != "" {
 				if base.Type != CodeE {
 					base = ctx.AsExpression(base)
@@ -417,7 +417,7 @@ func (ValidateEmitter) emitKindDefault(rt *reflection.RunType, ctx *EmitContext,
 			// Date is encoded as KindClass + SubKindDate, so the entry carries every Date prototype method as a Child; this leaf emit
 			// IGNORES them, and every other rt fn has the same SubKindDate branch inside its KindClass arm.
 			return RTCode{
-				Code: "(" + v + " instanceof Date && !isNaN(" + v + ".getTime()))",
+				Code: "(" + v + " instanceof Date && !isNaN(" + ctx.depValExpr(v) + ".getTime()))",
 				Type: CodeE,
 			}
 		}

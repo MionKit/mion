@@ -1,0 +1,318 @@
+package typefunctions
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+)
+
+// Under target scriptc, `uniqueItems` checks the collection with typed code built from its item type instead of the
+// `unknown`-typed pure fn, so scriptc compiles it statically. The key partitions values exactly as canonicalJson
+// does for a value of the declared type: a typed value holds its declared keys only.
+
+// TypedUniqueItemsCheck is the scriptc form of the formatted collection's uniqueItems check; "" keeps the pure fn.
+func (ctx *EmitContext) TypedUniqueItemsCheck(vλl string) string {
+	if !ctx.Scriptc() || ctx.formatNode == nil {
+		return ""
+	}
+	rt := ctx.formatNode
+	switch {
+	case rt.Kind == reflection.KindArray:
+		return typedUniqueArray(ctx, vλl, ctx.ResolveRef(rt.Child))
+	case rt.Kind == reflection.KindClass && rt.SubKind == reflection.SubKindSet:
+		return typedUniqueSet(ctx, vλl, setItemType(rt, ctx))
+	case rt.Kind == reflection.KindClass && rt.SubKind == reflection.SubKindMap:
+		keyType, valueType := mapKeyValueTypes(rt, ctx)
+		return typedUniqueMap(ctx, vλl, ctx.ResolveRef(keyType), ctx.ResolveRef(valueType))
+	}
+	return ""
+}
+
+// typedUniqueArray keys primitives by themselves, the SameValueZero partition the pure fn uses too.
+func typedUniqueArray(ctx *EmitContext, vλl string, item *reflection.RunType) string {
+	if item == nil {
+		return ""
+	}
+	if isAtomicUniqueItem(item, ctx) {
+		return "new Set(" + vλl + ").size === " + vλl + ".length"
+	}
+	param := ctx.NextLocalVar("uk")
+	key, ok := newUniqueKeyGen(ctx).key(item, param)
+	if !ok {
+		return ""
+	}
+	return "new Set(" + vλl + ".map((" + param + typeAnn(ctx, item) + ") => " + constantKey(key) + ")).size === " + vλl + ".length"
+}
+
+// typedUniqueSet: primitive members are unique by construction, as the pure fn assumes.
+func typedUniqueSet(ctx *EmitContext, vλl string, member *reflection.RunType) string {
+	member = ctx.ResolveRef(member)
+	if member == nil {
+		return ""
+	}
+	if isAtomicUniqueItem(member, ctx) {
+		return "true"
+	}
+	param := ctx.NextLocalVar("uk")
+	key, ok := newUniqueKeyGen(ctx).key(member, param)
+	if !ok {
+		return ""
+	}
+	return "new Set(Array.from(" + vλl + ", (" + param + typeAnn(ctx, member) + ") => " + constantKey(key) + ")).size === " + vλl + ".size"
+}
+
+// typedUniqueMap: a primitive key makes its pair unique by construction; an object key keys the whole pair.
+func typedUniqueMap(ctx *EmitContext, vλl string, keyType, valueType *reflection.RunType) string {
+	if keyType == nil || valueType == nil {
+		return ""
+	}
+	if isAtomicUniqueItem(keyType, ctx) {
+		return "true"
+	}
+	keyParam, valueParam := ctx.NextLocalVar("uk"), ctx.NextLocalVar("uv")
+	gen := newUniqueKeyGen(ctx)
+	keyExpr, keyOk := gen.key(keyType, keyParam)
+	valueExpr, valueOk := gen.key(valueType, valueParam)
+	if !keyOk || !valueOk {
+		return ""
+	}
+	pair := constantKey(keyExpr)
+	if valueExpr != "" {
+		pair += " + '|' + " + valueExpr
+	}
+	pairType := ctx.walker.tsAnn(": [" + TypeRef(keyType.ID) + ", " + TypeRef(valueType.ID) + "]")
+	return "new Set(Array.from(" + vλl + ", ([" + keyParam + ", " + valueParam + "]" + pairType + ") => " + pair + ")).size === " + vλl + ".size"
+}
+
+// isAtomicUniqueItem: every value of the type is a primitive, which a Set compares by value.
+func isAtomicUniqueItem(rt *reflection.RunType, ctx *EmitContext) bool {
+	rt = ctx.ResolveRef(rt)
+	if rt == nil {
+		return false
+	}
+	switch rt.Kind {
+	case reflection.KindString, reflection.KindNumber, reflection.KindBoolean, reflection.KindBigInt, reflection.KindLiteral,
+		reflection.KindTemplateLiteral, reflection.KindEnum, reflection.KindNull, reflection.KindUndefined:
+		return true
+	case reflection.KindUnion:
+		for _, member := range rt.Children {
+			if !isAtomicUniqueItem(member, ctx) {
+				return false
+			}
+		}
+		return len(rt.Children) > 0
+	}
+	return false
+}
+
+// typeAnn types a key callback's parameter: emitted TS types every untyped parameter `any`, which scriptc runs dynamic.
+func typeAnn(ctx *EmitContext, rt *reflection.RunType) string {
+	return ctx.walker.tsAnn(": " + TypeRef(rt.ID))
+}
+
+// constantKey stands in for a key that never varies: every value of the type is the same entry.
+func constantKey(key string) string {
+	if key == "" {
+		return "''"
+	}
+	return key
+}
+
+// uniqueKeyGen renders a JS string expression that two values of one type share exactly when JSON calls them equal.
+// "" is a type with one value (a literal), which adds nothing to its parent's key. Refused kinds keep the pure fn.
+type uniqueKeyGen struct {
+	ctx      *EmitContext
+	visiting map[string]bool
+}
+
+func newUniqueKeyGen(ctx *EmitContext) *uniqueKeyGen {
+	return &uniqueKeyGen{ctx: ctx, visiting: map[string]bool{}}
+}
+
+func (gen *uniqueKeyGen) key(rt *reflection.RunType, value string) (string, bool) {
+	rt = gen.ctx.ResolveRef(rt)
+	if rt == nil || (rt.ID != "" && gen.visiting[rt.ID]) {
+		return "", false
+	}
+	switch rt.Kind {
+	case reflection.KindString, reflection.KindTemplateLiteral:
+		return gen.keyString(value)
+	case reflection.KindNumber, reflection.KindBigInt, reflection.KindBoolean:
+		return gen.keyScalar(value)
+	case reflection.KindLiteral, reflection.KindNull, reflection.KindUndefined, reflection.KindVoid:
+		return gen.keyConstant()
+	case reflection.KindEnum, reflection.KindUnion:
+		return gen.keyAtomicUnion(rt, value)
+	case reflection.KindArray:
+		return gen.keyArray(rt, value)
+	case reflection.KindTuple:
+		return gen.keyTuple(rt, value)
+	case reflection.KindObjectLiteral:
+		return gen.keyObject(rt, value)
+	case reflection.KindClass:
+		return gen.keyClass(rt, value)
+	}
+	return "", false
+}
+
+func (gen *uniqueKeyGen) keyString(value string) (string, bool) {
+	return "JSON.stringify(" + value + ")", true
+}
+
+func (gen *uniqueKeyGen) keyScalar(value string) (string, bool) {
+	return "String(" + value + ")", true
+}
+
+func (gen *uniqueKeyGen) keyConstant() (string, bool) {
+	return "", true
+}
+
+// keyAtomicUnion spells the `typeof` beside the value so `1`, `1n` and `'1'` stay apart, as canonicalJson does.
+func (gen *uniqueKeyGen) keyAtomicUnion(rt *reflection.RunType, value string) (string, bool) {
+	if !isAtomicUniqueItem(rt, gen.ctx) {
+		return "", false
+	}
+	return "(typeof " + value + " === 'string' ? JSON.stringify(" + value + ") : typeof " + value + " + ':' + String(" + value + "))", true
+}
+
+func (gen *uniqueKeyGen) keyArray(rt *reflection.RunType, value string) (string, bool) {
+	param := gen.ctx.NextLocalVar("uk")
+	gen.visiting[rt.ID] = true
+	item, ok := gen.key(rt.Child, param)
+	delete(gen.visiting, rt.ID)
+	if !ok {
+		return "", false
+	}
+	if item == "" {
+		return "String(" + value + ".length)", true
+	}
+	return "'[' + " + value + ".map((" + param + typeAnn(gen.ctx, gen.ctx.ResolveRef(rt.Child)) + ") => " + item + ").join(',') + ']'", true
+}
+
+// keyTuple keys a fixed tuple slot by slot; an optional or rest slot keeps the pure fn.
+func (gen *uniqueKeyGen) keyTuple(rt *reflection.RunType, value string) (string, bool) {
+	gen.visiting[rt.ID] = true
+	defer delete(gen.visiting, rt.ID)
+	parts := []string{}
+	for i, child := range rt.Children {
+		member := gen.ctx.ResolveRef(child)
+		if member == nil || member.Kind != reflection.KindTupleMember || member.Optional {
+			return "", false
+		}
+		slot := gen.ctx.ResolveRef(member.Child)
+		if slot == nil || slot.Kind == reflection.KindRest {
+			return "", false
+		}
+		part, ok := gen.key(slot, value+"["+strconv.Itoa(i)+"]")
+		if !ok {
+			return "", false
+		}
+		if part != "" {
+			parts = append(parts, part)
+		}
+	}
+	return joinKeyParts("[", parts, "]"), true
+}
+
+// keyObject keys the declared properties in declaration order; an optional one marks whether it is set.
+func (gen *uniqueKeyGen) keyObject(rt *reflection.RunType, value string) (string, bool) {
+	if len(patternPropMembers(rt)) > 0 {
+		return "", false
+	}
+	gen.visiting[rt.ID] = true
+	defer delete(gen.visiting, rt.ID)
+	parts := []string{}
+	for _, child := range rt.Children {
+		member := gen.ctx.ResolveRef(child)
+		if member == nil || member.IsStatic || isMethodMember(member.Kind) {
+			continue
+		}
+		if (member.Kind != reflection.KindProperty && member.Kind != reflection.KindPropertySignature) ||
+			reflection.IsSymbolKeyedName(member.Name) {
+			return "", false
+		}
+		access := propertyAccessor(value, member.Name, member.IsSafeName)
+		part, ok := gen.key(member.Child, access)
+		if !ok {
+			return "", false
+		}
+		if member.Optional {
+			if part == "" {
+				part = "'+'"
+			} else {
+				part = "'+' + " + part
+			}
+			part = "(" + access + " === undefined ? '' : " + part + ")"
+		}
+		if part != "" {
+			parts = append(parts, part)
+		}
+	}
+	return joinKeyParts("{", parts, "}"), true
+}
+
+// keyClass keys a Date by its time, a Set or Map by its entries in order, as their JSON forms do; any other class
+// keeps the pure fn.
+func (gen *uniqueKeyGen) keyClass(rt *reflection.RunType, value string) (string, bool) {
+	switch rt.SubKind {
+	case reflection.SubKindDate:
+		return "String(" + value + ".getTime())", true
+	case reflection.SubKindSet:
+		return gen.keySet(rt, value)
+	case reflection.SubKindMap:
+		return gen.keyMap(rt, value)
+	}
+	return "", false
+}
+
+func (gen *uniqueKeyGen) keySet(rt *reflection.RunType, value string) (string, bool) {
+	member := gen.ctx.ResolveRef(setItemType(rt, gen.ctx))
+	param := gen.ctx.NextLocalVar("uk")
+	gen.visiting[rt.ID] = true
+	key, ok := gen.key(member, param)
+	delete(gen.visiting, rt.ID)
+	if !ok {
+		return "", false
+	}
+	if key == "" {
+		return "String(" + value + ".size)", true
+	}
+	return "'[' + Array.from(" + value + ", (" + param + typeAnn(gen.ctx, member) + ") => " + key + ").join(',') + ']'", true
+}
+
+func (gen *uniqueKeyGen) keyMap(rt *reflection.RunType, value string) (string, bool) {
+	keyType, valueType := mapKeyValueTypes(rt, gen.ctx)
+	keyType, valueType = gen.ctx.ResolveRef(keyType), gen.ctx.ResolveRef(valueType)
+	keyParam, valueParam := gen.ctx.NextLocalVar("uk"), gen.ctx.NextLocalVar("uv")
+	gen.visiting[rt.ID] = true
+	keyExpr, keyOk := gen.key(keyType, keyParam)
+	valueExpr, valueOk := gen.key(valueType, valueParam)
+	delete(gen.visiting, rt.ID)
+	if !keyOk || !valueOk {
+		return "", false
+	}
+	pair := joinKeyParts("[", nonEmpty(keyExpr, valueExpr), "]")
+	if pair == "" {
+		return "String(" + value + ".size)", true
+	}
+	pairType := gen.ctx.walker.tsAnn(": [" + TypeRef(keyType.ID) + ", " + TypeRef(valueType.ID) + "]")
+	return "'[' + Array.from(" + value + ", ([" + keyParam + ", " + valueParam + "]" + pairType + ") => " + pair + ").join(',') + ']'", true
+}
+
+func nonEmpty(parts ...string) []string {
+	kept := []string{}
+	for _, part := range parts {
+		if part != "" {
+			kept = append(kept, part)
+		}
+	}
+	return kept
+}
+
+func joinKeyParts(open string, parts []string, close string) string {
+	if len(parts) == 0 {
+		return ""
+	}
+	return "'" + open + "' + " + strings.Join(parts, " + ',' + ") + " + '" + close + "'"
+}
