@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: full-plan
-status: blocked
+status: ready
 created: 2026-12-11
 ---
 
@@ -9,11 +9,8 @@ created: 2026-12-11
 
 ## Status
 
-Blocked until, under `target: 'scriptc'`, every type a JSON function handles has a printed wire type `W_<id>`
-and the user-class arm decides at compile time between the structural path and a typed call to a registered
-handler (read from the `registerClassSerializer` marker site), instead of asking the runtime serializer registry
-untyped. Today `StripWireTypeRef` still degrades missing wire types to `unknown` and the class arm still asks the
-registry at runtime.
+Ready. Every JSON type has a printed wire type `W_<id>` under `target: 'scriptc'`, and the user-class arm decides at
+compile time from the `registerClassSerializer` marker site.
 
 ## Problem
 
