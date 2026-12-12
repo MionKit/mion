@@ -31,7 +31,7 @@ describe.runIf(ready)('oxlint end to end (jsPlugins)', () => {
         "import {createMionRouter} from '@mionjs/router';\n" +
         'const mion = createMionRouter();\n' +
         'export const noReturn = mion.route((ctx, name: string) => name);\n',
-      // The API type handed to initClient, imported without `type`: rpc-client-imports-server-value, a RuntimeError.
+      // The API type handed to initClient, imported without `type`: rpc-client-imports-server-value, a DevError.
       'api.ts':
         "import {createMionRouter} from '@mionjs/router';\nexport const api = createMionRouter();\nexport type MyApi = typeof api;\n",
       'client.ts':
@@ -55,7 +55,13 @@ describe.runIf(ready)('oxlint end to end (jsPlugins)', () => {
           // `cwd` is NOT a lint setting (the plugin runs in oxlint's cwd): it warns on stderr and changes no finding.
           // `mion/info` shows the Info validate-method-dropped these cases use as proof the engine ran.
           settings: {mion: {cwd: '/nonexistent/not-a-project'}},
-          rules: {'mion/error': 'error', 'mion/runtime-error': 'error', 'mion/warning': 'warn', 'mion/info': 'warn'},
+          rules: {
+            'mion/error': 'error',
+            'mion/runtime-error': 'error',
+            'mion/dev-error': 'error',
+            'mion/warning': 'warn',
+            'mion/info': 'warn',
+          },
           ignorePatterns: ['node_modules/**'],
         },
         null,
@@ -162,7 +168,8 @@ describe.runIf(ready)('oxlint end to end (jsPlugins)', () => {
     expect(stdout).toContain('mion(runtime-error)');
     expect(stdout).toContain('[validate-symbol-root]');
     expect(stdout).toContain('[rpc-handler-missing-return-type]');
-    expect(stdout).toMatch(/mion\(runtime-error\)[^\n]*\[rpc-client-imports-server-value\]/);
+    expect(stdout).toMatch(/mion\(dev-error\)[^\n]*\[rpc-client-imports-server-value\]/);
+    expect(stdout).toMatch(/mion\(dev-error\)[^\n]*\[rpc-handler-missing-return-type\]/);
     expect(stdout).toContain('mion(warning)');
     expect(stdout).toContain('[rpc-handler-non-data-property]');
     // validate-method-dropped is Info, shown only because the config above turns mion/info on.
@@ -505,7 +512,13 @@ describe.runIf(ready)('oxlint reports only the linted file findings', () => {
       '.oxlintrc.json': JSON.stringify({
         categories: {correctness: 'off'},
         jsPlugins: [PLUGIN_DIST],
-        rules: {'mion/error': 'error', 'mion/runtime-error': 'error', 'mion/warning': 'warn', 'mion/info': 'warn'},
+        rules: {
+          'mion/error': 'error',
+          'mion/runtime-error': 'error',
+          'mion/dev-error': 'error',
+          'mion/warning': 'warn',
+          'mion/info': 'warn',
+        },
         ignorePatterns: ['node_modules/**'],
       }),
     });

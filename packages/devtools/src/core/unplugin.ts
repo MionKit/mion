@@ -7,7 +7,7 @@ import {getExePath} from '@mionjs/bin-compiler';
 import {catalogEntry, registerCatalogEntries, type DiagnosticEntry} from './diagnosticCatalog.ts';
 import {ResolverClient, type GenerateResult, type ResolverConnection} from './resolver-client.ts';
 import {applyEdits, sourceHash} from './apply-edits.ts';
-import {Level, type BatchSite, type Diagnostic, type PureFnSite} from './protocol.ts';
+import {keepsOutput, Level, type BatchSite, type Diagnostic, type PureFnSite} from './protocol.ts';
 import {PURE_FN_ARTIFACT_DIR, type ClientRoutes, type ModuleMode} from './go-generated/runtypes-constants.generated.ts';
 import {assertValidClientRoutes, assertValidModuleMode, assertValidTargetOptions} from './option-guards.ts';
 import {mayHoldDrizzleSchemas, mayHoldMarkerCalls} from './markerImports.ts';
@@ -334,7 +334,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
   }
   // A RuntimeError spares only the dev server, where the generated function throws when called.
   const halts = (diagnostic: Diagnostic): boolean =>
-    diagnostic.level === Level.Error || (diagnostic.level === Level.RuntimeError && !isDevServer());
+    diagnostic.level === Level.Error || (keepsOutput(diagnostic.level) && !isDevServer());
   const devPrint = (block: string): void =>
     viteLogger ? viteLogger.warn(block, {clear: false, timestamp: true}) : console.warn(`[@mionjs/devtools] ${block}`);
   const devReporter = new DevReporter(
@@ -469,9 +469,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
       if (fatal.length > 0) hostHalt(ctx, haltError(fatal[0], fatal.length, activeFile, cwd));
       return;
     }
-    const errors = diagnostics.filter(
-      (diagnostic) => diagnostic.level === Level.Error || diagnostic.level === Level.RuntimeError
-    );
+    const errors = diagnostics.filter((diagnostic) => diagnostic.level === Level.Error || keepsOutput(diagnostic.level));
     surfaceDiagnostics(ctx, errors, {halts, downgrade, activeFile, cwd, grouped});
   }
 

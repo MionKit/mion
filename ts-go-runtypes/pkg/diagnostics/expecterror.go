@@ -78,16 +78,16 @@ var notSuppressible = map[string]bool{
 	CodeDowngradeErrorAlreadyWarning:   true,
 }
 
-// Downgradeable reports whether a directive may lower code to a warning: only a LevelRuntimeError has output to keep.
+// Downgradeable reports whether a directive may lower code to a warning: only a LevelRuntimeError or LevelDevError has output to keep.
 // The caller reports LevelError, Warning or Info, and unknown codes each as its own comment-downgrade-error-* code, because the fix differs.
 func Downgradeable(code string) bool {
 	definition, registered := Definitions[code]
-	return registered && definition.Level == LevelRuntimeError
+	return registered && definition.Level.KeepsOutput()
 }
 
 // Suppressible reports whether a directive may silence code. A LevelError never is: continuing would
 // ship missing output rather than merely risky output, the same rule the bundler plugin halts on. A
-// LevelRuntimeError is, since output exists and the author may have written the bad type on purpose.
+// LevelRuntimeError or LevelDevError is, since output exists and the author may have written the bad type on purpose.
 // An unrecognised code is not either, but the caller reports that as comment-expect-error-unknown-name rather than comment-expect-error-not-allowed.
 func Suppressible(code string) bool {
 	definition, registered := Definitions[code]

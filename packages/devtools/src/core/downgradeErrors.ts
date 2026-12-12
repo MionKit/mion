@@ -1,9 +1,9 @@
-// `downgradeErrors` reports a named RuntimeError code as a Warning: it DOWNGRADES, never hides (`@mion-expect-error`
+// `downgradeErrors` reports a named RuntimeError or DevError code as a Warning: it DOWNGRADES, never hides (`@mion-expect-error`
 // removes one outright). A fatal Error never qualifies, it produced no output. Wire severity is untouched, so the
 // downgrade applies where the halt is decided: here for the bundler plugin, in `mion compile` for its exit code.
 // Go twin: ts-go-runtypes/pkg/diagnostics/downgrade.go.
 import {catalogEntry} from './diagnosticCatalog.ts';
-import {Level, type Diagnostic} from './protocol.ts';
+import {keepsOutput, type Diagnostic} from './protocol.ts';
 
 // Kept for adoption: a project turning mion on cannot yet list the codes it has not met.
 export const DOWNGRADE_ALL = '*';
@@ -61,6 +61,6 @@ export function resolveDowngradeErrors(
 // comment the resolver already stamped on the finding. The level comes off the WIRE, the same field
 // the Go twin reads; the catalog lookup above is for configured code STRINGS, which carry no level.
 export function isDowngraded(set: DowngradeSet, diagnostic: Diagnostic): boolean {
-  if (diagnostic.level !== Level.RuntimeError) return false;
+  if (!keepsOutput(diagnostic.level)) return false;
   return diagnostic.downgraded === true || set.all || set.codes.has(diagnostic.code);
 }

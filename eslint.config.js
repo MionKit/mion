@@ -70,6 +70,7 @@ export default tseslint.config(
       // and untyped ones to pin what the router does with a route that declares nothing.
       'mion/error': 'off',
       'mion/runtime-error': 'off',
+      'mion/dev-error': 'off',
       'mion/warning': 'off',
     },
   }

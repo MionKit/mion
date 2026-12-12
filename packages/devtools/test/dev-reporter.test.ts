@@ -258,4 +258,14 @@ describe('DevReporter logStyle', () => {
     ]);
     expect(second).toMatch(/^\/app\/src\/c\.ts\(1,1\): error validate-symbol-root: /);
   });
+  it('prints a DevError as an error, like a RuntimeError', () => {
+    const printed: string[] = [];
+    const reporter = new DevReporter(
+      (block) => printed.push(block),
+      () => '/app',
+      () => false
+    );
+    reporter.update([{...diagnostic('/app/src/a.ts', 2), code: 'rpc-handler-throws', level: Level.DevError, args: []}]);
+    expect(printed.join('\n')).toMatch(/^\/app\/src\/a\.ts\(2,1\): error rpc-handler-throws: /);
+  });
 });

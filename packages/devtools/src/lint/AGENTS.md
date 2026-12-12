@@ -9,9 +9,9 @@
 ## Adding a code
 
 1. Emit a diagnostic from the resolver, with a code in the Go catalog and a level.
-2. Nothing else here: level picks the rule (`mion/error`, `mion/runtime-error`, `mion/warning`, `mion/info`).
+2. Nothing else here: level picks the rule (`mion/error`, `mion/runtime-error`, `mion/dev-error`, `mion/warning`, `mion/info`).
    New code reaches the editor with no routing change.
-3. Document the code where its feature is documented. Linter page lists the four rules, not the codes.
+3. Document the code where its feature is documented. Linter page lists the five rules, not the codes.
 
 - NEVER write a check in the plugin. The four level rules are the only rules; they read only resolver diagnostics.
 - A rule inspecting source on its own drifts from the build, which never runs it.
@@ -22,6 +22,7 @@
 - Go catalog levels:
   - Error: build produced no code. Never downgradable.
   - RuntimeError: would throw at runtime. Downgradable.
+  - DevError: a mion rule refuses the usage, code still built. Same handling as RuntimeError.
   - Warning.
   - Info: documented behaviour, or advice.
 - One rule per level, never per topic: a lint rule has one severity → editor never shows a code at another
@@ -29,6 +30,7 @@
 - Routing:
   - Error → `mion/error`.
   - RuntimeError → `mion/runtime-error`.
+  - DevError → `mion/dev-error`.
   - Warning + every lowered error → `mion/warning`. Lowered = a `@mion-downgrade-error` comment, or the
     tsconfig `downgradeErrors` the `go-daemon --sources ops` checker echoes on `scanFiles`.
   - Info → `mion/info`. Off by default, like in the build.

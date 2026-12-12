@@ -236,8 +236,8 @@ func TestIsTransient(t *testing.T) {
 	if !IsTransient(CodeFMTPatternTimeout) {
 		t.Errorf("%s must be transient, a timeout depends on host load", CodeFMTPatternTimeout)
 	}
-	if Definitions[CodeFMTPatternTimeout].Level != LevelRuntimeError {
-		t.Errorf("%s must stay LevelRuntimeError (the entry ships, carrying the unverified pattern)", CodeFMTPatternTimeout)
+	if Definitions[CodeFMTPatternTimeout].Level != LevelDevError {
+		t.Errorf("%s must stay LevelDevError (the entry ships, carrying the unverified pattern)", CodeFMTPatternTimeout)
 	}
 	for _, code := range []string{CodeFMTSampleMismatch, CodeFMTInvalidParams, CodeFMTSampleBounds, CodeFMTMissingJsRuntime, CodeFMTSampleGenFailed, CodeFMTSampleConflict} {
 		if IsTransient(code) {
@@ -295,7 +295,7 @@ func TestRegister_PanicsWithoutScope(t *testing.T) {
 func TestEveryCodeDeclaresALevel(t *testing.T) {
 	for code, definition := range Definitions {
 		switch definition.Level {
-		case LevelError, LevelRuntimeError:
+		case LevelError, LevelRuntimeError, LevelDevError:
 			if definition.Severity != SeverityError {
 				t.Errorf("%s: level %d must project to SeverityError, got %d", code, definition.Level, definition.Severity)
 			}
@@ -373,7 +373,8 @@ func TestLevelsThatMoved(t *testing.T) {
 		// The copy would break its own type, so the function throws instead.
 		CodeRUKSymbolKeyedMember: LevelRuntimeError,
 		CodeRUKPrivateFields:     LevelRuntimeError,
-		CodeRUKSharedRefused:     LevelRuntimeError,
+		// `sharedValues: 'refuse'` is the caller's own flag refusing the value.
+		CodeRUKSharedRefused: LevelDevError,
 		// Error, and staying there: no code was produced for the thing.
 		CodeMarkerFreeTypeParameter: LevelError,
 		CodeTypeIdCollision:         LevelError,
@@ -385,6 +386,30 @@ func TestLevelsThatMoved(t *testing.T) {
 		CodeBatchDuplicateRoute:         LevelRuntimeError,
 		CodeBatchMappingParamOutOfRange: LevelRuntimeError,
 		CodeBatchTooManyCombinations:    LevelRuntimeError,
+		// A mion rule or flag refuses the usage, code is still produced: DevError, not RuntimeError.
+		CodeDrizzleSchemaDependency:    LevelDevError, // type-check cost rule, the code works
+		CodeFMTMissingJsRuntime:        LevelDevError,
+		CodeFMTPatternUnsafe:           LevelDevError,
+		CodeFMTSampleConflict:          LevelDevError,
+		CodeFMTSampleMismatch:          LevelDevError,
+		CodeFMTSampleBounds:            LevelDevError,
+		CodeFMTSampleGenFailed:         LevelDevError,
+		CodeFMTGeneratorInvalid:        LevelDevError,
+		CodePurityForbidden:            LevelDevError,
+		CodePurityDynamicImport:        LevelDevError,
+		CodePurityYield:                LevelDevError,
+		CodePureFnSrcUntyped:           LevelDevError,
+		CodePureFnTooManyCopiedTypes:   LevelDevError,
+		CodeServerImportInClient:       LevelDevError,
+		CodeApiMetaTypesNotBuiltByMion: LevelDevError,
+		CodeRouteThrowInHandler:        LevelDevError,
+		CodeRouteReturnedErrorType:     LevelDevError,
+		CodeRouteMissingParamType:      LevelDevError,
+		CodeRouteMissingReturnType:     LevelDevError,
+		// Staying RuntimeError: what ships is broken whatever rule found it.
+		CodeMarkerAnyFromUnresolvedImport: LevelRuntimeError, // the type silently became `any`
+		CodeVLSymbolRoot:                  LevelRuntimeError, // an always-throw factory
+		CodeMissingPureFnDep:              LevelRuntimeError, // the call throws, nothing refused it
 	} {
 		if got := Definitions[code].Level; got != want {
 			t.Errorf("%s: level %d, want %d", code, got, want)

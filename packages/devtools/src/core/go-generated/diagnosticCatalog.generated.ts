@@ -13,9 +13,10 @@ export interface DiagnosticEntry {
   readonly slots?: readonly string[];
   /** The code's level: did the build produce the code for
    *  this thing (`error`: no), and is what it produced broken when called
-   *  (`runtimeError`: yes). Read by the config validators, which refuse to
+   *  (`runtimeError`: yes), or did a mion rule refuse a usage that still
+   *  produced code (`devError`). Read by the config validators, which refuse to
    *  downgrade an `error`. */
-  readonly level: 'error' | 'runtimeError' | 'warning' | 'info';
+  readonly level: 'error' | 'runtimeError' | 'devError' | 'warning' | 'info';
   /** Which part of the compiler raises the code; an extension's own family arrives as any other string. */
   readonly family: 'purefn' | 'marker' | 'runtype' | 'mionroute' | 'drizzle' | (string & {});
   /** Marks unfinished content: a warning by level, and the bit a completeness gate promotes. */
@@ -108,7 +109,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'drizzle-mixed-types': {
     headline:
       'This file defines a slim Mion schema or model and imports heavy Drizzle types or toDrizzle. A client importing a model from this file also type-checks its toDrizzle and query code in a full check, and bundles drizzle-orm on a value import. Move toDrizzle and heavy Drizzle imports to a separate query or database file.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'drizzle',
   },
   'drizzle-type-not-allowed': {
@@ -120,7 +121,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'format-generator-invalid': {
     headline: 'TypeFormat mock generator `{generator}` cannot mock this format: {reason}',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['generator', 'reason'],
   },
@@ -133,14 +134,14 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'format-no-js-runtime': {
     headline:
       'TypeFormat pattern /{pattern}/ cannot be checked: {reason}; pattern validation requires a JavaScript runtime; install one or pass --js-runtime.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['pattern', 'reason'],
   },
   'format-pattern-timeout': {
     headline:
       'TypeFormat pattern /{pattern}/ could not be evaluated in time: {reason}; the build was not able to tell whether the pattern is safe.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['pattern', 'reason'],
   },
@@ -153,32 +154,32 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'format-pattern-unsafe': {
     headline:
       'TypeFormat pattern /{pattern}/ can be made to backtrack exponentially: {reason} (`{input}`); a crafted input would hang the validator.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['pattern', 'reason', 'input'],
   },
   'format-sample-conflict': {
     headline:
       'Two sites share one cache entry for format `{format}` but declare different mockSamples: `{samples}` here vs `{otherSamples}` at {otherSite}. Make the pools identical, or declare one and leave the other out.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['format', 'samples', 'otherSamples', 'otherSite'],
   },
   'format-sample-generation-failed': {
     headline: 'Cannot auto-generate mockSamples for pattern /{pattern}/: {reason}; declare mockSamples explicitly.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['pattern', 'reason'],
   },
   'format-sample-mismatch': {
     headline: 'TypeFormat mockSample "{sample}" does not match its pattern /{pattern}/; fix the sample or the pattern.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['sample', 'pattern'],
   },
   'format-sample-out-of-bounds': {
     headline: 'TypeFormat mockSample violates a sibling constraint: {reason}',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['reason'],
   },
@@ -615,7 +616,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'purefn-forbidden-construct': {
     headline: '`{construct}` is not allowed inside a pure-fn factory body.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'purefn',
     slots: ['construct'],
   },
@@ -662,13 +663,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'purefn-src-untyped': {
     headline: 'Pure fns of `{package}` are served untyped: its shipped sources could not be typed: {reason}.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'purefn',
     slots: ['package', 'reason'],
   },
   'purefn-too-many-copied-types': {
     headline: 'Pure fn `{fn}` copies {count} types into its typed module, more than {limit}: {names}.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'purefn',
     slots: ['fn', 'count', 'limit', 'names'],
   },
@@ -685,7 +686,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'purefn-uses-dynamic-import': {
     headline: '`import()` is not allowed inside a pure-fn factory body.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'purefn',
   },
   'purefn-uses-this': {
@@ -695,7 +696,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'purefn-uses-yield': {
     headline: '`yield` / generators are not allowed inside a pure-fn factory body.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'purefn',
   },
   'rpc-batch-argument-out-of-range': {
@@ -776,7 +777,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'rpc-client-imports-server-value': {
     headline:
       '`{name}` is passed to `initClient` but imported as a value from "{module}", which can put that server module in the client bundle; use `import type`.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
     slots: ['name', 'module'],
   },
@@ -846,7 +847,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'rpc-client-types-not-built-by-mion': {
     headline:
       'The API package {package} ships types only, but {reason}: a client can only trust types-only packages that `mion api-types` built.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
     slots: ['package', 'reason'],
   },
@@ -874,13 +875,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'rpc-handler-missing-param-type': {
     headline:
       'mion `{handler}` handler parameter `{param}` has no type annotation; every parameter after the call context travels on the wire and must declare its type.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'mionroute',
     slots: ['handler', 'param'],
   },
   'rpc-handler-missing-return-type': {
     headline: 'mion `{handler}` handler has no return type annotation; write the type the handler answers with.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'mionroute',
     slots: ['handler'],
   },
@@ -893,7 +894,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'rpc-handler-returns-non-rpc-error': {
     headline:
       'mion `{handler}` handler declares it can answer with `{errorType}`, which is not an `RpcError`; only an `RpcError` (or a subclass such as `FatalError`) carries the mion brand.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'mionroute',
     slots: ['handler', 'errorType'],
   },
@@ -906,7 +907,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'rpc-handler-throws': {
     headline:
       'mion `{handler}` handlers must return errors, not throw them; return an `RpcError` to let the chain continue, or a `FatalError` to stop the request.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'mionroute',
     slots: ['handler'],
   },
@@ -970,7 +971,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'unknown-keys-shared-value-refused': {
     headline:
       "The value in {target} can only be shared with the input and `sharedValues: 'refuse'` is set, so the function always throws.",
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['target'],
   },

@@ -4,7 +4,7 @@ Read before adding a diagnostic code or picking its Level.
 
 ## ⚠️ Every diagnostic declares its Level
 
-- A code declares one of FOUR levels in [catalog.go](catalog.go). `Register` panics without one.
+- A code declares one of FIVE levels in [catalog.go](catalog.go). `Register` panics without one.
 - `Severity` is derived from the Level, never written.
 - Why two error levels: "no code produced" and "code produced but broken" want opposite things from a consumer.
 - Scope + `NestedExample` rules: [reflection/AGENTS.md](../reflection/AGENTS.md). Read before registering a code.
@@ -19,6 +19,9 @@ Read before adding a diagnostic code or picking its Level.
 - Yes and no → `LevelWarning`.
 - Yes and no, but the finding is documented behaviour or pure advice → `LevelInfo`.
   Documented behaviour, e.g.: a member with no data form left out.
+- Yes, and a mion rule or flag refuses the usage (a purity rule, a format setting, a handler rule) → `LevelDevError`,
+  even if the emitted function may throw. The dev keeps working. RuntimeError = broken output nothing refused
+  (an always-throw root, a type that silently became `any`, a missing registration).
 
 ## What each Level means
 
@@ -29,6 +32,8 @@ Read before adding a diagnostic code or picking its Level.
   - Consumer: report it. Every build lane halts (emitting + exiting non-zero is legitimate).
   - A dev server reports it and keeps running: the reason this level exists.
   - Stand one down: `downgradeErrors`, `@mion-expect-error` (removes it), `@mion-downgrade-error` (keeps it, no halt).
+- `LevelDevError`: same handling as `LevelRuntimeError` (halts builds, dev server keeps running, downgradeable,
+  silenceable). Only its name, rule (`mion/dev-error`) and docs differ. Wire value 5, appended.
 - `LevelWarning`: worth knowing, nothing wrong, output may surprise (a clone sharing a value, a tag doing nothing).
   - Consumer: report it.
 - `LevelInfo`: the documented behaviour, or advice. Never halts.
@@ -44,8 +49,8 @@ Read before adding a diagnostic code or picking its Level.
   - Exception: `rpc-batch-*` codes are `LevelRuntimeError`. `batch()` without its id is a documented, typed runtime
     answer (`batch-missing-id`), the same one a client built without the plugin gets, not a broken call: the rest of
     the app and its single route calls run. Lowering one keeps a build going while a batch is being written.
-  - Exception: `purefn-too-many-copied-types` is `LevelRuntimeError` though the code works: over 20 types copied
-    into one typed pure-fn module. A build fails so the size gets seen; dev keeps running.
+  - `purefn-too-many-copied-types` is `LevelDevError`: over 20 types copied into one typed pure-fn module.
+    A build fails so the size gets seen; dev keeps running.
   - Exception: `purefn-untyped-signature` + `purefn-signature-type-not-exported` are `LevelError` though the entry
     still ships, untyped. The owner rule: every pure fn has a written, importable signature, on every target.
 - Read the emit path, not the intent. Answer question 1 from what the code does.

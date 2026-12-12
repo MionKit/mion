@@ -40,7 +40,7 @@ const (
 	// the cause.
 	CodePureFnArtifactUnreadable = "purefn-artifact-unreadable"
 	// CodePureFnSrcUntyped: a typed build could not type an installed package's pure fns from its shipped `src`.
-	// LevelRuntimeError: the rows are served untyped, so the typed module they land in can fail its type check.
+	// LevelDevError: the rows are served untyped, so the typed module they land in can fail its type check.
 	CodePureFnSrcUntyped = "purefn-src-untyped"
 	// CodePureFnArtifactConflict: two `mion-pure-fns/` of one installed package give an id a
 	// different body or name. LevelError: an id is one body, so serving either would silently pick
@@ -86,18 +86,18 @@ func init() {
   return (resolvedValue) => transform(resolvedValue);
 });`,
 		},
-		{Code: CodePurityYield, Family: FamilyPureFn, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "Pure-fn body contains yield",
+		{Code: CodePurityYield, Family: FamilyPureFn, Level: LevelDevError, Scope: ScopeNotSource, Title: "Pure-fn body contains yield",
 			Headline: "`yield` / generators are not allowed inside a pure-fn factory body.",
 			Summary:  "A generator keeps state between steps, and the build cannot write that out as standalone code. Return an array or a plain iterable instead.",
 			Fix: `const myFn = registerPureFnFactory((utl) => (input) => {
   return [...computeAll(input)];
 });`,
 		},
-		{Code: CodePurityDynamicImport, Family: FamilyPureFn, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "Pure-fn body uses dynamic import",
+		{Code: CodePurityDynamicImport, Family: FamilyPureFn, Level: LevelDevError, Scope: ScopeNotSource, Title: "Pure-fn body uses dynamic import",
 			Headline: "`import()` is not allowed inside a pure-fn factory body.",
 			Summary:  "`import()` loads a module at runtime, and the build needs every dependency up front. Use a top-level `import`, or pass the module in as a parameter.",
 		},
-		{Code: CodePurityForbidden, Family: FamilyPureFn, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "Pure-fn body uses a forbidden global",
+		{Code: CodePurityForbidden, Family: FamilyPureFn, Level: LevelDevError, Scope: ScopeNotSource, Title: "Pure-fn body uses a forbidden global",
 			Headline: "`{construct}` is not allowed inside a pure-fn factory body.",
 			Summary:  "Globals such as `eval`, `Function`, `fetch`, `XMLHttpRequest`, `require`, `process`, `globalThis`, `window` and `document` are blocked in a pure function. They run arbitrary code or depend on an environment the build cannot reproduce. Remove the reference, or pass the value you need in as a parameter.",
 		},
@@ -141,7 +141,7 @@ const myFn = registerPureFnFactory((utl) => (input) => utl.usePureFn(slugify)(in
 			Headline: "`{file}` could not be read as part of a pure-fn artifact: {reason}.",
 			Summary:  "A mion build writes a package's compiled pure functions to `mion-pure-fns/` next to its output: an `index.json` plus one module per function. This file was skipped: the index is not an index or has a format this compiler does not know, or a module it lists is missing or holds nothing for its id. The package may then seem to ship no pure functions, or miss one. Update mion to the version that wrote the directory, or rebuild the package with your version.",
 		},
-		{Code: CodePureFnSrcUntyped, Family: FamilyPureFn, Level: LevelRuntimeError, Scope: ScopeNotSource, Raised: RaisedTypedEmit, Title: "Pure fns of an installed package served untyped",
+		{Code: CodePureFnSrcUntyped, Family: FamilyPureFn, Level: LevelDevError, Scope: ScopeNotSource, Raised: RaisedTypedEmit, Title: "Pure fns of an installed package served untyped",
 			// No Example: the harness cannot stage an installed package whose `src` fails to compile in a typed build.
 			Headline: "Pure fns of `{package}` are served untyped: its shipped sources could not be typed: {reason}.",
 			Summary:  "A typed build (`--emit-mode ts`) takes the types of an installed package's pure functions from its compiled pure functions or, when those carry none, from the TypeScript sources the package ships. Those sources could not be compiled, so its pure functions are served without their types, and the typed modules they land in can fail to type check (a native build compiles them strict). Reinstall the package, or rebuild it with mion in `--emit-mode ts`.",
@@ -164,7 +164,7 @@ const myFn = registerPureFnFactory((utl) => (input) => utl.usePureFn(slugify)(in
 }
 export const trimTo = registerPureFn((value: string, options: TrimOptions): string => value.slice(0, options.max));`,
 		},
-		{Code: CodePureFnTooManyCopiedTypes, Family: FamilyPureFn, Level: LevelRuntimeError, Scope: ScopeNotSource, Raised: RaisedTypedEmit, Title: "Pure fn copies too many types into its typed module",
+		{Code: CodePureFnTooManyCopiedTypes, Family: FamilyPureFn, Level: LevelDevError, Scope: ScopeNotSource, Raised: RaisedTypedEmit, Title: "Pure fn copies too many types into its typed module",
 			// No Example: it needs more than 20 copied types and a typed build, which the example scan does not run.
 			Headline: "Pure fn `{fn}` copies {count} types into its typed module, more than {limit}: {names}.",
 			Summary:  "A typed build (`--emit-mode ts`, which a native build uses) copies every type a pure function names into its module, and every type those name. A large model or a package type can pull in hundreds, copied again for each pure function. Type the parameters with a small local type holding only the fields the function reads.",

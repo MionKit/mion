@@ -611,7 +611,7 @@ export const removeCounterKeys = createRemoveUnknownKeysFn<Counter>();`,
 export class Counter { #count = 0; label = ''; }
 export const removePageKeys = createRemoveUnknownKeysFn<{counter: Counter}>();`,
 		},
-		{Code: CodeRUKSharedRefused, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeGraph, Title: "removeUnknownKeys refuses a member it cannot copy",
+		{Code: CodeRUKSharedRefused, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "removeUnknownKeys refuses a member it cannot copy",
 			Headline: "The value in {target} can only be shared with the input and `sharedValues: 'refuse'` is set, so the function always throws.",
 			Summary:  "With `sharedValues: 'refuse'`, a value the copy cannot rebuild (a function, a `Promise`, a `RegExp` or a built-in like `URLSearchParams`) makes the function always throw instead of sharing it with the input. Remove the option to share it with a warning, or change the type.",
 			Example: `import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
@@ -659,7 +659,7 @@ export const isAnything = createValidateFn<unknown>();`,
 
 	// A format annotation is checked wherever it sits (ScopeGraph); the missing-runtime code is about
 	// the host, not the type, hence ScopeNotSource.
-	Register(Definition{Code: CodeFMTSampleMismatch, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeGraph, Title: "format mockSample does not match pattern",
+	Register(Definition{Code: CodeFMTSampleMismatch, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "format mockSample does not match pattern",
 		Headline: "TypeFormat mockSample \"{sample}\" does not match its pattern /{pattern}/; fix the sample or the pattern.",
 		Summary:  "A `mockSample` does not match its `pattern` (checked with the same regex your validator uses), so mock data built from it would fail validation. Change the sample or the pattern so they agree.",
 		Fix:      "type Slug = String<{pattern: {source: '^[a-z]+$'; mockSamples: ['abc', 'xyz']}}>;",
@@ -668,32 +668,32 @@ export const isAnything = createValidateFn<unknown>();`,
 		Headline: "Invalid type-format params: {reason}",
 		Summary:  "A format's settings break one of its rules, so its validator would be wrong or would throw. The message names the rule, for example `length` used with `minLength` or `maxLength`, `maxLength` below `minLength`, more than 100 `allowedValues`, or a `pattern` that is not a valid JavaScript regex. A string format takes only one of `pattern`, `allowedChars`, `disallowedChars`, `allowedValues` or `disallowedValues`, and `disallowedChars` or `disallowedValues` need `mockSamples` or a `generator`. Change the settings the message names.",
 	})
-	Register(Definition{Code: CodeFMTSampleBounds, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeGraph, Title: "format mockSample violates a sibling constraint",
+	Register(Definition{Code: CodeFMTSampleBounds, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "format mockSample violates a sibling constraint",
 		Headline: "TypeFormat mockSample violates a sibling constraint: {reason}",
 		Summary:  "A `mockSample` breaks another setting of the same format: `length`, `minLength`, `maxLength`, `allowedChars`, `disallowedChars` or `disallowedValues`. Mock data would then be invalid, or `createMockDataFn` would drop every sample and throw. Lengths count code points, the same as the validator: `💩` is one. Change the sample or relax the setting.",
 		Fix:      "type B = String<{minLength: 1; pattern: {source: '^b+$'; mockSamples: ['b', 'bb']}}>;",
 	})
-	Register(Definition{Code: CodeFMTMissingJsRuntime, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "format pattern checks need a JS runtime and none was found",
+	Register(Definition{Code: CodeFMTMissingJsRuntime, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeNotSource, Title: "format pattern checks need a JS runtime and none was found",
 		Headline: "TypeFormat pattern /{pattern}/ cannot be checked: {reason}; pattern validation requires a JavaScript runtime; install one or pass --js-runtime.",
 		Summary:  "mion checks each `pattern` on a real JavaScript engine (that it compiles and that its `mockSamples` match), and no JavaScript runtime could be started. Install node or bun (both found on your PATH), or point `--js-runtime` or `MION_JS_RUNTIME` at another runtime such as deno. Projects with no patterns never need this.",
 	})
-	Register(Definition{Code: CodeFMTSampleGenFailed, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeGraph, Title: "format pattern mockSamples could not be auto-generated",
+	Register(Definition{Code: CodeFMTSampleGenFailed, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "format pattern mockSamples could not be auto-generated",
 		Headline: "Cannot auto-generate mockSamples for pattern /{pattern}/: {reason}; declare mockSamples explicitly.",
 		Summary:  "A `pattern` with no `mockSamples` gets samples generated at build time, and none came out. Either generation is off (`patternSampleCount` is 0), the pattern uses something the generator cannot handle (usually a lookaround), or all `patternSampleCount` times `patternSampleRetries` tries failed the pattern or its length limits. Declare `mockSamples` yourself (they are still checked against the pattern), or set `patternSampleCount` above 0 and raise `patternSampleRetries` for a heavily constrained pattern.",
 		Fix:      "type Y = String<{pattern: {source: '(?<=x)y'; mockSamples: ['xy']}}>;",
 	})
-	Register(Definition{Code: CodeFMTSampleConflict, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeGraph, Title: "two sites declare different mockSamples for one shared format entry",
+	Register(Definition{Code: CodeFMTSampleConflict, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "two sites declare different mockSamples for one shared format entry",
 		Headline: "Two sites share one cache entry for format `{format}` but declare different mockSamples: `{samples}` here vs `{otherSamples}` at {otherSite}. Make the pools identical, or declare one and leave the other out.",
 		Summary:  "Two formats that differ only in their `mockSamples` share one validator entry, which keeps only one sample list. Which list wins would depend on the order your code is read, so the build stops. Use the same `mockSamples` in both, or declare them in one and leave them out of the other. If the two types really differ, give them a different pattern, bound or brand.",
 		Fix: `type A = String<{maxLength: 5; mockSamples: ['aaa']}>;
 type B = String<{maxLength: 5; mockSamples: ['aaa']}>; // same samples
 // or leave them out: type B = String<{maxLength: 5}>;`,
 	})
-	Register(Definition{Code: CodeFMTPatternTimeout, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeGraph, Transient: true, Title: "format pattern evaluation timed out",
+	Register(Definition{Code: CodeFMTPatternTimeout, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Transient: true, Title: "format pattern evaluation timed out",
 		Headline: "TypeFormat pattern /{pattern}/ could not be evaluated in time: {reason}; the build was not able to tell whether the pattern is safe.",
 		Summary:  "Each `mockSample` runs through your pattern with a time limit, and this one ran out of time even on a longer retry. Either the pattern backtracks without end (nested repeats such as `(a+)+` on a long input are the usual cause), or the machine was too busy. The next build checks again, so a one-off slowdown clears by itself. If it keeps failing on an idle machine, rewrite the pattern without nested repeats, or shorten the sample it times out on.",
 	})
-	Register(Definition{Code: CodeFMTPatternUnsafe, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeGraph, Title: "format pattern can be made to backtrack exponentially",
+	Register(Definition{Code: CodeFMTPatternUnsafe, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "format pattern can be made to backtrack exponentially",
 		Headline: "TypeFormat pattern /{pattern}/ can be made to backtrack exponentially: {reason} (`{input}`); a crafted input would hang the validator.",
 		Summary:  "The `pattern` can match the same text in more than one way, and JavaScript tries every way before it gives up, so a few dozen almost-matching characters can hang your validator. Make each repeat match one way only, usually by giving the repeated part a boundary the rest cannot match. If the pattern is safe and the check is wrong, add `unsafePattern: true` to the pattern.",
 		Fix: `type Words = String<{pattern: {source: '^\\w+(?:\\s\\w+)*$'}}>;
@@ -716,7 +716,7 @@ import * as TF from '@mionjs/run-types/formats';
 declare const sku: {readonly source: string};
 export const isOrder = createValidateFn<{item: {sku: TF.String<{pattern: typeof sku}>}}>();`,
 	})
-	Register(Definition{Code: CodeFMTGeneratorInvalid, Family: FamilyRunType, Level: LevelRuntimeError, Scope: ScopeGraph, Title: "mock generator cannot produce a value the format accepts",
+	Register(Definition{Code: CodeFMTGeneratorInvalid, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "mock generator cannot produce a value the format accepts",
 		Headline: "TypeFormat mock generator `{generator}` cannot mock this format: {reason}",
 		Summary:  "A `generator` picks realistic mock values, so it must be one generator name and not sit next to `allowedValues`, `contentMediaType` or `isRegex`, which already decide the value or that no generated value meets (beside `mockSamples` the types refuse it). The mock fits each value to the format: it pads or cuts it to the length limits and replaces a char `allowedChars`, `disallowedChars` or a preset like `Alpha` rejects. So the build only fails when that leaves nothing to build from, like `length: 0` with `allowedChars`. The message names the problem.",
 		Fix:      "type LastName = TF.String<{maxLength: 40; generator: 'lastName'}>;",

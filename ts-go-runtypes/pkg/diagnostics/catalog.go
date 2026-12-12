@@ -16,6 +16,7 @@ import (
 //  2. If it does, is that code broken when it runs?
 //
 // No → LevelError. Yes and yes → LevelRuntimeError. Yes and no → LevelWarning, or LevelInfo for documented behaviour or advice.
+// A usage a mion rule or flag refuses while code is still produced is LevelDevError, whatever question 2 answers.
 //
 // Question 1 is per-SITE, not per-build: only config-tsconfig-not-loaded stops a whole run, every other fatal code
 // leaves one thing unbuilt while the build proceeds, which is what makes standing it down
@@ -41,9 +42,19 @@ const (
 	// LevelInfo: documented behaviour (a method left out of a validator, a validator on a written `any`) or advice.
 	// Hidden unless `levels: 'all'`; it never stops anything.
 	LevelInfo Level = 4
+	// LevelDevError: a mion rule or flag refuses the usage (a purity rule, a format setting, a handler that throws),
+	// but code is still produced so the dev keeps working, even when that function may throw. Treated exactly like
+	// LevelRuntimeError (halts a build, downgradeable, silenceable); only the name differs. Appended, so 5.
+	LevelDevError Level = 5
 )
 
-// Severity is DERIVED from Level, never authored per code; both error levels read "error", so code that must
+// KeepsOutput reports whether a level is one of the two errors that still produce code, the ones a
+// downgrade or a directive may stand down.
+func (level Level) KeepsOutput() bool {
+	return level == LevelRuntimeError || level == LevelDevError
+}
+
+// Severity is DERIVED from Level, never authored per code; the three error levels read "error", so code that must
 // tell them apart reads Level. It controls nothing, the consumer decides. Numeric to keep the wire compact.
 type Severity uint8
 
@@ -53,7 +64,7 @@ const (
 	SeverityInfo    Severity = 3
 )
 
-// severityOf projects Level onto Severity; both error levels collapse to one word the problem
+// severityOf projects Level onto Severity; the error levels collapse to one word the problem
 // matcher knows, and telling them apart is a Level question.
 func severityOf(level Level) Severity {
 	switch level {
@@ -66,13 +77,15 @@ func severityOf(level Level) Severity {
 }
 
 // LevelLabel returns a Level's stable spelling, the form the generated front-end catalog and the
-// website carry. NOT a tsc word: our own level name, so it keeps the two error levels apart.
+// website carry. NOT a tsc word: our own level name, so it keeps the error levels apart.
 func LevelLabel(level Level) string {
 	switch level {
 	case LevelError:
 		return "error"
 	case LevelRuntimeError:
 		return "runtimeError"
+	case LevelDevError:
+		return "devError"
 	case LevelWarning:
 		return "warning"
 	case LevelInfo:
@@ -353,7 +366,7 @@ func Register(definition Definition) {
 		panic("diag: code " + definition.Code + " declares no Scope (ScopeRoot / ScopeGraph / ScopeNotSource)")
 	}
 	if definition.Level == 0 {
-		panic("diag: code " + definition.Code + " declares no Level (LevelError / LevelRuntimeError / LevelWarning / LevelInfo)")
+		panic("diag: code " + definition.Code + " declares no Level (LevelError / LevelRuntimeError / LevelDevError / LevelWarning / LevelInfo)")
 	}
 	if definition.Severity != 0 {
 		panic("diag: code " + definition.Code + " writes Severity; it is derived from Level")
