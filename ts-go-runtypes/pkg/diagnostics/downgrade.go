@@ -10,8 +10,7 @@ import "fmt"
 // wire stays whatever the catalog says, so the downgrade is applied by the consumers that decide
 // whether to halt: the bundler plugin, and `mion compile` for its exit code.
 
-// DowngradeAll reports every RuntimeError and DevError code as a Warning, and never reaches a LevelError. Kept
-// for adoption: a project turning mion on cannot yet list the codes it has not met.
+// DowngradeAll is kept for adoption: a project turning mion on cannot yet list the codes it has not met.
 const DowngradeAll = "*"
 
 // DowngradeSet is a resolved `downgradeErrors` value: either the wildcard or an

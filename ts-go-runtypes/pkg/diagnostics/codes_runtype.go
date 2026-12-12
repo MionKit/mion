@@ -82,8 +82,8 @@ const (
 	CodeRJNonSerializablePropDrop = "json-restore-non-data-property-dropped"
 )
 
-// Format family: TypeFormat (pattern / mockSample) build-time checks. Every one is
-// LevelDevError, a format setting refused, because EmitDiagnostic does not change what the emitter writes and the entry
+// Format family: TypeFormat (pattern / mockSample) build-time checks. Every one is LevelDevError (a refused format
+// setting), since EmitDiagnostic does not change what the emitter writes and the entry
 // always renders: what ships is a validator that was never verified (format-no-js-runtime, format-pattern-timeout), built from
 // contradictory params (format-invalid-params) or hangable by a crafted input (format-pattern-unsafe), or a mock function that
 // cannot produce a valid value (format-sample-mismatch, format-sample-out-of-bounds, format-sample-generation-failed, format-sample-conflict).
@@ -322,8 +322,8 @@ export const removePetKeys = createRemoveUnknownKeysFn<Pet>();`,
 		Summary:  "Under the scriptc target every JSON function gets a precise type for its JSON form, so scriptc compiles it to fast typed code. mion could not write that type for this one, so it falls back to `unknown` and scriptc reports the slower code. This is a bug in mion, not in your code: report it with the type named in the warning.",
 	})
 
-	// Child-position drops of a data-looking member (function / non-data value / symbol key / union member) are LevelWarning:
-	// the member silently goes missing, so the user should look. Method and static drops stay LevelInfo: never data.
+	// A data-looking member's child-position drop (function, non-data value, symbol key, union member) is LevelWarning:
+	// it silently goes missing. Method and static drops stay LevelInfo: never data.
 	// unknown-keys-function-shared / unknown-keys-non-data-shared stay LevelWarning: a clone that SHARES a value with the original is a surprise, not a drop.
 	// The `-union-member-dropped` codes are the DataOnly union-member drop (`Date | symbol` acts as `Date`);
 	// validationErrors has none, its union arm delegates to validate so the user sees validate-union-member-dropped.

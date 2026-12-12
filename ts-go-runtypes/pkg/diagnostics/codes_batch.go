@@ -3,8 +3,8 @@ package diagnostics
 // Request-batch codes (rpc-batch-*), raised when a `batch([...])` call (recognised by the InjectBatchId
 // brand on its resolved signature) cannot be read statically, or when two batches collide.
 //
-// The call still runs. A dropped site injects no id, so `batch()` throws `batch-missing-id` before any network work:
-// LevelDevError when the batch as written is refused or collides with another, LevelRuntimeError for a missing mapper module.
+// The call still runs: a dropped site injects no id, so `batch()` throws `batch-missing-id` before any network work.
+// LevelDevError for a batch refused as written or colliding; LevelRuntimeError for a missing mapper module.
 // rpc-batch-router-init-hidden (LevelRuntimeError, a setup problem) 404s every request as `batch-unknown-id`.
 const (
 	// CodeBatchElementNotReadable: runtime-built list, or an item not a `RouteSubRequest` with a literal id. Args: [0] reason.

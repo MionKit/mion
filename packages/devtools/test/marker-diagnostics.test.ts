@@ -316,14 +316,11 @@ export const r = route((ctx: unknown, name: string) => name.length);
         const response = await client.scanFiles(Object.keys(sources));
         const diagnostics = markerDiagsOf(response).filter((d) => d.code === 'marker-duplicate-function-family');
         expect(diagnostics).toHaveLength(1);
-        // DevError: the fix is at the site. The scan DEDUPES the repeated key and
-        // emits the site normally, so what ships stays sane.
+        // DevError: the fix is at the site; the scan DEDUPES the repeated key, so what ships stays sane.
         expect(diagnostics[0].level).toBe(Level.DevError);
-        // Args carry the FIRST REPEATED family, NOT the first key of the list —
-        // pins first-repeated-key reporting rather than first-key.
+        // Args carry the FIRST REPEATED family, NOT the first key of the list.
         expect(diagnostics[0].args).toEqual(['validationErrors']);
-        // The site is still emitted with the duplicate removed, which is exactly
-        // why this is not an error.
+        // The site still ships with the duplicate removed: why this is a DevError, not a fatal Error.
         expect(response.sites.length).toBe(1);
         expect(response.sites[0].fnIds?.length).toBe(3);
       });

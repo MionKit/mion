@@ -160,7 +160,7 @@ export interface PluginOptions {
   // Leave it off for a bundler host, where a pending resolver read can be the build's only live handle
   // and an unref'd child would let the process exit mid-build.
   detachResolver?: boolean;
-  // Whether this host is a DEV SERVER, the one lane a RuntimeError never halts: it is reported and the
+  // Whether this host is a DEV SERVER, the one lane a DevError or RuntimeError never halts: it is reported and the
   // generated function throws when called. Every build lane halts on it, so a production bundle never
   // ships one. A fatal Error halts everywhere regardless: no code was produced for that piece.
   //
@@ -301,7 +301,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
   let viteMode = '';
   // The dev server's logger; its `warn` takes `clear: false`, where a plugin's this.warn clears the terminal.
   let viteLogger: {warn: (message: string, options?: {clear?: boolean; timestamp?: boolean}) => void} | undefined;
-  // The lane question for RuntimeErrors (see PluginOptions.devServer): halting everywhere but here.
+  // The lane question for DevErrors and RuntimeErrors (see PluginOptions.devServer): halting everywhere but here.
   const isDevServer = (): boolean => options.devServer ?? (viteCommand === 'serve' && viteMode !== 'test');
   const extensions: MionExtension[] = options.extensions ?? [];
   const extensionArgs = extensions.flatMap((extension) => extension.daemonArgs?.() ?? []);
@@ -332,7 +332,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
       catalogEntry,
     };
   }
-  // A RuntimeError spares only the dev server, where the generated function throws when called.
+  // A DevError or RuntimeError spares only the dev server, where the generated function throws when called.
   const halts = (diagnostic: Diagnostic): boolean =>
     diagnostic.level === Level.Error || (keepsOutput(diagnostic.level) && !isDevServer());
   const devPrint = (block: string): void =>
@@ -456,7 +456,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
 
   // A file the buildStart scan couldn't have seen can introduce NEW error-level diagnostics (warnings were
   // already surfaced program-wide). Same lane rule as buildStart: a fatal Error fails the transform
-  // everywhere, a RuntimeError everywhere but the dev server.
+  // everywhere, a DevError or RuntimeError everywhere but the dev server.
   function surfaceNewErrors(ctx: HostContext, diagnostics: Diagnostic[], activeFile: string): void {
     const cwd = cwdAbs || process.cwd();
     if (isDevServer()) {
@@ -872,9 +872,9 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
       reportGenerate(gen);
       // A fatal Error ALWAYS halts and no setting reaches it: the build produced no code for the thing (no
       // cache entry, no injected id, no extracted body), so carrying on would ship a call that throws.
-      // Every RuntimeError halts per the downgradeErrors contract in a build lane and only reports on a dev
-      // server. The split is the LEVEL, never the diagnostic family: a fatal marker or batch code is not
-      // pure-fn, and a purity violation still ships the compiled body, so it is a RuntimeError.
+      // Every DevError and RuntimeError halts per the downgradeErrors contract in a build lane and only
+      // reports on a dev server. The split is the LEVEL, never the diagnostic family: a fatal marker or batch
+      // code is not pure-fn, and a purity violation still ships the compiled body, so it is a DevError.
       if (isDevServer()) devReporter.update(gen.diagnostics ?? [], downgrade);
       else surfaceDiagnostics(this, gen.diagnostics ?? [], {halts, downgrade, showInfo, cwd: cwdAbs || process.cwd(), grouped});
       for (const extension of extensions) await extension.buildStart?.(extensionContext(this));

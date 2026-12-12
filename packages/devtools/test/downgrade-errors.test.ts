@@ -156,7 +156,7 @@ const sample = {name: 'Ada'};
 export const goodReflected = getRunTypeId(sample);
 `;
 
-// A function at a PROPERTY position drops with an Info, so the strict default must NOT halt on it.
+// A function at a PROPERTY position drops with a Warning, so the strict default must NOT halt on it.
 const WARNING_ENTRY_SRC = `import {createValidateFn} from '@mionjs/run-types';
 interface WithHandler {
   name: string;
@@ -662,8 +662,7 @@ describe('downgradeErrors — Error-severity diagnostics fail the build in every
   });
 
   it('accepts a pure-function purity code: the impure body still ships', () => {
-    // purefn-uses-this used to be rejected by family. It compiles the offending body and
-    // writes it, so standing it down is a real choice.
+    // purefn-uses-this compiles the offending body and writes it, so standing it down is a real choice.
     expect(() => makePlugin(ERROR_DIR, {downgradeErrors: ['purefn-uses-this']})).not.toThrow();
     // A DevError is accepted like a RuntimeError.
     expect(() => makePlugin(ERROR_DIR, {downgradeErrors: ['purefn-uses-yield']})).not.toThrow();
