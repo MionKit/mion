@@ -135,7 +135,9 @@ async function fuzzOneType(
   const generated = withSeededRandom(seed, () => genType(gen));
   const compiled = await compileType(bothClient, generated);
   if (compiled.resolverError || compiled.evalError) return;
-  const {modules: typedModules, errors} = await generateModules(typedClient, renderFixture(generated));
+  // scriptc refuses `strategy: 'mutate'` by design, and its error would skip the whole type.
+  const fixture = scriptc ? renderFixture(generated).replace(/^.*strategy: 'mutate'.*\n/gm, '') : renderFixture(generated);
+  const {modules: typedModules, errors} = await generateModules(typedClient, fixture);
   // The scriptc target refuses some types the plain build takes (`any`, `unknown`): nothing typed to compare.
   if (scriptc && errors.length > 0 && errors.every((error) => error.code.startsWith('marker-scriptc-'))) return;
   const seedDir = path.join(runDir, `seed-${seed}`);
