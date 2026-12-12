@@ -59,8 +59,7 @@ type ArtifactTypeImport struct {
 	Spec  string `json:"spec"`
 }
 
-// artifactSignature is the row form of signature, with one import per public entry. It is empty when one of its
-// types is not in packageName or run-types: a consumer imports only those for sure.
+// artifactSignature is empty when a type is outside packageName and run-types, the only ones a consumer surely imports.
 func artifactSignature(packageName string, signature *entrymodules.TypedPureFn) (string, []ArtifactTypeImport) {
 	if signature == nil {
 		return "", nil

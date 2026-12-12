@@ -35,8 +35,7 @@ var apiSideEffectImportRE = regexp.MustCompile(
 // typeSourceRE captures the absolute path in a pure fn signature's `from 'rtsrc:/<path>'`.
 var typeSourceRE = regexp.MustCompile(`from '` + regexp.QuoteMeta(constants.TypeSourcePrefix) + `([^']+)'`)
 
-// relativizeTypeSources rewrites each project file a typed module imports types from relative to that module's
-// own path; a path it cannot relate stays absolute, which TypeScript resolves too.
+// relativizeTypeSources makes rtsrc: imports module-relative; one it cannot relate stays absolute, which TS resolves too.
 func relativizeTypeSources(modulePath, source string) string {
 	return typeSourceRE.ReplaceAllStringFunc(source, func(match string) string {
 		target := typeSourceRE.FindStringSubmatch(match)[1]

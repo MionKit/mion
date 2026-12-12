@@ -203,8 +203,7 @@ func TestPublicSpecifier_FollowsReexports(t *testing.T) {
 	}
 }
 
-// A source file outside the project with no public entry (a monorepo's shared file) is imported by path; a
-// package's file never is.
+// A file outside the project with no public entry (a monorepo's shared file) is imported by path; a package's never.
 func TestSignatureAlias_SharedSourceByPath(t *testing.T) {
 	prog, _, _ := overlayProgram(t, map[string]string{
 		"app/package.json":                  `{"name": "app"}`,
@@ -224,8 +223,7 @@ func TestSignatureAlias_SharedSourceByPath(t *testing.T) {
 	}
 }
 
-// signatureTypeKinds: every type node kind, plus the computed key a type literal can hold. readTypeName answers
-// the `arm:` rows and the walk goes through the rest.
+// signatureTypeKinds: every type node kind plus a type literal's computed key; readTypeName answers the `arm:` rows.
 var signatureTypeKinds = map[ast.Kind]string{
 	ast.KindTypeReference:           "arm: a named type",
 	ast.KindTypeQuery:               "arm: a value's type",
@@ -264,8 +262,6 @@ export const f = registerPureFn(<T extends string>(
 ): v is T => true);
 `
 
-// TestSignatureOf_EveryTypeNameKindHasARow: every type node kind has a row, readTypeName answers exactly the `arm:`
-// rows, and the sample writes every row.
 func TestSignatureOf_EveryTypeNameKindHasARow(t *testing.T) {
 	for kind := ast.KindFirstTypeNode; kind <= ast.KindLastTypeNode; kind++ {
 		if _, ok := signatureTypeKinds[kind]; !ok {

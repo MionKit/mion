@@ -10,8 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 )
 
-// typedEntry extracts the registration bound to name; the copier's tests type the body, so the signature rule's
-// own codes (signature_test.go) are left out.
+// typedEntry skips the signature rule's codes, tested in signature_test.go: the copier's tests type only the body.
 func typedEntry(t *testing.T, files map[string]string, name string) Entry {
 	t.Helper()
 	entries, diags := extractFromOverlay(t, files)

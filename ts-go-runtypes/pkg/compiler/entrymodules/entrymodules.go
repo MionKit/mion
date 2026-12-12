@@ -768,8 +768,7 @@ func entryExport(entry *Entry, exportName, depsSlot, iniSlot string, typed bool)
 // untypedPureFn is run-types' PureFunction, written out so the module needs no import.
 const untypedPureFn = "(...args: any[]) => any"
 
-// pureFnTypeExport is a pure fn's same-name signature type; the entry stays a plain PureFnEntry, as scriptc copies
-// entries of differing types when a deps list holds them.
+// pureFnTypeExport: the entry stays a plain PureFnEntry, as scriptc copies differently typed entries a deps list holds.
 func pureFnTypeExport(entry *Entry, exportName string) string {
 	if entry.Kind != KindPureFn {
 		return ""
