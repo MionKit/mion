@@ -34,7 +34,7 @@ type Workaround struct {
 	Issue string `json:"issue"`
 	// Why says what scriptc does, in one line.
 	Why string `json:"why"`
-	// Sites are the non-Go files that work around it; Go sites are the Capability's callers.
+	// Sites are the non-Go files that work around it (`<file>:<key>` for a JSON key); Go sites are the Capability's callers.
 	Sites []string `json:"sites"`
 	// Pins are the test pins (`<file>:<suite>`) that go once it is fixed.
 	Pins []string `json:"pins"`
@@ -61,9 +61,6 @@ func loadRegistry(raw []byte) ([]Workaround, map[string]Workaround) {
 	}
 	return entries, byID
 }
-
-// Registry lists every workaround in file order.
-func Registry() []Workaround { return append([]Workaround(nil), registry...) }
 
 func mustEntry(id string) Workaround {
 	entry, ok := registryByID[id]

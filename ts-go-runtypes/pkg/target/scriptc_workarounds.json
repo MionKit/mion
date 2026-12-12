@@ -94,7 +94,7 @@
     "scope": "scriptc",
     "why": "An array, Set or Map intersected with a brand does not compile (SC2008), so the scriptc import condition drops the brand.",
     "sites": [
-      "packages/run-types/package.json",
+      "packages/run-types/package.json:#collection-brand",
       "packages/run-types/src/formats/collectionBrand.scriptc.ts"
     ],
     "guide": "scriptc's type check ignores the params of `TF.FormattedArray`, `TF.FormattedSet` and `TF.FormattedMap`: two with different params are the same type there."

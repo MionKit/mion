@@ -38,12 +38,14 @@ describe('scriptc workaround registry', () => {
     expect(rows.filter((row) => !guides.has(row))).toEqual([]);
   });
 
-  it('every site exists and, unless JSON, names its entry', () => {
+  it('every site exists and names its entry, or holds its key when JSON', () => {
     const broken = REGISTRY.flatMap((entry) =>
       (entry.sites ?? []).flatMap((site) => {
-        if (!existsSync(path.join(REPO_ROOT, site))) return [`${entry.id}: ${site} is missing`];
-        if (site.endsWith('.json') || read(site).includes(entry.id)) return [];
-        return [`${entry.id}: ${site} does not name it`];
+        const [file, key] = site.split(':');
+        if (!existsSync(path.join(REPO_ROOT, file))) return [`${entry.id}: ${file} is missing`];
+        if (file.endsWith('.json'))
+          return key && read(file).includes(`"${key}":`) ? [] : [`${entry.id}: ${site} has no such key`];
+        return read(file).includes(entry.id) ? [] : [`${entry.id}: ${site} does not name it`];
       })
     );
     expect(broken).toEqual([]);

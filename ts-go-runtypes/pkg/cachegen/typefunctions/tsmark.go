@@ -11,7 +11,7 @@ import (
 )
 
 // typedOutput: the static signature tables read typed-scope workarounds, the same in every typed build.
-var typedOutput = target.MustNew(constants.TargetJS, constants.EmitTS, false)
+var typedOutput = target.TypedOutput()
 
 // tsMark brackets a TS-only fragment in emitted text: JsText drops the whole span, TsText keeps its content.
 // jsquote escapes every C0 control, so a quoted user literal never carries the raw byte.
