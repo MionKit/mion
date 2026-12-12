@@ -23,17 +23,18 @@ promises), owner decision:
   `{a: number; b: {c: Set<SharedArrayBuffer>}}` drops `b`.
 - The same for a union whose every arm was skipped (`SharedArrayBuffer | (() => void)`, `RegExp | {c: Set<symbol>}`):
   it is non-data, skipped as a member, a runtime error at the root. A union left with one arm is that arm.
-- Each "everything was skipped" case gets its own diagnostic code (runtime-error level, per family like the existing
+- Each "everything was skipped" case gets its own diagnostic code (dev-error level, per family like the existing
   `*-non-data-root` codes), separate from the plain non-data root. Its message explains the issue clearly: which type
   (the user's name for it, never an internal one like `NonSerializableClass`), that every member / arm was dropped
   because none can be serialized, and which members / arms and why (for example "`b`: `SharedArrayBuffer[]`, binary
   buffers are not data"), and where it sits (root, or the property it makes skippable). Register the codes with
   `add-diagnostic`.
 - Only when nothing is left to skip, the root itself (`SharedArrayBuffer`, `SharedArrayBuffer[]`, `Set<…>`,
-  `[number, SharedArrayBuffer]`), the compiler reports it at the runtime-error level, as today (the build reports
-  it, the dev keeps working), and the generated function explicitly throws.
+  `[number, SharedArrayBuffer]`), the compiler reports it at the dev-error level (runtime-error until the dev-error todo lands; the build
+  reports it, the dev keeps working), and the generated function explicitly throws.
 
-The current levels are right; do not raise them to `LevelError`. `DataOnly<T>` must give the same result: today it
+Never `LevelError`: the dev keeps working. These are dev-errors (owner definition in
+`docs/todos/dev-error-diagnostic-level.md`: the fix is a change to the code the user wrote). `DataOnly<T>` must give the same result: today it
 keeps `b: never[]` / `Set<never>` / a `never` tuple slot for such properties, so it changes too.
 
 ## Why (evidence)
@@ -82,6 +83,6 @@ Coordinate with the wire-shape model todo (it owns the wire type; this todo owns
 - The parity test passes for all kinds, positions and families; members holding non-data are dropped, only roots throw.
 - `DataOnly<T>` gives the same shape as the emitter.
 - No target-specific printing of non-data nodes; no `any` signature on an always-throw function.
-- Diagnostic levels unchanged; new codes for the all-skipped object / record / class / union cases, each message
+- Levels: dev-error (never `LevelError`); new codes for the all-skipped object / record / class / union cases, each message
   naming the type, the dropped members or arms and why.
 - simplify-docs and simplify-comments passes, each its own commit.
