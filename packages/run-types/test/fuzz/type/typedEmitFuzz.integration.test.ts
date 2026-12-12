@@ -7,10 +7,16 @@ import {renderCrashes} from '../core/crashGuard.ts';
 
 const soakMs = Number(process.env.MION_FUZZ_TYPEDEMIT_SOAK_MS ?? 0);
 const replaySeeds = (process.env.MION_FUZZ_TYPEDEMIT_TYPE_SEEDS ?? '').split(',').filter(Boolean).map(Number);
-// Type seeds a 10 minute soak found failing tsc strictest or strip parity, one per class.
-const REGRESSION_TYPE_SEEDS = [2147590778, 2682728202, 2822485226, 3927834291, 816231472, 1346312334, 811108967];
+// Type seeds a 10 minute soak found failing, one per class, on the target that showed it.
+const REGRESSION_TYPE_SEEDS = {
+  plain: [
+    2147590778, 2682728202, 2822485226, 3927834291, 816231472, 1346312334, 811108967, 1585653162, 2612879686, 4040791915,
+    3543627980, 3083348506,
+  ],
+  scriptc: [380676616],
+} as const;
 
-function expectClean(report: TypedEmitReport, seeded: boolean): void {
+function expectClean(report: TypedEmitReport): void {
   const summary = report.violations
     .slice(0, 20)
     .map((v) => `  [${v.oracle}] ${v.target} (seed=${v.seed}): ${v.message}`)
@@ -20,11 +26,8 @@ function expectClean(report: TypedEmitReport, seeded: boolean): void {
     report.violations,
     `${report.violations.length} violation(s) over ${report.runs} types (entry seed ${report.seed}):\n${summary}`
   ).toEqual([]);
-  // Anti-vacuity: fail if nothing was compared. A few picked type seeds need not reach a round trip.
+  // Anti-vacuity: fail if nothing was compared.
   expect(report.typedModules).toBeGreaterThan(report.runs);
-  if (!seeded) return;
-  expect(report.roundTrips).toBeGreaterThan(0);
-  expect(report.wrongShapes).toBeGreaterThan(0);
 }
 
 describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
@@ -36,26 +39,23 @@ describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
         ? 'scriptc typed modules type-check strictly and round-trip like emitMode both'
         : 'typed modules strip to emitMode both and type-check strictly',
       async () => {
-        const typeSeeds = replaySeeds.length > 0 ? replaySeeds : undefined;
+        if (replaySeeds.length > 0) {
+          expectClean(await runTypedEmitFuzz({typeSeeds: replaySeeds, ...(target ? {target} : {})}));
+          return;
+        }
+        const typeSeeds = REGRESSION_TYPE_SEEDS[target ?? 'plain'];
         const report = await runTypedEmitFuzz({
           seed: entrySeed('typedemit'),
+          typeSeeds,
           ...(soakMs > 0 ? {durationMs: soakMs} : {iterations: 30}),
           ...(target ? {target} : {}),
-          ...(typeSeeds ? {typeSeeds} : {}),
         });
-        expectClean(report, !typeSeeds);
+        expect(report.pinnedRuns).toBe(typeSeeds.length);
+        expectClean(report);
+        expect(report.roundTrips).toBeGreaterThan(0);
+        expect(report.wrongShapes).toBeGreaterThan(0);
       },
       soakMs > 0 ? soakTestTimeout(soakMs) : 300_000
     );
   }
-
-  (replaySeeds.length > 0 ? it.skip : register)(
-    'typed modules of the regression type seeds type-check strictly',
-    async () => {
-      const report = await runTypedEmitFuzz({typeSeeds: REGRESSION_TYPE_SEEDS});
-      expect(report.runs).toBe(REGRESSION_TYPE_SEEDS.length);
-      expectClean(report, false);
-    },
-    300_000
-  );
 });
