@@ -74,3 +74,19 @@ needs no copy.
   per class with the smallest type that shows it.
 - Raise the CI lane or add the 11 seeds as fixed replay seeds so they stay fixed.
 - Done = the 10 minute soak at the same entry seed reports 0 violations.
+
+## Plan: fix every class, pin it (approved 2026-12-12)
+
+Replay on `main` (7dcfa51): classes 1, 3, 4, 6, 7, 8 still fail; classes 2 and 5 no longer reproduce at their seeds
+(seed 2617989465 now shows class 4).
+
+- Class 1: a branded primitive member in a typed object literal gets a TS-only `as T_<member>` cast.
+- Classes 3, 7, 8: a hoisted helper's params follow the root's own typing: a loose root (`v: any`) gives `any`, never
+  `unknown`.
+- Class 4: the helper stays typed: a TS-only `!` on the guarded accessor, or the narrowed member type. Never `any`.
+- Class 6: oracle fix. The stripped `v[k0 as …]!` keeps blanks inside the brackets; the cast-paren regex in
+  `packages/devtools/test/helpers/typedEmit.ts` allows them.
+- Lane: `runTypedEmitFuzz({typeSeeds})` + `MION_FUZZ_TYPEDEMIT_TYPE_SEEDS` replay one type seed; the CI lane replays
+  the failing seeds as fixed regression seeds, at about the same run time.
+- Tests: a Go render test per class, an oracle unit test, a lane test for `typeSeeds`.
+- Done = the 10 minute soak at entry seed 0xc299dfe6 reports 0 violations on both targets.

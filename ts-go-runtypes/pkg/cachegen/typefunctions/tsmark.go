@@ -73,8 +73,9 @@ func WireTypeRefsIn(text string) []string {
 	return prefixedRefsIn(text, constants.WireTypeRefPrefix)
 }
 
-// innerParamAnn matches text ending in an inner function's parameter annotation, `function f(v: ` or `function f(v: X, e0?: `.
-var innerParamAnn = regexp.MustCompile(`function\s+[\w$]+\((?:[\w$]+\??:\s*[^():,]+,\s*)*[\w$]+\??:\s*$`)
+// innerParamAnn matches text ending in an inner or context function's parameter annotation, `function f(v: `,
+// `function(v: X, e0?: `.
+var innerParamAnn = regexp.MustCompile(`function\s*[\w$]*\((?:[\w$]+\??:\s*[^():,]+,\s*)*[\w$]+\??:\s*$`)
 
 // StripWireTypeRef degrades standalone `W_<id>` refs to `unknown` (`any` on object-literal accumulators and inner
 // function parameters) and drops ` as W_<id>` casts; under scriptc only an unprintable-wire bug reaches it.
@@ -103,7 +104,7 @@ func StripWireTypeRef(text, typeID string) string {
 		if start-offset >= len(" as ") && text[start-len(" as "):start] == " as " {
 			out.WriteString(text[offset : start-len(" as ")])
 		} else if (strings.HasPrefix(rest, "=") && (strings.HasPrefix(strings.TrimLeft(rest[1:], " "), "{") || strings.HasPrefix(strings.TrimLeft(rest[1:], " "), "["))) ||
-			innerParamAnn.MatchString(text[max(offset, start-200):start]) {
+			innerParamAnn.MatchString(lastBytes(lastBytes(out.String(), 200)+lastBytes(text[offset:start], 200), 200)) {
 			// Object/array accumulators receive keyed optional writes or `.push(...)`, and an inner body reads its input's
 			// keys after an `object` guard: both fail on `unknown`.
 			out.WriteString(text[offset:start])
@@ -115,6 +116,11 @@ func StripWireTypeRef(text, typeID string) string {
 		offset = end
 	}
 	return out.String()
+}
+
+// lastBytes is text's last n bytes: StripWireTypeRef reads back past an earlier rewrite in the same parameter list.
+func lastBytes(text string, n int) string {
+	return text[max(0, len(text)-n):]
 }
 
 func prefixedRefsIn(text, prefix string) []string {

@@ -196,6 +196,20 @@ func safeChildExpr(childRef *reflection.RunType, accessor string, ctx *EmitConte
 	return childRT.Code, true
 }
 
+// safeOptionalChildExpr clones an optional member the caller already checked: a hoisted ctx fn loses that
+// narrowing, so its TS accessor carries `!`.
+func safeOptionalChildExpr(childRef *reflection.RunType, accessor string, ctx *EmitContext) (string, bool) {
+	if ctx.walker == nil {
+		return safeChildExpr(childRef, accessor, ctx)
+	}
+	narrowed := accessor + ctx.walker.tsAnn("!")
+	expr, ok := safeChildExpr(childRef, narrowed, ctx)
+	if expr == narrowed {
+		return accessor, ok
+	}
+	return expr, ok
+}
+
 // safePropEmit is one declared property's compiled clone expression plus what the parent object
 // emit needs to assemble the clone.
 type safePropEmit struct {
@@ -267,7 +281,11 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 			continue
 		}
 		accessor := propertyAccessor(v, resolved.Name, resolved.IsSafeName)
-		expr, ok := safeChildExpr(resolved.Child, accessor, ctx)
+		childExpr := safeChildExpr
+		if resolved.Optional {
+			childExpr = safeOptionalChildExpr
+		}
+		expr, ok := childExpr(resolved.Child, accessor, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -657,7 +675,11 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 			continue
 		}
 		accessor := v + "[" + positionStr(member) + "]"
-		expr, ok := safeChildExpr(member.Child, accessor, ctx)
+		childExpr := safeChildExpr
+		if member.Optional {
+			childExpr = safeOptionalChildExpr
+		}
+		expr, ok := childExpr(member.Child, accessor, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -711,7 +733,11 @@ func emitShortTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext,
 			break
 		}
 		accessor := v + "[" + positionStr(member) + "]"
-		expr, ok := safeChildExpr(member.Child, accessor, ctx)
+		childExpr := safeChildExpr
+		if member.Optional {
+			childExpr = safeOptionalChildExpr
+		}
+		expr, ok := childExpr(member.Child, accessor, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}

@@ -213,11 +213,11 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		if slot.optional {
-			optWrites.WriteString("if (" + namedPropertyPresenceTest(slot.name, v, accessor) + ") {" + prologue + propertyAccessor(rVar, slot.name, slot.isSafeName) + " = " + expr + ";}")
+			optWrites.WriteString("if (" + namedPropertyPresenceTest(slot.name, v, accessor) + ") {" + prologue + propertyAccessor(rVar, slot.name, slot.isSafeName) + " = " + brandValue(slot.childRef, expr, ctx) + ";}")
 			continue
 		}
 		reqPrologue.WriteString(prologue)
-		reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+expr)
+		reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, expr, ctx))
 	}
 
 	restore.WriteString(reqPrologue.String())

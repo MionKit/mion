@@ -455,9 +455,9 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, 
 		}
 		if slot.optional {
 			if childRT.Code == "" {
-				optDst.WriteString("const " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + dst + " = " + elVar + ";}")
+				optDst.WriteString("const " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + dst + " = " + brandValue(slot.childRef, elVar, ctx) + ";}")
 			} else {
-				optDst.WriteString("let " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + terminated(childRT.Code) + dst + " = " + elVar + ";}")
+				optDst.WriteString("let " + elVar + " = " + accessor + ";if (" + elVar + " !== " + slot.placeholder + " && " + elVar + " !== undefined) {" + terminated(childRT.Code) + dst + " = " + brandValue(slot.childRef, elVar, ctx) + ";}")
 			}
 			continue
 		}
@@ -470,10 +470,10 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, 
 			continue
 		}
 		if childRT.Code == "" {
-			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+accessor)
+			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, accessor, ctx))
 		} else {
 			reqPrologue.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code))
-			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+elVar)
+			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, elVar, ctx))
 		}
 	}
 	if singlePass {
@@ -568,9 +568,9 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 			}
 			var inner string
 			if childRT.Code == "" {
-				inner = dst + " = " + accessor + ";"
+				inner = dst + " = " + brandValue(slot.childRef, accessor, ctx) + ";"
 			} else {
-				inner = "let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + elVar + ";"
+				inner = "let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + brandValue(slot.childRef, elVar, ctx) + ";"
 			}
 			optDst.WriteString("if (" + namedPropertyPresenceTest(slot.name, v, accessor) + ") {" + inner + "}")
 			continue
@@ -583,7 +583,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 			check := "if (!(" + namedPropertyInTest(slot.name, v) + ")) " + throwMissingAt(expected, propertyAccessor(v, slot.name, slot.isSafeName))
 			if singlePass {
 				reqPrologue.WriteString(check)
-				reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+accessor)
+				reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, accessor, ctx))
 			} else {
 				body.WriteString(check)
 				if !mutate {
@@ -594,7 +594,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 		}
 		if singlePass {
 			reqPrologue.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code))
-			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+elVar)
+			reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, elVar, ctx))
 		} else {
 			body.WriteString("let " + elVar + " = " + accessor + ";" + terminated(childRT.Code) + dst + " = " + elVar + ";")
 		}
