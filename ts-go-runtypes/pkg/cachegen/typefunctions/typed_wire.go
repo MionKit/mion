@@ -196,7 +196,6 @@ func emitTypedWireClassObjectRestore(rt *reflection.RunType, ctx *EmitContext, v
 	})
 }
 
-// typedClassResult hands a rebuilt registered class's data to its typed handler; any other object is returned as is.
 func typedClassResult(rt *reflection.RunType, ctx *EmitContext, rVar string) string {
 	if _, ok := scriptcClassReg(rt, ctx); ok {
 		return classDeserializeExpr(rt, rVar)

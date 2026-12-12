@@ -46,9 +46,7 @@ func userClassName(rt *reflection.RunType) string {
 	return name
 }
 
-// ClassRegistration is a class a `registerClassSerializer` call registers, as scriptc's typed class arms read it.
-// Under scriptc the arms decide at build time: an unregistered class stays structural, a registered one calls its
-// typed handler `__rtcs_<id>` (the `h/<id>` module) instead of the runtime registry.
+// ClassRegistration is a registerClassSerializer call as scriptc's class arms read it; unregistered ones stay structural.
 type ClassRegistration struct {
 	// HasSerialize says the handler declares `serialize`: encode calls it and decode hands it the raw wire.
 	HasSerialize bool
@@ -95,7 +93,7 @@ func registryClassName(rt *reflection.RunType, ctx *EmitContext) string {
 	return userClassName(rt)
 }
 
-// scriptcClassReg is the registration a scriptc class arm compiles through, false for an unregistered or off-scriptc class.
+// scriptcClassReg is a class's scriptc registration; false for an unregistered or off-scriptc class.
 func scriptcClassReg(rt *reflection.RunType, ctx *EmitContext) (ClassRegistration, bool) {
 	if rt == nil || rt.SubKind != reflection.SubKindNone || userClassName(rt) == "" {
 		return ClassRegistration{}, false
@@ -103,12 +101,10 @@ func scriptcClassReg(rt *reflection.RunType, ctx *EmitContext) (ClassRegistratio
 	return ctx.ClassRegistration(rt.ID)
 }
 
-// classSerializeExpr is the typed handler's `serialize` call on v.
 func classSerializeExpr(rt *reflection.RunType, v string) string {
 	return ClassHandlerRef(rt.ID) + ".ser(" + v + ")"
 }
 
-// classDeserializeExpr is the typed handler's rebuild of v into the class.
 func classDeserializeExpr(rt *reflection.RunType, v string) string {
 	return ClassHandlerRef(rt.ID) + ".des(" + v + ")"
 }
@@ -229,8 +225,7 @@ func wrapRestoreWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 	return RTCode{Code: branch, Type: CodeS}
 }
 
-// scriptcClassRebuild rebinds v to the class: the handler takes the raw wire when it owns the shape (serialize),
-// else the structural decode runs first so nested props are restored.
+// scriptcClassRebuild rebinds v to the class; without serialize the structural decode runs first to restore nested props.
 func scriptcClassRebuild(rt *reflection.RunType, registration ClassRegistration, v string, structural string) string {
 	rebuild := v + " = " + classDeserializeExpr(rt, v)
 	if registration.HasSerialize || structural == "" {
@@ -239,8 +234,7 @@ func scriptcClassRebuild(rt *reflection.RunType, registration ClassRegistration,
 	return terminated(structural) + rebuild
 }
 
-// scriptcClassRestore is scriptcClassRebuild as a statement, returning the instance straight from the handler at a
-// typed-result root (Walker.returnsRegisteredClass) so it never passes through the untyped `v`.
+// scriptcClassRestore returns the handler's instance directly at a typed-result root, never through the untyped `v`.
 func scriptcClassRestore(rt *reflection.RunType, ctx *EmitContext, registration ClassRegistration, v string, structural string) RTCode {
 	rebuild := scriptcClassRebuild(rt, registration, v, structural)
 	if ctx.walker == nil || len(ctx.walker.Stack) != 1 || !ctx.walker.returnsRegisteredClass() {

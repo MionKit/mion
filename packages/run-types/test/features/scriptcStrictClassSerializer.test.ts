@@ -33,8 +33,7 @@ const samplePoint = new Point();
 samplePoint.x = 3;
 samplePoint.y = 4;
 
-// Own strict suite: a class instance reaching untyped code (the reflection forms, the test runner) adds scriptc
-// dynamic-tier functions program-wide, so these cases keep their own pin.
+// Own strict suite: a class instance in untyped code (reflection forms, runner) adds scriptc dynamic fns program-wide.
 describe('scriptc strict class serializers', () => {
   // Under scriptc the public decoders return a data copy of the class, so these check the data and that the handler ran.
   it('a registered class round-trips through its handler on static <T>() and reflection (val) forms', () => {

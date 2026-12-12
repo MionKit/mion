@@ -851,8 +851,7 @@ func (w *Walker) innerResultAnn() string {
 	return w.tsAnn(": " + result)
 }
 
-// returnsRegisteredClass is a loose decoder of a scriptc-registered class root: its inner fn returns the typed
-// handler's instance as T_<id>, since a class instance returned as `any` lands on scriptc's dynamic tier.
+// returnsRegisteredClass marks a loose decoder whose class root returns T_<id>: an `any` instance hits the dynamic tier.
 func (w *Walker) returnsRegisteredClass() bool {
 	if !w.Scriptc || w.RootType == nil || w.RootType.Kind != reflection.KindClass || w.RootType.SubKind != reflection.SubKindNone {
 		return false

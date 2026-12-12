@@ -52,7 +52,7 @@ func addWritableKeysToContext(rt *reflection.RunType, ctx *EmitContext) string {
 	return keysName
 }
 
-// writableKeyNames is names (an object's sorted RT-children names) without the setter-less accessors a rebuild must not write.
+// writableKeyNames drops from names (sorted RT-children names) the setter-less accessors a rebuild must not write.
 func writableKeyNames(rt *reflection.RunType, ctx *EmitContext, names []string) []string {
 	writable := slices.Clone(names)
 	for _, child := range objectMembers(rt) {

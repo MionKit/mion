@@ -850,8 +850,7 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 	if scriptcMode && slices.Contains(injectionFnKeys, classSerializerRegFnKey) {
 		var regDiags []diagnostics.Diagnostic
 		classReg, regDiags = state.readClassRegistration(file, call)
-		// T is inferred from the handler too (a deserialize returning `Point & {...}`), so key on the class itself:
-		// the typed codecs look its registration up by the class's own type id.
+		// T is also inferred from the handler (`deserialize` returning `Point & {...}`), so key on the class's own type id.
 		if instanceType := state.classInstanceType(call); instanceType != nil {
 			typeArgument = instanceType
 		}
