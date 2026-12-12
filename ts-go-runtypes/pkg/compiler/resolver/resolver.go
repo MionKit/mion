@@ -200,6 +200,9 @@ type Session struct {
 	// the scanner runs it for every parameter of every resolved signature and the same param types repeat constantly.
 	// Keyed per pool checker: upstream contract, types from different checkers must never mix. Dies with the Program.
 	verdictsByChecker map[*checker.Checker]map[*checker.Type]markerVerdict
+	// stringifyCastMemos and scriptcEncodedRoots back the scriptc stringify cast (scriptc_stringify.go); reset with the Program.
+	stringifyCastMemos  map[*checker.Checker]*stringifyCastMemo
+	scriptcEncodedRoots map[string][]encodedRoot
 	// rtStore is the on-disk RT artifact cache shared by every renderXxxModule call; nil means no cache wired, which
 	// is what a resolver built without a CacheDir gets.
 	rtStore *diskcache.Store
@@ -472,6 +475,8 @@ func (sess *Session) resetProgramMemos() {
 	sess.importsRouterMemo = nil
 	sess.ownPackageName, sess.ownPackageRoot, sess.ownPackageDone = "", "", false
 	sess.verdictsByChecker = map[*checker.Checker]map[*checker.Type]markerVerdict{}
+	sess.stringifyCastMemos = nil
+	sess.scriptcEncodedRoots = nil
 	sess.overridesBuilt = false
 	sess.overrideEntries = nil
 	sess.overrideMap = nil

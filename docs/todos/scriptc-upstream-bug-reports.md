@@ -237,10 +237,11 @@ mion workaround:
 - `Walker.useLooseInner` (`hasMixedIndexSigObject`) keeps every JSON and unknown-keys function that reaches such
   an object untyped, so it runs on the dynamic tier instead of failing the build.
 
-## 12. A data type upcast from a subtype with a function field cannot be stringified
+## 12. A data type an optional function member flowed into cannot be stringified
 
-Once a value of a subtype with an optional function field is stored as its function-free base type, the base type's
-layout gains a function slot. Any `JSON.stringify` of that base type then fails the build, even a fresh literal.
+Once a value whose type has an optional function member flows into a function-free data type, the data type's
+layout gains a function slot. Any `JSON.stringify` of that data type, or of one holding it, then fails the build,
+even a fresh literal.
 
 ```ts
 interface Data {id: string; note?: string}
@@ -254,8 +255,16 @@ console.log(JSON.stringify(plain)); // node: {"id":"x"}
 
 Expected: the build passes and prints `{"id":"x"}`. `(JSON.stringify as (x: unknown) => string)(plain)` builds.
 
+The same error comes from an inline annotation (`const w: {id: string; make?: () => unknown}` passed as `Data`),
+an optional method, a `Partial<>` field, a function argument, a `push`, an assignment, a double cast through
+`unknown`, and a generic function returning its `T extends Data` argument as `Data`. A required function member,
+a class field, a spread copy, or a flow through `unknown` and a type guard builds fine.
+
 mion workaround:
 
-- `jsonCompositeBody` in `ts-go-runtypes/pkg/cachegen/typefunctions/json_composite.go`: JSON encoders call
-  `JSON.stringify` through a TS-only `(x: unknown) => string` cast. Guarded by the native
+- `jsonCompositeBody` in `ts-go-runtypes/pkg/cachegen/typefunctions/json_composite.go`: a typed JSON encoder calls
+  `JSON.stringify` through a TS-only `(x: unknown) => string` cast, which costs about 40% of encode speed.
+- `ts-go-runtypes/pkg/compiler/resolver/scriptc_stringify.go` limits the cast to encoded types such a flow reaches,
+  so plain data types keep full speed. Guarded by `TestScriptcStringifyCast` and the native
   `features/compiledFnDataWire` suite, which encodes `CompiledFnData` built from `CompiledTypeFn` entries.
+- Once scriptc fixes this, delete `scriptc_stringify.go`, the `PlainStringifyIDs` render option and the cast.

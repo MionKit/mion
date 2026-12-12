@@ -68,6 +68,9 @@ type RenderOpts struct {
 	Scriptc bool
 	// ClassRegistrations are the registered classes by type id, scriptc only; read through EmitContext.ClassRegistration.
 	ClassRegistrations map[string]ClassRegistration
+	// PlainStringifyIDs are the encoder roots no optional function member flows into, so their typed encoder calls
+	// JSON.stringify without the `unknown` cast scriptc needs otherwise (resolver scriptc_stringify.go).
+	PlainStringifyIDs map[string]bool
 	// ProvenanceSites maps an entry (ProvenanceKey) to the sites whose TYPE reaches it, as throw messages and pure-fn deps name.
 	ProvenanceSites map[string][]diagnostics.Site
 	// RootedSites keeps the sites that NAME the id, the only ones a walk reports at; ReportReachedFindings covers the rest.
