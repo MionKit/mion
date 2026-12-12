@@ -71,6 +71,15 @@ const sample = {name: 'Ada'};
 export const goodReflected = getRunTypeId(sample);
 `;
 
+// A DevError program: a format rule refuses the mockSample, the validator is still written.
+const DEV_ERROR_ENTRY_SRC = `import {createValidateFn} from '@mionjs/run-types';
+type TypeFormat<Base, Name extends string, Params> = Base & {
+  readonly __rtFormatName?: Name;
+  readonly __rtFormatParams?: Params;
+};
+export const isSlug = createValidateFn<TypeFormat<string, 'stringFormat', {pattern: {source: '^[a-z]+$'; flags: ''; mockSamples: ['NOPE']}}>>();
+`;
+
 // The same Error program with a `@mion-expect-error` on the line above the bad
 // call. The finding is REMOVED, not downgraded, so nothing prints at all — and
 // the healthy marker sites below it still resolve.
@@ -230,6 +239,7 @@ function writeFixture(dir: string, entrySrc: string, tsconfigSrc: string = TSCON
 
 const ERROR_DIR = path.join(FIXTURE_DIR, 'error-program');
 const WARNING_DIR = path.join(FIXTURE_DIR, 'warning-program');
+const DEV_ERROR_DIR = path.join(FIXTURE_DIR, 'dev-error-program');
 const UNRESOLVED_DIR = path.join(FIXTURE_DIR, 'unresolved-import-program');
 // Error program whose downgradeErrors comes from the tsconfig, not a plugin option.
 const TSCONFIG_DOWNGRADE_DIR = path.join(FIXTURE_DIR, 'tsconfig-downgrade-program');
@@ -649,8 +659,10 @@ describe('downgradeErrors — Error-severity diagnostics fail the build in every
 
   it('accepts a pure-function purity code: the impure body still ships', () => {
     // purefn-uses-this used to be rejected by family. It compiles the offending body and
-    // writes it, so it is a RuntimeError and standing it down is a real choice.
+    // writes it, so standing it down is a real choice.
     expect(() => makePlugin(ERROR_DIR, {downgradeErrors: ['purefn-uses-this']})).not.toThrow();
+    // A DevError is accepted like a RuntimeError.
+    expect(() => makePlugin(ERROR_DIR, {downgradeErrors: ['purefn-uses-yield']})).not.toThrow();
     // purefn-destructured-param is the one pure-fn code that withholds output, so it stays fatal.
     expect(() => makePlugin(ERROR_DIR, {downgradeErrors: ['purefn-destructured-param']})).toThrow(
       /cannot downgrade purefn-destructured-param/
@@ -676,6 +688,7 @@ describe('the dev server reports a RuntimeError without halting; every build lan
   beforeAll(() => {
     writeFixture(ERROR_DIR, ERROR_ENTRY_SRC);
     writeFixture(COLLISION_DIR, COLLISION_ENTRY_SRC, TSCONFIG_HASHLENGTH1_SRC);
+    writeFixture(DEV_ERROR_DIR, DEV_ERROR_ENTRY_SRC);
   });
   afterAll(() => fs.rmSync(FIXTURE_DIR, {recursive: true, force: true}));
 
@@ -742,6 +755,39 @@ describe('the dev server reports a RuntimeError without halting; every build lan
     try {
       await callHook(plugin.buildStart, ctx);
       expect(devLog.join('\n')).toContain('error marker-type-id-collision');
+    } finally {
+      await callHook(plugin.buildEnd, ctx);
+    }
+  });
+
+  // A DevError differs from a RuntimeError only by name: same lanes, same downgrade.
+  register('a DevError (format-sample-mismatch) is reported on the dev server without halting', async () => {
+    const plugin = makeVitePlugin(DEV_ERROR_DIR, 'serve', 'development');
+    const ctx = makeCtx();
+    try {
+      await callHook(plugin.buildStart, ctx);
+      expect(devLog.join('\n')).toContain('error format-sample-mismatch');
+    } finally {
+      await callHook(plugin.buildEnd, ctx);
+    }
+  });
+
+  register('a DevError halts vite build', async () => {
+    const plugin = makeVitePlugin(DEV_ERROR_DIR, 'build', 'production');
+    const ctx = makeCtx();
+    try {
+      await expect(callHook(plugin.buildStart, ctx) as Promise<void>).rejects.toThrow(/build stopped on \d+ mion error/);
+    } finally {
+      await callHook(plugin.buildEnd, ctx);
+    }
+  });
+
+  register('downgradeErrors lowers a DevError to a warning, so the build goes on', async () => {
+    const plugin = makePlugin(DEV_ERROR_DIR, {downgradeErrors: ['format-sample-mismatch']});
+    const ctx = makeCtx();
+    try {
+      await callHook(plugin.buildStart, ctx);
+      expect(ctx.warnings.join('\n')).toContain('warning format-sample-mismatch');
     } finally {
       await callHook(plugin.buildEnd, ctx);
     }

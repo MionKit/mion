@@ -2,15 +2,15 @@ package diagnostics
 
 import "fmt"
 
-// downgrade.go is the `downgradeErrors` rule: report a named RuntimeError code as a Warning, so one
+// downgrade.go is the `downgradeErrors` rule: report a named RuntimeError or DevError code as a Warning, so one
 // known finding stops halting a build while every other one still does. It DOWNGRADES and never
 // hides, which is why it is preferred over an ignore list; `@mion-expect-error` removes a finding
 // outright but is site-local and self-cleaning. What may be downgraded follows the LEVEL: a
-// LevelRuntimeError can, a LevelError never can, having no output to carry on with. Severity on the
+// LevelRuntimeError or LevelDevError can, a LevelError never can, having no output to carry on with. Severity on the
 // wire stays whatever the catalog says, so the downgrade is applied by the consumers that decide
 // whether to halt: the bundler plugin, and `mion compile` for its exit code.
 
-// DowngradeAll reports every RuntimeError code as a Warning, and never reaches a LevelError. Kept
+// DowngradeAll reports every RuntimeError and DevError code as a Warning, and never reaches a LevelError. Kept
 // for adoption: a project turning mion on cannot yet list the codes it has not met.
 const DowngradeAll = "*"
 
@@ -51,7 +51,7 @@ func ResolveDowngrade(values []string) (DowngradeSet, error) {
 // Downgraded reports whether this is lowered to a Warning: a LevelError has no output, Warning and Info never halt.
 // The level is read off the WIRE, so a code this build's catalog does not know still answers correctly.
 func (set DowngradeSet) Downgraded(diagnostic Diagnostic) bool {
-	if diagnostic.Level != LevelRuntimeError {
+	if !diagnostic.Level.KeepsOutput() {
 		return false
 	}
 	return set.all || set.codes[diagnostic.Code]

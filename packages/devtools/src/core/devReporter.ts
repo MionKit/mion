@@ -3,7 +3,7 @@
 
 import path from 'node:path';
 import {isDowngraded, NONE, type DowngradeSet} from './downgradeErrors.ts';
-import {Level, type Diagnostic} from './protocol.ts';
+import {keepsOutput, Level, type Diagnostic} from './protocol.ts';
 import {entryOf, formatGrouped} from './groupedLog.ts';
 import {formatTscDiagnostic} from './surface.ts';
 
@@ -80,7 +80,7 @@ export class DevReporter {
     for (const diagnostic of diagnostics) {
       const key = this.keyOf(diagnostic);
       if (diagnostic.level === Level.Warning || isDowngraded(downgrade, diagnostic)) warnings.set(key, diagnostic);
-      else if (diagnostic.level === Level.Error || diagnostic.level === Level.RuntimeError) errors.set(key, diagnostic);
+      else if (diagnostic.level === Level.Error || keepsOutput(diagnostic.level)) errors.set(key, diagnostic);
     }
     return {errors, warnings};
   }

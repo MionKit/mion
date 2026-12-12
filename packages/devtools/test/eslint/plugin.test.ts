@@ -178,16 +178,22 @@ describe('sessionOptions: timeoutMs, tsconfig and binary are configurable', () =
 });
 
 // recommended is what the docs tell ESLint users to spread.
-describe('configs.recommended: the four level rules at their defaults', () => {
+describe('configs.recommended: the five level rules at their defaults', () => {
   it('registers the mion plugin and sets each level rule to its default', () => {
     const rec = plugin.configs['recommended'] as {plugins: Record<string, unknown>; rules: Record<string, string>};
     expect(rec.plugins).toEqual({mion: plugin});
-    expect(rec.rules).toEqual({'mion/error': 'error', 'mion/runtime-error': 'error', 'mion/warning': 'warn', 'mion/info': 'off'});
+    expect(rec.rules).toEqual({
+      'mion/error': 'error',
+      'mion/runtime-error': 'error',
+      'mion/dev-error': 'error',
+      'mion/warning': 'warn',
+      'mion/info': 'off',
+    });
   });
 
-  it('exposes exactly the four level rules', () => {
-    expect(Object.keys(rules).sort()).toEqual(['error', 'info', 'runtime-error', 'warning']);
-    expect(RULE_SPECS.map((spec) => spec.name)).toEqual(['error', 'runtime-error', 'warning', 'info']);
+  it('exposes exactly the five level rules', () => {
+    expect(Object.keys(rules).sort()).toEqual(['dev-error', 'error', 'info', 'runtime-error', 'warning']);
+    expect(RULE_SPECS.map((spec) => spec.name)).toEqual(['error', 'runtime-error', 'dev-error', 'warning', 'info']);
   });
 });
 
@@ -301,7 +307,7 @@ export {sql as convert} from 'drizzle-orm';`,
       );
     }
 
-    const LEVEL_RULES = ['error', 'runtime-error', 'warning', 'info'] as const;
+    const LEVEL_RULES = ['error', 'runtime-error', 'dev-error', 'warning', 'info'] as const;
 
     it('exposes the mion namespace', () => {
       expect(meta.name).toBe('mion');
@@ -382,8 +388,8 @@ export {sql as convert} from 'drizzle-orm';`,
         ]);
       });
 
-      it('reports a JS-only-pattern sample mismatch as format-sample-mismatch under mion/runtime-error at the definition site', () => {
-        const reports = reportsFor('runtime-error', 'unchecked-pattern.ts');
+      it('reports a JS-only-pattern sample mismatch as format-sample-mismatch under mion/dev-error at the definition site', () => {
+        const reports = reportsFor('dev-error', 'unchecked-pattern.ts');
         expect(reports).toHaveLength(1);
         expect(reports[0]!.message).toContain('[format-sample-mismatch]');
         // The resolver's JS engine ran the real regex — the sample 'nope'
@@ -400,26 +406,26 @@ export {sql as convert} from 'drizzle-orm';`,
       it('admits package aliases while Go decides dependency ownership', () => {
         expect(referencesMarkerModule(texts['aliased-packages.ts']!, abs.get('aliased-packages.ts'))).toBe(false);
         expect(texts['aliased-packages.ts']).not.toContain('drizzle');
-        expect(codesFor('runtime-error', 'aliased-packages.ts')).toEqual(['drizzle-mixed-types']);
-        expect(codesFor('runtime-error', 'plain-import.ts')).toEqual([]);
+        expect(codesFor('dev-error', 'aliased-packages.ts')).toEqual(['drizzle-mixed-types']);
+        expect(codesFor('dev-error', 'plain-import.ts')).toEqual([]);
       });
       it('admits aliased schema builders and conversion behind multiple local barrels', () => {
         expect(referencesMarkerModule(texts['hidden-schema.ts']!, abs.get('hidden-schema.ts'))).toBe(false);
         expect(texts['hidden-schema.ts']).not.toContain('drizzle');
-        expect(codesFor('runtime-error', 'hidden-schema.ts')).toEqual(['drizzle-mixed-types']);
+        expect(codesFor('dev-error', 'hidden-schema.ts')).toEqual(['drizzle-mixed-types']);
       });
-      it('routes public Drizzle types to warning and schema isolation to runtime-error', () => {
+      it('routes public Drizzle types to warning and schema isolation to dev-error', () => {
         expect(codesFor('warning', 'drizzle-public.ts')).toEqual(['drizzle-type-not-allowed']);
-        expect(codesFor('runtime-error', 'drizzle-public.ts')).toEqual([]);
-        expect(codesFor('runtime-error', 'drizzle-schema.ts')).toEqual(['drizzle-mixed-types']);
+        expect(codesFor('dev-error', 'drizzle-public.ts')).toEqual([]);
+        expect(codesFor('dev-error', 'drizzle-schema.ts')).toEqual(['drizzle-mixed-types']);
         expect(codesFor('warning', 'drizzle-schema.ts')).toEqual([]);
-        expect(reportsFor('runtime-error', 'drizzle-schema.ts')[0].message).toContain(
+        expect(reportsFor('dev-error', 'drizzle-schema.ts')[0].message).toContain(
           'also type-checks its toDrizzle and query code in a full check'
         );
       });
       it('reports each finding at its level, on a file with no runtypes marker', () => {
         expect(ROUTES_TS).not.toContain('@mionjs/run-types');
-        expect(codesFor('runtime-error', 'routes.ts').sort()).toEqual([
+        expect(codesFor('dev-error', 'routes.ts').sort()).toEqual([
           'rpc-handler-missing-param-type',
           'rpc-handler-missing-return-type',
           'rpc-handler-returns-non-rpc-error',
@@ -437,7 +443,7 @@ export {sql as convert} from 'drizzle-orm';`,
 
       // A lint report carries no file, so a finding about a handler defined elsewhere must land at the ROUTE CALL.
       it('checks a handler imported from another module, and reports it at the route call', () => {
-        const reports = reportsFor('runtime-error', 'importing-routes.ts');
+        const reports = reportsFor('dev-error', 'importing-routes.ts');
         expect(reports.map((one) => one.message.slice(0, one.message.indexOf(']') + 1)).sort()).toEqual([
           '[rpc-handler-missing-return-type]',
           '[rpc-handler-throws]',
@@ -453,17 +459,15 @@ export {sql as convert} from 'drizzle-orm';`,
       });
 
       it('reports nothing on the handler module by itself', () => {
-        expect(reportsFor('runtime-error', 'handlers.ts'), 'mion/runtime-error fired on a file that declares no route').toEqual(
-          []
-        );
+        expect(reportsFor('dev-error', 'handlers.ts'), 'mion/dev-error fired on a file that declares no route').toEqual([]);
       });
     });
 
     describe('scoping', () => {
       it('replays from the session cache: a second identical pass returns the same reports', () => {
-        const first = reportsFor('runtime-error', 'routes.ts');
+        const first = reportsFor('dev-error', 'routes.ts');
         expect(first.length).toBeGreaterThan(0);
-        expect(reportsFor('runtime-error', 'routes.ts')).toEqual(first);
+        expect(reportsFor('dev-error', 'routes.ts')).toEqual(first);
       });
 
       it('a file no gate admits never reaches the resolver (empty visitor)', () => {

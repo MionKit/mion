@@ -19,19 +19,18 @@ function diagnostic(partial: Partial<Diagnostic> & {code: string}): Diagnostic {
 const ruleOf = (partial: Partial<Diagnostic> & {code: string}) => routeDiagnostic(diagnostic(partial)).ruleName;
 
 describe('level routing (one rule per level, never per topic)', () => {
-  it('sends Error to mion/error and RuntimeError to mion/runtime-error, whatever the family', () => {
+  it('sends Error to mion/error, RuntimeError to mion/runtime-error and DevError to mion/dev-error, whatever the family', () => {
     expect(ruleOf({code: 'marker-in-generic-function', family: Family.Marker, level: Level.Error})).toBe('error');
     expect(ruleOf({code: 'config-lib-missing-base', family: Family.RunType, level: Level.Error})).toBe('error');
     expect(ruleOf({code: 'validate-symbol-root', level: Level.RuntimeError})).toBe('runtime-error');
-    expect(ruleOf({code: 'rpc-handler-missing-return-type', family: Family.MionRoute, level: Level.RuntimeError})).toBe(
-      'runtime-error'
-    );
+    expect(ruleOf({code: 'rpc-handler-missing-return-type', family: Family.MionRoute, level: Level.DevError})).toBe('dev-error');
+    expect(ruleOf({code: 'purefn-uses-yield', family: Family.PureFn, level: Level.DevError})).toBe('dev-error');
   });
 
   it('sends Warning to mion/warning and Info to mion/info', () => {
     expect(ruleOf({code: 'unknown-keys-function-shared', level: Level.Warning})).toBe('warning');
     expect(ruleOf({code: 'drizzle-type-not-allowed', family: Family.Drizzle, level: Level.Warning})).toBe('warning');
-    expect(ruleOf({code: 'drizzle-mixed-types', family: Family.Drizzle, level: Level.RuntimeError})).toBe('runtime-error');
+    expect(ruleOf({code: 'drizzle-mixed-types', family: Family.Drizzle, level: Level.DevError})).toBe('dev-error');
     expect(ruleOf({code: 'rpc-handler-non-data-property', family: Family.MionRoute, level: Level.Warning})).toBe('warning');
     expect(ruleOf({code: 'validate-method-dropped', level: Level.Info})).toBe('info');
   });
@@ -40,6 +39,7 @@ describe('level routing (one rule per level, never per topic)', () => {
     const report = routeDiagnostic(diagnostic({code: 'validate-symbol-root', level: Level.RuntimeError, downgraded: true}));
     expect(report.ruleName).toBe('warning');
     expect(report.message).toMatch(/^\[validate-symbol-root\] .*\(downgraded\)$/);
+    expect(ruleOf({code: 'rpc-handler-throws', level: Level.DevError, downgraded: true})).toBe('warning');
   });
 
   it('keeps the stable code in the message for lookup and directive comments', () => {
@@ -50,6 +50,7 @@ describe('level routing (one rule per level, never per topic)', () => {
 
   it('never drops a diagnostic: an unknown code reports at its wire level', () => {
     expect(ruleOf({code: 'ZZ999', level: Level.RuntimeError})).toBe('runtime-error');
+    expect(ruleOf({code: 'ZZ999', level: Level.DevError})).toBe('dev-error');
     expect(ruleOf({code: 'ZZ999', level: Level.Warning})).toBe('warning');
   });
 });
@@ -57,10 +58,17 @@ describe('level routing (one rule per level, never per topic)', () => {
 // Go↔JS drift guard: every catalog level routes to its rule, at the default the build uses for that level.
 describe('catalog coverage: every code routes to the rule of its level', () => {
   const RULE_DEFAULT = new Map<RuleName, string>(RULE_SPECS.map((spec) => [spec.name, spec.default]));
-  const levelEnum = {error: Level.Error, runtimeError: Level.RuntimeError, warning: Level.Warning, info: Level.Info} as const;
+  const levelEnum = {
+    error: Level.Error,
+    runtimeError: Level.RuntimeError,
+    devError: Level.DevError,
+    warning: Level.Warning,
+    info: Level.Info,
+  } as const;
   const expected = {
     error: ['error', 'error'],
     runtimeError: ['runtime-error', 'error'],
+    devError: ['dev-error', 'error'],
     warning: ['warning', 'warn'],
     info: ['info', 'off'],
   } as const;

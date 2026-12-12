@@ -2,8 +2,7 @@ package diagnostics
 
 // mion route codes (rpc-handler-*) over route, query, mutation, middleware and headersMiddleware handlers, resolved by the checker.
 // Emitted only when a caller opts in (Request.CheckRouterRules), so a build never fails on one: off in eslint must mean off.
-// The rpc-handler-* errors are LevelRuntimeError despite being lint-only: the build emits, but mion compiles the DECLARED types,
-// so the route is broken at runtime. rpc-handler-non-data-property is a warning: a dropped member still leaves a working type.
+// The rpc-handler-* errors are LevelDevError: a route rule refuses how the handler is written, and the build still emits. rpc-handler-non-data-property is a warning: a dropped member still leaves a working type.
 const (
 	// CodeRouteMissingReturnType: a handler with no written return type. The build compiles the
 	// DECLARED type, so an inferred one leaves nothing to validate or serialize against. Args: [0]
@@ -33,22 +32,22 @@ const (
 
 func init() {
 	for _, definition := range []Definition{
-		{Code: CodeRouteMissingReturnType, Family: FamilyMionRoute, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "mion handler has no return type annotation",
+		{Code: CodeRouteMissingReturnType, Family: FamilyMionRoute, Level: LevelDevError, Scope: ScopeNotSource, Title: "mion handler has no return type annotation",
 			Headline: "mion `{handler}` handler has no return type annotation; write the type the handler answers with.",
 			Summary:  "mion builds the route's validation and serialization from the handler's declared types, and the client types its call from the same declaration. An inferred return type gives the build nothing to work from. Write the return type on the handler.",
 			Fix:      "mion.route((ctx, name: string): string => `hello ${name}`);",
 		},
-		{Code: CodeRouteMissingParamType, Family: FamilyMionRoute, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "mion handler parameter has no type annotation",
+		{Code: CodeRouteMissingParamType, Family: FamilyMionRoute, Level: LevelDevError, Scope: ScopeNotSource, Title: "mion handler parameter has no type annotation",
 			Headline: "mion `{handler}` handler parameter `{param}` has no type annotation; every parameter after the call context travels on the wire and must declare its type.",
 			Summary:  "Every handler parameter after the call context is part of the route's public input, so mion builds a validator and a decoder from its declared type. The call context (the first parameter, the first two for `headersMiddleware`) never goes over the network. Add a type to the parameter.",
 			Fix:      "mion.route((ctx, name: string): string => `hello ${name}`);",
 		},
-		{Code: CodeRouteThrowInHandler, Family: FamilyMionRoute, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "mion handlers return errors, they never throw them",
+		{Code: CodeRouteThrowInHandler, Family: FamilyMionRoute, Level: LevelDevError, Scope: ScopeNotSource, Title: "mion handlers return errors, they never throw them",
 			Headline: "mion `{handler}` handlers must return errors, not throw them; return an `RpcError` to let the chain continue, or a `FatalError` to stop the request.",
 			Summary:  "A returned error stays in the handler's signature, so the client gets it typed at the call site. A thrown one goes to the undeclared `@thrownErrors` slot, and the client sees only its public message. A `throw` caught by `try` and `catch` in the same handler is not reported. If a throw is on purpose, add `// @mion-expect-error rpc-handler-throws` above it and say why.",
 			Fix:      "return new RpcError({statusCode: 404, name: 'not-found', publicMessage: 'no pet'});",
 		},
-		{Code: CodeRouteReturnedErrorType, Family: FamilyMionRoute, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "mion handler answers with an error that is not an `RpcError`",
+		{Code: CodeRouteReturnedErrorType, Family: FamilyMionRoute, Level: LevelDevError, Scope: ScopeNotSource, Title: "mion handler answers with an error that is not an `RpcError`",
 			Headline: "mion `{handler}` handler declares it can answer with `{errorType}`, which is not an `RpcError`; only an `RpcError` (or a subclass such as `FatalError`) carries the mion brand.",
 			Summary:  "A returned `RpcError` (or any subclass) goes to its own typed slot, and the client gets it typed. A plain `Error`, a class extending it, or a bare `TypedError` fails the request and goes to the undeclared `@thrownErrors` slot, so your declared return type is no longer true. Answer with an `RpcError` or a `FatalError`.",
 			Fix: `mion.route((ctx, id: string): Pet | RpcError<'pet-not-found'> =>

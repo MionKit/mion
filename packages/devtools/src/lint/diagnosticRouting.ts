@@ -9,7 +9,7 @@ import {Level, type Diagnostic, type DiagnosticSite} from '../core/protocol.ts';
 
 // One rule per LEVEL, never per topic: a per-topic rule's severity could disagree with the level the checker gave.
 // A finding is changed with directive comments or tsconfig `downgradeErrors`, which the build reads too.
-export type RuleName = 'error' | 'runtime-error' | 'warning' | 'info';
+export type RuleName = 'error' | 'runtime-error' | 'dev-error' | 'warning' | 'info';
 
 // index.ts builds `rules` and `recommended` from this table, so nothing lists the rules twice.
 export interface RuleSpec {
@@ -30,6 +30,12 @@ export const RULE_SPECS: readonly RuleSpec[] = [
     default: 'error',
     description:
       'Every mion RuntimeError: the build produced code that throws or no longer checks what you asked for. Every build stops on it; a dev server prints it and keeps running. A comment or `downgradeErrors` can lower it to a warning',
+  },
+  {
+    name: 'dev-error',
+    default: 'error',
+    description:
+      'Every mion DevError: a mion rule or setting refuses this usage, but the build still produced code so you can keep working. Every build stops on it; a dev server prints it and keeps running. A comment or `downgradeErrors` can lower it to a warning',
   },
   {
     name: 'warning',
@@ -85,6 +91,8 @@ function ruleNameFor(diagnostic: Diagnostic): RuleName {
       return 'info';
     case Level.RuntimeError:
       return 'runtime-error';
+    case Level.DevError:
+      return 'dev-error';
     default:
       return 'error';
   }

@@ -180,9 +180,10 @@ export interface DiagnosticEntry {
   readonly slots?: readonly string[];
   /** The code's level: did the build produce the code for
    *  this thing (\`error\`: no), and is what it produced broken when called
-   *  (\`runtimeError\`: yes). Read by the config validators, which refuse to
+   *  (\`runtimeError\`: yes), or did a mion rule refuse a usage that still
+   *  produced code (\`devError\`). Read by the config validators, which refuse to
    *  downgrade an \`error\`. */
-  readonly level: 'error' | 'runtimeError' | 'warning' | 'info';
+  readonly level: 'error' | 'runtimeError' | 'devError' | 'warning' | 'info';
   /** Which part of the compiler raises the code; an extension's own family arrives as any other string. */
   readonly family: 'purefn' | 'marker' | 'runtype' | 'mionroute' | 'drizzle' | (string & {});
   /** Marks unfinished content: a warning by level, and the bit a completeness gate promotes. */

@@ -15,7 +15,7 @@ func TestResolveLevels(t *testing.T) {
 }
 
 func TestShownHidesOnlyInfo(t *testing.T) {
-	for _, level := range []Level{LevelError, LevelRuntimeError, LevelWarning} {
+	for _, level := range []Level{LevelError, LevelRuntimeError, LevelDevError, LevelWarning} {
 		if !Shown(Diagnostic{Level: level}, false) {
 			t.Errorf("level %d must always show", level)
 		}
@@ -36,5 +36,32 @@ func TestResolveLogStyle(t *testing.T) {
 	}
 	if _, err := ResolveLogStyle("line"); err == nil {
 		t.Error("an unknown value must error, a typo would otherwise read as working")
+	}
+}
+
+// TestDevErrorActsLikeRuntimeError: the two levels differ only in name, so every rule that reads one reads both.
+func TestDevErrorActsLikeRuntimeError(t *testing.T) {
+	for level, want := range map[Level]uint8{LevelError: 1, LevelRuntimeError: 2, LevelWarning: 3, LevelInfo: 4, LevelDevError: 5} {
+		if uint8(level) != want {
+			t.Errorf("level %d moved to %d: the level is numeric on the wire, append a value, never renumber", want, level)
+		}
+	}
+	if severityOf(LevelDevError) != SeverityError {
+		t.Error("a DevError prints as an error, like a RuntimeError")
+	}
+	if LevelLabel(LevelDevError) != "devError" {
+		t.Errorf("LevelLabel(LevelDevError) = %q", LevelLabel(LevelDevError))
+	}
+	for _, code := range []string{CodeVLSymbolRoot, CodeRouteThrowInHandler} {
+		if !Downgradeable(code) || !Suppressible(code) {
+			t.Errorf("%s must be downgradeable and silenceable", code)
+		}
+		set, err := ResolveDowngrade([]string{code})
+		if err != nil || !set.Downgraded(Diagnostic{Code: code, Level: LevelOf(code)}) {
+			t.Errorf("downgradeErrors must lower %s: %v", code, err)
+		}
+	}
+	if !(DowngradeSet{all: true}).Downgraded(Diagnostic{Code: "ext-unknown", Level: LevelDevError}) {
+		t.Error("the wildcard must lower a DevError read off the wire")
 	}
 }

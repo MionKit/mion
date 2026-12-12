@@ -418,6 +418,7 @@ export interface Response {
 }
 
 // Level: was code produced (Error: no), is it broken when called (RuntimeError: yes); Warning and Info are correct.
+// DevError: a mion rule or flag refused the usage but code was still produced; treated exactly like RuntimeError.
 // Downgrade and silence decisions read THIS, never severity; it is on the wire because a local binary can outrun the catalog.
 export const Level = {
   Error: 1,
@@ -425,8 +426,15 @@ export const Level = {
   Warning: 3,
   // Documented behaviour or advice; every host hides it unless `levels: 'all'`.
   Info: 4,
+  // Appended, never renumbered: the level is numeric on the wire.
+  DevError: 5,
 } as const;
 export type Level = (typeof Level)[keyof typeof Level];
+
+// keepsOutput: the two errors that still produce code, the ones a downgrade or a directive may stand down.
+export function keepsOutput(level: number): boolean {
+  return level === Level.RuntimeError || level === Level.DevError;
+}
 
 // Severity is the LABEL form of Level, so both error levels read "error". Numeric to match the Go-side encoding.
 export const Severity = {
