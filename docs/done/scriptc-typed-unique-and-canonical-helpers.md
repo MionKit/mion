@@ -58,11 +58,13 @@ Built:
 1. `#collection-brand` (`packages/run-types/package.json` `imports`, `src/formats/collectionBrand*.ts`): its
    `scriptc` condition, under `types` too (scriptc resolves through `types`), gives `TF.FormattedArray`,
    `TF.FormattedSet` and `TF.FormattedMap` no brand. TypeScript and the Go resolver keep it.
-2. Under `target: 'scriptc'`, `uniqueItems` emits a typed check from the item type
+2. Under `target: 'scriptc'` with `{typedInput: true}`, `uniqueItems` emits a typed check from the item type
    (`ts-go-runtypes/pkg/cachegen/typefunctions/unique_key.go`): a `Set` of primitives directly, else a typed key per
    item (strings, numbers, literals, unions of atoms, arrays, fixed tuples, objects by declared properties, `Date`,
    `Set`, `Map`). An item it cannot key (`unknown`, `any`, index signature, optional or rest tuple, other class)
-   keeps the shared pure function.
+   keeps the shared pure function; a `Set` or `Map` reaches it as an `unknown` copy (scriptc 0.5.1 refuses the typed
+   one, SC1090). An untyped input keeps the pure function too: it can hold invalid items or undeclared keys, which a
+   typed key would throw on or ignore.
 3. canonicalJson keys a `Date` by its JSON string and a `Map` / `Set` by its entries, in the mock twin
    (`src/mocking/structuralFormat.ts`) and the Go IIFE too.
 
@@ -105,6 +107,16 @@ Documented in Compiler Limits.
 - With the brand gone, `format-validation/StructuralFormat` builds all its `Set` / `Map` cases (pin 84 no-compile
   to 0) once their samples are typed (`new Set<unknown>(...)`), and the `parse/Iterables` no-run case runs.
 
+### Fixed after review
+
+- The typed check first ran for untyped input too: `getValidationErrors` threw on an invalid item, and undeclared keys
+  were ignored. It now needs `{typedInput: true}`.
+- A `Set` or `Map` whose members have no typed key failed to build under `target: 'scriptc'` (SC1090); it now hands
+  the shared helper a copy (`features/uniqueItemsFallback`, run natively under `--target scriptc`: 3/3 pass).
+- The website playground, `tools/drizzle-type-cost` and the scriptc bench staged the package without its `imports`,
+  so `#collection-brand` did not resolve and every collection format became `any` there.
+- The key walk had a second kind switch for "every value is a primitive"; it is now one more output of the same walk.
+
 ### Measured
 
 `scriptc coverage --explain-dynamic` on the strict `features/uniqueItemsDeepValues` build: no validator is left on
@@ -112,9 +124,10 @@ the dynamic tier; its 5 SC6107 are the native runner and the shared runtime's er
 
 ## Tests
 
-- Go: `unique_key_test.go` (scriptc output per collection, Node output unchanged, fallback, key coverage over every
-  kind, Set / Map keys, the `Date[]` `!`); `scriptcbuild` real strict build + run of array / `Set` / `Map`
+- Go: `unique_key_test.go` (scriptc output per collection, Node output unchanged, untyped input keeps the pure fn,
+  fallback and its Set / Map copy, key and atomic coverage over every kind, Set / Map keys, the `Date[]` `!`); `scriptcbuild` real strict build + run of array / `Set` / `Map`
   `uniqueItems` in both marker shapes.
 - JS: `features/uniqueItemsDeepValues` and `features/uniqueItemsDeepCollections` (Node, both native lanes, strict
   pins), mock agreement in `mocking/respectCollectionKeywords`, brand kept for plain TypeScript in
-  `test/types/structural.test.ts`.
+  `test/types/structural.test.ts`, `features/uniqueItemsFallback` (index signature items), the playground overlay
+  and a playground `TF.FormattedArray` case.
