@@ -556,3 +556,42 @@ func TestTypedWire_BrandedRootStaysTyped(t *testing.T) {
 		})
 	}
 }
+
+// Under scriptc a user class never goes loose: ruk copies it through its typed handler or to a plain T_<id>,
+// and a parse of a class with its own serializer reads it through the handler, then validates the instance.
+func TestTypedWire_UserClassStaysTyped(t *testing.T) {
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	class := func(id string) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindClass, SubKind: reflection.SubKindNone, TypeName: "Pt" + id, Children: []*reflection.RunType{
+			{Kind: reflection.KindProperty, Name: "px", IsSafeName: true, Child: makeRef("num")},
+		}}
+	}
+	plain, reg, ser := class("pl"), class("rg"), class("sr")
+	refs := map[string]*reflection.RunType{"num": num, "pl": plain, "rg": reg, "sr": ser}
+	registrations := map[string]ClassRegistration{"rg": {}, "sr": {HasSerialize: true, HasDeserialize: true}}
+	for _, tc := range []struct {
+		tag     string
+		emitter Emitter
+		rt      *reflection.RunType
+		want    string
+	}{
+		{"ruk", RemoveUnknownKeysEmitter{}, plain, "return {px:v.px}"},
+		{"ruk", RemoveUnknownKeysEmitter{}, reg, "return __rtcs_rg.des(ctxFn0(v))"},
+		{"ruk", RemoveUnknownKeysEmitter{}, ser, "return __rtcs_sr.des(__rtcs_sr.ser(v))"},
+		{"prs", ParseEmitter{strategy: parseStrategyClone}, ser, "const c0 = __rtcs_sr.des(v);if (!("},
+	} {
+		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {
+			walker := newTypedWireTestWalker(tc.rt, tc.tag, tc.emitter, refs)
+			walker.Scriptc = true
+			walker.ClassRegistrations = registrations
+			if tc.tag == "ruk" {
+				walker.VariantOptions = nil
+			}
+			code, _, _ := walker.Compile()
+			ts := TsText(walker.ContextLines() + code)
+			if !strings.Contains(JsText(code), tc.want) || strings.Contains(ts, ": any") || strings.Contains(ts, "Object.create") {
+				t.Errorf("expected %q, no any, no Object.create:\n%s", tc.want, ts)
+			}
+		})
+	}
+}

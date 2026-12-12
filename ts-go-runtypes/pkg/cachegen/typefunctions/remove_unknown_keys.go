@@ -85,6 +85,9 @@ func (emitter RemoveUnknownKeysEmitter) Emit(rt *reflection.RunType, ctx *EmitCo
 	case reflection.KindClass:
 		switch rt.SubKind {
 		case reflection.SubKindNone:
+			if ctx.Scriptc() {
+				return emitter.emitScriptcClass(rt, ctx, v)
+			}
 			// Keeps the prototype so `instanceof` survives; a custom serializer registration is JSON-only and does not apply.
 			return emitter.emitObject(rt, ctx, v, true)
 		case reflection.SubKindMap, reflection.SubKindSet:
@@ -516,6 +519,24 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 		return RTCode{Code: "", Type: CodeS}
 	}
 	return RTCode{Code: strings.Join(clauses, " ") + " return " + v, Type: CodeRB}
+}
+
+// emitScriptcClass copies a class under scriptc, which has no untyped Object.create: a registered class is rebuilt
+// through its typed handler (its own wire round trip when it has a serializer), an unregistered one is copied to
+// the plain T_<id> object its JSON decoders also return.
+func (emitter RemoveUnknownKeysEmitter) emitScriptcClass(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	registration, registered := scriptcClassReg(rt, ctx)
+	if registered && registration.HasSerialize {
+		return RTCode{Code: classDeserializeExpr(rt, classSerializeExpr(rt, v)), Type: CodeE}
+	}
+	copied := emitter.emitObject(rt, ctx, v, false)
+	if !registered || copied.Type == CodeNS {
+		return copied
+	}
+	if copied.Type == CodeRB {
+		copied = ctx.walker.wrapAsCtxFn(copied)
+	}
+	return RTCode{Code: classDeserializeExpr(rt, copied.Code), Type: CodeE}
 }
 
 // emitNativeIterable always returns a fresh Map / Set: both are mutable.
