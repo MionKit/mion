@@ -1,8 +1,8 @@
 package diagnostics
 
 // Server import codes (rpc-client-*): a value import of the `initClient<Api>()` type pulls the server module into the client.
-// rpc-client-imports-server-value is a DevError, a policy the call works without: without `verbatimModuleSyntax` the import may be dropped, but
-// clients never import server code.
+// rpc-client-imports-server-value is a DevError by policy: without `verbatimModuleSyntax` the import may drop
+// and the call works, but clients never import server code.
 const (
 	// CodeServerImportInClient: a name used in an `initClient` type argument is imported without `type`.
 	// Args: [0] the imported name, [1] the import specifier.

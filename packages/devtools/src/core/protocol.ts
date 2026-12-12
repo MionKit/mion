@@ -431,12 +431,12 @@ export const Level = {
 } as const;
 export type Level = (typeof Level)[keyof typeof Level];
 
-// keepsOutput: the two errors that still produce code, the ones a downgrade or a directive may stand down.
+// The errors that still produce code, so a downgrade or directive may stand them down.
 export function keepsOutput(level: Level): boolean {
   return level === Level.RuntimeError || level === Level.DevError;
 }
 
-// Severity is the LABEL form of Level, so both error levels read "error". Numeric to match the Go-side encoding.
+// Severity is the LABEL form of Level, so every error level reads "error". Numeric to match the Go-side encoding.
 export const Severity = {
   Error: 1,
   Warning: 2,

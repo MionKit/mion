@@ -1,5 +1,5 @@
 // A real vite dev server prints only what breaks running code, once per session, without clearing the terminal.
-// A DevError added by an edit used to be lost: the edit handler read only the scan, not the regenerated program.
+// The edit handler must read the regenerated program, not only the scan, or a DevError an edit adds is lost.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

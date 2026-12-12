@@ -379,7 +379,7 @@ func TestLevelsThatMoved(t *testing.T) {
 		CodeMarkerFreeTypeParameter: LevelError,
 		CodeTypeIdCollision:         LevelError,
 		CodeEmitOutsideRootDir:      LevelError,
-		// A batch written in a way the build cannot compile: `batch()` runs and throws `batch-missing-id`.
+		// A batch the build cannot compile: `batch()` runs and throws `batch-missing-id`.
 		CodeBatchElementNotReadable:     LevelDevError,
 		CodeBatchSourceNotInBatch:       LevelDevError,
 		CodeBatchMapperNotReadable:      LevelDevError,
@@ -387,7 +387,7 @@ func TestLevelsThatMoved(t *testing.T) {
 		CodeBatchMappingParamOutOfRange: LevelDevError,
 		CodeBatchTooManyCombinations:    LevelDevError,
 		CodeBatchIdCollision:            LevelDevError, // reorder or split one batch
-		// The fix is a change to the code the user wrote at the site: DevError.
+		// The fix is at the user's own site: DevError.
 		CodeDrizzleSchemaDependency:    LevelDevError, // type-check cost rule, the code works
 		CodeFMTMissingJsRuntime:        LevelDevError,
 		CodeFMTPatternUnsafe:           LevelDevError,
@@ -423,8 +423,7 @@ func TestLevelsThatMoved(t *testing.T) {
 			t.Errorf("%s: level %d, want %d", code, got, want)
 		}
 	}
-	// Data family drops: a data-looking member is a Warning, a method or static (never data) is Info.
-	// validation-errors has no union-member drop.
+	// A method or static is never data, so its drop is Info; validation-errors has no union-member drop.
 	for _, prefix := range []string{"validate-", "validation-errors-", "json-prepare-", "json-prepare-clone-", "json-restore-"} {
 		for suffix, want := range map[string]Level{
 			"function-property-dropped": LevelWarning, "symbol-key-dropped": LevelWarning, "union-member-dropped": LevelWarning,

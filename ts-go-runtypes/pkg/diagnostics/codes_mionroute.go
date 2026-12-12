@@ -2,7 +2,8 @@ package diagnostics
 
 // mion route codes (rpc-handler-*) over route, query, mutation, middleware and headersMiddleware handlers, resolved by the checker.
 // Emitted only when a caller opts in (Request.CheckRouterRules), so a build never fails on one: off in eslint must mean off.
-// The rpc-handler-* errors are LevelDevError: a route rule refuses how the handler is written, and the build still emits. rpc-handler-non-data-property is a warning: a dropped member still leaves a working type.
+// rpc-handler-* errors are LevelDevError: a route rule refuses how the handler is written; the build still emits.
+// rpc-handler-non-data-property is a warning: a dropped member still leaves a working type.
 const (
 	// CodeRouteMissingReturnType: a handler with no written return type. The build compiles the
 	// DECLARED type, so an inferred one leaves nothing to validate or serialize against. Args: [0]

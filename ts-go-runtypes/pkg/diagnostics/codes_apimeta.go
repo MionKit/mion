@@ -5,7 +5,8 @@ package diagnostics
 // lane injects the generated module carrying the route's metadata and compiled functions.
 //
 // rpc-client-api-unreadable / rpc-client-route-not-declared drop the site, so nothing is injected for it: LevelError.
-// rpc-client-route-id-widened / rpc-client-route-id-widened-fetched leave the call to fetching: LevelDevError if the client never sets it up (the helper erased the id), else LevelInfo (it works).
+// rpc-client-route-id-widened / -fetched fall back to fetching: LevelInfo if the client sets it up (it works),
+// else LevelDevError (the helper erased the id).
 // rpc-client-option-widened only leaves one bundled option unset: LevelWarning.
 // rpc-client-version-mismatch injects both versions and the call still runs, reporting a mismatch it should not: LevelRuntimeError.
 // rpc-client-middleware-not-set-up bundles the call, which then fails the middleware's validation on every request: LevelRuntimeError.

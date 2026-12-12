@@ -45,15 +45,13 @@ const (
 	// LevelInfo: documented behaviour (a method left out of a validator, a validator on a written `any`) or advice.
 	// Hidden unless `levels: 'all'`; it never stops anything.
 	LevelInfo Level = 4
-	// LevelDevError: the user wrote something mion does not allow (a pure fn reading an outer variable, conflicting
-	// format params, a route without declared types). Code is still emitted so the user keeps working; the refused
-	// part throws or falls back to defaults. Handled exactly like LevelRuntimeError (halts a build, downgradeable,
-	// silenceable); only the name differs. Appended, so 5.
+	// LevelDevError: mion refuses what the user wrote (a pure fn reading an outer variable, conflicting format params,
+	// a route without declared types) but still emits code so they keep working; the refused part throws or falls
+	// back to defaults. Handled exactly like LevelRuntimeError, only the name differs. Appended, so 5.
 	LevelDevError Level = 5
 )
 
-// KeepsOutput reports whether a level is one of the two errors that still produce code, the ones a
-// downgrade or a directive may stand down.
+// KeepsOutput reports whether level is an error that still emits code, so a downgrade or directive may stand it down.
 func (level Level) KeepsOutput() bool {
 	return level == LevelRuntimeError || level == LevelDevError
 }

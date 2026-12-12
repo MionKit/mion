@@ -78,7 +78,7 @@ var notSuppressible = map[string]bool{
 	CodeDowngradeErrorAlreadyWarning:   true,
 }
 
-// Downgradeable reports whether a directive may lower code to a warning: only a LevelRuntimeError or LevelDevError has output to keep.
+// Downgradeable reports whether a directive may lower code to a warning: only an error that keeps output may.
 // The caller reports LevelError, Warning or Info, and unknown codes each as its own comment-downgrade-error-* code, because the fix differs.
 func Downgradeable(code string) bool {
 	definition, registered := Definitions[code]

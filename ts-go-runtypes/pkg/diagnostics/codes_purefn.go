@@ -4,8 +4,8 @@ package diagnostics
 //
 // The family is NOT fatal as a block: the levels below are what the emitter actually does. A purity
 // violation compiles the offending body and ships it (walker.go emits the purity codes without
-// withholding the entry), and a missing dep ships a file that throws on the call. Broken OUTPUT
-// rather than absent output is LevelDevError for a refused body (LevelRuntimeError for a missing dep): it still fails a build by default, but a consumer
+// withholding the entry), and a missing dep ships a file that throws on the call. Broken, not absent, OUTPUT
+// (LevelDevError for a refused body, LevelRuntimeError for a missing dep) fails a build by default, but a consumer
 // may stand it down, because the body was going to ship either way.
 const (
 	// CodeDestructuredParam: buildPureFnEntry returns no entry, so no module is written and the call
