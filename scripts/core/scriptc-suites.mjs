@@ -120,7 +120,7 @@ const SUITES = [
   {name: 'overrides/overrides', noCompile: 0, noRun: 2},
   {
     name: 'id-integrity/dataonly',
-    noCompile: 41,
+    noCompile: 34,
     noRun: 0,
     idIntegrity: {
       describe: 'id-integrity / DataOnly — createValidateFn<DataOnly<T>>() validates the same samples as createValidateFn<T>()',
@@ -141,7 +141,7 @@ const SUITES = [
   },
   {
     name: 'id-integrity/validators',
-    noCompile: 41,
+    noCompile: 34,
     noRun: 0,
     idIntegrity: {
       describe: 'id-integrity / validators — value-first schema ↔ type-first resolve one cached factory',
