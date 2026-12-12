@@ -6,7 +6,10 @@ import {soakTestTimeout} from '../core/soakBudget.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
 const soakMs = Number(process.env.MION_FUZZ_TYPEDEMIT_SOAK_MS ?? 0);
-const replaySeeds = (process.env.MION_FUZZ_TYPEDEMIT_TYPE_SEEDS ?? '').split(',').filter(Boolean).map(Number);
+const replayTexts = (process.env.MION_FUZZ_TYPEDEMIT_TYPE_SEEDS ?? '').split(',').filter(Boolean);
+const badSeed = replayTexts.find((text) => !Number.isInteger(Number(text)));
+if (badSeed !== undefined) throw new Error(`MION_FUZZ_TYPEDEMIT_TYPE_SEEDS: '${badSeed}' is not an integer type seed`);
+const replaySeeds = replayTexts.map(Number);
 // Type seeds a 10 minute soak found failing, one per class, on the target that showed it.
 const REGRESSION_TYPE_SEEDS = {
   plain: [
