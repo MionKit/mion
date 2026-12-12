@@ -26,7 +26,7 @@ func TestUsePureFn_TypedFetch(t *testing.T) {
 	root := []ExtraRoot{{ID: "obj", VariantSuffix: constants.ValidateVariantSuffix(typedInput), Options: typedInput}}
 	for _, tc := range []struct{ family, id string }{
 		{"validate", purefnids.IsUUID},
-		{"validateStrict", purefnids.CountEnumKeys},
+		{"validateStrict", purefnids.HasUnknownKeysFromArray},
 	} {
 		t.Run(tc.family, func(t *testing.T) {
 			typed := joinEntries(t, FamilyByKey(tc.family).Collect(dump, RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}, root))

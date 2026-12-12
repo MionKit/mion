@@ -177,6 +177,10 @@ func callCheckUnknownPropertiesForHas(rt *reflection.RunType, ctx *EmitContext, 
 // countFastPathN returns N and whether `countEnumKeys(v) === N` is sound; it registers nothing in the closure prologue.
 // Validation must prove all N present, and non-RT props are never validated.
 func countFastPathN(rt *reflection.RunType, ctx *EmitContext) (int, bool) {
+	// scriptc compares `v.constructor` dynamically, which is slower natively than the key scan it would skip.
+	if ctx.Scriptc() {
+		return 0, false
+	}
 	rtNames, allNames := collectObjectChildNames(rt, ctx)
 	rtChildren := dedupSortStrings(rtNames)
 	allChildren := dedupSortStrings(allNames)

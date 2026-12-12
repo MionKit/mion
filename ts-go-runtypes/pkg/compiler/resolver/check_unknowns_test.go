@@ -8,6 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/resolver"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
@@ -704,6 +705,45 @@ func TestCheckUnknowns_StrictCountHoldsOnPlainObjectsOnly_Value(t *testing.T) {
 	assertStrictCountHoldsOnPlainObjectsOnly(t, scanEntryModules(t, `import {createValidateFn} from '@mionjs/run-types';`+accessorGateClasses+`
 export const isPlain = createValidateFn(plain, {checkUnknowns: true});
 export const isGetter = createValidateFn(withGetter, {checkUnknowns: true});
+`))
+}
+
+const scanOnlyShape = `interface User {a: string; b: number}
+const user: User = {a: 'x', b: 1};
+`
+
+func scriptcEntryModules(t *testing.T, source string) map[string]string {
+	t.Helper()
+	return scanFilesWithTarget(t, map[string]string{"entry.ts": source}, constants.TargetScriptc).EntryModules
+}
+
+func assertScriptcScansKeysOnly(t *testing.T, modules map[string]string) {
+	t.Helper()
+	for name, body := range modules {
+		if strings.Contains(body, "constructor === Object") || strings.Contains(body, "cntEK") {
+			t.Errorf("%s under scriptc must skip the key-count fast path:\n%s", name, body)
+		}
+	}
+	// The typed validator answers from hUKFA, the error report lists names from gUKFA.
+	for _, scan := range []string{"!(hUKFA(v, ", "gUKFA(v, "} {
+		if _, ok := findEntryWith(modules, scan); !ok {
+			t.Errorf("no entry scans the key names with %q\nmodules: %v", scan, keys(modules))
+		}
+	}
+}
+
+// scriptc compares `v.constructor` dynamically, so its strict checks scan the key names instead.
+func TestCheckUnknowns_ScriptcScansKeysOnly_Static(t *testing.T) {
+	assertScriptcScansKeysOnly(t, scriptcEntryModules(t, `import {createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';
+`+scanOnlyShape+`export const isUser = createValidateFn<User>(undefined, {checkUnknowns: true, typedInput: true});
+export const userErrors = createGetValidationErrorsFn<User>(undefined, {checkUnknowns: true});
+`))
+}
+
+func TestCheckUnknowns_ScriptcScansKeysOnly_Value(t *testing.T) {
+	assertScriptcScansKeysOnly(t, scriptcEntryModules(t, `import {createValidateFn, createGetValidationErrorsFn} from '@mionjs/run-types';
+`+scanOnlyShape+`export const isUser = createValidateFn(user, {checkUnknowns: true, typedInput: true});
+export const userErrors = createGetValidationErrorsFn(user, {checkUnknowns: true});
 `))
 }
 
