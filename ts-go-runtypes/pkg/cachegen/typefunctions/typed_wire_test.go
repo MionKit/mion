@@ -308,7 +308,12 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		{Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: makeRef("str")},
 		{Kind: reflection.KindIndexSignature, Child: makeRef("str")},
 	}}
+	spreadTuple := &reflection.RunType{ID: "spr", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Child: makeRef("num")},
+		{Kind: reflection.KindTupleMember, Flags: []string{"rest"}, Child: makeRef("str")},
+	}}
 	refs := map[string]*reflection.RunType{
+		"spr":   spreadTuple,
 		"num":   numRT,
 		"mix":   mixedObj,
 		"same":  sameObj,
@@ -326,29 +331,35 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		tag        string
 		typedInput bool
 		want       bool
+		fixed      bool
 	}{
-		{"pjs/plain", plainObj, "pjs", false, false},
-		{"pjs/union", unionRT, "pjs", false, true},
-		{"pjs/indexed", indexedObj, "pjs", false, false},
-		{"ruk/plain", plainObj, "ruk", false, false},
-		{"ruk/nonData", nonDataObj, "ruk", false, true},
-		{"ruk/indexed", indexedObj, "ruk", false, true},
-		{"rjs/typed/plain", plainObj, "rjs", true, false},
-		{"rjs/typed/union", unionRT, "rjs", true, true},
-		{"prs/typed/plain", plainObj, "prs", true, false},
-		{"prs/typed/indexed", indexedObj, "prs", true, false},
-		{"pjs/quotedOptional", quotedOptional, "pjs", false, false},
-		{"rjs/typed/quotedOptional", quotedOptional, "rjs", true, false},
-		{"prst/typed/branded", brandRT, "prst", true, false},
-		{"pjs/mixedIndexSig", mixedObj, "pjs", false, true},
-		{"prs/typed/mixedIndexSig", mixedObj, "prs", true, true},
-		{"pjs/sameIndexSig", sameObj, "pjs", false, false},
+		{"pjs/plain", plainObj, "pjs", false, false, false},
+		{"pjs/union", unionRT, "pjs", false, true, false},
+		{"pjs/indexed", indexedObj, "pjs", false, false, false},
+		{"ruk/plain", plainObj, "ruk", false, false, false},
+		{"ruk/nonData", nonDataObj, "ruk", false, true, false},
+		{"ruk/indexed", indexedObj, "ruk", false, true, false},
+		{"rjs/typed/plain", plainObj, "rjs", true, false, false},
+		{"rjs/typed/union", unionRT, "rjs", true, true, false},
+		{"prs/typed/plain", plainObj, "prs", true, false, false},
+		{"prs/typed/indexed", indexedObj, "prs", true, false, false},
+		{"pjs/quotedOptional", quotedOptional, "pjs", false, false, false},
+		{"rjs/typed/quotedOptional", quotedOptional, "rjs", true, false, false},
+		{"prst/typed/branded", brandRT, "prst", true, false, false},
+		{"pjs/mixedIndexSig", mixedObj, "pjs", false, true, false},
+		{"prs/typed/mixedIndexSig", mixedObj, "prs", true, true, false},
+		{"pjs/sameIndexSig", sameObj, "pjs", false, false, false},
+		{"pjs/spreadTuple", spreadTuple, "pjs", false, true, false},
+		{"pjs/spreadTuple/fixed", spreadTuple, "pjs", false, false, true},
+		{"prs/typed/spreadTuple", spreadTuple, "prs", true, true, false},
+		{"prs/typed/spreadTuple/fixed", spreadTuple, "prs", true, false, true},
 	}
 	for _, tc := range cases {
 		w := &Walker{
-			RootType:  tc.rt,
-			FamilyTag: tc.tag,
-			RefTable:  refs,
+			RootType:    tc.rt,
+			FamilyTag:   tc.tag,
+			RefTable:    refs,
+			FixedTuples: tc.fixed,
 		}
 		if tc.typedInput {
 			w.VariantOptions = map[string]bool{constants.TypedInputOption: true}
