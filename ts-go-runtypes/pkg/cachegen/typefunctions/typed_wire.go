@@ -1151,7 +1151,8 @@ func emitTypedWireIndexLoop(signatures []*reflection.RunType, ctx *EmitContext, 
 			writeGuarded(&body, synthetic)
 		}
 		body.WriteString(catchAll[0].code)
-	case len(guarded) > 0 && parse:
+	case len(guarded) > 0 && (parse || ctx.Scriptc()):
+		// Under scriptc the typed record has no slot for the key, and dropping it would hide it from validation.
 		writeGuarded(&body, guarded)
 		body.WriteString(throwInvalidAt("never", v))
 	default:
