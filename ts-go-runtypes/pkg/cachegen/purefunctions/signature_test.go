@@ -268,7 +268,7 @@ func TestSignatureOf_EveryTypeNameKindHasARow(t *testing.T) {
 			t.Errorf("type node kind %v has no row in signatureTypeKinds", kind)
 		}
 	}
-	prog, typeChecker, abs := overlayProgram(t, map[string]string{"a.ts": registrars + signatureTypeKindsSample, "types.ts": "export type Q = string;"})
+	prog, typeChecker, _ := overlayProgram(t, map[string]string{"a.ts": registrars + signatureTypeKindsSample, "types.ts": "export type Q = string;"})
 	reader := &signatureReader{ctx: newResolveCtx(typeChecker, marker.WithDefaults(marker.Options{FS: prog.FS}), false), aliases: map[string]bool{}}
 	var fn *ast.Node
 	seen := map[ast.Kind]bool{}
@@ -289,7 +289,7 @@ func TestSignatureOf_EveryTypeNameKindHasARow(t *testing.T) {
 		node.ForEachChild(walk)
 		return false
 	}
-	prog.SourceFile(abs[0]).AsNode().ForEachChild(walk)
+	prog.SourceFile(tspath.CombinePaths(prog.Cwd, "a.ts")).AsNode().ForEachChild(walk)
 	for kind := range signatureTypeKinds {
 		if !seen[kind] {
 			t.Errorf("kind %v has a row but the sample never writes one", kind)

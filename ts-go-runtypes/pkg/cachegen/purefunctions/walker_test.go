@@ -1,13 +1,11 @@
 package purefunctions
 
 import (
-	"context"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/microsoft/typescript-go/shim/checker"
-	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures"
@@ -66,43 +64,11 @@ func extractFromOverlayWith(t *testing.T, files map[string]string, mutate func(*
 	return ExtractFromProgramCached(typeChecker, markerOpts, prog, abs, NewFileCache(true))
 }
 
-// overlayProgram builds the fixture program extractFromOverlay runs over; abs keeps the caller's file order.
+// overlayProgram builds the fixture program extractFromOverlay runs over; abs is sorted by path.
 func overlayProgram(t *testing.T, files map[string]string) (*program.Program, *checker.Checker, []string) {
 	t.Helper()
-	cwd := tspath.NormalizePath(t.TempDir())
-	// A package.json at the root gives every fixture file a stable id: the id
-	// rule names the package a file belongs to, and a test that asserts one
-	// should not be reading a temp directory name.
-	overlay := map[string]string{tspath.ResolvePath(cwd, "package.json"): `{"name": "` + testPackageName + `"}`}
-	abs := []string{}
-	for name, source := range files {
-		path := tspath.ResolvePath(cwd, name)
-		overlay[path] = source
-		abs = append(abs, path)
-	}
-	// Overlay the real marker package; never a root (module resolution pulls
-	// it in), so the caller's first file stays at abs[0] (some tests index in).
-	for rel, content := range realMarkerFiles(t) {
-		overlay[tspath.ResolvePath(cwd, rel)] = content
-	}
-	prog, err := program.NewInferred(program.Options{
-		Cwd:            cwd,
-		SingleThreaded: true,
-		Overlay:        overlay,
-	}, abs)
-	if err != nil {
-		t.Fatalf("program.NewInferred: %v", err)
-	}
-	typeChecker, releaseLease := prog.TS.GetTypeChecker(context.Background())
-	if typeChecker == nil {
-		t.Fatalf("program.TS.GetTypeChecker returned nil")
-	}
-	t.Cleanup(func() {
-		if releaseLease != nil {
-			releaseLease()
-		}
-	})
-	return prog, typeChecker, abs
+	prog, abs := programForSources(t, files)
+	return prog, programChecker(t, prog), abs
 }
 
 func TestExtract_HappyPath_FunctionExpression(t *testing.T) {

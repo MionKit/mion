@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 )
@@ -305,8 +306,8 @@ export function sample(p: string) {
 // sampleCopier parses source as sample.ts and returns a copier rooted at its one exported function.
 func sampleCopier(t *testing.T, source string) (*typeCopier, *ast.SourceFile, *ast.Node) {
 	t.Helper()
-	prog, typeChecker, abs := overlayProgram(t, map[string]string{"sample.ts": source})
-	sourceFile := prog.SourceFile(abs[0])
+	prog, typeChecker, _ := overlayProgram(t, map[string]string{"sample.ts": source})
+	sourceFile := prog.SourceFile(tspath.CombinePaths(prog.Cwd, "sample.ts"))
 	var root *ast.Node
 	for _, statement := range sourceFile.Statements.Nodes {
 		if statement.Kind == ast.KindFunctionDeclaration {
