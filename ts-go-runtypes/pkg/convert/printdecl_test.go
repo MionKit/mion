@@ -11,6 +11,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/tspath"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
@@ -113,6 +114,73 @@ export type Wallet = {main: Money; history: Money[]};
 	if !strings.Contains(printed, "export declare class Money") || !strings.Contains(printed, "#private;") {
 		t.Errorf("the class must print by its own name with its private marker:\n%s", printed)
 	}
+}
+
+// Statics come from a Go map: each fresh session must still give every node, statics included, the same id
+// in the same place.
+func TestSerialize_StaticMemberIDsAreTheSameEverySession(t *testing.T) {
+	source := `export declare class Money {
+  #private;
+  amount: number;
+  add(other: Money): Money;
+  static #count;
+  static readonly ZERO: Money;
+  static zero(): Money;
+  static from(cents: number): Money;
+  static get count(): number;
+}
+export type Wallet = {main: Money; history: Money[]};
+`
+	first := walkedIDs(t, source, "Wallet")
+	if !strings.Contains(first, "static zero") || !strings.Contains(first, "static from") {
+		t.Fatalf("the walk must reach the static members:\n%s", first)
+	}
+	for run := range 6 {
+		if again := walkedIDs(t, source, "Wallet"); again != first {
+			t.Fatalf("session %d gave other ids:\n%s\nfirst session:\n%s", run+2, again, first)
+		}
+	}
+}
+
+// A static the member loop drops (`static #x`) must not take the slot a projected static's id is made from.
+func TestSerialize_DroppedStaticKeepsOtherStaticIDs(t *testing.T) {
+	const tail = `
+  static zero(): Money;
+}
+export type Wallet = {main: Money};
+`
+	plain := walkedIDs(t, "export declare class Money {"+tail, "Wallet")
+	withPrivate := walkedIDs(t, "export declare class Money {\n  static #count;"+tail, "Wallet")
+	if plain != withPrivate || !strings.Contains(plain, "static zero") {
+		t.Errorf("a dropped `static #count` moved the other ids:\n%s\nwithout it:\n%s", withPrivate, plain)
+	}
+}
+
+// walkedIDs serializes the named alias of main.ts in a fresh session and lists every reached node in walk order.
+func walkedIDs(t *testing.T, source, name string) string {
+	t.Helper()
+	prog, session, cwd := setupConvert(t, map[string]string{"main.ts": source})
+	defer session.Close()
+	typeChecker := session.Checker()
+	for _, statement := range prog.SourceFile(tspath.ResolvePath(cwd, "main.ts")).Statements.Nodes {
+		if statement.Kind != ast.KindTypeAliasDeclaration || statement.Name().Text() != name {
+			continue
+		}
+		symbol := typeChecker.GetSymbolAtLocation(statement.Name())
+		root := session.Cache().SerializeTopLevel(checker.Checker_getDeclaredTypeOfSymbol(typeChecker, symbol))
+		var lines []string
+		reflection.WalkGraph(root, session.Cache().NodesView(), func(node *reflection.RunType) reflection.WalkAction {
+			static := ""
+			if node.IsStatic {
+				static = "static "
+			}
+			lines = append(lines, node.ID+" "+static+node.Name)
+			return reflection.WalkContinue
+		})
+		return strings.Join(lines, "\n")
+	}
+	t.Fatalf("no alias %s", name)
+	return ""
 }
 
 func TestDeclPrinter_ClassAccessorsKeepTheirForm(t *testing.T) {
