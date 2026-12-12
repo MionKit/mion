@@ -1555,6 +1555,15 @@
       "example": null
     },
     {
+      "code": "scriptc-union-not-discriminated",
+      "subsystem": "scriptc",
+      "level": "warning",
+      "headline": "The objects in union `{type}` share no literal field that tells them apart, so its JSON functions run on scriptc's slower dynamic tier: add one, such as `kind: 'a'`.",
+      "summary": "Under `target: 'scriptc'` mion reads each object in a union through its own type, which scriptc compiles to fast native code. It picks the object by a discriminant: a required field every object member declares with a different literal value. Without one, the JSON form merges the objects into one record that no single member type describes, so these functions stay untyped and scriptc runs them on its dynamic tier. They still work. Add a literal field to each object to make them typed.",
+      "fix": "import {createJsonEncoderFn} from '@mionjs/run-types';\ntype Shape = {kind: 'circle'; r: number; at: Date} | {kind: 'square'; side: number; at: Date};\nexport const encodeShape = createJsonEncoderFn<Shape>();",
+      "example": "import {createJsonEncoderFn} from '@mionjs/run-types';\ntype Shape = {r: number; at: Date} | {side: number; at: Date};\nexport const encodeShape = createJsonEncoderFn<Shape>();"
+    },
+    {
       "code": "internal-json-primitive-missing",
       "subsystem": "internal",
       "level": "runtimeError",

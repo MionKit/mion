@@ -206,6 +206,9 @@ type Walker struct {
 	FixedTuples bool
 	// Scriptc mirrors RenderOpts.Scriptc, read through EmitContext.Scriptc.
 	Scriptc bool
+	// mergedViews names the locals holding a union's merged wire record: a member requires a prop the record
+	// marks optional, so a typed decode reads it with a TS-only `!`.
+	mergedViews map[string]bool
 	// CrossFamilyDeps records the cross-family RT lookups this function reaches via
 	// registerRTLookup: childIDs whose family-tag prefix differs from this walker's
 	// own InnerPrefix, as when a serializer body references a validator entry to
@@ -745,15 +748,15 @@ func (w *Walker) useLooseInner() bool {
 	}
 	if w.FamilyTag == "pjs" {
 		if (w.RootType.Kind == reflection.KindUnion && !w.scriptcTypedUnionRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
-			return hasTemplateKeyedIndexSig(node, w.resolveRef)
+			return hasTemplateKeyedIndexSig(node, w.resolveRef) || hasMixedIndexSigObject(node, w.resolveRef)
 		}) {
 			return true
 		}
 	}
 	if w.FamilyTag == "ruk" || w.FamilyTag == "ruks" || w.FamilyTag == "rukr" {
-		if w.RootType.Kind == reflection.KindUnion || w.hasReachableNode(func(node *reflection.RunType) bool {
+		if (w.RootType.Kind == reflection.KindUnion && !w.Scriptc) || w.hasReachableNode(func(node *reflection.RunType) bool {
 			if w.Scriptc {
-				return hasTemplateKeyedIndexSig(node, w.resolveRef)
+				return hasTemplateKeyedIndexSig(node, w.resolveRef) || hasMixedIndexSigObject(node, w.resolveRef)
 			}
 			return node.Kind == reflection.KindIndexSignature ||
 				node.SubKind == reflection.SubKindMap ||
@@ -770,8 +773,8 @@ func (w *Walker) useLooseInner() bool {
 		return true
 	}
 	if w.TypedInput() && (w.FamilyTag == "rjs" || w.FamilyTag == "prs" || w.FamilyTag == "prst" || w.FamilyTag == "pruk") {
-		if (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion) || w.hasReachableNode(func(node *reflection.RunType) bool {
-			return hasTemplateKeyedIndexSig(node, w.resolveRef)
+		if (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion && !w.scriptcTypedUnionDecodeRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
+			return hasTemplateKeyedIndexSig(node, w.resolveRef) || hasMixedIndexSigObject(node, w.resolveRef)
 		}) {
 			return true
 		}
@@ -787,6 +790,16 @@ func (w *Walker) scriptcTypedUnionRoot() bool {
 	// A bare walker: the probe must not report the layout's diagnostics a second time.
 	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Scriptc: true}}
 	return buildFlatLayout(w.RootType, probe).typedObjectArms(probe)
+}
+
+// scriptcTypedUnionDecodeRoot reports whether scriptc decodes the typed-input root union member by member.
+func (w *Walker) scriptcTypedUnionDecodeRoot() bool {
+	if !w.Scriptc {
+		return false
+	}
+	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Scriptc: true, VariantOptions: w.VariantOptions}}
+	_, ok := typedWireUnionLayout(w.RootType, probe)
+	return ok
 }
 
 func (w *Walker) hasReachableNode(match func(*reflection.RunType) bool) bool {
