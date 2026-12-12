@@ -3,44 +3,60 @@ package resolver
 import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
-// scriptc gives a data type a function slot once a value with an optional function member flows into it, then refuses
-// to JSON.stringify it (SC3001). The `unknown` cast that dodges it costs encode speed, so only an encoded type such a
-// flow reaches, or one holding it, gets it. Typed output is what scriptc builds, with or without its target.
+// scriptc gives a data type a function slot once a value with an optional function member flows into it, even through
+// other types first, then refuses to JSON.stringify it (SC3001). The `unknown` cast that dodges it costs encode speed,
+// so only an encoded type such a flow reaches, or one holding it, gets it. Typed output is what scriptc builds, with or
+// without its target.
 
-// encodedRoot is one site's encoded type under the checker that resolved it.
+// encodedRoot is one encoder site's type under the checker that resolved it.
 type encodedRoot struct {
 	owner        *checker.Checker
 	typeArgument *checker.Type
 }
 
-// stringifyFlow is a holder-typed value met where the code expects `expected`; a nil actual is a generic value.
+// stringifyFlow is a value of type actual met where the code expects `expected`; a nil actual is a generic value.
 type stringifyFlow struct {
 	expected, actual *checker.Type
 }
 
 // stringifyCastMemo holds one checker's scan; checkers never mix types.
 type stringifyCastMemo struct {
-	holders []*checker.Type
-	flows   []stringifyFlow
-	scanned bool
-	reach   map[*checker.Type][]*checker.Type
+	// tainted starts as the types with an optional function member and grows with every type a flow carries one into;
+	// received holds only the grown part.
+	tainted, received map[*checker.Type]bool
+	reach             map[*checker.Type][]*checker.Type
 }
 
-// noteScriptcStringifyRoot records a site's encoded type; an id with a typeless site keeps the cast.
-func (sess *Session) noteScriptcStringifyRoot(id string, owner *checker.Checker, typeArgument *checker.Type) {
-	if !sess.opts.EmitMode.EmitsTypes() {
+// noteScriptcStringifyRoot records an encoder site's type; an id with a typeless site keeps the cast.
+func (sess *Session) noteScriptcStringifyRoot(id string, owner *checker.Checker, typeArgument *checker.Type, demand []protocol.SiteDemand) {
+	if !sess.opts.EmitMode.EmitsTypes() || !demandsJsonEncoder(demand) {
 		return
 	}
 	if sess.scriptcEncodedRoots == nil {
 		sess.scriptcEncodedRoots = map[string][]encodedRoot{}
 	}
 	sess.scriptcEncodedRoots[id] = append(sess.scriptcEncodedRoots[id], encodedRoot{owner, typeArgument})
+	sess.plainStringifyIDs = nil
+}
+
+func demandsJsonEncoder(demand []protocol.SiteDemand) bool {
+	for _, siteDemand := range demand {
+		if composite, ok := constants.JsonCompositeByTag(siteDemand.FamilyTag); ok && composite.OpName == "jsonEncoder" {
+			return true
+		}
+	}
+	return false
 }
 
 // scriptcPlainStringifyIDs lists the ids whose every site's encoded type no optional function member flow reaches.
 func (sess *Session) scriptcPlainStringifyIDs() map[string]bool {
+	if sess.plainStringifyIDs != nil {
+		return sess.plainStringifyIDs
+	}
 	plain := map[string]bool{}
 	for id, roots := range sess.scriptcEncodedRoots {
 		needsCast := false
@@ -54,6 +70,7 @@ func (sess *Session) scriptcPlainStringifyIDs() map[string]bool {
 			plain[id] = true
 		}
 	}
+	sess.plainStringifyIDs = plain
 	return plain
 }
 
@@ -63,58 +80,8 @@ func (sess *Session) mayHoldUpcastFunction(owner *checker.Checker, typeArgument 
 		return true
 	}
 	memo := sess.stringifyCastMemoFor(owner)
-	if len(memo.holders) == 0 {
-		return false
-	}
-	for _, target := range memo.reachable(sess, owner, typeArgument) {
-		if checker.Type_flags(target)&checker.TypeFlagsObject == 0 || !memo.fitsAnyHolder(owner, target) {
-			continue
-		}
-		sess.scanStringifyFlows(owner, memo)
-		for _, flow := range memo.flows {
-			if memo.flowReaches(sess, owner, flow, target) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func (memo *stringifyCastMemo) fitsAnyHolder(owner *checker.Checker, target *checker.Type) bool {
-	for _, holder := range memo.holders {
-		if holder != target && checker.Checker_isTypeAssignableTo(owner, holder, target) {
-			return true
-		}
-	}
-	return false
-}
-
-// flowReaches reports whether the flow expects target somewhere and carries a holder that fits it.
-func (memo *stringifyCastMemo) flowReaches(sess *Session, owner *checker.Checker, flow stringifyFlow, target *checker.Type) bool {
-	expectsTarget := false
-	for _, expected := range memo.reachable(sess, owner, flow.expected) {
-		if expected == target {
-			expectsTarget = true
-			break
-		}
-	}
-	if !expectsTarget {
-		return false
-	}
-	if flow.actual == nil {
-		return true
-	}
-	for _, actual := range memo.reachable(sess, owner, flow.actual) {
-		if actual != target && memo.isHolder(actual) && checker.Checker_isTypeAssignableTo(owner, actual, target) {
-			return true
-		}
-	}
-	return false
-}
-
-func (memo *stringifyCastMemo) isHolder(tsType *checker.Type) bool {
-	for _, holder := range memo.holders {
-		if holder == tsType {
+	for _, member := range memo.reachable(sess, owner, typeArgument) {
+		if memo.received[member] {
 			return true
 		}
 	}
@@ -135,66 +102,110 @@ func (memo *stringifyCastMemo) reachable(sess *Session, owner *checker.Checker, 
 	return found
 }
 
-// stringifyCastMemoFor collects, once per checker, the non-default-lib object types with an optional function member.
+// stringifyCastMemoFor scans once per checker: the types with an optional function member, then every flow, then
+// spreads the taint along the flows until no new type receives it.
 func (sess *Session) stringifyCastMemoFor(owner *checker.Checker) *stringifyCastMemo {
 	if memo, ok := sess.stringifyCastMemos[owner]; ok {
 		return memo
 	}
-	memo := &stringifyCastMemo{reach: map[*checker.Type][]*checker.Type{}}
+	memo := &stringifyCastMemo{
+		tainted:  map[*checker.Type]bool{},
+		received: map[*checker.Type]bool{},
+		reach:    map[*checker.Type][]*checker.Type{},
+	}
+	if sess.stringifyCastMemos == nil {
+		sess.stringifyCastMemos = map[*checker.Checker]*stringifyCastMemo{}
+	}
+	sess.stringifyCastMemos[owner] = memo
 	seen := map[*checker.Type]bool{}
 	sess.forEachProgramNode(func(node *ast.Node) {
 		if written := writtenTypeOf(owner, node); written != nil && !seen[written] {
 			seen[written] = true
 			if hasOptionalFunctionMember(owner, written) {
-				memo.holders = append(memo.holders, written)
+				memo.tainted[written] = true
 			}
 		}
 	})
-	if sess.stringifyCastMemos == nil {
-		sess.stringifyCastMemos = map[*checker.Checker]*stringifyCastMemo{}
+	if len(memo.tainted) == 0 {
+		return memo
 	}
-	sess.stringifyCastMemos[owner] = memo
+	flows := sess.scanStringifyFlows(owner)
+	for changed := true; changed; {
+		changed = false
+		for _, flow := range flows {
+			if memo.spread(sess, owner, flow) {
+				changed = true
+			}
+		}
+	}
 	return memo
 }
 
-// scanStringifyFlows collects, once per checker, each holder-typed expression the code expects as another type.
-func (sess *Session) scanStringifyFlows(owner *checker.Checker, memo *stringifyCastMemo) {
-	if memo.scanned {
-		return
+// spread taints each object type the flow expects that a tainted type it carries fits; a generic value may carry any.
+func (memo *stringifyCastMemo) spread(sess *Session, owner *checker.Checker, flow stringifyFlow) bool {
+	var carried []*checker.Type
+	if flow.actual == nil {
+		for tainted := range memo.tainted {
+			carried = append(carried, tainted)
+		}
+	} else {
+		for _, member := range memo.reachable(sess, owner, flow.actual) {
+			if memo.tainted[member] {
+				carried = append(carried, member)
+			}
+		}
 	}
-	memo.scanned = true
+	if len(carried) == 0 {
+		return false
+	}
+	changed := false
+	for _, expected := range memo.reachable(sess, owner, flow.expected) {
+		if memo.received[expected] || checker.Type_flags(expected)&checker.TypeFlagsObject == 0 {
+			continue
+		}
+		for _, source := range carried {
+			if source != expected && checker.Checker_isTypeAssignableTo(owner, source, expected) {
+				memo.received[expected] = true
+				memo.tainted[expected] = true
+				changed = true
+				break
+			}
+		}
+	}
+	return changed
+}
+
+// scanStringifyFlows lists each expression the code expects as another object type.
+func (sess *Session) scanStringifyFlows(owner *checker.Checker) []stringifyFlow {
+	var flows []stringifyFlow
+	note := func(expected *checker.Type, node *ast.Node) {
+		if expected == nil || checker.Type_flags(expected)&(checker.TypeFlagsObject|checker.TypeFlagsIntersection|checker.TypeFlagsUnion) == 0 {
+			return
+		}
+		actual := owner.GetTypeAtLocation(node)
+		if actual == nil || actual == expected {
+			return
+		}
+		// scriptc instantiates a generic per call, so a generic value may hold anything its callers pass.
+		if checker.Type_flags(actual)&checker.TypeFlagsInstantiable != 0 {
+			flows = append(flows, stringifyFlow{expected: expected})
+			return
+		}
+		if checker.Type_flags(actual)&(checker.TypeFlagsObject|checker.TypeFlagsIntersection|checker.TypeFlagsUnion) != 0 {
+			flows = append(flows, stringifyFlow{expected: expected, actual: actual})
+		}
+	}
 	sess.forEachProgramNode(func(node *ast.Node) {
 		if !ast.IsExpressionNode(node) {
 			return
 		}
-		memo.noteFlow(sess, owner, checker.Checker_getContextualType(owner, node, checker.ContextFlagsNone), node)
+		note(checker.Checker_getContextualType(owner, node, checker.ContextFlagsNone), node)
 		// `w as unknown as Data` passes `unknown` between its casts, so the chain's own type is what the value meets.
 		if ast.IsAssertionExpression(node) {
-			memo.noteFlow(sess, owner, owner.GetTypeAtLocation(node), ast.SkipOuterExpressions(node, ast.OEKAll))
+			note(owner.GetTypeAtLocation(node), ast.SkipOuterExpressions(node, ast.OEKAll))
 		}
 	})
-}
-
-// noteFlow keeps the flow of the value at node into expected when the value's type holds a holder.
-func (memo *stringifyCastMemo) noteFlow(sess *Session, owner *checker.Checker, expected *checker.Type, node *ast.Node) {
-	if expected == nil {
-		return
-	}
-	actual := owner.GetTypeAtLocation(node)
-	if actual == nil || actual == expected {
-		return
-	}
-	// scriptc instantiates a generic per call, so a generic value may hold anything its callers pass.
-	if checker.Type_flags(actual)&checker.TypeFlagsInstantiable != 0 {
-		memo.flows = append(memo.flows, stringifyFlow{expected: expected})
-		return
-	}
-	for _, member := range memo.reachable(sess, owner, actual) {
-		if memo.isHolder(member) {
-			memo.flows = append(memo.flows, stringifyFlow{expected: expected, actual: actual})
-			return
-		}
-	}
+	return flows
 }
 
 // forEachProgramNode visits every node of every source file outside the default lib.

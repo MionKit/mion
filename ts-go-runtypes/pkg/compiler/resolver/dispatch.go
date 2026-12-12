@@ -684,6 +684,8 @@ func (sess *Session) opScanFiles(request protocol.Request, metrics *protocol.Met
 			var homes *runtype.RowHomes
 			if request.IncludeEntryModules {
 				sess.scanAllProgramFiles()
+				// The full scan can add encoder sites that need the stringify cast.
+				rtOpts.PlainStringifyIDs = sess.scriptcPlainStringifyIDs()
 				homes = runtype.PlanRowHomes(protocol.Dump{RunTypes: sess.cache.Dump(), Sites: sess.Sites()}, sess.reflectionModuleFor, sess.opts.FixedTuples)
 			}
 			modules, _, modulesErr := sess.collectEntryModules(scoped, homes, rtOpts, purefunctions.CollectEntries(allPureFns, sess.opts.EmitMode), metrics)

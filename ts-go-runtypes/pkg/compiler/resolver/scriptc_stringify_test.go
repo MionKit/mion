@@ -74,6 +74,12 @@ const w: W = {id: 'x'};
 function up<T extends Data>(x: T): Data { return x; }
 export const got = up(w);
 `, true},
+		{"two steps through another data type", `interface W {id: string; make?: () => unknown}
+const w: W = {id: 'x'};
+const items: {id: string; note?: string}[] = [w];
+const take = (d: Data): string => d.id;
+export const taken = take(items[0]!);
+`, true},
 		{"subtype that never flows into the data type", `interface WithFn extends Data {make?: () => unknown}
 export const w: WithFn = {id: 'x'};
 `, false},

@@ -411,7 +411,7 @@ func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagno
 		))
 	}
 	sess.rememberIDOrigin(id, pending)
-	sess.noteScriptcStringifyRoot(id, pending.owner, pending.typeArgument)
+	sess.noteScriptcStringifyRoot(id, pending.owner, pending.typeArgument, pending.demand)
 	var classReg *protocol.ClassRegistration
 	if pending.classReg != nil {
 		registration := pending.classReg.reg
