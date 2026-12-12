@@ -67,6 +67,31 @@ Investigate and bring options to the owner before building any:
 For each option: what the resolver must change, what happens to format ids, `DataOnly` / `StripRunTypeMeta`, user
 code, `.d.ts` output, and scriptc.
 
+## Metadata options (investigated, awaiting the owner's pick)
+
+Probes: tsc 6.0.3 declaration emit, and the fork's compiler with the brand fix.
+
+| Option | Resolver change | Format ids | `DataOnly` / `StripRunTypeMeta` | User code / `.d.ts` | scriptc |
+| --- | --- | --- | --- | --- | --- |
+| A. Named wrapper (`interface FormattedSet<T, P> extends Set<T> {}`) | Match the interface by name, read `P` from the type arguments | Same inputs, from type args instead of members | Wrapper is structurally the base: no stripping needed | Same spelling; `.d.ts` keeps `FormattedSet<string, P>` | `Set` / `Map` wrappers compile; an `Array` wrapper is a dynamic slot (SC6104), so needs another fork fix |
+| B. JSDoc tag or value-first only | New reader for tags, or params kept at run time | Tag text or run-time value | Nothing to strip | Breaks type-first use; no tag spot on a tuple item or generic argument | No effect |
+| C. Keep the phantom brand, one encoding | None | Unchanged | Unchanged (still strips) | Unchanged | Compiles once the fork fix ships |
+
+Findings that rule things in or out:
+
+- A: TypeScript ignores an unused type parameter, so `FormattedSet<string, {minItems: 1}>` and
+  `FormattedSet<string, {maxItems: 2}>` assign to each other. Today's brand tells them apart.
+- A: a tuple can only be wrapped as `interface X extends [number, string] {}`. It keeps `length: 2` but is no longer a
+  tuple type for the checker, so the resolver and scriptc treat it as a plain object.
+- A: the wrapper survives `Pick`, `Partial` and inferred object types (`.d.ts` keeps the name). It is lost through
+  array methods (`filter` returns `number[]`), the same as the brand.
+- B: a type with no declaration (tuple item, generic argument, inferred type) has nowhere to put a tag.
+- `type F<B, P> = B` returns `B` itself: `P` is gone before the resolver sees it (confirmed).
+
+Recommendation: C now (zero work after the fork fix, keeps params distinct, keeps tuples). A only for `Set` / `Map`
+if the owner wants `StripRunTypeMeta` simpler there; it costs distinct params and needs one more scriptc fix for
+arrays.
+
 ## Done when
 
 - scriptc compiles a branded array, `Set` and `Map` (fork tests, upstream PR opened).
