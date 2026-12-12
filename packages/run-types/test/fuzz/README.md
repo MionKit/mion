@@ -307,7 +307,7 @@ Compiles each generated type twice, once as emitMode `both` and once as typed `.
   `devtools/test/helpers/typedEmit.ts`, shared with the `mion compile --emit-mode ts` test.
 - Test: `typedEmitFuzz.integration` (the soak, `MION_FUZZ_TYPEDEMIT_SOAK_MS`).
 - Replay: `MION_FUZZ_TYPEDEMIT_TYPE_SEEDS=<seed>,…` runs only those type seeds (the `seed=` of a violation).
-  `REGRESSION_TYPE_SEEDS` in the test pins one seed per type error a soak once found; they run first, inside the
+  `REGRESSION_TYPE_SEEDS` in the test lists one seed per type error a soak once found. They run first, inside the
   time box.
 
 ### `cloning/` — the compiled clone vs a reference interpreter
