@@ -5,11 +5,11 @@ status: ready
 created: 2026-12-11
 ---
 
-# scriptc 0.5.1: report thirteen compiler bugs upstream
+# scriptc 0.5.1: report fourteen compiler bugs upstream
 
 ## Why
 
-All thirteen forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
+All fourteen forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
 `node_modules/.bin/scriptc build x.ts -o x`, run `./x`, compare with `node x.ts`. File each as a scriptc issue with
 the repro, then drop the matching mion workaround once a scriptc release fixes it.
 
@@ -154,6 +154,21 @@ mion workaround:
   `TF.FormattedSet` and `TF.FormattedMap` no brand, so only scriptc sees the bare collection. Guarded by
   `TestBuild_UniqueItemsCompileStatically_*` in `ts-go-runtypes/pkg/scriptcbuild/build_test.go` and the
   brand assertions in `packages/run-types/test/types/structural.test.ts`.
+
+Fix, not yet upstream: `mapBrandedCollectionIntersection` in scriptc's
+`packages/compiler/src/frontend/type-mapper.ts`. An intersection whose other members are all keyed by a `declare`d
+unique symbol lowers to the collection itself. Branch `fix/branded-collection-intersection` of `mionkit/scriptc`,
+draft MionKit/scriptc#1 (base 0.5.0), with a corpus program and a strict-build test. Upstream pull request text:
+
+> **Compile collections intersected with ambient unique-symbol brands**
+>
+> An array, tuple, `Set` or `Map` intersected with an object whose members are all keyed by a `declare`d unique
+> symbol now compiles as the collection itself. Before, this type had no lowering: each slot became a
+> checked-dynamic value (SC6104), and `--strict` refused it (SC2008, SC2009 in generic code). A `declare`d unique
+> symbol has no runtime value, so no program can read or write a member keyed by it, and its value type may be any
+> type. A string key, a key from a real `Symbol()`, accessors, signatures and class identities keep the refusal.
+> Tests: `tests/corpus/branded-collections.ts` (array, readonly array, tuple, `Set`, `Map`, compared with Node) and
+> `tests/harness/branded-collections.test.ts` (strict build reports nothing; the refused keys still give SC6104).
 
 ## 7. A recursive union with a `Set` or `Map` arm does not compile
 

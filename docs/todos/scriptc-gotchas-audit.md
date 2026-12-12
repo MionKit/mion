@@ -20,9 +20,9 @@ found or created by the scriptc typing work must be listed there, so a user neve
   after this todo is filed) and the scriptc upstream bug list. Collect every behaviour difference, limit and
   workaround a user can meet.
 - Check each against the page; add what is missing, drop what no longer holds.
-- Known missing at filing time: collection formats carry no brand under scriptc (`#collection-brand`), so two
-  `TF.FormattedArray` types with different params are the same type to scriptc's checker. Generated checks, run
-  time and wire are the same on every target.
+- The page's "Waiting on scriptc Fixes" table lists one row per user-visible limit waiting on an upstream fix:
+  what fails today, the workaround. Check it against every entry of the scriptc upstream bug list, add what is
+  missing, drop rows a scriptc release fixed.
 - Node-side behaviour changes found on the way (like `uniqueItems` comparing `Date` / `Map` / `Set` by value) go on
   the matching format page, not the scriptc page.
 - Run this after the typing todos in flight have merged, so it catches theirs too.
