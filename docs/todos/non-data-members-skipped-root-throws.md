@@ -56,6 +56,12 @@ Checked with a scriptc compile of `createJsonEncoderFn<...>()` (same diagnostics
   non-data node as `null` (`nonDataNull: opts.Scriptc`); in the typed TS output of other targets the wire does not
   print and the function falls back to `v: any` (seen as `Set<SharedArrayBuffer>` in the typed-emit soak).
 
+- `DataOnly` keeps platform classes it cannot name (`Error`, `Blob`, `File`, ...: "unlisted classes keep their data
+  shape", `dataOnly.ts`), while the emitter treats them as `SubKindNonSerializable` and skips them (warning) or throws
+  at the root. So `DataOnly<{e: Error}>` promises an `e` the encoder never writes. Owner principle: anything
+  `DataOnly` does not explicitly declare and transform as data is non-data; `DataOnly` must drop them too (the
+  `onlyDataTypes` flag already reports them as non-data).
+
 ## Direction
 
 - Check first, change logic last (owner): most of this should already work. Before touching any emitter, build the
