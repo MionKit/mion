@@ -547,3 +547,44 @@ func plainLiteralJS(rt *reflection.RunType) (string, bool) {
 	}
 	return literal, true
 }
+
+// typedObjectArms reports whether scriptc can encode each object member through its own type: one member, or a
+// discriminant to pick it, and a merged record whose props each keep their member's own wire.
+func (layout FlatLayout) typedObjectArms(ctx *EmitContext) bool {
+	if layout.PositionalMerged || layout.hasIndexSignatureMember(ctx) {
+		return false
+	}
+	if len(layout.ObjectMembers) > 1 && !layout.HasDiscriminant {
+		return false
+	}
+	for _, mp := range layout.MergedProps {
+		if mp.NeedsSubWrap || mp.HasStrippedCandidate {
+			return false
+		}
+	}
+	return true
+}
+
+// memberDiscTest matches object member i by its discriminant read off the union value itself: scriptc checks a cast
+// at run time, so casting to a member before this test passes throws on a sibling member.
+func (layout FlatLayout) memberDiscTest(v string, i int) string {
+	if !layout.HasDiscriminant || i >= len(layout.DiscValues) {
+		return ""
+	}
+	return layout.discAccessor(v) + " === " + layout.DiscValues[i]
+}
+
+// memberPropDecl reports whether object member rt declares the data property name, and whether it is required.
+func memberPropDecl(rt *reflection.RunType, name string, ctx *EmitContext) (declared, required bool) {
+	for _, propRef := range rt.Children {
+		prop := ctx.ResolveRef(propRef)
+		if prop == nil || prop.IsStatic || prop.Name != name {
+			continue
+		}
+		if prop.Kind != reflection.KindProperty && prop.Kind != reflection.KindPropertySignature {
+			continue
+		}
+		return true, !prop.Optional
+	}
+	return false, false
+}

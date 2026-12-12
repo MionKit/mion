@@ -744,7 +744,7 @@ func (w *Walker) useLooseInner() bool {
 		return false
 	}
 	if w.FamilyTag == "pjs" {
-		if w.RootType.Kind == reflection.KindUnion || w.hasReachableNode(func(node *reflection.RunType) bool {
+		if (w.RootType.Kind == reflection.KindUnion && !w.scriptcTypedUnionRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
 			return hasTemplateKeyedIndexSig(node, w.resolveRef)
 		}) {
 			return true
@@ -777,6 +777,16 @@ func (w *Walker) useLooseInner() bool {
 		}
 	}
 	return false
+}
+
+// scriptcTypedUnionRoot reports whether scriptc encodes the root union member by member through each member's own type.
+func (w *Walker) scriptcTypedUnionRoot() bool {
+	if !w.Scriptc {
+		return false
+	}
+	// A bare walker: the probe must not report the layout's diagnostics a second time.
+	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Scriptc: true}}
+	return buildFlatLayout(w.RootType, probe).typedObjectArms(probe)
 }
 
 func (w *Walker) hasReachableNode(match func(*reflection.RunType) bool) bool {
