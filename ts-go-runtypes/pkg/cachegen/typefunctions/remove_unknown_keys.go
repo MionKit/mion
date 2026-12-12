@@ -261,7 +261,12 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 		if isStrippedUnionMember(propResolved, ctx) {
 			hasOmittedProp = true
 		}
-		expr, ok := safeChildExpr(resolved.Child, accessor, ctx)
+		childAccessor := accessor
+		if resolved.Optional && ctx.walker != nil {
+			// The write is guarded, but a hoisted child body reads the member where TS lost that narrowing.
+			childAccessor += ctx.walker.tsAnn("!")
+		}
+		expr, ok := safeChildExpr(resolved.Child, childAccessor, ctx)
 		if !ok {
 			// Never absorbed: dropping the property would hand back a copy missing a declared member.
 			return RTCode{Code: "", Type: CodeNS}
@@ -524,6 +529,14 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	}
 	innerTypes := iterableInnerTypes(rt, ctx)
 	entryVar := ctx.NextLocalVar("e")
+	typeArgs := iterableTypeArgs(innerTypes, ctx)
+	if typeArgs != "" {
+		entryType := typeArgs
+		if isMap {
+			entryType = "[" + typeArgs + "]"
+		}
+		ctx.walker.setLocalVarType(entryVar, entryType)
+	}
 	var entryParts []string
 	anyTransform := false
 	for i, innerType := range innerTypes {
@@ -551,7 +564,7 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	}
 	outVar := ctx.NextLocalVar("_c")
 	var builder strings.Builder
-	builder.WriteString("const " + outVar + " = new " + ctor + "();")
+	builder.WriteString("const " + outVar + " = new " + ctor + ctx.walker.tsAnn("<"+typeArgs+">") + "();")
 	if isMap {
 		builder.WriteString("for (const " + entryVar + " of " + v + ") " + outVar + ".set(" + entryParts[0] + "," + entryParts[1] + ");")
 	} else {
@@ -563,6 +576,22 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 
 // isNoopForRemoveUnknownKeys must mirror the Emit arms, or the noop fastpath shares a mutable position.
 // No NonDataOf guard: this family copies or shares non-data by sharedValueSlot, which the walk below asks instead.
+// iterableTypeArgs is a Map's `T_k, T_v` or a Set's `T_e`, "" when a slot has no named type or the walk is untyped.
+func iterableTypeArgs(innerTypes []*reflection.RunType, ctx *EmitContext) string {
+	if ctx.walker == nil || !ctx.walker.Typed {
+		return ""
+	}
+	refs := make([]string, 0, len(innerTypes))
+	for _, inner := range innerTypes {
+		resolved := ctx.ResolveRef(inner)
+		if resolved == nil || resolved.ID == "" {
+			return ""
+		}
+		refs = append(refs, TypeRef(resolved.ID))
+	}
+	return strings.Join(refs, ", ")
+}
+
 func isNoopForRemoveUnknownKeys(rt *reflection.RunType, ctx *EmitContext) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
