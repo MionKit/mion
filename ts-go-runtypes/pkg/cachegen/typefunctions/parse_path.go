@@ -21,12 +21,16 @@ func pathPlaceholder(accessor string) string {
 
 // invalidAt is the parse throw: what was expected, where, and the kind of value found there.
 func invalidAt(expected, accessor string) string {
-	return "utl.invalid(" + jsquote.Single(expected) + "," + pathPlaceholder(accessor) + ",utl.kindOf(" + accessor + "))"
+	value := strings.TrimSuffix(accessor, beforeUnwrap)
+	return "utl.invalid(" + jsquote.Single(expected) + "," + pathPlaceholder(accessor) + ",utl.kindOf(" + value + "))"
 }
 
 func throwInvalidAt(expected, accessor string) string {
 	return "throw " + invalidAt(expected, accessor) + ";"
 }
+
+// beforeUnwrap marks a path read where an in-place unwrap (`u0 = u0[1]`) has not run: the value is still the envelope.
+const beforeUnwrap = "#before"
 
 // throwMissingAt passes kind 'undefined' as a literal: reading the key after an `in` test would narrow it to never.
 func throwMissingAt(expected, accessor string) string {
@@ -81,7 +85,11 @@ var (
 
 // pathExpr is `undefined` when accessor's root is unknown; a for-in key prints `.key` like scriptc, others `[index]`.
 func pathExpr(accessor, rootArg string, bindings map[string]string, keyVars map[string]bool) (string, []string) {
-	pieces, ok := pathPieces(accessor, rootArg, bindings, 0, "")
+	via := ""
+	if base, before := strings.CutSuffix(accessor, beforeUnwrap); before {
+		accessor, via = base, bindings[base+unwrapSuffix]
+	}
+	pieces, ok := pathPieces(accessor, rootArg, bindings, 0, via)
 	if !ok {
 		return "undefined", nil
 	}
@@ -271,14 +279,15 @@ func pathPieces(accessor, rootArg string, bindings map[string]string, depth int,
 			return nil, false
 		}
 		pieces = parent
+		if reader, unwrapped := bindings[root+unwrapSuffix]; unwrapped && reader != via {
+			pieces = append(pieces, pathPiece{text: "[1]"})
+		}
 	default:
 		return nil, false
 	}
 	rest := accessor[end:]
-	if member := firstMember(rest); member != "" {
-		if swVar, unwrapped := bindings[root+member+unwrapSuffix]; unwrapped && swVar != via {
-			rest = member + "[1]" + rest[len(member):]
-		}
+	if member := firstMember(rest); member != "" && unwrappedMember(root, member, via, bindings) {
+		rest = member + "[1]" + rest[len(member):]
 	}
 	for rest != "" {
 		switch {
@@ -480,6 +489,16 @@ var (
 
 // collectMemberBindings binds `obj.key = <accessor>` on an object built empty (an unpacked positional union member).
 func collectMemberBindings(code string, bindings map[string]string) {
+	// `u0 = u0[1]` unwraps an envelope in place: the local then reads under [1], but not its `[0]` reader.
+	for _, match := range selfUnwrap.FindAllStringSubmatchIndex(code, -1) {
+		name := code[match[2]:match[3]]
+		if code[match[4]:match[5]] != name || (match[0] > 0 && (isIdentPart(code[match[0]-1]) || code[match[0]-1] == '.')) {
+			continue
+		}
+		if _, bound := bindings[name]; bound {
+			bindings[name+unwrapSuffix] = indexReader(name, bindings)
+		}
+	}
 	for _, match := range memberAssignment.FindAllStringSubmatchIndex(code, -1) {
 		root := code[match[2]:match[3]]
 		if match[0] > 0 && isIdentPart(code[match[0]-1]) {
@@ -496,6 +515,8 @@ func collectMemberBindings(code string, bindings map[string]string) {
 			if sw := subWrapValue.FindStringSubmatch(value); sw != nil &&
 				(bindings[sw[1]] == key || bindings[sw[1]] == bindings[root]+code[match[4]:match[5]]) {
 				bindings[key+unwrapSuffix] = sw[1]
+			} else if value == key+"[1]" {
+				bindings[key+unwrapSuffix] = indexReader(key, bindings)
 			}
 			continue
 		}
@@ -514,10 +535,51 @@ func collectMemberBindings(code string, bindings map[string]string) {
 // originSuffix keys an object built empty to the array its slots came from.
 const originSuffix = "#origin"
 
+// unwrappedMember follows plain aliases (`let el0 = obj0`) to the object whose member a sub-wrap unwrap replaced.
+func unwrappedMember(root, member, via string, bindings map[string]string) bool {
+	for range 32 {
+		if swVar, unwrapped := bindings[root+member+unwrapSuffix]; unwrapped {
+			return swVar != via
+		}
+		alias := bindings[root]
+		if alias == "" || alias == root || !isPlainIdent(alias) {
+			return false
+		}
+		root = alias
+	}
+	return false
+}
+
+func isPlainIdent(text string) bool {
+	if text == "" || !isIdentStart(text[0]) {
+		return false
+	}
+	for i := 1; i < len(text); i++ {
+		if !isIdentPart(text[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// indexReader is the local bound to target[0], the index read before an unwrap; "" when there is none.
+func indexReader(target string, bindings map[string]string) string {
+	reader := ""
+	for name, value := range bindings {
+		if value == target+"[0]" && (reader == "" || name < reader) {
+			reader = name
+		}
+	}
+	return reader
+}
+
 // unwrapSuffix keys a member a sub-wrap unwrap replaced to the local holding the wrap.
 const unwrapSuffix = "#unwrap"
 
-var subWrapValue = regexp.MustCompile(`^([A-Za-z_$][\w$]*)\[1\]$`)
+var (
+	subWrapValue = regexp.MustCompile(`^([A-Za-z_$][\w$]*)\[1\]$`)
+	selfUnwrap   = regexp.MustCompile(`([A-Za-z_$][\w$]*) = ([A-Za-z_$][\w$]*)\[1\];`)
+)
 
 var indexedSlot = regexp.MustCompile(`^([A-Za-z_$][\w$]*)\[\d+\]$`)
 
