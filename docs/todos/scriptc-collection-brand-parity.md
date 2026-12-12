@@ -47,8 +47,9 @@ Owner's direction, in order:
 
 - Once mion builds with the fixed scriptc: delete `#collection-brand`, its two files and its `imports` entry; the
   collection formats use the brand directly, as before.
-- Drop the scriptc limits this removes: the "Set or Map `uniqueItems` builds only with `target: 'scriptc'`" line and
-  the no-compile pins it caused on the Node-target native lane (SC1090).
+- The "Set or Map `uniqueItems` builds only with `target: 'scriptc'`" line and its no-compile pins
+  (`uniqueItemsDeepCollections`, `uniqueItemsFallback`, SC1090) stay: that limit is unrelated to the brand. It is a
+  typed `Set` / `Map` passed where `ReadonlySet<unknown>` is expected, entry 14 of the upstream bug list.
 
 ### 3. Revisit how metadata is carried
 
