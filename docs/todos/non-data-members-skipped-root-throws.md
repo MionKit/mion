@@ -21,6 +21,8 @@ promises), owner decision:
   no members, `{}`, is not): as a member it is skipped too, at the root it is a root error. So
   `{b: {c: Set<SharedArrayBuffer>}}` and `Record<string, SharedArrayBuffer>` at the root are runtime errors, and
   `{a: number; b: {c: Set<SharedArrayBuffer>}}` drops `b`.
+- The same for a union whose every arm was skipped (`SharedArrayBuffer | (() => void)`, `RegExp | {c: Set<symbol>}`):
+  it is non-data, skipped as a member, a runtime error at the root. A union left with one arm is that arm.
 - Only when nothing is left to skip, the root itself (`SharedArrayBuffer`, `SharedArrayBuffer[]`, `Set<…>`,
   `[number, SharedArrayBuffer]`), the compiler reports it at the runtime-error level, as today (the build reports
   it, the dev keeps working), and the generated function explicitly throws.
