@@ -173,15 +173,19 @@ export interface CompiledType {
   fnCacheKeys: Partial<Record<keyof WiredFns, string>>;
 }
 
-export function openClient(emitMode: 'both' | 'ts' = 'both', fixedTuples = false): ResolverClient {
+export function openClient(emitMode: 'both' | 'ts' = 'both', fixedTuples = false, target?: 'scriptc'): ResolverClient {
   if (!hasBinary()) throw new Error(`mion binary not built: ${BIN}`);
-  return new ResolverClient(BIN, REPO_ROOT, '', {serverMode: true, emitMode, fixedTuples});
+  return new ResolverClient(BIN, REPO_ROOT, '', {serverMode: true, emitMode, fixedTuples, ...(target ? {target} : {})});
 }
 
 /** The generated modules for a fixture, without evaluating or wiring them. **/
-export async function generateModules(client: ResolverClient, source: string): Promise<Record<string, string>> {
+export async function generateModules(
+  client: ResolverClient,
+  source: string
+): Promise<{modules: Record<string, string>; errors: Diagnostic[]}> {
   await client.setSources({...SRC_OVERLAY, ...MARKER_PACKAGE_OVERLAY, [FIXTURE]: source});
-  return (await client.scanFiles([FIXTURE], {includeEntryModules: true})).entryModules ?? {};
+  const resp = await client.scanFiles([FIXTURE], {includeEntryModules: true});
+  return {modules: resp.entryModules ?? {}, errors: (resp.diagnostics ?? []).filter((d) => d.severity === Severity.Error)};
 }
 
 /** One call site per family, then the T and DataOnly<T> reflection sites: compileType tells them apart by order. **/

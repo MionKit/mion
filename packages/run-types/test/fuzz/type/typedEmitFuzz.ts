@@ -1,6 +1,8 @@
 // emitMode 'ts' fuzz lane: TE1 checks strip parity with 'both' and empty t/ + w/ modules,
 // TE3 type-checks all emitted modules under strictest tsconfig, TE4 checks clone round-trip parity with 'both',
 // TE5 checks the JSON parse and decode fns on wire with one spot of the wrong kind (wrongShapeOracle.ts).
+// `target: 'scriptc'` checks the scriptc-only typed bodies against a fixed-tuples 'both' twin: TE3, TE4 and TE5 only,
+// since those bodies differ from the plain JS on purpose.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -47,6 +49,7 @@ export interface TypedEmitOptions {
   iterations?: number;
   durationMs?: number;
   gen?: GenOptions;
+  target?: 'scriptc';
 }
 
 const PACKAGE_ROOT = path.resolve(__dirname, '../../..');
@@ -69,8 +72,9 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
   const scope = path.join(runDir, 'node_modules', '@mionjs');
   fs.mkdirSync(scope, {recursive: true});
   fs.symlinkSync(PACKAGE_ROOT, path.join(scope, 'run-types'), 'dir');
-  const both = openClient('both');
-  const typed = openClient('ts');
+  const scriptc = options.target === 'scriptc';
+  const both = openClient('both', scriptc);
+  const typed = openClient('ts', scriptc, options.target);
   try {
     const loop = await runFuzzLoop<TypedEmitViolation>(
       {
@@ -79,7 +83,8 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
         ...(options.durationMs === undefined ? {rounds: options.iterations ?? 30} : {durationMs: options.durationMs}),
         violations,
       },
-      (round) => round.run('typed', round.round, (seed) => fuzzOneType(both, typed, seed, gen, runDir, violations, counts))
+      (round) =>
+        round.run('typed', round.round, (seed) => fuzzOneType(both, typed, seed, gen, runDir, violations, counts, scriptc))
     );
     const output = strictestTypeCheck(runDir, ['seed-*/**/*.ts']);
     for (const line of output.split('\n').filter((entry) => /error TS\d+/.test(entry))) {
@@ -111,12 +116,15 @@ async function fuzzOneType(
   gen: GenOptions,
   runDir: string,
   out: TypedEmitViolation[],
-  counts: {typedModules: number; roundTrips: number; wrongShapes: number}
+  counts: {typedModules: number; roundTrips: number; wrongShapes: number},
+  scriptc: boolean
 ): Promise<void> {
   const generated = withSeededRandom(seed, () => genType(gen));
   const compiled = await compileType(bothClient, generated);
   if (compiled.resolverError || compiled.evalError) return;
-  const typedModules = await generateModules(typedClient, renderFixture(generated));
+  const {modules: typedModules, errors} = await generateModules(typedClient, renderFixture(generated));
+  // The scriptc target refuses some types the plain build takes (`any`, `unknown`): nothing typed to compare.
+  if (scriptc && errors.length > 0 && errors.every((error) => error.code.startsWith('marker-scriptc-'))) return;
   const seedDir = path.join(runDir, `seed-${seed}`);
   const strippedModules: Record<string, string> = {};
   for (const [name, typedModule] of Object.entries(typedModules)) {
@@ -132,6 +140,7 @@ async function fuzzOneType(
     strippedModules[name] = stripTypeScript(typedModule)
       .replace(/^import type [^\n]*\n/gm, '')
       .replace(/export const (__rt_[\w$]+)\s*=/g, 'export const $1=');
+    if (scriptc) continue;
     const twin = compiled.entryModules[name];
     const violation = twin === undefined ? `${name}: no emitMode both twin` : stripParityViolation(name, typedModule, twin);
     if (violation) out.push({oracle: 'TE1', seed, target: name, message: violation});
