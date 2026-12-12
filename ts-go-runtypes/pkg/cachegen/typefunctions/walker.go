@@ -746,8 +746,10 @@ func (w *Walker) useLooseInner() bool {
 	if w.RootType == nil {
 		return false
 	}
+	// Short tuples keep a variadic wire (`[A, ...B[]]`), which scriptc cannot compile as a value.
+	spreadWire := !w.FixedTuples && reachesSpreadTuple(w.RootType, w.RefTable)
 	if w.FamilyTag == "pjs" {
-		if (w.RootType.Kind == reflection.KindUnion && !w.scriptcTypedUnionRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
+		if spreadWire || (w.RootType.Kind == reflection.KindUnion && !w.scriptcTypedUnionRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
 			return hasTemplateKeyedIndexSig(node, w.resolveRef) || hasMixedIndexSigObject(node, w.resolveRef)
 		}) {
 			return true
@@ -773,7 +775,7 @@ func (w *Walker) useLooseInner() bool {
 		return true
 	}
 	if w.TypedInput() && (w.FamilyTag == "rjs" || w.FamilyTag == "prs" || w.FamilyTag == "prst" || w.FamilyTag == "pruk") {
-		if (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion && !w.scriptcTypedUnionDecodeRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
+		if spreadWire || (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion && !w.scriptcTypedUnionDecodeRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
 			return hasTemplateKeyedIndexSig(node, w.resolveRef) || hasMixedIndexSigObject(node, w.resolveRef)
 		}) {
 			return true
