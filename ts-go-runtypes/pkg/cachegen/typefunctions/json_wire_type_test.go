@@ -320,3 +320,22 @@ func TestCloneWireTypeGen_UnionShapesFollowTheLayout(t *testing.T) {
 		}
 	}
 }
+
+// TestCloneWireTypeGen_KeepsIndexSignatureTheEncoderWrites: the encoder writes (or throws on) every key of a non-data,
+// non-function value, so the wire keeps that signature; a function value is skipped and its signature drops.
+func TestCloneWireTypeGen_KeepsIndexSignatureTheEncoderWrites(t *testing.T) {
+	nodes := []*reflection.RunType{
+		{ID: "str", Kind: reflection.KindString},
+		{ID: "sym", Kind: reflection.KindSymbol},
+		{ID: "fn", Kind: reflection.KindFunction},
+		{ID: "symRec", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+			{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("sym")}}},
+		{ID: "fnRec", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+			{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("fn")}}},
+	}
+	for rootID, want := range map[string]string{"symRec": "Record<string, null>", "fnRec": "{}"} {
+		if got, err := wireTypeText(t, nodes, rootID, RenderOpts{Scriptc: true}); err != nil || got != want {
+			t.Errorf("%s wire = %q, %v; want %q", rootID, got, err, want)
+		}
+	}
+}
