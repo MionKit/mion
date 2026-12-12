@@ -216,10 +216,20 @@ func emitParsePropNamesCheck(ctx *EmitContext, propNames *reflection.RunType) st
 	if noop {
 		return ""
 	}
+	throwBadKey := throwBadKeyAt(resolved, ctx.Vλl+"["+kVar+"]")
 	if !supported {
-		return "for (const " + kVar + " in " + ctx.Vλl + ") {" + throwInvalidAt("object", ctx.Vλl) + "}"
+		return "for (const " + kVar + " in " + ctx.Vλl + ") {" + throwBadKey + "}"
 	}
-	return "for (const " + kVar + " in " + ctx.Vλl + ") {if (!(" + matchExpr + ")) " + throwInvalidAt("object", ctx.Vλl) + "}"
+	return "for (const " + kVar + " in " + ctx.Vλl + ") {if (!(" + matchExpr + ")) " + throwBadKey + "}"
+}
+
+// throwBadKeyAt reports a key refused by propertyNames at that key: the key is always a string, never its value.
+func throwBadKeyAt(keyType *reflection.RunType, accessor string) string {
+	expected := "string"
+	if keyType.FormatAnnotation != nil {
+		expected = keyType.FormatAnnotation.Name
+	}
+	return "throw utl.invalid(" + jsquote.Single(expected) + "," + pathPlaceholder(accessor) + ",'string');"
 }
 
 func emitParseKind(rt *reflection.RunType, ctx *EmitContext, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
