@@ -41,12 +41,7 @@ func addObjectPropsToContext(rt *reflection.RunType, ctx *EmitContext) objectKey
 // addWritableKeysToContext is for a class rebuild: strict knows a no-setter member, a rebuild must not write it.
 func addWritableKeysToContext(rt *reflection.RunType, ctx *EmitContext) string {
 	keys := addObjectPropsToContext(rt, ctx)
-	writable := slices.Clone(keys.rtChildrenNames)
-	for _, child := range objectMembers(rt) {
-		if member := ctx.ResolveRef(child); hasNoSetter(member) {
-			writable = slices.DeleteFunc(writable, func(name string) bool { return name == member.Name })
-		}
-	}
+	writable := writableKeyNames(rt, ctx, keys.rtChildrenNames)
 	if len(writable) == len(keys.rtChildrenNames) {
 		return keys.keysName
 	}
@@ -55,6 +50,17 @@ func addWritableKeysToContext(rt *reflection.RunType, ctx *EmitContext) string {
 		ctx.SetContextItem(keysName, "const "+keysName+" = "+arrayToJSLiteral(writable))
 	}
 	return keysName
+}
+
+// writableKeyNames is names (an object's sorted RT-children names) without the setter-less accessors a rebuild must not write.
+func writableKeyNames(rt *reflection.RunType, ctx *EmitContext, names []string) []string {
+	writable := slices.Clone(names)
+	for _, child := range objectMembers(rt) {
+		if member := ctx.ResolveRef(child); hasNoSetter(member) {
+			writable = slices.DeleteFunc(writable, func(name string) bool { return name == member.Name })
+		}
+	}
+	return writable
 }
 
 // collectObjectChildNames returns the RT-included property names and the FULL set, which keeps the children RT drops.

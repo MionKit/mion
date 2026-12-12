@@ -115,6 +115,14 @@ this change touched, review its report against the code, and commit it as its ow
   registry hands `serialize` a data copy, which the typed class parameter refuses.
 - Public decoders return `DataOnly<T>`, so under scriptc they return a data copy of the rebuilt instance:
   `instanceof` is `false`. The handler still runs. Documented in the scriptc page limits.
+- Found in review and fixed: under scriptc a registration keys on the class's own instance type (a `deserialize`
+  returning `Object.assign(new Point(), data)` widened the inferred type); written type arguments are rewritten
+  with the callee; a `const X = class …` is refused (an `import type` of it names no instance type); a class with
+  `serialize` and no `deserialize`, or with a readonly or non-public property, gets a `des` that throws naming why;
+  the default rebuild skips `undefined` values like the runtime; an optional `deserialize` in the handler's type
+  counts as absent and an optional `serialize` is kept optional; a site that cannot be imported is dropped like the
+  any/unknown guard; two registrations of one class with different halves report
+  `marker-scriptc-class-registrations-differ` and the later one is not rewritten.
 - `relAt` in `entryTuple.ts` takes a line-level `scriptc-allow SC6107` for the per-class read branch.
 - The SC2009 cause (a mapped type over a generic parameter in a generic body) is repro 4 in
   `scriptc-upstream-bug-reports.md`.

@@ -52,6 +52,8 @@ func userClassName(rt *reflection.RunType) string {
 type ClassRegistration struct {
 	// HasSerialize says the handler declares `serialize`: encode calls it and decode hands it the raw wire.
 	HasSerialize bool
+	// SerializeOptional says the handler's type declares `serialize` optional, so it may be absent when register runs.
+	SerializeOptional bool
 	// HasDeserialize says the handler declares `deserialize`; without it the class is built with `new cls()`.
 	HasDeserialize bool
 	// SerializeID is the type id of what `serialize` returns, "" when it returns `any` / `unknown`.

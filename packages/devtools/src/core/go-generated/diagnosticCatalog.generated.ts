@@ -490,6 +490,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'marker',
     slots: ['class', 'reason'],
   },
+  'marker-scriptc-class-registrations-differ': {
+    headline:
+      "`registerClassSerializer({class})` passes different handler halves than the first registration of the class ({first}), so it is ignored when `target` is `'scriptc'`.",
+    level: 'runtimeError',
+    family: 'marker',
+    slots: ['class', 'first'],
+  },
   'marker-scriptc-mutate-strategy': {
     headline:
       "`strategy: 'mutate'` on `{factory}` is not supported when `target` is `'scriptc'`: use the default `'clone'` strategy (or `'compact'`) instead.",

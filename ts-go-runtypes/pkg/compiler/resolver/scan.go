@@ -849,8 +849,16 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 	var classReg *pendingClassReg
 	if scriptcMode && slices.Contains(injectionFnKeys, classSerializerRegFnKey) {
 		var regDiags []diagnostics.Diagnostic
-		classReg, regDiags = state.readClassRegistration(file, call, typeArgument)
-		diags = append(diags, regDiags...)
+		classReg, regDiags = state.readClassRegistration(file, call)
+		// T is inferred from the handler too (a deserialize returning `Point & {...}`), so key on the class itself:
+		// the typed codecs look its registration up by the class's own type id.
+		if instanceType := state.classInstanceType(call); instanceType != nil {
+			typeArgument = instanceType
+		}
+		if len(regDiags) > 0 {
+			// Like the any/unknown guard: no site, so nothing is built for a registration that cannot work.
+			return pendingCall{}, append(diags, regDiags...), false
+		}
 	}
 	pos, noArgList := injectionPos(call)
 	return pendingCall{

@@ -223,6 +223,15 @@
       "example": "import {registerClassSerializer} from '@mionjs/run-types/runtime';\nclass Point { x = 0; y = 0; }\nregisterClassSerializer(Point);"
     },
     {
+      "code": "marker-scriptc-class-registrations-differ",
+      "subsystem": "markers",
+      "level": "runtimeError",
+      "headline": "`registerClassSerializer({class})` passes different handler halves than the first registration of the class ({first}), so it is ignored when `target` is `'scriptc'`.",
+      "summary": "Under `target: 'scriptc'` a class gets one typed handler, shaped by its first registration: which of `serialize` and `deserialize` it has, and what `serialize` returns. A later call with another shape is not compiled into it, so its handler never runs in the native binary. Register each class once, or give every registration the same halves.",
+      "fix": "import {registerClassSerializer} from '@mionjs/run-types/runtime';\nexport class Point { x = 0; y = 0; }\nregisterClassSerializer(Point, {deserialize: (data) => Object.assign(new Point(), data)});",
+      "example": "import {registerClassSerializer} from '@mionjs/run-types/runtime';\nexport class Point { x = 0; y = 0; }\nregisterClassSerializer(Point);\nregisterClassSerializer(Point, {deserialize: (data) => Object.assign(new Point(), data)});"
+    },
+    {
       "code": "marker-scriptc-mutate-strategy",
       "subsystem": "markers",
       "level": "error",

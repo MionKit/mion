@@ -257,9 +257,13 @@ type Site struct {
 
 // ClassRegistration is one `registerClassSerializer(cls, handler?)` call as scriptc's typed class arm needs it.
 type ClassRegistration struct {
-	// HasSerialize / HasDeserialize say which handler halves the passed object literal declares.
+	// HasSerialize / HasDeserialize say which handler halves the passed handler declares.
 	HasSerialize   bool
 	HasDeserialize bool
+	// SerializeOptional says the handler's type declares `serialize` optional; an optional `deserialize` counts as absent.
+	SerializeOptional bool
+	// ClassText is the class argument as written, for diagnostics.
+	ClassText string
 	// SerializeID is the type id of what `serialize` returns, "" when it has none or returns `unknown` / `any`.
 	SerializeID string
 	// ImportFrom is the class's module: an absolute source path or a bare package specifier; ImportName its export

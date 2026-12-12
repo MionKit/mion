@@ -1,7 +1,8 @@
 package resolver
 
 import (
-	"sort"
+	"maps"
+	"slices"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
@@ -67,7 +68,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 
 	var typeQueue, wireQueue, dataQueue []string
 	// A registered class's handler module is imported by its rewritten registration call, whatever codecs exist.
-	for _, typeID := range sortedRegistrationIDs(opts.ClassRegistrations) {
+	for _, typeID := range slices.Sorted(maps.Keys(opts.ClassRegistrations)) {
 		node := resolve(typeID)
 		if node == nil {
 			continue
@@ -256,16 +257,6 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		entry.FormatImports = formatImports
 	}
 
-}
-
-// sortedRegistrationIDs keeps the module set byte-stable across runs.
-func sortedRegistrationIDs(registrations map[string]typefunctions.ClassRegistration) []string {
-	ids := make([]string, 0, len(registrations))
-	for typeID := range registrations {
-		ids = append(ids, typeID)
-	}
-	sort.Strings(ids)
-	return ids
 }
 
 // reportUnprintableWire reports a bug: scriptc prints every wire type.

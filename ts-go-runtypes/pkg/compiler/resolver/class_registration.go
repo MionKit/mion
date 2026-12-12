@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
@@ -29,42 +30,69 @@ type pendingClassReg struct {
 // readClassRegistration reads a `registerClassSerializer(cls, handler?)` call for scriptc's typed class arm: the
 // handler halves the object passed declares, what its `serialize` returns, and where generated code imports the class.
 // A class generated code cannot name reports marker-scriptc-class-not-importable.
-func (state scanState) readClassRegistration(file string, call *ast.Node, classType *checker.Type) (*pendingClassReg, []diagnostics.Diagnostic) {
+func (state scanState) readClassRegistration(file string, call *ast.Node) (*pendingClassReg, []diagnostics.Diagnostic) {
 	arguments := call.Arguments()
 	if len(arguments) == 0 {
 		return nil, nil
 	}
 	sourceFile := ast.GetSourceFileOfNode(call)
 	callee := call.AsCallExpression().Expression
+	// The rewrite replaces the callee and any written type arguments: the typed register fn is not generic.
+	calleeEnd := callee.End()
+	if typeArguments := call.TypeArgumentList(); typeArguments != nil {
+		if closing := strings.IndexByte(sourceFile.Text()[typeArguments.End():], '>'); closing >= 0 {
+			calleeEnd = typeArguments.End() + closing + 1
+		}
+	}
+	clsArg := arguments[0]
 	pending := &pendingClassReg{reg: protocol.ClassRegistration{
 		CalleeStart: scanner.GetTokenPosOfNode(callee, sourceFile, false),
-		CalleeEnd:   callee.End(),
+		CalleeEnd:   calleeEnd,
+		ClassText:   strings.TrimSpace(sourceFile.Text()[scanner.GetTokenPosOfNode(clsArg, sourceFile, false):clsArg.End()]),
 	}}
-	clsArg := arguments[0]
-	pending.reg.ImportFrom, pending.reg.ImportName, pending.reg.ImportProblem = state.classImport(clsArg, classType)
+	pending.reg.ImportFrom, pending.reg.ImportName, pending.reg.ImportProblem = state.classImport(clsArg)
 	if len(arguments) > 1 {
 		state.readHandler(arguments[1], pending)
 	}
 	if pending.reg.ImportProblem == "" {
 		return pending, nil
 	}
-	written := strings.TrimSpace(sourceFile.Text()[scanner.GetTokenPosOfNode(clsArg, sourceFile, false):clsArg.End()])
 	return pending, []diagnostics.Diagnostic{diagnostics.New(diagnostics.CodeMarkerScriptcClassNotImportable,
-		textpos.NodeSite(file, sourceFile, clsArg), written, pending.reg.ImportProblem)}
+		textpos.NodeSite(file, sourceFile, clsArg), pending.reg.ClassText, pending.reg.ImportProblem)}
 }
 
-// readHandler records which halves the handler object declares and the type `serialize` returns.
+// classInstanceType is the instance type of the class a registration call passes, nil when it has no single construct signature.
+func (state scanState) classInstanceType(call *ast.Node) *checker.Type {
+	arguments := call.Arguments()
+	if len(arguments) == 0 {
+		return nil
+	}
+	classType := state.scanChecker.GetTypeAtLocation(arguments[0])
+	if classType == nil {
+		return nil
+	}
+	signatures := state.scanChecker.GetSignaturesOfType(classType, checker.SignatureKindConstruct)
+	if len(signatures) != 1 {
+		return nil
+	}
+	return checker.Checker_getReturnTypeOfSignature(state.scanChecker, signatures[0])
+}
+
+// readHandler records which halves the handler declares and the type `serialize` returns. An optional `deserialize`
+// counts as absent (the default rebuild covers it); an optional `serialize` is kept, marked optional.
 func (state scanState) readHandler(handlerArg *ast.Node, pending *pendingClassReg) {
 	handlerType := state.scanChecker.GetTypeAtLocation(handlerArg)
 	if handlerType == nil {
 		return
 	}
 	for _, property := range state.scanChecker.GetPropertiesOfType(checker.Checker_GetNonNullableType(state.scanChecker, handlerType)) {
+		optional := property.Flags&ast.SymbolFlagsOptional != 0
 		switch property.Name {
 		case "deserialize":
-			pending.reg.HasDeserialize = true
+			pending.reg.HasDeserialize = !optional
 		case "serialize":
 			pending.reg.HasSerialize = true
+			pending.reg.SerializeOptional = optional
 			pending.serializeType = state.serializeReturnType(property)
 		}
 	}
@@ -86,7 +114,7 @@ func (state scanState) serializeReturnType(property *ast.Symbol) *checker.Type {
 
 // classImport says where generated code imports the class from: a bare package specifier as the user's file writes it,
 // else the absolute path of the module that exports it. problem is set, and the rest empty, when it cannot be named.
-func (state scanState) classImport(clsArg *ast.Node, classType *checker.Type) (from, name, problem string) {
+func (state scanState) classImport(clsArg *ast.Node) (from, name, problem string) {
 	nameNode := clsArg
 	if ast.IsPropertyAccessExpression(clsArg) {
 		nameNode = clsArg.AsPropertyAccessExpression().Name()
@@ -101,7 +129,11 @@ func (state scanState) classImport(clsArg *ast.Node, classType *checker.Type) (f
 	if target.Flags&ast.SymbolFlagsAlias != 0 {
 		target = state.scanChecker.GetAliasedSymbol(target)
 	}
-	if isGenericClass(target) {
+	// A `const X = class …` binds a value only: an `import type` of X cannot name its instance type.
+	if target.ValueDeclaration == nil || !ast.IsClassDeclaration(target.ValueDeclaration) {
+		return "", "", "it is not declared with a class statement"
+	}
+	if target.ValueDeclaration.AsClassDeclaration().TypeParameters != nil {
 		return "", "", "it is generic, so one registration covers several types"
 	}
 	if ast.IsPropertyAccessExpression(clsArg) {
@@ -113,7 +145,7 @@ func (state scanState) classImport(clsArg *ast.Node, classType *checker.Type) (f
 	if symbol.Flags&ast.SymbolFlagsAlias != 0 {
 		return state.importedClass(nameNode, symbol)
 	}
-	return state.localClass(target, classType)
+	return state.localClass(target)
 }
 
 // importedClass resolves a class the user's file imports: a package import keeps its specifier, a relative one becomes
@@ -155,13 +187,13 @@ func (state scanState) importedClass(nameNode *ast.Node, symbol *ast.Symbol) (fr
 }
 
 // localClass resolves a class declared in the registering file: it must sit at the module's top level and be exported.
-func (state scanState) localClass(target *ast.Symbol, classType *checker.Type) (from, name, problem string) {
+func (state scanState) localClass(target *ast.Symbol) (from, name, problem string) {
 	declaration := target.ValueDeclaration
 	if declaration == nil {
 		return "", "", "the class does not resolve"
 	}
 	sourceFile := ast.GetSourceFileOfNode(declaration)
-	if !isTopLevelDeclaration(declaration) {
+	if declaration.Parent == nil || !ast.IsSourceFile(declaration.Parent) {
 		return "", "", "it is declared inside a function or block"
 	}
 	moduleSymbol := state.scanChecker.GetSymbolAtLocation(sourceFile.AsNode())
@@ -218,27 +250,8 @@ func isRelativeSpecifier(specifier string) bool {
 	return strings.HasPrefix(specifier, ".") || strings.HasPrefix(specifier, "/")
 }
 
-// isTopLevelDeclaration reports a class or `const X = class …` declared directly in its module, not in a function or block.
-func isTopLevelDeclaration(declaration *ast.Node) bool {
-	statement := declaration
-	if ast.IsVariableDeclaration(statement) && statement.Parent != nil {
-		statement = statement.Parent.Parent
-	}
-	return statement != nil && statement.Parent != nil && ast.IsSourceFile(statement.Parent)
-}
-
-// isGenericClass reports a class declared with type parameters.
-func isGenericClass(symbol *ast.Symbol) bool {
-	for _, declaration := range symbol.Declarations {
-		if ast.IsClassDeclaration(declaration) && declaration.AsClassDeclaration().TypeParameters != nil {
-			return true
-		}
-	}
-	return false
-}
-
 // classRegistrations indexes the program's importable registrations by class type id for the typed class arms; nil
-// off scriptc. The first registration of a class wins.
+// off scriptc. A class's first registration (by file, then position) shapes its typed handler.
 func (sess *Session) classRegistrations() map[string]typefunctions.ClassRegistration {
 	if !sess.opts.Target.IsScriptc() || !sess.opts.EmitMode.EmitsTypes() {
 		return nil
@@ -246,25 +259,52 @@ func (sess *Session) classRegistrations() map[string]typefunctions.ClassRegistra
 	var table map[string]typefunctions.ClassRegistration
 	// The t/ and h/ modules that import the class both sit one directory under types/.
 	moduleDir := filepath.Join(sess.resolveOutDir(), typesSubdir, constants.TypeModuleDir)
+	for typeID, site := range sess.firstClassRegs() {
+		if table == nil {
+			table = map[string]typefunctions.ClassRegistration{}
+		}
+		registration := site.ClassReg
+		table[typeID] = typefunctions.ClassRegistration{
+			HasSerialize:      registration.HasSerialize,
+			SerializeOptional: registration.SerializeOptional,
+			HasDeserialize:    registration.HasDeserialize,
+			SerializeID:       registration.SerializeID,
+			TypeImport:        sess.classTypeImport(typeID, registration, moduleDir),
+		}
+	}
+	return table
+}
+
+// firstClassRegs maps each registered class id to its first importable registration site, by file then position.
+func (sess *Session) firstClassRegs() map[string]protocol.Site {
+	var first map[string]protocol.Site
 	for _, site := range sess.sites {
 		registration := site.ClassReg
 		if registration == nil || registration.ImportProblem != "" {
 			continue
 		}
-		if _, seen := table[site.ID]; seen {
+		if seen, ok := first[site.ID]; ok && !regSiteBefore(site, seen) {
 			continue
 		}
-		if table == nil {
-			table = map[string]typefunctions.ClassRegistration{}
+		if first == nil {
+			first = map[string]protocol.Site{}
 		}
-		table[site.ID] = typefunctions.ClassRegistration{
-			HasSerialize:   registration.HasSerialize,
-			HasDeserialize: registration.HasDeserialize,
-			SerializeID:    registration.SerializeID,
-			TypeImport:     sess.classTypeImport(site.ID, registration, moduleDir),
-		}
+		first[site.ID] = site
 	}
-	return table
+	return first
+}
+
+func regSiteBefore(a, b protocol.Site) bool {
+	if a.File != b.File {
+		return a.File < b.File
+	}
+	return a.ClassReg.CalleeStart < b.ClassReg.CalleeStart
+}
+
+// sameHandlerShape reports two registrations that compile to the same typed handler.
+func sameHandlerShape(a, b *protocol.ClassRegistration) bool {
+	return a.HasSerialize == b.HasSerialize && a.SerializeOptional == b.SerializeOptional &&
+		a.HasDeserialize == b.HasDeserialize && a.SerializeID == b.SerializeID
 }
 
 // classTypeImport is the type-only import of a registered class for a module in moduleDir: a package specifier as
@@ -290,15 +330,24 @@ func (sess *Session) classTypeImport(typeID string, registration *protocol.Class
 }
 
 // classRegReplacements rewrite each importable registration's callee to its class's typed register function (target
-// scriptc), imported from the `h/<id>` module: the handler then lands in typed slots, never an untyped store.
-func (sess *Session) classRegReplacements(sites []protocol.Site) []protocol.Replacement {
+// scriptc), imported from the `h/<id>` module: the handler then lands in typed slots, never an untyped store. A
+// registration whose handler shape differs from the class's first one is left alone and reported.
+func (sess *Session) classRegReplacements(sites []protocol.Site) ([]protocol.Replacement, []diagnostics.Diagnostic) {
 	if !sess.opts.Target.IsScriptc() || !sess.opts.EmitMode.EmitsTypes() {
-		return nil
+		return nil, nil
 	}
 	var replacements []protocol.Replacement
+	var diags []diagnostics.Diagnostic
+	first := sess.firstClassRegs()
 	for _, site := range sites {
 		registration := site.ClassReg
 		if registration == nil || registration.ImportProblem != "" {
+			continue
+		}
+		if shaping, ok := first[site.ID]; ok && !sameHandlerShape(registration, shaping.ClassReg) {
+			diags = append(diags, diagnostics.New(diagnostics.CodeMarkerScriptcClassRegistrationsDiffer,
+				sess.offsetSite(site.File, registration.CalleeStart), registration.ClassText,
+				sess.siteLabel(shaping.File, shaping.ClassReg.CalleeStart)))
 			continue
 		}
 		replacements = append(replacements, protocol.Replacement{
@@ -309,5 +358,24 @@ func (sess *Session) classRegReplacements(sites []protocol.Site) []protocol.Repl
 			ImportFrom: entrymodules.ImportSpecifier(entrymodules.ClassHandlerDeclKey(site.ID)),
 		})
 	}
-	return replacements
+	return replacements, diags
+}
+
+// offsetSite is the diagnostic site at a byte offset of file.
+func (sess *Session) offsetSite(file string, offset int) diagnostics.Site {
+	site := diagnostics.Site{FilePath: file}
+	if sourceFile, err := sess.sourceFile(file); err == nil && sourceFile != nil {
+		site.StartLine, site.StartCol = textpos.LineCol(sourceFile, offset)
+	}
+	return site
+}
+
+// siteLabel is `file:line` for a byte offset of file, the file relative to the working directory when it can be.
+func (sess *Session) siteLabel(file string, offset int) string {
+	site := sess.offsetSite(file, offset)
+	label := file
+	if rel, err := filepath.Rel(sess.opts.Cwd, file); err == nil && !strings.HasPrefix(rel, "..") {
+		label = filepath.ToSlash(rel)
+	}
+	return label + ":" + strconv.Itoa(site.StartLine)
 }
