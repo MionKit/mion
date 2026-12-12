@@ -23,7 +23,7 @@ func TestParsePaths_TypedThrowSitesCarryPathAndGot(t *testing.T) {
 		"utl.invalid('string','$.obj.name',utl.kindOf(v.obj.name))",
 		"utl.invalid('array','$.arr',utl.kindOf(v.arr))",
 		"utl.invalid('object','$.arr['+i0+']',utl.kindOf(el0))",
-		"utl.invalid('array','$.tup',utl.kindOf(u0))",
+		"utl.invalid('array','$.tup',utl.kindOf(v.tup))",
 		"utl.invalid('string','$.tup['+i1+']',utl.kindOf(el2))",
 		"utl.invalid('tuple','$['+i0+']',utl.kindOf(me0))",
 		"utl.invalid('string','$['+i0+'][1].name',utl.kindOf(mv0.name))",

@@ -125,7 +125,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	hasWire := runType != nil && !isVoid && runType.Kind != reflection.KindUndefined &&
 		!primitiveThrows(rendered, "prepareForJsonClone", optionNames, runType.ID) &&
 		!primitiveThrows(rendered, "restoreFromJsonClone", optionNames, runType.ID)
-	if hasWire && composite.OpName == "jsonEncoder" && (hasReachableIndexSignature(runType, refTable) || (opts.FixedTuples && runType.Kind == reflection.KindTuple)) {
+	if hasWire && composite.OpName == "jsonEncoder" && hasReachableIndexSignature(runType, refTable) {
 		hasWire = false
 	}
 	// A root whose primitive always throws (a non-data root) types its lookup `=> never`, not a wire it never writes.

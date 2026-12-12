@@ -392,7 +392,28 @@ func TestTypedInput_SignaturesAndCtxFn(t *testing.T) {
 	}
 }
 
-func TestFixedTuplesNullPlaceholder_LooseRestAndEncoder(t *testing.T) {
+// Compact writes objects as positional arrays, so a placeholder there never casts to the clone wire W_<id>.
+func TestFixedTuplesNullPlaceholder_CompactSkipsCloneWireCast(t *testing.T) {
+	pos1 := 1
+	objRT := &reflection.RunType{ID: "ob1", Kind: reflection.KindObjectLiteral}
+	restMember := &reflection.RunType{Kind: reflection.KindTupleMember, Position: &pos1, Flags: []string{"rest"}, Child: objRT}
+	tupleRT := &reflection.RunType{ID: "tup1", Kind: reflection.KindTuple, Children: []*reflection.RunType{restMember}}
+	for _, emitter := range []Emitter{CompactForJsonEmitter{}, CompactFromJsonEmitter{}} {
+		walker := NewWalker(tupleRT, "fn_tup1", emitter)
+		walker.RefTable = map[string]*reflection.RunType{"ob1": objRT, "tup1": tupleRT}
+		walker.Typed = true
+		walker.FixedTuples = true
+		ctx := &EmitContext{walker: walker}
+		if got := wireTypeRefOf(objRT, ctx); got != "" {
+			t.Errorf("%T: wireTypeRefOf = %q, want none", emitter, got)
+		}
+		if got := TsText(asWire(objRT, "x", ctx)); got != "x" {
+			t.Errorf("%T: asWire = %q, want the bare expression", emitter, got)
+		}
+	}
+}
+
+func TestFixedTuplesNullPlaceholder_TypedRestAndEncoder(t *testing.T) {
 	pos1 := 1
 	dateRT := &reflection.RunType{ID: "dt1", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
 	restMember := &reflection.RunType{Kind: reflection.KindTupleMember, Position: &pos1, Flags: []string{"rest"}, Child: dateRT}
@@ -407,12 +428,15 @@ func TestFixedTuplesNullPlaceholder_LooseRestAndEncoder(t *testing.T) {
 	walker.pushStack(tupleRT)
 	ctx := &EmitContext{walker: walker}
 
-	looseRest, ok := restSlicePrepareForJsonClone(restMember, ctx, "v", true)
+	nullRest, ok := restSlicePrepareForJsonClone(restMember, ctx, "v", true)
 	if !ok {
 		t.Fatal("restSlicePrepareForJsonClone(skipNull=true) returned ok=false")
 	}
-	if got := TsText(looseRest); strings.Contains(got, "T_dt1") || !strings.Contains(got, ": any") {
-		t.Errorf("skipNull=true must keep rest element loose, got:\n%s", got)
+	if got := TsText(nullRest); got != "(v.slice(1) as T_dt1[]).map(function(e0: T_dt1){return (e0 === null ? null : e0.toISOString()) as W_dt1})" {
+		t.Errorf("skipNull=true must type the rest element and cast the placeholder to its wire, got:\n%s", got)
+	}
+	if got := JsText(nullRest); got != "v.slice(1).map(function(e0){return e0 === null ? null : e0.toISOString()})" {
+		t.Errorf("skipNull=true JS must keep the plain placeholder body, got:\n%s", got)
 	}
 	typedRest, ok := restSlicePrepareForJsonClone(restMember, ctx, "v", false)
 	if !ok {
@@ -435,8 +459,8 @@ func TestFixedTuplesNullPlaceholder_LooseRestAndEncoder(t *testing.T) {
 		t.Fatalf("expected non-noop jeCL entry, got %+v", entry)
 	}
 	body := entry.Args[6]
-	if strings.Contains(body, "W_tup1") || !strings.Contains(body, "(v: any): string | undefined") {
-		t.Errorf("fixedTuples root tuple jeCL must use loose boundary for null placeholders, got:\n%s", body)
+	if !strings.Contains(body, "=> W_tup1>") || !strings.Contains(body, "(v: T_tup1): string | undefined") {
+		t.Errorf("fixedTuples root tuple jeCL must read its typed wire, got:\n%s", body)
 	}
 }
 
