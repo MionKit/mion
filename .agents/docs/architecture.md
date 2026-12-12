@@ -55,5 +55,6 @@ Load-bearing pipeline rules. Read before touching markers, rewrites, caches, val
 
 - A session builds one `target.Profile` from target + emit mode + fixed tuples. Every scriptc or typed workaround
   is a Profile capability backed by an entry in `ts-go-runtypes/pkg/target/scriptc_workarounds.json`.
-- Only `pkg/target`, `pkg/constants`, `pkg/cli` and `pkg/scriptcbuild` name the scriptc target.
-- The profile key is part of the disk cache fingerprint. Rules: [typefunctions/AGENTS.md](../../ts-go-runtypes/pkg/cachegen/typefunctions/AGENTS.md).
+- Only `pkg/target`, `pkg/constants`, `pkg/cli` and the resolver's `resolver.go` read the target.
+- The profile key is part of the disk cache fingerprint.
+  Rules: [typefunctions/AGENTS.md](../../ts-go-runtypes/pkg/cachegen/typefunctions/AGENTS.md).
