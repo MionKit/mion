@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: blocked
 created: 2026-12-12
 ---
 
@@ -16,6 +16,19 @@ Owner's direction, in order:
 
 1. Fix the support in scriptc itself, so a collection intersected with a brand compiles.
 2. Then revisit how collection metadata is carried, so nothing in run-types special-cases scriptc.
+
+## Status
+
+Blocked on an upstream scriptc release that compiles branded collections. Owner's decisions (2026-12-12):
+
+1. mion waits for an upstream scriptc release. No fork build, no own npm publish, no CI build of the fork.
+2. The fork stays as is: main not synced, Actions not enabled. Draft MionKit/scriptc#1 keeps the fix for later.
+3. The phantom brand stays (option C below).
+4. The typed `Set` / `Map` widening limit is not part of this todo: entry 14 of the upstream bug list.
+
+Next session, once a scriptc release fixes upstream bug list entry 6: bump the `scriptc` pin, delete
+`#collection-brand` (its two files and its `imports` entry), use the brand directly in `structural.ts`, lower the
+pins that drop, then move this spec to `docs/done/`.
 
 ## Where things stand
 
@@ -68,7 +81,7 @@ Investigate and bring options to the owner before building any:
 For each option: what the resolver must change, what happens to format ids, `DataOnly` / `StripRunTypeMeta`, user
 code, `.d.ts` output, and scriptc.
 
-## Metadata options (investigated, awaiting the owner's pick)
+## Metadata options (owner picked C)
 
 Probes: tsc 6.0.3 declaration emit, and the fork's compiler with the brand fix.
 
@@ -89,15 +102,12 @@ Findings that rule things in or out:
 - B: a type with no declaration (tuple item, generic argument, inferred type) has nowhere to put a tag.
 - `type F<B, P> = B` returns `B` itself: `P` is gone before the resolver sees it (confirmed).
 
-Recommendation: C now (zero work after the fork fix, keeps params distinct, keeps tuples). A only for `Set` / `Map`
-if the owner wants `StripRunTypeMeta` simpler there; it costs distinct params and needs one more scriptc fix for
-arrays.
+Recommendation and owner's pick: C (zero work after the scriptc fix, keeps params distinct, keeps tuples).
 
 ## Done when
 
-- scriptc compiles a branded array, `Set` and `Map` (fork tests, upstream PR opened).
-- `#collection-brand` is gone; collection formats are the same type on every target.
-- The metadata options are written up with a recommendation and the owner's pick recorded; the pick is built, or
-  filed as its own todo.
-- The scriptc Compiler Limits section and the upstream bug list are updated.
+- scriptc compiles a branded array, `Set` and `Map`: done in the fork (draft MionKit/scriptc#1); waiting on upstream.
+- `#collection-brand` is gone; collection formats are the same type on every target (after the upstream release).
+- The metadata options are written up and the owner's pick recorded (done: C).
+- The scriptc guide's waiting list and the upstream bug list are updated.
 - simplify-docs and simplify-comments passes, each its own commit.
