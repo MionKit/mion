@@ -22,12 +22,16 @@ export function isParseValidationError(err: unknown): err is Error {
 
 /** The parse error: `expected` names the type at `path`, `got` the value's kind; `cause` keeps scriptc's own error. **/
 export function parseError(expected?: string, path?: string, got?: string, cause?: unknown): Error {
+  const err = new Error(parseMessage(expected, path, got));
+  if (cause !== undefined) err.cause = cause;
+  return err;
+}
+
+function parseMessage(expected?: string, path?: string, got?: string): string {
   let detail = expected ? `expected ${expected}` : '';
   if (path) detail += `${detail ? ' ' : ''}at ${path}`;
   if (got) detail += `${detail ? ', ' : ''}got ${got}`;
-  const err = new Error(detail ? `${PARSE_VALIDATION_ERROR_PREFIX}: ${detail}` : PARSE_VALIDATION_ERROR_PREFIX);
-  if (cause !== undefined) err.cause = cause;
-  return err;
+  return detail ? `${PARSE_VALIDATION_ERROR_PREFIX}: ${detail}` : PARSE_VALIDATION_ERROR_PREFIX;
 }
 
 export function kindOf(v: unknown): JsonKind {
@@ -74,5 +78,7 @@ export function atPath(err: unknown, parentPath: string | undefined): unknown {
   const match = OWN_MESSAGE.exec(parseErr.message);
   if (!match) return parseErr;
   const path = parentPath === undefined ? undefined : parentPath + (match[2] ?? '$').slice(1);
-  return parseError(match[1], path, match[3], parseErr.cause);
+  // Rewrites the one error in place: a new Error per nesting level would capture a stack trace each time.
+  parseErr.message = parseMessage(match[1], path, match[3]);
+  return parseErr;
 }

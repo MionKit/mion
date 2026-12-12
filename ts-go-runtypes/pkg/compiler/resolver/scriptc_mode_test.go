@@ -287,7 +287,7 @@ func assertScriptcWire(t *testing.T, resp protocol.Response) {
 		"= null[];",                      // Int8Array[]
 		") => never>(",                   // a RegExp root's lookup
 		"(s: string): never{",            // a RegExp root's decoder and parse
-		"rjsTypedFn(JSON.parse(s) as W_", // the class decoder parses into its wire type
+		"w = JSON.parse(s) as W_", // the class decoder parses into its wire type
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no module contains %q", want)

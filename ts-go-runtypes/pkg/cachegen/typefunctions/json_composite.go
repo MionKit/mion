@@ -223,10 +223,12 @@ func jsonCompositeDeps(composite constants.JsonComposite, id string, optionNames
 		if !isLive(primitive.Name) {
 			continue
 		}
-		deps = append(deps, operations.VariantHash(primitive.Name, optionNames)+"_"+id)
+		// With a wire the body reads only the typed-input variant (typedParseBody), so the plain one is no edge.
 		if hasWire && primitive.SupportsTypedWire() {
 			deps = append(deps, operations.VariantHash(primitive.Name, typedWireOptions(optionNames))+"_"+id)
+			continue
 		}
+		deps = append(deps, operations.VariantHash(primitive.Name, optionNames)+"_"+id)
 	}
 	return deps
 }
