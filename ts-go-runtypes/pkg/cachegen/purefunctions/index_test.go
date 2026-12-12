@@ -30,14 +30,11 @@ func programChecker(t *testing.T, prog *program.Program) *chk.Checker {
 	return typeChecker
 }
 
-// programForSources builds an in-memory program for the supplied
-// (relativePath → source) map and returns it plus its root paths, sorted.
+// programForSources builds an in-memory program from relative-path sources; its root paths come back sorted.
 func programForSources(t *testing.T, files map[string]string) (*program.Program, []string) {
 	t.Helper()
 	cwd := tspath.NormalizePath(t.TempDir())
-	// A package.json at the root gives every fixture file a stable id: the id
-	// rule names the package a file belongs to, and a test that asserts one
-	// should not be reading a temp directory name.
+	// Ids name the file's package; without this package.json an asserted id would carry the temp dir name.
 	overlay := map[string]string{tspath.ResolvePath(cwd, "package.json"): `{"name": "` + testPackageName + `"}`}
 	abs := []string{}
 	for name, source := range files {
