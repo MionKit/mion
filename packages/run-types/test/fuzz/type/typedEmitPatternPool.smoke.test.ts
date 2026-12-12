@@ -25,7 +25,7 @@ describe('typed emit with a generated pattern pool', () => {
       try {
         const compiled = await compileType(both, emailish);
         expect(compiled.resolverError, compiled.resolverError).toBeUndefined();
-        const typedModules = await generateModules(typed, renderFixture(emailish));
+        const {modules: typedModules} = await generateModules(typed, renderFixture(emailish));
         // Anti-vacuity: the two builds really drew different pools.
         expect(pools(typedModules).length).toBeGreaterThan(0);
         expect(pools(typedModules)).not.toEqual(pools(compiled.entryModules));
