@@ -3,13 +3,13 @@ import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
 
 // Decodes the scriptc lane builds from `--target scriptc` output without --strict, so whole-value expects add no pin.
 describe('scriptc target wire decode', () => {
-  it('a root undefined or void decodes from its [null] envelope on static <T>() and reflection (val) forms', () => {
-    const sample: undefined = undefined;
-    expect(createJsonDecoderFn<undefined>()('[null]')).toBe(undefined);
-    expect(createJsonDecoderFn(sample)('[null]')).toBe(undefined);
-    // scriptc refuses to read a void call's result (SC1090), so the void decoder is only called.
-    const decodeVoid = createJsonDecoderFn<void>();
-    expect(() => decodeVoid('[null]')).not.toThrow();
+  // The root undefined decode runs natively in scriptcStrictFastPath; void is here, its result unread (SC1090).
+  it('a root void decodes from its [null] envelope on static <T>() and reflection (val) forms', () => {
+    const voidSample: void = undefined;
+    const decodeStatic = createJsonDecoderFn<void>();
+    const decodeReflect = createJsonDecoderFn(voidSample);
+    expect(() => decodeStatic('[null]')).not.toThrow();
+    expect(() => decodeReflect('[null]')).not.toThrow();
   });
 
   it('a no-data union property round-trips dropped on static <T>() and reflection (val) forms', () => {
