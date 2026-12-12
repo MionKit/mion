@@ -46,6 +46,8 @@ with the bundled lane alone (`cd packages/rpc-client && pnpm exec vitest run -c 
   `pnpm exec vitest run --project client-bundled --project client` fails the same test every time, also with
   `--maxWorkers=1`. `client-bundled` alone, or beside `client-fixed-tuples` only, passes. CI's js suite was green on
   the same code.
+- Same failure on the dev-error level branch (2026-12-12): 2 of 2 full `pnpm test` runs, the same `ctxFn0` /
+  `Xhuv_yW5Zu0X` diff. `--project client-bundled` alone passes (3 files, 41 tests).
 
 ## Done when
 
