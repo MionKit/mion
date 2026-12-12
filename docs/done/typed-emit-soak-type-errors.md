@@ -11,7 +11,7 @@ updated: 2026-12-12
 ## Why
 
 `MION_FUZZ_TYPEDEMIT_SOAK_MS=600000 pnpm miondevx core fuzz typedemit` (entry seed 3264864230, 526 types) fails
-with 56 violations on `main` (1d2e3eb). The 30-round lane in CI passes, so nobody sees them. Typed modules that fail
+with 56 violations on `main` (1d2e3eb). The 30-round CI run passes, so nobody sees them. Typed modules that fail
 `tsc` strictest break `emitMode: 'ts'` users and keep scriptc off its static tier. Replay of the 11 failing type
 seeds gave the same 56 on `main` and on the typed dep lookups branch: none come from that change.
 
@@ -64,27 +64,27 @@ MION_FUZZ_TYPEDEMIT_TYPE_SEEDS=2147590778,816231472 pnpm miondevx core fuzz type
 ## Direction
 
 - Class 3 may overlap with the typed-inner and wrong-shape JSON todos (they change how `rjs` reaches nested
-  values). Check those first: fix class 3 there if it fits, or after they land.
+  values). Check those first: fix class 3 there if it fits, or after they merge.
 
-- Replay each seed alone (the lane's `fuzzOneType` over one seed), fix in the Go emitter, add a Go render test
+- Replay each seed alone (the test's `fuzzOneType` over one seed), fix in the Go emitter, add a Go render test
   per class with the smallest type that shows it.
-- Raise the CI lane or add the 11 seeds as fixed replay seeds so they stay fixed.
+- Run more CI rounds, or replay the 11 seeds as fixed seeds so they stay fixed.
 - Done = the 10 minute soak at the same entry seed reports 0 violations.
 
 ## What shipped
 
-Replay on `main` (7dcfa51): classes 1, 3, 4, 6, 7, 8 still failed; classes 2 and 5 no longer reproduced at their
+Replay on `main` (7dcfa51): classes 1, 3, 4, 6, 7, 8 still failed. Classes 2 and 5 no longer failed at their
 seeds (seed 2617989465 showed class 4).
 
 - Class 1: a branded primitive member in a typed object literal gets a TS-only `as T_<member>` cast.
 - Classes 3, 7, 8: `StripWireTypeRef` missed anonymous hoisted helpers (`const ctxFn0 = function(...)`) and every
-  wire param after the first, so they became `unknown`. They now follow the loose root: `any`.
+  wire param after the first, so they became `unknown`. They are now `any`, like the loose root.
 - Class 4: the helper stays typed. The optional member's accessor gets a TS-only `!`.
-- Class 6: oracle fix. The stripped `v[k0 as …]!` leaves blanks inside the brackets; the TE1 cast-paren regex allows
-  them.
-- Lane: `MION_FUZZ_TYPEDEMIT_TYPE_SEEDS` (`runTypedEmitFuzz({typeSeeds})`) replays chosen type seeds. Each target's
-  test runs one pinned seed per class first, inside its time box; random types keep at least a quarter of it. The
-  quick lane went from 15.8 s to 20.7 s of tests.
+- Class 6: oracle fix. Stripping `v[k0 as …]!` leaves blanks inside the brackets. The TE1 cast-paren regex now
+  allows them.
+- Replay: `MION_FUZZ_TYPEDEMIT_TYPE_SEEDS` (`runTypedEmitFuzz({typeSeeds})`) runs chosen type seeds. Each target's
+  test first runs one fixed seed per class, inside its time box. Random types keep at least a quarter of it. The
+  quick run went from 15.8 s to 20.7 s of tests.
 
 The 10 minute soak then found more, all fixed here:
 
@@ -92,8 +92,8 @@ The 10 minute soak then found more, all fixed here:
   keys and function values drop an index signature now.
 - `ruk` copy: a tuple with a `never` member or a rest spread is cast to its `T_<id>` (TS2322).
 - TE5 error paths: parse and JSON decode errors skipped the `[1]` of every in-place unwrap (`const sub0 = p0[0];
-  p0 = p0[1];`, `obj.f0 = sw0[1]`), on a local, the root argument, an element or a deep member, nested ones
-  included, and printed a key holding `\n` as `n`. Plain JS changes only in those path strings.
+  p0 = p0[1];`, `obj.f0 = sw0[1]`) on a local, the root argument, an element or a deep member, nested ones
+  included. They also printed a key holding `\n` as `n`. Plain JS changes only in those path strings.
 - TE5 oracle: an error path holding a line break now parses.
 
 Done: the 10 minute soak at entry seed 0xc299dfe6 reported 0 violations on both targets (plain 276 and scriptc 39
