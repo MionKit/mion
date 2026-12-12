@@ -36,7 +36,7 @@ const REPO_ROOT = path.resolve(__dirname, '../../../..');
 const FIXTURE = 'g.ts';
 
 // Workaround, not a mechanism: serve mode reads only setSources keys, so `src/` is handed over whole for fixture imports.
-// `src/` imports nothing non-relative, so the graph closes with no further stubs.
+// Its only non-relative imports are the package's own `#` aliases, served by a root package.json naming their `source` file.
 // ⚠️ Fixtures import the real shipped types: a hand copy silently keeps testing the old shape.
 // Pinned exceptions: "Real types, never copies" in test/fuzz/README.md.
 const SRC_ROOT = path.resolve(__dirname, '../../../src');
@@ -52,6 +52,11 @@ function readSrcTree(dir: string, prefix: string, into: Record<string, string>):
 export const SRC_OVERLAY: Readonly<Record<string, string>> = (() => {
   const overlay: Record<string, string> = {};
   readSrcTree(SRC_ROOT, '', overlay);
+  const manifest = JSON.parse(readFileSync(path.join(SRC_ROOT, '../package.json'), 'utf8')) as {
+    imports: Record<string, {source: string}>;
+  };
+  const imports = Object.fromEntries(Object.entries(manifest.imports).map(([alias, conditions]) => [alias, conditions.source]));
+  overlay['package.json'] = JSON.stringify({name: 'fuzz-fixture', type: 'module', imports});
   return overlay;
 })();
 

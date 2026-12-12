@@ -51,7 +51,7 @@ const SUITES = [
   {name: 'parse/Atomic', noCompile: 1, noRun: 0},
   {name: 'parse/CircularGuard', noCompile: 0, noRun: 5},
   {name: 'parse/DateTime', noCompile: 9, noRun: 1},
-  {name: 'parse/Iterables', noCompile: 0, noRun: 1},
+  {name: 'parse/Iterables', noCompile: 0, noRun: 0},
   {name: 'parse/JsonParse', noCompile: 0, noRun: 0},
   {name: 'parse/Object', noCompile: 0, noRun: 3},
   {name: 'parse/Plumbing', noCompile: 0, noRun: 0},
@@ -86,7 +86,7 @@ const SUITES = [
   // scriptc 0.5.1 hits SC2009 when one binary lowers >=4 distinct branded Date or tuple-param string formats in return positions.
   {name: 'format-validation/StringFormat', noCompile: 0, noRun: 276, shardBounds: [11, 14, 24, 28, 54, 61]},
   {name: 'format-validation/DateTime', noCompile: 312, noRun: 128, shardBounds: [3]},
-  {name: 'format-validation/StructuralFormat', noCompile: 84, noRun: 56},
+  {name: 'format-validation/StructuralFormat', noCompile: 0, noRun: 56},
   {name: 'format-validation/Currency', noCompile: 0, noRun: 12},
   {name: 'format-validation/Realworld', noCompile: 0, noRun: 8},
   {name: 'format-validation/CircularGuard', noCompile: 0, noRun: 0},
@@ -327,9 +327,6 @@ const NO_RUN_TESTS = {
     '=catches wire Map<MapKeyNode, string> key cycle (static and reflection)',
   ],
   'parse/DateTime': ['=resolves static and reflection Date forms to the same run-type id and compiled fn'],
-  'parse/Iterables': [
-    '=parse phase 2: Set and Map (paired static and reflection) > resolves static and reflection forms to the same run-type id and compiled fn',
-  ],
   'parse/Object': [
     '=parse phase 3: objects, interfaces, and classes (paired static and reflection) > resolves static and reflection forms to the same run-type id and compiled fn',
     '=all-optional and empty objects reject non-plain objects (static and reflection)',
@@ -811,7 +808,11 @@ function linkPackage() {
   const exports = Object.fromEntries(
     Object.entries(PACKAGE_JSON.exports).map(([subpath, conditions]) => [subpath, conditions.source])
   );
-  writeFileSync(path.join(OUT_DIR, 'package.json'), JSON.stringify({name: PACKAGE_JSON.name, type: 'module', exports}, null, 2));
+  // scriptc reads the package's `imports` through their `scriptc` condition (the unbranded collection types).
+  const imports = Object.fromEntries(
+    Object.entries(PACKAGE_JSON.imports).map(([specifier, conditions]) => [specifier, conditions.scriptc ?? conditions.source])
+  );
+  writeFileSync(path.join(OUT_DIR, 'package.json'), JSON.stringify({name: PACKAGE_JSON.name, type: 'module', exports, imports}, null, 2));
   mkdirSync(path.join(OUT_DIR, 'node_modules/@mionjs'), {recursive: true});
   symlinkSync('../..', path.join(OUT_DIR, 'node_modules/@mionjs/run-types'));
 }

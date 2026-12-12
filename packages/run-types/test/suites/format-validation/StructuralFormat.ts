@@ -128,32 +128,31 @@ export const STRUCTURAL_FORMAT = {
 
   set_bounds: {
     title: 'FormattedSet minItems / maxItems',
-    scriptc: {skip: 'no-compile', reason: 'scriptc does not compile branded Set/Map intersections (SC2009)', version: '0.5.1'},
     description:
       'The collection count bounds on a Set, read off `.size`: a Set is an array on the wire, so it takes the same bag an array does.',
     validateNotes: ['Value-first twin: RT.set(TF.string(), {minItems: 1, maxItems: 2}).'],
     validate: () => createValidateFn<SmallSet>(),
     standardSchema: () => createStandardSchema<SmallSet>(),
     validateReflect: () => {
-      const v: SmallSet = new Set(['a']) as SmallSet;
+      const v: SmallSet = new Set<unknown>(['a']) as SmallSet;
       return createValidateFn(v);
     },
     deserializeValidate: () => deserializeValidate<SmallSet>(),
     deserializeValidateReflect: () => {
-      const v: SmallSet = new Set(['a']) as SmallSet;
+      const v: SmallSet = new Set<unknown>(['a']) as SmallSet;
       return deserializeValidate(v);
     },
     getValidationErrorsReflect: () => {
-      const v: SmallSet = new Set(['a']) as SmallSet;
+      const v: SmallSet = new Set<unknown>(['a']) as SmallSet;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<SmallSet>(),
     deserializeGetValidationErrorsReflect: () => {
-      const v: SmallSet = new Set(['a']) as SmallSet;
+      const v: SmallSet = new Set<unknown>(['a']) as SmallSet;
       return deserializeGetValidationErrors(v);
     },
     mockTypeReflect: () => {
-      const v: SmallSet = new Set(['a']) as SmallSet;
+      const v: SmallSet = new Set<unknown>(['a']) as SmallSet;
       return createMockDataFn(v);
     },
     validateDataOnly: () => createValidateFn<DataOnly<SmallSet>>(),
@@ -163,8 +162,8 @@ export const STRUCTURAL_FORMAT = {
     getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.set(TF.string(), {minItems: 1, maxItems: 2})),
     mockType: () => createMockDataFn<SmallSet>(),
     getSamples: () => ({
-      valid: [new Set(['a']), new Set(['a', 'b'])],
-      invalid: [new Set(), new Set(['a', 'b', 'c']), ['a']],
+      valid: [new Set<unknown>(['a']), new Set<unknown>(['a', 'b'])],
+      invalid: [new Set<unknown>(), new Set<unknown>(['a', 'b', 'c']), ['a'] as unknown],
     }),
     expectedFormatErrors: () => [
       {name: 'formattedSet', val: 1, formatPathTail: 'minItems'},
@@ -175,7 +174,6 @@ export const STRUCTURAL_FORMAT = {
 
   set_unique: {
     title: 'FormattedSet uniqueItems',
-    scriptc: {skip: 'no-compile', reason: 'scriptc does not compile branded Set/Map intersections (SC2009)', version: '0.5.1'},
     description:
       'Deep JSON equality over the members: a Set of objects may hold two structurally equal members, the keyword rejects that.',
     validateNotes: ['Value-first twin: RT.set(RT.object({id: TF.number()}), {uniqueItems: true}).'],
@@ -210,39 +208,38 @@ export const STRUCTURAL_FORMAT = {
     getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.set(RT.object({id: TF.number()}), {uniqueItems: true})),
     mockType: () => createMockDataFn<UniqueSet>(),
     getSamples: () => ({
-      valid: [new Set(), new Set([{id: 1}, {id: 2}])],
-      invalid: [new Set([{id: 1}, {id: 1}]), [{id: 1}]],
+      valid: [new Set<unknown>(), new Set<unknown>([{id: 1}, {id: 2}])],
+      invalid: [new Set<unknown>([{id: 1}, {id: 1}]), [{id: 1}] as unknown],
     }),
     expectedFormatErrors: () => [{name: 'formattedSet', val: true, formatPathTail: 'uniqueItems'}, null],
   },
 
   set_contains: {
     title: 'FormattedSet contains',
-    scriptc: {skip: 'no-compile', reason: 'scriptc does not compile branded Set/Map intersections (SC2009)', version: '0.5.1'},
     description: 'At least one member matches the contains type; the check walks the Set with for…of.',
     validateNotes: ['Value-first twin: RT.set(RT.unknown(), {contains: TF.number()}).'],
     validate: () => createValidateFn<NumberSomewhere>(),
     standardSchema: () => createStandardSchema<NumberSomewhere>(),
     validateReflect: () => {
-      const v: NumberSomewhere = new Set(['a', 1]) as NumberSomewhere;
+      const v: NumberSomewhere = new Set<unknown>(['a', 1]) as NumberSomewhere;
       return createValidateFn(v);
     },
     deserializeValidate: () => deserializeValidate<NumberSomewhere>(),
     deserializeValidateReflect: () => {
-      const v: NumberSomewhere = new Set(['a', 1]) as NumberSomewhere;
+      const v: NumberSomewhere = new Set<unknown>(['a', 1]) as NumberSomewhere;
       return deserializeValidate(v);
     },
     getValidationErrorsReflect: () => {
-      const v: NumberSomewhere = new Set(['a', 1]) as NumberSomewhere;
+      const v: NumberSomewhere = new Set<unknown>(['a', 1]) as NumberSomewhere;
       return createGetValidationErrorsFn(v);
     },
     deserializeGetValidationErrors: () => deserializeGetValidationErrors<NumberSomewhere>(),
     deserializeGetValidationErrorsReflect: () => {
-      const v: NumberSomewhere = new Set(['a', 1]) as NumberSomewhere;
+      const v: NumberSomewhere = new Set<unknown>(['a', 1]) as NumberSomewhere;
       return deserializeGetValidationErrors(v);
     },
     mockTypeReflect: () => {
-      const v: NumberSomewhere = new Set(['a', 1]) as NumberSomewhere;
+      const v: NumberSomewhere = new Set<unknown>(['a', 1]) as NumberSomewhere;
       return createMockDataFn(v);
     },
     validateDataOnly: () => createValidateFn<DataOnly<NumberSomewhere>>(),
@@ -252,8 +249,8 @@ export const STRUCTURAL_FORMAT = {
     getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.set(RT.unknown(), {contains: TF.number()})),
     mockType: () => createMockDataFn<NumberSomewhere>(),
     getSamples: () => ({
-      valid: [new Set([1]), new Set(['a', 2])],
-      invalid: [new Set(), new Set(['a']), [1]],
+      valid: [new Set<unknown>([1]), new Set<unknown>(['a', 2])],
+      invalid: [new Set<unknown>(), new Set<unknown>(['a']), [1] as unknown],
     }),
     expectedFormatErrors: () => [
       {name: 'contains', val: 1, formatPathTail: 'minContains'},
@@ -264,7 +261,6 @@ export const STRUCTURAL_FORMAT = {
 
   map_bounds: {
     title: 'FormattedMap minItems / maxItems',
-    scriptc: {skip: 'no-compile', reason: 'scriptc does not compile branded Set/Map intersections (SC2009)', version: '0.5.1'},
     description: 'The array count bounds on a Map (an array of pairs on the wire), read off `.size`.',
     validateNotes: ['Value-first twin: RT.map(TF.string(), TF.number(), {minItems: 1, maxItems: 2}).'],
     validate: () => createValidateFn<SmallMap>(),
@@ -299,20 +295,20 @@ export const STRUCTURAL_FORMAT = {
     mockType: () => createMockDataFn<SmallMap>(),
     getSamples: () => ({
       valid: [
-        new Map([['a', 1]]),
-        new Map([
+        new Map<unknown, unknown>([['a', 1]]),
+        new Map<unknown, unknown>([
           ['a', 1],
           ['b', 2],
         ]),
       ],
       invalid: [
-        new Map(),
-        new Map([
+        new Map<unknown, unknown>(),
+        new Map<unknown, unknown>([
           ['a', 1],
           ['b', 2],
           ['c', 3],
         ]),
-        {a: 1},
+        {a: 1} as unknown,
       ],
     }),
     expectedFormatErrors: () => [
@@ -324,7 +320,6 @@ export const STRUCTURAL_FORMAT = {
 
   map_unique: {
     title: 'FormattedMap uniqueItems',
-    scriptc: {skip: 'no-compile', reason: 'scriptc does not compile branded Set/Map intersections (SC2009)', version: '0.5.1'},
     description:
       'Deep JSON equality over the `[key, value]` pairs: a Map dedupes keys by identity, so two object keys equal by content are two entries, and the keyword rejects that when their values match too.',
     validateNotes: [
@@ -364,21 +359,21 @@ export const STRUCTURAL_FORMAT = {
     mockType: () => createMockDataFn<UniqueMap>(),
     getSamples: () => ({
       valid: [
-        new Map([
+        new Map<unknown, unknown>([
           [{id: 1}, 'a'],
           [{id: 1}, 'b'],
         ]),
-        new Map([
+        new Map<unknown, unknown>([
           [{id: 1}, 'a'],
           [{id: 2}, 'a'],
         ]),
       ],
       invalid: [
-        new Map([
+        new Map<unknown, unknown>([
           [{id: 1}, 'a'],
           [{id: 1}, 'a'],
         ]),
-        {a: 'b'},
+        {a: 'b'} as unknown,
       ],
     }),
     expectedFormatErrors: () => [{name: 'formattedMap', val: true, formatPathTail: 'uniqueItems'}, null],
@@ -386,7 +381,6 @@ export const STRUCTURAL_FORMAT = {
 
   map_contains: {
     title: 'FormattedMap contains',
-    scriptc: {skip: 'no-compile', reason: 'scriptc does not compile branded Set/Map intersections (SC2009)', version: '0.5.1'},
     description:
       "At least one entry matches the contains type. A Map's entry is its `[key, value]` pair, so the contains child is a TUPLE and `unknown` in a slot skips that half.",
     validateNotes: [
@@ -428,13 +422,13 @@ export const STRUCTURAL_FORMAT = {
     mockType: () => createMockDataFn<AdminSomewhere>(),
     getSamples: () => ({
       valid: [
-        new Map([['admin', 1]]),
-        new Map([
+        new Map<unknown, unknown>([['admin', 1]]),
+        new Map<unknown, unknown>([
           ['user', 2],
           ['admin', 3],
         ]),
       ],
-      invalid: [new Map(), new Map([['user', 1]]), {admin: 1}],
+      invalid: [new Map<unknown, unknown>(), new Map<unknown, unknown>([['user', 1]]), {admin: 1} as unknown],
     }),
     expectedFormatErrors: () => [
       {name: 'contains', val: 1, formatPathTail: 'minContains'},
@@ -445,7 +439,6 @@ export const STRUCTURAL_FORMAT = {
 
   map_contains_value: {
     title: 'FormattedMap contains with maxContains',
-    scriptc: {skip: 'no-compile', reason: 'scriptc does not compile branded Set/Map intersections (SC2009)', version: '0.5.1'},
     description:
       'The contains tuple can pin the VALUE half instead: `[unknown, 100]` with `maxContains: 1` asks for exactly one perfect score.',
     validateNotes: [
@@ -489,19 +482,19 @@ export const STRUCTURAL_FORMAT = {
     mockType: () => createMockDataFn<OnePerfectScore>(),
     getSamples: () => ({
       valid: [
-        new Map([['ada', 100]]),
-        new Map([
+        new Map<unknown, unknown>([['ada', 100]]),
+        new Map<unknown, unknown>([
           ['ada', 100],
           ['bob', 50],
         ]),
       ],
       invalid: [
-        new Map(),
-        new Map([
+        new Map<unknown, unknown>(),
+        new Map<unknown, unknown>([
           ['ada', 100],
           ['bob', 100],
         ]),
-        [['ada', 100]],
+        [['ada', 100]] as unknown,
       ],
     }),
     expectedFormatErrors: () => [

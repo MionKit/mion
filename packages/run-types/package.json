@@ -74,6 +74,17 @@
             "default": "./dist/builders/index.js"
         }
     },
+    "imports": {
+        "#collection-brand": {
+            "scriptc": "./src/formats/collectionBrand.scriptc.ts",
+            "source": "./src/formats/collectionBrand.ts",
+            "types": {
+                "scriptc": "./src/formats/collectionBrand.scriptc.ts",
+                "default": "./dist/formats/collectionBrand.d.ts"
+            },
+            "default": "./dist/formats/collectionBrand.js"
+        }
+    },
     "scriptc": {
         "source": true
     },

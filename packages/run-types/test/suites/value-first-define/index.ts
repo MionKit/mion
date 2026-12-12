@@ -533,12 +533,12 @@ export const VALUE_FIRST_SUITE: Record<string, ValueFirstCase> = {
     title: 'formattedSet — contains on a Set',
     validate: () => createValidateFn<InferType<typeof NumberSomewhere>>(),
     validateReflect: () => {
-      const v = new Set([1]) as unknown as InferType<typeof NumberSomewhere>;
+      const v = new Set<unknown>([1]) as unknown as InferType<typeof NumberSomewhere>;
       return createValidateFn(v);
     },
     deserializeValidate: () => deserializeValidate<InferType<typeof NumberSomewhere>>(),
     deserializeValidateReflect: () => {
-      const v = new Set([1]) as unknown as InferType<typeof NumberSomewhere>;
+      const v = new Set<unknown>([1]) as unknown as InferType<typeof NumberSomewhere>;
       return deserializeValidate(v);
     },
     getValidationErrors: () => createGetValidationErrorsFn<InferType<typeof NumberSomewhere>>(),

@@ -9,6 +9,7 @@
 // `object` builder (compose.ts), never hand-authored: a list disagreeing with the shape silently rejects.
 
 import type {RunType} from '../runtypes/types.ts';
+import type {CollectionBrand} from '#collection-brand';
 import type {__rtFormatName, __rtFormatParams, __rtContains, __rtPatternProps, __rtPropNames} from '../runtypes/sentinelKeys.ts';
 
 type Flatten<T> = {[K in keyof T]: T[K]};
@@ -60,10 +61,12 @@ type ContainsSlot<P> = P extends {contains: infer C}
 
 /** An array/tuple base carrying every collection keyword in `P`. **/
 export type FormattedArray<Base extends readonly unknown[], P extends FormattedCollectionParams> = Base &
-  ([keyof CollectionLiteralPart<P>] extends [never]
-    ? unknown
-    : StructuralBrand<typeof FORMATTED_ARRAY_NAME, CollectionLiteralPart<P>>) &
-  ContainsSlot<P>;
+  CollectionBrand<
+    ([keyof CollectionLiteralPart<P>] extends [never]
+      ? unknown
+      : StructuralBrand<typeof FORMATTED_ARRAY_NAME, CollectionLiteralPart<P>>) &
+      ContainsSlot<P>
+  >;
 
 // ─────────────────────────── Set / Map brands ───────────────────────────
 // A Set is an array on the wire and a Map an array of `[key, value]` pairs, so both take the
@@ -78,10 +81,12 @@ export const FORMATTED_MAP_NAME = 'formattedMap';
  *  `.size`), `uniqueItems` is deep JSON equality over them (a `Set<{id: number}>` may hold two
  *  structurally equal objects), `contains` is the member type at least one member must match. **/
 export type FormattedSet<Base extends ReadonlySet<unknown>, P extends FormattedCollectionParams> = Base &
-  ([keyof CollectionLiteralPart<P>] extends [never]
-    ? unknown
-    : StructuralBrand<typeof FORMATTED_SET_NAME, CollectionLiteralPart<P>>) &
-  ContainsSlot<P>;
+  CollectionBrand<
+    ([keyof CollectionLiteralPart<P>] extends [never]
+      ? unknown
+      : StructuralBrand<typeof FORMATTED_SET_NAME, CollectionLiteralPart<P>>) &
+      ContainsSlot<P>
+  >;
 
 // A Map's ENTRY, hence the shape of its `contains` child: unconstrained, `{contains: number}` would
 // compile into a validator that ALWAYS rejects, which nothing downstream can tell from a deliberate
@@ -96,10 +101,12 @@ export type FormattedMapParams = FormattedCollectionParams<MapEntry>;
  *  PAIRS (two structurally equal keys duplicate only when the values match too), and `contains` is a
  *  two-slot TUPLE at least one pair must match, `unknown` in a slot skipping that slot. **/
 export type FormattedMap<Base extends ReadonlyMap<unknown, unknown>, P extends FormattedMapParams> = Base &
-  ([keyof CollectionLiteralPart<P>] extends [never]
-    ? unknown
-    : StructuralBrand<typeof FORMATTED_MAP_NAME, CollectionLiteralPart<P>>) &
-  ContainsSlot<P>;
+  CollectionBrand<
+    ([keyof CollectionLiteralPart<P>] extends [never]
+      ? unknown
+      : StructuralBrand<typeof FORMATTED_MAP_NAME, CollectionLiteralPart<P>>) &
+      ContainsSlot<P>
+  >;
 
 // ─────────────────────────── Object params ──────────────────────────
 
