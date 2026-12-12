@@ -15,8 +15,7 @@ to a function that uses `DataOnly` for its input or output is reported, instead 
 every run-types function family (validate, validation errors, JSON encode / decode / parse, compact, unknown keys
 ...): check each and list any that does not. Projects that want their API types to be pure data turn it on.
 
-Level: the dev-error level from the dev-error todo once it exists (the build fails, generated code stays usable so
-the dev keeps working); until then runtime-error.
+Level: dev-error (the build fails, generated code stays usable so the dev keeps working).
 
 ## Direction
 

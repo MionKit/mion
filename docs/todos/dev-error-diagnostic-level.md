@@ -20,6 +20,20 @@ The name only fits the first. Add a `dev-error` level for the second: it behaves
 (code is emitted, the build exits non-zero, same downgrade and silence rules), and only its name, docs and printed
 word differ.
 
+## Definition (owner-approved, 2026-12-12)
+
+Deciding question: is the fix a change to the code the user wrote at the reported site?
+
+- `error`: mion produced no code for this. Build fails; cannot be turned down.
+- `dev-error`: yes. The user wrote something mion does not allow (a usage rule, a type it cannot handle, a flag such
+  as `onlyDataTypes`). Code is still emitted so the dev keeps working; the refused part throws or falls back.
+- `runtime-error`: no. What the user wrote is fine, but the emitted code is broken by something else: setup, config,
+  dependencies, versions, or a mion bug.
+- `warning` / `info`: nothing is wrong.
+
+Turning down a dev-error or runtime-error is at the user's own risk: the emitted code may throw, break, or behave
+unexpectedly. The docs say so.
+
 ## Direction
 
 - Inventory every `LevelRuntimeError` code (about 113 references on 2026-12-12) and sort each into runtime-error or
