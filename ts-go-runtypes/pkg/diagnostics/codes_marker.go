@@ -11,7 +11,7 @@ const (
 	CodeMarkerFunctionCallArg   = "marker-calls-function-for-type"
 	CodeMarkerNarrowedValue     = "marker-narrowed-value"
 	CodeMarkerFreeTypeParameter = "marker-in-generic-function"
-	// CodeMarkerDuplicateFnKey: LevelInfo, since the scan DEDUPES the repeated key and only the source has a slip.
+	// CodeMarkerDuplicateFnKey: LevelDevError, the fix is at the site; the scan dedupes the key so the output stays sane.
 	CodeMarkerDuplicateFnKey          = "marker-duplicate-function-family"
 	CodeMarkerAnyFromUnresolvedImport = "marker-any-from-unresolved-import"
 	// CodeStructuralIdDepthExceeded fires when the structural-id walk hits its depth cap with no
@@ -156,7 +156,7 @@ export const isValue = createValidateFn(v);`,
 }
 const isUser = makeChecker<User>(getRunTypeId<User>());`,
 		},
-		{Code: CodeMarkerDuplicateFnKey, Family: FamilyMarker, Level: LevelWarning, Scope: ScopeNotSource, Title: "`InjectTypeFnArgs` names the same function family more than once",
+		{Code: CodeMarkerDuplicateFnKey, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Title: "`InjectTypeFnArgs` names the same function family more than once",
 			Headline: "`InjectTypeFnArgs` names the function family `{family}` more than once; remove the duplicate key.",
 			Summary:  "An `InjectTypeFnArgs` marker lists each function family once. A repeat adds nothing and is usually a copy and paste slip. The build ignores it, so remove it from the list.",
 			Fix: `function route<H extends Handler>(

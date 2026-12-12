@@ -300,32 +300,35 @@ export const r = route((ctx: unknown, name: string) => name.length);
     });
   });
 
-  register('warns with marker-duplicate-function-family when an InjectTypeFnArgs marker repeats a family', async () => {
-    const sources = {
-      'dup-fn.ts': `import type {InjectTypeFnArgs} from '@mionjs/run-types';
+  register(
+    'reports marker-duplicate-function-family as a DevError when an InjectTypeFnArgs marker repeats a family',
+    async () => {
+      const sources = {
+        'dup-fn.ts': `import type {InjectTypeFnArgs} from '@mionjs/run-types';
 type Handler = (ctx: unknown, ...rest: any[]) => unknown;
 function route<H extends Handler>(handler: H, fns?: InjectTypeFnArgs<Parameters<H>, 'formatTransform', 'validationErrors', 'jsonDecoder', 'validationErrors'>) {
   return {handler, fns};
 }
 export const r = route((ctx: unknown, name: string) => name.length);
 `,
-    };
-    await withInlineSources(sources, async ({client}) => {
-      const response = await client.scanFiles(Object.keys(sources));
-      const diagnostics = markerDiagsOf(response).filter((d) => d.code === 'marker-duplicate-function-family');
-      expect(diagnostics).toHaveLength(1);
-      // LevelWarning: the scan DEDUPES the repeated key and emits the site
-      // normally, so what ships is correct and only the source is untidy.
-      expect(diagnostics[0].level).toBe(Level.Warning);
-      // Args carry the FIRST REPEATED family, NOT the first key of the list —
-      // pins first-repeated-key reporting rather than first-key.
-      expect(diagnostics[0].args).toEqual(['validationErrors']);
-      // The site is still emitted with the duplicate removed, which is exactly
-      // why this is not an error.
-      expect(response.sites.length).toBe(1);
-      expect(response.sites[0].fnIds?.length).toBe(3);
-    });
-  });
+      };
+      await withInlineSources(sources, async ({client}) => {
+        const response = await client.scanFiles(Object.keys(sources));
+        const diagnostics = markerDiagsOf(response).filter((d) => d.code === 'marker-duplicate-function-family');
+        expect(diagnostics).toHaveLength(1);
+        // DevError: the fix is at the site. The scan DEDUPES the repeated key and
+        // emits the site normally, so what ships stays sane.
+        expect(diagnostics[0].level).toBe(Level.DevError);
+        // Args carry the FIRST REPEATED family, NOT the first key of the list —
+        // pins first-repeated-key reporting rather than first-key.
+        expect(diagnostics[0].args).toEqual(['validationErrors']);
+        // The site is still emitted with the duplicate removed, which is exactly
+        // why this is not an error.
+        expect(response.sites.length).toBe(1);
+        expect(response.sites[0].fnIds?.length).toBe(3);
+      });
+    }
+  );
 
   register('formatTscDiagnostic renders marker warnings in tsc line format', async () => {
     const sources = {

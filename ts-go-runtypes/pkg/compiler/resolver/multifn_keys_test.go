@@ -166,7 +166,7 @@ createMion<{name: string}>();
 
 // TestResolver_MultiFn_DuplicateKey pins the duplicate-family rule: a marker
 // that names the same family twice (InjectTypeFnArgs<T, 'validationErrors', 'formatTransform', 'validationErrors'>)
-// emits marker-duplicate-function-family (Warning) naming the repeated key, and the injected fnIds are
+// emits marker-duplicate-function-family (DevError) naming the repeated key, and the injected fnIds are
 // DEDUPED so the emitted output carries each family once.
 func TestResolver_MultiFn_DuplicateKey(t *testing.T) {
 	const code = `import {createDup} from '@mionjs/run-types';
@@ -187,9 +187,9 @@ createDup<string>();
 	if dupDiag == nil {
 		t.Fatalf("expected an marker-duplicate-function-family duplicate-fn-key diagnostic, got %+v", resp.Diagnostics)
 	}
-	// Warning, not Error: the scan dedupes the key, so what ships is correct; the source still names a family twice.
-	if dupDiag.Level != diagnostics.LevelWarning {
-		t.Errorf("marker-duplicate-function-family level = %v, want LevelWarning", dupDiag.Level)
+	// DevError, not Error: the scan dedupes the key, so what ships is sane; the fix is at the site.
+	if dupDiag.Level != diagnostics.LevelDevError {
+		t.Errorf("marker-duplicate-function-family level = %v, want LevelDevError", dupDiag.Level)
 	}
 	// The reported family is the FIRST REPEATED key ('validationErrors'), NOT the
 	// first key of the list ('formatTransform') — pins first-repeated-key reporting.

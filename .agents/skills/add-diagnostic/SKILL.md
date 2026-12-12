@@ -26,7 +26,8 @@ Work in order: each step names the check that fails when skipped. New rule no ch
 - **Scope** (`pkg/diagnostics/catalog.go`): `ScopeRoot` only when the SAME trigger one level deeper is a different
   code (a root code vs its child-position drop). Anything else is `ScopeGraph`. `Register` panics without one.
 - **Level**: ask the two questions in [diagnostics/AGENTS.md](../../../ts-go-runtypes/pkg/diagnostics/AGENTS.md)
-  (is code produced? is it broken when it runs?). A function that always throws is `LevelRuntimeError`, never a warning.
+  (is code produced? is the fix a change at the reported site?). A function that always throws is never a warning:
+  `LevelDevError` when the user's code at the site causes it, `LevelRuntimeError` when setup or a dependency does.
 - A new prefix goes in the `areas` list (`RegisterArea` for an extension) and needs a subsystem row in
   `scripts/core/gen-diagnostics-catalog.mjs`, then `pnpm miondevx core codegen all`.
   A new family goes in `familyLabels` (`RegisterFamily` for an extension).

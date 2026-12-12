@@ -298,7 +298,7 @@ describe('MionExtension hooks', () => {
         expect(buildContext?.bundlerCommand).toBe('build');
         expect(buildContext?.downgradeListed('validate-symbol-root')).toBe(true);
         expect(buildContext?.downgradeListed('validate-function-root')).toBe(false);
-        expect(buildContext?.catalogEntry('validate-symbol-root')?.level).toBe('runtimeError');
+        expect(buildContext?.catalogEntry('validate-symbol-root')?.level).toBe('devError');
 
         buildContext!.report([
           {

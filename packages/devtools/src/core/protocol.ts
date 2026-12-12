@@ -432,7 +432,7 @@ export const Level = {
 export type Level = (typeof Level)[keyof typeof Level];
 
 // keepsOutput: the two errors that still produce code, the ones a downgrade or a directive may stand down.
-export function keepsOutput(level: number): boolean {
+export function keepsOutput(level: Level): boolean {
   return level === Level.RuntimeError || level === Level.DevError;
 }
 
