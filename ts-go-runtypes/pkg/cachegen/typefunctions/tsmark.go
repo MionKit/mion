@@ -73,8 +73,7 @@ func WireTypeRefsIn(text string) []string {
 	return prefixedRefsIn(text, constants.WireTypeRefPrefix)
 }
 
-// innerParamAnn matches text ending in an inner or context function's parameter annotation, `function f(v: `,
-// `function(v: X, e0?: `.
+// innerParamAnn matches text ending in an inner or ctx fn's parameter list: `function f(v: `, `function(v: X, e0?: `.
 var innerParamAnn = regexp.MustCompile(`function\s*[\w$]*\((?:[\w$]+\??:\s*[^():,]+,\s*)*[\w$]+\??:\s*$`)
 
 // StripWireTypeRef degrades standalone `W_<id>` refs to `unknown` (`any` on object-literal accumulators and inner
@@ -105,8 +104,7 @@ func StripWireTypeRef(text, typeID string) string {
 			out.WriteString(text[offset : start-len(" as ")])
 		} else if (strings.HasPrefix(rest, "=") && (strings.HasPrefix(strings.TrimLeft(rest[1:], " "), "{") || strings.HasPrefix(strings.TrimLeft(rest[1:], " "), "["))) ||
 			innerParamAnn.MatchString(lastBytes(lastBytes(out.String(), 200)+lastBytes(text[offset:start], 200), 200)) {
-			// Object/array accumulators receive keyed optional writes or `.push(...)`, and an inner body reads its input's
-			// keys after an `object` guard: both fail on `unknown`.
+			// Accumulators take keyed writes or `.push`, inner bodies read keys past an `object` guard: both fail on `unknown`.
 			out.WriteString(text[offset:start])
 			out.WriteString("any")
 		} else {

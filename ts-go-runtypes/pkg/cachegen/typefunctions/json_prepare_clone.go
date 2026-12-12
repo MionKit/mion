@@ -196,8 +196,7 @@ func safeChildExpr(childRef *reflection.RunType, accessor string, ctx *EmitConte
 	return childRT.Code, true
 }
 
-// safeMemberExpr clones a member; an optional one the caller already checked, but a hoisted ctx fn loses that
-// narrowing, so its TS accessor carries `!`.
+// safeMemberExpr adds `!` to an optional member's TS accessor: a hoisted ctx fn loses the caller's presence check.
 func safeMemberExpr(childRef *reflection.RunType, accessor string, optional bool, ctx *EmitContext) (string, bool) {
 	if !optional || ctx.walker == nil {
 		return safeChildExpr(childRef, accessor, ctx)

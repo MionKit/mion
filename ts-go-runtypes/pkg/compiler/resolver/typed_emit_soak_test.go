@@ -27,7 +27,6 @@ const removeUnknownKeysFactory = `import {createRemoveUnknownKeysFn} from '@mion
 export const strip = createRemoveUnknownKeysFn<T>();
 `
 
-// typedSoakModules renders the emitMode ts modules of soakFactories over the type declarations in types.
 func typedSoakModules(t *testing.T, types string) string {
 	t.Helper()
 	return typedModulesOf(t, soakFactories+types)
@@ -107,8 +106,7 @@ func TestTypedEmitSoak_UnprintableWireCtxFnParamsAny(t *testing.T) {
 	}
 }
 
-// TestTypedEmitSoak_OptionalMemberCtxFnStaysTyped: a ctx fn hoisted under an optional member's guard keeps its typed
-// param and reads the member with `!`, since the caller's narrowing does not reach it.
+// TestTypedEmitSoak_OptionalMemberCtxFnStaysTyped: the caller's narrowing misses a hoisted ctx fn, so it reads with `!`.
 func TestTypedEmitSoak_OptionalMemberCtxFnStaysTyped(t *testing.T) {
 	for name, tc := range map[string]struct {
 		types, read string
@@ -131,8 +129,7 @@ func TestTypedEmitSoak_OptionalMemberCtxFnStaysTyped(t *testing.T) {
 	}
 }
 
-// TestTypedEmitSoak_NeverTupleMemberCopyIsCast: a loose body's `any` slot cannot fill a `never` member, so the copied
-// tuple literal is cast to its T_<id>.
+// TestTypedEmitSoak_NeverTupleMemberCopyIsCast: a loose `any` cannot fill a `never` member, so the copy is cast.
 func TestTypedEmitSoak_NeverTupleMemberCopyIsCast(t *testing.T) {
 	rendered := typedModulesOf(t, removeUnknownKeysFactory+"export type T = Map<number, [k0: never, k1: string[]]>;\n")
 	if !regexp.MustCompile(`\.set\(e0\[0\],\[e0\[1\]\[0\],e0\[1\]\[1\]\.slice\(\)\] as T_\w+\)`).MatchString(rendered) {
@@ -140,8 +137,7 @@ func TestTypedEmitSoak_NeverTupleMemberCopyIsCast(t *testing.T) {
 	}
 }
 
-// TestTypedEmitSoak_RestTupleCopyIsCast: a copied tuple with a rest spread has no contextual type inside an object
-// literal, where TS reads it as an array, so it is cast to its T_<id>.
+// TestTypedEmitSoak_RestTupleCopyIsCast: TS reads a rest tuple copy in an object literal as an array, so it is cast.
 func TestTypedEmitSoak_RestTupleCopyIsCast(t *testing.T) {
 	rendered := typedModulesOf(t, removeUnknownKeysFactory+"export type T = {a: string; p: [k0: Date, ...k1: URL[]]};\n")
 	if !regexp.MustCompile(`p:\[[^\n]*\.map\(function\(e\d+: T_\w+\)\{return new URL\(e\d+\.href\)\}\)\] as T_\w+`).MatchString(rendered) {
@@ -149,8 +145,7 @@ func TestTypedEmitSoak_RestTupleCopyIsCast(t *testing.T) {
 	}
 }
 
-// TestTypedEmitSoak_DecodePathsPastInPlaceUnwraps: the JSON decoder unwraps the union envelope and a merged prop's
-// sub-wrap into the same locals, yet each throw names its wire path.
+// TestTypedEmitSoak_DecodePathsPastInPlaceUnwraps: each throw keeps its wire path though unwraps reuse the same locals.
 func TestTypedEmitSoak_DecodePathsPastInPlaceUnwraps(t *testing.T) {
 	rendered := typedModulesOf(t, `import {createJsonDecoderFn} from '@mionjs/run-types';
 export const decode = createJsonDecoderFn<T>();

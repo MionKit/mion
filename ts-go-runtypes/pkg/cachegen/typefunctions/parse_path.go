@@ -321,8 +321,7 @@ func appendUnwraps(pieces []pathPiece, count int) []pathPiece {
 	return pieces
 }
 
-// unwrapsBefore counts the in-place unwraps of accessor a read sees: all of them, or those before via's when via is
-// one of their `[0]` readers.
+// unwrapsBefore counts accessor's in-place unwraps a read sees: all, or only those before via's when via is a reader.
 func unwrapsBefore(accessor, via string, bindings map[string]string) int {
 	list, ok := bindings[accessor+unwrapSuffix]
 	if !ok {
@@ -443,7 +442,7 @@ func skipQuoted(text string, start int) int {
 	return -1
 }
 
-// unquoteJS reads a key literal back: jsquote's escapes decode to the key's own characters.
+// unquoteJS undoes jsquote's escapes on a key literal.
 func unquoteJS(text string) (string, bool) {
 	if len(text) < 2 || (text[0] != '\'' && text[0] != '"') || skipQuoted(text, 0) != len(text)-1 {
 		return "", false
