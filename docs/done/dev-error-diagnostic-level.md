@@ -1,7 +1,7 @@
 ---
 type: refactor
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-12
 ---
 
