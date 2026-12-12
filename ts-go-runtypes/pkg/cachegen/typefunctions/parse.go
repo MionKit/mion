@@ -743,7 +743,7 @@ func emitTupleParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy
 		if restIndex >= 0 {
 			refused += " || !Array.isArray(" + v + "[" + strconv.Itoa(restIndex) + "])"
 		}
-		body.WriteString("if (" + refused + ") " + throwInvalidAt("tuple", v))
+		body.WriteString("if (" + refused + ") throw new Error(" + tupleWireErrorVar(ctx) + ");")
 		if restIndex >= 0 {
 			restVar = ctx.NextLocalVar("rest")
 			body.WriteString("const " + restVar + " = " + v + "[" + strconv.Itoa(restIndex) + "];")
