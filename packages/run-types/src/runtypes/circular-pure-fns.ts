@@ -12,11 +12,9 @@
 // The stack is a plain ARRAY, not a Set: it holds one descent path (short in practice), and a linear `indexOf` beat Set's hashing
 // ~1.3–1.9x up to ~depth 100, Set winning only for pathologically deep single chains.
 
+import type {CircularPath} from './circular.ts';
 import {registerPureFnFactory} from './pureFn.ts';
 import {findCycleId} from './pure-fn-ids.generated.ts';
-
-/** Object keys and array/tuple indices, plus `mapKey[i]`/`mapValue[i]` labels; mirrors CircularPath in circular.ts, the public copy. **/
-type CircularPath = (string | number)[];
 
 /** The baked skeleton (see the module comment), kept loose on purpose: the pure-fn extractor casts annotations away, so nothing is enforced. **/
 type CircularSkeleton = {c: number[]; e: {p: unknown[][]; t: number}[][]};
@@ -132,7 +130,7 @@ export const findCycle = registerPureFnFactory(function () {
     return false;
   };
 
-  return function findCycle(value: unknown, skeleton: CircularSkeleton): CircularPath | null {
+  return function findCycle(value: unknown, skeleton: {c: number[]; e: {p: unknown[][]; t: number}[][]}): CircularPath | null {
     if (value === null || typeof value !== 'object' || !skeleton) return null;
     // Typed output reads `st` as `any`; bare `[]` in an `any` literal stays `never[]` in scriptc.
     const path: CircularPath = [];

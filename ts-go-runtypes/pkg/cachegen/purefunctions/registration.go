@@ -101,3 +101,22 @@ func PureFnIDForCall(typeChecker *checker.Checker, markerOpts marker.Options, so
 	}
 	return entry.Key(), true
 }
+
+// requiresSignature: the call is registerPureFn or registerPureFnFactory itself, whose fn must write its parameter and
+// return types. A wrapper's pure fn (an override, a batch mapper) takes its type from the wrapper's own parameter.
+func (ctx *resolveCtx) requiresSignature(call *ast.Node) bool {
+	// A JS file has no type syntax to write one in.
+	if ast.IsInJSFile(call) {
+		return false
+	}
+	signature := checker.Checker_getResolvedSignature(ctx.typeChecker, call, nil, 0)
+	if signature == nil {
+		return false
+	}
+	declaration := checker.Signature_declaration(signature)
+	if declaration == nil || declaration.Name() == nil {
+		return false
+	}
+	name := declaration.Name().Text()
+	return (name == pureFnCalleeName || name == pureFnFactoryCalleeName) && marker.DeclaringModuleOfNode(declaration, ctx.markerOpts.FS) == marker.DefaultModule
+}

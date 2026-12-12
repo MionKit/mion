@@ -3,6 +3,8 @@ package resolver
 import (
 	"strings"
 	"testing"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
 func TestRelWithinTypes(t *testing.T) {
@@ -28,6 +30,20 @@ func TestRelativizeModuleImports(t *testing.T) {
 	}
 	if strings.Contains(got, "rtmod:/") {
 		t.Fatalf("virtual specifier survived relativization:\n%s", got)
+	}
+}
+
+func TestRelativizeTypeSources(t *testing.T) {
+	cases := []struct{ module, target, want string }{
+		{"/app/.mion/types/pf/x.ts", "/app/src/types.ts", "../../../src/types.ts"},
+		{"/app/.mion/types/x.ts", "/app/.mion/types/shared.ts", "./shared.ts"},
+	}
+	for _, testCase := range cases {
+		src := "import type * as T$a from '" + constants.TypeSourcePrefix + testCase.target + "';\nimport {x} from 'rtmod:/runtypes.ts';\n"
+		got := relativizeTypeSources(testCase.module, src)
+		if !strings.Contains(got, "from '"+testCase.want+"'") || !strings.Contains(got, "'rtmod:/runtypes.ts'") {
+			t.Errorf("relativizeTypeSources(%q) = %q, want %q and the rtmod import untouched", testCase.module, got, testCase.want)
+		}
 	}
 }
 

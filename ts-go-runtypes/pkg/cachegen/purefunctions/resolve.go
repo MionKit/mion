@@ -20,6 +20,11 @@ type resolveCtx struct {
 	inProgress  map[*ast.Node]bool
 	// typed computes TypedCode and its copied types, only for a session that writes typed modules.
 	typed bool
+	// served extracts an installed package's sources: none of its files is the project's.
+	served      bool
+	projectRoot string
+	publicSpecs map[string]string
+	parsed      map[string]*ast.SourceFile
 }
 
 // resolvedEntry memoises what one registration produced, diagnostics included,
@@ -37,6 +42,8 @@ func newResolveCtx(typeChecker *checker.Checker, markerOpts marker.Options, type
 		markerOpts:  marker.WithDefaults(markerOpts),
 		resolved:    map[*ast.Node]resolvedEntry{},
 		inProgress:  map[*ast.Node]bool{},
+		publicSpecs: map[string]string{},
+		parsed:      map[string]*ast.SourceFile{},
 	}
 }
 

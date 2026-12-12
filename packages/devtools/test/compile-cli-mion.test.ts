@@ -121,7 +121,7 @@ describe('mion compile — a fullstack project', () => {
 // register under the same ids the rewritten source passes — which is what proves the
 // CLI and the bundler plugins share the one Go transform.
 const PURE_FNS_TS = `import {registerPureFn} from '@mionjs/run-types/runtime';
-export const trim = registerPureFn((s) => s.trim());
+export const trim = registerPureFn((s: string): string => s.trim());
 `;
 const PURE_MAIN_TS = `import {registerPureFnFactory, getRTUtils} from '@mionjs/run-types/runtime';
 import {trim} from './fns.js';
@@ -129,7 +129,7 @@ declare const process: {stdout: {write(text: string): void}};
 
 const trimTwice = registerPureFnFactory((utl) => {
   const once = utl.getPureFn(trim)!;
-  return (value) => once(once(value));
+  return (value: string): string => once(once(value));
 });
 
 process.stdout.write(

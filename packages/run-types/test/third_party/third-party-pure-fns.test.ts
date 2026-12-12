@@ -66,8 +66,8 @@ export function definePureFn(createPureFn, pureFnId) {
 // spelled `registerPureFnFactory`, and the file never names '@mionjs/run-types'.
 const CONSUMER_SRC = `import {definePureFn, registerPureFnFactory as regPF} from '@acme/toolkit';
 
-export const doubled = regPF(() => (n: number) => n * 2);
-export const tripled = definePureFn(() => (n: number) => n * 3);
+export const doubled = regPF(() => (n: number): number => n * 2);
+export const tripled = definePureFn(() => (n: number): number => n * 3);
 `;
 
 const ctx = {

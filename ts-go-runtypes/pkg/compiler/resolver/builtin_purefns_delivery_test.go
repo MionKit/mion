@@ -232,14 +232,14 @@ func isUUIDModule(t *testing.T, emitMode constants.EmitMode, shipped bool) strin
 
 // A ts build types a built-in from the `src` run-types ships; a js build, or no `src`, serves it loose.
 func TestBuiltinDelivery_TsBuildTypesFromShippedSources(t *testing.T) {
-	const typed = "_isUUID(value: string, params: UUIDParams): boolean"
+	const typed = "_isUUID(value: string, params: {version: string}): boolean"
 	if module := isUUIDModule(t, constants.EmitTS, true); !strings.Contains(module, typed) {
 		t.Errorf("ts, shipped src: want %q in\n%s", typed, module)
 	}
-	if module := isUUIDModule(t, constants.EmitTS, false); strings.Contains(module, "UUIDParams") {
-		t.Errorf("ts, no src: the module must not be typed:\n%s", module)
+	if module := isUUIDModule(t, constants.EmitTS, false); strings.Contains(module, typed) {
+		t.Errorf("ts, no src: the body must not be typed:\n%s", module)
 	}
-	if module := isUUIDModule(t, constants.EmitCode, true); strings.Contains(module, "UUIDParams") {
+	if module := isUUIDModule(t, constants.EmitCode, true); strings.Contains(module, typed) {
 		t.Errorf("js, shipped src: the module must not be typed:\n%s", module)
 	}
 }

@@ -32,6 +32,22 @@ var apiSideEffectImportRE = regexp.MustCompile(
 	`import '` + regexp.QuoteMeta(constants.ApiModulePrefix) + `([^']+)` + regexp.QuoteMeta(constants.EntryModuleSuffix) + `'`,
 )
 
+// typeSourceRE captures the absolute path in a pure fn signature's `from 'rtsrc:/<path>'`.
+var typeSourceRE = regexp.MustCompile(`from '` + regexp.QuoteMeta(constants.TypeSourcePrefix) + `([^']+)'`)
+
+// relativizeTypeSources rewrites each project file a typed module imports types from relative to that module's
+// own path; a path it cannot relate stays absolute, which TypeScript resolves too.
+func relativizeTypeSources(modulePath, source string) string {
+	return typeSourceRE.ReplaceAllStringFunc(source, func(match string) string {
+		target := typeSourceRE.FindStringSubmatch(match)[1]
+		rel, err := filepath.Rel(filepath.Dir(modulePath), filepath.FromSlash(target))
+		if err != nil {
+			return "from '" + target + "'"
+		}
+		return "from '" + ensureDotPrefix(filepath.ToSlash(rel)) + "'"
+	})
+}
+
 // relativizeModuleImports rewrites a generated module's rtmod: imports relative to that module, applied when
 // modules are materialized to disk so they resolve natively in any bundler. Both modules live under
 // <outDir>/types, so this is pure basename arithmetic, no outDir or filesystem access needed.

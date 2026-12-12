@@ -10,7 +10,7 @@ func TestExtract_CapturesFactoryArgBounds(t *testing.T) {
 	source := `
 import {registerPureFnFactory} from '@mionjs/run-types/runtime';
 export const foo = registerPureFnFactory(function (utl) {
-  return function _f(x: number) { return x + 1; };
+  return function _f(x: number): number { return x + 1; };
 });`
 	entries, diags := extractFromOverlay(t, map[string]string{"a.ts": source})
 	if len(diags) != 0 {

@@ -22,6 +22,7 @@ const TSCONFIG = `{
 `;
 
 const MODELS_TS = `export interface Address {street: string; zip: number; tags?: string[]}
+export interface Loud {text: string}
 export class Account {
   id: number;
   opened: Date;
@@ -63,7 +64,7 @@ const MAIN_TS = `import {
 } from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {registerPureFn, getRTUtils} from '@mionjs/run-types/runtime';
-import {Account, type User, type Shape, type TreeNode, type NonDataHolder} from './models.ts';
+import {Account, type User, type Shape, type TreeNode, type NonDataHolder, type Loud} from './models.ts';
 declare const process: {stdout: {write(text: string): void}};
 
 const isUser = createValidateFn<User>();
@@ -78,7 +79,8 @@ const decodeUser = createJsonDecoderFn<User>();
 const stripUser = createRemoveUnknownKeysFn<User>();
 const stripHolder = createRemoveUnknownKeysFn<NonDataHolder>();
 const stripHolderShared = createRemoveUnknownKeysFn<NonDataHolder>(undefined, {sharedValues: 'share'});
-const shout = registerPureFn((text: string) => text.toUpperCase());
+const shout = registerPureFn((loud: Loud): string => loud.text.toUpperCase());
+const hi: Loud = {text: 'hi'};
 const staticId = getRunTypeId<TreeNode>();
 const sample: TreeNode = {value: 'a', children: []};
 const reflectedId = getRunTypeId(sample);
@@ -121,7 +123,7 @@ process.stdout.write('<<RT>>' + JSON.stringify({
   stripped: Object.keys(stripUser({...user, extra: 1} as User)).includes('extra'),
   holderStripped: !('extra' in cleanHolder) && cleanHolder.onDone === holderDone && cleanHolder.tag === holderTag,
   holderSharedStripped: !('extra' in cleanHolderShared) && cleanHolderShared.onDone === holderDone && cleanHolderShared.tag === holderTag,
-  shout: getRTUtils().getPureFnByKey(shout)!('hi'),
+  shout: getRTUtils().getPureFnByKey(shout)!(hi),
   sameId: staticId === reflectedId,
   standard: [
     'value' in userSchema['~standard'].validate(user),
@@ -152,7 +154,8 @@ function filesUnder(dir: string, extension: string): string[] {
 }
 
 // allModules writes one module per runtype node, read through the object entry's own deps and ini.
-describe.each(['default', 'allModules'])('mion compile --emit-mode ts, --module-mode %s', (moduleMode) => {
+// allSingle puts every pure fn's type imports in one module scope.
+describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode ts, --module-mode %s', (moduleMode) => {
   register(
     'writes a TypeScript tree that type-checks strictly, runs, and strips to emitMode both',
     () => {
@@ -216,6 +219,12 @@ describe.each(['default', 'allModules'])('mion compile --emit-mode ts, --module-
         // No generated module escapes the type check through an `any` export.
         for (const name of filesUnder(typesDir, '.ts'))
           expect(fs.readFileSync(path.join(typesDir, name), 'utf8'), name).not.toMatch(/^export const [\w$]+: any\b/m);
+
+        // shout's module imports its project type by the file's relative path.
+        const shoutTypeImport = /^import type \* as T\$\w+ from '(\.\.\/)+src\/models\.ts';$/m;
+        expect(
+          filesUnder(typesDir, '.ts').some((name) => shoutTypeImport.test(fs.readFileSync(path.join(typesDir, name), 'utf8')))
+        ).toBe(true);
 
         // (a) Zero errors under the strictest consumer tsconfig.
         expect(strictestTypeCheck(project, ['dist', '.mion'])).toBe('');
@@ -336,7 +345,9 @@ export const isId = createValidateFn<TF.UUIDv4>();
       );
       expect(result.status, result.report).toBe(0);
       const modules = filesUnder(genDir, '.ts').map((name) => fs.readFileSync(path.join(genDir, name), 'utf8'));
-      expect(modules.some((text) => text.includes('_isUUID(value: string, params: UUIDParams): boolean'))).toBe(true);
+      expect(modules.some((text) => text.includes('_isUUID(value: string, params: {version: string}): boolean'))).toBe(true);
+      // Callers get the written signature too, so a served built-in is not called untyped.
+      expect(modules.some((text) => text.includes('= (value: string, params: {version: string}) => boolean;'))).toBe(true);
     } finally {
       fs.rmSync(base, {recursive: true, force: true});
     }

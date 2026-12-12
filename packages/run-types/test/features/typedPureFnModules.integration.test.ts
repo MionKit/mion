@@ -52,7 +52,11 @@ describe.skipIf(!hasBinary())('typed pure-function modules', () => {
       const modules = fs.readdirSync(path.join(genDir, 'types/pf/_rt'));
       const builtins = Object.entries(pureFnIds).filter(([name]) => name.endsWith('Id'));
       expect(modules.length).toBe(builtins.length);
-      expect(strictestTypeCheck(dir, ['gen/types/pf/**/*.ts'])).toBe('');
+      // The modules import their types from run-types' own src, which tsc then checks too: only the modules must pass.
+      // An error is its `file.ts(line,col):` line plus its indented lines; any other output fails the test too.
+      const output = strictestTypeCheck(dir, ['gen/types/pf/**/*.ts']);
+      const errors = output.split(/\n(?=\S)/).filter((error) => error.trim() && !/^(?!gen\/)\S+\.ts\(\d+,\d+\): /.test(error));
+      expect(errors.join('\n')).toBe('');
     } finally {
       fs.rmSync(dir, {recursive: true, force: true});
     }

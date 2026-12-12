@@ -109,6 +109,24 @@ type Entry struct {
 	TypeText      string
 	TypeDoc       string
 	FormatImports []string
+	// TypedPureFn is a typed pure fn's written signature, exported in emitMode ts.
+	TypedPureFn *TypedPureFn
+}
+
+// TypedPureFn becomes `export type <binding> = Sig` beside the entry, the type a typed caller fetches it with.
+type TypedPureFn struct {
+	// Sig is the type of the fn the factory returns, as written, each named type read through its Imports alias.
+	Sig     string
+	Imports []TypeImport
+}
+
+// TypeImport is `import type * as <Alias> from '<Spec>'`: the module declaring a type Sig names.
+type TypeImport struct {
+	Alias string
+	// Spec is a package specifier, or constants.TypeSourcePrefix + the absolute path of a file of the project.
+	Spec string
+	// Public is the package specifier a consumer of the published package imports it by, empty when none exports it.
+	Public string
 }
 
 // TypeDeclKey is the key, and module basename, of typeID's type module.
@@ -287,6 +305,11 @@ func ClassHandlerDeclKey(typeID string) string {
 
 // Grouping returns the bundle basename for an entry with no Module, or empty for its own module; nil means per-entry.
 type Grouping func(*Entry) string
+
+// PureFnBinding is the name a module binds the pure-fn entry `id` to: its export name, and its import name in a dependent.
+func PureFnBinding(id string) string {
+	return BindingName(ModuleName(id, KindPureFn))
+}
 
 // ExportName is BindingName over the entry's per-entry basename, so the identifier the rewrite splices at
 // call sites IS the export name and bundle imports never rename.
@@ -567,6 +590,7 @@ func renderModule(graph Graph, entry *Entry, order levels, groupOf map[string]st
 	body.WriteString(imports.String())
 	body.WriteString(typeImportLines(graph, entry.TypeImports, entry.WireTypeImports, typed))
 	body.WriteString(classImportLines(graph, entry.DataTypeImports, entry.HandlerImports, typed))
+	body.WriteString(pureFnTypeImportLines([]*Entry{entry}, typed))
 
 	// The deps thunk never includes self, every consumer of the tuple already holding it; a dep-less entry
 	// leaves the slot a JS array hole.
@@ -630,6 +654,10 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 	var imports strings.Builder
 	var body strings.Builder
 	imported := make(map[string]bool)
+	memberEntries := make([]*Entry, len(members))
+	for i, key := range members {
+		memberEntries[i] = graph[key]
+	}
 	var typeImports, wireTypeImports, dataTypeImports, handlerImports, ambient []string
 	for memberIndex, key := range members {
 		entry := graph[key]
@@ -682,7 +710,8 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 		body.WriteString(export)
 	}
 	return withTypedHeader(imports.String()+typeImportLines(graph, typeImports, wireTypeImports, typed)+
-		classImportLines(graph, dataTypeImports, handlerImports, typed)+body.String(), ambientLines(ambient), typed), nil
+		classImportLines(graph, dataTypeImports, handlerImports, typed)+pureFnTypeImportLines(memberEntries, typed)+body.String(),
+		ambientLines(ambient), typed), nil
 }
 
 // kindSlot renders tuple slot 0: the numeric kind, or the quoted family tag for a type-fn entry.
@@ -724,7 +753,7 @@ func entryExport(entry *Entry, exportName, depsSlot, iniSlot string, typed bool)
 		if err != nil {
 			return "", err
 		}
-		return "export const " + exportName + ": " + entryTypes[entry.Kind] + "=" + object + ";\n", nil
+		return pureFnTypeExport(entry, exportName) + "export const " + exportName + ": " + entryTypes[entry.Kind] + "=" + object + ";\n", nil
 	}
 	var out strings.Builder
 	out.WriteString("export const " + exportName + "=[" + slot0 + "," + depsSlot + "," + iniSlot)
@@ -734,6 +763,44 @@ func entryExport(entry *Entry, exportName, depsSlot, iniSlot string, typed bool)
 	}
 	out.WriteString("];\n")
 	return out.String(), nil
+}
+
+// untypedPureFn is run-types' PureFunction, written out so the module needs no import.
+const untypedPureFn = "(...args: any[]) => any"
+
+// pureFnTypeExport is a pure fn's same-name signature type; the entry stays a plain PureFnEntry, as scriptc copies
+// entries of differing types when a deps list holds them.
+func pureFnTypeExport(entry *Entry, exportName string) string {
+	if entry.Kind != KindPureFn {
+		return ""
+	}
+	sig := untypedPureFn
+	if entry.TypedPureFn != nil {
+		sig = entry.TypedPureFn.Sig
+	}
+	return "export type " + exportName + " = " + sig + ";\n"
+}
+
+// pureFnTypeImportLines imports each module the entries' signatures name once; one alias per Spec, so they never clash.
+func pureFnTypeImportLines(entries []*Entry, typed bool) string {
+	if !typed {
+		return ""
+	}
+	seen := map[string]bool{}
+	var lines []string
+	for _, entry := range entries {
+		if entry.Kind != KindPureFn || entry.TypedPureFn == nil {
+			continue
+		}
+		for _, typeImport := range entry.TypedPureFn.Imports {
+			if !seen[typeImport.Alias] {
+				seen[typeImport.Alias] = true
+				lines = append(lines, "import type * as "+typeImport.Alias+" from "+jsquote.Single(typeImport.Spec)+";\n")
+			}
+		}
+	}
+	sort.Strings(lines)
+	return strings.Join(lines, "")
 }
 
 // ArgsText is the tuple text of Args, and for a data bundle its rows and rels arrays. One row per line: newlines
@@ -759,7 +826,12 @@ func (entry *Entry) ArgsText() string {
 func missingExport(entry *Entry, typed bool) string {
 	kind := strconv.Itoa(int(KindMissing))
 	if typed {
-		return "export const " + ExportName(entry) + ": " + entryTypes[KindMissing] + "={entryKind:" + kind + ",key:" + jsquote.Single(entry.Key) + "};\n"
+		export := "export const " + ExportName(entry) + ": " + entryTypes[KindMissing] + "={entryKind:" + kind + ",key:" + jsquote.Single(entry.Key) + "};\n"
+		// A typed caller fetches a pure fn by its same-name type.
+		if strings.Contains(entry.Key, constants.PureFnHashPrefix) {
+			export = "export type " + ExportName(entry) + " = " + untypedPureFn + ";\n" + export
+		}
+		return export
 	}
 	return "export const " + ExportName(entry) + "=[" + kind + ",,," + jsquote.Single(entry.Key) + "];\n"
 }
