@@ -9,7 +9,7 @@ const levels = [
   {
     key: 'runtime',
     label: 'RuntimeError',
-    text: "What you wrote is fine, but setup, config, a dependency or a version breaks the built code. Dev mode keeps running; a production build fails so you don't ship it.",
+    text: "What you wrote is fine, but setup, config, a dependency, a version or a mion bug breaks the built code. Dev mode keeps running; a production build fails so you don't ship it.",
   },
   {
     key: 'dev',
