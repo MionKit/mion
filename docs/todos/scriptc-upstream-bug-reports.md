@@ -154,6 +154,7 @@ mion workaround:
   `TF.FormattedSet` and `TF.FormattedMap` no brand, so only scriptc sees the bare collection. Guarded by
   `TestBuild_UniqueItemsCompileStatically_*` in `ts-go-runtypes/pkg/scriptcbuild/build_test.go` and the
   brand assertions in `packages/run-types/test/types/structural.test.ts`.
+- The scriptc guide's "Waiting on scriptc Fixes" table has a `TF.Formatted*` row for it; drop it with the workaround.
 
 Fix, not yet upstream: `mapBrandedCollectionIntersection` in scriptc's
 `packages/compiler/src/frontend/type-mapper.ts`. An intersection whose other members are all keyed by a `declare`d
@@ -324,6 +325,6 @@ mion workaround:
 - `ts-go-runtypes/pkg/cachegen/typefunctions/unique_key.go`: under `--target scriptc` the shared helper takes an
   `unknown` copy of a typed `Set` or `Map`. The Node-target native lane keeps the no-compile pins of
   `features/uniqueItemsDeepCollections` and `features/uniqueItemsFallback` in `scripts/core/scriptc-suites.mjs`.
-- Once scriptc fixes this, drop those pins and the website line "On a `Set` or `Map` it builds only with
-  `target: 'scriptc'`".
+- Once scriptc fixes this, drop those pins and the `Set` / `Map` `uniqueItems` row of the scriptc guide's
+  "Waiting on scriptc Fixes" table.
 
