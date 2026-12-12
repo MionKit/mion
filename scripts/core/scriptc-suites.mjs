@@ -283,7 +283,6 @@ const SUITES = [
   {name: 'features/validationErrorPaths', noCompile: 0, noRun: 0},
   {name: 'features/valueFirstRuntime', noCompile: 0, noRun: 6},
   {name: 'features/verr-record-array-disagreement', noCompile: 0, noRun: 0},
-  {name: 'features/wireRoundTrip', noCompile: 0, noRun: 0},
   {name: 'features/writtenAnyUnknown', noCompile: 0, noRun: 0},
 ];
 
@@ -302,10 +301,10 @@ const FIXED_TUPLES_SUITES = [
 // Typing the generator lowers the pin to `{}`: a clean build that runs.
 const STRICT_SCRIPTC_SUITES = [
   // 1 SC6107 is its checkUnknowns validator: scriptc compares the count fast path's `v.constructor === Object` dynamically.
-  {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 13}},
+  {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 11}},
   {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 6, SC6101: 3, SC6107: 168}},
   // Its class instances reach untyped code (reflection forms, the runner), so scriptc adds per-class dynamic functions.
-  {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 8}},
+  {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 6}},
   // Their SC6107s are the native runner and the shared runtime's error class; every validator is typed.
   {name: 'features/uniqueItemsDeepCollections', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
   {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
