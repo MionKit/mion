@@ -116,8 +116,7 @@ export type Wallet = {main: Money; history: Money[]};
 	}
 }
 
-// Statics come from a Go map: each fresh session must still give every node, statics included, the same id
-// in the same place.
+// Statics come from a Go map: every fresh session must still give each node the same id in the same place.
 func TestSerialize_StaticMemberIDsAreTheSameEverySession(t *testing.T) {
 	source := `export declare class Money {
   #private;
