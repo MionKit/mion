@@ -133,5 +133,6 @@ describe('TE5 wrong-shape rule', () => {
     expect(wrongShapeViolation(failWith(new TypeError('x is not iterable')), '', '$.a')).toMatch(/non parse error/);
     expect(wrongShapeViolation(failWith(parseErrorAt('$.b')), '', '$.a')).toMatch(/not at or above/);
     expect(wrongShapeViolation(failWith(parseErrorAt('$.a')), '', '$.ab')).toMatch(/not at or above/);
+    expect(wrongShapeViolation(failWith(parseErrorAt('$.line\nbreak')), '', '$.line\nbreak[0]')).toBeNull();
   });
 });

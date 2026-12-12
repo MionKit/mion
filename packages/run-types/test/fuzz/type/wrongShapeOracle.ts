@@ -38,7 +38,8 @@ export function mutateWireKind(wire: string, rng: () => number): {wire: string; 
 }
 
 // The path in `rt-parse-validation-error: expected <type> at <path>, got <kind>`.
-const ERROR_PATH = / at (\$.*?)(?:, got [a-z]+)?$/;
+// A key may hold a line break, so the path spans lines.
+const ERROR_PATH = / at (\$.*?)(?:, got [a-z]+)?$/s;
 
 function isAtOrAbove(errorPath: string, mutatedPath: string): boolean {
   if (errorPath === mutatedPath) return true;
