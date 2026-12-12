@@ -690,7 +690,6 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 
 // emitShortTuplePrepareForJsonClone keeps a short value short: a missing optional inside it as `null`, the rest spread.
 func emitShortTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	root := ctx.IsRoot()
 	var parts []string
 	restPart := ""
 	hasOptional := false
@@ -699,23 +698,16 @@ func emitShortTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext,
 			parts = append(parts, "null")
 			continue
 		}
-		// Function-typed slots latch as unsupported: a `null` placeholder would be a lossy clone of a structural position.
-		skipNull := root && passesNullPlaceholder(member.Child, ctx)
 		if isRestTupleMember(member) {
 			elemVar := ctx.NextLocalVar("e")
 			expr, ok := safeChildExpr(member.Child, elemVar, ctx)
 			if !ok {
 				return RTCode{Code: "", Type: CodeNS}
 			}
-			if skipNull && expr != elemVar {
-				expr = elemVar + " === null ? null : " + expr
-			}
 			elemAnn := ""
 			sliceExpr := v + ".slice(" + positionStr(member) + ")"
 			if ctx.walker != nil {
-				if skipNull {
-					elemAnn = ctx.walker.tsAnn(": any")
-				} else if resolvedElem := ctx.ResolveRef(member.Child); resolvedElem != nil && resolvedElem.ID != "" {
+				if resolvedElem := ctx.ResolveRef(member.Child); resolvedElem != nil && resolvedElem.ID != "" {
 					elemAnn = ctx.walker.tsAnn(": " + TypeRef(resolvedElem.ID))
 					sliceExpr = ctx.walker.tsAnn("(") + sliceExpr + ctx.walker.tsAnn(" as "+TypeRef(resolvedElem.ID)+"[]") + ctx.walker.tsAnn(")")
 				}
@@ -727,9 +719,6 @@ func emitShortTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext,
 		expr, ok := safeMemberExpr(member.Child, accessor, member.Optional, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
-		}
-		if skipNull && expr != accessor {
-			expr = "(" + accessor + " === null ? null : " + expr + ")"
 		}
 		if member.Optional {
 			hasOptional = true
