@@ -72,6 +72,8 @@ Flags:
     	force multi-threaded (the default), overriding a tsconfig singleThreaded:true
   --number-mode string
     	project-wide default for the validate numberMode option: isFinite (default) | typeof | notNaN
+  --only-data-types
+    	report every type passed to a run-types function that holds a non-data value (function, symbol, RegExp, Promise, binary data) at any depth; --only-data-types=false only skips them, with a warning
   --pattern-sample-count int
     	generated mockSamples per sample-less format pattern (default 100; 0 disables generation)
   --pattern-sample-retries int
@@ -148,6 +150,8 @@ Flags:
     	project-wide default for the validate numberMode option: isFinite (default) | typeof | notNaN
   --omit-sources-content
     	drop the original source from each 'go'-mode transform source map (the host fills it from its own copy)
+  --only-data-types
+    	report every type passed to a run-types function that holds a non-data value (function, symbol, RegExp, Promise, binary data) at any depth; --only-data-types=false only skips them, with a warning
   --out-json string
     	after stdin EOF, write the cache as JSON to PATH
   --out-modules string
@@ -209,6 +213,7 @@ Shared options (same meaning under every command):
     --pattern-sample-retries N  per-sample draw multiplier for pattern generation (default 10)
     --pure-fn-report-wire / --pure-fn-report-file
     --json-max-bytes=false      emit no compact-JSON maximum on reflection roots (per-route size limits off; default on)
+    --only-data-types=false     skip non-data members with a warning instead of stopping (default on)
     --fixed-tuples              send every tuple full length, the wire scriptc's typed parse reads (default off)
     --target MODE       compile target preset: js (default) | scriptc (enables emit-mode ts, fixed-tuples, and native guardrails)
     --pprof-cpu PATH / --pprof-heap PATH

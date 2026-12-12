@@ -30,6 +30,10 @@ const (
 	CodeVERootAnyUnknown          = "validation-errors-any-accepts-all"
 )
 
+// CodeOnlyDataTypesNonData: with onlyDataTypes on, a type-function site's type holds non-data below its root.
+// Args: [type, positions].
+const CodeOnlyDataTypesNonData = "data-only-types-non-data"
+
 // CodeCompositeMissingPrimitive: a JSON composite entry's soft-dep primitive has no rendered entry
 // in the graph. Always an internal invariant breach, never a user error.
 const CodeCompositeMissingPrimitive = "internal-json-primitive-missing"
@@ -638,6 +642,19 @@ export const isSettings = createValidateFn<Settings>();`,
 		NestedExample: `import {createValidateFn} from '@mionjs/run-types';
 interface Outer { inner: Map<string, { ok: number; __proto__: string }> }
 export const isOuter = createValidateFn<Outer>();`,
+	})
+
+	// data-only-types-non-data is one code for every family: the resolver judges the site's type, not an emitted function.
+	Register(Definition{Code: CodeOnlyDataTypesNonData, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "Type holds values that are not data (`onlyDataTypes`)",
+		Headline: "`{type}` holds values that are not data: {positions}. `onlyDataTypes` refuses them instead of skipping them.",
+		Summary:  "With `onlyDataTypes` on (the default), a type passed to a run-types function must be data all the way down. A property, index value, union arm, array, Set or Map item, or tuple slot holding a function, symbol, symbol key, `Promise`, `RegExp`, binary data (`Uint8Array`, `SharedArrayBuffer`, `Blob`) or another built-in with no JSON form is reported here, at any depth. The generated function is the same as with the option off: those values are skipped. A method in an interface or object type counts as a function. Class prototype methods, statics, private members and `never` are not reported. Make the member data, move it out of the type, or set `onlyDataTypes: false` to only skip such members.",
+		Fix:      "interface User { name: string; avatar: number[] } // instead of avatar: Uint8Array",
+		Example: `import {createValidateFn} from '@mionjs/run-types';
+interface User { name: string; onSave: () => void }
+export const isUser = createValidateFn<User>();`,
+		NestedExample: `import {createValidateFn} from '@mionjs/run-types';
+interface Team { members: Array<{ name: string; onSave: () => void }> }
+export const isTeam = createValidateFn<Team>();`,
 	})
 
 	// Root any/unknown noop validators are LevelInfo: the author wrote `any`, so accepting everything was asked for.

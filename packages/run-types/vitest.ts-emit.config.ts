@@ -19,6 +19,8 @@ export default defineConfig({
       tsconfig: 'tsconfig.json',
       genDir: '.mion-ts',
       emitMode: 'ts',
+      // The suites exercise how non-data members are skipped, so the report would flag them on purpose.
+      onlyDataTypes: false,
     }),
   ],
   test: {

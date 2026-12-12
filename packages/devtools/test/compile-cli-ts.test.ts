@@ -11,11 +11,13 @@ import {stripParityViolation, stripTypeScript, strictestTypeCheck, typeModuleVio
 
 const register = hasBinary() ? it : it.skip;
 
+// The models hold functions and a Promise on purpose (shared, not copied), so `onlyDataTypes` is off.
 const TSCONFIG = `{
   "compilerOptions": {
     "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "lib": ["ES2023"], "types": [],
     "rootDir": "src", "outDir": "dist", "strict": true, "skipLibCheck": true,
-    "allowImportingTsExtensions": true, "rewriteRelativeImportExtensions": true
+    "allowImportingTsExtensions": true, "rewriteRelativeImportExtensions": true,
+    "plugins": [{"name": "mion", "onlyDataTypes": false}]
   },
   "include": ["src"]
 }

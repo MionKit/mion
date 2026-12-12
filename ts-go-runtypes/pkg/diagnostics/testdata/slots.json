@@ -33,6 +33,10 @@
   "data-non-enumerable-required": [
     "property"
   ],
+  "data-only-types-non-data": [
+    "type",
+    "positions"
+  ],
   "data-proto-property-dropped": [
     "property"
   ],

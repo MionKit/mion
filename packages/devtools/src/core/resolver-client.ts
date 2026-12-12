@@ -64,6 +64,8 @@ export interface ResolverClientOptions {
   jsonMaxBytes?: boolean;
   // Forwarded as --fixed-tuples / --fixed-tuples=false, so an explicit false wins over a tsconfig `fixedTuples: true`.
   fixedTuples?: boolean;
+  // Forwarded as --only-data-types / --only-data-types=false, so an explicit value wins over the tsconfig key.
+  onlyDataTypes?: boolean;
   // Forwarded as --target ('js' default | 'scriptc').
   target?: 'js' | 'scriptc';
   // Extra packages allowed to declare the marker types, forwarded as --marker-packages at spawn. Session config, not
@@ -521,6 +523,7 @@ export function buildResolverArgs(cwd: string, tsconfigPath: string, opts: Resol
   if (opts.maxUnknownKeys !== undefined) args.push('--max-unknown-keys', String(opts.maxUnknownKeys));
   if (opts.jsonMaxBytes === false) args.push('--json-max-bytes=false');
   if (opts.fixedTuples !== undefined) args.push(opts.fixedTuples ? '--fixed-tuples' : '--fixed-tuples=false');
+  if (opts.onlyDataTypes !== undefined) args.push(opts.onlyDataTypes ? '--only-data-types' : '--only-data-types=false');
   if (opts.target) args.push('--target', opts.target);
   if (opts.markerPackages?.length) args.push('--marker-packages', opts.markerPackages.join(','));
   if (opts.markerPackageCheck === false) args.push('--no-marker-package-check');

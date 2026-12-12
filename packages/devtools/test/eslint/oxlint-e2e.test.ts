@@ -25,6 +25,8 @@ describe.runIf(ready)('oxlint end to end (jsPlugins)', () => {
       'widget.ts':
         "import {createValidateFn} from '@mionjs/run-types';\n\n" +
         'interface Widget {\n  label: string;\n  onClick: () => void;\n}\n\n' +
+        // Hides the `onlyDataTypes` report so the skipped method stays an Info finding.
+        '// @mion-expect-error data-only-types-non-data\n' +
         'export const isWidget = createValidateFn<Widget>();\n',
       // A mion route finding.
       'routes.ts':

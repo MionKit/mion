@@ -21,6 +21,7 @@ export const TSCONFIG_PLUGIN_KEYS = [
   'maxUnknownKeys',
   'moduleMode',
   'name',
+  'onlyDataTypes',
   'parallelRender',
   'parallelScan',
   'patternSampleCount',

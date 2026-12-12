@@ -18,6 +18,8 @@ export default defineConfig({
       genDir: resolve(PACKAGE_ROOT, '.mion-fixed-tuples'),
       emitMode: 'both',
       fixedTuples: true,
+      // The suites exercise how non-data members are skipped, so the report would flag them on purpose.
+      onlyDataTypes: false,
     }),
   ],
   test: {

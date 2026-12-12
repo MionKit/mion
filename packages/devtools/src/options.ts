@@ -60,6 +60,10 @@ export interface MionRunTypesOptions {
    *  in the last slot. It changes every type id, so a client and its server must share it. Also settable in
    *  tsconfig as `fixedTuples`. */
   fixedTuples?: boolean;
+  /** Report every type passed to a run-types function that holds a value with no data form at any depth: a function,
+   *  symbol, `Promise`, `RegExp` or binary data (default true). `false` only skips such members, with a warning.
+   *  Generated code is the same either way. Also settable in tsconfig as `onlyDataTypes`. */
+  onlyDataTypes?: boolean;
   /** Compile preset: 'js' (default) or 'scriptc' (emitMode 'ts', fixedTuples, native guardrails). */
   target?: TsRuntypesPluginOptions['target'];
   /** JS runtime for the pattern-checking sidecar; node and bun are found on PATH, so set this (or
@@ -141,6 +145,7 @@ export function toRunTypesOptions(options: MionPresetOptions = {}): TsRuntypesPl
     patternSampleRetries: rt.patternSampleRetries,
     jsonMaxBytes: rt.derivedPayloadLimits,
     fixedTuples: rt.fixedTuples,
+    onlyDataTypes: rt.onlyDataTypes,
     target: rt.target,
     jsRuntime: rt.jsRuntime,
     extensions: options.extensions,

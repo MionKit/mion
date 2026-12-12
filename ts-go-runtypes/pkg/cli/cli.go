@@ -61,6 +61,7 @@ Shared options (same meaning under every command):
     --pattern-sample-retries N  per-sample draw multiplier for pattern generation (default 10)
     --pure-fn-report-wire / --pure-fn-report-file
     --json-max-bytes=false      emit no compact-JSON maximum on reflection roots (per-route size limits off; default on)
+    --only-data-types=false     skip non-data members with a warning instead of stopping (default on)
     --fixed-tuples              send every tuple full length, the wire scriptc's typed parse reads (default off)
     --target MODE       compile target preset: js (default) | scriptc (enables emit-mode ts, fixed-tuples, and native guardrails)
     --pprof-cpu PATH / --pprof-heap PATH
@@ -139,6 +140,7 @@ type SharedFlags struct {
 	pureFnReportWire     bool
 	pureFnReportFile     bool
 	jsonMaxBytes         bool
+	onlyDataTypes        bool
 	fixedTuples          bool
 	numberMode           string
 	patternSampleCount   int
@@ -181,6 +183,8 @@ func RegisterSharedFlags(command string, fs *flag.FlagSet) *SharedFlags {
 		"also write the whole-program reports as JSON to <genDir>/types/pure-fns-report.json and <genDir>/types/batches-report.json")
 	fs.BoolVar(&s.jsonMaxBytes, "json-max-bytes", true,
 		"emit on every fully bounded reflection root the largest compact-JSON size a valid value can have (per-route size limits); --json-max-bytes=false emits none")
+	fs.BoolVar(&s.onlyDataTypes, "only-data-types", true,
+		"report every type passed to a run-types function that holds a non-data value (function, symbol, RegExp, Promise, binary data) at any depth; --only-data-types=false only skips them, with a warning")
 	fs.BoolVar(&s.fixedTuples, "fixed-tuples", false,
 		"send every tuple full length: a missing optional item as an absent marker, a rest as one array in the last slot (the wire scriptc's typed parse reads)")
 	fs.StringVar(&s.numberMode, "number-mode", "",
@@ -319,6 +323,7 @@ func ResolveSharedConfig(fs *flag.FlagSet, s *SharedFlags, genDirFlag string, re
 		pureFnReportWire:     s.pureFnReportWire,
 		pureFnReportFile:     s.pureFnReportFile,
 		jsonMaxBytes:         s.jsonMaxBytes,
+		onlyDataTypes:        s.onlyDataTypes,
 		fixedTuples:          s.fixedTuples,
 		numberMode:           s.numberMode,
 		patternSampleCount:   s.patternSampleCount,
@@ -408,6 +413,7 @@ func ResolveSharedConfig(fs *flag.FlagSet, s *SharedFlags, genDirFlag string, re
 		PureFnReportWire:     merged.pureFnReportWire,
 		PureFnReportFile:     merged.pureFnReportFile,
 		JSONMaxBytes:         merged.jsonMaxBytes,
+		OnlyDataTypes:        merged.onlyDataTypes,
 		FixedTuples:          merged.fixedTuples,
 		Target:               constants.Target(merged.target),
 		ValidateDefaults:     resolver.ValidateDefaults{NumberMode: merged.numberMode},
