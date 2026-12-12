@@ -47,3 +47,15 @@ this change touched, review its report against the code, and commit it as its ow
 - The strict suite pins drop accordingly and no other pin rises without a stated reason.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file,
   each committed on its own.
+
+## Plan: drop the count fast path under scriptc (approved 2026-12-12)
+
+- Evidence on `features/scriptcStrictFastPath` (hand-edited strict output): scan only, without `cntEK`, takes SC6107
+  11 -> 6 with no SC6101. Native, a PlainUser-shaped validator: fast path 1.8 M ops/s, scan only 8.9 M ops/s.
+  In Node the fast path stays about 2x faster, so only the scriptc target changes.
+- No static plain-object test exists in scriptc 0.5.1 on a typed value: `v.constructor === Object` (dynScalarEq),
+  `Object.getPrototypeOf(v)` (dyn.isPlainObject), `Object.keys(v)` (dyn.objKeyStrings). No scriptc fork work.
+- `countFastPathN` answers false under `ctx.Scriptc()`, one gate for `validate_strict.go` and `unknownkeys_errors.go`.
+- Tests: resolver tests under the scriptc target, both marker shapes, for validate and validation errors.
+- Pins: lower every strict pin that drops; any rise stops for the owner.
+- Docs: Compiler Limits drops the `checkUnknowns` line, gains the constructor-compare gotcha.
