@@ -549,8 +549,7 @@ func plainLiteralJS(rt *reflection.RunType) (string, bool) {
 	return literal, true
 }
 
-// typedObjectArms reports whether scriptc can encode each object member through its own type: one member, or a
-// discriminant to pick it, and a merged record whose props each keep their member's own wire.
+// typedObjectArms reports whether scriptc can encode each object member through its own type.
 func (layout FlatLayout) typedObjectArms(ctx *EmitContext) bool {
 	if layout.PositionalMerged || layout.hasIndexSignatureMember(ctx) {
 		return false
@@ -566,8 +565,7 @@ func (layout FlatLayout) typedObjectArms(ctx *EmitContext) bool {
 	return true
 }
 
-// memberDiscTest matches object member i by its discriminant read off the union value itself: scriptc checks a cast
-// at run time, so casting to a member before this test passes throws on a sibling member.
+// memberDiscTest reads the uncast union: scriptc checks casts at run time, so an early member cast throws on a sibling.
 func (layout FlatLayout) memberDiscTest(v string, i int) string {
 	if !layout.HasDiscriminant || i >= len(layout.DiscValues) {
 		return ""
@@ -590,8 +588,7 @@ func memberPropDecl(rt *reflection.RunType, name string, ctx *EmitContext) (decl
 	return false, false
 }
 
-// reportUndiscriminatedScriptcUnion warns that scriptc keeps the union's JSON functions untyped: several object
-// members and no discriminant leave a merged record no member type describes.
+// reportUndiscriminatedScriptcUnion: no member type fits an undiscriminated merged record, so JSON fns stay untyped.
 func (layout FlatLayout) reportUndiscriminatedScriptcUnion(rt *reflection.RunType, ctx *EmitContext) {
 	if !ctx.Scriptc() || len(layout.ObjectMembers) < 2 || layout.HasDiscriminant {
 		return

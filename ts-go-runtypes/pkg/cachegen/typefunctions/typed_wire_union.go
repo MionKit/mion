@@ -7,8 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// typedWireUnionLayout reports whether scriptc decodes a typed-input union member by member: the encoder's typed
-// arms, one wire type per merged prop, and bare atomics a plain guard tells apart.
+// typedWireUnionLayout reports whether scriptc decodes a typed-input union member by member.
 func typedWireUnionLayout(rt *reflection.RunType, ctx *EmitContext) (FlatLayout, bool) {
 	if !ctx.Scriptc() || ctx.ChecksUnionMemberKeys() {
 		return FlatLayout{}, false
@@ -61,9 +60,8 @@ func bindUnionWire(v string, ctx *EmitContext, body *strings.Builder) string {
 	return bound
 }
 
-// emitTypedWireUnionParseArms parses a typed union wire into a T_<union> local through a labeled block.
-// A tuple wire narrows on its index: a union of tuples has no `length` scriptc reads, and a native wire is
-// already shaped by its type, so only Array.isArray is checked.
+// emitTypedWireUnionParseArms narrows a tuple wire on its index alone: scriptc reads no `length` on a tuple union.
+// A native wire is already shaped by its type, so only Array.isArray is checked.
 func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v string, layout FlatLayout) (string, string, bool) {
 	var body strings.Builder
 	resVar := ctx.NextLocalVar("ur")

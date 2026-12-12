@@ -8,8 +8,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
-// scriptc refuses to stringify a data type a value with an optional function member flowed into (SC3001), so only
-// those encoders stringify through the slower `unknown` cast. Each case was checked against scriptc itself.
+// Only encoders of a type an optional function member flowed into take the slower `unknown` cast (SC3001).
+// Each case was checked against scriptc itself.
 
 const stringifyCastImports = `import {createJsonEncoderFn} from '@mionjs/run-types';
 interface Data {id: string; note?: string}

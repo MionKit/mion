@@ -896,9 +896,7 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 			if !ok {
 				return RTCode{Code: "", Type: CodeNS}
 			}
-			// The clone always strips undeclared keys, so the `[-1, …]` envelope is needed only when
-			// the union carries a transform somewhere; a round-trips-raw union returns the bare
-			// stripped object and decodes as identity.
+			// The clone strips undeclared keys, so only a union with a transform needs the `[-1, …]` envelope.
 			clauses = append(clauses, "if ("+objectGuard(v, "")+") return "+envelope(objLit)+";")
 		}
 	}
@@ -908,8 +906,7 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 	return RTCode{Code: body, Type: CodeRB}
 }
 
-// mergedObjectPrepareLiteral encodes the merged wire object read through vObj; with a member, only the props
-// that member declares, in merged order, so a scriptc arm writes the same bytes as the merged clone.
+// mergedObjectPrepareLiteral encodes the merged wire object; a member arm keeps merged order to write the same bytes.
 // enveloped reports that objLit already carries the `[-1, …]` envelope.
 func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatObject, union *reflection.RunType, ctx *EmitContext) (objLit string, enveloped, ok bool) {
 	discAccessor := layout.discAccessor(vObj)
@@ -934,9 +931,7 @@ func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatO
 		if !ok {
 			return "", false, false
 		}
-		// A stripped sibling forces the prop through the conditional-presence branch with the
-		// surviving-candidate guard, so a foreign-typed value from the stripped member omits
-		// the key instead of running the surviving codec (G4).
+		// A foreign-typed value from a stripped member omits the key instead of running the surviving codec (G4).
 		presenceGuard := ""
 		if mp.HasStrippedCandidate {
 			optional = true
@@ -977,8 +972,7 @@ func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatO
 		clone := buildSafeObjectClone(nil, props, ctx)
 		objLit = clone.Code
 		if clone.Type == CodeRB {
-			// A union clause is an expression slot, so a mixed-optionality accumulator
-			// block must hoist into a per-factory context fn to fit.
+			// A union clause is an expression slot, so a mixed-optionality accumulator block hoists into a context fn.
 			params := ctx.CtxFnParams(v)
 			objLit = ctx.CreateFnInContext(clone.Code, CodeRB, params, params)
 		}
@@ -986,8 +980,7 @@ func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatO
 	return objLit, false, true
 }
 
-// memberArmAccumulator builds a scriptc member arm in a context fn. `_o` types as the union's merged record, so scriptc
-// fills it in place: a narrower member literal would be copied into that layout (SC6001).
+// memberArmAccumulator types `_o` as the merged record so scriptc fills it in place, not copies it (SC6001).
 func memberArmAccumulator(v string, layout FlatLayout, props []safePropEmit, union *reflection.RunType, ctx *EmitContext) string {
 	wire := WireTypeRef(union.ID)
 	record := wire

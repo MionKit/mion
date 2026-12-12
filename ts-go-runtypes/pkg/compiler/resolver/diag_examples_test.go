@@ -70,7 +70,7 @@ func TestDiagExamples_TriggerTheirCode(t *testing.T) {
 	}
 }
 
-// marker-tuple-rest-not-last needs fixedTuples; the marker-scriptc-* and scriptc-* examples need TargetScriptc, so it is scoped.
+// marker-tuple-rest-not-last needs fixedTuples; the marker-scriptc-* and scriptc-* examples alone need TargetScriptc.
 func exampleOptionsFor(code string) func(*program.Options, *resolver.Options) {
 	return func(_ *program.Options, resolverOpts *resolver.Options) {
 		resolverOpts.FixedTuples = true

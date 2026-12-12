@@ -241,8 +241,7 @@ func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*refle
 	return ordered
 }
 
-// indexKey is the key a body indexes a signature's record by: a number-keyed one casts the for-in string to a numeric
-// key type, so the JS keeps the string.
+// indexKey casts a number-keyed record's for-in string key to a numeric key type in TS only.
 func indexKey(sig *reflection.RunType, ctx *EmitContext, keyVar string) string {
 	if ctx.walker != nil && indexSignatureTier(sig, ctx) == 1 {
 		return keyVar + ctx.walker.tsAnn(" as `${number}`")
@@ -259,8 +258,7 @@ func indexRead(obj string, sig *reflection.RunType, ctx *EmitContext, keyVar str
 	return read
 }
 
-// rawKeyCopy copies a key no signature admits, for validation to refuse it. A scriptc value never holds one, so the
-// copy is left out there; TS reaches it through an untyped record view.
+// rawKeyCopy copies a key no signature admits, for validation to refuse it; a scriptc value never holds one.
 func rawKeyCopy(dst, src, keyVar string, ctx *EmitContext) string {
 	if ctx.Scriptc() {
 		return ""
@@ -274,9 +272,8 @@ func rawKeyCopy(dst, src, keyVar string, ctx *EmitContext) string {
 	return view(dst) + "[" + keyVar + "] = " + view(src) + "[" + keyVar + "];"
 }
 
-// hasMixedIndexSigObject reports an object whose declared property or second index signature has another value type
-// than its index signature ({a: string; [k: string]: string | number}): its keyed reads and writes do not type
-// statically, so its copies stay loose.
+// hasMixedIndexSigObject: a prop or second signature of another value type ({a: string; [k: string]: string | number})
+// leaves keyed reads and writes untyped, so copies stay loose.
 func hasMixedIndexSigObject(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
 	if node.Kind != reflection.KindObjectLiteral && node.Kind != reflection.KindClass {
 		return false
@@ -322,8 +319,7 @@ func hasTemplateKeyedIndexSig(node *reflection.RunType, resolve func(*reflection
 	return index != nil && index.Kind == reflection.KindTemplateLiteral
 }
 
-// untypedIndexTarget: an object whose keyed writes scriptc refuses (a mixed or template-keyed index signature) is built
-// into an untyped target, its walk being loose.
+// untypedIndexTarget: scriptc refuses keyed writes into a mixed or template-keyed signature, so it builds untyped.
 func untypedIndexTarget(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
 	if node == nil {
 		return false

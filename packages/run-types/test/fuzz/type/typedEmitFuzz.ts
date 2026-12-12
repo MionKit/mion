@@ -1,8 +1,7 @@
 // emitMode 'ts' fuzz lane: TE1 checks strip parity with 'both' and empty t/ + w/ modules,
 // TE3 type-checks all emitted modules under strictest tsconfig, TE4 checks clone round-trip parity with 'both',
 // TE5 checks the JSON parse and decode fns on wire with one spot of the wrong kind (wrongShapeOracle.ts).
-// `target: 'scriptc'` checks the scriptc-only typed bodies against a fixed-tuples 'both' twin: TE3, TE4 and TE5 only,
-// since those bodies differ from the plain JS on purpose.
+// `target: 'scriptc'` runs only TE3-TE5, against a fixed-tuples 'both' twin: its bodies differ from JS on purpose.
 
 import fs from 'node:fs';
 import os from 'node:os';

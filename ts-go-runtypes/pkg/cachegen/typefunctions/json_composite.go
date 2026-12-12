@@ -264,7 +264,7 @@ func reachesSpreadTuple(root *reflection.RunType, refTable map[string]*reflectio
 	return found
 }
 
-// hasReachableTemplateKeyedIndexSig: such a record's encoder stays loose (hasTemplateKeyedIndexSig), so its lookup is too.
+// hasReachableTemplateKeyedIndexSig: such a record's encoder stays loose, so its lookup is too.
 func hasReachableTemplateKeyedIndexSig(root *reflection.RunType, refTable map[string]*reflection.RunType) bool {
 	resolve := func(rt *reflection.RunType) *reflection.RunType {
 		if rt != nil && rt.Kind == reflection.KindRef {
@@ -343,8 +343,8 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 		return parsed + "return " + typedVar + "(w);"
 	}
 
-	// scriptc refuses to stringify a data type an optional function field was upcast into (SC3001); an `unknown`
-	// parameter keeps the typed value out of that check. A wrapped void root holds no data type.
+	// The `unknown` cast dodges SC3001: scriptc won't stringify a type an optional function field was upcast into.
+	// A wrapped void root holds no data type.
 	stringify := "JSON.stringify("
 	if castStringify && !wrapRoot {
 		stringify = tsAnnIf(true, "(") + "JSON.stringify" + tsAnnIf(true, " as (x: unknown) => string)") + "("
