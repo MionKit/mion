@@ -52,10 +52,11 @@ func TestTemporal_EmitValidate(t *testing.T) {
 }
 
 func TestTemporal_EmitRestoreFromJson(t *testing.T) {
-	// rjs is demand-driven: createJsonDecoderFn (default clone → [rjs]) seeds it.
+	// rjs is demand-driven: createJsonDecoderFn (default clone) seeds its typed-input variant.
 	resp := emitSourcesForFn(t, "createJsonDecoderFn", "PlainDate")
-	if !strings.Contains(familyEntrySources(*resp, "restoreFromJsonClone"), "Temporal.PlainDate.from(") {
-		t.Fatalf("restoreFromJsonClone missing Temporal.PlainDate.from:\n%s", familyEntrySources(*resp, "restoreFromJsonClone"))
+	// The clone composite reads the typed-input rjs, so that is the entry emitted.
+	if !strings.Contains(typedInputEntrySources(*resp, "restoreFromJsonClone"), "Temporal.PlainDate.from(") {
+		t.Fatalf("typed-input restoreFromJsonClone missing Temporal.PlainDate.from:\n%s", typedInputEntrySources(*resp, "restoreFromJsonClone"))
 	}
 }
 

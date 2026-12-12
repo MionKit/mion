@@ -1,6 +1,7 @@
 package resolver_test
 
 import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"sort"
 	"strings"
 
@@ -20,7 +21,25 @@ func keyPrefixFor(opName string) string {
 // family's plain-hash prefix — the per-entry equivalent of grepping a family's
 // pre-migration cache-module body for `init('<prefix>` lines.
 func familyEntryKeys(resp protocol.Response, opName string) []string {
-	prefix := keyPrefixFor(opName)
+	return entryKeysWithPrefix(resp, keyPrefixFor(opName))
+}
+
+// typedInputEntryKeys returns the basenames of a family's typed-input variant, the entry a clone composite reads.
+func typedInputEntryKeys(resp protocol.Response, opName string) []string {
+	return entryKeysWithPrefix(resp, operations.VariantHash(opName, []string{constants.TypedInputOption})+"_")
+}
+
+// typedInputEntrySources concatenates the sources of a family's typed-input entries.
+func typedInputEntrySources(resp protocol.Response, opName string) string {
+	var all strings.Builder
+	for _, key := range typedInputEntryKeys(resp, opName) {
+		all.WriteString(resp.EntryModules[key])
+		all.WriteString("\n")
+	}
+	return all.String()
+}
+
+func entryKeysWithPrefix(resp protocol.Response, prefix string) []string {
 	var keys []string
 	for basename := range resp.EntryModules {
 		if strings.HasPrefix(basename, prefix) {
