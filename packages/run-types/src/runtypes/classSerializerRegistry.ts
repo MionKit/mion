@@ -163,8 +163,9 @@ export function registerClassSerializer<T, W = DataOnly<T>>(
  *  EVERY instantiation of a generic class (generics are erased at runtime — same class object) through the
  *  class-name fallback lane. Re-registering the same class updates the handlers everywhere and never drops
  *  previously covered keys. */
-// Untyped: a generic body casting `DataOnly<T>` does not compile in scriptc.
-// Under `--target scriptc` each call is rewritten to a typed generated register fn, so this body never runs there.
+// Untyped: a generic body casting `DataOnly<T>` does not compile in scriptc (generic-mapped-type-in-generic-body).
+// Under `--target scriptc` each call is rewritten to a typed generated register fn (static-class-handlers), so this
+// body never runs there.
 // oxfmt-ignore
 export function registerClassSerializer(cls: unknown, handler?: unknown, id?: unknown): void { // scriptc-allow SC6107
   if (typeof cls !== 'function') throw new Error('registerClassSerializer: cls must be a class constructor');
