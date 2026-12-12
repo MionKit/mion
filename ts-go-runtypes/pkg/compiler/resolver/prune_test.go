@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
@@ -16,8 +17,8 @@ import (
 // plugin can actually reach (rewrite-injected bindings + their transitive
 // import closure) leave the resolver.
 
-// TestPrune_ElidedPrimitivesNotEmitted: the default clone decoder composes only rjs, live over a plain DTO, so rjs and
-// jdCL stay emitted and the undemanded rj never appears.
+// TestPrune_ElidedPrimitivesNotEmitted: the default clone decoder composes only the typed-input rjs, live over a plain
+// DTO, so it and jdCL stay emitted and the undemanded rj and plain rjs never appear.
 func TestPrune_ElidedPrimitivesNotEmitted(t *testing.T) {
 	resp := scopeScan(t, `import {createJsonDecoderFn} from '@mionjs/run-types';
 type PlainDTO = {a: string; b?: number};
@@ -26,15 +27,21 @@ export const dec = createJsonDecoderFn<PlainDTO>();
 	if hasFamilyEntry(resp, "restoreFromJsonMutate") {
 		t.Errorf("the clone decoder never demands rj, got %v", familyEntryKeys(resp, "restoreFromJsonMutate"))
 	}
-	if !hasFamilyEntry(resp, "restoreFromJsonClone") {
-		t.Error("rjs does real work for an object DTO — its module must survive the prune")
+	// rjs does real work for an object DTO: the jdCL composite reads its typed-input variant, which must survive.
+	typedRjs := operations.VariantHash("restoreFromJsonClone", []string{constants.TypedInputOption}) + "_"
+	if !strings.Contains(strings.Join(sortedEntryNames(resp.EntryModules), ","), typedRjs) {
+		t.Errorf("the typed-input rjs %s* must survive the prune, got %v", typedRjs, sortedEntryNames(resp.EntryModules))
 	}
 	if !hasFamilyEntry(resp, "jsonDecoder") {
 		t.Error("the jdCL composite is the injected binding — it must always be emitted")
 	}
 	all := allEntrySources(resp)
-	if strings.Contains(all, "rjFn") || !strings.Contains(all, "rjsFn") {
-		t.Errorf("the jdCL composite must bind rjsFn and nothing may bind rjFn:\n%s", all)
+	if strings.Contains(all, "rjFn") || !strings.Contains(all, "rjsTypedFn") {
+		t.Errorf("the jdCL composite must bind rjsTypedFn and nothing may bind rjFn:\n%s", all)
+	}
+	// The typed body reads only the typed-input rjs, so the plain rjs is no dep and is pruned.
+	if plain := operations.PlainHash("restoreFromJsonClone") + "_"; strings.Contains(all, "rtmod:/"+plain) {
+		t.Errorf("the jdCL composite must not import the plain rjs %s*:\n%s", plain, all)
 	}
 }
 
