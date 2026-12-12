@@ -664,7 +664,6 @@ describe('downgradeErrors — Error-severity diagnostics fail the build in every
   it('accepts a pure-function purity code: the impure body still ships', () => {
     // purefn-uses-this compiles the offending body and writes it, so standing it down is a real choice.
     expect(() => makePlugin(ERROR_DIR, {downgradeErrors: ['purefn-uses-this']})).not.toThrow();
-    // A DevError is accepted like a RuntimeError.
     expect(() => makePlugin(ERROR_DIR, {downgradeErrors: ['purefn-uses-yield']})).not.toThrow();
     // purefn-destructured-param is the one pure-fn code that withholds output, so it stays fatal.
     expect(() => makePlugin(ERROR_DIR, {downgradeErrors: ['purefn-destructured-param']})).toThrow(
