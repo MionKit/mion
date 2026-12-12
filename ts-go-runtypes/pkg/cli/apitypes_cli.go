@@ -189,7 +189,7 @@ func entryDeclaration(cwd, serverRoot, declarationDir string, declarations map[s
 	return best, nil
 }
 
-// packageTypesEntry reads package.json `types`, `typings` or `exports["."].types`, a path or a conditions object.
+// packageTypesEntry reads package.json `types`, `typings` or `exports["."].types`.
 func packageTypesEntry(root string) string {
 	content, err := os.ReadFile(filepath.Join(root, "package.json"))
 	if err != nil {
