@@ -162,7 +162,9 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 
 	// Armed or option-variant entries share the plain entry's (id, tag) cache path, so only plain entries disk-cache.
 	// A program's class registrations reshape bodies the (id, tag) key cannot tell apart, so they bypass the disk cache.
-	cacheable := !guarded && len(optionNames) == 0 && len(opts.ClassRegistrations) == 0
+	castStringify := typed && composite.OpName == "jsonEncoder" && !opts.PlainStringifyIDs[runType.ID]
+	// The (id, tag) cache key cannot tell a cast body from a plain one, so only plain ones disk-cache.
+	cacheable := !guarded && len(optionNames) == 0 && len(opts.ClassRegistrations) == 0 && !castStringify
 	if cacheable {
 		if cachedArgs, ok := tryReadCachedCompositeEntry(runType, tag, opts); ok {
 			return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, Args: holeifyArgs(cachedArgs), SoftDeps: deps}
@@ -178,7 +180,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		softDeps = append(append([]string(nil), deps...), purefnids.FindCycle)
 	}
 
-	contextLines, innerFn := jsonCompositeBody(composite, runType.ID, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, throwRoot, isVoid)
+	contextLines, innerFn := jsonCompositeBody(composite, runType.ID, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, throwRoot, isVoid, castStringify)
 	factoryDecl, factoryBody := WrapClosure("g_"+entryKey, entryKey, innerFn, contextLines, closureTypes(typed, tag, runType.ID))
 	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, factoryDecl)
 	args := []string{
@@ -282,7 +284,7 @@ func hasReachableTemplateKeyedIndexSig(root *reflection.RunType, refTable map[st
 }
 
 // jsonCompositeBody names the inner fn after entryKey for stack traces and elides identity primitives.
-func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool, hasWire bool, throwRoot bool, voidRoot bool) (contextLines string, innerFn string) {
+func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool, hasWire bool, throwRoot bool, voidRoot bool, castStringify bool) (contextLines string, innerFn string) {
 	// Direct .fn read never needs a fallback: getRT materializes and noops pre-set their fn in entryTuple.ts.
 	var ctx []string
 	sig, _ := signatureFor(tag)
@@ -341,11 +343,11 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 		return parsed + "return " + typedVar + "(w);"
 	}
 
-	// scriptc gives a data type upcast from a subtype with a function field a function slot, and refuses to stringify it
-	// (SC3001); an `unknown` parameter keeps the typed value out of that check. A wrapped void root holds no data type.
+	// scriptc refuses to stringify a data type an optional function field was upcast into (SC3001); an `unknown`
+	// parameter keeps the typed value out of that check. A wrapped void root holds no data type.
 	stringify := "JSON.stringify("
-	if !wrapRoot {
-		stringify = tsAnnIf(typed, "(") + "JSON.stringify" + tsAnnIf(typed, " as (x: unknown) => string)") + "("
+	if castStringify && !wrapRoot {
+		stringify = tsAnnIf(true, "(") + "JSON.stringify" + tsAnnIf(true, " as (x: unknown) => string)") + "("
 	}
 	var body string
 	switch composite.OpName {
