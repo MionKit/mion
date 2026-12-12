@@ -79,6 +79,15 @@ type Emitter interface {
 type EmitContext struct {
 	Vλl    string
 	walker *Walker
+	// formatNode is the node whose format check is being emitted, for the checks that read its item types.
+	formatNode *reflection.RunType
+}
+
+// emitFormat runs a format emitter's check with formatNode set to rt.
+func (ctx *EmitContext) emitFormat(rt *reflection.RunType, emit func() string) string {
+	ctx.formatNode = rt
+	defer func() { ctx.formatNode = nil }()
+	return emit()
 }
 
 // CompileChild recurses into rt as a child of the current frame, for collection emitters (object literal,

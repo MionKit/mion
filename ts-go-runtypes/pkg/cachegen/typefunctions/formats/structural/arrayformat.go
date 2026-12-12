@@ -43,6 +43,11 @@ func (emitter formattedArrayEmitter) Kind() reflection.ReflectionKind {
 // Without a context (direct emitter tests) it degrades to one self-contained IIFE, deliberately family-agnostic:
 // `for…of` walks an array, a Set and a Map alike, so the nil-ctx path needs no copy per family.
 func uniqueItemsCheck(ctx formats.EmitContext, vλl, pureFnID string) string {
+	if typed, ok := ctx.(formats.TypedUniqueItems); ok {
+		if check := typed.TypedUniqueItemsCheck(vλl); check != "" {
+			return check
+		}
+	}
 	if ctx != nil {
 		alias := ctx.UsePureFn(pureFnID)
 		return alias + "(" + vλl + ")"
@@ -50,6 +55,8 @@ func uniqueItemsCheck(ctx formats.EmitContext, vλl, pureFnID string) string {
 	return "((a) => {const seen = new Set();const canon = (x) => {" +
 		"if (x === null || typeof x !== 'object') return typeof x === 'string' ? JSON.stringify(x) : typeof x + ':' + String(x);" +
 		"if (Array.isArray(x)) return '[' + x.map(canon).join(',') + ']';" +
+		"if (x instanceof Date) return canon(x.toJSON());" +
+		"if (x instanceof Map || x instanceof Set) return canon(Array.from(x));" +
 		"return '{' + Object.keys(x).sort().map((k) => JSON.stringify(k) + ':' + canon(x[k])).join(',') + '}';};" +
 		"for (const item of a) {const key = canon(item);if (seen.has(key)) return false;seen.add(key);}return true;})(" + vλl + ")"
 }

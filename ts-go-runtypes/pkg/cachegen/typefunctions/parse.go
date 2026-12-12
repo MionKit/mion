@@ -99,7 +99,7 @@ func emitFormatValidateCheck(rt *reflection.RunType, ctx *EmitContext, targetExp
 			ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, msg)
 		}
 	}
-	return emitter.EmitValidateCheck(rt.FormatAnnotation, targetExpr, ctx)
+	return ctx.emitFormat(rt, func() string { return emitter.EmitValidateCheck(rt.FormatAnnotation, targetExpr, ctx) })
 }
 
 func emitContainsContradictions(rt *reflection.RunType, ctx *EmitContext) {

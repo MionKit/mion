@@ -62,7 +62,9 @@ func (e ValidationErrorsEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, 
 	// `pth` is the runtime path argument this validator receives; format errors push relative to it.
 	if base.Type == CodeS && rt != nil && rt.FormatAnnotation != nil {
 		if emitter, ok := formats.LookupForRunType(rt); ok {
-			check := emitter.EmitValidationErrorsCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), "pth", "er", ctx)
+			check := ctx.emitFormat(rt, func() string {
+				return emitter.EmitValidationErrorsCheck(rt.FormatAnnotation, ctx.formatValExpr(rt), "pth", "er", ctx)
+			})
 			if check != "" {
 				check = wrapFormatCheckPath(ctx, check)
 				guard := baseKindGuard(rt, ctx.Vλl, ctx.NumberMode())
@@ -347,7 +349,7 @@ func (ValidationErrorsEmitter) emitKindDefault(rt *reflection.RunType, ctx *Emit
 		if rt.SubKind == reflection.SubKindDate {
 			// Date instance AND a valid date (rejects `new Date('not a date')`).
 			return RTCode{
-				Code: "if (!(" + v + " instanceof Date) || isNaN(" + v + ".getTime())) " + callRTErr(ctx, "date", ""),
+				Code: "if (!(" + v + " instanceof Date) || isNaN(" + ctx.depValExpr(v) + ".getTime())) " + callRTErr(ctx, "date", ""),
 				Type: CodeS,
 			}
 		}

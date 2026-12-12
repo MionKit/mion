@@ -59,6 +59,12 @@ type EmitContext interface {
 	NextLocalVar(prefix string) string
 }
 
+// TypedUniqueItems is an OPTIONAL EmitContext capability: under target scriptc, the formatted collection's uniqueItems
+// check as typed code over its item type, or "" to keep the shared pure fn.
+type TypedUniqueItems interface {
+	TypedUniqueItemsCheck(vλl string) string
+}
+
 // Emitter is the per-format hook surface; `""` from any emit method means "fall back to the base-kind emit".
 // Name + Kind are mandatory: they form the registry key.
 type Emitter interface {
