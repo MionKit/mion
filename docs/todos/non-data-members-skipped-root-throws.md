@@ -57,6 +57,12 @@ Checked with a scriptc compile of `createJsonEncoderFn<...>()` (same diagnostics
 
 ## Direction
 
+- Check first, change logic last (owner): most of this should already work. Before touching any emitter, build the
+  kind × position × family table below from what the compiler does today (diagnostics, generated code, a run of the
+  generated function on empty and non-empty data), for every family, not only the JSON clone encoder checked above.
+  Send the table to the orchestrator for the owner. Then the fixes are what the table shows: new diagnostic codes
+  for clarity, and behaviour tweaks only where a row is wrong. Each logic change is named in the PR.
+
 - A parity test, non-data kind × position (property, optional property, index signature value, union arm, root,
   array / Set item, Map key / value, tuple slot, optional tuple slot, nested in a property), for every family
   (validate, errors, JSON encode / decode / parse, compact, unknown keys): the emitter's skip-or-throw decision
