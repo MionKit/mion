@@ -484,12 +484,11 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'marker',
     slots: ['kind', 'location'],
   },
-  'marker-scriptc-class-serializer-ignored': {
-    headline:
-      "`registerClassSerializer({class})` has no effect when `target` is `'scriptc'`: generated JSON functions treat `{class}` as a plain data object and never call its handler.",
-    level: 'warning',
+  'marker-scriptc-class-not-importable': {
+    headline: "`registerClassSerializer({class})` cannot be compiled when `target` is `'scriptc'`: {reason}.",
+    level: 'error',
     family: 'marker',
-    slots: ['class'],
+    slots: ['class', 'reason'],
   },
   'marker-scriptc-mutate-strategy': {
     headline:

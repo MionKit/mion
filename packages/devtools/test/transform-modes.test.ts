@@ -346,6 +346,53 @@ export const staticId = getRunTypeId<User>();
       client.close();
     }
   });
+
+  // Under target scriptc the registerClassSerializer call is rewritten to the generated typed register fn.
+  const classSource = (marker: string) => `import {getRunTypeId} from '@mionjs/run-types';
+import {registerClassSerializer} from '@mionjs/run-types/runtime';
+export class Point {
+  x = 0;
+}
+registerClassSerializer(Point, {deserialize: (data) => Object.assign(new Point(), data)});
+${marker}
+`;
+  const staticClass = classSource('export const id = getRunTypeId<Point>();');
+  const reflectClass = classSource('export const id = getRunTypeId(new Point());');
+
+  async function classParity(target: 'js' | 'scriptc', source: string) {
+    const client = new ResolverClient(BIN, BARE_CWD, '', {serverMode: true, emitMode: 'ts', target});
+    try {
+      await client.setSources({...MARKER_PACKAGE_OVERLAY, 'point.ts': source});
+      return (await assertModeParity(client, 'point.ts', source)).applied.code;
+    } finally {
+      client.close();
+    }
+  }
+
+  register('static getRunTypeId<T>(): scriptc class registration rewrite, edits mode reproduces go mode', async () => {
+    const code = await classParity('scriptc', staticClass);
+    expect(code).toMatch(/__rtcsReg_[A-Za-z0-9]+\(Point, \{deserialize/);
+    expect(code).toMatch(/from 'rtmod:\/h\/[A-Za-z0-9]+\.js'/);
+  });
+
+  register('reflect getRunTypeId(value): scriptc class registration rewrite, edits mode reproduces go mode', async () => {
+    const code = await classParity('scriptc', reflectClass);
+    expect(code).toMatch(/__rtcsReg_[A-Za-z0-9]+\(Point, \{deserialize/);
+    const staticId = (await classParity('scriptc', staticClass)).match(/__rtcsReg_([A-Za-z0-9]+)/)?.[1];
+    expect(code.match(/__rtcsReg_([A-Za-z0-9]+)/)?.[1]).toBe(staticId);
+  });
+
+  register('static getRunTypeId<T>(): target js leaves registerClassSerializer untouched', async () => {
+    const code = await classParity('js', staticClass);
+    expect(code).toContain('registerClassSerializer(Point, {deserialize');
+    expect(code).not.toContain('__rtcsReg_');
+  });
+
+  register('reflect getRunTypeId(value): target js leaves registerClassSerializer untouched', async () => {
+    const code = await classParity('js', reflectClass);
+    expect(code).toContain('registerClassSerializer(Point, {deserialize');
+    expect(code).not.toContain('__rtcsReg_');
+  });
 });
 
 describe('@mionjs/devtools / transform modes / source-consistency guard', () => {

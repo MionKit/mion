@@ -214,13 +214,13 @@
       "example": "import {createValidateFn} from '@mionjs/run-types';\nexport const isValue = createValidateFn<unknown>();"
     },
     {
-      "code": "marker-scriptc-class-serializer-ignored",
+      "code": "marker-scriptc-class-not-importable",
       "subsystem": "markers",
-      "level": "warning",
-      "headline": "`registerClassSerializer({class})` has no effect when `target` is `'scriptc'`: generated JSON functions treat `{class}` as a plain data object and never call its handler.",
-      "summary": "Under `target: 'scriptc'` every class encodes, decodes and parses as its data fields, fully typed, because the handler types do not compile to native code yet. A decoded value is a plain object with the class's data fields, not an instance. Remove the registration for the scriptc build, or build that code for the `js` target.",
-      "fix": null,
-      "example": "import {registerClassSerializer} from '@mionjs/run-types/runtime';\nexport class Point { x = 0; y = 0; }\nregisterClassSerializer(Point);"
+      "level": "error",
+      "headline": "`registerClassSerializer({class})` cannot be compiled when `target` is `'scriptc'`: {reason}.",
+      "summary": "Under `target: 'scriptc'` the generated JSON functions call the registered handler through typed code, and that code imports the class type from its module. So the class must be a non-generic class declared at the top level of its module and exported from it, or imported from a package. Export the class, move it out of the function that declares it, or register a non-generic subclass.",
+      "fix": "import {registerClassSerializer} from '@mionjs/run-types/runtime';\nexport class Point { x = 0; y = 0; }\nregisterClassSerializer(Point);",
+      "example": "import {registerClassSerializer} from '@mionjs/run-types/runtime';\nclass Point { x = 0; y = 0; }\nregisterClassSerializer(Point);"
     },
     {
       "code": "marker-scriptc-mutate-strategy",
