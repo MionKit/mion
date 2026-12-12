@@ -321,8 +321,7 @@ func TestCloneWireTypeGen_UnionShapesFollowTheLayout(t *testing.T) {
 	}
 }
 
-// TestCloneWireTypeGen_KeepsIndexSignatureTheEncoderWrites: the encoder writes (or throws on) every key of a non-data,
-// non-function value, so the wire keeps that signature; a function value is skipped and its signature drops.
+// TestCloneWireTypeGen_KeepsIndexSignatureTheEncoderWrites: a non-data symbol value keeps it, a function value drops it.
 func TestCloneWireTypeGen_KeepsIndexSignatureTheEncoderWrites(t *testing.T) {
 	nodes := []*reflection.RunType{
 		{ID: "str", Kind: reflection.KindString},

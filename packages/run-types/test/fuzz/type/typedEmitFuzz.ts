@@ -51,8 +51,7 @@ export interface TypedEmitOptions {
   durationMs?: number;
   gen?: GenOptions;
   target?: 'scriptc';
-  /** Runs these type seeds first, one round each. Alone, they are the whole run; with `iterations` or `durationMs`,
-   *  random rounds follow, and the time box covers both. **/
+  /** Run first, one round each: alone, the whole run; else random rounds follow and `durationMs` covers both. **/
   typeSeeds?: readonly number[];
 }
 
