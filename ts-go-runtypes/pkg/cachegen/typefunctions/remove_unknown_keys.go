@@ -455,7 +455,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 			if expr != elemVar {
 				anyTransform = true
 			}
-			restPart = "..." + asArrayOf(resolved.Child, v+".slice("+positionStr(resolved)+")", ctx) + ".map(function(" + elemVar + paramTypeAnn(resolved.Child, ctx) + "){return " + expr + "})"
+			restPart = "..." + castTS(ctx.ResolveRef(resolved.Child), "[]", v+".slice("+positionStr(resolved)+")", ctx) + ".map(function(" + elemVar + typedTargetAnn(ctx.ResolveRef(resolved.Child), ctx) + "){return " + expr + "})"
 			break
 		}
 		idx := positionStr(resolved)

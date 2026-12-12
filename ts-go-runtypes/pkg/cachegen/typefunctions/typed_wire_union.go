@@ -67,7 +67,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 	resVar := ctx.NextLocalVar("ur")
 	label := ctx.NextLocalVar("ul")
 	body.WriteString("let " + resVar + ctx.walker.tsAnn(": "+TypeRef(rt.ID)) + ";")
-	w := bindUnionWire(v, ctx, &body)
+	wire := bindUnionWire(v, ctx, &body)
 	body.WriteString(label + ": {")
 	objectArms := func(obj string) (string, bool) {
 		return withMergedView(ctx, obj, func() (string, bool) {
@@ -90,8 +90,8 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 	}
 	if layout.AtomicNeedsTuple {
 		idxVar := ctx.NextLocalVar("idx")
-		body.WriteString("if (!Array.isArray(" + w + ")) " + throwInvalidAt("union", w))
-		body.WriteString("const " + idxVar + " = " + w + "[0];")
+		body.WriteString("if (!Array.isArray(" + wire + ")) " + throwInvalidAt("union", wire))
+		body.WriteString("const " + idxVar + " = " + wire + "[0];")
 		for _, member := range layout.AtomicMembers {
 			elVar := ctx.NextLocalVar("el")
 			// A hoisted child fn takes the narrowed payload as a param, so it carries the member's own wire type.
@@ -100,7 +100,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 			if !ok {
 				return "", "", false
 			}
-			body.WriteString("if (" + w + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {const " + elVar + " = " + w + "[1];" +
+			body.WriteString("if (" + wire + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {const " + elVar + " = " + wire + "[1];" +
 				prologue + resVar + " = " + brandValue(member.Ref, expr, ctx) + "; break " + label + ";}")
 		}
 		if len(layout.ObjectMembers) > 0 {
@@ -109,23 +109,23 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v str
 			if !ok {
 				return "", "", false
 			}
-			body.WriteString("if (" + w + "[0] === -1) {const " + objVar + " = " + w + "[1];" + objectWireGuard(objVar) + arms + throwInvalidAt("union", objVar) + "}")
+			body.WriteString("if (" + wire + "[0] === -1) {const " + objVar + " = " + wire + "[1];" + objectWireGuard(objVar) + arms + throwInvalidAt("union", objVar) + "}")
 		}
 		body.WriteString(unionIndexThrow(idxVar) + "}")
 		return body.String(), resVar, true
 	}
 	for _, member := range layout.AtomicMembers {
-		guard, _ := directWireMatchGuard(member.Resolved, ctx, w)
-		body.WriteString("if (" + guard + ") {" + resVar + " = " + brandValue(member.Ref, w, ctx) + "; break " + label + ";}")
+		guard, _ := directWireMatchGuard(member.Resolved, ctx, wire)
+		body.WriteString("if (" + guard + ") {" + resVar + " = " + brandValue(member.Ref, wire, ctx) + "; break " + label + ";}")
 	}
 	if len(layout.ObjectMembers) > 0 {
-		arms, ok := objectArms(w)
+		arms, ok := objectArms(wire)
 		if !ok {
 			return "", "", false
 		}
-		body.WriteString("if (" + unknownKeysObjectGuard(w) + ") {" + arms + "}")
+		body.WriteString("if (" + unknownKeysObjectGuard(wire) + ") {" + arms + "}")
 	}
-	body.WriteString(throwInvalidAt("union", w) + "}")
+	body.WriteString(throwInvalidAt("union", wire) + "}")
 	return body.String(), resVar, true
 }
 
@@ -136,10 +136,10 @@ func emitTypedWireUnionRestoreArms(ctx *EmitContext, v string, layout FlatLayout
 		return RTCode{Code: "", Type: CodeS}
 	}
 	var body strings.Builder
-	w := bindUnionWire(v, ctx, &body)
+	wire := bindUnionWire(v, ctx, &body)
 	idxVar := ctx.NextLocalVar("idx")
-	body.WriteString("if (!Array.isArray(" + w + ")) " + throwInvalidAt("union", w))
-	body.WriteString("const " + idxVar + " = " + w + "[0];")
+	body.WriteString("if (!Array.isArray(" + wire + ")) " + throwInvalidAt("union", wire))
+	body.WriteString("const " + idxVar + " = " + wire + "[0];")
 	for _, member := range layout.AtomicMembers {
 		elVar := ctx.NextLocalVar("el")
 		bindWireLocal(member.Ref, elVar, ctx)
@@ -147,7 +147,7 @@ func emitTypedWireUnionRestoreArms(ctx *EmitContext, v string, layout FlatLayout
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		body.WriteString("if (" + w + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {const " + elVar + " = " + w + "[1];return " + brandValue(member.Ref, expr, ctx) + ";}")
+		body.WriteString("if (" + wire + "[0] === " + strconv.Itoa(member.OriginalIndex) + ") {const " + elVar + " = " + wire + "[1];return " + brandValue(member.Ref, expr, ctx) + ";}")
 	}
 	if len(layout.ObjectMembers) > 0 {
 		objVar := ctx.NextLocalVar("obj")
@@ -171,7 +171,7 @@ func emitTypedWireUnionRestoreArms(ctx *EmitContext, v string, layout FlatLayout
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		body.WriteString("if (" + w + "[0] === -1) {const " + objVar + " = " + w + "[1];" + objectWireGuard(objVar) + arms + throwInvalidAt("union", objVar) + "}")
+		body.WriteString("if (" + wire + "[0] === -1) {const " + objVar + " = " + wire + "[1];" + objectWireGuard(objVar) + arms + throwInvalidAt("union", objVar) + "}")
 	}
 	body.WriteString(unionIndexThrow(idxVar))
 	return RTCode{Code: body.String(), Type: CodeRB}

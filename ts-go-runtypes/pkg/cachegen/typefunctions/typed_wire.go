@@ -605,17 +605,17 @@ func emitTypedWireTupleBuild(rt *reflection.RunType, ctx *EmitContext, v string,
 	restIndex := tupleRestIndex(members)
 	fixed := hasReshapedTupleMember(members, ctx)
 	changed := fixed
-	n := strconv.Itoa(len(members))
+	count := strconv.Itoa(len(members))
 	var body strings.Builder
 	switch {
 	case fixed:
-		body.WriteString("if (" + v + ".length !== " + n + ") throw new Error(" + tupleWireErrorVar(ctx) + ");")
+		body.WriteString("if (" + v + ".length !== " + count + ") throw new Error(" + tupleWireErrorVar(ctx) + ");")
 	case restIndex >= 0:
 		body.WriteString("if (" + v + ".length < " + strconv.Itoa(len(members)-1) + ") " + throwInvalidAt("tuple", v))
 	case allTupleMembersRequired(members) || len(members) == 0:
-		body.WriteString("if (" + v + ".length !== " + n + ") " + throwInvalidAt("tuple", v))
+		body.WriteString("if (" + v + ".length !== " + count + ") " + throwInvalidAt("tuple", v))
 	default:
-		body.WriteString("if (" + v + ".length > " + n + ") " + throwInvalidAt("tuple", v))
+		body.WriteString("if (" + v + ".length > " + count + ") " + throwInvalidAt("tuple", v))
 	}
 	elems := make([]string, 0, len(members))
 	for j, member := range members {
@@ -1078,25 +1078,11 @@ func asTypeOf(rt *reflection.RunType, expr string, ctx *EmitContext) string {
 	return expr + ctx.walker.tsAnn(" as "+TypeRef(rt.ID))
 }
 
-// asArrayOf casts expr to `T_<item>[]` in TS only.
-func asArrayOf(item *reflection.RunType, expr string, ctx *EmitContext) string {
-	return castTS(ctx.ResolveRef(item), "[]", expr, ctx)
-}
-
 func castTS(target *reflection.RunType, suffix, expr string, ctx *EmitContext) string {
 	if ctx.walker == nil || target == nil || target.ID == "" {
 		return expr
 	}
 	return ctx.walker.tsAnn("(") + expr + ctx.walker.tsAnn(" as "+TypeRef(target.ID)+suffix+")")
-}
-
-// paramTypeAnn annotates a callback parameter with ref's T_<id> in TS only.
-func paramTypeAnn(ref *reflection.RunType, ctx *EmitContext) string {
-	resolved := ctx.ResolveRef(ref)
-	if resolved == nil || resolved.ID == "" || ctx.walker == nil {
-		return ""
-	}
-	return ctx.walker.tsAnn(": " + TypeRef(resolved.ID))
 }
 
 func hasOptionalTupleMember(members []*reflection.RunType) bool {
