@@ -121,14 +121,26 @@ func TestParsePaths_UnionMemberCopiesKeepThePath(t *testing.T) {
 		},
 		{
 			name: "sub-wrap unwrap in place",
-			code: "const obj0 = v[1];const sw0 = obj0.f0;obj0.f0 = sw0[1];let el0 = obj0.f0;" +
-				pathPlaceholder("sw0[0]") + pathPlaceholder("el0") + pathPlaceholder("obj0.f0[i0]"),
-			want: "'$[1].f0[0]''$[1].f0[1]''$[1].f0[1]['+i0+']'",
+			code: "const obj0 = v[1];const sw0 = obj0.f0;obj0.f0 = sw0[1];let el0 = obj0.f0;let el1 = obj0;" +
+				pathPlaceholder("sw0[0]") + pathPlaceholder("el0") + pathPlaceholder("obj0.f0[i0]") + pathPlaceholder("el1.f0"),
+			want: "'$[1].f0[0]''$[1].f0[1]''$[1].f0[1]['+i0+']''$[1].f0[1]'",
 		},
 		{
 			name: "sub-wrap unwrap into a shallow copy",
 			code: "const obj0 = v[1];const src0 = {...obj0};const sw0 = obj0.f0;src0.f0 = sw0[1];" + pathPlaceholder("src0.f0.x"),
 			want: "'$[1].f0[1].x'",
+		},
+		{
+			name: "envelope and sub-wrap unwrapped into locals",
+			code: "let u0 = v;const dec0 = u0[0]; u0 = u0[1];let p1 = u0.f1;const sub0 = p1[0]; p1 = p1[1];" +
+				pathPlaceholder("dec0") + pathPlaceholder("sub0") + pathPlaceholder("p1.x") + pathPlaceholder("u0.f0") +
+				pathPlaceholder("u0"+beforeUnwrap),
+			want: "'$[0]''$[1].f1[0]''$[1].f1[1].x''$[1].f0''$'",
+		},
+		{
+			name: "sub-wrap unwrapped on a member",
+			code: "const sub0 = v.f0[0]; v.f0 = v.f0[1];" + pathPlaceholder("sub0") + pathPlaceholder("v.f0.x"),
+			want: "'$.f0[0]''$.f0[1].x'",
 		},
 		{
 			name: "escaped key",
