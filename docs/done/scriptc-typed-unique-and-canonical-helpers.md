@@ -116,6 +116,10 @@ Documented in Compiler Limits.
 - The website playground, `tools/drizzle-type-cost` and the scriptc bench staged the package without its `imports`,
   so `#collection-brand` did not resolve and every collection format became `any` there.
 - The key walk had a second kind switch for "every value is a primitive"; it is now one more output of the same walk.
+- `features/typedInput` called its typed validators with wrong values under `@ts-expect-error`; scriptc rejects those
+  calls (SC2002), so the file checks the rejected types at the type level instead.
+- `id-integrity/dataonly` and `id-integrity/validators` build the StructuralFormat Set / Map samples now: no-compile
+  pins 41 to 34.
 
 ### Measured
 
