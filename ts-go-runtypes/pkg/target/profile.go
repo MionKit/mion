@@ -35,8 +35,7 @@ func New(compileTarget constants.Target, emitMode constants.EmitMode, fixedTuple
 	return Profile{scriptc: compileTarget.IsScriptc(), typed: emitMode.EmitsTypes()}, nil
 }
 
-// TypedOutput is the js target with typed output: code with no session (static signature tables) reads typed-scope
-// workarounds from it, as they are the same in every typed build.
+// TypedOutput serves code with no session (static signature tables): typed-scope workarounds match every typed build.
 func TypedOutput() Profile { return MustNew(constants.TargetJS, constants.EmitTS, false) }
 
 // MustNew is New for option mixes known to be valid.
