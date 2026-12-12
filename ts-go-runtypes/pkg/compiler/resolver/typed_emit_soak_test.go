@@ -22,10 +22,20 @@ export const parseCompact = createParseFn<T>(undefined, {strategy: 'compact'});
 export const jsonParse = createJsonParseFn<T>();
 `
 
+// removeUnknownKeysFactory is the copy whose Map body reads its entries loose.
+const removeUnknownKeysFactory = `import {createRemoveUnknownKeysFn} from '@mionjs/run-types';
+export const strip = createRemoveUnknownKeysFn<T>();
+`
+
 // typedSoakModules renders the emitMode ts modules of soakFactories over the type declarations in types.
 func typedSoakModules(t *testing.T, types string) string {
 	t.Helper()
-	session := setupInlineWith(t, map[string]string{"a.ts": soakFactories + types}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
+	return typedModulesOf(t, soakFactories+types)
+}
+
+func typedModulesOf(t *testing.T, source string) string {
+	t.Helper()
+	session := setupInlineWith(t, map[string]string{"a.ts": source}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
 		programOpts.SingleThreaded = true
 		resolverOpts.SingleThreaded = true
 		resolverOpts.EmitMode = constants.EmitTS
@@ -90,5 +100,14 @@ func TestTypedEmitSoak_OptionalMemberCtxFnStaysTyped(t *testing.T) {
 				t.Errorf("ctx fn must read the optional member with `!` (%s):\n%s", tc.read, ctxFn)
 			}
 		})
+	}
+}
+
+// TestTypedEmitSoak_NeverTupleMemberCopyIsCast: a loose body's `any` slot cannot fill a `never` member, so the copied
+// tuple literal is cast to its T_<id>.
+func TestTypedEmitSoak_NeverTupleMemberCopyIsCast(t *testing.T) {
+	rendered := typedModulesOf(t, removeUnknownKeysFactory+"export type T = Map<number, [k0: never, k1: string[]]>;\n")
+	if !regexp.MustCompile(`\.set\(e0\[0\],\[e0\[1\]\[0\],e0\[1\]\[1\]\.slice\(\)\] as T_\w+\)`).MatchString(rendered) {
+		t.Errorf("the copied tuple must be cast to its T_<id>:\n%s", rendered)
 	}
 }
