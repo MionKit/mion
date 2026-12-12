@@ -258,9 +258,9 @@ func indexRead(obj string, sig *reflection.RunType, ctx *EmitContext, keyVar str
 	return read
 }
 
-// rawKeyCopy copies a key no signature admits, for validation to refuse it; a scriptc value never holds one.
+// rawKeyCopy copies a key no signature admits, for validation to refuse it; a data-only value never holds one.
 func rawKeyCopy(dst, src, keyVar string, ctx *EmitContext) string {
-	if ctx.Scriptc() {
+	if ctx.Profile().DataOnlyValues() {
 		return ""
 	}
 	view := func(obj string) string {

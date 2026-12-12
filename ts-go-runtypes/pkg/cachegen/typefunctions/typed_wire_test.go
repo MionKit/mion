@@ -443,7 +443,7 @@ func TestTypedWire_TupleShapesStayTyped(t *testing.T) {
 		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {
 			walker := newTypedWireTestWalker(tc.rt, tc.tag, tc.emitter, refs)
 			walker.FixedTuples = true
-			walker.Scriptc = true
+			walker.Profile = scriptcProfile()
 			if tc.tag == "pjs" || tc.tag == "ruk" {
 				walker.VariantOptions = nil
 			}
@@ -496,7 +496,7 @@ func TestTypedWire_RecordShapesStayTyped(t *testing.T) {
 		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {
 			walker := newTypedWireTestWalker(tc.rt, tc.tag, tc.emitter, refs)
 			walker.FixedTuples = true
-			walker.Scriptc = true
+			walker.Profile = scriptcProfile()
 			if tc.tag == "pjs" || tc.tag == "ruk" {
 				walker.VariantOptions = nil
 			}
@@ -543,7 +543,7 @@ func TestTypedWire_RukMapAndOptionalStayTyped(t *testing.T) {
 	} {
 		t.Run(tc.rt.ID, func(t *testing.T) {
 			walker := newTypedWireTestWalker(tc.rt, "ruk", RemoveUnknownKeysEmitter{}, refs)
-			walker.Scriptc = true
+			walker.Profile = scriptcProfile()
 			walker.VariantOptions = nil
 			code, _, _ := walker.Compile()
 			code = walker.ContextLines() + code
@@ -620,7 +620,7 @@ func TestTypedWire_UserClassStaysTyped(t *testing.T) {
 	} {
 		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {
 			walker := newTypedWireTestWalker(tc.rt, tc.tag, tc.emitter, refs)
-			walker.Scriptc = true
+			walker.Profile = scriptcProfile()
 			walker.ClassRegistrations = registrations
 			if tc.tag == "ruk" {
 				walker.VariantOptions = nil
@@ -675,7 +675,7 @@ func TestTypedWire_UnionEncodeStaysTyped(t *testing.T) {
 		t.Run(tc.rt.ID, func(t *testing.T) {
 			walker := newTypedWireTestWalker(tc.rt, "pjs", PrepareForJsonCloneEmitter{}, refs)
 			walker.VariantOptions = nil
-			walker.Scriptc = true
+			walker.Profile = scriptcProfile()
 			if got := walker.useLooseInner(); got != tc.loose {
 				t.Fatalf("useLooseInner = %v, want %v", got, tc.loose)
 			}
@@ -726,7 +726,7 @@ func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 	} {
 		t.Run(tc.tag, func(t *testing.T) {
 			walker := newTypedWireTestWalker(refs["ud"], tc.tag, tc.emitter, refs)
-			walker.Scriptc = true
+			walker.Profile = scriptcProfile()
 			if walker.useLooseInner() {
 				t.Fatal("a discriminated union went loose")
 			}
@@ -757,7 +757,7 @@ func TestTypedWire_RukDropsNonDataMemberUnderScriptc(t *testing.T) {
 	refs := map[string]*reflection.RunType{"str": str, "fn": fn, "sym": {ID: "sym", Kind: reflection.KindSymbol}, "root": root}
 	for _, scriptc := range []bool{false, true} {
 		walker := newTypedWireTestWalker(root, "ruk", RemoveUnknownKeysEmitter{}, refs)
-		walker.Scriptc = scriptc
+		walker.Profile = typedProfile(scriptc)
 		walker.VariantOptions = nil
 		code, _, _ := walker.Compile()
 		for _, share := range []string{"f:v.f", "s:v.s"} {
@@ -788,7 +788,7 @@ func TestTypedWire_LooseIndexSigBuildsUntypedTarget(t *testing.T) {
 		}{{"pjs", PrepareForJsonCloneEmitter{}}, {"rjs", RestoreFromJsonCloneEmitter{}}} {
 			walker := newTypedWireTestWalker(rt, tc.tag, tc.emitter, refs)
 			walker.FixedTuples = true
-			walker.Scriptc = true
+			walker.Profile = scriptcProfile()
 			if tc.tag == "pjs" {
 				walker.VariantOptions = nil
 			}
@@ -822,7 +822,7 @@ func TestTypedWire_OptionalRestTupleDecodesUntyped(t *testing.T) {
 		for _, typedInput := range []bool{false, true} {
 			walker := newTypedWireTestWalker(rt, "rjs", RestoreFromJsonCloneEmitter{}, refs)
 			walker.FixedTuples = true
-			walker.Scriptc = true
+			walker.Profile = scriptcProfile()
 			if !typedInput {
 				walker.VariantOptions = nil
 			}
@@ -858,7 +858,7 @@ func TestTypedWire_RukHoistedReadsAssertPresent(t *testing.T) {
 	} {
 		walker := newTypedWireTestWalker(tc.rt, "ruk", RemoveUnknownKeysEmitter{}, refs)
 		walker.FixedTuples = true
-		walker.Scriptc = true
+		walker.Profile = scriptcProfile()
 		walker.VariantOptions = nil
 		code, _, _ := walker.Compile()
 		code = walker.ContextLines() + code
@@ -882,7 +882,7 @@ func TestTypedWire_UnmatchedRecordKeyThrowsUnderScriptc(t *testing.T) {
 	for _, scriptc := range []bool{false, true} {
 		walker := newTypedWireTestWalker(record, "rjs", RestoreFromJsonCloneEmitter{}, refs)
 		walker.FixedTuples = true
-		walker.Scriptc = scriptc
+		walker.Profile = typedProfile(scriptc)
 		code, _, _ := walker.Compile()
 		js := JsText(walker.ContextLines() + code)
 		if got := strings.Contains(js, "throw utl.invalid('never'"); got != scriptc {

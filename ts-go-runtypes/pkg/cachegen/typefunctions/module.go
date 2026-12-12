@@ -634,7 +634,6 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	walker.PatternGenFailures = opts.PatternGenFailures
 	walker.MaxUnknownKeys = opts.MaxUnknownKeys
 	walker.FixedTuples = opts.FixedTuples
-	walker.Scriptc = opts.Profile.BuildsNative()
 	walker.Profile = opts.Profile
 	walker.ClassRegistrations = opts.ClassRegistrations
 	provenanceKey := ProvenanceKey(runType.ID, settings.Tag)

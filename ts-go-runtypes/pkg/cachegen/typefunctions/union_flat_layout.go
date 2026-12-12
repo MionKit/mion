@@ -248,7 +248,7 @@ func (layout FlatLayout) atomicEncodeDispatch(v string, ctx *EmitContext) (prolo
 	var decls []string
 	seenDecl := make(map[string]bool)
 	for _, m := range layout.AtomicMembers {
-		if m.ClassName == "" || ctx.Scriptc() {
+		if m.ClassName == "" || ctx.Profile().StaticClassHandlers() {
 			continue
 		}
 		// Key the lookup by the member's TYPE ID (the registry key) in a distinct `cix_` var, so it never
@@ -590,7 +590,7 @@ func memberPropDecl(rt *reflection.RunType, name string, ctx *EmitContext) (decl
 
 // reportUndiscriminatedScriptcUnion: no member type fits an undiscriminated merged record, so JSON fns stay untyped.
 func (layout FlatLayout) reportUndiscriminatedScriptcUnion(rt *reflection.RunType, ctx *EmitContext) {
-	if !ctx.Scriptc() || len(layout.ObjectMembers) < 2 || layout.HasDiscriminant {
+	if !ctx.Profile().TypedUnionArms() || len(layout.ObjectMembers) < 2 || layout.HasDiscriminant {
 		return
 	}
 	ctx.EmitDiagnostic(diagnostics.CodeScriptcUnionNotDiscriminated, unionLabel(rt, layout))

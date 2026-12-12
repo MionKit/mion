@@ -145,7 +145,7 @@ var typedWireLookup = regexp.MustCompile(`utl\.getRT<\(v: W_(\w+)\) => T_(\w+)>\
 // TestRenderPlainWireReader_UndefinedRootRestoreSkipsDelegate: the decoder hands a root undefined restore `[null]`,
 // so its plain entry keeps its own body instead of a `v as W_<id>` cast that would throw; parse keeps the delegate.
 func TestRenderPlainWireReader_UndefinedRootRestoreSkipsDelegate(t *testing.T) {
-	opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}
+	opts := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
 	for _, kind := range []reflection.ReflectionKind{reflection.KindUndefined, reflection.KindVoid} {
 		dump := protocol.Dump{RunTypes: []*reflection.RunType{{ID: "root", Kind: kind}}}
 		restore := joinEntries(t, FamilyByKey("restoreFromJsonClone").Collect(dump, opts, []ExtraRoot{{ID: "root"}}))

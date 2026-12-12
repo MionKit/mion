@@ -85,7 +85,7 @@ func (emitter RemoveUnknownKeysEmitter) Emit(rt *reflection.RunType, ctx *EmitCo
 	case reflection.KindClass:
 		switch rt.SubKind {
 		case reflection.SubKindNone:
-			if ctx.Scriptc() {
+			if ctx.Profile().StaticClassHandlers() {
 				return emitter.emitScriptcClass(rt, ctx, v)
 			}
 			// Keeps the prototype so `instanceof` survives; a custom serializer registration is JSON-only and does not apply.
@@ -149,9 +149,9 @@ func (emitter RemoveUnknownKeysEmitter) shareOrRefuse(slot DiagSlot, where strin
 	return true
 }
 
-// appendSharedProp keeps a non-data member by reference; scriptc's data-only T_<id> has no such member, so it drops it.
+// appendSharedProp keeps a non-data member by reference; a data-only T_<id> has no such member, so it drops it.
 func appendSharedProp(props []safePropEmit, shared safePropEmit, ctx *EmitContext) []safePropEmit {
-	if ctx.Scriptc() {
+	if ctx.Profile().DataOnlyValues() {
 		return props
 	}
 	return append(props, shared)
@@ -271,8 +271,8 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 		}
 		if isStrippedUnionMember(propResolved, ctx) {
 			hasOmittedProp = true
-			if ctx.Scriptc() {
-				// scriptc's data-only T_<id> has no such member (`{a: symbol}`), so the copy leaves it out.
+			if ctx.Profile().DataOnlyValues() {
+				// A data-only T_<id> has no such member (`{a: symbol}`), so the copy leaves it out.
 				continue
 			}
 		}
@@ -375,7 +375,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 		}
 	}
 	var builder strings.Builder
-	requiredFirst := typeRT != nil && ctx.Scriptc()
+	requiredFirst := typeRT != nil && ctx.Profile().DataOnlyValues()
 	switch {
 	case requiredFirst:
 		builder.WriteString("const _r" + cloneTypeAnn(typeRT, ctx) + " = {")
@@ -531,7 +531,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 			continue
 		}
 		read := v
-		if ctx.Scriptc() {
+		if ctx.Profile().TypedUnionArms() {
 			// A guarded member reads through its own type: the validator lookup's `?.` does not narrow.
 			read = castTS(m.Resolved, "", v, ctx)
 		}
@@ -555,7 +555,7 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 	return RTCode{Code: strings.Join(clauses, " ") + " return " + v, Type: CodeRB}
 }
 
-// emitScriptcClass: scriptc has no untyped Object.create, so a registered class rebuilds through its typed handler.
+// emitScriptcClass: no untyped Object.create (static-class-handlers), so a registered class rebuilds through its handler.
 // An unregistered one becomes the plain T_<id> object its JSON decoders also return.
 func (emitter RemoveUnknownKeysEmitter) emitScriptcClass(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	registration, registered := scriptcClassReg(rt, ctx)

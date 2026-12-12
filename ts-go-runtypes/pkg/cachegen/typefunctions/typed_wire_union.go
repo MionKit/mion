@@ -7,9 +7,9 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// typedWireUnionLayout reports whether scriptc decodes a typed-input union member by member.
+// typedWireUnionLayout reports whether a typed-input union decodes member by member (typed-union-arms).
 func typedWireUnionLayout(rt *reflection.RunType, ctx *EmitContext) (FlatLayout, bool) {
-	if !ctx.Scriptc() || ctx.ChecksUnionMemberKeys() {
+	if !ctx.Profile().TypedUnionArms() || ctx.ChecksUnionMemberKeys() {
 		return FlatLayout{}, false
 	}
 	layout := buildFlatLayout(rt, ctx)

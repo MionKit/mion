@@ -893,8 +893,8 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 			}
 			return "[-1, " + objLit + "]" + cast
 		}
-		if ctx.Scriptc() && layout.typedObjectArms(ctx) {
-			// scriptc reads each member through its own T_<member>: an any view of the union is dynamic.
+		if ctx.Profile().TypedUnionArms() && layout.typedObjectArms(ctx) {
+			// Each member reads through its own T_<member>: an any view of the union is dynamic (typed-union-arms).
 			for i := range layout.ObjectMembers {
 				member := &layout.ObjectMembers[i]
 				objLit, enveloped, ok := mergedObjectPrepareLiteral(v, castTS(member.Resolved, "", v, ctx), layout, member, rt, ctx)
