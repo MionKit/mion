@@ -229,7 +229,7 @@ Code comments at each site name the registry id, not a bug number.
 - `ForPlainFunctions()` renders the bundled client mirror: plain JS factories that keep the target's workarounds,
   so the mirror speaks the build's wire. Owner direction: the wire must not depend on the target (wire-shape model).
   After it, `ForPlainFunctions()` shrinks to emit-only capabilities. `shapesWire` marks the one workaround that
-  changes the wire today: data-only-values.
+  changes the wire today: data-only-values. The wire-shape model and the non-data todo remove that flag.
 - Static signature tables (error collectors, JSON schema fn) read typed-scope capabilities once from a
   package-level typed profile. Known limit: `WithFixed` cannot flip them per render. The typed code builder should
   carry the profile so that package-level profile goes away.
