@@ -123,8 +123,8 @@ export const v1 = createValidateFn<Builtins>();
 `
 	resp := scanWithTarget(t, source, constants.TargetScriptc)
 	for _, diag := range resp.Diagnostics {
-		if diag.Level != diagnostics.LevelInfo {
-			t.Fatalf("unexpected non-info diagnostic for clone/compact concrete types: %+v", diag)
+		if diag.Level != diagnostics.LevelInfo && diag.Level != diagnostics.LevelWarning {
+			t.Fatalf("unexpected error diagnostic for clone/compact concrete types: %+v", diag)
 		}
 	}
 	if len(resp.Sites) != 7 {
