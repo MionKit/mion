@@ -481,3 +481,48 @@ func TestTypedWire_RecordShapesStayTyped(t *testing.T) {
 		})
 	}
 }
+
+// Under scriptc a ruk copy of a Map and an optional member stays typed; the JS is unchanged.
+func TestTypedWire_RukMapAndOptionalStayTyped(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	inner := &reflection.RunType{ID: "inr", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
+	}}
+	mapRT := &reflection.RunType{ID: "map", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, Arguments: []*reflection.RunType{
+		{Kind: reflection.KindParameter, Child: makeRef("str")}, {Kind: reflection.KindParameter, Child: makeRef("inr")},
+	}}
+	root := &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "m", IsSafeName: true, Child: makeRef("map")},
+		{Kind: reflection.KindPropertySignature, Name: "opt", IsSafeName: true, Optional: true, Child: makeRef("inr")},
+	}}
+	refs := map[string]*reflection.RunType{"str": str, "inr": inner, "map": mapRT, "root": root}
+	for _, tc := range []struct {
+		rt     *reflection.RunType
+		ts, js []string
+	}{
+		{mapRT, []string{"new Map<T_str, T_inr>();", "e0: [T_str, T_inr]"}, []string{"new Map();"}},
+		{root, []string{"v.opt!.a"}, []string{"v.opt.a"}},
+	} {
+		t.Run(tc.rt.ID, func(t *testing.T) {
+			walker := newTypedWireTestWalker(tc.rt, "ruk", RemoveUnknownKeysEmitter{}, refs)
+			walker.Scriptc = true
+			walker.VariantOptions = nil
+			code, _, _ := walker.Compile()
+			code = walker.ContextLines() + code
+			ts, js := TsText(code), JsText(code)
+			for _, sub := range tc.ts {
+				if !strings.Contains(ts, sub) {
+					t.Errorf("expected %q in TS:\n%s", sub, ts)
+				}
+			}
+			for _, sub := range tc.js {
+				if !strings.Contains(js, sub) {
+					t.Errorf("expected %q in JS:\n%s", sub, js)
+				}
+			}
+			if strings.Contains(ts, ": any") || strings.Contains(ts, "?: any") {
+				t.Errorf("ruk body fell back to any:\n%s", ts)
+			}
+		})
+	}
+}
