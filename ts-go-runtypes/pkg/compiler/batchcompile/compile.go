@@ -28,6 +28,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
 // emitCapture collects the files tsgo emits. Emit runs its per-file work in a PARALLEL group, so the map
@@ -111,7 +112,11 @@ func Run(opts Options) (*Result, error) {
 	// the dir the emit step uses. TransformRelative stays false so pass 1 keeps the virtual rtmod: specifiers.
 	resolverOpts := opts.ResolverOpts
 	resolverOpts.GenDir = genDir
-	resolverOpts.RecordGeneratedModules = resolverOpts.Target.IsScriptc()
+	profile, err := target.New(resolverOpts.Target, resolverOpts.EmitMode, resolverOpts.FixedTuples)
+	if err != nil {
+		return nil, err
+	}
+	resolverOpts.RecordGeneratedModules = profile.BuildsNative()
 
 	var overrides *core.CompilerOptions
 	if opts.DeclarationsOnly {

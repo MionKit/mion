@@ -79,7 +79,7 @@ func TestCloneWireTypeGen_EveryKind(t *testing.T) {
 		if text, err := wireTypeText(t, nodes, refused, RenderOpts{}); err == nil {
 			t.Errorf("%s has no JSON form and printed %q", refused, text)
 		}
-		if text, err := wireTypeText(t, nodes, refused, RenderOpts{Scriptc: true}); err != nil || text != "null" {
+		if text, err := wireTypeText(t, nodes, refused, RenderOpts{Profile: scriptcProfile()}); err != nil || text != "null" {
 			t.Errorf("under scriptc %s prints null, got %q, %v", refused, text, err)
 		}
 	}
@@ -236,7 +236,7 @@ func TestCloneWireTypeGen_PrintsOrRefusesEachKind(t *testing.T) {
 		}
 		resolve := func(string) *reflection.RunType { return nil }
 		text, err := NewCloneWireTypeGen(resolve, RenderOpts{}).Text(build())
-		nullText, nullErr := NewCloneWireTypeGen(resolve, RenderOpts{Scriptc: true}).Text(build())
+		nullText, nullErr := NewCloneWireTypeGen(resolve, RenderOpts{Profile: scriptcProfile()}).Text(build())
 		switch row.want {
 		case prints:
 			if err != nil || nullErr != nil {

@@ -11,7 +11,7 @@ import (
 // typedDelegateOptions returns the typed-input sibling's options under scriptc; false keeps the entry's own body,
 // as does a spread tuple, which scriptc's `v as W_<id>` would not check.
 func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*reflection.RunType, settings constants.CacheModuleSettings, options []string, opts RenderOpts) ([]string, bool) {
-	if !opts.Scriptc || slices.Contains(options, constants.TypedInputOption) {
+	if !opts.Profile.TypedDecodeDelegates() || slices.Contains(options, constants.TypedInputOption) {
 		return nil, false
 	}
 	if !opts.FixedTuples && reachesSpreadTuple(runType, refTable) {

@@ -29,7 +29,7 @@ func TestUsePureFn_TypedFetch(t *testing.T) {
 		{"validateStrict", purefnids.HasUnknownKeysFromArray},
 	} {
 		t.Run(tc.family, func(t *testing.T) {
-			typed := joinEntries(t, FamilyByKey(tc.family).Collect(dump, RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}, root))
+			typed := joinEntries(t, FamilyByKey(tc.family).Collect(dump, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}, root))
 			if !strings.Contains(typed, typedFetch(tc.id)+"!") {
 				t.Errorf("createRTFn must fetch %s typed:\n%s", tc.id, typed)
 			}

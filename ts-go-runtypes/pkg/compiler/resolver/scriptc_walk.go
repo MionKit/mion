@@ -46,7 +46,7 @@ func anyOrUnknownKind(tsType *checker.Type) (string, bool) {
 }
 
 func (state scanState) scriptcAnyOrUnknownDiag(file string, sourceFile *ast.SourceFile, call *ast.Node, typeArgument *checker.Type) (diagnostics.Diagnostic, bool) {
-	if !state.sess.opts.Target.IsScriptc() || sourceFile == nil {
+	if !state.sess.profile.RefusesDynamicRoots() || sourceFile == nil {
 		return diagnostics.Diagnostic{}, false
 	}
 	kind, location, found := state.findScriptcAnyOrUnknown(typeArgument)

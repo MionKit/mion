@@ -35,7 +35,7 @@ func NewCloneWireTypeGen(resolve func(id string) *reflection.RunType, opts Rende
 	return &CloneWireTypeGen{
 		resolve:     resolve,
 		emit:        &EmitContext{walker: &Walker{FixedTuples: opts.FixedTuples, derefFn: deref}},
-		nonDataNull: opts.Scriptc,
+		nonDataNull: opts.Profile.DataOnlyValues(),
 	}
 }
 

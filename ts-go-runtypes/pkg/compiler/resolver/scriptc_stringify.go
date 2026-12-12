@@ -32,7 +32,7 @@ type stringifyCastMemo struct {
 
 // noteScriptcStringifyRoot records an encoder site's type; an id with a typeless site keeps the cast.
 func (sess *Session) noteScriptcStringifyRoot(id string, owner *checker.Checker, typeArgument *checker.Type, demand []protocol.SiteDemand) {
-	if !sess.opts.EmitMode.EmitsTypes() || !demandsJsonEncoder(demand) {
+	if !sess.profile.CastsStringify() || !demandsJsonEncoder(demand) {
 		return
 	}
 	if sess.scriptcEncodedRoots == nil {

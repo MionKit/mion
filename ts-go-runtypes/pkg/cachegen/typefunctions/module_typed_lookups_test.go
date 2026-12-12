@@ -64,7 +64,7 @@ func TestRenderTypedDepLookups_NestedContainers(t *testing.T) {
 			if tc.options != nil {
 				root = ExtraRoot{ID: "root", VariantSuffix: constants.ValidateVariantSuffix(tc.options), Options: tc.options}
 			}
-			opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}
+			opts := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
 			rendered := joinEntries(t, FamilyByKey(tc.family).Collect(nestedContainersDump(), opts, []ExtraRoot{root}))
 			assertTypedLookups(t, tc.family, rendered)
 		})
@@ -79,14 +79,14 @@ func TestRenderTypedDepLookups_NestedContainers(t *testing.T) {
 			}
 		}
 		refTable := refTableOf(dump.RunTypes...)
-		entry := collectJsonCompositeEntry(rootRT, tag, composite, RenderOpts{EmitMode: constants.EmitTS, Scriptc: true, FixedTuples: true}, entrymodules.Graph{}, refTable, nil, false)
+		entry := collectJsonCompositeEntry(rootRT, tag, composite, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile(), FixedTuples: true}, entrymodules.Graph{}, refTable, nil, false)
 		assertTypedLookups(t, tag, entry.ArgsText())
 	}
 }
 
 // TestRenderFormatTransform_CastsBrandedWrites: a typed format body casts each transformed string to its branded type.
 func TestRenderFormatTransform_CastsBrandedWrites(t *testing.T) {
-	opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}
+	opts := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
 	rendered := joinEntries(t, FamilyByKey("formatTransform").Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "inner"}}))
 	rendered += joinEntries(t, FamilyByKey("formatTransform").Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "root"}}))
 	if !strings.Contains(rendered, "v.name = ((v.name as string).toLowerCase()) as T_lower") || !strings.Contains(rendered, "v.arr[i0]!.name = ((v.arr[i0]!.name as string).toLowerCase()) as T_lower") ||
@@ -102,7 +102,7 @@ func TestRenderFormatTransform_CastsBrandedWrites(t *testing.T) {
 func TestRenderFormatTransform_ReadonlyStaysLoose(t *testing.T) {
 	lower := &reflection.RunType{ID: "lower", Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat",
 		Params: map[string]any{"transform": map[string]any{"lowercase": true}}}}
-	opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}
+	opts := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
 	for _, tc := range []struct {
 		name  string
 		nodes []*reflection.RunType
@@ -164,7 +164,7 @@ func TestRenderPlainWireReader_UndefinedRootRestoreSkipsDelegate(t *testing.T) {
 func TestRenderPlainWireReader_DelegatesToTypedSibling(t *testing.T) {
 	for _, family := range []string{"restoreFromJsonClone", "parseClone"} {
 		t.Run(family, func(t *testing.T) {
-			opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true, FixedTuples: true}
+			opts := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile(), FixedTuples: true}
 			rendered := joinEntries(t, FamilyByKey(family).Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "root"}}))
 			if !strings.Contains(rendered, "(v: unknown): T_root{let w: W_root;try{w = v as W_root;}") {
 				t.Errorf("plain entry must keep (v: unknown) and cast once into W_root:\n%s", rendered)
@@ -203,7 +203,7 @@ func TestRenderSpreadTuple_SkipsTypedWire(t *testing.T) {
 			rootRT = node
 		}
 	}
-	opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}
+	opts := RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}
 	composite, _ := constants.JsonCompositeByTag("jdCL")
 	decoder := collectJsonCompositeEntry(rootRT, "jdCL", composite, opts, entrymodules.Graph{}, refTableOf(dump.RunTypes...), nil, false).ArgsText()
 	if strings.Contains(decoder, "as W_root") {

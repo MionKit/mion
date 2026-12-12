@@ -247,7 +247,7 @@ func isRelativeSpecifier(specifier string) bool {
 
 // classRegistrations indexes importable registrations by class type id; a class's first registration shapes its handler.
 func (sess *Session) classRegistrations() map[string]typefunctions.ClassRegistration {
-	if !sess.opts.Target.IsScriptc() || !sess.opts.EmitMode.EmitsTypes() {
+	if !sess.profile.StaticClassHandlers() {
 		return nil
 	}
 	var table map[string]typefunctions.ClassRegistration
@@ -325,7 +325,7 @@ func (sess *Session) classTypeImport(typeID string, registration *protocol.Class
 // classRegReplacements rewrite each registration callee to the typed register fn so the handler stays in typed slots.
 // A registration whose handler shape differs from the class's first is left on the runtime registry and reported.
 func (sess *Session) classRegReplacements(sites []protocol.Site) ([]protocol.Replacement, []diagnostics.Diagnostic) {
-	if !sess.opts.Target.IsScriptc() || !sess.opts.EmitMode.EmitsTypes() {
+	if !sess.profile.StaticClassHandlers() {
 		return nil, nil
 	}
 	var replacements []protocol.Replacement
