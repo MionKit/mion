@@ -813,7 +813,7 @@ function linkPackage() {
   const exports = Object.fromEntries(
     Object.entries(PACKAGE_JSON.exports).map(([subpath, conditions]) => [subpath, conditions.source])
   );
-  // scriptc reads the package's `imports` through their `scriptc` condition (the unbranded collection types).
+  // The `scriptc` condition swaps in the unbranded collection types.
   const imports = Object.fromEntries(
     Object.entries(PACKAGE_JSON.imports).map(([specifier, conditions]) => [specifier, conditions.scriptc ?? conditions.source])
   );

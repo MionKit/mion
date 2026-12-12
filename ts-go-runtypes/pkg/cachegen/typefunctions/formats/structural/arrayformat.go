@@ -36,12 +36,9 @@ func (emitter formattedArrayEmitter) Kind() reflection.ReflectionKind {
 	return emitter.kind
 }
 
-// uniqueItemsCheck is the 2020-12 uniqueItems predicate: JSON equality, so 0 and -0 collide, 1 and 1.0 collide,
-// objects compare by unordered key set and arrays by order.
-// The body lives in the family's own pure fn so the canonicalisation closure is built ONCE per module rather than
-// per validator call, and entries unique by construction skip canonicalisation entirely.
-// Without a context (direct emitter tests) it degrades to one self-contained IIFE, deliberately family-agnostic:
-// `for…of` walks an array, a Set and a Map alike, so the nil-ctx path needs no copy per family.
+// uniqueItemsCheck is 2020-12 uniqueItems: JSON equality, so 0 and -0 collide, object key order is ignored, array order counts.
+// A per-family pure fn builds the canonicalisation closure ONCE per module; entries unique by construction skip it.
+// A nil ctx (direct emitter tests) gets one IIFE: `for…of` walks an array, Set and Map alike, so no copy per family.
 func uniqueItemsCheck(ctx formats.EmitContext, vλl, pureFnID string) string {
 	if typed, ok := ctx.(formats.TypedUniqueItems); ok {
 		if check := typed.TypedUniqueItemsCheck(vλl); check != "" {
