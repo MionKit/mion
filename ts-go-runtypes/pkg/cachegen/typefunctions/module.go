@@ -18,6 +18,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
 // PureFnDepUse pairs a pure-fn dep with the call sites that demanded it, so purefn-not-registered anchors at the user's createX<T>().
@@ -64,8 +65,8 @@ type RenderOpts struct {
 	MaxUnknownKeys int
 	// FixedTuples mirrors the resolver knob: the fixed-length tuple wire, read through EmitContext.FixedTuples.
 	FixedTuples bool
-	// Scriptc mirrors the scriptc target, read through EmitContext.Scriptc.
-	Scriptc bool
+	// Profile answers what the compile target can do, read through EmitContext.Profile.
+	Profile target.Profile
 	// ClassRegistrations are the registered classes by type id, scriptc only; read through EmitContext.ClassRegistration.
 	ClassRegistrations map[string]ClassRegistration
 	// PlainStringifyIDs: roots no optional function member flows into skip the `unknown` cast (scriptc_stringify.go).
@@ -633,7 +634,8 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	walker.PatternGenFailures = opts.PatternGenFailures
 	walker.MaxUnknownKeys = opts.MaxUnknownKeys
 	walker.FixedTuples = opts.FixedTuples
-	walker.Scriptc = opts.Scriptc
+	walker.Scriptc = opts.Profile.BuildsNative()
+	walker.Profile = opts.Profile
 	walker.ClassRegistrations = opts.ClassRegistrations
 	provenanceKey := ProvenanceKey(runType.ID, settings.Tag)
 	if opts.ProvenanceSites != nil {

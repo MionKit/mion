@@ -46,7 +46,7 @@ func (sess *Session) rtRenderOpts(sink *[]diagnostics.Diagnostic, rooted, proven
 		PatternSampleCount: sess.opts.PatternSampleCount,
 		MaxUnknownKeys:     sess.opts.MaxUnknownKeys,
 		FixedTuples:        sess.opts.FixedTuples,
-		Scriptc:            sess.opts.Target.IsScriptc(),
+		Profile:            sess.profile,
 		ClassRegistrations: sess.classRegistrations(),
 		PlainStringifyIDs:  sess.scriptcPlainStringifyIDs(),
 		PatternGenFailures: sess.patternGenFailures,

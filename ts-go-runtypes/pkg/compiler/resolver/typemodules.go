@@ -121,7 +121,7 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 				wireQueue = append(wireQueue, id)
 			} else {
 				// Unprintable wire forms get no `w/` module; their functions keep loose types.
-				if opts.Scriptc {
+				if opts.Profile.BuildsNative() {
 					reportUnprintableWire(id, resolve(id), opts.DiagSink)
 				}
 				for i, arg := range entry.Args {

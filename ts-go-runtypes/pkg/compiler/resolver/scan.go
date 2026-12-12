@@ -19,6 +19,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/textpos"
 )
 
@@ -827,9 +828,9 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 	}
 	var fnIds []string
 	var demand []protocol.SiteDemand
-	scriptcMode := state.sess.opts.Target.IsScriptc()
+	profile := state.sess.profile
 	for _, fnKey := range injectionFnKeys {
-		fnId, fnDemand, fnDiags, refused := computeSiteFn(state.scanChecker, fnKey, options, call, lastIndex, optionsArgsCount, file, scriptcMode)
+		fnId, fnDemand, fnDiags, refused := computeSiteFn(state.scanChecker, fnKey, options, call, lastIndex, optionsArgsCount, file, profile)
 		diags = append(diags, fnDiags...)
 		if refused {
 			return pendingCall{}, diags, false
@@ -848,7 +849,7 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 		multiFnIds = fnIds
 	}
 	var classReg *pendingClassReg
-	if scriptcMode && slices.Contains(injectionFnKeys, classSerializerRegFnKey) {
+	if profile.StaticClassHandlers() && slices.Contains(injectionFnKeys, classSerializerRegFnKey) {
 		var regDiags []diagnostics.Diagnostic
 		classReg, regDiags = state.readClassRegistration(file, call)
 		// T is also inferred from the handler (`deserialize` returning `Point & {...}`), so key on the class's own type id.
@@ -958,10 +959,10 @@ func (state scanState) analyzeMultiSlotInjection(file string, call *ast.Node, in
 		}
 		var fnIds []string
 		var demand []protocol.SiteDemand
-		scriptcMode := state.sess.opts.Target.IsScriptc()
+		profile := state.sess.profile
 		slotRefused := false
 		for _, fnKey := range fnKeys {
-			fnId, fnDemand, fnDiags, refused := computeSiteFn(state.scanChecker, fnKey, validateOptions{}, call, m.paramIndex, optionsArgsCountFor(call, compTimeSlots, m.paramIndex, argsCount), file, scriptcMode)
+			fnId, fnDemand, fnDiags, refused := computeSiteFn(state.scanChecker, fnKey, validateOptions{}, call, m.paramIndex, optionsArgsCountFor(call, compTimeSlots, m.paramIndex, argsCount), file, profile)
 			diags = append(diags, fnDiags...)
 			if refused {
 				slotRefused = true
@@ -1051,7 +1052,7 @@ func unresolvedFnNameDiagnostic(file string, call *ast.Node, fnKey string) diagn
 }
 
 // FnHashFor keeps scanner and emitter on the same hash per axis; fnId is the 2nd tuple slot.
-func computeSiteFn(typeChecker *checker.Checker, fnKey string, options validateOptions, call *ast.Node, lastIndex, argsCount int, file string, scriptcMode bool) (string, []protocol.SiteDemand, []diagnostics.Diagnostic, bool) {
+func computeSiteFn(typeChecker *checker.Checker, fnKey string, options validateOptions, call *ast.Node, lastIndex, argsCount int, file string, profile target.Profile) (string, []protocol.SiteDemand, []diagnostics.Diagnostic, bool) {
 	if fnKey == "" {
 		return "", nil, nil, false
 	}
@@ -1089,7 +1090,7 @@ func computeSiteFn(typeChecker *checker.Checker, fnKey string, options validateO
 			optionNames = filtered
 		}
 	}
-	if scriptcMode && op.Mutates(strategy) {
+	if profile.RefusesMutateStrategy() && op.Mutates(strategy) {
 		label := op.Factory
 		if label == "" {
 			label = op.Name

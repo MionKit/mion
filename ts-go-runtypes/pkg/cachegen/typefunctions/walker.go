@@ -14,6 +14,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
 // StackItem is one frame per RunType the walker is inside; Vλl is snapshotted on push so popStack can
@@ -206,6 +207,8 @@ type Walker struct {
 	FixedTuples bool
 	// Scriptc mirrors RenderOpts.Scriptc, read through EmitContext.Scriptc.
 	Scriptc bool
+	// Profile mirrors RenderOpts.Profile, read through EmitContext.Profile.
+	Profile target.Profile
 	// mergedViews: merged wire record locals; the record marks a member's required prop optional, so reads add `!`.
 	mergedViews map[string]bool
 	// CrossFamilyDeps records the cross-family RT lookups this function reaches via

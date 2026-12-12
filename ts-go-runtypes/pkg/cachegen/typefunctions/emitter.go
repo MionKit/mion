@@ -9,6 +9,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
 // ArgSpec describes one parameter of the emitted rt function: Key is the conceptual slot ("vλl", "pλth",
@@ -456,6 +457,14 @@ func (ctx *EmitContext) JSEngine() jsengine.Engine {
 // Scriptc reports the scriptc target, where class arms decide at build time from the registrations.
 func (ctx *EmitContext) Scriptc() bool {
 	return ctx.walker != nil && ctx.walker.Scriptc
+}
+
+// Profile answers what the compile target can do; the zero Profile (no walker) is the js target, untyped.
+func (ctx *EmitContext) Profile() target.Profile {
+	if ctx.walker == nil {
+		return target.Profile{}
+	}
+	return ctx.walker.Profile
 }
 
 // ClassRegistration looks up a class's scriptc registration by type id.

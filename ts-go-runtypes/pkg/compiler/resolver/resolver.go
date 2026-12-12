@@ -27,6 +27,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 )
 
 // Options is the resolver session's spawn-time configuration.
@@ -152,6 +153,8 @@ type Session struct {
 	sites        []protocol.Site
 	marker       marker.Options
 	opts         Options
+	// profile answers what the target can do; emitters read it, never opts.Target.
+	profile target.Profile
 	// inferredConfig is the project tsconfig parsed ONCE per session; nil with the done flag set means none was named.
 	// A FAILED parse leaves the done flag unset: the op errors (strict like tsc, config-tsconfig-not-loaded) and the next setSources
 	// re-parses, so a fixed config heals without a respawn. Session-lifetime, not reset on a Program swap.
@@ -277,7 +280,7 @@ func cacheLocation(opts Options, incremental bool) string {
 
 // newRTStore builds the on-disk store for opts, nil when caching is disabled; centralised so New and NewServer
 // fingerprint identically. incremental is the loaded Program's IsIncremental(), false in server mode.
-func newRTStore(opts Options, incremental bool) *diskcache.Store {
+func newRTStore(opts Options, profile target.Profile, incremental bool) *diskcache.Store {
 	baseDir := cacheLocation(opts, incremental)
 	if baseDir == "" {
 		return nil
@@ -293,7 +296,7 @@ func newRTStore(opts Options, incremental bool) *diskcache.Store {
 		MaxUnknownKeys:       opts.MaxUnknownKeys,
 		JSONMaxBytes:         opts.JSONMaxBytes,
 		FixedTuples:          opts.FixedTuples,
-		Scriptc:              opts.Target.IsScriptc(),
+		Profile:              profile.Key(),
 	})
 	return diskcache.New(baseDir, fp)
 }
@@ -322,6 +325,11 @@ func New(prog *program.Program, opts Options) (*Session, error) {
 	if typeChecker == nil {
 		releaseLease()
 		return nil, errors.New("resolver.New: no checker available")
+	}
+	profile, err := target.New(opts.Target, opts.EmitMode, opts.FixedTuples)
+	if err != nil {
+		releaseLease()
+		return nil, err
 	}
 	markerOpts := marker.WithDefaults(opts.Marker)
 	// The marker module-of-origin gate must read package.json through the program's (possibly virtual)
@@ -353,14 +361,17 @@ func New(prog *program.Program, opts Options) (*Session, error) {
 		apiMiddlewareReadsCache: apimeta.NewMiddlewareReadsCache(),
 		routerInitFileCache:     routerinit.NewFileCache(),
 		verdictsByChecker:       map[*checker.Checker]map[*checker.Type]markerVerdict{},
-		rtStore:                 newRTStore(opts, prog.IsIncremental()),
+		profile:                 profile,
+		rtStore:                 newRTStore(opts, profile, prog.IsIncremental()),
 	}
 	sess.bindPureFnIndex()
 	return sess, nil
 }
 
 // NewServer builds a Program-less Session for `go-daemon --sources ops`; the nil-checker cache rebinds on SetProgram.
+// Its options come validated (validateTargetConfig), so an option mix the target cannot build panics.
 func NewServer(opts Options) *Session {
+	profile := target.MustNew(opts.Target, opts.EmitMode, opts.FixedTuples)
 	return &Session{
 		cache: runtype.NewCache(nil, runtype.Options{
 			HashLength:  opts.HashLength,
@@ -378,7 +389,8 @@ func NewServer(opts Options) *Session {
 		routerInitFileCache:     routerinit.NewFileCache(),
 		verdictsByChecker:       map[*checker.Checker]map[*checker.Type]markerVerdict{},
 		// No Program yet, and setSources always builds an inferred non-incremental one, so caching is override-only.
-		rtStore: newRTStore(opts, false),
+		profile: profile,
+		rtStore: newRTStore(opts, profile, false),
 	}
 }
 

@@ -34,7 +34,7 @@ func renderUnique(t *testing.T, family string, scriptc bool, dump protocol.Dump)
 
 func renderUniqueWith(t *testing.T, family string, scriptc bool, dump protocol.Dump, options []string) string {
 	t.Helper()
-	opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: scriptc}
+	opts := RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(scriptc)}
 	root := ExtraRoot{ID: "root", VariantSuffix: constants.ValidateVariantSuffix(options), Options: options}
 	return joinEntries(t, FamilyByKey(family).Collect(dump, opts, []ExtraRoot{root}))
 }
@@ -244,7 +244,7 @@ func TestTypedInput_DateInArrayAssertsTheElement(t *testing.T) {
 	}}
 	for _, family := range []string{"validate", "validationErrors"} {
 		root := ExtraRoot{ID: "root", VariantSuffix: constants.ValidateVariantSuffix(options), Options: options}
-		rendered := joinEntries(t, FamilyByKey(family).Collect(dump, RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}, []ExtraRoot{root}))
+		rendered := joinEntries(t, FamilyByKey(family).Collect(dump, RenderOpts{EmitMode: constants.EmitTS, Profile: scriptcProfile()}, []ExtraRoot{root}))
 		if !strings.Contains(rendered, "isNaN(v[i0]!.getTime())") {
 			t.Errorf("%s: want the asserted element `v[i0]!.getTime()` in:\n%s", family, rendered)
 		}
