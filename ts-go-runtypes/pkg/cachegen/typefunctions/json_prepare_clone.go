@@ -859,86 +859,153 @@ func emitUnionPrepareForJsonCloneLayout(rt *reflection.RunType, ctx *EmitContext
 	}
 
 	if len(layout.ObjectMembers) > 0 {
-		vObj := v
-		if len(layout.ObjectMembers) > 1 && ctx.walker != nil {
-			vObj = ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as any)")
-		}
-		discAccessor := layout.discAccessor(vObj)
-		var props []safePropEmit
-		var slots []string
-		for _, mp := range layout.MergedProps {
-			accessor := propertyAccessor(vObj, mp.Name, mp.IsSafeName)
-			propExpr, ok := emitMergedPropPrepareSafe(mp, accessor, discAccessor, ctx)
-			if !ok {
-				return RTCode{Code: "", Type: CodeNS}
+		envelope := func(objLit string) string {
+			if !layout.AtomicNeedsTuple {
+				return objLit
 			}
-			// A stripped sibling forces the prop through the conditional-presence branch with the
-			// surviving-candidate guard, so a foreign-typed value from the stripped member omits
-			// the key instead of running the surviving codec (G4).
-			presenceGuard := ""
-			optional := !mp.Required
-			if mp.HasStrippedCandidate {
-				optional = true
-				presenceGuard = mergedPropSurvivingGuard(mp, accessor, ctx)
-			}
-			if layout.PositionalMerged {
-				// A positional slot cannot drop its key: a missing or foreign value writes the placeholder.
-				// `constructor` is own-enumerable yet maybe `undefined`, so presence tests both.
-				present := accessor + " !== undefined"
-				if isInheritedPropertyName(mp.Name) {
-					present = namedPropertyPresenceTest(mp.Name, vObj, accessor) + " && " + present
-				}
-				if presenceGuard != "" {
-					present += " && (" + presenceGuard + ")"
-				}
-				if optional {
-					propExpr = "(" + present + " ? " + propExpr + " : " + mp.Placeholder + ")"
-				}
-				slots = append(slots, propExpr)
-				continue
-			}
-			props = append(props, safePropEmit{
-				name:          mp.Name,
-				isSafeName:    mp.IsSafeName,
-				optional:      optional,
-				accessor:      accessor,
-				expr:          propExpr,
-				presenceGuard: presenceGuard,
-			})
-		}
-		var objLit string
-		if layout.PositionalMerged {
-			objLit = "[" + strings.Join(slots, ",") + "]"
-		} else if layout.hasIndexSignatureMember(ctx) {
-			objLit = emitMergedObjectOpenClone(layout, vObj, props, ctx)
-		} else {
-			clone := buildSafeObjectClone(nil, props, ctx)
-			objLit = clone.Code
-			if clone.Type == CodeRB {
-				// A union clause is an expression slot, so a mixed-optionality accumulator
-				// block must hoist into a per-factory context fn to fit.
-				params := ctx.CtxFnParams(v)
-				objLit = ctx.CreateFnInContext(clone.Code, CodeRB, params, params)
-			}
-		}
-		guard := objectGuard(v, "")
-		// The clone always strips undeclared keys, so the `[-1, …]` envelope is needed only when
-		// the union carries a transform somewhere; a round-trips-raw union returns the bare
-		// stripped object and decodes as identity.
-		result := objLit
-		if layout.AtomicNeedsTuple {
 			cast := ""
 			if rt != nil && rt.ID != "" && ctx.walker != nil && ctx.walker.FamilyTag == "pjs" && !ctx.walker.useLooseInner() {
 				cast = ctx.walker.tsAnn(" as " + WireTypeRef(rt.ID))
 			}
-			result = "[-1, " + objLit + "]" + cast
+			return "[-1, " + objLit + "]" + cast
 		}
-		clauses = append(clauses, "if ("+guard+") return "+result+";")
+		if ctx.Scriptc() && layout.typedObjectArms(ctx) {
+			// scriptc reads each member through its own T_<member>: an any view of the union is dynamic.
+			for i := range layout.ObjectMembers {
+				member := &layout.ObjectMembers[i]
+				objLit, enveloped, ok := mergedObjectPrepareLiteral(v, castTS(member.Resolved, "", v, ctx), layout, member, rt, ctx)
+				if !ok {
+					return RTCode{Code: "", Type: CodeNS}
+				}
+				if !enveloped {
+					objLit = envelope(objLit)
+				}
+				clauses = append(clauses, "if ("+objectGuard(v, layout.memberDiscTest(v, i))+") return "+objLit+";")
+			}
+		} else {
+			vObj := v
+			if len(layout.ObjectMembers) > 1 && ctx.walker != nil {
+				vObj = ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as any)")
+			}
+			objLit, _, ok := mergedObjectPrepareLiteral(v, vObj, layout, nil, rt, ctx)
+			if !ok {
+				return RTCode{Code: "", Type: CodeNS}
+			}
+			// The clone always strips undeclared keys, so the `[-1, …]` envelope is needed only when
+			// the union carries a transform somewhere; a round-trips-raw union returns the bare
+			// stripped object and decodes as identity.
+			clauses = append(clauses, "if ("+objectGuard(v, "")+") return "+envelope(objLit)+";")
+		}
 	}
 
 	errVar := flatUnionEncodeErrorVar(ctx)
 	body := prologue + strings.Join(clauses, " ") + " throw new Error(" + errVar + ")"
 	return RTCode{Code: body, Type: CodeRB}
+}
+
+// mergedObjectPrepareLiteral encodes the merged wire object read through vObj; with a member, only the props
+// that member declares, in merged order, so a scriptc arm writes the same bytes as the merged clone.
+// enveloped reports that objLit already carries the `[-1, …]` envelope.
+func mergedObjectPrepareLiteral(v, vObj string, layout FlatLayout, member *FlatObject, union *reflection.RunType, ctx *EmitContext) (objLit string, enveloped, ok bool) {
+	discAccessor := layout.discAccessor(vObj)
+	var props []safePropEmit
+	var slots []string
+	for _, mp := range layout.MergedProps {
+		optional := !mp.Required
+		if member != nil {
+			declared, required := memberPropDecl(member.Resolved, mp.Name, ctx)
+			if !declared {
+				continue
+			}
+			optional = !required
+		}
+		accessor := propertyAccessor(vObj, mp.Name, mp.IsSafeName)
+		valueAccessor := accessor
+		if member != nil && optional && ctx.walker != nil {
+			// A cast member read never narrows, so the guarded optional value needs a TS-only `!`.
+			valueAccessor += ctx.walker.tsAnn("!")
+		}
+		propExpr, ok := emitMergedPropPrepareSafe(mp, valueAccessor, discAccessor, ctx)
+		if !ok {
+			return "", false, false
+		}
+		// A stripped sibling forces the prop through the conditional-presence branch with the
+		// surviving-candidate guard, so a foreign-typed value from the stripped member omits
+		// the key instead of running the surviving codec (G4).
+		presenceGuard := ""
+		if mp.HasStrippedCandidate {
+			optional = true
+			presenceGuard = mergedPropSurvivingGuard(mp, accessor, ctx)
+		}
+		if layout.PositionalMerged {
+			// A positional slot cannot drop its key: a missing or foreign value writes the placeholder.
+			// `constructor` is own-enumerable yet maybe `undefined`, so presence tests both.
+			present := accessor + " !== undefined"
+			if isInheritedPropertyName(mp.Name) {
+				present = namedPropertyPresenceTest(mp.Name, vObj, accessor) + " && " + present
+			}
+			if presenceGuard != "" {
+				present += " && (" + presenceGuard + ")"
+			}
+			if optional {
+				propExpr = "(" + present + " ? " + propExpr + " : " + mp.Placeholder + ")"
+			}
+			slots = append(slots, propExpr)
+			continue
+		}
+		props = append(props, safePropEmit{
+			name:          mp.Name,
+			isSafeName:    mp.IsSafeName,
+			optional:      optional,
+			accessor:      accessor,
+			expr:          propExpr,
+			presenceGuard: presenceGuard,
+		})
+	}
+	if layout.PositionalMerged {
+		objLit = "[" + strings.Join(slots, ",") + "]"
+	} else if layout.hasIndexSignatureMember(ctx) {
+		objLit = emitMergedObjectOpenClone(layout, vObj, props, ctx)
+	} else if member != nil {
+		return memberArmAccumulator(v, layout, props, union, ctx), layout.AtomicNeedsTuple, true
+	} else {
+		clone := buildSafeObjectClone(nil, props, ctx)
+		objLit = clone.Code
+		if clone.Type == CodeRB {
+			// A union clause is an expression slot, so a mixed-optionality accumulator
+			// block must hoist into a per-factory context fn to fit.
+			params := ctx.CtxFnParams(v)
+			objLit = ctx.CreateFnInContext(clone.Code, CodeRB, params, params)
+		}
+	}
+	return objLit, false, true
+}
+
+// memberArmAccumulator builds a scriptc member arm in a context fn. `_o` types as the union's merged record, so scriptc
+// fills it in place: a narrower member literal would be copied into that layout (SC6001).
+func memberArmAccumulator(v string, layout FlatLayout, props []safePropEmit, union *reflection.RunType, ctx *EmitContext) string {
+	wire := WireTypeRef(union.ID)
+	record := wire
+	if layout.AtomicNeedsTuple {
+		record = "Extract<" + wire + ", [-1, unknown]>[1]"
+	}
+	var b strings.Builder
+	b.WriteString("const _o" + ctx.walker.tsAnn(": "+record) + "={")
+	writeRequiredPropLiteralEntries(&b, props)
+	b.WriteString("};")
+	for _, p := range props {
+		if !p.optional {
+			continue
+		}
+		b.WriteString("if (" + p.presence() + ") " + propertyAccessor("_o", p.name, p.isSafeName) + "=" + p.expr + ";")
+	}
+	if layout.AtomicNeedsTuple {
+		b.WriteString("const _r" + ctx.walker.tsAnn(": "+wire) + "=[-1, _o];return _r;")
+	} else {
+		b.WriteString("return _o;")
+	}
+	params := ctx.CtxFnParams(v)
+	return ctx.CreateFnInContext(b.String(), CodeRB, params, params)
 }
 
 // emitMergedObjectOpenClone keeps every key as the decoders do: a carve-out union's index signature declares them all.

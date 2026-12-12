@@ -595,3 +595,60 @@ func TestTypedWire_UserClassStaysTyped(t *testing.T) {
 		})
 	}
 }
+
+// Under scriptc a pjs union with one object member, or a discriminant, encodes each member through its own type;
+// without a discriminant it keeps the loose merged body. Plain JS never changes.
+func TestTypedWire_UnionEncodeStaysTyped(t *testing.T) {
+	prop := func(name, ref string, optional bool) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional, Child: makeRef(ref)}
+	}
+	obj := func(id string, props ...*reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: props}
+	}
+	refs := map[string]*reflection.RunType{
+		"str": {ID: "str", Kind: reflection.KindString},
+		"num": {ID: "num", Kind: reflection.KindNumber},
+		"dat": {ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+		"la":  {ID: "la", Kind: reflection.KindLiteral, Literal: "a"},
+		"lb":  {ID: "lb", Kind: reflection.KindLiteral, Literal: "b"},
+	}
+	refs["ma"] = obj("ma", prop("k", "la", false), prop("x", "dat", true))
+	refs["mb"] = obj("mb", prop("k", "lb", false), prop("n", "num", false))
+	refs["pa"] = obj("pa", prop("d", "dat", false))
+	refs["pb"] = obj("pb", prop("d", "dat", false), prop("n", "num", false))
+	union := func(id string, members ...string) *reflection.RunType {
+		u := &reflection.RunType{ID: id, Kind: reflection.KindUnion}
+		for _, m := range members {
+			u.Children = append(u.Children, makeRef(m))
+		}
+		refs[id] = u
+		return u
+	}
+	disc, single, plain := union("ud", "ma", "mb"), union("us", "str", "pa"), union("un", "pa", "pb")
+	for _, tc := range []struct {
+		rt           *reflection.RunType
+		loose        bool
+		want, wantJS string
+	}{
+		{disc, false, "const _o: Extract<W_ud, [-1, unknown]>[1]={k:(v as T_ma).k};if ((v as T_ma).x !== undefined) _o.x=(v as T_ma).x!.toISOString();const _r: W_ud=[-1, _o];return _r;", "const _o={k:v.k,n:v.n};const _r=[-1, _o];return _r;"},
+		{single, false, "const _o: Extract<W_us, [-1, unknown]>[1]={d:(v as T_pa).d.toISOString()};const _r: W_us=[-1, _o];return _r;", "const _o={d:v.d.toISOString()};"},
+		{plain, true, "(v as any).d.toISOString()", "{d:v.d.toISOString()}"},
+	} {
+		t.Run(tc.rt.ID, func(t *testing.T) {
+			walker := newTypedWireTestWalker(tc.rt, "pjs", PrepareForJsonCloneEmitter{}, refs)
+			walker.VariantOptions = nil
+			walker.Scriptc = true
+			if got := walker.useLooseInner(); got != tc.loose {
+				t.Fatalf("useLooseInner = %v, want %v", got, tc.loose)
+			}
+			code, _, _ := walker.Compile()
+			code = walker.ContextLines() + code
+			if ts := TsText(code); !strings.Contains(ts, tc.want) {
+				t.Errorf("expected %q in TS:\n%s", tc.want, ts)
+			}
+			if js := JsText(code); !strings.Contains(js, tc.wantJS) || strings.Contains(js, "T_") {
+				t.Errorf("expected %q and no T_ in JS:\n%s", tc.wantJS, js)
+			}
+		})
+	}
+}
