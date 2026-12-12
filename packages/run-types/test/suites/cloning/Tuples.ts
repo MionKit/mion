@@ -44,6 +44,17 @@ export const TUPLES = {
     clone: () => createRemoveUnknownKeysFn<[number, ...bigint[]]>(),
     getTestData: () => ({values: [[34567, 1n, 2n, 3n], [3]]}),
   },
+  tuple_optional_and_rest: {
+    title: 'tuple optional then rest',
+    scriptc: {skip: 'no-compile', reason: 'optional tuple elements do not lower (SC2009)', version: '0.5.1'},
+    description:
+      'Tuple [Date, number?, ...Date[]] keeps its length: an absent optional slot stays absent instead of turning into a trailing `undefined`.',
+    clone: () => createRemoveUnknownKeysFn<[Date, number?, ...Date[]]>(),
+    getTestData: () => {
+      const day = new Date('2000-08-06T02:13:00.000Z');
+      return {values: [[day], [day, 1], [day, 1, day, day]]};
+    },
+  },
   tuple_with_non_serializable: {
     title: 'tuple non-serializable slot',
     description:

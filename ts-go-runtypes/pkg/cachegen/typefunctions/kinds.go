@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -238,4 +239,96 @@ func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*refle
 	ordered = append(ordered, buckets[1]...)
 	ordered = append(ordered, buckets[2]...)
 	return ordered
+}
+
+// indexKey casts a number-keyed record's for-in string key to a numeric key type in TS only.
+func indexKey(sig *reflection.RunType, ctx *EmitContext, keyVar string) string {
+	if ctx.walker != nil && indexSignatureTier(sig, ctx) == 1 {
+		return keyVar + ctx.walker.tsAnn(" as `${number}`")
+	}
+	return keyVar
+}
+
+// indexRead reads a key the for-in walk yielded, so TS may assert it present.
+func indexRead(obj string, sig *reflection.RunType, ctx *EmitContext, keyVar string) string {
+	read := obj + "[" + indexKey(sig, ctx, keyVar) + "]"
+	if ctx.walker != nil {
+		read += ctx.walker.tsAnn("!")
+	}
+	return read
+}
+
+// rawKeyCopy copies a key no signature admits, for validation to refuse it; a scriptc value never holds one.
+func rawKeyCopy(dst, src, keyVar string, ctx *EmitContext) string {
+	if ctx.Scriptc() {
+		return ""
+	}
+	view := func(obj string) string {
+		if ctx.walker == nil {
+			return obj
+		}
+		return ctx.walker.tsAnn("(") + obj + ctx.walker.tsAnn(" as unknown as Record<string, unknown>)")
+	}
+	return view(dst) + "[" + keyVar + "] = " + view(src) + "[" + keyVar + "];"
+}
+
+// hasMixedIndexSigObject: a prop or second signature of another value type ({a: string; [k: string]: string | number})
+// leaves keyed reads and writes untyped, so copies stay loose.
+func hasMixedIndexSigObject(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
+	if node.Kind != reflection.KindObjectLiteral && node.Kind != reflection.KindClass {
+		return false
+	}
+	var sigValues, propValues []string
+	for _, ref := range node.Children {
+		child := resolve(ref)
+		if child == nil || child.IsStatic || child.Child == nil {
+			continue
+		}
+		value := resolve(child.Child)
+		if value == nil {
+			continue
+		}
+		switch child.Kind {
+		case reflection.KindIndexSignature:
+			sigValues = append(sigValues, value.ID)
+		case reflection.KindProperty, reflection.KindPropertySignature:
+			propValues = append(propValues, value.ID)
+		}
+	}
+	if len(sigValues) == 0 {
+		return false
+	}
+	if slices.ContainsFunc(sigValues, func(id string) bool { return id != sigValues[0] }) {
+		return true
+	}
+	for _, prop := range propValues {
+		if !slices.Contains(sigValues, prop) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasTemplateKeyedIndexSig: TS indexes a template-literal-keyed record by its own key type only, which a for-in string
+// is not. scriptc compiles no such record, so its codecs stay loose.
+func hasTemplateKeyedIndexSig(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
+	if node.Kind != reflection.KindIndexSignature || node.Index == nil {
+		return false
+	}
+	index := resolve(node.Index)
+	return index != nil && index.Kind == reflection.KindTemplateLiteral
+}
+
+// untypedIndexTarget: scriptc refuses keyed writes into a mixed or template-keyed signature, so it builds untyped.
+func untypedIndexTarget(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
+	if node == nil {
+		return false
+	}
+	if hasMixedIndexSigObject(node, resolve) {
+		return true
+	}
+	return slices.ContainsFunc(node.Children, func(ref *reflection.RunType) bool {
+		child := resolve(ref)
+		return child != nil && hasTemplateKeyedIndexSig(child, resolve)
+	})
 }

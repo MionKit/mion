@@ -3,6 +3,7 @@ package typefunctions
 import (
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -546,4 +547,67 @@ func plainLiteralJS(rt *reflection.RunType) (string, bool) {
 		return "", false
 	}
 	return literal, true
+}
+
+// typedObjectArms reports whether scriptc can encode each object member through its own type.
+func (layout FlatLayout) typedObjectArms(ctx *EmitContext) bool {
+	if layout.PositionalMerged || layout.hasIndexSignatureMember(ctx) {
+		return false
+	}
+	if len(layout.ObjectMembers) > 1 && !layout.HasDiscriminant {
+		return false
+	}
+	for _, mp := range layout.MergedProps {
+		if mp.NeedsSubWrap || mp.HasStrippedCandidate {
+			return false
+		}
+	}
+	return true
+}
+
+// memberDiscTest reads the uncast union: scriptc checks casts at run time, so an early member cast throws on a sibling.
+func (layout FlatLayout) memberDiscTest(v string, i int) string {
+	if !layout.HasDiscriminant || i >= len(layout.DiscValues) {
+		return ""
+	}
+	return layout.discAccessor(v) + " === " + layout.DiscValues[i]
+}
+
+// memberPropDecl reports whether object member rt declares the data property name, and whether it is required.
+func memberPropDecl(rt *reflection.RunType, name string, ctx *EmitContext) (declared, required bool) {
+	for _, propRef := range rt.Children {
+		prop := ctx.ResolveRef(propRef)
+		if prop == nil || prop.IsStatic || prop.Name != name {
+			continue
+		}
+		if prop.Kind != reflection.KindProperty && prop.Kind != reflection.KindPropertySignature {
+			continue
+		}
+		return true, !prop.Optional
+	}
+	return false, false
+}
+
+// reportUndiscriminatedScriptcUnion: no member type fits an undiscriminated merged record, so JSON fns stay untyped.
+func (layout FlatLayout) reportUndiscriminatedScriptcUnion(rt *reflection.RunType, ctx *EmitContext) {
+	if !ctx.Scriptc() || len(layout.ObjectMembers) < 2 || layout.HasDiscriminant {
+		return
+	}
+	ctx.EmitDiagnostic(diagnostics.CodeScriptcUnionNotDiscriminated, unionLabel(rt, layout))
+}
+
+// unionLabel is the union's name, or its object members' names joined.
+func unionLabel(rt *reflection.RunType, layout FlatLayout) string {
+	if rt.TypeName != "" {
+		return rt.TypeName
+	}
+	names := make([]string, 0, len(layout.ObjectMembers))
+	for _, member := range layout.ObjectMembers {
+		name := member.Resolved.TypeName
+		if name == "" {
+			name = "{…}"
+		}
+		names = append(names, name)
+	}
+	return strings.Join(names, " | ")
 }

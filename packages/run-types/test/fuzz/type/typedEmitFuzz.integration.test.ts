@@ -10,27 +10,32 @@ const soakMs = Number(process.env.MION_FUZZ_TYPEDEMIT_SOAK_MS ?? 0);
 describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
   const register = hasBinary() ? it : it.skip;
 
-  register(
-    'typed modules strip to emitMode both and type-check strictly',
-    async () => {
-      const report = await runTypedEmitFuzz({
-        seed: entrySeed('typedemit'),
-        ...(soakMs > 0 ? {durationMs: soakMs} : {iterations: 30}),
-      });
-      const summary = report.violations
-        .slice(0, 20)
-        .map((v) => `  [${v.oracle}] ${v.target} (seed=${v.seed}): ${v.message}`)
-        .join('\n');
-      if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
-      expect(
-        report.violations,
-        `${report.violations.length} violation(s) over ${report.runs} types (entry seed ${report.seed}):\n${summary}`
-      ).toEqual([]);
-      // Anti-vacuity: fail if nothing was compared.
-      expect(report.typedModules).toBeGreaterThan(report.runs);
-      expect(report.roundTrips).toBeGreaterThan(0);
-      expect(report.wrongShapes).toBeGreaterThan(0);
-    },
-    soakMs > 0 ? soakTestTimeout(soakMs) : 300_000
-  );
+  for (const target of [undefined, 'scriptc'] as const) {
+    register(
+      target
+        ? 'scriptc typed modules type-check strictly and round-trip like emitMode both'
+        : 'typed modules strip to emitMode both and type-check strictly',
+      async () => {
+        const report = await runTypedEmitFuzz({
+          seed: entrySeed('typedemit'),
+          ...(soakMs > 0 ? {durationMs: soakMs} : {iterations: 30}),
+          ...(target ? {target} : {}),
+        });
+        const summary = report.violations
+          .slice(0, 20)
+          .map((v) => `  [${v.oracle}] ${v.target} (seed=${v.seed}): ${v.message}`)
+          .join('\n');
+        if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
+        expect(
+          report.violations,
+          `${report.violations.length} violation(s) over ${report.runs} types (entry seed ${report.seed}):\n${summary}`
+        ).toEqual([]);
+        // Anti-vacuity: fail if nothing was compared.
+        expect(report.typedModules).toBeGreaterThan(report.runs);
+        expect(report.roundTrips).toBeGreaterThan(0);
+        expect(report.wrongShapes).toBeGreaterThan(0);
+      },
+      soakMs > 0 ? soakTestTimeout(soakMs) : 300_000
+    );
+  }
 });

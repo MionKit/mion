@@ -112,6 +112,11 @@ func restoreChildToLocal(childRef *reflection.RunType, accessor string, ctx *Emi
 
 // canTypeRestoreObject reports whether r can be typed as T_<id> in a single-pass object literal plus optional writes.
 func canTypeRestoreObject(rt *reflection.RunType, ctx *EmitContext) bool {
+	return canTypeRestoreShape(rt, ctx, false)
+}
+
+// canTypeRestoreShape with records: the typed wire bodies also fill index keys into the typed literal, in one walk.
+func canTypeRestoreShape(rt *reflection.RunType, ctx *EmitContext, records bool) bool {
 	if rt == nil || rt.ID == "" || rt.FormatAnnotation != nil || len(rt.TypeMeta) > 0 || ctx.walker == nil {
 		return false
 	}
@@ -129,7 +134,7 @@ func canTypeRestoreObject(rt *reflection.RunType, ctx *EmitContext) bool {
 		if resolved == nil {
 			continue
 		}
-		if resolved.Kind == reflection.KindIndexSignature {
+		if resolved.Kind == reflection.KindIndexSignature && !records {
 			return false
 		}
 		if (resolved.Kind == reflection.KindProperty || resolved.Kind == reflection.KindPropertySignature) && resolved.Readonly && (resolved.Optional || resolved.NonEnumerable) {
@@ -143,14 +148,22 @@ func canTypeRestoreObject(rt *reflection.RunType, ctx *EmitContext) bool {
 }
 
 func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
-	if !canTypeRestoreObject(rt, ctx) {
+	return restoreShapeTypeAnn(rt, ctx, false)
+}
+
+func restoreShapeTypeAnn(rt *reflection.RunType, ctx *EmitContext, records bool) string {
+	if !canTypeRestoreShape(rt, ctx, records) || untypedIndexTarget(rt, ctx.ResolveRef) {
 		return ""
 	}
 	return ctx.walker.tsAnn(": " + restoreObjectTypeRef(rt, ctx))
 }
 
 func restoreObjectInitCast(rt *reflection.RunType, ctx *EmitContext) string {
-	if !canTypeRestoreObject(rt, ctx) || !hasOptionalConstructorProp(rt, ctx) {
+	return restoreShapeInitCast(rt, ctx, false)
+}
+
+func restoreShapeInitCast(rt *reflection.RunType, ctx *EmitContext, records bool) string {
+	if !canTypeRestoreShape(rt, ctx, records) || !hasOptionalConstructorProp(rt, ctx) {
 		return ""
 	}
 	return ctx.walker.tsAnn(" as unknown as " + restoreObjectTypeRef(rt, ctx))

@@ -23,7 +23,7 @@ func TestParsePaths_TypedThrowSitesCarryPathAndGot(t *testing.T) {
 		"utl.invalid('string','$.obj.name',utl.kindOf(v.obj.name))",
 		"utl.invalid('array','$.arr',utl.kindOf(v.arr))",
 		"utl.invalid('object','$.arr['+i0+']',utl.kindOf(el0))",
-		"utl.invalid('array','$.tup',utl.kindOf(u0))",
+		"utl.invalid('array','$.tup',utl.kindOf(v.tup))",
 		"utl.invalid('string','$.tup['+i1+']',utl.kindOf(el2))",
 		"utl.invalid('tuple','$['+i0+']',utl.kindOf(me0))",
 		"utl.invalid('string','$['+i0+'][1].name',utl.kindOf(mv0.name))",
@@ -95,7 +95,7 @@ func TestParsePaths_ForInKeyIsDotKeyAndStaysLocal(t *testing.T) {
 	}
 	rendered := joinEntries(t, FamilyByKey("restoreFromJsonClone").Collect(protocol.Dump{RunTypes: nodes},
 		RenderOpts{EmitMode: constants.EmitBoth}, []ExtraRoot{typedVariantRoot("ci")}))
-	for _, want := range []string{"const ctxFn0 = function(v){", "index:ctxFn0(v)}", `utl.atPath(de0,\'$.index.\'+k0)`} {
+	for _, want := range []string{"const ctxFn1 = function(v){", "index:ctxFn1(v)}", `utl.atPath(de0,\'$.index.\'+k0)`} {
 		if !strings.Contains(rendered, want) {
 			t.Errorf("missing %s in:\n%s", want, rendered)
 		}

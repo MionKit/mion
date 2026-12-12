@@ -182,12 +182,16 @@ func ctxFnScope(def string, paramsEnd int) map[string]bool {
 	return scope
 }
 
-// addParam appends id as an optional param, a number when it is a loop counter (`let i0 = 0`).
+// addParam appends id as an optional param: a number for a loop counter (`let i0 = 0`), a string for a for-in key.
 func addParam(def string, paramsEnd int, id string, sources []string) string {
 	paramType := "any"
 	for _, source := range sources {
 		if strings.Contains(source, "let "+id+" = 0") {
 			paramType = "number"
+			break
+		}
+		if strings.Contains(source, "for (const "+id+" in ") {
+			paramType = "string"
 			break
 		}
 	}

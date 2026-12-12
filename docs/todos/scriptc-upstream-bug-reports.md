@@ -5,11 +5,11 @@ status: ready
 created: 2026-12-11
 ---
 
-# scriptc 0.5.1: report nine compiler bugs upstream
+# scriptc 0.5.1: report thirteen compiler bugs upstream
 
 ## Why
 
-All nine forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
+All thirteen forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
 `node_modules/.bin/scriptc build x.ts -o x`, run `./x`, compare with `node x.ts`. File each as a scriptc issue with
 the repro, then drop the matching mion workaround once a scriptc release fixes it.
 
@@ -196,3 +196,95 @@ mion workaround:
 - The `uniqueItems` and canonical JSON pure functions in `packages/run-types/src/runtypes/pure-fns-utils.ts`
   take `unknown`: pure functions are always called from untyped code. Under `target: 'scriptc'` the generated
   `uniqueItems` check is typed per item type instead, so it only reaches them for untyped items.
+
+## 10. A record keyed by a template literal does not compile under `--strict`
+
+Plain `scriptc build` accepts it; `--strict --tier static-only` refuses the type outright (SC2006), so even a
+function that only reads it cannot be typed.
+
+```ts
+const r: Record<`id_${string}`, number> = {};
+r['id_a'] = 1;
+console.log(Object.keys(r).length);
+// --strict: error SC2006: values of type 'Record<`id_${string}`, number>' cannot be compiled:
+// this index signature is outside the supported shape
+```
+
+mion workaround:
+
+- `Walker.useLooseInner` (`hasTemplateKeyedIndexSig`) keeps every JSON and unknown-keys function that reaches such
+  a record untyped, so it runs on the dynamic tier instead of failing the build.
+
+## 11. A keyed write into an object with declared fields and an index signature does not compile
+
+Any build, strict or not, refuses the write when a declared field's type differs from the index signature's value.
+
+```ts
+type Row = {a: string; [key: string]: number | string};
+const src: Row = {a: 'x', b: 2};
+const out: Row = {a: src.a};
+for (const k in src) {
+  if (k === 'a') continue;
+  out[k] = src[k]!;
+}
+console.log(Object.keys(out).length); // node: 2
+// error SC1090: dynamic keyed writes to '{ a: string; [key: string]: number | string }' (a declared field's
+// type cannot take the index signature's value at runtime) is not supported yet
+```
+
+mion workaround:
+
+- `Walker.useLooseInner` (`hasMixedIndexSigObject`) keeps every JSON and unknown-keys function that reaches such
+  an object untyped, so it runs on the dynamic tier instead of failing the build.
+
+## 12. A data type an optional function member flowed into cannot be stringified
+
+Once a value whose type has an optional function member flows into a function-free data type, the data type's
+layout gains a function slot. Any `JSON.stringify` of that data type, or of one holding it, then fails the build,
+even a fresh literal.
+
+```ts
+interface Data {id: string; note?: string}
+interface WithFn extends Data {make?: () => unknown}
+const list: Data[] = [{id: 'x', make: () => 1} as WithFn];
+const plain: Data = {id: list[0]!.id};
+console.log(JSON.stringify(plain)); // node: {"id":"x"}
+// error SC3001: the LLVM backend does not support this construct yet (jsonStringify:func): JSON.stringify
+// reaching a value of type func()=>dyn
+```
+
+Expected: the build passes and prints `{"id":"x"}`. `(JSON.stringify as (x: unknown) => string)(plain)` builds.
+
+The same error comes from an inline annotation (`const w: {id: string; make?: () => unknown}` passed as `Data`),
+an optional method, a `Partial<>` field, a function argument, a `push`, an assignment, a double cast through
+`unknown`, a generic function returning its `T extends Data` argument as `Data`, and a flow in two steps
+(`WithFn` into an anonymous `{id: string; note?: string}[]`, that array's element into `Data`). A required function member,
+a class field, a spread copy, or a flow through `unknown` and a type guard builds fine.
+
+mion workaround:
+
+- `jsonCompositeBody` in `ts-go-runtypes/pkg/cachegen/typefunctions/json_composite.go`: a typed JSON encoder calls
+  `JSON.stringify` through a TS-only `(x: unknown) => string` cast, which costs about 40% of encode speed.
+- `ts-go-runtypes/pkg/compiler/resolver/scriptc_stringify.go` limits the cast to encoded types such a flow reaches,
+  so plain data types keep full speed. Guarded by `TestScriptcStringifyCast` and the native
+  `features/compiledFnDataWire` suite, which encodes `CompiledFnData` built from `CompiledTypeFn` entries.
+- Once scriptc fixes this, delete `scriptc_stringify.go`, the `PlainStringifyIDs` render option and the cast.
+
+## 13. A tuple with an optional element cannot hold a value
+
+```ts
+type T = [string, number?];
+const t: T = ['a'];
+console.log(t.length); // node: 1
+// --strict --tier static-only: error SC2001: values of type 'T' cannot be compiled yet
+// error SC2004: uses of 't' inherit the blocker on its declaration
+```
+
+Expected: the build passes and prints `1`. Without `--strict` it builds with warning SC6104 and holds `t` as a
+checked dynamic value.
+
+mion workaround:
+
+- `ts-go-runtypes/pkg/cachegen/typefunctions/typed_wire.go`: a decoded tuple with an optional or rest element is
+  never cast to its `T_<id>`; it stays untyped. Guarded by `TestTypedWire_OptionalRestTupleDecodesUntyped`.
+- Once scriptc fixes this, cast the decoded tuple to `T_<id>` like any other tuple.

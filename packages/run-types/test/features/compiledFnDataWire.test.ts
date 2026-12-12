@@ -149,3 +149,27 @@ describe('CompiledFnData — the public wire form round-trips', () => {
     expect(isCompiledFnData(plain)).toBe(true);
   });
 });
+
+// scriptc gives a data type a function slot once a subtype with a function field is stored as it, and refuses
+// to build any JSON.stringify of that type (SC3001). The encoder must still build natively and encode.
+interface UpcastData {
+  id: string;
+  note?: string;
+}
+interface UpcastWithFn extends UpcastData {
+  make?: () => unknown;
+}
+const upcastList: UpcastData[] = [{id: 'x', make: () => 1} as UpcastWithFn];
+
+describe('an encoder over a data type a subtype with a function field was stored as', () => {
+  it('encodes [static]', () => {
+    const encode = createJsonEncoderFn<UpcastData>();
+    expect(encode({id: upcastList[0]!.id})).toBe('{"id":"x"}');
+  });
+
+  it('encodes [reflection]', () => {
+    const plain: UpcastData = {id: upcastList[0]!.id};
+    const encode = createJsonEncoderFn(plain);
+    expect(encode(plain)).toBe('{"id":"x"}');
+  });
+});

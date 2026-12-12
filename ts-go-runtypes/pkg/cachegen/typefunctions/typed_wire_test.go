@@ -293,13 +293,41 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		Kind:     reflection.KindObjectLiteral,
 		Children: []*reflection.RunType{{Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: makeRef("str")}},
 	}
+	quotedOptional := &reflection.RunType{
+		ID:       "qopt",
+		Kind:     reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{{Kind: reflection.KindPropertySignature, Name: "a-b", Optional: true, Child: makeRef("str")}},
+	}
 	brandRT := &reflection.RunType{ID: "brand", Kind: reflection.KindString, TypeMeta: []*reflection.RunType{{Kind: reflection.KindObjectLiteral}}}
+	numRT := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	mixedObj := &reflection.RunType{ID: "mix", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: makeRef("num")},
+		{Kind: reflection.KindIndexSignature, Child: makeRef("str")},
+	}}
+	sameObj := &reflection.RunType{ID: "same", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: makeRef("str")},
+		{Kind: reflection.KindIndexSignature, Child: makeRef("str")},
+	}}
+	spreadTuple := &reflection.RunType{ID: "spr", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Child: makeRef("num")},
+		{Kind: reflection.KindTupleMember, Flags: []string{"rest"}, Child: makeRef("str")},
+	}}
+	overlapping := &reflection.RunType{ID: "ovl", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("str")},
+		{Kind: reflection.KindIndexSignature, Index: makeRef("num"), Child: makeRef("num")},
+	}}
 	refs := map[string]*reflection.RunType{
+		"ovl":   overlapping,
+		"spr":   spreadTuple,
+		"num":   numRT,
+		"mix":   mixedObj,
+		"same":  sameObj,
 		"str":   strRT,
 		"uni":   unionRT,
 		"idx":   indexedObj,
 		"nd":    nonDataObj,
 		"plain": plainObj,
+		"qopt":  quotedOptional,
 	}
 
 	cases := []struct {
@@ -308,24 +336,36 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		tag        string
 		typedInput bool
 		want       bool
+		fixed      bool
 	}{
-		{"pjs/plain", plainObj, "pjs", false, false},
-		{"pjs/union", unionRT, "pjs", false, true},
-		{"pjs/indexed", indexedObj, "pjs", false, true},
-		{"ruk/plain", plainObj, "ruk", false, false},
-		{"ruk/nonData", nonDataObj, "ruk", false, true},
-		{"ruk/indexed", indexedObj, "ruk", false, true},
-		{"rjs/typed/plain", plainObj, "rjs", true, false},
-		{"rjs/typed/union", unionRT, "rjs", true, true},
-		{"prs/typed/plain", plainObj, "prs", true, false},
-		{"prs/typed/indexed", indexedObj, "prs", true, true},
-		{"prst/typed/branded", brandRT, "prst", true, true},
+		{"pjs/plain", plainObj, "pjs", false, false, false},
+		{"pjs/union", unionRT, "pjs", false, true, false},
+		{"pjs/indexed", indexedObj, "pjs", false, false, false},
+		{"ruk/plain", plainObj, "ruk", false, false, false},
+		{"ruk/nonData", nonDataObj, "ruk", false, true, false},
+		{"ruk/indexed", indexedObj, "ruk", false, true, false},
+		{"rjs/typed/plain", plainObj, "rjs", true, false, false},
+		{"rjs/typed/union", unionRT, "rjs", true, true, false},
+		{"prs/typed/plain", plainObj, "prs", true, false, false},
+		{"prs/typed/indexed", indexedObj, "prs", true, false, false},
+		{"pjs/quotedOptional", quotedOptional, "pjs", false, false, false},
+		{"rjs/typed/quotedOptional", quotedOptional, "rjs", true, false, false},
+		{"prst/typed/branded", brandRT, "prst", true, false, false},
+		{"pjs/mixedIndexSig", mixedObj, "pjs", false, true, false},
+		{"prs/typed/mixedIndexSig", mixedObj, "prs", true, true, false},
+		{"pjs/sameIndexSig", sameObj, "pjs", false, false, false},
+		{"rjs/typed/overlappingIndexSigs", overlapping, "rjs", true, true, false},
+		{"pjs/spreadTuple", spreadTuple, "pjs", false, true, false},
+		{"pjs/spreadTuple/fixed", spreadTuple, "pjs", false, false, true},
+		{"prs/typed/spreadTuple", spreadTuple, "prs", true, true, false},
+		{"prs/typed/spreadTuple/fixed", spreadTuple, "prs", true, true, true},
 	}
 	for _, tc := range cases {
 		w := &Walker{
-			RootType:  tc.rt,
-			FamilyTag: tc.tag,
-			RefTable:  refs,
+			RootType:    tc.rt,
+			FamilyTag:   tc.tag,
+			RefTable:    refs,
+			FixedTuples: tc.fixed,
 		}
 		if tc.typedInput {
 			w.VariantOptions = map[string]bool{constants.TypedInputOption: true}
@@ -357,6 +397,492 @@ func TestTypedWire_BrandedPrimitiveChildCastsToItsType(t *testing.T) {
 		}
 		if js := JsText(code); strings.Contains(js, "T_brand") {
 			t.Errorf("%s: the cast leaked into JS:\n%s", rt.ID, js)
+		}
+	}
+}
+
+// Tuple codecs stay typed over the fixed wire; no `any` local and no loose signature. A decoder of an optional or rest
+// tuple stays loose (TestWalker_UseLooseInner): scriptc holds no such value.
+func TestTypedWire_TupleShapesStayTyped(t *testing.T) {
+	pos0, pos1, pos2 := 0, 1, 2
+	strRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	dateRT := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	fixedTuple := &reflection.RunType{ID: "ftup", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("str")},
+		{Kind: reflection.KindTupleMember, Position: &pos1, Child: makeRef("dat")},
+	}}
+	shapedTuple := &reflection.RunType{ID: "stup", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("str")},
+		{Kind: reflection.KindTupleMember, Position: &pos1, Optional: true, Child: makeRef("dat")},
+		{Kind: reflection.KindTupleMember, Position: &pos2, Flags: []string{"rest"}, Child: makeRef("dat")},
+	}}
+	plainTuple := &reflection.RunType{ID: "ptup", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("str")},
+		{Kind: reflection.KindTupleMember, Position: &pos1, Optional: true, Child: makeRef("str")},
+		{Kind: reflection.KindTupleMember, Position: &pos2, Flags: []string{"rest"}, Child: makeRef("str")},
+	}}
+	refs := map[string]*reflection.RunType{"str": strRT, "dat": dateRT, "ftup": fixedTuple, "stup": shapedTuple, "ptup": plainTuple}
+	for _, tc := range []struct {
+		tag     string
+		emitter Emitter
+		rt      *reflection.RunType
+		want    []string
+	}{
+		{"rjs", RestoreFromJsonCloneEmitter{}, fixedTuple, []string{"const t0: T_ftup = [el0,ctxFn0(v,el1)];"}},
+		{"pjs", PrepareForJsonCloneEmitter{}, fixedTuple, []string{"(v[1] === null ? null : v[1].toISOString()) as W_dat"}},
+		{"pjs", PrepareForJsonCloneEmitter{}, shapedTuple, []string{"(v.slice(2) as T_dat[]).map(function(e0: T_dat)"}},
+		{"ruk", RemoveUnknownKeysEmitter{}, plainTuple, []string{"function ruk_ptup(v: T_ptup): T_ptup{return v.slice() as T_ptup}"}},
+	} {
+		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {
+			walker := newTypedWireTestWalker(tc.rt, tc.tag, tc.emitter, refs)
+			walker.FixedTuples = true
+			walker.Scriptc = true
+			if tc.tag == "pjs" || tc.tag == "ruk" {
+				walker.VariantOptions = nil
+			}
+			code, _, _ := walker.Compile()
+			code = walker.ContextLines() + code
+			ts := TsText(code)
+			for _, sub := range tc.want {
+				if !strings.Contains(ts, sub) {
+					t.Errorf("expected %q in:\n%s", sub, ts)
+				}
+			}
+			if strings.Contains(ts, ": any") || strings.Contains(ts, "as any") {
+				t.Errorf("typed tuple body fell back to any:\n%s", ts)
+			}
+			if js := JsText(code); strings.Contains(js, "T_") || strings.Contains(js, "W_") {
+				t.Errorf("a type leaked into JS:\n%s", js)
+			}
+		})
+	}
+}
+
+// String and number keyed records copy through a typed literal; a number key reads `+k` in TS only.
+func TestTypedWire_RecordShapesStayTyped(t *testing.T) {
+	numRT := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	dateRT := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	mixed := &reflection.RunType{ID: "mix", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("dat")},
+		{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("dat")},
+	}}
+	byNumber := &reflection.RunType{ID: "byn", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindIndexSignature, Index: makeRef("num"), Child: makeRef("dat")},
+	}}
+	strRec := &reflection.RunType{ID: "srec", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
+		{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("str")},
+	}}
+	refs := map[string]*reflection.RunType{"str": {ID: "str", Kind: reflection.KindString}, "num": numRT, "dat": dateRT, "mix": mixed, "byn": byNumber, "srec": strRec}
+	for _, tc := range []struct {
+		tag     string
+		emitter Emitter
+		rt      *reflection.RunType
+		ts, js  []string
+	}{
+		{"pjs", PrepareForJsonCloneEmitter{}, mixed, []string{"const _r: W_mix = {a:v.a.toISOString()};", "_r[k0] = v[k0]!.toISOString();"}, []string{"_r[k0] = v[k0].toISOString();"}},
+		{"pjs", PrepareForJsonCloneEmitter{}, byNumber, []string{"_r[k0 as `${number}`] = v[k0 as `${number}`]!.toISOString();"}, []string{"_r[k0] = v[k0].toISOString();"}},
+		{"ruk", RemoveUnknownKeysEmitter{}, strRec, []string{"function ruk_srec(v: T_srec): T_srec{const _r: T_srec = {a:v.a};", "_r[k0] = v[k0]!;"}, []string{"const _r = {a:v.a};", "_r[k0] = v[k0];"}},
+		{"rjs", RestoreFromJsonCloneEmitter{}, mixed, []string{"const r0: T_mix = {a:ctxFn0(v)};", "function(v: W_mix,el0: W_dat,k0?: string)", "const el0 = v[k0]!;r0[k0] = ctxFn1(v,el0,k0);"}, nil},
+		{"prs", ParseEmitter{strategy: parseStrategyClone}, byNumber, []string{"const r0: T_byn = {};", "const el0 = v[k0 as `${number}`]!;", "r0[k0 as `${number}`] = d0;"}, []string{"const el0 = v[k0];", "r0[k0] = d0;"}},
+	} {
+		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {
+			walker := newTypedWireTestWalker(tc.rt, tc.tag, tc.emitter, refs)
+			walker.FixedTuples = true
+			walker.Scriptc = true
+			if tc.tag == "pjs" || tc.tag == "ruk" {
+				walker.VariantOptions = nil
+			}
+			code, _, _ := walker.Compile()
+			code = walker.ContextLines() + code
+			ts, js := TsText(code), JsText(code)
+			for _, sub := range tc.ts {
+				if !strings.Contains(ts, sub) {
+					t.Errorf("expected %q in TS:\n%s", sub, ts)
+				}
+			}
+			for _, sub := range tc.js {
+				if !strings.Contains(js, sub) {
+					t.Errorf("expected %q in JS:\n%s", sub, js)
+				}
+			}
+			if strings.Contains(ts, ": any") || strings.Contains(ts, "as any") {
+				t.Errorf("typed record body fell back to any:\n%s", ts)
+			}
+		})
+	}
+}
+
+// Under scriptc a ruk copy of a Map and an optional member stays typed; the JS is unchanged.
+func TestTypedWire_RukMapAndOptionalStayTyped(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	inner := &reflection.RunType{ID: "inr", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
+	}}
+	mapRT := &reflection.RunType{ID: "map", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, Arguments: []*reflection.RunType{
+		{Kind: reflection.KindParameter, Child: makeRef("str")}, {Kind: reflection.KindParameter, Child: makeRef("inr")},
+	}}
+	root := &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "m", IsSafeName: true, Child: makeRef("map")},
+		{Kind: reflection.KindPropertySignature, Name: "opt", IsSafeName: true, Optional: true, Child: makeRef("inr")},
+	}}
+	refs := map[string]*reflection.RunType{"str": str, "inr": inner, "map": mapRT, "root": root}
+	for _, tc := range []struct {
+		rt     *reflection.RunType
+		ts, js []string
+	}{
+		{mapRT, []string{"new Map<T_str, T_inr>();", "e0: [T_str, T_inr]"}, []string{"new Map();"}},
+		{root, []string{"v.opt!.a"}, []string{"v.opt.a"}},
+	} {
+		t.Run(tc.rt.ID, func(t *testing.T) {
+			walker := newTypedWireTestWalker(tc.rt, "ruk", RemoveUnknownKeysEmitter{}, refs)
+			walker.Scriptc = true
+			walker.VariantOptions = nil
+			code, _, _ := walker.Compile()
+			code = walker.ContextLines() + code
+			ts, js := TsText(code), JsText(code)
+			for _, sub := range tc.ts {
+				if !strings.Contains(ts, sub) {
+					t.Errorf("expected %q in TS:\n%s", sub, ts)
+				}
+			}
+			for _, sub := range tc.js {
+				if !strings.Contains(js, sub) {
+					t.Errorf("expected %q in JS:\n%s", sub, js)
+				}
+			}
+			if strings.Contains(ts, ": any") || strings.Contains(ts, "?: any") {
+				t.Errorf("ruk body fell back to any:\n%s", ts)
+			}
+		})
+	}
+}
+
+// A branded primitive root decodes to its T_<id> in TS only, never through the loose any body.
+func TestTypedWire_BrandedRootStaysTyped(t *testing.T) {
+	meta := []*reflection.RunType{{Kind: reflection.KindObjectLiteral}}
+	strBrand := &reflection.RunType{ID: "sb", Kind: reflection.KindString, TypeMeta: meta}
+	bigBrand := &reflection.RunType{ID: "bb", Kind: reflection.KindBigInt, TypeMeta: meta}
+	refs := map[string]*reflection.RunType{"sb": strBrand, "bb": bigBrand}
+	for _, tc := range []struct {
+		tag     string
+		emitter Emitter
+		rt      *reflection.RunType
+		ts, js  string
+	}{
+		{"prs", ParseEmitter{strategy: parseStrategyClone}, strBrand, "return v as T_sb;}", "return v;}"},
+		{"rjs", RestoreFromJsonCloneEmitter{}, bigBrand, " as T_bb", "BigInt("},
+	} {
+		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {
+			walker := newTypedWireTestWalker(tc.rt, tc.tag, tc.emitter, refs)
+			code, _, _ := walker.Compile()
+			code = walker.ContextLines() + code
+			ts, js := TsText(code), JsText(code)
+			if !strings.Contains(ts, tc.ts) || strings.Contains(ts, ": any") {
+				t.Errorf("expected %q and no any in TS:\n%s", tc.ts, ts)
+			}
+			if !strings.Contains(js, tc.js) || strings.Contains(js, "T_") {
+				t.Errorf("expected %q and no T_ in JS:\n%s", tc.js, js)
+			}
+		})
+	}
+}
+
+// Under scriptc a user class never goes loose: ruk copies it through its typed handler or to a plain T_<id>,
+// and a parse of a class with its own serializer reads it through the handler, then validates the instance.
+func TestTypedWire_UserClassStaysTyped(t *testing.T) {
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	class := func(id string) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindClass, SubKind: reflection.SubKindNone, TypeName: "Pt" + id, Children: []*reflection.RunType{
+			{Kind: reflection.KindProperty, Name: "px", IsSafeName: true, Child: makeRef("num")},
+		}}
+	}
+	plain, reg, ser := class("pl"), class("rg"), class("sr")
+	refs := map[string]*reflection.RunType{"num": num, "pl": plain, "rg": reg, "sr": ser}
+	registrations := map[string]ClassRegistration{"rg": {}, "sr": {HasSerialize: true, HasDeserialize: true}}
+	for _, tc := range []struct {
+		tag     string
+		emitter Emitter
+		rt      *reflection.RunType
+		want    string
+	}{
+		{"ruk", RemoveUnknownKeysEmitter{}, plain, "return {px:v.px}"},
+		{"ruk", RemoveUnknownKeysEmitter{}, reg, "return __rtcs_rg.des(ctxFn0(v))"},
+		{"ruk", RemoveUnknownKeysEmitter{}, ser, "return __rtcs_sr.des(__rtcs_sr.ser(v))"},
+		{"prs", ParseEmitter{strategy: parseStrategyClone}, ser, "const c0 = __rtcs_sr.des(v);if (!("},
+	} {
+		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {
+			walker := newTypedWireTestWalker(tc.rt, tc.tag, tc.emitter, refs)
+			walker.Scriptc = true
+			walker.ClassRegistrations = registrations
+			if tc.tag == "ruk" {
+				walker.VariantOptions = nil
+			}
+			code, _, _ := walker.Compile()
+			ts := TsText(walker.ContextLines() + code)
+			if !strings.Contains(JsText(code), tc.want) || strings.Contains(ts, ": any") || strings.Contains(ts, "Object.create") {
+				t.Errorf("expected %q, no any, no Object.create:\n%s", tc.want, ts)
+			}
+		})
+	}
+}
+
+// Under scriptc a pjs union with one object member, or a discriminant, encodes each member through its own type;
+// without a discriminant it keeps the loose merged body. Plain JS never changes.
+func TestTypedWire_UnionEncodeStaysTyped(t *testing.T) {
+	prop := func(name, ref string, optional bool) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional, Child: makeRef(ref)}
+	}
+	obj := func(id string, props ...*reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: props}
+	}
+	refs := map[string]*reflection.RunType{
+		"str": {ID: "str", Kind: reflection.KindString},
+		"num": {ID: "num", Kind: reflection.KindNumber},
+		"dat": {ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+		"la":  {ID: "la", Kind: reflection.KindLiteral, Literal: "a"},
+		"lb":  {ID: "lb", Kind: reflection.KindLiteral, Literal: "b"},
+	}
+	refs["ma"] = obj("ma", prop("k", "la", false), prop("x", "dat", true))
+	refs["mb"] = obj("mb", prop("k", "lb", false), prop("n", "num", false))
+	refs["pa"] = obj("pa", prop("d", "dat", false))
+	refs["pb"] = obj("pb", prop("d", "dat", false), prop("n", "num", false))
+	union := func(id string, members ...string) *reflection.RunType {
+		union := &reflection.RunType{ID: id, Kind: reflection.KindUnion}
+		for _, m := range members {
+			union.Children = append(union.Children, makeRef(m))
+		}
+		refs[id] = union
+		return union
+	}
+	disc, single, plain := union("ud", "ma", "mb"), union("us", "str", "pa"), union("un", "pa", "pb")
+	for _, tc := range []struct {
+		rt           *reflection.RunType
+		loose        bool
+		want, wantJS string
+	}{
+		{disc, false, "const _o: Extract<W_ud, [-1, unknown]>[1]={k:(v as T_ma).k};if ((v as T_ma).x !== undefined) _o.x=(v as T_ma).x!.toISOString();const _r: W_ud=[-1, _o];return _r;", "const _o={k:v.k,n:v.n};const _r=[-1, _o];return _r;"},
+		{single, false, "const _o: Extract<W_us, [-1, unknown]>[1]={d:(v as T_pa).d.toISOString()};const _r: W_us=[-1, _o];return _r;", "const _o={d:v.d.toISOString()};"},
+		{plain, true, "(v as any).d.toISOString()", "{d:v.d.toISOString()}"},
+	} {
+		t.Run(tc.rt.ID, func(t *testing.T) {
+			walker := newTypedWireTestWalker(tc.rt, "pjs", PrepareForJsonCloneEmitter{}, refs)
+			walker.VariantOptions = nil
+			walker.Scriptc = true
+			if got := walker.useLooseInner(); got != tc.loose {
+				t.Fatalf("useLooseInner = %v, want %v", got, tc.loose)
+			}
+			code, _, _ := walker.Compile()
+			code = walker.ContextLines() + code
+			if ts := TsText(code); !strings.Contains(ts, tc.want) {
+				t.Errorf("expected %q in TS:\n%s", tc.want, ts)
+			}
+			if js := JsText(code); !strings.Contains(js, tc.wantJS) || strings.Contains(js, "T_") {
+				t.Errorf("expected %q and no T_ in JS:\n%s", tc.wantJS, js)
+			}
+		})
+	}
+}
+
+// Under scriptc a typed-input union decodes member by member: the tuple wire narrows on its index, the merged
+// record is guarded before its discriminant is read, and a non-validating restore reads required props with `!`.
+func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
+	prop := func(name, ref string, optional bool) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindPropertySignature, Name: name, IsSafeName: true, Optional: optional, Child: makeRef(ref)}
+	}
+	refs := map[string]*reflection.RunType{
+		"str": {ID: "str", Kind: reflection.KindString},
+		"num": {ID: "num", Kind: reflection.KindNumber},
+		"dat": {ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+		"la":  {ID: "la", Kind: reflection.KindLiteral, Literal: "a"},
+		"lb":  {ID: "lb", Kind: reflection.KindLiteral, Literal: "b"},
+	}
+	refs["ma"] = &reflection.RunType{ID: "ma", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("k", "la", false), prop("x", "dat", false)}}
+	refs["mb"] = &reflection.RunType{ID: "mb", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{prop("k", "lb", false), prop("n", "num", false)}}
+	refs["ud"] = &reflection.RunType{ID: "ud", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("ma"), makeRef("mb")}}
+	for _, tc := range []struct {
+		tag     string
+		emitter Emitter
+		want    []string
+	}{
+		{"prs", ParseEmitter{strategy: parseStrategyClone}, []string{
+			"let ur0: T_ud;ul0: {if (!Array.isArray(v))",
+			"if (v[0] === -1) {const obj0 = v[1];if (!(typeof obj0 === 'object'",
+			"if (obj0.k === 'a') {",
+			"ur0 = r0; break ul0;}",
+		}},
+		{"rjs", RestoreFromJsonCloneEmitter{}, []string{
+			"if (v[0] === -1) {const obj0 = v[1];",
+			"if (v[0] === 0) {const el0 = v[1];return el0;}",
+			"const el1 = obj0.k!;const el2 = obj0.x!;const r0: T_ma = {k:el1,x:ctxFn0(v,el2)}",
+		}},
+	} {
+		t.Run(tc.tag, func(t *testing.T) {
+			walker := newTypedWireTestWalker(refs["ud"], tc.tag, tc.emitter, refs)
+			walker.Scriptc = true
+			if walker.useLooseInner() {
+				t.Fatal("a discriminated union went loose")
+			}
+			code, _, _ := walker.Compile()
+			code = walker.ContextLines() + code
+			ts := TsText(code)
+			for _, want := range tc.want {
+				if !strings.Contains(ts, want) {
+					t.Errorf("expected %q in TS:\n%s", want, ts)
+				}
+			}
+			if strings.Contains(ts, ": any") {
+				t.Errorf("unexpected any in TS:\n%s", ts)
+			}
+		})
+	}
+}
+
+// scriptc's data-only T_<id> has no function or symbol member, so its ruk copy drops one plain JS shares by reference.
+func TestTypedWire_RukDropsNonDataMemberUnderScriptc(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	fn := &reflection.RunType{ID: "fn", Kind: reflection.KindFunction}
+	root := &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
+		{Kind: reflection.KindPropertySignature, Name: "f", IsSafeName: true, Child: makeRef("fn")},
+		{Kind: reflection.KindPropertySignature, Name: "s", IsSafeName: true, Child: makeRef("sym")},
+	}}
+	refs := map[string]*reflection.RunType{"str": str, "fn": fn, "sym": {ID: "sym", Kind: reflection.KindSymbol}, "root": root}
+	for _, scriptc := range []bool{false, true} {
+		walker := newTypedWireTestWalker(root, "ruk", RemoveUnknownKeysEmitter{}, refs)
+		walker.Scriptc = scriptc
+		walker.VariantOptions = nil
+		code, _, _ := walker.Compile()
+		for _, share := range []string{"f:v.f", "s:v.s"} {
+			if got := strings.Contains(JsText(code), share); got == scriptc {
+				t.Errorf("scriptc=%v: %s = %v, want %v:\n%s", scriptc, share, got, !scriptc, JsText(code))
+			}
+		}
+	}
+}
+
+// A mixed or template-keyed index signature runs loose: its keyed writes go into an untyped target, never a W_/T_ one.
+func TestTypedWire_LooseIndexSigBuildsUntypedTarget(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	tpl := &reflection.RunType{ID: "tpl", Kind: reflection.KindTemplateLiteral}
+	mixed := &reflection.RunType{ID: "mix", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
+		{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("num")},
+	}}
+	templated := &reflection.RunType{ID: "tk", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindIndexSignature, Index: makeRef("tpl"), Child: makeRef("num")},
+	}}
+	refs := map[string]*reflection.RunType{"str": str, "num": num, "tpl": tpl, "mix": mixed, "tk": templated}
+	for _, rt := range []*reflection.RunType{mixed, templated} {
+		for _, tc := range []struct {
+			tag     string
+			emitter Emitter
+		}{{"pjs", PrepareForJsonCloneEmitter{}}, {"rjs", RestoreFromJsonCloneEmitter{}}} {
+			walker := newTypedWireTestWalker(rt, tc.tag, tc.emitter, refs)
+			walker.FixedTuples = true
+			walker.Scriptc = true
+			if tc.tag == "pjs" {
+				walker.VariantOptions = nil
+			}
+			code, _, _ := walker.Compile()
+			ts := TsText(walker.ContextLines() + code)
+			if strings.Contains(ts, "const _r: ") || strings.Contains(ts, "const r0: ") {
+				t.Errorf("%s/%s: keyed-write target is typed:\n%s", tc.tag, rt.ID, ts)
+			}
+		}
+	}
+}
+
+// A decoded optional or rest tuple is never cast to its type: scriptc holds no value of it (SC2001).
+func TestTypedWire_OptionalRestTupleDecodesUntyped(t *testing.T) {
+	pos0, pos1, pos2 := 0, 1, 2
+	dateRT := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	tuple := &reflection.RunType{ID: "stup", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("str")},
+		{Kind: reflection.KindTupleMember, Position: &pos1, Optional: true, Child: makeRef("dat")},
+		{Kind: reflection.KindTupleMember, Position: &pos2, Flags: []string{"rest"}, Child: makeRef("dat")},
+	}}
+	restOnly := &reflection.RunType{ID: "rtup", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("str")},
+		{Kind: reflection.KindTupleMember, Position: &pos1, Flags: []string{"rest"}, Child: makeRef("dat")},
+	}}
+	holder := &reflection.RunType{ID: "hold", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "rest", IsSafeName: true, Child: makeRef("rtup")},
+	}}
+	refs := map[string]*reflection.RunType{"str": {ID: "str", Kind: reflection.KindString}, "dat": dateRT, "stup": tuple, "rtup": restOnly, "hold": holder}
+	for _, rt := range []*reflection.RunType{tuple, restOnly, holder} {
+		for _, typedInput := range []bool{false, true} {
+			walker := newTypedWireTestWalker(rt, "rjs", RestoreFromJsonCloneEmitter{}, refs)
+			walker.FixedTuples = true
+			walker.Scriptc = true
+			if !typedInput {
+				walker.VariantOptions = nil
+			}
+			code, _, _ := walker.Compile()
+			if ts := TsText(walker.ContextLines() + code); strings.Contains(ts, "as T_"+rt.ID) || strings.Contains(ts, ": T_rtup =") || strings.Contains(ts, ": T_stup =") {
+				t.Errorf("%s typedInput=%v: decoded tuple is typed:\n%s", rt.ID, typedInput, ts)
+			}
+		}
+	}
+}
+
+// A hoisted ruk child loses TS narrowing: an optional tuple slot and a symbol-keyed value are read with a TS-only `!`.
+func TestTypedWire_RukHoistedReadsAssertPresent(t *testing.T) {
+	pos0 := 0
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	sym := &reflection.RunType{ID: "sym", Kind: reflection.KindSymbol}
+	inner := &reflection.RunType{ID: "in", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
+	}}
+	optTuple := &reflection.RunType{ID: "ot", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &pos0, Optional: true, Child: makeRef("in")},
+	}}
+	symRec := &reflection.RunType{ID: "sr", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindIndexSignature, Index: makeRef("sym"), Child: makeRef("in")},
+	}}
+	refs := map[string]*reflection.RunType{"str": str, "sym": sym, "in": inner, "ot": optTuple, "sr": symRec}
+	for _, tc := range []struct {
+		rt     *reflection.RunType
+		ts, js string
+	}{
+		{optTuple, "{a:v[0]!.a}", "{a:v[0].a}"},
+		{symRec, "v[s0]!", "v[s0]"},
+	} {
+		walker := newTypedWireTestWalker(tc.rt, "ruk", RemoveUnknownKeysEmitter{}, refs)
+		walker.FixedTuples = true
+		walker.Scriptc = true
+		walker.VariantOptions = nil
+		code, _, _ := walker.Compile()
+		code = walker.ContextLines() + code
+		if ts := TsText(code); !strings.Contains(ts, tc.ts) {
+			t.Errorf("%s: expected %q in TS:\n%s", tc.rt.ID, tc.ts, ts)
+		}
+		if js := JsText(code); !strings.Contains(js, tc.js) {
+			t.Errorf("%s: expected %q in JS:\n%s", tc.rt.ID, tc.js, js)
+		}
+	}
+}
+
+// Scriptc's typed record has no slot for an unadmitted key; dropping it would pass validation plain JS refuses.
+func TestTypedWire_UnmatchedRecordKeyThrowsUnderScriptc(t *testing.T) {
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	dateRT := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	record := &reflection.RunType{ID: "trec", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindIndexSignature, Index: makeRef("num"), Child: makeRef("dat")},
+	}}
+	refs := map[string]*reflection.RunType{"num": num, "dat": dateRT, "trec": record}
+	for _, scriptc := range []bool{false, true} {
+		walker := newTypedWireTestWalker(record, "rjs", RestoreFromJsonCloneEmitter{}, refs)
+		walker.FixedTuples = true
+		walker.Scriptc = scriptc
+		code, _, _ := walker.Compile()
+		js := JsText(walker.ContextLines() + code)
+		if got := strings.Contains(js, "throw utl.invalid('never'"); got != scriptc {
+			t.Errorf("scriptc=%v: throws = %v, want %v:\n%s", scriptc, got, scriptc, js)
+		}
+		if got := strings.Contains(js, "] = "+"v["); got == scriptc {
+			t.Errorf("scriptc=%v: raw key copy = %v, want %v:\n%s", scriptc, got, !scriptc, js)
 		}
 	}
 }

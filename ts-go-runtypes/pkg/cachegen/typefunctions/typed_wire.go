@@ -18,16 +18,38 @@ func typedTargetAnn(rt *reflection.RunType, ctx *EmitContext) string {
 }
 
 func bindWireLocal(ref *reflection.RunType, varName string, ctx *EmitContext) string {
+	typeRef := wireTypeRefOf(ref, ctx)
+	if typeRef == "" {
+		return ""
+	}
+	ctx.walker.setLocalVarType(varName, typeRef)
+	return ctx.walker.tsAnn(" as " + typeRef)
+}
+
+// wireTypeRefOf names ref's JSON wire type, "" outside a typed walk.
+func wireTypeRefOf(ref *reflection.RunType, ctx *EmitContext) string {
 	resolved := ctx.ResolveRef(ref)
 	if resolved == nil || resolved.ID == "" || ctx.walker == nil {
 		return ""
 	}
-	typeRef := WireTypeRef(resolved.ID)
 	if isBrandedPrimitive(resolved) {
-		typeRef = TypeRef(resolved.ID)
+		return TypeRef(resolved.ID)
 	}
-	ctx.walker.setLocalVarType(varName, typeRef)
-	return ctx.walker.tsAnn(" as " + typeRef)
+	// W_<id> is the clone wire; compact writes objects as positional arrays, so it has no W_<id> to cast to.
+	switch ctx.walker.Emitter.(type) {
+	case CompactForJsonEmitter, CompactFromJsonEmitter:
+		return ""
+	}
+	return WireTypeRef(resolved.ID)
+}
+
+// asWire casts expr to ref's wire type in TS only; JS keeps expr byte for byte.
+func asWire(ref *reflection.RunType, expr string, ctx *EmitContext) string {
+	typeRef := wireTypeRefOf(ref, ctx)
+	if typeRef == "" {
+		return expr
+	}
+	return expr + ctx.walker.tsAnn(" as "+typeRef)
 }
 
 // isBrandedPrimitive is a collapsed `string & {brand}`: its wire form is the bare primitive, not its T_<id>.
@@ -131,7 +153,11 @@ func emitTypedWireRestore(rt *reflection.RunType, ctx *EmitContext, v string) RT
 
 	case reflection.KindBigInt:
 		re := bigintWireRegexVar(ctx)
-		return RTCode{Code: "if (typeof " + v + " !== 'string') " + throwInvalidAt("string", v) + "if (" + re + ".test(" + v + ")) return BigInt(" + v + ");" + throwInvalidAt("bigint", v), Type: CodeRB}
+		cast := ""
+		if isBrandedPrimitive(rt) {
+			cast = ctx.walker.tsAnn(" as " + TypeRef(rt.ID))
+		}
+		return RTCode{Code: "if (typeof " + v + " !== 'string') " + throwInvalidAt("string", v) + "if (" + re + ".test(" + v + ")) return BigInt(" + v + ")" + cast + ";" + throwInvalidAt("bigint", v), Type: CodeRB}
 
 	case reflection.KindLiteral:
 		switch literalFlavour(rt) {
@@ -170,11 +196,12 @@ func emitTypedWireRestore(rt *reflection.RunType, ctx *EmitContext, v string) RT
 		return emitTypedWireArrayRestore(rt, ctx, v)
 
 	case reflection.KindTuple:
-		return emitTypedWireRestoreFallback(v, ctx, func(tmp string) RTCode {
-			return emitTupleRestoreClone(rt, ctx, tmp)
-		})
+		return emitTypedWireTupleRestore(rt, ctx, v)
 
 	case reflection.KindUnion:
+		if layout, ok := typedWireUnionLayout(rt, ctx); ok {
+			return emitTypedWireUnionRestoreArms(ctx, v, layout)
+		}
 		return emitTypedWireRestoreFallback(v, ctx, func(tmp string) RTCode {
 			return emitUnionRestoreFromJsonClone(rt, ctx, tmp)
 		})
@@ -212,15 +239,11 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 			indexSignatureValueDrop(signature, ctx.ResolveRef(signature.Child), ctx)
 		}
 	}
-	if len(liveIndexSignatures(rt, ctx)) > 0 {
-		return emitTypedWireRestoreFallback(v, ctx, func(tmp string) RTCode {
-			return emitObjectRebuildFromJson(rt, ctx, tmp)
-		})
-	}
+	signatures := liveIndexSignatures(rt, ctx)
 	rVar := ctx.NextLocalVar("r")
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	var reqEntries []string
-	var optWrites strings.Builder
+	var optWrites, reqBinds strings.Builder
 	for _, slot := range slots {
 		accessor := propertyAccessor(v, slot.name, slot.isSafeName)
 		if slot.optional {
@@ -238,7 +261,14 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 			}
 			continue
 		}
-		expr, ok := safeChildExpr(slot.childRef, accessor, ctx)
+		read := accessor
+		if ctx.walker != nil && ctx.walker.mergedViews[v] {
+			// A hoisted child fn takes the read as a param: a typed local gives it the prop's own wire type.
+			read = ctx.NextLocalVar("el")
+			bindWireLocal(slot.childRef, read, ctx)
+			reqBinds.WriteString("const " + read + " = " + requiredReadAccessor(v, accessor, ctx) + ";")
+		}
+		expr, ok := safeChildExpr(slot.childRef, read, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -246,7 +276,16 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 	}
 	var body strings.Builder
 	body.WriteString("if (" + restoreObjectGuard(v) + ") {")
-	body.WriteString("const " + rVar + restoreObjectTypeAnn(rt, ctx) + " = {" + strings.Join(reqEntries, ",") + "}" + restoreObjectInitCast(rt, ctx) + ";")
+	body.WriteString(reqBinds.String())
+	body.WriteString("const " + rVar + restoreShapeTypeAnn(rt, ctx, true) + " = {" + strings.Join(reqEntries, ",") + "}" + restoreShapeInitCast(rt, ctx, true) + ";")
+	if len(signatures) > 0 {
+		keyVar := ctx.NextLocalVar("k")
+		loop, ok := emitTypedWireIndexLoop(signatures, ctx, v, rVar, keyVar, declaredNameSkipCode(collectSiblingNamedKeys(rt, ctx), keyVar), false)
+		if !ok {
+			return RTCode{Code: "", Type: CodeNS}
+		}
+		body.WriteString(loop)
+	}
 	body.WriteString(optWrites.String())
 	body.WriteString("return " + typedClassResult(rt, ctx, rVar) + ";}")
 	body.WriteString(throwInvalidAt("object", v))
@@ -357,6 +396,10 @@ func emitTypedWireParse(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	}
 	if prologue == "" {
 		return RTCode{Code: expr, Type: CodeE}
+	}
+	// A branded primitive's guarded wire value is still bare: name it T_<id> in TS only.
+	if isBrandedPrimitive(rt) {
+		expr += ctx.walker.tsAnn(" as " + TypeRef(rt.ID))
 	}
 	return RTCode{Code: prologue + "return " + expr + ";", Type: CodeRB}
 }
@@ -533,36 +576,172 @@ func emitTypedWireParseKind(rt *reflection.RunType, ctx *EmitContext, v string) 
 }
 
 func emitTypedWireTupleParse(rt *reflection.RunType, ctx *EmitContext, v string) (string, string, bool) {
-	members := tupleMembers(rt, ctx)
-	allFixedRequired := len(members) > 0 && !hasReshapedTupleMember(members, ctx)
-	for _, member := range members {
-		if member == nil || member.Child == nil || isRestTupleMember(member) || member.Optional {
-			allFixedRequired = false
-			break
-		}
+	prologue, tupVar, _, ok := emitTypedWireTupleBuild(rt, ctx, v, func(child *reflection.RunType, accessor string) (string, string, bool) {
+		return compileTypedWireParseChild(ctx, child, accessor)
+	})
+	if !ok {
+		return "", "", false
 	}
-	if allFixedRequired {
-		var body strings.Builder
-		body.WriteString("if (!Array.isArray(" + v + ")) " + throwInvalidAt("array", v) + "if (" + v + ".length !== " + strconv.Itoa(len(members)) + ") " + throwInvalidAt("tuple", v))
-		elems := make([]string, len(members))
-		for i, member := range members {
+	return "if (!Array.isArray(" + v + ")) " + throwInvalidAt("array", v) + prologue, tupVar, true
+}
+
+func emitTypedWireTupleRestore(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	prologue, tupVar, changed, ok := emitTypedWireTupleBuild(rt, ctx, v, func(child *reflection.RunType, accessor string) (string, string, bool) {
+		expr, ok := safeChildExpr(child, accessor, ctx)
+		return "", expr, ok
+	})
+	if !ok {
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	if !changed {
+		return RTCode{Code: "", Type: CodeS}
+	}
+	return RTCode{Code: "if (Array.isArray(" + v + ")) {" + prologue + "return " + tupVar + ";}" + throwInvalidAt("array", v), Type: CodeRB}
+}
+
+// emitTypedWireTupleBuild builds a typed T_<id> tuple literal from the W_<id> slots; v is already known to be an array.
+func emitTypedWireTupleBuild(rt *reflection.RunType, ctx *EmitContext, v string, child func(*reflection.RunType, string) (string, string, bool)) (string, string, bool, bool) {
+	members := tupleMembers(rt, ctx)
+	restIndex := tupleRestIndex(members)
+	fixed := hasReshapedTupleMember(members, ctx)
+	changed := fixed
+	count := strconv.Itoa(len(members))
+	var body strings.Builder
+	switch {
+	case fixed:
+		body.WriteString("if (" + v + ".length !== " + count + ") throw new Error(" + tupleWireErrorVar(ctx) + ");")
+	case restIndex >= 0:
+		body.WriteString("if (" + v + ".length < " + strconv.Itoa(len(members)-1) + ") " + throwInvalidAt("tuple", v))
+	case allTupleMembersRequired(members) || len(members) == 0:
+		body.WriteString("if (" + v + ".length !== " + count + ") " + throwInvalidAt("tuple", v))
+	default:
+		body.WriteString("if (" + v + ".length > " + count + ") " + throwInvalidAt("tuple", v))
+	}
+	elems := make([]string, 0, len(members))
+	for j, member := range members {
+		pos := positionStr(member)
+		if !fixed && restIndex >= 0 && j > restIndex {
+			pos = v + ".length - " + strconv.Itoa(len(members)-j)
+		}
+		accessor := v + "[" + pos + "]"
+		if member.Child == nil {
+			elems = append(elems, accessor)
+			continue
+		}
+		switch {
+		case isRestTupleMember(member):
+			code, arrVar, childChanged, ok := emitTypedWireTupleRest(member, ctx, v, pos, fixed, len(members)-1-j, child)
+			if !ok {
+				return "", "", false, false
+			}
+			body.WriteString(code)
+			elems = append(elems, "..."+arrVar)
+			changed = changed || childChanged
+		case member.Optional:
+			code, optVar, childChanged, ok := emitTypedWireTupleOptional(member, ctx, v, pos, fixed, child)
+			if !ok {
+				return "", "", false, false
+			}
+			body.WriteString(code)
+			elems = append(elems, optVar)
+			changed = changed || childChanged
+		default:
 			elVar := ctx.NextLocalVar("el")
 			bindWireLocal(member.Child, elVar, ctx)
-			body.WriteString("const " + elVar + " = " + v + "[" + strconv.Itoa(i) + "];")
-			prologue, expr, ok := compileTypedWireParseChild(ctx, member.Child, elVar)
+			prologue, expr, ok := child(member.Child, elVar)
 			if !ok {
-				return "", "", false
+				return "", "", false, false
+			}
+			if strings.Contains(prologue+expr, elVar) {
+				body.WriteString("const " + elVar + " = " + accessor + ";")
 			}
 			body.WriteString(prologue)
-			elems[i] = expr
+			elems = append(elems, brandValue(member.Child, expr, ctx))
+			changed = changed || prologue != "" || expr != elVar
 		}
-		tupVar := ctx.NextLocalVar("t")
-		body.WriteString("const " + tupVar + typedTargetAnn(rt, ctx) + " = [" + strings.Join(elems, ",") + "];")
-		return body.String(), tupVar, true
 	}
-	return emitTypedWireLooseFallback(v, ctx, func(tmp string) RTCode {
-		return emitTupleParse(rt, ctx, tmp, parseStrategyClone, compileParseChild)
-	})
+	tupVar := ctx.NextLocalVar("t")
+	literal := "[" + strings.Join(elems, ",") + "]"
+	if hasOptionalTupleMember(members) {
+		// A plain-wire short tuple stays short: absent trailing optionals stay absent.
+		if !fixed && restIndex < 0 {
+			literal += ".slice(0, " + v + ".length)"
+		}
+	}
+	switch {
+	case (hasOptionalTupleMember(members) || restIndex >= 0) && ctx.walker != nil && ctx.walker.useLooseInner():
+		// scriptc holds no value of an optional or rest tuple type: a loose walk keeps it untyped, even nested.
+		body.WriteString("const " + tupVar + ctx.walker.tsAnn(": any") + " = " + literal + ";")
+	case hasOptionalTupleMember(members):
+		// exactOptionalPropertyTypes refuses an explicit undefined in an optional slot, so the literal is cast instead.
+		body.WriteString("const " + tupVar + " = " + asTypeOf(rt, literal, ctx) + ";")
+	default:
+		body.WriteString("const " + tupVar + typedTargetAnn(rt, ctx) + " = " + literal + ";")
+	}
+	return body.String(), tupVar, changed, true
+}
+
+// emitTypedWireTupleOptional: the absent marker (fixed wire) or a missing or null item (plain wire) reads as undefined.
+func emitTypedWireTupleOptional(member *reflection.RunType, ctx *EmitContext, v, pos string, fixed bool, child func(*reflection.RunType, string) (string, string, bool)) (string, string, bool, bool) {
+	rawVar := ctx.NextLocalVar("el")
+	elVar := ctx.NextLocalVar("el")
+	elCast := bindWireLocal(member.Child, elVar, ctx)
+	prologue, expr, ok := child(member.Child, elVar)
+	if !ok {
+		return "", "", false, false
+	}
+	optVar := ctx.NextLocalVar("o")
+	optAnn := ""
+	if resolved := ctx.ResolveRef(member.Child); resolved != nil && resolved.ID != "" && ctx.walker != nil {
+		optAnn = ctx.walker.tsAnn(": " + TypeRef(resolved.ID) + " | undefined")
+	}
+	present := rawVar + " !== " + absentMarkerOf(member.Child, ctx)
+	if !fixed {
+		present = pos + " < " + v + ".length && " + rawVar + " !== null"
+	}
+	var body strings.Builder
+	body.WriteString("const " + rawVar + " = " + v + "[" + pos + "];")
+	body.WriteString("let " + optVar + optAnn + " = undefined;")
+	body.WriteString("if (" + present + ") {")
+	if strings.Contains(prologue+expr, elVar) {
+		body.WriteString("const " + elVar + " = " + rawVar + elCast + ";")
+	}
+	body.WriteString(prologue + optVar + " = " + brandValue(member.Child, expr, ctx) + ";}")
+	return body.String(), optVar, prologue != "" || expr != elVar, true
+}
+
+// emitTypedWireTupleRest: the fixed wire nests rest items in its last slot; the plain wire inlines them.
+func emitTypedWireTupleRest(member *reflection.RunType, ctx *EmitContext, v, pos string, fixed bool, trailing int, child func(*reflection.RunType, string) (string, string, bool)) (string, string, bool, bool) {
+	iVar := ctx.NextLocalVar("i")
+	elVar := ctx.NextLocalVar("el")
+	elCast := bindWireLocal(member.Child, elVar, ctx)
+	prologue, expr, ok := child(member.Child, elVar)
+	if !ok {
+		return "", "", false, false
+	}
+	arrVar := ctx.NextLocalVar("a")
+	arrAnn := ""
+	if resolved := ctx.ResolveRef(member.Child); resolved != nil && resolved.ID != "" && ctx.walker != nil {
+		arrAnn = ctx.walker.tsAnn(": " + TypeRef(resolved.ID) + "[]")
+	}
+	var body strings.Builder
+	src, start, end := v, pos, v+".length"
+	if trailing > 0 {
+		end += " - " + strconv.Itoa(trailing)
+	}
+	if fixed {
+		src = ctx.NextLocalVar("rest")
+		body.WriteString("const " + src + " = " + v + "[" + pos + "];")
+		body.WriteString("if (!Array.isArray(" + src + ")) throw new Error(" + tupleWireErrorVar(ctx) + ");")
+		start, end = "0", src+".length"
+	}
+	body.WriteString("const " + arrVar + arrAnn + " = [];")
+	body.WriteString("for (let " + iVar + " = " + start + "; " + iVar + " < " + end + "; " + iVar + "++) {")
+	if strings.Contains(prologue+expr, elVar) {
+		body.WriteString("const " + elVar + " = " + src + "[" + iVar + "]" + elCast + ";")
+	}
+	body.WriteString(prologue + arrVar + ".push(" + brandValue(member.Child, expr, ctx) + ");}")
+	return body.String(), arrVar, prologue != "" || expr != elVar, true
 }
 
 func typedWireScalarGuard(member *reflection.RunType, v string) (string, bool) {
@@ -625,6 +804,9 @@ func emitTypedWireUnionParse(rt *reflection.RunType, ctx *EmitContext, v string)
 		body.WriteString(throwInvalidAt("union", v) + "}")
 		return body.String(), v, true
 	}
+	if layout, ok := typedWireUnionLayout(rt, ctx); ok {
+		return emitTypedWireUnionParseArms(rt, ctx, v, layout)
+	}
 	return emitTypedWireLooseFallback(v, ctx, func(tmp string) RTCode {
 		return emitUnionParse(rt, ctx, tmp, parseStrategyClone)
 	})
@@ -664,7 +846,19 @@ func emitTypedWireClassParse(rt *reflection.RunType, ctx *EmitContext, v string)
 			}
 			return prologue, typedClassResult(rt, ctx, expr), true
 		}
-		if registered || registryClassName(rt, ctx) != "" {
+		if registered {
+			// The handler builds the instance from its own wire form; the validator then checks it, as off-typed.
+			instVar := ctx.NextLocalVar("c")
+			validateOp := "validate"
+			if ctx.ChecksUnknownKeys() {
+				validateOp = "validateStrict"
+			}
+			validateHash := ctx.CrossFamilyVariantHash(validateOp) + "_" + rt.ID
+			ctx.registerRTLookup(validateHash)
+			return "const " + instVar + " = " + classDeserializeExpr(rt, v) + ";" +
+				"if (!(" + validateHash + "?.fn(" + instVar + ") ?? true)) " + throwInvalidAt("object", v), instVar, true
+		}
+		if registryClassName(rt, ctx) != "" {
 			return emitTypedWireLooseFallback(v, ctx, func(tmp string) RTCode {
 				return wrapParseWithClassSerializer(rt, ctx, tmp, emitObjectParse(rt, ctx, tmp, parseStrategyClone, compileParseChild))
 			})
@@ -685,15 +879,17 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 		}
 	}
 	signatures := liveIndexSignatures(rt, ctx)
-	if len(signatures) > 0 {
-		return emitTypedWireLooseFallback(v, ctx, func(tmp string) RTCode {
-			return emitKeyedObjectParse(rt, ctx, tmp, false, compileParseChild)
-		})
+	hasRealIndexSig := false
+	for _, sig := range signatures {
+		if !isSyntheticPatternPropSig(sig) {
+			hasRealIndexSig = true
+			break
+		}
 	}
 
 	slots := collectCompactDeclaredSlots(rt, ctx)
-	hasContributingChild := false
-	allOptional := true
+	hasContributingChild := hasRealIndexSig
+	allOptional := !hasRealIndexSig
 	hasArrayProofRequiredProp := false
 	for _, slot := range slots {
 		if slot.optional && isNoopForParse(slot.childRef, ctx) {
@@ -711,7 +907,7 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 	rVar := ctx.NextLocalVar("r")
 	var body strings.Builder
 	guard := unknownKeysObjectGuard(v)
-	if objectNeedsBrandGuard(hasContributingChild, allOptional, false, hasArrayProofRequiredProp) {
+	if objectNeedsBrandGuard(hasContributingChild, allOptional, hasRealIndexSig, hasArrayProofRequiredProp) {
 		guard += " && Object.prototype.toString.call(" + v + ") === '[object Object]'"
 	}
 	body.WriteString("if (!(" + guard + ")) " + throwInvalidAt("object", v))
@@ -735,11 +931,12 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 			}
 			continue
 		}
-		childPrologue, childExpr, ok := compileTypedWireParseChild(ctx, slot.childRef, accessor)
+		read := requiredReadAccessor(v, accessor, ctx)
+		childPrologue, childExpr, ok := compileTypedWireParseChild(ctx, slot.childRef, read)
 		if !ok {
 			return "", "", false
 		}
-		if childPrologue == "" && childExpr == accessor {
+		if childPrologue == "" && childExpr == read {
 			expected := "unknown"
 			if resolved := ctx.ResolveRef(slot.childRef); resolved != nil && resolved.Kind == reflection.KindAny {
 				expected = "any"
@@ -752,7 +949,15 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 	}
 
 	body.WriteString(reqPrologue.String())
-	body.WriteString("const " + rVar + restoreObjectTypeAnn(rt, ctx) + " = {" + strings.Join(reqEntries, ",") + "}" + restoreObjectInitCast(rt, ctx) + ";")
+	body.WriteString("const " + rVar + restoreShapeTypeAnn(rt, ctx, true) + " = {" + strings.Join(reqEntries, ",") + "}" + restoreShapeInitCast(rt, ctx, true) + ";")
+	if len(signatures) > 0 {
+		keyVar := ctx.NextLocalVar("k")
+		loop, ok := emitTypedWireIndexLoop(signatures, ctx, v, rVar, keyVar, declaredNameSkipCode(collectSiblingNamedKeys(rt, ctx), keyVar), true)
+		if !ok {
+			return "", "", false
+		}
+		body.WriteString(loop)
+	}
 	body.WriteString(optWrites.String())
 
 	if emitsUnknownKeyCheck(rt, ctx, nil) {
@@ -863,4 +1068,98 @@ func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v string) (
 	body.WriteString(valPrologue)
 	body.WriteString(mapVar + ".set(" + brandValue(innerTypeAt(innerTypes, 0), keyExpr, ctx) + "," + brandValue(innerTypeAt(innerTypes, 1), valExpr, ctx) + ");}")
 	return body.String(), mapVar, true
+}
+
+// asTypeOf casts a whole value expr to rt's T_<id> in TS only, with no parens: JS keeps expr byte for byte.
+func asTypeOf(rt *reflection.RunType, expr string, ctx *EmitContext) string {
+	if ctx.walker == nil || rt == nil || rt.ID == "" {
+		return expr
+	}
+	return expr + ctx.walker.tsAnn(" as "+TypeRef(rt.ID))
+}
+
+func castTS(target *reflection.RunType, suffix, expr string, ctx *EmitContext) string {
+	if ctx.walker == nil || target == nil || target.ID == "" {
+		return expr
+	}
+	return ctx.walker.tsAnn("(") + expr + ctx.walker.tsAnn(" as "+TypeRef(target.ID)+suffix+")")
+}
+
+func hasOptionalTupleMember(members []*reflection.RunType) bool {
+	for _, member := range members {
+		if member.Optional {
+			return true
+		}
+	}
+	return false
+}
+
+// emitTypedWireIndexLoop mirrors emitIndexSigRebuildLoop and emitIndexSigParseLoop.
+// A wire key named after the prototype is refused, a declared key skipped.
+func emitTypedWireIndexLoop(signatures []*reflection.RunType, ctx *EmitContext, v, rVar, keyVar, skipCode string, parse bool) (string, bool) {
+	type arm struct {
+		guard, key, code string
+		noop, synthetic  bool
+	}
+	var guarded, catchAll, synthetic []arm
+	for _, sig := range signatures {
+		elVar := ctx.NextLocalVar("el")
+		bindWireLocal(sig.Child, elVar, ctx)
+		var prologue, expr string
+		if parse {
+			var ok bool
+			prologue, expr, ok = compileTypedWireParseChild(ctx, sig.Child, elVar)
+			if !ok {
+				return "", false
+			}
+		} else {
+			var ok bool
+			expr, ok = safeChildExpr(sig.Child, elVar, ctx)
+			if !ok {
+				return "", false
+			}
+		}
+		key := indexKey(sig, ctx, keyVar)
+		code := prologue + rVar + "[" + key + "] = " + brandValue(sig.Child, expr, ctx) + ";"
+		if strings.Contains(code, elVar) {
+			code = "const " + elVar + " = " + indexRead(v, sig, ctx, keyVar) + ";" + code
+		}
+		item := arm{guard: indexSignatureKeyGuard(sig, ctx, keyVar), key: key, code: code, noop: prologue == "" && expr == elVar}
+		switch {
+		case parse && isSyntheticPatternPropSig(sig):
+			item.synthetic = true
+			synthetic = append(synthetic, item)
+		case item.guard == "":
+			catchAll = append(catchAll, item)
+		default:
+			guarded = append(guarded, item)
+		}
+	}
+	writeGuarded := func(body *strings.Builder, items []arm) {
+		for _, item := range items {
+			body.WriteString("if (" + item.guard + ") {" + item.code + " continue;}")
+		}
+	}
+	var body strings.Builder
+	body.WriteString("for (const " + keyVar + " in " + v + ") {")
+	body.WriteString(unsafeKeyThrow(keyVar))
+	body.WriteString(skipCode)
+	switch {
+	case len(catchAll) > 0:
+		writeGuarded(&body, guarded)
+		if catchAll[0].noop {
+			writeGuarded(&body, synthetic)
+		}
+		body.WriteString(catchAll[0].code)
+	case len(guarded) > 0 && (parse || ctx.Scriptc()):
+		// Under scriptc the typed record has no slot for the key, and dropping it would hide it from validation.
+		writeGuarded(&body, guarded)
+		body.WriteString(throwInvalidAt("never", v))
+	default:
+		writeGuarded(&body, guarded)
+		writeGuarded(&body, synthetic)
+		body.WriteString(rawKeyCopy(rVar, v, keyVar, ctx))
+	}
+	body.WriteString("}")
+	return body.String(), true
 }

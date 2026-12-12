@@ -85,6 +85,9 @@ func (emitter RemoveUnknownKeysEmitter) Emit(rt *reflection.RunType, ctx *EmitCo
 	case reflection.KindClass:
 		switch rt.SubKind {
 		case reflection.SubKindNone:
+			if ctx.Scriptc() {
+				return emitter.emitScriptcClass(rt, ctx, v)
+			}
 			// Keeps the prototype so `instanceof` survives; a custom serializer registration is JSON-only and does not apply.
 			return emitter.emitObject(rt, ctx, v, true)
 		case reflection.SubKindMap, reflection.SubKindSet:
@@ -110,7 +113,7 @@ func (emitter RemoveUnknownKeysEmitter) Emit(rt *reflection.RunType, ctx *EmitCo
 
 	case reflection.KindIndexSignature:
 		// Bare index-signature dispatch (root reach-in); the object arm normally consumes sigs itself.
-		return emitter.buildIndexObject(v, "{}", nil, nil, []*reflection.RunType{rt}, ctx)
+		return emitter.buildIndexObject(nil, v, "{}", nil, nil, []*reflection.RunType{rt}, ctx)
 
 	case reflection.KindUnion:
 		return emitter.emitUnion(rt, ctx)
@@ -144,6 +147,14 @@ func (emitter RemoveUnknownKeysEmitter) shareOrRefuse(slot DiagSlot, where strin
 	}
 	ctx.EmitDiagnosticSlot(slot, where)
 	return true
+}
+
+// appendSharedProp keeps a non-data member by reference; scriptc's data-only T_<id> has no such member, so it drops it.
+func appendSharedProp(props []safePropEmit, shared safePropEmit, ctx *EmitContext) []safePropEmit {
+	if ctx.Scriptc() {
+		return props
+	}
+	return append(props, shared)
 }
 
 // refuseWith latches leaf as the reason this entry always throws; the caller returns CodeNS.
@@ -237,7 +248,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 				return RTCode{Code: "", Type: CodeNS}
 			}
 			hasOmittedProp = true
-			props = append(props, shared)
+			props = appendSharedProp(props, shared, ctx)
 			continue
 		}
 		if resolved.Kind != reflection.KindProperty && resolved.Kind != reflection.KindPropertySignature {
@@ -255,13 +266,22 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 				return RTCode{Code: "", Type: CodeNS}
 			}
 			hasOmittedProp = true
-			props = append(props, shared)
+			props = appendSharedProp(props, shared, ctx)
 			continue
 		}
 		if isStrippedUnionMember(propResolved, ctx) {
 			hasOmittedProp = true
+			if ctx.Scriptc() {
+				// scriptc's data-only T_<id> has no such member (`{a: symbol}`), so the copy leaves it out.
+				continue
+			}
 		}
-		expr, ok := safeChildExpr(resolved.Child, accessor, ctx)
+		childAccessor := accessor
+		if resolved.Optional && ctx.walker != nil {
+			// The write is guarded, but a hoisted child body reads the member where TS lost that narrowing.
+			childAccessor += ctx.walker.tsAnn("!")
+		}
+		expr, ok := safeChildExpr(resolved.Child, childAccessor, ctx)
 		if !ok {
 			// Never absorbed: dropping the property would hand back a copy missing a declared member.
 			return RTCode{Code: "", Type: CodeNS}
@@ -284,8 +304,12 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 		newObject = "Object.create(Object.getPrototypeOf(" + v + "))"
 	}
 	if len(indexSigs) > 0 || asClass {
+		typeRT := rt
+		if hasOmittedProp || asClass {
+			typeRT = nil
+		}
 		// A key matching no signature is dropped: sharing it would break clone(x) !== x.
-		return emitter.buildIndexObject(v, newObject, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx)
+		return emitter.buildIndexObject(typeRT, v, newObject, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx)
 	}
 	if len(props) == 0 {
 		// No declared property: the exact shape is `{}` whatever v holds, stripping ALL extras.
@@ -305,7 +329,9 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 }
 
 // buildIndexObject assigns declared props after the index loop so they win any clash.
-func (emitter RemoveUnknownKeysEmitter) buildIndexObject(v, newObject string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
+// typeRT types the copy as T_<id> under scriptc, required props first so the literal is whole from the start.
+// Plain JS keeps index keys first, so outside scriptc the copy stays loose.
+func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunType, v, newObject string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
 	var nonSymbolSigs []*reflection.RunType
 	var symbolSig *reflection.RunType
 	for _, sig := range indexSigs {
@@ -334,30 +360,38 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(v, newObject string, pr
 		return safeChildExpr(sig.Child, accessor, ctx)
 	}
 	for _, sig := range ordered {
-		expr, ok := compileSigExpr(sig, v+"["+keyVar+"]")
+		expr, ok := compileSigExpr(sig, indexRead(v, sig, ctx, keyVar))
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		arms = append(arms, indexArm{keyGuard: indexSignatureKeyGuard(sig, ctx, keyVar), valueExpr: expr})
+		arms = append(arms, indexArm{keyGuard: indexSignatureKeyGuard(sig, ctx, keyVar), key: indexKey(sig, ctx, keyVar), valueExpr: expr})
 	}
 	symbolExpr := ""
 	if symbolSig != nil {
 		var ok bool
-		symbolExpr, ok = compileSigExpr(symbolSig, v+"["+symbolVar+"]")
+		symbolExpr, ok = compileSigExpr(symbolSig, indexRead(v, symbolSig, ctx, symbolVar))
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
 	}
 	var builder strings.Builder
-	builder.WriteString("const _r = " + newObject + ";")
+	requiredFirst := typeRT != nil && ctx.Scriptc()
+	switch {
+	case requiredFirst:
+		builder.WriteString("const _r" + cloneTypeAnn(typeRT, ctx) + " = {")
+		writeRequiredPropLiteralEntries(&builder, props)
+		builder.WriteString("}" + cloneObjectInitCast(typeRT, ctx) + ";")
+	default:
+		builder.WriteString("const _r = " + newObject + ";")
+	}
 	if len(arms) > 0 {
 		writeIndexWalkOpen(&builder, v, keyVar, skipNames)
 		for _, arm := range arms {
 			if arm.keyGuard != "" {
-				writeGuardedArm(&builder, keyVar, arm)
+				writeGuardedArm(&builder, arm)
 				continue
 			}
-			builder.WriteString("_r[" + keyVar + "] = " + arm.valueExpr + ";")
+			builder.WriteString("_r[" + arm.key + "] = " + arm.valueExpr + ";")
 			break
 		}
 		builder.WriteString("}")
@@ -367,7 +401,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(v, newObject string, pr
 		builder.WriteString("if (Object.prototype.propertyIsEnumerable.call(" + v + ", " + symbolVar + ")) _r[" + symbolVar + "] = " + symbolExpr + ";")
 		builder.WriteString("}")
 	}
-	writePropAssignments(&builder, props, false)
+	writePropAssignments(&builder, props, requiredFirst)
 	builder.WriteString("return _r")
 	return RTCode{Code: builder.String(), Type: CodeRB}
 }
@@ -401,7 +435,7 @@ func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *E
 // emitTuple always returns a fresh array; optional slots keep `undefined`, no JSON `null` placeholder.
 func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
-		return RTCode{Code: v + ".slice()", Type: CodeE}
+		return RTCode{Code: asTypeOf(rt, v+".slice()", ctx), Type: CodeE}
 	}
 	var parts []string
 	restPart := ""
@@ -421,21 +455,27 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 			if expr != elemVar {
 				anyTransform = true
 			}
-			start := positionStr(resolved)
-			restPart = "..." + v + ".slice(" + start + ").map(function(" + elemVar + "){return " + expr + "})"
+			restPart = "..." + castTS(ctx.ResolveRef(resolved.Child), "[]", v+".slice("+positionStr(resolved)+")", ctx) + ".map(function(" + elemVar + typedTargetAnn(ctx.ResolveRef(resolved.Child), ctx) + "){return " + expr + "})"
 			break
 		}
 		idx := positionStr(resolved)
 		accessor := v + "[" + idx + "]"
-		expr, ok := emitter.elementExpr(resolved.Child, accessor, "tuple element "+idx, ctx)
+		childAccessor := accessor
+		if resolved.Optional && ctx.walker != nil {
+			// The read is guarded, but a hoisted child body reads the slot where TS lost that narrowing.
+			childAccessor += ctx.walker.tsAnn("!")
+		}
+		expr, ok := emitter.elementExpr(resolved.Child, childAccessor, "tuple element "+idx, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		if expr != accessor {
+		if expr != childAccessor {
 			anyTransform = true
 			if resolved.Optional {
 				expr = "(" + accessor + " === undefined ? undefined : " + expr + ")"
 			}
+		} else {
+			expr = accessor
 		}
 		if resolved.Optional {
 			hasOptional = true
@@ -443,18 +483,19 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		parts = append(parts, expr)
 	}
 	if !anyTransform {
-		return RTCode{Code: v + ".slice()", Type: CodeE}
+		return RTCode{Code: asTypeOf(rt, v+".slice()", ctx), Type: CodeE}
 	}
 	if restPart != "" {
 		parts = append(parts, restPart)
 	}
 	if len(parts) == 0 {
-		return RTCode{Code: v + ".slice()", Type: CodeE}
+		return RTCode{Code: asTypeOf(rt, v+".slice()", ctx), Type: CodeE}
 	}
 	literal := "[" + strings.Join(parts, ",") + "]"
-	if hasOptional && restPart == "" {
+	if hasOptional {
 		// The literal always has N slots, turning `[4n]` into `[4n, undefined]`: absent trailing optionals must stay absent.
-		return RTCode{Code: literal + ".slice(0, " + v + ".length)", Type: CodeE}
+		// A rest only fills once every optional is present, so the input length still bounds the copy.
+		return RTCode{Code: asTypeOf(rt, literal+".slice(0, "+v+".length)", ctx), Type: CodeE}
 	}
 	return RTCode{Code: literal, Type: CodeE}
 }
@@ -480,11 +521,16 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 		if m.Resolved == nil {
 			continue
 		}
-		expr, ok := emitter.elementExpr(m.Ref, v, "union member `"+strippedMemberLabel(m.Resolved, ctx)+"`", ctx)
+		read := v
+		if ctx.Scriptc() {
+			// A guarded member reads through its own type: the validator lookup's `?.` does not narrow.
+			read = castTS(m.Resolved, "", v, ctx)
+		}
+		expr, ok := emitter.elementExpr(m.Ref, read, "union member `"+strippedMemberLabel(m.Resolved, ctx)+"`", ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		if expr == v {
+		if expr == read {
 			// An immutable or shared member is covered by the `return v` tail.
 			continue
 		}
@@ -500,6 +546,23 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 	return RTCode{Code: strings.Join(clauses, " ") + " return " + v, Type: CodeRB}
 }
 
+// emitScriptcClass: scriptc has no untyped Object.create, so a registered class rebuilds through its typed handler.
+// An unregistered one becomes the plain T_<id> object its JSON decoders also return.
+func (emitter RemoveUnknownKeysEmitter) emitScriptcClass(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	registration, registered := scriptcClassReg(rt, ctx)
+	if registered && registration.HasSerialize {
+		return RTCode{Code: classDeserializeExpr(rt, classSerializeExpr(rt, v)), Type: CodeE}
+	}
+	copied := emitter.emitObject(rt, ctx, v, false)
+	if !registered || copied.Type == CodeNS {
+		return copied
+	}
+	if copied.Type == CodeRB {
+		copied = ctx.walker.wrapAsCtxFn(copied)
+	}
+	return RTCode{Code: classDeserializeExpr(rt, copied.Code), Type: CodeE}
+}
+
 // emitNativeIterable always returns a fresh Map / Set: both are mutable.
 func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	isMap := rt.SubKind == reflection.SubKindMap
@@ -511,6 +574,14 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	}
 	innerTypes := iterableInnerTypes(rt, ctx)
 	entryVar := ctx.NextLocalVar("e")
+	typeArgs := iterableTypeArgs(innerTypes, ctx)
+	if typeArgs != "" {
+		entryType := typeArgs
+		if isMap {
+			entryType = "[" + typeArgs + "]"
+		}
+		ctx.walker.setLocalVarType(entryVar, entryType)
+	}
 	var entryParts []string
 	anyTransform := false
 	for i, innerType := range innerTypes {
@@ -538,7 +609,7 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 	}
 	outVar := ctx.NextLocalVar("_c")
 	var builder strings.Builder
-	builder.WriteString("const " + outVar + " = new " + ctor + "();")
+	builder.WriteString("const " + outVar + " = new " + ctor + ctx.walker.tsAnn("<"+typeArgs+">") + "();")
 	if isMap {
 		builder.WriteString("for (const " + entryVar + " of " + v + ") " + outVar + ".set(" + entryParts[0] + "," + entryParts[1] + ");")
 	} else {
@@ -550,6 +621,22 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 
 // isNoopForRemoveUnknownKeys must mirror the Emit arms, or the noop fastpath shares a mutable position.
 // No NonDataOf guard: this family copies or shares non-data by sharedValueSlot, which the walk below asks instead.
+// iterableTypeArgs is a Map's `T_k, T_v` or a Set's `T_e`, "" when a slot has no named type or the walk is untyped.
+func iterableTypeArgs(innerTypes []*reflection.RunType, ctx *EmitContext) string {
+	if ctx.walker == nil || !ctx.walker.Typed {
+		return ""
+	}
+	refs := make([]string, 0, len(innerTypes))
+	for _, inner := range innerTypes {
+		resolved := ctx.ResolveRef(inner)
+		if resolved == nil || resolved.ID == "" {
+			return ""
+		}
+		refs = append(refs, TypeRef(resolved.ID))
+	}
+	return strings.Join(refs, ", ")
+}
+
 func isNoopForRemoveUnknownKeys(rt *reflection.RunType, ctx *EmitContext) bool {
 	rt = ctx.ResolveRef(rt)
 	if rt == nil {
