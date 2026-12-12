@@ -32,8 +32,7 @@ type FingerprintInputs struct {
 	JSONMaxBytes bool
 	// FixedTuples switches the tuple wire every json body emits.
 	FixedTuples bool
-	// Profile is the target profile's key (target.Profile.Key): its capabilities reshape bodies, and marking a scriptc
-	// workaround fixed must not serve the bodies it shaped.
+	// Profile is target.Profile.Key: marking a workaround fixed must not serve the bodies it shaped.
 	Profile string
 }
 

@@ -153,7 +153,7 @@ type Session struct {
 	sites        []protocol.Site
 	marker       marker.Options
 	opts         Options
-	// profile answers what the target can do; emitters read it, never opts.Target.
+	// profile is what emitters read, never opts.Target.
 	profile target.Profile
 	// inferredConfig is the project tsconfig parsed ONCE per session; nil with the done flag set means none was named.
 	// A FAILED parse leaves the done flag unset: the op errors (strict like tsc, config-tsconfig-not-loaded) and the next setSources

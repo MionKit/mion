@@ -31,10 +31,10 @@ func TestProfile_FixedWorkaroundLeavesTheEmit(t *testing.T) {
 	}}
 	refs := map[string]*reflection.RunType{"str": str, "num": num, "fn": fn, "tpl": tpl, "nd": nonData, "mix": mixed, "tk": templated, "ot": optTuple}
 	for _, tc := range []struct {
-		id      string
-		rt      *reflection.RunType
-		tag     string
-		emitter Emitter
+		id         string
+		rt         *reflection.RunType
+		tag        string
+		emitter    Emitter
 		typedInput bool
 		// workaround is text only the workaround emits.
 		workaround func(ts, js string) bool

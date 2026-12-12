@@ -7,7 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// With typed-unique-items, uniqueItems runs typed code from the item type, not the `unknown`-typed pure fn, so it compiles statically.
+// typed-unique-items: uniqueItems runs typed code from the item type, not the `unknown` pure fn, so it compiles statically.
 // The key partitions values exactly as canonicalJson does, since a typed value holds its declared keys only.
 
 // TypedUniqueItemsCheck is the typed form of the formatted collection's uniqueItems check; "" keeps the pure fn.
@@ -29,8 +29,7 @@ func (ctx *EmitContext) TypedUniqueItemsCheck(vλl string) string {
 	return ""
 }
 
-// UniqueItemsHelperArg hands the pure fn a typed Set or Map as an `unknown` copy (typed-set-as-unknown); copying the
-// entries in place keeps every reference.
+// UniqueItemsHelperArg passes a typed Set or Map as an `unknown` copy of the same members (typed-set-as-unknown).
 func (ctx *EmitContext) UniqueItemsHelperArg(vλl string) string {
 	if !ctx.Profile().CopiesTypedCollectionsToUnknown() || !ctx.TypedInput() || ctx.formatNode == nil || ctx.formatNode.Kind != reflection.KindClass {
 		return vλl

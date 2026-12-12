@@ -85,7 +85,7 @@ func ClassDataRefsIn(text string) []string {
 	return prefixedRefsIn(text, constants.ClassDataRefPrefix)
 }
 
-// registryClassName is "" with static class handlers (static-class-handlers): a registered class calls its typed handler.
+// registryClassName is "" under static-class-handlers: a registered class calls its typed handler.
 func registryClassName(rt *reflection.RunType, ctx *EmitContext) string {
 	if ctx.Profile().StaticClassHandlers() {
 		return ""
