@@ -143,6 +143,28 @@ describe('mock: the type-first spelling draws the same', () => {
   });
 });
 
+// The mock and the validator must agree on what a duplicate is: two Dates, Sets or Maps repeat when their JSON does.
+type UniqueDates = TF.FormattedArray<Date[], {minItems: 3; uniqueItems: true}>;
+type UniqueTagged = TF.FormattedArray<{tags: Set<string>; counts: Map<string, number>}[], {minItems: 3; uniqueItems: true}>;
+
+describe('mock: uniqueItems over Dates, Sets and Maps (static and reflection)', () => {
+  const dates: UniqueDates = [new Date(1), new Date(2), new Date(3)];
+  const tagged: UniqueTagged = [1, 2, 3].map((n) => ({tags: new Set([String(n)]), counts: new Map([['n', n]])}));
+  const cases: ReadonlyArray<[string, (v: unknown) => boolean, () => unknown, () => unknown]> = [
+    ['Dates', createValidateFn<UniqueDates>(), createMockDataFn<UniqueDates>(), createMockDataFn(dates)],
+    ['Sets and Maps', createValidateFn<UniqueTagged>(), createMockDataFn<UniqueTagged>(), createMockDataFn(tagged)],
+  ];
+
+  for (const [label, validate, staticMock, reflectMock] of cases) {
+    it(`${label}: every draw validates`, () => {
+      for (let i = 0; i < DRAWS; i++) {
+        expect(validate(staticMock())).toBe(true);
+        expect(validate(reflectMock())).toBe(true);
+      }
+    });
+  }
+});
+
 // A shape whose constraints cannot all hold must FAIL LOUDLY rather than ship a
 // value its own validator rejects. Three ways to be unsatisfiable, one message
 // each: too few distinct values to reach minItems, and the two collapse cases
