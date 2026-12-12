@@ -9,7 +9,8 @@
 ## Adding a code
 
 1. Emit a diagnostic from the resolver, with a code in the Go catalog and a level.
-2. Nothing else here: level picks the rule (`mion/error`, `mion/runtime-error`, `mion/dev-error`, `mion/warning`, `mion/info`).
+2. Nothing else here: level picks the rule
+   (`mion/error`, `mion/runtime-error`, `mion/dev-error`, `mion/warning`, `mion/info`).
    New code reaches the editor with no routing change.
 3. Document the code where its feature is documented. Linter page lists the five rules, not the codes.
 
