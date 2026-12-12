@@ -41,9 +41,9 @@ func TestParallelRender_EquivalentToSerial(t *testing.T) {
 	serialResponse := serial.Dispatch(scanAllRequest(files))
 	parallelResponse := parallel.Dispatch(scanAllRequest(files))
 
-	// The fixture demands createJsonDecoderFn, whose default clone strategy seeds restoreFromJsonClone.
-	if !hasFamilyEntry(parallelResponse, "validate") || !hasFamilyEntry(parallelResponse, "restoreFromJsonClone") {
-		t.Fatalf("expected validate + restoreFromJsonClone entries to render")
+	// The fixture demands createJsonDecoderFn, whose default clone strategy seeds the typed-input restoreFromJsonClone.
+	if !hasFamilyEntry(parallelResponse, "validate") || len(typedInputEntryKeys(parallelResponse, "restoreFromJsonClone")) == 0 {
+		t.Fatalf("expected validate + typed-input restoreFromJsonClone entries to render")
 	}
 
 	serialJSON := responseJSON(t, serialResponse)

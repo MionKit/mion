@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
 func TestParseOptions_PlainStaticAndReflectionFormEquivalence(t *testing.T) {
@@ -196,8 +197,10 @@ export const fn = createJsonParseFn(box);
 	if _, ok := findEntryWith(staticModules, familyPrefix(t, "jsonParseClone")); !ok {
 		t.Fatalf("missing jsonParseClone entry\nmodules: %v", keys(staticModules))
 	}
-	if _, ok := findEntryWith(staticModules, familyPrefix(t, "parseClone")); !ok {
-		t.Fatalf("missing underlying parseClone entry\nmodules: %v", keys(staticModules))
+	// The jsonParse composite reads the typed-input parseClone.
+	typedParse := operations.VariantHash("parseClone", []string{constants.TypedInputOption}) + "_"
+	if _, ok := findEntryWith(staticModules, typedParse); !ok {
+		t.Fatalf("missing underlying typed-input parseClone entry\nmodules: %v", keys(staticModules))
 	}
 	for k := range staticModules {
 		if _, ok := reflModules[k]; !ok {
@@ -232,7 +235,7 @@ export const t1 = createJsonParseFn<Box>(undefined, {numberMode: 'typeof'});
 	if !ok {
 		t.Fatalf("missing numberMode=typeof jsonParseClone entry (prefix %q)\nmodules: %v", typeofHash+"_", keys(allModules))
 	}
-	wantParseVariant := operations.VariantHash("parseClone", []string{"numberTypeof"}) + "_"
+	wantParseVariant := operations.VariantHash("parseClone", []string{"numberTypeof", constants.TypedInputOption}) + "_"
 	if !strings.Contains(allModules[typeofEntryKey], wantParseVariant) {
 		t.Fatalf("numberMode=typeof jsonParseClone entry %q does not reference variant parseClone %q:\n%s",
 			typeofEntryKey, wantParseVariant, allModules[typeofEntryKey])
