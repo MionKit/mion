@@ -50,17 +50,19 @@ Checked with a scriptc compile of `createJsonEncoderFn<...>()` (same diagnostics
   `SharedArrayBuffer` sub-function, which is an always-throw module; its `json-prepare-clone-non-data-root` diagnostic
   is about that sub-module (it names `NonSerializableClass`, not the user's type). So the call works when `b` is
   empty or the record has no keys and throws otherwise: data-dependent. `DataOnly` keeps `b: never[]` / `Set<never>`,
-  so both change. `isNonWireMember` (`json_wire_type.go`) only drops a function-valued or symbol-keyed index
+  so both change (ask the owner before touching `DataOnly`: it was reviewed carefully; change it only for a proper
+  bug). `isNonWireMember` (`json_wire_type.go`) only drops a function-valued or symbol-keyed index
   signature.
 - The always-throw functions are typed differently per target: under scriptc `CloneWireTypeGen.nonData` prints the
   non-data node as `null` (`nonDataNull: opts.Scriptc`); in the typed TS output of other targets the wire does not
   print and the function falls back to `v: any` (seen as `Set<SharedArrayBuffer>` in the typed-emit soak).
 
-- `DataOnly` keeps platform classes it cannot name (`Error`, `Blob`, `File`, ...: "unlisted classes keep their data
-  shape", `dataOnly.ts`), while the emitter treats them as `SubKindNonSerializable` and skips them (warning) or throws
-  at the root. So `DataOnly<{e: Error}>` promises an `e` the encoder never writes. Owner principle: anything
-  `DataOnly` does not explicitly declare and transform as data is non-data; `DataOnly` must drop them too (the
-  `onlyDataTypes` flag already reports them as non-data).
+- `DataOnly` keeps platform classes it does not name (`Error`, `Blob`, `File`, ...: "unlisted classes keep their data
+  shape", `dataOnly.ts`), while the emitter treats them as `SubKindNonSerializable` (skipped or a root error). This
+  is by design, owner decision: listing every platform class in `DataOnly` would grow without end and make type
+  checking expensive. Do NOT change `DataOnly` for it. Rule: anything `DataOnly` does not explicitly name as data is
+  non-data for the emitter; the `onlyDataTypes` flag reports it. Only change `DataOnly` for a proper bug, with the
+  owner's OK.
 
 ## Direction
 
