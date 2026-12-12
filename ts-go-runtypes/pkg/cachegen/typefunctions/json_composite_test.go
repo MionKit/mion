@@ -309,3 +309,32 @@ func TestJsonComposite_CircularEncoderTakesLooseRoot(t *testing.T) {
 		t.Errorf("circular encoder must take v: any:\n%s", body)
 	}
 }
+
+// scriptc fails to stringify a data type once a subtype with a function field was stored as it (SC3001); a TS-only
+// cast to an `unknown` parameter avoids that and leaves the JS call as is.
+func TestJsonComposite_EncoderStringifiesThroughUnknownCast(t *testing.T) {
+	root := &reflection.RunType{ID: "obj1", Kind: reflection.KindObjectLiteral}
+	for tag, primOp := range map[string]string{"jeCL": "prepareForJsonClone", "jeMU": "prepareForJsonMutate", "jeCO": "compactForJson"} {
+		rendered := entrymodules.Graph{}
+		rendered.Add(&entrymodules.Entry{Key: operations.PlainHash(primOp) + "_obj1", Kind: entrymodules.KindTypeFn})
+		tsBody := compositeEntryFor(t, tag, constants.EmitTS, root, rendered).ArgsText()
+		if !strings.Contains(tsBody, "return (JSON.stringify as (x: unknown) => string)(") {
+			t.Errorf("%s must stringify through the unknown cast:\n%s", tag, tsBody)
+		}
+		if !strings.Contains(tsBody, "(v){return JSON.stringify(") {
+			t.Errorf("%s plain JS must call JSON.stringify directly:\n%s", tag, tsBody)
+		}
+	}
+}
+
+// A void root is wrapped as `[undefined]`: no data type reaches the stringify, and an `unknown` cast would make scriptc
+// build the array literal on its dynamic tier.
+func TestJsonComposite_VoidRootEncoderStringifiesWithoutCast(t *testing.T) {
+	root := &reflection.RunType{ID: "vd3", Kind: reflection.KindVoid}
+	rendered := entrymodules.Graph{}
+	rendered.Add(&entrymodules.Entry{Key: operations.PlainHash("prepareForJsonClone") + "_vd3", Kind: entrymodules.KindTypeFn})
+	tsBody := compositeEntryFor(t, "jeCL", constants.EmitTS, root, rendered).ArgsText()
+	if strings.Contains(tsBody, "as (x: unknown) => string") || !strings.Contains(tsBody, "return JSON.stringify([") {
+		t.Errorf("void root encoder must stringify its wrap directly:\n%s", tsBody)
+	}
+}

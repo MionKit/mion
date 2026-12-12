@@ -341,18 +341,24 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 		return parsed + "return " + typedVar + "(w);"
 	}
 
+	// scriptc gives a data type upcast from a subtype with a function field a function slot, and refuses to stringify it
+	// (SC3001); an `unknown` parameter keeps the typed value out of that check. A wrapped void root holds no data type.
+	stringify := "JSON.stringify("
+	if !wrapRoot {
+		stringify = tsAnnIf(typed, "(") + "JSON.stringify" + tsAnnIf(typed, " as (x: unknown) => string)") + "("
+	}
 	var body string
 	switch composite.OpName {
 	case "jsonEncoder":
 		switch composite.Strategy {
 		case "clone":
 			// prepareForJsonClone builds a NEW value from the declared shape, so undeclared keys are dropped with no strip pass.
-			body = "return JSON.stringify(" + arrayWrap(wrap("pjsFn", "prepareForJsonClone", "v")) + ");"
+			body = "return " + stringify + arrayWrap(wrap("pjsFn", "prepareForJsonClone", "v")) + ");"
 		case "mutate":
-			body = "return JSON.stringify(" + arrayWrap(wrap("pjFn", "prepareForJsonMutate", "v")) + ");"
+			body = "return " + stringify + arrayWrap(wrap("pjFn", "prepareForJsonMutate", "v")) + ");"
 		case "compact":
 			// compactForJson emits declared props by position with no key names, so it strips undeclared keys like `clone`.
-			body = "return JSON.stringify(" + arrayWrap(wrap("cjFn", "compactForJson", "v")) + ");"
+			body = "return " + stringify + arrayWrap(wrap("cjFn", "compactForJson", "v")) + ");"
 		}
 		if circularSkeletonJS != "" {
 			ctx = append(ctx,
