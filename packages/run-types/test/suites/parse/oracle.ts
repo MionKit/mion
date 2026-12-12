@@ -75,9 +75,15 @@ export function expectValidationError<I = unknown>(fn: (v: I) => unknown, input:
   }
 }
 
-/** The reference parse rejects with a bare parse error: it validates the whole value, so it knows no path. **/
+/** The reference parse may reject with no path: on Node its validate sees the whole value, natively its restore may name one. **/
 export function expectOracleRejects<I = unknown>(fn: (v: I) => unknown, input: I): void {
-  expect(() => fn(input)).toThrow(new RegExp(`^${PARSE_VALIDATION_ERROR_PREFIX}$`));
+  let caught: unknown;
+  try {
+    fn(input);
+  } catch (err) {
+    caught = err;
+  }
+  expect(isParseValidationError(caught), String(caught)).toBe(true);
 }
 
 export function expectThrowsTypeError(fn: () => unknown): void {
