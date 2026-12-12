@@ -5,11 +5,11 @@ status: ready
 created: 2026-12-11
 ---
 
-# scriptc 0.5.1: report nine compiler bugs upstream
+# scriptc 0.5.1: report eleven compiler bugs upstream
 
 ## Why
 
-All nine forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
+All eleven forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
 `node_modules/.bin/scriptc build x.ts -o x`, run `./x`, compare with `node x.ts`. File each as a scriptc issue with
 the repro, then drop the matching mion workaround once a scriptc release fixes it.
 
@@ -196,3 +196,43 @@ mion workaround:
 - The `uniqueItems` and canonical JSON pure functions in `packages/run-types/src/runtypes/pure-fns-utils.ts`
   take `unknown`: pure functions are always called from untyped code. Under `target: 'scriptc'` the generated
   `uniqueItems` check is typed per item type instead, so it only reaches them for untyped items.
+
+## 10. A record keyed by a template literal does not compile under `--strict`
+
+Plain `scriptc build` accepts it; `--strict --tier static-only` refuses the type outright (SC2006), so even a
+function that only reads it cannot be typed.
+
+```ts
+const r: Record<`id_${string}`, number> = {};
+r['id_a'] = 1;
+console.log(Object.keys(r).length);
+// --strict: error SC2006: values of type 'Record<`id_${string}`, number>' cannot be compiled:
+// this index signature is outside the supported shape
+```
+
+mion workaround:
+
+- `Walker.useLooseInner` (`hasTemplateKeyedIndexSig`) keeps every JSON and unknown-keys function that reaches such
+  a record untyped, so it runs on the dynamic tier instead of failing the build.
+
+## 11. A keyed write into an object with declared fields and an index signature does not compile
+
+Any build, strict or not, refuses the write when a declared field's type differs from the index signature's value.
+
+```ts
+type Row = {a: string; [key: string]: number | string};
+const src: Row = {a: 'x', b: 2};
+const out: Row = {a: src.a};
+for (const k in src) {
+  if (k === 'a') continue;
+  out[k] = src[k]!;
+}
+console.log(Object.keys(out).length); // node: 2
+// error SC1090: dynamic keyed writes to '{ a: string; [key: string]: number | string }' (a declared field's
+// type cannot take the index signature's value at runtime) is not supported yet
+```
+
+mion workaround:
+
+- `Walker.useLooseInner` (`hasMixedIndexSigObject`) keeps every JSON and unknown-keys function that reaches such
+  an object untyped, so it runs on the dynamic tier instead of failing the build.
