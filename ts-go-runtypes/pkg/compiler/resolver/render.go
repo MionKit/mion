@@ -47,6 +47,7 @@ func (sess *Session) rtRenderOpts(sink *[]diagnostics.Diagnostic, rooted, proven
 		MaxUnknownKeys:     sess.opts.MaxUnknownKeys,
 		FixedTuples:        sess.opts.FixedTuples,
 		Scriptc:            sess.opts.Target.IsScriptc(),
+		ClassRegistrations: sess.classRegistrations(),
 		PatternGenFailures: sess.patternGenFailures,
 		RefTable:           sess.fullRefTable(),
 		// One predicate memo per dispatch, shared by every family collect: the predicates are emitter-independent.

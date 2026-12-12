@@ -146,14 +146,22 @@ func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 	if !canTypeRestoreObject(rt, ctx) {
 		return ""
 	}
-	return ctx.walker.tsAnn(": " + TypeRef(rt.ID))
+	return ctx.walker.tsAnn(": " + restoreObjectTypeRef(rt, ctx))
 }
 
 func restoreObjectInitCast(rt *reflection.RunType, ctx *EmitContext) string {
 	if !canTypeRestoreObject(rt, ctx) || !hasOptionalConstructorProp(rt, ctx) {
 		return ""
 	}
-	return ctx.walker.tsAnn(" as unknown as " + TypeRef(rt.ID))
+	return ctx.walker.tsAnn(" as unknown as " + restoreObjectTypeRef(rt, ctx))
+}
+
+// restoreObjectTypeRef types the rebuilt object: a registered class's data shape D_<id>, since its handler builds the instance.
+func restoreObjectTypeRef(rt *reflection.RunType, ctx *EmitContext) string {
+	if _, ok := scriptcClassReg(rt, ctx); ok {
+		return ClassDataRef(rt.ID)
+	}
+	return TypeRef(rt.ID)
 }
 
 func emitObjectRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {

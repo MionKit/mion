@@ -1,6 +1,9 @@
 package typefunctions
 
 import (
+	"strings"
+
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -43,12 +46,69 @@ func userClassName(rt *reflection.RunType) string {
 	return name
 }
 
-// registryClassName is "" under scriptc: `registerClassSerializer` does not compile there, so classes go structural.
+// ClassRegistration is a class a `registerClassSerializer` call registers, as scriptc's typed class arms read it.
+// Under scriptc the arms decide at build time: an unregistered class stays structural, a registered one calls its
+// typed handler `__rtcs_<id>` (the `h/<id>` module) instead of the runtime registry.
+type ClassRegistration struct {
+	// HasSerialize says the handler declares `serialize`: encode calls it and decode hands it the raw wire.
+	HasSerialize bool
+	// HasDeserialize says the handler declares `deserialize`; without it the class is built with `new cls()`.
+	HasDeserialize bool
+	// SerializeID is the type id of what `serialize` returns, "" when it returns `any` / `unknown`.
+	SerializeID string
+	// TypeImport is the type-only import naming the class as ClassRef(id), from a module one directory under the gen root.
+	TypeImport string
+}
+
+// ClassRef is the local name the t/ and h/ modules import a registered class under.
+func ClassRef(typeID string) string {
+	return "C_" + typeID
+}
+
+// ClassDataRef names a registered class's data type: its declared properties, as decode restores them.
+func ClassDataRef(typeID string) string {
+	return constants.ClassDataRefPrefix + typeID
+}
+
+// ClassHandlerRef names a registered class's typed handler: `.ser(v)` and `.des(data)`.
+func ClassHandlerRef(typeID string) string {
+	return constants.ClassHandlerRefPrefix + typeID
+}
+
+// ClassHandlerRefsIn lists the type ids whose handler `__rtcs_<id>` text names.
+func ClassHandlerRefsIn(text string) []string {
+	return prefixedRefsIn(text, constants.ClassHandlerRefPrefix)
+}
+
+// ClassDataRefsIn lists the type ids whose data type `D_<id>` text names.
+func ClassDataRefsIn(text string) []string {
+	return prefixedRefsIn(text, constants.ClassDataRefPrefix)
+}
+
+// registryClassName is "" under scriptc, where a registered class calls its typed handler and no registry is read.
 func registryClassName(rt *reflection.RunType, ctx *EmitContext) string {
 	if ctx.Scriptc() {
 		return ""
 	}
 	return userClassName(rt)
+}
+
+// scriptcClassReg is the registration a scriptc class arm compiles through, false for an unregistered or off-scriptc class.
+func scriptcClassReg(rt *reflection.RunType, ctx *EmitContext) (ClassRegistration, bool) {
+	if rt == nil || rt.SubKind != reflection.SubKindNone || userClassName(rt) == "" {
+		return ClassRegistration{}, false
+	}
+	return ctx.ClassRegistration(rt.ID)
+}
+
+// classSerializeExpr is the typed handler's `serialize` call on v.
+func classSerializeExpr(rt *reflection.RunType, v string) string {
+	return ClassHandlerRef(rt.ID) + ".ser(" + v + ")"
+}
+
+// classDeserializeExpr is the typed handler's rebuild of v into the class.
+func classDeserializeExpr(rt *reflection.RunType, v string) string {
+	return ClassHandlerRef(rt.ID) + ".des(" + v + ")"
 }
 
 // classSerializerLookup returns the local name holding the custom serializer for typeID plus the inline
@@ -81,6 +141,12 @@ func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 	if structural.Type == CodeNS {
 		return structural
 	}
+	if registration, ok := scriptcClassReg(rt, ctx); ok {
+		if !registration.HasSerialize {
+			return structural
+		}
+		return RTCode{Code: v + " = " + classSerializeExpr(rt, v), Type: CodeS}
+	}
 	className := registryClassName(rt, ctx)
 	if className == "" {
 		return structural
@@ -103,6 +169,12 @@ func wrapPrepareWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 func wrapSafeWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v string, structural RTCode) RTCode {
 	if structural.Type == CodeNS {
 		return structural
+	}
+	if registration, ok := scriptcClassReg(rt, ctx); ok {
+		if !registration.HasSerialize {
+			return structural
+		}
+		return RTCode{Code: "return " + classSerializeExpr(rt, v), Type: CodeRB}
 	}
 	className := registryClassName(rt, ctx)
 	if className == "" {
@@ -136,6 +208,9 @@ func wrapRestoreWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 	if structural.Type == CodeNS {
 		return structural
 	}
+	if registration, ok := scriptcClassReg(rt, ctx); ok {
+		return scriptcClassRestore(rt, ctx, registration, v, structural.Code)
+	}
 	className := registryClassName(rt, ctx)
 	if className == "" {
 		return structural
@@ -150,6 +225,27 @@ func wrapRestoreWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v 
 	structuralThenRebuild += "if (" + csVar + ") " + custom
 	branch := decl + ";if (" + csVar + " && " + csVar + ".serialize) {" + custom + "} else {" + structuralThenRebuild + "}"
 	return RTCode{Code: branch, Type: CodeS}
+}
+
+// scriptcClassRebuild rebinds v to the class: the handler takes the raw wire when it owns the shape (serialize),
+// else the structural decode runs first so nested props are restored.
+func scriptcClassRebuild(rt *reflection.RunType, registration ClassRegistration, v string, structural string) string {
+	rebuild := v + " = " + classDeserializeExpr(rt, v)
+	if registration.HasSerialize || structural == "" {
+		return rebuild
+	}
+	return terminated(structural) + rebuild
+}
+
+// scriptcClassRestore is scriptcClassRebuild as a statement, returning the instance straight from the handler at a
+// typed-result root (Walker.returnsRegisteredClass) so it never passes through the untyped `v`.
+func scriptcClassRestore(rt *reflection.RunType, ctx *EmitContext, registration ClassRegistration, v string, structural string) RTCode {
+	rebuild := scriptcClassRebuild(rt, registration, v, structural)
+	if ctx.walker == nil || len(ctx.walker.Stack) != 1 || !ctx.walker.returnsRegisteredClass() {
+		return RTCode{Code: rebuild, Type: CodeS}
+	}
+	prefix, _ := strings.CutSuffix(rebuild, v+" = "+classDeserializeExpr(rt, v))
+	return RTCode{Code: prefix + "return " + classDeserializeExpr(rt, v) + ";", Type: CodeRB}
 }
 
 // sanitizeIdent maps an arbitrary name to a JS-identifier-safe token for a generated local variable,

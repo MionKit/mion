@@ -200,6 +200,8 @@ type Walker struct {
 	PatternGenFailures map[string]formats.PatternGenFailure
 	// MaxUnknownKeys mirrors RenderOpts.MaxUnknownKeys, read through EmitContext.MaxUnknownKeys.
 	MaxUnknownKeys int
+	// ClassRegistrations mirrors RenderOpts.ClassRegistrations, read through EmitContext.ClassRegistration.
+	ClassRegistrations map[string]ClassRegistration
 	// FixedTuples mirrors RenderOpts.FixedTuples, read through EmitContext.FixedTuples.
 	FixedTuples bool
 	// Scriptc mirrors RenderOpts.Scriptc, read through EmitContext.Scriptc.
@@ -839,11 +841,27 @@ func (w *Walker) innerResultAnn() string {
 	if w.useLooseInner() {
 		return w.tsAnn(": any")
 	}
+	if w.returnsRegisteredClass() {
+		return w.tsAnn(": " + TypeRef(w.RootType.ID))
+	}
 	result := innerResultFor(w.FamilyTag, w.RootType.ID, w.TypedInput())
 	if result == "" {
 		return ""
 	}
 	return w.tsAnn(": " + result)
+}
+
+// returnsRegisteredClass is a loose decoder of a scriptc-registered class root: its inner fn returns the typed
+// handler's instance as T_<id>, since a class instance returned as `any` lands on scriptc's dynamic tier.
+func (w *Walker) returnsRegisteredClass() bool {
+	if !w.Scriptc || w.RootType == nil || w.RootType.Kind != reflection.KindClass || w.RootType.SubKind != reflection.SubKindNone {
+		return false
+	}
+	if _, ok := w.ClassRegistrations[w.RootType.ID]; !ok {
+		return false
+	}
+	sig, ok := signatureForVariant(w.FamilyTag, w.TypedInput())
+	return ok && sig.loose && innerResultFor(w.FamilyTag, w.RootType.ID, true) == TypeRef(w.RootType.ID)
 }
 
 // ClosureTypes is the factory's typed parameter and return annotations, empty unless typed.

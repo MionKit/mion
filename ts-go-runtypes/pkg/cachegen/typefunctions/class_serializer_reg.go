@@ -1,7 +1,6 @@
 package typefunctions
 
 import (
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -33,9 +32,6 @@ func (ClassSerializerRegEmitter) IsRTInlined(ctx *InlineContext) bool {
 // to runtime cls.name, exactly as the codec side skips its registry branch.
 func (ClassSerializerRegEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, expectedCType CodeType) RTCode {
 	name := userClassName(rt)
-	if ctx.Scriptc() {
-		ctx.EmitDiagnostic(diagnostics.CodeMarkerScriptcClassSerializerIgnored, rt.TypeName)
-	}
 	if name == "" {
 		return RTCode{Code: "return null;", Type: CodeRB}
 	}

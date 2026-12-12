@@ -286,8 +286,11 @@ func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMo
 			// Iterable ↔ array-of-entries transforms on both halves.
 			return false
 		case reflection.SubKindNone:
-			// A named class's registry branch is never identity; an anonymous one, or any under scriptc, is structural.
+			// A named class's registry branch is never identity; under scriptc only a registered class's handler call is.
 			if registryClassName(rt, ctx) != "" {
+				return false
+			}
+			if registration, ok := scriptcClassReg(rt, ctx); ok && (mode == noopModeRestore || registration.HasSerialize) {
 				return false
 			}
 			return jsonNoopObjectChildren(objectMembers(rt), ctx, mode, visited)

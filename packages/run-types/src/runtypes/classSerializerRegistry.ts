@@ -90,10 +90,8 @@ interface ClassSerializerIdentity {
 // reflection tuple carries the bare type id as its key — cache keys are alphanumeric with exactly one `_` in fn
 // keys, so the underscore split is unambiguous. Without a plugin there is no id to key on, and the emitted
 // codecs could never match the registration anyway, so it throws.
-function classSerializerIdentity(
-  id: InjectTypeFnArgs<unknown, 'classSerializerReg'> | string | undefined,
-  cls: AnyClass
-): ClassSerializerIdentity {
+// oxfmt-ignore
+function classSerializerIdentity(id: InjectTypeFnArgs<unknown, 'classSerializerReg'> | string | undefined, cls: AnyClass): ClassSerializerIdentity { // scriptc-allow SC6107
   if (isEntryTuple(id)) {
     initFromTuple(id);
     const key = entryTupleKey(id);
@@ -114,7 +112,8 @@ function classSerializerIdentity(
 // `utl.getClassSerializer('<id>', '<className>')`. A legacy reflection tuple has no card, so its reflected node
 // supplies the same string; the manual bare-string-id path has neither and falls back to runtime `cls.name`
 // (documented: not minification-safe).
-function classSerializerName(identity: ClassSerializerIdentity, cls: AnyClass): string | undefined {
+// oxfmt-ignore
+function classSerializerName(identity: ClassSerializerIdentity, cls: AnyClass): string | undefined { // scriptc-allow SC6107
   if (identity.entryKey !== undefined) {
     // Raw cache read, not getRT: the name rides the entry's typeName slot, so the card's fn never materializes.
     const typeName = getRTFnCaches().rtFnsCache[identity.entryKey]?.typeName;
@@ -165,25 +164,26 @@ export function registerClassSerializer<T>(
  *  EVERY instantiation of a generic class (generics are erased at runtime — same class object) through the
  *  class-name fallback lane. Re-registering the same class updates the handlers everywhere and never drops
  *  previously covered keys. */
-export function registerClassSerializer<T>(
-  cls: AnyClass<T>,
-  handler?: ClassSerializerHandler<T>,
-  id?: InjectTypeFnArgs<T, 'classSerializerReg'> | string
-): void {
+// The body is untyped: a generic body casting `DataOnly<T>` does not compile in scriptc. Under `--target scriptc`
+// the build rewrites each call to a typed generated register fn, so this body never runs there.
+// oxfmt-ignore
+export function registerClassSerializer(cls: unknown, handler?: unknown, id?: unknown): void { // scriptc-allow SC6107
   if (typeof cls !== 'function') throw new Error('registerClassSerializer: cls must be a class constructor');
-  const identity = classSerializerIdentity(id, cls);
-  let state = classStates.get(cls);
+  const classRef = cls as AnyClass;
+  const handlers = handler as ClassSerializerEntry | undefined;
+  const identity = classSerializerIdentity(id as InjectTypeFnArgs<unknown, 'classSerializerReg'> | string | undefined, classRef);
+  let state = classStates.get(classRef);
   if (!state) {
-    state = {entry: {cls}, keys: new Set()};
-    classStates.set(cls, state);
+    state = {entry: {cls: classRef}, keys: new Set()};
+    classStates.set(classRef, state);
   }
   // One shared entry object per class: id lane and name lane point at it, so
   // the LAST registration's handlers win for every key at once.
-  state.entry.serialize = handler?.serialize as ((instance: any) => unknown) | undefined;
-  state.entry.deserialize = handler?.deserialize as ((data: any) => any) | undefined;
+  state.entry.serialize = handlers?.serialize;
+  state.entry.deserialize = handlers?.deserialize;
   state.keys.add(identity.typeId);
   classSerializers.set(identity.typeId, state.entry);
-  const name = classSerializerName(identity, cls);
+  const name = classSerializerName(identity, classRef);
   if (name && state.name === undefined) {
     state.name = name;
     indexByName(name, state.entry);

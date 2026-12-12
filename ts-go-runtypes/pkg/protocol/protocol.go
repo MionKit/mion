@@ -250,6 +250,27 @@ type Site struct {
 	// canonical decimal text, "" when the site carries none; it seeds the pattern mockSample pools for the types
 	// this site demands. Resolver-internal and never serialized: the JS host has no use for it.
 	MockSeed string `json:"-"`
+	// ClassReg is what a `registerClassSerializer` site registers, read only under `target: 'scriptc'`; nil
+	// elsewhere. Resolver-internal and never serialized.
+	ClassReg *ClassRegistration `json:"-"`
+}
+
+// ClassRegistration is one `registerClassSerializer(cls, handler?)` call as scriptc's typed class arm needs it.
+type ClassRegistration struct {
+	// HasSerialize / HasDeserialize say which handler halves the passed object literal declares.
+	HasSerialize   bool
+	HasDeserialize bool
+	// SerializeID is the type id of what `serialize` returns, "" when it has none or returns `unknown` / `any`.
+	SerializeID string
+	// ImportFrom is the class's module: an absolute source path or a bare package specifier; ImportName its export
+	// name ("default" for a default export). Both "" when ImportProblem is set.
+	ImportFrom string
+	ImportName string
+	// ImportProblem says why generated code cannot name the class; "" when it can.
+	ImportProblem string
+	// CalleeStart / CalleeEnd are the byte span of the written callee, rewritten to the typed register fn.
+	CalleeStart int
+	CalleeEnd   int
 }
 
 // SiteDemand is one cache entry a createX site requires: FamilyTag/VariantSuffix/Options drive the emitter's

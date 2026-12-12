@@ -631,6 +631,7 @@ func (sess *Session) opScanFiles(request protocol.Request, metrics *protocol.Met
 	combinedDiagnostics = append(combinedDiagnostics, sess.checkApiTypeImports(request.Files)...)
 	combinedDiagnostics = append(combinedDiagnostics, sess.checkDrizzleFiles(request.Files)...)
 	allReplacements := append(append(append(append([]protocol.Replacement(nil), pureFnReplacements...), batchReplacements...), apiReplacements...), sess.collectOverrideReplacements(request.Files)...)
+	allReplacements = append(allReplacements, sess.classRegReplacements(sites)...)
 	response := protocol.Response{
 		Sites:         sess.stampSiteModules(sites),
 		Replacements:  allReplacements,
@@ -888,6 +889,7 @@ func (sess *Session) opTransform(request protocol.Request, metrics *protocol.Met
 	sess.noteOwnBatches(transformBatchSites)
 	_, apiDiagnostics, apiReplacements := sess.extractApiSitesForScan(request.Files)
 	allReplacements := append(append(append(append([]protocol.Replacement(nil), pureFnReplacements...), batchReplacements...), apiReplacements...), sess.collectOverrideReplacements(request.Files)...)
+	allReplacements = append(allReplacements, sess.classRegReplacements(sites)...)
 	allReplacements = append(allReplacements, sess.routerInitReplacements(request.Files)...)
 	sites = sess.stampSiteModules(sites)
 	addedRunTypes := len(sess.cache.Added(before)) > 0

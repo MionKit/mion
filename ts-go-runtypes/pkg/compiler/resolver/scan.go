@@ -3,6 +3,7 @@ package resolver
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -343,6 +344,8 @@ type pendingCall struct {
 	// mockSeed is the literal mock.seed hint from a CompTimeHints options slot, "" for none.
 	mockSeed     string
 	typeArgument *checker.Type
+	// classReg is a registerClassSerializer site's registration under scriptc, nil elsewhere.
+	classReg *pendingClassReg
 	// owner is the checker that materialized typeArgument, and projection must run under it: types from
 	// different checkers never mix (upstream contract on Program.GetTypeCheckerForFile).
 	owner *checker.Checker
@@ -408,6 +411,14 @@ func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagno
 		))
 	}
 	sess.rememberIDOrigin(id, pending)
+	var classReg *protocol.ClassRegistration
+	if pending.classReg != nil {
+		registration := pending.classReg.reg
+		if pending.classReg.serializeType != nil {
+			registration.SerializeID = sess.cache.AssignIDUnder(pending.owner, pending.classReg.serializeType)
+		}
+		classReg = &registration
+	}
 
 	return protocol.Site{
 		File:          pending.file,
@@ -421,6 +432,7 @@ func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagno
 		TrailingComma: pending.trailingComma,
 		NoArgList:     pending.noArgList,
 		MockSeed:      pending.mockSeed,
+		ClassReg:      classReg,
 	}, diags, true
 }
 
@@ -834,8 +846,15 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 	if len(fnIds) > 1 {
 		multiFnIds = fnIds
 	}
+	var classReg *pendingClassReg
+	if scriptcMode && slices.Contains(injectionFnKeys, classSerializerRegFnKey) {
+		var regDiags []diagnostics.Diagnostic
+		classReg, regDiags = state.readClassRegistration(file, call, typeArgument)
+		diags = append(diags, regDiags...)
+	}
 	pos, noArgList := injectionPos(call)
 	return pendingCall{
+		classReg:      classReg,
 		file:          file,
 		site:          textpos.NodeSite(file, sourceFile, call),
 		pos:           pos,

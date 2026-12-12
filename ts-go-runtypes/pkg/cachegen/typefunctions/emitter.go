@@ -439,9 +439,18 @@ func (ctx *EmitContext) JSEngine() jsengine.Engine {
 	return ctx.walker.JSEngine
 }
 
-// Scriptc reports the scriptc target, where no class-serializer registry is consulted.
+// Scriptc reports the scriptc target, where class arms decide at build time from the registrations.
 func (ctx *EmitContext) Scriptc() bool {
 	return ctx.walker != nil && ctx.walker.Scriptc
+}
+
+// ClassRegistration is the registration of class type id under scriptc; false off scriptc or when nothing registers it.
+func (ctx *EmitContext) ClassRegistration(typeID string) (ClassRegistration, bool) {
+	if !ctx.Scriptc() {
+		return ClassRegistration{}, false
+	}
+	registration, ok := ctx.walker.ClassRegistrations[typeID]
+	return registration, ok
 }
 
 // FixedTuples reports the full-length tuple wire scriptc's typed parse reads; off emits the short form.

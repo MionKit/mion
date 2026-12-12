@@ -97,6 +97,12 @@ type Entry struct {
 	TypeImports []string
 	// WireTypeImports are the type ids whose JSON wire type modules (`w/<id>`) this entry names, imported type-only.
 	WireTypeImports []string
+	// DataTypeImports are the class type ids whose data type modules (`d/<id>`) this entry names, imported type-only.
+	DataTypeImports []string
+	// HandlerImports are the class type ids whose typed handlers (`h/<id>`) this entry calls (target scriptc).
+	HandlerImports []string
+	// ModuleBody, on a KindTypeDecl, replaces the type alias export with this source: a class's handler module.
+	ModuleBody string
 	// Ambient are free names the typed text only reads under `typeof`, declared `unknown` at module top (emitMode ts).
 	Ambient []string
 	// TypeText, TypeDoc and FormatImports are a KindTypeDecl's printed type, its doc line and the format brand imports.
@@ -269,6 +275,16 @@ func ImportSpecifier(basename string) string {
 	return constants.EntryModulePrefix + basename + constants.EntryModuleSuffix
 }
 
+// ClassDataDeclKey is the key, and module basename, of a registered class's data type module (target scriptc).
+func ClassDataDeclKey(typeID string) string {
+	return constants.ClassDataModuleDir + "/" + typeID
+}
+
+// ClassHandlerDeclKey is the key, and module basename, of a registered class's handler module (target scriptc).
+func ClassHandlerDeclKey(typeID string) string {
+	return constants.ClassHandlerModuleDir + "/" + typeID
+}
+
 // Grouping returns the bundle basename for an entry with no Module, or empty for its own module; nil means per-entry.
 type Grouping func(*Entry) string
 
@@ -278,6 +294,12 @@ func ExportName(entry *Entry) string {
 	if entry.Kind == KindTypeDecl {
 		if id, ok := strings.CutPrefix(entry.Key, constants.WireTypeModuleDir+"/"); ok {
 			return constants.WireTypeRefPrefix + id
+		}
+		if id, ok := strings.CutPrefix(entry.Key, constants.ClassDataModuleDir+"/"); ok {
+			return constants.ClassDataRefPrefix + id
+		}
+		if id, ok := strings.CutPrefix(entry.Key, constants.ClassHandlerModuleDir+"/"); ok {
+			return constants.ClassHandlerRefPrefix + id
 		}
 		return constants.TypeRefPrefix + strings.TrimPrefix(entry.Key, constants.TypeModuleDir+"/")
 	}
@@ -544,6 +566,7 @@ func renderModule(graph Graph, entry *Entry, order levels, groupOf map[string]st
 	}
 	body.WriteString(imports.String())
 	body.WriteString(typeImportLines(graph, entry.TypeImports, entry.WireTypeImports, typed))
+	body.WriteString(classImportLines(graph, entry.DataTypeImports, entry.HandlerImports, typed))
 
 	// The deps thunk never includes self, every consumer of the tuple already holding it; a dep-less entry
 	// leaves the slot a JS array hole.
@@ -607,12 +630,14 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 	var imports strings.Builder
 	var body strings.Builder
 	imported := make(map[string]bool)
-	var typeImports, wireTypeImports, ambient []string
+	var typeImports, wireTypeImports, dataTypeImports, handlerImports, ambient []string
 	for memberIndex, key := range members {
 		entry := graph[key]
 		exportName := ExportName(entry)
 		typeImports = append(typeImports, entry.TypeImports...)
 		wireTypeImports = append(wireTypeImports, entry.WireTypeImports...)
+		dataTypeImports = append(dataTypeImports, entry.DataTypeImports...)
+		handlerImports = append(handlerImports, entry.HandlerImports...)
 		ambient = append(ambient, entry.Ambient...)
 		if entry.Kind == KindMissing {
 			body.WriteString(missingExport(entry, typed))
@@ -656,7 +681,8 @@ func renderBundle(graph Graph, name string, memberKeys []string, order levels, g
 		}
 		body.WriteString(export)
 	}
-	return withTypedHeader(imports.String()+typeImportLines(graph, typeImports, wireTypeImports, typed)+body.String(), ambientLines(ambient), typed), nil
+	return withTypedHeader(imports.String()+typeImportLines(graph, typeImports, wireTypeImports, typed)+
+		classImportLines(graph, dataTypeImports, handlerImports, typed)+body.String(), ambientLines(ambient), typed), nil
 }
 
 // kindSlot renders tuple slot 0: the numeric kind, or the quoted family tag for a type-fn entry.
@@ -857,6 +883,28 @@ func typeImportLines(graph Graph, typeIDs []string, wireTypeIDs []string, typed 
 	return lines.String()
 }
 
+// classImportLines imports registered classes' data types (type-only) and typed handlers (values), sorted.
+func classImportLines(graph Graph, dataIDs []string, handlerIDs []string, typed bool) string {
+	if !typed {
+		return ""
+	}
+	var lines strings.Builder
+	write := func(ids []string, keyOf func(string) string, clause string) {
+		sorted := slices.Clone(ids)
+		sort.Strings(sorted)
+		for _, typeID := range slices.Compact(sorted) {
+			key := keyOf(typeID)
+			if graph[key] == nil {
+				continue
+			}
+			lines.WriteString(clause + "{" + ExportName(graph[key]) + "} from " + jsquote.Single(ImportSpecifier(key)) + ";\n")
+		}
+	}
+	write(dataIDs, ClassDataDeclKey, "import type ")
+	write(handlerIDs, ClassHandlerDeclKey, "import ")
+	return lines.String()
+}
+
 // runtimeTypeModules lists, per module, the run-types types generated text may name.
 var runtimeTypeModules = []struct {
 	module string
@@ -925,8 +973,16 @@ func renderTypeDecl(entry *Entry) string {
 		}
 		body.WriteString("import type {" + name + "} from " + jsquote.Single(ImportSpecifier(WireTypeDeclKey(typeID))) + ";\n")
 	}
+	for _, typeID := range entry.DataTypeImports {
+		if name := constants.ClassDataRefPrefix + typeID; name != selfName {
+			body.WriteString("import type {" + name + "} from " + jsquote.Single(ImportSpecifier(ClassDataDeclKey(typeID))) + ";\n")
+		}
+	}
 	for _, line := range entry.FormatImports {
 		body.WriteString(line + "\n")
+	}
+	if entry.ModuleBody != "" {
+		return withTypedHeader(body.String()+entry.ModuleBody, nil, true)
 	}
 	if entry.TypeDoc != "" {
 		body.WriteString("/** " + strings.ReplaceAll(entry.TypeDoc, "*/", "*\\/") + " */\n")

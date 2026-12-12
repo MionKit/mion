@@ -64,8 +64,11 @@ type RenderOpts struct {
 	MaxUnknownKeys int
 	// FixedTuples mirrors the resolver knob: the fixed-length tuple wire, read through EmitContext.FixedTuples.
 	FixedTuples bool
-	// Scriptc mirrors the scriptc target: user classes encode and decode structurally, read through EmitContext.Scriptc.
+	// Scriptc mirrors the scriptc target, read through EmitContext.Scriptc.
 	Scriptc bool
+	// ClassRegistrations are the classes a registerClassSerializer call registers, by type id; set under scriptc only,
+	// where the class arms call the typed handler, read through EmitContext.ClassRegistration.
+	ClassRegistrations map[string]ClassRegistration
 	// ProvenanceSites maps an entry (ProvenanceKey) to the sites whose TYPE reaches it, as throw messages and pure-fn deps name.
 	ProvenanceSites map[string][]diagnostics.Site
 	// RootedSites keeps the sites that NAME the id, the only ones a walk reports at; ReportReachedFindings covers the rest.
@@ -583,7 +586,8 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	// An option variant is one cheap extra root, so it stays session-rendered.
 	// The armed circular variant shares the PLAIN basename with a different body, so it must never touch that cache.
 	cacheTag := settings.Tag
-	diskCacheable := !rejectCircular && variantSuffix == ""
+	// A program's class registrations reshape bodies the (id, tag) key cannot tell apart, so they bypass the disk cache.
+	diskCacheable := !rejectCircular && variantSuffix == "" && len(opts.ClassRegistrations) == 0
 	if diskCacheable {
 		if cached, ok := tryReadCachedEntry(runType, settings, cacheTag, innerPrefix, opts); ok {
 			// CrossFamilyRefs and IsNoop are persisted, so a hit returns what a fresh walk would.
@@ -629,6 +633,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 	walker.MaxUnknownKeys = opts.MaxUnknownKeys
 	walker.FixedTuples = opts.FixedTuples
 	walker.Scriptc = opts.Scriptc
+	walker.ClassRegistrations = opts.ClassRegistrations
 	provenanceKey := ProvenanceKey(runType.ID, settings.Tag)
 	if opts.ProvenanceSites != nil {
 		walker.rootProvenance = opts.ProvenanceSites[provenanceKey]
