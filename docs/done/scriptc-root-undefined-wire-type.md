@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-12
 ---
 
@@ -50,4 +50,14 @@ decoder's `v as W_RKq6VvI` natively, throws a `TypeError`, and the decoder repor
   `undefined` / `void` decodes, both call shapes; in `SUITES` and in the strict lane with `plainBuild: true`
   (`--target scriptc`, built without `--strict`, no pin).
 - Tests: Go unit test (undefined + void roots skip the delegate, an object root keeps it); the scriptc suites lane.
-- Docs: none, the guide's limits never listed this generator bug.
+- Docs: none for the generator bug, the guide's limits never listed it.
+
+## Shipped
+
+- As planned, plus: scriptc refuses to read a `void` call's result (`SC1090`), so `scriptcTargetWire` only calls the
+  `void` decoder, and the guide's Compiler Limits (JSON and parse row) says so.
+- Known mismatch left in place: the `[null]` wrap lives in the JSON composite, outside `W_<id>`, so the restore's real
+  input is the wrapped wire, not `W_<id>`. The skip in `typedDelegateOptions` is a narrow patch; the wire-shape model
+  todo should own the envelope and drop it.
+- Measured with the new lane: all 7 strict-lane suites build plain from `--target scriptc` output and pass natively
+  (43 tests); strict pins unchanged.
