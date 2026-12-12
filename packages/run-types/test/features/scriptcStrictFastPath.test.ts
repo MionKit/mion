@@ -333,6 +333,85 @@ describe('scriptc strict typed fast path', () => {
     }
   });
 
+  // One case per shape that used to run untyped under scriptc: encode, decode, parse and removeUnknownKeys.
+  // No optional or rest tuple: scriptc 0.5.1 cannot hold one in user code (SC2001).
+  it('a discriminated union of objects and a string encodes, decodes and parses typed on static <T>() and reflection (val) forms', () => {
+    type Figure = string | {kind: 'circle'; r: number} | {kind: 'square'; side: number; at?: Date};
+    const values: Figure[] = [
+      'none',
+      {kind: 'circle', r: 2},
+      {kind: 'square', side: 3, at: new Date('2026-01-02T00:00:00.000Z')},
+    ];
+    const sample = values[1]!;
+    for (const value of values) {
+      const json = createJsonEncoderFn<Figure>()(value)!;
+      expect(createJsonEncoderFn(sample)(value)).toBe(json);
+      expect(createJsonDecoderFn<Figure>()(json)).toStrictEqual(value);
+      expect(createJsonDecoderFn(sample)(json)).toStrictEqual(value);
+      expect(createJsonParseFn<Figure>()(json)).toStrictEqual(value);
+      expect(createJsonParseFn(sample)(json)).toStrictEqual(value);
+    }
+  });
+
+  // An inherited name such as `constructor` needs an own-property check, which scriptc runs dynamic: not here.
+  it('an optional quoted property name round-trips on static <T>() and reflection (val) forms', () => {
+    interface Labeled {
+      id: number;
+      'two words'?: number;
+    }
+    const value: Labeled = {id: 1, 'two words': 2};
+    const json = createJsonEncoderFn<Labeled>()(value)!;
+    expect(createJsonEncoderFn(value)(value)).toBe(json);
+    expect(createJsonDecoderFn<Labeled>()(json)['two words']).toBe(2);
+    expect(createJsonDecoderFn(value)(json)['two words']).toBe(2);
+    expect(createJsonParseFn<Labeled>()(json)['two words']).toBe(2);
+    expect(createJsonParseFn(value)(json)['two words']).toBe(2);
+    expect(createRemoveUnknownKeysFn<Labeled>()(value)).toStrictEqual(value);
+    expect(createRemoveUnknownKeysFn(value)(value)).toStrictEqual(value);
+  });
+
+  it('a branded string root decodes and parses typed on static <T>() and reflection (val) forms', () => {
+    const id: TF.UUIDv4 = '3b241101-e2bb-4255-8caf-4136c566a962';
+    const json = createJsonEncoderFn<TF.UUIDv4>()(id)!;
+    expect(createJsonDecoderFn<TF.UUIDv4>()(json)).toBe(id);
+    expect(createJsonDecoderFn(id)(json)).toBe(id);
+    expect(createJsonParseFn<TF.UUIDv4>()(json)).toBe(id);
+    expect(createJsonParseFn(id)(json)).toBe(id);
+  });
+
+  it('a string-keyed record round-trips typed on static <T>() and reflection (val) forms', () => {
+    type Stock = Record<string, LineItem>;
+    const value: Stock = {a: {sku: 'A1', qty: 2, price: 9.5}, b: {sku: 'B2', qty: 1, price: 4.25}};
+    const json = createJsonEncoderFn<Stock>()(value)!;
+    expect(createJsonEncoderFn(value)(value)).toBe(json);
+    expect(createJsonDecoderFn<Stock>()(json)).toStrictEqual(value);
+    expect(createJsonDecoderFn(value)(json)).toStrictEqual(value);
+    expect(createJsonParseFn<Stock>()(json)).toStrictEqual(value);
+    expect(createJsonParseFn(value)(json)).toStrictEqual(value);
+    expect(createRemoveUnknownKeysFn<Stock>()(value)).toStrictEqual(value);
+    expect(createRemoveUnknownKeysFn(value)(value)).toStrictEqual(value);
+  });
+
+  it('removeUnknownKeys copies Map, Set and optional properties typed on static <T>() and reflection (val) forms', () => {
+    interface Basket {
+      tags: Set<string>;
+      counts: Map<string, LineItem>;
+      note?: string;
+    }
+    const value: Basket = {tags: new Set(['x']), counts: new Map([['a', {sku: 'A1', qty: 2, price: 9.5}]]), note: 'n'};
+    expect(createRemoveUnknownKeysFn<Basket>()(value)).toStrictEqual(value);
+    expect(createRemoveUnknownKeysFn(value)(value)).toStrictEqual(value);
+  });
+
+  it('undefined and no-data union properties decode on static <T>() and reflection (val) forms', () => {
+    expect(createJsonDecoderFn<undefined>()('[null]')).toBe(undefined);
+    expect(createJsonDecoderFn(undefined)('[null]')).toBe(undefined);
+    type Buffered = {x: ArrayBufferLike; y: number};
+    const buffered: Buffered = {x: new ArrayBuffer(2), y: 5};
+    expect(createJsonDecoderFn<Buffered>()('{"y":5}').y).toBe(5);
+    expect(createJsonDecoderFn(buffered)('{"y":5}').y).toBe(5);
+  });
+
   // One case per factory: scriptc counts a dynamic call once per function.
   // Reuses types and options from the cases above, so the strict pin measures the call, not new generated code.
   it('inline createJsonEncoderFn<T>()(v) and createJsonEncoderFn(val)(v)', () => {
