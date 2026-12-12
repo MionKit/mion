@@ -13,8 +13,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 )
 
-// isProjectFile: file belongs to the package being built, so a generated module imports it by path. A served
-// package's own files never are: a consumer reaches them through the package's public entries.
+// isProjectFile: a project file is imported by path; a served package's never is, consumers use its public entries.
 func (ctx *resolveCtx) isProjectFile(file string) bool {
 	if ctx.served {
 		return false
@@ -32,9 +31,7 @@ func (ctx *resolveCtx) isProjectFile(file string) bool {
 	return (inside || ctx.projectRoot == "") && !strings.Contains("/"+rel, "/node_modules/")
 }
 
-// publicSpecifier is `<package>` or `<package>/<subpath>` whose entry exports exportName from file (empty: file
-// itself is the entry), empty when no entry the package.json `exports` lists does. An entry is read through its
-// TypeScript source condition, the one a mion package ships beside its build.
+// publicSpecifier is the `<package>[/<subpath>]` whose entry exports exportName from file (empty: file is the entry).
 func (ctx *resolveCtx) publicSpecifier(file, exportName string) string {
 	key := file + "#" + exportName
 	if spec, ok := ctx.publicSpecs[key]; ok {
@@ -102,8 +99,7 @@ func hasSubpathKeys(exports map[string]any) bool {
 	return false
 }
 
-// sourceTarget is the file a conditions object resolves to for reading types: its first TypeScript source,
-// `source` first, else its first declaration file.
+// sourceTarget prefers a TypeScript source, `source` first (a mion package ships it beside its build), else a .d.ts.
 func sourceTarget(target any) string {
 	if file := conditionTarget(target, isTypeScriptSource); file != "" {
 		return file
@@ -234,8 +230,7 @@ func reexportedName(exportDecl *ast.ExportDeclaration, name string) string {
 	return ""
 }
 
-// resolveRelative resolves a relative specifier the way TypeScript does for types: the file as written, a `.js` /
-// `.mjs` / `.cjs` file's source or declaration, no extension, or a directory's index.
+// resolveRelative resolves a relative specifier the way TypeScript does for types.
 func (ctx *resolveCtx) resolveRelative(from, spec string) string {
 	if !strings.HasPrefix(spec, "./") && !strings.HasPrefix(spec, "../") {
 		return ""

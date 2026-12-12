@@ -17,8 +17,7 @@ import (
 // typeAliasLength is the hash length of a `T$<hash>` import alias, one per module a signature reads types from.
 const typeAliasLength = 10
 
-// signatureFailure is why a pure fn has no signature: untyped says what is not written, else typeName is a named
-// type the generated module cannot import, for reason.
+// signatureFailure: untyped says what is not written, else typeName is a type the generated module cannot import.
 type signatureFailure struct {
 	node     *ast.Node
 	untyped  string
@@ -26,8 +25,7 @@ type signatureFailure struct {
 	reason   string
 }
 
-// signatureOf reads the written signature of the fn a registration hands out: the direct form's own fn, or every fn
-// a factory returns, which must all read alike.
+// signatureOf reads the direct form's own fn, or every fn a factory returns, which must all read alike.
 func (ctx *resolveCtx) signatureOf(fnNode *ast.Node, wrap bool) (*entrymodules.TypedPureFn, *signatureFailure) {
 	fns, failure := registeredFns(fnNode, wrap)
 	if failure != nil {
@@ -72,8 +70,7 @@ func registeredFns(fnNode *ast.Node, wrap bool) ([]*ast.Node, *signatureFailure)
 	return fns, nil
 }
 
-// returnedFn is node as a fn: a fn literal, or the one fn declared at the top of body under that name, by a
-// function declaration or a const holding a fn literal.
+// returnedFn is node as a fn: a fn literal, or the only fn body declares at its top under that name.
 func returnedFn(body, node *ast.Node) *ast.Node {
 	if isFnLiteral(node) {
 		return node
@@ -271,8 +268,7 @@ func (reader *signatureReader) readTypeName(fn, node *ast.Node, ranges *[]textRa
 	return nil
 }
 
-// readComputedKey keeps a computed key naming a global or a name of fn's own: a key from a module is a value, which
-// a type-only import cannot reach.
+// readComputedKey refuses a computed key from a module: it is a value, which a type-only import cannot reach.
 func (reader *signatureReader) readComputedKey(fn, node *ast.Node) *signatureFailure {
 	expression := node.AsComputedPropertyName().Expression
 	if !ast.IsEntityNameExpression(expression) {
@@ -350,8 +346,7 @@ func (reader *signatureReader) qualified(fn, root *ast.Node) (string, *signature
 	return alias + "." + exportName, nil
 }
 
-// alias is the `T$<hash>` the module file is imported as: a project file by its path, any other by the public
-// subpath of its package that exports exportName (empty: the whole module).
+// alias imports a project file by its path, any other by the public subpath exporting exportName (empty: whole module).
 func (reader *signatureReader) alias(root *ast.Node, name, file, exportName string) (string, *signatureFailure) {
 	public := reader.ctx.publicSpecifier(file, exportName)
 	// A source file outside the project's package (a monorepo's shared file) is imported by path too.

@@ -400,8 +400,7 @@ const (
 	// EntryModuleSuffix terminates every entry-module specifier; the .js extension keeps downstream tooling (and
 	// import-analysis fast paths) treating the virtual id as plain JS.
 	EntryModuleSuffix = ".js"
-	// TypeSourcePrefix is the render-time specifier scheme of a project file a pure fn's signature names
-	// (`rtsrc:/<absolute path>`); a module written to disk imports it by its path relative to that module.
+	// TypeSourcePrefix + an absolute path names a project file a signature imports; on disk it becomes module-relative.
 	TypeSourcePrefix = "rtsrc:/"
 	// EntryBindingPrefix prefixes every entry's binding name, the module's export AND the import binding the
 	// rewrite injects into user files; the leading double-underscore keeps collisions with user identifiers

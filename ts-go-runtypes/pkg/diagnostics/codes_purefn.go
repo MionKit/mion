@@ -46,11 +46,9 @@ const (
 	// different body or name. LevelError: an id is one body, so serving either would silently pick
 	// one build over the other.
 	CodePureFnArtifactConflict = "purefn-artifact-conflict"
-	// CodePureFnUntypedSignature: a registerPureFn / registerPureFnFactory fn misses a parameter or return type. LevelError:
-	// a typed caller fetches the fn by that written signature, so there is no type to give it.
+	// CodePureFnUntypedSignature is LevelError: a typed caller fetches the fn by its written signature, so needs one.
 	CodePureFnUntypedSignature = "purefn-untyped-signature"
-	// CodePureFnSignatureTypeNotExported: a type the signature names cannot be imported by the generated module.
-	// LevelError, as purefn-untyped-signature.
+	// CodePureFnSignatureTypeNotExported is LevelError for the same reason as CodePureFnUntypedSignature.
 	CodePureFnSignatureTypeNotExported = "purefn-signature-type-not-exported"
 	// CodePureFnTooManyCopiedTypes is a RuntimeError as the code works: a build fails so the size is seen, dev runs on.
 	CodePureFnTooManyCopiedTypes = "purefn-too-many-copied-types"

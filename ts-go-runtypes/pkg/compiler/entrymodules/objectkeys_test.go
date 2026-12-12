@@ -125,8 +125,8 @@ func typedPureFnEntry(key, alias, spec string) *Entry {
 		TypedPureFn: &TypedPureFn{Sig: "(p: " + alias + ".P) => number", Imports: []TypeImport{{Alias: alias, Spec: spec}}}}
 }
 
-// One allSingle module imports each signature's module once, under one alias per specifier, so two pure fns naming
-// the same type name from different modules never clash. Every pure fn, a missing one too, exports a same-name fn type.
+// One alias per specifier, so same-named types from two modules never clash in one allSingle module.
+// Every pure fn, a missing one too, exports a same-name fn type.
 func TestRenderGrouped_PureFnTypeImports(t *testing.T) {
 	graph := Graph{}
 	for _, entry := range []*Entry{
