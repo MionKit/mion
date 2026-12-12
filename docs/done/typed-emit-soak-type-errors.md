@@ -1,8 +1,9 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-11
+updated: 2026-12-12
 ---
 
 # Typed emit: fix the type errors the long typed-emit soak finds
@@ -37,22 +38,20 @@ A later 10 minute soak at the same entry seed (941 types) found classes 7 and 8;
 
 ## Replay
 
-Every seed comes from the same soak run. Whole run (about 11 min):
+Every seed comes from the same soak run. Whole run (about 22 min, both targets):
 
 ```bash
 MION_FUZZ_SEED=0xc299dfe6 MION_FUZZ_TYPEDEMIT_SOAK_MS=600000 pnpm miondevx core fuzz typedemit
 ```
 
-The lane has no switch for one type seed. One seed alone: copy `test/fuzz/type/typedEmitFuzz.ts` next to it, replace
-the `runFuzzLoop(...)` call in `runTypedEmitFuzz` with `await fuzzOneType(both, typed, <seed>, gen, runDir,
-violations, counts)`, call it from a throwaway `*.integration.test.ts`, and run it:
+One or more type seeds alone (about 15 s each):
 
 ```bash
-cd packages/run-types && pnpm exec vitest run test/fuzz/type/<throwaway>.integration.test.ts
+MION_FUZZ_TYPEDEMIT_TYPE_SEEDS=2147590778,816231472 pnpm miondevx core fuzz typedemit
 ```
 
-| Class | Seeds to put in `<seed>` |
-| ----- | ------------------------ |
+| Class | Type seeds |
+| ----- | ---------- |
 | 1 | 2147590778, 2182446945, 3653558009, 3997574374 |
 | 2 | 2182446945, 4266849256 |
 | 3 | 2273936998, 2682728202 |
@@ -61,9 +60,6 @@ cd packages/run-types && pnpm exec vitest run test/fuzz/type/<throwaway>.integra
 | 6 | 816231472 |
 | 7 | 1346312334 |
 | 8 | 811108967 |
-
-Each one-seed run takes about 15 s. A first step worth taking: give the lane a one-type-seed replay switch so this
-needs no copy.
 
 ## Direction
 
@@ -75,18 +71,33 @@ needs no copy.
 - Raise the CI lane or add the 11 seeds as fixed replay seeds so they stay fixed.
 - Done = the 10 minute soak at the same entry seed reports 0 violations.
 
-## Plan: fix every class, pin it (approved 2026-12-12)
+## What shipped
 
-Replay on `main` (7dcfa51): classes 1, 3, 4, 6, 7, 8 still fail; classes 2 and 5 no longer reproduce at their seeds
-(seed 2617989465 now shows class 4).
+Replay on `main` (7dcfa51): classes 1, 3, 4, 6, 7, 8 still failed; classes 2 and 5 no longer reproduced at their
+seeds (seed 2617989465 showed class 4).
 
 - Class 1: a branded primitive member in a typed object literal gets a TS-only `as T_<member>` cast.
-- Classes 3, 7, 8: a hoisted helper's params follow the root's own typing: a loose root (`v: any`) gives `any`, never
-  `unknown`.
-- Class 4: the helper stays typed: a TS-only `!` on the guarded accessor, or the narrowed member type. Never `any`.
-- Class 6: oracle fix. The stripped `v[k0 as …]!` keeps blanks inside the brackets; the cast-paren regex in
-  `packages/devtools/test/helpers/typedEmit.ts` allows them.
-- Lane: `runTypedEmitFuzz({typeSeeds})` + `MION_FUZZ_TYPEDEMIT_TYPE_SEEDS` replay one type seed; the CI lane replays
-  the failing seeds as fixed regression seeds, at about the same run time.
-- Tests: a Go render test per class, an oracle unit test, a lane test for `typeSeeds`.
-- Done = the 10 minute soak at entry seed 0xc299dfe6 reports 0 violations on both targets.
+- Classes 3, 7, 8: `StripWireTypeRef` missed anonymous hoisted helpers (`const ctxFn0 = function(...)`) and every
+  wire param after the first, so they became `unknown`. They now follow the loose root: `any`.
+- Class 4: the helper stays typed. The optional member's accessor gets a TS-only `!`.
+- Class 6: oracle fix. The stripped `v[k0 as …]!` leaves blanks inside the brackets; the TE1 cast-paren regex allows
+  them.
+- Lane: `MION_FUZZ_TYPEDEMIT_TYPE_SEEDS` (`runTypedEmitFuzz({typeSeeds})`) replays chosen type seeds. Each target's
+  test runs one pinned seed per class first, inside its time box; random types keep at least a quarter of it. The
+  quick lane went from 15.8 s to 20.7 s of tests.
+
+The 10 minute soak then found more, all fixed here:
+
+- Clone wire type: `Record<string, Uint8Array>` printed as `{}`, so scriptc refused `v[k0]` (TS7053). Only symbol
+  keys and function values drop an index signature now.
+- `ruk` copy: a tuple with a `never` member or a rest spread is cast to its `T_<id>` (TS2322).
+- TE5 error paths: parse and JSON decode errors skipped the `[1]` of every in-place unwrap (`const sub0 = p0[0];
+  p0 = p0[1];`, `obj.f0 = sw0[1]`), on a local, the root argument, an element or a deep member, nested ones
+  included, and printed a key holding `\n` as `n`. Plain JS changes only in those path strings.
+- TE5 oracle: an error path holding a line break now parses.
+
+Done: the 10 minute soak at entry seed 0xc299dfe6 reported 0 violations on both targets (plain 276 and scriptc 39
+before).
+
+Still loose on purpose: `rjs` / `prs` roots whose wire type cannot print (e.g. `Set<SharedArrayBuffer>`) keep
+`v: any`, and their helpers follow with `any`.
