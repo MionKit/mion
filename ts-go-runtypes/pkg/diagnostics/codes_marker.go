@@ -156,7 +156,7 @@ export const isValue = createValidateFn(v);`,
 }
 const isUser = makeChecker<User>(getRunTypeId<User>());`,
 		},
-		{Code: CodeMarkerDuplicateFnKey, Family: FamilyMarker, Level: LevelInfo, Scope: ScopeNotSource, Title: "`InjectTypeFnArgs` names the same function family more than once",
+		{Code: CodeMarkerDuplicateFnKey, Family: FamilyMarker, Level: LevelWarning, Scope: ScopeNotSource, Title: "`InjectTypeFnArgs` names the same function family more than once",
 			Headline: "`InjectTypeFnArgs` names the function family `{family}` more than once; remove the duplicate key.",
 			Summary:  "An `InjectTypeFnArgs` marker lists each function family once. A repeat adds nothing and is usually a copy and paste slip. The build ignores it, so remove it from the list.",
 			Fix: `function route<H extends Handler>(

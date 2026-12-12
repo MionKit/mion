@@ -322,7 +322,8 @@ export const removePetKeys = createRemoveUnknownKeysFn<Pet>();`,
 		Summary:  "Under the scriptc target every JSON function gets a precise type for its JSON form, so scriptc compiles it to fast typed code. mion could not write that type for this one, so it falls back to `unknown` and scriptc reports the slower code. This is a bug in mion, not in your code: report it with the type named in the warning.",
 	})
 
-	// Child-position drops are LevelInfo: leaving out what is not data is the documented contract.
+	// Child-position drops of a data-looking member (function / non-data value / symbol key / union member) are LevelWarning:
+	// the member silently goes missing, so the user should look. Method and static drops stay LevelInfo: never data.
 	// unknown-keys-function-shared / unknown-keys-non-data-shared stay LevelWarning: a clone that SHARES a value with the original is a surprise, not a drop.
 	// The `-union-member-dropped` codes are the DataOnly union-member drop (`Date | symbol` acts as `Date`);
 	// validationErrors has none, its union arm delegates to validate so the user sees validate-union-member-dropped.
@@ -331,7 +332,7 @@ export const removePetKeys = createRemoveUnknownKeysFn<Pet>();`,
 	// is only STRUCTURALLY unserializable (symbol[], Map<string, symbol>) is NOT dropped, since
 	// DataOnly keeps it as `never[]`, and the family throws at root instead.
 	for _, definition := range []Definition{
-		{Code: CodeVLFunctionPropDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodeVLFunctionPropDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` is a function: `validate` does not handle function values, so this property is silently not validated.",
 			Summary:  "A function holds no data, so validation skips the property and still checks the others. You see this for an optional function property or one in a union member. A required one reports `validate-method-dropped`. Remove the property, or replace it with the data it would produce.",
 			Example: `import {createValidateFn} from '@mionjs/run-types';
@@ -362,7 +363,7 @@ class Config { static version = 1; name = ''; }
 interface App { config: Config }
 export const isApp = createValidateFn<App>();`,
 		},
-		{Code: CodeVLSymbolKeyedDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodeVLSymbolKeyedDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Symbol-keyed property `{property}` is silently not validated by `validate`: symbol keys aren't JSON-representable.",
 			Example: `import {createValidateFn} from '@mionjs/run-types';
 const tag = Symbol('tag');
@@ -378,7 +379,7 @@ export const isOrder = createValidateFn<Order>();`,
   id: string; // instead of [Symbol.for('id')]: string
 }`,
 		},
-		{Code: CodeVLUnionMemberDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodeVLUnionMemberDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Union member(s) of type `{type}` can't be represented as data: `validate` drops them, so the union is validated as its remaining members.",
 			Summary:  "Validation drops union members with no data form (a symbol, a function, a `Promise`, or a built-in class that is not data), so `Date | symbol` validates as `Date`. If no member has a data form, the whole type fails with `validate-non-data-root`, `validate-symbol-root` or `validate-function-root`.",
 			Example: `import {createValidateFn} from '@mionjs/run-types';
@@ -387,7 +388,7 @@ export const isData = createValidateFn<Date | symbol>();`,
 interface Event { at: Date | symbol }
 export const isEvent = createValidateFn<Event>();`,
 		},
-		{Code: CodeVLNonSerializablePropDrop, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodeVLNonSerializablePropDrop, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): `validate` drops it, so this property is silently not validated.",
 			Summary:  "A property holding a symbol, a `Promise` or a built-in class with no data form (a typed array, `ArrayBuffer`, `URLSearchParams` and similar) is skipped, so `{ id: symbol }` validates as `{}`. The other properties are still checked. A value that holds one inside, like `symbol[]` or `Map<string, symbol>`, cannot be dropped, so the whole type fails with the matching error, such as `validate-symbol-root`.",
 			Example: `import {createValidateFn} from '@mionjs/run-types';
@@ -397,7 +398,7 @@ export const isBox = createValidateFn<Box>();`,
 interface Shelf { box: { id: symbol; name: string } }
 export const isShelf = createValidateFn<Shelf>();`,
 		},
-		{Code: CodeVEFunctionPropDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodeVEFunctionPropDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` is a function: `validationErrors` does not handle function values, so this property is silently not checked.",
 			Summary:  "Same as `validate-function-property-dropped`, for `createGetValidationErrorsFn`. A function holds no data, so the property is left out of the error report and the others are still checked. You see this for an optional function property or one in a union member. A required one reports `validation-errors-method-dropped`. Remove the property, or replace it with the data it would produce.",
 			Example: `import {createGetValidationErrorsFn} from '@mionjs/run-types';
@@ -428,7 +429,7 @@ class Config { static version = 1; name = ''; }
 interface App { config: Config }
 export const errorsOf = createGetValidationErrorsFn<App>();`,
 		},
-		{Code: CodeVESymbolKeyedDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodeVESymbolKeyedDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			// No Example, same reason as validate-symbol-key-dropped: the slot is not emitted today.
 			Headline: "Symbol-keyed property `{property}` is silently not checked by `validationErrors`: symbol keys aren't JSON-representable.",
 			Summary:  "Same as `validate-symbol-key-dropped`, for `createGetValidationErrorsFn`. JSON has string keys only, so a symbol-keyed property is left out of the error report. Use a string key if the property holds real data.",
@@ -436,7 +437,7 @@ export const errorsOf = createGetValidationErrorsFn<App>();`,
   id: string; // instead of [Symbol.for('id')]: string
 }`,
 		},
-		{Code: CodeVENonSerializablePropDrop, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodeVENonSerializablePropDrop, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): `validationErrors` drops it, so this property is silently not checked.",
 			Summary:  "Same as `validate-non-data-property-dropped`, for `createGetValidationErrorsFn`. A property holding a symbol, a `Promise` or a built-in class with no data form (a typed array, `ArrayBuffer`, `URLSearchParams` and similar) is left out of the error report, and the other properties are still checked. A value that holds one inside, like `symbol[]` or `Map<string, symbol>`, cannot be dropped, so the whole type fails with the matching error, such as `validation-errors-symbol-root`.",
 			Example: `import {createGetValidationErrorsFn} from '@mionjs/run-types';
@@ -446,7 +447,7 @@ export const errorsOf = createGetValidationErrorsFn<Box>();`,
 interface Shelf { box: { id: symbol; name: string } }
 export const errorsOf = createGetValidationErrorsFn<Shelf>();`,
 		},
-		{Code: CodePJFunctionPropDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodePJFunctionPropDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` is a function: the JSON encoder does not handle function values, so this property is silently not encoded.",
 			Summary:  "A function has no JSON form, so the encoder leaves this property out and encodes the rest as usual. This is expected: only data is encoded.",
 		},
@@ -458,22 +459,22 @@ export const errorsOf = createGetValidationErrorsFn<Shelf>();`,
 			Headline: "Static member `{member}` is silently not encoded: statics aren't part of instance data.",
 			Summary:  "Static members belong to the class, not its instances, so the encoder leaves them out.",
 		},
-		{Code: CodePJSymbolKeyedDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodePJSymbolKeyedDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Symbol-keyed property `{property}` is silently not encoded: symbol keys aren't JSON-representable.",
 			Summary:  "JSON only has string keys, so the encoder leaves out properties keyed by a symbol. Use a string key if you need the value encoded.",
 			Fix: `interface Item {
   id: string; // not [Symbol.for('id')]: string
 }`,
 		},
-		{Code: CodePJUnionMemberDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodePJUnionMemberDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Union member(s) of type `{type}` can't be represented as data: the JSON encoder drops them, so the union is encoded as its remaining members.",
 			Summary:  "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. If every member is dropped, you get the error for the whole type instead (such as json-prepare-symbol-root), and the encoder always fails.",
 		},
-		{Code: CodePJNonSerializablePropDrop, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodePJNonSerializablePropDrop, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON encoder drops it, so this property is silently not encoded.",
 			Summary:  "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding such a value inside an array or a Map, like `symbol[]` or `Map<string, symbol>`, cannot be dropped: you get an error instead (such as json-prepare-symbol-root), and the encoder always fails.",
 		},
-		{Code: CodePJSFunctionPropDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodePJSFunctionPropDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` is a function: the JSON encoder does not handle function values, so this property is silently not encoded.",
 			Summary:  "A function has no JSON form, so the encoder leaves this property out and encodes the rest as usual. This is expected: only data is encoded.",
 		},
@@ -485,22 +486,22 @@ export const errorsOf = createGetValidationErrorsFn<Shelf>();`,
 			Headline: "Static member `{member}` is silently not encoded: statics aren't part of instance data.",
 			Summary:  "Static members belong to the class, not its instances, so the encoder leaves them out.",
 		},
-		{Code: CodePJSSymbolKeyedDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodePJSSymbolKeyedDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Symbol-keyed property `{property}` is silently not encoded: symbol keys aren't JSON-representable.",
 			Summary:  "JSON only has string keys, so the encoder leaves out properties keyed by a symbol. Use a string key if you need the value encoded.",
 			Fix: `interface Item {
   id: string; // not [Symbol.for('id')]: string
 }`,
 		},
-		{Code: CodePJSUnionMemberDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodePJSUnionMemberDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Union member(s) of type `{type}` can't be represented as data: the JSON encoder drops them, so the union is encoded as its remaining members.",
 			Summary:  "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. If every member is dropped, you get the error for the whole type instead (such as json-prepare-clone-symbol-root), and the encoder always fails.",
 		},
-		{Code: CodePJSNonSerializablePropDrop, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodePJSNonSerializablePropDrop, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON encoder drops it, so this property is silently not encoded.",
 			Summary:  "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding such a value inside an array or a Map, like `symbol[]` or `Map<string, symbol>`, cannot be dropped: you get an error instead (such as json-prepare-clone-symbol-root), and the encoder always fails.",
 		},
-		{Code: CodeRJFunctionPropDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodeRJFunctionPropDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` is a function: the JSON decoder does not handle function values, so this property is silently not decoded.",
 			Summary:  "A function has no JSON form, so the decoder leaves this property out and decodes the rest as usual. This is expected: only data is decoded.",
 		},
@@ -512,18 +513,18 @@ export const errorsOf = createGetValidationErrorsFn<Shelf>();`,
 			Headline: "Static member `{member}` is silently not decoded: statics aren't part of instance data.",
 			Summary:  "Static members belong to the class, not its instances, so the decoder leaves them out.",
 		},
-		{Code: CodeRJSymbolKeyedDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodeRJSymbolKeyedDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Symbol-keyed property `{property}` is silently not decoded: symbol keys aren't JSON-representable.",
 			Summary:  "JSON only has string keys, so the decoder leaves out properties keyed by a symbol. Use a string key if you need the value decoded.",
 			Fix: `interface Item {
   id: string; // not [Symbol.for('id')]: string
 }`,
 		},
-		{Code: CodeRJUnionMemberDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodeRJUnionMemberDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Union member(s) of type `{type}` can't be represented as data: the JSON decoder drops them, so the union is decoded as its remaining members.",
 			Summary:  "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the decoder drops them from the union: `Date | symbol` decodes as `Date`. If every member is dropped, you get the error for the whole type instead (such as json-restore-symbol-root), and the decoder always fails.",
 		},
-		{Code: CodeRJNonSerializablePropDrop, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
+		{Code: CodeRJNonSerializablePropDrop, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON decoder drops it, so this property is silently not decoded.",
 			Summary:  "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the decoder drops it and leaves the rest of the object alone: `{a: symbol}` decodes as `{}`. A property holding such a value inside an array or a Map, like `symbol[]` or `Map<string, symbol>`, cannot be dropped: you get an error instead (such as json-restore-symbol-root), and the decoder always fails.",
 		},

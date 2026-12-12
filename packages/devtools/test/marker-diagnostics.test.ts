@@ -315,9 +315,8 @@ export const r = route((ctx: unknown, name: string) => name.length);
       const diagnostics = markerDiagsOf(response).filter((d) => d.code === 'marker-duplicate-function-family');
       expect(diagnostics).toHaveLength(1);
       // LevelWarning: the scan DEDUPES the repeated key and emits the site
-      // normally, so what ships is correct and only the source is untidy. It
-      // used to halt the build, which the emitted output never justified.
-      expect(diagnostics[0].level).toBe(Level.Info);
+      // normally, so what ships is correct and only the source is untidy.
+      expect(diagnostics[0].level).toBe(Level.Warning);
       // Args carry the FIRST REPEATED family, NOT the first key of the list —
       // pins first-repeated-key reporting rather than first-key.
       expect(diagnostics[0].args).toEqual(['validationErrors']);

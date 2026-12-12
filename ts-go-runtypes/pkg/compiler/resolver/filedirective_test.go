@@ -73,7 +73,7 @@ func TestFileDirective_DowngradeMarksEverySite(t *testing.T) {
 		t.Fatalf("a file downgrade keeps both findings and marks both; got %d found, %d marked in %v", found, downgraded, codesIn(list))
 	}
 	for _, diagnostic := range list {
-		if diagnostic.Code == diagnostics.CodeVLSymbolRoot && diagnostic.Level != diagnostics.LevelRuntimeError {
+		if diagnostic.Code == diagnostics.CodeVLSymbolRoot && diagnostic.Level != diagnostics.LevelDevError {
 			t.Fatalf("the level on the wire is untouched by a downgrade; got %v", diagnostic.Level)
 		}
 	}

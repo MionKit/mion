@@ -999,7 +999,7 @@ func TestApiGen_MetadataFetchingSetup(t *testing.T) {
 				t.Errorf("%s reported on line %d, want %d", diags[0].Code, diags[0].Site.StartLine, tc.line)
 			}
 			for _, diag := range diags {
-				if want := diagnostics.LevelRuntimeError; diag.Code != diagnostics.CodeApiMetaRouteWidenedFetched && diag.Level != want {
+				if diag.Code != diagnostics.CodeApiMetaRouteWidenedFetched && !diag.Level.KeepsOutput() {
 					t.Errorf("%s must stop the build, got level %v", diag.Code, diag.Level)
 				}
 			}

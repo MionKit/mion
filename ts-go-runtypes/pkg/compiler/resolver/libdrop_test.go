@@ -52,10 +52,10 @@ func setupUnderDomLibWithTypes(t *testing.T, sources map[string]string, types []
 // no such predicate in TypeScript), so for a lib class like `URLSearchParams` the two sides
 // disagree: Go strips it, `DataOnly<T>` keeps its data shape. The build says so
 // out loud instead. A property whose value has no data form raises the
-// per-family `-non-data-property-dropped` drop (Info) naming the property, and the rest of the object
+// per-family `-non-data-property-dropped` drop (Warning) naming the property, and the rest of the object
 // still validates and still serialises.
 //
-// Info, not Error, is the contract: an Error means the generated function
+// Warning, not Error, is the contract: an Error means the generated function
 // throws at runtime, and this one does not.
 func TestDiag_LibClassPropertyIsAnnouncedNotSilent(t *testing.T) {
 	const code = `import {createValidateFn, createJsonEncoderFn} from '@mionjs/run-types';
@@ -87,8 +87,8 @@ export const encode = createJsonEncoderFn<Bookmark>(undefined, {strategy: 'mutat
 		if !ok {
 			t.Fatalf("expected %s naming the dropped URLSearchParams property, got %v", expected, codes)
 		}
-		if drop.Severity != diagnostics.SeverityInfo {
-			t.Errorf("%s severity = %v, want Info (the object still validates without the property)", expected, drop.Severity)
+		if drop.Severity != diagnostics.SeverityWarning {
+			t.Errorf("%s severity = %v, want Warning (the object still validates without the property)", expected, drop.Severity)
 		}
 		if len(drop.Args) != 1 || drop.Args[0] != "link" {
 			t.Errorf(`%s args = %v, want ["link"] (the dropped property)`, expected, drop.Args)
@@ -158,9 +158,9 @@ type platformFamily struct {
 }
 
 var platformFamilies = []platformFamily{
-	{corpusFamily{"validate", "createValidateFn", ""}, diagnostics.CodeVLNonSerializablePropDrop, diagnostics.SeverityInfo, diagnostics.CodeVLNonSerializableRoot, diagnostics.SeverityError},
-	{corpusFamily{"encode", "createJsonEncoderFn", "{strategy: 'mutate'}"}, diagnostics.CodePJNonSerializablePropDrop, diagnostics.SeverityInfo, diagnostics.CodePJNonSerializableRoot, diagnostics.SeverityError},
-	{corpusFamily{"decode", "createJsonDecoderFn", "{strategy: 'mutate'}"}, diagnostics.CodeRJNonSerializablePropDrop, diagnostics.SeverityInfo, diagnostics.CodeRJNonSerializableRoot, diagnostics.SeverityError},
+	{corpusFamily{"validate", "createValidateFn", ""}, diagnostics.CodeVLNonSerializablePropDrop, diagnostics.SeverityWarning, diagnostics.CodeVLNonSerializableRoot, diagnostics.SeverityError},
+	{corpusFamily{"encode", "createJsonEncoderFn", "{strategy: 'mutate'}"}, diagnostics.CodePJNonSerializablePropDrop, diagnostics.SeverityWarning, diagnostics.CodePJNonSerializableRoot, diagnostics.SeverityError},
+	{corpusFamily{"decode", "createJsonDecoderFn", "{strategy: 'mutate'}"}, diagnostics.CodeRJNonSerializablePropDrop, diagnostics.SeverityWarning, diagnostics.CodeRJNonSerializableRoot, diagnostics.SeverityError},
 	{corpusFamily{"removeUnknownKeys", "createRemoveUnknownKeysFn", ""}, diagnostics.CodeRUKNonSerializablePropDrop, diagnostics.SeverityWarning, diagnostics.CodeRUKNonSerializablePropDrop, diagnostics.SeverityWarning},
 }
 
