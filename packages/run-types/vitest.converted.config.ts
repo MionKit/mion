@@ -23,6 +23,8 @@ export default defineConfig({
       cwd: PACKAGE_ROOT,
       tsconfig: 'tsconfig.converted.json',
       emitMode: 'both',
+      // The suites exercise how non-data members are skipped, so the report would flag them on purpose.
+      onlyDataTypes: false,
       // The ONE code this generated tree cannot annotate. Everything else the
       // suites stand down rides along in the comment `mion convert` copies with
       // the source. Four cloning/Unions.ts cases write their union across

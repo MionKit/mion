@@ -175,7 +175,14 @@ export interface CompiledType {
 
 export function openClient(emitMode: 'both' | 'ts' = 'both', fixedTuples = false, target?: 'scriptc'): ResolverClient {
   if (!hasBinary()) throw new Error(`mion binary not built: ${BIN}`);
-  return new ResolverClient(BIN, REPO_ROOT, '', {serverMode: true, emitMode, fixedTuples, ...(target ? {target} : {})});
+  // Generated types hold non-data members on purpose, so `onlyDataTypes` is off.
+  return new ResolverClient(BIN, REPO_ROOT, '', {
+    serverMode: true,
+    emitMode,
+    fixedTuples,
+    onlyDataTypes: false,
+    ...(target ? {target} : {}),
+  });
 }
 
 /** The generated modules for a fixture, without evaluating or wiring them. **/

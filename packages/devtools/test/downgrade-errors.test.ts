@@ -157,11 +157,13 @@ export const goodReflected = getRunTypeId(sample);
 `;
 
 // A function at a PROPERTY position drops with a Warning, so the strict default must NOT halt on it.
+// The directive hides the `onlyDataTypes` report, which would otherwise stop the build on that function.
 const WARNING_ENTRY_SRC = `import {createValidateFn} from '@mionjs/run-types';
 interface WithHandler {
   name: string;
   onClick: () => void;
 }
+// @mion-expect-error data-only-types-non-data
 export const isWithHandler = createValidateFn<WithHandler>();
 `;
 

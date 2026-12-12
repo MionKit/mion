@@ -23,6 +23,7 @@ func baseFlags() buildFlags {
 		patternSampleRetries: 10,
 		maxUnknownKeys:       10,
 		jsonMaxBytes:         true,
+		onlyDataTypes:        true,
 	}
 }
 
@@ -37,6 +38,7 @@ func TestMergeBuildOptions_DefaultsWhenEmpty(t *testing.T) {
 		patternSampleCount: 100, patternSampleRetries: 10,
 		maxUnknownKeys: 10,
 		jsonMaxBytes:   true,
+		onlyDataTypes:  true,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("merge defaults = %+v, want %+v", got, want)
@@ -59,6 +61,7 @@ func TestMergeBuildOptions_TsconfigFillsGaps(t *testing.T) {
 		MaxUnknownKeys:       intPtr(3),
 		JSONMaxBytes:         boolPtr(false),
 		FixedTuples:          boolPtr(true),
+		OnlyDataTypes:        boolPtr(false),
 	}
 	got := mergeBuildOptions(baseFlags(), plugin, "/proj")
 	want := buildOptions{
@@ -483,6 +486,26 @@ func TestMergeBuildOptions_JSONMaxBytesFlagWins(t *testing.T) {
 		t.Errorf("--json-max-bytes=false must win over tsconfig jsonMaxBytes:true")
 	}
 	if got := mergeBuildOptions(baseFlags(), tsRuntypesPlugin{}, "/proj"); !got.jsonMaxBytes {
+		t.Errorf("an absent tsconfig key must keep the default (on)")
+	}
+}
+
+// TestMergeBuildOptions_OnlyDataTypesFlagWins: an explicit --only-data-types (either value) wins over the tsconfig
+// `onlyDataTypes`; the tsconfig fills in only when the flag was not passed, and an absent key keeps it on.
+func TestMergeBuildOptions_OnlyDataTypesFlagWins(t *testing.T) {
+	flags := baseFlags()
+	flags.set["only-data-types"] = true
+	if got := mergeBuildOptions(flags, tsRuntypesPlugin{OnlyDataTypes: boolPtr(false)}, "/proj"); !got.onlyDataTypes {
+		t.Errorf("--only-data-types must win over tsconfig onlyDataTypes:false")
+	}
+	flags.onlyDataTypes = false
+	if got := mergeBuildOptions(flags, tsRuntypesPlugin{OnlyDataTypes: boolPtr(true)}, "/proj"); got.onlyDataTypes {
+		t.Errorf("--only-data-types=false must win over tsconfig onlyDataTypes:true")
+	}
+	if got := mergeBuildOptions(baseFlags(), tsRuntypesPlugin{OnlyDataTypes: boolPtr(false)}, "/proj"); got.onlyDataTypes {
+		t.Errorf("tsconfig onlyDataTypes:false must turn it off when the flag is not passed")
+	}
+	if got := mergeBuildOptions(baseFlags(), tsRuntypesPlugin{}, "/proj"); !got.onlyDataTypes {
 		t.Errorf("an absent tsconfig key must keep the default (on)")
 	}
 }

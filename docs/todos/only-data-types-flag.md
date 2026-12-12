@@ -42,3 +42,25 @@ Level: dev-error (the build fails, generated code stays usable so the dev keeps 
   byte-identical to today. If default on: every repo type that tripped it is fixed or opts out, listed in the PR.
 - Tests: Go per family and position; one e2e through the devtools option.
 - simplify-docs and simplify-comments passes, each its own commit.
+
+## Plan: report-only site check, default on (approved 2026-12-12)
+
+- Measured first (report-only hook over `pnpm test`, Go tests, private-examples, benchmarks): outside tests, one
+  on-purpose invalid example (`eslint-rule-test.routes.ts`, `string | Error`); 231 run-types test sites and the type
+  fuzz harness exercise non-data on purpose. Owner: default on, tests opt out per config with a reason.
+- Option `onlyDataTypes` (devtools option, tsconfig key, CLI `--only-data-types[=false]`, `resolver.Options`).
+  Not a type-id, fnHash or disk-fingerprint input: generated code is the same on or off.
+- Hook on the resolver side, beside `mockSiteFormatDiagnostics`: every type-function call site's root type is walked
+  by `reflection.NonDataPositions` (leaf rule `NonDataOf`); one `data-only-types-non-data` dev-error per site, naming
+  the type and each path with its reason. No emitter change.
+- Counted: any non-root value position (property, index value, union arm, array / Set item, Map key / value, tuple
+  slot, nested) whose value is non-data, and symbol-keyed properties. A method in an interface or object type
+  (`f(): void` or `f: () => void`, both a method signature) and a class field holding a function count as functions.
+  Not counted: class prototype methods, accessors, statics, private members, `never`, the root (its own
+  `*-non-data-root` code). Class serializer registration sites are skipped.
+- Opt-outs: the four run-types vitest configs, the type fuzz harness client, the `mion compile --emit-mode ts` test
+  project (tsconfig `onlyDataTypes: false`); per call `@mion-expect-error` on the private-examples invalid example and
+  the two fixtures whose point is a skipped-method Info (downgrade-errors, oxlint e2e). The devtools runtype
+  diagnostics test now asserts the report end to end.
+- Every family is checked, including those whose signature does not use `DataOnly` (validation errors, unknown keys,
+  format transform, JSON schema, JSON encoder): each drops the same members.

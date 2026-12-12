@@ -72,6 +72,8 @@ type tsRuntypesPlugin struct {
 	// FixedTuples: full-length tuple wire scriptc's typed parse reads (missing optional as an absent marker, rest one
 	// array in the last slot). Off by default, part of every type id. Build-lane option, forwarded as `--fixed-tuples`.
 	FixedTuples *bool `json:"fixedTuples"`
+	// OnlyDataTypes reports a type holding non-data at any depth instead of skipping it; on when absent. Diagnostics only.
+	OnlyDataTypes *bool `json:"onlyDataTypes"`
 	// DowngradeErrors: RuntimeError codes that report as Warnings, unblocking the rest; "*" while a project cannot list them.
 	// A fatal Error stays fatal: the build produced no code for it, so not halting would ship a call that throws.
 	// Echoed on generate for the JS host; `mion compile` applies it to its exit code. nil is the strict default.

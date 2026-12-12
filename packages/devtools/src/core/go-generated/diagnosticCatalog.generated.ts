@@ -100,6 +100,12 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['property'],
   },
+  'data-only-types-non-data': {
+    headline: '`{type}` holds values that are not data: {positions}. `onlyDataTypes` refuses them instead of skipping them.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['type', 'positions'],
+  },
   'data-proto-property-dropped': {
     headline: 'Property `{property}` can never be data and is dropped: the rest of the type still works.',
     level: 'warning',

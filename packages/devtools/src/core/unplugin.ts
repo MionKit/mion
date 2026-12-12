@@ -91,6 +91,8 @@ export interface PluginOptions {
   jsonMaxBytes?: boolean;
   // Full-length tuple wire scriptc's typed parse reads; off by default, part of every type id. Canonical home: tsconfig.
   fixedTuples?: boolean;
+  // Report a type holding non-data at any depth (data-only-types-non-data); on by default. Canonical home: tsconfig.
+  onlyDataTypes?: boolean;
   // Compile preset: 'js' (default) or 'scriptc' (emitMode 'ts', fixedTuples, native guardrails).
   target?: 'js' | 'scriptc';
   // Which packages may declare the marker types, so a library can ship the brands itself instead of
@@ -376,6 +378,7 @@ export const unplugin = createUnplugin<PluginOptions | undefined>((rawOptions, m
       ...(options.maxUnknownKeys !== undefined ? {maxUnknownKeys: options.maxUnknownKeys} : {}),
       ...(options.jsonMaxBytes !== undefined ? {jsonMaxBytes: options.jsonMaxBytes} : {}),
       ...(options.fixedTuples !== undefined ? {fixedTuples: options.fixedTuples} : {}),
+      ...(options.onlyDataTypes !== undefined ? {onlyDataTypes: options.onlyDataTypes} : {}),
       ...(options.target ? {target: options.target} : {}),
       ...(options.markers?.packages?.length ? {markerPackages: options.markers.packages} : {}),
       ...(options.markers?.checkPackage === false ? {markerPackageCheck: false} : {}),

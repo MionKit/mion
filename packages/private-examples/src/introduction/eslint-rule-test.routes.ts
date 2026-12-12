@@ -243,6 +243,7 @@ mion.route((ctx, id: string): string | PetNotFound => `hello ${id}`);
 
 // start:error-types-invalid
 // 1. A plain Error carries no mion brand, so it never reaches the typed slot
+// @mion-expect-error data-only-types-non-data
 mion.route((ctx, id: string): string | Error => new Error('no id'));
 
 // 2. Your own class extending Error has the same problem

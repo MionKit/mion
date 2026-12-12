@@ -42,6 +42,7 @@ function check(snippet: string, budget: number): number {
   expect(r.errors, `snippet should type-check cleanly:\n${snippet}\n→ ${r.errors.join('\n  ')}`).toEqual([]);
   // eslint-disable-next-line no-console
   // console.log(`    net=${String(r.netInstantiations).padStart(5)}  budget=${budget}`);
+
   expect(
     r.netInstantiations,
     `net instantiations (${r.netInstantiations}) exceeded budget (${budget}) — possible DataOnly recursion/cost regression`
@@ -254,6 +255,60 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _15 = Expect<Equal<DataOnly<{[k: \`x-\${string}\`]: Promise<1> | undefined}>, {[k: \`x-\${string}\`]: undefined}>>;
       `,
       3070
+    );
+  });
+
+  // What `onlyDataTypes` reports is exactly what these drop; ts-go-runtypes/pkg/reflection/nondata_positions_test.go
+  // mirrors each line.
+  it('classes — methods, function fields, private members and function getters dropped; statics absent', () => {
+    check(
+      `
+      class C {
+        a = 1;
+        fn = () => 1;
+        m(): number { return 1; }
+        get g(): number { return 1; }
+        get h(): () => void { return () => {}; }
+        private p = 1;
+        protected q = 2;
+        static s = 3;
+      }
+      type _01 = Expect<Equal<DataOnly<C>, {a: number; readonly g: number}>>;
+      type _02 = Expect<Equal<DataOnly<{c: C}>, {c: {a: number; readonly g: number}}>>;
+      `,
+      653
+    );
+  });
+
+  it('never members, __proto__ and symbol index keys dropped; never items kept as never', () => {
+    check(
+      `
+      type _01 = Expect<Equal<DataOnly<{a: string; n: never}>, {a: string}>>;
+      // An optional never reads as undefined, so it stays.
+      type _06 = Expect<Equal<DataOnly<{a: string; d?: never}>, {a: string; d?: undefined}>>;
+      type _02 = Expect<Equal<DataOnly<{a: string; __proto__: string}>, {a: string}>>;
+      type _03 = Expect<Equal<DataOnly<{a: string; [k: symbol]: string}>, {a: string}>>;
+      type _04 = Expect<Equal<DataOnly<{x: never[]; y: [number, never]}>, {x: never[]; y: [number, never]}>>;
+      type _05 = Expect<Equal<DataOnly<Map<symbol, string>>, Map<never, string>>>;
+      `,
+      1507
+    );
+  });
+
+  it('past its depth budget DataOnly keeps the rest as is', () => {
+    check(
+      `
+      type Deep = {l1: {l2: {l3: {l4: {l5: {l6: {l7: {l8: {f: () => void; g: () => void}}}}}}}}};
+      type _01 = Expect<Equal<DataOnly<Deep>['l1']['l2']['l3']['l4']['l5']['l6']['l7'], {l8: {f: () => void; g: () => void}}>>;
+      // A value 7 levels below the root is the deepest DataOnly still projects, 8 levels down it is kept.
+      type Seven = {l1: {l2: {l3: {l4: {l5: {l6: {f: () => void; n: number}}}}}}};
+      type _02 = Expect<Equal<DataOnly<Seven>['l1']['l2']['l3']['l4']['l5']['l6'], {n: number}>>;
+      type Eight = {l1: {l2: {l3: {l4: {l5: {l6: {l7: {f: () => void; n: number}}}}}}}};
+      type _03 = Expect<Equal<DataOnly<Eight>['l1']['l2']['l3']['l4']['l5']['l6']['l7'], {f: () => void; n: number}>>;
+      type _04 = Expect<Equal<DataOnly<{a: [[[[[[symbol]]]]]]}>['a'][0][0][0][0][0], [never]>>;
+      type _05 = Expect<Equal<DataOnly<{a: [[[[[[[symbol]]]]]]]}>['a'][0][0][0][0][0][0], [symbol]>>;
+      `,
+      2933
     );
   });
 

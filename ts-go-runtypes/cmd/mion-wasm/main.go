@@ -63,7 +63,9 @@ func main() {
 		// (no helper entries split into sibling modules it wouldn't show), and the
 		// linked-in-browser run path has one module to materialize.
 		InlineMode: constants.InlineModeAllInternal,
-		ModuleMode: constants.ModuleModeAllSingle,
+		// The build default, so the playground reports what a build would.
+		OnlyDataTypes: true,
+		ModuleMode:    constants.ModuleModeAllSingle,
 		// Pattern mockSample generation runs at the native defaults; it
 		// works when the host installed the sidecar hook (the playground
 		// loads it before this module) and degrades to format-sample-generation-failed without it.
