@@ -348,7 +348,7 @@ func emitEnvelopedUnionRestore(ctx *EmitContext, v string, layout FlatLayout, ob
 	inner := strings.Join(arms, "") + " else {" + unionIndexThrow(decVar) + "}"
 	body := "if (Array.isArray(" + v + ") && " + v + ".length === 2) {" +
 		"const " + decVar + " = " + v + "[0]; " + v + " = " + v + "[1];" + inner + "}" +
-		unionDecodeThrow(v+beforeUnwrap)
+		unionDecodeThrow(v+beforeUnwrap+decVar)
 	return RTCode{Code: body, Type: CodeS}
 }
 
