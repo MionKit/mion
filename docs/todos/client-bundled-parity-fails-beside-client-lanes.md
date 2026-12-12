@@ -33,6 +33,8 @@ with the bundled lane alone (`cd packages/rpc-client && pnpm exec vitest run -c 
 
 ## More evidence (2026-12-12)
 
+- Same failure and diff on branch `claude/target-capability-profile` (based on a07f4a1e5): the only failure of
+  22177 in a full `pnpm test`; the bundled lane alone passes 3 of 3 runs.
 - Still fails on `main` at 24ac6fe: 3 of 3 full `pnpm test` runs. The diff is the same: the lane server's
   `Xhuv_vIhEiGQ` declares `const ctxFn0 = function(…){…}` in its body (the hoisted prologue of disk cache format v7,
   `Walker.createFnInContext`), and the bundle's copy declares `Xhuv_yW5Zu0X` in its place.
