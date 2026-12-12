@@ -7,6 +7,7 @@
 package runtype
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -1083,26 +1084,41 @@ func (cache *Cache) newNativeParameter(parentID string, index int, name string, 
 	return reflection.NewRef(wrapperID)
 }
 
-// appendStaticMembers extends instanceProps with the class symbol's Exports, skipping names that start with
-// the InternalSymbolNamePrefix sentinel (constructor, prototype slot, and so on).
+// appendStaticMembers extends instanceProps with the class symbol's projected statics, in declaration order.
+// Exports is a Go map: unsorted, a static's index (and so its `_pr_` id) would change from run to run.
+// Skipped symbols (`prototype`, internal names, sentinels) are dropped first so they never take an index slot.
 func appendStaticMembers(instanceProps []*ast.Symbol, classSymbol *ast.Symbol) []*ast.Symbol {
-	if classSymbol.Exports == nil {
-		return instanceProps
-	}
+	statics := make([]*ast.Symbol, 0, len(classSymbol.Exports))
 	for name, exportSymbol := range classSymbol.Exports {
-		if exportSymbol == nil {
+		if exportSymbol == nil || skipsClassMember(exportSymbol) || isSentinelMember(exportSymbol) {
 			continue
 		}
 		if len(name) > 0 && name[0] == 0xFE {
-			// InternalSymbolNamePrefix — skip @@call / @@constructor / @@new / etc.
+			// InternalSymbolNamePrefix — skip @@call / @@constructor / @@new / `#name` fields etc.
 			continue
 		}
 		if exportSymbol.Flags&(ast.SymbolFlagsProperty|ast.SymbolFlagsMethod|ast.SymbolFlagsAccessor) == 0 {
 			continue
 		}
-		instanceProps = append(instanceProps, exportSymbol)
+		statics = append(statics, exportSymbol)
 	}
-	return instanceProps
+	// Name breaks ties: symbols with no declaration, or declared in different files of a merge.
+	slices.SortFunc(statics, func(left, right *ast.Symbol) int {
+		return cmp.Or(cmp.Compare(declarationPos(left), declarationPos(right)), cmp.Compare(left.Name, right.Name))
+	})
+	return append(instanceProps, statics...)
+}
+
+func isSentinelMember(symbol *ast.Symbol) bool {
+	return typeid.IsFormatSentinelPropName(symbol.Name) || typeid.IsContainsSentinelPropName(symbol.Name) ||
+		typeid.IsLabelsSentinelPropName(symbol.Name)
+}
+
+// skipsClassMember reports a class member symbol projectMembersInto never projects. `prototype` reaches class
+// types through the constructor symbol and produces self-recursive children; an interface or object literal may
+// legally have a property named "prototype", so only class projections skip it.
+func skipsClassMember(symbol *ast.Symbol) bool {
+	return symbol.Name == "prototype"
 }
 
 func (cache *Cache) projectMembersInto(
@@ -1113,16 +1129,12 @@ func (cache *Cache) projectMembersInto(
 	asClass bool,
 ) {
 	for i, propertySymbol := range properties {
-		// `prototype` reaches class types through the constructor symbol and produces self-recursive children.
-		// Class projections only: an interface or object literal may legally have a property named "prototype".
-		if asClass && propertySymbol != nil && propertySymbol.Name == "prototype" {
+		if asClass && propertySymbol != nil && skipsClassMember(propertySymbol) {
 			continue
 		}
 		// Sentinels already live in node.FormatAnnotation / the check slots; projecting them would leak onto the wire.
 		// Twin of the typeid.memberIDs skip.
-		if propertySymbol != nil &&
-			(typeid.IsFormatSentinelPropName(propertySymbol.Name) ||
-				typeid.IsContainsSentinelPropName(propertySymbol.Name) || typeid.IsLabelsSentinelPropName(propertySymbol.Name)) {
+		if propertySymbol != nil && isSentinelMember(propertySymbol) {
 			continue
 		}
 		// Default-lib members (Error's name/message/stack) stay: emitters write them only if enumerable, so no stack leaks.
