@@ -668,9 +668,15 @@ func emitTypedWireTupleBuild(rt *reflection.RunType, ctx *EmitContext, v string,
 		if !fixed && restIndex < 0 {
 			literal += ".slice(0, " + v + ".length)"
 		}
+	}
+	switch {
+	case (hasOptionalTupleMember(members) || restIndex >= 0) && ctx.walker != nil && ctx.walker.useLooseInner():
+		// scriptc holds no value of an optional or rest tuple type: a loose walk keeps it untyped, even nested.
+		body.WriteString("const " + tupVar + ctx.walker.tsAnn(": any") + " = " + literal + ";")
+	case hasOptionalTupleMember(members):
 		// exactOptionalPropertyTypes refuses an explicit undefined in an optional slot, so the literal is cast instead.
 		body.WriteString("const " + tupVar + " = " + asTypeOf(rt, literal, ctx) + ";")
-	} else {
+	default:
 		body.WriteString("const " + tupVar + typedTargetAnn(rt, ctx) + " = " + literal + ";")
 	}
 	return body.String(), tupVar, changed, true
