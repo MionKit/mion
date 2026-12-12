@@ -63,7 +63,7 @@ function startCall(id: string, context: ClientCallContext, fetchRows: MetadataFe
   /** the call's one ordinary resend is spent */
   let resent = false;
 
-  // fixed length only matches scriptc's typed parse, which refuses optional and rest items; drop once it takes them
+  // fixed length only matches scriptc's typed parse, which refuses optional and rest items (optional-rest-tuple-value)
   const noteRefusal = (error: AnyRpcError, rows: SerializableMethodsData | undefined) => {
     if (!sentForm || rows || formSwitched) return;
     if (error.type !== 'serialization-error' && error.type !== 'validation-error' && error.type !== 'parse-error') return;

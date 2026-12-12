@@ -169,6 +169,7 @@ export const uniqueSetMembers = registerPureFnFactory(function (utl: RTUtils) {
   const canonicalJsonFn = utl.getPureFn(canonicalJson) as (value: unknown) => string;
   // A Set's primitive members are already unique by construction (SameValueZero), so only object members are canonicalised.
   // That is why `Set<{id: number}>` needs the keyword at all: it may hold two structurally equal objects.
+  // `unknown` members: a typed recursive-union Set throws when passed from untyped code (typed-set-recursive-union-from-untyped).
   // oxfmt-ignore
   return function _uniqueSetMembers(set: ReadonlySet<unknown>): boolean { // scriptc-allow SC6107
     let objects: Set<string> | null = null;

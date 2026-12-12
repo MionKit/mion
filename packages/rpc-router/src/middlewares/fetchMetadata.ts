@@ -43,7 +43,7 @@ function fetchMetadata(ctx: CallContext, methodsIds?: string[], mode?: FetchMeta
       errorData: notFound,
     });
   // a client without rows sends rest params flat, which a fixedTuples decoder can mistake for the folded form.
-  // Fixed length only matches scriptc's typed parse, which refuses optional and rest items; drop once it takes them.
+  // Fixed length only matches scriptc's typed parse, which refuses optional and rest items (optional-rest-tuple-value).
   const withRest = methodsIds.filter((id) => {
     const executable = getMiddlewareExecutable(id) || getRouteExecutable(id);
     return executable?.paramsRest && executable.paramsWireLength !== undefined;

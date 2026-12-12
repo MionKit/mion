@@ -73,7 +73,8 @@ const samplePlainUser: PlainUser = {
   nested: {role: 'admin', level: 3},
 };
 
-// Not TF.Lowercase, nor a format sharing its id: its mockSamples tuple breaks `.length` on Member[] in scriptc 0.5.1.
+// Not TF.Lowercase, nor a format sharing its id: its mockSamples tuple breaks `.length` on Member[] in scriptc 0.5.1
+// (tuple-branded-string-members).
 interface Member {
   handle: TF.String<{transform: {lowercase: true; trim: true}}>;
   score: number;
