@@ -112,6 +112,10 @@ switch, so it cannot change generated code; this change makes the parse function
      is not a parse validation error). Measure the cost on the Node parse bench before and after; if the
      try/catch around dep calls costs more than noise, pass the parent path into the dep as an argument instead
      and record the choice here.
+     Result (`pnpm miondevx bench parse`, 24 cases, after / before ops per second): valid input median 1.04 (clone)
+     and 1.03 (mutate), so the try / catch stays. Wrong input median 0.87 / 0.90, worst 0.70 (`bounded_numbers`,
+     a flat type): the cost is building the longer message, not the dep wrap. `atPath` rewrites the message in
+     place on the same error, so a deep wrong value adds one string join per level.
    - Decoders: `rjs` does not validate, so a wrong field it never touches still comes back unvalidated (unchanged).
      A field it does touch reaches one of the typed restore's own shape checks, which today
      `throw new TypeError()` (`typed_wire.go`: bigint `:137`, literal bigint `:147`, Temporal / Date / URL
