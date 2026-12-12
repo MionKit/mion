@@ -49,20 +49,28 @@ function linkRunTypesPackage(dir, selfName = false) {
     const sourceRel = typeof conditions === 'string' ? conditions : conditions.source;
     if (sourceRel) exportsMap[subpath] = sourceRel;
   }
+  // The `scriptc` condition swaps in the unbranded collection types.
+  const importsMap = Object.fromEntries(
+    Object.entries(RUN_TYPES_PKG_JSON.imports).map(([alias, conditions]) => [alias, conditions.scriptc ?? conditions.source])
+  );
   if (selfName) {
     // scriptc resolves bare `@mionjs/run-types/*` imports through self-name references in outDir/package.json.
     const srcLink = path.join(dir, 'run-types-src');
     if (!existsSync(srcLink)) symlinkSync(path.join(RUN_TYPES_PKG, 'src'), srcLink);
-    const selfExports = {};
-    for (const [subpath, sourceRel] of Object.entries(exportsMap)) {
-      selfExports[subpath] = sourceRel.replace(/^\.\/src\//, './run-types-src/');
-    }
-    writeFileSync(path.join(dir, 'package.json'), JSON.stringify({name: RUN_TYPES_PKG_JSON.name, type: 'module', exports: selfExports}, null, 2));
+    const toSelf = (map) =>
+      Object.fromEntries(Object.entries(map).map(([key, sourceRel]) => [key, sourceRel.replace(/^\.\/src\//, './run-types-src/')]));
+    writeFileSync(
+      path.join(dir, 'package.json'),
+      JSON.stringify({name: RUN_TYPES_PKG_JSON.name, type: 'module', exports: toSelf(exportsMap), imports: toSelf(importsMap)}, null, 2)
+    );
   }
   const pkgDir = path.join(dir, 'node_modules/@mionjs/run-types');
   rmSync(pkgDir, {recursive: true, force: true});
   mkdirSync(pkgDir, {recursive: true});
-  writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({name: RUN_TYPES_PKG_JSON.name, type: 'module', exports: exportsMap}, null, 2));
+  writeFileSync(
+    path.join(pkgDir, 'package.json'),
+    JSON.stringify({name: RUN_TYPES_PKG_JSON.name, type: 'module', exports: exportsMap, imports: importsMap}, null, 2)
+  );
   symlinkSync(path.join(RUN_TYPES_PKG, 'src'), path.join(pkgDir, 'src'));
   const typesDest = path.join(dir, 'node_modules/@types');
   if (!existsSync(typesDest)) symlinkSync(path.join(REPO_ROOT, 'node_modules/@types'), typesDest);

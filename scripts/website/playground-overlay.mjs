@@ -44,9 +44,14 @@ export function buildRuntypesOverlay(srcDir) {
     out[`node_modules/@mionjs/run-types/src/${rel}`] = readFileSync(abs, 'utf8');
   }
   // A subpath with no `source` condition drops out of the JSON; packageOverlay.test.ts catches it.
-  const {name, exports} = JSON.parse(readFileSync(join(dirname(srcDir), 'package.json'), 'utf8'));
+  const {name, exports, imports} = JSON.parse(readFileSync(join(dirname(srcDir), 'package.json'), 'utf8'));
   const sourceExports = Object.fromEntries(Object.entries(exports).map(([subpath, target]) => [subpath, target.source]));
-  out['node_modules/@mionjs/run-types/package.json'] = JSON.stringify({name, version: '0.0.0', exports: sourceExports}, null, 2);
+  const sourceImports = Object.fromEntries(Object.entries(imports ?? {}).map(([alias, target]) => [alias, target.source]));
+  out['node_modules/@mionjs/run-types/package.json'] = JSON.stringify(
+    {name, version: '0.0.0', exports: sourceExports, imports: sourceImports},
+    null,
+    2
+  );
   return out;
 }
 
