@@ -5,9 +5,9 @@ import (
 	"github.com/microsoft/typescript-go/shim/checker"
 )
 
-// Typed output is what scriptc builds, with or without its target. scriptc gives a data type a function slot once a value whose type has an optional function member flows into it,
-// then refuses to JSON.stringify it (SC3001). A typed encoder casts JSON.stringify to an `unknown` parameter, which
-// costs encode speed, so only an encoded type such a flow reaches, or one holding it, gets the cast.
+// scriptc gives a data type a function slot once a value with an optional function member flows into it, then refuses
+// to JSON.stringify it (SC3001). The `unknown` cast that dodges it costs encode speed, so only an encoded type such a
+// flow reaches, or one holding it, gets it. Typed output is what scriptc builds, with or without its target.
 
 // encodedRoot is one site's encoded type under the checker that resolved it.
 type encodedRoot struct {
@@ -15,8 +15,7 @@ type encodedRoot struct {
 	typeArgument *checker.Type
 }
 
-// stringifyFlow is a value whose type holds an optional function member, met where the code expects `expected`;
-// a nil actual is a generic value, which may hold one.
+// stringifyFlow is a holder-typed value met where the code expects `expected`; a nil actual is a generic value.
 type stringifyFlow struct {
 	expected, actual *checker.Type
 }
@@ -58,8 +57,7 @@ func (sess *Session) scriptcPlainStringifyIDs() map[string]bool {
 	return plain
 }
 
-// mayHoldUpcastFunction reports whether an optional function member flow reaches typeArgument or a type inside it;
-// with no checker or type it cannot tell, so it says yes.
+// mayHoldUpcastFunction reports whether an optional function member flow reaches typeArgument or a type inside it.
 func (sess *Session) mayHoldUpcastFunction(owner *checker.Checker, typeArgument *checker.Type) bool {
 	if owner == nil || typeArgument == nil {
 		return true
@@ -137,8 +135,7 @@ func (memo *stringifyCastMemo) reachable(sess *Session, owner *checker.Checker, 
 	return found
 }
 
-// stringifyCastMemoFor collects, once per checker, the object types written outside the default lib that have an
-// optional function member.
+// stringifyCastMemoFor collects, once per checker, the non-default-lib object types with an optional function member.
 func (sess *Session) stringifyCastMemoFor(owner *checker.Checker) *stringifyCastMemo {
 	if memo, ok := sess.stringifyCastMemos[owner]; ok {
 		return memo
@@ -160,8 +157,7 @@ func (sess *Session) stringifyCastMemoFor(owner *checker.Checker) *stringifyCast
 	return memo
 }
 
-// scanStringifyFlows collects, once per checker, each expression whose value type holds a holder and that the code
-// expects to be of another type (an annotated variable, a parameter, an array slot, an `as` target).
+// scanStringifyFlows collects, once per checker, each holder-typed expression the code expects as another type.
 func (sess *Session) scanStringifyFlows(owner *checker.Checker, memo *stringifyCastMemo) {
 	if memo.scanned {
 		return

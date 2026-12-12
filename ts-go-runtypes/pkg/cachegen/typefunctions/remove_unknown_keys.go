@@ -329,8 +329,8 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 }
 
 // buildIndexObject assigns declared props after the index loop so they win any clash.
-// typeRT types the copy as T_<id> under scriptc, its required props opening the literal so it is a whole T_<id> from
-// the start. Plain JS keeps its key order (index keys first), so outside scriptc the copy stays loose.
+// typeRT types the copy as T_<id> under scriptc, required props first so the literal is whole from the start.
+// Plain JS keeps index keys first, so outside scriptc the copy stays loose.
 func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunType, v, newObject string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
 	var nonSymbolSigs []*reflection.RunType
 	var symbolSig *reflection.RunType
@@ -546,9 +546,8 @@ func (emitter RemoveUnknownKeysEmitter) emitUnion(rt *reflection.RunType, ctx *E
 	return RTCode{Code: strings.Join(clauses, " ") + " return " + v, Type: CodeRB}
 }
 
-// emitScriptcClass copies a class under scriptc, which has no untyped Object.create: a registered class is rebuilt
-// through its typed handler (its own wire round trip when it has a serializer), an unregistered one is copied to
-// the plain T_<id> object its JSON decoders also return.
+// emitScriptcClass: scriptc has no untyped Object.create, so a registered class rebuilds through its typed handler.
+// An unregistered one becomes the plain T_<id> object its JSON decoders also return.
 func (emitter RemoveUnknownKeysEmitter) emitScriptcClass(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	registration, registered := scriptcClassReg(rt, ctx)
 	if registered && registration.HasSerialize {

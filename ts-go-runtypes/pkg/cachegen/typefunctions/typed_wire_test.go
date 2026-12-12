@@ -827,7 +827,7 @@ func TestTypedWire_OptionalRestTupleDecodesUntyped(t *testing.T) {
 	}
 }
 
-// A hoisted ruk child body loses TS narrowing: an optional tuple slot and a symbol-keyed value are read with a TS-only `!`.
+// A hoisted ruk child loses TS narrowing: an optional tuple slot and a symbol-keyed value are read with a TS-only `!`.
 func TestTypedWire_RukHoistedReadsAssertPresent(t *testing.T) {
 	pos0 := 0
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}

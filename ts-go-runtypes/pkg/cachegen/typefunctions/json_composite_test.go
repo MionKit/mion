@@ -315,8 +315,7 @@ func TestJsonComposite_CircularEncoderTakesLooseRoot(t *testing.T) {
 	}
 }
 
-// scriptc fails to stringify a data type once a subtype with a function field was stored as it (SC3001); a TS-only
-// cast to an `unknown` parameter avoids that and leaves the JS call as is.
+// SC3001: scriptc won't stringify a type a subtype with a function field was stored as; a TS-only cast avoids it.
 func TestJsonComposite_EncoderStringifiesThroughUnknownCast(t *testing.T) {
 	root := &reflection.RunType{ID: "obj1", Kind: reflection.KindObjectLiteral}
 	for tag, primOp := range map[string]string{"jeCL": "prepareForJsonClone", "jeMU": "prepareForJsonMutate", "jeCO": "compactForJson"} {
@@ -348,8 +347,7 @@ func TestJsonComposite_PlainEncoderStringifiesWithoutCast(t *testing.T) {
 	}
 }
 
-// A void root is wrapped as `[undefined]`: no data type reaches the stringify, and an `unknown` cast would make scriptc
-// build the array literal on its dynamic tier.
+// A void root's `[undefined]` wrap holds no data type, and an `unknown` cast would make scriptc build it dynamic.
 func TestJsonComposite_VoidRootEncoderStringifiesWithoutCast(t *testing.T) {
 	root := &reflection.RunType{ID: "vd3", Kind: reflection.KindVoid}
 	rendered := entrymodules.Graph{}

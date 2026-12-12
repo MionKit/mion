@@ -206,8 +206,7 @@ type Walker struct {
 	FixedTuples bool
 	// Scriptc mirrors RenderOpts.Scriptc, read through EmitContext.Scriptc.
 	Scriptc bool
-	// mergedViews names the locals holding a union's merged wire record: a member requires a prop the record
-	// marks optional, so a typed decode reads it with a TS-only `!`.
+	// mergedViews: merged wire record locals; the record marks a member's required prop optional, so reads add `!`.
 	mergedViews map[string]bool
 	// CrossFamilyDeps records the cross-family RT lookups this function reaches via
 	// registerRTLookup: childIDs whose family-tag prefix differs from this walker's

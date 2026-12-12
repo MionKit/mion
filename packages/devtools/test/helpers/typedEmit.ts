@@ -57,7 +57,7 @@ export function stripTypeScript(code: string): string {
 const MOCK_SAMPLES = /"mockSamples":\s*\[(?:\s*"(?:[^"\\]|\\.)*"\s*,?)*\s*\]/g;
 
 // Differences by design, none of them logic: `.ts` file names, an unused parameter's `_`, a typed lone arrow parameter,
-// the parens a stripped `(v as T)` cast leaves around a bare identifier or member path (`(e0.f2).k`, `typeof(v).k`, `(v[k0]!.slice(3)).map`).
+// the parens a stripped `(v as T)` cast leaves around a name or member path (`(e0.f2).k`, `(v[k0]!.slice(3)).map`).
 // Plus one build difference: a sample-less pattern's generated mockSamples pool re-rolls every build.
 function normalize(code: string): string {
   // Cast parens and the `_` prefix go before whitespace does: a space still separates `return (v).k` from a call

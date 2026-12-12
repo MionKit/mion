@@ -599,8 +599,7 @@ func emitTypedWireTupleRestore(rt *reflection.RunType, ctx *EmitContext, v strin
 	return RTCode{Code: "if (Array.isArray(" + v + ")) {" + prologue + "return " + tupVar + ";}" + throwInvalidAt("array", v), Type: CodeRB}
 }
 
-// emitTypedWireTupleBuild reads each W_<id> slot into typed locals and returns a `const t: T_<id>` tuple literal;
-// v is already known to be an array.
+// emitTypedWireTupleBuild builds a typed T_<id> tuple literal from the W_<id> slots; v is already known to be an array.
 func emitTypedWireTupleBuild(rt *reflection.RunType, ctx *EmitContext, v string, child func(*reflection.RunType, string) (string, string, bool)) (string, string, bool, bool) {
 	members := tupleMembers(rt, ctx)
 	restIndex := tupleRestIndex(members)
@@ -682,8 +681,7 @@ func emitTypedWireTupleBuild(rt *reflection.RunType, ctx *EmitContext, v string,
 	return body.String(), tupVar, changed, true
 }
 
-// emitTypedWireTupleOptional decodes an optional slot to `T_<child> | undefined`; the absent marker (fixed wire)
-// or a missing or null item (plain wire) reads as undefined.
+// emitTypedWireTupleOptional: the absent marker (fixed wire) or a missing or null item (plain wire) reads as undefined.
 func emitTypedWireTupleOptional(member *reflection.RunType, ctx *EmitContext, v, pos string, fixed bool, child func(*reflection.RunType, string) (string, string, bool)) (string, string, bool, bool) {
 	rawVar := ctx.NextLocalVar("el")
 	elVar := ctx.NextLocalVar("el")
@@ -712,8 +710,7 @@ func emitTypedWireTupleOptional(member *reflection.RunType, ctx *EmitContext, v,
 	return body.String(), optVar, prologue != "" || expr != elVar, true
 }
 
-// emitTypedWireTupleRest decodes the rest items to a `T_<item>[]`: the nested last-slot array on the fixed wire,
-// the inline run of items before the trailing members on the plain wire.
+// emitTypedWireTupleRest: the fixed wire nests rest items in its last slot; the plain wire inlines them.
 func emitTypedWireTupleRest(member *reflection.RunType, ctx *EmitContext, v, pos string, fixed bool, trailing int, child func(*reflection.RunType, string) (string, string, bool)) (string, string, bool, bool) {
 	iVar := ctx.NextLocalVar("i")
 	elVar := ctx.NextLocalVar("el")
@@ -1111,8 +1108,8 @@ func hasOptionalTupleMember(members []*reflection.RunType) bool {
 	return false
 }
 
-// emitTypedWireIndexLoop fills index keys into the typed literal rVar. It mirrors emitIndexSigRebuildLoop (restore) and
-// emitIndexSigParseLoop (parse): a wire key named after the prototype is refused, a declared key skipped.
+// emitTypedWireIndexLoop mirrors emitIndexSigRebuildLoop and emitIndexSigParseLoop.
+// A wire key named after the prototype is refused, a declared key skipped.
 func emitTypedWireIndexLoop(signatures []*reflection.RunType, ctx *EmitContext, v, rVar, keyVar, skipCode string, parse bool) (string, bool) {
 	type arm struct {
 		guard, key, code string
