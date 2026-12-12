@@ -7,13 +7,13 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// Under scriptc, uniqueItems runs typed code from the item type, not the `unknown`-typed pure fn, so it compiles statically.
+// With typed-unique-items, uniqueItems runs typed code from the item type, not the `unknown`-typed pure fn, so it compiles statically.
 // The key partitions values exactly as canonicalJson does, since a typed value holds its declared keys only.
 
-// TypedUniqueItemsCheck is the scriptc form of the formatted collection's uniqueItems check; "" keeps the pure fn.
+// TypedUniqueItemsCheck is the typed form of the formatted collection's uniqueItems check; "" keeps the pure fn.
 func (ctx *EmitContext) TypedUniqueItemsCheck(vλl string) string {
 	// An untyped input can hold invalid items or undeclared keys, which only the pure fn's walk handles as Node does.
-	if !ctx.Scriptc() || !ctx.TypedInput() || ctx.formatNode == nil {
+	if !ctx.Profile().TypedUniqueItems() || !ctx.TypedInput() || ctx.formatNode == nil {
 		return ""
 	}
 	rt := ctx.formatNode
@@ -29,10 +29,10 @@ func (ctx *EmitContext) TypedUniqueItemsCheck(vλl string) string {
 	return ""
 }
 
-// UniqueItemsHelperArg hands the pure fn a typed Set or Map as an `unknown` copy: scriptc 0.5.1 refuses passing
-// `Set<T>` where `ReadonlySet<unknown>` is expected (SC1090), and copying the entries in place keeps every reference.
+// UniqueItemsHelperArg hands the pure fn a typed Set or Map as an `unknown` copy (typed-set-as-unknown); copying the
+// entries in place keeps every reference.
 func (ctx *EmitContext) UniqueItemsHelperArg(vλl string) string {
-	if !ctx.Scriptc() || !ctx.TypedInput() || ctx.formatNode == nil || ctx.formatNode.Kind != reflection.KindClass {
+	if !ctx.Profile().CopiesTypedCollectionsToUnknown() || !ctx.TypedInput() || ctx.formatNode == nil || ctx.formatNode.Kind != reflection.KindClass {
 		return vλl
 	}
 	ann := ctx.walker.tsAnn

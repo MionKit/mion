@@ -454,11 +454,6 @@ func (ctx *EmitContext) JSEngine() jsengine.Engine {
 	return ctx.walker.JSEngine
 }
 
-// Scriptc reports the scriptc target, where class arms decide at build time from the registrations.
-func (ctx *EmitContext) Scriptc() bool {
-	return ctx.walker != nil && ctx.walker.Scriptc
-}
-
 // Profile answers what the compile target can do; the zero Profile (no walker) is the js target, untyped.
 func (ctx *EmitContext) Profile() target.Profile {
 	if ctx.walker == nil {
@@ -467,9 +462,9 @@ func (ctx *EmitContext) Profile() target.Profile {
 	return ctx.walker.Profile
 }
 
-// ClassRegistration looks up a class's scriptc registration by type id.
+// ClassRegistration looks up a class's registration by type id; none without static class handlers.
 func (ctx *EmitContext) ClassRegistration(typeID string) (ClassRegistration, bool) {
-	if !ctx.Scriptc() {
+	if !ctx.Profile().StaticClassHandlers() {
 		return ClassRegistration{}, false
 	}
 	registration, ok := ctx.walker.ClassRegistrations[typeID]

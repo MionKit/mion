@@ -205,8 +205,6 @@ type Walker struct {
 	ClassRegistrations map[string]ClassRegistration
 	// FixedTuples mirrors RenderOpts.FixedTuples, read through EmitContext.FixedTuples.
 	FixedTuples bool
-	// Scriptc mirrors RenderOpts.Scriptc, read through EmitContext.Scriptc.
-	Scriptc bool
 	// Profile mirrors RenderOpts.Profile, read through EmitContext.Profile.
 	Profile target.Profile
 	// mergedViews: merged wire record locals; the record marks a member's required prop optional, so reads add `!`.
@@ -751,15 +749,16 @@ func (w *Walker) useLooseInner() bool {
 	// Short tuples keep a variadic wire (`[A, ...B[]]`), which scriptc cannot compile as a value.
 	spreadWire := !w.FixedTuples && reachesSpreadTuple(w.RootType, w.RefTable)
 	if w.FamilyTag == "pjs" {
-		if spreadWire || (w.RootType.Kind == reflection.KindUnion && !w.scriptcTypedUnionRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
+		if spreadWire || (w.RootType.Kind == reflection.KindUnion && !w.typedUnionArmsRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
 			return hasTemplateKeyedIndexSig(node, w.resolveRef) || hasMixedIndexSigObject(node, w.resolveRef)
 		}) {
 			return true
 		}
 	}
 	if w.FamilyTag == "ruk" || w.FamilyTag == "ruks" || w.FamilyTag == "rukr" {
-		if (w.RootType.Kind == reflection.KindUnion && !w.Scriptc) || w.hasReachableNode(func(node *reflection.RunType) bool {
-			if w.Scriptc {
+		if (w.RootType.Kind == reflection.KindUnion && !w.Profile.TypedUnionArms()) || w.hasReachableNode(func(node *reflection.RunType) bool {
+			// data-only-values: the typed body drops non-data members; template-keyed-record and mixed-index-signature-write stay loose.
+			if w.Profile.DataOnlyValues() {
 				return hasTemplateKeyedIndexSig(node, w.resolveRef) || hasMixedIndexSigObject(node, w.resolveRef)
 			}
 			return node.Kind == reflection.KindIndexSignature ||
@@ -778,7 +777,7 @@ func (w *Walker) useLooseInner() bool {
 	}
 	if w.TypedInput() && (w.FamilyTag == "rjs" || w.FamilyTag == "prs" || w.FamilyTag == "prst" || w.FamilyTag == "pruk") {
 		// scriptc holds no tuple value with an optional or rest item, so a decoder cannot return one typed.
-		if spreadWire || (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion && !w.scriptcTypedUnionDecodeRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
+		if spreadWire || (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion && !w.typedUnionArmsDecodeRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
 			return hasTemplateKeyedIndexSig(node, w.resolveRef) || hasMixedIndexSigObject(node, w.resolveRef) ||
 				(node.Kind == reflection.KindTupleMember && (node.Optional || isRestTupleMember(node)))
 		}) {
@@ -788,22 +787,22 @@ func (w *Walker) useLooseInner() bool {
 	return false
 }
 
-// scriptcTypedUnionRoot reports whether scriptc encodes the root union member by member through each member's own type.
-func (w *Walker) scriptcTypedUnionRoot() bool {
-	if !w.Scriptc {
+// typedUnionArmsRoot reports whether typed-union-arms encodes the root union member by member through each member's own type.
+func (w *Walker) typedUnionArmsRoot() bool {
+	if !w.Profile.TypedUnionArms() {
 		return false
 	}
 	// A bare walker: the probe must not report the layout's diagnostics a second time.
-	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Scriptc: true}}
+	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile}}
 	return buildFlatLayout(w.RootType, probe).typedObjectArms(probe)
 }
 
-// scriptcTypedUnionDecodeRoot reports whether scriptc decodes the typed-input root union member by member.
-func (w *Walker) scriptcTypedUnionDecodeRoot() bool {
-	if !w.Scriptc {
+// typedUnionArmsDecodeRoot reports whether typed-union-arms decodes the typed-input root union member by member.
+func (w *Walker) typedUnionArmsDecodeRoot() bool {
+	if !w.Profile.TypedUnionArms() {
 		return false
 	}
-	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Scriptc: true, VariantOptions: w.VariantOptions}}
+	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile, VariantOptions: w.VariantOptions}}
 	_, ok := typedWireUnionLayout(w.RootType, probe)
 	return ok
 }
@@ -874,7 +873,7 @@ func (w *Walker) innerResultAnn() string {
 
 // returnsRegisteredClass marks a loose decoder whose class root returns T_<id>: an `any` instance hits the dynamic tier.
 func (w *Walker) returnsRegisteredClass() bool {
-	if !w.Scriptc || w.RootType == nil || w.RootType.Kind != reflection.KindClass || w.RootType.SubKind != reflection.SubKindNone {
+	if !w.Profile.StaticClassHandlers() || w.RootType == nil || w.RootType.Kind != reflection.KindClass || w.RootType.SubKind != reflection.SubKindNone {
 		return false
 	}
 	if _, ok := w.ClassRegistrations[w.RootType.ID]; !ok {

@@ -85,15 +85,15 @@ func ClassDataRefsIn(text string) []string {
 	return prefixedRefsIn(text, constants.ClassDataRefPrefix)
 }
 
-// registryClassName is "" under scriptc, where a registered class calls its typed handler and no registry is read.
+// registryClassName is "" with static class handlers (static-class-handlers): a registered class calls its typed handler.
 func registryClassName(rt *reflection.RunType, ctx *EmitContext) string {
-	if ctx.Scriptc() {
+	if ctx.Profile().StaticClassHandlers() {
 		return ""
 	}
 	return userClassName(rt)
 }
 
-// scriptcClassReg is a class's scriptc registration; false for an unregistered or off-scriptc class.
+// scriptcClassReg is a class's registration; false for an unregistered class or without static class handlers.
 func scriptcClassReg(rt *reflection.RunType, ctx *EmitContext) (ClassRegistration, bool) {
 	if rt == nil || rt.SubKind != reflection.SubKindNone || userClassName(rt) == "" {
 		return ClassRegistration{}, false

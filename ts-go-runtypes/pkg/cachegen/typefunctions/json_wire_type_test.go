@@ -333,7 +333,7 @@ func TestCloneWireTypeGen_KeepsIndexSignatureTheEncoderWrites(t *testing.T) {
 			{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("fn")}}},
 	}
 	for rootID, want := range map[string]string{"symRec": "Record<string, null>", "fnRec": "{}"} {
-		if got, err := wireTypeText(t, nodes, rootID, RenderOpts{Scriptc: true}); err != nil || got != want {
+		if got, err := wireTypeText(t, nodes, rootID, RenderOpts{Profile: scriptcProfile()}); err != nil || got != want {
 			t.Errorf("%s wire = %q, %v; want %q", rootID, got, err, want)
 		}
 	}
