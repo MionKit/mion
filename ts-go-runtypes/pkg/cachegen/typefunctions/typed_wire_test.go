@@ -360,3 +360,61 @@ func TestTypedWire_BrandedPrimitiveChildCastsToItsType(t *testing.T) {
 		}
 	}
 }
+
+// Optional and rest tuple slots decode into typed locals over the fixed wire; no `any` local and no loose signature.
+func TestTypedWire_TupleShapesStayTyped(t *testing.T) {
+	pos0, pos1, pos2 := 0, 1, 2
+	strRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	dateRT := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	fixedTuple := &reflection.RunType{ID: "ftup", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("str")},
+		{Kind: reflection.KindTupleMember, Position: &pos1, Child: makeRef("dat")},
+	}}
+	shapedTuple := &reflection.RunType{ID: "stup", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("str")},
+		{Kind: reflection.KindTupleMember, Position: &pos1, Optional: true, Child: makeRef("dat")},
+		{Kind: reflection.KindTupleMember, Position: &pos2, Flags: []string{"rest"}, Child: makeRef("dat")},
+	}}
+	plainTuple := &reflection.RunType{ID: "ptup", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("str")},
+		{Kind: reflection.KindTupleMember, Position: &pos1, Optional: true, Child: makeRef("str")},
+		{Kind: reflection.KindTupleMember, Position: &pos2, Flags: []string{"rest"}, Child: makeRef("str")},
+	}}
+	refs := map[string]*reflection.RunType{"str": strRT, "dat": dateRT, "ftup": fixedTuple, "stup": shapedTuple, "ptup": plainTuple}
+	for _, tc := range []struct {
+		tag     string
+		emitter Emitter
+		rt      *reflection.RunType
+		want    []string
+	}{
+		{"rjs", RestoreFromJsonCloneEmitter{}, fixedTuple, []string{"const t0: T_ftup = [el0,ctxFn0(v,el1)];"}},
+		{"rjs", RestoreFromJsonCloneEmitter{}, shapedTuple, []string{"let o0: T_dat | undefined = undefined;if (el1 !== 0) {const el2 = el1 as W_dat;", "const a0: T_dat[] = [];", "([el0,o0,...a0] as T_stup)"}},
+		{"prs", ParseEmitter{strategy: parseStrategyClone}, shapedTuple, []string{"let o0: T_dat | undefined", "const rest0 = v[2];", "...a0]"}},
+		{"pjs", PrepareForJsonCloneEmitter{}, fixedTuple, []string{"(v[1] === null ? null : v[1].toISOString()) as W_dat"}},
+		{"pjs", PrepareForJsonCloneEmitter{}, shapedTuple, []string{"(v.slice(2) as T_dat[]).map(function(e0: T_dat)"}},
+		{"ruk", RemoveUnknownKeysEmitter{}, plainTuple, []string{"function ruk_ptup(v: T_ptup): T_ptup{return (v.slice() as T_ptup)}"}},
+	} {
+		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {
+			walker := newTypedWireTestWalker(tc.rt, tc.tag, tc.emitter, refs)
+			walker.FixedTuples = true
+			walker.Scriptc = true
+			if tc.tag == "pjs" || tc.tag == "ruk" {
+				walker.VariantOptions = nil
+			}
+			code, _, _ := walker.Compile()
+			code = walker.ContextLines() + code
+			ts := TsText(code)
+			for _, sub := range tc.want {
+				if !strings.Contains(ts, sub) {
+					t.Errorf("expected %q in:\n%s", sub, ts)
+				}
+			}
+			if strings.Contains(ts, ": any") || strings.Contains(ts, "as any") {
+				t.Errorf("typed tuple body fell back to any:\n%s", ts)
+			}
+			if js := JsText(code); strings.Contains(js, "T_") || strings.Contains(js, "W_") {
+				t.Errorf("a type leaked into JS:\n%s", js)
+			}
+		})
+	}
+}

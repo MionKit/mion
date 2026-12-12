@@ -401,7 +401,7 @@ func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *E
 // emitTuple always returns a fresh array; optional slots keep `undefined`, no JSON `null` placeholder.
 func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if len(rt.Children) == 0 {
-		return RTCode{Code: v + ".slice()", Type: CodeE}
+		return RTCode{Code: asTypeOf(rt, v+".slice()", ctx), Type: CodeE}
 	}
 	var parts []string
 	restPart := ""
@@ -421,8 +421,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 			if expr != elemVar {
 				anyTransform = true
 			}
-			start := positionStr(resolved)
-			restPart = "..." + v + ".slice(" + start + ").map(function(" + elemVar + "){return " + expr + "})"
+			restPart = "..." + asArrayOf(resolved.Child, v+".slice("+positionStr(resolved)+")", ctx) + ".map(function(" + elemVar + paramTypeAnn(resolved.Child, ctx) + "){return " + expr + "})"
 			break
 		}
 		idx := positionStr(resolved)
@@ -443,18 +442,18 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		parts = append(parts, expr)
 	}
 	if !anyTransform {
-		return RTCode{Code: v + ".slice()", Type: CodeE}
+		return RTCode{Code: asTypeOf(rt, v+".slice()", ctx), Type: CodeE}
 	}
 	if restPart != "" {
 		parts = append(parts, restPart)
 	}
 	if len(parts) == 0 {
-		return RTCode{Code: v + ".slice()", Type: CodeE}
+		return RTCode{Code: asTypeOf(rt, v+".slice()", ctx), Type: CodeE}
 	}
 	literal := "[" + strings.Join(parts, ",") + "]"
 	if hasOptional && restPart == "" {
 		// The literal always has N slots, turning `[4n]` into `[4n, undefined]`: absent trailing optionals must stay absent.
-		return RTCode{Code: literal + ".slice(0, " + v + ".length)", Type: CodeE}
+		return RTCode{Code: asTypeOf(rt, literal+".slice(0, "+v+".length)", ctx), Type: CodeE}
 	}
 	return RTCode{Code: literal, Type: CodeE}
 }

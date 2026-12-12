@@ -18,16 +18,38 @@ func typedTargetAnn(rt *reflection.RunType, ctx *EmitContext) string {
 }
 
 func bindWireLocal(ref *reflection.RunType, varName string, ctx *EmitContext) string {
+	typeRef := wireTypeRefOf(ref, ctx)
+	if typeRef == "" {
+		return ""
+	}
+	ctx.walker.setLocalVarType(varName, typeRef)
+	return ctx.walker.tsAnn(" as " + typeRef)
+}
+
+// wireTypeRefOf names ref's JSON wire type, "" outside a typed walk.
+func wireTypeRefOf(ref *reflection.RunType, ctx *EmitContext) string {
 	resolved := ctx.ResolveRef(ref)
 	if resolved == nil || resolved.ID == "" || ctx.walker == nil {
 		return ""
 	}
-	typeRef := WireTypeRef(resolved.ID)
 	if isBrandedPrimitive(resolved) {
-		typeRef = TypeRef(resolved.ID)
+		return TypeRef(resolved.ID)
 	}
-	ctx.walker.setLocalVarType(varName, typeRef)
-	return ctx.walker.tsAnn(" as " + typeRef)
+	// W_<id> is the clone wire; compact writes objects as positional arrays, so it has no W_<id> to cast to.
+	switch ctx.walker.Emitter.(type) {
+	case CompactForJsonEmitter, CompactFromJsonEmitter:
+		return ""
+	}
+	return WireTypeRef(resolved.ID)
+}
+
+// asWire casts expr to ref's wire type in TS only; JS keeps expr byte for byte.
+func asWire(ref *reflection.RunType, expr string, ctx *EmitContext) string {
+	typeRef := wireTypeRefOf(ref, ctx)
+	if typeRef == "" {
+		return expr
+	}
+	return expr + ctx.walker.tsAnn(" as "+typeRef)
 }
 
 // isBrandedPrimitive is a collapsed `string & {brand}`: its wire form is the bare primitive, not its T_<id>.
@@ -170,9 +192,7 @@ func emitTypedWireRestore(rt *reflection.RunType, ctx *EmitContext, v string) RT
 		return emitTypedWireArrayRestore(rt, ctx, v)
 
 	case reflection.KindTuple:
-		return emitTypedWireRestoreFallback(v, ctx, func(tmp string) RTCode {
-			return emitTupleRestoreClone(rt, ctx, tmp)
-		})
+		return emitTypedWireTupleRestore(rt, ctx, v)
 
 	case reflection.KindUnion:
 		return emitTypedWireRestoreFallback(v, ctx, func(tmp string) RTCode {
@@ -533,36 +553,169 @@ func emitTypedWireParseKind(rt *reflection.RunType, ctx *EmitContext, v string) 
 }
 
 func emitTypedWireTupleParse(rt *reflection.RunType, ctx *EmitContext, v string) (string, string, bool) {
-	members := tupleMembers(rt, ctx)
-	allFixedRequired := len(members) > 0 && !hasReshapedTupleMember(members, ctx)
-	for _, member := range members {
-		if member == nil || member.Child == nil || isRestTupleMember(member) || member.Optional {
-			allFixedRequired = false
-			break
-		}
+	prologue, tupVar, _, ok := emitTypedWireTupleBuild(rt, ctx, v, func(child *reflection.RunType, accessor string) (string, string, bool) {
+		return compileTypedWireParseChild(ctx, child, accessor)
+	})
+	if !ok {
+		return "", "", false
 	}
-	if allFixedRequired {
-		var body strings.Builder
-		body.WriteString("if (!Array.isArray(" + v + ")) " + throwInvalidAt("array", v) + "if (" + v + ".length !== " + strconv.Itoa(len(members)) + ") " + throwInvalidAt("tuple", v))
-		elems := make([]string, len(members))
-		for i, member := range members {
+	return "if (!Array.isArray(" + v + ")) " + throwInvalidAt("array", v) + prologue, tupVar, true
+}
+
+func emitTypedWireTupleRestore(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	prologue, tupVar, changed, ok := emitTypedWireTupleBuild(rt, ctx, v, func(child *reflection.RunType, accessor string) (string, string, bool) {
+		expr, ok := safeChildExpr(child, accessor, ctx)
+		return "", expr, ok
+	})
+	if !ok {
+		return RTCode{Code: "", Type: CodeNS}
+	}
+	if !changed {
+		return RTCode{Code: "", Type: CodeS}
+	}
+	return RTCode{Code: "if (Array.isArray(" + v + ")) {" + prologue + "return " + tupVar + ";}" + throwInvalidAt("array", v), Type: CodeRB}
+}
+
+// emitTypedWireTupleBuild reads each W_<id> slot into typed locals and returns a `const t: T_<id>` tuple literal;
+// v is already known to be an array.
+func emitTypedWireTupleBuild(rt *reflection.RunType, ctx *EmitContext, v string, child func(*reflection.RunType, string) (string, string, bool)) (string, string, bool, bool) {
+	members := tupleMembers(rt, ctx)
+	restIndex := tupleRestIndex(members)
+	fixed := hasReshapedTupleMember(members, ctx)
+	changed := fixed
+	n := strconv.Itoa(len(members))
+	var body strings.Builder
+	switch {
+	case fixed:
+		body.WriteString("if (" + v + ".length !== " + n + ") throw new Error(" + tupleWireErrorVar(ctx) + ");")
+	case restIndex >= 0:
+		body.WriteString("if (" + v + ".length < " + strconv.Itoa(len(members)-1) + ") " + throwInvalidAt("tuple", v))
+	case allTupleMembersRequired(members) || len(members) == 0:
+		body.WriteString("if (" + v + ".length !== " + n + ") " + throwInvalidAt("tuple", v))
+	default:
+		body.WriteString("if (" + v + ".length > " + n + ") " + throwInvalidAt("tuple", v))
+	}
+	elems := make([]string, 0, len(members))
+	for j, member := range members {
+		pos := positionStr(member)
+		if !fixed && restIndex >= 0 && j > restIndex {
+			pos = v + ".length - " + strconv.Itoa(len(members)-j)
+		}
+		accessor := v + "[" + pos + "]"
+		if member.Child == nil {
+			elems = append(elems, accessor)
+			continue
+		}
+		switch {
+		case isRestTupleMember(member):
+			code, arrVar, ok := emitTypedWireTupleRest(member, ctx, v, pos, fixed, len(members)-1-j, child)
+			if !ok {
+				return "", "", false, false
+			}
+			body.WriteString(code)
+			elems = append(elems, "..."+arrVar)
+			changed = true
+		case member.Optional:
+			code, optVar, ok := emitTypedWireTupleOptional(member, ctx, v, pos, fixed, child)
+			if !ok {
+				return "", "", false, false
+			}
+			body.WriteString(code)
+			elems = append(elems, optVar)
+			changed = true
+		default:
 			elVar := ctx.NextLocalVar("el")
 			bindWireLocal(member.Child, elVar, ctx)
-			body.WriteString("const " + elVar + " = " + v + "[" + strconv.Itoa(i) + "];")
-			prologue, expr, ok := compileTypedWireParseChild(ctx, member.Child, elVar)
+			prologue, expr, ok := child(member.Child, elVar)
 			if !ok {
-				return "", "", false
+				return "", "", false, false
+			}
+			if strings.Contains(prologue+expr, elVar) {
+				body.WriteString("const " + elVar + " = " + accessor + ";")
 			}
 			body.WriteString(prologue)
-			elems[i] = expr
+			elems = append(elems, brandValue(member.Child, expr, ctx))
+			changed = changed || prologue != "" || expr != elVar
 		}
-		tupVar := ctx.NextLocalVar("t")
-		body.WriteString("const " + tupVar + typedTargetAnn(rt, ctx) + " = [" + strings.Join(elems, ",") + "];")
-		return body.String(), tupVar, true
 	}
-	return emitTypedWireLooseFallback(v, ctx, func(tmp string) RTCode {
-		return emitTupleParse(rt, ctx, tmp, parseStrategyClone, compileParseChild)
-	})
+	tupVar := ctx.NextLocalVar("t")
+	literal := "[" + strings.Join(elems, ",") + "]"
+	if hasOptionalTupleMember(members) {
+		// A plain-wire short tuple stays short: absent trailing optionals stay absent.
+		if !fixed && restIndex < 0 {
+			literal += ".slice(0, " + v + ".length)"
+		}
+		// exactOptionalPropertyTypes refuses an explicit undefined in an optional slot, so the literal is cast instead.
+		body.WriteString("const " + tupVar + " = " + asTypeOf(rt, literal, ctx) + ";")
+	} else {
+		body.WriteString("const " + tupVar + typedTargetAnn(rt, ctx) + " = " + literal + ";")
+	}
+	return body.String(), tupVar, changed, true
+}
+
+// emitTypedWireTupleOptional decodes an optional slot to `T_<child> | undefined`; the absent marker (fixed wire)
+// or a missing or null item (plain wire) reads as undefined.
+func emitTypedWireTupleOptional(member *reflection.RunType, ctx *EmitContext, v, pos string, fixed bool, child func(*reflection.RunType, string) (string, string, bool)) (string, string, bool) {
+	rawVar := ctx.NextLocalVar("el")
+	elVar := ctx.NextLocalVar("el")
+	elCast := bindWireLocal(member.Child, elVar, ctx)
+	prologue, expr, ok := child(member.Child, elVar)
+	if !ok {
+		return "", "", false
+	}
+	optVar := ctx.NextLocalVar("o")
+	optAnn := ""
+	if resolved := ctx.ResolveRef(member.Child); resolved != nil && resolved.ID != "" && ctx.walker != nil {
+		optAnn = ctx.walker.tsAnn(": " + TypeRef(resolved.ID) + " | undefined")
+	}
+	present := rawVar + " !== " + absentMarkerOf(member.Child, ctx)
+	if !fixed {
+		present = pos + " < " + v + ".length && " + rawVar + " !== null"
+	}
+	var body strings.Builder
+	body.WriteString("const " + rawVar + " = " + v + "[" + pos + "];")
+	body.WriteString("let " + optVar + optAnn + " = undefined;")
+	body.WriteString("if (" + present + ") {")
+	if strings.Contains(prologue+expr, elVar) {
+		body.WriteString("const " + elVar + " = " + rawVar + elCast + ";")
+	}
+	body.WriteString(prologue + optVar + " = " + brandValue(member.Child, expr, ctx) + ";}")
+	return body.String(), optVar, true
+}
+
+// emitTypedWireTupleRest decodes the rest items to a `T_<item>[]`: the nested last-slot array on the fixed wire,
+// the inline run of items before the trailing members on the plain wire.
+func emitTypedWireTupleRest(member *reflection.RunType, ctx *EmitContext, v, pos string, fixed bool, trailing int, child func(*reflection.RunType, string) (string, string, bool)) (string, string, bool) {
+	iVar := ctx.NextLocalVar("i")
+	elVar := ctx.NextLocalVar("el")
+	elCast := bindWireLocal(member.Child, elVar, ctx)
+	prologue, expr, ok := child(member.Child, elVar)
+	if !ok {
+		return "", "", false
+	}
+	arrVar := ctx.NextLocalVar("a")
+	arrAnn := ""
+	if resolved := ctx.ResolveRef(member.Child); resolved != nil && resolved.ID != "" && ctx.walker != nil {
+		arrAnn = ctx.walker.tsAnn(": " + TypeRef(resolved.ID) + "[]")
+	}
+	var body strings.Builder
+	src, start, end := v, pos, v+".length"
+	if trailing > 0 {
+		end += " - " + strconv.Itoa(trailing)
+	}
+	if fixed {
+		src = ctx.NextLocalVar("rest")
+		body.WriteString("const " + src + " = " + v + "[" + pos + "];")
+		body.WriteString("if (!Array.isArray(" + src + ")) throw new Error(" + tupleWireErrorVar(ctx) + ");")
+		start, end = "0", src+".length"
+	}
+	body.WriteString("const " + arrVar + arrAnn + " = [];")
+	body.WriteString("for (let " + iVar + " = " + start + "; " + iVar + " < " + end + "; " + iVar + "++) {")
+	if strings.Contains(prologue+expr, elVar) {
+		body.WriteString("const " + elVar + " = " + src + "[" + iVar + "]" + elCast + ";")
+	}
+	body.WriteString(prologue + arrVar + ".push(" + brandValue(member.Child, expr, ctx) + ");}")
+	return body.String(), arrVar, true
 }
 
 func typedWireScalarGuard(member *reflection.RunType, v string) (string, bool) {
@@ -863,4 +1016,39 @@ func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v string) (
 	body.WriteString(valPrologue)
 	body.WriteString(mapVar + ".set(" + brandValue(innerTypeAt(innerTypes, 0), keyExpr, ctx) + "," + brandValue(innerTypeAt(innerTypes, 1), valExpr, ctx) + ");}")
 	return body.String(), mapVar, true
+}
+
+// asTypeOf casts expr to rt's T_<id> in TS only; JS keeps expr byte for byte.
+func asTypeOf(rt *reflection.RunType, expr string, ctx *EmitContext) string {
+	return castTS(rt, "", expr, ctx)
+}
+
+// asArrayOf casts expr to `T_<item>[]` in TS only.
+func asArrayOf(item *reflection.RunType, expr string, ctx *EmitContext) string {
+	return castTS(ctx.ResolveRef(item), "[]", expr, ctx)
+}
+
+func castTS(target *reflection.RunType, suffix, expr string, ctx *EmitContext) string {
+	if ctx.walker == nil || target == nil || target.ID == "" {
+		return expr
+	}
+	return ctx.walker.tsAnn("(") + expr + ctx.walker.tsAnn(" as "+TypeRef(target.ID)+suffix+")")
+}
+
+// paramTypeAnn annotates a callback parameter with ref's T_<id> in TS only.
+func paramTypeAnn(ref *reflection.RunType, ctx *EmitContext) string {
+	resolved := ctx.ResolveRef(ref)
+	if resolved == nil || resolved.ID == "" || ctx.walker == nil {
+		return ""
+	}
+	return ctx.walker.tsAnn(": " + TypeRef(resolved.ID))
+}
+
+func hasOptionalTupleMember(members []*reflection.RunType) bool {
+	for _, member := range members {
+		if member.Optional {
+			return true
+		}
+	}
+	return false
 }
