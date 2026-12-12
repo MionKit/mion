@@ -829,7 +829,19 @@ func emitTypedWireClassParse(rt *reflection.RunType, ctx *EmitContext, v string)
 			}
 			return prologue, typedClassResult(rt, ctx, expr), true
 		}
-		if registered || registryClassName(rt, ctx) != "" {
+		if registered {
+			// The handler builds the instance from its own wire form; the validator then checks it, as off-typed.
+			instVar := ctx.NextLocalVar("c")
+			validateOp := "validate"
+			if ctx.ChecksUnknownKeys() {
+				validateOp = "validateStrict"
+			}
+			validateHash := ctx.CrossFamilyVariantHash(validateOp) + "_" + rt.ID
+			ctx.registerRTLookup(validateHash)
+			return "const " + instVar + " = " + classDeserializeExpr(rt, v) + ";" +
+				"if (!(" + validateHash + "?.fn(" + instVar + ") ?? true)) " + throwInvalidAt("object", v), instVar, true
+		}
+		if registryClassName(rt, ctx) != "" {
 			return emitTypedWireLooseFallback(v, ctx, func(tmp string) RTCode {
 				return wrapParseWithClassSerializer(rt, ctx, tmp, emitObjectParse(rt, ctx, tmp, parseStrategyClone, compileParseChild))
 			})

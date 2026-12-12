@@ -14,7 +14,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/typeprint"
 )
 
 // StackItem is one frame per RunType the walker is inside; Vλl is snapshotted on push so popStack can
@@ -754,7 +753,7 @@ func (w *Walker) useLooseInner() bool {
 	if w.FamilyTag == "ruk" || w.FamilyTag == "ruks" || w.FamilyTag == "rukr" {
 		if w.RootType.Kind == reflection.KindUnion || w.hasReachableNode(func(node *reflection.RunType) bool {
 			if w.Scriptc {
-				return hasTemplateKeyedIndexSig(node, w.resolveRef) || typeprint.IsUserClass(node)
+				return hasTemplateKeyedIndexSig(node, w.resolveRef)
 			}
 			return node.Kind == reflection.KindIndexSignature ||
 				node.SubKind == reflection.SubKindMap ||
