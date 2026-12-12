@@ -72,12 +72,16 @@ export const goodReflected = getRunTypeId(sample);
 `;
 
 // A DevError program: a format rule refuses the mockSample, the validator is still written.
-const DEV_ERROR_ENTRY_SRC = `import {createValidateFn} from '@mionjs/run-types';
+// The healthy sites pin the getRunTypeId pairing, as in ERROR_ENTRY_SRC.
+const DEV_ERROR_ENTRY_SRC = `import {createValidateFn, getRunTypeId} from '@mionjs/run-types';
 type TypeFormat<Base, Name extends string, Params> = Base & {
   readonly __rtFormatName?: Name;
   readonly __rtFormatParams?: Params;
 };
 export const isSlug = createValidateFn<TypeFormat<string, 'stringFormat', {pattern: {source: '^[a-z]+$'; flags: ''; mockSamples: ['NOPE']}}>>();
+export const goodStatic = getRunTypeId<{name: string}>();
+const sample = {name: 'Ada'};
+export const goodReflected = getRunTypeId(sample);
 `;
 
 // The same Error program with a `@mion-expect-error` on the line above the bad

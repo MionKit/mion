@@ -454,7 +454,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'marker-duplicate-function-family': {
     headline: '`InjectTypeFnArgs` names the function family `{family}` more than once; remove the duplicate key.',
-    level: 'warning',
+    level: 'devError',
     family: 'marker',
     slots: ['family'],
   },

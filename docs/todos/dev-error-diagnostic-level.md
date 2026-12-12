@@ -65,10 +65,14 @@ unexpectedly. The docs say so.
 - Deciding question (owner approved): is the fix a change to the code you wrote at the reported site? Yes = DevError
   (a usage rule, a type mion cannot handle or a flag refuses it; code is still emitted). No = RuntimeError (setup,
   config, a dependency, a version or a mion bug). Turning either down is at your own risk.
-- Codes moved: 63 RuntimeError codes became DevError (every `*-root` code, the purefn, format, comptime, batch and
-  rpc-handler usage codes, drizzle-mixed-types, unknown-keys refusals, override-duplicate). 20 stay RuntimeError
+- Codes moved: 63 RuntimeError codes became DevError, plus one Info code (every `*-root` code, the purefn, format, comptime, batch and
+  rpc-handler usage codes, the rpc-client usage codes, marker-scriptc-class-registrations-differ,
+  drizzle-mixed-types, unknown-keys refusals, override-duplicate, and later marker-duplicate-function-family). 20 stay RuntimeError
   (lib/tsconfig setup, unresolved imports, untrusted packages, missing registrations, client set-up and version checks,
   batch id collision, internal bugs). The catalog test pins one code per group.
+- Info to Warning (owner approved): every `-non-data-property-dropped`, `-function-property-dropped`,
+  `-symbol-key-dropped` and `-union-member-dropped` code (19), plus comment-downgrade-error-already-warning. They now
+  show by default. Method and static drops stay Info.
 - Config: breaking, no alias. Lint config or disable comments naming `mion/runtime-error` no longer cover the moved
   codes; they report under `mion/dev-error`. `downgradeErrors` and the directive comments name codes, so they keep working.
 - Docs: error-levels page (DevError column + one example each), both lint pages, level cards and catalog badges.

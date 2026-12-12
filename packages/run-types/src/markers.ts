@@ -90,7 +90,7 @@ export type InjectRunTypeId<T> = RunTypeIdEntry & {
  * parameter here if the family set ever grows past the cap.
  *
  * DUPLICATE families are deduped: `InjectTypeFnArgs<T, 'validationErrors', 'validationErrors'>` injects the family once
- * and reports `marker-duplicate-function-family` (Warning) at the call site. Use each family at most once per marker.
+ * and reports `marker-duplicate-function-family` (DevError) at the call site. Use each family at most once per marker.
  *
  * MULTIPLE MARKER PARAMETERS (multi-slot) — a signature may declare SEVERAL injection-marker
  * parameters, each injecting at its own index, so a framework wrapper can carry one marker per side

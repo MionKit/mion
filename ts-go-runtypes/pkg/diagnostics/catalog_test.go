@@ -351,8 +351,7 @@ func TestLevelsThatMoved(t *testing.T) {
 		// Up from Warning: the build emits something broken.
 		CodeMarkerUntrustedPackage: LevelRuntimeError, // reflects `unknown`, accepts everything
 		CodeBatchNoRouterInit:      LevelRuntimeError, // the table is written, nothing imports it
-		// Warning: a data-looking member silently goes missing, or a comment / marker names something twice or for nothing.
-		CodeMarkerDuplicateFnKey:         LevelWarning, // the scan dedupes, output is sane, the source is still wrong
+		// Warning: a data-looking member silently goes missing, or a comment does nothing.
 		CodePJFunctionPropDropped:        LevelWarning,
 		CodeRJNonSerializablePropDrop:    LevelWarning, // a Promise property included
 		CodeVESymbolKeyedDropped:         LevelWarning,
@@ -414,6 +413,7 @@ func TestLevelsThatMoved(t *testing.T) {
 		CodeCompTimeArgsNonLiteral:     LevelDevError,
 		CodeDuplicateOverride:          LevelDevError,
 		CodeApiMetaRouteWidened:        LevelDevError,
+		CodeMarkerDuplicateFnKey:       LevelDevError, // the scan dedupes, the fix is at the site
 		// RuntimeError: what the user wrote is fine, setup, a dependency, a version or a mion bug breaks it.
 		CodeMarkerAnyFromUnresolvedImport: LevelRuntimeError,
 		CodeMissingPureFnDep:              LevelRuntimeError,

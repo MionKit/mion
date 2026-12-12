@@ -171,7 +171,7 @@
     {
       "code": "marker-duplicate-function-family",
       "subsystem": "markers",
-      "level": "warning",
+      "level": "devError",
       "headline": "`InjectTypeFnArgs` names the function family `{family}` more than once; remove the duplicate key.",
       "summary": "An `InjectTypeFnArgs` marker lists each function family once. A repeat adds nothing and is usually a copy and paste slip. The build ignores it, so remove it from the list.",
       "fix": "function route<H extends Handler>(\n  handler: H,\n  fns?: InjectTypeFnArgs<Parameters<H>, 'validationErrors', 'jsonDecoder', 'jsonEncoder'>,\n) {\n  return {handler, fns};\n}",
