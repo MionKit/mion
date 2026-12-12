@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 	"slices"
 	"strconv"
 	"strings"
@@ -319,16 +320,22 @@ func hasTemplateKeyedIndexSig(node *reflection.RunType, resolve func(*reflection
 	return index != nil && index.Kind == reflection.KindTemplateLiteral
 }
 
-// untypedIndexTarget: scriptc refuses keyed writes into a mixed or template-keyed signature, so it builds untyped.
-func untypedIndexTarget(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
+// untypedIndexTarget: mixed-index-signature-write and template-keyed-record refuse keyed writes, so it builds untyped.
+func untypedIndexTarget(profile target.Profile, node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
 	if node == nil {
 		return false
 	}
-	if hasMixedIndexSigObject(node, resolve) {
+	if profile.LooseMixedIndexSignatures() && hasMixedIndexSigObject(node, resolve) {
 		return true
 	}
-	return slices.ContainsFunc(node.Children, func(ref *reflection.RunType) bool {
+	return profile.LooseTemplateKeyedRecords() && slices.ContainsFunc(node.Children, func(ref *reflection.RunType) bool {
 		child := resolve(ref)
 		return child != nil && hasTemplateKeyedIndexSig(child, resolve)
 	})
+}
+
+// looseIndexSig: a node template-keyed-record or mixed-index-signature-write keeps off the typed body.
+func looseIndexSig(profile target.Profile, node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
+	return (profile.LooseTemplateKeyedRecords() && hasTemplateKeyedIndexSig(node, resolve)) ||
+		(profile.LooseMixedIndexSignatures() && hasMixedIndexSigObject(node, resolve))
 }

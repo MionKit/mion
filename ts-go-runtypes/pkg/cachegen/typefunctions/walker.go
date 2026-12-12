@@ -747,19 +747,19 @@ func (w *Walker) useLooseInner() bool {
 		return false
 	}
 	// Short tuples keep a variadic wire (`[A, ...B[]]`), which scriptc cannot compile as a value.
-	spreadWire := !w.FixedTuples && reachesSpreadTuple(w.RootType, w.RefTable)
+	spreadWire := untypedSpreadWire(w.Profile, w.FixedTuples, w.RootType, w.RefTable)
 	if w.FamilyTag == "pjs" {
 		if spreadWire || (w.RootType.Kind == reflection.KindUnion && !w.typedUnionArmsRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
-			return hasTemplateKeyedIndexSig(node, w.resolveRef) || hasMixedIndexSigObject(node, w.resolveRef)
+			return looseIndexSig(w.Profile, node, w.resolveRef)
 		}) {
 			return true
 		}
 	}
 	if w.FamilyTag == "ruk" || w.FamilyTag == "ruks" || w.FamilyTag == "rukr" {
 		if (w.RootType.Kind == reflection.KindUnion && !w.Profile.TypedUnionArms()) || w.hasReachableNode(func(node *reflection.RunType) bool {
-			// data-only-values: the typed body drops non-data members; template-keyed-record and mixed-index-signature-write stay loose.
+			// data-only-values: the typed body drops non-data members.
 			if w.Profile.DataOnlyValues() {
-				return hasTemplateKeyedIndexSig(node, w.resolveRef) || hasMixedIndexSigObject(node, w.resolveRef)
+				return looseIndexSig(w.Profile, node, w.resolveRef)
 			}
 			return node.Kind == reflection.KindIndexSignature ||
 				node.SubKind == reflection.SubKindMap ||
@@ -776,10 +776,10 @@ func (w *Walker) useLooseInner() bool {
 		return true
 	}
 	if w.TypedInput() && (w.FamilyTag == "rjs" || w.FamilyTag == "prs" || w.FamilyTag == "prst" || w.FamilyTag == "pruk") {
-		// scriptc holds no tuple value with an optional or rest item, so a decoder cannot return one typed.
+		// optional-rest-tuple-value: no tuple value with an optional or rest item, so a decoder cannot return one typed.
 		if spreadWire || (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion && !w.typedUnionArmsDecodeRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
-			return hasTemplateKeyedIndexSig(node, w.resolveRef) || hasMixedIndexSigObject(node, w.resolveRef) ||
-				(node.Kind == reflection.KindTupleMember && (node.Optional || isRestTupleMember(node)))
+			return looseIndexSig(w.Profile, node, w.resolveRef) ||
+				(w.Profile.UntypedOptionalRestTuples() && node.Kind == reflection.KindTupleMember && (node.Optional || isRestTupleMember(node)))
 		}) {
 			return true
 		}

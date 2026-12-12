@@ -16,7 +16,7 @@ func typedVariantRoot(id string) ExtraRoot {
 
 // TestParsePaths_TypedThrowSitesCarryPathAndGot: a dep call also prefixes the child's path with where it read it.
 func TestParsePaths_TypedThrowSitesCarryPathAndGot(t *testing.T) {
-	opts := RenderOpts{EmitMode: constants.EmitTS}
+	opts := RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)}
 	rendered := joinEntries(t, FamilyByKey("parseClone").Collect(nestedContainersDump(), opts, []ExtraRoot{typedVariantRoot("root")}))
 	for _, want := range []string{
 		"utl.invalid('object','$',utl.kindOf(v))",
@@ -48,7 +48,7 @@ func TestParsePaths_UnionThrowNamesItsProperty(t *testing.T) {
 		{ID: "pU", Kind: reflection.KindPropertySignature, Name: "u", IsSafeName: true, Child: makeRef("u")},
 		{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pU")}},
 	}
-	rendered := joinEntries(t, FamilyByKey("parseClone").Collect(protocol.Dump{RunTypes: nodes}, RenderOpts{EmitMode: constants.EmitTS},
+	rendered := joinEntries(t, FamilyByKey("parseClone").Collect(protocol.Dump{RunTypes: nodes}, RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)},
 		[]ExtraRoot{typedVariantRoot("root")}))
 	if !strings.Contains(rendered, "utl.invalid('union','$.u',utl.kindOf(v.u))") {
 		t.Errorf("union throw must name $.u:\n%s", rendered)
@@ -57,7 +57,7 @@ func TestParsePaths_UnionThrowNamesItsProperty(t *testing.T) {
 
 // TestParsePaths_HoistedFnTakesItsCallersIndex: without it, the hoisted throw reads an undeclared loop index `e0`.
 func TestParsePaths_HoistedFnTakesItsCallersIndex(t *testing.T) {
-	rendered := joinEntries(t, FamilyByKey("restoreFromJsonClone").Collect(nestedContainersDump(), RenderOpts{EmitMode: constants.EmitTS},
+	rendered := joinEntries(t, FamilyByKey("restoreFromJsonClone").Collect(nestedContainersDump(), RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)},
 		[]ExtraRoot{typedVariantRoot("root")}))
 	for _, want := range []string{"function(_v: W_map,me0?: any,e0?: number)", "ctxFn0(v,me0,e0)", "'$['+e0+'][1]'"} {
 		if !strings.Contains(rendered, want) {

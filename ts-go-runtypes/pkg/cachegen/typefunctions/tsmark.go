@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 	"regexp"
 	"slices"
 	"strings"
@@ -8,6 +9,9 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
+
+// typedOutput reads the typed-scope workarounds the static signature tables apply: they are the same in every typed build.
+var typedOutput = target.MustNew(constants.TargetJS, constants.EmitTS, false)
 
 // tsMark brackets a TS-only fragment in emitted text: JsText drops the whole span, TsText keeps its content.
 // jsquote escapes every C0 control, so a quoted user literal never carries the raw byte.
@@ -197,9 +201,9 @@ var (
 	sigEncoderLoose = tsSignature{params: "(v: %I)", innerArgs: []string{"any"}, result: "string | undefined", loose: true}
 	sigDecoder      = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T"}
 	sigDecoderLoose = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T", loose: true}
-	// The schema fn ignores its walker arg slot: an optional `undefined` keeps it off scriptc's dynamic tier. Loose:
-	// scriptc throws building the literal as the recursive JsonSchemaDoc union (features/jsonSchemaUnionWire).
-	sigJsonSchema = tsSignature{params: "()", innerArgs: []string{"?undefined"}, result: "JsonSchemaDoc", loose: true}
+	// The schema fn ignores its walker arg slot: an optional `undefined` keeps it off scriptc's dynamic tier.
+	// recursive-json-union-literal keeps it loose.
+	sigJsonSchema = tsSignature{params: "()", innerArgs: []string{"?undefined"}, result: "JsonSchemaDoc", loose: typedOutput.LooseJsonSchemaBuilder()}
 	sigClassName  = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "string | null"}
 )
 
@@ -362,7 +366,7 @@ var looseLookupTags = map[string]bool{
 	"jpMU": true, "jpMUS": true, "jpMUU": true, "jpCO": true, "jpCOU": true,
 }
 
-// Untyped `pth` / `er`: a checked wrapper copies typed arrays (guards: overrides, validationErrorPaths, nested_order bench).
+// Untyped `pth` / `er` (typed-array-copied-into-untyped-call; guards: overrides, validationErrorPaths, nested_order bench).
 var errorCollectorTags = map[string]bool{"verr": true, "vest": true, "veuk": true}
 
 // KeyLookupType types a dep lookup with the child's own signature so scriptc keeps nested deps on its static tier.
@@ -381,7 +385,7 @@ func keyLookupTypeOf(key string, refs typeRefs) string {
 	if looseLookupTags[tag] {
 		return "(v: any, ...rest: any[]) => " + withRefs(sig.result, refs)
 	}
-	if errorCollectorTags[tag] {
+	if typedOutput.UntypedErrorCollectors() && errorCollectorTags[tag] {
 		input := "unknown"
 		if typedInput {
 			input = "%T"

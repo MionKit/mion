@@ -8,13 +8,13 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// typedDelegateOptions returns the typed-input sibling's options under scriptc; false keeps the entry's own body,
-// as does a spread tuple, which scriptc's `v as W_<id>` would not check.
+// typedDelegateOptions returns the typed-input sibling's options under typed-decode-delegates; false keeps the entry's
+// own body, as does a spread tuple (spread-tuple-parse-unchecked), which `v as W_<id>` would not check.
 func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*reflection.RunType, settings constants.CacheModuleSettings, options []string, opts RenderOpts) ([]string, bool) {
 	if !opts.Profile.TypedDecodeDelegates() || slices.Contains(options, constants.TypedInputOption) {
 		return nil, false
 	}
-	if !opts.FixedTuples && reachesSpreadTuple(runType, refTable) {
+	if untypedSpreadWire(opts.Profile, opts.FixedTuples, runType, refTable) {
 		return nil, false
 	}
 	op, ok := operations.ByFamilyTag(settings.Tag)
