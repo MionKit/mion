@@ -110,7 +110,7 @@ func (emitter RemoveUnknownKeysEmitter) Emit(rt *reflection.RunType, ctx *EmitCo
 
 	case reflection.KindIndexSignature:
 		// Bare index-signature dispatch (root reach-in); the object arm normally consumes sigs itself.
-		return emitter.buildIndexObject(v, "{}", nil, nil, []*reflection.RunType{rt}, ctx)
+		return emitter.buildIndexObject(nil, v, "{}", nil, nil, []*reflection.RunType{rt}, ctx)
 
 	case reflection.KindUnion:
 		return emitter.emitUnion(rt, ctx)
@@ -284,8 +284,12 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 		newObject = "Object.create(Object.getPrototypeOf(" + v + "))"
 	}
 	if len(indexSigs) > 0 || asClass {
+		typeRT := rt
+		if hasOmittedProp || asClass {
+			typeRT = nil
+		}
 		// A key matching no signature is dropped: sharing it would break clone(x) !== x.
-		return emitter.buildIndexObject(v, newObject, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx)
+		return emitter.buildIndexObject(typeRT, v, newObject, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx)
 	}
 	if len(props) == 0 {
 		// No declared property: the exact shape is `{}` whatever v holds, stripping ALL extras.
@@ -305,7 +309,9 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 }
 
 // buildIndexObject assigns declared props after the index loop so they win any clash.
-func (emitter RemoveUnknownKeysEmitter) buildIndexObject(v, newObject string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
+// typeRT types the copy as T_<id> under scriptc, its required props opening the literal so it is a whole T_<id> from
+// the start. Plain JS keeps its key order (index keys first), so outside scriptc the copy stays loose.
+func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunType, v, newObject string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
 	var nonSymbolSigs []*reflection.RunType
 	var symbolSig *reflection.RunType
 	for _, sig := range indexSigs {
@@ -334,11 +340,11 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(v, newObject string, pr
 		return safeChildExpr(sig.Child, accessor, ctx)
 	}
 	for _, sig := range ordered {
-		expr, ok := compileSigExpr(sig, v+"["+keyVar+"]")
+		expr, ok := compileSigExpr(sig, indexRead(v, sig, ctx, keyVar))
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		arms = append(arms, indexArm{keyGuard: indexSignatureKeyGuard(sig, ctx, keyVar), valueExpr: expr})
+		arms = append(arms, indexArm{keyGuard: indexSignatureKeyGuard(sig, ctx, keyVar), key: indexKey(sig, ctx, keyVar), valueExpr: expr})
 	}
 	symbolExpr := ""
 	if symbolSig != nil {
@@ -349,15 +355,23 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(v, newObject string, pr
 		}
 	}
 	var builder strings.Builder
-	builder.WriteString("const _r = " + newObject + ";")
+	requiredFirst := typeRT != nil && ctx.Scriptc()
+	switch {
+	case requiredFirst:
+		builder.WriteString("const _r" + cloneTypeAnn(typeRT, ctx) + " = {")
+		writeRequiredPropLiteralEntries(&builder, props)
+		builder.WriteString("}" + cloneObjectInitCast(typeRT, ctx) + ";")
+	default:
+		builder.WriteString("const _r = " + newObject + ";")
+	}
 	if len(arms) > 0 {
 		writeIndexWalkOpen(&builder, v, keyVar, skipNames)
 		for _, arm := range arms {
 			if arm.keyGuard != "" {
-				writeGuardedArm(&builder, keyVar, arm)
+				writeGuardedArm(&builder, arm)
 				continue
 			}
-			builder.WriteString("_r[" + keyVar + "] = " + arm.valueExpr + ";")
+			builder.WriteString("_r[" + arm.key + "] = " + arm.valueExpr + ";")
 			break
 		}
 		builder.WriteString("}")
@@ -367,7 +381,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(v, newObject string, pr
 		builder.WriteString("if (Object.prototype.propertyIsEnumerable.call(" + v + ", " + symbolVar + ")) _r[" + symbolVar + "] = " + symbolExpr + ";")
 		builder.WriteString("}")
 	}
-	writePropAssignments(&builder, props, false)
+	writePropAssignments(&builder, props, requiredFirst)
 	builder.WriteString("return _r")
 	return RTCode{Code: builder.String(), Type: CodeRB}
 }

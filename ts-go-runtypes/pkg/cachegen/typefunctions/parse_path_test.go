@@ -95,7 +95,7 @@ func TestParsePaths_ForInKeyIsDotKeyAndStaysLocal(t *testing.T) {
 	}
 	rendered := joinEntries(t, FamilyByKey("restoreFromJsonClone").Collect(protocol.Dump{RunTypes: nodes},
 		RenderOpts{EmitMode: constants.EmitBoth}, []ExtraRoot{typedVariantRoot("ci")}))
-	for _, want := range []string{"const ctxFn0 = function(v){", "index:ctxFn0(v)}", `utl.atPath(de0,\'$.index.\'+k0)`} {
+	for _, want := range []string{"const ctxFn1 = function(v){", "index:ctxFn1(v)}", `utl.atPath(de0,\'$.index.\'+k0)`} {
 		if !strings.Contains(rendered, want) {
 			t.Errorf("missing %s in:\n%s", want, rendered)
 		}

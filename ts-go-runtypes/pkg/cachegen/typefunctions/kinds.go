@@ -239,3 +239,46 @@ func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*refle
 	ordered = append(ordered, buckets[2]...)
 	return ordered
 }
+
+// indexKey is the key a body indexes a signature's record by: a number-keyed one casts the for-in string to a numeric
+// key type, so the JS keeps the string.
+func indexKey(sig *reflection.RunType, ctx *EmitContext, keyVar string) string {
+	if ctx.walker != nil && indexSignatureTier(sig, ctx) == 1 {
+		return keyVar + ctx.walker.tsAnn(" as `${number}`")
+	}
+	return keyVar
+}
+
+// indexRead reads a key the for-in walk yielded, so TS may assert it present.
+func indexRead(obj string, sig *reflection.RunType, ctx *EmitContext, keyVar string) string {
+	read := obj + "[" + indexKey(sig, ctx, keyVar) + "]"
+	if ctx.walker != nil {
+		read += ctx.walker.tsAnn("!")
+	}
+	return read
+}
+
+// rawKeyCopy copies a key no signature admits, for validation to refuse it. A scriptc value never holds one, so the
+// copy is left out there; TS reaches it through an untyped record view.
+func rawKeyCopy(dst, src, keyVar string, ctx *EmitContext) string {
+	if ctx.Scriptc() {
+		return ""
+	}
+	view := func(obj string) string {
+		if ctx.walker == nil {
+			return obj
+		}
+		return ctx.walker.tsAnn("(") + obj + ctx.walker.tsAnn(" as unknown as Record<string, unknown>)")
+	}
+	return view(dst) + "[" + keyVar + "] = " + view(src) + "[" + keyVar + "];"
+}
+
+// hasTemplateKeyedIndexSig: TS indexes a template-literal-keyed record by its own key type only, which a for-in string
+// is not. scriptc compiles no such record, so its codecs stay loose.
+func hasTemplateKeyedIndexSig(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
+	if node.Kind != reflection.KindIndexSignature || node.Index == nil {
+		return false
+	}
+	index := resolve(node.Index)
+	return index != nil && index.Kind == reflection.KindTemplateLiteral
+}

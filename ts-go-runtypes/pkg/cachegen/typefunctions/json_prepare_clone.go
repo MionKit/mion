@@ -288,7 +288,7 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 
 	// Skip ALL declared keys, not only kept props: a DROPPED one (`p0: ArrayBuffer`) must not be copied back in (G6).
 	if len(indexSigs) > 0 {
-		return buildSafeIndexSignatureObject(v, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx)
+		return buildSafeIndexSignatureObject(rt, v, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx)
 	}
 
 	if len(props) == 0 {
@@ -356,7 +356,7 @@ func hasOptionalReadonlyProp(rt *reflection.RunType, ctx *EmitContext) bool {
 }
 
 // buildSafeIndexSignatureObject copies a key matching no signature untouched, since validation refuses it.
-func buildSafeIndexSignatureObject(v string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
+func buildSafeIndexSignatureObject(rt *reflection.RunType, v string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
 	liveSigs := make([]*reflection.RunType, 0, len(indexSigs))
 	for _, sig := range indexSigs {
 		if symbolKeyedIndexSignatureDrop(sig, ctx) {
@@ -371,33 +371,32 @@ func buildSafeIndexSignatureObject(v string, props []safePropEmit, skipNames []s
 	ordered := orderIndexSignatures(liveSigs, ctx)
 	arms := make([]indexArm, 0, len(ordered))
 	keyVar := ctx.NextLocalVar("k")
-	dynIndex := v + "[" + keyVar + "]"
 	for _, sig := range ordered {
 		keyGuard := indexSignatureKeyGuard(sig, ctx, keyVar)
-		expr, ok := safeChildExpr(sig.Child, dynIndex, ctx)
+		expr, ok := safeChildExpr(sig.Child, indexRead(v, sig, ctx, keyVar), ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		arms = append(arms, indexArm{keyGuard: keyGuard, valueExpr: expr})
+		arms = append(arms, indexArm{keyGuard: keyGuard, key: indexKey(sig, ctx, keyVar), valueExpr: expr})
 	}
 	var builder strings.Builder
-	builder.WriteString("const _r = {")
+	builder.WriteString("const _r" + cloneTypeAnn(rt, ctx) + " = {")
 	writeRequiredPropLiteralEntries(&builder, props)
-	builder.WriteString("};")
+	builder.WriteString("}" + cloneObjectInitCast(rt, ctx) + ";")
 	if len(arms) > 0 {
 		writeIndexWalkOpen(&builder, v, keyVar, skipNames)
 		copyRaw := true
 		for _, arm := range arms {
 			if arm.keyGuard != "" {
-				writeGuardedArm(&builder, keyVar, arm)
+				writeGuardedArm(&builder, arm)
 				continue
 			}
 			copyRaw = false
-			builder.WriteString("_r[" + keyVar + "] = " + arm.valueExpr + ";")
+			builder.WriteString("_r[" + arm.key + "] = " + arm.valueExpr + ";")
 			break
 		}
 		if copyRaw {
-			builder.WriteString("_r[" + keyVar + "] = " + dynIndex + ";")
+			builder.WriteString(rawKeyCopy("_r", v, keyVar, ctx))
 		}
 		builder.WriteString("}")
 	}
@@ -409,6 +408,7 @@ func buildSafeIndexSignatureObject(v string, props []safePropEmit, skipNames []s
 // indexArm's keyGuard is empty for a catch-all string signature.
 type indexArm struct {
 	keyGuard  string
+	key       string
 	valueExpr string
 }
 
@@ -428,8 +428,8 @@ func writeIndexWalkOpen(builder *strings.Builder, v, keyVar string, skipNames []
 	}
 }
 
-func writeGuardedArm(builder *strings.Builder, keyVar string, arm indexArm) {
-	builder.WriteString("if (" + arm.keyGuard + ") { _r[" + keyVar + "] = " + arm.valueExpr + "; continue; }")
+func writeGuardedArm(builder *strings.Builder, arm indexArm) {
+	builder.WriteString("if (" + arm.keyGuard + ") { _r[" + arm.key + "] = " + arm.valueExpr + "; continue; }")
 }
 
 func writeRequiredPropLiteralEntries(builder *strings.Builder, props []safePropEmit) {
@@ -783,17 +783,24 @@ func emitIndexSignaturePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 	}
 	keyVar := ctx.NextLocalVar("k")
 	keyGuard := indexSignatureKeyGuard(rt, ctx, keyVar)
-	accessor := ctx.walker.tsAnn("(") + v + ctx.walker.tsAnn(" as any)") + "[" + keyVar + "]"
-	expr, ok := safeChildExpr(rt.Child, accessor, ctx)
+	expr, ok := safeChildExpr(rt.Child, indexRead(v, rt, ctx, keyVar), ctx)
 	if !ok {
 		return RTCode{Code: "", Type: CodeNS}
 	}
-	body := "const _r = {};for (const " + keyVar + " in " + v + ") {" + unsafeKeySkip(keyVar)
+	recordAnn := ""
+	if wire := wireTypeRefOf(rt.Child, ctx); wire != "" {
+		keyType := "string"
+		if indexSignatureTier(rt, ctx) == 1 {
+			keyType = "number"
+		}
+		recordAnn = ctx.walker.tsAnn(": {[k: " + keyType + "]: " + wire + "}")
+	}
+	body := "const _r" + recordAnn + " = {};for (const " + keyVar + " in " + v + ") {" + unsafeKeySkip(keyVar)
 	if keyGuard != "" {
 		// Copy unmatched keys untouched: validation refuses them, not the codec.
-		body += "if (!" + keyGuard + ") {_r[" + keyVar + "] = " + accessor + "; continue;}"
+		body += "if (!" + keyGuard + ") {" + rawKeyCopy("_r", v, keyVar, ctx) + " continue;}"
 	}
-	body += "_r[" + keyVar + "] = " + expr + ";}return _r"
+	body += "_r[" + indexKey(rt, ctx, keyVar) + "] = " + expr + ";}return _r"
 	return RTCode{Code: body, Type: CodeRB}
 }
 
