@@ -1,6 +1,8 @@
 package resolver
 
 import (
+	"sort"
+
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/convert"
@@ -63,13 +65,46 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		return allWireReachable(typeID, func(string, wireResult) bool { return true })
 	}
 
-	var typeQueue, wireQueue []string
+	var typeQueue, wireQueue, dataQueue []string
+	// A registered class's handler module is imported by its rewritten registration call, whatever codecs exist.
+	for _, typeID := range sortedRegistrationIDs(opts.ClassRegistrations) {
+		node := resolve(typeID)
+		if node == nil {
+			continue
+		}
+		registration := opts.ClassRegistrations[typeID]
+		handler := &entrymodules.Entry{
+			Key: entrymodules.ClassHandlerDeclKey(typeID), Kind: entrymodules.KindTypeDecl,
+			TypeImports: []string{typeID},
+			ModuleBody:  typefunctions.ClassHandlerModuleBody(node, resolve, registration),
+		}
+		if registration.HasSerialize {
+			handler.WireTypeImports = []string{typeID}
+		} else {
+			handler.DataTypeImports = []string{typeID}
+			dataQueue = append(dataQueue, typeID)
+		}
+		graph.Add(handler)
+		typeQueue = append(typeQueue, typeID)
+		wireQueue = append(wireQueue, typeID)
+	}
 	for _, entry := range graph {
 		if entry.Kind != entrymodules.KindTypeFn {
 			continue
 		}
 		deps := append(append([]string(nil), entry.Deps...), entry.SoftDeps...)
 		argsText := entry.ArgsText()
+		for _, id := range typefunctions.ClassHandlerRefsIn(argsText) {
+			if _, registered := opts.ClassRegistrations[id]; registered {
+				entry.HandlerImports = append(entry.HandlerImports, id)
+			}
+		}
+		for _, id := range typefunctions.ClassDataRefsIn(argsText) {
+			if _, registered := opts.ClassRegistrations[id]; registered {
+				entry.DataTypeImports = append(entry.DataTypeImports, id)
+				dataQueue = append(dataQueue, id)
+			}
+		}
 		for _, id := range typefunctions.TypeRefsIn(entry.Key, deps, argsText) {
 			if resolve(id) != nil {
 				entry.TypeImports = append(entry.TypeImports, id)
@@ -106,6 +141,10 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 
 	wireEqualsValue := func(rootID string) bool {
 		return allWireReachable(rootID, func(typeID string, wire wireResult) bool {
+			if _, registered := opts.ClassRegistrations[typeID]; registered {
+				// The value type is the class itself, never its wire.
+				return false
+			}
 			node := resolve(typeID)
 			valText, valFormats, valErr := printer.TypeModuleText(node)
 			if valErr != nil || len(valFormats) > 0 {
@@ -132,7 +171,15 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		}
 		wire := printWire(typeID)
 		entry := &entrymodules.Entry{Key: key, Kind: entrymodules.KindTypeDecl, TypeDoc: node.TypeName}
-		if wireEqualsValue(typeID) {
+		if registration, registered := opts.ClassRegistrations[typeID]; registered && registration.HasSerialize {
+			// The handler owns the wire: what `serialize` returns, `unknown` when that is unreadable.
+			entry.TypeText = "unknown"
+			if serializeID := registration.SerializeID; serializeID != "" && resolve(serializeID) != nil && wirePrintable(serializeID) {
+				entry.WireTypeImports = []string{serializeID}
+				entry.TypeText = typefunctions.WireTypeRef(serializeID)
+				wireQueue = append(wireQueue, serializeID)
+			}
+		} else if wireEqualsValue(typeID) {
 			entry.TypeImports = []string{typeID}
 			entry.TypeText = typefunctions.TypeRef(typeID)
 			typeQueue = append(typeQueue, typeID)
@@ -146,6 +193,33 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			entry.TypeText = typeprint.ReplaceDeclRefs(wire.text, spellWire)
 		}
 		graph.Add(entry)
+	}
+
+	// A registered class's data type: its declared properties as decode restores them, what `deserialize` receives.
+	for _, typeID := range dataQueue {
+		key := entrymodules.ClassDataDeclKey(typeID)
+		if graph[key] != nil {
+			continue
+		}
+		entry := &entrymodules.Entry{Key: key, Kind: entrymodules.KindTypeDecl, TypeText: "unknown"}
+		graph.Add(entry)
+		node := resolve(typeID)
+		if node == nil {
+			continue
+		}
+		entry.TypeDoc = node.TypeName
+		text, formatImports, err := printer.TypeModuleText(node)
+		if err != nil {
+			continue
+		}
+		for _, refKey := range typeprint.DeclRefKeys(text) {
+			if refID, ok := typeprint.TypeModuleID(refKey); ok {
+				entry.TypeImports = append(entry.TypeImports, refID)
+				typeQueue = append(typeQueue, refID)
+			}
+		}
+		entry.TypeText = typeprint.ReplaceDeclRefs(text, spellValue)
+		entry.FormatImports = formatImports
 	}
 
 	for len(typeQueue) > 0 {
@@ -162,6 +236,11 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			continue
 		}
 		entry.TypeDoc = node.TypeName
+		if registration, registered := opts.ClassRegistrations[typeID]; registered {
+			entry.TypeText = typefunctions.ClassRef(typeID)
+			entry.FormatImports = []string{registration.TypeImport}
+			continue
+		}
 		text, formatImports, err := printer.TypeModuleText(node)
 		if err != nil {
 			// A type the printer cannot spell degrades to unknown: the factory still type-checks, only less precisely.
@@ -176,6 +255,17 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		entry.TypeText = typeprint.ReplaceDeclRefs(text, spellValue)
 		entry.FormatImports = formatImports
 	}
+
+}
+
+// sortedRegistrationIDs keeps the module set byte-stable across runs.
+func sortedRegistrationIDs(registrations map[string]typefunctions.ClassRegistration) []string {
+	ids := make([]string, 0, len(registrations))
+	for typeID := range registrations {
+		ids = append(ids, typeID)
+	}
+	sort.Strings(ids)
+	return ids
 }
 
 // reportUnprintableWire reports a bug: scriptc prints every wire type.

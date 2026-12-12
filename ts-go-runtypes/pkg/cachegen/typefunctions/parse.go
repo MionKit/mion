@@ -375,13 +375,22 @@ func wrapParseWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v st
 	if structural.Type == CodeNS {
 		return structural
 	}
+	registration, scriptcReg := scriptcClassReg(rt, ctx)
 	className := registryClassName(rt, ctx)
-	if className == "" {
+	if !scriptcReg && className == "" {
 		return structural
 	}
-	csVar, decl := classSerializerLookup(ctx, rt.ID, className)
-	keys := addWritableKeysToContext(rt, ctx)
-	custom := v + " = utl.deserializeClass(" + csVar + ", " + v + ", " + keys + ")"
+	if scriptcReg && !registration.HasSerialize {
+		return scriptcClassRestore(rt, ctx, registration, v, structural.Code)
+	}
+	var csVar, decl, custom string
+	if scriptcReg {
+		custom = scriptcClassRebuild(rt, registration, v, "")
+	} else {
+		csVar, decl = classSerializerLookup(ctx, rt.ID, className)
+		keys := addWritableKeysToContext(rt, ctx)
+		custom = v + " = utl.deserializeClass(" + csVar + ", " + v + ", " + keys + ")"
+	}
 	validateOp := "validate"
 	if ctx.ChecksUnknownKeys() {
 		validateOp = "validateStrict"
@@ -389,6 +398,9 @@ func wrapParseWithClassSerializer(rt *reflection.RunType, ctx *EmitContext, v st
 	validateHash := ctx.CrossFamilyVariantHash(validateOp) + "_" + rt.ID
 	ctx.registerRTLookup(validateHash)
 	customChecked := custom + ";if (!(" + validateHash + "?.fn(" + v + ") ?? true)) " + throwInvalidAt("object", v)
+	if scriptcReg {
+		return RTCode{Code: customChecked, Type: CodeS}
+	}
 	structuralThenRebuild := structural.Code
 	if structuralThenRebuild != "" {
 		structuralThenRebuild += ";"

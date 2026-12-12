@@ -161,7 +161,8 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	}
 
 	// Armed or option-variant entries share the plain entry's (id, tag) cache path, so only plain entries disk-cache.
-	cacheable := !guarded && len(optionNames) == 0
+	// A program's class registrations reshape bodies the (id, tag) key cannot tell apart, so they bypass the disk cache.
+	cacheable := !guarded && len(optionNames) == 0 && len(opts.ClassRegistrations) == 0
 	if cacheable {
 		if cachedArgs, ok := tryReadCachedCompositeEntry(runType, tag, opts); ok {
 			return &entrymodules.Entry{Key: entryKey, Kind: entrymodules.KindTypeFn, FamilyTag: tag, Args: holeifyArgs(cachedArgs), SoftDeps: deps}

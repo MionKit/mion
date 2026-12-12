@@ -127,6 +127,12 @@ func Run(opts Options) (*Result, error) {
 	if err != nil {
 		return nil, fmt.Errorf("compile: program: %w", err)
 	}
+	// A generated module naming a user class imports the emitted copy; a missing outDir is refused below, after the scan.
+	if resolverOpts.EmitMode.EmitsTypes() {
+		if outDir, srcDir, dirsErr := typeScriptTreeDirs(p1, cwd); dirsErr == nil {
+			resolverOpts.SourceTreeOut, resolverOpts.SourceTreeSrc = outDir, srcDir
+		}
+	}
 	r1, err := resolver.New(p1, resolverOpts)
 	if err != nil {
 		return nil, fmt.Errorf("compile: resolver: %w", err)

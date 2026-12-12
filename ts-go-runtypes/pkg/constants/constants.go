@@ -412,6 +412,16 @@ const (
 	WireTypeRefPrefix = "W_"
 	// WireTypeModuleDir is the subdirectory of the JSON wire type modules, one per type id (emitMode ts).
 	WireTypeModuleDir = "w"
+	// ClassDataRefPrefix names a registered class's data type module export, `D_<typeId>` (target scriptc).
+	ClassDataRefPrefix = "D_"
+	// ClassDataModuleDir is the subdirectory of the registered classes' data type modules (target scriptc).
+	ClassDataModuleDir = "d"
+	// ClassHandlerRefPrefix names a registered class's typed handler, `__rtcs_<typeId>` (target scriptc).
+	ClassHandlerRefPrefix = "__rtcs_"
+	// ClassRegisterRefPrefix names the typed register function a registration call is rewritten to (target scriptc).
+	ClassRegisterRefPrefix = "__rtcsReg_"
+	// ClassHandlerModuleDir is the subdirectory of the registered classes' handler modules (target scriptc).
+	ClassHandlerModuleDir = "h"
 	// PureFnModuleDir is the basename directory prefix for pure-fn entry modules (`pf/<ns>/<fn>`), keeping them
 	// distinct from the hash-keyed runtype / type-fn modules.
 	PureFnModuleDir = "pf"

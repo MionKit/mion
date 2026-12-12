@@ -462,7 +462,8 @@ function rowId(row: unknown): string { // scriptc-allow SC6107
 // oxfmt-ignore
 function relAt(relRow: unknown, slot: number): unknown { // scriptc-allow SC6107
   if (Array.isArray(relRow)) return asSlots(relRow)[slot];
-  return (relRow as Record<string, unknown>)[RUN_TYPE_REL_KEYS[slot]];
+  // Line-level allow too: it covers the per-class read branch scriptc adds once a class instance reaches untyped code.
+  return (relRow as Record<string, unknown>)[RUN_TYPE_REL_KEYS[slot]]; // scriptc-allow SC6107
 }
 
 // oxfmt-ignore

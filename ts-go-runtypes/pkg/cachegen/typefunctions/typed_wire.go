@@ -185,12 +185,23 @@ func emitTypedWireRestore(rt *reflection.RunType, ctx *EmitContext, v string) RT
 }
 
 func emitTypedWireClassObjectRestore(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+	if registration, ok := scriptcClassReg(rt, ctx); ok && registration.HasSerialize {
+		return RTCode{Code: "return " + classDeserializeExpr(rt, v) + ";", Type: CodeRB}
+	}
 	if registryClassName(rt, ctx) == "" {
 		return emitTypedWireObjectRestore(rt, ctx, v)
 	}
 	return emitTypedWireRestoreFallback(v, ctx, func(tmp string) RTCode {
 		return wrapRestoreWithClassSerializer(rt, ctx, tmp, emitObjectRestoreFromJsonClone(rt, ctx, tmp))
 	})
+}
+
+// typedClassResult hands a rebuilt registered class's data to its typed handler; any other object is returned as is.
+func typedClassResult(rt *reflection.RunType, ctx *EmitContext, rVar string) string {
+	if _, ok := scriptcClassReg(rt, ctx); ok {
+		return classDeserializeExpr(rt, rVar)
+	}
+	return rVar
 }
 
 func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
@@ -238,7 +249,7 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v stri
 	body.WriteString("if (" + restoreObjectGuard(v) + ") {")
 	body.WriteString("const " + rVar + restoreObjectTypeAnn(rt, ctx) + " = {" + strings.Join(reqEntries, ",") + "}" + restoreObjectInitCast(rt, ctx) + ";")
 	body.WriteString(optWrites.String())
-	body.WriteString("return " + rVar + ";}")
+	body.WriteString("return " + typedClassResult(rt, ctx, rVar) + ";}")
 	body.WriteString(throwInvalidAt("object", v))
 	return RTCode{Code: body.String(), Type: CodeRB}
 }
@@ -646,7 +657,15 @@ func emitTypedWireClassParse(rt *reflection.RunType, ctx *EmitContext, v string)
 	case reflection.SubKindMap:
 		return emitTypedWireMapParse(rt, ctx, v)
 	case reflection.SubKindNone:
-		if registryClassName(rt, ctx) != "" {
+		registration, registered := scriptcClassReg(rt, ctx)
+		if registered && !registration.HasSerialize {
+			prologue, expr, ok := emitTypedWireObjectParse(rt, ctx, v)
+			if !ok {
+				return "", "", false
+			}
+			return prologue, typedClassResult(rt, ctx, expr), true
+		}
+		if registered || registryClassName(rt, ctx) != "" {
 			return emitTypedWireLooseFallback(v, ctx, func(tmp string) RTCode {
 				return wrapParseWithClassSerializer(rt, ctx, tmp, emitObjectParse(rt, ctx, tmp, parseStrategyClone, compileParseChild))
 			})

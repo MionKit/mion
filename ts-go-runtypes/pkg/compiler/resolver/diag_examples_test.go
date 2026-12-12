@@ -75,7 +75,7 @@ func exampleOptionsFor(code string) func(*program.Options, *resolver.Options) {
 	return func(_ *program.Options, resolverOpts *resolver.Options) {
 		resolverOpts.FixedTuples = true
 		if code == diagnostics.CodeMarkerScriptcMutateStrategy || code == diagnostics.CodeMarkerScriptcAnyOrUnknown ||
-			code == diagnostics.CodeMarkerScriptcClassSerializerIgnored {
+			code == diagnostics.CodeMarkerScriptcClassNotImportable {
 			resolverOpts.Target = constants.TargetScriptc
 		}
 	}
