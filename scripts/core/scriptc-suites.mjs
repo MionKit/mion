@@ -298,7 +298,7 @@ const FIXED_TUPLES_SUITES = [
 // Typing the generator lowers the pin to `{}`: a clean build that runs.
 const STRICT_SCRIPTC_SUITES = [
   // 2 of the SC6107s are its format and checkUnknowns validators: generated code fetches pure fns untyped (`utl.getPureFn`).
-  {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 15}},
+  {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 14}},
   {name: 'features/inlineFactoryCalls', noCompile: 0, noRun: 0, strictDiagnostics: {SC6001: 6, SC6101: 3, SC6107: 168}},
 ];
 
