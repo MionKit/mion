@@ -220,12 +220,20 @@ func TestTypedWire_ParseFallbackClearsTypedInputForTupleUnionClass(t *testing.T)
 
 func TestTypedWire_ParseInvalidLabelsMatchParseGo(t *testing.T) {
 	strRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
-	refs := map[string]*reflection.RunType{"str": strRT}
+	unkRT := &reflection.RunType{ID: "unk", Kind: reflection.KindUnknown}
+	pMeta := makeProp("pMeta", "meta", "unk", false)
+	refs := map[string]*reflection.RunType{"str": strRT, "unk": unkRT, "pMeta": pMeta}
 	cases := []struct {
 		name string
 		rt   *reflection.RunType
 		want []string
 	}{
+		{
+			// The missing key's kind is a literal: reading v.meta after the `in` test types it never under strict tsc.
+			name: "requiredUnknownKey",
+			rt:   &reflection.RunType{ID: "objUnk", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pMeta")}},
+			want: []string{"if (!('meta' in v)) throw utl.invalid('unknown','$.meta','undefined');"},
+		},
 		{
 			name: "bigintLiteral",
 			rt:   &reflection.RunType{ID: "lbig", Kind: reflection.KindLiteral, Literal: "42", Flags: []string{"bigint"}},

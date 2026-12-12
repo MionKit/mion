@@ -726,7 +726,7 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v string
 			if resolved := ctx.ResolveRef(slot.childRef); resolved != nil && resolved.Kind == reflection.KindAny {
 				expected = "any"
 			}
-			reqPrologue.WriteString("if (!(" + namedPropertyInTest(slot.name, v) + ")) " + throwInvalidAt(expected, propertyAccessor(v, slot.name, slot.isSafeName)))
+			reqPrologue.WriteString("if (!(" + namedPropertyInTest(slot.name, v) + ")) " + throwMissingAt(expected, propertyAccessor(v, slot.name, slot.isSafeName)))
 		} else {
 			reqPrologue.WriteString(childPrologue)
 		}

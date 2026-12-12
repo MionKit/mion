@@ -98,6 +98,15 @@ func TestParseEmitter_Objects(t *testing.T) {
 		if strings.Contains(code, "utl.invalid('never',") {
 			t.Errorf("non-strict parse must not emit unknown-key throw:\n%s", code)
 		}
+		// The missing key's kind is a literal: reading v.meta after the `in` test types it never under strict tsc.
+		for _, want := range []string{
+			"if (!('meta' in v)) throw utl.invalid('unknown','$.meta','undefined');",
+			"if (!('tag' in v)) throw utl.invalid('any','$.tag','undefined');",
+		} {
+			if !strings.Contains(code, want) {
+				t.Errorf("want %q in:\n%s", want, code)
+			}
+		}
 		assertNoErrorOrPathArrays(t, code)
 	})
 

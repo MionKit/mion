@@ -30,6 +30,12 @@ func throwInvalidAt(expected, accessor string) string {
 	return "throw " + invalidAt(expected, accessor) + ";"
 }
 
+// throwMissingAt is the throw for a required key that is not there: its kind is always undefined, and reading it
+// after an `in` test would narrow the value to never.
+func throwMissingAt(expected, accessor string) string {
+	return "throw utl.invalid(" + jsquote.Single(expected) + "," + pathPlaceholder(accessor) + ",'undefined');"
+}
+
 // wrapDepCallPath prefixes a nested parse error with where the dep read its value; anything else rethrows unchanged.
 func wrapDepCallPath(ctx *EmitContext, call string, expression bool) RTCode {
 	errVar := ctx.NextLocalVar("de")
