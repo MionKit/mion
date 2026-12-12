@@ -405,8 +405,8 @@ func TestParseEmitter_ObjectConstraintsAndClasses(t *testing.T) {
 		if unsupported || noop {
 			t.Fatalf("unexpected unsupported=%v noop=%v", unsupported, noop)
 		}
-		if !strings.Contains(code, "utl.invalid('object',") {
-			t.Errorf("want propertyNames utl.invalid in:\n%s", code)
+		if !strings.Contains(code, "utl.invalid('minLength',") || !strings.Contains(code, ",'string');") {
+			t.Errorf("want the refused key reported as a minLength string in:\n%s", code)
 		}
 		assertNoErrorOrPathArrays(t, code)
 	})

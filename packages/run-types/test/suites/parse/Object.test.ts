@@ -355,6 +355,6 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
       assertParseMatchesOracle(parseShort, oracleShort, input);
       assertParseMatchesOracle(parseShortRefl, oracleShort, input);
     }
-    expectValidationError(parseShort, {abcd: 1}, 'object');
+    expect(() => parseShort({abcd: 1})).toThrow('expected stringFormat at $.abcd, got string');
   });
 });
