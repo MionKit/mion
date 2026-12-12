@@ -30,10 +30,9 @@ describe('union envelope index', () => {
   ] as const) {
     it(`index ${JSON.stringify(index)} is refused by the decoder at the index slot`, () => {
       const text = JSON.stringify({when: [index, '1']});
-      // A native binary checks the wire's index slot as the number it is typed as.
-      expect(() => decode(text)).toThrow(
-        new RegExp(`^rt-parse-validation-error: expected (union|number) at \\$\\.when\\[0\\], got ${got}$`)
-      );
+      // An index that is no number fails the wire's number slot, as a native binary's checked read reports it.
+      const expected = got === 'number' ? 'union' : 'number';
+      expect(() => decode(text)).toThrow(`rt-parse-validation-error: expected ${expected} at $.when[0], got ${got}`);
     });
   }
 });

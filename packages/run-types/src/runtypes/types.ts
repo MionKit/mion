@@ -234,3 +234,16 @@ export type DeepPartial<T> = T extends object
       [P in keyof T]?: DeepPartial<T[P]>;
     }
   : T;
+
+/** A JSON value's kind, in the words scriptc's typed `JSON.parse` prints as `got`. **/
+export type JsonKind =
+  | 'object'
+  | 'array'
+  | 'string'
+  | 'number'
+  | 'boolean'
+  | 'null'
+  | 'undefined'
+  | 'bigint'
+  | 'symbol'
+  | 'function';

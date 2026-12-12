@@ -30,6 +30,11 @@ func unionDecodeThrow(accessor string) string {
 	return " else {" + throwInvalidAt("union", accessor) + "}"
 }
 
+// unionIndexThrow refuses an envelope's member index: `number` when it is not one, as scriptc's wire type reads it.
+func unionIndexThrow(accessor string) string {
+	return "throw utl.invalid(typeof " + accessor + " === 'number' ? 'union' : 'number'," + pathPlaceholder(accessor) + ",utl.kindOf(" + accessor + "));"
+}
+
 // discCandidateGuard returns the JS boolean that selects `cand` by the union discriminant value.
 // It replaces the per-value `validate` check when the layout has a usable discriminant (mp.hasDiscDispatch):
 // the discriminant survives a round-trip, so the sub-index is byte-stable even for a value whose prop
@@ -340,7 +345,7 @@ func emitEnvelopedUnionRestore(ctx *EmitContext, v string, layout FlatLayout, ob
 	if len(arms) == 0 {
 		return RTCode{Code: "", Type: CodeS}
 	}
-	inner := strings.Join(arms, "") + unionDecodeThrow(decVar)
+	inner := strings.Join(arms, "") + " else {" + unionIndexThrow(decVar) + "}"
 	body := "if (Array.isArray(" + v + ") && " + v + ".length === 2) {" +
 		"const " + decVar + " = " + v + "[0]; " + v + " = " + v + "[1];" + inner + "}" +
 		unionDecodeThrow(v)

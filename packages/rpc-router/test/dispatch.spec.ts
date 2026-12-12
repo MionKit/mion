@@ -276,6 +276,14 @@ describe('Dispatch routes', () => {
       expect((parseErr as Error).message).toBe('rt-parse-validation-error: expected string at $[0].surname, got number');
     });
 
+    it('a union param with an unknown member index fails fast with a parse-error', async () => {
+      const when = mion.route((ctx, at: Date | bigint): string => String(at));
+      mion.initRoutes({when});
+      const body = JSON.stringify({when: [[99, 'x']]});
+      const response = await dispatchRoute('/when', body, headersFromRecord({}), headersFromRecord({}), {}, {});
+      expect(response.body[MION_ROUTES.thrownErrors]?.when).toMatchObject({type: 'parse-error'});
+    });
+
     it('if there are no params input field can be omitted', async () => {
       mion.initRoutes({sayHello: mion.route((): string => 'hello')});
 
