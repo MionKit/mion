@@ -27,7 +27,7 @@ import {
 } from './classSerializerRegistry.ts';
 import {CircularReferenceError} from './circular.ts';
 import {atPath, invalidShape, isParseValidationError, kindOf, parseError} from './parseError.ts';
-import type {JsonKind} from './parseError.ts';
+import type {JsonKind} from './types.ts';
 import type {CircularPath} from './circular.ts';
 import type {ClassSerializerEntry} from './classSerializerRegistry.ts';
 import type {DataOnly} from './dataOnly.ts';

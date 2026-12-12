@@ -170,7 +170,7 @@ func emitEnvelopedUnionParse(ctx *EmitContext, v string, layout FlatLayout, chec
 		body.WriteString(" break;}")
 	}
 
-	body.WriteString("default: " + throwInvalidAt("union", idxVar) + "}")
+	body.WriteString("default: " + unionIndexThrow(idxVar) + "}")
 	return RTCode{Code: body.String(), Type: CodeS}
 }
 

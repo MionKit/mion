@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
-import {invalidShape} from '../../src/runtypes/parseError.ts';
+import {atPath, invalidShape, parseError} from '../../src/runtypes/parseError.ts';
 
 // Real TypeError texts printed by scriptc 0.5.1 for a typed `JSON.parse(s) as W` that meets wrong-shaped JSON.
 // A scriptc upgrade that rewords them must update this table and invalidShape together.
@@ -14,8 +14,8 @@ const scriptcTexts = [
   {raw: 'expected number at $.l[1], got string', expected: 'number', path: '$.l[1]', got: 'string'},
   {raw: 'expected object at $, got array', expected: 'object', path: '$', got: 'array'},
   {raw: 'expected number at $.a, got undefined', expected: 'number', path: '$.a', got: 'undefined'},
-  {raw: 'expected map<string,date> at $.lookup, got object', expected: 'map', path: '$.lookup', got: 'object'},
-  {raw: 'expected set<bigint> at $.bag, got object', expected: 'set', path: '$.bag', got: 'object'},
+  {raw: 'expected map<string,date> at $.lookup, got object', expected: 'array', path: '$.lookup', got: 'object'},
+  {raw: 'expected set<bigint> at $.bag, got object', expected: 'array', path: '$.bag', got: 'object'},
 ];
 
 describe('scriptc shape TypeError to the parse error', () => {
@@ -31,8 +31,53 @@ describe('scriptc shape TypeError to the parse error', () => {
     expect(err.cause).toBe(cause);
   });
 
-  it('keeps an unknown text whole as expected', () => {
-    const err = invalidShape(new TypeError('something else'));
-    expect(err.message).toBe('rt-parse-validation-error: expected something else');
+  it('keeps an unknown text as it is', () => {
+    const err = invalidShape(new TypeError('expected tuple at $.p, got array of length 3'));
+    expect(err.message).toBe('rt-parse-validation-error: expected tuple at $.p, got array of length 3');
+  });
+});
+
+describe('atPath', () => {
+  it('prefixes the child path with each parent', () => {
+    const err = parseError('number', '$.a', 'string');
+    expect(atPath(atPath(err, '$[2]'), '$.list')).toBe(err);
+    expect(err.message).toBe('rt-parse-validation-error: expected number at $.list[2].a, got string');
+  });
+
+  it('a scriptc shape TypeError from a nested read becomes the parse error', () => {
+    const cause = new TypeError('expected number at $.a, got string');
+    const err = atPath(cause, '$.item') as Error;
+    expect(err.message).toBe('rt-parse-validation-error: expected number at $.item.a, got string');
+    expect(err.cause).toBe(cause);
+  });
+
+  it('never gives a location to a child error with none, nor keeps one under an unknown parent', () => {
+    expect((atPath(parseError('date', undefined, 'string'), '$.ev') as Error).message).toBe(
+      'rt-parse-validation-error: expected date, got string'
+    );
+    expect((atPath(parseError('date', '$.a', 'string'), undefined) as Error).message).toBe(
+      'rt-parse-validation-error: expected date, got string'
+    );
+  });
+
+  it('reads a parse error it did not build back from its message', () => {
+    const err = new Error('rt-parse-validation-error: expected string at $.b, got number');
+    parseError('other', '$', 'null');
+    expect((atPath(err, '$.a') as Error).message).toBe('rt-parse-validation-error: expected string at $.a.b, got number');
+  });
+
+  it('passes any other error through', () => {
+    const urlErr = new TypeError('Invalid URL');
+    expect(atPath(urlErr, '$.a')).toBe(urlErr);
+  });
+
+  it('a deep unwind stays linear in the depth', () => {
+    const depth = 20000;
+    const err = parseError('number', '$.v', 'string');
+    const start = performance.now();
+    let thrown: unknown = err;
+    for (let i = 0; i < depth; i++) thrown = atPath(thrown, '$.next');
+    expect((thrown as Error).message.endsWith('.next.next.v, got string')).toBe(true);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });

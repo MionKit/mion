@@ -194,7 +194,7 @@ func TestParseEmitter_EnvelopedUnions(t *testing.T) {
 			"switch (",
 			"case 0:",
 			"case 1:",
-			"default: throw utl.invalid('union','$[0]',utl.kindOf(idx0));",
+			"default: throw utl.invalid(typeof idx0 === 'number' ? 'union' : 'number','$[0]',utl.kindOf(idx0));",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)
@@ -224,7 +224,7 @@ func TestParseEmitter_EnvelopedUnions(t *testing.T) {
 			"utl.invalid('object',",
 			"case 0:",
 			"case 2:",
-			"default: throw utl.invalid('union','$[0]',utl.kindOf(idx0));",
+			"default: throw utl.invalid(typeof idx0 === 'number' ? 'union' : 'number','$[0]',utl.kindOf(idx0));",
 		} {
 			if !strings.Contains(code, want) {
 				t.Errorf("want %q in:\n%s", want, code)

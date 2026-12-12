@@ -125,7 +125,7 @@ func TestRestoreFromJsonModule_ObjectUnionDecodesFlat(t *testing.T) {
 	if !strings.Contains(out, "=== -1") {
 		t.Errorf("expected `=== -1` dispatch for the merged-object branch; got:\n%s", out)
 	}
-	if !strings.Contains(out, "throw utl.invalid(\\'union\\',\\'$[0]\\',utl.kindOf(dec0))") {
+	if !strings.Contains(out, "throw utl.invalid(typeof dec0 === \\'number\\' ? \\'union\\' : \\'number\\',\\'$[0]\\',utl.kindOf(dec0))") {
 		t.Errorf("expected the decode throw to name the index slot; got:\n%s", out)
 	}
 	// Only the wire string is restored; the rest is left for validate, so `null` never becomes an epoch Date nor `true` 1n.

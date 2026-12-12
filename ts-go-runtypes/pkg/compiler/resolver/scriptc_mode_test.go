@@ -283,10 +283,10 @@ func assertScriptcWire(t *testing.T, resp protocol.Response) {
 	}
 	all := strings.Join(sortedModuleBodies(modules), "\n")
 	for _, want := range []string{
-		"= null;",                        // Int8Array: no encoder writes it
-		"= null[];",                      // Int8Array[]
-		") => never>(",                   // a RegExp root's lookup
-		"(s: string): never{",            // a RegExp root's decoder and parse
+		"= null;",                 // Int8Array: no encoder writes it
+		"= null[];",               // Int8Array[]
+		") => never>(",            // a RegExp root's lookup
+		"(s: string): never{",     // a RegExp root's decoder and parse
 		"w = JSON.parse(s) as W_", // the class decoder parses into its wire type
 	} {
 		if !strings.Contains(all, want) {
