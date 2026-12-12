@@ -33,6 +33,11 @@ Recent bugs were the wire type and the encoder/decoder disagreeing:
   separately.
 - A required `unknown` key holding `undefined`: the encoder drops it, the parser refuses `{}` (JSON required unknown
   key round trip todo).
+- Non-data nodes (binary buffers and views, symbols, `RegExp`, functions, promises): `CloneWireTypeGen.nonData`
+  (`json_wire_type.go`) prints them `null` only under scriptc (`nonDataNull: opts.Scriptc`). In the typed TS output of
+  every other target their wire is unprintable, so `addTypeModules` (`resolver/typemodules.go`) strips `W_<id>` and
+  the function falls back to `v: any` (seen as `Set<SharedArrayBuffer>` in the typed-emit soak). The wire type must
+  not depend on the target.
 
 ## Where the shape is worked out today (starting points, not a complete list)
 
@@ -54,6 +59,10 @@ all under `ts-go-runtypes/pkg/cachegen/typefunctions/`. Plus the `fixedTuples` a
   full suites (diff the generated modules of main vs branch), typed output differs only where a bug is fixed.
 - A consistency test that cannot drift: for fuzzed types, every encoder's output is checked against the `W_` type
   (natively under `--target scriptc`, and with a type-level or runtime shape check on Node).
+- Every wire type prints in every typed mode: no `StripWireTypeRef` fallback to `any`, and
+  `internal-wire-type-unprintable` reported for all typed targets, not only scriptc. A non-data node prints the same
+  in every target (`never` if the model can carry it, else `null` as today under scriptc). The same for value types:
+  `TypeModuleText` failing degrades `T_<id>` to `unknown` silently today; report it, and list what still cannot print.
 - Coordinate with the capability profile todo (scriptc-only wire choices become capabilities, not `ctx.Scriptc()`
   checks inside the model).
 
@@ -67,5 +76,6 @@ it is taken, for the owner, and recorded in this spec.
 - One model decides the wire shape; no emitter or wire type printer decides it on its own.
 - Plain JS output byte-identical except the named bug fixes; typed output differences listed.
 - The consistency test runs in CI.
+- No typed function falls back to `any` / `unknown` because a wire or value type did not print, in any typed target.
 - Strict pins only go down.
 - simplify-docs and simplify-comments passes, each its own commit.
