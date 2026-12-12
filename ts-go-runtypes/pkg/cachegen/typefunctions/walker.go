@@ -771,8 +771,7 @@ func (w *Walker) useLooseInner() bool {
 		return true
 	}
 	if w.TypedInput() && (w.FamilyTag == "rjs" || w.FamilyTag == "prs" || w.FamilyTag == "prst" || w.FamilyTag == "pruk") {
-		// A branded primitive root returns its bare wire primitive, which is not its T_<id>.
-		if (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion) || len(w.RootType.TypeMeta) > 0 || w.hasReachableNode(func(node *reflection.RunType) bool {
+		if (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion) || w.hasReachableNode(func(node *reflection.RunType) bool {
 			return hasTemplateKeyedIndexSig(node, w.resolveRef)
 		}) {
 			return true
