@@ -50,3 +50,10 @@ Load-bearing pipeline rules. Read before touching markers, rewrites, caches, val
 - `emitMode: 'ts'` = `both` plus types. Code string byte-identical to `both`. Stripped factory = the `both` one up to
   the `normalize()` list in `packages/devtools/test/helpers/typedEmit.ts` (`_` renames, `.ts` paths, …).
   Gate: the `typedemit` fuzz lane (TE1 strip parity) + `compile-cli-ts.test.ts`.
+
+## Target profile
+
+- A session builds one `target.Profile` from target + emit mode + fixed tuples. Every scriptc or typed workaround
+  is a Profile capability backed by an entry in `ts-go-runtypes/pkg/target/scriptc_workarounds.json`.
+- Only `pkg/target`, `pkg/constants`, `pkg/cli` and `pkg/scriptcbuild` name the scriptc target.
+- The profile key is part of the disk cache fingerprint. Rules: [typefunctions/AGENTS.md](../../ts-go-runtypes/pkg/cachegen/typefunctions/AGENTS.md).

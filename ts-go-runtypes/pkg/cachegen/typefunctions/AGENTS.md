@@ -1,6 +1,6 @@
 # typefunctions: decoder guards, format error keys
 
-Read before adding a JSON decoder arm, a format or a format param.
+Read before adding a JSON decoder arm, a format, a format param or a scriptc workaround.
 
 ## ⚠️ MustValidateJson: a JSON decoder checks the wire shape before it converts
 
@@ -28,3 +28,12 @@ Read before adding a JSON decoder arm, a format or a format param.
   Until then `formatErrorKeysCoverage.test.ts` fails typecheck.
 - Then run `pnpm miondevx core codegen errorkeys`.
   CI's `codegen all --check` fails on a stale `formatErrorKeys.generated.ts`.
+
+## ⚠️ A scriptc workaround reads a Profile capability, never the target
+
+- Emit code asks `ctx.Profile()` / `opts.Profile` one capability (`DataOnlyValues()`, `CastsStringify()`, …).
+  Never the emit mode for a workaround. Never `IsScriptc`: `TestProfile_OnlyTargetReadersNameTheScriptcTarget` fails.
+- New workaround → an entry in [target/scriptc_workarounds.json](../../target/scriptc_workarounds.json) (id, scope,
+  `why`, `shapesWire` if it changes the wire), its method in `target/capabilities.go`, a comment naming the id at
+  each site. A scriptc bug also gets `bug` + its repro in `target/testdata/scriptc-bugs/`.
+- Fixed upstream → `fixed: true`: the capability turns off; the registry tests name what to drop.
