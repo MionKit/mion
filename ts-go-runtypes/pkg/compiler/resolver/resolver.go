@@ -203,6 +203,7 @@ type Session struct {
 	// stringifyCastMemos and scriptcEncodedRoots back scriptc_stringify.go's cast; reset with the Program.
 	stringifyCastMemos  map[*checker.Checker]*stringifyCastMemo
 	scriptcEncodedRoots map[string][]encodedRoot
+	plainStringifyIDs   map[string]bool
 	// rtStore is the on-disk RT artifact cache shared by every renderXxxModule call; nil means no cache wired, which
 	// is what a resolver built without a CacheDir gets.
 	rtStore *diskcache.Store
@@ -477,6 +478,7 @@ func (sess *Session) resetProgramMemos() {
 	sess.verdictsByChecker = map[*checker.Checker]map[*checker.Type]markerVerdict{}
 	sess.stringifyCastMemos = nil
 	sess.scriptcEncodedRoots = nil
+	sess.plainStringifyIDs = nil
 	sess.overridesBuilt = false
 	sess.overrideEntries = nil
 	sess.overrideMap = nil
