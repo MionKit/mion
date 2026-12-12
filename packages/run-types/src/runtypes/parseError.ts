@@ -76,7 +76,8 @@ function nodeExpectedWord(expected: string): string {
 
 /** Prefixes a nested parse error's path with the parent's; an unknown path on either side drops the path. **/
 export function atPath(err: unknown, parentPath: string | undefined): unknown {
-  if (err !== lastErr) {
+  // Narrowed first: comparing an `unknown` to an Error sends atPath to scriptc's dynamic tier.
+  if (!(err instanceof Error) || err !== lastErr) {
     if (isParseValidationError(err)) {
       const match = OWN_MESSAGE.exec(err.message);
       if (!match) return err;
