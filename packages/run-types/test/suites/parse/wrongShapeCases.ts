@@ -1,5 +1,5 @@
-// Wrong-shape JSON cases shared by the Node parse suite and the scriptc strict suite: one table, so both runtimes
-// must report the same `expected`, `path` and `got`, and a scriptc wording change fails the suite.
+// Shared by the Node parse suite and the scriptc strict suite: both runtimes must report the same `expected`, `path`
+// and `got`, so a scriptc wording change fails the suite.
 
 export enum Color {
   Red = 'red',

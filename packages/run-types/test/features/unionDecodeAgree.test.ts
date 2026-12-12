@@ -196,8 +196,7 @@ describe('every union decode answers the same', () => {
     expect(createJsonDecoderFn<IndexSignatureMember>(undefined, {strategy: 'compact'})(wire), 'compact').toStrictEqual(wide);
   });
 
-  // Every attempt must throw the parse error carrying the SAME message. The message itself is not
-  // pinned, only that they agree, so rewording it stays a one-line change.
+  // Every attempt must throw the parse error with the SAME message; only agreement is pinned, so rewording stays cheap.
   function expectSameRefusal(attempts: Record<string, () => unknown>): void {
     const thrown = Object.entries(attempts).map(([name, run]) => {
       try {

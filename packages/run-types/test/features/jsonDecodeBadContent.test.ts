@@ -1,7 +1,6 @@
-// Pins the decoder contract for a WELL-SHAPED wire value with bad content: bad content (`"12x"` for a bigint) throws
-// or yields a value validate refuses, and nesting past the engine stack makes validate throw RangeError promptly.
-// The clone decoder reads through the typed wire, so a value its wire type refuses throws a parse error there;
-// the mutate decoder leaves it for validate (jsonDecodeWireForm.test.ts pins the arms).
+// Pins the decoder contract for WELL-SHAPED wire with bad content (`"12x"` for a bigint): it throws or yields a value
+// validate refuses, and nesting past the engine stack makes validate throw RangeError promptly. Clone's typed wire
+// throws a parse error where mutate leaves it for validate (jsonDecodeWireForm.test.ts pins the arms).
 
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn, createValidateFn, isParseValidationError} from '@mionjs/run-types';

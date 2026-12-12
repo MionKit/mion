@@ -7,8 +7,8 @@ type FixedPair = [string, Date];
 type OptTuple = [string, number?, string?];
 type OptRestTuple = [number, string?, ...Date[]];
 
-// Not a parse error on Node, so the router asks the client to resend. A native binary's checked JSON read cannot tell
-// a short wire from a wrong tuple, so it throws the parse error.
+// Node: not a parse error, so the router asks the client to resend.
+// Native: the checked JSON read can't tell a short wire from a wrong tuple, so it throws the parse error.
 const WRONG_WIRE =
   /^(\[mion\] Can not json decode tuple: not its fixed-length wire form|rt-parse-validation-error: expected (tuple|array) at \$(\[\d+\])?, got \w+)$/;
 

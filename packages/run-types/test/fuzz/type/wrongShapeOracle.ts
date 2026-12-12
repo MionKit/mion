@@ -22,7 +22,7 @@ function otherKind(value: unknown): unknown {
   return 'x';
 }
 
-/** Turns one spot of a JSON document, picked by `rng`, into a value of another JSON kind. **/
+/** Turns one rng-picked spot of a JSON document into another JSON kind. **/
 export function mutateWireKind(wire: string, rng: () => number): {wire: string; path: string} | null {
   const root: unknown = JSON.parse(wire);
   const spots: Segment[][] = [];

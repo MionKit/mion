@@ -166,7 +166,6 @@ func TestJsonComposite_DirectFnBind_JsonParse(t *testing.T) {
 	}
 }
 
-// A noop parse primitive leaves the composite as the native-JSON noop: no conversion, no fallback.
 func TestJsonComposite_JsonParseClone_NoopPrimitiveIsNativeNoop(t *testing.T) {
 	rendered := entrymodules.Graph{}
 	rendered.Add(&entrymodules.Entry{Key: operations.PlainHash("parseClone") + "_id1", Kind: entrymodules.KindTypeFn, FamilyTag: "prs", IsNoop: true})
@@ -176,7 +175,7 @@ func TestJsonComposite_JsonParseClone_NoopPrimitiveIsNativeNoop(t *testing.T) {
 	}
 }
 
-// A loose root's result cast checks the shape under scriptc: the composite turns its TypeError into the parse error.
+// Under scriptc a loose root's result cast checks the shape and throws a TypeError.
 func TestJsonComposite_LooseRootReadTurnsShapeErrorIntoParseError(t *testing.T) {
 	rt := &reflection.RunType{ID: "lr1", Kind: reflection.KindObjectLiteral}
 	for _, tag := range []string{"jdMU", "jdCO", "jpMU"} {

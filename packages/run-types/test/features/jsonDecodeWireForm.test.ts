@@ -71,7 +71,7 @@ describe('JSON restore arms rebuild only from the wire form', () => {
   for (const [strategy, decode] of Object.entries(decodeBig)) {
     it(`${strategy}: a bigint restores from "5" but a JSON number is refused`, () => {
       expect(decode('"5"')).toBe(5n);
-      // the clone decoder reads through the typed wire, which refuses the number itself
+      // the clone decoder's typed wire refuses the number itself
       if (strategy === 'clone') {
         expect(() => decode('5')).toThrow('rt-parse-validation-error: expected string at $, got number');
         return;

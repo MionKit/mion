@@ -1,5 +1,5 @@
-// The parse error every compiled parser and decoder throws on input that contradicts its type, the same on Node and scriptc.
-// A plain Error tagged by its message prefix: `rt-parse-validation-error: expected <type> at <path>, got <kind>`.
+// One parse error for every compiled parser and decoder, same on Node and scriptc: a plain Error tagged by its
+// message prefix, `rt-parse-validation-error: expected <type> at <path>, got <kind>`.
 
 import type {JsonKind} from './types.ts';
 
@@ -9,14 +9,14 @@ export function isParseValidationError(err: unknown): err is Error {
   return err instanceof Error && err.message.startsWith(PARSE_VALIDATION_ERROR_PREFIX);
 }
 
-// The latest parse error's parts. An unwind meets the same error at every level, so atPath reads them back instead
-// of re-reading a message that grows with the depth. `lastTail` is the path after its `$`.
+// An unwind meets the same error at every level, so atPath reads its parts here, not from a message growing with depth.
+// lastTail is the path without its leading `$`.
 let lastErr: Error | undefined;
 let lastExpected: string | undefined;
 let lastTail: string | undefined;
 let lastGot: string | undefined;
 
-/** The parse error: `expected` names the type at `path`, `got` the value's kind; `cause` keeps scriptc's own error. **/
+/** `got` is the value's kind; `cause` keeps scriptc's own error. **/
 export function parseError(expected?: string, path?: string, got?: string, cause?: unknown): Error {
   const err = new Error(parseMessage(expected, path, got));
   if (cause !== undefined) err.cause = cause;
@@ -47,10 +47,9 @@ export function kindOf(v: unknown): JsonKind {
 // scriptc 0.5.1's TypeError text from a typed `JSON.parse(s) as W`; parseFailureFromScriptc pins it against real output.
 const SCRIPTC_SHAPE_ERROR = /^expected (.+?) at (\$.*), got ([a-z]+)$/;
 const FIXED_LENGTH_ARRAY = /^array of length \d+$/;
-// A loose root's checked cast names the decoded type, so a Map or Set slot reads `map<K,V>` / `set<T>`: its wire is an
-// array, the word the Node parser uses.
+// A loose root's cast names a Map / Set slot `map<K,V>` / `set<T>`; its wire is an array, the Node parser's word.
 const COLLECTION = /^(map|set)<.*>$/;
-// The parse error's own message split back into expected / path / got, each optional.
+// parseMessage's output split back into expected / path / got, each optional.
 const OWN_MESSAGE = /^rt-parse-validation-error(?:: (?:expected (.+?))?(?: ?at (\$.*?))?(?:,? ?got ([a-z]+))?)?$/;
 
 /** Turns scriptc's typed `JSON.parse` TypeError into the parse error, worded like the Node parser's. **/
@@ -58,7 +57,7 @@ export function invalidShape(err: unknown): Error {
   const message = err instanceof Error ? err.message : String(err);
   const match = SCRIPTC_SHAPE_ERROR.exec(message);
   if (match) return parseError(nodeExpectedWord(match[1]!), match[2], match[3], err);
-  // Another wording is kept as it is, so a scriptc text change still reads.
+  // Unknown wording stays verbatim, so a scriptc text change still reads.
   const unknownShape = new Error(`${PARSE_VALIDATION_ERROR_PREFIX}: ${message}`);
   unknownShape.cause = err;
   remember(unknownShape, undefined, undefined, undefined);
@@ -75,8 +74,7 @@ function nodeExpectedWord(expected: string): string {
   return 'union';
 }
 
-/** Prefixes a nested parse error's path with where its parent read it, anything else unchanged. A parent with no known
- * path (`undefined`) or a child error with none leaves the error without one. **/
+/** Prefixes a nested parse error's path with the parent's; an unknown path on either side drops the path. **/
 export function atPath(err: unknown, parentPath: string | undefined): unknown {
   if (err !== lastErr) {
     if (isParseValidationError(err)) {
@@ -93,7 +91,7 @@ export function atPath(err: unknown, parentPath: string | undefined): unknown {
   if (lastTail === undefined) return parseErr;
   if (parentPath === undefined) lastTail = undefined;
   else lastTail = parentPath.slice(1) + lastTail;
-  // Rewrites the one error in place: a new Error per nesting level would capture a stack trace each time.
+  // In place: a new Error per nesting level would capture a stack trace each time.
   parseErr.message = parseMessage(lastExpected, lastTail === undefined ? undefined : '$' + lastTail, lastGot);
   return parseErr;
 }

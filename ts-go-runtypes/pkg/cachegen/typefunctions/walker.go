@@ -502,10 +502,8 @@ func (w *Walker) recordCrossFamilyDep(childID string) {
 	w.CrossFamilyDeps = append(w.CrossFamilyDeps, childID)
 }
 
-// Compile walks RootType, drives the Emitter, finalizes, and returns the inner function declaration ready
-// for WrapClosure. isNoop makes the renderer skip the factory. isUnsupported means the compile reached a
-// kind with no emit, so the renderer skips this RunType entirely and the runtime cache miss falls through to
-// createValidateFn's hasRunType-but-no-rt fallback.
+// Compile returns the inner function for WrapClosure; isNoop skips the factory. isUnsupported (a kind with no emit)
+// skips the RunType, so the runtime cache miss falls through to createValidateFn's hasRunType-but-no-rt fallback.
 func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool) {
 	w.compileNode(w.RootType, CodeE)
 	if w.IsUnsupported {
@@ -514,9 +512,7 @@ func (w *Walker) Compile() (innerFnDecl string, isNoop bool, isUnsupported bool)
 	finalCode, noop := w.Emitter.Finalize(w.Code)
 	w.Code = finalCode
 	w.resolveParsePaths()
-	// The guard runs a restricted walk of the value against the baked skeleton and
-	// applies the family's reaction (return false / push a `circular` error /
-	// throw) before the real body, so the finalized body is never an identity noop.
+	// The cycle guard runs before the real body, so the finalized body is never an identity noop.
 	if w.RejectCircular && w.CircularSkeleton != nil {
 		w.emitCircularGuard()
 		noop = false
