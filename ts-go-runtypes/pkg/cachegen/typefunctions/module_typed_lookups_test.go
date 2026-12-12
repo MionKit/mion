@@ -142,6 +142,23 @@ func assertTypedLookups(t *testing.T, family, rendered string) {
 var plainWireLookup = regexp.MustCompile(`utl\.getRT<\(v: unknown\) => T_\w+>\('`)
 var typedWireLookup = regexp.MustCompile(`utl\.getRT<\(v: W_(\w+)\) => T_(\w+)>\('`)
 
+// TestRenderPlainWireReader_UndefinedRootRestoreSkipsDelegate: the decoder hands a root undefined restore `[null]`,
+// so its plain entry keeps its own body instead of a `v as W_<id>` cast that would throw; parse keeps the delegate.
+func TestRenderPlainWireReader_UndefinedRootRestoreSkipsDelegate(t *testing.T) {
+	opts := RenderOpts{EmitMode: constants.EmitTS, Scriptc: true}
+	for _, kind := range []reflection.ReflectionKind{reflection.KindUndefined, reflection.KindVoid} {
+		dump := protocol.Dump{RunTypes: []*reflection.RunType{{ID: "root", Kind: kind}}}
+		restore := joinEntries(t, FamilyByKey("restoreFromJsonClone").Collect(dump, opts, []ExtraRoot{{ID: "root"}}))
+		if strings.Contains(restore, "as W_root") || strings.Contains(restore, "getRT") {
+			t.Errorf("kind %v: restore must not delegate through W_root:\n%s", kind, restore)
+		}
+		parse := joinEntries(t, FamilyByKey("parseClone").Collect(dump, opts, []ExtraRoot{{ID: "root"}}))
+		if !strings.Contains(parse, "w = v as W_root;") {
+			t.Errorf("kind %v: parse must keep the typed delegate:\n%s", kind, parse)
+		}
+	}
+}
+
 // TestRenderPlainWireReader_DelegatesToTypedSibling: under scriptc a plain rjs / prs entry over nested containers
 // keeps `(v: unknown)`, casts once into its I sibling, and every nested lookup names an I child `(v: W_<id>) => T_<id>`.
 func TestRenderPlainWireReader_DelegatesToTypedSibling(t *testing.T) {
