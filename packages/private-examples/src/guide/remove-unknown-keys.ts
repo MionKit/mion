@@ -1,3 +1,5 @@
+/* @mion-expect-error data-only-types-non-data */
+// onlyDataTypes reports Button's onClick below: this file means to keep it as a shared value
 import {createRemoveUnknownKeysFn, createValidateFn} from '@mionjs/run-types';
 
 type User = {id: number; name: string};

@@ -61,7 +61,7 @@ Shared options (same meaning under every command):
     --pattern-sample-retries N  per-sample draw multiplier for pattern generation (default 10)
     --pure-fn-report-wire / --pure-fn-report-file
     --json-max-bytes=false      emit no compact-JSON maximum on reflection roots (per-route size limits off; default on)
-    --only-data-types=false     skip non-data members with a warning instead of stopping (default on)
+    --only-data-types=false     only skip non-data members instead of stopping (default on)
     --fixed-tuples              send every tuple full length, the wire scriptc's typed parse reads (default off)
     --target MODE       compile target preset: js (default) | scriptc (enables emit-mode ts, fixed-tuples, and native guardrails)
     --pprof-cpu PATH / --pprof-heap PATH
@@ -184,7 +184,7 @@ func RegisterSharedFlags(command string, fs *flag.FlagSet) *SharedFlags {
 	fs.BoolVar(&s.jsonMaxBytes, "json-max-bytes", true,
 		"emit on every fully bounded reflection root the largest compact-JSON size a valid value can have (per-route size limits); --json-max-bytes=false emits none")
 	fs.BoolVar(&s.onlyDataTypes, "only-data-types", true,
-		"report every type passed to a run-types function that holds a non-data value (function, symbol, RegExp, Promise, binary data) at any depth; --only-data-types=false only skips them, with a warning")
+		"report every type passed to a run-types function that holds a non-data value (function or method, symbol, RegExp, Promise, binary data) at any depth; --only-data-types=false only skips them")
 	fs.BoolVar(&s.fixedTuples, "fixed-tuples", false,
 		"send every tuple full length: a missing optional item as an absent marker, a rest as one array in the last slot (the wire scriptc's typed parse reads)")
 	fs.StringVar(&s.numberMode, "number-mode", "",
