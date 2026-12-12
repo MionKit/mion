@@ -473,8 +473,9 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		return RTCode{Code: asTypeOf(rt, v+".slice()", ctx), Type: CodeE}
 	}
 	literal := "[" + strings.Join(parts, ",") + "]"
-	if hasOptional && restPart == "" {
+	if hasOptional {
 		// The literal always has N slots, turning `[4n]` into `[4n, undefined]`: absent trailing optionals must stay absent.
+		// A rest only fills once every optional is present, so the input length still bounds the copy.
 		return RTCode{Code: asTypeOf(rt, literal+".slice(0, "+v+".length)", ctx), Type: CodeE}
 	}
 	return RTCode{Code: literal, Type: CodeE}

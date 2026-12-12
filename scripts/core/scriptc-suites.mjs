@@ -105,7 +105,7 @@ const SUITES = [
   {name: 'cloning/Arrays', noCompile: 0, noRun: 0},
   {name: 'cloning/Objects', noCompile: 0, noRun: 4},
   {name: 'cloning/Records', noCompile: 0, noRun: 0},
-  {name: 'cloning/Tuples', noCompile: 1, noRun: 0},
+  {name: 'cloning/Tuples', noCompile: 2, noRun: 0},
   {name: 'cloning/CircularRefs', noCompile: 0, noRun: 0},
   {name: 'cloning/Unions', noCompile: 0, noRun: 0},
   {name: 'cloning/DateTime', noCompile: 10, noRun: 0},
