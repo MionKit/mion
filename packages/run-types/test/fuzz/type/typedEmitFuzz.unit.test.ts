@@ -33,6 +33,13 @@ describe('typed-emit lane rules', () => {
     expect(stripParityViolation('Eq2V_a', TYPED.replace('v === 1}return', 'v===1}return'), BOTH)).toMatch(/differs/);
   });
 
+  it('TE1 drops the parens a stripped cast leaves around a typed index read, and still fires on other parens', () => {
+    const both = `function f(v,k0){return {kind:v[k0].kind}}\n`;
+    const typed = 'function f(v: any,k0: any): any{return {kind:(v[k0 as `${number}`]! as any).kind}}\n';
+    expect(stripParityViolation('rt/x', typed, both)).toBeNull();
+    expect(stripParityViolation('rt/x', typed.replace('.kind}}', '.kind+1}}'), both)).toMatch(/differs/);
+  });
+
   it('TE1 ignores the per-build pool of a sample-less pattern but still fires when the pool is dropped', () => {
     // The shape release gate run 39249346902 diverged on: each build draws its own email pool.
     const pool = (samples: string[]) =>

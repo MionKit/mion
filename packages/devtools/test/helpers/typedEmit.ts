@@ -71,7 +71,7 @@ function normalize(code: string): string {
 }
 
 const CAST_PARENS =
-  /(?:(?<![\w$)\]])|(?<=\btypeof))\(\s*([A-Za-z_$][\w$]*(?:\s*(?:\.[A-Za-z_$][\w$]*(?:\(\d*\))?|\[(?:\d+|[A-Za-z_$][\w$]*)\]))*)\s*\)/g;
+  /(?:(?<![\w$)\]])|(?<=\btypeof))\(\s*([A-Za-z_$][\w$]*(?:\s*(?:\.[A-Za-z_$][\w$]*(?:\(\d*\))?|\[\s*(?:\d+|[A-Za-z_$][\w$]*)\s*\]))*)\s*\)/g;
 
 // Repeats until stable: nested casts `((e0 as any).f2 as any).k` peel one layer per pass.
 function dropCastParens(code: string): string {
