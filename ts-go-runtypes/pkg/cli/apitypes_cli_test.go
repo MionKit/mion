@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestEntryDeclaration: --entry, then package.json "types" or exports["."].types, map to the emitted .d.ts.
+// TestEntryDeclaration: --entry, then package.json "types" or exports["."].types (a path or its conditions' default), map to the emitted .d.ts.
 func TestEntryDeclaration(t *testing.T) {
 	root := t.TempDir()
 	declarationDir := filepath.Join(root, ".mion-api-types")
@@ -25,6 +25,8 @@ func TestEntryDeclaration(t *testing.T) {
 		{"types", `{"types": "./dist/api.d.ts"}`, "", "api.d.ts"},
 		{"nested types", `{"types": "./dist/api/index.d.ts"}`, "", "api/index.d.ts"},
 		{"exports types", `{"exports": {".": {"types": "./dist/index.d.ts", "default": "./dist/index.js"}}}`, "", "index.d.ts"},
+		{"exports types conditions", `{"exports": {".": {"types": {"scriptc": "./src/api.ts", "default": "./dist/api.d.ts"}, "default": "./dist/api.js"}}}`, "", "api.d.ts"},
+		{"exports types conditions, no default", `{"exports": {".": {"types": {"scriptc": "./src/api.ts"}}}}`, "", ""},
 		{"no hint", `{"name": "x"}`, "", ""},
 		{"flag wins", `{"types": "./dist/index.d.ts"}`, "src/api.ts", "api.d.ts"},
 	}
