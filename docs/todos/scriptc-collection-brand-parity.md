@@ -23,12 +23,13 @@ Blocked on an upstream scriptc release that compiles branded collections. Owner'
 
 1. mion waits for an upstream scriptc release. No fork build, no own npm publish, no CI build of the fork.
 2. The fork stays as is: main not synced, Actions not enabled. Draft MionKit/scriptc#1 keeps the fix for later.
+   The owner opens the upstream pull request, with the text prepared in entry 6 of the upstream bug list.
 3. The phantom brand stays (option C below).
 4. The typed `Set` / `Map` widening limit is not part of this todo: entry 14 of the upstream bug list.
 
 Next session, once a scriptc release fixes upstream bug list entry 6: bump the `scriptc` pin, delete
-`#collection-brand` (its two files and its `imports` entry), use the brand directly in `structural.ts`, lower the
-pins that drop, then move this spec to `docs/done/`.
+`#collection-brand` (its two files and its `imports` entry), use the brand directly in `structural.ts`, drop the
+`TF.Formatted*` row of the scriptc guide's "Waiting on scriptc Fixes" table, then move this spec to `docs/done/`.
 
 ## Where things stand
 
@@ -52,15 +53,13 @@ pins that drop, then move this spec to `docs/done/`.
 - scriptc is the `mionkit/scriptc` fork of `vercel-labs/scriptc`. Fix SC2008/SC2009 for a collection intersected
   with an object of optional symbol-keyed members there: lower the intersection to the collection's own runtime
   shape. Members that never exist at run time add nothing to it.
-- Tests in the fork, then an upstream pull request.
-- Ask the owner how mion should consume the fixed scriptc (fork build or a scriptc release) before changing the
-  scriptc version mion pins.
+- Tests in the fork, then an upstream pull request. mion takes the fix through a scriptc release (Status).
 
 ### 2. Remove the scriptc-only path
 
 - Once mion builds with the fixed scriptc: delete `#collection-brand`, its two files and its `imports` entry; the
   collection formats use the brand directly, as before.
-- The "Set or Map `uniqueItems` builds only with `target: 'scriptc'`" line and its no-compile pins
+- The `Set` / `Map` `uniqueItems` row of the guide's "Waiting on scriptc Fixes" table and its no-compile pins
   (`uniqueItemsDeepCollections`, `uniqueItemsFallback`, SC1090) stay: that limit is unrelated to the brand. It is a
   typed `Set` / `Map` passed where `ReadonlySet<unknown>` is expected, entry 14 of the upstream bug list.
 
@@ -106,7 +105,8 @@ Recommendation and owner's pick: C (zero work after the scriptc fix, keeps param
 
 ## Done when
 
-- scriptc compiles a branded array, `Set` and `Map`: done in the fork (draft MionKit/scriptc#1); waiting on upstream.
+- scriptc compiles a branded array, `Set` and `Map`: done in the fork (draft MionKit/scriptc#1); upstream pull
+  request opened by the owner, then a release.
 - `#collection-brand` is gone; collection formats are the same type on every target (after the upstream release).
 - The metadata options are written up and the owner's pick recorded (done: C).
 - The scriptc guide's waiting list and the upstream bug list are updated.
