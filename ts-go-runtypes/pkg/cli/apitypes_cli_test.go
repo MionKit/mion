@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestEntryDeclaration: --entry, then package.json "types" or exports["."].types (a path or its conditions' default), map to the emitted .d.ts.
+// TestEntryDeclaration: --entry, then package.json "types" or exports["."].types, map to the emitted .d.ts.
 func TestEntryDeclaration(t *testing.T) {
 	root := t.TempDir()
 	declarationDir := filepath.Join(root, ".mion-api-types")
