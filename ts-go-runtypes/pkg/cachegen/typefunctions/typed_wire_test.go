@@ -358,7 +358,7 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		{"pjs/spreadTuple", spreadTuple, "pjs", false, true, false},
 		{"pjs/spreadTuple/fixed", spreadTuple, "pjs", false, false, true},
 		{"prs/typed/spreadTuple", spreadTuple, "prs", true, true, false},
-		{"prs/typed/spreadTuple/fixed", spreadTuple, "prs", true, false, true},
+		{"prs/typed/spreadTuple/fixed", spreadTuple, "prs", true, true, true},
 	}
 	for _, tc := range cases {
 		w := &Walker{
@@ -401,7 +401,8 @@ func TestTypedWire_BrandedPrimitiveChildCastsToItsType(t *testing.T) {
 	}
 }
 
-// Optional and rest tuple slots decode into typed locals over the fixed wire; no `any` local and no loose signature.
+// Tuple codecs stay typed over the fixed wire; no `any` local and no loose signature. A decoder of an optional or rest
+// tuple stays loose (TestWalker_UseLooseInner): scriptc holds no such value.
 func TestTypedWire_TupleShapesStayTyped(t *testing.T) {
 	pos0, pos1, pos2 := 0, 1, 2
 	strRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
@@ -428,8 +429,6 @@ func TestTypedWire_TupleShapesStayTyped(t *testing.T) {
 		want    []string
 	}{
 		{"rjs", RestoreFromJsonCloneEmitter{}, fixedTuple, []string{"const t0: T_ftup = [el0,ctxFn0(v,el1)];"}},
-		{"rjs", RestoreFromJsonCloneEmitter{}, shapedTuple, []string{"let o0: T_dat | undefined = undefined;if (el1 !== 0) {const el2 = el1 as W_dat;", "const a0: T_dat[] = [];", "const t0 = [el0,o0,...a0] as T_stup;"}},
-		{"prs", ParseEmitter{strategy: parseStrategyClone}, shapedTuple, []string{"let o0: T_dat | undefined", "const rest0 = v[2];", "...a0]"}},
 		{"pjs", PrepareForJsonCloneEmitter{}, fixedTuple, []string{"(v[1] === null ? null : v[1].toISOString()) as W_dat"}},
 		{"pjs", PrepareForJsonCloneEmitter{}, shapedTuple, []string{"(v.slice(2) as T_dat[]).map(function(e0: T_dat)"}},
 		{"ruk", RemoveUnknownKeysEmitter{}, plainTuple, []string{"function ruk_ptup(v: T_ptup): T_ptup{return v.slice() as T_ptup}"}},
@@ -787,6 +786,39 @@ func TestTypedWire_LooseIndexSigBuildsUntypedTarget(t *testing.T) {
 			ts := TsText(walker.ContextLines() + code)
 			if strings.Contains(ts, "const _r: ") || strings.Contains(ts, "const r0: ") {
 				t.Errorf("%s/%s: keyed-write target is typed:\n%s", tc.tag, rt.ID, ts)
+			}
+		}
+	}
+}
+
+// A decoded optional or rest tuple is never cast to its type: scriptc holds no value of it (SC2001).
+func TestTypedWire_OptionalRestTupleDecodesUntyped(t *testing.T) {
+	pos0, pos1, pos2 := 0, 1, 2
+	dateRT := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	tuple := &reflection.RunType{ID: "stup", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("str")},
+		{Kind: reflection.KindTupleMember, Position: &pos1, Optional: true, Child: makeRef("dat")},
+		{Kind: reflection.KindTupleMember, Position: &pos2, Flags: []string{"rest"}, Child: makeRef("dat")},
+	}}
+	restOnly := &reflection.RunType{ID: "rtup", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &pos0, Child: makeRef("str")},
+		{Kind: reflection.KindTupleMember, Position: &pos1, Flags: []string{"rest"}, Child: makeRef("dat")},
+	}}
+	holder := &reflection.RunType{ID: "hold", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "rest", IsSafeName: true, Child: makeRef("rtup")},
+	}}
+	refs := map[string]*reflection.RunType{"str": {ID: "str", Kind: reflection.KindString}, "dat": dateRT, "stup": tuple, "rtup": restOnly, "hold": holder}
+	for _, rt := range []*reflection.RunType{tuple, restOnly, holder} {
+		for _, typedInput := range []bool{false, true} {
+			walker := newTypedWireTestWalker(rt, "rjs", RestoreFromJsonCloneEmitter{}, refs)
+			walker.FixedTuples = true
+			walker.Scriptc = true
+			if !typedInput {
+				walker.VariantOptions = nil
+			}
+			code, _, _ := walker.Compile()
+			if ts := TsText(walker.ContextLines() + code); strings.Contains(ts, "as T_"+rt.ID) || strings.Contains(ts, ": T_rtup =") || strings.Contains(ts, ": T_stup =") {
+				t.Errorf("%s typedInput=%v: decoded tuple is typed:\n%s", rt.ID, typedInput, ts)
 			}
 		}
 	}

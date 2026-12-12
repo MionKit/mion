@@ -775,8 +775,10 @@ func (w *Walker) useLooseInner() bool {
 		return true
 	}
 	if w.TypedInput() && (w.FamilyTag == "rjs" || w.FamilyTag == "prs" || w.FamilyTag == "prst" || w.FamilyTag == "pruk") {
+		// scriptc holds no tuple value with an optional or rest item, so a decoder cannot return one typed.
 		if spreadWire || (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion && !w.scriptcTypedUnionDecodeRoot()) || w.hasReachableNode(func(node *reflection.RunType) bool {
-			return hasTemplateKeyedIndexSig(node, w.resolveRef) || hasMixedIndexSigObject(node, w.resolveRef)
+			return hasTemplateKeyedIndexSig(node, w.resolveRef) || hasMixedIndexSigObject(node, w.resolveRef) ||
+				(node.Kind == reflection.KindTupleMember && (node.Optional || isRestTupleMember(node)))
 		}) {
 			return true
 		}
