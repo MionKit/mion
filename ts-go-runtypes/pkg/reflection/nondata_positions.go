@@ -20,8 +20,9 @@ const dataOnlyDepth = 8
 // NonDataPositions lists every position below root that `DataOnly<T>` (packages/run-types/src/runtypes/dataOnly.ts)
 // drops or turns into `never`, as its compile tests pin: a property, method, index value, union arm, array / Set
 // item, Map key or value, or tuple slot holding non-data, a member typed `never`, a symbol key, a symbol index and
-// `__proto__`, down to DataOnly's depth budget. The root is not a position, nor statics and non-public members (not
-// on the instance type's public keys). A type reached twice is reported at its shallowest first path.
+// `__proto__`, down to DataOnly's depth budget. A platform class (`Error`, `Blob`) counts as non-data, as NonDataOf
+// says: DataOnly keeps unlisted classes by shape on purpose, but the emitters skip them. The root is not a position,
+// nor statics and non-public members. A type reached twice is reported at its shallowest first path.
 func NonDataPositions(root *RunType, refTable map[string]*RunType) []NonDataPosition {
 	walk := &nonDataWalk{refTable: refTable, visited: map[string]int{}}
 	walk.visitChildren(walk.resolve(root), "", 0)

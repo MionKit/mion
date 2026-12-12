@@ -1,7 +1,7 @@
 ---
 type: feature
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-12
 ---
 
@@ -43,7 +43,7 @@ Level: dev-error (the build fails, generated code stays usable so the dev keeps 
 - Tests: Go per family and position; one e2e through the devtools option.
 - simplify-docs and simplify-comments passes, each its own commit.
 
-## Plan: report-only site check, default on (approved 2026-12-12)
+## What shipped (approved plan 2026-12-12, then the owner's DataOnly rule)
 
 - Measured first (report-only hook over `pnpm test`, Go tests, private-examples, benchmarks): outside tests, one
   on-purpose invalid example (`eslint-rule-test.routes.ts`, `string | Error`); 231 run-types test sites and the type
@@ -59,8 +59,14 @@ Level: dev-error (the build fails, generated code stays usable so the dev keeps 
   typed `never`, a symbol key, a symbol index and `__proto__`, down to DataOnly's depth budget of 8. Not counted:
   the root (its own `*-non-data-root` code), statics, getters with data types, `never` items. Class serializer
   registration sites are skipped.
-- Open owner calls: `Error` / `Blob` / platform classes (DataOnly keeps them, the emitter drops them; reported
-  today), private members (DataOnly drops them; not reported today).
+- Owner calls: platform classes (`Error`, `Blob`, everything Go marks `SubKindNonSerializable`) ARE reported. By
+  design, not a DataOnly bug: DataOnly keeps unlisted classes by shape (an exclusion list would make type checking
+  expensive), the emitter treats them as non-data, and anything DataOnly does not name as data counts as non-data.
+  Private / protected members are NOT reported (not part of the type's public shape), though DataOnly drops them.
+- The "holds non-data" predicate lives in one Go place, `reflection.NonDataPositions` (leaf rule
+  `reflection.NonDataOf`), for `non-data-members-skipped-root-throws.md` to reuse.
+- Findings anchor on the call's closing paren like every site finding, so a call the formatter wraps needs the
+  file-level `/* @mion-expect-error data-only-types-non-data */` (docs example `remove-unknown-keys.ts`).
 - Opt-outs: the four run-types vitest configs, the type fuzz harness client, the `mion compile --emit-mode ts` test
   project and the competitors/mion benchmark (tsconfig `onlyDataTypes: false`); per call `@mion-expect-error` on the
   private-examples invalid example, the 3 docs examples that show a skipped method, and the 4 devtools fixtures whose
