@@ -39,8 +39,9 @@ writeFileSync(
 execFileSync(join(WORK, 'tsgo'), ['-p', join(WORK, 'tsconfig.libs.json')], {stdio: 'inherit'});
 for (const p of LIBS) {
   const pkg = JSON.parse(readFileSync(join(REPO, 'packages', p, 'package.json'), 'utf8'));
-  const exports = Object.fromEntries(Object.entries(pkg.exports).map(([k, e]) => [k, {types: e.source.replace(/\.ts$/, '.d.ts')}]));
-  writeFileSync(join(WORK, 'libdts', p, 'package.json'), JSON.stringify({name: pkg.name, type: 'module', exports}));
+  const toDts = (map) => Object.fromEntries(Object.entries(map ?? {}).map(([k, e]) => [k, {types: e.source.replace(/\.ts$/, '.d.ts')}]));
+  const exports = toDts(pkg.exports);
+  writeFileSync(join(WORK, 'libdts', p, 'package.json'), JSON.stringify({name: pkg.name, type: 'module', exports, imports: toDts(pkg.imports)}));
 }
 
 // 3. node_modules for the type checks (.d.ts) and for the bundles (sources)

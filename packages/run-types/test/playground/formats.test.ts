@@ -55,6 +55,17 @@ describeIf('playground type formats (WASM, live execution)', () => {
     expect(String((m.value as {email: string}).email)).toMatch(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
   });
 
+  it('a collection format keeps its annotation and its uniqueItems check', async () => {
+    const code = `import type * as TF from '@mionjs/run-types/formats';\ntype MyType = { tags: TF.FormattedArray<string[], {uniqueItems: true}> };`;
+    expect(await annotationName(code)).toBe('formattedArray');
+
+    const bad = await run('validate', code, {tags: ['a', 'a']});
+    const good = await run('validate', code, {tags: ['a', 'b']});
+    if (bad.kind !== 'predicate' || good.kind !== 'predicate') throw new Error('expected predicate');
+    expect(bad.value).toBe(false);
+    expect(good.value).toBe(true);
+  });
+
   it('uuidv4: format annotation + format-aware validate/mock', async () => {
     const code = `import type { UUIDv4 } from '@mionjs/run-types/formats';\ntype MyType = { id: UUIDv4 };`;
     expect(await annotationName(code)).toBe('uuid');

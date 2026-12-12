@@ -31,6 +31,15 @@ describe('playground source overlay', () => {
     }
   });
 
+  // A `#` alias the sources import must resolve too, or every type built on it turns `any`.
+  it('maps every package import to its source file, which it carries', () => {
+    const realImports = JSON.parse(readFileSync(new URL('package.json', PACKAGE_DIR), 'utf8')).imports;
+    expect(Object.keys(virtualPackage.imports)).toEqual(Object.keys(realImports));
+    for (const target of Object.values(virtualPackage.imports) as string[]) {
+      expect(overlay[`${VIRTUAL_ROOT}/${target.slice(2)}`], target).toBeTypeOf('string');
+    }
+  });
+
   // build-playground.mjs rebuilds the overlay only when one of its listed inputs changed.
   it('lists every file it reads as a rebuild input', () => {
     const reads = [
