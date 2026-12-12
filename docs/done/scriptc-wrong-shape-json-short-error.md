@@ -148,7 +148,7 @@ switch, so it cannot change generated code; this change makes the parse function
    any clone decoder / parser module, and no `(v: unknown)` lookup of a nested plain wire-side child. Record it
    here before moving the spec to `docs/done/`.
    Result: `scriptcStrictFastPath` goes from `{SC6101: 2, SC6107: 29}` to `{SC6107: 14}`; `inlineFactoryCalls`
-   stays at `{SC6001: 6, SC6101: 3, SC6107: 168}`. A new error class (`instanceof` on a caught `unknown`) and an
+   stays at `{SC6001: 6, SC6101: 3, SC6107: 168}`. The bench's strict REALWORLD shard (`scriptc-bench.mjs`) goes from `{SC6101: 2, SC6107: 9}` to `{SC6107: 1}`. A new error class (`instanceof` on a caught `unknown`) and an
    `instanceof TypeError` in `atPath` each cost one dynamic function there, so the error stays the plain `Error`
    and `atPath` narrows with `instanceof Error` plus the scriptc text pattern.
 

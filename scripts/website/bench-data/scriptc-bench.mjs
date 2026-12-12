@@ -732,8 +732,8 @@ export async function buildScriptcSerialization(caseFilter = '') {
     }
     lines.push(`if (keepSinksAlive() < 0) console.log('');`);
     writeFileSync(path.join(srcDir, entryFile), lines.join('\n') + '\n');
-    // Strict findings of the full REALWORLD shard: generated JSON decoders take `v: any`.
-    const strictDiagnostics = isStrictShard ? {SC6101: 2, SC6107: 9} : undefined;
+    // Strict findings of the full REALWORLD shard; the JSON decoders read typed, so only one dynamic function is left.
+    const strictDiagnostics = isStrictShard ? {SC6107: 1} : undefined;
     shards.push({id, entryFile, group, strict: isStrictShard, strictDiagnostics});
   }
 
