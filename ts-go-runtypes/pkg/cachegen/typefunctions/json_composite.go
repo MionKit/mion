@@ -252,7 +252,7 @@ func rootNeedsDataOnlyWrap(runType *reflection.RunType) bool {
 	return false
 }
 
-// untypedSpreadWire: spread-tuple-parse-unchecked, typed `JSON.parse` never checks a spread tuple wire, so it reads untyped.
+// untypedSpreadWire: typed `JSON.parse` never checks a spread tuple wire (spread-tuple-parse-unchecked).
 func untypedSpreadWire(profile target.Profile, fixedTuples bool, root *reflection.RunType, refTable map[string]*reflection.RunType) bool {
 	return profile.UntypedSpreadTupleDecode() && !fixedTuples && reachesSpreadTuple(root, refTable)
 }

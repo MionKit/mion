@@ -454,7 +454,7 @@ func (ctx *EmitContext) JSEngine() jsengine.Engine {
 	return ctx.walker.JSEngine
 }
 
-// Profile answers what the compile target can do; the zero Profile (no walker) is the js target, untyped.
+// Profile answers what the compile target can do; no walker means the js target, untyped.
 func (ctx *EmitContext) Profile() target.Profile {
 	if ctx.walker == nil {
 		return target.Profile{}
@@ -462,7 +462,7 @@ func (ctx *EmitContext) Profile() target.Profile {
 	return ctx.walker.Profile
 }
 
-// ClassRegistration looks up a class's registration by type id; none without static class handlers.
+// ClassRegistration looks up a class's registration by type id.
 func (ctx *EmitContext) ClassRegistration(typeID string) (ClassRegistration, bool) {
 	if !ctx.Profile().StaticClassHandlers() {
 		return ClassRegistration{}, false

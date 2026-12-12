@@ -65,7 +65,7 @@ type RenderOpts struct {
 	MaxUnknownKeys int
 	// FixedTuples mirrors the resolver knob: the fixed-length tuple wire, read through EmitContext.FixedTuples.
 	FixedTuples bool
-	// Profile answers what the compile target can do, read through EmitContext.Profile.
+	// Profile is read through EmitContext.Profile.
 	Profile target.Profile
 	// ClassRegistrations are the registered classes by type id, scriptc only; read through EmitContext.ClassRegistration.
 	ClassRegistrations map[string]ClassRegistration

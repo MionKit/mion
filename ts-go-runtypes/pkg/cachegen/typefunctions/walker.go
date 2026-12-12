@@ -787,7 +787,7 @@ func (w *Walker) useLooseInner() bool {
 	return false
 }
 
-// typedUnionArmsRoot reports whether typed-union-arms encodes the root union member by member through each member's own type.
+// typedUnionArmsRoot reports whether the root union encodes member by member (typed-union-arms).
 func (w *Walker) typedUnionArmsRoot() bool {
 	if !w.Profile.TypedUnionArms() {
 		return false

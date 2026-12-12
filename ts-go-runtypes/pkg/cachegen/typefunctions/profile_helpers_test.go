@@ -10,7 +10,6 @@ func scriptcProfile() target.Profile {
 	return target.MustNew(constants.TargetScriptc, constants.EmitTS, true)
 }
 
-// typedProfile is the scriptc profile when scriptc is set, else the js target with typed output.
 func typedProfile(scriptc bool) target.Profile {
 	if scriptc {
 		return scriptcProfile()

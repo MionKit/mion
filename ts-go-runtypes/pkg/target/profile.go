@@ -35,7 +35,7 @@ func New(compileTarget constants.Target, emitMode constants.EmitMode, fixedTuple
 	return Profile{scriptc: compileTarget.IsScriptc(), typed: emitMode.EmitsTypes()}, nil
 }
 
-// MustNew is New for option mixes known to be valid, as tests build them.
+// MustNew is New for option mixes known to be valid.
 func MustNew(compileTarget constants.Target, emitMode constants.EmitMode, fixedTuples bool) Profile {
 	profile, err := New(compileTarget, emitMode, fixedTuples)
 	if err != nil {
@@ -44,8 +44,7 @@ func MustNew(compileTarget constants.Target, emitMode constants.EmitMode, fixedT
 	return profile
 }
 
-// ForPlainFunctions is this profile for a render that writes plain JS factories (the bundled client mirror): it keeps
-// the target's workarounds, so the mirror speaks the same wire as the build that made it.
+// ForPlainFunctions keeps the target's workarounds for the plain JS client mirror, so it speaks the build's wire.
 func (profile Profile) ForPlainFunctions() Profile {
 	profile.typed = false
 	return profile
@@ -65,7 +64,7 @@ func (profile Profile) WithFixed(ids ...string) Profile {
 	return profile
 }
 
-// Key spells the profile for the disk-cache fingerprint: the target, the typed switch and every active workaround.
+// Key spells the profile for the disk-cache fingerprint.
 func (profile Profile) Key() string {
 	var active []string
 	for _, entry := range registry {
@@ -77,7 +76,7 @@ func (profile Profile) Key() string {
 	return fmt.Sprintf("scriptc=%t typed=%t active=%s", profile.scriptc, profile.typed, strings.Join(active, ","))
 }
 
-// active reports whether the workaround applies: its scope matches this profile and scriptc has not fixed it.
+// active reports whether the workaround applies to this profile.
 func (profile Profile) active(id string) bool {
 	entry := mustEntry(id)
 	if entry.Fixed || profile.fixed[id] {
@@ -93,6 +92,5 @@ func (profile Profile) active(id string) bool {
 	}
 }
 
-// BuildsNative reports the scriptc target: generated modules are recorded for native findings and every wire
-// type must print. A target feature, not a workaround, so it has no registry entry.
+// BuildsNative reports the scriptc target: a target feature, not a workaround, so it has no registry entry.
 func (profile Profile) BuildsNative() bool { return profile.scriptc }

@@ -10,7 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 )
 
-// typedOutput reads the typed-scope workarounds the static signature tables apply: they are the same in every typed build.
+// typedOutput: the static signature tables read typed-scope workarounds, the same in every typed build.
 var typedOutput = target.MustNew(constants.TargetJS, constants.EmitTS, false)
 
 // tsMark brackets a TS-only fragment in emitted text: JsText drops the whole span, TsText keeps its content.

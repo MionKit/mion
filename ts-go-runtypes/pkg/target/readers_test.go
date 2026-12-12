@@ -10,8 +10,7 @@ import (
 	"testing"
 )
 
-// targetReaders may name the scriptc target: the profile itself, the target's own constant, the CLI that
-// validates it and the native build that runs it. Everything else asks the Profile a capability.
+// targetReaders may name the scriptc target; everything else asks the Profile a capability.
 var targetReaders = []string{"pkg/target/", "pkg/constants/", "pkg/cli/", "pkg/scriptcbuild/"}
 
 func TestProfile_OnlyTargetReadersNameTheScriptcTarget(t *testing.T) {
