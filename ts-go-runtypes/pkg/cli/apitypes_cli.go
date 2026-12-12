@@ -189,7 +189,7 @@ func entryDeclaration(cwd, serverRoot, declarationDir string, declarations map[s
 	return best, nil
 }
 
-// packageTypesEntry reads package.json `types`, `typings` or `exports["."].types`.
+// packageTypesEntry reads package.json `types`, `typings` or `exports["."].types`, a path or a conditions object.
 func packageTypesEntry(root string) string {
 	content, err := os.ReadFile(filepath.Join(root, "package.json"))
 	if err != nil {
@@ -214,10 +214,23 @@ func packageTypesEntry(root string) string {
 		return ""
 	}
 	var dot struct {
-		Types string `json:"types"`
+		Types json.RawMessage `json:"types"`
 	}
-	if json.Unmarshal(exports["."], &dot) == nil {
-		return dot.Types
+	if json.Unmarshal(exports["."], &dot) != nil {
+		return ""
 	}
-	return ""
+	return typesTarget(dot.Types)
+}
+
+// typesTarget reads a `types` condition: a path, or a conditions object whose `default` is one.
+func typesTarget(raw json.RawMessage) string {
+	var path string
+	if json.Unmarshal(raw, &path) == nil {
+		return path
+	}
+	var conditions map[string]json.RawMessage
+	if json.Unmarshal(raw, &conditions) != nil {
+		return ""
+	}
+	return typesTarget(conditions["default"])
 }
