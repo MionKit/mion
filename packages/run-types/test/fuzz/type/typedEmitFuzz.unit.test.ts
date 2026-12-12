@@ -55,6 +55,18 @@ describe('typed-emit lane rules', () => {
     expect(stripParityViolation('Eq2V_a', call, both)).toMatch(/differs/);
   });
 
+  it('TE1 ignores cast parens on a keyed, non-null member path', () => {
+    const typed = TYPED.replace(
+      '{return v === 1}return Eq2V_a}}',
+      '{return (v[k]!.slice(2) as any[]).length === 1}return Eq2V_a}}'
+    );
+    const both = BOTH.replace(
+      'function Eq2V_a(v){return v === 1}return Eq2V_a}',
+      'function Eq2V_a(v){return v[k].slice(2).length === 1}return Eq2V_a}'
+    );
+    expect(stripParityViolation('Eq2V_a', typed, both)).toBeNull();
+  });
+
   it('TE1 ignores nested cast parens on a member path, after typeof too, never on a call', () => {
     const body = (b: string) => `{return ${b}}return Eq2V_a}}`;
     const typed = TYPED.replace(

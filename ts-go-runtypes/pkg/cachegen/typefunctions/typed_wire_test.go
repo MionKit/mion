@@ -311,14 +311,14 @@ func TestWalker_UseLooseInner(t *testing.T) {
 	}{
 		{"pjs/plain", plainObj, "pjs", false, false},
 		{"pjs/union", unionRT, "pjs", false, true},
-		{"pjs/indexed", indexedObj, "pjs", false, true},
+		{"pjs/indexed", indexedObj, "pjs", false, false},
 		{"ruk/plain", plainObj, "ruk", false, false},
 		{"ruk/nonData", nonDataObj, "ruk", false, true},
 		{"ruk/indexed", indexedObj, "ruk", false, true},
 		{"rjs/typed/plain", plainObj, "rjs", true, false},
 		{"rjs/typed/union", unionRT, "rjs", true, true},
 		{"prs/typed/plain", plainObj, "prs", true, false},
-		{"prs/typed/indexed", indexedObj, "prs", true, true},
+		{"prs/typed/indexed", indexedObj, "prs", true, false},
 		{"prst/typed/branded", brandRT, "prst", true, true},
 	}
 	for _, tc := range cases {
@@ -388,11 +388,11 @@ func TestTypedWire_TupleShapesStayTyped(t *testing.T) {
 		want    []string
 	}{
 		{"rjs", RestoreFromJsonCloneEmitter{}, fixedTuple, []string{"const t0: T_ftup = [el0,ctxFn0(v,el1)];"}},
-		{"rjs", RestoreFromJsonCloneEmitter{}, shapedTuple, []string{"let o0: T_dat | undefined = undefined;if (el1 !== 0) {const el2 = el1 as W_dat;", "const a0: T_dat[] = [];", "([el0,o0,...a0] as T_stup)"}},
+		{"rjs", RestoreFromJsonCloneEmitter{}, shapedTuple, []string{"let o0: T_dat | undefined = undefined;if (el1 !== 0) {const el2 = el1 as W_dat;", "const a0: T_dat[] = [];", "const t0 = [el0,o0,...a0] as T_stup;"}},
 		{"prs", ParseEmitter{strategy: parseStrategyClone}, shapedTuple, []string{"let o0: T_dat | undefined", "const rest0 = v[2];", "...a0]"}},
 		{"pjs", PrepareForJsonCloneEmitter{}, fixedTuple, []string{"(v[1] === null ? null : v[1].toISOString()) as W_dat"}},
 		{"pjs", PrepareForJsonCloneEmitter{}, shapedTuple, []string{"(v.slice(2) as T_dat[]).map(function(e0: T_dat)"}},
-		{"ruk", RemoveUnknownKeysEmitter{}, plainTuple, []string{"function ruk_ptup(v: T_ptup): T_ptup{return (v.slice() as T_ptup)}"}},
+		{"ruk", RemoveUnknownKeysEmitter{}, plainTuple, []string{"function ruk_ptup(v: T_ptup): T_ptup{return v.slice() as T_ptup}"}},
 	} {
 		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {
 			walker := newTypedWireTestWalker(tc.rt, tc.tag, tc.emitter, refs)
@@ -414,6 +414,61 @@ func TestTypedWire_TupleShapesStayTyped(t *testing.T) {
 			}
 			if js := JsText(code); strings.Contains(js, "T_") || strings.Contains(js, "W_") {
 				t.Errorf("a type leaked into JS:\n%s", js)
+			}
+		})
+	}
+}
+
+// String and number keyed records copy through a typed literal; a number key reads `+k` in TS only.
+func TestTypedWire_RecordShapesStayTyped(t *testing.T) {
+	numRT := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	dateRT := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	mixed := &reflection.RunType{ID: "mix", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("dat")},
+		{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("dat")},
+	}}
+	byNumber := &reflection.RunType{ID: "byn", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindIndexSignature, Index: makeRef("num"), Child: makeRef("dat")},
+	}}
+	strRec := &reflection.RunType{ID: "srec", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
+		{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("str")},
+	}}
+	refs := map[string]*reflection.RunType{"str": {ID: "str", Kind: reflection.KindString}, "num": numRT, "dat": dateRT, "mix": mixed, "byn": byNumber, "srec": strRec}
+	for _, tc := range []struct {
+		tag     string
+		emitter Emitter
+		rt      *reflection.RunType
+		ts, js  []string
+	}{
+		{"pjs", PrepareForJsonCloneEmitter{}, mixed, []string{"const _r: W_mix = {a:v.a.toISOString()};", "_r[k0] = v[k0]!.toISOString();"}, []string{"_r[k0] = v[k0].toISOString();"}},
+		{"pjs", PrepareForJsonCloneEmitter{}, byNumber, []string{"_r[k0 as `${number}`] = v[k0 as `${number}`]!.toISOString();"}, []string{"_r[k0] = v[k0].toISOString();"}},
+		{"ruk", RemoveUnknownKeysEmitter{}, strRec, []string{"function ruk_srec(v: T_srec): T_srec{const _r: T_srec = {a:v.a};", "_r[k0] = v[k0]!;"}, []string{"const _r = {a:v.a};", "_r[k0] = v[k0];"}},
+		{"rjs", RestoreFromJsonCloneEmitter{}, mixed, []string{"const r0: T_mix = {a:ctxFn0(v)};", "function(v: W_mix,el0: W_dat,k0?: string)", "const el0 = v[k0]!;r0[k0] = ctxFn1(v,el0,k0);"}, nil},
+		{"prs", ParseEmitter{strategy: parseStrategyClone}, byNumber, []string{"const r0: T_byn = {};", "const el0 = v[k0 as `${number}`]!;", "r0[k0 as `${number}`] = d0;"}, []string{"const el0 = v[k0];", "r0[k0] = d0;"}},
+	} {
+		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {
+			walker := newTypedWireTestWalker(tc.rt, tc.tag, tc.emitter, refs)
+			walker.FixedTuples = true
+			walker.Scriptc = true
+			if tc.tag == "pjs" || tc.tag == "ruk" {
+				walker.VariantOptions = nil
+			}
+			code, _, _ := walker.Compile()
+			code = walker.ContextLines() + code
+			ts, js := TsText(code), JsText(code)
+			for _, sub := range tc.ts {
+				if !strings.Contains(ts, sub) {
+					t.Errorf("expected %q in TS:\n%s", sub, ts)
+				}
+			}
+			for _, sub := range tc.js {
+				if !strings.Contains(js, sub) {
+					t.Errorf("expected %q in JS:\n%s", sub, js)
+				}
+			}
+			if strings.Contains(ts, ": any") || strings.Contains(ts, "as any") {
+				t.Errorf("typed record body fell back to any:\n%s", ts)
 			}
 		})
 	}
