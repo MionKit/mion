@@ -826,3 +826,40 @@ func TestTypedWire_OptionalRestTupleDecodesUntyped(t *testing.T) {
 		}
 	}
 }
+
+// A hoisted ruk child body loses TS narrowing: an optional tuple slot and a symbol-keyed value are read with a TS-only `!`.
+func TestTypedWire_RukHoistedReadsAssertPresent(t *testing.T) {
+	pos0 := 0
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	sym := &reflection.RunType{ID: "sym", Kind: reflection.KindSymbol}
+	inner := &reflection.RunType{ID: "in", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
+	}}
+	optTuple := &reflection.RunType{ID: "ot", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{Kind: reflection.KindTupleMember, Position: &pos0, Optional: true, Child: makeRef("in")},
+	}}
+	symRec := &reflection.RunType{ID: "sr", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindIndexSignature, Index: makeRef("sym"), Child: makeRef("in")},
+	}}
+	refs := map[string]*reflection.RunType{"str": str, "sym": sym, "in": inner, "ot": optTuple, "sr": symRec}
+	for _, tc := range []struct {
+		rt     *reflection.RunType
+		ts, js string
+	}{
+		{optTuple, "{a:v[0]!.a}", "{a:v[0].a}"},
+		{symRec, "v[s0]!", "v[s0]"},
+	} {
+		walker := newTypedWireTestWalker(tc.rt, "ruk", RemoveUnknownKeysEmitter{}, refs)
+		walker.FixedTuples = true
+		walker.Scriptc = true
+		walker.VariantOptions = nil
+		code, _, _ := walker.Compile()
+		code = walker.ContextLines() + code
+		if ts := TsText(code); !strings.Contains(ts, tc.ts) {
+			t.Errorf("%s: expected %q in TS:\n%s", tc.rt.ID, tc.ts, ts)
+		}
+		if js := JsText(code); !strings.Contains(js, tc.js) {
+			t.Errorf("%s: expected %q in JS:\n%s", tc.rt.ID, tc.js, js)
+		}
+	}
+}

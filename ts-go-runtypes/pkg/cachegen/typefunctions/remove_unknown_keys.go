@@ -369,7 +369,7 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 	symbolExpr := ""
 	if symbolSig != nil {
 		var ok bool
-		symbolExpr, ok = compileSigExpr(symbolSig, v+"["+symbolVar+"]")
+		symbolExpr, ok = compileSigExpr(symbolSig, indexRead(v, symbolSig, ctx, symbolVar))
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
@@ -460,15 +460,22 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		}
 		idx := positionStr(resolved)
 		accessor := v + "[" + idx + "]"
-		expr, ok := emitter.elementExpr(resolved.Child, accessor, "tuple element "+idx, ctx)
+		childAccessor := accessor
+		if resolved.Optional && ctx.walker != nil {
+			// The read is guarded, but a hoisted child body reads the slot where TS lost that narrowing.
+			childAccessor += ctx.walker.tsAnn("!")
+		}
+		expr, ok := emitter.elementExpr(resolved.Child, childAccessor, "tuple element "+idx, ctx)
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		if expr != accessor {
+		if expr != childAccessor {
 			anyTransform = true
 			if resolved.Optional {
 				expr = "(" + accessor + " === undefined ? undefined : " + expr + ")"
 			}
+		} else {
+			expr = accessor
 		}
 		if resolved.Optional {
 			hasOptional = true
