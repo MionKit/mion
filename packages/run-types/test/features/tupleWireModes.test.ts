@@ -51,7 +51,7 @@ describe('the tuple JSON follows the build mode', () => {
 
 // Without fixedTuples a batch `null` placeholder throws here, and the client sends the params in plain wire form.
 describe('a null placeholder in a root tuple slot', () => {
-  // Loose on purpose: scriptc checks a `[null] as unknown as [bigint]` cast and throws before the encoder runs.
+  // Loose on purpose: `[null]` is a batch placeholder the public `[bigint]` type does not spell.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const encode: (v: any) => string | undefined = createJsonEncoderFn<[bigint]>(undefined, {strategy: 'clone'});
 

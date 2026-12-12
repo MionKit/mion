@@ -1,6 +1,9 @@
 package typefunctions
 
 import (
+	"strconv"
+	"strings"
+
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -64,6 +67,54 @@ func jsonWireSupports(rt *reflection.RunType) bool {
 // of throwing, the server writes the mapped value. Without fixedTuples the client sends plain wire form instead.
 func passesNullPlaceholder(child *reflection.RunType, ctx *EmitContext) bool {
 	return ctx.FixedTuples() && !acceptsNull(child, ctx, map[*reflection.RunType]bool{})
+}
+
+// placeholderRefs types a fixedTuples root tuple's encoder input and wire with `null |` on each slot where
+// passesNullPlaceholder holds, so a typed encoder takes the batch placeholder as is. Plain refs for any other root.
+func placeholderRefs(rt *reflection.RunType, ctx *EmitContext) typeRefs {
+	refs := refsOf(rt.ID)
+	root := ctx.ResolveRef(rt)
+	if !ctx.FixedTuples() || rt.ID == "" || root == nil || root.Kind != reflection.KindTuple {
+		return refs
+	}
+	members := tupleMembers(root, ctx)
+	restIndex := tupleRestIndex(members)
+	// Indexed access past a middle rest names the rest's type, not the trailing slot's.
+	if restIndex >= 0 && restIndex != len(members)-1 {
+		return refs
+	}
+	inputs := make([]string, 0, len(members))
+	wires := make([]string, 0, len(members))
+	placeholders := false
+	for i, member := range members {
+		input := TypeRef(rt.ID) + "[" + strconv.Itoa(i) + "]"
+		wire := WireTypeRef(rt.ID) + "[" + strconv.Itoa(i) + "]"
+		takesNull := member.Child != nil && ctx.ResolveRef(member.Child) != nil && passesNullPlaceholder(member.Child, ctx)
+		if takesNull {
+			placeholders = true
+			input = "null | " + input
+		}
+		switch {
+		case i == restIndex:
+			input = "...(" + input + ")[]"
+			if takesNull {
+				wire = "(null | " + wire + "[number])[]"
+			}
+		case member.Optional:
+			input = "(" + input + ")?"
+		}
+		if takesNull && i != restIndex {
+			wire = "null | " + wire
+		}
+		inputs = append(inputs, input)
+		wires = append(wires, wire)
+	}
+	if !placeholders {
+		return refs
+	}
+	refs.input = "[" + strings.Join(inputs, ", ") + "]"
+	refs.wire = "[" + strings.Join(wires, ", ") + "]"
+	return refs
 }
 
 func acceptsNull(rt *reflection.RunType, ctx *EmitContext, seen map[*reflection.RunType]bool) bool {

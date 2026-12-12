@@ -157,7 +157,8 @@ func spellsIdentifier(text, name string) bool {
 	}
 }
 
-// tsSignature is one family's typed fn shape; `%T` stands for the root's TypeRef, `%W` for WireTypeRef.
+// tsSignature is one family's typed fn shape; `%T` stands for the root's TypeRef, `%W` for WireTypeRef, and an encoder's
+// `%I` / `%O` for its input and wire (typeRefs).
 type tsSignature struct {
 	// params is the outer parameter list, as callers see the fn.
 	params string
@@ -184,12 +185,12 @@ var (
 		result:    "RTValidationError[]",
 	}
 	sigSameType     = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "%T"}
-	sigToJson       = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "unknown"}
-	sigToJsonClone  = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "%W"}
+	sigToJson       = tsSignature{params: "(v: %I)", innerArgs: []string{"any"}, result: "unknown"}
+	sigToJsonClone  = tsSignature{params: "(v: %I)", innerArgs: []string{"%I"}, result: "%O"}
 	sigFromJson     = tsSignature{params: "(v: unknown)", innerArgs: []string{"any"}, result: "%T", loose: true}
 	sigFromWire     = tsSignature{params: "(v: %W)", innerArgs: []string{"%W"}, result: "%T"}
-	sigEncoder      = tsSignature{params: "(v: %T)", innerArgs: []string{"%T"}, result: "string | undefined"}
-	sigEncoderLoose = tsSignature{params: "(v: %T)", innerArgs: []string{"any"}, result: "string | undefined", loose: true}
+	sigEncoder      = tsSignature{params: "(v: %I)", innerArgs: []string{"%I"}, result: "string | undefined"}
+	sigEncoderLoose = tsSignature{params: "(v: %I)", innerArgs: []string{"any"}, result: "string | undefined", loose: true}
 	sigDecoder      = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T"}
 	sigDecoderLoose = tsSignature{params: "(s: string)", innerArgs: []string{"string"}, result: "%T", loose: true}
 	// The schema fn ignores its walker arg slot: an optional `undefined` keeps it off scriptc's dynamic tier. Loose:
@@ -236,9 +237,27 @@ func signatureForVariant(tag string, typedInput bool) (tsSignature, bool) {
 	return signatureFor(tag)
 }
 
+// typeRefs fills a signature's placeholders: an encoder's input and wire differ from T_<id> / W_<id> only under
+// fixedTuples, where a root tuple slot takes a batch `null` placeholder (placeholderRefs).
+type typeRefs struct {
+	id    string
+	input string
+	wire  string
+}
+
+func refsOf(typeID string) typeRefs {
+	return typeRefs{id: typeID, input: TypeRef(typeID), wire: WireTypeRef(typeID)}
+}
+
 func withType(text, typeID string) string {
-	text = strings.ReplaceAll(text, "%T", TypeRef(typeID))
-	return strings.ReplaceAll(text, "%W", WireTypeRef(typeID))
+	return withRefs(text, refsOf(typeID))
+}
+
+func withRefs(text string, refs typeRefs) string {
+	text = strings.ReplaceAll(text, "%T", TypeRef(refs.id))
+	text = strings.ReplaceAll(text, "%W", WireTypeRef(refs.id))
+	text = strings.ReplaceAll(text, "%I", refs.input)
+	return strings.ReplaceAll(text, "%O", refs.wire)
 }
 
 // FnType is the outer fn type of family tag over typeID, empty for an unknown tag.
@@ -248,20 +267,24 @@ func FnType(tag, typeID string) string {
 
 // FnTypeFor is FnType parameterized by whether the validator uses typedInput.
 func FnTypeFor(tag, typeID string, typedInput bool) string {
+	return fnTypeOf(tag, refsOf(typeID), typedInput)
+}
+
+func fnTypeOf(tag string, refs typeRefs, typedInput bool) string {
 	sig, ok := signatureForVariant(tag, typedInput)
 	if !ok {
 		return ""
 	}
-	return withType(sig.params+" => "+sig.result, typeID)
+	return withRefs(sig.params+" => "+sig.result, refs)
 }
 
 // innerArgType types the inner declaration's argument at index, empty past the signature's list.
-func innerArgType(tag, typeID string, typedInput bool, index int) string {
+func innerArgType(tag string, refs typeRefs, typedInput bool, index int) string {
 	sig, ok := signatureForVariant(tag, typedInput)
 	if !ok || index >= len(sig.innerArgs) {
 		return ""
 	}
-	return withType(sig.innerArgs[index], typeID)
+	return withRefs(sig.innerArgs[index], refs)
 }
 
 // paramAnnotation turns a `?` prefix on argType into an optional parameter.
@@ -274,10 +297,10 @@ func paramAnnotation(argType string) string {
 
 // innerResult is the inner declaration's return type over typeID, empty for an unknown tag.
 func innerResult(tag, typeID string) string {
-	return innerResultFor(tag, typeID, false)
+	return innerResultFor(tag, refsOf(typeID), false)
 }
 
-func innerResultFor(tag, typeID string, typedInput bool) string {
+func innerResultFor(tag string, refs typeRefs, typedInput bool) string {
 	sig, ok := signatureForVariant(tag, typedInput)
 	if !ok {
 		return ""
@@ -285,27 +308,27 @@ func innerResultFor(tag, typeID string, typedInput bool) string {
 	if sig.loose {
 		return "any"
 	}
-	return withType(sig.result, typeID)
+	return withRefs(sig.result, refs)
 }
 
 // closureTypes is the factory's typed `utl` parameter, return type and inner-fn cast for family tag over typeID.
 func closureTypes(typed bool, tag, typeID string) ClosureTypes {
-	return closureTypesFor(typed, tag, typeID, false)
+	return closureTypesFor(typed, tag, refsOf(typeID), false)
 }
 
-func closureTypesFor(typed bool, tag, typeID string, typedInput bool) ClosureTypes {
+func closureTypesFor(typed bool, tag string, refs typeRefs, typedInput bool) ClosureTypes {
 	types := ClosureTypes{Utl: tsAnnIf(typed, ": RTUtils")}
-	if fnType := FnTypeFor(tag, typeID, typedInput); fnType != "" {
+	if fnType := fnTypeOf(tag, refs, typedInput); fnType != "" {
 		types.Result = tsAnnIf(typed, ": "+fnType)
-		types.ReturnCast = tsAnnIf(typed, returnCast(tag, typeID, typedInput))
+		types.ReturnCast = tsAnnIf(typed, returnCast(tag, refs, typedInput))
 	}
 	return types
 }
 
 // returnCast is the TS-only cast a loose family's factory applies to the inner fn it returns, empty otherwise.
-func returnCast(tag, typeID string, typedInput bool) string {
+func returnCast(tag string, refs typeRefs, typedInput bool) string {
 	if sig, ok := signatureForVariant(tag, typedInput); ok && sig.loose {
-		return " as unknown as " + FnTypeFor(tag, typeID, typedInput)
+		return " as unknown as " + fnTypeOf(tag, refs, typedInput)
 	}
 	return ""
 }
@@ -340,22 +363,28 @@ var errorCollectorTags = map[string]bool{"verr": true, "vest": true, "veuk": tru
 
 // KeyLookupType types a dep lookup with the child's own signature so scriptc keeps nested deps on its static tier.
 func KeyLookupType(key string) string {
-	tag, typeID, typedInput := keyFamily(key)
+	_, typeID, _ := keyFamily(key)
+	return keyLookupTypeOf(key, refsOf(typeID))
+}
+
+// keyLookupTypeOf is KeyLookupType with the encoder input and wire of the key's own type.
+func keyLookupTypeOf(key string, refs typeRefs) string {
+	tag, _, typedInput := keyFamily(key)
 	sig, ok := signatureForVariant(tag, typedInput)
 	if !ok {
 		return ""
 	}
 	if looseLookupTags[tag] {
-		return "(v: any, ...rest: any[]) => " + withType(sig.result, typeID)
+		return "(v: any, ...rest: any[]) => " + withRefs(sig.result, refs)
 	}
 	if errorCollectorTags[tag] {
 		input := "unknown"
 		if typedInput {
 			input = "%T"
 		}
-		return withType("(v: "+input+", ...rest: any[]) => "+sig.result, typeID)
+		return withRefs("(v: "+input+", ...rest: any[]) => "+sig.result, refs)
 	}
-	return withType(sig.params+" => "+sig.result, typeID)
+	return withRefs(sig.params+" => "+sig.result, refs)
 }
 
 // KeyTypeID is the runtype id a `<fnHash>_<typeId>` cache key names, empty for any other key.

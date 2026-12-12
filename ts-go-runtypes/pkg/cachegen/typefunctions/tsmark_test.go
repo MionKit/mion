@@ -432,7 +432,7 @@ func TestFixedTuplesNullPlaceholder_TypedRestAndEncoder(t *testing.T) {
 	if !ok {
 		t.Fatal("restSlicePrepareForJsonClone(skipNull=true) returned ok=false")
 	}
-	if got := TsText(nullRest); got != "(v.slice(1) as T_dt1[]).map(function(e0: T_dt1){return (e0 === null ? null : e0.toISOString()) as W_dt1})" {
+	if got := TsText(nullRest); got != "(v.slice(1) as (null | T_dt1)[]).map(function(e0: null | T_dt1){return (e0 === null ? null : e0.toISOString()) as null | W_dt1})" {
 		t.Errorf("skipNull=true must type the rest element and cast the placeholder to its wire, got:\n%s", got)
 	}
 	if got := JsText(nullRest); got != "v.slice(1).map(function(e0){return e0 === null ? null : e0.toISOString()})" {
@@ -459,8 +459,8 @@ func TestFixedTuplesNullPlaceholder_TypedRestAndEncoder(t *testing.T) {
 		t.Fatalf("expected non-noop jeCL entry, got %+v", entry)
 	}
 	body := entry.Args[6]
-	if !strings.Contains(body, "=> W_tup1>") || !strings.Contains(body, "(v: T_tup1): string | undefined") {
-		t.Errorf("fixedTuples root tuple jeCL must read its typed wire, got:\n%s", body)
+	if !strings.Contains(body, "=> [(null | W_tup1[0][number])[]]>") || !strings.Contains(body, "(v: [...(null | T_tup1[0])[]]): string | undefined") {
+		t.Errorf("fixedTuples root tuple jeCL must read its typed wire, placeholders included, got:\n%s", body)
 	}
 }
 
@@ -492,5 +492,44 @@ func TestTypedWireParse_BreaksNonRootObjectCycle(t *testing.T) {
 	w.Compile()
 	if w.Code == "" {
 		t.Fatal("expected non-empty compiled code for wrapper around cyclic object")
+	}
+}
+
+// Only a fixedTuples root tuple slot that cannot hold null takes `null |`; every other root keeps T_<id> / W_<id>.
+func TestPlaceholderRefs_OnlyNullFreeRootTupleSlots(t *testing.T) {
+	pos0, pos1 := 0, 1
+	strRT := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	nullRT := &reflection.RunType{ID: "nul", Kind: reflection.KindNull}
+	strOrNull := &reflection.RunType{ID: "son", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("nul")}}
+	member := func(pos *int, child string, flags ...string) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindTupleMember, Position: pos, Child: makeRef(child), Flags: flags}
+	}
+	mixed := &reflection.RunType{ID: "mix", Kind: reflection.KindTuple, Children: []*reflection.RunType{member(&pos0, "son"), member(&pos1, "str")}}
+	nullable := &reflection.RunType{ID: "nbl", Kind: reflection.KindTuple, Children: []*reflection.RunType{member(&pos0, "son")}}
+	middleRest := &reflection.RunType{ID: "mid", Kind: reflection.KindTuple, Children: []*reflection.RunType{member(&pos0, "str", "rest"), member(&pos1, "str")}}
+	refTable := map[string]*reflection.RunType{"str": strRT, "nul": nullRT, "son": strOrNull, "mix": mixed, "nbl": nullable, "mid": middleRest}
+	refsFor := func(rt *reflection.RunType, fixedTuples bool) typeRefs {
+		return placeholderRefs(rt, &EmitContext{walker: &Walker{FixedTuples: fixedTuples, RefTable: refTable}})
+	}
+
+	got := refsFor(mixed, true)
+	if got.input != "[T_mix[0], null | T_mix[1]]" || got.wire != "[W_mix[0], null | W_mix[1]]" {
+		t.Errorf("mixed tuple: input %q, wire %q", got.input, got.wire)
+	}
+	if fn := fnTypeOf("val", got, false); fn != "(v: unknown) => v is T_mix" {
+		t.Errorf("a validator keeps its own type, got %q", fn)
+	}
+	if fn := fnTypeOf("jdCL", got, false); fn != "(s: string) => T_mix" {
+		t.Errorf("a decoder keeps its own type, got %q", fn)
+	}
+	for name, refs := range map[string]typeRefs{
+		"no fixedTuples": refsFor(mixed, false),
+		"nullable slots": refsFor(nullable, true),
+		"middle rest":    refsFor(middleRest, true),
+		"not a tuple":    refsFor(strRT, true),
+	} {
+		if plain := refsOf(refs.id); refs != plain {
+			t.Errorf("%s: got %+v, want %+v", name, refs, plain)
+		}
 	}
 }

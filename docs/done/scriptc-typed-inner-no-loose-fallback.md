@@ -173,8 +173,9 @@ Deviations from the plan:
 - Typed JSON encoders call `JSON.stringify` through a TS-only `unknown` cast where scriptc would refuse the
   stringify (bug report #12). `scriptc_stringify.go` limits it to encoded types a value with an optional function
   member flows into, so plain data types keep main's encode speed. Plain JS is byte-identical.
-- A typed `[bigint]` encoder root refuses a `null` placeholder natively. Two `fixedTuples` tests that pass one need
-  no-run marks: `tupleFixedLengthWire` no-run 4 to 5, `tupleWireModes` no-run 1 to 2 (pending owner approval).
+- Under `fixedTuples`, a typed encoder's input and wire type each root tuple slot that takes a batch `null`
+  placeholder as `null | T` / `null | W` (`placeholderRefs`), so a typed `[bigint]` encoder takes the placeholder
+  natively. TS-only; no no-run pin moved.
 - Under scriptc a typed record decoder throws on a wire key no index signature admits. Plain JS copies it for
   validation to refuse; the typed record has no slot for it, and dropping it would let validation pass.
 - The typed-emit fuzz no longer skips a type over a `removeUnknownKeys` refusal: its round trip calls none. Without

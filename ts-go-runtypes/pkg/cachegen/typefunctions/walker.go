@@ -829,16 +829,13 @@ func isPrimitiveFormatKind(kind reflection.ReflectionKind) bool {
 // parameter that declares a default.
 func (w *Walker) argsList(includeDefaults bool) string {
 	args := w.Emitter.Args()
-	rootID := ""
-	if w.RootType != nil {
-		rootID = w.RootType.ID
-	}
+	refs := w.sigRefs()
 	typedInput := w.TypedInput()
 	loose := w.useLooseInner()
 	parts := make([]string, 0, len(args))
 	for index, arg := range args {
 		name := arg.Name
-		argType := innerArgType(w.FamilyTag, rootID, typedInput, index)
+		argType := innerArgType(w.FamilyTag, refs, typedInput, index)
 		if loose && index == 0 {
 			argType = "any"
 		}
@@ -865,7 +862,7 @@ func (w *Walker) innerResultAnn() string {
 	if w.returnsRegisteredClass() {
 		return w.tsAnn(": " + TypeRef(w.RootType.ID))
 	}
-	result := innerResultFor(w.FamilyTag, w.RootType.ID, w.TypedInput())
+	result := innerResultFor(w.FamilyTag, w.sigRefs(), w.TypedInput())
 	if result == "" {
 		return ""
 	}
@@ -881,7 +878,7 @@ func (w *Walker) returnsRegisteredClass() bool {
 		return false
 	}
 	sig, ok := signatureForVariant(w.FamilyTag, w.TypedInput())
-	return ok && sig.loose && innerResultFor(w.FamilyTag, w.RootType.ID, true) == TypeRef(w.RootType.ID)
+	return ok && sig.loose && innerResultFor(w.FamilyTag, refsOf(w.RootType.ID), true) == TypeRef(w.RootType.ID)
 }
 
 // ClosureTypes is the factory's typed parameter and return annotations, empty unless typed.
@@ -889,11 +886,20 @@ func (w *Walker) ClosureTypes() ClosureTypes {
 	if w.RootType == nil {
 		return ClosureTypes{}
 	}
-	types := closureTypesFor(w.Typed, w.FamilyTag, w.RootType.ID, w.TypedInput())
+	refs := w.sigRefs()
+	types := closureTypesFor(w.Typed, w.FamilyTag, refs, w.TypedInput())
 	if w.useLooseInner() && types.ReturnCast == "" {
-		types.ReturnCast = tsAnnIf(w.Typed, " as unknown as "+FnTypeFor(w.FamilyTag, w.RootType.ID, w.TypedInput()))
+		types.ReturnCast = tsAnnIf(w.Typed, " as unknown as "+fnTypeOf(w.FamilyTag, refs, w.TypedInput()))
 	}
 	return types
+}
+
+// sigRefs fills the root's signature, with the batch placeholder slots of a fixedTuples root tuple.
+func (w *Walker) sigRefs() typeRefs {
+	if w.RootType == nil {
+		return typeRefs{}
+	}
+	return placeholderRefs(w.RootType, &EmitContext{walker: w})
 }
 
 // handleCodeInterpolation reconciles a child emitter's CodeType with the parent's expected one, over the
@@ -998,7 +1004,7 @@ func (w *Walker) createFnInContext(body string, codeType CodeType, params, args 
 	retAnn := ": any"
 	firstArgType := ""
 	if w.RootType != nil && !w.useLooseInner() {
-		firstArgType = innerArgType(w.FamilyTag, w.RootType.ID, w.TypedInput(), 0)
+		firstArgType = innerArgType(w.FamilyTag, w.sigRefs(), w.TypedInput(), 0)
 	}
 	if firstArgType != "" && firstArgType != "any" {
 		renderedParams = make([]string, len(params))
@@ -1007,7 +1013,7 @@ func (w *Walker) createFnInContext(body string, codeType CodeType, params, args 
 			paramType := ""
 			for argIdx, arg := range emitterArgs {
 				if arg.Name == param {
-					paramType = innerArgType(w.FamilyTag, w.RootType.ID, w.TypedInput(), argIdx)
+					paramType = innerArgType(w.FamilyTag, w.sigRefs(), w.TypedInput(), argIdx)
 					break
 				}
 			}
