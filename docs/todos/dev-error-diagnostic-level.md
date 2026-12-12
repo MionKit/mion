@@ -29,7 +29,9 @@ Deciding question: is the fix a change to the code the user wrote at the reporte
   as `onlyDataTypes`). Code is still emitted so the dev keeps working; the refused part throws or falls back.
 - `runtime-error`: no. What the user wrote is fine, but the emitted code is broken by something else: setup, config,
   dependencies, versions, or a mion bug.
-- `warning` / `info`: nothing is wrong.
+- `warning`: not an error, but not "nothing is wrong" either: expected behaviour the dev should know about and look
+  at, for example a non-serializable property skipped by a JSON function.
+- `info`: documented behaviour or advice; hidden by default.
 
 Turning down a dev-error or runtime-error is at the user's own risk: the emitted code may throw, break, or behave
 unexpectedly. The docs say so.
