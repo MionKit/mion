@@ -5,11 +5,11 @@ status: ready
 created: 2026-12-11
 ---
 
-# scriptc 0.5.1: report twelve compiler bugs upstream
+# scriptc 0.5.1: report thirteen compiler bugs upstream
 
 ## Why
 
-All twelve forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
+All thirteen forced workarounds in mion's typed output. Each repro below is a standalone file. Build with
 `node_modules/.bin/scriptc build x.ts -o x`, run `./x`, compare with `node x.ts`. File each as a scriptc issue with
 the repro, then drop the matching mion workaround once a scriptc release fixes it.
 
@@ -257,7 +257,8 @@ Expected: the build passes and prints `{"id":"x"}`. `(JSON.stringify as (x: unkn
 
 The same error comes from an inline annotation (`const w: {id: string; make?: () => unknown}` passed as `Data`),
 an optional method, a `Partial<>` field, a function argument, a `push`, an assignment, a double cast through
-`unknown`, and a generic function returning its `T extends Data` argument as `Data`. A required function member,
+`unknown`, a generic function returning its `T extends Data` argument as `Data`, and a flow in two steps
+(`WithFn` into an anonymous `{id: string; note?: string}[]`, that array's element into `Data`). A required function member,
 a class field, a spread copy, or a flow through `unknown` and a type guard builds fine.
 
 mion workaround:
@@ -268,3 +269,22 @@ mion workaround:
   so plain data types keep full speed. Guarded by `TestScriptcStringifyCast` and the native
   `features/compiledFnDataWire` suite, which encodes `CompiledFnData` built from `CompiledTypeFn` entries.
 - Once scriptc fixes this, delete `scriptc_stringify.go`, the `PlainStringifyIDs` render option and the cast.
+
+## 13. A tuple with an optional element cannot hold a value
+
+```ts
+type T = [string, number?];
+const t: T = ['a'];
+console.log(t.length); // node: 1
+// --strict --tier static-only: error SC2001: values of type 'T' cannot be compiled yet
+// error SC2004: uses of 't' inherit the blocker on its declaration
+```
+
+Expected: the build passes and prints `1`. Without `--strict` it builds with warning SC6104 and holds `t` as a
+checked dynamic value.
+
+mion workaround:
+
+- `ts-go-runtypes/pkg/cachegen/typefunctions/typed_wire.go`: a decoded tuple with an optional or rest element is
+  never cast to its `T_<id>`; it stays untyped. Guarded by `TestTypedWire_OptionalRestTupleDecodesUntyped`.
+- Once scriptc fixes this, cast the decoded tuple to `T_<id>` like any other tuple.
