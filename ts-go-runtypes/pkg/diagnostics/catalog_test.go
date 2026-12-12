@@ -386,8 +386,7 @@ func TestLevelsThatMoved(t *testing.T) {
 		CodeBatchDuplicateRoute:         LevelDevError,
 		CodeBatchMappingParamOutOfRange: LevelDevError,
 		CodeBatchTooManyCombinations:    LevelDevError,
-		// Nothing wrong in the user's batch: a hash collision, a router hidden behind a wrapper.
-		CodeBatchIdCollision: LevelRuntimeError,
+		CodeBatchIdCollision:            LevelDevError, // reorder or split one batch
 		// The fix is a change to the code the user wrote at the site: DevError.
 		CodeDrizzleSchemaDependency:    LevelDevError, // type-check cost rule, the code works
 		CodeFMTMissingJsRuntime:        LevelDevError,

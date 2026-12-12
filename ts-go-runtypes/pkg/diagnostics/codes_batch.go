@@ -4,7 +4,7 @@ package diagnostics
 // brand on its resolved signature) cannot be read statically, or when two batches collide.
 //
 // The call still runs. A dropped site injects no id, so `batch()` throws `batch-missing-id` before any network work:
-// LevelDevError when the batch as written is refused, LevelRuntimeError for a hash collision or a missing mapper module.
+// LevelDevError when the batch as written is refused or collides with another, LevelRuntimeError for a missing mapper module.
 // rpc-batch-router-init-hidden (LevelRuntimeError, a setup problem) 404s every request as `batch-unknown-id`.
 const (
 	// CodeBatchElementNotReadable: runtime-built list, or an item not a `RouteSubRequest` with a literal id. Args: [0] reason.
@@ -54,7 +54,7 @@ batch([getUser(1), routes.orders.list()]);`,
 			Summary:  "Routes in a batch run in the order you list them, and `inputFrom()` can only read a route that already ran. Put the source route in the same `batch([...])` call, before the route it feeds.",
 			Fix:      "batch([user, routes.orders.list(inputFrom(user, 'toUserId'))]);",
 		},
-		{Code: CodeBatchIdCollision, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Raised: RaisedWholeProgram, Title: "Two different batches produced the same batch id",
+		{Code: CodeBatchIdCollision, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Raised: RaisedWholeProgram, Title: "Two different batches produced the same batch id",
 			Headline: "Batch id `{id}` is shared by two different batches; reorder the routes of one of them so the ids no longer collide.",
 			Summary:  "Two different batches got the same id, so the server cannot tell them apart. The id is built from the route order and the input mappings, and this almost never happens. Change the route order of one batch, or split it into two batches.",
 		},

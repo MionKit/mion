@@ -1323,7 +1323,7 @@
     {
       "code": "rpc-batch-id-collision",
       "subsystem": "batches",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Batch id `{id}` is shared by two different batches; reorder the routes of one of them so the ids no longer collide.",
       "summary": "Two different batches got the same id, so the server cannot tell them apart. The id is built from the route order and the input mappings, and this almost never happens. Change the route order of one batch, or split it into two batches.",
       "fix": null,

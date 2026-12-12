@@ -723,7 +723,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'rpc-batch-id-collision': {
     headline:
       'Batch id `{id}` is shared by two different batches; reorder the routes of one of them so the ids no longer collide.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
     slots: ['id'],
   },
