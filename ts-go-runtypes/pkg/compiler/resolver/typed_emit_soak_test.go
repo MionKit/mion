@@ -145,6 +145,14 @@ func TestTypedEmitSoak_RestTupleCopyIsCast(t *testing.T) {
 	}
 }
 
+// TestTypedEmitSoak_RootRestTupleCopyIsNotCast: the root returns `any`, and scriptc refuses a cast to a rest tuple.
+func TestTypedEmitSoak_RootRestTupleCopyIsNotCast(t *testing.T) {
+	rendered := typedModulesOf(t, removeUnknownKeysFactory+"export type T = [k0: string, ...k1: Date[]];\n")
+	if !regexp.MustCompile(`return \[v\[0\],[^\n]*\.map\(function\(e\d+: T_\w+\)\{return new Date\(e\d+\.getTime\(\)\)\}\)\]\}`).MatchString(rendered) {
+		t.Errorf("the root rest tuple copy must not be cast:\n%s", rendered)
+	}
+}
+
 // TestTypedEmitSoak_DecodePathsPastInPlaceUnwraps: each throw keeps its wire path though unwraps reuse the same locals.
 func TestTypedEmitSoak_DecodePathsPastInPlaceUnwraps(t *testing.T) {
 	rendered := typedModulesOf(t, `import {createJsonDecoderFn} from '@mionjs/run-types';
