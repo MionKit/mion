@@ -150,12 +150,14 @@ export const id = ${call};
   });
 
   // validate-method-dropped (a skipped method) is Info: hidden by default, printed with tsconfig `levels: "all"`, never a failure.
+  // The directive hides the `onlyDataTypes` report on the same method, which would otherwise stop the build.
   // Both getRunTypeId shapes ride along (marker coverage rule) and must compile clean.
   const METHOD_TS = `import {createValidateFn, getRunTypeId} from '@mionjs/run-types';
 export class Pet {
   name = 'rex';
   speak(): string { return this.name; }
 }
+// @mion-expect-error data-only-types-non-data
 export const isPet = createValidateFn<Pet>();
 export const petId = getRunTypeId<Pet>();
 export const sampleId = getRunTypeId(new Pet());

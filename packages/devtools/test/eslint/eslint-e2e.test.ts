@@ -13,6 +13,7 @@ const DIST = path.resolve(__dirname, '../../dist/lint');
 const ready = hasBinary() && fs.existsSync(path.join(DIST, 'index.js'));
 
 // Marker coverage rule: both getRunTypeId shapes sit beside the validator and lint clean.
+// The directive hides the `onlyDataTypes` report so the skipped method stays an Info finding.
 const WIDGET_TS = `import {createValidateFn, getRunTypeId} from '@mionjs/run-types';
 
 class Widget {
@@ -20,6 +21,7 @@ class Widget {
   render(): string { return this.label; }
 }
 
+// @mion-expect-error data-only-types-non-data
 export const isWidget = createValidateFn<Widget>();
 export const widgetId = getRunTypeId<Widget>();
 export const sampleId = getRunTypeId(new Widget());

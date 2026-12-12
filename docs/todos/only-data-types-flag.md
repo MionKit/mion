@@ -53,14 +53,18 @@ Level: dev-error (the build fails, generated code stays usable so the dev keeps 
 - Hook on the resolver side, beside `mockSiteFormatDiagnostics`: every type-function call site's root type is walked
   by `reflection.NonDataPositions` (leaf rule `NonDataOf`); one `data-only-types-non-data` dev-error per site, naming
   the type and each path with its reason. No emitter change.
-- Counted: any non-root value position (property, index value, union arm, array / Set item, Map key / value, tuple
-  slot, nested) whose value is non-data, and symbol-keyed properties. A method in an interface or object type
-  (`f(): void` or `f: () => void`, both a method signature) and a class field holding a function count as functions.
-  Not counted: class prototype methods, accessors, statics, private members, `never`, the root (its own
-  `*-non-data-root` code). Class serializer registration sites are skipped.
+- Counted (owner rule): exactly what `DataOnly<T>` drops or turns into `never`, pinned by compile cases in
+  `dataonly.compile.test.ts` that `nondata_positions_test.go` mirrors row by row. That is a property, method (class or
+  object type), index value, union arm, array / Set item, Map key / value or tuple slot holding non-data, a member
+  typed `never`, a symbol key, a symbol index and `__proto__`, down to DataOnly's depth budget of 8. Not counted:
+  the root (its own `*-non-data-root` code), statics, getters with data types, `never` items. Class serializer
+  registration sites are skipped.
+- Open owner calls: `Error` / `Blob` / platform classes (DataOnly keeps them, the emitter drops them; reported
+  today), private members (DataOnly drops them; not reported today).
 - Opt-outs: the four run-types vitest configs, the type fuzz harness client, the `mion compile --emit-mode ts` test
-  project (tsconfig `onlyDataTypes: false`); per call `@mion-expect-error` on the private-examples invalid example and
-  the two fixtures whose point is a skipped-method Info (downgrade-errors, oxlint e2e). The devtools runtype
-  diagnostics test now asserts the report end to end.
+  project and the competitors/mion benchmark (tsconfig `onlyDataTypes: false`); per call `@mion-expect-error` on the
+  private-examples invalid example, the 3 docs examples that show a skipped method, and the 4 devtools fixtures whose
+  point is a skipped-method Info (downgrade-errors, oxlint e2e, eslint e2e, compile-cli). The devtools runtype
+  diagnostics test asserts the report end to end.
 - Every family is checked, including those whose signature does not use `DataOnly` (validation errors, unknown keys,
   format transform, JSON schema, JSON encoder): each drops the same members.
