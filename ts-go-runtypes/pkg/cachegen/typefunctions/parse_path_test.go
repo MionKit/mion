@@ -14,8 +14,7 @@ func typedVariantRoot(id string) ExtraRoot {
 	return ExtraRoot{ID: id, VariantSuffix: constants.ValidateVariantSuffix(options), Options: options}
 }
 
-// TestParsePaths_TypedThrowSitesCarryPathAndGot: each typed-wire parse throw names the expected kind, the scriptc
-// path of the value and its kind, and a dep call prefixes the child's path with where it read it.
+// TestParsePaths_TypedThrowSitesCarryPathAndGot: a dep call also prefixes the child's path with where it read it.
 func TestParsePaths_TypedThrowSitesCarryPathAndGot(t *testing.T) {
 	opts := RenderOpts{EmitMode: constants.EmitTS}
 	rendered := joinEntries(t, FamilyByKey("parseClone").Collect(nestedContainersDump(), opts, []ExtraRoot{typedVariantRoot("root")}))
@@ -41,7 +40,6 @@ func TestParsePaths_TypedThrowSitesCarryPathAndGot(t *testing.T) {
 	}
 }
 
-// TestParsePaths_UnionThrowNamesItsProperty: a union that matches no member reports `union` at its property.
 func TestParsePaths_UnionThrowNamesItsProperty(t *testing.T) {
 	nodes := []*reflection.RunType{
 		{ID: "str", Kind: reflection.KindString},
@@ -57,8 +55,7 @@ func TestParsePaths_UnionThrowNamesItsProperty(t *testing.T) {
 	}
 }
 
-// TestParsePaths_HoistedFnTakesItsCallersIndex: a child body hoisted out of a loop gets the loop index its path reads,
-// as an optional number param every caller passes; without it the throw would read an undeclared `e0`.
+// TestParsePaths_HoistedFnTakesItsCallersIndex: without it, the hoisted throw reads an undeclared loop index `e0`.
 func TestParsePaths_HoistedFnTakesItsCallersIndex(t *testing.T) {
 	rendered := joinEntries(t, FamilyByKey("restoreFromJsonClone").Collect(nestedContainersDump(), RenderOpts{EmitMode: constants.EmitTS},
 		[]ExtraRoot{typedVariantRoot("root")}))

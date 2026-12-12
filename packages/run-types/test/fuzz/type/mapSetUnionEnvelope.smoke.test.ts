@@ -1,15 +1,6 @@
-// G5 regression: a Map / Set whose VALUE type contains a union of object
-// members. A union of objects round-trips its raw VALUES through native JSON,
-// but the flat-union encoder always wraps object members in a `[-1, …]`
-// envelope (for decode disambiguation). The Map/Set clone-encode fast-path
-// (`Array.from(v)`) used `isJsonCompatible`, which reported the union as
-// "needs no transform" and skipped the envelope on encode — while the decoder
-// still unwrapped it, desyncing the round-trip (a bad union index / a
-// dropped value). `isJsonCompatible` now reports a union with object members as
-// NON-compatible (it envelopes), so the Map/Set value is transformed per-entry.
-//
-// Minimal shape from the soak: `Set<Map<string, Record<string, {kind:'t0'} |
-// {kind:'t1'}>>>`. These are all valid TypeScript and fully serialisable.
+// G5 regression: a Map / Set whose value type holds a union of object members. The flat-union encoder envelopes
+// object members `[-1, …]`, so `isJsonCompatible` must call such a union non-compatible, or the Map/Set clone-encode
+// fast path (`Array.from(v)`) skips the envelope the decoder still unwraps (a bad union index / a dropped value).
 import {describe, it, expect} from 'vitest';
 import {openClient, compileType, hasBinary} from './typeFuzzHarness.ts';
 import {typecheckGeneratedType} from './tsValidate.ts';

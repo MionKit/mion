@@ -8,9 +8,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// typedDelegateOptions are the typed-input (I) sibling's options for a plain wire-side entry under scriptc,
-// false when the entry keeps its own body: another target, another family, already the I variant, or a spread
-// tuple scriptc's `v as W_<id>` would not check (see reachesSpreadTuple).
+// typedDelegateOptions returns the typed-input sibling's options under scriptc; false keeps the entry's own body,
+// as does a spread tuple, which scriptc's `v as W_<id>` would not check.
 func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*reflection.RunType, settings constants.CacheModuleSettings, options []string, opts RenderOpts) ([]string, bool) {
 	if !opts.Scriptc || slices.Contains(options, constants.TypedInputOption) {
 		return nil, false
@@ -25,8 +24,7 @@ func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*refl
 	return typedWireOptions(options), true
 }
 
-// renderTypedDelegate is a plain wire-side entry over its I sibling: the one checked conversion `v as W_<id>`
-// runs here, so the whole typed body, nested children included, stays on scriptc's static tier.
+// renderTypedDelegate does the one checked `v as W_<id>`, so the typed sibling's whole body stays on scriptc's static tier.
 func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheModuleSettings, opts RenderOpts, innerName, factoryName, typedKey string) entryRender {
 	typed := opts.EmitMode.EmitsTypes()
 	ann := func(text string) string { return tsAnnIf(typed, text) }
@@ -36,7 +34,7 @@ func renderTypedDelegate(runType *reflection.RunType, settings constants.CacheMo
 	body := "let w" + ann(": "+wire) + ";" +
 		"try{w = v" + ann(" as "+wire) + ";}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}" +
 		"return tf(w);"
-	// The typed sibling returns T_<id>, so unlike the loose plain body this one needs no `any` result or cast.
+	// The typed sibling returns T_<id>, so no `any` result or cast here.
 	innerFn := "function " + innerName + "(v" + ann(": unknown") + ")" + ann(": "+TypeRef(runType.ID)) + "{" + body + "}"
 	closure := ClosureTypes{Utl: ann(": RTUtils"), Result: ann(": (v: unknown) => " + TypeRef(runType.ID))}
 	createRTFn, factoryBody := WrapClosure(factoryName, innerName, innerFn, contextLines, closure)

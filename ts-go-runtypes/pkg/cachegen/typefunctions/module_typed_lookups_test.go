@@ -176,9 +176,8 @@ func TestRenderPlainWireReader_DelegatesToTypedSibling(t *testing.T) {
 	}
 }
 
-// TestRenderSpreadTuple_SkipsTypedWire: scriptc 0.5.1's typed `JSON.parse` / `v as W_<id>` never check a spread
-// tuple, so a wire reaching one is read untyped: no cast in the clone decoder, no delegate in the plain reader.
-// With fixed tuples the rest is one array slot, which scriptc checks, so the typed read stays (tests above).
+// TestRenderSpreadTuple_SkipsTypedWire: scriptc 0.5.1 never checks a spread tuple, so its wire reads untyped.
+// With fixed tuples the rest is one array slot scriptc checks, so the typed read stays (tests above).
 func TestRenderSpreadTuple_SkipsTypedWire(t *testing.T) {
 	dump := nestedContainersDump()
 	var rootRT *reflection.RunType
@@ -207,7 +206,6 @@ func TestRenderSpreadTuple_SkipsTypedWire(t *testing.T) {
 	}
 }
 
-// TestRenderPlainWireReader_KeepsBodyOffScriptc: the delegate is scriptc only; the Node build keeps the plain body.
 func TestRenderPlainWireReader_KeepsBodyOffScriptc(t *testing.T) {
 	opts := RenderOpts{EmitMode: constants.EmitTS}
 	rendered := joinEntries(t, FamilyByKey("parseClone").Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "root"}}))

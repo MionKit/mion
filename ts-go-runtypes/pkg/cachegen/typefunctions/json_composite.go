@@ -314,8 +314,7 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 		return expr
 	}
 
-	// A loose root's result is cast to T_<id>; under scriptc that cast checks the shape and throws its own TypeError,
-	// which atPath turns into the parse error. Anything else passes through unchanged.
+	// Under scriptc a loose root's cast to T_<id> checks the shape and throws a TypeError; atPath makes it the parse error.
 	looseRead := func(name, primOp string) string {
 		if !isLive(primOp) {
 			return "return JSON.parse(s);"

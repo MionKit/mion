@@ -69,7 +69,6 @@ export function expectValidationError<I = unknown>(fn: (v: I) => unknown, input:
     expect(err instanceof Error).toBe(true);
     expect(isParseValidationError(err)).toBe(true);
     const message = (err as Error).message;
-    // Every parse error names where it failed.
     expect(message, 'the parse error has no path').toMatch(/ at \$/);
     if (expected === undefined) return;
     expect(message.startsWith(`${PARSE_VALIDATION_ERROR_PREFIX}: expected ${expected} at `), message).toBe(true);

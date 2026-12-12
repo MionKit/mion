@@ -8,9 +8,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 )
 
-// A parse error names where it failed in scriptc's spelling (`$`, `.key`, `[index]`), the same on Node and native.
-// Emit sites write a placeholder over the value's accessor; Walker.Compile resolves it once every local's binding
-// is in the text, so the path costs nothing until a throw.
+// Parse error paths use scriptc's spelling (`$`, `.key`, `[index]`) on Node and native. Emit sites write a placeholder;
+// Walker.Compile resolves it once every local's binding is in the text, so the path costs nothing until a throw.
 const (
 	pathOpen  = "\x00path:"
 	pathClose = "\x00"
@@ -25,13 +24,11 @@ func invalidAt(expected, accessor string) string {
 	return "utl.invalid(" + jsquote.Single(expected) + "," + pathPlaceholder(accessor) + ",utl.kindOf(" + accessor + "))"
 }
 
-// throwInvalidAt is invalidAt as a statement.
 func throwInvalidAt(expected, accessor string) string {
 	return "throw " + invalidAt(expected, accessor) + ";"
 }
 
-// throwMissingAt is the throw for a required key that is not there: its kind is always undefined, and reading it
-// after an `in` test would narrow the value to never.
+// throwMissingAt passes kind 'undefined' as a literal: reading the key after an `in` test would narrow it to never.
 func throwMissingAt(expected, accessor string) string {
 	return "throw utl.invalid(" + jsquote.Single(expected) + "," + pathPlaceholder(accessor) + ",'undefined');"
 }
@@ -46,8 +43,7 @@ func wrapDepCallPath(ctx *EmitContext, call string, expression bool) RTCode {
 	return RTCode{Code: "try{" + call + ";}" + catch, Type: CodeS}
 }
 
-// resolveParsePaths turns every placeholder in code into a JS path expression, reading local bindings from sources.
-// It also returns the identifiers those expressions read, which a hoisted ctx fn may not have in scope.
+// resolveParsePaths also returns the identifiers its path expressions read: a hoisted ctx fn may lack them in scope.
 func resolveParsePaths(code string, rootArg string, sources []string) (string, []string) {
 	if !strings.Contains(code, pathOpen) {
 		return code, nil
@@ -83,8 +79,7 @@ var (
 	loopBinding = regexp.MustCompile(`for \((?:const|let) (\w+)\b`)
 )
 
-// pathExpr renders accessor's path as a JS string expression, `undefined` when its root is no known value.
-// A for-in key reads as `.key` like scriptc prints it, any other dynamic piece as `[index]`.
+// pathExpr is `undefined` when accessor's root is unknown; a for-in key prints `.key` like scriptc, others `[index]`.
 func pathExpr(accessor, rootArg string, bindings map[string]string, keyVars map[string]bool) (string, []string) {
 	pieces, ok := pathPieces(accessor, rootArg, bindings, 0)
 	if !ok {
@@ -115,8 +110,8 @@ func pathExpr(accessor, rootArg string, bindings map[string]string, keyVars map[
 	return strings.Join(parts, "+"), reads
 }
 
-// passPathReads gives a hoisted ctx fn each index its paths read but its scope lacks (`i0` of the caller's loop):
-// a trailing param, passed at every call site, to a fixpoint since a caller may itself be a ctx fn.
+// passPathReads adds each out-of-scope index a ctx fn's paths read (caller's `i0`) as a param; a fixpoint, as callers
+// may be ctx fns too.
 func passPathReads(body string, items map[string]string, keys []string, reads map[string][]string, sources []string) string {
 	for changed := true; changed; {
 		changed = false
@@ -407,8 +402,7 @@ func unquoteJS(text string) (string, bool) {
 	return out.String(), true
 }
 
-// collectBindings records `let|const name[: T] = <accessor>` declarations; the emitters number every local, so a
-// name binds once per function.
+// collectBindings records `let|const name[: T] = <accessor>`; emitters number every local, so a name binds once.
 func collectBindings(code string, bindings map[string]string) {
 	for _, keyword := range []string{"let ", "const "} {
 		for offset := 0; ; {
@@ -455,8 +449,7 @@ var (
 	memberAssignment = regexp.MustCompile(`([A-Za-z_$][\w$]*)(\.[A-Za-z_$][\w$]*|\['(?:[^'\\]|\\.)*'\]) = `)
 )
 
-// collectMemberBindings records `obj.key = <accessor>` for an object built empty (`const obj = {}`), as a positional
-// union member is unpacked, so a read of `obj.key` names the slot it came from and `obj` the array.
+// collectMemberBindings binds `obj.key = <accessor>` on an object built empty (an unpacked positional union member).
 func collectMemberBindings(code string, bindings map[string]string) {
 	for _, match := range memberAssignment.FindAllStringSubmatchIndex(code, -1) {
 		root := code[match[2]:match[3]]

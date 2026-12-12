@@ -239,8 +239,8 @@ func allGuarded(parts []string, guard string) bool {
 	return true
 }
 
-// tupleWireErrorVar registers the tuple decode message once per emit pass. Not a parse error: the router answers it
-// with a serialization error, so a client that sent before it had the fixed-length metadata resends.
+// tupleWireErrorVar registers the tuple decode message once per emit pass.
+// Not a parse error: the router's serialization error makes a client lacking fixed-length metadata resend.
 func tupleWireErrorVar(ctx *EmitContext) string {
 	name := "tupWireErr"
 	if !ctx.HasContextItem(name) {

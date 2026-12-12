@@ -1,6 +1,6 @@
 // emitMode 'ts' fuzz lane: TE1 checks strip parity with 'both' and empty t/ + w/ modules,
 // TE3 type-checks all emitted modules under strictest tsconfig, TE4 checks clone round-trip parity with 'both',
-// TE5 checks createJsonParseFn and createJsonDecoderFn on wire with one spot of the wrong kind (wrongShapeOracle.ts).
+// TE5 checks the JSON parse and decode fns on wire with one spot of the wrong kind (wrongShapeOracle.ts).
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -195,8 +195,7 @@ async function fuzzOneType(
     }
     counts.roundTrips++;
     if (!bothParse || !typedParse) continue;
-    // The rule starts from wire the parser accepts. Only a required unknown key holding undefined may be refused:
-    // JSON drops the key.
+    // Valid wire must parse; only a required unknown key holding undefined may fail, as JSON drops the key.
     const clean = callSafe(() => bothParse(wire));
     if (!clean.ok) {
       if (!clean.error.endsWith(', got undefined'))

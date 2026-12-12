@@ -1,11 +1,6 @@
-// Pins the JSON decoders' array guard: a wire object such as `{"length": 1e9}`
-// at an array position used to drive the restore loop a billion times (the
-// loop bound was the value's own `.length`), exhausting the heap before
-// validate ever ran. Every family that walks an array in place now checks
-// `Array.isArray` first: the clone decoder refuses a non-array as a parse error, the others leave it for validate.
-//
-// Found by the secjson fuzz lane (dictionary entry `array.length-object`);
-// this is its seed-free repro.
+// Pins the JSON decoders' array guard: a wire `{"length": 1e9}` at an array position would drive the restore loop
+// a billion times. Every in-place array walk checks `Array.isArray` first: the clone decoder refuses a non-array as
+// a parse error, the others leave it for validate. Seed-free repro of the secjson fuzz lane (`array.length-object`).
 
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createValidateFn} from '@mionjs/run-types';
@@ -41,9 +36,8 @@ describe('JSON decoders never loop over a non-array length', () => {
   const compact: (s: string) => unknown = createJsonDecoderFn<WithArrays>(undefined, {strategy: 'compact'});
   const validate = createValidateFn<WithArrays>();
 
-  // The clone decoder reads through the typed wire: it refuses a non-array it must restore, as a parse error.
-  // The spread `rest` tuple (no fixedTuples) makes it read untyped instead, like mutate.
-  // A native binary checks the whole value, so there every decoder may refuse any field.
+  // Clone refuses a non-array it must restore; without fixedTuples the spread `rest` tuple makes it read untyped.
+  // A native binary checks the whole value, so there any decoder may refuse any field.
   const cloneRefuses = (field: keyof WithArrays): boolean => fixedTuples && ['dates', 'lookup', 'bag'].includes(field);
 
   // A restore loop over the bomb would hang or fill the heap.

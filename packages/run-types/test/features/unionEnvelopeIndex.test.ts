@@ -1,7 +1,5 @@
-// Pins the one decode-time refusal the validator can never make: the union
-// envelope's index. Validation runs on the decoded value, after the
-// `[index, value]` envelope is gone, so an index that matches no member is
-// refused by the decoder itself, with a parse error naming the index slot and its kind.
+// Pins the one refusal validate can never make: it runs after the `[index, value]` envelope is gone, so the decoder
+// itself refuses an index matching no member, with a parse error naming the index slot and its kind.
 
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
