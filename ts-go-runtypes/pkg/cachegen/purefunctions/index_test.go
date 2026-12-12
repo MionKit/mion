@@ -2,6 +2,7 @@ package purefunctions
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	chk "github.com/microsoft/typescript-go/shim/checker"
@@ -30,8 +31,7 @@ func programChecker(t *testing.T, prog *program.Program) *chk.Checker {
 }
 
 // programForSources builds an in-memory program for the supplied
-// (relativePath → source) map and returns it plus the slice of absolute paths
-// it ended up owning.
+// (relativePath → source) map and returns it plus its root paths, sorted.
 func programForSources(t *testing.T, files map[string]string) (*program.Program, []string) {
 	t.Helper()
 	cwd := tspath.NormalizePath(t.TempDir())
@@ -45,8 +45,9 @@ func programForSources(t *testing.T, files map[string]string) (*program.Program,
 		overlay[path] = source
 		abs = append(abs, path)
 	}
-	// Overlay the real marker package; never a root (module resolution pulls
-	// it in), so the caller's first file stays at abs[0] (some tests index in).
+	// Map order is random: sorted roots keep every run's program the same.
+	slices.Sort(abs)
+	// The real marker package is never a root: module resolution pulls it in.
 	for rel, content := range realMarkerFiles(t) {
 		overlay[tspath.ResolvePath(cwd, rel)] = content
 	}
