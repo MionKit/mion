@@ -1,0 +1,67 @@
+---
+type: fix
+spec: guidelines
+status: ready
+created: 2026-12-12
+---
+
+# Non-data types: skip every member that cannot be serialized, runtime error only at the root
+
+## Intent
+
+One rule for every value that cannot be serialized (binary buffers and views, symbols, `RegExp`, functions,
+promises), owner decision:
+
+- Any member that can be skipped is skipped when its value cannot be serialized: a property, an index signature
+  value, a union arm. "Cannot be serialized" includes a value that only contains non-data in a position that cannot
+  be skipped: `{b: SharedArrayBuffer[]}`, `{b: [number, SharedArrayBuffer]}`, `{b: Map<string, () => void>}` all drop
+  `b`; `{b: {c: Set<SharedArrayBuffer>}}` drops `c` and keeps `b: {}`. Skipped members are left out of the wire type
+  `W_<id>` entirely, never written as `null` or anything else.
+- Only when nothing is left to skip, the root itself (`SharedArrayBuffer`, `SharedArrayBuffer[]`, `Set<…>`,
+  `[number, SharedArrayBuffer]`), the compiler reports it at the runtime-error level, as today (the build reports
+  it, the dev keeps working), and the generated function explicitly throws.
+
+The current levels are right; do not raise them to `LevelError`. `DataOnly<T>` must give the same result: today it
+keeps `b: never[]` / `Set<never>` / a `never` tuple slot for such properties, so it changes too.
+
+## Why (evidence)
+
+Checked with a scriptc compile of `createJsonEncoderFn<...>()` (same diagnostics on the js target):
+
+- Property `{a: number; b?: SharedArrayBuffer}`: `b` dropped (info). Union arm `number | SharedArrayBuffer`: arm dropped
+  (info). Matches `DataOnly`.
+- Root `SharedArrayBuffer`, `SharedArrayBuffer[]`, `Set<…>`, `Map<string, …>`, `[number, SharedArrayBuffer]`,
+  `[number, SharedArrayBuffer?]`: `*-non-data-root` at runtime-error level. Correct.
+- Wrong today: `{b: SharedArrayBuffer[]}`, `{b: {c: Set<SharedArrayBuffer>}}`, `{b: Map<string, () => void>}` fail the
+  whole call (`*-non-data-root` / `*-function-root`) instead of dropping the member. `DataOnly` agrees with the
+  emitter here (`never[]`, `Set<never>`), so both change.
+- Wrong today: `Record<string, SharedArrayBuffer>` errors in the emitter; it must drop the index signature (`{}`), as
+  `DataOnly` already does. `isNonWireMember` (`json_wire_type.go`) only drops a function-valued or symbol-keyed index
+  signature.
+- The always-throw functions are typed differently per target: under scriptc `CloneWireTypeGen.nonData` prints the
+  non-data node as `null` (`nonDataNull: opts.Scriptc`); in the typed TS output of other targets the wire does not
+  print and the function falls back to `v: any` (seen as `Set<SharedArrayBuffer>` in the typed-emit soak).
+
+## Direction
+
+- A parity test, non-data kind × position (property, optional property, index signature value, union arm, root,
+  array / Set item, Map key / value, tuple slot, optional tuple slot, nested in a property), for every family
+  (validate, errors, JSON encode / decode / parse, compact, unknown keys): the emitter's skip-or-throw decision
+  must follow the rule above, and `DataOnly<T>` must give the same shape (the `dataonly.compile.test.ts` harness
+  already compiles `DataOnly`).
+- One Go predicate decides "this member's value cannot be serialized" (recursively, through arrays, tuples, Set,
+  Map, nested objects), used by every family and by the wire type printer; `DataOnly<T>` mirrors it. The member is
+  dropped with the existing `*-property-dropped` diagnostic.
+- Skipped members never reach `W_<id>` or `T_<id>`-derived wire code. An always-throw function gets one typed
+  signature in every target (for example `(v: never)` / returns `never`), no `any` fallback; drop `nonDataNull`.
+- Docs: the DataOnly / non-data section of the run-types guide states the rule and the table above.
+
+Coordinate with the wire-shape model todo (it owns the wire type; this todo owns the skip-or-throw decision).
+
+## Done when
+
+- The parity test passes for all kinds, positions and families; members holding non-data are dropped, only roots throw.
+- `DataOnly<T>` gives the same shape as the emitter.
+- No target-specific printing of non-data nodes; no `any` signature on an always-throw function.
+- Diagnostic levels unchanged.
+- simplify-docs and simplify-comments passes, each its own commit.
