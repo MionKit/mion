@@ -743,15 +743,9 @@ func (w *Walker) useLooseInner() bool {
 	if w.RootType == nil {
 		return false
 	}
-	isUnsafeOptionalProp := func(node *reflection.RunType) bool {
-		if (node.Kind != reflection.KindProperty && node.Kind != reflection.KindPropertySignature) || (!node.Optional && !node.NonEnumerable) {
-			return false
-		}
-		return !node.IsSafeName
-	}
 	if w.FamilyTag == "pjs" {
 		if w.RootType.Kind == reflection.KindUnion || w.hasReachableNode(func(node *reflection.RunType) bool {
-			return hasTemplateKeyedIndexSig(node, w.resolveRef) || isUnsafeOptionalProp(node)
+			return hasTemplateKeyedIndexSig(node, w.resolveRef)
 		}) {
 			return true
 		}
@@ -775,7 +769,7 @@ func (w *Walker) useLooseInner() bool {
 	if w.TypedInput() && (w.FamilyTag == "rjs" || w.FamilyTag == "prs" || w.FamilyTag == "prst" || w.FamilyTag == "pruk") {
 		// A branded primitive root returns its bare wire primitive, which is not its T_<id>.
 		if (w.FamilyTag == "rjs" && w.RootType.Kind == reflection.KindUnion) || len(w.RootType.TypeMeta) > 0 || w.hasReachableNode(func(node *reflection.RunType) bool {
-			return hasTemplateKeyedIndexSig(node, w.resolveRef) || isUnsafeOptionalProp(node)
+			return hasTemplateKeyedIndexSig(node, w.resolveRef)
 		}) {
 			return true
 		}

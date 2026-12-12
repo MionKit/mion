@@ -293,6 +293,11 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		Kind:     reflection.KindObjectLiteral,
 		Children: []*reflection.RunType{{Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: makeRef("str")}},
 	}
+	quotedOptional := &reflection.RunType{
+		ID:       "qopt",
+		Kind:     reflection.KindObjectLiteral,
+		Children: []*reflection.RunType{{Kind: reflection.KindPropertySignature, Name: "a-b", Optional: true, Child: makeRef("str")}},
+	}
 	brandRT := &reflection.RunType{ID: "brand", Kind: reflection.KindString, TypeMeta: []*reflection.RunType{{Kind: reflection.KindObjectLiteral}}}
 	refs := map[string]*reflection.RunType{
 		"str":   strRT,
@@ -300,6 +305,7 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		"idx":   indexedObj,
 		"nd":    nonDataObj,
 		"plain": plainObj,
+		"qopt":  quotedOptional,
 	}
 
 	cases := []struct {
@@ -319,6 +325,8 @@ func TestWalker_UseLooseInner(t *testing.T) {
 		{"rjs/typed/union", unionRT, "rjs", true, true},
 		{"prs/typed/plain", plainObj, "prs", true, false},
 		{"prs/typed/indexed", indexedObj, "prs", true, false},
+		{"pjs/quotedOptional", quotedOptional, "pjs", false, false},
+		{"rjs/typed/quotedOptional", quotedOptional, "rjs", true, false},
 		{"prst/typed/branded", brandRT, "prst", true, true},
 	}
 	for _, tc := range cases {
