@@ -37,6 +37,8 @@ export interface TypedEmitReport {
   crashes: CrashRecord[];
   /** Anti-vacuity count of typed modules TE1 compared. **/
   typedModules: number;
+  /** Rounds that ran a `typeSeeds` seed. **/
+  pinnedRuns: number;
   /** Anti-vacuity count of TE4 round trips compared. **/
   roundTrips: number;
   /** Anti-vacuity count of TE5 wrong-shape wires parsed. **/
@@ -49,7 +51,8 @@ export interface TypedEmitOptions {
   durationMs?: number;
   gen?: GenOptions;
   target?: 'scriptc';
-  /** Runs exactly these type seeds, one round each, in place of seeds derived from the entry seed. **/
+  /** Runs these type seeds first, one round each. Alone, they are the whole run; with `iterations` or `durationMs`,
+   *  random rounds follow, and the time box covers both. **/
   typeSeeds?: readonly number[];
 }
 
@@ -77,28 +80,41 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
   const both = openClient('both', scriptc);
   const typed = openClient('ts', scriptc, options.target);
   try {
+    const started = Date.now();
+    const typeSeeds = options.typeSeeds ?? [];
+    const runType = (seed: number) => fuzzOneType(both, typed, seed, gen, runDir, violations, counts, scriptc);
+    const pinned = await runFuzzLoop<TypedEmitViolation>(
+      {seed: options.seed, defaultSeed: 0x75ed, rounds: typeSeeds.length, violations},
+      (round) => round.run('typed', round.round, () => runType(typeSeeds[round.round]!))
+    );
+    const pinnedOnly = typeSeeds.length > 0 && options.iterations === undefined && options.durationMs === undefined;
+    // Random types keep at least a quarter of the time box the pinned seeds spent first.
+    const durationMs =
+      options.durationMs === undefined
+        ? undefined
+        : Math.max(options.durationMs - (Date.now() - started), options.durationMs / 4);
     const loop = await runFuzzLoop<TypedEmitViolation>(
       {
         seed: options.seed,
         defaultSeed: 0x75ed,
-        ...(options.typeSeeds
-          ? {rounds: options.typeSeeds.length}
-          : options.durationMs === undefined
-            ? {rounds: options.iterations ?? 30}
-            : {durationMs: options.durationMs}),
+        ...(pinnedOnly ? {rounds: 0} : durationMs === undefined ? {rounds: options.iterations ?? 30} : {durationMs}),
         violations,
       },
-      (round) =>
-        round.run('typed', round.round, (seed) =>
-          fuzzOneType(both, typed, options.typeSeeds?.[round.round] ?? seed, gen, runDir, violations, counts, scriptc)
-        )
+      (round) => round.run('typed', round.round, runType)
     );
     const output = strictestTypeCheck(runDir, ['seed-*/**/*.ts']);
     for (const line of output.split('\n').filter((entry) => /error TS\d+/.test(entry))) {
       const seed = Number(/seed-(\d+)/.exec(line)?.[1] ?? 0);
       violations.push({oracle: 'TE3', seed, target: line.split('(')[0] ?? line, message: line});
     }
-    return {seed: loop.seed, runs: loop.runs, violations, crashes: loop.crashes, ...counts};
+    return {
+      seed: loop.seed,
+      runs: pinned.runs + loop.runs,
+      pinnedRuns: pinned.runs,
+      violations,
+      crashes: [...pinned.crashes, ...loop.crashes],
+      ...counts,
+    };
   } finally {
     both.close();
     typed.close();
