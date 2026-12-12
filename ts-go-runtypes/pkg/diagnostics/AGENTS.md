@@ -6,35 +6,36 @@ Read before adding a diagnostic code or picking its Level.
 
 - A code declares one of FIVE levels in [catalog.go](catalog.go). `Register` panics without one.
 - `Severity` is derived from the Level, never written.
-- Why two error levels: "no code produced" and "code produced but broken" want opposite things from a consumer.
+- Why three error levels: "no code produced", "your code is refused" and "output broken by something else"
+  want different fixes from the user.
 - Scope + `NestedExample` rules: [reflection/AGENTS.md](../reflection/AGENTS.md). Read before registering a code.
 
 ## Pick it: two questions, in order
 
-1. If we let this through, does the build still produce the code for this?
-2. If it does, is that code broken when it runs?
-
-- No → `LevelError`.
-- Yes and yes → `LevelRuntimeError`.
-- Yes and no → `LevelWarning`.
-- Yes and no, but the finding is documented behaviour or pure advice → `LevelInfo`.
-  Documented behaviour, e.g.: a member with no data form left out.
-- Yes, and a mion rule or flag refuses the usage (a purity rule, a format setting, a handler rule) → `LevelDevError`,
-  even if the emitted function may throw. The dev keeps working. RuntimeError = broken output nothing refused
-  (an always-throw root, a type that silently became `any`, a missing registration).
+1. If we let this through, does the build still produce the code for this? No → `LevelError`.
+2. Is the fix a change to the code the user wrote at the reported site?
+   - Yes → `LevelDevError`: a usage rule, a type mion cannot handle, or a flag refuses it.
+     The refused part throws or falls back to defaults. E.g. a pure fn reading an outer variable,
+     conflicting format params, a route without declared types.
+   - No, output broken by setup, config, a dependency, a version or a mion bug → `LevelRuntimeError`.
+     E.g. an unresolved import became `any`, Temporal lib missing, client/server version mismatch, internal-*.
+   - Nothing to fix, expected behaviour to look at → `LevelWarning`. E.g. a non-serializable property skipped.
+   - Nothing to fix, documented behaviour or advice → `LevelInfo`.
+- Turning down a DevError or RuntimeError (`downgradeErrors`, `@mion-downgrade-error`, lint severity) is at the
+  user's own risk: the emitted code may throw, break, or behave unexpectedly.
 
 ## What each Level means
 
 - `LevelError`: no code produced for the thing (no cache entry, no injected id, no extracted body).
   - Consumer: stop. Never downgradeable, never silenceable.
   - A build halts. A dev server prints it + fails the transform of its file, so the overlay shows it.
-- `LevelRuntimeError`: code IS written and it throws, or no longer checks what was asked for.
+- `LevelRuntimeError`: code IS written, and something outside the user's code breaks it.
   - Consumer: report it. Every build lane halts (emitting + exiting non-zero is legitimate).
   - A dev server reports it and keeps running: the reason this level exists.
   - Stand one down: `downgradeErrors`, `@mion-expect-error` (removes it), `@mion-downgrade-error` (keeps it, no halt).
 - `LevelDevError`: same handling as `LevelRuntimeError` (halts builds, dev server keeps running, downgradeable,
   silenceable). Only its name, rule (`mion/dev-error`) and docs differ. Wire value 5, appended.
-- `LevelWarning`: worth knowing, nothing wrong, output may surprise (a clone sharing a value, a tag doing nothing).
+- `LevelWarning`: expected behaviour the user should look at (a skipped property, a clone sharing a value).
   - Consumer: report it.
 - `LevelInfo`: the documented behaviour, or advice. Never halts.
   - Consumer: hide it unless asked.

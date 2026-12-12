@@ -9,17 +9,17 @@ const levels = [
   {
     key: 'runtime',
     label: 'RuntimeError',
-    text: "The build is not stopped during dev mode but code will generate an error at runtime. Production build will fail so you don't ship runtime errors.",
+    text: "What you wrote is fine, but setup, config, a dependency or a version breaks the built code. Dev mode keeps running; a production build fails so you don't ship it.",
   },
   {
     key: 'dev',
     label: 'DevError',
-    text: 'A mion rule or setting refuses how you wrote this, but the code is still built so you can keep working. Handled exactly like a RuntimeError: dev mode keeps running, a production build fails.',
+    text: 'You wrote something mion does not allow. The code is still built so you keep working, but the refused part throws or uses defaults. Dev mode keeps running; a production build fails.',
   },
   {
     key: 'warning',
     label: 'Warning',
-    text: 'Worth knowing, nothing is broken, but the result may surprise you: a clone that shares a value with the original, a tag that does nothing. It never stops anything.',
+    text: 'Expected behaviour you should look at: a property a JSON function skips because it cannot be JSON, a clone that shares a value. It never stops anything.',
   },
   {
     key: 'info',

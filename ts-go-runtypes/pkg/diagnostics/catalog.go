@@ -12,11 +12,14 @@ import (
 
 // Level is the one field a code author writes, picked by two questions asked in order:
 //
-//  1. If we let this through, does the build still produce the code for this?
-//  2. If it does, is that code broken when it runs?
+//  1. If we let this through, does the build still produce the code for this? No → LevelError.
+//  2. Is the fix a change to the code the user wrote at the reported site?
+//     Yes → LevelDevError: a usage rule, a type mion cannot handle, or a flag refuses it.
+//     No, but the output is broken by setup, config, a dependency, a version or a mion bug → LevelRuntimeError.
+//     Nothing to fix → LevelWarning (behaviour to look at) or LevelInfo (documented behaviour or advice).
 //
-// No → LevelError. Yes and yes → LevelRuntimeError. Yes and no → LevelWarning, or LevelInfo for documented behaviour or advice.
-// A usage a mion rule or flag refuses while code is still produced is LevelDevError, whatever question 2 answers.
+// Turning down a DevError or RuntimeError (downgradeErrors, @mion-downgrade-error, lint severity) is at the
+// user's own risk: the emitted code may throw, break, or behave unexpectedly.
 //
 // Question 1 is per-SITE, not per-build: only config-tsconfig-not-loaded stops a whole run, every other fatal code
 // leaves one thing unbuilt while the build proceeds, which is what makes standing it down
@@ -30,21 +33,22 @@ const (
 	// marker-unresolved-type-parameter, marker-type-id-collision), a refused output path (config-output-outside-out-dir).
 	// NEVER downgradeable and NEVER silenceable: not halting would only ship a call that throws.
 	LevelError Level = 1
-	// LevelRuntimeError: output IS produced and it throws (an alwaysThrow factory, validate-symbol-root) or is
-	// wrong when called (a type that silently became `any`, so the validator accepts every value:
-	// marker-any-from-unresolved-import, marker-any-from-unresolved-name, marker-temporal-lib-missing, config-lib-missing-base). A type the author DID write as `any` is not this, the
-	// permissive validator is what was asked for (validate-any-accepts-all / validation-errors-any-accepts-all are LevelInfo).
+	// LevelRuntimeError: what the user wrote is fine, but the output is broken by something else: a type that
+	// silently became `any` (marker-any-from-unresolved-import, marker-temporal-lib-missing, config-lib-missing-base),
+	// a client and server on different versions, a pure fn never registered, a mion bug (internal-*). A type the
+	// author DID write as `any` is not this (validate-any-accepts-all is LevelInfo).
 	// Downgradeable and silenceable: emitting and exiting non-zero is legitimate for a consumer.
 	LevelRuntimeError Level = 2
-	// LevelWarning: worth knowing, nothing is wrong. A member with no data form left out of a
-	// generated function, a no-op option, an unfilled scaffold, a suppression naming a wrong code.
+	// LevelWarning: expected behaviour the user should know about and look at: a non-serializable property a JSON
+	// function skips, a clone sharing a value with the original, a no-op option, a suppression naming a wrong code.
 	LevelWarning Level = 3
 	// LevelInfo: documented behaviour (a method left out of a validator, a validator on a written `any`) or advice.
 	// Hidden unless `levels: 'all'`; it never stops anything.
 	LevelInfo Level = 4
-	// LevelDevError: a mion rule or flag refuses the usage (a purity rule, a format setting, a handler that throws),
-	// but code is still produced so the dev keeps working, even when that function may throw. Treated exactly like
-	// LevelRuntimeError (halts a build, downgradeable, silenceable); only the name differs. Appended, so 5.
+	// LevelDevError: the user wrote something mion does not allow (a pure fn reading an outer variable, conflicting
+	// format params, a route without declared types). Code is still emitted so the user keeps working; the refused
+	// part throws or falls back to defaults. Handled exactly like LevelRuntimeError (halts a build, downgradeable,
+	// silenceable); only the name differs. Appended, so 5.
 	LevelDevError Level = 5
 )
 
