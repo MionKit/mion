@@ -429,8 +429,15 @@ func TestTypedWire_TupleShapesStayTyped(t *testing.T) {
 		want    []string
 	}{
 		{"rjs", RestoreFromJsonCloneEmitter{}, fixedTuple, []string{"const t0: T_ftup = [el0,ctxFn0(v,el1)];"}},
-		{"pjs", PrepareForJsonCloneEmitter{}, fixedTuple, []string{"(v[1] === null ? null : v[1].toISOString()) as W_dat"}},
-		{"pjs", PrepareForJsonCloneEmitter{}, shapedTuple, []string{"(v.slice(2) as T_dat[]).map(function(e0: T_dat)"}},
+		// A slot that cannot hold null takes the batch `null` placeholder, in the signature and in its cast.
+		{"pjs", PrepareForJsonCloneEmitter{}, fixedTuple, []string{
+			"function pjs_ftup(v: [null | T_ftup[0], null | T_ftup[1]]): [null | W_ftup[0], null | W_ftup[1]]{",
+			"(v[1] === null ? null : v[1].toISOString()) as null | W_dat",
+		}},
+		{"pjs", PrepareForJsonCloneEmitter{}, shapedTuple, []string{
+			"(v: [null | T_stup[0], (null | T_stup[1])?, ...(null | T_stup[2])[]]): [null | W_stup[0], null | W_stup[1], (null | W_stup[2][number])[]]{",
+			"(v.slice(2) as (null | T_dat)[]).map(function(e0: null | T_dat)",
+		}},
 		{"ruk", RemoveUnknownKeysEmitter{}, plainTuple, []string{"function ruk_ptup(v: T_ptup): T_ptup{return v.slice() as T_ptup}"}},
 	} {
 		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {

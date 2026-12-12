@@ -180,8 +180,9 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		softDeps = append(append([]string(nil), deps...), purefnids.FindCycle)
 	}
 
-	contextLines, innerFn := jsonCompositeBody(composite, runType.ID, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, throwRoot, isVoid, castStringify)
-	factoryDecl, factoryBody := WrapClosure("g_"+entryKey, entryKey, innerFn, contextLines, closureTypes(typed, tag, runType.ID))
+	refs := placeholderRefs(runType, &EmitContext{walker: &Walker{FixedTuples: opts.FixedTuples, RefTable: refTable}})
+	contextLines, innerFn := jsonCompositeBody(composite, refs, entryKey, optionNames, isLive, wrapRoot, skeletonJS, tag, typed, hasWire, throwRoot, isVoid, castStringify)
+	factoryDecl, factoryBody := WrapClosure("g_"+entryKey, entryKey, innerFn, contextLines, closureTypesFor(typed, tag, refs, false))
 	codeArg, createRTFnArg := fnSlots(opts.EmitMode, factoryBody, factoryDecl)
 	args := []string{
 		quoteJS(entryKey),
@@ -284,8 +285,9 @@ func hasReachableTemplateKeyedIndexSig(root *reflection.RunType, refTable map[st
 }
 
 // jsonCompositeBody names the inner fn after entryKey for stack traces and elides identity primitives.
-func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool, hasWire bool, throwRoot bool, voidRoot bool, castStringify bool) (contextLines string, innerFn string) {
+func jsonCompositeBody(composite constants.JsonComposite, refs typeRefs, entryKey string, optionNames []string, isLive func(primOp string) bool, wrapRoot bool, circularSkeletonJS string, tag string, typed bool, hasWire bool, throwRoot bool, voidRoot bool, castStringify bool) (contextLines string, innerFn string) {
 	// Direct .fn read never needs a fallback: getRT materializes and noops pre-set their fn in entryTuple.ts.
+	id := refs.id
 	var ctx []string
 	sig, _ := signatureFor(tag)
 	typedThrow := throwRoot && !sig.loose
@@ -295,7 +297,7 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 	}
 	resolveWith := func(name, primOp string, opts []string) {
 		key := operations.VariantHash(primOp, opts) + "_" + id
-		lookupType := KeyLookupType(key)
+		lookupType := keyLookupTypeOf(key, refs)
 		if typedThrow {
 			lookupType = lookupType[:strings.LastIndex(lookupType, " => ")] + " => never"
 		} else if voidRoot {
@@ -368,7 +370,7 @@ func jsonCompositeBody(composite constants.JsonComposite, id string, entryKey st
 				"const "+circularGuardContextKey+" = "+circularSkeletonJS)
 			body = "const cyR=" + circularGuardFnAlias + "(v," + circularGuardContextKey + ");if(cyR)throw utl.circularError(cyR);" + body
 		}
-		paramType := innerArgType(tag, id, false, 0)
+		paramType := innerArgType(tag, refs, false, 0)
 		// Loose root: a typed root is copied, breaking the identity cycle guard (guard: serialization/CircularGuard).
 		if circularSkeletonJS != "" || (!hasWire && !wrapRoot && !typedThrow) {
 			paramType = "any"

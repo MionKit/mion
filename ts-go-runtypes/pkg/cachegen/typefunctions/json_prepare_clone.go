@@ -662,7 +662,10 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 			return RTCode{Code: "", Type: CodeNS}
 		}
 		if root && expr != accessor && passesNullPlaceholder(member.Child, ctx) {
-			expr = asWire(member.Child, "("+accessor+" === null ? null : "+expr+")", ctx)
+			expr = "(" + accessor + " === null ? null : " + expr + ")"
+			if typeRef := wireTypeRefOf(member.Child, ctx); typeRef != "" {
+				expr += ctx.walker.tsAnn(" as null | " + typeRef)
+			}
 		}
 		if member.Optional {
 			expr = "(" + accessor + " === undefined ? " + absentMarkerOf(member.Child, ctx) + " : " + expr + ")"
@@ -751,8 +754,12 @@ func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, 
 	slice := v + ".slice(" + positionStr(member) + ")"
 	if ctx.walker != nil {
 		if resolvedElem := ctx.ResolveRef(member.Child); resolvedElem != nil && resolvedElem.ID != "" {
-			elemAnn = ctx.walker.tsAnn(": " + TypeRef(resolvedElem.ID))
-			slice = ctx.walker.tsAnn("(") + slice + ctx.walker.tsAnn(" as "+TypeRef(resolvedElem.ID)+"[]") + ctx.walker.tsAnn(")")
+			elemType, sliceType := TypeRef(resolvedElem.ID), TypeRef(resolvedElem.ID)+"[]"
+			if skipNull {
+				elemType, sliceType = "null | "+elemType, "(null | "+elemType+")[]"
+			}
+			elemAnn = ctx.walker.tsAnn(": " + elemType)
+			slice = ctx.walker.tsAnn("(") + slice + ctx.walker.tsAnn(" as "+sliceType) + ctx.walker.tsAnn(")")
 		}
 	}
 	elemVar := ctx.NextLocalVar("e")
@@ -766,7 +773,7 @@ func restSlicePrepareForJsonClone(member *reflection.RunType, ctx *EmitContext, 
 	if skipNull {
 		expr = elemVar + " === null ? null : " + expr
 		if typeRef := wireTypeRefOf(member.Child, ctx); typeRef != "" {
-			expr = ctx.walker.tsAnn("(") + expr + ctx.walker.tsAnn(") as "+typeRef)
+			expr = ctx.walker.tsAnn("(") + expr + ctx.walker.tsAnn(") as null | "+typeRef)
 		}
 	}
 	return slice + ".map(function(" + elemVar + elemAnn + "){return " + expr + "})", true
