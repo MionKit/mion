@@ -8,6 +8,6 @@ export default [
     files: ['**/*.ts'],
     languageOptions: {parser: tsParser},
     plugins: {mion},
-    rules: {'mion/runtime-error': 'error'},
+    rules: {'mion/dev-error': 'error'},
   },
 ];
