@@ -132,7 +132,7 @@ export interface PluginOptions {
   sourcesContent?: boolean;
   // Error-severity diagnostics fail the build/transform in every build lane, matching the documented
   // contract ("Error = will throw at runtime, build must fail"); a DEV SERVER is the one lane a
-  // RuntimeError never halts (see `devServer`). This names the codes to report as WARNINGS instead, so a
+  // DevError or RuntimeError never halts (see `devServer`). This names the codes to report as WARNINGS instead, so a
   // project blocked on one finding keeps failing on every other; the finding is still printed, which is
   // the difference between unblocking and hiding.
   //
