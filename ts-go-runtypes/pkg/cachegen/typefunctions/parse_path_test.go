@@ -120,6 +120,22 @@ func TestParsePaths_UnionMemberCopiesKeepThePath(t *testing.T) {
 			want: "'$[1][1]''$[1][0]'",
 		},
 		{
+			name: "sub-wrap unwrap in place",
+			code: "const obj0 = v[1];const sw0 = obj0.f0;obj0.f0 = sw0[1];let el0 = obj0.f0;" +
+				pathPlaceholder("sw0[0]") + pathPlaceholder("el0") + pathPlaceholder("obj0.f0[i0]"),
+			want: "'$[1].f0[0]''$[1].f0[1]''$[1].f0[1]['+i0+']'",
+		},
+		{
+			name: "sub-wrap unwrap into a shallow copy",
+			code: "const obj0 = v[1];const src0 = {...obj0};const sw0 = obj0.f0;src0.f0 = sw0[1];" + pathPlaceholder("src0.f0.x"),
+			want: "'$[1].f0[1].x'",
+		},
+		{
+			name: "escaped key",
+			code: `const obj0 = v[1];` + pathPlaceholder(`obj0['line\nbreak\u2028\'s']`),
+			want: `'$[1].line\nbreak\u2028\'s'`,
+		},
+		{
 			name: "positional object as a whole",
 			code: "const obj0 = v[1];const src0 = {};src0.data = obj0[1];" + pathPlaceholder("src0"),
 			want: "'$[1]'",

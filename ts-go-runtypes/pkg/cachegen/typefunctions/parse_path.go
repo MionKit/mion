@@ -81,7 +81,7 @@ var (
 
 // pathExpr is `undefined` when accessor's root is unknown; a for-in key prints `.key` like scriptc, others `[index]`.
 func pathExpr(accessor, rootArg string, bindings map[string]string, keyVars map[string]bool) (string, []string) {
-	pieces, ok := pathPieces(accessor, rootArg, bindings, 0)
+	pieces, ok := pathPieces(accessor, rootArg, bindings, 0, "")
 	if !ok {
 		return "undefined", nil
 	}
@@ -239,7 +239,8 @@ type pathPiece struct {
 }
 
 // pathPieces walks accessor left to right: its root is the fn's argument (`$`) or a local bound to another accessor.
-func pathPieces(accessor, rootArg string, bindings map[string]string, depth int) ([]pathPiece, bool) {
+// via is the local whose binding is being read: a sub-wrap local reads its member before the unwrap.
+func pathPieces(accessor, rootArg string, bindings map[string]string, depth int, via string) ([]pathPiece, bool) {
 	accessor = stripAccessorNoise(accessor)
 	if depth > 32 || accessor == "" || !isIdentStart(accessor[0]) {
 		return nil, false
@@ -253,11 +254,11 @@ func pathPieces(accessor, rootArg string, bindings map[string]string, depth int)
 	if bindings[root] == "{}" {
 		if member := memberAssignment.FindStringSubmatch(accessor[:end] + firstMember(accessor[end:]) + " = "); member != nil {
 			if value := bindings[root+member[2]]; value != "" {
-				return pathPieces(value+accessor[end+len(member[2]):], rootArg, bindings, depth+1)
+				return pathPieces(value+accessor[end+len(member[2]):], rootArg, bindings, depth+1, via)
 			}
 		}
 		if origin := bindings[root+originSuffix]; origin != "" && firstMember(accessor[end:]) == "" {
-			return pathPieces(origin+accessor[end:], rootArg, bindings, depth+1)
+			return pathPieces(origin+accessor[end:], rootArg, bindings, depth+1, via)
 		}
 	}
 	var pieces []pathPiece
@@ -265,7 +266,7 @@ func pathPieces(accessor, rootArg string, bindings map[string]string, depth int)
 	case root == rootArg:
 		pieces = []pathPiece{{text: "$"}}
 	case bindings[root] != "":
-		parent, ok := pathPieces(bindings[root], rootArg, bindings, depth+1)
+		parent, ok := pathPieces(bindings[root], rootArg, bindings, depth+1, root)
 		if !ok {
 			return nil, false
 		}
@@ -274,6 +275,11 @@ func pathPieces(accessor, rootArg string, bindings map[string]string, depth int)
 		return nil, false
 	}
 	rest := accessor[end:]
+	if member := firstMember(rest); member != "" {
+		if swVar, unwrapped := bindings[root+member+unwrapSuffix]; unwrapped && swVar != via {
+			rest = member + "[1]" + rest[len(member):]
+		}
+	}
 	for rest != "" {
 		switch {
 		case strings.HasPrefix(rest, "?."):
@@ -392,16 +398,35 @@ func skipQuoted(text string, start int) int {
 	return -1
 }
 
+// unquoteJS reads a key literal back: jsquote's escapes decode to the key's own characters.
 func unquoteJS(text string) (string, bool) {
 	if len(text) < 2 || (text[0] != '\'' && text[0] != '"') || skipQuoted(text, 0) != len(text)-1 {
 		return "", false
 	}
 	var out strings.Builder
 	for i := 1; i < len(text)-1; i++ {
-		if text[i] == '\\' && i+1 < len(text)-1 {
-			i++
+		if text[i] != '\\' || i+1 >= len(text)-1 {
+			out.WriteByte(text[i])
+			continue
 		}
-		out.WriteByte(text[i])
+		i++
+		switch text[i] {
+		case 'n':
+			out.WriteByte('\n')
+		case 'r':
+			out.WriteByte('\r')
+		case 't':
+			out.WriteByte('\t')
+		case 'u':
+			if code, err := strconv.ParseUint(text[i+1:min(i+5, len(text)-1)], 16, 32); err == nil && i+5 <= len(text)-1 {
+				out.WriteRune(rune(code))
+				i += 4
+				continue
+			}
+			out.WriteByte('u')
+		default:
+			out.WriteByte(text[i])
+		}
 	}
 	return out.String(), true
 }
@@ -457,7 +482,7 @@ var (
 func collectMemberBindings(code string, bindings map[string]string) {
 	for _, match := range memberAssignment.FindAllStringSubmatchIndex(code, -1) {
 		root := code[match[2]:match[3]]
-		if bindings[root] != "{}" || (match[0] > 0 && isIdentPart(code[match[0]-1])) {
+		if match[0] > 0 && isIdentPart(code[match[0]-1]) {
 			continue
 		}
 		key := root + code[match[4]:match[5]]
@@ -466,6 +491,14 @@ func collectMemberBindings(code string, bindings map[string]string) {
 			continue
 		}
 		value := strings.TrimSpace(code[match[1]:valueEnd])
+		if bindings[root] != "{}" {
+			// `obj.key = sw[1]` with sw bound to that member: a sub-wrap unwrap, so later reads sit under its [1].
+			if sw := subWrapValue.FindStringSubmatch(value); sw != nil &&
+				(bindings[sw[1]] == key || bindings[sw[1]] == bindings[root]+code[match[4]:match[5]]) {
+				bindings[key+unwrapSuffix] = sw[1]
+			}
+			continue
+		}
 		if _, seen := bindings[key]; !seen {
 			bindings[key] = value
 		}
@@ -480,6 +513,11 @@ func collectMemberBindings(code string, bindings map[string]string) {
 
 // originSuffix keys an object built empty to the array its slots came from.
 const originSuffix = "#origin"
+
+// unwrapSuffix keys a member a sub-wrap unwrap replaced to the local holding the wrap.
+const unwrapSuffix = "#unwrap"
+
+var subWrapValue = regexp.MustCompile(`^([A-Za-z_$][\w$]*)\[1\]$`)
 
 var indexedSlot = regexp.MustCompile(`^([A-Za-z_$][\w$]*)\[\d+\]$`)
 
