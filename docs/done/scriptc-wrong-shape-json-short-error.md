@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: full-plan
-status: ready
+status: done
 created: 2026-12-11
 ---
 
@@ -67,16 +67,12 @@ switch, so it cannot change generated code; this change makes the parse function
 
 ## Plan
 
-1. **Shared words.** Node and native must name the same `expected` and `got` for the same failure, so fix the
-   vocabulary first:
-   - A **shape failure** (the JSON value is the wrong JSON kind) uses JSON wire kinds on both runtimes, the words
-     scriptc prints: `object`, `array`, `string`, `number`, `boolean`, `null`, `undefined` (probe scriptc for its
-     full `got` list, including `null`, `boolean` and a nested array, and record it here). mion's own words map to
-     their wire kind: `set`, `map`, `tuple` → `array`; `bigint`, `date`, `URL`, Temporal kinds → `string`.
-   - A **value failure** (right kind, wrong value: string format, number bounds, literal mismatch, no union member
-     matched) keeps mion's existing `expected` word on both runtimes; scriptc never raises these, the typed body
-     does on both.
-   - `utl.kindOf(v)` returns exactly scriptc's `got` words (`Array.isArray` → `array`, `null` → `null`).
+1. **Shared words.** Node and native name the same `expected` and `got` for the same failure. Shipped: `expected`
+   keeps the Node parser's words on both runtimes (orchestrator decision during implementation), and
+   `utl.invalidShape` maps scriptc's to them: an optional slot `T | undefined` → `T`, a union `a | b` → `union`,
+   `array of length N` → `tuple`, `map<K,V>` → `map`, `set<T>` → `set`. scriptc's own `TypeError` stays on the
+   error as `cause`. `utl.kindOf(v)` returns scriptc's `got` words (`Array.isArray` → `array`, `null` → `null`);
+   `parseFailureFromScriptc.test.ts` pins the scriptc texts and the scriptc version.
 2. **Error shape (both runtimes).** `rtUtils.invalid` gains the location and the actual kind:
    `invalid(expected?: string, path?: string, got?: string)`, message
    `rt-parse-validation-error: expected <expected> at <path>, got <got>` (missing parts left out). It stays the existing plain `Error`
@@ -84,7 +80,8 @@ switch, so it cannot change generated code; this change makes the parse function
    router's fail-fast `parse-error` keeps reusing the one parse error). `isParseValidationError` stays a
    prefix check, so the router's `parseFailFast` handling and `rpc-client`'s `isInvalid` keep working
    (`packages/rpc-client/src/lib/serializer.ts:190`). Paths use scriptc's spelling: `$`, `.key`, `[index]`,
-   `["unsafe key"]`; a Map / Set entry uses `[index]` like `RTPathSegment`.
+   and an unsafe key bare too (`.x y`, as scriptc prints it; the page says such a path can be ambiguous); a Map / Set
+   entry uses `[index]` like `RTPathSegment`.
 3. **Native wrong shape.** `typedParseBody` emits, for clone decoders and all three clone parsers
    (`jdCL`, `jpCL`, `jpCLS`, `jpCLU`), a try / catch around the conversion only, so a `TypeError` the typed body
    raises for its own reasons (an invalid `URL` string, a bad `Temporal` value) stays a decode error and is never
@@ -93,6 +90,12 @@ switch, so it cannot change generated code; this change makes the parse function
    let w: W_<id>;try{w = JSON.parse(s) as W_<id>;}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return typedFn(w);
    ```
    The identity form (`json_composite.go:298`) becomes the same without the `typedFn` call (`return w;`).
+   Shipped extra: the mutate and compact decoders and parsers keep a loose root, and under scriptc its
+   `as unknown as T` return is a checked cast too, so each loose root read is wrapped
+   `try{return X(JSON.parse(s));}catch(e){throw utl.atPath(e,'$');}` (`looseRead` in `json_composite.go`).
+   scriptc 0.5.1 never checks a spread tuple `[A, ...B[]]` in a typed `JSON.parse` / `as W` (upstream bug list,
+   bug 4). Without fixed tuples, a type that reaches one skips the typed conversion, the typed delegate (step 7)
+   and the typed clone object literal (`reachesSpreadTuple`), so it reads loose like on Node.
    `utl.invalidShape` turns `expected X at P, got Y` into the error of step 2, with the text after the prefix
    kept verbatim when it does not match that form. The loose dep (`rjsFn` / `pFn`), its `resolve(looseVar, …)`
    lookup and the second `JSON.parse` go.
@@ -124,15 +127,12 @@ switch, so it cannot change generated code; this change makes the parse function
 6. **Same error on Node and native**: for each wrong-shape case the error is a parse validation error with the
    same `expected`, `path` and `got` on both runtimes. Where scriptc reports an inner path Node cannot see
    (a decoder that never touched the field), the spec of the case says so and the test pins both values.
-7. **Typed nested deps for the plain wire-side entries.** Once step 3 removes the loose fallback, a plain `rjs` /
-   `prs` / `prst` / `pruk` entry is no longer a wrong-shape fallback, so under `target: 'scriptc'` its nested deps
-   take the typed-input (`I`) variant of each child, typed `(v: W_<id>) => T_<id>`: in `renderEntryWithDeps`
-   (`module.go`, where a typed-input root already sets it), set `walker.InnerPrefix` to
-   `variantKey(settings, ..., [typedInput], "", false)` when `opts.Scriptc` and the root has a wire type. The entry
-   itself keeps `(v: unknown)`. The `sigFromJson` rows for `rjs` / `prs` / `prst` / `pruk` then drop `loose`: the
-   plain entry casts once, `v as W_<id>`, into the typed body (one dynamic fn per entry, not per node), and
-   `returnCast` goes for them. The `scriptcStrictFastPath` strict pin goes down by the plain `prs` / `rjs` children
-   (the `JzPz_*` / `Ky89_*` entries at `1d2e3eb`).
+7. **Typed delegate for the plain wire-side entries.** Shipped instead of typing each nested dep: under
+   `target: 'scriptc'` a plain `rjs` / `prs` / `prst` / `pruk` entry renders as a delegate over its typed-input
+   (`I`) sibling (`typed_delegate.go`): the one checked conversion `v as W_<id>` runs there, inside the same
+   try / catch as step 3, and the whole typed body, nested children included, stays on the static tier. The entry
+   keeps `(v: unknown) => T_<id>` with no cast. The plain bodies keep their loose `sigFromJson` rows: typing them
+   broke the template literal build (`Type 'string' is not assignable to type '`user_${number}`'`).
 8. **Re-measure** (forced strict run, nothing committed): no `catch(e: any)` and no loose `rjsFn` / `pFn` dep in
    any clone decoder / parser module, and no `(v: unknown)` lookup of a nested plain wire-side child. Record it
    here before moving the spec to `docs/done/`.
@@ -146,9 +146,9 @@ switch, so it cannot change generated code; this change makes the parse function
 - Go, `json_composite_test.go`: the decoder and the three clone parsers emit the step 3 body, live and identity
   forms, no loose lookup, no `: any`.
 - Go, `tsannotate_test.go`: a catch binding stays unannotated.
-- Go, a module render test under `target: 'scriptc'` for a plain `rjs` / `prs` entry over a nested object, array,
-  Map and Set: every nested `utl.getRT<…>` names the `I` child key and `(v: W_<id>) => T_<id>`, the entry keeps
-  `(v: unknown)`, and `TestTsSignature_InScopeRowsAreNotLoose` drops the wire-side tags from its still-loose list.
+- Go, `module_typed_lookups_test.go`: under `target: 'scriptc'` a plain entry delegates to its `I` sibling, and a
+  spread tuple type without fixed tuples keeps the loose read (`TestRenderSpreadTuple_SkipsTypedWire`).
+- Go, `json_composite_test.go`: the loose root reads wrap scriptc's shape error (`jdMU`, `jdCO`, `jpMU`).
 - Go, `typed_wire_test.go`: parse throw sites carry `got` and a path for an object, array, Map, Set, tuple and union.
 - JS (`packages/run-types/test/suites/parse/`, next to `JsonParse.test.ts` and its `oracle.ts`):
   per wrong-shape case, `isParseValidationError(err)` and the full message;
@@ -163,12 +163,16 @@ switch, so it cannot change generated code; this change makes the parse function
   mutation of each generated valid value; oracle: the parser throws a parse validation error whose path names a
   location that exists in the mutated JSON, and the decoder throws either that error or returns a value, never a
   raw JS `TypeError`. Soak it long.
+  Shipped as the TE5 rule. The 10 minute soak at entry seed 3264864230 found one new strict type error
+  (`Property 'm0_0' does not exist on type 'never'`: the `got` of a missing required key read the key after the
+  `in` test), fixed with a literal `'undefined'`. The rest fail the same on `main`. The rule starts from wire the
+  parser accepts, since a required `unknown` key holding `undefined` drops out of the JSON.
 
 ## Docs
 
 - `container/website/content/02.runtypes/02.guide/05.parse.md`, existing section "Handling Parse Errors"
-  (example `packages/private-examples/src/guide/parse-errors.ts`) gains the `expected` / `path` / `got` fields and
-  the message format.
+  (example `packages/private-examples/src/guide/parse-errors.ts`) gains the message format and a table of its
+  `expected` / `at` / `got` parts.
 - `container/website/content/02.runtypes/02.guide/04.json-round-trip.md`, existing section "Checking Decoded
   Data" ("Decoders do not validate"): a decoder still does not validate values, but now throws the parse error
   when the JSON shape contradicts a part of the type it converts.
