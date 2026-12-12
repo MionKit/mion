@@ -863,3 +863,27 @@ func TestTypedWire_RukHoistedReadsAssertPresent(t *testing.T) {
 		}
 	}
 }
+
+// Under scriptc a typed record has no slot for a wire key no signature admits, so the decoder refuses it;
+// dropping it would let validation pass on what plain JS refuses.
+func TestTypedWire_UnmatchedRecordKeyThrowsUnderScriptc(t *testing.T) {
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	dateRT := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	record := &reflection.RunType{ID: "trec", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindIndexSignature, Index: makeRef("num"), Child: makeRef("dat")},
+	}}
+	refs := map[string]*reflection.RunType{"num": num, "dat": dateRT, "trec": record}
+	for _, scriptc := range []bool{false, true} {
+		walker := newTypedWireTestWalker(record, "rjs", RestoreFromJsonCloneEmitter{}, refs)
+		walker.FixedTuples = true
+		walker.Scriptc = scriptc
+		code, _, _ := walker.Compile()
+		js := JsText(walker.ContextLines() + code)
+		if got := strings.Contains(js, "throw utl.invalid('never'"); got != scriptc {
+			t.Errorf("scriptc=%v: throws = %v, want %v:\n%s", scriptc, got, scriptc, js)
+		}
+		if got := strings.Contains(js, "] = "+"v["); got == scriptc {
+			t.Errorf("scriptc=%v: raw key copy = %v, want %v:\n%s", scriptc, got, !scriptc, js)
+		}
+	}
+}
