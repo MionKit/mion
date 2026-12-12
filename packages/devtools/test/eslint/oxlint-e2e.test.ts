@@ -38,7 +38,7 @@ describe.runIf(ready)('oxlint end to end (jsPlugins)', () => {
         "import {initClient} from '@mionjs/client';\n" +
         "import {MyApi} from './api';\n" +
         "export const {routes} = initClient<MyApi>({baseURL: ''});\n",
-      // A RuntimeError: the build stops on it, so the lint run fails.
+      // A DevError: the build stops on it, so the lint run fails.
       'symbol.ts': "import {createValidateFn} from '@mionjs/run-types';\n\nexport const isSymbol = createValidateFn<symbol>();\n",
       // A lowered error: the build prints it as a warning, and so must the linter.
       'lowered.ts':
@@ -165,7 +165,7 @@ describe.runIf(ready)('oxlint end to end (jsPlugins)', () => {
 
     // Error findings must fail the commit gate.
     expect(exitCode).toBe(1);
-    expect(stdout).toContain('mion(runtime-error)');
+    expect(stdout).toContain('mion(dev-error)');
     expect(stdout).toContain('[validate-symbol-root]');
     expect(stdout).toContain('[rpc-handler-missing-return-type]');
     expect(stdout).toMatch(/mion\(dev-error\)[^\n]*\[rpc-client-imports-server-value\]/);
@@ -306,7 +306,7 @@ describe.runIf(ready)('oxlint end to end (jsPlugins)', () => {
     expect(exitCode).toBe(1);
     expect(
       diagnostics.some(
-        (diagnostic) => diagnostic.code === 'mion(runtime-error)' && diagnostic.message.includes('[validate-symbol-root]')
+        (diagnostic) => diagnostic.code === 'mion(dev-error)' && diagnostic.message.includes('[validate-symbol-root]')
       )
     ).toBe(true);
     expect(
@@ -455,7 +455,7 @@ describe.runIf(ready)('oxlint end to end with the tsconfig downgradeErrors key',
       '.oxlintrc.json': JSON.stringify({
         categories: {correctness: 'off'},
         jsPlugins: [PLUGIN_DIST],
-        rules: {'mion/error': 'error', 'mion/runtime-error': 'error', 'mion/warning': 'warn'},
+        rules: {'mion/error': 'error', 'mion/runtime-error': 'error', 'mion/dev-error': 'error', 'mion/warning': 'warn'},
         ignorePatterns: ['node_modules/**'],
       }),
     });
@@ -470,7 +470,7 @@ describe.runIf(ready)('oxlint end to end with the tsconfig downgradeErrors key',
     );
     expect(stdout).toContain('mion(warning)');
     expect(stdout).toMatch(/\[validate-symbol-root\].*\(downgraded\)/);
-    expect(stdout).not.toContain('mion(runtime-error)');
+    expect(stdout).not.toContain('mion(dev-error)');
     expect(exitCode).toBe(0);
   });
 
@@ -487,7 +487,7 @@ describe.runIf(ready)('oxlint end to end with the tsconfig downgradeErrors key',
         (error: {stdout?: string; stderr?: string}) => ({stdout: error.stdout ?? '', stderr: error.stderr ?? ''})
       );
       expect(stderr.split('NOPE1').length - 1).toBe(1);
-      expect(stdout).toContain('mion(runtime-error)');
+      expect(stdout).toContain('mion(dev-error)');
       expect(stdout).not.toContain('(downgraded)');
     } finally {
       bad.cleanup();

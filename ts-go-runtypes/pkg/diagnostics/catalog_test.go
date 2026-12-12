@@ -370,23 +370,25 @@ func TestLevelsThatMoved(t *testing.T) {
 		CodeRUKFunctionPropDropped:     LevelWarning, // the clone SHARES the value with the original
 		CodeRUKNonSerializablePropDrop: LevelWarning,
 		CodeUnsafePropertyName:         LevelWarning,
-		// The copy would break its own type, so the function throws instead.
-		CodeRUKSymbolKeyedMember: LevelRuntimeError,
-		CodeRUKPrivateFields:     LevelRuntimeError,
+		// A member removeUnknownKeys cannot copy: the user's type, so a DevError.
+		CodeRUKSymbolKeyedMember: LevelDevError,
+		CodeRUKPrivateFields:     LevelDevError,
 		// `sharedValues: 'refuse'` is the caller's own flag refusing the value.
 		CodeRUKSharedRefused: LevelDevError,
 		// Error, and staying there: no code was produced for the thing.
 		CodeMarkerFreeTypeParameter: LevelError,
 		CodeTypeIdCollision:         LevelError,
 		CodeEmitOutsideRootDir:      LevelError,
-		// A dropped batch still compiles: `batch()` runs and throws `batch-missing-id`.
-		CodeBatchElementNotReadable:     LevelRuntimeError,
-		CodeBatchSourceNotInBatch:       LevelRuntimeError,
-		CodeBatchMapperNotReadable:      LevelRuntimeError,
-		CodeBatchDuplicateRoute:         LevelRuntimeError,
-		CodeBatchMappingParamOutOfRange: LevelRuntimeError,
-		CodeBatchTooManyCombinations:    LevelRuntimeError,
-		// A mion rule or flag refuses the usage, code is still produced: DevError, not RuntimeError.
+		// A batch written in a way the build cannot compile: `batch()` runs and throws `batch-missing-id`.
+		CodeBatchElementNotReadable:     LevelDevError,
+		CodeBatchSourceNotInBatch:       LevelDevError,
+		CodeBatchMapperNotReadable:      LevelDevError,
+		CodeBatchDuplicateRoute:         LevelDevError,
+		CodeBatchMappingParamOutOfRange: LevelDevError,
+		CodeBatchTooManyCombinations:    LevelDevError,
+		// Nothing wrong in the user's batch: a hash collision, a router hidden behind a wrapper.
+		CodeBatchIdCollision: LevelRuntimeError,
+		// The fix is a change to the code the user wrote at the site: DevError.
 		CodeDrizzleSchemaDependency:    LevelDevError, // type-check cost rule, the code works
 		CodeFMTMissingJsRuntime:        LevelDevError,
 		CodeFMTPatternUnsafe:           LevelDevError,
@@ -406,10 +408,16 @@ func TestLevelsThatMoved(t *testing.T) {
 		CodeRouteReturnedErrorType:     LevelDevError,
 		CodeRouteMissingParamType:      LevelDevError,
 		CodeRouteMissingReturnType:     LevelDevError,
-		// Staying RuntimeError: what ships is broken whatever rule found it.
-		CodeMarkerAnyFromUnresolvedImport: LevelRuntimeError, // the type silently became `any`
-		CodeVLSymbolRoot:                  LevelRuntimeError, // an always-throw factory
-		CodeMissingPureFnDep:              LevelRuntimeError, // the call throws, nothing refused it
+		CodeVLSymbolRoot:               LevelDevError, // a type mion cannot handle
+		CodePurityClosure:              LevelDevError,
+		CodeCompTimeArgsNonLiteral:     LevelDevError,
+		CodeDuplicateOverride:          LevelDevError,
+		CodeApiMetaRouteWidened:        LevelDevError,
+		// RuntimeError: what the user wrote is fine, setup, a dependency, a version or a mion bug breaks it.
+		CodeMarkerAnyFromUnresolvedImport: LevelRuntimeError,
+		CodeMissingPureFnDep:              LevelRuntimeError,
+		CodeApiMetaServerVersionMismatch:  LevelRuntimeError,
+		CodeOverrideMissingCfn:            LevelRuntimeError,
 	} {
 		if got := Definitions[code].Level; got != want {
 			t.Errorf("%s: level %d, want %d", code, got, want)

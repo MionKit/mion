@@ -33,7 +33,7 @@ function diag(
     code: 'validate-symbol-root',
     family: Family.Marker,
     severity: Severity.Error,
-    level: Level.RuntimeError,
+    level: Level.DevError,
     site: {filePath, startLine, startCol, ...end},
     related,
   };

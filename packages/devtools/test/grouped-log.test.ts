@@ -29,7 +29,7 @@ describe('formatGrouped', () => {
       code: 'validate-symbol-root',
       family: Family.RunType,
       severity: Severity.Error,
-      level: Level.RuntimeError,
+      level: Level.DevError,
       args: ['Symbol'],
       site: {filePath: 'a.ts', startLine: 3, startCol: 1},
     };

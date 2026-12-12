@@ -306,7 +306,7 @@ describe('MionExtension hooks', () => {
               code: 'validate-symbol-root',
               family: Family.RunType,
               severity: Severity.Error,
-              level: Level.RuntimeError,
+              level: Level.DevError,
               args: ['symbol'],
               site: {filePath: path.join(root, 'src/a.ts'), startLine: 1, startCol: 1},
             },

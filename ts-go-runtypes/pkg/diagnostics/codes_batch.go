@@ -3,8 +3,9 @@ package diagnostics
 // Request-batch codes (rpc-batch-*), raised when a `batch([...])` call (recognised by the InjectBatchId
 // brand on its resolved signature) cannot be read statically, or when two batches collide.
 //
-// Every code is LevelRuntimeError: the call still runs. A dropped site injects no id, so `batch()` throws
-// `batch-missing-id` before any network work; rpc-batch-router-init-hidden 404s every request as `batch-unknown-id`.
+// The call still runs. A dropped site injects no id, so `batch()` throws `batch-missing-id` before any network work:
+// LevelDevError when the batch as written is refused, LevelRuntimeError for a hash collision or a missing mapper module.
+// rpc-batch-router-init-hidden (LevelRuntimeError, a setup problem) 404s every request as `batch-unknown-id`.
 const (
 	// CodeBatchElementNotReadable: runtime-built list, or an item not a `RouteSubRequest` with a literal id. Args: [0] reason.
 	CodeBatchElementNotReadable = "rpc-batch-element-unreadable"
@@ -40,7 +41,7 @@ const (
 
 func init() {
 	for _, definition := range []Definition{
-		{Code: CodeBatchElementNotReadable, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "A `batch()` route list can't be determined at compile time",
+		{Code: CodeBatchElementNotReadable, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Title: "A `batch()` route list can't be determined at compile time",
 			Headline: "This `batch()` route list can't be determined at compile time ({reason}); write the route calls in an array literal, each typed with its route id.",
 			Summary:  "The server only runs batches compiled at build time, so the build must know a `batch()` call's route list. It reads which route each item in `batch([...])` runs from its type: a route call like `routes.users.getById(1)` is typed with its route id, wherever the client comes from (`initClient()`, `inject()`, a composable, `useNuxtApp()`, a helper). It cannot read a list built at runtime (a variable, `.map()`, a spread), a value that is not a route call, or a type that lost the id, such as `RouteSubRequest<any>` or an annotation with a `string` id. Such a batch is never compiled, so the call throws `batch-missing-id`.",
 			Fix: `function getUser(id: number) {
@@ -48,7 +49,7 @@ func init() {
 }
 batch([getUser(1), routes.orders.list()]);`,
 		},
-		{Code: CodeBatchSourceNotInBatch, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "`inputFrom()` source route is not in the batch, or runs after the route it feeds",
+		{Code: CodeBatchSourceNotInBatch, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Title: "`inputFrom()` source route is not in the batch, or runs after the route it feeds",
 			Headline: "`inputFrom()` reads route `{source}` for route `{target}`, but the source is not in this batch or runs after the target; sources must be listed before the routes they feed.",
 			Summary:  "Routes in a batch run in the order you list them, and `inputFrom()` can only read a route that already ran. Put the source route in the same `batch([...])` call, before the route it feeds.",
 			Fix:      "batch([user, routes.orders.list(inputFrom(user, 'toUserId'))]);",
@@ -57,20 +58,20 @@ batch([getUser(1), routes.orders.list()]);`,
 			Headline: "Batch id `{id}` is shared by two different batches; reorder the routes of one of them so the ids no longer collide.",
 			Summary:  "Two different batches got the same id, so the server cannot tell them apart. The id is built from the route order and the input mappings, and this almost never happens. Change the route order of one batch, or split it into two batches.",
 		},
-		{Code: CodeBatchMapperNotReadable, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "`inputFrom()` mapper is not readable at build time",
+		{Code: CodeBatchMapperNotReadable, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Title: "`inputFrom()` mapper is not readable at build time",
 			Headline: "`inputFrom()` mapping is not readable at build time ({reason}); pass an inline arrow function or a string literal mapper name, as an argument of a route call written in the batch or held in a variable.",
 			Summary:  "The mapper you pass to `inputFrom()` must be an inline function, or a string with the name of a mapper registered on the server. A function reference, a computed string or a value from a parameter cannot be read at build time. The build reads a mapping only as an argument of a route call written in the batch or held in a variable, and only when its source and the route it feeds are each one route: one passed through a helper's arguments or written in a ternary arm would be lost.",
 			Fix: `inputFrom(user, (u) => u.id);
 // or the name of a mapper registered on the server
 inputFrom(user, 'toUserId');`,
 		},
-		{Code: CodeBatchDuplicateRoute, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "The same route is listed twice in one `batch()`",
+		{Code: CodeBatchDuplicateRoute, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Title: "The same route is listed twice in one `batch()`",
 			Headline: "Route `{route}` is listed twice in this `batch()`; a batch runs each route once, so drop the duplicate or move it into a second batch.",
 			Summary:  "One batch cannot call the same route twice. Results come back by route, so the second call would replace the first. Keep one call per route, or split the calls into two batches.",
 			Fix: `batch([routes.users.getById(1)]);
 batch([routes.users.getById(2)]);`,
 		},
-		{Code: CodeBatchMappingParamOutOfRange, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "`inputFrom()` sits at an argument position the target route does not declare",
+		{Code: CodeBatchMappingParamOutOfRange, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Title: "`inputFrom()` sits at an argument position the target route does not declare",
 			Headline: "`inputFrom()` sits at argument index {index} of route `{route}`, which declares only {count} parameter(s); move the mapping to an argument the route declares.",
 			Summary:  "The server passes a mapped input at the argument position where you wrote `inputFrom()`, so that position (counted from zero) must be one of the route handler's parameters. Otherwise the server would reject the request at runtime.",
 			Fix: `// getById(id) takes 1 argument
@@ -81,7 +82,7 @@ routes.orders.getById(inputFrom(user, 'toUserId'));`,
 			Summary:  "Each inline `inputFrom(source, (value) => ...)` mapper becomes a pure function the server build copies next to the batch table. This one produced nothing, so the server would answer the batch with a missing mapper error. Fix the pure function errors (`purefn-*`) at its `inputFrom()` call, or use the name of a mapper registered on the server.",
 			Fix:      "inputFrom(user, 'toOrgId')",
 		},
-		{Code: CodeBatchTooManyCombinations, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Title: "A `batch()` may run more route combinations than one call can compile",
+		{Code: CodeBatchTooManyCombinations, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Title: "A `batch()` may run more route combinations than one call can compile",
 			Headline: "This `batch()` may run more than {max} route combinations; split it, or narrow the items that may be more than one route.",
 			Summary:  "An item whose type may be more than one route (a ternary, an `if`, a helper with several returns) makes one batch per combination, and the combinations multiply. Past the limit the batch is not compiled, so the call throws `batch-missing-id`. Split the call into smaller batches, or narrow the items.",
 			Fix: `const user = isAdmin ? routes.admins.getById(id) : routes.users.getById(id);

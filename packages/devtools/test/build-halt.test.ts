@@ -1,4 +1,4 @@
-// On the real plugin and binary: a fatal Error never hides the RuntimeErrors after it, and a bundler whose
+// On the real plugin and binary: a fatal Error never hides the DevErrors after it, and a bundler whose
 // buildStart context has no `warn` or `error` (webpack, rspack, esbuild, bun) still prints and still fails.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import {haltError, type HaltError} from '../src/core/surface.ts';
 import {Family, Level, Severity, type Diagnostic} from '../src/core/protocol.ts';
 import {BIN, callHook, createMarkerProject, hasBinary} from './helpers/inline.ts';
 
-// marker-in-generic-function is a fatal Error, validate-symbol-root a RuntimeError.
+// marker-in-generic-function is a fatal Error, validate-symbol-root a DevError.
 // Both getRunTypeId shapes must resolve.
 const MIXED_SRC = `import {createValidateFn, getRunTypeId} from '@mionjs/run-types';
 export function makeValidator<T>() {
@@ -46,7 +46,7 @@ describe('a build prints every finding, then stops once with the real error', ()
     runtypesRollup({binary: BIN, cwd: dir, tsconfig: 'tsconfig.json', genDir: path.join(dir, '.mion')}) as any;
 
   register(
-    'prints the RuntimeError before the fatal Error stops the build, and the halt carries code, id and loc',
+    'prints the DevError before the fatal Error stops the build, and the halt carries code, id and loc',
     async () => {
       const plugin = makePlugin();
       const warnings: string[] = [];
@@ -160,7 +160,7 @@ describe('haltError', () => {
   const inB: Diagnostic = {
     code: 'validate-symbol-root',
     family: Family.RunType,
-    level: Level.RuntimeError,
+    level: Level.DevError,
     severity: Severity.Error,
     args: ['Symbol'],
     site: {filePath: 'src/b.ts', startLine: 3, startCol: 5},

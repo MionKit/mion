@@ -22,7 +22,8 @@ describe('level routing (one rule per level, never per topic)', () => {
   it('sends Error to mion/error, RuntimeError to mion/runtime-error and DevError to mion/dev-error, whatever the family', () => {
     expect(ruleOf({code: 'marker-in-generic-function', family: Family.Marker, level: Level.Error})).toBe('error');
     expect(ruleOf({code: 'config-lib-missing-base', family: Family.RunType, level: Level.Error})).toBe('error');
-    expect(ruleOf({code: 'validate-symbol-root', level: Level.RuntimeError})).toBe('runtime-error');
+    expect(ruleOf({code: 'marker-any-from-unresolved-import', level: Level.RuntimeError})).toBe('runtime-error');
+    expect(ruleOf({code: 'validate-symbol-root', level: Level.DevError})).toBe('dev-error');
     expect(ruleOf({code: 'rpc-handler-missing-return-type', family: Family.MionRoute, level: Level.DevError})).toBe('dev-error');
     expect(ruleOf({code: 'purefn-uses-yield', family: Family.PureFn, level: Level.DevError})).toBe('dev-error');
   });
@@ -36,7 +37,7 @@ describe('level routing (one rule per level, never per topic)', () => {
   });
 
   it('sends a downgraded finding to mion/warning, with the build note', () => {
-    const report = routeDiagnostic(diagnostic({code: 'validate-symbol-root', level: Level.RuntimeError, downgraded: true}));
+    const report = routeDiagnostic(diagnostic({code: 'validate-symbol-root', level: Level.DevError, downgraded: true}));
     expect(report.ruleName).toBe('warning');
     expect(report.message).toMatch(/^\[validate-symbol-root\] .*\(downgraded\)$/);
     expect(ruleOf({code: 'rpc-handler-throws', level: Level.DevError, downgraded: true})).toBe('warning');

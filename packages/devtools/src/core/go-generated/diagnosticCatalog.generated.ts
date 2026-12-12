@@ -127,7 +127,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'format-invalid-params': {
     headline: 'Invalid type-format params: {reason}',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['reason'],
   },
@@ -147,7 +147,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'format-pattern-unreadable': {
     headline: 'TypeFormat pattern `{pattern}` is a value the build cannot read, so the validator would not check it.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['pattern'],
   },
@@ -226,7 +226,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-prepare-clone-function-root': {
     headline: 'Type `{type}` can never be encoded to JSON: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -238,7 +238,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-prepare-clone-never-root': {
     headline: 'Type `{type}` can never be encoded to JSON: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -251,7 +251,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-prepare-clone-non-data-root': {
     headline: 'Type `{type}` can never be encoded to JSON: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -269,7 +269,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-prepare-clone-symbol-root': {
     headline: 'Type `{type}` can never be encoded to JSON: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -289,7 +289,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-prepare-function-root': {
     headline: 'Type `{type}` can never be encoded to JSON: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -301,7 +301,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-prepare-never-root': {
     headline: 'Type `{type}` can never be encoded to JSON: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -314,7 +314,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-prepare-non-data-root': {
     headline: 'Type `{type}` can never be encoded to JSON: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -332,7 +332,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-prepare-symbol-root': {
     headline: 'Type `{type}` can never be encoded to JSON: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -352,7 +352,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-restore-function-root': {
     headline: 'Type `{type}` can never be decoded from JSON: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -364,7 +364,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-restore-never-root': {
     headline: 'Type `{type}` can never be decoded from JSON: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -377,7 +377,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-restore-non-data-root': {
     headline: 'Type `{type}` can never be decoded from JSON: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -395,7 +395,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-restore-symbol-root': {
     headline: 'Type `{type}` can never be decoded from JSON: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -430,25 +430,25 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'marker-comptime-arg-forbidden-construct': {
     headline:
       '`CompTimeArgs<T>` literal contains a forbidden construct ({construct}). Only literals and nested literals are allowed.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
     slots: ['construct'],
   },
   'marker-comptime-arg-not-literal': {
     headline:
       '`CompTimeArgs<T>` argument must be a literal at the call site, or a `const` whose initializer is itself entirely literal (a same-module or imported `const` both work).',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
   },
   'marker-comptime-arg-too-deep': {
     headline: '`CompTimeArgs<T>` literal nesting exceeds the depth cap (16), refactor to flatten.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
   },
   'marker-comptime-arg-widened-const': {
     headline:
       '`CompTimeArgs<T>` value comes from a `const` with a widened (non-literal) member ({member}); declare the const `as const`.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
     slots: ['member'],
   },
@@ -494,7 +494,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'marker-scriptc-class-registrations-differ': {
     headline:
       "`registerClassSerializer({class})` passes different handler halves than the first registration of the class ({first}), so it is ignored when `target` is `'scriptc'`.",
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
     slots: ['class', 'first'],
   },
@@ -568,7 +568,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'override-duplicate': {
     headline: 'Duplicate override for `{key}`: there can be exactly one override per (type, function).',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
     slots: ['key'],
   },
@@ -604,7 +604,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'purefn-dependency-not-id': {
     headline: '`{namespace}.{fn}` dependency argument must be a pure-fn id.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'purefn',
     slots: ['namespace', 'fn'],
   },
@@ -628,12 +628,12 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'purefn-imported-or-exported': {
     headline: '`PureFunction<F>` literal must not be imported or exported: the compiled copy must be the only one that can run.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
   },
   'purefn-not-inline': {
     headline: '`PureFunction<F>` argument must be an INLINE arrow or function expression.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
   },
   'purefn-not-registered': {
@@ -651,7 +651,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'purefn-reads-outer-variable': {
     headline:
       "`{name}` is captured from outer scope inside a pure-fn factory; pure functions can't reach outside their own body.",
-    level: 'runtimeError',
+    level: 'devError',
     family: 'purefn',
     slots: ['name'],
   },
@@ -681,7 +681,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'purefn-uses-await': {
     headline: '`async`/`await` is not allowed inside a pure-fn factory body.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'purefn',
   },
   'purefn-uses-dynamic-import': {
@@ -691,7 +691,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'purefn-uses-this': {
     headline: "`this` is not allowed inside a pure-fn factory body; pure functions can't depend on a calling context.",
-    level: 'runtimeError',
+    level: 'devError',
     family: 'purefn',
   },
   'purefn-uses-yield': {
@@ -702,21 +702,21 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'rpc-batch-argument-out-of-range': {
     headline:
       '`inputFrom()` sits at argument index {index} of route `{route}`, which declares only {count} parameter(s); move the mapping to an argument the route declares.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
     slots: ['index', 'route', 'count'],
   },
   'rpc-batch-duplicate-route': {
     headline:
       'Route `{route}` is listed twice in this `batch()`; a batch runs each route once, so drop the duplicate or move it into a second batch.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
     slots: ['route'],
   },
   'rpc-batch-element-unreadable': {
     headline:
       "This `batch()` route list can't be determined at compile time ({reason}); write the route calls in an array literal, each typed with its route id.",
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
     slots: ['reason'],
   },
@@ -736,7 +736,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'rpc-batch-mapper-unreadable': {
     headline:
       '`inputFrom()` mapping is not readable at build time ({reason}); pass an inline arrow function or a string literal mapper name, as an argument of a route call written in the batch or held in a variable.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
     slots: ['reason'],
   },
@@ -750,14 +750,14 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'rpc-batch-source-not-before': {
     headline:
       '`inputFrom()` reads route `{source}` for route `{target}`, but the source is not in this batch or runs after the target; sources must be listed before the routes they feed.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
     slots: ['source', 'target'],
   },
   'rpc-batch-too-many-combinations': {
     headline:
       'This `batch()` may run more than {max} route combinations; split it, or narrow the items that may be more than one route.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
     slots: ['max'],
   },
@@ -816,7 +816,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'rpc-client-route-id-widened': {
     headline:
       'The route id at this call is `string` (a generic helper erased it), so nothing is bundled for it, and this client never sets up `useFetchMetadata`: the call fails.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'marker',
   },
   'rpc-client-route-id-widened-fetched': {
@@ -958,13 +958,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'unknown-keys-object-union': {
     headline:
       '`removeUnknownKeys` does not support unions with object members: the emitter cannot know which declared shape to rebuild at runtime.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
   },
   'unknown-keys-private-fields': {
     headline:
       'The {target} has `#private` fields, which only its constructor can create: a copy would break its methods, so the function always throws.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['target'],
   },
@@ -984,7 +984,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'unknown-keys-symbol-key': {
     headline:
       'Symbol-keyed {target} cannot be copied: the generated code cannot name your symbol, so the function always throws.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['target'],
   },
@@ -1008,7 +1008,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'validate-function-root': {
     headline: 'Type `{type}` can never be validated: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -1027,7 +1027,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'validate-non-data-root': {
     headline: 'Type `{type}` can never be validated: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -1046,7 +1046,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'validate-symbol-root': {
     headline: 'Type `{type}` can never be validated: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -1071,7 +1071,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'validation-errors-function-root': {
     headline: 'Type `{type}` can never be validated: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -1090,7 +1090,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'validation-errors-non-data-root': {
     headline: 'Type `{type}` can never be validated: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },
@@ -1109,7 +1109,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'validation-errors-symbol-root': {
     headline: 'Type `{type}` can never be validated: the generated function will always fail.',
-    level: 'runtimeError',
+    level: 'devError',
     family: 'runtype',
     slots: ['type'],
   },

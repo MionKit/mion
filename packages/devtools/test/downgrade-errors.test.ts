@@ -676,19 +676,20 @@ describe('downgradeErrors — Error-severity diagnostics fail the build in every
   });
 });
 
-// The dev server is the ONE lane a RuntimeError never halts: the code is
+// The dev server is the ONE lane a DevError or RuntimeError never halts: the code is
 // written, it throws when called, and the developer is mid-edit, so the finding
 // is reported and the server keeps running. Vite says which lane it is through
 // its resolved config: `serve` in `development` is the dev server; vitest runs
 // `serve` in `test` mode and is a build lane; `build` is a build lane. A fatal
 // Error halts everywhere regardless: no code was produced for that piece.
-describe('the dev server reports a RuntimeError without halting; every build lane halts', () => {
+describe('the dev server reports a DevError or RuntimeError without halting; every build lane halts', () => {
   const register = hasBinary() ? it : it.skip;
 
   beforeAll(() => {
     writeFixture(ERROR_DIR, ERROR_ENTRY_SRC);
     writeFixture(COLLISION_DIR, COLLISION_ENTRY_SRC, TSCONFIG_HASHLENGTH1_SRC);
     writeFixture(DEV_ERROR_DIR, DEV_ERROR_ENTRY_SRC);
+    writeFixture(UNRESOLVED_DIR, UNRESOLVED_IMPORT_SRC);
   });
   afterAll(() => fs.rmSync(FIXTURE_DIR, {recursive: true, force: true}));
 
@@ -707,7 +708,7 @@ describe('the dev server reports a RuntimeError without halting; every build lan
     return plugin;
   }
 
-  register('vite serve (development): a RuntimeError is reported as an error and the build goes on', async () => {
+  register('vite serve (development): a DevError is reported as an error and the build goes on', async () => {
     const plugin = makeVitePlugin(ERROR_DIR, 'serve', 'development');
     const ctx = makeCtx();
     try {
@@ -777,6 +778,29 @@ describe('the dev server reports a RuntimeError without halting; every build lan
     const ctx = makeCtx();
     try {
       await expect(callHook(plugin.buildStart, ctx) as Promise<void>).rejects.toThrow(/build stopped on \d+ mion error/);
+    } finally {
+      await callHook(plugin.buildEnd, ctx);
+    }
+  });
+
+  // validate-symbol-root above is a DevError; a RuntimeError takes the same lanes.
+  register('a RuntimeError (marker-any-from-unresolved-import) is reported on the dev server without halting', async () => {
+    const plugin = makeVitePlugin(UNRESOLVED_DIR, 'serve', 'development');
+    const ctx = makeCtx();
+    try {
+      await callHook(plugin.buildStart, ctx);
+      expect(devLog.join('\n')).toContain('error marker-any-from-unresolved-import');
+    } finally {
+      await callHook(plugin.buildEnd, ctx);
+    }
+  });
+
+  register('downgradeErrors lowers a RuntimeError to a warning, so the build goes on', async () => {
+    const plugin = makePlugin(UNRESOLVED_DIR, {downgradeErrors: ['marker-any-from-unresolved-import']});
+    const ctx = makeCtx();
+    try {
+      await callHook(plugin.buildStart, ctx);
+      expect(ctx.warnings.join('\n')).toContain('warning marker-any-from-unresolved-import');
     } finally {
       await callHook(plugin.buildEnd, ctx);
     }

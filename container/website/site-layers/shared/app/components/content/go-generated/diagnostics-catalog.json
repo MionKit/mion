@@ -135,7 +135,7 @@
     {
       "code": "marker-comptime-arg-forbidden-construct",
       "subsystem": "markers",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "`CompTimeArgs<T>` literal contains a forbidden construct ({construct}). Only literals and nested literals are allowed.",
       "summary": "Every part of a `CompTimeArgs<T>` literal must be a string, number, bigint, boolean, `null`, `undefined`, regex, arrow function, object or array literal, a `const` that points to one, or a namespace import's member (`GEN.lastName`, an exported `const`). Computed property names, function calls, ternaries and template strings with `${}` are rejected. A spread works only on a `const` (or imported) object literal inside an object, or an array literal inside an array. If the value is only known at runtime, use the untracked version of the function: `getPureFnByKey`, `hasPureFnByKey` and `getCompiledPureFnByKey` instead of `getPureFn`, `hasPureFn` and `getCompiledPureFn`.",
       "fix": "const base = {strict: true} as const;\nconst options = {...base, mode: 'unsafe'} as const;",
@@ -144,7 +144,7 @@
     {
       "code": "marker-comptime-arg-not-literal",
       "subsystem": "markers",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "`CompTimeArgs<T>` argument must be a literal at the call site, or a `const` whose initializer is itself entirely literal (a same-module or imported `const` both work).",
       "summary": "The build reads a `CompTimeArgs<T>` argument from your source, so it must be a literal or a `const` whose value is all literals, declared in the same file or imported, or a namespace import's member (`GEN.lastName`). Function calls, other property access, ternaries and `let` or `var` variables cannot be read, and an object `const` needs `as const` (marker-comptime-arg-widened-const). If the value is only known at runtime, use the untracked version of the function: `getPureFnByKey`, `hasPureFnByKey` and `getCompiledPureFnByKey` instead of `getPureFn`, `hasPureFn` and `getCompiledPureFn`.",
       "fix": "const isUser = createValidateFn<User>(undefined, {mode: 'unsafe'});\n\n// or a const of literals, here or in another module\nconst opts = {mode: 'unsafe'} as const;\nconst isUserToo = createValidateFn<User>(undefined, opts);",
@@ -153,7 +153,7 @@
     {
       "code": "marker-comptime-arg-too-deep",
       "subsystem": "markers",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "`CompTimeArgs<T>` literal nesting exceeds the depth cap (16), refactor to flatten.",
       "summary": "A `CompTimeArgs<T>` literal can nest at most 16 levels deep. Flatten it, or split it into several smaller `CompTimeArgs<T>` arguments.",
       "fix": null,
@@ -162,7 +162,7 @@
     {
       "code": "marker-comptime-arg-widened-const",
       "subsystem": "markers",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "`CompTimeArgs<T>` value comes from a `const` with a widened (non-literal) member ({member}); declare the const `as const`.",
       "summary": "A `const` passed as a `CompTimeArgs` or `CompTimeFnArgs` argument (a whole options object, or a builder child) must keep literal types. Without `as const`, `{strategy: 'mutate'}` widens to `{strategy: string}`, and TypeScript can pick one function variant while the build injects another. Add `as const` to the declaration.",
       "fix": "const preset = {strategy: 'mutate'} as const;\ncreateJsonEncoderFn(undefined, preset);",
@@ -225,7 +225,7 @@
     {
       "code": "marker-scriptc-class-registrations-differ",
       "subsystem": "markers",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "`registerClassSerializer({class})` passes different handler halves than the first registration of the class ({first}), so it is ignored when `target` is `'scriptc'`.",
       "summary": "Under `target: 'scriptc'` a class gets one typed handler, shaped by its first registration: which of `serialize` and `deserialize` it has, and what `serialize` returns. A later call with another shape is not compiled into it, so its handler never runs in the native binary. Register each class once, or give every registration the same halves.",
       "fix": "import {registerClassSerializer} from '@mionjs/run-types/runtime';\nexport class Point { x = 0; y = 0; }\nregisterClassSerializer(Point, {deserialize: (data) => Object.assign(new Point(), data)});",
@@ -405,7 +405,7 @@
     {
       "code": "validate-function-root",
       "subsystem": "validation",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be validated: the generated function will always fail.",
       "summary": "Your type is a function, a method, or an interface with a call signature. A function is code, not data. Validate what it takes or returns instead.",
       "fix": "const isArgs = createValidateFn<Parameters<typeof handler>>();\nconst isResult = createValidateFn<Awaited<ReturnType<typeof handler>>>();",
@@ -432,7 +432,7 @@
     {
       "code": "validate-non-data-root",
       "subsystem": "validation",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be validated: the generated function will always fail.",
       "summary": "Your type is a built-in class with no JSON form, such as `URLSearchParams`, `Intl.DateTimeFormat`, `WeakMap`, `Promise`, `RegExp`, `Buffer` or a typed array like `Uint8Array`. Only `Date`, `Map`, `Set`, `URL` and the Temporal types are supported. Validate plain data instead, or convert the value first (`params.toString()`, `Array.from(bytes)`).",
       "fix": "const bytes = Array.from(myUint8Array);\nconst isData = createValidateFn<number[]>();",
@@ -459,7 +459,7 @@
     {
       "code": "validate-symbol-root",
       "subsystem": "validation",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be validated: the generated function will always fail.",
       "summary": "Your type is a `symbol`, or one named symbol such as `typeof mySymbol`. A symbol's identity is lost when it crosses a network, a worker or a process. Use a string union instead.",
       "fix": "type Status = 'pending' | 'active' | 'done';",
@@ -495,7 +495,7 @@
     {
       "code": "validation-errors-function-root",
       "subsystem": "validation",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be validated: the generated function will always fail.",
       "summary": "Same as `validate-function-root`, for `createGetValidationErrorsFn`. Your type is a function, a method, or an interface with a call signature, which is code, not data. Check what it takes or returns instead.",
       "fix": "const argsErrors = createGetValidationErrorsFn<Parameters<typeof handler>>();\nconst resultErrors = createGetValidationErrorsFn<Awaited<ReturnType<typeof handler>>>();",
@@ -522,7 +522,7 @@
     {
       "code": "validation-errors-non-data-root",
       "subsystem": "validation",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be validated: the generated function will always fail.",
       "summary": "Same as `validate-non-data-root`, for `createGetValidationErrorsFn`. Your type is a built-in class with no JSON form, such as `URLSearchParams`, `Intl.DateTimeFormat`, `WeakMap`, `Promise`, `RegExp`, `Buffer` or a typed array like `Uint8Array`. Only `Date`, `Map`, `Set`, `URL` and the Temporal types are supported. Check plain data instead, or convert the value first (`params.toString()`, `Array.from(bytes)`).",
       "fix": "const bytes = Array.from(myUint8Array);\nconst errorsOf = createGetValidationErrorsFn<number[]>();",
@@ -549,7 +549,7 @@
     {
       "code": "validation-errors-symbol-root",
       "subsystem": "validation",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be validated: the generated function will always fail.",
       "summary": "Same as `validate-symbol-root`, for `createGetValidationErrorsFn`. Your type is a `symbol`, or one named symbol such as `typeof mySymbol`, and each symbol's identity is lost when it crosses a network, a worker or a process. Use a string union instead.",
       "fix": "type Status = 'pending' | 'active' | 'done';",
@@ -585,7 +585,7 @@
     {
       "code": "json-prepare-clone-function-root",
       "subsystem": "serialization",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
       "summary": "A function has no JSON form, so there is nothing to encode. Use the data the function returns. A method or function property inside an object is dropped instead (json-prepare-clone-method-dropped, or json-prepare-clone-function-property-dropped when optional or in a union member).",
       "fix": "interface User {\n  name: string; // not getName: () => string\n}",
@@ -603,7 +603,7 @@
     {
       "code": "json-prepare-clone-never-root",
       "subsystem": "serialization",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
       "summary": "Your type resolves to `never`, so no value can ever match it and there is nothing to encode. Use a concrete type that matches your data, or `unknown` if you accept any value and check it before use. A `never` property inside an object is dropped instead (json-prepare-clone-non-data-property-dropped).",
       "fix": "type Tag = 'pending' | 'active' | 'done';\n// or, to accept any value:\ntype AnyTag = unknown; // check it before use",
@@ -621,7 +621,7 @@
     {
       "code": "json-prepare-clone-non-data-root",
       "subsystem": "serialization",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
       "summary": "Standard library classes have no JSON form, except `Date`, `Map`, `Set`, `URL` and the Temporal types. When your type is `URLSearchParams`, `Intl.DateTimeFormat`, `WeakMap`, `Promise`, `RegExp`, a typed array or `Buffer` (or an array of them), there is nothing to encode. Convert the value to plain data, like a string for a `URLSearchParams` or a number array for a typed array. Inside an object, such a property is dropped instead (json-prepare-clone-non-data-property-dropped).",
       "fix": "const query: string = yourParams.toString(); // not a URLSearchParams\nconst bytes: number[] = Array.from(yourBuffer); // not a typed array",
@@ -648,7 +648,7 @@
     {
       "code": "json-prepare-clone-symbol-root",
       "subsystem": "serialization",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
       "summary": "A `symbol`'s identity is lost in JSON, so it cannot be encoded. Use a string instead, often a union of string literals. A symbol property inside an object is dropped instead (json-prepare-clone-non-data-property-dropped).",
       "fix": "type Status = 'pending' | 'active' | 'done'; // not symbol",
@@ -675,7 +675,7 @@
     {
       "code": "json-prepare-function-root",
       "subsystem": "serialization",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
       "summary": "A function has no JSON form, so there is nothing to encode. Use the data the function returns. A method or function property inside an object is dropped instead (json-prepare-method-dropped, or json-prepare-function-property-dropped when optional or in a union member).",
       "fix": "interface User {\n  name: string; // not getName: () => string\n}",
@@ -693,7 +693,7 @@
     {
       "code": "json-prepare-never-root",
       "subsystem": "serialization",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
       "summary": "Your type resolves to `never`, so no value can ever match it and there is nothing to encode. Use a concrete type that matches your data, or `unknown` if you accept any value and check it before use. A `never` property inside an object is dropped instead (json-prepare-non-data-property-dropped).",
       "fix": "type Tag = 'pending' | 'active' | 'done';\n// or, to accept any value:\ntype AnyTag = unknown; // check it before use",
@@ -711,7 +711,7 @@
     {
       "code": "json-prepare-non-data-root",
       "subsystem": "serialization",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
       "summary": "Standard library classes have no JSON form, except `Date`, `Map`, `Set`, `URL` and the Temporal types. When your type is `URLSearchParams`, `Intl.DateTimeFormat`, `WeakMap`, `Promise`, `RegExp`, a typed array or `Buffer` (or an array of them), there is nothing to encode. Convert the value to plain data, like a string for a `URLSearchParams` or a number array for a typed array. Inside an object, such a property is dropped instead (json-prepare-non-data-property-dropped).",
       "fix": "const query: string = yourParams.toString(); // not a URLSearchParams\nconst bytes: number[] = Array.from(yourBuffer); // not a typed array",
@@ -738,7 +738,7 @@
     {
       "code": "json-prepare-symbol-root",
       "subsystem": "serialization",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be encoded to JSON: the generated function will always fail.",
       "summary": "A `symbol`'s identity is lost in JSON, so it cannot be encoded. Use a string instead, often a union of string literals. A symbol property inside an object is dropped instead (json-prepare-non-data-property-dropped).",
       "fix": "type Status = 'pending' | 'active' | 'done'; // not symbol",
@@ -765,7 +765,7 @@
     {
       "code": "json-restore-function-root",
       "subsystem": "serialization",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be decoded from JSON: the generated function will always fail.",
       "summary": "A function has no JSON form, so there is nothing to decode. Use the data the function returns. A method or function property inside an object is dropped instead (json-restore-method-dropped, or json-restore-function-property-dropped when optional or in a union member).",
       "fix": "interface User {\n  name: string; // not getName: () => string\n}",
@@ -783,7 +783,7 @@
     {
       "code": "json-restore-never-root",
       "subsystem": "serialization",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be decoded from JSON: the generated function will always fail.",
       "summary": "Your type resolves to `never`, so no value can ever match it and there is nothing to decode. Use a concrete type that matches your data, or `unknown` if you accept any value and check it before use. A `never` property inside an object is dropped instead (json-restore-non-data-property-dropped).",
       "fix": "type Tag = 'pending' | 'active' | 'done';\n// or, to accept any value:\ntype AnyTag = unknown; // check it before use",
@@ -801,7 +801,7 @@
     {
       "code": "json-restore-non-data-root",
       "subsystem": "serialization",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be decoded from JSON: the generated function will always fail.",
       "summary": "Standard library classes have no JSON form, except `Date`, `Map`, `Set`, `URL` and the Temporal types. When your type is `URLSearchParams`, `Intl.DateTimeFormat`, `WeakMap`, `Promise`, `RegExp`, a typed array or `Buffer` (or an array of them), there is nothing to decode. Convert the value to plain data, like a string for a `URLSearchParams` or a number array for a typed array. Inside an object, such a property is dropped instead (json-restore-non-data-property-dropped).",
       "fix": "const query: string = yourParams.toString(); // not a URLSearchParams\nconst bytes: number[] = Array.from(yourBuffer); // not a typed array",
@@ -828,7 +828,7 @@
     {
       "code": "json-restore-symbol-root",
       "subsystem": "serialization",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Type `{type}` can never be decoded from JSON: the generated function will always fail.",
       "summary": "A `symbol`'s identity is lost in JSON, so it cannot be decoded. Use a string instead, often a union of string literals. A symbol property inside an object is dropped instead (json-restore-non-data-property-dropped).",
       "fix": "type Status = 'pending' | 'active' | 'done'; // not symbol",
@@ -873,7 +873,7 @@
     {
       "code": "unknown-keys-object-union",
       "subsystem": "unknown-keys",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "`removeUnknownKeys` does not support unions with object members: the emitter cannot know which declared shape to rebuild at runtime.",
       "summary": "`removeUnknownKeys` rebuilds a value from its declared shape, and for a union of objects it cannot tell which member the value matches, so the function throws rather than keep unknown keys. Narrow the value first and use one `createRemoveUnknownKeysFn<Member>()` per member, or turn the union into one object with optional properties.",
       "fix": "const removeCatKeys = createRemoveUnknownKeysFn<Cat>();\nconst removeDogKeys = createRemoveUnknownKeysFn<Dog>();",
@@ -882,7 +882,7 @@
     {
       "code": "unknown-keys-private-fields",
       "subsystem": "unknown-keys",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "The {target} has `#private` fields, which only its constructor can create: a copy would break its methods, so the function always throws.",
       "summary": "A class copy keeps the input's prototype but never runs the constructor, and only the constructor can create `#private` fields. A method reading one would throw on the copy, so the function always throws instead. Use TypeScript `private` instead of `#`, or register `overrideRemoveUnknownKeys<T>()` to build the copy yourself.",
       "fix": "class Counter { private count = 0; }",
@@ -909,7 +909,7 @@
     {
       "code": "unknown-keys-symbol-key",
       "subsystem": "unknown-keys",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Symbol-keyed {target} cannot be copied: the generated code cannot name your symbol, so the function always throws.",
       "summary": "The copy is typed as your type, so it must have the symbol-keyed property too. The generated code cannot name a symbol from your code, and copying every symbol on the input would keep undeclared ones, so the function always throws. Use a string key, or a `[key: symbol]: V` index signature, whose keys are all copied. Symbol-keyed class methods are fine: they stay on the prototype.",
       "fix": "interface Item { id: string; tag: string }",
@@ -936,7 +936,7 @@
     {
       "code": "format-invalid-params",
       "subsystem": "formats",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Invalid type-format params: {reason}",
       "summary": "A format's settings break one of its rules, so its validator would be wrong or would throw. The message names the rule, for example `length` used with `minLength` or `maxLength`, `maxLength` below `minLength`, more than 100 `allowedValues`, or a `pattern` that is not a valid JavaScript regex. A string format takes only one of `pattern`, `allowedChars`, `disallowedChars`, `allowedValues` or `disallowedValues`, and `disallowedChars` or `disallowedValues` need `mockSamples` or a `generator`. Change the settings the message names.",
       "fix": null,
@@ -963,7 +963,7 @@
     {
       "code": "format-pattern-unreadable",
       "subsystem": "formats",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "TypeFormat pattern `{pattern}` is a value the build cannot read, so the validator would not check it.",
       "summary": "The build reads a `pattern` from its type. A RegExp value, or a const typed as plain `FormatPattern`, keeps no source in its type, and a `.d.ts` keeps only the type. The validator would then not check the pattern at all. Use a `registerFormatPattern` const without a type annotation, or write the source as a literal.",
       "fix": "const sku = registerFormatPattern({source: '^[A-Z]{3}-[0-9]{4}$'});\ntype Sku = String<{pattern: typeof sku}>;\n// or\ntype Sku = String<{pattern: {source: '^[A-Z]{3}-[0-9]{4}$'}}>;",
@@ -1044,7 +1044,7 @@
     {
       "code": "purefn-dependency-not-id",
       "subsystem": "pure-functions",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "`{namespace}.{fn}` dependency argument must be a pure-fn id.",
       "summary": "`utl.usePureFn` and `utl.getPureFn` need a fixed id, so the build can check that the pure function is registered and write the id into the output. Pass the value a registration returned, imported from a file in this build, or a string literal.",
       "fix": "import {slugify} from './slug';\nconst myFn = registerPureFnFactory((utl) => (input) => utl.usePureFn(slugify)(input));",
@@ -1080,7 +1080,7 @@
     {
       "code": "purefn-imported-or-exported",
       "subsystem": "pure-functions",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "`PureFunction<F>` literal must not be imported or exported: the compiled copy must be the only one that can run.",
       "summary": "A `PureFunction<F>` function cannot be imported from or exported to another module. The build compiles the body, and if the original stayed reachable, a caller could run it and get different behaviour from the compiled copy. Write the function inline at the call (a named function is not allowed either, see purefn-not-inline).",
       "fix": "registerValidator((v: unknown) => typeof v === 'string');",
@@ -1089,7 +1089,7 @@
     {
       "code": "purefn-not-inline",
       "subsystem": "pure-functions",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "`PureFunction<F>` argument must be an INLINE arrow or function expression.",
       "summary": "Write the `PureFunction<F>` function inline at the call, as an arrow or function expression. A named function, even a private `const f = ...` or `function f() {}`, is rejected: the build compiles the body ahead of time, and the compiled copy must be the only one that can run. An imported or exported function is reported as purefn-imported-or-exported.",
       "fix": "registerValidator((v: unknown) => typeof v === 'string');",
@@ -1116,7 +1116,7 @@
     {
       "code": "purefn-reads-outer-variable",
       "subsystem": "pure-functions",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "`{name}` is captured from outer scope inside a pure-fn factory; pure functions can't reach outside their own body.",
       "summary": "The build copies a factory's body without the scope around it, so a variable from outside becomes `undefined` at runtime. Pass it in as a parameter, write its value inside the body if it is a constant, or call another pure function through `utl.getPureFn` and its id.",
       "fix": "import {slugify} from './slug';\n// pass the value in\nconst withRate = registerPureFnFactory((utl) => (rate, value) => value * rate);\n// or reach another pure function by its id\nconst toSlug = registerPureFnFactory((utl) => (value) => utl.getPureFn(slugify)(value));",
@@ -1161,7 +1161,7 @@
     {
       "code": "purefn-uses-await",
       "subsystem": "pure-functions",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "`async`/`await` is not allowed inside a pure-fn factory body.",
       "summary": "A pure function must run synchronously so the build can call it at compile time, and `async` returns a Promise that only resolves at runtime. Make the factory synchronous and do the async work in the caller.",
       "fix": "const myFn = registerPureFnFactory((utl) => {\n  return (resolvedValue) => transform(resolvedValue);\n});",
@@ -1179,7 +1179,7 @@
     {
       "code": "purefn-uses-this",
       "subsystem": "pure-functions",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "`this` is not allowed inside a pure-fn factory body; pure functions can't depend on a calling context.",
       "summary": "A pure function is built on its own at build time, so there is no `this` to bind. Pass the value in as a parameter, or move the function out of the class or object method that owns `this`.",
       "fix": "const myFn = registerPureFnFactory((utl) => (self, input) => {\n  return self.field + input;\n});",
@@ -1197,7 +1197,7 @@
     {
       "code": "override-duplicate",
       "subsystem": "overrides",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Duplicate override for `{key}`: there can be exactly one override per (type, function).",
       "summary": "Two `overrideX<T>()` calls target the same type and the same function, for example two `overrideValidate<User>()`. Which one wins would depend on the order your code is read, so the second one is rejected whatever its body. The Related line points at the first one. Keep one override and merge the logic into it.",
       "fix": "overrideValidate<User>((utl) => (value) => checkA(value) && checkB(value));",
@@ -1296,7 +1296,7 @@
     {
       "code": "rpc-batch-argument-out-of-range",
       "subsystem": "batches",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "`inputFrom()` sits at argument index {index} of route `{route}`, which declares only {count} parameter(s); move the mapping to an argument the route declares.",
       "summary": "The server passes a mapped input at the argument position where you wrote `inputFrom()`, so that position (counted from zero) must be one of the route handler's parameters. Otherwise the server would reject the request at runtime.",
       "fix": "// getById(id) takes 1 argument\nroutes.orders.getById(inputFrom(user, 'toUserId'));",
@@ -1305,7 +1305,7 @@
     {
       "code": "rpc-batch-duplicate-route",
       "subsystem": "batches",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "Route `{route}` is listed twice in this `batch()`; a batch runs each route once, so drop the duplicate or move it into a second batch.",
       "summary": "One batch cannot call the same route twice. Results come back by route, so the second call would replace the first. Keep one call per route, or split the calls into two batches.",
       "fix": "batch([routes.users.getById(1)]);\nbatch([routes.users.getById(2)]);",
@@ -1314,7 +1314,7 @@
     {
       "code": "rpc-batch-element-unreadable",
       "subsystem": "batches",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "This `batch()` route list can't be determined at compile time ({reason}); write the route calls in an array literal, each typed with its route id.",
       "summary": "The server only runs batches compiled at build time, so the build must know a `batch()` call's route list. It reads which route each item in `batch([...])` runs from its type: a route call like `routes.users.getById(1)` is typed with its route id, wherever the client comes from (`initClient()`, `inject()`, a composable, `useNuxtApp()`, a helper). It cannot read a list built at runtime (a variable, `.map()`, a spread), a value that is not a route call, or a type that lost the id, such as `RouteSubRequest<any>` or an annotation with a `string` id. Such a batch is never compiled, so the call throws `batch-missing-id`.",
       "fix": "function getUser(id: number) {\n  return routes.users.getById(id); // inferred: keeps the route id\n}\nbatch([getUser(1), routes.orders.list()]);",
@@ -1341,7 +1341,7 @@
     {
       "code": "rpc-batch-mapper-unreadable",
       "subsystem": "batches",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "`inputFrom()` mapping is not readable at build time ({reason}); pass an inline arrow function or a string literal mapper name, as an argument of a route call written in the batch or held in a variable.",
       "summary": "The mapper you pass to `inputFrom()` must be an inline function, or a string with the name of a mapper registered on the server. A function reference, a computed string or a value from a parameter cannot be read at build time. The build reads a mapping only as an argument of a route call written in the batch or held in a variable, and only when its source and the route it feeds are each one route: one passed through a helper's arguments or written in a ternary arm would be lost.",
       "fix": "inputFrom(user, (u) => u.id);\n// or the name of a mapper registered on the server\ninputFrom(user, 'toUserId');",
@@ -1359,7 +1359,7 @@
     {
       "code": "rpc-batch-source-not-before",
       "subsystem": "batches",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "`inputFrom()` reads route `{source}` for route `{target}`, but the source is not in this batch or runs after the target; sources must be listed before the routes they feed.",
       "summary": "Routes in a batch run in the order you list them, and `inputFrom()` can only read a route that already ran. Put the source route in the same `batch([...])` call, before the route it feeds.",
       "fix": "batch([user, routes.orders.list(inputFrom(user, 'toUserId'))]);",
@@ -1368,7 +1368,7 @@
     {
       "code": "rpc-batch-too-many-combinations",
       "subsystem": "batches",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "This `batch()` may run more than {max} route combinations; split it, or narrow the items that may be more than one route.",
       "summary": "An item whose type may be more than one route (a ternary, an `if`, a helper with several returns) makes one batch per combination, and the combinations multiply. Past the limit the batch is not compiled, so the call throws `batch-missing-id`. Split the call into smaller batches, or narrow the items.",
       "fix": "const user = isAdmin ? routes.admins.getById(id) : routes.users.getById(id);\nbatch([user, routes.orders.list()]);",
@@ -1449,7 +1449,7 @@
     {
       "code": "rpc-client-route-id-widened",
       "subsystem": "clients",
-      "level": "runtimeError",
+      "level": "devError",
       "headline": "The route id at this call is `string` (a generic helper erased it), so nothing is bundled for it, and this client never sets up `useFetchMetadata`: the call fails.",
       "summary": "A helper typed with `RouteSubRequest<any>` widens the route id to `string`, so the build cannot bundle the call inside it, and with no `useFetchMetadata` set up that call fails. Keep the route id through a generic helper, or move the call out of it. Or set up `useFetchMetadata` so the call asks the server for the route. That builds functions at runtime, which a strict Content Security Policy blocks.",
       "fix": "function run<S extends RouteSubRequest<any>>(sub: S) { return sub.call() }\n// or fetch the route from the server\nuseFetchMetadata(middlewares.mionFetchMetadata);",

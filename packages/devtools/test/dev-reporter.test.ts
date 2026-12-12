@@ -1,5 +1,5 @@
 // A real vite dev server prints only what breaks running code, once per session, without clearing the terminal.
-// A RuntimeError added by an edit used to be lost: the edit handler read only the scan, not the regenerated program.
+// A DevError added by an edit used to be lost: the edit handler read only the scan, not the regenerated program.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,7 +27,7 @@ export const idStatic = getRunTypeId<{name: string}>();
 const sample = {name: 'Ada'};
 export const idReflected = getRunTypeId(sample);
 `;
-// validate-symbol-root is a RuntimeError: the dev server reports it and keeps running.
+// validate-symbol-root is a DevError: the dev server reports it and keeps running.
 const B_TS = `import {createValidateFn} from '@mionjs/run-types';
 export const isSymbol = createValidateFn<symbol>();
 `;
@@ -87,7 +87,7 @@ register('the dev server prints only what breaks running code, once', () => {
     vite!.watcher.emit('change', file);
   };
 
-  it('reports the RuntimeError once and the warning as one count line, never clearing the terminal', async () => {
+  it('reports the DevError once and the warning as one count line, never clearing the terminal', async () => {
     expect(count('error validate-symbol-root')).toBe(1);
     // Grouped by default: the name once, then the site relative to the project.
     expect(lines()).toContain('error validate-symbol-root (1)');
@@ -97,7 +97,7 @@ register('the dev server prints only what breaks running code, once', () => {
     expect(logged.every((entry) => entry.clear === false)).toBe(true);
   }, 60_000);
 
-  it('reports a RuntimeError added by an edit, once, and again after it was fixed and comes back', async () => {
+  it('reports a DevError added by an edit, once, and again after it was fixed and comes back', async () => {
     await edit('b.ts', B_TS + FUNCTION_ROOT_LINE);
     await waitFor(() => count('error validate-function-root') === 1, 'validate-function-root after the edit');
     // An edit that brings nothing new prints nothing.
@@ -219,7 +219,7 @@ describe('DevReporter logStyle', () => {
     code: 'validate-symbol-root',
     family: Family.RunType,
     severity: Severity.Error,
-    level: Level.RuntimeError,
+    level: Level.DevError,
     args: ['symbol'],
     site: {filePath: file, startLine: line, startCol: 1},
   });

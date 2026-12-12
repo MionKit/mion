@@ -5,7 +5,7 @@ package diagnostics
 // lane injects the generated module carrying the route's metadata and compiled functions.
 //
 // rpc-client-api-unreadable / rpc-client-route-not-declared drop the site, so nothing is injected for it: LevelError.
-// rpc-client-route-id-widened / rpc-client-route-id-widened-fetched leave the call to fetching: LevelRuntimeError if the client never sets it up, else LevelInfo (it works).
+// rpc-client-route-id-widened / rpc-client-route-id-widened-fetched leave the call to fetching: LevelDevError if the client never sets it up (the helper erased the id), else LevelInfo (it works).
 // rpc-client-option-widened only leaves one bundled option unset: LevelWarning.
 // rpc-client-version-mismatch injects both versions and the call still runs, reporting a mismatch it should not: LevelRuntimeError.
 // rpc-client-middleware-not-set-up bundles the call, which then fails the middleware's validation on every request: LevelRuntimeError.
@@ -70,7 +70,7 @@ func init() {
 			Headline: "This call names the route `{route}`, which the API type does not declare; nothing is bundled for it.",
 			Summary:  "The API type has no route with this id, usually because of a route id written by hand or a stale declaration file. Fix the route id, or rebuild the API's declarations.",
 		},
-		{Code: CodeApiMetaRouteWidened, Family: FamilyMarker, Level: LevelRuntimeError, Scope: ScopeNotSource, Raised: RaisedBundledRoutes, Title: "The route id at a dispatch site was widened to `string`, so nothing is bundled for it and the client never sets up fetching",
+		{Code: CodeApiMetaRouteWidened, Family: FamilyMarker, Level: LevelDevError, Scope: ScopeNotSource, Raised: RaisedBundledRoutes, Title: "The route id at a dispatch site was widened to `string`, so nothing is bundled for it and the client never sets up fetching",
 			Headline: "The route id at this call is `string` (a generic helper erased it), so nothing is bundled for it, and this client never sets up `useFetchMetadata`: the call fails.",
 			Summary:  "A helper typed with `RouteSubRequest<any>` widens the route id to `string`, so the build cannot bundle the call inside it, and with no `useFetchMetadata` set up that call fails. Keep the route id through a generic helper, or move the call out of it. Or set up `useFetchMetadata` so the call asks the server for the route. That builds functions at runtime, which a strict Content Security Policy blocks.",
 			Fix: `function run<S extends RouteSubRequest<any>>(sub: S) { return sub.call() }

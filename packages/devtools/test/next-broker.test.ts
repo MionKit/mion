@@ -464,13 +464,13 @@ export const slugify = registerPureFn((s: string): string => s.toLowerCase());
     120_000
   );
 
-  // A RuntimeError (a validator for `symbol`, validate-symbol-root) is reported by `next dev`
+  // A DevError (a validator for `symbol`, validate-symbol-root) is reported by `next dev`
   // and never stops it: the broker comes up, the loader gets its rewrite plus the
   // warning. `next build` halts on it. The broker has no bundler config to read
   // the lane from, so `next dev` says it through NODE_ENV (Next sets it before
   // the config loads), and `devServer` names it outright. Both marker shapes ride
   // along, per the marker coverage rule.
-  describe('a RuntimeError never stops next dev, and always stops next build', () => {
+  describe('a DevError never stops next dev, and always stops next build', () => {
     const BAD_ENTRY = `import {createValidateFn, getRunTypeId} from '@mionjs/run-types';
 export const alwaysThrows = createValidateFn<symbol>();
 export interface Account { id: number; label: string }
