@@ -1,6 +1,6 @@
 // emitMode 'ts' fuzz lane: TE1 checks strip parity with 'both' and empty t/ + w/ modules,
 // TE3 type-checks all emitted modules under strictest tsconfig, TE4 checks clone round-trip parity with 'both',
-// TE5 checks createJsonParseFn on wire with one spot of the wrong kind (wrongShapeOracle.ts).
+// TE5 checks createJsonParseFn and createJsonDecoderFn on wire with one spot of the wrong kind (wrongShapeOracle.ts).
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -213,7 +213,10 @@ async function fuzzOneType(
     const disagree = same
       ? null
       : `ts and both disagree: both=${JSON.stringify(bothParsed)} vs ts=${JSON.stringify(typedParsed)}`;
-    const violation = bothViolation ?? typedViolation ?? disagree;
+    // A decoder checks only what it converts, so it may return; when it throws, it is the same parse error.
+    const decodeViolation =
+      wrongShapeViolation(bothDecode, mutated.wire, mutated.path) ?? wrongShapeViolation(typedDecode, mutated.wire, mutated.path);
+    const violation = bothViolation ?? typedViolation ?? disagree ?? (decodeViolation && `decoder ${decodeViolation}`);
     if (violation) out.push({oracle: 'TE5', seed, target: `${compiled.title}[${i}] at ${mutated.path}`, message: violation});
     counts.wrongShapes++;
   }
