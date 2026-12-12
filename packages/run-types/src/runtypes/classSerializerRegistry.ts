@@ -37,11 +37,10 @@ export type DeserializeClassFn<C> = (deserialized: DataOnly<C>) => C;
 /** Custom (de)serializer pair for one user-defined class. Both halves are optional; the overloads on
  *  `registerClassSerializer` make `deserialize` mandatory for a class whose constructor takes args. */
 export interface ClassSerializerHandler<T, W = DataOnly<T>> {
-  /** Omit to serialize structurally, like any interface. When provided, the user owns the wire shape `W` (on the
-   *  JSON path, keep it to the declared object properties). */
+  /** Omit to serialize structurally; when set it owns the wire shape `W` (on JSON, keep it to declared properties). */
   serialize?: (instance: T) => W;
   /** Optional for a zero-arg class (default: `new cls()` with the declared properties set from `data`).
-   *  Receives what `serialize` returned, or the data-only projection a structural decode produced, and returns a real instance. */
+   *  Receives what `serialize` returned, else the data-only projection of a structural decode. */
   deserialize?: (data: W) => T;
 }
 
@@ -164,8 +163,8 @@ export function registerClassSerializer<T, W = DataOnly<T>>(
  *  EVERY instantiation of a generic class (generics are erased at runtime — same class object) through the
  *  class-name fallback lane. Re-registering the same class updates the handlers everywhere and never drops
  *  previously covered keys. */
-// The body is untyped: a generic body casting `DataOnly<T>` does not compile in scriptc. Under `--target scriptc`
-// the build rewrites each call to a typed generated register fn, so this body never runs there.
+// Untyped: a generic body casting `DataOnly<T>` does not compile in scriptc.
+// Under `--target scriptc` each call is rewritten to a typed generated register fn, so this body never runs there.
 // oxfmt-ignore
 export function registerClassSerializer(cls: unknown, handler?: unknown, id?: unknown): void { // scriptc-allow SC6107
   if (typeof cls !== 'function') throw new Error('registerClassSerializer: cls must be a class constructor');

@@ -44,9 +44,8 @@ const (
 	// CodeMarkerScriptcClassNotImportable: generated code cannot name a registered class under scriptc. Args: [0] class
 	// as written, [1] why.
 	CodeMarkerScriptcClassNotImportable = "marker-scriptc-class-not-importable"
-	// CodeMarkerScriptcClassRegistrationsDiffer: a class registered twice under scriptc with different handler halves; the
-	// later call stays on the runtime registry, which the typed codecs never read. Args: [0] class as written, [1] where
-	// the first registration is.
+	// CodeMarkerScriptcClassRegistrationsDiffer: a scriptc class's later registration with other handler halves is ignored.
+	// Args: [0] class as written, [1] where the first registration is.
 	CodeMarkerScriptcClassRegistrationsDiffer = "marker-scriptc-class-registrations-differ"
 	// CodeMarkerUntrustedPackage fires on a type named exactly like a marker but declared by a
 	// package the project has not trusted, which the module-of-origin gate rejects. The

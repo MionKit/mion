@@ -156,7 +156,7 @@ func restoreObjectInitCast(rt *reflection.RunType, ctx *EmitContext) string {
 	return ctx.walker.tsAnn(" as unknown as " + restoreObjectTypeRef(rt, ctx))
 }
 
-// restoreObjectTypeRef types the rebuilt object: a registered class's data shape D_<id>, since its handler builds the instance.
+// restoreObjectTypeRef types a registered class as its data shape D_<id>, since its handler builds the instance.
 func restoreObjectTypeRef(rt *reflection.RunType, ctx *EmitContext) string {
 	if _, ok := scriptcClassReg(rt, ctx); ok {
 		return ClassDataRef(rt.ID)

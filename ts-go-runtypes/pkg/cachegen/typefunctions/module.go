@@ -66,8 +66,7 @@ type RenderOpts struct {
 	FixedTuples bool
 	// Scriptc mirrors the scriptc target, read through EmitContext.Scriptc.
 	Scriptc bool
-	// ClassRegistrations are the classes a registerClassSerializer call registers, by type id; set under scriptc only,
-	// where the class arms call the typed handler, read through EmitContext.ClassRegistration.
+	// ClassRegistrations are the registered classes by type id, scriptc only; read through EmitContext.ClassRegistration.
 	ClassRegistrations map[string]ClassRegistration
 	// ProvenanceSites maps an entry (ProvenanceKey) to the sites whose TYPE reaches it, as throw messages and pure-fn deps name.
 	ProvenanceSites map[string][]diagnostics.Site

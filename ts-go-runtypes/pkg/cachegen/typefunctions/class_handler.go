@@ -8,16 +8,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// ClassHandlerModuleBody renders the `h/<id>` module of a class registered under scriptc. The registration call is
-// rewritten to its register function, which keeps the handler in typed module slots; the codecs call `__rtcs_<id>`.
-// No runtime registry is involved: a value never crosses an untyped store, so scriptc keeps everything static.
-//
-//	export function __rtcsReg_<id>(cls, handler?, _id?): void  // the rewritten registerClassSerializer call
-//	export const __rtcs_<id> = {ser(v: T): W, des(data): T}     // what the codecs call
-//
-// `des` takes the restored data `D_<id>`, or the raw wire `W_<id>` when the handler declares `serialize`. Without a
-// `deserialize`, register builds one from `new cls()` plus the class's writable declared properties, unless the
-// class cannot be rebuilt that way: then `des` throws, naming why.
+// ClassHandlerModuleBody renders a scriptc-registered class's `h/<id>` module, the rewritten registration's target.
+// Handlers live in typed module slots, never an untyped registry, so scriptc keeps every call static.
 func ClassHandlerModuleBody(node *reflection.RunType, resolve func(id string) *reflection.RunType, registration ClassRegistration) string {
 	typeID := node.ID
 	valueType, wireType := TypeRef(typeID), WireTypeRef(typeID)
@@ -111,8 +103,7 @@ func ClassRegisterRef(typeID string) string {
 	return constants.ClassRegisterRefPrefix + typeID
 }
 
-// classRebuildKeys lists the declared data properties `new cls()` gets from the restored data, setter-less accessors
-// left out. problem is set when typed code cannot write one of them (readonly or not public).
+// classRebuildKeys lists the properties `new cls()` gets from restored data; problem names one typed code cannot write.
 func classRebuildKeys(node *reflection.RunType, resolve func(id string) *reflection.RunType) (keys []string, problem string) {
 	ctx := &EmitContext{walker: &Walker{derefFn: func(rt *reflection.RunType) *reflection.RunType {
 		if rt == nil || rt.Kind != reflection.KindRef {

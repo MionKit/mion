@@ -250,8 +250,7 @@ type Site struct {
 	// canonical decimal text, "" when the site carries none; it seeds the pattern mockSample pools for the types
 	// this site demands. Resolver-internal and never serialized: the JS host has no use for it.
 	MockSeed string `json:"-"`
-	// ClassReg is what a `registerClassSerializer` site registers, read only under `target: 'scriptc'`; nil
-	// elsewhere. Resolver-internal and never serialized.
+	// ClassReg is a `registerClassSerializer` site's registration, scriptc only. Resolver-internal and never serialized.
 	ClassReg *ClassRegistration `json:"-"`
 }
 
@@ -266,8 +265,7 @@ type ClassRegistration struct {
 	ClassText string
 	// SerializeID is the type id of what `serialize` returns, "" when it has none or returns `unknown` / `any`.
 	SerializeID string
-	// ImportFrom is the class's module: an absolute source path or a bare package specifier; ImportName its export
-	// name ("default" for a default export). Both "" when ImportProblem is set.
+	// ImportFrom (absolute source path or package specifier) and ImportName (or "default") are "" when ImportProblem is set.
 	ImportFrom string
 	ImportName string
 	// ImportProblem says why generated code cannot name the class; "" when it can.

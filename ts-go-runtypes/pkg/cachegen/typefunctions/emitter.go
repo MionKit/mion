@@ -444,7 +444,7 @@ func (ctx *EmitContext) Scriptc() bool {
 	return ctx.walker != nil && ctx.walker.Scriptc
 }
 
-// ClassRegistration is the registration of class type id under scriptc; false off scriptc or when nothing registers it.
+// ClassRegistration looks up a class's scriptc registration by type id.
 func (ctx *EmitContext) ClassRegistration(typeID string) (ClassRegistration, bool) {
 	if !ctx.Scriptc() {
 		return ClassRegistration{}, false

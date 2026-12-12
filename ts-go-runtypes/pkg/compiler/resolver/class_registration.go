@@ -27,9 +27,7 @@ type pendingClassReg struct {
 	serializeType *checker.Type
 }
 
-// readClassRegistration reads a `registerClassSerializer(cls, handler?)` call for scriptc's typed class arm: the
-// handler halves the object passed declares, what its `serialize` returns, and where generated code imports the class.
-// A class generated code cannot name reports marker-scriptc-class-not-importable.
+// readClassRegistration reads a `registerClassSerializer(cls, handler?)` call for scriptc's typed class arm.
 func (state scanState) readClassRegistration(file string, call *ast.Node) (*pendingClassReg, []diagnostics.Diagnostic) {
 	arguments := call.Arguments()
 	if len(arguments) == 0 {
@@ -61,7 +59,7 @@ func (state scanState) readClassRegistration(file string, call *ast.Node) (*pend
 		textpos.NodeSite(file, sourceFile, clsArg), pending.reg.ClassText, pending.reg.ImportProblem)}
 }
 
-// classInstanceType is the instance type of the class a registration call passes, nil when it has no single construct signature.
+// classInstanceType is the instance type of the class a registration passes, nil without a single construct signature.
 func (state scanState) classInstanceType(call *ast.Node) *checker.Type {
 	arguments := call.Arguments()
 	if len(arguments) == 0 {
@@ -78,8 +76,7 @@ func (state scanState) classInstanceType(call *ast.Node) *checker.Type {
 	return checker.Checker_getReturnTypeOfSignature(state.scanChecker, signatures[0])
 }
 
-// readHandler records which halves the handler declares and the type `serialize` returns. An optional `deserialize`
-// counts as absent (the default rebuild covers it); an optional `serialize` is kept, marked optional.
+// readHandler counts an optional `deserialize` as absent (the default rebuild covers it), keeps an optional `serialize`.
 func (state scanState) readHandler(handlerArg *ast.Node, pending *pendingClassReg) {
 	handlerType := state.scanChecker.GetTypeAtLocation(handlerArg)
 	if handlerType == nil {
@@ -98,7 +95,7 @@ func (state scanState) readHandler(handlerArg *ast.Node, pending *pendingClassRe
 	}
 }
 
-// serializeReturnType is what `serialize` returns, nil when it is `any` / `unknown` or cannot be read: its wire then prints `unknown`.
+// serializeReturnType is nil for an `any` / `unknown` or unreadable return, so its wire prints `unknown`.
 func (state scanState) serializeReturnType(property *ast.Symbol) *checker.Type {
 	propertyType := checker.Checker_GetNonNullableType(state.scanChecker, state.scanChecker.GetTypeOfSymbol(property))
 	signatures := state.scanChecker.GetSignaturesOfType(propertyType, checker.SignatureKindCall)
@@ -112,8 +109,7 @@ func (state scanState) serializeReturnType(property *ast.Symbol) *checker.Type {
 	return returnType
 }
 
-// classImport says where generated code imports the class from: a bare package specifier as the user's file writes it,
-// else the absolute path of the module that exports it. problem is set, and the rest empty, when it cannot be named.
+// classImport is where generated code imports the class: a package specifier as written, else the module's path.
 func (state scanState) classImport(clsArg *ast.Node) (from, name, problem string) {
 	nameNode := clsArg
 	if ast.IsPropertyAccessExpression(clsArg) {
@@ -148,8 +144,7 @@ func (state scanState) classImport(clsArg *ast.Node) (from, name, problem string
 	return state.localClass(target)
 }
 
-// importedClass resolves a class the user's file imports: a package import keeps its specifier, a relative one becomes
-// the absolute path of the module it names, which exports the class under the imported name.
+// importedClass keeps a package specifier and turns a relative one into the absolute path of the module it names.
 func (state scanState) importedClass(nameNode *ast.Node, symbol *ast.Symbol) (from, name, problem string) {
 	declaration := checker.Checker_getDeclarationOfAliasSymbol(state.scanChecker, symbol)
 	if declaration == nil {
@@ -212,7 +207,7 @@ func (state scanState) localClass(target *ast.Symbol) (from, name, problem strin
 	return "", "", "it is not exported from its module"
 }
 
-// namespaceImportModule is the package specifier of a `import * as ns` binding, "" for anything else or a relative one.
+// namespaceImportModule is the module of an `import * as ns` binding: its package specifier, else its absolute file.
 func (state scanState) namespaceImportModule(expression *ast.Node) string {
 	if !ast.IsIdentifier(expression) {
 		return ""
@@ -250,8 +245,7 @@ func isRelativeSpecifier(specifier string) bool {
 	return strings.HasPrefix(specifier, ".") || strings.HasPrefix(specifier, "/")
 }
 
-// classRegistrations indexes the program's importable registrations by class type id for the typed class arms; nil
-// off scriptc. A class's first registration (by file, then position) shapes its typed handler.
+// classRegistrations indexes importable registrations by class type id; a class's first registration shapes its handler.
 func (sess *Session) classRegistrations() map[string]typefunctions.ClassRegistration {
 	if !sess.opts.Target.IsScriptc() || !sess.opts.EmitMode.EmitsTypes() {
 		return nil
@@ -307,8 +301,7 @@ func sameHandlerShape(a, b *protocol.ClassRegistration) bool {
 		a.HasDeserialize == b.HasDeserialize && a.SerializeID == b.SerializeID
 }
 
-// classTypeImport is the type-only import of a registered class for a module in moduleDir: a package specifier as
-// written, else the path to the emitted copy of the module that exports it.
+// classTypeImport imports a class type-only into moduleDir: a package specifier, else the module's emitted copy if any.
 func (sess *Session) classTypeImport(typeID string, registration *protocol.ClassRegistration, moduleDir string) string {
 	from := registration.ImportFrom
 	if filepath.IsAbs(from) {
@@ -329,9 +322,8 @@ func (sess *Session) classTypeImport(typeID string, registration *protocol.Class
 	return "import type {" + registration.ImportName + " as " + local + "} from " + jsquote.Single(from) + ";"
 }
 
-// classRegReplacements rewrite each importable registration's callee to its class's typed register function (target
-// scriptc), imported from the `h/<id>` module: the handler then lands in typed slots, never an untyped store. A
-// registration whose handler shape differs from the class's first one is left alone and reported.
+// classRegReplacements rewrite each registration callee to the typed register fn so the handler stays in typed slots.
+// A registration whose handler shape differs from the class's first is left on the runtime registry and reported.
 func (sess *Session) classRegReplacements(sites []protocol.Site) ([]protocol.Replacement, []diagnostics.Diagnostic) {
 	if !sess.opts.Target.IsScriptc() || !sess.opts.EmitMode.EmitsTypes() {
 		return nil, nil

@@ -15,13 +15,11 @@ const classRegImports = `import {registerClassSerializer} from '@mionjs/run-type
 import {createJsonDecoderFn, createJsonEncoderFn, getRunTypeId} from '@mionjs/run-types';
 `
 
-// scanFilesWithTarget scans entry.ts of a multi-file program under target.
 func scanFilesWithTarget(t *testing.T, sources map[string]string, target constants.Target) protocol.Response {
 	t.Helper()
 	return scanFilesWith(t, sources, target, nil)
 }
 
-// scanFilesWith is scanFilesWithTarget with extra resolver options.
 func scanFilesWith(t *testing.T, sources map[string]string, target constants.Target, extra func(*resolver.Options)) protocol.Response {
 	t.Helper()
 	session := setupInlineWith(t, sources, func(_ *program.Options, opts *resolver.Options) {
@@ -41,13 +39,11 @@ func scanFilesWith(t *testing.T, sources map[string]string, target constants.Tar
 	return resp
 }
 
-// classRegistration returns the registration of the one registration site of resp.
 func classRegistration(t *testing.T, resp protocol.Response) protocol.ClassRegistration {
 	t.Helper()
 	return *classRegSite(t, resp).ClassReg
 }
 
-// classRegSite returns the one registration site of resp.
 func classRegSite(t *testing.T, resp protocol.Response) protocol.Site {
 	t.Helper()
 	var found []protocol.Site
@@ -62,7 +58,6 @@ func classRegSite(t *testing.T, resp protocol.Response) protocol.Site {
 	return found[0]
 }
 
-// classModule returns the entry module with key prefix + the class's type id, failing when absent.
 func classModule(t *testing.T, resp protocol.Response, prefix string) string {
 	t.Helper()
 	for key, text := range resp.EntryModules {
@@ -74,7 +69,6 @@ func classModule(t *testing.T, resp protocol.Response, prefix string) string {
 	return ""
 }
 
-// familyModule returns the first type-fn module whose text contains marker.
 func familyModule(t *testing.T, resp protocol.Response, familyTag string) string {
 	t.Helper()
 	for _, text := range resp.EntryModules {
@@ -229,7 +223,7 @@ func reflectUse(class string) string {
 	return "const instance = new " + class + "();\nexport const id = getRunTypeId(instance);\n"
 }
 
-// assertOffScriptcUnchanged: off scriptc a registration keeps the runtime registry: no rewrite, no handler module, no diagnostic.
+// assertOffScriptcUnchanged: target js keeps the runtime registry: no rewrite, no handler module, no diagnostic.
 func assertOffScriptcUnchanged(t *testing.T, use string) {
 	t.Helper()
 	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + pointDeserialize + "export const dec = createJsonDecoderFn<Point>();\n" + use}, constants.TargetJS)
@@ -482,7 +476,7 @@ func TestScriptcClassReg_OptionalHalves_Reflect(t *testing.T) {
 	assertOptionalHalves(t, reflectUse("Point"))
 }
 
-// A second registration with another handler shape is reported and left on the runtime registry; the same shape twice is fine.
+// A second registration with another handler shape is reported and left on the runtime registry; the same shape is fine.
 func assertRegistrationsDiffer(t *testing.T, use string) {
 	t.Helper()
 	differ := "export class Point { x = 0; y = 0; }\nregisterClassSerializer(Point);\nregisterClassSerializer(Point, {deserialize: (data) => Object.assign(new Point(), data)});\n"

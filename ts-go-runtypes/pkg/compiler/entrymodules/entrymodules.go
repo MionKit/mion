@@ -880,7 +880,6 @@ func classImportLines(graph Graph, dataIDs []string, handlerIDs []string, typed 
 	return lines.String()
 }
 
-// writeImportLines writes one `<clause>{name} from` line per distinct id whose keyOf module is in graph, sorted.
 func writeImportLines(lines *strings.Builder, graph Graph, ids []string, keyOf func(string) string, clause string) {
 	sorted := slices.Clone(ids)
 	sort.Strings(sorted)

@@ -47,9 +47,8 @@ type Options struct {
 	ClientRoutes constants.ClientRoutesMode
 	// GenDir overrides TsconfigGenDir (go-daemon --gen-dir); session config, never a wire field, read via resolveOutDir.
 	GenDir string
-	// SourceTreeOut / SourceTreeSrc map a source file to its emitted copy (emitMode ts: the tsconfig outDir mirroring its
-	// root), so a generated module naming a user class imports the copy that sits beside it. Empty imports the source.
-	// Session config, never a wire field.
+	// SourceTreeOut / SourceTreeSrc map a source file to its tsconfig outDir copy, which generated class imports use.
+	// Empty imports the source. Session config, never a wire field.
 	SourceTreeOut string
 	SourceTreeSrc string
 	// TransformRelative rewrites the injected `rtmod:` specifiers to paths relative to the resolved output root
