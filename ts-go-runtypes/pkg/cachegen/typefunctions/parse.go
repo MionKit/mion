@@ -558,7 +558,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 			if resolved := ctx.ResolveRef(slot.childRef); resolved != nil && resolved.Kind == reflection.KindAny {
 				expected = "any"
 			}
-			check := "if (!(" + namedPropertyInTest(slot.name, v) + ")) " + throwInvalidAt(expected, propertyAccessor(v, slot.name, slot.isSafeName))
+			check := "if (!(" + namedPropertyInTest(slot.name, v) + ")) " + throwMissingAt(expected, propertyAccessor(v, slot.name, slot.isSafeName))
 			if singlePass {
 				reqPrologue.WriteString(check)
 				reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+accessor)
