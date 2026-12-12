@@ -441,6 +441,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 	restPart := ""
 	anyTransform := false
 	hasOptional := false
+	hasNever := false
 	for _, child := range rt.Children {
 		resolved := ctx.ResolveRef(child)
 		if resolved == nil || resolved.Kind != reflection.KindTupleMember || resolved.Child == nil {
@@ -480,6 +481,9 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		if resolved.Optional {
 			hasOptional = true
 		}
+		if child := ctx.ResolveRef(resolved.Child); child != nil && child.Kind == reflection.KindNever {
+			hasNever = true
+		}
 		parts = append(parts, expr)
 	}
 	if !anyTransform {
@@ -496,6 +500,10 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		// The literal always has N slots, turning `[4n]` into `[4n, undefined]`: absent trailing optionals must stay absent.
 		// A rest only fills once every optional is present, so the input length still bounds the copy.
 		return RTCode{Code: asTypeOf(rt, literal+".slice(0, "+v+".length)", ctx), Type: CodeE}
+	}
+	if hasNever {
+		// A loose body reads an `any` slot TS refuses to put in a `never` member.
+		return RTCode{Code: asTypeOf(rt, literal, ctx), Type: CodeE}
 	}
 	return RTCode{Code: literal, Type: CodeE}
 }
