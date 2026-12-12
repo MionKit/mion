@@ -65,11 +65,17 @@ unexpectedly. The docs say so.
 - Deciding question (owner approved): is the fix a change to the code you wrote at the reported site? Yes = DevError
   (a usage rule, a type mion cannot handle or a flag refuses it; code is still emitted). No = RuntimeError (setup,
   config, a dependency, a version or a mion bug). Turning either down is at your own risk.
-- Codes moved: 63 RuntimeError codes became DevError, plus one Info code (every `*-root` code, the purefn, format, comptime, batch and
+- Codes moved: 64 RuntimeError codes became DevError, plus one Info code (every `*-root` code, the purefn, format, comptime, batch and
   rpc-handler usage codes, the rpc-client usage codes, marker-scriptc-class-registrations-differ,
-  drizzle-mixed-types, unknown-keys refusals, override-duplicate, and later marker-duplicate-function-family). 20 stay RuntimeError
+  drizzle-mixed-types, unknown-keys refusals, override-duplicate, rpc-batch-id-collision, and later
+  marker-duplicate-function-family). 19 stay RuntimeError
   (lib/tsconfig setup, unresolved imports, untrusted packages, missing registrations, client set-up and version checks,
-  batch id collision, internal bugs). The catalog test pins one code per group.
+  internal bugs). The catalog test pins one code per group. Final catalog: error 27, runtime-error 19, dev-error 65,
+  warning 42, info 17.
+- Review objection, owner decision: the review read format-no-js-runtime, purefn-src-untyped,
+  rpc-client-types-not-built-by-mion and format-pattern-timeout as RuntimeError (the fix is a tool, a dependency or a
+  busy host). The owner kept all four as DevError. rpc-batch-id-collision moved to DevError: its fix is to reorder or
+  split the user's batch.
 - Info to Warning (owner approved): every `-non-data-property-dropped`, `-function-property-dropped`,
   `-symbol-key-dropped` and `-union-member-dropped` code (19), plus comment-downgrade-error-already-warning. They now
   show by default. Method and static drops stay Info.
