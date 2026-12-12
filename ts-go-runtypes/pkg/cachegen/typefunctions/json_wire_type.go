@@ -261,7 +261,8 @@ func (g *CloneWireTypeGen) shape(w *typeprint.Walk) typeprint.ShapeFunc {
 	}
 }
 
-// isNonWireMember is a DataOnly<T> drop plus the index signatures JSON never writes.
+// isNonWireMember is a DataOnly<T> drop plus the index signatures the encoder skips: symbol keys and function values.
+// Any other value keeps its signature, as the encoder writes (or throws on) each key.
 func isNonWireMember(w *typeprint.Walk, member *reflection.RunType) bool {
 	switch {
 	case typeprint.IsNonDataMember(w, member):
@@ -273,7 +274,7 @@ func isNonWireMember(w *typeprint.Walk, member *reflection.RunType) bool {
 	if indexKey != nil && indexKey.Kind == reflection.KindSymbol {
 		return true
 	}
-	return typeprint.IsNonDataArm(w, w.Deref(member.Child))
+	return reflection.NonDataOf(w.Deref(member.Child), w.Deref) == reflection.NonDataFunction
 }
 
 func (g *CloneWireTypeGen) Property(w *typeprint.Walk, n *reflection.RunType) (string, error) {
