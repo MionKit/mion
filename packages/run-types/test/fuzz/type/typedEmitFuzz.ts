@@ -49,6 +49,8 @@ export interface TypedEmitOptions {
   durationMs?: number;
   gen?: GenOptions;
   target?: 'scriptc';
+  /** Runs exactly these type seeds, one round each, in place of seeds derived from the entry seed. **/
+  typeSeeds?: readonly number[];
 }
 
 const PACKAGE_ROOT = path.resolve(__dirname, '../../..');
@@ -79,11 +81,17 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
       {
         seed: options.seed,
         defaultSeed: 0x75ed,
-        ...(options.durationMs === undefined ? {rounds: options.iterations ?? 30} : {durationMs: options.durationMs}),
+        ...(options.typeSeeds
+          ? {rounds: options.typeSeeds.length}
+          : options.durationMs === undefined
+            ? {rounds: options.iterations ?? 30}
+            : {durationMs: options.durationMs}),
         violations,
       },
       (round) =>
-        round.run('typed', round.round, (seed) => fuzzOneType(both, typed, seed, gen, runDir, violations, counts, scriptc))
+        round.run('typed', round.round, (seed) =>
+          fuzzOneType(both, typed, options.typeSeeds?.[round.round] ?? seed, gen, runDir, violations, counts, scriptc)
+        )
     );
     const output = strictestTypeCheck(runDir, ['seed-*/**/*.ts']);
     for (const line of output.split('\n').filter((entry) => /error TS\d+/.test(entry))) {

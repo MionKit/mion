@@ -155,6 +155,7 @@ export const REGISTRY = [
   {name: 'MION_FUZZ_TYPES_SOAK_MS', scope: 'dev', task: '-', desc: 'type fuzz soak duration in ms'},
   {name: 'MION_FUZZ_JSONSIZE_SOAK_MS', scope: 'dev', task: '-', desc: 'JSON size bound fuzz (jsonMaxBytes vs the serializer) soak duration in ms'},
   {name: 'MION_FUZZ_TYPEDEMIT_SOAK_MS', scope: 'dev', task: '-', desc: 'typed emit fuzz (emitMode ts vs both) soak duration in ms'},
+  {name: 'MION_FUZZ_TYPEDEMIT_TYPE_SEEDS', scope: 'dev', task: '-', desc: 'typed emit fuzz: comma-separated type seeds to replay alone (the seed=… of a violation), in place of the seeded run'},
   {name: 'MION_FUZZ_ROUNDTRIP_SOAK_MS', scope: 'dev', task: '-', desc: 'round-trip fuzz soak duration in ms'},
   {name: 'MION_FUZZ_ELISION_SOAK_MS', scope: 'dev', task: '-', desc: 'elision form-equivalence fuzz soak duration in ms'},
   {name: 'MION_FUZZ_NONDATA_SOAK_MS', scope: 'dev', task: '-', desc: 'non-data type fuzz soak duration in ms'},
