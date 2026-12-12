@@ -21,6 +21,10 @@ func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*refl
 	if !ok || !op.SupportsTypedWire() {
 		return nil, false
 	}
+	// A root undefined restore ignores its input, and the decoder hands it the `[null]` envelope, not W_<id>.
+	if settings.Tag == "rjs" && (runType.Kind == reflection.KindUndefined || runType.Kind == reflection.KindVoid) {
+		return nil, false
+	}
 	return typedWireOptions(options), true
 }
 
