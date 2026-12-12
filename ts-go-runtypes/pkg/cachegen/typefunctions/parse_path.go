@@ -250,6 +250,17 @@ func pathPieces(accessor, rootArg string, bindings map[string]string, depth int)
 		end++
 	}
 	root := accessor[:end]
+	// A key of an object built empty binds on its own (collectMemberBindings).
+	if bindings[root] == "{}" {
+		if member := memberAssignment.FindStringSubmatch(accessor[:end] + firstMember(accessor[end:]) + " = "); member != nil {
+			if value := bindings[root+member[2]]; value != "" {
+				return pathPieces(value+accessor[end+len(member[2]):], rootArg, bindings, depth+1)
+			}
+		}
+		if origin := bindings[root+originSuffix]; origin != "" && firstMember(accessor[end:]) == "" {
+			return pathPieces(origin+accessor[end:], rootArg, bindings, depth+1)
+		}
+	}
 	var pieces []pathPiece
 	switch {
 	case root == rootArg:
@@ -300,6 +311,23 @@ func bracketPiece(inner string) pathPiece {
 		return pathPiece{text: "[" + inner + "]"}
 	}
 	return pathPiece{text: inner, dynamic: true}
+}
+
+// firstMember is rest's leading `.key` or `['key']`, "" when it starts with neither.
+func firstMember(rest string) string {
+	if strings.HasPrefix(rest, ".") {
+		end := 1
+		for end < len(rest) && isIdentPart(rest[end]) {
+			end++
+		}
+		return rest[:end]
+	}
+	if strings.HasPrefix(rest, "['") {
+		if close := matchingBracket(rest); close > 0 {
+			return rest[:close+1]
+		}
+	}
+	return ""
 }
 
 // stripAccessorNoise drops TS-only spans, wrapping parens, a TS cast and a trailing non-null assertion.
@@ -410,11 +438,53 @@ func collectBindings(code string, bindings map[string]string) {
 				continue
 			}
 			if _, seen := bindings[name]; !seen {
-				bindings[name] = strings.TrimSpace(code[valueStart:valueEnd])
+				value := strings.TrimSpace(code[valueStart:valueEnd])
+				// A shallow copy `{...x}` reads x's keys.
+				if copied := objectCopy.FindStringSubmatch(value); copied != nil {
+					value = copied[1]
+				}
+				bindings[name] = value
+			}
+		}
+	}
+	collectMemberBindings(code, bindings)
+}
+
+var (
+	objectCopy       = regexp.MustCompile(`^\{\.\.\.([A-Za-z_$][\w$]*)\}$`)
+	memberAssignment = regexp.MustCompile(`([A-Za-z_$][\w$]*)(\.[A-Za-z_$][\w$]*|\['(?:[^'\\]|\\.)*'\]) = `)
+)
+
+// collectMemberBindings records `obj.key = <accessor>` for an object built empty (`const obj = {}`), as a positional
+// union member is unpacked, so a read of `obj.key` names the slot it came from and `obj` the array.
+func collectMemberBindings(code string, bindings map[string]string) {
+	for _, match := range memberAssignment.FindAllStringSubmatchIndex(code, -1) {
+		root := code[match[2]:match[3]]
+		if bindings[root] != "{}" || (match[0] > 0 && isIdentPart(code[match[0]-1])) {
+			continue
+		}
+		key := root + code[match[4]:match[5]]
+		valueEnd := statementEnd(code, match[1])
+		if valueEnd < 0 {
+			continue
+		}
+		value := strings.TrimSpace(code[match[1]:valueEnd])
+		if _, seen := bindings[key]; !seen {
+			bindings[key] = value
+		}
+		// The object as a whole stands where its slots came from: `obj.key = arr[1]` puts it at arr.
+		if slot := indexedSlot.FindStringSubmatch(value); slot != nil {
+			if _, seen := bindings[root+originSuffix]; !seen {
+				bindings[root+originSuffix] = slot[1]
 			}
 		}
 	}
 }
+
+// originSuffix keys an object built empty to the array its slots came from.
+const originSuffix = "#origin"
+
+var indexedSlot = regexp.MustCompile(`^([A-Za-z_$][\w$]*)\[\d+\]$`)
 
 // initializerStart skips an optional type annotation to the `=` of a declaration, -1 when there is none.
 func initializerStart(code string, from int) int {

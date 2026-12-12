@@ -104,3 +104,36 @@ func TestParsePaths_ForInKeyIsDotKeyAndStaysLocal(t *testing.T) {
 		}
 	}
 }
+
+// TestParsePaths_UnionMemberCopiesKeepThePath: an enveloped union member read through a shallow copy `{...obj}` or an
+// object built empty from positional slots still names where each value came from.
+func TestParsePaths_UnionMemberCopiesKeepThePath(t *testing.T) {
+	cases := []struct {
+		name, code, want string
+	}{
+		{
+			name: "shallow copy",
+			code: "const obj0 = v[1];const src0 = {...obj0};let el0 = src0.data;" + pathPlaceholder("el0"),
+			want: "'$[1].data'",
+		},
+		{
+			name: "positional slots",
+			code: "const obj0 = v[1];const src0 = {};if (obj0[1] !== 0) {src0.data = obj0[1];}src0['a b'] = obj0[0];let el0 = src0.data;" +
+				pathPlaceholder("el0") + pathPlaceholder("src0['a b']"),
+			want: "'$[1][1]''$[1][0]'",
+		},
+		{
+			name: "positional object as a whole",
+			code: "const obj0 = v[1];const src0 = {};src0.data = obj0[1];" + pathPlaceholder("src0"),
+			want: "'$[1]'",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _ := resolveParsePaths(tc.code, "v", []string{tc.code})
+			if !strings.HasSuffix(got, tc.want) {
+				t.Errorf("want the path %s at the end of:\n%s", tc.want, got)
+			}
+		})
+	}
+}

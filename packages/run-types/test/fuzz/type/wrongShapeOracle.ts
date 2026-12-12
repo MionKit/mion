@@ -7,7 +7,7 @@ type Segment = string | number;
 
 /** The parse error's path spelling: `$`, `.key`, `[i]`. **/
 export function jsonPath(segments: Segment[]): string {
-  return '$' + segments.map((s) => (typeof s === 'number' ? `[${s}]` : `.${s}`)).join('');
+  return '$' + segments.map((segment) => (typeof segment === 'number' ? `[${segment}]` : `.${segment}`)).join('');
 }
 
 function collectSpots(value: unknown, at: Segment[], out: Segment[][]): void {
@@ -54,7 +54,8 @@ export function wrongShapeViolation(parse: (wire: string) => unknown, wire: stri
     return null;
   } catch (err) {
     if (!isParseValidationError(err)) return `threw a non parse error: ${err instanceof Error ? err.message : String(err)}`;
-    const errorPath = ERROR_PATH.exec(err.message)?.[1] ?? '$';
+    const errorPath = ERROR_PATH.exec(err.message)?.[1];
+    if (errorPath === undefined) return `the parse error has no path: ${err.message}`;
     if (!isAtOrAbove(errorPath, mutatedPath)) return `error path ${errorPath} is not at or above ${mutatedPath}: ${err.message}`;
     return null;
   }
