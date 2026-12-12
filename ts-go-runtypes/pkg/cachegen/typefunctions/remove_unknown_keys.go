@@ -149,6 +149,14 @@ func (emitter RemoveUnknownKeysEmitter) shareOrRefuse(slot DiagSlot, where strin
 	return true
 }
 
+// appendSharedProp keeps a non-data member by reference; scriptc's data-only T_<id> has no such member, so it drops it.
+func appendSharedProp(props []safePropEmit, shared safePropEmit, ctx *EmitContext) []safePropEmit {
+	if ctx.Scriptc() {
+		return props
+	}
+	return append(props, shared)
+}
+
 // refuseWith latches leaf as the reason this entry always throws; the caller returns CodeNS.
 func refuseWith(leaf *reflection.RunType, ctx *EmitContext) {
 	if ctx.walker.UnsupportedLeaf == nil {
@@ -240,7 +248,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 				return RTCode{Code: "", Type: CodeNS}
 			}
 			hasOmittedProp = true
-			props = append(props, shared)
+			props = appendSharedProp(props, shared, ctx)
 			continue
 		}
 		if resolved.Kind != reflection.KindProperty && resolved.Kind != reflection.KindPropertySignature {
@@ -258,7 +266,7 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 				return RTCode{Code: "", Type: CodeNS}
 			}
 			hasOmittedProp = true
-			props = append(props, shared)
+			props = appendSharedProp(props, shared, ctx)
 			continue
 		}
 		if isStrippedUnionMember(propResolved, ctx) {
