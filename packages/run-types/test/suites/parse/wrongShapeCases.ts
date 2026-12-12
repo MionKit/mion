@@ -1,6 +1,11 @@
 // Wrong-shape JSON cases shared by the Node parse suite and the scriptc strict suite: one table, so both runtimes
 // must report the same `expected`, `path` and `got`, and a scriptc wording change fails the suite.
 
+export enum Color {
+  Red = 'red',
+  Blue = 'blue',
+}
+
 export interface Shape {
   id: number;
   tags: string[];
@@ -10,6 +15,11 @@ export interface Shape {
   counts: Map<string, number>;
   nested: {n: number};
   big: bigint;
+  lit: 'x';
+  mode: 'on' | 'off';
+  color: Color;
+  opt?: number;
+  either: string | number;
 }
 
 export const shapeSample: Shape = {
@@ -21,10 +31,15 @@ export const shapeSample: Shape = {
   counts: new Map([['k', 3]]),
   nested: {n: 4},
   big: 5n,
+  lit: 'x',
+  mode: 'on',
+  color: Color.Red,
+  opt: 6,
+  either: 'e',
 };
 
 const validWire =
-  '"id":1,"tags":["a"],"at":"2026-01-01T00:00:00.000Z","pair":["p",2],"labels":["x"],"counts":[["k",3]],"nested":{"n":4},"big":"5"';
+  '"id":1,"tags":["a"],"at":"2026-01-01T00:00:00.000Z","pair":["p",2],"labels":["x"],"counts":[["k",3]],"nested":{"n":4},"big":"5","lit":"x","mode":"on","color":"red","opt":6,"either":"e"';
 
 // The valid wire with one member replaced (or dropped, when value is empty).
 function wireWith(member: string, value: string): string {
@@ -148,5 +163,45 @@ export const wrongShapeCases: WrongShapeCase[] = [
     path: '$.big',
     got: 'number',
     nodeDecoderThrows: true,
+  },
+  {
+    name: 'literal is another string',
+    json: wireWith('lit', '"y"'),
+    expected: 'literal',
+    path: '$.lit',
+    got: 'string',
+    nodeDecoderThrows: false,
+  },
+  {
+    name: 'literal union is another string',
+    json: wireWith('mode', '"no"'),
+    expected: 'union',
+    path: '$.mode',
+    got: 'string',
+    nodeDecoderThrows: false,
+  },
+  {
+    name: 'enum is another string',
+    json: wireWith('color', '"green"'),
+    expected: 'enum',
+    path: '$.color',
+    got: 'string',
+    nodeDecoderThrows: false,
+  },
+  {
+    name: 'optional member is a string',
+    json: wireWith('opt', '"6"'),
+    expected: 'number',
+    path: '$.opt',
+    got: 'string',
+    nodeDecoderThrows: false,
+  },
+  {
+    name: 'union is a boolean',
+    json: wireWith('either', 'true'),
+    expected: 'union',
+    path: '$.either',
+    got: 'boolean',
+    nodeDecoderThrows: false,
   },
 ];

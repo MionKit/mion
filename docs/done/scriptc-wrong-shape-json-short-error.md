@@ -70,7 +70,7 @@ switch, so it cannot change generated code; this change makes the parse function
 1. **Shared words.** Node and native name the same `expected` and `got` for the same failure. Shipped: `expected`
    keeps the Node parser's words on both runtimes (orchestrator decision during implementation), and
    `utl.invalidShape` maps scriptc's to them: an optional slot `T | undefined` → `T`, a union `a | b` → `union`,
-   `array of length N` → `tuple`, `map<K,V>` → `map`, `set<T>` → `set`. scriptc's own `TypeError` stays on the
+   `array of length N` → `tuple`, `map<K,V>` and `set<T>` → `array` (their wire form, as Node says). scriptc's own `TypeError` stays on the
    error as `cause`. `utl.kindOf(v)` returns scriptc's `got` words (`Array.isArray` → `array`, `null` → `null`);
    `parseFailureFromScriptc.test.ts` pins the scriptc texts and the scriptc version.
 2. **Error shape (both runtimes).** `rtUtils.invalid` gains the location and the actual kind:
@@ -89,7 +89,6 @@ switch, so it cannot change generated code; this change makes the parse function
    ```ts
    let w: W_<id>;try{w = JSON.parse(s) as W_<id>;}catch(e){if(!(e instanceof TypeError))throw e;throw utl.invalidShape(e);}return typedFn(w);
    ```
-   The identity form (`json_composite.go:298`) becomes the same without the `typedFn` call (`return w;`).
    Shipped extra: the mutate and compact decoders and parsers keep a loose root, and under scriptc its
    `as unknown as T` return is a checked cast too, so each loose root read is wrapped
    `try{return X(JSON.parse(s));}catch(e){throw utl.atPath(e,'$');}` (`looseRead` in `json_composite.go`).
@@ -129,6 +128,9 @@ switch, so it cannot change generated code; this change makes the parse function
      that sent before it had the fixed-length metadata resends. A native binary's checked read cannot tell that
      wire from a wrong tuple and throws the parse error (`expected tuple at $, got array`); the router does not
      build under scriptc yet.
+   - A union envelope with an unknown member index (`[99, x]`) throws the parse error too
+     (`expected union at P, got number`, or `expected number` when the index is not a number), so a router with
+     `parseFailFast` answers `parse-error` for it.
 6. **Same error on Node and native**: for each wrong-shape case the error is a parse validation error with the
    same `expected`, `path` and `got` on both runtimes. Where scriptc reports an inner path Node cannot see
    (a decoder that never touched the field), the spec of the case says so and the test pins both values.
