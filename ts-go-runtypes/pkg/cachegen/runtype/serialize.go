@@ -1084,9 +1084,8 @@ func (cache *Cache) newNativeParameter(parentID string, index int, name string, 
 	return reflection.NewRef(wrapperID)
 }
 
-// appendStaticMembers extends instanceProps with the class symbol's projected statics, in declaration order.
-// Exports is a Go map: unsorted, a static's index (and so its `_pr_` id) would change from run to run.
-// Skipped symbols (`prototype`, internal names, sentinels) are dropped first so they never take an index slot.
+// appendStaticMembers sorts statics by declaration: Exports is a Go map, and a static's index makes its `_pr_` id.
+// Skipped symbols are dropped here so they never take an index slot.
 func appendStaticMembers(instanceProps []*ast.Symbol, classSymbol *ast.Symbol) []*ast.Symbol {
 	statics := make([]*ast.Symbol, 0, len(classSymbol.Exports))
 	for name, exportSymbol := range classSymbol.Exports {
@@ -1094,7 +1093,7 @@ func appendStaticMembers(instanceProps []*ast.Symbol, classSymbol *ast.Symbol) [
 			continue
 		}
 		if len(name) > 0 && name[0] == 0xFE {
-			// InternalSymbolNamePrefix — skip @@call / @@constructor / @@new / `#name` fields etc.
+			// InternalSymbolNamePrefix: @@call, @@constructor, @@new, `#name` fields.
 			continue
 		}
 		if exportSymbol.Flags&(ast.SymbolFlagsProperty|ast.SymbolFlagsMethod|ast.SymbolFlagsAccessor) == 0 {
@@ -1114,9 +1113,8 @@ func isSentinelMember(symbol *ast.Symbol) bool {
 		typeid.IsLabelsSentinelPropName(symbol.Name)
 }
 
-// skipsClassMember reports a class member symbol projectMembersInto never projects. `prototype` reaches class
-// types through the constructor symbol and produces self-recursive children; an interface or object literal may
-// legally have a property named "prototype", so only class projections skip it.
+// skipsClassMember drops `prototype`: via the constructor symbol it yields self-recursive children.
+// Class projections only: an interface or object literal may legally have a property named "prototype".
 func skipsClassMember(symbol *ast.Symbol) bool {
 	return symbol.Name == "prototype"
 }
