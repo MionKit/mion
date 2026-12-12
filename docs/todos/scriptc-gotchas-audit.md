@@ -1,0 +1,33 @@
+---
+type: docs
+spec: guidelines
+status: ready
+created: 2026-12-12
+---
+
+# List every scriptc gotcha found while typing the output
+
+## Intent
+
+The scriptc guide page (`container/website/content/02.runtypes/02.guide/06.native-scriptc.md`, Compiler Limits and
+the related sections) is the one place a user reads what behaves differently under `--target scriptc`. Every gotcha
+found or created by the scriptc typing work must be listed there, so a user never meets one undocumented.
+
+## Direction
+
+- Go through the done specs of the scriptc typing work (the `scriptc-*` specs in `docs/done/`, the typed pure fn,
+  typed `uniqueItems`, class serializer registration, wrong-shape JSON and typed-inner specs, and the ones that land
+  after this todo is filed) and the scriptc upstream bug list. Collect every behaviour difference, limit and
+  workaround a user can meet.
+- Check each against the page; add what is missing, drop what no longer holds.
+- Known missing at filing time: collection formats carry no brand under scriptc (`#collection-brand`), so two
+  `TF.FormattedArray` types with different params are the same type to scriptc's checker. Generated checks, run
+  time and wire are the same on every target.
+- Node-side behaviour changes found on the way (like `uniqueItems` comparing `Date` / `Map` / `Set` by value) go on
+  the matching format page, not the scriptc page.
+- Run this after the typing todos in flight have merged, so it catches theirs too.
+
+## Done when
+
+- Every gotcha from those specs is on the page or recorded as no longer true.
+- simplify-docs pass, its own commit.
