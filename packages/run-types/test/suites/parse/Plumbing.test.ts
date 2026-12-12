@@ -9,7 +9,7 @@ import {
 } from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
-import {assertParseMatchesOracle, createReferenceParse, expectThrowsTypeError, expectValidationError} from './oracle.ts';
+import {assertParseMatchesOracle, createReferenceParse, expectOracleRejects, expectThrowsTypeError} from './oracle.ts';
 
 interface CustomParsed {
   raw: string;
@@ -147,11 +147,11 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
   });
 
   it('throws parse validation error on wrong wire type, literal mismatch, format failure, non-finite number, or invalid Date', () => {
-    expectValidationError(oracleUser, {name: 123, age: 30, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'});
-    expectValidationError(oracleUser, {name: 'Alice', age: 30, role: 'superadmin', createdAt: '2026-01-02T00:00:00.000Z'});
-    expectValidationError(oracleUser, {name: 'Al', age: 30, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'});
-    expectValidationError(oracleUser, {name: 'Alice', age: Number.NaN, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'});
-    expectValidationError(oracleUser, {name: 'Alice', age: 30, role: 'admin', createdAt: 'not-a-date'});
+    expectOracleRejects(oracleUser, {name: 123, age: 30, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'});
+    expectOracleRejects(oracleUser, {name: 'Alice', age: 30, role: 'superadmin', createdAt: '2026-01-02T00:00:00.000Z'});
+    expectOracleRejects(oracleUser, {name: 'Al', age: 30, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'});
+    expectOracleRejects(oracleUser, {name: 'Alice', age: Number.NaN, role: 'admin', createdAt: '2026-01-02T00:00:00.000Z'});
+    expectOracleRejects(oracleUser, {name: 'Alice', age: 30, role: 'admin', createdAt: 'not-a-date'});
   });
 
   it('assertParseMatchesOracle verifies valid, parse validation error, and decode throw agreement', () => {
@@ -192,9 +192,9 @@ describe('parse phase 0: referenceParse oracle & assertParseMatchesOracle', () =
       byKey: [['a', '2026-01-02T00:00:00.000Z']],
     };
     expectThrowsTypeError(() => oracleNested({...valid, link: 'not-a-url'}));
-    expectValidationError(oracleNested, {...valid, dates: ['not-a-date']});
-    expectValidationError(oracleNested, {...valid, byKey: [['a', 'not-a-date']]});
-    expectValidationError(oracleNested, {...valid, dates: [123]});
-    expectValidationError(oracleNested, {...valid, byKey: [['a', 123]]});
+    expectOracleRejects(oracleNested, {...valid, dates: ['not-a-date']});
+    expectOracleRejects(oracleNested, {...valid, byKey: [['a', 'not-a-date']]});
+    expectOracleRejects(oracleNested, {...valid, dates: [123]});
+    expectOracleRejects(oracleNested, {...valid, byKey: [['a', 123]]});
   });
 });

@@ -68,11 +68,17 @@ export function expectValidationError<I = unknown>(fn: (v: I) => unknown, input:
   } catch (err) {
     expect(err instanceof Error).toBe(true);
     expect(isParseValidationError(err)).toBe(true);
-    if (expected === undefined) return;
-    const head = `${PARSE_VALIDATION_ERROR_PREFIX}: expected ${expected}`;
     const message = (err as Error).message;
-    expect(message === head || message.startsWith(`${head} at `) || message.startsWith(`${head}, got `), message).toBe(true);
+    // Every parse error names where it failed.
+    expect(message, 'the parse error has no path').toMatch(/ at \$/);
+    if (expected === undefined) return;
+    expect(message.startsWith(`${PARSE_VALIDATION_ERROR_PREFIX}: expected ${expected} at `), message).toBe(true);
   }
+}
+
+/** The reference parse rejects with a bare parse error: it validates the whole value, so it knows no path. **/
+export function expectOracleRejects<I = unknown>(fn: (v: I) => unknown, input: I): void {
+  expect(() => fn(input)).toThrow(new RegExp(`^${PARSE_VALIDATION_ERROR_PREFIX}$`));
 }
 
 export function expectThrowsTypeError(fn: () => unknown): void {
