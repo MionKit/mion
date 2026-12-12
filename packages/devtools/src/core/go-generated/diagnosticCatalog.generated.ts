@@ -27,7 +27,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'comment-downgrade-error-already-warning': {
     headline:
       '`@mion-downgrade-error {name}` does nothing: that code is already a warning or info, so it was never halting your build.',
-    level: 'info',
+    level: 'warning',
     family: 'marker',
     slots: ['name'],
   },
@@ -220,7 +220,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'json-prepare-clone-function-property-dropped': {
     headline:
       'Property `{property}` is a function: the JSON encoder does not handle function values, so this property is silently not encoded.',
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['property'],
   },
@@ -245,7 +245,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'json-prepare-clone-non-data-property-dropped': {
     headline:
       'Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON encoder drops it, so this property is silently not encoded.',
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['property'],
   },
@@ -263,7 +263,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-prepare-clone-symbol-key-dropped': {
     headline: "Symbol-keyed property `{property}` is silently not encoded: symbol keys aren't JSON-representable.",
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['property'],
   },
@@ -276,14 +276,14 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'json-prepare-clone-union-member-dropped': {
     headline:
       "Union member(s) of type `{type}` can't be represented as data: the JSON encoder drops them, so the union is encoded as its remaining members.",
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['type'],
   },
   'json-prepare-function-property-dropped': {
     headline:
       'Property `{property}` is a function: the JSON encoder does not handle function values, so this property is silently not encoded.',
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['property'],
   },
@@ -308,7 +308,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'json-prepare-non-data-property-dropped': {
     headline:
       'Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON encoder drops it, so this property is silently not encoded.',
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['property'],
   },
@@ -326,7 +326,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-prepare-symbol-key-dropped': {
     headline: "Symbol-keyed property `{property}` is silently not encoded: symbol keys aren't JSON-representable.",
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['property'],
   },
@@ -339,14 +339,14 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'json-prepare-union-member-dropped': {
     headline:
       "Union member(s) of type `{type}` can't be represented as data: the JSON encoder drops them, so the union is encoded as its remaining members.",
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['type'],
   },
   'json-restore-function-property-dropped': {
     headline:
       'Property `{property}` is a function: the JSON decoder does not handle function values, so this property is silently not decoded.',
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['property'],
   },
@@ -371,7 +371,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'json-restore-non-data-property-dropped': {
     headline:
       'Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON decoder drops it, so this property is silently not decoded.',
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['property'],
   },
@@ -389,7 +389,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-restore-symbol-key-dropped': {
     headline: "Symbol-keyed property `{property}` is silently not decoded: symbol keys aren't JSON-representable.",
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['property'],
   },
@@ -402,7 +402,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'json-restore-union-member-dropped': {
     headline:
       "Union member(s) of type `{type}` can't be represented as data: the JSON decoder drops them, so the union is decoded as its remaining members.",
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['type'],
   },
@@ -454,7 +454,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'marker-duplicate-function-family': {
     headline: '`InjectTypeFnArgs` names the function family `{family}` more than once; remove the duplicate key.',
-    level: 'info',
+    level: 'warning',
     family: 'marker',
     slots: ['family'],
   },
@@ -1002,7 +1002,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'validate-function-property-dropped': {
     headline:
       'Property `{property}` is a function: `validate` does not handle function values, so this property is silently not validated.',
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['property'],
   },
@@ -1021,7 +1021,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'validate-non-data-property-dropped': {
     headline:
       'Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): `validate` drops it, so this property is silently not validated.',
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['property'],
   },
@@ -1040,7 +1040,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'validate-symbol-key-dropped': {
     headline:
       "Symbol-keyed property `{property}` is silently not validated by `validate`: symbol keys aren't JSON-representable.",
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['property'],
   },
@@ -1053,7 +1053,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'validate-union-member-dropped': {
     headline:
       "Union member(s) of type `{type}` can't be represented as data: `validate` drops them, so the union is validated as its remaining members.",
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['type'],
   },
@@ -1065,7 +1065,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'validation-errors-function-property-dropped': {
     headline:
       'Property `{property}` is a function: `validationErrors` does not handle function values, so this property is silently not checked.',
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['property'],
   },
@@ -1084,7 +1084,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'validation-errors-non-data-property-dropped': {
     headline:
       'Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): `validationErrors` drops it, so this property is silently not checked.',
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['property'],
   },
@@ -1103,7 +1103,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   'validation-errors-symbol-key-dropped': {
     headline:
       "Symbol-keyed property `{property}` is silently not checked by `validationErrors`: symbol keys aren't JSON-representable.",
-    level: 'info',
+    level: 'warning',
     family: 'runtype',
     slots: ['property'],
   },

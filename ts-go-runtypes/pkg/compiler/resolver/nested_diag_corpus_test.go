@@ -268,7 +268,7 @@ func TestNestedDiagCorpus(t *testing.T) {
 						}
 					}
 					for _, code := range cell.codes {
-						if diagnostics.Definitions[code].Level == diagnostics.LevelRuntimeError && !cell.thrown[code] {
+						if diagnostics.Definitions[code].Level.KeepsOutput() && !cell.thrown[code] {
 							t.Errorf("%s\nreports %s but ships no function that throws it", label, code)
 						}
 					}
@@ -277,7 +277,7 @@ func TestNestedDiagCorpus(t *testing.T) {
 					})]
 					if corpusAlwaysAccepted[trigger.name] {
 						for _, code := range cell.codes {
-							if level := diagnostics.Definitions[code].Level; level == diagnostics.LevelRuntimeError || level == diagnostics.LevelError {
+							if level := diagnostics.Definitions[code].Level; level.KeepsOutput() || level == diagnostics.LevelError {
 								t.Errorf("%s\nreports %s, but a written %s must be accepted", label, code, trigger.name)
 							}
 						}

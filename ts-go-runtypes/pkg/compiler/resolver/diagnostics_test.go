@@ -186,8 +186,8 @@ export const _ = createJsonEncoderFn<User>(undefined, {strategy: 'mutate'});
 	if drop == nil {
 		t.Fatalf("expected json-prepare-non-data-property-dropped drop warning for the dropped never property, got %+v", runtype)
 	}
-	if drop.Severity != diagnostics.SeverityInfo {
-		t.Errorf("json-prepare-non-data-property-dropped severity = %v, want Info (a dropped property serializes fine)", drop.Severity)
+	if drop.Severity != diagnostics.SeverityWarning {
+		t.Errorf("json-prepare-non-data-property-dropped severity = %v, want Warning (the property silently goes missing)", drop.Severity)
 	}
 	if len(drop.Args) != 1 || drop.Args[0] != "bad" {
 		t.Errorf("expected args=[\"bad\"] (the dropped property name), got %v", drop.Args)

@@ -171,7 +171,7 @@
     {
       "code": "marker-duplicate-function-family",
       "subsystem": "markers",
-      "level": "info",
+      "level": "warning",
       "headline": "`InjectTypeFnArgs` names the function family `{family}` more than once; remove the duplicate key.",
       "summary": "An `InjectTypeFnArgs` marker lists each function family once. A repeat adds nothing and is usually a copy and paste slip. The build ignores it, so remove it from the list.",
       "fix": "function route<H extends Handler>(\n  handler: H,\n  fns?: InjectTypeFnArgs<Parameters<H>, 'validationErrors', 'jsonDecoder', 'jsonEncoder'>,\n) {\n  return {handler, fns};\n}",
@@ -324,7 +324,7 @@
     {
       "code": "comment-downgrade-error-already-warning",
       "subsystem": "comments",
-      "level": "info",
+      "level": "warning",
       "headline": "`@mion-downgrade-error {name}` does nothing: that code is already a warning or info, so it was never halting your build.",
       "summary": "A `@mion-downgrade-error` comment named a warning or info code, which never stops the build. Delete it, or use `@mion-expect-error` to hide the code completely.",
       "fix": "// @mion-expect-error validate-non-data-property-dropped",
@@ -396,7 +396,7 @@
     {
       "code": "validate-function-property-dropped",
       "subsystem": "validation",
-      "level": "info",
+      "level": "warning",
       "headline": "Property `{property}` is a function: `validate` does not handle function values, so this property is silently not validated.",
       "summary": "A function holds no data, so validation skips the property and still checks the others. You see this for an optional function property or one in a union member. A required one reports `validate-method-dropped`. Remove the property, or replace it with the data it would produce.",
       "fix": null,
@@ -423,7 +423,7 @@
     {
       "code": "validate-non-data-property-dropped",
       "subsystem": "validation",
-      "level": "info",
+      "level": "warning",
       "headline": "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): `validate` drops it, so this property is silently not validated.",
       "summary": "A property holding a symbol, a `Promise` or a built-in class with no data form (a typed array, `ArrayBuffer`, `URLSearchParams` and similar) is skipped, so `{ id: symbol }` validates as `{}`. The other properties are still checked. A value that holds one inside, like `symbol[]` or `Map<string, symbol>`, cannot be dropped, so the whole type fails with the matching error, such as `validate-symbol-root`.",
       "fix": null,
@@ -450,7 +450,7 @@
     {
       "code": "validate-symbol-key-dropped",
       "subsystem": "validation",
-      "level": "info",
+      "level": "warning",
       "headline": "Symbol-keyed property `{property}` is silently not validated by `validate`: symbol keys aren't JSON-representable.",
       "summary": "JSON has string keys only, so validation skips a symbol-keyed property. Use a string key if the property holds real data.",
       "fix": "interface Item {\n  id: string; // instead of [Symbol.for('id')]: string\n}",
@@ -468,7 +468,7 @@
     {
       "code": "validate-union-member-dropped",
       "subsystem": "validation",
-      "level": "info",
+      "level": "warning",
       "headline": "Union member(s) of type `{type}` can't be represented as data: `validate` drops them, so the union is validated as its remaining members.",
       "summary": "Validation drops union members with no data form (a symbol, a function, a `Promise`, or a built-in class that is not data), so `Date | symbol` validates as `Date`. If no member has a data form, the whole type fails with `validate-non-data-root`, `validate-symbol-root` or `validate-function-root`.",
       "fix": null,
@@ -486,7 +486,7 @@
     {
       "code": "validation-errors-function-property-dropped",
       "subsystem": "validation",
-      "level": "info",
+      "level": "warning",
       "headline": "Property `{property}` is a function: `validationErrors` does not handle function values, so this property is silently not checked.",
       "summary": "Same as `validate-function-property-dropped`, for `createGetValidationErrorsFn`. A function holds no data, so the property is left out of the error report and the others are still checked. You see this for an optional function property or one in a union member. A required one reports `validation-errors-method-dropped`. Remove the property, or replace it with the data it would produce.",
       "fix": null,
@@ -513,7 +513,7 @@
     {
       "code": "validation-errors-non-data-property-dropped",
       "subsystem": "validation",
-      "level": "info",
+      "level": "warning",
       "headline": "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): `validationErrors` drops it, so this property is silently not checked.",
       "summary": "Same as `validate-non-data-property-dropped`, for `createGetValidationErrorsFn`. A property holding a symbol, a `Promise` or a built-in class with no data form (a typed array, `ArrayBuffer`, `URLSearchParams` and similar) is left out of the error report, and the other properties are still checked. A value that holds one inside, like `symbol[]` or `Map<string, symbol>`, cannot be dropped, so the whole type fails with the matching error, such as `validation-errors-symbol-root`.",
       "fix": null,
@@ -540,7 +540,7 @@
     {
       "code": "validation-errors-symbol-key-dropped",
       "subsystem": "validation",
-      "level": "info",
+      "level": "warning",
       "headline": "Symbol-keyed property `{property}` is silently not checked by `validationErrors`: symbol keys aren't JSON-representable.",
       "summary": "Same as `validate-symbol-key-dropped`, for `createGetValidationErrorsFn`. JSON has string keys only, so a symbol-keyed property is left out of the error report. Use a string key if the property holds real data.",
       "fix": "interface Item {\n  id: string; // instead of [Symbol.for('id')]: string\n}",
@@ -576,7 +576,7 @@
     {
       "code": "json-prepare-clone-function-property-dropped",
       "subsystem": "serialization",
-      "level": "info",
+      "level": "warning",
       "headline": "Property `{property}` is a function: the JSON encoder does not handle function values, so this property is silently not encoded.",
       "summary": "A function has no JSON form, so the encoder leaves this property out and encodes the rest as usual. This is expected: only data is encoded.",
       "fix": null,
@@ -612,7 +612,7 @@
     {
       "code": "json-prepare-clone-non-data-property-dropped",
       "subsystem": "serialization",
-      "level": "info",
+      "level": "warning",
       "headline": "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON encoder drops it, so this property is silently not encoded.",
       "summary": "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding such a value inside an array or a Map, like `symbol[]` or `Map<string, symbol>`, cannot be dropped: you get an error instead (such as json-prepare-clone-symbol-root), and the encoder always fails.",
       "fix": null,
@@ -639,7 +639,7 @@
     {
       "code": "json-prepare-clone-symbol-key-dropped",
       "subsystem": "serialization",
-      "level": "info",
+      "level": "warning",
       "headline": "Symbol-keyed property `{property}` is silently not encoded: symbol keys aren't JSON-representable.",
       "summary": "JSON only has string keys, so the encoder leaves out properties keyed by a symbol. Use a string key if you need the value encoded.",
       "fix": "interface Item {\n  id: string; // not [Symbol.for('id')]: string\n}",
@@ -657,7 +657,7 @@
     {
       "code": "json-prepare-clone-union-member-dropped",
       "subsystem": "serialization",
-      "level": "info",
+      "level": "warning",
       "headline": "Union member(s) of type `{type}` can't be represented as data: the JSON encoder drops them, so the union is encoded as its remaining members.",
       "summary": "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. If every member is dropped, you get the error for the whole type instead (such as json-prepare-clone-symbol-root), and the encoder always fails.",
       "fix": null,
@@ -666,7 +666,7 @@
     {
       "code": "json-prepare-function-property-dropped",
       "subsystem": "serialization",
-      "level": "info",
+      "level": "warning",
       "headline": "Property `{property}` is a function: the JSON encoder does not handle function values, so this property is silently not encoded.",
       "summary": "A function has no JSON form, so the encoder leaves this property out and encodes the rest as usual. This is expected: only data is encoded.",
       "fix": null,
@@ -702,7 +702,7 @@
     {
       "code": "json-prepare-non-data-property-dropped",
       "subsystem": "serialization",
-      "level": "info",
+      "level": "warning",
       "headline": "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON encoder drops it, so this property is silently not encoded.",
       "summary": "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding such a value inside an array or a Map, like `symbol[]` or `Map<string, symbol>`, cannot be dropped: you get an error instead (such as json-prepare-symbol-root), and the encoder always fails.",
       "fix": null,
@@ -729,7 +729,7 @@
     {
       "code": "json-prepare-symbol-key-dropped",
       "subsystem": "serialization",
-      "level": "info",
+      "level": "warning",
       "headline": "Symbol-keyed property `{property}` is silently not encoded: symbol keys aren't JSON-representable.",
       "summary": "JSON only has string keys, so the encoder leaves out properties keyed by a symbol. Use a string key if you need the value encoded.",
       "fix": "interface Item {\n  id: string; // not [Symbol.for('id')]: string\n}",
@@ -747,7 +747,7 @@
     {
       "code": "json-prepare-union-member-dropped",
       "subsystem": "serialization",
-      "level": "info",
+      "level": "warning",
       "headline": "Union member(s) of type `{type}` can't be represented as data: the JSON encoder drops them, so the union is encoded as its remaining members.",
       "summary": "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. If every member is dropped, you get the error for the whole type instead (such as json-prepare-symbol-root), and the encoder always fails.",
       "fix": null,
@@ -756,7 +756,7 @@
     {
       "code": "json-restore-function-property-dropped",
       "subsystem": "serialization",
-      "level": "info",
+      "level": "warning",
       "headline": "Property `{property}` is a function: the JSON decoder does not handle function values, so this property is silently not decoded.",
       "summary": "A function has no JSON form, so the decoder leaves this property out and decodes the rest as usual. This is expected: only data is decoded.",
       "fix": null,
@@ -792,7 +792,7 @@
     {
       "code": "json-restore-non-data-property-dropped",
       "subsystem": "serialization",
-      "level": "info",
+      "level": "warning",
       "headline": "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON decoder drops it, so this property is silently not decoded.",
       "summary": "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the decoder drops it and leaves the rest of the object alone: `{a: symbol}` decodes as `{}`. A property holding such a value inside an array or a Map, like `symbol[]` or `Map<string, symbol>`, cannot be dropped: you get an error instead (such as json-restore-symbol-root), and the decoder always fails.",
       "fix": null,
@@ -819,7 +819,7 @@
     {
       "code": "json-restore-symbol-key-dropped",
       "subsystem": "serialization",
-      "level": "info",
+      "level": "warning",
       "headline": "Symbol-keyed property `{property}` is silently not decoded: symbol keys aren't JSON-representable.",
       "summary": "JSON only has string keys, so the decoder leaves out properties keyed by a symbol. Use a string key if you need the value decoded.",
       "fix": "interface Item {\n  id: string; // not [Symbol.for('id')]: string\n}",
@@ -837,7 +837,7 @@
     {
       "code": "json-restore-union-member-dropped",
       "subsystem": "serialization",
-      "level": "info",
+      "level": "warning",
       "headline": "Union member(s) of type `{type}` can't be represented as data: the JSON decoder drops them, so the union is decoded as its remaining members.",
       "summary": "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the decoder drops them from the union: `Date | symbol` decodes as `Date`. If every member is dropped, you get the error for the whole type instead (such as json-restore-symbol-root), and the decoder always fails.",
       "fix": null,

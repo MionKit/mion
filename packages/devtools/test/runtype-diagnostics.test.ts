@@ -93,13 +93,13 @@ export const _ = createValidateFn<User>();
           (d.code === 'validate-function-property-dropped' || d.code === 'validate-method-dropped') && d.args?.[0] === 'onClick'
       );
       expect(dropped, JSON.stringify(diags, null, 2)).toBeDefined();
-      expect(dropped!.severity).toBe(Severity.Info);
+      expect(dropped!.severity).toBe(dropped!.code === 'validate-method-dropped' ? Severity.Info : Severity.Warning);
     });
   });
 
-  register('emits union-member-drop info (validate-union-member-dropped) for Date | symbol under validate', async () => {
+  register('emits union-member-drop warning (validate-union-member-dropped) for Date | symbol under validate', async () => {
     // `Date | symbol` projects to `Date` (DataOnly drops the symbol arm). The
-    // drop is silent at runtime, so the build surfaces a validate-union-member-dropped Info naming
+    // drop is silent at runtime, so the build surfaces a validate-union-member-dropped Warning naming
     // the dropped member — mirroring the function-prop drop above.
     const sources = {
       'union-drop.ts': `import {createValidateFn} from '@mionjs/run-types';
@@ -113,7 +113,7 @@ export const _ = createValidateFn<Date | symbol>();
       const diags = runtypeDiagsOf(response);
       const dropped = diags.find((d) => d.code === 'validate-union-member-dropped');
       expect(dropped, JSON.stringify(diags, null, 2)).toBeDefined();
-      expect(dropped!.severity).toBe(Severity.Info);
+      expect(dropped!.severity).toBe(Severity.Warning);
       // args[0] names the dropped member so the message can point at it.
       expect(dropped!.args?.[0]).toContain('symbol');
       expect(dropped!.site.filePath).toContain('union-drop.ts');
@@ -121,7 +121,7 @@ export const _ = createValidateFn<Date | symbol>();
   });
 
   register(
-    'emits per-family union-drop info (json-prepare-clone-union-member-dropped / json-restore-union-member-dropped) under JSON encode/decode',
+    'emits per-family union-drop warning (json-prepare-clone-union-member-dropped / json-restore-union-member-dropped) under JSON encode/decode',
     async () => {
       // Each family reports its own `-union-member-dropped` code so a build log greps the drop by family; clone seeds pjs, the decoder rj.
       const sources = {
@@ -138,8 +138,8 @@ export const _d = createJsonDecoderFn<Date | symbol>();
         const codes = new Set(drops.map((d) => d.code));
         expect(codes, [...codes].join(',')).toContain('json-prepare-clone-union-member-dropped');
         expect(codes).toContain('json-restore-union-member-dropped');
-        // Every `-union-member-dropped` is Info, never an Error.
-        for (const d of drops) expect(d.severity).toBe(Severity.Info);
+        // Every `-union-member-dropped` is a Warning, never an Error.
+        for (const d of drops) expect(d.severity).toBe(Severity.Warning);
       });
     }
   );
@@ -326,10 +326,10 @@ export const _d = createJsonDecoderFn<[number, symbol]>(undefined, {strategy: 'c
   );
 
   register(
-    'emits a `-non-data-property-dropped` INFO (not a root error) for a directly-stripped property value (F3)',
+    'emits a `-non-data-property-dropped` WARNING (not a root error) for a directly-stripped property value (F3)',
     async () => {
       // A directly non-data value DROPS its property and the object still serializes: `{a: symbol; b: number}` -> `{b: number}`.
-      // The drop is a child-position `-non-data-property-dropped` Info, NEVER a root error (the factory does not throw).
+      // The drop is a child-position `-non-data-property-dropped` Warning, NEVER a root error (the factory does not throw).
       const sources = {
         'stripped-prop.ts': `import {createValidateFn, createJsonEncoderFn} from '@mionjs/run-types';
 interface S { a: symbol; b: number; }
@@ -344,13 +344,13 @@ export const _p = createValidateFn<P>();
           includeEntryModules: true,
         });
         const diags = runtypeDiagsOf(response);
-        // The default clone encoder + validate drop the property with a `-non-data-property-dropped` Info.
+        // The default clone encoder + validate drop the property with a `-non-data-property-dropped` Warning.
         const drops = diags.filter((d) => d.code.endsWith('-non-data-property-dropped'));
         const codes = new Set(drops.map((d) => d.code));
         expect(codes, JSON.stringify(diags, null, 2)).toContain('validate-non-data-property-dropped'); // validate
         expect(codes).toContain('json-prepare-clone-non-data-property-dropped'); // default clone encoder
         for (const d of drops) {
-          expect(d.severity, `${d.code} should be Info`).toBe(Severity.Info);
+          expect(d.severity, `${d.code} should be a Warning`).toBe(Severity.Warning);
           expect(d.args?.[0]).toBe('a');
         }
         // NO root error may fire — a dropped property serializes fine. (The `-symbol-root` /
@@ -368,7 +368,7 @@ export const _p = createValidateFn<P>();
     'throws (root error, not a `-non-data-property-dropped` drop) for a structurally-unserialisable property value (F3)',
     async () => {
       // A symbol in an array slot is only STRUCTURALLY non-data: DataOnly KEEPS it as `never[]`, so it cannot be dropped.
-      // The family throws a root error at build time, and the `-non-data-property-dropped` Info must NOT fire.
+      // The family throws a root error at build time, and the `-non-data-property-dropped` Warning must NOT fire.
       const sources = {
         'structural-prop.ts': `import {createJsonEncoderFn} from '@mionjs/run-types';
 interface S { a: symbol[]; b: number; }

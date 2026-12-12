@@ -89,9 +89,8 @@ export type InjectRunTypeId<T> = RunTypeIdEntry & {
  * `F1` … `F12` that comfortably exceeds the number of distinct public families; add another optional
  * parameter here if the family set ever grows past the cap.
  *
- * DUPLICATE families are a build error: the second entry would inject a redundant identical tuple,
- * so the Go scanner rejects `InjectTypeFnArgs<T, 'validationErrors', 'validationErrors'>` with
- * `marker-duplicate-function-family` (Error) at the call site. Use each family at most once per marker.
+ * DUPLICATE families are deduped: `InjectTypeFnArgs<T, 'validationErrors', 'validationErrors'>` injects the family once
+ * and reports `marker-duplicate-function-family` (Warning) at the call site. Use each family at most once per marker.
  *
  * MULTIPLE MARKER PARAMETERS (multi-slot) — a signature may declare SEVERAL injection-marker
  * parameters, each injecting at its own index, so a framework wrapper can carry one marker per side

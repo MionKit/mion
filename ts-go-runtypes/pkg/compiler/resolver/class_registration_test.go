@@ -482,8 +482,8 @@ func assertRegistrationsDiffer(t *testing.T, use string) {
 	differ := "export class Point { x = 0; y = 0; }\nregisterClassSerializer(Point);\nregisterClassSerializer(Point, {deserialize: (data) => Object.assign(new Point(), data)});\n"
 	resp := scanFilesWithTarget(t, map[string]string{"entry.ts": classRegImports + differ + use}, constants.TargetScriptc)
 	found := diagsWithCode(resp.Diagnostics, diagnostics.CodeMarkerScriptcClassRegistrationsDiffer)
-	if len(found) != 1 || found[0].Level != diagnostics.LevelRuntimeError || found[0].Site.StartLine != 5 {
-		t.Fatalf("want 1 runtime error on line 5, got %+v", resp.Diagnostics)
+	if len(found) != 1 || found[0].Level != diagnostics.LevelDevError || found[0].Site.StartLine != 5 {
+		t.Fatalf("want 1 dev error on line 5, got %+v", resp.Diagnostics)
 	}
 	if !strings.Contains(found[0].Args[1], "entry.ts:4") {
 		t.Errorf("want the first registration's place, got %v", found[0].Args)

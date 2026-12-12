@@ -351,21 +351,22 @@ func TestLevelsThatMoved(t *testing.T) {
 		// Up from Warning: the build emits something broken.
 		CodeMarkerUntrustedPackage: LevelRuntimeError, // reflects `unknown`, accepts everything
 		CodeBatchNoRouterInit:      LevelRuntimeError, // the table is written, nothing imports it
+		// Warning: a data-looking member silently goes missing, or a comment / marker names something twice or for nothing.
+		CodeMarkerDuplicateFnKey:         LevelWarning, // the scan dedupes, output is sane, the source is still wrong
+		CodePJFunctionPropDropped:        LevelWarning,
+		CodeRJNonSerializablePropDrop:    LevelWarning, // a Promise property included
+		CodeVESymbolKeyedDropped:         LevelWarning,
+		CodePJSUnionMemberDropped:        LevelWarning,
+		CodeDowngradeErrorAlreadyWarning: LevelWarning,
 		// Down to Info: what ships is the documented behaviour, or the finding is advice.
-		CodeMarkerDuplicateFnKey:         LevelInfo, // the scan dedupes; output is sane
-		CodeVLMethodDropped:              LevelInfo, // a method is never data
-		CodePJFunctionPropDropped:        LevelInfo,
-		CodeRJNonSerializablePropDrop:    LevelInfo, // a Promise property included
-		CodeVESymbolKeyedDropped:         LevelInfo,
-		CodePJSUnionMemberDropped:        LevelInfo,
-		CodeVLRootAnyUnknown:             LevelInfo, // the author wrote `any`
-		CodeVERootAnyUnknown:             LevelInfo,
-		CodeRUKMethodDropped:             LevelInfo, // lives on the prototype
-		CodeRUKStaticDropped:             LevelInfo,
-		CodeRUKSharedAsAsked:             LevelInfo, // the caller asked to share
-		CodeOverrideValidateCrossFamily:  LevelInfo,
-		CodeApiMetaRouteWidenedFetched:   LevelInfo, // the call still works
-		CodeDowngradeErrorAlreadyWarning: LevelInfo,
+		CodeVLMethodDropped:             LevelInfo, // a method is never data
+		CodeVLRootAnyUnknown:            LevelInfo, // the author wrote `any`
+		CodeVERootAnyUnknown:            LevelInfo,
+		CodeRUKMethodDropped:            LevelInfo, // lives on the prototype
+		CodeRUKStaticDropped:            LevelInfo,
+		CodeRUKSharedAsAsked:            LevelInfo, // the caller asked to share
+		CodeOverrideValidateCrossFamily: LevelInfo,
+		CodeApiMetaRouteWidenedFetched:  LevelInfo, // the call still works
 		// Staying Warning: the output surprises, it is not the documented drop.
 		CodeRUKFunctionPropDropped:     LevelWarning, // the clone SHARES the value with the original
 		CodeRUKNonSerializablePropDrop: LevelWarning,
@@ -423,15 +424,19 @@ func TestLevelsThatMoved(t *testing.T) {
 			t.Errorf("%s: level %d, want %d", code, got, want)
 		}
 	}
-	// Every member and union drop of the data families (the `-dropped` codes) is Info; validation-errors has no union-member drop.
+	// Data family drops: a data-looking member is a Warning, a method or static (never data) is Info.
+	// validation-errors has no union-member drop.
 	for _, prefix := range []string{"validate-", "validation-errors-", "json-prepare-", "json-prepare-clone-", "json-restore-"} {
-		for _, suffix := range []string{"function-property-dropped", "method-dropped", "static-dropped", "symbol-key-dropped", "union-member-dropped", "non-data-property-dropped"} {
+		for suffix, want := range map[string]Level{
+			"function-property-dropped": LevelWarning, "symbol-key-dropped": LevelWarning, "union-member-dropped": LevelWarning,
+			"non-data-property-dropped": LevelWarning, "method-dropped": LevelInfo, "static-dropped": LevelInfo,
+		} {
 			code := prefix + suffix
 			if code == "validation-errors-union-member-dropped" {
 				continue
 			}
-			if got := Definitions[code].Level; got != LevelInfo {
-				t.Errorf("%s: level %d, want Info", code, got)
+			if got := Definitions[code].Level; got != want {
+				t.Errorf("%s: level %d, want %d", code, got, want)
 			}
 		}
 	}

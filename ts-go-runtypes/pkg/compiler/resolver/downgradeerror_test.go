@@ -72,8 +72,8 @@ func TestDowngradeError_KeepsTheFindingAndMarksIt(t *testing.T) {
 	}
 	// The level stays what the catalog says: it is the label form, and what acts
 	// on a finding is the consumer.
-	if found.Level != diagnostics.LevelRuntimeError {
-		t.Errorf("level must stay LevelRuntimeError, got %v", found.Level)
+	if found.Level != diagnostics.LevelDevError {
+		t.Errorf("level must stay LevelDevError, got %v", found.Level)
 	}
 	if contains(codesIn(list), diagnostics.CodeDowngradeErrorUnused) {
 		t.Errorf("the directive lowered validate-symbol-root, so it is used; got %v", codesIn(list))

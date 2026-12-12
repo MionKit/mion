@@ -41,7 +41,7 @@ func init() {
 			Summary:  "A `@mion-downgrade-error` comment names a code mion does not have, usually a typo, so it lowers nothing. Copy the code from the message you are lowering, for example `validate-symbol-root` in `error validate-symbol-root: Type ... can never be validated`.",
 			Fix:      "// @mion-downgrade-error validate-symbol-root",
 		},
-		{Code: CodeDowngradeErrorAlreadyWarning, Family: FamilyMarker, Level: LevelInfo, Scope: ScopeNotSource, Title: "`@mion-downgrade-error` names a code that is already a warning or info",
+		{Code: CodeDowngradeErrorAlreadyWarning, Family: FamilyMarker, Level: LevelWarning, Scope: ScopeNotSource, Title: "`@mion-downgrade-error` names a code that is already a warning or info",
 			Headline: "`@mion-downgrade-error {name}` does nothing: that code is already a warning or info, so it was never halting your build.",
 			Summary:  "A `@mion-downgrade-error` comment named a warning or info code, which never stops the build. Delete it, or use `@mion-expect-error` to hide the code completely.",
 			Fix:      "// @mion-expect-error validate-non-data-property-dropped",
