@@ -125,8 +125,8 @@ func canTypeRestoreShape(rt *reflection.RunType, ctx *EmitContext, records bool)
 	default:
 		return false
 	}
-	// Read untyped (reachesSpreadTuple): a typed literal would check each `any` field with no field in the path.
-	if !ctx.FixedTuples() && reachesSpreadTuple(rt, ctx.walker.RefTable) {
+	// Read untyped (untypedSpreadWire): a typed literal would check each `any` field with no field in the path.
+	if untypedSpreadWire(ctx.Profile(), ctx.FixedTuples(), rt, ctx.walker.RefTable) {
 		return false
 	}
 	for _, child := range objectMembers(rt) {
@@ -152,7 +152,7 @@ func restoreObjectTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 }
 
 func restoreShapeTypeAnn(rt *reflection.RunType, ctx *EmitContext, records bool) string {
-	if !canTypeRestoreShape(rt, ctx, records) || untypedIndexTarget(rt, ctx.ResolveRef) {
+	if !canTypeRestoreShape(rt, ctx, records) || untypedIndexTarget(ctx.Profile(), rt, ctx.ResolveRef) {
 		return ""
 	}
 	return ctx.walker.tsAnn(": " + restoreObjectTypeRef(rt, ctx))

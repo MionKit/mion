@@ -394,7 +394,7 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v string, props []saf
 	}
 	var builder strings.Builder
 	ann, initCast := cloneTypeAnn(rt, ctx), cloneObjectInitCast(rt, ctx)
-	if untypedIndexTarget(rt, ctx.ResolveRef) {
+	if untypedIndexTarget(ctx.Profile(), rt, ctx.ResolveRef) {
 		ann, initCast = "", ""
 	}
 	builder.WriteString("const _r" + ann + " = {")

@@ -51,12 +51,12 @@ func TestPureFnFetch_GuardTypedOverrideNot(t *testing.T) {
 	pNext := &reflection.RunType{ID: "pNext", Kind: reflection.KindProperty, Name: "next", IsSafeName: true, Optional: true, Child: makeRef("node")}
 	node := &reflection.RunType{ID: "node", Kind: reflection.KindObject, IsCircular: true, Children: []*reflection.RunType{makeRef("pName"), makeRef("pNext")}}
 	composite, _ := constants.JsonCompositeByTag("jeCL")
-	guard := collectJsonCompositeEntry(node, "jeCL", composite, RenderOpts{EmitMode: constants.EmitTS}, entrymodules.Graph{}, refTableOf(str, pName, pNext, node), nil, true)
+	guard := collectJsonCompositeEntry(node, "jeCL", composite, RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)}, entrymodules.Graph{}, refTableOf(str, pName, pNext, node), nil, true)
 	if body := guard.ArgsText(); !strings.Contains(body, typedFetch(purefnids.FindCycle)+"!") {
 		t.Errorf("circular guard must fetch findCycle typed:\n%s", body)
 	}
 
-	redirect := buildRedirectEntry("h_x", "val", &reflection.RunType{ID: "x", Kind: reflection.KindString}, "app:cfn1", RenderOpts{EmitMode: constants.EmitTS})
+	redirect := buildRedirectEntry("h_x", "val", &reflection.RunType{ID: "x", Kind: reflection.KindString}, "app:cfn1", RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)})
 	if body := redirect.ArgsText(); !strings.Contains(body, "const f = utl.usePureFn('app:cfn1' as PureFnId);") {
 		t.Errorf("override must fetch its pure fn untyped:\n%s", body)
 	}

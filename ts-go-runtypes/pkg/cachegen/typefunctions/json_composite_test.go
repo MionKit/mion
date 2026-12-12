@@ -308,7 +308,7 @@ func TestJsonComposite_CircularEncoderTakesLooseRoot(t *testing.T) {
 	pNext := &reflection.RunType{ID: "pNext", Kind: reflection.KindProperty, Name: "next", IsSafeName: true, Optional: true, Child: makeRef("node")}
 	node := &reflection.RunType{ID: "node", Kind: reflection.KindObject, IsCircular: true, Children: []*reflection.RunType{makeRef("pName"), makeRef("pNext")}}
 	composite, _ := constants.JsonCompositeByTag("jeCL")
-	entry := collectJsonCompositeEntry(node, "jeCL", composite, RenderOpts{EmitMode: constants.EmitTS}, entrymodules.Graph{}, refTableOf(str, pName, pNext, node), nil, true)
+	entry := collectJsonCompositeEntry(node, "jeCL", composite, RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)}, entrymodules.Graph{}, refTableOf(str, pName, pNext, node), nil, true)
 	body := entry.ArgsText()
 	if !strings.Contains(body, "(v: any): string | undefined{const cyR=") {
 		t.Errorf("circular encoder must take v: any:\n%s", body)
@@ -321,7 +321,7 @@ func TestJsonComposite_EncoderStringifiesThroughUnknownCast(t *testing.T) {
 	for tag, primOp := range map[string]string{"jeCL": "prepareForJsonClone", "jeMU": "prepareForJsonMutate", "jeCO": "compactForJson"} {
 		rendered := entrymodules.Graph{}
 		rendered.Add(&entrymodules.Entry{Key: operations.PlainHash(primOp) + "_obj1", Kind: entrymodules.KindTypeFn})
-		tsBody := compositeEntryWith(t, tag, RenderOpts{EmitMode: constants.EmitTS}, root, rendered).ArgsText()
+		tsBody := compositeEntryWith(t, tag, RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)}, root, rendered).ArgsText()
 		if !strings.Contains(tsBody, "return (JSON.stringify as (x: unknown) => string)(") {
 			t.Errorf("%s must stringify through the unknown cast:\n%s", tag, tsBody)
 		}
@@ -335,7 +335,7 @@ func TestJsonComposite_EncoderStringifiesThroughUnknownCast(t *testing.T) {
 func TestJsonComposite_PlainEncoderStringifiesWithoutCast(t *testing.T) {
 	root := &reflection.RunType{ID: "obj1", Kind: reflection.KindObjectLiteral}
 	cases := map[string]RenderOpts{
-		"plain root": {EmitMode: constants.EmitTS, PlainStringifyIDs: map[string]bool{"obj1": true}},
+		"plain root": {EmitMode: constants.EmitTS, Profile: typedProfile(false), PlainStringifyIDs: map[string]bool{"obj1": true}},
 	}
 	for name, opts := range cases {
 		rendered := entrymodules.Graph{}
@@ -352,7 +352,7 @@ func TestJsonComposite_VoidRootEncoderStringifiesWithoutCast(t *testing.T) {
 	root := &reflection.RunType{ID: "vd3", Kind: reflection.KindVoid}
 	rendered := entrymodules.Graph{}
 	rendered.Add(&entrymodules.Entry{Key: operations.PlainHash("prepareForJsonClone") + "_vd3", Kind: entrymodules.KindTypeFn})
-	tsBody := compositeEntryWith(t, "jeCL", RenderOpts{EmitMode: constants.EmitTS}, root, rendered).ArgsText()
+	tsBody := compositeEntryWith(t, "jeCL", RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)}, root, rendered).ArgsText()
 	if strings.Contains(tsBody, "as (x: unknown) => string") || !strings.Contains(tsBody, "return JSON.stringify([") {
 		t.Errorf("void root encoder must stringify its wrap directly:\n%s", tsBody)
 	}
@@ -374,7 +374,7 @@ func TestJsonComposite_RecordEncoderTypes(t *testing.T) {
 		}}
 		rendered := entrymodules.Graph{}
 		rendered.Add(&entrymodules.Entry{Key: operations.PlainHash("prepareForJsonClone") + "_" + record.ID, Kind: entrymodules.KindTypeFn})
-		opts := RenderOpts{EmitMode: constants.EmitTS}
+		opts := RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)}
 		body := collectJsonCompositeEntry(record, "jeCL", composite, opts, rendered, refTableOf(str, dat, tpl, record), nil, false).ArgsText()
 		if !strings.Contains(body, tc.param) || !strings.Contains(body, tc.lookup) {
 			t.Errorf("%s record: want %q and %q:\n%s", tc.index, tc.param, tc.lookup, body)

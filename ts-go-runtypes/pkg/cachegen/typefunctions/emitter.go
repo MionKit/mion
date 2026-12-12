@@ -492,7 +492,12 @@ func (ctx *EmitContext) depValExpr(v string) string {
 // formatValExpr casts branded strings `as string` under typedInput so scriptc lowers `.length` without SC2020.
 func (ctx *EmitContext) formatValExpr(rt *reflection.RunType) string {
 	if ctx.TypedInput() && rt != nil && rt.Kind == reflection.KindString && rt.FormatAnnotation != nil {
-		return "(" + ctx.Vλl + ctx.walker.tsAnn(" as string") + ")"
+		// tuple-branded-string-members: a branded string member is read as a plain string.
+		cast := ""
+		if ctx.Profile().CastsBrandedStringReads() {
+			cast = ctx.walker.tsAnn(" as string")
+		}
+		return "(" + ctx.Vλl + cast + ")"
 	}
 	return ctx.Vλl
 }

@@ -366,6 +366,7 @@ func TestWalker_UseLooseInner(t *testing.T) {
 			FamilyTag:   tc.tag,
 			RefTable:    refs,
 			FixedTuples: tc.fixed,
+			Profile:     typedProfile(false),
 		}
 		if tc.typedInput {
 			w.VariantOptions = map[string]bool{constants.TypedInputOption: true}

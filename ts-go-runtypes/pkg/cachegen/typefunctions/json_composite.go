@@ -2,6 +2,7 @@ package typefunctions
 
 import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 	"sort"
 	"strings"
 
@@ -125,7 +126,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	hasWire := runType != nil && !isVoid && runType.Kind != reflection.KindUndefined &&
 		!primitiveThrows(rendered, "prepareForJsonClone", optionNames, runType.ID) &&
 		!primitiveThrows(rendered, "restoreFromJsonClone", optionNames, runType.ID)
-	if hasWire && composite.OpName == "jsonEncoder" && hasReachableTemplateKeyedIndexSig(runType, refTable) {
+	if hasWire && composite.OpName == "jsonEncoder" && opts.Profile.LooseTemplateKeyedRecords() && hasReachableTemplateKeyedIndexSig(runType, refTable) {
 		hasWire = false
 	}
 	// A root whose primitive always throws (a non-data root) types its lookup `=> never`, not a wire it never writes.
@@ -139,8 +140,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		hasWire = strings.HasPrefix(composite.OpName, "jsonParseClone") && runType != nil && !isVoid &&
 			runType.Kind != reflection.KindUndefined && runType.Overrides["parseClone"] == "" && !throwRoot
 	}
-	// scriptc 0.5.1's typed `JSON.parse` never checks a spread tuple, so such a wire is read untyped instead.
-	if hasWire && composite.OpName != "jsonEncoder" && !opts.FixedTuples && reachesSpreadTuple(runType, refTable) {
+	if hasWire && composite.OpName != "jsonEncoder" && untypedSpreadWire(opts.Profile, opts.FixedTuples, runType, refTable) {
 		hasWire = false
 	}
 
@@ -162,7 +162,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 
 	// Armed or option-variant entries share the plain entry's (id, tag) cache path, so only plain entries disk-cache.
 	// A program's class registrations reshape bodies the (id, tag) key cannot tell apart, so they bypass the disk cache.
-	castStringify := typed && composite.OpName == "jsonEncoder" && !opts.PlainStringifyIDs[runType.ID]
+	castStringify := opts.Profile.CastsStringify() && composite.OpName == "jsonEncoder" && !opts.PlainStringifyIDs[runType.ID]
 	// The (id, tag) cache key cannot tell a cast body from a plain one, so only plain ones disk-cache.
 	cacheable := !guarded && len(optionNames) == 0 && len(opts.ClassRegistrations) == 0 && !castStringify
 	if cacheable {
@@ -250,6 +250,11 @@ func rootNeedsDataOnlyWrap(runType *reflection.RunType) bool {
 		return true
 	}
 	return false
+}
+
+// untypedSpreadWire: spread-tuple-parse-unchecked, typed `JSON.parse` never checks a spread tuple wire, so it reads untyped.
+func untypedSpreadWire(profile target.Profile, fixedTuples bool, root *reflection.RunType, refTable map[string]*reflection.RunType) bool {
+	return profile.UntypedSpreadTupleDecode() && !fixedTuples && reachesSpreadTuple(root, refTable)
 }
 
 // reachesSpreadTuple reports a tuple with a rest member anywhere in root's graph: its JSON is spread, not fixed.

@@ -224,7 +224,7 @@ func TestRenderSpreadTuple_SkipsTypedWire(t *testing.T) {
 }
 
 func TestRenderPlainWireReader_KeepsBodyOffScriptc(t *testing.T) {
-	opts := RenderOpts{EmitMode: constants.EmitTS}
+	opts := RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)}
 	rendered := joinEntries(t, FamilyByKey("parseClone").Collect(nestedContainersDump(), opts, []ExtraRoot{{ID: "root"}}))
 	if strings.Contains(rendered, "as W_root") || typedWireLookup.MatchString(rendered) {
 		t.Errorf("a Node build must not delegate to the typed sibling:\n%s", rendered)
