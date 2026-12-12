@@ -32,7 +32,7 @@ Read before adding a JSON decoder arm, a format, a format param or a scriptc wor
 ## ⚠️ A scriptc workaround reads a Profile capability, never the target
 
 - Emit code asks `ctx.Profile()` / `opts.Profile` one capability (`DataOnlyValues()`, `CastsStringify()`, …).
-  Never the emit mode for a workaround. Never `IsScriptc`: `TestProfile_OnlyTargetReadersNameTheScriptcTarget` fails.
+  Never the emit mode for a workaround. Never the target: `TestProfile_OnlyTargetReadersReadTheTarget` fails.
 - New workaround → an entry in [target/scriptc_workarounds.json](../../target/scriptc_workarounds.json) (id, scope,
   `why`, `shapesWire` if it changes the wire), its method in `target/capabilities.go`, a comment naming the id at
   each site. A scriptc bug also gets `bug` + its repro in `target/testdata/scriptc-bugs/`.

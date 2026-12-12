@@ -239,5 +239,9 @@ Code comments at each site name the registry id, not a bug number.
   fixed tuples). Kept behind its capability, since the wire-shape model may decouple fixed tuples.
 - The short-tuple encoder's null skip needed fixed tuples on a path that never has them: removed.
 - `resolver.NewServer` keeps no error return: options come validated, so it uses `target.MustNew`.
-- Fixed-flip tests cover four workarounds at emit level; the registry test proves every capability closes when
-  fixed, and the AST test proves no emitter reads the target around them.
+- Fixed-flip tests cover every Go-side capability but the two static signature tables above: emit rows for
+  walker workarounds, render rows for composite, delegate and class lookups. The registry test proves every
+  capability closes when fixed, and the AST test proves only the target readers read the target.
+- `KeyCountFastPath()` shipped inverted as `SkipsKeyCountFastPath()`: every capability reads true when the
+  workaround is on, so `WithFixed` turns them all off the same way.
+- A JSON site names its key as `<file>:<key>`, so the contracts test checks the key, not just the file.

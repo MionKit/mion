@@ -148,3 +148,20 @@ func TestProfile_KeyMovesWhenAWorkaroundIsFixed(t *testing.T) {
 		t.Error("fixing a workaround must move the cache fingerprint")
 	}
 }
+
+// The bundled client mirror keeps every scriptc-scope workaround, wire-shaping ones included, and drops typed ones.
+func TestProfile_ForPlainFunctionsKeepsTheTargetWire(t *testing.T) {
+	mirror := MustNew(constants.TargetScriptc, constants.EmitTS, true).ForPlainFunctions()
+	for _, entry := range registry {
+		if entry.Capability == "" || entry.Fixed {
+			continue
+		}
+		want := entry.Scope != ScopeTyped
+		if got := mirror.active(entry.ID); got != want {
+			t.Errorf("%s (%s): active = %v, want %v", entry.ID, entry.Scope, got, want)
+		}
+		if entry.ShapesWire && !mirror.active(entry.ID) {
+			t.Errorf("%s shapes the wire but the mirror drops it", entry.ID)
+		}
+	}
+}
