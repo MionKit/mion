@@ -9,7 +9,7 @@ created: 2026-12-12
 
 ## Intent
 
-A new compiler option, `onlyDataTypes` (off by default). When on, any type that holds a non-data type anywhere
+A new compiler option, `onlyDataTypes`. Default: on, unless that is too expensive (see Direction). When on, any type that holds a non-data type anywhere
 (binary buffers and views, symbols, `RegExp`, functions, promises, at any depth, in any member, arm or item) passed
 to a function that uses `DataOnly` for its input or output is reported, instead of being silently skipped. That is
 every run-types function family (validate, validation errors, JSON encode / decode / parse, compact, unknown keys
@@ -20,6 +20,10 @@ the dev keeps working); until then runtime-error.
 
 ## Direction
 
+- Default (owner): measure what default on costs before building it: how many tests, fixtures, examples, docs
+  snippets and suite types in the repo hold non-data today (run the check in report-only mode over the suites) and
+  what would have to change. Send the count and the list to the orchestrator for the owner. If it is not very
+  expensive, default on; else default off and say why.
 - Check first that no such option exists (none found by name on 2026-12-12: `onlyData`, `strictData`, `noNonData`).
 - Same plumbing as `fixedTuples`: `packages/devtools/src/options.ts`, the tsconfig plugin keys
   (`tsconfig-plugin-keys.generated.ts`), the resolver options (`ts-go-runtypes/pkg/compiler/resolver/resolver.go`).
@@ -34,8 +38,8 @@ the dev keeps working); until then runtime-error.
 
 ## Done when
 
-- The option exists in devtools options, tsconfig plugin and the Go resolver, off by default.
+- The option exists in devtools options, tsconfig plugin and the Go resolver, with the default the owner approved.
 - With it on, every family reports a type holding non-data at any depth; with it off, output and diagnostics are
-  byte-identical to today.
+  byte-identical to today. If default on: every repo type that tripped it is fixed or opts out, listed in the PR.
 - Tests: Go per family and position; one e2e through the devtools option.
 - simplify-docs and simplify-comments passes, each its own commit.
