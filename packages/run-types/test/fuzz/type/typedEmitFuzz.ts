@@ -98,6 +98,20 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
   }
 }
 
+/** A mocked promise of `never` rejects; JSON drops promises, so nothing awaits it and its rejection is muted. **/
+function silencePromises(value: unknown, seen = new Set<object>()): unknown {
+  if (typeof value !== 'object' || value === null || seen.has(value)) return value;
+  seen.add(value);
+  if (value instanceof Promise) {
+    value.catch(() => undefined);
+    return value;
+  }
+  const entries =
+    value instanceof Map ? [...value.keys(), ...value.values()] : value instanceof Set ? value : Object.values(value);
+  for (const entry of entries) silencePromises(entry, seen);
+  return value;
+}
+
 type CallResult<T> = {ok: true; value: T} | {ok: false; error: string};
 
 function callSafe<T>(fn: () => T): CallResult<T> {
@@ -150,7 +164,9 @@ async function fuzzOneType(
   const bothEncode = compiled.wired.jsonEncode;
   const bothDecode = compiled.wired.jsonDecode;
   const mock = compiled.wired.mock;
-  if (compiled.errorDiagnostics.length > 0 || !encKey || !decKey || !bothEncode || !bothDecode || !mock) return;
+  // The round trip calls no removeUnknownKeys, so that family's refusals do not block it.
+  const blocking = compiled.errorDiagnostics.filter((diagnostic) => !diagnostic.code.startsWith('unknown-keys-'));
+  if (blocking.length > 0 || !encKey || !decKey || !bothEncode || !bothDecode || !mock) return;
 
   const typedTuples = evalEntryModules(strippedModules);
   const encTuple = typedTuples[encKey];
@@ -170,7 +186,7 @@ async function fuzzOneType(
   const samples: unknown[] = [];
   for (let i = 0; i < SAMPLES_PER_TYPE; i++) {
     try {
-      samples.push(withSeededRandom((seed ^ 0x51a7) + i, () => mock()));
+      samples.push(silencePromises(withSeededRandom((seed ^ 0x51a7) + i, () => mock())));
     } catch {
       return;
     }
