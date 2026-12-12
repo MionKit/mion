@@ -721,3 +721,23 @@ func TestTypedWire_UnionDecodeStaysTyped(t *testing.T) {
 		})
 	}
 }
+
+// scriptc's data-only T_<id> has no function member, so its ruk copy drops one that plain JS shares by reference.
+func TestTypedWire_RukDropsFunctionMemberUnderScriptc(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	fn := &reflection.RunType{ID: "fn", Kind: reflection.KindFunction}
+	root := &reflection.RunType{ID: "root", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
+		{Kind: reflection.KindPropertySignature, Name: "f", IsSafeName: true, Child: makeRef("fn")},
+	}}
+	refs := map[string]*reflection.RunType{"str": str, "fn": fn, "root": root}
+	for _, scriptc := range []bool{false, true} {
+		walker := newTypedWireTestWalker(root, "ruk", RemoveUnknownKeysEmitter{}, refs)
+		walker.Scriptc = scriptc
+		walker.VariantOptions = nil
+		code, _, _ := walker.Compile()
+		if got := strings.Contains(JsText(code), "f:v.f"); got == scriptc {
+			t.Errorf("scriptc=%v: shares f = %v, want %v:\n%s", scriptc, got, !scriptc, JsText(code))
+		}
+	}
+}
