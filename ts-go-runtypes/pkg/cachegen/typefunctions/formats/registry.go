@@ -59,9 +59,11 @@ type EmitContext interface {
 	NextLocalVar(prefix string) string
 }
 
-// TypedUniqueItems is an OPTIONAL EmitContext capability: the scriptc typed uniqueItems check, or "" to keep the pure fn.
+// TypedUniqueItems is an OPTIONAL EmitContext capability: the scriptc typed uniqueItems check, or "" to keep the pure fn,
+// and the argument that pure fn then takes.
 type TypedUniqueItems interface {
 	TypedUniqueItemsCheck(vλl string) string
+	UniqueItemsHelperArg(vλl string) string
 }
 
 // Emitter is the per-format hook surface; `""` from any emit method means "fall back to the base-kind emit".

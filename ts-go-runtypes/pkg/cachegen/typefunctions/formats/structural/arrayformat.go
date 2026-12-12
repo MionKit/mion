@@ -40,14 +40,16 @@ func (emitter formattedArrayEmitter) Kind() reflection.ReflectionKind {
 // A per-family pure fn builds the canonicalisation closure ONCE per module; entries unique by construction skip it.
 // A nil ctx (direct emitter tests) gets one IIFE: `for…of` walks an array, Set and Map alike, so no copy per family.
 func uniqueItemsCheck(ctx formats.EmitContext, vλl, pureFnID string) string {
+	arg := vλl
 	if typed, ok := ctx.(formats.TypedUniqueItems); ok {
 		if check := typed.TypedUniqueItemsCheck(vλl); check != "" {
 			return check
 		}
+		arg = typed.UniqueItemsHelperArg(vλl)
 	}
 	if ctx != nil {
 		alias := ctx.UsePureFn(pureFnID)
-		return alias + "(" + vλl + ")"
+		return alias + "(" + arg + ")"
 	}
 	return "((a) => {const seen = new Set();const canon = (x) => {" +
 		"if (x === null || typeof x !== 'object') return typeof x === 'string' ? JSON.stringify(x) : typeof x + ':' + String(x);" +
