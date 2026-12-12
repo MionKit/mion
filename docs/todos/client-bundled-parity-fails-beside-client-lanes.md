@@ -40,6 +40,10 @@ with the bundled lane alone (`cd packages/rpc-client && pnpm exec vitest run -c 
   that emits that block as its own type function, or the reverse. Look for a body-shaping input missing from the cache
   key, and fix the key, not the test.
 - Test: a Go test that builds the same type in both contexts from one cache dir and expects the same body.
+- Narrower pairing, 2026-12-12 at 0aa5f0a (clean `check:builds` on `main`, 4-core cloud host, Node 26.15):
+  `pnpm exec vitest run --project client-bundled --project client` fails the same test every time, also with
+  `--maxWorkers=1`. `client-bundled` alone, or beside `client-fixed-tuples` only, passes. CI's js suite was green on
+  the same code.
 
 ## Done when
 
