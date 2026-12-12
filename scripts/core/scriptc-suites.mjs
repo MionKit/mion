@@ -1416,7 +1416,10 @@ async function runPass({suites, fixedTuples, strictTarget = false, keep, recheck
   } catch (error) {
     failed = true;
     if (!(error && typeof error === 'object' && 'status' in error)) console.error(String(error?.message ?? error));
-    else if (error.stderr) console.error(String(error.stderr));
+    else {
+      console.error(`scriptc-suites${label}: ${String(error.message).split('\n')[0]} (exit ${error.status}), pass stopped`);
+      if (error.stderr) console.error(String(error.stderr));
+    }
   } finally {
     if (keep) console.log(`-> --keep: left ${path.relative(REPO_ROOT, COPY_ROOT)} in place`);
     else rmSync(COPY_ROOT, {recursive: true, force: true});
