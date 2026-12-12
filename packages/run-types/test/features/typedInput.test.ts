@@ -105,9 +105,9 @@ describe('typedInput: true — createValidateFn', () => {
     const validateUser = createValidateFn<User>(undefined, {typedInput: true});
     const ok: boolean = validateUser(validUser);
     expect(ok).toBe(true);
-    // @ts-expect-error typedInput: true rejects values not assignable to User
-    const _rejectWrongType = () => validateUser(42);
-    void _rejectWrongType;
+    // typedInput: true rejects values not assignable to User; a type check, so no native build compiles the bad call.
+    const _rejectsNumber: number extends Parameters<typeof validateUser>[0] ? false : true = true;
+    void _rejectsNumber;
   });
 });
 
@@ -139,8 +139,8 @@ describe('typedInput: true — createGetValidationErrorsFn', () => {
 
   it('enforces T at compile time', () => {
     const getErrors = createGetValidationErrorsFn<User>(undefined, {typedInput: true});
-    // @ts-expect-error typedInput: true rejects values not assignable to User
-    const _rejectWrongType = () => getErrors('nope');
-    void _rejectWrongType;
+    // typedInput: true rejects values not assignable to User; a type check, so no native build compiles the bad call.
+    const _rejectsString: string extends Parameters<typeof getErrors>[0] ? false : true = true;
+    void _rejectsString;
   });
 });
