@@ -864,8 +864,7 @@ func TestTypedWire_RukHoistedReadsAssertPresent(t *testing.T) {
 	}
 }
 
-// Under scriptc a typed record has no slot for a wire key no signature admits, so the decoder refuses it;
-// dropping it would let validation pass on what plain JS refuses.
+// Scriptc's typed record has no slot for an unadmitted key; dropping it would pass validation plain JS refuses.
 func TestTypedWire_UnmatchedRecordKeyThrowsUnderScriptc(t *testing.T) {
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	dateRT := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}

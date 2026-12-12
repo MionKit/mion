@@ -200,7 +200,7 @@ type Session struct {
 	// the scanner runs it for every parameter of every resolved signature and the same param types repeat constantly.
 	// Keyed per pool checker: upstream contract, types from different checkers must never mix. Dies with the Program.
 	verdictsByChecker map[*checker.Checker]map[*checker.Type]markerVerdict
-	// stringifyCastMemos and scriptcEncodedRoots back scriptc_stringify.go's cast; reset with the Program.
+	// These three back scriptc_stringify.go's cast; reset with the Program.
 	stringifyCastMemos  map[*checker.Checker]*stringifyCastMemo
 	scriptcEncodedRoots map[string][]encodedRoot
 	plainStringifyIDs   map[string]bool

@@ -25,8 +25,7 @@ type stringifyFlow struct {
 
 // stringifyCastMemo holds one checker's scan; checkers never mix types.
 type stringifyCastMemo struct {
-	// tainted starts as the types with an optional function member and grows with every type a flow carries one into;
-	// received holds only the grown part.
+	// tainted: types with an optional function member plus every type a flow carries one into; received: only the latter.
 	tainted, received map[*checker.Type]bool
 	reach             map[*checker.Type][]*checker.Type
 }
@@ -102,8 +101,7 @@ func (memo *stringifyCastMemo) reachable(sess *Session, owner *checker.Checker, 
 	return found
 }
 
-// stringifyCastMemoFor scans once per checker: the types with an optional function member, then every flow, then
-// spreads the taint along the flows until no new type receives it.
+// stringifyCastMemoFor scans once per checker and spreads the taint along every flow until nothing new receives it.
 func (sess *Session) stringifyCastMemoFor(owner *checker.Checker) *stringifyCastMemo {
 	if memo, ok := sess.stringifyCastMemos[owner]; ok {
 		return memo
