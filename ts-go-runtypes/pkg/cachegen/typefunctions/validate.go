@@ -611,15 +611,14 @@ func stripTrailingReturnTrue(code string) string {
 	return code
 }
 
-// emitTupleMemberValidate handles KindTupleMember, setting the element accessor `v[<Position>]` for the wrapped child.
-// A rest member returns a CodeRB for-loop from its position to v.length, which the parent tuple embeds directly.
+// emitTupleMemberValidate: a rest member returns a CodeRB for-loop, which the parent tuple embeds directly.
 func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
 	if rt.Child == nil {
 		return RTCode{Code: "", Type: CodeE}
 	}
 	resolved := ctx.ResolveRef(rt.Child)
 	if resolved == nil {
-		// Non-serializable child — emit `v[i] === undefined`.
+		// Non-serializable child.
 		return RTCode{Code: v + "[" + parentTuple(ctx).Index(rt, v) + "] === undefined", Type: CodeE}
 	}
 	// A non-data slot (a function included) compiles to CodeNS below: DataOnly makes the whole tuple never.

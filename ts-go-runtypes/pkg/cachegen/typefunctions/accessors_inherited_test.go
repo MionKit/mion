@@ -2,8 +2,7 @@ package typefunctions
 
 import "testing"
 
-// TestIsInheritedPropertyName_EveryObjectPrototypeMember: each name `({})` answers from Object.prototype takes the
-// own-key test; `__proto__` is dropped as a member, and an ordinary name never is inherited.
+// TestIsInheritedPropertyName_EveryObjectPrototypeMember: `__proto__` is dropped as a member, so it is not inherited.
 func TestIsInheritedPropertyName_EveryObjectPrototypeMember(t *testing.T) {
 	inherited := []string{
 		"__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__", "constructor", "hasOwnProperty",

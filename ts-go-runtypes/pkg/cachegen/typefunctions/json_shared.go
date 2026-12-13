@@ -131,9 +131,8 @@ func acceptsNull(rt *reflection.RunType, ctx *EmitContext, seen map[*reflection.
 	return false
 }
 
-// emitElementLoop is the shared in-place element walk the mutating JSON families (prepare /
-// restore / compact-restore) use for arrays and rest tuple tails, from start to end. Empty child code collapses the
-// loop to a noop; a CodeNS child propagates so the walker latches the unsupported leaf.
+// emitElementLoop is the in-place walk prepare / restore / compact-restore share for arrays and rest tuple items.
+// A CodeNS child propagates so the walker latches the unsupported leaf.
 func emitElementLoop(child *reflection.RunType, ctx *EmitContext, v, start, end string) RTCode {
 	return emitElementLoopSkipping(child, ctx, v, start, end, false)
 }
@@ -154,10 +153,8 @@ func emitElementLoopSkipping(child *reflection.RunType, ctx *EmitContext, v, sta
 	if skipNull {
 		childRT.Code = "if (" + item + " !== null) {" + childRT.Code + "}"
 	}
-	// Guarded by Array.isArray: the loop bound is the VALUE's own `.length`, so a wire object such
-	// as `{"length": 1e9}` would otherwise drive a billion iterations (and, on the restoring
-	// families, a billion property writes) before validate ever saw it. A non-array is left
-	// untouched for the check that follows to refuse.
+	// Array.isArray first: the bound reads the value's `.length`, so `{"length": 1e9}` would loop a billion times.
+	// A non-array is left untouched for the check that follows to refuse.
 	body := "if (Array.isArray(" + v + ")) {for (let " + iVar + " = " + start + "; " + iVar + " < " + end + "; " + iVar + "++) {" + childRT.Code + "}}"
 	return RTCode{Code: body, Type: CodeS}
 }

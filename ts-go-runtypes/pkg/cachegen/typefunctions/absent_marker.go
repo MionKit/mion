@@ -16,8 +16,7 @@ const (
 	wireNull
 	wireBoolean
 	wireAll = wireNumber | wireNull | wireBoolean
-	// wireNotNull is a value that can never be null: an object, a class instance, an intersection. Number and
-	// boolean stay possible, so its marker stays `null`.
+	// wireNotNull: an object, class instance or intersection is never null, so `null` stays its free marker.
 	wireNotNull = wireNumber | wireBoolean
 )
 
@@ -109,8 +108,7 @@ func wireClassesOfObjectLiteral(rt *reflection.RunType, ctx *EmitContext) wireCl
 	return wireNotNull
 }
 
-// wireClassesOfClass: builtins and anonymous classes are strings or arrays; a named one may have a serializer,
-// which writes the declared properties, never null.
+// wireClassesOfClass: builtins and anonymous classes are strings or arrays; a named one's serializer never writes null.
 func wireClassesOfClass(rt *reflection.RunType) wireClasses {
 	if rt.SubKind == reflection.SubKindNone && userClassName(rt) != "" {
 		return wireNotNull
