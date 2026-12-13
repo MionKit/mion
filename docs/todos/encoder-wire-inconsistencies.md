@@ -83,6 +83,19 @@ follow what the encoders write today. Each row below was run on `main` behaviour
 - Under scriptc's typed union arms, a value carrying a sibling arm's key may be written in merged mode: suspected from
   reading the emitter, not shown in plain JS. Check it with a scriptc build before fixing anything.
 
+## Owner decisions (2026-12-13)
+
+- Row 2 (invalid `Date`): not a serialization concern, so no fix. Leave the invalid date as each strategy handles it
+  today. Add no check before writing or creating a `Date`: validation is where an invalid date is caught, and an
+  extra runtime check would slow every encode. Remove row 2 from the fix list, and add one line to the docs saying
+  validation, not the encoder, rejects an invalid `Date`.
+- Row 6 (compact, optional slot with no free absent marker): take the safer option. An object with such a slot is
+  encoded in the keyed form under compact, as a merged union slot already is, so a present `null` survives.
+  Decide it statically at compile time: no runtime checks added, and the compact form of every other object stays
+  byte-identical.
+- Rows 1, 3, 4 and 5 have one right answer each: the strategies agree with `DataOnly<T>`, the lone-object rule and
+  the mutate decoder.
+
 ## Direction
 
 - One fix per row, each with a failing test first, each its own commit naming the byte change.
