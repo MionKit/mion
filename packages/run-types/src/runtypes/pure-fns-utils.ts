@@ -117,24 +117,20 @@ export const canonicalJson = registerPureFnFactory(function () {
   // `refs` numbers each non-data value per check, so reference identity fits in the string key.
   // Recursion rides a factory-LOCAL const: a factory body is inlined without its lexical environment, so self-naming reads as an outer capture (purefn-reads-outer-variable).
   // Walks any JSON value, so it stays on scriptc's dynamic tier.
-  // The runtime side of reflection.NonDataOf (ts-go-runtypes/pkg/reflection/nondata.go): keep the two lists in step.
+  // Opaque non-data objects: the runtime side of reflection.NonDataOf (ts-go-runtypes/pkg/reflection/nondata.go).
   // oxfmt-ignore
-  const isNonData = (value: unknown): boolean => // scriptc-allow SC6107
-    typeof value === 'function' || typeof value === 'symbol' || value instanceof RegExp || value instanceof Promise ||
-    value instanceof ArrayBuffer || ArrayBuffer.isView(value) ||
+  const isOpaque = (value: object): boolean =>
+    value instanceof RegExp || value instanceof Promise || value instanceof ArrayBuffer || ArrayBuffer.isView(value) ||
     Object.prototype.toString.call(value) === '[object SharedArrayBuffer]';
   // oxfmt-ignore
   const canonical = (value: unknown, refs: Map<unknown, number>): string => { // scriptc-allow SC6107
-    if (isNonData(value)) {
-      let id = refs.get(value);
-      if (id === undefined) {
-        id = refs.size;
-        refs.set(value, id);
-      }
-      return 'ref:' + id;
+    const kind = typeof value;
+    if (kind === 'function' || kind === 'symbol' || (kind === 'object' && value !== null && isOpaque(value as object))) {
+      if (!refs.has(value)) refs.set(value, refs.size);
+      return 'ref:' + refs.get(value);
     }
-    if (value === null || typeof value !== 'object') {
-      return typeof value === 'string' ? JSON.stringify(value) : typeof value + ':' + String(value);
+    if (value === null || kind !== 'object') {
+      return kind === 'string' ? JSON.stringify(value) : kind + ':' + String(value);
     }
     if (Array.isArray(value)) {
       const items: string[] = [];
@@ -147,8 +143,9 @@ export const canonicalJson = registerPureFnFactory(function () {
     const parts: string[] = [];
     for (const key of Object.keys(record).sort()) {
       const field = record[key];
-      if (field === undefined || isNonData(field)) continue;
-      parts.push(JSON.stringify(key) + ':' + canonical(field, refs));
+      if (field === undefined) continue;
+      const fieldKey = canonical(field, refs);
+      if (!fieldKey.startsWith('ref:')) parts.push(JSON.stringify(key) + ':' + fieldKey);
     }
     return '{' + parts.join(',') + '}';
   };
