@@ -1,0 +1,320 @@
+package typefunctions
+
+import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+)
+
+// wire_model.go decides each type's JSON wire shape once; the encoders, decoders and the W_<id> printer read it and
+// only render. It never reads the target profile: the wire is the same on every target.
+
+// wireForm is how an object travels: keyed (mutate and clone) or positional (compact).
+type wireForm uint8
+
+const (
+	wireKeyed wireForm = iota
+	wireCompact
+)
+
+// wireShape is what a node's JSON is.
+type wireShape uint8
+
+const (
+	// wireRaw: the value itself.
+	wireRaw wireShape = iota
+	// wireText: a string the value converts to and from (bigint, Date, URL, temporals).
+	wireText
+	// wireItems: an array of the items (array, Set).
+	wireItems
+	// wireEntries: an array of `[key, value]` pairs (Map).
+	wireEntries
+	// wireObject: declared members, keyed or positional (wireObjectOf).
+	wireObject
+	// wireTuple: positional slots (wireTupleOf).
+	wireTuple
+	// wireUnion: the flat layout (wireUnionOf).
+	wireUnion
+	// wireAbsent: `undefined`, a dropped key or a `null` array slot.
+	wireAbsent
+	// wireNever: no value.
+	wireNever
+	// wireNonData: never written, the encoder throws.
+	wireNonData
+	// wireMember: a property, tuple member or index signature travels as its child.
+	wireMember
+	// wireNone: a kind that never reaches a wire.
+	wireNone
+)
+
+// wireShapeOf is the one visitor over every kind: what its JSON is.
+func wireShapeOf(rt *reflection.RunType, ctx *EmitContext) wireShape {
+	switch rt.Kind {
+	case reflection.KindAny, reflection.KindUnknown, reflection.KindObject, reflection.KindString,
+		reflection.KindNumber, reflection.KindBoolean, reflection.KindNull, reflection.KindEnum,
+		reflection.KindTemplateLiteral:
+		return wireRaw
+	case reflection.KindBigInt:
+		return wireText
+	case reflection.KindLiteral:
+		return wireShapeOfLiteral(rt)
+	case reflection.KindVoid, reflection.KindUndefined:
+		return wireAbsent
+	case reflection.KindNever:
+		return wireNever
+	case reflection.KindSymbol, reflection.KindRegexp, reflection.KindPromise, reflection.KindFunction,
+		reflection.KindParameter:
+		return wireNonData
+	case reflection.KindArray:
+		return wireItems
+	case reflection.KindTuple:
+		return wireTuple
+	case reflection.KindUnion:
+		return wireUnion
+	case reflection.KindObjectLiteral:
+		if isCallableValue(rt, ctx) {
+			return wireNonData
+		}
+		return wireObject
+	case reflection.KindClass:
+		return wireShapeOfClass(rt, ctx)
+	case reflection.KindProperty, reflection.KindPropertySignature, reflection.KindTupleMember,
+		reflection.KindIndexSignature:
+		return wireMember
+	case reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature:
+		return wireNonData
+	}
+	// KindIntersection, KindTypeParameter, KindEnumMember, KindRest, KindInfer: resolved before any emitter runs.
+	return wireNone
+}
+
+// wireShapeOfLiteral: a bigint literal travels as its digits, a symbol literal never.
+func wireShapeOfLiteral(rt *reflection.RunType) wireShape {
+	switch literalFlavour(rt) {
+	case litBigInt:
+		return wireText
+	case litSymbol:
+		return wireNonData
+	}
+	return wireRaw
+}
+
+// wireShapeOfClass: builtins with a string form, Map and Set as arrays, a user class as its data members.
+func wireShapeOfClass(rt *reflection.RunType, ctx *EmitContext) wireShape {
+	switch rt.SubKind {
+	case reflection.SubKindDate, reflection.SubKindUrl:
+		return wireText
+	case reflection.SubKindMap:
+		return wireEntries
+	case reflection.SubKindSet:
+		return wireItems
+	case reflection.SubKindNonSerializable:
+		return wireNonData
+	}
+	if reflection.IsTemporalSubKind(rt.SubKind) {
+		return wireText
+	}
+	if isStrippedUnionMember(rt, ctx) {
+		return wireNonData
+	}
+	return wireObject
+}
+
+// memberRole is what an object member is on the wire.
+type memberRole uint8
+
+const (
+	// roleProp: a data property, written.
+	roleProp memberRole = iota
+	// roleIndex: an index signature (pattern props included), its own rules.
+	roleIndex
+	// roleStatic, roleMethod: dropped with a diagnostic.
+	roleStatic
+	roleMethod
+	// roleStripped: a property whose name or value is never data, dropped with a diagnostic.
+	roleStripped
+	// roleSkip: no value to write (a member kind without one, an unresolved ref).
+	roleSkip
+)
+
+// wireMemberInfo is one object member, in member order.
+type wireMemberInfo struct {
+	Role memberRole
+	// Member is the resolved member node; nil for roleSkip on an unresolved ref.
+	Member *reflection.RunType
+	// EnumGuard: the key is written only when own-enumerable (`@nonEnumerable`, inherited names).
+	EnumGuard bool
+	// Marker is a compact slot's absent marker (positional form only).
+	Marker string
+}
+
+// wireObjectModel is an object's or user class's wire: its members, and whether compact lays it out positionally.
+type wireObjectModel struct {
+	Members []wireMemberInfo
+	// Positional: compact writes the props as an array in member order; an index signature keeps it keyed.
+	Positional bool
+}
+
+// Props returns the written data properties, in wire order.
+func (model wireObjectModel) Props() []wireMemberInfo {
+	props := make([]wireMemberInfo, 0, len(model.Members))
+	for _, member := range model.Members {
+		if member.Role == roleProp {
+			props = append(props, member)
+		}
+	}
+	return props
+}
+
+// HasIndex reports an index signature (or pattern-keyed member) among the members.
+func (model wireObjectModel) HasIndex() bool {
+	for _, member := range model.Members {
+		if member.Role == roleIndex {
+			return true
+		}
+	}
+	return false
+}
+
+// wireObjectOf classifies rt's members once for every family. It emits no diagnostics: reportMemberDrop does, at the
+// reader's own loop position.
+func wireObjectOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) wireObjectModel {
+	var model wireObjectModel
+	for _, child := range objectMembers(rt) {
+		model.Members = append(model.Members, wireMemberOf(ctx.ResolveRef(child), ctx))
+	}
+	model.Positional = form == wireCompact && !model.HasIndex()
+	if model.Positional {
+		for i := range model.Members {
+			if model.Members[i].Role == roleProp {
+				model.Members[i].Marker = absentMarkerOf(model.Members[i].Member.Child, ctx)
+			}
+		}
+	}
+	return model
+}
+
+func wireMemberOf(member *reflection.RunType, ctx *EmitContext) wireMemberInfo {
+	info := wireMemberInfo{Role: roleSkip, Member: member}
+	switch {
+	case member == nil:
+	case member.IsStatic:
+		info.Role = roleStatic
+	case isMethodMember(member.Kind):
+		info.Role = roleMethod
+	case member.Kind == reflection.KindIndexSignature:
+		info.Role = roleIndex
+	case member.Kind != reflection.KindProperty && member.Kind != reflection.KindPropertySignature:
+	case member.Child == nil || ctx.ResolveRef(member.Child) == nil:
+	case isStrippedPropertyName(member.Name) || isStrippedUnionMember(ctx.ResolveRef(member.Child), ctx):
+		info.Role = roleStripped
+	default:
+		info.Role = roleProp
+		info.EnumGuard = isEnumerabilityGuarded(member)
+	}
+	return info
+}
+
+// isStrippedPropertyName: a name that can never be a data property (unsafe or symbol-keyed).
+func isStrippedPropertyName(name string) bool {
+	return reflection.IsUnsafePropertyName(name) || reflection.IsSymbolKeyedName(name)
+}
+
+// reportMemberDrop emits the drop diagnostic for a static, method or stripped member.
+func reportMemberDrop(info wireMemberInfo, ctx *EmitContext) {
+	switch info.Role {
+	case roleStatic:
+		ctx.EmitDiagnosticSlot(SlotStaticDropped, memberLabel(info.Member))
+	case roleMethod:
+		ctx.EmitDiagnosticSlot(SlotMethodDropped, memberLabel(info.Member))
+	case roleStripped:
+		strippedPropertyDrop(ctx.ResolveRef(info.Member.Child), info.Member.Name, ctx)
+	}
+}
+
+// tupleSlotRole is what a tuple slot holds.
+type tupleSlotRole uint8
+
+const (
+	slotRequired tupleSlotRole = iota
+	slotOptional
+	slotRest
+	// slotEmpty: no resolvable child, written `null`.
+	slotEmpty
+)
+
+// wireTupleSlot is one tuple position on the wire.
+type wireTupleSlot struct {
+	Role   tupleSlotRole
+	Member *reflection.RunType
+	// Absent is what a missing optional item is on the wire: the absent marker (fixed) or `null` (short).
+	Absent string
+	// BatchNull: at a fixed root, the slot also takes the batch `null` placeholder (its type cannot hold null).
+	BatchNull bool
+}
+
+// wireTupleModel is a tuple's wire. Fixed writes it full length, a rest as one array in its slot; short keeps the
+// value's length, a rest spread inline.
+type wireTupleModel struct {
+	Fixed     bool
+	Slots     []wireTupleSlot
+	RestIndex int
+}
+
+// Reshaped reports a fixed tuple whose JSON differs from its value: an optional or rest item.
+func (model wireTupleModel) Reshaped() bool {
+	if !model.Fixed {
+		return false
+	}
+	for _, slot := range model.Slots {
+		if slot.Role == slotOptional || slot.Role == slotRest {
+			return true
+		}
+	}
+	return false
+}
+
+// wireTupleOf lays out rt's slots once for every family.
+func wireTupleOf(rt *reflection.RunType, ctx *EmitContext) wireTupleModel {
+	members := tupleMembers(rt, ctx)
+	model := wireTupleModel{Fixed: ctx.FixedTuples(), RestIndex: tupleRestIndex(members)}
+	for _, member := range members {
+		model.Slots = append(model.Slots, wireTupleSlotOf(member, model.Fixed, ctx))
+	}
+	return model
+}
+
+func wireTupleSlotOf(member *reflection.RunType, fixed bool, ctx *EmitContext) wireTupleSlot {
+	slot := wireTupleSlot{Member: member}
+	switch {
+	case member.Child == nil || ctx.ResolveRef(member.Child) == nil:
+		slot.Role = slotEmpty
+		return slot
+	case isRestTupleMember(member):
+		slot.Role = slotRest
+	case member.Optional:
+		slot.Role = slotOptional
+		slot.Absent = "null"
+		if fixed {
+			slot.Absent = absentMarkerOf(member.Child, ctx)
+		}
+	}
+	slot.BatchNull = fixed && !acceptsNull(member.Child, ctx, map[*reflection.RunType]bool{})
+	return slot
+}
+
+// wireUnionOf is the union's flat layout in the given form.
+func wireUnionOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) FlatLayout {
+	if form == wireCompact {
+		return buildCompactFlatLayout(rt, ctx)
+	}
+	return buildFlatLayout(rt, ctx)
+}
+
+// wireIndexSkipped reports an index signature no family writes: a symbol key (for-in never sees one) or a function
+// value. The drop diagnostic is the reader's (symbolKeyedIndexSignatureDrop, indexSignatureValueDrop).
+func wireIndexSkipped(signature *reflection.RunType, ctx *EmitContext) bool {
+	if isSymbolKeyedIndexSig(signature, ctx) {
+		return true
+	}
+	value := ctx.ResolveRef(signature.Child)
+	return value != nil && isCallableValue(value, ctx)
+}
