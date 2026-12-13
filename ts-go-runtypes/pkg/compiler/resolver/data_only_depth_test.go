@@ -84,14 +84,9 @@ export const isTreeV = createValidateFn(tree, {dataOnlyDepth: 2});
 	}
 }
 
-// A depth outside 1 to 20 is its own error at the option.
-func TestDataOnlyDepth_OutOfRange(t *testing.T) {
-	const source = `import {createValidateFn} from '@mionjs/run-types';
-export const a = createValidateFn<{a: number}>(undefined, {dataOnlyDepth: 25} as never);
-export const b = createValidateFn<{a: number}>(undefined, {dataOnlyDepth: 0} as never);
-export const c = createValidateFn<{a: number}>(undefined, {dataOnlyDepth: 2.5} as never);
-export const d = createValidateFn<{a: number}, 20>(undefined, {dataOnlyDepth: 20});
-`
+// outOfRangeLines checks that lines 2-4 each give one out-of-range error and nothing else does.
+func outOfRangeLines(t *testing.T, source string) {
+	t.Helper()
 	byLine := diagsByLine(scanOnlyData(t, source, true), diagnostics.CodeDataOnlyDepthOutOfRange)
 	for _, line := range []int{2, 3, 4} {
 		if len(byLine[line]) != 1 {
@@ -103,17 +98,55 @@ export const d = createValidateFn<{a: number}, 20>(undefined, {dataOnlyDepth: 20
 	}
 }
 
-// The option is diagnostics only: the generated modules match the call without it.
-func TestDataOnlyDepth_GeneratedCodeUnchanged(t *testing.T) {
-	const with = `import {createValidateFn, createParseFn} from '@mionjs/run-types';
-export const isDeep = createValidateFn<{a: {b: () => void; n: number}}, 3>(undefined, {dataOnlyDepth: 3});
-export const parse = createParseFn<{a: {b: () => void; n: number}}, 3>(undefined, {dataOnlyDepth: 3, strategy: 'clone'});
-`
-	const without = `import {createValidateFn, createParseFn} from '@mionjs/run-types';
-export const isDeep = createValidateFn<{a: {b: () => void; n: number}}>(undefined);
-export const parse = createParseFn<{a: {b: () => void; n: number}}>(undefined, {strategy: 'clone'});
-`
-	if !maps.Equal(scanOnlyData(t, with, false).EntryModules, scanOnlyData(t, without, false).EntryModules) {
+// A depth outside 1 to 20 is its own error at the option.
+func TestDataOnlyDepth_OutOfRange_Static(t *testing.T) {
+	outOfRangeLines(t, `import {createValidateFn} from '@mionjs/run-types';
+export const a = createValidateFn<{a: number}>(undefined, {dataOnlyDepth: 25} as never);
+export const b = createValidateFn<{a: number}>(undefined, {dataOnlyDepth: 0} as never);
+export const c = createValidateFn<{a: number}>(undefined, {dataOnlyDepth: 2.5} as never);
+export const d = createValidateFn<{a: number}, 20>(undefined, {dataOnlyDepth: 20});
+`)
+}
+
+func TestDataOnlyDepth_OutOfRange_Value(t *testing.T) {
+	outOfRangeLines(t, `import {createValidateFn} from '@mionjs/run-types';
+export const a = createValidateFn({a: 1}, {dataOnlyDepth: 25} as never);
+export const b = createValidateFn({a: 1}, {dataOnlyDepth: 0} as never);
+export const c = createValidateFn({a: 1}, {dataOnlyDepth: 2.5} as never);
+export const d = createValidateFn({a: 1}, {dataOnlyDepth: 20});
+`)
+}
+
+// sameModules checks the option is diagnostics only: the generated modules match the call without it.
+func sameModules(t *testing.T, with, without string) {
+	t.Helper()
+	modules := scanOnlyData(t, with, false).EntryModules
+	if len(modules) == 0 {
+		t.Fatal("no generated modules")
+	}
+	if !maps.Equal(modules, scanOnlyData(t, without, false).EntryModules) {
 		t.Error("generated modules differ with dataOnlyDepth set")
 	}
+}
+
+func TestDataOnlyDepth_GeneratedCodeUnchanged_Static(t *testing.T) {
+	sameModules(t, `import {createValidateFn, createParseFn} from '@mionjs/run-types';
+export const isDeep = createValidateFn<{a: {b: () => void; n: number}}, 3>(undefined, {dataOnlyDepth: 3});
+export const parse = createParseFn<{a: {b: () => void; n: number}}, 3>(undefined, {dataOnlyDepth: 3, strategy: 'clone'});
+`, `import {createValidateFn, createParseFn} from '@mionjs/run-types';
+export const isDeep = createValidateFn<{a: {b: () => void; n: number}}>(undefined);
+export const parse = createParseFn<{a: {b: () => void; n: number}}>(undefined, {strategy: 'clone'});
+`)
+}
+
+func TestDataOnlyDepth_GeneratedCodeUnchanged_Value(t *testing.T) {
+	sameModules(t, `import {createValidateFn, createParseFn} from '@mionjs/run-types';
+declare const v: {a: {b: () => void; n: number}};
+export const isDeep = createValidateFn(v, {dataOnlyDepth: 3});
+export const parse = createParseFn(v, {dataOnlyDepth: 3, strategy: 'clone'});
+`, `import {createValidateFn, createParseFn} from '@mionjs/run-types';
+declare const v: {a: {b: () => void; n: number}};
+export const isDeep = createValidateFn(v);
+export const parse = createParseFn(v, {strategy: 'clone'});
+`)
 }

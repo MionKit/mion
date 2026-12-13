@@ -13,7 +13,7 @@ import {snapshot} from '../value/fuzzOracle.ts';
 import {copyTree, type DiagContext} from './diagOracle.ts';
 
 /** `DataOnly` stops projecting past this many levels and keeps the rest as is. **/
-const DATA_ONLY_DEPTH = 8;
+const DATA_ONLY_DEPTH = 12;
 const MAX_MUTATIONS = 16;
 const MUTATION_DEPTH = 3;
 

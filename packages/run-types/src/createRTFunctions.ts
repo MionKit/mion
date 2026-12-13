@@ -74,7 +74,7 @@ export interface ValidateOptions {
 export type TypedValidateOptions = ValidateOptions & {typedInput: true};
 
 /** Non-data members are excluded (AGENTS.md validate contract); unknown defaults keep untyped cache guards boolean-shaped. **/
-export type ValidateFn<T = unknown, D extends number = DataOnlyDefaultDepth> = (value: unknown) => value is DataOnly<T, D>;
+export type ValidateFn<T = unknown, D extends DataOnlyDepth = DataOnlyDefaultDepth> = (value: unknown) => value is DataOnly<T, D>;
 
 /** Metadata-only validator for already-typed `T`. **/
 export type TypedValidateFn<T = unknown> = (value: T) => boolean;
@@ -177,7 +177,7 @@ export type FormatTransformFn<T> = (value: FormatTransformValue<T>) => FormatTra
 // `T` defaults to `unknown`, where `JSONShape` and `DataOnly` collapse to `unknown`, so the
 // bare alias is the shape `getRTFunction` hands back.
 export type PrepareForJsonFn<T = unknown> = (value: T) => JSONShape<T>;
-export type RestoreFromJsonFn<T = unknown, D extends number = DataOnlyDefaultDepth> = (value: unknown) => DataOnly<T, D>;
+export type RestoreFromJsonFn<T = unknown, D extends DataOnlyDepth = DataOnlyDefaultDepth> = (value: unknown) => DataOnly<T, D>;
 
 /** Stringifier returned by `createJsonEncoderFn<T>()`. Returns the JSON string,
  *  OR `undefined` for top-level `undefined` inputs (matches `JSON.stringify`). **/
@@ -204,10 +204,10 @@ export type JsonDecoderStrategy = JsonValueStrategy;
 export type JsonDecoderOptions = {strategy?: JsonDecoderStrategy};
 
 /** Decodes and validates wire input; throws a parse validation or decode error on failure. **/
-export type ParseFn<T = unknown, D extends number = DataOnlyDefaultDepth> = (value: unknown) => DataOnly<T, D>;
+export type ParseFn<T = unknown, D extends DataOnlyDepth = DataOnlyDefaultDepth> = (value: unknown) => DataOnly<T, D>;
 
 /** Parses a JSON string and validates it in one pass; throws SyntaxError, a decode error, or a parse validation error. **/
-export type JsonParseFn<T = unknown, D extends number = DataOnlyDefaultDepth> = (json: string) => DataOnly<T, D>;
+export type JsonParseFn<T = unknown, D extends DataOnlyDepth = DataOnlyDefaultDepth> = (json: string) => DataOnly<T, D>;
 
 /** Compile-time options; defaults to `strategy: 'clone'`. **/
 export interface ParseOptions extends Omit<ValidateOptions, 'typedInput'> {
