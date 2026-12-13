@@ -26,9 +26,11 @@ typed data, shaped like a validation error item (`RTValidationError`: `path: RTV
 - Native: map scriptc's TypeError into the same fields once, at the typed `JSON.parse` boundary; that regex is the
   only text parsing left. Keep the raw error as `cause`.
 - Must type statically under scriptc strict: no `any` / `unknown` fields, and strict pins must not rise.
-- Router: decide whether the fail-fast `parse-error` should carry the typed detail in `errorData`, so rpc-client can
-  build a `ValidationError` from it directly in `resolveServerParseError` (today it re-runs local validation to get
-  `typeErrors`). The implementer weighs this, including what is safe to expose publicly.
+- Router (owner decision 2026-12-13): the fail-fast `parse-error` stays as it is; do not add the typed detail to
+  `errorData`. rpc-client keeps building detailed errors locally (`resolveServerParseError`).
+- Owner rule: the parse error is a message string because a fully detailed error under scriptc would need an
+  `unknown` `JSON.parse`, the slow (dynamic) path. Never add that. The typed fields carry only what the typed parse
+  already knows (on native: scriptc's TypeError mapped once at the boundary); a field it cannot fill stays absent.
 - Update tests that match the message to assert fields; update the parse-errors guide page and example.
 
 ## Done when
