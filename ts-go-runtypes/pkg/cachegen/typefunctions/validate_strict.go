@@ -50,7 +50,7 @@ func nodeTakesUnknownKeyCheck(rt *reflection.RunType, ctx *EmitContext, callSigC
 		return false
 	}
 	// An index signature makes every key matching it declared, so there is no parent-level "unknown" to test.
-	if objectHasIndexSignatureChild(rt, ctx) {
+	if objectHasIndexSignature(rt, ctx) {
 		return false
 	}
 	// Nothing declared to compare against would make every key "unknown" and reject every object.

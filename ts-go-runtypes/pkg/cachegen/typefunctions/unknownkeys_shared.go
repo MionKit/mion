@@ -144,20 +144,6 @@ func arrayToJSLiteral(items []string) string {
 	return "[" + strings.Join(parts, ",") + "]"
 }
 
-// objectHasIndexSignatureChild reports an index-signature child, which makes every key matching the pattern "known".
-func objectHasIndexSignatureChild(rt *reflection.RunType, ctx *EmitContext) bool {
-	for _, child := range objectMembers(rt) {
-		resolved := ctx.ResolveRef(child)
-		if resolved == nil {
-			continue
-		}
-		if resolved.Kind == reflection.KindIndexSignature {
-			return true
-		}
-	}
-	return false
-}
-
 // callCheckUnknownPropertiesForHas emits the expression that is `true` when the value has a key outside the known-keys array.
 // returnKeys=true returns the array of unknown keys instead, for the strip / error / undefined emitters.
 // It never guards: every caller already runs under an object guard.

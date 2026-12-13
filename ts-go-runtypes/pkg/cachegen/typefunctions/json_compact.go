@@ -121,7 +121,7 @@ func (CompactForJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ Co
 
 	case reflection.KindUnion:
 		// Layout rules live in union_flat_compact.go; nested objects inside members go positional via CompileChild.
-		return emitUnionPrepareForJsonCloneLayout(rt, ctx, v, buildCompactFlatLayout(rt, ctx))
+		return emitUnionPrepareForJsonCloneLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireCompact))
 
 	case reflection.KindIntersection:
 		return RTCode{Code: "", Type: CodeS}
@@ -158,57 +158,27 @@ type compactDeclaredSlot struct {
 // has no fixed positions to tuple, and a mixed declared-props-plus-index-signature object would only save the declared
 // NAMES, an unpredictable fraction of a payload dominated by dynamic keys. Positional is for fixed-shape objects only.
 func objectHasIndexSignature(rt *reflection.RunType, ctx *EmitContext) bool {
-	for _, child := range objectMembers(rt) {
-		if resolved := ctx.ResolveRef(child); resolved != nil && resolved.Kind == reflection.KindIndexSignature {
-			return true
-		}
-	}
-	return false
+	return wireObjectOf(rt, ctx, wireKeyed).HasIndex()
 }
 
-// collectCompactDeclaredSlots applies the SAME structural drop filters and drop diagnostics as the keyed object
-// emitters and returns the survivors in canonical child order. It is THE source of slot order, shared by the compact
-// ENCODE and DECODE emitters so each property's position is identical on both sides.
-// Callers pre-route index-signature objects to the keyed path, so such a child is skipped defensively.
+// collectCompactDeclaredSlots is the compact wire model's props with their drop diagnostics, in canonical member order.
+// It is THE source of slot order, shared by the compact ENCODE and DECODE emitters so each property's position is
+// identical on both sides. Callers pre-route index-signature objects to the keyed path.
 func collectCompactDeclaredSlots(rt *reflection.RunType, ctx *EmitContext) []compactDeclaredSlot {
 	var slots []compactDeclaredSlot
-	for _, child := range rt.Children {
-		resolved := ctx.ResolveRef(child)
-		if resolved == nil {
+	for _, member := range wireObjectOf(rt, ctx, wireCompact).Members {
+		if member.Role != roleProp {
+			reportMemberDrop(member, ctx)
 			continue
 		}
-		if resolved.IsStatic {
-			ctx.EmitDiagnosticSlot(SlotStaticDropped, memberLabel(resolved))
-			continue
-		}
-		if isMethodMember(resolved.Kind) {
-			ctx.EmitDiagnosticSlot(SlotMethodDropped, memberLabel(resolved))
-			continue
-		}
-		if resolved.Kind == reflection.KindIndexSignature {
-			continue
-		}
-		if resolved.Kind != reflection.KindProperty && resolved.Kind != reflection.KindPropertySignature {
-			continue
-		}
-		if resolved.Child == nil {
-			continue
-		}
-		propResolved := ctx.ResolveRef(resolved.Child)
-		if propResolved == nil {
-			continue
-		}
-		if strippedPropertyDrop(propResolved, resolved.Name, ctx) {
-			continue
-		}
-		placeholder := absentMarkerOf(resolved.Child, ctx)
+		prop := member.Member
 		slots = append(slots, compactDeclaredSlot{
-			name:          resolved.Name,
-			isSafeName:    resolved.IsSafeName,
-			optional:      resolved.Optional,
-			nonEnumerable: isEnumerabilityGuarded(resolved),
-			childRef:      resolved.Child,
-			placeholder:   placeholder,
+			name:          prop.Name,
+			isSafeName:    prop.IsSafeName,
+			optional:      prop.Optional,
+			nonEnumerable: member.EnumGuard,
+			childRef:      prop.Child,
+			placeholder:   member.Marker,
 		})
 	}
 	return slots

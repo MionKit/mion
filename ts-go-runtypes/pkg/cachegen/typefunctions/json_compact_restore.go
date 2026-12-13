@@ -125,7 +125,7 @@ func (CompactFromJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ C
 
 	case reflection.KindUnion:
 		// Same compact layout as the encode (union_flat_compact.go), so both sides agree on envelope and positional merge.
-		return emitUnionRestoreFromJsonCloneLayout(rt, ctx, v, buildCompactFlatLayout(rt, ctx))
+		return emitUnionRestoreFromJsonCloneLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireCompact))
 
 	case reflection.KindIntersection:
 		return RTCode{Code: "", Type: CodeS}

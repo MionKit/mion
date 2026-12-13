@@ -142,7 +142,7 @@ type wireMemberInfo struct {
 	Member *reflection.RunType
 	// EnumGuard: the key is written only when own-enumerable (`@nonEnumerable`, inherited names).
 	EnumGuard bool
-	// Marker is a compact slot's absent marker (positional form only).
+	// Marker is a compact slot's absent marker (compact form only).
 	Marker string
 }
 
@@ -182,7 +182,7 @@ func wireObjectOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) wireO
 		model.Members = append(model.Members, wireMemberOf(ctx.ResolveRef(child), ctx))
 	}
 	model.Positional = form == wireCompact && !model.HasIndex()
-	if model.Positional {
+	if form == wireCompact {
 		for i := range model.Members {
 			if model.Members[i].Role == roleProp {
 				model.Members[i].Marker = absentMarkerOf(model.Members[i].Member.Child, ctx)
