@@ -26,7 +26,8 @@ import {
   hasBinary,
 } from '../../../../devtools/test/helpers/inline.ts';
 import {Severity, type Diagnostic, type Site} from '../../../../devtools/src/core/protocol.ts';
-import {readFileSync, readdirSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {renderGenerated, describeType, type GeneratedType} from '../core/typeGen.ts';
 import type {FuzzTarget} from '../value/fuzzOracle.ts';
 
@@ -40,6 +41,25 @@ const FIXTURE = 'g.ts';
 // ⚠️ Fixtures import the real shipped types: a hand copy silently keeps testing the old shape.
 // Pinned exceptions: "Real types, never copies" in test/fuzz/README.md.
 const SRC_ROOT = path.resolve(__dirname, '../../../src');
+const PACKAGE_ROOT = path.resolve(__dirname, '../../..');
+
+/** A fresh run dir where `@mionjs/run-types` resolves to this package, for the strictest type check. **/
+export function makeTypeCheckDir(prefix: string): string {
+  const runDir = mkdtempSync(path.join(tmpdir(), prefix));
+  const scope = path.join(runDir, 'node_modules', '@mionjs');
+  mkdirSync(scope, {recursive: true});
+  symlinkSync(PACKAGE_ROOT, path.join(scope, 'run-types'), 'dir');
+  return runDir;
+}
+
+/** Rewrites a served module's virtual specifiers to the on-disk `.ts` layout under one run dir. **/
+export function onDisk(name: string, source: string): string {
+  return source.replace(/from 'rtmod:\/([^']+)\.js'/g, (_match, target: string) => {
+    let relative = path.posix.relative(path.posix.dirname(name), target);
+    if (!relative.startsWith('.')) relative = `./${relative}`;
+    return `from '${relative}.ts'`;
+  });
+}
 function readSrcTree(dir: string, prefix: string, into: Record<string, string>): void {
   for (const entry of readdirSync(dir, {withFileTypes: true})) {
     const abs = path.join(dir, entry.name);
