@@ -79,3 +79,223 @@ it is taken, for the owner, and recorded in this spec.
 - No typed function falls back to `any` / `unknown` because a wire or value type did not print, in any typed target.
 - Strict pins only go down.
 - simplify-docs and simplify-comments passes, each its own commit.
+
+## Plan: wire-shape model (approved 2026-12-13)
+
+Mode: automatic. Paths under ts-go-runtypes/pkg/cachegen/typefunctions/ unless noted.
+Baseline taken: generated modules of main (671aee2) for run-types' full program (tsconfig.json, 568 files) in 4 modes
+(js=emitMode both, ts, ts+fixedTuples, scriptc), --pattern-sample-count 0 (mock samples are random; with them off two
+runs are byte-identical). 6,684 / 8,594 / 8,611 / 7,590 files. Re-run after every step and diff.
+
+### 1. Inventory
+
+Families: mutate = pj (encode) / rj (restore) / prm* (parse); clone = pjs / rjs / prs*, plus the typed W->T
+siblings (typed_wire.go, only rjs, prs, prst, pruk); compact = cj / cjr / prc*. Mutate and clone write the SAME
+keyed wire ("keyed form"); compact writes a positional form. W_<id> describes only the keyed form (no compact type
+today: docs/todos/scriptc-typed-compact-strategy.md, blocked on this todo).
+
+#### 1a. Per kind: the wire, and which files decide it
+
+K = keyed form (mutate + clone), C = compact. FT = fixedTuples.
+
+| Kind | Wire K | Wire C | Decided by (each site restates it) |
+|---|---|---|---|
+| string/number/boolean/null/enum/object/template/any/unknown | raw | raw | each emitter's kind switch: json_prepare.go:52, json_prepare_clone.go:73, json_compact.go:65, json_restore.go:50, json_restore_clone.go, json_compact_restore.go:60, parse.go:244, typed_wire.go:495, json_wire_type.go |
+| primitive literal | raw | raw | same 9 switches |
+| bigint, bigint literal | decimal string | same | json_prepare.go:63/159, json_prepare_clone.go:83/164, json_compact.go:74, bigint_wire.go (decode), json_restore.go:150, parse.go:326/971, typed_wire.go:154/517, json_wire_type.go:108/129 |
+| Date / URL / Temporal | ISO string / href / toJSON | same | encoders: mutate relies on native toJSON (json_prepare.go:83-91), clone/compact call toISOString/href/toJSON (clone:99-107, compact:88-95); decoders json_restore.go:81-88, parse.go:337-359, typed_wire.go:180/825; printer json_wire_type.go:160 |
+| object, declared props | keyed object, declared keys only (clone) / in place (mutate) | positional array in canonical slot order; keyed if any index signature | slot list restated: json_prepare.go:186-201, json_prepare_clone.go:249-281, json_compact.go:175-203 (collectCompactDeclaredSlots, walks rt.Children not objectMembers), json_restore*.go, parse.go:425/488, typed_wire.go:233/872, union_flat_layout.go:373-413 (buildMergedProps), noop_types.go:311, json_compat.go:189, absent_marker.go:98, json_wire_type.go:251 (shape) |
+| optional prop | key omitted | absent marker (0/null/false) | K presence: accessors.go:74 (propertyPresenceTest, knows NonEnumerable) vs namedPropertyPresenceTest (name only) in rjs/parse/typed; C marker: json_compact.go:204, json_compact_restore.go:172, parse.go:458 |
+| required prop | written | slot | as above; `undefined` value: K drops the key, C writes null |
+| nonEnumerable / `constructor` | key omitted when not own-enumerable | marker | encoders: accessors.go:60 isEnumerabilityGuarded; union merged paths only test the name (union_flat.go:141, json_prepare_clone.go:953); compact decoders read `slot.optional` only |
+| get/set accessor | value read and written | slot | json_prepare.go:171 / union_flat.go:166 (two copies), clone:282, compact:231 |
+| non-data prop (symbol, fn, Promise, RegExp, buffers) | key omitted | slot removed | strippedPropertyDrop union_strip.go:35 (shared), but mutate's "must delete" list jsonStringifyLeaks json_prepare.go:242 + noop_types.go:256 lacks RegExp |
+| unknown/any required key holding undefined | key dropped (parse refuses `{}`) | slot null | json-required-unknown-key-round-trip todo owns it |
+| array | array | array | each emitter; element loop json_shared.go:142 |
+| tuple, FT off | short array: missing optional inside = null, trailing absent = shorter; rest spread inline | same | encoders json_prepare.go:379-441, json_prepare_clone.go:692-751; decoders json_restore.go:288, json_restore_clone.go:399, parse.go:875, typed_wire.go:699; printer TupleMemberText |
+| tuple, FT on | full length; optional = absentMarkerOf(child); rest = one nested array in its slot | same | marker computed at 8 sites: json_prepare.go:443, json_prepare_clone.go:684, json_restore.go:291, json_restore_clone.go:352, parse.go:878, typed_wire.go:698, json_wire_type.go:323, json_schema_doc.go:47; rest nesting at json_prepare.go:384/426, clone:651/664, restore.go:223/275, restore_clone.go:374, parse.go:762/850, typed_wire.go:606/732, json_wire_type.go:320; plus noop_types.go:237/676/789, json_compat.go:92 |
+| tuple, middle rest | FT off: inline; FT on: build error | same | typed decode reads trailing items from the end (typed_wire.go:622); encoders map trailing items with the REST element's fn (clone:716 break, json_prepare.go:427) |
+| root tuple batch null (FT) | `null` allowed in a slot that cannot hold null | same | encoders json_prepare.go:424 (InRootTuple) and clone:656 (IsRoot); types placeholderRefs json_shared.go:74 |
+| Set / Map | item array / [k,v] entries | same | encoders json_prepare.go:569, clone:1101, compact:253 (fast-path rule differs clone vs compact); decoders json_restore.go:338-353, restore_clone:269-315, parse.go:909-967, typed_wire.go:323/1000/1029; printer json_wire_type.go:166 |
+| record / index signature | keyed; declared names skipped; symbol-keyed and fn-valued signatures skipped; keys no signature admits: copied raw on JS, dropped under scriptc (DataOnlyValues, kinds.go:264) | keyed | json_prepare.go:303-375, clone:372-446/786, restore_clone:466, parse.go:619, typed_wire.go:1099; skip rule restated json_prepare.go:306 / clone:375,790 / json_wire_type.go:265 (isNonWireMember) / json_compat.go:111 |
+| union | buildFlatLayout: no envelope when every member round-trips raw; else `[idx, v]` atomics + `[-1, merged]` objects; merged multi-candidate prop `[subIdx, v]` | buildCompactFlatLayout mutates the layout (PositionalMerged, placeholders, extra envelope) | layout rebuilt at 12 call sites (union_flat.go:87/266, clone:824, restore_clone:501, parse_union.go:21/23, typed_wire_union.go:15, json_wire_type.go:187, remove_unknown_keys.go:523/722, json_schema_doc.go:55, walker.go:797); envelope rule restated by hand in noop_types.go:339 (unionJsonNoop), json_compat.go:129/174 (contradicts roundTripsRaw), union_flat_compact.go:15 (compactUnionNeedsEnvelope) |
+| named user class / registered serializer | union arm forced atomic + envelope; serializer form when registered | positional body | class_serializer.go:138-226, union_flat_layout.go:147/184/250, noop_types.go:289, json_compat.go:161 |
+| void/undefined root | `[null]` envelope written by the composite, checked by no decoder | same | json_composite.go:244 (rootNeedsDataOnlyWrap), json_prepare.go:628, typed_delegate.go:25 special case |
+| void/undefined nested | key omitted / array slot null | required slot null, optional marker | each emitter |
+| branded format / meta | base value | same | typed_wire.go:55 isBrandedPrimitive; printer Format/Meta |
+| non-data node (root, array item, Set/Map inner, tuple slot) | never written; root = always-throw | same | encoders CodeNS -> walker always-throw; printer: `null` under scriptc (nonDataNull = DataOnlyValues), refused elsewhere -> StripWireTypeRef -> `any`/`unknown` (resolver/typemodules.go:119-129), diagnostic only under scriptc (BuildsNative, :124) |
+
+Profile capabilities that change bytes: DataOnlyValues (stray record keys + non-data printing; the only shapesWire
+entry), StaticClassHandlers (class dispatch, handler form), TypedUnionArms (clone writes per-member literals: a
+sibling member's key is written in merged mode, not in typed-arm mode). Typing-only: CastsStringify,
+LooseTemplateKeyedRecords, LooseMixedIndexSignatures, UntypedSpreadTupleDecode, UntypedOptionalRestTuples.
+
+#### 1b. Places where two files decide the same thing
+
+1. Optional tuple slot: marker-or-null regime chosen at 8 sites (list above); "present" test differs (parse treats
+   undefined as absent, typed FT does not; mutate restore has no plain-wire length guard).
+2. FT rest nesting + length refusal: 4 encoders, 4 decoders, printer, 3 noop predicates, compat.
+3. Object slot list (static / method / index sig / stripped / unsafe name): 10 copies (list above).
+4. Union layout: rebuilt at 12 sites; envelope rule hand-restated in 3 predicates; identity gate differs mutate
+   (`!AtomicNeedsTuple`) vs clone (`atomicOnlyJsonIdentity`).
+5. Compact placeholders: object slot (absentMarkerOf, ignores "no free marker") vs merged slot
+   (mergedSlotAbsentMarker, falls back to keyed).
+6. "Has index signature": objectHasIndexSignature (json_compact.go:160) == objectHasIndexSignatureChild
+   (unknownkeys_shared.go:148).
+7. Property presence: propertyPresenceTest (mutate restore) vs namedPropertyPresenceTest (rest).
+8. Record unmatched keys: 4 loops, 4 policies (leave / copy / throw if guarded-only / copy-or-throw by profile).
+9. Spread-tuple typedness: untypedSpreadWire checked at 3 sites.
+10. Keyed parse guards copied: parse.go:499-593 vs typed_wire.go:881-944.
+11. Typed vs untyped union gate: typedWireUnionLayout adds conditions the encoder gate lacks.
+12. Class serializer branch: 4 sites; json_compat misses it, hasClassAtomic patches.
+13. "Tuple slot reshaped": isReshapedTupleMember vs direct ctx.FixedTuples() in emitters.
+14. Literal flavour: literalFlavour vs inline flag scans (json_compat.go:66, union_flat_layout.go:540).
+15. Map/Set fast path: clone (compat && extraProof) vs compact (expr identity).
+16. Void root envelope: composite vs mutate's undefinedAssign vs typed_delegate special case.
+17. Non-data printing: printer vs encoders (target-dependent).
+
+#### 1c. Suspected real bugs (from reading; each gets a failing test first, then a fix as its own named commit
+with the exact JS byte change listed; dropped if the test shows no bug)
+
+- B1 mutate writes a RegExp property as `"r":{}`; clone/compact omit it (jsonStringifyLeaks lacks RegExp).
+- B2 invalid Date: mutate writes `null`, clone/compact throw.
+- B3 nonEnumerable member inside a merged union object: written (name-only presence test); standalone object omits it.
+- B4 typed parse of an all-scalar union with `undefined` (`string | undefined`): encoder writes `[0,"x"]`, typed parse
+  expects bare `"x"` (typed_wire.go:786).
+- B5 void root: `[null]` never checked by a decoder; a prs* void root under TypedDecodeDelegates casts `[null]` to
+  `W_ = undefined`.
+- B6 plain-wire middle rest: encoders map trailing items with the rest element's fn; typed decode reads them from the end.
+- B7 compact: a required prop named `constructor` is guarded (marker) on encode, read as a value on decode.
+- B8 optional data prop named like an Object.prototype member (`toString`, `valueOf`): `v.k !== undefined` reads
+  present on `{}` in the name-only presence test.
+- B9 compact object slot with no free marker: present `null` decodes as absent, while a merged union slot in the
+  same situation falls back to keyed.
+- B10 TypedUnionArms: a value carrying a sibling member's key is written in merged mode, not in typed-arm mode
+  (key set depends on target).
+Out of scope, evidence added to the existing todo: compact `{p0: unknown}` holding undefined writes `null`
+(json-required-unknown-key-round-trip.md).
+
+Typed fallbacks today (main, run-types program): 4 / 3 / 2 `T_<id> = unknown` modules in ts / tsft / scriptc. W_
+fallbacks are silent on non-scriptc typed builds; I count them with a temporary probe in step 1 and list them.
+
+### 2. Model design
+
+Proposed decisions (each reported to you as taken; recorded in the spec's "Architectural decisions"):
+
+D1 Where: new files in typefunctions (wire_model.go + one file per kind group if large). It needs FlatLayout,
+   EmitContext, absent markers, objectMembers, which all live there. No new package; nothing on reflection.RunType
+   (same rule FlatLayout follows: the protocol describes types, not wire formats).
+
+D2 What: `wireNode`, one per (node, form), built by ONE visitor (`wireOf`, one switch, one arm per kind, coverage
+   test per AGENTS: every kind has a row). Form = keyed | compact (mutate and clone share keyed). FixedTuples is an
+   input of the build, never re-read by emitters for a shape decision.
+   ```go
+   type wireForm uint8 // wireKeyed, wireCompact
+   type wireNode struct {
+       Shape    wireShape   // raw, string (bigint/date/url/temporal + how), itemArray (array/Set), entries (Map),
+                            // keyedObject, positionalObject, tuple, union, nonData, voidRoot
+       Slots    []wireSlot  // object/tuple: declared order, what each slot holds
+       Index    []indexRule // record signatures: written / skipped (symbol key, fn value), stray-key policy
+       Union    *FlatLayout // the existing layout, built once (compact = buildCompactFlatLayout)
+       Envelope rootEnvelope // `[null]` for a void/undefined root; per-slot batch null for an FT root tuple
+   }
+   type wireSlot struct {
+       Name / Position, Child *reflection.RunType
+       Presence  // required | omitKey | marker(text) | shortTuple(null or shorter) | restNested | restInline
+       EnumGuard bool // own-enumerable test (nonEnumerable / constructor), one rule for every road
+       BatchNull bool // root tuple slot that takes the batch placeholder
+   }
+   ```
+D3 Memo: built once per (id, form) on the session (Walker carries it; the printer's private EmitContext gets the
+   same memo). FixedTuples is part of the session, so it is part of the key implicitly.
+D4 Readers: emitters ask the model "what is this slot / is this union enveloped / which marker" and only render
+   code. The model never emits JS. typeprint stays the printer; CloneWireTypeGen reads the model for every
+   wire-shaping arm (tuple member, union, object shape, non-data, root envelope).
+D5 Target independence: the model never reads the Profile. Concretely:
+   - non-data nodes print the same in every typed target. `null` (compiles under scriptc today; scriptc_mode_test
+     pins `= null;`). I will try `never` under scriptc first; if scriptc builds it, `never` everywhere, else `null`
+     everywhere. Either way nonDataNull goes, and data-only-values loses `shapesWire`.
+   - stray record keys (no signature admits them): the ENCODER drops them in every target (the clone encoder's
+     contract is "declared keys only"; JS copies them today, scriptc drops them). Named JS change. Decoder
+     tolerance (restore leaves a stray key for validate; scriptc typed restore throws) is not the wire and stays a
+     capability, outside the model.
+   - TypedUnionArms (B10): the model decides which keys an object arm writes; both modes follow it.
+   - StaticClassHandlers stays a capability: it picks how the class form is produced (typed handler vs registry),
+     the bytes are the serializer's either way.
+   Then `shapesWire` is false for every registry entry; the field and its registry test stay as the guard that the
+   next workaround cannot shape the wire silently (registry_test fails if one sets it). I propose deleting the
+   field instead only if you prefer: say which.
+D6 Root envelope owned by the model: W_ of a void/undefined root stays `undefined` (the value type), the model says
+   "root wrapped `[x]`", the composite reads that, and decoders unwrap through one helper that checks the
+   envelope (B5). typedDelegateOptions' rjs void special case goes.
+D7 Batch null placeholders: model marks the slots; placeholderRefs, both encoders and the composite read it; the
+   middle-rest bail-out becomes the model's rule (moot under FT: middle rest is a build error there).
+D8 Compact: the model carries the positional form now (slots + placeholders + compact layout), so the compact todo
+   only adds a C_ printer over it. No C_ printing in this PR.
+D9 Unprintable types: remove StripWireTypeRef and the `any`/`unknown` fallbacks; `internal-wire-type-unprintable`
+   reported for every typed target (not only BuildsNative). New code `internal-value-type-unprintable` for T_<id>
+   (add-diagnostic skill). Every case the suites hit gets a printer fix; what the non-data todo must decide is listed,
+   not decided. If something still cannot print, the module keeps a typed function and the diagnostic fires; I do
+   not reintroduce `any`.
+D10 Out of the model (decoder policy, not wire): restore-vs-parse strictness, NumberMode, format post-constraints,
+   unknown-key checks. Skip-or-throw for non-data is the non-data todo's (it reads reflection.NonDataPositions); the
+   model only asks one predicate "is this member on the wire" so that todo changes one place.
+
+### 3. Steps (each its own commit; snapshot diff after each)
+
+0. Probe: count silent W_/T_ fallbacks per mode (temporary, not committed); list them.
+1. wire_model.go + coverage test (every kind a row) + unit tests per kind × form × FT. No reader yet: byte-identical.
+2. Printer: CloneWireTypeGen reads the model. Typed output identical except D5 non-data (listed).
+3. Clone encoder (pjs) reads it. 4. Mutate encoder (pj). 5. Compact encoder (cj) + compact layout.
+6. Restores rj / rjs / cjr. 7. Parse (all strategies). 8. Typed W->T bodies (typed_wire*.go), typed_delegate.
+9. Predicates that restate the shape (noop_types.go, json_compat.go, union_flat_compact.go envelope, json_schema_doc,
+   remove_unknown_keys layout) read the model; delete the duplicates (objectHasIndexSignature, the presence tests ->
+   one, literal flavour scans).
+10. Root envelope + batch null (D6, D7).
+11. Target independence (D5): drop nonDataNull, stray-key drop in every target, registry shapesWire off.
+12. Fallback removal + diagnostics for all typed targets (D9), printer gaps fixed.
+13. Bugs B1-B10: failing test, fix, own commit each (byte change named).
+14. Consistency test (below). 15. Spec reconciled, git mv to docs/done/. Review, docs + comments simplifier passes.
+After 3-9: plain JS byte-identical in all 4 modes (diff -r of the snapshots); typed differences listed per step.
+
+### 4. Tests
+
+- Go: model coverage test (every RunType kind has a row; break one, watch it fail), per-kind tables keyed/compact ×
+  FT on/off; existing golden tests stay green unchanged (json_wire_type_test, json_tuple_wire_test, typed_wire_test,
+  root_wrap_test, void_root_test, scriptc_mode_test); a test that no emitter file reads FixedTuples/Profile for a
+  shape decision (grep-style source test like TestProfile_OnlyTargetReadersReadTheTarget); fallback tests in
+  resolver (typed_emit_test UnprintableWireFallback turns into "reports the diagnostic, no any").
+- Consistency test (Done when): new oracle TE6 in the typedemit fuzz lane (runs in CI `pnpm miondevx core fuzz ...
+  typedemit --quick`): for each fuzzed type and sample, the keyed encoder output (mutate and clone) is written as
+  `const w: W_<id> = <json literal>` and type-checked with the strictest tsconfig on Node; under `--target scriptc`
+  the same wire goes through the checked `JSON.parse(s) as W_<id>` natively. Design goes through the fuzzy-testing
+  skill (it is required by the todo, not a new fuzz candidate). Plus a deterministic Vitest over the suites' fixed
+  corpus so the check also runs in the plain JS suite.
+- Bugs: one Go emit test + one runtime Vitest each.
+- Marker API untouched: paired-shape rule does not apply.
+
+### 5. Docs
+
+Check the run-types guide for lines saying the wire or the typed signature depends on the target (non-data `null`
+under scriptc, `any` fallback, "Waiting on scriptc Fixes" row for data-only-values). Update those lines; checked with
+dev --agent + website-browser. If none exist: no docs change, said so in the PR. Spec gets the decisions section.
+
+### 6. Fuzzing
+
+TE6 above (required by the todo). No other new fuzzing.
+
+### 7. Finish
+
+Gate (lint, format, Go + JS tests, scriptc-suites incl. --fixed-tuples, strict pins only down), spec reconciled,
+git mv docs/todos/wire-shape-model.md docs/done/, review-pr, simplify-docs + simplify-comments (own commits), PR with
+labels per pr-ready.md, CI green.
+
+### Questions for the owner (defaults I take if not answered)
+
+Q1 Non-data W_ spelling: `never` if scriptc builds it, else `null`, same in every target. (default)
+Q2 Stray record keys: encoder drops them in every target (named JS change). (default) Alternative: copy in every
+   target and make the scriptc typed T_ admit them (harder: T_ is DataOnly-shaped).
+Q3 `shapesWire` field: keep as a guard, all false. (default) Alternative: delete it.
+Q4 B5 void root: decoders check the `[null]` envelope and refuse anything else (named JS change). (default)
+
+Orchestrator conditions: defaults Q1-Q4 taken, owner-dependent parts last (Q2/D5 in step 11, Q4/B5 in step 13, Q1 and Q3 own commits). Each named JS change its own commit with its byte diff; PR lists them under "Behaviour changes". DataOnly unchanged.
