@@ -72,11 +72,12 @@ Level: dev-error (the build fails, generated code stays usable so the dev keeps 
 - Findings anchor on the call's closing paren like every site finding, so a call the formatter wraps needs the
   file-level `/* @mion-expect-error data-only-types-non-data */` (docs example `remove-unknown-keys.ts`).
 - Opt-outs: the four run-types vitest configs, the type fuzz harness client, the `mion compile --emit-mode ts` test
-  project, the scriptc-suites lane (`tsconfig.scriptc.json`), the competitors/mion benchmark and its compile-time
+  project, the scriptc-suites lane (`tsconfig.scriptc.json`), the scriptc benchmark stage (`scriptc-bench.mjs`), the competitors/mion benchmark and its compile-time
   probe tsconfig (tsconfig `onlyDataTypes: false`; mion reads the plugin entry of the named tsconfig only, not its
   `extends`); per call `@mion-expect-error` on the
   private-examples invalid example, the 3 docs examples that show a skipped method, and the 4 devtools fixtures whose
-  point is a skipped-method Info (downgrade-errors, oxlint e2e, eslint e2e, compile-cli). The devtools test
+  point is a skipped-method Info (downgrade-errors, oxlint e2e, eslint e2e, compile-cli), and the pre-publish e2e consumer caveats (`caveat.ts`
+  in build-vite and smoke-esbuild, `shared/src/serialization-edge.ts`). The devtools test
   `only-data-types-diagnostics.test.ts` sets the option on, unset and off end to end.
 - Every family is checked, including those whose signature does not use `DataOnly` (validation errors, unknown keys,
   format transform, JSON schema, JSON encoder): each drops the same members.
