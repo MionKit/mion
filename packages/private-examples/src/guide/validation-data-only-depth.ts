@@ -6,10 +6,10 @@ interface Report {
 }
 
 // start-depth
-// Type-first: name the depth as the second type argument, and in the option if you like.
-const isReport = createValidateFn<Report, 16>(undefined, {dataOnlyDepth: 16});
+// type-first: TypeScript cannot read the depth from the option, so name it here too
+const isReport = createValidateFn<Report, 16>(undefined, {dataOnlyDepth: 16}); // a mismatch is a type error
 
-// Value-first: the option alone is enough.
+// value-first: the option alone is enough
 const draft: Report = {title: 'Q3', sections: []};
 const isReportB = createValidateFn(draft, {dataOnlyDepth: 16});
 // end-depth
