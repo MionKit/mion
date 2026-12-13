@@ -46,7 +46,7 @@ func resolvedDataOnlyDepth(typeChecker *checker.Checker, call *ast.Node, lastInd
 	if signature == nil || len(signature.Parameters()) < lastIndex {
 		return 0
 	}
-	optionsType := definedPart(checker.Checker_getTypeOfSymbol(typeChecker, signature.Parameters()[lastIndex-1]))
+	optionsType := typeChecker.GetNonNullableType(checker.Checker_getTypeOfSymbol(typeChecker, signature.Parameters()[lastIndex-1]))
 	if optionsType == nil {
 		return 0
 	}
@@ -54,31 +54,14 @@ func resolvedDataOnlyDepth(typeChecker *checker.Checker, call *ast.Node, lastInd
 	if property == nil {
 		return 0
 	}
-	depthType := definedPart(checker.Checker_getTypeOfSymbol(typeChecker, property))
-	if depthType == nil || depthType.Flags()&checker.TypeFlagsNumberLiteral == 0 {
+	depthType := typeChecker.GetNonNullableType(checker.Checker_getTypeOfSymbol(typeChecker, property))
+	if depthType == nil || checker.Type_flags(depthType)&checker.TypeFlagsNumberLiteral == 0 {
 		return 0
 	}
+	// tsgo keeps a number literal as its text, as comptimeargs.TypeLiteralValue reads it.
 	depth, err := strconv.Atoi(typeChecker.TypeToString(depthType))
 	if err != nil || depth < 1 || depth > reflection.MaxDataOnlyDepth {
 		return 0
 	}
 	return depth
-}
-
-// definedPart drops `undefined` from an optional slot's type; nil when more than one type is left.
-func definedPart(tsType *checker.Type) *checker.Type {
-	if tsType == nil || tsType.Flags()&checker.TypeFlagsUnion == 0 {
-		return tsType
-	}
-	var defined *checker.Type
-	for _, member := range tsType.Types() {
-		if member.Flags()&checker.TypeFlagsUndefined != 0 {
-			continue
-		}
-		if defined != nil {
-			return nil
-		}
-		defined = member
-	}
-	return defined
 }
