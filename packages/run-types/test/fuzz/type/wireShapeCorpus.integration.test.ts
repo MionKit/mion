@@ -94,6 +94,7 @@ const CORPUS: (WireShapeCase & {noScriptc?: true})[] = [
     values: () => [{v: 1}, {v: 1, next: {v: 2}}],
   },
   {name: 'non-data member dropped', type: '{a: number; f: () => void; s?: symbol}', values: () => [{a: 1, f: () => undefined}]},
+  {name: 'optional RegExp dropped', type: '{a: number; r?: RegExp}', values: () => [{a: 1, r: /x/}, {a: 1}]},
   {name: 'nested arrays', type: '{grid: (number | null)[][]}', values: () => [{grid: [[1, null], []]}]},
 ];
 
