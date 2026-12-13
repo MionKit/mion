@@ -120,7 +120,7 @@ export const canonicalJson = registerPureFnFactory(function () {
   // Runtime non-data list for unknown / any; typed positions are decided at compile time by reflection.NonDataOf.
   // Other platform classes are not listed: they compare by their own fields, as JSON writes them.
   // oxfmt-ignore
-  const isOpaque = (value: object): boolean =>
+  const isOpaque = (value: object): boolean => // scriptc-allow SC6107
     value instanceof RegExp || value instanceof Promise || value instanceof ArrayBuffer || ArrayBuffer.isView(value) ||
     Object.prototype.toString.call(value) === '[object SharedArrayBuffer]';
   // oxfmt-ignore
