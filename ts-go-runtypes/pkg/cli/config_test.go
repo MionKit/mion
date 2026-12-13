@@ -191,9 +191,8 @@ func TestResolveProject(t *testing.T) {
 	}
 }
 
-// The mion entry is inherited through `extends` the way tsc merges compilerOptions.plugins: the nearest config that
-// sets the key wins whole. Each wantGenDir matches `tsc --showConfig` on the same files ("" = no mion entry). tsc
-// and mion's build refuse a missing base or a cycle; the reader only has to skip that edge and stop.
+// Each wantGenDir matches `tsc --showConfig` on the same files ("" = no mion entry).
+// tsc and mion's build refuse a missing base or a cycle; the reader only has to skip that edge and stop.
 func TestPluginEntry_FollowsExtends(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -235,7 +234,6 @@ func TestPluginEntry_FollowsExtends(t *testing.T) {
 	}
 }
 
-// Every reader goes through the one search, so each sees an entry that lives only in a base config.
 func TestPluginEntry_EveryReaderFollowsExtends(t *testing.T) {
 	dir := canonicalTempDir(t)
 	tsconfigPath := filepath.Join(dir, "tsconfig.json")

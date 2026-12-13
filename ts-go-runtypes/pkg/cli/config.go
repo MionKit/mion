@@ -117,8 +117,7 @@ type validatePluginConfig struct {
 	NumberMode string `json:"numberMode"`
 }
 
-// tsconfigShape decodes ONLY the plugins slot — the mion entry, our
-// params. Every TypeScript-owned compilerOptions value comes from tsgo's parse.
+// tsconfigShape decodes only plugins: every TypeScript-owned compilerOptions value comes from tsgo's parse.
 // Plugins stays raw so a key set to [] or null is told apart from an absent one (nil).
 type tsconfigShape struct {
 	CompilerOptions struct {
@@ -182,9 +181,8 @@ func parseTsconfig(tsconfigPath string) (tsconfigShape, bool) {
 	return parsed, true
 }
 
-// effectivePlugins is compilerOptions.plugins as tsc sees it through `extends`: the nearest config in the chain
-// that sets the key wins whole, so a child's list replaces its base's. ok=false when tsconfigPath itself cannot
-// be read or parsed; a base that cannot is skipped, like the missing base tsgo already leaves out of the chain.
+// effectivePlugins is compilerOptions.plugins as tsc merges it over `extends`: the nearest config setting it wins whole.
+// An unparsable base is skipped, as tsgo already leaves a missing base out of the chain.
 func effectivePlugins(tsconfigPath string) ([]json.RawMessage, bool) {
 	if _, ok := parseTsconfig(tsconfigPath); !ok {
 		return nil, false
