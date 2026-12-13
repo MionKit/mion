@@ -172,6 +172,9 @@ describe('dataOnlyOracle', () => {
     expect(heldNonDataGap(object(prop('a', str), index(array(sym()))), noRefs)).toBe('$.[key]');
     expect(heldNonDataGap(union(str, array(sym())), noRefs)).toBe('$|1');
     expect(heldNonDataGap(array(object(prop('a', str), prop('m', array(sym())))), noRefs)).toBe('$[].m');
+    // A methods-only object holds no data, as on the Go side.
+    const method = node(RunTypeKind.methodSignature, {name: 'run'});
+    expect(heldNonDataGap(object(prop('a', str), prop('p', object(method))), noRefs)).toBe('$.p');
     // A leaf non-data member is no gap: both sides drop it.
     expect(heldNonDataGap(object(prop('a', str), prop('s', sym())), noRefs)).toBeNull();
     // A `never` member, an empty object and a data member keep their owner data.

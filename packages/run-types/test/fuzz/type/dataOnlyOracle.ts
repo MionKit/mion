@@ -159,7 +159,8 @@ export function heldNonDataGap(type: RunType, resolve: Resolve): string | null {
       return null;
     }
     if (isObjectShape(node)) {
-      for (const member of valueMembers(node, resolve)) {
+      const {named, indexes} = keptMembers(node, resolve, false);
+      for (const member of [...named.values(), ...indexes]) {
         const found = held(member.child, `${path}.${String(member.name ?? '[key]')}`);
         if (found) return found;
       }
@@ -184,10 +185,11 @@ function holdsNoData(raw: RunType | undefined, resolve: Resolve, onStack = new S
     if (node.kind === RunTypeKind.union)
       return (node.children ?? []).length > 0 && (node.children ?? []).every((arm) => holdsNoData(arm, resolve, onStack));
     if (isObjectShape(node)) {
-      if ((node as {patternProps?: unknown[]}).patternProps?.length) return false;
-      const members = valueMembers(node, resolve);
-      let skipped = 0;
-      for (const member of members) {
+      if (node.patternProps?.length) return false;
+      // A method is a skipped member like any other non-data value, so `{run(): void}` holds no data.
+      const {named, indexes, methods} = keptMembers(node, resolve, false);
+      let skipped = methods.size;
+      for (const member of [...named.values(), ...indexes]) {
         // A `never` member drops alone and leaves the object data.
         if (deref(member.child, resolve)?.kind === RunTypeKind.never) continue;
         if (!holdsNoData(member.child, resolve, onStack)) return false;
@@ -203,23 +205,6 @@ function holdsNoData(raw: RunType | undefined, resolve: Resolve, onStack = new S
   } finally {
     onStack.delete(node);
   }
-}
-
-/** An object's members dropped for their value: properties and index signatures, not methods or symbol keys. **/
-function valueMembers(node: RunType, resolve: Resolve): RunType[] {
-  const out: RunType[] = [];
-  for (const childRef of node.children ?? []) {
-    const member = deref(childRef, resolve);
-    if (!member || member.isStatic) continue;
-    if (member.kind === RunTypeKind.indexSignature) {
-      if (deref(member.index, resolve)?.kind !== RunTypeKind.symbol) out.push(member);
-      continue;
-    }
-    if (member.kind !== RunTypeKind.property && member.kind !== RunTypeKind.propertySignature) continue;
-    const name = String(member.name ?? '');
-    if (name !== '__proto__' && !isSymbolKeyedName(name)) out.push(member);
-  }
-  return out;
 }
 
 /** The value slots of an array, tuple, Map or Set. **/
