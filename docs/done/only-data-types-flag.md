@@ -13,7 +13,7 @@ A new compiler option, `onlyDataTypes`. Default: on, unless that is too expensiv
 (binary buffers and views, symbols, `RegExp`, functions, promises, at any depth, in any member, arm or item) passed
 to a function that uses `DataOnly` for its input or output is reported, instead of being silently skipped. That is
 every run-types function family (validate, validation errors, JSON encode / decode / parse, compact, unknown keys
-...): check each and list any that does not. Projects that want their API types to be pure data turn it on.
+...): check each and list any that does not. On by default; projects that hold non-data on purpose turn it off.
 
 Level: dev-error (the build fails, generated code stays usable so the dev keeps working).
 
@@ -48,11 +48,15 @@ Level: dev-error (the build fails, generated code stays usable so the dev keeps 
 - Measured first (report-only hook over `pnpm test`, Go tests, private-examples, benchmarks): outside tests, one
   on-purpose invalid example (`eslint-rule-test.routes.ts`, `string | Error`); 231 run-types test sites and the type
   fuzz harness exercise non-data on purpose. Owner: default on, tests opt out per config with a reason.
-- Option `onlyDataTypes` (devtools option, tsconfig key, CLI `--only-data-types[=false]`, `resolver.Options`).
+- Option `onlyDataTypes` (devtools option, tsconfig key, CLI `--only-data-types[=false]`, `resolver.Options`), and
+  on in the WASM playground, like a build.
   Not a type-id, fnHash or disk-fingerprint input: generated code is the same on or off.
 - Hook on the resolver side, beside `mockSiteFormatDiagnostics`: every type-function call site's root type is walked
   by `reflection.NonDataPositions` (leaf rule `NonDataOf`); one `data-only-types-non-data` dev-error per site, naming
-  the type and each path with its reason. No emitter change.
+  the type and each path with its reason. No emitter change. A type reached twice is named once, at the first
+  shallowest path (`{a: Cb; b: Cb}` lists `a.f`).
+- The walk reads DataOnly's slots kind by kind, not `EachRefSlot`: parent interfaces, type arguments, parameters and
+  pattern-keyed values are no position DataOnly maps. `pkg/reflection/AGENTS.md` records it as the second exception.
 - Counted (owner rule): exactly what `DataOnly<T>` drops or turns into `never`, pinned by compile cases in
   `dataonly.compile.test.ts` that `nondata_positions_test.go` mirrors row by row. That is a property, method (class or
   object type), index value, union arm, array / Set item, Map key / value or tuple slot holding non-data, a member
@@ -68,9 +72,11 @@ Level: dev-error (the build fails, generated code stays usable so the dev keeps 
 - Findings anchor on the call's closing paren like every site finding, so a call the formatter wraps needs the
   file-level `/* @mion-expect-error data-only-types-non-data */` (docs example `remove-unknown-keys.ts`).
 - Opt-outs: the four run-types vitest configs, the type fuzz harness client, the `mion compile --emit-mode ts` test
-  project and the competitors/mion benchmark (tsconfig `onlyDataTypes: false`); per call `@mion-expect-error` on the
+  project, the scriptc-suites lane (`tsconfig.scriptc.json`), the competitors/mion benchmark and its compile-time
+  probe tsconfig (tsconfig `onlyDataTypes: false`; mion reads the plugin entry of the named tsconfig only, not its
+  `extends`); per call `@mion-expect-error` on the
   private-examples invalid example, the 3 docs examples that show a skipped method, and the 4 devtools fixtures whose
-  point is a skipped-method Info (downgrade-errors, oxlint e2e, eslint e2e, compile-cli). The devtools runtype
-  diagnostics test asserts the report end to end.
+  point is a skipped-method Info (downgrade-errors, oxlint e2e, eslint e2e, compile-cli). The devtools test
+  `only-data-types-diagnostics.test.ts` sets the option on, unset and off end to end.
 - Every family is checked, including those whose signature does not use `DataOnly` (validation errors, unknown keys,
   format transform, JSON schema, JSON encoder): each drops the same members.
