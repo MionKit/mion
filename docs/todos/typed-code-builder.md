@@ -22,6 +22,15 @@ the type printer refactor (one TS type generator per output), applied to functio
 
 - The typed emit soak keeps finding annotation bugs: a helper hoisted with `v: unknown` while its root is `any`, a
   branded primitive member missing its cast, a helper reading a guarded optional member without `!`.
+- The clone decoder for a `Map` with object values emits `me0?: any, e0?: number` on its context functions (the `?: any`
+  fallback in `ts-go-runtypes/pkg/cachegen/tsannotate/tsannotate.go`), which sends 3 functions to the dynamic tier
+  (SC6107) under `--strict --tier static-only`. Typed as `me0: W_<map>[number], e0: number` it builds static-only.
+  Fix it as part of the pilot or first migrated family, with a strict build test.
+- Experiment (2026-12-13, 3 types: flat object, nested Map/Set, discriminated union): replacing the printed `W_`
+  with `ReturnType<typeof encoder>` fails to compile, because the typed bodies annotate their own locals with `W_`
+  (TS2456, TS7023, SC0001). Reshaped bodies infer the exact `W_` for objects and Map/Set, but no body infers the
+  union's merged wire shape, and plain arrays or `as const` widen or turn readonly. Build times did not differ.
+  So the printed `W_` stays, and bodies keep referring to it.
 - Plain JS staying byte-identical is checked after the fact by diffing outputs; with one renderer it would hold by
   construction.
 - Large emitter files (`validate.go`, `module.go`, `typed_wire.go`, `walker.go`, `json_prepare_clone.go` each about
