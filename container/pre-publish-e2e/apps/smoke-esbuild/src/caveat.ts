@@ -7,4 +7,6 @@ export interface WithHandler {
   onClick: () => void;
 }
 
+// onlyDataTypes reports onClick; this caveat keeps it on purpose.
+// @mion-expect-error data-only-types-non-data
 export const isWithHandler = createValidateFn<WithHandler>();
