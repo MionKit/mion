@@ -166,6 +166,12 @@ describe('fuzz / laneBudget — the quick tier counts, the soak tier times', () 
     expect(laneBudget(...vars, {})).toBeUndefined();
   });
 
+  it('refuses a knob that is not a positive integer', () => {
+    for (const raw of ['80k', '2.5', '0', '-1']) {
+      expect(() => laneBudget(...vars, {MION_FUZZ_X_ROUNDS: raw})).toThrow(/not a positive integer/);
+    }
+  });
+
   it('refuses both knobs at once', () => {
     expect(() => laneBudget(...vars, {MION_FUZZ_X_ROUNDS: '40', MION_FUZZ_X_SOAK_MS: '60000'})).toThrow(/pick one budget/);
   });

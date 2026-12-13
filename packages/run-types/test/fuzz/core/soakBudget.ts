@@ -135,16 +135,24 @@ export function startSoakBudget(durationMs: number, now: () => number = () => Da
 export type LaneBudget = {rounds: number} | {durationMs: number};
 
 /** Hang guard for a count run, never a time assertion: a count run's result must not depend on runner speed. **/
-export const COUNT_RUN_TIMEOUT_MS = 900_000;
+export const COUNT_RUN_TIMEOUT_MS = 300_000;
 
-/** Reads a lane's two budget knobs; undefined when neither is set. **/
+/** Reads a lane's two budget knobs; undefined when neither is set. A set knob that is not a positive integer throws. **/
 export function laneBudget(roundsVar: string, soakVar: string, env: NodeJS.ProcessEnv = process.env): LaneBudget | undefined {
-  const rounds = Number(env[roundsVar] ?? 0);
-  const durationMs = Number(env[soakVar] ?? 0);
-  if (rounds > 0 && durationMs > 0) throw new Error(`${roundsVar} and ${soakVar} are both set: pick one budget`);
-  if (rounds > 0) return {rounds};
-  if (durationMs > 0) return {durationMs};
+  const rounds = positiveInt(roundsVar, env[roundsVar]);
+  const durationMs = positiveInt(soakVar, env[soakVar]);
+  if (rounds !== undefined && durationMs !== undefined)
+    throw new Error(`${roundsVar} and ${soakVar} are both set: pick one budget`);
+  if (rounds !== undefined) return {rounds};
+  if (durationMs !== undefined) return {durationMs};
   return undefined;
+}
+
+function positiveInt(name: string, raw: string | undefined): number | undefined {
+  if (raw === undefined || raw === '') return undefined;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) throw new Error(`${name}: '${raw}' is not a positive integer`);
+  return value;
 }
 
 /** Vitest timeout for a budgeted run. **/
