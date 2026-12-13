@@ -16,6 +16,9 @@ const (
 	wireNull
 	wireBoolean
 	wireAll = wireNumber | wireNull | wireBoolean
+	// wireNotNull is a value that can never be null: an object, a class instance, an intersection. Number and
+	// boolean stay possible, so its marker stays `null`.
+	wireNotNull = wireNumber | wireBoolean
 )
 
 // encodedWireClasses reports which of number / null / boolean rt's JSON encode can be, in any strategy.
@@ -47,7 +50,9 @@ func encodedWireClasses(rt *reflection.RunType, ctx *EmitContext, visited map[st
 		return wireClassesOfLiteral(rt)
 	case reflection.KindEnum:
 		return wireClassesOfEnum(rt)
-	case reflection.KindAny, reflection.KindUnknown, reflection.KindObject, reflection.KindIntersection,
+	case reflection.KindObject, reflection.KindIntersection:
+		return wireNotNull
+	case reflection.KindAny, reflection.KindUnknown,
 		reflection.KindTypeParameter, reflection.KindInfer, reflection.KindParameter, reflection.KindEnumMember:
 		return wireAll
 	case reflection.KindString, reflection.KindTemplateLiteral, reflection.KindBigInt,
@@ -101,13 +106,14 @@ func wireClassesOfObjectLiteral(rt *reflection.RunType, ctx *EmitContext) wireCl
 			return 0
 		}
 	}
-	return wireAll
+	return wireNotNull
 }
 
-// wireClassesOfClass: builtins and anonymous classes are strings or arrays; a named one may have a serializer.
+// wireClassesOfClass: builtins and anonymous classes are strings or arrays; a named one may have a serializer,
+// which writes the declared properties, never null.
 func wireClassesOfClass(rt *reflection.RunType) wireClasses {
 	if rt.SubKind == reflection.SubKindNone && userClassName(rt) != "" {
-		return wireAll
+		return wireNotNull
 	}
 	return 0
 }
