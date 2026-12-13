@@ -105,8 +105,7 @@ func namedPropertyInTest(name, parent string) string {
 	return quoteJS(name) + " in " + parent
 }
 
-// requiredAnyRead reads a required any / unknown key JSON may have dropped: a missing key reads undefined,
-// never an inherited Object.prototype member.
+// requiredAnyRead: a required any / unknown key JSON dropped reads undefined, never an Object.prototype member.
 func requiredAnyRead(name, parent, accessor string) string {
 	if isInheritedPropertyName(name) {
 		return "(" + propertyIsEnumerableGuard(parent, name) + " ? " + accessor + " : undefined)"
