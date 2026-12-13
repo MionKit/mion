@@ -311,17 +311,19 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
   it('past its depth budget DataOnly keeps the rest as is', () => {
     check(
       `
-      type Deep = {l1: {l2: {l3: {l4: {l5: {l6: {l7: {l8: {f: () => void; g: () => void}}}}}}}}};
-      type _01 = Expect<Equal<DataOnly<Deep>['l1']['l2']['l3']['l4']['l5']['l6']['l7'], {l8: {f: () => void; g: () => void}}>>;
-      // A value 7 levels below the root is the deepest DataOnly still projects, 8 levels down it is kept.
-      type Seven = {l1: {l2: {l3: {l4: {l5: {l6: {f: () => void; n: number}}}}}}};
-      type _02 = Expect<Equal<DataOnly<Seven>['l1']['l2']['l3']['l4']['l5']['l6'], {n: number}>>;
-      type Eight = {l1: {l2: {l3: {l4: {l5: {l6: {l7: {f: () => void; n: number}}}}}}}};
-      type _03 = Expect<Equal<DataOnly<Eight>['l1']['l2']['l3']['l4']['l5']['l6']['l7'], {f: () => void; n: number}>>;
-      type _04 = Expect<Equal<DataOnly<{a: [[[[[[symbol]]]]]]}>['a'][0][0][0][0][0], [never]>>;
-      type _05 = Expect<Equal<DataOnly<{a: [[[[[[[symbol]]]]]]]}>['a'][0][0][0][0][0][0], [symbol]>>;
+      // A value 11 levels below the root is the deepest the default 12 still projects, 12 levels down it is kept.
+      type Eleven = {l1: {l2: {l3: {l4: {l5: {l6: {l7: {l8: {l9: {l10: {f: () => void; n: number}}}}}}}}}}};
+      type _01 = Expect<Equal<DataOnly<Eleven>['l1']['l2']['l3']['l4']['l5']['l6']['l7']['l8']['l9']['l10'], {n: number}>>;
+      type Twelve = {l1: {l2: {l3: {l4: {l5: {l6: {l7: {l8: {l9: {l10: {l11: {f: () => void; n: number}}}}}}}}}}}};
+      type _02 = Expect<Equal<DataOnly<Twelve>['l1']['l2']['l3']['l4']['l5']['l6']['l7']['l8']['l9']['l10']['l11'], {f: () => void; n: number}>>;
+      type _03 = Expect<Equal<DataOnly<{a: [[[[[[[[[[symbol]]]]]]]]]]}>['a'][0][0][0][0][0][0][0][0][0], [never]>>;
+      type _04 = Expect<Equal<DataOnly<{a: [[[[[[[[[[[symbol]]]]]]]]]]]}>['a'][0][0][0][0][0][0][0][0][0][0], [symbol]>>;
+      // An explicit depth moves the line: 13 projects Twelve's last level, 2 keeps what sits 2 levels down.
+      type _05 = Expect<Equal<DataOnly<Twelve, 13>['l1']['l2']['l3']['l4']['l5']['l6']['l7']['l8']['l9']['l10']['l11'], {n: number}>>;
+      type _06 = Expect<Equal<DataOnly<{a: {f: () => void}; g: () => void}, 2>, {a: {f: () => void}}>>;
+      type _07 = Expect<Equal<DataOnly<{a: [[[[[[[[[[[[[[[[[[symbol]]]]]]]]]]]]]]]]]]}, 20>['a'][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0], [never]>>;
       `,
-      2933
+      5421
     );
   });
 
@@ -356,7 +358,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _02 = Expect<Assignable<LinkedList, DataOnly<LinkedList>>>;
       type _03 = Expect<Equal<DataOnly<LinkedList>['value'], number>>;
       `,
-      673
+      909
     );
   });
 
@@ -369,7 +371,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _02 = Expect<Equal<DataOnly<NodeB>['y'], number>>;
       type _03 = Expect<Assignable<DataOnly<NodeA>, NodeA>>;
       `,
-      1249
+      1717
     );
   });
 
@@ -391,7 +393,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _01 = Expect<Equal<DataOnly<TupleCircular>[0], number>>;
       type _02 = Expect<Assignable<DataOnly<TupleCircular>, readonly unknown[]>>;
       `,
-      583
+      791
     );
   });
 
@@ -402,7 +404,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _01 = Expect<Assignable<DataOnly<Json>, Json>>;
       type _02 = Expect<Assignable<Json, DataOnly<Json>>>;
       `,
-      676
+      900
     );
   });
 
@@ -450,7 +452,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       // (Map values recurse), so assert the Map shape, not the raw value type.
       type _04 = Expect<DataOnly<Deep>['bag']['index'] extends Map<string, any> ? true : false>;
       `,
-      2707
+      3723
     );
   });
 });

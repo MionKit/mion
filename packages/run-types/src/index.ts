@@ -36,7 +36,7 @@ export {
 // The value-first surface: builders return `RunType<T>`, `InferType<typeof schema>` maps back to the
 // source TS type it carries.
 export {type RunType} from './runtypes/types.ts';
-export {type DataOnly} from './runtypes/dataOnly.ts';
+export {type DataOnly, type DataOnlyDepth, type DataOnlyDefaultDepth} from './runtypes/dataOnly.ts';
 export {type StripRunTypeMeta, type JsonValue} from './runtypes/stripRunTypeMeta.ts';
 // `JSONShape<T>` — the JSON wire twin of `DataOnly<T>` (what createJsonEncoderFn writes /
 // createJsonDecoderFn reads). Annotation-grade: never reflect it.
@@ -96,6 +96,7 @@ export {
   type ValidateFn,
   type TypedValidateFn,
   type ValidateOptions,
+  type DataOnlyDepthOption,
   type TypedValidateOptions,
   createGetValidationErrorsFn,
   type GetValidationErrorsFn,

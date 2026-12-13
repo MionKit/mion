@@ -9,8 +9,8 @@
 import {isRunTypeValue} from '../runtypes/rtUtils.ts';
 import {entryTupleAt, resolveEntryTupleFn} from '../runtypes/entryTuple.ts';
 import type {RunType} from '../runtypes/types.ts';
-import type {DataOnly} from '../runtypes/dataOnly.ts';
-import type {ValidateFn, GetValidationErrorsFn, ValidateOptions} from '../createRTFunctions.ts';
+import type {DataOnly, DataOnlyDefaultDepth, DataOnlyDepth} from '../runtypes/dataOnly.ts';
+import type {ValidateFn, GetValidationErrorsFn, ValidateOptions, DataOnlyDepthOption} from '../createRTFunctions.ts';
 import type {CompTimeFnArgs, InjectTypeFnArgs} from '../markers.ts';
 import {runTypeErrorsToIssues} from './issueMapping.ts';
 import type {RTValidationIssue} from './issueMapping.ts';
@@ -75,13 +75,13 @@ function createStandardSchemaImpl(valOrSchema?: unknown, _options?: unknown, ids
 }
 
 /** Sync Standard Schema v1 (mirrors `createValidateFn`); narrows to `DataOnly<T>` (serialisable projection). */
-export const createStandardSchema = createStandardSchemaImpl as unknown as (<T>(
+export const createStandardSchema = createStandardSchemaImpl as unknown as (<T, D extends DataOnlyDepth = DataOnlyDefaultDepth>(
   runType: RunType<T>,
-  options?: CompTimeFnArgs<Omit<ValidateOptions, 'typedInput'>>,
+  options?: CompTimeFnArgs<Omit<ValidateOptions, 'typedInput'> & DataOnlyDepthOption<D>>,
   ids?: InjectTypeFnArgs<T, 'validate', 'validationErrors', 'jsonSchema'>
-) => RTStandardSchemaV1<DataOnly<T>>) &
-  (<T>(
+) => RTStandardSchemaV1<DataOnly<T, D>>) &
+  (<T, D extends DataOnlyDepth = DataOnlyDefaultDepth>(
     val?: T,
-    options?: CompTimeFnArgs<Omit<ValidateOptions, 'typedInput'>>,
+    options?: CompTimeFnArgs<Omit<ValidateOptions, 'typedInput'> & DataOnlyDepthOption<D>>,
     ids?: InjectTypeFnArgs<T, 'validate', 'validationErrors', 'jsonSchema'>
-  ) => RTStandardSchemaV1<DataOnly<T>>);
+  ) => RTStandardSchemaV1<DataOnly<T, D>>);

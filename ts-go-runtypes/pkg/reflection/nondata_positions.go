@@ -16,45 +16,81 @@ type NonDataPosition struct {
 	MorePaths int
 }
 
-// dataOnlyDepth is DataOnly's recursion budget: a value this many levels below the root is kept as written.
-const dataOnlyDepth = 8
+// DefaultDataOnlyDepth is DataOnly's recursion budget: a value this many levels below the root is kept as written.
+// MaxDataOnlyDepth is the deepest a `dataOnlyDepth` option may ask for. Mirrors `DataOnlyDefaultDepth` / `DataOnlyDepth`
+// in packages/run-types/src/runtypes/dataOnly.ts.
+const (
+	DefaultDataOnlyDepth = 12
+	MaxDataOnlyDepth     = 20
+)
 
-// NonDataPositions lists every position below root that `DataOnly<T>` (packages/run-types/src/runtypes/dataOnly.ts)
-// drops or turns into `never`, as its compile tests pin.
+// NonDataPositions lists every position below root that `DataOnly<T, depth>` (packages/run-types/src/runtypes/dataOnly.ts)
+// drops or turns into `never`, as its compile tests pin, and in pastDepth the non-data it keeps because it sits at
+// or past depth. A depth below 1 is the default.
 // A platform class (`Error`, `Blob`) is non-data per NonDataOf: DataOnly keeps it by shape on purpose, emitters skip it.
-// A type reached twice is reported once, at the shallowest path the walk meets first; MorePaths counts the rest.
-func NonDataPositions(root *RunType, refTable map[string]*RunType) []NonDataPosition {
-	walk := &nonDataWalk{refTable: refTable, visited: map[string]int{}, spans: map[string][2]int{}}
-	walk.visitChildren(walk.resolve(root), "", 0)
-	return walk.found
+// Each type is walked once, at the shallowest level it appears: a recursive type's repeats are never past the budget
+// on their own account, and MorePaths counts the other paths inside the budget.
+func NonDataPositions(root *RunType, refTable map[string]*RunType, depth int) (positions, pastDepth []NonDataPosition) {
+	if depth < 1 {
+		depth = DefaultDataOnlyDepth
+	}
+	root = ResolveRef(root, refTable)
+	levels := &nonDataWalk{refTable: refTable, depth: depth, shallowest: map[string]int{}}
+	levels.visitChildren(root, "", 0)
+	walk := &nonDataWalk{refTable: refTable, depth: depth, shallowest: levels.shallowest, walked: map[string]bool{}, spans: map[string][2]int{}}
+	walk.visitChildren(root, "", 0)
+	for _, found := range walk.found {
+		if found.level < depth {
+			positions = append(positions, found.NonDataPosition)
+		} else {
+			pastDepth = append(pastDepth, found.NonDataPosition)
+		}
+	}
+	return positions, pastDepth
 }
 
+// nonDataWalk runs twice: with walked nil it only records each type id's shallowest level, then it reports.
 type nonDataWalk struct {
 	refTable map[string]*RunType
-	// visited holds the shallowest level each type id was walked at; a deeper visit finds nothing new.
-	visited map[string]int
+	depth    int
+	// shallowest holds the lowest level each type id appears at.
+	shallowest map[string]int
+	// walked marks the type ids already reported, each at its shallowest level.
+	walked map[string]bool
 	// spans holds the found range each finished type id produced, for MorePaths on a repeat.
 	spans map[string][2]int
-	found []NonDataPosition
+	found []levelledPosition
+}
+
+// levelledPosition: level is the level DataOnly decides the position at, kept below depth or past it.
+type levelledPosition struct {
+	NonDataPosition
+	level int
 }
 
 func (walk *nonDataWalk) resolve(node *RunType) *RunType {
 	return ResolveRef(node, walk.refTable)
 }
 
-func (walk *nonDataWalk) report(path string, node *RunType, class NonData) {
-	walk.found = append(walk.found, NonDataPosition{Path: path, Node: node, Class: class})
+func (walk *nonDataWalk) add(position NonDataPosition, level int) {
+	if walk.walked != nil {
+		walk.found = append(walk.found, levelledPosition{NonDataPosition: position, level: level})
+	}
+}
+
+func (walk *nonDataWalk) report(path string, node *RunType, class NonData, level int) {
+	walk.add(NonDataPosition{Path: path, Node: node, Class: class}, level)
 }
 
 // visit leaves a `never` value to the member arms: DataOnly drops a `never` member but keeps a `never` item.
 func (walk *nonDataWalk) visit(node *RunType, path string, level int) {
 	node = walk.resolve(node)
-	if node == nil || level >= dataOnlyDepth {
+	if node == nil {
 		return
 	}
 	if class := NonDataOf(node, walk.resolve); class != Data {
 		if class != NonDataNever {
-			walk.report(path, node, class)
+			walk.report(path, node, class, level)
 		}
 		return
 	}
@@ -63,25 +99,32 @@ func (walk *nonDataWalk) visit(node *RunType, path string, level int) {
 
 // visitChildren: level is steps below the root; a member or tuple slot shares its parent's level, its value one down.
 func (walk *nonDataWalk) visitChildren(node *RunType, path string, level int) {
-	if node == nil || level >= dataOnlyDepth {
+	if node == nil {
 		return
 	}
 	if node.ID != "" {
-		if seen, ok := walk.visited[node.ID]; ok && seen <= level {
-			if span, done := walk.spans[node.ID]; done {
-				for i := span[0]; i < span[1]; i++ {
-					walk.found[i].MorePaths++
-				}
+		if walk.walked == nil {
+			if seen, ok := walk.shallowest[node.ID]; ok && seen <= level {
+				return
 			}
-			return
+			walk.shallowest[node.ID] = level
+		} else {
+			if walk.walked[node.ID] || level > walk.shallowest[node.ID] {
+				if span, done := walk.spans[node.ID]; done && level < walk.depth {
+					for i := span[0]; i < span[1]; i++ {
+						walk.found[i].MorePaths++
+					}
+				}
+				return
+			}
+			walk.walked[node.ID] = true
 		}
-		walk.visited[node.ID] = level
 	}
 	start := len(walk.found)
 	if descend, _ := nonDataPositionArm(node.Kind); descend != nil {
 		descend(walk, node, path, level)
 	}
-	if node.ID != "" {
+	if node.ID != "" && walk.walked != nil {
 		walk.spans[node.ID] = [2]int{start, len(walk.found)}
 	}
 }
@@ -178,38 +221,38 @@ func visitMembers(walk *nonDataWalk, node *RunType, path string, level int) {
 }
 
 func visitProperty(walk *nonDataWalk, member *RunType, path string, level int) {
-	if !walk.keyDropped(member, path) {
+	if !walk.keyDropped(member, path, level) {
 		walk.visitMemberValue(member.Child, memberPath(path, member.Name), level+1)
 	}
 }
 
 func visitMethod(walk *nonDataWalk, member *RunType, path string, level int) {
-	if !walk.keyDropped(member, path) {
+	if !walk.keyDropped(member, path, level) {
 		walk.visit(member, memberPath(path, member.Name), level+1)
 	}
 }
 
 func visitIndexSignature(walk *nonDataWalk, member *RunType, path string, level int) {
 	if NonDataOf(walk.resolve(member.Index), walk.resolve) == NonDataSymbol {
-		walk.found = append(walk.found, NonDataPosition{Path: path + "[key: symbol]", Node: member, Class: NonDataSymbol, KeyDropped: true})
+		walk.add(NonDataPosition{Path: path + "[key: symbol]", Node: member, Class: NonDataSymbol, KeyDropped: true}, level)
 		return
 	}
 	walk.visitMemberValue(member.Child, path+"[key]", level+1)
 }
 
 // keyDropped reports a member DataOnly drops for its key: a symbol key or `__proto__`.
-func (walk *nonDataWalk) keyDropped(member *RunType, path string) bool {
+func (walk *nonDataWalk) keyDropped(member *RunType, path string, level int) bool {
 	if !IsSymbolKeyedName(member.Name) && !IsUnsafePropertyName(member.Name) {
 		return false
 	}
-	walk.found = append(walk.found, NonDataPosition{Path: memberPath(path, member.Name), Node: member, Class: NonDataSymbol, KeyDropped: true})
+	walk.add(NonDataPosition{Path: memberPath(path, member.Name), Node: member, Class: NonDataSymbol, KeyDropped: true}, level)
 	return true
 }
 
-// visitMemberValue checks a member's value: a `never` value drops the member at any depth the object is mapped at.
+// visitMemberValue checks a member's value: a `never` value drops the member wherever the object is mapped, its level.
 func (walk *nonDataWalk) visitMemberValue(value *RunType, path string, level int) {
 	if resolved := walk.resolve(value); resolved != nil && NonDataOf(resolved, walk.resolve) == NonDataNever {
-		walk.report(path, resolved, NonDataNever)
+		walk.report(path, resolved, NonDataNever, level-1)
 		return
 	}
 	walk.visit(value, path, level)

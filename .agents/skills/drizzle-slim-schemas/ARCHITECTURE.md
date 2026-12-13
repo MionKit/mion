@@ -51,7 +51,7 @@ How to author an entry → [SKILL.md](SKILL.md).
 Two reflection constraints shaped this. No measurement shows them:
 
 - **A column type carries no methods.** The runtype id walks method return types. A chain returning a column with new
-  props per call never repeats a type → hits the 512-level cap (marker-self-instantiating-generic). Hence no chains.
+  props per call never repeats a type → hits the 64-level cap (marker-self-instantiating-generic). Hence no chains.
 - **No alias may carry the builder record as a type argument.** The resolver serializes an aliased type's arguments,
   so `pgTable` and `pgView` spell their column and names maps inline.
 
