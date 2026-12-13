@@ -319,9 +319,14 @@ Steps 1-10 are byte-identical plain JS in all 4 modes. Steps 11-14 change typed 
 
 ### Decisions as built
 
-- D1-D4 as planned: `wire_model.go` (`wireObjectOf`, `wireTupleOf`, `wireUnionOf`, `wireTupleSlotOf`, ...), memoised per
-  (id, form), read by the printer, all three encoder families, the restores, parse, the typed W->T bodies and the shape
-  predicates.
+- D1-D4: `wire_model.go` decides the shape: members (`wireObjectOf`), tuple slots (`wireTupleOf`, `wireTupleSlotOf`:
+  required / optional / rest, short or reshaped, absent marker, batch null), the union layout (`wireUnionOf`), the root
+  envelope (`wireRootWrapped`) and per kind what a node's JSON is (`wireShapeOf`, read by the `W_` printer). The
+  object and tuple models are memoised per walk. Readers: the printer, all three encoder families, the restores,
+  parse, the typed W->T bodies and the shape predicates. `fixedTuples` is only an input to the model. Left as is:
+  each family keeps its own per-kind dispatch, which renders the model's decisions; `removeUnknownKeys` is off the
+  model (it copies the value and keeps methods, it does not write the wire); the JSON schema document reads the
+  shared `absentMarkerOf`.
 - D5: only the non-data part shipped (step 11): a non-data root, array item, Set/Map inner type or tuple slot prints
   `never` in every typed target. A non-data property or union arm is left out of `W_`. Stray-key and registry changes
   dropped (owner answers Q2, Q3).
@@ -338,16 +343,15 @@ Steps 1-10 are byte-identical plain JS in all 4 modes. Steps 11-14 change typed 
   `hasReshapedTupleMember`, `strippedValueDrop`; two copies of the index-signature drop loop became one.
 - D13: the predicates use `wireWalkedMembers` (members minus statics and methods), the emitters' skip set.
 - D14: the restore-key predicate emits no diagnostics (a predicate never reports).
-- `removeUnknownKeys` stays off the model: it copies the value (keeps methods), it does not write the wire.
 
 ### Typed-side fixes found by the wire-shape check
 
-- JSON undefined: an array, Set or tuple slot that can hold `undefined` is typed `| null` (JSON writes `null`); a key
-  that can hold `undefined`, `unknown` or `any` is optional (JSON drops it). An `[index, value]` union pair holding
-  undefined is typed `[i, null]`.
-- A child whose wire is `never` (an always-throw entry: non-data with no skip position) is looked up as
-  `(v: unknown) => T_<id>`: no wire value fits `never`, and an `any` input moved the caller to scriptc's dynamic tier.
-  `features/scriptcStrictFastPath` pins it on the strict static tier.
+- JSON undefined: an array, Set or tuple slot that can hold `undefined`, and an optional slot of a short tuple, is
+  typed `| null` (JSON writes `null`). A key that can hold `undefined`, `unknown` or `any` is optional (JSON drops
+  it). An `[index, value]` union pair holding undefined is typed `[i, null]`.
+- A child whose wire is `never` (an always-throw entry: non-data with no skip position) is looked up with its wire
+  input as `unknown`, other parameters unchanged: no wire value fits `never`, and an `any` input moved the caller to
+  scriptc's dynamic tier. `features/scriptcStrictFastPath` pins it on the strict static tier.
 - B4: typed parse reads a wrapped all-scalar union (`string | undefined`) as the `[index, value]` pair the encoder
   writes.
 - B11: private and protected fields are data on the wire (`JSON.stringify` writes them), so `W_` and `T_` include them.
