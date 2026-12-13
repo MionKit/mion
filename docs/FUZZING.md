@@ -27,7 +27,7 @@ All under [`packages/run-types/test/fuzz/`](../packages/run-types/test/fuzz/):
 | `core/seededRng.ts` | Deterministic PRNG (`mulberry32`) + `withSeededRandom(seed, fn)` — scopes a seeded `Math.random` so a whole run replays from one number. |
 | `core/typeGen.ts` | The THIRD giant switch — a seeded generator of random types across the WIDEST space (classes, functions, symbols, index sigs, labeled tuples, native builtins, intersections, circular interfaces, any/unknown/never/void, format leaves) + named decls + a renderer to `.ts`. |
 | `core/runTypeGen.ts` | Seeded generator of `RunType` graphs directly, for the offline lanes that need a schema without compiling a type. |
-| `core/soakBudget.ts` | A lane's budget (`laneBudget`: a round count or a soak wall clock), the soak clock that refuses to start an iteration the remaining budget cannot pay for, and each budgeted test's vitest timeout. |
+| `core/soakBudget.ts` | `laneBudget` (a lane's round count or soak wall clock), the soak clock that never starts an iteration the remaining budget cannot pay for, and each budgeted test's vitest timeout. |
 | `value/invalidValue.ts` | The metamorphic **giant switch** — the inverse of `mockType.ts`. Per-kind wrong-value generation + the tandem tree walk that corrupts one provably-invalid position. |
 | `value/shapeValue.ts` | Type→value: a conforming value for the serialisable subset, a strict `valueOracleSafe` gate, and a sound one-position corruption (mirrors invalidValue.ts's contract). |
 | `value/fuzzOracle.ts` | The value oracle layer: the `FuzzTarget` shape and the O1–O7 / O12 checks. (The TR1–TR4 resolver/emit checks live in `type/typeFuzzRunner.ts`; this file only declares their ids.) |
@@ -172,7 +172,7 @@ Every lane runs at one of three budgets:
 | Tier | Set by | Where it runs | Rough size |
 | --- | --- | --- | --- |
 | default | nothing — the value baked into each test | `pnpm test`, `go test ./pkg/...` | a handful of iterations: proof the harness runs, not coverage |
-| quick | `--quick` | **every PR and main push**, in ci.yml | a fixed count per lane, each sized to what a 10 s run fit on a CI runner |
+| quick | `--quick` | **every PR and main push**, in ci.yml | a fixed count per lane, sized to what fit in 10 s on a CI runner |
 | soak | `--soak` | release-gate.yml, and on demand via fuzz-soak.yml | one runner per lane under a 45-min cap; ~96 runner-minutes for a full round |
 
 Giving a lane a `soak` block in the registry IS the opt-in to the release tier:
@@ -182,22 +182,23 @@ workflows pick the lane up automatically (they derive their matrices from
 
 ### Scheduling: counts vs wall clocks
 
-The quick tier is ALWAYS a count, so a PR or main result never depends on
-runner speed: same seed + same count = same result.
+The quick tier (PR and main) is ALWAYS a count: same seed + same count = same
+result on any runner.
 
-- **Per-lane counts** (`MION_FUZZ_<LANE>_ROUNDS`: value, types, nondata,
-  roundtrip, cloning, elision, jsonsize, typedemit and the `sec*` lanes) set the
-  round count of each lane's budgeted test. A count run is the first N rounds of
-  a soak on the same seed.
+- **Per-lane counts**: `MION_FUZZ_<LANE>_ROUNDS` sets the round count of the
+  budgeted test in value, types, nondata, roundtrip, cloning, elision, jsonsize,
+  typedemit and the `sec*` lanes. A count run is the first N rounds of a soak on
+  the same seed.
 - **`MION_FUZZ_ITER`** sets the fixed count of convert, convertcli, apiids,
   apitypes and drizzletypes.
 
-Only a `--soak` run is time-boxed (`MION_FUZZ_*_SOAK_MS`). Under CPU contention
-it silently buys LESS coverage in the same wall clock, so soaks must never run
-concurrently with each other. `miondevx` enforces this: a multi-lane `--soak`
-invocation runs the files sequentially (`--no-file-parallelism`) and says so.
-The soak workflows give every lane its own runner. A soak asserts no coverage
-floor that depends on how much fit in its time.
+Only a `--soak` run is time-boxed (`MION_FUZZ_*_SOAK_MS`). CPU contention
+silently gives it LESS coverage in the same time, so two soaks must never run at
+once. `miondevx` runs a multi-lane `--soak` one file at a time
+(`--no-file-parallelism`) and says so; the soak workflows give every lane its own
+runner.
+
+A soak asserts no coverage floor that depends on how much fit in its time.
 
 Note that `MION_FUZZ_ITER` drives BOTH convert lanes, so exporting it in a shell
 widens the two at once; asking one invocation for different budgets on both
@@ -235,7 +236,7 @@ Every lane also runs under the ordinary test commands — `go test
 the rest — at its DEFAULT budget. `miondevx core fuzz` is the tier / replay front
 door over those same commands, not a gate.
 
-Every lane runs on EVERY PR at its quick budget, in
+Every lane runs on EVERY PR and main push at its quick budget, in
 [ci.yml](../.github/workflows/ci.yml): the `MION_FUZZ_ITER` lanes in the
 `js fuzz sweep` job, the per-lane counts in the `js fuzz lanes` job, and the Go
 sweeps widen via `MION_FUZZ_ITER`. Seeds stay
@@ -256,9 +257,9 @@ rather than piling up against one.
 
 A `--soak` run is bounded by its own wall clock: the runner refuses to start an
 iteration the remaining budget cannot pay for
-([`core/soakBudget.ts`](../packages/run-types/test/fuzz/core/soakBudget.ts)),
-and every budgeted test sizes its vitest timeout with `budgetTestTimeout(budget)`
-from the same module (a count run gets a fixed hang guard, never a time assertion). Before that, the runners only bounded when an iteration could
+([`core/soakBudget.ts`](../packages/run-types/test/fuzz/core/soakBudget.ts)).
+Every budgeted test takes its vitest timeout from `budgetTestTimeout(budget)` in
+the same module; a count run gets a fixed hang guard, never a time assertion. Before that, the runners only bounded when an iteration could
 START, so a compile-bound lane overshot its budget and vitest reported a CLEAN
 soak as a timeout failure.
 

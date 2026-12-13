@@ -536,8 +536,8 @@ pnpm miondevx core fuzz <lane…> [--quick|--soak]
   integration file; `--quick` sets its round count, `--soak` its wall clock.
 - `all` runs EVERY lane at its default budget: the whole `test/fuzz` tree, both
   sidecar lanes, and both Go sweeps under `pkg/convert`
-  (including the lane-less schemadoc determinism sweep). It takes no tier flag —
-  a quick or soak budget is per-lane, so the time-boxed soaks never share CPU.
+  (including the lane-less schemadoc determinism sweep). It takes no tier flag:
+  budgets are per-lane, so soaks never share CPU.
 - Several lanes in one invocation (`pnpm miondevx core fuzz types value --quick`) pay
   vitest's startup once; a multi-lane `--soak` runs the files sequentially and
   says so.
@@ -549,9 +549,9 @@ run — it is the **tier / replay** front door.
 
 **Three budget tiers.** The default batch is a floor, not coverage. `--quick` is
 the PR + main tier and runs on EVERY PR in
-[ci.yml](../../../../.github/workflows/ci.yml): the `MION_FUZZ_ITER` lanes run in
-the `js fuzz sweep` job, the per-lane counts in the `js fuzz lanes` job, and
-`MION_FUZZ_ITER` widens the Go sweeps. `--soak`
+[ci.yml](../../../../.github/workflows/ci.yml): the `MION_FUZZ_ITER` lanes in
+the `js fuzz sweep` job, the `MION_FUZZ_<LANE>_ROUNDS` lanes in the `js fuzz lanes`
+job, and `MION_FUZZ_ITER` widens the Go sweeps. `--soak`
 is the release tier, run by the **`fuzz-soak` job** of
 [release-gate.yml](../../../../.github/workflows/release-gate.yml) — one runner
 per lane, on release PRs, on the push to `prod`, and on demand via
@@ -565,9 +565,9 @@ version-derived seed instead, so a red lane belongs to that PR.
 **Counts vs wall clocks.** `--quick` is always a count (`MION_FUZZ_<LANE>_ROUNDS`
 or `MION_FUZZ_ITER`), so a PR or main result never depends on runner speed. A count
 run is the first N rounds of a soak on the same seed. Only `--soak`
-(`MION_FUZZ_*_SOAK_MS`) fuzzes against a wall clock, so CPU contention silently buys
-it LESS coverage and soaks must never run concurrently; `miondevx` and the soak
-workflows schedule accordingly. A soak asserts no coverage floor that depends on how
+(`MION_FUZZ_*_SOAK_MS`) fuzzes against a wall clock. CPU contention silently gives
+it LESS coverage, so two soaks must never run at once; `miondevx` and the soak
+workflows keep them apart. A soak asserts no coverage floor that depends on how
 much fit in its time.
 
 ## Reproducing a finding
@@ -626,18 +626,18 @@ The authoritative list is the `REGISTRY` in
 [`scripts/lib/env.mjs`](../../../../scripts/lib/env.mjs) (`pnpm run check:env`);
 all fuzz knobs are `dev`-scoped with sensible defaults.
 
-| Variable                      | Effect                                                                 |
-| ----------------------------- | ---------------------------------------------------------------------- |
-| `MION_FUZZ_SEED`              | Entry seed for ANY run; unset derives one from the package version     |
-| `MION_FUZZ_SOAK_MS`           | value fuzz soak duration (ms)                                          |
-| `MION_FUZZ_TYPES_SOAK_MS`     | type fuzz soak duration (ms)                                           |
-| `MION_FUZZ_NONDATA_SOAK_MS`   | non-data type fuzz soak duration (ms)                                  |
-| `MION_FUZZ_CLONE_SOAK_MS`     | clone fuzz soak duration (ms)                                          |
-| `MION_FUZZ_ROUNDTRIP_SOAK_MS` | round-trip fuzz soak duration (ms)                                     |
-| `MION_FUZZ_SECJSON_SOAK_MS`   | security fuzz, JSON decoders (ms)                                      |
-| `MION_FUZZ_SECFORMAT_SOAK_MS` | security fuzz, format validators + patterns (ms)                       |
-| `MION_FUZZ_SECHTTP_SOAK_MS`   | security fuzz, hostile requests at the mion router + node adapter (ms) |
-| `MION_FUZZ_<LANE>_ROUNDS`     | a lane's round count, the `--quick` tier (`VALUE` for the value lane)  |
+| Variable                      | Effect                                                                                 |
+| ----------------------------- | -------------------------------------------------------------------------------------- |
+| `MION_FUZZ_SEED`              | Entry seed for ANY run; unset derives one from the package version                     |
+| `MION_FUZZ_SOAK_MS`           | value fuzz soak duration (ms)                                                          |
+| `MION_FUZZ_TYPES_SOAK_MS`     | type fuzz soak duration (ms)                                                           |
+| `MION_FUZZ_NONDATA_SOAK_MS`   | non-data type fuzz soak duration (ms)                                                  |
+| `MION_FUZZ_CLONE_SOAK_MS`     | clone fuzz soak duration (ms)                                                          |
+| `MION_FUZZ_ROUNDTRIP_SOAK_MS` | round-trip fuzz soak duration (ms)                                                     |
+| `MION_FUZZ_SECJSON_SOAK_MS`   | security fuzz, JSON decoders (ms)                                                      |
+| `MION_FUZZ_SECFORMAT_SOAK_MS` | security fuzz, format validators + patterns (ms)                                       |
+| `MION_FUZZ_SECHTTP_SOAK_MS`   | security fuzz, hostile requests at the mion router + node adapter (ms)                 |
+| `MION_FUZZ_<LANE>_ROUNDS`     | a lane's round count, the `--quick` tier; `<LANE>` as in its soak var, value = `VALUE` |
 
 ## Oracle catalog
 
