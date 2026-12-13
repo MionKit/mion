@@ -115,7 +115,7 @@ func jsonCompatRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 		return jsonCompatRecursive(ctx.ResolveRef(rt.Child), ctx, visited)
 
 	case reflection.KindObjectLiteral:
-		return objectChildrenCompat(objectMembers(rt), ctx, visited)
+		return objectChildrenCompat(rt, ctx, visited)
 
 	case reflection.KindIntersection:
 		// Defensive: the checker usually pre-resolves intersections; one that slips through is compatible iff its parts are.
@@ -159,7 +159,7 @@ func jsonCompatRecursive(rt *reflection.RunType, ctx *EmitContext, visited map[s
 			reflection.SubKindNonSerializable:
 			return false
 		case reflection.SubKindNone:
-			return objectChildrenCompat(objectMembers(rt), ctx, visited)
+			return objectChildrenCompat(rt, ctx, visited)
 		}
 		return false
 	}
@@ -186,18 +186,8 @@ func unionMemberEnvelopes(resolved *reflection.RunType, ctx *EmitContext) bool {
 
 // objectChildrenCompat is the shared body for ObjectLiteral and plain Class; it skips static and function-like members
 // the same way the per-kind dispatch does.
-func objectChildrenCompat(children []*reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
-	for _, childRef := range children {
-		resolved := ctx.ResolveRef(childRef)
-		if resolved == nil {
-			continue
-		}
-		if resolved.IsStatic {
-			continue
-		}
-		if isMethodMember(resolved.Kind) {
-			continue
-		}
+func objectChildrenCompat(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
+	for _, resolved := range wireWalkedMembers(rt, ctx) {
 		if isHiddenAccessor(resolved, ctx) {
 			return false
 		}

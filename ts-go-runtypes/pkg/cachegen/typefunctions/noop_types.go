@@ -109,11 +109,10 @@ func restoreKeyGuardRecursive(rt *reflection.RunType, ctx *EmitContext, visited 
 	}
 	switch rt.Kind {
 	case reflection.KindIndexSignature:
-		if rt.Child == nil || isSymbolKeyedIndexSig(rt, ctx) {
+		if rt.Child == nil || wireIndexSkipped(rt, ctx) {
 			return false
 		}
-		child := ctx.ResolveRef(rt.Child)
-		return child != nil && !isCallableValue(child, ctx)
+		return ctx.ResolveRef(rt.Child) != nil
 	case reflection.KindObjectLiteral:
 		return restoreKeyGuardInMembers(rt, ctx, visited)
 	case reflection.KindClass:
@@ -129,7 +128,7 @@ func restoreKeyGuardRecursive(rt *reflection.RunType, ctx *EmitContext, visited 
 		}
 		return false
 	case reflection.KindProperty, reflection.KindPropertySignature:
-		if child := ctx.ResolveRef(rt.Child); child == nil || strippedPropertyDrop(child, rt.Name, ctx) {
+		if child := ctx.ResolveRef(rt.Child); child == nil || isStrippedPropertyName(rt.Name) || isStrippedUnionMember(child, ctx) {
 			return false
 		}
 		return restoreKeyGuardRecursive(rt.Child, ctx, visited)
@@ -147,11 +146,7 @@ func restoreKeyGuardRecursive(rt *reflection.RunType, ctx *EmitContext, visited 
 
 // restoreKeyGuardInMembers is the object arm: a static or function-like member never compiles.
 func restoreKeyGuardInMembers(rt *reflection.RunType, ctx *EmitContext, visited map[string]struct{}) bool {
-	for _, childRef := range objectMembers(rt) {
-		member := ctx.ResolveRef(childRef)
-		if member == nil || member.IsStatic || isMethodMember(member.Kind) {
-			continue
-		}
+	for _, member := range wireWalkedMembers(rt, ctx) {
 		if restoreKeyGuardRecursive(member, ctx, visited) {
 			return true
 		}
@@ -271,7 +266,7 @@ func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMo
 		return jsonNoopRecursive(rt.Child, ctx, mode, visited)
 
 	case reflection.KindObjectLiteral:
-		return jsonNoopObjectChildren(objectMembers(rt), ctx, mode, visited)
+		return jsonNoopObjectChildren(rt, ctx, mode, visited)
 
 	case reflection.KindClass:
 		if reflection.IsTemporalSubKind(rt.SubKind) {
@@ -293,7 +288,7 @@ func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMo
 			if registration, ok := scriptcClassReg(rt, ctx); ok && (mode == noopModeRestore || registration.HasSerialize) {
 				return false
 			}
-			return jsonNoopObjectChildren(objectMembers(rt), ctx, mode, visited)
+			return jsonNoopObjectChildren(rt, ctx, mode, visited)
 		}
 		// SubKindNonSerializable and any future subkind: CodeNS arms.
 		return false
@@ -308,18 +303,8 @@ func jsonNoopRecursive(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMo
 
 // jsonNoopObjectChildren mirrors the object emits' member walk: a static or function-like member is a
 // skipped slot, every surviving property must be noop. Same skip set as objectChildrenCompat (json_compat.go).
-func jsonNoopObjectChildren(children []*reflection.RunType, ctx *EmitContext, mode jsonNoopMode, visited map[string]struct{}) bool {
-	for _, childRef := range children {
-		resolved := ctx.ResolveRef(childRef)
-		if resolved == nil {
-			continue
-		}
-		if resolved.IsStatic {
-			continue
-		}
-		if isMethodMember(resolved.Kind) {
-			continue
-		}
+func jsonNoopObjectChildren(rt *reflection.RunType, ctx *EmitContext, mode jsonNoopMode, visited map[string]struct{}) bool {
+	for _, resolved := range wireWalkedMembers(rt, ctx) {
 		if mode == noopModePrepare && isHiddenAccessor(resolved, ctx) {
 			return false
 		}
@@ -795,15 +780,9 @@ func restoreJsonSafeNoopRecursive(rt *reflection.RunType, ctx *EmitContext, visi
 		return restoreJsonSafeNoopRecursive(rt.Child, ctx, visited)
 
 	case reflection.KindIndexSignature:
-		// A symbol-keyed or child-less signature emits nothing; everything else ships the rebuild or rj's
+		// A skipped or child-less signature emits nothing; everything else ships the rebuild or rj's
 		// key-refusal loop, both real code.
-		if rt.Child == nil || isSymbolKeyedIndexSig(rt, ctx) {
-			return true
-		}
-		if resolved := ctx.ResolveRef(rt.Child); resolved != nil && isCallableValue(resolved, ctx) {
-			return true
-		}
-		return false
+		return rt.Child == nil || wireIndexSkipped(rt, ctx)
 
 	case reflection.KindUnion:
 		// Mirrors the emit's atomicOnlyJsonIdentity() gate: identity only when no member carries an object shape

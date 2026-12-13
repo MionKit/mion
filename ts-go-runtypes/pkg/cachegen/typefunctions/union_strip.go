@@ -42,11 +42,6 @@ func strippedPropertyDrop(resolved *reflection.RunType, name string, ctx *EmitCo
 		ctx.EmitDiagnosticSlot(SlotSymbolKeyedDropped, reflection.SymbolKeyLabel(name))
 		return true
 	}
-	return strippedValueDrop(resolved, name, ctx)
-}
-
-// strippedValueDrop is strippedPropertyDrop's VALUE half, for the union merge path, which checks names itself.
-func strippedValueDrop(resolved *reflection.RunType, name string, ctx *EmitContext) bool {
 	if !isStrippedUnionMember(resolved, ctx) {
 		return false
 	}
