@@ -5,36 +5,29 @@ import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
 // 2020-12 JSON equality: numbers by mathematical value (0 and -0 collide), objects by unordered key set, arrays by order.
 // Twin of the `canonicalJson` pure fn (runtypes/pure-fns-utils.ts); the two MUST agree or mocks drift from validators.
 // `refs` numbers each non-data value, so non-data keys by reference; a property holding `undefined` or non-data is skipped.
-export function canonicalJson(value: unknown, refs: Map<unknown, number>): string {
-  if (isNonData(value)) {
-    let id = refs.get(value);
-    if (id === undefined) {
-      id = refs.size;
-      refs.set(value, id);
-    }
-    return 'ref:' + id;
+function canonicalJson(value: unknown, refs: Map<unknown, number>): string {
+  const kind = typeof value;
+  if (kind === 'function' || kind === 'symbol' || (kind === 'object' && value !== null && isOpaque(value as object))) {
+    if (!refs.has(value)) refs.set(value, refs.size);
+    return 'ref:' + refs.get(value);
   }
-  if (value === null || typeof value !== 'object') {
-    return typeof value === 'string' ? JSON.stringify(value) : typeof value + ':' + String(value);
-  }
+  if (value === null || kind !== 'object') return kind === 'string' ? JSON.stringify(value) : kind + ':' + String(value);
   if (Array.isArray(value)) return '[' + value.map((item) => canonicalJson(item, refs)).join(',') + ']';
   if (value instanceof Date) return canonicalJson(value.toJSON(), refs);
   if (value instanceof Map || value instanceof Set) return canonicalJson(Array.from(value), refs);
   const record = value as Record<string, unknown>;
   const parts: string[] = [];
   for (const key of Object.keys(record).sort()) {
-    const field = record[key];
-    if (field === undefined || isNonData(field)) continue;
-    parts.push(JSON.stringify(key) + ':' + canonicalJson(field, refs));
+    if (record[key] === undefined) continue;
+    const fieldKey = canonicalJson(record[key], refs);
+    if (!fieldKey.startsWith('ref:')) parts.push(JSON.stringify(key) + ':' + fieldKey);
   }
   return '{' + parts.join(',') + '}';
 }
 
-// The runtime side of reflection.NonDataOf (ts-go-runtypes/pkg/reflection/nondata.go), as the pure fn has it.
-function isNonData(value: unknown): boolean {
+// Opaque non-data objects, as the pure fn has them.
+function isOpaque(value: object): boolean {
   return (
-    typeof value === 'function' ||
-    typeof value === 'symbol' ||
     value instanceof RegExp ||
     value instanceof Promise ||
     value instanceof ArrayBuffer ||
@@ -43,21 +36,21 @@ function isNonData(value: unknown): boolean {
   );
 }
 
-/** A `canonicalJson` keyer for one uniqueness check: the same non-data value gets the same key across its calls. */
-export function uniqueKeyer(): (value: unknown) => string {
+/** One uniqueness check: true the first time a value is seen by `uniqueItems` equality, false for a repeat. */
+export function uniqueTracker(): (value: unknown) => boolean {
   const refs = new Map<unknown, number>();
-  return (value) => canonicalJson(value, refs);
+  const seen = new Set<string>();
+  return (value) => {
+    const key = canonicalJson(value, refs);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
 }
 
 export function hasDuplicateItems(items: readonly unknown[]): boolean {
-  const keyOf = uniqueKeyer();
-  const seen = new Set<string>();
-  for (const item of items) {
-    const key = keyOf(item);
-    if (seen.has(key)) return true;
-    seen.add(key);
-  }
-  return false;
+  const isNew = uniqueTracker();
+  return !items.every(isNew);
 }
 
 export function isStructuralFormat(annotation: FormatAnnotation | undefined): boolean {
@@ -81,25 +74,15 @@ function countAccepted(count: number, params: Record<string, unknown>): boolean 
 }
 
 function setHasDuplicates(set: ReadonlySet<unknown>): boolean {
-  const keyOf = uniqueKeyer();
-  const seen = new Set<string>();
-  for (const member of set) {
-    const key = keyOf(member);
-    if (seen.has(key)) return true;
-    seen.add(key);
-  }
+  const isNew = uniqueTracker();
+  for (const member of set) if (!isNew(member)) return true;
   return false;
 }
 
-// Keys each pair as canonicalJson([key, value]) would, so a Map's `uniqueItems` compares whole pairs.
+// A Map's `uniqueItems` compares whole `[key, value]` pairs.
 function mapHasDuplicates(map: ReadonlyMap<unknown, unknown>): boolean {
-  const keyOf = uniqueKeyer();
-  const seen = new Set<string>();
-  for (const [entryKey, entryValue] of map) {
-    const key = '[' + keyOf(entryKey) + ',' + keyOf(entryValue) + ']';
-    if (seen.has(key)) return true;
-    seen.add(key);
-  }
+  const isNew = uniqueTracker();
+  for (const entry of map) if (!isNew(entry)) return true;
   return false;
 }
 

@@ -10,7 +10,7 @@ import {RunTypeKind, RunTypeSubKind} from '../go-generated/runTypeKind.generated
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import {getMockingFunction} from './mockRegistry.ts';
 import {childSchemaMatches, isMockSamplingError} from './childMatch.ts';
-import {isStructuralFormat, structuralFormatAccepts, uniqueKeyer} from './structuralFormat.ts';
+import {isStructuralFormat, structuralFormatAccepts, uniqueTracker} from './structuralFormat.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
@@ -345,14 +345,7 @@ function mockKindSwitch(runType: RunType, options: RunTypeMockOptions, stack: Ru
           if (containsChecks.every((entry) => !childSchemaMatches(filler, entry.child))) items.push(filler);
         }
         if (arrayParams?.uniqueItems === true) {
-          const seen = new Set<string>();
-          const keyOf = uniqueKeyer();
-          const unique = items.filter((item) => {
-            const key = keyOf(item);
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          });
+          const unique = items.filter(uniqueTracker());
           // Count survivors by REFERENCE against that entry's own constructed items: they validate their child by
           // construction, so the count is exact, never the loose matcher's over-estimate.
           containsChecks.forEach((entry, index) => {
@@ -370,16 +363,13 @@ function mockKindSwitch(runType: RunType, options: RunTypeMockOptions, stack: Ru
       }
       if (length === 0) return [];
       if (arrayParams?.uniqueItems === true) {
-        const seen = new Set<string>();
-        const keyOf = uniqueKeyer();
+        const isNew = uniqueTracker();
         const items: unknown[] = [];
         let attempts = 0;
         while (items.length < length && attempts < length * 32) {
           attempts++;
           const item = mockRunType(child, childOpts, stack);
-          const key = keyOf(item);
-          if (seen.has(key)) continue;
-          seen.add(key);
+          if (!isNew(item)) continue;
           items.push(item);
         }
         const minItems = typeof arrayParams.minItems === 'number' ? arrayParams.minItems : 0;
@@ -419,14 +409,7 @@ function mockKindSwitch(runType: RunType, options: RunTypeMockOptions, stack: Ru
       if (annotation?.name === 'formattedArray') {
         const arrayParams = (annotation.params ?? {}) as Record<string, unknown>;
         if (arrayParams.uniqueItems === true) {
-          const seen = new Set<string>();
-          const keyOf = uniqueKeyer();
-          shaped = shaped.filter((item) => {
-            const key = keyOf(item);
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-          });
+          shaped = shaped.filter(uniqueTracker());
         }
         if (typeof arrayParams.maxItems === 'number' && shaped.length > arrayParams.maxItems) {
           shaped = shaped.slice(0, arrayParams.maxItems);
@@ -802,16 +785,11 @@ function drawCollectionEntries<T>(spec: {
   // SameValueZero membership, which IS the Map / Set insert rule; an object key or member is a fresh reference
   // every draw, so it can never collide here.
   const takenKeys = new Set<unknown>();
-  const seenValues = new Set<string>();
-  const keyOf = uniqueKeyer();
+  const isNewValue = uniqueTracker();
   const keep = (entry: T): boolean => {
     const insertKey = spec.insertKeyOf(entry);
     if (takenKeys.has(insertKey)) return false;
-    if (spec.unique) {
-      const valueKey = keyOf(entry);
-      if (seenValues.has(valueKey)) return false;
-      seenValues.add(valueKey);
-    }
+    if (spec.unique && !isNewValue(entry)) return false;
     takenKeys.add(insertKey);
     entries.push(entry);
     return true;
