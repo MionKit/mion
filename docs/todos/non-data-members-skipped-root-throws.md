@@ -63,6 +63,11 @@ Checked with a scriptc compile of `createJsonEncoderFn<...>()` (same diagnostics
   checking expensive. Do NOT change `DataOnly` for it. Rule: anything `DataOnly` does not explicitly name as data is
   non-data for the emitter; the `onlyDataTypes` flag reports it. Only change `DataOnly` for a proper bug, with the
   owner's OK.
+- What the encoders emit today is the reviewed, intended wire and wins over `DataOnly` (owner, 2026-12-13).
+  `DataOnly` is a type-level approximation that can't match every runtime behaviour. Example: `private` and
+  `protected` class members are written (as `JSON.stringify` does) and are data on the wire, but `DataOnly` omits
+  them (`keyof` skips non-public members). `#private` fields are not written. Do not drop `private`/`protected`
+  members, and do not count a gap like this as a mismatch the parity test must close.
 
 ## Direction
 
@@ -89,7 +94,7 @@ Coordinate with the wire-shape model todo (it owns the wire type; this todo owns
 ## Done when
 
 - The parity test passes for all kinds, positions and families; members holding non-data are dropped, only roots throw.
-- `DataOnly<T>` gives the same shape as the emitter.
+- `DataOnly<T>` gives the same shape as the emitter, apart from the documented gaps above (`private`/`protected` members).
 - No target-specific printing of non-data nodes; no `any` signature on an always-throw function.
 - Levels: dev-error (never `LevelError`); new codes for the all-skipped object / record / class / union cases, each message
   naming the type, the dropped members or arms and why.
