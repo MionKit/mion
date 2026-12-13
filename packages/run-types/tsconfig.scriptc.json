@@ -6,7 +6,9 @@
   "compilerOptions": {
     "noEmit": false,
     "rootDir": ".",
-    "outDir": "test/scriptc-suites/.out"
+    "outDir": "test/scriptc-suites/.out",
+    // The copied suites hold non-data on purpose, to test how each family skips it.
+    "plugins": [{"name": "mion", "onlyDataTypes": false}]
   },
   "include": ["src/**/*", "test/scriptc-suites/**/*"],
   // tsconfig.json's exclude drops the lane's copy; restating exclude without it puts the copy in this program.
