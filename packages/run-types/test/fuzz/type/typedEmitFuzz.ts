@@ -12,14 +12,9 @@ import {mulberry32, withSeededRandom} from '../core/seededRng.ts';
 import {runFuzzLoop} from '../core/runLoop.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
 import {genType, DEFAULT_GEN_OPTIONS, type GenOptions} from '../core/typeGen.ts';
-import {compileType, generateModules, makeTypeCheckDir, onDisk, openClient, renderFixture} from './typeFuzzHarness.ts';
+import {compileType, generateModules, makeTypeCheckDir, openClient, renderFixture, writeTypedModule} from './typeFuzzHarness.ts';
 import {evalEntryModules} from '../../../../devtools/test/helpers/inline.ts';
-import {
-  stripParityViolation,
-  stripTypeScript,
-  strictestTypeCheck,
-  typeModuleViolation,
-} from '../../../../devtools/test/helpers/typedEmit.ts';
+import {stripParityViolation, strictestTypeCheck, typeModuleViolation} from '../../../../devtools/test/helpers/typedEmit.ts';
 import {mutateWireKind, wrongShapeViolation} from './wrongShapeOracle.ts';
 import {namedWireType, wireShapeFile, wireShapeOracleOf} from './wireShapeOracle.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
@@ -156,18 +151,14 @@ async function fuzzOneType(
   const seedDir = path.join(runDir, `seed-${seed}`);
   const strippedModules: Record<string, string> = {};
   for (const [name, typedModule] of Object.entries(typedModules)) {
-    const file = path.join(seedDir, `${name}.ts`);
-    fs.mkdirSync(path.dirname(file), {recursive: true});
-    fs.writeFileSync(file, onDisk(name, typedModule));
+    const stripped = writeTypedModule(seedDir, name, typedModule);
     counts.typedModules++;
-    if (name.startsWith('t/') || name.startsWith('w/')) {
+    if (stripped === null) {
       const violation = typeModuleViolation(name, typedModule);
       if (violation) out.push({oracle: 'TE1', seed, target: name, message: violation});
       continue;
     }
-    strippedModules[name] = stripTypeScript(typedModule)
-      .replace(/^import type [^\n]*\n/gm, '')
-      .replace(/export const (__rt_[\w$]+)\s*=/g, 'export const $1=');
+    strippedModules[name] = stripped;
     if (scriptc) continue;
     const twin = compiled.entryModules[name];
     const violation = twin === undefined ? `${name}: no emitMode both twin` : stripParityViolation(name, typedModule, twin);
