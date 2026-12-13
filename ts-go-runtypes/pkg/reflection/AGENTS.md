@@ -19,6 +19,8 @@ Map/Set circular-ref skeleton, silent-`any` guards, bare-generic check. These ma
   - kind-aware noop + compat predicates in [cachegen/typefunctions](../cachegen/typefunctions/) (their emitter's arms);
   - `NonDataPositions` ([nondata_positions.go](nondata_positions.go)): DataOnly's mapped slots only, never a parent
     interface, type argument, parameter or pattern-keyed value. Its arm test runs every row.
+  - `ValueNonData` ([value_nondata.go](value_nondata.go)): the positions every emitter skips (member, index
+    signature, union arm) vs those it cannot (array, tuple, Map and Set items). Its arm test runs every row.
 - Their object members go through `objectMembers`: THE member list a codec walks
   (declared children + patternProperties entries as synthetic index signatures).
 
@@ -40,6 +42,8 @@ Map/Set circular-ref skeleton, silent-`any` guards, bare-generic check. These ma
 ### "Is it data?" is decided once
 
 - `reflection.NonDataOf` ([nondata.go](nondata.go)) = the Go mirror of `DataOnly<T>`.
+- `reflection.ValueNonData` = how every emitter treats a whole value, built on `NonDataOf` leaves: a value holding
+  non-data deeper inside, an object or union with nothing left to write. Emitters read it via `isStrippedUnionMember`.
 - Strip checks, root codes, JSON noop / compat / safe-to-share shortcuts and the wire `NotSupported` flag all read it.
 - Hand-written kind test in an emitter or a shortcut = the bug.
 - `nondata_agreement_test.go` in [cachegen/typefunctions](../cachegen/typefunctions/) fails when a kind has no row
