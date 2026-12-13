@@ -30,7 +30,7 @@ func callUnknownKeyErr(ctx *EmitContext, extra string) string {
 // an off count on a plain object with no unknown name (a prop the count cannot see) gets one `shapeExpected` entry.
 // A node with a prop error lists every unknown name. `prologue` must run before the property checks.
 func emitParentUnknownKeyErrors(rt *reflection.RunType, ctx *EmitContext, shapeExpected string) (prologue string, code string) {
-	if objectHasIndexSignatureChild(rt, ctx) {
+	if objectHasIndexSignature(rt, ctx) {
 		return "", ""
 	}
 	unknownValue := callCheckUnknownPropertiesForHas(rt, ctx, true)

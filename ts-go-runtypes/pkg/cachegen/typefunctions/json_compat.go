@@ -175,7 +175,7 @@ func unionMemberEnvelopes(resolved *reflection.RunType, ctx *EmitContext) bool {
 	if resolved == nil {
 		return false
 	}
-	if isObjectLikeKind(resolved.Kind) && objectHasIndexSignatureChild(resolved, ctx) {
+	if isObjectLikeKind(resolved.Kind) && objectHasIndexSignature(resolved, ctx) {
 		return false
 	}
 	if resolved.Kind == reflection.KindObjectLiteral {

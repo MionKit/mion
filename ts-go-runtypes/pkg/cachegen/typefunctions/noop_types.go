@@ -32,7 +32,7 @@ import (
 // prepareForJsonClone's wholesale, their diverging object arms agreeing on never-noop; compactFromJson
 // delegates restoreFromJsonMutate's shared arms but answers false at its own object arms, where the raw
 // round-trip does NOT hold for the positional rebuild). Where an emitter decides a slot through a helper
-// (isStrippedUnionMember, objectHasIndexSignatureChild, iterableInnerTypes, literalFlavour, …), the predicate
+// (isStrippedUnionMember, objectHasIndexSignature, iterableInnerTypes, literalFlavour, …), the predicate
 // calls the SAME helper so that arm cannot drift.
 type NoopTypePredicate interface {
 	IsNoopType(rt *reflection.RunType, ctx *EmitContext) bool
@@ -360,7 +360,7 @@ func unionJsonNoop(rt *reflection.RunType, ctx *EmitContext) bool {
 		}
 		// buildFlatLayout bucketing: an object-like member with an index signature falls into the ATOMIC bucket,
 		// dynamic keys being unmergeable.
-		if isObjectLikeKind(resolved.Kind) && objectHasIndexSignatureChild(resolved, ctx) {
+		if isObjectLikeKind(resolved.Kind) && objectHasIndexSignature(resolved, ctx) {
 			if !isJsonCompatible(resolved, ctx) {
 				return false
 			}

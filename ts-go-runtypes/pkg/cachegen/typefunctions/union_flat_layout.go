@@ -130,7 +130,7 @@ func buildFlatLayout(rt *reflection.RunType, ctx *EmitContext) FlatLayout {
 			continue
 		}
 		// Dynamic keys can't be expressed in the merged property set, so an indexed member keeps per-member dispatch.
-		if isObjectLikeKind(resolved.Kind) && objectHasIndexSignatureChild(resolved, ctx) {
+		if isObjectLikeKind(resolved.Kind) && objectHasIndexSignature(resolved, ctx) {
 			layout.AtomicMembers = append(layout.AtomicMembers, FlatAtomic{Ref: ref, Resolved: resolved, OriginalIndex: i})
 			continue
 		}
@@ -323,7 +323,7 @@ func atomicMemberExtraProof(resolved *reflection.RunType, ctx *EmitContext) bool
 // clean for the whole union and the safe decode keeps every key on its object branch.
 func (layout FlatLayout) hasIndexSignatureMember(ctx *EmitContext) bool {
 	for _, member := range layout.AtomicMembers {
-		if member.Resolved != nil && isObjectLikeKind(member.Resolved.Kind) && objectHasIndexSignatureChild(member.Resolved, ctx) {
+		if member.Resolved != nil && isObjectLikeKind(member.Resolved.Kind) && objectHasIndexSignature(member.Resolved, ctx) {
 			return true
 		}
 	}
