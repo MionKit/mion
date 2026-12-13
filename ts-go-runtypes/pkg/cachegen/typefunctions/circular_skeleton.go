@@ -168,12 +168,19 @@ func (builder *circSkeletonBuilder) eachChildPosition(node *reflection.RunType, 
 	case reflection.KindArray:
 		visit([]circSeg{{kind: "a"}}, node.Child)
 	case reflection.KindTuple:
+		afterRest := false
 		for i, child := range node.Children {
 			resolved := builder.resolve(child)
 			if resolved != nil && isRestTupleMember(resolved) {
 				if builder.wireMode {
 					visit([]circSeg{{kind: "k", keyName: strconv.Itoa(i), keyNum: true}, {kind: "a"}}, child)
 				}
+				visit([]circSeg{{kind: "a"}}, child)
+				afterRest = true
+				continue
+			}
+			if afterRest {
+				// A member after a middle rest has no fixed index in the value: any index can hold it.
 				visit([]circSeg{{kind: "a"}}, child)
 				continue
 			}

@@ -509,7 +509,7 @@ func emitTuplePostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 		if member.Child == nil || !hasAnyParsePostConstraints(member.Child, ctx) {
 			continue
 		}
-		idxLit := positionStr(member)
+		idxLit := tupleIndex(members, member, targetExpr)
 		if isRestTupleMember(member) {
 			paramName := ctx.NextLocalVar("x")
 			iVar := ctx.NextLocalVar("i")
@@ -520,7 +520,7 @@ func emitTuplePostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 			if childPred == "" {
 				continue
 			}
-			body := "for (let " + iVar + " = " + idxLit + "; " + iVar + " < " + paramName + ".length; " + iVar + "++) {if (!(" + childPred + ")) return false;} return true;"
+			body := "for (let " + iVar + " = " + idxLit + "; " + iVar + " < " + tupleRestEnd(members, paramName) + "; " + iVar + "++) {if (!(" + childPred + ")) return false;} return true;"
 			parts = append(parts, hoistBoolPredicateFn(ctx, paramName, body, targetExpr))
 			continue
 		}

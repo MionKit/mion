@@ -3,7 +3,6 @@ package typefunctions
 import (
 	"fmt"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
-	"strconv"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
@@ -773,8 +772,8 @@ func emitTupleValidationErrors(rt *reflection.RunType, ctx *EmitContext, v strin
 	body := strings.Join(bodyParts, ";")
 
 	lengthCheck := ""
-	if !tupleHasRest(rt, ctx) {
-		lengthCheck = " || " + v + ".length > " + strconv.Itoa(len(rt.Children))
+	if lengthFails := tupleLengthFails(tupleMembers(rt, ctx), v); lengthFails != "" {
+		lengthCheck = " || " + lengthFails
 	}
 	if body == "" {
 		return RTCode{
@@ -947,7 +946,7 @@ func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v
 	resolved := ctx.ResolveRef(rt.Child)
 	if resolved == nil {
 		// Non-serializable element — the slot must be undefined.
-		idxLit := positionStr(rt)
+		idxLit := memberIndex(rt, ctx, v)
 		accessor := v + "[" + idxLit + "]"
 		// The extra path literal threads the index through the access path.
 		return RTCode{
@@ -969,11 +968,11 @@ func emitTupleMemberValidationErrors(rt *reflection.RunType, ctx *EmitContext, v
 			return RTCode{Code: "", Type: CodeS}
 		}
 		return RTCode{
-			Code: "for (let " + iVar + " = " + positionStr(rt) + "; " + iVar + " < " + v + ".length; " + iVar + "++) {" + childRT.Code + "}",
+			Code: "for (let " + iVar + " = " + positionStr(rt) + "; " + iVar + " < " + memberRestEnd(ctx, v) + "; " + iVar + "++) {" + childRT.Code + "}",
 			Type: CodeS,
 		}
 	}
-	idxLit := positionStr(rt)
+	idxLit := memberIndex(rt, ctx, v)
 	accessor := v + "[" + idxLit + "]"
 	ctx.SetChildAccessor(accessor)
 	ctx.SetChildPathLiteral(idxLit)

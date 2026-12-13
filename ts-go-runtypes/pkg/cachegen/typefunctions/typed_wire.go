@@ -617,10 +617,7 @@ func emitTypedWireTupleBuild(rt *reflection.RunType, ctx *EmitContext, v string,
 	elems := make([]string, 0, len(slots))
 	for j, slot := range slots {
 		member := slot.Member
-		pos := positionStr(member)
-		if !fixed && restIndex >= 0 && j > restIndex {
-			pos = v + ".length - " + strconv.Itoa(len(slots)-j)
-		}
+		pos := tuple.Index(member, v)
 		accessor := v + "[" + pos + "]"
 		if member.Child == nil {
 			elems = append(elems, accessor)

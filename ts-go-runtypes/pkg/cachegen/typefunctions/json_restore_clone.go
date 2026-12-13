@@ -347,7 +347,7 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 			anyWork = true
 		}
 		plans = append(plans, slotPlan{
-			pos:       positionStr(member),
+			pos:       tuple.Index(member, v),
 			optional:  slot.Role == slotOptional,
 			rest:      slot.Role == slotRest,
 			marker:    slot.Absent,
@@ -374,11 +374,12 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v string) R
 		idxLit := plan.pos
 		if plan.rest {
 			iVar := ctx.NextLocalVar("i")
-			src, start := v, idxLit
+			src, start, end := v, idxLit, tuple.RestEnd(v)
 			if tuple.Fixed {
 				src, start = v+"["+idxLit+"]", "0"
+				end = src + ".length"
 			}
-			body.WriteString("for (let " + iVar + " = " + start + "; " + iVar + " < " + src + ".length; " + iVar + "++) {")
+			body.WriteString("for (let " + iVar + " = " + start + "; " + iVar + " < " + end + "; " + iVar + "++) {")
 			if plan.childCode == "" {
 				body.WriteString(outVar + ".push(" + src + "[" + iVar + "]);}")
 			} else {

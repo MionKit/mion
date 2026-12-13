@@ -139,7 +139,7 @@ func (RestoreFromJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ C
 		if rt.Child == nil {
 			return RTCode{Code: "", Type: CodeS}
 		}
-		return emitElementLoop(rt.Child, ctx, v, "0")
+		return emitElementLoop(rt.Child, ctx, v, "0", v+".length")
 	}
 	return RTCode{Code: "", Type: CodeNS}
 }
@@ -270,14 +270,14 @@ func emitTupleMemberRestoreFromJson(rt *reflection.RunType, ctx *EmitContext, v 
 	}
 	// A function-typed slot falls through to CompileChild so its CodeNS reaches the renderer as an alwaysThrow; restoring
 	// it to `undefined` would hide the unsupported shape.
-	idxLit := positionStr(rt)
+	idxLit := memberIndex(rt, ctx, v)
 	accessor := v + "[" + idxLit + "]"
 	slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx)
 	if slot.Role == slotRest {
 		if slot.Short {
-			return emitElementLoop(rt.Child, ctx, v, idxLit)
+			return emitElementLoop(rt.Child, ctx, v, idxLit, memberRestEnd(ctx, v))
 		}
-		return emitElementLoop(rt.Child, ctx, accessor, "0")
+		return emitElementLoop(rt.Child, ctx, accessor, "0", accessor+".length")
 	}
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)

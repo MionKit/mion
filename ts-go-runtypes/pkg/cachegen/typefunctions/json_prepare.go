@@ -148,7 +148,7 @@ func (PrepareForJsonEmitter) Emit(rt *reflection.RunType, ctx *EmitContext, _ Co
 		if rt.Child == nil {
 			return RTCode{Code: "", Type: CodeS}
 		}
-		return emitElementLoop(rt.Child, ctx, v, "0")
+		return emitElementLoop(rt.Child, ctx, v, "0", v+".length")
 	}
 	return RTCode{Code: "", Type: CodeNS}
 }
@@ -436,15 +436,15 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v s
 	}
 	// Function-typed tuple slots fall through to CompileChild and latch as unsupported: tuple slots
 	// are positional (no absorb), so dropping one silently would emit a lossy codec.
-	idxLit := positionStr(rt)
+	idxLit := memberIndex(rt, ctx, v)
 	accessor := v + "[" + idxLit + "]"
 	slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx)
 	placeholder := ctx.InRootTuple() && slot.BatchNull
 	if slot.Role == slotRest {
 		if slot.Short {
-			return emitElementLoopSkipping(rt.Child, ctx, v, idxLit, placeholder)
+			return emitElementLoopSkipping(rt.Child, ctx, v, idxLit, memberRestEnd(ctx, v), placeholder)
 		}
-		return emitElementLoopSkipping(rt.Child, ctx, accessor, "0", placeholder)
+		return emitElementLoopSkipping(rt.Child, ctx, accessor, "0", accessor+".length", placeholder)
 	}
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeS)

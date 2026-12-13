@@ -438,10 +438,11 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		return RTCode{Code: asTypeOf(rt, v+".slice()", ctx), Type: CodeE}
 	}
 	var parts []string
-	restPart := ""
+	hasRest := false
 	anyTransform := false
 	hasOptional := false
 	hasNever := false
+	members := tupleMembers(rt, ctx)
 	for _, child := range rt.Children {
 		resolved := ctx.ResolveRef(child)
 		if resolved == nil || resolved.Kind != reflection.KindTupleMember || resolved.Child == nil {
@@ -456,11 +457,12 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 			if expr != elemVar {
 				anyTransform = true
 			}
-			restPart = "..." + castTS(ctx.ResolveRef(resolved.Child), "[]", v+".slice("+positionStr(resolved)+")", ctx) + ".map(function(" + elemVar + typedTargetAnn(ctx.ResolveRef(resolved.Child), ctx) + "){return " + expr + "})"
-			break
+			hasRest = true
+			parts = append(parts, "..."+castTS(ctx.ResolveRef(resolved.Child), "[]", restSlice(v, resolved, tupleTail(members)), ctx)+".map(function("+elemVar+typedTargetAnn(ctx.ResolveRef(resolved.Child), ctx)+"){return "+expr+"})")
+			continue
 		}
-		idx := positionStr(resolved)
-		accessor := v + "[" + idx + "]"
+		idx := tupleIndex(members, resolved, v)
+		accessor := tupleItemOf(v, idx, resolved, ctx)
 		childAccessor := accessor
 		if resolved.Optional && ctx.walker != nil {
 			// The read is guarded, but a hoisted child body reads the slot where TS lost that narrowing.
@@ -489,9 +491,6 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 	if !anyTransform {
 		return RTCode{Code: asTypeOf(rt, v+".slice()", ctx), Type: CodeE}
 	}
-	if restPart != "" {
-		parts = append(parts, restPart)
-	}
 	if len(parts) == 0 {
 		return RTCode{Code: asTypeOf(rt, v+".slice()", ctx), Type: CodeE}
 	}
@@ -501,7 +500,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		// A rest only fills once every optional is present, so the input length still bounds the copy.
 		return RTCode{Code: asTypeOf(rt, literal+".slice(0, "+v+".length)", ctx), Type: CodeE}
 	}
-	if (hasNever || restPart != "") && !ctx.IsRoot() {
+	if (hasNever || hasRest) && !ctx.IsRoot() {
 		// TS reads a spread literal with no contextual type as an array, and refuses a loose `any` in a `never` member.
 		// The root returns `any`, so it needs no cast, and scriptc refuses a cast to a rest tuple.
 		return RTCode{Code: asTypeOf(rt, literal, ctx), Type: CodeE}

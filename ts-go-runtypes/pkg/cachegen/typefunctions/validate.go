@@ -561,11 +561,9 @@ func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 	body.WriteString("if (!Array.isArray(")
 	body.WriteString(v)
 	body.WriteString(")) return false;\n")
-	if !tupleHasRest(rt, ctx) {
+	if lengthFails := tupleLengthFails(tupleMembers(rt, ctx), v); lengthFails != "" {
 		body.WriteString("if (")
-		body.WriteString(v)
-		body.WriteString(".length > ")
-		body.WriteString(strconv.Itoa(len(rt.Children)))
+		body.WriteString(lengthFails)
 		body.WriteString(") return false;\n")
 	}
 	for _, child := range rt.Children {
@@ -613,20 +611,6 @@ func stripTrailingReturnTrue(code string) string {
 	return code
 }
 
-// tupleHasRest reports whether any tuple child is a rest element, which absorbs extras and so skips the upper-length bound.
-func tupleHasRest(rt *reflection.RunType, ctx *EmitContext) bool {
-	for _, child := range rt.Children {
-		resolved := ctx.ResolveRef(child)
-		if resolved == nil {
-			continue
-		}
-		if isRestTupleMember(resolved) {
-			return true
-		}
-	}
-	return false
-}
-
 // emitTupleMemberValidate handles KindTupleMember, setting the element accessor `v[<Position>]` for the wrapped child.
 // A rest member returns a CodeRB for-loop from its position to v.length, which the parent tuple embeds directly.
 func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
@@ -636,7 +620,7 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v string)
 	resolved := ctx.ResolveRef(rt.Child)
 	if resolved == nil {
 		// Non-serializable child — emit `v[i] === undefined`.
-		return RTCode{Code: v + "[" + positionStr(rt) + "] === undefined", Type: CodeE}
+		return RTCode{Code: v + "[" + memberIndex(rt, ctx, v) + "] === undefined", Type: CodeE}
 	}
 	// A non-data slot (a function included) compiles to CodeNS below: DataOnly makes the whole tuple never.
 	if isRestTupleMember(rt) {
@@ -661,8 +645,8 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v string)
 		body.WriteString("; ")
 		body.WriteString(iVar)
 		body.WriteString(" < ")
-		body.WriteString(v)
-		body.WriteString(".length; ")
+		body.WriteString(memberRestEnd(ctx, v))
+		body.WriteString("; ")
 		body.WriteString(iVar)
 		body.WriteString("++) {\nconst ")
 		body.WriteString(resVar)
@@ -673,7 +657,7 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v string)
 		body.WriteString(")) return false;\n}\nreturn true")
 		return RTCode{Code: body.String(), Type: CodeRB}
 	}
-	accessor := v + "[" + positionStr(rt) + "]"
+	accessor := v + "[" + memberIndex(rt, ctx, v) + "]"
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeE)
 	ctx.SetChildAccessor("")
