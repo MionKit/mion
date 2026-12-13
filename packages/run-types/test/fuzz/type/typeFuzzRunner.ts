@@ -33,7 +33,7 @@ import {
   checkDataOnlyMembers,
   checkDataOnlyRoot,
   dataOnlyView,
-  heldNonDataGap,
+  heldNonDataGaps,
   deref,
   mutationsOf,
   runVerdict,
@@ -640,20 +640,22 @@ export function dataOnlyViolations(compiled: CompiledType, seed: number, drawn =
   // A throwing T has no data validator to compare, and DataOnly keeps a propagating slot T refuses (`{a: symbol[]}`).
   if (typeThrows || derefKind(dataOnlyRoot) === RunTypeKind.never) return [];
   // Known gap: every family drops a value holding non-data deeper inside, DataOnly keeps it (dataOnlyOracle.ts header).
-  if (heldNonDataGap(typeRoot, resolve)) return [];
+  // The members check skips only those paths; a whole drawn value holds them, so the answers check skips the type.
+  const gaps = heldNonDataGaps(typeRoot, resolve);
   const out: Violation[] = [];
   const validateDataOnly = compiled.wired.validateDataOnly as ((input: unknown) => unknown) | undefined;
   const samples = [{label: 'mock', value}, ...mutationsOf(value)];
-  push(
-    out,
-    checkDataOnlyAnswers(
-      samples,
-      (sample) => runVerdict(validate, sample),
-      (sample) => runVerdict(validateDataOnly, sample),
-      ctx,
-      (sample) => dataOnlyView(sample, typeRoot, dataOnlyRoot, resolve)
-    )
-  );
-  push(out, checkDataOnlyMembers(typeRoot, dataOnlyRoot, resolve, ctx));
+  if (gaps.length === 0)
+    push(
+      out,
+      checkDataOnlyAnswers(
+        samples,
+        (sample) => runVerdict(validate, sample),
+        (sample) => runVerdict(validateDataOnly, sample),
+        ctx,
+        (sample) => dataOnlyView(sample, typeRoot, dataOnlyRoot, resolve)
+      )
+    );
+  push(out, checkDataOnlyMembers(typeRoot, dataOnlyRoot, resolve, ctx, gaps));
   return out;
 }

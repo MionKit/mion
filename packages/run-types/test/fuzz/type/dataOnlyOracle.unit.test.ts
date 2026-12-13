@@ -8,7 +8,7 @@ import {
   checkDataOnlyMembers,
   checkDataOnlyRoot,
   dataOnlyView,
-  heldNonDataGap,
+  heldNonDataGaps,
   memberMismatches,
   mutationsOf,
 } from './dataOnlyOracle.ts';
@@ -60,6 +60,10 @@ describe('dataOnlyOracle', () => {
     expect(checkDataOnlyMembers(type, object(prop('a', str)), noRefs, ctx)).toBeNull();
     // A symbol DataOnly kept, or a function the Go side kept: both are drift.
     expect(checkDataOnlyMembers(type, object(prop('a', str), prop('s', str)), noRefs, ctx)?.oracle).toBe('D4');
+    // A known gap path hides only what lies under it.
+    const dataOnly = object(prop('a', str), prop('s', str));
+    expect(checkDataOnlyMembers(type, dataOnly, noRefs, ctx, ['$.s'])).toBeNull();
+    expect(checkDataOnlyMembers(type, dataOnly, noRefs, ctx, ['$.sx'])?.oracle).toBe('D4');
     const keptByGo = object(prop('a', str), prop('f', str));
     expect(memberMismatches(keptByGo, object(prop('a', str)), noRefs)).toEqual(['$.f is kept in T but dropped by DataOnly<T>']);
   });
@@ -167,20 +171,20 @@ describe('dataOnlyOracle', () => {
     const array = (child: RunType) => node(RunTypeKind.array, {child});
     const union = (...children: RunType[]) => node(RunTypeKind.union, {children});
     const index = (child: RunType) => node(RunTypeKind.indexSignature, {index: str, child});
-    expect(heldNonDataGap(object(prop('a', str), prop('tags', array(sym()))), noRefs)).toBe('$.tags');
-    expect(heldNonDataGap(object(prop('b', object(prop('c', object(prop('s', sym())))))), noRefs)).toBe('$.b');
-    expect(heldNonDataGap(object(prop('a', str), index(array(sym()))), noRefs)).toBe('$.[key]');
-    expect(heldNonDataGap(union(str, array(sym())), noRefs)).toBe('$|1');
-    expect(heldNonDataGap(array(object(prop('a', str), prop('m', array(sym())))), noRefs)).toBe('$[].m');
+    expect(heldNonDataGaps(object(prop('a', str), prop('tags', array(sym()))), noRefs)).toEqual(['$.tags']);
+    expect(heldNonDataGaps(object(prop('b', object(prop('c', object(prop('s', sym())))))), noRefs)).toEqual(['$.b']);
+    expect(heldNonDataGaps(object(prop('a', str), index(array(sym()))), noRefs)).toEqual(['$[key]']);
+    expect(heldNonDataGaps(union(str, array(sym())), noRefs)).toEqual(['$|1']);
+    expect(heldNonDataGaps(array(object(prop('a', str), prop('m', array(sym())))), noRefs)).toEqual(['$[].m']);
     // A methods-only object holds no data, as on the Go side.
     const method = node(RunTypeKind.methodSignature, {name: 'run'});
-    expect(heldNonDataGap(object(prop('a', str), prop('p', object(method))), noRefs)).toBe('$.p');
+    expect(heldNonDataGaps(object(prop('a', str), prop('p', object(method))), noRefs)).toEqual(['$.p']);
     // A leaf non-data member is no gap: both sides drop it.
-    expect(heldNonDataGap(object(prop('a', str), prop('s', sym())), noRefs)).toBeNull();
+    expect(heldNonDataGaps(object(prop('a', str), prop('s', sym())), noRefs)).toEqual([]);
     // A `never` member, an empty object and a data member keep their owner data.
-    expect(heldNonDataGap(object(prop('o', object(prop('n', node(RunTypeKind.never))))), noRefs)).toBeNull();
-    expect(heldNonDataGap(object(prop('o', object())), noRefs)).toBeNull();
-    expect(heldNonDataGap(object(prop('o', array(node(RunTypeKind.never)))), noRefs)).toBeNull();
+    expect(heldNonDataGaps(object(prop('o', object(prop('n', node(RunTypeKind.never))))), noRefs)).toEqual([]);
+    expect(heldNonDataGaps(object(prop('o', object())), noRefs)).toEqual([]);
+    expect(heldNonDataGaps(object(prop('o', array(node(RunTypeKind.never)))), noRefs)).toEqual([]);
   });
 
   it('mutates by removing and mistyping each member down a few levels', () => {
