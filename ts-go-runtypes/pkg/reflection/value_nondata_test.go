@@ -5,12 +5,60 @@ import (
 	"testing"
 )
 
-// Every kind has an arm: one that reads the value, or Data for a kind only reached through its owner.
+// valueRows is one value per kind with the verdict ValueNonData gives it; a nil row is a kind no value has.
+func valueRows() map[ReflectionKind]struct {
+	node *RunType
+	want NonData
+} {
+	type row = struct {
+		node *RunType
+		want NonData
+	}
+	str := &RunType{Kind: KindString}
+	sym := &RunType{Kind: KindSymbol}
+	rows := map[ReflectionKind]row{
+		KindUnion:           {&RunType{Kind: KindUnion, Children: []*RunType{sym, {Kind: KindFunction}}}, NonDataAllSkipped},
+		KindArray:           {&RunType{Kind: KindArray, Child: sym}, NonDataSymbol},
+		KindTuple:           {&RunType{Kind: KindTuple, Children: []*RunType{{Kind: KindTupleMember, Child: sym}}}, NonDataSymbol},
+		KindClass:           {&RunType{Kind: KindClass, Children: []*RunType{{Kind: KindMethod, Name: "run"}}}, NonDataAllSkipped},
+		KindObjectLiteral:   {&RunType{Kind: KindObjectLiteral, Children: []*RunType{{Kind: KindPropertySignature, Name: "a", Child: str}}}, Data},
+		KindMethod:          {&RunType{Kind: KindMethod, Name: "run"}, NonDataFunction},
+		KindMethodSignature: {&RunType{Kind: KindMethodSignature, Name: "run"}, NonDataFunction},
+		KindCallSignature:   {&RunType{Kind: KindCallSignature}, NonDataFunction},
+		KindNever:           {&RunType{Kind: KindNever}, NonDataNever},
+		KindSymbol:          {sym, NonDataSymbol},
+		KindRegexp:          {&RunType{Kind: KindRegexp}, NonDataOpaque},
+		KindLiteral:         {&RunType{Kind: KindLiteral, Literal: "a"}, Data},
+		KindFunction:        {&RunType{Kind: KindFunction}, NonDataFunction},
+		KindPromise:         {&RunType{Kind: KindPromise, Child: str}, NonDataOpaque},
+		KindParameter:       {&RunType{Kind: KindParameter, Child: sym}, Data},
+	}
+	for _, kind := range []ReflectionKind{KindAny, KindUnknown, KindVoid, KindObject, KindString, KindNumber, KindBoolean,
+		KindBigInt, KindNull, KindUndefined, KindTemplateLiteral, KindEnum, KindEnumMember, KindTypeParameter, KindInfer,
+		KindIntersection, KindTupleMember, KindRest, KindProperty, KindPropertySignature, KindIndexSignature} {
+		rows[kind] = row{&RunType{Kind: kind, Child: sym}, Data}
+	}
+	return rows
+}
+
+// Every kind has an arm and a row, and each row gets its verdict from the real walk. A member node is Data: shortcuts
+// ask about it directly, and its owner's arm reads its value.
 func TestValueNonData_EveryKindHasARow(t *testing.T) {
+	rows := valueRows()
 	for kind := KindNever; kind < 256; kind++ {
-		known := FamilyOf(kind) != FamilyUnknown || kind == KindTypeParameter || kind == KindInfer
-		if _, ok := valueNonDataArm(kind); known && !ok {
+		if FamilyOf(kind) == FamilyUnknown && kind != KindTypeParameter && kind != KindInfer {
+			continue
+		}
+		if _, ok := valueNonDataArm(kind); !ok {
 			t.Errorf("kind %d has no arm in valueNonDataArm: say how a value of it is read", kind)
+		}
+		row, ok := rows[kind]
+		if !ok {
+			t.Errorf("kind %d has no row in valueRows", kind)
+			continue
+		}
+		if got := ValueNonData(row.node, nil); got != row.want {
+			t.Errorf("kind %d: ValueNonData = %v, want %v", kind, got, row.want)
 		}
 	}
 }
