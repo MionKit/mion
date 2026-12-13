@@ -27,7 +27,10 @@ interface Account {
 }
 
 export const encodeNode = createJsonEncoderFn<Node>(undefined, {rejectCircularRefs: true});
+// format() is a method, left out on purpose.
+// @mion-expect-error data-only-types-non-data
 export const encodeAccount = createJsonEncoderFn<Account>();
+// @mion-expect-error data-only-types-non-data
 export const decodeAccount = createJsonDecoderFn<Account>();
 
 export function checkSerializationEdge(): CheckResult[] {
