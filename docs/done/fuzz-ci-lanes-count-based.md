@@ -67,3 +67,5 @@ or fail by timing alone; main went red that way at 9f000ed (fixed by pinning a s
   5 / 5 (scriptc), so the asserts never depend on how much fit in the time.
 - `scripts/core/test-skip.mjs` still never caches a fuzz integration file: the budget env vars are invisible to its key.
 - Every new knob is in the env registry (`scripts/lib/env.mjs`) and `.env.sample`.
+- CI: `js fuzz lanes` green twice on the same commit (f956131) with identical reports for all 12 lanes, which also
+  match the two local runs. The job takes about 5 min (one file at a time).
