@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-13
 ---
 
@@ -51,3 +51,14 @@ or fail by timing alone; main went red that way at 9f000ed (fixed by pinning a s
 - `miondevx`: quick blocks set the ROUNDS vars; only a `--soak` multi-lane run goes sequential.
 - ci.yml: `js-fuzz-timeboxed` → `js-fuzz-lanes` ("js fuzz lanes"), lanes.mjs item `timeboxed` → `lanes`.
 - Counts from the median of 4 CI runs of the 10 s boxes.
+
+## What shipped
+
+- Quick counts (median of 4 CI runs of the 10 s boxes, in rounds): value 3000, cloning 1430, types 80, nondata 80,
+  roundtrip 100, elision 60, jsonsize 90, typedemit 8 (timed locally: CI logs no round count), secjson 95,
+  secformat 105, secgen 80, sechttp 90000.
+- Two local runs of all 12 lanes at `--quick` gave identical reports (~230 s wall, files now run in parallel).
+- typedemit's soak keeps `roundTrips > 0` / `wrongShapes > 0`: its pinned seeds alone give 40 / 40 (plain) and
+  5 / 5 (scriptc), so the asserts never depend on how much fit in the time.
+- `scripts/core/test-skip.mjs` still never caches a fuzz integration file: the budget env vars are invisible to its key.
+- Every new knob is in the env registry (`scripts/lib/env.mjs`) and `.env.sample`.
