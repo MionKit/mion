@@ -97,51 +97,76 @@ func assertFieldAbsent(t *testing.T, label string, response protocol.Response) {
 	}
 }
 
-// TestPlatformClassTyped_PropertyDroppedRootRefused: with @types/node in `types`, EventEmitter is a platform class.
-// In a property it is absent from T_, W_ and every body; at the root it gets the non-data error.
-func TestPlatformClassTyped_PropertyDroppedRootRefused(t *testing.T) {
-	for _, valueShape := range []bool{false, true} {
-		label := map[bool]string{false: "static", true: "value"}[valueShape]
-		assertFieldAbsent(t, label, platformTypedScan(t, runtimeTypes, platformTypedSite("{id: number; field: EventEmitter}", valueShape)))
-		root := platformTypedScan(t, runtimeTypes, platformTypedSite("EventEmitter", valueShape))
-		if !hasCode(root, diagnostics.CodeVLNonSerializableRoot) || hasCode(root, diagnostics.CodeVLAllSkippedRoot) {
-			t.Errorf("%s: a platform class at the root wants %s, got %v", label, diagnostics.CodeVLNonSerializableRoot, codeSet(root.Diagnostics))
-		}
+// shapeLabel names the call shape in a failure.
+func shapeLabel(valueShape bool) string {
+	if valueShape {
+		return "value"
+	}
+	return "static"
+}
+
+// With @types/node in `types`, EventEmitter is a platform class: in a property it is absent from T_, W_ and every
+// body; at the root it gets the non-data error.
+func checkPlatformClassDroppedRootRefused(t *testing.T, valueShape bool) {
+	label := shapeLabel(valueShape)
+	assertFieldAbsent(t, label, platformTypedScan(t, runtimeTypes, platformTypedSite("{id: number; field: EventEmitter}", valueShape)))
+	root := platformTypedScan(t, runtimeTypes, platformTypedSite("EventEmitter", valueShape))
+	if !hasCode(root, diagnostics.CodeVLNonSerializableRoot) || hasCode(root, diagnostics.CodeVLAllSkippedRoot) {
+		t.Errorf("%s: a platform class at the root wants %s, got %v", label, diagnostics.CodeVLNonSerializableRoot, codeSet(root.Diagnostics))
 	}
 }
 
-// TestPlatformClassTyped_PackageClassKeepsData: a class imported from an ordinary package keeps its data fields in
-// T_ and W_, like a user class.
-func TestPlatformClassTyped_PackageClassKeepsData(t *testing.T) {
-	for _, valueShape := range []bool{false, true} {
-		label := map[bool]string{false: "static", true: "value"}[valueShape]
-		response := platformTypedScan(t, runtimeTypes, platformTypedSite("{n: number; field: Dto}", valueShape))
-		for kind, decls := range holderTypes(t, response, "n: number") {
-			for _, decl := range decls {
-				if !strings.Contains(decl, "field: ") {
-					t.Errorf("%s: %s_ = %s, want it to keep field", label, kind, decl)
-				}
+func TestPlatformClassTyped_PropertyDroppedRootRefused_Static(t *testing.T) {
+	checkPlatformClassDroppedRootRefused(t, false)
+}
+
+func TestPlatformClassTyped_PropertyDroppedRootRefused_Value(t *testing.T) {
+	checkPlatformClassDroppedRootRefused(t, true)
+}
+
+// A class imported from an ordinary package keeps its data fields in T_ and W_, like a user class.
+func checkPackageClassKeepsData(t *testing.T, valueShape bool) {
+	label := shapeLabel(valueShape)
+	response := platformTypedScan(t, runtimeTypes, platformTypedSite("{n: number; field: Dto}", valueShape))
+	for kind, decls := range holderTypes(t, response, "n: number") {
+		for _, decl := range decls {
+			if !strings.Contains(decl, "field: ") {
+				t.Errorf("%s: %s_ = %s, want it to keep field", label, kind, decl)
 			}
 		}
-		if dto := holderTypes(t, response, "id: string"); dto["T"][0] != "{id: string}" || dto["W"][0] != "{id: string}" {
-			t.Errorf("%s: Dto types = %v, want {id: string}", label, dto)
-		}
+	}
+	if dto := holderTypes(t, response, "id: string"); dto["T"][0] != "{id: string}" || dto["W"][0] != "{id: string}" {
+		t.Errorf("%s: Dto types = %v, want {id: string}", label, dto)
 	}
 }
 
-// TestPlatformClassTyped_NotInTypesIsAllSkipped: with `types: []` EventEmitter is read member by member; it has only
-// methods, so it is all-skipped: absent in a property, in the types as in the JS, and the all-skipped error at the root.
-func TestPlatformClassTyped_NotInTypesIsAllSkipped(t *testing.T) {
-	for _, valueShape := range []bool{false, true} {
-		label := map[bool]string{false: "static", true: "value"}[valueShape]
-		property := platformTypedScan(t, []string{}, platformTypedSite("{id: number; field: EventEmitter}", valueShape))
-		assertFieldAbsent(t, label, property)
-		if hasCode(property, diagnostics.CodeVLAllSkippedRoot) || hasCode(property, diagnostics.CodeVLNonSerializableRoot) {
-			t.Errorf("%s: the property is dropped, not refused: %v", label, codeSet(property.Diagnostics))
-		}
-		root := platformTypedScan(t, []string{}, platformTypedSite("EventEmitter", valueShape))
-		if !hasCode(root, diagnostics.CodeVLAllSkippedRoot) || hasCode(root, diagnostics.CodeVLNonSerializableRoot) {
-			t.Errorf("%s: wants %s at the root, got %v", label, diagnostics.CodeVLAllSkippedRoot, codeSet(root.Diagnostics))
-		}
+func TestPlatformClassTyped_PackageClassKeepsData_Static(t *testing.T) {
+	checkPackageClassKeepsData(t, false)
+}
+
+func TestPlatformClassTyped_PackageClassKeepsData_Value(t *testing.T) {
+	checkPackageClassKeepsData(t, true)
+}
+
+// With `types: []` EventEmitter is read member by member; it has only methods, so it is all-skipped: absent in a
+// property, in the types as in the JS, and the all-skipped error at the root.
+func checkNotInTypesIsAllSkipped(t *testing.T, valueShape bool) {
+	label := shapeLabel(valueShape)
+	property := platformTypedScan(t, []string{}, platformTypedSite("{id: number; field: EventEmitter}", valueShape))
+	assertFieldAbsent(t, label, property)
+	if hasCode(property, diagnostics.CodeVLAllSkippedRoot) || hasCode(property, diagnostics.CodeVLNonSerializableRoot) {
+		t.Errorf("%s: the property is dropped, not refused: %v", label, codeSet(property.Diagnostics))
 	}
+	root := platformTypedScan(t, []string{}, platformTypedSite("EventEmitter", valueShape))
+	if !hasCode(root, diagnostics.CodeVLAllSkippedRoot) || hasCode(root, diagnostics.CodeVLNonSerializableRoot) {
+		t.Errorf("%s: wants %s at the root, got %v", label, diagnostics.CodeVLAllSkippedRoot, codeSet(root.Diagnostics))
+	}
+}
+
+func TestPlatformClassTyped_NotInTypesIsAllSkipped_Static(t *testing.T) {
+	checkNotInTypesIsAllSkipped(t, false)
+}
+
+func TestPlatformClassTyped_NotInTypesIsAllSkipped_Value(t *testing.T) {
+	checkNotInTypesIsAllSkipped(t, true)
 }
