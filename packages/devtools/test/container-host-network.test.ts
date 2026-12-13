@@ -1,0 +1,57 @@
+// Host networking (MION_WEBSITE_RUN_NETWORK=host, needed behind a proxy) makes podman drop every `-p`:
+// the servers the container scripts start must then listen on the host port themselves.
+
+import {describe, it, expect} from 'vitest';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+// @ts-expect-error — a plain .mjs repo script, no types.
+import {agentRunArgs, serverPorts} from '../../../scripts/website/site.mjs';
+// @ts-expect-error — a plain .mjs repo script, no types.
+import {startRegistry} from '../../../scripts/container/image.mjs';
+
+const agentCfg = (runNetwork: string) => ({
+  runNetwork,
+  agentPort: '3100',
+  agentIdle: '300',
+  containerBase: 'tsrt-website',
+  image: 'tsrt-website:dev',
+});
+
+describe('website server port', () => {
+  it('publishes the host port to 3000 on the default network', () => {
+    expect(serverPorts({runNetwork: ''}, '4000')).toEqual({publish: ['-p', '4000:3000'], listen: '3000'});
+    expect(serverPorts({runNetwork: 'slirp4netns'}, '4000')).toEqual({publish: ['-p', '4000:3000'], listen: '3000'});
+  });
+
+  it('listens on the host port itself under host networking', () => {
+    expect(serverPorts({runNetwork: 'host'}, '4000')).toEqual({publish: [], listen: '4000'});
+  });
+
+  it('serves the agent on 3100 under host networking, never 3000', () => {
+    const args = agentRunArgs(agentCfg('host'), ['--network=host']) as string[];
+    expect(args).not.toContain('-p');
+    expect(args).toContain('MION_AGENT_PORT=3100');
+    // the watchdog starts nuxt on that env, not on a fixed port
+    expect(args.at(-1)).toContain('--port "$MION_AGENT_PORT"');
+    expect(args.join(' ')).not.toMatch(/\b3000\b/);
+  });
+
+  it('maps the agent 3100 to 3000 on the default network', () => {
+    const args = agentRunArgs(agentCfg(''), []) as string[];
+    expect(args.slice(args.indexOf('-p'), args.indexOf('-p') + 2)).toEqual(['-p', '3100:3000']);
+    expect(args).toContain('MION_AGENT_PORT=3000');
+  });
+});
+
+describe('e2e registry port', () => {
+  it('refuses a port other than 4873 under host networking', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'registry-'));
+    try {
+      const opts = {env: {MION_WEBSITE_RUN_NETWORK: 'host'}, tarballsDir: dir, e2eSrcDir: dir, port: 5000};
+      expect(() => startRegistry(opts)).toThrow('MION_WEBSITE_RUN_NETWORK=host serves verdaccio on 4873 only, not on port 5000');
+    } finally {
+      rmSync(dir, {recursive: true, force: true});
+    }
+  });
+});

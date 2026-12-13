@@ -418,9 +418,11 @@ export function startRegistry(opts = {}) {
   const cfg = config(opts.env, 'e2e');
   if (!opts.tarballsDir || !existsSync(opts.tarballsDir)) die(`image: registry: tarballs dir '${opts.tarballsDir ?? ''}' not found (run: miondevx release binaries && miondevx release pack)`);
   if (!opts.e2eSrcDir || !existsSync(opts.e2eSrcDir)) die(`image: registry: e2e source dir '${opts.e2eSrcDir ?? ''}' not found`);
+  const port = String(opts.port || '4873');
+  // Host networking drops `-p`, and e2e-serve.sh (baked in the image) always listens on 4873.
+  if (cfg.runNetwork === 'host' && port !== '4873') die(`image: registry: MION_WEBSITE_RUN_NETWORK=host serves verdaccio on 4873 only, not on port ${port}`);
   ensureImage({env: opts.env, target: 'e2e'});
   const container = `${cfg.containerBase}-e2e-registry`;
-  const port = String(opts.port || '4873');
   const net = cfg.runNetwork ? [`--network=${cfg.runNetwork}`] : [];
   capture(cfg.engine, ['rm', '-f', container]); // drop any stale container
   note(`starting containerized verdaccio (${container}) on 127.0.0.1:${port}`);
