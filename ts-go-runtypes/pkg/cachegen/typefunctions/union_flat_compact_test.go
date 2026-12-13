@@ -484,10 +484,10 @@ func TestBuildCompactFlatLayout_PositionalAndWrapper(t *testing.T) {
 			str, unknown := fixture.leaf("str", reflection.KindString), fixture.leaf("unk", reflection.KindUnknown)
 			return fixture.union(fixture.object("oa", [2]string{"a", unknown}), fixture.object("ob", [2]string{"b", str}))
 		}, false, false},
-		"optional unknown slot stays positional": {func(fixture *unionFixture) protocol.Dump {
+		"optional unknown slot keeps the keyed form": {func(fixture *unionFixture) protocol.Dump {
 			str, unknown := fixture.leaf("str", reflection.KindString), fixture.leaf("unk", reflection.KindUnknown)
 			return fixture.union(fixture.object("oa", [2]string{"a?", unknown}), fixture.object("ob", [2]string{"b", str}))
-		}, true, false},
+		}, false, false},
 	}
 	for name, row := range cases {
 		t.Run(name, func(t *testing.T) {

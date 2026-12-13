@@ -169,11 +169,11 @@ describe('compact wire / placeholder per slot type', () => {
     expect(enc({n: 0})).toBe('[0]');
   });
 
-  it('`u?: unknown` has no free value and keeps the null collapse', () => {
+  it('`u?: unknown` has no free value, so the object stays keyed and keeps a present null', () => {
     const enc = createJsonEncoderFn<{u?: unknown}>(undefined, compact);
     const dec = createJsonDecoderFn<{u?: unknown}>(undefined, compact);
-    expect(enc({})).toBe('[null]');
-    expect(dec(enc({u: null})!)).toEqual({});
-    expect(dec('[0]')).toEqual({u: 0});
+    expect(enc({})).toBe('{}');
+    expect(dec(enc({u: null})!)).toEqual({u: null});
+    expect(dec('{"u":0}')).toEqual({u: 0});
   });
 });

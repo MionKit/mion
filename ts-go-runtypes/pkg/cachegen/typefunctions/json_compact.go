@@ -189,7 +189,7 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v string
 	}
 
 	// Checked BEFORE slot collection so drop diagnostics are not emitted twice.
-	if objectHasIndexSignature(rt, ctx) {
+	if wireCompactKeyed(rt, ctx) {
 		return emitObjectPrepareForJsonClone(rt, ctx, v)
 	}
 

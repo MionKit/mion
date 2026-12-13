@@ -193,7 +193,7 @@ func TestMergedSlotPlaceholder(t *testing.T) {
 		"number slot":                       {FlatMergedProp{Candidates: []FlatPropCandidate{cand("num", false)}}, "null", true},
 		"sub-wrapped slot is an array":      {FlatMergedProp{NeedsSubWrap: true, Candidates: []FlatPropCandidate{cand("num", true), cand("unk", true)}}, "0", true},
 		"string or number (no sub-wrap)":    {FlatMergedProp{Candidates: []FlatPropCandidate{cand("str", false), cand("num", false)}}, "null", true},
-		"optional-only unknown collapses":   {FlatMergedProp{Candidates: []FlatPropCandidate{cand("unk", false)}}, "null", true},
+		"optional unknown keeps keyed form": {FlatMergedProp{Candidates: []FlatPropCandidate{cand("unk", false)}}, "", false},
 		"required unknown keeps keyed form": {FlatMergedProp{Candidates: []FlatPropCandidate{cand("unk", true)}}, "", false},
 	}
 	for name, row := range rows {

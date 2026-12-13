@@ -206,7 +206,7 @@ func baseShapeKeyClass(rt *reflection.RunType, ctx *EmitContext, compactMode, is
 }
 
 func baseShapeKeyObject(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool, visited map[*reflection.RunType]bool) (string, bool) {
-	if isCallableValue(rt, ctx) || len(rt.PatternProps) > 0 || objectHasIndexSignature(rt, ctx) {
+	if isCallableValue(rt, ctx) || len(rt.PatternProps) > 0 || objectHasIndexSignature(rt, ctx) || (compactMode && wireCompactKeyed(rt, ctx)) {
 		return "", false
 	}
 	slots := collectCompactDeclaredSlots(rt, ctx)

@@ -148,8 +148,8 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v strin
 		return RTCode{Code: "", Type: CodeNS}
 	}
 
-	// Mirrors emitObjectCompactForJson, which keeps index-signature objects keyed on the wire.
-	if objectHasIndexSignature(rt, ctx) {
+	// Mirrors emitObjectCompactForJson's keyed form.
+	if wireCompactKeyed(rt, ctx) {
 		return emitObjectRebuildFromJson(rt, ctx, v)
 	}
 

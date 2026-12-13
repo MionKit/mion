@@ -88,3 +88,29 @@ describe('a property named like an Object.prototype member reads only an own key
     expect(createValidateFn<{toString: unknown}>()({toString: undefined})).toBe(true);
   });
 });
+
+type UnknownSlot = {a?: unknown; b: number};
+type UnknownSlotUnion = {k: 'a'; a?: unknown} | {k: 'b'};
+
+describe('compact keeps a present null in an optional slot with no free absent marker', () => {
+  it('a lone object travels keyed', () => {
+    const encode = createJsonEncoderFn<UnknownSlot>(undefined, {strategy: 'compact'});
+    const decode = createJsonDecoderFn<UnknownSlot>(undefined, {strategy: 'compact'});
+    expect(encode({a: null, b: 1})).toBe('{"b":1,"a":null}');
+    expect(encode({b: 1})).toBe('{"b":1}');
+    expect(decode('{"a":null,"b":1}')).toEqual({a: null, b: 1});
+    expect(decode('{"b":1}')).toEqual({b: 1});
+  });
+
+  it('a union travels keyed', () => {
+    const encode = createJsonEncoderFn<UnknownSlotUnion>(undefined, {strategy: 'compact'});
+    const decode = createJsonDecoderFn<UnknownSlotUnion>(undefined, {strategy: 'compact'});
+    expect(encode({k: 'a', a: null})).not.toBe(encode({k: 'a'}));
+    expect(decode(encode({k: 'a', a: null})!)).toEqual({k: 'a', a: null});
+    expect(decode(encode({k: 'a'})!)).toEqual({k: 'a'});
+  });
+
+  it('the compact parser reads the keyed wire', () => {
+    expect(createJsonParseFn<UnknownSlot>(undefined, {strategy: 'compact'})('{"a":null,"b":1}')).toEqual({a: null, b: 1});
+  });
+});
