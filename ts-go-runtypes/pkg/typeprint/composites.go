@@ -123,25 +123,26 @@ func TupleMemberText(w *Walk, n *reflection.RunType) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	isRest := HasFlag(n, "rest")
 	// Unions, metadata intersections and arrows bind looser than the `?` suffix and the rest `[]`.
-	if isRest || n.Optional {
-		innerText = WrapForSuffix(inner, innerText)
-	}
+	return TupleMemberSpelling(n, WrapForSuffix(inner, innerText), innerText), nil
+}
+
+// TupleMemberSpelling spells member n around its printed inner type: wrapped is the text a `?` or `[]` follows.
+func TupleMemberSpelling(n *reflection.RunType, wrapped, bare string) string {
 	label := n.Name
-	switch {
+	switch isRest := HasFlag(n, "rest"); {
 	case isRest && label != "":
-		return fmt.Sprintf("...%s: %s[]", label, innerText), nil
+		return fmt.Sprintf("...%s: %s[]", label, wrapped)
 	case isRest:
-		return fmt.Sprintf("...%s[]", innerText), nil
+		return fmt.Sprintf("...%s[]", wrapped)
 	case n.Optional && label != "":
-		return fmt.Sprintf("%s?: %s", label, innerText), nil
+		return fmt.Sprintf("%s?: %s", label, wrapped)
 	case n.Optional:
-		return innerText + "?", nil
+		return wrapped + "?"
 	case label != "":
-		return fmt.Sprintf("%s: %s", label, innerText), nil
+		return fmt.Sprintf("%s: %s", label, bare)
 	}
-	return innerText, nil
+	return bare
 }
 
 // UnionText prints `A | B`, arms sorted, the arms dropArm names left out; no arm left is `never`.

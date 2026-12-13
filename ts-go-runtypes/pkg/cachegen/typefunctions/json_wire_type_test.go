@@ -336,3 +336,44 @@ func TestCloneWireTypeGen_KeepsIndexSignatureTheEncoderWrites(t *testing.T) {
 		}
 	}
 }
+
+// JSON writes `undefined` as `null` in an array slot and drops a key that holds it: the wire type says both.
+func TestCloneWireTypeGen_FollowsJsonUndefined(t *testing.T) {
+	nodes := []*reflection.RunType{
+		{ID: "str", Kind: reflection.KindString},
+		{ID: "und", Kind: reflection.KindUndefined},
+		{ID: "unk", Kind: reflection.KindUnknown},
+		{ID: "arr", Kind: reflection.KindArray, Child: makeRef("und")},
+		{ID: "unkArr", Kind: reflection.KindArray, Child: makeRef("unk")},
+		{ID: "mUnd", Kind: reflection.KindTupleMember, Child: makeRef("und")},
+		{ID: "mOpt", Kind: reflection.KindTupleMember, Optional: true, Child: makeRef("und")},
+		{ID: "tuple", Kind: reflection.KindTuple, Children: []*reflection.RunType{makeRef("mUnd"), makeRef("mOpt")}},
+		wireArgument("setItem", "und"),
+		{ID: "set", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, ClassRef: &reflection.ClassRef{Builtin: "Set"},
+			Arguments: []*reflection.RunType{makeRef("setItem")}},
+		wireArgument("mapKey", "str"), wireArgument("mapValue", "und"),
+		{ID: "map", Kind: reflection.KindClass, SubKind: reflection.SubKindMap, ClassRef: &reflection.ClassRef{Builtin: "Map"},
+			Arguments: []*reflection.RunType{makeRef("mapKey"), makeRef("mapValue")}},
+		wireProp("pUnd", "u", "und", false, false), wireProp("pUnk", "k", "unk", false, false),
+		wireProp("pStr", "s", "str", false, false),
+		{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+			makeRef("pUnd"), makeRef("pUnk"), makeRef("pStr")}},
+	}
+	cases := map[string]string{
+		"arr":    "(undefined | null)[]",
+		"unkArr": "unknown[]",
+		"tuple":  "[undefined | null, (undefined | null)?]",
+		"set":    "(undefined | null)[]",
+		"map":    "[string, undefined | null][]",
+		"obj":    "{k?: unknown; s: string; u?: undefined}",
+	}
+	for id, want := range cases {
+		got, err := wireTypeText(t, nodes, id, RenderOpts{})
+		if err != nil || got != want {
+			t.Errorf("%s wire = %q, %v; want %q", id, got, err, want)
+		}
+	}
+	if got, err := wireTypeText(t, nodes, "tuple", RenderOpts{FixedTuples: true}); err != nil || !strings.HasPrefix(got, "[undefined | null, undefined | null | ") {
+		t.Errorf("fixed tuple slots take null too, got %q, %v", got, err)
+	}
+}
