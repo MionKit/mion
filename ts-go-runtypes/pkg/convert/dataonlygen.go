@@ -63,7 +63,11 @@ func (g *dataOnlyGen) Regexp(_ *typeprint.Walk, _ *reflection.RunType) (string, 
 	return "RegExp", nil
 }
 
+// Literal widens a unique symbol to `symbol`: a module type cannot name the declaring const.
 func (g *dataOnlyGen) Literal(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
+	if typeprint.HasFlag(n, "symbol") {
+		return "symbol", nil
+	}
 	return typeprint.LiteralText(n)
 }
 

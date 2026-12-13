@@ -97,9 +97,9 @@ func TypeArgumentsText(w *Walk, name string, n *reflection.RunType) (string, err
 	return fmt.Sprintf("%s<%s>", name, strings.Join(argumentTexts, ", ")), nil
 }
 
-// TupleText prints `[A, B?, ...C[]]`, each member through the generator.
+// TupleText prints `[A, B?, ...C[]]` or `[A, ...B[], C]`, each member through the generator.
 func TupleText(w *Walk, n *reflection.RunType, readonly bool) (string, error) {
-	if _, ok := TupleMembers(w, n); !ok {
+	if !tupleSpellable(w, n) {
 		return "", Unsupported(n)
 	}
 	parts := make([]string, 0, len(n.Children))
@@ -166,4 +166,35 @@ func UnionText(w *Walk, n *reflection.RunType, dropArm func(w *Walk, arm *reflec
 		return "never", nil
 	}
 	return strings.Join(schemadoc.SortArms(parts), " | "), nil
+}
+
+// tupleSpellable is the TS tuple grammar: required, then optional, then one rest, with required items allowed after
+// the rest only when no optional came before; every member labeled or none.
+func tupleSpellable(w *Walk, n *reflection.RunType) bool {
+	optional, rest := false, false
+	labels := 0
+	for _, memberRef := range n.Children {
+		member := w.Deref(memberRef)
+		if member == nil || w.Deref(member.Child) == nil {
+			return false
+		}
+		if member.Name != "" {
+			labels++
+		}
+		switch {
+		case HasFlag(member, "rest"):
+			if rest {
+				return false
+			}
+			rest = true
+		case member.Optional:
+			if rest {
+				return false
+			}
+			optional = true
+		case optional:
+			return false
+		}
+	}
+	return labels == 0 || labels == len(n.Children)
 }
