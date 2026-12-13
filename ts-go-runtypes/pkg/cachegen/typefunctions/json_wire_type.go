@@ -424,7 +424,10 @@ func (g *CloneWireTypeGen) Parameter(_ *typeprint.Walk, n *reflection.RunType) (
 	return "", typeprint.Unsupported(n)
 }
 
-// nonData: no encoder writes a non-data node (a non-data member is left out of its object), so its wire is `never`.
+// nonDataWire is the wire of a non-data node no encoder writes (a non-data member is left out of its object): its
+// function always throws. `null`, the same on every target, until scriptc compiles `never[]` (SC2009); then `never`.
+const nonDataWire = "null"
+
 func (g *CloneWireTypeGen) nonData(*reflection.RunType) (string, error) {
-	return "never", nil
+	return nonDataWire, nil
 }

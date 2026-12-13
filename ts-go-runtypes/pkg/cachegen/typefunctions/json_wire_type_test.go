@@ -77,8 +77,8 @@ func TestCloneWireTypeGen_EveryKind(t *testing.T) {
 	}
 	for _, nonData := range []string{"sym", "fn"} {
 		for _, opts := range []RenderOpts{{}, {Profile: scriptcProfile()}} {
-			if text, err := wireTypeText(t, nodes, nonData, opts); err != nil || text != "never" {
-				t.Errorf("%s has no JSON form, so it prints never in every target, got %q, %v", nonData, text, err)
+			if text, err := wireTypeText(t, nodes, nonData, opts); err != nil || text != nonDataWire {
+				t.Errorf("%s has no JSON form, so it prints %s in every target, got %q, %v", nonData, nonDataWire, text, err)
 			}
 		}
 	}
@@ -241,8 +241,8 @@ func TestCloneWireTypeGen_PrintsOrRefusesEachKind(t *testing.T) {
 				t.Errorf("kind %d should print, got %v", kind, err)
 			}
 		case nonData:
-			if err != nil || !strings.Contains(text, "never") {
-				t.Errorf("kind %d has no JSON form: want never, got %q, %v", kind, text, err)
+			if err != nil || !strings.Contains(text, nonDataWire) {
+				t.Errorf("kind %d has no JSON form: want %s, got %q, %v", kind, nonDataWire, text, err)
 			}
 		case refused:
 			if err == nil {
@@ -330,7 +330,7 @@ func TestCloneWireTypeGen_KeepsIndexSignatureTheEncoderWrites(t *testing.T) {
 		{ID: "fnRec", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
 			{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("fn")}}},
 	}
-	for rootID, want := range map[string]string{"symRec": "Record<string, never>", "fnRec": "{}"} {
+	for rootID, want := range map[string]string{"symRec": "Record<string, " + nonDataWire + ">", "fnRec": "{}"} {
 		if got, err := wireTypeText(t, nodes, rootID, RenderOpts{Profile: scriptcProfile()}); err != nil || got != want {
 			t.Errorf("%s wire = %q, %v; want %q", rootID, got, err, want)
 		}

@@ -328,8 +328,9 @@ Steps 1-10 are byte-identical plain JS in all 4 modes. Steps 11-14 change typed 
   model (it copies the value and keeps methods, it does not write the wire); the JSON schema document reads the
   shared `absentMarkerOf`.
 - D5: only the non-data part shipped (step 11): a non-data root, array item, Set/Map inner type or tuple slot prints
-  `never` in every typed target. A non-data property or union arm is left out of `W_`. Stray-key and registry changes
-  dropped (owner answers Q2, Q3).
+  `null` in every typed target (`nonDataWire`, one constant). Its function always throws, so the spelling only has to
+  build everywhere: `never` once scriptc compiles `never[]` (SC2009), `null` until then. A non-data property or union
+  arm is left out of `W_`. Stray-key and registry changes dropped (owner answers Q2, Q3).
 - D6: the model owns the root envelope decision (`wireRootWrapped`). No decoder envelope check (owner answer Q4).
 - D7, D8 as planned. No `C_` printer.
 - D9 + D15: `StripWireTypeRef` and the `any` / `unknown` fallbacks are gone. An unprintable `W_` / `T_` gets no module,
@@ -349,9 +350,9 @@ Steps 1-10 are byte-identical plain JS in all 4 modes. Steps 11-14 change typed 
 - JSON undefined: an array, Set or tuple slot that can hold `undefined`, and an optional slot of a short tuple, is
   typed `| null` (JSON writes `null`). A key that can hold `undefined`, `unknown` or `any` is optional (JSON drops
   it). An `[index, value]` union pair holding undefined is typed `[i, null]`.
-- A child whose wire is `never` (an always-throw entry: non-data with no skip position) is looked up with its wire
-  input as `unknown`, other parameters unchanged: no wire value fits `never`, and an `any` input moved the caller to
-  scriptc's dynamic tier. `features/scriptcStrictFastPath` pins it on the strict static tier.
+- A child no value is ever written to (`never`, or non-data with no skip position: an always-throw entry) is looked up
+  with its wire input as `unknown`, other parameters unchanged: it takes whatever the caller read, and an `any` input
+  moved the caller to scriptc's dynamic tier. `features/scriptcStrictFastPath` pins it on the strict static tier.
 - B4: typed parse reads a wrapped all-scalar union (`string | undefined`) as the `[index, value]` pair the encoder
   writes.
 - B11: private and protected fields are data on the wire (`JSON.stringify` writes them), so `W_` and `T_` include them.
