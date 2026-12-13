@@ -174,11 +174,17 @@ async function main() {
   fs.writeFileSync(
     PROBE_TSCONFIG,
     // Every tier emits, and noEmit would skip typia's emit-time transform; rootDir '../..' keeps shared output in OUT_DIR.
-    // `.ts` import specifiers need the rewrite to emit.
+    // `.ts` import specifiers need the rewrite to emit. mion reads its plugin entry from this file only, so mion's
+    // onlyDataTypes opt-out is restated (the cases hold functions on purpose); typia keeps its inherited plugins.
     JSON.stringify(
       {
         extends: './tsconfig.json',
-        compilerOptions: {noEmit: false, rootDir: '../..', rewriteRelativeImportExtensions: true},
+        compilerOptions: {
+          noEmit: false,
+          rootDir: '../..',
+          rewriteRelativeImportExtensions: true,
+          ...(COMPETITOR === 'mion' ? {plugins: [{name: 'mion', onlyDataTypes: false}]} : {}),
+        },
         include: ['__compiletime_probe.ts', '../../shared'],
       },
       null,
