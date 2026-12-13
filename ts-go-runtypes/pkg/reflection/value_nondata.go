@@ -5,13 +5,16 @@ package reflection
 // member is skipped for its value, or a union whose every arm is, is NonDataAllSkipped. `never` in a container stays
 // data, and a cycle counts as data. DataOnly<T> keeps both kinds of value on purpose.
 func ValueNonData(node *RunType, resolve func(*RunType) *RunType) NonData {
-	walk := &valueWalk{resolve: resolve, onStack: map[*RunType]bool{}}
+	walk := &valueWalk{resolve: resolve, onStack: map[*RunType]bool{}, done: map[*RunType]NonData{}}
 	return walk.value(node)
 }
 
 type valueWalk struct {
 	resolve func(*RunType) *RunType
 	onStack map[*RunType]bool
+	// done holds verdicts no cycle guess fed into, so a type shared many times deep is read once.
+	done       map[*RunType]NonData
+	cycleReads int
 }
 
 func (walk *valueWalk) deref(node *RunType) *RunType {
@@ -23,13 +26,25 @@ func (walk *valueWalk) deref(node *RunType) *RunType {
 
 func (walk *valueWalk) value(node *RunType) NonData {
 	node = walk.deref(node)
-	if node == nil || walk.onStack[node] {
+	if node == nil {
 		return Data
 	}
+	if walk.onStack[node] {
+		walk.cycleReads++
+		return Data
+	}
+	if verdict, ok := walk.done[node]; ok {
+		return verdict
+	}
 	walk.onStack[node] = true
-	defer delete(walk.onStack, node)
+	cycleReads := walk.cycleReads
 	arm, _ := valueNonDataArm(node.Kind)
-	return arm(walk, node)
+	verdict := arm(walk, node)
+	delete(walk.onStack, node)
+	if walk.cycleReads == cycleReads {
+		walk.done[node] = verdict
+	}
+	return verdict
 }
 
 // valueNonDataArm: TestValueNonData_EveryKindHasARow catches ok false.
@@ -172,7 +187,7 @@ func (walk *valueWalk) skippedMembers(node *RunType) (skipped []*RunType, allSki
 // AllSkippedParts lists why ValueNonData calls node NonDataAllSkipped: a union's arms, or the members an object,
 // record or class drops for their value. Nil for any other node.
 func AllSkippedParts(node *RunType, resolve func(*RunType) *RunType) []*RunType {
-	walk := &valueWalk{resolve: resolve, onStack: map[*RunType]bool{}}
+	walk := &valueWalk{resolve: resolve, onStack: map[*RunType]bool{}, done: map[*RunType]NonData{}}
 	node = walk.deref(node)
 	if node == nil || ValueNonData(node, resolve) != NonDataAllSkipped {
 		return nil
