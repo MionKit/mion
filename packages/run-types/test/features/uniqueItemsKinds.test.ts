@@ -2,8 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {createValidateFn} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 
-// One row per kind of the uniqueItems rule: data compares by JSON value, non-data by reference,
-// and a property holding `undefined` or non-data is skipped.
+// The uniqueItems rule: data by JSON value, non-data by reference, an `undefined` or non-data property skipped.
 type UniqueUnknowns = TF.FormattedArray<unknown[], {uniqueItems: true}>;
 type UniqueMembers = TF.FormattedSet<Set<unknown>, {uniqueItems: true}>;
 type UniquePairs = TF.FormattedMap<Map<unknown, unknown>, {uniqueItems: true}>;

@@ -99,7 +99,7 @@ func TestFormattedArray_NoContextFallsBackInline(t *testing.T) {
 	}
 }
 
-// TestFormattedArray_NoContextFollowsTheEqualityRule runs the inline check under node, one case per rule kind.
+// TestFormattedArray_NoContextFollowsTheEqualityRule runs the inline check under node.
 func TestFormattedArray_NoContextFollowsTheEqualityRule(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("no node in PATH")

@@ -4,7 +4,7 @@ import type {FormatAnnotation} from '../runtypes/formatAnnotation.ts';
 
 // 2020-12 JSON equality: numbers by mathematical value (0 and -0 collide), objects by unordered key set, arrays by order.
 // Twin of the `canonicalJson` pure fn (runtypes/pure-fns-utils.ts); the two MUST agree or mocks drift from validators.
-// `refs` numbers each non-data value, so non-data keys by reference; a property holding `undefined` or non-data is skipped.
+// Non-data keys by reference via `refs`; a property holding `undefined` or non-data is skipped.
 function canonicalJson(value: unknown, refs: Map<unknown, number>): string {
   const kind = typeof value;
   if (kind === 'function' || kind === 'symbol' || (kind === 'object' && value !== null && isOpaque(value as object))) {
@@ -36,7 +36,7 @@ function isOpaque(value: object): boolean {
   );
 }
 
-/** One uniqueness check: true the first time a value is seen by `uniqueItems` equality, false for a repeat. */
+/** One per check: true the first time a value is seen under `uniqueItems` equality. */
 export function uniqueTracker(): (value: unknown) => boolean {
   const refs = new Map<unknown, number>();
   const seen = new Set<string>();
