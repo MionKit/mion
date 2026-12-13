@@ -318,3 +318,13 @@ func wireIndexSkipped(signature *reflection.RunType, ctx *EmitContext) bool {
 	value := ctx.ResolveRef(signature.Child)
 	return value != nil && isCallableValue(value, ctx)
 }
+
+// reportIndexDrop emits the drop diagnostic of a signature wireIndexSkipped skips.
+func reportIndexDrop(signature *reflection.RunType, ctx *EmitContext) {
+	if symbolKeyedIndexSignatureDrop(signature, ctx) {
+		return
+	}
+	if value := ctx.ResolveRef(signature.Child); value != nil {
+		indexSignatureValueDrop(signature, value, ctx)
+	}
+}
