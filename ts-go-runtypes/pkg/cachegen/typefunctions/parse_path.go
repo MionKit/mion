@@ -33,11 +33,6 @@ func throwInvalidAt(expected, accessor string) string {
 // beforeUnwrap, then the unwrap's `[0]` reader, marks a path read before that in-place unwrap (`u0 = u0[1]`) ran.
 const beforeUnwrap = "#before:"
 
-// throwMissingAt passes kind 'undefined' as a literal: reading the key after an `in` test would narrow it to never.
-func throwMissingAt(expected, accessor string) string {
-	return "throw utl.invalid(" + jsquote.Single(expected) + "," + pathPlaceholder(accessor) + ",'undefined');"
-}
-
 // wrapDepCallPath prefixes a nested parse error with where the dep read its value; anything else rethrows unchanged.
 func wrapDepCallPath(ctx *EmitContext, call string, expression bool) RTCode {
 	errVar := ctx.NextLocalVar("de")

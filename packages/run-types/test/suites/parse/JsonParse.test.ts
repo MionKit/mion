@@ -248,3 +248,61 @@ describe('createJsonDecoderFn: valid data, broken JSON, and wrong shape', () => 
     }
   });
 });
+
+describe('createJsonParseFn: a required any or unknown key holding undefined round-trips', () => {
+  type U = {p0: unknown; n: number};
+  type A = {p0: any};
+  type C = {constructor: unknown};
+
+  it('static createJsonParseFn<U>() parses the wire JSON wrote without the key', () => {
+    const wire = createJsonEncoderFn<U>()({p0: undefined, n: 1})!;
+    expect(wire).toBe('{"n":1}');
+    const parsers = [createJsonParseFn<U>(), createJsonParseFn<U>(undefined, {strategy: 'mutate'})];
+    for (const parse of parsers) {
+      const result = parse(wire);
+      expect(result).toEqual({p0: undefined, n: 1});
+      expect('p0' in result).toBe(true);
+    }
+  });
+
+  it('checkUnknowns and checkUnionUnknowns accept the dropped key and still refuse an undeclared one', () => {
+    type B = {a: undefined; n: number};
+    type Either = U | {c: string};
+    const strict = createJsonParseFn<U>(undefined, {checkUnknowns: true});
+    const strictMutate = createJsonParseFn<U>(undefined, {strategy: 'mutate', checkUnknowns: true});
+    const strictUndefined = createJsonParseFn<B>(undefined, {checkUnknowns: true});
+    const unionKeys = createJsonParseFn<Either>(undefined, {checkUnionUnknowns: true});
+    expect('p0' in strict('{"n":1}')).toBe(true);
+    expect('p0' in strictMutate('{"n":1}')).toBe(true);
+    expect(createJsonEncoderFn<B>()({a: undefined, n: 1})).toBe('{"n":1}');
+    expect('a' in strictUndefined('{"n":1}')).toBe(true);
+    expect('p0' in unionKeys('{"n":1}')).toBe(true);
+    expectValidationError(strict, '{"n":1,"x":2}');
+    expectValidationError(strictMutate, '{"n":1,"x":2}');
+    expectValidationError(strictUndefined, '{"n":1,"x":2}');
+    expectValidationError(unionKeys, '{"n":1,"x":2}');
+  });
+
+  it('reflection createJsonParseFn(sample) parses the wire JSON wrote without the key', () => {
+    const sample: A = {p0: undefined};
+    const wire = createJsonEncoderFn(sample)(sample)!;
+    expect(wire).toBe('{}');
+    const result = createJsonParseFn(sample)(wire);
+    expect('p0' in result).toBe(true);
+    expect(result.p0).toBeUndefined();
+  });
+
+  it('a missing inherited name reads undefined, not the Object.prototype member', () => {
+    for (const parse of [createJsonParseFn<C>(), createJsonParseFn<C>(undefined, {strategy: 'mutate'})]) {
+      const result = parse('{}');
+      expect(Object.prototype.propertyIsEnumerable.call(result, 'constructor')).toBe(true);
+      expect(result.constructor).toBeUndefined();
+    }
+  });
+
+  it('compact keeps the slot as null', () => {
+    const wire = createJsonEncoderFn<U>(undefined, {strategy: 'compact'})({p0: undefined, n: 1})!;
+    expect(wire).toBe('[null,1]');
+    expect(createJsonParseFn<U>(undefined, {strategy: 'compact'})(wire)).toEqual({p0: null, n: 1});
+  });
+});

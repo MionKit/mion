@@ -572,19 +572,14 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 			continue
 		}
 		if childRT.Code == "" {
-			expected := "unknown"
-			if resolved := ctx.ResolveRef(slot.childRef); resolved != nil && resolved.Kind == reflection.KindAny {
-				expected = "any"
-			}
-			check := "if (!(" + namedPropertyInTest(slot.name, v) + ")) " + throwMissingAt(expected, propertyAccessor(v, slot.name, slot.isSafeName))
-			if singlePass {
-				reqPrologue.WriteString(check)
-				reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, accessor, ctx))
-			} else {
-				body.WriteString(check)
-				if !mutate {
-					body.WriteString(dst + " = " + accessor + ";")
-				}
+			read := requiredAnyRead(slot.name, v, accessor)
+			switch {
+			case singlePass:
+				reqEntries = append(reqEntries, jsonObjectKeyLiteral(slot.name, slot.isSafeName)+":"+brandValue(slot.childRef, read, ctx))
+			case mutate:
+				body.WriteString("if (!(" + namedPropertyInTest(slot.name, v) + ")) " + dst + " = undefined;")
+			default:
+				body.WriteString(dst + " = " + read + ";")
 			}
 			continue
 		}
@@ -603,7 +598,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, mu
 	}
 
 	if emitsUnknownKeyCheck(rt, ctx, nil) {
-		body.WriteString("if (!(" + strictObjectKeyAssertion(rt, ctx) + ")) " + throwInvalidAt("never", v))
+		body.WriteString("if (!(" + strictWireKeyAssertion(rt, ctx) + ")) " + throwInvalidAt("never", v))
 	}
 
 	if !mutate {

@@ -43,3 +43,15 @@ The wire type `W_<id>` already marks such a key optional (JSON drops it), so the
 - Validate after parse must still pass, so a parser that accepts a missing key also writes the key.
 - Pin it with a JS round trip test and the Go render tests for both parsers. Drop the fuzz skip in
   `test/fuzz/type/typedEmitFuzz.ts` once it is fixed.
+
+## Plan (approved 2026-12-13)
+
+- `parse.go` + `typed_wire.go`: a required `any` / `unknown` key loses its `in` test. Clone writes `{p0: v.p0}`,
+  mutate writes `if (!('p0' in v)) v.p0 = undefined;`. An inherited name (`constructor`) reads through the
+  own-enumerable guard, so a missing one is `undefined`, never `Object.prototype.constructor`.
+- Strict parse (`checkUnknowns`, and `checkUnionUnknowns` member checks) on the raw JSON: a type with a required
+  key JSON may drop (`any`, `unknown`, `undefined`, `void`) uses the key scan alone; the key count would come up
+  short. Validators keep the count.
+- Compact stays as is: the slot is written `null` and parses back `null`, documented on the JSON round trip page.
+- Tests: Go render pins for both parsers and the strict check, a JS round trip in `JsonParse.test.ts`, the
+  typed emit fuzz skip dropped.
