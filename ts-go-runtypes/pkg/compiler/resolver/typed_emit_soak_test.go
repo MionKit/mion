@@ -88,8 +88,9 @@ export type T = Map<string, {m?: Branded; s: Set<void>}>;
 	}
 }
 
-// TestTypedEmitSoak_UnprintableWireCtxFnParamsAny: a ctx fn over a wire type that cannot print takes `any`, like its root.
-func TestTypedEmitSoak_UnprintableWireCtxFnParamsAny(t *testing.T) {
+// TestTypedEmitSoak_NonDataMemberCtxFnParamsTyped: a ctx fn over a wire holding a non-data member reads keys, so its
+// parameter is never typed `unknown`.
+func TestTypedEmitSoak_NonDataMemberCtxFnParamsTyped(t *testing.T) {
 	for name, types := range map[string]string{
 		"object":     "export type T = {p1: bigint; p2: Set<SharedArrayBuffer>};\n",
 		"set member": "export type T = Set<{m0: 'la' | 'lb'; m1?: Set<ArrayBuffer>}>;\n",

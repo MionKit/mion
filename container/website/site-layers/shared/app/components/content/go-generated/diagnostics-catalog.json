@@ -1613,12 +1613,22 @@
       "example": null
     },
     {
+      "code": "internal-value-type-unprintable",
+      "subsystem": "internal",
+      "level": "runtimeError",
+      "internal": true,
+      "headline": "Internal error: type `{type}` cannot be written as a TypeScript type, so the typed functions name a missing type; please file an issue.",
+      "summary": "With typed output every generated function names the type of the value it takes or returns, generated next to it. mion could not write that type for this one, so the generated code refers to a type that does not exist and the type check fails. This is a bug in mion, not in your code: report it with the type named in the error.",
+      "fix": null,
+      "example": null
+    },
+    {
       "code": "internal-wire-type-unprintable",
       "subsystem": "internal",
-      "level": "warning",
+      "level": "runtimeError",
       "internal": true,
-      "headline": "Internal error: the JSON form of type `{type}` cannot be written as a TypeScript type, so its JSON functions are typed `unknown` and run slower under scriptc; please file an issue.",
-      "summary": "Under the scriptc target every JSON function gets a precise type for its JSON form, so scriptc compiles it to fast typed code. mion could not write that type for this one, so it falls back to `unknown` and scriptc reports the slower code. This is a bug in mion, not in your code: report it with the type named in the warning.",
+      "headline": "Internal error: the JSON form of type `{type}` cannot be written as a TypeScript type, so the typed JSON functions name a missing type; please file an issue.",
+      "summary": "With typed output every JSON function names a type for its JSON form, generated next to it. mion could not write that type for this one, so the generated code refers to a type that does not exist and the type check fails. This is a bug in mion, not in your code: report it with the type named in the error.",
       "fix": null,
       "example": null
     }

@@ -67,6 +67,14 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 	}
 
 	var typeQueue, wireQueue, dataQueue []string
+	// Each unprintable id is reported once, however many functions name it.
+	unprintable := map[string]bool{}
+	report := func(code, typeID string, node *reflection.RunType) {
+		if !unprintable[code+typeID] {
+			unprintable[code+typeID] = true
+			reportUnprintable(code, typeID, node, opts.DiagSink)
+		}
+	}
 	// A registered class's handler module is imported by its rewritten registration call, whatever codecs exist.
 	for _, typeID := range slices.Sorted(maps.Keys(opts.ClassRegistrations)) {
 		node := resolve(typeID)
@@ -116,18 +124,13 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 			if resolve(id) == nil {
 				continue
 			}
-			if wirePrintable(id) {
-				entry.WireTypeImports = append(entry.WireTypeImports, id)
-				wireQueue = append(wireQueue, id)
-			} else {
-				// Unprintable wire forms get no `w/` module; their functions keep loose types.
-				if opts.Profile.BuildsNative() {
-					reportUnprintableWire(id, resolve(id), opts.DiagSink)
-				}
-				for i, arg := range entry.Args {
-					entry.Args[i] = typefunctions.StripWireTypeRef(arg, id)
-				}
+			if !wirePrintable(id) {
+				// A mion bug: no `w/` module, so the function's `W_<id>` stays unresolved and the type check fails.
+				report(diagnostics.CodeWireTypeUnprintable, id, resolve(id))
+				continue
 			}
+			entry.WireTypeImports = append(entry.WireTypeImports, id)
+			wireQueue = append(wireQueue, id)
 		}
 	}
 
@@ -230,23 +233,25 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 		if graph[key] != nil {
 			continue
 		}
-		entry := &entrymodules.Entry{Key: key, Kind: entrymodules.KindTypeDecl, TypeText: "unknown"}
-		graph.Add(entry)
 		node := resolve(typeID)
 		if node == nil {
+			graph.Add(&entrymodules.Entry{Key: key, Kind: entrymodules.KindTypeDecl, TypeText: "unknown"})
 			continue
 		}
-		entry.TypeDoc = node.TypeName
+		entry := &entrymodules.Entry{Key: key, Kind: entrymodules.KindTypeDecl, TypeDoc: node.TypeName}
 		if registration, registered := opts.ClassRegistrations[typeID]; registered {
 			entry.TypeText = typefunctions.ClassRef(typeID)
 			entry.FormatImports = []string{registration.TypeImport}
+			graph.Add(entry)
 			continue
 		}
 		text, formatImports, err := printer.TypeModuleText(node)
 		if err != nil {
-			// A type the printer cannot spell degrades to unknown: the factory still type-checks, only less precisely.
+			// A mion bug: no `t/` module, so `T_<id>` stays unresolved and the type check fails.
+			report(diagnostics.CodeValueTypeUnprintable, typeID, node)
 			continue
 		}
+		graph.Add(entry)
 		for _, refKey := range typeprint.DeclRefKeys(text) {
 			if refID, ok := typeprint.TypeModuleID(refKey); ok {
 				entry.TypeImports = append(entry.TypeImports, refID)
@@ -259,15 +264,14 @@ func addTypeModules(graph entrymodules.Graph, resolve func(id string) *reflectio
 
 }
 
-// reportUnprintableWire reports a bug: scriptc prints every wire type.
-// It names no site: the entry's provenance includes calls whose function never runs it.
-func reportUnprintableWire(wireID string, node *reflection.RunType, diagSink *[]diagnostics.Diagnostic) {
+// reportUnprintable reports a type the printer cannot spell (a mion bug), by name or by id when it has none.
+func reportUnprintable(code, typeID string, node *reflection.RunType, diagSink *[]diagnostics.Diagnostic) {
 	if diagSink == nil {
 		return
 	}
-	typeName := wireID
-	if node.TypeName != "" {
+	typeName := typeID
+	if node != nil && node.TypeName != "" {
 		typeName = node.TypeName
 	}
-	*diagSink = append(*diagSink, diagnostics.New(diagnostics.CodeWireTypeUnprintable, diagnostics.Site{}, typeName))
+	*diagSink = append(*diagSink, diagnostics.New(code, diagnostics.Site{}, typeName))
 }

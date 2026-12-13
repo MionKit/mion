@@ -2,7 +2,6 @@ package typefunctions
 
 import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -75,54 +74,6 @@ func TypeRefsIn(key string, deps []string, text string) []string {
 // WireTypeRefsIn lists the type ids whose JSON wire type `W_<id>` text names as a standalone identifier.
 func WireTypeRefsIn(text string) []string {
 	return prefixedRefsIn(text, constants.WireTypeRefPrefix)
-}
-
-// innerParamAnn matches text ending in an inner or ctx fn's parameter list: `function f(v: `, `function(v: X, e0?: `.
-var innerParamAnn = regexp.MustCompile(`function\s*[\w$]*\((?:[\w$]+\??:\s*[^():,]+,\s*)*[\w$]+\??:\s*$`)
-
-// StripWireTypeRef degrades standalone `W_<id>` refs to `unknown` (`any` on object-literal accumulators and inner
-// function parameters) and drops ` as W_<id>` casts; under scriptc only an unprintable-wire bug reaches it.
-func StripWireTypeRef(text, typeID string) string {
-	wireName := WireTypeRef(typeID)
-	if !strings.Contains(text, wireName) {
-		return text
-	}
-	var out strings.Builder
-	out.Grow(len(text))
-	for offset := 0; offset < len(text); {
-		index := strings.Index(text[offset:], wireName)
-		if index < 0 {
-			out.WriteString(text[offset:])
-			break
-		}
-		start := offset + index
-		end := start + len(wireName)
-		standalone := (start == 0 || !isIdentPart(text[start-1])) && (end == len(text) || !isIdentPart(text[end]))
-		if !standalone {
-			out.WriteString(text[offset:end])
-			offset = end
-			continue
-		}
-		rest := strings.TrimLeft(text[end:], " ")
-		if start-offset >= len(" as ") && text[start-len(" as "):start] == " as " {
-			out.WriteString(text[offset : start-len(" as ")])
-		} else if (strings.HasPrefix(rest, "=") && (strings.HasPrefix(strings.TrimLeft(rest[1:], " "), "{") || strings.HasPrefix(strings.TrimLeft(rest[1:], " "), "["))) ||
-			innerParamAnn.MatchString(lastBytes(lastBytes(out.String(), 200)+lastBytes(text[offset:start], 200), 200)) {
-			// Accumulators take keyed writes or `.push`, inner bodies read keys past an `object` guard: both fail on `unknown`.
-			out.WriteString(text[offset:start])
-			out.WriteString("any")
-		} else {
-			out.WriteString(text[offset:start])
-			out.WriteString("unknown")
-		}
-		offset = end
-	}
-	return out.String()
-}
-
-// lastBytes is text's last n bytes: StripWireTypeRef reads back past an earlier rewrite in the same parameter list.
-func lastBytes(text string, n int) string {
-	return text[max(0, len(text)-n):]
 }
 
 func prefixedRefsIn(text, prefix string) []string {

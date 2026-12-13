@@ -102,6 +102,9 @@
     "message",
     "hint"
   ],
+  "internal-value-type-unprintable": [
+    "type"
+  ],
   "internal-wire-type-unprintable": [
     "type"
   ],
