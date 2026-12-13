@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-13
 ---
 
@@ -37,8 +37,16 @@ follow what the encoders write today. Each row below was run on `main` behaviour
 
 3. A `@nonEnumerable` member of an object inside a union: clone writes it, mutate leaves it out (as for a lone object).
 
+   TypeScript reads the tag only on its own line, never after `;` on the member's line.
+
    ```ts
-   type U = {kind: 'a'; /** @nonEnumerable */ hidden?: string} | {kind: 'b'; n: number};
+   type U =
+     | {
+         kind: 'a';
+         /** @nonEnumerable */
+         hidden?: string;
+       }
+     | {kind: 'b'; n: number};
    const u = {kind: 'a'};
    Object.defineProperty(u, 'hidden', {value: 'h', enumerable: false});
    createJsonEncoderFn<U>()(u); // '{"kind":"a","hidden":"h"}'
@@ -105,17 +113,21 @@ follow what the encoders write today. Each row below was run on `main` behaviour
 - The fix makes every strategy agree with `DataOnly<T>` and with the wire type `W_<id>`: the wire-shape check
   (`test/fuzz/type/wireShapeCorpus.integration.test.ts`) gets a row per fixed case.
 
-## Plan: one commit per row (approved 2026-12-13)
+## What shipped
 
-- Row 1: already fixed on `main` (mutate writes `{"a":1}`; the typed fuzz skip is gone). Pin the exact case in a
-  feature test and a wire-shape corpus row, no code change.
+- Row 1: already fixed on `main` (mutate writes `{"a":1}`; the typed fuzz skip is gone). Pinned by a feature test and
+  a wire-shape corpus row, no code change.
 - Row 2: no fix. One docs line on the JSON round-trip page: validation, not the encoder, rejects an invalid `Date`.
 - Row 3: a merged union prop carries the lone object's own-enumerable guard (`EnumGuard`), in clone and compact.
+  Decoders keep the name-based presence test.
 - Row 4: wider than the repro. Every family read an item after a middle rest at its declared index, so validate,
-  parse, every encoder and every decoder broke once the rest held other than one item or an item converted. The wire
-  model counts the slots after the rest; each such slot reads `v[v.length - k]`, the rest stops at `v.length - after`.
+  parse, every encoder and every decoder broke once the rest held other than one item. Each such item now reads
+  `v[(v.length - k)]`, the rest stops before them, and validate / parse refuse a value shorter than its head and tail.
   `fixedTuples` already refuses a middle rest (`marker-tuple-rest-not-last`).
+- Found on the way: the typed unique-items key read a tuple's declared slots only, so two tuples differing after
+  them shared a key. A rest tuple keeps the pure check.
 - Row 5: every `Object.prototype` member name takes the own-key test `constructor` already takes.
-- Row 6: the compact wire model calls an object keyed when an optional prop has no free absent marker; a compact
-  union goes keyed when an optional merged slot has none.
-- Disk cache format bump. Wire changes are breaking: `fix(...)!:` + BREAKING CHANGE footer, PR body release notes.
+- Row 6: the compact wire model calls an object keyed when an optional or `@nonEnumerable` prop has no free absent
+  marker; a compact union goes keyed when an optional merged slot has none. Both JSON docs pages name the optional
+  case.
+- Disk cache format v30. Wire changes are breaking: `fix(...)!:` + BREAKING CHANGE footer, PR body release notes.
