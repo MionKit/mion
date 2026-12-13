@@ -8,6 +8,7 @@ import {
   checkDataOnlyMembers,
   checkDataOnlyRoot,
   dataOnlyView,
+  heldNonDataGap,
   memberMismatches,
   mutationsOf,
 } from './dataOnlyOracle.ts';
@@ -158,6 +159,25 @@ describe('dataOnlyOracle', () => {
       a: {x: 'a'},
       0: {x: 'b'},
     });
+  });
+
+  it('gap: names a member, index value or union member holding non-data only deeper inside', () => {
+    const str = node(RunTypeKind.string);
+    const sym = () => node(RunTypeKind.symbol, {notSupported: true});
+    const array = (child: RunType) => node(RunTypeKind.array, {child});
+    const union = (...children: RunType[]) => node(RunTypeKind.union, {children});
+    const index = (child: RunType) => node(RunTypeKind.indexSignature, {index: str, child});
+    expect(heldNonDataGap(object(prop('a', str), prop('tags', array(sym()))), noRefs)).toBe('$.tags');
+    expect(heldNonDataGap(object(prop('b', object(prop('c', object(prop('s', sym())))))), noRefs)).toBe('$.b');
+    expect(heldNonDataGap(object(prop('a', str), index(array(sym()))), noRefs)).toBe('$.[key]');
+    expect(heldNonDataGap(union(str, array(sym())), noRefs)).toBe('$|1');
+    expect(heldNonDataGap(array(object(prop('a', str), prop('m', array(sym())))), noRefs)).toBe('$[].m');
+    // A leaf non-data member is no gap: both sides drop it.
+    expect(heldNonDataGap(object(prop('a', str), prop('s', sym())), noRefs)).toBeNull();
+    // A `never` member, an empty object and a data member keep their owner data.
+    expect(heldNonDataGap(object(prop('o', object(prop('n', node(RunTypeKind.never))))), noRefs)).toBeNull();
+    expect(heldNonDataGap(object(prop('o', object())), noRefs)).toBeNull();
+    expect(heldNonDataGap(object(prop('o', array(node(RunTypeKind.never)))), noRefs)).toBeNull();
   });
 
   it('mutates by removing and mistyping each member down a few levels', () => {

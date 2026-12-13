@@ -294,6 +294,20 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
     );
   });
 
+  // Known gaps, kept on purpose: every generated function drops a value holding non-data only deeper inside (a
+  // property, index value or union member), and refuses a root left with nothing. DataOnly keeps these shapes.
+  it('known gaps: a value holding non-data only deeper inside is kept', () => {
+    check(
+      `
+      type _01 = Expect<Equal<DataOnly<{a: string; b: symbol[]}>, {a: string; b: never[]}>>;
+      type _02 = Expect<Equal<DataOnly<{a: string; b: {c: symbol}}>, {a: string; b: {}}>>;
+      type _03 = Expect<Equal<DataOnly<{a: string; r: Record<string, symbol>}>, {a: string; r: {}}>>;
+      type _04 = Expect<Equal<DataOnly<{s: symbol}>, {}>>;
+      `,
+      870
+    );
+  });
+
   it('past its depth budget DataOnly keeps the rest as is', () => {
     check(
       `

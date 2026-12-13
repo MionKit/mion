@@ -1,6 +1,10 @@
 // D4: `DataOnly<T>` (TypeScript) and `reflection.NonDataOf` (Go) make one decision twice, so they must agree on a
-// random T. `URL` is drawn (both sides keep it). Other platform classes (`Error`, `Blob`, `EventEmitter`) are the one
-// known gap, so the generator never draws one: the Go side skips them, DataOnly cannot see where a class was declared.
+// random T. `URL` is drawn (both sides keep it). Two known gaps:
+// - Platform classes (`Error`, `Blob`, `EventEmitter`): the generator never draws one. The Go side skips them,
+//   DataOnly cannot see where a class was declared.
+// - A value holding non-data only deeper inside (`symbol[]`, `Map<string, symbol>`, `{s: symbol}`, a union of those):
+//   every family drops it as a member or union arm, DataOnly keeps it as `never[]` or `{}`. heldNonDataGap names
+//   the first one and the runner skips that type.
 
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
@@ -132,6 +136,99 @@ export function memberMismatches(
       recurse(deref(member, resolve)?.child, deref(dataOnlyNode.children?.[position], resolve)?.child, `${path}[${position}]`)
     );
   // Unions, Maps and Sets: TypeScript may reorder or merge members after the projection, so the answers check covers them.
+  return [];
+}
+
+/** The first member, index signature or union arm Go drops for non-data held deeper inside, or null. **/
+export function heldNonDataGap(type: RunType, resolve: Resolve): string | null {
+  const visited = new Set<RunType>();
+  const visit = (raw: RunType | undefined, path: string): string | null => {
+    const node = deref(raw, resolve);
+    if (!node || visited.has(node)) return null;
+    visited.add(node);
+    const held = (child: RunType | undefined, childPath: string) => {
+      const value = deref(child, resolve);
+      if (value && !value.notSupported && holdsNoData(value, resolve)) return childPath;
+      return visit(child, childPath);
+    };
+    if (node.kind === RunTypeKind.union) {
+      for (const [position, arm] of (node.children ?? []).entries()) {
+        const found = held(arm, `${path}|${position}`);
+        if (found) return found;
+      }
+      return null;
+    }
+    if (isObjectShape(node)) {
+      for (const member of valueMembers(node, resolve)) {
+        const found = held(member.child, `${path}.${String(member.name ?? '[key]')}`);
+        if (found) return found;
+      }
+      return null;
+    }
+    for (const [slot, slotPath] of slotsOf(node, resolve, path)) {
+      const found = visit(slot, slotPath);
+      if (found) return found;
+    }
+    return null;
+  };
+  return visit(type, '$');
+}
+
+/** The Go side's reflection.ValueNonData != Data: a value every family drops, read from its `notSupported` leaves. **/
+function holdsNoData(raw: RunType | undefined, resolve: Resolve, onStack = new Set<RunType>()): boolean {
+  const node = deref(raw, resolve);
+  if (!node || onStack.has(node)) return false;
+  if (node.notSupported) return true;
+  onStack.add(node);
+  try {
+    if (node.kind === RunTypeKind.union)
+      return (node.children ?? []).length > 0 && (node.children ?? []).every((arm) => holdsNoData(arm, resolve, onStack));
+    if (isObjectShape(node)) {
+      if ((node as {patternProps?: unknown[]}).patternProps?.length) return false;
+      const members = valueMembers(node, resolve);
+      let skipped = 0;
+      for (const member of members) {
+        // A `never` member drops alone and leaves the object data.
+        if (deref(member.child, resolve)?.kind === RunTypeKind.never) continue;
+        if (!holdsNoData(member.child, resolve, onStack)) return false;
+        skipped++;
+      }
+      return skipped > 0;
+    }
+    // An array, tuple, Map or Set slot cannot be dropped, so its non-data is the container's; `never` there is empty.
+    return slotsOf(node, resolve, '').some(([slot]) => {
+      const value = deref(slot, resolve);
+      return value?.kind !== RunTypeKind.never && holdsNoData(value, resolve, onStack);
+    });
+  } finally {
+    onStack.delete(node);
+  }
+}
+
+/** An object's members dropped for their value: properties and index signatures, not methods or symbol keys. **/
+function valueMembers(node: RunType, resolve: Resolve): RunType[] {
+  const out: RunType[] = [];
+  for (const childRef of node.children ?? []) {
+    const member = deref(childRef, resolve);
+    if (!member || member.isStatic) continue;
+    if (member.kind === RunTypeKind.indexSignature) {
+      if (deref(member.index, resolve)?.kind !== RunTypeKind.symbol) out.push(member);
+      continue;
+    }
+    if (member.kind !== RunTypeKind.property && member.kind !== RunTypeKind.propertySignature) continue;
+    const name = String(member.name ?? '');
+    if (name !== '__proto__' && !isSymbolKeyedName(name)) out.push(member);
+  }
+  return out;
+}
+
+/** The value slots of an array, tuple, Map or Set. **/
+function slotsOf(node: RunType, resolve: Resolve, path: string): [RunType | undefined, string][] {
+  if (node.kind === RunTypeKind.array) return [[node.child, `${path}[]`]];
+  if (node.kind === RunTypeKind.tuple)
+    return (node.children ?? []).map((member, position) => [deref(member, resolve)?.child, `${path}[${position}]`]);
+  if (node.kind === RunTypeKind.class && (node.subKind === RunTypeSubKind.map || node.subKind === RunTypeSubKind.set))
+    return (node.arguments ?? []).map((argument, position) => [deref(argument, resolve)?.child, `${path}<${position}>`]);
   return [];
 }
 
