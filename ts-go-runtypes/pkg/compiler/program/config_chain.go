@@ -12,14 +12,14 @@ import (
 	"github.com/microsoft/typescript-go/shim/vfs/osvfs"
 )
 
-// configFile is one tsconfig in an `extends` chain: its file name and the path tsgo keys it by.
+// configFile is one tsconfig in an `extends` chain; path is the key tsgo tracks it by.
 type configFile struct {
 	name string
 	path tspath.Path
 }
 
-// extendsRecorder is an ExtendedConfigCache that caches nothing: it notes, per config, the bases tsgo resolved for
-// its `extends`, in order. tsgo bypasses it on a cycle and never calls it for a base it cannot find.
+// extendsRecorder caches nothing, only records each config's resolved bases in order.
+// tsgo bypasses it on a cycle and never calls it for a base it cannot find.
 type extendsRecorder struct {
 	bases map[tspath.Path][]configFile
 }
@@ -30,9 +30,8 @@ func (recorder *extendsRecorder) GetExtendedConfig(fileName string, path tspath.
 	return tsoptions.ParseExtendedConfig(fileName, path, resolutionStack, host, recorder)
 }
 
-// ConfigChain lists configPath and every config it extends, highest precedence first, as tsc merges them: the
-// file itself, then its last `extends` entry's chain, then the one before. tsgo resolves each `extends` itself
-// (relative to the declaring file, or a package specifier); a missing base or a cycle adds nothing.
+// ConfigChain lists configPath and every config it extends, highest precedence first, as tsc merges them.
+// tsgo resolves each `extends` (relative path or package specifier); a missing base or a cycle adds nothing.
 func ConfigChain(configPath string) []string {
 	if absolute, err := filepath.Abs(configPath); err == nil {
 		configPath = absolute
