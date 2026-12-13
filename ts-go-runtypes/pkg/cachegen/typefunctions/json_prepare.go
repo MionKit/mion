@@ -278,7 +278,7 @@ func emitPropertyPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v stri
 	if strippedPropertyDrop(resolved, rt.Name, ctx) {
 		// A dropped value JSON.stringify would still write must be `delete`d; a name dropped as a symbol key or an
 		// unsafe name never reaches the output.
-		if isStrippedUnionMember(resolved, ctx) && jsonStringifyLeaks(resolved, ctx.ResolveRef) {
+		if !isStrippedPropertyName(rt.Name) && isStrippedUnionMember(resolved, ctx) && jsonStringifyLeaks(resolved, ctx.ResolveRef) {
 			return RTCode{Code: "delete " + propertyAccessor(v, rt.Name, rt.IsSafeName), Type: CodeS}
 		}
 		return RTCode{Code: "", Type: CodeS}

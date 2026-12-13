@@ -80,6 +80,19 @@ func TestSymbolKeyedProperty_UnionArmDropped(t *testing.T) {
 	}
 }
 
+// JSON.stringify never writes a symbol key, so the mutate encoder never `delete`s one, even holding a Promise.
+func TestSymbolKeyedProperty_MutateNeverDeletesIt(t *testing.T) {
+	value := &reflection.RunType{ID: "s", Kind: reflection.KindString}
+	promise := &reflection.RunType{ID: "prm", Kind: reflection.KindPromise}
+	name := &reflection.RunType{ID: "pn", Kind: reflection.KindPropertySignature, Name: "name", Child: makeRef("s")}
+	tag := &reflection.RunType{ID: "pt", Kind: reflection.KindPropertySignature, Name: "\xFE@tag", Child: makeRef("prm")}
+	obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pn"), makeRef("pt")}}
+	out := renderModule(t, protocol.Dump{RunTypes: []*reflection.RunType{value, promise, name, tag, obj}}, "prepareForJsonMutate")
+	if strings.Contains(out, "delete") || strings.Contains(out, "@tag") {
+		t.Errorf("the mutate encoder must not delete a symbol key; got:\n%s", out)
+	}
+}
+
 // A symbol-keyed method is named `[tag]` in its `-method-dropped` message, never with tsgo's internal `\xFE@` spelling.
 func TestSymbolKeyedMethod_LabelIsReadable(t *testing.T) {
 	methodDropCodes := map[string]string{
