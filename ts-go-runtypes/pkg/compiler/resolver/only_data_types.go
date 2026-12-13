@@ -8,7 +8,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/textpos"
 )
 
 // maxListedNonDataPositions caps the paths one data-only-types-non-data message lists.
@@ -31,11 +30,11 @@ func (sess *Session) onlyDataTypesDiagnostics(sites []protocol.Site) []diagnosti
 		if len(positions) == 0 {
 			continue
 		}
-		diagSite := diagnostics.Site{FilePath: site.File}
-		if sourceFile, err := sess.sourceFile(site.File); err == nil && sourceFile != nil {
-			diagSite.StartLine, diagSite.StartCol = textpos.LineCol(sourceFile, site.Pos)
+		typeLabel := "This call's type"
+		if root.TypeName != "" {
+			typeLabel = "`" + root.TypeName + "`"
 		}
-		out = append(out, diagnostics.New(diagnostics.CodeOnlyDataTypesNonData, diagSite, siteTypeLabel(root), nonDataPositionsText(positions)))
+		out = append(out, diagnostics.New(diagnostics.CodeOnlyDataTypesNonData, sess.offsetSite(site.File, site.Pos), typeLabel, nonDataPositionsText(positions)))
 	}
 	return out
 }
@@ -43,20 +42,13 @@ func (sess *Session) onlyDataTypesDiagnostics(sites []protocol.Site) []diagnosti
 // demandsTypeFunction is a site compiling a run-types function; a class-serializer registration takes its data from
 // the handler, not the class's members.
 func demandsTypeFunction(site protocol.Site) bool {
-	classSerializerTag := constants.CacheModules["classSerializerReg"].Tag
+	classSerializerTag := constants.CacheModules[classSerializerRegFnKey].Tag
 	for _, demand := range site.Demand {
 		if demand.FamilyTag != classSerializerTag {
 			return true
 		}
 	}
 	return false
-}
-
-func siteTypeLabel(root *reflection.RunType) string {
-	if root.TypeName != "" {
-		return root.TypeName
-	}
-	return "This call's type"
 }
 
 func nonDataPositionsText(positions []reflection.NonDataPosition) string {
@@ -76,7 +68,7 @@ func nonDataPositionsText(positions []reflection.NonDataPosition) string {
 func nonDataValueLabel(position reflection.NonDataPosition) string {
 	node := position.Node
 	switch {
-	case position.KeyDropped && node.Name == "__proto__":
+	case position.KeyDropped && reflection.IsUnsafePropertyName(node.Name):
 		return "a `__proto__` key"
 	case position.KeyDropped:
 		return "a symbol key"

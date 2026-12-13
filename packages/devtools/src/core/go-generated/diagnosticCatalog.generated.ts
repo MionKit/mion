@@ -101,7 +101,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     slots: ['property'],
   },
   'data-only-types-non-data': {
-    headline: '`{type}` holds values that are not data: {positions}. `onlyDataTypes` refuses them instead of skipping them.',
+    headline: '{type} holds values that are not data: {positions}. `onlyDataTypes` refuses them instead of skipping them.',
     level: 'devError',
     family: 'runtype',
     slots: ['type', 'positions'],

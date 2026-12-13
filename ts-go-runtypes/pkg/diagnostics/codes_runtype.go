@@ -646,7 +646,7 @@ export const isOuter = createValidateFn<Outer>();`,
 
 	// data-only-types-non-data is one code for every family: the resolver judges the site's type, not an emitted function.
 	Register(Definition{Code: CodeOnlyDataTypesNonData, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "Type holds values that are not data (`onlyDataTypes`)",
-		Headline: "`{type}` holds values that are not data: {positions}. `onlyDataTypes` refuses them instead of skipping them.",
+		Headline: "{type} holds values that are not data: {positions}. `onlyDataTypes` refuses them instead of skipping them.",
 		Summary:  "With `onlyDataTypes` on (the default), a type passed to a run-types function must be data all the way down. Everything `DataOnly<T>` leaves out is reported here: a property, method, index value, union arm, array, Set or Map item, or tuple slot holding a function, symbol, `Promise`, `RegExp`, binary data (`Uint8Array`, `SharedArrayBuffer`), a member typed `never`, a symbol key and `__proto__`. A platform class like `Error` or `Blob` is reported too: `DataOnly<T>` keeps unlisted classes by shape, but the generated code skips them. The generated function is the same as with the option off: those values are skipped. Make the member data, move it out of the type, or set `onlyDataTypes: false` to only skip such members.",
 		Fix:      "interface User { name: string; avatar: number[] } // instead of avatar: Uint8Array",
 		Example: `import {createValidateFn} from '@mionjs/run-types';

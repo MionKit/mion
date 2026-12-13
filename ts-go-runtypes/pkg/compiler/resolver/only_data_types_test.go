@@ -45,6 +45,7 @@ var onlyDataPositions = []struct{ name, typ, want string }{
 	{"Map value", "{a: number; m: Map<string, Uint8Array>}", "`m<value>`"},
 	{"tuple slot", "{t: [number, symbol]}", "`t[1]` (a symbol)"},
 	{"optional tuple slot", "{t: [number, RegExp?]}", "`t[1]` (a `RegExp`)"},
+	{"rest slot", "{t: [number, ...(() => void)[]]}", "`t[1]` (a function)"},
 	{"nested", "{a: {b: {c: number; d: () => void}}}", "`a.b.d` (a function)"},
 	{"symbol key", "{a: number; [tag]: string}", "`[tag]` (a symbol key)"},
 	{"class field", "Holder", "`fn` (a function)"},
@@ -139,34 +140,81 @@ func otherCodes(response protocol.Response) string {
 	return strings.Join(codes, "\n")
 }
 
-// Data types, prototype methods, statics, private members and the root itself are never reported.
+// One position, the static call shape.
+func TestOnlyDataTypes_StaticShape(t *testing.T) {
+	const source = `import {createValidateFn} from '@mionjs/run-types';
+export const isUser = createValidateFn<{a: number; b: () => void}>();
+`
+	if found := onlyDataDiagsByLine(scanOnlyData(t, source, true))[2]; len(found) != 1 || !strings.Contains(argsText(found[0]), "`b` (a function)") {
+		t.Errorf("want one report naming `b`, got %v", found)
+	}
+}
+
+// The same position, the value call shape.
+func TestOnlyDataTypes_ValueShape(t *testing.T) {
+	const source = `import {createValidateFn} from '@mionjs/run-types';
+declare const user: {a: number; b: () => void};
+export const isUser = createValidateFn(user);
+`
+	if found := onlyDataDiagsByLine(scanOnlyData(t, source, true))[3]; len(found) != 1 || !strings.Contains(argsText(found[0]), "`b` (a function)") {
+		t.Errorf("want one report naming `b`, got %v", found)
+	}
+}
+
+// Data types, prototype methods, statics, private members, the root itself and a class-serializer registration are
+// never reported, in either call shape.
 func TestOnlyDataTypes_NotReported(t *testing.T) {
 	const source = `import {createValidateFn} from '@mionjs/run-types';
+import {registerClassSerializer} from '@mionjs/run-types/runtime';
 export class Pet { name = 'rex'; private secret = /x/; static make = () => new Pet(); get loud(): string { return this.name; } }
 export const isPet = createValidateFn<Pet>();
+declare const pet: Pet;
+export const isPetV = createValidateFn(pet);
 export const isPlain = createValidateFn<{a: string; b: Date[]; c: Map<string, Set<number>>; d?: never}>();
+declare const plain: {a: string; b: Date[]; c: Map<string, Set<number>>; d?: never};
+export const isPlainV = createValidateFn(plain);
 export const isFn = createValidateFn<() => void>();
 export const isBuffer = createValidateFn<SharedArrayBuffer>();
+export class Money { cents = 0; constructor(cents = 0) { this.cents = cents; } add(other: Money): Money { return new Money(this.cents + other.cents); } }
+registerClassSerializer(Money, {serialize: (money: Money) => ({c: money.cents}), deserialize: (wire) => new Money(wire.c)});
 `
 	if found := onlyDataDiagsByLine(scanOnlyData(t, source, true)); len(found) != 0 {
 		t.Errorf("want no %s, got %v", diagnostics.CodeOnlyDataTypesNonData, found)
 	}
 }
 
-// The message names the user's type and caps the listed paths.
+// A class-serializer registration is skipped, but a family call on the same class is reported.
+func TestOnlyDataTypes_ClassSerializerSkippedFamilyReported(t *testing.T) {
+	const source = `import {createJsonEncoderFn} from '@mionjs/run-types';
+import {registerClassSerializer} from '@mionjs/run-types/runtime';
+export class Money { cents = 0; constructor(cents = 0) { this.cents = cents; } add(other: Money): Money { return new Money(this.cents + other.cents); } }
+registerClassSerializer(Money, {serialize: (money: Money) => ({c: money.cents}), deserialize: (wire) => new Money(wire.c)});
+export const encode = createJsonEncoderFn<Money>();
+`
+	byLine := onlyDataDiagsByLine(scanOnlyData(t, source, true))
+	if len(byLine) != 1 || len(byLine[5]) != 1 || !strings.Contains(argsText(byLine[5][0]), "`add` (a function)") {
+		t.Errorf("want one report naming `add` on line 5 only, got %v", byLine)
+	}
+}
+
+// The message names the user's type, or says the call's type for an unnamed one, and caps the listed paths; both
+// call shapes.
 func TestOnlyDataTypes_MessageNamesTypeAndCapsPaths(t *testing.T) {
 	const source = `import {createValidateFn} from '@mionjs/run-types';
 export interface Callbacks { a: () => void; b: () => void; c: () => void; d: () => void; e: () => void; f: () => void; g: () => void; h: () => void; i: () => void; j: () => void }
 export const isCallbacks = createValidateFn<Callbacks>();
+declare const callbacks: Callbacks;
+export const isCallbacksV = createValidateFn(callbacks);
+export const isInline = createValidateFn<{cb: () => void}>();
 `
-	var messages []string
-	for _, found := range onlyDataDiagsByLine(scanOnlyData(t, source, true)) {
-		for _, diagnostic := range found {
-			messages = append(messages, argsText(diagnostic))
+	byLine := onlyDataDiagsByLine(scanOnlyData(t, source, true))
+	for _, line := range []int{3, 5} {
+		if found := byLine[line]; len(found) != 1 || !strings.Contains(argsText(found[0]), "`Callbacks` ") || !strings.Contains(argsText(found[0]), "and 2 more") {
+			t.Errorf("line %d: want one message naming `Callbacks` with 8 paths and 2 more, got %v", line, found)
 		}
 	}
-	if len(messages) != 1 || !strings.Contains(messages[0], "Callbacks ") || !strings.Contains(messages[0], "and 2 more") {
-		t.Errorf("want one message naming Callbacks with 8 paths and 2 more, got %q", messages)
+	if found := byLine[6]; len(found) != 1 || !strings.HasPrefix(argsText(found[0]), "This call's type ") {
+		t.Errorf("line 6: want the unnamed type as plain text, got %v", found)
 	}
 }
 
