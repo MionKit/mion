@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-13
 ---
 
@@ -40,7 +40,9 @@ prints `http://localhost:3100`. Agent and human dev servers then collide.
 ## What shipped
 
 - As planned, plus one finding fixed here: behind the proxy the site's own fetches (icons, Google fonts) failed,
-  because Node's `fetch` ignores the `HTTPS_PROXY` podman forwards. `envArgs` now passes `NODE_USE_ENV_PROXY=1`
-  to every site container (no-op without a proxy).
+  because Node's `fetch` ignores the `HTTPS_PROXY` podman forwards. Under host network `envArgs` now passes
+  `NODE_USE_ENV_PROXY=1` (off it, a loopback proxy is unreachable from the container).
+- Under host network nuxt silently moves to the next free port when its own is busy, so `dev`, `dev --agent`,
+  `smoke` and `verify-docs` now refuse a busy port before starting.
 - Checked live behind the cloud proxy: `dev --agent` answers on 3100, nothing on 3000, icons render;
   `website check` and `website check --docs` pass with `MION_WEBSITE_RUN_NETWORK=host`.

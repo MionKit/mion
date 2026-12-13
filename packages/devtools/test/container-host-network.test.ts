@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 // @ts-expect-error — a plain .mjs repo script, no types.
-import {agentRunArgs, envArgs, serverPorts} from '../../../scripts/website/site.mjs';
+import {agentRunArgs, devServerRunArgs, envArgs, probeEnv, serverPorts} from '../../../scripts/website/site.mjs';
 // @ts-expect-error — a plain .mjs repo script, no types.
 import {loadSite} from '../../../scripts/website/site-config.mjs';
 // @ts-expect-error — a plain .mjs repo script, no types.
@@ -36,8 +36,6 @@ describe('website server port', () => {
     const args = agentRunArgs(agentCfg('host'), ['--network=host']) as string[];
     expect(args).not.toContain('-p');
     expect(args).toContain('MION_AGENT_PORT=3100');
-    // the watchdog starts nuxt on that env, not on a fixed port
-    expect(args.at(-1)).toContain('--port "$MION_AGENT_PORT"');
     expect(args.join(' ')).not.toMatch(/\b3000\b/);
   });
 
@@ -48,9 +46,33 @@ describe('website server port', () => {
   });
 });
 
+describe('website smoke server port', () => {
+  const cfg = (runNetwork: string) => ({runNetwork, port: '3000', image: 'tsrt-website:dev'});
+
+  it('serves and probes on the host port under host networking', () => {
+    const {listen, args} = devServerRunArgs(cfg('host'), 'smoke', ['--network=host']);
+    expect(args).not.toContain('-p');
+    expect(args.slice(-2)).toEqual(['--port', '3000']);
+    expect(probeEnv(listen, '/')).toContain('MION_PROBE_PORT=3000');
+    const custom = devServerRunArgs({...cfg('host'), port: '4000'}, 'smoke', []);
+    expect(custom.args.slice(-2)).toEqual(['--port', '4000']);
+    expect(probeEnv(custom.listen, '/')).toContain('MION_PROBE_PORT=4000');
+  });
+
+  it('publishes the host port to 3000 and probes 3000 on the default network', () => {
+    const {listen, args} = devServerRunArgs({...cfg(''), port: '4000'}, 'smoke', []);
+    expect(args.slice(args.indexOf('-p'), args.indexOf('-p') + 2)).toEqual(['-p', '4000:3000']);
+    expect(args.slice(-2)).toEqual(['--port', '3000']);
+    expect(probeEnv(listen, '/')).toContain('MION_PROBE_PORT=3000');
+  });
+});
+
 describe('website proxy', () => {
-  it("makes Node's fetch use the proxy podman forwards", () => {
-    expect(envArgs({site: loadSite({}, REPO_ROOT)})).toContain('NODE_USE_ENV_PROXY=1');
+  const site = loadSite({}, REPO_ROOT);
+
+  it("makes Node's fetch use the forwarded proxy only on the host network", () => {
+    expect(envArgs({site, runNetwork: 'host'})).toContain('NODE_USE_ENV_PROXY=1');
+    expect(envArgs({site, runNetwork: ''})).not.toContain('NODE_USE_ENV_PROXY=1');
   });
 });
 

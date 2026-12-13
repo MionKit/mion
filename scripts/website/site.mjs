@@ -18,6 +18,7 @@
 // inside the Linux container, which always has sh).
 
 import {existsSync, globSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync} from 'node:fs';
+import {createServer} from 'node:net';
 import {dirname, join} from 'node:path';
 import {ensureImage} from '../container/image.mjs';
 import {loadEnv, REPO_ROOT} from '../lib/env.mjs';
@@ -116,12 +117,21 @@ const netArgs = (cfg) => (cfg.runNetwork ? [`--network=${cfg.runNetwork}`] : [])
 export const serverPorts = (cfg, hostPort) =>
   cfg.runNetwork === 'host' ? {publish: [], listen: hostPort} : {publish: ['-p', `${hostPort}:3000`], listen: '3000'};
 const nuxtDev = (listen) => ['pnpm', 'exec', 'nuxt', 'dev', '--host', '0.0.0.0', '--port', listen];
+// On the host network nuxt silently moves to another port when its own is busy, so refuse a busy one first.
+async function assertPortFree(cfg, port) {
+  if (cfg.runNetwork !== 'host') return;
+  const free = await new Promise((done) => {
+    const server = createServer().once('error', () => done(false));
+    server.listen(Number(port), '0.0.0.0', () => server.close(() => done(true)));
+  });
+  if (!free) die(`site: port ${port} is in use (MION_WEBSITE_RUN_NETWORK=host serves on it directly)`);
+}
 // MION_REPO_ROOT feeds the resolvers; MION_WEBSITE_LAYERS is what a site's nuxt.config.ts extends.
 export const envArgs = (cfg) => [
   '-e', 'MION_REPO_ROOT=/repo-context',
   '-e', `MION_WEBSITE_LAYERS=${LAYERS_MOUNT}`,
-  // podman forwards the host's HTTPS_PROXY, but Node's fetch only honors it with this (no-op without a proxy).
-  '-e', 'NODE_USE_ENV_PROXY=1',
+  // Node's fetch honors the HTTPS_PROXY podman forwards only with this; off the host network a loopback proxy is unreachable.
+  ...(cfg.runNetwork === 'host' ? ['-e', 'NODE_USE_ENV_PROXY=1'] : []),
   ...(cfg.site.benchData ? ['-e', `MION_WEBSITE_BENCH_DATA=${BENCH_DATA_MOUNT}`] : []),
   ...(cfg.notes ? ['-e', 'MION_WEBSITE_NOTES=1'] : []),
 ];
@@ -178,7 +188,7 @@ function ensurePlayground(cfg) {
 // Remove a container by name, swallowing "no such container".
 const rmContainer = (cfg, name) => capture(cfg.engine, ['rm', '-f', name]);
 
-function cmdDev(cfg, args) {
+async function cmdDev(cfg, args) {
   let isAgent = false;
   for (const arg of args) {
     if (arg === '--isAgent' || arg === '--is-agent') isAgent = true;
@@ -194,6 +204,7 @@ function cmdDev(cfg, args) {
   // --rm cleans up on a clean exit; an ungraceful kill leaves the named container
   // behind and the next run collides. Remove any stale one first (user container only).
   rmContainer(cfg, `${cfg.containerBase}-dev`);
+  await assertPortFree(cfg, cfg.port);
   note(`dev server at http://localhost:${cfg.port}  (Ctrl-C to stop)`);
   const {publish, listen} = serverPorts(cfg, cfg.port);
   const code = run(cfg.engine, ['run', '--rm', '-it', '--init', '--name', `${cfg.containerBase}-dev`, ...publish, ...nargs, ...margs, ...pargs, ...eargs, '-e', 'NODE_ENV=development', '-w', '/app', cfg.image, ...nuxtDev(listen)]);
@@ -227,10 +238,11 @@ export function agentRunArgs(cfg, extra) {
   return ['run', '-d', '--rm', '--init', '--name', `${cfg.containerBase}-agent`, ...publish, ...extra, '-e', 'NODE_ENV=development', '-e', 'MION_AGENT=1', '-e', `MION_AGENT_PORT=${listen}`, '-e', 'MION_AGENT_HEARTBEAT=/tmp/agent-heartbeat', '-e', `MION_AGENT_IDLE_SECONDS=${cfg.agentIdle}`, '-w', '/app', cfg.image, 'sh', '-c', AGENT_WATCHDOG];
 }
 
-function cmdDevAgent(cfg, margs, pargs, nargs, eargs) {
+async function cmdDevAgent(cfg, margs, pargs, nargs, eargs) {
   const cname = `${cfg.containerBase}-agent`;
-  note(`agent dev server at http://localhost:${cfg.agentPort}  (detached; self-stops after ${cfg.agentIdle}s idle)`);
   rmContainer(cfg, cname);
+  await assertPortFree(cfg, cfg.agentPort);
+  note(`agent dev server at http://localhost:${cfg.agentPort}  (detached; self-stops after ${cfg.agentIdle}s idle)`);
   // Detached; discard the printed container id (stdout), keep stderr.
   run(cfg.engine, agentRunArgs(cfg, [...nargs, ...margs, ...pargs, ...eargs]), {stdio: ['inherit', 'ignore', 'inherit']});
   note(`started detached as '${cname}'. Logs: ${cfg.engine} logs -f ${cname}   Stop early: ${cfg.engine} stop ${cname}`);
@@ -337,18 +349,27 @@ function withCleanup(cfg, cname) {
   return cleanup;
 }
 
+// The detached dev server run's argv for smoke + verify-docs; `extra` = network, mount, poll and env args.
+export function devServerRunArgs(cfg, cname, extra) {
+  const {publish, listen} = serverPorts(cfg, cfg.port);
+  return {listen, args: ['run', '-d', '--init', '--name', cname, ...publish, ...extra, '-e', 'NODE_ENV=development', '-w', '/app', cfg.image, ...nuxtDev(listen)]};
+}
+
+// Start it detached and return the port nuxt listens on inside the container.
+async function startDevServer(cfg, cname) {
+  await assertPortFree(cfg, cfg.port);
+  const {listen, args} = devServerRunArgs(cfg, cname, [...netArgs(cfg), ...mountArgs(cfg), ...pollArgs(cfg), ...envArgs(cfg)]);
+  if (run(cfg.engine, args, {stdio: ['inherit', 'ignore', 'inherit']}) !== 0) die('site: podman run failed');
+  return listen;
+}
+
 async function cmdSmoke(cfg) {
   ensureImage();
   const cname = `${cfg.containerBase}-smoke`;
   const timeoutS = Number(cfg.smokeTimeout || '90');
   note(`smoke: starting dev server in background (${cname})`);
   rmContainer(cfg, cname);
-  const margs = mountArgs(cfg);
-  const pargs = pollArgs(cfg);
-  const nargs = netArgs(cfg);
-  const eargs = envArgs(cfg);
-  const {publish, listen} = serverPorts(cfg, cfg.port);
-  if (run(cfg.engine, ['run', '-d', '--init', '--name', cname, ...publish, ...nargs, ...margs, ...pargs, ...eargs, '-e', 'NODE_ENV=development', '-w', '/app', cfg.image, ...nuxtDev(listen)], {stdio: ['inherit', 'ignore', 'inherit']}) !== 0) die('site: podman run failed');
+  const listen = await startDevServer(cfg, cname);
   const cleanup = withCleanup(cfg, cname);
 
   note(`smoke: probing / inside the container for HTTP 200 (timeout ${timeoutS}s; host port ${cfg.port} stays reachable)`);
@@ -394,6 +415,8 @@ async function cmdSmoke(cfg) {
 // container's own loopback; the -p publish stays for humans browsing the mapped
 // port. Returns {status, body} once HTTP reached the server, else null (server
 // not up yet / exec failed). Pass `body` to POST it as JSON.
+export const probeEnv = (port, path, body) => ['-e', `MION_PROBE_PORT=${port}`, '-e', `MION_PROBE_PATH=${path}`, '-e', `MION_PROBE_BODY=${body ? JSON.stringify(body) : ''}`];
+
 function containerHttp(cfg, cname, port, path, body) {
   const script = [
     `const body = process.env.MION_PROBE_BODY;`,
@@ -401,8 +424,7 @@ function containerHttp(cfg, cname, port, path, body) {
     `if (!res) process.exit(7);`,
     `process.stdout.write(res.status + '\\n' + (await res.text()));`,
   ].join('\n');
-  const probeEnv = ['-e', `MION_PROBE_PORT=${port}`, '-e', `MION_PROBE_PATH=${path}`, '-e', `MION_PROBE_BODY=${body ? JSON.stringify(body) : ''}`];
-  const result = capture(cfg.engine, ['exec', ...probeEnv, cname, 'node', '--input-type=module', '-e', script]);
+  const result = capture(cfg.engine, ['exec', ...probeEnv(port, path, body), cname, 'node', '--input-type=module', '-e', script]);
   if (result.status !== 0) return null;
   const nl = result.stdout.indexOf('\n');
   const status = nl === -1 ? NaN : Number(result.stdout.slice(0, nl));
@@ -433,12 +455,7 @@ async function cmdVerifyDocs(cfg) {
   note(`verify-docs: example = ${relpath}`);
 
   rmContainer(cfg, cname);
-  const margs = mountArgs(cfg);
-  const pargs = pollArgs(cfg);
-  const nargs = netArgs(cfg);
-  const eargs = envArgs(cfg);
-  const {publish, listen} = serverPorts(cfg, cfg.port);
-  if (run(cfg.engine, ['run', '-d', '--init', '--name', cname, ...publish, ...nargs, ...margs, ...pargs, ...eargs, '-e', 'NODE_ENV=development', '-w', '/app', cfg.image, ...nuxtDev(listen)], {stdio: ['inherit', 'ignore', 'inherit']}) !== 0) die('site: podman run failed');
+  const listen = await startDevServer(cfg, cname);
   const cleanup = withCleanup(cfg, cname);
 
   note(`verify-docs: waiting for the dev server (in-container probe, timeout ${timeoutS}s)`);
