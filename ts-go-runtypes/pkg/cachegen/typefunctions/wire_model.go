@@ -265,7 +265,7 @@ func (model wireTupleModel) Reshaped() bool {
 		return false
 	}
 	for _, slot := range model.Slots {
-		if slot.Role == slotOptional || slot.Role == slotRest {
+		if slot.Member.Optional || isRestTupleMember(slot.Member) {
 			return true
 		}
 	}
