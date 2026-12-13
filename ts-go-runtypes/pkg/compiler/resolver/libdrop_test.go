@@ -22,8 +22,9 @@ func setupUnderDomLib(t *testing.T, sources map[string]string) *resolver.Session
 	return setupUnderDomLibWithTypes(t, sources, nil)
 }
 
-// setupUnderDomLibWithTypes adds the tsconfig `types` list that makes a runtime package the platform.
-func setupUnderDomLibWithTypes(t *testing.T, sources map[string]string, types []string) *resolver.Session {
+// setupUnderDomLibWithTypes adds the tsconfig `types` list that makes a runtime package the platform; extra edits the
+// resolver options.
+func setupUnderDomLibWithTypes(t *testing.T, sources map[string]string, types []string, extra ...func(*resolver.Options)) *resolver.Session {
 	t.Helper()
 	typesOption := ""
 	if types != nil {
@@ -32,6 +33,9 @@ func setupUnderDomLibWithTypes(t *testing.T, sources map[string]string, types []
 	return setupInlineWith(t, sources, func(programOpts *program.Options, resolverOpts *resolver.Options) {
 		programOpts.SingleThreaded = true
 		resolverOpts.SingleThreaded = true
+		for _, edit := range extra {
+			edit(resolverOpts)
+		}
 		tsconfig := `{"compilerOptions":{"target":"esnext","module":"esnext","moduleResolution":"bundler","strict":true,"lib":["esnext","dom"]` + typesOption + `}}`
 		if err := os.WriteFile(tspath.ResolvePath(programOpts.Cwd, "tsconfig.json"), []byte(tsconfig), 0o644); err != nil {
 			t.Fatalf("write tsconfig: %v", err)
