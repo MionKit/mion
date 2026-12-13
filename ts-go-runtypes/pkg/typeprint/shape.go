@@ -112,16 +112,14 @@ func MemberKey(member *reflection.RunType) (string, error) {
 	return schemadoc.QuoteSingle(member.Name), nil
 }
 
-// IsNonDataMember reports a member DataOnly<T> drops.
+// IsNonDataMember reports a member the encoders never write. Private and protected fields stay: JSON.stringify
+// writes them, so the encoders do, though DataOnly<T> cannot name them (keyof sees public members only).
 func IsNonDataMember(w *Walk, member *reflection.RunType) bool {
 	switch member.Kind {
 	case reflection.KindCallSignature, reflection.KindMethodSignature, reflection.KindMethod:
 		return true
 	}
 	if reflection.IsSymbolKeyedName(member.Name) || member.Name == "__proto__" {
-		return true
-	}
-	if member.Visibility != nil && *member.Visibility != reflection.VisibilityPublic {
 		return true
 	}
 	if member.Kind == reflection.KindIndexSignature {
