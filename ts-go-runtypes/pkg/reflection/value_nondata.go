@@ -1,8 +1,5 @@
 package reflection
 
-// methodsMakeAllSkipped decides whether a method counts as a skipped member: false, so `{run(): void}` stays data.
-const methodsMakeAllSkipped = false
-
 // ValueNonData is how every emitter treats a value, Data when any of it is written. A slot that cannot be skipped
 // (an array, Set or tuple item, a Map key or value) passes its non-data up; an object, record or class whose every
 // member is skipped for its value, or a union whose every arm is, is NonDataAllSkipped. `never` in a container stays
@@ -129,6 +126,7 @@ func (walk *valueWalk) slot(item *RunType) NonData {
 }
 
 // members: a written `{}` and a member dropped for its key or typed `never` leave the object data; so does a pattern key.
+// A method is a skipped member like any other non-data value, so `{run(): void}` is all-skipped.
 func (walk *valueWalk) members(node *RunType) NonData {
 	if _, allSkipped := walk.skippedMembers(node); allSkipped {
 		return NonDataAllSkipped
@@ -155,9 +153,7 @@ func (walk *valueWalk) skippedMembers(node *RunType) (skipped []*RunType, allSki
 				continue
 			}
 		case KindMethod, KindMethodSignature, KindCallSignature:
-			if methodsMakeAllSkipped {
-				skipped = append(skipped, member)
-			}
+			skipped = append(skipped, member)
 			continue
 		default:
 			continue

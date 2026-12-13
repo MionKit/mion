@@ -49,7 +49,8 @@ func TestValueNonData(t *testing.T) {
 		{"{s: symbol[]}", object(prop("s", array(sym()))), NonDataAllSkipped},
 		{"{b: {s: symbol}}", object(prop("b", object(prop("s", sym())))), NonDataAllSkipped},
 		{"{n: never} keeps the object", object(prop("n", never())), Data},
-		{"methods only stay data", object(&RunType{Kind: KindMethodSignature, Name: "run"}), Data},
+		{"methods only", object(&RunType{Kind: KindMethodSignature, Name: "run"}), NonDataAllSkipped},
+		{"methods plus a data member", object(&RunType{Kind: KindMethodSignature, Name: "run"}, prop("n", str())), Data},
 		{"symbol-keyed member is not a value drop", object(prop("@@iterator", sym())), Data},
 		{"Record<string, symbol>", object(&RunType{Kind: KindIndexSignature, Index: str(), Child: sym()}), NonDataAllSkipped},
 		{"[key: symbol] signature is a key drop", object(&RunType{Kind: KindIndexSignature, Index: sym(), Child: sym()}), Data},
@@ -90,8 +91,8 @@ func TestAllSkippedParts(t *testing.T) {
 	never := &RunType{Kind: KindPropertySignature, Name: "n", Child: &RunType{Kind: KindNever}}
 	method := &RunType{Kind: KindMethodSignature, Name: "run"}
 	object := &RunType{Kind: KindObjectLiteral, Children: []*RunType{a, never, method}}
-	if got := AllSkippedParts(object, nil); !slices.Equal(got, []*RunType{a}) {
-		t.Errorf("object parts = %v, want only `a` (never and methods are not value drops)", got)
+	if got := AllSkippedParts(object, nil); !slices.Equal(got, []*RunType{a, method}) {
+		t.Errorf("object parts = %v, want `a` and the method (a never member is not a value drop)", got)
 	}
 	union := &RunType{Kind: KindUnion, Children: []*RunType{sym, fn}}
 	if got := AllSkippedParts(union, nil); !slices.Equal(got, []*RunType{sym, fn}) {

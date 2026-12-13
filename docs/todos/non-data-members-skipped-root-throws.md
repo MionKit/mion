@@ -117,8 +117,9 @@ holding non-data deeper inside (factory threw, or wrote `b: {}`), and roots left
 - The `*-non-data-property-dropped` notes gained a `{reason}` slot (`holds a symbol`, `has type \`Blob\``) (Q1).
 - Q3: `DataOnly<T>` keeps `b: never[]`, `b: {}`, `Record<string, never>` where the functions drop `b`. Documented
   in the JSON guide, pinned in `dataonly.compile.test.ts`, and a named exception of the D4 fuzz oracle.
-- Q4 (open with the owner): an object or class with only methods is not all-skipped (`methodsMakeAllSkipped`).
-  A function-typed property reflects as a method, so `{onClick: () => void}` is covered by the same switch.
+- Q4 (owner): methods get no special handling. An object or class with only methods (or function-typed
+  properties, which reflect as methods) is all-skipped: a root error, a dropped property. A class with data fields
+  plus methods keeps its data fields.
 - Not in this PR (owner): the 8-level depth limit of `NonDataPositions`.
 - Typed output (C4): a dropped member no longer reaches an always-throw child, so the parent's typed function takes
   its `W_<id>` with no `unknown`. The scriptc `null` printing of a non-data root node stays as approved.
