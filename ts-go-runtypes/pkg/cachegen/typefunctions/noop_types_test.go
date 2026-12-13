@@ -694,7 +694,7 @@ func TestDispatchGate_FormatIdentityChainCollapses(t *testing.T) {
 
 // TestJsonComposite_WrapRootNeverNoop: an undefined/void root keeps the full
 // body even when its primitive elided — the `[v]` JSON envelope is real work
-// (rootNeedsDataOnlyWrap), and the runtime noop would drop it.
+// (wireRootWrapped), and the runtime noop would drop it.
 func TestJsonComposite_WrapRootNeverNoop(t *testing.T) {
 	pjKey := operations.PlainHash("prepareForJsonMutate") + "_und1"
 	runType := &reflection.RunType{ID: "und1", Kind: reflection.KindUndefined}

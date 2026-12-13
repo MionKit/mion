@@ -116,10 +116,33 @@ func TestWireTupleOf_FixedAndShort(t *testing.T) {
 	if !fixed.Reshaped() || fixed.Slots[2].Absent != "null" || !fixed.Slots[0].BatchNull || fixed.Slots[1].BatchNull {
 		t.Errorf("fixed tuple: %+v", fixed)
 	}
+	if !fixed.HasOptional() || fixed.AllRequired() || fixed.MiddleRest() {
+		t.Errorf("fixed tuple flags: optional %v, all required %v, middle rest %v", fixed.HasOptional(), fixed.AllRequired(), fixed.MiddleRest())
+	}
+	pair := &reflection.RunType{ID: "pair", Kind: reflection.KindTuple, Children: tuple.Children[:2]}
+	if model := wireTupleOf(pair, &EmitContext{walker: &Walker{}}); !model.AllRequired() || model.HasOptional() || model.RestIndex != -1 {
+		t.Errorf("pair tuple: %+v", model)
+	}
+	middle := &reflection.RunType{ID: "mid", Kind: reflection.KindTuple, Children: []*reflection.RunType{tuple.Children[3], tuple.Children[0]}}
+	if !wireTupleOf(middle, &EmitContext{walker: &Walker{}}).MiddleRest() {
+		t.Error("a rest before a required slot is a middle rest")
+	}
 	wantRoles := []tupleSlotRole{slotRequired, slotRequired, slotOptional, slotRest}
 	for i, slot := range fixed.Slots {
 		if slot.Role != wantRoles[i] {
 			t.Errorf("slot %d role %d, want %d", i, slot.Role, wantRoles[i])
 		}
+	}
+}
+
+func TestWireRootWrapped_OnlyUndefinedAndVoid(t *testing.T) {
+	for kind := reflection.KindNever; kind < 255; kind++ {
+		want := kind == reflection.KindUndefined || kind == reflection.KindVoid
+		if got := wireRootWrapped(&reflection.RunType{Kind: kind}); got != want {
+			t.Errorf("kind %d: wrapped %v, want %v", kind, got, want)
+		}
+	}
+	if wireRootWrapped(nil) {
+		t.Error("a nil root is not wrapped")
 	}
 }

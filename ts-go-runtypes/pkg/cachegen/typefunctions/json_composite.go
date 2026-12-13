@@ -146,7 +146,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 
 	// SoftDeps because demand renders every primitive and getRT materializes; verified by AssertCompositeSoftDeps.
 	deps := jsonCompositeDeps(composite, runType.ID, optionNames, isLive, hasWire)
-	wrapRoot := rootNeedsDataOnlyWrap(runType) && composite.OpName == "jsonEncoder"
+	wrapRoot := wireRootWrapped(runType) && composite.OpName == "jsonEncoder"
 	guarded := circularSkeleton != nil
 
 	// No live deps, no [v] envelope, and no cycle guard means native JSON noop (entryTuple.ts); too trivial to disk-cache.
@@ -235,21 +235,6 @@ func jsonCompositeDeps(composite constants.JsonComposite, id string, optionNames
 		deps = append(deps, operations.VariantHash(primitive.Name, optionNames)+"_"+id)
 	}
 	return deps
-}
-
-// rootNeedsDataOnlyWrap reports whether a root is DataOnly-valid with no top-level JSON form, so the encoder must wrap
-// it in an envelope (jsonCompositeBody's arrayWrap). That is exactly `undefined` and `void`: DataOnly keeps both, yet
-// `JSON.stringify(undefined)` returns the JS value `undefined`, not a document, so decode(encode(v)) throws on parse.
-// Every other DataOnly-valid root either serializes natively or is uninhabitable and already alwaysThrows.
-func rootNeedsDataOnlyWrap(runType *reflection.RunType) bool {
-	if runType == nil {
-		return false
-	}
-	switch runType.Kind {
-	case reflection.KindUndefined, reflection.KindVoid:
-		return true
-	}
-	return false
 }
 
 // untypedSpreadWire: typed `JSON.parse` never checks a spread tuple wire (spread-tuple-parse-unchecked).

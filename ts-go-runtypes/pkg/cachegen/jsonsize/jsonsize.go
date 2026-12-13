@@ -40,7 +40,7 @@ const (
 	stringUnitBytes = 6
 	// The encoder's wire envelopes (cachegen/typefunctions): a root `undefined`
 	// / `void` has no JSON document of its own, so the composite encoder ships
-	// `[null]` (rootNeedsDataOnlyWrap); a flat union may wrap every member in
+	// `[null]` (wireRootWrapped); a flat union may wrap every member in
 	// `[<memberIndex>,` … `]` or `[-1,` … `]` (union_flat_layout.go). The walk
 	// budgets both whenever they CAN apply: this is a bound, never a size, and
 	// the json-size fuzz lane (test/fuzz/type/jsonSizeBound) checks it against

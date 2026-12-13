@@ -420,8 +420,9 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v s
 	// are positional (no absorb), so dropping one silently would emit a lossy codec.
 	idxLit := positionStr(rt)
 	accessor := v + "[" + idxLit + "]"
-	placeholder := ctx.InRootTuple() && passesNullPlaceholder(rt.Child, ctx)
-	if isRestTupleMember(rt) {
+	slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx)
+	placeholder := ctx.InRootTuple() && slot.BatchNull
+	if slot.Role == slotRest {
 		if !ctx.FixedTuples() {
 			return emitElementLoopSkipping(rt.Child, ctx, v, idxLit, placeholder)
 		}
@@ -436,7 +437,7 @@ func emitTupleMemberPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v s
 	if placeholder && childRT.Code != "" {
 		childRT.Code = "if (" + accessor + " !== null) {" + childRT.Code + "}"
 	}
-	if slot := wireTupleSlotOf(rt, ctx.FixedTuples(), ctx); slot.Role == slotOptional {
+	if slot.Role == slotOptional {
 		optionalCode := "if (" + accessor + " === undefined) {if (" + v + ".length > " + idxLit + ") " + accessor + " = " + slot.Absent + "}"
 		if ctx.FixedTuples() {
 			optionalCode = "if (" + accessor + " === undefined) {" + accessor + " = " + slot.Absent + "}"

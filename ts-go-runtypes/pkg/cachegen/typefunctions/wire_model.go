@@ -294,6 +294,11 @@ func (model wireTupleModel) HasOptional() bool {
 	return false
 }
 
+// MiddleRest: a rest slot with items after it, which a positional type reference cannot name.
+func (model wireTupleModel) MiddleRest() bool {
+	return model.RestIndex >= 0 && model.RestIndex != len(model.Slots)-1
+}
+
 // AllRequired: every slot holds a declared required item, so the value has exactly len(Slots) items.
 func (model wireTupleModel) AllRequired() bool {
 	for _, slot := range model.Slots {
@@ -331,6 +336,12 @@ func wireTupleSlotOf(member *reflection.RunType, fixed bool, ctx *EmitContext) w
 	}
 	slot.BatchNull = fixed && !acceptsNull(member.Child, ctx, map[*reflection.RunType]bool{})
 	return slot
+}
+
+// wireRootWrapped reports a root written inside a `[x]` envelope: `undefined` and `void`, which DataOnly keeps but
+// `JSON.stringify(undefined)` turns into no document at all. Every other root serializes natively or alwaysThrows.
+func wireRootWrapped(root *reflection.RunType) bool {
+	return root != nil && (root.Kind == reflection.KindUndefined || root.Kind == reflection.KindVoid)
 }
 
 // wireUnionOf is the union's flat layout in the given form.
