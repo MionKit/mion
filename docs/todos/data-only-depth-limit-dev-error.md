@@ -66,18 +66,21 @@ sure is configurable by passing a flag to generateXfn. but lets throw a dev erro
 ## Plan: depth 12, per-call option, depth error (approved 2026-12-13)
 
 - TS: `_DataOnlyDepth` grows to 20 entries; `DataOnly<T, Depth = DataOnlyDefaultDepth>` with `DataOnlyDefaultDepth = 12`
-  and `DataOnlyDepth = 1 | ... | 20` exported. Every factory with an options slot takes
-  `<T, D extends DataOnlyDepth = DataOnlyDefaultDepth>` and `CompTimeFnArgs<Options & DataOnlyDepthOption<D>>`;
-  `ValidateFn`, `ParseFn`, `JsonParseFn`, `RestoreFromJsonFn`, `JsonDecoderFn<DataOnly<T, D>>` and
-  `createStandardSchema` return `DataOnly<T, D>`. TypeScript has no partial inference, so a static call names the depth
-  as the second type argument (`createValidateFn<User, 14>()`, with or without the option); a value-first call infers
-  it from the option; an option that disagrees with `D` is a type error.
+  and `DataOnlyDepth = 1 | ... | 20` exported. The factories returning `DataOnly<T, D>` (validate, parse, JSON parse,
+  restore, JSON decode, `createStandardSchema`) take `<T, D extends DataOnlyDepth = DataOnlyDefaultDepth>` and
+  `CompTimeFnArgs<Options & DataOnlyDepthOption<D>>`; the others take no depth. TypeScript has no partial inference, so
+  a static call names the depth as the second type argument (`createValidateFn<User, 14>()`, with or without the
+  option); a value-first call infers it from the option; an option that disagrees with `D` is a type error.
 - Go: `reflection.NonDataPositions(root, refTable, depth)` returns the positions inside the budget and those past it
-  from one walk. A first pass records each type id's shallowest level; the second walks each type once, there, so a
-  recursive type is checked at its first level only. `DefaultDataOnlyDepth = 12`, `MaxDataOnlyDepth = 20`.
+  from one walk, per path: a type repeating on its own path is recursion and stops, a type shared by two branches is
+  checked on each, memoized by (type id, min(level, depth)). A platform class (`Error`, `Blob`) is never past the
+  depth: `reflection.DataOnlyKeeps` reads `ClassRef.Binary`, set in memory only from `typeid.IsBinaryBuiltin`.
+  `DefaultDataOnlyDepth = 12`, `MaxDataOnlyDepth = 20`.
 - Scanner: `protocol.Site.DataOnlyDepth` (resolver-internal) is read from the resolved signature's options type, so
-  the compiler and the return type always agree. A written literal outside 1..20 is `data-only-depth-out-of-range`.
-- `data-only-depth-exceeded` (dev-error, ScopeGraph): every type-function site, always on; `data-only-types-non-data`
-  keeps the onlyDataTypes gate and reads the same walk. Factories without an options slot use 12.
-- `maxWalkDepth` 512 → 64, its tests rescaled, the marker-type-too-deep text states 64.
+  the compiler and the return type always agree; 0 at a call returning no DataOnly. A written literal outside 1..20
+  is `data-only-depth-out-of-range`.
+- `data-only-depth-exceeded` (dev-error, ScopeGraph): always on, at calls returning DataOnly only.
+  `data-only-types-non-data` keeps the onlyDataTypes gate, reads the same walk, and reports every depth at other calls.
+- `maxWalkDepth`: 64 breaks a cycle of 64+ distinct named types (each holds one frame); kept at 512 pending the
+  owner, with a 66-type cycle test.
 - Docs: validation guide "Deep Types" section + example; the configuration `onlyDataTypes` row links it.
