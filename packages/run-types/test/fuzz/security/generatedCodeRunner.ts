@@ -10,7 +10,7 @@ import {runFuzzLoop} from '../core/runLoop.ts';
 import {genType, renderGenerated, DATA_GEN_OPTIONS, type GeneratedType, type GenOptions} from '../core/typeGen.ts';
 import {ClientHolder, compileWithTimeout, applyTsGate, newStats, targetTitle, type LaneStats} from './laneShared.ts';
 import {checkGeneratedCode, INJECT_MARKER, type EmittedBody, type GeneratedCodeViolation} from './generatedCodeOracle.ts';
-import type {LaneBudget} from '../core/soakBudget.ts';
+import {compileGuard, type LaneBudget} from '../core/soakBudget.ts';
 
 export interface GeneratedCodeFuzzOptions {
   seed?: number;
@@ -44,9 +44,9 @@ interface Lane {
   markerBodies: number;
 }
 
-function openLane(options: GeneratedCodeFuzzOptions): Lane {
+function openLane(options: GeneratedCodeFuzzOptions, budget?: LaneBudget): Lane {
   return {
-    holder: new ClientHolder(),
+    holder: new ClientHolder(compileGuard(budget)),
     gen: {...DATA_GEN_OPTIONS, weirdKeys: true, ...options.gen},
     violations: [],
     stats: newStats(),
@@ -93,7 +93,7 @@ export async function runGeneratedCodeFuzzBudgeted(
   options: GeneratedCodeFuzzOptions = {},
   onViolation?: (v: GeneratedCodeViolation) => void
 ): Promise<GeneratedCodeReport> {
-  const lane = openLane(options);
+  const lane = openLane(options, budget);
   try {
     const loop = await runFuzzLoop<GeneratedCodeViolation>(
       {seed: options.seed, defaultSeed: DEFAULT_SEED, ...budget, violations: lane.violations, onViolation},

@@ -68,7 +68,7 @@ import {
   type FuzzTarget,
   type Violation,
 } from '../value/fuzzOracle.ts';
-import type {LaneBudget} from '../core/soakBudget.ts';
+import {compileGuard, raceCompile, type CompileGuard, type LaneBudget} from '../core/soakBudget.ts';
 
 /** Where the behaviour tier sources its conforming value: the abstract-shape
  *  generator (`shapeValue.ts`, the WILD lane) or the REAL product mock
@@ -121,15 +121,11 @@ interface FuzzStats {
 }
 
 const DEFAULT_ITERATIONS = 60;
-// A generous per-type ceiling: with disjoint-named intersections the resolver
-// handles the wild space in tens of ms, so anything this slow is a genuine
-// pathology worth flagging (and the wedged client is restarted so the run goes on).
-const COMPILE_TIMEOUT_MS = 10_000;
-
 // Owns the inline-server resolver and can restart it after a hang (a single
 // unanswered request wedges the whole request queue, so we kill + respawn).
 class ClientHolder {
   private client: ResolverClient | null = null;
+  constructor(readonly guard: CompileGuard = compileGuard()) {}
   get(): ResolverClient {
     if (!this.client) this.client = openClient();
     return this.client;
@@ -192,7 +188,7 @@ export async function runTypeFuzzBudgeted(
   const valueSource = options.valueSource ?? 'shape';
   const violations: Violation[] = [];
   const stats: FuzzStats = {skippedInvalidTypes: 0, strongOracleRuns: 0};
-  const holder = new ClientHolder();
+  const holder = new ClientHolder(compileGuard(budget));
   try {
     const loop = await runFuzzLoop<Violation>({seed: options.seed, ...budget, violations, onViolation}, (round) =>
       round.run('type', round.round, (iterSeed) => fuzzOneType(holder, iterSeed, gen, valueSource, violations, stats))
@@ -248,36 +244,24 @@ async function fuzzOneType(
   }
 }
 
-// Race compileType against a timeout. On timeout, record a TR1 finding and
-// restart the (now wedged) resolver. The abandoned compile promise is detached
-// with a no-op catch so its eventual rejection (resolver killed) is not unhandled.
+// A soak records a slow compile as TR1; a count run's hang throws out of raceCompile.
 async function compileWithTimeout(
   holder: ClientHolder,
   gen: GeneratedType,
   seed: number,
   out: Violation[]
 ): Promise<CompiledType | null> {
-  const compile = compileType(holder.get(), gen);
-  compile.catch(() => {});
-  let timer: ReturnType<typeof setTimeout>;
-  const timeout = new Promise<'timeout'>((res) => {
-    timer = setTimeout(() => res('timeout'), COMPILE_TIMEOUT_MS);
+  const result = await raceCompile(compileType(holder.get(), gen), holder.guard, () => holder.restart());
+  if (result !== 'timeout') return result;
+  out.push({
+    oracle: 'TR1',
+    target: describeType(gen),
+    seed,
+    phase: 'compile',
+    message: `resolver did not respond within ${holder.guard.timeoutMs}ms (possible pathological type / hang)`,
+    value: snapshot(renderFixture(gen)),
   });
-  const result = await Promise.race([compile, timeout]);
-  clearTimeout(timer!);
-  if (result === 'timeout') {
-    out.push({
-      oracle: 'TR1',
-      target: describeType(gen),
-      seed,
-      phase: 'compile',
-      message: `resolver did not respond within ${COMPILE_TIMEOUT_MS}ms (possible pathological type / hang)`,
-      value: snapshot(renderFixture(gen)),
-    });
-    holder.restart();
-    return null;
-  }
-  return result;
+  return null;
 }
 
 // --- Tier A: resolver / emit robustness ---

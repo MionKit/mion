@@ -191,6 +191,9 @@ result on any runner.
   the same seed.
 - **`MION_FUZZ_ITER`** sets the fixed count of convert, convertcli, apiids,
   apitypes and drizzletypes.
+- **Resolver compiles**: a soak flags a compile slower than 10 s; a count run
+  only guards against a hang (240 s) and then fails with the seed, never skips
+  the type.
 
 Only a `--soak` run is time-boxed (`MION_FUZZ_*_SOAK_MS`). CPU contention
 silently gives it LESS coverage in the same time, so two soaks must never run at

@@ -157,3 +157,34 @@ function positiveInt(name: string, raw: string | undefined): number | undefined 
 export function budgetTestTimeout(budget: LaneBudget | undefined): number {
   return budget && 'durationMs' in budget ? soakTestTimeout(budget.durationMs) : COUNT_RUN_TIMEOUT_MS;
 }
+
+/** A soak flags a compile slower than 10 s; a count run only catches a hang, and fails on it. **/
+export interface CompileGuard {
+  timeoutMs: number;
+  soak: boolean;
+}
+
+export const SOAK_COMPILE_TIMEOUT_MS = 10_000;
+// under COUNT_RUN_TIMEOUT_MS, so the guard names the seed before vitest kills the test
+export const COUNT_COMPILE_TIMEOUT_MS = 240_000;
+
+export function compileGuard(budget?: LaneBudget): CompileGuard {
+  return budget && 'durationMs' in budget
+    ? {timeoutMs: SOAK_COMPILE_TIMEOUT_MS, soak: true}
+    : {timeoutMs: COUNT_COMPILE_TIMEOUT_MS, soak: false};
+}
+
+/** Races a compile against the guard and calls `restart` on a timeout (a wedged resolver blocks its queue).
+ *  A soak gets 'timeout' back to record; a count run throws, so the crash guard fails the run with the seed. **/
+export async function raceCompile<T>(compile: Promise<T>, guard: CompileGuard, restart: () => void): Promise<T | 'timeout'> {
+  compile.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), guard.timeoutMs);
+  });
+  const result = await Promise.race([compile, timeout]).finally(() => clearTimeout(timer));
+  if (result !== 'timeout') return result;
+  restart();
+  if (!guard.soak) throw new Error(`resolver did not answer within ${guard.timeoutMs} ms: a hang`);
+  return 'timeout';
+}

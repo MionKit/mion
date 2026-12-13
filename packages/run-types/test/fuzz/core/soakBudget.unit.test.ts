@@ -1,11 +1,15 @@
 // Unit tests for the soak wall-clock budget. Pure logic over an injected clock —
 // no Go binary, no real waiting.
-import {describe, it, expect} from 'vitest';
+import {describe, it, expect, vi, afterEach} from 'vitest';
 import {
   budgetTestTimeout,
+  compileGuard,
+  COUNT_COMPILE_TIMEOUT_MS,
   COUNT_RUN_TIMEOUT_MS,
   laneBudget,
   pathologyReport,
+  raceCompile,
+  SOAK_COMPILE_TIMEOUT_MS,
   soakTestTimeout,
   startSoakBudget,
   SOAK_HEADROOM_MS,
@@ -179,5 +183,52 @@ describe('fuzz / laneBudget — the quick tier counts, the soak tier times', () 
   it('sizes the vitest timeout from a soak, and a fixed hang guard for a count', () => {
     expect(budgetTestTimeout({durationMs: 60_000})).toBe(soakTestTimeout(60_000));
     expect(budgetTestTimeout({rounds: 40})).toBe(COUNT_RUN_TIMEOUT_MS);
+  });
+});
+
+describe('fuzz / compile guard: a soak times a compile, a count run only catches a hang', () => {
+  afterEach(() => vi.useRealTimers());
+  const never = () => new Promise<string>(() => {});
+
+  it('picks the soak limit for a soak and the hang guard for any count run', () => {
+    expect(compileGuard({durationMs: 60_000})).toEqual({timeoutMs: SOAK_COMPILE_TIMEOUT_MS, soak: true});
+    expect(compileGuard({rounds: 40})).toEqual({timeoutMs: COUNT_COMPILE_TIMEOUT_MS, soak: false});
+    expect(compileGuard()).toEqual({timeoutMs: COUNT_COMPILE_TIMEOUT_MS, soak: false});
+    expect(COUNT_COMPILE_TIMEOUT_MS).toBeLessThan(COUNT_RUN_TIMEOUT_MS);
+  });
+
+  it('returns the compile when it answers', async () => {
+    const restart = vi.fn();
+    expect(await raceCompile(Promise.resolve('ok'), compileGuard({rounds: 1}), restart)).toBe('ok');
+    expect(restart).not.toHaveBeenCalled();
+  });
+
+  it('a soak gets timeout back and the resolver restarts', async () => {
+    vi.useFakeTimers();
+    const restart = vi.fn();
+    const result = raceCompile(never(), compileGuard({durationMs: 60_000}), restart);
+    await vi.advanceTimersByTimeAsync(SOAK_COMPILE_TIMEOUT_MS);
+    expect(await result).toBe('timeout');
+    expect(restart).toHaveBeenCalledOnce();
+  });
+
+  it('a count run throws on a hang, never skips, and the resolver restarts', async () => {
+    vi.useFakeTimers();
+    const restart = vi.fn();
+    const result = raceCompile(never(), compileGuard({rounds: 1}), restart);
+    const settled = expect(result).rejects.toThrow(/did not answer within 240000 ms/);
+    await vi.advanceTimersByTimeAsync(COUNT_COMPILE_TIMEOUT_MS);
+    await settled;
+    expect(restart).toHaveBeenCalledOnce();
+  });
+
+  it('a count run does not time out at the soak limit', async () => {
+    vi.useFakeTimers();
+    let answer!: (value: string) => void;
+    const compile = new Promise<string>((resolve) => (answer = resolve));
+    const result = raceCompile(compile, compileGuard({rounds: 1}), vi.fn());
+    await vi.advanceTimersByTimeAsync(SOAK_COMPILE_TIMEOUT_MS * 2);
+    answer('late but fine');
+    expect(await result).toBe('late but fine');
   });
 });
