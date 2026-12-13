@@ -184,17 +184,13 @@ func (ctx *EmitContext) ChecksUnknownKeys() bool {
 	return ok
 }
 
-// KeepsNestedNonData marks a family that skips a value only when the value itself is non-data, never for non-data
-// deeper inside: removeUnknownKeys shares such a value by reference instead.
-type KeepsNestedNonData interface{ KeepsNestedNonData() }
-
-// keepsNestedNonData reports whether the family being rendered is a KeepsNestedNonData one. Rides the emitter
-// identity like ChecksUnknownKeys.
+// keepsNestedNonData: removeUnknownKeys skips a value only when it is itself non-data, and shares one holding
+// non-data deeper inside by reference.
 func (ctx *EmitContext) keepsNestedNonData() bool {
 	if ctx == nil || ctx.walker == nil {
 		return false
 	}
-	_, ok := ctx.walker.Emitter.(KeepsNestedNonData)
+	_, ok := ctx.walker.Emitter.(RemoveUnknownKeysEmitter)
 	return ok
 }
 

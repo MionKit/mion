@@ -623,7 +623,7 @@ func (w *Walker) refusesAllSkipped(rt *reflection.RunType) bool {
 	if !ok {
 		return false
 	}
-	if _, keeps := w.Emitter.(KeepsNestedNonData); keeps {
+	if _, keeps := w.Emitter.(RemoveUnknownKeysEmitter); keeps {
 		return false
 	}
 	if reflection.ValueNonData(rt, w.resolveRef) != reflection.NonDataAllSkipped {
