@@ -8,7 +8,11 @@ import (
 // rootCodeMap is one family's root-error code per non-data class.
 type rootCodeMap map[reflection.NonData]string
 
+// codeFor reads an all-skipped object, record, class or union first (reflection.ValueNonData), then the leaf's class.
 func (m rootCodeMap) codeFor(leaf *reflection.RunType, resolve RefResolver) string {
+	if reflection.ValueNonData(leaf, resolve) == reflection.NonDataAllSkipped {
+		return m[reflection.NonDataAllSkipped]
+	}
 	return m[reflection.NonDataOf(leaf, resolve)]
 }
 
@@ -31,10 +35,11 @@ var prepareForJsonCodes = map[DiagSlot]string{
 func (PrepareForJsonEmitter) DiagCodeFor(slot DiagSlot) string { return prepareForJsonCodes[slot] }
 
 var prepareForJsonRootCodes = rootCodeMap{
-	reflection.NonDataNever:    diagnostics.CodePJNeverRoot,
-	reflection.NonDataOpaque:   diagnostics.CodePJNonSerializableRoot,
-	reflection.NonDataFunction: diagnostics.CodePJFunctionRoot,
-	reflection.NonDataSymbol:   diagnostics.CodePJSymbolRoot,
+	reflection.NonDataNever:      diagnostics.CodePJNeverRoot,
+	reflection.NonDataOpaque:     diagnostics.CodePJNonSerializableRoot,
+	reflection.NonDataFunction:   diagnostics.CodePJFunctionRoot,
+	reflection.NonDataSymbol:     diagnostics.CodePJSymbolRoot,
+	reflection.NonDataAllSkipped: diagnostics.CodePJAllSkippedRoot,
 }
 
 func (PrepareForJsonEmitter) DiagCodeForLeaf(leaf *reflection.RunType, resolve RefResolver) string {
@@ -59,10 +64,11 @@ func (PrepareForJsonCloneEmitter) DiagCodeFor(slot DiagSlot) string {
 }
 
 var prepareForJsonCloneRootCodes = rootCodeMap{
-	reflection.NonDataNever:    diagnostics.CodePJSNeverRoot,
-	reflection.NonDataOpaque:   diagnostics.CodePJSNonSerializableRoot,
-	reflection.NonDataFunction: diagnostics.CodePJSFunctionRoot,
-	reflection.NonDataSymbol:   diagnostics.CodePJSSymbolRoot,
+	reflection.NonDataNever:      diagnostics.CodePJSNeverRoot,
+	reflection.NonDataOpaque:     diagnostics.CodePJSNonSerializableRoot,
+	reflection.NonDataFunction:   diagnostics.CodePJSFunctionRoot,
+	reflection.NonDataSymbol:     diagnostics.CodePJSSymbolRoot,
+	reflection.NonDataAllSkipped: diagnostics.CodePJSAllSkippedRoot,
 }
 
 func (PrepareForJsonCloneEmitter) DiagCodeForLeaf(leaf *reflection.RunType, resolve RefResolver) string {
@@ -85,10 +91,11 @@ var restoreFromJsonCodes = map[DiagSlot]string{
 func (RestoreFromJsonEmitter) DiagCodeFor(slot DiagSlot) string { return restoreFromJsonCodes[slot] }
 
 var restoreFromJsonRootCodes = rootCodeMap{
-	reflection.NonDataNever:    diagnostics.CodeRJNeverRoot,
-	reflection.NonDataOpaque:   diagnostics.CodeRJNonSerializableRoot,
-	reflection.NonDataFunction: diagnostics.CodeRJFunctionRoot,
-	reflection.NonDataSymbol:   diagnostics.CodeRJSymbolRoot,
+	reflection.NonDataNever:      diagnostics.CodeRJNeverRoot,
+	reflection.NonDataOpaque:     diagnostics.CodeRJNonSerializableRoot,
+	reflection.NonDataFunction:   diagnostics.CodeRJFunctionRoot,
+	reflection.NonDataSymbol:     diagnostics.CodeRJSymbolRoot,
+	reflection.NonDataAllSkipped: diagnostics.CodeRJAllSkippedRoot,
 }
 
 func (RestoreFromJsonEmitter) DiagCodeForLeaf(leaf *reflection.RunType, resolve RefResolver) string {
@@ -152,9 +159,10 @@ func (ValidateEmitter) DiagCodeFor(slot DiagSlot) string { return validateCodes[
 
 var validateRootCodes = rootCodeMap{
 	// No NonDataNever: validate has its own never arm ("no inhabitants").
-	reflection.NonDataOpaque:   diagnostics.CodeVLNonSerializableRoot,
-	reflection.NonDataFunction: diagnostics.CodeVLFunctionRoot,
-	reflection.NonDataSymbol:   diagnostics.CodeVLSymbolRoot,
+	reflection.NonDataOpaque:     diagnostics.CodeVLNonSerializableRoot,
+	reflection.NonDataFunction:   diagnostics.CodeVLFunctionRoot,
+	reflection.NonDataSymbol:     diagnostics.CodeVLSymbolRoot,
+	reflection.NonDataAllSkipped: diagnostics.CodeVLAllSkippedRoot,
 }
 
 func (ValidateEmitter) DiagCodeForLeaf(leaf *reflection.RunType, resolve RefResolver) string {
@@ -175,9 +183,10 @@ var validationErrorsCodes = map[DiagSlot]string{
 func (ValidationErrorsEmitter) DiagCodeFor(slot DiagSlot) string { return validationErrorsCodes[slot] }
 
 var validationErrorsRootCodes = rootCodeMap{
-	reflection.NonDataOpaque:   diagnostics.CodeVENonSerializableRoot,
-	reflection.NonDataFunction: diagnostics.CodeVEFunctionRoot,
-	reflection.NonDataSymbol:   diagnostics.CodeVESymbolRoot,
+	reflection.NonDataOpaque:     diagnostics.CodeVENonSerializableRoot,
+	reflection.NonDataFunction:   diagnostics.CodeVEFunctionRoot,
+	reflection.NonDataSymbol:     diagnostics.CodeVESymbolRoot,
+	reflection.NonDataAllSkipped: diagnostics.CodeVEAllSkippedRoot,
 }
 
 func (ValidationErrorsEmitter) DiagCodeForLeaf(leaf *reflection.RunType, resolve RefResolver) string {

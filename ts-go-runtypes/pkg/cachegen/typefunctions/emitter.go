@@ -184,6 +184,20 @@ func (ctx *EmitContext) ChecksUnknownKeys() bool {
 	return ok
 }
 
+// KeepsNestedNonData marks a family that skips a value only when the value itself is non-data, never for non-data
+// deeper inside: removeUnknownKeys shares such a value by reference instead.
+type KeepsNestedNonData interface{ KeepsNestedNonData() }
+
+// keepsNestedNonData reports whether the family being rendered is a KeepsNestedNonData one. Rides the emitter
+// identity like ChecksUnknownKeys.
+func (ctx *EmitContext) keepsNestedNonData() bool {
+	if ctx == nil || ctx.walker == nil {
+		return false
+	}
+	_, ok := ctx.walker.Emitter.(KeepsNestedNonData)
+	return ok
+}
+
 // ChecksUnionMemberKeys reports whether the family being rendered asserts, on each union arm, that the member which
 // matched declares every key on the value (the validateUnionKeys / validationErrorsUnionKeys families).
 // Rides the emitter identity like ChecksUnknownKeys: a union dep-called into its own entry reaches the same verdict.

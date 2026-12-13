@@ -108,6 +108,14 @@
   "internal-wire-type-unprintable": [
     "type"
   ],
+  "json-prepare-all-members-skipped-root": [
+    "type",
+    "members"
+  ],
+  "json-prepare-clone-all-members-skipped-root": [
+    "type",
+    "members"
+  ],
   "json-prepare-clone-function-property-dropped": [
     "property"
   ],
@@ -121,7 +129,8 @@
     "type"
   ],
   "json-prepare-clone-non-data-property-dropped": [
-    "property"
+    "property",
+    "reason"
   ],
   "json-prepare-clone-non-data-root": [
     "type"
@@ -151,7 +160,8 @@
     "type"
   ],
   "json-prepare-non-data-property-dropped": [
-    "property"
+    "property",
+    "reason"
   ],
   "json-prepare-non-data-root": [
     "type"
@@ -168,6 +178,10 @@
   "json-prepare-union-member-dropped": [
     "type"
   ],
+  "json-restore-all-members-skipped-root": [
+    "type",
+    "members"
+  ],
   "json-restore-function-property-dropped": [
     "property"
   ],
@@ -181,7 +195,8 @@
     "type"
   ],
   "json-restore-non-data-property-dropped": [
-    "property"
+    "property",
+    "reason"
   ],
   "json-restore-non-data-root": [
     "type"
@@ -469,6 +484,10 @@
   "unknown-keys-value-shared": [
     "target"
   ],
+  "validate-all-members-skipped-root": [
+    "type",
+    "members"
+  ],
   "validate-function-property-dropped": [
     "property"
   ],
@@ -479,7 +498,8 @@
     "method"
   ],
   "validate-non-data-property-dropped": [
-    "property"
+    "property",
+    "reason"
   ],
   "validate-non-data-root": [
     "type"
@@ -496,6 +516,10 @@
   "validate-union-member-dropped": [
     "type"
   ],
+  "validation-errors-all-members-skipped-root": [
+    "type",
+    "members"
+  ],
   "validation-errors-function-property-dropped": [
     "property"
   ],
@@ -506,7 +530,8 @@
     "method"
   ],
   "validation-errors-non-data-property-dropped": [
-    "property"
+    "property",
+    "reason"
   ],
   "validation-errors-non-data-root": [
     "type"

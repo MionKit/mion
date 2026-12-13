@@ -251,7 +251,12 @@ func (g *CloneWireTypeGen) Union(w *typeprint.Walk, n *reflection.RunType) (stri
 	if layout := wireUnionOf(n, g.emit, wireKeyed); layout.AtomicNeedsTuple {
 		return g.unionEnvelopeText(w, layout)
 	}
-	return typeprint.UnionText(w, n, typeprint.IsNonDataArm)
+	return typeprint.UnionText(w, n, g.isNonWireArm)
+}
+
+// isNonWireArm is a union arm the encoder drops: DataOnly's, plus one holding non-data deeper inside.
+func (g *CloneWireTypeGen) isNonWireArm(w *typeprint.Walk, arm *reflection.RunType) bool {
+	return typeprint.IsNonDataArm(w, arm) || isStrippedUnionMember(w.Deref(arm), g.emit)
 }
 
 // unionEnvelopeText prints a flat layout the encoder wraps, object members merged under index -1.
@@ -344,12 +349,19 @@ func (g *CloneWireTypeGen) shape(w *typeprint.Walk) typeprint.ShapeFunc {
 	}
 }
 
-// isNonWireMember is a DataOnly<T> drop plus the index signatures the encoder skips; others it writes or throws on.
+// isNonWireMember is a DataOnly<T> drop, a value holding non-data deeper inside, or an index signature the encoder
+// skips; the encoder writes every other member.
 func (g *CloneWireTypeGen) isNonWireMember(w *typeprint.Walk, member *reflection.RunType) bool {
-	if member.Kind == reflection.KindIndexSignature {
-		return typeprint.IsNonDataMember(w, member) || wireIndexSkipped(member, g.emit)
+	if typeprint.IsNonDataMember(w, member) {
+		return true
 	}
-	return typeprint.IsNonDataMember(w, member)
+	switch member.Kind {
+	case reflection.KindIndexSignature:
+		return wireIndexSkipped(member, g.emit)
+	case reflection.KindProperty, reflection.KindPropertySignature:
+		return isStrippedUnionMember(w.Deref(member.Child), g.emit)
+	}
+	return false
 }
 
 func (g *CloneWireTypeGen) Property(w *typeprint.Walk, n *reflection.RunType) (string, error) {

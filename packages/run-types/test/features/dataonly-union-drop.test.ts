@@ -74,10 +74,10 @@ describe('DataOnly union-member drop', () => {
 
 describe('DataOnly collapse-to-never / empty still throws', () => {
   test('all members of a union stripped (DataOnly = never)', () => {
-    // @mion-downgrade-error validate-symbol-root
-    expect(() => createValidateFn<symbol | (() => void)>()).toThrow();
-    // @mion-downgrade-error json-prepare-clone-symbol-root
-    expect(() => createJsonEncoderFn<symbol | (() => void)>()).toThrow();
+    // @mion-downgrade-error validate-all-members-skipped-root
+    expect(() => createValidateFn<symbol | (() => void)>()).toThrow(/validate-all-members-skipped-root/);
+    // @mion-downgrade-error json-prepare-clone-all-members-skipped-root
+    expect(() => createJsonEncoderFn<symbol | (() => void)>()).toThrow(/json-prepare-clone-all-members-skipped-root/);
   });
 
   test('array / tuple / Map / Set whose element collapses to never', () => {

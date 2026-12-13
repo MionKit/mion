@@ -1,6 +1,7 @@
 package resolver_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
@@ -40,8 +41,8 @@ export const decode = createJsonDecoderFn<Rule>();
 		if drop.Severity != diagnostics.SeverityWarning {
 			t.Errorf("%s severity = %v, want Warning", expected, drop.Severity)
 		}
-		if len(drop.Args) != 1 || drop.Args[0] != "match" {
-			t.Errorf(`%s args = %v, want ["match"]`, expected, drop.Args)
+		if want := []string{"match", "has type `RegExp`"}; !slices.Equal(drop.Args, want) {
+			t.Errorf(`%s args = %v, want %v`, expected, drop.Args, want)
 		}
 	}
 	for _, diagnostic := range runtypeDiagsOf(response.Diagnostics) {

@@ -16,6 +16,9 @@ const (
 	NonDataNever
 	// NonDataOpaque is a real value with no data form: a Promise, a RegExp or a non-serializable built-in class.
 	NonDataOpaque
+	// NonDataAllSkipped is an object, record, class or union every member or arm of which is skipped (ValueNonData).
+	// NonDataOf never returns it: DataOnly<T> keeps such a value.
+	NonDataAllSkipped
 )
 
 // NonDataOf classifies a node; resolve follows a ref to its node and may be nil when none can be followed.

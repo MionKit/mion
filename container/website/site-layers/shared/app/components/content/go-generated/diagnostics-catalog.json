@@ -385,6 +385,15 @@
       "example": null
     },
     {
+      "code": "validate-all-members-skipped-root",
+      "subsystem": "validation",
+      "level": "devError",
+      "headline": "Type `{type}` can never be validated: every member is dropped ({members}), so the generated function will always fail.",
+      "summary": "Every member of your type is dropped because its value holds no data: functions, symbols, standard library classes with no JSON form, or values made only of those. An object, record or class with nothing left to validate is no data either, and the same goes for a union whose every member is dropped. Inside an object such a value is dropped instead (validate-non-data-property-dropped). Keep at least one data member, or validate the data the dropped members stand for. A written `{}`, an empty interface and an all-optional data interface are data.",
+      "fix": "interface Tagged {\n  label: string; // a data member next to the symbol\n  id: symbol;\n}",
+      "example": "import {createValidateFn} from '@mionjs/run-types';\nexport const isData = createValidateFn<{id: symbol}>();"
+    },
+    {
       "code": "validate-any-accepts-all",
       "subsystem": "validation",
       "level": "info",
@@ -424,8 +433,8 @@
       "code": "validate-non-data-property-dropped",
       "subsystem": "validation",
       "level": "warning",
-      "headline": "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): `validate` drops it, so this property is silently not validated.",
-      "summary": "A property holding a symbol, a `Promise` or a built-in class with no data form (a typed array, `ArrayBuffer`, `URLSearchParams` and similar) is skipped, so `{ id: symbol }` validates as `{}`. The other properties are still checked. A value that holds one inside, like `symbol[]` or `Map<string, symbol>`, cannot be dropped, so the whole type fails with the matching error, such as `validate-symbol-root`.",
+      "headline": "Property `{property}` {reason}, so it holds no data: `validate` drops it, so this property is silently not validated.",
+      "summary": "A property holding a symbol, a `Promise` or a built-in class with no data form (a typed array, `ArrayBuffer`, `URLSearchParams` and similar) is skipped, so `{ id: symbol }` validates as `{}`. The other properties are still checked. A value that holds only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way, and the note says why. When every member is dropped, the whole type fails with `validate-all-members-skipped-root`.",
       "fix": null,
       "example": "import {createValidateFn} from '@mionjs/run-types';\ninterface Box { id: symbol; name: string; }\nexport const isBox = createValidateFn<Box>();"
     },
@@ -470,9 +479,18 @@
       "subsystem": "validation",
       "level": "warning",
       "headline": "Union member(s) of type `{type}` can't be represented as data: `validate` drops them, so the union is validated as its remaining members.",
-      "summary": "Validation drops union members with no data form (a symbol, a function, a `Promise`, or a built-in class that is not data), so `Date | symbol` validates as `Date`. If no member has a data form, the whole type fails with `validate-non-data-root`, `validate-symbol-root` or `validate-function-root`.",
+      "summary": "Validation drops union members with no data form (a symbol, a function, a `Promise`, or a built-in class that is not data), so `Date | symbol` validates as `Date`. A member holding only such values inside, like `symbol[]`, is dropped too. If no member has a data form, the whole type fails with `validate-all-members-skipped-root`.",
       "fix": null,
       "example": "import {createValidateFn} from '@mionjs/run-types';\nexport const isData = createValidateFn<Date | symbol>();"
+    },
+    {
+      "code": "validation-errors-all-members-skipped-root",
+      "subsystem": "validation",
+      "level": "devError",
+      "headline": "Type `{type}` can never be validated: every member is dropped ({members}), so the generated function will always fail.",
+      "summary": "Every member of your type is dropped because its value holds no data: functions, symbols, standard library classes with no JSON form, or values made only of those. An object, record or class with nothing left to validate is no data either, and the same goes for a union whose every member is dropped. Inside an object such a value is dropped instead (validation-errors-non-data-property-dropped). Keep at least one data member, or validate the data the dropped members stand for. A written `{}`, an empty interface and an all-optional data interface are data.",
+      "fix": "interface Tagged {\n  label: string; // a data member next to the symbol\n  id: symbol;\n}",
+      "example": "import {createGetValidationErrorsFn} from '@mionjs/run-types';\nexport const errorsOf = createGetValidationErrorsFn<{id: symbol}>();"
     },
     {
       "code": "validation-errors-any-accepts-all",
@@ -514,8 +532,8 @@
       "code": "validation-errors-non-data-property-dropped",
       "subsystem": "validation",
       "level": "warning",
-      "headline": "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): `validationErrors` drops it, so this property is silently not checked.",
-      "summary": "Same as `validate-non-data-property-dropped`, for `createGetValidationErrorsFn`. A property holding a symbol, a `Promise` or a built-in class with no data form (a typed array, `ArrayBuffer`, `URLSearchParams` and similar) is left out of the error report, and the other properties are still checked. A value that holds one inside, like `symbol[]` or `Map<string, symbol>`, cannot be dropped, so the whole type fails with the matching error, such as `validation-errors-symbol-root`.",
+      "headline": "Property `{property}` {reason}, so it holds no data: `validationErrors` drops it, so this property is silently not checked.",
+      "summary": "Same as `validate-non-data-property-dropped`, for `createGetValidationErrorsFn`. A property holding a symbol, a `Promise` or a built-in class with no data form (a typed array, `ArrayBuffer`, `URLSearchParams` and similar) is left out of the error report, and the other properties are still checked. A value that holds only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way. When every member is dropped, the whole type fails with `validation-errors-all-members-skipped-root`.",
       "fix": null,
       "example": "import {createGetValidationErrorsFn} from '@mionjs/run-types';\ninterface Box { id: symbol; name: string; }\nexport const errorsOf = createGetValidationErrorsFn<Box>();"
     },
@@ -583,6 +601,24 @@
       "example": "import {createValidateFn} from '@mionjs/run-types';\ninterface Settings { ok: number; __proto__: string }\nexport const isSettings = createValidateFn<Settings>();"
     },
     {
+      "code": "json-prepare-all-members-skipped-root",
+      "subsystem": "serialization",
+      "level": "devError",
+      "headline": "Type `{type}` can never be encoded to JSON: every member is dropped ({members}), so the generated function will always fail.",
+      "summary": "Every member of your type is dropped because its value holds no data: functions, symbols, standard library classes with no JSON form, or values made only of those. An object, record or class with nothing left to encode is no data either, and the same goes for a union whose every member is dropped. Inside an object such a value is dropped instead (json-prepare-non-data-property-dropped). Keep at least one data member, or encode the data the dropped members stand for. A written `{}`, an empty interface and an all-optional data interface are data.",
+      "fix": "interface Tagged {\n  label: string; // a data member next to the symbol\n  id: symbol;\n}",
+      "example": null
+    },
+    {
+      "code": "json-prepare-clone-all-members-skipped-root",
+      "subsystem": "serialization",
+      "level": "devError",
+      "headline": "Type `{type}` can never be encoded to JSON: every member is dropped ({members}), so the generated function will always fail.",
+      "summary": "Every member of your type is dropped because its value holds no data: functions, symbols, standard library classes with no JSON form, or values made only of those. An object, record or class with nothing left to encode is no data either, and the same goes for a union whose every member is dropped. Inside an object such a value is dropped instead (json-prepare-clone-non-data-property-dropped). Keep at least one data member, or encode the data the dropped members stand for. A written `{}`, an empty interface and an all-optional data interface are data.",
+      "fix": "interface Tagged {\n  label: string; // a data member next to the symbol\n  id: symbol;\n}",
+      "example": null
+    },
+    {
       "code": "json-prepare-clone-function-property-dropped",
       "subsystem": "serialization",
       "level": "warning",
@@ -622,8 +658,8 @@
       "code": "json-prepare-clone-non-data-property-dropped",
       "subsystem": "serialization",
       "level": "warning",
-      "headline": "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON encoder drops it, so this property is silently not encoded.",
-      "summary": "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding such a value inside an array or a Map, like `symbol[]` or `Map<string, symbol>`, cannot be dropped: you get an error instead (such as json-prepare-clone-symbol-root), and the encoder always fails.",
+      "headline": "Property `{property}` {reason}, so it holds no data: the JSON encoder drops it, so this property is silently not encoded.",
+      "summary": "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way, and the note says why. When every member is dropped, you get json-prepare-clone-all-members-skipped-root instead, and the encoder always fails.",
       "fix": null,
       "example": null
     },
@@ -668,7 +704,7 @@
       "subsystem": "serialization",
       "level": "warning",
       "headline": "Union member(s) of type `{type}` can't be represented as data: the JSON encoder drops them, so the union is encoded as its remaining members.",
-      "summary": "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. If every member is dropped, you get the error for the whole type instead (such as json-prepare-clone-symbol-root), and the encoder always fails.",
+      "summary": "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. A member holding only such values inside, like `symbol[]`, is dropped too. If every member is dropped, you get json-prepare-clone-all-members-skipped-root instead, and the encoder always fails.",
       "fix": null,
       "example": null
     },
@@ -712,8 +748,8 @@
       "code": "json-prepare-non-data-property-dropped",
       "subsystem": "serialization",
       "level": "warning",
-      "headline": "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON encoder drops it, so this property is silently not encoded.",
-      "summary": "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding such a value inside an array or a Map, like `symbol[]` or `Map<string, symbol>`, cannot be dropped: you get an error instead (such as json-prepare-symbol-root), and the encoder always fails.",
+      "headline": "Property `{property}` {reason}, so it holds no data: the JSON encoder drops it, so this property is silently not encoded.",
+      "summary": "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way, and the note says why. When every member is dropped, you get json-prepare-all-members-skipped-root instead, and the encoder always fails.",
       "fix": null,
       "example": null
     },
@@ -758,8 +794,17 @@
       "subsystem": "serialization",
       "level": "warning",
       "headline": "Union member(s) of type `{type}` can't be represented as data: the JSON encoder drops them, so the union is encoded as its remaining members.",
-      "summary": "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. If every member is dropped, you get the error for the whole type instead (such as json-prepare-symbol-root), and the encoder always fails.",
+      "summary": "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. A member holding only such values inside, like `symbol[]`, is dropped too. If every member is dropped, you get json-prepare-all-members-skipped-root instead, and the encoder always fails.",
       "fix": null,
+      "example": null
+    },
+    {
+      "code": "json-restore-all-members-skipped-root",
+      "subsystem": "serialization",
+      "level": "devError",
+      "headline": "Type `{type}` can never be decoded from JSON: every member is dropped ({members}), so the generated function will always fail.",
+      "summary": "Every member of your type is dropped because its value holds no data: functions, symbols, standard library classes with no JSON form, or values made only of those. An object, record or class with nothing left to decode is no data either, and the same goes for a union whose every member is dropped. Inside an object such a value is dropped instead (json-restore-non-data-property-dropped). Keep at least one data member, or decode the data the dropped members stand for. A written `{}`, an empty interface and an all-optional data interface are data.",
+      "fix": "interface Tagged {\n  label: string; // a data member next to the symbol\n  id: symbol;\n}",
       "example": null
     },
     {
@@ -802,8 +847,8 @@
       "code": "json-restore-non-data-property-dropped",
       "subsystem": "serialization",
       "level": "warning",
-      "headline": "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON decoder drops it, so this property is silently not decoded.",
-      "summary": "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the decoder drops it and leaves the rest of the object alone: `{a: symbol}` decodes as `{}`. A property holding such a value inside an array or a Map, like `symbol[]` or `Map<string, symbol>`, cannot be dropped: you get an error instead (such as json-restore-symbol-root), and the decoder always fails.",
+      "headline": "Property `{property}` {reason}, so it holds no data: the JSON decoder drops it, so this property is silently not decoded.",
+      "summary": "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the decoder drops it and leaves the rest of the object alone: `{a: symbol}` decodes as `{}`. A property holding only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way, and the note says why. When every member is dropped, you get json-restore-all-members-skipped-root instead, and the decoder always fails.",
       "fix": null,
       "example": null
     },
@@ -848,7 +893,7 @@
       "subsystem": "serialization",
       "level": "warning",
       "headline": "Union member(s) of type `{type}` can't be represented as data: the JSON decoder drops them, so the union is decoded as its remaining members.",
-      "summary": "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the decoder drops them from the union: `Date | symbol` decodes as `Date`. If every member is dropped, you get the error for the whole type instead (such as json-restore-symbol-root), and the decoder always fails.",
+      "summary": "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the decoder drops them from the union: `Date | symbol` decodes as `Date`. A member holding only such values inside, like `symbol[]`, is dropped too. If every member is dropped, you get json-restore-all-members-skipped-root instead, and the decoder always fails.",
       "fix": null,
       "example": null
     },

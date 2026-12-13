@@ -90,8 +90,8 @@ export const encode = createJsonEncoderFn<Bookmark>(undefined, {strategy: 'mutat
 		if drop.Severity != diagnostics.SeverityWarning {
 			t.Errorf("%s severity = %v, want Warning (the object still validates without the property)", expected, drop.Severity)
 		}
-		if len(drop.Args) != 1 || drop.Args[0] != "link" {
-			t.Errorf(`%s args = %v, want ["link"] (the dropped property)`, expected, drop.Args)
+		if want := []string{"link", "has type `URLSearchParams`"}; !slices.Equal(drop.Args, want) {
+			t.Errorf(`%s args = %v, want %v (the dropped property, then why)`, expected, drop.Args, want)
 		}
 	}
 	// The drop is a PROPERTY-position warning, so no root error may fire: the
@@ -250,8 +250,9 @@ func checkPlatformDiagnostics(t *testing.T, byFile map[string][]diagnostics.Diag
 			if drop.Severity != entry.dropSeverity {
 				t.Errorf("%s: %s severity = %v, want %v", file, entry.drop, drop.Severity, entry.dropSeverity)
 			}
-			if len(drop.Args) != 1 || !strings.Contains(drop.Args[0], "field") {
-				t.Errorf("%s: %s args = %v, want the property name", file, entry.drop, drop.Args)
+			// A non-data drop adds why after the name; removeUnknownKeys' note names only the member.
+			if len(drop.Args) == 0 || !strings.Contains(drop.Args[0], "field") || (len(drop.Args) == 2 && !strings.HasPrefix(drop.Args[1], "has type `")) || len(drop.Args) > 2 {
+				t.Errorf("%s: %s args = %v, want the property name, then why", file, entry.drop, drop.Args)
 			}
 			for _, root := range []string{diagnostics.CodeVLNonSerializableRoot, diagnostics.CodePJNonSerializableRoot, diagnostics.CodeRJNonSerializableRoot} {
 				if _, ok := seen[root]; ok {

@@ -20,9 +20,29 @@ func nonDataOf(resolved *reflection.RunType, ctx *EmitContext) reflection.NonDat
 	return reflection.NonDataOf(resolved, ctx.ResolveRef)
 }
 
-// isStrippedUnionMember reports whether a resolved member is one DataOnly projects to `never`.
+// ctxResolver is ctx's ref resolution, nil without a ctx.
+func ctxResolver(ctx *EmitContext) RefResolver {
+	if ctx == nil {
+		return nil
+	}
+	return ctx.ResolveRef
+}
+
+// valueNonData is reflection.ValueNonData with the walk's own ref resolution.
+func valueNonData(resolved *reflection.RunType, ctx *EmitContext) reflection.NonData {
+	if ctx == nil {
+		return reflection.ValueNonData(resolved, nil)
+	}
+	return reflection.ValueNonData(resolved, ctx.ResolveRef)
+}
+
+// isStrippedUnionMember reports a value no family writes, skipped wherever it can be (reflection.ValueNonData).
+// A KeepsNestedNonData family skips only a value that is itself non-data (reflection.NonDataOf).
 func isStrippedUnionMember(resolved *reflection.RunType, ctx *EmitContext) bool {
-	return nonDataOf(resolved, ctx) != reflection.Data
+	if ctx.keepsNestedNonData() {
+		return nonDataOf(resolved, ctx) != reflection.Data
+	}
+	return valueNonData(resolved, ctx) != reflection.Data
 }
 
 // isCallableValue reports a value DataOnly strips as a function, an interface with a call signature included.
@@ -30,8 +50,8 @@ func isCallableValue(resolved *reflection.RunType, ctx *EmitContext) bool {
 	return nonDataOf(resolved, ctx) == reflection.NonDataFunction
 }
 
-// strippedPropertyDrop reports whether a property drops with a Warning while the object serializes (`{a: symbol}` -> `{}`).
-// False for a value DataOnly keeps (`{a: symbol[]}`): the caller compiles it and the CodeNS makes the object alwaysThrow.
+// strippedPropertyDrop reports whether a property drops with a note while the object serializes: `{a: symbol}` and
+// `{a: symbol[]}` both become `{}`.
 func strippedPropertyDrop(resolved *reflection.RunType, name string, ctx *EmitContext) bool {
 	// A name that can never be a property drops whatever its value is (reflection.UnsafePropertyNames).
 	if reflection.IsUnsafePropertyName(name) {
@@ -48,17 +68,30 @@ func strippedPropertyDrop(resolved *reflection.RunType, name string, ctx *EmitCo
 	if isCallableValue(resolved, ctx) {
 		ctx.EmitDiagnosticSlot(SlotFunctionPropDropped, name)
 	} else {
-		ctx.EmitDiagnosticSlot(SlotNonSerializablePropDropped, name)
+		ctx.EmitDiagnosticSlot(SlotNonSerializablePropDropped, nonDataDropArgs(name, resolved, ctx)...)
 	}
 	return true
 }
 
-// indexSignatureValueDrop reports whether an index signature's value is a function, dropped with the family's `-function-property-dropped` note.
+// nonDataDropArgs is a non-data drop note's args: the member's label, then why its value holds no data.
+// removeUnknownKeys' note names only the member.
+func nonDataDropArgs(label string, resolved *reflection.RunType, ctx *EmitContext) []string {
+	if ctx.keepsNestedNonData() {
+		return []string{label}
+	}
+	return []string{label, nonDataReason(resolved, ctxResolver(ctx))}
+}
+
+// indexSignatureValueDrop reports whether an index signature's value carries no data, dropped with the family's note.
 func indexSignatureValueDrop(signature, resolved *reflection.RunType, ctx *EmitContext) bool {
-	if !isCallableValue(resolved, ctx) {
+	if !isStrippedUnionMember(resolved, ctx) {
 		return false
 	}
-	ctx.EmitDiagnosticSlot(SlotFunctionPropDropped, indexSignatureLabel(signature, ctx))
+	if isCallableValue(resolved, ctx) {
+		ctx.EmitDiagnosticSlot(SlotFunctionPropDropped, indexSignatureLabel(signature, ctx))
+	} else {
+		ctx.EmitDiagnosticSlot(SlotNonSerializablePropDropped, nonDataDropArgs(indexSignatureLabel(signature, ctx), resolved, ctx)...)
+	}
 	return true
 }
 
@@ -73,15 +106,7 @@ func symbolKeyedIndexSignatureDrop(signature *reflection.RunType, ctx *EmitConte
 
 // indexSignatureLabel names an index signature the way the user wrote it, `[key: string]`.
 func indexSignatureLabel(signature *reflection.RunType, ctx *EmitContext) string {
-	if index := ctx.ResolveRef(signature.Index); index != nil {
-		switch index.Kind {
-		case reflection.KindString:
-			return "[key: string]"
-		case reflection.KindNumber:
-			return "[key: number]"
-		}
-	}
-	return "[key]"
+	return indexSignatureText(signature, ctxResolver(ctx))
 }
 
 // strippedMemberLabel names a dropped union member for its Warning's {0}, in the user's type vocabulary.
@@ -105,7 +130,11 @@ func strippedMemberLabel(resolved *reflection.RunType, ctx *EmitContext) string 
 		}
 		return "non-serializable value"
 	}
-	return "value"
+	if valueNonData(resolved, ctx) == reflection.Data {
+		return "value"
+	}
+	// An arm that only holds non-data, like an object whose every member is dropped.
+	return nonDataTypeLabel(resolved, ctxResolver(ctx)) + " (" + nonDataReason(resolved, ctxResolver(ctx)) + ")"
 }
 
 // dataOnlyUnionMembers returns the union's member refs with DataOnly-stripped members removed.

@@ -16,7 +16,7 @@ function prop(name: string, shape: TypeShape): PropShape {
 }
 const typedArray: TypeShape = {kind: 'typedarray', name: 'Uint8Array'};
 
-/** `{p0: Uint8Array; p1: ArrayBuffer; p2: SharedArrayBuffer; p3: DataView}` **/
+/** `{p0: Uint8Array; p1: ArrayBuffer; p2: SharedArrayBuffer; p3: DataView; p4: boolean}`: `p4` keeps it data. **/
 const allFour: GeneratedType = {
   decls: [],
   root: {
@@ -26,6 +26,7 @@ const allFour: GeneratedType = {
       prop('p1', {kind: 'arraybuffer'}),
       prop('p2', {kind: 'sharedarraybuffer'}),
       prop('p3', {kind: 'dataview'}),
+      prop('p4', {kind: 'boolean'}),
     ],
   },
 };
@@ -55,9 +56,10 @@ describe('jsonMaxBytes of a type carrying a binary view', () => {
           p1: new ArrayBuffer(8),
           p2: new SharedArrayBuffer(8),
           p3: new DataView(new ArrayBuffer(8)),
+          p4: true,
         };
-        // the encoder drops all four: an empty object on the wire, well under the bound
-        expect(compiled.wired.jsonEncode!(value)).toBe('{}');
+        // the encoder drops all four views: only `p4` on the wire, well under the bound
+        expect(compiled.wired.jsonEncode!(value)).toBe('{"p4":true}');
         // the wire-shaped stringify agrees; the raw one does not, which is the whole point
         expect(utf8(stringifyWire(value))).toBeLessThanOrEqual(bound);
         expect(utf8(JSON.stringify(value))).toBeGreaterThan(bound);

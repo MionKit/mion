@@ -112,7 +112,7 @@ const sample: User = {id: 1, createdAt: new Date()};
 func TestScriptcMode_AllowsCloneAndCompactStrategies(t *testing.T) {
 	source := `import {createParseFn, createJsonParseFn, createJsonEncoderFn, createJsonDecoderFn, createPrepareForJsonFn, createRestoreFromJsonFn, createValidateFn} from '@mionjs/run-types';
 interface User { id: number; name: string; createdAt: Date; tags: string[]; meta: Map<string, number>; seen: Set<string>; pair: [string, number] }
-interface Builtins { pattern: RegExp; bytes: Uint8Array }
+interface Builtins { id: string; pattern: RegExp; bytes: Uint8Array }
 export const p1 = createParseFn<User>();
 export const p2 = createJsonParseFn<User>(undefined, {strategy: 'compact'});
 export const e1 = createJsonEncoderFn<User>();
@@ -324,6 +324,36 @@ func assertNoDataUnionPropertyDropped(t *testing.T, resp protocol.Response) {
 	}
 	if strings.Contains(all, "v.x") || strings.Contains(all, "= never;") {
 		t.Errorf("no function should read x or type a value never:\n%s", all)
+	}
+}
+
+// TestScriptcWire_HeldNonDataProperty_StaticForm: a property holding non-data deeper inside drops from the typed wire.
+func TestScriptcWire_HeldNonDataProperty_StaticForm(t *testing.T) {
+	assertHeldNonDataPropertyDropped(t, scanWithTarget(t, `import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';
+export const enc = createJsonEncoderFn<{a: string; b: symbol[]; c: Map<string, () => void>}>();
+export const dec = createJsonDecoderFn<{a: string; b: symbol[]; c: Map<string, () => void>}>();
+`, constants.TargetScriptc))
+}
+
+// TestScriptcWire_HeldNonDataProperty_ValueForm: the value form types the wire the same way.
+func TestScriptcWire_HeldNonDataProperty_ValueForm(t *testing.T) {
+	assertHeldNonDataPropertyDropped(t, scanWithTarget(t, `import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';
+const holder: {a: string; b: symbol[]; c: Map<string, () => void>} = {a: 'x', b: [], c: new Map()};
+export const enc = createJsonEncoderFn(holder);
+export const dec = createJsonDecoderFn(holder);
+`, constants.TargetScriptc))
+}
+
+func assertHeldNonDataPropertyDropped(t *testing.T, resp protocol.Response) {
+	t.Helper()
+	all := strings.Join(sortedModuleBodies(resp.EntryModules), "\n")
+	if !strings.Contains(all, "= {a: string};") {
+		t.Errorf("the wire type should keep only a:\n%s", all)
+	}
+	for _, unwanted := range []string{"v.b", "v.c", "unknown", "(v: any)", "-root]"} {
+		if strings.Contains(all, unwanted) {
+			t.Errorf("no module should contain %q:\n%s", unwanted, all)
+		}
 	}
 }
 

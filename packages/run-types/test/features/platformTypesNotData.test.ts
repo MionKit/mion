@@ -50,9 +50,12 @@ describe('platform types are not data', () => {
   });
 
   it('Blob and Request are taken whole in every family, not walked', () => {
-    const validate = createValidateFn<{blob: Blob; request: Request}>();
-    expect(validate({blob: new Blob(['x']), request: new Request('https://mion.io')})).toBe(true);
-    expect(validate({blob: 1, request: 'nope'})).toBe(true);
+    const validate = createValidateFn<{id: number; blob: Blob; request: Request}>();
+    expect(validate({id: 1, blob: new Blob(['x']), request: new Request('https://mion.io')})).toBe(true);
+    expect(validate({id: 1, blob: 1, request: 'nope'})).toBe(true);
+    // Nothing is left to validate once both drop.
+    // @mion-downgrade-error validate-all-members-skipped-root
+    expect(() => createValidateFn<{blob: Blob; request: Request}>()).toThrow(/validate-all-members-skipped-root/);
     const encode = createJsonEncoderFn<{id: number; response: Response}>(undefined, {strategy: 'clone'});
     expect(JSON.parse(encode({id: 1, response: new Response()}) as string)).toEqual({id: 1});
     const decode = createJsonDecoderFn<{id: number; blob: Blob}>();

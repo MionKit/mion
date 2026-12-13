@@ -8,6 +8,7 @@ const (
 	CodeVLNonSerializableRoot     = "validate-non-data-root"
 	CodeVLSymbolRoot              = "validate-symbol-root"
 	CodeVLFunctionRoot            = "validate-function-root"
+	CodeVLAllSkippedRoot          = "validate-all-members-skipped-root"
 	CodeVLFunctionPropDropped     = "validate-function-property-dropped"
 	CodeVLMethodDropped           = "validate-method-dropped"
 	CodeVLStaticDropped           = "validate-static-dropped"
@@ -22,6 +23,7 @@ const (
 	CodeVENonSerializableRoot     = "validation-errors-non-data-root"
 	CodeVESymbolRoot              = "validation-errors-symbol-root"
 	CodeVEFunctionRoot            = "validation-errors-function-root"
+	CodeVEAllSkippedRoot          = "validation-errors-all-members-skipped-root"
 	CodeVEFunctionPropDropped     = "validation-errors-function-property-dropped"
 	CodeVEMethodDropped           = "validation-errors-method-dropped"
 	CodeVEStaticDropped           = "validation-errors-static-dropped"
@@ -53,6 +55,7 @@ const (
 	CodePJNonSerializableRoot     = "json-prepare-non-data-root"
 	CodePJFunctionRoot            = "json-prepare-function-root"
 	CodePJSymbolRoot              = "json-prepare-symbol-root"
+	CodePJAllSkippedRoot          = "json-prepare-all-members-skipped-root"
 	CodePJFunctionPropDropped     = "json-prepare-function-property-dropped"
 	CodePJMethodDropped           = "json-prepare-method-dropped"
 	CodePJStaticDropped           = "json-prepare-static-dropped"
@@ -67,6 +70,7 @@ const (
 	CodePJSNonSerializableRoot     = "json-prepare-clone-non-data-root"
 	CodePJSFunctionRoot            = "json-prepare-clone-function-root"
 	CodePJSSymbolRoot              = "json-prepare-clone-symbol-root"
+	CodePJSAllSkippedRoot          = "json-prepare-clone-all-members-skipped-root"
 	CodePJSFunctionPropDropped     = "json-prepare-clone-function-property-dropped"
 	CodePJSMethodDropped           = "json-prepare-clone-method-dropped"
 	CodePJSStaticDropped           = "json-prepare-clone-static-dropped"
@@ -81,6 +85,7 @@ const (
 	CodeRJNonSerializableRoot     = "json-restore-non-data-root"
 	CodeRJFunctionRoot            = "json-restore-function-root"
 	CodeRJSymbolRoot              = "json-restore-symbol-root"
+	CodeRJAllSkippedRoot          = "json-restore-all-members-skipped-root"
 	CodeRJFunctionPropDropped     = "json-restore-function-property-dropped"
 	CodeRJMethodDropped           = "json-restore-method-dropped"
 	CodeRJStaticDropped           = "json-restore-static-dropped"
@@ -299,6 +304,50 @@ const bytes: number[] = Array.from(yourBuffer); // not a typed array`,
 			Summary:  "A `symbol`'s identity is lost in JSON, so it cannot be decoded. Use a string instead, often a union of string literals. A symbol property inside an object is dropped instead (json-restore-non-data-property-dropped).",
 			Fix:      "type Status = 'pending' | 'active' | 'done'; // not symbol",
 		},
+		{Code: CodeVLAllSkippedRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
+			Headline: "Type `{type}` can never be validated: every member is dropped ({members}), so the generated function will always fail.",
+			Summary:  "Every member of your type is dropped because its value holds no data: functions, symbols, standard library classes with no JSON form, or values made only of those. An object, record or class with nothing left to validate is no data either, and the same goes for a union whose every member is dropped. Inside an object such a value is dropped instead (validate-non-data-property-dropped). Keep at least one data member, or validate the data the dropped members stand for. A written `{}`, an empty interface and an all-optional data interface are data.",
+			Fix: `interface Tagged {
+  label: string; // a data member next to the symbol
+  id: symbol;
+}`,
+			Example: `import {createValidateFn} from '@mionjs/run-types';
+export const isData = createValidateFn<{id: symbol}>();`,
+		},
+		{Code: CodeVEAllSkippedRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
+			Headline: "Type `{type}` can never be validated: every member is dropped ({members}), so the generated function will always fail.",
+			Summary:  "Every member of your type is dropped because its value holds no data: functions, symbols, standard library classes with no JSON form, or values made only of those. An object, record or class with nothing left to validate is no data either, and the same goes for a union whose every member is dropped. Inside an object such a value is dropped instead (validation-errors-non-data-property-dropped). Keep at least one data member, or validate the data the dropped members stand for. A written `{}`, an empty interface and an all-optional data interface are data.",
+			Fix: `interface Tagged {
+  label: string; // a data member next to the symbol
+  id: symbol;
+}`,
+			Example: `import {createGetValidationErrorsFn} from '@mionjs/run-types';
+export const errorsOf = createGetValidationErrorsFn<{id: symbol}>();`,
+		},
+		{Code: CodePJAllSkippedRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
+			Headline: "Type `{type}` can never be encoded to JSON: every member is dropped ({members}), so the generated function will always fail.",
+			Summary:  "Every member of your type is dropped because its value holds no data: functions, symbols, standard library classes with no JSON form, or values made only of those. An object, record or class with nothing left to encode is no data either, and the same goes for a union whose every member is dropped. Inside an object such a value is dropped instead (json-prepare-non-data-property-dropped). Keep at least one data member, or encode the data the dropped members stand for. A written `{}`, an empty interface and an all-optional data interface are data.",
+			Fix: `interface Tagged {
+  label: string; // a data member next to the symbol
+  id: symbol;
+}`,
+		},
+		{Code: CodePJSAllSkippedRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
+			Headline: "Type `{type}` can never be encoded to JSON: every member is dropped ({members}), so the generated function will always fail.",
+			Summary:  "Every member of your type is dropped because its value holds no data: functions, symbols, standard library classes with no JSON form, or values made only of those. An object, record or class with nothing left to encode is no data either, and the same goes for a union whose every member is dropped. Inside an object such a value is dropped instead (json-prepare-clone-non-data-property-dropped). Keep at least one data member, or encode the data the dropped members stand for. A written `{}`, an empty interface and an all-optional data interface are data.",
+			Fix: `interface Tagged {
+  label: string; // a data member next to the symbol
+  id: symbol;
+}`,
+		},
+		{Code: CodeRJAllSkippedRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
+			Headline: "Type `{type}` can never be decoded from JSON: every member is dropped ({members}), so the generated function will always fail.",
+			Summary:  "Every member of your type is dropped because its value holds no data: functions, symbols, standard library classes with no JSON form, or values made only of those. An object, record or class with nothing left to decode is no data either, and the same goes for a union whose every member is dropped. Inside an object such a value is dropped instead (json-restore-non-data-property-dropped). Keep at least one data member, or decode the data the dropped members stand for. A written `{}`, an empty interface and an all-optional data interface are data.",
+			Fix: `interface Tagged {
+  label: string; // a data member next to the symbol
+  id: symbol;
+}`,
+		},
 		{Code: CodeRUKUnionRoot, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "RunType root-position error",
 			Headline: "`removeUnknownKeys` does not support unions with object members: the emitter cannot know which declared shape to rebuild at runtime.",
 			Summary:  "`removeUnknownKeys` rebuilds a value from its declared shape, and for a union of objects it cannot tell which member the value matches, so the function throws rather than keep unknown keys. Narrow the value first and use one `createRemoveUnknownKeysFn<Member>()` per member, or turn the union into one object with optional properties.",
@@ -339,10 +388,9 @@ export const removePetKeys = createRemoveUnknownKeysFn<Pet>();`,
 	// unknown-keys-function-shared / unknown-keys-non-data-shared stay LevelWarning: a clone that SHARES a value with the original is a surprise, not a drop.
 	// The `-union-member-dropped` codes are the DataOnly union-member drop (`Date | symbol` acts as `Date`);
 	// validationErrors has none, its union arm delegates to validate so the user sees validate-union-member-dropped.
-	// The `-non-data-property-dropped` codes are the DataOnly PROPERTY drop: a property whose VALUE is directly non-data
-	// (function-valued props keep using `-function-property-dropped`) is dropped, so `{a: symbol}` acts as `{}`. A value that
-	// is only STRUCTURALLY unserializable (symbol[], Map<string, symbol>) is NOT dropped, since
-	// DataOnly keeps it as `never[]`, and the family throws at root instead.
+	// The `-non-data-property-dropped` codes drop a property whose VALUE holds no data, directly or deeper inside
+	// (symbol, symbol[], Map<string, symbol>, {s: symbol}); function-valued props keep `-function-property-dropped`.
+	// Args: [property, reason]. DataOnly keeps the deeper ones as `never[]`: the wire the encoders write wins.
 	for _, definition := range []Definition{
 		{Code: CodeVLFunctionPropDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` is a function: `validate` does not handle function values, so this property is silently not validated.",
@@ -393,7 +441,7 @@ export const isOrder = createValidateFn<Order>();`,
 		},
 		{Code: CodeVLUnionMemberDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Union member(s) of type `{type}` can't be represented as data: `validate` drops them, so the union is validated as its remaining members.",
-			Summary:  "Validation drops union members with no data form (a symbol, a function, a `Promise`, or a built-in class that is not data), so `Date | symbol` validates as `Date`. If no member has a data form, the whole type fails with `validate-non-data-root`, `validate-symbol-root` or `validate-function-root`.",
+			Summary:  "Validation drops union members with no data form (a symbol, a function, a `Promise`, or a built-in class that is not data), so `Date | symbol` validates as `Date`. A member holding only such values inside, like `symbol[]`, is dropped too. If no member has a data form, the whole type fails with `validate-all-members-skipped-root`.",
 			Example: `import {createValidateFn} from '@mionjs/run-types';
 export const isData = createValidateFn<Date | symbol>();`,
 			NestedExample: `import {createValidateFn} from '@mionjs/run-types';
@@ -401,8 +449,8 @@ interface Event { at: Date | symbol }
 export const isEvent = createValidateFn<Event>();`,
 		},
 		{Code: CodeVLNonSerializablePropDrop, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
-			Headline: "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): `validate` drops it, so this property is silently not validated.",
-			Summary:  "A property holding a symbol, a `Promise` or a built-in class with no data form (a typed array, `ArrayBuffer`, `URLSearchParams` and similar) is skipped, so `{ id: symbol }` validates as `{}`. The other properties are still checked. A value that holds one inside, like `symbol[]` or `Map<string, symbol>`, cannot be dropped, so the whole type fails with the matching error, such as `validate-symbol-root`.",
+			Headline: "Property `{property}` {reason}, so it holds no data: `validate` drops it, so this property is silently not validated.",
+			Summary:  "A property holding a symbol, a `Promise` or a built-in class with no data form (a typed array, `ArrayBuffer`, `URLSearchParams` and similar) is skipped, so `{ id: symbol }` validates as `{}`. The other properties are still checked. A value that holds only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way, and the note says why. When every member is dropped, the whole type fails with `validate-all-members-skipped-root`.",
 			Example: `import {createValidateFn} from '@mionjs/run-types';
 interface Box { id: symbol; name: string; }
 export const isBox = createValidateFn<Box>();`,
@@ -450,8 +498,8 @@ export const errorsOf = createGetValidationErrorsFn<App>();`,
 }`,
 		},
 		{Code: CodeVENonSerializablePropDrop, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
-			Headline: "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): `validationErrors` drops it, so this property is silently not checked.",
-			Summary:  "Same as `validate-non-data-property-dropped`, for `createGetValidationErrorsFn`. A property holding a symbol, a `Promise` or a built-in class with no data form (a typed array, `ArrayBuffer`, `URLSearchParams` and similar) is left out of the error report, and the other properties are still checked. A value that holds one inside, like `symbol[]` or `Map<string, symbol>`, cannot be dropped, so the whole type fails with the matching error, such as `validation-errors-symbol-root`.",
+			Headline: "Property `{property}` {reason}, so it holds no data: `validationErrors` drops it, so this property is silently not checked.",
+			Summary:  "Same as `validate-non-data-property-dropped`, for `createGetValidationErrorsFn`. A property holding a symbol, a `Promise` or a built-in class with no data form (a typed array, `ArrayBuffer`, `URLSearchParams` and similar) is left out of the error report, and the other properties are still checked. A value that holds only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way. When every member is dropped, the whole type fails with `validation-errors-all-members-skipped-root`.",
 			Example: `import {createGetValidationErrorsFn} from '@mionjs/run-types';
 interface Box { id: symbol; name: string; }
 export const errorsOf = createGetValidationErrorsFn<Box>();`,
@@ -480,11 +528,11 @@ export const errorsOf = createGetValidationErrorsFn<Shelf>();`,
 		},
 		{Code: CodePJUnionMemberDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Union member(s) of type `{type}` can't be represented as data: the JSON encoder drops them, so the union is encoded as its remaining members.",
-			Summary:  "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. If every member is dropped, you get the error for the whole type instead (such as json-prepare-symbol-root), and the encoder always fails.",
+			Summary:  "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. A member holding only such values inside, like `symbol[]`, is dropped too. If every member is dropped, you get json-prepare-all-members-skipped-root instead, and the encoder always fails.",
 		},
 		{Code: CodePJNonSerializablePropDrop, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
-			Headline: "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON encoder drops it, so this property is silently not encoded.",
-			Summary:  "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding such a value inside an array or a Map, like `symbol[]` or `Map<string, symbol>`, cannot be dropped: you get an error instead (such as json-prepare-symbol-root), and the encoder always fails.",
+			Headline: "Property `{property}` {reason}, so it holds no data: the JSON encoder drops it, so this property is silently not encoded.",
+			Summary:  "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way, and the note says why. When every member is dropped, you get json-prepare-all-members-skipped-root instead, and the encoder always fails.",
 		},
 		{Code: CodePJSFunctionPropDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` is a function: the JSON encoder does not handle function values, so this property is silently not encoded.",
@@ -507,11 +555,11 @@ export const errorsOf = createGetValidationErrorsFn<Shelf>();`,
 		},
 		{Code: CodePJSUnionMemberDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Union member(s) of type `{type}` can't be represented as data: the JSON encoder drops them, so the union is encoded as its remaining members.",
-			Summary:  "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. If every member is dropped, you get the error for the whole type instead (such as json-prepare-clone-symbol-root), and the encoder always fails.",
+			Summary:  "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the encoder drops them from the union: `Date | symbol` encodes as `Date`. A member holding only such values inside, like `symbol[]`, is dropped too. If every member is dropped, you get json-prepare-clone-all-members-skipped-root instead, and the encoder always fails.",
 		},
 		{Code: CodePJSNonSerializablePropDrop, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
-			Headline: "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON encoder drops it, so this property is silently not encoded.",
-			Summary:  "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding such a value inside an array or a Map, like `symbol[]` or `Map<string, symbol>`, cannot be dropped: you get an error instead (such as json-prepare-clone-symbol-root), and the encoder always fails.",
+			Headline: "Property `{property}` {reason}, so it holds no data: the JSON encoder drops it, so this property is silently not encoded.",
+			Summary:  "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the encoder drops it and leaves the rest of the object alone: `{a: symbol}` encodes as `{}`. A property holding only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way, and the note says why. When every member is dropped, you get json-prepare-clone-all-members-skipped-root instead, and the encoder always fails.",
 		},
 		{Code: CodeRJFunctionPropDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` is a function: the JSON decoder does not handle function values, so this property is silently not decoded.",
@@ -534,11 +582,11 @@ export const errorsOf = createGetValidationErrorsFn<Shelf>();`,
 		},
 		{Code: CodeRJUnionMemberDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Union member(s) of type `{type}` can't be represented as data: the JSON decoder drops them, so the union is decoded as its remaining members.",
-			Summary:  "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the decoder drops them from the union: `Date | symbol` decodes as `Date`. If every member is dropped, you get the error for the whole type instead (such as json-restore-symbol-root), and the decoder always fails.",
+			Summary:  "Symbols, functions, `never`, `Promise`, `RegExp` and standard library classes such as `URLSearchParams` or typed arrays have no JSON form, so the decoder drops them from the union: `Date | symbol` decodes as `Date`. A member holding only such values inside, like `symbol[]`, is dropped too. If every member is dropped, you get json-restore-all-members-skipped-root instead, and the decoder always fails.",
 		},
 		{Code: CodeRJNonSerializablePropDrop, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
-			Headline: "Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON decoder drops it, so this property is silently not decoded.",
-			Summary:  "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the decoder drops it and leaves the rest of the object alone: `{a: symbol}` decodes as `{}`. A property holding such a value inside an array or a Map, like `symbol[]` or `Map<string, symbol>`, cannot be dropped: you get an error instead (such as json-restore-symbol-root), and the decoder always fails.",
+			Headline: "Property `{property}` {reason}, so it holds no data: the JSON decoder drops it, so this property is silently not decoded.",
+			Summary:  "A property holding a symbol, `never`, a `Promise`, a `RegExp` or a standard library class such as a typed array, `ArrayBuffer`, `URLSearchParams` or `Intl.DateTimeFormat` has no JSON form, so the decoder drops it and leaves the rest of the object alone: `{a: symbol}` decodes as `{}`. A property holding only such values inside, like `symbol[]`, `Map<string, symbol>` or `{s: symbol}`, is dropped the same way, and the note says why. When every member is dropped, you get json-restore-all-members-skipped-root instead, and the decoder always fails.",
 		},
 		{Code: CodeRUKMethodDropped, Family: FamilyRunType, Level: LevelInfo, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Method or accessor `{member}` is not copied: the copy keeps the input's prototype, so it still works.",

@@ -55,22 +55,22 @@ export const OTHERS = {
   non_serializable_interface: {
     title: 'Int8Array in interface',
     description:
-      'An interface member of a directly non-serializable type (`Int8Array`) is DROPPED, matching `DataOnly<{a: Int8Array}>` = `{}`: every encoder serializes the remaining shape and the member round-trips away (a build-time `-non-data-property-dropped` Warning flags the drop). This differs from a non-serializable ARRAY / TUPLE slot, which propagates and alwaysThrows.',
+      'An interface member of a non-serializable type (`Int8Array`) is DROPPED, matching `DataOnly<{a: Int8Array; b: string}>` = `{b: string}`: every encoder serializes the remaining shape and the member round-trips away (a build-time `-non-data-property-dropped` Warning flags the drop). A ROOT array or tuple of them cannot drop anything and alwaysThrows; an object whose every member drops alwaysThrows too (`-all-members-skipped-root`).',
     serializeNotes: [
       'The `a` member is directly DataOnly-stripped, so it is dropped from the serialized form across every strategy. The mutate path `delete`s it so `JSON.stringify` cannot leak the typed array as a plain object — its output matches clone.',
       'No value-first builder can express the `Int8Array` member, so the schema variants stay not-supported.',
     ],
-    mutateEncoder: () => createJsonEncoderFn<{a: Int8Array}>(undefined, {strategy: 'mutate'}),
-    cloneEncoder: () => createJsonEncoderFn<{a: Int8Array}>(undefined, {strategy: 'clone'}),
-    compactEncoder: () => createJsonEncoderFn<{a: Int8Array}>(undefined, {strategy: 'compact'}),
-    cloneDecoder: () => createJsonDecoderFn<{a: Int8Array}>(),
-    mutateDecoder: () => createJsonDecoderFn<{a: Int8Array}>(undefined, {strategy: 'mutate'}),
-    compactDecoder: () => createJsonDecoderFn<{a: Int8Array}>(undefined, {strategy: 'compact'}),
+    mutateEncoder: () => createJsonEncoderFn<{a: Int8Array; b: string}>(undefined, {strategy: 'mutate'}),
+    cloneEncoder: () => createJsonEncoderFn<{a: Int8Array; b: string}>(undefined, {strategy: 'clone'}),
+    compactEncoder: () => createJsonEncoderFn<{a: Int8Array; b: string}>(undefined, {strategy: 'compact'}),
+    cloneDecoder: () => createJsonDecoderFn<{a: Int8Array; b: string}>(),
+    mutateDecoder: () => createJsonDecoderFn<{a: Int8Array; b: string}>(undefined, {strategy: 'mutate'}),
+    compactDecoder: () => createJsonDecoderFn<{a: Int8Array; b: string}>(undefined, {strategy: 'compact'}),
     // No value-first builder for Int8Array, so the enclosing object is inexpressible.
     schemaEncoder: 'not-supported',
     schemaDecoder: 'not-supported',
-    // `a` is dropped, so every value round-trips to `{}` (the data-only projection).
-    getTestData: () => ({values: [{a: new Int8Array([1, 2, 3])}], deserializedValues: [{}]}),
+    // `a` is dropped, so every value round-trips to its `b` alone (the data-only projection).
+    getTestData: () => ({values: [{a: new Int8Array([1, 2, 3]), b: 'x'}], deserializedValues: [{b: 'x'}]}),
     scriptc: {
       skip: 'no-run',
       forms: ['mutate - mutate', 'mutate - clone', 'clone - mutate', 'clone - clone', 'compact'],

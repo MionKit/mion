@@ -8,6 +8,7 @@ import (
 )
 
 // A function-valued index signature drops like a function-valued property: with the family's `-function-property-dropped` note, never silently.
+// `label` keeps data in `handlers`, else the whole value is dropped one level up.
 
 const indexSignatureFunctionImports = `import {createValidateFn, createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';
 `
@@ -20,29 +21,29 @@ func expectIndexSignatureNote(t *testing.T, site, code string) {
 }
 
 func TestIndexSignatureFunction_Validate_Static(t *testing.T) {
-	expectIndexSignatureNote(t, `export const check = createValidateFn<{handlers: {[key: string]: () => void}}>();`, diagnostics.CodeVLFunctionPropDropped)
+	expectIndexSignatureNote(t, `export const check = createValidateFn<{handlers: {[key: number]: () => void; label: string}}>();`, diagnostics.CodeVLFunctionPropDropped)
 }
 
 func TestIndexSignatureFunction_Validate_Value(t *testing.T) {
-	expectIndexSignatureNote(t, `declare const value: {handlers: {[key: string]: () => void}};
+	expectIndexSignatureNote(t, `declare const value: {handlers: {[key: number]: () => void; label: string}};
 export const check = createValidateFn(value);`, diagnostics.CodeVLFunctionPropDropped)
 }
 
 func TestIndexSignatureFunction_CloneEncoder_Static(t *testing.T) {
-	expectIndexSignatureNote(t, `export const encode = createJsonEncoderFn<{handlers: {[key: string]: () => void}}>();`, diagnostics.CodePJSFunctionPropDropped)
+	expectIndexSignatureNote(t, `export const encode = createJsonEncoderFn<{handlers: {[key: number]: () => void; label: string}}>();`, diagnostics.CodePJSFunctionPropDropped)
 }
 
 func TestIndexSignatureFunction_CloneEncoder_Value(t *testing.T) {
-	expectIndexSignatureNote(t, `declare const value: {handlers: {[key: string]: () => void}};
+	expectIndexSignatureNote(t, `declare const value: {handlers: {[key: number]: () => void; label: string}};
 export const encode = createJsonEncoderFn(value);`, diagnostics.CodePJSFunctionPropDropped)
 }
 
 func TestIndexSignatureFunction_CloneDecoder_Static(t *testing.T) {
-	expectIndexSignatureNote(t, `export const decode = createJsonDecoderFn<{handlers: {[key: string]: () => void}}>();`, diagnostics.CodeRJFunctionPropDropped)
+	expectIndexSignatureNote(t, `export const decode = createJsonDecoderFn<{handlers: {[key: number]: () => void; label: string}}>();`, diagnostics.CodeRJFunctionPropDropped)
 }
 
 func TestIndexSignatureFunction_CloneDecoder_Value(t *testing.T) {
-	expectIndexSignatureNote(t, `declare const value: {handlers: {[key: string]: () => void}};
+	expectIndexSignatureNote(t, `declare const value: {handlers: {[key: number]: () => void; label: string}};
 export const decode = createJsonDecoderFn(value);`, diagnostics.CodeRJFunctionPropDropped)
 }
 

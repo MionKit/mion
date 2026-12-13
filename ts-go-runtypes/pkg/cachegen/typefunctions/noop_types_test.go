@@ -152,7 +152,7 @@ func TestNoopType_PrepareVsRestore(t *testing.T) {
 		{"objCompat", true, true},
 		{"objBig", false, false},
 		{"objDate", true, false},
-		{"objFn", true, true}, // function props are dropped slots on both halves
+		{"objFn", false, false}, // every member dropped: no data left, so the entry throws
 		{"arrCO", true, true},
 		{"arrStr", true, true},
 		{"arrDat", true, false},

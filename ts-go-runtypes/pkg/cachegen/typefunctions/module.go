@@ -653,11 +653,13 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 				diagCode = code
 			}
 		}
-		kindLabel := leafKindLabel(diagLeaf, walker.resolveRef)
+		diagArgs := []string{leafKindLabel(diagLeaf, walker.resolveRef)}
 		if removeUnknownKeys, ok := emitter.(RemoveUnknownKeysEmitter); ok && diagCode != diagnostics.CodeUnsupportedLeafNoCode {
-			kindLabel = removeUnknownKeys.DiagLabelForLeaf(diagLeaf)
+			diagArgs = []string{removeUnknownKeys.DiagLabelForLeaf(diagLeaf)}
+		} else if diagLeaf != nil && reflection.ValueNonData(diagLeaf, walker.resolveRef) == reflection.NonDataAllSkipped {
+			diagArgs = []string{nonDataTypeLabel(diagLeaf, walker.resolveRef), allSkippedPartsLabel(diagLeaf, walker.resolveRef)}
 		}
-		walker.EmitDiagnostic(diagCode, kindLabel)
+		walker.EmitDiagnostic(diagCode, diagArgs...)
 		// Never disk-cached: the message names this build's call site, which a warm hit would freeze.
 		provenance := walker.throwProvenance()
 		// Only the first site is named, and the slice is the walker's own.
@@ -665,7 +667,7 @@ func renderEntryWithDeps(runType *reflection.RunType, settings constants.CacheMo
 			provenance = slices.Clone(provenance)
 			provenance[0].FilePath = opts.ThrowSitePath(provenance[0].FilePath)
 		}
-		return entryRender{args: alwaysThrowArgs(runType, innerName, diagCode, kindLabel, provenance), throws: &diskcache.CachedDiagnostic{Code: diagCode, Args: []string{kindLabel}}, findings: walker.findings}
+		return entryRender{args: alwaysThrowArgs(runType, innerName, diagCode, diagArgs, provenance), throws: &diskcache.CachedDiagnostic{Code: diagCode, Args: diagArgs}, findings: walker.findings}
 	}
 	// The noop verdict comes from the type-graph predicate, never the emitted text; the compiled shape is a tripwire.
 	// A predicate claiming identity over a live body would swap a real transform for the noop: silent data corruption.
@@ -932,6 +934,9 @@ func leafKindLabel(leaf *reflection.RunType, resolve RefResolver) string {
 		return "RegExp"
 	case reflection.KindClass:
 		if leaf.SubKind == reflection.SubKindNonSerializable {
+			if leaf.TypeName != "" {
+				return leaf.TypeName
+			}
 			return "NonSerializableClass"
 		}
 		return "Class"
@@ -941,7 +946,7 @@ func leafKindLabel(leaf *reflection.RunType, resolve RefResolver) string {
 
 // alwaysThrowArgs is the alwaysThrow tuple tail; its last slot is the complete throw message, as no catalog ships.
 // Every interior slot holes out: the runtime derives the throwing factory from the message slot.
-func alwaysThrowArgs(runType *reflection.RunType, innerName string, diagCode string, kindLabel string, provenance []diagnostics.Site) []string {
+func alwaysThrowArgs(runType *reflection.RunType, innerName string, diagCode string, diagArgs []string, provenance []diagnostics.Site) []string {
 	args := []string{
 		quoteJS(innerName),
 		quoteJS(rtTypeName(runType)),
@@ -950,15 +955,15 @@ func alwaysThrowArgs(runType *reflection.RunType, innerName string, diagCode str
 		"undefined", // rtDependencies
 		"undefined", // pureFnDependencies
 		"undefined", // createRTFn
-		quoteJS(buildAlwaysThrowMessage(diagCode, kindLabel, provenance)),
+		quoteJS(buildAlwaysThrowMessage(diagCode, diagArgs, provenance)),
 	}
 	return args
 }
 
 // buildAlwaysThrowMessage renders the headline here since no catalog ships in the marker package.
 // provenance arrives sorted (resolver buildProvenanceSites), so the named site is stable across edits.
-func buildAlwaysThrowMessage(diagCode, kindLabel string, provenance []diagnostics.Site) string {
-	message := "[" + diagCode + "] " + rootThrowHeadline(diagCode, kindLabel)
+func buildAlwaysThrowMessage(diagCode string, diagArgs []string, provenance []diagnostics.Site) string {
+	message := "[" + diagCode + "] " + rootThrowHeadline(diagCode, diagArgs...)
 	if len(provenance) == 0 {
 		return message
 	}

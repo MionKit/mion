@@ -195,7 +195,7 @@ func TestDataOnlyUnion_NestedInArray(t *testing.T) {
 	}
 }
 
-// K2: `Date | {b: symbol}` drops the prop instead of alwaysThrowing, at the root and one object deeper.
+// K2: `Date | {b: symbol, keep: number}` drops the prop instead of alwaysThrowing, at the root and one object deeper.
 // Only the value kind's drop code is reported (`-function-property-dropped` or `-non-data-property-dropped`).
 // removeUnknownKeys refuses the union itself but still reports the drop.
 func TestDataOnlyUnion_ObjectMemberStrippedProp(t *testing.T) {
@@ -222,7 +222,9 @@ func TestDataOnlyUnion_ObjectMemberStrippedProp(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		propB := &reflection.RunType{ID: "pb", Kind: reflection.KindPropertySignature, Name: "b", Child: makeRef(testCase.value.ID)}
-		obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pb")}}
+		keepNum := &reflection.RunType{ID: "keepNum", Kind: reflection.KindNumber}
+		keep := &reflection.RunType{ID: "pkeep", Kind: reflection.KindPropertySignature, Name: "keep", Child: makeRef("keepNum")}
+		obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pb"), makeRef("pkeep")}}
 		union := &reflection.RunType{
 			ID: "uni", Kind: reflection.KindUnion,
 			Children:          []*reflection.RunType{makeRef("dat"), makeRef("obj")},
@@ -230,7 +232,7 @@ func TestDataOnlyUnion_ObjectMemberStrippedProp(t *testing.T) {
 		}
 		propU := &reflection.RunType{ID: "pu", Kind: reflection.KindPropertySignature, Name: "u", Child: makeRef("uni")}
 		outer := &reflection.RunType{ID: "outer", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pu")}}
-		dump := protocol.Dump{RunTypes: []*reflection.RunType{mkDate(), testCase.value, propB, obj, union, propU, outer}}
+		dump := protocol.Dump{RunTypes: []*reflection.RunType{mkDate(), testCase.value, propB, keepNum, keep, obj, union, propU, outer}}
 		for _, rootID := range []string{"uni", "outer"} {
 			for familyKey, codes := range testCase.codes {
 				out, sink := renderWithDiag(t, dump, familyKey, rootID)
@@ -266,5 +268,40 @@ func TestDataOnlyUnion_ObjectMemberUnsafeNameDropped(t *testing.T) {
 		if strings.Contains(out, "__proto__") {
 			t.Errorf("[%s] generated code still reads `__proto__`:\n%s", familyKey, out)
 		}
+	}
+}
+
+// `Date | {b: symbol}`: the object arm drops its only member, so it holds no data and the union drops the whole arm.
+// removeUnknownKeys keeps the arm and shares the symbol, unchanged.
+func TestDataOnlyUnion_AllSkippedObjectArmDrops(t *testing.T) {
+	propB := &reflection.RunType{ID: "pb", Kind: reflection.KindPropertySignature, Name: "b", Child: makeRef("sym")}
+	obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pb")}}
+	union := &reflection.RunType{
+		ID: "uni", Kind: reflection.KindUnion,
+		Children:          []*reflection.RunType{makeRef("dat"), makeRef("obj")},
+		SafeUnionChildren: []*reflection.RunType{makeRef("dat"), makeRef("obj")},
+	}
+	dump := protocol.Dump{RunTypes: []*reflection.RunType{mkDate(), mkSym(), propB, obj, union}}
+	for familyKey, code := range map[string]string{
+		"validate":              diagnostics.CodeVLUnionMemberDropped,
+		"prepareForJsonMutate":  diagnostics.CodePJUnionMemberDropped,
+		"prepareForJsonClone":   diagnostics.CodePJSUnionMemberDropped,
+		"restoreFromJsonMutate": diagnostics.CodeRJUnionMemberDropped,
+	} {
+		out, sink := renderWithDiag(t, dump, familyKey, "uni")
+		if !strings.Contains(out, "_uni(") {
+			t.Errorf("[%s] the union must drop the arm and serialize; got:\n%s", familyKey, out)
+		}
+		got, ok := findCode(sink, code)
+		if !ok {
+			t.Errorf("[%s] want %s; sink=%+v", familyKey, code, sink)
+			continue
+		}
+		if want := "object (holds no data)"; len(got.Args) != 1 || got.Args[0] != want {
+			t.Errorf("[%s] args = %q, want [%q]", familyKey, got.Args, want)
+		}
+	}
+	if _, sink := renderWithDiag(t, dump, "removeUnknownKeys", "uni"); func() bool { _, ok := findCode(sink, diagnostics.CodeRUKNonSerializablePropDrop); return !ok }() {
+		t.Errorf("[removeUnknownKeys] must keep the arm and report the shared symbol; sink=%+v", sink)
 	}
 }

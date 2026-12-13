@@ -53,7 +53,7 @@ func TestSymbolLiteral_RootFailsEverySerializationFamily(t *testing.T) {
 // The old `'Symbol:' + description` encoding and its `Symbol(v.substring(7))` rebuild are both gone.
 func TestSymbolLiteral_NoWireFormIsEmitted(t *testing.T) {
 	for _, fam := range symLitSerdeFamilies {
-		dump := objWithProp(mkSymLit(), false)
+		dump := objWithDroppedProp(mkSymLit(), false)
 		out, _ := renderWithDiag(t, dump, fam, "obj")
 		for _, banned := range []string{"Symbol:", "Symbol(", ".description"} {
 			if strings.Contains(out, banned) {
@@ -65,7 +65,7 @@ func TestSymbolLiteral_NoWireFormIsEmitted(t *testing.T) {
 
 func TestSymbolLiteral_PropertyDropsWithTheWarning(t *testing.T) {
 	for _, fam := range allSerdeFamilies {
-		dump := objWithProp(mkSymLit(), false)
+		dump := objWithDroppedProp(mkSymLit(), false)
 		out, sink := renderWithDiag(t, dump, fam, "obj")
 		if objFactoryIsAlwaysThrow(out) {
 			t.Errorf("[%s] a symbol-literal property must drop (object serializes), not alwaysThrow; got:\n%s", fam, out)

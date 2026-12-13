@@ -230,6 +230,20 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['type'],
   },
+  'json-prepare-all-members-skipped-root': {
+    headline:
+      'Type `{type}` can never be encoded to JSON: every member is dropped ({members}), so the generated function will always fail.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['type', 'members'],
+  },
+  'json-prepare-clone-all-members-skipped-root': {
+    headline:
+      'Type `{type}` can never be encoded to JSON: every member is dropped ({members}), so the generated function will always fail.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['type', 'members'],
+  },
   'json-prepare-clone-function-property-dropped': {
     headline:
       'Property `{property}` is a function: the JSON encoder does not handle function values, so this property is silently not encoded.',
@@ -257,10 +271,10 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-prepare-clone-non-data-property-dropped': {
     headline:
-      'Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON encoder drops it, so this property is silently not encoded.',
+      'Property `{property}` {reason}, so it holds no data: the JSON encoder drops it, so this property is silently not encoded.',
     level: 'warning',
     family: 'runtype',
-    slots: ['property'],
+    slots: ['property', 'reason'],
   },
   'json-prepare-clone-non-data-root': {
     headline: 'Type `{type}` can never be encoded to JSON: the generated function will always fail.',
@@ -320,10 +334,10 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-prepare-non-data-property-dropped': {
     headline:
-      'Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON encoder drops it, so this property is silently not encoded.',
+      'Property `{property}` {reason}, so it holds no data: the JSON encoder drops it, so this property is silently not encoded.',
     level: 'warning',
     family: 'runtype',
-    slots: ['property'],
+    slots: ['property', 'reason'],
   },
   'json-prepare-non-data-root': {
     headline: 'Type `{type}` can never be encoded to JSON: the generated function will always fail.',
@@ -356,6 +370,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['type'],
   },
+  'json-restore-all-members-skipped-root': {
+    headline:
+      'Type `{type}` can never be decoded from JSON: every member is dropped ({members}), so the generated function will always fail.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['type', 'members'],
+  },
   'json-restore-function-property-dropped': {
     headline:
       'Property `{property}` is a function: the JSON decoder does not handle function values, so this property is silently not decoded.',
@@ -383,10 +404,10 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'json-restore-non-data-property-dropped': {
     headline:
-      'Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): the JSON decoder drops it, so this property is silently not decoded.',
+      'Property `{property}` {reason}, so it holds no data: the JSON decoder drops it, so this property is silently not decoded.',
     level: 'warning',
     family: 'runtype',
-    slots: ['property'],
+    slots: ['property', 'reason'],
   },
   'json-restore-non-data-root': {
     headline: 'Type `{type}` can never be decoded from JSON: the generated function will always fail.',
@@ -1007,6 +1028,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['target'],
   },
+  'validate-all-members-skipped-root': {
+    headline:
+      'Type `{type}` can never be validated: every member is dropped ({members}), so the generated function will always fail.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['type', 'members'],
+  },
   'validate-any-accepts-all': {
     headline: '`validate` on `any` / `unknown` always returns true: the validator accepts every value.',
     level: 'info',
@@ -1033,10 +1061,10 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'validate-non-data-property-dropped': {
     headline:
-      'Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): `validate` drops it, so this property is silently not validated.',
+      'Property `{property}` {reason}, so it holds no data: `validate` drops it, so this property is silently not validated.',
     level: 'warning',
     family: 'runtype',
-    slots: ['property'],
+    slots: ['property', 'reason'],
   },
   'validate-non-data-root': {
     headline: 'Type `{type}` can never be validated: the generated function will always fail.',
@@ -1070,6 +1098,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['type'],
   },
+  'validation-errors-all-members-skipped-root': {
+    headline:
+      'Type `{type}` can never be validated: every member is dropped ({members}), so the generated function will always fail.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['type', 'members'],
+  },
   'validation-errors-any-accepts-all': {
     headline: '`validationErrors` on `any` / `unknown` always returns an empty error array: nothing is checked.',
     level: 'info',
@@ -1096,10 +1131,10 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'validation-errors-non-data-property-dropped': {
     headline:
-      'Property `{property}` has a non-serialisable value type (symbol, Promise, or a non-serialisable built-in): `validationErrors` drops it, so this property is silently not checked.',
+      'Property `{property}` {reason}, so it holds no data: `validationErrors` drops it, so this property is silently not checked.',
     level: 'warning',
     family: 'runtype',
-    slots: ['property'],
+    slots: ['property', 'reason'],
   },
   'validation-errors-non-data-root': {
     headline: 'Type `{type}` can never be validated: the generated function will always fail.',
