@@ -6,6 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {readFileSync, readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {resolve, dirname, join} from 'node:path';
+// @ts-expect-error untyped .mjs
 import {timeBoxedLanes} from '../../../scripts/lib/fuzz-schedule.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -46,8 +47,7 @@ const soakLanes = Object.keys(registry)
 // A lane with a soak workflow of its own soaks there, never in the shared matrices.
 const ownWorkflowLanes = soakLanes.filter((lane) => registry[lane].soakWorkflow);
 const matrixLanes = soakLanes.filter((lane) => !registry[lane].soakWorkflow);
-// The CI split: lanes counted by their own *_ROUNDS knob run per lane in js-fuzz-lanes;
-// the MION_FUZZ_ITER lanes ride the sweep and the Go suite.
+// *_ROUNDS lanes run per lane in js-fuzz-lanes; the MION_FUZZ_ITER lanes ride the sweep and the Go suite.
 const roundsLanes = soakLanes.filter((lane) => Object.keys(registry[lane].quick).some((k) => k.endsWith('_ROUNDS'))).sort();
 const iterLanes = soakLanes.filter((lane) => !roundsLanes.includes(lane)).sort();
 
