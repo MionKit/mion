@@ -246,37 +246,16 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 	}
 	var props []safePropEmit
 	var indexSigs []*reflection.RunType
-	for _, child := range objectMembers(rt) {
-		resolved := ctx.ResolveRef(child)
-		if resolved == nil {
-			continue
-		}
-		if resolved.IsStatic {
-			ctx.EmitDiagnosticSlot(SlotStaticDropped, memberLabel(resolved))
-			continue
-		}
-		if isMethodMember(resolved.Kind) {
-			ctx.EmitDiagnosticSlot(SlotMethodDropped, memberLabel(resolved))
-			continue
-		}
-		if resolved.Kind == reflection.KindIndexSignature {
+	for _, member := range wireObjectOf(rt, ctx, wireKeyed).Members {
+		resolved := member.Member
+		switch member.Role {
+		case roleIndex:
 			// Deferred to buildSafeIndexSignatureObject below.
 			indexSigs = append(indexSigs, resolved)
 			continue
-		}
-		if resolved.Kind != reflection.KindProperty && resolved.Kind != reflection.KindPropertySignature {
-			continue
-		}
-		if resolved.Child == nil {
-			continue
-		}
-		propResolved := ctx.ResolveRef(resolved.Child)
-		if propResolved == nil {
-			continue
-		}
-		if strippedPropertyDrop(propResolved, resolved.Name, ctx) {
-			// Directly DataOnly-stripped value — drop the property so the clone omits it,
-			// matching `DataOnly<{a: symbol}>` = `{}` (F3).
+		case roleProp:
+		default:
+			reportMemberDrop(member, ctx)
 			continue
 		}
 		accessor := propertyAccessor(v, resolved.Name, resolved.IsSafeName)
@@ -293,7 +272,7 @@ func emitObjectPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v s
 		}
 		// Guarded members (lib-global-inherited / `@nonEnumerable`) are projected Optional, so they take the guarded write.
 		// A value carrying the prop non-enumerably omits the key, as native `JSON.stringify` does.
-		if isEnumerabilityGuarded(resolved) {
+		if member.EnumGuard {
 			prop.ownGuard = propertyIsEnumerableGuard(v, resolved.Name)
 		}
 		props = append(props, prop)
@@ -372,11 +351,11 @@ func hasOptionalReadonlyProp(rt *reflection.RunType, ctx *EmitContext) bool {
 func buildSafeIndexSignatureObject(rt *reflection.RunType, v string, props []safePropEmit, skipNames []string, indexSigs []*reflection.RunType, ctx *EmitContext) RTCode {
 	liveSigs := make([]*reflection.RunType, 0, len(indexSigs))
 	for _, sig := range indexSigs {
-		if symbolKeyedIndexSignatureDrop(sig, ctx) {
+		if wireIndexSkipped(sig, ctx) {
+			reportIndexDrop(sig, ctx)
 			continue
 		}
-		resolved := ctx.ResolveRef(sig.Child)
-		if resolved == nil || indexSignatureValueDrop(sig, resolved, ctx) {
+		if ctx.ResolveRef(sig.Child) == nil {
 			continue
 		}
 		liveSigs = append(liveSigs, sig)
@@ -648,21 +627,21 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 	if isExtraProof(rt, ctx) {
 		return RTCode{Code: "", Type: CodeS}
 	}
-	if !ctx.FixedTuples() {
-		return emitShortTuplePrepareForJsonClone(rt, ctx, v)
+	tuple := wireTupleOf(rt, ctx)
+	if !tuple.Fixed {
+		return emitShortTuplePrepareForJsonClone(tuple, ctx, v)
 	}
-	members := tupleMembers(rt, ctx)
-	restIndex := tupleRestIndex(members)
 	root := ctx.IsRoot()
-	parts := make([]string, 0, len(members))
-	for i, member := range members {
-		if member.Child == nil || ctx.ResolveRef(member.Child) == nil {
+	parts := make([]string, 0, len(tuple.Slots))
+	for _, slot := range tuple.Slots {
+		member := slot.Member
+		if slot.Role == slotEmpty {
 			parts = append(parts, "null")
 			continue
 		}
 		// Function-typed slots latch as unsupported: a `null` placeholder would be a lossy clone of a structural position.
-		if i == restIndex {
-			restExpr, ok := restSlicePrepareForJsonClone(member, ctx, v, root && passesNullPlaceholder(member.Child, ctx))
+		if slot.Role == slotRest {
+			restExpr, ok := restSlicePrepareForJsonClone(member, ctx, v, root && slot.BatchNull)
 			if !ok {
 				return RTCode{Code: "", Type: CodeNS}
 			}
@@ -674,14 +653,14 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		if root && expr != accessor && passesNullPlaceholder(member.Child, ctx) {
+		if root && expr != accessor && slot.BatchNull {
 			expr = "(" + accessor + " === null ? null : " + expr + ")"
 			if typeRef := wireTypeRefOf(member.Child, ctx); typeRef != "" {
 				expr += ctx.walker.tsAnn(" as null | " + typeRef)
 			}
 		}
-		if member.Optional {
-			expr = "(" + accessor + " === undefined ? " + absentMarkerOf(member.Child, ctx) + " : " + expr + ")"
+		if slot.Role == slotOptional {
+			expr = "(" + accessor + " === undefined ? " + slot.Absent + " : " + expr + ")"
 		}
 		parts = append(parts, expr)
 	}
@@ -689,16 +668,17 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 }
 
 // emitShortTuplePrepareForJsonClone keeps a short value short: a missing optional inside it as `null`, the rest spread.
-func emitShortTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
+func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v string) RTCode {
 	var parts []string
 	restPart := ""
 	hasOptional := false
-	for _, member := range tupleMembers(rt, ctx) {
-		if member.Child == nil || ctx.ResolveRef(member.Child) == nil {
+	for _, slot := range model.Slots {
+		member := slot.Member
+		if slot.Role == slotEmpty {
 			parts = append(parts, "null")
 			continue
 		}
-		if isRestTupleMember(member) {
+		if slot.Role == slotRest {
 			elemVar := ctx.NextLocalVar("e")
 			expr, ok := safeChildExpr(member.Child, elemVar, ctx)
 			if !ok {
@@ -720,10 +700,10 @@ func emitShortTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext,
 		if !ok {
 			return RTCode{Code: "", Type: CodeNS}
 		}
-		if member.Optional {
+		if slot.Role == slotOptional {
 			hasOptional = true
 			// `null` keeps a non-trailing optional's slot in the JSON form.
-			expr = "(" + accessor + " === undefined ? null : " + expr + ")"
+			expr = "(" + accessor + " === undefined ? " + slot.Absent + " : " + expr + ")"
 		}
 		parts = append(parts, expr)
 	}
@@ -787,11 +767,11 @@ func emitIndexSignaturePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 	if rt.Child == nil {
 		return RTCode{Code: "", Type: CodeS}
 	}
-	if symbolKeyedIndexSignatureDrop(rt, ctx) {
+	if wireIndexSkipped(rt, ctx) {
+		reportIndexDrop(rt, ctx)
 		return RTCode{Code: "", Type: CodeS}
 	}
-	resolved := ctx.ResolveRef(rt.Child)
-	if resolved == nil || indexSignatureValueDrop(rt, resolved, ctx) {
+	if ctx.ResolveRef(rt.Child) == nil {
 		return RTCode{Code: "", Type: CodeS}
 	}
 	keyVar := ctx.NextLocalVar("k")
@@ -821,7 +801,7 @@ func emitIndexSignaturePrepareForJsonClone(rt *reflection.RunType, ctx *EmitCont
 // produces the same flat-union wire shape, so the result decodes through the flat
 // restoreFromJsonMutate, but every clause returns a NEW value and the input is never touched.
 func emitUnionPrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return emitUnionPrepareForJsonCloneLayout(rt, ctx, v, buildFlatLayout(rt, ctx))
+	return emitUnionPrepareForJsonCloneLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireKeyed))
 }
 
 // emitUnionPrepareForJsonCloneLayout is the encode body over a caller-built
