@@ -12,7 +12,11 @@ function canonicalJson(value: unknown, refs: Map<unknown, number>): string {
     return 'ref:' + refs.get(value);
   }
   if (value === null || kind !== 'object') return kind === 'string' ? JSON.stringify(value) : kind + ':' + String(value);
-  if (Array.isArray(value)) return '[' + value.map((item) => canonicalJson(item, refs)).join(',') + ']';
+  if (Array.isArray(value)) {
+    const items: string[] = [];
+    for (const item of value as unknown[]) items.push(canonicalJson(item, refs));
+    return '[' + items.join(',') + ']';
+  }
   if (value instanceof Date) return canonicalJson(value.toJSON(), refs);
   if (value instanceof Map || value instanceof Set) return canonicalJson(Array.from(value), refs);
   const record = value as Record<string, unknown>;
