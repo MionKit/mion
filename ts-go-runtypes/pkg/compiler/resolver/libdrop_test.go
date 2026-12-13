@@ -322,7 +322,7 @@ func TestDiag_PlatformClass_UserDeclaredStayData(t *testing.T) {
 			for _, entry := range platformFamilies {
 				for _, siteType := range []string{spelled, "{field: " + spelled + "}"} {
 					name := spelled + "__" + entry.family.name + "__" + strings.NewReplacer("{", "p", "}", "", ":", "", " ", "").Replace(siteType) + ".ts"
-					decl := "declare class Emitter {on(): void}\ninterface Widget {id: string}\ndeclare var Widget: {new (): Widget};\n"
+					decl := "declare class Emitter {name: string; on(): void}\ninterface Widget {id: string}\ndeclare var Widget: {new (): Widget};\n"
 					cases[name] = "import {Dto} from 'dto-lib';\n" + corpusSite(entry.family, decl, siteType, valueShape)
 				}
 			}
@@ -337,13 +337,16 @@ func TestDiag_PlatformClass_UserDeclaredStayData(t *testing.T) {
 	}
 }
 
-// A runtime package missing from the tsconfig `types` is no platform: its classes stay data.
+// A runtime package missing from the tsconfig `types` is no platform: its classes are read member by member like a
+// user class. These two hold only methods, so they are all-skipped, never refused as a platform type.
 // `handles` is left out: the shared corpus loads it with a first-party `/// <reference types>`.
 func TestDiag_PlatformClass_NotInTypesStaysData(t *testing.T) {
 	for _, valueShape := range []bool{false, true} {
 		for file, found := range platformScan(t, []string{}, nil, platformCases([]string{"NodeJS.Timeout", "EventEmitter"}, valueShape)) {
 			for _, diagnostic := range found {
-				if strings.HasSuffix(diagnostic.Code, "-non-data-property-dropped") || strings.HasSuffix(diagnostic.Code, "-root") {
+				asPlatform := strings.HasSuffix(diagnostic.Code, "-non-data-root") ||
+					(strings.HasSuffix(diagnostic.Code, "-non-data-property-dropped") && len(diagnostic.Args) > 1 && strings.HasPrefix(diagnostic.Args[1], "has type"))
+				if asPlatform {
 					t.Errorf("%s: a package outside the tsconfig `types` is no platform, got %s %v", file, diagnostic.Code, diagnostic.Args)
 				}
 			}
