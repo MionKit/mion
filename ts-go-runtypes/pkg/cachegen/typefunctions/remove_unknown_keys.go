@@ -26,8 +26,6 @@ const (
 	sharedValuesRefuse                         // 'refuse': the factory always throws, unknown-keys-shared-value-refused
 )
 
-func (RemoveUnknownKeysEmitter) KeepsNestedNonData() {}
-
 func (RemoveUnknownKeysEmitter) Args() []ArgSpec {
 	return []ArgSpec{{Key: "vλl", Name: "v", Default: ""}}
 }

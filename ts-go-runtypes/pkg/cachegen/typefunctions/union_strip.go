@@ -14,10 +14,7 @@ import (
 
 // nonDataOf is reflection.NonDataOf with the walk's own ref resolution.
 func nonDataOf(resolved *reflection.RunType, ctx *EmitContext) reflection.NonData {
-	if ctx == nil {
-		return reflection.NonDataOf(resolved, nil)
-	}
-	return reflection.NonDataOf(resolved, ctx.ResolveRef)
+	return reflection.NonDataOf(resolved, ctxResolver(ctx))
 }
 
 // ctxResolver is ctx's ref resolution, nil without a ctx.
@@ -30,14 +27,11 @@ func ctxResolver(ctx *EmitContext) RefResolver {
 
 // valueNonData is reflection.ValueNonData with the walk's own ref resolution.
 func valueNonData(resolved *reflection.RunType, ctx *EmitContext) reflection.NonData {
-	if ctx == nil {
-		return reflection.ValueNonData(resolved, nil)
-	}
-	return reflection.ValueNonData(resolved, ctx.ResolveRef)
+	return reflection.ValueNonData(resolved, ctxResolver(ctx))
 }
 
 // isStrippedUnionMember reports a value no family writes, skipped wherever it can be (reflection.ValueNonData).
-// A KeepsNestedNonData family skips only a value that is itself non-data (reflection.NonDataOf).
+// removeUnknownKeys skips only a value that is itself non-data (reflection.NonDataOf).
 func isStrippedUnionMember(resolved *reflection.RunType, ctx *EmitContext) bool {
 	if ctx.keepsNestedNonData() {
 		return nonDataOf(resolved, ctx) != reflection.Data
@@ -79,7 +73,7 @@ func nonDataDropArgs(label string, resolved *reflection.RunType, ctx *EmitContex
 	if ctx.keepsNestedNonData() {
 		return []string{label}
 	}
-	return []string{label, nonDataReason(resolved, ctxResolver(ctx))}
+	return []string{label, nonDataReason(resolved, ctx.ResolveRef)}
 }
 
 // indexSignatureValueDrop reports whether an index signature's value carries no data, dropped with the family's note.
@@ -88,9 +82,9 @@ func indexSignatureValueDrop(signature, resolved *reflection.RunType, ctx *EmitC
 		return false
 	}
 	if isCallableValue(resolved, ctx) {
-		ctx.EmitDiagnosticSlot(SlotFunctionPropDropped, indexSignatureLabel(signature, ctx))
+		ctx.EmitDiagnosticSlot(SlotFunctionPropDropped, indexSignatureText(signature, ctx.ResolveRef))
 	} else {
-		ctx.EmitDiagnosticSlot(SlotNonSerializablePropDropped, nonDataDropArgs(indexSignatureLabel(signature, ctx), resolved, ctx)...)
+		ctx.EmitDiagnosticSlot(SlotNonSerializablePropDropped, nonDataDropArgs(indexSignatureText(signature, ctx.ResolveRef), resolved, ctx)...)
 	}
 	return true
 }
@@ -104,37 +98,17 @@ func symbolKeyedIndexSignatureDrop(signature *reflection.RunType, ctx *EmitConte
 	return true
 }
 
-// indexSignatureLabel names an index signature the way the user wrote it, `[key: string]`.
-func indexSignatureLabel(signature *reflection.RunType, ctx *EmitContext) string {
-	return indexSignatureText(signature, ctxResolver(ctx))
-}
-
-// strippedMemberLabel names a dropped union member for its Warning's {0}, in the user's type vocabulary.
+// strippedMemberLabel names a dropped union member for its Warning's {0}, in the user's type vocabulary; an arm that
+// only holds non-data, like an object whose every member is dropped, adds why.
 func strippedMemberLabel(resolved *reflection.RunType, ctx *EmitContext) string {
-	switch nonDataOf(resolved, ctx) {
-	case reflection.NonDataFunction:
-		return "function"
-	case reflection.NonDataSymbol:
-		return "symbol"
-	case reflection.NonDataNever:
-		return "never"
-	case reflection.NonDataOpaque:
-		switch resolved.Kind {
-		case reflection.KindPromise:
-			return "Promise"
-		case reflection.KindRegexp:
-			return "RegExp"
-		}
-		if resolved.Name != "" {
-			return resolved.Name
-		}
-		return "non-serializable value"
-	}
 	if valueNonData(resolved, ctx) == reflection.Data {
 		return "value"
 	}
-	// An arm that only holds non-data, like an object whose every member is dropped.
-	return nonDataTypeLabel(resolved, ctxResolver(ctx)) + " (" + nonDataReason(resolved, ctxResolver(ctx)) + ")"
+	label := nonDataTypeLabel(resolved, ctx.ResolveRef)
+	if nonDataOf(resolved, ctx) == reflection.Data {
+		label += " (" + nonDataReason(resolved, ctx.ResolveRef) + ")"
+	}
+	return label
 }
 
 // dataOnlyUnionMembers returns the union's member refs with DataOnly-stripped members removed.
@@ -173,4 +147,112 @@ func dataOnlyUnionMembers(rt *reflection.RunType, ctx *EmitContext) []*reflectio
 	}
 	ctx.EmitDiagnosticSlot(SlotUnionMemberDropped, strings.Join(droppedLabels, ", "))
 	return survivors
+}
+
+// nonDataTypeLabel names a value the way the user wrote it: its declared name, else its kind.
+func nonDataTypeLabel(node *reflection.RunType, resolve RefResolver) string {
+	if node == nil {
+		return "value"
+	}
+	switch reflection.NonDataOf(node, resolve) {
+	case reflection.NonDataFunction:
+		return "function"
+	case reflection.NonDataSymbol:
+		return "symbol"
+	case reflection.NonDataNever:
+		return "never"
+	}
+	switch node.Kind {
+	case reflection.KindPromise:
+		return "Promise"
+	case reflection.KindRegexp:
+		return "RegExp"
+	}
+	if node.TypeName != "" {
+		return node.TypeName
+	}
+	switch node.Kind {
+	case reflection.KindUnion:
+		return "union"
+	case reflection.KindArray:
+		return "array"
+	case reflection.KindTuple:
+		return "tuple"
+	case reflection.KindObjectLiteral:
+		return "object"
+	case reflection.KindClass:
+		switch node.SubKind {
+		case reflection.SubKindMap:
+			return "Map"
+		case reflection.SubKindSet:
+			return "Set"
+		}
+		return "class"
+	}
+	return "value"
+}
+
+// nonDataReason says why a value is dropped: `is a function`, or `holds a symbol` for one deeper inside.
+func nonDataReason(node *reflection.RunType, resolve RefResolver) string {
+	switch reflection.NonDataOf(node, resolve) {
+	case reflection.NonDataFunction:
+		return "is a function"
+	case reflection.NonDataSymbol:
+		return "is a symbol"
+	case reflection.NonDataNever:
+		return "is `never`"
+	case reflection.NonDataOpaque:
+		return "has type `" + nonDataTypeLabel(node, resolve) + "`"
+	}
+	switch reflection.ValueNonData(node, resolve) {
+	case reflection.NonDataFunction:
+		return "holds a function"
+	case reflection.NonDataSymbol:
+		return "holds a symbol"
+	case reflection.NonDataOpaque:
+		return "holds a value with no JSON form"
+	}
+	return "holds no data"
+}
+
+// allSkippedPartsLabel lists what an all-skipped node drops, each with its reason: “ `a` is a function, `b` holds a symbol “.
+func allSkippedPartsLabel(node *reflection.RunType, resolve RefResolver) string {
+	node = resolve(node)
+	parts := reflection.AllSkippedParts(node, resolve)
+	labels := make([]string, 0, len(parts))
+	for _, part := range parts {
+		switch {
+		case node.Kind == reflection.KindUnion:
+			labels = append(labels, unionArmLabel(part, resolve))
+		case isMethodMember(part.Kind):
+			labels = append(labels, "`"+part.Name+"` is a method")
+		case part.Kind == reflection.KindIndexSignature:
+			labels = append(labels, "`"+indexSignatureText(part, resolve)+"` "+nonDataReason(resolve(part.Child), resolve))
+		default:
+			labels = append(labels, "`"+part.Name+"` "+nonDataReason(resolve(part.Child), resolve))
+		}
+	}
+	return strings.Join(labels, ", ")
+}
+
+// unionArmLabel names a dropped union arm, with its reason when the arm only holds non-data: “ `object` (holds no data) “.
+func unionArmLabel(arm *reflection.RunType, resolve RefResolver) string {
+	label := "`" + nonDataTypeLabel(arm, resolve) + "`"
+	if reflection.NonDataOf(arm, resolve) == reflection.Data {
+		label += " (" + nonDataReason(arm, resolve) + ")"
+	}
+	return label
+}
+
+// indexSignatureText names an index signature the way the user wrote it, `[key: string]`.
+func indexSignatureText(signature *reflection.RunType, resolve RefResolver) string {
+	if index := resolve(signature.Index); index != nil {
+		switch index.Kind {
+		case reflection.KindString:
+			return "[key: string]"
+		case reflection.KindNumber:
+			return "[key: number]"
+		}
+	}
+	return "[key]"
 }
