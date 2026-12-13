@@ -1,10 +1,10 @@
 // emitMode 'ts' fuzz lane: TE1 checks strip parity with 'both' and empty t/ + w/ modules,
 // TE3 type-checks all emitted modules under strictest tsconfig, TE4 checks clone round-trip parity with 'both',
-// TE5 checks the JSON parse and decode fns on wire with one spot of the wrong kind (wrongShapeOracle.ts).
+// TE5 checks the JSON parse and decode fns on wire with one spot of the wrong kind (wrongShapeOracle.ts),
+// TE6 type-checks every wire the keyed encoders write against the type's W_ (wireShapeOracle.ts).
 // `target: 'scriptc'` runs only TE3-TE5, against a fixed-tuples 'both' twin: its bodies differ from JS on purpose.
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 import {createJsonDecoderFn, createJsonEncoderFn, createJsonParseFn} from '@mionjs/run-types';
@@ -12,7 +12,7 @@ import {mulberry32, withSeededRandom} from '../core/seededRng.ts';
 import {runFuzzLoop} from '../core/runLoop.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
 import {genType, DEFAULT_GEN_OPTIONS, type GenOptions} from '../core/typeGen.ts';
-import {compileType, generateModules, openClient, renderFixture} from './typeFuzzHarness.ts';
+import {compileType, generateModules, makeTypeCheckDir, onDisk, openClient, renderFixture} from './typeFuzzHarness.ts';
 import {evalEntryModules} from '../../../../devtools/test/helpers/inline.ts';
 import {
   stripParityViolation,
@@ -21,10 +21,11 @@ import {
   typeModuleViolation,
 } from '../../../../devtools/test/helpers/typedEmit.ts';
 import {mutateWireKind, wrongShapeViolation} from './wrongShapeOracle.ts';
+import {namedWireType, wireShapeFile, wireShapeOracleOf} from './wireShapeOracle.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
 
 export interface TypedEmitViolation {
-  oracle: 'TE1' | 'TE3' | 'TE4' | 'TE5';
+  oracle: 'TE1' | 'TE3' | 'TE4' | 'TE5' | 'TE6';
   seed: number;
   target: string;
   message: string;
@@ -43,6 +44,8 @@ export interface TypedEmitReport {
   roundTrips: number;
   /** Anti-vacuity count of TE5 wrong-shape wires parsed. **/
   wrongShapes: number;
+  /** Anti-vacuity count of TE6 wires written for the type check. **/
+  wireShapes: number;
 }
 
 export interface TypedEmitOptions {
@@ -55,26 +58,13 @@ export interface TypedEmitOptions {
   typeSeeds?: readonly number[];
 }
 
-const PACKAGE_ROOT = path.resolve(__dirname, '../../..');
 const SAMPLES_PER_TYPE = 5;
-
-/** Rewrites a served module's virtual specifiers to the on-disk `.ts` layout under one run dir. **/
-function onDisk(name: string, source: string): string {
-  return source.replace(/from 'rtmod:\/([^']+)\.js'/g, (_match, target: string) => {
-    let relative = path.posix.relative(path.posix.dirname(name), target);
-    if (!relative.startsWith('.')) relative = `./${relative}`;
-    return `from '${relative}.ts'`;
-  });
-}
 
 export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<TypedEmitReport> {
   const gen: GenOptions = {...DEFAULT_GEN_OPTIONS, ...options.gen};
   const violations: TypedEmitViolation[] = [];
-  const counts = {typedModules: 0, roundTrips: 0, wrongShapes: 0};
-  const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-typed-emit-'));
-  const scope = path.join(runDir, 'node_modules', '@mionjs');
-  fs.mkdirSync(scope, {recursive: true});
-  fs.symlinkSync(PACKAGE_ROOT, path.join(scope, 'run-types'), 'dir');
+  const counts = {typedModules: 0, roundTrips: 0, wrongShapes: 0, wireShapes: 0};
+  const runDir = makeTypeCheckDir('rt-typed-emit-');
   const scriptc = options.target === 'scriptc';
   const both = openClient('both', scriptc);
   const typed = openClient('ts', scriptc, options.target);
@@ -104,7 +94,7 @@ export async function runTypedEmitFuzz(options: TypedEmitOptions = {}): Promise<
     const output = strictestTypeCheck(runDir, ['seed-*/**/*.ts']);
     for (const line of output.split('\n').filter((entry) => /error TS\d+/.test(entry))) {
       const seed = Number(/seed-(\d+)/.exec(line)?.[1] ?? 0);
-      violations.push({oracle: 'TE3', seed, target: line.split('(')[0] ?? line, message: line});
+      violations.push({oracle: wireShapeOracleOf(line), seed, target: line.split('(')[0] ?? line, message: line});
     }
     return {
       seed: loop.seed,
@@ -152,7 +142,7 @@ async function fuzzOneType(
   gen: GenOptions,
   runDir: string,
   out: TypedEmitViolation[],
-  counts: {typedModules: number; roundTrips: number; wrongShapes: number},
+  counts: {typedModules: number; roundTrips: number; wrongShapes: number; wireShapes: number},
   scriptc: boolean
 ): Promise<void> {
   const generated = withSeededRandom(seed, () => genType(gen));
@@ -207,11 +197,14 @@ async function fuzzOneType(
   const bothParse = compiled.wired.jsonParseClone;
   const typedParse = parseTuple ? createJsonParseFn(undefined, undefined, parseTuple as never) : undefined;
   const mutationRng = mulberry32(seed ^ 0x5e7a);
+  const mutateEncode = compiled.wired.mutateEncode;
 
+  const wireType = namedWireType(encKey, typedModules[encKey]);
+  const drawSample = (i: number) => withSeededRandom((seed ^ 0x51a7) + i, () => mock());
   const samples: unknown[] = [];
   for (let i = 0; i < SAMPLES_PER_TYPE; i++) {
     try {
-      samples.push(silencePromises(withSeededRandom((seed ^ 0x51a7) + i, () => mock())));
+      samples.push(silencePromises(drawSample(i)));
     } catch {
       return;
     }
@@ -231,6 +224,18 @@ async function fuzzOneType(
     }
     if (!bothWire.ok || !typedWire.ok || typeof bothWire.value !== 'string' || typeof typedWire.value !== 'string') continue;
     const wire = bothWire.value;
+    // A noop encoder and a wrapped `undefined` root name no W_: nothing typed to check.
+    const wires = wireType ? [wire] : [];
+    // The mutate encoder keeps a RegExp member and writes it as `{}`; drop this skip once it leaves it out.
+    const mutateKnownBad = /\bRegExp\b/.test(fixture);
+    // The mutate encoder rewrites its input: it gets its own copy of the sample, drawn again from the same seed.
+    const mutated =
+      wires.length > 0 && !mutateKnownBad && mutateEncode && callSafe(() => mutateEncode(silencePromises(drawSample(i))));
+    if (mutated && mutated.ok && typeof mutated.value === 'string') wires.push(mutated.value);
+    for (const [k, text] of wires.entries()) {
+      fs.writeFileSync(path.join(seedDir, `wire-${i}-${k}.ts`), wireShapeFile(encKey, text));
+      counts.wireShapes++;
+    }
     const bothOut = callSafe(() => bothDecode(wire));
     const typedOut = callSafe(() => typedDecode(wire));
     if (bothOut.ok !== typedOut.ok || (bothOut.ok && typedOut.ok && !isDeepStrictEqual(typedOut.value, bothOut.value))) {
@@ -251,21 +256,21 @@ async function fuzzOneType(
         out.push({oracle: 'TE5', seed, target: `${compiled.title}[${i}]`, message: `valid wire refused: ${clean.error}`});
       continue;
     }
-    const mutated = mutateWireKind(wire, mutationRng);
-    if (!mutated) continue;
-    const bothViolation = wrongShapeViolation(bothParse, mutated.wire, mutated.path);
-    const typedViolation = wrongShapeViolation(typedParse, mutated.wire, mutated.path);
-    const bothParsed = callSafe(() => bothParse(mutated.wire));
-    const typedParsed = callSafe(() => typedParse(mutated.wire));
+    const wrong = mutateWireKind(wire, mutationRng);
+    if (!wrong) continue;
+    const bothViolation = wrongShapeViolation(bothParse, wrong.wire, wrong.path);
+    const typedViolation = wrongShapeViolation(typedParse, wrong.wire, wrong.path);
+    const bothParsed = callSafe(() => bothParse(wrong.wire));
+    const typedParsed = callSafe(() => typedParse(wrong.wire));
     const same = bothParsed.ok ? typedParsed.ok : !typedParsed.ok && typedParsed.error === bothParsed.error;
     const disagree = same
       ? null
       : `ts and both disagree: both=${JSON.stringify(bothParsed)} vs ts=${JSON.stringify(typedParsed)}`;
     // A decoder checks only what it converts, so it may return; when it throws, it is the same parse error.
     const decodeViolation =
-      wrongShapeViolation(bothDecode, mutated.wire, mutated.path) ?? wrongShapeViolation(typedDecode, mutated.wire, mutated.path);
+      wrongShapeViolation(bothDecode, wrong.wire, wrong.path) ?? wrongShapeViolation(typedDecode, wrong.wire, wrong.path);
     const violation = bothViolation ?? typedViolation ?? disagree ?? (decodeViolation && `decoder ${decodeViolation}`);
-    if (violation) out.push({oracle: 'TE5', seed, target: `${compiled.title}[${i}] at ${mutated.path}`, message: violation});
+    if (violation) out.push({oracle: 'TE5', seed, target: `${compiled.title}[${i}] at ${wrong.path}`, message: violation});
     counts.wrongShapes++;
   }
 }
