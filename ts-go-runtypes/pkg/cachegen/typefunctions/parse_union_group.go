@@ -504,12 +504,13 @@ func emitArrayPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 
 func emitTuplePostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targetExpr string) (string, bool) {
 	members := tupleMembers(rt, ctx)
+	tuple := wireTupleOf(rt, ctx)
 	var parts []string
 	for _, member := range members {
 		if member.Child == nil || !hasAnyParsePostConstraints(member.Child, ctx) {
 			continue
 		}
-		idxLit := tupleIndex(members, member, targetExpr)
+		idxLit := tuple.Index(member, targetExpr)
 		if isRestTupleMember(member) {
 			paramName := ctx.NextLocalVar("x")
 			iVar := ctx.NextLocalVar("i")
@@ -520,7 +521,7 @@ func emitTuplePostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, 
 			if childPred == "" {
 				continue
 			}
-			body := "for (let " + iVar + " = " + idxLit + "; " + iVar + " < " + tupleRestEnd(members, paramName) + "; " + iVar + "++) {if (!(" + childPred + ")) return false;} return true;"
+			body := "for (let " + iVar + " = " + idxLit + "; " + iVar + " < " + tuple.RestEnd(paramName) + "; " + iVar + "++) {if (!(" + childPred + ")) return false;} return true;"
 			parts = append(parts, hoistBoolPredicateFn(ctx, paramName, body, targetExpr))
 			continue
 		}

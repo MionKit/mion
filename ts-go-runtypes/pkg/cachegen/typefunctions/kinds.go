@@ -58,95 +58,15 @@ func tupleRestIndex(members []*reflection.RunType) int {
 	return -1
 }
 
-// tupleTail counts the members after a rest that is not last: they sit at the end of the array, so they are read
-// back from its length. 0 when the rest is last or missing.
-func tupleTail(members []*reflection.RunType) int {
-	return tailAfter(tupleRestIndex(members), len(members))
-}
-
-func tailAfter(restIndex, count int) int {
-	if restIndex < 0 {
-		return 0
-	}
-	return count - restIndex - 1
-}
-
-// tupleIndex is a member's JS index into the array v: `(v.length - k)` for a member after a middle rest, wrapped
-// so it stays one term inside a larger expression such as an error path.
-func tupleIndex(members []*reflection.RunType, member *reflection.RunType, v string) string {
-	return indexAfter(tupleRestIndex(members), len(members), member, v)
-}
-
-func indexAfter(restIndex, count int, member *reflection.RunType, v string) string {
-	if restIndex < 0 || member.Position == nil || *member.Position <= restIndex {
-		return positionStr(member)
-	}
-	return "(" + v + ".length - " + strconv.Itoa(count-*member.Position) + ")"
-}
-
-// tupleItemOf reads v[index] as the member's own type: TypeScript types an item read back from the end as any item
-// of the tuple, so the typed output casts it.
-func tupleItemOf(v, index string, member *reflection.RunType, ctx *EmitContext) string {
-	item := v + "[" + index + "]"
-	if !strings.HasPrefix(index, "(") || member.Child == nil {
-		return item
-	}
-	return castTS(ctx.ResolveRef(member.Child), "", item, ctx)
-}
-
-// tupleRestEnd is where a rest loop stops: before the members a middle rest leaves at the end.
-func tupleRestEnd(members []*reflection.RunType, v string) string {
-	return wireTupleModel{RestIndex: tupleRestIndex(members), Slots: make([]wireTupleSlot, len(members))}.RestEnd(v)
-}
-
-// restSlice copies a flat value's rest items, stopping before the tail members.
-func restSlice(v string, rest *reflection.RunType, tail int) string {
-	if tail > 0 {
-		return v + ".slice(" + positionStr(rest) + ", -" + strconv.Itoa(tail) + ")"
-	}
-	return v + ".slice(" + positionStr(rest) + ")"
-}
-
-// tupleLengthFails is the JS test of a length the tuple refuses, "" when every length can pass: too long without a
-// rest, too short with a middle rest, whose head and tail must not overlap.
-func tupleLengthFails(members []*reflection.RunType, v string) string {
-	restIndex := tupleRestIndex(members)
-	if restIndex < 0 {
-		return v + ".length > " + strconv.Itoa(len(members))
-	}
-	if tupleTail(members) == 0 {
-		return ""
-	}
-	required := 0
-	for _, member := range members {
-		if !member.Optional && !isRestTupleMember(member) {
-			required++
+// parentTuple is the wire model of the tuple whose member is being emitted: members are always inlined, so the
+// tuple is the frame right above.
+func parentTuple(ctx *EmitContext) wireTupleModel {
+	if ctx.walker != nil && len(ctx.walker.Stack) >= 2 {
+		if parent := ctx.walker.Stack[len(ctx.walker.Stack)-2].RT; parent != nil && parent.Kind == reflection.KindTuple {
+			return wireTupleOf(parent, ctx)
 		}
 	}
-	return v + ".length < " + strconv.Itoa(required)
-}
-
-// parentTupleMembers resolves the members of the tuple whose member is being emitted: members are always inlined,
-// so the tuple is the frame right above.
-func parentTupleMembers(ctx *EmitContext) []*reflection.RunType {
-	if ctx.walker == nil || len(ctx.walker.Stack) < 2 {
-		return nil
-	}
-	parent := ctx.walker.Stack[len(ctx.walker.Stack)-2].RT
-	if parent == nil || parent.Kind != reflection.KindTuple {
-		return nil
-	}
-	return tupleMembers(parent, ctx)
-}
-
-// memberIndex is tupleIndex for the member being emitted.
-func memberIndex(rt *reflection.RunType, ctx *EmitContext, v string) string {
-	return tupleIndex(parentTupleMembers(ctx), rt, v)
-}
-
-// memberRestEnd is tupleRestEnd for the rest member being emitted.
-func memberRestEnd(ctx *EmitContext, v string) string {
-	return tupleRestEnd(parentTupleMembers(ctx), v)
+	return wireTupleModel{RestIndex: -1}
 }
 
 // isSymbolKeyedIndexSig reports whether a KindIndexSignature has a symbol-typed key (`{[k: symbol]: T}`);

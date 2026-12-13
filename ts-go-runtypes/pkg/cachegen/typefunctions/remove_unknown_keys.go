@@ -442,7 +442,7 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 	anyTransform := false
 	hasOptional := false
 	hasNever := false
-	members := tupleMembers(rt, ctx)
+	tuple := wireTupleOf(rt, ctx)
 	for _, child := range rt.Children {
 		resolved := ctx.ResolveRef(child)
 		if resolved == nil || resolved.Kind != reflection.KindTupleMember || resolved.Child == nil {
@@ -458,11 +458,11 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 				anyTransform = true
 			}
 			hasRest = true
-			parts = append(parts, "..."+castTS(ctx.ResolveRef(resolved.Child), "[]", restSlice(v, resolved, tupleTail(members)), ctx)+".map(function("+elemVar+typedTargetAnn(ctx.ResolveRef(resolved.Child), ctx)+"){return "+expr+"})")
+			parts = append(parts, "..."+castTS(ctx.ResolveRef(resolved.Child), "[]", tuple.RestSlice(v, resolved), ctx)+".map(function("+elemVar+typedTargetAnn(ctx.ResolveRef(resolved.Child), ctx)+"){return "+expr+"})")
 			continue
 		}
-		idx := tupleIndex(members, resolved, v)
-		accessor := tupleItemOf(v, idx, resolved, ctx)
+		idx := tuple.Index(resolved, v)
+		accessor := tuple.Item(resolved, v, ctx)
 		childAccessor := accessor
 		if resolved.Optional && ctx.walker != nil {
 			// The read is guarded, but a hoisted child body reads the slot where TS lost that narrowing.

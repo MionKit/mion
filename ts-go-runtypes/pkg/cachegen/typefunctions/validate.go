@@ -561,7 +561,7 @@ func emitTupleValidate(rt *reflection.RunType, ctx *EmitContext, v string) RTCod
 	body.WriteString("if (!Array.isArray(")
 	body.WriteString(v)
 	body.WriteString(")) return false;\n")
-	if lengthFails := tupleLengthFails(tupleMembers(rt, ctx), v); lengthFails != "" {
+	if lengthFails := wireTupleOf(rt, ctx).LengthFails(v); lengthFails != "" {
 		body.WriteString("if (")
 		body.WriteString(lengthFails)
 		body.WriteString(") return false;\n")
@@ -620,7 +620,7 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v string)
 	resolved := ctx.ResolveRef(rt.Child)
 	if resolved == nil {
 		// Non-serializable child — emit `v[i] === undefined`.
-		return RTCode{Code: v + "[" + memberIndex(rt, ctx, v) + "] === undefined", Type: CodeE}
+		return RTCode{Code: v + "[" + parentTuple(ctx).Index(rt, v) + "] === undefined", Type: CodeE}
 	}
 	// A non-data slot (a function included) compiles to CodeNS below: DataOnly makes the whole tuple never.
 	if isRestTupleMember(rt) {
@@ -645,7 +645,7 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v string)
 		body.WriteString("; ")
 		body.WriteString(iVar)
 		body.WriteString(" < ")
-		body.WriteString(memberRestEnd(ctx, v))
+		body.WriteString(parentTuple(ctx).RestEnd(v))
 		body.WriteString("; ")
 		body.WriteString(iVar)
 		body.WriteString("++) {\nconst ")
@@ -657,7 +657,7 @@ func emitTupleMemberValidate(rt *reflection.RunType, ctx *EmitContext, v string)
 		body.WriteString(")) return false;\n}\nreturn true")
 		return RTCode{Code: body.String(), Type: CodeRB}
 	}
-	accessor := v + "[" + memberIndex(rt, ctx, v) + "]"
+	accessor := v + "[" + parentTuple(ctx).Index(rt, v) + "]"
 	ctx.SetChildAccessor(accessor)
 	childRT := ctx.CompileChild(rt.Child, CodeE)
 	ctx.SetChildAccessor("")

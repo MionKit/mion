@@ -315,12 +315,37 @@ type wireTupleModel struct {
 	RestIndex int
 }
 
-// Tail counts the slots after a middle rest, which a short wire keeps at the end of the value.
-func (model wireTupleModel) Tail() int { return tailAfter(model.RestIndex, len(model.Slots)) }
+// Tail counts the slots after a middle rest: a short wire keeps them at the end of the value, read back from its
+// length. 0 when the rest is last or missing.
+func (model wireTupleModel) Tail() int {
+	if model.RestIndex < 0 {
+		return 0
+	}
+	return len(model.Slots) - model.RestIndex - 1
+}
 
-// Index is the member's JS index into the short value v: a slot after a middle rest counts back from v.length.
+// afterRest reports a member after a middle rest, which has no fixed index in the short value.
+func (model wireTupleModel) afterRest(member *reflection.RunType) bool {
+	return model.RestIndex >= 0 && member.Position != nil && *member.Position > model.RestIndex
+}
+
+// Index is the member's JS index into the short value v: `(v.length - k)` after a middle rest, wrapped so it stays
+// one term inside a larger expression such as an error path.
 func (model wireTupleModel) Index(member *reflection.RunType, v string) string {
-	return indexAfter(model.RestIndex, len(model.Slots), member, v)
+	if !model.afterRest(member) {
+		return positionStr(member)
+	}
+	return "(" + v + ".length - " + strconv.Itoa(len(model.Slots)-*member.Position) + ")"
+}
+
+// Item reads the member from v as its own type: TypeScript types an item read back from the end as any item of the
+// tuple, so the typed output casts it.
+func (model wireTupleModel) Item(member *reflection.RunType, v string, ctx *EmitContext) string {
+	item := v + "[" + model.Index(member, v) + "]"
+	if !model.afterRest(member) || member.Child == nil {
+		return item
+	}
+	return castTS(ctx.ResolveRef(member.Child), "", item, ctx)
 }
 
 // RestEnd is where a loop over the short value's rest items stops.
@@ -329,6 +354,32 @@ func (model wireTupleModel) RestEnd(v string) string {
 		return v + ".length - " + strconv.Itoa(tail)
 	}
 	return v + ".length"
+}
+
+// RestSlice copies the short value's rest items, stopping before the tail.
+func (model wireTupleModel) RestSlice(v string, rest *reflection.RunType) string {
+	if tail := model.Tail(); tail > 0 {
+		return v + ".slice(" + positionStr(rest) + ", -" + strconv.Itoa(tail) + ")"
+	}
+	return v + ".slice(" + positionStr(rest) + ")"
+}
+
+// LengthFails is the JS test of a length the value refuses, "" when every length can pass: too long without a rest,
+// too short with a middle rest, whose head and tail must not overlap.
+func (model wireTupleModel) LengthFails(v string) string {
+	if model.RestIndex < 0 {
+		return v + ".length > " + strconv.Itoa(len(model.Slots))
+	}
+	if model.Tail() == 0 {
+		return ""
+	}
+	required := 0
+	for _, slot := range model.Slots {
+		if !slot.Member.Optional && !isRestTupleMember(slot.Member) {
+			required++
+		}
+	}
+	return v + ".length < " + strconv.Itoa(required)
 }
 
 // Reshaped reports a tuple whose JSON differs from its value: some slot is reshaped.
