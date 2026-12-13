@@ -794,7 +794,7 @@ func (w *Walker) typedUnionArmsRoot() bool {
 	}
 	// A bare walker: the probe must not report the layout's diagnostics a second time.
 	probe := &EmitContext{walker: &Walker{FixedTuples: w.FixedTuples, derefFn: w.derefFn, RefTable: w.RefTable, Profile: w.Profile}}
-	return buildFlatLayout(w.RootType, probe).typedObjectArms(probe)
+	return wireUnionOf(w.RootType, probe, wireKeyed).typedObjectArms(probe)
 }
 
 // typedUnionArmsDecodeRoot reports whether typed-union-arms decodes the typed-input root union member by member.

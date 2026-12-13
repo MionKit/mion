@@ -21,6 +21,8 @@ type wireShape uint8
 const (
 	// wireRaw: the value itself.
 	wireRaw wireShape = iota
+	// wireAnyValue: any JSON value, and JSON drops a key holding `undefined` (any, unknown).
+	wireAnyValue
 	// wireText: a string the value converts to and from (bigint, Date, URL, temporals).
 	wireText
 	// wireItems: an array of the items (array, Set).
@@ -45,10 +47,12 @@ const (
 	wireNone
 )
 
-// wireShapeOf is the one visitor over every kind: what its JSON is.
+// wireShapeOf is the one visitor over every kind: what its JSON is. The W_ printer reads it.
 func wireShapeOf(rt *reflection.RunType, ctx *EmitContext) wireShape {
 	switch rt.Kind {
-	case reflection.KindAny, reflection.KindUnknown, reflection.KindObject, reflection.KindString,
+	case reflection.KindAny, reflection.KindUnknown:
+		return wireAnyValue
+	case reflection.KindObject, reflection.KindString,
 		reflection.KindNumber, reflection.KindBoolean, reflection.KindNull, reflection.KindEnum,
 		reflection.KindTemplateLiteral:
 		return wireRaw
@@ -146,11 +150,9 @@ type wireMemberInfo struct {
 	Marker string
 }
 
-// wireObjectModel is an object's or user class's wire: its members, and whether compact lays it out positionally.
+// wireObjectModel is an object's or user class's wire: its members in member order.
 type wireObjectModel struct {
 	Members []wireMemberInfo
-	// Positional: compact writes the props as an array in member order; an index signature keeps it keyed.
-	Positional bool
 }
 
 // Props returns the written data properties, in wire order.
@@ -181,7 +183,6 @@ func wireObjectOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) wireO
 	for _, child := range objectMembers(rt) {
 		model.Members = append(model.Members, wireMemberOf(ctx.ResolveRef(child), ctx))
 	}
-	model.Positional = form == wireCompact && !model.HasIndex()
 	if form == wireCompact {
 		for i := range model.Members {
 			if model.Members[i].Role == roleProp {
@@ -257,6 +258,12 @@ const (
 type wireTupleSlot struct {
 	Role   tupleSlotRole
 	Member *reflection.RunType
+	// Short: the JSON keeps the value's length (fixed tuples off): a rest spreads inline, and a missing optional item
+	// is written `null` only before a present one.
+	Short bool
+	// Reshaped: the JSON slot differs from the value: under fixed tuples an optional item always takes its absent
+	// marker and a rest is one nested array.
+	Reshaped bool
 	// Absent is what a missing optional item is on the wire: the absent marker (fixed) or `null` (short).
 	Absent string
 	// BatchNull: at a fixed root, the slot also takes the batch `null` placeholder (its type cannot hold null).
@@ -271,17 +278,19 @@ type wireTupleModel struct {
 	RestIndex int
 }
 
-// Reshaped reports a fixed tuple whose JSON differs from its value: an optional or rest item.
+// Reshaped reports a tuple whose JSON differs from its value: some slot is reshaped.
 func (model wireTupleModel) Reshaped() bool {
-	if !model.Fixed {
-		return false
-	}
 	for _, slot := range model.Slots {
-		if slot.Member.Optional || isRestTupleMember(slot.Member) {
+		if slot.Reshaped {
 			return true
 		}
 	}
 	return false
+}
+
+// isReshapedTupleMember reports a tuple member whose JSON slot differs from its value (wireTupleSlot.Reshaped).
+func isReshapedTupleMember(rt *reflection.RunType, ctx *EmitContext) bool {
+	return rt != nil && rt.Kind == reflection.KindTupleMember && wireTupleSlotOf(rt, ctx.FixedTuples(), ctx).Reshaped
 }
 
 // HasOptional: some slot is a declared optional item.
@@ -320,7 +329,7 @@ func wireTupleOf(rt *reflection.RunType, ctx *EmitContext) wireTupleModel {
 }
 
 func wireTupleSlotOf(member *reflection.RunType, fixed bool, ctx *EmitContext) wireTupleSlot {
-	slot := wireTupleSlot{Member: member}
+	slot := wireTupleSlot{Member: member, Short: !fixed, Reshaped: fixed && (member.Optional || isRestTupleMember(member))}
 	switch {
 	case member.Child == nil || ctx.ResolveRef(member.Child) == nil:
 		slot.Role = slotEmpty

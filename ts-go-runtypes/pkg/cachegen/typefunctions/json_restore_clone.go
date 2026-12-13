@@ -489,7 +489,7 @@ func emitIndexSigRebuildLoop(signatures []*reflection.RunType, ctx *EmitContext,
 // The layout is buildFlatLayout UNWIDENED: rjs reads exactly what pjs writes, so widening would make the decoder expect
 // an envelope the encoder never wrote (compact widens because it changes the wire).
 func emitUnionRestoreFromJsonClone(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
-	return emitUnionRestoreFromJsonCloneLayout(rt, ctx, v, buildFlatLayout(rt, ctx))
+	return emitUnionRestoreFromJsonCloneLayout(rt, ctx, v, wireUnionOf(rt, ctx, wireKeyed))
 }
 
 // emitUnionRestoreFromJsonCloneLayout mirrors emitUnionPrepareForJsonCloneLayout; compact passes its widened layout.
