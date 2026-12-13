@@ -246,6 +246,8 @@ async function finalizeStage(stageDir, outDir, binDir, shards, manifest, caseFil
       noEmit: false,
       rootDir: '.',
       outDir: path.relative(stageDir, outDir),
+      // The staged run-types suites hold non-data members on purpose, to time how they are skipped.
+      plugins: [{name: 'mion', onlyDataTypes: false}],
     },
     include: ['src/**/*'],
   };
