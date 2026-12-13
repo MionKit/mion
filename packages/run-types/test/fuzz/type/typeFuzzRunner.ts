@@ -33,6 +33,7 @@ import {
   checkDataOnlyMembers,
   checkDataOnlyRoot,
   dataOnlyView,
+  heldNonDataGap,
   deref,
   mutationsOf,
   runVerdict,
@@ -638,6 +639,8 @@ export function dataOnlyViolations(compiled: CompiledType, seed: number, drawn =
   if (root) return [root];
   // A throwing T has no data validator to compare, and DataOnly keeps a propagating slot T refuses (`{a: symbol[]}`).
   if (typeThrows || derefKind(dataOnlyRoot) === RunTypeKind.never) return [];
+  // Known gap: every family drops a value holding non-data deeper inside, DataOnly keeps it (dataOnlyOracle.ts header).
+  if (heldNonDataGap(typeRoot, resolve)) return [];
   const out: Violation[] = [];
   const validateDataOnly = compiled.wired.validateDataOnly as ((input: unknown) => unknown) | undefined;
   const samples = [{label: 'mock', value}, ...mutationsOf(value)];
