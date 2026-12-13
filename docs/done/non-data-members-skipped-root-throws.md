@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-12
 ---
 
@@ -69,57 +69,43 @@ Checked with a scriptc compile of `createJsonEncoderFn<...>()` (same diagnostics
   them (`keyof` skips non-public members). `#private` fields are not written. Do not drop `private`/`protected`
   members, and do not count a gap like this as a mismatch the parity test must close.
 
-## Direction
+## Done when (as shipped)
 
-- Check first, change logic last (owner): most of this should already work. Before touching any emitter, build the
-  kind × position × family table below from what the compiler does today (diagnostics, generated code, a run of the
-  generated function on empty and non-empty data), for every family, not only the JSON clone encoder checked above.
-  Send the table to the orchestrator for the owner. Then the fixes are what the table shows: new diagnostic codes
-  for clarity, and behaviour tweaks only where a row is wrong. Each logic change is named in the PR.
-
-- A parity test, non-data kind × position (property, optional property, index signature value, union arm, root,
-  array / Set item, Map key / value, tuple slot, optional tuple slot, nested in a property), for every family
-  (validate, errors, JSON encode / decode / parse, compact, unknown keys): the emitter's skip-or-throw decision
-  must follow the rule above, and `DataOnly<T>` must give the same shape (the `dataonly.compile.test.ts` harness
-  already compiles `DataOnly`).
-- One Go predicate decides "this member's value cannot be serialized" (recursively, through arrays, tuples, Set,
-  Map, nested objects), used by every family and by the wire type printer; `DataOnly<T>` mirrors it. The member is
-  dropped with the existing `*-property-dropped` diagnostic.
-- Skipped members never reach `W_<id>` or `T_<id>`-derived wire code. An always-throw function gets one typed
-  signature in every target (for example `(v: never)` / returns `never`), no `any` fallback; drop `nonDataNull`.
-- Docs: the DataOnly / non-data section of the run-types guide states the rule and the table above.
-
-Coordinate with the wire-shape model todo (it owns the wire type; this todo owns the skip-or-throw decision).
-
-## Done when
-
-- The parity test passes for all kinds, positions and families; members holding non-data are dropped, only roots throw.
-- `DataOnly<T>` gives the same shape as the emitter, apart from the documented gaps above (`private`/`protected` members).
-- No target-specific printing of non-data nodes; no `any` signature on an always-throw function.
-- Levels: dev-error (never `LevelError`); new codes for the all-skipped object / record / class / union cases, each message
-  naming the type, the dropped members or arms and why.
-- simplify-docs and simplify-comments passes, each its own commit.
+- A property, index signature value or union arm whose value holds no data, at any depth, is dropped with the
+  family's drop note; only roots throw. `{}`, an empty interface and an all-optional data interface stay data.
+- An object, record, class or union with nothing left is dropped as a member and throws at the root with its own
+  dev-error code. `DataOnly<T>` is unchanged; its gaps are documented and are named exceptions of the D4 fuzz oracle.
+- Remainder (parity matrix test, a `never` signature for always-throw functions, the `NonDataPositions` depth
+  question): split into `docs/todos/non-data-parity-matrix-and-never-signature.md`.
 
 ## Shipped (owner-approved plan, 2026-12-13)
 
 The check table showed every serializer and validator family agreeing; the wrong rows were a property or union arm
 holding non-data deeper inside (factory threw, or wrote `b: {}`), and roots left with nothing (encoded `{}`).
 
-- `reflection.ValueNonData` (`pkg/reflection/value_nondata.go`): the deep check next to `NonDataOf`. An array, Set,
-  Map, tuple slot passes its non-data up; an object, record or class whose every member drops for its value, or a
-  union whose every arm does, is `NonDataAllSkipped`. A written `{}`, an empty interface, an all-optional data
-  interface, a `never` member and a cycle stay data. `NonDataOf` and `DataOnly<T>` do not change.
-- `isStrippedUnionMember`, the shared index-signature skip and the wire type printer read it, so a property, index
-  signature value or union arm holding non-data deeper inside is dropped and left out of `W_<id>`.
-  `removeUnknownKeys` keeps the leaf check (`KeepsNestedNonData`): unchanged, as approved (Q2).
-- New dev-error root codes `*-all-members-skipped-root` (validate, validationErrors, JSON encode mutate/clone,
+- `reflection.ValueNonData` (`pkg/reflection/value_nondata.go`): the deep check built on `NonDataOf` leaves. An
+  array, Set, Map, tuple slot passes its non-data up; an object, record or class whose every member drops for its
+  value, or a union whose every arm does, is `NonDataAllSkipped`. A `never` member and a cycle stay data. Verdicts
+  are cached per walk. `NonDataOf` and `DataOnly<T>` do not change.
+- `isStrippedUnionMember`, the shared index-signature skip and the wire type printer read it, so such a member is
+  dropped and left out of `W_<id>` and `T_<id>`.
+- Mutate encoder: every dropped value `JSON.stringify` would still write (a Promise, a RegExp, an array, a Set, an
+  all-skipped object) is `delete`d from the live object, also in an index signature. A member dropped for its name
+  (symbol key, `__proto__`) is never deleted.
+- `removeUnknownKeys` keeps the leaf check for what it copies (Q2): a value holding non-data inside is still shared.
+  One logic change: since `T_<id>` leaves such a member out, the JS output drops the `T_` annotation, and under scriptc
+  (data-only values) the copy leaves the member out.
+- New dev-error root codes `*-all-members-skipped-root` (validate, validationErrors, JSON encode mutate / clone,
   decode). The message names the type and each dropped member or arm with why.
 - The `*-non-data-property-dropped` notes gained a `{reason}` slot (`holds a symbol`, `has type \`Blob\``) (Q1).
 - Q3: `DataOnly<T>` keeps `b: never[]`, `b: {}`, `Record<string, never>` where the functions drop `b`. Documented
   in the JSON guide, pinned in `dataonly.compile.test.ts`, and a named exception of the D4 fuzz oracle.
 - Q4 (owner): methods get no special handling. An object or class with only methods (or function-typed
   properties, which reflect as methods) is all-skipped: a root error, a dropped property. A class with data fields
-  plus methods keeps its data fields.
-- Not in this PR (owner): the 8-level depth limit of `NonDataPositions`.
+  plus methods keeps its data fields. A library class outside the tsconfig `types` (`EventEmitter` with
+  `types: []`) is read member by member, so it follows the same rule.
+- A reached always-throw entry now reports its own notes too, as when the same type is inlined, so both inline
+  modes report the same codes.
 - Typed output (C4): a dropped member no longer reaches an always-throw child, so the parent's typed function takes
-  its `W_<id>` with no `unknown`. The scriptc `null` printing of a non-data root node stays as approved.
+  its `W_<id>` with no `unknown`. A non-data node still prints as `null` on every target.
+- Disk cache format 29.

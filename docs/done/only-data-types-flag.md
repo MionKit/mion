@@ -31,7 +31,7 @@ Level: dev-error (the build fails, generated code stays usable so the dev keeps 
 - One diagnostic code per family (or one shared code), registered with `add-diagnostic`. The message names the
   user's type, the path to each non-data member (`a.b[]`, `c | arm 2`) and why it is not data, and says the flag
   is what refuses it.
-- Reuse the non-data predicate from the non-data members todo (`docs/todos/non-data-members-skipped-root-throws.md`),
+- Reuse the non-data predicate from the non-data members todo (`docs/done/non-data-members-skipped-root-throws.md`),
   which this todo follows: skipping and this check must agree on what is non-data.
 - Docs: the option on the run-types config page and the DataOnly section of the guide.
 
