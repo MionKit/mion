@@ -117,7 +117,7 @@ export const canonicalJson = registerPureFnFactory(function () {
   // `refs` numbers each non-data value per check, so reference identity fits in the string key.
   // Recursion rides a factory-LOCAL const: a factory body is inlined without its lexical environment, so self-naming reads as an outer capture (purefn-reads-outer-variable).
   // Walks any JSON value, so it stays on scriptc's dynamic tier.
-  // The runtime non-data list for unknown / any values (typed positions are decided at compile time by reflection.NonDataOf).
+  // Runtime non-data list for unknown / any; typed positions are decided at compile time by reflection.NonDataOf.
   // Other platform classes are not listed: they compare by their own fields, as JSON writes them.
   // oxfmt-ignore
   const isOpaque = (value: object): boolean =>
@@ -160,7 +160,7 @@ export const uniqueArrayItems = registerPureFnFactory(function (utl: RTUtils) {
   const canonicalJsonFn = utl.getPureFn(canonicalJson) as (value: unknown, refs: Map<unknown, number>) => string;
   // An array compares its ITEMS, and nothing in it is unique by construction.
   // Primitives key a Set directly, since SameValueZero is exactly the partition the canonical form produces, so they build no strings at all.
-  // A function or symbol item lands there too, so it keys by reference as the rule asks.
+  // Function and symbol items land there too, which keys them by reference.
   // The two sets stay SEPARATE so a raw string cannot collide with an object's canonical form.
   // oxfmt-ignore
   return function _uniqueArrayItems(arr: readonly unknown[]): boolean { // scriptc-allow SC6107

@@ -257,7 +257,7 @@ describe('mock: a contains child read through the shared string acceptor', () =>
   }
 });
 
-// The mock dedupe keys entries with its own twin of the validator's canonical form: the two must split values alike.
+// The mock dedupe uses its own twin of the validator's canonical form: the two must split values alike.
 describe('mock: the uniqueItems twin agrees with the validator, kind by kind', () => {
   type UniqueUnknowns = TF.FormattedArray<unknown[], {uniqueItems: true}>;
   type UniqueMembers = TF.FormattedSet<Set<unknown>, {uniqueItems: true}>;
