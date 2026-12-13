@@ -4,12 +4,16 @@
 import {describe, it, expect} from 'vitest';
 import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 // @ts-expect-error — a plain .mjs repo script, no types.
-import {agentRunArgs, serverPorts} from '../../../scripts/website/site.mjs';
+import {agentRunArgs, envArgs, serverPorts} from '../../../scripts/website/site.mjs';
+// @ts-expect-error — a plain .mjs repo script, no types.
+import {loadSite} from '../../../scripts/website/site-config.mjs';
 // @ts-expect-error — a plain .mjs repo script, no types.
 import {startRegistry} from '../../../scripts/container/image.mjs';
 
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const agentCfg = (runNetwork: string) => ({
   runNetwork,
   agentPort: '3100',
@@ -41,6 +45,12 @@ describe('website server port', () => {
     const args = agentRunArgs(agentCfg(''), []) as string[];
     expect(args.slice(args.indexOf('-p'), args.indexOf('-p') + 2)).toEqual(['-p', '3100:3000']);
     expect(args).toContain('MION_AGENT_PORT=3000');
+  });
+});
+
+describe('website proxy', () => {
+  it("makes Node's fetch use the proxy podman forwards", () => {
+    expect(envArgs({site: loadSite({}, REPO_ROOT)})).toContain('NODE_USE_ENV_PROXY=1');
   });
 });
 

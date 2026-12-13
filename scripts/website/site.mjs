@@ -120,6 +120,8 @@ const nuxtDev = (listen) => ['pnpm', 'exec', 'nuxt', 'dev', '--host', '0.0.0.0',
 export const envArgs = (cfg) => [
   '-e', 'MION_REPO_ROOT=/repo-context',
   '-e', `MION_WEBSITE_LAYERS=${LAYERS_MOUNT}`,
+  // podman forwards the host's HTTPS_PROXY, but Node's fetch only honors it with this (no-op without a proxy).
+  '-e', 'NODE_USE_ENV_PROXY=1',
   ...(cfg.site.benchData ? ['-e', `MION_WEBSITE_BENCH_DATA=${BENCH_DATA_MOUNT}`] : []),
   ...(cfg.notes ? ['-e', 'MION_WEBSITE_NOTES=1'] : []),
 ];
