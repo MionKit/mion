@@ -375,10 +375,10 @@ export const _vv = createValidateFn(s);
   );
 
   register(
-    'throws (root error, not a `-non-data-property-dropped` drop) for a structurally-unserialisable property value (F3)',
+    'drops (`-non-data-property-dropped` with its reason, no root error) a property holding non-data deeper inside (F3)',
     async () => {
-      // A symbol in an array slot is only STRUCTURALLY non-data: DataOnly KEEPS it as `never[]`, so it cannot be dropped.
-      // The family throws a root error at build time, and the `-non-data-property-dropped` Warning must NOT fire.
+      // A symbol in an array slot leaves the array no data, so the property is dropped like `a: symbol` and the
+      // note says why. DataOnly keeps it as `never[]`: the wire the encoders write wins.
       const sources = {
         'structural-prop.ts': `import {createJsonEncoderFn} from '@mionjs/run-types';
 interface S { a: symbol[]; b: number; }
@@ -390,11 +390,11 @@ export const _e = createJsonEncoderFn<S>(undefined, {strategy: 'mutate'});
           includeEntryModules: true,
         });
         const diags = runtypeDiagsOf(response);
-        const codes = new Set(diags.map((d) => d.code));
-        expect(codes, JSON.stringify(diags, null, 2)).toContain('json-prepare-symbol-root'); // symbol root error
+        const drop = diags.find((d) => d.code === 'json-prepare-non-data-property-dropped');
+        expect(drop?.args, JSON.stringify(diags, null, 2)).toEqual(['a', 'holds a symbol']);
         expect(
-          [...codes].some((c) => c.endsWith('-non-data-property-dropped')),
-          'no `-non-data-property-dropped` drop for a kept property'
+          diags.some((d) => d.code.endsWith('-root')),
+          'no root error once the property drops'
         ).toBe(false);
       });
     }

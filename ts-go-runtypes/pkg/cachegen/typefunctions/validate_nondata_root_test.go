@@ -78,13 +78,16 @@ func TestValidateNonDataRoot_ArrayElementRefused(t *testing.T) {
 	}
 }
 
-// A union made only of non-data members projects to never and throws; a mixed union keeps its data members.
+// A union made only of non-data members throws with the all-members-skipped error, listing its arms; a mixed union keeps its data members.
 func TestValidateNonDataRoot_AllNonDataUnionRefused(t *testing.T) {
 	union := &reflection.RunType{ID: "uni", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("fn"), makeRef("re")}}
 	dump := protocol.Dump{RunTypes: []*reflection.RunType{mkFn(), mkRegexp(), union}}
-	for fam, code := range map[string]string{"validate": diagnostics.CodeVLFunctionRoot, "validationErrors": diagnostics.CodeVEFunctionRoot} {
+	for fam, code := range map[string]string{"validate": diagnostics.CodeVLAllSkippedRoot, "validationErrors": diagnostics.CodeVEAllSkippedRoot} {
 		out, sink := renderWithDiag(t, dump, fam, "uni")
-		assertRootRefused(t, fam, "uni", "union", code, "Function", "", out, sink)
+		assertRootRefused(t, fam, "uni", "union", code, "union", "", out, sink)
+		if got, _ := findCode(sink, code); len(got.Args) != 2 || got.Args[1] != "`function`, `RegExp`" {
+			t.Errorf("[%s] %s must list the dropped arms; args=%q", fam, code, got.Args)
+		}
 	}
 	mixed := &reflection.RunType{ID: "mix", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("str"), makeRef("fn")}}
 	out, sink := renderWithDiag(t, protocol.Dump{RunTypes: []*reflection.RunType{mkStr(), mkFn(), mixed}}, "validate", "mix")

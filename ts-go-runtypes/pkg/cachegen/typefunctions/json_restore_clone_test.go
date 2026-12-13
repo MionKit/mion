@@ -42,7 +42,7 @@ func TestRestoreFromJsonClone_IndexSignatureRebuildTriggers(t *testing.T) {
 
 	rebuilt := map[string]*reflection.RunType{
 		"symbol-keyed signature":    {ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("symIdx"), makeRef("pa")}},
-		"function-valued signature": {ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("fnIdx")}},
+		"function-valued signature": {ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("fnIdx"), makeRef("pa")}},
 		"dropped declared sibling":  {ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("numIdx"), makeRef("pm")}},
 	}
 	for label, obj := range rebuilt {

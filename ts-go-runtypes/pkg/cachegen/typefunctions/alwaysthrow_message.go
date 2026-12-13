@@ -38,10 +38,14 @@ func init() {
 // alwaysFailSuffix is the shared consequence clause: the type can NEVER work with this family.
 const alwaysFailSuffix = " — the generated function will always fail."
 
-// rootThrowHeadline renders the runtime throw headline for a root-throw code. kindLabel (Never / Symbol /
-// Function / NonSerializableClass / …) comes from leafKindLabel. The generic fallback line should never be
-// reached: every alwaysThrow code is registered above.
-func rootThrowHeadline(code, kindLabel string) string {
+// rootThrowHeadline renders the runtime throw headline for a root-throw code. args[0] (Never / Symbol /
+// Function / the class name / …) comes from leafKindLabel; a code with more slots takes one arg each. The generic
+// fallback line should never be reached: every alwaysThrow code is registered above or has catalog slots.
+func rootThrowHeadline(code string, args ...string) string {
+	kindLabel := ""
+	if len(args) > 0 {
+		kindLabel = args[0]
+	}
 	if code == diagnostics.CodeUnsafePropertyName {
 		return "Property `" + kindLabel + "` is named after a prototype slot and can never be data" + alwaysFailSuffix
 	}
@@ -49,7 +53,13 @@ func rootThrowHeadline(code, kindLabel string) string {
 	if !ok {
 		// A headline about its argument (the unknown-keys refusals) already says the function always throws: use it as is.
 		if definition, known := diagnostics.Definitions[code]; known && len(definition.Slots) > 0 {
-			return strings.ReplaceAll(definition.Headline, "{"+definition.Slots[0]+"}", kindLabel)
+			headline := definition.Headline
+			for i, slot := range definition.Slots {
+				if i < len(args) {
+					headline = strings.ReplaceAll(headline, "{"+slot+"}", args[i])
+				}
+			}
+			return headline
 		}
 		return "Type `" + kindLabel + "` is not supported here" + alwaysFailSuffix
 	}

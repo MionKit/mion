@@ -55,6 +55,10 @@ var corpusTriggers = []corpusTrigger{
 	{"any", "any"},
 	{"unknown", "unknown"},
 	{"tupleRestNotLast", "[...string[], number]"},
+	{"allSkippedObject", "{s: symbol}"},
+	{"allSkippedRecord", "Record<string, symbol>"},
+	{"allSkippedUnion", "(symbol[] | Array<typeof uniq>)"},
+	{"allSkippedClass", "SymbolOnly"},
 }
 
 // Written `any` / `unknown` are accepted for third-party types: any position or family, a note but never an error or throw.
@@ -103,6 +107,7 @@ const tag = Symbol('tag');
 export interface Tagged { id: string; [tag]: string }
 export declare const uniq: unique symbol;
 export class WithMethod { label = ''; greet(): string { return this.label; } }
+export class SymbolOnly { s: symbol = Symbol('s'); }
 `
 
 // corpusSources is the shared declarations plus a runtime types package declaring a platform class.
@@ -121,7 +126,7 @@ func withCorpusSources(sources map[string]string) map[string]string {
 
 const corpusImports = `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn, createRemoveUnknownKeysFn, createFormatTransformFn} from '@mionjs/run-types';
 import type {Callable, CallableWithProp, Tagged, uniq} from './shared.ts';
-import {Counter, WithMethod} from './shared.ts';
+import {Counter, WithMethod, SymbolOnly} from './shared.ts';
 `
 
 var alwaysThrowCode = regexp.MustCompile(`'\[([a-z][a-z0-9]*(?:-[a-z0-9]+)+)\] `)
@@ -381,10 +386,32 @@ func TestNestedDiagCorpus_CoversEveryNonDataKind(t *testing.T) {
 		}
 		return fmt.Sprintf("kind %d", node.Kind)
 	}
+	// An object, record, class or union whose every member or arm is dropped is non-data only to the emitters.
+	allSkippedShape := func(node *reflection.RunType) string {
+		switch node.Kind {
+		case reflection.KindUnion:
+			return "all-skipped union"
+		case reflection.KindClass:
+			return "all-skipped class"
+		case reflection.KindObjectLiteral:
+			if member := resolve(node.Children[0]); member != nil && member.Kind == reflection.KindIndexSignature {
+				return "all-skipped record"
+			}
+			return "all-skipped object"
+		}
+		return fmt.Sprintf("all-skipped kind %d", node.Kind)
+	}
 	reached := map[string]bool{}
 	for _, node := range nodes {
 		if reflection.NonDataOf(node, resolve) != reflection.Data {
 			reached[shape(node)] = true
+		} else if reflection.ValueNonData(node, resolve) == reflection.NonDataAllSkipped {
+			reached[allSkippedShape(node)] = true
+		}
+	}
+	for _, want := range []string{"all-skipped object", "all-skipped record", "all-skipped class", "all-skipped union"} {
+		if !reached[want] {
+			t.Errorf("no corpus trigger reaches %s: add one to corpusTriggers (reached %v)", want, reached)
 		}
 	}
 	required := []*reflection.RunType{
@@ -441,22 +468,28 @@ func TestNestedDiagCorpus_WrittenAnyAtRoot(t *testing.T) {
 	}
 }
 
-// The errors union asks validate, whose DataView member throws validate-non-data-root; the family's own throw is the symbol array's validation-errors-symbol-root.
+// `w` holds only a symbol array and union arm `a` a DataView array: both drop, so no family throws.
 const foreignKindDecl = "export type WithSymbols = {s: symbol[]};\nexport type Members = {k: 'a'; d: DataView[]} | {k: 'b'; n: number};\n"
 const foreignKindType = "{w: WithSymbols; u: Members}"
 
-func TestReachedThrows_ForeignOfAnotherKindIsReported_Static(t *testing.T) {
-	codes := siteCodes(t, withCorpusSources(map[string]string{"site.ts": corpusImports + foreignKindDecl +
-		"export const fn = createGetValidationErrorsFn<" + foreignKindType + ">();\n"}), false)
-	if !slices.Contains(codes, "validation-errors-symbol-root") || !slices.Contains(codes, "validate-non-data-root") {
-		t.Errorf("want both the own validation-errors-symbol-root and the foreign validate-non-data-root at the site, got %v", codes)
+func expectNestedDropsOnly(t *testing.T, codes []string) {
+	t.Helper()
+	if !slices.Contains(codes, "validation-errors-non-data-property-dropped") {
+		t.Errorf("want validation-errors-non-data-property-dropped at the site, got %v", codes)
+	}
+	for _, code := range codes {
+		if strings.HasSuffix(code, "-root") {
+			t.Errorf("no root error may fire, got %v", codes)
+		}
 	}
 }
 
-func TestReachedThrows_ForeignOfAnotherKindIsReported_Value(t *testing.T) {
-	codes := siteCodes(t, withCorpusSources(map[string]string{"site.ts": corpusImports + foreignKindDecl +
-		"declare const value: " + foreignKindType + ";\nexport const fn = createGetValidationErrorsFn(value);\n"}), false)
-	if !slices.Contains(codes, "validation-errors-symbol-root") || !slices.Contains(codes, "validate-non-data-root") {
-		t.Errorf("want both the own validation-errors-symbol-root and the foreign validate-non-data-root at the site, got %v", codes)
-	}
+func TestReachedThrows_NestedNonDataDrops_Static(t *testing.T) {
+	expectNestedDropsOnly(t, siteCodes(t, withCorpusSources(map[string]string{"site.ts": corpusImports + foreignKindDecl +
+		"export const fn = createGetValidationErrorsFn<" + foreignKindType + ">();\n"}), false))
+}
+
+func TestReachedThrows_NestedNonDataDrops_Value(t *testing.T) {
+	expectNestedDropsOnly(t, siteCodes(t, withCorpusSources(map[string]string{"site.ts": corpusImports + foreignKindDecl +
+		"declare const value: " + foreignKindType + ";\nexport const fn = createGetValidationErrorsFn(value);\n"}), false))
 }

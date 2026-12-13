@@ -587,7 +587,12 @@ func (w *Walker) compileNode(rt *reflection.RunType, expectedCType CodeType) RTC
 		return RTCode{Code: "", Type: expectedCType}
 	}
 	w.pushStack(rt)
-	jc := w.dispatch(rt, expectedCType)
+	var jc RTCode
+	if w.refusesAllSkipped(rt) {
+		jc = RTCode{Code: "", Type: CodeNS}
+	} else {
+		jc = w.dispatch(rt, expectedCType)
+	}
 	if jc.Type == CodeNS {
 		// First unsupported leaf wins: the renderer derives its per-family diag
 		// code from it, and the latch short-circuits later CompileChild calls.
@@ -603,6 +608,28 @@ func (w *Walker) compileNode(rt *reflection.RunType, expectedCType CodeType) RTC
 	}
 	w.popStack(jc)
 	return jc
+}
+
+// refusesAllSkipped reports an object, record, class or union whose every member or arm is dropped, reached where it
+// cannot be dropped itself (the root, an array item, a Map value): the family's all-members-skipped root code throws.
+// A property or union arm holding one drops it before this (strippedPropertyDrop, dataOnlyUnionMembers).
+func (w *Walker) refusesAllSkipped(rt *reflection.RunType) bool {
+	switch rt.Kind {
+	case reflection.KindUnion, reflection.KindObjectLiteral, reflection.KindClass:
+	default:
+		return false
+	}
+	provider, ok := w.Emitter.(LeafDiagCodeProvider)
+	if !ok {
+		return false
+	}
+	if _, keeps := w.Emitter.(KeepsNestedNonData); keeps {
+		return false
+	}
+	if reflection.ValueNonData(rt, w.resolveRef) != reflection.NonDataAllSkipped {
+		return false
+	}
+	return provider.DiagCodeForLeaf(rt, w.resolveRef) != ""
 }
 
 // resolveRef dereferences KindRef sentinels via the walker's RefTable; a non-ref passes through unchanged.

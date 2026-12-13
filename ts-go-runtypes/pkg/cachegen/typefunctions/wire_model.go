@@ -397,14 +397,18 @@ func wireUnionOf(rt *reflection.RunType, ctx *EmitContext, form wireForm) FlatLa
 	return buildFlatLayout(rt, ctx)
 }
 
-// wireIndexSkipped reports an index signature no family writes: a symbol key (for-in never sees one) or a function
-// value. The drop diagnostic is the reader's (symbolKeyedIndexSignatureDrop, indexSignatureValueDrop).
+// wireIndexSkipped reports an index signature no family writes: a symbol key (for-in never sees one), a function
+// value, or (outside removeUnknownKeys) a value holding no data. The drop diagnostic is the reader's
+// (symbolKeyedIndexSignatureDrop, indexSignatureValueDrop).
 func wireIndexSkipped(signature *reflection.RunType, ctx *EmitContext) bool {
 	if isSymbolKeyedIndexSig(signature, ctx) {
 		return true
 	}
 	value := ctx.ResolveRef(signature.Child)
-	return value != nil && isCallableValue(value, ctx)
+	if value == nil {
+		return false
+	}
+	return isCallableValue(value, ctx) || (!ctx.keepsNestedNonData() && valueNonData(value, ctx) != reflection.Data)
 }
 
 // reportIndexDrops emits the drop diagnostic of each of rt's index signatures no family writes.

@@ -17,10 +17,11 @@ import (
 //     object still serializes — `DataOnly<{a: symbol}>` = `{}`. The drop is a
 //     child-position WARNING (`-non-data-property-dropped`, or `-function-property-dropped` for function-valued props), never an
 //     Error: "Error" means "throws at runtime", and the object serializes fine.
-//   - A property whose value is only STRUCTURALLY unserializable (symbol[],
-//     Map<string,symbol>, a tuple with a stripped slot) is KEPT by DataOnly
-//     (`{a: never[]}`), so it can't be represented: the family alwaysThrows with a
-//     root-position ERROR. It is NOT silently dropped.
+//   - A property whose value holds non-data deeper inside (symbol[],
+//     Map<string,symbol>, a tuple with a stripped slot) is dropped the same way,
+//     though DataOnly keeps it (`{a: never[]}`): the encoders never write it.
+//   - An object whose EVERY member is dropped holds no data: at the root the
+//     family alwaysThrows with its `-all-members-skipped-root` error.
 //
 // Before the fix the absorb path emitted the ROOT error code (via DiagCodeForLeaf)
 // for a dropped property — severity wrong — AND absorbed the structural case —
@@ -40,6 +41,20 @@ func objWithProp(value *reflection.RunType, optional bool, extra ...*reflection.
 	propA := &reflection.RunType{ID: "pa", Kind: reflection.KindPropertySignature, Name: "a", Optional: optional, Child: makeRef(value.ID)}
 	obj := &reflection.RunType{ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pa")}}
 	return protocol.Dump{RunTypes: append([]*reflection.RunType{value, propA, obj}, extra...)}
+}
+
+// objWithDroppedProp is objWithProp plus a `keep: number` sibling, so dropping `a` leaves the object some data.
+func objWithDroppedProp(value *reflection.RunType, optional bool, extra ...*reflection.RunType) protocol.Dump {
+	dump := objWithProp(value, optional, extra...)
+	keepNum := &reflection.RunType{ID: "keepNum", Kind: reflection.KindNumber}
+	keep := &reflection.RunType{ID: "pkeep", Kind: reflection.KindPropertySignature, Name: "keep", Child: makeRef("keepNum")}
+	for _, node := range dump.RunTypes {
+		if node.ID == "obj" {
+			node.Children = append(node.Children, makeRef("pkeep"))
+		}
+	}
+	dump.RunTypes = append(dump.RunTypes, keepNum, keep)
+	return dump
 }
 
 // objFactoryIsAlwaysThrow reports whether the object entry rendered as an
@@ -104,7 +119,7 @@ func TestF3_DirectlyStrippedPropertyDrops(t *testing.T) {
 	for _, optional := range []bool{false, true} {
 		for name, mk := range cases {
 			for _, fam := range allSerdeFamilies {
-				dump := objWithProp(mk(), optional)
+				dump := objWithDroppedProp(mk(), optional)
 				out, sink := renderWithDiag(t, dump, fam, "obj")
 				if objFactoryIsAlwaysThrow(out) {
 					t.Errorf("[%s/%s optional=%v] a %s-valued property must drop (object serializes), not alwaysThrow; got:\n%s", fam, name, optional, name, out)
@@ -152,29 +167,58 @@ func TestF3_DroppedPropertyKeepsSiblings(t *testing.T) {
 	}
 }
 
-// A STRUCTURALLY-unserializable property value (symbol[] — a symbol in a
-// propagating array-element slot) is NOT dropped: DataOnly keeps `{a: never[]}`,
-// so every family alwaysThrows with a root-position Error, and the `-non-data-property-dropped` drop
-// warning must NOT fire. (Map<string,symbol> / Set<symbol> / `[number, symbol]`
-// behave identically — every propagating slot collapses the same way.)
-func TestF3_StructurallyUnserializablePropertyFails(t *testing.T) {
+// A property whose value holds a symbol deeper inside (symbol[]) is dropped with the `-non-data-property-dropped`
+// warning, like `{a: symbol}`; no root error fires. Map<string,symbol> / Set<symbol> / `[number, symbol]` behave the same.
+func TestF3_NestedNonDataPropertyDrops(t *testing.T) {
+	for _, fam := range allSerdeFamilies {
+		symArr := &reflection.RunType{ID: "sarr", Kind: reflection.KindArray, Child: makeRef("sym")}
+		dump := objWithDroppedProp(symArr, false, mkSym())
+		out, sink := renderWithDiag(t, dump, fam, "obj")
+		if objFactoryIsAlwaysThrow(out) {
+			t.Errorf("[%s] `{keep: number, a: symbol[]}` must drop a and serialize, not alwaysThrow; got:\n%s", fam, out)
+		}
+		if _, ok := findCode(sink, nonSerPropDropCodes[fam]); !ok {
+			t.Errorf("[%s] want the drop warning %s; sink=%+v", fam, nonSerPropDropCodes[fam], sink)
+		}
+		if _, ok := findCode(sink, symbolRootCodes[fam]); ok {
+			t.Errorf("[%s] a dropped property must not report the root error %s; sink=%+v", fam, symbolRootCodes[fam], sink)
+		}
+	}
+}
+
+// allSkippedRootCodes maps each family to its all-members-skipped root error.
+var allSkippedRootCodes = map[string]string{
+	"validate":              diagnostics.CodeVLAllSkippedRoot,
+	"validationErrors":      diagnostics.CodeVEAllSkippedRoot,
+	"prepareForJsonMutate":  diagnostics.CodePJAllSkippedRoot,
+	"prepareForJsonClone":   diagnostics.CodePJSAllSkippedRoot,
+	"restoreFromJsonMutate": diagnostics.CodeRJAllSkippedRoot,
+	"restoreFromJsonClone":  diagnostics.CodeRJAllSkippedRoot,
+}
+
+// `{a: symbol[]}` drops its only member, so it holds no data: the root throws with the all-members-skipped error,
+// naming the type and the dropped member with its reason.
+func TestF3_AllMembersSkippedRootThrows(t *testing.T) {
 	for _, fam := range allSerdeFamilies {
 		symArr := &reflection.RunType{ID: "sarr", Kind: reflection.KindArray, Child: makeRef("sym")}
 		dump := objWithProp(symArr, false, mkSym())
 		out, sink := renderWithDiag(t, dump, fam, "obj")
 		if !objFactoryIsAlwaysThrow(out) {
-			t.Errorf("[%s] `{a: symbol[]}` must alwaysThrow (symbol[] can't be safely dropped), not serialize; got:\n%s", fam, out)
+			t.Errorf("[%s] `{a: symbol[]}` must alwaysThrow; got:\n%s", fam, out)
 		}
-		if _, ok := findCode(sink, nonSerPropDropCodes[fam]); ok {
-			t.Errorf("[%s] a structurally-unserializable property must NOT emit the `-non-data-property-dropped` drop warning; sink=%+v", fam, sink)
-		}
-		got, ok := findCode(sink, symbolRootCodes[fam])
+		got, ok := findCode(sink, allSkippedRootCodes[fam])
 		if !ok {
-			t.Errorf("[%s] expected root symbol error %s; sink=%+v", fam, symbolRootCodes[fam], sink)
+			t.Errorf("[%s] expected %s; sink=%+v", fam, allSkippedRootCodes[fam], sink)
 			continue
 		}
-		if got.Severity != diagnostics.SeverityError {
-			t.Errorf("[%s] %s severity = %v, want Error", fam, symbolRootCodes[fam], got.Severity)
+		if got.Level != diagnostics.LevelDevError {
+			t.Errorf("[%s] %s level = %v, want LevelDevError", fam, got.Code, got.Level)
+		}
+		if want := []string{"object", "`a` holds a symbol"}; strings.Join(got.Args, "|") != strings.Join(want, "|") {
+			t.Errorf("[%s] args = %q, want %q", fam, got.Args, want)
+		}
+		if !strings.Contains(out, "every member is dropped (`a` holds a symbol)") {
+			t.Errorf("[%s] the runtime message must list the dropped member; got:\n%s", fam, out)
 		}
 	}
 }
@@ -184,7 +228,7 @@ func TestF3_StructurallyUnserializablePropertyFails(t *testing.T) {
 // contract pinned by diagnostics_test.go + runtype-diagnostics).
 func TestF3_FunctionValuedPropertyUsesFunctionCode(t *testing.T) {
 	for _, fam := range allSerdeFamilies {
-		dump := objWithProp(mkFn(), false)
+		dump := objWithDroppedProp(mkFn(), false)
 		_, sink := renderWithDiag(t, dump, fam, "obj")
 		if _, ok := findCode(sink, functionPropDropCodes[fam]); !ok {
 			t.Errorf("[%s] function-valued property must emit %s (function-drop), got sink=%+v", fam, functionPropDropCodes[fam], sink)

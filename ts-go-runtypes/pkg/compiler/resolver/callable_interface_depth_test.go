@@ -7,7 +7,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 )
 
-// A callable interface with a field is a function to DataOnly: a noted drop in a property, a throw in an array.
+// A callable interface with a field is a function to DataOnly: a noted drop in a property, even inside an array there,
+// and a throw in an array at the root.
 
 const callableWithPropShared = `export interface Handler { (): void; label: string }
 `
@@ -36,21 +37,30 @@ export const check = createValidateFn(value);`, diagnostics.CodeVLFunctionPropDr
 }
 
 func TestCallableInterfaceArrayElement_ThrowReported_Static(t *testing.T) {
-	expectCallableCode(t, `export const check = createValidateFn<{handlers: Handler[]}>();`, diagnostics.CodeVLFunctionRoot)
+	expectCallableCode(t, `export const check = createValidateFn<Handler[]>();`, diagnostics.CodeVLFunctionRoot)
 }
 
 func TestCallableInterfaceArrayElement_ThrowReported_Value(t *testing.T) {
-	expectCallableCode(t, `declare const value: {handlers: Handler[]};
+	expectCallableCode(t, `declare const value: Handler[];
 export const check = createValidateFn(value);`, diagnostics.CodeVLFunctionRoot)
 }
 
 func TestCallableInterfaceArrayElement_MutateEncoderThrowReported_Static(t *testing.T) {
-	expectCallableCode(t, `export const encode = createJsonEncoderFn<{handlers: Handler[]}>(undefined, {strategy: 'mutate'});`, diagnostics.CodePJFunctionRoot)
+	expectCallableCode(t, `export const encode = createJsonEncoderFn<Handler[]>(undefined, {strategy: 'mutate'});`, diagnostics.CodePJFunctionRoot)
 }
 
 func TestCallableInterfaceArrayElement_MutateEncoderThrowReported_Value(t *testing.T) {
-	expectCallableCode(t, `declare const value: {handlers: Handler[]};
+	expectCallableCode(t, `declare const value: Handler[];
 export const encode = createJsonEncoderFn(value, {strategy: 'mutate'});`, diagnostics.CodePJFunctionRoot)
+}
+
+func TestCallableInterfaceArrayInProperty_DropsWithNote_Static(t *testing.T) {
+	expectCallableCode(t, `export const check = createValidateFn<{handlers: Handler[]; id: string}>();`, diagnostics.CodeVLNonSerializablePropDrop)
+}
+
+func TestCallableInterfaceArrayInProperty_DropsWithNote_Value(t *testing.T) {
+	expectCallableCode(t, `declare const value: {handlers: Handler[]; id: string};
+export const check = createValidateFn(value);`, diagnostics.CodeVLNonSerializablePropDrop)
 }
 
 // The clone encoder's all-JSON-safe shortcut once shipped `Array.from(map)`, turning each function into null.

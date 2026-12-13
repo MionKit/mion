@@ -16,6 +16,7 @@ import (
 )
 
 // A site calling an always-throw entry reports its root code, though it never named the failing type.
+// `{inner: Inner}` drops its only member, so for the data families it is the site's own root that throws.
 // Paired static / value tests per the Marker test coverage rule.
 
 const nestedThrowShared = `export interface Inner { s: symbol[] }
@@ -34,6 +35,16 @@ func nestedThrowSources(site string) map[string]string {
 	return map[string]string{"shared.ts": nestedThrowShared, "site.ts": nestedThrowImports + site + "\n"}
 }
 
+// expectNoRootError fails on any error-level finding: nothing in the response always throws.
+func expectNoRootError(t *testing.T, response protocol.Response) {
+	t.Helper()
+	for _, finding := range response.Diagnostics {
+		if finding.Severity == diagnostics.SeverityError {
+			t.Errorf("unexpected error %s %v; codes=%v", finding.Code, finding.Args, codesOf(response))
+		}
+	}
+}
+
 func expectReportedOnceAtSite(t *testing.T, response protocol.Response, code string) {
 	t.Helper()
 	sites := diagSitesFor(response, code)
@@ -48,47 +59,47 @@ func assertNestedThrow(t *testing.T, code, site string) {
 }
 
 func TestNestedThrow_Validate_Static(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodeVLSymbolRoot, `export const check = createValidateFn<{inner: Inner}>();`)
+	assertNestedThrow(t, diagnostics.CodeVLAllSkippedRoot, `export const check = createValidateFn<{inner: Inner}>();`)
 }
 
 func TestNestedThrow_Validate_Value(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodeVLSymbolRoot, `declare const value: {inner: Inner};
+	assertNestedThrow(t, diagnostics.CodeVLAllSkippedRoot, `declare const value: {inner: Inner};
 export const check = createValidateFn(value);`)
 }
 
 func TestNestedThrow_ValidationErrors_Static(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodeVESymbolRoot, `export const errors = createGetValidationErrorsFn<{inner: Inner}>();`)
+	assertNestedThrow(t, diagnostics.CodeVEAllSkippedRoot, `export const errors = createGetValidationErrorsFn<{inner: Inner}>();`)
 }
 
 func TestNestedThrow_ValidationErrors_Value(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodeVESymbolRoot, `declare const value: {inner: Inner};
+	assertNestedThrow(t, diagnostics.CodeVEAllSkippedRoot, `declare const value: {inner: Inner};
 export const errors = createGetValidationErrorsFn(value);`)
 }
 
 func TestNestedThrow_EncoderClone_Static(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodePJSSymbolRoot, `export const encode = createJsonEncoderFn<{inner: Inner}>();`)
+	assertNestedThrow(t, diagnostics.CodePJSAllSkippedRoot, `export const encode = createJsonEncoderFn<{inner: Inner}>();`)
 }
 
 func TestNestedThrow_EncoderClone_Value(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodePJSSymbolRoot, `declare const value: {inner: Inner};
+	assertNestedThrow(t, diagnostics.CodePJSAllSkippedRoot, `declare const value: {inner: Inner};
 export const encode = createJsonEncoderFn(value);`)
 }
 
 func TestNestedThrow_EncoderMutate_Static(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodePJSymbolRoot, `export const encode = createJsonEncoderFn<{inner: Inner}>(undefined, {strategy: 'mutate'});`)
+	assertNestedThrow(t, diagnostics.CodePJAllSkippedRoot, `export const encode = createJsonEncoderFn<{inner: Inner}>(undefined, {strategy: 'mutate'});`)
 }
 
 func TestNestedThrow_EncoderMutate_Value(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodePJSymbolRoot, `declare const value: {inner: Inner};
+	assertNestedThrow(t, diagnostics.CodePJAllSkippedRoot, `declare const value: {inner: Inner};
 export const encode = createJsonEncoderFn(value, {strategy: 'mutate'});`)
 }
 
 func TestNestedThrow_Decoder_Static(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodeRJSymbolRoot, `export const decode = createJsonDecoderFn<{inner: Inner}>();`)
+	assertNestedThrow(t, diagnostics.CodeRJAllSkippedRoot, `export const decode = createJsonDecoderFn<{inner: Inner}>();`)
 }
 
 func TestNestedThrow_Decoder_Value(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodeRJSymbolRoot, `declare const value: {inner: Inner};
+	assertNestedThrow(t, diagnostics.CodeRJAllSkippedRoot, `declare const value: {inner: Inner};
 export const decode = createJsonDecoderFn(value);`)
 }
 
@@ -233,40 +244,44 @@ func TestNestedThrow_WarmDiskCache_Value(t *testing.T) {
 export const strip = createRemoveUnknownKeysFn(value);`)
 }
 
+// `ok` gives the cold build an entry to persist; the throwing one never is.
 func TestNestedThrow_WarmDiskCacheValidate_Static(t *testing.T) {
-	warmNestedThrow(t, diagnostics.CodeVLSymbolRoot, `export const check = createValidateFn<{inner: Inner}>();`)
+	warmNestedThrow(t, diagnostics.CodeVLAllSkippedRoot, `export const check = createValidateFn<{inner: Inner}>();
+export const ok = createValidateFn<{n: number}>();`)
 }
 
 func TestNestedThrow_WarmDiskCacheValidate_Value(t *testing.T) {
-	warmNestedThrow(t, diagnostics.CodeVLSymbolRoot, `declare const value: {inner: Inner};
-export const check = createValidateFn(value);`)
+	warmNestedThrow(t, diagnostics.CodeVLAllSkippedRoot, `declare const value: {inner: Inner};
+export const check = createValidateFn(value);
+export const ok = createValidateFn<{n: number}>();`)
 }
 
-// A union arm that delegates to the validate entry of its union throws through that entry, a family the site never named.
+// A validationErrors union takes its verdict from validate's union entry, which drops the `symbol[]` arm: the drop is the site's.
+// removeUnknownKeys checks each arm through validate's entry for that arm, which still throws.
 func TestNestedThrow_ValidationErrorsUnionThroughValidate_Static(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodeVLSymbolRoot, `export const errors = createGetValidationErrorsFn<{u: symbol[] | string}>();`)
+	assertNestedThrow(t, diagnostics.CodeVLUnionMemberDropped, `export const errors = createGetValidationErrorsFn<{u: symbol[] | string}>();`)
 }
 
 func TestNestedThrow_ValidationErrorsUnionThroughValidate_Value(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodeVLSymbolRoot, `declare const value: {u: symbol[] | string};
+	assertNestedThrow(t, diagnostics.CodeVLUnionMemberDropped, `declare const value: {u: symbol[] | string};
 export const errors = createGetValidationErrorsFn(value);`)
 }
 
 func TestNestedThrow_StrictValidationErrorsUnionThroughValidate_Static(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodeVLSymbolRoot, `export const errors = createGetValidationErrorsFn<{u: symbol[] | string}>(undefined, {checkUnknowns: true});`)
+	assertNestedThrow(t, diagnostics.CodeVLUnionMemberDropped, `export const errors = createGetValidationErrorsFn<{u: symbol[] | string}>(undefined, {checkUnknowns: true});`)
 }
 
 func TestNestedThrow_StrictValidationErrorsUnionThroughValidate_Value(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodeVLSymbolRoot, `declare const value: {u: symbol[] | string};
+	assertNestedThrow(t, diagnostics.CodeVLUnionMemberDropped, `declare const value: {u: symbol[] | string};
 export const errors = createGetValidationErrorsFn(value, {checkUnknowns: true});`)
 }
 
 func TestNestedThrow_UnionKeysValidationErrorsUnionThroughValidate_Static(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodeVLSymbolRoot, `export const errors = createGetValidationErrorsFn<{u: symbol[] | string}>(undefined, {checkUnionUnknowns: true});`)
+	assertNestedThrow(t, diagnostics.CodeVLUnionMemberDropped, `export const errors = createGetValidationErrorsFn<{u: symbol[] | string}>(undefined, {checkUnionUnknowns: true});`)
 }
 
 func TestNestedThrow_UnionKeysValidationErrorsUnionThroughValidate_Value(t *testing.T) {
-	assertNestedThrow(t, diagnostics.CodeVLSymbolRoot, `declare const value: {u: symbol[] | string};
+	assertNestedThrow(t, diagnostics.CodeVLUnionMemberDropped, `declare const value: {u: symbol[] | string};
 export const errors = createGetValidationErrorsFn(value, {checkUnionUnknowns: true});`)
 }
 
@@ -280,11 +295,11 @@ export const strip = createRemoveUnknownKeysFn(value);`)
 }
 
 func TestNestedThrow_WarmDiskCacheCrossFamily_Static(t *testing.T) {
-	warmNestedThrow(t, diagnostics.CodeVLSymbolRoot, `export const errors = createGetValidationErrorsFn<{u: symbol[] | string}>();`)
+	warmNestedThrow(t, diagnostics.CodeVLUnionMemberDropped, `export const errors = createGetValidationErrorsFn<{u: symbol[] | string}>();`)
 }
 
 func TestNestedThrow_WarmDiskCacheCrossFamily_Value(t *testing.T) {
-	warmNestedThrow(t, diagnostics.CodeVLSymbolRoot, `declare const value: {u: symbol[] | string};
+	warmNestedThrow(t, diagnostics.CodeVLUnionMemberDropped, `declare const value: {u: symbol[] | string};
 export const errors = createGetValidationErrorsFn(value);`)
 }
 
@@ -324,40 +339,40 @@ func TestAdoptedFinding_RemoveUnknownKeysDoesNotAdopt(t *testing.T) {
 	}
 }
 
-// A JSON union runs validate to pick its member, so validate's throw fires first: report it even beside a same-kind own one.
+// Non-data nested in a union inside a property is dropped with the property: no family throws, the site gets the drop note.
 const nativeUnionSite = `type NativeUnion = ArrayBuffer | SharedArrayBuffer;
 interface HasNativeUnion { x: NativeUnion[]; y: number }
 `
 
-func TestNestedThrow_ForeignThrowOfSameKindIsReported_Static(t *testing.T) {
+func TestNestedNonData_NativeUnionArrayPropertyDrops_Static(t *testing.T) {
 	response := wholeProgram(t, nestedThrowSources(nativeUnionSite+`export const encode = createJsonEncoderFn<HasNativeUnion>();`))
-	expectReportedOnceAtSite(t, response, diagnostics.CodePJSNonSerializableRoot)
-	expectReportedOnceAtSite(t, response, diagnostics.CodeVLNonSerializableRoot)
+	expectReportedOnceAtSite(t, response, diagnostics.CodePJSNonSerializablePropDrop)
+	expectNoRootError(t, response)
 }
 
-func TestNestedThrow_ForeignThrowOfSameKindIsReported_Value(t *testing.T) {
+func TestNestedNonData_NativeUnionArrayPropertyDrops_Value(t *testing.T) {
 	response := wholeProgram(t, nestedThrowSources(nativeUnionSite+`declare const value: HasNativeUnion;
 export const encode = createJsonEncoderFn(value);`))
-	expectReportedOnceAtSite(t, response, diagnostics.CodePJSNonSerializableRoot)
-	expectReportedOnceAtSite(t, response, diagnostics.CodeVLNonSerializableRoot)
+	expectReportedOnceAtSite(t, response, diagnostics.CodePJSNonSerializablePropDrop)
+	expectNoRootError(t, response)
 }
 
-// Nondata fuzz iteration seed 3823141169: validate throws first at the union's Set member; the own same-kind throw is at the Map.
+// Nondata fuzz iteration seed 3823141169: the union arm's Set and the Map both hold SharedArrayBuffer, so both drop.
 const sameKindElsewhereSite = `type Members = {k: 'a'; s: Set<SharedArrayBuffer>} | {k: 'b'};
 interface SameKindElsewhere { u: Members; m?: Map<string, SharedArrayBuffer> }
 `
 
-func TestNestedThrow_ForeignThrowOfSameKindElsewhereIsReported_Static(t *testing.T) {
+func TestNestedNonData_SameKindInUnionAndMapDrops_Static(t *testing.T) {
 	response := wholeProgram(t, nestedThrowSources(sameKindElsewhereSite+`export const errors = createGetValidationErrorsFn<SameKindElsewhere>();`))
-	expectReportedOnceAtSite(t, response, diagnostics.CodeVENonSerializableRoot)
-	expectReportedOnceAtSite(t, response, diagnostics.CodeVLNonSerializableRoot)
+	expectReportedOnceAtSite(t, response, diagnostics.CodeVENonSerializablePropDrop)
+	expectNoRootError(t, response)
 }
 
-func TestNestedThrow_ForeignThrowOfSameKindElsewhereIsReported_Value(t *testing.T) {
+func TestNestedNonData_SameKindInUnionAndMapDrops_Value(t *testing.T) {
 	response := wholeProgram(t, nestedThrowSources(sameKindElsewhereSite+`declare const value: SameKindElsewhere;
 export const errors = createGetValidationErrorsFn(value);`))
-	expectReportedOnceAtSite(t, response, diagnostics.CodeVENonSerializableRoot)
-	expectReportedOnceAtSite(t, response, diagnostics.CodeVLNonSerializableRoot)
+	expectReportedOnceAtSite(t, response, diagnostics.CodeVENonSerializablePropDrop)
+	expectNoRootError(t, response)
 }
 
 // The in-place encoder proves `Tagged` needs no work and leaves it out of the body, yet its dropped symbol key is still news.

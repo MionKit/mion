@@ -1,6 +1,7 @@
 package resolver_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -189,8 +190,8 @@ export const _ = createJsonEncoderFn<User>(undefined, {strategy: 'mutate'});
 	if drop.Severity != diagnostics.SeverityWarning {
 		t.Errorf("json-prepare-non-data-property-dropped severity = %v, want Warning (the property silently goes missing)", drop.Severity)
 	}
-	if len(drop.Args) != 1 || drop.Args[0] != "bad" {
-		t.Errorf("expected args=[\"bad\"] (the dropped property name), got %v", drop.Args)
+	if want := []string{"bad", "is `never`"}; !slices.Equal(drop.Args, want) {
+		t.Errorf("expected args=%v (the dropped property name, then why), got %v", want, drop.Args)
 	}
 	// json-prepare-never-root must NOT fire — the property is dropped, not failed.
 	for i := range runtype {

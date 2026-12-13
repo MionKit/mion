@@ -26,7 +26,7 @@ var regexpRootCodes = map[string]string{
 
 func TestRegexp_PropertyDropsLikeAFunction(t *testing.T) {
 	for _, fam := range allSerdeFamilies {
-		dump := objWithProp(mkRegexp(), false)
+		dump := objWithDroppedProp(mkRegexp(), false)
 		out, sink := renderWithDiag(t, dump, fam, "obj")
 		if objFactoryIsAlwaysThrow(out) {
 			t.Errorf("[%s] a RegExp-valued property must drop (object serializes), not alwaysThrow; got:\n%s", fam, out)

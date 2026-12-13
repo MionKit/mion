@@ -26,7 +26,8 @@ var internalJsonPrimitiveMissingCompactCases = []internalJsonPrimitiveMissingCom
 	{"array_fn", `type T = Array<() => void>`, diagnostics.CodePJSFunctionRoot, diagnostics.CodeRJFunctionRoot},
 	{"callable_iface", `interface T { (x: number): number; a: string }`, diagnostics.CodePJSFunctionRoot, diagnostics.CodeRJFunctionRoot},
 	{"tuple_symbol", `type T = [number, symbol]`, diagnostics.CodePJSSymbolRoot, diagnostics.CodeRJSymbolRoot},
-	{"record_symbol", `type T = Record<string, symbol>`, diagnostics.CodePJSSymbolRoot, diagnostics.CodeRJSymbolRoot},
+	// A record whose every value is dropped holds no data.
+	{"record_symbol", `type T = Record<string, symbol>`, diagnostics.CodePJSAllSkippedRoot, diagnostics.CodeRJAllSkippedRoot},
 }
 
 // runtypeCodes collects the runtype-family diagnostic codes a scan produced.

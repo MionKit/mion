@@ -295,20 +295,25 @@ func TestBuildFlatLayout_MethodMemberMarksStrippedCandidate(t *testing.T) {
 	f1Opt := &reflection.RunType{ID: "f1o", Kind: reflection.KindProperty, Name: "f1", IsSafeName: true, Optional: true, Child: makeRef("str")}
 	f1FnProp := &reflection.RunType{ID: "f1f", Kind: reflection.KindProperty, Name: "f1", IsSafeName: true, Child: makeRef("fn")}
 	objA := &reflection.RunType{ID: "obA", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("f0o"), makeRef("f1o")}}
-	objB := &reflection.RunType{ID: "obB", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("f0m"), makeRef("f1f")}}
+	// keep holds data, so objB is not an all-skipped arm the union drops whole.
+	keep := &reflection.RunType{ID: "kp", Kind: reflection.KindProperty, Name: "keep", IsSafeName: true, Child: makeRef("str")}
+	objB := &reflection.RunType{ID: "obB", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("f0m"), makeRef("f1f"), makeRef("kp")}}
 	union := &reflection.RunType{
 		ID: "uni", Kind: reflection.KindUnion,
 		Children:          []*reflection.RunType{makeRef("obA"), makeRef("obB")},
 		SafeUnionChildren: []*reflection.RunType{makeRef("obA"), makeRef("obB")},
 	}
-	ctx := layoutCtx(t, []*reflection.RunType{str, fn, f0Opt, f0Method, f1Opt, f1FnProp, objA, objB, union})
+	ctx := layoutCtx(t, []*reflection.RunType{str, fn, f0Opt, f0Method, f1Opt, f1FnProp, keep, objA, objB, union})
 
 	layout := buildFlatLayout(union, ctx)
 
-	if len(layout.MergedProps) != 2 {
-		t.Fatalf("expected 2 MergedProps (f0, f1), got %d", len(layout.MergedProps))
+	if len(layout.MergedProps) != 3 {
+		t.Fatalf("expected 3 MergedProps (f0, f1, keep), got %d", len(layout.MergedProps))
 	}
 	for _, mp := range layout.MergedProps {
+		if mp.Name == "keep" {
+			continue
+		}
 		if len(mp.Candidates) != 1 {
 			t.Errorf("MergedProps[%s]: expected the function candidate dropped (1 surviving), got %d", mp.Name, len(mp.Candidates))
 		}
