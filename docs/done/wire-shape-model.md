@@ -1,7 +1,7 @@
 ---
 type: chore
 spec: guidelines
-status: ready
+status: done
 created: 2026-12-12
 ---
 
@@ -312,3 +312,58 @@ The runtime behaviour already works; the types follow the wire the encoders writ
 
 Remaining steps: 11 non-data prints `never` in every typed target. 12 fallback removal + diagnostics, printer gaps.
 13 typed-side fixes (B4, B6 typed decode) + the encoder repro todo. 14 wire-shape check. 15 finish (section 7).
+
+## What shipped
+
+Steps 1-10 are byte-identical plain JS in all 4 modes. Steps 11-14 change typed output only. No plain-JS change.
+
+### Decisions as built
+
+- D1-D4 as planned: `wire_model.go` (`wireObjectOf`, `wireTupleOf`, `wireUnionOf`, `wireTupleSlotOf`, ...), memoised per
+  (id, form), read by the printer, all three encoder families, the restores, parse, the typed W->T bodies and the shape
+  predicates.
+- D5: only the non-data part shipped (step 11): a non-data root, array item, Set/Map inner type or tuple slot prints
+  `never` in every typed target. A non-data property or union arm is left out of `W_`. Stray-key and registry changes
+  dropped (owner answers Q2, Q3).
+- D6: the model owns the root envelope decision (`wireRootWrapped`). No decoder envelope check (owner answer Q4).
+- D7, D8 as planned. No `C_` printer.
+- D9 + D15: `StripWireTypeRef` and the `any` / `unknown` fallbacks are gone. An unprintable `W_` / `T_` gets no module,
+  its reference stays unresolved and `internal-wire-type-unprintable` / `internal-value-type-unprintable`
+  (LevelRuntimeError) fires in every typed target. The message says to report it as a mion bug and names the user's
+  type (an unnamed type by kind and id, such as `tuple xyz`).
+- D10 as planned.
+- D11: the model is pure and emits no diagnostics. Readers report drops at their own loop position, so diagnostic order
+  is unchanged.
+- D12: duplicates deleted: `objectHasIndexSignatureChild`, `allTupleMembersRequired`, `hasOptionalTupleMember`,
+  `hasReshapedTupleMember`, `strippedValueDrop`; two copies of the index-signature drop loop became one.
+- D13: the predicates use `wireWalkedMembers` (members minus statics and methods), the emitters' skip set.
+- D14: the restore-key predicate emits no diagnostics (a predicate never reports).
+- `removeUnknownKeys` stays off the model: it copies the value (keeps methods), it does not write the wire.
+
+### Typed-side fixes found by the wire-shape check
+
+- JSON undefined: an array, Set or tuple slot that can hold `undefined` is typed `| null` (JSON writes `null`); a key
+  that can hold `undefined`, `unknown` or `any` is optional (JSON drops it). An `[index, value]` union pair holding
+  undefined is typed `[i, null]`.
+- A child whose wire is `never` (an always-throw entry: non-data with no skip position) is looked up as
+  `(v: unknown) => T_<id>`: no wire value fits `never`, and an `any` input moved the caller to scriptc's dynamic tier.
+  `features/scriptcStrictFastPath` pins it on the strict static tier.
+- B4: typed parse reads a wrapped all-scalar union (`string | undefined`) as the `[index, value]` pair the encoder
+  writes.
+- B11: private and protected fields are data on the wire (`JSON.stringify` writes them), so `W_` and `T_` include them.
+  `#private` fields stay out. `DataOnly<T>` leaves them out by design (keyof sees public members only).
+
+### Wire-shape check (main deliverable)
+
+- TE6 in the typed-emit fuzz lane: each keyed encoder's output (clone, and mutate on Node) is written as
+  `const wire: W_<id> = <json>` and type-checked with the strictest tsconfig, on ts and scriptc targets.
+- `packages/run-types/test/fuzz/type/wireShapeCorpus.integration.test.ts`: a fixed corpus, one row per type, with a
+  negative control. Add a row to check a type.
+
+### Deviations
+
+- B1, B2, B3, B6 (encoder side), B7-B10 change what an encoder writes: filed as failing repros in
+  `docs/todos/encoder-wire-inconsistencies.md` (B7 and B10 did not reproduce). B5 dropped (owner answer Q4).
+- TE6 skips the mutate wire when the type names `RegExp` (B1) and types whose encoder names no `W_` (a noop encoder, a
+  wrapped `undefined` root).
+- The scriptc side of TE6 type-checks the wire with tsc, not a native `JSON.parse(s) as W_<id>` binary.
