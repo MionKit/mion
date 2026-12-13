@@ -16,12 +16,11 @@ type parseSubWrapSlot struct {
 
 // Shared flat layout keeps wire shapes identical to prepareForJson and restoreFromJson.
 func emitUnionParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy) RTCode {
-	var layout FlatLayout
+	form := wireKeyed
 	if strategy == parseStrategyCompact {
-		layout = buildCompactFlatLayout(rt, ctx)
-	} else {
-		layout = buildFlatLayout(rt, ctx)
+		form = wireCompact
 	}
+	layout := wireUnionOf(rt, ctx, form)
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
 		return RTCode{Code: "", Type: CodeNS}
 	}
@@ -244,21 +243,8 @@ func memberSubWrapCheck(member *reflection.RunType, subSlots []parseSubWrapSlot,
 		return ""
 	}
 	propChildID := make(map[string]string)
-	for _, propRef := range member.Children {
-		prop := ctx.ResolveRef(propRef)
-		if prop == nil || prop.IsStatic || isMethodMember(prop.Kind) {
-			continue
-		}
-		if prop.Kind != reflection.KindProperty && prop.Kind != reflection.KindPropertySignature {
-			continue
-		}
-		if prop.Child == nil {
-			continue
-		}
-		if resolved := ctx.ResolveRef(prop.Child); resolved == nil || isStrippedUnionMember(resolved, ctx) {
-			continue
-		}
-		propChildID[prop.Name] = prop.Child.ID
+	for _, prop := range wireObjectOf(member, ctx, wireKeyed).Props() {
+		propChildID[prop.Member.Name] = prop.Member.Child.ID
 	}
 	var checks []string
 	for _, slot := range subSlots {
