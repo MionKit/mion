@@ -16,7 +16,8 @@ const REGRESSION_TYPE_SEEDS = {
     2147590778, 2682728202, 2822485226, 3927834291, 816231472, 1346312334, 811108967, 1585653162, 2612879686, 4040791915,
     3543627980, 3083348506,
   ],
-  scriptc: [380676616],
+  // 2779306519 round-trips: a scriptc build is slow, so the time box alone may reach no type that does.
+  scriptc: [380676616, 2779306519],
 } as const;
 
 function expectClean(report: TypedEmitReport): void {
