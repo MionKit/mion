@@ -30,7 +30,7 @@ var wireClassByKind = map[reflection.ReflectionKind]wireClassRow{
 	reflection.KindAny:               {wireNode(reflection.KindAny), wireAll},
 	reflection.KindUnknown:           {wireNode(reflection.KindUnknown), wireAll},
 	reflection.KindVoid:              {wireNode(reflection.KindVoid), wireNull},
-	reflection.KindObject:            {wireNode(reflection.KindObject), wireAll},
+	reflection.KindObject:            {wireNode(reflection.KindObject), wireNotNull},
 	reflection.KindString:            {wireNode(reflection.KindString), 0},
 	reflection.KindNumber:            {wireNode(reflection.KindNumber), wireNumber},
 	reflection.KindBoolean:           {wireNode(reflection.KindBoolean), wireBoolean},
@@ -50,7 +50,7 @@ var wireClassByKind = map[reflection.ReflectionKind]wireClassRow{
 	reflection.KindTypeParameter:     {wireNode(reflection.KindTypeParameter), wireAll},
 	reflection.KindEnum:              {enumFixture(1.0, 2.0), wireNumber},
 	reflection.KindUnion:             {numberOrNullFixture, wireNumber | wireNull},
-	reflection.KindIntersection:      {wireNode(reflection.KindIntersection), wireAll},
+	reflection.KindIntersection:      {wireNode(reflection.KindIntersection), wireNotNull},
 	reflection.KindArray:             {wireNode(reflection.KindArray), 0},
 	reflection.KindTuple:             {wireNode(reflection.KindTuple), 0},
 	reflection.KindTupleMember:       {wireNode(reflection.KindTupleMember), wireNumber},
@@ -130,7 +130,7 @@ func TestCompactWireClasses_Rows(t *testing.T) {
 		return []*reflection.RunType{boolean, fn, {ID: "root", Kind: reflection.KindUnion, Children: members, SafeUnionChildren: members}}
 	}
 	rows := map[string]wireClassRow{
-		"named user class (serializer)":  {classFixture(reflection.SubKindNone, "User"), wireAll},
+		"named user class (serializer)":  {classFixture(reflection.SubKindNone, "User"), wireNotNull},
 		"anonymous class (an array)":     {classFixture(reflection.SubKindNone, ""), 0},
 		"Map (an array of pairs)":        {classFixture(reflection.SubKindMap, ""), 0},
 		"numeric enum":                   {enumFixture(0.0, 1.0), wireNumber},
@@ -140,7 +140,7 @@ func TestCompactWireClasses_Rows(t *testing.T) {
 		"`true` literal":                 {literalFixture(true), wireBoolean},
 		"`null` literal":                 {literalFixture(nil), wireNull},
 		"bigint literal (a string)":      {literalFixture("1", "bigint"), 0},
-		"`{}` admits any non-nullish":    {emptyObject, wireAll},
+		"`{}` admits any non-nullish":    {emptyObject, wireNotNull},
 		"number | null":                  {numberOrNullFixture, wireNumber | wireNull},
 		"cyclic union":                   {cyclic, wireNumber},
 		"stripped union member is unset": {strippedMember, wireBoolean},

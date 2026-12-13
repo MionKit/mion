@@ -16,6 +16,8 @@ func TestWireCompactKeyed(t *testing.T) {
 		"nbb":  {ID: "nbb", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("num"), makeRef("nul"), makeRef("bool")}},
 		"nul":  {ID: "nul", Kind: reflection.KindNull},
 		"bool": {ID: "bool", Kind: reflection.KindBoolean},
+		"user": {ID: "user", Kind: reflection.KindClass, TypeName: "User"},
+		"nonPrimitive": {ID: "nonPrimitive", Kind: reflection.KindObject},
 	}
 	prop := func(name, child string, optional bool) *reflection.RunType {
 		return &reflection.RunType{Kind: reflection.KindProperty, Name: name, IsSafeName: true, Optional: optional, Child: makeRef(child)}
@@ -28,6 +30,8 @@ func TestWireCompactKeyed(t *testing.T) {
 		"optional any":                   {[]*reflection.RunType{prop("a", "any", true)}, true},
 		"optional number, null, boolean": {[]*reflection.RunType{prop("a", "nbb", true)}, true},
 		"required unknown":               {[]*reflection.RunType{prop("a", "unk", false), prop("b", "num", false)}, false},
+		"optional user class":            {[]*reflection.RunType{prop("a", "user", true)}, false},
+		"optional object":                {[]*reflection.RunType{prop("a", "nonPrimitive", true)}, false},
 		"optional string":                {[]*reflection.RunType{prop("a", "str", true), prop("b", "num", true)}, false},
 	}
 	for name, row := range rows {
