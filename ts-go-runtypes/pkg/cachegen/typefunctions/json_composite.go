@@ -126,9 +126,6 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	hasWire := runType != nil && !isVoid && runType.Kind != reflection.KindUndefined &&
 		!primitiveThrows(rendered, "prepareForJsonClone", optionNames, runType.ID) &&
 		!primitiveThrows(rendered, "restoreFromJsonClone", optionNames, runType.ID)
-	if hasWire && composite.OpName == "jsonEncoder" && opts.Profile.LooseTemplateKeyedRecords() && hasReachableTemplateKeyedIndexSig(runType, refTable) {
-		hasWire = false
-	}
 	// A root whose primitive always throws (a non-data root) types its lookup `=> never`, not a wire it never writes.
 	throwRoot := false
 	if tags := constants.JsonStrategyFamilies[composite.OpName+"|"+composite.Strategy]; len(tags) > 0 {
@@ -247,25 +244,6 @@ func reachesSpreadTuple(root *reflection.RunType, refTable map[string]*reflectio
 	found := false
 	reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
 		if isRestTupleMember(node) {
-			found = true
-			return reflection.WalkStop
-		}
-		return reflection.WalkContinue
-	})
-	return found
-}
-
-// hasReachableTemplateKeyedIndexSig: such a record's encoder stays loose, so its lookup is too.
-func hasReachableTemplateKeyedIndexSig(root *reflection.RunType, refTable map[string]*reflection.RunType) bool {
-	resolve := func(rt *reflection.RunType) *reflection.RunType {
-		if rt != nil && rt.Kind == reflection.KindRef {
-			return refTable[rt.ID]
-		}
-		return rt
-	}
-	found := false
-	reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
-		if hasTemplateKeyedIndexSig(node, resolve) {
 			found = true
 			return reflection.WalkStop
 		}

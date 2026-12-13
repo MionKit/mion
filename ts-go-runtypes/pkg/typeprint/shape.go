@@ -23,6 +23,8 @@ type Shape struct {
 	Indexes []IndexSignature
 	// WidenIndexes: a JSON object's string key reads every index's value, so the string index prints their union.
 	WidenIndexes bool
+	// fieldValues join that union once a template key widens to string: TS checks each declared field against it.
+	fieldValues []*reflection.RunType
 }
 
 // ShapeFunc is an output's rule admitting an object's members before any prints.
@@ -99,6 +101,33 @@ func (shape *Shape) SortMembers() {
 // PlainStringIndex reports a lone, writable string index and nothing else: the shape `Record<string, V>` says.
 func (shape Shape) PlainStringIndex() bool {
 	return len(shape.Indexes) == 1 && len(shape.Members) == 0 && shape.Indexes[0].Key.Kind == reflection.KindString && !shape.Indexes[0].Readonly
+}
+
+// stringKey is the key a widened template-literal index signature prints.
+var stringKey = &reflection.RunType{Kind: reflection.KindString}
+
+// WidenTemplateKeys prints each template-literal index key as `string`: a JSON key is any string, and its pattern is
+// a validation rule. Keys that end up sharing `string` print one signature, its value the union of theirs.
+func (shape *Shape) WidenTemplateKeys() {
+	widened := false
+	for i, index := range shape.Indexes {
+		if index.Key.Kind != reflection.KindTemplateLiteral {
+			continue
+		}
+		node := *index.Node
+		node.Index = stringKey
+		shape.Indexes[i].Node, shape.Indexes[i].Key = &node, stringKey
+		widened = true
+	}
+	if !widened {
+		return
+	}
+	shape.WidenIndexes = true
+	for _, member := range shape.Members {
+		if member.Kind == reflection.KindProperty || member.Kind == reflection.KindPropertySignature {
+			shape.fieldValues = append(shape.fieldValues, member.Child)
+		}
+	}
 }
 
 // MemberKey spells a member's key: an identifier or a quoted string; a symbol key refuses.
@@ -211,8 +240,8 @@ func MemberTexts(w *Walk, container *reflection.RunType, shape Shape) ([]string,
 		}
 		texts = append(texts, text)
 	}
-	if shape.WidenIndexes && len(shape.Indexes) > 1 {
-		indexTexts, err := widenedIndexTexts(w, shape.Indexes)
+	if shape.WidenIndexes && (len(shape.Indexes) > 1 || len(shape.fieldValues) > 0) {
+		indexTexts, err := widenedIndexTexts(w, shape.Indexes, shape.fieldValues)
 		if err != nil {
 			return nil, err
 		}
@@ -228,8 +257,8 @@ func MemberTexts(w *Walk, container *reflection.RunType, shape Shape) ([]string,
 	return texts, nil
 }
 
-// widenedIndexTexts prints several index signatures, the string one's value the union of every index's value.
-func widenedIndexTexts(w *Walk, indexes []IndexSignature) ([]string, error) {
+// widenedIndexTexts prints several index signatures, the string one's value the union of every index's and field's value.
+func widenedIndexTexts(w *Walk, indexes []IndexSignature, fieldValues []*reflection.RunType) ([]string, error) {
 	keyTexts := make([]string, len(indexes))
 	valTexts := make([]string, len(indexes))
 	seenVals := make(map[string]bool, len(indexes))
@@ -249,14 +278,36 @@ func widenedIndexTexts(w *Walk, indexes []IndexSignature) ([]string, error) {
 			unionVals = append(unionVals, valueText)
 		}
 	}
-	widened := strings.Join(unionVals, " | ")
-	out := make([]string, len(indexes))
-	for i, index := range indexes {
-		valueText := valTexts[i]
-		if index.Key.Kind == reflection.KindString {
-			valueText = widened
+	for _, field := range fieldValues {
+		valueText, err := Print(w, field)
+		if err != nil {
+			return nil, err
 		}
-		out[i] = fmt.Sprintf("%s[key: %s]: %s", ReadonlyPrefix(index.Readonly), keyTexts[i], valueText)
+		if !seenVals[valueText] {
+			seenVals[valueText] = true
+			unionVals = append(unionVals, valueText)
+		}
+	}
+	widened := strings.Join(unionVals, " | ")
+	// Several string keys print once, readonly only when every one is.
+	stringReadonly := true
+	for _, index := range indexes {
+		if index.Key.Kind == reflection.KindString {
+			stringReadonly = stringReadonly && index.Readonly
+		}
+	}
+	out := make([]string, 0, len(indexes))
+	stringPrinted := false
+	for i, index := range indexes {
+		valueText, readonly := valTexts[i], index.Readonly
+		if index.Key.Kind == reflection.KindString {
+			if stringPrinted {
+				continue
+			}
+			stringPrinted = true
+			valueText, readonly = widened, stringReadonly
+		}
+		out = append(out, fmt.Sprintf("%s[key: %s]: %s", ReadonlyPrefix(readonly), keyTexts[i], valueText))
 	}
 	return out, nil
 }

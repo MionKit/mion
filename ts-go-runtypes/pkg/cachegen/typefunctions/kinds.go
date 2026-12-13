@@ -294,32 +294,7 @@ func hasMixedIndexSigObject(node *reflection.RunType, resolve func(*reflection.R
 	return false
 }
 
-// hasTemplateKeyedIndexSig: TS indexes a template-literal-keyed record by its own key type only, which a for-in string
-// is not. scriptc compiles no such record, so its codecs stay loose.
-func hasTemplateKeyedIndexSig(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
-	if node.Kind != reflection.KindIndexSignature || node.Index == nil {
-		return false
-	}
-	index := resolve(node.Index)
-	return index != nil && index.Kind == reflection.KindTemplateLiteral
-}
-
-// untypedIndexTarget: mixed-index-signature-write and template-keyed-record refuse keyed writes, so it builds untyped.
-func untypedIndexTarget(profile target.Profile, node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
-	if node == nil {
-		return false
-	}
-	if profile.LooseMixedIndexSignatures() && hasMixedIndexSigObject(node, resolve) {
-		return true
-	}
-	return profile.LooseTemplateKeyedRecords() && slices.ContainsFunc(node.Children, func(ref *reflection.RunType) bool {
-		child := resolve(ref)
-		return child != nil && hasTemplateKeyedIndexSig(child, resolve)
-	})
-}
-
-// looseIndexSig: a node template-keyed-record or mixed-index-signature-write keeps off the typed body.
+// looseIndexSig: mixed-index-signature-write refuses keyed writes into node, so it keeps off the typed body.
 func looseIndexSig(profile target.Profile, node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
-	return (profile.LooseTemplateKeyedRecords() && hasTemplateKeyedIndexSig(node, resolve)) ||
-		(profile.LooseMixedIndexSignatures() && hasMixedIndexSigObject(node, resolve))
+	return node != nil && profile.LooseMixedIndexSignatures() && hasMixedIndexSigObject(node, resolve)
 }

@@ -48,11 +48,6 @@ func (profile Profile) UntypedSpreadTupleDecode() bool {
 	return profile.active("spread-tuple-parse-unchecked")
 }
 
-// LooseTemplateKeyedRecords: JSON and unknown-keys fns reaching a template-keyed record stay untyped.
-func (profile Profile) LooseTemplateKeyedRecords() bool {
-	return profile.active("template-keyed-record")
-}
-
 // LooseMixedIndexSignatures: JSON and unknown-keys fns reaching a mixed index signature stay untyped.
 func (profile Profile) LooseMixedIndexSignatures() bool {
 	return profile.active("mixed-index-signature-write")

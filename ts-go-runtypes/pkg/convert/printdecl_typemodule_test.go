@@ -251,3 +251,24 @@ type T = Base;
 		t.Errorf("DataOnly class type module missing expected properties:\n%s", got)
 	}
 }
+
+// T_ reads a template-literal key as the string the generated code indexes with; the pattern stays a run-time check.
+func TestTypeModulePrinter_TemplateKeysPrintAsString(t *testing.T) {
+	roots, modules := typeModules(t, `
+export type One = Record<`+"`id_${number}`"+`, {n: number}>;
+export type Two = {readonly [k: `+"`a_${string}`"+`]: number; readonly [k: `+"`b_${string}`"+`]: string};
+export type Mixed = {[k: string]: number | string; [k: `+"`n_${string}`"+`]: number};
+export type Hybrid = {id: string; [k: `+"`d_${string}`"+`]: boolean};
+`, "One", "Two", "Mixed", "Hybrid")
+	for name, want := range map[string]string{
+		"One":   "Record<string, ",
+		"Two":   "{readonly [key: string]: number | string}",
+		"Mixed": "{[key: string]: T_",
+		// A declared field must fit the string signature: its type joins the union.
+		"Hybrid": "{id: string; [key: string]: boolean | string}",
+	} {
+		if got := modules[roots[name]]; !strings.HasPrefix(got, want) || strings.Count(got, "[key:") > 1 || strings.Contains(got, "${") {
+			t.Errorf("%s = %q, want it to start with %q", name, got, want)
+		}
+	}
+}

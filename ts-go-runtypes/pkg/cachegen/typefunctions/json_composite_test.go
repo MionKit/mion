@@ -358,14 +358,14 @@ func TestJsonComposite_VoidRootEncoderStringifiesWithoutCast(t *testing.T) {
 	}
 }
 
-// A string-keyed record encodes through its typed wire; a template-keyed one has no W_<id> and stays loose.
+// A string-keyed and a template-keyed record both encode through their typed wire.
 func TestJsonComposite_RecordEncoderTypes(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	dat := &reflection.RunType{ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
 	tpl := &reflection.RunType{ID: "tpl", Kind: reflection.KindTemplateLiteral}
 	cases := []struct{ index, param, lookup string }{
 		{"str", "(v: T_recstr): string | undefined{", "getRT<(v: T_recstr) => W_recstr>("},
-		{"tpl", "(v: any): string | undefined{", "getRT<(v: any, ...rest: any[]) => unknown>("},
+		{"tpl", "(v: T_rectpl): string | undefined{", "getRT<(v: T_rectpl) => W_rectpl>("},
 	}
 	composite, _ := constants.JsonCompositeByTag("jeCL")
 	for _, tc := range cases {

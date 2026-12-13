@@ -15,7 +15,6 @@ func TestProfile_FixedWorkaroundLeavesTheEmit(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	fn := &reflection.RunType{ID: "fn", Kind: reflection.KindFunction}
-	tpl := &reflection.RunType{ID: "tpl", Kind: reflection.KindTemplateLiteral}
 	nonData := &reflection.RunType{ID: "nd", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
 		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
 		{Kind: reflection.KindPropertySignature, Name: "f", IsSafeName: true, Child: makeRef("fn")},
@@ -23,9 +22,6 @@ func TestProfile_FixedWorkaroundLeavesTheEmit(t *testing.T) {
 	mixed := &reflection.RunType{ID: "mix", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
 		{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")},
 		{Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("num")},
-	}}
-	templated := &reflection.RunType{ID: "tk", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
-		{Kind: reflection.KindIndexSignature, Index: makeRef("tpl"), Child: makeRef("num")},
 	}}
 	pos0, pos1 := 0, 1
 	optTuple := &reflection.RunType{ID: "ot", Kind: reflection.KindTuple, Children: []*reflection.RunType{
@@ -47,7 +43,7 @@ func TestProfile_FixedWorkaroundLeavesTheEmit(t *testing.T) {
 		}}
 	}
 	union := &reflection.RunType{ID: "un", Kind: reflection.KindUnion, Children: []*reflection.RunType{makeRef("ua"), makeRef("ub")}}
-	refs := map[string]*reflection.RunType{"str": str, "num": num, "fn": fn, "tpl": tpl, "nd": nonData, "mix": mixed, "tk": templated, "ot": optTuple,
+	refs := map[string]*reflection.RunType{"str": str, "num": num, "fn": fn, "nd": nonData, "mix": mixed, "ot": optTuple,
 		"one": single, "br": branded, "set": uniqueSet, "un": union, "ua": tagged("ua", "la", "a", "str"), "ub": tagged("ub", "lb", "b", "num"),
 		"la": {ID: "la", Kind: reflection.KindLiteral, Literal: "a"}, "lb": {ID: "lb", Kind: reflection.KindLiteral, Literal: "b"}}
 	for _, tc := range []struct {
@@ -64,7 +60,6 @@ func TestProfile_FixedWorkaroundLeavesTheEmit(t *testing.T) {
 		{"optional-rest-tuple-value", optTuple, "rjs", RestoreFromJsonCloneEmitter{}, true, func(ts, _ string) bool { return strings.Contains(ts, ": any") }, nil},
 		{"data-only-values", nonData, "ruk", RemoveUnknownKeysEmitter{}, false, func(_, js string) bool { return !strings.Contains(js, "f:v.f") }, nil},
 		{"mixed-index-signature-write", mixed, "pjs", PrepareForJsonCloneEmitter{}, false, func(ts, _ string) bool { return !strings.Contains(ts, "const _r: ") }, nil},
-		{"template-keyed-record", templated, "pjs", PrepareForJsonCloneEmitter{}, false, func(ts, _ string) bool { return !strings.Contains(ts, "const _r: ") }, nil},
 		{"slow-constructor-compare", single, "vλs", ValidateStrictEmitter{}, false, func(_, js string) bool { return !strings.Contains(js, "v.constructor === Object") }, nil},
 		{"tuple-branded-string-members", branded, "vλl", ValidateEmitter{}, true, func(ts, _ string) bool { return strings.Contains(ts, "(v as string)") }, nil},
 		{"typed-unique-items", uniqueSet, "vλl", ValidateEmitter{}, true, func(_, js string) bool { return !strings.Contains(js, "getPureFn(") }, nil},
