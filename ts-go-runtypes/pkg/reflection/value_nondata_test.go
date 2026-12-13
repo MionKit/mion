@@ -150,3 +150,17 @@ func TestAllSkippedParts(t *testing.T) {
 		t.Errorf("object with data parts = %v, want nil", got)
 	}
 }
+
+// A type shared many times deep is read once: `S_k = {a: S_k-1; b: S_k-1}` over 40 levels ends at once.
+func TestValueNonData_SharedTypeReadOnce(t *testing.T) {
+	node := &RunType{Kind: KindObjectLiteral, Children: []*RunType{{Kind: KindPropertySignature, Name: "s", Child: &RunType{Kind: KindSymbol}}}}
+	for range 40 {
+		node = &RunType{Kind: KindObjectLiteral, Children: []*RunType{
+			{Kind: KindPropertySignature, Name: "a", Child: node},
+			{Kind: KindPropertySignature, Name: "b", Child: node},
+		}}
+	}
+	if got := ValueNonData(node, nil); got != NonDataAllSkipped {
+		t.Errorf("ValueNonData = %v, want NonDataAllSkipped", got)
+	}
+}
