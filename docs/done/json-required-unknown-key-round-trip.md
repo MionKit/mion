@@ -55,3 +55,13 @@ The wire type `W_<id>` already marks such a key optional (JSON drops it), so the
 - Compact stays as is: the slot is written `null` and parses back `null`, documented on the JSON round trip page.
 - Tests: Go render pins for both parsers and the strict check, a JS round trip in `JsonParse.test.ts`, the
   typed emit fuzz skip dropped.
+
+## What shipped
+
+As planned, plus two findings from the build:
+
+- Strict parse refused the wire for a required `undefined` / `void` key too (`{a: undefined; b: number}` encodes
+  `{"b":1}`): the same key scan rule covers it.
+- `test/suites/parse/Object.test.ts` pinned the old refusal; it now pins the key written back as `undefined`.
+- Only `constructor` reads through the own-key guard. A required `toString: unknown` still reads the inherited
+  member when missing, as before: row 5 of `docs/todos/encoder-wire-inconsistencies.md` now names this case.
