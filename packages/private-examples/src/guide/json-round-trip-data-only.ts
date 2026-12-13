@@ -6,7 +6,6 @@ interface Account {
   describe(): string; // a method, so it is left out
 }
 
-// onlyDataTypes reports the method: these calls mean to skip it
 // @mion-expect-error data-only-types-non-data
 const encodeAccount = createJsonEncoderFn<Account>();
 // @mion-expect-error data-only-types-non-data

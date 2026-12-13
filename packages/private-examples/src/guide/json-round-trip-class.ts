@@ -16,7 +16,7 @@ registerClassSerializer(Money, {
   deserialize: (data) => new Money(data.amount, data.currency),
 });
 
-// format() is a method, which onlyDataTypes reports: these calls mean to skip it
+// format() is a method, left out on purpose
 // @mion-expect-error data-only-types-non-data
 const encodeMoney = createJsonEncoderFn<Money>();
 // @mion-expect-error data-only-types-non-data
