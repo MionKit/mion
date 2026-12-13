@@ -310,7 +310,7 @@ func cloneTypeAnn(rt *reflection.RunType, ctx *EmitContext) string {
 }
 
 func cloneObjectInitCast(rt *reflection.RunType, ctx *EmitContext) string {
-	if rt == nil || rt.ID == "" || ctx.walker == nil || !hasOptionalConstructorProp(rt, ctx) {
+	if rt == nil || rt.ID == "" || ctx.walker == nil || !hasOptionalInheritedProp(rt, ctx) {
 		return ""
 	}
 	switch ctx.walker.FamilyTag {
@@ -326,11 +326,11 @@ func cloneObjectInitCast(rt *reflection.RunType, ctx *EmitContext) string {
 	}
 }
 
-// Optional constructor props clash with Object.prototype.constructor on `{}`.
-func hasOptionalConstructorProp(rt *reflection.RunType, ctx *EmitContext) bool {
+// An optional prop named like an Object.prototype member clashes with the member `{}` inherits.
+func hasOptionalInheritedProp(rt *reflection.RunType, ctx *EmitContext) bool {
 	for _, child := range objectMembers(rt) {
 		resolved := ctx.ResolveRef(child)
-		if resolved != nil && resolved.Name == "constructor" && (resolved.Optional || resolved.NonEnumerable) {
+		if resolved != nil && isInheritedPropertyName(resolved.Name) && (resolved.Optional || resolved.NonEnumerable) {
 			return true
 		}
 	}

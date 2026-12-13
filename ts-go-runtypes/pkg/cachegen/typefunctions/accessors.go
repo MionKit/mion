@@ -61,12 +61,18 @@ func isEnumerabilityGuarded(rt *reflection.RunType) bool {
 	return rt != nil && (rt.NonEnumerable || isInheritedPropertyName(rt.Name))
 }
 
-// isInheritedPropertyName reports whether reading this name off a plain object answers something inherited
-// when the own key is absent. `constructor` is the only one: `({}).constructor` is the Object function, so a
-// plain `!== undefined` test would call an absent member present. `({}).prototype` is undefined, and
-// `__proto__` is dropped as a member outright.
+// isInheritedPropertyName reports a name a plain object answers from Object.prototype when the own key is absent
+// (`({}).toString` is a function), so a `!== undefined` test would call it present. `__proto__` is dropped outright.
 func isInheritedPropertyName(name string) bool {
-	return name == "constructor"
+	_, inherited := objectPrototypeNames[name]
+	return inherited
+}
+
+// objectPrototypeNames is `Object.getOwnPropertyNames(Object.prototype)` without `__proto__`.
+var objectPrototypeNames = map[string]struct{}{
+	"constructor": {}, "hasOwnProperty": {}, "isPrototypeOf": {}, "propertyIsEnumerable": {}, "toLocaleString": {},
+	"toString": {}, "valueOf": {}, "__defineGetter__": {}, "__defineSetter__": {}, "__lookupGetter__": {},
+	"__lookupSetter__": {},
 }
 
 // propertyPresenceTest is the JS test for "present on the value being walked": `!== undefined` for an
