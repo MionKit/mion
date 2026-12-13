@@ -95,10 +95,10 @@ func NewWithOverrides(typeChecker *checker.Checker, overrides map[string]map[str
 	return &Computer{typeChecker: typeChecker, cache: make(map[*checker.Type]string), overrides: overrides}
 }
 
-// maxWalkDepth caps Computer.Compute's recursion: far above any legitimate structural nesting, yet ~100x
-// below the frame count that overflows a 1 GB goroutine stack. Only graphs that TODAY stack-overflow ever
-// reach it, so no computable structural id changes.
-const maxWalkDepth = 512
+// maxWalkDepth caps Computer.Compute's recursion at 64 types along one path: a self-instantiating generic (a graph
+// that never repeats a type), 64 levels of written nesting, or a long cycle of distinct named types: each type and
+// each union on the way holds one frame until the cycle closes, so 65 `{next: C}` types or 33 `{next: C | null}`.
+const maxWalkDepth = 64
 
 // maxWalkOps caps one top-level walk's TOTAL expansions (see walkOps). A legitimate walk expands each
 // distinct node once, so only a walk whose pointers never repeat can reach it, and such a walk never
