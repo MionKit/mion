@@ -3,8 +3,8 @@
 // - Platform classes (`Error`, `Blob`, `EventEmitter`): the generator never draws one. The Go side skips them,
 //   DataOnly cannot see where a class was declared.
 // - A value holding non-data only deeper inside (`symbol[]`, `Map<string, symbol>`, `{s: symbol}`, a union of those):
-//   every family drops it as a member or union arm, DataOnly keeps it as `never[]` or `{}`. heldNonDataGap names
-//   the first one and the runner skips that type.
+//   every family drops it as a member or union arm, DataOnly keeps it as `never[]` or `{}`. heldNonDataGaps lists
+//   them: the members check skips those paths, the answers check skips the type.
 
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind, RunTypeSubKind} from '../../../src/go-generated/runTypeKind.generated.ts';
@@ -62,8 +62,18 @@ export function checkDataOnlyAnswers(
 }
 
 /** Members: every object keeps the same member names, in step down both reflections. **/
-export function checkDataOnlyMembers(type: RunType, dataOnly: RunType, resolve: Resolve, ctx: DiagContext): Violation | null {
-  const mismatches = memberMismatches(type, dataOnly, resolve);
+export function checkDataOnlyMembers(
+  type: RunType,
+  dataOnly: RunType,
+  resolve: Resolve,
+  ctx: DiagContext,
+  ignored: readonly string[] = []
+): Violation | null {
+  // An ignored path is a known gap (heldNonDataGaps): nothing at or under it counts.
+  const under = (mismatch: string, path: string) => mismatch.startsWith(path) && /^[.[\]: |]/.test(mismatch.slice(path.length));
+  const mismatches = memberMismatches(type, dataOnly, resolve).filter(
+    (mismatch) => !ignored.some((path) => under(mismatch, path))
+  );
   if (mismatches.length === 0) return null;
   return violation(`T and DataOnly<T> keep different members: ${mismatches.slice(0, 4).join('; ')}`, ctx);
 }
@@ -139,40 +149,33 @@ export function memberMismatches(
   return [];
 }
 
-/** The first member, index signature or union arm Go drops for non-data held deeper inside, or null. **/
-export function heldNonDataGap(type: RunType, resolve: Resolve): string | null {
+/** Every member, index signature or union arm Go drops for non-data held deeper inside, as memberMismatches paths. **/
+export function heldNonDataGaps(type: RunType, resolve: Resolve): string[] {
   const visited = new Set<RunType>();
-  const visit = (raw: RunType | undefined, path: string): string | null => {
+  const gaps: string[] = [];
+  const visit = (raw: RunType | undefined, path: string): void => {
     const node = deref(raw, resolve);
-    if (!node || visited.has(node)) return null;
+    if (!node || visited.has(node)) return;
     visited.add(node);
     const held = (child: RunType | undefined, childPath: string) => {
       const value = deref(child, resolve);
-      if (value && !value.notSupported && holdsNoData(value, resolve)) return childPath;
-      return visit(child, childPath);
+      if (value && !value.notSupported && holdsNoData(value, resolve)) gaps.push(childPath);
+      else visit(child, childPath);
     };
     if (node.kind === RunTypeKind.union) {
-      for (const [position, arm] of (node.children ?? []).entries()) {
-        const found = held(arm, `${path}|${position}`);
-        if (found) return found;
-      }
-      return null;
+      for (const [position, arm] of (node.children ?? []).entries()) held(arm, `${path}|${position}`);
+      return;
     }
     if (isObjectShape(node)) {
       const {named, indexes} = keptMembers(node, resolve, false);
-      for (const member of [...named.values(), ...indexes]) {
-        const found = held(member.child, `${path}.${String(member.name ?? '[key]')}`);
-        if (found) return found;
-      }
-      return null;
+      for (const [name, member] of named) held(member.child, `${path}.${name}`);
+      for (const index of indexes) held(index.child, `${path}[key]`);
+      return;
     }
-    for (const [slot, slotPath] of slotsOf(node, resolve, path)) {
-      const found = visit(slot, slotPath);
-      if (found) return found;
-    }
-    return null;
+    for (const [slot, slotPath] of slotsOf(node, resolve, path)) visit(slot, slotPath);
   };
-  return visit(type, '$');
+  visit(type, '$');
+  return gaps;
 }
 
 /** The Go side's reflection.ValueNonData != Data: a value every family drops, read from its `notSupported` leaves. **/
