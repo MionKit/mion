@@ -135,6 +135,87 @@ describe('a root with every member skipped throws', () => {
   });
 });
 
+interface Runner {
+  run(): void;
+}
+class Greeter {
+  greet(): string {
+    return 'hi';
+  }
+}
+class Named {
+  name = 'n';
+  greet(): string {
+    return this.name;
+  }
+}
+
+describe('methods are skipped like any other non-data member', () => {
+  it('a methods-only object or class throws at the root (static shape)', () => {
+    // @mion-downgrade-error json-prepare-clone-all-members-skipped-root
+    expect(() => createJsonEncoderFn<Runner>()).toThrow(/json-prepare-clone-all-members-skipped-root/);
+    // @mion-downgrade-error validate-all-members-skipped-root
+    expect(() => createValidateFn<Greeter>()).toThrow(/`greet` is a method/);
+    // @mion-downgrade-error validate-all-members-skipped-root
+    expect(() => createValidateFn<{onClick: () => void}>()).toThrow(/validate-all-members-skipped-root/);
+    // @mion-downgrade-error validate-all-members-skipped-root
+    expect(() => createValidateFn<{[key: string]: () => void}>()).toThrow(/validate-all-members-skipped-root/);
+  });
+
+  it('a methods-only class throws at the root (value shape)', () => {
+    // @mion-downgrade-error validate-all-members-skipped-root
+    expect(() => createValidateFn(new Greeter())).toThrow(/validate-all-members-skipped-root/);
+  });
+
+  it('a methods-only property is skipped', () => {
+    const encode = createJsonEncoderFn<{id: string; runner: Runner; greeter: Greeter}>(undefined, {strategy: 'clone'});
+    expect(JSON.parse(encode({id: 'a', runner: {run: () => undefined}, greeter: new Greeter()}) as string)).toEqual({id: 'a'});
+    const validate = createValidateFn<{id: string; runner: Runner}>();
+    expect(validate({id: 'a', runner: 1})).toBe(true);
+  });
+
+  it('a class with data fields keeps them', () => {
+    const encode = createJsonEncoderFn<Named>(undefined, {strategy: 'clone'});
+    expect(JSON.parse(encode(new Named()) as string)).toEqual({name: 'n'});
+    expect(createValidateFn(new Named())({name: 1})).toBe(false);
+  });
+});
+
+describe('an all-skipped record or intersection in a property', () => {
+  it('a record left with nothing is not written, never as `{}`', () => {
+    const encode = createJsonEncoderFn<{a: number; r: Record<string, symbol>}>(undefined, {strategy: 'clone'});
+    expect(encode({a: 1, r: {k: Symbol('k')}})).toBe('{"a":1}');
+    const decode = createJsonDecoderFn<{a: number; r: Record<string, symbol>}>();
+    expect(decode('{"a":1,"r":{"k":1}}')).toEqual({a: 1});
+  });
+
+  it('an intersection whose members are all non-data merges into one all-skipped object', () => {
+    type Both = {a: SharedArrayBuffer} & {b: () => void};
+    // @mion-downgrade-error validate-all-members-skipped-root
+    expect(() => createValidateFn<Both>()).toThrow(/validate-all-members-skipped-root/);
+    const encode = createJsonEncoderFn<{id: string; both: Both}>(undefined, {strategy: 'clone'});
+    expect(JSON.parse(encode({id: 'a', both: {a: new SharedArrayBuffer(1), b: () => undefined}}) as string)).toEqual({
+      id: 'a',
+    });
+  });
+});
+
+describe('the mutate encoder leaves out a dropped value JSON.stringify would write', () => {
+  it('a Set of binary values, a RegExp and an all-skipped record are not written', () => {
+    const set = createJsonEncoderFn<{a: number; s?: Set<ArrayBuffer>}>(undefined, {strategy: 'mutate'});
+    expect(set({a: 1, s: new Set([new ArrayBuffer(1)])})).toBe('{"a":1}');
+    const re = createJsonEncoderFn<{re: RegExp; a: number}>(undefined, {strategy: 'mutate'});
+    expect(re({re: /x/, a: 1})).toBe('{"a":1}');
+    const rec = createJsonEncoderFn<{a: number; r: Record<string, symbol[]>}>(undefined, {strategy: 'mutate'});
+    expect(rec({a: 1, r: {k: [Symbol('k')]}})).toBe('{"a":1}');
+  });
+
+  it('an index signature holding no data is not written', () => {
+    const encode = createJsonEncoderFn<{a: number; [k: `x${string}`]: symbol[]}>(undefined, {strategy: 'mutate'});
+    expect(encode({a: 1, xk: [Symbol('k')]})).toBe('{"a":1}');
+  });
+});
+
 interface Empty {}
 interface Options {
   name?: string;

@@ -271,10 +271,10 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 			props = appendSharedProp(props, shared, ctx)
 			continue
 		}
-		if isStrippedUnionMember(propResolved, ctx) {
+		if valueNonData(propResolved, ctx) != reflection.Data {
+			// T_<id> has no such member (`{a: symbol}`, `{a: {b: symbol}}`): a data-only copy leaves it out too.
 			hasOmittedProp = true
 			if ctx.Profile().DataOnlyValues() {
-				// A data-only T_<id> has no such member (`{a: symbol}`), so the copy leaves it out.
 				continue
 			}
 		}

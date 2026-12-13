@@ -277,3 +277,17 @@ export type Opt = {id?: string; [k: `+"`d_${string}`"+`]: boolean};
 		}
 	}
 }
+
+// TestTypeModulePrinter_DropsValueHoldingNonDataInside: a member whose value holds non-data deeper inside is left
+// out, as the decoders and the wire type leave it out; an index signature and a data member stay.
+func TestTypeModulePrinter_DropsValueHoldingNonDataInside(t *testing.T) {
+	const source = `
+export interface Inner { s: symbol }
+export interface Holder { a: string; tags: symbol[]; inner: Inner; byId: Map<string, () => void> }
+export type H = Holder;
+`
+	roots, modules := typeModules(t, source, "H")
+	if got := modules[roots["H"]]; got != "{a: string}" {
+		t.Errorf("holder module = %q, want only the data member", got)
+	}
+}
