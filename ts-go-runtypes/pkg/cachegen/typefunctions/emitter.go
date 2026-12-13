@@ -286,8 +286,8 @@ func (ctx *EmitContext) registerRTLookup(childID string) {
 	}
 }
 
-// wireIsNever: typeID's wire prints `never` (non-data, or never itself), so a lookup typed on it could take no value;
-// its function always throws, and the caller still hands it the slot it reads.
+// wireIsNever: no value of typeID is ever written (never itself, or non-data, printed nonDataWire); its function always
+// throws, and the caller still hands it the slot it reads, so the lookup takes that input as unknown.
 func (ctx *EmitContext) wireIsNever(typeID string) bool {
 	if typeID == "" || ctx.walker == nil {
 		return false

@@ -346,8 +346,8 @@ func keyLookupTypeOf(key string, refs typeRefs) string {
 	return withRefs(sig.params+" => "+sig.result, refs)
 }
 
-// NeverWireLookupType is KeyLookupType for a child whose wire is `never`: a wire input becomes unknown, since no
-// value fits never, and scriptc keeps the caller on its static tier, where an `any` input would not.
+// NeverWireLookupType is KeyLookupType for a child no value is ever written to (wireIsNever): its wire input becomes
+// unknown, which takes whatever the caller read, and scriptc keeps the caller on its static tier, where `any` would not.
 func NeverWireLookupType(key string) string {
 	tag, typeID, typedInput := keyFamily(key)
 	sig, ok := signatureForVariant(tag, typedInput)

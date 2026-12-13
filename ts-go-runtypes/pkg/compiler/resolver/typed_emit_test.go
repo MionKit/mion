@@ -339,8 +339,8 @@ func TestTypedEmit_OneTypeModulePerID(t *testing.T) {
 	}
 }
 
-// TestTypedEmit_NonDataRootWireIsNever: a non-data root's W_ prints `never`, and every W_ ref has its w/ module.
-func TestTypedEmit_NonDataRootWireIsNever(t *testing.T) {
+// TestTypedEmit_NonDataRootWireIsNull: a non-data root's W_ prints `null`, and every W_ ref has its w/ module.
+func TestTypedEmit_NonDataRootWireIsNull(t *testing.T) {
 	const source = `import {createJsonEncoderFn, createJsonDecoderFn} from '@mionjs/run-types';
 // @mion-downgrade-error json-prepare-clone-non-data-root
 export const encRe = createJsonEncoderFn<RegExp>();
@@ -362,8 +362,8 @@ export const decFn = createJsonDecoderFn<() => void>();
 	}
 	wireRef := regexp.MustCompile(`\bW_([A-Za-z0-9_-]+)\b`)
 	for name, module := range resp.EntryModules {
-		if strings.HasPrefix(name, constants.WireTypeModuleDir+"/") && !strings.Contains(module, "= never;") {
-			t.Errorf("wire module %q of a non-data root should be never:\n%s", name, module)
+		if strings.HasPrefix(name, constants.WireTypeModuleDir+"/") && !strings.Contains(module, "= null;") {
+			t.Errorf("wire module %q of a non-data root should be null:\n%s", name, module)
 		}
 		for _, match := range wireRef.FindAllStringSubmatch(module, -1) {
 			if _, ok := resp.EntryModules[constants.WireTypeModuleDir+"/"+match[1]]; !ok {
@@ -378,8 +378,8 @@ export const decFn = createJsonDecoderFn<() => void>();
 	}
 }
 
-// TestTypedEmit_NeverWireChildTakesUnknownInput: a non-data tuple slot's throwing function still gets the value read.
-func TestTypedEmit_NeverWireChildTakesUnknownInput(t *testing.T) {
+// TestTypedEmit_NonDataChildTakesUnknownInput: a non-data tuple slot's throwing function still gets the value read.
+func TestTypedEmit_NonDataChildTakesUnknownInput(t *testing.T) {
 	cases := map[string]string{
 		"static": `import {createJsonDecoderFn, createGetValidationErrorsFn} from '@mionjs/run-types';
 // @mion-downgrade-error json-restore-non-data-root
@@ -397,17 +397,17 @@ export const errs = createGetValidationErrorsFn(pair);
 	}
 	for name, source := range cases {
 		t.Run(name, func(t *testing.T) {
-			text := neverWireEntryModules(t, source)
-			neverIDs := regexp.MustCompile(`export type W_([A-Za-z0-9_-]+) = never;`).FindAllStringSubmatch(text, -1)
-			if len(neverIDs) == 0 {
-				t.Fatalf("the DataView slot should have a never wire:\n%s", text)
+			text := nonDataEntryModules(t, source)
+			nonDataIDs := regexp.MustCompile(`/\*\* DataView \*/\nexport type W_([A-Za-z0-9_-]+) = null;`).FindAllStringSubmatch(text, -1)
+			if len(nonDataIDs) == 0 {
+				t.Fatalf("the DataView slot should have a null wire:\n%s", text)
 			}
-			for _, match := range neverIDs {
+			for _, match := range nonDataIDs {
 				if strings.Contains(text, "getRT<(v: W_"+match[1]+")") {
-					t.Errorf("a lookup takes W_%s, a never wire no value fits", match[1])
+					t.Errorf("a lookup takes W_%s, a wire no value is written to", match[1])
 				}
 				if !strings.Contains(text, "getRT<(v: unknown) => T_"+match[1]+">") {
-					t.Errorf("no unknown-input lookup of the never-wire child %s:\n%s", match[1], text)
+					t.Errorf("no unknown-input lookup of the non-data child %s:\n%s", match[1], text)
 				}
 			}
 			// Only a wire input changes: the validation errors lookup keeps its path and error parameters.
@@ -418,7 +418,7 @@ export const errs = createGetValidationErrorsFn(pair);
 	}
 }
 
-func neverWireEntryModules(t *testing.T, source string) string {
+func nonDataEntryModules(t *testing.T, source string) string {
 	t.Helper()
 	session := setupInlineWith(t, map[string]string{"a.ts": source}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
 		programOpts.SingleThreaded = true

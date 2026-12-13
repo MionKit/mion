@@ -211,10 +211,10 @@ export type Fn = () => void;
 		t.Errorf("fixed tuple wire = %q, want [string, number | null, boolean[]]", fixedTup)
 	}
 
-	// No encoder writes a non-JSON kind, so its wire is never.
+	// No encoder writes a non-JSON kind: its wire is null in every target.
 	for _, nonData := range []string{"Sym", "Fn"} {
-		if text, err := shortPrinter.Text(nodes[nonData]); err != nil || text != "never" {
-			t.Errorf("%s wire = %q, %v; want never", nonData, text, err)
+		if text, err := shortPrinter.Text(nodes[nonData]); err != nil || text != "null" {
+			t.Errorf("%s wire = %q, %v; want null", nonData, text, err)
 		}
 	}
 }
