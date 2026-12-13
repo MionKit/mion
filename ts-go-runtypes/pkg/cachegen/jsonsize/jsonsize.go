@@ -38,13 +38,8 @@ const (
 	// form); an astral character is two units, so 12 bytes, which the same
 	// rule covers.
 	stringUnitBytes = 6
-	// The encoder's wire envelopes (cachegen/typefunctions): a root `undefined`
-	// / `void` has no JSON document of its own, so the composite encoder ships
-	// `[null]` (wireRootWrapped); a flat union may wrap every member in
-	// `[<memberIndex>,` … `]` or `[-1,` … `]` (union_flat_layout.go). The walk
-	// budgets both whenever they CAN apply: this is a bound, never a size, and
-	// the json-size fuzz lane (test/fuzz/type/jsonSizeBound) checks it against
-	// the compiled encoder's real output.
+	// Encoder envelopes: a root `undefined` / `void` ships `[null]` (wireRootWrapped), a flat union may wrap each member
+	// (union_flat_layout.go). Budgeted whenever they CAN apply: a bound, never a size (test/fuzz/type/jsonSizeBound).
 	rootUndefinedBytes = 6 // `[null]`
 	// depthCap bounds recursion through ID-less inline nodes; ID-bearing nodes
 	// are memoized and cycle-checked by id instead.

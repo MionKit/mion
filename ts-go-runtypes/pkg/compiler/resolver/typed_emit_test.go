@@ -378,8 +378,7 @@ export const decFn = createJsonDecoderFn<() => void>();
 	}
 }
 
-// TestTypedEmit_NeverWireChildTakesUnknownInput: found by the typed-emit fuzz lane. A tuple slot holding a non-data type
-// calls that slot's always-throwing function with the value it reads; its wire is never, so the lookup takes unknown.
+// TestTypedEmit_NeverWireChildTakesUnknownInput: a non-data tuple slot's throwing function still gets the value read.
 func TestTypedEmit_NeverWireChildTakesUnknownInput(t *testing.T) {
 	const source = `import {createJsonDecoderFn} from '@mionjs/run-types';
 // @mion-downgrade-error json-restore-non-data-root
