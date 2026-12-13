@@ -180,14 +180,10 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
     expectValidationError(parseOpt, [], 'object');
   });
 
-  it('required any/unknown properties enforce key presence (static and reflection)', () => {
+  it('a missing required any/unknown key parses as undefined, as JSON drops it (static and reflection)', () => {
     const parse = createParseFn<WithAnyUnknown>();
     const oracle = createReferenceParse<WithAnyUnknown>(
       createRestoreFromJsonFn<WithAnyUnknown>(),
-      createValidateFn<WithAnyUnknown>()
-    );
-    const oraclePresence = createReferenceParse<WithAnyUnknown>(
-      createRestoreFromJsonFn<WithAnyUnknown>(undefined, {strategy: 'mutate'}),
       createValidateFn<WithAnyUnknown>()
     );
     const sample: WithAnyUnknown = {payload: 1, raw: 'a'};
@@ -201,13 +197,13 @@ describe('parse phase 3: objects, interfaces, and classes (paired static and ref
       assertParseMatchesOracle(parse, oracle, input);
       assertParseMatchesOracle(parseRefl, oracle, input);
     }
-    const missingInputs: unknown[] = [{payload: 1}, {raw: 2}, {}];
-    for (const missing of missingInputs) {
-      assertParseMatchesOracle(parse, oraclePresence, missing);
-      assertParseMatchesOracle(parseRefl, oraclePresence, missing);
+    for (const parseFn of [parse, parseRefl]) {
+      for (const missing of [{payload: 1}, {raw: 2}, {}]) {
+        const result = parseFn(missing);
+        expect('payload' in result && 'raw' in result).toBe(true);
+        expect(result).toEqual({payload: undefined, raw: undefined, ...missing});
+      }
     }
-    expectValidationError(parse, {raw: 2}, 'unknown');
-    expectValidationError(parse, {payload: 1}, 'any');
   });
 
   it('checkUnknowns: true rejects undeclared keys at root and nested objects (static and reflection)', () => {
