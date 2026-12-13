@@ -10,7 +10,7 @@ import {RunTypeKind, RunTypeSubKind} from '../go-generated/runTypeKind.generated
 import type {RunTypeKindValue} from '../go-generated/runTypeKind.generated.ts';
 import {getMockingFunction} from './mockRegistry.ts';
 import {childSchemaMatches, isMockSamplingError} from './childMatch.ts';
-import {canonicalJson, isStructuralFormat, structuralFormatAccepts} from './structuralFormat.ts';
+import {isStructuralFormat, structuralFormatAccepts, uniqueKeyer} from './structuralFormat.ts';
 import {getRTUtils} from '../runtypes/rtUtils.ts';
 import {nativeMockRandom} from './mockRandom.ts';
 import type {MockRandom} from './mockRandom.ts';
@@ -346,8 +346,9 @@ function mockKindSwitch(runType: RunType, options: RunTypeMockOptions, stack: Ru
         }
         if (arrayParams?.uniqueItems === true) {
           const seen = new Set<string>();
+          const keyOf = uniqueKeyer();
           const unique = items.filter((item) => {
-            const key = canonicalJson(item);
+            const key = keyOf(item);
             if (seen.has(key)) return false;
             seen.add(key);
             return true;
@@ -370,12 +371,13 @@ function mockKindSwitch(runType: RunType, options: RunTypeMockOptions, stack: Ru
       if (length === 0) return [];
       if (arrayParams?.uniqueItems === true) {
         const seen = new Set<string>();
+        const keyOf = uniqueKeyer();
         const items: unknown[] = [];
         let attempts = 0;
         while (items.length < length && attempts < length * 32) {
           attempts++;
           const item = mockRunType(child, childOpts, stack);
-          const key = canonicalJson(item);
+          const key = keyOf(item);
           if (seen.has(key)) continue;
           seen.add(key);
           items.push(item);
@@ -418,8 +420,9 @@ function mockKindSwitch(runType: RunType, options: RunTypeMockOptions, stack: Ru
         const arrayParams = (annotation.params ?? {}) as Record<string, unknown>;
         if (arrayParams.uniqueItems === true) {
           const seen = new Set<string>();
+          const keyOf = uniqueKeyer();
           shaped = shaped.filter((item) => {
-            const key = canonicalJson(item);
+            const key = keyOf(item);
             if (seen.has(key)) return false;
             seen.add(key);
             return true;
@@ -800,11 +803,12 @@ function drawCollectionEntries<T>(spec: {
   // every draw, so it can never collide here.
   const takenKeys = new Set<unknown>();
   const seenValues = new Set<string>();
+  const keyOf = uniqueKeyer();
   const keep = (entry: T): boolean => {
     const insertKey = spec.insertKeyOf(entry);
     if (takenKeys.has(insertKey)) return false;
     if (spec.unique) {
-      const valueKey = canonicalJson(entry);
+      const valueKey = keyOf(entry);
       if (seenValues.has(valueKey)) return false;
       seenValues.add(valueKey);
     }

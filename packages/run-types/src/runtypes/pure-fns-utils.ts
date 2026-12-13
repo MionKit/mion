@@ -113,35 +113,56 @@ export const canonicalJson = registerPureFnFactory(function () {
   // The runtime twin the mock walker uses is `canonicalJson` in mocking/structuralFormat.ts; the two MUST agree or mocks drift from validators.
   // A primitive's key carries its `typeof` prefix, so the string '{}' and the value {} are different entries.
   // A Date, Map or Set keys as its JSON wire form: it has no own keys to compare.
+  // A property holding `undefined` or non-data is skipped, as JSON skips it; anywhere else non-data keys by reference.
+  // `refs` numbers each non-data value per check, so reference identity fits in the string key.
   // Recursion rides a factory-LOCAL const: a factory body is inlined without its lexical environment, so self-naming reads as an outer capture (purefn-reads-outer-variable).
   // Walks any JSON value, so it stays on scriptc's dynamic tier.
+  // The runtime side of reflection.NonDataOf (ts-go-runtypes/pkg/reflection/nondata.go): keep the two lists in step.
   // oxfmt-ignore
-  const canonical = (value: unknown): string => { // scriptc-allow SC6107
+  const isNonData = (value: unknown): boolean => // scriptc-allow SC6107
+    typeof value === 'function' || typeof value === 'symbol' || value instanceof RegExp || value instanceof Promise ||
+    value instanceof ArrayBuffer || ArrayBuffer.isView(value) ||
+    Object.prototype.toString.call(value) === '[object SharedArrayBuffer]';
+  // oxfmt-ignore
+  const canonical = (value: unknown, refs: Map<unknown, number>): string => { // scriptc-allow SC6107
+    if (isNonData(value)) {
+      let id = refs.get(value);
+      if (id === undefined) {
+        id = refs.size;
+        refs.set(value, id);
+      }
+      return 'ref:' + id;
+    }
     if (value === null || typeof value !== 'object') {
       return typeof value === 'string' ? JSON.stringify(value) : typeof value + ':' + String(value);
     }
-    if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
-    if (value instanceof Date) return canonical(value.toJSON());
-    if (value instanceof Map || value instanceof Set) return canonical(Array.from(value));
-    return (
-      '{' +
-      Object.keys(value)
-        .sort()
-        .map((key) => JSON.stringify(key) + ':' + canonical((value as Record<string, unknown>)[key])) // scriptc-allow SC6107
-        .join(',') +
-      '}'
-    );
+    if (Array.isArray(value)) {
+      const items: string[] = [];
+      for (const item of value as unknown[]) items.push(canonical(item, refs));
+      return '[' + items.join(',') + ']';
+    }
+    if (value instanceof Date) return canonical(value.toJSON(), refs);
+    if (value instanceof Map || value instanceof Set) return canonical(Array.from(value), refs);
+    const record = value as Record<string, unknown>;
+    const parts: string[] = [];
+    for (const key of Object.keys(record).sort()) {
+      const field = record[key];
+      if (field === undefined || isNonData(field)) continue;
+      parts.push(JSON.stringify(key) + ':' + canonical(field, refs));
+    }
+    return '{' + parts.join(',') + '}';
   };
   // oxfmt-ignore
-  return function _canonicalJson(value: unknown): string { // scriptc-allow SC6107
-    return canonical(value);
+  return function _canonicalJson(value: unknown, refs: Map<unknown, number>): string { // scriptc-allow SC6107
+    return canonical(value, refs);
   };
 }, canonicalJsonId);
 
 export const uniqueArrayItems = registerPureFnFactory(function (utl: RTUtils) {
-  const canonicalJsonFn = utl.getPureFn(canonicalJson) as (value: unknown) => string;
+  const canonicalJsonFn = utl.getPureFn(canonicalJson) as (value: unknown, refs: Map<unknown, number>) => string;
   // An array compares its ITEMS, and nothing in it is unique by construction.
   // Primitives key a Set directly, since SameValueZero is exactly the partition the canonical form produces, so they build no strings at all.
+  // A function or symbol item lands there too, so it keys by reference as the rule asks.
   // The two sets stay SEPARATE so a raw string cannot collide with an object's canonical form.
   // oxfmt-ignore
   return function _uniqueArrayItems(arr: readonly unknown[]): boolean { // scriptc-allow SC6107
@@ -149,6 +170,7 @@ export const uniqueArrayItems = registerPureFnFactory(function (utl: RTUtils) {
     if (len < 2) return true;
     const primitives = new Set<unknown>();
     let objects: Set<string> | null = null;
+    let refs: Map<unknown, number> | null = null;
     for (let i = 0; i < len; i++) {
       const item = arr[i];
       if (item === null || typeof item !== 'object') {
@@ -157,7 +179,8 @@ export const uniqueArrayItems = registerPureFnFactory(function (utl: RTUtils) {
         continue;
       }
       if (objects === null) objects = new Set<string>();
-      const key = canonicalJsonFn(item);
+      if (refs === null) refs = new Map<unknown, number>();
+      const key = canonicalJsonFn(item, refs);
       if (objects.has(key)) return false;
       objects.add(key);
     }
@@ -166,17 +189,19 @@ export const uniqueArrayItems = registerPureFnFactory(function (utl: RTUtils) {
 }, uniqueArrayItemsId);
 
 export const uniqueSetMembers = registerPureFnFactory(function (utl: RTUtils) {
-  const canonicalJsonFn = utl.getPureFn(canonicalJson) as (value: unknown) => string;
+  const canonicalJsonFn = utl.getPureFn(canonicalJson) as (value: unknown, refs: Map<unknown, number>) => string;
   // A Set's primitive members are already unique by construction (SameValueZero), so only object members are canonicalised.
   // That is why `Set<{id: number}>` needs the keyword at all: it may hold two structurally equal objects.
   // `unknown` members: a typed recursive-union Set throws when passed from untyped code (typed-set-recursive-union-from-untyped).
   // oxfmt-ignore
   return function _uniqueSetMembers(set: ReadonlySet<unknown>): boolean { // scriptc-allow SC6107
     let objects: Set<string> | null = null;
+    let refs: Map<unknown, number> | null = null;
     for (const member of set) {
       if (member === null || typeof member !== 'object') continue;
       if (objects === null) objects = new Set<string>();
-      const key = canonicalJsonFn(member);
+      if (refs === null) refs = new Map<unknown, number>();
+      const key = canonicalJsonFn(member, refs);
       if (objects.has(key)) return false;
       objects.add(key);
     }
@@ -185,17 +210,19 @@ export const uniqueSetMembers = registerPureFnFactory(function (utl: RTUtils) {
 }, uniqueSetMembersId);
 
 export const uniqueMapEntries = registerPureFnFactory(function (utl: RTUtils) {
-  const canonicalJsonFn = utl.getPureFn(canonicalJson) as (value: unknown) => string;
+  const canonicalJsonFn = utl.getPureFn(canonicalJson) as (value: unknown, refs: Map<unknown, number>) => string;
   // A Map compares its ENTRIES, the `[key, value]` PAIRS that are its wire form.
   // A primitive key is unique by construction, so its whole pair is too and is skipped: `Map<string, BigObject>` canonicalises nothing.
   // An object key may repeat by content, so its pair is canonicalised whole: two content-equal keys with DIFFERENT values pass.
   // oxfmt-ignore
   return function _uniqueMapEntries(map: ReadonlyMap<unknown, unknown>): boolean { // scriptc-allow SC6107
     let objects: Set<string> | null = null;
+    let refs: Map<unknown, number> | null = null;
     for (const [key, value] of map) {
       if (key === null || typeof key !== 'object') continue;
       if (objects === null) objects = new Set<string>();
-      const pairKey = canonicalJsonFn([key, value]);
+      if (refs === null) refs = new Map<unknown, number>();
+      const pairKey = canonicalJsonFn([key, value], refs);
       if (objects.has(pairKey)) return false;
       objects.add(pairKey);
     }

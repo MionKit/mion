@@ -264,6 +264,7 @@ const SUITES = [
   {name: 'features/transformIsolation', noCompile: 0, noRun: 0},
   {name: 'features/uniqueItemsDeepCollections', noCompile: 2, noRun: 0, noCompileReason: 'typed Set/Map into the shared Set<unknown> helper (scriptc 0.5.1 SC1090, typed-set-as-unknown); --target scriptc types it per item'},
   {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0},
+  {name: 'features/uniqueItemsKinds', noCompile: 0, noRun: 0},
   {name: 'features/uniqueItemsFallback', noCompile: 3, noRun: 0, noCompileReason: 'typed Set/Map into the shared Set<unknown> helper (scriptc 0.5.1 SC1090, typed-set-as-unknown); --target scriptc hands it a copy'},
   {name: 'features/transformSpellings', noCompile: 0, noRun: 0},
   {name: 'features/tupleLabels', noCompile: 0, noRun: 0},
@@ -312,7 +313,7 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'features/uniqueItemsDeepCollections', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
   {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
   // Index signature items keep the shared uniqueItems helpers, on the dynamic tier by design.
-  {name: 'features/uniqueItemsFallback', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 13}},
+  {name: 'features/uniqueItemsFallback', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 12}},
   // Its pin is only the test's own template-keyed records, which scriptc refuses; every generated fn is typed.
   {name: 'features/templateKeyedRecordWire', noCompile: 0, noRun: 0, strictDiagnostics: {SC2004: 9, SC2006: 2, SC2009: 9}}, // template-keyed-record
   // Its whole-value expects box, so a strict pin would grow with each case.

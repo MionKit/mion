@@ -88,6 +88,30 @@ isLowercaseKeys({theme: 'dark'}); // true
 isLowercaseKeys({'theme-2': 'dark'}); // false, the key is not alphabetic
 // end-keys
 
+// start-unique
+type Values = TF.FormattedArray<unknown[], {uniqueItems: true}>;
+class User {
+  constructor(public id: number) {}
+  greet = () => 'hi';
+}
+type Users = TF.FormattedArray<User[], {uniqueItems: true}>;
+
+const isValues = createValidateFn<Values>();
+const isUsers = createValidateFn<Users>();
+const sayHi = () => 'hi';
+
+isValues([
+  {a: 1, b: 2},
+  {b: 2, a: 1},
+]); // false, same value
+isValues([{a: 1, b: undefined}, {a: 1}]); // false, undefined counts as missing
+isValues([new Date(1), new Date(1)]); // false, same time
+isUsers([new User(1), new User(1)]); // false, greet is skipped
+isValues([sayHi, sayHi]); // false, the same function twice
+isValues([() => 'hi', () => 'hi']); // true, two different functions
+isValues([/a/, /a/]); // true, two different RegExp objects
+// end-unique
+
 // start-collections
 // same options as an array; on a Map, `contains` and `uniqueItems` use [key, value] pairs
 type Labels = TF.FormattedSet<Set<string>, {minItems: 1; maxItems: 5}>;
