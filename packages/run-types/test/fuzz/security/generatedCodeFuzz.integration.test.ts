@@ -4,9 +4,9 @@
 
 import {describe, it, expect} from 'vitest';
 import {hasBinary} from './securityHarness.ts';
-import {runGeneratedCodeFuzz, runGeneratedCodeFuzzForDuration} from './generatedCodeRunner.ts';
+import {runGeneratedCodeFuzz, runGeneratedCodeFuzzBudgeted} from './generatedCodeRunner.ts';
 import {renderGeneratedCodeViolations} from './generatedCodeOracle.ts';
-import {soakTestTimeout, pathologyReport} from '../core/soakBudget.ts';
+import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
 import {entrySeed} from '../core/fuzzPolicy.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
@@ -34,11 +34,12 @@ describe('fuzz / security / generated code — every emitted body passes the aud
     240_000
   );
 
-  const soakMs = Number(process.env.MION_FUZZ_SECGEN_SOAK_MS ?? 0);
-  it.runIf(soakMs > 0)(
-    'soak — keep scanning generated code and log every finding',
+  // Budgeted run: MION_FUZZ_SECGEN_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_SECGEN_SOAK_MS=<ms> (opt-in soak).
+  const budget = laneBudget('MION_FUZZ_SECGEN_ROUNDS', 'MION_FUZZ_SECGEN_SOAK_MS');
+  it.runIf(budget !== undefined)(
+    'budgeted run — keep scanning generated code and log every finding',
     async () => {
-      const report = await runGeneratedCodeFuzzForDuration(soakMs, {seed: entrySeed('secgen')}, (v) => {
+      const report = await runGeneratedCodeFuzzBudgeted(budget!, {seed: entrySeed('secgen')}, (v) => {
         console.error(`[secgen-fuzz][${v.oracle}] ${v.key} (${v.family}): ${v.message}`);
       });
       console.error(
@@ -48,6 +49,6 @@ describe('fuzz / security / generated code — every emitted body passes the aud
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
       expect(report.violations).toHaveLength(0);
     },
-    soakTestTimeout(soakMs)
+    budgetTestTimeout(budget)
   );
 });

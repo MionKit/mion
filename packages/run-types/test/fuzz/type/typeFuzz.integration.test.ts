@@ -11,8 +11,8 @@
 
 import {describe, it, expect} from 'vitest';
 import {hasBinary} from './typeFuzzHarness.ts';
-import {runTypeFuzz, runTypeFuzzForDuration} from './typeFuzzRunner.ts';
-import {soakTestTimeout, pathologyReport} from '../core/soakBudget.ts';
+import {runTypeFuzz, runTypeFuzzBudgeted} from './typeFuzzRunner.ts';
+import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
 import {entrySeed, SUPPRESSION_CEILING, STRONG_ORACLE_FLOOR} from '../core/fuzzPolicy.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
@@ -55,12 +55,12 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
     120_000
   );
 
-  // Autonomous soak: opt-in via MION_FUZZ_TYPES_SOAK_MS=<ms>.
-  const soakMs = Number(process.env.MION_FUZZ_TYPES_SOAK_MS ?? 0);
-  it.runIf(soakMs > 0)(
-    'soak — generate types continuously and log all findings',
+  // Budgeted run: MION_FUZZ_TYPES_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_TYPES_SOAK_MS=<ms> (opt-in soak).
+  const budget = laneBudget('MION_FUZZ_TYPES_ROUNDS', 'MION_FUZZ_TYPES_SOAK_MS');
+  it.runIf(budget !== undefined)(
+    'budgeted run — generate types continuously and log all findings',
     async () => {
-      const report = await runTypeFuzzForDuration(soakMs, {seed: entrySeed('types')}, (v) => {
+      const report = await runTypeFuzzBudgeted(budget!, {seed: entrySeed('types')}, (v) => {
         console.error(`[type-fuzz][${v.oracle}/${v.phase}] ${v.target} (seed=${v.seed}): ${v.message}\n    ${v.value}`);
       });
       console.error(
@@ -70,6 +70,6 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
       expect(report.violations).toHaveLength(0);
     },
-    soakTestTimeout(soakMs)
+    budgetTestTimeout(budget)
   );
 });

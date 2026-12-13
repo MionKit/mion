@@ -164,6 +164,18 @@ export const REGISTRY = [
   {name: 'MION_FUZZ_SECFORMAT_SOAK_MS', scope: 'dev', task: '-', desc: 'security fuzz (format validators + patterns) soak duration in ms'},
   {name: 'MION_FUZZ_SECGEN_SOAK_MS', scope: 'dev', task: '-', desc: 'security fuzz (generated-code corpus scan) soak duration in ms'},
   {name: 'MION_FUZZ_SECHTTP_SOAK_MS', scope: 'dev', task: '-', desc: 'security fuzz (hostile requests at the mion router + node adapter) soak duration in ms'},
+  {name: 'MION_FUZZ_VALUE_ROUNDS', scope: 'dev', task: '-', desc: 'value fuzz round count, the --quick tier (exclusive with its soak duration)'},
+  {name: 'MION_FUZZ_TYPES_ROUNDS', scope: 'dev', task: '-', desc: 'type fuzz round count, the --quick tier (exclusive with its soak duration)'},
+  {name: 'MION_FUZZ_NONDATA_ROUNDS', scope: 'dev', task: '-', desc: 'non-data type fuzz round count, the --quick tier (exclusive with its soak duration)'},
+  {name: 'MION_FUZZ_CLONE_ROUNDS', scope: 'dev', task: '-', desc: 'clone fuzz round count, the --quick tier (exclusive with its soak duration)'},
+  {name: 'MION_FUZZ_ROUNDTRIP_ROUNDS', scope: 'dev', task: '-', desc: 'round-trip fuzz round count, the --quick tier (exclusive with its soak duration)'},
+  {name: 'MION_FUZZ_ELISION_ROUNDS', scope: 'dev', task: '-', desc: 'elision form-equivalence fuzz round count, the --quick tier (exclusive with its soak duration)'},
+  {name: 'MION_FUZZ_JSONSIZE_ROUNDS', scope: 'dev', task: '-', desc: 'JSON size bound fuzz round count, the --quick tier (exclusive with its soak duration)'},
+  {name: 'MION_FUZZ_TYPEDEMIT_ROUNDS', scope: 'dev', task: '-', desc: 'typed emit fuzz (default 30) round count, the --quick tier (exclusive with its soak duration)'},
+  {name: 'MION_FUZZ_SECJSON_ROUNDS', scope: 'dev', task: '-', desc: 'security fuzz (JSON decoders + parse) round count, the --quick tier (exclusive with its soak duration)'},
+  {name: 'MION_FUZZ_SECFORMAT_ROUNDS', scope: 'dev', task: '-', desc: 'security fuzz (format validators + patterns) round count, the --quick tier (exclusive with its soak duration)'},
+  {name: 'MION_FUZZ_SECGEN_ROUNDS', scope: 'dev', task: '-', desc: 'security fuzz (generated-code corpus scan) round count, the --quick tier (exclusive with its soak duration)'},
+  {name: 'MION_FUZZ_SECHTTP_ROUNDS', scope: 'dev', task: '-', desc: 'security fuzz (hostile requests at the mion router + node adapter) round count, the --quick tier (exclusive with its soak duration)'},
 
   // — resolver knobs (the mion Go binary) —
   {name: 'MION_DIAG_GRID_FULL', scope: 'dev', task: '-', desc: "set to 1 to run TestNestedDiagCorpus's value call shapes too (main pushes and the release gate do; PRs run the static half)"},

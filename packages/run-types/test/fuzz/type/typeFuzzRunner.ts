@@ -68,6 +68,7 @@ import {
   type FuzzTarget,
   type Violation,
 } from '../value/fuzzOracle.ts';
+import type {LaneBudget} from '../core/soakBudget.ts';
 
 /** Where the behaviour tier sources its conforming value: the abstract-shape
  *  generator (`shapeValue.ts`, the WILD lane) or the REAL product mock
@@ -182,8 +183,8 @@ export async function replayTypeFuzzSeeds(seeds: number[], options: TypeFuzzOpti
   }
 }
 
-export async function runTypeFuzzForDuration(
-  durationMs: number,
+export async function runTypeFuzzBudgeted(
+  budget: LaneBudget,
   options: TypeFuzzOptions = {},
   onViolation?: (v: Violation) => void
 ): Promise<TypeFuzzReport> {
@@ -193,7 +194,7 @@ export async function runTypeFuzzForDuration(
   const stats: FuzzStats = {skippedInvalidTypes: 0, strongOracleRuns: 0};
   const holder = new ClientHolder();
   try {
-    const loop = await runFuzzLoop<Violation>({seed: options.seed, durationMs, violations, onViolation}, (round) =>
+    const loop = await runFuzzLoop<Violation>({seed: options.seed, ...budget, violations, onViolation}, (round) =>
       round.run('type', round.round, (iterSeed) => fuzzOneType(holder, iterSeed, gen, valueSource, violations, stats))
     );
     return {

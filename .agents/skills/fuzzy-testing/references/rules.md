@@ -70,6 +70,8 @@ Sweep ALL shapes: cover them, never stop at the first hit. Most code fits 3 to 5
     Never under union / any / index-sig.
   - O5 compares the wire image (encode∘decode∘encode), NOT value equality.
     Sidesteps the optional-`undefined`-key vs dropped-key mismatch (a false positive).
+- PR + main CI runs a fixed count per lane, never a wall clock: same seed + same count = same result on any runner.
+  Clock budgets only for opt-in soaks, which assert no coverage floor that depends on how much fit in the time.
 
 ## Strong rules, floor kept, inputs reach the case
 

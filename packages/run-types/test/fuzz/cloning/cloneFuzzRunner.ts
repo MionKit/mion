@@ -1,6 +1,6 @@
 // Feeds valid mocks, extras mocks (also strict-validated) and junk (robustness only) into each compiled clone.
 // A seeded `Math.random` replays a violation from its `seed`; no framework or I/O, so it also runs as a soak
-// (runCloneFuzzForDuration).
+// (runCloneFuzzBudgeted).
 
 import {withSeededRandom} from '../core/seededRng.ts';
 import {type CrashRecord} from '../core/crashGuard.ts';
@@ -16,6 +16,7 @@ import {
   type CloneFuzzTarget,
   type CloneViolation,
 } from './cloneOracle.ts';
+import type {LaneBudget} from '../core/soakBudget.ts';
 
 export interface CloneFuzzOptions {
   /** Base seed; the whole run is reproducible from this number. **/
@@ -56,17 +57,17 @@ export function runCloneFuzz(targets: CloneFuzzTarget[], options: CloneFuzzOptio
   return {runs: loop.runs, iterations, seed: loop.seed, violations, crashes: loop.crashes};
 }
 
-/** Soak mode: keep fuzzing until `durationMs` elapses, logging violations as
- *  they appear. Returns the accumulated report (mirrors runFuzzForDuration). **/
-export function runCloneFuzzForDuration(
+/** Budgeted mode: a round count or a soak wall clock, logging violations as
+ *  they appear. Returns the accumulated report (mirrors runFuzzBudgeted). **/
+export function runCloneFuzzBudgeted(
   targets: CloneFuzzTarget[],
-  durationMs: number,
+  budget: LaneBudget,
   options: CloneFuzzOptions = {},
   onViolation?: (v: CloneViolation) => void
 ): CloneFuzzReport {
   const violations: CloneViolation[] = [];
-  // One ROUND is a full pass over every target (see runFuzzForDuration).
-  const loop = runFuzzLoopSync<CloneViolation>({seed: options.seed, durationMs, violations, onViolation}, (round) => {
+  // One ROUND is a full pass over every target (see runFuzzBudgeted).
+  const loop = runFuzzLoopSync<CloneViolation>({seed: options.seed, ...budget, violations, onViolation}, (round) => {
     for (const target of targets) {
       round.run(target.title, round.round, (iterSeed) =>
         withSeededRandom(iterSeed, () => cloneFuzzOneIteration(target, iterSeed, violations))

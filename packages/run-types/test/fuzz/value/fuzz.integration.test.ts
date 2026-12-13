@@ -21,9 +21,9 @@ import {
 } from '@mionjs/run-types';
 import {getRTFunction, registerClassSerializer} from '@mionjs/run-types/runtime';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-import {runFuzz, runFuzzForDuration} from './fuzzRunner.ts';
+import {runFuzz, runFuzzBudgeted} from './fuzzRunner.ts';
 import {entrySeed} from '../core/fuzzPolicy.ts';
-import {soakTestTimeout, pathologyReport} from '../core/soakBudget.ts';
+import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 import {unreachedKeyedTargets, type FuzzTarget} from './fuzzOracle.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
@@ -505,14 +505,12 @@ describe('fuzz / integration — oracle sweep over compiled functions', () => {
     expect(restored[1]).toStrictEqual({k: 1, __fz_uk_wire: 2});
   });
 
-  // Autonomous soak: opt-in via `MION_FUZZ_SOAK_MS=<ms>`. Runs continuously for the
-  // given duration, logging every violation as it is found (the "run for some
-  // time and log all errors" mode). Skipped in normal CI runs.
-  const soakMs = Number(process.env.MION_FUZZ_SOAK_MS ?? 0);
-  it.runIf(soakMs > 0)(
-    'soak — fuzz continuously and log all findings',
+  // Budgeted run: MION_FUZZ_VALUE_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_SOAK_MS=<ms> (opt-in soak).
+  const budget = laneBudget('MION_FUZZ_VALUE_ROUNDS', 'MION_FUZZ_SOAK_MS');
+  it.runIf(budget !== undefined)(
+    'budgeted run — fuzz continuously and log all findings',
     () => {
-      const report = runFuzzForDuration(targets, soakMs, {seed: entrySeed('value')}, (v) => {
+      const report = runFuzzBudgeted(targets, budget!, {seed: entrySeed('value')}, (v) => {
         console.error(`[fuzz][${v.oracle}/${v.phase}] ${v.target} (seed=${v.seed}): ${v.message}\n    value=${v.value}`);
       });
       console.error(`[fuzz] soak finished: ${report.runs} runs, ${report.violations.length} violation(s)`);
@@ -520,6 +518,6 @@ describe('fuzz / integration — oracle sweep over compiled functions', () => {
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
       expect(report.violations).toHaveLength(0);
     },
-    soakTestTimeout(soakMs)
+    budgetTestTimeout(budget)
   );
 });

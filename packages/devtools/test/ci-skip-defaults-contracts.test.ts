@@ -25,7 +25,7 @@ const HEAVY = [
   'go-checks',
   'go-suite',
   'js-fuzz-sweep',
-  'js-fuzz-timeboxed',
+  'js-fuzz-lanes',
   'js-static',
   'js-suite',
   'js-serial',

@@ -3,8 +3,8 @@
 
 import {describe, it, expect} from 'vitest';
 import {hasBinary} from './roundtripHarness.ts';
-import {runRoundtripFuzz, runRoundtripFuzzForDuration} from './roundtripRunner.ts';
-import {soakTestTimeout, pathologyReport} from '../core/soakBudget.ts';
+import {runRoundtripFuzz, runRoundtripFuzzBudgeted} from './roundtripRunner.ts';
+import {budgetTestTimeout, laneBudget, pathologyReport} from '../core/soakBudget.ts';
 import {entrySeed} from '../core/fuzzPolicy.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
@@ -36,12 +36,12 @@ describe('fuzz / all-strategy round-trip — every codec agrees over generated t
     );
   }
 
-  // Autonomous soak: opt-in via MION_FUZZ_ROUNDTRIP_SOAK_MS=<ms>.
-  const soakMs = Number(process.env.MION_FUZZ_ROUNDTRIP_SOAK_MS ?? 0);
-  it.runIf(soakMs > 0)(
-    'soak — round-trip generated types continuously and log all findings',
+  // Budgeted run: MION_FUZZ_ROUNDTRIP_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_ROUNDTRIP_SOAK_MS=<ms> (opt-in soak).
+  const budget = laneBudget('MION_FUZZ_ROUNDTRIP_ROUNDS', 'MION_FUZZ_ROUNDTRIP_SOAK_MS');
+  it.runIf(budget !== undefined)(
+    'budgeted run — round-trip generated types continuously and log all findings',
     async () => {
-      const report = await runRoundtripFuzzForDuration(soakMs, {seed: entrySeed('roundtrip')}, (v) => {
+      const report = await runRoundtripFuzzBudgeted(budget!, {seed: entrySeed('roundtrip')}, (v) => {
         console.error(`[roundtrip-fuzz][${v.oracle}/${v.lane}] ${v.target} (seed=${v.seed}): ${v.message}\n    ${v.value}`);
       });
       console.error(
@@ -52,6 +52,6 @@ describe('fuzz / all-strategy round-trip — every codec agrees over generated t
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
       expect(report.violations).toHaveLength(0);
     },
-    soakTestTimeout(soakMs)
+    budgetTestTimeout(budget)
   );
 });

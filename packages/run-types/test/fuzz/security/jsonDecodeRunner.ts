@@ -18,6 +18,7 @@ import {
 import {collectPositions, type Position} from './positions.ts';
 import {dictionaryAttacks, blindAttack, type TreeAttack} from './treeMutations.ts';
 import {checkJsonDecode, checkGlobals, snapshotGlobals, type JsonProbe, type SecurityViolation} from './securityOracle.ts';
+import type {LaneBudget} from '../core/soakBudget.ts';
 
 export interface JsonFuzzOptions {
   seed?: number;
@@ -67,15 +68,15 @@ export async function runJsonFuzz(options: JsonFuzzOptions = {}): Promise<Securi
   }
 }
 
-export async function runJsonFuzzForDuration(
-  durationMs: number,
+export async function runJsonFuzzBudgeted(
+  budget: LaneBudget,
   options: JsonFuzzOptions = {},
   onViolation?: (v: SecurityViolation) => void
 ): Promise<SecurityReport> {
   const lane = openLane(options);
   try {
     const loop = await runFuzzLoop<SecurityViolation>(
-      {seed: options.seed, defaultSeed: DEFAULT_SEED, durationMs, violations: lane.violations, onViolation},
+      {seed: options.seed, defaultSeed: DEFAULT_SEED, ...budget, violations: lane.violations, onViolation},
       (round) => round.run('secjson', round.round, (iterSeed) => fuzzOne(lane, iterSeed))
     );
     return {

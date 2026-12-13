@@ -7,7 +7,7 @@ import {createServer, type AddressInfo, type Socket} from 'net';
 import {PARSER_STRATEGIES} from '@mionjs/core';
 import {
   runHttpFuzz,
-  runHttpFuzzForDuration,
+  runHttpFuzzBudgeted,
   runSocketAttacks,
   renderHttpViolations,
   rawSocketRequest,
@@ -21,7 +21,7 @@ import {
   checkParseParity,
   PARSE_PARITY_ATTACK_NAMES,
 } from './httpFuzzRunner.ts';
-import {soakTestTimeout, pathologyReport} from '../../../../run-types/test/fuzz/core/soakBudget.ts';
+import {budgetTestTimeout, laneBudget, pathologyReport} from '../../../../run-types/test/fuzz/core/soakBudget.ts';
 import {entrySeed} from '../../../../run-types/test/fuzz/core/fuzzPolicy.ts';
 import {renderCrashes} from '../../../../run-types/test/fuzz/core/crashGuard.ts';
 
@@ -178,11 +178,12 @@ describe('fuzz / security / http — hostile requests never crash, hang, leak or
     ).toBeNull();
   });
 
-  const soakMs = Number(process.env.MION_FUZZ_SECHTTP_SOAK_MS ?? 0);
-  it.runIf(soakMs > 0)(
-    'soak — keep attacking the router and log every finding',
+  // Budgeted run: MION_FUZZ_SECHTTP_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_SECHTTP_SOAK_MS=<ms> (opt-in soak).
+  const budget = laneBudget('MION_FUZZ_SECHTTP_ROUNDS', 'MION_FUZZ_SECHTTP_SOAK_MS');
+  it.runIf(budget !== undefined)(
+    'budgeted run — keep attacking the router and log every finding',
     async () => {
-      const report = await runHttpFuzzForDuration(soakMs, {seed: entrySeed('sechttp')}, (v) => {
+      const report = await runHttpFuzzBudgeted(budget!, {seed: entrySeed('sechttp')}, (v) => {
         console.error(`[sechttp-fuzz][${v.oracle}] ${v.attack} (seed=0x${v.seed.toString(16)}): ${v.message}\n    ${v.input}`);
       });
       console.error(
@@ -193,6 +194,6 @@ describe('fuzz / security / http — hostile requests never crash, hang, leak or
       if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
       expect(report.violations).toHaveLength(0);
     },
-    soakTestTimeout(soakMs)
+    budgetTestTimeout(budget)
   );
 });

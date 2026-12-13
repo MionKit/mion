@@ -2,10 +2,11 @@ import {describe, expect, it} from 'vitest';
 import {hasBinary} from './typeFuzzHarness.ts';
 import {runTypedEmitFuzz, type TypedEmitReport} from './typedEmitFuzz.ts';
 import {entrySeed} from '../core/fuzzPolicy.ts';
-import {soakTestTimeout} from '../core/soakBudget.ts';
+import {budgetTestTimeout, laneBudget} from '../core/soakBudget.ts';
 import {renderCrashes} from '../core/crashGuard.ts';
 
-const soakMs = Number(process.env.MION_FUZZ_TYPEDEMIT_SOAK_MS ?? 0);
+// MION_FUZZ_TYPEDEMIT_ROUNDS=<rounds> (the --quick tier) or MION_FUZZ_TYPEDEMIT_SOAK_MS=<ms> (opt-in soak); neither = 30 rounds.
+const budget = laneBudget('MION_FUZZ_TYPEDEMIT_ROUNDS', 'MION_FUZZ_TYPEDEMIT_SOAK_MS') ?? {rounds: 30};
 const replayTexts = (process.env.MION_FUZZ_TYPEDEMIT_TYPE_SEEDS ?? '').split(',').filter(Boolean);
 const badSeed = replayTexts.find((text) => !Number.isInteger(Number(text)));
 if (badSeed !== undefined) throw new Error(`MION_FUZZ_TYPEDEMIT_TYPE_SEEDS: '${badSeed}' is not an integer type seed`);
@@ -51,7 +52,7 @@ describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
         const report = await runTypedEmitFuzz({
           seed: entrySeed('typedemit'),
           typeSeeds,
-          ...(soakMs > 0 ? {durationMs: soakMs} : {iterations: 30}),
+          ...('rounds' in budget ? {iterations: budget.rounds} : budget),
           ...(target ? {target} : {}),
         });
         expect(report.pinnedRuns).toBe(typeSeeds.length);
@@ -59,7 +60,7 @@ describe('fuzz / typed emit — emitMode ts against emitMode both', () => {
         expect(report.roundTrips).toBeGreaterThan(0);
         expect(report.wrongShapes).toBeGreaterThan(0);
       },
-      soakMs > 0 ? soakTestTimeout(soakMs) : 300_000
+      budgetTestTimeout(budget)
     );
   }
 });
