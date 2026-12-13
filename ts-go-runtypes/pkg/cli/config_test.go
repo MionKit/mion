@@ -154,6 +154,7 @@ func TestShowInfo(t *testing.T) {
 		{"levels all", `{"compilerOptions":{"plugins":[{"name":"mion","levels":"all"}]}}`, true, false},
 		{"wrong value", `{"compilerOptions":{"plugins":[{"name":"mion","levels":"warning"}]}}`, false, true},
 		{"broken tsconfig", `{"compilerOptions": {`, false, true},
+		{"plugins not a list", `{"compilerOptions":{"plugins":{"name":"mion","levels":"all"}}}`, false, true},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -187,5 +188,71 @@ func TestResolveProject(t *testing.T) {
 	explicit, parsed := ResolveProject("../custom.json")
 	if explicit != filepath.Join(nested, "..", "custom.json") || parsed == nil {
 		t.Fatalf("explicit = %q (%v), want ../custom.json anchored under the cwd", explicit, parsed)
+	}
+}
+
+// The mion entry is inherited through `extends` the way tsc merges compilerOptions.plugins: the nearest config that
+// sets the key wins whole. Each wantGenDir matches `tsc --showConfig` on the same files ("" = no mion entry). tsc
+// and mion's build refuse a missing base or a cycle; the reader only has to skip that edge and stop.
+func TestPluginEntry_FollowsExtends(t *testing.T) {
+	cases := []struct {
+		name       string
+		files      map[string]string
+		wantGenDir string
+	}{
+		{"string extends", map[string]string{"tsconfig.json": `{"extends":"./base.json"}`, "base.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"base"}]}}`}, "base"},
+		{"extension left out", map[string]string{"tsconfig.json": `{"extends":"./base"}`, "base.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"base"}]}}`}, "base"},
+		{"chain of two", map[string]string{"tsconfig.json": `{"extends":"./mid.json"}`, "mid.json": `{"extends":"./base.json","compilerOptions":{"strict":true}}`, "base.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"base"}]}}`}, "base"},
+		{"nested path from declaring file", map[string]string{"tsconfig.json": `{"extends":"./configs/mid.json"}`, "configs/mid.json": `{"extends":"../shared/base.json"}`, "shared/base.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"base"}]}}`}, "base"},
+		{"array later entry wins", map[string]string{"tsconfig.json": `{"extends":["./a.json","./b.json"]}`, "a.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"a"}]}}`, "b.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"b"}]}}`}, "b"},
+		{"array earlier entry inherited", map[string]string{"tsconfig.json": `{"extends":["./a.json","./b.json"]}`, "a.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"a"}]}}`, "b.json": `{"compilerOptions":{"strict":true}}`}, "a"},
+		{"array base chain beats earlier entry", map[string]string{"tsconfig.json": `{"extends":["./a.json","./b.json"]}`, "a.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"a"}]}}`, "b.json": `{"extends":"./c.json"}`, "c.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"c"}]}}`}, "c"},
+		{"package file", map[string]string{"tsconfig.json": `{"extends":"@org/tsconfig/base.json"}`, "node_modules/@org/tsconfig/base.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"pkg"}]}}`}, "pkg"},
+		{"package root", map[string]string{"tsconfig.json": `{"extends":"@org/tsconfig"}`, "node_modules/@org/tsconfig/package.json": `{"name":"@org/tsconfig"}`, "node_modules/@org/tsconfig/tsconfig.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"pkg"}]}}`}, "pkg"},
+		{"package exports", map[string]string{"tsconfig.json": `{"extends":"@org/tsconfig/strict"}`, "node_modules/@org/tsconfig/package.json": `{"name":"@org/tsconfig","exports":{"./strict":"./configs/strict.json"}}`, "node_modules/@org/tsconfig/configs/strict.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"exports"}]}}`}, "exports"},
+		{"child list replaces", map[string]string{"tsconfig.json": `{"extends":"./base.json","compilerOptions":{"plugins":[{"name":"other"}]}}`, "base.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"base"}]}}`}, ""},
+		{"child empty list clears", map[string]string{"tsconfig.json": `{"extends":"./base.json","compilerOptions":{"plugins":[]}}`, "base.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"base"}]}}`}, ""},
+		{"child null clears", map[string]string{"tsconfig.json": `{"extends":"./base.json","compilerOptions":{"plugins":null}}`, "base.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"base"}]}}`}, ""},
+		{"child own entry wins", map[string]string{"tsconfig.json": `{"extends":"./base.json","compilerOptions":{"plugins":[{"name":"mion","genDir":"child"}]}}`, "base.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"base"}]}}`}, "child"},
+		{"array repeated entry", map[string]string{"tsconfig.json": `{"extends":["./a.json","./b.json","./a.json"]}`, "a.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"a"}]}}`, "b.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"b"}]}}`}, "a"},
+		{"array with a missing entry", map[string]string{"tsconfig.json": `{"extends":["./a.json","./nope.json"]}`, "a.json": `{"compilerOptions":{"plugins":[{"name":"mion","genDir":"a"}]}}`}, "a"},
+		{"missing base", map[string]string{"tsconfig.json": `{"extends":"./nope.json"}`}, ""},
+		{"missing package", map[string]string{"tsconfig.json": `{"extends":"@org/nope"}`}, ""},
+		{"cycle", map[string]string{"tsconfig.json": `{"extends":"./a.json"}`, "a.json": `{"extends":"./tsconfig.json","compilerOptions":{"plugins":[{"name":"mion","genDir":"a"}]}}`}, "a"},
+		{"self cycle", map[string]string{"tsconfig.json": `{"extends":"./tsconfig.json"}`}, ""},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			dir := canonicalTempDir(t)
+			for name, content := range testCase.files {
+				writeTestFile(t, filepath.Join(dir, name), content)
+			}
+			plugin, found := resolveBuildPlugin(dir, "tsconfig.json")
+			if found != (testCase.wantGenDir != "") || plugin.GenDir != testCase.wantGenDir {
+				t.Errorf("resolveBuildPlugin = %q (found %v), want %q", plugin.GenDir, found, testCase.wantGenDir)
+			}
+		})
+	}
+}
+
+// Every reader goes through the one search, so each sees an entry that lives only in a base config.
+func TestPluginEntry_EveryReaderFollowsExtends(t *testing.T) {
+	dir := canonicalTempDir(t)
+	tsconfigPath := filepath.Join(dir, "tsconfig.json")
+	writeTestFile(t, tsconfigPath, `{"extends":"./base.json","compilerOptions":{"strict":true}}`)
+	writeTestFile(t, filepath.Join(dir, "base.json"), `{"compilerOptions":{"plugins":[{"name":"mion","levels":"all","xTypo":1}]}}`)
+	if show, err := ShowInfo(tsconfigPath); !show || err != nil {
+		t.Errorf("ShowInfo = %v, %v; want true", show, err)
+	}
+	if entry, found, err := ReadPlugin(tsconfigPath); !found || err != nil || string(entry["xTypo"]) != "1" {
+		t.Errorf("ReadPlugin = %v, %v, %v", entry, found, err)
+	}
+	if got := unknownPluginKeys(dir, "tsconfig.json"); len(got) != 1 || got[0] != "xTypo" {
+		t.Errorf("unknownPluginKeys = %v, want [xTypo]", got)
+	}
+	// ReadPlugin is extension API: a path relative to the cwd must not reach tsgo's absolute-only file system.
+	t.Chdir(dir)
+	if _, found, err := ReadPlugin("tsconfig.json"); !found || err != nil {
+		t.Errorf("ReadPlugin(relative) = %v, %v", found, err)
 	}
 }

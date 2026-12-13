@@ -119,9 +119,10 @@ type validatePluginConfig struct {
 
 // tsconfigShape decodes ONLY the plugins slot — the mion entry, our
 // params. Every TypeScript-owned compilerOptions value comes from tsgo's parse.
+// Plugins stays raw so a key set to [] or null is told apart from an absent one (nil).
 type tsconfigShape struct {
 	CompilerOptions struct {
-		Plugins []json.RawMessage `json:"plugins"`
+		Plugins json.RawMessage `json:"plugins"`
 	} `json:"compilerOptions"`
 }
 
@@ -154,11 +155,11 @@ func ShowInfo(tsconfigPath string) (bool, error) {
 	if tsconfigPath == "" {
 		return false, nil
 	}
-	pluginTsconfig, ok := parseTsconfig(tsconfigPath)
+	plugins, ok := effectivePlugins(tsconfigPath)
 	if !ok {
 		return false, fmt.Errorf("tsconfig %s: cannot parse", tsconfigPath)
 	}
-	plugin, ok, err := findTsRuntypesPlugin(pluginTsconfig)
+	plugin, ok, err := findTsRuntypesPlugin(plugins)
 	if err != nil || !ok {
 		return false, err
 	}
@@ -179,6 +180,29 @@ func parseTsconfig(tsconfigPath string) (tsconfigShape, bool) {
 		return parsed, false
 	}
 	return parsed, true
+}
+
+// effectivePlugins is compilerOptions.plugins as tsc sees it through `extends`: the nearest config in the chain
+// that sets the key wins whole, so a child's list replaces its base's. ok=false when tsconfigPath itself cannot
+// be read or parsed; a base that cannot is skipped, like the missing base tsgo already leaves out of the chain.
+func effectivePlugins(tsconfigPath string) ([]json.RawMessage, bool) {
+	if _, ok := parseTsconfig(tsconfigPath); !ok {
+		return nil, false
+	}
+	for _, configPath := range program.ConfigChain(tsconfigPath) {
+		parsed, ok := parseTsconfig(configPath)
+		if !ok {
+			continue
+		}
+		if raw := parsed.CompilerOptions.Plugins; raw != nil {
+			var plugins []json.RawMessage
+			if err := json.Unmarshal(raw, &plugins); err != nil {
+				return nil, false
+			}
+			return plugins, true
+		}
+	}
+	return nil, true
 }
 
 // downgradeErrorsKey decodes the tsconfig `downgradeErrors` value, which is
@@ -209,8 +233,8 @@ func (key *downgradeErrorsKey) UnmarshalJSON(data []byte) error {
 // markers, every key — and fall back to defaults with nothing said. Entries
 // naming another plugin are skipped, since a language-service plugin the
 // project uses for something else is none of our business.
-func findTsRuntypesPlugin(parsed tsconfigShape) (tsRuntypesPlugin, bool, error) {
-	raw, found := mionPluginEntry(parsed)
+func findTsRuntypesPlugin(plugins []json.RawMessage) (tsRuntypesPlugin, bool, error) {
+	raw, found := mionPluginEntry(plugins)
 	if !found {
 		return tsRuntypesPlugin{}, false, nil
 	}
@@ -221,9 +245,9 @@ func findTsRuntypesPlugin(parsed tsconfigShape) (tsRuntypesPlugin, bool, error) 
 	return plugin, true, nil
 }
 
-// mionPluginEntry is the one search for the `mion` plugins[] entry that every reader shares.
-func mionPluginEntry(parsed tsconfigShape) (json.RawMessage, bool) {
-	for _, raw := range parsed.CompilerOptions.Plugins {
+// mionPluginEntry is the one search for the `mion` plugins[] entry that every reader shares, over effectivePlugins.
+func mionPluginEntry(plugins []json.RawMessage) (json.RawMessage, bool) {
+	for _, raw := range plugins {
 		var named struct {
 			Name string `json:"name"`
 		}
@@ -237,11 +261,11 @@ func mionPluginEntry(parsed tsconfigShape) (json.RawMessage, bool) {
 // resolveBuildPlugin reads plugins[name=mion] from the tsconfig program.New compiles (empty tsconfigFlag → <absCwd>).
 // A missing, malformed or entry-less tsconfig gives ok=false, not an error: the build runs on CLI flags + defaults.
 func resolveBuildPlugin(absCwd, tsconfigFlag string) (tsRuntypesPlugin, bool) {
-	parsed, ok := parseTsconfig(buildTsconfigPath(absCwd, tsconfigFlag))
+	plugins, ok := effectivePlugins(buildTsconfigPath(absCwd, tsconfigFlag))
 	if !ok {
 		return tsRuntypesPlugin{}, false
 	}
-	plugin, found, err := findTsRuntypesPlugin(parsed)
+	plugin, found, err := findTsRuntypesPlugin(plugins)
 	if err != nil {
 		Fatal("tsconfig %s: %v", buildTsconfigPath(absCwd, tsconfigFlag), err)
 	}
@@ -288,11 +312,11 @@ func knownPluginKey(key string) bool {
 // project without the plugin never warns. The build path surfaces these on
 // stderr; an unknown key is otherwise silently ignored.
 func unknownPluginKeys(absCwd, tsconfigFlag string) []string {
-	parsed, ok := parseTsconfig(buildTsconfigPath(absCwd, tsconfigFlag))
+	plugins, ok := effectivePlugins(buildTsconfigPath(absCwd, tsconfigFlag))
 	if !ok {
 		return nil
 	}
-	raw, found := mionPluginEntry(parsed)
+	raw, found := mionPluginEntry(plugins)
 	var entry map[string]json.RawMessage
 	if !found || json.Unmarshal(raw, &entry) != nil {
 		return nil

@@ -126,11 +126,11 @@ func ReadPlugin(tsconfigPath string) (map[string]json.RawMessage, bool, error) {
 	if tsconfigPath == "" {
 		return nil, false, nil
 	}
-	parsed, ok := parseTsconfig(tsconfigPath)
+	plugins, ok := effectivePlugins(tsconfigPath)
 	if !ok {
 		return nil, false, fmt.Errorf("tsconfig %s: cannot parse", tsconfigPath)
 	}
-	raw, found := mionPluginEntry(parsed)
+	raw, found := mionPluginEntry(plugins)
 	if !found {
 		return nil, false, nil
 	}

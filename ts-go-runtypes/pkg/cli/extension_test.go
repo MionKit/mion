@@ -174,8 +174,8 @@ func TestPluginEntry_OneSearch(t *testing.T) {
 	if err != nil || !found || string(entry["xFirst"]) != "1" {
 		t.Fatalf("ReadPlugin = %v, %v, %v", entry, found, err)
 	}
-	parsed, _ := parseTsconfig(filepath.Join(dir, "tsconfig.json"))
-	if plugin, found, err := findTsRuntypesPlugin(parsed); err != nil || !found || plugin.GenDir != "g" {
+	plugins, _ := effectivePlugins(filepath.Join(dir, "tsconfig.json"))
+	if plugin, found, err := findTsRuntypesPlugin(plugins); err != nil || !found || plugin.GenDir != "g" {
 		t.Fatalf("findTsRuntypesPlugin = %+v, %v, %v", plugin, found, err)
 	}
 	if got := unknownPluginKeys(dir, "tsconfig.json"); !slices.Equal(got, []string{"xFirst"}) {

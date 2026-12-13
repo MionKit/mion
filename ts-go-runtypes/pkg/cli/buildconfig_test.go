@@ -411,11 +411,11 @@ func TestDowngradeErrorsKey(t *testing.T) {
 		dir := t.TempDir()
 		writeTestFile(t, filepath.Join(dir, "tsconfig.json"),
 			`{ "compilerOptions": { "plugins": [ { "name": "mion", "downgradeErrors": `+value+` } ] } }`)
-		parsed, ok := parseTsconfig(filepath.Join(dir, "tsconfig.json"))
+		plugins, ok := effectivePlugins(filepath.Join(dir, "tsconfig.json"))
 		if !ok {
 			t.Fatal("tsconfig should parse")
 		}
-		return findTsRuntypesPlugin(parsed)
+		return findTsRuntypesPlugin(plugins)
 	}
 
 	t.Run("list of codes", func(t *testing.T) {
@@ -461,8 +461,8 @@ func TestFindTsRuntypesPlugin_KeepsOtherPluginsOut(t *testing.T) {
     { "name": "other", "downgradeErrors": 42 },
     { "name": "mion", "genDir": "gen" }
   ] } }`)
-	parsed, _ := parseTsconfig(filepath.Join(dir, "tsconfig.json"))
-	plugin, ok, err := findTsRuntypesPlugin(parsed)
+	plugins, _ := effectivePlugins(filepath.Join(dir, "tsconfig.json"))
+	plugin, ok, err := findTsRuntypesPlugin(plugins)
 	if err != nil || !ok {
 		t.Fatalf("ok=%v err=%v", ok, err)
 	}
