@@ -269,9 +269,12 @@ func reportUnprintable(code, typeID string, node *reflection.RunType, diagSink *
 	if diagSink == nil {
 		return
 	}
+	// An unnamed type is named by its kind, with the id to find it in the generated modules.
 	typeName := typeID
 	if node != nil && node.TypeName != "" {
 		typeName = node.TypeName
+	} else if node != nil {
+		typeName = typefunctions.KindTypeName(node) + " " + typeID
 	}
 	*diagSink = append(*diagSink, diagnostics.New(code, diagnostics.Site{}, typeName))
 }

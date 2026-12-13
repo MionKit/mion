@@ -974,6 +974,9 @@ func buildAlwaysThrowMessage(diagCode, kindLabel string, provenance []diagnostic
 	return message + ")"
 }
 
+// KindTypeName is rtTypeName for a caller outside the package: a diagnostic naming a type that has no name.
+func KindTypeName(runType *reflection.RunType) string { return rtTypeName(runType) }
+
 // rtTypeName resolves an entry's `typeName`: the RunType's declared TypeName, or for an anonymous atomic a
 // name derived from the kind. The names mirror the JS-side kind-name table.
 func rtTypeName(runType *reflection.RunType) string {
