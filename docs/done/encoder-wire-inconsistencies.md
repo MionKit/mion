@@ -91,8 +91,8 @@ follow what the encoders write today. Each row below was run on `main` behaviour
 ## Not reproduced
 
 - A required property named `constructor` under compact round-trips (`{constructor: 'c', x: 1}` → `["c",1]` → same).
-- Under scriptc's typed union arms, a value carrying a sibling arm's key may be written in merged mode: suspected from
-  reading the emitter, not shown in plain JS. Check it with a scriptc build before fixing anything.
+- Under scriptc's typed union arms, a value carrying a sibling arm's key may be written in merged mode: scriptc refuses
+  such a value at build time (SC2003), so it never reaches the encoder. Node writes both keys, pinned by a test.
 
 ## Owner decisions (2026-12-13)
 
@@ -123,11 +123,14 @@ follow what the encoders write today. Each row below was run on `main` behaviour
 - Row 4: wider than the repro. Every family read an item after a middle rest at its declared index, so validate,
   parse, every encoder and every decoder broke once the rest held other than one item. Each such item now reads
   `v[(v.length - k)]`, the rest stops before them, and validate / parse refuse a value shorter than its head and tail.
+  Decoders leave such a short value as it is, for validate to refuse.
   `fixedTuples` already refuses a middle rest (`marker-tuple-rest-not-last`).
 - Found on the way: the typed unique-items key read a tuple's declared slots only, so two tuples differing after
   them shared a key. A rest tuple keeps the pure check.
 - Row 5: every `Object.prototype` member name takes the own-key test `constructor` already takes.
 - Row 6: the compact wire model calls an object keyed when an optional or `@nonEnumerable` prop has no free absent
   marker; a compact union goes keyed when an optional merged slot has none. Both JSON docs pages name the optional
-  case.
+  case. A slot that can never be `null` (an object, an intersection, `{}`, a user class) keeps `null` as its marker,
+  so it stays positional. A required `any` / `unknown` prop named like an `Object.prototype` member now has no free
+  marker either (row 5 guards it), so its object goes keyed.
 - Disk cache format v30. Wire changes are breaking: `fix(...)!:` + BREAKING CHANGE footer, PR body release notes.
