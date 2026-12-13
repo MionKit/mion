@@ -58,8 +58,7 @@ func tupleRestIndex(members []*reflection.RunType) int {
 	return -1
 }
 
-// parentTuple is the wire model of the tuple whose member is being emitted: members are always inlined, so the
-// tuple is the frame right above.
+// parentTuple reads the tuple from the frame right above: tuple members are always inlined.
 func parentTuple(ctx *EmitContext) wireTupleModel {
 	if ctx.walker != nil && len(ctx.walker.Stack) >= 2 {
 		if parent := ctx.walker.Stack[len(ctx.walker.Stack)-2].RT; parent != nil && parent.Kind == reflection.KindTuple {

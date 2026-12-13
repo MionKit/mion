@@ -28,8 +28,7 @@ func hiddenInUnionDump() protocol.Dump {
 	return protocol.Dump{RunTypes: []*reflection.RunType{str, num, litA, litB, kindA, kindB, hidden, count, objA, objB, union}}
 }
 
-// TestMergedProp_NonEnumerableKeepsTheGuard: a guarded member of a union arm is written only when own-enumerable,
-// as on a lone object. Mutate writes through JSON.stringify, which skips it.
+// TestMergedProp_NonEnumerableKeepsTheGuard: mutate is left out, its JSON.stringify skips a non-enumerable key itself.
 func TestMergedProp_NonEnumerableKeepsTheGuard(t *testing.T) {
 	guard := `Object.prototype.propertyIsEnumerable.call(v, \'hidden\')`
 	for _, family := range []string{"prepareForJsonClone", "compactForJson"} {

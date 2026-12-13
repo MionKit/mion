@@ -86,7 +86,7 @@ type FlatMergedProp struct {
 	Candidates           []FlatPropCandidate
 	// Placeholder is the positional slot's absent marker (mergedSlotAbsentMarker), empty when Required or keyed.
 	Placeholder string
-	// EnumGuard: a member declares the key guarded (wireMemberInfo.EnumGuard), so it is written only when own-enumerable.
+	// EnumGuard: some member guards the key (wireMemberInfo.EnumGuard), so it is written only when own-enumerable.
 	EnumGuard bool
 }
 

@@ -275,8 +275,7 @@ func TestUniqueKeyGen_SetAndMapKeyTheirEntries(t *testing.T) {
 	}
 }
 
-// TestUniqueKeyGen_RestTupleKeepsThePureFn: `[string, ...string[]]` keyed by its declared slots alone would give
-// `['a', 'b']` and `['a', 'c']` one key, so a rest keeps the pure fn.
+// TestUniqueKeyGen_RestTupleKeepsThePureFn: declared slots alone would key `['a', 'b']` and `['a', 'c']` the same.
 func TestUniqueKeyGen_RestTupleKeepsThePureFn(t *testing.T) {
 	str := func() *reflection.RunType { return &reflection.RunType{ID: "str", Kind: reflection.KindString} }
 	tuple := &reflection.RunType{ID: "tuple", Kind: reflection.KindTuple, Children: []*reflection.RunType{

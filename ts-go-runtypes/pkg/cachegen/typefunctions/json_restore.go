@@ -239,8 +239,7 @@ func allGuarded(parts []string, guard string) bool {
 	return true
 }
 
-// tupleDecodable is the test a decoder runs before touching a tuple: an array, and with a middle rest long enough
-// for its head and tail not to overlap. Anything else is left for validate to refuse.
+// tupleDecodable gates a tuple decode; a value it rejects is left untouched for validate to refuse.
 func tupleDecodable(tuple wireTupleModel, v string) string {
 	if lengthFails := tuple.LengthFails(v); tuple.Tail() > 0 {
 		return "Array.isArray(" + v + ") && !(" + lengthFails + ")"

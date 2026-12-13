@@ -315,8 +315,7 @@ type wireTupleModel struct {
 	RestIndex int
 }
 
-// Tail counts the slots after a middle rest: a short wire keeps them at the end of the value, read back from its
-// length. 0 when the rest is last or missing.
+// Tail counts the slots after a middle rest, which a short wire keeps at the value's end, read back from its length.
 func (model wireTupleModel) Tail() int {
 	if model.RestIndex < 0 {
 		return 0
@@ -329,8 +328,7 @@ func (model wireTupleModel) afterRest(member *reflection.RunType) bool {
 	return model.RestIndex >= 0 && member.Position != nil && *member.Position > model.RestIndex
 }
 
-// Index is the member's JS index into the short value v: `(v.length - k)` after a middle rest, wrapped so it stays
-// one term inside a larger expression such as an error path.
+// Index is the member's JS index into the short value v, parenthesized so it stays one term in a larger expression.
 func (model wireTupleModel) Index(member *reflection.RunType, v string) string {
 	if !model.afterRest(member) {
 		return positionStr(member)
@@ -338,8 +336,7 @@ func (model wireTupleModel) Index(member *reflection.RunType, v string) string {
 	return "(" + v + ".length - " + strconv.Itoa(len(model.Slots)-*member.Position) + ")"
 }
 
-// Item reads the member from v as its own type: TypeScript types an item read back from the end as any item of the
-// tuple, so the typed output casts it.
+// Item casts a tail item to its own type: TypeScript types an item read from the end as any item of the tuple.
 func (model wireTupleModel) Item(member *reflection.RunType, v string, ctx *EmitContext) string {
 	item := v + "[" + model.Index(member, v) + "]"
 	if !model.afterRest(member) || member.Child == nil {
@@ -364,8 +361,7 @@ func (model wireTupleModel) RestSlice(v string, rest *reflection.RunType) string
 	return v + ".slice(" + positionStr(rest) + ")"
 }
 
-// LengthFails is the JS test of a length the value refuses, "" when every length can pass: too long without a rest,
-// too short with a middle rest, whose head and tail must not overlap.
+// LengthFails is the JS test of a refused length, "" when any passes; a middle rest's head and tail must not overlap.
 func (model wireTupleModel) LengthFails(v string) string {
 	if model.RestIndex < 0 {
 		return v + ".length > " + strconv.Itoa(len(model.Slots))

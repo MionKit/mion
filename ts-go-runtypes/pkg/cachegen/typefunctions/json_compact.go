@@ -161,7 +161,7 @@ func objectHasIndexSignature(rt *reflection.RunType, ctx *EmitContext) bool {
 
 // collectCompactDeclaredSlots is the compact wire model's props with their drop diagnostics, in canonical member order.
 // It is THE source of slot order, shared by the compact ENCODE and DECODE emitters so each property's position is
-// identical on both sides. Callers pre-route index-signature objects to the keyed path.
+// identical on both sides. Callers route a keyed object (wireCompactKeyed) to the keyed path first.
 func collectCompactDeclaredSlots(rt *reflection.RunType, ctx *EmitContext) []compactDeclaredSlot {
 	var slots []compactDeclaredSlot
 	for _, member := range wireObjectOf(rt, ctx, wireCompact).Members {

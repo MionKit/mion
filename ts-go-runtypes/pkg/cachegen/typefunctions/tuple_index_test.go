@@ -20,8 +20,7 @@ func tupleModelOf(restIndex int, count int) (wireTupleModel, []*reflection.RunTy
 	return model, members
 }
 
-// TestTupleModel_MiddleRestReadsTheTailFromTheEnd: `[boolean, ...string[], Date, number]` keeps its last two items at
-// the end of the value, so they are read back from its length and the rest stops before them.
+// TestTupleModel_MiddleRestReadsTheTailFromTheEnd models `[boolean, ...string[], Date, number]`.
 func TestTupleModel_MiddleRestReadsTheTailFromTheEnd(t *testing.T) {
 	model, members := tupleModelOf(1, 4)
 	cases := []struct{ got, want string }{
@@ -40,7 +39,7 @@ func TestTupleModel_MiddleRestReadsTheTailFromTheEnd(t *testing.T) {
 	}
 }
 
-// TestTupleModel_TrailingRestKeepsDeclaredPositions: a last rest or no rest keeps every index and bound as before.
+// TestTupleModel_TrailingRestKeepsDeclaredPositions: a last rest or no rest keeps every index and bound.
 func TestTupleModel_TrailingRestKeepsDeclaredPositions(t *testing.T) {
 	trailing, trailingMembers := tupleModelOf(1, 2)
 	plain, plainMembers := tupleModelOf(-1, 2)

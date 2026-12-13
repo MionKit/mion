@@ -667,8 +667,7 @@ func emitTuplePrepareForJsonClone(rt *reflection.RunType, ctx *EmitContext, v st
 	return RTCode{Code: "[" + strings.Join(parts, ",") + "]", Type: CodeE}
 }
 
-// emitShortTuplePrepareForJsonClone keeps a short value short: a missing optional inside it as `null`, the rest spread
-// in its place.
+// emitShortTuplePrepareForJsonClone keeps a short value short: a missing optional as `null`, the rest spread in place.
 func emitShortTuplePrepareForJsonClone(model wireTupleModel, ctx *EmitContext, v string) RTCode {
 	var parts []string
 	hasOptional := false
