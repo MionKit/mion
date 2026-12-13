@@ -99,3 +99,26 @@ Coordinate with the wire-shape model todo (it owns the wire type; this todo owns
 - Levels: dev-error (never `LevelError`); new codes for the all-skipped object / record / class / union cases, each message
   naming the type, the dropped members or arms and why.
 - simplify-docs and simplify-comments passes, each its own commit.
+
+## Shipped (owner-approved plan, 2026-12-13)
+
+The check table showed every serializer and validator family agreeing; the wrong rows were a property or union arm
+holding non-data deeper inside (factory threw, or wrote `b: {}`), and roots left with nothing (encoded `{}`).
+
+- `reflection.ValueNonData` (`pkg/reflection/value_nondata.go`): the deep check next to `NonDataOf`. An array, Set,
+  Map, tuple slot passes its non-data up; an object, record or class whose every member drops for its value, or a
+  union whose every arm does, is `NonDataAllSkipped`. A written `{}`, an empty interface, an all-optional data
+  interface, a `never` member and a cycle stay data. `NonDataOf` and `DataOnly<T>` do not change.
+- `isStrippedUnionMember`, the shared index-signature skip and the wire type printer read it, so a property, index
+  signature value or union arm holding non-data deeper inside is dropped and left out of `W_<id>`.
+  `removeUnknownKeys` keeps the leaf check (`KeepsNestedNonData`): unchanged, as approved (Q2).
+- New dev-error root codes `*-all-members-skipped-root` (validate, validationErrors, JSON encode mutate/clone,
+  decode). The message names the type and each dropped member or arm with why.
+- The `*-non-data-property-dropped` notes gained a `{reason}` slot (`holds a symbol`, `has type \`Blob\``) (Q1).
+- Q3: `DataOnly<T>` keeps `b: never[]`, `b: {}`, `Record<string, never>` where the functions drop `b`. Documented
+  in the JSON guide, pinned in `dataonly.compile.test.ts`, and a named exception of the D4 fuzz oracle.
+- Q4 (open with the owner): an object or class with only methods is not all-skipped (`methodsMakeAllSkipped`).
+  A function-typed property reflects as a method, so `{onClick: () => void}` is covered by the same switch.
+- Not in this PR (owner): the 8-level depth limit of `NonDataPositions`.
+- Typed output (C4): a dropped member no longer reaches an always-throw child, so the parent's typed function takes
+  its `W_<id>` with no `unknown`. The scriptc `null` printing of a non-data root node stays as approved.
