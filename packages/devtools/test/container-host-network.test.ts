@@ -1,5 +1,4 @@
-// Host networking (MION_WEBSITE_RUN_NETWORK=host, needed behind a proxy) makes podman drop every `-p`:
-// the servers the container scripts start must then listen on the host port themselves.
+// MION_WEBSITE_RUN_NETWORK=host (behind a proxy) drops every `-p`, so container servers listen on the host port.
 
 import {describe, it, expect} from 'vitest';
 import {mkdtempSync, rmSync} from 'node:fs';
