@@ -95,6 +95,11 @@ const CORPUS: (WireShapeCase & {noScriptc?: true})[] = [
   },
   {name: 'non-data member dropped', type: '{a: number; f: () => void; s?: symbol}', values: () => [{a: 1, f: () => undefined}]},
   {name: 'optional RegExp dropped', type: '{a: number; r?: RegExp}', values: () => [{a: 1, r: /x/}, {a: 1}]},
+  {
+    name: 'non-enumerable member of a union arm',
+    type: "{kind: 'a';\n/** @nonEnumerable */\nhidden?: string} | {kind: 'b'; n: Date}",
+    values: () => [{kind: 'a', hidden: 'h'}, {kind: 'a'}, {kind: 'b', n: date}],
+  },
   {name: 'nested arrays', type: '{grid: (number | null)[][]}', values: () => [{grid: [[1, null], []]}]},
 ];
 
