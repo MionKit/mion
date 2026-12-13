@@ -34,19 +34,18 @@ sure is configurable by passing a flag to generateXfn. but lets throw a dev erro
   and errors must not change with that flag): a type-function site whose type holds non-data the budget does not
   reach. The message names the user's type, the path and the depth, and says how to raise the limit. The generated
   code stays the same (dev-error keeps output) and still skips or throws per the non-data rules.
-- Recursive types (open, see below).
 - `onlyDataTypes` / `NonDataPositions` uses the same configurable budget, so the two never disagree.
 - Docs: the DataOnly / non-data section of the run-types guide states the limit, the option and the error.
 
-## Open owner questions (proposed default in brackets)
+## Owner decisions (2026-12-13)
 
-1. Recursive types. `DataOnly` stops at the budget on every recursive type. Should a recursive type holding non-data
-   (e.g. `class Node {children: Node[]; toString(): string}`) get the dev-error?
-   [No for members `DataOnly` strips on every level it walks: the walk counts distinct types on a path, a recursive
-   type is reported once at its first level, and the type gap below the budget is documented. Yes only for non-data
-   first reached past the budget in a non-recursive chain.]
-- Methods (owner, 2026-12-13): no special handling. They are non-data members like any other, so a methods-only
-  object or class is all-skipped (root throws, property skipped), as in non-data-members-skipped-root-throws.
+- Recursive types: the depth check counts distinct types along a path, so a recursive type is checked once, at its
+  first level, where its non-data is already reported or skipped. The dev-error fires only for non-data first reached
+  past the budget in a chain without recursion. Document the type gap below the budget on recursive types
+  (`DataOnly` keeps members there that the runtime drops). Test it with a recursive class holding a method: no
+  depth error.
+- Methods: no special handling. They are non-data members like any other, so a methods-only object or class is
+  all-skipped (root throws, property skipped), as in non-data-members-skipped-root-throws.
 
 ## Done when
 
