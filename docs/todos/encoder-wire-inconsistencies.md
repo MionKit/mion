@@ -67,6 +67,9 @@ follow what the encoders write today. Each row below was run on `main` behaviour
    createJsonParseFn<S>()('{"a":1}'); // throws: expected string at $.toString, got function
    ```
 
+   A required `any` / `unknown` key named so reads the inherited member too: `createJsonParseFn<{toString: unknown}>()('{}')`
+   returns `Object.prototype.toString`, not `undefined`. Only `constructor` reads through the own-key guard today.
+
 6. Compact, an optional property with no free absent marker (`unknown` holds every JSON value): a present `null` and
    an absent key both write `null`, and both decode as absent.
 
