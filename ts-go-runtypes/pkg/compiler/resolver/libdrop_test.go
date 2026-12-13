@@ -348,9 +348,11 @@ func TestDiag_PlatformClass_NotInTypesStaysData(t *testing.T) {
 	for _, valueShape := range []bool{false, true} {
 		for file, found := range platformScan(t, []string{}, nil, platformCases([]string{"NodeJS.Timeout", "EventEmitter"}, valueShape)) {
 			for _, diagnostic := range found {
-				asPlatform := strings.HasSuffix(diagnostic.Code, "-non-data-root") ||
-					(strings.HasSuffix(diagnostic.Code, "-non-data-property-dropped") && len(diagnostic.Args) > 1 && strings.HasPrefix(diagnostic.Args[1], "has type"))
-				if asPlatform {
+				// Only the all-skipped root and a drop saying the value holds no data are allowed.
+				refused := strings.HasSuffix(diagnostic.Code, "-root") && !strings.HasSuffix(diagnostic.Code, "-all-members-skipped-root")
+				dropped := strings.HasSuffix(diagnostic.Code, "-non-data-property-dropped") &&
+					(len(diagnostic.Args) < 2 || diagnostic.Args[1] != "holds no data")
+				if refused || dropped {
 					t.Errorf("%s: a package outside the tsconfig `types` is no platform, got %s %v", file, diagnostic.Code, diagnostic.Args)
 				}
 			}
