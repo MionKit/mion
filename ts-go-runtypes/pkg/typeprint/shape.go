@@ -142,8 +142,7 @@ func MemberKey(member *reflection.RunType) (string, error) {
 	return schemadoc.QuoteSingle(member.Name), nil
 }
 
-// IsNonDataMember reports a member the encoders never write, a value holding non-data deeper inside included
-// (reflection.ValueNonData). Private and protected fields stay: JSON.stringify writes them, so the encoders do,
+// IsNonDataMember reports a member the encoders never write (IsNonDataArm). Private and protected fields stay: JSON.stringify writes them, so the encoders do,
 // though DataOnly<T> cannot name them (keyof sees public members only).
 func IsNonDataMember(w *Walk, member *reflection.RunType) bool {
 	switch member.Kind {
@@ -156,12 +155,13 @@ func IsNonDataMember(w *Walk, member *reflection.RunType) bool {
 	if member.Kind == reflection.KindIndexSignature {
 		return false
 	}
-	return reflection.ValueNonData(w.Deref(member.Child), w.Deref) != reflection.Data
+	return IsNonDataArm(w, w.Deref(member.Child))
 }
 
-// IsNonDataArm reports a node with no data form, which DataOnly<T> drops from a union.
+// IsNonDataArm reports a node the encoders never write, dropped from a union: one with no data form, or one holding
+// non-data deeper inside (reflection.ValueNonData).
 func IsNonDataArm(w *Walk, n *reflection.RunType) bool {
-	return reflection.NonDataOf(n, w.Deref) != reflection.Data
+	return reflection.ValueNonData(n, w.Deref) != reflection.Data
 }
 
 // ObjectText spells an object node: `Record<string, V>` for a lone plain string index, else the object literal.
