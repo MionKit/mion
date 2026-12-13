@@ -769,8 +769,7 @@ func TestTypedWire_RukDropsNonDataMemberUnderScriptc(t *testing.T) {
 	}
 }
 
-// A mixed index signature runs loose: its keyed writes go into an untyped target, never a W_/T_ one. A template-keyed
-// one writes into its typed target: W_ and T_ read its key as string.
+// A mixed index signature writes into an untyped target; a template-keyed one into W_/T_, which read its key as string.
 func TestTypedWire_LooseIndexSigBuildsUntypedTarget(t *testing.T) {
 	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}

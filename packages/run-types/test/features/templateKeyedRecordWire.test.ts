@@ -7,7 +7,7 @@ import {
   createValidateFn,
 } from '@mionjs/run-types';
 
-// A template-literal key is a string on the wire: the typed output reads it as `string`, validation checks the pattern.
+// Typed output reads a template-literal key as `string`; validation checks the pattern.
 type Ids = Record<`id_${number}`, {n: number}>;
 interface Holder {
   name: string;
@@ -25,7 +25,7 @@ describe('template-literal keyed record wire', () => {
     const json = encode(ids) ?? '';
     expect(json).toBe('{"id_1":{"n":1},"id_22":{"n":2}}');
     expect(decode(json)).toEqual(ids);
-    // Plain JS copies the refused key and parse throws; the scriptc target's encoder drops it (data-only-values).
+    // Plain JS keeps the refused key so parse throws; scriptc's encoder drops it (data-only-values).
     const badJson = encode({...ids, bad_1: {n: 3}} as Ids) ?? '';
     let outcome = 'refused';
     try {

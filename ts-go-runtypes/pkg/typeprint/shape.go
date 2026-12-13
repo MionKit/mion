@@ -105,11 +105,9 @@ func (shape Shape) PlainStringIndex() bool {
 	return len(shape.Indexes) == 1 && len(shape.Members) == 0 && shape.Indexes[0].Key.Kind == reflection.KindString && !shape.Indexes[0].Readonly
 }
 
-// stringKey is the key a widened template-literal index signature prints.
 var stringKey = &reflection.RunType{Kind: reflection.KindString}
 
-// WidenTemplateKeys prints each template-literal index key as `string`: a JSON key is any string, and its pattern is
-// a validation rule. Keys that end up sharing `string` print one signature, its value the union of theirs.
+// WidenTemplateKeys prints template-literal keys as `string`: a JSON key is any string, validation checks the pattern.
 func (shape *Shape) WidenTemplateKeys() {
 	widened := false
 	for i, index := range shape.Indexes {
@@ -260,7 +258,7 @@ func MemberTexts(w *Walk, container *reflection.RunType, shape Shape) ([]string,
 	return texts, nil
 }
 
-// widenedIndexTexts prints several index signatures, the string one's value the union of every index's and field's value.
+// widenedIndexTexts prints the string index's value as the union of every index's and field's value.
 func widenedIndexTexts(w *Walk, shape Shape) ([]string, error) {
 	indexes := shape.Indexes
 	keyTexts := make([]string, len(indexes))

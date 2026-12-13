@@ -313,7 +313,7 @@ const STRICT_SCRIPTC_SUITES = [
   {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 5}},
   // Index signature items keep the shared uniqueItems helpers, on the dynamic tier by design.
   {name: 'features/uniqueItemsFallback', noCompile: 0, noRun: 0, strictDiagnostics: {SC6107: 13}},
-  // Its pin is only its own code holding template-keyed records, a type scriptc refuses; every generated fn is typed.
+  // Its pin is only the test's own template-keyed records, which scriptc refuses; every generated fn is typed.
   {name: 'features/templateKeyedRecordWire', noCompile: 0, noRun: 0, strictDiagnostics: {SC2004: 9, SC2006: 2, SC2009: 9}}, // template-keyed-record
   // Its whole-value expects box, so a strict pin would grow with each case.
   {name: 'features/scriptcTargetWire', noCompile: 0, noRun: 0, plainBuild: true},
