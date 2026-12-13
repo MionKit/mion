@@ -607,7 +607,7 @@
       "headline": "Type `{type}` can never be encoded to JSON: every member is dropped ({members}), so the generated function will always fail.",
       "summary": "Every member of your type is dropped because its value holds no data: functions, symbols, standard library classes with no JSON form, or values made only of those. An object, record or class with nothing left to encode is no data either, and the same goes for a union whose every member is dropped. Inside an object such a value is dropped instead (json-prepare-non-data-property-dropped). Keep at least one data member, or encode the data the dropped members stand for. A written `{}`, an empty interface and an all-optional data interface are data.",
       "fix": "interface Tagged {\n  label: string; // a data member next to the symbol\n  id: symbol;\n}",
-      "example": null
+      "example": "import {createJsonEncoderFn} from '@mionjs/run-types';\nexport const encode = createJsonEncoderFn<{id: symbol}>(undefined, {strategy: 'mutate'});"
     },
     {
       "code": "json-prepare-clone-all-members-skipped-root",
@@ -616,7 +616,7 @@
       "headline": "Type `{type}` can never be encoded to JSON: every member is dropped ({members}), so the generated function will always fail.",
       "summary": "Every member of your type is dropped because its value holds no data: functions, symbols, standard library classes with no JSON form, or values made only of those. An object, record or class with nothing left to encode is no data either, and the same goes for a union whose every member is dropped. Inside an object such a value is dropped instead (json-prepare-clone-non-data-property-dropped). Keep at least one data member, or encode the data the dropped members stand for. A written `{}`, an empty interface and an all-optional data interface are data.",
       "fix": "interface Tagged {\n  label: string; // a data member next to the symbol\n  id: symbol;\n}",
-      "example": null
+      "example": "import {createJsonEncoderFn} from '@mionjs/run-types';\nexport const encode = createJsonEncoderFn<{id: symbol}>();"
     },
     {
       "code": "json-prepare-clone-function-property-dropped",
@@ -805,7 +805,7 @@
       "headline": "Type `{type}` can never be decoded from JSON: every member is dropped ({members}), so the generated function will always fail.",
       "summary": "Every member of your type is dropped because its value holds no data: functions, symbols, standard library classes with no JSON form, or values made only of those. An object, record or class with nothing left to decode is no data either, and the same goes for a union whose every member is dropped. Inside an object such a value is dropped instead (json-restore-non-data-property-dropped). Keep at least one data member, or decode the data the dropped members stand for. A written `{}`, an empty interface and an all-optional data interface are data.",
       "fix": "interface Tagged {\n  label: string; // a data member next to the symbol\n  id: symbol;\n}",
-      "example": null
+      "example": "import {createJsonDecoderFn} from '@mionjs/run-types';\nexport const decode = createJsonDecoderFn<{id: symbol}>();"
     },
     {
       "code": "json-restore-function-property-dropped",
