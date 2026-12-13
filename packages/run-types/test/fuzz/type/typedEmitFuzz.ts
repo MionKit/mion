@@ -217,11 +217,8 @@ async function fuzzOneType(
     const wire = bothWire.value;
     // A noop encoder and a wrapped `undefined` root name no W_: nothing typed to check.
     const wires = wireType ? [wire] : [];
-    // The mutate encoder keeps a RegExp member and writes it as `{}`; drop this skip once it leaves it out.
-    const mutateKnownBad = /\bRegExp\b/.test(fixture);
     // The mutate encoder rewrites its input: it gets its own copy of the sample, drawn again from the same seed.
-    const mutated =
-      wires.length > 0 && !mutateKnownBad && mutateEncode && callSafe(() => mutateEncode(silencePromises(drawSample(i))));
+    const mutated = wires.length > 0 && mutateEncode && callSafe(() => mutateEncode(silencePromises(drawSample(i))));
     if (mutated && mutated.ok && typeof mutated.value === 'string') wires.push(mutated.value);
     for (const [k, text] of wires.entries()) {
       fs.writeFileSync(path.join(seedDir, `wire-${i}-${k}.ts`), wireShapeFile(encKey, text));

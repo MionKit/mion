@@ -235,26 +235,36 @@ func indexSigValueID(rt *reflection.RunType, ctx *EmitContext) string {
 	return value.ID
 }
 
-// jsonStringifyLeaks: `JSON.stringify` writes a dropped Promise or non-serializable native as a plain object.
-// Mutate stringifies the live object, so it must `delete` these to match the clone / direct data-only projection.
+// jsonStringifyLeaks: `JSON.stringify` leaves out only functions and symbols; any other dropped value (a Promise, a
+// RegExp, a binary view, an array, Set or object holding no data) it writes, as `{}` or `[null]`. Mutate stringifies
+// the live object, so it must `delete` those to match the clone / direct data-only projection.
 func jsonStringifyLeaks(resolved *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
 	if resolved == nil {
 		return false
 	}
-	switch resolved.Kind {
-	case reflection.KindPromise:
-		return true
-	case reflection.KindUnion:
+	if resolved.Kind == reflection.KindUnion {
 		// A stripped union is all non-data: one leaking member is enough to need the delete.
 		for _, member := range resolved.Children {
 			if jsonStringifyLeaks(resolve(member), resolve) {
 				return true
 			}
 		}
-	case reflection.KindClass:
-		return resolved.SubKind == reflection.SubKindNonSerializable
+		return false
 	}
-	return false
+	switch reflection.NonDataOf(resolved, resolve) {
+	case reflection.NonDataFunction, reflection.NonDataSymbol, reflection.NonDataNever:
+		return false
+	}
+	return true
+}
+
+// indexSignatureLeaks reports a skipped index signature whose values `JSON.stringify` would still write, so the
+// mutate encoder must `delete` its keys.
+func indexSignatureLeaks(signature *reflection.RunType, ctx *EmitContext) bool {
+	if signature.Child == nil || isSymbolKeyedIndexSig(signature, ctx) || !wireIndexSkipped(signature, ctx) {
+		return false
+	}
+	return jsonStringifyLeaks(ctx.ResolveRef(signature.Child), ctx.ResolveRef)
 }
 
 func emitPropertyPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v string) RTCode {
@@ -266,10 +276,9 @@ func emitPropertyPrepareForJson(rt *reflection.RunType, ctx *EmitContext, v stri
 		return RTCode{Code: "", Type: CodeS}
 	}
 	if strippedPropertyDrop(resolved, rt.Name, ctx) {
-		// Directly DataOnly-stripped value — drop the slot, matching `DataOnly<{a: symbol}>` = `{}`.
-		// `JSON.stringify` drops symbol / function / undefined natively but SERIALIZES a Promise /
-		// typed array / ArrayBuffer as a plain object, so those must be `delete`d instead.
-		if jsonStringifyLeaks(resolved, ctx.ResolveRef) {
+		// A dropped value JSON.stringify would still write must be `delete`d; a name dropped as a symbol key or an
+		// unsafe name never reaches the output.
+		if isStrippedUnionMember(resolved, ctx) && jsonStringifyLeaks(resolved, ctx.ResolveRef) {
 			return RTCode{Code: "delete " + propertyAccessor(v, rt.Name, rt.IsSafeName), Type: CodeS}
 		}
 		return RTCode{Code: "", Type: CodeS}
@@ -300,12 +309,17 @@ func emitIndexSignaturePrepareForJson(rt *reflection.RunType, ctx *EmitContext, 
 // emitIndexSignaturesJsonMutate keeps the loop on restore even for noop values so prototype-named keys are refused.
 func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflection.RunType, ctx *EmitContext, v string, restore bool) RTCode {
 	var live []*reflection.RunType
+	deleted := map[*reflection.RunType]bool{}
 	for _, sig := range sigs {
 		if sig == nil || sig.Child == nil {
 			continue
 		}
 		if wireIndexSkipped(sig, ctx) {
 			reportIndexDrop(sig, ctx)
+			if !restore && indexSignatureLeaks(sig, ctx) {
+				deleted[sig] = true
+				live = append(live, sig)
+			}
 			continue
 		}
 		if ctx.ResolveRef(sig.Child) == nil {
@@ -325,6 +339,11 @@ func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflectio
 	arms := make([]mutateArm, 0, len(ordered))
 	anyWork := false
 	for _, sig := range ordered {
+		if deleted[sig] {
+			anyWork = true
+			arms = append(arms, mutateArm{sig: sig, code: "delete " + v + "[" + keyVar + "];"})
+			continue
+		}
 		ctx.SetChildAccessor(v + "[" + keyVar + "]")
 		childRT := ctx.CompileChild(sig.Child, CodeS)
 		ctx.SetChildAccessor("")
