@@ -783,7 +783,8 @@ func typedWireScalarGuard(member *reflection.RunType, v string) (string, bool) {
 
 func emitTypedWireUnionParse(rt *reflection.RunType, ctx *EmitContext, v string) (string, string, bool) {
 	guards := make([]string, 0, len(rt.Children))
-	allScalar := len(rt.Children) > 0
+	// A union the encoder wraps travels as `[index, value]`, even when every arm is a scalar.
+	allScalar := len(rt.Children) > 0 && !wireUnionOf(rt, ctx, wireKeyed).AtomicNeedsTuple
 	for _, ref := range rt.Children {
 		member := ctx.ResolveRef(ref)
 		guard, ok := typedWireScalarGuard(member, v)
