@@ -199,6 +199,7 @@ export const REGISTRY = [
   // — internal / protocol vars: set by the scripts (container paths, plumbing). DO NOT set in .env —
   {name: 'MION_BINARY', scope: 'internal', task: '-', desc: 'Resolver binary the mion competitor lanes inside the tsrt-website image use (container/benchmarks/competitors/mion/vite.config.ts, compiletime.mjs, transform-wire.mjs). Defaults to the bin/mion the image already carries; the bench scripts pass a path when they run against a specific build'},
   {name: 'MION_PROBE_PATH', scope: 'internal', task: '-', desc: 'Route the website smoke probe fetches inside the container (passed via -e by scripts/website/site.mjs, which runs the fetch in-container because the dev server is not published to the host)'},
+  {name: 'MION_PROBE_PORT', scope: 'internal', task: '-', desc: 'Port the website smoke probe fetches inside the container: 3000, or the host port under host networking (the twin of MION_PROBE_PATH, passed via -e by scripts/website/site.mjs)'},
   {name: 'MION_PROBE_BODY', scope: 'internal', task: '-', desc: 'JSON body the website smoke probe POSTs; empty means GET (the twin of MION_PROBE_PATH, passed via -e by scripts/website/site.mjs)'},
   {name: 'MION_CFGFAIL_DIR', scope: 'internal', task: '-', desc: "Config dir the re-exec'd child of ts-go-runtypes/pkg/cli/config_test.go reads. The test proves a config failure exits non-zero, which only a real child process can show, so the parent hands it the fixture dir this way"},
   {name: 'MION_PPROFEXIT_DIR', scope: 'internal', task: '-', desc: "Project dir the re-exec'd child of ts-go-runtypes/pkg/cli/profiling_test.go compiles, proving a compile that exits 1 still writes its CPU profile (set by the parent, never by hand)"},
@@ -233,6 +234,7 @@ export const REGISTRY = [
   {name: 'MION_WEBSITE_BENCH_DATA', scope: 'internal', task: '-', desc: 'In-container mount of the `benchData` folder from website.config.json, served at /bench-data (passed via -e)'},
   {name: 'MION_AGENT', scope: 'internal', task: '-', desc: 'Agent-mode flag inside the container (passed via -e)'},
   {name: 'MION_AGENT_HEARTBEAT', scope: 'internal', task: '-', desc: 'Agent heartbeat file path inside the container (passed via -e)'},
+  {name: 'MION_AGENT_PORT', scope: 'internal', task: '-', desc: 'Port the agent watchdog starts nuxt on inside the container (passed via -e)'},
   {name: 'MION_AGENT_IDLE_SECONDS', scope: 'internal', task: '-', desc: 'Agent idle window inside the container (passed via -e)'},
   {name: 'MION_VALIDATION_BENCH_RESULTS_DIR', scope: 'internal', task: '-', desc: 'In-container benchmark results dir (passed via -e)'},
   {name: 'MION_VALIDATION_BENCH_ROUND', scope: 'internal', task: '-', desc: 'Which round a competitor process measures; its result goes to results/rounds/ (set by bench.mjs per run)'},
