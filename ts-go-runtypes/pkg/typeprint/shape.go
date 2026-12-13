@@ -25,6 +25,8 @@ type Shape struct {
 	WidenIndexes bool
 	// fieldValues join that union once a template key widens to string: TS checks each declared field against it.
 	fieldValues []*reflection.RunType
+	// optionalField adds `undefined` to that union: TS checks an optional field's `T | undefined`.
+	optionalField bool
 }
 
 // ShapeFunc is an output's rule admitting an object's members before any prints.
@@ -126,6 +128,7 @@ func (shape *Shape) WidenTemplateKeys() {
 	for _, member := range shape.Members {
 		if member.Kind == reflection.KindProperty || member.Kind == reflection.KindPropertySignature {
 			shape.fieldValues = append(shape.fieldValues, member.Child)
+			shape.optionalField = shape.optionalField || member.Optional || member.NonEnumerable
 		}
 	}
 }
@@ -241,7 +244,7 @@ func MemberTexts(w *Walk, container *reflection.RunType, shape Shape) ([]string,
 		texts = append(texts, text)
 	}
 	if shape.WidenIndexes && (len(shape.Indexes) > 1 || len(shape.fieldValues) > 0) {
-		indexTexts, err := widenedIndexTexts(w, shape.Indexes, shape.fieldValues)
+		indexTexts, err := widenedIndexTexts(w, shape)
 		if err != nil {
 			return nil, err
 		}
@@ -258,12 +261,24 @@ func MemberTexts(w *Walk, container *reflection.RunType, shape Shape) ([]string,
 }
 
 // widenedIndexTexts prints several index signatures, the string one's value the union of every index's and field's value.
-func widenedIndexTexts(w *Walk, indexes []IndexSignature, fieldValues []*reflection.RunType) ([]string, error) {
+func widenedIndexTexts(w *Walk, shape Shape) ([]string, error) {
+	indexes := shape.Indexes
 	keyTexts := make([]string, len(indexes))
 	valTexts := make([]string, len(indexes))
 	seenVals := make(map[string]bool, len(indexes))
 	var unionVals []string
+	addVal := func(text string) {
+		if !seenVals[text] {
+			seenVals[text] = true
+			unionVals = append(unionVals, text)
+		}
+	}
+	// Several string keys print once, readonly only when every one is.
+	stringReadonly := true
 	for i, index := range indexes {
+		if index.Key.Kind == reflection.KindString {
+			stringReadonly = stringReadonly && index.Readonly
+		}
 		keyText, err := Print(w, index.Key)
 		if err != nil {
 			return nil, err
@@ -273,29 +288,19 @@ func widenedIndexTexts(w *Walk, indexes []IndexSignature, fieldValues []*reflect
 			return nil, err
 		}
 		keyTexts[i], valTexts[i] = keyText, valueText
-		if !seenVals[valueText] {
-			seenVals[valueText] = true
-			unionVals = append(unionVals, valueText)
-		}
+		addVal(valueText)
 	}
-	for _, field := range fieldValues {
+	for _, field := range shape.fieldValues {
 		valueText, err := Print(w, field)
 		if err != nil {
 			return nil, err
 		}
-		if !seenVals[valueText] {
-			seenVals[valueText] = true
-			unionVals = append(unionVals, valueText)
-		}
+		addVal(valueText)
+	}
+	if shape.optionalField {
+		addVal("undefined")
 	}
 	widened := strings.Join(unionVals, " | ")
-	// Several string keys print once, readonly only when every one is.
-	stringReadonly := true
-	for _, index := range indexes {
-		if index.Key.Kind == reflection.KindString {
-			stringReadonly = stringReadonly && index.Readonly
-		}
-	}
 	out := make([]string, 0, len(indexes))
 	stringPrinted := false
 	for i, index := range indexes {
