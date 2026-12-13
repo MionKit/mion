@@ -133,7 +133,7 @@ func AbsentMarker(child *reflection.RunType, deref func(*reflection.RunType) *re
 	return absentMarkerOf(child, &EmitContext{walker: &Walker{derefFn: deref}})
 }
 
-// firstFreeAbsentMarker with none free answers `null`, ok=false: a present `null` then reads as absent, by design.
+// firstFreeAbsentMarker with none free answers `null`, ok=false: the caller keeps that object or union keyed.
 func firstFreeAbsentMarker(classes wireClasses) (string, bool) {
 	switch {
 	case classes&wireNumber == 0:
@@ -147,7 +147,7 @@ func firstFreeAbsentMarker(classes wireClasses) (string, bool) {
 }
 
 // mergedSlotAbsentMarker answers `0` for a sub-wrapped slot, always a `[subIdx, value]` array.
-// ok=false sends the union keyed: with no free value, a REQUIRED member's `null` would read absent and fail validation.
+// ok=false sends the union keyed: with no free value, a present `null` would read absent (wireCompactKeyed).
 func mergedSlotAbsentMarker(mp FlatMergedProp, ctx *EmitContext) (string, bool) {
 	if mp.Required {
 		return "", true
@@ -160,13 +160,8 @@ func mergedSlotAbsentMarker(mp FlatMergedProp, ctx *EmitContext) (string, bool) 
 		classes |= encodedWireClasses(cand.ChildRef, ctx, make(map[string]struct{}))
 	}
 	placeholder, ok := firstFreeAbsentMarker(classes)
-	if ok {
-		return placeholder, true
-	}
-	for _, cand := range mp.Candidates {
-		if !cand.Optional && encodedWireClasses(cand.ChildRef, ctx, make(map[string]struct{}))&wireNull != 0 {
-			return "", false
-		}
+	if !ok {
+		return "", false
 	}
 	return placeholder, true
 }

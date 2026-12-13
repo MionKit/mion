@@ -153,6 +153,8 @@ type wireMemberInfo struct {
 // wireObjectModel is an object's or user class's wire: its members in member order.
 type wireObjectModel struct {
 	Members []wireMemberInfo
+	// Keyed: the compact form keeps the keyed object (wireCompactKeyed).
+	Keyed bool
 }
 
 // Props returns the written data properties, in wire order.
@@ -205,13 +207,26 @@ func buildWireObject(rt *reflection.RunType, ctx *EmitContext, form wireForm) wi
 		model.Members = append(model.Members, wireMemberOf(ctx.ResolveRef(child), ctx))
 	}
 	if form == wireCompact {
+		model.Keyed = model.HasIndex()
 		for i := range model.Members {
-			if model.Members[i].Role == roleProp {
-				model.Members[i].Marker = absentMarkerOf(model.Members[i].Member.Child, ctx)
+			member := &model.Members[i]
+			if member.Role != roleProp {
+				continue
+			}
+			marker, free := firstFreeAbsentMarker(encodedWireClasses(member.Member.Child, ctx, make(map[string]struct{})))
+			member.Marker = marker
+			if !free && (member.Member.Optional || member.EnumGuard) {
+				model.Keyed = true
 			}
 		}
 	}
 	return model
+}
+
+// wireCompactKeyed reports an object compact keeps keyed: an index signature, or a slot that may be missing and has no
+// free absent marker (`a?: unknown`), whose present `null` the positional form would read as absent.
+func wireCompactKeyed(rt *reflection.RunType, ctx *EmitContext) bool {
+	return wireObjectOf(rt, ctx, wireCompact).Keyed
 }
 
 // wireWalkedMembers is rt's members a codec walks: every resolved member but statics and methods, which never

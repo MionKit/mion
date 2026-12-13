@@ -422,7 +422,7 @@ func isSyntheticPatternPropSig(sig *reflection.RunType) bool {
 type parseChildCompiler func(ctx *EmitContext, child *reflection.RunType, prefix string) (string, RTCode, bool)
 
 func emitObjectParse(rt *reflection.RunType, ctx *EmitContext, v string, strategy parseStrategy, compileChild parseChildCompiler) RTCode {
-	if strategy == parseStrategyCompact && !objectHasIndexSignature(rt, ctx) {
+	if strategy == parseStrategyCompact && !wireCompactKeyed(rt, ctx) {
 		return emitCompactObjectParse(rt, ctx, v, compileChild)
 	}
 	return emitKeyedObjectParse(rt, ctx, v, strategy == parseStrategyMutate, compileChild)
