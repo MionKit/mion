@@ -93,8 +93,8 @@ func TestCloneWireTypeGen_ReadsTheEncoderLayout(t *testing.T) {
 	}
 	ctx := &EmitContext{walker: &Walker{RefTable: refTable}}
 	for _, probe := range []struct{ rootID, free, fixed string }{
-		{"optStr", "[number, string?]", "[number, string | " + absentMarkerOf(refTable["m1strOpt"].Child, ctx) + "]"},
-		{"optNum", "[string, number?]", "[string, number | " + absentMarkerOf(refTable["m1numOpt"].Child, ctx) + "]"},
+		{"optStr", "[number, (string | null)?]", "[number, string | " + absentMarkerOf(refTable["m1strOpt"].Child, ctx) + "]"},
+		{"optNum", "[string, (number | null)?]", "[string, number | " + absentMarkerOf(refTable["m1numOpt"].Child, ctx) + "]"},
 		{"rest", "[number, ...string[]]", "[number, string[]]"},
 		{"restBig", "[number, ...string[]]", "[number, string[]]"},
 		{"fixed", "[number, string]", "[number, string]"},
