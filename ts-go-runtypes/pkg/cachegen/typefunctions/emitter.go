@@ -271,7 +271,11 @@ func (ctx *EmitContext) GetContextItem(key string) (string, bool) {
 // inner factory resolves the child RT via the rtUtils singleton. Idempotent via the ordered context set.
 func (ctx *EmitContext) registerRTLookup(childID string) {
 	if !ctx.HasContextItem(childID) {
-		ctx.SetContextItem(childID, "const "+childID+" = utl.getRT"+ctx.typeArgs(KeyLookupType(childID))+"("+quoteJS(childID)+")"+ctx.walker.tsAnn("!"))
+		lookupType := KeyLookupType(childID)
+		if ctx.wireIsNever(KeyTypeID(childID)) {
+			lookupType = AnyInputLookupType(childID)
+		}
+		ctx.SetContextItem(childID, "const "+childID+" = utl.getRT"+ctx.typeArgs(lookupType)+"("+quoteJS(childID)+")"+ctx.walker.tsAnn("!"))
 	}
 	// A lookup is cross-family when childID's tag prefix differs from this
 	// walker's own InnerPrefix, as when a serializer body resolves a validator
@@ -280,6 +284,16 @@ func (ctx *EmitContext) registerRTLookup(childID string) {
 	if ctx.walker != nil {
 		ctx.walker.recordCrossFamilyDep(childID)
 	}
+}
+
+// wireIsNever: typeID's wire prints `never` (non-data, or never itself), so a lookup typed on it could take no value;
+// its function always throws, and the caller still hands it the slot it reads.
+func (ctx *EmitContext) wireIsNever(typeID string) bool {
+	if typeID == "" || ctx.walker == nil {
+		return false
+	}
+	rt := ctx.ResolveRef(&reflection.RunType{Kind: reflection.KindRef, ID: typeID})
+	return rt != nil && (rt.Kind == reflection.KindNever || nonDataOf(rt, ctx) != reflection.Data)
 }
 
 // typeArgs spells `<fnType>` as a TS-only type argument list, empty for an unknown type.

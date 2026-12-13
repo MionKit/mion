@@ -378,6 +378,41 @@ export const decFn = createJsonDecoderFn<() => void>();
 	}
 }
 
+// TestTypedEmit_NeverWireChildTakesAnyInput: found by the typed-emit fuzz lane. A tuple slot holding a non-data type
+// calls that slot's always-throwing function with the value it reads; its wire is never, so the lookup takes any.
+func TestTypedEmit_NeverWireChildTakesAnyInput(t *testing.T) {
+	const source = `import {createJsonDecoderFn} from '@mionjs/run-types';
+// @mion-downgrade-error json-restore-non-data-root
+export const dec = createJsonDecoderFn<[DataView, boolean]>();
+`
+	session := setupInlineWith(t, map[string]string{"a.ts": source}, func(programOpts *program.Options, resolverOpts *resolver.Options) {
+		programOpts.SingleThreaded = true
+		resolverOpts.SingleThreaded = true
+		resolverOpts.EmitMode = constants.EmitTS
+	})
+	resp := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"a.ts"}, IncludeEntryModules: true})
+	if resp.Error != "" {
+		t.Fatalf("scan: %s", resp.Error)
+	}
+	var all strings.Builder
+	for _, module := range resp.EntryModules {
+		all.WriteString(module)
+	}
+	text := all.String()
+	neverIDs := regexp.MustCompile(`export type W_([A-Za-z0-9_-]+) = never;`).FindAllStringSubmatch(text, -1)
+	if len(neverIDs) == 0 {
+		t.Fatalf("the DataView slot should have a never wire:\n%s", text)
+	}
+	for _, match := range neverIDs {
+		if strings.Contains(text, "getRT<(v: W_"+match[1]+")") {
+			t.Errorf("a lookup takes W_%s, a never wire no value fits", match[1])
+		}
+		if !strings.Contains(text, "getRT<(v: any, ...rest: any[]) => T_"+match[1]+">") {
+			t.Errorf("no any-input lookup of the never-wire child %s:\n%s", match[1], text)
+		}
+	}
+}
+
 // TestTypedEmit_NoDeadBindingsAndLooseCast: found by the typed-emit fuzz lane. A Map check that never reads its key
 // (a `never` key) binds no key local, and a transform family casts its any-typed inner fn to the precise fn type.
 func TestTypedEmit_NoDeadBindingsAndLooseCast(t *testing.T) {
