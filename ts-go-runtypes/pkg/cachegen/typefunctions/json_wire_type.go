@@ -164,27 +164,27 @@ func (g *CloneWireTypeGen) slotTextOf(w *typeprint.Walk, item *reflection.RunTyp
 	if err != nil {
 		return slot{}, err
 	}
-	if !mayBeMissing && !g.holdsUndefined(item) {
+	if !mayBeMissing && !holdsUndefined(item, g.emit) {
 		return slot{bare: text, wrapped: typeprint.WrapForSuffix(item, text)}, nil
 	}
 	return slot{bare: text + " | null", wrapped: "(" + text + " | null)"}, nil
 }
 
 // holdsUndefined: rt's wire can be `undefined` and has no `null` already; an enveloped union writes a tuple.
-func (g *CloneWireTypeGen) holdsUndefined(rt *reflection.RunType) bool {
-	rt = g.emit.walker.resolveRef(rt)
+func holdsUndefined(rt *reflection.RunType, ctx *EmitContext) bool {
+	rt = ctx.walker.resolveRef(rt)
 	if rt == nil {
 		return false
 	}
-	switch wireShapeOf(rt, g.emit) {
+	switch wireShapeOf(rt, ctx) {
 	case wireAbsent:
 		return true
 	case wireUnion:
-		if wireUnionOf(rt, g.emit, wireKeyed).AtomicNeedsTuple {
+		if wireUnionOf(rt, ctx, wireKeyed).AtomicNeedsTuple {
 			return false
 		}
 		for _, arm := range rt.Children {
-			if g.holdsUndefined(arm) {
+			if holdsUndefined(arm, ctx) {
 				return true
 			}
 		}
@@ -193,11 +193,11 @@ func (g *CloneWireTypeGen) holdsUndefined(rt *reflection.RunType) bool {
 }
 
 // keyMayBeMissing: JSON drops a key whose value is `undefined`, so its wire key is optional.
-func (g *CloneWireTypeGen) keyMayBeMissing(child *reflection.RunType) bool {
-	if resolved := g.emit.walker.resolveRef(child); resolved != nil && wireShapeOf(resolved, g.emit) == wireAnyValue {
+func keyMayBeMissing(child *reflection.RunType, ctx *EmitContext) bool {
+	if resolved := ctx.walker.resolveRef(child); resolved != nil && wireShapeOf(resolved, ctx) == wireAnyValue {
 		return true
 	}
-	return g.holdsUndefined(child)
+	return holdsUndefined(child, ctx)
 }
 
 func (g *CloneWireTypeGen) Promise(_ *typeprint.Walk, n *reflection.RunType) (string, error) {
@@ -317,7 +317,7 @@ func (g *CloneWireTypeGen) mergedKeyMayBeMissing(prop FlatMergedProp) bool {
 		return false
 	}
 	for _, candidate := range prop.Candidates {
-		if g.keyMayBeMissing(candidate.Resolved) {
+		if keyMayBeMissing(candidate.Resolved, g.emit) {
 			return true
 		}
 	}
@@ -362,7 +362,7 @@ func (g *CloneWireTypeGen) PropertySignature(w *typeprint.Walk, n *reflection.Ru
 
 // property: a required key that can hold `undefined` is optional on the wire, as JSON drops it.
 func (g *CloneWireTypeGen) property(w *typeprint.Walk, n *reflection.RunType) (string, error) {
-	if n.Optional || !g.keyMayBeMissing(n.Child) {
+	if n.Optional || !keyMayBeMissing(n.Child, g.emit) {
 		return typeprint.DataPropertyText(w, n, false)
 	}
 	optional := *n

@@ -1011,3 +1011,25 @@ func emitTemplateLiteralParse(rt *reflection.RunType, ctx *EmitContext, v string
 		Type: CodeS,
 	}
 }
+
+// strictWireKeyAssertion is strictObjectKeyAssertion on JSON input: a required key JSON dropped leaves the key
+// count short, so such a type takes the key scan alone.
+func strictWireKeyAssertion(rt *reflection.RunType, ctx *EmitContext) string {
+	if hasDroppableRequiredKey(rt, ctx) {
+		return "!(" + callCheckUnknownPropertiesForHas(rt, ctx, false) + ")"
+	}
+	return strictObjectKeyAssertion(rt, ctx)
+}
+
+func hasDroppableRequiredKey(rt *reflection.RunType, ctx *EmitContext) bool {
+	for _, child := range rt.Children {
+		member := ctx.ResolveRef(child)
+		if member == nil || member.Optional || member.Child == nil {
+			continue
+		}
+		if (member.Kind == reflection.KindProperty || member.Kind == reflection.KindPropertySignature) && keyMayBeMissing(member.Child, ctx) {
+			return true
+		}
+	}
+	return false
+}

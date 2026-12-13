@@ -72,32 +72,3 @@ func strictObjectKeyAssertion(rt *reflection.RunType, ctx *EmitContext) string {
 	}
 	return scan
 }
-
-// strictWireKeyAssertion is strictObjectKeyAssertion on JSON input: JSON drops a required key holding undefined,
-// so a type with such a key leaves the key count short and takes the key scan alone.
-func strictWireKeyAssertion(rt *reflection.RunType, ctx *EmitContext) string {
-	if hasDroppableRequiredKey(rt, ctx) {
-		return "!(" + callCheckUnknownPropertiesForHas(rt, ctx, false) + ")"
-	}
-	return strictObjectKeyAssertion(rt, ctx)
-}
-
-// hasDroppableRequiredKey reports a required member whose type holds undefined without a wire form of its own.
-func hasDroppableRequiredKey(rt *reflection.RunType, ctx *EmitContext) bool {
-	for _, child := range rt.Children {
-		member := ctx.ResolveRef(child)
-		if member == nil || member.Optional || member.Child == nil {
-			continue
-		}
-		if member.Kind != reflection.KindProperty && member.Kind != reflection.KindPropertySignature {
-			continue
-		}
-		if value := ctx.ResolveRef(member.Child); value != nil {
-			switch value.Kind {
-			case reflection.KindAny, reflection.KindUnknown, reflection.KindUndefined, reflection.KindVoid:
-				return true
-			}
-		}
-	}
-	return false
-}
