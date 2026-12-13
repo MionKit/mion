@@ -42,6 +42,8 @@ export const api = mion.initRoutes({
         getBySku: mion.route((_ctx, code: TF.String<{pattern: typeof skuPattern}>): Product => new Product(code, null)),
         remove: mion.route((_ctx, code: string, note?: Note): boolean => code.length > 0 && note !== ''),
         // reaches an outside package: the types-only package prints its types, so a client never installs it
+        // `Crate.label()` keeps a method in the printed class on purpose
+        // @mion-expect-error data-only-types-non-data
         shelf: mion.route((_ctx, code: string): {shelf: Shelf; stock: Stock; crate: Crate} | null => (code ? null : null)),
     },
 });
