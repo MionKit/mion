@@ -146,3 +146,22 @@ func TestWireRootWrapped_OnlyUndefinedAndVoid(t *testing.T) {
 		t.Error("a nil root is not wrapped")
 	}
 }
+
+// The model is built once per node and form in a walk: a second read shares the first one's members.
+func TestWireModel_Memoised(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	obj := &reflection.RunType{ID: "o", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{
+		{ID: "a", Kind: reflection.KindPropertySignature, Name: "a", Child: str}}}
+	tuple := &reflection.RunType{ID: "t", Kind: reflection.KindTuple, Children: []*reflection.RunType{
+		{ID: "m", Kind: reflection.KindTupleMember, Child: str}}}
+	ctx := &EmitContext{walker: &Walker{}}
+	if first, again := wireObjectOf(obj, ctx, wireKeyed), wireObjectOf(obj, ctx, wireKeyed); &first.Members[0] != &again.Members[0] {
+		t.Error("wireObjectOf rebuilt the model")
+	}
+	if keyed, compact := wireObjectOf(obj, ctx, wireKeyed), wireObjectOf(obj, ctx, wireCompact); &keyed.Members[0] == &compact.Members[0] {
+		t.Error("the keyed and compact forms share one model")
+	}
+	if first, again := wireTupleOf(tuple, ctx), wireTupleOf(tuple, ctx); &first.Slots[0] != &again.Slots[0] {
+		t.Error("wireTupleOf rebuilt the model")
+	}
+}
